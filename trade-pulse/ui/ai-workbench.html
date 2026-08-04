@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Quant Studio · AI 工作台</title>
+  <style>
+:root {
+  --bg: #f7eee6;
+  --surface: #fff8f1;
+  --surface-warm: #ead6c7;
+  --fg: #2b211c;
+  --fg-2: #5a4b43;
+  --muted: #8a7a70;
+  --meta: #b46a46;
+  --border: #dac8b9;
+  --border-soft: #eaded4;
+  --accent: #b46a46;
+  --accent-on: #ffffff;
+  --accent-hover: color-mix(in oklab, var(--accent), black 8%);
+  --accent-active: color-mix(in oklab, var(--accent), black 14%);
+  --success: #4d8f5a;
+  --warn: #c88735;
+  --danger: #b84c4c;
+  --font-display: Inter, system-ui, sans-serif;
+  --font-body: Inter, system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --text-2xl: 36px;
+  --text-3xl: 54px;
+  --text-4xl: 76px;
+  --leading-body: 1.52;
+  --leading-tight: 1.06;
+  --tracking-display: -0.025em;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --section-y-desktop: 96px;
+  --section-y-tablet: 68px;
+  --section-y-phone: 48px;
+  --radius-sm: 14px;
+  --radius-md: 22px;
+  --radius-lg: 34px;
+  --radius-pill: 9999px;
+  --elev-flat: none;
+  --elev-ring: 0 0 0 1px var(--border);
+  --elev-raised: 8px 10px 24px rgba(128, 92, 70, 0.18), -8px -8px 20px rgba(255, 255, 255, 0.70);
+  --focus-ring: 0 0 0 4px rgba(180, 106, 70, 0.24);
+  --motion-fast: 150ms;
+  --motion-base: 240ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --container-max: 1180px;
+  --container-gutter-desktop: 36px;
+  --container-gutter-tablet: 24px;
+  --container-gutter-phone: 16px;
+}
+  </style>
+  <link rel="stylesheet" href="quant-platform.css"><script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.js"></script>
+</head>
+<body data-page="ai">
+  <div class="app-shell">
+    <header class="topbar" data-od-id="global-topbar"><a class="brand" href="index.html"><span class="brand-mark">QS</span><span>Quant Studio</span></a><div class="topbar-center"><div class="market-switch"><button data-market-switch="cn-stock">A 股</button><button data-market-switch="crypto">加密货币</button></div><label class="global-search"><input placeholder="搜索会话、策略或任务"><span class="search-key">⌘ K</span></label></div><div class="topbar-actions"><a class="icon-btn task-dot" href="task-center.html"><i data-lucide="activity"></i></a><a class="avatar-btn" href="quant-login.html">研</a></div></header>
+    <aside class="sidebar" data-od-id="global-sidebar"><div class="nav-label">研究</div><a class="nav-link" href="market-overview.html" data-nav="market"><span class="nav-icon">⌁</span><span>行情</span></a><a class="nav-link" href="watchlists.html" data-nav="watchlists"><span class="nav-icon">☆</span><span>自选</span></a><a class="nav-link" href="strategy-workspace.html" data-nav="strategy"><span class="nav-icon">ƒ</span><span>策略</span></a><a class="nav-link" href="ai-workbench.html" data-nav="ai"><span class="nav-icon">›_</span><span>AI 工作台</span></a><div class="nav-spacer"></div><div class="nav-label">运行</div><a class="nav-link" href="task-center.html" data-nav="tasks"><span class="nav-icon">◷</span><span>任务中心</span></a></aside>
+    <main class="main"><div class="page" style="max-width:none" data-od-id="ai-workbench-page">
+      <header class="page-header"><div><div class="eyebrow">Codex CLI</div><h1 class="page-title" data-od-id="ai-heading">AI 工作台</h1><p class="page-subtitle">对话引用当前标的、策略和任务；执行前始终展示操作摘要与作用范围。</p></div><div class="page-actions"><button class="btn"><i data-lucide="plus"></i>新建会话</button><span class="badge badge-success">CLI 可用</span></div></header>
+      <div class="ai-layout">
+        <aside class="panel panel-flat" data-od-id="conversation-list"><div class="panel-head"><h2 class="panel-title">最近会话</h2></div><div class="conversation-list"><button class="conversation-item is-active"><strong>解释 BT-2048 回测</strong><div class="small muted">刚刚 · 双均线趋势</div></button><button class="conversation-item"><strong>优化动量过滤器</strong><div class="small muted">昨天 · Python 策略</div></button><button class="conversation-item"><strong>整理选股结论</strong><div class="small muted">2 天前 · SC-1092</div></button></div></aside>
+        <section class="panel chat-panel" data-od-id="chat-panel"><div class="panel-head"><div><h2 class="panel-title">解释 BT-2048 回测</h2><div class="small muted">Codex CLI · 单连接器</div></div><button class="btn btn-sm"><i data-lucide="square"></i>停止</button></div><div class="chat-stream" id="chat-stream" aria-live="polite"><div class="message user"><div class="message-bubble">请根据当前回测任务解释策略信号和风险。</div><div class="message-meta">10:42 · 已引用 BT-2048</div></div><div class="message assistant"><div class="message-bubble">我已读取演示任务的策略快照和配置。真实收益、回撤与胜率尚未由后端返回，因此报告只说明策略逻辑、数据范围与缺失项。</div><div class="cli-block"><div class="toolbar"><strong class="mono">codex analyze BT-2048</strong><span class="badge badge-success">已完成</span></div><div class="small muted">作用范围：只读任务快照、策略代码与日志</div></div><div class="message-meta">Codex CLI · 10:43</div></div></div><form class="chat-compose" id="chat-form"><div class="compose-row"><textarea class="textarea" id="chat-input" placeholder="询问当前标的、策略或回测结果..." data-od-id="chat-input"></textarea><button class="btn btn-primary" type="submit" data-od-id="chat-send"><i data-lucide="send"></i>发送</button></div><div class="small muted" style="margin-top:8px">发送后将先展示 CLI 操作摘要，不会直接执行。</div></form></section>
+        <aside class="panel panel-flat" data-od-id="ai-context-panel"><div class="panel-head"><h2 class="panel-title">当前上下文</h2></div><div class="context-list"><div class="context-item"><div class="small muted">回测任务</div><strong class="mono">BT-2048</strong><div class="small">双均线趋势 · 已完成</div></div><div class="context-item"><div class="small muted">标的</div><strong>贵州茅台</strong><div class="small mono">600519 · A 股</div></div><div class="context-item"><div class="small muted">报告格式</div><strong>Markdown</strong><div class="small">带任务 ID 与生成时间</div></div><div class="context-item"><div class="small muted">安全范围</div><strong>只读研究数据</strong><div class="small">不允许交易与高风险系统操作</div></div></div></aside>
+      </div>
+    </div></main>
+  </div>
+  <div class="modal-backdrop" id="cli-confirm-modal"><div class="modal" role="dialog" aria-modal="true"><div class="eyebrow">执行确认</div><h2>允许 Codex CLI 分析任务？</h2><p id="pending-prompt" class="muted"></p><div class="panel panel-flat"><div class="panel-body"><div class="snapshot-list"><div class="snapshot-row"><span>命令摘要</span><code>codex analyze BT-2048</code></div><div class="snapshot-row"><span>数据权限</span><strong>只读</strong></div><div class="snapshot-row"><span>可访问范围</span><strong>任务快照与策略日志</strong></div></div></div></div><div class="modal-actions"><button class="btn" data-close-modal="cli-confirm-modal">取消</button><button class="btn btn-primary" id="confirm-cli">确认并执行</button></div></div></div>
+  <script src="quant-platform.js"></script><script>document.addEventListener('DOMContentLoaded',function(){window.lucide&&lucide.createIcons();});</script>
+</body>
+</html>

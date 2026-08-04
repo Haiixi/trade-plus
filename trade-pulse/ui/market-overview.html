@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quant Studio · 行情总览</title>
+  <style>
+:root {
+  --bg: #f7eee6;
+  --surface: #fff8f1;
+  --surface-warm: #ead6c7;
+  --fg: #2b211c;
+  --fg-2: #5a4b43;
+  --muted: #8a7a70;
+  --meta: #b46a46;
+  --border: #dac8b9;
+  --border-soft: #eaded4;
+  --accent: #b46a46;
+  --accent-on: #ffffff;
+  --accent-hover: color-mix(in oklab, var(--accent), black 8%);
+  --accent-active: color-mix(in oklab, var(--accent), black 14%);
+  --success: #4d8f5a;
+  --warn: #c88735;
+  --danger: #b84c4c;
+  --font-display: Inter, system-ui, sans-serif;
+  --font-body: Inter, system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --text-2xl: 36px;
+  --text-3xl: 54px;
+  --text-4xl: 76px;
+  --leading-body: 1.52;
+  --leading-tight: 1.06;
+  --tracking-display: -0.025em;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --section-y-desktop: 96px;
+  --section-y-tablet: 68px;
+  --section-y-phone: 48px;
+  --radius-sm: 14px;
+  --radius-md: 22px;
+  --radius-lg: 34px;
+  --radius-pill: 9999px;
+  --elev-flat: none;
+  --elev-ring: 0 0 0 1px var(--border);
+  --elev-raised: 8px 10px 24px rgba(128, 92, 70, 0.18), -8px -8px 20px rgba(255, 255, 255, 0.70);
+  --focus-ring: 0 0 0 4px rgba(180, 106, 70, 0.24);
+  --motion-fast: 150ms;
+  --motion-base: 240ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --container-max: 1180px;
+  --container-gutter-desktop: 36px;
+  --container-gutter-tablet: 24px;
+  --container-gutter-phone: 16px;
+}
+  </style>
+  <link rel="stylesheet" href="quant-platform.css">
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.js"></script>
+</head>
+<body data-page="market">
+  <div class="app-shell">
+    <header class="topbar" data-od-id="global-topbar">
+      <a class="brand" href="index.html"><span class="brand-mark">QS</span><span>Quant Studio</span></a>
+      <div class="topbar-center">
+        <div class="market-switch" aria-label="市场切换" data-od-id="market-switcher">
+          <button type="button" data-market-switch="cn-stock">A 股</button><button type="button" data-market-switch="crypto">加密货币</button>
+        </div>
+        <label class="global-search"><span class="sr-only" style="position:absolute;left:-9999px">全局搜索</span><input placeholder="搜索代码、名称或交易对"><span class="search-key">⌘ K</span></label>
+      </div>
+      <div class="topbar-actions"><a class="icon-btn task-dot" href="task-center.html" aria-label="任务中心"><i data-lucide="activity"></i></a><a class="avatar-btn" href="quant-login.html" aria-label="用户菜单">研</a></div>
+    </header>
+    <aside class="sidebar" data-od-id="global-sidebar">
+      <div class="nav-label">研究</div>
+      <a class="nav-link" href="market-overview.html" data-nav="market"><span class="nav-icon">⌁</span><span>行情</span></a>
+      <a class="nav-link" href="watchlists.html" data-nav="watchlists"><span class="nav-icon">☆</span><span>自选</span></a>
+      <a class="nav-link" href="strategy-workspace.html" data-nav="strategy"><span class="nav-icon">ƒ</span><span>策略</span></a>
+      <a class="nav-link" href="ai-workbench.html" data-nav="ai"><span class="nav-icon">›_</span><span>AI 工作台</span></a>
+      <div class="nav-spacer"></div><div class="nav-label">运行</div>
+      <a class="nav-link" href="task-center.html" data-nav="tasks"><span class="nav-icon">◷</span><span>任务中心</span></a>
+      <div class="sidebar-foot"><strong>演示环境</strong><div class="small muted">行情、回测与报告均为界面演示，不构成投资建议。</div></div>
+    </aside>
+    <main class="main">
+      <div class="page" data-od-id="market-overview-page">
+        <header class="page-header">
+          <div><div class="eyebrow">行情研究</div><h1 class="page-title" id="market-title" data-od-id="market-heading">A 股市场</h1><p class="page-subtitle"><span id="market-status">已闭市</span> · <span id="market-source">演示数据 · 交易日口径</span> · 更新于 <span id="market-updated" class="mono">15:00</span></p></div>
+          <div class="page-actions"><button class="btn" id="refresh-market"><i data-lucide="refresh-cw"></i>刷新</button><a class="btn btn-primary" href="watchlists.html"><i data-lucide="star"></i>查看自选</a></div>
+        </header>
+        <div class="toolbar" data-od-id="market-toolbar">
+          <div class="toolbar-group"><input class="input" id="market-search" style="width:min(320px,100%)" placeholder="搜索代码、名称或交易对"><select class="select" style="width:150px"><option>全部类型</option><option>上涨</option><option>下跌</option></select><button class="btn btn-ghost">清除筛选</button></div>
+          <div class="data-note">演示数据 · 非实时行情</div>
+        </div>
+        <div class="market-layout">
+          <section class="panel" data-od-id="market-table-panel">
+            <div class="table-wrap"><table class="data-table"><thead><tr><th style="width:52px">自选</th><th style="width:190px">标的</th><th class="num">最新价</th><th class="num" id="market-col-change">涨跌幅</th><th class="num" id="market-col-volume">成交量</th><th class="num">口径</th><th class="num">更新时间</th><th style="width:84px">操作</th></tr></thead><tbody id="market-body"></tbody></table></div>
+            <div class="pagination"><span class="muted small">第 1 页 · 每页 20 条</span><div class="toolbar-group"><button class="btn btn-sm" disabled>上一页</button><button class="btn btn-sm">下一页</button></div></div>
+          </section>
+          <aside class="panel" data-od-id="market-snapshot-panel">
+            <div class="panel-head"><h2 class="panel-title">市场快照</h2><span class="badge badge-warn">演示</span></div>
+            <div class="panel-body"><div class="snapshot-list"><div class="snapshot-row"><span class="muted">上涨家数</span><strong class="mono">--</strong></div><div class="snapshot-row"><span class="muted">下跌家数</span><strong class="mono">--</strong></div><div class="snapshot-row"><span class="muted">成交额</span><strong class="mono">--</strong></div><div class="snapshot-row"><span class="muted">数据源</span><strong>待接入</strong></div></div><div class="sidebar-foot"><strong>数据延迟规则</strong><div class="small muted">后端需返回 source、asOf 与 isDelayed；未接入前不展示实时状态。</div></div></div>
+          </aside>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script src="quant-platform.js"></script><script>document.addEventListener('DOMContentLoaded',function(){window.lucide&&lucide.createIcons();});</script>
+</body>
+</html>

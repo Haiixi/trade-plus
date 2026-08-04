@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: tradepulse-postgres
+    environment:
+      POSTGRES_DB: tradepulse
+      POSTGRES_USER: tradepulse
+      POSTGRES_PASSWORD: tradepulse
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tradepulse -d tradepulse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

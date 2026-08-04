@@ -1,0 +1,61 @@
+---
+description: TradePulse Superpowers 文档约定（specs / api / plans）
+alwaysApply: true
+---
+
+# Superpowers 文档约定
+
+本仓库扩展官方 Superpowers 默认路径，强制三分法与一致命名。
+
+## 目录
+
+| 类型 | 路径 | 命名 |
+| --- | --- | --- |
+| 设计（spec） | `docs/superpowers/specs/` | `YYYY-MM-DD-<slug>-design.md` |
+| API | `docs/superpowers/api/` | `YYYY-MM-DD-<slug>-api.md` |
+| 实现计划（plan） | `docs/superpowers/plans/` | `YYYY-MM-DD-<slug>.md` |
+
+`<slug>` 必须与同阶段三份文档一致。
+
+```text
+✅ 2026-08-01-p0-engineering-skeleton-design.md
+✅ 2026-08-01-p0-engineering-skeleton-api.md
+✅ 2026-08-01-p0-engineering-skeleton.md
+
+❌ 2026-08-01-api-plan.md          # 禁止独立总表命名
+❌ 2026-08-01-api-design.md        # 禁止与阶段 slug 脱钩
+```
+
+## 演进规则
+
+1. **接口变更先改对应阶段 spec，再同步同 slug 的 `*-api.md`。**
+2. API 按阶段分文件；不维护一份脱离阶段的全局 `api-plan`。
+3. 全局约定（Base URL、错误体、`publicId`、禁止客户端传 `userId`）写在 P0 API，后续阶段引用。
+4. **plans 用中文**（本仓库约定）；specs / api 可中英，但须与已确认 design 对齐。
+5. 顺序：brainstorm → **spec 审批** → 写 **api**（与 design 同 slug）→ **writing-plans** → 执行；前一阶段验收前不开始下一阶段。
+
+## 同仓前端
+
+- 仓库目标名：`trade-pulse`；前端包：`apps/web/`（Vite React + Capacitor）。
+- 前端阶段同样使用 `*-design` / `*-api` / plan 同 slug（例：`web-shell`）。
+- HTTP 业务接口以后端阶段 `*-api` 为准；前端 `*-api` 可写路由与环境变量约定。
+
+## Java 分包（后端）
+
+- `*.api`：仅 Controller；方法返回 `ResponseEntity`
+- `*.dto.request` / `*.dto.response`：请求/响应体，不与 api 混放
+- `com.tradepulse.web`：公共异常、错误体、`@RestControllerAdvice`（非业务域专属）
+
+## Java Lombok（合理使用）
+
+- **DTO / 配置 / 值对象**：优先 `record`，不要用 Lombok 替代
+- **JPA 实体**：`@Getter` `@Setter` + `@NoArgsConstructor(access = PROTECTED)`；领域构造器手写；**禁止**实体上用 `@Data` / `@EqualsAndHashCode`（避免懒加载关联陷阱）
+- **Spring 组件**：构造注入用 `@RequiredArgsConstructor`（仅 `final` 依赖）；有自定义初始化逻辑的构造器保持手写（如 `JwtService`）
+- **简单不可变持有类 / 异常字段**：可用 `@Getter` / `@RequiredArgsConstructor`
+- **日志**：需要时用 `@Slf4j`；不要为了 Lombok 而引入多余注解
+
+## 写作时
+
+- 新建阶段：同时准备（或更新）`*-design.md` 与 `*-api.md`，slug 相同。
+- plan 中「相关文档」同时链到 design 与 api。
+- README §规格/API/计划 入口保持与上述路径一致。

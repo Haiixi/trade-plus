@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Quant Studio · 策略工作区</title>
+  <style>
+:root {
+  --bg: #f7eee6;
+  --surface: #fff8f1;
+  --surface-warm: #ead6c7;
+  --fg: #2b211c;
+  --fg-2: #5a4b43;
+  --muted: #8a7a70;
+  --meta: #b46a46;
+  --border: #dac8b9;
+  --border-soft: #eaded4;
+  --accent: #b46a46;
+  --accent-on: #ffffff;
+  --accent-hover: color-mix(in oklab, var(--accent), black 8%);
+  --accent-active: color-mix(in oklab, var(--accent), black 14%);
+  --success: #4d8f5a;
+  --warn: #c88735;
+  --danger: #b84c4c;
+  --font-display: Inter, system-ui, sans-serif;
+  --font-body: Inter, system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --text-2xl: 36px;
+  --text-3xl: 54px;
+  --text-4xl: 76px;
+  --leading-body: 1.52;
+  --leading-tight: 1.06;
+  --tracking-display: -0.025em;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --section-y-desktop: 96px;
+  --section-y-tablet: 68px;
+  --section-y-phone: 48px;
+  --radius-sm: 14px;
+  --radius-md: 22px;
+  --radius-lg: 34px;
+  --radius-pill: 9999px;
+  --elev-flat: none;
+  --elev-ring: 0 0 0 1px var(--border);
+  --elev-raised: 8px 10px 24px rgba(128, 92, 70, 0.18), -8px -8px 20px rgba(255, 255, 255, 0.70);
+  --focus-ring: 0 0 0 4px rgba(180, 106, 70, 0.24);
+  --motion-fast: 150ms;
+  --motion-base: 240ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --container-max: 1180px;
+  --container-gutter-desktop: 36px;
+  --container-gutter-tablet: 24px;
+  --container-gutter-phone: 16px;
+}
+  </style>
+  <link rel="stylesheet" href="quant-platform.css"><script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.js"></script>
+</head>
+<body data-page="strategy">
+  <div class="app-shell">
+    <header class="topbar" data-od-id="global-topbar"><a class="brand" href="index.html"><span class="brand-mark">QS</span><span>Quant Studio</span></a><div class="topbar-center"><div class="market-switch"><button data-market-switch="cn-stock">A 股</button><button data-market-switch="crypto">加密货币</button></div><label class="global-search"><input placeholder="搜索策略、标的或任务"><span class="search-key">⌘ K</span></label></div><div class="topbar-actions"><a class="icon-btn task-dot" href="task-center.html" aria-label="任务中心"><i data-lucide="activity"></i></a><a class="avatar-btn" href="quant-login.html">研</a></div></header>
+    <aside class="sidebar" data-od-id="global-sidebar"><div class="nav-label">研究</div><a class="nav-link" href="market-overview.html" data-nav="market"><span class="nav-icon">⌁</span><span>行情</span></a><a class="nav-link" href="watchlists.html" data-nav="watchlists"><span class="nav-icon">☆</span><span>自选</span></a><a class="nav-link" href="strategy-workspace.html" data-nav="strategy"><span class="nav-icon">ƒ</span><span>策略</span></a><a class="nav-link" href="ai-workbench.html" data-nav="ai"><span class="nav-icon">›_</span><span>AI 工作台</span></a><div class="nav-spacer"></div><div class="nav-label">运行</div><a class="nav-link" href="task-center.html" data-nav="tasks"><span class="nav-icon">◷</span><span>任务中心</span></a></aside>
+    <main class="main"><div class="page" data-od-id="strategy-page">
+      <header class="page-header"><div><div class="eyebrow">策略实验室</div><h1 class="page-title" data-od-id="strategy-heading">策略工作区</h1><p class="page-subtitle">内置策略只读；复制后可编辑。MVP 回测范围为单策略、单标的、单时间区间。</p></div><div class="page-actions"><button class="btn"><i data-lucide="copy-plus"></i>新建 Python 策略</button><a class="btn btn-primary" href="ai-workbench.html"><i data-lucide="bot"></i>交给 Codex 分析</a></div></header>
+      <div class="strategy-layout" id="strategy-workspace">
+        <aside class="panel panel-flat" data-od-id="strategy-list"><div class="panel-head"><h2 class="panel-title">策略列表</h2><span class="badge">4 个</span></div><div class="strategy-list"><button class="strategy-item is-active" data-strategy-name="双均线趋势"><strong>双均线趋势</strong><span class="small muted">内置 · A 股 / 现货 · 已校验</span></button><button class="strategy-item" data-strategy-name="布林带回归"><strong>布林带回归</strong><span class="small muted">内置 · A 股 · 已校验</span></button><button class="strategy-item" data-strategy-name="动量过滤器"><strong>动量过滤器</strong><span class="small muted">我的策略 · 现货 · 草稿</span></button><button class="strategy-item" data-strategy-name="新策略草稿"><strong>新策略草稿</strong><span class="small muted">我的策略 · 未校验</span></button></div></aside>
+        <section class="panel" data-od-id="strategy-workspace-panel"><div class="panel-head"><div><h2 class="panel-title" id="strategy-name">双均线趋势</h2><div class="small muted">用户副本 · 当前保存状态：<span class="success">已保存</span></div></div><div class="toolbar-group"><button class="btn btn-sm" id="validate-strategy"><i data-lucide="shield-check"></i>校验</button><button class="btn btn-sm btn-primary" id="save-strategy"><i data-lucide="save"></i>保存</button></div></div>
+          <div class="workspace-tabs" role="tablist"><button class="workspace-tab is-active" data-tab="strategy-about">说明</button><button class="workspace-tab" data-tab="strategy-code-panel">代码</button><button class="workspace-tab" data-tab="strategy-backtest">回测</button><button class="workspace-tab" data-tab="strategy-screening">选股</button></div>
+          <div class="tab-panel is-active" id="strategy-about"><div class="grid-2"><div><div class="eyebrow">策略说明</div><h3>使用短期与长期均线识别趋势切换</h3><p class="muted">当短期均线上穿长期均线时产生研究信号，下穿时退出。演示原型不包含真实收益结果。</p><div class="sidebar-foot"><strong>适用范围</strong><div class="small muted">A 股与加密货币现货 · 日 K · 单标的回测</div></div></div><div class="panel panel-flat"><div class="panel-head"><h3 class="panel-title">运行前检查</h3></div><div class="panel-body"><div class="snapshot-list"><div class="snapshot-row"><span>入口函数</span><span class="badge badge-success">已识别</span></div><div class="snapshot-row"><span>参数结构</span><span class="badge badge-success">有效</span></div><div class="snapshot-row"><span>依赖白名单</span><span class="badge badge-warn">待后端确认</span></div><div class="snapshot-row"><span>数据频率</span><span class="mono">1d</span></div></div></div></div></div></div>
+          <div class="tab-panel" id="strategy-code-panel"><div class="code-grid"><div><textarea class="code-editor" id="strategy-code" spellcheck="false">import pandas as pd
+
+def generate_signals(data):
+    short_ma = data["close"].rolling(5).mean()
+    long_ma = data["close"].rolling(20).mean()
+    signal = (short_ma > long_ma).astype(int)
+    return signal
+</textarea><div class="diagnostics" id="diagnostics">等待校验。运行前会检查入口函数、返回结构和后端依赖规则。</div></div><aside><div class="field"><label>策略名称</label><input class="input" value="双均线趋势"></div><div class="field" style="margin-top:12px"><label>适用市场</label><select class="select"><option>A 股</option><option>加密货币现货</option></select></div><div class="field" style="margin-top:12px"><label>策略说明</label><textarea class="textarea">通过短期均线和长期均线交叉产生研究信号。</textarea></div></aside></div></div>
+          <div class="tab-panel" id="strategy-backtest"><div class="form-grid"><div class="field"><label>标的</label><select class="select"><option>600519 贵州茅台</option><option>300750 宁德时代</option></select></div><div class="field"><label>K 线周期</label><select class="select"><option>日 K</option><option>周 K</option></select></div><div class="field"><label>开始日期</label><input class="input" type="date" value="2025-01-01"></div><div class="field"><label>结束日期</label><input class="input" type="date" value="2026-07-31"></div></div><div class="toolbar" style="margin-top:16px"><div class="toolbar-group"><span class="badge badge-warn" id="backtest-status">待运行</span><span class="small muted">单标的 · 演示数据</span></div><button class="btn btn-primary" id="run-backtest"><i data-lucide="play"></i>运行回测</button></div><div class="progress" id="backtest-progress"><span></span></div><div class="result-area" id="backtest-result" hidden><div class="metric-strip"><div class="metric"><div class="metric-label">总收益</div><div class="metric-value">暂无数据</div><div class="metric-context">等待后端结果</div></div><div class="metric"><div class="metric-label">最大回撤</div><div class="metric-value">暂无数据</div><div class="metric-context">等待后端结果</div></div><div class="metric"><div class="metric-label">交易次数</div><div class="metric-value">--</div><div class="metric-context">演示任务</div></div><div class="metric"><div class="metric-label">任务 ID</div><div class="metric-value" style="font-size:18px">BT-2048</div><div class="metric-context">已保存快照</div></div></div><pre class="log" style="margin-top:12px">[完成] 策略快照已锁定
+[完成] 演示数据范围已确认
+[完成] 回测任务完成
+[提示] 真实统计指标等待后端返回</pre></div></div>
+          <div class="tab-panel" id="strategy-screening"><div class="form-grid"><div class="field"><label>市场范围</label><select class="select"><option>A 股全部标的</option><option>加密货币现货交易对</option></select></div><div class="field"><label>信号日期</label><input class="input" type="date" value="2026-08-01"></div></div><div class="toolbar" style="margin-top:16px"><div class="toolbar-group"><span class="badge badge-warn" id="screening-status">待运行</span><span class="small muted">一次任务仅选择一个市场</span></div><button class="btn btn-primary" id="run-screening"><i data-lucide="filter"></i>执行选股</button></div><div class="progress" id="screening-progress"><span></span></div><div class="result-area" id="screening-result" hidden><div class="table-wrap"><table class="data-table"><thead><tr><th>标的</th><th>命中信号</th><th>命中时间</th><th>行情值</th><th>操作</th></tr></thead><tbody><tr><td>贵州茅台 <span class="mono muted">600519</span></td><td>短均线上穿</td><td class="mono">2026-08-01</td><td>演示价</td><td><button class="btn btn-sm star-btn">加入自选</button></td></tr><tr><td>宁德时代 <span class="mono muted">300750</span></td><td>趋势保持</td><td class="mono">2026-08-01</td><td>演示价</td><td><button class="btn btn-sm star-btn">加入自选</button></td></tr></tbody></table></div></div></div>
+        </section>
+      </div>
+    </div></main>
+  </div>
+  <script src="quant-platform.js"></script><script>document.addEventListener('DOMContentLoaded',function(){window.lucide&&lucide.createIcons();});</script>
+</body>
+</html>

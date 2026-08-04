@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quant Studio · 原型入口</title>
+  <style>
+:root {
+  --bg: #f7eee6;
+  --surface: #fff8f1;
+  --surface-warm: #ead6c7;
+  --fg: #2b211c;
+  --fg-2: #5a4b43;
+  --muted: #8a7a70;
+  --meta: #b46a46;
+  --border: #dac8b9;
+  --border-soft: #eaded4;
+  --accent: #b46a46;
+  --accent-on: #ffffff;
+  --accent-hover: color-mix(in oklab, var(--accent), black 8%);
+  --accent-active: color-mix(in oklab, var(--accent), black 14%);
+  --success: #4d8f5a;
+  --warn: #c88735;
+  --danger: #b84c4c;
+  --font-display: Inter, system-ui, sans-serif;
+  --font-body: Inter, system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --text-2xl: 36px;
+  --text-3xl: 54px;
+  --text-4xl: 76px;
+  --leading-body: 1.52;
+  --leading-tight: 1.06;
+  --tracking-display: -0.025em;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --section-y-desktop: 96px;
+  --section-y-tablet: 68px;
+  --section-y-phone: 48px;
+  --radius-sm: 14px;
+  --radius-md: 22px;
+  --radius-lg: 34px;
+  --radius-pill: 9999px;
+  --elev-flat: none;
+  --elev-ring: 0 0 0 1px var(--border);
+  --elev-raised: 8px 10px 24px rgba(128, 92, 70, 0.18), -8px -8px 20px rgba(255, 255, 255, 0.70);
+  --focus-ring: 0 0 0 4px rgba(180, 106, 70, 0.24);
+  --motion-fast: 150ms;
+  --motion-base: 240ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --container-max: 1180px;
+  --container-gutter-desktop: 36px;
+  --container-gutter-tablet: 24px;
+  --container-gutter-phone: 16px;
+}
+  </style>
+  <link rel="stylesheet" href="quant-platform.css">
+</head>
+<body data-page="index">
+  <main class="launcher" data-od-id="prototype-launcher">
+    <div class="launcher-inner">
+      <header class="launcher-head" data-od-id="launcher-header">
+        <div>
+          <div class="eyebrow">Quant Studio · MVP 原型</div>
+          <h1 data-od-id="launcher-title">从行情，到策略结论。</h1>
+        </div>
+        <p>桌面 Web 研究工作台，覆盖 A 股与加密货币现货、技术分析、自选、Python 策略、单标的回测、策略选股和 Codex CLI 协作。所有数值均为演示数据。</p>
+      </header>
+
+      <section class="screen-grid" aria-label="原型屏幕">
+        <a class="screen-card" href="quant-login.html" data-od-id="screen-card-login">
+          <div><span class="badge">01 · 认证</span><h2>登录</h2><p>账号密码校验、记住状态、提交反馈与会话恢复入口。</p></div>
+          <footer><span class="mono small">/login</span><span>打开屏幕 →</span></footer>
+        </a>
+        <a class="screen-card" href="market-overview.html" data-od-id="screen-card-market">
+          <div><span class="badge badge-success">02 · 行情</span><h2>市场总览</h2><p>A 股与加密货币切换、搜索、筛选、排序和自选操作。</p></div>
+          <footer><span class="mono small">/markets/:marketId</span><span>打开屏幕 →</span></footer>
+        </a>
+        <a class="screen-card" href="market-analysis.html" data-od-id="screen-card-analysis">
+          <div><span class="badge badge-warn">03 · 图表</span><h2>行情分析</h2><p>日周月年 K 线、MA / BOLL、MACD / KDJ 与共享时间轴。</p></div>
+          <footer><span class="mono small">/markets/:symbol</span><span>打开屏幕 →</span></footer>
+        </a>
+        <a class="screen-card" href="watchlists.html" data-od-id="screen-card-watchlists">
+          <div><span class="badge">04 · 关注</span><h2>自选分组</h2><p>分组创建、切换、移动、删除和跨市场标的管理。</p></div>
+          <footer><span class="mono small">/watchlists/:groupId</span><span>打开屏幕 →</span></footer>
+        </a>
+        <a class="screen-card" href="strategy-workspace.html" data-od-id="screen-card-strategy">
+          <div><span class="badge badge-success">05 · 策略</span><h2>策略工作区</h2><p>内置策略、Python 编辑、校验、单标的回测与策略选股。</p></div>
+          <footer><span class="mono small">/strategies/:id</span><span>打开屏幕 →</span></footer>
+        </a>
+        <a class="screen-card" href="ai-workbench.html" data-od-id="screen-card-ai">
+          <div><span class="badge badge-warn">06 · AI</span><h2>AI 工作台</h2><p>引用策略与任务、确认 Codex CLI 执行并生成 Markdown 报告。</p></div>
+          <footer><span class="mono small">/ai</span><span>打开屏幕 →</span></footer>
+        </a>
+        <a class="screen-card" href="task-center.html" data-od-id="screen-card-tasks">
+          <div><span class="badge">07 · 任务</span><h2>全局任务中心</h2><p>集中查看回测、选股和 Codex 的运行、失败与恢复状态。</p></div>
+          <footer><span class="mono small">/tasks</span><span>打开屏幕 →</span></footer>
+        </a>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

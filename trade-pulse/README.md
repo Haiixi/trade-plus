@@ -1,0 +1,198 @@
+# TradePulse
+
+C 端交易与投研：A 股 + 加密货币，覆盖行情、信号、多策略融合、回测、模拟盘与加密实盘。同仓含 Java 后端与 `apps/web` 鉴权壳。
+
+---
+
+## 1. 范围
+
+```text
+行情 → 信号 →（可选融合）→ 回测 / 模拟盘 / 实盘
+```
+
+| 能力 | A 股 | 加密 |
+| --- | --- | --- |
+| 行情 | 主源待定，兜底同花顺 API | Binance / OKX（平台公共行情） |
+| 信号 / 策略 / 融合 / 回测 / 模拟盘 | ✅ | ✅ |
+| 实盘 | ❌（后续券商） | ✅ 现货+合约；用户自有 API Key；MAINNET+TESTNET |
+
+---
+
+## 2. 技术底座（定稿）
+
+| 层 | 选型 |
+| --- | --- |
+| Java | JDK 25、虚拟线程、Spring Boot 4.1、Maven |
+| 持久化 | PostgreSQL + Spring Data JPA + Flyway |
+| 推送 | WebSocket + SSE；应用内事件；无 Redis/MQ |
+| Python Runtime | 常驻 FastAPI Worker（HTTP）；事件驱动 SDK；进程隔离跑策略 |
+| Java↔Python | 内网 HTTP JSON；Python 直连 PG 写回测结果 |
+| 密钥 | 应用层 AES-GCM 加密存 PG |
+| 交易所 | Binance/OKX REST+WS（Java Adapter）；用户 Key 仅 Java 签名 |
+| A 股 | Adapter 接口 + 同花顺兜底 |
+| Agent | 同进程 MCP + Anthropic / OpenAI 兼容入口 |
+| Python 工具链 | Python 3.12、`uv` + `pyproject.toml` |
+
+**职责**
+
+| 侧 | 负责 | 不负责 |
+| --- | --- | --- |
+| Java | 行情、交易所 Integration、风控、下单、编排、查询、Agent/MCP；信号落库 | 策略解析、回测运算、回测结果写入 |
+| Python | DSL 转译、策略执行、信号/融合/回测运算、回测结果写库 | 用户交易所密钥、真实下单 |
+
+```text
+Client/Agent → Java SB4 → PostgreSQL
+                 ↓ HTTP
+           FastAPI Worker → PG（回测写）
+                 ↓ spawn
+           Strategy Process（沙箱）
+```
+
+---
+
+## 3. 领域要点
+
+- **Instrument** — A 股 / 加密（现货+合约）
+- **Strategy** — 动态新增；`PYTHON` 或 DSL；版本含源码 + 转译 Python
+- **StrategyBook** — 同资产线融合；可编排 FusionPolicy
+- **Backtest** — 随行情由 Python 刷新写库；Java 只读
+- **ExchangeConnection** — 用户 Binance/OKX；加密存储；禁提现
+- **Order/Fill** — 归因 `strategyId` / `bookId`
+
+DSL 顺序：`PINE_LIKE` → `TDX_LIKE` → `MAI_LIKE` → `EASYLANGUAGE_LIKE` → `THINKSCRIPT_LIKE` → `AFL_LIKE` → `TB_LIKE`
+
+---
+
+## 4. 仓库结构
+
+```text
+tradepulse-bootstrap/     # Spring Boot 启动模块
+runtime/python/           # FastAPI Worker + Strategy SDK
+apps/web/                 # Vite React + Capacitor（P0.5 起）
+docker-compose.yml        # 本地 PostgreSQL
+```
+
+仓库名：`trade-pulse`。  
+包边界：`auth` · `marketdata` · `strategy` · `backtest` · `execution` · `exchange` · `agent` · `mcp` · `api`
+
+---
+
+## 5. 分期路线
+
+| 阶段 | 目标 | 验收 |
+| --- | --- | --- |
+| **P0** | 工程骨架 | Java/Python health；Flyway 可跑；PG 可连 |
+| **P1** | 统一行情 + 分类 + 指标 + 自选 | A 股 CSV/SQL + 加密 sync；K 线指标；自选；WS；前端隐藏注册 |
+| **P2** | 策略发布 + 事件驱动信号 | 保存 Python 策略 → bar → 信号入库 |
+| **P3** | 回测刷新 + 模拟盘 | 回测随 candle 更新；PAPER 成交 |
+| **P4** | 用户 API + LIVE + 融合/Agent | 绑 Key 下单；Agent 只读查询 |
+
+DSL 高兼容与同花顺 Adapter 在 P2 后按序增量，不阻塞主链路。
+
+---
+
+## 6. 本地启动
+
+### 后端（Java + Postgres）
+
+```bash
+docker compose up -d
+mvn -pl tradepulse-bootstrap spring-boot:run
+```
+
+可选 Python Worker：
+
+```bash
+cd runtime/python && source .venv/bin/activate && uvicorn tradepulse_runtime.main:app --host 0.0.0.0 --port 8091
+```
+
+Health：
+
+- Java：`http://localhost:8080/actuator/health`
+- Python：`http://localhost:8091/health`（期望 `contractVersion=1`）
+
+首次 Python：`cd runtime/python && python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"`
+
+### 前端（Web Shell）
+
+```bash
+cd apps/web && npm install && npm run dev
+```
+
+浏览器打开 `http://localhost:5173`。默认 `VITE_API_BASE_URL=http://localhost:8080`（见 `apps/web/.env.development`）。
+
+首期以浏览器验收。Capacitor 配置已占位；原生壳后续：`npm run build && npx cap add ios|android`。
+
+### 鉴权（P0.5）
+
+Flyway `V2__auth.sql` 建表并插入种子用户。
+
+| 邮箱 | 密码 |
+| --- | --- |
+| `guojiawei@tradepulse.local` | `123456` |
+
+```bash
+# 登录 → 200 + accessToken / refreshToken
+curl -s -X POST http://localhost:8080/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"guojiawei@tradepulse.local","password":"123456"}'
+
+# 当前用户（Bearer accessToken）
+curl -s http://localhost:8080/api/v1/auth/me \
+  -H "Authorization: Bearer <accessToken>"
+```
+
+完整端点见 [Auth API](docs/superpowers/api/2026-08-01-user-auth-api.md)。P1 起前端隐藏注册；后端 `POST /api/v1/auth/register` 仍可用作运维入口。
+
+**CORS：** 已允许 `http://localhost:5173`（及 `127.0.0.1:5173`），供 `apps/web` 本地联调。
+
+### 行情（P1）
+
+- Flyway：`V3__marketdata` / `V4__watchlist` / `V5__indicator_recompute_jobs`
+- 加密：`POST /api/v1/marketdata/sync/crypto`；A 股：`POST /api/v1/marketdata/import/csv` 或 SQL 直灌后 `POST .../indicators/recompute`
+- 前端：行情总览 / K 线分析 / 自选；账户页低调 CSV 与指标重算
+- 文档：[设计](docs/superpowers/specs/2026-08-02-p1-marketdata-watchlist-design.md) · [API](docs/superpowers/api/2026-08-03-p1-marketdata-watchlist-api.md) · [计划](docs/superpowers/plans/2026-08-03-p1-marketdata-watchlist.md)
+
+---
+
+## 7. 规格与实现计划（Superpowers）
+
+文档规则：[docs/superpowers/README.md](docs/superpowers/README.md)（命名：`*-design` / `*-api` / plan 同 slug）。
+
+**规格（specs）**
+
+- [P0 工程骨架设计](docs/superpowers/specs/2026-08-01-p0-engineering-skeleton-design.md)（已确认）
+- [C 端用户与鉴权设计](docs/superpowers/specs/2026-08-01-user-auth-design.md)（已确认 / 复审）
+- [Web Shell 设计](docs/superpowers/specs/2026-08-01-web-shell-design.md)（已确认）
+- [P1 行情/分类/自选设计](docs/superpowers/specs/2026-08-02-p1-marketdata-watchlist-design.md)（已确认）
+
+**API（`docs/superpowers/api/`，`{slug}-api.md`）**
+
+- [P0 API](docs/superpowers/api/2026-08-01-p0-engineering-skeleton-api.md)
+- [Auth API](docs/superpowers/api/2026-08-01-user-auth-api.md)
+- [Web Shell API](docs/superpowers/api/2026-08-01-web-shell-api.md)
+- [P1 Marketdata/Watchlist API](docs/superpowers/api/2026-08-03-p1-marketdata-watchlist-api.md)
+
+**计划（plans，中文优先）**
+
+- [P0 工程骨架实现计划](docs/superpowers/plans/2026-08-01-p0-engineering-skeleton.md)（中文）
+- [路线图](docs/superpowers/plans/2026-08-01-tradepulse-implementation-roadmap.md)
+- [P0.5 用户鉴权](docs/superpowers/plans/2026-08-01-user-auth.md)
+- [Web Shell](docs/superpowers/plans/2026-08-01-web-shell.md)
+- [P1 行情/分类/自选](docs/superpowers/plans/2026-08-03-p1-marketdata-watchlist.md)
+
+**顺序：P0 → P0.5 Auth → Web Shell → P1 → …**。前一计划验收完成前不要开始下一计划。
+
+---
+
+## 8. 已决策摘要
+
+1. A 股行情兜底同花顺  
+2. 加密现货+合约；MAINNET+TESTNET  
+3. 密钥应用层加密  
+4. SDK 事件驱动；沙箱进程隔离  
+5. DSL 高兼容（序见 §3）  
+6. Fusion 规则全开 + 可编排  
+7. Agent 同进程双协议 + MCP  
+8. WS+SSE；纯 PG + 应用内事件  
+9. Java↔Python：FastAPI HTTP；持久化：JPA + Flyway  

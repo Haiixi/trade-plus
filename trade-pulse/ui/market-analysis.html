@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quant Studio · 行情分析</title>
+  <style>
+:root {
+  --bg: #f7eee6;
+  --surface: #fff8f1;
+  --surface-warm: #ead6c7;
+  --fg: #2b211c;
+  --fg-2: #5a4b43;
+  --muted: #8a7a70;
+  --meta: #b46a46;
+  --border: #dac8b9;
+  --border-soft: #eaded4;
+  --accent: #b46a46;
+  --accent-on: #ffffff;
+  --accent-hover: color-mix(in oklab, var(--accent), black 8%);
+  --accent-active: color-mix(in oklab, var(--accent), black 14%);
+  --success: #4d8f5a;
+  --warn: #c88735;
+  --danger: #b84c4c;
+  --font-display: Inter, system-ui, sans-serif;
+  --font-body: Inter, system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --text-2xl: 36px;
+  --text-3xl: 54px;
+  --text-4xl: 76px;
+  --leading-body: 1.52;
+  --leading-tight: 1.06;
+  --tracking-display: -0.025em;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --section-y-desktop: 96px;
+  --section-y-tablet: 68px;
+  --section-y-phone: 48px;
+  --radius-sm: 14px;
+  --radius-md: 22px;
+  --radius-lg: 34px;
+  --radius-pill: 9999px;
+  --elev-flat: none;
+  --elev-ring: 0 0 0 1px var(--border);
+  --elev-raised: 8px 10px 24px rgba(128, 92, 70, 0.18), -8px -8px 20px rgba(255, 255, 255, 0.70);
+  --focus-ring: 0 0 0 4px rgba(180, 106, 70, 0.24);
+  --motion-fast: 150ms;
+  --motion-base: 240ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --container-max: 1180px;
+  --container-gutter-desktop: 36px;
+  --container-gutter-tablet: 24px;
+  --container-gutter-phone: 16px;
+}
+  </style>
+  <link rel="stylesheet" href="quant-platform.css">
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.js"></script>
+</head>
+<body data-page="market">
+  <div class="app-shell">
+    <header class="topbar" data-od-id="global-topbar">
+      <a class="brand" href="index.html"><span class="brand-mark">QS</span><span>Quant Studio</span></a>
+      <div class="topbar-center"><div class="market-switch"><button type="button" class="is-active" data-market-switch="cn-stock">A 股</button><button type="button" data-market-switch="crypto">加密货币</button></div><label class="global-search"><input value="600519 贵州茅台" aria-label="全局搜索"><span class="search-key">⌘ K</span></label></div>
+      <div class="topbar-actions"><a class="icon-btn task-dot" href="task-center.html" aria-label="任务中心"><i data-lucide="activity"></i></a><a class="avatar-btn" href="quant-login.html">研</a></div>
+    </header>
+    <aside class="sidebar" data-od-id="global-sidebar"><div class="nav-label">研究</div><a class="nav-link" href="market-overview.html" data-nav="market"><span class="nav-icon">⌁</span><span>行情</span></a><a class="nav-link" href="watchlists.html" data-nav="watchlists"><span class="nav-icon">☆</span><span>自选</span></a><a class="nav-link" href="strategy-workspace.html" data-nav="strategy"><span class="nav-icon">ƒ</span><span>策略</span></a><a class="nav-link" href="ai-workbench.html" data-nav="ai"><span class="nav-icon">›_</span><span>AI 工作台</span></a><div class="nav-spacer"></div><div class="nav-label">运行</div><a class="nav-link" href="task-center.html" data-nav="tasks"><span class="nav-icon">◷</span><span>任务中心</span></a></aside>
+    <main class="main">
+      <div class="page" data-od-id="market-analysis-page">
+        <section class="instrument-head" data-od-id="instrument-header">
+          <div><div class="instrument-title"><h1 data-od-id="instrument-heading">贵州茅台</h1><span class="badge mono">600519</span><span class="badge">A 股</span></div><div class="market-price">演示价</div><div class="price-meta"><span class="success mono">+1.26%</span><span class="muted mono">更新于 15:00</span><span class="data-note">非实时行情</span></div></div>
+          <div class="page-actions"><button class="btn star-btn is-active" aria-pressed="true" style="width:auto;padding:0 16px"><i data-lucide="star"></i>已自选</button><a class="btn btn-primary" href="strategy-workspace.html"><i data-lucide="flask-conical"></i>用策略回测</a></div>
+        </section>
+        <div class="toolbar" data-od-id="analysis-toolbar">
+          <div class="toolbar-group"><div class="segmented" aria-label="K 线周期"><button data-period="day">日 K</button><button data-period="week">周 K</button><button data-period="month">月 K</button><button data-period="year">年 K</button></div></div>
+          <div class="toolbar-group"><span class="muted small">主图</span><button class="btn btn-sm" data-main-indicator="ma">MA</button><button class="btn btn-sm" data-main-indicator="boll">BOLL</button><span class="muted small">副图</span><div class="segmented"><button data-sub-indicator="macd">MACD</button><button data-sub-indicator="kdj">KDJ</button><button data-sub-indicator="off">关闭</button></div></div>
+        </div>
+        <div class="ohlc-bar" data-od-id="ohlc-data-bar"><span>时间 <strong>2026-08-01</strong></span><span>开 <strong>--</strong></span><span>高 <strong>--</strong></span><span>低 <strong>--</strong></span><span>收 <strong>--</strong></span><span>量 <strong>--</strong></span></div>
+        <div class="chart-stack" style="margin-top:12px">
+          <section class="chart-shell" data-od-id="candlestick-chart"><div class="chart-legend"><span class="legend-item" style="color:var(--accent)"><span class="legend-line"></span>MA</span><span class="legend-item" style="color:var(--warn)"><span class="legend-line"></span>BOLL</span><span>演示 K 线</span></div><canvas class="chart-canvas" id="main-chart" role="img" aria-label="贵州茅台演示 K 线图，包含 MA 和 BOLL 指标"></canvas><div class="chart-tooltip" id="chart-tooltip"></div></section>
+          <section class="chart-shell subchart" data-od-id="indicator-chart"><div class="chart-legend"><strong id="sub-title">MACD</strong><span>共享时间轴</span></div><canvas class="chart-canvas" id="sub-chart" role="img" aria-label="演示副图指标"></canvas></section>
+        </div>
+        <section class="metric-strip" style="margin-top:16px" data-od-id="instrument-metrics"><div class="metric"><div class="metric-label">今开</div><div class="metric-value">--</div><div class="metric-context">演示数据</div></div><div class="metric"><div class="metric-label">最高 / 最低</div><div class="metric-value">-- / --</div><div class="metric-context">演示数据</div></div><div class="metric"><div class="metric-label">成交量</div><div class="metric-value">--</div><div class="metric-context">待后端接入</div></div><div class="metric"><div class="metric-label">数据源</div><div class="metric-value" style="font-size:18px">待接入</div><div class="metric-context">需返回 source 与 asOf</div></div></section>
+      </div>
+    </main>
+  </div>
+  <script src="quant-platform.js"></script><script>document.addEventListener('DOMContentLoaded',function(){window.lucide&&lucide.createIcons();});</script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Quant Studio · 任务中心</title>
+  <style>
+:root {
+  --bg: #f7eee6;
+  --surface: #fff8f1;
+  --surface-warm: #ead6c7;
+  --fg: #2b211c;
+  --fg-2: #5a4b43;
+  --muted: #8a7a70;
+  --meta: #b46a46;
+  --border: #dac8b9;
+  --border-soft: #eaded4;
+  --accent: #b46a46;
+  --accent-on: #ffffff;
+  --accent-hover: color-mix(in oklab, var(--accent), black 8%);
+  --accent-active: color-mix(in oklab, var(--accent), black 14%);
+  --success: #4d8f5a;
+  --warn: #c88735;
+  --danger: #b84c4c;
+  --font-display: Inter, system-ui, sans-serif;
+  --font-body: Inter, system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --text-2xl: 36px;
+  --text-3xl: 54px;
+  --text-4xl: 76px;
+  --leading-body: 1.52;
+  --leading-tight: 1.06;
+  --tracking-display: -0.025em;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --section-y-desktop: 96px;
+  --section-y-tablet: 68px;
+  --section-y-phone: 48px;
+  --radius-sm: 14px;
+  --radius-md: 22px;
+  --radius-lg: 34px;
+  --radius-pill: 9999px;
+  --elev-flat: none;
+  --elev-ring: 0 0 0 1px var(--border);
+  --elev-raised: 8px 10px 24px rgba(128, 92, 70, 0.18), -8px -8px 20px rgba(255, 255, 255, 0.70);
+  --focus-ring: 0 0 0 4px rgba(180, 106, 70, 0.24);
+  --motion-fast: 150ms;
+  --motion-base: 240ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --container-max: 1180px;
+  --container-gutter-desktop: 36px;
+  --container-gutter-tablet: 24px;
+  --container-gutter-phone: 16px;
+}
+  </style>
+  <link rel="stylesheet" href="quant-platform.css"><script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.js"></script>
+</head>
+<body data-page="tasks">
+  <div class="app-shell">
+    <header class="topbar" data-od-id="global-topbar"><a class="brand" href="index.html"><span class="brand-mark">QS</span><span>Quant Studio</span></a><div class="topbar-center"><div class="market-switch"><button data-market-switch="cn-stock">A 股</button><button data-market-switch="crypto">加密货币</button></div><label class="global-search"><input placeholder="搜索任务 ID 或关联对象"><span class="search-key">⌘ K</span></label></div><div class="topbar-actions"><a class="icon-btn task-dot" href="task-center.html"><i data-lucide="activity"></i></a><a class="avatar-btn" href="quant-login.html">研</a></div></header>
+    <aside class="sidebar" data-od-id="global-sidebar"><div class="nav-label">研究</div><a class="nav-link" href="market-overview.html" data-nav="market"><span class="nav-icon">⌁</span><span>行情</span></a><a class="nav-link" href="watchlists.html" data-nav="watchlists"><span class="nav-icon">☆</span><span>自选</span></a><a class="nav-link" href="strategy-workspace.html" data-nav="strategy"><span class="nav-icon">ƒ</span><span>策略</span></a><a class="nav-link" href="ai-workbench.html" data-nav="ai"><span class="nav-icon">›_</span><span>AI 工作台</span></a><div class="nav-spacer"></div><div class="nav-label">运行</div><a class="nav-link" href="task-center.html" data-nav="tasks"><span class="nav-icon">◷</span><span>任务中心</span></a></aside>
+    <main class="main"><div class="page" data-od-id="task-center-page">
+      <header class="page-header"><div><div class="eyebrow">长任务</div><h1 class="page-title" data-od-id="tasks-heading">全局任务中心</h1><p class="page-subtitle">回测、选股和 Codex 任务以服务端状态为准；刷新后重新同步，不重复提交。</p></div><div class="page-actions"><button class="btn"><i data-lucide="refresh-cw"></i>同步状态</button></div></header>
+      <div class="toolbar"><div class="segmented" aria-label="任务筛选"><button class="is-active" data-task-filter="all">全部</button><button data-task-filter="running">运行中</button><button data-task-filter="succeeded">已完成</button><button data-task-filter="failed">失败</button></div><div class="data-note">演示任务 · 状态可交互</div></div>
+      <section class="panel" data-od-id="task-list-panel"><div class="panel-head"><h2 class="panel-title">最近任务</h2><span class="badge">5 个</span></div><div class="task-list">
+        <div class="task-row" data-task-status="running"><div><div class="task-name">双均线趋势 · 贵州茅台</div><div class="task-id muted">BT-2051 · backtest</div></div><div>策略回测</div><span class="badge badge-warn">运行中</span><time class="mono small">刚刚更新</time><div class="toolbar-group"><a class="btn btn-sm" href="strategy-workspace.html">查看</a><button class="btn btn-sm btn-danger" data-stop-task>停止</button></div></div>
+        <div class="task-row" data-task-status="succeeded"><div><div class="task-name">双均线趋势 · 贵州茅台</div><div class="task-id muted">BT-2048 · backtest</div></div><div>策略回测</div><span class="badge badge-success">已完成</span><time class="mono small">10:41</time><div class="toolbar-group"><a class="btn btn-sm" href="strategy-workspace.html">结果</a><a class="btn btn-sm" href="ai-workbench.html">报告</a></div></div>
+        <div class="task-row" data-task-status="succeeded"><div><div class="task-name">A 股全部标的 · 双均线趋势</div><div class="task-id muted">SC-1092 · screening</div></div><div>策略选股</div><span class="badge badge-success">已完成</span><time class="mono small">昨天</time><div class="toolbar-group"><a class="btn btn-sm" href="strategy-workspace.html">查看结果</a></div></div>
+        <div class="task-row" data-task-status="failed"><div><div class="task-name">回测报告 · BT-2039</div><div class="task-id muted">AI-882 · codex</div></div><div>Codex 报告</div><span class="badge badge-danger">失败</span><time class="mono small">昨天</time><div class="toolbar-group"><button class="btn btn-sm" data-retry-task>重试</button></div></div>
+        <div class="task-row" data-task-status="cancelled"><div><div class="task-name">加密货币现货 · 动量过滤器</div><div class="task-id muted">SC-1087 · screening</div></div><div>策略选股</div><span class="badge">已取消</span><time class="mono small">2 天前</time><div class="toolbar-group"><button class="btn btn-sm" data-retry-task>重新运行</button></div></div>
+      </div></section>
+      <div class="sidebar-foot" style="max-width:620px"><strong>状态恢复规则</strong><div class="small muted">页面重载后重新查询服务端任务；失败任务保留错误码与日志；停止任务需二次确认。</div></div>
+    </div></main>
+  </div>
+  <script src="quant-platform.js"></script><script>document.addEventListener('DOMContentLoaded',function(){window.lucide&&lucide.createIcons();});</script>
+</body>
+</html>
