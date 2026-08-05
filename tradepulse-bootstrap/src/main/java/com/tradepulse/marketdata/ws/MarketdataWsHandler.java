@@ -1,0 +1,46 @@
+package com.tradepulse.marketdata.ws;
+
+import org.springframework.stereotype.Component;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
+
+import com.tradepulse.marketdata.ws.dto.WsClientMessage;
+
+import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.json.JsonMapper;
+
+@Component
+@RequiredArgsConstructor
+public class MarketdataWsHandler extends TextWebSocketHandler {
+
+    private final CandlePushService candlePushService;
+    private final JsonMapper jsonMapper;
+
+    @Override
+    protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
+        WsClientMessage clientMessage = jsonMapper.readValue(message.getPayload(), WsClientMessage.class);
+        if (clientMessage.action() == null
+                || clientMessage.instrumentId() == null
+                || clientMessage.instrumentId().isBlank()
+                || clientMessage.interval() == null
+                || clientMessage.interval().isBlank()) {
+            return;
+        }
+
+        SubscriptionKey key = new SubscriptionKey(clientMessage.instrumentId(), clientMessage.interval());
+        switch (clientMessage.action()) {
+            case "subscribe" -> candlePushService.subscribe(session, key);
+            case "unsubscribe" -> candlePushService.unsubscribe(session, key);
+            default -> {
+                // ignore unknown actions
+            }
+        }
+    }
+
+    @Override
+    public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+        candlePushService.removeSession(session);
+    }
+}

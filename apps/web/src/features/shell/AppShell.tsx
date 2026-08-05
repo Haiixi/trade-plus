@@ -1,0 +1,110 @@
+import { Link, NavLink } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext';
+
+type NavKey = 'market' | 'watchlists' | 'account';
+
+type AppShellProps = {
+  children: React.ReactNode;
+  activeNav: NavKey;
+  marketId: string;
+};
+
+export function AppShell({ children, activeNav, marketId }: AppShellProps) {
+  const { user } = useAuth();
+  const avatar = user?.email?.slice(0, 1)?.toUpperCase() || '研';
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <Link className="brand" to={`/markets/${marketId}`}>
+          <span className="brand-mark">QS</span>
+          <span>Quant Studio</span>
+        </Link>
+        <div className="topbar-center">
+          <div className="market-switch" aria-label="市场切换">
+            <Link
+              to="/markets/cn-stock"
+              className={marketId === 'cn-stock' ? 'is-active' : undefined}
+              style={{
+                padding: '8px 12px',
+                borderRadius: 999,
+                background: marketId === 'cn-stock' ? 'var(--fg)' : 'transparent',
+                color: marketId === 'cn-stock' ? 'var(--surface)' : 'inherit',
+              }}
+            >
+              A 股
+            </Link>
+            <Link
+              to="/markets/crypto"
+              className={marketId === 'crypto' ? 'is-active' : undefined}
+              style={{
+                padding: '8px 12px',
+                borderRadius: 999,
+                background: marketId === 'crypto' ? 'var(--fg)' : 'transparent',
+                color: marketId === 'crypto' ? 'var(--surface)' : 'inherit',
+              }}
+            >
+              加密货币
+            </Link>
+          </div>
+          <label className="global-search">
+            <span className="sr-only">全局搜索</span>
+            <input placeholder="搜索代码、名称或交易对" disabled />
+            <span className="search-key">⌘ K</span>
+          </label>
+        </div>
+        <div className="topbar-actions">
+          <span className="icon-btn task-dot" aria-label="任务中心（后续阶段）" title="任务中心 · 后续阶段">
+            ◷
+          </span>
+          <Link className="avatar-btn user-chip" to="/account" aria-label="账户">
+            {avatar}
+          </Link>
+        </div>
+      </header>
+
+      <aside className="sidebar">
+        <div className="nav-label">研究</div>
+        <NavLink
+          className={`nav-link${activeNav === 'market' ? ' is-active' : ''}`}
+          to={`/markets/${marketId}`}
+        >
+          <span className="nav-icon">⌁</span>
+          <span>行情</span>
+        </NavLink>
+        <NavLink
+          className={`nav-link${activeNav === 'watchlists' ? ' is-active' : ''}`}
+          to="/watchlists"
+        >
+          <span className="nav-icon">☆</span>
+          <span>自选</span>
+        </NavLink>
+        <span className="nav-link is-disabled">
+          <span className="nav-icon">ƒ</span>
+          <span>策略</span>
+          <span className="nav-tag">后续</span>
+        </span>
+        <span className="nav-link is-disabled">
+          <span className="nav-icon">›_</span>
+          <span>AI 工作台</span>
+          <span className="nav-tag">后续</span>
+        </span>
+        <div className="nav-spacer" />
+        <div className="nav-label">运行</div>
+        <span className="nav-link is-disabled">
+          <span className="nav-icon">◷</span>
+          <span>任务中心</span>
+          <span className="nav-tag">后续</span>
+        </span>
+        <div className="sidebar-foot">
+          <strong>P1 行情 / 自选</strong>
+          <div className="small muted">
+            市场列表、K 线分析与自选分组已接入；视觉对齐 <code>ui/</code> 原型。
+          </div>
+        </div>
+      </aside>
+
+      <main className="main">{children}</main>
+    </div>
+  );
+}

@@ -1,0 +1,3 @@
+instrument_id,asset_class,venue,symbol,name,base_currency,quote_currency,product_type,status
+CN:SPOT:600519.SH,CN_STOCK,CN,600519.SH,贵州茅台,,CNY,SPOT,ACTIVE
+CN:SPOT:000001.SZ,CN_STOCK,CN,000001.SZ,平安银行,,CNY,SPOT,ACTIVE

@@ -1,0 +1,130 @@
+import { apiFetch } from '../../shared/http';
+import type {
+  AssetClass,
+  CandleInterval,
+  CandleListResponse,
+  Category,
+  CryptoSyncResponse,
+  CsvImportResponse,
+  IndicatorKind,
+  IndicatorsResponse,
+  Instrument,
+  PageResult,
+  RecomputeJob,
+} from './types';
+
+function qs(params: Record<string, string | number | undefined | null>): string {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined || v === null || v === '') continue;
+    sp.set(k, String(v));
+  }
+  const s = sp.toString();
+  return s ? `?${s}` : '';
+}
+
+export async function fetchInstruments(opts: {
+  assetClass: AssetClass;
+  q?: string;
+  categoryId?: string;
+  page?: number;
+  size?: number;
+}): Promise<PageResult<Instrument>> {
+  return apiFetch(
+    `/api/v1/marketdata/instruments${qs({
+      assetClass: opts.assetClass,
+      q: opts.q,
+      categoryId: opts.categoryId,
+      page: opts.page ?? 0,
+      size: opts.size ?? 50,
+    })}`,
+  );
+}
+
+export async function fetchInstrument(instrumentId: string): Promise<Instrument> {
+  return apiFetch(
+    `/api/v1/marketdata/instruments/${encodeURIComponent(instrumentId)}`,
+  );
+}
+
+export async function fetchCategories(assetClass: AssetClass): Promise<Category[]> {
+  const res = await apiFetch<{ items: Category[] }>(
+    `/api/v1/marketdata/categories${qs({ assetClass })}`,
+  );
+  return res.items;
+}
+
+export async function fetchCandles(opts: {
+  instrumentId: string;
+  interval: CandleInterval;
+  limit?: number;
+}): Promise<CandleListResponse> {
+  return apiFetch(
+    `/api/v1/marketdata/candles${qs({
+      instrumentId: opts.instrumentId,
+      interval: opts.interval,
+      limit: opts.limit ?? 300,
+    })}`,
+  );
+}
+
+export async function fetchIndicators(opts: {
+  instrumentId: string;
+  interval: CandleInterval;
+  indicators: IndicatorKind[];
+  limit?: number;
+}): Promise<IndicatorsResponse> {
+  return apiFetch(
+    `/api/v1/marketdata/indicators${qs({
+      instrumentId: opts.instrumentId,
+      interval: opts.interval,
+      indicators: opts.indicators.join(','),
+      limit: opts.limit ?? 300,
+    })}`,
+  );
+}
+
+export async function syncCrypto(body: {
+  venue: 'BINANCE' | 'OKX';
+  symbol: string;
+  interval: CandleInterval;
+  limit?: number;
+}): Promise<CryptoSyncResponse> {
+  return apiFetch('/api/v1/marketdata/sync/crypto', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function importCsv(files: {
+  instruments?: File | null;
+  candles?: File | null;
+  categories?: File | null;
+  memberships?: File | null;
+}): Promise<CsvImportResponse> {
+  const form = new FormData();
+  if (files.instruments) form.append('instruments', files.instruments);
+  if (files.candles) form.append('candles', files.candles);
+  if (files.categories) form.append('categories', files.categories);
+  if (files.memberships) form.append('memberships', files.memberships);
+  return apiFetch('/api/v1/marketdata/import/csv', {
+    method: 'POST',
+    body: form,
+  });
+}
+
+export async function startRecompute(body: {
+  assetClass: AssetClass;
+  instrumentIds?: string[] | null;
+  intervals?: CandleInterval[];
+  indicators?: IndicatorKind[];
+}): Promise<{ jobId: string }> {
+  return apiFetch('/api/v1/marketdata/indicators/recompute', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function fetchRecomputeJob(jobId: string): Promise<RecomputeJob> {
+  return apiFetch(`/api/v1/marketdata/indicators/recompute/${encodeURIComponent(jobId)}`);
+}

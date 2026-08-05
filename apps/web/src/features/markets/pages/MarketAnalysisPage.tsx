@@ -1,0 +1,333 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ApiError } from '../../../shared/http';
+import { AppShell } from '../../shell/AppShell';
+import { addGroupItem, getDefaultGroup } from '../../watchlists/api';
+import { fetchCandles, fetchIndicators, fetchInstrument, syncCrypto } from '../api';
+import { CandleChart } from '../components/CandleChart';
+import {
+  formatAsOf,
+  formatPct,
+  formatPrice,
+  toAssetClass,
+} from '../marketId';
+import type {
+  Candle,
+  CandleInterval,
+  IndicatorKind,
+  IndicatorsResponse,
+  Instrument,
+} from '../types';
+import { connectMarketdataWs } from '../ws';
+
+const PERIODS: { key: CandleInterval; label: string }[] = [
+  { key: '1d', label: '日 K' },
+  { key: '1w', label: '周 K' },
+  { key: '1M', label: '月 K' },
+  { key: '1y', label: '年 K' },
+];
+
+type SubIndicator = 'MACD' | 'KDJ' | 'off';
+
+export function MarketAnalysisPage() {
+  const { marketId = 'cn-stock', instrumentId: rawId = '' } = useParams();
+  const instrumentId = decodeURIComponent(rawId);
+  const assetClass = toAssetClass(marketId);
+
+  const [instrument, setInstrument] = useState<Instrument | null>(null);
+  const [interval, setInterval] = useState<CandleInterval>('1d');
+  const [showMa, setShowMa] = useState(true);
+  const [showBoll, setShowBoll] = useState(false);
+  const [subIndicator, setSubIndicator] = useState<SubIndicator>('MACD');
+  const [candles, setCandles] = useState<Candle[]>([]);
+  const [indicators, setIndicators] = useState<IndicatorsResponse | null>(null);
+  const [source, setSource] = useState<string | null>(null);
+  const [asOf, setAsOf] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [starred, setStarred] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+
+  const indicatorList = useMemo(() => {
+    const list: IndicatorKind[] = [];
+    if (showMa) list.push('MA');
+    if (showBoll) list.push('BOLL');
+    if (subIndicator === 'MACD') list.push('MACD');
+    if (subIndicator === 'KDJ') list.push('KDJ');
+    return list;
+  }, [showMa, showBoll, subIndicator]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchInstrument(instrumentId)
+      .then((inst) => {
+        if (!cancelled) setInstrument(inst);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [instrumentId]);
+
+  const loadSeries = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const candleRes = await fetchCandles({ instrumentId, interval, limit: 300 });
+      setCandles(candleRes.items);
+      setSource(candleRes.source ?? candleRes.items[0]?.source ?? null);
+      setAsOf(candleRes.asOf ?? candleRes.items[0]?.asOf ?? null);
+
+      if (indicatorList.length > 0) {
+        const ind = await fetchIndicators({
+          instrumentId,
+          interval,
+          indicators: indicatorList,
+          limit: 300,
+        });
+        setIndicators(ind);
+        if (ind.asOf) setAsOf(ind.asOf);
+      } else {
+        setIndicators(null);
+      }
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(`${err.code}: ${err.message}`);
+      } else {
+        setError('加载 K 线失败');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [instrumentId, interval, indicatorList]);
+
+  useEffect(() => {
+    void loadSeries();
+  }, [loadSeries]);
+
+  useEffect(() => {
+    const ws = connectMarketdataWs((candle) => {
+      if (candle.instrumentId !== instrumentId || candle.interval !== interval) return;
+      setCandles((prev) => {
+        const next = [...prev];
+        const idx = next.findIndex((c) => c.openTime === candle.openTime);
+        if (idx >= 0) next[idx] = candle;
+        else next.push(candle);
+        return next;
+      });
+      setSource(candle.source);
+      setAsOf(candle.asOf);
+    });
+    ws.subscribe(instrumentId, interval);
+    return () => {
+      ws.unsubscribe(instrumentId, interval);
+      ws.close();
+    };
+  }, [instrumentId, interval]);
+
+  async function onStar() {
+    try {
+      const group = await getDefaultGroup();
+      await addGroupItem(group.groupId, instrumentId);
+      setStarred(true);
+    } catch (err) {
+      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+    }
+  }
+
+  async function onSync() {
+    if (!instrument || assetClass !== 'CRYPTO') return;
+    setSyncing(true);
+    setError(null);
+    try {
+      const venue = instrument.venue === 'OKX' ? 'OKX' : 'BINANCE';
+      await syncCrypto({
+        venue,
+        symbol: instrument.symbol,
+        interval,
+      });
+      await loadSeries();
+    } catch (err) {
+      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      else setError('同步失败');
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  const sortedCandles = [...candles].sort(
+    (a, b) => new Date(a.openTime).getTime() - new Date(b.openTime).getTime(),
+  );
+  const last = sortedCandles[sortedCandles.length - 1] ?? null;
+  const pct = formatPct(instrument?.changePct);
+
+  return (
+    <AppShell activeNav="market" marketId={marketId}>
+      <div className="page">
+        <section className="instrument-head">
+          <div>
+            <div className="instrument-title">
+              <h1>{instrument?.name ?? instrumentId}</h1>
+              <span className="badge mono">{instrument?.symbol ?? '—'}</span>
+              <span className="badge">{assetClass === 'CRYPTO' ? '加密' : 'A 股'}</span>
+            </div>
+            <div className="market-price mono">
+              {formatPrice(last?.close ?? instrument?.lastPrice)}
+            </div>
+            <div className="price-meta">
+              <span className={`${pct.tone} mono`}>{pct.text}</span>
+              <span className="muted mono">更新于 {formatAsOf(asOf)}</span>
+              <span className="data-note">{source ?? '—'}</span>
+            </div>
+            {instrument?.categories?.length ? (
+              <div className="toolbar-group" style={{ marginTop: 8 }}>
+                {instrument.categories.map((c) => (
+                  <span key={c.categoryId} className="badge">
+                    {c.name}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <div className="page-actions">
+            <button
+              className={`btn star-btn${starred ? ' is-active' : ''}`}
+              type="button"
+              aria-pressed={starred}
+              style={{ width: 'auto', padding: '0 16px' }}
+              onClick={() => void onStar()}
+              disabled={starred}
+            >
+              {starred ? '已自选' : '加自选'}
+            </button>
+            {assetClass === 'CRYPTO' ? (
+              <button
+                className="btn"
+                type="button"
+                onClick={() => void onSync()}
+                disabled={syncing}
+              >
+                {syncing ? '拉取中…' : '拉取行情'}
+              </button>
+            ) : null}
+            <Link className="btn btn-primary" to={`/markets/${marketId}`}>
+              返回列表
+            </Link>
+          </div>
+        </section>
+
+        <div className="toolbar">
+          <div className="toolbar-group">
+            <div className="segmented" aria-label="K 线周期">
+              {PERIODS.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  className={interval === p.key ? 'is-active' : undefined}
+                  onClick={() => setInterval(p.key)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="toolbar-group">
+            <span className="muted small">主图</span>
+            <button
+              className={`btn btn-sm${showMa ? ' is-active' : ''}`}
+              type="button"
+              onClick={() => setShowMa((v) => !v)}
+            >
+              MA
+            </button>
+            <button
+              className={`btn btn-sm${showBoll ? ' is-active' : ''}`}
+              type="button"
+              onClick={() => setShowBoll((v) => !v)}
+            >
+              BOLL
+            </button>
+            <span className="muted small">副图</span>
+            <div className="segmented">
+              {(['MACD', 'KDJ', 'off'] as const).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={subIndicator === key ? 'is-active' : undefined}
+                  onClick={() => setSubIndicator(key)}
+                >
+                  {key === 'off' ? '关闭' : key}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {error ? <p className="field-error">{error}</p> : null}
+        {loading ? <p className="muted small">加载图表…</p> : null}
+
+        <div className="ohlc-bar">
+          <span>
+            时间 <strong>{last ? formatAsOf(last.openTime) : '—'}</strong>
+          </span>
+          <span>
+            开 <strong className="mono">{formatPrice(last?.open)}</strong>
+          </span>
+          <span>
+            高 <strong className="mono">{formatPrice(last?.high)}</strong>
+          </span>
+          <span>
+            低 <strong className="mono">{formatPrice(last?.low)}</strong>
+          </span>
+          <span>
+            收 <strong className="mono">{formatPrice(last?.close)}</strong>
+          </span>
+          <span>
+            量 <strong className="mono">{formatPrice(last?.volume)}</strong>
+          </span>
+        </div>
+
+        <CandleChart
+          candles={candles}
+          showMa={showMa}
+          showBoll={showBoll}
+          subIndicator={subIndicator}
+          maSeries={indicators?.series.MA}
+          bollSeries={indicators?.series.BOLL}
+          macdSeries={indicators?.series.MACD}
+          kdjSeries={indicators?.series.KDJ}
+        />
+
+        <section className="metric-strip" style={{ marginTop: 16 }}>
+          <div className="metric">
+            <div className="metric-label">今开</div>
+            <div className="metric-value mono">{formatPrice(last?.open)}</div>
+            <div className="metric-context">最近一根</div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">最高 / 最低</div>
+            <div className="metric-value mono">
+              {formatPrice(last?.high)} / {formatPrice(last?.low)}
+            </div>
+            <div className="metric-context">最近一根</div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">成交量</div>
+            <div className="metric-value mono">{formatPrice(last?.volume)}</div>
+            <div className="metric-context">{interval}</div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">数据源</div>
+            <div className="metric-value" style={{ fontSize: 18 }}>
+              {source ?? '—'}
+            </div>
+            <div className="metric-context">asOf {formatAsOf(asOf)}</div>
+          </div>
+        </section>
+      </div>
+    </AppShell>
+  );
+}

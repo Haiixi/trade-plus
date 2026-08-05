@@ -1,0 +1,91 @@
+package com.tradepulse.marketdata.indicator;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * MACD(12,26,9): DIF=EMA12-EMA26, DEA=EMA(DIF,9), hist=DIF-DEA.
+ * EMA seeded with SMA of the first period (common TA convention).
+ */
+public final class MacdCalculator {
+
+    private static final int SCALE = 18;
+
+    private MacdCalculator() {}
+
+    public static List<MacdPoint> compute(List<IndicatorBar> barsOrdered) {
+        List<MacdPoint> points = new ArrayList<>();
+        int fast = IndicatorParams.MACD_FAST;
+        int slow = IndicatorParams.MACD_SLOW;
+        int signal = IndicatorParams.MACD_SIGNAL;
+        if (barsOrdered == null || barsOrdered.size() < slow + signal - 1) {
+            return points;
+        }
+
+        BigDecimal[] closes = new BigDecimal[barsOrdered.size()];
+        for (int i = 0; i < barsOrdered.size(); i++) {
+            closes[i] = barsOrdered.get(i).close();
+        }
+
+        BigDecimal[] emaFast = emaSeries(closes, fast);
+        BigDecimal[] emaSlow = emaSeries(closes, slow);
+
+        BigDecimal[] dif = new BigDecimal[barsOrdered.size()];
+        for (int i = slow - 1; i < barsOrdered.size(); i++) {
+            dif[i] = emaFast[i].subtract(emaSlow[i]);
+        }
+
+        int difStart = slow - 1;
+        BigDecimal[] difSeries = new BigDecimal[barsOrdered.size() - difStart];
+        for (int i = 0; i < difSeries.length; i++) {
+            difSeries[i] = dif[difStart + i];
+        }
+        BigDecimal[] deaOnDif = emaSeries(difSeries, signal);
+
+        for (int i = 0; i < deaOnDif.length; i++) {
+            if (deaOnDif[i] == null) {
+                continue;
+            }
+            int barIndex = difStart + i;
+            BigDecimal difVal = scale(dif[barIndex]);
+            BigDecimal deaVal = scale(deaOnDif[i]);
+            BigDecimal histVal = scale(dif[barIndex].subtract(deaOnDif[i]));
+            Map<String, BigDecimal> values = new LinkedHashMap<>();
+            values.put("dif", difVal);
+            values.put("dea", deaVal);
+            values.put("hist", histVal);
+            points.add(new MacdPoint(barsOrdered.get(barIndex).openTime(), values));
+        }
+        return points;
+    }
+
+    /** Returns array aligned with input; null until SMA seed at period-1, then EMA thereafter. */
+    static BigDecimal[] emaSeries(BigDecimal[] values, int period) {
+        BigDecimal[] out = new BigDecimal[values.length];
+        if (values.length < period) {
+            return out;
+        }
+        BigDecimal sum = BigDecimal.ZERO;
+        for (int i = 0; i < period; i++) {
+            sum = sum.add(values[i]);
+        }
+        BigDecimal ema = sum.divide(BigDecimal.valueOf(period), SCALE, RoundingMode.HALF_UP);
+        out[period - 1] = ema;
+        BigDecimal k =
+                BigDecimal.valueOf(2).divide(BigDecimal.valueOf(period + 1L), SCALE, RoundingMode.HALF_UP);
+        BigDecimal oneMinusK = BigDecimal.ONE.subtract(k);
+        for (int i = period; i < values.length; i++) {
+            ema = values[i].multiply(k).add(ema.multiply(oneMinusK));
+            out[i] = ema;
+        }
+        return out;
+    }
+
+    private static BigDecimal scale(BigDecimal value) {
+        return value.setScale(SCALE, RoundingMode.HALF_UP).stripTrailingZeros();
+    }
+}

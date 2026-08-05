@@ -1,0 +1,295 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ApiError } from '../../../shared/http';
+import { AppShell } from '../../shell/AppShell';
+import { addGroupItem, getDefaultGroup } from '../../watchlists/api';
+import { fetchCategories, fetchInstruments } from '../api';
+import {
+  analysisPath,
+  formatAsOf,
+  formatPct,
+  formatPrice,
+  marketLabel,
+  toAssetClass,
+} from '../marketId';
+import type { Category, Instrument } from '../types';
+
+export function MarketOverviewPage() {
+  const { marketId = 'cn-stock' } = useParams();
+  const assetClass = toAssetClass(marketId);
+
+  const [q, setQ] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [items, setItems] = useState<Instrument[]>([]);
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
+  const size = 50;
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [starred, setStarred] = useState<Set<string>>(new Set());
+  const [starring, setStarring] = useState<string | null>(null);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedQ(q.trim()), 250);
+    return () => window.clearTimeout(t);
+  }, [q]);
+
+  useEffect(() => {
+    setPage(0);
+    setCategoryId('');
+    setQ('');
+    setDebouncedQ('');
+  }, [marketId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchCategories(assetClass)
+      .then((list) => {
+        if (!cancelled) setCategories(list);
+      })
+      .catch(() => {
+        if (!cancelled) setCategories([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [assetClass]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchInstruments({
+        assetClass,
+        q: debouncedQ || undefined,
+        categoryId: categoryId || undefined,
+        page,
+        size,
+      });
+      setItems(res.items);
+      setTotal(res.total);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(`${err.code}: ${err.message}`);
+      } else {
+        setError('加载标的失败');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [assetClass, debouncedQ, categoryId, page]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function onStar(instrumentId: string) {
+    setStarring(instrumentId);
+    setError(null);
+    try {
+      const group = await getDefaultGroup();
+      await addGroupItem(group.groupId, instrumentId);
+      setStarred((prev) => new Set(prev).add(instrumentId));
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(`${err.code}: ${err.message}`);
+      } else {
+        setError('加入自选失败');
+      }
+    } finally {
+      setStarring(null);
+    }
+  }
+
+  const totalPages = Math.max(1, Math.ceil(total / size));
+
+  return (
+    <AppShell activeNav="market" marketId={marketId}>
+      <div className="page">
+        <header className="page-header">
+          <div>
+            <div className="eyebrow">行情研究</div>
+            <h1 className="page-title">{marketLabel(marketId)}</h1>
+            <p className="page-subtitle">
+              {loading ? '加载中…' : `${total} 个标的`} · 分类筛选与星标写入默认自选
+            </p>
+          </div>
+          <div className="page-actions">
+            <button className="btn" type="button" onClick={() => void load()} disabled={loading}>
+              刷新
+            </button>
+            <Link className="btn btn-primary" to="/watchlists">
+              查看自选
+            </Link>
+          </div>
+        </header>
+
+        <div className="toolbar">
+          <div className="toolbar-group">
+            <input
+              className="input"
+              style={{ width: 'min(320px, 100%)' }}
+              placeholder="搜索代码、名称或交易对"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setPage(0);
+              }}
+            />
+            <select
+              className="select"
+              style={{ width: 180 }}
+              value={categoryId}
+              onChange={(e) => {
+                setCategoryId(e.target.value);
+                setPage(0);
+              }}
+              aria-label="分类筛选"
+            >
+              <option value="">全部分类</option>
+              {categories.map((c) => (
+                <option key={c.categoryId} value={c.categoryId}>
+                  {c.name}
+                  {c.scope === 'USER' ? ' · 我的' : ''}
+                </option>
+              ))}
+            </select>
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => {
+                setQ('');
+                setDebouncedQ('');
+                setCategoryId('');
+                setPage(0);
+              }}
+            >
+              清除筛选
+            </button>
+          </div>
+          <div className="data-note">数据来自后端 marketdata</div>
+        </div>
+
+        {error ? <p className="field-error">{error}</p> : null}
+
+        <div className="market-layout">
+          <section className="panel">
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: 52 }}>自选</th>
+                    <th style={{ width: 190 }}>标的</th>
+                    <th className="num">最新价</th>
+                    <th className="num">涨跌幅</th>
+                    <th className="num">成交量</th>
+                    <th className="num">更新时间</th>
+                    <th style={{ width: 84 }}>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.length === 0 && !loading ? (
+                    <tr>
+                      <td colSpan={7}>
+                        <span className="muted">暂无标的。可在账户页导入 CSV 或同步加密行情。</span>
+                      </td>
+                    </tr>
+                  ) : null}
+                  {items.map((row) => {
+                    const pct = formatPct(row.changePct);
+                    const isStarred = starred.has(row.instrumentId);
+                    return (
+                      <tr key={row.instrumentId}>
+                        <td>
+                          <button
+                            type="button"
+                            className={`star-btn${isStarred ? ' is-active' : ''}`}
+                            aria-label="加入默认自选"
+                            aria-pressed={isStarred}
+                            disabled={starring === row.instrumentId || isStarred}
+                            onClick={() => void onStar(row.instrumentId)}
+                          >
+                            ★
+                          </button>
+                        </td>
+                        <td>
+                          <div className="symbol-cell">
+                            <span className="symbol-name">{row.name}</span>
+                            <span className="symbol-code mono">{row.symbol}</span>
+                          </div>
+                        </td>
+                        <td className="num mono">{formatPrice(row.lastPrice)}</td>
+                        <td className={`num mono ${pct.tone}`}>{pct.text}</td>
+                        <td className="num mono">{formatPrice(row.volume)}</td>
+                        <td className="num mono">{formatAsOf(row.asOf)}</td>
+                        <td>
+                          <Link className="btn btn-sm" to={analysisPath(marketId, row.instrumentId)}>
+                            分析
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="pagination">
+              <span className="muted small">
+                第 {page + 1} / {totalPages} 页 · 共 {total} 条
+              </span>
+              <div className="toolbar-group">
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  disabled={page <= 0}
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                >
+                  上一页
+                </button>
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  disabled={page + 1 >= totalPages}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  下一页
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <aside className="panel">
+            <div className="panel-head">
+              <h2 className="panel-title">市场快照</h2>
+              <span className="badge">{assetClass === 'CRYPTO' ? 'CRYPTO' : 'A 股'}</span>
+            </div>
+            <div className="panel-body">
+              <div className="snapshot-list">
+                <div className="snapshot-row">
+                  <span className="muted">标的数</span>
+                  <strong className="mono">{total}</strong>
+                </div>
+                <div className="snapshot-row">
+                  <span className="muted">分类数</span>
+                  <strong className="mono">{categories.length}</strong>
+                </div>
+                <div className="snapshot-row">
+                  <span className="muted">当前筛选</span>
+                  <strong>{categoryId ? categories.find((c) => c.categoryId === categoryId)?.name ?? '—' : '全部'}</strong>
+                </div>
+              </div>
+              <div className="sidebar-foot">
+                <strong>数据说明</strong>
+                <div className="small muted">
+                  最新价/涨跌来自最近 1d K 线；缺数据时显示「—」。星标写入「默认」自选组。
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </AppShell>
+  );
+}

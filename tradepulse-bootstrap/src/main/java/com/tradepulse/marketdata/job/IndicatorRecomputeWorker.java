@@ -1,0 +1,147 @@
+package com.tradepulse.marketdata.job;
+
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Component;
+
+import com.tradepulse.marketdata.domain.IndicatorRecomputeJob;
+import com.tradepulse.marketdata.indicator.IndicatorType;
+import com.tradepulse.marketdata.repo.IndicatorRecomputeJobRepository;
+import com.tradepulse.marketdata.service.IndicatorRecomputeService;
+import com.tradepulse.marketdata.service.IndicatorService;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class IndicatorRecomputeWorker {
+
+    private final IndicatorRecomputeJobRepository jobRepository;
+    private final IndicatorService indicatorService;
+    private final Object claimLock = new Object();
+
+    @Async
+    public void processAsync(String jobId) {
+        try {
+            process(jobId);
+        } catch (Exception ex) {
+            log.error("Unexpected failure processing recompute job {}", jobId, ex);
+            markFailed(
+                    jobId,
+                    ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
+        }
+    }
+
+    void process(String jobId) {
+        IndicatorRecomputeJob job = claimRunning(jobId);
+        if (job == null) {
+            return;
+        }
+
+        try {
+            Map<String, Object> scope = job.getScopeJson();
+            List<String> instrumentIds = stringList(scope.get("instrumentIds"));
+            List<String> intervals = stringList(scope.get("intervals"));
+            Set<IndicatorType> indicators = parseIndicators(scope.get("indicators"));
+
+            int done = 0;
+            for (String instrumentId : instrumentIds) {
+                for (String interval : intervals) {
+                    indicatorService.recompute(instrumentId, interval, indicators);
+                    done++;
+                    updateProgress(jobId, done);
+                }
+            }
+            markSucceeded(jobId);
+        } catch (Exception ex) {
+            log.warn("Recompute job {} failed: {}", jobId, ex.getMessage());
+            markFailed(
+                    jobId,
+                    ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
+        }
+    }
+
+    private IndicatorRecomputeJob claimRunning(String jobId) {
+        synchronized (claimLock) {
+            IndicatorRecomputeJob job = jobRepository.findByJobId(jobId).orElse(null);
+            if (job == null) {
+                return null;
+            }
+            if (!IndicatorRecomputeService.STATUS_PENDING.equals(job.getStatus())) {
+                return null;
+            }
+            if (jobRepository.existsByStatus(IndicatorRecomputeService.STATUS_RUNNING)) {
+                return null;
+            }
+            job.setStatus(IndicatorRecomputeService.STATUS_RUNNING);
+            job.setStartedAt(Instant.now());
+            return jobRepository.save(job);
+        }
+    }
+
+    private void updateProgress(String jobId, int done) {
+        jobRepository
+                .findByJobId(jobId)
+                .ifPresent(
+                        job -> {
+                            job.setProgressDone(done);
+                            jobRepository.save(job);
+                        });
+    }
+
+    private void markSucceeded(String jobId) {
+        jobRepository
+                .findByJobId(jobId)
+                .ifPresent(
+                        job -> {
+                            job.setStatus(IndicatorRecomputeService.STATUS_SUCCEEDED);
+                            job.setProgressDone(job.getProgressTotal());
+                            job.setFinishedAt(Instant.now());
+                            jobRepository.save(job);
+                        });
+    }
+
+    private void markFailed(String jobId, String message) {
+        jobRepository
+                .findByJobId(jobId)
+                .ifPresent(
+                        job -> {
+                            job.setStatus(IndicatorRecomputeService.STATUS_FAILED);
+                            job.setErrorMessage(truncate(message, 2000));
+                            job.setFinishedAt(Instant.now());
+                            jobRepository.save(job);
+                        });
+    }
+
+    private static List<String> stringList(Object value) {
+        if (!(value instanceof List<?> list)) {
+            return List.of();
+        }
+        return list.stream().map(Object::toString).toList();
+    }
+
+    private static Set<IndicatorType> parseIndicators(Object value) {
+        Set<IndicatorType> types = EnumSet.noneOf(IndicatorType.class);
+        for (String name : stringList(value)) {
+            types.add(IndicatorType.valueOf(name));
+        }
+        if (types.isEmpty()) {
+            return EnumSet.allOf(IndicatorType.class);
+        }
+        return types;
+    }
+
+    private static String truncate(String message, int max) {
+        if (message == null) {
+            return null;
+        }
+        return message.length() <= max ? message : message.substring(0, max);
+    }
+}

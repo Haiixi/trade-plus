@@ -1,0 +1,65 @@
+# TradePulse Implementation Roadmap
+
+> **For agentic workers:** Do **not** implement from this file alone. Execute the linked plan files **one at a time**, in order, using `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans`.
+
+**Goal:** Deliver TradePulse backend in five independently verifiable slices, matching [README.md](../../../README.md).
+
+**Why split:** Market data, strategy runtime, backtest/paper, and exchange/agent are separate subsystems. One mega-plan mixes blast radius and blocks review. Each plan below must leave the repo in a working, testable state.
+
+## Execution order (strict)
+
+| Order | Plan | Delivers | Depends on |
+| --- | --- | --- | --- |
+| 1 | [P0 Engineering Skeleton](2026-08-01-p0-engineering-skeleton.md) | Java Boot + Python FastAPI health + PG + Flyway | — |
+| 2 | **P0.5 User & Auth** (plan TBD after spec approval) — see [user-auth design](../specs/2026-08-01-user-auth-design.md) | register/login/refresh/logout/change-password; JWT+Refresh; seed user; all later APIs authenticated | P0 |
+| 3 | [P1 Marketdata + Watchlist](2026-08-03-p1-marketdata-watchlist.md) | 统一行情（A 股 CSV + 加密 sync）、分类、K 线指标、自选、WS；前端隐藏注册 | P0, P0.5 |
+| 4 | [P2 Strategy + Signals](2026-08-01-p2-strategy-signals.md) | strategy CRUD scoped to principal; transpile; on_bar → signals | P0–P1 |
+| 5 | [P3 Backtest + Paper](2026-08-01-p3-backtest-paper.md) | Python-written backtest refresh; PaperBroker (user-scoped) | P0–P2 |
+| 6 | [P4 Exchange LIVE + Fusion + Agent](2026-08-01-p4-exchange-live-agent.md) | user API keys, LIVE, StrategyBook fusion, MCP/OpenAI/Anthropic (same JWT) | P0–P3 |
+
+**Note:** P1 已按鉴权后设计重写（2026-08-03）。P2–P4 计划体仍可能含旧假设，进入对应阶段前需对照 auth 修订。
+
+## Locked stack (do not renegotiate in plans)
+
+- JDK 25, Spring Boot 4, Maven, virtual threads
+- PostgreSQL + Spring Data JPA + Flyway
+- Python 3.12 FastAPI worker over HTTP; process sandbox for user strategy code
+- No Redis/MQ in these five plans
+- Signals written by **Java**; backtest results written by **Python**
+- User exchange secrets encrypted in Java; never held by Python
+
+## Out of scope until after P4
+
+- Full high-compatibility DSL dialects (beyond PINE stub)
+- 同花顺 production adapter (interface stub only if needed)
+- A-share live broker
+- Microservice split
+
+## File map (target end state after all five plans)
+
+```text
+pom.xml
+docker-compose.yml
+tradepulse-bootstrap/          # Spring Boot app (packages below)
+  src/main/java/com/tradepulse/
+    marketdata/
+    strategy/
+    backtest/
+    execution/
+    exchange/
+    agent/
+    mcp/
+    api/
+    runtime/
+    config/
+  src/main/resources/db/migration/
+runtime/python/
+  pyproject.toml
+  tradepulse_runtime/
+    main.py
+    transpile.py
+    strategy_sdk.py
+    sandbox.py
+    backtest_writer.py
+    fusion.py
+```

@@ -1,0 +1,200 @@
+package com.tradepulse.marketdata.service;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import com.tradepulse.marketdata.domain.AssetClass;
+import com.tradepulse.marketdata.domain.IndicatorRecomputeJob;
+import com.tradepulse.marketdata.domain.Instrument;
+import com.tradepulse.marketdata.dto.request.RecomputeRequest;
+import com.tradepulse.marketdata.dto.response.RecomputeJobResponse;
+import com.tradepulse.marketdata.indicator.IndicatorType;
+import com.tradepulse.marketdata.job.IndicatorRecomputeWorker;
+import com.tradepulse.marketdata.repo.IndicatorRecomputeJobRepository;
+import com.tradepulse.marketdata.repo.InstrumentRepository;
+import com.tradepulse.marketdata.support.Intervals;
+import com.tradepulse.web.ApiException;
+import com.tradepulse.web.ErrorCode;
+
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class IndicatorRecomputeService {
+
+    public static final String STATUS_PENDING = "PENDING";
+    public static final String STATUS_RUNNING = "RUNNING";
+    public static final String STATUS_SUCCEEDED = "SUCCEEDED";
+    public static final String STATUS_FAILED = "FAILED";
+
+    private static final List<String> DEFAULT_INTERVALS = List.of("1d", "1w", "1M", "1y");
+
+    private final IndicatorRecomputeJobRepository jobRepository;
+    private final InstrumentRepository instrumentRepository;
+    private final IndicatorRecomputeWorker worker;
+
+    @Transactional
+    public String enqueue(Long userId, RecomputeRequest request) {
+        if (jobRepository.existsByStatus(STATUS_RUNNING)) {
+            throw new ApiException(
+                    ErrorCode.RECOMPUTE_IN_PROGRESS,
+                    HttpStatus.CONFLICT,
+                    "An indicator recompute job is already running");
+        }
+
+        List<String> instrumentIds = resolveInstrumentIds(request);
+        List<String> intervals = resolveIntervals(request);
+        Set<IndicatorType> indicators = resolveIndicators(request);
+
+        if (instrumentIds.isEmpty()) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "No instruments match recompute scope");
+        }
+
+        Map<String, Object> scope = new LinkedHashMap<>();
+        if (request != null && request.assetClass() != null) {
+            scope.put("assetClass", request.assetClass().name());
+        }
+        scope.put("instrumentIds", instrumentIds);
+        scope.put("intervals", intervals);
+        scope.put("indicators", indicators.stream().map(Enum::name).toList());
+
+        int progressTotal = instrumentIds.size() * intervals.size();
+        String jobId = UUID.randomUUID().toString();
+        IndicatorRecomputeJob job =
+                new IndicatorRecomputeJob(
+                        jobId,
+                        userId,
+                        scope,
+                        STATUS_PENDING,
+                        0,
+                        progressTotal,
+                        Instant.now());
+        jobRepository.save(job);
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            worker.processAsync(jobId);
+                        }
+                    });
+        } else {
+            worker.processAsync(jobId);
+        }
+        return jobId;
+    }
+
+    @Transactional(readOnly = true)
+    public RecomputeJobResponse getJob(String jobId) {
+        IndicatorRecomputeJob job =
+                jobRepository
+                        .findByJobId(jobId)
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.NOT_FOUND,
+                                                HttpStatus.NOT_FOUND,
+                                                "Recompute job not found"));
+        return toResponse(job);
+    }
+
+    private List<String> resolveInstrumentIds(RecomputeRequest request) {
+        if (request != null
+                && request.instrumentIds() != null
+                && !request.instrumentIds().isEmpty()) {
+            List<String> requested =
+                    request.instrumentIds().stream()
+                            .filter(id -> id != null && !id.isBlank())
+                            .map(String::trim)
+                            .distinct()
+                            .toList();
+            return instrumentRepository.findByInstrumentIdInOrderBySymbolAsc(requested).stream()
+                    .map(Instrument::getInstrumentId)
+                    .toList();
+        }
+
+        AssetClass assetClass = request == null ? null : request.assetClass();
+        List<Instrument> instruments =
+                assetClass == null
+                        ? instrumentRepository.findByStatusOrderBySymbolAsc("ACTIVE")
+                        : instrumentRepository.findByAssetClassAndStatusOrderBySymbolAsc(
+                                assetClass, "ACTIVE");
+        return instruments.stream().map(Instrument::getInstrumentId).toList();
+    }
+
+    private List<String> resolveIntervals(RecomputeRequest request) {
+        if (request == null || request.intervals() == null || request.intervals().isEmpty()) {
+            return DEFAULT_INTERVALS;
+        }
+        LinkedHashSet<String> resolved = new LinkedHashSet<>();
+        for (String interval : request.intervals()) {
+            if (interval == null || interval.isBlank()) {
+                continue;
+            }
+            resolved.add(Intervals.requireSupported(interval.trim()));
+        }
+        if (resolved.isEmpty()) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "intervals must not be empty");
+        }
+        return new ArrayList<>(resolved);
+    }
+
+    private Set<IndicatorType> resolveIndicators(RecomputeRequest request) {
+        if (request == null || request.indicators() == null || request.indicators().isEmpty()) {
+            return EnumSet.allOf(IndicatorType.class);
+        }
+        Set<IndicatorType> types = EnumSet.noneOf(IndicatorType.class);
+        for (String raw : request.indicators()) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            try {
+                types.add(IndicatorType.valueOf(raw.trim().toUpperCase()));
+            } catch (IllegalArgumentException ex) {
+                throw new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.BAD_REQUEST,
+                        "Unknown indicator: " + raw);
+            }
+        }
+        if (types.isEmpty()) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "indicators must not be empty");
+        }
+        return types;
+    }
+
+    static RecomputeJobResponse toResponse(IndicatorRecomputeJob job) {
+        return new RecomputeJobResponse(
+                job.getJobId(),
+                job.getStatus(),
+                job.getProgressDone(),
+                job.getProgressTotal(),
+                job.getErrorMessage(),
+                job.getCreatedAt(),
+                job.getStartedAt(),
+                job.getFinishedAt());
+    }
+}

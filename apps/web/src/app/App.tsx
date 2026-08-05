@@ -1,0 +1,61 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider, LoginPage, ProtectedRoute } from '../features/auth';
+import { AccountPage } from '../features/auth/pages/AccountPage';
+import { MarketAnalysisPage } from '../features/markets/pages/MarketAnalysisPage';
+import { MarketOverviewPage } from '../features/markets/pages/MarketOverviewPage';
+import { WatchlistsPage } from '../features/watchlists/pages/WatchlistsPage';
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<Navigate to="/login" replace />} />
+          <Route
+            path="/markets/:marketId"
+            element={
+              <ProtectedRoute>
+                <MarketOverviewPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/markets/:marketId/:instrumentId"
+            element={
+              <ProtectedRoute>
+                <MarketAnalysisPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/watchlists"
+            element={
+              <ProtectedRoute>
+                <WatchlistsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/watchlists/:groupId"
+            element={
+              <ProtectedRoute>
+                <WatchlistsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/account"
+            element={
+              <ProtectedRoute>
+                <AccountPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/" element={<Navigate to="/markets/cn-stock" replace />} />
+          <Route path="*" element={<Navigate to="/markets/cn-stock" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}

@@ -1,0 +1,82 @@
+import { ApiError, type ApiErrorBody } from './errors';
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080';
+
+type HttpAuthBindings = {
+  getAccessToken: () => string | null;
+  tryRefresh: () => Promise<boolean>;
+};
+
+let authBindings: HttpAuthBindings | null = null;
+
+/** Feature modules register token/refresh hooks so shared/http stays domain-free. */
+export function bindHttpAuth(bindings: HttpAuthBindings): void {
+  authBindings = bindings;
+}
+
+async function parseError(res: Response): Promise<ApiError> {
+  let code = 'HTTP_ERROR';
+  let message = res.statusText || `HTTP ${res.status}`;
+  try {
+    const body = (await res.json()) as ApiErrorBody;
+    if (body.code) code = body.code;
+    if (body.message) message = body.message;
+  } catch {
+    // keep defaults
+  }
+  return new ApiError(res.status, code, message);
+}
+
+export type ApiFetchOptions = RequestInit & {
+  skipAuth?: boolean;
+};
+
+export async function apiFetch<T>(
+  path: string,
+  options: ApiFetchOptions = {},
+): Promise<T> {
+  const { skipAuth, headers, ...rest } = options;
+  const url = path.startsWith('http') ? path : `${API_BASE}${path}`;
+
+  const buildHeaders = (): Headers => {
+    const h = new Headers(headers);
+    // Let the browser set multipart boundary for FormData.
+    if (
+      !h.has('Content-Type') &&
+      rest.body != null &&
+      !(rest.body instanceof FormData)
+    ) {
+      h.set('Content-Type', 'application/json');
+    }
+    if (!skipAuth && authBindings) {
+      const token = authBindings.getAccessToken();
+      if (token) h.set('Authorization', `Bearer ${token}`);
+    }
+    return h;
+  };
+
+  let res = await fetch(url, { ...rest, headers: buildHeaders() });
+
+  if (res.status === 401 && !skipAuth && authBindings) {
+    const refreshed = await authBindings.tryRefresh();
+    if (refreshed) {
+      res = await fetch(url, { ...rest, headers: buildHeaders() });
+    }
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  if (!res.ok) {
+    throw await parseError(res);
+  }
+
+  if (res.headers.get('content-length') === '0') {
+    return undefined as T;
+  }
+
+  const text = await res.text();
+  if (!text) return undefined as T;
+  return JSON.parse(text) as T;
+}

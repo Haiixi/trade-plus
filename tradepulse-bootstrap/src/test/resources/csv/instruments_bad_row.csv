@@ -1,0 +1,3 @@
+instrument_id,asset_class,venue,symbol,name,base_currency,quote_currency,product_type,status
+CN:SPOT:999999.SH,CN_STOCK,CN,999999.SH,坏行前回滚标的,,CNY,SPOT,ACTIVE
+CN:SPOT:BAD,NOT_A_CLASS,CN,BAD,Bad Asset,,CNY,SPOT,ACTIVE
