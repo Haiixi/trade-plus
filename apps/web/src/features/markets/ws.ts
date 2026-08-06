@@ -1,13 +1,15 @@
 import { getAccessToken } from '../auth/session';
 import type { Candle, CandleInterval } from './types';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080';
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
 
 export type CandlePushHandler = (candle: Candle) => void;
 
 function wsUrl(): string {
   const token = getAccessToken() ?? '';
-  const base = API_BASE.replace(/^http/i, 'ws');
+  const base = API_BASE
+    ? API_BASE.replace(/^http/i, 'ws')
+    : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`;
   return `${base}/ws/marketdata?access_token=${encodeURIComponent(token)}`;
 }
 

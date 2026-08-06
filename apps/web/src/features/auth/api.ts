@@ -7,7 +7,7 @@ import {
 } from './session';
 import type { TokenResponse, User } from './types';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080';
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
 
 async function refreshAccessToken(): Promise<boolean> {
   const refreshToken = getRefreshToken();
