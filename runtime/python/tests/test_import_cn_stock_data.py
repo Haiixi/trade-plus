@@ -1,0 +1,80 @@
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+import sys
+
+import pytest
+
+
+SCRIPT_PATH = Path(__file__).parents[1] / "scripts" / "import_cn_stock_data.py"
+SPEC = importlib.util.spec_from_file_location("import_cn_stock_data", SCRIPT_PATH)
+assert SPEC is not None and SPEC.loader is not None
+MODULE = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = MODULE
+SPEC.loader.exec_module(MODULE)
+
+
+def test_normalize_code_supports_all_cn_markets():
+    assert MODULE.normalize_code("sh600000") == ("CN:SPOT:600000.SH", "600000.SH")
+    assert MODULE.normalize_code("sz000001") == ("CN:SPOT:000001.SZ", "000001.SZ")
+    assert MODULE.normalize_code("bj920000") == ("CN:SPOT:920000.BJ", "920000.BJ")
+
+
+def test_scan_csv_file_maps_vendor_rows(tmp_path):
+    source = tmp_path / "bj920000.csv"
+    source.write_text(
+        "仅供测试，忽略此行\n"
+        "股票代码,股票名称,交易日期,开盘价,最高价,最低价,收盘价,前收盘价,成交量,成交额,流通市值,总市值\n"
+        "bj920000,XD安徽凤,2026-08-04,13.9,14.39,13.9,14.39,14.19,1643570.0,23286354.88,828776580.75,1319275200.0\n"
+        "bj920000,安徽凤凰,2026-08-05,14.5,15.16,14.2,14.46,14.39,3295151.0,48545294.55,832808155.5,1325692800.0\n",
+        encoding="gb18030",
+    )
+    emitted: list[str] = []
+
+    result = MODULE.scan_csv_file(source, "2026-08-05T10:30:37Z", emitted.append)
+
+    assert result.instrument == MODULE.InstrumentRow(
+        "CN:SPOT:920000.BJ", "920000.BJ", "安徽凤凰"
+    )
+    assert result.candle_count == 2
+    assert result.skipped_count == 0
+    assert result.repaired_count == 0
+    assert result.first_date == "2026-08-04"
+    assert result.last_date == "2026-08-05"
+    assert emitted[-1] == (
+        "CN:SPOT:920000.BJ\tCN\t1d\t2026-08-05T00:00:00Z\t"
+        "14.5\t15.16\t14.2\t14.46\t3295151.0\tCSV_IMPORT\t2026-08-05T10:30:37Z\n"
+    )
+
+
+def test_scan_csv_file_rejects_filename_code_mismatch(tmp_path):
+    source = tmp_path / "sh600000.csv"
+    source.write_text(
+        "股票代码,股票名称,交易日期,开盘价,最高价,最低价,收盘价,前收盘价,成交量,成交额,流通市值,总市值\n"
+        "sz000001,平安银行,2026-08-05,10,11,9,10.5,10,100,1000,10000,20000\n",
+        encoding="gb18030",
+    )
+
+    with pytest.raises(ValueError, match="does not match filename"):
+        MODULE.scan_csv_file(source, "2026-08-05T10:30:37Z", lambda _row: None)
+
+
+def test_scan_csv_file_repairs_partial_rows_and_skips_rows_without_prices(tmp_path):
+    source = tmp_path / "sh600625.csv"
+    source.write_text(
+        "股票代码,股票名称,交易日期,开盘价,最高价,最低价,收盘价,前收盘价,成交量,成交额,流通市值,总市值\n"
+        "sh600625,PT水仙,2001-03-02,,6.25,6.25,6.25,0,747800,4673750,109683200,790006250\n"
+        "sh600625,PT水仙,2001-03-09,,,,,,100,1000,10000,20000\n"
+        "sh600625,PT水仙,2001-03-16,6.56,6.56,6.56,6.56,6.25,,0,10000,20000\n",
+        encoding="gb18030",
+    )
+    emitted: list[str] = []
+
+    result = MODULE.scan_csv_file(source, "2026-08-05T10:30:37Z", emitted.append)
+
+    assert result.candle_count == 2
+    assert result.skipped_count == 1
+    assert result.repaired_count == 2
+    assert "\t6.25\t6.25\t6.25\t6.25\t747800\t" in emitted[0]
+    assert "\t6.56\t6.56\t6.56\t6.56\t0\t" in emitted[1]
