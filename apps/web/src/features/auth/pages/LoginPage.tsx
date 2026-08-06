@@ -133,8 +133,8 @@ export function LoginPage() {
               <span className="small muted">会话由服务端管理</span>
             </div>
             {formError ? <p className="field-error">{formError}</p> : null}
-            <button className="btn btn-primary" type="submit" disabled={pending}>
-              {pending ? '登录中…' : '进入工作台'}
+            <button className="btn btn-primary" type="submit" disabled={pending || !ready}>
+              {!ready ? '检查会话…' : pending ? '登录中…' : '进入工作台'}
             </button>
           </div>
         </form>
