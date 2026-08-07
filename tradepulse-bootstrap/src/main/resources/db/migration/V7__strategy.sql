@@ -78,19 +78,3 @@ COMMENT ON COLUMN signals.runner_id IS '写入该信号的 worker 实例标识�
 COMMENT ON COLUMN signals.created_at IS '写入本库时间';
 
 CREATE INDEX idx_signals_instrument_time ON signals (instrument_id, bar_time DESC);
-
--- Flyway: ${sandboxPassword} 在 application.yml 配置 flyway.placeholders.sandboxPassword
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'runtime_sandbox') THEN
-    CREATE ROLE runtime_sandbox LOGIN PASSWORD '${sandboxPassword}';
-  END IF;
-END $$;
-
--- GRANT CONNECT 须硬编码库名（PG 不接受 CURRENT_DATABASE() 作为 DATABASE 标识符）
-GRANT CONNECT ON DATABASE tradepulse TO runtime_sandbox;
-GRANT USAGE ON SCHEMA public TO runtime_sandbox;
-GRANT SELECT ON TABLE candles, instruments, strategies, strategy_versions TO runtime_sandbox;
-GRANT UPDATE ON TABLE strategies TO runtime_sandbox;
-GRANT INSERT ON TABLE signals TO runtime_sandbox;
-GRANT USAGE, SELECT ON SEQUENCE signals_id_seq TO runtime_sandbox;
