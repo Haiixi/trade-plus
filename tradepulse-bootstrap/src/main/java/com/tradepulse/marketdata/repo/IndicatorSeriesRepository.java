@@ -4,7 +4,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -14,6 +16,14 @@ public interface IndicatorSeriesRepository extends JpaRepository<IndicatorSeries
 
     List<IndicatorSeries> findByInstrumentIdAndBarIntervalAndIndicatorAndParamsHashOrderByOpenTimeAsc(
             String instrumentId, String barInterval, String indicator, String paramsHash);
+
+    List<IndicatorSeries>
+            findByInstrumentIdAndBarIntervalAndIndicatorAndParamsHashOrderByOpenTimeDesc(
+                    String instrumentId,
+                    String barInterval,
+                    String indicator,
+                    String paramsHash,
+                    Pageable pageable);
 
     List<IndicatorSeries>
             findByInstrumentIdAndBarIntervalAndIndicatorAndParamsHashAndOpenTimeBetweenOrderByOpenTimeAsc(
@@ -46,6 +56,18 @@ public interface IndicatorSeriesRepository extends JpaRepository<IndicatorSeries
             @Param("indicator") String indicator,
             @Param("paramsHash") String paramsHash);
 
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            """
+            DELETE FROM IndicatorSeries s
+            WHERE s.instrumentId = :instrumentId
+              AND s.barInterval = :barInterval
+              AND s.indicator = :indicator
+              AND s.paramsHash = :paramsHash
+            """)
     void deleteByInstrumentIdAndBarIntervalAndIndicatorAndParamsHash(
-            String instrumentId, String barInterval, String indicator, String paramsHash);
+            @Param("instrumentId") String instrumentId,
+            @Param("barInterval") String barInterval,
+            @Param("indicator") String indicator,
+            @Param("paramsHash") String paramsHash);
 }

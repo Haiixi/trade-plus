@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
@@ -27,6 +27,8 @@ const PERIODS: { key: CandleInterval; label: string }[] = [
   { key: '1y', label: '年 K' },
 ];
 
+const PAGE_SIZE = 300;
+
 type SubIndicator = 'MACD' | 'KDJ' | 'off';
 
 export function MarketAnalysisPage() {
@@ -47,6 +49,10 @@ export function MarketAnalysisPage() {
   const [loading, setLoading] = useState(true);
   const [starred, setStarred] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [hasMoreOlder, setHasMoreOlder] = useState(true);
+  const loadingOlderRef = useRef(false);
+  const candlesRef = useRef(candles);
+  candlesRef.current = candles;
 
   const indicatorList = useMemo(() => {
     const list: IndicatorKind[] = [];
@@ -72,21 +78,110 @@ export function MarketAnalysisPage() {
     };
   }, [instrumentId]);
 
-  const loadSeries = useCallback(async () => {
+  useEffect(() => {
+    let cancelled = false;
     setLoading(true);
     setError(null);
+    setHasMoreOlder(true);
+    fetchCandles({ instrumentId, interval, limit: PAGE_SIZE })
+      .then((candleRes) => {
+        if (cancelled) return;
+        setCandles(candleRes.items);
+        setHasMoreOlder(candleRes.items.length >= PAGE_SIZE);
+        setSource(candleRes.source ?? candleRes.items[0]?.source ?? null);
+        setAsOf(candleRes.asOf ?? candleRes.items[0]?.asOf ?? null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+        else setError('加载 K 线失败');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [instrumentId, interval]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (indicatorList.length === 0) {
+      setIndicators(null);
+      return;
+    }
+    const limit = Math.min(Math.max(candles.length, PAGE_SIZE), 2000);
+    fetchIndicators({
+      instrumentId,
+      interval,
+      indicators: indicatorList,
+      limit,
+    })
+      .then((ind) => {
+        if (cancelled) return;
+        setIndicators(ind);
+        if (ind.asOf) setAsOf(ind.asOf);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [instrumentId, interval, indicatorList, candles.length]);
+
+  const loadOlderCandles = useCallback(async () => {
+    if (loadingOlderRef.current || !hasMoreOlder) return;
+    const current = candlesRef.current;
+    if (current.length === 0) return;
+    const oldest = [...current].sort(
+      (a, b) => new Date(a.openTime).getTime() - new Date(b.openTime).getTime(),
+    )[0];
+    loadingOlderRef.current = true;
     try {
-      const candleRes = await fetchCandles({ instrumentId, interval, limit: 300 });
+      const older = await fetchCandles({
+        instrumentId,
+        interval,
+        limit: PAGE_SIZE,
+        to: oldest.openTime,
+      });
+      if (older.items.length === 0) {
+        setHasMoreOlder(false);
+        return;
+      }
+      setHasMoreOlder(older.items.length >= PAGE_SIZE);
+      setCandles((prev) => {
+        const seen = new Set(prev.map((c) => c.openTime));
+        const merged = [...older.items.filter((c) => !seen.has(c.openTime)), ...prev];
+        return merged.sort(
+          (a, b) => new Date(a.openTime).getTime() - new Date(b.openTime).getTime(),
+        );
+      });
+      if (older.source) setSource(older.source);
+    } catch (err) {
+      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+    } finally {
+      loadingOlderRef.current = false;
+    }
+  }, [hasMoreOlder, instrumentId, interval]);
+
+  async function reloadSeries() {
+    setLoading(true);
+    setError(null);
+    setHasMoreOlder(true);
+    try {
+      const candleRes = await fetchCandles({ instrumentId, interval, limit: PAGE_SIZE });
       setCandles(candleRes.items);
+      setHasMoreOlder(candleRes.items.length >= PAGE_SIZE);
       setSource(candleRes.source ?? candleRes.items[0]?.source ?? null);
       setAsOf(candleRes.asOf ?? candleRes.items[0]?.asOf ?? null);
-
       if (indicatorList.length > 0) {
         const ind = await fetchIndicators({
           instrumentId,
           interval,
           indicators: indicatorList,
-          limit: 300,
+          limit: Math.min(Math.max(candleRes.items.length, PAGE_SIZE), 2000),
         });
         setIndicators(ind);
         if (ind.asOf) setAsOf(ind.asOf);
@@ -94,19 +189,12 @@ export function MarketAnalysisPage() {
         setIndicators(null);
       }
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(`${err.code}: ${err.message}`);
-      } else {
-        setError('加载 K 线失败');
-      }
+      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      else setError('加载 K 线失败');
     } finally {
       setLoading(false);
     }
-  }, [instrumentId, interval, indicatorList]);
-
-  useEffect(() => {
-    void loadSeries();
-  }, [loadSeries]);
+  }
 
   useEffect(() => {
     const ws = connectMarketdataWs((candle) => {
@@ -149,7 +237,7 @@ export function MarketAnalysisPage() {
         symbol: instrument.symbol,
         interval,
       });
-      await loadSeries();
+      await reloadSeries();
     } catch (err) {
       if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
       else setError('同步失败');
@@ -299,6 +387,8 @@ export function MarketAnalysisPage() {
           bollSeries={indicators?.series.BOLL}
           macdSeries={indicators?.series.MACD}
           kdjSeries={indicators?.series.KDJ}
+          resetKey={`${instrumentId}:${interval}`}
+          onNeedOlderData={loadOlderCandles}
         />
 
         <section className="metric-strip" style={{ marginTop: 16 }}>

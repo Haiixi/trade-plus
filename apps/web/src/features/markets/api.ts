@@ -58,12 +58,16 @@ export async function fetchCandles(opts: {
   instrumentId: string;
   interval: CandleInterval;
   limit?: number;
+  from?: string;
+  to?: string;
 }): Promise<CandleListResponse> {
   return apiFetch(
     `/api/v1/marketdata/candles${qs({
       instrumentId: opts.instrumentId,
       interval: opts.interval,
       limit: opts.limit ?? 300,
+      from: opts.from,
+      to: opts.to,
     })}`,
   );
 }

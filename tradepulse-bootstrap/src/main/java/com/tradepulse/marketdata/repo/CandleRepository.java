@@ -1,6 +1,7 @@
 package com.tradepulse.marketdata.repo;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,6 +20,10 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
     List<Candle> findByInstrumentIdAndBarIntervalAndOpenTimeBetweenOrderByOpenTimeAsc(
             String instrumentId, String barInterval, Instant from, Instant to);
 
+    /** Newest-first page; callers reverse when ascending order is required. */
+    List<Candle> findByInstrumentIdAndBarIntervalOrderByOpenTimeDesc(
+            String instrumentId, String barInterval, Pageable pageable);
+
     List<Candle> findByInstrumentIdAndVenueAndBarIntervalOrderByOpenTimeDesc(
             String instrumentId, String venue, String barInterval, Pageable pageable);
 
@@ -27,6 +32,30 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
 
     Optional<Candle> findFirstByInstrumentIdAndBarIntervalOrderByOpenTimeDesc(
             String instrumentId, String barInterval);
+
+    /** Newest-first bars strictly before {@code beforeOpenTime}. */
+    List<Candle> findByInstrumentIdAndBarIntervalAndOpenTimeBeforeOrderByOpenTimeDesc(
+            String instrumentId, String barInterval, Instant beforeOpenTime, Pageable pageable);
+
+    boolean existsByInstrumentIdAndBarInterval(String instrumentId, String barInterval);
+
+    /**
+     * Latest bar per instrument for a given interval (Postgres {@code DISTINCT ON}). Empty {@code
+     * instrumentIds} must not be passed — callers should short-circuit.
+     */
+    @Query(
+            value =
+                    """
+                    SELECT DISTINCT ON (instrument_id) *
+                    FROM candles
+                    WHERE interval = :barInterval
+                      AND instrument_id IN (:instrumentIds)
+                    ORDER BY instrument_id, open_time DESC
+                    """,
+            nativeQuery = true)
+    List<Candle> findLatestByInstrumentIdInAndBarInterval(
+            @Param("instrumentIds") Collection<String> instrumentIds,
+            @Param("barInterval") String barInterval);
 
     @Query(
             """

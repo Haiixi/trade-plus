@@ -3,6 +3,7 @@ package com.tradepulse.marketdata.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -17,10 +18,10 @@ import com.tradepulse.marketdata.domain.InstrumentCategory;
 import com.tradepulse.marketdata.dto.response.CategorySummaryResponse;
 import com.tradepulse.marketdata.dto.response.InstrumentResponse;
 import com.tradepulse.marketdata.dto.response.PageResponse;
-import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.marketdata.repo.CategoryRepository;
 import com.tradepulse.marketdata.repo.InstrumentCategoryRepository;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
+import com.tradepulse.marketdata.support.LatestCandleLookup;
 import com.tradepulse.marketdata.support.MoneyFormats;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
@@ -32,9 +33,9 @@ import lombok.RequiredArgsConstructor;
 public class InstrumentService {
 
     private final InstrumentRepository instrumentRepository;
-    private final CandleRepository candleRepository;
     private final InstrumentCategoryRepository instrumentCategoryRepository;
     private final CategoryRepository categoryRepository;
+    private final LatestCandleLookup latestCandleLookup;
 
     @Transactional(readOnly = true)
     public PageResponse<InstrumentResponse> list(
@@ -44,8 +45,14 @@ public class InstrumentService {
         Page<Instrument> result =
                 instrumentRepository.search(
                         assetClass, blankToNull(q), blankToNull(categoryId), PageRequest.of(safePage, safeSize));
+        List<Instrument> instruments = result.getContent();
+        Map<String, Candle> latestById =
+                latestCandleLookup.latestByInstrumentIds(
+                        instruments.stream().map(Instrument::getInstrumentId).toList(), "1d");
         List<InstrumentResponse> items =
-                result.getContent().stream().map(this::toListItem).toList();
+                instruments.stream()
+                        .map(i -> toResponse(i, List.of(), latestById.get(i.getInstrumentId())))
+                        .toList();
         return new PageResponse<>(items, safePage, safeSize, result.getTotalElements());
     }
 
@@ -63,10 +70,6 @@ public class InstrumentService {
         return toDetail(instrument);
     }
 
-    private InstrumentResponse toListItem(Instrument instrument) {
-        return toResponse(instrument, List.of());
-    }
-
     private InstrumentResponse toDetail(Instrument instrument) {
         List<CategorySummaryResponse> categories =
                 instrumentCategoryRepository.findByInstrumentId(instrument.getInstrumentId()).stream()
@@ -75,15 +78,15 @@ public class InstrumentService {
                         .flatMap(java.util.Optional::stream)
                         .map(CategorySummaryResponse::from)
                         .toList();
-        return toResponse(instrument, categories);
+        Candle latest =
+                latestCandleLookup
+                        .latestByInstrumentIds(List.of(instrument.getInstrumentId()), "1d")
+                        .get(instrument.getInstrumentId());
+        return toResponse(instrument, categories, latest);
     }
 
-    private InstrumentResponse toResponse(Instrument instrument, List<CategorySummaryResponse> categories) {
-        Candle latest =
-                candleRepository
-                        .findFirstByInstrumentIdAndBarIntervalOrderByOpenTimeDesc(
-                                instrument.getInstrumentId(), "1d")
-                        .orElse(null);
+    private InstrumentResponse toResponse(
+            Instrument instrument, List<CategorySummaryResponse> categories, Candle latest) {
         String lastPrice = null;
         String changePct = null;
         String volume = null;

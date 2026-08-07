@@ -117,6 +117,44 @@ class RecomputeApiTest {
     }
 
     @Test
+    void recompute_twice_sameScope_isIdempotent() throws Exception {
+        String instrumentId = "CN:SPOT:RC" + UUID.randomUUID().toString().substring(0, 8);
+        seedInstrumentWithCandles(instrumentId);
+        String token = loginAccessToken();
+
+        for (int i = 0; i < 2; i++) {
+            MvcResult created =
+                    mockMvc.perform(
+                                    post("/api/v1/marketdata/indicators/recompute")
+                                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                            .contentType(MediaType.APPLICATION_JSON)
+                                            .content(
+                                                    """
+                                                    {
+                                                      "instrumentIds": ["%s"],
+                                                      "intervals": ["1d", "1w"],
+                                                      "indicators": ["MA"]
+                                                    }
+                                                    """
+                                                            .formatted(instrumentId)))
+                            .andExpect(status().isAccepted())
+                            .andReturn();
+            String jobId = jsonField(created, "jobId");
+            String status = awaitTerminalStatus(token, jobId);
+            assertThat(status)
+                    .as("recompute attempt %s", i + 1)
+                    .isEqualTo(IndicatorRecomputeService.STATUS_SUCCEEDED);
+        }
+
+        long cached =
+                indicatorSeriesRepository
+                        .findByInstrumentIdAndBarIntervalAndIndicatorAndParamsHashOrderByOpenTimeAsc(
+                                instrumentId, "1d", "MA", IndicatorParams.MA_5_10_20)
+                        .size();
+        assertThat(cached).isEqualTo(6);
+    }
+
+    @Test
     void recompute_whenRunningExists_returns409() throws Exception {
         String token = loginAccessToken();
         Long userId =

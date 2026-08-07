@@ -228,6 +228,9 @@ class WatchlistApiTest {
                                 .content("{\"instrumentId\":\"" + instrumentId + "\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.instrumentId").value(instrumentId))
+                .andExpect(jsonPath("$.symbol").value("WL"))
+                .andExpect(jsonPath("$.name").value("Watchlist Test Stock"))
+                .andExpect(jsonPath("$.assetClass").value("CN_STOCK"))
                 .andExpect(jsonPath("$.lastPrice").value("105.5"));
 
         mockMvc.perform(
@@ -242,6 +245,9 @@ class WatchlistApiTest {
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].instrumentId").value(instrumentId))
+                .andExpect(jsonPath("$.items[0].symbol").value("WL"))
+                .andExpect(jsonPath("$.items[0].name").value("Watchlist Test Stock"))
+                .andExpect(jsonPath("$.items[0].assetClass").value("CN_STOCK"))
                 .andExpect(jsonPath("$.items[0].lastPrice").value("105.5"));
 
         mockMvc.perform(

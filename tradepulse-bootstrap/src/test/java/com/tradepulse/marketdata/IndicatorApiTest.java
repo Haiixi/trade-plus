@@ -47,7 +47,7 @@ class IndicatorApiTest {
     private IndicatorSeriesRepository indicatorSeriesRepository;
 
     @Test
-    void indicators_seededCandles_returnsMaPoints_andSecondCallUsesCache() throws Exception {
+    void indicators_seededCandles_returnsMaPoints_withoutFullHistoryPersist() throws Exception {
         String instrumentId = "CN:SPOT:IND" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.parse("2026-08-01T07:00:00Z");
         instrumentRepository.save(
@@ -99,12 +99,13 @@ class IndicatorApiTest {
                 .andExpect(jsonPath("$.series.MA.points[0].values.ma5").value("12"))
                 .andExpect(jsonPath("$.series.MA.points[5].values.ma10").value("14.5"));
 
-        long cachedAfterFirst =
+        // GET path must not materialize full indicator_series (that made analysis page slow).
+        long cached =
                 indicatorSeriesRepository
                         .findByInstrumentIdAndBarIntervalAndIndicatorAndParamsHashOrderByOpenTimeAsc(
                                 instrumentId, "1d", "MA", IndicatorParams.MA_5_10_20)
                         .size();
-        assertThat(cachedAfterFirst).isEqualTo(6);
+        assertThat(cached).isZero();
 
         mockMvc.perform(
                         get("/api/v1/marketdata/indicators")
@@ -114,13 +115,69 @@ class IndicatorApiTest {
                                 .param("indicators", "MA"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.series.MA.points.length()").value(6));
+    }
 
-        long cachedAfterSecond =
+    @Test
+    void indicators_withManyCandles_respectsLimitAndDoesNotPersistThousands() throws Exception {
+        String instrumentId = "CN:SPOT:IND" + UUID.randomUUID().toString().substring(0, 8);
+        Instant now = Instant.parse("2026-08-01T07:00:00Z");
+        instrumentRepository.save(
+                new Instrument(
+                        instrumentId,
+                        AssetClass.CN_STOCK,
+                        "CN",
+                        "BIG",
+                        "Big History",
+                        null,
+                        "CNY",
+                        "SPOT",
+                        "ACTIVE",
+                        now,
+                        now));
+
+        Instant base = Instant.parse("2020-01-01T00:00:00Z");
+        for (int i = 0; i < 400; i++) {
+            BigDecimal close = BigDecimal.valueOf(10 + (i % 50));
+            candleRepository.save(
+                    new Candle(
+                            instrumentId,
+                            "CN",
+                            "1d",
+                            base.plusSeconds(i * 86400L),
+                            close,
+                            close,
+                            close,
+                            close,
+                            new BigDecimal("1000"),
+                            "CSV_IMPORT",
+                            now,
+                            now));
+        }
+
+        String token = loginAccessToken();
+        mockMvc.perform(
+                        get("/api/v1/marketdata/indicators")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .param("instrumentId", instrumentId)
+                                .param("interval", "1d")
+                                .param("indicators", "MA,MACD")
+                                .param("limit", "50"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.series.MA.points.length()").value(50))
+                .andExpect(jsonPath("$.series.MACD.points.length()").value(50));
+
+        long cachedMa =
                 indicatorSeriesRepository
                         .findByInstrumentIdAndBarIntervalAndIndicatorAndParamsHashOrderByOpenTimeAsc(
                                 instrumentId, "1d", "MA", IndicatorParams.MA_5_10_20)
                         .size();
-        assertThat(cachedAfterSecond).isEqualTo(cachedAfterFirst);
+        long cachedMacd =
+                indicatorSeriesRepository
+                        .findByInstrumentIdAndBarIntervalAndIndicatorAndParamsHashOrderByOpenTimeAsc(
+                                instrumentId, "1d", "MACD", IndicatorParams.MACD_12_26_9)
+                        .size();
+        assertThat(cachedMa).isZero();
+        assertThat(cachedMacd).isZero();
     }
 
     @Test

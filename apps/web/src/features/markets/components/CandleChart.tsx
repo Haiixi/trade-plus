@@ -6,12 +6,14 @@ import {
   LineSeries,
   type IChartApi,
   type ISeriesApi,
+  type LogicalRange,
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { useEffect, useRef } from 'react';
 import type { Candle, IndicatorSeries } from '../types';
 
 type SubIndicator = 'MACD' | 'KDJ' | 'off';
+type SubKind = 'MACD' | 'KDJ' | 'placeholder' | 'off';
 
 type CandleChartProps = {
   candles: Candle[];
@@ -22,6 +24,26 @@ type CandleChartProps = {
   bollSeries?: IndicatorSeries;
   macdSeries?: IndicatorSeries;
   kdjSeries?: IndicatorSeries;
+  /** Change when instrument/interval resets — triggers fitContent. */
+  resetKey?: string;
+  /** Fired when user scrolls near the left edge and older bars may exist. */
+  onNeedOlderData?: () => void;
+};
+
+type LinePoint = { time: UTCTimestamp; value: number };
+type HistPoint = { time: UTCTimestamp; value: number; color: string };
+type Timed = { time: UTCTimestamp };
+
+type MainSeriesBundle = {
+  candles: ISeriesApi<'Candlestick'>;
+  ma: ISeriesApi<'Line'>[];
+  boll: ISeriesApi<'Line'>[];
+};
+
+type SubSeriesBundle = {
+  kind: SubKind;
+  lines: ISeriesApi<'Line'>[];
+  hist: ISeriesApi<'Histogram'> | null;
 };
 
 function toTs(iso: string): UTCTimestamp {
@@ -34,6 +56,91 @@ function num(v: string | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+function sortedCandles(candles: Candle[]): Candle[] {
+  return [...candles].sort(
+    (a, b) => new Date(a.openTime).getTime() - new Date(b.openTime).getTime(),
+  );
+}
+
+function candleTimes(sorted: Candle[]): UTCTimestamp[] {
+  return sorted.map((c) => toTs(c.openTime));
+}
+
+function dataSignature(sorted: Candle[]): string {
+  if (sorted.length === 0) return '0';
+  return `${sorted.length}:${sorted[0].openTime}:${sorted[sorted.length - 1].openTime}`;
+}
+
+function alignLine(
+  times: UTCTimestamp[],
+  series: IndicatorSeries | undefined,
+  key: string,
+): (LinePoint | Timed)[] {
+  const byTime = new Map<number, number>();
+  for (const p of series?.points ?? []) {
+    const v = num(p.values[key]);
+    if (v != null) byTime.set(toTs(p.openTime), v);
+  }
+  return times.map((time) => {
+    const value = byTime.get(time);
+    return value == null ? { time } : { time, value };
+  });
+}
+
+function alignHist(
+  times: UTCTimestamp[],
+  series: IndicatorSeries | undefined,
+): (HistPoint | Timed)[] {
+  const byTime = new Map<number, number>();
+  for (const p of series?.points ?? []) {
+    const v = num(p.values.hist);
+    if (v != null) byTime.set(toTs(p.openTime), v);
+  }
+  return times.map((time) => {
+    const value = byTime.get(time);
+    if (value == null) return { time };
+    return { time, value, color: value >= 0 ? '#4d8f5a' : '#b84c4c' };
+  });
+}
+
+function sameLogicalRange(a: LogicalRange | null, b: LogicalRange | null): boolean {
+  if (!a || !b) return a === b;
+  return Math.abs(a.from - b.from) < 1e-6 && Math.abs(a.to - b.to) < 1e-6;
+}
+
+function clearSub(sub: IChartApi, bundle: SubSeriesBundle | null) {
+  if (!bundle) return;
+  for (const s of bundle.lines) {
+    try {
+      sub.removeSeries(s);
+    } catch {
+      /* disposed */
+    }
+  }
+  if (bundle.hist) {
+    try {
+      sub.removeSeries(bundle.hist);
+    } catch {
+      /* disposed */
+    }
+  }
+}
+
+function resolveSubKind(
+  subIndicator: SubIndicator,
+  macdSeries?: IndicatorSeries,
+  kdjSeries?: IndicatorSeries,
+): SubKind {
+  if (subIndicator === 'off') return 'off';
+  if (subIndicator === 'MACD') {
+    return macdSeries && macdSeries.points.length > 0 ? 'MACD' : 'placeholder';
+  }
+  if (subIndicator === 'KDJ') {
+    return kdjSeries && kdjSeries.points.length > 0 ? 'KDJ' : 'placeholder';
+  }
+  return 'off';
+}
+
 export function CandleChart({
   candles,
   showMa,
@@ -43,11 +150,21 @@ export function CandleChart({
   bollSeries,
   macdSeries,
   kdjSeries,
+  resetKey = '',
+  onNeedOlderData,
 }: CandleChartProps) {
   const mainRef = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
   const mainChart = useRef<IChartApi | null>(null);
   const subChart = useRef<IChartApi | null>(null);
+  const mainBundle = useRef<MainSeriesBundle | null>(null);
+  const subBundle = useRef<SubSeriesBundle | null>(null);
+  const syncing = useRef(false);
+  const fittedFor = useRef<string>('');
+  const barCountRef = useRef(0);
+  const onNeedOlderRef = useRef(onNeedOlderData);
+  onNeedOlderRef.current = onNeedOlderData;
+  const prevLenRef = useRef(0);
 
   useEffect(() => {
     if (!mainRef.current || !subRef.current) return;
@@ -62,7 +179,14 @@ export function CandleChart({
         horzLines: { color: 'rgba(218, 200, 185, 0.45)' },
       },
       rightPriceScale: { borderColor: '#dac8b9' },
-      timeScale: { borderColor: '#dac8b9' },
+      timeScale: {
+        borderColor: '#dac8b9',
+        rightOffset: 4,
+        fixLeftEdge: true,
+        fixRightEdge: true,
+        minBarSpacing: 2,
+      },
+      handleScroll: { vertTouchDrag: false },
     } as const;
 
     const main = createChart(mainRef.current, {
@@ -77,56 +201,90 @@ export function CandleChart({
     });
     mainChart.current = main;
     subChart.current = sub;
+    fittedFor.current = '';
+    prevLenRef.current = 0;
 
-    main.timeScale().subscribeVisibleLogicalRangeChange((range) => {
-      if (range) sub.timeScale().setVisibleLogicalRange(range);
-    });
-    sub.timeScale().subscribeVisibleLogicalRangeChange((range) => {
-      if (range) main.timeScale().setVisibleLogicalRange(range);
-    });
+    mainBundle.current = {
+      candles: main.addSeries(CandlestickSeries, {
+        upColor: '#4d8f5a',
+        downColor: '#b84c4c',
+        borderVisible: false,
+        wickUpColor: '#4d8f5a',
+        wickDownColor: '#b84c4c',
+      }),
+      ma: [],
+      boll: [],
+    };
+    subBundle.current = { kind: 'off', lines: [], hist: null };
+
+    const applyRange = (target: IChartApi, range: LogicalRange) => {
+      const current = target.timeScale().getVisibleLogicalRange();
+      if (sameLogicalRange(current, range)) return;
+      syncing.current = true;
+      try {
+        target.timeScale().setVisibleLogicalRange(range);
+      } finally {
+        syncing.current = false;
+      }
+    };
+
+    const onMainRange = (range: LogicalRange | null) => {
+      if (!range || syncing.current) return;
+      applyRange(sub, range);
+      // Near left edge → ask parent to prepend older history.
+      if (range.from < 8) {
+        onNeedOlderRef.current?.();
+      }
+    };
+    const onSubRange = (range: LogicalRange | null) => {
+      if (!range || syncing.current) return;
+      applyRange(main, range);
+      if (range.from < 8) {
+        onNeedOlderRef.current?.();
+      }
+    };
+    main.timeScale().subscribeVisibleLogicalRangeChange(onMainRange);
+    sub.timeScale().subscribeVisibleLogicalRangeChange(onSubRange);
 
     const onResize = () => {
-      if (mainRef.current) {
-        main.applyOptions({ width: mainRef.current.clientWidth });
-      }
-      if (subRef.current) {
-        sub.applyOptions({ width: subRef.current.clientWidth });
-      }
+      if (mainRef.current) main.applyOptions({ width: mainRef.current.clientWidth });
+      if (subRef.current) sub.applyOptions({ width: subRef.current.clientWidth });
     };
     window.addEventListener('resize', onResize);
 
     return () => {
       window.removeEventListener('resize', onResize);
+      main.timeScale().unsubscribeVisibleLogicalRangeChange(onMainRange);
+      sub.timeScale().unsubscribeVisibleLogicalRangeChange(onSubRange);
       main.remove();
       sub.remove();
       mainChart.current = null;
       subChart.current = null;
+      mainBundle.current = null;
+      subBundle.current = null;
     };
   }, []);
 
   useEffect(() => {
+    fittedFor.current = '';
+    prevLenRef.current = 0;
+  }, [resetKey]);
+
+  useEffect(() => {
     const main = mainChart.current;
     const sub = subChart.current;
-    if (!main || !sub) return;
+    const mb = mainBundle.current;
+    if (!main || !sub || !mb) return;
 
-    // lightweight-charts has no clear-all; rebuild by removing prior series via chart recreation is heavy.
-    // Instead track series in refs locally for this effect cycle.
-    const createdMain: ISeriesApi<'Candlestick' | 'Line'>[] = [];
-    const createdSub: ISeriesApi<'Line' | 'Histogram'>[] = [];
+    const sorted = sortedCandles(candles);
+    const times = candleTimes(sorted);
+    const sig = dataSignature(sorted);
+    const prevLen = prevLenRef.current;
+    const added = Math.max(0, sorted.length - prevLen);
+    const mainRangeBefore = main.timeScale().getVisibleLogicalRange();
+    barCountRef.current = sorted.length;
 
-    const candleSeries = main.addSeries(CandlestickSeries, {
-      upColor: '#4d8f5a',
-      downColor: '#b84c4c',
-      borderVisible: false,
-      wickUpColor: '#4d8f5a',
-      wickDownColor: '#b84c4c',
-    });
-    createdMain.push(candleSeries);
-
-    const sorted = [...candles].sort(
-      (a, b) => new Date(a.openTime).getTime() - new Date(b.openTime).getTime(),
-    );
-    candleSeries.setData(
+    mb.candles.setData(
       sorted.map((c) => ({
         time: toTs(c.openTime),
         open: Number(c.open),
@@ -137,128 +295,159 @@ export function CandleChart({
     );
 
     if (showMa && maSeries) {
-      for (const [key, color] of [
-        ['ma5', '#b46a46'],
-        ['ma10', '#c88735'],
-        ['ma20', '#5a4b43'],
-      ] as const) {
-        const line = main.addSeries(LineSeries, {
-          color,
-          lineWidth: 1,
-          priceLineVisible: false,
-          lastValueVisible: false,
-        });
-        line.setData(
-          maSeries.points
-            .map((p) => {
-              const v = num(p.values[key]);
-              return v == null ? null : { time: toTs(p.openTime), value: v };
-            })
-            .filter((x): x is { time: UTCTimestamp; value: number } => x != null),
-        );
-        createdMain.push(line);
+      if (mb.ma.length === 0) {
+        for (const color of ['#b46a46', '#c88735', '#5a4b43'] as const) {
+          mb.ma.push(
+            main.addSeries(LineSeries, {
+              color,
+              lineWidth: 1,
+              priceLineVisible: false,
+              lastValueVisible: false,
+            }),
+          );
+        }
       }
-    }
-
-    if (showBoll && bollSeries) {
-      for (const [key, color] of [
-        ['upper', '#8a7a70'],
-        ['mid', '#b46a46'],
-        ['lower', '#8a7a70'],
-      ] as const) {
-        const line = main.addSeries(LineSeries, {
-          color,
-          lineWidth: 1,
-          priceLineVisible: false,
-          lastValueVisible: false,
-        });
-        line.setData(
-          bollSeries.points
-            .map((p) => {
-              const v = num(p.values[key]);
-              return v == null ? null : { time: toTs(p.openTime), value: v };
-            })
-            .filter((x): x is { time: UTCTimestamp; value: number } => x != null),
-        );
-        createdMain.push(line);
-      }
-    }
-
-    if (subIndicator === 'MACD' && macdSeries) {
-      const dif = sub.addSeries(LineSeries, { color: '#b46a46', lineWidth: 1 });
-      const dea = sub.addSeries(LineSeries, { color: '#c88735', lineWidth: 1 });
-      const hist = sub.addSeries(HistogramSeries, { color: '#4d8f5a' });
-      dif.setData(
-        macdSeries.points
-          .map((p) => {
-            const v = num(p.values.dif);
-            return v == null ? null : { time: toTs(p.openTime), value: v };
-          })
-          .filter((x): x is { time: UTCTimestamp; value: number } => x != null),
-      );
-      dea.setData(
-        macdSeries.points
-          .map((p) => {
-            const v = num(p.values.dea);
-            return v == null ? null : { time: toTs(p.openTime), value: v };
-          })
-          .filter((x): x is { time: UTCTimestamp; value: number } => x != null),
-      );
-      hist.setData(
-        macdSeries.points
-          .map((p) => {
-            const v = num(p.values.hist);
-            return v == null
-              ? null
-              : {
-                  time: toTs(p.openTime),
-                  value: v,
-                  color: v >= 0 ? '#4d8f5a' : '#b84c4c',
-                };
-          })
-          .filter(
-            (x): x is { time: UTCTimestamp; value: number; color: string } => x != null,
-          ),
-      );
-      createdSub.push(dif, dea, hist);
-    } else if (subIndicator === 'KDJ' && kdjSeries) {
-      for (const [key, color] of [
-        ['k', '#b46a46'],
-        ['d', '#c88735'],
-        ['j', '#5a4b43'],
-      ] as const) {
-        const line = sub.addSeries(LineSeries, { color, lineWidth: 1 });
-        line.setData(
-          kdjSeries.points
-            .map((p) => {
-              const v = num(p.values[key]);
-              return v == null ? null : { time: toTs(p.openTime), value: v };
-            })
-            .filter((x): x is { time: UTCTimestamp; value: number } => x != null),
-        );
-        createdSub.push(line);
-      }
-    }
-
-    main.timeScale().fitContent();
-    sub.timeScale().fitContent();
-
-    return () => {
-      for (const s of createdMain) {
+      const keys = ['ma5', 'ma10', 'ma20'] as const;
+      mb.ma.forEach((line, i) => line.setData(alignLine(times, maSeries, keys[i])));
+    } else if (mb.ma.length > 0) {
+      for (const s of mb.ma) {
         try {
           main.removeSeries(s);
         } catch {
-          /* chart may be disposed */
+          /* disposed */
         }
       }
-      for (const s of createdSub) {
+      mb.ma = [];
+    }
+
+    if (showBoll && bollSeries) {
+      if (mb.boll.length === 0) {
+        for (const color of ['#8a7a70', '#b46a46', '#8a7a70'] as const) {
+          mb.boll.push(
+            main.addSeries(LineSeries, {
+              color,
+              lineWidth: 1,
+              priceLineVisible: false,
+              lastValueVisible: false,
+            }),
+          );
+        }
+      }
+      const keys = ['upper', 'mid', 'lower'] as const;
+      mb.boll.forEach((line, i) => line.setData(alignLine(times, bollSeries, keys[i])));
+    } else if (mb.boll.length > 0) {
+      for (const s of mb.boll) {
         try {
-          sub.removeSeries(s);
+          main.removeSeries(s);
         } catch {
-          /* chart may be disposed */
+          /* disposed */
         }
       }
+      mb.boll = [];
+    }
+
+    const nextKind = resolveSubKind(subIndicator, macdSeries, kdjSeries);
+    let sb = subBundle.current;
+
+    if (!sb || sb.kind !== nextKind) {
+      syncing.current = true;
+      clearSub(sub, sb);
+      if (nextKind === 'MACD') {
+        sb = {
+          kind: 'MACD',
+          lines: [
+            sub.addSeries(LineSeries, { color: '#b46a46', lineWidth: 1 }),
+            sub.addSeries(LineSeries, { color: '#c88735', lineWidth: 1 }),
+          ],
+          hist: sub.addSeries(HistogramSeries, { color: '#4d8f5a' }),
+        };
+      } else if (nextKind === 'KDJ') {
+        sb = {
+          kind: 'KDJ',
+          lines: (['#b46a46', '#c88735', '#5a4b43'] as const).map((color) =>
+            sub.addSeries(LineSeries, { color, lineWidth: 1 }),
+          ),
+          hist: null,
+        };
+      } else if (nextKind === 'placeholder') {
+        sb = {
+          kind: 'placeholder',
+          lines: [
+            sub.addSeries(LineSeries, {
+              color: 'rgba(0,0,0,0)',
+              lastValueVisible: false,
+              priceLineVisible: false,
+              crosshairMarkerVisible: false,
+            }),
+          ],
+          hist: null,
+        };
+      } else {
+        sb = { kind: 'off', lines: [], hist: null };
+      }
+      subBundle.current = sb;
+      syncing.current = false;
+    }
+
+    sb = subBundle.current!;
+    if (sb.kind === 'MACD' && sb.lines.length >= 2 && sb.hist) {
+      sb.lines[0].setData(alignLine(times, macdSeries, 'dif'));
+      sb.lines[1].setData(alignLine(times, macdSeries, 'dea'));
+      sb.hist.setData(alignHist(times, macdSeries));
+    } else if (sb.kind === 'KDJ' && sb.lines.length >= 3) {
+      const keys = ['k', 'd', 'j'] as const;
+      sb.lines.forEach((line, i) => line.setData(alignLine(times, kdjSeries, keys[i])));
+    } else if (sb.kind === 'placeholder' && sb.lines[0]) {
+      sb.lines[0].setData(times.map((time) => ({ time })));
+    }
+
+    const fitBoth = () => {
+      main.timeScale().fitContent();
+      sub.timeScale().fitContent();
+      fittedFor.current = sig;
+      prevLenRef.current = sorted.length;
     };
+
+    if (fittedFor.current === '' || fittedFor.current.split(':')[0] === '0') {
+      // First paint for this resetKey
+      if ((mainRef.current?.clientWidth ?? 0) < 40) {
+        requestAnimationFrame(() => requestAnimationFrame(fitBoth));
+      } else {
+        fitBoth();
+      }
+      return;
+    }
+
+    // Prepended older bars: shift logical range so the viewport stays put.
+    if (added > 0 && prevLen > 0 && mainRangeBefore) {
+      const shifted = {
+        from: mainRangeBefore.from + added,
+        to: mainRangeBefore.to + added,
+      };
+      syncing.current = true;
+      try {
+        main.timeScale().setVisibleLogicalRange(shifted);
+        sub.timeScale().setVisibleLogicalRange(shifted);
+      } finally {
+        syncing.current = false;
+      }
+      fittedFor.current = sig;
+      prevLenRef.current = sorted.length;
+      return;
+    }
+
+    const keep = mainRangeBefore ?? main.timeScale().getVisibleLogicalRange();
+    if (keep) {
+      syncing.current = true;
+      try {
+        main.timeScale().setVisibleLogicalRange(keep);
+        sub.timeScale().setVisibleLogicalRange(keep);
+      } finally {
+        syncing.current = false;
+      }
+    }
+    fittedFor.current = sig;
+    prevLenRef.current = sorted.length;
   }, [
     candles,
     showMa,
@@ -290,7 +479,10 @@ export function CandleChart({
         </div>
         <div ref={mainRef} style={{ width: '100%', height: 360 }} />
       </section>
-      <section className="chart-shell subchart" style={{ display: subIndicator === 'off' ? 'none' : undefined }}>
+      <section
+        className="chart-shell subchart"
+        style={{ display: subIndicator === 'off' ? 'none' : undefined }}
+      >
         <div className="chart-legend">
           <strong>{subIndicator === 'off' ? '' : subIndicator}</strong>
           <span>共享时间轴</span>

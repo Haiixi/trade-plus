@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -12,8 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.marketdata.domain.Candle;
-import com.tradepulse.marketdata.repo.CandleRepository;
+import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
+import com.tradepulse.marketdata.support.LatestCandleLookup;
 import com.tradepulse.marketdata.support.MoneyFormats;
 import com.tradepulse.watchlist.domain.WatchlistGroup;
 import com.tradepulse.watchlist.domain.WatchlistItem;
@@ -40,7 +43,7 @@ public class WatchlistService {
     private final WatchlistGroupRepository watchlistGroupRepository;
     private final WatchlistItemRepository watchlistItemRepository;
     private final InstrumentRepository instrumentRepository;
-    private final CandleRepository candleRepository;
+    private final LatestCandleLookup latestCandleLookup;
 
     @Transactional
     public WatchlistGroupListResponse listGroups(AuthUserPrincipal principal) {
@@ -118,11 +121,28 @@ public class WatchlistService {
     @Transactional(readOnly = true)
     public WatchlistItemListResponse listItems(AuthUserPrincipal principal, String groupId) {
         WatchlistGroup group = requireOwnedGroup(principal.getUserId(), groupId);
-        List<WatchlistItemResponse> items =
-                watchlistItemRepository.findByGroupIdOrderByAddedAtDesc(group.getId()).stream()
-                        .map(this::toItemResponse)
+        List<WatchlistItem> items =
+                watchlistItemRepository.findByGroupIdOrderByAddedAtDesc(group.getId());
+        if (items.isEmpty()) {
+            return new WatchlistItemListResponse(List.of());
+        }
+        List<String> instrumentIds =
+                items.stream().map(WatchlistItem::getInstrumentId).distinct().toList();
+        Map<String, Instrument> instrumentsById =
+                instrumentRepository.findByInstrumentIdInOrderBySymbolAsc(instrumentIds).stream()
+                        .collect(Collectors.toMap(Instrument::getInstrumentId, i -> i, (a, b) -> a));
+        Map<String, Candle> latestById =
+                latestCandleLookup.latestByInstrumentIds(instrumentIds, "1d");
+        List<WatchlistItemResponse> responses =
+                items.stream()
+                        .map(
+                                item ->
+                                        toItemResponse(
+                                                item,
+                                                instrumentsById.get(item.getInstrumentId()),
+                                                latestById.get(item.getInstrumentId())))
                         .toList();
-        return new WatchlistItemListResponse(items);
+        return new WatchlistItemListResponse(responses);
     }
 
     @Transactional
@@ -212,11 +232,17 @@ public class WatchlistService {
     }
 
     private WatchlistItemResponse toItemResponse(WatchlistItem item) {
+        Instrument instrument =
+                instrumentRepository.findByInstrumentId(item.getInstrumentId()).orElse(null);
         Candle latest =
-                candleRepository
-                        .findFirstByInstrumentIdAndBarIntervalOrderByOpenTimeDesc(
-                                item.getInstrumentId(), "1d")
-                        .orElse(null);
+                latestCandleLookup
+                        .latestByInstrumentIds(List.of(item.getInstrumentId()), "1d")
+                        .get(item.getInstrumentId());
+        return toItemResponse(item, instrument, latest);
+    }
+
+    private WatchlistItemResponse toItemResponse(
+            WatchlistItem item, Instrument instrument, Candle latest) {
         String lastPrice = null;
         String changePct = null;
         String volume = null;
@@ -227,7 +253,7 @@ public class WatchlistService {
             changePct = computeChangePct(latest);
             asOf = latest.getAsOf();
         }
-        return WatchlistItemResponse.from(item, lastPrice, changePct, volume, asOf);
+        return WatchlistItemResponse.from(item, instrument, lastPrice, changePct, volume, asOf);
     }
 
     private static String computeChangePct(Candle latest) {
