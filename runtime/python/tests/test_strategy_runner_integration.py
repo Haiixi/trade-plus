@@ -37,14 +37,46 @@ def test_runtime_sandbox_role_or_skip():
         )
     # Role exists: try SET ROLE from a privileged/app connection if same DSN allows it
     with psycopg.connect(PG_DSN) as conn:
-        conn.autocommit = True
         with conn.cursor() as cur:
             try:
+                cur.execute(
+                    """
+                    INSERT INTO strategies (
+                        public_id, user_id, name, asset_class,
+                        instrument_id, interval, status
+                    )
+                    SELECT gen_random_uuid(), u.id, 'pytest-perm-assert', 'CRYPTO',
+                           'SMOKE:PERM', '1h', 'PAUSED'
+                    FROM users u
+                    LIMIT 1
+                    RETURNING id
+                    """
+                )
+                row = cur.fetchone()
+                if row is None:
+                    conn.rollback()
+                    pytest.skip("no users row for dummy strategy")
+                strategy_id = row[0]
                 cur.execute("SET ROLE runtime_sandbox")
             except Exception as exc:  # noqa: BLE001
+                conn.rollback()
                 pytest.skip(f"SET ROLE runtime_sandbox not permitted: {exc}")
             with pytest.raises(Exception):
                 cur.execute("SELECT 1 FROM users LIMIT 1")
+            cur.execute(
+                """
+                INSERT INTO signals (
+                    strategy_id, book_id, instrument_id, interval,
+                    side, strength, bar_time, payload, runner_id
+                ) VALUES (
+                    %s, NULL, 'SMOKE:PERM', '1h',
+                    'BUY', 1, '1970-01-01T00:00:00Z', '{}'::jsonb, 'pytest-perm'
+                )
+                """,
+                (strategy_id,),
+            )
+            cur.execute("RESET ROLE")
+            conn.rollback()
 
 
 def test_handle_candle_idempotent_up_bar():

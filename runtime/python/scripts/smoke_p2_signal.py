@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""P2 end-to-end smoke: login → create up-bar strategy → trigger → BUY → idempotent.
+"""P2 end-to-end smoke: login → up-bar → BUY → idempotent → ERROR/resume.
 
 Usage (from runtime/python, package installed editable):
 
@@ -10,13 +10,16 @@ Usage (from runtime/python, package installed editable):
   export SMOKE_PASSWORD='123456'
   python scripts/smoke_p2_signal.py
 
+Modes (--mode):
+  in-process (default): call handle_candle here; no separate runner required.
+  notify-only: pg_notify candle_updated; requires an external runner LISTENing on PG
+    (python -m tradepulse_runtime.strategy_runner.main in another terminal).
+
+  --skip-error-path: omit hang→ERROR/resume check (included by default).
+
 Long-lived runner (separate terminal; LISTEN + sweep):
 
   PG_DSN=… RUNNER_ID=local-1 python -m tradepulse_runtime.strategy_runner.main
-
-This smoke runs handle_candle in-process by default (no separate runner required).
-Pass --listen to also pg_notify and wait for an external runner, or use
---in-process (default) for a self-contained check.
 """
 
 from __future__ import annotations
@@ -194,7 +197,6 @@ def check_sandbox_permissions(app_dsn: str) -> list[str]:
     """Attempt SET ROLE / permission checks. Returns skip/pass notes."""
     notes: list[str] = []
     with psycopg.connect(app_dsn) as conn:
-        conn.autocommit = True
         with conn.cursor() as cur:
             cur.execute("SELECT 1 FROM pg_roles WHERE rolname = 'runtime_sandbox'")
             if cur.fetchone() is None:
@@ -204,8 +206,28 @@ def check_sandbox_permissions(app_dsn: str) -> list[str]:
                 )
                 return notes
             try:
+                cur.execute(
+                    """
+                    INSERT INTO strategies (
+                        public_id, user_id, name, asset_class,
+                        instrument_id, interval, status
+                    )
+                    SELECT gen_random_uuid(), u.id, 'smoke-perm-assert', 'CRYPTO',
+                           'SMOKE:PERM', '1h', 'PAUSED'
+                    FROM users u
+                    LIMIT 1
+                    RETURNING id
+                    """
+                )
+                row = cur.fetchone()
+                if row is None:
+                    notes.append("SKIP permission assert: no users row for dummy strategy")
+                    conn.rollback()
+                    return notes
+                strategy_id = row[0]
                 cur.execute("SET ROLE runtime_sandbox")
             except Exception as exc:  # noqa: BLE001
+                conn.rollback()
                 notes.append(f"SKIP SET ROLE runtime_sandbox: {exc}")
                 return notes
             try:
@@ -214,27 +236,23 @@ def check_sandbox_permissions(app_dsn: str) -> list[str]:
             except Exception:
                 notes.append("PASS: SELECT users denied under runtime_sandbox")
             try:
-                cur.execute("BEGIN")
                 cur.execute(
                     """
                     INSERT INTO signals (
                         strategy_id, book_id, instrument_id, interval,
                         side, strength, bar_time, payload, runner_id
                     ) VALUES (
-                        NULL, NULL, 'SMOKE:PERM', '1h',
+                        %s, NULL, 'SMOKE:PERM', '1h',
                         'BUY', 1, '1970-01-01T00:00:00Z', '{}'::jsonb, 'smoke-perm'
                     )
-                    """
+                    """,
+                    (strategy_id,),
                 )
-                cur.execute("ROLLBACK")
                 notes.append("PASS: INSERT signals allowed under runtime_sandbox")
             except Exception as exc:  # noqa: BLE001
-                try:
-                    cur.execute("ROLLBACK")
-                except Exception:  # noqa: BLE001
-                    pass
-                notes.append(f"FAIL/SKIP INSERT signals under runtime_sandbox: {exc}")
+                notes.append(f"FAIL: INSERT signals under runtime_sandbox: {exc}")
             cur.execute("RESET ROLE")
+            conn.rollback()
     return notes
 
 
@@ -311,7 +329,11 @@ def main() -> int:
         default="in-process",
         help="in-process: call handle_candle here; notify-only: pg_notify for external runner",
     )
-    parser.add_argument("--error-path", action="store_true", help="also run hang→ERROR path")
+    parser.add_argument(
+        "--skip-error-path",
+        action="store_true",
+        help="skip hang→ERROR/resume path (included by default)",
+    )
     parser.add_argument("--api-base", default=_env("API_BASE", "http://127.0.0.1:8080"))
     parser.add_argument("--pg-dsn", default=None)
     args = parser.parse_args()
@@ -403,7 +425,7 @@ def main() -> int:
         raise RuntimeError(f"idempotency failed: count {before} → {after}")
     print(f"[idempotent] re-trigger ok; count still {after}")
 
-    if args.error_path:
+    if not args.skip_error_path:
         hang_name = f"smoke-hang-{int(time.time())}"
         hang = _api_json(
             "POST",

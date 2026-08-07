@@ -175,7 +175,8 @@ curl -s http://localhost:8080/api/v1/auth/me \
   cd runtime/python
   export PG_DSN='postgresql://tradepulse:tradepulse@HOST:5432/tradepulse'
   export API_BASE='http://127.0.0.1:8080'
-  python scripts/smoke_p2_signal.py          # in-process handle_candle
+  python scripts/smoke_p2_signal.py          # in-process + ERROR/resume（默认）
+  # python scripts/smoke_p2_signal.py --skip-error-path    # 仅主路径 BUY + 幂等
   # python scripts/smoke_p2_signal.py --mode notify-only   # 需另开 runner LISTEN
   # pytest tests/test_strategy_runner_integration.py -m integration -v
   ```
