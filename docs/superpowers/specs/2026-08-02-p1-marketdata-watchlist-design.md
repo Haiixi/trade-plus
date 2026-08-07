@@ -1,6 +1,6 @@
 # TradePulse P1：行情 / K 线 / 自选分组 设计
 
-**Status:** Approved（2026-08-03）  
+**Status:** Approved（2026-08-03）；As-built 修订 2026-08-07（指标 GET 窗口计算不写库；高周期聚合与 `to`+`limit` 翻页；Flyway V6 candles 索引）  
 **Date:** 2026-08-02  
 **Related:** [web-shell-design](2026-08-01-web-shell-design.md)、[user-auth-design](2026-08-01-user-auth-design.md)、[`ui/quant-platform-plan.md`](../../../ui/quant-platform-plan.md)  
 **UI 原型：** [`ui/market-overview.html`](../../../ui/market-overview.html)、[`ui/market-analysis.html`](../../../ui/market-analysis.html)、[`ui/watchlists.html`](../../../ui/watchlists.html)  
@@ -76,17 +76,26 @@ P1 写权限：登录用户可维护自己的 `USER` 分类及成员；`SYSTEM` 
 
 `params_hash` 示例：`MA_5_10_20`、`BOLL_20_2`、`MACD_12_26_9`、`KDJ_9_3_3`。参数变更必须换 hash，避免脏缓存。
 
-### 3.3 指标计算触发（懒计算 + 异步重算）
+### 3.3 指标计算触发（读时窗口计算 + 异步重算落库）
 
 | 路径 | 行为 |
 | --- | --- |
-| **读时懒计算** | `GET .../indicators`：若对应 `indicator_series` 缺失，或所用 candles 的最新 `as_of` 新于缓存，则现场计算并 upsert 缓存后返回 |
-| **异步重算** | `POST .../indicators/recompute`：立刻创建 job 并返回 `jobId`；后台按范围重算/覆盖缓存。适用于 SQL 直灌、CSV 大批量导入后的预热 |
+| **读时窗口计算（默认）** | `GET .../indicators`：按 `limit`（及可选 `from`/`to`）加载所需 candles（含 warmup 余量），**内存计算**后返回；**不写** `indicator_series`。分析页切换指标/翻页不触发全历史落库，避免大表写放大 |
+| **异步重算（预热缓存）** | `POST .../indicators/recompute`：立刻创建 job 并返回 `jobId`；后台按范围**全量重算并 upsert** `indicator_series`。适用于 SQL 直灌、CSV 大批量导入后的预热；后续若读路径要命中缓存可再演进，P1 GET 不以缓存为必经 |
 | **写路径** | CSV import / crypto sync **只写** instruments/candles，**不**同步算完全量指标；需要预热时再调 recompute |
 
-SQL 直灌流程示例：`COPY`/`INSERT` → `instruments` + `candles` → `POST /indicators/recompute`（如 `assetClass=CN_STOCK`,`intervals=["1d"]`）→ 轮询 job 至 `SUCCEEDED`/`FAILED`。未跑 recompute 时，打开单标的分析页仍可靠懒计算出图。
+SQL 直灌流程示例：`COPY`/`INSERT` → `instruments` + `candles` →（可选）`POST /indicators/recompute` → 轮询 job 至 `SUCCEEDED`/`FAILED`。未跑 recompute 时，打开单标的分析页仍可靠 **GET 窗口计算**出图。
 
 同一用户（或全站）同时只允许 **有限个** `RUNNING` recompute job（P1 建议全站并发 1，其余请求 `409`）；避免打满 DB。
+
+### 3.3.1 高周期 K 线与历史翻页（实现锁定）
+
+| 项 | 规则 |
+| --- | --- |
+| 原生周期 | DB 中已有该 `interval` 行则直接查（常见 `1d` / `1h`） |
+| 派生周期 | `1w` / `1M` / `1y` 若无足够原生行，则由 `1d` **读时聚合**（`CandleAggregator`） |
+| 分页 | `GET .../candles` 支持 `limit`（默认 300，上限 2000）；仅 `to`+`limit` 时返回 **严格早于 `to`** 的最新 N 根（分析页左滑 prepend） |
+| 索引 | Flyway `V6__candles_lookup_by_instrument_interval.sql`：`(instrument_id, interval, open_time DESC)` |
 
 ### 3.4 Adapter 与定时 Job
 
@@ -95,7 +104,7 @@ SQL 直灌流程示例：`COPY`/`INSERT` → `instruments` + `candles` → `POST
 | Binance / OKX | `POST .../sync/crypto` 触发；REST 拉 K 线 upsert；`source` 如 `BINANCE_REST` / `OKX_REST` |
 | CsvImportAdapter | multipart CSV → instruments 与/或 candles；`source=CSV_IMPORT` |
 | CnPostMarketJob | 配置开关；开启时打日志 `not implemented`，不抛未捕获异常 |
-| IndicatorRecomputeWorker | 消费 `indicator_recompute_jobs`；按标的+周期调用与懒计算相同的 `IndicatorService` |
+| IndicatorRecomputeWorker | 消费 `indicator_recompute_jobs`；按标的+周期调用 `IndicatorService` **全量重算并落库**（与 GET 窗口计算路径分离） |
 
 ---
 
@@ -320,7 +329,7 @@ COMMENT ON COLUMN indicator_recompute_jobs.error_message IS '失败时的简要�
 
 - **默认分组：** 名称固定为 **`默认`**；用户首次访问自选 API 时若不存在则创建；**不可删除**（可清空 items）。
 - **CSV 导入事务：** 单次请求内 instruments/candles 写入要么全部成功，要么整单回滚；校验失败返回可诊断错误（行号 + 原因），不半成功落库。
-- **SQL 直灌：** 允许运维直接写 `instruments`/`candles`（及可选 `categories` / `instrument_categories`）；不经过应用校验时需自行保证 ID 格式、UNIQUE 与 **分类–标的 asset_class 一致**；指标靠懒计算或 recompute job。
+- **SQL 直灌：** 允许运维直接写 `instruments`/`candles`（及可选 `categories` / `instrument_categories`）；不经过应用校验时需自行保证 ID 格式、UNIQUE 与 **分类–标的 asset_class 一致**；指标靠 GET 窗口计算或 recompute job 预热。
 - **分类唯一：** SYSTEM 在同 `asset_class` 下 `slug` 唯一；USER 在同用户+`asset_class` 下 `slug` 唯一。
 
 ---
@@ -336,7 +345,7 @@ COMMENT ON COLUMN indicator_recompute_jobs.error_message IS '失败时的简要�
 | GET/POST/PATCH/DELETE | `/api/v1/marketdata/categories`… | 列表/创建/改名/删除；Query：`assetClass`、`scope`；USER 仅本人；SYSTEM 见 §3.1.1 写权限 |
 | GET/POST/DELETE | `/api/v1/marketdata/categories/{categoryId}/instruments`… | 分类成员列表 / 批量挂载 / 移除；校验 asset_class |
 | GET | `/api/v1/marketdata/candles` | `instrumentId`,`interval`；可选 `from`/`to`/`limit`；响应含 `source`/`asOf` |
-| GET | `/api/v1/marketdata/indicators` | `instrumentId`,`interval`,`indicators=…`；懒计算后返回 |
+| GET | `/api/v1/marketdata/indicators` | `instrumentId`,`interval`,`indicators=…`；窗口计算后返回（不写库） |
 | POST | `/api/v1/marketdata/indicators/recompute` | Body：`assetClass?`、`instrumentIds?`、`intervals?`、`indicators?`；**202** + `{ jobId }`；已有 RUNNING 则 **409** |
 | GET | `/api/v1/marketdata/indicators/recompute/{jobId}` | 查询 `status` / `progressDone` / `progressTotal` / `errorMessage` |
 | POST | `/api/v1/marketdata/sync/crypto` | Body：`venue`,`symbol`,`interval`,`limit` |
@@ -400,13 +409,14 @@ P1 **不做**完整任务中心 UI；recompute 状态以 API（及账户页低�
 ### 7.1 后端
 
 - Flyway V3/V4 可重复应用；列 COMMENT 存在。
-- 指标懒计算：无缓存时 GET indicators 写出 `indicator_series`；fixture 下 MA/MACD 关键点位可断言。
-- 指标 recompute：创建 job → RUNNING → SUCCEEDED；进度字段递增；并发第二单 409。
+- 指标 GET：窗口计算返回正确点位（fixture 下 MA/MACD）；**不**要求写出 `indicator_series`。
+- 指标 recompute：创建 job → RUNNING → SUCCEEDED；进度字段递增；并发第二单 409；SUCCEEDED 后 `indicator_series` 有对应行。
+- 高周期：无原生 `1w`/`1M`/`1y` 时可由 `1d` 聚合得到非空序列；`to`+`limit` 仅返回早于 `to` 的 bars。
 - Crypto sync：Adapter mock，验证 upsert 与 `source`/`as_of`。
-- CSV：合法入库；非法整单回滚 + 行级错误信息。
-- Watchlist：用户隔离；默认组首访创建且不可删。
+- CSV：合法入库计数与样例行可断言；非法整单回滚 + 行级错误信息。（对接共享远程库时避免对已有全历史标的做 `hasSize(1)` 类脆弱断言。）
+- Watchlist：用户隔离；默认组首访创建且不可删；items 含 `name`/`symbol`。
 - Category：SYSTEM/USER 可见性；挂载跨 `asset_class` 被拒；USER 不能改他人分类；`instruments?categoryId=` 过滤正确。
-- WS：无 token 拒连；subscribe 后可收到推送（测试 publisher 即可）。
+- WS：无 `access_token` 拒握手；subscribe 后可收到推送（测试 publisher 即可）。
 - CnPostMarketJob：开关开启仅日志，无未捕获异常。
 
 ### 7.2 前端 / E2E
@@ -426,7 +436,7 @@ P1 **不做**完整任务中心 UI；recompute 状态以 API（及账户页低�
 3. 自选分组可用且按用户隔离。
 4. 系统/用户分类与标的多对多；分类绑定单一市场；列表可按分类筛。
 5. 加密可 sync；A 股可 CSV；盘后 job 仅为骨架。
-6. SQL/CSV 灌数后可通过异步 recompute 预热指标；未预热时单标的懒计算仍可用。
+6. SQL/CSV 灌数后可通过异步 recompute 预热指标缓存；未预热时单标的 GET 窗口计算仍可用。
 7. 分析页 WS 推最新 candle。
 8. 注册对普通用户不可见。
 9. 分类与标的查询 API 稳定，可供后期 Agent 编排（本阶段无人值守 Agent）。
@@ -445,7 +455,8 @@ P1 **不做**完整任务中心 UI；recompute 状态以 API（及账户页低�
 | --- | --- |
 | 范围 | 行情列表 + K 线 + 自选分组 + 分类（非仅加密） |
 | A 股数据 | CSV 自助导入为主；亦支持 SQL 直灌 + recompute；盘后 job 骨架 |
-| 指标 | 后端计算 + 缓存；读时懒计算 + 异步 recompute（jobId） |
+| 指标 | 后端计算；GET 窗口计算（不写库）+ 异步 recompute 落库预热（jobId） |
+| 高周期 / 翻页 | `1w`/`1M`/`1y` 可由 `1d` 聚合；`to`+`limit` 左滑历史 |
 | 刷新 | HTTP + 鉴权 WS 推最新 candle |
 | 架构 | 统一 marketdata 域 |
 | 分类 | SYSTEM + USER；与 instruments 多对多；**每分类绑定单一 assetClass** |

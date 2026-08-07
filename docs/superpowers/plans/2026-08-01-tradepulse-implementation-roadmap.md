@@ -13,7 +13,7 @@
 | 1 | [P0 Engineering Skeleton](2026-08-01-p0-engineering-skeleton.md) | Java Boot + Python FastAPI health + PG + Flyway | — |
 | 2 | **P0.5 User & Auth** (plan TBD after spec approval) — see [user-auth design](../specs/2026-08-01-user-auth-design.md) | register/login/refresh/logout/change-password; JWT+Refresh; seed user; all later APIs authenticated | P0 |
 | 3 | [P1 Marketdata + Watchlist](2026-08-03-p1-marketdata-watchlist.md) | 统一行情（A 股 CSV + 加密 sync）、分类、K 线指标、自选、WS；前端隐藏注册 | P0, P0.5 |
-| 4 | [P2 Strategy + Signals](2026-08-01-p2-strategy-signals.md) | strategy CRUD scoped to principal; transpile; on_bar → signals | P0–P1 |
+| 4 | [P2 Strategy + Signals](2026-08-07-p2-strategy-signals.md) | strategy CRUD；runner LISTEN/NOTIFY → signals | P0–P1 |
 | 5 | [P3 Backtest + Paper](2026-08-01-p3-backtest-paper.md) | Python-written backtest refresh; PaperBroker (user-scoped) | P0–P2 |
 | 6 | [P4 Exchange LIVE + Fusion + Agent](2026-08-01-p4-exchange-live-agent.md) | user API keys, LIVE, StrategyBook fusion, MCP/OpenAI/Anthropic (same JWT) | P0–P3 |
 

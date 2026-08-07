@@ -1,9 +1,11 @@
 # TradePulse P2：策略发布 + 事件驱动信号 设计（修订版）
 
-**Status:** Draft（待评审）  
-**Date:** 2026-08-05  
+**Status:** Approved（2026-08-07）  
+**Date:** 2026-08-05；批准修订 2026-08-07（Flyway **V7**；废弃 Java 每 bar HTTP 写 signals）  
 **Related:** [p1-marketdata-watchlist-design](2026-08-02-p1-marketdata-watchlist-design.md)、[p3-backtest-paper-design](2026-08-05-p3-backtest-paper-design.md)、[p4-exchange-live-agent-design](2026-08-05-p4-exchange-live-agent-design.md)  
-**Supersedes:** [2026-08-01-p2-strategy-signals（旧计划）](../plans/2026-08-01-p2-strategy-signals.md) 的架构部分；[2026-08-01-p2-strategy-signals-api](../api/2026-08-01-p2-strategy-signals-api.md)（Draft，需按本文档重写）
+**API：** [2026-08-01-p2-strategy-signals-api](../api/2026-08-01-p2-strategy-signals-api.md)（与本文同 slug，已按 Approved 重写）  
+**Plan：** [2026-08-07-p2-strategy-signals](../plans/2026-08-07-p2-strategy-signals.md)  
+**Supersedes:** [2026-08-01-p2-strategy-signals（旧计划）](../plans/2026-08-01-p2-strategy-signals.md)
 
 ---
 
@@ -24,10 +26,10 @@
 | 「一次性子进程」≠ 沙箱：同机同 OS 用户、继承 env、可出网、可读文件 | **环境隔离三原则**：无密钥、无出网、DB 账号最小权限——沙箱里「无宝可盗」 |
 | Java↔Python 每 bar 一次 HTTP，延迟与故障点叠加 | **PG LISTEN/NOTIFY 触发** + 轮询兜底，毫秒级且少一层网络 |
 
-**本修订推翻 README §2 的两条既定决策**，需在文档批准后同步更新 README：
+**本修订推翻 README 中与信号执行相关的既定表述**（已同步）：
 
-1. ~~「用户 Key 仅 Java 签名」~~ → 交易执行全部 Python 化（P4），密钥仅 **execution engine** 进程可解密使用（见 P4 设计）。
-2. ~~「信号落库由 Java 负责」~~ → `signals` 由 **strategy runner（沙箱）直接写入 PG**；Java 只读。
+1. ~~「信号落库由 Java 负责」~~ → `signals` 由 **strategy runner（沙箱）直接写入 PG**；Java 只读。
+2. 「用户 Key 仅 Java 签名」→ **P4** 再改为 execution engine 持 Key（见 P4 设计）；**P2 不涉及密钥/下单**。
 
 ---
 
@@ -87,7 +89,7 @@
 | --- | --- | --- |
 | **无密钥** | 沙箱 PG 账号（`runtime_sandbox`）对 `exchange_secrets`、`orders`、`fills`、`accounts` 等表**无任何权限**（P3/P4 建表时同步 GRANT 收口）；沙箱环境变量不含任何敏感配置 | 恶意策略窃取交易所 Key、篡改订单 |
 | **无出网** | 容器/主机网络策略：仅允许到 PG 的 5432；其余出站全拒 | 策略外传数据、自行访问交易所绕过风控 |
-| **DB 最小权限** | `runtime_sandbox` 仅授予：`SELECT` on `candles`/`instruments`/`strategies`/`strategy_versions`；`INSERT` on `signals` | 越权读写、伪造持仓/订单 |
+| **DB 最小权限** | `runtime_sandbox`：`SELECT` candles/instruments/strategies/versions；`INSERT` signals；`UPDATE` strategies（仅异常治理字段） | 越权读写、伪造持仓/订单 |
 
 补充护栏（应用层，不替代上述硬隔离）：
 
@@ -138,11 +140,11 @@ strategy runner：psycopg LISTEN candle_updated
 
 ## 4. Data model & Flyway SQL
 
-迁移版本：仓库已占用 V1–V5（baseline/auth/marketdata/watchlist/indicator_recompute_jobs），本阶段使用 **`V6__strategy.sql`**（修正旧计划的 V3 编号冲突）。
+迁移版本：仓库已占用 V1–V6（含 `V6__candles_lookup_by_instrument_interval`），本阶段使用 **`V7__strategy.sql`**。
 
 用户关联统一为 `user_id BIGINT REFERENCES users(id)`（对齐 P1 `categories.owner_user_id`；修正旧计划的 `VARCHAR(64)`）；对外 API 暴露 `public_id UUID`。
 
-### 4.1 `V6__strategy.sql`
+### 4.1 `V7__strategy.sql`
 
 ```sql
 CREATE TABLE strategies (
@@ -229,7 +231,7 @@ CREATE INDEX idx_signals_instrument_time ON signals (instrument_id, bar_time DES
 
 ### 4.2 沙箱数据库账号（P2 首次建立，P3/P4 沿用并扩展）
 
-随 `V6__strategy.sql` 一并执行（或独立运维脚本，按环境管理）：
+**不**随 Flyway 执行（应用账号通常无 CREATEROLE）。由 DBA 在 V7 迁移后执行 [`create_runtime_sandbox_role.sql`](../../../tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql)（见 README §策略/信号）：
 
 ```sql
 -- 沙箱专用账号：只读行情与策略、只写信号
@@ -237,10 +239,12 @@ CREATE ROLE runtime_sandbox LOGIN PASSWORD :sandbox_password;
 GRANT CONNECT ON DATABASE tradepulse TO runtime_sandbox;
 GRANT USAGE ON SCHEMA public TO runtime_sandbox;
 GRANT SELECT ON candles, instruments, strategies, strategy_versions TO runtime_sandbox;
+GRANT UPDATE ON strategies TO runtime_sandbox; -- 仅用于 error_count / status=ERROR / last_error / updated_at
 GRANT INSERT ON signals TO runtime_sandbox;
 GRANT USAGE, SELECT ON SEQUENCE signals_id_seq TO runtime_sandbox;
--- 显式不授予：users / refresh_sessions / watchlist_* / indicator_* 以外的历史表按需放通；
--- P3/P4 的 accounts/orders/fills/exchange_* 建表时默认对 runtime_sandbox 零权限。
+-- 显式不授予：users / refresh_sessions / watchlist_* / exchange_* 等；
+-- P3/P4 的 accounts/orders/fills 建表时默认对 runtime_sandbox 零权限。
+-- 应用层约定：runner 不得改 strategies 的 name/instrument_id/user_id 等业务字段。
 ```
 
 ---
@@ -321,7 +325,7 @@ strategy_runner（单进程，asyncio）
 | POST | `/api/v1/strategies/{publicId}/resume` | PAUSED/ERROR → ACTIVE（`errorCount` 清零） |
 | GET | `/api/v1/strategies/{publicId}/signals` | 该策略最近信号（`limit` 默认 100，倒序） |
 
-越权访问他人策略 → `403` + `FORBIDDEN`（对齐既有约定）。字段级形状在批准后同步重写 `api/2026-08-01-p2-strategy-signals-api.md`（日期与 slug 按文档规则处理）。
+越权访问他人策略 → `403` + `FORBIDDEN`（对齐既有约定）。字段级形状见 [p2-strategy-signals-api](../api/2026-08-01-p2-strategy-signals-api.md)。
 
 ---
 
@@ -329,7 +333,7 @@ strategy_runner（单进程，asyncio）
 
 ### 8.1 测试
 
-- Flyway V6 可重复应用；`runtime_sandbox` 账号权限断言（对 `signals` 可 INSERT、对 `users` 不可 SELECT）。
+- Flyway V7 可重复应用；`runtime_sandbox` 账号权限断言（对 `signals` 可 INSERT、对 `users` 不可 SELECT）。
 - runner 单测：mock 策略源 → 阳线策略产出 BUY；非法返回值视为 FLAT；超时策略计异常；连续 5 次异常 → ERROR。
 - 幂等：同一 `(strategy, instrument, interval, bar_time)` 重复触发不产生重复行。
 - 兜底扫描：停 LISTEN 状态下补 bar，30s 内被 sweep 补跑。
@@ -337,14 +341,14 @@ strategy_runner（单进程，asyncio）
 
 ### 8.2 验收清单
 
-- [ ] PYTHON 策略保存即 ACTIVE，语法错误则 ERROR 且带原因
-- [ ] PINE_LIKE 保存显式 FAILED（不静默）
-- [ ] 加密 sync 新 bar → 2s 内 signals 出现对应行（bar 收涨策略）
-- [ ] 停 runner → 补几根 bar → 重启/兜底扫描后信号补齐、无重复
-- [ ] 沙箱进程 env 无任何密钥；容器出网仅 PG（`curl` 外网失败）
-- [ ] `runtime_sandbox` 对非授权表访问被拒（PG 层报错）
-- [ ] Java 代码库中无任何 `signals` 写路径（grep 验证）
-- [ ] 策略连续异常自动 ERROR，resume 后恢复
+- [x] PYTHON 策略保存即 ACTIVE，语法错误则 ERROR 且带原因（`StrategyApiTest`）
+- [x] PINE_LIKE 保存显式 FAILED（不静默）（`StrategyApiTest`）
+- [x] 加密 sync 新 bar → 2s 内 signals 出现对应行（bar 收涨策略）（`smoke_p2_signal.py` in-process / notify）
+- [ ] 停 runner → 补几根 bar → 重启/兜底扫描后信号补齐、无重复（需 live runner + 30s sweep 手工验收）
+- [ ] 沙箱进程 env 无任何密钥；容器出网仅 PG（`curl` 外网失败）— **待 DBA/运维** 容器 network policy
+- [ ] `runtime_sandbox` 对非授权表访问被拒（PG 层报错）— **待 DBA** 执行 `create_runtime_sandbox_role.sql` 后断言
+- [x] Java 代码库中无任何 `signals` 写路径（grep 验证）
+- [x] 策略连续异常自动 ERROR，resume 后恢复（runner 单测 + `smoke_p2_signal.py` + `StrategyApiTest#resume_fromError`）
 
 ---
 
@@ -365,6 +369,6 @@ DSL 转译服务、融合 Book、回测、下单、前端编辑器、策略 mark
 | 策略绑定 | 单标的 + 单周期（多标的/组合归 P4 Book） |
 | DSL | 仅 PYTHON 可激活；PINE_LIKE 显式 FAILED |
 | 用户身份 | JWT principal，禁止客户端传 userId |
-| 迁移版本 | V6（V3–V5 已占用）；user_id BIGINT FK users |
+| 迁移版本 | **V7**（V1–V6 已占用）；user_id BIGINT FK users |
 | 转译服务 | P2 不建 HTTP 转译链路，PYTHON 本地校验 |
 | 异常治理 | 单策略超时 2s；连续 5 次异常自动 ERROR |

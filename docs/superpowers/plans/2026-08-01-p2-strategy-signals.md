@@ -1,5 +1,10 @@
 # P2 Strategy Publish + Event-Driven Signals Implementation Plan
 
+> **⚠ SUPERSEDED（架构）**  
+> 本文描述的「Java 每 bar HTTP + subprocess + Java 写 signals」已被  
+> [2026-08-05-p2-strategy-signals-design](../specs/2026-08-05-p2-strategy-signals-design.md)（**Approved 2026-08-07**）整体替换。  
+> **唯一执行计划：** [2026-08-07-p2-strategy-signals](2026-08-07-p2-strategy-signals.md)。**禁止按本文实现。**
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let a user save a Python strategy (transpile via FastAPI), run it on each new candle in a process sandbox, and persist resulting signals in PostgreSQL from Java.

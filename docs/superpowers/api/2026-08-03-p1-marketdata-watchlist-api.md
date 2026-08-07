@@ -43,13 +43,20 @@
 | --- | --- | --- | --- | --- |
 | GET | `/api/v1/marketdata/candles` | Access | `instrumentId`, `interval`（`1d`\|`1w`\|`1M`\|`1y`）、`from?`、`to?`、`limit?`（默认 300，最大 2000） | **200** `{ items: Candle[], source?, asOf? }` |
 
+**Candles 查询语义：**
+
+- `from`+`to`：闭区间过滤；再按 `limit` 从尾部截断（若提供）。
+- 仅 `to`+`limit`：返回 `open_time < to` 的最新 N 根（升序），供左滑加载更早历史。
+- 仅 `limit`：最新 N 根。
+- `1w` / `1M` / `1y`：若无足够原生行，由 `1d` 读时聚合。
+
 **Candle：** `instrumentId`, `venue`, `interval`, `openTime`, `open`, `high`, `low`, `close`, `volume`, `source`, `asOf`（金额字符串）。
 
 ### Indicators
 
 | 方法 | 路径 | 鉴权 | 请求要点 | 成功响应 |
 | --- | --- | --- | --- | --- |
-| GET | `/api/v1/marketdata/indicators` | Access | `instrumentId`, `interval`, `indicators`（逗号分隔：`MA,BOLL,MACD,KDJ`）、`from?`、`to?`、`limit?` | **200** 见下；缺缓存或过期则懒计算后返回 |
+| GET | `/api/v1/marketdata/indicators` | Access | `instrumentId`, `interval`, `indicators`（逗号分隔：`MA,BOLL,MACD,KDJ`）、`from?`、`to?`、`limit?` | **200** 见下；按窗口 **内存计算**返回，**不写** `indicator_series` |
 | POST | `/api/v1/marketdata/indicators/recompute` | Access | Body 见下 | **202** `{ "jobId": "…" }`；已有 RUNNING → **409** `RECOMPUTE_IN_PROGRESS` |
 | GET | `/api/v1/marketdata/indicators/recompute/{jobId}` | Access | — | **200** Job 状态 |
 
