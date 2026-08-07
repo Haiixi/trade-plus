@@ -37,6 +37,17 @@ def _open_times_equal(a: str, b: datetime) -> bool:
         return a == b.isoformat()
 
 
+def isolate_ctx(ctx: dict[str, Any]) -> dict[str, Any]:
+    """Per-strategy ctx copy so one strategy cannot mutate another's view."""
+    return {
+        "instrument_id": ctx["instrument_id"],
+        "interval": ctx["interval"],
+        "bar": dict(ctx["bar"]),
+        "bars": [dict(b) for b in ctx["bars"]],
+        "params": dict(ctx.get("params") or {}),
+    }
+
+
 def handle_candle(
     conn: psycopg.Connection,
     registry: StrategyRegistry,
@@ -47,11 +58,14 @@ def handle_candle(
     bars_window: int | None = None,
     runner_id: str | None = None,
     exec_timeout: float | None = None,
-) -> int:
+) -> int | None:
     """
     Run on_bar for each ACTIVE strategy on (instrument_id, interval).
 
-    Returns number of non-FLAT signals collected (attempted inserts).
+    Returns:
+        Number of non-FLAT signals collected (attempted inserts), or ``None``
+        when the event was skipped (empty bars / open_time not in window) so
+        callers must not advance their cursor.
     """
     window = bars_window if bars_window is not None else int(os.environ.get("BARS_WINDOW", "300"))
     runner = runner_id if runner_id is not None else os.environ.get("RUNNER_ID", "local")
@@ -65,7 +79,7 @@ def handle_candle(
     bars = db.fetch_bars(conn, instrument_id, interval, window)
     if not bars:
         logger.debug("skip candle: no bars for %s %s", instrument_id, interval)
-        return 0
+        return None
     if not any(_open_times_equal(b["open_time"], event_ot) for b in bars):
         logger.debug(
             "skip candle: open_time %s not in window for %s %s",
@@ -73,7 +87,7 @@ def handle_candle(
             instrument_id,
             interval,
         )
-        return 0
+        return None
 
     current = next(b for b in bars if _open_times_equal(b["open_time"], event_ot))
 
@@ -84,7 +98,7 @@ def handle_candle(
             ActiveStrategy(sid, instrument_id, interval, src) for sid, src in db_rows
         ]
 
-    ctx: dict[str, Any] = {
+    base_ctx: dict[str, Any] = {
         "instrument_id": instrument_id,
         "interval": interval,
         "bar": current,
@@ -96,8 +110,14 @@ def handle_candle(
     notify_payloads: list[dict[str, Any]] = []
 
     for strat in strategies:
+        strat_ctx = isolate_ctx(base_ctx)
         try:
-            out = run_on_bar(strat.source_text, ctx, timeout=timeout)
+            out = run_on_bar(
+                strat.source_text,
+                strat_ctx,
+                strategy_id=strat.strategy_id,
+                timeout=timeout,
+            )
         except Exception as exc:  # noqa: BLE001 — isolate untrusted strategy failures
             logger.warning(
                 "strategy %s on_bar failed: %s", strat.strategy_id, exc, exc_info=False

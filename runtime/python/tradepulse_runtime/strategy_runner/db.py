@@ -52,21 +52,40 @@ def fetch_bars(
     interval: str,
     limit: int,
 ) -> list[dict[str, str]]:
-    """Return bars oldest→newest (numeric fields as decimal strings)."""
+    """
+    Return bars oldest→newest (numeric fields as decimal strings).
+
+    One row per ``open_time`` (prefer latest ``as_of`` when multi-venue dupes),
+    then the last ``limit`` unique times ascending.
+    """
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT open_time, open, high, low, close, volume
+            SELECT open_time, open, high, low, close, volume, as_of
             FROM candles
             WHERE instrument_id = %s AND interval = %s
-            ORDER BY open_time DESC
+            ORDER BY open_time DESC, as_of DESC
             LIMIT %s
             """,
-            (instrument_id, interval, limit),
+            # Over-fetch so post-dedupe still yields up to ``limit`` unique times
+            # when the same open_time appears for multiple venues.
+            (instrument_id, interval, max(limit * 8, limit)),
         )
-        rows = cur.fetchall()
-    bars = [_bar_from_row(r) for r in reversed(rows)]
-    return bars
+        rows = list(cur.fetchall())
+
+    # Prefer latest as_of per open_time (rows already ordered open_time DESC, as_of DESC).
+    seen: set[Any] = set()
+    unique_desc: list[dict[str, Any]] = []
+    for row in rows:
+        ot = row["open_time"]
+        if ot in seen:
+            continue
+        seen.add(ot)
+        unique_desc.append(row)
+        if len(unique_desc) >= limit:
+            break
+
+    return [_bar_from_row(r) for r in reversed(unique_desc)]
 
 
 def fetch_active_strategies(

@@ -57,7 +57,7 @@ class RunnerApp:
 
     def _handle_candle_sync(
         self, instrument_id: str, interval: str, open_time: str | datetime
-    ) -> int:
+    ) -> int | None:
         with self._sync_conn() as conn:
             return handle_candle(
                 conn,
@@ -77,6 +77,9 @@ class RunnerApp:
             n = await asyncio.to_thread(
                 self._handle_candle_sync, instrument_id, interval, open_time
             )
+        # Only advance cursor when the bar was actually found/processed.
+        if n is None:
+            return 0
         ot = open_time
         if isinstance(ot, str):
             text = ot.strip()
