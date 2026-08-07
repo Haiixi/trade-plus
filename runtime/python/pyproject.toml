@@ -19,6 +19,9 @@ dev = [
     "pytest",
 ]
 
+[project.scripts]
+tradepulse-strategy-runner = "tradepulse_runtime.strategy_runner.main:main"
+
 [tool.setuptools.packages.find]
 include = ["tradepulse_runtime*"]
 
