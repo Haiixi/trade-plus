@@ -27,3 +27,6 @@ include = ["tradepulse_runtime*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+markers = [
+    "integration: needs PG_DSN (and often a live API); skipped when unset",
+]

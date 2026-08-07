@@ -157,6 +157,31 @@ curl -s http://localhost:8080/api/v1/auth/me \
 
 - Flyway：`V7__strategy`（strategies / strategy_versions / signals）
 - **Deploy：** V7 应用后、启动 strategy runner 前，由 CREATEROLE 角色执行 [`tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql`](tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql)（`psql ... -v sandbox_password='...' -f ...`）
+- **Runner（长驻）：**
+
+  ```bash
+  cd runtime/python
+  pip install -e ".[dev]"
+  export PG_DSN='postgresql://runtime_sandbox:…@HOST:5432/tradepulse'  # 角色未建时可用 app DSN 冒烟
+  export RUNNER_ID=local-1
+  python -m tradepulse_runtime.strategy_runner.main
+  # 或: tradepulse-strategy-runner
+  ```
+
+  环境变量：`PG_DSN`（必填）、`RUNNER_ID`、`BARS_WINDOW`（默认 300）、`EXEC_TIMEOUT`（默认 2）、`SWEEP_INTERVAL_SEC`（默认 30）。
+- **冒烟：** Java 已起（`:8080`）后：
+
+  ```bash
+  cd runtime/python
+  export PG_DSN='postgresql://tradepulse:tradepulse@HOST:5432/tradepulse'
+  export API_BASE='http://127.0.0.1:8080'
+  python scripts/smoke_p2_signal.py          # in-process handle_candle
+  # python scripts/smoke_p2_signal.py --mode notify-only   # 需另开 runner LISTEN
+  # pytest tests/test_strategy_runner_integration.py -m integration -v
+  ```
+
+  若 `runtime_sandbox` 角色不存在：冒烟用 app DSN，**隔离权限断言 SKIPPED**（待 DBA 执行上表 SQL）。
+- 验收勾选见 [P2 design §8.2](docs/superpowers/specs/2026-08-05-p2-strategy-signals-design.md)
 
 ---
 
