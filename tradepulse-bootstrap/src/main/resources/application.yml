@@ -18,6 +18,8 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    placeholders:
+      sandboxPassword: ${TRADEPULSE_SANDBOX_PASSWORD:tradepulse_sandbox}
 
 management:
   endpoints:
