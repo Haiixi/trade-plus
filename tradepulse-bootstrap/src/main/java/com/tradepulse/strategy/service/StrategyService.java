@@ -212,13 +212,21 @@ public class StrategyService {
                     HttpStatus.CONFLICT,
                     "Strategy can only be resumed when PAUSED or ERROR");
         }
+        StrategyVersion latest = requireLatestVersion(strategy.getId());
+        if (!DIALECT_PYTHON.equalsIgnoreCase(latest.getDialect())
+                || !TRANSPILE_OK.equals(latest.getTranspileStatus())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Only PYTHON strategies with transpileStatus=OK can be resumed");
+        }
         strategy.setStatus(STATUS_ACTIVE);
         strategy.setErrorCount(0);
         strategy.setLastError(null);
         strategy.setUpdatedAt(Instant.now());
         strategyRepository.save(strategy);
         strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
-        return StrategyDetailResponse.from(strategy, requireLatestVersion(strategy.getId()));
+        return StrategyDetailResponse.from(strategy, latest);
     }
 
     @Transactional(readOnly = true)

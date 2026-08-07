@@ -162,25 +162,34 @@ class RunnerApp:
             await self.refresh_registry()
             keys = self.registry.active_keys()
 
-        async def max_ot(instrument_id: str, interval: str) -> datetime | None:
-            def _q() -> datetime | None:
+        max_backfill = _env_int("SWEEP_BACKFILL_LIMIT", 50)
+
+        async def open_times_after(
+            instrument_id: str, interval: str, after: datetime | None
+        ) -> list[datetime]:
+            def _q() -> list[datetime]:
                 with self._sync_conn() as conn:
-                    return db.fetch_max_open_time(conn, instrument_id, interval)
+                    return db.fetch_open_times_after(
+                        conn, instrument_id, interval, after, max_backfill
+                    )
 
             async with self._db_lock:
                 return await asyncio.to_thread(_q)
 
         for instrument_id, interval in keys:
-            latest = await max_ot(instrument_id, interval)
-            if latest is None:
-                continue
             cursor = self._cursors.get((instrument_id, interval))
-            if cursor is not None and cursor == latest:
+            pending = await open_times_after(instrument_id, interval, cursor)
+            if not pending:
                 continue
             logger.info(
-                "sweep catch-up %s %s → %s", instrument_id, interval, latest
+                "sweep catch-up %s %s: %d bar(s) after %s",
+                instrument_id,
+                interval,
+                len(pending),
+                cursor,
             )
-            await self.handle_candle_async(instrument_id, interval, latest)
+            for ot in pending:
+                await self.handle_candle_async(instrument_id, interval, ot)
 
     async def registry_refresh_loop(self) -> None:
         while not self._stop.is_set():

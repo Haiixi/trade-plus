@@ -53,3 +53,15 @@ class StrategyRegistry:
     def all_active(self) -> list[ActiveStrategy]:
         with self._lock:
             return list(self._all)
+
+    def remove(self, strategy_id: int) -> None:
+        """Evict a strategy immediately (e.g. after auto-ERROR)."""
+        with self._lock:
+            self._all = [s for s in self._all if s.strategy_id != strategy_id]
+            self._by_key = {
+                key: [s for s in items if s.strategy_id != strategy_id]
+                for key, items in self._by_key.items()
+                if any(s.strategy_id != strategy_id for s in items)
+            }
+            # Drop empty keys
+            self._by_key = {k: v for k, v in self._by_key.items() if v}

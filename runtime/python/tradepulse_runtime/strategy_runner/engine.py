@@ -91,12 +91,11 @@ def handle_candle(
 
     current = next(b for b in bars if _open_times_equal(b["open_time"], event_ot))
 
-    strategies = registry.for_instrument(instrument_id, interval)
-    if not strategies:
-        db_rows = db.fetch_active_strategies(conn, instrument_id, interval)
-        strategies = [
-            ActiveStrategy(sid, instrument_id, interval, src) for sid, src in db_rows
-        ]
+    # Always re-read ACTIVE from DB so auto-ERROR stops scheduling immediately.
+    db_rows = db.fetch_active_strategies(conn, instrument_id, interval)
+    strategies = [
+        ActiveStrategy(sid, instrument_id, interval, src) for sid, src in db_rows
+    ]
 
     base_ctx: dict[str, Any] = {
         "instrument_id": instrument_id,
@@ -122,8 +121,19 @@ def handle_candle(
             logger.warning(
                 "strategy %s on_bar failed: %s", strat.strategy_id, exc, exc_info=False
             )
-            db.bump_error(conn, strat.strategy_id, f"{type(exc).__name__}: {exc}")
+            became_error = db.bump_error(
+                conn, strat.strategy_id, f"{type(exc).__name__}: {exc}"
+            )
+            if became_error:
+                registry.remove(strat.strategy_id)
+                try:
+                    db.notify_strategy_changed(conn, strat.strategy_id, "ERROR")
+                except Exception as notify_exc:  # noqa: BLE001
+                    logger.warning("strategy_changed notify failed: %s", notify_exc)
             continue
+
+        # Successful on_bar (incl. FLAT) resets consecutive error_count.
+        db.clear_error(conn, strat.strategy_id)
 
         if out is None:
             continue

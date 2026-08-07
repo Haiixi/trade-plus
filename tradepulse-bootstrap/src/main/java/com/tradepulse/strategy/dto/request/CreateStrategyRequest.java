@@ -9,4 +9,4 @@ public record CreateStrategyRequest(
         @NotBlank @Size(max = 64) String instrumentId,
         @NotBlank String interval,
         @NotBlank @Size(max = 32) String dialect,
-        @NotBlank String sourceText) {}
+        @NotBlank @Size(max = 262144) String sourceText) {}

@@ -23,6 +23,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
+import com.tradepulse.strategy.domain.Strategy;
+import com.tradepulse.strategy.repo.StrategyRepository;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -37,6 +39,9 @@ class StrategyApiTest {
 
     @Autowired
     private InstrumentRepository instrumentRepository;
+
+    @Autowired
+    private StrategyRepository strategyRepository;
 
     @BeforeEach
     void ensureInstrument() {
@@ -196,9 +201,42 @@ class StrategyApiTest {
                                 post("/api/v1/strategies")
                                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                                         .contentType(MediaType.APPLICATION_JSON)
+                                        .content(pythonBody("err-resume")))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.status").value("ACTIVE"))
+                        .andReturn();
+        String publicId = jsonField(create, "publicId");
+
+        Strategy strategy =
+                strategyRepository
+                        .findByPublicId(UUID.fromString(publicId))
+                        .orElseThrow();
+        strategy.setStatus("ERROR");
+        strategy.setErrorCount(5);
+        strategy.setLastError("forced for test");
+        strategy.setUpdatedAt(Instant.now());
+        strategyRepository.save(strategy);
+
+        mockMvc.perform(
+                        post("/api/v1/strategies/" + publicId + "/resume")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.errorCount").value(0))
+                .andExpect(jsonPath("$.lastError").value(nullValue()));
+    }
+
+    @Test
+    void resume_pineLikeError_returns409() throws Exception {
+        String token = loginAccessToken();
+        MvcResult create =
+                mockMvc.perform(
+                                post("/api/v1/strategies")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
                                         .content(
                                                 """
-                                                {"name":"err-resume","assetClass":"CN_STOCK","instrumentId":"CN:SPOT:000001.SZ",
+                                                {"name":"pine-resume","assetClass":"CN_STOCK","instrumentId":"CN:SPOT:000001.SZ",
                                                  "interval":"1d","dialect":"PINE_LIKE","sourceText":"//@version=5"}
                                                 """))
                         .andExpect(status().isCreated())
@@ -209,10 +247,8 @@ class StrategyApiTest {
         mockMvc.perform(
                         post("/api/v1/strategies/" + publicId + "/resume")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("ACTIVE"))
-                .andExpect(jsonPath("$.errorCount").value(0))
-                .andExpect(jsonPath("$.lastError").value(nullValue()));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"));
     }
 
     @Test

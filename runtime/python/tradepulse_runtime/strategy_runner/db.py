@@ -165,6 +165,44 @@ def fetch_max_open_time(
     return row["max_ot"]
 
 
+def fetch_open_times_after(
+    conn: psycopg.Connection,
+    instrument_id: str,
+    interval: str,
+    after: datetime | None,
+    limit: int,
+) -> list[datetime]:
+    """
+    Unique open_times strictly after ``after`` (or all if after is None),
+    ascending, capped at ``limit``.
+    """
+    with conn.cursor() as cur:
+        if after is None:
+            cur.execute(
+                """
+                SELECT DISTINCT open_time
+                FROM candles
+                WHERE instrument_id = %s AND interval = %s
+                ORDER BY open_time ASC
+                LIMIT %s
+                """,
+                (instrument_id, interval, limit),
+            )
+        else:
+            cur.execute(
+                """
+                SELECT DISTINCT open_time
+                FROM candles
+                WHERE instrument_id = %s AND interval = %s AND open_time > %s
+                ORDER BY open_time ASC
+                LIMIT %s
+                """,
+                (instrument_id, interval, after, limit),
+            )
+        rows = cur.fetchall()
+    return [r["open_time"] for r in rows if r["open_time"] is not None]
+
+
 def insert_signals(conn: psycopg.Connection, rows: Sequence[dict[str, Any]]) -> int:
     """
     Batch-insert signals. ON CONFLICT DO NOTHING against uq_signals_strategy.
@@ -214,8 +252,12 @@ def notify_signal_created(
     conn.commit()
 
 
-def bump_error(conn: psycopg.Connection, strategy_id: int, message: str) -> None:
-    """Increment error_count; set status=ERROR when count reaches threshold."""
+def bump_error(conn: psycopg.Connection, strategy_id: int, message: str) -> bool:
+    """
+    Increment consecutive error_count; set status=ERROR at threshold.
+
+    Returns True if the strategy transitioned to (or is already) ERROR.
+    """
     truncated = (message or "")[:_LAST_ERROR_MAX]
     with conn.cursor() as cur:
         cur.execute(
@@ -229,7 +271,37 @@ def bump_error(conn: psycopg.Connection, strategy_id: int, message: str) -> None
                     ELSE status
                 END
             WHERE id = %s
+            RETURNING status
             """,
             (truncated, _ERROR_THRESHOLD, strategy_id),
         )
+        row = cur.fetchone()
+    conn.commit()
+    return bool(row and row["status"] == "ERROR")
+
+
+def clear_error(conn: psycopg.Connection, strategy_id: int) -> None:
+    """Reset consecutive error_count after a successful on_bar (incl. FLAT)."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE strategies
+            SET error_count = 0,
+                last_error = NULL,
+                updated_at = now()
+            WHERE id = %s AND status = 'ACTIVE' AND error_count > 0
+            """,
+            (strategy_id,),
+        )
+    conn.commit()
+
+
+def notify_strategy_changed(
+    conn: psycopg.Connection,
+    strategy_id: int,
+    status: str,
+) -> None:
+    payload = json.dumps({"strategyId": strategy_id, "status": status})
+    with conn.cursor() as cur:
+        cur.execute("SELECT pg_notify('strategy_changed', %s)", (payload,))
     conn.commit()
