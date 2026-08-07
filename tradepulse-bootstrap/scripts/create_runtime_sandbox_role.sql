@@ -1,23 +1,36 @@
 -- Strategy runner sandbox DB role (P2). NOT run by Flyway.
 --
--- Must be executed by a PostgreSQL role with CREATEROLE (e.g. superuser), OR
--- pre-create runtime_sandbox manually then run only the GRANT section below as
--- the table owner (tradepulse) or another role with GRANT OPTION.
+-- Run after Flyway V7, before starting the strategy runner (requires CREATEROLE):
 --
--- Password: default local dev value `tradepulse_sandbox`; production should set
--- TRADEPULSE_SANDBOX_PASSWORD before running (replace :sandbox_password below).
+--   psql -h <host> -U postgres -d tradepulse \
+--     -v sandbox_password='your_secret' \
+--     -f tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+--
+-- Omit -v for local dev default password tradepulse_sandbox.
+--
+-- Idempotent: skips CREATE ROLE if runtime_sandbox already exists.
+-- GRANTs are safe to re-run.
 
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'runtime_sandbox') THEN
-    CREATE ROLE runtime_sandbox LOGIN PASSWORD 'tradepulse_sandbox';
-  END IF;
-END $$;
+\if :{?sandbox_password}
+\else
+\set sandbox_password 'tradepulse_sandbox'
+\endif
 
--- GRANT CONNECT 须硬编码库名（PG 不接受 CURRENT_DATABASE() 作为 DATABASE 标识符）
+SELECT format(
+  'CREATE ROLE runtime_sandbox LOGIN PASSWORD %L',
+  :'sandbox_password'
+)
+WHERE NOT EXISTS (
+  SELECT 1 FROM pg_roles WHERE rolname = 'runtime_sandbox'
+)\gexec
+
+-- GRANT CONNECT must hardcode database name (PG rejects CURRENT_DATABASE() as identifier)
 GRANT CONNECT ON DATABASE tradepulse TO runtime_sandbox;
 GRANT USAGE ON SCHEMA public TO runtime_sandbox;
 GRANT SELECT ON TABLE candles, instruments, strategies, strategy_versions TO runtime_sandbox;
+-- UPDATE strategies: runner may only touch error_count, status=ERROR, last_error, updated_at
+-- (enforced in application code; P2 uses table-level GRANT, not column grants)
+-- No GRANT on users, watchlist, or other tables — sandbox isolation by omission
 GRANT UPDATE ON TABLE strategies TO runtime_sandbox;
 GRANT INSERT ON TABLE signals TO runtime_sandbox;
 GRANT USAGE, SELECT ON SEQUENCE signals_id_seq TO runtime_sandbox;

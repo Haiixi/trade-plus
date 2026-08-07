@@ -153,6 +153,11 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - 前端：行情总览 / K 线分析 / 自选；账户页低调 CSV 与指标重算
 - 文档：[设计](docs/superpowers/specs/2026-08-02-p1-marketdata-watchlist-design.md) · [API](docs/superpowers/api/2026-08-03-p1-marketdata-watchlist-api.md) · [计划](docs/superpowers/plans/2026-08-03-p1-marketdata-watchlist.md)
 
+### 策略/信号（P2）
+
+- Flyway：`V7__strategy`（strategies / strategy_versions / signals）
+- **Deploy：** V7 应用后、启动 strategy runner 前，由 CREATEROLE 角色执行 [`tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql`](tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql)（`psql ... -v sandbox_password='...' -f ...`）
+
 ---
 
 ## 7. 规格与实现计划（Superpowers）
