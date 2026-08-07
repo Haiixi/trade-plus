@@ -1,0 +1,282 @@
+package com.tradepulse.strategy.service;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.marketdata.domain.AssetClass;
+import com.tradepulse.marketdata.domain.Instrument;
+import com.tradepulse.marketdata.repo.InstrumentRepository;
+import com.tradepulse.strategy.domain.Strategy;
+import com.tradepulse.strategy.domain.StrategyVersion;
+import com.tradepulse.strategy.dto.request.CreateStrategyRequest;
+import com.tradepulse.strategy.dto.response.SignalListResponse;
+import com.tradepulse.strategy.dto.response.SignalResponse;
+import com.tradepulse.strategy.dto.response.StrategyDetailResponse;
+import com.tradepulse.strategy.dto.response.StrategyListResponse;
+import com.tradepulse.strategy.dto.response.StrategySummaryResponse;
+import com.tradepulse.strategy.repo.SignalRepository;
+import com.tradepulse.strategy.repo.StrategyRepository;
+import com.tradepulse.strategy.repo.StrategyVersionRepository;
+import com.tradepulse.strategy.support.StrategyNotifyPublisher;
+import com.tradepulse.web.ApiException;
+import com.tradepulse.web.ErrorCode;
+
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class StrategyService {
+
+    private static final Set<String> SUPPORTED_INTERVALS =
+            Set.of("1d", "1w", "1M", "1y", "1h");
+    private static final String DIALECT_PYTHON = "PYTHON";
+    private static final String STATUS_ACTIVE = "ACTIVE";
+    private static final String STATUS_PAUSED = "PAUSED";
+    private static final String STATUS_ERROR = "ERROR";
+    private static final String TRANSPILE_OK = "OK";
+    private static final String TRANSPILE_FAILED = "FAILED";
+    private static final int DEFAULT_SIGNAL_LIMIT = 100;
+    private static final int MAX_SIGNAL_LIMIT = 500;
+
+    private final StrategyRepository strategyRepository;
+    private final StrategyVersionRepository strategyVersionRepository;
+    private final SignalRepository signalRepository;
+    private final InstrumentRepository instrumentRepository;
+    private final PythonSyntaxValidator pythonSyntaxValidator;
+    private final StrategyNotifyPublisher strategyNotifyPublisher;
+
+    @Transactional
+    public StrategyDetailResponse create(
+            AuthUserPrincipal principal, CreateStrategyRequest request) {
+        Instrument instrument =
+                instrumentRepository
+                        .findByInstrumentId(request.instrumentId())
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.NOT_FOUND,
+                                                HttpStatus.NOT_FOUND,
+                                                "Instrument not found"));
+
+        AssetClass requestedAssetClass = parseAssetClass(request.assetClass());
+        if (instrument.getAssetClass() != requestedAssetClass) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "assetClass must match instrument");
+        }
+
+        String interval = requireInterval(request.interval());
+        String dialect = request.dialect().trim();
+
+        String status;
+        String transpileStatus;
+        String errorMessage;
+        if (DIALECT_PYTHON.equalsIgnoreCase(dialect)) {
+            dialect = DIALECT_PYTHON;
+            Optional<String> syntaxError = pythonSyntaxValidator.validate(request.sourceText());
+            if (syntaxError.isEmpty()) {
+                status = STATUS_ACTIVE;
+                transpileStatus = TRANSPILE_OK;
+                errorMessage = null;
+            } else {
+                status = STATUS_ERROR;
+                transpileStatus = TRANSPILE_FAILED;
+                errorMessage = syntaxError.get();
+            }
+        } else {
+            status = STATUS_ERROR;
+            transpileStatus = TRANSPILE_FAILED;
+            errorMessage = dialect + " not implemented";
+        }
+
+        Instant now = Instant.now();
+        Strategy strategy =
+                new Strategy(
+                        UUID.randomUUID(),
+                        principal.getUserId(),
+                        request.name().trim(),
+                        requestedAssetClass.name(),
+                        instrument.getInstrumentId(),
+                        interval,
+                        status,
+                        0,
+                        errorMessage,
+                        now,
+                        now);
+        strategyRepository.save(strategy);
+
+        StrategyVersion version =
+                new StrategyVersion(
+                        strategy,
+                        1,
+                        dialect,
+                        request.sourceText(),
+                        transpileStatus,
+                        errorMessage,
+                        now);
+        strategyVersionRepository.save(version);
+
+        strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
+        return StrategyDetailResponse.from(strategy, version);
+    }
+
+    @Transactional(readOnly = true)
+    public StrategyListResponse list(AuthUserPrincipal principal) {
+        List<StrategySummaryResponse> items =
+                strategyRepository.findByUserIdOrderByUpdatedAtDesc(principal.getUserId()).stream()
+                        .map(
+                                strategy -> {
+                                    StrategyVersion latest =
+                                            strategyVersionRepository
+                                                    .findTopByStrategyIdOrderByVersionNoDesc(
+                                                            strategy.getId())
+                                                    .orElseThrow(
+                                                            () ->
+                                                                    new ApiException(
+                                                                            ErrorCode.NOT_FOUND,
+                                                                            HttpStatus.NOT_FOUND,
+                                                                            "Strategy version not found"));
+                                    return StrategySummaryResponse.from(strategy, latest);
+                                })
+                        .toList();
+        return new StrategyListResponse(items);
+    }
+
+    @Transactional(readOnly = true)
+    public StrategyDetailResponse get(AuthUserPrincipal principal, String publicId) {
+        Strategy strategy = requireAccessibleStrategy(principal.getUserId(), publicId);
+        StrategyVersion latest = requireLatestVersion(strategy.getId());
+        return StrategyDetailResponse.from(strategy, latest);
+    }
+
+    @Transactional
+    public StrategyDetailResponse pause(AuthUserPrincipal principal, String publicId) {
+        Strategy strategy = requireAccessibleStrategy(principal.getUserId(), publicId);
+        if (!STATUS_ACTIVE.equals(strategy.getStatus())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Strategy can only be paused when ACTIVE");
+        }
+        strategy.setStatus(STATUS_PAUSED);
+        strategy.setUpdatedAt(Instant.now());
+        strategyRepository.save(strategy);
+        strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
+        return StrategyDetailResponse.from(strategy, requireLatestVersion(strategy.getId()));
+    }
+
+    @Transactional
+    public StrategyDetailResponse resume(AuthUserPrincipal principal, String publicId) {
+        Strategy strategy = requireAccessibleStrategy(principal.getUserId(), publicId);
+        String status = strategy.getStatus();
+        if (!STATUS_PAUSED.equals(status) && !STATUS_ERROR.equals(status)) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Strategy can only be resumed when PAUSED or ERROR");
+        }
+        strategy.setStatus(STATUS_ACTIVE);
+        strategy.setErrorCount(0);
+        strategy.setLastError(null);
+        strategy.setUpdatedAt(Instant.now());
+        strategyRepository.save(strategy);
+        strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
+        return StrategyDetailResponse.from(strategy, requireLatestVersion(strategy.getId()));
+    }
+
+    @Transactional(readOnly = true)
+    public SignalListResponse listSignals(
+            AuthUserPrincipal principal, String publicId, Integer limit) {
+        Strategy strategy = requireAccessibleStrategy(principal.getUserId(), publicId);
+        int pageSize = normalizeLimit(limit);
+        List<SignalResponse> items =
+                signalRepository
+                        .findByStrategyIdOrderByBarTimeDesc(
+                                strategy.getId(), PageRequest.of(0, pageSize))
+                        .stream()
+                        .map(signal -> SignalResponse.from(signal, strategy.getPublicId()))
+                        .toList();
+        return new SignalListResponse(items);
+    }
+
+    private Strategy requireAccessibleStrategy(Long userId, String publicIdRaw) {
+        UUID publicId = parsePublicId(publicIdRaw);
+        Strategy strategy =
+                strategyRepository
+                        .findByPublicId(publicId)
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.NOT_FOUND,
+                                                HttpStatus.NOT_FOUND,
+                                                "Strategy not found"));
+        if (!strategy.getUserId().equals(userId)) {
+            throw new ApiException(
+                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Strategy access denied");
+        }
+        return strategy;
+    }
+
+    private StrategyVersion requireLatestVersion(Long strategyId) {
+        return strategyVersionRepository
+                .findTopByStrategyIdOrderByVersionNoDesc(strategyId)
+                .orElseThrow(
+                        () ->
+                                new ApiException(
+                                        ErrorCode.NOT_FOUND,
+                                        HttpStatus.NOT_FOUND,
+                                        "Strategy version not found"));
+    }
+
+    private static UUID parsePublicId(String publicId) {
+        try {
+            return UUID.fromString(publicId);
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(
+                    ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Strategy not found");
+        }
+    }
+
+    private static AssetClass parseAssetClass(String assetClass) {
+        try {
+            return AssetClass.valueOf(assetClass.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "assetClass must be CN_STOCK or CRYPTO");
+        }
+    }
+
+    private static String requireInterval(String interval) {
+        if (interval == null || !SUPPORTED_INTERVALS.contains(interval)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "interval must be one of 1d, 1w, 1M, 1y, 1h");
+        }
+        return interval;
+    }
+
+    private static int normalizeLimit(Integer limit) {
+        if (limit == null) {
+            return DEFAULT_SIGNAL_LIMIT;
+        }
+        if (limit < 1) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "limit must be >= 1");
+        }
+        return Math.min(limit, MAX_SIGNAL_LIMIT);
+    }
+}

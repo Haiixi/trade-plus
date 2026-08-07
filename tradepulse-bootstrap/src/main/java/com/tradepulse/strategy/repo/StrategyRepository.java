@@ -10,6 +10,8 @@ import com.tradepulse.strategy.domain.Strategy;
 
 public interface StrategyRepository extends JpaRepository<Strategy, Long> {
 
+    Optional<Strategy> findByPublicId(UUID publicId);
+
     Optional<Strategy> findByPublicIdAndUserId(UUID publicId, Long userId);
 
     List<Strategy> findByUserIdOrderByUpdatedAtDesc(Long userId);

@@ -1,0 +1,317 @@
+package com.tradepulse.strategy;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import com.tradepulse.marketdata.domain.AssetClass;
+import com.tradepulse.marketdata.domain.Instrument;
+import com.tradepulse.marketdata.repo.InstrumentRepository;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class StrategyApiTest {
+
+    private static final String SEED_EMAIL = "guojiawei@tradepulse.local";
+    private static final String SEED_PASSWORD = "123456";
+    private static final String INSTRUMENT_ID = "CN:SPOT:000001.SZ";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private InstrumentRepository instrumentRepository;
+
+    @BeforeEach
+    void ensureInstrument() {
+        if (instrumentRepository.findByInstrumentId(INSTRUMENT_ID).isEmpty()) {
+            Instant now = Instant.now();
+            instrumentRepository.save(
+                    new Instrument(
+                            INSTRUMENT_ID,
+                            AssetClass.CN_STOCK,
+                            "CN",
+                            "000001.SZ",
+                            "Ping An Bank",
+                            null,
+                            "CNY",
+                            "SPOT",
+                            "ACTIVE",
+                            now,
+                            now));
+        }
+    }
+
+    @Test
+    void create_pineLike_returnsErrorAndFailedTranspile() throws Exception {
+        String token = loginAccessToken();
+        mockMvc.perform(
+                        post("/api/v1/strategies")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"name":"x","assetClass":"CN_STOCK","instrumentId":"CN:SPOT:000001.SZ",
+                                         "interval":"1d","dialect":"PINE_LIKE","sourceText":"//@version=5"}
+                                        """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ERROR"))
+                .andExpect(jsonPath("$.latestVersion.transpileStatus").value("FAILED"))
+                .andExpect(jsonPath("$.latestVersion.transpileError").value(containsString("not implemented")))
+                .andExpect(jsonPath("$.latestVersion.sourceText").value("//@version=5"));
+    }
+
+    @Test
+    void create_pythonValid_returnsActive() throws Exception {
+        String token = loginAccessToken();
+        mockMvc.perform(
+                        post("/api/v1/strategies")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"name":"py-ok","assetClass":"CN_STOCK","instrumentId":"CN:SPOT:000001.SZ",
+                                         "interval":"1d","dialect":"PYTHON",
+                                         "sourceText":"def on_bar(ctx):\\n    return {'side': 'FLAT'}\\n"}
+                                        """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.name").value("py-ok"))
+                .andExpect(jsonPath("$.latestVersion.dialect").value("PYTHON"))
+                .andExpect(jsonPath("$.latestVersion.transpileStatus").value("OK"))
+                .andExpect(jsonPath("$.latestVersion.sourceText").exists())
+                .andExpect(jsonPath("$.errorCount").value(0))
+                .andExpect(jsonPath("$.lastError").value(nullValue()));
+    }
+
+    @Test
+    void create_pythonSyntaxError_returnsError() throws Exception {
+        String token = loginAccessToken();
+        mockMvc.perform(
+                        post("/api/v1/strategies")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"name":"py-bad","assetClass":"CN_STOCK","instrumentId":"CN:SPOT:000001.SZ",
+                                         "interval":"1d","dialect":"PYTHON","sourceText":"def on_bar(ctx:\\n"}
+                                        """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ERROR"))
+                .andExpect(jsonPath("$.latestVersion.transpileStatus").value("FAILED"))
+                .andExpect(jsonPath("$.lastError").isNotEmpty());
+    }
+
+    @Test
+    void listAndGetDetail_succeed() throws Exception {
+        String token = loginAccessToken();
+        MvcResult create =
+                mockMvc.perform(
+                                post("/api/v1/strategies")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(pythonBody("list-detail-" + UUID.randomUUID().toString().substring(0, 8))))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String publicId = jsonField(create, "publicId");
+
+        mockMvc.perform(
+                        get("/api/v1/strategies")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.publicId=='" + publicId + "')]").exists())
+                .andExpect(
+                        jsonPath("$.items[?(@.publicId=='" + publicId + "')].latestVersion.sourceText")
+                                .doesNotExist());
+
+        mockMvc.perform(
+                        get("/api/v1/strategies/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.publicId").value(publicId))
+                .andExpect(jsonPath("$.latestVersion.sourceText").exists());
+    }
+
+    @Test
+    void pauseAndResume_succeed() throws Exception {
+        String token = loginAccessToken();
+        MvcResult create =
+                mockMvc.perform(
+                                post("/api/v1/strategies")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(pythonBody("pause-resume")))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.status").value("ACTIVE"))
+                        .andReturn();
+        String publicId = jsonField(create, "publicId");
+
+        mockMvc.perform(
+                        post("/api/v1/strategies/" + publicId + "/pause")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PAUSED"));
+
+        mockMvc.perform(
+                        post("/api/v1/strategies/" + publicId + "/pause")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"));
+
+        mockMvc.perform(
+                        post("/api/v1/strategies/" + publicId + "/resume")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.errorCount").value(0));
+
+        mockMvc.perform(
+                        post("/api/v1/strategies/" + publicId + "/resume")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"));
+    }
+
+    @Test
+    void resume_fromError_clearsLastError() throws Exception {
+        String token = loginAccessToken();
+        MvcResult create =
+                mockMvc.perform(
+                                post("/api/v1/strategies")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"name":"err-resume","assetClass":"CN_STOCK","instrumentId":"CN:SPOT:000001.SZ",
+                                                 "interval":"1d","dialect":"PINE_LIKE","sourceText":"//@version=5"}
+                                                """))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.status").value("ERROR"))
+                        .andReturn();
+        String publicId = jsonField(create, "publicId");
+
+        mockMvc.perform(
+                        post("/api/v1/strategies/" + publicId + "/resume")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.errorCount").value(0))
+                .andExpect(jsonPath("$.lastError").value(nullValue()));
+    }
+
+    @Test
+    void getDetail_otherUsersStrategy_returns403() throws Exception {
+        String ownerToken = loginAccessToken();
+        String otherToken = registerAccessToken();
+        MvcResult create =
+                mockMvc.perform(
+                                post("/api/v1/strategies")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(pythonBody("private-strat")))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String publicId = jsonField(create, "publicId");
+
+        mockMvc.perform(
+                        get("/api/v1/strategies/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        mockMvc.perform(
+                        get("/api/v1/strategies/" + publicId + "/signals")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void listSignals_empty_returns200() throws Exception {
+        String token = loginAccessToken();
+        MvcResult create =
+                mockMvc.perform(
+                                post("/api/v1/strategies")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(pythonBody("signals-empty")))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String publicId = jsonField(create, "publicId");
+
+        mockMvc.perform(
+                        get("/api/v1/strategies/" + publicId + "/signals")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isArray())
+                .andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    private String pythonBody(String name) {
+        return """
+                {"name":"%s","assetClass":"CN_STOCK","instrumentId":"CN:SPOT:000001.SZ",
+                 "interval":"1d","dialect":"PYTHON",
+                 "sourceText":"def on_bar(ctx):\\n    return {'side': 'FLAT'}\\n"}
+                """
+                .formatted(name);
+    }
+
+    private String loginAccessToken() throws Exception {
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/auth/login")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"email\":\""
+                                                        + SEED_EMAIL
+                                                        + "\",\"password\":\""
+                                                        + SEED_PASSWORD
+                                                        + "\"}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        return jsonField(result, "accessToken");
+    }
+
+    private String registerAccessToken() throws Exception {
+        String email = "strat-it-" + UUID.randomUUID() + "@tradepulse.test";
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/auth/register")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"email\":\""
+                                                        + email
+                                                        + "\",\"password\":\"secret1\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        return jsonField(result, "accessToken");
+    }
+
+    private static String jsonField(MvcResult result, String field) throws Exception {
+        String json = result.getResponse().getContentAsString();
+        String needle = "\"" + field + "\":\"";
+        int start = json.indexOf(needle);
+        if (start < 0) {
+            throw new IllegalStateException("Field not found: " + field + " in " + json);
+        }
+        start += needle.length();
+        int end = json.indexOf('"', start);
+        return json.substring(start, end);
+    }
+}
