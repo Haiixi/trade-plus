@@ -8,5 +8,5 @@ public record CreateStrategyRequest(
         @NotBlank String assetClass,
         @NotBlank @Size(max = 64) String instrumentId,
         @NotBlank String interval,
-        @NotBlank String dialect,
+        @NotBlank @Size(max = 32) String dialect,
         @NotBlank String sourceText) {}

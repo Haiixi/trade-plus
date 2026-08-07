@@ -11,6 +11,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.marketdata.domain.AssetClass;
@@ -54,8 +55,8 @@ public class StrategyService {
     private final InstrumentRepository instrumentRepository;
     private final PythonSyntaxValidator pythonSyntaxValidator;
     private final StrategyNotifyPublisher strategyNotifyPublisher;
+    private final TransactionTemplate transactionTemplate;
 
-    @Transactional
     public StrategyDetailResponse create(
             AuthUserPrincipal principal, CreateStrategyRequest request) {
         Instrument instrument =
@@ -77,13 +78,12 @@ public class StrategyService {
         }
 
         String interval = requireInterval(request.interval());
-        String dialect = request.dialect().trim();
+        String dialect = request.dialect().trim().toUpperCase(Locale.ROOT);
 
         String status;
         String transpileStatus;
         String errorMessage;
-        if (DIALECT_PYTHON.equalsIgnoreCase(dialect)) {
-            dialect = DIALECT_PYTHON;
+        if (DIALECT_PYTHON.equals(dialect)) {
             Optional<String> syntaxError = pythonSyntaxValidator.validate(request.sourceText());
             if (syntaxError.isEmpty()) {
                 status = STATUS_ACTIVE;
@@ -100,35 +100,61 @@ public class StrategyService {
             errorMessage = dialect + " not implemented";
         }
 
-        Instant now = Instant.now();
-        Strategy strategy =
-                new Strategy(
-                        UUID.randomUUID(),
-                        principal.getUserId(),
-                        request.name().trim(),
-                        requestedAssetClass.name(),
-                        instrument.getInstrumentId(),
-                        interval,
-                        status,
-                        0,
-                        errorMessage,
-                        now,
-                        now);
-        strategyRepository.save(strategy);
+        return persistCreate(
+                principal,
+                request,
+                instrument,
+                requestedAssetClass,
+                interval,
+                dialect,
+                status,
+                transpileStatus,
+                errorMessage);
+    }
 
-        StrategyVersion version =
-                new StrategyVersion(
-                        strategy,
-                        1,
-                        dialect,
-                        request.sourceText(),
-                        transpileStatus,
-                        errorMessage,
-                        now);
-        strategyVersionRepository.save(version);
+    private StrategyDetailResponse persistCreate(
+            AuthUserPrincipal principal,
+            CreateStrategyRequest request,
+            Instrument instrument,
+            AssetClass requestedAssetClass,
+            String interval,
+            String dialect,
+            String status,
+            String transpileStatus,
+            String errorMessage) {
+        return transactionTemplate.execute(
+                ignored -> {
+                    Instant now = Instant.now();
+                    Strategy strategy =
+                            new Strategy(
+                                    UUID.randomUUID(),
+                                    principal.getUserId(),
+                                    request.name().trim(),
+                                    requestedAssetClass.name(),
+                                    instrument.getInstrumentId(),
+                                    interval,
+                                    status,
+                                    0,
+                                    errorMessage,
+                                    now,
+                                    now);
+                    strategyRepository.save(strategy);
 
-        strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
-        return StrategyDetailResponse.from(strategy, version);
+                    StrategyVersion version =
+                            new StrategyVersion(
+                                    strategy,
+                                    1,
+                                    dialect,
+                                    request.sourceText(),
+                                    transpileStatus,
+                                    errorMessage,
+                                    now);
+                    strategyVersionRepository.save(version);
+
+                    strategyNotifyPublisher.publish(
+                            strategy.getPublicId(), strategy.getStatus());
+                    return StrategyDetailResponse.from(strategy, version);
+                });
     }
 
     @Transactional(readOnly = true)
