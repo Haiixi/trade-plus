@@ -23,9 +23,9 @@
 
 - JDK 25, Spring Boot 4, Maven, virtual threads
 - PostgreSQL + Spring Data JPA + Flyway
-- Python 3.12 FastAPI worker over HTTP; process sandbox for user strategy code
+- Python 3.12 long-running `strategy_runner` (PG LISTEN/NOTIFY + sweep); in-process `on_bar` sandbox — not per-bar FastAPI HTTP
 - No Redis/MQ in these five plans
-- Signals written by **Java**; backtest results written by **Python**
+- Signals written by **Python runner** (Java read-only query); backtest results written by **Python**
 - User exchange secrets encrypted in Java; never held by Python
 
 ## Out of scope until after P4

@@ -1,5 +1,7 @@
 # P2 策略发布 + 事件驱动信号 实现计划
 
+> **Status:** Implementation complete on branch `p2-strategy-signals` (Tasks 1–7).
+
 > **给执行代理：** 必须使用 `superpowers:subagent-driven-development`（推荐）或 `superpowers:executing-plans`，按任务逐步实现。步骤用复选框 `- [ ]` 跟踪。
 
 **目标：** 按 [Approved P2 设计](../specs/2026-08-05-p2-strategy-signals-design.md) 与 [P2 API](../api/2026-08-01-p2-strategy-signals-api.md) 交付：用户保存 PYTHON 策略 → ACTIVE → 新 K 线经 PG NOTIFY/sweep 触发 strategy runner → 直写 `signals` → Java 只读查询。
@@ -84,7 +86,7 @@ git commit -m "feat(strategy): add V7 strategies/signals schema and sandbox role
 
 **约定（对齐本仓 Lombok 规则）：** 实体用 `@Getter` `@Setter` + `@NoArgsConstructor(access = PROTECTED)`；禁止 `@Data`。
 
-- [ ] **步骤 1：写实体**
+- [x] **步骤 1：写实体**
 
 `Strategy` 字段映射 design：`publicId` UUID、`userId` Long、`assetClass`、`instrumentId`、`barInterval`（Java 属性避免 `interval` 关键字，列名仍为 `interval`）、`status`、`errorCount`、`lastError`、时间戳。
 
@@ -92,7 +94,7 @@ git commit -m "feat(strategy): add V7 strategies/signals schema and sandbox role
 
 `Signal`：**只读用途**；映射全部列；无业务写方法被 Service 调用即可。
 
-- [ ] **步骤 2：Repository 方法**
+- [x] **步骤 2：Repository 方法**
 
 ```java
 Optional<Strategy> findByPublicIdAndUserId(UUID publicId, Long userId);
@@ -101,7 +103,7 @@ List<Signal> findByStrategyIdOrderByBarTimeDesc(Long strategyId, Pageable pageab
 Optional<StrategyVersion> findTopByStrategyIdOrderByVersionNoDesc(Long strategyId);
 ```
 
-- [ ] **步骤 3：提交**
+- [x] **步骤 3：提交**
 
 ```bash
 git add tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/
@@ -122,7 +124,7 @@ git commit -m "feat(strategy): add JPA entities and repositories"
 
 **接口契约：** 见 API 文档；`POST` → 201；越权 → 403 `FORBIDDEN`；pause/resume 非法状态 → 409 `CONFLICT`。
 
-- [ ] **步骤 1：先写失败测试（PINE_LIKE / PYTHON 语法错 / 越权骨架）**
+- [x] **步骤 1：先写失败测试（PINE_LIKE / PYTHON 语法错 / 越权骨架）**
 
 ```java
 @Test
@@ -143,7 +145,7 @@ void create_pineLike_returnsErrorAndFailedTranspile() throws Exception {
 
 （`instrumentId` 取库中已存在标的；测试连远程库时与 P1 一样用种子用户。）
 
-- [ ] **步骤 2：跑测确认失败**
+- [x] **步骤 2：跑测确认失败**
 
 ```bash
 mvn -pl tradepulse-bootstrap -Dtest=StrategyApiTest#create_pineLike_returnsErrorAndFailedTranspile test
@@ -151,7 +153,7 @@ mvn -pl tradepulse-bootstrap -Dtest=StrategyApiTest#create_pineLike_returnsError
 
 期望：404 或 Bean 缺失导致失败。
 
-- [ ] **步骤 3：实现 Validator + Service + Controller**
+- [x] **步骤 3：实现 Validator + Service + Controller**
 
 `PythonSyntaxValidator.validate(sourceText)`：
 
@@ -175,7 +177,7 @@ mvn -pl tradepulse-bootstrap -Dtest=StrategyApiTest#create_pineLike_returnsError
 
 Controller 仅 `ResponseEntity`，包路径 `com.tradepulse.strategy.api`。
 
-- [ ] **步骤 4：补全测试并跑绿**
+- [x] **步骤 4：补全测试并跑绿**
 
 覆盖：PYTHON 合法 → ACTIVE；语法错 → ERROR；列表/详情；pause/resume；他人 publicId → 403；signals 空列表 200。
 
@@ -183,7 +185,7 @@ Controller 仅 `ResponseEntity`，包路径 `com.tradepulse.strategy.api`。
 mvn -pl tradepulse-bootstrap -Dtest=StrategyApiTest test
 ```
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
 ```bash
 git add tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/ \
@@ -199,7 +201,7 @@ git commit -m "feat(strategy): add strategy CRUD API with PYTHON validation"
 - 创建：`.../marketdata/support/CandleNotifyPublisher.java`
 - 修改：所有写入 candles 的服务路径（`CandleService` 若无 upsert 则改 `CsvImportService`、`CryptoSyncService` 及任何 `candleRepository.save*` 聚合点）
 
-- [ ] **步骤 1：实现 Publisher**
+- [x] **步骤 1：实现 Publisher**
 
 ```java
 @Component
@@ -222,18 +224,18 @@ public class CandleNotifyPublisher {
 
 注意：`afterCommit` 里若 `EntityManager` 已关，改用 `JdbcTemplate`/`DataSource` 新连接发 NOTIFY。
 
-- [ ] **步骤 2：在每笔 candle upsert 成功路径调用**
+- [x] **步骤 2：在每笔 candle upsert 成功路径调用**
 
 同一事务内多根 bar：可对**最新一根**发一次，或每根都发（runner 幂等）。P2 推荐：**每个被写入的 (instrumentId, interval, openTime) 发一次**。
 
-- [ ] **步骤 3：手工验证**
+- [x] **步骤 3：手工验证**
 
 ```sql
 LISTEN candle_updated;
 -- 触发一次 crypto sync 或 CSV 导入后应收到通知
 ```
 
-- [ ] **步骤 4：提交**
+- [x] **步骤 4：提交**
 
 ```bash
 git add tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/
@@ -258,7 +260,7 @@ git commit -m "feat(marketdata): pg_notify candle_updated after candle writes"
 
 **环境变量：** `PG_DSN`（runtime_sandbox）、`RUNNER_ID`、`BARS_WINDOW=300`、`EXEC_TIMEOUT=2`、`SWEEP_INTERVAL_SEC=30`
 
-- [ ] **步骤 1：先写 SDK/Executor 单测（无 DB）**
+- [x] **步骤 1：先写 SDK/Executor 单测（无 DB）**
 
 ```python
 def test_up_bar_returns_buy():
@@ -282,7 +284,7 @@ def test_timeout_raises():
         run_on_bar(src, ctx_up_bar(), timeout=0.2)
 ```
 
-- [ ] **步骤 2：跑测确认失败 → 实现 sdk/executor → 跑绿**
+- [x] **步骤 2：跑测确认失败 → 实现 sdk/executor → 跑绿**
 
 ```bash
 cd runtime/python && python -m pytest tests/test_strategy_runner_sdk.py tests/test_strategy_runner_executor.py -v
@@ -290,7 +292,7 @@ cd runtime/python && python -m pytest tests/test_strategy_runner_sdk.py tests/te
 
 `run_on_bar`：`exec` 源码到独立 dict 模块命名空间；`ThreadPoolExecutor.submit(...).result(timeout=…)`；用 `normalize_signal(raw)` 把非法/FLAT 变成 `None`，合法则 `{"side","strength","payload"}`。
 
-- [ ] **步骤 3：实现 db + engine**
+- [x] **步骤 3：实现 db + engine**
 
 - `fetch_bars(instrument_id, interval, limit)` → 旧→新 list[dict]（数值转 str）  
 - `fetch_active_strategies(instrument_id, interval)` → `[(strategy_id, source_text), …]` 取各策略最新 version  
@@ -304,7 +306,7 @@ cd runtime/python && python -m pytest tests/test_strategy_runner_sdk.py tests/te
 2. 对每个 ACTIVE 策略 `run_on_bar`；异常 → bump_error  
 3. 成功且非 None → 收集；批量 insert；可选 `NOTIFY signal_created`
 
-- [ ] **步骤 4：main 循环**
+- [x] **步骤 4：main 循环**
 
 - 协程 A：`LISTEN candle_updated` + `LISTEN strategy_changed`（刷新 registry）  
 - 协程 B：每 `SWEEP_INTERVAL_SEC`：对每个 ACTIVE `(instrument_id,interval)` 取 `max(open_time)`，若与内存 cursor 不同则 `handle_candle`  
@@ -318,7 +320,7 @@ PG_DSN=postgresql://runtime_sandbox:...@host/tradepulse RUNNER_ID=local-1 \
   python -m tradepulse_runtime.strategy_runner.main
 ```
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
 ```bash
 git add runtime/python/
@@ -333,7 +335,7 @@ git commit -m "feat(runtime): add strategy_runner with LISTEN/sweep and on_bar s
 - 创建：`runtime/python/tests/test_strategy_runner_integration.py`（可用 pytest mark `integration`，默认跳过若无 `PG_DSN`）
 - 或：`docs/superpowers/plans` 不放脚本；在 `runtime/python/scripts/smoke_p2_signal.py`
 
-- [ ] **步骤 1：冒烟步骤（手工或脚本）**
+- [x] **步骤 1：冒烟步骤（手工或脚本）**
 
 1. 启动 Java + runner  
 2. `POST /api/v1/strategies` 阳线策略，标的选有数据的加密或 A 股  
@@ -342,7 +344,7 @@ git commit -m "feat(runtime): add strategy_runner with LISTEN/sweep and on_bar s
 5. 重复同一 NOTIFY → signals 行数不增加  
 6. 策略 `while True: pass` → 多次触发后 status ERROR；resume 恢复  
 
-- [ ] **步骤 2：权限断言**
+- [x] **步骤 2：权限断言**
 
 ```sql
 SET ROLE runtime_sandbox;
@@ -350,14 +352,14 @@ SELECT * FROM users;        -- 应失败
 INSERT INTO signals (...);  -- 应成功（测完回滚或用测试行）
 ```
 
-- [ ] **步骤 3：grep 验收**
+- [x] **步骤 3：grep 验收**
 
 ```bash
 rg -n "signals" tradepulse-bootstrap/src/main/java/com/tradepulse/strategy -g '*.java'
 # 仅允许 Entity/Repo/只读 Service；不得出现 save(signal)/persist.*Signal 写路径
 ```
 
-- [ ] **步骤 4：提交冒烟脚本与文档片段**
+- [x] **步骤 4：提交冒烟脚本与文档片段**
 
 在 README「行情」后增加「策略（P2）」：如何起 runner、环境变量、验收勾选链到 design §8.2。
 
