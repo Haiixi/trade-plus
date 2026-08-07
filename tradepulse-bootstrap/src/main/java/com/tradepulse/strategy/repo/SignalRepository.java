@@ -1,0 +1,13 @@
+package com.tradepulse.strategy.repo;
+
+import java.util.List;
+
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import com.tradepulse.strategy.domain.Signal;
+
+public interface SignalRepository extends JpaRepository<Signal, Long> {
+
+    List<Signal> findByStrategyIdOrderByBarTimeDesc(Long strategyId, Pageable pageable);
+}
