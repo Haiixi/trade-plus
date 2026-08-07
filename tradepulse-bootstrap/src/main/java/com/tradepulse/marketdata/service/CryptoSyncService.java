@@ -19,6 +19,7 @@ import com.tradepulse.marketdata.dto.response.CandleResponse;
 import com.tradepulse.marketdata.dto.response.CryptoSyncResponse;
 import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
+import com.tradepulse.marketdata.support.CandleNotifyPublisher;
 import com.tradepulse.marketdata.support.CryptoSymbols;
 import com.tradepulse.marketdata.support.CryptoSyncIntervals;
 import com.tradepulse.marketdata.ws.CandlePushService;
@@ -38,6 +39,7 @@ public class CryptoSyncService {
     private final InstrumentRepository instrumentRepository;
     private final CandleRepository candleRepository;
     private final CandlePushService candlePushService;
+    private final CandleNotifyPublisher candleNotifyPublisher;
 
     @Transactional
     public CryptoSyncResponse sync(CryptoVenue venue, String symbol, String interval, Integer limit) {
@@ -136,6 +138,8 @@ public class CryptoSyncService {
         candle.setVolume(fetched.volume());
         candle.setSource(source);
         candle.setAsOf(asOf);
-        return candleRepository.save(candle);
+        Candle saved = candleRepository.save(candle);
+        candleNotifyPublisher.publishAfterCommit(instrumentId, interval, saved.getOpenTime());
+        return saved;
     }
 }

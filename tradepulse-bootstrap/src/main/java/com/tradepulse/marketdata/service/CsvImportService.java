@@ -24,6 +24,7 @@ import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.marketdata.repo.CategoryRepository;
 import com.tradepulse.marketdata.repo.InstrumentCategoryRepository;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
+import com.tradepulse.marketdata.support.CandleNotifyPublisher;
 import com.tradepulse.marketdata.support.Intervals;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
@@ -76,6 +77,7 @@ public class CsvImportService {
     private final CsvImportAdapter csvImportAdapter;
     private final InstrumentRepository instrumentRepository;
     private final CandleRepository candleRepository;
+    private final CandleNotifyPublisher candleNotifyPublisher;
     private final CategoryRepository categoryRepository;
     private final InstrumentCategoryRepository instrumentCategoryRepository;
 
@@ -233,6 +235,7 @@ public class CsvImportService {
             candle.setSource(source);
             candle.setAsOf(asOf);
             candleRepository.save(candle);
+            candleNotifyPublisher.publishAfterCommit(instrumentId, interval, openTime);
             count++;
         }
         return count;
