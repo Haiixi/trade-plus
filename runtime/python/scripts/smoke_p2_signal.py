@@ -360,8 +360,14 @@ def main() -> int:
         "postgresql://tradepulse:tradepulse@117.72.111.152:5432/tradepulse",
     )
     assert app_dsn
-    for note in check_sandbox_permissions(app_dsn):
+    perm_notes = check_sandbox_permissions(app_dsn)
+    for note in perm_notes:
         print(f"[perm] {note}")
+    fail_notes = [n for n in perm_notes if n.startswith("FAIL:")]
+    if fail_notes:
+        raise RuntimeError(
+            "sandbox permission check failed: " + "; ".join(fail_notes)
+        )
 
     with psycopg.connect(app_dsn, row_factory=dict_row) as conn:
         instrument_id, interval, open_time = pick_up_bar(
@@ -468,6 +474,12 @@ def main() -> int:
             f"[error-path] resume → status={resumed.get('status')} "
             f"errorCount={resumed.get('errorCount')}"
         )
+        if resumed.get("status") != "ACTIVE":
+            raise RuntimeError(f"expected ACTIVE after resume, got {resumed}")
+        if resumed.get("errorCount") != 0:
+            raise RuntimeError(
+                f"expected errorCount=0 after resume, got {resumed.get('errorCount')}"
+            )
         # Pause so leftover hang strategy does not slow later smokes on same bar.
         paused = _api_json(
             "POST",
