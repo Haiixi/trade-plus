@@ -18,6 +18,7 @@
 | `/register` | 公开 | 注册（与登录同风格） |
 | `/markets/:marketId` | 需登录 | 默认 `cn-stock`；P0.5 占位壳 |
 | `/account` | 需登录 | `me` + 会话操作 |
+| `/strategies` | 需登录 | 策略工作区（见 [web-strategy-workspace-api](2026-08-08-web-strategy-workspace-api.md)） |
 
 ## 调用的后端端点（P0.5）
 

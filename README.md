@@ -196,6 +196,8 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [C 端用户与鉴权设计](docs/superpowers/specs/2026-08-01-user-auth-design.md)（已确认 / 复审）
 - [Web Shell 设计](docs/superpowers/specs/2026-08-01-web-shell-design.md)（已确认）
 - [P1 行情/分类/自选设计](docs/superpowers/specs/2026-08-02-p1-marketdata-watchlist-design.md)（已确认）
+- [P2 策略/信号设计](docs/superpowers/specs/2026-08-05-p2-strategy-signals-design.md)（已确认）
+- [Web 策略工作区设计](docs/superpowers/specs/2026-08-08-web-strategy-workspace-design.md)（已确认）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
 
@@ -203,6 +205,8 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [Auth API](docs/superpowers/api/2026-08-01-user-auth-api.md)
 - [Web Shell API](docs/superpowers/api/2026-08-01-web-shell-api.md)
 - [P1 Marketdata/Watchlist API](docs/superpowers/api/2026-08-03-p1-marketdata-watchlist-api.md)
+- [P2 Strategy/Signals API](docs/superpowers/api/2026-08-01-p2-strategy-signals-api.md)
+- [Web 策略工作区 API](docs/superpowers/api/2026-08-08-web-strategy-workspace-api.md)
 
 **计划（plans，中文优先）**
 
@@ -211,6 +215,8 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P0.5 用户鉴权](docs/superpowers/plans/2026-08-01-user-auth.md)
 - [Web Shell](docs/superpowers/plans/2026-08-01-web-shell.md)
 - [P1 行情/分类/自选](docs/superpowers/plans/2026-08-03-p1-marketdata-watchlist.md)
+- [P2 策略/信号](docs/superpowers/plans/2026-08-07-p2-strategy-signals.md)
+- [Web 策略工作区](docs/superpowers/plans/2026-08-08-web-strategy-workspace.md)
 
 **顺序：P0 → P0.5 Auth → Web Shell → P1 → …**。前一计划验收完成前不要开始下一计划。
 

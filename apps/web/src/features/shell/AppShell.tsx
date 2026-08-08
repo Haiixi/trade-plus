@@ -1,7 +1,7 @@
 import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 
-type NavKey = 'market' | 'watchlists' | 'account';
+type NavKey = 'market' | 'watchlists' | 'strategy' | 'account';
 
 type AppShellProps = {
   children: React.ReactNode;
@@ -79,11 +79,13 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
           <span className="nav-icon">☆</span>
           <span>自选</span>
         </NavLink>
-        <span className="nav-link is-disabled">
+        <NavLink
+          className={`nav-link${activeNav === 'strategy' ? ' is-active' : ''}`}
+          to="/strategies"
+        >
           <span className="nav-icon">ƒ</span>
           <span>策略</span>
-          <span className="nav-tag">后续</span>
-        </span>
+        </NavLink>
         <span className="nav-link is-disabled">
           <span className="nav-icon">›_</span>
           <span>AI 工作台</span>
@@ -97,9 +99,9 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
           <span className="nav-tag">后续</span>
         </span>
         <div className="sidebar-foot">
-          <strong>P1 行情 / 自选</strong>
+          <strong>P1 行情 / 自选 · P2 策略</strong>
           <div className="small muted">
-            市场列表、K 线分析与自选分组已接入；视觉对齐 <code>ui/</code> 原型。
+            行情、自选与策略工作区已接入；视觉对齐 <code>ui/</code> 原型。
           </div>
         </div>
       </aside>

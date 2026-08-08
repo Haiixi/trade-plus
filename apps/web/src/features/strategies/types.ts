@@ -1,0 +1,60 @@
+export type AssetClass = 'CN_STOCK' | 'CRYPTO';
+
+export type StrategyInterval = '1d' | '1w' | '1M' | '1y' | '1h';
+
+export type StrategyDialect = 'PYTHON' | 'PINE_LIKE';
+
+export type StrategyStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ERROR';
+
+export type TranspileStatus = 'OK' | 'FAILED' | 'PENDING';
+
+export type StrategyVersion = {
+  versionNo: number;
+  dialect: StrategyDialect | string;
+  transpileStatus: TranspileStatus | string;
+  transpileError: string | null;
+  sourceText?: string;
+  createdAt: string;
+};
+
+export type StrategySummary = {
+  publicId: string;
+  name: string;
+  assetClass: AssetClass;
+  instrumentId: string;
+  interval: StrategyInterval | string;
+  status: StrategyStatus;
+  errorCount: number;
+  lastError: string | null;
+  latestVersion: StrategyVersion | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type StrategyDetail = StrategySummary & {
+  latestVersion: (StrategyVersion & { sourceText?: string }) | null;
+};
+
+export type CreateStrategyBody = {
+  name: string;
+  assetClass: AssetClass;
+  instrumentId: string;
+  interval: StrategyInterval;
+  dialect: StrategyDialect;
+  sourceText: string;
+};
+
+export type SignalSide = 'BUY' | 'SELL';
+
+export type Signal = {
+  publicId: string | null;
+  strategyPublicId: string;
+  instrumentId: string;
+  interval: string;
+  side: SignalSide;
+  strength: string;
+  barTime: string;
+  payload: Record<string, unknown> | null;
+  runnerId: string | null;
+  createdAt: string;
+};

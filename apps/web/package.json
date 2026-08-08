@@ -12,6 +12,8 @@
   "dependencies": {
     "@capacitor/cli": "^6.2.1",
     "@capacitor/core": "^6.2.1",
+    "@codemirror/lang-python": "^6.2.1",
+    "@uiw/react-codemirror": "^4.25.11",
     "lightweight-charts": "^5.2.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
