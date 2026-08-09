@@ -207,6 +207,27 @@ curl -s http://localhost:8080/api/v1/auth/me \
   python scripts/smoke_p3_backtest.py
   ```
 
+### P3.5 PAPER（手动模拟盘）
+
+- 文档：[设计](docs/superpowers/specs/2026-08-09-p3-paper-design.md) · [API](docs/superpowers/api/2026-08-09-p3-paper-api.md) · [计划](docs/superpowers/plans/2026-08-09-p3-paper.md)
+- Flyway **V9**；前端 `/paper`；execution engine：
+
+  ```bash
+  cd runtime/python
+  export PG_DSN='postgresql://tradepulse:tradepulse@HOST:5432/tradepulse'
+  python -m tradepulse_runtime.execution_engine.main
+  # 或 tradepulse-execution-engine
+  ```
+
+  角色可选：`tradepulse-bootstrap/scripts/create_runtime_executor_role.sql`。
+- 冒烟：
+
+  ```bash
+  cd runtime/python
+  export PG_DSN=… API_BASE='http://127.0.0.1:8080'
+  python scripts/smoke_p3_paper.py
+  ```
+
 ---
 
 ## 7. 规格与实现计划（Superpowers）
@@ -222,6 +243,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P2 策略/信号设计](docs/superpowers/specs/2026-08-05-p2-strategy-signals-design.md)（已确认）
 - [Web 策略工作区设计](docs/superpowers/specs/2026-08-08-web-strategy-workspace-design.md)（已确认）
 - [P3 回测（首刀）设计](docs/superpowers/specs/2026-08-08-p3-backtest-design.md)（已确认）
+- [P3.5 PAPER 设计](docs/superpowers/specs/2026-08-09-p3-paper-design.md)（已确认）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
 
@@ -232,6 +254,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P2 Strategy/Signals API](docs/superpowers/api/2026-08-01-p2-strategy-signals-api.md)
 - [Web 策略工作区 API](docs/superpowers/api/2026-08-08-web-strategy-workspace-api.md)
 - [P3 Backtest API](docs/superpowers/api/2026-08-08-p3-backtest-api.md)
+- [P3.5 PAPER API](docs/superpowers/api/2026-08-09-p3-paper-api.md)
 
 **计划（plans，中文优先）**
 
@@ -243,6 +266,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P2 策略/信号](docs/superpowers/plans/2026-08-07-p2-strategy-signals.md)
 - [Web 策略工作区](docs/superpowers/plans/2026-08-08-web-strategy-workspace.md)
 - [P3 回测（首刀）](docs/superpowers/plans/2026-08-08-p3-backtest.md)
+- [P3.5 PAPER](docs/superpowers/plans/2026-08-09-p3-paper.md)
 
 **顺序：P0 → P0.5 Auth → Web Shell → P1 → …**。前一计划验收完成前不要开始下一计划。
 

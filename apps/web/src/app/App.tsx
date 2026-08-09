@@ -4,6 +4,7 @@ import { AccountPage } from '../features/auth/pages/AccountPage';
 import { MarketAnalysisPage } from '../features/markets/pages/MarketAnalysisPage';
 import { MarketOverviewPage } from '../features/markets/pages/MarketOverviewPage';
 import { StrategiesPage } from '../features/strategies/pages/StrategiesPage';
+import { PaperPage } from '../features/paper/pages/PaperPage';
 import { WatchlistsPage } from '../features/watchlists/pages/WatchlistsPage';
 
 export default function App() {
@@ -50,6 +51,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <StrategiesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/paper"
+            element={
+              <ProtectedRoute>
+                <PaperPage />
               </ProtectedRoute>
             }
           />

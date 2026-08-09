@@ -1,0 +1,18 @@
+package com.tradepulse.paper.dto.response;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public record OrderResponse(
+        UUID publicId,
+        UUID accountPublicId,
+        String instrumentId,
+        String side,
+        String quantity,
+        String price,
+        String status,
+        String mode,
+        String clientOrderId,
+        String rejectReason,
+        Instant createdAt,
+        Instant updatedAt) {}

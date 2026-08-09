@@ -1,0 +1,14 @@
+package com.tradepulse.paper.dto.response;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+public record AccountDetailResponse(
+        UUID publicId,
+        String mode,
+        String assetClass,
+        String currency,
+        String cash,
+        List<PositionResponse> positions,
+        Instant createdAt) {}

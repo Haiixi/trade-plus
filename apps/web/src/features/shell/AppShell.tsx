@@ -1,7 +1,7 @@
 import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 
-type NavKey = 'market' | 'watchlists' | 'strategy' | 'account';
+type NavKey = 'market' | 'watchlists' | 'strategy' | 'paper' | 'account';
 
 type AppShellProps = {
   children: React.ReactNode;
@@ -93,6 +93,13 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
         </span>
         <div className="nav-spacer" />
         <div className="nav-label">运行</div>
+        <NavLink
+          className={`nav-link${activeNav === 'paper' ? ' is-active' : ''}`}
+          to="/paper"
+        >
+          <span className="nav-icon">◈</span>
+          <span>模拟盘</span>
+        </NavLink>
         <span className="nav-link is-disabled">
           <span className="nav-icon">◷</span>
           <span>任务中心</span>

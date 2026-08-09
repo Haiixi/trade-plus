@@ -1,0 +1,53 @@
+export type AssetClass = 'CN_STOCK' | 'CRYPTO';
+
+export type OrderSide = 'BUY' | 'SELL';
+
+export type OrderStatus = 'NEW' | 'FILLED' | 'CANCELLED' | 'REJECTED';
+
+export type Position = {
+  instrumentId: string;
+  quantity: string;
+  avgPrice: string;
+};
+
+export type AccountSummary = {
+  publicId: string;
+  mode: 'PAPER';
+  assetClass: AssetClass;
+  currency: string;
+  cash: string;
+  createdAt: string;
+};
+
+export type AccountDetail = AccountSummary & {
+  positions: Position[];
+};
+
+export type CreateAccountBody = {
+  assetClass: AssetClass;
+  cash: string;
+};
+
+export type Order = {
+  publicId: string;
+  accountPublicId: string;
+  instrumentId: string;
+  side: OrderSide;
+  quantity: string;
+  price: string;
+  status: OrderStatus;
+  mode: 'PAPER';
+  clientOrderId: string;
+  rejectReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateOrderBody = {
+  accountPublicId: string;
+  instrumentId: string;
+  side: OrderSide;
+  quantity: string;
+  price: string;
+  clientOrderId?: string;
+};
