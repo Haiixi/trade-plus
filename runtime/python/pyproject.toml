@@ -12,6 +12,7 @@ dependencies = [
     "uvicorn",
     "httpx",
     "psycopg>=3.2,<4",
+    "websockets>=15,<16",
 ]
 
 [project.optional-dependencies]
@@ -21,6 +22,7 @@ dev = [
 
 [project.scripts]
 tradepulse-strategy-runner = "tradepulse_runtime.strategy_runner.main:main"
+tradepulse-binance-futures-collector = "tradepulse_runtime.marketdata_collector.main:main"
 
 [tool.setuptools.packages.find]
 include = ["tradepulse_runtime*"]

@@ -1,0 +1,18 @@
+[Unit]
+Description=TradePulse Spring Boot application
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/workspace/projects/trade-pulse
+EnvironmentFile=-/etc/tradepulse/tradepulse.env
+ExecStart=/usr/bin/java -jar /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+Restart=on-failure
+RestartSec=5s
+SuccessExitStatus=143
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

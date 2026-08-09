@@ -150,6 +150,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 
 - Flyway：`V3__marketdata` / `V4__watchlist` / `V5__indicator_recompute_jobs`
 - 加密：`POST /api/v1/marketdata/sync/crypto`；A 股：`POST /api/v1/marketdata/import/csv` 或 SQL 直灌后 `POST .../indicators/recompute`
+- Binance 合约增量：东京采集器通过 REST 补漏 + WebSocket 收盘事件写入 BTC/ETH `1h`，部署见 [`docs/operations/binance-futures-collector.md`](docs/operations/binance-futures-collector.md)
 - 前端：行情总览 / K 线分析 / 自选；账户页低调 CSV 与指标重算
 - 文档：[设计](docs/superpowers/specs/2026-08-02-p1-marketdata-watchlist-design.md) · [API](docs/superpowers/api/2026-08-03-p1-marketdata-watchlist-api.md) · [计划](docs/superpowers/plans/2026-08-03-p1-marketdata-watchlist.md)
 
