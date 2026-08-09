@@ -169,9 +169,13 @@ export function StrategiesPage() {
   }, [selectedId, tab, mode]);
 
   useEffect(() => {
+    if (mode !== 'browse' || !selectedId || tab !== 'code') return;
+    setSaveError(null);
+  }, [selectedId, tab, mode]);
+
+  useEffect(() => {
     if (mode !== 'browse' || !selectedId || tab !== 'code' || !detail) return;
     setDraftSource(detail.latestVersion?.sourceText ?? '');
-    setSaveError(null);
   }, [selectedId, tab, detail?.latestVersion?.sourceText, mode]);
 
   function selectStrategy(id: string) {

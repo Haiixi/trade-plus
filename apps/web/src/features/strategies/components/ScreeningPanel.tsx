@@ -26,13 +26,14 @@ export function ScreeningPanel({ onPick }: ScreeningPanelProps) {
     setDebouncedQ('');
   }, [assetClass]);
 
-  const search = useCallback(async () => {
+  const search = useCallback(async (queryOverride?: string) => {
+    const effectiveQ = typeof queryOverride === 'string' ? queryOverride : debouncedQ;
     setLoading(true);
     setError(null);
     try {
       const res = await fetchInstruments({
         assetClass,
-        q: debouncedQ || undefined,
+        q: effectiveQ || undefined,
         page: 0,
         size: 50,
       });
@@ -77,7 +78,12 @@ export function ScreeningPanel({ onPick }: ScreeningPanelProps) {
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
-          <button type="button" className="btn" disabled={loading} onClick={() => void search()}>
+          <button
+            type="button"
+            className="btn"
+            disabled={loading}
+            onClick={() => void search(q.trim())}
+          >
             搜索
           </button>
         </div>
