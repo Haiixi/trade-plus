@@ -11,7 +11,9 @@ import {
   pauseStrategy,
   resumeStrategy,
 } from '../api';
+import type { Instrument } from '../../markets/types';
 import { BacktestPanel } from '../components/BacktestPanel';
+import { ScreeningPanel } from '../components/ScreeningPanel';
 import { StrategyEditor } from '../components/StrategyEditor';
 import { SAMPLE_ON_BAR_SOURCE } from '../sampleSource';
 import type {
@@ -200,6 +202,15 @@ export function StrategiesPage() {
       sourceText: from?.latestVersion?.sourceText ?? SAMPLE_ON_BAR_SOURCE,
     });
     navigate('/strategies', { replace: true });
+  }
+
+  function onPickInstrument(inst: Instrument) {
+    startCreate();
+    setForm((f) => ({
+      ...f,
+      instrumentId: inst.instrumentId,
+      assetClass: inst.assetClass,
+    }));
   }
 
   async function onCreate(e: FormEvent) {
@@ -531,29 +542,21 @@ export function StrategiesPage() {
                       ['backtest', '回测'],
                       ['screening', '选股'],
                     ] as const
-                  ).map(([key, label]) => {
-                    const disabled = key === 'screening';
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        role="tab"
-                        className={`workspace-tab${tab === key ? ' is-active' : ''}`}
-                        disabled={disabled}
-                        title={key === 'screening' ? '后续阶段' : undefined}
-                        aria-selected={tab === key}
-                        onClick={() => {
-                          if (!disabled) {
-                            setTab(key);
-                            setActionError(null);
-                          }
-                        }}
-                      >
-                        {label}
-                        {disabled ? ' · 后续' : ''}
-                      </button>
-                    );
-                  })}
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="tab"
+                      className={`workspace-tab${tab === key ? ' is-active' : ''}`}
+                      aria-selected={tab === key}
+                      onClick={() => {
+                        setTab(key);
+                        setActionError(null);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
 
                 {actionError && (
@@ -718,6 +721,8 @@ export function StrategiesPage() {
                     )}
                   </>
                 )}
+
+                {tab === 'screening' && <ScreeningPanel onPick={onPickInstrument} />}
               </>
             )}
           </section>
