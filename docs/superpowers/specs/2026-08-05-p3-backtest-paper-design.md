@@ -1,9 +1,9 @@
 # TradePulse P3：回测刷新 + 模拟盘 设计（修订版）
 
-**Status:** Draft（待评审）  
+**Status:** Superseded（回测首刀见 [2026-08-08-p3-backtest-design](2026-08-08-p3-backtest-design.md)；PAPER 另阶段）  
 **Date:** 2026-08-05  
 **Related:** [p2-strategy-signals-design](2026-08-05-p2-strategy-signals-design.md)、[p4-exchange-live-agent-design](2026-08-05-p4-exchange-live-agent-design.md)、[p1-marketdata-watchlist-design](2026-08-02-p1-marketdata-watchlist-design.md)  
-**Supersedes:** [2026-08-01-p3-backtest-paper（旧计划）](../plans/2026-08-01-p3-backtest-paper.md) 的架构部分；[2026-08-01-p3-backtest-paper-api](../api/2026-08-01-p3-backtest-paper-api.md)（Draft，需按本文档重写）
+**Note:** 本文保留作 PAPER/full 愿景参考；**勿按 V7 编号实现**（策略已占 V7）。回测实现以 2026-08-08 文档为准。
 
 ---
 

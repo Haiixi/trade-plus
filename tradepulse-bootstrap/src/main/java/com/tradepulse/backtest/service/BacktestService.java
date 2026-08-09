@@ -1,0 +1,342 @@
+package com.tradepulse.backtest.service;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.backtest.domain.BacktestEquityPoint;
+import com.tradepulse.backtest.domain.BacktestJob;
+import com.tradepulse.backtest.domain.BacktestResult;
+import com.tradepulse.backtest.dto.request.CreateBacktestRequest;
+import com.tradepulse.backtest.dto.response.BacktestJobListResponse;
+import com.tradepulse.backtest.dto.response.BacktestJobResponse;
+import com.tradepulse.backtest.dto.response.BacktestResultResponse;
+import com.tradepulse.backtest.dto.response.EquityListResponse;
+import com.tradepulse.backtest.dto.response.EquityPointResponse;
+import com.tradepulse.backtest.repo.BacktestEquityPointRepository;
+import com.tradepulse.backtest.repo.BacktestJobRepository;
+import com.tradepulse.backtest.repo.BacktestResultRepository;
+import com.tradepulse.backtest.support.BacktestNotifyPublisher;
+import com.tradepulse.strategy.domain.Strategy;
+import com.tradepulse.strategy.domain.StrategyVersion;
+import com.tradepulse.strategy.repo.StrategyRepository;
+import com.tradepulse.strategy.repo.StrategyVersionRepository;
+import com.tradepulse.web.ApiException;
+import com.tradepulse.web.ErrorCode;
+
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class BacktestService {
+
+    private static final String STATUS_PENDING = "PENDING";
+    private static final String STATUS_RUNNING = "RUNNING";
+    private static final String STATUS_CANCELLED = "CANCELLED";
+    private static final String STATUS_ACTIVE = "ACTIVE";
+    private static final String TRANSPILE_OK = "OK";
+    private static final BigDecimal DEFAULT_CASH = new BigDecimal("10000");
+    private static final int DEFAULT_EQUITY_LIMIT = 1000;
+    private static final int MAX_EQUITY_LIMIT = 5000;
+
+    private final BacktestJobRepository jobRepository;
+    private final BacktestResultRepository resultRepository;
+    private final BacktestEquityPointRepository equityPointRepository;
+    private final StrategyRepository strategyRepository;
+    private final StrategyVersionRepository strategyVersionRepository;
+    private final BacktestNotifyPublisher notifyPublisher;
+
+    @Transactional
+    public BacktestJobResponse create(AuthUserPrincipal principal, CreateBacktestRequest request) {
+        UUID strategyPublicId = parseUuid(request.strategyPublicId(), "strategyPublicId");
+        Strategy strategy =
+                strategyRepository
+                        .findByPublicIdAndUserId(strategyPublicId, principal.getUserId())
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.NOT_FOUND,
+                                                HttpStatus.NOT_FOUND,
+                                                "Strategy not found"));
+
+        StrategyVersion version =
+                strategyVersionRepository
+                        .findTopByStrategyIdOrderByVersionNoDesc(strategy.getId())
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.CONFLICT,
+                                                HttpStatus.CONFLICT,
+                                                "Strategy has no version"));
+
+        if (!STATUS_ACTIVE.equals(strategy.getStatus())
+                || !TRANSPILE_OK.equals(version.getTranspileStatus())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Strategy must be ACTIVE with transpileStatus=OK");
+        }
+
+        if (request.startTime() == null || request.endTime() == null) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "startTime and endTime are required");
+        }
+        if (request.startTime().isAfter(request.endTime())) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "startTime must be <= endTime");
+        }
+
+        BigDecimal cash = parseCash(request.initialCash());
+        boolean allowGaps = Boolean.TRUE.equals(request.allowGaps());
+        Instant now = Instant.now();
+        String paramsHash =
+                computeParamsHash(
+                        version.getId(),
+                        strategy.getBarInterval(),
+                        request.startTime(),
+                        request.endTime(),
+                        cash,
+                        allowGaps);
+
+        BacktestJob job =
+                new BacktestJob(
+                        UUID.randomUUID(),
+                        principal.getUserId(),
+                        strategy.getId(),
+                        strategy.getInstrumentId(),
+                        strategy.getBarInterval(),
+                        request.startTime(),
+                        request.endTime(),
+                        cash,
+                        allowGaps,
+                        false,
+                        STATUS_PENDING,
+                        paramsHash,
+                        now,
+                        now);
+        jobRepository.save(job);
+        notifyPublisher.publishCreated(job.getPublicId());
+        return toResponse(job, strategy.getPublicId());
+    }
+
+    @Transactional(readOnly = true)
+    public BacktestJobListResponse list(AuthUserPrincipal principal, String status) {
+        List<BacktestJob> jobs;
+        if (status == null || status.isBlank()) {
+            jobs = jobRepository.findByUserIdOrderByCreatedAtDesc(principal.getUserId());
+        } else {
+            jobs =
+                    jobRepository.findByUserIdAndStatusOrderByCreatedAtDesc(
+                            principal.getUserId(), status.trim().toUpperCase(Locale.ROOT));
+        }
+        List<BacktestJobResponse> items =
+                jobs.stream()
+                        .map(
+                                j -> {
+                                    UUID strategyPublicId =
+                                            strategyRepository
+                                                    .findById(j.getStrategyId())
+                                                    .map(Strategy::getPublicId)
+                                                    .orElse(null);
+                                    return toResponse(j, strategyPublicId);
+                                })
+                        .toList();
+        return new BacktestJobListResponse(items);
+    }
+
+    @Transactional(readOnly = true)
+    public BacktestJobResponse get(AuthUserPrincipal principal, String publicId) {
+        BacktestJob job = requireOwnedJob(principal, publicId);
+        UUID strategyPublicId =
+                strategyRepository
+                        .findById(job.getStrategyId())
+                        .map(Strategy::getPublicId)
+                        .orElse(null);
+        return toResponse(job, strategyPublicId);
+    }
+
+    @Transactional
+    public BacktestJobResponse cancel(AuthUserPrincipal principal, String publicId) {
+        BacktestJob job = requireOwnedJob(principal, publicId);
+        if (!STATUS_PENDING.equals(job.getStatus()) && !STATUS_RUNNING.equals(job.getStatus())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Only PENDING or RUNNING jobs can be cancelled");
+        }
+        job.setStatus(STATUS_CANCELLED);
+        job.setUpdatedAt(Instant.now());
+        UUID strategyPublicId =
+                strategyRepository
+                        .findById(job.getStrategyId())
+                        .map(Strategy::getPublicId)
+                        .orElse(null);
+        return toResponse(job, strategyPublicId);
+    }
+
+    @Transactional(readOnly = true)
+    public BacktestResultResponse getResult(AuthUserPrincipal principal, String publicId) {
+        BacktestJob job = requireOwnedJob(principal, publicId);
+        BacktestResult result =
+                resultRepository
+                        .findByJobId(job.getId())
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.NOT_FOUND,
+                                                HttpStatus.NOT_FOUND,
+                                                "Backtest result not available yet"));
+        return new BacktestResultResponse(
+                decimalString(result.getEquity()),
+                decimalString(result.getPnl()),
+                decimalString(result.getMaxDrawdown()),
+                result.getTradeCount(),
+                result.getGaps(),
+                result.getUpdatedAt());
+    }
+
+    @Transactional(readOnly = true)
+    public EquityListResponse listEquity(
+            AuthUserPrincipal principal,
+            String publicId,
+            Instant from,
+            Instant to,
+            Integer limit) {
+        BacktestJob job = requireOwnedJob(principal, publicId);
+        int size = limit == null ? DEFAULT_EQUITY_LIMIT : Math.min(Math.max(limit, 1), MAX_EQUITY_LIMIT);
+        PageRequest page = PageRequest.of(0, size);
+        Long jobId = job.getId();
+        List<BacktestEquityPoint> points;
+        if (from != null && to != null) {
+            points =
+                    equityPointRepository
+                            .findByJobIdAndTsGreaterThanEqualAndTsLessThanEqualOrderByTsAsc(
+                                    jobId, from, to, page);
+        } else if (from != null) {
+            points =
+                    equityPointRepository.findByJobIdAndTsGreaterThanEqualOrderByTsAsc(
+                            jobId, from, page);
+        } else if (to != null) {
+            points =
+                    equityPointRepository.findByJobIdAndTsLessThanEqualOrderByTsAsc(
+                            jobId, to, page);
+        } else {
+            points = equityPointRepository.findByJobIdOrderByTsAsc(jobId, page);
+        }
+        return new EquityListResponse(
+                points.stream()
+                        .map(p -> new EquityPointResponse(p.getTs(), decimalString(p.getEquity())))
+                        .toList());
+    }
+
+    private BacktestJob requireOwnedJob(AuthUserPrincipal principal, String publicId) {
+        UUID id = parseUuid(publicId, "publicId");
+        return jobRepository
+                .findByPublicIdAndUserId(id, principal.getUserId())
+                .orElseThrow(
+                        () ->
+                                new ApiException(
+                                        ErrorCode.NOT_FOUND,
+                                        HttpStatus.NOT_FOUND,
+                                        "Backtest job not found"));
+    }
+
+    private static BacktestJobResponse toResponse(BacktestJob job, UUID strategyPublicId) {
+        return new BacktestJobResponse(
+                job.getPublicId(),
+                strategyPublicId,
+                job.getInstrumentId(),
+                job.getBarInterval(),
+                job.getStartTime(),
+                job.getEndTime(),
+                decimalString(job.getInitialCash()),
+                job.isAllowGaps(),
+                job.getStatus(),
+                job.getParamsHash(),
+                job.getDataAsOf(),
+                job.getBarCount(),
+                job.getErrorMessage(),
+                job.getCreatedAt(),
+                job.getUpdatedAt());
+    }
+
+    private static BigDecimal parseCash(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return DEFAULT_CASH;
+        }
+        try {
+            BigDecimal value = new BigDecimal(raw.trim());
+            if (value.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.BAD_REQUEST,
+                        "initialCash must be > 0");
+            }
+            return value;
+        } catch (NumberFormatException ex) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "initialCash must be a decimal string");
+        }
+    }
+
+    private static UUID parseUuid(String raw, String field) {
+        try {
+            return UUID.fromString(raw.trim());
+        } catch (Exception ex) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    field + " must be a UUID");
+        }
+    }
+
+    private static String decimalString(BigDecimal value) {
+        return value == null ? null : value.stripTrailingZeros().toPlainString();
+    }
+
+    static String computeParamsHash(
+            Long versionId,
+            String interval,
+            Instant start,
+            Instant end,
+            BigDecimal cash,
+            boolean allowGaps) {
+        String canonical =
+                versionId
+                        + "|"
+                        + interval
+                        + "|"
+                        + start
+                        + "|"
+                        + end
+                        + "|"
+                        + cash.toPlainString()
+                        + "|"
+                        + allowGaps;
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(canonical.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+}

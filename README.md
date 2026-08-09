@@ -185,6 +185,28 @@ curl -s http://localhost:8080/api/v1/auth/me \
   若 `runtime_sandbox` 角色不存在：冒烟用 app DSN，**隔离权限断言 SKIPPED**（待 DBA 执行上表 SQL）。
 - 验收勾选见 [P2 design §8.2](docs/superpowers/specs/2026-08-05-p2-strategy-signals-design.md)
 
+### P3 回测（首刀）
+
+- 文档：[设计](docs/superpowers/specs/2026-08-08-p3-backtest-design.md) · [API](docs/superpowers/api/2026-08-08-p3-backtest-api.md) · [计划](docs/superpowers/plans/2026-08-08-p3-backtest.md)
+- Flyway **V8** 三表；Java `/api/v1/backtests/**`；Python worker：
+
+  ```bash
+  cd runtime/python
+  export PG_DSN='postgresql://tradepulse:tradepulse@HOST:5432/tradepulse'
+  export RUNNER_ID=bt-1
+  python -m tradepulse_runtime.backtest.main
+  ```
+
+  角色可选：`tradepulse-bootstrap/scripts/create_runtime_backtest_role.sql`（需 CREATEROLE）。
+- 冒烟（Java `:8080` + 库内有 BTCUSDT 1h candles）：
+
+  ```bash
+  cd runtime/python
+  export PG_DSN='postgresql://tradepulse:tradepulse@HOST:5432/tradepulse'
+  export API_BASE='http://127.0.0.1:8080'
+  python scripts/smoke_p3_backtest.py
+  ```
+
 ---
 
 ## 7. 规格与实现计划（Superpowers）
@@ -199,6 +221,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P1 行情/分类/自选设计](docs/superpowers/specs/2026-08-02-p1-marketdata-watchlist-design.md)（已确认）
 - [P2 策略/信号设计](docs/superpowers/specs/2026-08-05-p2-strategy-signals-design.md)（已确认）
 - [Web 策略工作区设计](docs/superpowers/specs/2026-08-08-web-strategy-workspace-design.md)（已确认）
+- [P3 回测（首刀）设计](docs/superpowers/specs/2026-08-08-p3-backtest-design.md)（已确认）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
 
@@ -208,6 +231,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P1 Marketdata/Watchlist API](docs/superpowers/api/2026-08-03-p1-marketdata-watchlist-api.md)
 - [P2 Strategy/Signals API](docs/superpowers/api/2026-08-01-p2-strategy-signals-api.md)
 - [Web 策略工作区 API](docs/superpowers/api/2026-08-08-web-strategy-workspace-api.md)
+- [P3 Backtest API](docs/superpowers/api/2026-08-08-p3-backtest-api.md)
 
 **计划（plans，中文优先）**
 
@@ -218,6 +242,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P1 行情/分类/自选](docs/superpowers/plans/2026-08-03-p1-marketdata-watchlist.md)
 - [P2 策略/信号](docs/superpowers/plans/2026-08-07-p2-strategy-signals.md)
 - [Web 策略工作区](docs/superpowers/plans/2026-08-08-web-strategy-workspace.md)
+- [P3 回测（首刀）](docs/superpowers/plans/2026-08-08-p3-backtest.md)
 
 **顺序：P0 → P0.5 Auth → Web Shell → P1 → …**。前一计划验收完成前不要开始下一计划。
 

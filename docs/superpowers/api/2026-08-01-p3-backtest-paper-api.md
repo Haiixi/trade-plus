@@ -1,7 +1,8 @@
 # TradePulse P3 回测与模拟盘 API
 
-**Status:** Draft（待对应 design 确认后同步）  
-**Related:** [P3 实现计划](../plans/2026-08-01-p3-backtest-paper.md)、[P0 API 全局约定](2026-08-01-p0-engineering-skeleton-api.md)
+**Status:** Deprecated  
+**替代：** [2026-08-08-p3-backtest-api](2026-08-08-p3-backtest-api.md)（回测首刀；无逐 bar HTTP、无 PAPER）  
+**Related:** [旧计划](../plans/2026-08-01-p3-backtest-paper.md)、[P0 API 全局约定](2026-08-01-p0-engineering-skeleton-api.md)
 
 ## 回测
 
