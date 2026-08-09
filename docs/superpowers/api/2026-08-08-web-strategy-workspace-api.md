@@ -56,7 +56,7 @@
 
 ---
 
-## 回测 Tab（对接 P3）
+## 回测 Tab（对接 P3，含 followLive）
 
 后端契约见 [p3-backtest-api](2026-08-08-p3-backtest-api.md)。前端调用：
 
@@ -69,10 +69,9 @@
 | 权益曲线 | `GET /api/v1/backtests/{publicId}/equity?limit=` |
 | 取消 | `POST /api/v1/backtests/{publicId}/cancel` |
 
-轮询间隔建议 ~2s；终态停止。金额字符串展示。
+轮询间隔建议 ~2s；终态停止。`followLive=true` 且 `RUNNING` 时继续轮询并刷新 `/result`、`/equity`（UI 标「增量中」）。金额字符串展示。创建 body 可含 `followLive`。
 
 ## 与后续阶段边界
 
-- 选股 Tab：**不**调用后端；无路由子路径。
-- 策略代码覆盖保存：待后端提供 update API 后再扩展；本阶段「以此新建」仅再 `POST`。
-- followLive / PAPER：不做。
+- 选股 Tab / 源码保存：见 [strategy-source-update-api](2026-08-09-strategy-source-update-api.md)（`POST .../versions` + P1 instruments）。
+- PAPER：独立 `/paper` 路由（见 p3-paper）。

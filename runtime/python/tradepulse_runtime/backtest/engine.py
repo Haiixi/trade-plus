@@ -1,8 +1,10 @@
-"""Run a single claimed backtest job."""
+"""Run a single claimed backtest job (optional follow-live tail)."""
 
 from __future__ import annotations
 
 import logging
+import os
+import time
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
@@ -15,6 +17,128 @@ logger = logging.getLogger(__name__)
 
 _BARS_WINDOW = 300
 _FLUSH_EVERY = 500
+_LIVE_POLL = float(os.environ.get("FOLLOW_LIVE_POLL_SEC", "2"))
+
+
+def _process_bar(
+    *,
+    source: str,
+    strategy_id: int,
+    instrument_id: str,
+    interval: str,
+    bar: dict[str, Any],
+    state: BacktestState,
+    window: list[dict[str, str]],
+) -> None:
+    slim = {
+        "open_time": bar["open_time"],
+        "open": bar["open"],
+        "high": bar["high"],
+        "low": bar["low"],
+        "close": bar["close"],
+        "volume": bar["volume"],
+    }
+    window.append(slim)
+    if len(window) > _BARS_WINDOW:
+        del window[: len(window) - _BARS_WINDOW]
+
+    ctx = {
+        "bar": slim,
+        "bars": list(window),
+        "instrument_id": instrument_id,
+        "interval": interval,
+        "params": {},
+    }
+    sig = run_on_bar(source, ctx, strategy_id=strategy_id)
+    if sig is not None:
+        state.apply_signal(sig["side"], Decimal(slim["close"]))
+    state.mark(Decimal(slim["close"]))
+
+
+def _follow_live_loop(
+    conn: Any,
+    job: dict[str, Any],
+    *,
+    source: str,
+    state: BacktestState,
+    window: list[dict[str, str]],
+    cursor: datetime,
+    bar_count: int,
+    data_as_of: datetime | None,
+    gaps: list[str] | None,
+    runner_id: str,
+) -> None:
+    job_id = int(job["id"])
+    strategy_id = int(job["strategy_id"])
+    instrument_id = str(job["instrument_id"])
+    interval = str(job["interval"])
+    logger.info(
+        "job %s entering follow-live cursor=%s bars=%s runner=%s",
+        job_id,
+        cursor,
+        bar_count,
+        runner_id,
+    )
+    while True:
+        status = db.heartbeat(conn, job_id)
+        if status == "CANCELLED":
+            logger.info("job %s follow-live cancelled", job_id)
+            return
+        if status != "RUNNING":
+            return
+
+        bars = db.load_bars_after(conn, instrument_id, interval, cursor, limit=50)
+        if not bars:
+            time.sleep(_LIVE_POLL)
+            continue
+
+        batch: list[tuple[datetime, Decimal]] = []
+        try:
+            for bar in bars:
+                status = db.heartbeat(conn, job_id)
+                if status == "CANCELLED":
+                    return
+                _process_bar(
+                    source=source,
+                    strategy_id=strategy_id,
+                    instrument_id=instrument_id,
+                    interval=interval,
+                    bar=bar,
+                    state=state,
+                    window=window,
+                )
+                ts = bar["_open_time"]
+                batch.append((ts, state.equity))
+                cursor = ts
+                bar_count += 1
+                as_of = bar.get("_as_of")
+                if isinstance(as_of, datetime):
+                    if data_as_of is None or as_of > data_as_of:
+                        data_as_of = as_of
+        except Exception as exc:  # noqa: BLE001
+            db.fail_job(conn, job_id, f"on_bar failed: {exc}")
+            return
+
+        if batch:
+            db.insert_equity_batch(conn, job_id, batch)
+        db.upsert_result(
+            conn,
+            job_id,
+            equity=state.equity,
+            pnl=state.pnl,
+            max_drawdown=state.max_drawdown,
+            trade_count=state.trade_count,
+            gaps=gaps,
+        )
+        status = db.advance_cursor(
+            conn,
+            job_id,
+            cursor_time=cursor,
+            bar_count=bar_count,
+            data_as_of=data_as_of,
+        )
+        if status == "CANCELLED":
+            return
 
 
 def run_job(conn: Any, job: dict[str, Any], *, runner_id: str) -> None:
@@ -25,6 +149,7 @@ def run_job(conn: Any, job: dict[str, Any], *, runner_id: str) -> None:
     start = job["start_time"]
     end = job["end_time"]
     allow_gaps = bool(job["allow_gaps"])
+    follow_live = bool(job.get("follow_live"))
     initial_cash = Decimal(str(job["initial_cash"]))
 
     status = db.heartbeat(conn, job_id)
@@ -46,6 +171,7 @@ def run_job(conn: Any, job: dict[str, Any], *, runner_id: str) -> None:
     buffer: list[tuple[datetime, Decimal]] = []
     data_as_of: datetime | None = None
     window: list[dict[str, str]] = []
+    cursor: datetime | None = None
 
     for i, bar in enumerate(bars):
         if i % 50 == 0:
@@ -54,36 +180,22 @@ def run_job(conn: Any, job: dict[str, Any], *, runner_id: str) -> None:
                 logger.info("job %s cancelled mid-run", job_id)
                 return
 
-        slim = {
-            "open_time": bar["open_time"],
-            "open": bar["open"],
-            "high": bar["high"],
-            "low": bar["low"],
-            "close": bar["close"],
-            "volume": bar["volume"],
-        }
-        window.append(slim)
-        if len(window) > _BARS_WINDOW:
-            window = window[-_BARS_WINDOW:]
-
-        ctx = {
-            "bar": slim,
-            "bars": list(window),
-            "instrument_id": instrument_id,
-            "interval": interval,
-            "params": {},
-        }
         try:
-            sig = run_on_bar(source, ctx, strategy_id=strategy_id)
-        except Exception as exc:  # noqa: BLE001 — fail job with message
+            _process_bar(
+                source=source,
+                strategy_id=strategy_id,
+                instrument_id=instrument_id,
+                interval=interval,
+                bar=bar,
+                state=state,
+                window=window,
+            )
+        except Exception as exc:  # noqa: BLE001
             db.fail_job(conn, job_id, f"on_bar failed: {exc}")
             return
 
-        if sig is not None:
-            state.apply_signal(sig["side"], Decimal(slim["close"]))
-        state.mark(Decimal(slim["close"]))
-
         ts = bar["_open_time"]
+        cursor = ts
         buffer.append((ts, state.equity))
         as_of = bar.get("_as_of")
         if isinstance(as_of, datetime):
@@ -97,6 +209,7 @@ def run_job(conn: Any, job: dict[str, Any], *, runner_id: str) -> None:
     if buffer:
         db.insert_equity_batch(conn, job_id, buffer)
 
+    gaps_out = gaps if allow_gaps and gaps else None
     db.upsert_result(
         conn,
         job_id,
@@ -104,8 +217,34 @@ def run_job(conn: Any, job: dict[str, Any], *, runner_id: str) -> None:
         pnl=state.pnl,
         max_drawdown=state.max_drawdown,
         trade_count=state.trade_count,
-        gaps=gaps if allow_gaps and gaps else None,
+        gaps=gaps_out,
     )
+
+    if follow_live:
+        if cursor is None:
+            # no historical bars — wait for first bar after end
+            cursor = end if isinstance(end, datetime) else start
+        db.park_follow_live(
+            conn,
+            job_id,
+            bar_count=len(bars),
+            data_as_of=data_as_of,
+            cursor_time=cursor,
+        )
+        _follow_live_loop(
+            conn,
+            job,
+            source=source,
+            state=state,
+            window=window,
+            cursor=cursor,
+            bar_count=len(bars),
+            data_as_of=data_as_of,
+            gaps=gaps_out,
+            runner_id=runner_id,
+        )
+        return
+
     db.succeed_job(conn, job_id, bar_count=len(bars), data_as_of=data_as_of)
     logger.info(
         "job %s SUCCEEDED bars=%s equity=%s trades=%s runner=%s",

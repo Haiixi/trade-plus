@@ -104,6 +104,7 @@ public class BacktestService {
 
         BigDecimal cash = parseCash(request.initialCash());
         boolean allowGaps = Boolean.TRUE.equals(request.allowGaps());
+        boolean followLive = Boolean.TRUE.equals(request.followLive());
         Instant now = Instant.now();
         String paramsHash =
                 computeParamsHash(
@@ -112,7 +113,8 @@ public class BacktestService {
                         request.startTime(),
                         request.endTime(),
                         cash,
-                        allowGaps);
+                        allowGaps,
+                        followLive);
 
         BacktestJob job =
                 new BacktestJob(
@@ -125,7 +127,7 @@ public class BacktestService {
                         request.endTime(),
                         cash,
                         allowGaps,
-                        false,
+                        followLive,
                         STATUS_PENDING,
                         paramsHash,
                         now,
@@ -267,6 +269,7 @@ public class BacktestService {
                 job.getEndTime(),
                 decimalString(job.getInitialCash()),
                 job.isAllowGaps(),
+                job.isFollowLive(),
                 job.getStatus(),
                 job.getParamsHash(),
                 job.getDataAsOf(),
@@ -318,7 +321,8 @@ public class BacktestService {
             Instant start,
             Instant end,
             BigDecimal cash,
-            boolean allowGaps) {
+            boolean allowGaps,
+            boolean followLive) {
         String canonical =
                 versionId
                         + "|"
@@ -330,7 +334,9 @@ public class BacktestService {
                         + "|"
                         + cash.toPlainString()
                         + "|"
-                        + allowGaps;
+                        + allowGaps
+                        + "|"
+                        + followLive;
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] hash = digest.digest(canonical.getBytes(StandardCharsets.UTF_8));

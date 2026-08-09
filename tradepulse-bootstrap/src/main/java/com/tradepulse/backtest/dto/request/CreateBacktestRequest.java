@@ -9,4 +9,5 @@ public record CreateBacktestRequest(
         @NotNull Instant startTime,
         @NotNull Instant endTime,
         String initialCash,
-        Boolean allowGaps) {}
+        Boolean allowGaps,
+        Boolean followLive) {}

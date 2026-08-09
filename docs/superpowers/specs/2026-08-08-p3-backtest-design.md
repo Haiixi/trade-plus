@@ -1,11 +1,11 @@
-# TradePulse P3：回测（首刀）设计
+# TradePulse P3：回测设计
 
-**Status:** Approved（对话确认 2026-08-08）  
+**Status:** Approved（对话确认 2026-08-08；followLive 增量 2026-08-09）  
 **Date:** 2026-08-08  
 **Related:** [p2-strategy-signals-design](2026-08-05-p2-strategy-signals-design.md)、[p1-marketdata-watchlist-design](2026-08-02-p1-marketdata-watchlist-design.md)、[web-strategy-workspace-design](2026-08-08-web-strategy-workspace-design.md)  
 **API：** [2026-08-08-p3-backtest-api](../api/2026-08-08-p3-backtest-api.md)  
 **Plan：** [2026-08-08-p3-backtest](../plans/2026-08-08-p3-backtest.md)  
-**Supersedes（本刀范围）：** [2026-08-05-p3-backtest-paper-design](2026-08-05-p3-backtest-paper-design.md) 中的回测部分；PAPER / execution engine **不在本刀**，另开阶段。  
+**Supersedes（回测范围）：** [2026-08-05-p3-backtest-paper-design](2026-08-05-p3-backtest-paper-design.md) 中的回测部分；PAPER 见 [p3-paper-design](2026-08-09-p3-paper-design.md)。  
 **旧文档：** [2026-08-01-p3-backtest-paper-api](../api/2026-08-01-p3-backtest-paper-api.md)、[旧计划](../plans/2026-08-01-p3-backtest-paper.md) — 架构过时（逐 bar HTTP），勿再实现。
 
 ---
@@ -13,16 +13,16 @@
 ## 1. Goals
 
 - 用户对**自己的**策略发起区间回测：区间、初始资金、缺数策略；worker 完成计算并写回绩效与权益曲线。
+- 可选 `followLive`：历史回放后驻留 `RUNNING`，随本地库新 bar 增量刷新结果/权益；取消复用 `POST .../cancel`。
 - 回测**只读本地 `candles`**，引擎无交易所客户端、设计上无出网。
 - Java 只做任务创建/查询/取消与结果只读；**不实现回测计算**。
-- Worker 池：`SKIP LOCKED` 认领，可多实例、可换机；心跳超时重算。
+- Worker 池：`SKIP LOCKED` 认领，可多实例、可换机；心跳超时重算（含 followLive 全量重算 MVP）。
 
 ## 2. Non-goals（本刀）
 
-- PAPER / LIVE、execution engine、账户/订单/成交表
-- `followLive` 增量驻留刷新（表字段可预留，API 不暴露）
-- 回测前端（策略工作区「回测」Tab 继续占位）
-- 多标的/组合、参数寻优、手续费/滑点配置、A 股 T+1/涨跌停、断点续算
+- PAPER / LIVE 成交路径（另阶段）
+- 断点续算（超时 reclaim → PENDING 全量重算即可）
+- 多标的/组合、参数寻优、手续费/滑点配置、A 股 T+1/涨跌停
 - 旧方案 Java→Python 逐 bar `POST /v1/backtest/on-bar`
 
 ---
@@ -43,6 +43,7 @@ Python backtest worker（可多实例）
   · SELECT candles / strategies / strategy_versions
   · 批量回放 on_bar + BacktestState
   · 写 results / equity_points；更新 job 状态
+  · followLive：回放后 park RUNNING + 轮询 open_time > cursor
 ```
 
 两条链路分离：
@@ -104,7 +105,7 @@ CREATE TABLE backtest_jobs (
     end_time        TIMESTAMPTZ  NOT NULL,
     initial_cash    NUMERIC(36,18) NOT NULL DEFAULT 10000,
     allow_gaps      BOOLEAN      NOT NULL DEFAULT FALSE,
-    follow_live     BOOLEAN      NOT NULL DEFAULT FALSE,  -- 预留；本刀恒 false
+    follow_live     BOOLEAN      NOT NULL DEFAULT FALSE,
     status          VARCHAR(32)  NOT NULL DEFAULT 'PENDING',
     params_hash     VARCHAR(64)  NOT NULL,
     data_as_of      TIMESTAMPTZ,
@@ -204,8 +205,9 @@ loop:
 - [x] 创建 → worker 认领 → result/equity 可见；`dataAsOf`/`barCount` 合理
 - [ ] 严格缺数 FAILED；宽松含 `gaps`（单测 coverage；端到端未单独造洞）
 - [x] cancel 生效（API 测）；心跳超时可重跑完成（代码已实现，未压测）
-- [x] 无 PAPER API；前端回测 Tab 仍禁用
+- [x] PAPER 另阶段；策略工作区回测 Tab 已接 API
 - [x] smoke 脚本（login → create backtest → in-process worker → result）通过
+- [x] followLive：创建 → 回放后 RUNNING 驻留 → 新 bar 增量 → cancel 退出（smoke 2026-08-09）
 
 ---
 
@@ -213,13 +215,13 @@ loop:
 
 | 项 | 决定 |
 | --- | --- |
-| 范围 | 仅回测；PAPER 另阶段 |
+| 范围 | 回测 + followLive；PAPER 另阶段 |
 | 数据源 | 仅本地 candles；无出网行情 |
 | 驱动 | 拉模式批量 SELECT；废除逐 bar HTTP |
 | 调度 | PG + SKIP LOCKED；心跳 60s |
 | 缺数 | 默认严格；`allowGaps` 宽松 |
-| followLive | 本刀不做（列预留） |
-| 前端 | 不做；API + smoke |
+| followLive | API 暴露；worker 扩展；取消复用 cancel；UI 勾选 + 增量轮询 |
+| 前端 | 策略工作区回测 Tab |
 | 迁移 | **V8**（非 V7） |
 | 成交 | 收盘价全仓翻转；fee=0 |
 | 策略绑定 | instrument/interval 来自策略 |

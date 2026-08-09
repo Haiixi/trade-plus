@@ -203,6 +203,92 @@ def succeed_job(
         conn.commit()
 
 
+def park_follow_live(
+    conn: psycopg.Connection,
+    job_id: int,
+    *,
+    bar_count: int,
+    data_as_of: datetime | None,
+    cursor_time: datetime | None,
+) -> None:
+    """Keep RUNNING after historical replay for incremental follow-live."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE backtest_jobs
+            SET status = 'RUNNING',
+                bar_count = %s,
+                data_as_of = %s,
+                cursor_time = %s,
+                heartbeat_at = NOW(),
+                updated_at = NOW(),
+                error_message = NULL
+            WHERE id = %s AND status = 'RUNNING'
+            """,
+            (bar_count, data_as_of, cursor_time, job_id),
+        )
+        conn.commit()
+
+
+def advance_cursor(
+    conn: psycopg.Connection,
+    job_id: int,
+    *,
+    cursor_time: datetime,
+    bar_count: int,
+    data_as_of: datetime | None,
+) -> str | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE backtest_jobs
+            SET cursor_time = %s,
+                bar_count = %s,
+                data_as_of = COALESCE(%s, data_as_of),
+                heartbeat_at = NOW(),
+                updated_at = NOW()
+            WHERE id = %s
+            RETURNING status
+            """,
+            (cursor_time, bar_count, data_as_of, job_id),
+        )
+        row = cur.fetchone()
+        conn.commit()
+        return row["status"] if row else None
+
+
+def load_bars_after(
+    conn: psycopg.Connection,
+    instrument_id: str,
+    interval: str,
+    after: datetime,
+    *,
+    limit: int = 50,
+) -> list[dict[str, Any]]:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT DISTINCT ON (open_time)
+                   open_time, open, high, low, close, volume, as_of
+            FROM candles
+            WHERE instrument_id = %s
+              AND interval = %s
+              AND open_time > %s
+            ORDER BY open_time ASC, as_of DESC
+            LIMIT %s
+            """,
+            (instrument_id, interval, after, limit),
+        )
+        rows = list(cur.fetchall())
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        bar = _bar_from_row(row)
+        bar["_as_of"] = row["as_of"]
+        bar["_open_time"] = row["open_time"]
+        out.append(bar)
+    return out
+
+
 def clear_equity_points(conn: psycopg.Connection, job_id: int) -> None:
     with conn.cursor() as cur:
         cur.execute("DELETE FROM backtest_equity_points WHERE job_id = %s", (job_id,))

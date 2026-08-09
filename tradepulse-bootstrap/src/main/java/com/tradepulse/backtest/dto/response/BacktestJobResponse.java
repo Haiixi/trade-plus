@@ -12,6 +12,7 @@ public record BacktestJobResponse(
         Instant endTime,
         String initialCash,
         boolean allowGaps,
+        boolean followLive,
         String status,
         String paramsHash,
         Instant dataAsOf,

@@ -41,6 +41,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
   const [endLocal, setEndLocal] = useState(defaults.end);
   const [initialCash, setInitialCash] = useState('10000');
   const [allowGaps, setAllowGaps] = useState(false);
+  const [followLive, setFollowLive] = useState(false);
   const [job, setJob] = useState<BacktestJob | null>(null);
   const [history, setHistory] = useState<BacktestJob[]>([]);
   const [result, setResult] = useState<BacktestResult | null>(null);
@@ -67,28 +68,30 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
     void loadHistory();
   }, [loadHistory]);
 
-  const loadOutcome = useCallback(async (publicId: string, status: string) => {
-    if (status === 'SUCCEEDED') {
-      try {
-        const [res, pts] = await Promise.all([
-          fetchBacktestResult(publicId),
-          fetchBacktestEquity(publicId),
-        ]);
-        setResult(res);
-        setEquity(pts);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) {
-          setResult(null);
-          setEquity([]);
-        } else if (err instanceof ApiError) {
-          setError(`${err.code}: ${err.message}`);
+  const loadOutcome = useCallback(
+    async (publicId: string, status: string, live?: boolean) => {
+      if (status === 'SUCCEEDED' || (status === 'RUNNING' && live)) {
+        try {
+          const [res, pts] = await Promise.all([
+            fetchBacktestResult(publicId),
+            fetchBacktestEquity(publicId),
+          ]);
+          setResult(res);
+          setEquity(pts);
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 404) {
+            // historical still replaying
+          } else if (err instanceof ApiError) {
+            setError(`${err.code}: ${err.message}`);
+          }
         }
+      } else if (status !== 'RUNNING') {
+        setResult(null);
+        setEquity([]);
       }
-    } else {
-      setResult(null);
-      setEquity([]);
-    }
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!job || TERMINAL.has(job.status)) return;
@@ -99,8 +102,10 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
         if (cancelled) return;
         setJob(next);
         if (TERMINAL.has(next.status)) {
-          await loadOutcome(next.publicId, next.status);
+          await loadOutcome(next.publicId, next.status, next.followLive);
           void loadHistory();
+        } else if (next.status === 'RUNNING' && next.followLive) {
+          await loadOutcome(next.publicId, next.status, true);
         }
       } catch (err) {
         if (cancelled) return;
@@ -119,8 +124,8 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
     setJob(j);
     setResult(null);
     setEquity([]);
-    if (TERMINAL.has(j.status)) {
-      await loadOutcome(j.publicId, j.status);
+    if (TERMINAL.has(j.status) || (j.status === 'RUNNING' && j.followLive)) {
+      await loadOutcome(j.publicId, j.status, j.followLive);
     }
   }
 
@@ -139,6 +144,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
         endTime: localInputToIso(endLocal),
         initialCash: initialCash.trim() || '10000',
         allowGaps,
+        followLive,
       });
       setJob(created);
       setResult(null);
@@ -227,6 +233,16 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
             allowGaps（缺 bar 跳过）
           </label>
         </div>
+        <div className="field" style={{ display: 'flex', alignItems: 'end' }}>
+          <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input
+              type="checkbox"
+              checked={followLive}
+              onChange={(e) => setFollowLive(e.target.checked)}
+            />
+            followLive（历史回放后增量跟踪）
+          </label>
+        </div>
         <div className="toolbar" style={{ gridColumn: '1 / -1' }}>
           <button type="submit" className="btn btn-primary" disabled={pending || !canRun}>
             {pending ? '提交中…' : '运行回测'}
@@ -273,7 +289,14 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
           <div className="snapshot-list">
             <div className="snapshot-row">
               <span>status</span>
-              <span className="badge">{job.status}</span>
+              <span className="badge">
+                {job.status}
+                {job.status === 'RUNNING' && job.followLive ? ' · 增量中' : ''}
+              </span>
+            </div>
+            <div className="snapshot-row">
+              <span>followLive</span>
+              <span>{job.followLive ? 'yes' : 'no'}</span>
             </div>
             <div className="snapshot-row">
               <span>publicId</span>

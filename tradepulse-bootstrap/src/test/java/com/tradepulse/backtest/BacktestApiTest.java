@@ -84,7 +84,31 @@ class BacktestApiTest {
                 .andExpect(jsonPath("$.instrumentId").value(INSTRUMENT_ID))
                 .andExpect(jsonPath("$.interval").value("1d"))
                 .andExpect(jsonPath("$.strategyPublicId").value(strategyId))
+                .andExpect(jsonPath("$.followLive").value(false))
                 .andExpect(jsonPath("$.paramsHash").isNotEmpty());
+    }
+
+    @Test
+    void create_followLive_returnsPendingWithFlag() throws Exception {
+        String token = loginAccessToken();
+        String strategyId =
+                createActiveStrategy(token, "bt-live-" + UUID.randomUUID().toString().substring(0, 8));
+
+        mockMvc.perform(
+                        post("/api/v1/backtests")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"strategyPublicId":"%s",
+                                         "startTime":"2025-01-01T00:00:00Z",
+                                         "endTime":"2025-01-10T00:00:00Z",
+                                         "followLive":true}
+                                        """
+                                                .formatted(strategyId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.followLive").value(true));
     }
 
     @Test

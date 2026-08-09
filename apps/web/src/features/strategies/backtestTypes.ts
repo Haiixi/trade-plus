@@ -14,6 +14,7 @@ export type BacktestJob = {
   endTime: string;
   initialCash: string;
   allowGaps: boolean;
+  followLive: boolean;
   status: BacktestStatus;
   paramsHash: string;
   dataAsOf: string | null;
@@ -29,6 +30,7 @@ export type CreateBacktestBody = {
   endTime: string;
   initialCash?: string;
   allowGaps?: boolean;
+  followLive?: boolean;
 };
 
 export type BacktestResult = {

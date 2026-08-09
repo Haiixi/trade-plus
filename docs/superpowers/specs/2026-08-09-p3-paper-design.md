@@ -19,7 +19,7 @@
 
 - 信号驱动下单、`strategies.execution_json`
 - LIVE、密钥、交易所客户端
-- followLive、策略源码 update、选股
+- 策略源码 update / 选股（见 [strategy-source-update-design](2026-08-09-strategy-source-update-design.md)）
 - 手续费/滑点/T+1/涨跌停（仅 CN_STOCK 100 股整数倍）
 
 ---
