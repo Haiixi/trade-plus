@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.strategy.dto.request.CreateStrategyRequest;
+import com.tradepulse.strategy.dto.request.CreateStrategyVersionRequest;
 import com.tradepulse.strategy.dto.response.SignalListResponse;
 import com.tradepulse.strategy.dto.response.StrategyDetailResponse;
 import com.tradepulse.strategy.dto.response.StrategyListResponse;
@@ -58,6 +59,15 @@ public class StrategyController {
     public ResponseEntity<StrategyDetailResponse> resume(
             @AuthenticationPrincipal AuthUserPrincipal principal, @PathVariable String publicId) {
         return ResponseEntity.ok(strategyService.resume(principal, publicId));
+    }
+
+    @PostMapping("/{publicId}/versions")
+    public ResponseEntity<StrategyDetailResponse> addVersion(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String publicId,
+            @Valid @RequestBody CreateStrategyVersionRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(strategyService.addVersion(principal, publicId, request));
     }
 
     @GetMapping("/{publicId}/signals")
