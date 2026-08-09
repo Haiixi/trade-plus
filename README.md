@@ -183,7 +183,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
   ```
 
   若 `runtime_sandbox` 角色不存在：冒烟用 app DSN，**隔离权限断言 SKIPPED**（待 DBA 执行上表 SQL）。
-- 验收勾选见 [P2 design §8.2](docs/superpowers/specs/2026-08-05-p2-strategy-signals-design.md)
+- 验收勾选见 [P2 design §8.2](docs/superpowers/specs/2026-08-05-p2-strategy-signals-design.md)；`POST .../versions` 见 [strategy-source-update design §6](docs/superpowers/specs/2026-08-09-strategy-source-update-design.md)（MockMvc 覆盖，未扩 smoke）
 
 ### P3 回测（首刀）
 
@@ -241,6 +241,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [Web Shell 设计](docs/superpowers/specs/2026-08-01-web-shell-design.md)（已确认）
 - [P1 行情/分类/自选设计](docs/superpowers/specs/2026-08-02-p1-marketdata-watchlist-design.md)（已确认）
 - [P2 策略/信号设计](docs/superpowers/specs/2026-08-05-p2-strategy-signals-design.md)（已确认）
+- [策略源码版本更新 + 选股设计](docs/superpowers/specs/2026-08-09-strategy-source-update-design.md)（已确认）
 - [Web 策略工作区设计](docs/superpowers/specs/2026-08-08-web-strategy-workspace-design.md)（已确认）
 - [P3 回测（首刀）设计](docs/superpowers/specs/2026-08-08-p3-backtest-design.md)（已确认）
 - [P3.5 PAPER 设计](docs/superpowers/specs/2026-08-09-p3-paper-design.md)（已确认）
@@ -252,6 +253,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [Web Shell API](docs/superpowers/api/2026-08-01-web-shell-api.md)
 - [P1 Marketdata/Watchlist API](docs/superpowers/api/2026-08-03-p1-marketdata-watchlist-api.md)
 - [P2 Strategy/Signals API](docs/superpowers/api/2026-08-01-p2-strategy-signals-api.md)
+- [策略源码版本更新 API](docs/superpowers/api/2026-08-09-strategy-source-update-api.md)（P2 增量）
 - [Web 策略工作区 API](docs/superpowers/api/2026-08-08-web-strategy-workspace-api.md)
 - [P3 Backtest API](docs/superpowers/api/2026-08-08-p3-backtest-api.md)
 - [P3.5 PAPER API](docs/superpowers/api/2026-08-09-p3-paper-api.md)
@@ -264,6 +266,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [Web Shell](docs/superpowers/plans/2026-08-01-web-shell.md)
 - [P1 行情/分类/自选](docs/superpowers/plans/2026-08-03-p1-marketdata-watchlist.md)
 - [P2 策略/信号](docs/superpowers/plans/2026-08-07-p2-strategy-signals.md)
+- [策略源码版本更新 + 选股](docs/superpowers/plans/2026-08-09-strategy-source-update.md)
 - [Web 策略工作区](docs/superpowers/plans/2026-08-08-web-strategy-workspace.md)
 - [P3 回测（首刀）](docs/superpowers/plans/2026-08-08-p3-backtest.md)
 - [P3.5 PAPER](docs/superpowers/plans/2026-08-09-p3-paper.md)
