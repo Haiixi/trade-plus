@@ -17,6 +17,16 @@ export async function createStrategy(body: CreateStrategyBody): Promise<Strategy
   });
 }
 
+export async function createStrategyVersion(
+  publicId: string,
+  sourceText: string,
+): Promise<StrategyDetail> {
+  return apiFetch(`/api/v1/strategies/${encodeURIComponent(publicId)}/versions`, {
+    method: 'POST',
+    body: JSON.stringify({ sourceText }),
+  });
+}
+
 export async function pauseStrategy(publicId: string): Promise<StrategyDetail> {
   return apiFetch(`/api/v1/strategies/${encodeURIComponent(publicId)}/pause`, {
     method: 'POST',

@@ -4,13 +4,16 @@ import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
 import {
   createStrategy,
+  createStrategyVersion,
   fetchSignals,
   fetchStrategies,
   fetchStrategy,
   pauseStrategy,
   resumeStrategy,
 } from '../api';
+import type { Instrument } from '../../markets/types';
 import { BacktestPanel } from '../components/BacktestPanel';
+import { ScreeningPanel } from '../components/ScreeningPanel';
 import { StrategyEditor } from '../components/StrategyEditor';
 import { SAMPLE_ON_BAR_SOURCE } from '../sampleSource';
 import type {
@@ -74,6 +77,8 @@ export function StrategiesPage() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [loadingSignals, setLoadingSignals] = useState(false);
   const [pending, setPending] = useState(false);
+  const [draftSource, setDraftSource] = useState('');
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const selected = useMemo(
     () => items.find((s) => s.publicId === selectedId) ?? null,
@@ -163,6 +168,16 @@ export function StrategiesPage() {
     };
   }, [selectedId, tab, mode]);
 
+  useEffect(() => {
+    if (mode !== 'browse' || !selectedId || tab !== 'code') return;
+    setSaveError(null);
+  }, [selectedId, tab, mode]);
+
+  useEffect(() => {
+    if (mode !== 'browse' || !selectedId || tab !== 'code' || !detail) return;
+    setDraftSource(detail.latestVersion?.sourceText ?? '');
+  }, [selectedId, tab, detail?.latestVersion?.sourceText, mode]);
+
   function selectStrategy(id: string) {
     creatingRef.current = false;
     setMode('browse');
@@ -191,6 +206,15 @@ export function StrategiesPage() {
       sourceText: from?.latestVersion?.sourceText ?? SAMPLE_ON_BAR_SOURCE,
     });
     navigate('/strategies', { replace: true });
+  }
+
+  function onPickInstrument(inst: Instrument) {
+    startCreate();
+    setForm((f) => ({
+      ...f,
+      instrumentId: inst.instrumentId,
+      assetClass: inst.assetClass,
+    }));
   }
 
   async function onCreate(e: FormEvent) {
@@ -269,7 +293,34 @@ export function StrategiesPage() {
     }
   }
 
-  const sourceText = detail?.latestVersion?.sourceText ?? '';
+  async function onSaveSource() {
+    if (!selectedId) return;
+    setSaveError(null);
+    if (!draftSource.trim()) {
+      setSaveError('请输入策略源码');
+      return;
+    }
+    setPending(true);
+    try {
+      const updated = await createStrategyVersion(selectedId, draftSource);
+      setDetail(updated);
+      setDraftSource(updated.latestVersion?.sourceText ?? draftSource);
+      await loadList();
+      if (updated.status === 'ERROR') {
+        setSaveError(
+          updated.lastError ||
+            updated.latestVersion?.transpileError ||
+            '保存后策略处于 ERROR',
+        );
+      }
+    } catch (err) {
+      if (err instanceof ApiError) setSaveError(`${err.code}: ${err.message}`);
+      else setSaveError('保存失败');
+    } finally {
+      setPending(false);
+    }
+  }
+
   const status = detail?.status ?? selected?.status;
 
   return (
@@ -280,7 +331,7 @@ export function StrategiesPage() {
             <div className="eyebrow">策略实验室</div>
             <h1 className="page-title">策略工作区</h1>
             <p className="page-subtitle">
-              对接 P2：创建 PYTHON 策略、暂停/恢复、信号只读。已存源码只读；覆盖保存待后端 update。
+              对接 P2：创建 PYTHON 策略、编辑保存源码、暂停/恢复、信号只读。
             </p>
           </div>
           <div className="page-actions">
@@ -495,29 +546,21 @@ export function StrategiesPage() {
                       ['backtest', '回测'],
                       ['screening', '选股'],
                     ] as const
-                  ).map(([key, label]) => {
-                    const disabled = key === 'screening';
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        role="tab"
-                        className={`workspace-tab${tab === key ? ' is-active' : ''}`}
-                        disabled={disabled}
-                        title={key === 'screening' ? '后续阶段' : undefined}
-                        aria-selected={tab === key}
-                        onClick={() => {
-                          if (!disabled) {
-                            setTab(key);
-                            setActionError(null);
-                          }
-                        }}
-                      >
-                        {label}
-                        {disabled ? ' · 后续' : ''}
-                      </button>
-                    );
-                  })}
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="tab"
+                      className={`workspace-tab${tab === key ? ' is-active' : ''}`}
+                      aria-selected={tab === key}
+                      onClick={() => {
+                        setTab(key);
+                        setActionError(null);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
 
                 {actionError && (
@@ -601,20 +644,35 @@ export function StrategiesPage() {
                 {tab === 'code' && (
                   <div className="tab-panel is-active">
                     <div className="toolbar" style={{ marginBottom: 12 }}>
-                      <span className="small muted">已保存策略只读（P2 无 update API）</span>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        disabled={pending || !detail}
+                        onClick={() => void onSaveSource()}
+                      >
+                        {pending ? '保存中…' : '保存'}
+                      </button>
                       <button
                         type="button"
                         className="btn btn-sm"
-                        disabled={!detail}
+                        disabled={pending || !detail}
                         onClick={() => startCreate(detail)}
                       >
                         以此新建
                       </button>
                     </div>
+                    {saveError && (
+                      <p className="muted" role="alert" style={{ marginBottom: 12 }}>
+                        {saveError}
+                      </p>
+                    )}
                     {loadingDetail ? (
                       <p className="muted">加载中…</p>
                     ) : (
-                      <StrategyEditor value={sourceText || '# 无源码'} readOnly />
+                      <StrategyEditor
+                        value={draftSource || '# 无源码'}
+                        onChange={setDraftSource}
+                      />
                     )}
                   </div>
                 )}
@@ -667,6 +725,8 @@ export function StrategiesPage() {
                     )}
                   </>
                 )}
+
+                {tab === 'screening' && <ScreeningPanel onPick={onPickInstrument} />}
               </>
             )}
           </section>

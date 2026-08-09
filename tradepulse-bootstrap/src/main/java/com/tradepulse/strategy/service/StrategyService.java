@@ -20,6 +20,7 @@ import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.domain.StrategyVersion;
 import com.tradepulse.strategy.dto.request.CreateStrategyRequest;
+import com.tradepulse.strategy.dto.request.CreateStrategyVersionRequest;
 import com.tradepulse.strategy.dto.response.SignalListResponse;
 import com.tradepulse.strategy.dto.response.SignalResponse;
 import com.tradepulse.strategy.dto.response.StrategyDetailResponse;
@@ -227,6 +228,63 @@ public class StrategyService {
         strategyRepository.save(strategy);
         strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
         return StrategyDetailResponse.from(strategy, latest);
+    }
+
+    @Transactional
+    public StrategyDetailResponse addVersion(
+            AuthUserPrincipal principal, String publicId, CreateStrategyVersionRequest request) {
+        Strategy strategy = requireAccessibleStrategy(principal.getUserId(), publicId);
+        StrategyVersion latest = requireLatestVersion(strategy.getId());
+        String dialect = latest.getDialect();
+        String source = request.sourceText();
+
+        String transpileStatus;
+        String transpileError;
+        String nextStatus = strategy.getStatus();
+        String lastError = strategy.getLastError();
+        int errorCount = strategy.getErrorCount();
+
+        if (DIALECT_PYTHON.equalsIgnoreCase(dialect)) {
+            Optional<String> syntaxError = pythonSyntaxValidator.validate(source);
+            if (syntaxError.isEmpty()) {
+                transpileStatus = TRANSPILE_OK;
+                transpileError = null;
+                lastError = null;
+                if (STATUS_ERROR.equals(strategy.getStatus())) {
+                    nextStatus = STATUS_ACTIVE;
+                    errorCount = 0;
+                }
+            } else {
+                transpileStatus = TRANSPILE_FAILED;
+                transpileError = syntaxError.get();
+                nextStatus = STATUS_ERROR;
+                lastError = syntaxError.get();
+            }
+        } else {
+            transpileStatus = TRANSPILE_FAILED;
+            transpileError = dialect + " not implemented";
+            nextStatus = STATUS_ERROR;
+            lastError = transpileError;
+        }
+
+        Instant now = Instant.now();
+        StrategyVersion version =
+                new StrategyVersion(
+                        strategy,
+                        latest.getVersionNo() + 1,
+                        dialect,
+                        source,
+                        transpileStatus,
+                        transpileError,
+                        now);
+        strategyVersionRepository.save(version);
+        strategy.setStatus(nextStatus);
+        strategy.setLastError(lastError);
+        strategy.setErrorCount(errorCount);
+        strategy.setUpdatedAt(now);
+        strategyRepository.save(strategy);
+        strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
+        return StrategyDetailResponse.from(strategy, version);
     }
 
     @Transactional(readOnly = true)

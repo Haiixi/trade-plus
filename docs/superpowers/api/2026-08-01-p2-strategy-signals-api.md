@@ -18,6 +18,7 @@
 | GET | `/api/v1/strategies/{publicId}` | Access | — | **200** StrategyDetail；他人 → **403** `FORBIDDEN` |
 | POST | `/api/v1/strategies/{publicId}/pause` | Access | — | **200** 更新后详情；非 ACTIVE → **409** |
 | POST | `/api/v1/strategies/{publicId}/resume` | Access | — | **200** 更新后详情；`errorCount` 清零；非 PAUSED/ERROR → **409** |
+| POST | `/api/v1/strategies/{publicId}/versions` | Access | Body 仅 `sourceText` | **201** StrategyDetail；详见 [strategy-source-update-api](2026-08-09-strategy-source-update-api.md) |
 
 ### POST `/api/v1/strategies` body
 
