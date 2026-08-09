@@ -56,7 +56,23 @@
 
 ---
 
+## 回测 Tab（对接 P3）
+
+后端契约见 [p3-backtest-api](2026-08-08-p3-backtest-api.md)。前端调用：
+
+| 场景 | 后端 |
+| --- | --- |
+| 创建 | `POST /api/v1/backtests` |
+| 列表（按策略过滤客户端侧） | `GET /api/v1/backtests` |
+| 详情/轮询 | `GET /api/v1/backtests/{publicId}` |
+| 结果 | `GET /api/v1/backtests/{publicId}/result` |
+| 权益曲线 | `GET /api/v1/backtests/{publicId}/equity?limit=` |
+| 取消 | `POST /api/v1/backtests/{publicId}/cancel` |
+
+轮询间隔建议 ~2s；终态停止。金额字符串展示。
+
 ## 与后续阶段边界
 
-- 回测 / 选股 Tab：**不**调用后端；无路由子路径。
+- 选股 Tab：**不**调用后端；无路由子路径。
 - 策略代码覆盖保存：待后端提供 update API 后再扩展；本阶段「以此新建」仅再 `POST`。
+- followLive / PAPER：不做。

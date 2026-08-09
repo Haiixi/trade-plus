@@ -20,9 +20,9 @@
 ## 2. Non-goals
 
 - 策略版本更新 API / 「保存覆盖」（P2 无 update；本阶段另存 = 再创建）
-- 回测、选股、内置策略市场、策略分享
+- 选股、内置策略市场、策略分享、followLive
 - 前端本地跑 `on_bar` 或本地算指标
-- P3 PAPER/回测页面（Tab 仅占位）
+- PAPER / 独立回测路由页
 
 ---
 
@@ -70,7 +70,7 @@
 | 说明 | 展示元数据、`latestVersion` 摘要、`lastError`；**暂停**（ACTIVE→PAUSED）、**恢复**（PAUSED/ERROR→ACTIVE，且仅 PYTHON+OK 可成功） |
 | 代码 | 编辑器展示 `sourceText`。**已保存策略：只读**（P2 无 update）；提供「以此新建」复制到新建表单。新建模式可编辑 |
 | 信号 | 表格：`barTime`、`side`、`strength`、payload.reason；调用 `GET .../signals`；空态友好 |
-| 回测 | 禁用占位：「P3 后续」 |
+| 回测 | 表单创建任务（区间 / initialCash / allowGaps）→ 轮询状态 → 绩效 + lightweight-charts 权益曲线；可取消；见 [p3-backtest-api](../api/2026-08-08-p3-backtest-api.md) |
 | 选股 | 禁用占位：「后续阶段」 |
 
 未选中策略时右栏显示引导文案。
@@ -113,7 +113,7 @@ apps/web/src/features/strategies/
 - 新建合法 PYTHON → 列表出现 ACTIVE；非法语法 → ERROR + 错误可见。
 - pause / resume 按钮状态与 API 409 有提示。
 - 信号 Tab 对有信号策略能列出行；幂等重复不在本页验证。
-- 回测/选股 Tab 不可点或明确禁用。
+- 回测 Tab：ACTIVE 策略可创建；轮询至终态；权益曲线有点可渲染；选股仍禁用。
 - `npm run build` 通过。
 
 ---

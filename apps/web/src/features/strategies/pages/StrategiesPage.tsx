@@ -10,6 +10,7 @@ import {
   pauseStrategy,
   resumeStrategy,
 } from '../api';
+import { BacktestPanel } from '../components/BacktestPanel';
 import { StrategyEditor } from '../components/StrategyEditor';
 import { SAMPLE_ON_BAR_SOURCE } from '../sampleSource';
 import type {
@@ -495,7 +496,7 @@ export function StrategiesPage() {
                       ['screening', '选股'],
                     ] as const
                   ).map(([key, label]) => {
-                    const disabled = key === 'backtest' || key === 'screening';
+                    const disabled = key === 'screening';
                     return (
                       <button
                         key={key}
@@ -503,13 +504,7 @@ export function StrategiesPage() {
                         role="tab"
                         className={`workspace-tab${tab === key ? ' is-active' : ''}`}
                         disabled={disabled}
-                        title={
-                          key === 'backtest'
-                            ? 'P3 后续'
-                            : key === 'screening'
-                              ? '后续阶段'
-                              : undefined
-                        }
+                        title={key === 'screening' ? '后续阶段' : undefined}
                         aria-selected={tab === key}
                         onClick={() => {
                           if (!disabled) {
@@ -655,6 +650,22 @@ export function StrategiesPage() {
                       </div>
                     )}
                   </div>
+                )}
+
+                {tab === 'backtest' && (
+                  <>
+                    {loadingDetail && (
+                      <div className="tab-panel is-active">
+                        <p className="muted">加载中…</p>
+                      </div>
+                    )}
+                    {!loadingDetail && detail && <BacktestPanel strategy={detail} />}
+                    {!loadingDetail && !detail && (
+                      <div className="tab-panel is-active">
+                        <p className="muted">无法加载策略详情</p>
+                      </div>
+                    )}
+                  </>
                 )}
               </>
             )}
