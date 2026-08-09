@@ -4,6 +4,7 @@ import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
 import {
   createStrategy,
+  createStrategyVersion,
   fetchSignals,
   fetchStrategies,
   fetchStrategy,
@@ -74,6 +75,8 @@ export function StrategiesPage() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [loadingSignals, setLoadingSignals] = useState(false);
   const [pending, setPending] = useState(false);
+  const [draftSource, setDraftSource] = useState('');
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const selected = useMemo(
     () => items.find((s) => s.publicId === selectedId) ?? null,
@@ -162,6 +165,12 @@ export function StrategiesPage() {
       cancelled = true;
     };
   }, [selectedId, tab, mode]);
+
+  useEffect(() => {
+    if (mode !== 'browse' || !selectedId || tab !== 'code' || !detail) return;
+    setDraftSource(detail.latestVersion?.sourceText ?? '');
+    setSaveError(null);
+  }, [selectedId, tab, detail?.latestVersion?.sourceText, mode, detail]);
 
   function selectStrategy(id: string) {
     creatingRef.current = false;
@@ -269,7 +278,34 @@ export function StrategiesPage() {
     }
   }
 
-  const sourceText = detail?.latestVersion?.sourceText ?? '';
+  async function onSaveSource() {
+    if (!selectedId) return;
+    setSaveError(null);
+    if (!draftSource.trim()) {
+      setSaveError('请输入策略源码');
+      return;
+    }
+    setPending(true);
+    try {
+      const updated = await createStrategyVersion(selectedId, draftSource);
+      setDetail(updated);
+      setDraftSource(updated.latestVersion?.sourceText ?? draftSource);
+      await loadList();
+      if (updated.status === 'ERROR') {
+        setSaveError(
+          updated.lastError ||
+            updated.latestVersion?.transpileError ||
+            '保存后策略处于 ERROR',
+        );
+      }
+    } catch (err) {
+      if (err instanceof ApiError) setSaveError(`${err.code}: ${err.message}`);
+      else setSaveError('保存失败');
+    } finally {
+      setPending(false);
+    }
+  }
+
   const status = detail?.status ?? selected?.status;
 
   return (
@@ -280,7 +316,7 @@ export function StrategiesPage() {
             <div className="eyebrow">策略实验室</div>
             <h1 className="page-title">策略工作区</h1>
             <p className="page-subtitle">
-              对接 P2：创建 PYTHON 策略、暂停/恢复、信号只读。已存源码只读；覆盖保存待后端 update。
+              对接 P2：创建 PYTHON 策略、编辑保存源码、暂停/恢复、信号只读。
             </p>
           </div>
           <div className="page-actions">
@@ -601,20 +637,35 @@ export function StrategiesPage() {
                 {tab === 'code' && (
                   <div className="tab-panel is-active">
                     <div className="toolbar" style={{ marginBottom: 12 }}>
-                      <span className="small muted">已保存策略只读（P2 无 update API）</span>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        disabled={pending || !detail}
+                        onClick={() => void onSaveSource()}
+                      >
+                        {pending ? '保存中…' : '保存'}
+                      </button>
                       <button
                         type="button"
                         className="btn btn-sm"
-                        disabled={!detail}
+                        disabled={pending || !detail}
                         onClick={() => startCreate(detail)}
                       >
                         以此新建
                       </button>
                     </div>
+                    {saveError && (
+                      <p className="muted" role="alert" style={{ marginBottom: 12 }}>
+                        {saveError}
+                      </p>
+                    )}
                     {loadingDetail ? (
                       <p className="muted">加载中…</p>
                     ) : (
-                      <StrategyEditor value={sourceText || '# 无源码'} readOnly />
+                      <StrategyEditor
+                        value={draftSource || '# 无源码'}
+                        onChange={setDraftSource}
+                      />
                     )}
                   </div>
                 )}
