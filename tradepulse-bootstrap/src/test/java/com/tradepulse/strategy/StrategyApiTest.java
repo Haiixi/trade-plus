@@ -312,6 +312,36 @@ class StrategyApiTest {
     }
 
     @Test
+    void addVersion_afterError_recoversToActive() throws Exception {
+        String token = loginAccessToken();
+        String id = createPythonActive(token, "ver-recover");
+        mockMvc.perform(
+                        post("/api/v1/strategies/" + id + "/versions")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"sourceText\":\"def on_bar(ctx:\\n\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ERROR"))
+                .andExpect(jsonPath("$.latestVersion.versionNo").value(2))
+                .andExpect(jsonPath("$.latestVersion.transpileStatus").value("FAILED"));
+
+        mockMvc.perform(
+                        post("/api/v1/strategies/" + id + "/versions")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"sourceText":"def on_bar(ctx):\\n    return {'side': 'FLAT'}\\n"}
+                                        """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.latestVersion.versionNo").value(3))
+                .andExpect(jsonPath("$.latestVersion.transpileStatus").value("OK"))
+                .andExpect(jsonPath("$.errorCount").value(0))
+                .andExpect(jsonPath("$.lastError").value(nullValue()));
+    }
+
+    @Test
     void addVersion_whilePaused_staysPaused() throws Exception {
         String token = loginAccessToken();
         String id = createPythonActive(token, "ver-pause");
