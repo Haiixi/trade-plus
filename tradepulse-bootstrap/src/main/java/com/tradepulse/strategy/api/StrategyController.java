@@ -6,6 +6,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.strategy.dto.request.CreateStrategyRequest;
 import com.tradepulse.strategy.dto.request.CreateStrategyVersionRequest;
+import com.tradepulse.strategy.dto.request.UpdateExecutionRequest;
 import com.tradepulse.strategy.dto.response.SignalListResponse;
 import com.tradepulse.strategy.dto.response.StrategyDetailResponse;
 import com.tradepulse.strategy.dto.response.StrategyListResponse;
@@ -68,6 +70,14 @@ public class StrategyController {
             @Valid @RequestBody CreateStrategyVersionRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(strategyService.addVersion(principal, publicId, request));
+    }
+
+    @PutMapping("/{publicId}/execution")
+    public ResponseEntity<StrategyDetailResponse> updateExecution(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String publicId,
+            @Valid @RequestBody UpdateExecutionRequest request) {
+        return ResponseEntity.ok(strategyService.updateExecution(principal, publicId, request));
     }
 
     @GetMapping("/{publicId}/signals")

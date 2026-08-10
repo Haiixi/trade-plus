@@ -16,6 +16,7 @@ public record StrategyDetailResponse(
         int errorCount,
         String lastError,
         StrategyVersionDetailResponse latestVersion,
+        ExecutionConfigResponse execution,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -30,6 +31,7 @@ public record StrategyDetailResponse(
                 strategy.getErrorCount(),
                 strategy.getLastError(),
                 StrategyVersionDetailResponse.from(latestVersion),
+                ExecutionConfigResponse.fromJson(strategy.getExecutionJson()),
                 strategy.getCreatedAt(),
                 strategy.getUpdatedAt());
     }
