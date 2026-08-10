@@ -353,6 +353,7 @@ export function PaperPage() {
                         <thead>
                           <tr>
                             <th>instrumentId</th>
+                            <th>策略</th>
                             <th>方向</th>
                             <th>数量</th>
                             <th>价格</th>
@@ -364,6 +365,7 @@ export function PaperPage() {
                           {orders.map((o) => (
                             <tr key={o.publicId}>
                               <td className="mono">{o.instrumentId}</td>
+                              <td className="mono">{o.strategyPublicId ?? '—'}</td>
                               <td>{o.side}</td>
                               <td className="mono">{o.quantity}</td>
                               <td className="mono">{o.price}</td>

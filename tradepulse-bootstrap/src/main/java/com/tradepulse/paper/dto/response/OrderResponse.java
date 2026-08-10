@@ -14,5 +14,6 @@ public record OrderResponse(
         String mode,
         String clientOrderId,
         String rejectReason,
+        UUID strategyPublicId,
         Instant createdAt,
         Instant updatedAt) {}
