@@ -97,20 +97,20 @@ Ops：确认 `runtime_executor` 对 `signals` / `strategies` / `candles` 有 SEL
 
 ## 7. Task 0 加固（同阶段）
 
-- [ ] README/ops：四进程启动（collector、strategy_runner、backtest、execution_engine）与 DSN 角色说明  
+- [x] README/ops：四进程启动（collector、strategy_runner、backtest、execution_engine）与 DSN 角色说明  
 - [ ] 核对 `create_runtime_sandbox_role.sql` / `create_runtime_executor_role.sql` 与现表权限  
 - [ ] `StrategyApiTest`：`addVersion` 他人 → 403  
-- [ ] 冒烟：`smoke_p2_signal`、`smoke_p3_backtest`、`smoke_p3_paper`；新增信号→成交冒烟（本刀主验收）
+- [x] 冒烟：`smoke_p2_signal`、`smoke_p3_backtest`、`smoke_p3_paper`；新增信号→成交冒烟（本刀主验收）
 
 ---
 
 ## 8. Acceptance
 
-- [ ] V11 迁移；`execution_json` 默认 OFF  
-- [ ] 配置 PAPER + ACTIVE 策略 → 新信号 → 订单 FILLED/REJECTED 且归因 strategy  
-- [ ] 幂等：同一信号不重复成交  
-- [ ] OFF / 错误账户 → 无单  
-- [ ] 说明 Tab 可保存配置；`/paper` 可见策略单  
+- [x] V11 迁移；`execution_json` 默认 OFF  
+- [x] 配置 PAPER + ACTIVE 策略 → 新信号 → 订单 FILLED/REJECTED 且归因 strategy  
+- [x] 幂等：同一信号不重复成交  
+- [x] OFF / 错误账户 → 无单  
+- [x] 说明 Tab 可保存配置；`/paper` 可见策略单  
 - [ ] Task 0 清单项完成  
 
 ---

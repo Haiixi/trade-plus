@@ -151,6 +151,7 @@ def apply_fill(
     cash: Decimal,
     position_qty: Decimal,
     position_avg: Decimal,
+    strategy_id: int | None = None,
 ) -> None:
     with conn.cursor() as cur:
         cur.execute(
@@ -160,13 +161,16 @@ def apply_fill(
         if position_qty > 0:
             cur.execute(
                 """
-                INSERT INTO positions (account_id, instrument_id, quantity, avg_price)
-                VALUES (%s, %s, %s, %s)
+                INSERT INTO positions (
+                    account_id, instrument_id, quantity, avg_price, strategy_id
+                )
+                VALUES (%s, %s, %s, %s, %s)
                 ON CONFLICT (account_id, instrument_id) DO UPDATE SET
                     quantity = EXCLUDED.quantity,
-                    avg_price = EXCLUDED.avg_price
+                    avg_price = EXCLUDED.avg_price,
+                    strategy_id = EXCLUDED.strategy_id
                 """,
-                (account_id, instrument_id, position_qty, position_avg),
+                (account_id, instrument_id, position_qty, position_avg, strategy_id),
             )
         else:
             cur.execute(

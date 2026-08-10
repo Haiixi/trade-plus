@@ -241,6 +241,18 @@ curl -s http://localhost:8080/api/v1/auth/me \
   python scripts/smoke_p3_paper.py
   ```
 
+### P3.6 信号驱动 PAPER
+
+- 文档：[设计](docs/superpowers/specs/2026-08-10-p3-paper-signal-design.md) · [API](docs/superpowers/api/2026-08-10-p3-paper-signal-api.md) · [计划](docs/superpowers/plans/2026-08-10-p3-paper-signal.md)
+- Flyway **V11** `execution_json`；策略说明 Tab 配置 PAPER；execution_engine 听信号写单
+- 冒烟（Java `:8080` + candles）：
+
+  ```bash
+  cd runtime/python
+  export PG_DSN=… API_BASE='http://127.0.0.1:8080'
+  python scripts/smoke_p3_paper_signal.py
+  ```
+
 ---
 
 ## 7. 规格与实现计划（Superpowers）
@@ -258,6 +270,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [Web 策略工作区设计](docs/superpowers/specs/2026-08-08-web-strategy-workspace-design.md)（已确认）
 - [P3 回测（首刀）设计](docs/superpowers/specs/2026-08-08-p3-backtest-design.md)（已确认）
 - [P3.5 PAPER 设计](docs/superpowers/specs/2026-08-09-p3-paper-design.md)（已确认）
+- [P3.6 信号驱动 PAPER 设计](docs/superpowers/specs/2026-08-10-p3-paper-signal-design.md)（已确认）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
 
@@ -270,6 +283,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [Web 策略工作区 API](docs/superpowers/api/2026-08-08-web-strategy-workspace-api.md)
 - [P3 Backtest API](docs/superpowers/api/2026-08-08-p3-backtest-api.md)
 - [P3.5 PAPER API](docs/superpowers/api/2026-08-09-p3-paper-api.md)
+- [P3.6 信号驱动 PAPER API](docs/superpowers/api/2026-08-10-p3-paper-signal-api.md)
 
 **计划（plans，中文优先）**
 
@@ -283,6 +297,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [Web 策略工作区](docs/superpowers/plans/2026-08-08-web-strategy-workspace.md)
 - [P3 回测（首刀）](docs/superpowers/plans/2026-08-08-p3-backtest.md)
 - [P3.5 PAPER](docs/superpowers/plans/2026-08-09-p3-paper.md)
+- [P3.6 信号驱动 PAPER](docs/superpowers/plans/2026-08-10-p3-paper-signal.md)
 
 **顺序：P0 → P0.5 Auth → Web Shell → P1 → …**。前一计划验收完成前不要开始下一计划。
 
