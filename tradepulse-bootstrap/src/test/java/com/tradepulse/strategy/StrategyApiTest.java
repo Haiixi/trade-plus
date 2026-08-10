@@ -279,6 +279,32 @@ class StrategyApiTest {
     }
 
     @Test
+    void addVersion_otherUsersStrategy_returns403() throws Exception {
+        String ownerToken = loginAccessToken();
+        String otherToken = registerAccessToken();
+        MvcResult create =
+                mockMvc.perform(
+                                post("/api/v1/strategies")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(pythonBody("private-ver")))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String publicId = jsonField(create, "publicId");
+
+        mockMvc.perform(
+                        post("/api/v1/strategies/" + publicId + "/versions")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"sourceText":"def on_bar(ctx):\\n    return {'side': 'BUY'}\\n"}
+                                        """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
     void addVersion_pythonOk_incrementsVersionAndStaysActive() throws Exception {
         String token = loginAccessToken();
         String id = createPythonActive(token, "ver-ok");

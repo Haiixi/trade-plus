@@ -113,6 +113,19 @@ Health：
 
 首次 Python：`cd runtime/python && python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"`
 
+### Runtime 四进程
+
+本地/现网除 Java API 外，Python 侧有四个长驻或按需 worker（均在 `runtime/python` 目录、`pip install -e ".[dev]"` 后启动）：
+
+| 进程 | 命令要点 |
+| --- | --- |
+| collector | `python -m tradepulse_runtime.marketdata_collector.main`（或 `tradepulse-binance-futures-collector`；见 [Binance 采集器](docs/operations/binance-futures-collector.md)） |
+| strategy_runner | `python -m tradepulse_runtime.strategy_runner.main` |
+| backtest | `python -m tradepulse_runtime.backtest.main` |
+| execution_engine | `python -m tradepulse_runtime.execution_engine.main` |
+
+**DSN 角色：** `runtime_sandbox`（runner）、`runtime_backtest`（回测）、`runtime_executor`（模拟盘 engine）。角色 SQL 见 `tradepulse-bootstrap/scripts/create_runtime_*_role.sql`；**未建角色时**可用 app DSN（`tradepulse:tradepulse@…`）冒烟，隔离权限断言会 SKIPPED。
+
 ### 前端（Web Shell）
 
 ```bash

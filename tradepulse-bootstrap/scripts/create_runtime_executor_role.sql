@@ -1,5 +1,8 @@
 -- PAPER execution engine DB role. NOT run by Flyway.
 -- Requires CREATEROLE. Default password: tradepulse_executor
+--
+-- Signal-driven execution (p3-paper-signal) will need SELECT on signals, strategies
+-- plus INSERT on orders. Concrete GRANTs are deferred to Task 3 with ops runbook.
 
 \if :{?executor_password}
 \else
