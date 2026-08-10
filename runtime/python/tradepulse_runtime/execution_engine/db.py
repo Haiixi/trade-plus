@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import os
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
+from uuid import uuid4
 
 import psycopg
 from psycopg.rows import dict_row
@@ -190,3 +193,174 @@ def apply_fill(
             """,
             (order_id, fill_qty, fill_price),
         )
+
+
+def list_recent_unprocessed_signals(
+    conn: psycopg.Connection,
+    *,
+    lookback: str = "1 hour",
+) -> list[dict[str, Any]]:
+    """
+    Recent strategy signals that do not yet have a matching ``client_order_id`` order.
+
+    MVP: no cursor table; idempotency still relies on UNIQUE ``client_order_id``.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                s.id,
+                s.strategy_id,
+                s.instrument_id,
+                s.interval,
+                s.side,
+                s.bar_time,
+                s.created_at,
+                st.public_id AS strategy_public_id
+            FROM signals s
+            JOIN strategies st ON st.id = s.strategy_id
+            WHERE s.strategy_id IS NOT NULL
+              AND s.created_at > NOW() - (%s)::interval
+              AND NOT EXISTS (
+                SELECT 1
+                FROM orders o
+                WHERE o.client_order_id = (
+                    'sig:' || st.public_id::text || ':' ||
+                    to_char(s.bar_time AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                )
+              )
+            ORDER BY s.id
+            """,
+            (lookback,),
+        )
+        return [dict(row) for row in cur.fetchall()]
+
+
+def load_strategy(conn: psycopg.Connection, strategy_id: int) -> dict[str, Any] | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                id,
+                public_id,
+                user_id,
+                asset_class,
+                instrument_id,
+                interval,
+                status,
+                execution_json
+            FROM strategies
+            WHERE id = %s
+            """,
+            (strategy_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+
+def load_account_by_public_id(
+    conn: psycopg.Connection, public_id: str
+) -> dict[str, Any] | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, public_id, user_id, mode, asset_class, currency, cash
+            FROM accounts
+            WHERE public_id = %s::uuid
+            """,
+            (public_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+
+def load_candle_close(
+    conn: psycopg.Connection,
+    instrument_id: str,
+    interval: str,
+    open_time: datetime,
+) -> Decimal | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT close
+            FROM candles
+            WHERE instrument_id = %s
+              AND interval = %s
+              AND open_time = %s
+            ORDER BY as_of DESC
+            LIMIT 1
+            """,
+            (instrument_id, interval, open_time),
+        )
+        row = cur.fetchone()
+        if row is None:
+            return None
+        return Decimal(str(row["close"]))
+
+
+def insert_signal_order(
+    conn: psycopg.Connection,
+    *,
+    account_id: int,
+    instrument_id: str,
+    side: str,
+    quantity: Decimal,
+    price: Decimal,
+    strategy_id: int,
+    client_order_id: str,
+) -> bool:
+    """
+    INSERT NEW PAPER order. Returns True if a row was inserted.
+
+    ON CONFLICT (client_order_id) DO NOTHING for idempotency.
+    """
+    public_id = str(uuid4())
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO orders (
+                public_id,
+                account_id,
+                instrument_id,
+                side,
+                quantity,
+                price,
+                status,
+                mode,
+                strategy_id,
+                client_order_id,
+                created_at,
+                updated_at
+            ) VALUES (
+                %s::uuid, %s, %s, %s, %s, %s,
+                'NEW', 'PAPER', %s, %s, NOW(), NOW()
+            )
+            ON CONFLICT (client_order_id) DO NOTHING
+            RETURNING id, public_id
+            """,
+            (
+                public_id,
+                account_id,
+                instrument_id,
+                side,
+                quantity,
+                price,
+                strategy_id,
+                client_order_id,
+            ),
+        )
+        row = cur.fetchone()
+        if row is None:
+            conn.commit()
+            return False
+        try:
+            cur.execute(
+                "SELECT pg_notify('order_created', %s)",
+                (json.dumps({"publicId": str(row["public_id"])}),),
+            )
+        except Exception:  # noqa: BLE001
+            # Optional notify; order insert already succeeded
+            pass
+    conn.commit()
+    return True

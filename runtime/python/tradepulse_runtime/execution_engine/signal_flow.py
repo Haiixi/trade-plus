@@ -1,0 +1,201 @@
+"""Signal → PAPER intention order (NEW) for execution_engine."""
+
+from __future__ import annotations
+
+import json
+import logging
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+from typing import Any
+from uuid import UUID
+
+from tradepulse_runtime.execution_engine import db
+
+logger = logging.getLogger(__name__)
+
+
+def iso_z(bar_time: datetime) -> str:
+    """UTC ISO-8601 with ``Z``, second precision (fits orders.client_order_id VARCHAR(64))."""
+    if bar_time.tzinfo is None:
+        bar_time = bar_time.replace(tzinfo=timezone.utc)
+    return bar_time.astimezone(timezone.utc).replace(microsecond=0).isoformat().replace(
+        "+00:00", "Z"
+    )
+
+
+def make_client_order_id(strategy_public_id: str | UUID, bar_time: datetime) -> str:
+    return f"sig:{strategy_public_id}:{iso_z(bar_time)}"
+
+
+# Alias used by tests / brief
+client_order_id = make_client_order_id
+
+
+def parse_execution_json(raw: Any) -> dict[str, Any]:
+    """Normalize strategies.execution_json to a dict. Invalid → empty (treated as OFF)."""
+    if raw is None:
+        return {}
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, (bytes, bytearray)):
+        raw = raw.decode("utf-8")
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return {}
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError:
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+    return {}
+
+
+def parse_qty(raw: Any) -> Decimal | None:
+    if raw is None:
+        return None
+    try:
+        qty = Decimal(str(raw).strip())
+    except (InvalidOperation, ValueError, AttributeError):
+        return None
+    if qty <= 0:
+        return None
+    return qty
+
+
+def handle_signal(conn: Any, signal_row: dict[str, Any]) -> None:
+    """
+    Build a NEW PAPER order from a signal, or skip with a log.
+
+    Idempotent via ``client_order_id`` UNIQUE + ON CONFLICT DO NOTHING.
+    """
+    strategy_id = signal_row.get("strategy_id")
+    if strategy_id is None:
+        logger.info("skip signal id=%s: no strategy_id", signal_row.get("id"))
+        return
+
+    strategy = db.load_strategy(conn, int(strategy_id))
+    if strategy is None:
+        logger.info("skip signal id=%s: strategy %s not found", signal_row.get("id"), strategy_id)
+        return
+    if str(strategy["status"]).upper() != "ACTIVE":
+        logger.info(
+            "skip signal id=%s: strategy %s status=%s",
+            signal_row.get("id"),
+            strategy_id,
+            strategy["status"],
+        )
+        return
+
+    exec_cfg = parse_execution_json(strategy.get("execution_json"))
+    mode = str(exec_cfg.get("mode") or "OFF").upper()
+    if mode == "OFF":
+        logger.info("skip signal id=%s: execution mode OFF", signal_row.get("id"))
+        return
+    if mode != "PAPER":
+        logger.info("skip signal id=%s: unsupported mode=%s", signal_row.get("id"), mode)
+        return
+
+    account_public_id = exec_cfg.get("accountPublicId")
+    qty = parse_qty(exec_cfg.get("qty"))
+    if not account_public_id or qty is None:
+        logger.info(
+            "skip signal id=%s: bad PAPER config accountPublicId=%r qty=%r",
+            signal_row.get("id"),
+            account_public_id,
+            exec_cfg.get("qty"),
+        )
+        return
+
+    account = db.load_account_by_public_id(conn, str(account_public_id))
+    if account is None:
+        logger.info(
+            "skip signal id=%s: account %s not found",
+            signal_row.get("id"),
+            account_public_id,
+        )
+        return
+    if int(account["user_id"]) != int(strategy["user_id"]):
+        logger.info(
+            "skip signal id=%s: account owner mismatch strategy_user=%s account_user=%s",
+            signal_row.get("id"),
+            strategy["user_id"],
+            account["user_id"],
+        )
+        return
+    if str(account["asset_class"]) != str(strategy["asset_class"]):
+        logger.info(
+            "skip signal id=%s: assetClass mismatch strategy=%s account=%s",
+            signal_row.get("id"),
+            strategy["asset_class"],
+            account["asset_class"],
+        )
+        return
+    if str(account.get("mode", "")).upper() != "PAPER":
+        logger.info(
+            "skip signal id=%s: account mode=%s (need PAPER)",
+            signal_row.get("id"),
+            account.get("mode"),
+        )
+        return
+
+    instrument_id = str(signal_row["instrument_id"])
+    interval = str(signal_row["interval"])
+    bar_time = signal_row["bar_time"]
+    if not isinstance(bar_time, datetime):
+        logger.info("skip signal id=%s: bad bar_time=%r", signal_row.get("id"), bar_time)
+        return
+
+    close = db.load_candle_close(conn, instrument_id, interval, bar_time)
+    if close is None:
+        logger.info(
+            "skip signal id=%s: missing candle close %s %s %s",
+            signal_row.get("id"),
+            instrument_id,
+            interval,
+            iso_z(bar_time),
+        )
+        return
+
+    side = str(signal_row["side"]).upper()
+    if side not in ("BUY", "SELL"):
+        logger.info("skip signal id=%s: unsupported side=%s", signal_row.get("id"), side)
+        return
+
+    coid = make_client_order_id(strategy["public_id"], bar_time)
+    inserted = db.insert_signal_order(
+        conn,
+        account_id=int(account["id"]),
+        instrument_id=instrument_id,
+        side=side,
+        quantity=qty,
+        price=close,
+        strategy_id=int(strategy_id),
+        client_order_id=coid,
+    )
+    if inserted:
+        logger.info(
+            "signal id=%s → order NEW PAPER client_order_id=%s qty=%s price=%s",
+            signal_row.get("id"),
+            coid,
+            qty,
+            close,
+        )
+    else:
+        logger.debug(
+            "signal id=%s: order already exists client_order_id=%s",
+            signal_row.get("id"),
+            coid,
+        )
+
+
+def drain_signals(conn: Any, *, lookback: str = "1 hour") -> int:
+    """Sweep recent signals without a matching order; return handled count."""
+    pending = db.list_recent_unprocessed_signals(conn, lookback=lookback)
+    for sig in pending:
+        try:
+            handle_signal(conn, sig)
+        except Exception:  # noqa: BLE001
+            logger.exception("handle_signal failed for signal id=%s", sig.get("id"))
+            conn.rollback()
+    return len(pending)
