@@ -4,7 +4,7 @@
 **Date:** 2026-08-10  
 **Related:** [p3-paper-design](2026-08-09-p3-paper-design.md)、[p2-strategy-signals-design](2026-08-05-p2-strategy-signals-design.md)、[web-strategy-workspace-design](2026-08-08-web-strategy-workspace-design.md)、[愿景稿 §3.6](2026-08-05-p3-backtest-paper-design.md)  
 **API：** [2026-08-10-p3-paper-signal-api](../api/2026-08-10-p3-paper-signal-api.md)  
-**对话锁定：** 单阶段（加固=plan Task 0）；全自动；固定 qty；账户在 `execution_json`；配置在策略说明 Tab；engine 听信号写单。
+**对话锁定：** 单阶段（加固=plan Task 0）；全自动；固定 qty；账户在 `execution_json`；配置在策略说明 Tab；engine 短轮询 sweep 未消费信号写单。
 
 ---
 
@@ -31,7 +31,8 @@
 strategy_runner → INSERT signals + NOTIFY signal_created
                          ↓
 execution_engine（扩展）
-  · LISTEN signal_created + 短轮询/sweep
+  · 短轮询/sweep 扫未消费信号
+  · （本刀 MVP：短轮询/sweep；LISTEN signal_created 可选后续）
   · 读 strategies.execution_json
   · mode=PAPER → 查账户归属/assetClass、candle close
   · INSERT orders(NEW, strategy_id, price=close, qty, client_order_id=…)
@@ -62,7 +63,7 @@ COMMENT ON COLUMN strategies.execution_json IS
 幂等：`client_order_id` UNIQUE；信号单建议  
 `sig:{strategyPublicId}:{barTimeIso}`（或内部 id 等价稳定串，实现锁定一种并测）。
 
-Ops：确认 `runtime_executor` 对 `signals` / `strategies` / `candles` 有 SELECT（已有 executor 脚本则核对并补 COMMENT/README）。
+Ops：确认 `runtime_executor` 对 `signals` / `strategies` / `candles` 有 SELECT（`create_runtime_executor_role.sql` 已含 GRANT；**升级后重跑脚本**为既有角色补齐权限，GRANT 幂等）。
 
 ---
 
@@ -98,8 +99,9 @@ Ops：确认 `runtime_executor` 对 `signals` / `strategies` / `candles` 有 SEL
 ## 7. Task 0 加固（同阶段）
 
 - [x] README/ops：四进程启动（collector、strategy_runner、backtest、execution_engine）与 DSN 角色说明  
-- [ ] 核对 `create_runtime_sandbox_role.sql` / `create_runtime_executor_role.sql` 与现表权限  
-- [ ] `StrategyApiTest`：`addVersion` 他人 → 403  
+- [ ] 核对 `create_runtime_sandbox_role.sql` 与现表权限  
+- [x] `create_runtime_executor_role.sql`：signals/strategies SELECT + orders INSERT（P3.6 GRANT 已写入脚本；升级后重跑）  
+- [x] `StrategyApiTest`：`addVersion` 他人 → 403  
 - [x] 冒烟：`smoke_p2_signal`、`smoke_p3_backtest`、`smoke_p3_paper`；新增信号→成交冒烟（本刀主验收）
 
 ---

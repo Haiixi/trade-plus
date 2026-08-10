@@ -66,7 +66,7 @@
 
 | 机制 | 说明 |
 | --- | --- |
-| `pg_notify('signal_created', …)` | runner 已发；engine LISTEN + sweep |
+| `pg_notify('signal_created', …)` | runner 已发；engine 本刀 MVP 仅短轮询/sweep（LISTEN 可选后续） |
 | 信号 → 单 | engine 写 `orders`；`price`=对应 candle close；`client_order_id` 幂等 |
 
 **无** Java→Python 下单 HTTP。

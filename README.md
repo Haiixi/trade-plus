@@ -126,6 +126,8 @@ Health：
 
 **DSN 角色：** `runtime_sandbox`（runner）、`runtime_backtest`（回测）、`runtime_executor`（模拟盘 engine）。角色 SQL 见 `tradepulse-bootstrap/scripts/create_runtime_*_role.sql`；**未建角色时**可用 app DSN（`tradepulse:tradepulse@…`）冒烟，隔离权限断言会 SKIPPED。
 
+**升级后（P3.6+）：** 若 `runtime_executor` 角色**已存在**，Flyway 应用 V11 后请**重新执行** [`create_runtime_executor_role.sql`](tradepulse-bootstrap/scripts/create_runtime_executor_role.sql)（`psql … -v executor_password='…' -f …`），为既有角色补齐 GRANT（`signals` / `strategies` SELECT、`orders` INSERT 等）。`GRANT` 语句幂等，可安全重复执行。
+
 ### 前端（Web Shell）
 
 ```bash
@@ -232,7 +234,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
   # 或 tradepulse-execution-engine
   ```
 
-  角色可选：`tradepulse-bootstrap/scripts/create_runtime_executor_role.sql`。
+  角色可选：[`create_runtime_executor_role.sql`](tradepulse-bootstrap/scripts/create_runtime_executor_role.sql)（CREATEROLE）。**P3.6 升级**：角色已建时重跑该脚本以补齐 signals/strategies/orders GRANT（见上文 Runtime §DSN）。
 - 冒烟：
 
   ```bash
@@ -244,7 +246,8 @@ curl -s http://localhost:8080/api/v1/auth/me \
 ### P3.6 信号驱动 PAPER
 
 - 文档：[设计](docs/superpowers/specs/2026-08-10-p3-paper-signal-design.md) · [API](docs/superpowers/api/2026-08-10-p3-paper-signal-api.md) · [计划](docs/superpowers/plans/2026-08-10-p3-paper-signal.md)
-- Flyway **V11** `execution_json`；策略说明 Tab 配置 PAPER；execution_engine 听信号写单
+- Flyway **V11** `execution_json`；策略说明 Tab 配置 PAPER；execution_engine **短轮询 sweep** 未消费信号写单（本刀 MVP 不用 LISTEN；runner 仍 `NOTIFY signal_created` 供后续）
+- **Ops：** 升级后重跑 [`create_runtime_executor_role.sql`](tradepulse-bootstrap/scripts/create_runtime_executor_role.sql)（见 Runtime §DSN）
 - 冒烟（Java `:8080` + candles）：
 
   ```bash
