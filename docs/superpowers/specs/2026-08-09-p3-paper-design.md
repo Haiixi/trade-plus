@@ -17,7 +17,7 @@
 
 ## 2. Non-goals
 
-- 信号驱动下单、`strategies.execution_json`
+- 信号驱动下单、`strategies.execution_json`（见 [p3-paper-signal-design](2026-08-10-p3-paper-signal-design.md)）
 - LIVE、密钥、交易所客户端
 - 策略源码 update / 选股（见 [strategy-source-update-design](2026-08-09-strategy-source-update-design.md)）
 - 手续费/滑点/T+1/涨跌停（仅 CN_STOCK 100 股整数倍）
@@ -89,4 +89,4 @@ Ops：`create_runtime_executor_role.sql`（读 candles/instruments/signals 可�
 | 价格 | 客户端必传 |
 | 前端 | `/paper` 独立页 |
 | 迁移 | V9 |
-| 信号驱动 | 不做 |
+| 信号驱动 | 另阶段：[p3-paper-signal-design](2026-08-10-p3-paper-signal-design.md) |
