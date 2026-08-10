@@ -46,7 +46,7 @@ C 端：
 
 ---
 
-## 4. Data model（Flyway **V10**）
+## 4. Data model（Flyway **V11**）
 
 ```sql
 ALTER TABLE strategies
@@ -56,6 +56,7 @@ COMMENT ON COLUMN strategies.execution_json IS
   '{"mode":"OFF|PAPER","accountPublicId":"<uuid>","qty":"<decimal>"}；engine 信号下单；P4 再扩 LIVE';
 ```
 
+说明：远程库已有无关的 `V10__candles_intraday_intervals_comment`；本刀 `execution_json` 使用 **V11**。仓库补齐 V10 脚本以对齐 Flyway 历史。
 `orders.price` **保持 NOT NULL**：信号单在 INSERT 时写入收盘价。  
 `orders.strategy_id`：信号单非空；手动单仍可 NULL。  
 幂等：`client_order_id` UNIQUE；信号单建议  
@@ -105,7 +106,7 @@ Ops：确认 `runtime_executor` 对 `signals` / `strategies` / `candles` 有 SEL
 
 ## 8. Acceptance
 
-- [ ] V10 迁移；`execution_json` 默认 OFF  
+- [ ] V11 迁移；`execution_json` 默认 OFF  
 - [ ] 配置 PAPER + ACTIVE 策略 → 新信号 → 订单 FILLED/REJECTED 且归因 strategy  
 - [ ] 幂等：同一信号不重复成交  
 - [ ] OFF / 错误账户 → 无单  
@@ -125,4 +126,4 @@ Ops：确认 `runtime_executor` 对 `signals` / `strategies` / `candles` 有 SEL
 | UI | 策略说明 Tab |
 | 写单 | execution_engine |
 | 价格 | candle close；orders.price 仍 NOT NULL |
-| 迁移 | V10 |
+| 迁移 | V11（V10 为既有 candles interval COMMENT） |

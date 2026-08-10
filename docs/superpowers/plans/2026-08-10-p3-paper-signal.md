@@ -25,7 +25,8 @@
 
 | 路径 | 职责 |
 | --- | --- |
-| `V10__strategy_execution_json.sql` | 列 + COMMENT |
+| `V10__candles_intraday_intervals_comment.sql` | 对齐远程已有 V10（COMMENT only） |
+| `V11__strategy_execution_json.sql` | execution_json 列 + COMMENT |
 | `scripts/create_runtime_executor_role.sql` | 补 SELECT signals/strategies；INSERT orders |
 | `Strategy` + DTO/Controller/Service | execution 读写 |
 | `OrderResponse` + PaperService | `strategyPublicId` |
@@ -88,7 +89,8 @@ Expected: PASS。
 ### Task 1: V10 + Java `PUT .../execution`
 
 **Files:**
-- Create: `tradepulse-bootstrap/src/main/resources/db/migration/V10__strategy_execution_json.sql`
+- Create: `tradepulse-bootstrap/src/main/resources/db/migration/V11__strategy_execution_json.sql`
+- Ensure present: `V10__candles_intraday_intervals_comment.sql`（仓库对齐远程历史）
 - Modify: `.../strategy/domain/Strategy.java`（`executionJson` 字段，类型可用 `String` + JSON 或 Hibernate JSON；跟仓库既有 JSONB 风格）
 - Create: `UpdateExecutionRequest.java`、`ExecutionConfigResponse.java`
 - Modify: `StrategyDetailResponse`（加 `execution`）
@@ -123,7 +125,7 @@ void updateExecution_live_returns400() throws Exception {
 
 - [ ] **Step 2: 跑测确认失败** — 404/无 handler
 
-- [ ] **Step 3: V10**
+- [ ] **Step 3: V11**
 
 ```sql
 ALTER TABLE strategies
@@ -133,6 +135,7 @@ COMMENT ON COLUMN strategies.execution_json IS
   '{"mode":"OFF|PAPER","accountPublicId":"<uuid>","qty":"<decimal>"}；engine 信号下单；P4 再扩 LIVE';
 ```
 
+（勿再新增 V10；V10 已用于 candles interval COMMENT。）
 - [ ] **Step 4: 实现 Service**
 
 校验要点：
