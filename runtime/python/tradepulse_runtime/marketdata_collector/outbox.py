@@ -80,7 +80,7 @@ class CandleOutbox:
             SELECT symbol, interval, open_time, payload_json
             FROM candle_outbox
             WHERE status = 'PENDING' AND next_attempt_at <= ?
-            ORDER BY open_time, symbol
+            ORDER BY open_time DESC, symbol
             LIMIT ?
             """,
             (time.time(), limit),

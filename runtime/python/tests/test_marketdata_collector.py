@@ -121,6 +121,17 @@ def test_outbox_is_idempotent_and_retains_failed_items(tmp_path: Path):
     outbox.close()
 
 
+def test_outbox_flushes_latest_candles_first(tmp_path: Path):
+    outbox = CandleOutbox(tmp_path / "outbox.sqlite3")
+    older = candle(1_754_352_000_000)
+    newer = candle(1_754_352_300_000)
+
+    outbox.enqueue_many([older, newer])
+
+    assert outbox.pending(limit=1)[0].key == newer.key
+    outbox.close()
+
+
 def test_rest_client_requests_only_the_latest_closed_five_minute_bar():
     now = datetime.now(timezone.utc)
     boundary = now.replace(minute=now.minute - now.minute % 5, second=0, microsecond=0)
