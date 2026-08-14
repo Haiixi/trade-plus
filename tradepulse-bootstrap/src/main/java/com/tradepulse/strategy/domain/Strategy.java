@@ -1,7 +1,11 @@
 package com.tradepulse.strategy.domain;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
+
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -59,6 +63,10 @@ public class Strategy {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "execution_json", nullable = false, columnDefinition = "jsonb")
+    private Map<String, Object> executionJson;
 
     public Strategy(
             UUID publicId,

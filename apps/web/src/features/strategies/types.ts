@@ -31,8 +31,23 @@ export type StrategySummary = {
   updatedAt: string;
 };
 
+export type ExecutionMode = 'OFF' | 'PAPER';
+
+export type StrategyExecution = {
+  mode: ExecutionMode | string;
+  accountPublicId: string | null;
+  qty: string | null;
+};
+
+export type UpdateStrategyExecutionBody = {
+  mode: ExecutionMode;
+  accountPublicId?: string | null;
+  qty?: string | null;
+};
+
 export type StrategyDetail = StrategySummary & {
   latestVersion: (StrategyVersion & { sourceText?: string }) | null;
+  execution: StrategyExecution;
 };
 
 export type CreateStrategyBody = {

@@ -29,6 +29,8 @@ import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.paper.support.PaperNotifyPublisher;
+import com.tradepulse.strategy.domain.Strategy;
+import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -48,6 +50,7 @@ public class PaperService {
     private final PositionRepository positionRepository;
     private final OrderRepository orderRepository;
     private final InstrumentRepository instrumentRepository;
+    private final StrategyRepository strategyRepository;
     private final PaperNotifyPublisher notifyPublisher;
 
     @Transactional
@@ -263,6 +266,13 @@ public class PaperService {
     }
 
     private OrderResponse toOrderResponse(Order order, UUID accountPublicId) {
+        UUID strategyPublicId =
+                order.getStrategyId() == null
+                        ? null
+                        : strategyRepository
+                                .findById(order.getStrategyId())
+                                .map(Strategy::getPublicId)
+                                .orElse(null);
         return new OrderResponse(
                 order.getPublicId(),
                 accountPublicId,
@@ -274,6 +284,7 @@ public class PaperService {
                 order.getMode(),
                 order.getClientOrderId(),
                 order.getRejectReason(),
+                strategyPublicId,
                 order.getCreatedAt(),
                 order.getUpdatedAt());
     }

@@ -1,5 +1,11 @@
 import { apiFetch } from '../../shared/http';
-import type { CreateStrategyBody, Signal, StrategyDetail, StrategySummary } from './types';
+import type {
+  CreateStrategyBody,
+  Signal,
+  StrategyDetail,
+  StrategySummary,
+  UpdateStrategyExecutionBody,
+} from './types';
 
 export async function fetchStrategies(): Promise<StrategySummary[]> {
   const res = await apiFetch<{ items: StrategySummary[] }>('/api/v1/strategies');
@@ -36,6 +42,16 @@ export async function pauseStrategy(publicId: string): Promise<StrategyDetail> {
 export async function resumeStrategy(publicId: string): Promise<StrategyDetail> {
   return apiFetch(`/api/v1/strategies/${encodeURIComponent(publicId)}/resume`, {
     method: 'POST',
+  });
+}
+
+export async function updateStrategyExecution(
+  publicId: string,
+  body: UpdateStrategyExecutionBody,
+): Promise<StrategyDetail> {
+  return apiFetch(`/api/v1/strategies/${encodeURIComponent(publicId)}/execution`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
   });
 }
 

@@ -39,6 +39,7 @@ export type Order = {
   mode: 'PAPER';
   clientOrderId: string;
   rejectReason: string | null;
+  strategyPublicId: string | null;
   createdAt: string;
   updatedAt: string;
 };

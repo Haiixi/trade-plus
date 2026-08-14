@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.hamcrest.Matchers.nullValue;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -105,7 +106,8 @@ class PaperApiTest {
                 .andExpect(jsonPath("$.instrumentId").value(INSTRUMENT_ID))
                 .andExpect(jsonPath("$.side").value("BUY"))
                 .andExpect(jsonPath("$.quantity").value("100"))
-                .andExpect(jsonPath("$.price").value("10.5"));
+                .andExpect(jsonPath("$.price").value("10.5"))
+                .andExpect(jsonPath("$.strategyPublicId").value(nullValue()));
     }
 
     @Test

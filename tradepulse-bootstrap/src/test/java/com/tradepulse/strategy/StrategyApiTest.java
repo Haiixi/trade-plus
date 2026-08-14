@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -279,6 +280,32 @@ class StrategyApiTest {
     }
 
     @Test
+    void addVersion_otherUsersStrategy_returns403() throws Exception {
+        String ownerToken = loginAccessToken();
+        String otherToken = registerAccessToken();
+        MvcResult create =
+                mockMvc.perform(
+                                post("/api/v1/strategies")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(pythonBody("private-ver")))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String publicId = jsonField(create, "publicId");
+
+        mockMvc.perform(
+                        post("/api/v1/strategies/" + publicId + "/versions")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"sourceText":"def on_bar(ctx):\\n    return {'side': 'BUY'}\\n"}
+                                        """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
     void addVersion_pythonOk_incrementsVersionAndStaysActive() throws Exception {
         String token = loginAccessToken();
         String id = createPythonActive(token, "ver-ok");
@@ -364,6 +391,67 @@ class StrategyApiTest {
     }
 
     @Test
+    void updateExecution_paper_persistsOnDetail() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createPaperAccount(token);
+        String publicId = createPythonActive(token, "exec-paper");
+
+        mockMvc.perform(
+                        put("/api/v1/strategies/" + publicId + "/execution")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"mode":"PAPER","accountPublicId":"%s","qty":"100"}
+                                        """
+                                                .formatted(accountId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.execution.mode").value("PAPER"))
+                .andExpect(jsonPath("$.execution.accountPublicId").value(accountId))
+                .andExpect(jsonPath("$.execution.qty").value("100"));
+
+        mockMvc.perform(
+                        get("/api/v1/strategies/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.execution.mode").value("PAPER"))
+                .andExpect(jsonPath("$.execution.qty").value("100"));
+    }
+
+    @Test
+    void updateExecution_cnStockQtyNotLot_returns400() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createPaperAccount(token);
+        String publicId = createPythonActive(token, "exec-lot");
+
+        mockMvc.perform(
+                        put("/api/v1/strategies/" + publicId + "/execution")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"mode":"PAPER","accountPublicId":"%s","qty":"50"}
+                                        """
+                                                .formatted(accountId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void updateExecution_live_returns400() throws Exception {
+        String token = loginAccessToken();
+        String publicId = createPythonActive(token, "exec-live");
+
+        mockMvc.perform(
+                        put("/api/v1/strategies/" + publicId + "/execution")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"mode\":\"LIVE\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
     void listSignals_empty_returns200() throws Exception {
         String token = loginAccessToken();
         MvcResult create =
@@ -382,6 +470,21 @@ class StrategyApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isArray())
                 .andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    private String createPaperAccount(String token) throws Exception {
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/paper/accounts")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"assetClass":"CN_STOCK","cash":"10000"}
+                                                """))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        return jsonField(result, "publicId");
     }
 
     private String createPythonActive(String token, String name) throws Exception {

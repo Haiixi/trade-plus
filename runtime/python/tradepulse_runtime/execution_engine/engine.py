@@ -55,6 +55,8 @@ def process_order(conn: Any, order: dict[str, Any]) -> None:
             return
 
         assert new_state is not None
+        raw_strategy_id = order.get("strategy_id")
+        fill_strategy_id = int(raw_strategy_id) if raw_strategy_id is not None else None
         db.apply_fill(
             conn,
             order_id,
@@ -65,6 +67,7 @@ def process_order(conn: Any, order: dict[str, Any]) -> None:
             new_state.cash,
             new_state.position.quantity,
             new_state.position.avg_price,
+            strategy_id=fill_strategy_id,
         )
         conn.commit()
         logger.info(

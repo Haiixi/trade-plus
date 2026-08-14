@@ -1,0 +1,147 @@
+"""Unit tests for execution_engine signal → order helpers."""
+
+from datetime import datetime, timezone
+from decimal import Decimal
+from unittest.mock import MagicMock, patch
+from uuid import UUID
+
+from tradepulse_runtime.execution_engine.signal_flow import (
+    client_order_id,
+    handle_signal,
+    iso_z,
+    make_client_order_id,
+    parse_execution_json,
+    parse_qty,
+)
+
+
+def test_iso_z_utc_seconds():
+    dt = datetime(2026, 8, 10, 12, 0, 0, 123456, tzinfo=timezone.utc)
+    assert iso_z(dt) == "2026-08-10T12:00:00Z"
+
+
+def test_iso_z_naive_assumed_utc():
+    dt = datetime(2026, 8, 10, 12, 0, 0)
+    assert iso_z(dt) == "2026-08-10T12:00:00Z"
+
+
+def test_client_order_id_stable():
+    pub = UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+    bar_time = datetime(2026, 8, 10, 12, 0, 0, tzinfo=timezone.utc)
+    assert client_order_id(pub, bar_time) == f"sig:{pub}:{iso_z(bar_time)}"
+    assert make_client_order_id(str(pub), bar_time) == (
+        "sig:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee:2026-08-10T12:00:00Z"
+    )
+    # VARCHAR(64) budget: sig: + uuid(36) + : + iso(20) = 61
+    assert len(client_order_id(pub, bar_time)) <= 64
+
+
+def test_parse_execution_json_dict_and_string():
+    assert parse_execution_json({"mode": "PAPER", "qty": "1"})["mode"] == "PAPER"
+    assert parse_execution_json('{"mode":"OFF"}') == {"mode": "OFF"}
+    assert parse_execution_json(None) == {}
+    assert parse_execution_json("not-json") == {}
+    assert parse_execution_json([]) == {}
+
+
+def test_parse_qty():
+    assert parse_qty("100") == Decimal("100")
+    assert parse_qty("0.5") == Decimal("0.5")
+    assert parse_qty("0") is None
+    assert parse_qty("-1") is None
+    assert parse_qty("abc") is None
+    assert parse_qty(None) is None
+
+
+def _signal(**overrides):
+    base = {
+        "id": 1,
+        "strategy_id": 10,
+        "instrument_id": "BTCUSDT",
+        "interval": "1h",
+        "side": "BUY",
+        "bar_time": datetime(2026, 8, 10, 12, 0, 0, tzinfo=timezone.utc),
+    }
+    base.update(overrides)
+    return base
+
+
+def test_handle_signal_skips_mode_off():
+    conn = MagicMock()
+    strategy = {
+        "id": 10,
+        "public_id": UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+        "user_id": 1,
+        "asset_class": "CRYPTO",
+        "status": "ACTIVE",
+        "execution_json": {"mode": "OFF"},
+    }
+    with patch(
+        "tradepulse_runtime.execution_engine.signal_flow.db"
+    ) as mock_db:
+        mock_db.load_strategy.return_value = strategy
+        handle_signal(conn, _signal())
+        mock_db.insert_signal_order.assert_not_called()
+
+
+def test_handle_signal_skips_inactive_strategy():
+    conn = MagicMock()
+    with patch(
+        "tradepulse_runtime.execution_engine.signal_flow.db"
+    ) as mock_db:
+        mock_db.load_strategy.return_value = {
+            "id": 10,
+            "public_id": UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+            "user_id": 1,
+            "asset_class": "CRYPTO",
+            "status": "PAUSED",
+            "execution_json": {
+                "mode": "PAPER",
+                "accountPublicId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                "qty": "1",
+            },
+        }
+        handle_signal(conn, _signal())
+        mock_db.insert_signal_order.assert_not_called()
+
+
+def test_handle_signal_inserts_paper_order():
+    conn = MagicMock()
+    pub = UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+    acct = UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+    bar = datetime(2026, 8, 10, 12, 0, 0, tzinfo=timezone.utc)
+    with patch(
+        "tradepulse_runtime.execution_engine.signal_flow.db"
+    ) as mock_db:
+        mock_db.load_strategy.return_value = {
+            "id": 10,
+            "public_id": pub,
+            "user_id": 7,
+            "asset_class": "CRYPTO",
+            "status": "ACTIVE",
+            "execution_json": {
+                "mode": "PAPER",
+                "accountPublicId": str(acct),
+                "qty": "0.5",
+            },
+        }
+        mock_db.load_account_by_public_id.return_value = {
+            "id": 99,
+            "public_id": acct,
+            "user_id": 7,
+            "mode": "PAPER",
+            "asset_class": "CRYPTO",
+        }
+        mock_db.load_candle_close.return_value = Decimal("42000")
+        mock_db.insert_signal_order.return_value = True
+
+        handle_signal(conn, _signal(bar_time=bar))
+
+        mock_db.insert_signal_order.assert_called_once()
+        kwargs = mock_db.insert_signal_order.call_args.kwargs
+        assert kwargs["account_id"] == 99
+        assert kwargs["side"] == "BUY"
+        assert kwargs["quantity"] == Decimal("0.5")
+        assert kwargs["price"] == Decimal("42000")
+        assert kwargs["strategy_id"] == 10
+        assert kwargs["client_order_id"] == client_order_id(pub, bar)

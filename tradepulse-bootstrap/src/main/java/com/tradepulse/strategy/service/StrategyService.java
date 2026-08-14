@@ -1,8 +1,11 @@
 package com.tradepulse.strategy.service;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -17,10 +20,13 @@ import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
+import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.domain.StrategyVersion;
 import com.tradepulse.strategy.dto.request.CreateStrategyRequest;
 import com.tradepulse.strategy.dto.request.CreateStrategyVersionRequest;
+import com.tradepulse.strategy.dto.request.UpdateExecutionRequest;
 import com.tradepulse.strategy.dto.response.SignalListResponse;
 import com.tradepulse.strategy.dto.response.SignalResponse;
 import com.tradepulse.strategy.dto.response.StrategyDetailResponse;
@@ -45,6 +51,11 @@ public class StrategyService {
     private static final String STATUS_ACTIVE = "ACTIVE";
     private static final String STATUS_PAUSED = "PAUSED";
     private static final String STATUS_ERROR = "ERROR";
+    private static final String MODE_OFF = "OFF";
+    private static final String MODE_PAPER = "PAPER";
+    private static final String MODE_LIVE = "LIVE";
+    private static final String ASSET_CN_STOCK = "CN_STOCK";
+    private static final int CN_STOCK_LOT = 100;
     private static final String TRANSPILE_OK = "OK";
     private static final String TRANSPILE_FAILED = "FAILED";
     private static final int DEFAULT_SIGNAL_LIMIT = 100;
@@ -54,6 +65,7 @@ public class StrategyService {
     private final StrategyVersionRepository strategyVersionRepository;
     private final SignalRepository signalRepository;
     private final InstrumentRepository instrumentRepository;
+    private final AccountRepository accountRepository;
     private final PythonSyntaxValidator pythonSyntaxValidator;
     private final StrategyNotifyPublisher strategyNotifyPublisher;
     private final TransactionTemplate transactionTemplate;
@@ -139,6 +151,7 @@ public class StrategyService {
                                     errorMessage,
                                     now,
                                     now);
+                    strategy.setExecutionJson(defaultExecutionOff());
                     strategyRepository.save(strategy);
 
                     StrategyVersion version =
@@ -287,6 +300,36 @@ public class StrategyService {
         return StrategyDetailResponse.from(strategy, version);
     }
 
+    @Transactional
+    public StrategyDetailResponse updateExecution(
+            AuthUserPrincipal principal, String publicId, UpdateExecutionRequest request) {
+        Strategy strategy = requireAccessibleStrategy(principal.getUserId(), publicId);
+        String mode = request.mode().trim().toUpperCase(Locale.ROOT);
+
+        Map<String, Object> executionJson;
+        if (MODE_OFF.equals(mode)) {
+            executionJson = defaultExecutionOff();
+        } else if (MODE_PAPER.equals(mode)) {
+            executionJson = buildPaperExecution(principal, strategy, request);
+        } else if (MODE_LIVE.equals(mode)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "LIVE execution is not supported");
+        } else {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "mode must be OFF or PAPER");
+        }
+
+        strategy.setExecutionJson(executionJson);
+        strategy.setUpdatedAt(Instant.now());
+        strategyRepository.save(strategy);
+        strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
+        return StrategyDetailResponse.from(strategy, requireLatestVersion(strategy.getId()));
+    }
+
     @Transactional(readOnly = true)
     public SignalListResponse listSignals(
             AuthUserPrincipal principal, String publicId, Integer limit) {
@@ -370,5 +413,98 @@ public class StrategyService {
                     ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "limit must be >= 1");
         }
         return Math.min(limit, MAX_SIGNAL_LIMIT);
+    }
+
+    private Map<String, Object> buildPaperExecution(
+            AuthUserPrincipal principal, Strategy strategy, UpdateExecutionRequest request) {
+        if (request.accountPublicId() == null || request.accountPublicId().isBlank()) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "accountPublicId is required for PAPER mode");
+        }
+        UUID accountPublicId = parseAccountPublicId(request.accountPublicId());
+        Account account =
+                accountRepository
+                        .findByPublicIdAndUserId(accountPublicId, principal.getUserId())
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.VALIDATION_ERROR,
+                                                HttpStatus.BAD_REQUEST,
+                                                "Account not found or access denied"));
+        if (!account.getAssetClass().equals(strategy.getAssetClass())) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "Account assetClass must match strategy");
+        }
+
+        BigDecimal qty = parsePositiveQty(request.qty());
+        validateQtyForAssetClass(strategy.getAssetClass(), qty);
+
+        Map<String, Object> execution = new LinkedHashMap<>();
+        execution.put("mode", MODE_PAPER);
+        execution.put("accountPublicId", account.getPublicId().toString());
+        execution.put("qty", qty.stripTrailingZeros().toPlainString());
+        return execution;
+    }
+
+    private static Map<String, Object> defaultExecutionOff() {
+        return Map.of("mode", MODE_OFF);
+    }
+
+    private static UUID parseAccountPublicId(String raw) {
+        try {
+            return UUID.fromString(raw.trim());
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "accountPublicId must be a UUID");
+        }
+    }
+
+    private static BigDecimal parsePositiveQty(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "qty is required for PAPER mode");
+        }
+        try {
+            BigDecimal value = new BigDecimal(raw.trim());
+            if (value.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.BAD_REQUEST,
+                        "qty must be > 0");
+            }
+            return value;
+        } catch (NumberFormatException ex) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "qty must be a decimal string");
+        }
+    }
+
+    private static void validateQtyForAssetClass(String assetClass, BigDecimal qty) {
+        if (!ASSET_CN_STOCK.equals(assetClass)) {
+            return;
+        }
+        if (qty.stripTrailingZeros().scale() > 0) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "CN_STOCK qty must be a whole number of shares");
+        }
+        BigDecimal lot = new BigDecimal(CN_STOCK_LOT);
+        if (qty.remainder(lot).compareTo(BigDecimal.ZERO) != 0) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "CN_STOCK qty must be a multiple of 100");
+        }
     }
 }

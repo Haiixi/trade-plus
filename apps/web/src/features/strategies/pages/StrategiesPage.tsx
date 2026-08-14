@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
+import { fetchAccounts as fetchPaperAccounts } from '../../paper/api';
+import type { AccountSummary } from '../../paper/types';
 import {
   createStrategy,
   createStrategyVersion,
@@ -10,6 +12,7 @@ import {
   fetchStrategy,
   pauseStrategy,
   resumeStrategy,
+  updateStrategyExecution,
 } from '../api';
 import type { Instrument } from '../../markets/types';
 import { BacktestPanel } from '../components/BacktestPanel';
@@ -19,6 +22,7 @@ import { SAMPLE_ON_BAR_SOURCE } from '../sampleSource';
 import type {
   AssetClass,
   CreateStrategyBody,
+  ExecutionMode,
   Signal,
   StrategyDetail,
   StrategyDialect,
@@ -79,6 +83,12 @@ export function StrategiesPage() {
   const [pending, setPending] = useState(false);
   const [draftSource, setDraftSource] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [execMode, setExecMode] = useState<ExecutionMode>('OFF');
+  const [execAccountId, setExecAccountId] = useState('');
+  const [execQty, setExecQty] = useState('');
+  const [execError, setExecError] = useState<string | null>(null);
+  const [execSaving, setExecSaving] = useState(false);
+  const [paperAccounts, setPaperAccounts] = useState<AccountSummary[]>([]);
 
   const selected = useMemo(
     () => items.find((s) => s.publicId === selectedId) ?? null,
@@ -177,6 +187,41 @@ export function StrategiesPage() {
     if (mode !== 'browse' || !selectedId || tab !== 'code' || !detail) return;
     setDraftSource(detail.latestVersion?.sourceText ?? '');
   }, [selectedId, tab, detail?.latestVersion?.sourceText, mode]);
+
+  useEffect(() => {
+    if (!detail?.execution) {
+      setExecMode('OFF');
+      setExecAccountId('');
+      setExecQty('');
+      setExecError(null);
+      return;
+    }
+    const ex = detail.execution;
+    setExecMode(ex.mode === 'PAPER' ? 'PAPER' : 'OFF');
+    setExecAccountId(ex.accountPublicId ?? '');
+    setExecQty(ex.qty ?? '');
+    setExecError(null);
+  }, [detail?.publicId, detail?.execution]);
+
+  useEffect(() => {
+    if (mode !== 'browse' || tab !== 'about' || !detail) return;
+    let cancelled = false;
+    fetchPaperAccounts()
+      .then((rows) => {
+        if (!cancelled) setPaperAccounts(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setPaperAccounts([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, tab, detail?.publicId]);
+
+  const paperAccountsForStrategy = useMemo(() => {
+    if (!detail) return [] as AccountSummary[];
+    return paperAccounts.filter((a) => a.assetClass === detail.assetClass);
+  }, [paperAccounts, detail]);
 
   function selectStrategy(id: string) {
     creatingRef.current = false;
@@ -318,6 +363,41 @@ export function StrategiesPage() {
       else setSaveError('保存失败');
     } finally {
       setPending(false);
+    }
+  }
+
+  async function onSaveExecution(e: FormEvent) {
+    e.preventDefault();
+    if (!selectedId) return;
+    setExecError(null);
+    if (execMode === 'PAPER') {
+      if (!execAccountId) {
+        setExecError('请选择 PAPER 账户');
+        return;
+      }
+      if (!execQty.trim()) {
+        setExecError('请输入固定下单数量');
+        return;
+      }
+    }
+    setExecSaving(true);
+    try {
+      const updated = await updateStrategyExecution(
+        selectedId,
+        execMode === 'OFF'
+          ? { mode: 'OFF' }
+          : {
+              mode: 'PAPER',
+              accountPublicId: execAccountId,
+              qty: execQty.trim(),
+            },
+      );
+      setDetail(updated);
+    } catch (err) {
+      if (err instanceof ApiError) setExecError(`${err.code}: ${err.message}`);
+      else setExecError('保存执行配置失败');
+    } finally {
+      setExecSaving(false);
     }
   }
 
@@ -604,6 +684,79 @@ export function StrategiesPage() {
                               lastError: {detail.lastError}
                             </p>
                           )}
+
+                          <div className="eyebrow" style={{ marginTop: 28 }}>
+                            模拟执行
+                          </div>
+                          <form
+                            className="form-grid"
+                            style={{ marginTop: 12 }}
+                            onSubmit={(e) => void onSaveExecution(e)}
+                          >
+                            <div className="field">
+                              <label htmlFor="exec-mode">mode</label>
+                              <select
+                                id="exec-mode"
+                                className="select"
+                                value={execMode}
+                                onChange={(e) =>
+                                  setExecMode(e.target.value === 'PAPER' ? 'PAPER' : 'OFF')
+                                }
+                              >
+                                <option value="OFF">OFF</option>
+                                <option value="PAPER">PAPER</option>
+                              </select>
+                            </div>
+                            {execMode === 'PAPER' && (
+                              <>
+                                <div className="field">
+                                  <label htmlFor="exec-account">PAPER 账户</label>
+                                  <select
+                                    id="exec-account"
+                                    className="select"
+                                    value={execAccountId}
+                                    onChange={(e) => setExecAccountId(e.target.value)}
+                                    required
+                                  >
+                                    <option value="">选择同 assetClass 账户</option>
+                                    {paperAccountsForStrategy.map((a) => (
+                                      <option key={a.publicId} value={a.publicId}>
+                                        {a.assetClass} · {a.cash} {a.currency} ·{' '}
+                                        {a.publicId.slice(0, 8)}…
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div className="field">
+                                  <label htmlFor="exec-qty">固定数量 qty</label>
+                                  <input
+                                    id="exec-qty"
+                                    className="input mono"
+                                    value={execQty}
+                                    onChange={(e) => setExecQty(e.target.value)}
+                                    placeholder={
+                                      detail.assetClass === 'CN_STOCK' ? '100' : '0.01'
+                                    }
+                                    required
+                                  />
+                                </div>
+                              </>
+                            )}
+                            {execError && (
+                              <p className="field-error field-span-2" role="alert">
+                                {execError}
+                              </p>
+                            )}
+                            <div className="field field-span-2">
+                              <button
+                                type="submit"
+                                className="btn btn-sm btn-primary"
+                                disabled={execSaving || pending}
+                              >
+                                {execSaving ? '保存中…' : '保存执行配置'}
+                              </button>
+                            </div>
+                          </form>
                         </div>
                         <div className="panel panel-flat">
                           <div className="panel-head">
