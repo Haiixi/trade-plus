@@ -17,6 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.exchange.domain.Connection;
+import com.tradepulse.exchange.repo.ConnectionRepository;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
@@ -66,6 +68,7 @@ public class StrategyService {
     private final SignalRepository signalRepository;
     private final InstrumentRepository instrumentRepository;
     private final AccountRepository accountRepository;
+    private final ConnectionRepository connectionRepository;
     private final PythonSyntaxValidator pythonSyntaxValidator;
     private final StrategyNotifyPublisher strategyNotifyPublisher;
     private final TransactionTemplate transactionTemplate;
@@ -312,15 +315,12 @@ public class StrategyService {
         } else if (MODE_PAPER.equals(mode)) {
             executionJson = buildPaperExecution(principal, strategy, request);
         } else if (MODE_LIVE.equals(mode)) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR,
-                    HttpStatus.BAD_REQUEST,
-                    "LIVE execution is not supported");
+            executionJson = buildLiveExecution(principal, strategy, request);
         } else {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "mode must be OFF or PAPER");
+                    "mode must be OFF, PAPER, or LIVE");
         }
 
         strategy.setExecutionJson(executionJson);
@@ -447,6 +447,49 @@ public class StrategyService {
         execution.put("mode", MODE_PAPER);
         execution.put("accountPublicId", account.getPublicId().toString());
         execution.put("qty", qty.stripTrailingZeros().toPlainString());
+        return execution;
+    }
+
+    private Map<String, Object> buildLiveExecution(
+            AuthUserPrincipal principal, Strategy strategy, UpdateExecutionRequest request) {
+        Map<String, Object> base = buildPaperExecution(principal, strategy, request);
+        if (request.connectionPublicId() == null || request.connectionPublicId().isBlank()) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "connectionPublicId is required for LIVE mode");
+        }
+        UUID connectionPublicId;
+        try {
+            connectionPublicId = UUID.fromString(request.connectionPublicId().trim());
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "connectionPublicId must be a UUID");
+        }
+        Connection connection =
+                connectionRepository
+                        .findByPublicId(connectionPublicId)
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.CONFLICT,
+                                                HttpStatus.CONFLICT,
+                                                "Exchange connection not found"));
+        if (!connection.getUserId().equals(principal.getUserId())) {
+            throw new ApiException(
+                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Exchange connection access denied");
+        }
+        if (!"ACTIVE".equalsIgnoreCase(connection.getStatus())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Exchange connection must be ACTIVE (verify first)");
+        }
+        Map<String, Object> execution = new LinkedHashMap<>(base);
+        execution.put("mode", MODE_LIVE);
+        execution.put("connectionPublicId", connection.getPublicId().toString());
         return execution;
     }
 

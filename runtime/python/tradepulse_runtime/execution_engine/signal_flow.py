@@ -92,6 +92,21 @@ def handle_signal(conn: Any, signal_row: dict[str, Any]) -> None:
     if mode == "OFF":
         logger.info("skip signal id=%s: execution mode OFF", signal_row.get("id"))
         return
+    if mode == "LIVE":
+        import os
+
+        live_on = os.environ.get("TRADEPULSE_LIVE_TRADING", "").strip() in ("1", "true", "TRUE")
+        if not live_on:
+            logger.info(
+                "skip signal id=%s: LIVE mode gated (set TRADEPULSE_LIVE_TRADING=1)",
+                signal_row.get("id"),
+            )
+            return
+        logger.info(
+            "skip signal id=%s: LIVE_BROKER_NOT_ENABLED",
+            signal_row.get("id"),
+        )
+        return
     if mode != "PAPER":
         logger.info("skip signal id=%s: unsupported mode=%s", signal_row.get("id"), mode)
         return

@@ -438,7 +438,7 @@ class StrategyApiTest {
     }
 
     @Test
-    void updateExecution_live_returns400() throws Exception {
+    void updateExecution_live_withoutConnection_returns400() throws Exception {
         String token = loginAccessToken();
         String publicId = createPythonActive(token, "exec-live");
 

@@ -3,7 +3,8 @@ package com.tradepulse.strategy.dto.response;
 import java.util.Map;
 import java.util.UUID;
 
-public record ExecutionConfigResponse(String mode, UUID accountPublicId, String qty) {
+public record ExecutionConfigResponse(
+        String mode, UUID accountPublicId, String qty, UUID connectionPublicId) {
 
     private static final String MODE_OFF = "OFF";
 
@@ -26,10 +27,16 @@ public record ExecutionConfigResponse(String mode, UUID accountPublicId, String 
         if (qtyRaw != null) {
             qty = qtyRaw.toString();
         }
-        return new ExecutionConfigResponse(mode.toUpperCase(), accountPublicId, qty);
+        UUID connectionPublicId = null;
+        Object connRaw = json.get("connectionPublicId");
+        if (connRaw != null && !connRaw.toString().isBlank()) {
+            connectionPublicId = UUID.fromString(connRaw.toString());
+        }
+        return new ExecutionConfigResponse(
+                mode.toUpperCase(), accountPublicId, qty, connectionPublicId);
     }
 
     public static ExecutionConfigResponse off() {
-        return new ExecutionConfigResponse(MODE_OFF, null, null);
+        return new ExecutionConfigResponse(MODE_OFF, null, null, null);
     }
 }

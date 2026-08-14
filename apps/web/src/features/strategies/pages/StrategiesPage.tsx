@@ -4,6 +4,8 @@ import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
 import { fetchAccounts as fetchPaperAccounts } from '../../paper/api';
 import type { AccountSummary } from '../../paper/types';
+import { fetchConnections } from '../../exchange/api';
+import type { Connection } from '../../exchange/types';
 import {
   createStrategy,
   createStrategyVersion,
@@ -86,9 +88,11 @@ export function StrategiesPage() {
   const [execMode, setExecMode] = useState<ExecutionMode>('OFF');
   const [execAccountId, setExecAccountId] = useState('');
   const [execQty, setExecQty] = useState('');
+  const [execConnectionId, setExecConnectionId] = useState('');
   const [execError, setExecError] = useState<string | null>(null);
   const [execSaving, setExecSaving] = useState(false);
   const [paperAccounts, setPaperAccounts] = useState<AccountSummary[]>([]);
+  const [connections, setConnections] = useState<Connection[]>([]);
 
   const selected = useMemo(
     () => items.find((s) => s.publicId === selectedId) ?? null,
@@ -193,25 +197,33 @@ export function StrategiesPage() {
       setExecMode('OFF');
       setExecAccountId('');
       setExecQty('');
+      setExecConnectionId('');
       setExecError(null);
       return;
     }
     const ex = detail.execution;
-    setExecMode(ex.mode === 'PAPER' ? 'PAPER' : 'OFF');
+    const mode =
+      ex.mode === 'PAPER' || ex.mode === 'LIVE' ? (ex.mode as ExecutionMode) : 'OFF';
+    setExecMode(mode);
     setExecAccountId(ex.accountPublicId ?? '');
     setExecQty(ex.qty ?? '');
+    setExecConnectionId(ex.connectionPublicId ?? '');
     setExecError(null);
   }, [detail?.publicId, detail?.execution]);
 
   useEffect(() => {
     if (mode !== 'browse' || tab !== 'about' || !detail) return;
     let cancelled = false;
-    fetchPaperAccounts()
-      .then((rows) => {
-        if (!cancelled) setPaperAccounts(rows);
+    Promise.all([fetchPaperAccounts(), fetchConnections()])
+      .then(([rows, conns]) => {
+        if (cancelled) return;
+        setPaperAccounts(rows);
+        setConnections(conns);
       })
       .catch(() => {
-        if (!cancelled) setPaperAccounts([]);
+        if (cancelled) return;
+        setPaperAccounts([]);
+        setConnections([]);
       });
     return () => {
       cancelled = true;
@@ -366,19 +378,28 @@ export function StrategiesPage() {
     }
   }
 
+  const activeConnections = useMemo(
+    () => connections.filter((c) => c.status === 'ACTIVE'),
+    [connections],
+  );
+
   async function onSaveExecution(e: FormEvent) {
     e.preventDefault();
     if (!selectedId) return;
     setExecError(null);
-    if (execMode === 'PAPER') {
+    if (execMode === 'PAPER' || execMode === 'LIVE') {
       if (!execAccountId) {
-        setExecError('请选择 PAPER 账户');
+        setExecError('请选择账户');
         return;
       }
       if (!execQty.trim()) {
         setExecError('请输入固定下单数量');
         return;
       }
+    }
+    if (execMode === 'LIVE' && !execConnectionId) {
+      setExecError('LIVE 须选择已校验 ACTIVE 的交易所连接（账户页）');
+      return;
     }
     setExecSaving(true);
     try {
@@ -387,9 +408,10 @@ export function StrategiesPage() {
         execMode === 'OFF'
           ? { mode: 'OFF' }
           : {
-              mode: 'PAPER',
+              mode: execMode,
               accountPublicId: execAccountId,
               qty: execQty.trim(),
+              ...(execMode === 'LIVE' ? { connectionPublicId: execConnectionId } : {}),
             },
       );
       setDetail(updated);
@@ -686,7 +708,7 @@ export function StrategiesPage() {
                           )}
 
                           <div className="eyebrow" style={{ marginTop: 28 }}>
-                            模拟执行
+                            执行配置
                           </div>
                           <form
                             className="form-grid"
@@ -699,18 +721,17 @@ export function StrategiesPage() {
                                 id="exec-mode"
                                 className="select"
                                 value={execMode}
-                                onChange={(e) =>
-                                  setExecMode(e.target.value === 'PAPER' ? 'PAPER' : 'OFF')
-                                }
+                                onChange={(e) => setExecMode(e.target.value as ExecutionMode)}
                               >
                                 <option value="OFF">OFF</option>
                                 <option value="PAPER">PAPER</option>
+                                <option value="LIVE">LIVE</option>
                               </select>
                             </div>
-                            {execMode === 'PAPER' && (
+                            {(execMode === 'PAPER' || execMode === 'LIVE') && (
                               <>
                                 <div className="field">
-                                  <label htmlFor="exec-account">PAPER 账户</label>
+                                  <label htmlFor="exec-account">账户</label>
                                   <select
                                     id="exec-account"
                                     className="select"
@@ -721,7 +742,7 @@ export function StrategiesPage() {
                                     <option value="">选择同 assetClass 账户</option>
                                     {paperAccountsForStrategy.map((a) => (
                                       <option key={a.publicId} value={a.publicId}>
-                                        {a.assetClass} · {a.cash} {a.currency} ·{' '}
+                                        {(a.name?.trim() || a.assetClass)} · {a.cash} {a.currency} ·{' '}
                                         {a.publicId.slice(0, 8)}…
                                       </option>
                                     ))}
@@ -741,6 +762,28 @@ export function StrategiesPage() {
                                   />
                                 </div>
                               </>
+                            )}
+                            {execMode === 'LIVE' && (
+                              <div className="field field-span-2">
+                                <label htmlFor="exec-conn">交易所连接（须 ACTIVE）</label>
+                                <select
+                                  id="exec-conn"
+                                  className="select"
+                                  value={execConnectionId}
+                                  onChange={(e) => setExecConnectionId(e.target.value)}
+                                  required
+                                >
+                                  <option value="">选择连接</option>
+                                  {activeConnections.map((c) => (
+                                    <option key={c.publicId} value={c.publicId}>
+                                      {c.venue} · {c.network} · {c.label || c.publicId.slice(0, 8)}
+                                    </option>
+                                  ))}
+                                </select>
+                                <p className="small muted" style={{ marginTop: 6 }}>
+                                  LIVE 下单默认关闭（engine 需 TRADEPULSE_LIVE_TRADING=1）。连接在账户页添加并校验。
+                                </p>
+                              </div>
                             )}
                             {execError && (
                               <p className="field-error field-span-2" role="alert">
