@@ -46,22 +46,32 @@ class BinanceFuturesCollector:
 
     async def reconcile_loop(self) -> None:
         while not self.stop_event.is_set():
+            started_at = asyncio.get_running_loop().time()
             try:
                 await self.reconcile_once()
             except asyncio.CancelledError:
                 raise
             except Exception:
                 logger.exception("REST reconciliation failed")
-            await self._wait(self.config.reconcile_interval_seconds)
+            elapsed = asyncio.get_running_loop().time() - started_at
+            await self._wait(max(0.0, self.config.reconcile_interval_seconds - elapsed))
 
     async def reconcile_once(self) -> None:
         async with self.reconcile_lock:
             checkpoints = await self.ingest_client.checkpoints()
+            pending_checkpoints = self.outbox.latest_pending_open_times()
             now = datetime.now(timezone.utc)
             for symbol in self.config.symbols:
-                checkpoint = checkpoints.get(symbol)
+                checkpoint = max(
+                    (
+                        value
+                        for value in (checkpoints.get(symbol), pending_checkpoints.get(symbol))
+                        if value is not None
+                    ),
+                    default=None,
+                )
                 start_time = (
-                    checkpoint - timedelta(hours=1)
+                    checkpoint - timedelta(minutes=5)
                     if checkpoint is not None
                     else now - timedelta(hours=self.config.bootstrap_lookback_hours)
                 )

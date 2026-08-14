@@ -9,7 +9,8 @@ import com.tradepulse.web.ErrorCode;
 
 public final class Intervals {
 
-    public static final Set<String> SUPPORTED = Set.of("1d", "1w", "1M", "1y");
+    public static final Set<String> SUPPORTED =
+            Set.of("5m", "15m", "1h", "4h", "1d", "1w", "1M", "1y");
 
     private Intervals() {}
 
@@ -18,7 +19,7 @@ public final class Intervals {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "interval must be one of 1d, 1w, 1M, 1y");
+                    "interval must be one of 5m, 15m, 1h, 4h, 1d, 1w, 1M, 1y");
         }
         return interval;
     }

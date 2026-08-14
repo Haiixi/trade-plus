@@ -20,6 +20,23 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
     List<Candle> findByInstrumentIdAndBarIntervalAndOpenTimeBetweenOrderByOpenTimeAsc(
             String instrumentId, String barInterval, Instant from, Instant to);
 
+    @Query(
+            """
+            SELECT c FROM Candle c
+            WHERE c.instrumentId = :instrumentId
+              AND c.venue = :venue
+              AND c.barInterval = :barInterval
+              AND c.openTime >= :from
+              AND c.openTime < :to
+            ORDER BY c.openTime ASC
+            """)
+    List<Candle> findRollupSourceBars(
+            @Param("instrumentId") String instrumentId,
+            @Param("venue") String venue,
+            @Param("barInterval") String barInterval,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
+
     /** Newest-first page; callers reverse when ascending order is required. */
     List<Candle> findByInstrumentIdAndBarIntervalOrderByOpenTimeDesc(
             String instrumentId, String barInterval, Pageable pageable);

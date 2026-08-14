@@ -75,14 +75,16 @@ class Candle:
         volume: Any,
         transport: str,
     ) -> "Candle":
+        if interval != "5m":
+            raise ValueError("Binance futures collector only accepts 5m klines")
         values = tuple(str(value) for value in (open_value, high, low, close, volume))
         try:
             tuple(Decimal(value) for value in values)
         except InvalidOperation as exc:
             raise ValueError("Binance kline contains an invalid decimal") from exc
         open_time = datetime.fromtimestamp(open_time_ms / 1000, timezone.utc)
-        if open_time.minute != 0 or open_time.second != 0 or open_time.microsecond != 0:
-            raise ValueError("Binance 1h kline is not aligned to a UTC hour")
+        if open_time.minute % 5 != 0 or open_time.second != 0 or open_time.microsecond != 0:
+            raise ValueError("Binance 5m kline is not aligned to a UTC 5-minute boundary")
         return cls(
             symbol=symbol.upper(),
             interval=interval,

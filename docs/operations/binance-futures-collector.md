@@ -5,8 +5,9 @@
 - Binance USD-M 永续合约公开行情，无需交易所 API Key。
 - API 符号：`BTCUSDT`、`ETHUSDT`。
 - 数据库标的：`BINANCE:SWAP:BTC-USDT`、`BINANCE:SWAP:ETH-USDT`，续接现有历史数据。
-- 周期：`1h`。
-- 只写已收盘 K 线。REST 负责启动、重连和定时补漏；WebSocket 负责实时收盘事件。
+- 基础周期：`5m`；主服务逐级计算并落库 `15m`、`1h`、`4h`、`1d`、`1w`、`1M`、`1y`。
+- 只写完整收盘 K 线。REST 每 5 分钟负责启动、重连和定时补漏；WebSocket 负责实时收盘事件。
+- 周线以 UTC 周一 00:00 开始，日/月/年线均按 UTC 自然周期划分；源 K 线不完整时不会生成错误的聚合 K 线。
 
 ## 链路
 
@@ -92,6 +93,10 @@ TRADEPULSE_INGEST_BASE_URL=http://<main-wireguard-ip>:8080
 TRADEPULSE_BINANCE_FUTURES_INGEST_SECRET=<same-generated-secret>
 ```
 
+首次部署默认回补 732 天 `5m` 数据，以形成至少一个完整年线。升级已有 `.env` 时，
+需将 `BINANCE_FUTURES_INTERVAL` 改为 `5m`，并将 `BOOTSTRAP_LOOKBACK_HOURS=168`
+改为 `17568`；后续按数据库 `5m` 检查点增量补漏。
+
 启动：
 
 ```bash
@@ -104,7 +109,7 @@ docker compose logs -f collector
 ```text
 REST reconciled symbol=BTCUSDT ...
 REST reconciled symbol=ETHUSDT ...
-Binance WebSocket connected ...
+Binance WebSocket connected streams=btcusdt@kline_5m/ethusdt@kline_5m
 ingest acknowledged received=... changed=... unchanged=...
 outbox status pending=0 dead=0
 ```
@@ -126,12 +131,11 @@ WHERE instrument_id IN (
     'BINANCE:SWAP:BTC-USDT',
     'BINANCE:SWAP:ETH-USDT'
 )
-AND interval = '1h'
 GROUP BY instrument_id, interval
 ORDER BY instrument_id;
 ```
 
-在完整小时结束后的几分钟内，`lag` 应小于约两小时。重复重启采集器后，唯一键 `(instrument_id, venue, interval, open_time)` 应保证行数不会重复增长。
+`5m` 的 `lag` 应小于约 10 分钟；其他周期在对应周期完整收盘后生成。重复重启采集器后，唯一键 `(instrument_id, venue, interval, open_time)` 应保证行数不会重复增长。
 
 ## 故障检查
 

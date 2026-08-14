@@ -21,11 +21,16 @@ import type {
 import { connectMarketdataWs } from '../ws';
 
 const PERIODS: { key: CandleInterval; label: string }[] = [
+  { key: '5m', label: '5 分' },
+  { key: '15m', label: '15 分' },
+  { key: '1h', label: '1 小时' },
+  { key: '4h', label: '4 小时' },
   { key: '1d', label: '日 K' },
   { key: '1w', label: '周 K' },
   { key: '1M', label: '月 K' },
   { key: '1y', label: '年 K' },
 ];
+const DAILY_PERIODS = PERIODS.filter((period) => !['5m', '15m', '1h', '4h'].includes(period.key));
 
 const PAGE_SIZE = 300;
 
@@ -249,6 +254,10 @@ export function MarketAnalysisPage() {
   const sortedCandles = [...candles].sort(
     (a, b) => new Date(a.openTime).getTime() - new Date(b.openTime).getTime(),
   );
+  const availablePeriods =
+    instrument?.venue === 'BINANCE' && instrument.productType === 'SWAP'
+      ? PERIODS
+      : DAILY_PERIODS;
   const last = sortedCandles[sortedCandles.length - 1] ?? null;
   const pct = formatPct(instrument?.changePct);
 
@@ -310,7 +319,7 @@ export function MarketAnalysisPage() {
         <div className="toolbar">
           <div className="toolbar-group">
             <div className="segmented" aria-label="K 线周期">
-              {PERIODS.map((p) => (
+              {availablePeriods.map((p) => (
                 <button
                   key={p.key}
                   type="button"

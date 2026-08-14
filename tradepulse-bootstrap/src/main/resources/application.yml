@@ -8,7 +8,7 @@ spring:
     virtual:
       enabled: true
   datasource:
-    url: jdbc:postgresql://117.72.111.152:5432/tradepulse?ssl=false
+    url: jdbc:postgresql://localhost:5432/tradepulse?ssl=false
     username: tradepulse
     password: tradepulse
   jpa:

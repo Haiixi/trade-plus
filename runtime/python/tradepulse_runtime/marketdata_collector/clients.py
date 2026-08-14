@@ -12,7 +12,8 @@ from .signing import signed_headers
 
 CHECKPOINTS_PATH = "/internal/v1/marketdata/binance-futures/checkpoints"
 INGEST_PATH = "/internal/v1/marketdata/binance-futures/candles"
-ONE_HOUR_MS = 3_600_000
+FIVE_MINUTES_MS = 300_000
+KLINE_PAGE_LIMIT = 499
 
 
 class IngestClientError(RuntimeError):
@@ -92,7 +93,12 @@ class BinanceFuturesRestClient:
         self, symbol: str, interval: str, start_time: datetime
     ) -> list[Candle]:
         now = datetime.now(timezone.utc)
-        latest_closed = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
+        current_boundary = now.replace(
+            minute=now.minute - now.minute % 5,
+            second=0,
+            microsecond=0,
+        )
+        latest_closed = current_boundary - timedelta(minutes=5)
         cursor_ms = int(start_time.timestamp() * 1000)
         latest_closed_ms = int(latest_closed.timestamp() * 1000)
         candles: dict[int, Candle] = {}
@@ -104,8 +110,8 @@ class BinanceFuturesRestClient:
                     "symbol": symbol,
                     "interval": interval,
                     "startTime": cursor_ms,
-                    "endTime": latest_closed_ms + ONE_HOUR_MS - 1,
-                    "limit": 1500,
+                    "endTime": latest_closed_ms + FIVE_MINUTES_MS - 1,
+                    "limit": KLINE_PAGE_LIMIT,
                 },
             )
             response.raise_for_status()
@@ -116,10 +122,10 @@ class BinanceFuturesRestClient:
                 open_time_ms = int(row[0])
                 if open_time_ms <= latest_closed_ms:
                     candles[open_time_ms] = Candle.from_rest_row(symbol, interval, row)
-            next_cursor = int(rows[-1][0]) + ONE_HOUR_MS
+            next_cursor = int(rows[-1][0]) + FIVE_MINUTES_MS
             if next_cursor <= cursor_ms:
                 raise RuntimeError("Binance REST pagination did not advance")
             cursor_ms = next_cursor
-            if len(rows) < 1500:
+            if len(rows) < KLINE_PAGE_LIMIT:
                 break
         return [candles[key] for key in sorted(candles)]

@@ -68,7 +68,7 @@ public class CandleService {
                 !"1d".equals(interval)
                         && candleRepository.existsByInstrumentIdAndBarInterval(instrumentId, interval);
 
-        if ("1d".equals(interval) || hasNative) {
+        if ("1d".equals(interval) || !CandleAggregator.isDerivedInterval(interval) || hasNative) {
             return loadNative(instrumentId, interval, from, to, limitOrNull, hasRange, beforeOnly);
         }
         return loadAggregated(instrumentId, interval, from, to, limitOrNull, hasRange, beforeOnly);

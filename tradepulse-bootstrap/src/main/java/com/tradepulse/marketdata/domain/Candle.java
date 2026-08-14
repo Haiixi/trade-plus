@@ -35,7 +35,7 @@ public class Candle {
     @Column(nullable = false, length = 32)
     private String venue;
 
-    /** Candle interval: 1d | 1w | 1M | 1y */
+    /** Candle interval: 5m | 15m | 1h | 4h | 1d | 1w | 1M | 1y */
     @Column(name = "interval", nullable = false, length = 16)
     private String barInterval;
 

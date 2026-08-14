@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 import json
 from pathlib import Path
 import sqlite3
@@ -129,3 +130,17 @@ class CandleOutbox:
             ).fetchall()
         )
         return int(rows.get("PENDING", 0)), int(rows.get("DEAD", 0))
+
+    def latest_pending_open_times(self) -> dict[str, datetime]:
+        rows = self._connection.execute(
+            """
+            SELECT symbol, MAX(open_time)
+            FROM candle_outbox
+            WHERE status = 'PENDING'
+            GROUP BY symbol
+            """
+        ).fetchall()
+        return {
+            str(symbol): datetime.fromisoformat(str(open_time).replace("Z", "+00:00"))
+            for symbol, open_time in rows
+        }

@@ -5,6 +5,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,7 +33,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class BinanceFuturesIngestService {
 
-    private static final String INTERVAL = "1h";
+    private static final String INTERVAL = "5m";
     private static final int MAX_BATCH_SIZE = 500;
     private static final Map<String, ContractSpec> CONTRACTS = contracts();
     private static final String UPSERT_CANDLE_SQL =
@@ -61,6 +62,7 @@ public class BinanceFuturesIngestService {
     private final CandleRepository candleRepository;
     private final JdbcTemplate jdbcTemplate;
     private final CandleNotifyPublisher candleNotifyPublisher;
+    private final BinanceFuturesCandleRollupService candleRollupService;
 
     public BinanceFuturesCheckpointResponse checkpoints() {
         return new BinanceFuturesCheckpointResponse(currentCheckpoints());
@@ -88,13 +90,19 @@ public class BinanceFuturesIngestService {
         validated.stream().map(ValidatedCandle::contract).distinct().forEach(this::ensureInstrument);
 
         int changed = 0;
+        Map<ContractSpec, List<Instant>> changedOpenTimes = new HashMap<>();
         for (ValidatedCandle candle : validated) {
             if (upsertCandle(candle, now)) {
                 changed++;
+                changedOpenTimes
+                        .computeIfAbsent(candle.contract(), ignored -> new ArrayList<>())
+                        .add(candle.input().openTime());
                 candleNotifyPublisher.publishAfterCommit(
                         candle.contract().instrumentId(), INTERVAL, candle.input().openTime());
             }
         }
+        changedOpenTimes.forEach(
+                (contract, openTimes) -> candleRollupService.rollup(contract.instrumentId(), openTimes));
 
         return new BinanceFuturesIngestResponse(
                 candles.size(), changed, candles.size() - changed, currentCheckpoints());
@@ -110,13 +118,14 @@ public class BinanceFuturesIngestService {
             throw validation("candles[" + index + "].symbol is not allowed");
         }
         if (!INTERVAL.equals(input.interval())) {
-            throw validation("candles[" + index + "].interval must be 1h");
+            throw validation("candles[" + index + "].interval must be 5m");
         }
-        if (input.openTime() == null || input.openTime().getEpochSecond() % 3600 != 0) {
-            throw validation("candles[" + index + "].openTime must be aligned to a UTC hour");
+        if (input.openTime() == null || input.openTime().getEpochSecond() % 300 != 0) {
+            throw validation(
+                    "candles[" + index + "].openTime must be aligned to a UTC 5-minute boundary");
         }
-        if (input.openTime().plus(1, ChronoUnit.HOURS).isAfter(now.plusSeconds(5))) {
-            throw validation("candles[" + index + "] is not a closed 1h candle");
+        if (input.openTime().plus(5, ChronoUnit.MINUTES).isAfter(now.plusSeconds(5))) {
+            throw validation("candles[" + index + "] is not a closed 5m candle");
         }
 
         requireDecimal(input.open(), "open", index, true);

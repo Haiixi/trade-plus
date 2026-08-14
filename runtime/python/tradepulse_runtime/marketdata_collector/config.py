@@ -37,9 +37,9 @@ class CollectorConfig:
         if not symbols or any(symbol not in ALLOWED_SYMBOLS for symbol in symbols):
             raise ValueError("BINANCE_FUTURES_SYMBOLS may only contain BTCUSDT and ETHUSDT")
 
-        interval = os.getenv("BINANCE_FUTURES_INTERVAL", "1h")
-        if interval != "1h":
-            raise ValueError("BINANCE_FUTURES_INTERVAL currently only supports 1h")
+        interval = os.getenv("BINANCE_FUTURES_INTERVAL", "5m")
+        if interval != "5m":
+            raise ValueError("BINANCE_FUTURES_INTERVAL currently only supports 5m")
 
         return cls(
             ingest_base_url=ingest_base_url,
@@ -55,7 +55,7 @@ class CollectorConfig:
             binance_ws_url=os.getenv(
                 "BINANCE_FUTURES_WS_URL", "wss://fstream.binance.com"
             ).rstrip("/"),
-            bootstrap_lookback_hours=_positive_int("BOOTSTRAP_LOOKBACK_HOURS", 168),
+            bootstrap_lookback_hours=_positive_int("BOOTSTRAP_LOOKBACK_HOURS", 17_568),
             reconcile_interval_seconds=_positive_float("RECONCILE_INTERVAL_SECONDS", 300.0),
             flush_interval_seconds=_positive_float("FLUSH_INTERVAL_SECONDS", 2.0),
             request_timeout_seconds=_positive_float("REQUEST_TIMEOUT_SECONDS", 20.0),

@@ -509,7 +509,7 @@ export function AccountPage() {
             <div className="field">
               <span className="muted small">intervals</span>
               <div className="toolbar-group" style={{ marginTop: 8 }}>
-                {(['1d', '1w', '1M', '1y'] as const).map((iv) => (
+                {(['5m', '15m', '1h', '4h', '1d', '1w', '1M', '1y'] as const).map((iv) => (
                   <label key={iv} className="check-label">
                     <input
                       type="checkbox"
