@@ -45,6 +45,8 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
   const [followLive, setFollowLive] = useState(false);
   const [job, setJob] = useState<BacktestJob | null>(null);
   const [history, setHistory] = useState<BacktestJob[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [result, setResult] = useState<BacktestResult | null>(null);
   const [equity, setEquity] = useState<EquityPoint[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -60,8 +62,11 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
           .filter((j) => j.strategyPublicId === strategy.publicId)
           .slice(0, 12),
       );
-    } catch {
-      // non-fatal
+      setHistoryLoaded(true);
+      setHistoryError(null);
+    } catch (err) {
+      if (err instanceof ApiError) setHistoryError(`${err.code}: ${err.message}`);
+      else setHistoryError('加载回测历史失败');
     }
   }, [strategy.publicId]);
 
@@ -270,9 +275,13 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
       <h3 className="panel-subtitle" style={{ marginTop: 24 }}>
         最近任务
       </h3>
-      {history.length === 0 ? (
+      {historyError ? (
+        <p className="small field-error" role="alert" style={{ marginTop: 8 }}>
+          {historyError}
+        </p>
+      ) : historyLoaded && history.length === 0 ? (
         <p className="small muted">尚无回测，填区间后运行</p>
-      ) : (
+      ) : history.length > 0 ? (
         <div className="strategy-list" style={{ marginTop: 8 }}>
           {history.map((h) => (
             <button
@@ -289,7 +298,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
             </button>
           ))}
         </div>
-      )}
+      ) : null}
 
       <h3 className="panel-subtitle" style={{ marginTop: 24 }}>
         当前结果
