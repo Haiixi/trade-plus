@@ -59,6 +59,12 @@ public class Order {
     @Column(name = "client_order_id", nullable = false, unique = true, length = 64)
     private String clientOrderId;
 
+    @Column(name = "connection_id")
+    private Long connectionId;
+
+    @Column(name = "venue_order_id", length = 64)
+    private String venueOrderId;
+
     @Column(length = 32)
     private String venue;
 

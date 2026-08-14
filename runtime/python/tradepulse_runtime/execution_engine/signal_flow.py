@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -65,7 +66,7 @@ def parse_qty(raw: Any) -> Decimal | None:
 
 def handle_signal(conn: Any, signal_row: dict[str, Any]) -> None:
     """
-    Build a NEW PAPER order from a signal, or skip with a log.
+    Build a NEW PAPER/LIVE order from a signal, or skip with a log.
 
     Idempotent via ``client_order_id`` UNIQUE + ON CONFLICT DO NOTHING.
     """
@@ -93,21 +94,18 @@ def handle_signal(conn: Any, signal_row: dict[str, Any]) -> None:
         logger.info("skip signal id=%s: execution mode OFF", signal_row.get("id"))
         return
     if mode == "LIVE":
-        import os
-
-        live_on = os.environ.get("TRADEPULSE_LIVE_TRADING", "").strip() in ("1", "true", "TRUE")
+        live_on = os.environ.get("TRADEPULSE_LIVE_TRADING", "").strip() in (
+            "1",
+            "true",
+            "TRUE",
+        )
         if not live_on:
             logger.info(
                 "skip signal id=%s: LIVE mode gated (set TRADEPULSE_LIVE_TRADING=1)",
                 signal_row.get("id"),
             )
             return
-        logger.info(
-            "skip signal id=%s: LIVE_BROKER_NOT_ENABLED",
-            signal_row.get("id"),
-        )
-        return
-    if mode != "PAPER":
+    elif mode != "PAPER":
         logger.info("skip signal id=%s: unsupported mode=%s", signal_row.get("id"), mode)
         return
 
@@ -146,13 +144,53 @@ def handle_signal(conn: Any, signal_row: dict[str, Any]) -> None:
             account["asset_class"],
         )
         return
-    if str(account.get("mode", "")).upper() != "PAPER":
+    if mode == "LIVE":
+        if str(account.get("asset_class", "")).upper() != "CRYPTO":
+            logger.info(
+                "skip signal id=%s: LIVE requires CRYPTO account (got %s)",
+                signal_row.get("id"),
+                account.get("asset_class"),
+            )
+            return
+    elif str(account.get("mode", "")).upper() != "PAPER":
         logger.info(
             "skip signal id=%s: account mode=%s (need PAPER)",
             signal_row.get("id"),
             account.get("mode"),
         )
         return
+
+    connection_id = None
+    if mode == "LIVE":
+        connection_public_id = exec_cfg.get("connectionPublicId")
+        if not connection_public_id:
+            logger.info(
+                "skip signal id=%s: LIVE missing connectionPublicId",
+                signal_row.get("id"),
+            )
+            return
+        connection = db.load_connection_by_public_id(conn, str(connection_public_id))
+        if connection is None:
+            logger.info(
+                "skip signal id=%s: connection %s not found",
+                signal_row.get("id"),
+                connection_public_id,
+            )
+            return
+        if int(connection["user_id"]) != int(strategy["user_id"]):
+            logger.info(
+                "skip signal id=%s: connection owner mismatch",
+                signal_row.get("id"),
+            )
+            return
+        if str(connection.get("status", "")).upper() != "ACTIVE":
+            logger.info(
+                "skip signal id=%s: connection status=%s (need ACTIVE)",
+                signal_row.get("id"),
+                connection.get("status"),
+            )
+            return
+        connection_id = int(connection["id"])
 
     instrument_id = str(signal_row["instrument_id"])
     interval = str(signal_row["interval"])
@@ -187,11 +225,14 @@ def handle_signal(conn: Any, signal_row: dict[str, Any]) -> None:
         price=close,
         strategy_id=int(strategy_id),
         client_order_id=coid,
+        mode=mode,
+        connection_id=connection_id,
     )
     if inserted:
         logger.info(
-            "signal id=%s → order NEW PAPER client_order_id=%s qty=%s price=%s",
+            "signal id=%s → order NEW %s client_order_id=%s qty=%s price=%s",
             signal_row.get("id"),
+            mode,
             coid,
             qty,
             close,

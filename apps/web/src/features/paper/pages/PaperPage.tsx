@@ -4,6 +4,8 @@ import { ApiError } from '../../../shared/http';
 import { fetchInstruments } from '../../markets/api';
 import type { Instrument } from '../../markets/types';
 import { AppShell } from '../../shell/AppShell';
+import { fetchConnections } from '../../exchange/api';
+import type { Connection } from '../../exchange/types';
 import {
   cancelOrder,
   createAccount,
@@ -14,7 +16,7 @@ import {
   fetchOrders,
   updateAccount,
 } from '../api';
-import type { AccountDetail, AccountSummary, AssetClass, Order, OrderSide } from '../types';
+import type { AccountDetail, AccountSummary, AssetClass, Order, OrderMode, OrderSide } from '../types';
 
 const POLL_MS = 2000;
 
@@ -56,6 +58,8 @@ function emptyOrderForm() {
     quantity: '',
     price: '',
     searchQ: '',
+    mode: 'PAPER' as OrderMode,
+    connectionPublicId: '',
   };
 }
 
@@ -94,13 +98,18 @@ export function PaperPage() {
 
   const [renameValue, setRenameValue] = useState('');
   const [renaming, setRenaming] = useState(false);
+  const [connections, setConnections] = useState<Connection[]>([]);
 
   const filteredAccounts = useMemo(
     () => accounts.filter((a) => a.assetClass === filterAc),
     [accounts, filterAc],
   );
 
-  const hasNewOrders = orders.some((o) => o.status === 'NEW');
+  const hasOpenOrders = orders.some((o) => o.status === 'NEW' || o.status === 'SUBMITTED');
+  const activeConnections = useMemo(
+    () => connections.filter((c) => c.status === 'ACTIVE'),
+    [connections],
+  );
 
   const loadAccounts = useCallback(async () => {
     setListError(null);
@@ -167,12 +176,30 @@ export function PaperPage() {
   }, [detail]);
 
   useEffect(() => {
-    if (!selectedId || !hasNewOrders) return;
+    if (!selectedId || !hasOpenOrders) return;
     const id = window.setInterval(() => {
       void refreshDetail(selectedId);
     }, POLL_MS);
     return () => window.clearInterval(id);
-  }, [selectedId, hasNewOrders, refreshDetail]);
+  }, [selectedId, hasOpenOrders, refreshDetail]);
+
+  useEffect(() => {
+    if (detail?.assetClass !== 'CRYPTO') {
+      setConnections([]);
+      return;
+    }
+    let cancelled = false;
+    void fetchConnections()
+      .then((items) => {
+        if (!cancelled) setConnections(items);
+      })
+      .catch(() => {
+        if (!cancelled) setConnections([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [detail?.assetClass, selectedId]);
 
   useEffect(() => {
     const q = orderForm.searchQ.trim();
@@ -308,6 +335,10 @@ export function PaperPage() {
       setOrderError('价格须大于 0');
       return;
     }
+    if (detail.assetClass === 'CRYPTO' && orderForm.mode === 'LIVE' && !orderForm.connectionPublicId) {
+      setOrderError('LIVE 须选择 ACTIVE 交易所连接');
+      return;
+    }
     setPending(true);
     try {
       await createOrder({
@@ -316,6 +347,14 @@ export function PaperPage() {
         side,
         quantity: quantity.trim(),
         price: price.trim(),
+        ...(detail.assetClass === 'CRYPTO'
+          ? {
+              mode: orderForm.mode,
+              ...(orderForm.mode === 'LIVE'
+                ? { connectionPublicId: orderForm.connectionPublicId }
+                : {}),
+            }
+          : {}),
       });
       setOrderForm((f) => ({ ...f, quantity: '', price: '' }));
       await refreshDetail(selectedId);
@@ -587,6 +626,52 @@ export function PaperPage() {
                         </div>
                       ) : null}
                     </div>
+                    {detail?.assetClass === 'CRYPTO' ? (
+                      <>
+                        <div className="field">
+                          <label htmlFor="paper-mode">模式</label>
+                          <select
+                            id="paper-mode"
+                            className="select"
+                            value={orderForm.mode}
+                            onChange={(e) =>
+                              setOrderForm((f) => ({
+                                ...f,
+                                mode: e.target.value as OrderMode,
+                                connectionPublicId:
+                                  e.target.value === 'LIVE' ? f.connectionPublicId : '',
+                              }))
+                            }
+                          >
+                            <option value="PAPER">PAPER</option>
+                            <option value="LIVE">LIVE</option>
+                          </select>
+                        </div>
+                        {orderForm.mode === 'LIVE' ? (
+                          <div className="field">
+                            <label htmlFor="paper-connection">交易所连接</label>
+                            <select
+                              id="paper-connection"
+                              className="select"
+                              value={orderForm.connectionPublicId}
+                              onChange={(e) =>
+                                setOrderForm((f) => ({
+                                  ...f,
+                                  connectionPublicId: e.target.value,
+                                }))
+                              }
+                            >
+                              <option value="">选择 ACTIVE 连接</option>
+                              {activeConnections.map((c) => (
+                                <option key={c.publicId} value={c.publicId}>
+                                  {(c.label || c.venue) + ` · ${c.network}`}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ) : null}
+                      </>
+                    ) : null}
                     <div className="field">
                       <label htmlFor="paper-side">方向</label>
                       <select
@@ -638,7 +723,7 @@ export function PaperPage() {
 
                   <h3 className="panel-subtitle" style={{ marginTop: 24 }}>
                     订单
-                    {hasNewOrders ? (
+                    {hasOpenOrders ? (
                       <span className="small muted" style={{ marginLeft: 8 }}>
                         · 刷新中（2s）
                       </span>
@@ -654,6 +739,7 @@ export function PaperPage() {
                             <th>方向</th>
                             <th>数量</th>
                             <th>价格</th>
+                            <th>模式</th>
                             <th>状态</th>
                             <th>操作</th>
                           </tr>
@@ -666,6 +752,7 @@ export function PaperPage() {
                               <td>{o.side}</td>
                               <td className="mono">{o.quantity}</td>
                               <td className="mono">{o.price}</td>
+                              <td>{o.mode}</td>
                               <td>
                                 {o.status}
                                 {o.rejectReason ? (

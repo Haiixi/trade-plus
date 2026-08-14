@@ -16,4 +16,6 @@ public record OrderResponse(
         String rejectReason,
         UUID strategyPublicId,
         Instant createdAt,
-        Instant updatedAt) {}
+        Instant updatedAt,
+        String venueOrderId,
+        UUID connectionPublicId) {}

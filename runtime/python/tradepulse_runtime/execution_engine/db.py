@@ -24,6 +24,10 @@ _ORDER_COLUMNS = """
     o.mode,
     o.strategy_id,
     o.client_order_id,
+    o.connection_id,
+    o.venue_order_id,
+    o.venue,
+    o.reject_reason,
     o.created_at,
     o.updated_at,
     a.asset_class AS account_asset_class,
@@ -60,7 +64,7 @@ def claim_one(conn: psycopg.Connection, runner_id: str) -> dict[str, Any] | None
             """
             SELECT o.id
             FROM orders o
-            WHERE o.status = 'NEW' AND o.mode = 'PAPER'
+            WHERE o.status = 'NEW' AND o.mode IN ('PAPER', 'LIVE')
             ORDER BY o.id
             FOR UPDATE SKIP LOCKED
             LIMIT 1
@@ -82,7 +86,7 @@ def claim_public_id(conn: psycopg.Connection, public_id: str) -> dict[str, Any] 
             FROM orders o
             WHERE o.public_id = %s::uuid
               AND o.status = 'NEW'
-              AND o.mode = 'PAPER'
+              AND o.mode IN ('PAPER', 'LIVE')
             FOR UPDATE
             """,
             (public_id,),
@@ -135,10 +139,24 @@ def reject_order(conn: psycopg.Connection, order_id: int, reason: str) -> None:
             SET status = 'REJECTED',
                 reject_reason = %s,
                 updated_at = NOW()
-            WHERE id = %s AND status = 'NEW'
+            WHERE id = %s AND status IN ('NEW', 'SUBMITTED')
             """,
             (reason[:4000], order_id),
         )
+
+
+def mark_submitted(conn: psycopg.Connection, order_id: int) -> bool:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE orders
+            SET status = 'SUBMITTED',
+                updated_at = NOW()
+            WHERE id = %s AND status = 'NEW'
+            """,
+            (order_id,),
+        )
+        return cur.rowcount > 0
 
 
 def apply_fill(
@@ -152,6 +170,8 @@ def apply_fill(
     position_qty: Decimal,
     position_avg: Decimal,
     strategy_id: int | None = None,
+    venue_order_id: str | None = None,
+    venue: str | None = None,
 ) -> None:
     with conn.cursor() as cur:
         cur.execute(
@@ -185,10 +205,12 @@ def apply_fill(
             UPDATE orders
             SET status = 'FILLED',
                 reject_reason = NULL,
+                venue_order_id = COALESCE(%s, venue_order_id),
+                venue = COALESCE(%s, venue),
                 updated_at = NOW()
-            WHERE id = %s AND status = 'NEW'
+            WHERE id = %s AND status IN ('NEW', 'SUBMITTED')
             """,
-            (order_id,),
+            (venue_order_id, venue, order_id),
         )
         cur.execute(
             """
@@ -278,6 +300,39 @@ def load_account_by_public_id(
         return dict(row) if row else None
 
 
+def load_connection_by_public_id(
+    conn: psycopg.Connection, public_id: str
+) -> dict[str, Any] | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, public_id, user_id, venue, network, status
+            FROM exchange_connections
+            WHERE public_id = %s::uuid
+            """,
+            (public_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+
+def load_connection_secret(
+    conn: psycopg.Connection, connection_id: int
+) -> dict[str, Any] | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT c.venue, c.network, s.api_key_enc, s.api_secret_enc
+            FROM exchange_connections c
+            JOIN exchange_secrets s ON s.connection_id = c.id
+            WHERE c.id = %s
+            """,
+            (connection_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+
 def load_candle_close(
     conn: psycopg.Connection,
     instrument_id: str,
@@ -313,9 +368,11 @@ def insert_signal_order(
     price: Decimal,
     strategy_id: int,
     client_order_id: str,
+    mode: str = "PAPER",
+    connection_id: int | None = None,
 ) -> bool:
     """
-    INSERT NEW PAPER order. Returns True if a row was inserted.
+    INSERT NEW PAPER/LIVE order. Returns True if a row was inserted.
 
     ON CONFLICT (client_order_id) DO NOTHING for idempotency.
     """
@@ -334,11 +391,12 @@ def insert_signal_order(
                 mode,
                 strategy_id,
                 client_order_id,
+                connection_id,
                 created_at,
                 updated_at
             ) VALUES (
                 %s::uuid, %s, %s, %s, %s, %s,
-                'NEW', 'PAPER', %s, %s, NOW(), NOW()
+                'NEW', %s, %s, %s, %s, NOW(), NOW()
             )
             ON CONFLICT (client_order_id) DO NOTHING
             RETURNING id, public_id
@@ -350,8 +408,10 @@ def insert_signal_order(
                 side,
                 quantity,
                 price,
+                mode,
                 strategy_id,
                 client_order_id,
+                connection_id,
             ),
         )
         row = cur.fetchone()

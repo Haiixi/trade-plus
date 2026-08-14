@@ -2,7 +2,9 @@ export type AssetClass = 'CN_STOCK' | 'CRYPTO';
 
 export type OrderSide = 'BUY' | 'SELL';
 
-export type OrderStatus = 'NEW' | 'FILLED' | 'CANCELLED' | 'REJECTED';
+export type OrderStatus = 'NEW' | 'SUBMITTED' | 'FILLED' | 'CANCELLED' | 'REJECTED';
+
+export type OrderMode = 'PAPER' | 'LIVE';
 
 export type Position = {
   instrumentId: string;
@@ -42,12 +44,14 @@ export type Order = {
   quantity: string;
   price: string;
   status: OrderStatus;
-  mode: 'PAPER';
+  mode: OrderMode;
   clientOrderId: string;
   rejectReason: string | null;
   strategyPublicId: string | null;
   createdAt: string;
   updatedAt: string;
+  venueOrderId?: string | null;
+  connectionPublicId?: string | null;
 };
 
 export type CreateOrderBody = {
@@ -57,4 +61,6 @@ export type CreateOrderBody = {
   quantity: string;
   price: string;
   clientOrderId?: string;
+  mode?: OrderMode;
+  connectionPublicId?: string;
 };

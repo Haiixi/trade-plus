@@ -1,4 +1,4 @@
-"""Process a single claimed PAPER order."""
+"""Process a single claimed PAPER or LIVE order."""
 
 from __future__ import annotations
 
@@ -6,12 +6,40 @@ import logging
 from decimal import Decimal
 from typing import Any
 
-from tradepulse_runtime.execution_engine import db, matching
+from tradepulse_runtime.execution_engine import db, live_broker, matching, secrets_crypto
 
 logger = logging.getLogger(__name__)
 
 
 def process_order(conn: Any, order: dict[str, Any]) -> None:
+    mode = str(order.get("mode") or "PAPER").upper()
+    if mode == "LIVE":
+        process_live_order(conn, order)
+        return
+    _process_paper_order(conn, order)
+
+
+def _match_side(
+    side: str,
+    cash: Decimal,
+    pos_qty: Decimal,
+    pos_avg: Decimal,
+    qty: Decimal,
+    price: Decimal,
+    asset_class: str,
+) -> matching.MatchResult:
+    if side == "BUY":
+        return matching.apply_buy(
+            cash, pos_qty, pos_avg, qty, price, asset_class=asset_class
+        )
+    if side == "SELL":
+        return matching.apply_sell(
+            cash, pos_qty, pos_avg, qty, price, asset_class=asset_class
+        )
+    return None, f"unsupported side: {side}"
+
+
+def _process_paper_order(conn: Any, order: dict[str, Any]) -> None:
     order_id = int(order["id"])
     account_id = int(order["account_id"])
     instrument_id = str(order["instrument_id"])
@@ -26,28 +54,9 @@ def process_order(conn: Any, order: dict[str, Any]) -> None:
         cash, pos_qty, pos_avg = db.load_account_position(
             conn, account_id, instrument_id
         )
-
-        if side == "BUY":
-            new_state, reason = matching.apply_buy(
-                cash,
-                pos_qty,
-                pos_avg,
-                qty,
-                price,
-                asset_class=asset_class,
-            )
-        elif side == "SELL":
-            new_state, reason = matching.apply_sell(
-                cash,
-                pos_qty,
-                pos_avg,
-                qty,
-                price,
-                asset_class=asset_class,
-            )
-        else:
-            new_state, reason = None, f"unsupported side: {side}"
-
+        new_state, reason = _match_side(
+            side, cash, pos_qty, pos_avg, qty, price, asset_class
+        )
         if reason:
             db.reject_order(conn, order_id, reason)
             conn.commit()
@@ -76,6 +85,135 @@ def process_order(conn: Any, order: dict[str, Any]) -> None:
             side,
             qty,
             price,
+            new_state.cash,
+        )
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def process_live_order(conn: Any, order: dict[str, Any]) -> None:
+    order_id = int(order["id"])
+    account_id = int(order["account_id"])
+    instrument_id = str(order["instrument_id"])
+    side = str(order["side"]).upper()
+    qty = Decimal(str(order["quantity"]))
+    asset_class = str(
+        order.get("instrument_asset_class") or order.get("account_asset_class") or "CRYPTO"
+    )
+    connection_id = order.get("connection_id")
+
+    try:
+        if not live_broker.live_trading_enabled():
+            db.reject_order(conn, order_id, "LIVE_TRADING_DISABLED")
+            conn.commit()
+            logger.info("order %s REJECTED: LIVE_TRADING_DISABLED", order_id)
+            return
+        if connection_id is None:
+            db.reject_order(conn, order_id, "missing connection_id")
+            conn.commit()
+            logger.info("order %s REJECTED: missing connection_id", order_id)
+            return
+
+        secret_row = db.load_connection_secret(conn, int(connection_id))
+        if secret_row is None:
+            db.reject_order(conn, order_id, "connection secrets not found")
+            conn.commit()
+            logger.info("order %s REJECTED: connection secrets not found", order_id)
+            return
+
+        network = str(secret_row.get("network") or "")
+        venue = str(secret_row.get("venue") or "")
+        if network.upper() == "MAINNET" and not live_broker.allow_mainnet():
+            db.reject_order(conn, order_id, "MAINNET_NOT_ALLOWED")
+            conn.commit()
+            logger.info("order %s REJECTED: MAINNET_NOT_ALLOWED", order_id)
+            return
+
+        if not db.mark_submitted(conn, order_id):
+            conn.commit()
+            logger.info("order %s not marked SUBMITTED (status changed)", order_id)
+            return
+        conn.commit()
+
+        try:
+            api_key = secrets_crypto.open(str(secret_row["api_key_enc"]))
+            api_secret = secrets_crypto.open(str(secret_row["api_secret_enc"]))
+        except secrets_crypto.CryptoError as ex:
+            db.reject_order(conn, order_id, f"decrypt failed: {ex}")
+            conn.commit()
+            logger.info("order %s REJECTED: decrypt failed", order_id)
+            return
+
+        try:
+            fill = live_broker.place_market_order(
+                venue=venue,
+                network=network,
+                api_key=api_key,
+                api_secret=api_secret,
+                instrument_id=instrument_id,
+                side=side,
+                quantity=qty,
+            )
+        except live_broker.LiveBrokerError as ex:
+            db.reject_order(conn, order_id, ex.reason)
+            conn.commit()
+            logger.info("order %s REJECTED: %s", order_id, ex.reason)
+            return
+
+        cash, pos_qty, pos_avg = db.load_account_position(
+            conn, account_id, instrument_id
+        )
+        new_state, reason = _match_side(
+            side, cash, pos_qty, pos_avg, fill.fill_qty, fill.fill_price, asset_class
+        )
+        if reason or new_state is None:
+            logger.warning(
+                "order %s live fill bookkeeping warning: %s; applying exchange fill anyway",
+                order_id,
+                reason,
+            )
+            if side == "BUY":
+                cost = fill.fill_qty * fill.fill_price
+                new_cash = cash - cost
+                if pos_qty > 0:
+                    new_qty = pos_qty + fill.fill_qty
+                    new_avg = (pos_qty * pos_avg + fill.fill_qty * fill.fill_price) / new_qty
+                else:
+                    new_qty = fill.fill_qty
+                    new_avg = fill.fill_price
+            else:
+                new_cash = cash + fill.fill_qty * fill.fill_price
+                new_qty = pos_qty - fill.fill_qty
+                new_avg = pos_avg if new_qty > 0 else Decimal("0")
+            new_state = matching.MatchState(
+                new_cash, matching.PositionState(new_qty, new_avg)
+            )
+
+        raw_strategy_id = order.get("strategy_id")
+        fill_strategy_id = int(raw_strategy_id) if raw_strategy_id is not None else None
+        db.apply_fill(
+            conn,
+            order_id,
+            account_id,
+            instrument_id,
+            fill.fill_qty,
+            fill.fill_price,
+            new_state.cash,
+            new_state.position.quantity,
+            new_state.position.avg_price,
+            strategy_id=fill_strategy_id,
+            venue_order_id=fill.venue_order_id,
+            venue="BINANCE",
+        )
+        conn.commit()
+        logger.info(
+            "order %s FILLED LIVE %s %s @ %s venue_order_id=%s cash=%s",
+            order_id,
+            side,
+            fill.fill_qty,
+            fill.fill_price,
+            fill.venue_order_id,
             new_state.cash,
         )
     except Exception:

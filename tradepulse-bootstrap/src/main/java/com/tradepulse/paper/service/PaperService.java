@@ -6,11 +6,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.exchange.domain.Connection;
+import com.tradepulse.exchange.repo.ConnectionRepository;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
@@ -43,10 +46,15 @@ import lombok.RequiredArgsConstructor;
 public class PaperService {
 
     private static final String MODE_PAPER = "PAPER";
+    private static final String MODE_LIVE = "LIVE";
     private static final String STATUS_NEW = "NEW";
     private static final String STATUS_CANCELLED = "CANCELLED";
     private static final String SIDE_BUY = "BUY";
     private static final String SIDE_SELL = "SELL";
+    private static final String VENUE_BINANCE = "BINANCE";
+    private static final String NETWORK_TESTNET = "TESTNET";
+    private static final String NETWORK_MAINNET = "MAINNET";
+    private static final String CONNECTION_ACTIVE = "ACTIVE";
 
     private final AccountRepository accountRepository;
     private final PositionRepository positionRepository;
@@ -54,7 +62,11 @@ public class PaperService {
     private final FillRepository fillRepository;
     private final InstrumentRepository instrumentRepository;
     private final StrategyRepository strategyRepository;
+    private final ConnectionRepository connectionRepository;
     private final PaperNotifyPublisher notifyPublisher;
+
+    @Value("${tradepulse.exchange.allow-mainnet:false}")
+    private boolean allowMainnet;
 
     @Transactional
     public AccountDetailResponse createAccount(
@@ -189,6 +201,11 @@ public class PaperService {
         String side = parseSide(request.side());
         BigDecimal quantity = parsePositiveDecimal(request.quantity(), "quantity");
         BigDecimal price = parsePositiveDecimal(request.price(), "price");
+        String mode = parseMode(request.mode());
+        Connection liveConnection = null;
+        if (MODE_LIVE.equals(mode)) {
+            liveConnection = requireLiveConnection(principal, account, request.connectionPublicId());
+        }
 
         Instant now = Instant.now();
         Order order =
@@ -200,10 +217,14 @@ public class PaperService {
                         quantity,
                         price,
                         STATUS_NEW,
-                        MODE_PAPER,
+                        mode,
                         clientOrderId,
                         now,
                         now);
+        if (liveConnection != null) {
+            order.setConnectionId(liveConnection.getId());
+            order.setVenue(VENUE_BINANCE);
+        }
         orderRepository.save(order);
         notifyPublisher.publishOrderCreated(order.getPublicId());
         return toOrderResponse(order, account.getPublicId());
@@ -316,6 +337,13 @@ public class PaperService {
                                 .findById(order.getStrategyId())
                                 .map(Strategy::getPublicId)
                                 .orElse(null);
+        UUID connectionPublicId =
+                order.getConnectionId() == null
+                        ? null
+                        : connectionRepository
+                                .findById(order.getConnectionId())
+                                .map(Connection::getPublicId)
+                                .orElse(null);
         return new OrderResponse(
                 order.getPublicId(),
                 accountPublicId,
@@ -329,7 +357,68 @@ public class PaperService {
                 order.getRejectReason(),
                 strategyPublicId,
                 order.getCreatedAt(),
-                order.getUpdatedAt());
+                order.getUpdatedAt(),
+                order.getVenueOrderId(),
+                connectionPublicId);
+    }
+
+    private Connection requireLiveConnection(
+            AuthUserPrincipal principal, Account account, String connectionPublicIdRaw) {
+        if (!AssetClass.CRYPTO.name().equals(account.getAssetClass())) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "LIVE orders require a CRYPTO account");
+        }
+        if (connectionPublicIdRaw == null || connectionPublicIdRaw.isBlank()) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "connectionPublicId is required for LIVE mode");
+        }
+        UUID connectionPublicId = parseUuid(connectionPublicIdRaw, "connectionPublicId");
+        Connection connection =
+                connectionRepository
+                        .findByPublicId(connectionPublicId)
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.VALIDATION_ERROR,
+                                                HttpStatus.BAD_REQUEST,
+                                                "Exchange connection not found"));
+        if (!connection.getUserId().equals(principal.getUserId())) {
+            throw new ApiException(
+                    ErrorCode.FORBIDDEN,
+                    HttpStatus.FORBIDDEN,
+                    "Exchange connection access denied");
+        }
+        if (!CONNECTION_ACTIVE.equalsIgnoreCase(connection.getStatus())) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "Exchange connection must be ACTIVE");
+        }
+        if (!VENUE_BINANCE.equalsIgnoreCase(connection.getVenue())) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "LIVE currently supports BINANCE only");
+        }
+        String network = connection.getNetwork() == null ? "" : connection.getNetwork().toUpperCase(Locale.ROOT);
+        if (NETWORK_MAINNET.equals(network) && !allowMainnet) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "MAINNET is not allowed");
+        }
+        if (!NETWORK_TESTNET.equals(network)
+                && !(NETWORK_MAINNET.equals(network) && allowMainnet)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "LIVE connection network must be TESTNET");
+        }
+        return connection;
     }
 
     private static String normalizeName(String raw) {
@@ -361,6 +450,20 @@ public class PaperService {
                     HttpStatus.BAD_REQUEST,
                     "assetClass must be CN_STOCK or CRYPTO");
         }
+    }
+
+    private static String parseMode(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return MODE_PAPER;
+        }
+        String mode = raw.trim().toUpperCase(Locale.ROOT);
+        if (!MODE_PAPER.equals(mode) && !MODE_LIVE.equals(mode)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "mode must be PAPER or LIVE");
+        }
+        return mode;
     }
 
     private static String parseSide(String raw) {

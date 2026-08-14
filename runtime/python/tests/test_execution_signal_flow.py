@@ -145,3 +145,79 @@ def test_handle_signal_inserts_paper_order():
         assert kwargs["price"] == Decimal("42000")
         assert kwargs["strategy_id"] == 10
         assert kwargs["client_order_id"] == client_order_id(pub, bar)
+        assert kwargs["mode"] == "PAPER"
+        assert kwargs["connection_id"] is None
+
+
+def test_handle_signal_skips_live_when_gated(monkeypatch):
+    monkeypatch.delenv("TRADEPULSE_LIVE_TRADING", raising=False)
+    conn = MagicMock()
+    with patch(
+        "tradepulse_runtime.execution_engine.signal_flow.db"
+    ) as mock_db:
+        mock_db.load_strategy.return_value = {
+            "id": 10,
+            "public_id": UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+            "user_id": 1,
+            "asset_class": "CRYPTO",
+            "status": "ACTIVE",
+            "execution_json": {
+                "mode": "LIVE",
+                "accountPublicId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                "qty": "1",
+                "connectionPublicId": "cccccccc-cccc-cccc-cccc-cccccccccccc",
+            },
+        }
+        handle_signal(conn, _signal())
+        mock_db.insert_signal_order.assert_not_called()
+
+
+def test_handle_signal_inserts_live_order(monkeypatch):
+    monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
+    conn = MagicMock()
+    pub = UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+    acct = UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+    conn_pub = UUID("cccccccc-cccc-cccc-cccc-cccccccccccc")
+    bar = datetime(2026, 8, 10, 12, 0, 0, tzinfo=timezone.utc)
+    with patch(
+        "tradepulse_runtime.execution_engine.signal_flow.db"
+    ) as mock_db:
+        mock_db.load_strategy.return_value = {
+            "id": 10,
+            "public_id": pub,
+            "user_id": 7,
+            "asset_class": "CRYPTO",
+            "status": "ACTIVE",
+            "execution_json": {
+                "mode": "LIVE",
+                "accountPublicId": str(acct),
+                "qty": "0.001",
+                "connectionPublicId": str(conn_pub),
+            },
+        }
+        mock_db.load_account_by_public_id.return_value = {
+            "id": 99,
+            "public_id": acct,
+            "user_id": 7,
+            "mode": "PAPER",
+            "asset_class": "CRYPTO",
+        }
+        mock_db.load_connection_by_public_id.return_value = {
+            "id": 55,
+            "public_id": conn_pub,
+            "user_id": 7,
+            "venue": "BINANCE",
+            "network": "TESTNET",
+            "status": "ACTIVE",
+        }
+        mock_db.load_candle_close.return_value = Decimal("42000")
+        mock_db.insert_signal_order.return_value = True
+
+        handle_signal(conn, _signal(bar_time=bar))
+
+        mock_db.insert_signal_order.assert_called_once()
+        kwargs = mock_db.insert_signal_order.call_args.kwargs
+        assert kwargs["mode"] == "LIVE"
+        assert kwargs["connection_id"] == 55
+        assert kwargs["quantity"] == Decimal("0.001")
+        assert kwargs["client_order_id"] == client_order_id(pub, bar)

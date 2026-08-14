@@ -36,6 +36,7 @@ class PaperApiTest {
     private static final String SEED_EMAIL = "guojiawei@tradepulse.local";
     private static final String SEED_PASSWORD = "123456";
     private static final String INSTRUMENT_ID = "CN:SPOT:000001.SZ";
+    private static final String CRYPTO_INSTRUMENT_ID = "BINANCE:SPOT:BTCUSDT";
 
     @Autowired
     private MockMvc mockMvc;
@@ -51,8 +52,8 @@ class PaperApiTest {
 
     @BeforeEach
     void ensureInstrument() {
+        Instant now = Instant.now();
         if (instrumentRepository.findByInstrumentId(INSTRUMENT_ID).isEmpty()) {
-            Instant now = Instant.now();
             instrumentRepository.save(
                     new Instrument(
                             INSTRUMENT_ID,
@@ -62,6 +63,21 @@ class PaperApiTest {
                             "Ping An Bank",
                             null,
                             "CNY",
+                            "SPOT",
+                            "ACTIVE",
+                            now,
+                            now));
+        }
+        if (instrumentRepository.findByInstrumentId(CRYPTO_INSTRUMENT_ID).isEmpty()) {
+            instrumentRepository.save(
+                    new Instrument(
+                            CRYPTO_INSTRUMENT_ID,
+                            AssetClass.CRYPTO,
+                            "BINANCE",
+                            "BTCUSDT",
+                            "Bitcoin",
+                            "BTC",
+                            "USDT",
                             "SPOT",
                             "ACTIVE",
                             now,
@@ -210,7 +226,62 @@ class PaperApiTest {
                 .andExpect(jsonPath("$.side").value("BUY"))
                 .andExpect(jsonPath("$.quantity").value("100"))
                 .andExpect(jsonPath("$.price").value("10.5"))
-                .andExpect(jsonPath("$.strategyPublicId").value(nullValue()));
+                .andExpect(jsonPath("$.strategyPublicId").value(nullValue()))
+                .andExpect(jsonPath("$.venueOrderId").value(nullValue()))
+                .andExpect(jsonPath("$.connectionPublicId").value(nullValue()));
+    }
+
+    @Test
+    void createOrder_liveWithoutConnection_returns400() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createCryptoAccount(token);
+
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"accountPublicId":"%s",
+                                         "instrumentId":"%s",
+                                         "side":"BUY",
+                                         "quantity":"0.001",
+                                         "price":"1",
+                                         "mode":"LIVE"}
+                                        """
+                                                .formatted(accountId, CRYPTO_INSTRUMENT_ID)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createOrder_liveWithActiveConnection_returns201() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createCryptoAccount(token);
+        String connectionId = createActiveBinanceConnection(token);
+
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"accountPublicId":"%s",
+                                         "instrumentId":"%s",
+                                         "side":"BUY",
+                                         "quantity":"0.001",
+                                         "price":"1",
+                                         "mode":"LIVE",
+                                         "connectionPublicId":"%s"}
+                                        """
+                                                .formatted(
+                                                        accountId,
+                                                        CRYPTO_INSTRUMENT_ID,
+                                                        connectionId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("NEW"))
+                .andExpect(jsonPath("$.mode").value("LIVE"))
+                .andExpect(jsonPath("$.connectionPublicId").value(connectionId))
+                .andExpect(jsonPath("$.venueOrderId").value(nullValue()));
     }
 
     @Test
@@ -241,6 +312,45 @@ class PaperApiTest {
                         post("/api/v1/paper/orders/" + orderId + "/cancel")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isConflict());
+    }
+
+    private String createCryptoAccount(String token) throws Exception {
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/paper/accounts")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"assetClass":"CRYPTO","cash":"10000"}
+                                                """))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        return jsonField(result, "publicId");
+    }
+
+    private String createActiveBinanceConnection(String token) throws Exception {
+        MvcResult created =
+                mockMvc.perform(
+                                post("/api/v1/exchange/connections")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"venue":"BINANCE","network":"TESTNET","label":"paper-live",
+                                                 "permissions":"SPOT_TRADE",
+                                                 "apiKey":"tp-test-key-%s","apiSecret":"tp-test-secret"}
+                                                """
+                                                        .formatted(System.nanoTime())))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String publicId = jsonField(created, "publicId");
+        mockMvc.perform(
+                        post("/api/v1/exchange/connections/" + publicId + "/verify")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+        return publicId;
     }
 
     private String createAccount(String token) throws Exception {

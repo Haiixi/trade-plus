@@ -8,4 +8,6 @@ public record CreateOrderRequest(
         @NotBlank String side,
         @NotBlank String quantity,
         @NotBlank String price,
-        String clientOrderId) {}
+        String clientOrderId,
+        String mode,
+        String connectionPublicId) {}
