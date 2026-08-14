@@ -1,6 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
+import {
+  createConnection,
+  deleteConnection,
+  fetchConnections,
+  verifyConnection,
+} from '../../exchange/api';
+import type { Connection, Network, Venue } from '../../exchange/types';
 import {
   fetchRecomputeJob,
   importCsv,
@@ -29,13 +36,36 @@ export function AccountPage() {
   const [recomputeMsg, setRecomputeMsg] = useState<string | null>(null);
   const pollRef = useRef<number | null>(null);
 
+  const [connections, setConnections] = useState<Connection[]>([]);
+  const [connMsg, setConnMsg] = useState<string | null>(null);
+  const [connPending, setConnPending] = useState(false);
+  const [connForm, setConnForm] = useState({
+    venue: 'BINANCE' as Venue,
+    network: 'TESTNET' as Network,
+    label: '',
+    permissions: 'SPOT_READ,SPOT_TRADE',
+    apiKey: '',
+    apiSecret: '',
+    passphrase: '',
+  });
+
+  const loadConnections = useCallback(async () => {
+    try {
+      setConnections(await fetchConnections());
+    } catch (err) {
+      if (err instanceof ApiError) setConnMsg(`${err.code}: ${err.message}`);
+      else setConnMsg('加载交易所连接失败');
+    }
+  }, []);
+
   useEffect(() => {
     refreshMe().catch((err) => {
       if (err instanceof ApiError) {
         setError(`${err.code}: ${err.message}`);
       }
     });
-  }, [refreshMe]);
+    void loadConnections();
+  }, [refreshMe, loadConnections]);
 
   useEffect(() => {
     return () => {
@@ -78,6 +108,65 @@ export function AccountPage() {
       }
     } finally {
       setPending(false);
+    }
+  }
+
+  async function onCreateConnection(e: FormEvent) {
+    e.preventDefault();
+    setConnMsg(null);
+    setConnPending(true);
+    try {
+      const label = connForm.label.trim();
+      const passphrase = connForm.passphrase.trim();
+      await createConnection({
+        venue: connForm.venue,
+        network: connForm.network,
+        permissions: connForm.permissions.trim(),
+        apiKey: connForm.apiKey,
+        apiSecret: connForm.apiSecret,
+        ...(label ? { label } : {}),
+        ...(passphrase ? { passphrase } : {}),
+      });
+      setConnForm((f) => ({ ...f, apiKey: '', apiSecret: '', passphrase: '' }));
+      setConnMsg('已添加连接');
+      await loadConnections();
+    } catch (err) {
+      if (err instanceof ApiError) setConnMsg(`${err.code}: ${err.message}`);
+      else setConnMsg('添加连接失败');
+    } finally {
+      setConnPending(false);
+    }
+  }
+
+  async function onVerifyConnection(publicId: string) {
+    setConnMsg(null);
+    setConnPending(true);
+    try {
+      const next = await verifyConnection(publicId);
+      setConnections((prev) => prev.map((c) => (c.publicId === publicId ? next : c)));
+      setConnMsg(next.status === 'ACTIVE' ? '校验通过' : next.lastError ?? '校验未通过');
+    } catch (err) {
+      if (err instanceof ApiError) setConnMsg(`${err.code}: ${err.message}`);
+      else setConnMsg('校验失败');
+    } finally {
+      setConnPending(false);
+    }
+  }
+
+  async function onDeleteConnection(connection: Connection) {
+    const label = connection.label?.trim() || `${connection.venue} ${connection.network}`;
+    if (!window.confirm(`确定删除连接「${label}」？此操作不可恢复。`)) return;
+    setConnMsg(null);
+    setConnPending(true);
+    try {
+      await deleteConnection(connection.publicId);
+      setConnections((prev) => prev.filter((c) => c.publicId !== connection.publicId));
+      setConnMsg('已删除连接');
+    } catch (err) {
+      if (err instanceof ApiError) setConnMsg(`${err.code}: ${err.message}`);
+      else setConnMsg('删除失败');
+    } finally {
+      setConnPending(false);
     }
   }
 
@@ -232,6 +321,144 @@ export function AccountPage() {
             确认改密
           </button>
         </form>
+
+        <section className="placeholder-panel" style={{ marginTop: 40, maxWidth: 560 }}>
+          <h2 style={{ margin: '0 0 8px' }}>交易所连接</h2>
+          <p className="small muted">绑定 Binance / OKX 密钥（AES-GCM 加密落库）。响应永不回显密钥。</p>
+          {connMsg ? <p className="small">{connMsg}</p> : null}
+          {connections.length === 0 ? (
+            <p className="small muted">尚无连接。</p>
+          ) : (
+            <ul style={{ listStyle: 'none', padding: 0, margin: '16px 0 0' }}>
+              {connections.map((c) => (
+                <li
+                  key={c.publicId}
+                  style={{
+                    display: 'grid',
+                    gap: 8,
+                    padding: '12px 0',
+                    borderTop: '1px solid var(--border-soft)',
+                  }}
+                >
+                  <div>
+                    <strong>
+                      {c.venue} · {c.network}
+                    </strong>
+                    {c.label ? ` · ${c.label}` : ''}
+                  </div>
+                  <p className="small muted" style={{ margin: 0 }}>
+                    {c.permissions} · {c.status}
+                    {c.lastError ? ` · ${c.lastError}` : ''}
+                  </p>
+                  <div className="account-actions" style={{ marginTop: 0, maxWidth: 'none', gridTemplateColumns: 'auto auto' }}>
+                    <button
+                      className="btn btn-sm"
+                      type="button"
+                      disabled={connPending}
+                      onClick={() => void onVerifyConnection(c.publicId)}
+                    >
+                      校验
+                    </button>
+                    <button
+                      className="btn btn-sm btn-danger"
+                      type="button"
+                      disabled={connPending}
+                      onClick={() => void onDeleteConnection(c)}
+                    >
+                      删除
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <form className="login-fields" style={{ marginTop: 24 }} onSubmit={onCreateConnection}>
+            <h3 style={{ margin: 0 }}>添加连接</h3>
+            <div className="field">
+              <label htmlFor="ex-venue">venue</label>
+              <select
+                className="select"
+                id="ex-venue"
+                value={connForm.venue}
+                onChange={(e) => setConnForm((f) => ({ ...f, venue: e.target.value as Venue }))}
+              >
+                <option value="BINANCE">BINANCE</option>
+                <option value="OKX">OKX</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="ex-network">network</label>
+              <select
+                className="select"
+                id="ex-network"
+                value={connForm.network}
+                onChange={(e) => setConnForm((f) => ({ ...f, network: e.target.value as Network }))}
+              >
+                <option value="TESTNET">TESTNET</option>
+                <option value="MAINNET">MAINNET</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="ex-label">label</label>
+              <input
+                className="input"
+                id="ex-label"
+                value={connForm.label}
+                onChange={(e) => setConnForm((f) => ({ ...f, label: e.target.value }))}
+                maxLength={128}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="ex-permissions">permissions</label>
+              <input
+                className="input"
+                id="ex-permissions"
+                value={connForm.permissions}
+                onChange={(e) => setConnForm((f) => ({ ...f, permissions: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="ex-apikey">apiKey</label>
+              <input
+                className="input"
+                id="ex-apikey"
+                type="password"
+                autoComplete="off"
+                value={connForm.apiKey}
+                onChange={(e) => setConnForm((f) => ({ ...f, apiKey: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="ex-apisecret">apiSecret</label>
+              <input
+                className="input"
+                id="ex-apisecret"
+                type="password"
+                autoComplete="off"
+                value={connForm.apiSecret}
+                onChange={(e) => setConnForm((f) => ({ ...f, apiSecret: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="ex-passphrase">passphrase</label>
+              <input
+                className="input"
+                id="ex-passphrase"
+                type="password"
+                autoComplete="off"
+                value={connForm.passphrase}
+                onChange={(e) => setConnForm((f) => ({ ...f, passphrase: e.target.value }))}
+              />
+            </div>
+            <button className="btn btn-primary" type="submit" disabled={connPending}>
+              {connPending ? '提交中…' : '添加连接'}
+            </button>
+          </form>
+        </section>
 
         <details className="placeholder-panel" style={{ marginTop: 40, maxWidth: 560 }}>
           <summary className="small muted" style={{ cursor: 'pointer' }}>

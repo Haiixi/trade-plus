@@ -21,6 +21,7 @@ GRANT CONNECT ON DATABASE tradepulse TO runtime_executor;
 GRANT USAGE ON SCHEMA public TO runtime_executor;
 GRANT SELECT ON TABLE instruments, candles TO runtime_executor;
 GRANT SELECT ON TABLE signals, strategies, accounts TO runtime_executor;
+GRANT SELECT ON TABLE exchange_connections, exchange_secrets TO runtime_executor;
 GRANT SELECT, UPDATE ON TABLE accounts, positions, orders TO runtime_executor;
 GRANT INSERT ON TABLE orders TO runtime_executor;
 GRANT SELECT, INSERT ON TABLE fills TO runtime_executor;

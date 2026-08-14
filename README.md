@@ -256,6 +256,13 @@ curl -s http://localhost:8080/api/v1/auth/me \
   python scripts/smoke_p3_paper_signal.py
   ```
 
+### P4 交易所连接（起步）
+
+- 文档：[设计](docs/superpowers/specs/2026-08-14-p4-exchange-connections-design.md) · [API](docs/superpowers/api/2026-08-14-p4-exchange-connections-api.md) · [计划](docs/superpowers/plans/2026-08-14-p4-exchange-connections.md)
+- Flyway **V13** `exchange_connections` / `exchange_secrets`；Java `/api/v1/exchange/connections`（AES-GCM，响应无密钥）；账户页可添加/列表/校验/删除
+- `tradepulse.exchange.live-verify` 默认 `false`（跳过交易所 REST ping）。本刀不做 LIVE 下单
+- **Ops：** 升级后重跑 [`create_runtime_executor_role.sql`](tradepulse-bootstrap/scripts/create_runtime_executor_role.sql) 以补齐 `exchange_connections` / `exchange_secrets` SELECT
+
 ---
 
 ## 7. 规格与实现计划（Superpowers）
@@ -274,6 +281,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P3 回测（首刀）设计](docs/superpowers/specs/2026-08-08-p3-backtest-design.md)（已确认）
 - [P3.5 PAPER 设计](docs/superpowers/specs/2026-08-09-p3-paper-design.md)（已确认）
 - [P3.6 信号驱动 PAPER 设计](docs/superpowers/specs/2026-08-10-p3-paper-signal-design.md)（已确认）
+- [P4 交易所连接（起步）设计](docs/superpowers/specs/2026-08-14-p4-exchange-connections-design.md)（已确认）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
 
@@ -287,6 +295,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P3 Backtest API](docs/superpowers/api/2026-08-08-p3-backtest-api.md)
 - [P3.5 PAPER API](docs/superpowers/api/2026-08-09-p3-paper-api.md)
 - [P3.6 信号驱动 PAPER API](docs/superpowers/api/2026-08-10-p3-paper-signal-api.md)
+- [P4 交易所连接 API](docs/superpowers/api/2026-08-14-p4-exchange-connections-api.md)
 
 **计划（plans，中文优先）**
 
@@ -301,6 +310,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P3 回测（首刀）](docs/superpowers/plans/2026-08-08-p3-backtest.md)
 - [P3.5 PAPER](docs/superpowers/plans/2026-08-09-p3-paper.md)
 - [P3.6 信号驱动 PAPER](docs/superpowers/plans/2026-08-10-p3-paper-signal.md)
+- [P4 交易所连接（起步）](docs/superpowers/plans/2026-08-14-p4-exchange-connections.md)
 
 **顺序：P0 → P0.5 Auth → Web Shell → P1 → …**。前一计划验收完成前不要开始下一计划。
 

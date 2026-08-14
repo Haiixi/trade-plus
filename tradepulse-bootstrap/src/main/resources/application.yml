@@ -46,3 +46,7 @@ tradepulse:
   cn-post-market:
     enabled: false
     cron: "0 0 16 * * MON-FRI"
+  secrets:
+    aes-key: ${TRADEPULSE_SECRETS_AES_KEY:tradepulse-dev-aes-key-32bytes!!}
+  exchange:
+    live-verify: false
