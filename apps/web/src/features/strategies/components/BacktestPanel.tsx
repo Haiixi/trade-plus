@@ -8,6 +8,7 @@ import {
   fetchBacktestResult,
   fetchBacktests,
 } from '../backtestApi';
+import { formatJobStatus, formatMaxDrawdown, shortPublicId } from '../backtestUi';
 import type { BacktestJob, BacktestResult, EquityPoint } from '../backtestTypes';
 import type { StrategyDetail } from '../types';
 import { EquityChart } from './EquityChart';
@@ -133,7 +134,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
     e.preventDefault();
     setError(null);
     if (!canRun) {
-      setError('仅 ACTIVE 策略可创建回测');
+      setError(`仅 ACTIVE 可创建回测；当前：${strategy.status}`);
       return;
     }
     setPending(true);
@@ -174,9 +175,14 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
     }
   }
 
+  const waitingWorker =
+    job != null &&
+    (job.status === 'PENDING' || job.status === 'RUNNING') &&
+    result == null;
+
   return (
     <div className="tab-panel is-active">
-      <div className="eyebrow">回测</div>
+      <h3 className="panel-subtitle">发起回测</h3>
       <p className="small muted" style={{ marginBottom: 12 }}>
         标的/周期取自策略：{' '}
         <span className="mono">
@@ -187,7 +193,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
 
       {!canRun && (
         <p className="muted" role="status">
-          当前状态 {strategy.status}，不可创建回测（需 ACTIVE）。
+          仅 ACTIVE 可创建回测；当前：{strategy.status}
         </p>
       )}
 
@@ -230,7 +236,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
               checked={allowGaps}
               onChange={(e) => setAllowGaps(e.target.checked)}
             />
-            allowGaps（缺 bar 跳过）
+            允许跳过缺 bar
           </label>
         </div>
         <div className="field" style={{ display: 'flex', alignItems: 'end' }}>
@@ -240,7 +246,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
               checked={followLive}
               onChange={(e) => setFollowLive(e.target.checked)}
             />
-            followLive（历史回放后增量跟踪）
+            回放后继续跟新 bar
           </label>
         </div>
         <div className="toolbar" style={{ gridColumn: '1 / -1' }}>
@@ -256,67 +262,71 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
       </form>
 
       {error && (
-        <p className="muted" role="alert" style={{ marginTop: 12 }}>
+        <p className="field-error" role="alert" style={{ marginTop: 12 }}>
           {error}
         </p>
       )}
 
-      {history.length > 0 && (
-        <div style={{ marginTop: 20 }}>
-          <div className="eyebrow">最近任务</div>
-          <div className="strategy-list" style={{ marginTop: 8 }}>
-            {history.map((h) => (
-              <button
-                key={h.publicId}
-                type="button"
-                className={`strategy-item${job?.publicId === h.publicId ? ' is-active' : ''}`}
-                onClick={() => void selectJob(h)}
-              >
-                <strong>
-                  {h.status} · {h.barCount ?? '—'} bars
-                </strong>
-                <span className="small muted mono">
-                  {h.startTime.slice(0, 10)} → {h.endTime.slice(0, 10)}
-                </span>
-              </button>
-            ))}
-          </div>
+      <h3 className="panel-subtitle" style={{ marginTop: 24 }}>
+        最近任务
+      </h3>
+      {history.length === 0 ? (
+        <p className="small muted">尚无回测，填区间后运行</p>
+      ) : (
+        <div className="strategy-list" style={{ marginTop: 8 }}>
+          {history.map((h) => (
+            <button
+              key={h.publicId}
+              type="button"
+              className={`strategy-item${job?.publicId === h.publicId ? ' is-active' : ''}`}
+              onClick={() => void selectJob(h)}
+            >
+              <strong>
+                {formatJobStatus(h.status, h.followLive)} · {h.startTime.slice(0, 10)} →{' '}
+                {h.endTime.slice(0, 10)} · {h.barCount ?? '—'} bars
+              </strong>
+              <span className="small muted mono">{shortPublicId(h.publicId)}</span>
+            </button>
+          ))}
         </div>
       )}
 
+      <h3 className="panel-subtitle" style={{ marginTop: 24 }}>
+        当前结果
+      </h3>
       {job && (
-        <div style={{ marginTop: 20 }}>
-          <div className="snapshot-list">
-            <div className="snapshot-row">
-              <span>status</span>
-              <span className="badge">
-                {job.status}
-                {job.status === 'RUNNING' && job.followLive ? ' · 增量中' : ''}
-              </span>
-            </div>
-            <div className="snapshot-row">
-              <span>followLive</span>
-              <span>{job.followLive ? 'yes' : 'no'}</span>
-            </div>
-            <div className="snapshot-row">
-              <span>publicId</span>
-              <span className="mono small">{job.publicId}</span>
-            </div>
-            <div className="snapshot-row">
-              <span>barCount</span>
-              <span>{job.barCount ?? '—'}</span>
-            </div>
-            <div className="snapshot-row">
-              <span>dataAsOf</span>
-              <span className="mono small">{job.dataAsOf ?? '—'}</span>
-            </div>
+        <div className="snapshot-list">
+          <div className="snapshot-row">
+            <span>状态</span>
+            <span className="badge">{formatJobStatus(job.status, job.followLive)}</span>
           </div>
-          {job.errorMessage && (
-            <p className="muted" style={{ marginTop: 12 }}>
-              {job.errorMessage}
-            </p>
-          )}
+          <div className="snapshot-row">
+            <span>增量跟踪</span>
+            <span>{job.followLive ? '是' : '否'}</span>
+          </div>
+          <div className="snapshot-row">
+            <span>任务 ID</span>
+            <span className="mono small">{job.publicId}</span>
+          </div>
+          <div className="snapshot-row">
+            <span>K 线数</span>
+            <span>{job.barCount ?? '—'}</span>
+          </div>
+          <div className="snapshot-row">
+            <span>数据截至</span>
+            <span className="mono small">{job.dataAsOf ?? '—'}</span>
+          </div>
         </div>
+      )}
+      {waitingWorker && (
+        <p className="small muted" style={{ marginTop: 12 }}>
+          等待 worker…
+        </p>
+      )}
+      {job?.status === 'FAILED' && job.errorMessage && (
+        <p className="field-error" role="alert" style={{ marginTop: 12 }}>
+          {job.errorMessage}
+        </p>
       )}
 
       {result && (
@@ -331,7 +341,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
           </div>
           <div className="metric">
             <div className="metric-label">最大回撤</div>
-            <div className="metric-value mono">{result.maxDrawdown}</div>
+            <div className="metric-value mono">{formatMaxDrawdown(result.maxDrawdown)}</div>
           </div>
           <div className="metric">
             <div className="metric-label">交易次数</div>
