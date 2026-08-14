@@ -20,6 +20,7 @@ import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.IndicatorRecomputeJob;
 import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.dto.request.RecomputeRequest;
+import com.tradepulse.marketdata.dto.response.RecomputeJobListResponse;
 import com.tradepulse.marketdata.dto.response.RecomputeJobResponse;
 import com.tradepulse.marketdata.indicator.IndicatorType;
 import com.tradepulse.marketdata.job.IndicatorRecomputeWorker;
@@ -102,7 +103,17 @@ public class IndicatorRecomputeService {
     }
 
     @Transactional(readOnly = true)
-    public RecomputeJobResponse getJob(String jobId) {
+    public RecomputeJobListResponse listJobs(Long userId) {
+        List<RecomputeJobResponse> items =
+                jobRepository.findByRequestedByOrderByCreatedAtDesc(userId).stream()
+                        .limit(50)
+                        .map(IndicatorRecomputeService::toResponse)
+                        .toList();
+        return new RecomputeJobListResponse(items);
+    }
+
+    @Transactional(readOnly = true)
+    public RecomputeJobResponse getJob(Long userId, String jobId) {
         IndicatorRecomputeJob job =
                 jobRepository
                         .findByJobId(jobId)
@@ -112,6 +123,10 @@ public class IndicatorRecomputeService {
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
                                                 "Recompute job not found"));
+        if (!job.getRequestedBy().equals(userId)) {
+            throw new ApiException(
+                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Not your recompute job");
+        }
         return toResponse(job);
     }
 

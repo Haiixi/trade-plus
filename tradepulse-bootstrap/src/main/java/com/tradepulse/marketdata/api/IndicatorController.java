@@ -18,6 +18,7 @@ import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.marketdata.dto.request.RecomputeRequest;
 import com.tradepulse.marketdata.dto.response.IndicatorsResponse;
 import com.tradepulse.marketdata.dto.response.RecomputeAcceptedResponse;
+import com.tradepulse.marketdata.dto.response.RecomputeJobListResponse;
 import com.tradepulse.marketdata.dto.response.RecomputeJobResponse;
 import com.tradepulse.marketdata.indicator.IndicatorType;
 import com.tradepulse.marketdata.service.IndicatorRecomputeService;
@@ -58,8 +59,15 @@ public class IndicatorController {
         return ResponseEntity.accepted().body(new RecomputeAcceptedResponse(jobId));
     }
 
+    @GetMapping("/recompute")
+    public ResponseEntity<RecomputeJobListResponse> listRecomputeJobs(
+            @AuthenticationPrincipal AuthUserPrincipal principal) {
+        return ResponseEntity.ok(indicatorRecomputeService.listJobs(principal.getUserId()));
+    }
+
     @GetMapping("/recompute/{jobId}")
-    public ResponseEntity<RecomputeJobResponse> getRecomputeJob(@PathVariable String jobId) {
-        return ResponseEntity.ok(indicatorRecomputeService.getJob(jobId));
+    public ResponseEntity<RecomputeJobResponse> getRecomputeJob(
+            @AuthenticationPrincipal AuthUserPrincipal principal, @PathVariable String jobId) {
+        return ResponseEntity.ok(indicatorRecomputeService.getJob(principal.getUserId(), jobId));
     }
 }

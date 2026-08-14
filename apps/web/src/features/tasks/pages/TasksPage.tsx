@@ -1,0 +1,272 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ApiError } from '../../../shared/http';
+import { fetchRecomputeJobs } from '../../markets/api';
+import type { RecomputeJob } from '../../markets/types';
+import { AppShell } from '../../shell/AppShell';
+import { cancelBacktest, fetchBacktests } from '../../strategies/backtestApi';
+import type { BacktestJob } from '../../strategies/backtestTypes';
+import { formatJobStatus, shortPublicId } from '../../strategies/backtestUi';
+
+type TaskKind = 'BACKTEST' | 'RECOMPUTE';
+
+type UnifiedTask =
+  | {
+      kind: 'BACKTEST';
+      id: string;
+      status: string;
+      followLive: boolean;
+      createdAt: string;
+      job: BacktestJob;
+    }
+  | {
+      kind: 'RECOMPUTE';
+      id: string;
+      status: string;
+      followLive: boolean;
+      createdAt: string;
+      job: RecomputeJob;
+    };
+
+const ACTIVE = new Set(['PENDING', 'RUNNING']);
+const POLL_MS = 2000;
+
+function kindLabel(k: TaskKind): string {
+  return k === 'BACKTEST' ? '回测' : '指标重算';
+}
+
+function statusLabel(t: UnifiedTask): string {
+  if (t.kind === 'BACKTEST') return formatJobStatus(t.status, t.followLive);
+  return formatJobStatus(t.status, false);
+}
+
+export function TasksPage() {
+  const [tasks, setTasks] = useState<UnifiedTask[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const [backtests, recomputes] = await Promise.all([
+        fetchBacktests(),
+        fetchRecomputeJobs(),
+      ]);
+      const unified: UnifiedTask[] = [
+        ...backtests.map((j) => ({
+          kind: 'BACKTEST' as const,
+          id: `bt:${j.publicId}`,
+          status: j.status,
+          followLive: j.followLive,
+          createdAt: j.createdAt,
+          job: j,
+        })),
+        ...recomputes.map((j) => ({
+          kind: 'RECOMPUTE' as const,
+          id: `rc:${j.jobId}`,
+          status: j.status,
+          followLive: false,
+          createdAt: j.createdAt,
+          job: j,
+        })),
+      ];
+      unified.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      setTasks(unified);
+      setError(null);
+      setSelectedId((prev) => {
+        if (prev && unified.some((t) => t.id === prev)) return prev;
+        return unified[0]?.id ?? null;
+      });
+    } catch (err) {
+      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      else setError('加载任务失败');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const hasActive = useMemo(() => tasks.some((t) => ACTIVE.has(t.status)), [tasks]);
+
+  useEffect(() => {
+    if (!hasActive) return;
+    const id = window.setInterval(() => {
+      void load();
+    }, POLL_MS);
+    return () => window.clearInterval(id);
+  }, [hasActive, load]);
+
+  const selected = tasks.find((t) => t.id === selectedId) ?? null;
+
+  async function onCancelBacktest(publicId: string) {
+    setPending(true);
+    setError(null);
+    try {
+      await cancelBacktest(publicId);
+      await load();
+    } catch (err) {
+      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      else setError('取消失败');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <AppShell activeNav="tasks" marketId="cn-stock">
+      <div className="page">
+        <header className="page-header">
+          <div>
+            <div className="eyebrow">运行</div>
+            <h1 className="page-title">任务中心</h1>
+            <p className="page-subtitle">
+              汇总回测与指标重算任务。活动任务每 2 秒刷新；回测可取消。
+            </p>
+          </div>
+          <div className="page-actions">
+            <button type="button" className="btn" disabled={loading} onClick={() => void load()}>
+              刷新
+            </button>
+          </div>
+        </header>
+
+        {error ? <p className="field-error">{error}</p> : null}
+
+        <div className="strategy-layout">
+          <aside className="panel panel-flat">
+            <div className="panel-head">
+              <h2 className="panel-title">任务</h2>
+              <span className="badge">{loading ? '…' : `${tasks.length} 个`}</span>
+            </div>
+            <div className="strategy-list">
+              {!loading && tasks.length === 0 && (
+                <p className="small muted" style={{ padding: 12 }}>
+                  暂无任务。可在策略「回测」Tab 或账户页发起。
+                </p>
+              )}
+              {tasks.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`strategy-item${selectedId === t.id ? ' is-active' : ''}`}
+                  onClick={() => setSelectedId(t.id)}
+                >
+                  <strong>
+                    {kindLabel(t.kind)} · {statusLabel(t)}
+                  </strong>
+                  <span className="small muted">
+                    {new Date(t.createdAt).toLocaleString('zh-CN')} · {shortPublicId(t.id.replace(/^(bt:|rc:)/, ''))}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </aside>
+
+          <section className="panel">
+            {!selected ? (
+              <div className="panel-body">
+                <p className="muted">选择左侧任务查看详情。</p>
+              </div>
+            ) : selected.kind === 'BACKTEST' ? (
+              <>
+                <div className="panel-head">
+                  <div>
+                    <h2 className="panel-title">回测 · {statusLabel(selected)}</h2>
+                    <div className="small muted mono">{selected.job.publicId}</div>
+                  </div>
+                  <div className="panel-actions" style={{ display: 'flex', gap: 8 }}>
+                    {ACTIVE.has(selected.status) ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={pending}
+                        onClick={() => void onCancelBacktest(selected.job.publicId)}
+                      >
+                        取消
+                      </button>
+                    ) : null}
+                    {selected.job.strategyPublicId ? (
+                      <Link className="btn btn-sm" to="/strategies">
+                        打开策略工作区
+                      </Link>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="panel-body">
+                  <div className="snapshot-list">
+                    <div className="snapshot-row">
+                      <span>标的</span>
+                      <span className="mono small">{selected.job.instrumentId}</span>
+                    </div>
+                    <div className="snapshot-row">
+                      <span>周期</span>
+                      <span>{selected.job.interval}</span>
+                    </div>
+                    <div className="snapshot-row">
+                      <span>区间</span>
+                      <span className="mono small">
+                        {selected.job.startTime.slice(0, 10)} → {selected.job.endTime.slice(0, 10)}
+                      </span>
+                    </div>
+                    <div className="snapshot-row">
+                      <span>bars</span>
+                      <span>{selected.job.barCount ?? '—'}</span>
+                    </div>
+                    <div className="snapshot-row">
+                      <span>followLive</span>
+                      <span>{selected.job.followLive ? '是' : '否'}</span>
+                    </div>
+                  </div>
+                  {selected.job.errorMessage ? (
+                    <p className="field-error" style={{ marginTop: 12 }}>
+                      {selected.job.errorMessage}
+                    </p>
+                  ) : null}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="panel-head">
+                  <div>
+                    <h2 className="panel-title">指标重算 · {statusLabel(selected)}</h2>
+                    <div className="small muted mono">{selected.job.jobId}</div>
+                  </div>
+                </div>
+                <div className="panel-body">
+                  <div className="snapshot-list">
+                    <div className="snapshot-row">
+                      <span>进度</span>
+                      <span>
+                        {selected.job.progressDone}/{selected.job.progressTotal}
+                      </span>
+                    </div>
+                    <div className="snapshot-row">
+                      <span>开始</span>
+                      <span className="mono small">{selected.job.startedAt ?? '—'}</span>
+                    </div>
+                    <div className="snapshot-row">
+                      <span>结束</span>
+                      <span className="mono small">{selected.job.finishedAt ?? '—'}</span>
+                    </div>
+                  </div>
+                  {selected.job.errorMessage ? (
+                    <p className="field-error" style={{ marginTop: 12 }}>
+                      {selected.job.errorMessage}
+                    </p>
+                  ) : null}
+                  <p className="small muted" style={{ marginTop: 16 }}>
+                    发起重算请到账户页。本中心只读。
+                  </p>
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      </div>
+    </AppShell>
+  );
+}

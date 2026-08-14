@@ -1,7 +1,7 @@
 import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 
-type NavKey = 'market' | 'watchlists' | 'strategy' | 'paper' | 'account';
+type NavKey = 'market' | 'watchlists' | 'strategy' | 'paper' | 'tasks' | 'account';
 
 type AppShellProps = {
   children: React.ReactNode;
@@ -59,9 +59,14 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
           </label>
         </div>
         <div className="topbar-actions">
-          <span className="icon-btn task-dot" aria-label="任务中心（后续阶段）" title="任务中心 · 后续阶段">
+          <Link
+            className="icon-btn task-dot"
+            to="/tasks"
+            aria-label="任务中心"
+            title="任务中心"
+          >
             ◷
-          </span>
+          </Link>
           <Link className="avatar-btn user-chip" to="/account" aria-label="账户">
             {avatar}
           </Link>
@@ -105,16 +110,16 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
           <span className="nav-icon">◈</span>
           <span>模拟盘</span>
         </NavLink>
-        <span className="nav-link is-disabled">
+        <NavLink
+          className={`nav-link${activeNav === 'tasks' ? ' is-active' : ''}`}
+          to="/tasks"
+        >
           <span className="nav-icon">◷</span>
           <span>任务中心</span>
-          <span className="nav-tag">后续</span>
-        </span>
+        </NavLink>
         <div className="sidebar-foot">
-          <strong>P1 行情 / 自选 · P2 策略</strong>
-          <div className="small muted">
-            行情、自选与策略工作区已接入；视觉对齐 <code>ui/</code> 原型。
-          </div>
+          <strong>P1–P3 · 任务中心</strong>
+          <div className="small muted">行情、策略、模拟盘与任务列表已接入。</div>
         </div>
       </aside>
 

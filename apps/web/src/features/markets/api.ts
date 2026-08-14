@@ -129,6 +129,13 @@ export async function startRecompute(body: {
   });
 }
 
+export async function fetchRecomputeJobs(): Promise<RecomputeJob[]> {
+  const res = await apiFetch<{ items: RecomputeJob[] }>(
+    '/api/v1/marketdata/indicators/recompute',
+  );
+  return res.items;
+}
+
 export async function fetchRecomputeJob(jobId: string): Promise<RecomputeJob> {
   return apiFetch(`/api/v1/marketdata/indicators/recompute/${encodeURIComponent(jobId)}`);
 }

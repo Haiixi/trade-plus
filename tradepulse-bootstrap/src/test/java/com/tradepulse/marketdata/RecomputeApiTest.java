@@ -108,6 +108,13 @@ class RecomputeApiTest {
                 .andExpect(jsonPath("$.progressDone").value(1))
                 .andExpect(jsonPath("$.progressTotal").value(1));
 
+        mockMvc.perform(
+                        get("/api/v1/marketdata/indicators/recompute")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isArray())
+                .andExpect(jsonPath("$.items[0].jobId").value(jobId));
+
         long cached =
                 indicatorSeriesRepository
                         .findByInstrumentIdAndBarIntervalAndIndicatorAndParamsHashOrderByOpenTimeAsc(
