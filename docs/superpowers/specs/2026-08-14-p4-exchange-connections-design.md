@@ -39,10 +39,10 @@ Master key：`tradepulse.secrets.aes-key`（缺省仅限本地/测试；生产�
 
 ## 5. Acceptance
 
-- [ ] V13 迁移；CRUD + verify；响应无明文密钥
-- [ ] SecretCrypto 单测 roundtrip
-- [ ] 账户页可添加/列表/删除/校验连接
-- [ ] `npm run build`；相关 Java 测试通过
+- [x] V13 迁移；CRUD + verify；响应无明文密钥
+- [x] SecretCrypto 单测 roundtrip
+- [x] 账户页可添加/列表/删除/校验连接
+- [x] `npm run build`；相关 Java 测试通过
 
 ## 6. Locked
 

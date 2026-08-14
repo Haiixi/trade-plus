@@ -44,9 +44,9 @@ AppShell → /tasks (TasksPage)
 
 ## 6. Acceptance
 
-- [ ] `/tasks` 可见两侧任务类型（有数据时）
-- [ ] 活动任务自动刷新；回测可取消
-- [ ] recompute 列表 API + 归属校验；`npm run build`；相关 Java 测试
+- [x] `/tasks` 可见两侧任务类型（有数据时）
+- [x] 活动任务自动刷新；回测可取消
+- [x] recompute 列表 API + 归属校验；`npm run build`；相关 Java 测试
 
 ## 7. Locked
 
