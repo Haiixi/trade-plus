@@ -6,6 +6,7 @@ import java.util.UUID;
 
 public record AccountDetailResponse(
         UUID publicId,
+        String name,
         String mode,
         String assetClass,
         String currency,

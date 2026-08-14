@@ -44,6 +44,9 @@ public class Account {
     @Column(nullable = false, precision = 36, scale = 18)
     private BigDecimal cash;
 
+    @Column(nullable = false, length = 64)
+    private String name = "";
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -54,6 +57,7 @@ public class Account {
             String assetClass,
             String currency,
             BigDecimal cash,
+            String name,
             Instant createdAt) {
         this.publicId = publicId;
         this.userId = userId;
@@ -61,6 +65,7 @@ public class Account {
         this.assetClass = assetClass;
         this.currency = currency;
         this.cash = cash;
+        this.name = name == null ? "" : name;
         this.createdAt = createdAt;
     }
 }

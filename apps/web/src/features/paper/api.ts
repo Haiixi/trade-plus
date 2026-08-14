@@ -5,6 +5,7 @@ import type {
   CreateAccountBody,
   CreateOrderBody,
   Order,
+  UpdateAccountBody,
 } from './types';
 
 export async function fetchAccounts(): Promise<AccountSummary[]> {
@@ -20,6 +21,22 @@ export async function createAccount(body: CreateAccountBody): Promise<AccountDet
   return apiFetch('/api/v1/paper/accounts', {
     method: 'POST',
     body: JSON.stringify(body),
+  });
+}
+
+export async function updateAccount(
+  publicId: string,
+  body: UpdateAccountBody,
+): Promise<AccountDetail> {
+  return apiFetch(`/api/v1/paper/accounts/${encodeURIComponent(publicId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteAccount(publicId: string): Promise<void> {
+  await apiFetch(`/api/v1/paper/accounts/${encodeURIComponent(publicId)}`, {
+    method: 'DELETE',
   });
 }
 

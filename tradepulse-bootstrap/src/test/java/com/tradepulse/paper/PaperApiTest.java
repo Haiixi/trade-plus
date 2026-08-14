@@ -1,11 +1,14 @@
 package com.tradepulse.paper;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.hamcrest.Matchers.nullValue;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -22,6 +25,9 @@ import org.springframework.test.web.servlet.MvcResult;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
+import com.tradepulse.paper.domain.Position;
+import com.tradepulse.paper.repo.AccountRepository;
+import com.tradepulse.paper.repo.PositionRepository;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -36,6 +42,12 @@ class PaperApiTest {
 
     @Autowired
     private InstrumentRepository instrumentRepository;
+
+    @Autowired
+    private AccountRepository accountRepository;
+
+    @Autowired
+    private PositionRepository positionRepository;
 
     @BeforeEach
     void ensureInstrument() {
@@ -79,7 +91,98 @@ class PaperApiTest {
                 .andExpect(jsonPath("$.assetClass").value("CN_STOCK"))
                 .andExpect(jsonPath("$.currency").value("CNY"))
                 .andExpect(jsonPath("$.cash").value("10000"))
+                .andExpect(jsonPath("$.name").value(""))
                 .andExpect(jsonPath("$.positions").isArray());
+    }
+
+    @Test
+    void createAccount_withName_persistsName() throws Exception {
+        String token = loginAccessToken();
+
+        mockMvc.perform(
+                        post("/api/v1/paper/accounts")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"assetClass":"CN_STOCK","cash":"10000","name":"测试户-平安"}
+                                        """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("测试户-平安"));
+    }
+
+    @Test
+    void updateAccount_renames() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createAccount(token);
+
+        mockMvc.perform(
+                        patch("/api/v1/paper/accounts/" + accountId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {"name":"主账户"}
+                                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("主账户"))
+                .andExpect(jsonPath("$.publicId").value(accountId));
+    }
+
+    @Test
+    void deleteAccount_withCancelledHistory_succeeds() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createAccount(token);
+        String orderId = createOrder(token, accountId);
+
+        mockMvc.perform(
+                        post("/api/v1/paper/orders/" + orderId + "/cancel")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(
+                        delete("/api/v1/paper/accounts/" + accountId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(
+                        get("/api/v1/paper/accounts/" + accountId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deleteAccount_withNewOrder_returns409() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createAccount(token);
+        createOrder(token, accountId);
+
+        mockMvc.perform(
+                        delete("/api/v1/paper/accounts/" + accountId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void deleteAccount_withOpenPosition_returns409() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createAccount(token);
+        Long internalId =
+                accountRepository
+                        .findByPublicId(UUID.fromString(accountId))
+                        .orElseThrow()
+                        .getId();
+        positionRepository.save(
+                new Position(
+                        internalId,
+                        INSTRUMENT_ID,
+                        new BigDecimal("100"),
+                        new BigDecimal("10.5"),
+                        null));
+
+        mockMvc.perform(
+                        delete("/api/v1/paper/accounts/" + accountId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isConflict());
     }
 
     @Test

@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
+import { fetchInstruments } from '../../markets/api';
+import type { Instrument } from '../../markets/types';
 import { AppShell } from '../../shell/AppShell';
 import {
   cancelOrder,
   createAccount,
   createOrder,
+  deleteAccount,
   fetchAccount,
   fetchAccounts,
   fetchOrders,
+  updateAccount,
 } from '../api';
 import type { AccountDetail, AccountSummary, AssetClass, Order, OrderSide } from '../types';
 
@@ -17,7 +22,48 @@ function formatAssetClass(ac: AssetClass): string {
   return ac === 'CN_STOCK' ? 'A 股' : '加密货币';
 }
 
+function parseAcParam(raw: string | null): AssetClass {
+  return raw === 'CRYPTO' ? 'CRYPTO' : 'CN_STOCK';
+}
+
+function marketIdFromAssetClass(ac: AssetClass): string {
+  return ac === 'CRYPTO' ? 'crypto' : 'cn-stock';
+}
+
+function accountLabel(a: Pick<AccountSummary, 'name' | 'assetClass' | 'cash'>): string {
+  const trimmed = a.name?.trim();
+  if (trimmed) return trimmed;
+  return `${formatAssetClass(a.assetClass)} · ${a.cash}`;
+}
+
+function shortId(publicId: string): string {
+  return publicId.slice(0, 8);
+}
+
+function formatDate(iso: string): string {
+  try {
+    return new Date(iso).toLocaleDateString('zh-CN');
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
+
+function emptyOrderForm() {
+  return {
+    instrumentId: '',
+    instrumentLabel: '',
+    side: 'BUY' as OrderSide,
+    quantity: '',
+    price: '',
+    searchQ: '',
+  };
+}
+
 export function PaperPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filterAc = parseAcParam(searchParams.get('ac'));
+  const marketId = marketIdFromAssetClass(filterAc);
+
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<AccountDetail | null>(null);
@@ -29,19 +75,30 @@ export function PaperPage() {
   const [pending, setPending] = useState(false);
 
   const [showCreate, setShowCreate] = useState(false);
-  const [createForm, setCreateForm] = useState<{ assetClass: AssetClass; cash: string }>({
-    assetClass: 'CRYPTO',
+  const [createForm, setCreateForm] = useState<{
+    assetClass: AssetClass;
+    cash: string;
+    name: string;
+  }>({
+    assetClass: filterAc,
     cash: '10000',
+    name: '',
   });
   const [createError, setCreateError] = useState('');
 
-  const [orderForm, setOrderForm] = useState({
-    instrumentId: '',
-    side: 'BUY' as OrderSide,
-    quantity: '',
-    price: '',
-  });
+  const [orderForm, setOrderForm] = useState(emptyOrderForm);
   const [orderError, setOrderError] = useState('');
+  const [instHits, setInstHits] = useState<Instrument[]>([]);
+  const [instLoading, setInstLoading] = useState(false);
+  const [instError, setInstError] = useState<string | null>(null);
+
+  const [renameValue, setRenameValue] = useState('');
+  const [renaming, setRenaming] = useState(false);
+
+  const filteredAccounts = useMemo(
+    () => accounts.filter((a) => a.assetClass === filterAc),
+    [accounts, filterAc],
+  );
 
   const hasNewOrders = orders.some((o) => o.status === 'NEW');
 
@@ -50,10 +107,6 @@ export function PaperPage() {
     try {
       const list = await fetchAccounts();
       setAccounts(list);
-      setSelectedId((prev) => {
-        if (prev && list.some((a) => a.publicId === prev)) return prev;
-        return list[0]?.publicId ?? null;
-      });
     } catch (err) {
       if (err instanceof ApiError) setListError(`${err.code}: ${err.message}`);
       else setListError('加载账户失败');
@@ -82,13 +135,25 @@ export function PaperPage() {
   }, [loadAccounts]);
 
   useEffect(() => {
+    setSelectedId((prev) => {
+      if (prev && filteredAccounts.some((a) => a.publicId === prev)) return prev;
+      return filteredAccounts[0]?.publicId ?? null;
+    });
+  }, [filteredAccounts]);
+
+  useEffect(() => {
     if (!selectedId) {
       setDetail(null);
       setOrders([]);
+      setRenameValue('');
       return;
     }
     let cancelled = false;
     setLoadingDetail(true);
+    setOrderForm(emptyOrderForm());
+    setOrderError('');
+    setInstHits([]);
+    setInstError(null);
     refreshDetail(selectedId).finally(() => {
       if (!cancelled) setLoadingDetail(false);
     });
@@ -98,12 +163,57 @@ export function PaperPage() {
   }, [selectedId, refreshDetail]);
 
   useEffect(() => {
+    if (detail) setRenameValue(detail.name ?? '');
+  }, [detail]);
+
+  useEffect(() => {
     if (!selectedId || !hasNewOrders) return;
     const id = window.setInterval(() => {
       void refreshDetail(selectedId);
     }, POLL_MS);
     return () => window.clearInterval(id);
   }, [selectedId, hasNewOrders, refreshDetail]);
+
+  useEffect(() => {
+    const q = orderForm.searchQ.trim();
+    if (!selectedId || !detail) {
+      setInstHits([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setInstLoading(true);
+      setInstError(null);
+      void fetchInstruments({
+        assetClass: detail.assetClass,
+        q: q || undefined,
+        page: 0,
+        size: 20,
+      })
+        .then((res) => {
+          if (!cancelled) setInstHits(res.items);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          if (err instanceof ApiError) setInstError(`${err.code}: ${err.message}`);
+          else setInstError('搜索标的失败');
+          setInstHits([]);
+        })
+        .finally(() => {
+          if (!cancelled) setInstLoading(false);
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [orderForm.searchQ, selectedId, detail]);
+
+  function setFilterAc(ac: AssetClass) {
+    const next = new URLSearchParams(searchParams);
+    next.set('ac', ac);
+    setSearchParams(next, { replace: true });
+  }
 
   async function onCreateAccount(e: FormEvent) {
     e.preventDefault();
@@ -115,10 +225,18 @@ export function PaperPage() {
     }
     setPending(true);
     try {
-      const acct = await createAccount({ assetClass: createForm.assetClass, cash });
+      const name = createForm.name.trim();
+      const acct = await createAccount({
+        assetClass: createForm.assetClass,
+        cash,
+        ...(name ? { name } : {}),
+      });
       setShowCreate(false);
-      setCreateForm({ assetClass: 'CRYPTO', cash: '10000' });
+      setCreateForm({ assetClass: filterAc, cash: '10000', name: '' });
       await loadAccounts();
+      if (acct.assetClass !== filterAc) {
+        setFilterAc(acct.assetClass);
+      }
       setSelectedId(acct.publicId);
     } catch (err) {
       if (err instanceof ApiError) setCreateError(`${err.code}: ${err.message}`);
@@ -128,18 +246,63 @@ export function PaperPage() {
     }
   }
 
-  async function onSubmitOrder(e: FormEvent) {
+  async function onRename(e: FormEvent) {
     e.preventDefault();
     if (!selectedId) return;
+    setPending(true);
+    setDetailError(null);
+    try {
+      const acct = await updateAccount(selectedId, { name: renameValue.trim() });
+      setDetail(acct);
+      setRenaming(false);
+      await loadAccounts();
+    } catch (err) {
+      if (err instanceof ApiError) setDetailError(`${err.code}: ${err.message}`);
+      else setDetailError('改名失败');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function onDeleteAccount() {
+    if (!selectedId) return;
+    const label = detail ? accountLabel(detail) : selectedId;
+    if (!window.confirm(`确定删除账户「${label}」？此操作不可恢复。`)) return;
+    setPending(true);
+    setDetailError(null);
+    try {
+      await deleteAccount(selectedId);
+      setSelectedId(null);
+      setDetail(null);
+      setOrders([]);
+      await loadAccounts();
+    } catch (err) {
+      if (err instanceof ApiError) setDetailError(`${err.code}: ${err.message}`);
+      else setDetailError('删除失败');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function onSubmitOrder(e: FormEvent) {
+    e.preventDefault();
+    if (!selectedId || !detail) return;
     setOrderError('');
     const { instrumentId, side, quantity, price } = orderForm;
     if (!instrumentId.trim()) {
-      setOrderError('请输入 instrumentId');
+      setOrderError('请搜索并选择标的');
       return;
     }
     if (!quantity.trim() || Number(quantity) <= 0) {
       setOrderError('数量须大于 0');
       return;
+    }
+    if (detail.assetClass === 'CN_STOCK') {
+      const qty = Number(quantity);
+      if (!Number.isInteger(qty) || qty % 100 !== 0) {
+        setOrderError('A 股数量须为 100 股整数倍');
+        return;
+      }
     }
     if (!price.trim() || Number(price) <= 0) {
       setOrderError('价格须大于 0');
@@ -176,21 +339,31 @@ export function PaperPage() {
     }
   }
 
-  const selected = accounts.find((a) => a.publicId === selectedId) ?? null;
+  const selected = filteredAccounts.find((a) => a.publicId === selectedId) ?? null;
+  const orderPlaceholder =
+    detail?.assetClass === 'CN_STOCK' ? 'CN:SPOT:000001.SZ' : 'BINANCE:SPOT:BTC-USDT';
 
   return (
-    <AppShell activeNav="paper" marketId="cn-stock">
+    <AppShell activeNav="paper" marketId={marketId}>
       <div className="page">
         <header className="page-header">
           <div>
             <div className="eyebrow">模拟盘</div>
             <h1 className="page-title">PAPER 账户工作台</h1>
             <p className="page-subtitle">
-              创建模拟账户、查看持仓与现金，提交限价单；NEW 订单每 2 秒自动刷新。
+              按市场查看账户、改名或删除；搜索标的下单。NEW 订单每 2 秒自动刷新。
             </p>
           </div>
           <div className="page-actions">
-            <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setCreateForm({ assetClass: filterAc, cash: '10000', name: '' });
+                setCreateError('');
+                setShowCreate(true);
+              }}
+            >
               新建账户
             </button>
           </div>
@@ -202,24 +375,44 @@ export function PaperPage() {
           <aside className="panel panel-flat">
             <div className="panel-head">
               <h2 className="panel-title">账户</h2>
-              <span className="badge">{loadingList ? '…' : `${accounts.length} 个`}</span>
+              <span className="badge">
+                {loadingList ? '…' : `${filteredAccounts.length} 个`}
+              </span>
+            </div>
+            <div className="toolbar" style={{ padding: '0 12px 8px' }}>
+              <div className="toolbar-group">
+                <button
+                  type="button"
+                  className={`btn btn-sm${filterAc === 'CN_STOCK' ? ' btn-primary' : ''}`}
+                  onClick={() => setFilterAc('CN_STOCK')}
+                >
+                  A 股
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm${filterAc === 'CRYPTO' ? ' btn-primary' : ''}`}
+                  onClick={() => setFilterAc('CRYPTO')}
+                >
+                  加密
+                </button>
+              </div>
             </div>
             <div className="strategy-list">
-              {!loadingList && accounts.length === 0 && (
+              {!loadingList && filteredAccounts.length === 0 && (
                 <p className="small muted" style={{ padding: 12 }}>
-                  暂无模拟账户。点击「新建账户」开始。
+                  当前市场暂无模拟账户。点击「新建账户」开始。
                 </p>
               )}
-              {accounts.map((a) => (
+              {filteredAccounts.map((a) => (
                 <button
                   key={a.publicId}
                   type="button"
                   className={`strategy-item${selectedId === a.publicId ? ' is-active' : ''}`}
                   onClick={() => setSelectedId(a.publicId)}
                 >
-                  <strong>{formatAssetClass(a.assetClass)}</strong>
+                  <strong>{accountLabel(a)}</strong>
                   <span className="small muted">
-                    {a.currency} · {a.cash}
+                    {shortId(a.publicId)} · {formatDate(a.createdAt)} · {a.currency}
                   </span>
                 </button>
               ))}
@@ -240,14 +433,69 @@ export function PaperPage() {
                 <div className="panel-head">
                   <div>
                     <h2 className="panel-title">
-                      {formatAssetClass(selected.assetClass)} · {selected.currency}
+                      {detail ? accountLabel(detail) : accountLabel(selected)}
                     </h2>
-                    <div className="small muted">publicId: {selected.publicId}</div>
+                    <div className="small muted">
+                      {formatAssetClass(selected.assetClass)} · {selected.currency} ·{' '}
+                      {shortId(selected.publicId)}
+                    </div>
                   </div>
-                  <div className="panel-actions">
+                  <div className="panel-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <span className="badge">现金 {detail?.cash ?? selected.cash}</span>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setRenaming((v) => !v)}
+                      disabled={pending}
+                    >
+                      改名
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => void onDeleteAccount()}
+                      disabled={pending}
+                    >
+                      删除
+                    </button>
                   </div>
                 </div>
+
+                {renaming ? (
+                  <form
+                    className="panel-body"
+                    style={{ paddingBottom: 0 }}
+                    onSubmit={(e) => void onRename(e)}
+                  >
+                    <div className="toolbar">
+                      <div className="toolbar-group" style={{ flex: 1 }}>
+                        <input
+                          className="input"
+                          style={{ minWidth: 180 }}
+                          value={renameValue}
+                          onChange={(e) => setRenameValue(e.target.value)}
+                          maxLength={64}
+                          placeholder="账户名称（可空）"
+                          aria-label="账户名称"
+                        />
+                        <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>
+                          保存
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            setRenaming(false);
+                            setRenameValue(detail?.name ?? '');
+                          }}
+                          disabled={pending}
+                        >
+                          取消
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                ) : null}
 
                 {detailError ? <p className="field-error">{detailError}</p> : null}
 
@@ -258,7 +506,7 @@ export function PaperPage() {
                       <table className="data-table">
                         <thead>
                           <tr>
-                            <th>instrumentId</th>
+                            <th>标的</th>
                             <th>数量</th>
                             <th>均价</th>
                           </tr>
@@ -283,17 +531,61 @@ export function PaperPage() {
                   </h3>
                   <form className="form-grid" onSubmit={(e) => void onSubmitOrder(e)}>
                     <div className="field field-span-2">
-                      <label htmlFor="paper-inst">instrumentId</label>
+                      <label htmlFor="paper-inst-search">搜索标的</label>
                       <input
-                        id="paper-inst"
-                        className="input mono"
-                        value={orderForm.instrumentId}
+                        id="paper-inst-search"
+                        className="input"
+                        value={orderForm.searchQ}
                         onChange={(e) =>
-                          setOrderForm((f) => ({ ...f, instrumentId: e.target.value }))
+                          setOrderForm((f) => ({ ...f, searchQ: e.target.value }))
                         }
-                        placeholder="BINANCE:SWAP:BTC-USDT"
-                        required
+                        placeholder={
+                          detail?.assetClass === 'CN_STOCK'
+                            ? '代码或名称，如 平安'
+                            : '交易对，如 BTC'
+                        }
                       />
+                      {orderForm.instrumentId ? (
+                        <p className="small muted" style={{ marginTop: 6 }}>
+                          已选{' '}
+                          <span className="mono">
+                            {orderForm.instrumentLabel || orderForm.instrumentId}
+                          </span>
+                        </p>
+                      ) : (
+                        <p className="small muted" style={{ marginTop: 6 }}>
+                          示例格式：{orderPlaceholder}
+                        </p>
+                      )}
+                      {instError ? <p className="field-error">{instError}</p> : null}
+                      {instLoading ? (
+                        <p className="small muted">搜索中…</p>
+                      ) : instHits.length > 0 ? (
+                        <div className="strategy-list" style={{ maxHeight: 180, marginTop: 8 }}>
+                          {instHits.map((inst) => (
+                            <button
+                              key={inst.instrumentId}
+                              type="button"
+                              className={`strategy-item${
+                                orderForm.instrumentId === inst.instrumentId ? ' is-active' : ''
+                              }`}
+                              onClick={() =>
+                                setOrderForm((f) => ({
+                                  ...f,
+                                  instrumentId: inst.instrumentId,
+                                  instrumentLabel: `${inst.symbol} · ${inst.name}`,
+                                  searchQ: inst.symbol,
+                                }))
+                              }
+                            >
+                              <strong>
+                                {inst.symbol} · {inst.name}
+                              </strong>
+                              <span className="small muted mono">{inst.instrumentId}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
                     <div className="field">
                       <label htmlFor="paper-side">方向</label>
@@ -316,9 +608,14 @@ export function PaperPage() {
                         className="input mono"
                         value={orderForm.quantity}
                         onChange={(e) => setOrderForm((f) => ({ ...f, quantity: e.target.value }))}
-                        placeholder="0.01"
+                        placeholder={detail?.assetClass === 'CN_STOCK' ? '100' : '0.01'}
                         required
                       />
+                      {detail?.assetClass === 'CN_STOCK' ? (
+                        <p className="small muted" style={{ marginTop: 4 }}>
+                          A 股通常为 100 股整数倍
+                        </p>
+                      ) : null}
                     </div>
                     <div className="field">
                       <label htmlFor="paper-price">价格</label>
@@ -327,7 +624,7 @@ export function PaperPage() {
                         className="input mono"
                         value={orderForm.price}
                         onChange={(e) => setOrderForm((f) => ({ ...f, price: e.target.value }))}
-                        placeholder="60000"
+                        placeholder={detail?.assetClass === 'CN_STOCK' ? '10.5' : '60000'}
                         required
                       />
                     </div>
@@ -352,7 +649,7 @@ export function PaperPage() {
                       <table className="data-table">
                         <thead>
                           <tr>
-                            <th>instrumentId</th>
+                            <th>标的</th>
                             <th>策略</th>
                             <th>方向</th>
                             <th>数量</th>
@@ -430,8 +727,8 @@ export function PaperPage() {
                         }))
                       }
                     >
-                      <option value="CRYPTO">CRYPTO</option>
-                      <option value="CN_STOCK">CN_STOCK</option>
+                      <option value="CN_STOCK">CN_STOCK（A 股）</option>
+                      <option value="CRYPTO">CRYPTO（加密）</option>
                     </select>
                   </div>
                   <div className="field">
@@ -442,6 +739,17 @@ export function PaperPage() {
                       value={createForm.cash}
                       onChange={(e) => setCreateForm((f) => ({ ...f, cash: e.target.value }))}
                       required
+                    />
+                  </div>
+                  <div className="field field-span-2">
+                    <label htmlFor="paper-name">名称（可选）</label>
+                    <input
+                      id="paper-name"
+                      className="input"
+                      value={createForm.name}
+                      onChange={(e) => setCreateForm((f) => ({ ...f, name: e.target.value }))}
+                      maxLength={64}
+                      placeholder="例如：测试户-平安"
                     />
                   </div>
                   {createError ? (

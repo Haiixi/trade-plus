@@ -12,6 +12,11 @@ type AppShellProps = {
 export function AppShell({ children, activeNav, marketId }: AppShellProps) {
   const { user } = useAuth();
   const avatar = user?.email?.slice(0, 1)?.toUpperCase() || '研';
+  const paperAc = marketId === 'crypto' ? 'CRYPTO' : 'CN_STOCK';
+  const marketLink = (target: 'cn-stock' | 'crypto') =>
+    activeNav === 'paper'
+      ? `/paper?ac=${target === 'crypto' ? 'CRYPTO' : 'CN_STOCK'}`
+      : `/markets/${target}`;
 
   return (
     <div className="app-shell">
@@ -23,7 +28,7 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
         <div className="topbar-center">
           <div className="market-switch" aria-label="市场切换">
             <Link
-              to="/markets/cn-stock"
+              to={marketLink('cn-stock')}
               className={marketId === 'cn-stock' ? 'is-active' : undefined}
               style={{
                 padding: '8px 12px',
@@ -35,7 +40,7 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
               A 股
             </Link>
             <Link
-              to="/markets/crypto"
+              to={marketLink('crypto')}
               className={marketId === 'crypto' ? 'is-active' : undefined}
               style={{
                 padding: '8px 12px',
@@ -95,7 +100,7 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
         <div className="nav-label">运行</div>
         <NavLink
           className={`nav-link${activeNav === 'paper' ? ' is-active' : ''}`}
-          to="/paper"
+          to={`/paper?ac=${paperAc}`}
         >
           <span className="nav-icon">◈</span>
           <span>模拟盘</span>

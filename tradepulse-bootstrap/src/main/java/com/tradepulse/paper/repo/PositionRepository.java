@@ -9,4 +9,6 @@ import com.tradepulse.paper.domain.Position;
 public interface PositionRepository extends JpaRepository<Position, Long> {
 
     List<Position> findByAccountIdOrderByInstrumentIdAsc(Long accountId);
+
+    boolean existsByAccountIdAndQuantityNot(Long accountId, java.math.BigDecimal quantity);
 }

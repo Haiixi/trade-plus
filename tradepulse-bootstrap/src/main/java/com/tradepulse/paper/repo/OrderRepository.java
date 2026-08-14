@@ -15,4 +15,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     Optional<Order> findByClientOrderId(String clientOrderId);
 
     List<Order> findByAccountIdOrderByCreatedAtDesc(Long accountId);
+
+    boolean existsByAccountIdAndStatus(Long accountId, String status);
+
+    void deleteByAccountId(Long accountId);
 }

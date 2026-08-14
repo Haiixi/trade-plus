@@ -19,6 +19,7 @@ import com.tradepulse.paper.domain.Order;
 import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.dto.request.CreateAccountRequest;
 import com.tradepulse.paper.dto.request.CreateOrderRequest;
+import com.tradepulse.paper.dto.request.UpdateAccountRequest;
 import com.tradepulse.paper.dto.response.AccountDetailResponse;
 import com.tradepulse.paper.dto.response.AccountListResponse;
 import com.tradepulse.paper.dto.response.AccountSummaryResponse;
@@ -26,6 +27,7 @@ import com.tradepulse.paper.dto.response.OrderListResponse;
 import com.tradepulse.paper.dto.response.OrderResponse;
 import com.tradepulse.paper.dto.response.PositionResponse;
 import com.tradepulse.paper.repo.AccountRepository;
+import com.tradepulse.paper.repo.FillRepository;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.paper.support.PaperNotifyPublisher;
@@ -49,6 +51,7 @@ public class PaperService {
     private final AccountRepository accountRepository;
     private final PositionRepository positionRepository;
     private final OrderRepository orderRepository;
+    private final FillRepository fillRepository;
     private final InstrumentRepository instrumentRepository;
     private final StrategyRepository strategyRepository;
     private final PaperNotifyPublisher notifyPublisher;
@@ -59,6 +62,7 @@ public class PaperService {
         AssetClass assetClass = parseAssetClass(request.assetClass());
         BigDecimal cash = parsePositiveDecimal(request.cash(), "cash");
         String currency = assetClass == AssetClass.CN_STOCK ? "CNY" : "USDT";
+        String name = normalizeName(request.name());
         Instant now = Instant.now();
 
         Account account =
@@ -69,9 +73,46 @@ public class PaperService {
                         assetClass.name(),
                         currency,
                         cash,
+                        name,
                         now);
         accountRepository.save(account);
         return toDetailResponse(account, List.of());
+    }
+
+    @Transactional
+    public AccountDetailResponse updateAccount(
+            AuthUserPrincipal principal, String publicId, UpdateAccountRequest request) {
+        Account account = requireOwnedAccount(principal, publicId);
+        account.setName(normalizeName(request.name()));
+        List<PositionResponse> positions =
+                positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId()).stream()
+                        .map(this::toPositionResponse)
+                        .toList();
+        return toDetailResponse(account, positions);
+    }
+
+    @Transactional
+    public void deleteAccount(AuthUserPrincipal principal, String publicId) {
+        Account account = requireOwnedAccount(principal, publicId);
+        if (positionRepository.existsByAccountIdAndQuantityNot(account.getId(), BigDecimal.ZERO)) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Account has open positions");
+        }
+        if (orderRepository.existsByAccountIdAndStatus(account.getId(), STATUS_NEW)) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Account has NEW orders; cancel them first");
+        }
+        List<Order> orders = orderRepository.findByAccountIdOrderByCreatedAtDesc(account.getId());
+        if (!orders.isEmpty()) {
+            List<Long> orderIds = orders.stream().map(Order::getId).toList();
+            fillRepository.deleteByOrderIdIn(orderIds);
+            orderRepository.deleteByAccountId(account.getId());
+        }
+        accountRepository.delete(account);
     }
 
     @Transactional(readOnly = true)
@@ -239,6 +280,7 @@ public class PaperService {
     private AccountSummaryResponse toSummaryResponse(Account account) {
         return new AccountSummaryResponse(
                 account.getPublicId(),
+                account.getName() == null ? "" : account.getName(),
                 account.getMode(),
                 account.getAssetClass(),
                 account.getCurrency(),
@@ -250,6 +292,7 @@ public class PaperService {
             Account account, List<PositionResponse> positions) {
         return new AccountDetailResponse(
                 account.getPublicId(),
+                account.getName() == null ? "" : account.getName(),
                 account.getMode(),
                 account.getAssetClass(),
                 account.getCurrency(),
@@ -287,6 +330,20 @@ public class PaperService {
                 strategyPublicId,
                 order.getCreatedAt(),
                 order.getUpdatedAt());
+    }
+
+    private static String normalizeName(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String name = raw.trim();
+        if (name.length() > 64) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "name must be <= 64 characters");
+        }
+        return name;
     }
 
     private static AssetClass parseAssetClass(String raw) {

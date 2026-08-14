@@ -3,7 +3,9 @@ package com.tradepulse.paper.api;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.paper.dto.request.CreateAccountRequest;
 import com.tradepulse.paper.dto.request.CreateOrderRequest;
+import com.tradepulse.paper.dto.request.UpdateAccountRequest;
 import com.tradepulse.paper.dto.response.AccountDetailResponse;
 import com.tradepulse.paper.dto.response.AccountListResponse;
 import com.tradepulse.paper.dto.response.OrderListResponse;
@@ -48,6 +51,21 @@ public class PaperController {
     public ResponseEntity<AccountDetailResponse> getAccount(
             @AuthenticationPrincipal AuthUserPrincipal principal, @PathVariable String publicId) {
         return ResponseEntity.ok(paperService.getAccount(principal, publicId));
+    }
+
+    @PatchMapping("/accounts/{publicId}")
+    public ResponseEntity<AccountDetailResponse> updateAccount(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String publicId,
+            @Valid @RequestBody UpdateAccountRequest request) {
+        return ResponseEntity.ok(paperService.updateAccount(principal, publicId, request));
+    }
+
+    @DeleteMapping("/accounts/{publicId}")
+    public ResponseEntity<Void> deleteAccount(
+            @AuthenticationPrincipal AuthUserPrincipal principal, @PathVariable String publicId) {
+        paperService.deleteAccount(principal, publicId);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/orders")

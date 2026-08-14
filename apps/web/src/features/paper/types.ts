@@ -12,6 +12,7 @@ export type Position = {
 
 export type AccountSummary = {
   publicId: string;
+  name: string;
   mode: 'PAPER';
   assetClass: AssetClass;
   currency: string;
@@ -26,6 +27,11 @@ export type AccountDetail = AccountSummary & {
 export type CreateAccountBody = {
   assetClass: AssetClass;
   cash: string;
+  name?: string;
+};
+
+export type UpdateAccountBody = {
+  name: string;
 };
 
 export type Order = {
