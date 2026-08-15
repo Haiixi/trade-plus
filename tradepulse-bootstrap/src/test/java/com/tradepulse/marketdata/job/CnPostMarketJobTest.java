@@ -23,7 +23,8 @@ class CnPostMarketJobTest {
                                 Duration.ofDays(30)),
                         new TradePulseProperties.Cors(List.of("http://localhost:5173")),
                         new TradePulseProperties.Marketdata(null, null),
-                        new TradePulseProperties.CnPostMarket(true, null));
+                        new TradePulseProperties.CnPostMarket(true, null),
+                        null);
 
         CnPostMarketJob job = new CnPostMarketJob(properties);
         assertThatCode(job::run).doesNotThrowAnyException();
@@ -41,7 +42,8 @@ class CnPostMarketJobTest {
                                 Duration.ofDays(30)),
                         new TradePulseProperties.Cors(List.of("http://localhost:5173")),
                         null,
-                        new TradePulseProperties.CnPostMarket(false, null));
+                        new TradePulseProperties.CnPostMarket(false, null),
+                        null);
 
         CnPostMarketJob job = new CnPostMarketJob(properties);
         assertThatCode(job::run).doesNotThrowAnyException();

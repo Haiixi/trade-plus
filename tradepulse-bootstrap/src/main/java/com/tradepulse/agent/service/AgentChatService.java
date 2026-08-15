@@ -34,10 +34,14 @@ public class AgentChatService {
             "可用指令：列出策略 / 回测 / 交易所连接 / 模拟盘账户 / 订单（订单需指定 accountPublicId）。";
 
     private final AgentToolService agentToolService;
+    private final AgentLlmClient agentLlmClient;
 
     public ChatCompletionResponse complete(
             AuthUserPrincipal principal, ChatCompletionRequest request) {
         String userText = lastUserContent(request);
+        if (agentLlmClient.enabled()) {
+            return completion(agentLlmClient.complete(userText));
+        }
         String tool = routeTool(userText);
         String reply;
         if (tool == null) {
@@ -53,6 +57,10 @@ public class AgentChatService {
             }
             reply = formatResult(tool, agentToolService.invoke(principal, tool, params));
         }
+        return completion(reply);
+    }
+
+    private static ChatCompletionResponse completion(String reply) {
         return new ChatCompletionResponse(
                 UUID.randomUUID().toString(),
                 "chat.completion",

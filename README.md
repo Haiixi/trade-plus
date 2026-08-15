@@ -280,8 +280,9 @@ curl -s http://localhost:8080/api/v1/auth/me \
 
 ### P4 Agent 只读（起步）
 
-- 文档：[设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md) · [API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md) · [工作台入口](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md)
-- Java `/api/v1/agent/tools`、`/tools/{name}`、`/chat/completions`（关键词路由，不接真 LLM）；工具复用策略/回测/连接/模拟盘只读查询，响应不含密钥
+- 文档：[设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md) · [API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md) · [工作台入口](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md) · [可选 LLM](docs/superpowers/specs/2026-08-15-p4-agent-llm-design.md) · [LLM API](docs/superpowers/api/2026-08-15-p4-agent-llm-api.md)
+- Java `/api/v1/agent/tools`、`/tools/{name}`、`/chat/completions`（默认关键词路由）；工具复用策略/回测/连接/模拟盘只读查询，响应不含密钥
+- 可选 OpenAI 兼容 LLM：同时设置 `TRADEPULSE_AGENT_LLM_BASE_URL` + `TRADEPULSE_AGENT_LLM_API_KEY` 后，chat 转发到 `{base}/v1/chat/completions`（模型 `TRADEPULSE_AGENT_LLM_MODEL`，默认 `gpt-4o-mini`）；未配置则仍走关键词路由
 - 前端 `/agent`（侧栏「AI 工作台」）；账户页保留一行入口
 
 ### P4 策略融合 Book（起步）
@@ -335,6 +336,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 OKX DEMO/TESTNET 市价单设计](docs/superpowers/specs/2026-08-15-p4-okx-live-orders-design.md)（已确认）
 - [P4 Agent 只读（起步）设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md)（已确认）
 - [P4 Agent 工作台入口设计](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md)（已确认）
+- [P4 Agent 可选 LLM 设计](docs/superpowers/specs/2026-08-15-p4-agent-llm-design.md)（已确认）
 - [P4 策略融合 Book（起步）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-design.md)（已确认）
 - [P4 StrategyBook 融合（PRIORITY）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-fusion-design.md)（已确认）
 - [P4 StrategyBook WEIGHT 融合设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-weight-design.md)（已确认）
@@ -359,6 +361,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 OKX LIVE 市价单 API](docs/superpowers/api/2026-08-15-p4-okx-live-orders-api.md)
 - [P4 Agent 只读 API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md)
 - [P4 Agent 工作台入口 API](docs/superpowers/api/2026-08-15-p4-agent-workspace-nav-api.md)
+- [P4 Agent 可选 LLM API](docs/superpowers/api/2026-08-15-p4-agent-llm-api.md)
 - [P4 策略融合 Book API](docs/superpowers/api/2026-08-15-p4-strategy-book-api.md)
 - [P4 StrategyBook 融合 API](docs/superpowers/api/2026-08-15-p4-strategy-book-fusion-api.md)
 - [P4 StrategyBook WEIGHT 融合 API](docs/superpowers/api/2026-08-15-p4-strategy-book-weight-api.md)

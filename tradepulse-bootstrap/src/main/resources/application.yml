@@ -54,3 +54,10 @@ tradepulse:
     okx:
       base-url: https://www.okx.com
       demo-base-url: https://www.okx.com
+  agent:
+    llm:
+      base-url: ${TRADEPULSE_AGENT_LLM_BASE_URL:}
+      api-key: ${TRADEPULSE_AGENT_LLM_API_KEY:}
+      model: ${TRADEPULSE_AGENT_LLM_MODEL:gpt-4o-mini}
+      path: ${TRADEPULSE_AGENT_LLM_PATH:/v1/chat/completions}
+      timeout: ${TRADEPULSE_AGENT_LLM_TIMEOUT:30s}

@@ -12,7 +12,8 @@ public record TradePulseProperties(
         Jwt jwt,
         Cors cors,
         Marketdata marketdata,
-        CnPostMarket cnPostMarket
+        CnPostMarket cnPostMarket,
+        Agent agent
 ) {
     public TradePulseProperties {
         if (marketdata == null) {
@@ -20,6 +21,9 @@ public record TradePulseProperties(
         }
         if (cnPostMarket == null) {
             cnPostMarket = new CnPostMarket(false, null);
+        }
+        if (agent == null) {
+            agent = new Agent(null);
         }
     }
 
@@ -43,6 +47,32 @@ public record TradePulseProperties(
             if (cron == null || cron.isBlank()) {
                 cron = "0 0 16 * * MON-FRI";
             }
+        }
+    }
+
+    public record Agent(Llm llm) {
+        public Agent {
+            if (llm == null) {
+                llm = new Llm(null, null, null, null, null);
+            }
+        }
+    }
+
+    public record Llm(String baseUrl, String apiKey, String model, String path, Duration timeout) {
+        public Llm {
+            if (model == null || model.isBlank()) {
+                model = "gpt-4o-mini";
+            }
+            if (path == null || path.isBlank()) {
+                path = "/v1/chat/completions";
+            }
+            if (timeout == null) {
+                timeout = Duration.ofSeconds(30);
+            }
+        }
+
+        public boolean enabled() {
+            return baseUrl != null && !baseUrl.isBlank() && apiKey != null && !apiKey.isBlank();
         }
     }
 }
