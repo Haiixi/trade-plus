@@ -313,10 +313,13 @@ svg { display: block; }
 
 .segmented {
   display: inline-flex;
+  max-width: 100%;
   padding: var(--space-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 .segmented button {
   min-height: 34px;
@@ -618,7 +621,23 @@ svg { display: block; }
   }
   .metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .login-page { grid-template-columns: 1fr; }
-  .login-visual { min-height: min(280px, 40dvh); }
+  .login-visual {
+    order: 2;
+    min-height: auto;
+    padding: var(--space-5);
+  }
+  .login-visual::after { display: none; }
+  .login-copy h1 {
+    font-size: clamp(28px, 8vw, 40px);
+    margin: var(--space-3) 0;
+  }
+  .login-copy p { font-size: var(--text-sm); }
+  .login-form-side {
+    order: 1;
+    padding: var(--space-5) var(--space-4);
+    align-content: start;
+  }
+  .login-data { display: none; }
   .screen-grid { grid-template-columns: 1fr; }
   .task-row { grid-template-columns: 1fr auto; }
   .task-row > :nth-child(2), .task-row > :nth-child(4) { display: none; }
@@ -685,8 +704,23 @@ svg { display: block; }
     padding-top: var(--space-2);
     border-top: 1px solid var(--border-soft);
   }
+  .data-table.responsive-cards td.card-actions::before {
+    display: none;
+  }
+  .data-table.responsive-cards td[colspan] {
+    display: block;
+    text-align: left;
+  }
+  .data-table.responsive-cards td[colspan]::before {
+    display: none;
+  }
   .data-table.responsive-cards .symbol-cell {
     text-align: right;
+  }
+
+  .account-actions {
+    max-width: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .mobile-back { display: inline-flex; }

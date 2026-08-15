@@ -37,7 +37,7 @@ export function AgentPage() {
             <div className="eyebrow">研究</div>
             <h1 className="page-title">AI 工作台</h1>
             <p className="page-subtitle">
-              关键词路由到只读工具（策略 / 回测 / 连接 / 账户 / 订单），不接真 LLM。
+              只读查询：关键词路由；若配置了 LLM，可走 OpenAI 兼容补全与 tool-calling。
             </p>
           </div>
         </header>

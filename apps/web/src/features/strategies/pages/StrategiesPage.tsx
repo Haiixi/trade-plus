@@ -485,7 +485,19 @@ export function StrategiesPage() {
           </aside>
 
           <section className="panel detail-pane">
-            <button type="button" className="mobile-back" onClick={() => setMobilePane('list')}>
+            <button
+              type="button"
+              className="mobile-back"
+              onClick={() => {
+                if (mode === 'create') {
+                  creatingRef.current = false;
+                  setMode('browse');
+                  setFormError(null);
+                  setActionError(null);
+                }
+                setMobilePane('list');
+              }}
+            >
               ← 返回列表
             </button>
             {mode === 'create' ? (
@@ -889,7 +901,7 @@ export function StrategiesPage() {
                     )}
                     {signals.length > 0 && (
                       <div className="table-wrap">
-                        <table className="data-table">
+                        <table className="data-table responsive-cards">
                           <thead>
                             <tr>
                               <th>barTime</th>
@@ -901,10 +913,16 @@ export function StrategiesPage() {
                           <tbody>
                             {signals.map((sig) => (
                               <tr key={`${sig.barTime}-${sig.side}`}>
-                                <td className="mono small">{sig.barTime}</td>
-                                <td>{sig.side}</td>
-                                <td className="mono">{sig.strength}</td>
-                                <td className="small">{payloadReason(sig.payload)}</td>
+                                <td className="mono small" data-label="时间">
+                                  {sig.barTime}
+                                </td>
+                                <td data-label="方向">{sig.side}</td>
+                                <td className="mono" data-label="强度">
+                                  {sig.strength}
+                                </td>
+                                <td className="small" data-label="原因">
+                                  {payloadReason(sig.payload)}
+                                </td>
                               </tr>
                             ))}
                           </tbody>

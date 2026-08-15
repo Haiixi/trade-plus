@@ -350,7 +350,7 @@ export function AccountPage() {
                     {c.permissions} · {c.status}
                     {c.lastError ? ` · ${c.lastError}` : ''}
                   </p>
-                  <div className="account-actions" style={{ marginTop: 0, maxWidth: 'none', gridTemplateColumns: 'auto auto' }}>
+                  <div className="account-actions" style={{ marginTop: 0, maxWidth: 'none' }}>
                     <button
                       className="btn btn-sm"
                       type="button"

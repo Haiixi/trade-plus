@@ -94,6 +94,12 @@
   }
 
   .login-visual {
-    min-height: min(280px, 40dvh);
+    order: 2;
+    min-height: auto;
+    padding: var(--space-5);
+  }
+
+  .login-form-side {
+    order: 1;
   }
 }
