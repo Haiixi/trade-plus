@@ -263,6 +263,12 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - `tradepulse.exchange.live-verify` 默认 `false`（跳过交易所 REST ping）。本刀不做 LIVE 下单
 - **Ops：** 升级后重跑 [`create_runtime_executor_role.sql`](tradepulse-bootstrap/scripts/create_runtime_executor_role.sql) 以补齐 `exchange_connections` / `exchange_secrets` SELECT
 
+### P4 Agent 只读（起步）
+
+- 文档：[设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md) · [API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md)
+- Java `/api/v1/agent/tools`、`/tools/{name}`、`/chat/completions`（关键词路由，不接真 LLM）；工具复用策略/回测/连接/模拟盘只读查询，响应不含密钥
+- 账户页「Agent 只读」可发送指令并展示助手文本
+
 ---
 
 ## 7. 规格与实现计划（Superpowers）
@@ -282,6 +288,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P3.5 PAPER 设计](docs/superpowers/specs/2026-08-09-p3-paper-design.md)（已确认）
 - [P3.6 信号驱动 PAPER 设计](docs/superpowers/specs/2026-08-10-p3-paper-signal-design.md)（已确认）
 - [P4 交易所连接（起步）设计](docs/superpowers/specs/2026-08-14-p4-exchange-connections-design.md)（已确认）
+- [P4 Agent 只读（起步）设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md)（已确认）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
 
@@ -296,6 +303,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P3.5 PAPER API](docs/superpowers/api/2026-08-09-p3-paper-api.md)
 - [P3.6 信号驱动 PAPER API](docs/superpowers/api/2026-08-10-p3-paper-signal-api.md)
 - [P4 交易所连接 API](docs/superpowers/api/2026-08-14-p4-exchange-connections-api.md)
+- [P4 Agent 只读 API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md)
 
 **计划（plans，中文优先）**
 
