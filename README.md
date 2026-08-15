@@ -320,6 +320,13 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - `PUT` 续期默认 `BINANCE_LISTEN_KEY_PUT_SEC=1800`；WS base 可用 `TRADEPULSE_BINANCE_WS_BASE` 覆盖。60s REST reconcile **仍运行**（WS 为加速路径）
 - MAINNET 仍受 `TRADEPULSE_ALLOW_MAINNET=1`
 
+### P4 OKX 私有 WS（订单推送起步）
+
+- 文档：[设计](docs/superpowers/specs/2026-08-15-p4-okx-private-ws-design.md) · [API](docs/superpowers/api/2026-08-15-p4-okx-private-ws-api.md)
+- 默认关闭。同时设置 `TRADEPULSE_LIVE_TRADING=1` 与 `TRADEPULSE_OKX_PRIVATE_WS=1` 后，execution worker 对**有 SUBMITTED LIVE OKX/OKX_DEMO 单**的连接：私有 WS login（`GET /users/self/verify` 签名）后订阅 `orders`（SPOT），走与 reconcile 相同的 FILLED / REJECTED 簿记
+- 默认 `wss://ws.okx.com:8443/ws/v5/private`，可用 `TRADEPULSE_OKX_WS_URL` 覆盖。DEMO 用同一 URL + demo 账户密钥（REST 的 `x-simulated-trading` 不用于该 WS）。60s REST reconcile **仍运行**
+- MAINNET 仅 `venue=OKX`（非 DEMO）受 `TRADEPULSE_ALLOW_MAINNET=1`
+
 ---
 
 ## 7. 规格与实现计划（Superpowers）
@@ -352,6 +359,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 Book 执行订阅设计](docs/superpowers/specs/2026-08-15-p4-book-execution-design.md)（已确认）
 - [P4 LIVE SUBMITTED 对账设计](docs/superpowers/specs/2026-08-15-p4-live-reconcile-design.md)（已确认）
 - [P4 Binance 用户数据流（listenKey）设计](docs/superpowers/specs/2026-08-15-p4-binance-user-stream-design.md)（已确认）
+- [P4 OKX 私有 WS 设计](docs/superpowers/specs/2026-08-15-p4-okx-private-ws-design.md)（已确认）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
 
@@ -379,6 +387,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 Book 执行订阅 API](docs/superpowers/api/2026-08-15-p4-book-execution-api.md)
 - [P4 LIVE reconcile API](docs/superpowers/api/2026-08-15-p4-live-reconcile-api.md)
 - [P4 Binance 用户数据流 API](docs/superpowers/api/2026-08-15-p4-binance-user-stream-api.md)
+- [P4 OKX 私有 WS API](docs/superpowers/api/2026-08-15-p4-okx-private-ws-api.md)
 
 **计划（plans，中文优先）**
 

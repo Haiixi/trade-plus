@@ -13,6 +13,9 @@ from tradepulse_runtime.execution_engine import db
 from tradepulse_runtime.execution_engine.engine import process_order
 from tradepulse_runtime.execution_engine.reconcile import reconcile_submitted_live_orders
 from tradepulse_runtime.execution_engine.signal_flow import drain_book_signals, drain_signals
+from tradepulse_runtime.execution_engine.okx_user_stream import (
+    maybe_start_okx_user_stream_thread,
+)
 from tradepulse_runtime.execution_engine.user_stream import maybe_start_user_stream_thread
 
 logging.basicConfig(
@@ -40,6 +43,7 @@ def main() -> None:
         reconcile_sec,
     )
     maybe_start_user_stream_thread()
+    maybe_start_okx_user_stream_thread()
 
     while True:
         try:
