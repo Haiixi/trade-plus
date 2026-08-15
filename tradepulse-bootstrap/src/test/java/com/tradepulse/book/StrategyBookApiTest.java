@@ -1,0 +1,305 @@
+package com.tradepulse.book;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import com.tradepulse.marketdata.domain.AssetClass;
+import com.tradepulse.marketdata.domain.Instrument;
+import com.tradepulse.marketdata.repo.InstrumentRepository;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class StrategyBookApiTest {
+
+    private static final String SEED_EMAIL = "guojiawei@tradepulse.local";
+    private static final String SEED_PASSWORD = "123456";
+    private static final String CN_INSTRUMENT_ID = "CN:SPOT:000001.SZ";
+    private static final String CRYPTO_INSTRUMENT_ID = "BINANCE:SPOT:BTCUSDT";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private InstrumentRepository instrumentRepository;
+
+    @BeforeEach
+    void ensureInstruments() {
+        Instant now = Instant.now();
+        if (instrumentRepository.findByInstrumentId(CN_INSTRUMENT_ID).isEmpty()) {
+            instrumentRepository.save(
+                    new Instrument(
+                            CN_INSTRUMENT_ID,
+                            AssetClass.CN_STOCK,
+                            "CN",
+                            "000001.SZ",
+                            "Ping An Bank",
+                            null,
+                            "CNY",
+                            "SPOT",
+                            "ACTIVE",
+                            now,
+                            now));
+        }
+        if (instrumentRepository.findByInstrumentId(CRYPTO_INSTRUMENT_ID).isEmpty()) {
+            instrumentRepository.save(
+                    new Instrument(
+                            CRYPTO_INSTRUMENT_ID,
+                            AssetClass.CRYPTO,
+                            "BINANCE",
+                            "BTCUSDT",
+                            "Bitcoin",
+                            null,
+                            "USDT",
+                            "SPOT",
+                            "ACTIVE",
+                            now,
+                            now));
+        }
+    }
+
+    @Test
+    void create_list_get_putMembers_delete() throws Exception {
+        String token = loginAccessToken();
+        String first = createStrategy(token, "book-a-" + suffix(), "CN_STOCK", CN_INSTRUMENT_ID);
+        String second = createStrategy(token, "book-b-" + suffix(), "CN_STOCK", CN_INSTRUMENT_ID);
+
+        MvcResult created =
+                mockMvc.perform(
+                                post("/api/v1/strategy-books")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"name":"A股组合","assetClass":"CN_STOCK","fusionPolicy":"PRIORITY",
+                                                 "members":[{"strategyPublicId":"%s","sortOrder":0,"weight":"1"}]}
+                                                """
+                                                        .formatted(first)))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.name").value("A股组合"))
+                        .andExpect(jsonPath("$.assetClass").value("CN_STOCK"))
+                        .andExpect(jsonPath("$.fusionPolicy").value("PRIORITY"))
+                        .andExpect(jsonPath("$.members", hasSize(1)))
+                        .andExpect(jsonPath("$.members[0].strategyPublicId").value(first))
+                        .andExpect(jsonPath("$.members[0].sortOrder").value(0))
+                        .andExpect(jsonPath("$.members[0].weight").value("1"))
+                        .andReturn();
+        String publicId = jsonField(created, "publicId");
+
+        mockMvc.perform(
+                        get("/api/v1/strategy-books")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.publicId=='" + publicId + "')]").exists())
+                .andExpect(jsonPath("$.items[?(@.publicId=='" + publicId + "')].name").value("A股组合"));
+
+        mockMvc.perform(
+                        get("/api/v1/strategy-books/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.publicId").value(publicId))
+                .andExpect(jsonPath("$.members", hasSize(1)));
+
+        mockMvc.perform(
+                        patch("/api/v1/strategy-books/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"A股优先\",\"fusionPolicy\":\"WEIGHT\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("A股优先"))
+                .andExpect(jsonPath("$.fusionPolicy").value("WEIGHT"))
+                .andExpect(jsonPath("$.members", hasSize(1)));
+
+        mockMvc.perform(
+                        put("/api/v1/strategy-books/" + publicId + "/members")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"members":[
+                                          {"strategyPublicId":"%s","sortOrder":1,"weight":"2"},
+                                          {"strategyPublicId":"%s","sortOrder":0,"weight":"3"}
+                                        ]}
+                                        """
+                                                .formatted(first, second)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members", hasSize(2)))
+                .andExpect(jsonPath("$.members[0].strategyPublicId").value(second))
+                .andExpect(jsonPath("$.members[0].sortOrder").value(0))
+                .andExpect(jsonPath("$.members[1].strategyPublicId").value(first))
+                .andExpect(jsonPath("$.members[1].weight").value("2"));
+
+        mockMvc.perform(
+                        delete("/api/v1/strategy-books/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(
+                        get("/api/v1/strategy-books/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void create_rejectsInvalidFusionPolicy() throws Exception {
+        String token = loginAccessToken();
+        mockMvc.perform(
+                        post("/api/v1/strategy-books")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"name":"bad","assetClass":"CN_STOCK","fusionPolicy":"AVERAGE"}
+                                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void create_rejectsMismatchedAssetClass() throws Exception {
+        String token = loginAccessToken();
+        String crypto = createStrategy(token, "book-crypto-" + suffix(), "CRYPTO", CRYPTO_INSTRUMENT_ID);
+
+        mockMvc.perform(
+                        post("/api/v1/strategy-books")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"name":"错配","assetClass":"CN_STOCK","fusionPolicy":"VOTE",
+                                         "members":[{"strategyPublicId":"%s","sortOrder":0,"weight":"1"}]}
+                                        """
+                                                .formatted(crypto)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void create_rejectsForeignStrategy() throws Exception {
+        String ownerToken = loginAccessToken();
+        String otherToken = registerAccessToken();
+        String foreign = createStrategy(otherToken, "foreign-" + suffix(), "CN_STOCK", CN_INSTRUMENT_ID);
+
+        mockMvc.perform(
+                        post("/api/v1/strategy-books")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"name":"偷策略","assetClass":"CN_STOCK","fusionPolicy":"CONFLICT_DROP",
+                                         "members":[{"strategyPublicId":"%s","sortOrder":0,"weight":"1"}]}
+                                        """
+                                                .formatted(foreign)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void get_otherUsersBook_returns403() throws Exception {
+        String ownerToken = loginAccessToken();
+        String otherToken = registerAccessToken();
+
+        MvcResult created =
+                mockMvc.perform(
+                                post("/api/v1/strategy-books")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"name":"私有","assetClass":"CN_STOCK","fusionPolicy":"SAME_DIRECTION_SUM"}
+                                                """))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String publicId = jsonField(created, "publicId");
+
+        mockMvc.perform(
+                        get("/api/v1/strategy-books/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    private String createStrategy(String token, String name, String assetClass, String instrumentId)
+            throws Exception {
+        MvcResult create =
+                mockMvc.perform(
+                                post("/api/v1/strategies")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"name":"%s","assetClass":"%s","instrumentId":"%s",
+                                                 "interval":"1d","dialect":"PYTHON",
+                                                 "sourceText":"def on_bar(ctx):\\n    return {'side': 'FLAT'}\\n"}
+                                                """
+                                                        .formatted(name, assetClass, instrumentId)))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        return jsonField(create, "publicId");
+    }
+
+    private String loginAccessToken() throws Exception {
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/auth/login")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"email\":\""
+                                                        + SEED_EMAIL
+                                                        + "\",\"password\":\""
+                                                        + SEED_PASSWORD
+                                                        + "\"}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        return jsonField(result, "accessToken");
+    }
+
+    private String registerAccessToken() throws Exception {
+        String email = "book-it-" + UUID.randomUUID() + "@tradepulse.test";
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/auth/register")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"email\":\""
+                                                        + email
+                                                        + "\",\"password\":\"secret1\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        return jsonField(result, "accessToken");
+    }
+
+    private static String suffix() {
+        return UUID.randomUUID().toString().substring(0, 8);
+    }
+
+    private static String jsonField(MvcResult result, String field) throws Exception {
+        String json = result.getResponse().getContentAsString();
+        String needle = "\"" + field + "\":\"";
+        int start = json.indexOf(needle);
+        if (start < 0) {
+            throw new IllegalStateException("Field not found: " + field + " in " + json);
+        }
+        start += needle.length();
+        int end = json.indexOf('"', start);
+        return json.substring(start, end);
+    }
+}

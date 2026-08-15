@@ -269,6 +269,13 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - Java `/api/v1/agent/tools`、`/tools/{name}`、`/chat/completions`（关键词路由，不接真 LLM）；工具复用策略/回测/连接/模拟盘只读查询，响应不含密钥
 - 账户页「Agent 只读」可发送指令并展示助手文本
 
+### P4 策略融合 Book（起步）
+
+- 文档：[设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-design.md) · [API](docs/superpowers/api/2026-08-15-p4-strategy-book-api.md)
+- Flyway **V15** `strategy_books` / `strategy_book_members`；Java `/api/v1/strategy-books` CRUD + 整表替换成员
+- 成员须属本人且与 Book `assetClass` 一致；`fusionPolicy`：`WEIGHT|PRIORITY|VOTE|SAME_DIRECTION_SUM|CONFLICT_DROP`
+- 前端 `/books` 列表 + 新建/成员多选；**本刀不做**融合引擎与融合信号写入
+
 ---
 
 ## 7. 规格与实现计划（Superpowers）
@@ -289,6 +296,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P3.6 信号驱动 PAPER 设计](docs/superpowers/specs/2026-08-10-p3-paper-signal-design.md)（已确认）
 - [P4 交易所连接（起步）设计](docs/superpowers/specs/2026-08-14-p4-exchange-connections-design.md)（已确认）
 - [P4 Agent 只读（起步）设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md)（已确认）
+- [P4 策略融合 Book（起步）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-design.md)（已确认）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
 
@@ -304,6 +312,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P3.6 信号驱动 PAPER API](docs/superpowers/api/2026-08-10-p3-paper-signal-api.md)
 - [P4 交易所连接 API](docs/superpowers/api/2026-08-14-p4-exchange-connections-api.md)
 - [P4 Agent 只读 API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md)
+- [P4 策略融合 Book API](docs/superpowers/api/2026-08-15-p4-strategy-book-api.md)
 
 **计划（plans，中文优先）**
 
