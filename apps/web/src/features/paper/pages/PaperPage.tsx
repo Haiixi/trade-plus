@@ -16,7 +16,15 @@ import {
   fetchOrders,
   updateAccount,
 } from '../api';
-import type { AccountDetail, AccountSummary, AssetClass, Order, OrderMode, OrderSide } from '../types';
+import type {
+  AccountDetail,
+  AccountSummary,
+  AssetClass,
+  Order,
+  OrderMode,
+  OrderSide,
+  OrderType,
+} from '../types';
 
 const POLL_MS = 2000;
 
@@ -57,6 +65,8 @@ function emptyOrderForm() {
     side: 'BUY' as OrderSide,
     quantity: '',
     price: '',
+    orderType: 'MARKET' as OrderType,
+    limitPrice: '',
     searchQ: '',
     mode: 'PAPER' as OrderMode,
     connectionPublicId: '',
@@ -315,7 +325,7 @@ export function PaperPage() {
     e.preventDefault();
     if (!selectedId || !detail) return;
     setOrderError('');
-    const { instrumentId, side, quantity, price } = orderForm;
+    const { instrumentId, side, quantity, price, orderType, limitPrice } = orderForm;
     if (!instrumentId.trim()) {
       setOrderError('请搜索并选择标的');
       return;
@@ -331,7 +341,16 @@ export function PaperPage() {
         return;
       }
     }
-    if (!price.trim() || Number(price) <= 0) {
+    if (orderType === 'LIMIT') {
+      if (orderForm.mode === 'LIVE') {
+        setOrderError('LIVE 暂不支持 LIMIT');
+        return;
+      }
+      if (!limitPrice.trim() || Number(limitPrice) <= 0) {
+        setOrderError('限价须大于 0');
+        return;
+      }
+    } else if (!price.trim() || Number(price) <= 0) {
       setOrderError('价格须大于 0');
       return;
     }
@@ -346,7 +365,9 @@ export function PaperPage() {
         instrumentId: instrumentId.trim(),
         side,
         quantity: quantity.trim(),
-        price: price.trim(),
+        price: orderType === 'LIMIT' ? limitPrice.trim() : price.trim(),
+        orderType,
+        ...(orderType === 'LIMIT' ? { limitPrice: limitPrice.trim() } : {}),
         ...(detail.assetClass === 'CRYPTO'
           ? {
               mode: orderForm.mode,
@@ -356,7 +377,7 @@ export function PaperPage() {
             }
           : {}),
       });
-      setOrderForm((f) => ({ ...f, quantity: '', price: '' }));
+      setOrderForm((f) => ({ ...f, quantity: '', price: '', limitPrice: '' }));
       await refreshDetail(selectedId);
     } catch (err) {
       if (err instanceof ApiError) setOrderError(`${err.code}: ${err.message}`);
@@ -638,6 +659,8 @@ export function PaperPage() {
                               setOrderForm((f) => ({
                                 ...f,
                                 mode: e.target.value as OrderMode,
+                                orderType:
+                                  e.target.value === 'LIVE' ? 'MARKET' : f.orderType,
                                 connectionPublicId:
                                   e.target.value === 'LIVE' ? f.connectionPublicId : '',
                               }))
@@ -673,6 +696,24 @@ export function PaperPage() {
                       </>
                     ) : null}
                     <div className="field">
+                      <label htmlFor="paper-order-type">类型</label>
+                      <select
+                        id="paper-order-type"
+                        className="select"
+                        value={orderForm.orderType}
+                        onChange={(e) =>
+                          setOrderForm((f) => ({
+                            ...f,
+                            orderType: e.target.value as OrderType,
+                          }))
+                        }
+                        disabled={orderForm.mode === 'LIVE'}
+                      >
+                        <option value="MARKET">MARKET</option>
+                        <option value="LIMIT">LIMIT</option>
+                      </select>
+                    </div>
+                    <div className="field">
                       <label htmlFor="paper-side">方向</label>
                       <select
                         id="paper-side"
@@ -702,17 +743,36 @@ export function PaperPage() {
                         </p>
                       ) : null}
                     </div>
-                    <div className="field">
-                      <label htmlFor="paper-price">价格</label>
-                      <input
-                        id="paper-price"
-                        className="input mono"
-                        value={orderForm.price}
-                        onChange={(e) => setOrderForm((f) => ({ ...f, price: e.target.value }))}
-                        placeholder={detail?.assetClass === 'CN_STOCK' ? '10.5' : '60000'}
-                        required
-                      />
-                    </div>
+                    {orderForm.orderType === 'LIMIT' ? (
+                      <div className="field">
+                        <label htmlFor="paper-limit-price">限价</label>
+                        <input
+                          id="paper-limit-price"
+                          className="input mono"
+                          value={orderForm.limitPrice}
+                          onChange={(e) =>
+                            setOrderForm((f) => ({ ...f, limitPrice: e.target.value }))
+                          }
+                          placeholder={detail?.assetClass === 'CN_STOCK' ? '10.5' : '65000'}
+                          required
+                        />
+                        <p className="small muted" style={{ marginTop: 4 }}>
+                          BUY 在最新收盘 ≤ 限价时成交；SELL 在收盘 ≥ 限价时成交
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="field">
+                        <label htmlFor="paper-price">价格</label>
+                        <input
+                          id="paper-price"
+                          className="input mono"
+                          value={orderForm.price}
+                          onChange={(e) => setOrderForm((f) => ({ ...f, price: e.target.value }))}
+                          placeholder={detail?.assetClass === 'CN_STOCK' ? '10.5' : '60000'}
+                          required
+                        />
+                      </div>
+                    )}
                     <div className="field field-span-2">
                       {orderError ? <p className="field-error">{orderError}</p> : null}
                       <button type="submit" className="btn btn-primary" disabled={pending}>
@@ -738,6 +798,7 @@ export function PaperPage() {
                             <th>策略</th>
                             <th>方向</th>
                             <th>数量</th>
+                            <th>类型</th>
                             <th>价格</th>
                             <th>模式</th>
                             <th>状态</th>
@@ -751,7 +812,12 @@ export function PaperPage() {
                               <td className="mono">{o.strategyPublicId ?? '—'}</td>
                               <td>{o.side}</td>
                               <td className="mono">{o.quantity}</td>
-                              <td className="mono">{o.price}</td>
+                              <td>{o.orderType ?? 'MARKET'}</td>
+                              <td className="mono">
+                                {o.orderType === 'LIMIT' && o.limitPrice
+                                  ? o.limitPrice
+                                  : o.price}
+                              </td>
                               <td>{o.mode}</td>
                               <td>
                                 {o.status}

@@ -13,6 +13,12 @@ logger = logging.getLogger(__name__)
 
 def process_order(conn: Any, order: dict[str, Any]) -> None:
     mode = str(order.get("mode") or "PAPER").upper()
+    order_type = str(order.get("order_type") or "MARKET").upper()
+    if order_type == "LIMIT" and mode == "LIVE":
+        db.reject_order(conn, int(order["id"]), "LIMIT_LIVE_NOT_ENABLED")
+        conn.commit()
+        logger.info("order %s REJECTED: LIMIT_LIVE_NOT_ENABLED", order["id"])
+        return
     if mode == "LIVE":
         process_live_order(conn, order)
         return
@@ -45,12 +51,35 @@ def _process_paper_order(conn: Any, order: dict[str, Any]) -> None:
     instrument_id = str(order["instrument_id"])
     side = str(order["side"]).upper()
     qty = Decimal(str(order["quantity"]))
-    price = Decimal(str(order["price"]))
+    order_type = str(order.get("order_type") or "MARKET").upper()
     asset_class = str(
         order.get("instrument_asset_class") or order.get("account_asset_class")
     )
 
     try:
+        if order_type == "LIMIT":
+            raw_limit = order.get("limit_price")
+            if raw_limit is None:
+                db.reject_order(conn, order_id, "limit_price is required")
+                conn.commit()
+                logger.info("order %s REJECTED: limit_price is required", order_id)
+                return
+            limit_price = Decimal(str(raw_limit))
+            close = db.load_latest_candle_close(conn, instrument_id)
+            if close is None or not matching.limit_should_fill(side, close, limit_price):
+                db.revert_to_new(conn, order_id)
+                conn.commit()
+                logger.info(
+                    "order %s LIMIT not triggered close=%s limit=%s",
+                    order_id,
+                    close,
+                    limit_price,
+                )
+                return
+            price = close
+        else:
+            price = Decimal(str(order["price"]))
+
         cash, pos_qty, pos_avg = db.load_account_position(
             conn, account_id, instrument_id
         )

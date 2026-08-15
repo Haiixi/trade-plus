@@ -44,6 +44,12 @@ public class Order {
     @Column(nullable = false, precision = 36, scale = 18)
     private BigDecimal price;
 
+    @Column(name = "order_type", nullable = false, length = 16)
+    private String orderType = "MARKET";
+
+    @Column(name = "limit_price", precision = 36, scale = 18)
+    private BigDecimal limitPrice;
+
     @Column(nullable = false, length = 32)
     private String status;
 

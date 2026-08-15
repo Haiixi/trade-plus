@@ -6,6 +6,8 @@ export type OrderStatus = 'NEW' | 'SUBMITTED' | 'FILLED' | 'CANCELLED' | 'REJECT
 
 export type OrderMode = 'PAPER' | 'LIVE';
 
+export type OrderType = 'MARKET' | 'LIMIT';
+
 export type Position = {
   instrumentId: string;
   quantity: string;
@@ -43,6 +45,8 @@ export type Order = {
   side: OrderSide;
   quantity: string;
   price: string;
+  orderType?: OrderType;
+  limitPrice?: string | null;
   status: OrderStatus;
   mode: OrderMode;
   clientOrderId: string;
@@ -60,6 +64,8 @@ export type CreateOrderBody = {
   side: OrderSide;
   quantity: string;
   price: string;
+  orderType?: OrderType;
+  limitPrice?: string;
   clientOrderId?: string;
   mode?: OrderMode;
   connectionPublicId?: string;

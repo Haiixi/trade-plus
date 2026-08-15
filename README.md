@@ -258,6 +258,13 @@ curl -s http://localhost:8080/api/v1/auth/me \
   python scripts/smoke_p3_paper_signal.py
   ```
 
+### P3.7 LIMIT 订单（PAPER）
+
+- 文档：[设计](docs/superpowers/specs/2026-08-15-p3-limit-orders-design.md) · [API](docs/superpowers/api/2026-08-15-p3-limit-orders-api.md)
+- Flyway **V18** `orders.order_type` / `orders.limit_price`；`POST /api/v1/paper/orders` 支持 `orderType=LIMIT` + `limitPrice`
+- PAPER：execution engine 用最新 candle close 触发（BUY close≤limit，SELL close≥limit），成交价为 close；未触发则回 `NEW` 待下次 claim
+- LIVE + LIMIT 本刀 **400** `LIMIT_LIVE_NOT_ENABLED`
+
 ### P4 交易所连接（起步）
 
 - 文档：[设计](docs/superpowers/specs/2026-08-14-p4-exchange-connections-design.md) · [API](docs/superpowers/api/2026-08-14-p4-exchange-connections-api.md) · [计划](docs/superpowers/plans/2026-08-14-p4-exchange-connections.md)
@@ -348,6 +355,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P3 回测（首刀）设计](docs/superpowers/specs/2026-08-08-p3-backtest-design.md)（已确认）
 - [P3.5 PAPER 设计](docs/superpowers/specs/2026-08-09-p3-paper-design.md)（已确认）
 - [P3.6 信号驱动 PAPER 设计](docs/superpowers/specs/2026-08-10-p3-paper-signal-design.md)（已确认）
+- [P3.7 LIMIT 订单（PAPER）设计](docs/superpowers/specs/2026-08-15-p3-limit-orders-design.md)（已确认）
 - [P4 交易所连接（起步）设计](docs/superpowers/specs/2026-08-14-p4-exchange-connections-design.md)（已确认）
 - [P4 OKX 连接验证设计](docs/superpowers/specs/2026-08-15-p4-okx-verify-design.md)（已确认）
 - [P4 OKX DEMO/TESTNET 市价单设计](docs/superpowers/specs/2026-08-15-p4-okx-live-orders-design.md)（已确认）
@@ -378,6 +386,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P3 Backtest API](docs/superpowers/api/2026-08-08-p3-backtest-api.md)
 - [P3.5 PAPER API](docs/superpowers/api/2026-08-09-p3-paper-api.md)
 - [P3.6 信号驱动 PAPER API](docs/superpowers/api/2026-08-10-p3-paper-signal-api.md)
+- [P3.7 LIMIT 订单 API](docs/superpowers/api/2026-08-15-p3-limit-orders-api.md)
 - [P4 交易所连接 API](docs/superpowers/api/2026-08-14-p4-exchange-connections-api.md)
 - [P4 OKX 连接验证 API](docs/superpowers/api/2026-08-15-p4-okx-verify-api.md)
 - [P4 OKX LIVE 市价单 API](docs/superpowers/api/2026-08-15-p4-okx-live-orders-api.md)

@@ -1,0 +1,7 @@
+ALTER TABLE orders
+  ADD COLUMN IF NOT EXISTS order_type VARCHAR(16) NOT NULL DEFAULT 'MARKET',
+  ADD COLUMN IF NOT EXISTS limit_price NUMERIC(36,18);
+
+COMMENT ON COLUMN orders.order_type IS 'MARKET | LIMIT';
+COMMENT ON COLUMN orders.limit_price IS 'LIMIT 触发价；MARKET 为 NULL';
+COMMENT ON COLUMN orders.price IS 'MARKET 指定成交价；LIMIT 存 limitPrice 副本';

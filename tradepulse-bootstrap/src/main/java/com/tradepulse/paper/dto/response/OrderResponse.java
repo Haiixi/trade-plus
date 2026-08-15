@@ -10,6 +10,8 @@ public record OrderResponse(
         String side,
         String quantity,
         String price,
+        String orderType,
+        String limitPrice,
         String status,
         String mode,
         String clientOrderId,

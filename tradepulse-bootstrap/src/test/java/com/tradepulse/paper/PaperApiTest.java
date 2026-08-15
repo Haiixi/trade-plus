@@ -231,9 +231,89 @@ class PaperApiTest {
                 .andExpect(jsonPath("$.side").value("BUY"))
                 .andExpect(jsonPath("$.quantity").value("100"))
                 .andExpect(jsonPath("$.price").value("10.5"))
+                .andExpect(jsonPath("$.orderType").value("MARKET"))
+                .andExpect(jsonPath("$.limitPrice").value(nullValue()))
                 .andExpect(jsonPath("$.strategyPublicId").value(nullValue()))
                 .andExpect(jsonPath("$.venueOrderId").value(nullValue()))
                 .andExpect(jsonPath("$.connectionPublicId").value(nullValue()));
+    }
+
+    @Test
+    void createOrder_limit_returnsNewWithLimitPrice() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createAccount(token);
+
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"accountPublicId":"%s",
+                                         "instrumentId":"%s",
+                                         "side":"BUY",
+                                         "quantity":"100",
+                                         "orderType":"LIMIT",
+                                         "limitPrice":"10.5"}
+                                        """
+                                                .formatted(accountId, INSTRUMENT_ID)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("NEW"))
+                .andExpect(jsonPath("$.mode").value("PAPER"))
+                .andExpect(jsonPath("$.orderType").value("LIMIT"))
+                .andExpect(jsonPath("$.limitPrice").value("10.5"))
+                .andExpect(jsonPath("$.price").value("10.5"));
+    }
+
+    @Test
+    void createOrder_limitWithoutPrice_returns400() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createAccount(token);
+
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"accountPublicId":"%s",
+                                         "instrumentId":"%s",
+                                         "side":"BUY",
+                                         "quantity":"100",
+                                         "orderType":"LIMIT"}
+                                        """
+                                                .formatted(accountId, INSTRUMENT_ID)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createOrder_liveLimit_returns400() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createCryptoAccount(token);
+        String connectionId = createActiveBinanceConnection(token);
+
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"accountPublicId":"%s",
+                                         "instrumentId":"%s",
+                                         "side":"BUY",
+                                         "quantity":"0.001",
+                                         "price":"1",
+                                         "orderType":"LIMIT",
+                                         "limitPrice":"65000",
+                                         "mode":"LIVE",
+                                         "connectionPublicId":"%s"}
+                                        """
+                                                .formatted(
+                                                        accountId,
+                                                        CRYPTO_INSTRUMENT_ID,
+                                                        connectionId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("LIMIT_LIVE_NOT_ENABLED"));
     }
 
     @Test

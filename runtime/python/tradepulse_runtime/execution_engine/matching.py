@@ -23,6 +23,18 @@ class MatchState:
 MatchResult = tuple[MatchState | None, str | None]
 
 
+def limit_should_fill(side: str, close: Decimal, limit_price: Decimal) -> bool:
+    """PAPER LIMIT trigger: BUY if close<=limit, SELL if close>=limit."""
+    close = Decimal(close)
+    limit_price = Decimal(limit_price)
+    side_u = str(side).upper()
+    if side_u == "BUY":
+        return close <= limit_price
+    if side_u == "SELL":
+        return close >= limit_price
+    return False
+
+
 def validate_quantity(asset_class: str, quantity: Decimal) -> str | None:
     quantity = Decimal(quantity)
     if quantity <= 0:

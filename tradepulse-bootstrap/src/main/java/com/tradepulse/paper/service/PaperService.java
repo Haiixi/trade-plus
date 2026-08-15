@@ -51,6 +51,8 @@ public class PaperService {
     private static final String STATUS_CANCELLED = "CANCELLED";
     private static final String SIDE_BUY = "BUY";
     private static final String SIDE_SELL = "SELL";
+    private static final String ORDER_TYPE_MARKET = "MARKET";
+    private static final String ORDER_TYPE_LIMIT = "LIMIT";
     private static final String VENUE_BINANCE = "BINANCE";
     private static final String NETWORK_TESTNET = "TESTNET";
     private static final String NETWORK_MAINNET = "MAINNET";
@@ -200,8 +202,25 @@ public class PaperService {
 
         String side = parseSide(request.side());
         BigDecimal quantity = parsePositiveDecimal(request.quantity(), "quantity");
-        BigDecimal price = parsePositiveDecimal(request.price(), "price");
+        String orderType = parseOrderType(request.orderType());
         String mode = parseMode(request.mode());
+        BigDecimal limitPrice = null;
+        BigDecimal price;
+        if (ORDER_TYPE_LIMIT.equals(orderType)) {
+            if (MODE_LIVE.equals(mode)) {
+                throw new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.BAD_REQUEST,
+                        "LIMIT_LIVE_NOT_ENABLED");
+            }
+            limitPrice = parsePositiveDecimal(request.limitPrice(), "limitPrice");
+            price =
+                    request.price() == null || request.price().isBlank()
+                            ? limitPrice
+                            : parsePositiveDecimal(request.price(), "price");
+        } else {
+            price = parsePositiveDecimal(request.price(), "price");
+        }
         Connection liveConnection = null;
         if (MODE_LIVE.equals(mode)) {
             liveConnection = requireLiveConnection(principal, account, request.connectionPublicId());
@@ -221,6 +240,8 @@ public class PaperService {
                         clientOrderId,
                         now,
                         now);
+        order.setOrderType(orderType);
+        order.setLimitPrice(limitPrice);
         if (liveConnection != null) {
             order.setConnectionId(liveConnection.getId());
             order.setVenue(normalizeLiveVenue(liveConnection.getVenue()));
@@ -351,6 +372,8 @@ public class PaperService {
                 order.getSide(),
                 decimalString(order.getQuantity()),
                 decimalString(order.getPrice()),
+                order.getOrderType() == null ? ORDER_TYPE_MARKET : order.getOrderType(),
+                decimalString(order.getLimitPrice()),
                 order.getStatus(),
                 order.getMode(),
                 order.getClientOrderId(),
@@ -465,6 +488,20 @@ public class PaperService {
                     HttpStatus.BAD_REQUEST,
                     "assetClass must be CN_STOCK or CRYPTO");
         }
+    }
+
+    private static String parseOrderType(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return ORDER_TYPE_MARKET;
+        }
+        String orderType = raw.trim().toUpperCase(Locale.ROOT);
+        if (!ORDER_TYPE_MARKET.equals(orderType) && !ORDER_TYPE_LIMIT.equals(orderType)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "orderType must be MARKET or LIMIT");
+        }
+        return orderType;
     }
 
     private static String parseMode(String raw) {

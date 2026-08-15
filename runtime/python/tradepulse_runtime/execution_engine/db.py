@@ -20,6 +20,8 @@ _ORDER_COLUMNS = """
     o.side,
     o.quantity,
     o.price,
+    o.order_type,
+    o.limit_price,
     o.status,
     o.mode,
     o.strategy_id,
@@ -65,6 +67,10 @@ def claim_one(conn: psycopg.Connection, runner_id: str) -> dict[str, Any] | None
             SELECT o.id
             FROM orders o
             WHERE o.status = 'NEW' AND o.mode IN ('PAPER', 'LIVE')
+              AND (
+                COALESCE(o.order_type, 'MARKET') <> 'LIMIT'
+                OR o.updated_at <= NOW() - INTERVAL '2 seconds'
+              )
             ORDER BY o.id
             FOR UPDATE SKIP LOCKED
             LIMIT 1
@@ -206,6 +212,40 @@ def set_venue_order_id(
             """,
             (venue_order_id, venue, order_id),
         )
+
+
+def revert_to_new(conn: psycopg.Connection, order_id: int) -> None:
+    """Release a claimed LIMIT back to NEW so the next claim can retry."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE orders
+            SET status = 'NEW',
+                updated_at = NOW()
+            WHERE id = %s AND status IN ('NEW', 'SUBMITTED')
+            """,
+            (order_id,),
+        )
+
+
+def load_latest_candle_close(
+    conn: psycopg.Connection, instrument_id: str
+) -> Decimal | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT close
+            FROM candles
+            WHERE instrument_id = %s
+            ORDER BY open_time DESC, as_of DESC
+            LIMIT 1
+            """,
+            (instrument_id,),
+        )
+        row = cur.fetchone()
+        if row is None:
+            return None
+        return Decimal(str(row["close"]))
 
 
 def mark_submitted(conn: psycopg.Connection, order_id: int) -> bool:

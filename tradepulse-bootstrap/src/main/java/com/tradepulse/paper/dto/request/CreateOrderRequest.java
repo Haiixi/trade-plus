@@ -7,7 +7,9 @@ public record CreateOrderRequest(
         @NotBlank String instrumentId,
         @NotBlank String side,
         @NotBlank String quantity,
-        @NotBlank String price,
+        String price,
+        String orderType,
+        String limitPrice,
         String clientOrderId,
         String mode,
         String connectionPublicId) {}
