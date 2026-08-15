@@ -1,4 +1,4 @@
-"""StrategyBook fusion policies: PRIORITY and WEIGHT."""
+"""StrategyBook fusion policies: PRIORITY, WEIGHT, VOTE, CONFLICT_DROP, SAME_DIRECTION_SUM."""
 
 from __future__ import annotations
 
@@ -50,5 +50,39 @@ def pick_weight_side(score: Any, threshold: float = 0.0) -> str | None:
     if score > threshold:
         return "BUY"
     if score < -threshold:
+        return "SELL"
+    return None
+
+
+def count_votes(member_signals: Sequence[dict[str, Any]]) -> tuple[int, int]:
+    """Count BUY vs SELL; Flat and other sides are ignored."""
+    buy = 0
+    sell = 0
+    for row in member_signals:
+        side = str(row.get("side") or "").upper()
+        if side == "BUY":
+            buy += 1
+        elif side == "SELL":
+            sell += 1
+    return buy, sell
+
+
+def pick_vote_side(buy_votes: int, sell_votes: int) -> str | None:
+    """Majority of BUY vs SELL wins; tie or no votes → no write."""
+    if buy_votes > sell_votes:
+        return "BUY"
+    if sell_votes > buy_votes:
+        return "SELL"
+    return None
+
+
+def pick_unanimous_side(member_signals: Sequence[dict[str, Any]]) -> str | None:
+    """Write the only actionable direction; both BUY and SELL present → no write."""
+    buy, sell = count_votes(member_signals)
+    if buy > 0 and sell > 0:
+        return None
+    if buy > 0:
+        return "BUY"
+    if sell > 0:
         return "SELL"
     return None

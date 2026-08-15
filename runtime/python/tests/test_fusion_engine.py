@@ -1,10 +1,17 @@
-"""PRIORITY StrategyBook fusion: in-memory store fixtures (no live DB)."""
+"""StrategyBook fusion: in-memory store fixtures (no live DB)."""
 
 from datetime import datetime, timezone
 from uuid import UUID
 
 from tradepulse_runtime.fusion_engine.engine import run_once
-from tradepulse_runtime.fusion_engine.policy import pick_priority_winner, pick_weight_side, weighted_score
+from tradepulse_runtime.fusion_engine.policy import (
+    count_votes,
+    pick_priority_winner,
+    pick_unanimous_side,
+    pick_vote_side,
+    pick_weight_side,
+    weighted_score,
+)
 
 BAR_T = datetime(2026, 8, 15, 1, 0, 0, tzinfo=timezone.utc)
 BOOK_PUB = UUID("11111111-2222-3333-4444-555555555555")
@@ -132,9 +139,9 @@ def test_duplicate_bar_time_no_double_insert(monkeypatch):
     assert len(store.fusion_rows) == 1
 
 
-def test_non_priority_policy_skipped(monkeypatch, caplog):
+def test_unimplemented_policy_skipped(monkeypatch, caplog):
     store = FakeFusionStore()
-    store.books = [_book(policy="VOTE")]
+    store.books = [_book(policy="AVERAGE")]
     store.members = [
         _member(strategy_id=10, sort_order=0),
         _member(strategy_id=20, sort_order=1),
@@ -150,7 +157,7 @@ def test_non_priority_policy_skipped(monkeypatch, caplog):
 
     assert inserted == 0
     assert store.fusion_rows == []
-    assert any("VOTE" in rec.message and "skip" in rec.message.lower() for rec in caplog.records)
+    assert any("AVERAGE" in rec.message and "skip" in rec.message.lower() for rec in caplog.records)
 
 
 def test_weighted_score_buy_sell_flat():
@@ -196,6 +203,185 @@ def test_run_once_weight_canceling_skips_write(monkeypatch):
     store.members = [
         _member(strategy_id=10, sort_order=0, weight=1),
         _member(strategy_id=20, sort_order=1, weight=1),
+    ]
+    store.member_signals = [
+        _sig(strategy_id=10, side="BUY", sort_order=0),
+        _sig(strategy_id=20, side="SELL", sort_order=1),
+    ]
+    monkeypatch.setattr("tradepulse_runtime.fusion_engine.engine.db", store)
+
+    inserted = run_once(conn=object())
+
+    assert inserted == 0
+    assert store.fusion_rows == []
+
+
+def test_count_votes_ignores_flat():
+    buy, sell = count_votes(
+        [
+            _sig(strategy_id=10, side="BUY", sort_order=0),
+            _sig(strategy_id=20, side="FLAT", sort_order=1),
+            _sig(strategy_id=30, side="SELL", sort_order=2),
+            _sig(strategy_id=40, side="SELL", sort_order=3),
+        ]
+    )
+    assert buy == 1
+    assert sell == 2
+
+
+def test_pick_vote_side_majority_and_tie():
+    assert pick_vote_side(2, 1) == "BUY"
+    assert pick_vote_side(1, 3) == "SELL"
+    assert pick_vote_side(1, 1) is None
+    assert pick_vote_side(0, 0) is None
+
+
+def test_pick_unanimous_side_same_or_conflict():
+    same_buy = [
+        _sig(strategy_id=10, side="BUY", sort_order=0),
+        _sig(strategy_id=20, side="FLAT", sort_order=1),
+        _sig(strategy_id=30, side="BUY", sort_order=2),
+    ]
+    conflict = [
+        _sig(strategy_id=10, side="BUY", sort_order=0),
+        _sig(strategy_id=20, side="SELL", sort_order=1),
+    ]
+    all_flat = [_sig(strategy_id=10, side="FLAT", sort_order=0)]
+    assert pick_unanimous_side(same_buy) == "BUY"
+    assert pick_unanimous_side(conflict) is None
+    assert pick_unanimous_side(all_flat) is None
+    assert pick_unanimous_side([_sig(strategy_id=10, side="SELL", sort_order=0)]) == "SELL"
+
+
+def test_run_once_vote_majority_writes(monkeypatch):
+    store = FakeFusionStore()
+    store.books = [_book(policy="VOTE")]
+    store.members = [
+        _member(strategy_id=10, sort_order=0),
+        _member(strategy_id=20, sort_order=1),
+        _member(strategy_id=30, sort_order=2),
+    ]
+    store.member_signals = [
+        _sig(strategy_id=10, side="BUY", sort_order=0),
+        _sig(strategy_id=20, side="BUY", sort_order=1),
+        _sig(strategy_id=30, side="SELL", sort_order=2),
+    ]
+    monkeypatch.setattr("tradepulse_runtime.fusion_engine.engine.db", store)
+
+    inserted = run_once(conn=object())
+
+    assert inserted == 1
+    row = store.fusion_rows[0]
+    assert row["book_id"] == 1
+    assert row["strategy_id"] is None
+    assert row["side"] == "BUY"
+    assert row["instrument_id"] == "BTCUSDT"
+    assert row["bar_time"] == BAR_T
+    assert row["payload"]["source"] == "FUSION"
+    assert row["payload"]["fusionPolicy"] == "VOTE"
+    assert row["payload"]["buyVotes"] == 2
+    assert row["payload"]["sellVotes"] == 1
+    assert row["payload"]["bookPublicId"] == str(BOOK_PUB)
+
+
+def test_run_once_vote_tie_skips_write(monkeypatch):
+    store = FakeFusionStore()
+    store.books = [_book(policy="VOTE")]
+    store.members = [
+        _member(strategy_id=10, sort_order=0),
+        _member(strategy_id=20, sort_order=1),
+        _member(strategy_id=30, sort_order=2),
+    ]
+    store.member_signals = [
+        _sig(strategy_id=10, side="BUY", sort_order=0),
+        _sig(strategy_id=20, side="SELL", sort_order=1),
+        _sig(strategy_id=30, side="FLAT", sort_order=2),
+    ]
+    monkeypatch.setattr("tradepulse_runtime.fusion_engine.engine.db", store)
+
+    inserted = run_once(conn=object())
+
+    assert inserted == 0
+    assert store.fusion_rows == []
+
+
+def test_run_once_conflict_drop_same_direction_writes(monkeypatch):
+    store = FakeFusionStore()
+    store.books = [_book(policy="CONFLICT_DROP")]
+    store.members = [
+        _member(strategy_id=10, sort_order=0),
+        _member(strategy_id=20, sort_order=1),
+        _member(strategy_id=30, sort_order=2),
+    ]
+    store.member_signals = [
+        _sig(strategy_id=10, side="SELL", sort_order=0),
+        _sig(strategy_id=20, side="FLAT", sort_order=1),
+        _sig(strategy_id=30, side="SELL", sort_order=2),
+    ]
+    monkeypatch.setattr("tradepulse_runtime.fusion_engine.engine.db", store)
+
+    inserted = run_once(conn=object())
+
+    assert inserted == 1
+    row = store.fusion_rows[0]
+    assert row["book_id"] == 1
+    assert row["strategy_id"] is None
+    assert row["side"] == "SELL"
+    assert row["payload"]["source"] == "FUSION"
+    assert row["payload"]["fusionPolicy"] == "CONFLICT_DROP"
+    assert row["payload"]["bookPublicId"] == str(BOOK_PUB)
+
+
+def test_run_once_conflict_drop_mixed_skips_write(monkeypatch):
+    store = FakeFusionStore()
+    store.books = [_book(policy="CONFLICT_DROP")]
+    store.members = [
+        _member(strategy_id=10, sort_order=0),
+        _member(strategy_id=20, sort_order=1),
+    ]
+    store.member_signals = [
+        _sig(strategy_id=10, side="BUY", sort_order=0),
+        _sig(strategy_id=20, side="SELL", sort_order=1),
+    ]
+    monkeypatch.setattr("tradepulse_runtime.fusion_engine.engine.db", store)
+
+    inserted = run_once(conn=object())
+
+    assert inserted == 0
+    assert store.fusion_rows == []
+
+
+def test_run_once_same_direction_sum_writes(monkeypatch):
+    store = FakeFusionStore()
+    store.books = [_book(policy="SAME_DIRECTION_SUM")]
+    store.members = [
+        _member(strategy_id=10, sort_order=0),
+        _member(strategy_id=20, sort_order=1),
+    ]
+    store.member_signals = [
+        _sig(strategy_id=10, side="BUY", sort_order=0),
+        _sig(strategy_id=20, side="BUY", sort_order=1),
+    ]
+    monkeypatch.setattr("tradepulse_runtime.fusion_engine.engine.db", store)
+
+    inserted = run_once(conn=object())
+
+    assert inserted == 1
+    row = store.fusion_rows[0]
+    assert row["book_id"] == 1
+    assert row["strategy_id"] is None
+    assert row["side"] == "BUY"
+    assert row["payload"]["source"] == "FUSION"
+    assert row["payload"]["fusionPolicy"] == "SAME_DIRECTION_SUM"
+    assert row["payload"]["bookPublicId"] == str(BOOK_PUB)
+
+
+def test_run_once_same_direction_sum_mixed_skips_write(monkeypatch):
+    store = FakeFusionStore()
+    store.books = [_book(policy="SAME_DIRECTION_SUM")]
+    store.members = [
+        _member(strategy_id=10, sort_order=0),
+        _member(strategy_id=20, sort_order=1),
     ]
     store.member_signals = [
         _sig(strategy_id=10, side="BUY", sort_order=0),

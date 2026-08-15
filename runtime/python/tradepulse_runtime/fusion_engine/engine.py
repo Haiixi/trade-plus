@@ -1,4 +1,4 @@
-"""Scan StrategyBooks and write PRIORITY / WEIGHT fusion signals."""
+"""Scan StrategyBooks and write fusion signals for supported policies."""
 
 from __future__ import annotations
 
@@ -9,13 +9,23 @@ from decimal import Decimal
 from typing import Any
 
 from tradepulse_runtime.fusion_engine import db
-from tradepulse_runtime.fusion_engine.policy import pick_priority_winner, pick_weight_side, weighted_score
+from tradepulse_runtime.fusion_engine.policy import (
+    count_votes,
+    pick_priority_winner,
+    pick_unanimous_side,
+    pick_vote_side,
+    pick_weight_side,
+    weighted_score,
+)
 
 logger = logging.getLogger(__name__)
 
 PRIORITY = "PRIORITY"
 WEIGHT = "WEIGHT"
-SUPPORTED_POLICIES = frozenset({PRIORITY, WEIGHT})
+VOTE = "VOTE"
+CONFLICT_DROP = "CONFLICT_DROP"
+SAME_DIRECTION_SUM = "SAME_DIRECTION_SUM"
+SUPPORTED_POLICIES = frozenset({PRIORITY, WEIGHT, VOTE, CONFLICT_DROP, SAME_DIRECTION_SUM})
 
 
 def _env_lookback() -> str:
@@ -67,6 +77,26 @@ def _weight_payload(book: dict[str, Any], score: Decimal) -> dict[str, Any]:
         "fusionPolicy": WEIGHT,
         "bookPublicId": str(public_id) if public_id is not None else None,
         "score": _json_score(score),
+    }
+
+
+def _vote_payload(book: dict[str, Any], buy_votes: int, sell_votes: int) -> dict[str, Any]:
+    public_id = book.get("public_id")
+    return {
+        "source": "FUSION",
+        "fusionPolicy": VOTE,
+        "bookPublicId": str(public_id) if public_id is not None else None,
+        "buyVotes": buy_votes,
+        "sellVotes": sell_votes,
+    }
+
+
+def _unanimous_payload(book: dict[str, Any], policy: str) -> dict[str, Any]:
+    public_id = book.get("public_id")
+    return {
+        "source": "FUSION",
+        "fusionPolicy": policy,
+        "bookPublicId": str(public_id) if public_id is not None else None,
     }
 
 
@@ -130,6 +160,21 @@ def run_once(
                 payload = _weight_payload(book, score)
                 strength = None
                 log_extra = f"score={score}"
+            elif policy == VOTE:
+                buy_votes, sell_votes = count_votes(group)
+                side = pick_vote_side(buy_votes, sell_votes)
+                if side is None:
+                    continue
+                payload = _vote_payload(book, buy_votes, sell_votes)
+                strength = None
+                log_extra = f"buy={buy_votes} sell={sell_votes}"
+            elif policy in {CONFLICT_DROP, SAME_DIRECTION_SUM}:
+                side = pick_unanimous_side(group)
+                if side is None:
+                    continue
+                payload = _unanimous_payload(book, policy)
+                strength = None
+                log_extra = f"side={side}"
             else:
                 winner = pick_priority_winner(group)
                 if winner is None:

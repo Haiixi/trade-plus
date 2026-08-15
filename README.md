@@ -291,12 +291,12 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - 成员须属本人且与 Book `assetClass` 一致；`fusionPolicy`：`WEIGHT|PRIORITY|VOTE|SAME_DIRECTION_SUM|CONFLICT_DROP`
 - 前端 `/books` 列表 + 新建/成员多选；**本刀不做**融合引擎与融合信号写入
 
-### P4 StrategyBook 融合（PRIORITY / WEIGHT）
+### P4 StrategyBook 融合（PRIORITY / WEIGHT / VOTE / CONFLICT_DROP / SAME_DIRECTION_SUM）
 
-- 文档：[PRIORITY 设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-fusion-design.md) · [PRIORITY API](docs/superpowers/api/2026-08-15-p4-strategy-book-fusion-api.md) · [WEIGHT 设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-weight-design.md) · [WEIGHT API](docs/superpowers/api/2026-08-15-p4-strategy-book-weight-api.md)
+- 文档：[PRIORITY 设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-fusion-design.md) · [PRIORITY API](docs/superpowers/api/2026-08-15-p4-strategy-book-fusion-api.md) · [WEIGHT 设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-weight-design.md) · [WEIGHT API](docs/superpowers/api/2026-08-15-p4-strategy-book-weight-api.md) · [VOTE 设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-vote-design.md) · [VOTE API](docs/superpowers/api/2026-08-15-p4-strategy-book-vote-api.md)
 - Flyway **V16** 为 `signals.book_id` 补 `strategy_books` FK（列与 `uq_signals_book` 已在 V7：`bar_time` 而非 `bar_ts`；XOR `strategy_id`）
-- `fusion_engine`：`PRIORITY`（`sort_order` 最小的非 FLAT 成员胜出）；`WEIGHT`（BUY=+1 / SELL=-1 / 其他=0，乘 `weight` 求和，`|score| > FUSION_WEIGHT_THRESHOLD` 才写出）；`VOTE`/… 跳过并打日志
-- 融合行：`book_id` 有值、`strategy_id` NULL（`drain_signals` 仍只消费策略信号）；PRIORITY 胜出成员 / WEIGHT `score` 写入 payload。执行订阅见下一节
+- `fusion_engine`：`PRIORITY`（`sort_order` 最小的非 FLAT 成员胜出）；`WEIGHT`（BUY=+1 / SELL=-1 / 其他=0，乘 `weight` 求和，`|score| > FUSION_WEIGHT_THRESHOLD` 才写出）；`VOTE`（BUY/SELL 计票，多数胜出，平票不写）；`CONFLICT_DROP` / `SAME_DIRECTION_SUM`（仅同向写出，买卖并存不写）；未知政策跳过并打日志
+- 融合行：`book_id` 有值、`strategy_id` NULL（`drain_signals` 仍只消费策略信号）；PRIORITY 胜出成员 / WEIGHT `score` / VOTE `buyVotes`+`sellVotes` 写入 payload。执行订阅见下一节
 
 ### P4 Book 执行订阅（融合信号下单）
 
@@ -338,6 +338,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 策略融合 Book（起步）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-design.md)（已确认）
 - [P4 StrategyBook 融合（PRIORITY）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-fusion-design.md)（已确认）
 - [P4 StrategyBook WEIGHT 融合设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-weight-design.md)（已确认）
+- [P4 StrategyBook VOTE / CONFLICT_DROP 融合设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-vote-design.md)（已确认）
 - [P4 Book 执行订阅设计](docs/superpowers/specs/2026-08-15-p4-book-execution-design.md)（已确认）
 - [P4 LIVE SUBMITTED 对账设计](docs/superpowers/specs/2026-08-15-p4-live-reconcile-design.md)（已确认）
 
@@ -361,6 +362,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 策略融合 Book API](docs/superpowers/api/2026-08-15-p4-strategy-book-api.md)
 - [P4 StrategyBook 融合 API](docs/superpowers/api/2026-08-15-p4-strategy-book-fusion-api.md)
 - [P4 StrategyBook WEIGHT 融合 API](docs/superpowers/api/2026-08-15-p4-strategy-book-weight-api.md)
+- [P4 StrategyBook VOTE / CONFLICT_DROP 融合 API](docs/superpowers/api/2026-08-15-p4-strategy-book-vote-api.md)
 - [P4 Book 执行订阅 API](docs/superpowers/api/2026-08-15-p4-book-execution-api.md)
 - [P4 LIVE reconcile API](docs/superpowers/api/2026-08-15-p4-live-reconcile-api.md)
 
