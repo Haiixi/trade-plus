@@ -96,6 +96,9 @@ class AgentChatLlmApiTest {
         assertThat(body).contains("\"role\":\"user\"");
         assertThat(body).contains("列出我的策略");
         assertThat(body).contains("gpt-4o-mini");
+        assertThat(body).contains("\"tools\"");
+        assertThat(body).contains("list_strategies");
+        assertThat(body).contains("list_orders");
         assertThat(body).doesNotContain("apiSecret");
     }
 

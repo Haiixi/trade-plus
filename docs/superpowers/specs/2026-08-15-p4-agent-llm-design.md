@@ -8,7 +8,7 @@
 ## Goals
 
 - 当配置了 `tradepulse.agent.llm.base-url` + `api-key`（环境变量覆盖）时，`POST /api/v1/agent/chat/completions` 将用户消息转发到 OpenAI 兼容 `POST {base}/v1/chat/completions`（或可配 path）。
-- System prompt 限定：**只读助手**；不得建议撤资/改密；工具仍仅服务端关键词路由——本刀 LLM **不**挂 function calling 写库。
+- System prompt 限定：**只读助手**；不得建议撤资/改密。只读 function calling 见后续 [tool-calling](2026-08-15-p4-agent-tool-calling-design.md)；本刀不引入写库 tool。
 - 未配置 LLM 时保持现有 keyword 路由（零破坏）。
 - 超时、非 2xx → 502/503 风格错误体（沿用全局 ErrorResponse）。
 - 可选：LLM 回复后仍可在本地拼一段「可用工具」提示（简短）。

@@ -1,5 +1,6 @@
 package com.tradepulse.agent.service;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -43,6 +44,29 @@ public class AgentToolService {
                 new ToolDescriptor(LIST_CONNECTIONS, "交易所连接（不含密钥）"),
                 new ToolDescriptor(LIST_PAPER_ACCOUNTS, "PAPER 账户摘要"),
                 new ToolDescriptor(LIST_ORDERS, "指定账户最近订单（最多 20 条，需 accountPublicId）"));
+    }
+
+    public List<Map<String, Object>> openaiToolDefinitions() {
+        return listTools().stream().map(AgentToolService::toOpenAiTool).toList();
+    }
+
+    private static Map<String, Object> toOpenAiTool(ToolDescriptor descriptor) {
+        Map<String, Object> parameters = new LinkedHashMap<>();
+        parameters.put("type", "object");
+        if (LIST_ORDERS.equals(descriptor.name())) {
+            parameters.put("properties", Map.of("accountPublicId", Map.of("type", "string")));
+            parameters.put("required", List.of("accountPublicId"));
+        } else {
+            parameters.put("properties", Map.of());
+        }
+        Map<String, Object> function = new LinkedHashMap<>();
+        function.put("name", descriptor.name());
+        function.put("description", descriptor.description());
+        function.put("parameters", parameters);
+        Map<String, Object> tool = new LinkedHashMap<>();
+        tool.put("type", "function");
+        tool.put("function", function);
+        return tool;
     }
 
     public Object invoke(AuthUserPrincipal principal, String name, Map<String, Object> params) {

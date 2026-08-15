@@ -280,9 +280,10 @@ curl -s http://localhost:8080/api/v1/auth/me \
 
 ### P4 Agent 只读（起步）
 
-- 文档：[设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md) · [API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md) · [工作台入口](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md) · [可选 LLM](docs/superpowers/specs/2026-08-15-p4-agent-llm-design.md) · [LLM API](docs/superpowers/api/2026-08-15-p4-agent-llm-api.md)
+- 文档：[设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md) · [API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md) · [工作台入口](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md) · [可选 LLM](docs/superpowers/specs/2026-08-15-p4-agent-llm-design.md) · [LLM API](docs/superpowers/api/2026-08-15-p4-agent-llm-api.md) · [只读 tool-calling](docs/superpowers/specs/2026-08-15-p4-agent-tool-calling-design.md) · [tool-calling API](docs/superpowers/api/2026-08-15-p4-agent-tool-calling-api.md)
 - Java `/api/v1/agent/tools`、`/tools/{name}`、`/chat/completions`（默认关键词路由）；工具复用策略/回测/连接/模拟盘只读查询，响应不含密钥
 - 可选 OpenAI 兼容 LLM：同时设置 `TRADEPULSE_AGENT_LLM_BASE_URL` + `TRADEPULSE_AGENT_LLM_API_KEY` 后，chat 转发到 `{base}/v1/chat/completions`（模型 `TRADEPULSE_AGENT_LLM_MODEL`，默认 `gpt-4o-mini`）；未配置则仍走关键词路由
+- LLM 启用时首轮挂 5 个只读 `tools`（`list_strategies` / `list_backtests` / `list_connections` / `list_paper_accounts` / `list_orders`）；若模型返回 `tool_calls`，服务端按属主 invoke 后再请求一次最终文本（最多 1 轮，客户端协议不变）
 - 前端 `/agent`（侧栏「AI 工作台」）；账户页保留一行入口
 
 ### P4 策略融合 Book（起步）
@@ -352,6 +353,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 Agent 只读（起步）设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md)（已确认）
 - [P4 Agent 工作台入口设计](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md)（已确认）
 - [P4 Agent 可选 LLM 设计](docs/superpowers/specs/2026-08-15-p4-agent-llm-design.md)（已确认）
+- [P4 Agent 只读 tool-calling 设计](docs/superpowers/specs/2026-08-15-p4-agent-tool-calling-design.md)（已确认）
 - [P4 策略融合 Book（起步）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-design.md)（已确认）
 - [P4 StrategyBook 融合（PRIORITY）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-fusion-design.md)（已确认）
 - [P4 StrategyBook WEIGHT 融合设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-weight-design.md)（已确认）
@@ -380,6 +382,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 Agent 只读 API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md)
 - [P4 Agent 工作台入口 API](docs/superpowers/api/2026-08-15-p4-agent-workspace-nav-api.md)
 - [P4 Agent 可选 LLM API](docs/superpowers/api/2026-08-15-p4-agent-llm-api.md)
+- [P4 Agent 只读 tool-calling API](docs/superpowers/api/2026-08-15-p4-agent-tool-calling-api.md)
 - [P4 策略融合 Book API](docs/superpowers/api/2026-08-15-p4-strategy-book-api.md)
 - [P4 StrategyBook 融合 API](docs/superpowers/api/2026-08-15-p4-strategy-book-fusion-api.md)
 - [P4 StrategyBook WEIGHT 融合 API](docs/superpowers/api/2026-08-15-p4-strategy-book-weight-api.md)
@@ -404,6 +407,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P3.6 信号驱动 PAPER](docs/superpowers/plans/2026-08-10-p3-paper-signal.md)
 - [P4 交易所连接（起步）](docs/superpowers/plans/2026-08-14-p4-exchange-connections.md)
 - [P4 OKX 连接验证](docs/superpowers/plans/2026-08-15-p4-okx-verify.md)
+- [P4 Agent 只读 tool-calling](docs/superpowers/plans/2026-08-15-p4-agent-tool-calling.md)
 
 **顺序：P0 → P0.5 Auth → Web Shell → P1 → …**。前一计划验收完成前不要开始下一计划。
 

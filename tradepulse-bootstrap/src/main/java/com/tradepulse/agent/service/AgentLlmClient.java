@@ -1,6 +1,8 @@
 package com.tradepulse.agent.service;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -26,7 +28,10 @@ public class AgentLlmClient {
     static final String SYSTEM_PROMPT =
             "You are a read-only TradePulse assistant / 只读助手。"
                     + " Do not execute trades, withdraw funds, or change passwords / 不得声称可下单、撤资或改密。"
-                    + " Never request or reveal secrets / 不得索取或泄露密钥。";
+                    + " Never request or reveal secrets / 不得索取或泄露密钥。"
+                    + " You may only use the provided read-only tools:"
+                    + " list_strategies, list_backtests, list_connections, list_paper_accounts, list_orders."
+                    + " These tools are read-only.";
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -41,8 +46,19 @@ public class AgentLlmClient {
     }
 
     public String complete(String userText) {
+        LlmCompletion result =
+                completeWithTools(
+                        List.of(LlmMessage.system(SYSTEM_PROMPT), LlmMessage.user(userText == null ? "" : userText)),
+                        null);
+        if (result.content() == null || result.content().isBlank()) {
+            throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid");
+        }
+        return result.content();
+    }
+
+    public LlmCompletion completeWithTools(List<LlmMessage> messages, List<Map<String, Object>> tools) {
         TradePulseProperties.Llm llm = properties.agent().llm();
-        String payload = writeRequest(llm.model(), userText == null ? "" : userText);
+        String payload = writeRequest(llm.model(), messages, tools);
         String body;
         try {
             body = restClient(llm)
@@ -62,7 +78,7 @@ public class AgentLlmClient {
         } catch (RuntimeException ex) {
             throw upstream(HttpStatus.BAD_GATEWAY, "LLM request failed");
         }
-        return parseContent(body);
+        return parseCompletion(body);
     }
 
     private static RestClient restClient(TradePulseProperties.Llm llm) {
@@ -72,32 +88,109 @@ public class AgentLlmClient {
         return RestClient.builder().baseUrl(trimSlash(llm.baseUrl())).requestFactory(factory).build();
     }
 
-    private static String writeRequest(String model, String userText) {
-        return MAPPER.writeValueAsString(
-                Map.of(
-                        "model",
-                        model,
-                        "messages",
-                        List.of(
-                                Map.of("role", "system", "content", SYSTEM_PROMPT),
-                                Map.of("role", "user", "content", userText))));
+    private static String writeRequest(String model, List<LlmMessage> messages, List<Map<String, Object>> tools) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("model", model);
+        payload.put("messages", messages.stream().map(AgentLlmClient::toMessageMap).toList());
+        if (tools != null && !tools.isEmpty()) {
+            payload.put("tools", tools);
+        }
+        return MAPPER.writeValueAsString(payload);
     }
 
-    private static String parseContent(String body) {
+    private static Map<String, Object> toMessageMap(LlmMessage message) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("role", message.role());
+        if (message.toolCallId() != null) {
+            map.put("tool_call_id", message.toolCallId());
+        }
+        if (message.toolCalls() != null && !message.toolCalls().isEmpty()) {
+            map.put("tool_calls", message.toolCalls().stream().map(AgentLlmClient::toToolCallMap).toList());
+            if (message.content() != null) {
+                map.put("content", message.content());
+            }
+        } else {
+            map.put("content", message.content() == null ? "" : message.content());
+        }
+        return map;
+    }
+
+    private static Map<String, Object> toToolCallMap(LlmToolCall call) {
+        Map<String, Object> function = new LinkedHashMap<>();
+        function.put("name", call.name());
+        function.put("arguments", call.arguments() == null ? "{}" : call.arguments());
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", call.id());
+        map.put("type", "function");
+        map.put("function", function);
+        return map;
+    }
+
+    private static LlmCompletion parseCompletion(String body) {
         if (body == null || body.isBlank()) {
             throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid");
         }
         try {
-            JsonNode content = MAPPER.readTree(body).path("choices").path(0).path("message").path("content");
-            if (content.isMissingNode() || content.isNull() || content.asString().isBlank()) {
+            JsonNode message = MAPPER.readTree(body).path("choices").path(0).path("message");
+            if (message.isMissingNode() || message.isNull()) {
                 throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid");
             }
-            return content.asString();
+            String content = textOrNull(message.path("content"));
+            List<LlmToolCall> toolCalls = parseToolCalls(message.path("tool_calls"));
+            if ((content == null || content.isBlank()) && toolCalls.isEmpty()) {
+                throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid");
+            }
+            return new LlmCompletion(content, toolCalls);
         } catch (ApiException ex) {
             throw ex;
         } catch (RuntimeException ex) {
             throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid");
         }
+    }
+
+    private static List<LlmToolCall> parseToolCalls(JsonNode node) {
+        if (!node.isArray() || node.isEmpty()) {
+            return List.of();
+        }
+        List<LlmToolCall> calls = new ArrayList<>();
+        for (JsonNode call : node) {
+            String id = textOrEmpty(call.path("id"));
+            JsonNode function = call.path("function");
+            String name = textOrEmpty(function.path("name"));
+            String arguments = argumentsJson(function.path("arguments"));
+            if (id.isBlank() || name.isBlank()) {
+                continue;
+            }
+            calls.add(new LlmToolCall(id, name, arguments));
+        }
+        return List.copyOf(calls);
+    }
+
+    private static String argumentsJson(JsonNode node) {
+        if (node.isMissingNode() || node.isNull()) {
+            return "{}";
+        }
+        if (node.isString()) {
+            String raw = node.asString();
+            return raw == null || raw.isBlank() ? "{}" : raw;
+        }
+        return node.toString();
+    }
+
+    private static String textOrNull(JsonNode node) {
+        if (node.isMissingNode() || node.isNull()) {
+            return null;
+        }
+        String value = node.asString();
+        return value == null || value.isBlank() ? null : value;
+    }
+
+    private static String textOrEmpty(JsonNode node) {
+        if (node.isMissingNode() || node.isNull()) {
+            return "";
+        }
+        String value = node.asString();
+        return value == null ? "" : value;
     }
 
     private static ApiException upstream(HttpStatus status, String message) {
@@ -116,5 +209,35 @@ public class AgentLlmClient {
             return "/v1/chat/completions";
         }
         return path.startsWith("/") ? path : "/" + path;
+    }
+
+    public record LlmMessage(String role, String content, String toolCallId, List<LlmToolCall> toolCalls) {
+        public static LlmMessage system(String content) {
+            return new LlmMessage("system", content, null, null);
+        }
+
+        public static LlmMessage user(String content) {
+            return new LlmMessage("user", content, null, null);
+        }
+
+        public static LlmMessage assistant(String content, List<LlmToolCall> toolCalls) {
+            return new LlmMessage("assistant", content, null, toolCalls);
+        }
+
+        public static LlmMessage tool(String toolCallId, String content) {
+            return new LlmMessage("tool", content, toolCallId, null);
+        }
+    }
+
+    public record LlmToolCall(String id, String name, String arguments) {}
+
+    public record LlmCompletion(String content, List<LlmToolCall> toolCalls) {
+        public LlmCompletion {
+            toolCalls = toolCalls == null ? List.of() : List.copyOf(toolCalls);
+        }
+
+        public boolean hasToolCalls() {
+            return !toolCalls.isEmpty();
+        }
     }
 }

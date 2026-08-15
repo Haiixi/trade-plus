@@ -1,6 +1,8 @@
 package com.tradepulse.agent.service;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -12,6 +14,9 @@ import com.tradepulse.agent.dto.request.ChatCompletionRequest;
 import com.tradepulse.agent.dto.request.ChatMessage;
 import com.tradepulse.agent.dto.response.ChatChoice;
 import com.tradepulse.agent.dto.response.ChatCompletionResponse;
+import com.tradepulse.agent.service.AgentLlmClient.LlmCompletion;
+import com.tradepulse.agent.service.AgentLlmClient.LlmMessage;
+import com.tradepulse.agent.service.AgentLlmClient.LlmToolCall;
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.backtest.dto.response.BacktestJobListResponse;
 import com.tradepulse.backtest.dto.response.BacktestJobResponse;
@@ -23,8 +28,11 @@ import com.tradepulse.paper.dto.response.OrderListResponse;
 import com.tradepulse.paper.dto.response.OrderResponse;
 import com.tradepulse.strategy.dto.response.StrategyListResponse;
 import com.tradepulse.strategy.dto.response.StrategySummaryResponse;
+import com.tradepulse.web.ApiException;
 
 import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +41,8 @@ public class AgentChatService {
     private static final String HELP =
             "可用指令：列出策略 / 回测 / 交易所连接 / 模拟盘账户 / 订单（订单需指定 accountPublicId）。";
 
+    private static final JsonMapper MAPPER = JsonMapper.builder().build();
+
     private final AgentToolService agentToolService;
     private final AgentLlmClient agentLlmClient;
 
@@ -40,7 +50,7 @@ public class AgentChatService {
             AuthUserPrincipal principal, ChatCompletionRequest request) {
         String userText = lastUserContent(request);
         if (agentLlmClient.enabled()) {
-            return completion(agentLlmClient.complete(userText));
+            return completeWithLlm(principal, userText);
         }
         String tool = routeTool(userText);
         String reply;
@@ -59,6 +69,106 @@ public class AgentChatService {
         }
         return completion(reply);
     }
+
+    private ChatCompletionResponse completeWithLlm(AuthUserPrincipal principal, String userText) {
+        List<LlmMessage> messages =
+                List.of(LlmMessage.system(AgentLlmClient.SYSTEM_PROMPT), LlmMessage.user(userText));
+        LlmCompletion first = agentLlmClient.completeWithTools(messages, agentToolService.openaiToolDefinitions());
+        if (!first.hasToolCalls()) {
+            return completion(first.content());
+        }
+
+        List<InvokedTool> invoked = new ArrayList<>();
+        List<LlmMessage> followUp = new ArrayList<>(messages);
+        followUp.add(LlmMessage.assistant(first.content(), first.toolCalls()));
+        for (LlmToolCall call : first.toolCalls()) {
+            InvokedTool result = invokeToolCall(principal, call);
+            invoked.add(result);
+            followUp.add(LlmMessage.tool(call.id(), result.json()));
+        }
+
+        LlmCompletion second = agentLlmClient.completeWithTools(followUp, List.of());
+        if (second.hasToolCalls() || second.content() == null || second.content().isBlank()) {
+            return completion(fallbackFromTools(invoked));
+        }
+        return completion(second.content());
+    }
+
+    private InvokedTool invokeToolCall(AuthUserPrincipal principal, LlmToolCall call) {
+        try {
+            Object result = agentToolService.invoke(principal, call.name(), parseArgs(call.arguments()));
+            return new InvokedTool(call.name(), writeJson(result), result, false);
+        } catch (ApiException ex) {
+            String message = ex.getMessage() == null || ex.getMessage().isBlank() ? "Unknown tool" : ex.getMessage();
+            return new InvokedTool(call.name(), writeJson(Map.of("error", message)), null, true);
+        } catch (RuntimeException ex) {
+            return new InvokedTool(
+                    call.name(), writeJson(Map.of("error", "tool invocation failed")), null, true);
+        }
+    }
+
+    private static Map<String, Object> parseArgs(String arguments) {
+        if (arguments == null || arguments.isBlank()) {
+            return Map.of();
+        }
+        try {
+            JsonNode node = MAPPER.readTree(arguments);
+            if (!node.isObject()) {
+                return Map.of();
+            }
+            Map<String, Object> params = new LinkedHashMap<>();
+            node.properties().forEach(entry -> params.put(entry.getKey(), jsonValue(entry.getValue())));
+            return params;
+        } catch (RuntimeException ex) {
+            return Map.of();
+        }
+    }
+
+    private static Object jsonValue(JsonNode node) {
+        if (node == null || node.isNull() || node.isMissingNode()) {
+            return null;
+        }
+        if (node.isBoolean()) {
+            return node.booleanValue();
+        }
+        if (node.isNumber()) {
+            return node.numberValue();
+        }
+        if (node.isString()) {
+            return node.asString();
+        }
+        return node.toString();
+    }
+
+    private static String writeJson(Object value) {
+        try {
+            return MAPPER.writeValueAsString(value);
+        } catch (RuntimeException ex) {
+            return "{\"error\":\"failed to serialize tool result\"}";
+        }
+    }
+
+    private static String fallbackFromTools(List<InvokedTool> invoked) {
+        if (invoked.isEmpty()) {
+            return "工具已执行，但模型未返回文本。";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (InvokedTool item : invoked) {
+            if (!item.error() && item.result() != null) {
+                try {
+                    sb.append(formatResult(item.name(), item.result())).append('\n');
+                    continue;
+                } catch (RuntimeException ignored) {
+                    // fall through to JSON
+                }
+            }
+            sb.append(item.json()).append('\n');
+        }
+        String text = sb.toString().trim();
+        return text.isEmpty() ? "工具已执行，但模型未返回文本。" : text;
+    }
+
+    private record InvokedTool(String name, String json, Object result, boolean error) {}
 
     private static ChatCompletionResponse completion(String reply) {
         return new ChatCompletionResponse(
