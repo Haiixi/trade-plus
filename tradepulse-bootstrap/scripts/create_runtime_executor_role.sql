@@ -3,6 +3,7 @@
 --
 -- Signal-driven PAPER (p3-paper-signal Task 3): SELECT signals/strategies/accounts;
 -- INSERT orders (claim path still needs SELECT+UPDATE on orders).
+-- StrategyBook fusion (P4): SELECT strategy_books/members; INSERT signals.
 
 \if :{?executor_password}
 \else
@@ -21,6 +22,9 @@ GRANT CONNECT ON DATABASE tradepulse TO runtime_executor;
 GRANT USAGE ON SCHEMA public TO runtime_executor;
 GRANT SELECT ON TABLE instruments, candles TO runtime_executor;
 GRANT SELECT ON TABLE signals, strategies, accounts TO runtime_executor;
+GRANT SELECT ON TABLE strategy_books, strategy_book_members TO runtime_executor;
+GRANT INSERT ON TABLE signals TO runtime_executor;
+GRANT USAGE, SELECT ON SEQUENCE signals_id_seq TO runtime_executor;
 GRANT SELECT ON TABLE exchange_connections, exchange_secrets TO runtime_executor;
 GRANT SELECT, UPDATE ON TABLE accounts, positions, orders TO runtime_executor;
 GRANT INSERT ON TABLE orders TO runtime_executor;

@@ -25,6 +25,7 @@ dev = [
 tradepulse-strategy-runner = "tradepulse_runtime.strategy_runner.main:main"
 tradepulse-binance-futures-collector = "tradepulse_runtime.marketdata_collector.main:main"
 tradepulse-execution-engine = "tradepulse_runtime.execution_engine.main:main"
+tradepulse-fusion-engine = "tradepulse_runtime.fusion_engine.main:main"
 
 [tool.setuptools.packages.find]
 include = ["tradepulse_runtime*"]

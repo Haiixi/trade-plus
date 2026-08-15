@@ -113,9 +113,9 @@ Health：
 
 首次 Python：`cd runtime/python && python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"`
 
-### Runtime 四进程
+### Runtime worker
 
-本地/现网除 Java API 外，Python 侧有四个长驻或按需 worker（均在 `runtime/python` 目录、`pip install -e ".[dev]"` 后启动）：
+本地/现网除 Java API 外，Python 侧有长驻或按需 worker（均在 `runtime/python` 目录、`pip install -e ".[dev]"` 后启动）：
 
 | 进程 | 命令要点 |
 | --- | --- |
@@ -123,6 +123,7 @@ Health：
 | strategy_runner | `python -m tradepulse_runtime.strategy_runner.main` |
 | backtest | `python -m tradepulse_runtime.backtest.main` |
 | execution_engine | `python -m tradepulse_runtime.execution_engine.main` |
+| fusion_engine | `python -m tradepulse_runtime.fusion_engine.main`（`FUSION_POLL_SEC`，默认 5） |
 
 **DSN 角色：** `runtime_sandbox`（runner）、`runtime_backtest`（回测）、`runtime_executor`（模拟盘 engine）。角色 SQL 见 `tradepulse-bootstrap/scripts/create_runtime_*_role.sql`；**未建角色时**可用 app DSN（`tradepulse:tradepulse@…`）冒烟，隔离权限断言会 SKIPPED。
 
@@ -276,6 +277,13 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - 成员须属本人且与 Book `assetClass` 一致；`fusionPolicy`：`WEIGHT|PRIORITY|VOTE|SAME_DIRECTION_SUM|CONFLICT_DROP`
 - 前端 `/books` 列表 + 新建/成员多选；**本刀不做**融合引擎与融合信号写入
 
+### P4 StrategyBook 融合（PRIORITY）
+
+- 文档：[设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-fusion-design.md) · [API](docs/superpowers/api/2026-08-15-p4-strategy-book-fusion-api.md)
+- Flyway **V16** 为 `signals.book_id` 补 `strategy_books` FK（列与 `uq_signals_book` 已在 V7：`bar_time` 而非 `bar_ts`；XOR `strategy_id`）
+- `fusion_engine` 仅实现 `PRIORITY`（`sort_order` 最小的非 FLAT 成员胜出）；`WEIGHT`/`VOTE`/… 跳过并打日志
+- 融合行：`book_id` 有值、`strategy_id` NULL（兼容 `drain_signals` 只消费策略信号）；胜出成员写入 payload。不自动订阅 LIVE
+
 ### P4 LIVE SUBMITTED 对账（起步）
 
 - 文档：[设计](docs/superpowers/specs/2026-08-15-p4-live-reconcile-design.md) · [API](docs/superpowers/api/2026-08-15-p4-live-reconcile-api.md)
@@ -304,6 +312,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 Agent 只读（起步）设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md)（已确认）
 - [P4 Agent 工作台入口设计](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md)（已确认）
 - [P4 策略融合 Book（起步）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-design.md)（已确认）
+- [P4 StrategyBook 融合（PRIORITY）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-fusion-design.md)（已确认）
 - [P4 LIVE SUBMITTED 对账设计](docs/superpowers/specs/2026-08-15-p4-live-reconcile-design.md)（已确认）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
@@ -322,6 +331,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 Agent 只读 API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md)
 - [P4 Agent 工作台入口 API](docs/superpowers/api/2026-08-15-p4-agent-workspace-nav-api.md)
 - [P4 策略融合 Book API](docs/superpowers/api/2026-08-15-p4-strategy-book-api.md)
+- [P4 StrategyBook 融合 API](docs/superpowers/api/2026-08-15-p4-strategy-book-fusion-api.md)
 - [P4 LIVE reconcile API](docs/superpowers/api/2026-08-15-p4-live-reconcile-api.md)
 
 **计划（plans，中文优先）**
