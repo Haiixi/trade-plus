@@ -435,11 +435,11 @@ public class StrategyBookService {
                     HttpStatus.BAD_REQUEST,
                     "Exchange connection must be ACTIVE");
         }
-        if (!VENUE_BINANCE.equalsIgnoreCase(connection.getVenue())) {
+        if (!isLiveCryptoVenue(connection.getVenue())) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "LIVE currently supports BINANCE only");
+                    "LIVE currently supports BINANCE or OKX");
         }
         String network =
                 connection.getNetwork() == null ? "" : connection.getNetwork().toUpperCase(Locale.ROOT);
@@ -454,6 +454,14 @@ public class StrategyBookService {
                     HttpStatus.BAD_REQUEST,
                     "LIVE connection network must be TESTNET");
         }
+    }
+
+    private static boolean isLiveCryptoVenue(String venue) {
+        if (venue == null || venue.isBlank()) {
+            return false;
+        }
+        String upper = venue.toUpperCase(Locale.ROOT);
+        return VENUE_BINANCE.equals(upper) || upper.startsWith("OKX");
     }
 
     private static String parseExecutionMode(String raw) {

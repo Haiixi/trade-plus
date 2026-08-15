@@ -457,7 +457,7 @@ def load_connection_secret(
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT c.venue, c.network, s.api_key_enc, s.api_secret_enc
+            SELECT c.venue, c.network, s.api_key_enc, s.api_secret_enc, s.passphrase_enc
             FROM exchange_connections c
             JOIN exchange_secrets s ON s.connection_id = c.id
             WHERE c.id = %s

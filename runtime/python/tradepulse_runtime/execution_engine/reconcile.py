@@ -1,4 +1,4 @@
-"""Reconcile LIVE SUBMITTED orders against Binance Spot REST."""
+"""Reconcile LIVE SUBMITTED orders against Binance / OKX Spot REST."""
 
 from __future__ import annotations
 
@@ -70,13 +70,22 @@ def _reconcile_one(
 
     network = str(secret_row.get("network") or "")
     venue = str(secret_row.get("venue") or "")
-    if network.upper() == "MAINNET" and not live_broker.allow_mainnet():
+    venue_u = venue.upper()
+    needs_mainnet_gate = network.upper() == "MAINNET" and venue_u != "OKX_DEMO"
+    if needs_mainnet_gate and not live_broker.allow_mainnet():
         logger.info("order %s reconcile skip: MAINNET_NOT_ALLOWED", order_id)
         return False
 
     try:
         api_key = secrets_crypto.open(str(secret_row["api_key_enc"]))
         api_secret = secrets_crypto.open(str(secret_row["api_secret_enc"]))
+        passphrase = None
+        if venue_u.startswith("OKX"):
+            enc = secret_row.get("passphrase_enc")
+            if not enc:
+                logger.info("order %s reconcile skip: OKX_PASSPHRASE_MISSING", order_id)
+                return False
+            passphrase = secrets_crypto.open(str(enc))
     except secrets_crypto.CryptoError as ex:
         logger.info("order %s reconcile skip: decrypt failed: %s", order_id, ex)
         return False
@@ -87,6 +96,7 @@ def _reconcile_one(
             network=network,
             api_key=api_key,
             api_secret=api_secret,
+            passphrase=passphrase,
             instrument_id=str(order["instrument_id"]),
             venue_order_id=str(venue_order_id),
             client=client,
@@ -106,5 +116,5 @@ def _reconcile_one(
     if queried.fill is None:
         logger.info("order %s reconcile skip: FILLED without parseable fill", order_id)
         return False
-    apply_live_fill(conn, order, queried.fill)
+    apply_live_fill(conn, order, queried.fill, venue=live_broker.live_order_venue(venue))
     return True

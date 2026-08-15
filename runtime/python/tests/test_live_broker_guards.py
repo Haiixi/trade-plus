@@ -49,33 +49,46 @@ def test_rejects_mainnet_unless_allowed(monkeypatch):
     client.post.assert_not_called()
 
 
-def test_rejects_okx_without_calling_trade_api(monkeypatch):
+def test_okx_mainnet_gate_does_not_touch_network(monkeypatch):
     monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
+    monkeypatch.delenv("TRADEPULSE_ALLOW_MAINNET", raising=False)
     client = MagicMock()
-    with pytest.raises(LiveBrokerError, match="OKX_BROKER_NOT_ENABLED"):
-        _place(venue="OKX", client=client)
+    with pytest.raises(LiveBrokerError, match="MAINNET_NOT_ALLOWED"):
+        _place(
+            venue="OKX",
+            network="MAINNET",
+            passphrase="p",
+            instrument_id="OKX:SPOT:BTC-USDT",
+            client=client,
+        )
     client.request.assert_not_called()
     client.post.assert_not_called()
 
 
-def test_rejects_okx_demo_without_calling_trade_api(monkeypatch):
-    monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
+def test_okx_demo_disabled_does_not_touch_network(monkeypatch):
+    monkeypatch.delenv("TRADEPULSE_LIVE_TRADING", raising=False)
     client = MagicMock()
-    with pytest.raises(LiveBrokerError, match="OKX_BROKER_NOT_ENABLED"):
-        _place(venue="OKX_DEMO", client=client)
+    with pytest.raises(LiveBrokerError, match="LIVE_TRADING_DISABLED"):
+        _place(
+            venue="OKX_DEMO",
+            passphrase="p",
+            instrument_id="OKX:SPOT:BTC-USDT",
+            client=client,
+        )
     client.request.assert_not_called()
     client.post.assert_not_called()
 
 
-def test_query_order_rejects_okx_without_network(monkeypatch):
-    monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
+def test_query_order_okx_disabled_does_not_touch_network(monkeypatch):
+    monkeypatch.delenv("TRADEPULSE_LIVE_TRADING", raising=False)
     client = MagicMock()
-    with pytest.raises(LiveBrokerError, match="OKX_BROKER_NOT_ENABLED"):
+    with pytest.raises(LiveBrokerError, match="LIVE_TRADING_DISABLED"):
         query_order(
             venue="OKX",
             network="TESTNET",
             api_key="k",
             api_secret="s",
+            passphrase="p",
             instrument_id="OKX:SPOT:BTC-USDT",
             venue_order_id="28",
             client=client,

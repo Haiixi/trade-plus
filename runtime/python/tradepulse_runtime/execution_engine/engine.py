@@ -92,7 +92,13 @@ def _process_paper_order(conn: Any, order: dict[str, Any]) -> None:
         raise
 
 
-def apply_live_fill(conn: Any, order: dict[str, Any], fill: live_broker.MarketFill) -> None:
+def apply_live_fill(
+    conn: Any,
+    order: dict[str, Any],
+    fill: live_broker.MarketFill,
+    *,
+    venue: str = "BINANCE",
+) -> None:
     order_id = int(order["id"])
     account_id = int(order["account_id"])
     instrument_id = str(order["instrument_id"])
@@ -141,7 +147,7 @@ def apply_live_fill(conn: Any, order: dict[str, Any], fill: live_broker.MarketFi
         new_state.position.avg_price,
         strategy_id=fill_strategy_id,
         venue_order_id=fill.venue_order_id,
-        venue="BINANCE",
+        venue=venue,
     )
     conn.commit()
     logger.info(
@@ -183,12 +189,14 @@ def process_live_order(conn: Any, order: dict[str, Any]) -> None:
 
         network = str(secret_row.get("network") or "")
         venue = str(secret_row.get("venue") or "")
-        if venue.upper().startswith("OKX"):
-            db.reject_order(conn, order_id, "OKX_BROKER_NOT_ENABLED")
+        venue_u = venue.upper()
+        if venue_u.startswith("OKX") and not secret_row.get("passphrase_enc"):
+            db.reject_order(conn, order_id, "OKX_PASSPHRASE_MISSING")
             conn.commit()
-            logger.info("order %s REJECTED: OKX_BROKER_NOT_ENABLED", order_id)
+            logger.info("order %s REJECTED: OKX_PASSPHRASE_MISSING", order_id)
             return
-        if network.upper() == "MAINNET" and not live_broker.allow_mainnet():
+        needs_mainnet_gate = network.upper() == "MAINNET" and venue_u != "OKX_DEMO"
+        if needs_mainnet_gate and not live_broker.allow_mainnet():
             db.reject_order(conn, order_id, "MAINNET_NOT_ALLOWED")
             conn.commit()
             logger.info("order %s REJECTED: MAINNET_NOT_ALLOWED", order_id)
@@ -203,6 +211,9 @@ def process_live_order(conn: Any, order: dict[str, Any]) -> None:
         try:
             api_key = secrets_crypto.open(str(secret_row["api_key_enc"]))
             api_secret = secrets_crypto.open(str(secret_row["api_secret_enc"]))
+            passphrase = None
+            if venue_u.startswith("OKX"):
+                passphrase = secrets_crypto.open(str(secret_row["passphrase_enc"]))
         except secrets_crypto.CryptoError as ex:
             db.reject_order(conn, order_id, f"decrypt failed: {ex}")
             conn.commit()
@@ -215,6 +226,7 @@ def process_live_order(conn: Any, order: dict[str, Any]) -> None:
                 network=network,
                 api_key=api_key,
                 api_secret=api_secret,
+                passphrase=passphrase,
                 instrument_id=instrument_id,
                 side=side,
                 quantity=qty,
@@ -225,9 +237,10 @@ def process_live_order(conn: Any, order: dict[str, Any]) -> None:
             logger.info("order %s REJECTED: %s", order_id, ex.reason)
             return
 
-        db.set_venue_order_id(conn, order_id, fill.venue_order_id, "BINANCE")
+        order_venue = live_broker.live_order_venue(venue)
+        db.set_venue_order_id(conn, order_id, fill.venue_order_id, order_venue)
         conn.commit()
-        apply_live_fill(conn, order, fill)
+        apply_live_fill(conn, order, fill, venue=order_venue)
     except Exception:
         conn.rollback()
         raise

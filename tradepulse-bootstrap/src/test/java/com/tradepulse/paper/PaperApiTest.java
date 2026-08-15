@@ -19,9 +19,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import com.tradepulse.exchange.okx.OkxVerifyClient;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
@@ -49,6 +51,9 @@ class PaperApiTest {
 
     @Autowired
     private PositionRepository positionRepository;
+
+    @MockitoBean
+    private OkxVerifyClient okxVerifyClient;
 
     @BeforeEach
     void ensureInstrument() {
@@ -285,6 +290,36 @@ class PaperApiTest {
     }
 
     @Test
+    void createOrder_liveWithActiveOkxConnection_returns201() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createCryptoAccount(token);
+        String connectionId = createActiveOkxConnection(token);
+
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"accountPublicId":"%s",
+                                         "instrumentId":"%s",
+                                         "side":"BUY",
+                                         "quantity":"0.001",
+                                         "price":"1",
+                                         "mode":"LIVE",
+                                         "connectionPublicId":"%s"}
+                                        """
+                                                .formatted(
+                                                        accountId,
+                                                        CRYPTO_INSTRUMENT_ID,
+                                                        connectionId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("NEW"))
+                .andExpect(jsonPath("$.mode").value("LIVE"))
+                .andExpect(jsonPath("$.connectionPublicId").value(connectionId));
+    }
+
+    @Test
     void cancelNew_succeeds() throws Exception {
         String token = loginAccessToken();
         String accountId = createAccount(token);
@@ -340,6 +375,31 @@ class PaperApiTest {
                                                 {"venue":"BINANCE","network":"TESTNET","label":"paper-live",
                                                  "permissions":"SPOT_TRADE",
                                                  "apiKey":"tp-test-key-%s","apiSecret":"tp-test-secret"}
+                                                """
+                                                        .formatted(System.nanoTime())))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String publicId = jsonField(created, "publicId");
+        mockMvc.perform(
+                        post("/api/v1/exchange/connections/" + publicId + "/verify")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+        return publicId;
+    }
+
+    private String createActiveOkxConnection(String token) throws Exception {
+        MvcResult created =
+                mockMvc.perform(
+                                post("/api/v1/exchange/connections")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"venue":"OKX_DEMO","network":"TESTNET","label":"paper-okx",
+                                                 "permissions":"SPOT_TRADE",
+                                                 "apiKey":"tp-test-key-%s","apiSecret":"tp-test-secret",
+                                                 "passphrase":"tp-test-pass"}
                                                 """
                                                         .formatted(System.nanoTime())))
                         .andExpect(status().isCreated())

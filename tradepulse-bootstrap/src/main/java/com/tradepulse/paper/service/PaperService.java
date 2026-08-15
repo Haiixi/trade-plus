@@ -223,7 +223,7 @@ public class PaperService {
                         now);
         if (liveConnection != null) {
             order.setConnectionId(liveConnection.getId());
-            order.setVenue(VENUE_BINANCE);
+            order.setVenue(normalizeLiveVenue(liveConnection.getVenue()));
         }
         orderRepository.save(order);
         notifyPublisher.publishOrderCreated(order.getPublicId());
@@ -398,11 +398,11 @@ public class PaperService {
                     HttpStatus.BAD_REQUEST,
                     "Exchange connection must be ACTIVE");
         }
-        if (!VENUE_BINANCE.equalsIgnoreCase(connection.getVenue())) {
+        if (!isLiveCryptoVenue(connection.getVenue())) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "LIVE currently supports BINANCE only");
+                    "LIVE currently supports BINANCE or OKX");
         }
         String network = connection.getNetwork() == null ? "" : connection.getNetwork().toUpperCase(Locale.ROOT);
         if (NETWORK_MAINNET.equals(network) && !allowMainnet) {
@@ -419,6 +419,21 @@ public class PaperService {
                     "LIVE connection network must be TESTNET");
         }
         return connection;
+    }
+
+    private static boolean isLiveCryptoVenue(String venue) {
+        if (venue == null || venue.isBlank()) {
+            return false;
+        }
+        String upper = venue.toUpperCase(Locale.ROOT);
+        return VENUE_BINANCE.equals(upper) || upper.startsWith("OKX");
+    }
+
+    private static String normalizeLiveVenue(String venue) {
+        if (venue != null && venue.toUpperCase(Locale.ROOT).startsWith("OKX")) {
+            return "OKX";
+        }
+        return venue;
     }
 
     private static String normalizeName(String raw) {
