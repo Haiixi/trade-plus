@@ -36,9 +36,10 @@ class AgentApiTest {
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isArray())
-                .andExpect(jsonPath("$.items.length()").value(5))
+                .andExpect(jsonPath("$.items.length()").value(6))
                 .andExpect(jsonPath("$.items[0].name").exists())
-                .andExpect(jsonPath("$.items[0].description").exists());
+                .andExpect(jsonPath("$.items[0].description").exists())
+                .andExpect(jsonPath("$.items[?(@.name=='list_strategy_books')]").exists());
     }
 
     @Test
@@ -59,6 +60,38 @@ class AgentApiTest {
                 .andExpect(jsonPath("$.choices[0].message.role").value("assistant"))
                 .andExpect(jsonPath("$.choices[0].message.content").value(containsString("策略")))
                 .andExpect(jsonPath("$.choices[0].message.content").value(not(containsString("apiSecret"))));
+    }
+
+    @Test
+    void chat_listsStrategyBooks() throws Exception {
+        String token = loginAccessToken();
+        String bookName = "agent-list-books-" + System.nanoTime();
+
+        mockMvc.perform(
+                        post("/api/v1/strategy-books")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"name":"%s","assetClass":"CN_STOCK","fusionPolicy":"PRIORITY"}
+                                        """
+                                                .formatted(bookName)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(
+                        post("/api/v1/agent/chat/completions")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"model":"tradepulse-tools",
+                                         "messages":[{"role":"user","content":"列出我的策略组合"}]}
+                                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.object").value("chat.completion"))
+                .andExpect(jsonPath("$.choices[0].message.role").value("assistant"))
+                .andExpect(jsonPath("$.choices[0].message.content").value(containsString(bookName)))
+                .andExpect(jsonPath("$.choices[0].message.content").value(containsString("策略组合")));
     }
 
     @Test

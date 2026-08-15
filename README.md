@@ -166,6 +166,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 
 - Flyway：`V3__marketdata` / `V4__watchlist` / `V5__indicator_recompute_jobs`
 - 加密：`POST /api/v1/marketdata/sync/crypto`；A 股：`POST /api/v1/marketdata/import/csv` 或 SQL 直灌后 `POST .../indicators/recompute`
+- `POST /api/v1/marketdata/indicators/recompute/{jobId}/cancel` 可取消进行中的指标重算
 - Binance 合约增量：东京采集器每 5 分钟通过 REST 补漏，并用 WebSocket 收盘事件写入 BTC/ETH `5m`；主服务聚合 `15m` 至年线，部署见 [`docs/operations/binance-futures-collector.md`](docs/operations/binance-futures-collector.md)
 - 前端：行情总览 / K 线分析 / 自选；账户页低调 CSV 与指标重算
 - 文档：[设计](docs/superpowers/specs/2026-08-02-p1-marketdata-watchlist-design.md) · [API](docs/superpowers/api/2026-08-03-p1-marketdata-watchlist-api.md) · [计划](docs/superpowers/plans/2026-08-03-p1-marketdata-watchlist.md)
@@ -280,10 +281,10 @@ curl -s http://localhost:8080/api/v1/auth/me \
 
 ### P4 Agent 只读（起步）
 
-- 文档：[设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md) · [API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md) · [工作台入口](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md) · [可选 LLM](docs/superpowers/specs/2026-08-15-p4-agent-llm-design.md) · [LLM API](docs/superpowers/api/2026-08-15-p4-agent-llm-api.md) · [只读 tool-calling](docs/superpowers/specs/2026-08-15-p4-agent-tool-calling-design.md) · [tool-calling API](docs/superpowers/api/2026-08-15-p4-agent-tool-calling-api.md)
-- Java `/api/v1/agent/tools`、`/tools/{name}`、`/chat/completions`（默认关键词路由）；工具复用策略/回测/连接/模拟盘只读查询，响应不含密钥
+- 文档：[设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md) · [API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md) · [工作台入口](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md) · [可选 LLM](docs/superpowers/specs/2026-08-15-p4-agent-llm-design.md) · [LLM API](docs/superpowers/api/2026-08-15-p4-agent-llm-api.md) · [只读 tool-calling](docs/superpowers/specs/2026-08-15-p4-agent-tool-calling-design.md) · [tool-calling API](docs/superpowers/api/2026-08-15-p4-agent-tool-calling-api.md) · [list_strategy_books](docs/superpowers/specs/2026-08-15-p4-agent-list-books-design.md) · [list-books API](docs/superpowers/api/2026-08-15-p4-agent-list-books-api.md)
+- Java `/api/v1/agent/tools`、`/tools/{name}`、`/chat/completions`（默认关键词路由）；工具复用策略/回测/连接/模拟盘/策略组合只读查询，响应不含密钥
 - 可选 OpenAI 兼容 LLM：同时设置 `TRADEPULSE_AGENT_LLM_BASE_URL` + `TRADEPULSE_AGENT_LLM_API_KEY` 后，chat 转发到 `{base}/v1/chat/completions`（模型 `TRADEPULSE_AGENT_LLM_MODEL`，默认 `gpt-4o-mini`）；未配置则仍走关键词路由
-- LLM 启用时首轮挂 5 个只读 `tools`（`list_strategies` / `list_backtests` / `list_connections` / `list_paper_accounts` / `list_orders`）；若模型返回 `tool_calls`，服务端按属主 invoke 后再请求一次最终文本（最多 1 轮，客户端协议不变）
+- LLM 启用时首轮挂 6 个只读 `tools`（`list_strategies` / `list_backtests` / `list_connections` / `list_paper_accounts` / `list_orders` / `list_strategy_books`）；若模型返回 `tool_calls`，服务端按属主 invoke 后再请求一次最终文本（最多 1 轮，客户端协议不变）
 - 前端 `/agent`（侧栏「AI 工作台」）；账户页保留一行入口
 
 ### P4 策略融合 Book（起步）
@@ -354,6 +355,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 Agent 工作台入口设计](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md)（已确认）
 - [P4 Agent 可选 LLM 设计](docs/superpowers/specs/2026-08-15-p4-agent-llm-design.md)（已确认）
 - [P4 Agent 只读 tool-calling 设计](docs/superpowers/specs/2026-08-15-p4-agent-tool-calling-design.md)（已确认）
+- [P4 Agent list_strategy_books 设计](docs/superpowers/specs/2026-08-15-p4-agent-list-books-design.md)（已确认）
 - [P4 策略融合 Book（起步）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-design.md)（已确认）
 - [P4 StrategyBook 融合（PRIORITY）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-fusion-design.md)（已确认）
 - [P4 StrategyBook WEIGHT 融合设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-weight-design.md)（已确认）
@@ -383,6 +385,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 Agent 工作台入口 API](docs/superpowers/api/2026-08-15-p4-agent-workspace-nav-api.md)
 - [P4 Agent 可选 LLM API](docs/superpowers/api/2026-08-15-p4-agent-llm-api.md)
 - [P4 Agent 只读 tool-calling API](docs/superpowers/api/2026-08-15-p4-agent-tool-calling-api.md)
+- [P4 Agent list_strategy_books API](docs/superpowers/api/2026-08-15-p4-agent-list-books-api.md)
 - [P4 策略融合 Book API](docs/superpowers/api/2026-08-15-p4-strategy-book-api.md)
 - [P4 StrategyBook 融合 API](docs/superpowers/api/2026-08-15-p4-strategy-book-fusion-api.md)
 - [P4 StrategyBook WEIGHT 融合 API](docs/superpowers/api/2026-08-15-p4-strategy-book-weight-api.md)

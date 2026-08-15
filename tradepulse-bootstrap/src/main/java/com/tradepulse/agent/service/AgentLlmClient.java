@@ -30,7 +30,7 @@ public class AgentLlmClient {
                     + " Do not execute trades, withdraw funds, or change passwords / 不得声称可下单、撤资或改密。"
                     + " Never request or reveal secrets / 不得索取或泄露密钥。"
                     + " You may only use the provided read-only tools:"
-                    + " list_strategies, list_backtests, list_connections, list_paper_accounts, list_orders."
+                    + " list_strategies, list_backtests, list_connections, list_paper_accounts, list_orders, list_strategy_books."
                     + " These tools are read-only.";
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();

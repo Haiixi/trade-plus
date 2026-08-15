@@ -135,8 +135,8 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
           <span>任务中心</span>
         </NavLink>
         <div className="sidebar-foot">
-          <strong>P1–P3 · 任务中心</strong>
-          <div className="small muted">行情、策略、模拟盘与任务列表已接入。</div>
+          <strong>P1–P4 · 交易与 Agent</strong>
+          <div className="small muted">策略组合、LIVE、AI 工作台与任务中心已接入。</div>
         </div>
       </aside>
 

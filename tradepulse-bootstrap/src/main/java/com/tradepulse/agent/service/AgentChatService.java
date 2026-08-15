@@ -20,6 +20,8 @@ import com.tradepulse.agent.service.AgentLlmClient.LlmToolCall;
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.backtest.dto.response.BacktestJobListResponse;
 import com.tradepulse.backtest.dto.response.BacktestJobResponse;
+import com.tradepulse.book.dto.response.BookDetailResponse;
+import com.tradepulse.book.dto.response.BookListResponse;
 import com.tradepulse.exchange.dto.response.ConnectionListResponse;
 import com.tradepulse.exchange.dto.response.ConnectionResponse;
 import com.tradepulse.paper.dto.response.AccountListResponse;
@@ -39,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class AgentChatService {
 
     private static final String HELP =
-            "可用指令：列出策略 / 回测 / 交易所连接 / 模拟盘账户 / 订单（订单需指定 accountPublicId）。";
+            "可用指令：列出策略 / 策略组合 / 回测 / 交易所连接 / 模拟盘账户 / 订单（订单需指定 accountPublicId）。";
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -182,6 +184,9 @@ public class AgentChatService {
             return null;
         }
         String lower = text.toLowerCase(Locale.ROOT);
+        if (containsAny(text, lower, "策略组合", "融合组合", "book")) {
+            return AgentToolService.LIST_STRATEGY_BOOKS;
+        }
         if (containsAny(text, lower, "策略", "strateg")) {
             return AgentToolService.LIST_STRATEGIES;
         }
@@ -244,8 +249,28 @@ public class AgentChatService {
             case AgentToolService.LIST_CONNECTIONS -> formatConnections((ConnectionListResponse) result);
             case AgentToolService.LIST_PAPER_ACCOUNTS -> formatAccounts((AccountListResponse) result);
             case AgentToolService.LIST_ORDERS -> formatOrders((OrderListResponse) result);
+            case AgentToolService.LIST_STRATEGY_BOOKS -> formatBooks((BookListResponse) result);
             default -> HELP;
         };
+    }
+
+    private static String formatBooks(BookListResponse response) {
+        if (response.items().isEmpty()) {
+            return "暂无策略组合。";
+        }
+        StringBuilder sb = new StringBuilder("共 ").append(response.items().size()).append(" 条策略组合：\n");
+        for (BookDetailResponse item : response.items()) {
+            sb.append("- ")
+                    .append(item.name())
+                    .append(" [")
+                    .append(item.assetClass())
+                    .append("] ")
+                    .append(item.fusionPolicy())
+                    .append(" members=")
+                    .append(item.members() == null ? 0 : item.members().size())
+                    .append('\n');
+        }
+        return sb.toString().trim();
     }
 
     private static String formatStrategies(StrategyListResponse response) {

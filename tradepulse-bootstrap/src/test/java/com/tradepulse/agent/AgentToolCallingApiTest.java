@@ -107,6 +107,7 @@ class AgentToolCallingApiTest {
         assertThat(firstBody).contains("list_connections");
         assertThat(firstBody).contains("list_paper_accounts");
         assertThat(firstBody).contains("list_orders");
+        assertThat(firstBody).contains("list_strategy_books");
         assertThat(firstBody).contains("accountPublicId");
         assertThat(firstBody).contains("read-only");
         assertThat(firstBody).doesNotContain(LLM_API_KEY);
