@@ -8,9 +8,9 @@ spring:
     virtual:
       enabled: true
   datasource:
-    url: jdbc:postgresql://localhost:5432/tradepulse?ssl=false
-    username: tradepulse
-    password: tradepulse
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://117.72.111.152:5432/tradepulse?ssl=false}
+    username: ${SPRING_DATASOURCE_USERNAME:tradepulse}
+    password: ${SPRING_DATASOURCE_PASSWORD:tradepulse}
   jpa:
     hibernate:
       ddl-auto: validate
