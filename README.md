@@ -160,6 +160,20 @@ curl -s http://localhost:8080/api/v1/auth/me \
 
 完整端点见 [Auth API](docs/superpowers/api/2026-08-01-user-auth-api.md)。P1 起前端隐藏注册；后端 `POST /api/v1/auth/register` 仍可用作运维入口。
 
+### 本地 API 冒烟
+
+Java 已启动后，对只读业务接口做登录探测（失败非零退出）：
+
+```bash
+# 默认 BASE_URL=http://localhost:8080，账号为种子用户
+./scripts/smoke-api.sh
+
+# 或指定账号；SMOKE_REGISTER=1 时先 POST /api/v1/auth/register
+BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='secret12' SMOKE_REGISTER=1 ./scripts/smoke-api.sh
+```
+
+环境变量：`BASE_URL`、`SMOKE_EMAIL`、`SMOKE_PASSWORD`、可选 `SMOKE_REGISTER=1`。文档：[设计](docs/superpowers/specs/2026-08-15-ops-smoke-api-design.md) · [API](docs/superpowers/api/2026-08-15-ops-smoke-api-api.md)
+
 **CORS：** 已允许 `http://localhost:5173`（及 `127.0.0.1:5173`），供 `apps/web` 本地联调。
 
 ### 行情（P1）
@@ -372,6 +386,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 LIVE SUBMITTED 对账设计](docs/superpowers/specs/2026-08-15-p4-live-reconcile-design.md)（已确认）
 - [P4 Binance 用户数据流（listenKey）设计](docs/superpowers/specs/2026-08-15-p4-binance-user-stream-design.md)（已确认）
 - [P4 OKX 私有 WS 设计](docs/superpowers/specs/2026-08-15-p4-okx-private-ws-design.md)（已确认）
+- [本地 API 冒烟设计](docs/superpowers/specs/2026-08-15-ops-smoke-api-design.md)（已确认）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
 
@@ -403,6 +418,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 LIVE reconcile API](docs/superpowers/api/2026-08-15-p4-live-reconcile-api.md)
 - [P4 Binance 用户数据流 API](docs/superpowers/api/2026-08-15-p4-binance-user-stream-api.md)
 - [P4 OKX 私有 WS API](docs/superpowers/api/2026-08-15-p4-okx-private-ws-api.md)
+- [本地 API 冒烟 API](docs/superpowers/api/2026-08-15-ops-smoke-api-api.md)
 
 **计划（plans，中文优先）**
 
