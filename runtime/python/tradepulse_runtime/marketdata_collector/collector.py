@@ -40,24 +40,23 @@ class CryptoMarketdataCollector:
         tasks = [
             asyncio.create_task(self.flush_loop(), name="flush"),
             asyncio.create_task(self.status_loop(), name="status"),
+            asyncio.create_task(self.websocket_loop(), name="websocket"),
         ]
         try:
             await self.reconcile_once()
         except Exception as exc:
             self.health.failed(exc)
             logger.exception("initial REST reconciliation failed; WS and retry loops will continue")
-        tasks.extend(
-            [
-                asyncio.create_task(self.reconcile_loop(), name="reconcile"),
-                asyncio.create_task(self.websocket_loop(), name="websocket"),
-            ]
-        )
+        tasks.append(asyncio.create_task(self.reconcile_loop(), name="reconcile"))
         await self.stop_event.wait()
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
     async def reconcile_loop(self) -> None:
+        # Let the initial backfill enqueue and flush before the first scheduled
+        # checkpoint; otherwise a cold start can launch the same large backfill twice.
+        await self._wait(self.config.reconcile_interval_seconds)
         while not self.stop_event.is_set():
             started_at = asyncio.get_running_loop().time()
             try:
