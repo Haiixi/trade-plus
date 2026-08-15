@@ -41,7 +41,7 @@ tradepulse:
     binance-rest-base-url: https://api.binance.com
     okx-rest-base-url: https://www.okx.com
   binance-futures-ingest:
-    secret: ${TRADEPULSE_BINANCE_FUTURES_INGEST_SECRET:}
+    secret: ${TRADEPULSE_CRYPTO_MARKETDATA_INGEST_SECRET:${TRADEPULSE_BINANCE_FUTURES_INGEST_SECRET:}}
     max-clock-skew: 5m
   cn-post-market:
     enabled: false

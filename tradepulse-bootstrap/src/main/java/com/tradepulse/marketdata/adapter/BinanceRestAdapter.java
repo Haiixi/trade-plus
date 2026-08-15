@@ -47,9 +47,12 @@ public class BinanceRestAdapter implements MarketDataAdapter {
             return List.of();
         }
 
+        Instant now = Instant.now();
         List<FetchedCandle> candles = new ArrayList<>(rows.size());
         for (List<Object> row : rows) {
-            candles.add(parseRow(row));
+            if (row.size() >= 7 && !Instant.ofEpochMilli(toLong(row.get(6))).isAfter(now)) {
+                candles.add(parseRow(row));
+            }
         }
         return candles;
     }

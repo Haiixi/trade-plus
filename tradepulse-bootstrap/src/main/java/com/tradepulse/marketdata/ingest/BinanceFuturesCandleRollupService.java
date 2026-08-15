@@ -32,7 +32,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class BinanceFuturesCandleRollupService {
 
-    private static final String VENUE = "BINANCE";
     private static final String SOURCE = "AGGREGATED_5M";
     private static final List<RollupSpec> INTRADAY_CHAIN = List.of(
             new RollupSpec("5m", "15m", Duration.ofMinutes(5)),
@@ -71,25 +70,33 @@ public class BinanceFuturesCandleRollupService {
     private final CandleNotifyPublisher candleNotifyPublisher;
 
     public void rollup(String instrumentId, List<Instant> changedFiveMinuteBars) {
+        rollup(instrumentId, "BINANCE", changedFiveMinuteBars);
+    }
+
+    public void rollup(String instrumentId, String venue, List<Instant> changedFiveMinuteBars) {
         List<Instant> changedSourceBars = changedFiveMinuteBars;
         for (RollupSpec spec : INTRADAY_CHAIN) {
-            changedSourceBars = rollupLevel(instrumentId, spec, changedSourceBars);
+            changedSourceBars = rollupLevel(instrumentId, venue, spec, changedSourceBars);
             if (changedSourceBars.isEmpty()) {
                 return;
             }
         }
 
-        rollupDaily(instrumentId, changedSourceBars);
+        rollupDaily(instrumentId, venue, changedSourceBars);
     }
 
     void rollupDaily(String instrumentId, List<Instant> changedDailyBars) {
+        rollupDaily(instrumentId, "BINANCE", changedDailyBars);
+    }
+
+    void rollupDaily(String instrumentId, String venue, List<Instant> changedDailyBars) {
         for (RollupSpec spec : CALENDAR_ROLLUPS) {
-            rollupLevel(instrumentId, spec, changedDailyBars);
+            rollupLevel(instrumentId, venue, spec, changedDailyBars);
         }
     }
 
     private List<Instant> rollupLevel(
-            String instrumentId, RollupSpec spec, List<Instant> changedSourceBars) {
+            String instrumentId, String venue, RollupSpec spec, List<Instant> changedSourceBars) {
         if (changedSourceBars.isEmpty()) {
             return List.of();
         }
@@ -105,7 +112,7 @@ public class BinanceFuturesCandleRollupService {
                 .orElseThrow();
 
         List<Candle> sourceBars = candleRepository.findRollupSourceBars(
-                instrumentId, VENUE, spec.sourceInterval(), rangeStart, rangeEnd);
+                instrumentId, venue, spec.sourceInterval(), rangeStart, rangeEnd);
         Map<Instant, List<Candle>> barsByBucket = new HashMap<>();
         for (Candle candle : sourceBars) {
             Instant start = bucketStart(candle.getOpenTime(), spec.targetInterval());
@@ -121,7 +128,7 @@ public class BinanceFuturesCandleRollupService {
                 continue;
             }
             AggregatedCandle aggregated = aggregate(bucketBars, bucket);
-            if (upsert(instrumentId, spec.targetInterval(), aggregated)) {
+            if (upsert(instrumentId, venue, spec.targetInterval(), aggregated)) {
                 changedTargets.add(bucket);
                 candleNotifyPublisher.publishAfterCommit(instrumentId, spec.targetInterval(), bucket);
             }
@@ -160,12 +167,12 @@ public class BinanceFuturesCandleRollupService {
                 openTime, first.getOpen(), high, low, last.getClose(), volume, asOf);
     }
 
-    private boolean upsert(String instrumentId, String interval, AggregatedCandle candle) {
+    private boolean upsert(String instrumentId, String venue, String interval, AggregatedCandle candle) {
         Boolean changed = jdbcTemplate.query(
                 UPSERT_SQL,
                 statement -> {
                     statement.setString(1, instrumentId);
-                    statement.setString(2, VENUE);
+                    statement.setString(2, venue);
                     statement.setString(3, interval);
                     statement.setTimestamp(4, Timestamp.from(candle.openTime()));
                     statement.setBigDecimal(5, candle.open());

@@ -91,6 +91,8 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers("/internal/v1/marketdata/binance-futures/**")
                         .permitAll()
+                        .requestMatchers("/internal/v1/marketdata/crypto/**")
+                        .permitAll()
                         .requestMatchers("/ws/marketdata")
                         .permitAll()
                         .requestMatchers("/api/v1/**")

@@ -1,0 +1,11 @@
+[Unit]
+Description=Run TradePulse CN daily marketdata import after market close
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 16:10:00 Asia/Shanghai
+Persistent=true
+RandomizedDelaySec=120
+Unit=tradepulse-cn-marketdata.service
+
+[Install]
+WantedBy=timers.target

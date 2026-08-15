@@ -1,26 +1,77 @@
+x-collector: &collector
+  build:
+    context: ../..
+    dockerfile: deploy/binance-futures-collector/Dockerfile
+  image: tradepulse/crypto-marketdata-collector:local
+  restart: unless-stopped
+  env_file:
+    - ${COLLECTOR_ENV_FILE:-.env}
+  read_only: true
+  tmpfs:
+    - /tmp:size=32m,noexec,nosuid
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  healthcheck:
+    test: ["CMD", "tradepulse-crypto-marketdata-healthcheck"]
+    interval: 1m
+    timeout: 10s
+    retries: 3
+    start_period: 30m
+  logging:
+    driver: json-file
+    options:
+      max-size: 20m
+      max-file: "5"
+
 services:
-  collector:
-    build:
-      context: ../..
-      dockerfile: deploy/binance-futures-collector/Dockerfile
-    image: tradepulse/binance-futures-collector:local
-    restart: unless-stopped
-    env_file:
-      - ${COLLECTOR_ENV_FILE:-.env}
+  binance-swap:
+    <<: *collector
+    environment:
+      CRYPTO_MARKETDATA_VENUE: BINANCE
+      CRYPTO_MARKETDATA_PRODUCT_TYPE: SWAP
+      CRYPTO_MARKETDATA_SYMBOLS: ${BINANCE_SWAP_SYMBOLS:-BTCUSDT,ETHUSDT}
+      COLLECTOR_OUTBOX_PATH: /var/lib/tradepulse-collector/outbox.sqlite3
+      COLLECTOR_HEALTH_PATH: /var/lib/tradepulse-collector/health.json
     volumes:
-      - collector-data:/var/lib/tradepulse-collector
-    read_only: true
-    tmpfs:
-      - /tmp:size=32m,noexec,nosuid
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    logging:
-      driver: json-file
-      options:
-        max-size: 20m
-        max-file: "5"
+      - binance-swap-data:/var/lib/tradepulse-collector
+
+  binance-spot:
+    <<: *collector
+    environment:
+      CRYPTO_MARKETDATA_VENUE: BINANCE
+      CRYPTO_MARKETDATA_PRODUCT_TYPE: SPOT
+      CRYPTO_MARKETDATA_SYMBOLS: ${BINANCE_SPOT_SYMBOLS:-BTCUSDT,ETHUSDT}
+      COLLECTOR_OUTBOX_PATH: /var/lib/tradepulse-collector/outbox.sqlite3
+      COLLECTOR_HEALTH_PATH: /var/lib/tradepulse-collector/health.json
+    volumes:
+      - binance-spot-data:/var/lib/tradepulse-collector
+
+  okx-swap:
+    <<: *collector
+    environment:
+      CRYPTO_MARKETDATA_VENUE: OKX
+      CRYPTO_MARKETDATA_PRODUCT_TYPE: SWAP
+      CRYPTO_MARKETDATA_SYMBOLS: ${OKX_SWAP_SYMBOLS:-BTC-USDT-SWAP,ETH-USDT-SWAP}
+      COLLECTOR_OUTBOX_PATH: /var/lib/tradepulse-collector/outbox.sqlite3
+      COLLECTOR_HEALTH_PATH: /var/lib/tradepulse-collector/health.json
+    volumes:
+      - okx-swap-data:/var/lib/tradepulse-collector
+
+  okx-spot:
+    <<: *collector
+    environment:
+      CRYPTO_MARKETDATA_VENUE: OKX
+      CRYPTO_MARKETDATA_PRODUCT_TYPE: SPOT
+      CRYPTO_MARKETDATA_SYMBOLS: ${OKX_SPOT_SYMBOLS:-BTC-USDT,ETH-USDT}
+      COLLECTOR_OUTBOX_PATH: /var/lib/tradepulse-collector/outbox.sqlite3
+      COLLECTOR_HEALTH_PATH: /var/lib/tradepulse-collector/health.json
+    volumes:
+      - okx-spot-data:/var/lib/tradepulse-collector
 
 volumes:
-  collector-data:
+  binance-swap-data:
+  binance-spot-data:
+  okx-swap-data:
+  okx-spot-data:

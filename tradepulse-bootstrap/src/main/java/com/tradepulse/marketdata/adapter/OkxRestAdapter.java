@@ -43,13 +43,18 @@ public class OkxRestAdapter implements MarketDataAdapter {
                         .retrieve()
                         .body(OkxCandlesResponse.class);
 
-        if (response == null || response.data() == null || response.data().isEmpty()) {
+        if (response == null
+                || !"0".equals(response.code())
+                || response.data() == null
+                || response.data().isEmpty()) {
             return List.of();
         }
 
         List<FetchedCandle> candles = new ArrayList<>(response.data().size());
         for (List<String> row : response.data()) {
-            candles.add(parseRow(row));
+            if (row.size() >= 9 && "1".equals(row.get(8))) {
+                candles.add(parseRow(row));
+            }
         }
         Collections.reverse(candles);
         return candles;

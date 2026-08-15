@@ -17,4 +17,4 @@ USER collector
 
 VOLUME ["/var/lib/tradepulse-collector"]
 
-ENTRYPOINT ["tradepulse-binance-futures-collector"]
+ENTRYPOINT ["tradepulse-crypto-marketdata-collector"]

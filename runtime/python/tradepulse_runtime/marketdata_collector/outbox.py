@@ -144,3 +144,17 @@ class CandleOutbox:
             str(symbol): datetime.fromisoformat(str(open_time).replace("Z", "+00:00"))
             for symbol, open_time in rows
         }
+
+    def oldest_pending_open_times(self) -> dict[str, datetime]:
+        rows = self._connection.execute(
+            """
+            SELECT symbol, MIN(open_time)
+            FROM candle_outbox
+            WHERE status = 'PENDING'
+            GROUP BY symbol
+            """
+        ).fetchall()
+        return {
+            str(symbol): datetime.fromisoformat(str(open_time).replace("Z", "+00:00"))
+            for symbol, open_time in rows
+        }

@@ -10,8 +10,8 @@ from contextlib import suppress
 import logging
 import signal
 
-from .clients import BinanceFuturesRestClient, TradePulseIngestClient
-from .collector import BinanceFuturesCollector
+from .clients import BinanceRestClient, OkxRestClient, TradePulseIngestClient
+from .collector import CryptoMarketdataCollector
 from .config import CollectorConfig
 from .outbox import CandleOutbox
 
@@ -23,12 +23,20 @@ async def async_main() -> None:
         config.ingest_base_url,
         config.ingest_secret,
         config.request_timeout_seconds,
+        config.venue,
+        config.product_type,
         config.ca_file,
     )
-    binance_client = BinanceFuturesRestClient(
-        config.binance_rest_url, config.request_timeout_seconds
+    rest_client = (
+        OkxRestClient(config.rest_url, config.request_timeout_seconds)
+        if config.venue == "OKX"
+        else BinanceRestClient(
+            config.rest_url,
+            config.request_timeout_seconds,
+            config.product_type,
+        )
     )
-    collector = BinanceFuturesCollector(config, outbox, ingest_client, binance_client)
+    collector = CryptoMarketdataCollector(config, outbox, ingest_client, rest_client)
 
     loop = asyncio.get_running_loop()
     for signal_name in (signal.SIGINT, signal.SIGTERM):
@@ -39,7 +47,7 @@ async def async_main() -> None:
         await collector.run()
     finally:
         await ingest_client.close()
-        await binance_client.close()
+        await rest_client.close()
         outbox.close()
 
 
@@ -48,6 +56,7 @@ def main() -> None:
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     asyncio.run(async_main())
 
 

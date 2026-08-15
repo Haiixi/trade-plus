@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 import importlib.util
 from pathlib import Path
 import sys
@@ -19,6 +20,11 @@ def test_normalize_code_supports_all_cn_markets():
     assert MODULE.normalize_code("sh600000") == ("CN:SPOT:600000.SH", "600000.SH")
     assert MODULE.normalize_code("sz000001") == ("CN:SPOT:000001.SZ", "000001.SZ")
     assert MODULE.normalize_code("bj920000") == ("CN:SPOT:920000.BJ", "920000.BJ")
+
+
+def test_business_days_between_excludes_weekends():
+    assert MODULE.business_days_between(date(2026, 8, 7), date(2026, 8, 10)) == 1
+    assert MODULE.business_days_between(date(2026, 8, 10), date(2026, 8, 10)) == 0
 
 
 def test_scan_csv_file_maps_vendor_rows(tmp_path):
@@ -78,3 +84,56 @@ def test_scan_csv_file_repairs_partial_rows_and_skips_rows_without_prices(tmp_pa
     assert result.repaired_count == 2
     assert "\t6.25\t6.25\t6.25\t6.25\t747800\t" in emitted[0]
     assert "\t6.56\t6.56\t6.56\t6.56\t0\t" in emitted[1]
+
+
+def test_scan_csv_file_incremental_filter_and_source(tmp_path):
+    source = tmp_path / "sz000001.csv"
+    source.write_text(
+        "股票代码,股票名称,交易日期,开盘价,最高价,最低价,收盘价,前收盘价,成交量,成交额,流通市值,总市值\n"
+        "sz000001,平安银行,2026-08-04,10,11,9,10.5,10,100,1000,10000,20000\n"
+        "sz000001,平安银行,2026-08-05,10.5,11.5,10,11,10.5,200,2000,10000,20000\n",
+        encoding="gb18030",
+    )
+    emitted: list[str] = []
+
+    result = MODULE.scan_csv_file(
+        source,
+        "2026-08-05T10:30:37Z",
+        emitted.append,
+        from_date=date(2026, 8, 5),
+        source_label="CN_VENDOR_CSV",
+    )
+
+    assert result.candle_count == 1
+    assert result.first_date == "2026-08-05"
+    assert result.last_date == "2026-08-05"
+    assert "\tCN_VENDOR_CSV\t" in emitted[0]
+
+
+def test_scan_csv_file_repairs_high_low_envelope(tmp_path):
+    source = tmp_path / "sh600000.csv"
+    source.write_text(
+        "股票代码,股票名称,交易日期,开盘价,最高价,最低价,收盘价,前收盘价,成交量,成交额,流通市值,总市值\n"
+        "sh600000,浦发银行,2026-08-05,10,9,8,10.5,10,100,1000,10000,20000\n",
+        encoding="gb18030",
+    )
+
+    emitted: list[str] = []
+    result = MODULE.scan_csv_file(
+        source, "2026-08-05T10:30:37Z", emitted.append
+    )
+
+    assert result.repaired_count == 1
+    assert "\t10\t10.5\t8\t10.5\t100\t" in emitted[0]
+
+
+def test_scan_csv_file_rejects_negative_volume(tmp_path):
+    source = tmp_path / "sh600000.csv"
+    source.write_text(
+        "股票代码,股票名称,交易日期,开盘价,最高价,最低价,收盘价,前收盘价,成交量,成交额,流通市值,总市值\n"
+        "sh600000,浦发银行,2026-08-05,10,11,8,10.5,10,-1,1000,10000,20000\n",
+        encoding="gb18030",
+    )
+
+    with pytest.raises(ValueError, match="inconsistent OHLCV"):
+        MODULE.scan_csv_file(source, "2026-08-05T10:30:37Z", lambda _row: None)

@@ -63,6 +63,24 @@ class Candle:
         )
 
     @classmethod
+    def from_okx_row(cls, symbol: str, interval: str, row: list[Any], transport: str) -> "Candle":
+        if len(row) < 9:
+            raise ValueError("OKX kline row has fewer than 9 fields")
+        if str(row[8]) != "1":
+            raise ValueError("OKX kline is not closed")
+        return cls._create(
+            symbol,
+            interval,
+            int(row[0]),
+            row[1],
+            row[2],
+            row[3],
+            row[4],
+            row[5],
+            transport,
+        )
+
+    @classmethod
     def _create(
         cls,
         symbol: str,
@@ -79,9 +97,11 @@ class Candle:
             raise ValueError("Binance futures collector only accepts 5m klines")
         values = tuple(str(value) for value in (open_value, high, low, close, volume))
         try:
-            tuple(Decimal(value) for value in values)
+            decimals = tuple(Decimal(value) for value in values)
         except InvalidOperation as exc:
             raise ValueError("Binance kline contains an invalid decimal") from exc
+        if not all(value.is_finite() for value in decimals):
+            raise ValueError("Binance kline contains a non-finite decimal")
         open_time = datetime.fromtimestamp(open_time_ms / 1000, timezone.utc)
         if open_time.minute % 5 != 0 or open_time.second != 0 or open_time.microsecond != 0:
             raise ValueError("Binance 5m kline is not aligned to a UTC 5-minute boundary")

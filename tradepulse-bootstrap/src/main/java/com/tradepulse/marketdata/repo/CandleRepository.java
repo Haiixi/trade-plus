@@ -50,6 +50,9 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
     Optional<Candle> findFirstByInstrumentIdAndBarIntervalOrderByOpenTimeDesc(
             String instrumentId, String barInterval);
 
+    Optional<Candle> findFirstByInstrumentIdAndVenueAndBarIntervalOrderByOpenTimeDesc(
+            String instrumentId, String venue, String barInterval);
+
     /** Newest-first bars strictly before {@code beforeOpenTime}. */
     List<Candle> findByInstrumentIdAndBarIntervalAndOpenTimeBeforeOrderByOpenTimeDesc(
             String instrumentId, String barInterval, Instant beforeOpenTime, Pageable pageable);

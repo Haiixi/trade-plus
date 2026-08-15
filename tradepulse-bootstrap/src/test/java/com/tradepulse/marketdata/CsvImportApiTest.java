@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,10 +67,12 @@ class CsvImportApiTest {
 
         assertThat(instrumentRepository.findByInstrumentId("CN:SPOT:600519.SH")).isPresent();
         assertThat(instrumentRepository.findByInstrumentId("CN:SPOT:000001.SZ")).isPresent();
-        assertThat(
-                        candleRepository.findByInstrumentIdAndBarIntervalOrderByOpenTimeAsc(
-                                "CN:SPOT:600519.SH", "1d"))
-                .hasSize(1);
+        assertThat(candleRepository.findByInstrumentIdAndVenueAndBarIntervalAndOpenTime(
+                        "CN:SPOT:600519.SH",
+                        "CN",
+                        "1d",
+                        Instant.parse("2026-08-01T00:00:00Z")))
+                .isPresent();
         assertThat(categoryRepository.findByCategoryId("SYS:CN_STOCK:baijiu")).isPresent();
         assertThat(
                         instrumentCategoryRepository.existsByCategoryIdAndInstrumentId(

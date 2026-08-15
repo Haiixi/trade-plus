@@ -1,124 +1,103 @@
-# Binance Futures 增量行情采集
+# 数字货币增量行情采集
 
-## 数据口径
+## 覆盖范围
 
-- Binance USD-M 永续合约公开行情，无需交易所 API Key。
-- API 符号：`BTCUSDT`、`ETHUSDT`。
-- 数据库标的：`BINANCE:SWAP:BTC-USDT`、`BINANCE:SWAP:ETH-USDT`，续接现有历史数据。
-- 基础周期：`5m`；主服务逐级计算并落库 `15m`、`1h`、`4h`、`1d`、`1w`、`1M`、`1y`。
-- 只写完整收盘 K 线。REST 每 5 分钟负责启动、重连和定时补漏；WebSocket 负责实时收盘事件。
-- 周线以 UTC 周一 00:00 开始，日/月/年线均按 UTC 自然周期划分；源 K 线不完整时不会生成错误的聚合 K 线。
+采集器现在按一个实例处理一个 `venue + productType`，默认部署四个实例：
 
-## 链路
+| 实例 | 数据源 | 默认标的 |
+| --- | --- | --- |
+| `binance-swap` | Binance USD-M 永续 | `BTCUSDT,ETHUSDT` |
+| `binance-spot` | Binance 现货 | `BTCUSDT,ETHUSDT` |
+| `okx-swap` | OKX 永续 | `BTC-USDT-SWAP,ETH-USDT-SWAP` |
+| `okx-spot` | OKX 现货 | `BTC-USDT,ETH-USDT` |
 
-```text
-fapi.binance.com / fstream.binance.com
-                    |
-                    v
-             Tokyo collector
-             SQLite outbox
-                    |
-             HMAC signed HTTP
-                    |
-                    v
-  /internal/v1/marketdata/binance-futures/*
-                    |
-                    v
-          PostgreSQL candles + pg_notify
-```
+所有实例采集已收盘的 `5m` K 线。主服务按 venue 写入数据库，并逐级生成 `15m`、`1h`、`4h`、`1d`、`1w`、`1M`、`1y`。
 
-东京节点不持有 PostgreSQL 凭据。推荐两台服务器间使用 WireGuard，主服务的内部接口仅允许 WireGuard 地址或东京出口 IP 访问。
+## 可靠性
+
+- 启动时先做 REST 全量补齐；之后每 5 分钟执行一次 REST 对账。
+- 每次对账会从数据库最新 checkpoint 向前回看 72 小时，修复 WebSocket 断线期间的多根历史缺口，而不是只重试上一根。
+- WebSocket 只接受确认收盘事件；Binance 由 close time 判断，OKX 由 `confirm=1` 判断。
+- SQLite outbox 使用 WAL + `synchronous=FULL`，主服务不可用时数据保存在独立 Docker volume。
+- 主服务使用 HMAC-SHA256 请求签名、时间窗口和 nonce 防重放，数据库使用唯一键幂等 upsert。
+- checkpoint 响应包含最近 72 小时的 `missingBarsIn72h` 和 `lagSeconds`，便于日志和监控判断。
 
 ## 主服务配置
 
-生成至少 32 字节的共享密钥：
+生成共享密钥：
 
 ```bash
 openssl rand -hex 32
 ```
 
-将同一个值分别配置到主服务和东京采集器：
+主服务和采集器设置相同的：
 
-```bash
-export TRADEPULSE_BINANCE_FUTURES_INGEST_SECRET='<generated-secret>'
+```dotenv
+TRADEPULSE_CRYPTO_MARKETDATA_INGEST_SECRET=<generated-secret>
 ```
 
-重启 Java 服务后，内部接口为：
+通用内部接口为：
 
-- `GET /internal/v1/marketdata/binance-futures/checkpoints`
-- `POST /internal/v1/marketdata/binance-futures/candles`
+- `POST /internal/v1/marketdata/crypto/checkpoints`
+- `POST /internal/v1/marketdata/crypto/candles`
 
-每个请求都必须包含以下请求头：
-
-- `X-TradePulse-Timestamp`：Unix 秒。
-- `X-TradePulse-Nonce`：每次请求唯一，五分钟内不可重放。
-- `X-TradePulse-Signature`：小写十六进制 HMAC-SHA256。
-
-签名原文为：
+请求必须带 `X-TradePulse-Timestamp`、`X-TradePulse-Nonce`、`X-TradePulse-Signature`。签名原文为：
 
 ```text
 timestamp + "\n" + nonce + "\n" + HTTP_METHOD + "\n" + request_path + "\n" + sha256(raw_body)
 ```
 
-未配置密钥时接口保持关闭并返回 `401`。
-
-仓库提供了主服务 systemd unit。安装或更新 JAR 后可以这样启用：
-
-```bash
-sudo install -d -m 700 /etc/tradepulse
-sudo install -m 600 /path/to/tradepulse.env /etc/tradepulse/tradepulse.env
-sudo install -m 644 deploy/tradepulse-bootstrap.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now tradepulse-bootstrap.service
-```
-
-主服务状态和日志：
-
-```bash
-systemctl status tradepulse-bootstrap.service
-journalctl -u tradepulse-bootstrap.service -f
-```
+旧的 `/internal/v1/marketdata/binance-futures/*` 接口仍保留，便于已有采集器平滑升级。
 
 ## 东京节点部署
 
 ```bash
 cd deploy/binance-futures-collector
 cp .env.example .env
+# 修改 TRADEPULSE_INGEST_BASE_URL 和共享密钥
+docker compose up -d --build
+docker compose ps
+docker compose logs -f binance-swap
 ```
 
-编辑 `.env`，至少设置：
+四个服务各自有独立 volume，普通升级或重启不得删除：
+
+- `binance-swap-data`
+- `binance-spot-data`
+- `okx-swap-data`
+- `okx-spot-data`
+
+首次部署默认回补 732 天。若网络或交易所限流导致首次回补较慢，容器 healthcheck 有 30 分钟启动宽限期。日常增量由 `RECONCILE_LOOKBACK_HOURS=72` 控制；需要覆盖更长中断时可临时增大该值。
+
+自定义标的：
 
 ```dotenv
-TRADEPULSE_INGEST_BASE_URL=http://<main-wireguard-ip>:8080
-TRADEPULSE_BINANCE_FUTURES_INGEST_SECRET=<same-generated-secret>
+BINANCE_SWAP_SYMBOLS=BTCUSDT,ETHUSDT,SOLUSDT
+BINANCE_SPOT_SYMBOLS=BTCUSDT,ETHUSDT,SOLUSDT
+OKX_SWAP_SYMBOLS=BTC-USDT-SWAP,ETH-USDT-SWAP,SOL-USDT-SWAP
+OKX_SPOT_SYMBOLS=BTC-USDT,ETH-USDT,SOL-USDT
 ```
 
-首次部署默认回补 732 天 `5m` 数据，以形成至少一个完整年线。升级已有 `.env` 时，
-需将 `BINANCE_FUTURES_INTERVAL` 改为 `5m`，并将 `BOOTSTRAP_LOOKBACK_HOURS=168`
-改为 `17568`；后续按数据库 `5m` 检查点增量补漏。
+## 健康检查和故障处理
 
-启动：
+每个实例在 volume 中写入 `health.json`，Docker healthcheck 会检查：
+
+- 最近一次 REST 对账是否在 `HEALTH_MAX_RECONCILE_AGE_SECONDS` 内成功；
+- outbox `dead` 数是否为零；
+- 以当前最新应收盘 K 线为终点，最近 72 小时是否存在缺失；
+- 最新 K 线延迟是否超过 `HEALTH_MAX_RECONCILE_AGE_SECONDS`。
+
+查看状态：
 
 ```bash
-docker compose up -d --build
-docker compose logs -f collector
+docker compose ps
+docker inspect --format '{{json .State.Health}}' binance-swap
+docker compose logs --tail=200 okx-spot
 ```
 
-正常日志应周期性出现：
+`outbox pending` 持续增长时先检查东京到主服务的网络、HMAC 密钥和主服务健康状态。`outbox dead` 大于零表示服务返回不可重试的 4xx，需要查看对应日志；不要直接删除 volume。
 
-```text
-REST reconciled symbol=BTCUSDT ...
-REST reconciled symbol=ETHUSDT ...
-Binance WebSocket connected streams=btcusdt@kline_5m/ethusdt@kline_5m
-ingest acknowledged received=... changed=... unchanged=...
-outbox status pending=0 dead=0
-```
-
-采集器停止或主服务不可用时，未确认 K 线保存在 Docker volume 的 SQLite outbox 中。容器恢复后自动重试；不要在普通重启或升级时删除 `collector-data` volume。
-
-## 验收
-
-在主数据库执行：
+## 数据验收
 
 ```sql
 SELECT instrument_id,
@@ -129,17 +108,12 @@ SELECT instrument_id,
 FROM candles
 WHERE instrument_id IN (
     'BINANCE:SWAP:BTC-USDT',
-    'BINANCE:SWAP:ETH-USDT'
+    'BINANCE:SPOT:BTCUSDT',
+    'OKX:SWAP:BTC-USDT-SWAP',
+    'OKX:SPOT:BTC-USDT'
 )
 GROUP BY instrument_id, interval
-ORDER BY instrument_id;
+ORDER BY instrument_id, interval;
 ```
 
-`5m` 的 `lag` 应小于约 10 分钟；其他周期在对应周期完整收盘后生成。重复重启采集器后，唯一键 `(instrument_id, venue, interval, open_time)` 应保证行数不会重复增长。
-
-## 故障检查
-
-1. `401 Invalid ingest credentials`：两端密钥不一致、时钟偏差超过五分钟，或请求 nonce 被重放。先确认两端 NTP。
-2. `outbox pending` 持续增长：检查东京到主服务的网络、主服务健康状态和内部接口防火墙。
-3. `outbox dead` 大于零：主服务返回了不可重试的 4xx，检查 collector 日志中的响应内容；不要直接删除 volume。
-4. Binance WebSocket 重连：采集器会指数退避，并在下一次 REST reconciliation 自动补洞。
+对账返回的 `missingBarsIn72h` 应为 0。5m 的 `lag` 通常应小于 10 分钟；更高周期必须等完整周期收盘后才会生成。重复重启采集器后，唯一键行数不得重复增长。

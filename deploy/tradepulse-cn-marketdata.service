@@ -1,0 +1,19 @@
+[Unit]
+Description=TradePulse CN daily marketdata Sina fetch and incremental import
+After=network-online.target postgresql.service docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/root/workspace/projects/trade-pulse
+EnvironmentFile=/etc/tradepulse/cn-marketdata.env
+ExecStart=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python \
+  /root/workspace/projects/trade-pulse/runtime/python/scripts/sync_cn_sina_data.py \
+  --data-root ${TRADEPULSE_CN_DATA_ROOT} --current-link ${TRADEPULSE_CN_DATA_DIR} \
+  --lookback-days ${TRADEPULSE_CN_LOOKBACK_DAYS} \
+  --max-source-lag-business-days ${TRADEPULSE_CN_MAX_SOURCE_LAG_BUSINESS_DAYS} \
+  --workers ${TRADEPULSE_CN_FETCH_WORKERS}
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6

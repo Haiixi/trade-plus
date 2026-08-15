@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 import json
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 
@@ -10,10 +11,13 @@ from .models import Candle
 from .signing import signed_headers
 
 
-CHECKPOINTS_PATH = "/internal/v1/marketdata/binance-futures/checkpoints"
-INGEST_PATH = "/internal/v1/marketdata/binance-futures/candles"
+CHECKPOINTS_PATH = "/internal/v1/marketdata/crypto/checkpoints"
+INGEST_PATH = "/internal/v1/marketdata/crypto/candles"
 FIVE_MINUTES_MS = 300_000
 KLINE_PAGE_LIMIT = 499
+OKX_PAGE_LIMIT = 100
+OKX_PAGE_DELAY_SECONDS = 0.3
+OKX_MAX_ATTEMPTS = 6
 
 
 class IngestClientError(RuntimeError):
@@ -28,11 +32,16 @@ class TradePulseIngestClient:
         base_url: str,
         secret: str,
         timeout_seconds: float,
+        venue: str = "BINANCE",
+        product_type: str = "SWAP",
         ca_file: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ):
         self._base_url = base_url.rstrip("/")
         self._secret = secret
+        self._venue = venue
+        self._product_type = product_type
+        self.last_quality: dict[str, dict[str, int]] = {}
         self._client = httpx.AsyncClient(
             timeout=timeout_seconds,
             verify=ca_file or True,
@@ -42,18 +51,37 @@ class TradePulseIngestClient:
     async def close(self) -> None:
         await self._client.aclose()
 
-    async def checkpoints(self) -> dict[str, datetime | None]:
-        response = await self._request("GET", CHECKPOINTS_PATH)
+    async def checkpoints(self, symbols: tuple[str, ...]) -> dict[str, datetime | None]:
+        body = json.dumps(
+            {
+                "venue": self._venue,
+                "productType": self._product_type,
+                "symbols": list(symbols),
+            },
+            separators=(",", ":"),
+        ).encode()
+        response = await self._request("POST", CHECKPOINTS_PATH, body)
         result: dict[str, datetime | None] = {}
         for item in response.json().get("items", []):
             raw_time = item.get("latestOpenTime")
             result[str(item["symbol"])] = (
                 datetime.fromisoformat(raw_time.replace("Z", "+00:00")) if raw_time else None
             )
+            self.last_quality[str(item["symbol"])] = {
+                "missingBarsIn72h": int(item.get("missingBarsIn72h", 0)),
+                "lagSeconds": int(item.get("lagSeconds", -1)),
+            }
         return result
 
     async def ingest(self, candles: list[dict[str, str]]) -> dict[str, Any]:
-        body = json.dumps({"candles": candles}, separators=(",", ":")).encode()
+        body = json.dumps(
+            {
+                "venue": self._venue,
+                "productType": self._product_type,
+                "candles": candles,
+            },
+            separators=(",", ":"),
+        ).encode()
         response = await self._request("POST", INGEST_PATH, body)
         return response.json()
 
@@ -76,14 +104,24 @@ class TradePulseIngestClient:
         )
 
 
-class BinanceFuturesRestClient:
+class CandleRestClient(Protocol):
+    async def close(self) -> None: ...
+
+    async def closed_candles(
+        self, symbol: str, interval: str, start_time: datetime
+    ) -> list[Candle]: ...
+
+
+class BinanceRestClient:
     def __init__(
         self,
         base_url: str,
         timeout_seconds: float,
+        product_type: str = "SWAP",
         transport: httpx.AsyncBaseTransport | None = None,
     ):
         self._base_url = base_url.rstrip("/")
+        self._path = "/fapi/v1/klines" if product_type == "SWAP" else "/api/v3/klines"
         self._client = httpx.AsyncClient(timeout=timeout_seconds, transport=transport)
 
     async def close(self) -> None:
@@ -105,7 +143,7 @@ class BinanceFuturesRestClient:
 
         while cursor_ms <= latest_closed_ms:
             response = await self._client.get(
-                self._base_url + "/fapi/v1/klines",
+                self._base_url + self._path,
                 params={
                     "symbol": symbol,
                     "interval": interval,
@@ -129,3 +167,94 @@ class BinanceFuturesRestClient:
             if len(rows) < KLINE_PAGE_LIMIT:
                 break
         return [candles[key] for key in sorted(candles)]
+
+
+class BinanceFuturesRestClient(BinanceRestClient):
+    def __init__(
+        self,
+        base_url: str,
+        timeout_seconds: float,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ):
+        super().__init__(base_url, timeout_seconds, "SWAP", transport)
+
+
+class OkxRestClient:
+    def __init__(
+        self,
+        base_url: str,
+        timeout_seconds: float,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ):
+        self._base_url = base_url.rstrip("/")
+        self._client = httpx.AsyncClient(timeout=timeout_seconds, transport=transport)
+
+    async def close(self) -> None:
+        await self._client.aclose()
+
+    async def closed_candles(
+        self, symbol: str, interval: str, start_time: datetime
+    ) -> list[Candle]:
+        start_ms = int(start_time.timestamp() * 1000)
+        after_ms: int | None = None
+        candles: dict[int, Candle] = {}
+
+        while True:
+            params: dict[str, str | int] = {
+                "instId": symbol,
+                "bar": interval,
+                "limit": OKX_PAGE_LIMIT,
+            }
+            if after_ms is not None:
+                params["after"] = after_ms
+            payload = await self._history_page(params)
+            rows = payload.get("data") or []
+            if not rows:
+                break
+            oldest_ms = min(int(row[0]) for row in rows)
+            for row in rows:
+                open_time_ms = int(row[0])
+                if open_time_ms >= start_ms and len(row) >= 9 and str(row[8]) == "1":
+                    candles[open_time_ms] = Candle.from_okx_row(symbol, interval, row, "REST")
+            if oldest_ms <= start_ms or len(rows) < OKX_PAGE_LIMIT:
+                break
+            if after_ms is not None and oldest_ms >= after_ms:
+                raise RuntimeError("OKX REST pagination did not advance")
+            after_ms = oldest_ms
+            await asyncio.sleep(OKX_PAGE_DELAY_SECONDS)
+        return [candles[key] for key in sorted(candles)]
+
+    async def _history_page(self, params: dict[str, str | int]) -> dict[str, Any]:
+        retry_delay = 1.0
+        for attempt in range(OKX_MAX_ATTEMPTS):
+            response = await self._client.get(
+                self._base_url + "/api/v5/market/history-candles", params=params
+            )
+            retryable_status = response.status_code in {408, 425, 429} or response.status_code >= 500
+            if retryable_status:
+                if attempt + 1 == OKX_MAX_ATTEMPTS:
+                    response.raise_for_status()
+                await asyncio.sleep(_retry_after_seconds(response, retry_delay))
+                retry_delay = min(retry_delay * 2, 30.0)
+                continue
+            response.raise_for_status()
+            payload = response.json()
+            code = str(payload.get("code"))
+            if code == "0":
+                return payload
+            if code in {"50011", "50040"} and attempt + 1 < OKX_MAX_ATTEMPTS:
+                await asyncio.sleep(retry_delay)
+                retry_delay = min(retry_delay * 2, 30.0)
+                continue
+            raise RuntimeError(f"OKX candles returned code={code}")
+        raise RuntimeError("OKX candles retry attempts exhausted")
+
+
+def _retry_after_seconds(response: httpx.Response, fallback: float) -> float:
+    raw_value = response.headers.get("Retry-After")
+    if raw_value:
+        try:
+            return min(max(float(raw_value), 0.0), 30.0)
+        except ValueError:
+            pass
+    return fallback
