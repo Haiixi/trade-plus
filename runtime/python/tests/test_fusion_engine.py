@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from tradepulse_runtime.fusion_engine.engine import run_once
-from tradepulse_runtime.fusion_engine.policy import pick_priority_winner
+from tradepulse_runtime.fusion_engine.policy import pick_priority_winner, pick_weight_side, weighted_score
 
 BAR_T = datetime(2026, 8, 15, 1, 0, 0, tzinfo=timezone.utc)
 BOOK_PUB = UUID("11111111-2222-3333-4444-555555555555")
@@ -54,11 +54,12 @@ def _book(*, book_id=1, policy="PRIORITY"):
     }
 
 
-def _member(*, book_id=1, strategy_id=10, sort_order=0, instrument_id="BTCUSDT", interval="1h"):
+def _member(*, book_id=1, strategy_id=10, sort_order=0, weight=1, instrument_id="BTCUSDT", interval="1h"):
     return {
         "book_id": book_id,
         "strategy_id": strategy_id,
         "sort_order": sort_order,
+        "weight": weight,
         "instrument_id": instrument_id,
         "interval": interval,
         "strategy_public_id": UUID(int=strategy_id),
@@ -133,7 +134,7 @@ def test_duplicate_bar_time_no_double_insert(monkeypatch):
 
 def test_non_priority_policy_skipped(monkeypatch, caplog):
     store = FakeFusionStore()
-    store.books = [_book(policy="WEIGHT")]
+    store.books = [_book(policy="VOTE")]
     store.members = [
         _member(strategy_id=10, sort_order=0),
         _member(strategy_id=20, sort_order=1),
@@ -149,4 +150,60 @@ def test_non_priority_policy_skipped(monkeypatch, caplog):
 
     assert inserted == 0
     assert store.fusion_rows == []
-    assert any("WEIGHT" in rec.message and "skip" in rec.message.lower() for rec in caplog.records)
+    assert any("VOTE" in rec.message and "skip" in rec.message.lower() for rec in caplog.records)
+
+
+def test_weighted_score_buy_sell_flat():
+    assert weighted_score([_sig(strategy_id=10, side="BUY", sort_order=0) | {"weight": 2}]) == 2
+    assert weighted_score([_sig(strategy_id=10, side="SELL", sort_order=0) | {"weight": 3}]) == -3
+    assert weighted_score([_sig(strategy_id=10, side="FLAT", sort_order=0) | {"weight": 9}]) == 0
+    assert pick_weight_side(2, threshold=0) == "BUY"
+    assert pick_weight_side(-2, threshold=0) == "SELL"
+    assert pick_weight_side(0, threshold=0) is None
+
+
+def test_run_once_weight_same_direction_writes(monkeypatch):
+    store = FakeFusionStore()
+    store.books = [_book(policy="WEIGHT")]
+    store.members = [
+        _member(strategy_id=10, sort_order=0, weight=1),
+        _member(strategy_id=20, sort_order=1, weight=2),
+    ]
+    store.member_signals = [
+        _sig(strategy_id=10, side="BUY", sort_order=0),
+        _sig(strategy_id=20, side="BUY", sort_order=1),
+    ]
+    monkeypatch.setattr("tradepulse_runtime.fusion_engine.engine.db", store)
+
+    inserted = run_once(conn=object())
+
+    assert inserted == 1
+    row = store.fusion_rows[0]
+    assert row["book_id"] == 1
+    assert row["strategy_id"] is None
+    assert row["side"] == "BUY"
+    assert row["instrument_id"] == "BTCUSDT"
+    assert row["bar_time"] == BAR_T
+    assert row["payload"]["source"] == "FUSION"
+    assert row["payload"]["fusionPolicy"] == "WEIGHT"
+    assert row["payload"]["score"] == 3
+    assert row["payload"]["bookPublicId"] == str(BOOK_PUB)
+
+
+def test_run_once_weight_canceling_skips_write(monkeypatch):
+    store = FakeFusionStore()
+    store.books = [_book(policy="WEIGHT")]
+    store.members = [
+        _member(strategy_id=10, sort_order=0, weight=1),
+        _member(strategy_id=20, sort_order=1, weight=1),
+    ]
+    store.member_signals = [
+        _sig(strategy_id=10, side="BUY", sort_order=0),
+        _sig(strategy_id=20, side="SELL", sort_order=1),
+    ]
+    monkeypatch.setattr("tradepulse_runtime.fusion_engine.engine.db", store)
+
+    inserted = run_once(conn=object())
+
+    assert inserted == 0
+    assert store.fusion_rows == []

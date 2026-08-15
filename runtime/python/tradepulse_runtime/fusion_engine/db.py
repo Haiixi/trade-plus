@@ -36,6 +36,7 @@ def list_members(conn: psycopg.Connection, book_id: int) -> list[dict[str, Any]]
                 m.book_id,
                 m.strategy_id,
                 m.sort_order,
+                m.weight,
                 s.instrument_id,
                 s.interval,
                 s.public_id AS strategy_public_id,
