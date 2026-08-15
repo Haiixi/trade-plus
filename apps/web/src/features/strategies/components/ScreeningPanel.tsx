@@ -63,7 +63,7 @@ export function ScreeningPanel({ onPick }: ScreeningPanelProps) {
         <div className="toolbar-group">
           <select
             className="select"
-            style={{ width: 140 }}
+            style={{ width: 'min(140px, 100%)' }}
             value={assetClass}
             onChange={(e) => setAssetClass(e.target.value as AssetClass)}
             aria-label="资产类别"

@@ -140,7 +140,7 @@ export function MarketOverviewPage() {
             />
             <select
               className="select"
-              style={{ width: 180 }}
+              style={{ width: 'min(180px, 100%)' }}
               value={categoryId}
               onChange={(e) => {
                 setCategoryId(e.target.value);

@@ -12,7 +12,7 @@ export function StrategyEditor({
   value,
   onChange,
   readOnly = false,
-  height = '420px',
+  height = 'min(420px, 55dvh)',
 }: StrategyEditorProps) {
   return (
     <div className="strategy-editor-wrap">

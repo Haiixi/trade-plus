@@ -500,7 +500,7 @@ export function PaperPage() {
                       {shortId(selected.publicId)}
                     </div>
                   </div>
-                  <div className="panel-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <div className="panel-actions">
                     <span className="badge">现金 {detail?.cash ?? selected.cash}</span>
                     <button
                       type="button"
@@ -531,7 +531,7 @@ export function PaperPage() {
                       <div className="toolbar-group" style={{ flex: 1 }}>
                         <input
                           className="input"
-                          style={{ minWidth: 180 }}
+                          style={{ flex: '1 1 140px', minWidth: 0, maxWidth: '100%' }}
                           value={renameValue}
                           onChange={(e) => setRenameValue(e.target.value)}
                           maxLength={64}
@@ -853,7 +853,11 @@ export function PaperPage() {
         </div>
 
         {showCreate ? (
-          <div className="modal-backdrop" role="presentation" onClick={() => setShowCreate(false)}>
+          <div
+            className="modal-backdrop is-open"
+            role="presentation"
+            onClick={() => setShowCreate(false)}
+          >
             <div
               className="modal panel"
               role="dialog"

@@ -137,6 +137,8 @@ cd apps/web && npm install && npm run dev
 
 浏览器打开 `http://localhost:5173`。默认 `VITE_API_BASE_URL=http://localhost:8080`（见 `apps/web/.env.development`）。
 
+手机 / 窄屏：≤820px 使用底栏（行情/自选/模拟/任务/账户）+ 汉堡抽屉（含策略、组合、AI）；市场切换保留在顶栏。详见 [手机壳层设计](docs/superpowers/specs/2026-08-15-web-mobile-shell-design.md)。
+
 首期以浏览器验收。Capacitor 配置已占位；原生壳后续：`npm run build && npx cap add ios|android`。
 
 ### 鉴权（P0.5）
@@ -361,6 +363,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P0 工程骨架设计](docs/superpowers/specs/2026-08-01-p0-engineering-skeleton-design.md)（已确认）
 - [C 端用户与鉴权设计](docs/superpowers/specs/2026-08-01-user-auth-design.md)（已确认 / 复审）
 - [Web Shell 设计](docs/superpowers/specs/2026-08-01-web-shell-design.md)（已确认）
+- [Web 手机壳层适配设计](docs/superpowers/specs/2026-08-15-web-mobile-shell-design.md)（已确认）
 - [P1 行情/分类/自选设计](docs/superpowers/specs/2026-08-02-p1-marketdata-watchlist-design.md)（已确认）
 - [P1 指标重算可取消设计](docs/superpowers/specs/2026-08-15-p1-recompute-cancel-design.md)（已确认）
 - [P2 策略/信号设计](docs/superpowers/specs/2026-08-05-p2-strategy-signals-design.md)（已确认）
@@ -393,6 +396,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P0 API](docs/superpowers/api/2026-08-01-p0-engineering-skeleton-api.md)
 - [Auth API](docs/superpowers/api/2026-08-01-user-auth-api.md)
 - [Web Shell API](docs/superpowers/api/2026-08-01-web-shell-api.md)
+- [Web 手机壳层适配 API](docs/superpowers/api/2026-08-15-web-mobile-shell-api.md)
 - [P1 Marketdata/Watchlist API](docs/superpowers/api/2026-08-03-p1-marketdata-watchlist-api.md)
 - [P1 指标重算取消 API](docs/superpowers/api/2026-08-15-p1-recompute-cancel-api.md)
 - [P2 Strategy/Signals API](docs/superpowers/api/2026-08-01-p2-strategy-signals-api.md)

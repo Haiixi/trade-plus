@@ -217,7 +217,7 @@ export function WatchlistsPage() {
               <div className="toolbar-group">
                 <select
                   className="select"
-                  style={{ width: 130 }}
+                  style={{ width: 'min(130px, 100%)' }}
                   value={marketFilter}
                   onChange={(e) => setMarketFilter(e.target.value as MarketFilter)}
                 >

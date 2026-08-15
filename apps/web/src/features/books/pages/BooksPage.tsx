@@ -227,7 +227,7 @@ export function BooksPage() {
               <p className="muted">还没有策略组合。创建一个 Book，并勾选同资产线策略。</p>
             ) : (
               <div className="table-wrap">
-                <table className="table">
+                <table className="data-table table-auto">
                   <thead>
                     <tr>
                       <th>名称</th>
@@ -252,7 +252,7 @@ export function BooksPage() {
                                 .join('、')}
                         </td>
                         <td>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                          <div className="exec-controls">
                             <label className="small" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                               <input
                                 type="checkbox"
