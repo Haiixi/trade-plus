@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,8 +29,12 @@ import com.tradepulse.book.dto.response.BookListResponse;
 import com.tradepulse.book.dto.response.BookMemberResponse;
 import com.tradepulse.book.repo.BookMemberRepository;
 import com.tradepulse.book.repo.BookRepository;
+import com.tradepulse.exchange.domain.Connection;
+import com.tradepulse.exchange.repo.ConnectionRepository;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.support.MoneyFormats;
+import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.web.ApiException;
@@ -43,10 +48,21 @@ public class StrategyBookService {
 
     private static final Set<String> FUSION_POLICIES =
             Set.of("WEIGHT", "PRIORITY", "VOTE", "SAME_DIRECTION_SUM", "CONFLICT_DROP");
+    private static final String MODE_PAPER = "PAPER";
+    private static final String MODE_LIVE = "LIVE";
+    private static final String VENUE_BINANCE = "BINANCE";
+    private static final String NETWORK_TESTNET = "TESTNET";
+    private static final String NETWORK_MAINNET = "MAINNET";
+    private static final String CONNECTION_ACTIVE = "ACTIVE";
 
     private final BookRepository bookRepository;
     private final BookMemberRepository bookMemberRepository;
     private final StrategyRepository strategyRepository;
+    private final AccountRepository accountRepository;
+    private final ConnectionRepository connectionRepository;
+
+    @Value("${tradepulse.exchange.allow-mainnet:false}")
+    private boolean allowMainnet;
 
     @Transactional
     public BookDetailResponse create(AuthUserPrincipal principal, CreateBookRequest request) {
@@ -108,6 +124,7 @@ public class StrategyBookService {
         if (request.fusionPolicy() != null) {
             book.setFusionPolicy(parseFusionPolicy(request.fusionPolicy()));
         }
+        applyExecutionPatch(principal, book, request);
         book.setUpdatedAt(Instant.now());
         return toDetail(book, loadResolvedMembers(book.getId()));
     }
@@ -229,7 +246,7 @@ public class StrategyBookService {
                 .collect(Collectors.toMap(Strategy::getId, Function.identity()));
     }
 
-    private static BookDetailResponse toDetail(Book book, List<ResolvedMember> members) {
+    private BookDetailResponse toDetail(Book book, List<ResolvedMember> members) {
         List<BookMemberResponse> memberResponses =
                 members.stream()
                         .map(
@@ -240,14 +257,217 @@ public class StrategyBookService {
                                                 member.sortOrder(),
                                                 MoneyFormats.toPlain(member.weight())))
                         .toList();
+        UUID accountPublicId =
+                book.getAccountId() == null
+                        ? null
+                        : accountRepository
+                                .findById(book.getAccountId())
+                                .map(Account::getPublicId)
+                                .orElse(null);
+        UUID connectionPublicId =
+                book.getConnectionId() == null
+                        ? null
+                        : connectionRepository
+                                .findById(book.getConnectionId())
+                                .map(Connection::getPublicId)
+                                .orElse(null);
+        String executionMode = book.getExecutionMode() == null ? MODE_PAPER : book.getExecutionMode();
         return new BookDetailResponse(
                 book.getPublicId(),
                 book.getName(),
                 book.getAssetClass(),
                 book.getFusionPolicy(),
                 memberResponses,
+                book.isExecutionEnabled(),
+                accountPublicId,
+                executionMode,
+                connectionPublicId,
                 book.getCreatedAt(),
                 book.getUpdatedAt());
+    }
+
+    private void applyExecutionPatch(
+            AuthUserPrincipal principal, Book book, UpdateBookRequest request) {
+        if (request.accountPublicId() != null) {
+            if (request.accountPublicId().isBlank()) {
+                book.setAccountId(null);
+            } else {
+                book.setAccountId(requireOwnedAccount(principal, book, request.accountPublicId()).getId());
+            }
+        }
+        if (request.executionMode() != null) {
+            book.setExecutionMode(parseExecutionMode(request.executionMode()));
+        }
+        if (request.connectionPublicId() != null) {
+            if (request.connectionPublicId().isBlank()) {
+                book.setConnectionId(null);
+            } else {
+                book.setConnectionId(
+                        requireLiveConnection(principal, book, request.connectionPublicId()).getId());
+            }
+        }
+        if (request.executionEnabled() != null) {
+            book.setExecutionEnabled(request.executionEnabled());
+        }
+        if (MODE_PAPER.equals(book.getExecutionMode()) || !book.isExecutionEnabled()) {
+            if (MODE_PAPER.equals(book.getExecutionMode())) {
+                book.setConnectionId(null);
+            }
+        }
+        validateExecutionState(principal, book);
+    }
+
+    private void validateExecutionState(AuthUserPrincipal principal, Book book) {
+        if (!book.isExecutionEnabled()) {
+            return;
+        }
+        if (book.getAccountId() == null) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "accountPublicId is required when execution is enabled");
+        }
+        Account account =
+                accountRepository
+                        .findById(book.getAccountId())
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.VALIDATION_ERROR,
+                                                HttpStatus.BAD_REQUEST,
+                                                "Account not found or access denied"));
+        if (!account.getUserId().equals(principal.getUserId())) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "Account not found or access denied");
+        }
+        if (!book.getAssetClass().equals(account.getAssetClass())) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "Account assetClass must match book");
+        }
+        if (MODE_LIVE.equals(book.getExecutionMode())) {
+            if (book.getConnectionId() == null) {
+                throw new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.BAD_REQUEST,
+                        "connectionPublicId is required for LIVE mode");
+            }
+            Connection connection =
+                    connectionRepository
+                            .findById(book.getConnectionId())
+                            .orElseThrow(
+                                    () ->
+                                            new ApiException(
+                                                    ErrorCode.VALIDATION_ERROR,
+                                                    HttpStatus.BAD_REQUEST,
+                                                    "Exchange connection not found"));
+            assertLiveConnection(principal, account, connection);
+        }
+    }
+
+    private Account requireOwnedAccount(
+            AuthUserPrincipal principal, Book book, String accountPublicIdRaw) {
+        UUID accountPublicId = parseUuid(accountPublicIdRaw);
+        Account account =
+                accountRepository
+                        .findByPublicIdAndUserId(accountPublicId, principal.getUserId())
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.VALIDATION_ERROR,
+                                                HttpStatus.BAD_REQUEST,
+                                                "Account not found or access denied"));
+        if (!book.getAssetClass().equals(account.getAssetClass())) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "Account assetClass must match book");
+        }
+        return account;
+    }
+
+    private Connection requireLiveConnection(
+            AuthUserPrincipal principal, Book book, String connectionPublicIdRaw) {
+        Account account = null;
+        if (book.getAccountId() != null) {
+            account = accountRepository.findById(book.getAccountId()).orElse(null);
+        }
+        if (account == null) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "accountPublicId is required for LIVE mode");
+        }
+        UUID connectionPublicId = parseUuid(connectionPublicIdRaw);
+        Connection connection =
+                connectionRepository
+                        .findByPublicId(connectionPublicId)
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.VALIDATION_ERROR,
+                                                HttpStatus.BAD_REQUEST,
+                                                "Exchange connection not found"));
+        assertLiveConnection(principal, account, connection);
+        return connection;
+    }
+
+    private void assertLiveConnection(
+            AuthUserPrincipal principal, Account account, Connection connection) {
+        if (!AssetClass.CRYPTO.name().equals(account.getAssetClass())) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "LIVE orders require a CRYPTO account");
+        }
+        if (!connection.getUserId().equals(principal.getUserId())) {
+            throw new ApiException(
+                    ErrorCode.FORBIDDEN,
+                    HttpStatus.FORBIDDEN,
+                    "Exchange connection access denied");
+        }
+        if (!CONNECTION_ACTIVE.equalsIgnoreCase(connection.getStatus())) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "Exchange connection must be ACTIVE");
+        }
+        if (!VENUE_BINANCE.equalsIgnoreCase(connection.getVenue())) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "LIVE currently supports BINANCE only");
+        }
+        String network =
+                connection.getNetwork() == null ? "" : connection.getNetwork().toUpperCase(Locale.ROOT);
+        if (NETWORK_MAINNET.equals(network) && !allowMainnet) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "MAINNET is not allowed");
+        }
+        if (!NETWORK_TESTNET.equals(network)
+                && !(NETWORK_MAINNET.equals(network) && allowMainnet)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "LIVE connection network must be TESTNET");
+        }
+    }
+
+    private static String parseExecutionMode(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return MODE_PAPER;
+        }
+        String mode = raw.trim().toUpperCase(Locale.ROOT);
+        if (!MODE_PAPER.equals(mode) && !MODE_LIVE.equals(mode)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "executionMode must be PAPER or LIVE");
+        }
+        return mode;
     }
 
     private static String requireName(String raw) {

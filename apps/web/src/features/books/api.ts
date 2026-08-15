@@ -1,5 +1,5 @@
 import { apiFetch } from '../../shared/http';
-import type { BookDetail, CreateBookBody, ReplaceMembersBody } from './types';
+import type { BookDetail, CreateBookBody, ReplaceMembersBody, UpdateBookBody } from './types';
 
 export async function fetchBooks(): Promise<BookDetail[]> {
   const res = await apiFetch<{ items: BookDetail[] }>('/api/v1/strategy-books');
@@ -9,6 +9,13 @@ export async function fetchBooks(): Promise<BookDetail[]> {
 export async function createBook(body: CreateBookBody): Promise<BookDetail> {
   return apiFetch('/api/v1/strategy-books', {
     method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateBook(publicId: string, body: UpdateBookBody): Promise<BookDetail> {
+  return apiFetch(`/api/v1/strategy-books/${encodeURIComponent(publicId)}`, {
+    method: 'PATCH',
     body: JSON.stringify(body),
   });
 }

@@ -1,6 +1,7 @@
 package com.tradepulse.book;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -213,6 +214,151 @@ class StrategyBookApiTest {
     }
 
     @Test
+    void create_defaultsExecutionOff() throws Exception {
+        String token = loginAccessToken();
+
+        mockMvc.perform(
+                        post("/api/v1/strategy-books")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"name":"默认执行关","assetClass":"CN_STOCK","fusionPolicy":"PRIORITY"}
+                                        """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.executionEnabled").value(false))
+                .andExpect(jsonPath("$.accountPublicId").value(nullValue()))
+                .andExpect(jsonPath("$.executionMode").value("PAPER"))
+                .andExpect(jsonPath("$.connectionPublicId").value(nullValue()));
+    }
+
+    @Test
+    void patch_enablesPaperExecution_withOwnedAccount() throws Exception {
+        String token = loginAccessToken();
+        String publicId = createBook(token, "CN_STOCK", "PRIORITY");
+        String accountId = createAccount(token, "CN_STOCK");
+
+        mockMvc.perform(
+                        patch("/api/v1/strategy-books/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"executionEnabled":true,"accountPublicId":"%s","executionMode":"PAPER"}
+                                        """
+                                                .formatted(accountId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.executionEnabled").value(true))
+                .andExpect(jsonPath("$.accountPublicId").value(accountId))
+                .andExpect(jsonPath("$.executionMode").value("PAPER"))
+                .andExpect(jsonPath("$.connectionPublicId").value(nullValue()));
+    }
+
+    @Test
+    void patch_enableWithoutAccount_returns400() throws Exception {
+        String token = loginAccessToken();
+        String publicId = createBook(token, "CN_STOCK", "PRIORITY");
+
+        mockMvc.perform(
+                        patch("/api/v1/strategy-books/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"executionEnabled\":true}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void patch_enableWithForeignAccount_returns400() throws Exception {
+        String token = loginAccessToken();
+        String otherToken = registerAccessToken();
+        String publicId = createBook(token, "CN_STOCK", "PRIORITY");
+        String foreignAccount = createAccount(otherToken, "CN_STOCK");
+
+        mockMvc.perform(
+                        patch("/api/v1/strategy-books/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"executionEnabled":true,"accountPublicId":"%s"}
+                                        """
+                                                .formatted(foreignAccount)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void patch_liveWithoutConnection_returns400() throws Exception {
+        String token = loginAccessToken();
+        String publicId = createBook(token, "CRYPTO", "PRIORITY");
+        String accountId = createAccount(token, "CRYPTO");
+
+        mockMvc.perform(
+                        patch("/api/v1/strategy-books/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"executionEnabled":true,"accountPublicId":"%s","executionMode":"LIVE"}
+                                        """
+                                                .formatted(accountId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void patch_liveWithActiveConnection_succeeds() throws Exception {
+        String token = loginAccessToken();
+        String publicId = createBook(token, "CRYPTO", "PRIORITY");
+        String accountId = createAccount(token, "CRYPTO");
+        String connectionId = createActiveBinanceConnection(token);
+
+        mockMvc.perform(
+                        patch("/api/v1/strategy-books/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"executionEnabled":true,"accountPublicId":"%s",
+                                         "executionMode":"LIVE","connectionPublicId":"%s"}
+                                        """
+                                                .formatted(accountId, connectionId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.executionEnabled").value(true))
+                .andExpect(jsonPath("$.executionMode").value("LIVE"))
+                .andExpect(jsonPath("$.accountPublicId").value(accountId))
+                .andExpect(jsonPath("$.connectionPublicId").value(connectionId));
+    }
+
+    @Test
+    void patch_disablesExecution() throws Exception {
+        String token = loginAccessToken();
+        String publicId = createBook(token, "CN_STOCK", "PRIORITY");
+        String accountId = createAccount(token, "CN_STOCK");
+
+        mockMvc.perform(
+                        patch("/api/v1/strategy-books/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"executionEnabled":true,"accountPublicId":"%s"}
+                                        """
+                                                .formatted(accountId)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(
+                        patch("/api/v1/strategy-books/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"executionEnabled\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.executionEnabled").value(false))
+                .andExpect(jsonPath("$.accountPublicId").value(accountId));
+    }
+
+    @Test
     void get_otherUsersBook_returns403() throws Exception {
         String ownerToken = loginAccessToken();
         String otherToken = registerAccessToken();
@@ -235,6 +381,61 @@ class StrategyBookApiTest {
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    private String createBook(String token, String assetClass, String fusionPolicy) throws Exception {
+        MvcResult created =
+                mockMvc.perform(
+                                post("/api/v1/strategy-books")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"name":"book-%s","assetClass":"%s","fusionPolicy":"%s"}
+                                                """
+                                                        .formatted(suffix(), assetClass, fusionPolicy)))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        return jsonField(created, "publicId");
+    }
+
+    private String createAccount(String token, String assetClass) throws Exception {
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/paper/accounts")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"assetClass":"%s","cash":"10000"}
+                                                """
+                                                        .formatted(assetClass)))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        return jsonField(result, "publicId");
+    }
+
+    private String createActiveBinanceConnection(String token) throws Exception {
+        MvcResult created =
+                mockMvc.perform(
+                                post("/api/v1/exchange/connections")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"venue":"BINANCE","network":"TESTNET","label":"book-live",
+                                                 "permissions":"SPOT_TRADE",
+                                                 "apiKey":"tp-test-key-%s","apiSecret":"tp-test-secret"}
+                                                """
+                                                        .formatted(System.nanoTime())))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String publicId = jsonField(created, "publicId");
+        mockMvc.perform(
+                        post("/api/v1/exchange/connections/" + publicId + "/verify")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk());
+        return publicId;
     }
 
     private String createStrategy(String token, String name, String assetClass, String instrumentId)

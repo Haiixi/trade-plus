@@ -262,6 +262,100 @@ def apply_fill(
         )
 
 
+def list_recent_unprocessed_book_signals(
+    conn: psycopg.Connection,
+    *,
+    lookback: str = "1 hour",
+) -> list[dict[str, Any]]:
+    """
+    Recent fusion signals for execution-subscribed books without a matching order.
+
+    Idempotency: UNIQUE ``client_order_id`` = ``sig:{book.public_id}:{bar_time}``.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                s.id,
+                s.strategy_id,
+                s.book_id,
+                s.instrument_id,
+                s.interval,
+                s.side,
+                s.bar_time,
+                s.created_at,
+                b.public_id AS book_public_id
+            FROM signals s
+            JOIN strategy_books b ON b.id = s.book_id
+            WHERE s.book_id IS NOT NULL
+              AND s.strategy_id IS NULL
+              AND b.execution_enabled = TRUE
+              AND s.created_at > NOW() - (%s)::interval
+              AND NOT EXISTS (
+                SELECT 1
+                FROM orders o
+                WHERE o.client_order_id = (
+                    'sig:' || b.public_id::text || ':' ||
+                    to_char(s.bar_time AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                )
+              )
+            ORDER BY s.id
+            """,
+            (lookback,),
+        )
+        return [dict(row) for row in cur.fetchall()]
+
+
+def load_book(conn: psycopg.Connection, book_id: int) -> dict[str, Any] | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                id,
+                public_id,
+                user_id,
+                asset_class,
+                execution_enabled,
+                account_id,
+                execution_mode,
+                connection_id
+            FROM strategy_books
+            WHERE id = %s
+            """,
+            (book_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+
+def load_account(conn: psycopg.Connection, account_id: int) -> dict[str, Any] | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, public_id, user_id, mode, asset_class, currency, cash
+            FROM accounts
+            WHERE id = %s
+            """,
+            (account_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+
+def load_connection(conn: psycopg.Connection, connection_id: int) -> dict[str, Any] | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, public_id, user_id, venue, network, status
+            FROM exchange_connections
+            WHERE id = %s
+            """,
+            (connection_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+
 def list_recent_unprocessed_signals(
     conn: psycopg.Connection,
     *,
@@ -407,7 +501,8 @@ def insert_signal_order(
     side: str,
     quantity: Decimal,
     price: Decimal,
-    strategy_id: int,
+    strategy_id: int | None = None,
+    book_id: int | None = None,
     client_order_id: str,
     mode: str = "PAPER",
     connection_id: int | None = None,
@@ -431,13 +526,14 @@ def insert_signal_order(
                 status,
                 mode,
                 strategy_id,
+                book_id,
                 client_order_id,
                 connection_id,
                 created_at,
                 updated_at
             ) VALUES (
                 %s::uuid, %s, %s, %s, %s, %s,
-                'NEW', %s, %s, %s, %s, NOW(), NOW()
+                'NEW', %s, %s, %s, %s, %s, NOW(), NOW()
             )
             ON CONFLICT (client_order_id) DO NOTHING
             RETURNING id, public_id
@@ -451,6 +547,7 @@ def insert_signal_order(
                 price,
                 mode,
                 strategy_id,
+                book_id,
                 client_order_id,
                 connection_id,
             ),

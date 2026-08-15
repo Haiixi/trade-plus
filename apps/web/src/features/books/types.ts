@@ -14,14 +14,29 @@ export type BookMember = {
   weight: string;
 };
 
+export type ExecutionMode = 'PAPER' | 'LIVE';
+
 export type BookDetail = {
   publicId: string;
   name: string;
   assetClass: AssetClass;
   fusionPolicy: FusionPolicy | string;
   members: BookMember[];
+  executionEnabled: boolean;
+  accountPublicId: string | null;
+  executionMode: ExecutionMode | string;
+  connectionPublicId: string | null;
   createdAt: string;
   updatedAt: string;
+};
+
+export type UpdateBookBody = {
+  name?: string;
+  fusionPolicy?: FusionPolicy;
+  executionEnabled?: boolean;
+  accountPublicId?: string | null;
+  executionMode?: ExecutionMode;
+  connectionPublicId?: string | null;
 };
 
 export type CreateBookBody = {

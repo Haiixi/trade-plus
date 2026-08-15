@@ -23,6 +23,7 @@ GRANT USAGE ON SCHEMA public TO runtime_executor;
 GRANT SELECT ON TABLE instruments, candles TO runtime_executor;
 GRANT SELECT ON TABLE signals, strategies, accounts TO runtime_executor;
 GRANT SELECT ON TABLE strategy_books, strategy_book_members TO runtime_executor;
+-- V17 execution_* / account_id / connection_id are on strategy_books (same GRANT).
 GRANT INSERT ON TABLE signals TO runtime_executor;
 GRANT USAGE, SELECT ON SEQUENCE signals_id_seq TO runtime_executor;
 GRANT SELECT ON TABLE exchange_connections, exchange_secrets TO runtime_executor;

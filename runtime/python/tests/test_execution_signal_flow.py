@@ -6,7 +6,10 @@ from unittest.mock import MagicMock, patch
 from uuid import UUID
 
 from tradepulse_runtime.execution_engine.signal_flow import (
+    BOOK_ORDER_QTY,
     client_order_id,
+    drain_book_signals,
+    handle_book_signal,
     handle_signal,
     iso_z,
     make_client_order_id,
@@ -221,3 +224,83 @@ def test_handle_signal_inserts_live_order(monkeypatch):
         assert kwargs["connection_id"] == 55
         assert kwargs["quantity"] == Decimal("0.001")
         assert kwargs["client_order_id"] == client_order_id(pub, bar)
+
+
+def _book_signal(**overrides):
+    base = {
+        "id": 2,
+        "strategy_id": None,
+        "book_id": 20,
+        "instrument_id": "BTCUSDT",
+        "interval": "1h",
+        "side": "BUY",
+        "bar_time": datetime(2026, 8, 10, 12, 0, 0, tzinfo=timezone.utc),
+    }
+    base.update(overrides)
+    return base
+
+
+def _enabled_book(**overrides):
+    book = {
+        "id": 20,
+        "public_id": UUID("dddddddd-dddd-dddd-dddd-dddddddddddd"),
+        "user_id": 7,
+        "asset_class": "CRYPTO",
+        "execution_enabled": True,
+        "account_id": 99,
+        "execution_mode": "PAPER",
+        "connection_id": None,
+    }
+    book.update(overrides)
+    return book
+
+
+def test_handle_book_signal_inserts_paper_order():
+    conn = MagicMock()
+    book_pub = UUID("dddddddd-dddd-dddd-dddd-dddddddddddd")
+    bar = datetime(2026, 8, 10, 12, 0, 0, tzinfo=timezone.utc)
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        mock_db.load_book.return_value = _enabled_book(public_id=book_pub)
+        mock_db.load_account.return_value = {
+            "id": 99,
+            "public_id": UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+            "user_id": 7,
+            "mode": "PAPER",
+            "asset_class": "CRYPTO",
+        }
+        mock_db.load_candle_close.return_value = Decimal("42000")
+        mock_db.insert_signal_order.return_value = True
+
+        handle_book_signal(conn, _book_signal(bar_time=bar))
+
+        mock_db.insert_signal_order.assert_called_once()
+        kwargs = mock_db.insert_signal_order.call_args.kwargs
+        assert kwargs["account_id"] == 99
+        assert kwargs["side"] == "BUY"
+        assert kwargs["quantity"] == BOOK_ORDER_QTY
+        assert kwargs["price"] == Decimal("42000")
+        assert kwargs["strategy_id"] is None
+        assert kwargs["book_id"] == 20
+        assert kwargs["client_order_id"] == client_order_id(book_pub, bar)
+        assert kwargs["mode"] == "PAPER"
+        assert kwargs["connection_id"] is None
+
+
+def test_handle_book_signal_skips_when_disabled():
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        mock_db.load_book.return_value = _enabled_book(execution_enabled=False)
+        handle_book_signal(conn, _book_signal())
+        mock_db.insert_signal_order.assert_not_called()
+
+
+def test_drain_book_signals_handles_pending():
+    conn = MagicMock()
+    pending = [_book_signal()]
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        mock_db.list_recent_unprocessed_book_signals.return_value = pending
+        with patch(
+            "tradepulse_runtime.execution_engine.signal_flow.handle_book_signal"
+        ) as mock_handle:
+            assert drain_book_signals(conn) == 1
+            mock_handle.assert_called_once_with(conn, pending[0])

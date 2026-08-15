@@ -40,6 +40,18 @@ public class Book {
     @Column(name = "fusion_policy", nullable = false, length = 32)
     private String fusionPolicy;
 
+    @Column(name = "execution_enabled", nullable = false)
+    private boolean executionEnabled;
+
+    @Column(name = "account_id")
+    private Long accountId;
+
+    @Column(name = "execution_mode", nullable = false, length = 16)
+    private String executionMode = "PAPER";
+
+    @Column(name = "connection_id")
+    private Long connectionId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -59,6 +71,8 @@ public class Book {
         this.name = name;
         this.assetClass = assetClass;
         this.fusionPolicy = fusionPolicy;
+        this.executionEnabled = false;
+        this.executionMode = "PAPER";
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }

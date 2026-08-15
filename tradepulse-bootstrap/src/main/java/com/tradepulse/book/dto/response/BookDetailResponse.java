@@ -10,5 +10,9 @@ public record BookDetailResponse(
         String assetClass,
         String fusionPolicy,
         List<BookMemberResponse> members,
+        boolean executionEnabled,
+        UUID accountPublicId,
+        String executionMode,
+        UUID connectionPublicId,
         Instant createdAt,
         Instant updatedAt) {}

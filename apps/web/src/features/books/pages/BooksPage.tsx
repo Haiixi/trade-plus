@@ -3,8 +3,12 @@ import { ApiError } from '../../../shared/http';
 import { fetchStrategies } from '../../strategies/api';
 import type { StrategySummary } from '../../strategies/types';
 import { AppShell } from '../../shell/AppShell';
-import { createBook, deleteBook, fetchBooks, replaceBookMembers } from '../api';
-import type { AssetClass, BookDetail, FusionPolicy } from '../types';
+import { fetchConnections } from '../../exchange/api';
+import type { Connection } from '../../exchange/types';
+import { fetchAccounts } from '../../paper/api';
+import type { AccountSummary } from '../../paper/types';
+import { createBook, deleteBook, fetchBooks, replaceBookMembers, updateBook } from '../api';
+import type { AssetClass, BookDetail, ExecutionMode, FusionPolicy } from '../types';
 
 const POLICIES: { value: FusionPolicy; label: string }[] = [
   { value: 'PRIORITY', label: 'PRIORITY（优先级）' },
@@ -17,6 +21,8 @@ const POLICIES: { value: FusionPolicy; label: string }[] = [
 export function BooksPage() {
   const [books, setBooks] = useState<BookDetail[]>([]);
   const [strategies, setStrategies] = useState<StrategySummary[]>([]);
+  const [accounts, setAccounts] = useState<AccountSummary[]>([]);
+  const [connections, setConnections] = useState<Connection[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -32,9 +38,16 @@ export function BooksPage() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [bookList, strategyList] = await Promise.all([fetchBooks(), fetchStrategies()]);
+      const [bookList, strategyList, accountList, connectionList] = await Promise.all([
+        fetchBooks(),
+        fetchStrategies(),
+        fetchAccounts(),
+        fetchConnections(),
+      ]);
       setBooks(bookList);
       setStrategies(strategyList);
+      setAccounts(accountList);
+      setConnections(connectionList);
     } catch (err) {
       if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
       else setError('加载策略组合失败');
@@ -120,6 +133,45 @@ export function BooksPage() {
     setEditSelected(book.members.map((m) => m.strategyPublicId));
   }
 
+  async function onPatchExecution(
+    book: BookDetail,
+    patch: {
+      executionEnabled?: boolean;
+      accountPublicId?: string;
+      executionMode?: ExecutionMode;
+      connectionPublicId?: string;
+    },
+  ) {
+    setPending(true);
+    setError(null);
+    try {
+      const nextEnabled = patch.executionEnabled ?? book.executionEnabled;
+      const nextAccount = patch.accountPublicId ?? book.accountPublicId ?? '';
+      const nextMode = patch.executionMode ?? (book.executionMode === 'LIVE' ? 'LIVE' : 'PAPER');
+      const nextConnection = patch.connectionPublicId ?? book.connectionPublicId ?? '';
+      if (nextEnabled && !nextAccount) {
+        setError('开启执行须选择账户');
+        return;
+      }
+      if (nextEnabled && nextMode === 'LIVE' && !nextConnection) {
+        setError('LIVE 须选择 ACTIVE 交易所连接');
+        return;
+      }
+      await updateBook(book.publicId, {
+        executionEnabled: nextEnabled,
+        accountPublicId: nextAccount || undefined,
+        executionMode: nextMode,
+        ...(nextMode === 'LIVE' ? { connectionPublicId: nextConnection } : {}),
+      });
+      await load();
+    } catch (err) {
+      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      else setError('更新执行订阅失败');
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function onSaveMembers(e: FormEvent) {
     e.preventDefault();
     if (!editingBook) return;
@@ -151,7 +203,7 @@ export function BooksPage() {
             <div className="eyebrow">研究</div>
             <h1 className="page-title">策略组合</h1>
             <p className="page-subtitle">
-              同资产线多策略编组与融合策略。本页只做 CRUD，不跑融合引擎。
+              同资产线多策略编组与融合。勾选执行后，PRIORITY 融合信号会在绑定账户下 NEW 单。
             </p>
           </div>
           <div className="page-actions">
@@ -182,6 +234,7 @@ export function BooksPage() {
                       <th>资产</th>
                       <th>融合策略</th>
                       <th>成员</th>
+                      <th>执行</th>
                       <th />
                     </tr>
                   </thead>
@@ -197,6 +250,73 @@ export function BooksPage() {
                             : book.members
                                 .map((m) => m.name || m.strategyPublicId.slice(0, 8))
                                 .join('、')}
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                            <label className="small" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                              <input
+                                type="checkbox"
+                                checked={book.executionEnabled}
+                                disabled={pending}
+                                onChange={(e) =>
+                                  void onPatchExecution(book, { executionEnabled: e.target.checked })
+                                }
+                              />
+                              开
+                            </label>
+                            <select
+                              className="select"
+                              aria-label="执行账户"
+                              disabled={pending}
+                              value={book.accountPublicId ?? ''}
+                              onChange={(e) =>
+                                void onPatchExecution(book, { accountPublicId: e.target.value })
+                              }
+                            >
+                              <option value="">账户</option>
+                              {accounts
+                                .filter((a) => a.assetClass === book.assetClass)
+                                .map((a) => (
+                                  <option key={a.publicId} value={a.publicId}>
+                                    {a.name || a.publicId.slice(0, 8)}
+                                  </option>
+                                ))}
+                            </select>
+                            <select
+                              className="select"
+                              aria-label="执行模式"
+                              disabled={pending}
+                              value={book.executionMode === 'LIVE' ? 'LIVE' : 'PAPER'}
+                              onChange={(e) =>
+                                void onPatchExecution(book, {
+                                  executionMode: e.target.value as ExecutionMode,
+                                })
+                              }
+                            >
+                              <option value="PAPER">PAPER</option>
+                              <option value="LIVE">LIVE</option>
+                            </select>
+                            {book.executionMode === 'LIVE' ? (
+                              <select
+                                className="select"
+                                aria-label="交易所连接"
+                                disabled={pending}
+                                value={book.connectionPublicId ?? ''}
+                                onChange={(e) =>
+                                  void onPatchExecution(book, { connectionPublicId: e.target.value })
+                                }
+                              >
+                                <option value="">连接</option>
+                                {connections
+                                  .filter((c) => c.status === 'ACTIVE')
+                                  .map((c) => (
+                                    <option key={c.publicId} value={c.publicId}>
+                                      {c.label || c.publicId.slice(0, 8)}
+                                    </option>
+                                  ))}
+                              </select>
+                            ) : null}
+                          </div>
                         </td>
                         <td>
                           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>

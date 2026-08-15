@@ -12,7 +12,7 @@ import time
 from tradepulse_runtime.execution_engine import db
 from tradepulse_runtime.execution_engine.engine import process_order
 from tradepulse_runtime.execution_engine.reconcile import reconcile_submitted_live_orders
-from tradepulse_runtime.execution_engine.signal_flow import drain_signals
+from tradepulse_runtime.execution_engine.signal_flow import drain_book_signals, drain_signals
 
 logging.basicConfig(
     level=os.environ.get("LOG_LEVEL", "INFO"),
@@ -59,6 +59,14 @@ def main() -> None:
                         logger.info("drained %s recent signal(s)", n)
                 except Exception:  # noqa: BLE001
                     logger.exception("drain_signals failed")
+                    conn.rollback()
+
+                try:
+                    n = drain_book_signals(conn)
+                    if n:
+                        logger.info("drained %s recent book signal(s)", n)
+                except Exception:  # noqa: BLE001
+                    logger.exception("drain_book_signals failed")
                     conn.rollback()
 
                 order = db.claim_one(conn, runner_id)

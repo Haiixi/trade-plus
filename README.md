@@ -282,7 +282,15 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - 文档：[设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-fusion-design.md) · [API](docs/superpowers/api/2026-08-15-p4-strategy-book-fusion-api.md)
 - Flyway **V16** 为 `signals.book_id` 补 `strategy_books` FK（列与 `uq_signals_book` 已在 V7：`bar_time` 而非 `bar_ts`；XOR `strategy_id`）
 - `fusion_engine` 仅实现 `PRIORITY`（`sort_order` 最小的非 FLAT 成员胜出）；`WEIGHT`/`VOTE`/… 跳过并打日志
-- 融合行：`book_id` 有值、`strategy_id` NULL（兼容 `drain_signals` 只消费策略信号）；胜出成员写入 payload。不自动订阅 LIVE
+- 融合行：`book_id` 有值、`strategy_id` NULL（`drain_signals` 仍只消费策略信号）；胜出成员写入 payload。执行订阅见下一节
+
+### P4 Book 执行订阅（融合信号下单）
+
+- 文档：[设计](docs/superpowers/specs/2026-08-15-p4-book-execution-design.md) · [API](docs/superpowers/api/2026-08-15-p4-book-execution-api.md)
+- Flyway **V17** `strategy_books.execution_enabled` / `account_id` / `execution_mode` / `connection_id`
+- PATCH `/api/v1/strategy-books/{publicId}` 开关执行并绑定本人账户；LIVE 须 ACTIVE 连接（规则对齐纸/实下单）
+- `drain_book_signals`：认领已订阅 Book 的融合信号，按 Book 模式在绑定账户插入 NEW 单（`client_order_id=sig:{bookPublicId}:{barTime}` 幂等）
+- 前端 `/books` 行内：执行开关、账户、PAPER|LIVE（LIVE 另选连接）
 
 ### P4 LIVE SUBMITTED 对账（起步）
 
@@ -313,6 +321,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 Agent 工作台入口设计](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md)（已确认）
 - [P4 策略融合 Book（起步）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-design.md)（已确认）
 - [P4 StrategyBook 融合（PRIORITY）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-fusion-design.md)（已确认）
+- [P4 Book 执行订阅设计](docs/superpowers/specs/2026-08-15-p4-book-execution-design.md)（已确认）
 - [P4 LIVE SUBMITTED 对账设计](docs/superpowers/specs/2026-08-15-p4-live-reconcile-design.md)（已确认）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
@@ -332,6 +341,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 Agent 工作台入口 API](docs/superpowers/api/2026-08-15-p4-agent-workspace-nav-api.md)
 - [P4 策略融合 Book API](docs/superpowers/api/2026-08-15-p4-strategy-book-api.md)
 - [P4 StrategyBook 融合 API](docs/superpowers/api/2026-08-15-p4-strategy-book-fusion-api.md)
+- [P4 Book 执行订阅 API](docs/superpowers/api/2026-08-15-p4-book-execution-api.md)
 - [P4 LIVE reconcile API](docs/superpowers/api/2026-08-15-p4-live-reconcile-api.md)
 
 **计划（plans，中文优先）**

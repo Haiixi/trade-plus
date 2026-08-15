@@ -14,6 +14,8 @@ from tradepulse_runtime.execution_engine import db
 
 logger = logging.getLogger(__name__)
 
+BOOK_ORDER_QTY = Decimal("1")
+
 
 def iso_z(bar_time: datetime) -> str:
     """UTC ISO-8601 with ``Z``, second precision (fits orders.client_order_id VARCHAR(64))."""
@@ -94,11 +96,7 @@ def handle_signal(conn: Any, signal_row: dict[str, Any]) -> None:
         logger.info("skip signal id=%s: execution mode OFF", signal_row.get("id"))
         return
     if mode == "LIVE":
-        live_on = os.environ.get("TRADEPULSE_LIVE_TRADING", "").strip() in (
-            "1",
-            "true",
-            "TRUE",
-        )
+        live_on = _live_trading_enabled()
         if not live_on:
             logger.info(
                 "skip signal id=%s: LIVE mode gated (set TRADEPULSE_LIVE_TRADING=1)",
@@ -243,6 +241,178 @@ def handle_signal(conn: Any, signal_row: dict[str, Any]) -> None:
             signal_row.get("id"),
             coid,
         )
+
+
+def handle_book_signal(conn: Any, signal_row: dict[str, Any]) -> None:
+    """
+    Build a NEW PAPER/LIVE order from a fusion (book) signal, or skip.
+
+    Idempotent via ``client_order_id`` UNIQUE + ON CONFLICT DO NOTHING.
+    """
+    book_id = signal_row.get("book_id")
+    if book_id is None:
+        logger.info("skip book signal id=%s: no book_id", signal_row.get("id"))
+        return
+
+    book = db.load_book(conn, int(book_id))
+    if book is None:
+        logger.info("skip book signal id=%s: book %s not found", signal_row.get("id"), book_id)
+        return
+    if not book.get("execution_enabled"):
+        logger.info("skip book signal id=%s: execution_enabled=false", signal_row.get("id"))
+        return
+
+    account_id = book.get("account_id")
+    if account_id is None:
+        logger.info("skip book signal id=%s: book has no account_id", signal_row.get("id"))
+        return
+
+    mode = str(book.get("execution_mode") or "PAPER").upper()
+    if mode == "LIVE":
+        if not _live_trading_enabled():
+            logger.info(
+                "skip book signal id=%s: LIVE mode gated (set TRADEPULSE_LIVE_TRADING=1)",
+                signal_row.get("id"),
+            )
+            return
+    elif mode != "PAPER":
+        logger.info("skip book signal id=%s: unsupported mode=%s", signal_row.get("id"), mode)
+        return
+
+    account = db.load_account(conn, int(account_id))
+    if account is None:
+        logger.info(
+            "skip book signal id=%s: account %s not found",
+            signal_row.get("id"),
+            account_id,
+        )
+        return
+    if int(account["user_id"]) != int(book["user_id"]):
+        logger.info(
+            "skip book signal id=%s: account owner mismatch book_user=%s account_user=%s",
+            signal_row.get("id"),
+            book["user_id"],
+            account["user_id"],
+        )
+        return
+    if str(account["asset_class"]) != str(book["asset_class"]):
+        logger.info(
+            "skip book signal id=%s: assetClass mismatch book=%s account=%s",
+            signal_row.get("id"),
+            book["asset_class"],
+            account["asset_class"],
+        )
+        return
+    if mode == "LIVE":
+        if str(account.get("asset_class", "")).upper() != "CRYPTO":
+            logger.info(
+                "skip book signal id=%s: LIVE requires CRYPTO account (got %s)",
+                signal_row.get("id"),
+                account.get("asset_class"),
+            )
+            return
+    elif str(account.get("mode", "")).upper() != "PAPER":
+        logger.info(
+            "skip book signal id=%s: account mode=%s (need PAPER)",
+            signal_row.get("id"),
+            account.get("mode"),
+        )
+        return
+
+    connection_id = None
+    if mode == "LIVE":
+        raw_connection_id = book.get("connection_id")
+        if raw_connection_id is None:
+            logger.info("skip book signal id=%s: LIVE missing connection_id", signal_row.get("id"))
+            return
+        connection = db.load_connection(conn, int(raw_connection_id))
+        if connection is None:
+            logger.info(
+                "skip book signal id=%s: connection %s not found",
+                signal_row.get("id"),
+                raw_connection_id,
+            )
+            return
+        if int(connection["user_id"]) != int(book["user_id"]):
+            logger.info("skip book signal id=%s: connection owner mismatch", signal_row.get("id"))
+            return
+        if str(connection.get("status", "")).upper() != "ACTIVE":
+            logger.info(
+                "skip book signal id=%s: connection status=%s (need ACTIVE)",
+                signal_row.get("id"),
+                connection.get("status"),
+            )
+            return
+        connection_id = int(connection["id"])
+
+    instrument_id = str(signal_row["instrument_id"])
+    interval = str(signal_row["interval"])
+    bar_time = signal_row["bar_time"]
+    if not isinstance(bar_time, datetime):
+        logger.info("skip book signal id=%s: bad bar_time=%r", signal_row.get("id"), bar_time)
+        return
+
+    close = db.load_candle_close(conn, instrument_id, interval, bar_time)
+    if close is None:
+        logger.info(
+            "skip book signal id=%s: missing candle close %s %s %s",
+            signal_row.get("id"),
+            instrument_id,
+            interval,
+            iso_z(bar_time),
+        )
+        return
+
+    side = str(signal_row["side"]).upper()
+    if side not in ("BUY", "SELL"):
+        logger.info("skip book signal id=%s: unsupported side=%s", signal_row.get("id"), side)
+        return
+
+    coid = make_client_order_id(book["public_id"], bar_time)
+    inserted = db.insert_signal_order(
+        conn,
+        account_id=int(account["id"]),
+        instrument_id=instrument_id,
+        side=side,
+        quantity=BOOK_ORDER_QTY,
+        price=close,
+        strategy_id=None,
+        book_id=int(book_id),
+        client_order_id=coid,
+        mode=mode,
+        connection_id=connection_id,
+    )
+    if inserted:
+        logger.info(
+            "book signal id=%s → order NEW %s client_order_id=%s qty=%s price=%s",
+            signal_row.get("id"),
+            mode,
+            coid,
+            BOOK_ORDER_QTY,
+            close,
+        )
+    else:
+        logger.debug(
+            "book signal id=%s: order already exists client_order_id=%s",
+            signal_row.get("id"),
+            coid,
+        )
+
+
+def drain_book_signals(conn: Any, *, lookback: str = "1 hour") -> int:
+    """Sweep recent fusion signals for subscribed books; return handled count."""
+    pending = db.list_recent_unprocessed_book_signals(conn, lookback=lookback)
+    for sig in pending:
+        try:
+            handle_book_signal(conn, sig)
+        except Exception:  # noqa: BLE001
+            logger.exception("handle_book_signal failed for signal id=%s", sig.get("id"))
+            conn.rollback()
+    return len(pending)
+
+
+def _live_trading_enabled() -> bool:
+    return os.environ.get("TRADEPULSE_LIVE_TRADING", "").strip() in ("1", "true", "TRUE")
 
 
 def drain_signals(conn: Any, *, lookback: str = "1 hour") -> int:
