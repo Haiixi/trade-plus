@@ -92,15 +92,74 @@ def _process_paper_order(conn: Any, order: dict[str, Any]) -> None:
         raise
 
 
-def process_live_order(conn: Any, order: dict[str, Any]) -> None:
+def apply_live_fill(conn: Any, order: dict[str, Any], fill: live_broker.MarketFill) -> None:
     order_id = int(order["id"])
     account_id = int(order["account_id"])
     instrument_id = str(order["instrument_id"])
     side = str(order["side"]).upper()
-    qty = Decimal(str(order["quantity"]))
     asset_class = str(
         order.get("instrument_asset_class") or order.get("account_asset_class") or "CRYPTO"
     )
+    cash, pos_qty, pos_avg = db.load_account_position(conn, account_id, instrument_id)
+    new_state, reason = _match_side(
+        side, cash, pos_qty, pos_avg, fill.fill_qty, fill.fill_price, asset_class
+    )
+    if reason or new_state is None:
+        logger.warning(
+            "order %s live fill bookkeeping warning: %s; applying exchange fill anyway",
+            order_id,
+            reason,
+        )
+        if side == "BUY":
+            cost = fill.fill_qty * fill.fill_price
+            new_cash = cash - cost
+            if pos_qty > 0:
+                new_qty = pos_qty + fill.fill_qty
+                new_avg = (pos_qty * pos_avg + fill.fill_qty * fill.fill_price) / new_qty
+            else:
+                new_qty = fill.fill_qty
+                new_avg = fill.fill_price
+        else:
+            new_cash = cash + fill.fill_qty * fill.fill_price
+            new_qty = pos_qty - fill.fill_qty
+            new_avg = pos_avg if new_qty > 0 else Decimal("0")
+        new_state = matching.MatchState(
+            new_cash, matching.PositionState(new_qty, new_avg)
+        )
+
+    raw_strategy_id = order.get("strategy_id")
+    fill_strategy_id = int(raw_strategy_id) if raw_strategy_id is not None else None
+    db.apply_fill(
+        conn,
+        order_id,
+        account_id,
+        instrument_id,
+        fill.fill_qty,
+        fill.fill_price,
+        new_state.cash,
+        new_state.position.quantity,
+        new_state.position.avg_price,
+        strategy_id=fill_strategy_id,
+        venue_order_id=fill.venue_order_id,
+        venue="BINANCE",
+    )
+    conn.commit()
+    logger.info(
+        "order %s FILLED LIVE %s %s @ %s venue_order_id=%s cash=%s",
+        order_id,
+        side,
+        fill.fill_qty,
+        fill.fill_price,
+        fill.venue_order_id,
+        new_state.cash,
+    )
+
+
+def process_live_order(conn: Any, order: dict[str, Any]) -> None:
+    order_id = int(order["id"])
+    instrument_id = str(order["instrument_id"])
+    side = str(order["side"]).upper()
+    qty = Decimal(str(order["quantity"]))
     connection_id = order.get("connection_id")
 
     try:
@@ -161,61 +220,9 @@ def process_live_order(conn: Any, order: dict[str, Any]) -> None:
             logger.info("order %s REJECTED: %s", order_id, ex.reason)
             return
 
-        cash, pos_qty, pos_avg = db.load_account_position(
-            conn, account_id, instrument_id
-        )
-        new_state, reason = _match_side(
-            side, cash, pos_qty, pos_avg, fill.fill_qty, fill.fill_price, asset_class
-        )
-        if reason or new_state is None:
-            logger.warning(
-                "order %s live fill bookkeeping warning: %s; applying exchange fill anyway",
-                order_id,
-                reason,
-            )
-            if side == "BUY":
-                cost = fill.fill_qty * fill.fill_price
-                new_cash = cash - cost
-                if pos_qty > 0:
-                    new_qty = pos_qty + fill.fill_qty
-                    new_avg = (pos_qty * pos_avg + fill.fill_qty * fill.fill_price) / new_qty
-                else:
-                    new_qty = fill.fill_qty
-                    new_avg = fill.fill_price
-            else:
-                new_cash = cash + fill.fill_qty * fill.fill_price
-                new_qty = pos_qty - fill.fill_qty
-                new_avg = pos_avg if new_qty > 0 else Decimal("0")
-            new_state = matching.MatchState(
-                new_cash, matching.PositionState(new_qty, new_avg)
-            )
-
-        raw_strategy_id = order.get("strategy_id")
-        fill_strategy_id = int(raw_strategy_id) if raw_strategy_id is not None else None
-        db.apply_fill(
-            conn,
-            order_id,
-            account_id,
-            instrument_id,
-            fill.fill_qty,
-            fill.fill_price,
-            new_state.cash,
-            new_state.position.quantity,
-            new_state.position.avg_price,
-            strategy_id=fill_strategy_id,
-            venue_order_id=fill.venue_order_id,
-            venue="BINANCE",
-        )
+        db.set_venue_order_id(conn, order_id, fill.venue_order_id, "BINANCE")
         conn.commit()
-        logger.info(
-            "order %s FILLED LIVE %s %s @ %s venue_order_id=%s cash=%s",
-            order_id,
-            side,
-            fill.fill_qty,
-            fill.fill_price,
-            fill.venue_order_id,
-            new_state.cash,
-        )
+        apply_live_fill(conn, order, fill)
     except Exception:
         conn.rollback()
         raise

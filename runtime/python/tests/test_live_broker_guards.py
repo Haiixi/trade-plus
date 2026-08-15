@@ -5,11 +5,15 @@ from unittest.mock import MagicMock
 
 import pytest
 
+import httpx
+
 from tradepulse_runtime.execution_engine.live_broker import (
     LiveBrokerError,
     parse_binance_spot_symbol,
     parse_fill,
+    parse_order_query,
     place_market_order,
+    query_order,
 )
 
 
@@ -88,3 +92,96 @@ def test_parse_fill_from_cumulative_quote():
     )
     assert fill.fill_qty == Decimal("2")
     assert fill.fill_price == Decimal("100")
+
+
+def test_parse_order_query_filled_uses_cumulative():
+    queried = parse_order_query(
+        {
+            "orderId": 28,
+            "status": "FILLED",
+            "executedQty": "0.5",
+            "cummulativeQuoteQty": "50",
+        }
+    )
+    assert queried.status == "FILLED"
+    assert queried.fill is not None
+    assert queried.fill.venue_order_id == "28"
+    assert queried.fill.fill_qty == Decimal("0.5")
+    assert queried.fill.fill_price == Decimal("100")
+
+
+def test_parse_order_query_canceled_has_no_fill():
+    queried = parse_order_query({"orderId": 7, "status": "CANCELED"})
+    assert queried.status == "CANCELED"
+    assert queried.fill is None
+
+
+def test_query_order_disabled_does_not_touch_network(monkeypatch):
+    monkeypatch.delenv("TRADEPULSE_LIVE_TRADING", raising=False)
+    client = MagicMock()
+    with pytest.raises(LiveBrokerError, match="LIVE_TRADING_DISABLED"):
+        query_order(
+            venue="BINANCE",
+            network="TESTNET",
+            api_key="k",
+            api_secret="s",
+            instrument_id="BINANCE:SPOT:BTCUSDT",
+            venue_order_id="28",
+            client=client,
+        )
+    client.get.assert_not_called()
+
+
+def test_query_order_rejects_mainnet_unless_allowed(monkeypatch):
+    monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
+    monkeypatch.delenv("TRADEPULSE_ALLOW_MAINNET", raising=False)
+    client = MagicMock()
+    with pytest.raises(LiveBrokerError, match="MAINNET_NOT_ALLOWED"):
+        query_order(
+            venue="BINANCE",
+            network="MAINNET",
+            api_key="k",
+            api_secret="s",
+            instrument_id="BINANCE:SPOT:BTCUSDT",
+            venue_order_id="28",
+            client=client,
+        )
+    client.get.assert_not_called()
+
+
+def test_query_order_get_hmac_no_real_network(monkeypatch):
+    monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert str(request.url).startswith("https://testnet.binance.vision/api/v3/order")
+        assert request.headers["X-MBX-APIKEY"] == "k"
+        params = dict(request.url.params)
+        assert params["symbol"] == "BTCUSDT"
+        assert params["orderId"] == "28"
+        assert "timestamp" in params
+        assert "signature" in params
+        return httpx.Response(
+            200,
+            json={
+                "orderId": 28,
+                "status": "FILLED",
+                "executedQty": "1",
+                "cummulativeQuoteQty": "100",
+            },
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    queried = query_order(
+        venue="BINANCE",
+        network="TESTNET",
+        api_key="k",
+        api_secret="s",
+        instrument_id="BINANCE:SPOT:BTCUSDT",
+        venue_order_id="28",
+        client=client,
+    )
+    assert queried.status == "FILLED"
+    assert queried.fill is not None
+    assert queried.fill.fill_qty == Decimal("1")
+    assert queried.fill.fill_price == Decimal("100")

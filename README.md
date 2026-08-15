@@ -276,6 +276,12 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - 成员须属本人且与 Book `assetClass` 一致；`fusionPolicy`：`WEIGHT|PRIORITY|VOTE|SAME_DIRECTION_SUM|CONFLICT_DROP`
 - 前端 `/books` 列表 + 新建/成员多选；**本刀不做**融合引擎与融合信号写入
 
+### P4 LIVE SUBMITTED 对账（起步）
+
+- 文档：[设计](docs/superpowers/specs/2026-08-15-p4-live-reconcile-design.md) · [API](docs/superpowers/api/2026-08-15-p4-live-reconcile-api.md)
+- execution worker 每 `LIVE_RECONCILE_SEC`（默认 60）扫描 `LIVE` + `SUBMITTED` + `venue_order_id` 订单，HMAC `GET /api/v3/order`
+- 交易所 `FILLED` → 与下单成功同一簿记；`CANCELED`/`EXPIRED`/`REJECTED` → 本地 `REJECTED`。未开 `TRADEPULSE_LIVE_TRADING` 不触网；MAINNET 仍受 `TRADEPULSE_ALLOW_MAINNET` 闸门
+
 ---
 
 ## 7. 规格与实现计划（Superpowers）
@@ -298,6 +304,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 Agent 只读（起步）设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md)（已确认）
 - [P4 Agent 工作台入口设计](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md)（已确认）
 - [P4 策略融合 Book（起步）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-design.md)（已确认）
+- [P4 LIVE SUBMITTED 对账设计](docs/superpowers/specs/2026-08-15-p4-live-reconcile-design.md)（已确认）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
 
@@ -315,6 +322,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 Agent 只读 API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md)
 - [P4 Agent 工作台入口 API](docs/superpowers/api/2026-08-15-p4-agent-workspace-nav-api.md)
 - [P4 策略融合 Book API](docs/superpowers/api/2026-08-15-p4-strategy-book-api.md)
+- [P4 LIVE reconcile API](docs/superpowers/api/2026-08-15-p4-live-reconcile-api.md)
 
 **计划（plans，中文优先）**
 

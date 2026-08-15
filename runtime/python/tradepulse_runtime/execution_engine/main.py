@@ -11,6 +11,7 @@ import time
 
 from tradepulse_runtime.execution_engine import db
 from tradepulse_runtime.execution_engine.engine import process_order
+from tradepulse_runtime.execution_engine.reconcile import reconcile_submitted_live_orders
 from tradepulse_runtime.execution_engine.signal_flow import drain_signals
 
 logging.basicConfig(
@@ -30,11 +31,28 @@ def _env_float(name: str, default: float) -> float:
 def main() -> None:
     runner_id = os.environ.get("RUNNER_ID", "execution-1")
     poll = _env_float("CLAIM_POLL_SEC", 2.0)
-    logger.info("execution worker starting runner_id=%s", runner_id)
+    reconcile_sec = _env_float("LIVE_RECONCILE_SEC", 60.0)
+    last_reconcile = 0.0
+    logger.info(
+        "execution worker starting runner_id=%s live_reconcile_sec=%s",
+        runner_id,
+        reconcile_sec,
+    )
 
     while True:
         try:
             with db.connect() as conn:
+                now = time.monotonic()
+                if now - last_reconcile >= reconcile_sec:
+                    try:
+                        n = reconcile_submitted_live_orders(conn)
+                        if n:
+                            logger.info("reconciled %s submitted live order(s)", n)
+                    except Exception:  # noqa: BLE001
+                        logger.exception("live reconcile failed")
+                        conn.rollback()
+                    last_reconcile = time.monotonic()
+
                 try:
                     n = drain_signals(conn)
                     if n:

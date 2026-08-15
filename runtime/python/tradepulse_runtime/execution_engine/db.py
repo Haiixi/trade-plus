@@ -145,6 +145,47 @@ def reject_order(conn: psycopg.Connection, order_id: int, reason: str) -> None:
         )
 
 
+def list_submitted_live_orders(
+    conn: psycopg.Connection, limit: int = 50
+) -> list[dict[str, Any]]:
+    capped = max(1, min(int(limit), 200))
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT {_ORDER_COLUMNS}
+            FROM orders o
+            JOIN accounts a ON a.id = o.account_id
+            JOIN instruments i ON i.instrument_id = o.instrument_id
+            WHERE o.mode = 'LIVE'
+              AND o.status = 'SUBMITTED'
+              AND o.venue_order_id IS NOT NULL
+            ORDER BY o.id
+            LIMIT %s
+            """,
+            (capped,),
+        )
+        return [dict(row) for row in cur.fetchall()]
+
+
+def set_venue_order_id(
+    conn: psycopg.Connection,
+    order_id: int,
+    venue_order_id: str,
+    venue: str | None = "BINANCE",
+) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE orders
+            SET venue_order_id = %s,
+                venue = COALESCE(%s, venue),
+                updated_at = NOW()
+            WHERE id = %s AND status = 'SUBMITTED'
+            """,
+            (venue_order_id, venue, order_id),
+        )
+
+
 def mark_submitted(conn: psycopg.Connection, order_id: int) -> bool:
     with conn.cursor() as cur:
         cur.execute(

@@ -31,6 +31,12 @@ class MarketFill:
     fill_price: Decimal
 
 
+@dataclass(frozen=True)
+class OrderQuery:
+    status: str
+    fill: MarketFill | None = None
+
+
 def live_trading_enabled() -> bool:
     return os.environ.get("TRADEPULSE_LIVE_TRADING", "").strip() in ("1", "true", "TRUE")
 
@@ -54,6 +60,29 @@ def _decimal_str(value: Decimal) -> str:
     if "." in formatted:
         formatted = formatted.rstrip("0").rstrip(".")
     return formatted or "0"
+
+
+def _signed_params(api_secret: str, params: dict[str, Any]) -> dict[str, Any]:
+    query = urlencode(params)
+    signature = hmac.new(
+        api_secret.encode("utf-8"),
+        query.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return {**params, "signature": signature}
+
+
+def _require_live_base_url(venue: str, network: str) -> str:
+    if not live_trading_enabled():
+        raise LiveBrokerError("LIVE_TRADING_DISABLED")
+    if str(venue).upper() != "BINANCE":
+        raise LiveBrokerError(f"UNSUPPORTED_VENUE:{venue}")
+    network_u = str(network).upper()
+    if network_u == "MAINNET" and not allow_mainnet():
+        raise LiveBrokerError("MAINNET_NOT_ALLOWED")
+    if network_u not in ("TESTNET", "MAINNET"):
+        raise LiveBrokerError(f"UNSUPPORTED_NETWORK:{network}")
+    return MAINNET_BASE_URL if network_u == "MAINNET" else TESTNET_BASE_URL
 
 
 def parse_fill(payload: dict[str, Any]) -> MarketFill:
@@ -83,52 +112,28 @@ def parse_fill(payload: dict[str, Any]) -> MarketFill:
     return MarketFill(str(order_id), executed, quote / executed)
 
 
-def place_market_order(
+def parse_order_query(payload: dict[str, Any]) -> OrderQuery:
+    status = str(payload.get("status") or "").upper()
+    if not status:
+        raise LiveBrokerError("BINANCE_RESPONSE_MISSING_STATUS")
+    fill = parse_fill(payload) if status == "FILLED" else None
+    return OrderQuery(status=status, fill=fill)
+
+
+def _request_json(
     *,
-    venue: str,
-    network: str,
+    method: str,
+    url: str,
+    params: dict[str, Any],
     api_key: str,
-    api_secret: str,
-    instrument_id: str,
-    side: str,
-    quantity: Decimal,
-    client: httpx.Client | None = None,
-) -> MarketFill:
-    if not live_trading_enabled():
-        raise LiveBrokerError("LIVE_TRADING_DISABLED")
-    if str(venue).upper() != "BINANCE":
-        raise LiveBrokerError(f"UNSUPPORTED_VENUE:{venue}")
-    network_u = str(network).upper()
-    if network_u == "MAINNET" and not allow_mainnet():
-        raise LiveBrokerError("MAINNET_NOT_ALLOWED")
-    if network_u not in ("TESTNET", "MAINNET"):
-        raise LiveBrokerError(f"UNSUPPORTED_NETWORK:{network}")
-    symbol = parse_binance_spot_symbol(instrument_id)
-    side_u = str(side).upper()
-    if side_u not in ("BUY", "SELL"):
-        raise LiveBrokerError(f"unsupported side: {side}")
-
-    base = MAINNET_BASE_URL if network_u == "MAINNET" else TESTNET_BASE_URL
-    params = {
-        "symbol": symbol,
-        "side": side_u,
-        "type": "MARKET",
-        "quantity": _decimal_str(quantity),
-        "timestamp": int(time.time() * 1000),
-    }
-    query = urlencode(params)
-    signature = hmac.new(
-        api_secret.encode("utf-8"),
-        query.encode("utf-8"),
-        hashlib.sha256,
-    ).hexdigest()
-    params["signature"] = signature
-
+    client: httpx.Client | None,
+) -> dict[str, Any]:
     close_client = client is None
     http = client or httpx.Client(timeout=10.0)
     try:
-        response = http.post(
-            f"{base}{ORDER_PATH}",
+        response = http.request(
+            method,
+            url,
             params=params,
             headers={"X-MBX-APIKEY": api_key},
         )
@@ -147,4 +152,71 @@ def place_market_order(
         raise LiveBrokerError("BINANCE_RESPONSE_NOT_JSON") from ex
     if not isinstance(payload, dict):
         raise LiveBrokerError("BINANCE_RESPONSE_NOT_OBJECT")
+    return payload
+
+
+def place_market_order(
+    *,
+    venue: str,
+    network: str,
+    api_key: str,
+    api_secret: str,
+    instrument_id: str,
+    side: str,
+    quantity: Decimal,
+    client: httpx.Client | None = None,
+) -> MarketFill:
+    base = _require_live_base_url(venue, network)
+    symbol = parse_binance_spot_symbol(instrument_id)
+    side_u = str(side).upper()
+    if side_u not in ("BUY", "SELL"):
+        raise LiveBrokerError(f"unsupported side: {side}")
+
+    params = _signed_params(
+        api_secret,
+        {
+            "symbol": symbol,
+            "side": side_u,
+            "type": "MARKET",
+            "quantity": _decimal_str(quantity),
+            "timestamp": int(time.time() * 1000),
+        },
+    )
+    payload = _request_json(
+        method="POST",
+        url=f"{base}{ORDER_PATH}",
+        params=params,
+        api_key=api_key,
+        client=client,
+    )
     return parse_fill(payload)
+
+
+def query_order(
+    *,
+    venue: str,
+    network: str,
+    api_key: str,
+    api_secret: str,
+    instrument_id: str,
+    venue_order_id: str,
+    client: httpx.Client | None = None,
+) -> OrderQuery:
+    base = _require_live_base_url(venue, network)
+    symbol = parse_binance_spot_symbol(instrument_id)
+    params = _signed_params(
+        api_secret,
+        {
+            "symbol": symbol,
+            "orderId": str(venue_order_id),
+            "timestamp": int(time.time() * 1000),
+        },
+    )
+    payload = _request_json(
+        method="GET",
+        url=f"{base}{ORDER_PATH}",
+        params=params,
+        api_key=api_key,
+        client=client,
+    )
+    return parse_order_query(payload)
