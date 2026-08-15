@@ -381,10 +381,17 @@ export function AccountPage() {
                 className="select"
                 id="ex-venue"
                 value={connForm.venue}
-                onChange={(e) => setConnForm((f) => ({ ...f, venue: e.target.value as Venue }))}
+                onChange={(e) =>
+                  setConnForm((f) => ({
+                    ...f,
+                    venue: e.target.value as Venue,
+                    passphrase: e.target.value.startsWith('OKX') ? f.passphrase : '',
+                  }))
+                }
               >
                 <option value="BINANCE">BINANCE</option>
                 <option value="OKX">OKX</option>
+                <option value="OKX_DEMO">OKX DEMO</option>
               </select>
             </div>
             <div className="field">
@@ -443,17 +450,20 @@ export function AccountPage() {
                 required
               />
             </div>
-            <div className="field">
-              <label htmlFor="ex-passphrase">passphrase</label>
-              <input
-                className="input"
-                id="ex-passphrase"
-                type="password"
-                autoComplete="off"
-                value={connForm.passphrase}
-                onChange={(e) => setConnForm((f) => ({ ...f, passphrase: e.target.value }))}
-              />
-            </div>
+            {connForm.venue.startsWith('OKX') ? (
+              <div className="field">
+                <label htmlFor="ex-passphrase">passphrase</label>
+                <input
+                  className="input"
+                  id="ex-passphrase"
+                  type="password"
+                  autoComplete="off"
+                  value={connForm.passphrase}
+                  onChange={(e) => setConnForm((f) => ({ ...f, passphrase: e.target.value }))}
+                  required
+                />
+              </div>
+            ) : null}
             <button className="btn btn-primary" type="submit" disabled={connPending}>
               {connPending ? '提交中…' : '添加连接'}
             </button>

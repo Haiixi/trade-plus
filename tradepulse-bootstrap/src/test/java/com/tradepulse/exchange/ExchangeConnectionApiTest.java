@@ -86,6 +86,46 @@ class ExchangeConnectionApiTest {
     }
 
     @Test
+    void create_okxDemo_requiresPassphrase() throws Exception {
+        String token = loginAccessToken();
+
+        mockMvc.perform(
+                        post("/api/v1/exchange/connections")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"venue":"OKX_DEMO","network":"TESTNET","label":"okx-demo",
+                                         "permissions":"SPOT_READ",
+                                         "apiKey":"k","apiSecret":"s"}
+                                        """))
+                .andExpect(status().isBadRequest());
+
+        MvcResult created =
+                mockMvc.perform(
+                                post("/api/v1/exchange/connections")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"venue":"OKX_DEMO","network":"TESTNET","label":"okx-demo",
+                                                 "permissions":"SPOT_READ",
+                                                 "apiKey":"k","apiSecret":"s","passphrase":"p"}
+                                                """))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.venue").value("OKX_DEMO"))
+                        .andExpect(jsonPath("$.network").value("TESTNET"))
+                        .andExpect(jsonPath("$.status").value("PENDING"))
+                        .andReturn();
+        assertNoSecretFields(created.getResponse().getContentAsString());
+
+        mockMvc.perform(
+                        delete("/api/v1/exchange/connections/" + jsonField(created, "publicId"))
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
     void create_rejectsWithdrawPermissions() throws Exception {
         String token = loginAccessToken();
 

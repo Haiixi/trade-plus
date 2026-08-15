@@ -49,12 +49,39 @@ def test_rejects_mainnet_unless_allowed(monkeypatch):
     client.post.assert_not_called()
 
 
-def test_rejects_non_binance_venue(monkeypatch):
+def test_rejects_okx_without_calling_trade_api(monkeypatch):
     monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
     client = MagicMock()
-    with pytest.raises(LiveBrokerError, match="UNSUPPORTED_VENUE"):
+    with pytest.raises(LiveBrokerError, match="OKX_BROKER_NOT_ENABLED"):
         _place(venue="OKX", client=client)
+    client.request.assert_not_called()
     client.post.assert_not_called()
+
+
+def test_rejects_okx_demo_without_calling_trade_api(monkeypatch):
+    monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
+    client = MagicMock()
+    with pytest.raises(LiveBrokerError, match="OKX_BROKER_NOT_ENABLED"):
+        _place(venue="OKX_DEMO", client=client)
+    client.request.assert_not_called()
+    client.post.assert_not_called()
+
+
+def test_query_order_rejects_okx_without_network(monkeypatch):
+    monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
+    client = MagicMock()
+    with pytest.raises(LiveBrokerError, match="OKX_BROKER_NOT_ENABLED"):
+        query_order(
+            venue="OKX",
+            network="TESTNET",
+            api_key="k",
+            api_secret="s",
+            instrument_id="OKX:SPOT:BTC-USDT",
+            venue_order_id="28",
+            client=client,
+        )
+    client.request.assert_not_called()
+    client.get.assert_not_called()
 
 
 def test_parse_binance_spot_symbol():

@@ -51,3 +51,6 @@ tradepulse:
   exchange:
     live-verify: false
     allow-mainnet: false
+    okx:
+      base-url: https://www.okx.com
+      demo-base-url: https://www.okx.com

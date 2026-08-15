@@ -72,7 +72,13 @@ def _signed_params(api_secret: str, params: dict[str, Any]) -> dict[str, Any]:
     return {**params, "signature": signature}
 
 
+def _okx_venue(venue: str) -> bool:
+    return str(venue).upper().startswith("OKX")
+
+
 def _require_live_base_url(venue: str, network: str) -> str:
+    if _okx_venue(venue):
+        raise LiveBrokerError("OKX_BROKER_NOT_ENABLED")
     if not live_trading_enabled():
         raise LiveBrokerError("LIVE_TRADING_DISABLED")
     if str(venue).upper() != "BINANCE":

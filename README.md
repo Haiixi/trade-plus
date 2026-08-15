@@ -264,6 +264,13 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - `tradepulse.exchange.live-verify` 默认 `false`（跳过交易所 REST ping）。本刀不做 LIVE 下单
 - **Ops：** 升级后重跑 [`create_runtime_executor_role.sql`](tradepulse-bootstrap/scripts/create_runtime_executor_role.sql) 以补齐 `exchange_connections` / `exchange_secrets` SELECT
 
+### P4 OKX 连接验证（不下真单）
+
+- 文档：[设计](docs/superpowers/specs/2026-08-15-p4-okx-verify-design.md) · [API](docs/superpowers/api/2026-08-15-p4-okx-verify-api.md) · [计划](docs/superpowers/plans/2026-08-15-p4-okx-verify.md)
+- `venue=OKX` / `OKX_DEMO` 可创建（须 passphrase；密文列沿用 V13 `passphrase_enc`）
+- verify：签名 `GET /api/v5/account/balance`；TESTNET / `OKX_DEMO` 加 `x-simulated-trading: 1`。成功 → `ACTIVE`
+- LIVE engine：`OKX*` → `REJECTED` `OKX_BROKER_NOT_ENABLED`，不调用 OKX 交易 API、不启用 MAINNET 交易
+
 ### P4 Agent 只读（起步）
 
 - 文档：[设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md) · [API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md) · [工作台入口](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md)
@@ -317,6 +324,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P3.5 PAPER 设计](docs/superpowers/specs/2026-08-09-p3-paper-design.md)（已确认）
 - [P3.6 信号驱动 PAPER 设计](docs/superpowers/specs/2026-08-10-p3-paper-signal-design.md)（已确认）
 - [P4 交易所连接（起步）设计](docs/superpowers/specs/2026-08-14-p4-exchange-connections-design.md)（已确认）
+- [P4 OKX 连接验证设计](docs/superpowers/specs/2026-08-15-p4-okx-verify-design.md)（已确认）
 - [P4 Agent 只读（起步）设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md)（已确认）
 - [P4 Agent 工作台入口设计](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md)（已确认）
 - [P4 策略融合 Book（起步）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-design.md)（已确认）
@@ -337,6 +345,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P3.5 PAPER API](docs/superpowers/api/2026-08-09-p3-paper-api.md)
 - [P3.6 信号驱动 PAPER API](docs/superpowers/api/2026-08-10-p3-paper-signal-api.md)
 - [P4 交易所连接 API](docs/superpowers/api/2026-08-14-p4-exchange-connections-api.md)
+- [P4 OKX 连接验证 API](docs/superpowers/api/2026-08-15-p4-okx-verify-api.md)
 - [P4 Agent 只读 API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md)
 - [P4 Agent 工作台入口 API](docs/superpowers/api/2026-08-15-p4-agent-workspace-nav-api.md)
 - [P4 策略融合 Book API](docs/superpowers/api/2026-08-15-p4-strategy-book-api.md)
@@ -358,6 +367,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P3.5 PAPER](docs/superpowers/plans/2026-08-09-p3-paper.md)
 - [P3.6 信号驱动 PAPER](docs/superpowers/plans/2026-08-10-p3-paper-signal.md)
 - [P4 交易所连接（起步）](docs/superpowers/plans/2026-08-14-p4-exchange-connections.md)
+- [P4 OKX 连接验证](docs/superpowers/plans/2026-08-15-p4-okx-verify.md)
 
 **顺序：P0 → P0.5 Auth → Web Shell → P1 → …**。前一计划验收完成前不要开始下一计划。
 

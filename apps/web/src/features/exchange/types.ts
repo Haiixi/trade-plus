@@ -1,4 +1,4 @@
-export type Venue = 'BINANCE' | 'OKX';
+export type Venue = 'BINANCE' | 'OKX' | 'OKX_DEMO';
 
 export type Network = 'TESTNET' | 'MAINNET';
 

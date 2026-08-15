@@ -183,6 +183,11 @@ def process_live_order(conn: Any, order: dict[str, Any]) -> None:
 
         network = str(secret_row.get("network") or "")
         venue = str(secret_row.get("venue") or "")
+        if venue.upper().startswith("OKX"):
+            db.reject_order(conn, order_id, "OKX_BROKER_NOT_ENABLED")
+            conn.commit()
+            logger.info("order %s REJECTED: OKX_BROKER_NOT_ENABLED", order_id)
+            return
         if network.upper() == "MAINNET" and not live_broker.allow_mainnet():
             db.reject_order(conn, order_id, "MAINNET_NOT_ALLOWED")
             conn.commit()

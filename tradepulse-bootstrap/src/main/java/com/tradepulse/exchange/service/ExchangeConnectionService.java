@@ -22,6 +22,7 @@ import com.tradepulse.exchange.domain.Secret;
 import com.tradepulse.exchange.dto.request.CreateConnectionRequest;
 import com.tradepulse.exchange.dto.response.ConnectionListResponse;
 import com.tradepulse.exchange.dto.response.ConnectionResponse;
+import com.tradepulse.exchange.okx.OkxVerifyClient;
 import com.tradepulse.exchange.repo.ConnectionRepository;
 import com.tradepulse.exchange.repo.SecretRepository;
 import com.tradepulse.web.ApiException;
@@ -33,7 +34,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ExchangeConnectionService {
 
-    private static final Set<String> VENUES = Set.of("BINANCE", "OKX");
+    private static final Set<String> VENUES = Set.of("BINANCE", "OKX", "OKX_DEMO");
     private static final Set<String> NETWORKS = Set.of("TESTNET", "MAINNET");
     private static final String STATUS_PENDING = "PENDING";
     private static final String STATUS_ACTIVE = "ACTIVE";
@@ -42,13 +43,14 @@ public class ExchangeConnectionService {
     private final ConnectionRepository connectionRepository;
     private final SecretRepository secretRepository;
     private final SecretCrypto secretCrypto;
+    private final OkxVerifyClient okxVerifyClient;
 
     @Value("${tradepulse.exchange.live-verify:false}")
     private boolean liveVerify;
 
     @Transactional
     public ConnectionResponse create(AuthUserPrincipal principal, CreateConnectionRequest request) {
-        String venue = parseEnum(request.venue(), VENUES, "venue", "venue must be BINANCE or OKX");
+        String venue = parseEnum(request.venue(), VENUES, "venue", "venue must be BINANCE, OKX, or OKX_DEMO");
         String network = parseEnum(request.network(), NETWORKS, "network", "network must be TESTNET or MAINNET");
         String permissions = requirePermissions(request.permissions());
         rejectForbiddenPermissions(permissions);
@@ -56,6 +58,12 @@ public class ExchangeConnectionService {
         String apiSecret = requireText(request.apiSecret(), "apiSecret");
         String label = normalizeLabel(request.label());
         String passphrase = blankToNull(request.passphrase());
+        if (isOkx(venue) && passphrase == null) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "passphrase is required for OKX");
+        }
 
         Instant now = Instant.now();
         Connection connection =
@@ -118,17 +126,30 @@ public class ExchangeConnectionService {
             return markInvalid(connection, "encrypted secrets are missing");
         }
 
+        String apiKeyPlain;
+        String apiSecretPlain;
+        String passphrasePlain = null;
         try {
-            secretCrypto.open(secret.getApiKeyEnc());
-            secretCrypto.open(secret.getApiSecretEnc());
+            apiKeyPlain = secretCrypto.open(secret.getApiKeyEnc());
+            apiSecretPlain = secretCrypto.open(secret.getApiSecretEnc());
             if (secret.getPassphraseEnc() != null) {
-                secretCrypto.open(secret.getPassphraseEnc());
+                passphrasePlain = secretCrypto.open(secret.getPassphraseEnc());
             }
         } catch (CryptoException ex) {
             return markInvalid(connection, "failed to decrypt secrets");
         }
 
-        if (liveVerify) {
+        if (isOkx(connection.getVenue())) {
+            if (passphrasePlain == null) {
+                return markInvalid(connection, "passphrase is required for OKX");
+            }
+            try {
+                okxVerifyClient.verify(
+                        apiKeyPlain, apiSecretPlain, passphrasePlain, isOkxDemo(connection));
+            } catch (RuntimeException ex) {
+                return markInvalid(connection, "exchange ping failed");
+            }
+        } else if (liveVerify) {
             try {
                 pingExchange(connection.getVenue(), connection.getNetwork());
             } catch (RuntimeException ex) {
@@ -203,6 +224,18 @@ public class ExchangeConnectionService {
                     HttpStatus.BAD_REQUEST,
                     "permissions must not include withdraw or transfer");
         }
+    }
+
+    static boolean isOkx(String venue) {
+        return venue != null && venue.toUpperCase(Locale.ROOT).startsWith("OKX");
+    }
+
+    static boolean isOkxDemo(Connection connection) {
+        String venue = connection.getVenue() == null ? "" : connection.getVenue().toUpperCase(Locale.ROOT);
+        if ("OKX_DEMO".equals(venue)) {
+            return true;
+        }
+        return "OKX".equals(venue) && "TESTNET".equalsIgnoreCase(connection.getNetwork());
     }
 
     static boolean containsForbiddenPermission(String permissions) {

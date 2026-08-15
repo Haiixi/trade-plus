@@ -23,7 +23,7 @@
 
 | 规则 | |
 | --- | --- |
-| venue | `BINANCE` \| `OKX` |
+| venue | `BINANCE` \| `OKX` \| `OKX_DEMO`（OKX 须 `passphrase`；签名 verify 见 [OKX verify API](2026-08-15-p4-okx-verify-api.md)） |
 | network | `TESTNET` \| `MAINNET` |
 | permissions | 非空；若含 `WITHDRAW` / `TRANSFER`（大小写不敏感子串）→ **400** |
 | 落库 | `status=PENDING`；密钥 AES-GCM |
