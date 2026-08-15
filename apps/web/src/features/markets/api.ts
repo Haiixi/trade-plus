@@ -139,3 +139,10 @@ export async function fetchRecomputeJobs(): Promise<RecomputeJob[]> {
 export async function fetchRecomputeJob(jobId: string): Promise<RecomputeJob> {
   return apiFetch(`/api/v1/marketdata/indicators/recompute/${encodeURIComponent(jobId)}`);
 }
+
+export async function cancelRecompute(jobId: string): Promise<RecomputeJob> {
+  return apiFetch(
+    `/api/v1/marketdata/indicators/recompute/${encodeURIComponent(jobId)}/cancel`,
+    { method: 'POST' },
+  );
+}

@@ -54,10 +54,16 @@ public class IndicatorRecomputeWorker {
             int done = 0;
             for (String instrumentId : instrumentIds) {
                 for (String interval : intervals) {
+                    if (isCancelled(jobId)) {
+                        return;
+                    }
                     indicatorService.recompute(instrumentId, interval, indicators);
                     done++;
                     updateProgress(jobId, done);
                 }
+            }
+            if (isCancelled(jobId)) {
+                return;
             }
             markSucceeded(jobId);
         } catch (Exception ex) {
@@ -72,6 +78,9 @@ public class IndicatorRecomputeWorker {
         synchronized (claimLock) {
             IndicatorRecomputeJob job = jobRepository.findByJobId(jobId).orElse(null);
             if (job == null) {
+                return null;
+            }
+            if (IndicatorRecomputeService.STATUS_CANCELLED.equals(job.getStatus())) {
                 return null;
             }
             if (!IndicatorRecomputeService.STATUS_PENDING.equals(job.getStatus())) {
@@ -96,11 +105,21 @@ public class IndicatorRecomputeWorker {
                         });
     }
 
+    private boolean isCancelled(String jobId) {
+        return jobRepository
+                .findByJobId(jobId)
+                .map(job -> IndicatorRecomputeService.STATUS_CANCELLED.equals(job.getStatus()))
+                .orElse(false);
+    }
+
     private void markSucceeded(String jobId) {
         jobRepository
                 .findByJobId(jobId)
                 .ifPresent(
                         job -> {
+                            if (IndicatorRecomputeService.STATUS_CANCELLED.equals(job.getStatus())) {
+                                return;
+                            }
                             job.setStatus(IndicatorRecomputeService.STATUS_SUCCEEDED);
                             job.setProgressDone(job.getProgressTotal());
                             job.setFinishedAt(Instant.now());
@@ -113,6 +132,9 @@ public class IndicatorRecomputeWorker {
                 .findByJobId(jobId)
                 .ifPresent(
                         job -> {
+                            if (IndicatorRecomputeService.STATUS_CANCELLED.equals(job.getStatus())) {
+                                return;
+                            }
                             job.setStatus(IndicatorRecomputeService.STATUS_FAILED);
                             job.setErrorMessage(truncate(message, 2000));
                             job.setFinishedAt(Instant.now());

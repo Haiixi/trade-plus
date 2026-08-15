@@ -40,6 +40,7 @@ public class IndicatorRecomputeService {
     public static final String STATUS_RUNNING = "RUNNING";
     public static final String STATUS_SUCCEEDED = "SUCCEEDED";
     public static final String STATUS_FAILED = "FAILED";
+    public static final String STATUS_CANCELLED = "CANCELLED";
 
     private static final List<String> DEFAULT_INTERVALS = List.of("1d", "1w", "1M", "1y");
 
@@ -114,6 +115,24 @@ public class IndicatorRecomputeService {
 
     @Transactional(readOnly = true)
     public RecomputeJobResponse getJob(Long userId, String jobId) {
+        return toResponse(requireOwnedJob(userId, jobId));
+    }
+
+    @Transactional
+    public RecomputeJobResponse cancel(Long userId, String jobId) {
+        IndicatorRecomputeJob job = requireOwnedJob(userId, jobId);
+        if (!STATUS_PENDING.equals(job.getStatus()) && !STATUS_RUNNING.equals(job.getStatus())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Only PENDING or RUNNING jobs can be cancelled");
+        }
+        job.setStatus(STATUS_CANCELLED);
+        job.setFinishedAt(Instant.now());
+        return toResponse(job);
+    }
+
+    private IndicatorRecomputeJob requireOwnedJob(Long userId, String jobId) {
         IndicatorRecomputeJob job =
                 jobRepository
                         .findByJobId(jobId)
@@ -127,7 +146,7 @@ public class IndicatorRecomputeService {
             throw new ApiException(
                     ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Not your recompute job");
         }
-        return toResponse(job);
+        return job;
     }
 
     private List<String> resolveInstrumentIds(RecomputeRequest request) {

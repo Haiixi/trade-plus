@@ -197,6 +197,101 @@ class RecomputeApiTest {
                 .andExpect(jsonPath("$.code").value("RECOMPUTE_IN_PROGRESS"));
     }
 
+    @Test
+    void cancel_pending_returnsCancelled() throws Exception {
+        String token = loginAccessToken();
+        String jobId = insertOwnedJob(IndicatorRecomputeService.STATUS_PENDING);
+
+        mockMvc.perform(
+                        post("/api/v1/marketdata/indicators/recompute/" + jobId + "/cancel")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.jobId").value(jobId))
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.finishedAt").isNotEmpty());
+    }
+
+    @Test
+    void cancel_foreignUser_returns403() throws Exception {
+        String ownerToken = loginAccessToken();
+        String jobId = insertOwnedJob(IndicatorRecomputeService.STATUS_PENDING);
+        String otherToken = registerAccessToken();
+
+        mockMvc.perform(
+                        post("/api/v1/marketdata/indicators/recompute/" + jobId + "/cancel")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        mockMvc.perform(
+                        get("/api/v1/marketdata/indicators/recompute/" + jobId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+    }
+
+    @Test
+    void cancel_terminal_returns409() throws Exception {
+        String token = loginAccessToken();
+        String jobId = insertOwnedJob(IndicatorRecomputeService.STATUS_SUCCEEDED);
+
+        mockMvc.perform(
+                        post("/api/v1/marketdata/indicators/recompute/" + jobId + "/cancel")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"));
+    }
+
+    @Test
+    void cancel_missing_returns404() throws Exception {
+        String token = loginAccessToken();
+        mockMvc.perform(
+                        post("/api/v1/marketdata/indicators/recompute/does-not-exist/cancel")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    private String insertOwnedJob(String status) {
+        Long userId =
+                userRepository
+                        .findByEmailIgnoreCase(SEED_EMAIL)
+                        .orElseThrow()
+                        .getId();
+        String jobId = UUID.randomUUID().toString();
+        IndicatorRecomputeJob job =
+                new IndicatorRecomputeJob(
+                        jobId,
+                        userId,
+                        Map.of("instrumentIds", List.of("CN:SPOT:X"), "intervals", List.of("1d")),
+                        status,
+                        0,
+                        1,
+                        Instant.now());
+        if (IndicatorRecomputeService.STATUS_SUCCEEDED.equals(status)
+                || IndicatorRecomputeService.STATUS_FAILED.equals(status)
+                || "CANCELLED".equals(status)) {
+            job.setFinishedAt(Instant.now());
+        }
+        jobRepository.save(job);
+        return jobId;
+    }
+
+    private String registerAccessToken() throws Exception {
+        String email = "rc-cancel-" + UUID.randomUUID() + "@tradepulse.test";
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/auth/register")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"email\":\""
+                                                        + email
+                                                        + "\",\"password\":\"secret1\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        return jsonField(result, "accessToken");
+    }
+
     private void seedInstrumentWithCandles(String instrumentId) {
         Instant now = Instant.parse("2026-08-01T07:00:00Z");
         instrumentRepository.save(

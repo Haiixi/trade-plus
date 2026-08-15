@@ -70,4 +70,10 @@ public class IndicatorController {
             @AuthenticationPrincipal AuthUserPrincipal principal, @PathVariable String jobId) {
         return ResponseEntity.ok(indicatorRecomputeService.getJob(principal.getUserId(), jobId));
     }
+
+    @PostMapping("/recompute/{jobId}/cancel")
+    public ResponseEntity<RecomputeJobResponse> cancelRecompute(
+            @AuthenticationPrincipal AuthUserPrincipal principal, @PathVariable String jobId) {
+        return ResponseEntity.ok(indicatorRecomputeService.cancel(principal.getUserId(), jobId));
+    }
 }

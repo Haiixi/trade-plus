@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
-import { fetchRecomputeJobs } from '../../markets/api';
+import { cancelRecompute, fetchRecomputeJobs } from '../../markets/api';
 import type { RecomputeJob } from '../../markets/types';
 import { AppShell } from '../../shell/AppShell';
 import { cancelBacktest, fetchBacktests } from '../../strategies/backtestApi';
@@ -102,11 +102,15 @@ export function TasksPage() {
 
   const selected = tasks.find((t) => t.id === selectedId) ?? null;
 
-  async function onCancelBacktest(publicId: string) {
+  async function onCancel(task: UnifiedTask) {
     setPending(true);
     setError(null);
     try {
-      await cancelBacktest(publicId);
+      if (task.kind === 'BACKTEST') {
+        await cancelBacktest(task.job.publicId);
+      } else {
+        await cancelRecompute(task.job.jobId);
+      }
       await load();
     } catch (err) {
       if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
@@ -124,7 +128,7 @@ export function TasksPage() {
             <div className="eyebrow">运行</div>
             <h1 className="page-title">任务中心</h1>
             <p className="page-subtitle">
-              汇总回测与指标重算任务。活动任务每 2 秒刷新；回测可取消。
+              汇总回测与指标重算任务。活动任务每 2 秒刷新；回测与指标重算可取消。
             </p>
           </div>
           <div className="page-actions">
@@ -184,7 +188,7 @@ export function TasksPage() {
                         type="button"
                         className="btn btn-sm"
                         disabled={pending}
-                        onClick={() => void onCancelBacktest(selected.job.publicId)}
+                        onClick={() => void onCancel(selected)}
                       >
                         取消
                       </button>
@@ -235,6 +239,18 @@ export function TasksPage() {
                     <h2 className="panel-title">指标重算 · {statusLabel(selected)}</h2>
                     <div className="small muted mono">{selected.job.jobId}</div>
                   </div>
+                  <div className="panel-actions" style={{ display: 'flex', gap: 8 }}>
+                    {ACTIVE.has(selected.status) ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={pending}
+                        onClick={() => void onCancel(selected)}
+                      >
+                        取消
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
                 <div className="panel-body">
                   <div className="snapshot-list">
@@ -259,7 +275,7 @@ export function TasksPage() {
                     </p>
                   ) : null}
                   <p className="small muted" style={{ marginTop: 16 }}>
-                    发起重算请到账户页。本中心只读。
+                    发起重算请到账户页。运行中的重算可在此取消。
                   </p>
                 </div>
               </>

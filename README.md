@@ -332,6 +332,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [C 端用户与鉴权设计](docs/superpowers/specs/2026-08-01-user-auth-design.md)（已确认 / 复审）
 - [Web Shell 设计](docs/superpowers/specs/2026-08-01-web-shell-design.md)（已确认）
 - [P1 行情/分类/自选设计](docs/superpowers/specs/2026-08-02-p1-marketdata-watchlist-design.md)（已确认）
+- [P1 指标重算可取消设计](docs/superpowers/specs/2026-08-15-p1-recompute-cancel-design.md)（已确认）
 - [P2 策略/信号设计](docs/superpowers/specs/2026-08-05-p2-strategy-signals-design.md)（已确认）
 - [策略源码版本更新 + 选股设计](docs/superpowers/specs/2026-08-09-strategy-source-update-design.md)（已确认）
 - [Web 策略工作区设计](docs/superpowers/specs/2026-08-08-web-strategy-workspace-design.md)（已确认）
@@ -358,6 +359,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [Auth API](docs/superpowers/api/2026-08-01-user-auth-api.md)
 - [Web Shell API](docs/superpowers/api/2026-08-01-web-shell-api.md)
 - [P1 Marketdata/Watchlist API](docs/superpowers/api/2026-08-03-p1-marketdata-watchlist-api.md)
+- [P1 指标重算取消 API](docs/superpowers/api/2026-08-15-p1-recompute-cancel-api.md)
 - [P2 Strategy/Signals API](docs/superpowers/api/2026-08-01-p2-strategy-signals-api.md)
 - [策略源码版本更新 API](docs/superpowers/api/2026-08-09-strategy-source-update-api.md)（P2 增量）
 - [Web 策略工作区 API](docs/superpowers/api/2026-08-08-web-strategy-workspace-api.md)
