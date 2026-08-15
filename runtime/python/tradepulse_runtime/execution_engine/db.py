@@ -145,6 +145,28 @@ def reject_order(conn: psycopg.Connection, order_id: int, reason: str) -> None:
         )
 
 
+def find_submitted_live_order_by_venue_order_id(
+    conn: psycopg.Connection, venue_order_id: str
+) -> dict[str, Any] | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT {_ORDER_COLUMNS}
+            FROM orders o
+            JOIN accounts a ON a.id = o.account_id
+            JOIN instruments i ON i.instrument_id = o.instrument_id
+            WHERE o.mode = 'LIVE'
+              AND o.status = 'SUBMITTED'
+              AND o.venue_order_id = %s
+            ORDER BY o.id
+            LIMIT 1
+            """,
+            (str(venue_order_id),),
+        )
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+
 def list_submitted_live_orders(
     conn: psycopg.Connection, limit: int = 50
 ) -> list[dict[str, Any]]:

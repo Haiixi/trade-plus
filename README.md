@@ -313,6 +313,13 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - execution worker 每 `LIVE_RECONCILE_SEC`（默认 60）扫描 `LIVE` + `SUBMITTED` + `venue_order_id` 订单，HMAC `GET /api/v3/order`
 - 交易所 `FILLED` → 与下单成功同一簿记；`CANCELED`/`EXPIRED`/`REJECTED` → 本地 `REJECTED`。未开 `TRADEPULSE_LIVE_TRADING` 不触网；MAINNET 仍受 `TRADEPULSE_ALLOW_MAINNET` 闸门
 
+### P4 Binance 用户数据流（listenKey 起步）
+
+- 文档：[设计](docs/superpowers/specs/2026-08-15-p4-binance-user-stream-design.md) · [API](docs/superpowers/api/2026-08-15-p4-binance-user-stream-api.md)
+- 默认关闭。同时设置 `TRADEPULSE_LIVE_TRADING=1` 与 `TRADEPULSE_BINANCE_USER_STREAM=1` 后，execution worker 对**有 SUBMITTED LIVE Binance 单**的连接：`POST /api/v3/userDataStream` 拿 listenKey，WS 收 `executionReport`，走与 reconcile 相同的 FILLED / REJECTED 簿记
+- `PUT` 续期默认 `BINANCE_LISTEN_KEY_PUT_SEC=1800`；WS base 可用 `TRADEPULSE_BINANCE_WS_BASE` 覆盖。60s REST reconcile **仍运行**（WS 为加速路径）
+- MAINNET 仍受 `TRADEPULSE_ALLOW_MAINNET=1`
+
 ---
 
 ## 7. 规格与实现计划（Superpowers）
@@ -343,6 +350,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 StrategyBook VOTE / CONFLICT_DROP 融合设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-vote-design.md)（已确认）
 - [P4 Book 执行订阅设计](docs/superpowers/specs/2026-08-15-p4-book-execution-design.md)（已确认）
 - [P4 LIVE SUBMITTED 对账设计](docs/superpowers/specs/2026-08-15-p4-live-reconcile-design.md)（已确认）
+- [P4 Binance 用户数据流（listenKey）设计](docs/superpowers/specs/2026-08-15-p4-binance-user-stream-design.md)（已确认）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
 
@@ -368,6 +376,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P4 StrategyBook VOTE / CONFLICT_DROP 融合 API](docs/superpowers/api/2026-08-15-p4-strategy-book-vote-api.md)
 - [P4 Book 执行订阅 API](docs/superpowers/api/2026-08-15-p4-book-execution-api.md)
 - [P4 LIVE reconcile API](docs/superpowers/api/2026-08-15-p4-live-reconcile-api.md)
+- [P4 Binance 用户数据流 API](docs/superpowers/api/2026-08-15-p4-binance-user-stream-api.md)
 
 **计划（plans，中文优先）**
 

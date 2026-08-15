@@ -105,16 +105,35 @@ def _reconcile_one(
         logger.info("order %s reconcile query failed: %s", order_id, ex.reason)
         return False
 
-    decision = venue_decision(queried.status)
+    return apply_venue_decision(
+        conn,
+        order,
+        queried.status,
+        queried.fill,
+        venue=live_broker.live_order_venue(venue),
+    )
+
+
+def apply_venue_decision(
+    conn: Any,
+    order: dict[str, Any],
+    status: str,
+    fill: live_broker.MarketFill | None,
+    *,
+    venue: str,
+) -> bool:
+    """Apply FILLED / terminal-reject bookkeeping shared by REST reconcile and WS."""
+    decision = venue_decision(status)
+    order_id = int(order["id"])
     if decision == "pending":
         return False
     if decision == "reject":
-        db.reject_order(conn, order_id, f"VENUE_{queried.status}")
+        db.reject_order(conn, order_id, f"VENUE_{status}")
         conn.commit()
-        logger.info("order %s REJECTED: VENUE_%s", order_id, queried.status)
+        logger.info("order %s REJECTED: VENUE_%s", order_id, status)
         return True
-    if queried.fill is None:
-        logger.info("order %s reconcile skip: FILLED without parseable fill", order_id)
+    if fill is None:
+        logger.info("order %s skip: FILLED without parseable fill", order_id)
         return False
-    apply_live_fill(conn, order, queried.fill, venue=live_broker.live_order_venue(venue))
+    apply_live_fill(conn, order, fill, venue=venue)
     return True
