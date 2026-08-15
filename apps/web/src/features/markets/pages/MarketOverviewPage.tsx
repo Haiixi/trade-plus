@@ -177,7 +177,7 @@ export function MarketOverviewPage() {
         <div className="market-layout">
           <section className="panel">
             <div className="table-wrap">
-              <table className="data-table">
+              <table className="data-table responsive-cards">
                 <thead>
                   <tr>
                     <th style={{ width: 52 }}>自选</th>
@@ -202,7 +202,7 @@ export function MarketOverviewPage() {
                     const isStarred = starred.has(row.instrumentId);
                     return (
                       <tr key={row.instrumentId}>
-                        <td>
+                        <td data-label="自选">
                           <button
                             type="button"
                             className={`star-btn${isStarred ? ' is-active' : ''}`}
@@ -214,17 +214,25 @@ export function MarketOverviewPage() {
                             ★
                           </button>
                         </td>
-                        <td>
+                        <td data-label="标的">
                           <div className="symbol-cell">
                             <span className="symbol-name">{row.name}</span>
                             <span className="symbol-code mono">{row.symbol}</span>
                           </div>
                         </td>
-                        <td className="num mono">{formatPrice(row.lastPrice)}</td>
-                        <td className={`num mono ${pct.tone}`}>{pct.text}</td>
-                        <td className="num mono">{formatPrice(row.volume)}</td>
-                        <td className="num mono">{formatAsOf(row.asOf)}</td>
-                        <td>
+                        <td className="num mono" data-label="最新价">
+                          {formatPrice(row.lastPrice)}
+                        </td>
+                        <td className={`num mono ${pct.tone}`} data-label="涨跌幅">
+                          {pct.text}
+                        </td>
+                        <td className="num mono" data-label="成交量">
+                          {formatPrice(row.volume)}
+                        </td>
+                        <td className="num mono" data-label="更新时间">
+                          {formatAsOf(row.asOf)}
+                        </td>
+                        <td data-label="操作" className="card-actions">
                           <Link className="btn btn-sm" to={analysisPath(marketId, row.instrumentId)}>
                             分析
                           </Link>

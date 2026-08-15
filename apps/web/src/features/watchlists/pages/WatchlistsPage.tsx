@@ -38,6 +38,9 @@ export function WatchlistsPage() {
   const [createError, setCreateError] = useState('');
   const [showDelete, setShowDelete] = useState(false);
   const [pending, setPending] = useState(false);
+  const [mobilePane, setMobilePane] = useState<'list' | 'detail'>(
+    routeGroupId ? 'detail' : 'list',
+  );
 
   const active = groups.find((g) => g.groupId === activeId) ?? groups[0] ?? null;
 
@@ -67,6 +70,7 @@ export function WatchlistsPage() {
     if (!activeId) {
       setItems([]);
       setLoading(false);
+      setMobilePane('list');
       return;
     }
     let cancelled = false;
@@ -89,6 +93,7 @@ export function WatchlistsPage() {
 
   function selectGroup(id: string) {
     setActiveId(id);
+    setMobilePane('detail');
     navigate(`/watchlists/${id}`, { replace: true });
   }
 
@@ -121,6 +126,7 @@ export function WatchlistsPage() {
     try {
       await deleteGroup(active.groupId);
       setShowDelete(false);
+      setMobilePane('list');
       await loadGroups();
       navigate('/watchlists', { replace: true });
     } catch (err) {
@@ -174,8 +180,8 @@ export function WatchlistsPage() {
 
         {error ? <p className="field-error">{error}</p> : null}
 
-        <div className="watch-layout">
-          <aside className="panel panel-flat">
+        <div className={`watch-layout ${mobilePane === 'detail' ? 'mobile-detail' : 'mobile-list'}`}>
+          <aside className="panel panel-flat master-pane">
             <div className="panel-head">
               <h2 className="panel-title">分组</h2>
               <span className="badge">{groups.length} 组</span>
@@ -206,7 +212,10 @@ export function WatchlistsPage() {
             </div>
           </aside>
 
-          <section className="panel">
+          <section className="panel detail-pane">
+            <button type="button" className="mobile-back" onClick={() => setMobilePane('list')}>
+              ← 返回列表
+            </button>
             <div className="panel-head">
               <div>
                 <h2 className="panel-title">{active?.name ?? '自选'}</h2>
@@ -228,7 +237,7 @@ export function WatchlistsPage() {
               </div>
             </div>
             <div className="table-wrap">
-              <table className="data-table">
+              <table className="data-table responsive-cards">
                 <thead>
                   <tr>
                     <th style={{ width: 190 }}>标的</th>
@@ -256,18 +265,22 @@ export function WatchlistsPage() {
                     const name = row.name ?? symbol;
                     return (
                       <tr key={row.instrumentId}>
-                        <td>
+                        <td data-label="标的">
                           <div className="symbol-cell">
                             <span className="symbol-name">{name}</span>
                             <span className="symbol-code mono">{symbol}</span>
                           </div>
                         </td>
-                        <td>
+                        <td data-label="市场">
                           <span className="badge">{ac === 'CRYPTO' ? '加密' : 'A 股'}</span>
                         </td>
-                        <td className="num mono">{formatPrice(row.lastPrice)}</td>
-                        <td className={`num mono ${pct.tone}`}>{pct.text}</td>
-                        <td>
+                        <td className="num mono" data-label="最新价">
+                          {formatPrice(row.lastPrice)}
+                        </td>
+                        <td className={`num mono ${pct.tone}`} data-label="涨跌">
+                          {pct.text}
+                        </td>
+                        <td data-label="" className="card-actions">
                           <div className="toolbar-group">
                             <Link className="btn btn-sm" to={analysisPath(mid, row.instrumentId)}>
                               分析

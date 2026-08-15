@@ -46,6 +46,7 @@ export function TasksPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
+  const [mobilePane, setMobilePane] = useState<'list' | 'detail'>('list');
 
   const load = useCallback(async () => {
     try {
@@ -78,6 +79,7 @@ export function TasksPage() {
         if (prev && unified.some((t) => t.id === prev)) return prev;
         return unified[0]?.id ?? null;
       });
+      if (unified.length === 0) setMobilePane('list');
     } catch (err) {
       if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
       else setError('加载任务失败');
@@ -140,8 +142,8 @@ export function TasksPage() {
 
         {error ? <p className="field-error">{error}</p> : null}
 
-        <div className="strategy-layout">
-          <aside className="panel panel-flat">
+        <div className={`strategy-layout ${mobilePane === 'detail' ? 'mobile-detail' : 'mobile-list'}`}>
+          <aside className="panel panel-flat master-pane">
             <div className="panel-head">
               <h2 className="panel-title">任务</h2>
               <span className="badge">{loading ? '…' : `${tasks.length} 个`}</span>
@@ -157,7 +159,10 @@ export function TasksPage() {
                   key={t.id}
                   type="button"
                   className={`strategy-item${selectedId === t.id ? ' is-active' : ''}`}
-                  onClick={() => setSelectedId(t.id)}
+                  onClick={() => {
+                    setSelectedId(t.id);
+                    setMobilePane('detail');
+                  }}
                 >
                   <strong>
                     {kindLabel(t.kind)} · {statusLabel(t)}
@@ -170,7 +175,10 @@ export function TasksPage() {
             </div>
           </aside>
 
-          <section className="panel">
+          <section className="panel detail-pane">
+            <button type="button" className="mobile-back" onClick={() => setMobilePane('list')}>
+              ← 返回列表
+            </button>
             {!selected ? (
               <div className="panel-body">
                 <p className="muted">选择左侧任务查看详情。</p>

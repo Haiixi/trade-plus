@@ -93,6 +93,7 @@ export function StrategiesPage() {
   const [execSaving, setExecSaving] = useState(false);
   const [paperAccounts, setPaperAccounts] = useState<AccountSummary[]>([]);
   const [connections, setConnections] = useState<Connection[]>([]);
+  const [mobilePane, setMobilePane] = useState<'list' | 'detail'>(queryId ? 'detail' : 'list');
 
   const selected = useMemo(
     () => items.find((s) => s.publicId === selectedId) ?? null,
@@ -135,6 +136,7 @@ export function StrategiesPage() {
     if (mode === 'create' || !selectedId) {
       setDetail(null);
       setDetailError(null);
+      if (mode !== 'create') setMobilePane('list');
       return;
     }
     let cancelled = false;
@@ -239,6 +241,7 @@ export function StrategiesPage() {
     creatingRef.current = false;
     setMode('browse');
     setSelectedId(id);
+    setMobilePane('detail');
     setTab('about');
     setActionError(null);
     setFormError(null);
@@ -249,6 +252,7 @@ export function StrategiesPage() {
     creatingRef.current = true;
     setMode('create');
     setSelectedId(null);
+    setMobilePane('detail');
     setDetail(null);
     setTab('code');
     setActionError(null);
@@ -300,6 +304,7 @@ export function StrategiesPage() {
       await loadList();
       setMode('browse');
       setSelectedId(created.publicId);
+      setMobilePane('detail');
       setDetail(created);
       setTab('about');
       navigate(`/strategies?id=${encodeURIComponent(created.publicId)}`, { replace: true });
@@ -449,8 +454,8 @@ export function StrategiesPage() {
           </p>
         )}
 
-        <div className="strategy-layout">
-          <aside className="panel panel-flat">
+        <div className={`strategy-layout ${mobilePane === 'detail' ? 'mobile-detail' : 'mobile-list'}`}>
+          <aside className="panel panel-flat master-pane">
             <div className="panel-head">
               <h2 className="panel-title">策略列表</h2>
               <span className="badge">{loadingList ? '…' : `${items.length} 个`}</span>
@@ -479,7 +484,10 @@ export function StrategiesPage() {
             </div>
           </aside>
 
-          <section className="panel">
+          <section className="panel detail-pane">
+            <button type="button" className="mobile-back" onClick={() => setMobilePane('list')}>
+              ← 返回列表
+            </button>
             {mode === 'create' ? (
               <>
                 <div className="panel-head">

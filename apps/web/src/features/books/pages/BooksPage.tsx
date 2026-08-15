@@ -227,7 +227,7 @@ export function BooksPage() {
               <p className="muted">还没有策略组合。创建一个 Book，并勾选同资产线策略。</p>
             ) : (
               <div className="table-wrap">
-                <table className="data-table table-auto">
+                <table className="data-table table-auto responsive-cards">
                   <thead>
                     <tr>
                       <th>名称</th>
@@ -241,17 +241,19 @@ export function BooksPage() {
                   <tbody>
                     {books.map((book) => (
                       <tr key={book.publicId}>
-                        <td>{book.name}</td>
-                        <td>{book.assetClass === 'CRYPTO' ? '加密' : 'A 股'}</td>
-                        <td className="mono">{book.fusionPolicy}</td>
-                        <td>
+                        <td data-label="名称">{book.name}</td>
+                        <td data-label="资产">{book.assetClass === 'CRYPTO' ? '加密' : 'A 股'}</td>
+                        <td className="mono" data-label="融合策略">
+                          {book.fusionPolicy}
+                        </td>
+                        <td data-label="成员">
                           {book.members.length === 0
                             ? '—'
                             : book.members
                                 .map((m) => m.name || m.strategyPublicId.slice(0, 8))
                                 .join('、')}
                         </td>
-                        <td>
+                        <td data-label="执行">
                           <div className="exec-controls">
                             <label className="small" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                               <input
@@ -318,7 +320,7 @@ export function BooksPage() {
                             ) : null}
                           </div>
                         </td>
-                        <td>
+                        <td data-label="" className="card-actions">
                           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                             <button
                               className="btn btn-sm"
@@ -349,8 +351,17 @@ export function BooksPage() {
       </div>
 
       {showCreate ? (
-        <div className="modal-backdrop is-open" role="presentation">
-          <div className="modal" role="dialog" aria-modal="true">
+        <div
+          className="modal-backdrop is-open"
+          role="presentation"
+          onClick={resetCreate}
+        >
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="eyebrow">策略组合</div>
             <h2>新建 Book</h2>
             <p className="muted">成员必须属于当前账号，且与 Book 资产类别一致。</p>
@@ -434,8 +445,17 @@ export function BooksPage() {
       ) : null}
 
       {editingBook ? (
-        <div className="modal-backdrop is-open" role="presentation">
-          <div className="modal" role="dialog" aria-modal="true">
+        <div
+          className="modal-backdrop is-open"
+          role="presentation"
+          onClick={() => setEditingId(null)}
+        >
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="eyebrow">成员管理</div>
             <h2>{editingBook.name}</h2>
             <p className="muted">保存后整表替换成员。仅显示与 Book 同资产线的策略。</p>

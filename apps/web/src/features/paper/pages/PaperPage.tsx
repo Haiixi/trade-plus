@@ -109,6 +109,7 @@ export function PaperPage() {
   const [renameValue, setRenameValue] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [connections, setConnections] = useState<Connection[]>([]);
+  const [mobilePane, setMobilePane] = useState<'list' | 'detail'>('list');
 
   const filteredAccounts = useMemo(
     () => accounts.filter((a) => a.assetClass === filterAc),
@@ -165,6 +166,7 @@ export function PaperPage() {
       setDetail(null);
       setOrders([]);
       setRenameValue('');
+      setMobilePane('list');
       return;
     }
     let cancelled = false;
@@ -275,6 +277,7 @@ export function PaperPage() {
         setFilterAc(acct.assetClass);
       }
       setSelectedId(acct.publicId);
+      setMobilePane('detail');
     } catch (err) {
       if (err instanceof ApiError) setCreateError(`${err.code}: ${err.message}`);
       else setCreateError('创建失败');
@@ -312,6 +315,7 @@ export function PaperPage() {
       setSelectedId(null);
       setDetail(null);
       setOrders([]);
+      setMobilePane('list');
       await loadAccounts();
     } catch (err) {
       if (err instanceof ApiError) setDetailError(`${err.code}: ${err.message}`);
@@ -431,8 +435,8 @@ export function PaperPage() {
 
         {listError ? <p className="field-error">{listError}</p> : null}
 
-        <div className="strategy-layout">
-          <aside className="panel panel-flat">
+        <div className={`strategy-layout ${mobilePane === 'detail' ? 'mobile-detail' : 'mobile-list'}`}>
+          <aside className="panel panel-flat master-pane">
             <div className="panel-head">
               <h2 className="panel-title">账户</h2>
               <span className="badge">
@@ -468,7 +472,10 @@ export function PaperPage() {
                   key={a.publicId}
                   type="button"
                   className={`strategy-item${selectedId === a.publicId ? ' is-active' : ''}`}
-                  onClick={() => setSelectedId(a.publicId)}
+                  onClick={() => {
+                    setSelectedId(a.publicId);
+                    setMobilePane('detail');
+                  }}
                 >
                   <strong>{accountLabel(a)}</strong>
                   <span className="small muted">
@@ -479,7 +486,10 @@ export function PaperPage() {
             </div>
           </aside>
 
-          <section className="panel">
+          <section className="panel detail-pane">
+            <button type="button" className="mobile-back" onClick={() => setMobilePane('list')}>
+              ← 返回列表
+            </button>
             {!selected ? (
               <div className="panel-body">
                 <p className="muted">选择或创建一个模拟账户。</p>
@@ -563,7 +573,7 @@ export function PaperPage() {
                   <h3 className="panel-subtitle">持仓</h3>
                   {detail && detail.positions.length > 0 ? (
                     <div className="table-wrap">
-                      <table className="data-table">
+                      <table className="data-table responsive-cards">
                         <thead>
                           <tr>
                             <th>标的</th>
@@ -574,9 +584,15 @@ export function PaperPage() {
                         <tbody>
                           {detail.positions.map((p) => (
                             <tr key={p.instrumentId}>
-                              <td className="mono">{p.instrumentId}</td>
-                              <td className="mono">{p.quantity}</td>
-                              <td className="mono">{p.avgPrice}</td>
+                              <td className="mono" data-label="标的">
+                                {p.instrumentId}
+                              </td>
+                              <td className="mono" data-label="数量">
+                                {p.quantity}
+                              </td>
+                              <td className="mono" data-label="均价">
+                                {p.avgPrice}
+                              </td>
                             </tr>
                           ))}
                         </tbody>
@@ -791,7 +807,7 @@ export function PaperPage() {
                   </h3>
                   {orders.length > 0 ? (
                     <div className="table-wrap">
-                      <table className="data-table">
+                      <table className="data-table responsive-cards">
                         <thead>
                           <tr>
                             <th>标的</th>
@@ -808,24 +824,30 @@ export function PaperPage() {
                         <tbody>
                           {orders.map((o) => (
                             <tr key={o.publicId}>
-                              <td className="mono">{o.instrumentId}</td>
-                              <td className="mono">{o.strategyPublicId ?? '—'}</td>
-                              <td>{o.side}</td>
-                              <td className="mono">{o.quantity}</td>
-                              <td>{o.orderType ?? 'MARKET'}</td>
-                              <td className="mono">
+                              <td className="mono" data-label="标的">
+                                {o.instrumentId}
+                              </td>
+                              <td className="mono" data-label="策略">
+                                {o.strategyPublicId ?? '—'}
+                              </td>
+                              <td data-label="方向">{o.side}</td>
+                              <td className="mono" data-label="数量">
+                                {o.quantity}
+                              </td>
+                              <td data-label="类型">{o.orderType ?? 'MARKET'}</td>
+                              <td className="mono" data-label="价格">
                                 {o.orderType === 'LIMIT' && o.limitPrice
                                   ? o.limitPrice
                                   : o.price}
                               </td>
-                              <td>{o.mode}</td>
-                              <td>
+                              <td data-label="模式">{o.mode}</td>
+                              <td data-label="状态">
                                 {o.status}
                                 {o.rejectReason ? (
                                   <span className="small muted"> · {o.rejectReason}</span>
                                 ) : null}
                               </td>
-                              <td>
+                              <td data-label="" className="card-actions">
                                 {o.status === 'NEW' ? (
                                   <button
                                     type="button"
