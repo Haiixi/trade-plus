@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import {
   createConnection,
@@ -15,7 +15,6 @@ import {
 } from '../../markets/api';
 import type { AssetClass, CandleInterval, RecomputeJob } from '../../markets/types';
 import { AppShell } from '../../shell/AppShell';
-import { chatCompletions } from '../../agent/api';
 import { useAuth } from '../AuthContext';
 
 export function AccountPage() {
@@ -49,11 +48,6 @@ export function AccountPage() {
     apiSecret: '',
     passphrase: '',
   });
-
-  const [agentPrompt, setAgentPrompt] = useState('列出我的策略');
-  const [agentReply, setAgentReply] = useState<string | null>(null);
-  const [agentMsg, setAgentMsg] = useState<string | null>(null);
-  const [agentPending, setAgentPending] = useState(false);
 
   const loadConnections = useCallback(async () => {
     try {
@@ -236,26 +230,6 @@ export function AccountPage() {
     };
     void tick();
     pollRef.current = window.setInterval(() => void tick(), 1500);
-  }
-
-  async function onAgentChat(e: FormEvent) {
-    e.preventDefault();
-    setAgentMsg(null);
-    setAgentReply(null);
-    const prompt = agentPrompt.trim();
-    if (!prompt) {
-      setAgentMsg('请输入指令');
-      return;
-    }
-    setAgentPending(true);
-    try {
-      setAgentReply(await chatCompletions(prompt));
-    } catch (err) {
-      if (err instanceof ApiError) setAgentMsg(`${err.code}: ${err.message}`);
-      else setAgentMsg('Agent 请求失败');
-    } finally {
-      setAgentPending(false);
-    }
   }
 
   async function onRecompute(e: FormEvent) {
@@ -486,31 +460,9 @@ export function AccountPage() {
           </form>
         </section>
 
-        <section className="placeholder-panel" style={{ marginTop: 40, maxWidth: 560 }}>
-          <h2 style={{ margin: '0 0 8px' }}>Agent 只读</h2>
-          <p className="small muted">关键词路由到只读工具（策略 / 回测 / 连接 / 账户 / 订单），不接真 LLM。</p>
-          <form className="login-fields" style={{ marginTop: 16 }} onSubmit={onAgentChat}>
-            <div className="field">
-              <label htmlFor="agent-prompt">指令</label>
-              <textarea
-                className="input"
-                id="agent-prompt"
-                rows={3}
-                value={agentPrompt}
-                onChange={(e) => setAgentPrompt(e.target.value)}
-              />
-            </div>
-            {agentMsg ? <p className="small">{agentMsg}</p> : null}
-            {agentReply ? (
-              <pre className="small mono" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>
-                {agentReply}
-              </pre>
-            ) : null}
-            <button className="btn btn-primary" type="submit" disabled={agentPending}>
-              {agentPending ? '查询中…' : '发送'}
-            </button>
-          </form>
-        </section>
+        <p className="small muted" style={{ marginTop: 40 }}>
+          Agent 只读对话已移至 <Link to="/agent">AI 工作台</Link>。
+        </p>
 
         <details className="placeholder-panel" style={{ marginTop: 40, maxWidth: 560 }}>
           <summary className="small muted" style={{ cursor: 'pointer' }}>

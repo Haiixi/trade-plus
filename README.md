@@ -265,9 +265,9 @@ curl -s http://localhost:8080/api/v1/auth/me \
 
 ### P4 Agent 只读（起步）
 
-- 文档：[设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md) · [API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md)
+- 文档：[设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md) · [API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md) · [工作台入口](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md)
 - Java `/api/v1/agent/tools`、`/tools/{name}`、`/chat/completions`（关键词路由，不接真 LLM）；工具复用策略/回测/连接/模拟盘只读查询，响应不含密钥
-- 账户页「Agent 只读」可发送指令并展示助手文本
+- 前端 `/agent`（侧栏「AI 工作台」）；账户页保留一行入口
 
 ### P4 策略融合 Book（起步）
 
@@ -296,6 +296,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P3.6 信号驱动 PAPER 设计](docs/superpowers/specs/2026-08-10-p3-paper-signal-design.md)（已确认）
 - [P4 交易所连接（起步）设计](docs/superpowers/specs/2026-08-14-p4-exchange-connections-design.md)（已确认）
 - [P4 Agent 只读（起步）设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md)（已确认）
+- [P4 Agent 工作台入口设计](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md)（已确认）
 - [P4 策略融合 Book（起步）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-design.md)（已确认）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
@@ -312,6 +313,7 @@ curl -s http://localhost:8080/api/v1/auth/me \
 - [P3.6 信号驱动 PAPER API](docs/superpowers/api/2026-08-10-p3-paper-signal-api.md)
 - [P4 交易所连接 API](docs/superpowers/api/2026-08-14-p4-exchange-connections-api.md)
 - [P4 Agent 只读 API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md)
+- [P4 Agent 工作台入口 API](docs/superpowers/api/2026-08-15-p4-agent-workspace-nav-api.md)
 - [P4 策略融合 Book API](docs/superpowers/api/2026-08-15-p4-strategy-book-api.md)
 
 **计划（plans，中文优先）**
