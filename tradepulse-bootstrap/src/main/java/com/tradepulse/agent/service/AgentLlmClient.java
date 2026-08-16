@@ -15,7 +15,6 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
-import com.tradepulse.config.TradePulseProperties;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -35,19 +34,10 @@ public class AgentLlmClient {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
-    private final TradePulseProperties properties;
-
-    public AgentLlmClient(TradePulseProperties properties) {
-        this.properties = properties;
-    }
-
-    public boolean enabled() {
-        return properties.agent().llm().enabled();
-    }
-
-    public String complete(String userText) {
+    public String complete(LlmEndpoint endpoint, String userText) {
         LlmCompletion result =
                 completeWithTools(
+                        endpoint,
                         List.of(LlmMessage.system(SYSTEM_PROMPT), LlmMessage.user(userText == null ? "" : userText)),
                         null);
         if (result.content() == null || result.content().isBlank()) {
@@ -56,15 +46,15 @@ public class AgentLlmClient {
         return result.content();
     }
 
-    public LlmCompletion completeWithTools(List<LlmMessage> messages, List<Map<String, Object>> tools) {
-        TradePulseProperties.Llm llm = properties.agent().llm();
-        String payload = writeRequest(llm.model(), messages, tools);
+    public LlmCompletion completeWithTools(
+            LlmEndpoint endpoint, List<LlmMessage> messages, List<Map<String, Object>> tools) {
+        String payload = writeRequest(endpoint.model(), messages, tools);
         String body;
         try {
-            body = restClient(llm)
+            body = restClient(endpoint)
                     .post()
-                    .uri(normalizePath(llm.path()))
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + llm.apiKey())
+                    .uri(normalizePath(endpoint.path()))
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + endpoint.apiKey())
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(payload)
                     .retrieve()
@@ -81,11 +71,11 @@ public class AgentLlmClient {
         return parseCompletion(body);
     }
 
-    private static RestClient restClient(TradePulseProperties.Llm llm) {
-        Duration timeout = llm.timeout();
+    private static RestClient restClient(LlmEndpoint endpoint) {
+        Duration timeout = endpoint.timeout() != null ? endpoint.timeout() : Duration.ofSeconds(60);
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
         factory.setReadTimeout(timeout);
-        return RestClient.builder().baseUrl(trimSlash(llm.baseUrl())).requestFactory(factory).build();
+        return RestClient.builder().baseUrl(trimSlash(endpoint.baseUrl())).requestFactory(factory).build();
     }
 
     private static String writeRequest(String model, List<LlmMessage> messages, List<Map<String, Object>> tools) {
@@ -209,6 +199,20 @@ public class AgentLlmClient {
             return "/v1/chat/completions";
         }
         return path.startsWith("/") ? path : "/" + path;
+    }
+
+    public record LlmEndpoint(String baseUrl, String apiKey, String model, String path, Duration timeout) {
+        public LlmEndpoint {
+            if (model == null || model.isBlank()) {
+                model = "gpt-4o-mini";
+            }
+            if (path == null || path.isBlank()) {
+                path = "/v1/chat/completions";
+            }
+            if (timeout == null) {
+                timeout = Duration.ofSeconds(60);
+            }
+        }
     }
 
     public record LlmMessage(String role, String content, String toolCallId, List<LlmToolCall> toolCalls) {

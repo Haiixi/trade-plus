@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
@@ -12,7 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
-import com.tradepulse.config.TradePulseProperties;
+import com.tradepulse.agent.service.AgentLlmClient.LlmEndpoint;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -35,12 +34,6 @@ class AgentLlmClientTest {
     }
 
     @Test
-    void enabled_whenBaseUrlAndApiKeyBlank_isFalse() {
-        AgentLlmClient client = new AgentLlmClient(properties("", "", Duration.ofSeconds(1)));
-        assertThat(client.enabled()).isFalse();
-    }
-
-    @Test
     void complete_timeout_returnsServiceUnavailableWithoutLeakingKey() {
         server.enqueue(
                 new MockResponse()
@@ -49,10 +42,11 @@ class AgentLlmClientTest {
                         .setHeader("Content-Type", "application/json")
                         .setBody("{\"choices\":[{\"message\":{\"content\":\"late\"}}]}"));
 
-        AgentLlmClient client =
-                new AgentLlmClient(properties(baseUrl(), "sk-secret-key", Duration.ofMillis(200)));
+        AgentLlmClient client = new AgentLlmClient();
+        LlmEndpoint endpoint =
+                new LlmEndpoint(baseUrl(), "sk-secret-key", "gpt-4o-mini", "/v1/chat/completions", Duration.ofMillis(200));
 
-        assertThatThrownBy(() -> client.complete("hello"))
+        assertThatThrownBy(() -> client.complete(endpoint, "hello"))
                 .isInstanceOf(ApiException.class)
                 .satisfies(
                         ex -> {
@@ -65,21 +59,5 @@ class AgentLlmClientTest {
 
     private String baseUrl() {
         return server.url("/").url().toString().replaceAll("/$", "");
-    }
-
-    private static TradePulseProperties properties(String baseUrl, String apiKey, Duration timeout) {
-        return new TradePulseProperties(
-                "v1",
-                new TradePulseProperties.PythonRuntime("http://localhost:8000"),
-                new TradePulseProperties.Jwt(
-                        "test-secret-at-least-32-chars-long!!",
-                        Duration.ofMinutes(15),
-                        Duration.ofDays(30)),
-                new TradePulseProperties.Cors(List.of("http://localhost:5173")),
-                new TradePulseProperties.Marketdata(null, null),
-                new TradePulseProperties.CnPostMarket(false, null),
-                new TradePulseProperties.Agent(
-                        new TradePulseProperties.Llm(
-                                baseUrl, apiKey, "gpt-4o-mini", "/v1/chat/completions", timeout)));
     }
 }

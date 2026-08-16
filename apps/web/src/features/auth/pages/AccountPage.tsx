@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
+import { getSettings, putSettings, type AgentSettings } from '../../agent/api';
 import {
   createConnection,
   deleteConnection,
@@ -49,12 +50,40 @@ export function AccountPage() {
     passphrase: '',
   });
 
+  const [agentSettings, setAgentSettings] = useState<AgentSettings | null>(null);
+  const [agentLlmForm, setAgentLlmForm] = useState({
+    enabled: false,
+    baseUrl: '',
+    apiKey: '',
+    model: 'gpt-4o-mini',
+    path: '/v1/chat/completions',
+  });
+  const [agentLlmMsg, setAgentLlmMsg] = useState<string | null>(null);
+  const [agentLlmPending, setAgentLlmPending] = useState(false);
+
   const loadConnections = useCallback(async () => {
     try {
       setConnections(await fetchConnections());
     } catch (err) {
       if (err instanceof ApiError) setConnMsg(`${err.code}: ${err.message}`);
       else setConnMsg('加载交易所连接失败');
+    }
+  }, []);
+
+  const loadAgentSettings = useCallback(async () => {
+    try {
+      const next = await getSettings();
+      setAgentSettings(next);
+      setAgentLlmForm({
+        enabled: next.enabled,
+        baseUrl: next.baseUrl,
+        apiKey: '',
+        model: next.model || 'gpt-4o-mini',
+        path: next.path || '/v1/chat/completions',
+      });
+    } catch (err) {
+      if (err instanceof ApiError) setAgentLlmMsg(`${err.code}: ${err.message}`);
+      else setAgentLlmMsg('加载 Agent LLM 配置失败');
     }
   }, []);
 
@@ -65,7 +94,14 @@ export function AccountPage() {
       }
     });
     void loadConnections();
-  }, [refreshMe, loadConnections]);
+    void loadAgentSettings();
+  }, [refreshMe, loadConnections, loadAgentSettings]);
+
+  useEffect(() => {
+    if (window.location.hash === '#agent-llm') {
+      document.getElementById('agent-llm')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [agentSettings]);
 
   useEffect(() => {
     return () => {
@@ -90,6 +126,35 @@ export function AccountPage() {
       navigate('/login', { replace: true });
     } finally {
       setPending(false);
+    }
+  }
+
+  async function onSaveAgentLlm(e: FormEvent) {
+    e.preventDefault();
+    setAgentLlmMsg(null);
+    setAgentLlmPending(true);
+    try {
+      const next = await putSettings({
+        enabled: agentLlmForm.enabled,
+        baseUrl: agentLlmForm.baseUrl.trim(),
+        model: agentLlmForm.model.trim() || 'gpt-4o-mini',
+        path: agentLlmForm.path.trim() || '/v1/chat/completions',
+        ...(agentLlmForm.apiKey.trim() ? { apiKey: agentLlmForm.apiKey.trim() } : {}),
+      });
+      setAgentSettings(next);
+      setAgentLlmForm({
+        enabled: next.enabled,
+        baseUrl: next.baseUrl,
+        apiKey: '',
+        model: next.model,
+        path: next.path,
+      });
+      setAgentLlmMsg('已保存 Agent LLM 配置');
+    } catch (err) {
+      if (err instanceof ApiError) setAgentLlmMsg(`${err.code}: ${err.message}`);
+      else setAgentLlmMsg('保存失败');
+    } finally {
+      setAgentLlmPending(false);
     }
   }
 
@@ -321,6 +386,70 @@ export function AccountPage() {
             确认改密
           </button>
         </form>
+
+        <section id="agent-llm" className="placeholder-panel" style={{ marginTop: 40, maxWidth: 560 }}>
+          <h2 style={{ margin: '0 0 8px' }}>Agent LLM</h2>
+          <p className="small muted">
+            仅当前账号生效。未启用或缺 baseUrl / API Key 时，AI 工作台走关键词路由。密钥加密落库，响应永不回显。
+          </p>
+          {agentLlmMsg ? <p className="small">{agentLlmMsg}</p> : null}
+          <form className="login-fields" style={{ marginTop: 16 }} onSubmit={onSaveAgentLlm}>
+            <label className="check-label">
+              <input
+                type="checkbox"
+                checked={agentLlmForm.enabled}
+                onChange={(e) => setAgentLlmForm((f) => ({ ...f, enabled: e.target.checked }))}
+              />
+              启用 LLM
+            </label>
+            <div className="field">
+              <label htmlFor="agent-llm-base-url">baseUrl</label>
+              <input
+                className="input"
+                id="agent-llm-base-url"
+                value={agentLlmForm.baseUrl}
+                onChange={(e) => setAgentLlmForm((f) => ({ ...f, baseUrl: e.target.value }))}
+                placeholder="https://api.openai.com"
+                maxLength={512}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="agent-llm-api-key">apiKey</label>
+              <input
+                className="input"
+                id="agent-llm-api-key"
+                type="password"
+                autoComplete="off"
+                value={agentLlmForm.apiKey}
+                onChange={(e) => setAgentLlmForm((f) => ({ ...f, apiKey: e.target.value }))}
+                placeholder={agentSettings?.apiKeySet ? '已保存，留空则不修改' : ''}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="agent-llm-model">model</label>
+              <input
+                className="input"
+                id="agent-llm-model"
+                value={agentLlmForm.model}
+                onChange={(e) => setAgentLlmForm((f) => ({ ...f, model: e.target.value }))}
+                maxLength={128}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="agent-llm-path">path</label>
+              <input
+                className="input"
+                id="agent-llm-path"
+                value={agentLlmForm.path}
+                onChange={(e) => setAgentLlmForm((f) => ({ ...f, path: e.target.value }))}
+                maxLength={256}
+              />
+            </div>
+            <button className="btn btn-primary" type="submit" disabled={agentLlmPending}>
+              {agentLlmPending ? '保存中…' : '保存'}
+            </button>
+          </form>
+        </section>
 
         <section className="placeholder-panel" style={{ marginTop: 40, maxWidth: 560 }}>
           <h2 style={{ margin: '0 0 8px' }}>交易所连接</h2>

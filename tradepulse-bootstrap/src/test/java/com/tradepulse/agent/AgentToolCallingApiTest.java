@@ -2,8 +2,11 @@ package com.tradepulse.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.UUID;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -12,8 +15,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -25,8 +26,6 @@ import okhttp3.mockwebserver.RecordedRequest;
 @AutoConfigureMockMvc
 class AgentToolCallingApiTest {
 
-    private static final String SEED_EMAIL = "guojiawei@tradepulse.local";
-    private static final String SEED_PASSWORD = "123456";
     private static final String LLM_API_KEY = "sk-test-tool-calling-key-do-not-leak";
 
     private static final MockWebServer llmServer = startLlm();
@@ -47,15 +46,6 @@ class AgentToolCallingApiTest {
     @AfterAll
     static void stopLlm() throws Exception {
         llmServer.shutdown();
-    }
-
-    @DynamicPropertySource
-    static void llmProperties(DynamicPropertyRegistry registry) {
-        registry.add(
-                "tradepulse.agent.llm.base-url",
-                () -> llmServer.url("/").url().toString().replaceAll("/$", ""));
-        registry.add("tradepulse.agent.llm.api-key", () -> LLM_API_KEY);
-        registry.add("tradepulse.agent.llm.model", () -> "gpt-4o-mini");
     }
 
     @Test
@@ -81,7 +71,7 @@ class AgentToolCallingApiTest {
                                  "message":{"role":"assistant","content":"TOOL_CALL_FINAL_OK"}}]}
                                 """));
 
-        String token = loginAccessToken();
+        String token = registerWithLlmSettings();
         mockMvc.perform(
                         post("/api/v1/agent/chat/completions")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -140,7 +130,7 @@ class AgentToolCallingApiTest {
                                 {"choices":[{"message":{"role":"assistant","content":"UNKNOWN_TOOL_HANDLED"}}]}
                                 """));
 
-        String token = loginAccessToken();
+        String token = registerWithLlmSettings();
         mockMvc.perform(
                         post("/api/v1/agent/chat/completions")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -168,20 +158,36 @@ class AgentToolCallingApiTest {
         return body.contains("\"tools\":[]") || body.contains("\"tools\": []");
     }
 
-    private String loginAccessToken() throws Exception {
+    private String registerWithLlmSettings() throws Exception {
+        String email = "agent-tools-" + UUID.randomUUID() + "@tradepulse.test";
         MvcResult result =
                 mockMvc.perform(
-                                post("/api/v1/auth/login")
+                                post("/api/v1/auth/register")
                                         .contentType(MediaType.APPLICATION_JSON)
-                                        .content(
-                                                "{\"email\":\""
-                                                        + SEED_EMAIL
-                                                        + "\",\"password\":\""
-                                                        + SEED_PASSWORD
-                                                        + "\"}"))
-                        .andExpect(status().isOk())
+                                        .content("{\"email\":\"" + email + "\",\"password\":\"secret1\"}"))
+                        .andExpect(status().isCreated())
                         .andReturn();
-        return jsonField(result, "accessToken");
+        String token = jsonField(result, "accessToken");
+        mockMvc.perform(
+                        put("/api/v1/agent/settings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"enabled":true,
+                                         "baseUrl":"%s",
+                                         "apiKey":"%s",
+                                         "model":"gpt-4o-mini",
+                                         "path":"/v1/chat/completions"}
+                                        """
+                                                .formatted(llmBaseUrl(), LLM_API_KEY)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.apiKeySet").value(true));
+        return token;
+    }
+
+    private static String llmBaseUrl() {
+        return llmServer.url("/").url().toString().replaceAll("/$", "");
     }
 
     private static String jsonField(MvcResult result, String field) throws Exception {

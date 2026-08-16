@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -45,6 +46,7 @@ class AgentApiTest {
     @Test
     void chat_listsStrategies() throws Exception {
         String token = loginAccessToken();
+        disableAgentLlm(token);
 
         mockMvc.perform(
                         post("/api/v1/agent/chat/completions")
@@ -65,6 +67,7 @@ class AgentApiTest {
     @Test
     void chat_listsStrategyBooks() throws Exception {
         String token = loginAccessToken();
+        disableAgentLlm(token);
         String bookName = "agent-list-books-" + System.nanoTime();
 
         mockMvc.perform(
@@ -127,6 +130,16 @@ class AgentApiTest {
         assertThat(body).doesNotContain("\"apiSecret\"");
         assertThat(body).doesNotContain("\"apiKey\"");
         assertThat(body).doesNotContain(apiKey, apiSecret);
+    }
+
+    private void disableAgentLlm(String token) throws Exception {
+        mockMvc.perform(
+                        put("/api/v1/agent/settings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"enabled\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(false));
     }
 
     private String loginAccessToken() throws Exception {

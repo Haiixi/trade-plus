@@ -15,6 +15,7 @@ import com.tradepulse.agent.dto.request.ChatMessage;
 import com.tradepulse.agent.dto.response.ChatChoice;
 import com.tradepulse.agent.dto.response.ChatCompletionResponse;
 import com.tradepulse.agent.service.AgentLlmClient.LlmCompletion;
+import com.tradepulse.agent.service.AgentLlmClient.LlmEndpoint;
 import com.tradepulse.agent.service.AgentLlmClient.LlmMessage;
 import com.tradepulse.agent.service.AgentLlmClient.LlmToolCall;
 import com.tradepulse.auth.security.AuthUserPrincipal;
@@ -47,12 +48,14 @@ public class AgentChatService {
 
     private final AgentToolService agentToolService;
     private final AgentLlmClient agentLlmClient;
+    private final AgentSettingsService agentSettingsService;
 
     public ChatCompletionResponse complete(
             AuthUserPrincipal principal, ChatCompletionRequest request) {
         String userText = lastUserContent(request);
-        if (agentLlmClient.enabled()) {
-            return completeWithLlm(principal, userText);
+        LlmEndpoint endpoint = agentSettingsService.resolveChatEndpoint(principal.getUserId()).orElse(null);
+        if (endpoint != null) {
+            return completeWithLlm(principal, userText, endpoint);
         }
         String tool = routeTool(userText);
         String reply;
@@ -72,10 +75,12 @@ public class AgentChatService {
         return completion(reply);
     }
 
-    private ChatCompletionResponse completeWithLlm(AuthUserPrincipal principal, String userText) {
+    private ChatCompletionResponse completeWithLlm(
+            AuthUserPrincipal principal, String userText, LlmEndpoint endpoint) {
         List<LlmMessage> messages =
                 List.of(LlmMessage.system(AgentLlmClient.SYSTEM_PROMPT), LlmMessage.user(userText));
-        LlmCompletion first = agentLlmClient.completeWithTools(messages, agentToolService.openaiToolDefinitions());
+        LlmCompletion first =
+                agentLlmClient.completeWithTools(endpoint, messages, agentToolService.openaiToolDefinitions());
         if (!first.hasToolCalls()) {
             return completion(first.content());
         }
@@ -89,7 +94,7 @@ public class AgentChatService {
             followUp.add(LlmMessage.tool(call.id(), result.json()));
         }
 
-        LlmCompletion second = agentLlmClient.completeWithTools(followUp, List.of());
+        LlmCompletion second = agentLlmClient.completeWithTools(endpoint, followUp, List.of());
         if (second.hasToolCalls() || second.content() == null || second.content().isBlank()) {
             return completion(fallbackFromTools(invoked));
         }
