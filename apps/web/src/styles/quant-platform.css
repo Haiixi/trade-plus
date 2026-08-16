@@ -284,7 +284,7 @@ svg { display: block; }
   gap: var(--space-2);
   flex-wrap: wrap;
 }
-.panel-body { padding: var(--space-4); }
+.panel-body { padding: var(--space-4); overflow: visible; }
 .panel-flat { box-shadow: none; }
 
 .toolbar {
@@ -451,6 +451,42 @@ svg { display: block; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .form-grid .field-span-2 { grid-column: 1 / -1; }
 .strategy-editor-wrap { width: 100%; min-width: 0; overflow: hidden; }
+
+.autocomplete {
+  position: relative;
+  z-index: 5;
+}
+.autocomplete-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--elev-raised);
+}
+.autocomplete-option {
+  width: 100%;
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
+  text-align: left;
+  color: var(--fg);
+}
+.autocomplete-option:hover,
+.autocomplete-option:active,
+.autocomplete-option.is-active {
+  background: var(--surface-warm);
+}
+
 .exec-controls {
   display: flex;
   flex-wrap: wrap;

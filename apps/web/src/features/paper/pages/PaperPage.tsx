@@ -219,13 +219,28 @@ export function PaperPage() {
       setInstHits([]);
       return;
     }
+    // Avoid reopening the menu after a pick (searchQ becomes the symbol).
+    if (
+      orderForm.instrumentId &&
+      orderForm.instrumentLabel &&
+      (q === orderForm.instrumentId ||
+        orderForm.instrumentLabel.startsWith(q) ||
+        q === orderForm.instrumentLabel.split(' · ')[0])
+    ) {
+      setInstHits([]);
+      return;
+    }
+    if (q.length < 1) {
+      setInstHits([]);
+      return;
+    }
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setInstLoading(true);
       setInstError(null);
       void fetchInstruments({
         assetClass: detail.assetClass,
-        q: q || undefined,
+        q,
         page: 0,
         size: 20,
       })
@@ -246,7 +261,13 @@ export function PaperPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [orderForm.searchQ, selectedId, detail]);
+  }, [
+    orderForm.searchQ,
+    orderForm.instrumentId,
+    orderForm.instrumentLabel,
+    selectedId,
+    detail,
+  ]);
 
   function setFilterAc(ac: AssetClass) {
     const next = new URLSearchParams(searchParams);
@@ -608,19 +629,62 @@ export function PaperPage() {
                   <form className="form-grid" onSubmit={(e) => void onSubmitOrder(e)}>
                     <div className="field field-span-2">
                       <label htmlFor="paper-inst-search">搜索标的</label>
-                      <input
-                        id="paper-inst-search"
-                        className="input"
-                        value={orderForm.searchQ}
-                        onChange={(e) =>
-                          setOrderForm((f) => ({ ...f, searchQ: e.target.value }))
-                        }
-                        placeholder={
-                          detail?.assetClass === 'CN_STOCK'
-                            ? '代码或名称，如 平安'
-                            : '交易对，如 BTC'
-                        }
-                      />
+                      <div className="autocomplete">
+                        <input
+                          id="paper-inst-search"
+                          className="input"
+                          value={orderForm.searchQ}
+                          autoComplete="off"
+                          onChange={(e) =>
+                            setOrderForm((f) => ({
+                              ...f,
+                              searchQ: e.target.value,
+                              instrumentId: '',
+                              instrumentLabel: '',
+                            }))
+                          }
+                          placeholder={
+                            detail?.assetClass === 'CN_STOCK'
+                              ? '代码或名称，如 平安'
+                              : '交易对，如 BTC'
+                          }
+                        />
+                        {instLoading ? (
+                          <p className="small muted" style={{ marginTop: 6 }}>
+                            搜索中…
+                          </p>
+                        ) : null}
+                        {!instLoading && instHits.length > 0 ? (
+                          <div className="autocomplete-menu" role="listbox">
+                            {instHits.map((inst) => (
+                              <button
+                                key={inst.instrumentId}
+                                type="button"
+                                role="option"
+                                className={`autocomplete-option${
+                                  orderForm.instrumentId === inst.instrumentId
+                                    ? ' is-active'
+                                    : ''
+                                }`}
+                                onClick={() => {
+                                  setInstHits([]);
+                                  setOrderForm((f) => ({
+                                    ...f,
+                                    instrumentId: inst.instrumentId,
+                                    instrumentLabel: `${inst.symbol} · ${inst.name}`,
+                                    searchQ: inst.symbol,
+                                  }));
+                                }}
+                              >
+                                <strong>
+                                  {inst.symbol} · {inst.name}
+                                </strong>
+                                <span className="small muted mono">{inst.instrumentId}</span>
+                              </button>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
                       {orderForm.instrumentId ? (
                         <p className="small muted" style={{ marginTop: 6 }}>
                           已选{' '}
@@ -634,34 +698,6 @@ export function PaperPage() {
                         </p>
                       )}
                       {instError ? <p className="field-error">{instError}</p> : null}
-                      {instLoading ? (
-                        <p className="small muted">搜索中…</p>
-                      ) : instHits.length > 0 ? (
-                        <div className="strategy-list" style={{ maxHeight: 180, marginTop: 8 }}>
-                          {instHits.map((inst) => (
-                            <button
-                              key={inst.instrumentId}
-                              type="button"
-                              className={`strategy-item${
-                                orderForm.instrumentId === inst.instrumentId ? ' is-active' : ''
-                              }`}
-                              onClick={() =>
-                                setOrderForm((f) => ({
-                                  ...f,
-                                  instrumentId: inst.instrumentId,
-                                  instrumentLabel: `${inst.symbol} · ${inst.name}`,
-                                  searchQ: inst.symbol,
-                                }))
-                              }
-                            >
-                              <strong>
-                                {inst.symbol} · {inst.name}
-                              </strong>
-                              <span className="small muted mono">{inst.instrumentId}</span>
-                            </button>
-                          ))}
-                        </div>
-                      ) : null}
                     </div>
                     {detail?.assetClass === 'CRYPTO' ? (
                       <>
