@@ -467,17 +467,19 @@ export function PaperPage() {
                 策略订阅
               </button>
             </div>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                setCreateForm({ assetClass: filterAc, cash: '10000', name: '' });
-                setCreateError('');
-                setShowCreate(true);
-              }}
-            >
-              新建账户
-            </button>
+            {pageTab === 'accounts' ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setCreateForm({ assetClass: filterAc, cash: '10000', name: '' });
+                  setCreateError('');
+                  setShowCreate(true);
+                }}
+              >
+                新建账户
+              </button>
+            ) : null}
           </div>
         </header>
 
@@ -937,9 +939,12 @@ export function PaperPage() {
             )}
           </section>
         </div>
-        ) : null}
-
-        <PaperSubscriptions assetClass={filterAc} prefillInstrumentId={prefillInstrumentId} />
+        ) : (
+          <PaperSubscriptions
+            assetClass={filterAc}
+            prefillInstrumentId={prefillInstrumentId}
+          />
+        )}
 
         {showCreate ? (
           <div

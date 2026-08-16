@@ -285,7 +285,7 @@ export function PaperSubscriptions({
   const selectedExec = filtered.find((s) => s.publicId === execId) ?? null;
 
   return (
-    <section className="panel" style={{ marginTop: 24 }}>
+    <section className="panel">
       <div className="panel-head">
         <div>
           <h2 className="panel-title">策略订阅</h2>
