@@ -422,7 +422,7 @@ export function BooksPage() {
                         <span>
                           {s.name}{' '}
                           <span className="muted small">
-                            {s.instrumentId} · {s.status}
+                            {s.assetClass} · {s.status}
                           </span>
                         </span>
                       </label>

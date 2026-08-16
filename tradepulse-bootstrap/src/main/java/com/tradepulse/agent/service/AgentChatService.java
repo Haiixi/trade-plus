@@ -289,7 +289,7 @@ public class AgentChatService {
                     .append(" [")
                     .append(item.status())
                     .append("] ")
-                    .append(item.instrumentId())
+                    .append(item.assetClass())
                     .append('\n');
         }
         return sb.toString().trim();

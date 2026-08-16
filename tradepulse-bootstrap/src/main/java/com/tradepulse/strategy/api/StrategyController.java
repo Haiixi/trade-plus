@@ -76,8 +76,8 @@ public class StrategyController {
     public ResponseEntity<StrategyDetailResponse> updateExecution(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @PathVariable String publicId,
-            @Valid @RequestBody UpdateExecutionRequest request) {
-        return ResponseEntity.ok(strategyService.updateExecution(principal, publicId, request));
+            @Valid @RequestBody UpdateExecutionRequest ignored) {
+        return ResponseEntity.ok(strategyService.updateExecution(principal, publicId));
     }
 
     @GetMapping("/{publicId}/signals")

@@ -6,6 +6,7 @@ import type { Instrument } from '../../markets/types';
 import { AppShell } from '../../shell/AppShell';
 import { fetchConnections } from '../../exchange/api';
 import type { Connection } from '../../exchange/types';
+import { PaperSubscriptions } from '../components/PaperSubscriptions';
 import {
   cancelOrder,
   createAccount,
@@ -76,6 +77,8 @@ function emptyOrderForm() {
 export function PaperPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const filterAc = parseAcParam(searchParams.get('ac'));
+  const pageTab = searchParams.get('tab') === 'subscriptions' ? 'subscriptions' : 'accounts';
+  const prefillInstrumentId = searchParams.get('instrumentId');
   const marketId = marketIdFromAssetClass(filterAc);
 
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
@@ -436,10 +439,34 @@ export function PaperPage() {
             <div className="eyebrow">模拟盘</div>
             <h1 className="page-title">PAPER 账户工作台</h1>
             <p className="page-subtitle">
-              按市场查看账户、改名或删除；搜索标的下单。NEW 订单每 2 秒自动刷新。
+              按市场查看账户、改名或删除；搜索标的下单。策略通过「策略订阅」挂载到标的。
             </p>
           </div>
           <div className="page-actions">
+            <div className="toolbar-group">
+              <button
+                type="button"
+                className={`btn btn-sm${pageTab === 'accounts' ? ' btn-primary' : ''}`}
+                onClick={() => {
+                  const next = new URLSearchParams(searchParams);
+                  next.delete('tab');
+                  setSearchParams(next, { replace: true });
+                }}
+              >
+                账户
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm${pageTab === 'subscriptions' ? ' btn-primary' : ''}`}
+                onClick={() => {
+                  const next = new URLSearchParams(searchParams);
+                  next.set('tab', 'subscriptions');
+                  setSearchParams(next, { replace: true });
+                }}
+              >
+                策略订阅
+              </button>
+            </div>
             <button
               type="button"
               className="btn btn-primary"
@@ -456,6 +483,7 @@ export function PaperPage() {
 
         {listError ? <p className="field-error">{listError}</p> : null}
 
+        {pageTab === 'accounts' ? (
         <div className={`strategy-layout ${mobilePane === 'detail' ? 'mobile-detail' : 'mobile-list'}`}>
           <aside className="panel panel-flat master-pane">
             <div className="panel-head">
@@ -909,6 +937,9 @@ export function PaperPage() {
             )}
           </section>
         </div>
+        ) : null}
+
+        <PaperSubscriptions assetClass={filterAc} prefillInstrumentId={prefillInstrumentId} />
 
         {showCreate ? (
           <div

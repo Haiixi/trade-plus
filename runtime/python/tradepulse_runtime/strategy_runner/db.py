@@ -92,42 +92,17 @@ def fetch_active_strategies(
     conn: psycopg.Connection,
     instrument_id: str,
     interval: str,
-) -> list[tuple[int, str]]:
-    """Return [(strategy_id, source_text), ...] using each strategy's latest version."""
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT s.id AS strategy_id, sv.source_text
-            FROM strategies s
-            JOIN LATERAL (
-                SELECT source_text
-                FROM strategy_versions
-                WHERE strategy_id = s.id
-                ORDER BY version_no DESC
-                LIMIT 1
-            ) sv ON TRUE
-            WHERE s.status = 'ACTIVE'
-              AND s.instrument_id = %s
-              AND s.interval = %s
-            """,
-            (instrument_id, interval),
-        )
-        rows = cur.fetchall()
-    return [(int(r["strategy_id"]), r["source_text"]) for r in rows]
-
-
-def fetch_all_active_bindings(
-    conn: psycopg.Connection,
-) -> list[tuple[int, str, str, str]]:
-    """Return [(strategy_id, instrument_id, interval, source_text), ...] for ACTIVE."""
+) -> list[dict[str, Any]]:
+    """ACTIVE subscription + ACTIVE strategy bindings for (instrument, interval)."""
     with conn.cursor() as cur:
         cur.execute(
             """
             SELECT s.id AS strategy_id,
-                   s.instrument_id,
-                   s.interval,
-                   sv.source_text
-            FROM strategies s
+                   sv.source_text,
+                   sub.id AS subscription_id,
+                   sub.public_id AS subscription_public_id
+            FROM strategy_subscriptions sub
+            JOIN strategies s ON s.id = sub.strategy_id
             JOIN LATERAL (
                 SELECT source_text
                 FROM strategy_versions
@@ -135,12 +110,61 @@ def fetch_all_active_bindings(
                 ORDER BY version_no DESC
                 LIMIT 1
             ) sv ON TRUE
-            WHERE s.status = 'ACTIVE'
+            WHERE sub.status = 'ACTIVE'
+              AND s.status = 'ACTIVE'
+              AND sub.instrument_id = %s
+              AND sub.interval = %s
+            """,
+            (instrument_id, interval),
+        )
+        rows = cur.fetchall()
+    return [
+        {
+            "strategy_id": int(r["strategy_id"]),
+            "source_text": r["source_text"],
+            "subscription_id": int(r["subscription_id"]),
+            "subscription_public_id": str(r["subscription_public_id"]),
+        }
+        for r in rows
+    ]
+
+
+def fetch_all_active_bindings(
+    conn: psycopg.Connection,
+) -> list[dict[str, Any]]:
+    """ACTIVE subscription + ACTIVE strategy bindings for registry/sweep."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT s.id AS strategy_id,
+                   sub.instrument_id,
+                   sub.interval,
+                   sv.source_text,
+                   sub.id AS subscription_id,
+                   sub.public_id AS subscription_public_id
+            FROM strategy_subscriptions sub
+            JOIN strategies s ON s.id = sub.strategy_id
+            JOIN LATERAL (
+                SELECT source_text
+                FROM strategy_versions
+                WHERE strategy_id = s.id
+                ORDER BY version_no DESC
+                LIMIT 1
+            ) sv ON TRUE
+            WHERE sub.status = 'ACTIVE'
+              AND s.status = 'ACTIVE'
             """
         )
         rows = cur.fetchall()
     return [
-        (int(r["strategy_id"]), r["instrument_id"], r["interval"], r["source_text"])
+        {
+            "strategy_id": int(r["strategy_id"]),
+            "instrument_id": r["instrument_id"],
+            "interval": r["interval"],
+            "source_text": r["source_text"],
+            "subscription_id": int(r["subscription_id"]),
+            "subscription_public_id": str(r["subscription_public_id"]),
+        }
         for r in rows
     ]
 
@@ -216,9 +240,9 @@ def insert_signals(conn: psycopg.Connection, rows: Sequence[dict[str, Any]]) -> 
                 """
                 INSERT INTO signals (
                     strategy_id, book_id, instrument_id, interval,
-                    side, strength, bar_time, payload, runner_id
+                    side, strength, bar_time, payload, runner_id, subscription_id
                 ) VALUES (
-                    %s, NULL, %s, %s, %s, %s, %s, %s, %s
+                    %s, NULL, %s, %s, %s, %s, %s, %s, %s, %s
                 )
                 ON CONFLICT (strategy_id, instrument_id, interval, bar_time)
                     WHERE strategy_id IS NOT NULL
@@ -233,6 +257,7 @@ def insert_signals(conn: psycopg.Connection, rows: Sequence[dict[str, Any]]) -> 
                     row["bar_time"],
                     Json(row.get("payload") or {}),
                     row.get("runner_id"),
+                    row.get("subscription_id"),
                 ),
             )
     conn.commit()

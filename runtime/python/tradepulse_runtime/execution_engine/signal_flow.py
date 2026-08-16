@@ -90,7 +90,20 @@ def handle_signal(conn: Any, signal_row: dict[str, Any]) -> None:
         )
         return
 
-    exec_cfg = parse_execution_json(strategy.get("execution_json"))
+    subscription = None
+    subscription_id = signal_row.get("subscription_id")
+    if subscription_id is not None:
+        subscription = db.load_subscription(conn, int(subscription_id))
+        if subscription is None:
+            logger.info(
+                "skip signal id=%s: subscription %s not found",
+                signal_row.get("id"),
+                subscription_id,
+            )
+            return
+        exec_cfg = parse_execution_json(subscription.get("execution_json"))
+    else:
+        exec_cfg = parse_execution_json(strategy.get("execution_json"))
     mode = str(exec_cfg.get("mode") or "OFF").upper()
     if mode == "OFF":
         logger.info("skip signal id=%s: execution mode OFF", signal_row.get("id"))
@@ -213,7 +226,12 @@ def handle_signal(conn: Any, signal_row: dict[str, Any]) -> None:
         logger.info("skip signal id=%s: unsupported side=%s", signal_row.get("id"), side)
         return
 
-    coid = make_client_order_id(strategy["public_id"], bar_time)
+    coid_key = (
+        subscription["public_id"]
+        if subscription is not None
+        else strategy["public_id"]
+    )
+    coid = make_client_order_id(coid_key, bar_time)
     inserted = db.insert_signal_order(
         conn,
         account_id=int(account["id"]),

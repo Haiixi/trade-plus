@@ -145,9 +145,22 @@ def main() -> int:
         raise RuntimeError(f"expected ACTIVE strategy, got {strategy.get('status')}")
     print("strategy", strategy_public_id, strategy["status"])
 
+    subscription = _api(
+        "POST",
+        f"{api}/api/v1/strategy-subscriptions",
+        token=token,
+        body={
+            "strategyPublicId": strategy_public_id,
+            "instrumentId": instrument_id,
+            "interval": interval,
+        },
+    )
+    subscription_public_id = subscription["publicId"]
+    print("subscription", subscription_public_id)
+
     updated = _api(
         "PUT",
-        f"{api}/api/v1/strategies/{strategy_public_id}/execution",
+        f"{api}/api/v1/strategy-subscriptions/{subscription_public_id}/execution",
         token=token,
         body={
             "mode": "PAPER",
@@ -172,17 +185,26 @@ def main() -> int:
             strategy_id = int(strat_row["id"])
 
             cur.execute(
+                "SELECT id FROM strategy_subscriptions WHERE public_id = %s::uuid",
+                (subscription_public_id,),
+            )
+            sub_row = cur.fetchone()
+            if not sub_row:
+                raise RuntimeError("subscription row missing")
+            subscription_id = int(sub_row["id"])
+
+            cur.execute(
                 """
                 INSERT INTO signals (
                     strategy_id, book_id, instrument_id, interval,
-                    side, strength, bar_time, payload, runner_id
+                    side, strength, bar_time, payload, runner_id, subscription_id
                 ) VALUES (
                     %s, NULL, %s, %s,
-                    'BUY', 1, %s, '{}'::jsonb, 'smoke-p3-paper-signal'
+                    'BUY', 1, %s, '{}'::jsonb, 'smoke-p3-paper-signal', %s
                 )
-                RETURNING id, strategy_id, instrument_id, interval, side, bar_time
+                RETURNING id, strategy_id, subscription_id, instrument_id, interval, side, bar_time
                 """,
-                (strategy_id, instrument_id, interval, bar_time),
+                (strategy_id, instrument_id, interval, bar_time, subscription_id),
             )
             sig = dict(cur.fetchone())
         conn.commit()
@@ -190,7 +212,7 @@ def main() -> int:
 
         handle_signal(conn, sig)
 
-        coid = make_client_order_id(UUID(strategy_public_id), bar_time)
+        coid = make_client_order_id(UUID(subscription_public_id), bar_time)
         with conn.cursor() as cur:
             cur.execute(
                 """

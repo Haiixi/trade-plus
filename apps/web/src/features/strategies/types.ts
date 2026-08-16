@@ -21,8 +21,8 @@ export type StrategySummary = {
   publicId: string;
   name: string;
   assetClass: AssetClass;
-  instrumentId: string;
-  interval: StrategyInterval | string;
+  instrumentId: string | null;
+  interval: StrategyInterval | string | null;
   status: StrategyStatus;
   errorCount: number;
   lastError: string | null;
@@ -47,16 +47,23 @@ export type UpdateStrategyExecutionBody = {
   connectionPublicId?: string | null;
 };
 
+export type SubscriptionSummary = {
+  publicId: string;
+  instrumentId: string;
+  interval: string;
+  status: 'ACTIVE' | 'PAUSED' | string;
+  execution: StrategyExecution;
+};
+
 export type StrategyDetail = StrategySummary & {
   latestVersion: (StrategyVersion & { sourceText?: string }) | null;
   execution: StrategyExecution;
+  subscriptions?: SubscriptionSummary[];
 };
 
 export type CreateStrategyBody = {
   name: string;
   assetClass: AssetClass;
-  instrumentId: string;
-  interval: StrategyInterval;
   dialect: StrategyDialect;
   sourceText: string;
 };

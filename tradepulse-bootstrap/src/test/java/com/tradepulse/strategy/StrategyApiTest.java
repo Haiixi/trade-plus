@@ -73,14 +73,36 @@ class StrategyApiTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         """
-                                        {"name":"x","assetClass":"CN_STOCK","instrumentId":"CN:SPOT:000001.SZ",
-                                         "interval":"1d","dialect":"PINE_LIKE","sourceText":"//@version=5"}
+                                        {"name":"x","assetClass":"CN_STOCK","dialect":"PINE_LIKE","sourceText":"//@version=5"}
                                         """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("ERROR"))
+                .andExpect(jsonPath("$.instrumentId").value(nullValue()))
+                .andExpect(jsonPath("$.interval").value(nullValue()))
+                .andExpect(jsonPath("$.subscriptions").isEmpty())
                 .andExpect(jsonPath("$.latestVersion.transpileStatus").value("FAILED"))
                 .andExpect(jsonPath("$.latestVersion.transpileError").value(containsString("not implemented")))
                 .andExpect(jsonPath("$.latestVersion.sourceText").value("//@version=5"));
+    }
+
+    @Test
+    void create_withoutInstrument_returnsActive() throws Exception {
+        String token = loginAccessToken();
+        mockMvc.perform(
+                        post("/api/v1/strategies")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"name":"lib-ok","assetClass":"CN_STOCK","dialect":"PYTHON",
+                                         "sourceText":"def on_bar(ctx):\\n    return {'side': 'FLAT'}\\n"}
+                                        """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.instrumentId").value(nullValue()))
+                .andExpect(jsonPath("$.interval").value(nullValue()))
+                .andExpect(jsonPath("$.subscriptions").isArray())
+                .andExpect(jsonPath("$.subscriptions").isEmpty());
     }
 
     @Test
@@ -92,12 +114,13 @@ class StrategyApiTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         """
-                                        {"name":"py-ok","assetClass":"CN_STOCK","instrumentId":"CN:SPOT:000001.SZ",
-                                         "interval":"1d","dialect":"PYTHON",
+                                        {"name":"py-ok","assetClass":"CN_STOCK","dialect":"PYTHON",
                                          "sourceText":"def on_bar(ctx):\\n    return {'side': 'FLAT'}\\n"}
                                         """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.instrumentId").value(nullValue()))
+                .andExpect(jsonPath("$.interval").value(nullValue()))
                 .andExpect(jsonPath("$.name").value("py-ok"))
                 .andExpect(jsonPath("$.latestVersion.dialect").value("PYTHON"))
                 .andExpect(jsonPath("$.latestVersion.transpileStatus").value("OK"))
@@ -115,8 +138,7 @@ class StrategyApiTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         """
-                                        {"name":"py-bad","assetClass":"CN_STOCK","instrumentId":"CN:SPOT:000001.SZ",
-                                         "interval":"1d","dialect":"PYTHON","sourceText":"def on_bar(ctx:\\n"}
+                                        {"name":"py-bad","assetClass":"CN_STOCK","dialect":"PYTHON","sourceText":"def on_bar(ctx:\\n"}
                                         """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("ERROR"))
@@ -237,8 +259,7 @@ class StrategyApiTest {
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content(
                                                 """
-                                                {"name":"pine-resume","assetClass":"CN_STOCK","instrumentId":"CN:SPOT:000001.SZ",
-                                                 "interval":"1d","dialect":"PINE_LIKE","sourceText":"//@version=5"}
+                                                {"name":"pine-resume","assetClass":"CN_STOCK","dialect":"PINE_LIKE","sourceText":"//@version=5"}
                                                 """))
                         .andExpect(status().isCreated())
                         .andExpect(jsonPath("$.status").value("ERROR"))
@@ -391,64 +412,18 @@ class StrategyApiTest {
     }
 
     @Test
-    void updateExecution_paper_persistsOnDetail() throws Exception {
+    void updateExecution_strategyLevel_returns400() throws Exception {
         String token = loginAccessToken();
-        String accountId = createPaperAccount(token);
-        String publicId = createPythonActive(token, "exec-paper");
+        String publicId = createPythonActive(token, "exec-moved");
 
         mockMvc.perform(
                         put("/api/v1/strategies/" + publicId + "/execution")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
-                                        {"mode":"PAPER","accountPublicId":"%s","qty":"100"}
-                                        """
-                                                .formatted(accountId)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.execution.mode").value("PAPER"))
-                .andExpect(jsonPath("$.execution.accountPublicId").value(accountId))
-                .andExpect(jsonPath("$.execution.qty").value("100"));
-
-        mockMvc.perform(
-                        get("/api/v1/strategies/" + publicId)
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.execution.mode").value("PAPER"))
-                .andExpect(jsonPath("$.execution.qty").value("100"));
-    }
-
-    @Test
-    void updateExecution_cnStockQtyNotLot_returns400() throws Exception {
-        String token = loginAccessToken();
-        String accountId = createPaperAccount(token);
-        String publicId = createPythonActive(token, "exec-lot");
-
-        mockMvc.perform(
-                        put("/api/v1/strategies/" + publicId + "/execution")
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
-                                        {"mode":"PAPER","accountPublicId":"%s","qty":"50"}
-                                        """
-                                                .formatted(accountId)))
+                                .content("{\"mode\":\"OFF\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
-    }
-
-    @Test
-    void updateExecution_live_withoutConnection_returns400() throws Exception {
-        String token = loginAccessToken();
-        String publicId = createPythonActive(token, "exec-live");
-
-        mockMvc.perform(
-                        put("/api/v1/strategies/" + publicId + "/execution")
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"mode\":\"LIVE\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value(containsString("strategy-subscriptions")));
     }
 
     @Test
@@ -472,21 +447,6 @@ class StrategyApiTest {
                 .andExpect(jsonPath("$.items").isEmpty());
     }
 
-    private String createPaperAccount(String token) throws Exception {
-        MvcResult result =
-                mockMvc.perform(
-                                post("/api/v1/paper/accounts")
-                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content(
-                                                """
-                                                {"assetClass":"CN_STOCK","cash":"10000"}
-                                                """))
-                        .andExpect(status().isCreated())
-                        .andReturn();
-        return jsonField(result, "publicId");
-    }
-
     private String createPythonActive(String token, String name) throws Exception {
         MvcResult create =
                 mockMvc.perform(
@@ -502,8 +462,7 @@ class StrategyApiTest {
 
     private String pythonBody(String name) {
         return """
-                {"name":"%s","assetClass":"CN_STOCK","instrumentId":"CN:SPOT:000001.SZ",
-                 "interval":"1d","dialect":"PYTHON",
+                {"name":"%s","assetClass":"CN_STOCK","dialect":"PYTHON",
                  "sourceText":"def on_bar(ctx):\\n    return {'side': 'FLAT'}\\n"}
                 """
                 .formatted(name);

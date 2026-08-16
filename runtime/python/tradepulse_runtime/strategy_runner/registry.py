@@ -19,6 +19,8 @@ class ActiveStrategy:
     instrument_id: str
     interval: str
     source_text: str
+    subscription_id: int | None = None
+    subscription_public_id: str | None = None
 
 
 class StrategyRegistry:
@@ -33,10 +35,17 @@ class StrategyRegistry:
         rows = db.fetch_all_active_bindings(conn)
         by_key: dict[tuple[str, str], list[ActiveStrategy]] = {}
         all_items: list[ActiveStrategy] = []
-        for strategy_id, instrument_id, interval, source_text in rows:
-            item = ActiveStrategy(strategy_id, instrument_id, interval, source_text)
+        for row in rows:
+            item = ActiveStrategy(
+                int(row["strategy_id"]),
+                row["instrument_id"],
+                row["interval"],
+                row["source_text"],
+                row.get("subscription_id"),
+                row.get("subscription_public_id"),
+            )
             all_items.append(item)
-            by_key.setdefault((instrument_id, interval), []).append(item)
+            by_key.setdefault((item.instrument_id, item.interval), []).append(item)
         with self._lock:
             self._by_key = by_key
             self._all = all_items

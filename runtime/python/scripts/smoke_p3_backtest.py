@@ -138,6 +138,8 @@ def main() -> int:
         token=token,
         body={
             "strategyPublicId": strat["publicId"],
+            "instrumentId": instrument_id,
+            "interval": interval,
             "startTime": _iso(t0),
             "endTime": _iso(t1),
             "initialCash": "10000",
@@ -203,6 +205,8 @@ def main() -> int:
         token=token,
         body={
             "strategyPublicId": strat["publicId"],
+            "instrumentId": instrument_id,
+            "interval": interval,
             "startTime": _iso(t0),
             "endTime": _iso(end_hist),
             "initialCash": "10000",

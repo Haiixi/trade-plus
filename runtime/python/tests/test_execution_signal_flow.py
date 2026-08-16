@@ -108,6 +108,49 @@ def test_handle_signal_skips_inactive_strategy():
         mock_db.insert_signal_order.assert_not_called()
 
 
+def test_handle_signal_uses_subscription_execution_and_coid():
+    conn = MagicMock()
+    sub_pub = UUID("cccccccc-cccc-cccc-dddd-eeeeeeeeeeee")
+    acct = UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+    bar = datetime(2026, 8, 10, 12, 0, 0, tzinfo=timezone.utc)
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        mock_db.load_strategy.return_value = {
+            "id": 10,
+            "public_id": UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+            "user_id": 7,
+            "asset_class": "CRYPTO",
+            "status": "ACTIVE",
+            "execution_json": {"mode": "OFF"},
+        }
+        mock_db.load_subscription.return_value = {
+            "id": 3,
+            "public_id": sub_pub,
+            "user_id": 7,
+            "status": "ACTIVE",
+            "execution_json": {
+                "mode": "PAPER",
+                "accountPublicId": str(acct),
+                "qty": "0.5",
+            },
+        }
+        mock_db.load_account_by_public_id.return_value = {
+            "id": 99,
+            "public_id": acct,
+            "user_id": 7,
+            "mode": "PAPER",
+            "asset_class": "CRYPTO",
+        }
+        mock_db.load_candle_close.return_value = Decimal("42000")
+        mock_db.insert_signal_order.return_value = True
+
+        handle_signal(conn, _signal(bar_time=bar, subscription_id=3))
+
+        mock_db.load_subscription.assert_called_once_with(conn, 3)
+        kwargs = mock_db.insert_signal_order.call_args.kwargs
+        assert kwargs["client_order_id"] == client_order_id(sub_pub, bar)
+        assert kwargs["quantity"] == Decimal("0.5")
+
+
 def test_handle_signal_inserts_paper_order():
     conn = MagicMock()
     pub = UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")

@@ -10,4 +10,7 @@ public record CreateBacktestRequest(
         @NotNull Instant endTime,
         String initialCash,
         Boolean allowGaps,
-        Boolean followLive) {}
+        Boolean followLive,
+        String instrumentId,
+        String interval,
+        String subscriptionPublicId) {}

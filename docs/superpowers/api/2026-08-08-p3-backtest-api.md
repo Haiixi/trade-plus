@@ -42,8 +42,8 @@
 | `allowGaps` | 可选；默认 `false` |
 | `followLive` | 可选；默认 `false`；`true` 时回放完成后保持 `RUNNING`，随本地库新 bar 增量推进 |
 
-**禁止** body 传 `instrumentId` / `interval` / `userId`。  
-`instrumentId`、`interval` 服务端从策略行拷贝。
+**变更（2026-08-16 策略订阅）：** body **必须**带 `instrumentId` + `interval`（或 `subscriptionPublicId` 二选一）；不再从策略行拷贝。见 [策略订阅 API](2026-08-16-p2-strategy-subscriptions-api.md)。  
+仍禁止客户端传 `userId`。
 
 **策略门禁：** `status=ACTIVE` 且最新版本 `transpileStatus=OK`；否则 **409** `CONFLICT`（或 `VALIDATION_ERROR`，实现锁定一种并测）。
 

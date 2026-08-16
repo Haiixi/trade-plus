@@ -56,7 +56,7 @@ export function ScreeningPanel({ onPick }: ScreeningPanelProps) {
   return (
     <div className="tab-panel is-active">
       <p className="small muted" style={{ marginBottom: 12 }}>
-        搜索标的并选择，将预填 instrumentId 与 assetClass 进入新建策略。
+        搜索标的并选择，将预填资产类别进入新建策略库。标的挂载请到模拟盘「策略订阅」。
       </p>
 
       <div className="toolbar" style={{ marginBottom: 12 }}>

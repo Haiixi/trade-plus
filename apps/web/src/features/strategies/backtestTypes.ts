@@ -31,6 +31,9 @@ export type CreateBacktestBody = {
   initialCash?: string;
   allowGaps?: boolean;
   followLive?: boolean;
+  instrumentId?: string;
+  interval?: string;
+  subscriptionPublicId?: string;
 };
 
 export type BacktestResult = {

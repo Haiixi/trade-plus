@@ -405,6 +405,18 @@ def main() -> int:
     if status != "ACTIVE":
         raise RuntimeError(f"expected ACTIVE, got {status}: {created}")
 
+    mounted = _api_json(
+        "POST",
+        f"{api_base}/api/v1/strategy-subscriptions",
+        token=token,
+        body={
+            "strategyPublicId": public_id,
+            "instrumentId": instrument_id,
+            "interval": interval,
+        },
+    )
+    print(f"[subscription] {mounted.get('publicId')} {instrument_id} {interval}")
+
     # Allow strategy_changed notify / registry lag
     time.sleep(0.5)
 

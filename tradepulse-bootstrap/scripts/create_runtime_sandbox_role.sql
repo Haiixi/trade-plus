@@ -27,7 +27,7 @@ WHERE NOT EXISTS (
 -- GRANT CONNECT must hardcode database name (PG rejects CURRENT_DATABASE() as identifier)
 GRANT CONNECT ON DATABASE tradepulse TO runtime_sandbox;
 GRANT USAGE ON SCHEMA public TO runtime_sandbox;
-GRANT SELECT ON TABLE candles, instruments, strategies, strategy_versions TO runtime_sandbox;
+GRANT SELECT ON TABLE candles, instruments, strategies, strategy_versions, strategy_subscriptions TO runtime_sandbox;
 -- UPDATE strategies: runner may only touch error_count, status=ERROR, last_error, updated_at
 -- (enforced in application code; P2 uses table-level GRANT, not column grants)
 -- No GRANT on users, watchlist, or other tables — sandbox isolation by omission

@@ -94,7 +94,15 @@ def handle_candle(
     # Always re-read ACTIVE from DB so auto-ERROR stops scheduling immediately.
     db_rows = db.fetch_active_strategies(conn, instrument_id, interval)
     strategies = [
-        ActiveStrategy(sid, instrument_id, interval, src) for sid, src in db_rows
+        ActiveStrategy(
+            int(row["strategy_id"]),
+            instrument_id,
+            interval,
+            row["source_text"],
+            row.get("subscription_id"),
+            row.get("subscription_public_id"),
+        )
+        for row in db_rows
     ]
 
     base_ctx: dict[str, Any] = {
@@ -149,6 +157,7 @@ def handle_candle(
                 "bar_time": bar_time,
                 "payload": out["payload"],
                 "runner_id": runner,
+                "subscription_id": strat.subscription_id,
             }
         )
         notify_payloads.append(

@@ -29,10 +29,15 @@ import com.tradepulse.backtest.repo.BacktestEquityPointRepository;
 import com.tradepulse.backtest.repo.BacktestJobRepository;
 import com.tradepulse.backtest.repo.BacktestResultRepository;
 import com.tradepulse.backtest.support.BacktestNotifyPublisher;
+import com.tradepulse.marketdata.domain.Instrument;
+import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.domain.StrategyVersion;
 import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.strategy.repo.StrategyVersionRepository;
+import com.tradepulse.strategy.support.ExecutionConfigFactory;
+import com.tradepulse.subscription.domain.StrategySubscription;
+import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -56,6 +61,8 @@ public class BacktestService {
     private final BacktestEquityPointRepository equityPointRepository;
     private final StrategyRepository strategyRepository;
     private final StrategyVersionRepository strategyVersionRepository;
+    private final StrategySubscriptionRepository subscriptionRepository;
+    private final InstrumentRepository instrumentRepository;
     private final BacktestNotifyPublisher notifyPublisher;
 
     @Transactional
@@ -102,6 +109,8 @@ public class BacktestService {
                     "startTime must be <= endTime");
         }
 
+        Binding binding = resolveBinding(principal, strategy, request);
+
         BigDecimal cash = parseCash(request.initialCash());
         boolean allowGaps = Boolean.TRUE.equals(request.allowGaps());
         boolean followLive = Boolean.TRUE.equals(request.followLive());
@@ -109,7 +118,7 @@ public class BacktestService {
         String paramsHash =
                 computeParamsHash(
                         version.getId(),
-                        strategy.getBarInterval(),
+                        binding.interval(),
                         request.startTime(),
                         request.endTime(),
                         cash,
@@ -121,8 +130,8 @@ public class BacktestService {
                         UUID.randomUUID(),
                         principal.getUserId(),
                         strategy.getId(),
-                        strategy.getInstrumentId(),
-                        strategy.getBarInterval(),
+                        binding.instrumentId(),
+                        binding.interval(),
                         request.startTime(),
                         request.endTime(),
                         cash,
@@ -246,6 +255,58 @@ public class BacktestService {
                         .map(p -> new EquityPointResponse(p.getTs(), decimalString(p.getEquity())))
                         .toList());
     }
+
+    private Binding resolveBinding(
+            AuthUserPrincipal principal, Strategy strategy, CreateBacktestRequest request) {
+        if (request.subscriptionPublicId() != null && !request.subscriptionPublicId().isBlank()) {
+            UUID subscriptionPublicId = parseUuid(request.subscriptionPublicId(), "subscriptionPublicId");
+            StrategySubscription subscription =
+                    subscriptionRepository
+                            .findByPublicId(subscriptionPublicId)
+                            .orElseThrow(
+                                    () ->
+                                            new ApiException(
+                                                    ErrorCode.NOT_FOUND,
+                                                    HttpStatus.NOT_FOUND,
+                                                    "Subscription not found"));
+            if (!subscription.getUserId().equals(principal.getUserId())
+                    || !subscription.getStrategyId().equals(strategy.getId())) {
+                throw new ApiException(
+                        ErrorCode.FORBIDDEN,
+                        HttpStatus.FORBIDDEN,
+                        "Subscription access denied");
+            }
+            return new Binding(subscription.getInstrumentId(), subscription.getBarInterval());
+        }
+        if (request.instrumentId() == null
+                || request.instrumentId().isBlank()
+                || request.interval() == null
+                || request.interval().isBlank()) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "instrumentId and interval are required (or subscriptionPublicId)");
+        }
+        String interval = ExecutionConfigFactory.requireInterval(request.interval());
+        Instrument instrument =
+                instrumentRepository
+                        .findByInstrumentId(request.instrumentId().trim())
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.NOT_FOUND,
+                                                HttpStatus.NOT_FOUND,
+                                                "Instrument not found"));
+        if (!instrument.getAssetClass().name().equals(strategy.getAssetClass())) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "instrument assetClass must match strategy");
+        }
+        return new Binding(instrument.getInstrumentId(), interval);
+    }
+
+    private record Binding(String instrumentId, String interval) {}
 
     private BacktestJob requireOwnedJob(AuthUserPrincipal principal, String publicId) {
         UUID id = parseUuid(publicId, "publicId");

@@ -41,11 +41,11 @@ public class Strategy {
     @Column(name = "asset_class", nullable = false, length = 32)
     private String assetClass;
 
-    @Column(name = "instrument_id", nullable = false, length = 64)
+    @Column(name = "instrument_id", length = 64)
     private String instrumentId;
 
-    /** Drives on_bar cadence: 1d | 1w | 1M | 1y | 1h | … */
-    @Column(name = "interval", nullable = false, length = 16)
+    /** Legacy display only; on_bar cadence lives on strategy_subscriptions. */
+    @Column(name = "interval", length = 16)
     private String barInterval;
 
     /** DRAFT | ACTIVE | PAUSED | ERROR */

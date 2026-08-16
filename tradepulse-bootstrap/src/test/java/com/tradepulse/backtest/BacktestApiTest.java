@@ -73,12 +73,14 @@ class BacktestApiTest {
                                 .content(
                                         """
                                         {"strategyPublicId":"%s",
+                                         "instrumentId":"%s",
+                                         "interval":"1d",
                                          "startTime":"2025-01-01T00:00:00Z",
                                          "endTime":"2025-01-10T00:00:00Z",
                                          "initialCash":"10000",
                                          "allowGaps":false}
                                         """
-                                                .formatted(strategyId)))
+                                                .formatted(strategyId, INSTRUMENT_ID)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andExpect(jsonPath("$.instrumentId").value(INSTRUMENT_ID))
@@ -101,14 +103,36 @@ class BacktestApiTest {
                                 .content(
                                         """
                                         {"strategyPublicId":"%s",
+                                         "instrumentId":"%s",
+                                         "interval":"1d",
                                          "startTime":"2025-01-01T00:00:00Z",
                                          "endTime":"2025-01-10T00:00:00Z",
                                          "followLive":true}
                                         """
-                                                .formatted(strategyId)))
+                                                .formatted(strategyId, INSTRUMENT_ID)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andExpect(jsonPath("$.followLive").value(true));
+    }
+
+    @Test
+    void create_withoutInstrumentOrSubscription_returns400() throws Exception {
+        String token = loginAccessToken();
+        String strategyId = createActiveStrategy(token, "bt-nobind");
+
+        mockMvc.perform(
+                        post("/api/v1/backtests")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"strategyPublicId":"%s",
+                                         "startTime":"2025-01-01T00:00:00Z",
+                                         "endTime":"2025-01-10T00:00:00Z"}
+                                        """
+                                                .formatted(strategyId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
 
     @Test
@@ -121,10 +145,8 @@ class BacktestApiTest {
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content(
                                                 """
-                                                {"name":"bt-err","assetClass":"CN_STOCK","instrumentId":"%s",
-                                                 "interval":"1d","dialect":"PINE_LIKE","sourceText":"//@version=5"}
-                                                """
-                                                        .formatted(INSTRUMENT_ID)))
+                                                {"name":"bt-err","assetClass":"CN_STOCK","dialect":"PINE_LIKE","sourceText":"//@version=5"}
+                                                """))
                         .andExpect(status().isCreated())
                         .andReturn();
         String strategyId = jsonField(create, "publicId");
@@ -155,10 +177,12 @@ class BacktestApiTest {
                                         .content(
                                                 """
                                                 {"strategyPublicId":"%s",
+                                                 "instrumentId":"%s",
+                                                 "interval":"1d",
                                                  "startTime":"2025-01-01T00:00:00Z",
                                                  "endTime":"2025-01-10T00:00:00Z"}
                                                 """
-                                                        .formatted(strategyId)))
+                                                        .formatted(strategyId, INSTRUMENT_ID)))
                         .andExpect(status().isCreated())
                         .andReturn();
         String jobId = jsonField(job, "publicId");
@@ -187,10 +211,12 @@ class BacktestApiTest {
                                         .content(
                                                 """
                                                 {"strategyPublicId":"%s",
+                                                 "instrumentId":"%s",
+                                                 "interval":"1d",
                                                  "startTime":"2025-01-01T00:00:00Z",
                                                  "endTime":"2025-01-10T00:00:00Z"}
                                                 """
-                                                        .formatted(strategyId)))
+                                                        .formatted(strategyId, INSTRUMENT_ID)))
                         .andExpect(status().isCreated())
                         .andReturn();
         String jobId = jsonField(job, "publicId");
@@ -209,11 +235,10 @@ class BacktestApiTest {
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content(
                                                 """
-                                                {"name":"%s","assetClass":"CN_STOCK","instrumentId":"%s",
-                                                 "interval":"1d","dialect":"PYTHON",
+                                                {"name":"%s","assetClass":"CN_STOCK","dialect":"PYTHON",
                                                  "sourceText":"def on_bar(ctx):\\n    return {'side': 'FLAT'}\\n"}
                                                 """
-                                                        .formatted(name, INSTRUMENT_ID)))
+                                                        .formatted(name)))
                         .andExpect(status().isCreated())
                         .andExpect(jsonPath("$.status").value("ACTIVE"))
                         .andReturn();

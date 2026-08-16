@@ -101,15 +101,17 @@ def on_bar(ctx):
             # Bind to an existing ACTIVE up-bar strategy, then pick a matching up-bar.
             cur.execute(
                 """
-                SELECT s.id AS strategy_id, s.instrument_id, s.interval
-                FROM strategies s
+                SELECT s.id AS strategy_id, sub.instrument_id, sub.interval
+                FROM strategy_subscriptions sub
+                JOIN strategies s ON s.id = sub.strategy_id
                 JOIN LATERAL (
                   SELECT source_text FROM strategy_versions
                   WHERE strategy_id = s.id ORDER BY version_no DESC LIMIT 1
                 ) sv ON TRUE
                 WHERE s.status = 'ACTIVE'
+                  AND sub.status = 'ACTIVE'
                   AND sv.source_text LIKE '%%up-bar%%'
-                ORDER BY s.id DESC
+                ORDER BY sub.id DESC
                 LIMIT 1
                 """
             )

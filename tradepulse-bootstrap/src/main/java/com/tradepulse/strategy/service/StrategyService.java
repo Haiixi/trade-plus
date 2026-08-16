@@ -1,13 +1,9 @@
 package com.tradepulse.strategy.service;
 
-import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.data.domain.PageRequest;
@@ -17,18 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
-import com.tradepulse.exchange.domain.Connection;
-import com.tradepulse.exchange.repo.ConnectionRepository;
 import com.tradepulse.marketdata.domain.AssetClass;
-import com.tradepulse.marketdata.domain.Instrument;
-import com.tradepulse.marketdata.repo.InstrumentRepository;
-import com.tradepulse.paper.domain.Account;
-import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.domain.StrategyVersion;
 import com.tradepulse.strategy.dto.request.CreateStrategyRequest;
 import com.tradepulse.strategy.dto.request.CreateStrategyVersionRequest;
-import com.tradepulse.strategy.dto.request.UpdateExecutionRequest;
 import com.tradepulse.strategy.dto.response.SignalListResponse;
 import com.tradepulse.strategy.dto.response.SignalResponse;
 import com.tradepulse.strategy.dto.response.StrategyDetailResponse;
@@ -37,7 +26,10 @@ import com.tradepulse.strategy.dto.response.StrategySummaryResponse;
 import com.tradepulse.strategy.repo.SignalRepository;
 import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.strategy.repo.StrategyVersionRepository;
+import com.tradepulse.strategy.support.ExecutionConfigFactory;
 import com.tradepulse.strategy.support.StrategyNotifyPublisher;
+import com.tradepulse.subscription.dto.response.SubscriptionSummaryResponse;
+import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -47,17 +39,10 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class StrategyService {
 
-    private static final Set<String> SUPPORTED_INTERVALS =
-            Set.of("1d", "1w", "1M", "1y", "1h");
     private static final String DIALECT_PYTHON = "PYTHON";
     private static final String STATUS_ACTIVE = "ACTIVE";
     private static final String STATUS_PAUSED = "PAUSED";
     private static final String STATUS_ERROR = "ERROR";
-    private static final String MODE_OFF = "OFF";
-    private static final String MODE_PAPER = "PAPER";
-    private static final String MODE_LIVE = "LIVE";
-    private static final String ASSET_CN_STOCK = "CN_STOCK";
-    private static final int CN_STOCK_LOT = 100;
     private static final String TRANSPILE_OK = "OK";
     private static final String TRANSPILE_FAILED = "FAILED";
     private static final int DEFAULT_SIGNAL_LIMIT = 100;
@@ -66,34 +51,14 @@ public class StrategyService {
     private final StrategyRepository strategyRepository;
     private final StrategyVersionRepository strategyVersionRepository;
     private final SignalRepository signalRepository;
-    private final InstrumentRepository instrumentRepository;
-    private final AccountRepository accountRepository;
-    private final ConnectionRepository connectionRepository;
+    private final StrategySubscriptionRepository subscriptionRepository;
     private final PythonSyntaxValidator pythonSyntaxValidator;
     private final StrategyNotifyPublisher strategyNotifyPublisher;
     private final TransactionTemplate transactionTemplate;
 
     public StrategyDetailResponse create(
             AuthUserPrincipal principal, CreateStrategyRequest request) {
-        Instrument instrument =
-                instrumentRepository
-                        .findByInstrumentId(request.instrumentId())
-                        .orElseThrow(
-                                () ->
-                                        new ApiException(
-                                                ErrorCode.NOT_FOUND,
-                                                HttpStatus.NOT_FOUND,
-                                                "Instrument not found"));
-
         AssetClass requestedAssetClass = parseAssetClass(request.assetClass());
-        if (instrument.getAssetClass() != requestedAssetClass) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR,
-                    HttpStatus.BAD_REQUEST,
-                    "assetClass must match instrument");
-        }
-
-        String interval = requireInterval(request.interval());
         String dialect = request.dialect().trim().toUpperCase(Locale.ROOT);
 
         String status;
@@ -119,9 +84,7 @@ public class StrategyService {
         return persistCreate(
                 principal,
                 request,
-                instrument,
                 requestedAssetClass,
-                interval,
                 dialect,
                 status,
                 transpileStatus,
@@ -131,9 +94,7 @@ public class StrategyService {
     private StrategyDetailResponse persistCreate(
             AuthUserPrincipal principal,
             CreateStrategyRequest request,
-            Instrument instrument,
             AssetClass requestedAssetClass,
-            String interval,
             String dialect,
             String status,
             String transpileStatus,
@@ -147,14 +108,14 @@ public class StrategyService {
                                     principal.getUserId(),
                                     request.name().trim(),
                                     requestedAssetClass.name(),
-                                    instrument.getInstrumentId(),
-                                    interval,
+                                    null,
+                                    null,
                                     status,
                                     0,
                                     errorMessage,
                                     now,
                                     now);
-                    strategy.setExecutionJson(defaultExecutionOff());
+                    strategy.setExecutionJson(ExecutionConfigFactory.defaultOff());
                     strategyRepository.save(strategy);
 
                     StrategyVersion version =
@@ -170,7 +131,7 @@ public class StrategyService {
 
                     strategyNotifyPublisher.publish(
                             strategy.getPublicId(), strategy.getStatus());
-                    return StrategyDetailResponse.from(strategy, version);
+                    return toDetail(strategy, version);
                 });
     }
 
@@ -200,7 +161,7 @@ public class StrategyService {
     public StrategyDetailResponse get(AuthUserPrincipal principal, String publicId) {
         Strategy strategy = requireAccessibleStrategy(principal.getUserId(), publicId);
         StrategyVersion latest = requireLatestVersion(strategy.getId());
-        return StrategyDetailResponse.from(strategy, latest);
+        return toDetail(strategy, latest);
     }
 
     @Transactional
@@ -216,7 +177,7 @@ public class StrategyService {
         strategy.setUpdatedAt(Instant.now());
         strategyRepository.save(strategy);
         strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
-        return StrategyDetailResponse.from(strategy, requireLatestVersion(strategy.getId()));
+        return toDetail(strategy, requireLatestVersion(strategy.getId()));
     }
 
     @Transactional
@@ -243,7 +204,7 @@ public class StrategyService {
         strategy.setUpdatedAt(Instant.now());
         strategyRepository.save(strategy);
         strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
-        return StrategyDetailResponse.from(strategy, latest);
+        return toDetail(strategy, latest);
     }
 
     @Transactional
@@ -300,34 +261,15 @@ public class StrategyService {
         strategy.setUpdatedAt(now);
         strategyRepository.save(strategy);
         strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
-        return StrategyDetailResponse.from(strategy, version);
+        return toDetail(strategy, version);
     }
 
-    @Transactional
-    public StrategyDetailResponse updateExecution(
-            AuthUserPrincipal principal, String publicId, UpdateExecutionRequest request) {
-        Strategy strategy = requireAccessibleStrategy(principal.getUserId(), publicId);
-        String mode = request.mode().trim().toUpperCase(Locale.ROOT);
-
-        Map<String, Object> executionJson;
-        if (MODE_OFF.equals(mode)) {
-            executionJson = defaultExecutionOff();
-        } else if (MODE_PAPER.equals(mode)) {
-            executionJson = buildPaperExecution(principal, strategy, request);
-        } else if (MODE_LIVE.equals(mode)) {
-            executionJson = buildLiveExecution(principal, strategy, request);
-        } else {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR,
-                    HttpStatus.BAD_REQUEST,
-                    "mode must be OFF, PAPER, or LIVE");
-        }
-
-        strategy.setExecutionJson(executionJson);
-        strategy.setUpdatedAt(Instant.now());
-        strategyRepository.save(strategy);
-        strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
-        return StrategyDetailResponse.from(strategy, requireLatestVersion(strategy.getId()));
+    public StrategyDetailResponse updateExecution(AuthUserPrincipal principal, String publicId) {
+        requireAccessibleStrategy(principal.getUserId(), publicId);
+        throw new ApiException(
+                ErrorCode.VALIDATION_ERROR,
+                HttpStatus.BAD_REQUEST,
+                "Use PUT /api/v1/strategy-subscriptions/{publicId}/execution");
     }
 
     @Transactional(readOnly = true)
@@ -394,14 +336,12 @@ public class StrategyService {
         }
     }
 
-    private static String requireInterval(String interval) {
-        if (interval == null || !SUPPORTED_INTERVALS.contains(interval)) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR,
-                    HttpStatus.BAD_REQUEST,
-                    "interval must be one of 1d, 1w, 1M, 1y, 1h");
-        }
-        return interval;
+    private StrategyDetailResponse toDetail(Strategy strategy, StrategyVersion latest) {
+        List<SubscriptionSummaryResponse> subscriptions =
+                subscriptionRepository.findByStrategyIdOrderByCreatedAtAsc(strategy.getId()).stream()
+                        .map(SubscriptionSummaryResponse::from)
+                        .toList();
+        return StrategyDetailResponse.from(strategy, latest, subscriptions);
     }
 
     private static int normalizeLimit(Integer limit) {
@@ -413,141 +353,5 @@ public class StrategyService {
                     ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "limit must be >= 1");
         }
         return Math.min(limit, MAX_SIGNAL_LIMIT);
-    }
-
-    private Map<String, Object> buildPaperExecution(
-            AuthUserPrincipal principal, Strategy strategy, UpdateExecutionRequest request) {
-        if (request.accountPublicId() == null || request.accountPublicId().isBlank()) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR,
-                    HttpStatus.BAD_REQUEST,
-                    "accountPublicId is required for PAPER mode");
-        }
-        UUID accountPublicId = parseAccountPublicId(request.accountPublicId());
-        Account account =
-                accountRepository
-                        .findByPublicIdAndUserId(accountPublicId, principal.getUserId())
-                        .orElseThrow(
-                                () ->
-                                        new ApiException(
-                                                ErrorCode.VALIDATION_ERROR,
-                                                HttpStatus.BAD_REQUEST,
-                                                "Account not found or access denied"));
-        if (!account.getAssetClass().equals(strategy.getAssetClass())) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR,
-                    HttpStatus.BAD_REQUEST,
-                    "Account assetClass must match strategy");
-        }
-
-        BigDecimal qty = parsePositiveQty(request.qty());
-        validateQtyForAssetClass(strategy.getAssetClass(), qty);
-
-        Map<String, Object> execution = new LinkedHashMap<>();
-        execution.put("mode", MODE_PAPER);
-        execution.put("accountPublicId", account.getPublicId().toString());
-        execution.put("qty", qty.stripTrailingZeros().toPlainString());
-        return execution;
-    }
-
-    private Map<String, Object> buildLiveExecution(
-            AuthUserPrincipal principal, Strategy strategy, UpdateExecutionRequest request) {
-        Map<String, Object> base = buildPaperExecution(principal, strategy, request);
-        if (request.connectionPublicId() == null || request.connectionPublicId().isBlank()) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR,
-                    HttpStatus.BAD_REQUEST,
-                    "connectionPublicId is required for LIVE mode");
-        }
-        UUID connectionPublicId;
-        try {
-            connectionPublicId = UUID.fromString(request.connectionPublicId().trim());
-        } catch (IllegalArgumentException ex) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR,
-                    HttpStatus.BAD_REQUEST,
-                    "connectionPublicId must be a UUID");
-        }
-        Connection connection =
-                connectionRepository
-                        .findByPublicId(connectionPublicId)
-                        .orElseThrow(
-                                () ->
-                                        new ApiException(
-                                                ErrorCode.CONFLICT,
-                                                HttpStatus.CONFLICT,
-                                                "Exchange connection not found"));
-        if (!connection.getUserId().equals(principal.getUserId())) {
-            throw new ApiException(
-                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Exchange connection access denied");
-        }
-        if (!"ACTIVE".equalsIgnoreCase(connection.getStatus())) {
-            throw new ApiException(
-                    ErrorCode.CONFLICT,
-                    HttpStatus.CONFLICT,
-                    "Exchange connection must be ACTIVE (verify first)");
-        }
-        Map<String, Object> execution = new LinkedHashMap<>(base);
-        execution.put("mode", MODE_LIVE);
-        execution.put("connectionPublicId", connection.getPublicId().toString());
-        return execution;
-    }
-
-    private static Map<String, Object> defaultExecutionOff() {
-        return Map.of("mode", MODE_OFF);
-    }
-
-    private static UUID parseAccountPublicId(String raw) {
-        try {
-            return UUID.fromString(raw.trim());
-        } catch (IllegalArgumentException ex) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR,
-                    HttpStatus.BAD_REQUEST,
-                    "accountPublicId must be a UUID");
-        }
-    }
-
-    private static BigDecimal parsePositiveQty(String raw) {
-        if (raw == null || raw.isBlank()) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR,
-                    HttpStatus.BAD_REQUEST,
-                    "qty is required for PAPER mode");
-        }
-        try {
-            BigDecimal value = new BigDecimal(raw.trim());
-            if (value.compareTo(BigDecimal.ZERO) <= 0) {
-                throw new ApiException(
-                        ErrorCode.VALIDATION_ERROR,
-                        HttpStatus.BAD_REQUEST,
-                        "qty must be > 0");
-            }
-            return value;
-        } catch (NumberFormatException ex) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR,
-                    HttpStatus.BAD_REQUEST,
-                    "qty must be a decimal string");
-        }
-    }
-
-    private static void validateQtyForAssetClass(String assetClass, BigDecimal qty) {
-        if (!ASSET_CN_STOCK.equals(assetClass)) {
-            return;
-        }
-        if (qty.stripTrailingZeros().scale() > 0) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR,
-                    HttpStatus.BAD_REQUEST,
-                    "CN_STOCK qty must be a whole number of shares");
-        }
-        BigDecimal lot = new BigDecimal(CN_STOCK_LOT);
-        if (qty.remainder(lot).compareTo(BigDecimal.ZERO) != 0) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR,
-                    HttpStatus.BAD_REQUEST,
-                    "CN_STOCK qty must be a multiple of 100");
-        }
     }
 }

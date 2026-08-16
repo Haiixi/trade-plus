@@ -10,8 +10,10 @@ import {
 } from '../backtestApi';
 import { formatJobStatus, formatMaxDrawdown, shortPublicId } from '../backtestUi';
 import type { BacktestJob, BacktestResult, EquityPoint } from '../backtestTypes';
-import type { StrategyDetail } from '../types';
+import type { StrategyDetail, StrategyInterval } from '../types';
 import { EquityChart } from './EquityChart';
+
+const INTERVALS: StrategyInterval[] = ['1d', '1w', '1M', '1y', '1h'];
 
 type BacktestPanelProps = {
   strategy: StrategyDetail;
@@ -43,6 +45,12 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
   const [initialCash, setInitialCash] = useState('10000');
   const [allowGaps, setAllowGaps] = useState(false);
   const [followLive, setFollowLive] = useState(false);
+  const [instrumentId, setInstrumentId] = useState(
+    strategy.instrumentId ?? strategy.subscriptions?.[0]?.instrumentId ?? '',
+  );
+  const [interval, setInterval] = useState<StrategyInterval | string>(
+    strategy.interval ?? strategy.subscriptions?.[0]?.interval ?? '1d',
+  );
   const [job, setJob] = useState<BacktestJob | null>(null);
   const [history, setHistory] = useState<BacktestJob[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
@@ -142,10 +150,20 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
       setError(`仅 ACTIVE 可创建回测；当前：${strategy.status}`);
       return;
     }
+    if (!instrumentId.trim()) {
+      setError('请输入 instrumentId');
+      return;
+    }
+    if (!interval) {
+      setError('请选择周期');
+      return;
+    }
     setPending(true);
     try {
       const created = await createBacktest({
         strategyPublicId: strategy.publicId,
+        instrumentId: instrumentId.trim(),
+        interval,
         startTime: localInputToIso(startLocal),
         endTime: localInputToIso(endLocal),
         initialCash: initialCash.trim() || '10000',
@@ -189,11 +207,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
     <div className="tab-panel is-active">
       <h3 className="panel-subtitle">发起回测</h3>
       <p className="small muted" style={{ marginBottom: 12 }}>
-        标的/周期取自策略：{' '}
-        <span className="mono">
-          {strategy.instrumentId} · {strategy.interval}
-        </span>
-        。需本机/部署侧 backtest worker 认领任务。
+        回测须指定标的与周期（策略库不再绑定）。需本机/部署侧 backtest worker 认领任务。
       </p>
 
       {!canRun && (
@@ -203,6 +217,32 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
       )}
 
       <form className="form-grid" onSubmit={(e) => void onSubmit(e)}>
+        <div className="field">
+          <label htmlFor="bt-inst">instrumentId</label>
+          <input
+            id="bt-inst"
+            className="input mono"
+            value={instrumentId}
+            onChange={(e) => setInstrumentId(e.target.value)}
+            placeholder="BINANCE:SPOT:BTCUSDT"
+            required
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="bt-iv">周期</label>
+          <select
+            id="bt-iv"
+            className="select"
+            value={interval}
+            onChange={(e) => setInterval(e.target.value)}
+          >
+            {INTERVALS.map((iv) => (
+              <option key={iv} value={iv}>
+                {iv}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="field">
           <label htmlFor="bt-start">开始</label>
           <input

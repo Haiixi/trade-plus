@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
-import { fetchAccounts as fetchPaperAccounts } from '../../paper/api';
-import type { AccountSummary } from '../../paper/types';
-import { fetchConnections } from '../../exchange/api';
-import type { Connection } from '../../exchange/types';
 import {
   createStrategy,
   createStrategyVersion,
@@ -14,7 +10,6 @@ import {
   fetchStrategy,
   pauseStrategy,
   resumeStrategy,
-  updateStrategyExecution,
 } from '../api';
 import type { Instrument } from '../../markets/types';
 import { BacktestPanel } from '../components/BacktestPanel';
@@ -24,19 +19,15 @@ import { SAMPLE_ON_BAR_SOURCE } from '../sampleSource';
 import type {
   AssetClass,
   CreateStrategyBody,
-  ExecutionMode,
   Signal,
   StrategyDetail,
   StrategyDialect,
-  StrategyInterval,
   StrategyStatus,
   StrategySummary,
 } from '../types';
 
 type WorkspaceTab = 'about' | 'code' | 'signals' | 'backtest' | 'screening';
 type Mode = 'browse' | 'create';
-
-const INTERVALS: StrategyInterval[] = ['1d', '1w', '1M', '1y', '1h'];
 
 function statusBadgeClass(status: StrategyStatus): string {
   if (status === 'ACTIVE') return 'badge badge-success';
@@ -55,8 +46,6 @@ function emptyCreateForm(): CreateStrategyBody {
   return {
     name: '',
     assetClass: 'CRYPTO',
-    instrumentId: 'BINANCE:SPOT:BTCUSDT',
-    interval: '1h',
     dialect: 'PYTHON',
     sourceText: SAMPLE_ON_BAR_SOURCE,
   };
@@ -85,14 +74,6 @@ export function StrategiesPage() {
   const [pending, setPending] = useState(false);
   const [draftSource, setDraftSource] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [execMode, setExecMode] = useState<ExecutionMode>('OFF');
-  const [execAccountId, setExecAccountId] = useState('');
-  const [execQty, setExecQty] = useState('');
-  const [execConnectionId, setExecConnectionId] = useState('');
-  const [execError, setExecError] = useState<string | null>(null);
-  const [execSaving, setExecSaving] = useState(false);
-  const [paperAccounts, setPaperAccounts] = useState<AccountSummary[]>([]);
-  const [connections, setConnections] = useState<Connection[]>([]);
   const [mobilePane, setMobilePane] = useState<'list' | 'detail'>(queryId ? 'detail' : 'list');
 
   const selected = useMemo(
@@ -194,49 +175,6 @@ export function StrategiesPage() {
     setDraftSource(detail.latestVersion?.sourceText ?? '');
   }, [selectedId, tab, detail?.latestVersion?.sourceText, mode]);
 
-  useEffect(() => {
-    if (!detail?.execution) {
-      setExecMode('OFF');
-      setExecAccountId('');
-      setExecQty('');
-      setExecConnectionId('');
-      setExecError(null);
-      return;
-    }
-    const ex = detail.execution;
-    const mode =
-      ex.mode === 'PAPER' || ex.mode === 'LIVE' ? (ex.mode as ExecutionMode) : 'OFF';
-    setExecMode(mode);
-    setExecAccountId(ex.accountPublicId ?? '');
-    setExecQty(ex.qty ?? '');
-    setExecConnectionId(ex.connectionPublicId ?? '');
-    setExecError(null);
-  }, [detail?.publicId, detail?.execution]);
-
-  useEffect(() => {
-    if (mode !== 'browse' || tab !== 'about' || !detail) return;
-    let cancelled = false;
-    Promise.all([fetchPaperAccounts(), fetchConnections()])
-      .then(([rows, conns]) => {
-        if (cancelled) return;
-        setPaperAccounts(rows);
-        setConnections(conns);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setPaperAccounts([]);
-        setConnections([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [mode, tab, detail?.publicId]);
-
-  const paperAccountsForStrategy = useMemo(() => {
-    if (!detail) return [] as AccountSummary[];
-    return paperAccounts.filter((a) => a.assetClass === detail.assetClass);
-  }, [paperAccounts, detail]);
-
   function selectStrategy(id: string) {
     creatingRef.current = false;
     setMode('browse');
@@ -261,8 +199,6 @@ export function StrategiesPage() {
       ...emptyCreateForm(),
       name: from ? `${from.name}-copy` : '',
       assetClass: from?.assetClass ?? 'CRYPTO',
-      instrumentId: from?.instrumentId ?? 'BINANCE:SPOT:BTCUSDT',
-      interval: (from?.interval as StrategyInterval) || '1h',
       dialect: (from?.latestVersion?.dialect as StrategyDialect) || 'PYTHON',
       sourceText: from?.latestVersion?.sourceText ?? SAMPLE_ON_BAR_SOURCE,
     });
@@ -270,12 +206,13 @@ export function StrategiesPage() {
   }
 
   function onPickInstrument(inst: Instrument) {
-    startCreate();
-    setForm((f) => ({
-      ...f,
+    const ac = inst.assetClass === 'CN_STOCK' ? 'CN_STOCK' : 'CRYPTO';
+    const q = new URLSearchParams({
+      ac,
+      tab: 'subscriptions',
       instrumentId: inst.instrumentId,
-      assetClass: inst.assetClass,
-    }));
+    });
+    navigate(`/paper?${q}`);
   }
 
   async function onCreate(e: FormEvent) {
@@ -283,10 +220,6 @@ export function StrategiesPage() {
     setFormError(null);
     if (!form.name.trim()) {
       setFormError('请输入策略名称');
-      return;
-    }
-    if (!form.instrumentId.trim()) {
-      setFormError('请输入 instrumentId');
       return;
     }
     if (!form.sourceText.trim()) {
@@ -298,7 +231,6 @@ export function StrategiesPage() {
       const created = await createStrategy({
         ...form,
         name: form.name.trim(),
-        instrumentId: form.instrumentId.trim(),
       });
       creatingRef.current = false;
       await loadList();
@@ -383,51 +315,6 @@ export function StrategiesPage() {
     }
   }
 
-  const activeConnections = useMemo(
-    () => connections.filter((c) => c.status === 'ACTIVE'),
-    [connections],
-  );
-
-  async function onSaveExecution(e: FormEvent) {
-    e.preventDefault();
-    if (!selectedId) return;
-    setExecError(null);
-    if (execMode === 'PAPER' || execMode === 'LIVE') {
-      if (!execAccountId) {
-        setExecError('请选择账户');
-        return;
-      }
-      if (!execQty.trim()) {
-        setExecError('请输入固定下单数量');
-        return;
-      }
-    }
-    if (execMode === 'LIVE' && !execConnectionId) {
-      setExecError('LIVE 须选择已校验 ACTIVE 的交易所连接（账户页）');
-      return;
-    }
-    setExecSaving(true);
-    try {
-      const updated = await updateStrategyExecution(
-        selectedId,
-        execMode === 'OFF'
-          ? { mode: 'OFF' }
-          : {
-              mode: execMode,
-              accountPublicId: execAccountId,
-              qty: execQty.trim(),
-              ...(execMode === 'LIVE' ? { connectionPublicId: execConnectionId } : {}),
-            },
-      );
-      setDetail(updated);
-    } catch (err) {
-      if (err instanceof ApiError) setExecError(`${err.code}: ${err.message}`);
-      else setExecError('保存执行配置失败');
-    } finally {
-      setExecSaving(false);
-    }
-  }
-
   const status = detail?.status ?? selected?.status;
 
   return (
@@ -438,7 +325,7 @@ export function StrategiesPage() {
             <div className="eyebrow">策略实验室</div>
             <h1 className="page-title">策略工作区</h1>
             <p className="page-subtitle">
-              对接 P2：创建 PYTHON 策略、编辑保存源码、暂停/恢复、信号只读。
+              策略是可版本化的 on_bar 基建库。挂载标的与执行配置在模拟盘的「策略订阅」。
             </p>
           </div>
           <div className="page-actions">
@@ -477,7 +364,7 @@ export function StrategiesPage() {
                 >
                   <strong>{s.name}</strong>
                   <span className="small muted">
-                    {s.status} · {s.instrumentId} · {s.interval}
+                    {s.status} · {s.assetClass}
                   </span>
                 </button>
               ))}
@@ -533,37 +420,6 @@ export function StrategiesPage() {
                       >
                         <option value="CRYPTO">CRYPTO</option>
                         <option value="CN_STOCK">CN_STOCK</option>
-                      </select>
-                    </div>
-                    <div className="field">
-                      <label htmlFor="st-inst">instrumentId</label>
-                      <input
-                        id="st-inst"
-                        className="input mono"
-                        value={form.instrumentId}
-                        onChange={(e) => setForm((f) => ({ ...f, instrumentId: e.target.value }))}
-                        placeholder="BINANCE:SPOT:BTCUSDT"
-                        required
-                      />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="st-iv">周期</label>
-                      <select
-                        id="st-iv"
-                        className="select"
-                        value={form.interval}
-                        onChange={(e) =>
-                          setForm((f) => ({
-                            ...f,
-                            interval: e.target.value as StrategyInterval,
-                          }))
-                        }
-                      >
-                        {INTERVALS.map((iv) => (
-                          <option key={iv} value={iv}>
-                            {iv}
-                          </option>
-                        ))}
                       </select>
                     </div>
                     <div className="field">
@@ -635,8 +491,10 @@ export function StrategiesPage() {
                     <h2 className="panel-title">{detail?.name ?? selected?.name ?? '…'}</h2>
                     <div className="small muted">
                       {status && <span className={statusBadgeClass(status)}>{status}</span>}{' '}
-                      <span className="mono">{detail?.instrumentId ?? selected?.instrumentId}</span>{' '}
-                      · {detail?.interval ?? selected?.interval}
+                      {detail?.assetClass ?? selected?.assetClass}
+                      {detail?.subscriptions && detail.subscriptions.length > 0
+                        ? ` · ${detail.subscriptions.length} 个订阅`
+                        : ''}
                     </div>
                   </div>
                   <div className="toolbar-group">
@@ -728,98 +586,33 @@ export function StrategiesPage() {
                           )}
 
                           <div className="eyebrow" style={{ marginTop: 28 }}>
-                            执行配置
+                            运行挂载
                           </div>
-                          <form
-                            className="form-grid"
-                            style={{ marginTop: 12 }}
-                            onSubmit={(e) => void onSaveExecution(e)}
-                          >
-                            <div className="field">
-                              <label htmlFor="exec-mode">mode</label>
-                              <select
-                                id="exec-mode"
-                                className="select"
-                                value={execMode}
-                                onChange={(e) => setExecMode(e.target.value as ExecutionMode)}
-                              >
-                                <option value="OFF">OFF</option>
-                                <option value="PAPER">PAPER</option>
-                                <option value="LIVE">LIVE</option>
-                              </select>
-                            </div>
-                            {(execMode === 'PAPER' || execMode === 'LIVE') && (
-                              <>
-                                <div className="field">
-                                  <label htmlFor="exec-account">账户</label>
-                                  <select
-                                    id="exec-account"
-                                    className="select"
-                                    value={execAccountId}
-                                    onChange={(e) => setExecAccountId(e.target.value)}
-                                    required
-                                  >
-                                    <option value="">选择同 assetClass 账户</option>
-                                    {paperAccountsForStrategy.map((a) => (
-                                      <option key={a.publicId} value={a.publicId}>
-                                        {(a.name?.trim() || a.assetClass)} · {a.cash} {a.currency} ·{' '}
-                                        {a.publicId.slice(0, 8)}…
-                                      </option>
-                                    ))}
-                                  </select>
+                          <p className="small muted" style={{ marginTop: 12 }}>
+                            标的、周期与 PAPER/LIVE 执行已迁到模拟盘订阅。
+                          </p>
+                          <p style={{ marginTop: 8 }}>
+                            <Link
+                              className="btn btn-sm btn-primary"
+                              to={`/paper?ac=${encodeURIComponent(detail.assetClass)}&tab=subscriptions`}
+                            >
+                              在模拟盘挂载
+                            </Link>
+                          </p>
+                          {detail.subscriptions && detail.subscriptions.length > 0 ? (
+                            <div className="snapshot-list" style={{ marginTop: 12 }}>
+                              {detail.subscriptions.map((sub) => (
+                                <div className="snapshot-row" key={sub.publicId}>
+                                  <span className="mono small">
+                                    {sub.instrumentId} · {sub.interval}
+                                  </span>
+                                  <span>
+                                    {sub.status} · {sub.execution.mode}
+                                  </span>
                                 </div>
-                                <div className="field">
-                                  <label htmlFor="exec-qty">固定数量 qty</label>
-                                  <input
-                                    id="exec-qty"
-                                    className="input mono"
-                                    value={execQty}
-                                    onChange={(e) => setExecQty(e.target.value)}
-                                    placeholder={
-                                      detail.assetClass === 'CN_STOCK' ? '100' : '0.01'
-                                    }
-                                    required
-                                  />
-                                </div>
-                              </>
-                            )}
-                            {execMode === 'LIVE' && (
-                              <div className="field field-span-2">
-                                <label htmlFor="exec-conn">交易所连接（须 ACTIVE）</label>
-                                <select
-                                  id="exec-conn"
-                                  className="select"
-                                  value={execConnectionId}
-                                  onChange={(e) => setExecConnectionId(e.target.value)}
-                                  required
-                                >
-                                  <option value="">选择连接</option>
-                                  {activeConnections.map((c) => (
-                                    <option key={c.publicId} value={c.publicId}>
-                                      {c.venue} · {c.network} · {c.label || c.publicId.slice(0, 8)}
-                                    </option>
-                                  ))}
-                                </select>
-                                <p className="small muted" style={{ marginTop: 6 }}>
-                                  LIVE 下单默认关闭（engine 需 TRADEPULSE_LIVE_TRADING=1）。连接在账户页添加并校验。
-                                </p>
-                              </div>
-                            )}
-                            {execError && (
-                              <p className="field-error field-span-2" role="alert">
-                                {execError}
-                              </p>
-                            )}
-                            <div className="field field-span-2">
-                              <button
-                                type="submit"
-                                className="btn btn-sm btn-primary"
-                                disabled={execSaving || pending}
-                              >
-                                {execSaving ? '保存中…' : '保存执行配置'}
-                              </button>
+                              ))}
                             </div>
-                          </form>
+                          ) : null}
                         </div>
                         <div className="panel panel-flat">
                           <div className="panel-head">

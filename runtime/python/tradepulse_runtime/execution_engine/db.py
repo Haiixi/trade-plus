@@ -434,21 +434,24 @@ def list_recent_unprocessed_signals(
             SELECT
                 s.id,
                 s.strategy_id,
+                s.subscription_id,
                 s.instrument_id,
                 s.interval,
                 s.side,
                 s.bar_time,
                 s.created_at,
-                st.public_id AS strategy_public_id
+                st.public_id AS strategy_public_id,
+                sub.public_id AS subscription_public_id
             FROM signals s
             JOIN strategies st ON st.id = s.strategy_id
+            LEFT JOIN strategy_subscriptions sub ON sub.id = s.subscription_id
             WHERE s.strategy_id IS NOT NULL
               AND s.created_at > NOW() - (%s)::interval
               AND NOT EXISTS (
                 SELECT 1
                 FROM orders o
                 WHERE o.client_order_id = (
-                    'sig:' || st.public_id::text || ':' ||
+                    'sig:' || COALESCE(sub.public_id, st.public_id)::text || ':' ||
                     to_char(s.bar_time AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
                 )
               )
@@ -457,6 +460,30 @@ def list_recent_unprocessed_signals(
             (lookback,),
         )
         return [dict(row) for row in cur.fetchall()]
+
+
+def load_subscription(
+    conn: psycopg.Connection, subscription_id: int
+) -> dict[str, Any] | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                id,
+                public_id,
+                strategy_id,
+                user_id,
+                instrument_id,
+                interval,
+                status,
+                execution_json
+            FROM strategy_subscriptions
+            WHERE id = %s
+            """,
+            (subscription_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row else None
 
 
 def load_strategy(conn: psycopg.Connection, strategy_id: int) -> dict[str, Any] | None:

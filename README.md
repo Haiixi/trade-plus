@@ -73,7 +73,7 @@ docker-compose.yml        # 本地 PostgreSQL
 ```
 
 仓库名：`trade-pulse`。  
-包边界：`auth` · `marketdata` · `strategy` · `backtest` · `execution` · `exchange` · `agent` · `mcp` · `api`
+包边界：`auth` · `marketdata` · `strategy` · `subscription` · `backtest` · `execution` · `exchange` · `agent` · `mcp` · `api`
 
 ---
 
@@ -190,8 +190,9 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 
 ### 策略/信号（P2）
 
-- Flyway：`V7__strategy`（strategies / strategy_versions / signals）
-- **Deploy：** V7 应用后、启动 strategy runner 前，由 CREATEROLE 角色执行 [`tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql`](tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql)（`psql ... -v sandbox_password='...' -f ...`）
+- 策略是**基建库**（名称、资产类别、方言、源码）；**不再**在创建时绑定标的/周期。模拟盘「策略订阅」挂载到 `instrumentId`+`interval` 并配置 PAPER/LIVE 执行。
+- Flyway：`V7__strategy`（strategies / strategy_versions / signals）；**V22** `strategy_subscriptions` + `signals.subscription_id`（既有策略 backfill 一条订阅）
+- **Deploy：** V7 应用后、启动 strategy runner 前，由 CREATEROLE 角色执行 [`tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql`](tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql)（`psql ... -v sandbox_password='...' -f ...`）。**V22 后重跑** sandbox / executor 角色脚本以补 `strategy_subscriptions` SELECT。
 - **Runner（长驻）：**
 
   ```bash
@@ -265,7 +266,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 ### P3.6 信号驱动 PAPER
 
 - 文档：[设计](docs/superpowers/specs/2026-08-10-p3-paper-signal-design.md) · [API](docs/superpowers/api/2026-08-10-p3-paper-signal-api.md) · [计划](docs/superpowers/plans/2026-08-10-p3-paper-signal.md)
-- Flyway **V11** `execution_json`；策略说明 Tab 配置 PAPER；execution_engine **短轮询 sweep** 未消费信号写单（本刀 MVP 不用 LISTEN；runner 仍 `NOTIFY signal_created` 供后续）
+- Flyway **V11** `execution_json`（策略行遗留）；**V22** 起执行配置写在 `strategy_subscriptions.execution_json`。execution_engine **短轮询 sweep** 未消费信号写单（本刀 MVP 不用 LISTEN；runner 仍 `NOTIFY signal_created` 供后续）
 - **Ops：** 升级后重跑 [`create_runtime_executor_role.sql`](tradepulse-bootstrap/scripts/create_runtime_executor_role.sql)（见 Runtime §DSN）
 - 冒烟（Java `:8080` + candles）：
 
@@ -369,6 +370,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P1 行情/分类/自选设计](docs/superpowers/specs/2026-08-02-p1-marketdata-watchlist-design.md)（已确认）
 - [P1 指标重算可取消设计](docs/superpowers/specs/2026-08-15-p1-recompute-cancel-design.md)（已确认）
 - [P2 策略/信号设计](docs/superpowers/specs/2026-08-05-p2-strategy-signals-design.md)（已确认）
+- [P2 策略订阅（库与挂载）设计](docs/superpowers/specs/2026-08-16-p2-strategy-subscriptions-design.md)（已确认）
 - [策略源码版本更新 + 选股设计](docs/superpowers/specs/2026-08-09-strategy-source-update-design.md)（已确认）
 - [Web 策略工作区设计](docs/superpowers/specs/2026-08-08-web-strategy-workspace-design.md)（已确认）
 - [P3 回测（首刀）设计](docs/superpowers/specs/2026-08-08-p3-backtest-design.md)（已确认）
@@ -403,6 +405,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P1 Marketdata/Watchlist API](docs/superpowers/api/2026-08-03-p1-marketdata-watchlist-api.md)
 - [P1 指标重算取消 API](docs/superpowers/api/2026-08-15-p1-recompute-cancel-api.md)
 - [P2 Strategy/Signals API](docs/superpowers/api/2026-08-01-p2-strategy-signals-api.md)
+- [P2 策略订阅 API](docs/superpowers/api/2026-08-16-p2-strategy-subscriptions-api.md)
 - [策略源码版本更新 API](docs/superpowers/api/2026-08-09-strategy-source-update-api.md)（P2 增量）
 - [Web 策略工作区 API](docs/superpowers/api/2026-08-08-web-strategy-workspace-api.md)
 - [P3 Backtest API](docs/superpowers/api/2026-08-08-p3-backtest-api.md)
@@ -436,6 +439,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [Web Shell](docs/superpowers/plans/2026-08-01-web-shell.md)
 - [P1 行情/分类/自选](docs/superpowers/plans/2026-08-03-p1-marketdata-watchlist.md)
 - [P2 策略/信号](docs/superpowers/plans/2026-08-07-p2-strategy-signals.md)
+- [P2 策略订阅（库与挂载）](docs/superpowers/plans/2026-08-16-p2-strategy-subscriptions.md)
 - [策略源码版本更新 + 选股](docs/superpowers/plans/2026-08-09-strategy-source-update.md)
 - [Web 策略工作区](docs/superpowers/plans/2026-08-08-web-strategy-workspace.md)
 - [P3 回测（首刀）](docs/superpowers/plans/2026-08-08-p3-backtest.md)
