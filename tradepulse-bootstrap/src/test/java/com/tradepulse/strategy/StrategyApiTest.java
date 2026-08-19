@@ -81,8 +81,44 @@ class StrategyApiTest {
                 .andExpect(jsonPath("$.interval").value(nullValue()))
                 .andExpect(jsonPath("$.subscriptions").isEmpty())
                 .andExpect(jsonPath("$.latestVersion.transpileStatus").value("FAILED"))
-                .andExpect(jsonPath("$.latestVersion.transpileError").value(containsString("not implemented")))
+                .andExpect(jsonPath("$.latestVersion.transpileError").value(containsString("unsupported")))
                 .andExpect(jsonPath("$.latestVersion.sourceText").value("//@version=5"));
+    }
+
+    @Test
+    void create_pineScriptSubset_returnsActive() throws Exception {
+        String token = loginAccessToken();
+        mockMvc.perform(
+                        post("/api/v1/strategies")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"name":"pine-ok","assetClass":"CN_STOCK","dialect":"PINE_SCRIPT",
+                                         "sourceText":"//@version=5\\nfast=ta.sma(close,10)\\nslow=ta.sma(close,30)\\nta.crossover(fast,slow)\\nta.crossunder(fast,slow)\\n"}
+                                        """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.latestVersion.transpileStatus").value("OK"))
+                .andExpect(jsonPath("$.latestVersion.executableSource").value(containsString("def on_bar")));
+    }
+
+    @Test
+    void create_aiscript_returnsActive() throws Exception {
+        String token = loginAccessToken();
+        mockMvc.perform(
+                        post("/api/v1/strategies")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"name":"ai-ok","assetClass":"CN_STOCK","dialect":"AISCRIPT",
+                                         "sourceText":"{\\"kind\\":\\"sma_cross\\",\\"fast\\":10,\\"slow\\":30}"}
+                                        """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.latestVersion.transpileStatus").value("OK"))
+                .andExpect(jsonPath("$.latestVersion.executableSource").value(containsString("def on_bar")));
     }
 
     @Test

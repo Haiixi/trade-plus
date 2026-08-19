@@ -120,7 +120,7 @@ def load_job_source(conn: psycopg.Connection, strategy_id: int) -> tuple[str, in
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT id, source_text
+            SELECT id, COALESCE(executable_source, source_text) AS source_text
             FROM strategy_versions
             WHERE strategy_id = %s
             ORDER BY version_no DESC

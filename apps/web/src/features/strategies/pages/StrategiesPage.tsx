@@ -15,7 +15,7 @@ import type { Instrument } from '../../markets/types';
 import { BacktestPanel } from '../components/BacktestPanel';
 import { ScreeningPanel } from '../components/ScreeningPanel';
 import { StrategyEditor } from '../components/StrategyEditor';
-import { SAMPLE_ON_BAR_SOURCE } from '../sampleSource';
+import { SAMPLE_ON_BAR_SOURCE, sampleSourceForDialect } from '../sampleSource';
 import type {
   AssetClass,
   CreateStrategyBody,
@@ -392,7 +392,7 @@ export function StrategiesPage() {
                 <div className="panel-head">
                   <div>
                     <h2 className="panel-title">新建策略</h2>
-                    <div className="small muted">提交后由服务端语法校验；失败仍会落库为 ERROR。</div>
+                    <div className="small muted">提交后语法校验 / 方言转译；失败仍会落库为 ERROR。</div>
                   </div>
                 </div>
                 <form className="tab-panel is-active" onSubmit={(e) => void onCreate(e)}>
@@ -428,15 +428,19 @@ export function StrategiesPage() {
                         id="st-dialect"
                         className="select"
                         value={form.dialect}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const dialect = e.target.value as StrategyDialect;
                           setForm((f) => ({
                             ...f,
-                            dialect: e.target.value as StrategyDialect,
-                          }))
-                        }
+                            dialect,
+                            sourceText: sampleSourceForDialect(dialect),
+                          }));
+                        }}
                       >
                         <option value="PYTHON">PYTHON</option>
-                        <option value="PINE_LIKE">PINE_LIKE（预期 ERROR）</option>
+                        <option value="PINE_SCRIPT">PINE_SCRIPT（子集转译）</option>
+                        <option value="PINE_LIKE">PINE_LIKE（同 Pine 子集）</option>
+                        <option value="AISCRIPT">AISCRIPT（JSON IR）</option>
                       </select>
                     </div>
                   </div>

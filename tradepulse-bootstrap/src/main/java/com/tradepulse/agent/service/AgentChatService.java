@@ -31,6 +31,8 @@ import com.tradepulse.paper.dto.response.OrderListResponse;
 import com.tradepulse.paper.dto.response.OrderResponse;
 import com.tradepulse.strategy.dto.response.StrategyListResponse;
 import com.tradepulse.strategy.dto.response.StrategySummaryResponse;
+import com.tradepulse.subscription.dto.response.SubscriptionListResponse;
+import com.tradepulse.subscription.dto.response.SubscriptionResponse;
 import com.tradepulse.web.ApiException;
 
 import lombok.RequiredArgsConstructor;
@@ -41,8 +43,10 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class AgentChatService {
 
-    private static final String HELP =
-            "可用指令：列出策略 / 策略组合 / 回测 / 交易所连接 / 模拟盘账户 / 订单（订单需指定 accountPublicId）。";
+    static final String HELP =
+            "可用列表指令：策略 / 策略组合 / 订阅 / 回测 / 连接 / 账户 / 订单 / 自选 / 行情（标的）。"
+                    + " 订单需 accountPublicId。写操作与带参查询请用 MCP tools/call 或配置 LLM tool-calling。"
+                    + " 禁止 LIVE 下单与交易所密钥。";
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -62,13 +66,26 @@ public class AgentChatService {
         if (tool == null) {
             reply = HELP;
         } else if (AgentToolService.LIST_ORDERS.equals(tool)
-                && isBlank(resolveAccountPublicId(request))) {
+                && isBlank(resolveAccountPublicId(request))
+                && isBlank(extractAccountPublicId(userText))) {
             reply = "查询订单需指定 accountPublicId。可在请求体传入 accountPublicId，或调用工具 list_orders。";
         } else {
             Map<String, Object> params = new HashMap<>();
             String accountPublicId = resolveAccountPublicId(request);
+            if (accountPublicId == null) {
+                accountPublicId = extractAccountPublicId(userText);
+            }
             if (accountPublicId != null) {
                 params.put("accountPublicId", accountPublicId);
+            }
+            if (AgentToolService.LIST_CATEGORIES.equals(tool)
+                    || AgentToolService.LIST_INSTRUMENTS.equals(tool)) {
+                String assetClass = extractAssetClass(userText);
+                if (assetClass != null) {
+                    params.put("assetClass", assetClass);
+                } else if (AgentToolService.LIST_CATEGORIES.equals(tool)) {
+                    params.put("assetClass", "CN_STOCK");
+                }
             }
             reply = formatResult(tool, agentToolService.invoke(principal, tool, params));
         }
@@ -144,6 +161,16 @@ public class AgentChatService {
         if (node.isString()) {
             return node.asString();
         }
+        if (node.isArray()) {
+            List<Object> list = new ArrayList<>();
+            node.forEach(child -> list.add(jsonValue(child)));
+            return list;
+        }
+        if (node.isObject()) {
+            Map<String, Object> map = new LinkedHashMap<>();
+            node.properties().forEach(entry -> map.put(entry.getKey(), jsonValue(entry.getValue())));
+            return map;
+        }
         return node.toString();
     }
 
@@ -192,6 +219,12 @@ public class AgentChatService {
         if (containsAny(text, lower, "策略组合", "融合组合", "book")) {
             return AgentToolService.LIST_STRATEGY_BOOKS;
         }
+        if (containsAny(text, lower, "订阅", "subscription")) {
+            return AgentToolService.LIST_SUBSCRIPTIONS;
+        }
+        if (containsAny(text, lower, "信号", "signal")) {
+            return null;
+        }
         if (containsAny(text, lower, "策略", "strateg")) {
             return AgentToolService.LIST_STRATEGIES;
         }
@@ -201,11 +234,20 @@ public class AgentChatService {
         if (containsAny(text, lower, "连接", "exchange", "密钥")) {
             return AgentToolService.LIST_CONNECTIONS;
         }
+        if (containsAny(text, lower, "订单", "order")) {
+            return AgentToolService.LIST_ORDERS;
+        }
         if (containsAny(text, lower, "账户", "account")) {
             return AgentToolService.LIST_PAPER_ACCOUNTS;
         }
-        if (containsAny(text, lower, "订单", "order")) {
-            return AgentToolService.LIST_ORDERS;
+        if (containsAny(text, lower, "自选", "watchlist")) {
+            return AgentToolService.LIST_WATCHLIST_GROUPS;
+        }
+        if (containsAny(text, lower, "分类", "categor")) {
+            return AgentToolService.LIST_CATEGORIES;
+        }
+        if (containsAny(text, lower, "行情", "标的", "instrument")) {
+            return AgentToolService.LIST_INSTRUMENTS;
         }
         return null;
     }
@@ -243,6 +285,31 @@ public class AgentChatService {
         return request.accountPublicId().trim();
     }
 
+    private static String extractAccountPublicId(String text) {
+        if (text == null) {
+            return null;
+        }
+        java.util.regex.Matcher m =
+                java.util.regex.Pattern.compile(
+                                "accountPublicId\\s*[=:]\\s*([0-9a-fA-F-]{36})")
+                        .matcher(text);
+        return m.find() ? m.group(1) : null;
+    }
+
+    private static String extractAssetClass(String text) {
+        if (text == null) {
+            return null;
+        }
+        String upper = text.toUpperCase(Locale.ROOT);
+        if (upper.contains("CRYPTO")) {
+            return "CRYPTO";
+        }
+        if (upper.contains("CN_STOCK") || text.contains("A股") || text.contains("A 股")) {
+            return "CN_STOCK";
+        }
+        return null;
+    }
+
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
     }
@@ -255,8 +322,28 @@ public class AgentChatService {
             case AgentToolService.LIST_PAPER_ACCOUNTS -> formatAccounts((AccountListResponse) result);
             case AgentToolService.LIST_ORDERS -> formatOrders((OrderListResponse) result);
             case AgentToolService.LIST_STRATEGY_BOOKS -> formatBooks((BookListResponse) result);
-            default -> HELP;
+            case AgentToolService.LIST_SUBSCRIPTIONS -> formatSubscriptions((SubscriptionListResponse) result);
+            default -> writeJson(result);
         };
+    }
+
+    private static String formatSubscriptions(SubscriptionListResponse response) {
+        if (response.items().isEmpty()) {
+            return "暂无策略订阅。";
+        }
+        StringBuilder sb = new StringBuilder("共 ").append(response.items().size()).append(" 条订阅：\n");
+        for (SubscriptionResponse item : response.items()) {
+            sb.append("- ")
+                    .append(item.publicId())
+                    .append(' ')
+                    .append(item.instrumentId())
+                    .append(' ')
+                    .append(item.interval())
+                    .append(" [")
+                    .append(item.status())
+                    .append("]\n");
+        }
+        return sb.toString().trim();
     }
 
     private static String formatBooks(BookListResponse response) {

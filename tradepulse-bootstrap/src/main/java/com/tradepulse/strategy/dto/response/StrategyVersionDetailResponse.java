@@ -8,6 +8,7 @@ public record StrategyVersionDetailResponse(
         int versionNo,
         String dialect,
         String sourceText,
+        String executableSource,
         String transpileStatus,
         String transpileError,
         Instant createdAt) {
@@ -17,6 +18,7 @@ public record StrategyVersionDetailResponse(
                 version.getVersionNo(),
                 version.getDialect(),
                 version.getSourceText(),
+                version.getExecutableSource(),
                 version.getTranspileStatus(),
                 version.getTranspileError(),
                 version.getCreatedAt());

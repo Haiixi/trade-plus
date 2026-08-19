@@ -44,6 +44,10 @@ public class StrategyVersion {
     @Column(name = "source_text", nullable = false, columnDefinition = "text")
     private String sourceText;
 
+    /** Transpiled or copy of source for PYTHON; runner prefers this. */
+    @Column(name = "executable_source", columnDefinition = "text")
+    private String executableSource;
+
     /** PENDING | OK | FAILED */
     @Column(name = "transpile_status", nullable = false, length = 32)
     private String transpileStatus;
@@ -59,6 +63,7 @@ public class StrategyVersion {
             int versionNo,
             String dialect,
             String sourceText,
+            String executableSource,
             String transpileStatus,
             String transpileError,
             Instant createdAt) {
@@ -66,6 +71,7 @@ public class StrategyVersion {
         this.versionNo = versionNo;
         this.dialect = dialect;
         this.sourceText = sourceText;
+        this.executableSource = executableSource;
         this.transpileStatus = transpileStatus;
         this.transpileError = transpileError;
         this.createdAt = createdAt;

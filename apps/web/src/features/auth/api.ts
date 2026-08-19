@@ -29,6 +29,10 @@ async function refreshAccessToken(): Promise<boolean> {
   return true;
 }
 
+export async function tryRefreshSession(): Promise<boolean> {
+  return refreshAccessToken();
+}
+
 bindHttpAuth({
   getAccessToken,
   tryRefresh: refreshAccessToken,

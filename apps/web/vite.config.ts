@@ -13,6 +13,27 @@ export default defineConfig({
           proxy.on('proxyReq', (proxyReq) => proxyReq.removeHeader('origin'))
         },
       },
+      '/sse': {
+        target: 'http://127.0.0.1:8080',
+        changeOrigin: true,
+        configure(proxy) {
+          proxy.on('proxyReq', (proxyReq) => proxyReq.removeHeader('origin'))
+        },
+      },
+      '/message': {
+        target: 'http://127.0.0.1:8080',
+        changeOrigin: true,
+        configure(proxy) {
+          proxy.on('proxyReq', (proxyReq) => proxyReq.removeHeader('origin'))
+        },
+      },
+      '/mcp': {
+        target: 'http://127.0.0.1:8080',
+        changeOrigin: true,
+        configure(proxy) {
+          proxy.on('proxyReq', (proxyReq) => proxyReq.removeHeader('origin'))
+        },
+      },
       '/ws': {
         target: 'ws://127.0.0.1:8080',
         changeOrigin: true,

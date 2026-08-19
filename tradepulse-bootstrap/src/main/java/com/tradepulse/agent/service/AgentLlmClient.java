@@ -25,12 +25,13 @@ import tools.jackson.databind.json.JsonMapper;
 public class AgentLlmClient {
 
     static final String SYSTEM_PROMPT =
-            "You are a read-only TradePulse assistant / 只读助手。"
-                    + " Do not execute trades, withdraw funds, or change passwords / 不得声称可下单、撤资或改密。"
+            "You are the TradePulse assistant / TradePulse 助手。"
+                    + " Use only the provided tools; prefer them over guessing."
+                    + " You may read strategies, subscriptions, backtests, paper accounts, books, market data, and watchlists."
+                    + " You may write within tools that exist (strategies, subscriptions, backtests, PAPER orders, books, watchlists)."
+                    + " Never create LIVE orders, exchange API keys, withdraw funds, or change passwords."
                     + " Never request or reveal secrets / 不得索取或泄露密钥。"
-                    + " You may only use the provided read-only tools:"
-                    + " list_strategies, list_backtests, list_connections, list_paper_accounts, list_orders, list_strategy_books."
-                    + " These tools are read-only.";
+                    + " create_paper_order is PAPER-only; do not attempt LIVE.";
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 

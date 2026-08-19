@@ -2,7 +2,7 @@ export type AssetClass = 'CN_STOCK' | 'CRYPTO';
 
 export type StrategyInterval = '1d' | '1w' | '1M' | '1y' | '1h';
 
-export type StrategyDialect = 'PYTHON' | 'PINE_LIKE';
+export type StrategyDialect = 'PYTHON' | 'PINE_LIKE' | 'PINE_SCRIPT' | 'AISCRIPT';
 
 export type StrategyStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ERROR';
 
@@ -14,6 +14,7 @@ export type StrategyVersion = {
   transpileStatus: TranspileStatus | string;
   transpileError: string | null;
   sourceText?: string;
+  executableSource?: string | null;
   createdAt: string;
 };
 

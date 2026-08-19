@@ -30,7 +30,7 @@ C 端交易与投研：A 股 + 加密货币，覆盖行情、信号、多策略�
 | 密钥 | 应用层 AES-GCM 加密存 PG |
 | 交易所 | Binance/OKX REST+WS（Java Adapter）；用户 Key 仅 Java 签名 |
 | A 股 | Adapter 接口 + 同花顺兜底 |
-| Agent | 同进程 MCP + Anthropic / OpenAI 兼容入口 |
+| Agent | 同进程 Streamable HTTP MCP Server（JWT）+ Agent HTTP / tool-calling |
 | Python 工具链 | Python 3.12、`uv` + `pyproject.toml` |
 
 **职责**
@@ -191,6 +191,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 ### 策略/信号（P2）
 
 - 策略是**基建库**（名称、资产类别、方言、源码）；**不再**在创建时绑定标的/周期。模拟盘「策略订阅」挂载到 `instrumentId`+`interval` 并配置 PAPER/LIVE 执行。
+- 方言：`PYTHON`（直跑）| `PINE_SCRIPT` / `PINE_LIKE`（子集转译）| `AISCRIPT`（JSON IR 转译）；转译结果存 `strategy_versions.executable_source`（Flyway **V23**）
 - Flyway：`V7__strategy`（strategies / strategy_versions / signals）；**V22** `strategy_subscriptions` + `signals.subscription_id`（既有策略 backfill 一条订阅）
 - **Deploy：** V7 应用后、启动 strategy runner 前，由 CREATEROLE 角色执行 [`tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql`](tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql)（`psql ... -v sandbox_password='...' -f ...`）。**V22 后重跑** sandbox / executor 角色脚本以补 `strategy_subscriptions` SELECT。
 - **Runner（长驻）：**
@@ -304,14 +305,26 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - DEMO / TESTNET：请求头 `x-simulated-trading: 1`；base 默认 `https://www.okx.com`（可用 `TRADEPULSE_OKX_BASE_URL` 覆盖）
 - MAINNET：仅 `OKX`（非 DEMO）+ `TRADEPULSE_ALLOW_MAINNET=1`；无 passphrase → `REJECTED` `OKX_PASSPHRASE_MISSING`
 
+### P4 Agent 全功能工具
+
+- Agent / MCP 共用 `AgentToolService`：策略、订阅、回测、模拟盘（**仅 PAPER**）、策略组合、行情只读、自选；**不含**交易所密钥创建与 LIVE 下单
+- 文档：[设计](docs/superpowers/specs/2026-08-19-p4-agent-full-tools-design.md) · [API](docs/superpowers/api/2026-08-19-p4-agent-full-tools-api.md) · [计划](docs/superpowers/plans/2026-08-19-p4-agent-full-tools.md)
+
 ### P4 Agent 只读（起步）
 
 - 文档：[设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md) · [API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md) · [工作台入口](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md) · [账号级 LLM](docs/superpowers/specs/2026-08-16-p4-agent-user-llm-design.md) · [账号级 LLM API](docs/superpowers/api/2026-08-16-p4-agent-user-llm-api.md) · [只读 tool-calling](docs/superpowers/specs/2026-08-15-p4-agent-tool-calling-design.md) · [tool-calling API](docs/superpowers/api/2026-08-15-p4-agent-tool-calling-api.md) · [list_strategy_books](docs/superpowers/specs/2026-08-15-p4-agent-list-books-design.md) · [list-books API](docs/superpowers/api/2026-08-15-p4-agent-list-books-api.md)
 - Flyway **V21** `user_agent_settings`（V19/V20 已用于 A 股增量同步）；Java `/api/v1/agent/tools`、`/tools/{name}`、`/settings`、`/prompt-presets`、`/chat/completions`（默认关键词路由）；工具复用策略/回测/连接/模拟盘/策略组合只读查询，响应不含密钥
 - OpenAI 兼容 LLM **按登录用户**配置（账户页「Agent LLM」或 `GET/PUT /api/v1/agent/settings`）：`baseUrl` / `apiKey`（AES 密文）/ `model` / `path` / `enabled`。仅当该用户 `enabled` 且 baseUrl、密钥可解密时 chat 走 LLM；否则关键词路由。全局 `TRADEPULSE_AGENT_LLM_BASE_URL` / `API_KEY` **不再**为全站启用 chat
 - 可选 `TRADEPULSE_AGENT_LLM_TIMEOUT`（默认 `30s`）仅作 HTTP 超时；GET settings 只回 `apiKeySet`，永不回显密钥
-- LLM 启用时首轮挂 6 个只读 `tools`（`list_strategies` / `list_backtests` / `list_connections` / `list_paper_accounts` / `list_orders` / `list_strategy_books`）；若模型返回 `tool_calls`，服务端按属主 invoke 后再请求一次最终文本（最多 1 轮，客户端协议不变）
+- LLM 启用时首轮挂 **全量** `tools`（读写见 Agent 全功能工具文档）；若模型返回 `tool_calls`，服务端按属主 invoke 后再请求一次最终文本（最多 1 轮，客户端协议不变）
 - 前端 `/agent`：预制指令 chip + LLM 状态；账户页 `/account#agent-llm` 保存本人配置
+
+### P4 MCP Server（Streamable HTTP）
+
+- 文档：[设计](docs/superpowers/specs/2026-08-19-p4-mcp-server-design.md) · [API](docs/superpowers/api/2026-08-19-p4-mcp-server-api.md) · [计划](docs/superpowers/plans/2026-08-19-p4-mcp-server.md)
+- 同进程真 MCP：**Streamable HTTP** `POST/GET /mcp` + **HTTP+SSE** `GET /sse` + `POST /message`（Bearer JWT）；工具委托 `AgentToolService` 全量面；废止旧草案假 REST `/mcp/v1/tools`
+- Cursor：优先 `url: …/mcp`；若客户端走 SSE，用 `url: …/sse`
+- 前端 AI 工作台：默认 **MCP SSE**（`GET /sse` + `POST /message`）调工具；账号 LLM 仍走 `/api/v1/agent/chat/completions`
 
 ### P4 策略融合 Book（起步）
 
@@ -371,6 +384,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P1 指标重算可取消设计](docs/superpowers/specs/2026-08-15-p1-recompute-cancel-design.md)（已确认）
 - [P2 策略/信号设计](docs/superpowers/specs/2026-08-05-p2-strategy-signals-design.md)（已确认）
 - [P2 策略订阅（库与挂载）设计](docs/superpowers/specs/2026-08-16-p2-strategy-subscriptions-design.md)（已确认）
+- [P2 策略方言真转译设计](docs/superpowers/specs/2026-08-19-p2-strategy-dialects-design.md)（已确认）
 - [策略源码版本更新 + 选股设计](docs/superpowers/specs/2026-08-09-strategy-source-update-design.md)（已确认）
 - [Web 策略工作区设计](docs/superpowers/specs/2026-08-08-web-strategy-workspace-design.md)（已确认）
 - [P3 回测（首刀）设计](docs/superpowers/specs/2026-08-08-p3-backtest-design.md)（已确认）
@@ -380,12 +394,14 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P4 交易所连接（起步）设计](docs/superpowers/specs/2026-08-14-p4-exchange-connections-design.md)（已确认）
 - [P4 OKX 连接验证设计](docs/superpowers/specs/2026-08-15-p4-okx-verify-design.md)（已确认）
 - [P4 OKX DEMO/TESTNET 市价单设计](docs/superpowers/specs/2026-08-15-p4-okx-live-orders-design.md)（已确认）
+- [P4 Agent 全功能工具设计](docs/superpowers/specs/2026-08-19-p4-agent-full-tools-design.md)（已确认）
 - [P4 Agent 只读（起步）设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md)（已确认）
 - [P4 Agent 工作台入口设计](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md)（已确认）
 - [P4 Agent 可选 LLM 设计](docs/superpowers/specs/2026-08-15-p4-agent-llm-design.md)（已确认；运行时已改为账号级）
 - [P4 Agent 账号级 LLM 设计](docs/superpowers/specs/2026-08-16-p4-agent-user-llm-design.md)（已确认）
 - [P4 Agent 只读 tool-calling 设计](docs/superpowers/specs/2026-08-15-p4-agent-tool-calling-design.md)（已确认）
 - [P4 Agent list_strategy_books 设计](docs/superpowers/specs/2026-08-15-p4-agent-list-books-design.md)（已确认）
+- [P4 MCP Server 设计](docs/superpowers/specs/2026-08-19-p4-mcp-server-design.md)（已确认）
 - [P4 策略融合 Book（起步）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-design.md)（已确认）
 - [P4 StrategyBook 融合（PRIORITY）设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-fusion-design.md)（已确认）
 - [P4 StrategyBook WEIGHT 融合设计](docs/superpowers/specs/2026-08-15-p4-strategy-book-weight-design.md)（已确认）
@@ -406,6 +422,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P1 指标重算取消 API](docs/superpowers/api/2026-08-15-p1-recompute-cancel-api.md)
 - [P2 Strategy/Signals API](docs/superpowers/api/2026-08-01-p2-strategy-signals-api.md)
 - [P2 策略订阅 API](docs/superpowers/api/2026-08-16-p2-strategy-subscriptions-api.md)
+- [P2 策略方言真转译 API](docs/superpowers/api/2026-08-19-p2-strategy-dialects-api.md)
 - [策略源码版本更新 API](docs/superpowers/api/2026-08-09-strategy-source-update-api.md)（P2 增量）
 - [Web 策略工作区 API](docs/superpowers/api/2026-08-08-web-strategy-workspace-api.md)
 - [P3 Backtest API](docs/superpowers/api/2026-08-08-p3-backtest-api.md)
@@ -415,12 +432,14 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P4 交易所连接 API](docs/superpowers/api/2026-08-14-p4-exchange-connections-api.md)
 - [P4 OKX 连接验证 API](docs/superpowers/api/2026-08-15-p4-okx-verify-api.md)
 - [P4 OKX LIVE 市价单 API](docs/superpowers/api/2026-08-15-p4-okx-live-orders-api.md)
+- [P4 Agent 全功能工具 API](docs/superpowers/api/2026-08-19-p4-agent-full-tools-api.md)
 - [P4 Agent 只读 API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md)
 - [P4 Agent 工作台入口 API](docs/superpowers/api/2026-08-15-p4-agent-workspace-nav-api.md)
 - [P4 Agent 可选 LLM API](docs/superpowers/api/2026-08-15-p4-agent-llm-api.md)
 - [P4 Agent 账号级 LLM API](docs/superpowers/api/2026-08-16-p4-agent-user-llm-api.md)
 - [P4 Agent 只读 tool-calling API](docs/superpowers/api/2026-08-15-p4-agent-tool-calling-api.md)
 - [P4 Agent list_strategy_books API](docs/superpowers/api/2026-08-15-p4-agent-list-books-api.md)
+- [P4 MCP Server API](docs/superpowers/api/2026-08-19-p4-mcp-server-api.md)
 - [P4 策略融合 Book API](docs/superpowers/api/2026-08-15-p4-strategy-book-api.md)
 - [P4 StrategyBook 融合 API](docs/superpowers/api/2026-08-15-p4-strategy-book-fusion-api.md)
 - [P4 StrategyBook WEIGHT 融合 API](docs/superpowers/api/2026-08-15-p4-strategy-book-weight-api.md)
@@ -440,6 +459,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P1 行情/分类/自选](docs/superpowers/plans/2026-08-03-p1-marketdata-watchlist.md)
 - [P2 策略/信号](docs/superpowers/plans/2026-08-07-p2-strategy-signals.md)
 - [P2 策略订阅（库与挂载）](docs/superpowers/plans/2026-08-16-p2-strategy-subscriptions.md)
+- [P2 策略方言真转译](docs/superpowers/plans/2026-08-19-p2-strategy-dialects.md)
 - [策略源码版本更新 + 选股](docs/superpowers/plans/2026-08-09-strategy-source-update.md)
 - [Web 策略工作区](docs/superpowers/plans/2026-08-08-web-strategy-workspace.md)
 - [P3 回测（首刀）](docs/superpowers/plans/2026-08-08-p3-backtest.md)
@@ -447,7 +467,9 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P3.6 信号驱动 PAPER](docs/superpowers/plans/2026-08-10-p3-paper-signal.md)
 - [P4 交易所连接（起步）](docs/superpowers/plans/2026-08-14-p4-exchange-connections.md)
 - [P4 OKX 连接验证](docs/superpowers/plans/2026-08-15-p4-okx-verify.md)
+- [P4 Agent 全功能工具](docs/superpowers/plans/2026-08-19-p4-agent-full-tools.md)
 - [P4 Agent 只读 tool-calling](docs/superpowers/plans/2026-08-15-p4-agent-tool-calling.md)
+- [P4 MCP Server](docs/superpowers/plans/2026-08-19-p4-mcp-server.md)
 
 **顺序：P0 → P0.5 Auth → Web Shell → P1 → …**。前一计划验收完成前不要开始下一计划。
 
@@ -461,6 +483,6 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 4. SDK 事件驱动；沙箱进程隔离  
 5. DSL 高兼容（序见 §3）  
 6. Fusion 规则全开 + 可编排  
-7. Agent 同进程双协议 + MCP  
+7. Agent HTTP/tool-calling + 同进程 Streamable HTTP MCP（JWT）  
 8. WS+SSE；纯 PG + 应用内事件  
 9. Java↔Python：FastAPI HTTP；持久化：JPA + Flyway  

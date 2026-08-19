@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.data.domain.PageRequest;
@@ -26,6 +27,7 @@ import com.tradepulse.strategy.dto.response.StrategySummaryResponse;
 import com.tradepulse.strategy.repo.SignalRepository;
 import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.strategy.repo.StrategyVersionRepository;
+import com.tradepulse.strategy.service.DialectTranspileClient.TranspileOutcome;
 import com.tradepulse.strategy.support.ExecutionConfigFactory;
 import com.tradepulse.strategy.support.StrategyNotifyPublisher;
 import com.tradepulse.subscription.dto.response.SubscriptionSummaryResponse;
@@ -40,6 +42,8 @@ import lombok.RequiredArgsConstructor;
 public class StrategyService {
 
     private static final String DIALECT_PYTHON = "PYTHON";
+    private static final Set<String> DIALECTS =
+            Set.of("PYTHON", "PINE_LIKE", "PINE_SCRIPT", "AISCRIPT");
     private static final String STATUS_ACTIVE = "ACTIVE";
     private static final String STATUS_PAUSED = "PAUSED";
     private static final String STATUS_ERROR = "ERROR";
@@ -53,42 +57,22 @@ public class StrategyService {
     private final SignalRepository signalRepository;
     private final StrategySubscriptionRepository subscriptionRepository;
     private final PythonSyntaxValidator pythonSyntaxValidator;
+    private final DialectTranspileClient dialectTranspileClient;
     private final StrategyNotifyPublisher strategyNotifyPublisher;
     private final TransactionTemplate transactionTemplate;
 
     public StrategyDetailResponse create(
             AuthUserPrincipal principal, CreateStrategyRequest request) {
         AssetClass requestedAssetClass = parseAssetClass(request.assetClass());
-        String dialect = request.dialect().trim().toUpperCase(Locale.ROOT);
-
-        String status;
-        String transpileStatus;
-        String errorMessage;
-        if (DIALECT_PYTHON.equals(dialect)) {
-            Optional<String> syntaxError = pythonSyntaxValidator.validate(request.sourceText());
-            if (syntaxError.isEmpty()) {
-                status = STATUS_ACTIVE;
-                transpileStatus = TRANSPILE_OK;
-                errorMessage = null;
-            } else {
-                status = STATUS_ERROR;
-                transpileStatus = TRANSPILE_FAILED;
-                errorMessage = syntaxError.get();
-            }
-        } else {
-            status = STATUS_ERROR;
-            transpileStatus = TRANSPILE_FAILED;
-            errorMessage = dialect + " not implemented";
-        }
+        String dialect = normalizeDialect(request.dialect());
+        PreparedVersion prepared = prepareVersion(dialect, request.sourceText());
 
         return persistCreate(
                 principal,
                 request,
                 requestedAssetClass,
                 dialect,
-                status,
-                transpileStatus,
-                errorMessage);
+                prepared);
     }
 
     private StrategyDetailResponse persistCreate(
@@ -96,9 +80,7 @@ public class StrategyService {
             CreateStrategyRequest request,
             AssetClass requestedAssetClass,
             String dialect,
-            String status,
-            String transpileStatus,
-            String errorMessage) {
+            PreparedVersion prepared) {
         return transactionTemplate.execute(
                 ignored -> {
                     Instant now = Instant.now();
@@ -110,9 +92,9 @@ public class StrategyService {
                                     requestedAssetClass.name(),
                                     null,
                                     null,
-                                    status,
+                                    prepared.status(),
                                     0,
-                                    errorMessage,
+                                    prepared.errorMessage(),
                                     now,
                                     now);
                     strategy.setExecutionJson(ExecutionConfigFactory.defaultOff());
@@ -124,8 +106,9 @@ public class StrategyService {
                                     1,
                                     dialect,
                                     request.sourceText(),
-                                    transpileStatus,
-                                    errorMessage,
+                                    prepared.executableSource(),
+                                    prepared.transpileStatus(),
+                                    prepared.errorMessage(),
                                     now);
                     strategyVersionRepository.save(version);
 
@@ -191,12 +174,11 @@ public class StrategyService {
                     "Strategy can only be resumed when PAUSED or ERROR");
         }
         StrategyVersion latest = requireLatestVersion(strategy.getId());
-        if (!DIALECT_PYTHON.equalsIgnoreCase(latest.getDialect())
-                || !TRANSPILE_OK.equals(latest.getTranspileStatus())) {
+        if (!TRANSPILE_OK.equals(latest.getTranspileStatus())) {
             throw new ApiException(
                     ErrorCode.CONFLICT,
                     HttpStatus.CONFLICT,
-                    "Only PYTHON strategies with transpileStatus=OK can be resumed");
+                    "Only strategies with transpileStatus=OK can be resumed");
         }
         strategy.setStatus(STATUS_ACTIVE);
         strategy.setErrorCount(0);
@@ -214,34 +196,20 @@ public class StrategyService {
         StrategyVersion latest = requireLatestVersion(strategy.getId());
         String dialect = latest.getDialect();
         String source = request.sourceText();
+        PreparedVersion prepared = prepareVersion(dialect, source);
 
-        String transpileStatus;
-        String transpileError;
         String nextStatus = strategy.getStatus();
         String lastError = strategy.getLastError();
         int errorCount = strategy.getErrorCount();
-
-        if (DIALECT_PYTHON.equalsIgnoreCase(dialect)) {
-            Optional<String> syntaxError = pythonSyntaxValidator.validate(source);
-            if (syntaxError.isEmpty()) {
-                transpileStatus = TRANSPILE_OK;
-                transpileError = null;
-                lastError = null;
-                if (STATUS_ERROR.equals(strategy.getStatus())) {
-                    nextStatus = STATUS_ACTIVE;
-                    errorCount = 0;
-                }
-            } else {
-                transpileStatus = TRANSPILE_FAILED;
-                transpileError = syntaxError.get();
-                nextStatus = STATUS_ERROR;
-                lastError = syntaxError.get();
+        if (TRANSPILE_OK.equals(prepared.transpileStatus())) {
+            lastError = null;
+            if (STATUS_ERROR.equals(strategy.getStatus())) {
+                nextStatus = STATUS_ACTIVE;
+                errorCount = 0;
             }
         } else {
-            transpileStatus = TRANSPILE_FAILED;
-            transpileError = dialect + " not implemented";
             nextStatus = STATUS_ERROR;
-            lastError = transpileError;
+            lastError = prepared.errorMessage();
         }
 
         Instant now = Instant.now();
@@ -251,8 +219,9 @@ public class StrategyService {
                         latest.getVersionNo() + 1,
                         dialect,
                         source,
-                        transpileStatus,
-                        transpileError,
+                        prepared.executableSource(),
+                        prepared.transpileStatus(),
+                        prepared.errorMessage(),
                         now);
         strategyVersionRepository.save(version);
         strategy.setStatus(nextStatus);
@@ -285,6 +254,32 @@ public class StrategyService {
                         .map(signal -> SignalResponse.from(signal, strategy.getPublicId()))
                         .toList();
         return new SignalListResponse(items);
+    }
+
+    private PreparedVersion prepareVersion(String dialect, String sourceText) {
+        if (DIALECT_PYTHON.equals(dialect)) {
+            Optional<String> syntaxError = pythonSyntaxValidator.validate(sourceText);
+            if (syntaxError.isEmpty()) {
+                return new PreparedVersion(STATUS_ACTIVE, TRANSPILE_OK, sourceText, null);
+            }
+            return new PreparedVersion(STATUS_ERROR, TRANSPILE_FAILED, null, syntaxError.get());
+        }
+        TranspileOutcome outcome = dialectTranspileClient.transpile(dialect, sourceText);
+        if (outcome.ok()) {
+            return new PreparedVersion(STATUS_ACTIVE, TRANSPILE_OK, outcome.executableSource(), null);
+        }
+        return new PreparedVersion(STATUS_ERROR, TRANSPILE_FAILED, null, outcome.error());
+    }
+
+    private static String normalizeDialect(String dialect) {
+        String d = dialect.trim().toUpperCase(Locale.ROOT);
+        if (!DIALECTS.contains(d)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "dialect must be PYTHON|PINE_LIKE|PINE_SCRIPT|AISCRIPT");
+        }
+        return d;
     }
 
     private Strategy requireAccessibleStrategy(Long userId, String publicIdRaw) {
@@ -354,4 +349,7 @@ public class StrategyService {
         }
         return Math.min(limit, MAX_SIGNAL_LIMIT);
     }
+
+    private record PreparedVersion(
+            String status, String transpileStatus, String executableSource, String errorMessage) {}
 }

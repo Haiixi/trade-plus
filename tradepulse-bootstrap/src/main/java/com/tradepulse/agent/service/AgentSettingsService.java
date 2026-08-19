@@ -35,9 +35,11 @@ public class AgentSettingsService {
             List.of(
                     new PromptPresetResponse("list_strategies", "列出策略", "列出我的策略"),
                     new PromptPresetResponse("list_strategy_books", "策略组合", "列出我的策略组合"),
+                    new PromptPresetResponse("list_subscriptions", "订阅", "列出我的订阅"),
                     new PromptPresetResponse("list_backtests", "回测", "列出我的回测"),
                     new PromptPresetResponse("list_connections", "交易所连接", "列出我的交易所连接"),
                     new PromptPresetResponse("list_paper_accounts", "模拟盘账户", "列出我的模拟盘账户"),
+                    new PromptPresetResponse("list_watchlist_groups", "自选", "列出我的自选"),
                     new PromptPresetResponse("help", "帮助", "帮助"));
 
     private final UserAgentSettingsRepository repository;

@@ -98,13 +98,13 @@ def fetch_active_strategies(
         cur.execute(
             """
             SELECT s.id AS strategy_id,
-                   sv.source_text,
+                   COALESCE(sv.executable_source, sv.source_text) AS source_text,
                    sub.id AS subscription_id,
                    sub.public_id AS subscription_public_id
             FROM strategy_subscriptions sub
             JOIN strategies s ON s.id = sub.strategy_id
             JOIN LATERAL (
-                SELECT source_text
+                SELECT source_text, executable_source
                 FROM strategy_versions
                 WHERE strategy_id = s.id
                 ORDER BY version_no DESC
@@ -139,13 +139,13 @@ def fetch_all_active_bindings(
             SELECT s.id AS strategy_id,
                    sub.instrument_id,
                    sub.interval,
-                   sv.source_text,
+                   COALESCE(sv.executable_source, sv.source_text) AS source_text,
                    sub.id AS subscription_id,
                    sub.public_id AS subscription_public_id
             FROM strategy_subscriptions sub
             JOIN strategies s ON s.id = sub.strategy_id
             JOIN LATERAL (
-                SELECT source_text
+                SELECT source_text, executable_source
                 FROM strategy_versions
                 WHERE strategy_id = s.id
                 ORDER BY version_no DESC
