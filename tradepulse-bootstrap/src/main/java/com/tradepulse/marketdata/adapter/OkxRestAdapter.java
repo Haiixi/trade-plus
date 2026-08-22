@@ -27,8 +27,11 @@ public class OkxRestAdapter implements MarketDataAdapter {
     }
 
     @Override
-    public List<FetchedCandle> fetchCandles(String symbol, String interval, int limit) {
+    public List<FetchedCandle> fetchCandles(
+            String symbol, String interval, int limit, String productType) {
         String bar = CryptoSyncIntervals.toOkxBar(interval);
+        // /api/v5/market/candles caps limit at 300 per request.
+        int safeLimit = Math.min(limit, 300);
         OkxCandlesResponse response =
                 restClient
                         .get()
@@ -38,7 +41,7 @@ public class OkxRestAdapter implements MarketDataAdapter {
                                                 .path("/api/v5/market/candles")
                                                 .queryParam("instId", symbol)
                                                 .queryParam("bar", bar)
-                                                .queryParam("limit", limit)
+                                                .queryParam("limit", safeLimit)
                                                 .build())
                         .retrieve()
                         .body(OkxCandlesResponse.class);

@@ -180,9 +180,10 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 
 ### 行情（P1）
 
-- Flyway：`V3__marketdata` / `V4__watchlist` / `V5__indicator_recompute_jobs`
-- 加密：`POST /api/v1/marketdata/sync/crypto`；A 股：`POST /api/v1/marketdata/import/csv` 或 SQL 直灌后 `POST .../indicators/recompute`
-- `POST /api/v1/marketdata/indicators/recompute/{jobId}/cancel` 可取消进行中的指标重算
+- Flyway：`V3__marketdata` / `V4__watchlist` / `V5__indicator_recompute_jobs`；**V24** recompute 心跳列 `heartbeat_at`
+- 加密：`POST /api/v1/marketdata/sync/crypto`（可选 `productType=SPOT|SWAP`；SWAP 走 Binance `fapi`；支持 `5m|15m|1h|4h|1d|1w|1M`）；A 股：`POST /api/v1/marketdata/import/csv` 或 SQL 直灌后 `POST .../indicators/recompute`
+- `POST /api/v1/marketdata/indicators/recompute/{jobId}/cancel` 可取消进行中的指标重算；RUNNING 心跳超时（`TRADEPULSE_RECOMPUTE_STALE_RUNNING_TIMEOUT`，默认 10m）的任务在下次入队时自动置 FAILED，不再永久 409
+- 新 K 线落库（采集器 ingest / CSV / 手动 sync）经 `pg_notify('candle_updated')` 由 `CandleNotifyListener` 转发给 `/ws/marketdata` 订阅端（`TRADEPULSE_CANDLE_NOTIFY_LISTENER_ENABLED` 可关）
 - 数字货币增量：东京节点按 Binance/OKX、SPOT/SWAP 四个采集实例每 5 分钟 REST 对账并用 WebSocket 接收收盘事件；默认 BTC/ETH，可配置更多交易对；主服务聚合 `15m` 至年线，部署见 [`docs/operations/binance-futures-collector.md`](docs/operations/binance-futures-collector.md)
 - A 股日线增量：盘后自动拉取 Sina 日线，通过 staging + 条件 upsert 写入；供应商 CSV 可手工回退，运行统计落 `cn_marketdata_sync_runs`，部署见 [`docs/operations/cn-marketdata-incremental.md`](docs/operations/cn-marketdata-incremental.md)
 - 前端：行情总览 / K 线分析 / 自选；账户页低调 CSV 与指标重算

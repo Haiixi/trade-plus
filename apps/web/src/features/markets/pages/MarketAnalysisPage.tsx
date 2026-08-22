@@ -241,6 +241,7 @@ export function MarketAnalysisPage() {
         venue,
         symbol: instrument.symbol,
         interval,
+        productType: instrument.productType,
       });
       await reloadSeries();
     } catch (err) {

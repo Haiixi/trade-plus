@@ -1,5 +1,6 @@
 package com.tradepulse.marketdata.service;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -10,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,8 +50,12 @@ public class IndicatorRecomputeService {
     private final InstrumentRepository instrumentRepository;
     private final IndicatorRecomputeWorker worker;
 
+    @Value("${tradepulse.marketdata.recompute.stale-running-timeout:10m}")
+    private Duration staleRunningTimeout = Duration.ofMinutes(10);
+
     @Transactional
     public String enqueue(Long userId, RecomputeRequest request) {
+        reapStaleRunningJobs();
         if (jobRepository.existsByStatus(STATUS_RUNNING)) {
             throw new ApiException(
                     ErrorCode.RECOMPUTE_IN_PROGRESS,
@@ -130,6 +136,15 @@ public class IndicatorRecomputeService {
         job.setStatus(STATUS_CANCELLED);
         job.setFinishedAt(Instant.now());
         return toResponse(job);
+    }
+
+    /** Frees the global RUNNING slot when a worker died mid-job; reaped jobs are FAILED. */
+    private void reapStaleRunningJobs() {
+        jobRepository.reapStaleRunning(
+                Instant.now().minus(staleRunningTimeout),
+                "reaped: RUNNING job heartbeat exceeded "
+                        + staleRunningTimeout
+                        + " (worker crash or stalled unit)");
     }
 
     private IndicatorRecomputeJob requireOwnedJob(Long userId, String jobId) {

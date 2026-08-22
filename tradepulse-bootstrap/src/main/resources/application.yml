@@ -39,7 +39,12 @@ tradepulse:
       - http://127.0.0.1:5173
   marketdata:
     binance-rest-base-url: https://api.binance.com
+    binance-futures-rest-base-url: ${TRADEPULSE_BINANCE_FUTURES_REST_BASE_URL:https://fapi.binance.com}
     okx-rest-base-url: https://www.okx.com
+    candle-notify-listener:
+      enabled: ${TRADEPULSE_CANDLE_NOTIFY_LISTENER_ENABLED:true}
+    recompute:
+      stale-running-timeout: ${TRADEPULSE_RECOMPUTE_STALE_RUNNING_TIMEOUT:10m}
   binance-futures-ingest:
     secret: ${TRADEPULSE_CRYPTO_MARKETDATA_INGEST_SECRET:${TRADEPULSE_BINANCE_FUTURES_INGEST_SECRET:}}
     max-clock-skew: 5m

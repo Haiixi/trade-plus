@@ -53,7 +53,7 @@ class CryptoSyncApiTest {
 
     @Test
     void syncCrypto_binance_upsertsInstrumentAndCandles() throws Exception {
-        when(binanceRestAdapter.fetchCandles(eq("BTCUSDT"), eq("1d"), anyInt()))
+        when(binanceRestAdapter.fetchCandles(eq("BTCUSDT"), eq("1d"), anyInt(), eq("SPOT")))
                 .thenReturn(
                         List.of(
                                 new FetchedCandle(
@@ -87,16 +87,62 @@ class CryptoSyncApiTest {
         assertThat(instrument.get().getAssetClass()).isEqualTo(AssetClass.CRYPTO);
         assertThat(instrument.get().getVenue()).isEqualTo("BINANCE");
 
-        var candles =
-                candleRepository.findByInstrumentIdAndBarIntervalOrderByOpenTimeAsc(
-                        "BINANCE:SPOT:BTCUSDT", "1d");
-        assertThat(candles).hasSize(1);
-        assertThat(candles.get(0).getSource()).isEqualTo("BINANCE_REST");
+        // Shared test DBs already hold collector history for BTCUSDT, so assert on the exact
+        // mocked bar instead of the full row count.
+        var candle =
+                candleRepository.findByInstrumentIdAndVenueAndBarIntervalAndOpenTime(
+                        "BINANCE:SPOT:BTCUSDT", "BINANCE", "1d", Instant.parse("2026-08-01T00:00:00Z"));
+        assertThat(candle).isPresent();
+        assertThat(candle.get().getSource()).isEqualTo("BINANCE_REST");
+        assertThat(candle.get().getClose()).isEqualByComparingTo("60500");
+    }
+
+    @Test
+    void syncCrypto_binanceSwap_routesToFuturesSymbol() throws Exception {
+        when(binanceRestAdapter.fetchCandles(eq("BTCUSDT"), eq("1h"), anyInt(), eq("SWAP")))
+                .thenReturn(
+                        List.of(
+                                new FetchedCandle(
+                                        Instant.parse("2026-08-01T00:00:00Z"),
+                                        new BigDecimal("60000"),
+                                        new BigDecimal("61000"),
+                                        new BigDecimal("59000"),
+                                        new BigDecimal("60600"),
+                                        new BigDecimal("42.0"))));
+
+        String token = loginAccessToken();
+        mockMvc.perform(
+                        post("/api/v1/marketdata/sync/crypto")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "venue": "BINANCE",
+                                          "symbol": "BTC-USDT",
+                                          "interval": "1h",
+                                          "productType": "SWAP",
+                                          "limit": 10
+                                        }
+                                        """))
+                .andExpect(status().isOk())
+                // SWAP must not land on the SPOT instrument (dashed canon kept for the collector).
+                .andExpect(jsonPath("$.instrumentId").value("BINANCE:SWAP:BTC-USDT"));
+
+        var instrument = instrumentRepository.findByInstrumentId("BINANCE:SWAP:BTC-USDT");
+        assertThat(instrument).isPresent();
+        assertThat(instrument.get().getProductType()).isEqualTo("SWAP");
+
+        var candle =
+                candleRepository.findByInstrumentIdAndVenueAndBarIntervalAndOpenTime(
+                        "BINANCE:SWAP:BTC-USDT", "BINANCE", "1h", Instant.parse("2026-08-01T00:00:00Z"));
+        assertThat(candle).isPresent();
+        assertThat(candle.get().getSource()).isEqualTo("BINANCE_REST");
     }
 
     @Test
     void syncCrypto_okx_upsertsInstrumentAndCandles() throws Exception {
-        when(okxRestAdapter.fetchCandles(eq("BTC-USDT"), eq("1w"), anyInt()))
+        when(okxRestAdapter.fetchCandles(eq("BTC-USDT"), eq("1w"), anyInt(), eq("SPOT")))
                 .thenReturn(
                         List.of(
                                 new FetchedCandle(

@@ -28,7 +28,7 @@ class CryptoRestAdapterTest {
     }
 
     @Test
-    void binanceDropsTheStillOpenCandle() {
+    void binanceDropsTheStillOpenCandle() throws Exception {
         long closedOpen = Instant.parse("2024-01-01T00:00:00Z").toEpochMilli();
         long closedEnd = closedOpen + 86_399_999L;
         long futureOpen = Instant.now().plusSeconds(3600).toEpochMilli();
@@ -37,12 +37,28 @@ class CryptoRestAdapterTest {
                 .formatted(closedOpen, closedEnd)
                 + "[%d,\"1\",\"2\",\"0.5\",\"1.5\",\"10\",%d]]"
                         .formatted(futureOpen, futureEnd)));
-        BinanceRestAdapter adapter = new BinanceRestAdapter(restClient());
+        BinanceRestAdapter adapter = binanceAdapter();
 
-        var result = adapter.fetchCandles("BTCUSDT", "1d", 2);
+        var result = adapter.fetchCandles("BTCUSDT", "1d", 2, "SPOT");
 
         assertThat(result).singleElement().satisfies(candle ->
                 assertThat(candle.openTime()).isEqualTo(Instant.ofEpochMilli(closedOpen)));
+        assertThat(server.takeRequest().getPath()).startsWith("/api/v3/klines");
+    }
+
+    @Test
+    void binanceSwapUsesFuturesKlinesAndDashlessSymbol() throws Exception {
+        long closedOpen = Instant.parse("2024-01-01T00:00:00Z").toEpochMilli();
+        server.enqueue(json("[[%d,\"1\",\"2\",\"0.5\",\"1.5\",\"10\",%d]]"
+                .formatted(closedOpen, closedOpen + 86_399_999L)));
+        BinanceRestAdapter adapter = binanceAdapter();
+
+        var result = adapter.fetchCandles("BTC-USDT", "4h", 2, "SWAP");
+
+        assertThat(result).hasSize(1);
+        var request = server.takeRequest();
+        assertThat(request.getPath()).startsWith("/fapi/v1/klines");
+        assertThat(request.getRequestUrl().queryParameter("symbol")).isEqualTo("BTCUSDT");
     }
 
     @Test
@@ -53,10 +69,25 @@ class CryptoRestAdapterTest {
                         + "[\"1704153600000\",\"1\",\"2\",\"0.5\",\"1.5\",\"10\",\"0\",\"0\",\"0\"]]}"));
         OkxRestAdapter adapter = new OkxRestAdapter(restClient());
 
-        var result = adapter.fetchCandles("BTC-USDT", "1d", 2);
+        var result = adapter.fetchCandles("BTC-USDT", "1d", 2, "SPOT");
 
         assertThat(result).singleElement().satisfies(candle ->
                 assertThat(candle.openTime()).isEqualTo(Instant.parse("2024-01-01T00:00:00Z")));
+    }
+
+    @Test
+    void okxClampsLimitTo300() throws Exception {
+        server.enqueue(json("{\"code\":\"0\",\"data\":[]}"));
+        OkxRestAdapter adapter = new OkxRestAdapter(restClient());
+
+        adapter.fetchCandles("BTC-USDT", "1d", 500, "SPOT");
+
+        assertThat(server.takeRequest().getRequestUrl().queryParameter("limit")).isEqualTo("300");
+    }
+
+    private BinanceRestAdapter binanceAdapter() {
+        RestClient client = restClient();
+        return new BinanceRestAdapter(client, client);
     }
 
     private RestClient restClient() {

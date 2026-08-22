@@ -6,5 +6,10 @@ public interface MarketDataAdapter {
 
     CryptoVenue venue();
 
-    List<FetchedCandle> fetchCandles(String symbol, String interval, int limit);
+    /**
+     * Fetch closed candles for {@code symbol}.
+     *
+     * @param productType SPOT or SWAP; Binance resolves it to the spot/futures kline endpoint
+     */
+    List<FetchedCandle> fetchCandles(String symbol, String interval, int limit, String productType);
 }

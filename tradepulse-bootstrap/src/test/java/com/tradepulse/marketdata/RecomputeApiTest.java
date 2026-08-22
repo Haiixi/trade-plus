@@ -198,6 +198,57 @@ class RecomputeApiTest {
     }
 
     @Test
+    void recompute_staleRunningJob_isReapedAndEnqueueSucceeds() throws Exception {
+        String instrumentId = "CN:SPOT:RC" + UUID.randomUUID().toString().substring(0, 8);
+        seedInstrumentWithCandles(instrumentId);
+        String token = loginAccessToken();
+        Long userId =
+                userRepository
+                        .findByEmailIgnoreCase(SEED_EMAIL)
+                        .orElseThrow()
+                        .getId();
+        // Orphaned RUNNING job: worker crashed 11 minutes ago (timeout is 10m).
+        IndicatorRecomputeJob orphan =
+                new IndicatorRecomputeJob(
+                        UUID.randomUUID().toString(),
+                        userId,
+                        Map.of("instrumentIds", List.of(), "intervals", List.of("1d")),
+                        IndicatorRecomputeService.STATUS_RUNNING,
+                        0,
+                        1,
+                        Instant.now().minusSeconds(660));
+        orphan.setStartedAt(Instant.now().minusSeconds(660));
+        orphan.setHeartbeatAt(Instant.now().minusSeconds(660));
+        jobRepository.save(orphan);
+
+        MvcResult created =
+                mockMvc.perform(
+                                post("/api/v1/marketdata/indicators/recompute")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {
+                                                  "instrumentIds": ["%s"],
+                                                  "intervals": ["1d"],
+                                                  "indicators": ["MA"]
+                                                }
+                                                """
+                                                        .formatted(instrumentId)))
+                        .andExpect(status().isAccepted())
+                        .andReturn();
+
+        String jobId = jsonField(created, "jobId");
+        assertThat(awaitTerminalStatus(token, jobId)).isEqualTo(IndicatorRecomputeService.STATUS_SUCCEEDED);
+        assertThat(jobRepository.findByJobId(orphan.getJobId()))
+                .hasValueSatisfying(
+                        job -> {
+                            assertThat(job.getStatus()).isEqualTo(IndicatorRecomputeService.STATUS_FAILED);
+                            assertThat(job.getErrorMessage()).contains("reaped");
+                        });
+    }
+
+    @Test
     void cancel_pending_returnsCancelled() throws Exception {
         String token = loginAccessToken();
         String jobId = insertOwnedJob(IndicatorRecomputeService.STATUS_PENDING);

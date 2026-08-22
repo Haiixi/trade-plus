@@ -8,6 +8,7 @@ import re
 
 SUPPORTED_VENUES = frozenset({"BINANCE", "OKX"})
 SUPPORTED_PRODUCT_TYPES = frozenset({"SPOT", "SWAP"})
+DEFAULT_OUTBOX_MAX_ATTEMPTS = 20
 BINANCE_SYMBOL = re.compile(r"^[A-Z0-9]{2,32}$")
 OKX_SPOT_SYMBOL = re.compile(r"^[A-Z0-9]+-[A-Z0-9]+$")
 OKX_SWAP_SYMBOL = re.compile(r"^[A-Z0-9]+-[A-Z0-9]+-SWAP$")
@@ -32,6 +33,7 @@ class CollectorConfig:
     ca_file: str | None
     health_path: Path
     health_max_reconcile_age_seconds: int
+    outbox_max_attempts: int = DEFAULT_OUTBOX_MAX_ATTEMPTS
 
     @classmethod
     def from_env(cls) -> "CollectorConfig":
@@ -99,6 +101,7 @@ class CollectorConfig:
             health_max_reconcile_age_seconds=_positive_int(
                 "HEALTH_MAX_RECONCILE_AGE_SECONDS", 900
             ),
+            outbox_max_attempts=_positive_int("OUTBOX_MAX_ATTEMPTS", DEFAULT_OUTBOX_MAX_ATTEMPTS),
         )
 
 

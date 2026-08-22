@@ -9,8 +9,10 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 import com.tradepulse.marketdata.ws.dto.WsClientMessage;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.json.JsonMapper;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class MarketdataWsHandler extends TextWebSocketHandler {
@@ -20,6 +22,15 @@ public class MarketdataWsHandler extends TextWebSocketHandler {
 
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
+        try {
+            dispatch(session, message);
+        } catch (Exception ex) {
+            // Malformed client frames must not tear down the session.
+            log.debug("Ignoring malformed marketdata WS message: {}", ex.getMessage());
+        }
+    }
+
+    private void dispatch(WebSocketSession session, TextMessage message) throws Exception {
         WsClientMessage clientMessage = jsonMapper.readValue(message.getPayload(), WsClientMessage.class);
         if (clientMessage.action() == null
                 || clientMessage.instrumentId() == null

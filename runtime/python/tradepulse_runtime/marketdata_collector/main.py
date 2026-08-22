@@ -18,7 +18,7 @@ from .outbox import CandleOutbox
 
 async def async_main() -> None:
     config = CollectorConfig.from_env()
-    outbox = CandleOutbox(config.outbox_path)
+    outbox = CandleOutbox(config.outbox_path, max_attempts=config.outbox_max_attempts)
     ingest_client = TradePulseIngestClient(
         config.ingest_base_url,
         config.ingest_secret,

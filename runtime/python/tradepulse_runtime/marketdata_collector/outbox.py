@@ -16,9 +16,15 @@ class OutboxItem:
     payload: dict[str, str]
 
 
+DEFAULT_MAX_ATTEMPTS = 20
+
+
 class CandleOutbox:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, max_attempts: int = DEFAULT_MAX_ATTEMPTS):
+        if max_attempts < 1:
+            raise ValueError("max_attempts must be >= 1")
         path.parent.mkdir(parents=True, exist_ok=True)
+        self._max_attempts = max_attempts
         self._connection = sqlite3.connect(path)
         self._connection.execute("PRAGMA journal_mode=WAL")
         self._connection.execute("PRAGMA synchronous=FULL")
@@ -108,17 +114,35 @@ class CandleOutbox:
         retry_after_seconds: float,
         permanent: bool,
     ) -> None:
-        status = "DEAD" if permanent else "PENDING"
-        next_attempt_at = 0 if permanent else time.time() + retry_after_seconds
+        """Record a failed flush.
+
+        Non-permanent failures stay PENDING with backoff until the item has failed
+        ``max_attempts`` times, then escalate to DEAD instead of retrying forever.
+        """
         with self._connection:
+            if permanent:
+                self._connection.executemany(
+                    """
+                    UPDATE candle_outbox
+                    SET status = 'DEAD', attempts = attempts + 1, next_attempt_at = 0,
+                        last_error = ?
+                    WHERE symbol = ? AND interval = ? AND open_time = ?
+                    """,
+                    [(error[:1000], *key) for key in keys],
+                )
+                return
+            next_attempt_at = time.time() + retry_after_seconds
             self._connection.executemany(
                 """
                 UPDATE candle_outbox
-                SET status = ?, attempts = attempts + 1, next_attempt_at = ?, last_error = ?
+                SET status = CASE WHEN attempts + 1 >= ? THEN 'DEAD' ELSE 'PENDING' END,
+                    attempts = attempts + 1,
+                    next_attempt_at = CASE WHEN attempts + 1 >= ? THEN 0 ELSE ? END,
+                    last_error = ?
                 WHERE symbol = ? AND interval = ? AND open_time = ?
                 """,
                 [
-                    (status, next_attempt_at, error[:1000], *key)
+                    (self._max_attempts, self._max_attempts, next_attempt_at, error[:1000], *key)
                     for key in keys
                 ],
             )

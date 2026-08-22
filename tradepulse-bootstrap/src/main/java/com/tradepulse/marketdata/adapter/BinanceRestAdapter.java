@@ -10,15 +10,22 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import com.tradepulse.marketdata.support.CryptoSymbols;
 import com.tradepulse.marketdata.support.CryptoSyncIntervals;
 
 @Component
 public class BinanceRestAdapter implements MarketDataAdapter {
 
-    private final RestClient restClient;
+    private static final String PRODUCT_TYPE_SWAP = "SWAP";
 
-    public BinanceRestAdapter(@Qualifier("binanceRestClient") RestClient restClient) {
-        this.restClient = restClient;
+    private final RestClient spotRestClient;
+    private final RestClient futuresRestClient;
+
+    public BinanceRestAdapter(
+            @Qualifier("binanceRestClient") RestClient spotRestClient,
+            @Qualifier("binanceFuturesRestClient") RestClient futuresRestClient) {
+        this.spotRestClient = spotRestClient;
+        this.futuresRestClient = futuresRestClient;
     }
 
     @Override
@@ -27,16 +34,22 @@ public class BinanceRestAdapter implements MarketDataAdapter {
     }
 
     @Override
-    public List<FetchedCandle> fetchCandles(String symbol, String interval, int limit) {
+    public List<FetchedCandle> fetchCandles(
+            String symbol, String interval, int limit, String productType) {
         String binanceInterval = CryptoSyncIntervals.toBinanceInterval(interval);
+        boolean swap = PRODUCT_TYPE_SWAP.equals(productType);
+        String path = swap ? "/fapi/v1/klines" : "/api/v3/klines";
+        // The API takes dashless symbols (BTCUSDT) even when the instrument canon is BTC-USDT.
+        String apiSymbol = CryptoSymbols.normalizeForBinance(symbol);
+        RestClient client = swap ? futuresRestClient : spotRestClient;
         List<List<Object>> rows =
-                restClient
+                client
                         .get()
                         .uri(
                                 uriBuilder ->
                                         uriBuilder
-                                                .path("/api/v3/klines")
-                                                .queryParam("symbol", symbol)
+                                                .path(path)
+                                                .queryParam("symbol", apiSymbol)
                                                 .queryParam("interval", binanceInterval)
                                                 .queryParam("limit", limit)
                                                 .build())

@@ -105,7 +105,7 @@
 
 | 方法 | 路径 | 鉴权 | 请求要点 | 成功响应 |
 | --- | --- | --- | --- | --- |
-| POST | `/api/v1/marketdata/sync/crypto` | Access | Body：`venue`（`BINANCE`\|`OKX`）、`symbol`、`interval`、`limit?`（默认 500） | **200** `{ instrumentId, upsertedBars }` |
+| POST | `/api/v1/marketdata/sync/crypto` | Access | Body：`venue`（`BINANCE`\|`OKX`）、`symbol`、`interval`（`5m|15m|1h|4h|1d|1w|1M`）、`productType?`（`SPOT`\|`SWAP`，默认 `SPOT`；BINANCE SWAP 走 `fapi`）、`limit?`（默认 500，OKX 钳 300） | **200** `{ instrumentId, upsertedBars }` |
 | POST | `/api/v1/marketdata/import/csv` | Access | multipart：`instruments?` 文件、`candles?` 文件、`categories?`、`memberships?`（至少一种） | **200** `{ instrumentsUpserted, candlesUpserted, categoriesUpserted, membershipsUpserted }`；失败整单回滚 |
 
 CSV 列约定（UTF-8，首行为头）：

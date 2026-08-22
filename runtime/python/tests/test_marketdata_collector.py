@@ -150,6 +150,21 @@ def test_outbox_reports_oldest_pending_candle(tmp_path: Path):
     outbox.close()
 
 
+def test_outbox_escalates_to_dead_after_max_attempts(tmp_path: Path):
+    outbox = CandleOutbox(tmp_path / "outbox.sqlite3", max_attempts=3)
+    outbox.enqueue_many([candle()])
+    key = outbox.pending()[0].key
+
+    outbox.fail([key], "flaky 5xx", retry_after_seconds=0, permanent=False)
+    outbox.fail([key], "flaky 5xx", retry_after_seconds=0, permanent=False)
+    assert outbox.counts() == (1, 0)
+
+    outbox.fail([key], "flaky 5xx", retry_after_seconds=0, permanent=False)
+    assert outbox.counts() == (0, 1)
+    assert outbox.pending() == []
+    outbox.close()
+
+
 def test_healthcheck_rejects_detected_marketdata_gap(tmp_path: Path):
     path = tmp_path / "health.json"
     health = CollectorHealth(path, "BINANCE", "SPOT")

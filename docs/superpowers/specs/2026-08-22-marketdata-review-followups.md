@@ -1,0 +1,40 @@
+# 行情功能审查跟进（2026-08-22）
+
+**Status:** As-built 记录
+**Related:** [P1 设计](2026-08-02-p1-marketdata-watchlist-design.md)、[P1 API](../api/2026-08-03-p1-marketdata-watchlist-api.md)
+
+对 2026-08-22 行情功能完整性与实测审查（本地最新代码 + 共享远程 PG 实测）结论的落地记录。
+
+## 已修复（本次提交）
+
+| # | 问题 | 修复 |
+| --- | --- | --- |
+| 1 | **WS 自动推送链路断裂**：各写路径事务提交后 `pg_notify('candle_updated')`，但 Java 无 LISTEN 消费者，订阅端收不到采集器/CSV 导入产生的新 K 线 | 新增 `marketdata/ws/CandleNotifyListener`（SmartLifecycle，专用 JDBC 连接 LISTEN → 查最新 bar → `CandlePushService` 推送）；开关 `tradepulse.marketdata.candle-notify-listener.enabled`；集成测试 `CandleNotifyListenerApiTest` 验证「提交写入 → 推送到订阅 session」全链路 |
+| 2 | **recompute 无 JDBC 批量**：IDENTITY 实体逐行 INSERT，公网远端 PG 上单标的 ×4 指标（约 2.4 万行）20 分钟未完成，期间全站 409 | `IndicatorService.recomputeSeries` 改 `JdbcTemplate.batchUpdate`（500/批，`?::jsonb`） |
+| 3 | **recompute 崩溃残留 → 永久 409**：进程死亡后 RUNNING 任务无人回收（实测复现） | Flyway **V24** `heartbeat_at`；worker 认领与每个工作单元刷新心跳；`enqueue`/`claim` 前把心跳超时（`tradepulse.marketdata.recompute.stale-running-timeout`，默认 10m）的 RUNNING 置 FAILED |
+| 4 | **手动 sync 对 SWAP 标的写错 instrumentId**（恒拼 `:SPOT:`）且 SWAP 无期货端点 | `POST /sync/crypto` 新增可选 `productType`（SPOT/SWAP，默认 SPOT）；Binance SWAP 走 `fapi/v1/klines`（新配置 `tradepulse.marketdata.binance-futures-rest-base-url`）；SWAP 规范符号保留连字符（对齐采集器 `BINANCE:SWAP:BTC-USDT`） |
+| 5 | **手动 sync 只支持 1d/1w/1M**：分析页 SWAP 暴露 5m–4h 周期，点「拉取行情」必 400 | `CryptoSyncIntervals` 扩展 5m/15m/1h/4h/1d/1w/1M（1y 仍拒绝）；OKX bar 映射（1H/4H/1D/1W/1M）并将 limit 钳到 300 |
+| 6 | `CryptoSyncApiTest` 对共享库已有 BTCUSDT 历史断言 `hasSize(1)` 必挂（设计 §7.1 明示避免） | 改为断言 mock 的精确 open_time 单根（source/close） |
+| 7 | WS handler 收到畸形 JSON 会断连 session | `handleTextMessage` 包 try/catch 忽略坏帧 |
+| 8 | 前端 WS 重连固定 2s、无退避 | 指数退避（1s 起、封顶 30s），重连时重读 access token；`close()` 取消挂起的重连定时器 |
+| 9 | 采集器 outbox 无最大重试：持续 5xx 时无限重试，无死信升级 | `OUTBOX_MAX_ATTEMPTS`（默认 20）；非永久失败达上限置 DEAD |
+
+## 阻塞（无法在开发机完成）
+
+- **部署机出网访问交易所受限**：测试服务器（117.72.111.152）上 `POST /sync/crypto` 对 Binance 返回 500、对 OKX 超时——该主机到交易所 REST 不通，加密数据完全依赖东京采集器链路。需要运维在部署机上配置可访问 Binance/OKX 的代理（或调 `tradepulse.marketdata.*-rest-base-url` 指向可达镜像），代码侧无法解决。
+- **部署机版本更新**：上述监听器/批量写入等改动需重启部署机服务并应用 Flyway V24 才生效。
+
+## 实测发现的存量问题（与本次改动无关，纯净 master 可复现）
+
+- **策略部署部分失败（transpile 400）**：本地起 FastAPI runtime（8091）后全量跑测，`StrategyApiTest`（9 失败）、`SubscriptionApiTest`（6）、`BacktestApiTest`（5）、`AgentApiTest`（1）仍红——`POST /v1/transpile` 对部分测试载荷返回 400，策略版本落 ERROR。在**未包含本次改动的 master** 上失败数完全一致，属存量问题，建议另开切片排查（疑与 P2 方言转译 V23 的测试数据或校验有关）。
+- Python 采集器测试中 `test_publish_snapshot_replaces_symlink` 在 Windows 因符号链接权限（WinError 1314）失败，Linux 环境正常。
+
+## 有意延迟（记录原因）
+
+| 项 | 原因 |
+| --- | --- |
+| `GET /candles` 仅 `from` 无 `to` 的过滤分支 | 当前无调用方使用该形态（前端只用 to+limit / 无范围）；实现需动核心查询路径，收益低 |
+| A 股同步运行状态（`cn_marketdata_sync_runs`）API 暴露 | 新增端点属新功能切片，建议独立设计文档后实施 |
+| 旧 `BinanceFuturesIngestService`（合约白名单硬编码）清理 | 部署中的采集器仍在向 `/internal/v1/marketdata/binance-futures/*` 推数；需先迁移采集器再下线，单方面删除会断数据 |
+| recompute 多实例并发锁（JVM 内 `synchronized`） | 当前单实例部署；多实例需 DB 级锁或 advisory lock，随扩容需求再做 |
+| 采集器批量 notify 的推送合并（coalescing） | 监听器按 notify 推「最新 bar」，批写入时订阅端会收到少量重复最新值，前端幂等更新，暂无实际影响 |

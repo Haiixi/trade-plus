@@ -24,6 +24,10 @@ public class SyncController {
     public ResponseEntity<CryptoSyncResponse> syncCrypto(@Valid @RequestBody CryptoSyncRequest request) {
         return ResponseEntity.ok(
                 cryptoSyncService.sync(
-                        request.venue(), request.symbol(), request.interval(), request.limit()));
+                        request.venue(),
+                        request.symbol(),
+                        request.interval(),
+                        request.safeProductType(),
+                        request.limit()));
     }
 }

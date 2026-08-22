@@ -32,7 +32,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class CryptoSyncService {
 
-    private static final String PRODUCT_TYPE = "SPOT";
+    private static final String PRODUCT_TYPE_SPOT = "SPOT";
+    private static final String PRODUCT_TYPE_SWAP = "SWAP";
 
     private final BinanceRestAdapter binanceRestAdapter;
     private final OkxRestAdapter okxRestAdapter;
@@ -42,22 +43,33 @@ public class CryptoSyncService {
     private final CandleNotifyPublisher candleNotifyPublisher;
 
     @Transactional
-    public CryptoSyncResponse sync(CryptoVenue venue, String symbol, String interval, Integer limit) {
+    public CryptoSyncResponse sync(
+            CryptoVenue venue, String symbol, String interval, String productType, Integer limit) {
         String syncInterval = CryptoSyncIntervals.requireSyncSupported(interval);
         int safeLimit = limit == null ? 500 : Math.min(Math.max(limit, 1), 1000);
+        if (!PRODUCT_TYPE_SPOT.equals(productType) && !PRODUCT_TYPE_SWAP.equals(productType)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "productType must be SPOT or SWAP");
+        }
 
-        String normalizedSymbol = CryptoSymbols.normalize(venue, symbol);
-        if (normalizedSymbol == null || normalizedSymbol.isBlank()) {
+        String canonicalSymbol = canonicalSymbol(venue, productType, symbol);
+        if (canonicalSymbol == null || canonicalSymbol.isBlank()) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "symbol is required");
         }
 
-        String instrumentId = CryptoSymbols.instrumentId(venue, normalizedSymbol);
-        upsertInstrument(venue, normalizedSymbol, instrumentId);
+        String instrumentId = venue.name() + ":" + productType + ":" + canonicalSymbol;
+        upsertInstrument(venue, productType, canonicalSymbol, instrumentId);
 
         MarketDataAdapter adapter = resolveAdapter(venue);
         String source = venue == CryptoVenue.BINANCE ? "BINANCE_REST" : "OKX_REST";
-        List<FetchedCandle> fetched = adapter.fetchCandles(normalizedSymbol, syncInterval, safeLimit);
+        String apiSymbol =
+                venue == CryptoVenue.OKX
+                        ? CryptoSymbols.normalizeForOkx(symbol)
+                        : CryptoSymbols.normalizeForBinance(symbol);
+        List<FetchedCandle> fetched = adapter.fetchCandles(apiSymbol, syncInterval, safeLimit, productType);
 
         Instant asOf = Instant.now();
         int upsertedBars = 0;
@@ -74,6 +86,17 @@ public class CryptoSyncService {
         return new CryptoSyncResponse(instrumentId, upsertedBars);
     }
 
+    /**
+     * Instrument-table symbol form: BINANCE SWAP uses the dashed collector canon (BTC-USDT) while
+     * Binance SPOT stays dashless (BTCUSDT); OKX is always dashed.
+     */
+    private static String canonicalSymbol(CryptoVenue venue, String productType, String symbol) {
+        if (venue == CryptoVenue.BINANCE && PRODUCT_TYPE_SPOT.equals(productType)) {
+            return CryptoSymbols.normalizeForBinance(symbol);
+        }
+        return CryptoSymbols.normalizeForOkx(symbol);
+    }
+
     private MarketDataAdapter resolveAdapter(CryptoVenue venue) {
         return switch (venue) {
             case BINANCE -> binanceRestAdapter;
@@ -81,9 +104,10 @@ public class CryptoSyncService {
         };
     }
 
-    private void upsertInstrument(CryptoVenue venue, String normalizedSymbol, String instrumentId) {
+    private void upsertInstrument(
+            CryptoVenue venue, String productType, String canonicalSymbol, String instrumentId) {
         Instant now = Instant.now();
-        String[] baseQuote = CryptoSymbols.parseBaseQuote(venue, normalizedSymbol);
+        String[] baseQuote = CryptoSymbols.parseBaseQuote(venue, canonicalSymbol);
         Instrument instrument =
                 instrumentRepository
                         .findByInstrumentId(instrumentId)
@@ -93,11 +117,11 @@ public class CryptoSyncService {
                                                 instrumentId,
                                                 AssetClass.CRYPTO,
                                                 venue.name(),
-                                                normalizedSymbol,
-                                                normalizedSymbol,
+                                                canonicalSymbol,
+                                                canonicalSymbol,
                                                 baseQuote[0],
                                                 baseQuote[1],
-                                                PRODUCT_TYPE,
+                                                productType,
                                                 "ACTIVE",
                                                 now,
                                                 now));

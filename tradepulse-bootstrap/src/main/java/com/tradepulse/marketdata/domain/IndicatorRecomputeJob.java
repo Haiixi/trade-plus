@@ -57,6 +57,9 @@ public class IndicatorRecomputeJob {
     @Column(name = "started_at")
     private Instant startedAt;
 
+    @Column(name = "heartbeat_at")
+    private Instant heartbeatAt;
+
     @Column(name = "finished_at")
     private Instant finishedAt;
 

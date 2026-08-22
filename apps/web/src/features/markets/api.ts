@@ -92,6 +92,7 @@ export async function syncCrypto(body: {
   venue: 'BINANCE' | 'OKX';
   symbol: string;
   interval: CandleInterval;
+  productType?: string;
   limit?: number;
 }): Promise<CryptoSyncResponse> {
   return apiFetch('/api/v1/marketdata/sync/crypto', {

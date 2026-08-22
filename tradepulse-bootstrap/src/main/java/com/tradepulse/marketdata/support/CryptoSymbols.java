@@ -11,13 +11,6 @@ public final class CryptoSymbols {
 
     private CryptoSymbols() {}
 
-    public static String normalize(CryptoVenue venue, String symbol) {
-        if (symbol == null || symbol.isBlank()) {
-            return symbol;
-        }
-        return venue == CryptoVenue.OKX ? normalizeForOkx(symbol) : normalizeForBinance(symbol);
-    }
-
     public static String normalizeForBinance(String symbol) {
         return symbol.replace("-", "").toUpperCase(Locale.ROOT);
     }
@@ -52,9 +45,5 @@ public final class CryptoSymbols {
             }
         }
         return new String[] {normalizedSymbol, null};
-    }
-
-    public static String instrumentId(CryptoVenue venue, String normalizedSymbol) {
-        return venue.name() + ":SPOT:" + normalizedSymbol;
     }
 }

@@ -2,6 +2,8 @@ import { getAccessToken } from '../auth/session';
 import type { Candle, CandleInterval } from './types';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
+const RECONNECT_BASE_DELAY_MS = 1000;
+const RECONNECT_MAX_DELAY_MS = 30_000;
 
 export type CandlePushHandler = (candle: Candle) => void;
 
@@ -22,6 +24,8 @@ export type MarketdataWs = {
 export function connectMarketdataWs(onCandle: CandlePushHandler): MarketdataWs {
   let socket: WebSocket | null = null;
   let closed = false;
+  let reconnectAttempts = 0;
+  let reconnectTimer = 0;
   let pending: { action: string; instrumentId: string; interval: string }[] = [];
 
   function send(msg: { action: string; instrumentId: string; interval: string }) {
@@ -32,10 +36,22 @@ export function connectMarketdataWs(onCandle: CandlePushHandler): MarketdataWs {
     }
   }
 
+  function scheduleReconnect() {
+    if (closed) return;
+    const delay = Math.min(
+      RECONNECT_BASE_DELAY_MS * 2 ** reconnectAttempts,
+      RECONNECT_MAX_DELAY_MS,
+    );
+    reconnectAttempts += 1;
+    // wsUrl() re-reads the access token, so a refreshed token is picked up on retry.
+    reconnectTimer = window.setTimeout(open, delay);
+  }
+
   function open() {
     if (closed) return;
     socket = new WebSocket(wsUrl());
     socket.onopen = () => {
+      reconnectAttempts = 0;
       const queue = pending;
       pending = [];
       for (const msg of queue) send(msg);
@@ -55,9 +71,7 @@ export function connectMarketdataWs(onCandle: CandlePushHandler): MarketdataWs {
     };
     socket.onclose = () => {
       socket = null;
-      if (!closed) {
-        window.setTimeout(open, 2000);
-      }
+      scheduleReconnect();
     };
   }
 
@@ -73,6 +87,7 @@ export function connectMarketdataWs(onCandle: CandlePushHandler): MarketdataWs {
     close() {
       closed = true;
       pending = [];
+      window.clearTimeout(reconnectTimer);
       socket?.close();
       socket = null;
     },

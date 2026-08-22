@@ -9,4 +9,10 @@ public record CryptoSyncRequest(
         @NotNull CryptoVenue venue,
         @NotBlank String symbol,
         @NotBlank String interval,
-        Integer limit) {}
+        String productType,
+        Integer limit) {
+
+    public String safeProductType() {
+        return productType == null || productType.isBlank() ? "SPOT" : productType;
+    }
+}

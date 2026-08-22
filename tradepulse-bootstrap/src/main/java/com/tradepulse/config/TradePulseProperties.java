@@ -17,7 +17,7 @@ public record TradePulseProperties(
 ) {
     public TradePulseProperties {
         if (marketdata == null) {
-            marketdata = new Marketdata(null, null);
+            marketdata = new Marketdata(null, null, null);
         }
         if (cnPostMarket == null) {
             cnPostMarket = new CnPostMarket(false, null);
@@ -31,10 +31,14 @@ public record TradePulseProperties(
     public record Jwt(String secret, Duration accessTtl, Duration refreshTtl) {}
     public record Cors(List<String> allowedOrigins) {}
 
-    public record Marketdata(String binanceRestBaseUrl, String okxRestBaseUrl) {
+    public record Marketdata(
+            String binanceRestBaseUrl, String binanceFuturesRestBaseUrl, String okxRestBaseUrl) {
         public Marketdata {
             if (binanceRestBaseUrl == null || binanceRestBaseUrl.isBlank()) {
                 binanceRestBaseUrl = "https://api.binance.com";
+            }
+            if (binanceFuturesRestBaseUrl == null || binanceFuturesRestBaseUrl.isBlank()) {
+                binanceFuturesRestBaseUrl = "https://fapi.binance.com";
             }
             if (okxRestBaseUrl == null || okxRestBaseUrl.isBlank()) {
                 okxRestBaseUrl = "https://www.okx.com";

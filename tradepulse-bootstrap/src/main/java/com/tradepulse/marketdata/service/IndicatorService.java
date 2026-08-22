@@ -1,7 +1,9 @@
 package com.tradepulse.marketdata.service;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9,25 +11,21 @@ import java.util.Map;
 import java.util.Set;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.tradepulse.marketdata.domain.Candle;
-import com.tradepulse.marketdata.domain.IndicatorSeries;
 import com.tradepulse.marketdata.dto.response.IndicatorPointResponse;
 import com.tradepulse.marketdata.dto.response.IndicatorSeriesResponse;
 import com.tradepulse.marketdata.dto.response.IndicatorsResponse;
 import com.tradepulse.marketdata.indicator.BollCalculator;
-import com.tradepulse.marketdata.indicator.BollPoint;
 import com.tradepulse.marketdata.indicator.IndicatorBar;
 import com.tradepulse.marketdata.indicator.IndicatorParams;
 import com.tradepulse.marketdata.indicator.IndicatorType;
 import com.tradepulse.marketdata.indicator.KdjCalculator;
-import com.tradepulse.marketdata.indicator.KdjPoint;
 import com.tradepulse.marketdata.indicator.MaCalculator;
-import com.tradepulse.marketdata.indicator.MaPoint;
 import com.tradepulse.marketdata.indicator.MacdCalculator;
-import com.tradepulse.marketdata.indicator.MacdPoint;
 import com.tradepulse.marketdata.repo.IndicatorSeriesRepository;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.marketdata.support.Intervals;
@@ -36,6 +34,7 @@ import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
 import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @RequiredArgsConstructor
@@ -52,6 +51,8 @@ public class IndicatorService {
     private final CandleService candleService;
     private final IndicatorSeriesRepository indicatorSeriesRepository;
     private final InstrumentRepository instrumentRepository;
+    private final JdbcTemplate jdbcTemplate;
+    private final JsonMapper jsonMapper;
 
     @Transactional(readOnly = true)
     public IndicatorsResponse getOrCompute(
@@ -131,72 +132,60 @@ public class IndicatorService {
                         .map(Candle::getAsOf)
                         .max(Instant::compareTo)
                         .orElse(candles.get(candles.size() - 1).getAsOf());
-        Instant createdAt = Instant.now();
 
-        Map<Instant, IndicatorSeries> toSave = new LinkedHashMap<>();
-        switch (type) {
-            case MA -> {
-                for (MaPoint p : MaCalculator.compute(bars)) {
-                    toSave.put(
-                            p.openTime(),
-                            entity(
-                                    instrumentId,
-                                    interval,
-                                    type,
-                                    paramsHash,
-                                    p.openTime(),
-                                    p.values(),
-                                    asOf,
-                                    createdAt));
-                }
-            }
-            case BOLL -> {
-                for (BollPoint p : BollCalculator.compute(bars)) {
-                    toSave.put(
-                            p.openTime(),
-                            entity(
-                                    instrumentId,
-                                    interval,
-                                    type,
-                                    paramsHash,
-                                    p.openTime(),
-                                    p.values(),
-                                    asOf,
-                                    createdAt));
-                }
-            }
-            case MACD -> {
-                for (MacdPoint p : MacdCalculator.compute(bars)) {
-                    toSave.put(
-                            p.openTime(),
-                            entity(
-                                    instrumentId,
-                                    interval,
-                                    type,
-                                    paramsHash,
-                                    p.openTime(),
-                                    p.values(),
-                                    asOf,
-                                    createdAt));
-                }
-            }
-            case KDJ -> {
-                for (KdjPoint p : KdjCalculator.compute(bars)) {
-                    toSave.put(
-                            p.openTime(),
-                            entity(
-                                    instrumentId,
-                                    interval,
-                                    type,
-                                    paramsHash,
-                                    p.openTime(),
-                                    p.values(),
-                                    asOf,
-                                    createdAt));
-                }
-            }
+        bulkInsert(
+                instrumentId,
+                interval,
+                type,
+                paramsHash,
+                computePoints(type, bars),
+                asOf,
+                Instant.now());
+    }
+
+    /**
+     * Single JDBC batch insert instead of per-entity JPA persists: recompute writes thousands of
+     * rows per instrument × interval and IDENTITY generation disables Hibernate insert batching.
+     */
+    private void bulkInsert(
+            String instrumentId,
+            String interval,
+            IndicatorType type,
+            String paramsHash,
+            List<IndicatorPointResponse> points,
+            Instant asOf,
+            Instant createdAt) {
+        if (points.isEmpty()) {
+            return;
         }
-        indicatorSeriesRepository.saveAll(toSave.values());
+        String sql =
+                "INSERT INTO indicator_series (instrument_id, interval, indicator, params_hash,"
+                        + " open_time, values_json, source, as_of, created_at)"
+                        + " VALUES (?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)";
+        List<Object[]> rows = new ArrayList<>(points.size());
+        for (IndicatorPointResponse point : points) {
+            rows.add(
+                    new Object[] {
+                        instrumentId,
+                        interval,
+                        type.name(),
+                        paramsHash,
+                        Timestamp.from(point.openTime()),
+                        jsonMapper.writeValueAsString(point.values()),
+                        SOURCE_COMPUTED,
+                        Timestamp.from(asOf),
+                        Timestamp.from(createdAt)
+                    });
+        }
+        jdbcTemplate.batchUpdate(
+                sql,
+                rows,
+                500,
+                (ps, row) -> {
+                    for (int i = 0; i < row.length; i++) {
+                        ps.setObject(i + 1, row[i]);
+                    }
+                });
     }
 
     private static List<IndicatorBar> dedupeBarsByOpenTime(List<IndicatorBar> bars) {
@@ -235,29 +224,6 @@ public class IndicatorService {
             return items;
         }
         return items.subList(items.size() - limit, items.size());
-    }
-
-    private IndicatorSeries entity(
-            String instrumentId,
-            String interval,
-            IndicatorType type,
-            String paramsHash,
-            Instant openTime,
-            Map<String, BigDecimal> values,
-            Instant asOf,
-            Instant createdAt) {
-        Map<String, Object> json = new LinkedHashMap<>();
-        values.forEach((k, v) -> json.put(k, MoneyFormats.toPlain(v)));
-        return new IndicatorSeries(
-                instrumentId,
-                interval,
-                type.name(),
-                paramsHash,
-                openTime,
-                json,
-                SOURCE_COMPUTED,
-                asOf,
-                createdAt);
     }
 
     private IndicatorBar toBar(Candle candle) {

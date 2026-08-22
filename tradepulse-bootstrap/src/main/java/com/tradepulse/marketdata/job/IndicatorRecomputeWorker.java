@@ -1,11 +1,13 @@
 package com.tradepulse.marketdata.job;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
@@ -26,6 +28,11 @@ public class IndicatorRecomputeWorker {
     private final IndicatorRecomputeJobRepository jobRepository;
     private final IndicatorService indicatorService;
     private final Object claimLock = new Object();
+
+    // Field default (not constructor) so direct unit-test construction still works; Spring
+    // overrides it from configuration.
+    @Value("${tradepulse.marketdata.recompute.stale-running-timeout:10m}")
+    private Duration staleRunningTimeout = Duration.ofMinutes(10);
 
     @Async
     public void processAsync(String jobId) {
@@ -86,11 +93,17 @@ public class IndicatorRecomputeWorker {
             if (!IndicatorRecomputeService.STATUS_PENDING.equals(job.getStatus())) {
                 return null;
             }
+            jobRepository.reapStaleRunning(
+                    Instant.now().minus(staleRunningTimeout),
+                    "reaped: RUNNING job heartbeat exceeded "
+                            + staleRunningTimeout
+                            + " (worker crash or stalled unit)");
             if (jobRepository.existsByStatus(IndicatorRecomputeService.STATUS_RUNNING)) {
                 return null;
             }
             job.setStatus(IndicatorRecomputeService.STATUS_RUNNING);
             job.setStartedAt(Instant.now());
+            job.setHeartbeatAt(Instant.now());
             return jobRepository.save(job);
         }
     }
@@ -101,6 +114,7 @@ public class IndicatorRecomputeWorker {
                 .ifPresent(
                         job -> {
                             job.setProgressDone(done);
+                            job.setHeartbeatAt(Instant.now());
                             jobRepository.save(job);
                         });
     }

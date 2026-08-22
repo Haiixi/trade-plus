@@ -17,6 +17,13 @@ public class MarketDataConfig {
     }
 
     @Bean
+    RestClient binanceFuturesRestClient(TradePulseProperties properties) {
+        return RestClient.builder()
+                .baseUrl(properties.marketdata().binanceFuturesRestBaseUrl())
+                .build();
+    }
+
+    @Bean
     RestClient okxRestClient(TradePulseProperties properties) {
         return RestClient.builder().baseUrl(properties.marketdata().okxRestBaseUrl()).build();
     }

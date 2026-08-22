@@ -34,7 +34,7 @@ class JwtAuthenticationFilterTest {
                         Duration.ofMinutes(15),
                         Duration.ofDays(30)),
                 new TradePulseProperties.Cors(List.of("http://localhost:5173")),
-                new TradePulseProperties.Marketdata(null, null),
+                new TradePulseProperties.Marketdata(null, null, null),
                 new TradePulseProperties.CnPostMarket(false, null),
                 null);
         JwtService jwtService = new JwtService(properties);
