@@ -5,7 +5,14 @@
 
 对 2026-08-22 行情功能完整性与实测审查（本地最新代码 + 共享远程 PG 实测）结论的落地记录。
 
-## 已修复（本次提交）
+## 2026-08-28 增量数据排查与处置
+
+- **A 股增量停更 4 天已补齐**：`tradepulse-cn-marketdata.timer` 自 08-21 后未再触发。开发机无服务器 SSH 凭证（root 公钥被拒），**timer 重启仍需运维在宿主机执行**（`systemctl status/journalctl -u tradepulse-cn-marketdata.service` 查停因 → `systemctl enable --now tradepulse-cn-marketdata.timer`）。缺口 08-24～08-27 已在开发机手工补跑（fetch Sina 08-14..08-27 → 增量导入）：插入 **22,134 根**，sessions 全部覆盖（每日 received≈5,533，missing≈344 为停牌常量），`cn_marketdata_sync_runs` 记 SUCCEEDED。
+- **手工导入踩坑**：`import_cn_stock_data.py` 直跑默认 `source=CN_VENDOR_CSV`；走 Sina 数据时必须带 `--source-label SINA_DAILY`（编排脚本 `sync_cn_sina_data.py` 已自动带）。本次已 SQL 纠正血缘。
+- **新发现缺陷（建议另开切片）**：Sina 对个别标的返回**空名称**即令整晚导入硬失败（案例 600984 建设机械，08-28 触发）。建议 import 对空名回退库内名称（无则跳过计入 missing），而非整单 FAILED；库内 600984 名称已顺带修正。
+- **测试污染已清理**：删除 08-22 测试遗留 `CN:SPOT:WLf6bdb9d4`（1 根 candle + 1 个 TEST 标的）。
+
+## 已修复（08-22 提交 1ee1045）
 
 | # | 问题 | 修复 |
 | --- | --- | --- |
