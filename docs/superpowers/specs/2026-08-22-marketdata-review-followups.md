@@ -33,7 +33,8 @@
 
 ## 实测发现的存量问题（与本次改动无关，纯净 master 可复现）
 
-- **策略部署部分失败（transpile 400）**：本地起 FastAPI runtime（8091）后全量跑测，`StrategyApiTest`（9 失败）、`SubscriptionApiTest`（6）、`BacktestApiTest`（5）、`AgentApiTest`（1）仍红——`POST /v1/transpile` 对部分测试载荷返回 400，策略版本落 ERROR。在**未包含本次改动的 master** 上失败数完全一致，属存量问题，建议另开切片排查（疑与 P2 方言转译 V23 的测试数据或校验有关）。
+- **~~策略部署部分失败（transpile 400）~~（08-28 复查更正）**：StrategyApiTest 等失败的根因是 **Windows 开发机 PATH 上 `python3` 为商店占位 stub**，`PythonSyntaxValidator`（shell 出 `python3 -c "ast.parse"`）与 PYTHON 方言校验因此失败落 ERROR，非转译服务问题（日志中的 `POST /v1/transpile 400` 是负向用例的预期输出）。PATH 带真实 python3 后各方言创建/新增版本实测全部 ACTIVE。改进建议：校验器/回退进程的 Python 命令可配置（如 `py -3` 或 `TRADEPULSE_PYTHON_BIN`），避免依赖 PATH 恰好可用。
+- **PINE/AISCRIPT 转译为极窄子集（符合当前设计）**：仅支持双均线交叉——PINE 仅 `ta.sma/ta.ema` ×2 + `ta.crossover/crossunder`（`plot`/`strategy.entry` 等一律拒绝）；AISCRIPT 仅 `{kind: sma_cross|ema_cross, fast, slow}`。更宽方言兼容属路线图后续（TDX/MAI/EASYLANGUAGE/THINKSCRIPT/AFL/TB 未动）。
 - Python 采集器测试中 `test_publish_snapshot_replaces_symlink` 在 Windows 因符号链接权限（WinError 1314）失败，Linux 环境正常。
 
 ## 有意延迟（记录原因）
