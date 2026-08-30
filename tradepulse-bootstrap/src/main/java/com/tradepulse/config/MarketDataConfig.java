@@ -27,4 +27,14 @@ public class MarketDataConfig {
     RestClient okxRestClient(TradePulseProperties properties) {
         return RestClient.builder().baseUrl(properties.marketdata().okxRestBaseUrl()).build();
     }
+
+    @Bean
+    RestClient sinaKlineRestClient(TradePulseProperties properties) {
+        return RestClient.builder()
+                .baseUrl(properties.marketdata().sinaKlineBaseUrl())
+                .defaultHeader(
+                        "User-Agent",
+                        "Mozilla/5.0 (compatible; TradePulse/1.0; +https://tradepulse.local)")
+                .build();
+    }
 }

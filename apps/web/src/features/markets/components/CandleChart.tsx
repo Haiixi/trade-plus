@@ -52,41 +52,64 @@ function toTs(iso: string): UTCTimestamp {
   return Math.floor(new Date(iso).getTime() / 1000) as UTCTimestamp;
 }
 
-function pad2(n: number): string {
-  return n < 10 ? `0${n}` : String(n);
+function shanghaiParts(sec: number): {
+  y: string;
+  m: string;
+  d: string;
+  hh: string;
+  mm: string;
+  ss: string;
+} {
+  const fmt = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  });
+  const bag: Record<string, string> = {};
+  for (const part of fmt.formatToParts(new Date(sec * 1000))) {
+    if (part.type !== 'literal') bag[part.type] = part.value;
+  }
+  return {
+    y: bag.year ?? '',
+    m: bag.month ?? '',
+    d: bag.day ?? '',
+    hh: bag.hour ?? '',
+    mm: bag.minute ?? '',
+    ss: bag.second ?? '',
+  };
 }
 
-/** Readable CN-style axis labels (avoid Dec / bare day-of-month mix). */
+/** Asia/Shanghai axis labels (A-share session times; crypto shown in CST). */
 function formatTickMark(time: Time, tickMarkType: TickMarkType): string {
   const sec = typeof time === 'number' ? time : null;
   if (sec == null) return '';
-  const d = new Date(sec * 1000);
-  const y = d.getUTCFullYear();
-  const m = pad2(d.getUTCMonth() + 1);
-  const day = pad2(d.getUTCDate());
-  const hh = pad2(d.getUTCHours());
-  const mm = pad2(d.getUTCMinutes());
+  const parts = shanghaiParts(sec);
   switch (tickMarkType) {
     case TickMarkType.Year:
-      return String(y);
+      return parts.y;
     case TickMarkType.Month:
-      return `${y}-${m}`;
+      return `${parts.y}-${parts.m}`;
     case TickMarkType.DayOfMonth:
-      return `${m}-${day}`;
+      return `${parts.m}-${parts.d}`;
     case TickMarkType.Time:
-      return `${hh}:${mm}`;
+      return `${parts.hh}:${parts.mm}`;
     case TickMarkType.TimeWithSeconds:
-      return `${hh}:${mm}:${pad2(d.getUTCSeconds())}`;
+      return `${parts.hh}:${parts.mm}:${parts.ss}`;
     default:
-      return `${y}-${m}-${day}`;
+      return `${parts.y}-${parts.m}-${parts.d}`;
   }
 }
 
 function formatCrosshairTime(time: Time): string {
   const sec = typeof time === 'number' ? time : null;
   if (sec == null) return '';
-  const d = new Date(sec * 1000);
-  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+  const p = shanghaiParts(sec);
+  return `${p.y}-${p.m}-${p.d} ${p.hh}:${p.mm}`;
 }
 
 function num(v: string | undefined): number | null {

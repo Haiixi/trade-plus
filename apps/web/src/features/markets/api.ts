@@ -101,6 +101,17 @@ export async function syncCrypto(body: {
   });
 }
 
+export async function syncCn(body: {
+  instrumentId: string;
+  interval: CandleInterval;
+  limit?: number;
+}): Promise<CryptoSyncResponse> {
+  return apiFetch('/api/v1/marketdata/sync/cn', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
 export async function importCsv(files: {
   instruments?: File | null;
   candles?: File | null;

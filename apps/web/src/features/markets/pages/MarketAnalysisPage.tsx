@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
 import { addGroupItem, fetchGroupItems, getDefaultGroup, removeGroupItem } from '../../watchlists/api';
-import { fetchCandles, fetchIndicators, fetchInstrument, syncCrypto } from '../api';
+import { fetchCandles, fetchIndicators, fetchInstrument, syncCn, syncCrypto } from '../api';
 import { CandleChart } from '../components/CandleChart';
 import {
   formatAsOf,
@@ -30,7 +30,11 @@ const PERIODS: { key: CandleInterval; label: string }[] = [
   { key: '1M', label: '月 K' },
   { key: '1y', label: '年 K' },
 ];
-const DAILY_PERIODS = PERIODS.filter((period) => !['5m', '15m', '1h', '4h'].includes(period.key));
+/** A-share: Sina on-demand 5m/15m/1h + daily aggregates. */
+const CN_PERIODS = PERIODS.filter((period) => period.key !== '4h');
+const CRYPTO_PERIODS = PERIODS;
+const CN_INTRADAY = new Set<CandleInterval>(['5m', '15m', '1h']);
+const CRYPTO_SYNCABLE = new Set<CandleInterval>(['5m', '15m', '1h', '4h', '1d', '1w', '1M']);
 
 const PAGE_SIZE = 300;
 
@@ -88,26 +92,59 @@ export function MarketAnalysisPage() {
     setLoading(true);
     setError(null);
     setHasMoreOlder(true);
-    fetchCandles({ instrumentId, interval, limit: PAGE_SIZE })
-      .then((candleRes) => {
+    void (async () => {
+      try {
+        let candleRes = await fetchCandles({ instrumentId, interval, limit: PAGE_SIZE });
+        const needCnPull =
+          assetClass === 'CN_STOCK' &&
+          CN_INTRADAY.has(interval) &&
+          candleRes.items.length === 0;
+        const needCryptoPull =
+          assetClass === 'CRYPTO' &&
+          CRYPTO_SYNCABLE.has(interval) &&
+          candleRes.items.length === 0;
+        if (!cancelled && (needCnPull || needCryptoPull)) {
+          setSyncing(true);
+          try {
+            if (needCnPull) {
+              await syncCn({ instrumentId, interval, limit: PAGE_SIZE });
+            } else {
+              const inst = await fetchInstrument(instrumentId);
+              const venue = inst.venue === 'OKX' ? 'OKX' : 'BINANCE';
+              await syncCrypto({
+                venue,
+                symbol: inst.symbol,
+                interval,
+                productType: inst.productType,
+              });
+            }
+            candleRes = await fetchCandles({ instrumentId, interval, limit: PAGE_SIZE });
+          } catch (syncErr) {
+            if (!cancelled) {
+              if (syncErr instanceof ApiError) setError(`${syncErr.code}: ${syncErr.message}`);
+              else setError('自动拉取时分行情失败');
+            }
+          } finally {
+            if (!cancelled) setSyncing(false);
+          }
+        }
         if (cancelled) return;
         setCandles(candleRes.items);
         setHasMoreOlder(candleRes.items.length >= PAGE_SIZE);
         setSource(candleRes.source ?? candleRes.items[0]?.source ?? null);
         setAsOf(candleRes.asOf ?? candleRes.items[0]?.asOf ?? null);
-      })
-      .catch((err) => {
+      } catch (err) {
         if (cancelled) return;
         if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
         else setError('加载 K 线失败');
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setLoading(false);
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, [instrumentId, interval]);
+  }, [instrumentId, interval, assetClass]);
 
   useEffect(() => {
     let cancelled = false;
@@ -255,17 +292,31 @@ export function MarketAnalysisPage() {
   }, [instrumentId]);
 
   async function onSync() {
-    if (!instrument || assetClass !== 'CRYPTO') return;
+    if (!instrument) return;
     setSyncing(true);
     setError(null);
     try {
-      const venue = instrument.venue === 'OKX' ? 'OKX' : 'BINANCE';
-      await syncCrypto({
-        venue,
-        symbol: instrument.symbol,
-        interval,
-        productType: instrument.productType,
-      });
+      if (assetClass === 'CRYPTO') {
+        if (!CRYPTO_SYNCABLE.has(interval)) {
+          setError('该周期请用日线聚合或换 5m–1M 拉取');
+          return;
+        }
+        const venue = instrument.venue === 'OKX' ? 'OKX' : 'BINANCE';
+        await syncCrypto({
+          venue,
+          symbol: instrument.symbol,
+          interval,
+          productType: instrument.productType,
+        });
+      } else if (assetClass === 'CN_STOCK') {
+        if (!CN_INTRADAY.has(interval)) {
+          setError('A 股时分拉取仅支持 5 分 / 15 分 / 1 小时；日线由盘后任务更新');
+          return;
+        }
+        await syncCn({ instrumentId, interval, limit: PAGE_SIZE });
+      } else {
+        return;
+      }
       await reloadSeries();
     } catch (err) {
       if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
@@ -278,10 +329,17 @@ export function MarketAnalysisPage() {
   const sortedCandles = [...candles].sort(
     (a, b) => new Date(a.openTime).getTime() - new Date(b.openTime).getTime(),
   );
-  const availablePeriods =
-    instrument?.venue === 'BINANCE' && instrument.productType === 'SWAP'
-      ? PERIODS
-      : DAILY_PERIODS;
+  const availablePeriods = assetClass === 'CRYPTO' ? CRYPTO_PERIODS : CN_PERIODS;
+  const canSync =
+    (assetClass === 'CRYPTO' && CRYPTO_SYNCABLE.has(interval)) ||
+    (assetClass === 'CN_STOCK' && CN_INTRADAY.has(interval));
+
+  useEffect(() => {
+    if (!availablePeriods.some((p) => p.key === interval)) {
+      setInterval('1d');
+    }
+  }, [availablePeriods, interval]);
+
   const last = sortedCandles[sortedCandles.length - 1] ?? null;
   const pct = formatPct(instrument?.changePct);
 
@@ -323,12 +381,12 @@ export function MarketAnalysisPage() {
             >
               {starred ? '已自选 · 点按取消' : '加自选'}
             </button>
-            {assetClass === 'CRYPTO' ? (
+            {canSync ? (
               <button
                 className="btn"
                 type="button"
                 onClick={() => void onSync()}
-                disabled={syncing}
+                disabled={syncing || !instrument}
               >
                 {syncing ? '拉取中…' : '拉取行情'}
               </button>
