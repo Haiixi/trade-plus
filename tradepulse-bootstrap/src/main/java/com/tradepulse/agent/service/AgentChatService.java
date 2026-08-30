@@ -3,6 +3,7 @@ package com.tradepulse.agent.service;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -61,7 +62,8 @@ public class AgentChatService {
                     HttpStatus.BAD_REQUEST,
                     "未配置 Agent LLM：请在账户页启用并填写 baseUrl / API Key / model");
         }
-        ChatCompletionResponse response = completeWithLlm(principal, userText, endpoint);
+        ChatCompletionResponse response =
+                completeWithLlm(principal, sessionPublicId, userText, endpoint);
         return persistAndEcho(principal, sessionPublicId, userText, response);
     }
 
@@ -109,11 +111,18 @@ public class AgentChatService {
                     + "【标的】3–5 个具体股票代码与简称及短线适配理由。"
                     + "不要再写计划或 DSML/工具标签。";
 
+    /** Max prior messages (user+assistant) loaded into the LLM for multi-turn context. */
+    static final int MAX_HISTORY_MESSAGES = 24;
+
     private ChatCompletionResponse completeWithLlm(
-            AuthUserPrincipal principal, String userText, LlmEndpoint endpoint) {
+            AuthUserPrincipal principal,
+            UUID sessionPublicId,
+            String userText,
+            LlmEndpoint endpoint) {
         List<Map<String, Object>> tools = agentToolService.openaiToolDefinitions();
         List<LlmMessage> messages = new ArrayList<>();
         messages.add(LlmMessage.system(AgentLlmClient.SYSTEM_PROMPT));
+        appendSessionHistory(messages, principal.getUserId(), sessionPublicId);
         messages.add(LlmMessage.user(userText));
 
         List<InvokedTool> invoked = new ArrayList<>();
@@ -168,6 +177,43 @@ public class AgentChatService {
         return completion(
                 withProcess(
                         process, "（未能在合理步数内得到完整结论，请换一种问法或指定策略 publicId 后再试。）"));
+    }
+
+    /** Load prior session turns into the LLM message list (before the current user text). */
+    private void appendSessionHistory(
+            List<LlmMessage> messages, Long userId, UUID sessionPublicId) {
+        if (sessionPublicId == null || userId == null) {
+            return;
+        }
+        List<com.tradepulse.agent.dto.response.AgentMessageResponse> history =
+                agentSessionService.listMessages(userId, sessionPublicId).items();
+        if (history == null || history.isEmpty()) {
+            return;
+        }
+        int from = Math.max(0, history.size() - MAX_HISTORY_MESSAGES);
+        for (int i = from; i < history.size(); i++) {
+            var item = history.get(i);
+            if (item == null || item.content() == null || item.content().isBlank()) {
+                continue;
+            }
+            String role = item.role() == null ? "" : item.role().trim().toLowerCase(Locale.ROOT);
+            if ("user".equals(role)) {
+                messages.add(LlmMessage.user(item.content().trim()));
+            } else if ("assistant".equals(role)) {
+                messages.add(
+                        LlmMessage.assistant(
+                                historyAssistantContent(item.content()), List.of()));
+            }
+        }
+    }
+
+    /** Drop process footer / markup so history stays compact and user-facing. */
+    static String historyAssistantContent(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        String text = raw.replaceAll("(?s)\\n*<!--tp-process\\n.*?\\n-->\\s*$", "").trim();
+        return cleanAssistantText(text);
     }
 
     /** Mid-plan narration without a real recommendation is not a finished answer. */

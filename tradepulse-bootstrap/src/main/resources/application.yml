@@ -30,7 +30,7 @@ tradepulse:
   python-runtime:
     base-url: http://localhost:8091
   jwt:
-    secret: ${TRADEPULSE_JWT_SECRET:tradepulse-dev-jwt-secret-change-me-32bytes!!}
+    secret: "${TRADEPULSE_JWT_SECRET:tradepulse-dev-jwt-secret-change-me-32bytes!!}"
     access-ttl: 15m
     refresh-ttl: 30d
   cors:
@@ -52,7 +52,7 @@ tradepulse:
     enabled: false
     cron: "0 0 16 * * MON-FRI"
   secrets:
-    aes-key: ${TRADEPULSE_SECRETS_AES_KEY:tradepulse-dev-aes-key-32bytes!!}
+    aes-key: "${TRADEPULSE_SECRETS_AES_KEY:tradepulse-dev-aes-key-32bytes!!}"
   exchange:
     live-verify: false
     allow-mainnet: false

@@ -121,6 +121,79 @@ class AgentChatSessionsApiTest {
     }
 
     @Test
+    void chat_secondTurn_includesPriorSessionMessagesInLlmRequest() throws Exception {
+        String token = loginAccessToken();
+        enableAgentLlm(token);
+
+        llmServer.enqueue(
+                new MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody(
+                                """
+                                {"id":"chatcmpl-1","choices":[{"index":0,
+                                 "message":{"role":"assistant","content":"第一轮答复：建议策略A"}}]}
+                                """));
+        llmServer.enqueue(
+                new MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody(
+                                """
+                                {"id":"chatcmpl-2","choices":[{"index":0,
+                                 "message":{"role":"assistant","content":"第二轮答复：基于上文继续"}}]}
+                                """));
+
+        MvcResult created = mockMvc.perform(
+                        post("/api/v1/agent/sessions")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String sessionId = MAPPER.readTree(created.getResponse().getContentAsString())
+                .path("publicId")
+                .asText();
+
+        mockMvc.perform(
+                        post("/api/v1/agent/chat/completions")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"model":"tradepulse-tools",
+                                         "sessionPublicId":"%s",
+                                         "messages":[{"role":"user","content":"我的本金是一万"}]}
+                                        """
+                                                .formatted(sessionId)))
+                .andExpect(status().isOk());
+
+        // Drain first LLM call.
+        llmServer.takeRequest(2, java.util.concurrent.TimeUnit.SECONDS);
+
+        mockMvc.perform(
+                        post("/api/v1/agent/chat/completions")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"model":"tradepulse-tools",
+                                         "sessionPublicId":"%s",
+                                         "messages":[{"role":"user","content":"那目标股票呢"}]}
+                                        """
+                                                .formatted(sessionId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.choices[0].message.content").value("第二轮答复：基于上文继续"));
+
+        var second = llmServer.takeRequest(2, java.util.concurrent.TimeUnit.SECONDS);
+        org.assertj.core.api.Assertions.assertThat(second).isNotNull();
+        String body = second.getBody().readUtf8();
+        org.assertj.core.api.Assertions.assertThat(body).contains("我的本金是一万");
+        org.assertj.core.api.Assertions.assertThat(body).contains("第一轮答复：建议策略A");
+        org.assertj.core.api.Assertions.assertThat(body).contains("那目标股票呢");
+    }
+
+    @Test
     void chat_without_llm_rejects() throws Exception {
         String token = loginAccessToken();
         disableAgentLlm(token);
