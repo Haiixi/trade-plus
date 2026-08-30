@@ -2,7 +2,6 @@ package com.tradepulse.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -182,7 +181,7 @@ class AgentUserSettingsApiTest {
     }
 
     @Test
-    void chat_withoutSettings_usesKeywordRouter() throws Exception {
+    void chat_withoutSettings_rejects() throws Exception {
         String token = registerAccessToken();
 
         mockMvc.perform(
@@ -194,9 +193,9 @@ class AgentUserSettingsApiTest {
                                         {"model":"tradepulse-tools",
                                          "messages":[{"role":"user","content":"列出我的策略"}]}
                                         """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.choices[0].message.content").value(containsString("策略")))
-                .andExpect(jsonPath("$.choices[0].message.content").value(not(containsString(API_KEY))));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value(containsString("LLM")));
     }
 
     private void putSettings(String token, boolean enabled, String baseUrl, String apiKey) throws Exception {

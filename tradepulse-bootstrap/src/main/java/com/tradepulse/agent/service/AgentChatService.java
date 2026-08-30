@@ -1,13 +1,12 @@
 package com.tradepulse.agent.service;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import com.tradepulse.agent.dto.request.ChatCompletionRequest;
@@ -34,6 +33,7 @@ import com.tradepulse.strategy.dto.response.StrategySummaryResponse;
 import com.tradepulse.subscription.dto.response.SubscriptionListResponse;
 import com.tradepulse.subscription.dto.response.SubscriptionResponse;
 import com.tradepulse.web.ApiException;
+import com.tradepulse.web.ErrorCode;
 
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
@@ -42,11 +42,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class AgentChatService {
-
-    static final String HELP =
-            "可用列表指令：策略 / 策略组合 / 订阅 / 回测 / 连接 / 账户 / 订单 / 自选 / 行情（标的）。"
-                    + " 订单需 accountPublicId。写操作与带参查询请用 MCP tools/call 或配置 LLM tool-calling。"
-                    + " 禁止 LIVE 下单与交易所密钥。";
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -60,40 +55,13 @@ public class AgentChatService {
         String userText = lastUserContent(request);
         UUID sessionPublicId = resolveSessionForTurn(principal, request, userText);
         LlmEndpoint endpoint = agentSettingsService.resolveChatEndpoint(principal.getUserId()).orElse(null);
-        ChatCompletionResponse response;
-        if (endpoint != null) {
-            response = completeWithLlm(principal, userText, endpoint);
-        } else {
-            String tool = routeTool(userText);
-            String reply;
-            if (tool == null) {
-                reply = HELP;
-            } else if (AgentToolService.LIST_ORDERS.equals(tool)
-                    && isBlank(resolveAccountPublicId(request))
-                    && isBlank(extractAccountPublicId(userText))) {
-                reply = "查询订单需指定 accountPublicId。可在请求体传入 accountPublicId，或调用工具 list_orders。";
-            } else {
-                Map<String, Object> params = new HashMap<>();
-                String accountPublicId = resolveAccountPublicId(request);
-                if (accountPublicId == null) {
-                    accountPublicId = extractAccountPublicId(userText);
-                }
-                if (accountPublicId != null) {
-                    params.put("accountPublicId", accountPublicId);
-                }
-                if (AgentToolService.LIST_CATEGORIES.equals(tool)
-                        || AgentToolService.LIST_INSTRUMENTS.equals(tool)) {
-                    String assetClass = extractAssetClass(userText);
-                    if (assetClass != null) {
-                        params.put("assetClass", assetClass);
-                    } else if (AgentToolService.LIST_CATEGORIES.equals(tool)) {
-                        params.put("assetClass", "CN_STOCK");
-                    }
-                }
-                reply = formatResult(tool, agentToolService.invoke(principal, tool, params));
-            }
-            response = completion(reply);
+        if (endpoint == null) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "未配置 Agent LLM：请在账户页启用并填写 baseUrl / API Key / model");
         }
+        ChatCompletionResponse response = completeWithLlm(principal, userText, endpoint);
         return persistAndEcho(principal, sessionPublicId, userText, response);
     }
 
@@ -278,60 +246,6 @@ public class AgentChatService {
                 null);
     }
 
-    static String routeTool(String text) {
-        if (text == null || text.isBlank()) {
-            return null;
-        }
-        String lower = text.toLowerCase(Locale.ROOT);
-        if (containsAny(text, lower, "策略组合", "融合组合", "book")) {
-            return AgentToolService.LIST_STRATEGY_BOOKS;
-        }
-        if (containsAny(text, lower, "订阅", "subscription")) {
-            return AgentToolService.LIST_SUBSCRIPTIONS;
-        }
-        if (containsAny(text, lower, "信号", "signal")) {
-            return null;
-        }
-        if (containsAny(text, lower, "策略", "strateg")) {
-            return AgentToolService.LIST_STRATEGIES;
-        }
-        if (containsAny(text, lower, "回测", "backtest")) {
-            return AgentToolService.LIST_BACKTESTS;
-        }
-        if (containsAny(text, lower, "连接", "exchange", "密钥")) {
-            return AgentToolService.LIST_CONNECTIONS;
-        }
-        if (containsAny(text, lower, "订单", "order")) {
-            return AgentToolService.LIST_ORDERS;
-        }
-        if (containsAny(text, lower, "账户", "account")) {
-            return AgentToolService.LIST_PAPER_ACCOUNTS;
-        }
-        if (containsAny(text, lower, "自选", "watchlist")) {
-            return AgentToolService.LIST_WATCHLIST_GROUPS;
-        }
-        if (containsAny(text, lower, "分类", "categor")) {
-            return AgentToolService.LIST_CATEGORIES;
-        }
-        if (containsAny(text, lower, "行情", "标的", "instrument")) {
-            return AgentToolService.LIST_INSTRUMENTS;
-        }
-        return null;
-    }
-
-    private static boolean containsAny(String original, String lower, String... keywords) {
-        for (String keyword : keywords) {
-            if (keyword.chars().anyMatch(c -> c > 127)) {
-                if (original.contains(keyword)) {
-                    return true;
-                }
-            } else if (lower.contains(keyword.toLowerCase(Locale.ROOT))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private static String lastUserContent(ChatCompletionRequest request) {
         if (request == null || request.messages() == null) {
             return "";
@@ -343,42 +257,6 @@ public class AgentChatService {
             }
         }
         return "";
-    }
-
-    private static String resolveAccountPublicId(ChatCompletionRequest request) {
-        if (request == null || isBlank(request.accountPublicId())) {
-            return null;
-        }
-        return request.accountPublicId().trim();
-    }
-
-    private static String extractAccountPublicId(String text) {
-        if (text == null) {
-            return null;
-        }
-        java.util.regex.Matcher m =
-                java.util.regex.Pattern.compile(
-                                "accountPublicId\\s*[=:]\\s*([0-9a-fA-F-]{36})")
-                        .matcher(text);
-        return m.find() ? m.group(1) : null;
-    }
-
-    private static String extractAssetClass(String text) {
-        if (text == null) {
-            return null;
-        }
-        String upper = text.toUpperCase(Locale.ROOT);
-        if (upper.contains("CRYPTO")) {
-            return "CRYPTO";
-        }
-        if (upper.contains("CN_STOCK") || text.contains("A股") || text.contains("A 股")) {
-            return "CN_STOCK";
-        }
-        return null;
-    }
-
-    private static boolean isBlank(String value) {
-        return value == null || value.isBlank();
     }
 
     private static String formatResult(String tool, Object result) {

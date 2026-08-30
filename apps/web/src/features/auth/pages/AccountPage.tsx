@@ -390,7 +390,7 @@ export function AccountPage() {
         <section id="agent-llm" className="placeholder-panel" style={{ marginTop: 40, maxWidth: 560 }}>
           <h2 style={{ margin: '0 0 8px' }}>Agent LLM</h2>
           <p className="small muted">
-            仅当前账号生效。未启用或缺 baseUrl / API Key 时，AI 工作台走关键词路由。密钥加密落库，响应永不回显。
+            仅当前账号生效。未启用或缺 baseUrl / API Key 时，AI 工作台不可对话（不再走关键词假路由）。密钥加密落库，响应永不回显。
             DeepSeek：baseUrl <code>https://api.deepseek.com</code>，model 填你要用的（如{' '}
             <code>deepseek-v4-flash</code> / <code>deepseek-chat</code>），path{' '}
             <code>/v1/chat/completions</code>；勿留空成默认 gpt-4o-mini。

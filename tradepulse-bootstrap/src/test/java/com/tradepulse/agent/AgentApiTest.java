@@ -44,7 +44,7 @@ class AgentApiTest {
     }
 
     @Test
-    void chat_listsStrategies() throws Exception {
+    void chat_withoutLlm_rejects() throws Exception {
         String token = loginAccessToken();
         disableAgentLlm(token);
 
@@ -57,11 +57,9 @@ class AgentApiTest {
                                         {"model":"tradepulse-tools",
                                          "messages":[{"role":"user","content":"列出我的策略"}]}
                                         """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.object").value("chat.completion"))
-                .andExpect(jsonPath("$.choices[0].message.role").value("assistant"))
-                .andExpect(jsonPath("$.choices[0].message.content").value(containsString("策略")))
-                .andExpect(jsonPath("$.choices[0].message.content").value(not(containsString("apiSecret"))));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value(containsString("LLM")));
     }
 
     @Test
@@ -82,19 +80,12 @@ class AgentApiTest {
                 .andExpect(status().isCreated());
 
         mockMvc.perform(
-                        post("/api/v1/agent/chat/completions")
+                        post("/api/v1/agent/tools/list_strategy_books")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
-                                        {"model":"tradepulse-tools",
-                                         "messages":[{"role":"user","content":"列出我的策略组合"}]}
-                                        """))
+                                .content("{}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.object").value("chat.completion"))
-                .andExpect(jsonPath("$.choices[0].message.role").value("assistant"))
-                .andExpect(jsonPath("$.choices[0].message.content").value(containsString(bookName)))
-                .andExpect(jsonPath("$.choices[0].message.content").value(containsString("策略组合")));
+                .andExpect(jsonPath("$.items[?(@.name=='%s')]".formatted(bookName)).exists());
     }
 
     @Test

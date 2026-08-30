@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -17,6 +18,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -26,15 +29,42 @@ class AgentChatSessionsApiTest {
 
     private static final String SEED_EMAIL = "guojiawei@tradepulse.local";
     private static final String SEED_PASSWORD = "123456";
+    private static final String LLM_API_KEY = "sk-session-test-key";
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
+    private static final MockWebServer llmServer = startLlm();
 
     @Autowired
     private MockMvc mockMvc;
 
+    private static MockWebServer startLlm() {
+        MockWebServer server = new MockWebServer();
+        try {
+            server.start();
+        } catch (Exception ex) {
+            throw new ExceptionInInitializerError(ex);
+        }
+        return server;
+    }
+
+    @AfterAll
+    static void stopLlm() throws Exception {
+        llmServer.shutdown();
+    }
+
     @Test
     void sessions_crud_and_chat_persists() throws Exception {
         String token = loginAccessToken();
-        disableAgentLlm(token);
+        enableAgentLlm(token);
+
+        llmServer.enqueue(
+                new MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody(
+                                """
+                                {"id":"chatcmpl-s","choices":[{"index":0,
+                                 "message":{"role":"assistant","content":"会话测试回复"}}]}
+                                """));
 
         MvcResult created = mockMvc.perform(
                         post("/api/v1/agent/sessions")
@@ -62,7 +92,7 @@ class AgentChatSessionsApiTest {
                                                 .formatted(sessionId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sessionPublicId").value(sessionId))
-                .andExpect(jsonPath("$.choices[0].message.content").value(containsString("策略")));
+                .andExpect(jsonPath("$.choices[0].message.content").value("会话测试回复"));
 
         mockMvc.perform(
                         get("/api/v1/agent/sessions/" + sessionId + "/messages")
@@ -91,11 +121,11 @@ class AgentChatSessionsApiTest {
     }
 
     @Test
-    void chat_without_session_creates_one() throws Exception {
+    void chat_without_llm_rejects() throws Exception {
         String token = loginAccessToken();
         disableAgentLlm(token);
 
-        MvcResult result = mockMvc.perform(
+        mockMvc.perform(
                         post("/api/v1/agent/chat/completions")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -104,18 +134,8 @@ class AgentChatSessionsApiTest {
                                         {"model":"tradepulse-tools",
                                          "messages":[{"role":"user","content":"帮助"}]}
                                         """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.sessionPublicId").exists())
-                .andReturn();
-        String sessionId = MAPPER.readTree(result.getResponse().getContentAsString())
-                .path("sessionPublicId")
-                .asString();
-
-        mockMvc.perform(
-                        get("/api/v1/agent/sessions/" + sessionId + "/messages")
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items.length()").value(2));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
 
     private String loginAccessToken() throws Exception {
@@ -142,6 +162,24 @@ class AgentChatSessionsApiTest {
                                         """
                                         {"enabled":false,"baseUrl":"","model":"","path":"/v1/chat/completions"}
                                         """))
+                .andExpect(status().isOk());
+    }
+
+    private void enableAgentLlm(String token) throws Exception {
+        String baseUrl = llmServer.url("/").url().toString().replaceAll("/$", "");
+        mockMvc.perform(
+                        put("/api/v1/agent/settings")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"enabled":true,
+                                         "baseUrl":"%s",
+                                         "apiKey":"%s",
+                                         "model":"gpt-4o-mini",
+                                         "path":"/v1/chat/completions"}
+                                        """
+                                                .formatted(baseUrl, LLM_API_KEY)))
                 .andExpect(status().isOk());
     }
 }

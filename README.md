@@ -320,8 +320,8 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 ### P4 Agent 只读（起步）
 
 - 文档：[设计](docs/superpowers/specs/2026-08-15-p4-agent-readonly-design.md) · [API](docs/superpowers/api/2026-08-15-p4-agent-readonly-api.md) · [工作台入口](docs/superpowers/specs/2026-08-15-p4-agent-workspace-nav-design.md) · [账号级 LLM](docs/superpowers/specs/2026-08-16-p4-agent-user-llm-design.md) · [账号级 LLM API](docs/superpowers/api/2026-08-16-p4-agent-user-llm-api.md) · [只读 tool-calling](docs/superpowers/specs/2026-08-15-p4-agent-tool-calling-design.md) · [tool-calling API](docs/superpowers/api/2026-08-15-p4-agent-tool-calling-api.md) · [list_strategy_books](docs/superpowers/specs/2026-08-15-p4-agent-list-books-design.md) · [list-books API](docs/superpowers/api/2026-08-15-p4-agent-list-books-api.md)
-- Flyway **V21** `user_agent_settings`（V19/V20 已用于 A 股增量同步）；Java `/api/v1/agent/tools`、`/tools/{name}`、`/settings`、`/prompt-presets`、`/chat/completions`（默认关键词路由）；工具复用策略/回测/连接/模拟盘/策略组合只读查询，响应不含密钥
-- OpenAI 兼容 LLM **按登录用户**配置（账户页「Agent LLM」或 `GET/PUT /api/v1/agent/settings`）：`baseUrl` / `apiKey`（AES 密文）/ `model` / `path` / `enabled`。仅当该用户 `enabled` 且 baseUrl、密钥可解密时 chat 走 LLM；否则关键词路由。全局 `TRADEPULSE_AGENT_LLM_BASE_URL` / `API_KEY` **不再**为全站启用 chat
+- Flyway **V21** `user_agent_settings`（V19/V20 已用于 A 股增量同步）；Java `/api/v1/agent/tools`、`/tools/{name}`、`/settings`、`/prompt-presets`、`/chat/completions`（**仅 LLM**，未配置返回 400）；工具复用策略/回测/连接/模拟盘/策略组合查询，响应不含密钥
+- OpenAI 兼容 LLM **按登录用户**配置（账户页「Agent LLM」或 `GET/PUT /api/v1/agent/settings`）：`baseUrl` / `apiKey`（AES 密文）/ `model` / `path` / `enabled`。仅当该用户 `enabled` 且 baseUrl、密钥可解密时 chat 可用；**已移除关键词假路由**。全局 `TRADEPULSE_AGENT_LLM_BASE_URL` / `API_KEY` **不再**为全站启用 chat
 - 可选 `TRADEPULSE_AGENT_LLM_TIMEOUT`（默认 `30s`）仅作 HTTP 超时；GET settings 只回 `apiKeySet`，永不回显密钥
 - LLM 启用时首轮挂 **全量** `tools`（读写见 Agent 全功能工具文档）；若模型返回 `tool_calls`，服务端按属主 invoke 后再请求一次最终文本（最多 1 轮，客户端协议不变）
 - 前端 `/agent`：预制指令 chip + LLM 状态；账户页 `/account#agent-llm` 保存本人配置
@@ -331,7 +331,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - 文档：[设计](docs/superpowers/specs/2026-08-19-p4-mcp-server-design.md) · [API](docs/superpowers/api/2026-08-19-p4-mcp-server-api.md) · [计划](docs/superpowers/plans/2026-08-19-p4-mcp-server.md)
 - 同进程真 MCP：**Streamable HTTP** `POST/GET /mcp` + **HTTP+SSE** `GET /sse` + `POST /message`（Bearer JWT）；工具委托 `AgentToolService` 全量面；废止旧草案假 REST `/mcp/v1/tools`
 - Cursor：优先 `url: …/mcp`；若客户端走 SSE，用 `url: …/sse`
-- 前端 AI 工作台：默认 **MCP SSE**（`GET /sse` + `POST /message`）调工具；账号 LLM 仍走 `/api/v1/agent/chat/completions`
+- 前端 AI 工作台：仅走 `/api/v1/agent/chat/completions`（账号 LLM）；Cursor 等外部客户端仍可用 MCP `GET /sse` + `POST /message`
 
 ### P4 策略融合 Book（起步）
 
