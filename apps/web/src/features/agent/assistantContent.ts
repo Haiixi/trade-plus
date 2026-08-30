@@ -8,12 +8,16 @@ export type AssistantParts = {
 
 const PROCESS_MARKER = /<!--tp-process\n([\s\S]*?)\n-->/;
 const THINK = /<think>([\s\S]*?)<\/think>/gi;
-const DSML_TOKEN = '(?:｜|\\|)?DSML(?:｜|\\|)?';
+/** |DSML| / ｜DSML｜ / ||DSML|| with optional spaces */
+const DSML_TOKEN = '(?:[｜|]*\\s*)DSML(?:\\s*[｜|]*)';
 const DSML_BLOCK = new RegExp(
   `<${DSML_TOKEN}tool_calls>[\\s\\S]*?<\\/${DSML_TOKEN}tool_calls>`,
   'gi',
 );
-const DSML_INVOKE = new RegExp(`<${DSML_TOKEN}invoke\\s+name="([^"]+)"[\\s\\S]*?(?=<${DSML_TOKEN}invoke|$)`, 'gi');
+const DSML_INVOKE = new RegExp(
+  `<${DSML_TOKEN}invoke\\s+name="([^"]+)"[\\s\\S]*?(?=<${DSML_TOKEN}invoke|$)`,
+  'gi',
+);
 
 export function splitAssistantContent(raw: string): AssistantParts {
   if (!raw) {
@@ -44,18 +48,25 @@ export function splitAssistantContent(raw: string): AssistantParts {
     dsmlChunks.push(m.trim());
     return '';
   });
-  // leftover loose invokes
   text = text.replace(DSML_INVOKE, (m) => {
     dsmlChunks.push(m.trim());
     return '';
   });
+  text = text.replace(new RegExp(`</?[^<>]*DSML[^<>]*>`, 'gi'), '');
+
+  // Nuclear: leftover DSML / invoke scaffolding never belongs in the answer bubble.
+  const junkAt = findToolJunkIndex(text);
+  if (junkAt >= 0) {
+    const junk = text.slice(junkAt).trim();
+    if (junk) dsmlChunks.push(junk);
+    text = text.slice(0, junkAt).trim();
+  }
+
   if (dsmlChunks.length) {
     processParts.push(dsmlChunks.join('\n\n'));
   }
 
-  // strip stray DSML tags
   text = text
-    .replace(new RegExp(`</?${DSML_TOKEN}[^>]*>`, 'gi'), '')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -66,10 +77,24 @@ export function splitAssistantContent(raw: string): AssistantParts {
     toolCount > 0 ? `已调用 ${toolCount} 个工具` : process ? '思考过程' : '过程';
 
   return {
-    answer: text || (process ? '（详见过程）' : ''),
+    answer: text || (process ? '已获取工具结果，详见下方过程。' : ''),
     process,
     processLabel,
   };
+}
+
+function findToolJunkIndex(text: string): number {
+  const lower = text.toLowerCase();
+  const markers = ['dsml', 'invoke name=', 'tool_calls', '<|'];
+  let best = -1;
+  for (const m of markers) {
+    const i = lower.indexOf(m);
+    if (i < 0) continue;
+    const tagStart = text.lastIndexOf('<', i);
+    const cut = tagStart >= 0 ? tagStart : i;
+    if (best < 0 || cut < best) best = cut;
+  }
+  return best;
 }
 
 function countTools(process: string | null): number {

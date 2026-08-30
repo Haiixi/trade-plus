@@ -98,15 +98,21 @@ public class AgentChatService {
                 List.of(LlmMessage.system(AgentLlmClient.SYSTEM_PROMPT), LlmMessage.user(userText));
         LlmCompletion first =
                 agentLlmClient.completeWithTools(endpoint, messages, agentToolService.openaiToolDefinitions());
-        if (!first.hasToolCalls()) {
-            return completion(cleanAssistantText(first.content()));
+        List<LlmToolCall> toolCalls = first.toolCalls() == null ? List.of() : first.toolCalls();
+        if (toolCalls.isEmpty()) {
+            var dsml = DeepseekDsmlSupport.parse(first.content());
+            if (dsml.hasToolCalls()) {
+                toolCalls = dsml.toolCalls();
+            } else {
+                return completion(userVisibleAnswer(first.content(), List.of()));
+            }
         }
 
         List<InvokedTool> invoked = new ArrayList<>();
         List<LlmMessage> followUp = new ArrayList<>(messages);
         String assistantVisible = cleanAssistantText(first.content());
-        followUp.add(LlmMessage.assistant(assistantVisible, first.toolCalls()));
-        for (LlmToolCall call : first.toolCalls()) {
+        followUp.add(LlmMessage.assistant(assistantVisible, toolCalls));
+        for (LlmToolCall call : toolCalls) {
             InvokedTool result = invokeToolCall(principal, call);
             invoked.add(result);
             followUp.add(LlmMessage.tool(call.id(), result.json()));
@@ -117,17 +123,25 @@ public class AgentChatService {
         if (second.hasToolCalls() || second.content() == null || second.content().isBlank()) {
             return completion(withProcess(process, fallbackFromTools(invoked)));
         }
-        return completion(withProcess(process, cleanAssistantText(second.content())));
+        return completion(withProcess(process, userVisibleAnswer(second.content(), invoked)));
+    }
+
+    private static String userVisibleAnswer(String raw, List<InvokedTool> invoked) {
+        String cleaned = cleanAssistantText(raw);
+        if (DeepseekDsmlSupport.looksLikeToolMarkup(cleaned) || cleaned == null || cleaned.isBlank()) {
+            if (invoked != null && !invoked.isEmpty()) {
+                return fallbackFromTools(invoked);
+            }
+            return cleaned == null || cleaned.isBlank() ? "（模型未返回可读答复）" : cleaned;
+        }
+        return cleaned;
     }
 
     private static String cleanAssistantText(String content) {
         if (content == null || content.isBlank()) {
             return content;
         }
-        if (content.contains("DSML") || content.contains("<think>")) {
-            return DeepseekDsmlSupport.stripMarkup(content).trim();
-        }
-        return content.trim();
+        return DeepseekDsmlSupport.stripMarkup(content).trim();
     }
 
     private static String summarizeProcess(List<InvokedTool> invoked) {

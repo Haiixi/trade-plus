@@ -7,6 +7,22 @@ import org.junit.jupiter.api.Test;
 class DeepseekDsmlSupportTest {
 
     @Test
+    void stripMarkup_cutsDoublePipeAndLeftoverJunk() {
+        String raw =
+                """
+                让我进一步查看可用的A股标的。
+                <||DSML||tool_calls>
+                <||DSML||invoke name="list_instruments">
+                <||DSML||parameter name="assetClass" string="true">CN_STOCK</||DSML||parameter>
+                </||DSML||invoke>
+                </||DSML||tool_calls>
+                """;
+        assertThat(DeepseekDsmlSupport.stripMarkup(raw)).isEqualTo("让我进一步查看可用的A股标的。");
+        assertThat(DeepseekDsmlSupport.looksLikeToolMarkup(raw)).isTrue();
+        assertThat(DeepseekDsmlSupport.parse(raw).toolCalls()).hasSize(1);
+    }
+
+    @Test
     void parse_standardDsmlParameterTags() {
         String raw =
                 """

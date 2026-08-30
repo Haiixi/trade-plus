@@ -160,6 +160,7 @@ export function AgentPage() {
     }
     const userMsg: ChatMessage = { id: newMessageId(), role: 'user', content: prompt };
     setMessages((prev) => [...prev, userMsg]);
+    setAgentPrompt('');
     setAgentPending(true);
     try {
       const result = await chatCompletions(prompt, activeSessionIdRef.current);

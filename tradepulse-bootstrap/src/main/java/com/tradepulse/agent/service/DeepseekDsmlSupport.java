@@ -3,6 +3,7 @@ package com.tradepulse.agent.service;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -17,14 +18,14 @@ final class DeepseekDsmlSupport {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
-    /** Fullwidth or ASCII pipe variants around DSML. */
-    private static final String DSML = "(?:｜|\\|)?DSML(?:｜|\\|)?";
+    /**
+     * DeepSeek variants: {@code |DSML|}, {@code ｜DSML｜}, {@code ||DSML||}, optional spaces.
+     */
+    private static final String DSML = "(?:[｜|]*\\s*)DSML(?:\\s*[｜|]*)";
 
-    private static final Pattern THINK =
-            Pattern.compile("(?s)<think>(.*?)</think>");
+    private static final Pattern THINK = Pattern.compile("(?s)<think>(.*?)</think>");
     private static final Pattern TOOL_BLOCK =
-            Pattern.compile(
-                    "(?s)<" + DSML + "tool_calls>(.*?)</" + DSML + "tool_calls>");
+            Pattern.compile("(?s)<" + DSML + "tool_calls>(.*?)</" + DSML + "tool_calls>");
     private static final Pattern INVOKE =
             Pattern.compile(
                     "(?s)<" + DSML + "invoke\\s+name=\"([^\"]+)\">(.*?)</" + DSML + "invoke>");
@@ -37,6 +38,8 @@ final class DeepseekDsmlSupport {
                             + "parameter>");
     private static final Pattern LOOSE_INVOKE =
             Pattern.compile("(?s)<" + DSML + "invoke\\s+name=\"([^\"]+)\">");
+    private static final Pattern ANY_DSML_TAG =
+            Pattern.compile("(?is)</?[^<>]*DSML[^<>]*>");
 
     private DeepseekDsmlSupport() {}
 
@@ -83,7 +86,6 @@ final class DeepseekDsmlSupport {
             calls.add(new LlmToolCall(id, name, writeArgs(args)));
         }
         if (!matchedClosed) {
-            // Malformed / unclosed invokes: <|DSML|invoke name="x">\npublicId is ...
             Matcher loose = LOOSE_INVOKE.matcher(scope);
             List<int[]> spans = new ArrayList<>();
             List<String> names = new ArrayList<>();
@@ -112,7 +114,6 @@ final class DeepseekDsmlSupport {
         return List.copyOf(calls);
     }
 
-    /** Fallback when model writes "publicId is uuid" instead of parameter tags. */
     private static Map<String, Object> parseLooseArgs(String body) {
         Map<String, Object> args = new LinkedHashMap<>();
         if (body == null || body.isBlank()) {
@@ -132,13 +133,41 @@ final class DeepseekDsmlSupport {
     }
 
     static String stripMarkup(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return raw == null ? "" : raw;
+        }
         String out = THINK.matcher(raw).replaceAll("");
         out = TOOL_BLOCK.matcher(out).replaceAll("");
-        // orphan invoke blocks
         out = INVOKE.matcher(out).replaceAll("");
-        out = out.replaceAll("(?s)<" + DSML + "[^>]*>", "");
-        out = out.replaceAll("(?s)</" + DSML + "[^>]*>", "");
-        return out.replaceAll("[ \\t]+\\n", "\n").replaceAll("\\n{3,}", "\n\n");
+        out = ANY_DSML_TAG.matcher(out).replaceAll("");
+        // Nuclear: anything from the first DSML remnant to EOF is tool junk, not the answer.
+        int dsmlAt = indexOfIgnoreCase(out, "DSML");
+        if (dsmlAt >= 0) {
+            int tagStart = out.lastIndexOf('<', dsmlAt);
+            out = out.substring(0, tagStart >= 0 ? tagStart : dsmlAt);
+        }
+        int invokeAt = indexOfIgnoreCase(out, "invoke name=");
+        if (invokeAt >= 0) {
+            int tagStart = out.lastIndexOf('<', invokeAt);
+            out = out.substring(0, tagStart >= 0 ? tagStart : invokeAt);
+        }
+        return out.replaceAll("[ \\t]+\\n", "\n").replaceAll("\\n{3,}", "\n\n").trim();
+    }
+
+    static boolean looksLikeToolMarkup(String text) {
+        if (text == null || text.isBlank()) {
+            return false;
+        }
+        String lower = text.toLowerCase(Locale.ROOT);
+        return lower.contains("dsml")
+                || lower.contains("invoke name=")
+                || lower.contains("tool_calls")
+                || lower.contains("<|")
+                || lower.contains("｜dsml");
+    }
+
+    private static int indexOfIgnoreCase(String haystack, String needle) {
+        return haystack.toLowerCase(Locale.ROOT).indexOf(needle.toLowerCase(Locale.ROOT));
     }
 
     private static Map<String, Object> parseParameters(String body) {
