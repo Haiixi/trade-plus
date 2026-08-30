@@ -263,7 +263,7 @@ export function AgentPage() {
                     key={preset.id}
                     className={`btn btn-sm${agentPrompt === preset.prompt ? ' is-active' : ''}`}
                     type="button"
-                    disabled={agentPending || !llmReady}
+                    disabled={agentPending}
                     onClick={() => onPresetClick(preset)}
                   >
                     {preset.label}
@@ -304,11 +304,7 @@ export function AgentPage() {
                     placeholder="输入指令…"
                     disabled={agentPending}
                   />
-                  <button
-                    className="btn btn-primary"
-                    type="submit"
-                    disabled={agentPending || !llmReady}
-                  >
+                  <button className="btn btn-primary" type="submit" disabled={agentPending}>
                     {agentPending ? '…' : '发送'}
                   </button>
                 </div>
