@@ -65,6 +65,21 @@ export type CandleListResponse = {
   asOf?: string | null;
 };
 
+export type CnTrendPoint = {
+  time: string;
+  price: string;
+  avgPrice: string | null;
+  volume: string;
+};
+
+export type CnTrendResponse = {
+  instrumentId: string;
+  source: string;
+  preClose: string | null;
+  asOf: string;
+  points: CnTrendPoint[];
+};
+
 export type IndicatorPoint = {
   openTime: string;
   values: Record<string, string>;

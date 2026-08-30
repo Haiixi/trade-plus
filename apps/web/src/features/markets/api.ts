@@ -6,6 +6,7 @@ import type {
   Category,
   CryptoSyncResponse,
   CsvImportResponse,
+  CnTrendResponse,
   IndicatorKind,
   IndicatorsResponse,
   Instrument,
@@ -110,6 +111,18 @@ export async function syncCn(body: {
     method: 'POST',
     body: JSON.stringify(body),
   });
+}
+
+export async function fetchCnTrend(opts: {
+  instrumentId: string;
+  ndays?: number;
+}): Promise<CnTrendResponse> {
+  return apiFetch(
+    `/api/v1/marketdata/cn-trend${qs({
+      instrumentId: opts.instrumentId,
+      ndays: opts.ndays ?? 1,
+    })}`,
+  );
 }
 
 export async function importCsv(files: {

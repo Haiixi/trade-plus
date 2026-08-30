@@ -107,6 +107,7 @@
 | --- | --- | --- | --- | --- |
 | POST | `/api/v1/marketdata/sync/crypto` | Access | Body：`venue`（`BINANCE`\|`OKX`）、`symbol`、`interval`（`5m|15m|1h|4h|1d|1w|1M`）、`productType?`（`SPOT`\|`SWAP`，默认 `SPOT`；BINANCE SWAP 走 `fapi`）、`limit?`（默认 500，OKX 钳 300） | **200** `{ instrumentId, upsertedBars }` |
 | POST | `/api/v1/marketdata/sync/cn` | Access | Body：`instrumentId`（已有 A 股标的）、`interval`（`5m|15m|1h`）、`limit?`（默认 480，最大 1023） | **200** `{ instrumentId, upsertedBars }`；**优先东财** `EASTMONEY_KLINE`，失败/空则回退新浪 `SINA_KLINE`；`open_time` 按 Asia/Shanghai 解析；东财成交量按手×100 转股数 |
+| GET | `/api/v1/marketdata/cn-trend` | Access | Query：`instrumentId`、`ndays?`（默认 1，最大 5） | **200** `{ instrumentId, source: EASTMONEY_TREND, preClose, asOf, points:[{ time, price, avgPrice, volume }] }`；券商式当日分时 |
 | POST | `/api/v1/marketdata/import/csv` | Access | multipart：`instruments?` 文件、`candles?` 文件、`categories?`、`memberships?`（至少一种） | **200** `{ instrumentsUpserted, candlesUpserted, categoriesUpserted, membershipsUpserted }`；失败整单回滚 |
 
 CSV 列约定（UTF-8，首行为头）：
