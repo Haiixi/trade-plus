@@ -9,7 +9,7 @@ WorkingDirectory=/root/workspace/projects/trade-pulse/runtime/python
 EnvironmentFile=-/etc/tradepulse/tradepulse.env
 Environment=PYTHONUNBUFFERED=1
 Environment=RUNNER_ID=systemd-strategy-runner
-ExecStart=/usr/bin/python3 -m tradepulse_runtime.strategy_runner.main
+ExecStart=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m tradepulse_runtime.strategy_runner.main
 Restart=on-failure
 RestartSec=5s
 
