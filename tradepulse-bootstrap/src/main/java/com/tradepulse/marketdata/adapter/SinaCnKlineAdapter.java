@@ -20,6 +20,7 @@ import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import com.tradepulse.marketdata.support.CnSyncIntervals;
+import com.tradepulse.marketdata.support.CnSymbolCodes;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -156,32 +157,6 @@ public class SinaCnKlineAdapter {
 
     /** Map {@code 600000.SH} → {@code sh600000}. */
     public static String providerCode(String symbol) {
-        if (symbol == null || symbol.length() < 8) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "unsupported CN symbol");
-        }
-        int dot = symbol.indexOf('.');
-        if (dot != 6) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "unsupported CN symbol");
-        }
-        String code = symbol.substring(0, 6);
-        String market = symbol.substring(dot + 1).toUpperCase();
-        if (!code.chars().allMatch(Character::isDigit)) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "unsupported CN symbol");
-        }
-        String prefix =
-                switch (market) {
-                    case "SH" -> "sh";
-                    case "SZ" -> "sz";
-                    case "BJ" -> "bj";
-                    default -> null;
-                };
-        if (prefix == null) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "unsupported CN market");
-        }
-        return prefix + code;
+        return CnSymbolCodes.sinaProviderCode(symbol);
     }
 }

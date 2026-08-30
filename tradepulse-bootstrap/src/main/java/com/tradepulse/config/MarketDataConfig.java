@@ -37,4 +37,15 @@ public class MarketDataConfig {
                         "Mozilla/5.0 (compatible; TradePulse/1.0; +https://tradepulse.local)")
                 .build();
     }
+
+    @Bean
+    RestClient eastMoneyKlineRestClient(TradePulseProperties properties) {
+        return RestClient.builder()
+                .baseUrl(properties.marketdata().eastMoneyKlineBaseUrl())
+                .defaultHeader(
+                        "User-Agent",
+                        "Mozilla/5.0 (compatible; TradePulse/1.0; +https://tradepulse.local)")
+                .defaultHeader("Referer", "https://quote.eastmoney.com/")
+                .build();
+    }
 }

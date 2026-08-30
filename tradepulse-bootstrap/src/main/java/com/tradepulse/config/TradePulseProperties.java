@@ -17,7 +17,7 @@ public record TradePulseProperties(
 ) {
     public TradePulseProperties {
         if (marketdata == null) {
-            marketdata = new Marketdata(null, null, null, null);
+            marketdata = new Marketdata(null, null, null, null, null);
         }
         if (cnPostMarket == null) {
             cnPostMarket = new CnPostMarket(false, null);
@@ -35,7 +35,8 @@ public record TradePulseProperties(
             String binanceRestBaseUrl,
             String binanceFuturesRestBaseUrl,
             String okxRestBaseUrl,
-            String sinaKlineBaseUrl) {
+            String sinaKlineBaseUrl,
+            String eastMoneyKlineBaseUrl) {
         public Marketdata {
             if (binanceRestBaseUrl == null || binanceRestBaseUrl.isBlank()) {
                 binanceRestBaseUrl = "https://api.binance.com";
@@ -48,6 +49,9 @@ public record TradePulseProperties(
             }
             if (sinaKlineBaseUrl == null || sinaKlineBaseUrl.isBlank()) {
                 sinaKlineBaseUrl = "https://quotes.sina.cn";
+            }
+            if (eastMoneyKlineBaseUrl == null || eastMoneyKlineBaseUrl.isBlank()) {
+                eastMoneyKlineBaseUrl = "https://push2his.eastmoney.com";
             }
         }
     }

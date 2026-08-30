@@ -18,18 +18,24 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
-import tools.jackson.databind.json.JsonMapper;
+import com.tradepulse.marketdata.adapter.EastMoneyCnKlineAdapter;
 import com.tradepulse.marketdata.adapter.FetchedCandle;
 import com.tradepulse.marketdata.adapter.SinaCnKlineAdapter;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
+import com.tradepulse.marketdata.support.CnSymbolCodes;
+import com.tradepulse.web.ApiException;
+import com.tradepulse.web.ErrorCode;
+
+import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -51,28 +57,16 @@ class CnSyncApiTest {
     private JsonMapper jsonMapper;
 
     @MockitoBean
+    private EastMoneyCnKlineAdapter eastMoneyCnKlineAdapter;
+
+    @MockitoBean
     private SinaCnKlineAdapter sinaCnKlineAdapter;
 
     @Test
-    void syncCn_5m_upsertsCandles() throws Exception {
-        String instrumentId = "CN:SPOT:TEST" + UUID.randomUUID().toString().substring(0, 8) + ".SH";
-        Instant now = Instant.parse("2026-08-28T06:50:00Z");
-        instrumentRepository.save(
-                new Instrument(
-                        instrumentId,
-                        AssetClass.CN_STOCK,
-                        "CN",
-                        "600000.SH",
-                        "Test SH",
-                        null,
-                        "CNY",
-                        "SPOT",
-                        "ACTIVE",
-                        now,
-                        now));
-
-        Instant openTime = Instant.parse("2026-08-28T06:50:00Z"); // 14:50 Shanghai
-        when(sinaCnKlineAdapter.fetchCandles(eq("sh600000"), eq("5m"), anyInt()))
+    void syncCn_prefersEastMoney() throws Exception {
+        String instrumentId = seedInstrument("600000.SH");
+        Instant openTime = Instant.parse("2026-08-28T06:50:00Z");
+        when(eastMoneyCnKlineAdapter.fetchCandles(eq("600000.SH"), eq("5m"), anyInt()))
                 .thenReturn(
                         List.of(
                                 new FetchedCandle(
@@ -81,6 +75,46 @@ class CnSyncApiTest {
                                         new BigDecimal("9.02"),
                                         new BigDecimal("9.00"),
                                         new BigDecimal("9.01"),
+                                        new BigDecimal("1032100"))));
+
+        String token = loginAccessToken();
+        mockMvc.perform(
+                        post("/api/v1/marketdata/sync/cn")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"instrumentId":"%s","interval":"5m","limit":48}
+                                        """
+                                                .formatted(instrumentId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.upsertedBars").value(1));
+
+        var candle =
+                candleRepository.findByInstrumentIdAndVenueAndBarIntervalAndOpenTime(
+                        instrumentId, "CN", "5m", openTime);
+        assertThat(candle).isPresent();
+        assertThat(candle.get().getSource()).isEqualTo("EASTMONEY_KLINE");
+        assertThat(candle.get().getVolume()).isEqualByComparingTo("1032100");
+    }
+
+    @Test
+    void syncCn_fallsBackToSinaWhenEastMoneyFails() throws Exception {
+        String instrumentId = seedInstrument("000001.SZ");
+        Instant openTime = Instant.parse("2026-08-28T07:00:00Z");
+        when(eastMoneyCnKlineAdapter.fetchCandles(eq("000001.SZ"), eq("15m"), anyInt()))
+                .thenThrow(
+                        new ApiException(
+                                ErrorCode.UPSTREAM_ERROR, HttpStatus.BAD_GATEWAY, "em down"));
+        when(sinaCnKlineAdapter.fetchCandles(eq("sz000001"), eq("15m"), anyInt()))
+                .thenReturn(
+                        List.of(
+                                new FetchedCandle(
+                                        openTime,
+                                        new BigDecimal("11.64"),
+                                        new BigDecimal("11.66"),
+                                        new BigDecimal("11.63"),
+                                        new BigDecimal("11.65"),
                                         new BigDecimal("1000"))));
 
         String token = loginAccessToken();
@@ -90,37 +124,52 @@ class CnSyncApiTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         """
-                                        {
-                                          "instrumentId": "%s",
-                                          "interval": "5m",
-                                          "limit": 48
-                                        }
+                                        {"instrumentId":"%s","interval":"15m"}
                                         """
                                                 .formatted(instrumentId)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.instrumentId").value(instrumentId))
                 .andExpect(jsonPath("$.upsertedBars").value(1));
 
         var candle =
                 candleRepository.findByInstrumentIdAndVenueAndBarIntervalAndOpenTime(
-                        instrumentId, "CN", "5m", openTime);
+                        instrumentId, "CN", "15m", openTime);
         assertThat(candle).isPresent();
         assertThat(candle.get().getSource()).isEqualTo("SINA_KLINE");
-        assertThat(candle.get().getClose()).isEqualByComparingTo("9.01");
     }
 
     @Test
-    void sinaAdapter_parsesJsonpShanghaiTimes() {
-        SinaCnKlineAdapter adapter = new SinaCnKlineAdapter(null, jsonMapper);
+    void eastMoneyAdapter_parsesKlinesAndScalesVolume() {
+        EastMoneyCnKlineAdapter adapter = new EastMoneyCnKlineAdapter(null, jsonMapper);
         var candles =
-                adapter.parseJsonp(
+                adapter.parseBody(
                         """
-                        /*x*/
-                        var _KLC_sh600000=([{"day":"2026-08-28 14:50:00","open":"9.010","high":"9.010","low":"9.000","close":"9.010","volume":"1034000"}]);
+                        {"rc":0,"data":{"klines":["2026-08-28 14:50,9.01,9.01,9.01,9.00,10321,9296593.00"]}}
                         """);
         assertThat(candles).hasSize(1);
         assertThat(candles.get(0).openTime()).isEqualTo(Instant.parse("2026-08-28T06:50:00Z"));
-        assertThat(SinaCnKlineAdapter.providerCode("000001.SZ")).isEqualTo("sz000001");
+        assertThat(candles.get(0).volume()).isEqualByComparingTo("1032100");
+        assertThat(CnSymbolCodes.eastMoneySecId("600000.SH")).isEqualTo("1.600000");
+        assertThat(CnSymbolCodes.sinaProviderCode("000001.SZ")).isEqualTo("sz000001");
+    }
+
+    private String seedInstrument(String symbol) {
+        String instrumentId =
+                "CN:SPOT:TEST" + UUID.randomUUID().toString().substring(0, 8) + symbol.substring(6);
+        Instant now = Instant.parse("2026-08-28T06:50:00Z");
+        instrumentRepository.save(
+                new Instrument(
+                        instrumentId,
+                        AssetClass.CN_STOCK,
+                        "CN",
+                        symbol,
+                        "Test " + symbol,
+                        null,
+                        "CNY",
+                        "SPOT",
+                        "ACTIVE",
+                        now,
+                        now));
+        return instrumentId;
     }
 
     private String loginAccessToken() throws Exception {

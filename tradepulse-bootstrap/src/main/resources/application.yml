@@ -42,6 +42,7 @@ tradepulse:
     binance-futures-rest-base-url: ${TRADEPULSE_BINANCE_FUTURES_REST_BASE_URL:https://fapi.binance.com}
     okx-rest-base-url: https://www.okx.com
     sina-kline-base-url: ${TRADEPULSE_SINA_KLINE_BASE_URL:https://quotes.sina.cn}
+    east-money-kline-base-url: ${TRADEPULSE_EASTMONEY_KLINE_BASE_URL:https://push2his.eastmoney.com}
     candle-notify-listener:
       enabled: ${TRADEPULSE_CANDLE_NOTIFY_LISTENER_ENABLED:true}
     recompute:
