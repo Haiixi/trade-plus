@@ -45,11 +45,11 @@ function shanghaiParts(sec: number): { hh: string; mm: string; m: string; d: str
   };
 }
 
-function formatTickMark(time: Time, tickMarkType: TickMarkType): string {
+function formatTickMark(time: Time, _tickMarkType: TickMarkType): string {
   const sec = typeof time === 'number' ? time : null;
   if (sec == null) return '';
+  // 分时全日都在同一交易日：强制 HH:mm，避免库选 DayOfMonth 后全变成「08-28」
   const p = shanghaiParts(sec);
-  if (tickMarkType === TickMarkType.DayOfMonth) return `${p.m}-${p.d}`;
   return `${p.hh}:${p.mm}`;
 }
 
@@ -57,7 +57,7 @@ function formatCrosshairTime(time: Time): string {
   const sec = typeof time === 'number' ? time : null;
   if (sec == null) return '';
   const p = shanghaiParts(sec);
-  return `${p.m}-${p.d} ${p.hh}:${p.mm}`;
+  return `${p.hh}:${p.mm}`;
 }
 
 export function IntradayTrendChart({ points, preClose, resetKey }: IntradayTrendChartProps) {
@@ -86,6 +86,8 @@ export function IntradayTrendChart({ points, preClose, resetKey }: IntradayTrend
       timeScale: {
         borderColor: '#dac8b9',
         rightOffset: 4,
+        timeVisible: true,
+        secondsVisible: false,
         tickMarkFormatter: formatTickMark,
       },
       localization: { timeFormatter: formatCrosshairTime },
