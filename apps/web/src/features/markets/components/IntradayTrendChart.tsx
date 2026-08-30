@@ -4,6 +4,7 @@ import {
   createChart,
   HistogramSeries,
   LineSeries,
+  LineStyle,
   TickMarkType,
   type IChartApi,
   type ISeriesApi,
@@ -91,8 +92,16 @@ export function IntradayTrendChart({ points, preClose, resetKey }: IntradayTrend
       handleScroll: { vertTouchDrag: false },
     } as const;
 
-    const price = createChart(priceRef.current, { ...common, height: 360, autoSize: true });
-    const vol = createChart(volRef.current, { ...common, height: 120, autoSize: true });
+    const price = createChart(priceRef.current, {
+      ...common,
+      height: priceRef.current.clientHeight || 350,
+      autoSize: true,
+    });
+    const vol = createChart(volRef.current, {
+      ...common,
+      height: volRef.current.clientHeight || 130,
+      autoSize: true,
+    });
     const priceSeries = price.addSeries(AreaSeries, {
       lineColor: '#2f6fed',
       topColor: 'rgba(47, 111, 237, 0.28)',
@@ -110,7 +119,7 @@ export function IntradayTrendChart({ points, preClose, resetKey }: IntradayTrend
     const preSeries = price.addSeries(LineSeries, {
       color: 'rgba(90, 75, 67, 0.7)',
       lineWidth: 1,
-      lineStyle: 2,
+      lineStyle: LineStyle.Dashed,
       priceLineVisible: false,
       lastValueVisible: false,
     });
@@ -142,27 +151,27 @@ export function IntradayTrendChart({ points, preClose, resetKey }: IntradayTrend
     const charts = chartsRef.current;
     if (!series || !charts) return;
 
-    const priceData = points.map((p) => ({
-      time: toTs(p.time),
-      value: Number(p.price),
-    }));
+    const priceData = points
+      .map((p) => ({ time: toTs(p.time), value: Number(p.price) }))
+      .filter((p) => Number.isFinite(p.value));
     const avgData = points
       .filter((p) => p.avgPrice != null && p.avgPrice !== '')
-      .map((p) => ({
-        time: toTs(p.time),
-        value: Number(p.avgPrice),
-      }));
+      .map((p) => ({ time: toTs(p.time), value: Number(p.avgPrice) }))
+      .filter((p) => Number.isFinite(p.value));
     const pre = preClose != null && preClose !== '' ? Number(preClose) : NaN;
-    const volData = points.map((p) => {
-      const value = Number(p.volume);
-      const price = Number(p.price);
-      const up = !Number.isFinite(pre) || price >= pre;
-      return {
-        time: toTs(p.time),
-        value,
-        color: up ? 'rgba(77, 143, 90, 0.55)' : 'rgba(184, 76, 76, 0.55)',
-      };
-    });
+    const volData = points
+      .map((p) => {
+        const value = Number(p.volume);
+        const price = Number(p.price);
+        if (!Number.isFinite(value)) return null;
+        const up = !Number.isFinite(pre) || price >= pre;
+        return {
+          time: toTs(p.time),
+          value,
+          color: up ? 'rgba(77, 143, 90, 0.55)' : 'rgba(184, 76, 76, 0.55)',
+        };
+      })
+      .filter((p): p is NonNullable<typeof p> => p != null);
 
     series.price.setData(priceData);
     series.avg.setData(avgData);
@@ -178,12 +187,30 @@ export function IntradayTrendChart({ points, preClose, resetKey }: IntradayTrend
   }, [points, preClose, resetKey]);
 
   return (
-    <div className="chart-stack">
-      <div ref={priceRef} className="chart-panel" />
-      <div className="small muted" style={{ margin: '4px 0 2px' }}>
-        蓝线现价 · 橙线均价 · 虚线昨收
-      </div>
-      <div ref={volRef} className="chart-panel chart-panel-sub" />
+    <div className="chart-stack" style={{ marginTop: 12 }}>
+      <section className="chart-shell">
+        <div className="chart-legend">
+          <span className="legend-item" style={{ color: '#2f6fed' }}>
+            <span className="legend-line" />
+            现价
+          </span>
+          <span className="legend-item" style={{ color: '#c47a2c' }}>
+            <span className="legend-line" />
+            均价
+          </span>
+          <span className="legend-item" style={{ color: 'rgba(90, 75, 67, 0.85)' }}>
+            <span className="legend-line" />
+            昨收
+          </span>
+        </div>
+        <div ref={priceRef} style={{ width: '100%', height: 360 }} />
+      </section>
+      <section className="chart-shell subchart">
+        <div className="chart-legend">
+          <span className="legend-item">成交量</span>
+        </div>
+        <div ref={volRef} style={{ width: '100%', height: 160 }} />
+      </section>
     </div>
   );
 }
