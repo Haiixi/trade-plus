@@ -156,28 +156,19 @@ class AgentUserSettingsApiTest {
     }
 
     @Test
-    void listPresets_returnsChineseItemsMatchingTools() throws Exception {
+    void listPresets_returnsAdviceOrientedChineseItems() throws Exception {
         String token = registerAccessToken();
 
         mockMvc.perform(get("/api/v1/agent/prompt-presets").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isArray())
-                .andExpect(jsonPath("$.items.length()").value(8))
-                .andExpect(jsonPath("$.items[0].id").value("list_strategies"))
-                .andExpect(jsonPath("$.items[0].label").value("列出策略"))
-                .andExpect(jsonPath("$.items[0].prompt").value("列出我的策略"))
-                .andExpect(jsonPath("$.items[1].id").value("list_strategy_books"))
-                .andExpect(jsonPath("$.items[1].prompt").value("列出我的策略组合"))
-                .andExpect(jsonPath("$.items[2].id").value("list_subscriptions"))
-                .andExpect(jsonPath("$.items[3].id").value("list_backtests"))
-                .andExpect(jsonPath("$.items[3].label").value("回测"))
-                .andExpect(jsonPath("$.items[4].id").value("list_connections"))
-                .andExpect(jsonPath("$.items[4].label").value("交易所连接"))
-                .andExpect(jsonPath("$.items[5].id").value("list_paper_accounts"))
-                .andExpect(jsonPath("$.items[5].label").value("模拟盘账户"))
-                .andExpect(jsonPath("$.items[6].id").value("list_watchlist_groups"))
-                .andExpect(jsonPath("$.items[7].id").value("help"))
-                .andExpect(jsonPath("$.items[7].label").value("帮助"));
+                .andExpect(jsonPath("$.items.length()").value(3))
+                .andExpect(jsonPath("$.items[0].id").value("advise_short"))
+                .andExpect(jsonPath("$.items[0].label").value("短线选策略"))
+                .andExpect(jsonPath("$.items[1].id").value("review_backtests"))
+                .andExpect(jsonPath("$.items[1].label").value("解读回测"))
+                .andExpect(jsonPath("$.items[2].id").value("paper_status"))
+                .andExpect(jsonPath("$.items[2].label").value("模拟盘建议"));
     }
 
     @Test
