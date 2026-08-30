@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
-import { addGroupItem, getDefaultGroup } from '../../watchlists/api';
+import { addGroupItem, fetchGroupItems, getDefaultGroup, removeGroupItem } from '../../watchlists/api';
 import { fetchCandles, fetchIndicators, fetchInstrument, syncCrypto } from '../api';
 import { CandleChart } from '../components/CandleChart';
 import {
@@ -221,15 +221,38 @@ export function MarketAnalysisPage() {
     };
   }, [instrumentId, interval]);
 
-  async function onStar() {
+  async function onToggleStar() {
     try {
       const group = await getDefaultGroup();
-      await addGroupItem(group.groupId, instrumentId);
-      setStarred(true);
+      if (starred) {
+        await removeGroupItem(group.groupId, instrumentId);
+        setStarred(false);
+      } else {
+        await addGroupItem(group.groupId, instrumentId);
+        setStarred(true);
+      }
     } catch (err) {
       if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
     }
   }
+
+  useEffect(() => {
+    let cancelled = false;
+    setStarred(false);
+    void (async () => {
+      try {
+        const group = await getDefaultGroup();
+        const itemsInGroup = await fetchGroupItems(group.groupId);
+        if (cancelled) return;
+        setStarred(itemsInGroup.some((i) => i.instrumentId === instrumentId));
+      } catch {
+        if (!cancelled) setStarred(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [instrumentId]);
 
   async function onSync() {
     if (!instrument || assetClass !== 'CRYPTO') return;
@@ -296,10 +319,9 @@ export function MarketAnalysisPage() {
               type="button"
               aria-pressed={starred}
               style={{ width: 'auto', padding: '0 16px' }}
-              onClick={() => void onStar()}
-              disabled={starred}
+              onClick={() => void onToggleStar()}
             >
-              {starred ? '已自选' : '加自选'}
+              {starred ? '已自选 · 点按取消' : '加自选'}
             </button>
             {assetClass === 'CRYPTO' ? (
               <button

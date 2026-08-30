@@ -2,7 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
-import { addGroupItem, getDefaultGroup } from '../../watchlists/api';
+import {
+  addGroupItem,
+  fetchGroupItems,
+  getDefaultGroup,
+  removeGroupItem,
+} from '../../watchlists/api';
 import { fetchCategories, fetchInstruments } from '../api';
 import {
   analysisPath,
@@ -85,18 +90,45 @@ export function MarketOverviewPage() {
     void load();
   }, [load]);
 
-  async function onStar(instrumentId: string) {
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const group = await getDefaultGroup();
+        const itemsInGroup = await fetchGroupItems(group.groupId);
+        if (cancelled) return;
+        setStarred(new Set(itemsInGroup.map((i) => i.instrumentId)));
+      } catch {
+        if (!cancelled) setStarred(new Set());
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [marketId]);
+
+  async function onToggleStar(instrumentId: string) {
     setStarring(instrumentId);
     setError(null);
+    const wasStarred = starred.has(instrumentId);
     try {
       const group = await getDefaultGroup();
-      await addGroupItem(group.groupId, instrumentId);
-      setStarred((prev) => new Set(prev).add(instrumentId));
+      if (wasStarred) {
+        await removeGroupItem(group.groupId, instrumentId);
+        setStarred((prev) => {
+          const next = new Set(prev);
+          next.delete(instrumentId);
+          return next;
+        });
+      } else {
+        await addGroupItem(group.groupId, instrumentId);
+        setStarred((prev) => new Set(prev).add(instrumentId));
+      }
     } catch (err) {
       if (err instanceof ApiError) {
         setError(`${err.code}: ${err.message}`);
       } else {
-        setError('加入自选失败');
+        setError(wasStarred ? '取消自选失败' : '加入自选失败');
       }
     } finally {
       setStarring(null);
@@ -193,7 +225,8 @@ export function MarketOverviewPage() {
                   {items.length === 0 && !loading ? (
                     <tr>
                       <td colSpan={7}>
-                        <span className="muted">暂无标的。可在账户页导入 CSV 或同步加密行情。</span>
+                        <span className="muted">暂无标的。</span>{' '}
+                        <Link to="/account">去账户导入 CSV / 同步</Link>
                       </td>
                     </tr>
                   ) : null}
@@ -206,10 +239,10 @@ export function MarketOverviewPage() {
                           <button
                             type="button"
                             className={`star-btn${isStarred ? ' is-active' : ''}`}
-                            aria-label="加入默认自选"
+                            aria-label={isStarred ? '取消自选' : '加入默认自选'}
                             aria-pressed={isStarred}
-                            disabled={starring === row.instrumentId || isStarred}
-                            onClick={() => void onStar(row.instrumentId)}
+                            disabled={starring === row.instrumentId}
+                            onClick={() => void onToggleStar(row.instrumentId)}
                           >
                             ★
                           </button>

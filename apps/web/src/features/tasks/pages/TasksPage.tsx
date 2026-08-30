@@ -151,7 +151,10 @@ export function TasksPage() {
             <div className="strategy-list">
               {!loading && tasks.length === 0 && (
                 <p className="small muted" style={{ padding: 12 }}>
-                  暂无任务。可在策略「回测」Tab 或账户页发起。
+                  暂无任务。{' '}
+                  <Link to="/strategies">去策略回测</Link>
+                  {' · '}
+                  <Link to="/account">账户重算指标</Link>
                 </p>
               )}
               {tasks.map((t) => (
@@ -202,7 +205,10 @@ export function TasksPage() {
                       </button>
                     ) : null}
                     {selected.job.strategyPublicId ? (
-                      <Link className="btn btn-sm" to="/strategies">
+                      <Link
+                        className="btn btn-sm"
+                        to={`/strategies?id=${encodeURIComponent(selected.job.strategyPublicId)}`}
+                      >
                         打开策略工作区
                       </Link>
                     ) : null}

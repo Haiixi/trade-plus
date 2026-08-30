@@ -203,6 +203,12 @@ def process_live_order(conn: Any, order: dict[str, Any]) -> None:
             conn.commit()
             logger.info("order %s REJECTED: LIVE_TRADING_DISABLED", order_id)
             return
+        parts = instrument_id.split(":")
+        if len(parts) != 3 or parts[1].upper() != "SPOT":
+            db.reject_order(conn, order_id, "LIVE_SPOT_ONLY")
+            conn.commit()
+            logger.info("order %s REJECTED: LIVE_SPOT_ONLY instrument=%s", order_id, instrument_id)
+            return
         if connection_id is None:
             db.reject_order(conn, order_id, "missing connection_id")
             conn.commit()

@@ -528,7 +528,7 @@ export function StrategiesPage() {
                       ['code', '代码'],
                       ['signals', '信号'],
                       ['backtest', '回测'],
-                      ['screening', '选股'],
+                      ['screening', '选标的'],
                     ] as const
                   ).map(([key, label]) => (
                     <button
@@ -694,7 +694,13 @@ export function StrategiesPage() {
                   <div className="tab-panel is-active">
                     {loadingSignals && <p className="muted">加载信号…</p>}
                     {!loadingSignals && signals.length === 0 && (
-                      <p className="muted">暂无信号。ACTIVE 策略在 runner 收到 K 线后会写入。</p>
+                      <p className="muted">
+                        暂无信号。请确认策略 ACTIVE、已挂模拟盘订阅，且{' '}
+                        <code className="mono">strategy_runner</code> 在跑。{' '}
+                        <Link to="/paper">去模拟盘订阅</Link>
+                        {' · '}
+                        <Link to="/tasks">看任务中心</Link>
+                      </p>
                     )}
                     {signals.length > 0 && (
                       <div className="table-wrap">

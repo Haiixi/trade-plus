@@ -120,7 +120,7 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
         </div>
         <div className="topbar-actions">
           <Link
-            className="icon-btn task-dot desktop-only-action"
+            className="icon-btn task-dot"
             to="/tasks"
             aria-label="任务中心"
             title="任务中心"
@@ -169,8 +169,9 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
           [
             { ...navItems.find((i) => i.key === 'market')!, short: '行情' },
             { ...navItems.find((i) => i.key === 'watchlists')!, short: '自选' },
+            { ...navItems.find((i) => i.key === 'strategy')!, short: '策略' },
+            { ...navItems.find((i) => i.key === 'agent')!, short: 'AI' },
             { ...navItems.find((i) => i.key === 'paper')!, short: '模拟' },
-            { ...navItems.find((i) => i.key === 'tasks')!, short: '任务' },
             { ...navItems.find((i) => i.key === 'account')!, short: '账户' },
           ] as (NavItem & { short: string })[]
         ).map((item) => (

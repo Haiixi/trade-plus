@@ -13,3 +13,64 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  # Optional closed-loop workers: docker compose --profile workers up -d
+  strategy-runner:
+    profiles: ["workers"]
+    build:
+      context: ./runtime/python
+    container_name: tradepulse-strategy-runner
+    command: ["python", "-m", "tradepulse_runtime.strategy_runner.main"]
+    environment:
+      PG_DSN: postgresql://tradepulse:tradepulse@postgres:5432/tradepulse
+      RUNNER_ID: compose-strategy-runner
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  backtest-worker:
+    profiles: ["workers"]
+    build:
+      context: ./runtime/python
+    container_name: tradepulse-backtest
+    command: ["python", "-m", "tradepulse_runtime.backtest.main"]
+    environment:
+      PG_DSN: postgresql://tradepulse:tradepulse@postgres:5432/tradepulse
+      RUNNER_ID: compose-backtest
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  execution-engine:
+    profiles: ["workers"]
+    build:
+      context: ./runtime/python
+    container_name: tradepulse-execution
+    command: ["python", "-m", "tradepulse_runtime.execution_engine.main"]
+    environment:
+      PG_DSN: postgresql://tradepulse:tradepulse@postgres:5432/tradepulse
+      RUNNER_ID: compose-execution
+      TRADEPULSE_LIVE_TRADING: ${TRADEPULSE_LIVE_TRADING:-0}
+      TRADEPULSE_ALLOW_MAINNET: ${TRADEPULSE_ALLOW_MAINNET:-0}
+      TRADEPULSE_SECRETS_AES_KEY: ${TRADEPULSE_SECRETS_AES_KEY:-tradepulse-dev-aes-key-32bytes!!}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  fusion-engine:
+    profiles: ["workers"]
+    build:
+      context: ./runtime/python
+    container_name: tradepulse-fusion
+    command: ["python", "-m", "tradepulse_runtime.fusion_engine.main"]
+    environment:
+      PG_DSN: postgresql://tradepulse:tradepulse@postgres:5432/tradepulse
+      RUNNER_ID: compose-fusion
+      FUSION_POLL_SEC: "5"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped

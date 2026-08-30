@@ -53,20 +53,20 @@ def allow_mainnet() -> bool:
 def parse_binance_spot_symbol(instrument_id: str) -> str:
     parts = str(instrument_id).split(":")
     if len(parts) != 3 or parts[0].upper() != "BINANCE" or parts[1].upper() != "SPOT":
-        raise LiveBrokerError(f"unsupported instrument_id: {instrument_id}")
+        raise LiveBrokerError("LIVE_SPOT_ONLY")
     symbol = parts[2].replace("-", "").strip().upper()
     if not symbol:
-        raise LiveBrokerError(f"unsupported instrument_id: {instrument_id}")
+        raise LiveBrokerError("LIVE_SPOT_ONLY")
     return symbol
 
 
 def parse_okx_spot_symbol(instrument_id: str) -> str:
     parts = str(instrument_id).split(":")
     if len(parts) != 3 or parts[0].upper() != "OKX" or parts[1].upper() != "SPOT":
-        raise LiveBrokerError("UNSUPPORTED_INSTRUMENT")
+        raise LiveBrokerError("LIVE_SPOT_ONLY")
     inst_id = parts[2].strip().upper()
     if not inst_id or "-" not in inst_id:
-        raise LiveBrokerError("UNSUPPORTED_INSTRUMENT")
+        raise LiveBrokerError("LIVE_SPOT_ONLY")
     return inst_id
 
 

@@ -54,7 +54,7 @@ tradepulse:
   secrets:
     aes-key: "${TRADEPULSE_SECRETS_AES_KEY:tradepulse-dev-aes-key-32bytes!!}"
   exchange:
-    live-verify: false
+    live-verify: true
     allow-mainnet: false
     okx:
       base-url: https://www.okx.com

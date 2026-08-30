@@ -325,7 +325,7 @@ export function AgentPage() {
             {!llmReady ? (
               <p className="small agent-llm-hint">
                 未配置 LLM，对话不可用。{' '}
-                <Link to="/account#agent-llm">去账户配置</Link>
+                <Link to="/account#agent-llm">一键去账户配置 Agent LLM</Link>
               </p>
             ) : null}
 

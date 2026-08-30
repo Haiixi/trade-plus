@@ -27,6 +27,8 @@ import com.tradepulse.book.dto.request.UpdateBookRequest;
 import com.tradepulse.book.dto.response.BookDetailResponse;
 import com.tradepulse.book.dto.response.BookListResponse;
 import com.tradepulse.book.dto.response.BookMemberResponse;
+import com.tradepulse.book.dto.response.BookSignalListResponse;
+import com.tradepulse.book.dto.response.BookSignalResponse;
 import com.tradepulse.book.repo.BookMemberRepository;
 import com.tradepulse.book.repo.BookRepository;
 import com.tradepulse.exchange.domain.Connection;
@@ -36,11 +38,14 @@ import com.tradepulse.marketdata.support.MoneyFormats;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.strategy.domain.Strategy;
+import com.tradepulse.strategy.repo.SignalRepository;
 import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
 import lombok.RequiredArgsConstructor;
+
+import org.springframework.data.domain.PageRequest;
 
 @Service
 @RequiredArgsConstructor
@@ -60,6 +65,7 @@ public class StrategyBookService {
     private final StrategyRepository strategyRepository;
     private final AccountRepository accountRepository;
     private final ConnectionRepository connectionRepository;
+    private final SignalRepository signalRepository;
 
     @Value("${tradepulse.exchange.allow-mainnet:false}")
     private boolean allowMainnet;
@@ -112,6 +118,23 @@ public class StrategyBookService {
     public BookDetailResponse get(AuthUserPrincipal principal, String publicId) {
         Book book = requireAccessible(principal, publicId);
         return toDetail(book, loadResolvedMembers(book.getId()));
+    }
+
+    @Transactional(readOnly = true)
+    public BookSignalListResponse listSignals(
+            AuthUserPrincipal principal, String publicId, Integer limit) {
+        Book book = requireAccessible(principal, publicId);
+        int pageSize = 50;
+        if (limit != null && limit > 0) {
+            pageSize = Math.min(limit, 200);
+        }
+        List<BookSignalResponse> items =
+                signalRepository
+                        .findByBookIdOrderByBarTimeDesc(book.getId(), PageRequest.of(0, pageSize))
+                        .stream()
+                        .map(BookSignalResponse::from)
+                        .toList();
+        return new BookSignalListResponse(items);
     }
 
     @Transactional

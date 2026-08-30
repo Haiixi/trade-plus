@@ -251,7 +251,8 @@ export function WatchlistsPage() {
                   {filtered.length === 0 && !loading ? (
                     <tr>
                       <td colSpan={5}>
-                        <span className="muted">本组暂无标的，去行情页星标添加。</span>
+                        <span className="muted">本组暂无标的，</span>
+                        <Link to="/markets/cn-stock">去行情星标添加</Link>
                       </td>
                     </tr>
                   ) : null}

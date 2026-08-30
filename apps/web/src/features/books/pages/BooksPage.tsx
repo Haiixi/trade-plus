@@ -7,8 +7,9 @@ import { fetchConnections } from '../../exchange/api';
 import type { Connection } from '../../exchange/types';
 import { fetchAccounts } from '../../paper/api';
 import type { AccountSummary } from '../../paper/types';
-import { createBook, deleteBook, fetchBooks, replaceBookMembers, updateBook } from '../api';
+import { createBook, deleteBook, fetchBookSignals, fetchBooks, replaceBookMembers, updateBook } from '../api';
 import type { AssetClass, BookDetail, ExecutionMode, FusionPolicy } from '../types';
+import type { BookSignal } from '../api';
 
 const POLICIES: { value: FusionPolicy; label: string }[] = [
   { value: 'PRIORITY', label: 'PRIORITY（优先级）' },
@@ -34,6 +35,9 @@ export function BooksPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editSelected, setEditSelected] = useState<string[]>([]);
+  const [signalsBookId, setSignalsBookId] = useState<string | null>(null);
+  const [signals, setSignals] = useState<BookSignal[]>([]);
+  const [signalsLoading, setSignalsLoading] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -131,6 +135,21 @@ export function BooksPage() {
   function startEdit(book: BookDetail) {
     setEditingId(book.publicId);
     setEditSelected(book.members.map((m) => m.strategyPublicId));
+  }
+
+  async function onShowSignals(publicId: string) {
+    setSignalsBookId(publicId);
+    setSignalsLoading(true);
+    setError(null);
+    try {
+      setSignals(await fetchBookSignals(publicId));
+    } catch (err) {
+      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      else setError('加载融合信号失败');
+      setSignals([]);
+    } finally {
+      setSignalsLoading(false);
+    }
   }
 
   async function onPatchExecution(
@@ -325,6 +344,14 @@ export function BooksPage() {
                             <button
                               className="btn btn-sm"
                               type="button"
+                              onClick={() => void onShowSignals(book.publicId)}
+                              disabled={pending}
+                            >
+                              信号
+                            </button>
+                            <button
+                              className="btn btn-sm"
+                              type="button"
                               onClick={() => startEdit(book)}
                               disabled={pending}
                             >
@@ -348,6 +375,60 @@ export function BooksPage() {
             )}
           </div>
         </section>
+
+        {signalsBookId ? (
+          <section className="panel" style={{ marginTop: 16 }}>
+            <div className="panel-head">
+              <h2 className="panel-title">
+                融合信号 ·{' '}
+                {books.find((b) => b.publicId === signalsBookId)?.name ?? signalsBookId.slice(0, 8)}
+              </h2>
+              <button className="btn btn-sm" type="button" onClick={() => setSignalsBookId(null)}>
+                关闭
+              </button>
+            </div>
+            <div className="panel-body">
+              {signalsLoading ? (
+                <p className="muted">加载中…</p>
+              ) : signals.length === 0 ? (
+                <p className="muted">
+                  暂无融合信号。请确认 fusion_engine 在跑，且成员策略已有信号。
+                </p>
+              ) : (
+                <div className="table-wrap">
+                  <table className="data-table responsive-cards">
+                    <thead>
+                      <tr>
+                        <th>时间</th>
+                        <th>标的</th>
+                        <th>方向</th>
+                        <th>周期</th>
+                        <th>强度</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {signals.map((s) => (
+                        <tr key={`${s.barTime}-${s.instrumentId}-${s.side}`}>
+                          <td className="mono small" data-label="时间">
+                            {new Date(s.barTime).toLocaleString()}
+                          </td>
+                          <td className="mono small" data-label="标的">
+                            {s.instrumentId}
+                          </td>
+                          <td data-label="方向">{s.side}</td>
+                          <td data-label="周期">{s.interval}</td>
+                          <td className="mono" data-label="强度">
+                            {s.strength ?? '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </section>
+        ) : null}
       </div>
 
       {showCreate ? (

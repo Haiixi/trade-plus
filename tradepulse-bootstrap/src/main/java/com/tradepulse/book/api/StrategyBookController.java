@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
@@ -19,6 +20,7 @@ import com.tradepulse.book.dto.request.ReplaceMembersRequest;
 import com.tradepulse.book.dto.request.UpdateBookRequest;
 import com.tradepulse.book.dto.response.BookDetailResponse;
 import com.tradepulse.book.dto.response.BookListResponse;
+import com.tradepulse.book.dto.response.BookSignalListResponse;
 import com.tradepulse.book.service.StrategyBookService;
 
 import jakarta.validation.Valid;
@@ -49,6 +51,14 @@ public class StrategyBookController {
     public ResponseEntity<BookDetailResponse> get(
             @AuthenticationPrincipal AuthUserPrincipal principal, @PathVariable String publicId) {
         return ResponseEntity.ok(strategyBookService.get(principal, publicId));
+    }
+
+    @GetMapping("/{publicId}/signals")
+    public ResponseEntity<BookSignalListResponse> listSignals(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String publicId,
+            @RequestParam(required = false) Integer limit) {
+        return ResponseEntity.ok(strategyBookService.listSignals(principal, publicId, limit));
     }
 
     @PatchMapping("/{publicId}")

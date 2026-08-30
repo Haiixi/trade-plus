@@ -1,0 +1,17 @@
+[Unit]
+Description=TradePulse strategy_runner
+After=network-online.target postgresql.service tradepulse-bootstrap.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/workspace/projects/trade-pulse/runtime/python
+EnvironmentFile=-/etc/tradepulse/tradepulse.env
+Environment=PYTHONUNBUFFERED=1
+Environment=RUNNER_ID=systemd-strategy-runner
+ExecStart=/usr/bin/python3 -m tradepulse_runtime.strategy_runner.main
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

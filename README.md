@@ -125,6 +125,10 @@ Health：
 | execution_engine | `python -m tradepulse_runtime.execution_engine.main` |
 | fusion_engine | `python -m tradepulse_runtime.fusion_engine.main`（`FUSION_POLL_SEC` 默认 5；`FUSION_WEIGHT_THRESHOLD` 默认 0） |
 
+**Compose 一键（本地）：** `docker compose --profile workers up -d`（见根目录 `docker-compose.yml`）。
+
+**现网 systemd 模板：** `deploy/tradepulse-strategy-runner.service`、`tradepulse-backtest.service`、`tradepulse-execution-engine.service`、`tradepulse-fusion-engine.service`（需 `PG_DSN` 等写入 `/etc/tradepulse/tradepulse.env`）。
+
 **DSN 角色：** `runtime_sandbox`（runner）、`runtime_backtest`（回测）、`runtime_executor`（模拟盘 engine）。角色 SQL 见 `tradepulse-bootstrap/scripts/create_runtime_*_role.sql`；**未建角色时**可用 app DSN（`tradepulse:tradepulse@…`）冒烟，隔离权限断言会 SKIPPED。
 
 **升级后（P3.6+）：** 若 `runtime_executor` 角色**已存在**，Flyway 应用 V11 后请**重新执行** [`create_runtime_executor_role.sql`](tradepulse-bootstrap/scripts/create_runtime_executor_role.sql)（`psql … -v executor_password='…' -f …`），为既有角色补齐 GRANT（`signals` / `strategies` SELECT、`orders` INSERT 等）。`GRANT` 语句幂等，可安全重复执行。
@@ -137,7 +141,7 @@ cd apps/web && npm install && npm run dev
 
 浏览器打开 `http://localhost:5173`。默认 `VITE_API_BASE_URL=http://localhost:8080`（见 `apps/web/.env.development`）。
 
-手机 / 窄屏：≤820px 使用底栏（行情/自选/模拟/任务/账户）+ 汉堡抽屉（含策略、组合、AI）；市场切换保留在顶栏。详见 [手机壳层设计](docs/superpowers/specs/2026-08-15-web-mobile-shell-design.md)。
+手机 / 窄屏：≤820px 使用底栏（行情/自选/策略/AI/模拟/账户）+ 顶栏任务入口 + 汉堡抽屉（含策略组合等）；市场切换保留在顶栏。详见 [手机壳层设计](docs/superpowers/specs/2026-08-15-web-mobile-shell-design.md)。
 
 首期以浏览器验收。Capacitor 配置已占位；原生壳后续：`npm run build && npx cap add ios|android`。
 

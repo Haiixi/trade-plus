@@ -753,27 +753,33 @@ export function PaperPage() {
                           </select>
                         </div>
                         {orderForm.mode === 'LIVE' ? (
-                          <div className="field">
-                            <label htmlFor="paper-connection">交易所连接</label>
-                            <select
-                              id="paper-connection"
-                              className="select"
-                              value={orderForm.connectionPublicId}
-                              onChange={(e) =>
-                                setOrderForm((f) => ({
-                                  ...f,
-                                  connectionPublicId: e.target.value,
-                                }))
-                              }
-                            >
-                              <option value="">选择 ACTIVE 连接</option>
-                              {activeConnections.map((c) => (
-                                <option key={c.publicId} value={c.publicId}>
-                                  {(c.label || c.venue) + ` · ${c.network}`}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
+                          <>
+                            <p className="small muted" style={{ margin: '0 0 8px' }}>
+                              LIVE 仅支持加密 <strong>SPOT 市价</strong>（BINANCE/OKX:SPOT:…）；合约
+                              SWAP / LIMIT / A 股实盘未开放。无独立风控表，下单前请自控仓位。
+                            </p>
+                            <div className="field">
+                              <label htmlFor="paper-connection">交易所连接</label>
+                              <select
+                                id="paper-connection"
+                                className="select"
+                                value={orderForm.connectionPublicId}
+                                onChange={(e) =>
+                                  setOrderForm((f) => ({
+                                    ...f,
+                                    connectionPublicId: e.target.value,
+                                  }))
+                                }
+                              >
+                                <option value="">选择 ACTIVE 连接</option>
+                                {activeConnections.map((c) => (
+                                  <option key={c.publicId} value={c.publicId}>
+                                    {(c.label || c.venue) + ` · ${c.network}`}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </>
                         ) : null}
                       </>
                     ) : null}

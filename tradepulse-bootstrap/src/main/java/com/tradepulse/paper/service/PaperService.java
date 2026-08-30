@@ -223,6 +223,7 @@ public class PaperService {
         }
         Connection liveConnection = null;
         if (MODE_LIVE.equals(mode)) {
+            requireLiveSpotInstrument(instrument.getInstrumentId());
             liveConnection = requireLiveConnection(principal, account, request.connectionPublicId());
         }
 
@@ -383,6 +384,23 @@ public class PaperService {
                 order.getUpdatedAt(),
                 order.getVenueOrderId(),
                 connectionPublicId);
+    }
+
+    /** LIVE broker is spot MARKET only (BINANCE:SPOT:… / OKX:SPOT:…). */
+    static void requireLiveSpotInstrument(String instrumentId) {
+        if (instrumentId == null || instrumentId.isBlank()) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "LIVE_SPOT_ONLY");
+        }
+        String[] parts = instrumentId.trim().split(":");
+        if (parts.length != 3 || !"SPOT".equalsIgnoreCase(parts[1])) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "LIVE_SPOT_ONLY: instrument must be VENUE:SPOT:SYMBOL");
+        }
     }
 
     private Connection requireLiveConnection(
