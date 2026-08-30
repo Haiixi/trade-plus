@@ -64,7 +64,7 @@ public class AgentSettingsService {
                                                 userId, false, null, null, DEFAULT_MODEL, DEFAULT_PATH, Instant.now()));
 
         String baseUrl = resolveBaseUrl(body.baseUrl(), settings.getBaseUrl());
-        String model = resolveOptional(body.model(), settings.getModel(), DEFAULT_MODEL, 128, "model");
+        String model = resolveModelField(body.model(), settings.getModel(), baseUrl);
         String path = resolveOptional(body.path(), settings.getPath(), DEFAULT_PATH, 256, "path");
         if (baseUrl != null && baseUrl.length() > 512) {
             throw validation("baseUrl must be <= 512 characters");
@@ -115,11 +115,12 @@ public class AgentSettingsService {
         if (isBlank(apiKey)) {
             return Optional.empty();
         }
+        String baseUrl = settings.getBaseUrl().trim();
         return Optional.of(
                 new LlmEndpoint(
-                        settings.getBaseUrl().trim(),
+                        baseUrl,
                         apiKey,
-                        blankToDefault(settings.getModel(), DEFAULT_MODEL),
+                        AgentLlmClient.resolveModel(baseUrl, settings.getModel()),
                         blankToDefault(settings.getPath(), DEFAULT_PATH),
                         resolveTimeout()));
     }
@@ -141,10 +142,11 @@ public class AgentSettingsService {
     }
 
     private AgentSettingsResponse toResponse(UserAgentSettings settings) {
+        String baseUrl = settings.getBaseUrl() == null ? "" : settings.getBaseUrl();
         return new AgentSettingsResponse(
                 settings.isEnabled(),
-                settings.getBaseUrl() == null ? "" : settings.getBaseUrl(),
-                blankToDefault(settings.getModel(), DEFAULT_MODEL),
+                baseUrl,
+                AgentLlmClient.resolveModel(baseUrl, settings.getModel()),
                 blankToDefault(settings.getPath(), DEFAULT_PATH),
                 !isBlank(settings.getApiKeyEnc()));
     }
@@ -158,6 +160,23 @@ public class AgentSettingsService {
             return trimToNull(existing);
         }
         return trimToNull(incoming);
+    }
+
+    /** Preserve non-blank saved/incoming model; blank → provider default for baseUrl. */
+    private static String resolveModelField(String incoming, String existing, String baseUrl) {
+        String candidate;
+        if (incoming == null) {
+            candidate = existing;
+        } else if (incoming.isBlank()) {
+            candidate = null;
+        } else {
+            candidate = incoming.trim();
+        }
+        String model = AgentLlmClient.resolveModel(baseUrl, candidate);
+        if (model.length() > 128) {
+            throw validation("model must be <= 128 characters");
+        }
+        return model;
     }
 
     private static String resolveOptional(

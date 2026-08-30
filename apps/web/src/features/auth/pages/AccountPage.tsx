@@ -391,6 +391,9 @@ export function AccountPage() {
           <h2 style={{ margin: '0 0 8px' }}>Agent LLM</h2>
           <p className="small muted">
             仅当前账号生效。未启用或缺 baseUrl / API Key 时，AI 工作台走关键词路由。密钥加密落库，响应永不回显。
+            DeepSeek：baseUrl <code>https://api.deepseek.com</code>，model 填你要用的（如{' '}
+            <code>deepseek-v4-flash</code> / <code>deepseek-chat</code>），path{' '}
+            <code>/v1/chat/completions</code>；勿留空成默认 gpt-4o-mini。
           </p>
           {agentLlmMsg ? <p className="small">{agentLlmMsg}</p> : null}
           <form className="login-fields" style={{ marginTop: 16 }} onSubmit={onSaveAgentLlm}>
@@ -409,7 +412,7 @@ export function AccountPage() {
                 id="agent-llm-base-url"
                 value={agentLlmForm.baseUrl}
                 onChange={(e) => setAgentLlmForm((f) => ({ ...f, baseUrl: e.target.value }))}
-                placeholder="https://api.openai.com"
+                placeholder="https://api.deepseek.com 或 https://api.openai.com"
                 maxLength={512}
               />
             </div>
@@ -432,6 +435,7 @@ export function AccountPage() {
                 id="agent-llm-model"
                 value={agentLlmForm.model}
                 onChange={(e) => setAgentLlmForm((f) => ({ ...f, model: e.target.value }))}
+                placeholder="deepseek-v4-flash / deepseek-chat / gpt-4o-mini"
                 maxLength={128}
               />
             </div>

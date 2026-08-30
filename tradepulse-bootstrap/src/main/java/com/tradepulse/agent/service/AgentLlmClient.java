@@ -61,7 +61,7 @@ public class AgentLlmClient {
                     .retrieve()
                     .body(String.class);
         } catch (RestClientResponseException ex) {
-            throw upstream(HttpStatus.BAD_GATEWAY, "LLM request failed");
+            throw upstream(HttpStatus.BAD_GATEWAY, summarizeUpstream(ex));
         } catch (RestClientException ex) {
             throw upstream(HttpStatus.SERVICE_UNAVAILABLE, "LLM request timed out");
         } catch (ApiException ex) {
@@ -188,6 +188,57 @@ public class AgentLlmClient {
         return new ApiException(ErrorCode.UPSTREAM_ERROR, status, message);
     }
 
+    /** Prefer a short upstream message so misconfigured model/path is actionable. */
+    private static String summarizeUpstream(RestClientResponseException ex) {
+        String body = ex.getResponseBodyAsString();
+        String detail = extractUpstreamMessage(body);
+        if (detail != null && !detail.isBlank()) {
+            return "LLM request failed: " + redactSecrets(truncate(detail, 280));
+        }
+        int code = ex.getStatusCode().value();
+        return "LLM request failed (HTTP " + code + ")";
+    }
+
+    private static String redactSecrets(String value) {
+        if (value == null) {
+            return null;
+        }
+        String redacted =
+                value.replaceAll("(?i)(\"(?:api[_-]?key|authorization)\"\\s*:\\s*\")([^\"]+)(\")", "$1***$3");
+        return redacted.replaceAll("(?i)\\bsk-[A-Za-z0-9_-]{8,}", "sk-***");
+    }
+
+    private static String extractUpstreamMessage(String body) {
+        if (body == null || body.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode root = MAPPER.readTree(body);
+            JsonNode error = root.path("error");
+            if (error.isObject()) {
+                String message = textOrNull(error.path("message"));
+                if (message != null) {
+                    return message;
+                }
+            }
+            String message = textOrNull(root.path("message"));
+            if (message != null) {
+                return message;
+            }
+        } catch (RuntimeException ignored) {
+            // fall through
+        }
+        String trimmed = body.trim().replaceAll("\\s+", " ");
+        return truncate(trimmed, 280);
+    }
+
+    private static String truncate(String value, int max) {
+        if (value == null) {
+            return null;
+        }
+        return value.length() <= max ? value : value.substring(0, max) + "…";
+    }
+
     private static String trimSlash(String raw) {
         if (raw == null || raw.isBlank()) {
             return "";
@@ -202,11 +253,23 @@ public class AgentLlmClient {
         return path.startsWith("/") ? path : "/" + path;
     }
 
+    /**
+     * Use the caller's model when non-blank. Only fill a provider default when model is
+     * null/blank — never overwrite a user-saved id (e.g. deepseek-v4-flash).
+     */
+    public static String resolveModel(String baseUrl, String model) {
+        if (model != null && !model.isBlank()) {
+            return model.trim();
+        }
+        if (baseUrl != null && baseUrl.toLowerCase().contains("deepseek.com")) {
+            return "deepseek-v4-flash";
+        }
+        return "gpt-4o-mini";
+    }
+
     public record LlmEndpoint(String baseUrl, String apiKey, String model, String path, Duration timeout) {
         public LlmEndpoint {
-            if (model == null || model.isBlank()) {
-                model = "gpt-4o-mini";
-            }
+            model = resolveModel(baseUrl, model);
             if (path == null || path.isBlank()) {
                 path = "/v1/chat/completions";
             }
