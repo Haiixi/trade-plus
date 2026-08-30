@@ -92,8 +92,22 @@ public class AgentChatService {
         return message == null || message.content() == null ? "" : message.content();
     }
 
-    /** Max tool rounds per chat turn (each round = LLM call that returns tool_calls). */
-    static final int MAX_TOOL_ROUNDS = 5;
+    /**
+     * Absolute safety valve on LLM HTTP calls per user turn. The loop stops when the model
+     * produces a finished answer (not when a tool-round quota is hit).
+     */
+    static final int MAX_LLM_CALLS = 24;
+
+    static final String CONTINUE_NUDGE =
+            "你还没有给出最终结论。请继续调用需要的工具；"
+                    + "完成后必须用中文明确写出：1) 推荐策略（名称/publicId）及与短线/本金的匹配理由；"
+                    + "2) 3–5 个目标股票（代码+简称）及理由。禁止只说「让我再查/接下来…」。";
+
+    static final String FINAL_NUDGE =
+            "请停止继续查工具。仅基于对话中已有工具结果，用中文给出最终答复，必须包含："
+                    + "【策略】推荐哪一个（或明确说现有策略都不合适及原因）；"
+                    + "【标的】3–5 个具体股票代码与简称及短线适配理由。"
+                    + "不要再写计划或 DSML/工具标签。";
 
     private ChatCompletionResponse completeWithLlm(
             AuthUserPrincipal principal, String userText, LlmEndpoint endpoint) {
@@ -103,41 +117,129 @@ public class AgentChatService {
         messages.add(LlmMessage.user(userText));
 
         List<InvokedTool> invoked = new ArrayList<>();
-        LlmCompletion last = null;
+        int llmCalls = 0;
+        int incompleteStreak = 0;
 
-        for (int round = 0; round < MAX_TOOL_ROUNDS; round++) {
-            LlmCompletion completion = agentLlmClient.completeWithTools(endpoint, messages, tools);
-            last = completion;
+        while (llmCalls < MAX_LLM_CALLS) {
+            llmCalls++;
+            // Keep tools available until we have a finished answer; only strip tools after
+            // repeated incomplete text so the model is forced to conclude.
+            boolean allowTools = incompleteStreak < 3;
+            LlmCompletion completion =
+                    agentLlmClient.completeWithTools(
+                            endpoint, messages, allowTools ? tools : List.of());
             List<LlmToolCall> toolCalls = resolveToolCalls(completion);
-            if (toolCalls.isEmpty()) {
-                return completion(
-                        withProcess(summarizeProcess(invoked), userVisibleAnswer(completion.content(), invoked)));
+
+            if (!toolCalls.isEmpty() && allowTools) {
+                incompleteStreak = 0;
+                String assistantVisible = cleanAssistantText(completion.content());
+                messages.add(LlmMessage.assistant(assistantVisible, toolCalls));
+                for (LlmToolCall call : toolCalls) {
+                    InvokedTool result = invokeToolCall(principal, call);
+                    invoked.add(result);
+                    messages.add(LlmMessage.tool(call.id(), result.json()));
+                }
+                continue;
             }
 
-            String assistantVisible = cleanAssistantText(completion.content());
-            messages.add(LlmMessage.assistant(assistantVisible, toolCalls));
-            for (LlmToolCall call : toolCalls) {
-                InvokedTool result = invokeToolCall(principal, call);
-                invoked.add(result);
-                messages.add(LlmMessage.tool(call.id(), result.json()));
+            String visible = userVisibleAnswer(completion.content(), invoked);
+            if (!looksIncompleteAnswer(visible)) {
+                return completion(withProcess(summarizeProcess(invoked), visible));
+            }
+
+            incompleteStreak++;
+            messages.add(LlmMessage.assistant(visible, List.of()));
+            messages.add(LlmMessage.user(incompleteStreak >= 3 ? FINAL_NUDGE : CONTINUE_NUDGE));
+            if (incompleteStreak > 3) {
+                break;
             }
         }
 
-        // Force a final text-only pass after hitting the tool-round cap.
-        LlmCompletion finale = agentLlmClient.completeWithTools(endpoint, messages, List.of());
         String process = summarizeProcess(invoked);
-        if (finale.content() != null
-                && !finale.content().isBlank()
-                && !DeepseekDsmlSupport.looksLikeToolMarkup(cleanAssistantText(finale.content()))) {
-            return completion(withProcess(process, userVisibleAnswer(finale.content(), invoked)));
+        if (!invoked.isEmpty()) {
+            return completion(withProcess(process, synthesizeAdviceFallback(userText, invoked)));
         }
-        if (last != null
-                && last.content() != null
-                && !last.content().isBlank()
-                && !DeepseekDsmlSupport.looksLikeToolMarkup(cleanAssistantText(last.content()))) {
-            return completion(withProcess(process, userVisibleAnswer(last.content(), invoked)));
+        return completion(
+                withProcess(
+                        process, "（未能在合理步数内得到完整结论，请换一种问法或指定策略 publicId 后再试。）"));
+    }
+
+    /** Mid-plan narration without a real recommendation is not a finished answer. */
+    static boolean looksIncompleteAnswer(String text) {
+        if (text == null || text.isBlank()) {
+            return true;
         }
-        return completion(withProcess(process, fallbackFromTools(invoked)));
+        String t = text.trim();
+        boolean hasPlan =
+                containsAny(
+                        t,
+                        "让我",
+                        "接下来",
+                        "我将",
+                        "我先",
+                        "稍等",
+                        "正在获取",
+                        "获取这些",
+                        "确认它们",
+                        "再查",
+                        "继续调用",
+                        "先看一下",
+                        "我来查",
+                        "我去获取");
+        boolean hasConclusion =
+                containsAny(t, "推荐", "建议", "结论", "适合", "不适合")
+                        && (containsAny(t, "策略") || containsAny(t, "标的", "股票", "代码"));
+        // Only stall on explicit "I'll go fetch…" talk without a conclusion.
+        return hasPlan && !hasConclusion;
+    }
+
+    private static boolean containsAny(String text, String... parts) {
+        for (String p : parts) {
+            if (text.contains(p)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Last-resort structured summary when the model never concludes. */
+    static String synthesizeAdviceFallback(String userText, List<InvokedTool> invoked) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("（模型未给出完整结论，以下根据已调用工具结果整理）\n");
+        boolean sawStrategy = false;
+        boolean sawInstrument = false;
+        for (InvokedTool item : invoked) {
+            if (item.error() || item.result() == null) {
+                continue;
+            }
+            try {
+                if ("list_strategies".equals(item.name()) || "get_strategy".equals(item.name())) {
+                    if (!sawStrategy) {
+                        sb.append("\n【策略相关】\n");
+                        sawStrategy = true;
+                    }
+                    sb.append(formatResult(item.name(), item.result())).append('\n');
+                }
+                if ("list_instruments".equals(item.name())
+                        || "list_watchlist_items".equals(item.name())) {
+                    if (!sawInstrument) {
+                        sb.append("\n【标的相关】\n");
+                        sawInstrument = true;
+                    }
+                    sb.append(formatResult(item.name(), item.result())).append('\n');
+                }
+            } catch (RuntimeException ignored) {
+                sb.append(item.json()).append('\n');
+            }
+        }
+        if (!sawStrategy && !sawInstrument) {
+            return fallbackFromTools(invoked);
+        }
+        sb.append("\n请结合你的短线风格与本金，在账户页策略详情中继续筛选；需要我指定某一策略 publicId 可再问。");
+        if (userText != null && !userText.isBlank()) {
+            sb.append("\n（原问题：").append(userText.trim()).append("）");
+        }
+        return sb.toString().trim();
     }
 
     private static List<LlmToolCall> resolveToolCalls(LlmCompletion completion) {
