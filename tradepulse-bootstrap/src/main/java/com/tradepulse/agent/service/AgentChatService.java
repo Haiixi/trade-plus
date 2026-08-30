@@ -99,12 +99,13 @@ public class AgentChatService {
         LlmCompletion first =
                 agentLlmClient.completeWithTools(endpoint, messages, agentToolService.openaiToolDefinitions());
         if (!first.hasToolCalls()) {
-            return completion(first.content());
+            return completion(cleanAssistantText(first.content()));
         }
 
         List<InvokedTool> invoked = new ArrayList<>();
         List<LlmMessage> followUp = new ArrayList<>(messages);
-        followUp.add(LlmMessage.assistant(first.content(), first.toolCalls()));
+        String assistantVisible = cleanAssistantText(first.content());
+        followUp.add(LlmMessage.assistant(assistantVisible, first.toolCalls()));
         for (LlmToolCall call : first.toolCalls()) {
             InvokedTool result = invokeToolCall(principal, call);
             invoked.add(result);
@@ -112,10 +113,43 @@ public class AgentChatService {
         }
 
         LlmCompletion second = agentLlmClient.completeWithTools(endpoint, followUp, List.of());
+        String process = summarizeProcess(invoked);
         if (second.hasToolCalls() || second.content() == null || second.content().isBlank()) {
-            return completion(fallbackFromTools(invoked));
+            return completion(withProcess(process, fallbackFromTools(invoked)));
         }
-        return completion(second.content());
+        return completion(withProcess(process, cleanAssistantText(second.content())));
+    }
+
+    private static String cleanAssistantText(String content) {
+        if (content == null || content.isBlank()) {
+            return content;
+        }
+        if (content.contains("DSML") || content.contains("<think>")) {
+            return DeepseekDsmlSupport.stripMarkup(content).trim();
+        }
+        return content.trim();
+    }
+
+    private static String summarizeProcess(List<InvokedTool> invoked) {
+        if (invoked == null || invoked.isEmpty()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (InvokedTool item : invoked) {
+            sb.append(item.error() ? "失败 " : "完成 ")
+                    .append(item.name())
+                    .append('\n');
+        }
+        return sb.toString().trim();
+    }
+
+    /** Embed a compact process footer the UI can collapse; main answer stays first. */
+    private static String withProcess(String process, String answer) {
+        String body = answer == null ? "" : answer.trim();
+        if (process == null || process.isBlank()) {
+            return body;
+        }
+        return body + "\n\n<!--tp-process\n" + process + "\n-->";
     }
 
     private InvokedTool invokeToolCall(AuthUserPrincipal principal, LlmToolCall call) {

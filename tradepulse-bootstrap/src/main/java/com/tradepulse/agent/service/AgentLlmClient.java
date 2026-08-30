@@ -128,6 +128,15 @@ public class AgentLlmClient {
             }
             String content = textOrNull(message.path("content"));
             List<LlmToolCall> toolCalls = parseToolCalls(message.path("tool_calls"));
+            if (toolCalls.isEmpty() && content != null) {
+                DeepseekDsmlSupport.ParsedContent dsml = DeepseekDsmlSupport.parse(content);
+                if (dsml.hasToolCalls()) {
+                    toolCalls = dsml.toolCalls();
+                    content = dsml.visibleText();
+                } else if (content.contains("DSML") || content.contains("<think>")) {
+                    content = blankToNull(DeepseekDsmlSupport.stripMarkup(content));
+                }
+            }
             if ((content == null || content.isBlank()) && toolCalls.isEmpty()) {
                 throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid");
             }
@@ -137,6 +146,10 @@ public class AgentLlmClient {
         } catch (RuntimeException ex) {
             throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid");
         }
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
     private static List<LlmToolCall> parseToolCalls(JsonNode node) {

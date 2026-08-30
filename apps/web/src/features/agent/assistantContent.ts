@@ -1,0 +1,81 @@
+/** Split assistant text into visible answer + collapsible process (tools / DSML / think). */
+
+export type AssistantParts = {
+  answer: string;
+  process: string | null;
+  processLabel: string;
+};
+
+const PROCESS_MARKER = /<!--tp-process\n([\s\S]*?)\n-->/;
+const THINK = /<think>([\s\S]*?)<\/think>/gi;
+const DSML_TOKEN = '(?:｜|\\|)?DSML(?:｜|\\|)?';
+const DSML_BLOCK = new RegExp(
+  `<${DSML_TOKEN}tool_calls>[\\s\\S]*?<\\/${DSML_TOKEN}tool_calls>`,
+  'gi',
+);
+const DSML_INVOKE = new RegExp(`<${DSML_TOKEN}invoke\\s+name="([^"]+)"[\\s\\S]*?(?=<${DSML_TOKEN}invoke|$)`, 'gi');
+
+export function splitAssistantContent(raw: string): AssistantParts {
+  if (!raw) {
+    return { answer: '', process: null, processLabel: '过程' };
+  }
+
+  let processParts: string[] = [];
+  let text = raw;
+
+  const marker = text.match(PROCESS_MARKER);
+  if (marker) {
+    processParts.push(marker[1].trim());
+    text = text.replace(PROCESS_MARKER, '').trim();
+  }
+
+  const thinks: string[] = [];
+  text = text.replace(THINK, (_, body: string) => {
+    const t = body.trim();
+    if (t) thinks.push(t);
+    return '';
+  });
+  if (thinks.length) {
+    processParts.push(thinks.join('\n\n'));
+  }
+
+  const dsmlChunks: string[] = [];
+  text = text.replace(DSML_BLOCK, (m) => {
+    dsmlChunks.push(m.trim());
+    return '';
+  });
+  // leftover loose invokes
+  text = text.replace(DSML_INVOKE, (m) => {
+    dsmlChunks.push(m.trim());
+    return '';
+  });
+  if (dsmlChunks.length) {
+    processParts.push(dsmlChunks.join('\n\n'));
+  }
+
+  // strip stray DSML tags
+  text = text
+    .replace(new RegExp(`</?${DSML_TOKEN}[^>]*>`, 'gi'), '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  const process = processParts.length ? processParts.join('\n\n---\n\n') : null;
+  const toolCount = countTools(process);
+  const processLabel =
+    toolCount > 0 ? `已调用 ${toolCount} 个工具` : process ? '思考过程' : '过程';
+
+  return {
+    answer: text || (process ? '（详见过程）' : ''),
+    process,
+    processLabel,
+  };
+}
+
+function countTools(process: string | null): number {
+  if (!process) return 0;
+  const fromFooter = process.match(/^(完成|失败)\s+\S+/gm);
+  if (fromFooter?.length) return fromFooter.length;
+  const invokes = process.match(/invoke\s+name="/gi);
+  return invokes?.length ?? 0;
+}
