@@ -1,7 +1,7 @@
 export type AssetClass = 'CN_STOCK' | 'CRYPTO';
 export type MarketId = 'cn-stock' | 'crypto';
 export type CandleInterval = '5m' | '15m' | '1h' | '4h' | '1d' | '1w' | '1M' | '1y';
-export type IndicatorKind = 'MA' | 'BOLL' | 'MACD' | 'KDJ';
+export type IndicatorKind = 'MA' | 'BOLL' | 'MACD' | 'KDJ' | 'RSI';
 
 export type Instrument = {
   instrumentId: string;

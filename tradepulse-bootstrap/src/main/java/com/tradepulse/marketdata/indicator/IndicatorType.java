@@ -4,5 +4,6 @@ public enum IndicatorType {
     MA,
     BOLL,
     MACD,
-    KDJ
+    KDJ,
+    RSI
 }

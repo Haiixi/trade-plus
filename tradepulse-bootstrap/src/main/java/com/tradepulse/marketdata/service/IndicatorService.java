@@ -26,6 +26,7 @@ import com.tradepulse.marketdata.indicator.IndicatorType;
 import com.tradepulse.marketdata.indicator.KdjCalculator;
 import com.tradepulse.marketdata.indicator.MaCalculator;
 import com.tradepulse.marketdata.indicator.MacdCalculator;
+import com.tradepulse.marketdata.indicator.RsiCalculator;
 import com.tradepulse.marketdata.repo.IndicatorSeriesRepository;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.marketdata.support.Intervals;
@@ -43,7 +44,7 @@ public class IndicatorService {
     private static final String SOURCE_COMPUTED = "COMPUTED";
 
     /**
-     * Extra bars loaded before {@code limit} so MA/BOLL/MACD/KDJ have warmup room. GET never
+     * Extra bars loaded before {@code limit} so MA/BOLL/MACD/KDJ/RSI have warmup room. GET never
      * materializes full history into {@code indicator_series} (that path was multi-second).
      */
     static final int REQUEST_WARMUP_BARS = 250;
@@ -210,6 +211,9 @@ public class IndicatorService {
             case KDJ -> KdjCalculator.compute(bars).stream()
                     .map(p -> point(p.openTime(), p.values()))
                     .toList();
+            case RSI -> RsiCalculator.compute(bars).stream()
+                    .map(p -> point(p.openTime(), p.values()))
+                    .toList();
         };
     }
 
@@ -248,14 +252,17 @@ public class IndicatorService {
             if (token.isEmpty()) {
                 continue;
             }
-            try {
-                types.add(IndicatorType.valueOf(token.toUpperCase()));
-            } catch (IllegalArgumentException ex) {
+            IndicatorType resolved = resolveIndicatorToken(token);
+            if (resolved == null) {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
-                        "Unknown indicator: " + token);
+                        "Unknown indicator: "
+                                + token
+                                + " (supported: MA,BOLL,MACD,KDJ,RSI; aliases SMA/EMA→MA,"
+                                + " BB/BOLLINGER→BOLL)");
             }
+            types.add(resolved);
         }
         if (types.isEmpty()) {
             throw new ApiException(
@@ -264,5 +271,27 @@ public class IndicatorService {
                     "indicators must not be empty");
         }
         return types;
+    }
+
+    /** Canonical names plus common LLM aliases (SMA/EMA → MA, etc.). */
+    static IndicatorType resolveIndicatorToken(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String token = raw.trim().toUpperCase();
+        return switch (token) {
+            case "MA", "SMA", "EMA", "MA5", "MA10", "MA20" -> IndicatorType.MA;
+            case "BOLL", "BB", "BOLLINGER", "BOLLINGERBANDS", "BOLLINGER_BANDS" -> IndicatorType.BOLL;
+            case "MACD" -> IndicatorType.MACD;
+            case "KDJ", "STOCH", "STOCHASTIC" -> IndicatorType.KDJ;
+            case "RSI", "RELATIVESTRENGTH", "RELATIVE_STRENGTH" -> IndicatorType.RSI;
+            default -> {
+                try {
+                    yield IndicatorType.valueOf(token);
+                } catch (IllegalArgumentException ex) {
+                    yield null;
+                }
+            }
+        };
     }
 }

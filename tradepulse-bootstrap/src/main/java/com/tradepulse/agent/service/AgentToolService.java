@@ -24,6 +24,11 @@ import com.tradepulse.book.dto.response.BookListResponse;
 import com.tradepulse.book.service.StrategyBookService;
 import com.tradepulse.exchange.service.ExchangeConnectionService;
 import com.tradepulse.marketdata.domain.AssetClass;
+import com.tradepulse.marketdata.dto.response.CandleListResponse;
+import com.tradepulse.marketdata.dto.response.CandleResponse;
+import com.tradepulse.marketdata.dto.response.IndicatorPointResponse;
+import com.tradepulse.marketdata.dto.response.IndicatorSeriesResponse;
+import com.tradepulse.marketdata.dto.response.IndicatorsResponse;
 import com.tradepulse.marketdata.indicator.IndicatorType;
 import com.tradepulse.marketdata.service.CandleService;
 import com.tradepulse.marketdata.service.CategoryService;
@@ -32,6 +37,8 @@ import com.tradepulse.marketdata.service.InstrumentService;
 import com.tradepulse.paper.dto.request.CreateAccountRequest;
 import com.tradepulse.paper.dto.request.CreateOrderRequest;
 import com.tradepulse.paper.dto.request.UpdateAccountRequest;
+import com.tradepulse.paper.dto.response.AccountDetailResponse;
+import com.tradepulse.paper.dto.response.AccountSummaryResponse;
 import com.tradepulse.paper.dto.response.OrderListResponse;
 import com.tradepulse.paper.service.PaperService;
 import com.tradepulse.strategy.dto.request.CreateStrategyRequest;
@@ -43,6 +50,8 @@ import com.tradepulse.subscription.dto.request.PatchSubscriptionRequest;
 import com.tradepulse.subscription.service.StrategySubscriptionService;
 import com.tradepulse.watchlist.dto.request.AddWatchlistItemRequest;
 import com.tradepulse.watchlist.dto.request.CreateWatchlistGroupRequest;
+import com.tradepulse.watchlist.dto.response.WatchlistGroupResponse;
+import com.tradepulse.watchlist.dto.response.WatchlistItemResponse;
 import com.tradepulse.watchlist.service.WatchlistService;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
@@ -98,6 +107,8 @@ public class AgentToolService {
     public static final String LIST_CANDLES = "list_candles";
     public static final String GET_INDICATORS = "get_indicators";
     public static final String LIST_CATEGORIES = "list_categories";
+    public static final String SUMMARIZE_TRADING_CONTEXT = "summarize_trading_context";
+    public static final String GET_MARKET_SNAPSHOTS = "get_market_snapshots";
 
     public static final String LIST_WATCHLIST_GROUPS = "list_watchlist_groups";
     public static final String LIST_WATCHLIST_ITEMS = "list_watchlist_items";
@@ -315,6 +326,8 @@ public class AgentToolService {
             case LIST_CATEGORIES ->
                     categoryService.list(
                             principal, requireAssetClass(body, "assetClass"), null);
+            case SUMMARIZE_TRADING_CONTEXT -> summarizeTradingContext(principal);
+            case GET_MARKET_SNAPSHOTS -> getMarketSnapshots(body);
 
             case LIST_WATCHLIST_GROUPS -> watchlistService.listGroups(principal);
             case LIST_WATCHLIST_ITEMS ->
@@ -567,7 +580,7 @@ public class AgentToolService {
                 LIST_INSTRUMENTS,
                 tool(
                         LIST_INSTRUMENTS,
-                        "搜索标的",
+                        "搜索标的（用 q 按代码/简称模糊搜；assetClass 如 CN_STOCK）",
                         props(
                                 str("assetClass"),
                                 str("q"),
@@ -582,7 +595,7 @@ public class AgentToolService {
                 LIST_CANDLES,
                 tool(
                         LIST_CANDLES,
-                        "K 线",
+                        "K 线（interval 如 1d/1h；limit 建议 ≤120）",
                         props(
                                 str("instrumentId"),
                                 str("interval"),
@@ -594,7 +607,8 @@ public class AgentToolService {
                 GET_INDICATORS,
                 tool(
                         GET_INDICATORS,
-                        "指标序列（如 SMA,EMA,RSI 逗号分隔）",
+                        "指标序列。canonical: MA,BOLL,MACD,KDJ,RSI（逗号分隔）。"
+                                + " 别名 SMA/EMA→MA，BB→BOLL。MA 含 ma5/ma10/ma20；RSI 为 Wilder(14)。",
                         props(
                                 str("instrumentId"),
                                 str("interval"),
@@ -610,6 +624,20 @@ public class AgentToolService {
                         "标的分类",
                         props(str("assetClass")),
                         List.of("assetClass")));
+        tools.put(
+                SUMMARIZE_TRADING_CONTEXT,
+                tool(
+                        SUMMARIZE_TRADING_CONTEXT,
+                        "一次拉取建议所需上下文：策略摘要、模拟账户资金/持仓、自选、近期回测+绩效。"
+                                + " 回答「本金/风格/选策略选股」类问题时优先先调此工具。"));
+        tools.put(
+                GET_MARKET_SNAPSHOTS,
+                tool(
+                        GET_MARKET_SNAPSHOTS,
+                        "批量最新行情快照：多标的最新 K 线 + 最新指标点（默认 MA,RSI）。"
+                                + " instrumentIds 逗号分隔，最多 8 个。",
+                        props(str("instrumentIds"), str("interval"), str("indicators")),
+                        List.of("instrumentIds")));
 
         tools.put(LIST_WATCHLIST_GROUPS, tool(LIST_WATCHLIST_GROUPS, "自选分组"));
         tools.put(
@@ -812,6 +840,146 @@ public class AgentToolService {
 
     private static Set<IndicatorType> parseIndicators(String csv) {
         return IndicatorService.parseIndicators(csv);
+    }
+
+    /**
+     * One-shot context pack for advice questions — cuts many LLM round-trips.
+     */
+    private Map<String, Object> summarizeTradingContext(AuthUserPrincipal principal) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("strategies", strategyService.list(principal));
+        out.put("subscriptions", strategySubscriptionService.list(principal, null));
+        out.put("books", limitBooks(strategyBookService.list(principal)));
+
+        List<Map<String, Object>> paper = new ArrayList<>();
+        for (AccountSummaryResponse summary : paperService.listAccounts(principal).items()) {
+            AccountDetailResponse detail =
+                    paperService.getAccount(principal, summary.publicId().toString());
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("publicId", detail.publicId());
+            row.put("name", detail.name());
+            row.put("assetClass", detail.assetClass());
+            row.put("currency", detail.currency());
+            row.put("cash", detail.cash());
+            row.put(
+                    "positions",
+                    detail.positions() == null
+                            ? List.of()
+                            : detail.positions().stream().limit(12).toList());
+            paper.add(row);
+        }
+        out.put("paperAccounts", paper);
+
+        List<Map<String, Object>> watchlists = new ArrayList<>();
+        for (WatchlistGroupResponse group : watchlistService.listGroups(principal).items()) {
+            List<WatchlistItemResponse> items =
+                    watchlistService.listItems(principal, group.groupId()).items();
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("groupId", group.groupId());
+            row.put("name", group.name());
+            row.put("items", items.stream().limit(30).toList());
+            watchlists.add(row);
+        }
+        out.put("watchlists", watchlists);
+
+        List<Map<String, Object>> backtests = new ArrayList<>();
+        int n = 0;
+        for (var job : limitBacktests(backtestService.list(principal, null)).items()) {
+            if (n >= 12) {
+                break;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("publicId", job.publicId());
+            row.put("strategyPublicId", job.strategyPublicId());
+            row.put("instrumentId", job.instrumentId());
+            row.put("interval", job.interval());
+            row.put("status", job.status());
+            row.put("startTime", job.startTime());
+            row.put("endTime", job.endTime());
+            if ("SUCCEEDED".equalsIgnoreCase(job.status())) {
+                try {
+                    row.put(
+                            "result",
+                            backtestService.getResult(principal, job.publicId().toString()));
+                } catch (ApiException ex) {
+                    row.put("resultError", ex.getMessage());
+                }
+            } else if (job.errorMessage() != null && !job.errorMessage().isBlank()) {
+                row.put("errorMessage", job.errorMessage());
+            }
+            backtests.add(row);
+            n++;
+        }
+        out.put("recentBacktests", backtests);
+        out.put(
+                "hint",
+                "Prefer this pack first for advice. Then call get_market_snapshots on candidates."
+                        + " Indicators: MA,BOLL,MACD,KDJ,RSI (SMA/EMA→MA).");
+        return out;
+    }
+
+    private Map<String, Object> getMarketSnapshots(Map<String, Object> body) {
+        String idsRaw = requireString(body, "instrumentIds");
+        String interval = optString(body, "interval");
+        if (interval == null || interval.isBlank()) {
+            interval = "1d";
+        }
+        String indicatorsCsv = optString(body, "indicators");
+        if (indicatorsCsv == null || indicatorsCsv.isBlank()) {
+            indicatorsCsv = "MA,RSI";
+        }
+        Set<IndicatorType> indicators = parseIndicators(indicatorsCsv);
+
+        List<String> ids = new ArrayList<>();
+        for (String part : idsRaw.split(",")) {
+            String id = part.trim();
+            if (!id.isEmpty()) {
+                ids.add(id);
+            }
+            if (ids.size() >= 8) {
+                break;
+            }
+        }
+        if (ids.isEmpty()) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "instrumentIds must not be empty");
+        }
+
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (String instrumentId : ids) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("instrumentId", instrumentId);
+            row.put("interval", interval);
+            try {
+                CandleListResponse candles =
+                        candleService.list(instrumentId, interval, null, null, 2);
+                CandleResponse last =
+                        candles.items() == null || candles.items().isEmpty()
+                                ? null
+                                : candles.items().get(candles.items().size() - 1);
+                row.put("lastBar", last);
+                IndicatorsResponse ind =
+                        indicatorService.getOrCompute(
+                                instrumentId, interval, indicators, null, null, 5);
+                Map<String, Object> latest = new LinkedHashMap<>();
+                for (Map.Entry<String, IndicatorSeriesResponse> e : ind.series().entrySet()) {
+                    List<IndicatorPointResponse> pts = e.getValue().points();
+                    if (pts != null && !pts.isEmpty()) {
+                        latest.put(e.getKey(), pts.get(pts.size() - 1));
+                    }
+                }
+                row.put("latestIndicators", latest);
+                row.put("asOf", ind.asOf());
+            } catch (ApiException ex) {
+                row.put("error", ex.getMessage());
+            } catch (RuntimeException ex) {
+                row.put("error", "snapshot failed");
+            }
+            items.add(row);
+        }
+        return Map.of("items", items);
     }
 
     @SuppressWarnings("unchecked")

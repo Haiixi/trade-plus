@@ -217,14 +217,14 @@ public class IndicatorRecomputeService {
             if (raw == null || raw.isBlank()) {
                 continue;
             }
-            try {
-                types.add(IndicatorType.valueOf(raw.trim().toUpperCase()));
-            } catch (IllegalArgumentException ex) {
+            IndicatorType resolved = IndicatorService.resolveIndicatorToken(raw);
+            if (resolved == null) {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
                         "Unknown indicator: " + raw);
             }
+            types.add(resolved);
         }
         if (types.isEmpty()) {
             throw new ApiException(
