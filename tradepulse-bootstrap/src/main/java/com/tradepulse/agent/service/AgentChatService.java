@@ -53,43 +53,75 @@ public class AgentChatService {
     private final AgentToolService agentToolService;
     private final AgentLlmClient agentLlmClient;
     private final AgentSettingsService agentSettingsService;
+    private final AgentSessionService agentSessionService;
 
     public ChatCompletionResponse complete(
             AuthUserPrincipal principal, ChatCompletionRequest request) {
         String userText = lastUserContent(request);
+        UUID sessionPublicId = resolveSessionForTurn(principal, request, userText);
         LlmEndpoint endpoint = agentSettingsService.resolveChatEndpoint(principal.getUserId()).orElse(null);
+        ChatCompletionResponse response;
         if (endpoint != null) {
-            return completeWithLlm(principal, userText, endpoint);
-        }
-        String tool = routeTool(userText);
-        String reply;
-        if (tool == null) {
-            reply = HELP;
-        } else if (AgentToolService.LIST_ORDERS.equals(tool)
-                && isBlank(resolveAccountPublicId(request))
-                && isBlank(extractAccountPublicId(userText))) {
-            reply = "查询订单需指定 accountPublicId。可在请求体传入 accountPublicId，或调用工具 list_orders。";
+            response = completeWithLlm(principal, userText, endpoint);
         } else {
-            Map<String, Object> params = new HashMap<>();
-            String accountPublicId = resolveAccountPublicId(request);
-            if (accountPublicId == null) {
-                accountPublicId = extractAccountPublicId(userText);
-            }
-            if (accountPublicId != null) {
-                params.put("accountPublicId", accountPublicId);
-            }
-            if (AgentToolService.LIST_CATEGORIES.equals(tool)
-                    || AgentToolService.LIST_INSTRUMENTS.equals(tool)) {
-                String assetClass = extractAssetClass(userText);
-                if (assetClass != null) {
-                    params.put("assetClass", assetClass);
-                } else if (AgentToolService.LIST_CATEGORIES.equals(tool)) {
-                    params.put("assetClass", "CN_STOCK");
+            String tool = routeTool(userText);
+            String reply;
+            if (tool == null) {
+                reply = HELP;
+            } else if (AgentToolService.LIST_ORDERS.equals(tool)
+                    && isBlank(resolveAccountPublicId(request))
+                    && isBlank(extractAccountPublicId(userText))) {
+                reply = "查询订单需指定 accountPublicId。可在请求体传入 accountPublicId，或调用工具 list_orders。";
+            } else {
+                Map<String, Object> params = new HashMap<>();
+                String accountPublicId = resolveAccountPublicId(request);
+                if (accountPublicId == null) {
+                    accountPublicId = extractAccountPublicId(userText);
                 }
+                if (accountPublicId != null) {
+                    params.put("accountPublicId", accountPublicId);
+                }
+                if (AgentToolService.LIST_CATEGORIES.equals(tool)
+                        || AgentToolService.LIST_INSTRUMENTS.equals(tool)) {
+                    String assetClass = extractAssetClass(userText);
+                    if (assetClass != null) {
+                        params.put("assetClass", assetClass);
+                    } else if (AgentToolService.LIST_CATEGORIES.equals(tool)) {
+                        params.put("assetClass", "CN_STOCK");
+                    }
+                }
+                reply = formatResult(tool, agentToolService.invoke(principal, tool, params));
             }
-            reply = formatResult(tool, agentToolService.invoke(principal, tool, params));
+            response = completion(reply);
         }
-        return completion(reply);
+        return persistAndEcho(principal, sessionPublicId, userText, response);
+    }
+
+    private UUID resolveSessionForTurn(
+            AuthUserPrincipal principal, ChatCompletionRequest request, String userText) {
+        UUID requested = request == null ? null : request.sessionPublicId();
+        return agentSessionService
+                .resolveOrCreateSession(principal.getUserId(), requested, userText)
+                .getPublicId();
+    }
+
+    private ChatCompletionResponse persistAndEcho(
+            AuthUserPrincipal principal,
+            UUID sessionPublicId,
+            String userText,
+            ChatCompletionResponse response) {
+        String assistant = firstAssistantContent(response);
+        agentSessionService.persistTurn(principal.getUserId(), sessionPublicId, userText, assistant);
+        return new ChatCompletionResponse(
+                response.id(), response.object(), response.choices(), sessionPublicId);
+    }
+
+    private static String firstAssistantContent(ChatCompletionResponse response) {
+        if (response == null || response.choices() == null || response.choices().isEmpty()) {
+            return "";
+        }
+        ChatMessage message = response.choices().get(0).message();
+        return message == null || message.content() == null ? "" : message.content();
     }
 
     private ChatCompletionResponse completeWithLlm(
@@ -242,7 +274,8 @@ public class AgentChatService {
         return new ChatCompletionResponse(
                 UUID.randomUUID().toString(),
                 "chat.completion",
-                List.of(new ChatChoice(0, new ChatMessage("assistant", reply))));
+                List.of(new ChatChoice(0, new ChatMessage("assistant", reply))),
+                null);
     }
 
     static String routeTool(String text) {
