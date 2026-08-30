@@ -642,16 +642,30 @@ svg { display: block; }
   50% { opacity: 0; }
 }
 
-@media (max-width: 800px) {
-  .main:has(.agent-page) {
+@media (max-width: 820px) {
+  /* Agent: fill space between topbar and fixed tabbar — do NOT use 100dvh on .main */
+  .app-shell:has(.agent-page) {
     display: flex;
     flex-direction: column;
     height: 100dvh;
     max-height: 100dvh;
     overflow: hidden;
+    padding-bottom: 0;
+  }
+  .app-shell:has(.agent-page) .topbar {
+    flex: 0 0 auto;
+  }
+  .app-shell:has(.agent-page) .main {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+    max-height: none;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    /* Clear fixed .mobile-tabbar (tabs ~48 + pad + safe-area) */
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
     box-sizing: border-box;
-    /* tabbar clearance (same as default .main) */
-    padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
   }
   .agent-page {
     flex: 1 1 auto;
