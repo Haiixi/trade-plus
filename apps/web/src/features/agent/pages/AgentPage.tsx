@@ -287,7 +287,9 @@ export function AgentPage() {
                   <div className="message assistant">
                     <div className="message-meta">助手</div>
                     <div className="message-bubble">
-                      <span className="small muted">思考与调用工具中…</span>
+                      <span className="small muted">
+                        多轮思考与工具调用中，可能需要几分钟，请稍候…
+                      </span>
                     </div>
                   </div>
                 ) : null}
@@ -333,16 +335,16 @@ function ChatBubble({ message }: { message: ChatMessage }) {
     <div className="message assistant">
       <div className="message-meta">助手</div>
       <div className="message-bubble">
+        {parts.process ? (
+          <details className="agent-process" open>
+            <summary>{parts.processLabel}</summary>
+            <pre className="agent-process-body">{parts.process}</pre>
+          </details>
+        ) : null}
         {parts.answer ? (
           <div className="agent-answer" style={{ whiteSpace: 'pre-wrap' }}>
             {parts.answer}
           </div>
-        ) : null}
-        {parts.process ? (
-          <details className="agent-process">
-            <summary>{parts.processLabel} · 查看详情</summary>
-            <pre className="agent-process-body">{parts.process}</pre>
-          </details>
         ) : null}
       </div>
     </div>

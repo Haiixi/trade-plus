@@ -71,7 +71,7 @@ public record TradePulseProperties(
                 path = "/v1/chat/completions";
             }
             if (timeout == null) {
-                timeout = Duration.ofSeconds(30);
+                timeout = Duration.ofSeconds(180);
             }
         }
 

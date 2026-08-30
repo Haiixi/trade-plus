@@ -73,8 +73,16 @@ export function splitAssistantContent(raw: string): AssistantParts {
 
   const process = processParts.length ? processParts.join('\n\n---\n\n') : null;
   const toolCount = countTools(process);
-  const processLabel =
-    toolCount > 0 ? `已调用 ${toolCount} 个工具` : process ? '思考过程' : '过程';
+  const hasThought = !!process && /思考\s*#/.test(process);
+  const processLabel = hasThought
+    ? toolCount > 0
+      ? `思考过程 · ${toolCount} 个工具`
+      : '思考过程'
+    : toolCount > 0
+      ? `已调用 ${toolCount} 个工具`
+      : process
+        ? '思考过程'
+        : '过程';
 
   return {
     answer: text || (process ? '已获取工具结果，详见下方过程。' : ''),

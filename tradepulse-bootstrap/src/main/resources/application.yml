@@ -65,4 +65,4 @@ tradepulse:
       api-key: ${TRADEPULSE_AGENT_LLM_API_KEY:}
       model: ${TRADEPULSE_AGENT_LLM_MODEL:gpt-4o-mini}
       path: ${TRADEPULSE_AGENT_LLM_PATH:/v1/chat/completions}
-      timeout: ${TRADEPULSE_AGENT_LLM_TIMEOUT:30s}
+      timeout: ${TRADEPULSE_AGENT_LLM_TIMEOUT:180s}

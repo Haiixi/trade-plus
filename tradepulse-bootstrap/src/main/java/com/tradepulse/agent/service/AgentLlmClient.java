@@ -79,7 +79,7 @@ public class AgentLlmClient {
     }
 
     private static RestClient restClient(LlmEndpoint endpoint) {
-        Duration timeout = endpoint.timeout() != null ? endpoint.timeout() : Duration.ofSeconds(60);
+        Duration timeout = endpoint.timeout() != null ? endpoint.timeout() : Duration.ofSeconds(180);
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
         factory.setReadTimeout(timeout);
         return RestClient.builder().baseUrl(trimSlash(endpoint.baseUrl())).requestFactory(factory).build();
@@ -293,7 +293,7 @@ public class AgentLlmClient {
                 path = "/v1/chat/completions";
             }
             if (timeout == null) {
-                timeout = Duration.ofSeconds(60);
+                timeout = Duration.ofSeconds(180);
             }
         }
     }

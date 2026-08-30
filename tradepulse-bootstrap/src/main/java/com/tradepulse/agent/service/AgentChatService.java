@@ -117,6 +117,7 @@ public class AgentChatService {
         messages.add(LlmMessage.user(userText));
 
         List<InvokedTool> invoked = new ArrayList<>();
+        List<String> trace = new ArrayList<>();
         int llmCalls = 0;
         int incompleteStreak = 0;
 
@@ -133,10 +134,12 @@ public class AgentChatService {
             if (!toolCalls.isEmpty() && allowTools) {
                 incompleteStreak = 0;
                 String assistantVisible = cleanAssistantText(completion.content());
+                appendThought(trace, llmCalls, assistantVisible);
                 messages.add(LlmMessage.assistant(assistantVisible, toolCalls));
                 for (LlmToolCall call : toolCalls) {
                     InvokedTool result = invokeToolCall(principal, call);
                     invoked.add(result);
+                    appendToolStep(trace, result);
                     messages.add(LlmMessage.tool(call.id(), result.json()));
                 }
                 continue;
@@ -144,10 +147,13 @@ public class AgentChatService {
 
             String visible = userVisibleAnswer(completion.content(), invoked);
             if (!looksIncompleteAnswer(visible)) {
-                return completion(withProcess(summarizeProcess(invoked), visible));
+                // Keep prior thoughts/tools in process; don't duplicate the final answer.
+                return completion(withProcess(formatTrace(trace), visible));
             }
 
             incompleteStreak++;
+            appendThought(trace, llmCalls, visible);
+            trace.add("（答复未完成，继续分析…）");
             messages.add(LlmMessage.assistant(visible, List.of()));
             messages.add(LlmMessage.user(incompleteStreak >= 3 ? FINAL_NUDGE : CONTINUE_NUDGE));
             if (incompleteStreak > 3) {
@@ -155,7 +161,7 @@ public class AgentChatService {
             }
         }
 
-        String process = summarizeProcess(invoked);
+        String process = formatTrace(trace);
         if (!invoked.isEmpty()) {
             return completion(withProcess(process, synthesizeAdviceFallback(userText, invoked)));
         }
@@ -270,6 +276,36 @@ public class AgentChatService {
         return DeepseekDsmlSupport.stripMarkup(content).trim();
     }
 
+    private static void appendThought(List<String> trace, int round, String text) {
+        if (trace == null || text == null) {
+            return;
+        }
+        String t = text.trim();
+        if (t.isBlank() || DeepseekDsmlSupport.looksLikeToolMarkup(t)) {
+            return;
+        }
+        // Cap each thought so the footer stays readable.
+        if (t.length() > 800) {
+            t = t.substring(0, 800) + "…";
+        }
+        trace.add("思考 #" + round + "\n" + t);
+    }
+
+    private static void appendToolStep(List<String> trace, InvokedTool item) {
+        if (trace == null || item == null) {
+            return;
+        }
+        trace.add((item.error() ? "失败 " : "完成 ") + item.name());
+    }
+
+    /** Full thinking + tool trace for the UI process panel. */
+    static String formatTrace(List<String> trace) {
+        if (trace == null || trace.isEmpty()) {
+            return null;
+        }
+        return String.join("\n", trace).trim();
+    }
+
     private static String summarizeProcess(List<InvokedTool> invoked) {
         if (invoked == null || invoked.isEmpty()) {
             return null;
@@ -283,7 +319,7 @@ public class AgentChatService {
         return sb.toString().trim();
     }
 
-    /** Embed a compact process footer the UI can collapse; main answer stays first. */
+    /** Embed process footer; UI shows thinking + tools by default. */
     private static String withProcess(String process, String answer) {
         String body = answer == null ? "" : answer.trim();
         if (process == null || process.isBlank()) {

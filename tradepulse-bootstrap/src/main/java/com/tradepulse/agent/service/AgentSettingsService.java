@@ -127,7 +127,7 @@ public class AgentSettingsService {
 
     private Duration resolveTimeout() {
         Duration timeout = properties.agent().llm().timeout();
-        return timeout != null ? timeout : Duration.ofSeconds(60);
+        return timeout != null ? timeout : Duration.ofSeconds(180);
     }
 
     private String decrypt(String sealed) {

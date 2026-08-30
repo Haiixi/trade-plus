@@ -57,6 +57,9 @@ export async function chatCompletions(
   const res = await apiFetch<ChatCompletion>('/api/v1/agent/chat/completions', {
     method: 'POST',
     body: JSON.stringify(body),
+    // Multi-round tool loop can take several minutes; default fetch has no timeout,
+    // but proxies / AbortController consumers need an explicit long budget.
+    signal: AbortSignal.timeout(10 * 60 * 1000),
   });
   return {
     content: res.choices[0]?.message?.content ?? '',
