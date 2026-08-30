@@ -4,9 +4,11 @@ import {
   createChart,
   HistogramSeries,
   LineSeries,
+  TickMarkType,
   type IChartApi,
   type ISeriesApi,
   type LogicalRange,
+  type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { useEffect, useRef } from 'react';
@@ -48,6 +50,43 @@ type SubSeriesBundle = {
 
 function toTs(iso: string): UTCTimestamp {
   return Math.floor(new Date(iso).getTime() / 1000) as UTCTimestamp;
+}
+
+function pad2(n: number): string {
+  return n < 10 ? `0${n}` : String(n);
+}
+
+/** Readable CN-style axis labels (avoid Dec / bare day-of-month mix). */
+function formatTickMark(time: Time, tickMarkType: TickMarkType): string {
+  const sec = typeof time === 'number' ? time : null;
+  if (sec == null) return '';
+  const d = new Date(sec * 1000);
+  const y = d.getUTCFullYear();
+  const m = pad2(d.getUTCMonth() + 1);
+  const day = pad2(d.getUTCDate());
+  const hh = pad2(d.getUTCHours());
+  const mm = pad2(d.getUTCMinutes());
+  switch (tickMarkType) {
+    case TickMarkType.Year:
+      return String(y);
+    case TickMarkType.Month:
+      return `${y}-${m}`;
+    case TickMarkType.DayOfMonth:
+      return `${m}-${day}`;
+    case TickMarkType.Time:
+      return `${hh}:${mm}`;
+    case TickMarkType.TimeWithSeconds:
+      return `${hh}:${mm}:${pad2(d.getUTCSeconds())}`;
+    default:
+      return `${y}-${m}-${day}`;
+  }
+}
+
+function formatCrosshairTime(time: Time): string {
+  const sec = typeof time === 'number' ? time : null;
+  if (sec == null) return '';
+  const d = new Date(sec * 1000);
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
 }
 
 function num(v: string | undefined): number | null {
@@ -179,12 +218,17 @@ export function CandleChart({
         horzLines: { color: 'rgba(218, 200, 185, 0.45)' },
       },
       rightPriceScale: { borderColor: '#dac8b9' },
+      localization: {
+        locale: 'zh-CN',
+        timeFormatter: formatCrosshairTime,
+      },
       timeScale: {
         borderColor: '#dac8b9',
         rightOffset: 4,
         fixLeftEdge: true,
         fixRightEdge: true,
         minBarSpacing: 2,
+        tickMarkFormatter: formatTickMark,
       },
       handleScroll: { vertTouchDrag: false },
     } as const;

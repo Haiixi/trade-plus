@@ -1,10 +1,19 @@
 package com.tradepulse.agent.service;
 
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -56,7 +65,7 @@ public class AgentLlmClient {
 
     public LlmCompletion completeWithTools(
             LlmEndpoint endpoint, List<LlmMessage> messages, List<Map<String, Object>> tools) {
-        String payload = writeRequest(endpoint.model(), messages, tools);
+        String payload = writeRequest(endpoint.model(), messages, tools, false);
         String body;
         try {
             body = restClient(endpoint)
@@ -79,6 +88,107 @@ public class AgentLlmClient {
         return parseCompletion(body);
     }
 
+    /**
+     * OpenAI-compatible streaming completion. Prefer when {@code tools} is empty so the final
+     * answer can be forwarded token-by-token. Falls back to non-stream if tools are present.
+     */
+    public LlmCompletion completeWithToolsStreaming(
+            LlmEndpoint endpoint,
+            List<LlmMessage> messages,
+            List<Map<String, Object>> tools,
+            Consumer<String> onContentDelta) {
+        if (tools != null && !tools.isEmpty()) {
+            return completeWithTools(endpoint, messages, tools);
+        }
+        String payload = writeRequest(endpoint.model(), messages, tools, true);
+        Duration timeout = endpoint.timeout() != null ? endpoint.timeout() : Duration.ofSeconds(180);
+        HttpClient client =
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build();
+        HttpRequest request =
+                HttpRequest.newBuilder()
+                        .uri(URI.create(trimSlash(endpoint.baseUrl()) + normalizePath(endpoint.path())))
+                        .timeout(timeout)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + endpoint.apiKey())
+                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                        .header(HttpHeaders.ACCEPT, "text/event-stream")
+                        .POST(HttpRequest.BodyPublishers.ofString(payload))
+                        .build();
+        try {
+            HttpResponse<InputStream> response =
+                    client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                String errBody = new String(response.body().readAllBytes(), StandardCharsets.UTF_8);
+                throw upstream(
+                        HttpStatus.BAD_GATEWAY,
+                        "LLM request failed (HTTP "
+                                + response.statusCode()
+                                + ")"
+                                + (errBody.isBlank()
+                                        ? ""
+                                        : ": " + truncate(redactSecrets(errBody.trim()), 280)));
+            }
+            return parseStreamingCompletion(response.body(), onContentDelta);
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw upstream(HttpStatus.SERVICE_UNAVAILABLE, "LLM request timed out");
+        } catch (java.net.http.HttpTimeoutException ex) {
+            throw upstream(HttpStatus.SERVICE_UNAVAILABLE, "LLM request timed out");
+        } catch (Exception ex) {
+            throw upstream(HttpStatus.BAD_GATEWAY, "LLM request failed");
+        }
+    }
+
+    private static LlmCompletion parseStreamingCompletion(
+            InputStream stream, Consumer<String> onContentDelta) {
+        StringBuilder content = new StringBuilder();
+        try (BufferedReader reader =
+                new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.isBlank()) {
+                    continue;
+                }
+                if (!line.startsWith("data:")) {
+                    continue;
+                }
+                String data = line.substring(5).trim();
+                if (data.isEmpty() || "[DONE]".equals(data)) {
+                    continue;
+                }
+                JsonNode root = MAPPER.readTree(data);
+                JsonNode delta = root.path("choices").path(0).path("delta");
+                String piece = textOrNull(delta.path("content"));
+                if (piece != null && !piece.isEmpty()) {
+                    content.append(piece);
+                    if (onContentDelta != null) {
+                        onContentDelta.accept(piece);
+                    }
+                }
+                // Some providers put the full message on the last chunk.
+                if (piece == null) {
+                    String msgContent = textOrNull(root.path("choices").path(0).path("message").path("content"));
+                    if (msgContent != null && content.isEmpty()) {
+                        content.append(msgContent);
+                        if (onContentDelta != null) {
+                            onContentDelta.accept(msgContent);
+                        }
+                    }
+                }
+            }
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw upstream(HttpStatus.BAD_GATEWAY, "LLM stream invalid");
+        }
+        String text = content.toString();
+        if (text.isBlank()) {
+            throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid");
+        }
+        return new LlmCompletion(text, List.of());
+    }
+
     private static RestClient restClient(LlmEndpoint endpoint) {
         Duration timeout = endpoint.timeout() != null ? endpoint.timeout() : Duration.ofSeconds(180);
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
@@ -86,12 +196,16 @@ public class AgentLlmClient {
         return RestClient.builder().baseUrl(trimSlash(endpoint.baseUrl())).requestFactory(factory).build();
     }
 
-    private static String writeRequest(String model, List<LlmMessage> messages, List<Map<String, Object>> tools) {
+    private static String writeRequest(
+            String model, List<LlmMessage> messages, List<Map<String, Object>> tools, boolean stream) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("model", model);
         payload.put("messages", messages.stream().map(AgentLlmClient::toMessageMap).toList());
         if (tools != null && !tools.isEmpty()) {
             payload.put("tools", tools);
+        }
+        if (stream) {
+            payload.put("stream", true);
         }
         return MAPPER.writeValueAsString(payload);
     }

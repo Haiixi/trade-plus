@@ -1,4 +1,4 @@
-import { apiFetch } from '../../shared/http';
+import { apiFetch, apiFetchResponse, ApiError } from '../../shared/http';
 
 export type ChatCompletion = {
   id: string;
@@ -43,6 +43,97 @@ export type AgentMessage = {
   createdAt: string;
 };
 
+export type ChatStreamHandlers = {
+  onSession?: (sessionPublicId: string) => void;
+  onProcess?: (text: string) => void;
+  onAnswerDelta?: (delta: string) => void;
+  onDone?: (payload: { id: string; sessionPublicId: string; content: string }) => void;
+};
+
+export async function chatCompletionsStream(
+  content: string,
+  sessionPublicId: string | null | undefined,
+  handlers: ChatStreamHandlers,
+  signal?: AbortSignal,
+): Promise<{ content: string; sessionPublicId: string | null }> {
+  const body: Record<string, unknown> = {
+    model: 'tradepulse-tools',
+    messages: [{ role: 'user', content }],
+  };
+  if (sessionPublicId) {
+    body.sessionPublicId = sessionPublicId;
+  }
+
+  const res = await apiFetchResponse('/api/v1/agent/chat/completions/stream', {
+    method: 'POST',
+    body: JSON.stringify(body),
+    headers: { Accept: 'text/event-stream' },
+    signal: signal ?? AbortSignal.timeout(10 * 60 * 1000),
+  });
+
+  if (!res.body) {
+    throw new ApiError(502, 'UPSTREAM_ERROR', '空的流式响应');
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finalContent = '';
+  let finalSession: string | null = sessionPublicId ?? null;
+  let eventName = '';
+
+  const dispatch = (name: string, dataRaw: string) => {
+    if (!dataRaw) return;
+    let data: Record<string, unknown>;
+    try {
+      data = JSON.parse(dataRaw) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    if (name === 'session' && typeof data.sessionPublicId === 'string') {
+      finalSession = data.sessionPublicId;
+      handlers.onSession?.(data.sessionPublicId);
+    } else if (name === 'process' && typeof data.text === 'string') {
+      handlers.onProcess?.(data.text);
+    } else if (name === 'answer_delta' && typeof data.delta === 'string') {
+      handlers.onAnswerDelta?.(data.delta);
+    } else if (name === 'done') {
+      finalContent = typeof data.content === 'string' ? data.content : '';
+      if (typeof data.sessionPublicId === 'string' && data.sessionPublicId) {
+        finalSession = data.sessionPublicId;
+      }
+      handlers.onDone?.({
+        id: typeof data.id === 'string' ? data.id : '',
+        sessionPublicId: finalSession ?? '',
+        content: finalContent,
+      });
+    } else if (name === 'error') {
+      const msg = typeof data.message === 'string' ? data.message : 'Agent 流式失败';
+      throw new ApiError(502, 'UPSTREAM_ERROR', msg);
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split(/\r?\n/);
+    buffer = parts.pop() ?? '';
+    for (const line of parts) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dispatch(eventName || 'message', line.slice(5).trim());
+        eventName = '';
+      } else if (line.trim() === '') {
+        eventName = '';
+      }
+    }
+  }
+
+  return { content: finalContent, sessionPublicId: finalSession };
+}
+
 export async function chatCompletions(
   content: string,
   sessionPublicId?: string | null,
@@ -57,8 +148,6 @@ export async function chatCompletions(
   const res = await apiFetch<ChatCompletion>('/api/v1/agent/chat/completions', {
     method: 'POST',
     body: JSON.stringify(body),
-    // Multi-round tool loop can take several minutes; default fetch has no timeout,
-    // but proxies / AbortController consumers need an explicit long budget.
     signal: AbortSignal.timeout(10 * 60 * 1000),
   });
   return {

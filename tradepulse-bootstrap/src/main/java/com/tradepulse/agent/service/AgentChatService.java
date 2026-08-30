@@ -63,8 +63,40 @@ public class AgentChatService {
                     "未配置 Agent LLM：请在账户页启用并填写 baseUrl / API Key / model");
         }
         ChatCompletionResponse response =
-                completeWithLlm(principal, sessionPublicId, userText, endpoint);
+                completeWithLlm(principal, sessionPublicId, userText, endpoint, null);
         return persistAndEcho(principal, sessionPublicId, userText, response);
+    }
+
+    /**
+     * Same loop as {@link #complete}, but emits SSE-friendly progress. Listener receives
+     * session/process/answer_delta before persistence; caller should send {@code done} after return.
+     */
+    public ChatCompletionResponse completeStreaming(
+            AuthUserPrincipal principal, ChatCompletionRequest request, ChatStreamListener listener) {
+        String userText = lastUserContent(request);
+        UUID sessionPublicId = resolveSessionForTurn(principal, request, userText);
+        if (listener != null) {
+            listener.onSession(sessionPublicId);
+        }
+        LlmEndpoint endpoint = agentSettingsService.resolveChatEndpoint(principal.getUserId()).orElse(null);
+        if (endpoint == null) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "未配置 Agent LLM：请在账户页启用并填写 baseUrl / API Key / model");
+        }
+        ChatCompletionResponse response =
+                completeWithLlm(principal, sessionPublicId, userText, endpoint, listener);
+        return persistAndEcho(principal, sessionPublicId, userText, response);
+    }
+
+    /** Progress callbacks for chat SSE. */
+    public interface ChatStreamListener {
+        void onSession(UUID sessionPublicId);
+
+        void onProcess(String text);
+
+        void onAnswerDelta(String delta);
     }
 
     private UUID resolveSessionForTurn(
@@ -118,7 +150,8 @@ public class AgentChatService {
             AuthUserPrincipal principal,
             UUID sessionPublicId,
             String userText,
-            LlmEndpoint endpoint) {
+            LlmEndpoint endpoint,
+            ChatStreamListener listener) {
         List<Map<String, Object>> tools = agentToolService.openaiToolDefinitions();
         List<LlmMessage> messages = new ArrayList<>();
         messages.add(LlmMessage.system(AgentLlmClient.SYSTEM_PROMPT));
@@ -135,20 +168,23 @@ public class AgentChatService {
             // Keep tools available until we have a finished answer; only strip tools after
             // repeated incomplete text so the model is forced to conclude.
             boolean allowTools = incompleteStreak < 3;
+            boolean streamAnswer = !allowTools;
             LlmCompletion completion =
-                    agentLlmClient.completeWithTools(
-                            endpoint, messages, allowTools ? tools : List.of());
+                    callLlm(endpoint, messages, allowTools ? tools : List.of(), streamAnswer, listener);
             List<LlmToolCall> toolCalls = resolveToolCalls(completion);
 
             if (!toolCalls.isEmpty() && allowTools) {
                 incompleteStreak = 0;
                 String assistantVisible = cleanAssistantText(completion.content());
                 appendThought(trace, llmCalls, assistantVisible);
+                emitProcessThought(listener, llmCalls, assistantVisible);
                 messages.add(LlmMessage.assistant(assistantVisible, toolCalls));
                 for (LlmToolCall call : toolCalls) {
+                    emitProcess(listener, "调用 " + call.name() + "…");
                     InvokedTool result = invokeToolCall(principal, call);
                     invoked.add(result);
                     appendToolStep(trace, result);
+                    emitProcess(listener, (result.error() ? "失败 " : "完成 ") + result.name());
                     messages.add(LlmMessage.tool(call.id(), result.json()));
                 }
                 continue;
@@ -157,11 +193,16 @@ public class AgentChatService {
             String visible = userVisibleAnswer(completion.content(), invoked);
             if (!looksIncompleteAnswer(visible)) {
                 // Keep prior thoughts/tools in process; don't duplicate the final answer.
+                if (!streamAnswer) {
+                    emitAnswer(listener, visible);
+                }
                 return completion(withProcess(formatTrace(trace), visible));
             }
 
             incompleteStreak++;
             appendThought(trace, llmCalls, visible);
+            emitProcessThought(listener, llmCalls, visible);
+            emitProcess(listener, "（答复未完成，继续分析…）");
             trace.add("（答复未完成，继续分析…）");
             messages.add(LlmMessage.assistant(visible, List.of()));
             messages.add(LlmMessage.user(incompleteStreak >= 3 ? FINAL_NUDGE : CONTINUE_NUDGE));
@@ -171,12 +212,67 @@ public class AgentChatService {
         }
 
         String process = formatTrace(trace);
+        String fallback;
         if (!invoked.isEmpty()) {
-            return completion(withProcess(process, synthesizeAdviceFallback(userText, invoked)));
+            fallback = synthesizeAdviceFallback(userText, invoked);
+        } else {
+            fallback = "（未能在合理步数内得到完整结论，请换一种问法或指定策略 publicId 后再试。）";
         }
-        return completion(
-                withProcess(
-                        process, "（未能在合理步数内得到完整结论，请换一种问法或指定策略 publicId 后再试。）"));
+        emitAnswer(listener, fallback);
+        return completion(withProcess(process, fallback));
+    }
+
+    private LlmCompletion callLlm(
+            LlmEndpoint endpoint,
+            List<LlmMessage> messages,
+            List<Map<String, Object>> tools,
+            boolean streamAnswer,
+            ChatStreamListener listener) {
+        if (streamAnswer && listener != null) {
+            return agentLlmClient.completeWithToolsStreaming(
+                    endpoint, messages, tools, delta -> emitAnswerDelta(listener, delta));
+        }
+        return agentLlmClient.completeWithTools(endpoint, messages, tools);
+    }
+
+    private static void emitProcess(ChatStreamListener listener, String text) {
+        if (listener == null || text == null || text.isBlank()) {
+            return;
+        }
+        listener.onProcess(text);
+    }
+
+    private static void emitProcessThought(ChatStreamListener listener, int round, String text) {
+        if (listener == null || text == null) {
+            return;
+        }
+        String t = text.trim();
+        if (t.isBlank() || DeepseekDsmlSupport.looksLikeToolMarkup(t)) {
+            return;
+        }
+        if (t.length() > 800) {
+            t = t.substring(0, 800) + "…";
+        }
+        listener.onProcess("思考 #" + round + "\n" + t);
+    }
+
+    private static void emitAnswer(ChatStreamListener listener, String answer) {
+        if (listener == null || answer == null || answer.isEmpty()) {
+            return;
+        }
+        // Chunk so the UI can show progressive typing even when upstream was non-stream.
+        final int chunk = 24;
+        for (int i = 0; i < answer.length(); i += chunk) {
+            int end = Math.min(answer.length(), i + chunk);
+            listener.onAnswerDelta(answer.substring(i, end));
+        }
+    }
+
+    private static void emitAnswerDelta(ChatStreamListener listener, String delta) {
+        if (listener == null || delta == null || delta.isEmpty()) {
+            return;
+        }
+        listener.onAnswerDelta(delta);
     }
 
     /** Load prior session turns into the LLM message list (before the current user text). */

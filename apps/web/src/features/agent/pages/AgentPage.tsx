@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
 import {
-  chatCompletions,
+  chatCompletionsStream,
   createSession,
   deleteSession,
   getSettings,
@@ -22,14 +22,22 @@ type ChatMessage = {
   id: string;
   role: ChatRole;
   content: string;
+  /** Live turn: process/answer still arriving. */
+  streaming?: boolean;
 };
 
-/** HTTP 非安全上下文（如 http://IP:5173）没有 crypto.randomUUID。 */
 function newMessageId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
   }
   return `m-${Date.now().toString(36)}-${Math.random().toString(16).slice(2)}`;
+}
+
+function composeStreamingContent(answer: string, processLines: string[]): string {
+  const process = processLines.join('\n').trim();
+  const body = answer.trim();
+  if (!process) return body;
+  return `${body}\n\n<!--tp-process\n${process}\n-->`;
 }
 
 export function AgentPage() {
@@ -160,21 +168,78 @@ export function AgentPage() {
       return;
     }
     if (agentPending) return;
+
     const userMsg: ChatMessage = { id: newMessageId(), role: 'user', content: prompt };
-    setMessages((prev) => [...prev, userMsg]);
+    const assistantId = newMessageId();
+    let processLines: string[] = [];
+    let answerText = '';
+
+    setMessages((prev) => [
+      ...prev,
+      userMsg,
+      { id: assistantId, role: 'assistant', content: '', streaming: true },
+    ]);
     setAgentPrompt('');
     setAgentPending(true);
+
+    const patchAssistant = (nextAnswer: string, nextProcess: string[], streaming: boolean) => {
+      const content = composeStreamingContent(nextAnswer, nextProcess);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantId ? { ...m, content, streaming } : m,
+        ),
+      );
+    };
+
     try {
-      const result = await chatCompletions(prompt, activeSessionIdRef.current);
+      const result = await chatCompletionsStream(prompt, activeSessionIdRef.current, {
+        onSession: (id) => setActiveSessionId(id),
+        onProcess: (text) => {
+          processLines = [...processLines, text];
+          patchAssistant(answerText, processLines, true);
+        },
+        onAnswerDelta: (delta) => {
+          answerText += delta;
+          patchAssistant(answerText, processLines, true);
+        },
+        onDone: (payload) => {
+          if (payload.sessionPublicId) setActiveSessionId(payload.sessionPublicId);
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantId
+                ? { ...m, content: payload.content, streaming: false }
+                : m,
+            ),
+          );
+        },
+      });
       if (result.sessionPublicId) {
         setActiveSessionId(result.sessionPublicId);
       }
-      setMessages((prev) => [
-        ...prev,
-        { id: newMessageId(), role: 'assistant', content: result.content },
-      ]);
+      if (result.content) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? { ...m, content: result.content, streaming: false }
+              : m,
+          ),
+        );
+      }
       await refreshSessions(result.sessionPublicId ?? activeSessionIdRef.current);
     } catch (err) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantId
+            ? {
+                ...m,
+                streaming: false,
+                content:
+                  m.content.trim() ||
+                  '（本轮失败，请重试）',
+              }
+            : m,
+        ),
+      );
       if (err instanceof ApiError) setAgentMsg(`${err.code}: ${err.message}`);
       else if (err instanceof Error) setAgentMsg(err.message);
       else setAgentMsg('Agent 请求失败');
@@ -237,7 +302,7 @@ export function AgentPage() {
                         onClick={() => void selectSession(session.publicId)}
                       >
                         <div className="agent-session-title">{session.title}</div>
-                        <div className="small muted">
+                        <div className="small muted agent-session-time">
                           {new Date(session.updatedAt).toLocaleString()}
                         </div>
                       </button>
@@ -290,16 +355,6 @@ export function AgentPage() {
                 {messages.map((m) => (
                   <ChatBubble key={m.id} message={m} />
                 ))}
-                {agentPending ? (
-                  <div className="message assistant">
-                    <div className="message-meta">助手</div>
-                    <div className="message-bubble">
-                      <span className="small muted">
-                        多轮思考与工具调用中，可能需要几分钟，请稍候…
-                      </span>
-                    </div>
-                  </div>
-                ) : null}
               </div>
 
               <form className="chat-compose" onSubmit={onAgentChat}>
@@ -339,19 +394,27 @@ function ChatBubble({ message }: { message: ChatMessage }) {
   }
 
   const parts = splitAssistantContent(message.content);
+  const showProcess = Boolean(parts.process) || message.streaming;
+  const processBody =
+    parts.process ||
+    (message.streaming ? '正在思考与调用工具…' : null);
+
   return (
     <div className="message assistant">
-      <div className="message-meta">助手</div>
+      <div className="message-meta">助手{message.streaming ? ' · 生成中' : ''}</div>
       <div className="message-bubble">
         {parts.answer ? (
           <div className="agent-answer" style={{ whiteSpace: 'pre-wrap' }}>
             {parts.answer}
+            {message.streaming && !parts.process ? <span className="agent-caret">▍</span> : null}
           </div>
+        ) : message.streaming && !parts.process ? (
+          <div className="agent-answer small muted">正在输出…</div>
         ) : null}
-        {parts.process ? (
-          <details className="agent-process">
-            <summary>{parts.processLabel}</summary>
-            <pre className="agent-process-body">{parts.process}</pre>
+        {showProcess && processBody ? (
+          <details className="agent-process" {...(message.streaming ? { open: true } : {})}>
+            <summary>{message.streaming ? '思考与工具（实时）' : parts.processLabel}</summary>
+            <pre className="agent-process-body">{processBody}</pre>
           </details>
         ) : null}
       </div>

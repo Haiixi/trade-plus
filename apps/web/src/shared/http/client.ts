@@ -31,10 +31,10 @@ export type ApiFetchOptions = RequestInit & {
   skipAuth?: boolean;
 };
 
-export async function apiFetch<T>(
+async function requestWithAuth(
   path: string,
   options: ApiFetchOptions = {},
-): Promise<T> {
+): Promise<Response> {
   const { skipAuth, headers, ...rest } = options;
   const url = path.startsWith('http') ? path : `${API_BASE}${path}`;
 
@@ -63,6 +63,27 @@ export async function apiFetch<T>(
       res = await fetch(url, { ...rest, headers: buildHeaders() });
     }
   }
+
+  return res;
+}
+
+/** Like apiFetch but returns the raw Response (for SSE / streaming bodies). */
+export async function apiFetchResponse(
+  path: string,
+  options: ApiFetchOptions = {},
+): Promise<Response> {
+  const res = await requestWithAuth(path, options);
+  if (!res.ok) {
+    throw await parseError(res);
+  }
+  return res;
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: ApiFetchOptions = {},
+): Promise<T> {
+  const res = await requestWithAuth(path, options);
 
   if (res.status === 204) {
     return undefined as T;

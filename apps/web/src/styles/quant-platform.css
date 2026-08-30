@@ -632,27 +632,109 @@ svg { display: block; }
   resize: none;
 }
 .agent-compose-error { margin: 0 0 8px; color: var(--danger); }
+.agent-caret {
+  display: inline-block;
+  margin-left: 1px;
+  animation: agent-caret-blink 1s step-end infinite;
+  color: var(--muted);
+}
+@keyframes agent-caret-blink {
+  50% { opacity: 0; }
+}
 
 @media (max-width: 800px) {
+  .main:has(.agent-page) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+    box-sizing: border-box;
+    /* tabbar clearance (same as default .main) */
+    padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  }
   .agent-page {
-    min-height: auto;
+    flex: 1 1 auto;
+    height: auto;
     max-height: none;
-    overflow: visible;
+    min-height: 0;
+    overflow: hidden;
+    padding: var(--space-2) var(--space-3) var(--space-2);
+  }
+  .agent-page-header {
+    margin-bottom: var(--space-2);
+  }
+  .agent-page-header .eyebrow,
+  .agent-page-header .page-subtitle {
+    display: none;
+  }
+  .agent-page-header .page-title {
+    font-size: var(--text-lg);
+    margin: 0;
   }
   .agent-workspace {
     grid-template-columns: 1fr;
-    height: auto;
-    max-height: none;
-    overflow: visible;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100%;
+    max-height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    gap: var(--space-2);
   }
   .agent-session-rail {
     height: auto;
-    max-height: 180px;
+    max-height: none;
+    padding: var(--space-2);
+    border-radius: var(--radius-sm);
   }
+  .agent-session-rail-head {
+    margin-bottom: var(--space-1);
+  }
+  .agent-session-list {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .agent-session-list .conversation-list {
+    display: flex;
+    flex-direction: row;
+    gap: var(--space-1);
+    width: max-content;
+    min-width: 100%;
+  }
+  .agent-session-row {
+    flex: 0 0 auto;
+    width: min(200px, 70vw);
+    grid-template-columns: minmax(0, 1fr) auto;
+    border: 1px solid var(--border-soft);
+    background: var(--bg);
+  }
+  .agent-session-time { display: none; }
   .agent-chat-main,
   .agent-chat-panel {
-    height: min(70vh, 640px);
-    max-height: min(70vh, 640px);
+    height: auto;
+    max-height: none;
+    min-height: 0;
+  }
+  .agent-chat-main {
+    flex: 1 1 auto;
+  }
+  .agent-preset-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: var(--space-1);
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .agent-preset-row .btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .agent-chat-panel .compose-row textarea {
+    min-height: 44px;
+    max-height: 88px;
+    font-size: 16px; /* avoid iOS zoom */
   }
 }
 
