@@ -20,19 +20,23 @@ import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Order;
 import com.tradepulse.paper.domain.Position;
+import com.tradepulse.paper.domain.RiskRule;
 import com.tradepulse.paper.dto.request.CreateAccountRequest;
 import com.tradepulse.paper.dto.request.CreateOrderRequest;
 import com.tradepulse.paper.dto.request.UpdateAccountRequest;
+import com.tradepulse.paper.dto.request.UpdateRiskRuleRequest;
 import com.tradepulse.paper.dto.response.AccountDetailResponse;
 import com.tradepulse.paper.dto.response.AccountListResponse;
 import com.tradepulse.paper.dto.response.AccountSummaryResponse;
 import com.tradepulse.paper.dto.response.OrderListResponse;
 import com.tradepulse.paper.dto.response.OrderResponse;
 import com.tradepulse.paper.dto.response.PositionResponse;
+import com.tradepulse.paper.dto.response.RiskRuleResponse;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.FillRepository;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
+import com.tradepulse.paper.repo.RiskRuleRepository;
 import com.tradepulse.paper.support.PaperNotifyPublisher;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.repo.StrategyRepository;
@@ -65,6 +69,7 @@ public class PaperService {
     private final InstrumentRepository instrumentRepository;
     private final StrategyRepository strategyRepository;
     private final ConnectionRepository connectionRepository;
+    private final RiskRuleRepository riskRuleRepository;
     private final PaperNotifyPublisher notifyPublisher;
 
     @Value("${tradepulse.exchange.allow-mainnet:false}")
@@ -90,6 +95,7 @@ public class PaperService {
                         name,
                         now);
         accountRepository.save(account);
+        riskRuleRepository.save(new RiskRule(account.getId(), now));
         return toDetailResponse(account, List.of());
     }
 
@@ -225,6 +231,7 @@ public class PaperService {
         if (MODE_LIVE.equals(mode)) {
             requireLiveSpotInstrument(instrument.getInstrumentId());
             liveConnection = requireLiveConnection(principal, account, request.connectionPublicId());
+            enforceRiskLimits(account, instrument.getInstrumentId(), side, quantity, price);
         }
 
         Instant now = Instant.now();
@@ -331,8 +338,119 @@ public class PaperService {
                 account.getCreatedAt());
     }
 
+    @Transactional
+    public RiskRuleResponse updateRiskRule(
+            AuthUserPrincipal principal, String publicId, UpdateRiskRuleRequest request) {
+        Account account = requireOwnedAccount(principal, publicId);
+        RiskRule rule =
+                riskRuleRepository
+                        .findByAccountId(account.getId())
+                        .orElseGet(() -> new RiskRule(account.getId(), Instant.now()));
+        if (request.maxOrderValue() != null) {
+            rule.setMaxOrderValue(parseOptionalPositive(request.maxOrderValue(), "maxOrderValue"));
+        }
+        if (request.maxPositionValuePerInstrument() != null) {
+            rule.setMaxPositionValuePerInstrument(
+                    parseOptionalPositive(
+                            request.maxPositionValuePerInstrument(),
+                            "maxPositionValuePerInstrument"));
+        }
+        if (request.maxTotalPositionValue() != null) {
+            rule.setMaxTotalPositionValue(
+                    parseOptionalPositive(
+                            request.maxTotalPositionValue(), "maxTotalPositionValue"));
+        }
+        if (request.maxOrdersPerMinute() != null) {
+            if (request.maxOrdersPerMinute() < 1 || request.maxOrdersPerMinute() > 1000) {
+                throw new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.BAD_REQUEST,
+                        "maxOrdersPerMinute must be 1..1000");
+            }
+            rule.setMaxOrdersPerMinute(request.maxOrdersPerMinute());
+        }
+        rule.setUpdatedAt(Instant.now());
+        riskRuleRepository.save(rule);
+        return toRiskResponse(rule);
+    }
+
+    private void enforceRiskLimits(
+            Account account,
+            String instrumentId,
+            String side,
+            BigDecimal quantity,
+            BigDecimal price) {
+        RiskRule rule =
+                riskRuleRepository
+                        .findByAccountId(account.getId())
+                        .orElseGet(() -> new RiskRule(account.getId(), Instant.now()));
+        BigDecimal notional = quantity.multiply(price);
+        if (rule.getMaxOrderValue() != null && notional.compareTo(rule.getMaxOrderValue()) > 0) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "RISK_MAX_ORDER_VALUE");
+        }
+        int maxPerMin =
+                rule.getMaxOrdersPerMinute() == null ? 10 : rule.getMaxOrdersPerMinute();
+        long recent =
+                orderRepository.countByAccountIdAndCreatedAtAfter(
+                        account.getId(), Instant.now().minusSeconds(60));
+        if (recent >= maxPerMin) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "RISK_MAX_ORDERS_PER_MINUTE");
+        }
+        if (rule.getMaxPositionValuePerInstrument() != null && SIDE_BUY.equals(side)) {
+            BigDecimal posQty =
+                    positionRepository
+                            .findByAccountIdAndInstrumentId(account.getId(), instrumentId)
+                            .map(Position::getQuantity)
+                            .orElse(BigDecimal.ZERO);
+            BigDecimal projected = posQty.add(quantity).multiply(price).abs();
+            if (projected.compareTo(rule.getMaxPositionValuePerInstrument()) > 0) {
+                throw new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.BAD_REQUEST,
+                        "RISK_MAX_POSITION_VALUE_PER_INSTRUMENT");
+            }
+        }
+        if (rule.getMaxTotalPositionValue() != null && SIDE_BUY.equals(side)) {
+            BigDecimal total =
+                    positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId()).stream()
+                            .map(
+                                    p ->
+                                            p.getQuantity()
+                                                    .abs()
+                                                    .multiply(
+                                                            p.getAvgPrice() == null
+                                                                    ? BigDecimal.ZERO
+                                                                    : p.getAvgPrice()))
+                            .reduce(BigDecimal.ZERO, BigDecimal::add)
+                            .add(notional);
+            if (total.compareTo(rule.getMaxTotalPositionValue()) > 0) {
+                throw new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.BAD_REQUEST,
+                        "RISK_MAX_TOTAL_POSITION_VALUE");
+            }
+        }
+    }
+
+    private static BigDecimal parseOptionalPositive(String raw, String field) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return parsePositiveDecimal(raw, field);
+    }
+
     private AccountDetailResponse toDetailResponse(
             Account account, List<PositionResponse> positions) {
+        RiskRule rule =
+                riskRuleRepository
+                        .findByAccountId(account.getId())
+                        .orElseGet(() -> new RiskRule(account.getId(), Instant.now()));
         return new AccountDetailResponse(
                 account.getPublicId(),
                 account.getName() == null ? "" : account.getName(),
@@ -341,7 +459,16 @@ public class PaperService {
                 account.getCurrency(),
                 decimalString(account.getCash()),
                 positions,
-                account.getCreatedAt());
+                account.getCreatedAt(),
+                toRiskResponse(rule));
+    }
+
+    private static RiskRuleResponse toRiskResponse(RiskRule rule) {
+        return new RiskRuleResponse(
+                decimalString(rule.getMaxOrderValue()),
+                decimalString(rule.getMaxPositionValuePerInstrument()),
+                decimalString(rule.getMaxTotalPositionValue()),
+                rule.getMaxOrdersPerMinute() == null ? 10 : rule.getMaxOrdersPerMinute());
     }
 
     private PositionResponse toPositionResponse(Position position) {

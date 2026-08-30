@@ -27,6 +27,7 @@ GRANT SELECT ON TABLE strategy_books, strategy_book_members TO runtime_executor;
 GRANT INSERT ON TABLE signals TO runtime_executor;
 GRANT USAGE, SELECT ON SEQUENCE signals_id_seq TO runtime_executor;
 GRANT SELECT ON TABLE exchange_connections, exchange_secrets TO runtime_executor;
+GRANT SELECT ON TABLE risk_rules TO runtime_executor;
 GRANT SELECT, UPDATE ON TABLE accounts, positions, orders TO runtime_executor;
 GRANT INSERT ON TABLE orders TO runtime_executor;
 GRANT SELECT, INSERT ON TABLE fills TO runtime_executor;

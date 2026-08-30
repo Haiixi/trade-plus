@@ -1,7 +1,8 @@
 """OKX private WebSocket (login + orders channel) for SUBMITTED LIVE fills.
 
-Off unless TRADEPULSE_LIVE_TRADING=1 and TRADEPULSE_OKX_PRIVATE_WS=1.
-REST 60s reconcile stays the source of truth; this is the fast path.
+On when TRADEPULSE_LIVE_TRADING=1 (or TRADEPULSE_OKX_PRIVATE_WS=1);
+set TRADEPULSE_OKX_PRIVATE_WS=0 to force off. REST 60s reconcile stays the
+source of truth; this is the fast path.
 
 DEMO / TESTNET: connect the same private WS URL with demo-trading API keys.
 OKX REST uses header x-simulated-trading; that header is not applied on this
@@ -53,11 +54,13 @@ class _Session:
 
 
 def okx_private_ws_enabled() -> bool:
-    return os.environ.get("TRADEPULSE_OKX_PRIVATE_WS", "").strip() in (
-        "1",
-        "true",
-        "TRUE",
-    )
+    """On when LIVE trading is enabled, unless explicitly disabled with =0."""
+    raw = os.environ.get("TRADEPULSE_OKX_PRIVATE_WS", "").strip()
+    if raw in ("0", "false", "FALSE", "off", "OFF"):
+        return False
+    if raw in ("1", "true", "TRUE", "on", "ON"):
+        return True
+    return live_broker.live_trading_enabled()
 
 
 def okx_ws_url(venue: str, network: str) -> str:

@@ -1,5 +1,6 @@
 package com.tradepulse.paper.repo;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,6 +18,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Order> findByAccountIdOrderByCreatedAtDesc(Long accountId);
 
     boolean existsByAccountIdAndStatus(Long accountId, String status);
+
+    long countByAccountIdAndCreatedAtAfter(Long accountId, Instant createdAt);
 
     void deleteByAccountId(Long accountId);
 }

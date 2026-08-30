@@ -12,4 +12,5 @@ public record AccountDetailResponse(
         String currency,
         String cash,
         List<PositionResponse> positions,
-        Instant createdAt) {}
+        Instant createdAt,
+        RiskRuleResponse risk) {}

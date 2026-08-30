@@ -40,6 +40,19 @@ def _report(**overrides):
 
 def test_user_stream_disabled_by_default(monkeypatch):
     monkeypatch.delenv("TRADEPULSE_BINANCE_USER_STREAM", raising=False)
+    monkeypatch.delenv("TRADEPULSE_LIVE_TRADING", raising=False)
+    assert user_stream_enabled() is False
+
+
+def test_user_stream_follows_live_when_unset(monkeypatch):
+    monkeypatch.delenv("TRADEPULSE_BINANCE_USER_STREAM", raising=False)
+    monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
+    assert user_stream_enabled() is True
+
+
+def test_user_stream_explicit_off(monkeypatch):
+    monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
+    monkeypatch.setenv("TRADEPULSE_BINANCE_USER_STREAM", "0")
     assert user_stream_enabled() is False
 
 
@@ -49,7 +62,7 @@ def test_user_stream_enabled_flag(monkeypatch):
 
 
 def test_maybe_start_thread_noop_when_flag_off(monkeypatch):
-    monkeypatch.delenv("TRADEPULSE_BINANCE_USER_STREAM", raising=False)
+    monkeypatch.setenv("TRADEPULSE_BINANCE_USER_STREAM", "0")
     monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
     assert maybe_start_user_stream_thread() is None
 

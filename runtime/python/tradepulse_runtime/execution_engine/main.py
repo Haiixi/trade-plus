@@ -1,13 +1,19 @@
-"""Long-running PAPER execution worker: signals → NEW orders, then claim/fill.
+"""Long-running PAPER/LIVE execution worker: signals → NEW orders, then claim/fill.
 
   PG_DSN=… RUNNER_ID=exec-1 python -m tradepulse_runtime.execution_engine.main
+
+Listens on PostgreSQL channel ``signal_created`` (from strategy_runner) and
+falls back to short poll so missed notifies still drain.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import select
 import time
+
+import psycopg
 
 from tradepulse_runtime.execution_engine import db
 from tradepulse_runtime.execution_engine.engine import process_order
@@ -32,18 +38,44 @@ def _env_float(name: str, default: float) -> float:
     return float(raw)
 
 
+def _drain_and_claim(conn: psycopg.Connection, runner_id: str) -> dict | None:
+    try:
+        n = drain_signals(conn)
+        if n:
+            logger.info("drained %s recent signal(s)", n)
+    except Exception:  # noqa: BLE001
+        logger.exception("drain_signals failed")
+        conn.rollback()
+
+    try:
+        n = drain_book_signals(conn)
+        if n:
+            logger.info("drained %s recent book signal(s)", n)
+    except Exception:  # noqa: BLE001
+        logger.exception("drain_book_signals failed")
+        conn.rollback()
+
+    return db.claim_one(conn, runner_id)
+
+
 def main() -> None:
     runner_id = os.environ.get("RUNNER_ID", "execution-1")
     poll = _env_float("CLAIM_POLL_SEC", 2.0)
     reconcile_sec = _env_float("LIVE_RECONCILE_SEC", 60.0)
     last_reconcile = 0.0
     logger.info(
-        "execution worker starting runner_id=%s live_reconcile_sec=%s",
+        "execution worker starting runner_id=%s live_reconcile_sec=%s listen=signal_created",
         runner_id,
         reconcile_sec,
     )
     maybe_start_user_stream_thread()
     maybe_start_okx_user_stream_thread()
+
+    listen_conn = db.connect()
+    listen_conn.autocommit = True
+    with listen_conn.cursor() as cur:
+        cur.execute("LISTEN signal_created")
+    logger.info("LISTEN signal_created armed")
 
     while True:
         try:
@@ -59,39 +91,42 @@ def main() -> None:
                         conn.rollback()
                     last_reconcile = time.monotonic()
 
-                try:
-                    n = drain_signals(conn)
-                    if n:
-                        logger.info("drained %s recent signal(s)", n)
-                except Exception:  # noqa: BLE001
-                    logger.exception("drain_signals failed")
-                    conn.rollback()
+                order = _drain_and_claim(conn, runner_id)
+                while order is not None:
+                    logger.info(
+                        "claimed order id=%s public_id=%s side=%s",
+                        order["id"],
+                        order["public_id"],
+                        order["side"],
+                    )
+                    try:
+                        process_order(conn, order)
+                    except Exception:  # noqa: BLE001
+                        logger.exception("order %s crashed", order["id"])
+                    order = db.claim_one(conn, runner_id)
 
-                try:
-                    n = drain_book_signals(conn)
-                    if n:
-                        logger.info("drained %s recent book signal(s)", n)
-                except Exception:  # noqa: BLE001
-                    logger.exception("drain_book_signals failed")
-                    conn.rollback()
-
-                order = db.claim_one(conn, runner_id)
-                if order is None:
-                    time.sleep(poll)
-                    continue
-                logger.info(
-                    "claimed order id=%s public_id=%s side=%s",
-                    order["id"],
-                    order["public_id"],
-                    order["side"],
-                )
-                try:
-                    process_order(conn, order)
-                except Exception:  # noqa: BLE001
-                    logger.exception("order %s crashed", order["id"])
+            # Wait for NOTIFY or poll timeout (fallback).
+            ready, _, _ = select.select([listen_conn], [], [], poll)
+            if ready:
+                listen_conn.poll()
+                while listen_conn.notifies:
+                    notify = listen_conn.notifies.pop(0)
+                    logger.debug(
+                        "signal_created notify channel=%s payload=%s",
+                        notify.channel,
+                        notify.payload,
+                    )
         except Exception:  # noqa: BLE001
             logger.exception("worker loop error; sleeping")
             time.sleep(poll)
+            try:
+                listen_conn.close()
+            except Exception:  # noqa: BLE001
+                pass
+            listen_conn = db.connect()
+            listen_conn.autocommit = True
+            with listen_conn.cursor() as cur:
+                cur.execute("LISTEN signal_created")
 
 
 if __name__ == "__main__":

@@ -26,6 +26,19 @@ export type AccountSummary = {
 
 export type AccountDetail = AccountSummary & {
   positions: Position[];
+  risk?: {
+    maxOrderValue: string | null;
+    maxPositionValuePerInstrument: string | null;
+    maxTotalPositionValue: string | null;
+    maxOrdersPerMinute: number;
+  } | null;
+};
+
+export type UpdateRiskBody = {
+  maxOrderValue?: string | null;
+  maxPositionValuePerInstrument?: string | null;
+  maxTotalPositionValue?: string | null;
+  maxOrdersPerMinute?: number;
 };
 
 export type CreateAccountBody = {

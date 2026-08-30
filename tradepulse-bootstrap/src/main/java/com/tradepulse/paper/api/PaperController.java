@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -17,10 +18,12 @@ import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.paper.dto.request.CreateAccountRequest;
 import com.tradepulse.paper.dto.request.CreateOrderRequest;
 import com.tradepulse.paper.dto.request.UpdateAccountRequest;
+import com.tradepulse.paper.dto.request.UpdateRiskRuleRequest;
 import com.tradepulse.paper.dto.response.AccountDetailResponse;
 import com.tradepulse.paper.dto.response.AccountListResponse;
 import com.tradepulse.paper.dto.response.OrderListResponse;
 import com.tradepulse.paper.dto.response.OrderResponse;
+import com.tradepulse.paper.dto.response.RiskRuleResponse;
 import com.tradepulse.paper.service.PaperService;
 
 import jakarta.validation.Valid;
@@ -59,6 +62,14 @@ public class PaperController {
             @PathVariable String publicId,
             @Valid @RequestBody UpdateAccountRequest request) {
         return ResponseEntity.ok(paperService.updateAccount(principal, publicId, request));
+    }
+
+    @PutMapping("/accounts/{publicId}/risk")
+    public ResponseEntity<RiskRuleResponse> updateRisk(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String publicId,
+            @RequestBody UpdateRiskRuleRequest request) {
+        return ResponseEntity.ok(paperService.updateRiskRule(principal, publicId, request));
     }
 
     @DeleteMapping("/accounts/{publicId}")

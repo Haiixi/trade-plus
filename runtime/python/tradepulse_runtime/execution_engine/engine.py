@@ -7,6 +7,7 @@ from decimal import Decimal
 from typing import Any
 
 from tradepulse_runtime.execution_engine import db, live_broker, matching, secrets_crypto
+from tradepulse_runtime.execution_engine import risk as risk_mod
 
 logger = logging.getLogger(__name__)
 
@@ -208,6 +209,19 @@ def process_live_order(conn: Any, order: dict[str, Any]) -> None:
             db.reject_order(conn, order_id, "LIVE_SPOT_ONLY")
             conn.commit()
             logger.info("order %s REJECTED: LIVE_SPOT_ONLY instrument=%s", order_id, instrument_id)
+            return
+        reason = risk_mod.check_live_risk(
+            conn,
+            account_id=int(order["account_id"]),
+            instrument_id=instrument_id,
+            side=side,
+            quantity=qty,
+            price=Decimal(str(order.get("price") or "0")),
+        )
+        if reason:
+            db.reject_order(conn, order_id, reason)
+            conn.commit()
+            logger.info("order %s REJECTED: %s", order_id, reason)
             return
         if connection_id is None:
             db.reject_order(conn, order_id, "missing connection_id")

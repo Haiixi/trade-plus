@@ -10,5 +10,7 @@ public interface PositionRepository extends JpaRepository<Position, Long> {
 
     List<Position> findByAccountIdOrderByInstrumentIdAsc(Long accountId);
 
+    java.util.Optional<Position> findByAccountIdAndInstrumentId(Long accountId, String instrumentId);
+
     boolean existsByAccountIdAndQuantityNot(Long accountId, java.math.BigDecimal quantity);
 }

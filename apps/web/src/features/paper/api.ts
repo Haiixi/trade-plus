@@ -6,6 +6,7 @@ import type {
   CreateOrderBody,
   Order,
   UpdateAccountBody,
+  UpdateRiskBody,
 } from './types';
 
 export async function fetchAccounts(): Promise<AccountSummary[]> {
@@ -30,6 +31,16 @@ export async function updateAccount(
 ): Promise<AccountDetail> {
   return apiFetch(`/api/v1/paper/accounts/${encodeURIComponent(publicId)}`, {
     method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateAccountRisk(
+  publicId: string,
+  body: UpdateRiskBody,
+): Promise<NonNullable<AccountDetail['risk']>> {
+  return apiFetch(`/api/v1/paper/accounts/${encodeURIComponent(publicId)}/risk`, {
+    method: 'PUT',
     body: JSON.stringify(body),
   });
 }

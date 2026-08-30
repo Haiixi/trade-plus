@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.hamcrest.Matchers.nullValue;
@@ -113,7 +114,34 @@ class PaperApiTest {
                 .andExpect(jsonPath("$.currency").value("CNY"))
                 .andExpect(jsonPath("$.cash").value("10000"))
                 .andExpect(jsonPath("$.name").value(""))
-                .andExpect(jsonPath("$.positions").isArray());
+                .andExpect(jsonPath("$.positions").isArray())
+                .andExpect(jsonPath("$.risk.maxOrdersPerMinute").value(10))
+                .andExpect(jsonPath("$.risk.maxOrderValue").value("10000"));
+    }
+
+    @Test
+    void updateRisk_persistsAndReturns() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createAccount(token);
+
+        mockMvc.perform(
+                        put("/api/v1/paper/accounts/" + accountId + "/risk")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"maxOrderValue":"2500","maxOrdersPerMinute":3}
+                                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maxOrderValue").value("2500"))
+                .andExpect(jsonPath("$.maxOrdersPerMinute").value(3));
+
+        mockMvc.perform(
+                        get("/api/v1/paper/accounts/" + accountId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.risk.maxOrderValue").value("2500"))
+                .andExpect(jsonPath("$.risk.maxOrdersPerMinute").value(3));
     }
 
     @Test

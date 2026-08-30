@@ -1,7 +1,8 @@
 """Binance user data stream (listenKey) for SUBMITTED LIVE fills.
 
-Off unless TRADEPULSE_LIVE_TRADING=1 and TRADEPULSE_BINANCE_USER_STREAM=1.
-REST 60s reconcile stays the source of truth; this is the fast path.
+On when TRADEPULSE_LIVE_TRADING=1 (or TRADEPULSE_BINANCE_USER_STREAM=1);
+set TRADEPULSE_BINANCE_USER_STREAM=0 to force off. REST 60s reconcile stays
+the source of truth; this is the fast path.
 """
 
 from __future__ import annotations
@@ -47,11 +48,13 @@ class _Session:
 
 
 def user_stream_enabled() -> bool:
-    return os.environ.get("TRADEPULSE_BINANCE_USER_STREAM", "").strip() in (
-        "1",
-        "true",
-        "TRUE",
-    )
+    """On when LIVE trading is enabled, unless explicitly disabled with =0."""
+    raw = os.environ.get("TRADEPULSE_BINANCE_USER_STREAM", "").strip()
+    if raw in ("0", "false", "FALSE", "off", "OFF"):
+        return False
+    if raw in ("1", "true", "TRUE", "on", "ON"):
+        return True
+    return live_broker.live_trading_enabled()
 
 
 def listen_key_put_sec() -> float:

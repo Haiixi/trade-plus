@@ -16,6 +16,7 @@ import {
   fetchAccounts,
   fetchOrders,
   updateAccount,
+  updateAccountRisk,
 } from '../api';
 import type {
   AccountDetail,
@@ -111,6 +112,13 @@ export function PaperPage() {
 
   const [renameValue, setRenameValue] = useState('');
   const [renaming, setRenaming] = useState(false);
+  const [editingRisk, setEditingRisk] = useState(false);
+  const [riskForm, setRiskForm] = useState({
+    maxOrderValue: '10000',
+    maxPositionValuePerInstrument: '',
+    maxTotalPositionValue: '',
+    maxOrdersPerMinute: '10',
+  });
   const [connections, setConnections] = useState<Connection[]>([]);
   const [mobilePane, setMobilePane] = useState<'list' | 'detail'>('list');
 
@@ -323,6 +331,45 @@ export function PaperPage() {
     } catch (err) {
       if (err instanceof ApiError) setDetailError(`${err.code}: ${err.message}`);
       else setDetailError('改名失败');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function openRiskEditor() {
+    const r = detail?.risk;
+    setRiskForm({
+      maxOrderValue: r?.maxOrderValue ?? '10000',
+      maxPositionValuePerInstrument: r?.maxPositionValuePerInstrument ?? '',
+      maxTotalPositionValue: r?.maxTotalPositionValue ?? '',
+      maxOrdersPerMinute: String(r?.maxOrdersPerMinute ?? 10),
+    });
+    setEditingRisk((v) => !v);
+    setRenaming(false);
+  }
+
+  async function onSaveRisk(e: FormEvent) {
+    e.preventDefault();
+    if (!selectedId) return;
+    const perMin = Number(riskForm.maxOrdersPerMinute);
+    if (!Number.isInteger(perMin) || perMin < 1 || perMin > 1000) {
+      setDetailError('每分钟笔数须为 1–1000 的整数');
+      return;
+    }
+    setPending(true);
+    setDetailError(null);
+    try {
+      const risk = await updateAccountRisk(selectedId, {
+        maxOrderValue: riskForm.maxOrderValue.trim() || null,
+        maxPositionValuePerInstrument: riskForm.maxPositionValuePerInstrument.trim() || null,
+        maxTotalPositionValue: riskForm.maxTotalPositionValue.trim() || null,
+        maxOrdersPerMinute: perMin,
+      });
+      setDetail((prev) => (prev ? { ...prev, risk } : prev));
+      setEditingRisk(false);
+    } catch (err) {
+      if (err instanceof ApiError) setDetailError(`${err.code}: ${err.message}`);
+      else setDetailError('保存风控失败');
     } finally {
       setPending(false);
     }
@@ -563,13 +610,29 @@ export function PaperPage() {
                   </div>
                   <div className="panel-actions">
                     <span className="badge">现金 {detail?.cash ?? selected.cash}</span>
+                    {detail?.risk ? (
+                      <span className="badge" title="LIVE 风控">
+                        单笔≤{detail.risk.maxOrderValue ?? '∞'} · {detail.risk.maxOrdersPerMinute}/分
+                      </span>
+                    ) : null}
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={() => setRenaming((v) => !v)}
+                      onClick={() => {
+                        setRenaming((v) => !v);
+                        setEditingRisk(false);
+                      }}
                       disabled={pending}
                     >
                       改名
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => openRiskEditor()}
+                      disabled={pending}
+                    >
+                      风控
                     </button>
                     <button
                       type="button"
@@ -609,6 +672,93 @@ export function PaperPage() {
                             setRenaming(false);
                             setRenameValue(detail?.name ?? '');
                           }}
+                          disabled={pending}
+                        >
+                          取消
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                ) : null}
+
+                {editingRisk ? (
+                  <form
+                    className="panel-body"
+                    style={{ paddingBottom: 0 }}
+                    onSubmit={(e) => void onSaveRisk(e)}
+                  >
+                    <p className="small muted" style={{ marginTop: 0 }}>
+                      LIVE 下单风控（空表示该维度不限制；Java API 与 execution 引擎双侧校验）
+                    </p>
+                    <div className="toolbar">
+                      <div className="toolbar-group" style={{ flex: 1, flexWrap: 'wrap' }}>
+                        <label className="small muted">
+                          单笔名义
+                          <input
+                            className="input"
+                            style={{ width: 110, marginLeft: 6 }}
+                            value={riskForm.maxOrderValue}
+                            onChange={(e) =>
+                              setRiskForm((f) => ({ ...f, maxOrderValue: e.target.value }))
+                            }
+                            placeholder="不限"
+                            aria-label="单笔名义上限"
+                          />
+                        </label>
+                        <label className="small muted">
+                          单标的仓位
+                          <input
+                            className="input"
+                            style={{ width: 110, marginLeft: 6 }}
+                            value={riskForm.maxPositionValuePerInstrument}
+                            onChange={(e) =>
+                              setRiskForm((f) => ({
+                                ...f,
+                                maxPositionValuePerInstrument: e.target.value,
+                              }))
+                            }
+                            placeholder="不限"
+                            aria-label="单标的仓位上限"
+                          />
+                        </label>
+                        <label className="small muted">
+                          总仓位
+                          <input
+                            className="input"
+                            style={{ width: 110, marginLeft: 6 }}
+                            value={riskForm.maxTotalPositionValue}
+                            onChange={(e) =>
+                              setRiskForm((f) => ({
+                                ...f,
+                                maxTotalPositionValue: e.target.value,
+                              }))
+                            }
+                            placeholder="不限"
+                            aria-label="总仓位上限"
+                          />
+                        </label>
+                        <label className="small muted">
+                          每分钟笔数
+                          <input
+                            className="input"
+                            style={{ width: 72, marginLeft: 6 }}
+                            value={riskForm.maxOrdersPerMinute}
+                            onChange={(e) =>
+                              setRiskForm((f) => ({
+                                ...f,
+                                maxOrdersPerMinute: e.target.value,
+                              }))
+                            }
+                            aria-label="每分钟最大下单数"
+                          />
+                        </label>
+                        <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>
+                          保存风控
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => setEditingRisk(false)}
                           disabled={pending}
                         >
                           取消
@@ -756,7 +906,8 @@ export function PaperPage() {
                           <>
                             <p className="small muted" style={{ margin: '0 0 8px' }}>
                               LIVE 仅支持加密 <strong>SPOT 市价</strong>（BINANCE/OKX:SPOT:…）；合约
-                              SWAP / LIMIT / A 股实盘未开放。无独立风控表，下单前请自控仓位。
+                              SWAP / LIMIT / A 股实盘未开放。账户风控见详情徽章（单笔上限 /
+                              每分钟笔数）；execution 侧同样校验。
                             </p>
                             <div className="field">
                               <label htmlFor="paper-connection">交易所连接</label>

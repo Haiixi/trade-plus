@@ -44,6 +44,19 @@ def _orders_push(*rows, **arg_overrides):
 
 def test_okx_private_ws_disabled_by_default(monkeypatch):
     monkeypatch.delenv("TRADEPULSE_OKX_PRIVATE_WS", raising=False)
+    monkeypatch.delenv("TRADEPULSE_LIVE_TRADING", raising=False)
+    assert okx_private_ws_enabled() is False
+
+
+def test_okx_private_ws_follows_live(monkeypatch):
+    monkeypatch.delenv("TRADEPULSE_OKX_PRIVATE_WS", raising=False)
+    monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
+    assert okx_private_ws_enabled() is True
+
+
+def test_okx_private_ws_explicit_off(monkeypatch):
+    monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
+    monkeypatch.setenv("TRADEPULSE_OKX_PRIVATE_WS", "0")
     assert okx_private_ws_enabled() is False
 
 
@@ -53,7 +66,7 @@ def test_okx_private_ws_enabled_flag(monkeypatch):
 
 
 def test_maybe_start_thread_noop_when_flag_off(monkeypatch):
-    monkeypatch.delenv("TRADEPULSE_OKX_PRIVATE_WS", raising=False)
+    monkeypatch.setenv("TRADEPULSE_OKX_PRIVATE_WS", "0")
     monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
     assert maybe_start_okx_user_stream_thread() is None
 
