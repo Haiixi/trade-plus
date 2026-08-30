@@ -323,7 +323,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - Flyway **V21** `user_agent_settings`（V19/V20 已用于 A 股增量同步）；Java `/api/v1/agent/tools`、`/tools/{name}`、`/settings`、`/prompt-presets`、`/chat/completions`（**仅 LLM**，未配置返回 400）；工具复用策略/回测/连接/模拟盘/策略组合查询，响应不含密钥
 - OpenAI 兼容 LLM **按登录用户**配置（账户页「Agent LLM」或 `GET/PUT /api/v1/agent/settings`）：`baseUrl` / `apiKey`（AES 密文）/ `model` / `path` / `enabled`。仅当该用户 `enabled` 且 baseUrl、密钥可解密时 chat 可用；**已移除关键词假路由**。全局 `TRADEPULSE_AGENT_LLM_BASE_URL` / `API_KEY` **不再**为全站启用 chat
 - 可选 `TRADEPULSE_AGENT_LLM_TIMEOUT`（默认 `30s`）仅作 HTTP 超时；GET settings 只回 `apiKeySet`，永不回显密钥
-- LLM 启用时首轮挂 **全量** `tools`（读写见 Agent 全功能工具文档）；若模型返回 `tool_calls`，服务端按属主 invoke 后再请求一次最终文本（最多 1 轮，客户端协议不变）
+- LLM 启用时每轮挂 **全量** `tools`（读写见 Agent 全功能工具文档）；模型可多轮 `tool_calls`（默认最多 5 轮）后返回最终文本；达上限再强制一轮无 tools 收尾
 - 前端 `/agent`：预制指令 chip + LLM 状态；账户页 `/account#agent-llm` 保存本人配置
 
 ### P4 MCP Server（Streamable HTTP）

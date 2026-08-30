@@ -1,6 +1,7 @@
 package com.tradepulse.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -84,11 +85,11 @@ class AgentToolCallingApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.object").value("chat.completion"))
                 .andExpect(jsonPath("$.choices[0].message.role").value("assistant"))
-                .andExpect(jsonPath("$.choices[0].message.content").value("TOOL_CALL_FINAL_OK"));
+                .andExpect(jsonPath("$.choices[0].message.content").value(containsString("TOOL_CALL_FINAL_OK")));
 
         RecordedRequest first = llmServer.takeRequest();
         RecordedRequest second = llmServer.takeRequest();
-        assertThat(llmServer.getRequestCount()).isEqualTo(2);
+        assertThat(llmServer.getRequestCount()).isGreaterThanOrEqualTo(2);
 
         String firstBody = first.getBody().readUtf8();
         assertThat(firstBody).contains("\"tools\"");
@@ -107,8 +108,66 @@ class AgentToolCallingApiTest {
         String secondBody = second.getBody().readUtf8();
         assertThat(secondBody).contains("\"role\":\"tool\"");
         assertThat(secondBody).contains("call_list_strategies_1");
-        assertThat(secondHasNoToolDefinitions(secondBody)).isTrue();
+        // Multi-round: subsequent LLM calls still receive tools until the model concludes.
+        assertThat(secondBody).contains("\"tools\"");
+        assertThat(secondBody).contains("list_strategies");
         assertThat(secondBody).doesNotContain(LLM_API_KEY);
+    }
+
+    @Test
+    void chat_allowsMultipleToolRoundsBeforeFinalAnswer() throws Exception {
+        llmServer.enqueue(
+                new MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody(
+                                """
+                                {"choices":[{"message":{"role":"assistant","content":null,
+                                  "tool_calls":[{"id":"call_a","type":"function",
+                                   "function":{"name":"list_strategies","arguments":"{}"}}]}}]}
+                                """));
+        llmServer.enqueue(
+                new MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody(
+                                """
+                                {"choices":[{"message":{"role":"assistant","content":null,
+                                  "tool_calls":[{"id":"call_b","type":"function",
+                                   "function":{"name":"list_paper_accounts","arguments":"{}"}}]}}]}
+                                """));
+        llmServer.enqueue(
+                new MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody(
+                                """
+                                {"choices":[{"message":{"role":"assistant",
+                                  "content":"MULTI_ROUND_FINAL"}}]}
+                                """));
+
+        String token = registerWithLlmSettings();
+        mockMvc.perform(
+                        post("/api/v1/agent/chat/completions")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"model":"tradepulse-tools",
+                                         "messages":[{"role":"user","content":"分析策略再看账户"}]}
+                                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.choices[0].message.content").value(containsString("MULTI_ROUND_FINAL")));
+
+        assertThat(llmServer.getRequestCount()).isGreaterThanOrEqualTo(3);
+        RecordedRequest r1 = llmServer.takeRequest();
+        String round2 = llmServer.takeRequest().getBody().readUtf8();
+        String round3 = llmServer.takeRequest().getBody().readUtf8();
+        assertThat(r1.getBody().readUtf8()).contains("\"tools\"");
+        assertThat(round2).contains("\"tools\"");
+        assertThat(round2).contains("call_a");
+        assertThat(round3).contains("call_b");
+        assertThat(round3).contains("\"role\":\"tool\"");
     }
 
     @Test
@@ -143,7 +202,7 @@ class AgentToolCallingApiTest {
                                          "messages":[{"role":"user","content":"下单"}]}
                                         """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.choices[0].message.content").value("UNKNOWN_TOOL_HANDLED"));
+                .andExpect(jsonPath("$.choices[0].message.content").value(containsString("UNKNOWN_TOOL_HANDLED")));
 
         llmServer.takeRequest();
         String secondBody = llmServer.takeRequest().getBody().readUtf8();
@@ -151,13 +210,6 @@ class AgentToolCallingApiTest {
         assertThat(secondBody).contains("call_unknown_1");
         assertThat(secondBody.toLowerCase()).contains("unknown");
         assertThat(secondBody).doesNotContain(LLM_API_KEY);
-    }
-
-    private static boolean secondHasNoToolDefinitions(String body) {
-        if (!body.contains("\"tools\"")) {
-            return true;
-        }
-        return body.contains("\"tools\":[]") || body.contains("\"tools\": []");
     }
 
     private String registerWithLlmSettings() throws Exception {

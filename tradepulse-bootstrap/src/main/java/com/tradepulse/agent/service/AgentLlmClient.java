@@ -26,9 +26,13 @@ public class AgentLlmClient {
 
     static final String SYSTEM_PROMPT =
             "You are the TradePulse assistant / TradePulse 助手。"
-                    + " Use only the provided tools API (tool_calls); prefer them over guessing."
+                    + " Use only the provided tools API (tool_calls); you may call tools across multiple turns until you can conclude."
                     + " Never print DSML, XML tool tags, <|…|> markup, function-call scaffolding, or raw tool JSON in the user-visible reply."
-                    + " After tools run, answer in clear Chinese (or the user's language) with conclusions."
+                    + " For advice questions (capital, trading style, pick strategy/stocks): "
+                    + "(1) inspect the user's strategies/books/backtests with tools; "
+                    + "(2) explain which strategy fits and why (or say none fits); "
+                    + "(3) then use market/watchlist/instrument tools to propose concrete symbols with reasons; "
+                    + "(4) end with a clear Chinese conclusion (策略建议 + 标的清单)."
                     + " You may read strategies, subscriptions, backtests, paper accounts, books, market data, and watchlists."
                     + " You may write within tools that exist (strategies, subscriptions, backtests, PAPER orders, books, watchlists)."
                     + " Never create LIVE orders, exchange API keys, withdraw funds, or change passwords."

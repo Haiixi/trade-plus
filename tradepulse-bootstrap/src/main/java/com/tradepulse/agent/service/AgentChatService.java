@@ -92,38 +92,62 @@ public class AgentChatService {
         return message == null || message.content() == null ? "" : message.content();
     }
 
+    /** Max tool rounds per chat turn (each round = LLM call that returns tool_calls). */
+    static final int MAX_TOOL_ROUNDS = 5;
+
     private ChatCompletionResponse completeWithLlm(
             AuthUserPrincipal principal, String userText, LlmEndpoint endpoint) {
-        List<LlmMessage> messages =
-                List.of(LlmMessage.system(AgentLlmClient.SYSTEM_PROMPT), LlmMessage.user(userText));
-        LlmCompletion first =
-                agentLlmClient.completeWithTools(endpoint, messages, agentToolService.openaiToolDefinitions());
-        List<LlmToolCall> toolCalls = first.toolCalls() == null ? List.of() : first.toolCalls();
-        if (toolCalls.isEmpty()) {
-            var dsml = DeepseekDsmlSupport.parse(first.content());
-            if (dsml.hasToolCalls()) {
-                toolCalls = dsml.toolCalls();
-            } else {
-                return completion(userVisibleAnswer(first.content(), List.of()));
+        List<Map<String, Object>> tools = agentToolService.openaiToolDefinitions();
+        List<LlmMessage> messages = new ArrayList<>();
+        messages.add(LlmMessage.system(AgentLlmClient.SYSTEM_PROMPT));
+        messages.add(LlmMessage.user(userText));
+
+        List<InvokedTool> invoked = new ArrayList<>();
+        LlmCompletion last = null;
+
+        for (int round = 0; round < MAX_TOOL_ROUNDS; round++) {
+            LlmCompletion completion = agentLlmClient.completeWithTools(endpoint, messages, tools);
+            last = completion;
+            List<LlmToolCall> toolCalls = resolveToolCalls(completion);
+            if (toolCalls.isEmpty()) {
+                return completion(
+                        withProcess(summarizeProcess(invoked), userVisibleAnswer(completion.content(), invoked)));
+            }
+
+            String assistantVisible = cleanAssistantText(completion.content());
+            messages.add(LlmMessage.assistant(assistantVisible, toolCalls));
+            for (LlmToolCall call : toolCalls) {
+                InvokedTool result = invokeToolCall(principal, call);
+                invoked.add(result);
+                messages.add(LlmMessage.tool(call.id(), result.json()));
             }
         }
 
-        List<InvokedTool> invoked = new ArrayList<>();
-        List<LlmMessage> followUp = new ArrayList<>(messages);
-        String assistantVisible = cleanAssistantText(first.content());
-        followUp.add(LlmMessage.assistant(assistantVisible, toolCalls));
-        for (LlmToolCall call : toolCalls) {
-            InvokedTool result = invokeToolCall(principal, call);
-            invoked.add(result);
-            followUp.add(LlmMessage.tool(call.id(), result.json()));
-        }
-
-        LlmCompletion second = agentLlmClient.completeWithTools(endpoint, followUp, List.of());
+        // Force a final text-only pass after hitting the tool-round cap.
+        LlmCompletion finale = agentLlmClient.completeWithTools(endpoint, messages, List.of());
         String process = summarizeProcess(invoked);
-        if (second.hasToolCalls() || second.content() == null || second.content().isBlank()) {
-            return completion(withProcess(process, fallbackFromTools(invoked)));
+        if (finale.content() != null
+                && !finale.content().isBlank()
+                && !DeepseekDsmlSupport.looksLikeToolMarkup(cleanAssistantText(finale.content()))) {
+            return completion(withProcess(process, userVisibleAnswer(finale.content(), invoked)));
         }
-        return completion(withProcess(process, userVisibleAnswer(second.content(), invoked)));
+        if (last != null
+                && last.content() != null
+                && !last.content().isBlank()
+                && !DeepseekDsmlSupport.looksLikeToolMarkup(cleanAssistantText(last.content()))) {
+            return completion(withProcess(process, userVisibleAnswer(last.content(), invoked)));
+        }
+        return completion(withProcess(process, fallbackFromTools(invoked)));
+    }
+
+    private static List<LlmToolCall> resolveToolCalls(LlmCompletion completion) {
+        List<LlmToolCall> toolCalls =
+                completion.toolCalls() == null ? List.of() : completion.toolCalls();
+        if (!toolCalls.isEmpty()) {
+            return toolCalls;
+        }
+        var dsml = DeepseekDsmlSupport.parse(completion.content());
+        return dsml.hasToolCalls() ? dsml.toolCalls() : List.of();
     }
 
     private static String userVisibleAnswer(String raw, List<InvokedTool> invoked) {
