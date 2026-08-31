@@ -7,12 +7,15 @@ import {
   TickMarkType,
   type IChartApi,
   type ISeriesApi,
+  LineStyle,
   type LogicalRange,
+  type MouseEventParams,
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import type { Candle, IndicatorSeries } from '../types';
+import { syncCrosshairToChart } from './crosshairSync';
 
 type SubIndicator = 'MACD' | 'KDJ' | 'off';
 type SubKind = 'MACD' | 'KDJ' | 'placeholder' | 'off';
@@ -217,11 +220,14 @@ export function CandleChart({
 }: CandleChartProps) {
   const mainRef = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
+  const stackRef = useRef<HTMLDivElement>(null);
+  const crosshairBridgeRef = useRef<HTMLDivElement>(null);
   const mainChart = useRef<IChartApi | null>(null);
   const subChart = useRef<IChartApi | null>(null);
   const mainBundle = useRef<MainSeriesBundle | null>(null);
   const subBundle = useRef<SubSeriesBundle | null>(null);
   const syncing = useRef(false);
+  const syncingCrosshair = useRef(false);
   const fittedFor = useRef<string>('');
   const barCountRef = useRef(0);
   const onNeedOlderRef = useRef(onNeedOlderData);
@@ -244,6 +250,14 @@ export function CandleChart({
       localization: {
         locale: 'zh-CN',
         timeFormatter: formatCrosshairTime,
+      },
+      crosshair: {
+        vertLine: {
+          color: 'rgba(90, 75, 67, 0.7)',
+          style: LineStyle.Dashed,
+          width: 1,
+        },
+        horzLine: { visible: false },
       },
       timeScale: {
         borderColor: '#dac8b9',
@@ -313,6 +327,84 @@ export function CandleChart({
     main.timeScale().subscribeVisibleLogicalRangeChange(onMainRange);
     sub.timeScale().subscribeVisibleLogicalRangeChange(onSubRange);
 
+    const hideCrosshairBridge = () => {
+      if (crosshairBridgeRef.current) {
+        crosshairBridgeRef.current.style.display = 'none';
+      }
+    };
+
+    const updateCrosshairBridge = (
+      sourceRef: RefObject<HTMLDivElement | null>,
+      point?: { x: number; y: number },
+    ) => {
+      const bridge = crosshairBridgeRef.current;
+      const stack = stackRef.current;
+      const mainHost = mainRef.current;
+      const subHost = subRef.current;
+      if (!bridge || !stack || !mainHost || !subHost || !point) {
+        hideCrosshairBridge();
+        return;
+      }
+
+      const stackRect = stack.getBoundingClientRect();
+      const sourceRect = sourceRef.current?.getBoundingClientRect();
+      const mainRect = mainHost.getBoundingClientRect();
+      const subRect = subHost.getBoundingClientRect();
+      if (!sourceRect || stackRect.width <= 0) {
+        hideCrosshairBridge();
+        return;
+      }
+
+      const gapTop = mainRect.bottom - stackRect.top;
+      const gapHeight = subRect.top - mainRect.bottom;
+      if (gapHeight <= 0) {
+        hideCrosshairBridge();
+        return;
+      }
+
+      bridge.style.display = 'block';
+      bridge.style.left = `${sourceRect.left - stackRect.left + point.x}px`;
+      bridge.style.top = `${gapTop}px`;
+      bridge.style.height = `${gapHeight}px`;
+    };
+
+    const onMainCrosshair = (param: MouseEventParams<Time>) => {
+      if (syncingCrosshair.current) return;
+      const targetBundle = subBundle.current;
+      const targetSeries = targetBundle?.lines[0] ?? targetBundle?.hist;
+      if (!targetSeries) {
+        sub.clearCrosshairPosition();
+        hideCrosshairBridge();
+        return;
+      }
+      syncingCrosshair.current = true;
+      let synced = false;
+      try {
+        synced = syncCrosshairToChart(sub, targetSeries, param);
+      } finally {
+        syncingCrosshair.current = false;
+      }
+      if (synced) updateCrosshairBridge(mainRef, param.point);
+      else hideCrosshairBridge();
+    };
+
+    const onSubCrosshair = (param: MouseEventParams<Time>) => {
+      if (syncingCrosshair.current) return;
+      const sourceSeries = mainBundle.current?.candles;
+      if (!sourceSeries) return;
+      syncingCrosshair.current = true;
+      let synced = false;
+      try {
+        synced = syncCrosshairToChart(main, sourceSeries, param);
+      } finally {
+        syncingCrosshair.current = false;
+      }
+      if (synced) updateCrosshairBridge(subRef, param.point);
+      else hideCrosshairBridge();
+    };
+    main.subscribeCrosshairMove(onMainCrosshair);
+    sub.subscribeCrosshairMove(onSubCrosshair);
+
     const onResize = () => {
       if (mainRef.current) main.applyOptions({ width: mainRef.current.clientWidth });
       if (subRef.current) sub.applyOptions({ width: subRef.current.clientWidth });
@@ -323,6 +415,8 @@ export function CandleChart({
       window.removeEventListener('resize', onResize);
       main.timeScale().unsubscribeVisibleLogicalRangeChange(onMainRange);
       sub.timeScale().unsubscribeVisibleLogicalRangeChange(onSubRange);
+      main.unsubscribeCrosshairMove(onMainCrosshair);
+      sub.unsubscribeCrosshairMove(onSubCrosshair);
       main.remove();
       sub.remove();
       mainChart.current = null;
@@ -527,7 +621,7 @@ export function CandleChart({
   ]);
 
   return (
-    <div className="chart-stack" style={{ marginTop: 12 }}>
+    <div ref={stackRef} className="chart-stack" style={{ marginTop: 12, position: 'relative' }}>
       <section className="chart-shell">
         <div className="chart-legend">
           {showMa ? (
@@ -556,6 +650,7 @@ export function CandleChart({
         </div>
         <div ref={subRef} style={{ width: '100%', height: 160 }} />
       </section>
+      <div ref={crosshairBridgeRef} className="chart-crosshair-bridge" aria-hidden="true" />
     </div>
   );
 }

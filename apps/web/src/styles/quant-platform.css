@@ -415,6 +415,22 @@ svg { display: block; }
 .price-meta { display: flex; gap: var(--space-3); margin-top: var(--space-1); }
 
 .chart-stack { display: grid; gap: var(--space-3); }
+.chart-crosshair-bridge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  display: none;
+  width: 1px;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(90, 75, 67, 0.7) 0,
+    rgba(90, 75, 67, 0.7) 4px,
+    transparent 4px,
+    transparent 8px
+  );
+}
 .chart-shell { position: relative; min-height: 390px; padding: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
 .chart-shell.subchart { min-height: 170px; }
 .chart-canvas { width: 100%; height: 100%; min-height: 350px; display: block; }
