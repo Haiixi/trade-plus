@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import com.tradepulse.marketdata.adapter.EastMoneyCnTrendAdapter;
 import com.tradepulse.marketdata.adapter.EastMoneyCnTrendAdapter.FetchedTrend;
 import com.tradepulse.marketdata.adapter.EastMoneyCnTrendAdapter.TrendPoint;
+import com.tradepulse.marketdata.adapter.SinaCnTrendAdapter;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.dto.response.CnTrendPointResponse;
@@ -20,15 +21,19 @@ import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CnTrendService {
 
     private static final String VENUE = "CN";
-    private static final String SOURCE = "EASTMONEY_TREND";
+    private static final String SOURCE_EASTMONEY = "EASTMONEY_TREND";
+    private static final String SOURCE_SINA = "SINA_TREND";
 
     private final EastMoneyCnTrendAdapter eastMoneyCnTrendAdapter;
+    private final SinaCnTrendAdapter sinaCnTrendAdapter;
     private final InstrumentRepository instrumentRepository;
 
     public CnTrendResponse getTrend(String instrumentId, Integer ndays) {
@@ -49,7 +54,18 @@ public class CnTrendService {
         }
 
         int days = ndays == null ? 1 : ndays;
-        FetchedTrend trend = eastMoneyCnTrendAdapter.fetchTrend(instrument.getSymbol(), days);
+        String source = SOURCE_EASTMONEY;
+        FetchedTrend trend;
+        try {
+            trend = eastMoneyCnTrendAdapter.fetchTrend(instrument.getSymbol(), days);
+        } catch (ApiException ex) {
+            log.warn(
+                    "East Money trend failed for {}, falling back to Sina: {}",
+                    instrument.getSymbol(),
+                    ex.getMessage());
+            source = SOURCE_SINA;
+            trend = sinaCnTrendAdapter.fetchTrend(instrument.getSymbol(), days);
+        }
         if (trend.points().isEmpty()) {
             throw new ApiException(
                     ErrorCode.UPSTREAM_ERROR,
@@ -68,7 +84,7 @@ public class CnTrendService {
         }
         return new CnTrendResponse(
                 instrumentId,
-                SOURCE,
+                source,
                 trend.preClose() == null ? null : MoneyFormats.toPlain(trend.preClose()),
                 Instant.now().toString(),
                 points);
