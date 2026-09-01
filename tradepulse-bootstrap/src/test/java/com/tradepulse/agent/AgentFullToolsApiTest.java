@@ -68,6 +68,8 @@ class AgentFullToolsApiTest {
                 .andExpect(jsonPath("$.items[*].name", hasItem("create_paper_order")))
                 .andExpect(jsonPath("$.items[*].name", hasItem("list_subscriptions")))
                 .andExpect(jsonPath("$.items[*].name", hasItem("list_candles")))
+                .andExpect(jsonPath("$.items[*].name", hasItem("web_search")))
+                .andExpect(jsonPath("$.items[*].name", hasItem("web_fetch")))
                 .andExpect(jsonPath("$.items[*].name", not(hasItem("create_connection"))));
     }
 

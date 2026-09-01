@@ -45,6 +45,7 @@ public class AgentLlmClient {
                     + " Indicators: use MA,BOLL,MACD,KDJ,RSI only (SMA/EMA map to MA)."
                     + " You may read strategies, subscriptions, backtests, paper accounts, books, market data, and watchlists."
                     + " You may write within tools that exist (strategies, subscriptions, backtests, PAPER orders, books, watchlists)."
+                    + " For online facts / news / docs: use web_search then web_fetch on promising URLs; cite sources briefly."
                     + " Never create LIVE orders, exchange API keys, withdraw funds, or change passwords."
                     + " Never request or reveal secrets / 不得索取或泄露密钥。"
                     + " create_paper_order is PAPER-only; do not attempt LIVE.";

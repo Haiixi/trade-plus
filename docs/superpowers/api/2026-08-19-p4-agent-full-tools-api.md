@@ -19,7 +19,25 @@
 
 ### 读
 
-`list_strategies` · `get_strategy` · `list_strategy_signals` · `list_strategy_books` · `get_strategy_book` · `list_subscriptions` · `list_backtests` · `get_backtest` · `get_backtest_result` · `list_backtest_equity` · `list_connections` · `get_connection` · `list_paper_accounts` · `get_paper_account` · `list_orders` · `list_instruments` · `get_instrument` · `list_candles` · `get_indicators` · `list_categories` · `list_watchlist_groups` · `list_watchlist_items`
+`list_strategies` · `get_strategy` · `list_strategy_signals` · `list_strategy_books` · `get_strategy_book` · `list_subscriptions` · `list_backtests` · `get_backtest` · `get_backtest_result` · `list_backtest_equity` · `list_connections` · `get_connection` · `list_paper_accounts` · `get_paper_account` · `list_orders` · `list_instruments` · `get_instrument` · `list_candles` · `get_indicators` · `list_categories` · `list_watchlist_groups` · `list_watchlist_items` · `web_search` · `web_fetch`
+
+#### `web_search`
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `query` | string | required；搜索词 |
+| `limit` | integer | optional；1–10，默认配置 `tradepulse.agent.web.max-results` |
+
+返回：`{ query, provider, abstract?, abstractUrl?, hits:[{title,url,snippet}] }`（DuckDuckGo，无需 API key）。
+
+#### `web_fetch`
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `url` | string | required；仅 `http`/`https`；拒绝 localhost / 私网解析 |
+| `maxChars` | integer | optional；正文截断上限 |
+
+返回：`{ url, title?, text, chars, truncated }`。
 
 ### 写
 

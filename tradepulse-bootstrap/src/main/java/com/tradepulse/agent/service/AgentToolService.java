@@ -117,6 +117,9 @@ public class AgentToolService {
     public static final String REMOVE_WATCHLIST_ITEM = "remove_watchlist_item";
     public static final String DELETE_WATCHLIST_GROUP = "delete_watchlist_group";
 
+    public static final String WEB_SEARCH = "web_search";
+    public static final String WEB_FETCH = "web_fetch";
+
     private static final int MAX_ITEMS = 20;
     private static final String PROP_STRING = "string";
     private static final String PROP_INTEGER = "integer";
@@ -135,6 +138,7 @@ public class AgentToolService {
     private final IndicatorService indicatorService;
     private final CategoryService categoryService;
     private final WatchlistService watchlistService;
+    private final AgentWebBrowseService agentWebBrowseService;
 
     public List<ToolDescriptor> listTools() {
         return List.copyOf(catalog().values());
@@ -353,6 +357,11 @@ public class AgentToolService {
                 watchlistService.deleteGroup(principal, requireString(body, "groupId"));
                 yield Map.of("ok", true);
             }
+
+            case WEB_SEARCH ->
+                    agentWebBrowseService.search(requireString(body, "query"), optInt(body, "limit"));
+            case WEB_FETCH ->
+                    agentWebBrowseService.fetch(requireString(body, "url"), optInt(body, "maxChars"));
 
             default ->
                     throw new ApiException(
@@ -675,6 +684,21 @@ public class AgentToolService {
                         "删除自选分组",
                         props(str("groupId")),
                         List.of("groupId")));
+
+        tools.put(
+                WEB_SEARCH,
+                tool(
+                        WEB_SEARCH,
+                        "在线搜索（DuckDuckGo）；返回摘要与若干结果链接",
+                        props(str("query"), integer("limit")),
+                        List.of("query")));
+        tools.put(
+                WEB_FETCH,
+                tool(
+                        WEB_FETCH,
+                        "抓取公开网页正文（HTML→纯文本，有长度上限；禁止内网地址）",
+                        props(str("url"), integer("maxChars")),
+                        List.of("url")));
 
         return tools;
     }

@@ -23,7 +23,7 @@ public record TradePulseProperties(
             cnPostMarket = new CnPostMarket(false, null);
         }
         if (agent == null) {
-            agent = new Agent(null);
+            agent = new Agent(null, null);
         }
     }
 
@@ -64,10 +64,13 @@ public record TradePulseProperties(
         }
     }
 
-    public record Agent(Llm llm) {
+    public record Agent(Llm llm, AgentWeb web) {
         public Agent {
             if (llm == null) {
                 llm = new Llm(null, null, null, null, null);
+            }
+            if (web == null) {
+                web = new AgentWeb(null, null, null, null);
             }
         }
     }
@@ -87,6 +90,24 @@ public record TradePulseProperties(
 
         public boolean enabled() {
             return baseUrl != null && !baseUrl.isBlank() && apiKey != null && !apiKey.isBlank();
+        }
+    }
+
+    /** Online search / page fetch for agent tools (DuckDuckGo + HTTP GET). */
+    public record AgentWeb(Boolean enabled, Integer maxResults, Integer maxFetchChars, Duration timeout) {
+        public AgentWeb {
+            if (enabled == null) {
+                enabled = Boolean.TRUE;
+            }
+            if (maxResults == null || maxResults < 1) {
+                maxResults = 5;
+            }
+            if (maxFetchChars == null || maxFetchChars < 500) {
+                maxFetchChars = 12_000;
+            }
+            if (timeout == null) {
+                timeout = Duration.ofSeconds(15);
+            }
         }
     }
 }

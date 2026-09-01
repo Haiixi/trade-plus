@@ -68,3 +68,8 @@ tradepulse:
       model: ${TRADEPULSE_AGENT_LLM_MODEL:gpt-4o-mini}
       path: ${TRADEPULSE_AGENT_LLM_PATH:/v1/chat/completions}
       timeout: ${TRADEPULSE_AGENT_LLM_TIMEOUT:180s}
+    web:
+      enabled: ${TRADEPULSE_AGENT_WEB_ENABLED:true}
+      max-results: ${TRADEPULSE_AGENT_WEB_MAX_RESULTS:5}
+      max-fetch-chars: ${TRADEPULSE_AGENT_WEB_MAX_FETCH_CHARS:12000}
+      timeout: ${TRADEPULSE_AGENT_WEB_TIMEOUT:15s}
