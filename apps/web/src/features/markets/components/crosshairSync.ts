@@ -7,6 +7,7 @@ export type CrosshairEvent<TTime> = {
 
 type CrosshairSeries = {
   coordinateToPrice: (coordinate: number) => number | null;
+  data: () => readonly unknown[];
 };
 
 type CrosshairTarget<TTime, TSeries extends CrosshairSeries> = {
@@ -20,7 +21,7 @@ export function syncCrosshairToChart<TTime, TSeries extends CrosshairSeries>(
   targetSeries: TSeries,
   event: CrosshairEvent<TTime>,
 ): boolean {
-  if (event.time == null || event.point == null) {
+  if (event.time == null || event.point == null || targetSeries.data().length === 0) {
     target.clearCrosshairPosition();
     return false;
   }
