@@ -3,6 +3,7 @@ package com.tradepulse.marketdata.indicator;
 public final class IndicatorParams {
 
     public static final String MA_5_10_20 = "MA_5_10_20";
+    public static final String EMA_5_10_20 = "EMA_5_10_20";
     public static final String BOLL_20_2 = "BOLL_20_2";
     public static final String MACD_12_26_9 = "MACD_12_26_9";
     public static final String KDJ_9_3_3 = "KDJ_9_3_3";
@@ -29,6 +30,7 @@ public final class IndicatorParams {
     public static String paramsHash(IndicatorType type) {
         return switch (type) {
             case MA -> MA_5_10_20;
+            case EMA -> EMA_5_10_20;
             case BOLL -> BOLL_20_2;
             case MACD -> MACD_12_26_9;
             case KDJ -> KDJ_9_3_3;

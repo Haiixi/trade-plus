@@ -20,6 +20,7 @@ import com.tradepulse.marketdata.dto.response.IndicatorPointResponse;
 import com.tradepulse.marketdata.dto.response.IndicatorSeriesResponse;
 import com.tradepulse.marketdata.dto.response.IndicatorsResponse;
 import com.tradepulse.marketdata.indicator.BollCalculator;
+import com.tradepulse.marketdata.indicator.EmaCalculator;
 import com.tradepulse.marketdata.indicator.IndicatorBar;
 import com.tradepulse.marketdata.indicator.IndicatorParams;
 import com.tradepulse.marketdata.indicator.IndicatorType;
@@ -202,6 +203,9 @@ public class IndicatorService {
             case MA -> MaCalculator.compute(bars).stream()
                     .map(p -> point(p.openTime(), p.values()))
                     .toList();
+            case EMA -> EmaCalculator.compute(bars).stream()
+                    .map(p -> point(p.openTime(), p.values()))
+                    .toList();
             case BOLL -> BollCalculator.compute(bars).stream()
                     .map(p -> point(p.openTime(), p.values()))
                     .toList();
@@ -259,7 +263,7 @@ public class IndicatorService {
                         HttpStatus.BAD_REQUEST,
                         "Unknown indicator: "
                                 + token
-                                + " (supported: MA,BOLL,MACD,KDJ,RSI; aliases SMA/EMA→MA,"
+                                + " (supported: MA,EMA,BOLL,MACD,KDJ,RSI; aliases SMA/MA5→MA,"
                                 + " BB/BOLLINGER→BOLL)");
             }
             types.add(resolved);
@@ -273,14 +277,15 @@ public class IndicatorService {
         return types;
     }
 
-    /** Canonical names plus common LLM aliases (SMA/EMA → MA, etc.). */
+    /** Canonical names plus common LLM aliases (SMA/MA5 → MA, EMA is a distinct series). */
     static IndicatorType resolveIndicatorToken(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
         String token = raw.trim().toUpperCase();
         return switch (token) {
-            case "MA", "SMA", "EMA", "MA5", "MA10", "MA20" -> IndicatorType.MA;
+            case "MA", "SMA", "MA5", "MA10", "MA20" -> IndicatorType.MA;
+            case "EMA" -> IndicatorType.EMA;
             case "BOLL", "BB", "BOLLINGER", "BOLLINGERBANDS", "BOLLINGER_BANDS" -> IndicatorType.BOLL;
             case "MACD" -> IndicatorType.MACD;
             case "KDJ", "STOCH", "STOCHASTIC" -> IndicatorType.KDJ;

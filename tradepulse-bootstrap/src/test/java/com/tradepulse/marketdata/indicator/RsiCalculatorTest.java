@@ -30,13 +30,16 @@ class RsiCalculatorTest {
 
     @Test
     void parseIndicators_acceptsCommonAliases() {
-        assertThat(IndicatorService.parseIndicators("SMA,EMA,RSI"))
+        assertThat(IndicatorService.parseIndicators("SMA,RSI"))
                 .containsExactlyInAnyOrder(IndicatorType.MA, IndicatorType.RSI);
+        assertThat(IndicatorService.parseIndicators("EMA"))
+                .containsExactly(IndicatorType.EMA);
         assertThat(IndicatorService.parseIndicators("bb,bollinger"))
                 .containsExactly(IndicatorType.BOLL);
-        assertThat(IndicatorService.parseIndicators("MA,BOLL,MACD,KDJ,RSI"))
+        assertThat(IndicatorService.parseIndicators("MA,EMA,BOLL,MACD,KDJ,RSI"))
                 .containsExactlyInAnyOrder(
                         IndicatorType.MA,
+                        IndicatorType.EMA,
                         IndicatorType.BOLL,
                         IndicatorType.MACD,
                         IndicatorType.KDJ,
