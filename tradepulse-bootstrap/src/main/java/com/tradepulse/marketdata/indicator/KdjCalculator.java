@@ -48,8 +48,10 @@ public final class KdjCalculator {
                         .divide(range, SCALE, RoundingMode.HALF_UP)
                         .multiply(HUNDRED);
             }
-            k = TWO_THIRDS.multiply(k).add(ONE_THIRD.multiply(rsv));
-            d = TWO_THIRDS.multiply(d).add(ONE_THIRD.multiply(k));
+            // Round every step: unrounded smoothing compounds scale by ~18 digits per bar
+            // and full-history recompute degenerates into huge-BigInteger math.
+            k = TWO_THIRDS.multiply(k).add(ONE_THIRD.multiply(rsv)).setScale(SCALE, RoundingMode.HALF_UP);
+            d = TWO_THIRDS.multiply(d).add(ONE_THIRD.multiply(k)).setScale(SCALE, RoundingMode.HALF_UP);
             BigDecimal j = k.multiply(BigDecimal.valueOf(3)).subtract(d.multiply(BigDecimal.valueOf(2)));
 
             Map<String, BigDecimal> values = new LinkedHashMap<>();

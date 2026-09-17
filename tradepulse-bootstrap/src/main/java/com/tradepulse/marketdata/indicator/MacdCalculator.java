@@ -79,7 +79,12 @@ public final class MacdCalculator {
                 BigDecimal.valueOf(2).divide(BigDecimal.valueOf(period + 1L), SCALE, RoundingMode.HALF_UP);
         BigDecimal oneMinusK = BigDecimal.ONE.subtract(k);
         for (int i = period; i < values.length; i++) {
-            ema = values[i].multiply(k).add(ema.multiply(oneMinusK));
+            // Round every step: without this the scale grows by ~18 digits per bar and
+            // full-history recompute degenerates into huge-BigInteger math (CPU/OOM blowup).
+            ema = values[i]
+                    .multiply(k)
+                    .add(ema.multiply(oneMinusK))
+                    .setScale(SCALE, RoundingMode.HALF_UP);
             out[i] = ema;
         }
         return out;
