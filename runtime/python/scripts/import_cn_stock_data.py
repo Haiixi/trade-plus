@@ -201,9 +201,8 @@ def scan_csv_file(
             seen_dates.add(trade_date)
 
             name = row[1].strip()
-            if not name:
-                raise ValueError(f"{path}:{line_number}: stock name is blank")
-            if trade_date >= latest_name_date:
+            # 供应商可能对停牌/退市标的返回空名称；跳过名称更新，不中断导入
+            if name and trade_date >= latest_name_date:
                 latest_name = name
                 latest_name_date = trade_date
 
@@ -255,8 +254,8 @@ def scan_csv_file(
             if not last_date or trade_date > last_date:
                 last_date = trade_date
 
-    if from_date is None and source_candle_count == 0:
-        raise ValueError(f"{path}: contains no candle rows")
+    # 供应商可能对未上市/长期停牌标的只给表头不给数据行；返回 0 根 K 线，
+    # 由 scan_all 汇总（全局 0 根才视为抓取失败），不再单文件中断
     return ScanResult(
         instrument=InstrumentRow(instrument_id, symbol, latest_name),
         candle_count=candle_count,
@@ -317,6 +316,8 @@ def dry_run(
     instruments, candle_count, skipped_count, repaired_count, first_date, last_date = scan_all(
         files, as_of, lambda _row: None, from_date=from_date
     )
+    if candle_count == 0:
+        raise ValueError("source contains no candle rows across all files; fetch may be broken")
     return (
         len(instruments),
         candle_count,
@@ -380,7 +381,7 @@ def import_database(
                             "CN_STOCK",
                             "CN",
                             instrument.symbol,
-                            instrument.name,
+                            instrument.name or instrument.symbol,
                             None,
                             "CNY",
                             "SPOT",
@@ -524,6 +525,11 @@ def import_incremental_database(
                     )
                     buffer.flush()
 
+                if candle_count == 0:
+                    raise ValueError(
+                        "source contains no candle rows across all files; fetch may be broken"
+                    )
+
                 if (
                     max_source_lag_business_days is not None
                     and last_date
@@ -542,7 +548,7 @@ def import_incremental_database(
                     CREATE TEMP TABLE cn_instruments_stage (
                         instrument_id VARCHAR(64) PRIMARY KEY,
                         symbol VARCHAR(64) NOT NULL,
-                        name VARCHAR(128) NOT NULL
+                        name VARCHAR(128)
                     ) ON COMMIT DROP
                     """
                 )
@@ -551,7 +557,7 @@ def import_incremental_database(
                 ) as copy:
                     for instrument in instruments:
                         copy.write_row(
-                            (instrument.instrument_id, instrument.symbol, instrument.name)
+                            (instrument.instrument_id, instrument.symbol, instrument.name or None)
                         )
 
                 cursor.execute(
@@ -560,15 +566,17 @@ def import_incremental_database(
                         instrument_id, asset_class, venue, symbol, name,
                         quote_currency, product_type, status
                     )
-                    SELECT instrument_id, 'CN_STOCK', 'CN', symbol, name,
+                    SELECT instrument_id, 'CN_STOCK', 'CN', symbol,
+                           COALESCE(name, symbol),
                            'CNY', 'SPOT', 'ACTIVE'
                     FROM cn_instruments_stage
                     ON CONFLICT (instrument_id) DO UPDATE SET
                         symbol = EXCLUDED.symbol,
-                        name = EXCLUDED.name,
+                        name = COALESCE(EXCLUDED.name, instruments.name),
                         updated_at = NOW()
                     WHERE instruments.symbol IS DISTINCT FROM EXCLUDED.symbol
-                       OR instruments.name IS DISTINCT FROM EXCLUDED.name
+                       OR (EXCLUDED.name IS NOT NULL
+                           AND instruments.name IS DISTINCT FROM EXCLUDED.name)
                     """
                 )
 

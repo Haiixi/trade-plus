@@ -190,6 +190,8 @@ def fetch_all(
     data_len = min(max((to_date - from_date).days + 10, 10), 1023)
     row_count = 0
     empty_count = 0
+    failed_count = 0
+    failed_samples: list[str] = []
     started = time.monotonic()
     try:
         limits = httpx.Limits(
@@ -216,18 +218,33 @@ def fetch_all(
                     for stock in stocks
                 }
                 for index, future in enumerate(as_completed(futures), start=1):
-                    result = future.result()
-                    write_result(temp_dir, result)
-                    row_count += len(result.rows)
-                    if not result.rows:
-                        empty_count += 1
+                    stock = futures[future]
+                    try:
+                        result = future.result()
+                    except RuntimeError as exc:
+                        # 456 限流等持续性错误只影响单个 symbol：写仅表头文件，
+                        # 让导入侧登记 missing（NOT_IN_SOURCE_DATE），不中断整轮
+                        failed_count += 1
+                        if len(failed_samples) < 5:
+                            failed_samples.append(str(exc))
+                        write_result(temp_dir, FetchResult(stock, []))
+                    else:
+                        write_result(temp_dir, result)
+                        row_count += len(result.rows)
+                        if not result.rows:
+                            empty_count += 1
                     if index % 250 == 0 or index == len(stocks):
                         print(
                             f"fetched {index:,}/{len(stocks):,} symbols, "
                             f"rows={row_count:,}, empty={empty_count:,}, "
+                            f"failed={failed_count:,}, "
                             f"elapsed={time.monotonic() - started:.1f}s",
                             flush=True,
                         )
+        if failed_count == len(stocks):
+            raise RuntimeError(
+                "all symbol fetches failed; last errors: " + "; ".join(failed_samples)
+            )
 
         now = datetime.now(SHANGHAI)
         (temp_dir / "timestamp.txt").write_text(

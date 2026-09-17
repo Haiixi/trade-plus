@@ -137,3 +137,39 @@ def test_scan_csv_file_rejects_negative_volume(tmp_path):
 
     with pytest.raises(ValueError, match="inconsistent OHLCV"):
         MODULE.scan_csv_file(source, "2026-08-05T10:30:37Z", lambda _row: None)
+
+
+def test_scan_csv_file_tolerates_blank_stock_name(tmp_path):
+    source = tmp_path / "sh600929.csv"
+    source.write_text(
+        "股票代码,股票名称,交易日期,开盘价,最高价,最低价,收盘价,前收盘价,成交量,成交额,流通市值,总市值\n"
+        "sh600929,浙江东日,2026-08-04,6.64,6.64,6.09,6.35,6.40,130023135,,,\n"
+        "sh600929,,2026-08-05,5.99,6.03,5.72,5.72,6.35,32088300,,,\n",
+        encoding="gb18030",
+    )
+    emitted: list[str] = []
+
+    result = MODULE.scan_csv_file(source, "2026-08-05T16:10:21Z", emitted.append)
+
+    # 空名称行不中断导入，且不覆盖此前解析到的非空名称
+    assert result.instrument == MODULE.InstrumentRow(
+        "CN:SPOT:600929.SH", "600929.SH", "浙江东日"
+    )
+    assert result.candle_count == 2
+    assert result.last_date == "2026-08-05"
+
+
+def test_scan_csv_file_all_names_blank_falls_back_at_upsert(tmp_path):
+    source = tmp_path / "sh600929.csv"
+    source.write_text(
+        "股票代码,股票名称,交易日期,开盘价,最高价,最低价,收盘价,前收盘价,成交量,成交额,流通市值,总市值\n"
+        "sh600929,,2026-08-05,5.99,6.03,5.72,5.72,6.35,32088300,,,\n",
+        encoding="gb18030",
+    )
+    emitted: list[str] = []
+
+    result = MODULE.scan_csv_file(source, "2026-08-05T16:10:21Z", emitted.append)
+
+    # 全文件空名称时 InstrumentRow.name 为空串，由 upsert 侧回退（symbol 兜底 / 保留库中旧名）
+    assert result.instrument.name == ""
+    assert result.candle_count == 1
