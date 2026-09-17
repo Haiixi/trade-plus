@@ -188,9 +188,10 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - 加密：`POST /api/v1/marketdata/sync/crypto`（可选 `productType=SPOT|SWAP`；SWAP 走 Binance `fapi`；支持 `5m|15m|1h|4h|1d|1w|1M`）；A 股：`POST /api/v1/marketdata/import/csv` 或 SQL 直灌后 `POST .../indicators/recompute`
 - `POST /api/v1/marketdata/indicators/recompute/{jobId}/cancel` 可取消进行中的指标重算；RUNNING 心跳超时（`TRADEPULSE_RECOMPUTE_STALE_RUNNING_TIMEOUT`，默认 10m）的任务在下次入队时自动置 FAILED，不再永久 409
 - 新 K 线落库（采集器 ingest / CSV / 手动 sync）经 `pg_notify('candle_updated')` 由 `CandleNotifyListener` 转发给 `/ws/marketdata` 订阅端（`TRADEPULSE_CANDLE_NOTIFY_LISTENER_ENABLED` 可关）
-- 数字货币增量：东京节点按 Binance/OKX、SPOT/SWAP 四个采集实例每 5 分钟 REST 对账并用 WebSocket 接收收盘事件；默认 BTC/ETH，可配置更多交易对；主服务聚合 `15m` 至年线，部署见 [`docs/operations/binance-futures-collector.md`](docs/operations/binance-futures-collector.md)
+- 数字货币增量：东京节点采集实例按 `venue+productType` 部署，**2026-09 精简后仅保留 Binance SWAP（BTC/ETH）一个实例**（曾为 4 实例，OKX/现货停采，历史数据清理见 [`docs/operations/crypto-instrument-trim.md`](docs/operations/crypto-instrument-trim.md)）；每 5 分钟 REST 对账并用 WebSocket 接收收盘事件；主服务聚合 `15m` 至年线，部署见 [`docs/operations/binance-futures-collector.md`](docs/operations/binance-futures-collector.md)
+- A 股退市标的：`scripts/mark_delisted_cn_instruments.sql` 按「180 天无日 K」打 `DELISTED` 标记，行情列表默认过滤（不物理删除）
 - A 股日线增量：盘后自动拉取 Sina 日线，通过 staging + 条件 upsert 写入；供应商 CSV 可手工回退，运行统计落 `cn_marketdata_sync_runs`，部署见 [`docs/operations/cn-marketdata-incremental.md`](docs/operations/cn-marketdata-incremental.md)
-- 前端：行情总览 / K 线分析 / 自选；账户页低调 CSV 与指标重算
+- 前端：行情总览 / K 线分析 / 自选；账户页低调 CSV 与指标重算；K 线页指标经下拉选择（主图 MA/EMA/BOLL 多选、副图 MACD/KDJ 单选；分时挂 MACD 副图并联动），OHLCV 为图内浮动 legend；指标别名中 EMA 已是独立序列（非 MA 归并）
 - 文档：[设计](docs/superpowers/specs/2026-08-02-p1-marketdata-watchlist-design.md) · [API](docs/superpowers/api/2026-08-03-p1-marketdata-watchlist-api.md) · [计划](docs/superpowers/plans/2026-08-03-p1-marketdata-watchlist.md)
 
 ### 策略/信号（P2）
@@ -229,7 +230,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 ### P3 回测（首刀）
 
 - 文档：[设计](docs/superpowers/specs/2026-08-08-p3-backtest-design.md) · [API](docs/superpowers/api/2026-08-08-p3-backtest-api.md) · [计划](docs/superpowers/plans/2026-08-08-p3-backtest.md)
-- Flyway **V8** 三表；Java `/api/v1/backtests/**`；Python worker：
+- Flyway **V8** 三表；**V27** 增 `win_count` / `closed_trades`（全仓翻转模型每笔 SELL 平上一笔 BUY，平仓价高于开仓均价记胜），结果 API 回 `winRate`；Java `/api/v1/backtests/**`；Python worker：
 
   ```bash
   cd runtime/python
@@ -251,7 +252,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 ### P3.5 PAPER（手动模拟盘）
 
 - 文档：[设计](docs/superpowers/specs/2026-08-09-p3-paper-design.md) · [API](docs/superpowers/api/2026-08-09-p3-paper-api.md) · [计划](docs/superpowers/plans/2026-08-09-p3-paper.md)
-- Flyway **V9**；前端 `/paper`；execution engine：
+- Flyway **V9**；前端 `/paper`（账户详情含胜率/已实现盈亏战绩条，`GET /api/v1/paper/accounts/{publicId}/stats` FIFO 配对现算）；execution engine：
 
   ```bash
   cd runtime/python

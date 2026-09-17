@@ -2,14 +2,16 @@
 
 ## 覆盖范围
 
-采集器现在按一个实例处理一个 `venue + productType`，默认部署四个实例：
+采集器现在按一个实例处理一个 `venue + productType`。**2026-09 起产品侧决策：只保留币安永续 `BTCUSDT/ETHUSDT`，现货与 OKX 实例已停采**，当前部署 1 个实例：
 
-| 实例 | 数据源 | 默认标的 |
-| --- | --- | --- |
-| `binance-swap` | Binance USD-M 永续 | `BTCUSDT,ETHUSDT` |
-| `binance-spot` | Binance 现货 | `BTCUSDT,ETHUSDT` |
-| `okx-swap` | OKX 永续 | `BTC-USDT-SWAP,ETH-USDT-SWAP` |
-| `okx-spot` | OKX 现货 | `BTC-USDT,ETH-USDT` |
+| 实例 | 数据源 | 默认标的 | 状态 |
+| --- | --- | --- | --- |
+| `binance-swap` | Binance USD-M 永续 | `BTCUSDT,ETHUSDT` | ✅ 在采 |
+| `binance-spot` | Binance 现货 | `BTCUSDT,ETHUSDT` | ⛔ 已停（2026-09 精简） |
+| `okx-swap` | OKX 永续 | `BTC-USDT-SWAP,ETH-USDT-SWAP` | ⛔ 已停（2026-09 精简） |
+| `okx-spot` | OKX 现货 | `BTC-USDT,ETH-USDT` | ⛔ 已停（2026-09 精简） |
+
+历史遗留的 OKX / 现货数据清理见 [`crypto-instrument-trim.md`](crypto-instrument-trim.md)。后续如需恢复多实例，下表配置仍可用。
 
 所有实例采集已收盘的 `5m` K 线。主服务按 venue 写入数据库，并逐级生成 `15m`、`1h`、`4h`、`1d`、`1w`、`1M`、`1y`。
 
