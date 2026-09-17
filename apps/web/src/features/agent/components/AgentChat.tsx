@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
-import { AppShell } from '../../shell/AppShell';
 import {
   chatCompletionsStream,
   createSession,
@@ -40,12 +39,17 @@ function composeStreamingContent(answer: string, processLines: string[]): string
   return `${body}\n\n<!--tp-process\n${process}\n-->`;
 }
 
-export function AgentPage() {
+/**
+ * 可复用的 Agent 对话主体（会话管理 + 流式聊天 + 预设指令）。
+ * 由全局悬浮窗挂载；不包含页面壳层。
+ */
+export function AgentChat() {
   const [agentPrompt, setAgentPrompt] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sessions, setSessions] = useState<AgentSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [sessionsLoading, setSessionsLoading] = useState(true);
+  const [showSessions, setShowSessions] = useState(false);
   const [agentMsg, setAgentMsg] = useState<string | null>(null);
   const [agentPending, setAgentPending] = useState(false);
   const [presets, setPresets] = useState<PromptPreset[]>([]);
@@ -264,122 +268,119 @@ export function AgentPage() {
   }
 
   const llmReady = Boolean(settings?.enabled && settings.apiKeySet);
+  const activeSession = sessions.find((s) => s.publicId === activeSessionId) ?? null;
 
   return (
-    <AppShell activeNav="agent" marketId="cn-stock">
-      <div className="page agent-page">
-        <header className="page-header agent-page-header">
-          <div>
-            <div className="eyebrow">研究</div>
-            <h1 className="page-title">AI 工作台</h1>
-            <p className="page-subtitle">用自然语言问策略、回测与选股；会话自动保存。</p>
-          </div>
-        </header>
+    <div className="agent-chat">
+      {!llmReady ? (
+        <p className="small agent-llm-hint">
+          未配置 LLM，对话不可用。{' '}
+          <Link to="/account#agent-llm">一键去账户配置 Agent LLM</Link>
+        </p>
+      ) : null}
 
-        <section className="placeholder-panel agent-workspace">
-          <aside className="agent-session-rail">
-            <div className="agent-session-rail-head">
-              <span className="small">会话</span>
-              <button className="btn btn-sm" type="button" onClick={() => void onNewSession()}>
-                新建
-              </button>
-            </div>
-            <div className="agent-session-list">
-              {sessionsLoading ? (
-                <p className="small muted">加载中…</p>
-              ) : sessions.length === 0 ? (
-                <p className="small muted">暂无会话，发送或点新建开始。</p>
-              ) : (
-                <div className="conversation-list">
-                  {sessions.map((session) => (
-                    <div
-                      key={session.publicId}
-                      className={`agent-session-row${activeSessionId === session.publicId ? ' is-active' : ''}`}
-                    >
-                      <button
-                        type="button"
-                        className="conversation-item"
-                        onClick={() => void selectSession(session.publicId)}
-                      >
-                        <div className="agent-session-title">{session.title}</div>
-                        <div className="small muted agent-session-time">
-                          {new Date(session.updatedAt).toLocaleString()}
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm agent-session-delete"
-                        aria-label="删除会话"
-                        onClick={() => void onDeleteSession(session.publicId)}
-                      >
-                        删
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </aside>
-
-          <div className="agent-chat-main">
-            {!llmReady ? (
-              <p className="small agent-llm-hint">
-                未配置 LLM，对话不可用。{' '}
-                <Link to="/account#agent-llm">一键去账户配置 Agent LLM</Link>
-              </p>
-            ) : null}
-
-            {presets.length > 0 ? (
-              <div className="agent-preset-row" aria-label="示例提问">
-                {presets.map((preset) => (
-                  <button
-                    key={preset.id}
-                    className="btn btn-sm"
-                    type="button"
-                    disabled={agentPending}
-                    onClick={() => onPresetClick(preset)}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-
-            <div className="chat-panel agent-chat-panel">
-              <div className="chat-stream" ref={streamRef}>
-                {messages.length === 0 ? (
-                  <p className="small muted" style={{ margin: 0 }}>
-                    说说你的本金、风格或想看的策略/标的。Enter 发送，Shift+Enter 换行。
-                  </p>
-                ) : null}
-                {messages.map((m) => (
-                  <ChatBubble key={m.id} message={m} />
-                ))}
-              </div>
-
-              <form className="chat-compose" onSubmit={onAgentChat}>
-                {agentMsg ? <p className="small agent-compose-error">{agentMsg}</p> : null}
-                <div className="compose-row">
-                  <textarea
-                    className="input"
-                    id="agent-prompt"
-                    rows={2}
-                    value={agentPrompt}
-                    onChange={(e) => setAgentPrompt(e.target.value)}
-                    onKeyDown={onComposeKeyDown}
-                    placeholder="输入问题… Enter 发送"
-                    disabled={agentPending}
-                  />
-                  <button className="btn btn-primary" type="submit" disabled={agentPending}>
-                    {agentPending ? '…' : '发送'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </section>
+      <div className="agent-widget-toolbar">
+        <button
+          className="btn btn-sm"
+          type="button"
+          onClick={() => setShowSessions((v) => !v)}
+          aria-expanded={showSessions}
+        >
+          会话{activeSession ? ` · ${activeSession.title}` : ''}
+        </button>
+        <button className="btn btn-sm" type="button" onClick={() => void onNewSession()}>
+          新建
+        </button>
       </div>
-    </AppShell>
+
+      {showSessions ? (
+        <div className="agent-session-list widget-session-list">
+          {sessionsLoading ? (
+            <p className="small muted">加载中…</p>
+          ) : sessions.length === 0 ? (
+            <p className="small muted">暂无会话，发送或点新建开始。</p>
+          ) : (
+            <div className="conversation-list">
+              {sessions.map((session) => (
+                <div
+                  key={session.publicId}
+                  className={`agent-session-row${
+                    activeSessionId === session.publicId ? ' is-active' : ''
+                  }`}
+                >
+                  <button
+                    type="button"
+                    className="conversation-item"
+                    onClick={() => void selectSession(session.publicId)}
+                  >
+                    <div className="agent-session-title">{session.title}</div>
+                    <div className="small muted agent-session-time">
+                      {new Date(session.updatedAt).toLocaleString()}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm agent-session-delete"
+                    aria-label="删除会话"
+                    onClick={() => void onDeleteSession(session.publicId)}
+                  >
+                    删
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {presets.length > 0 ? (
+        <div className="agent-preset-row" aria-label="示例提问">
+          {presets.map((preset) => (
+            <button
+              key={preset.id}
+              className="btn btn-sm"
+              type="button"
+              disabled={agentPending}
+              onClick={() => onPresetClick(preset)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="chat-panel agent-chat-panel">
+        <div className="chat-stream" ref={streamRef}>
+          {messages.length === 0 ? (
+            <p className="small muted" style={{ margin: 0 }}>
+              说说你的本金、风格或想看的策略/标的。Enter 发送，Shift+Enter 换行。
+            </p>
+          ) : null}
+          {messages.map((m) => (
+            <ChatBubble key={m.id} message={m} />
+          ))}
+        </div>
+
+        <form className="chat-compose" onSubmit={onAgentChat}>
+          {agentMsg ? <p className="small agent-compose-error">{agentMsg}</p> : null}
+          <div className="compose-row">
+            <textarea
+              className="input"
+              id="agent-prompt"
+              rows={2}
+              value={agentPrompt}
+              onChange={(e) => setAgentPrompt(e.target.value)}
+              onKeyDown={onComposeKeyDown}
+              placeholder="输入问题… Enter 发送"
+              disabled={agentPending}
+            />
+            <button className="btn btn-primary" type="submit" disabled={agentPending}>
+              {agentPending ? '…' : '发送'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }
 

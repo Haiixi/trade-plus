@@ -1,5 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, LoginPage, ProtectedRoute } from '../features/auth';
+import { useAuth } from '../features/auth/AuthContext';
+import { AgentWidget } from '../features/agent/components/AgentWidget';
 import { AccountPage } from '../features/auth/pages/AccountPage';
 import { MarketAnalysisPage } from '../features/markets/pages/MarketAnalysisPage';
 import { MarketOverviewPage } from '../features/markets/pages/MarketOverviewPage';
@@ -8,7 +10,13 @@ import { BooksPage } from '../features/books/pages/BooksPage';
 import { PaperPage } from '../features/paper/pages/PaperPage';
 import { WatchlistsPage } from '../features/watchlists/pages/WatchlistsPage';
 import { TasksPage } from '../features/tasks/pages/TasksPage';
-import { AgentPage } from '../features/agent/pages/AgentPage';
+
+/** 全局 AI 悬浮窗挂在 App 层：跨路由保持对话状态，仅登录后显示。 */
+function AgentWidgetGate() {
+  const { user } = useAuth();
+  if (!user) return null;
+  return <AgentWidget />;
+}
 
 export default function App() {
   return (
@@ -83,11 +91,7 @@ export default function App() {
           />
           <Route
             path="/agent"
-            element={
-              <ProtectedRoute>
-                <AgentPage />
-              </ProtectedRoute>
-            }
+            element={<Navigate to="/markets/cn-stock" replace />}
           />
           <Route
             path="/account"
@@ -100,6 +104,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/markets/cn-stock" replace />} />
           <Route path="*" element={<Navigate to="/markets/cn-stock" replace />} />
         </Routes>
+        <AgentWidgetGate />
       </BrowserRouter>
     </AuthProvider>
   );

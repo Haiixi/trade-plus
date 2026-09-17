@@ -222,7 +222,7 @@ export function BooksPage() {
             <div className="eyebrow">研究</div>
             <h1 className="page-title">策略组合</h1>
             <p className="page-subtitle">
-              同资产线多策略编组与融合。勾选执行后，PRIORITY 融合信号会在绑定账户下 NEW 单。
+              同资产线多策略编组与融合。勾选执行后，融合信号会在绑定账户下自动 NEW 单。
             </p>
           </div>
           <div className="page-actions">
@@ -231,6 +231,48 @@ export function BooksPage() {
             </button>
           </div>
         </header>
+
+        <details className="placeholder-panel" style={{ marginBottom: 16 }}>
+          <summary className="small" style={{ cursor: 'pointer', padding: '12px 16px' }}>
+            策略组合是什么？什么时候用？（点开看说明）
+          </summary>
+          <div className="panel-body" style={{ paddingTop: 0 }}>
+            <p style={{ margin: '0 0 8px' }}>
+              <strong>一句话：</strong>把多个策略的买卖信号按一套规则合成一个信号，减少单策略误判。
+              单个策略像一位分析师，组合就是让多位分析师按固定规则投票后再下单。
+            </p>
+            <p style={{ margin: '0 0 8px' }}>
+              <strong>典型用法：</strong>同一标的（如 BTCUSDT 永续）上挂了 2–3 个策略，信号经常打架。
+              建一个组合把它们编入，选一种融合政策，组合层面只输出一个方向；再开启执行绑定模拟盘账户，
+              融合信号就会自动下单。
+            </p>
+            <div className="snapshot-list" style={{ marginTop: 12 }}>
+              <div className="snapshot-row">
+                <span>PRIORITY 优先级</span>
+                <span className="small muted">按成员排序，排最前的非空仓策略说了算</span>
+              </div>
+              <div className="snapshot-row">
+                <span>WEIGHT 加权</span>
+                <span className="small muted">买卖各按权重打分求和，超过阈值才出信号</span>
+              </div>
+              <div className="snapshot-row">
+                <span>VOTE 投票</span>
+                <span className="small muted">多数派胜出，平票不下单</span>
+              </div>
+              <div className="snapshot-row">
+                <span>SAME_DIRECTION_SUM 同向共振</span>
+                <span className="small muted">全部同向才出信号，最保守</span>
+              </div>
+              <div className="snapshot-row">
+                <span>CONFLICT_DROP 冲突丢弃</span>
+                <span className="small muted">出现多空冲突时放弃这一根 K 线</span>
+              </div>
+            </div>
+            <p className="small muted" style={{ margin: '12px 0 0' }}>
+              只用一个策略时不需要组合；直接在模拟盘「策略订阅」挂载即可。
+            </p>
+          </div>
+        </details>
 
         {error ? <p className="field-error">{error}</p> : null}
 

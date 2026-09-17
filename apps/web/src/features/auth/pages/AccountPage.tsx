@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { getSettings, putSettings, type AgentSettings } from '../../agent/api';
 import {
@@ -40,6 +40,8 @@ export function AccountPage() {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [connMsg, setConnMsg] = useState<string | null>(null);
   const [connPending, setConnPending] = useState(false);
+  const [showConnModal, setShowConnModal] = useState(false);
+  const [showAllConns, setShowAllConns] = useState(false);
   const [connForm, setConnForm] = useState({
     venue: 'BINANCE' as Venue,
     network: 'TESTNET' as Network,
@@ -194,6 +196,7 @@ export function AccountPage() {
       });
       setConnForm((f) => ({ ...f, apiKey: '', apiSecret: '', passphrase: '' }));
       setConnMsg('已添加连接');
+      setShowConnModal(false);
       await loadConnections();
     } catch (err) {
       if (err instanceof ApiError) setConnMsg(`${err.code}: ${err.message}`);
@@ -349,10 +352,10 @@ export function AccountPage() {
 
         <div className="account-actions">
           <button className="btn" type="button" onClick={onLogout} disabled={pending}>
-            登出
+            退出
           </button>
           <button className="btn btn-danger" type="button" onClick={onLogoutAll} disabled={pending}>
-            登出全部设备
+            退出全部设备
           </button>
         </div>
 
@@ -456,14 +459,31 @@ export function AccountPage() {
         </section>
 
         <section className="placeholder-panel" style={{ marginTop: 40, maxWidth: 560 }}>
-          <h2 style={{ margin: '0 0 8px' }}>交易所连接</h2>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              marginBottom: 8,
+            }}
+          >
+            <h2 style={{ margin: 0 }}>交易所连接</h2>
+            <button
+              className="btn btn-sm btn-primary"
+              type="button"
+              onClick={() => setShowConnModal(true)}
+            >
+              新增连接
+            </button>
+          </div>
           <p className="small muted">绑定 Binance / OKX 密钥（AES-GCM 加密落库）。响应永不回显密钥。</p>
           {connMsg ? <p className="small">{connMsg}</p> : null}
           {connections.length === 0 ? (
-            <p className="small muted">尚无连接。</p>
+            <p className="small muted">尚无连接，点「新增连接」添加。</p>
           ) : (
             <ul style={{ listStyle: 'none', padding: 0, margin: '16px 0 0' }}>
-              {connections.map((c) => (
+              {(showAllConns ? connections : connections.slice(0, 1)).map((c) => (
                 <li
                   key={c.publicId}
                   style={{
@@ -505,106 +525,144 @@ export function AccountPage() {
               ))}
             </ul>
           )}
-
-          <form className="login-fields" style={{ marginTop: 24 }} onSubmit={onCreateConnection}>
-            <h3 style={{ margin: 0 }}>添加连接</h3>
-            <div className="field">
-              <label htmlFor="ex-venue">venue</label>
-              <select
-                className="select"
-                id="ex-venue"
-                value={connForm.venue}
-                onChange={(e) =>
-                  setConnForm((f) => ({
-                    ...f,
-                    venue: e.target.value as Venue,
-                    passphrase: e.target.value.startsWith('OKX') ? f.passphrase : '',
-                  }))
-                }
-              >
-                <option value="BINANCE">BINANCE</option>
-                <option value="OKX">OKX</option>
-                <option value="OKX_DEMO">OKX DEMO</option>
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="ex-network">network</label>
-              <select
-                className="select"
-                id="ex-network"
-                value={connForm.network}
-                onChange={(e) => setConnForm((f) => ({ ...f, network: e.target.value as Network }))}
-              >
-                <option value="TESTNET">TESTNET</option>
-                <option value="MAINNET">MAINNET</option>
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="ex-label">label</label>
-              <input
-                className="input"
-                id="ex-label"
-                value={connForm.label}
-                onChange={(e) => setConnForm((f) => ({ ...f, label: e.target.value }))}
-                maxLength={128}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="ex-permissions">permissions</label>
-              <input
-                className="input"
-                id="ex-permissions"
-                value={connForm.permissions}
-                onChange={(e) => setConnForm((f) => ({ ...f, permissions: e.target.value }))}
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="ex-apikey">apiKey</label>
-              <input
-                className="input"
-                id="ex-apikey"
-                type="password"
-                autoComplete="off"
-                value={connForm.apiKey}
-                onChange={(e) => setConnForm((f) => ({ ...f, apiKey: e.target.value }))}
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="ex-apisecret">apiSecret</label>
-              <input
-                className="input"
-                id="ex-apisecret"
-                type="password"
-                autoComplete="off"
-                value={connForm.apiSecret}
-                onChange={(e) => setConnForm((f) => ({ ...f, apiSecret: e.target.value }))}
-                required
-              />
-            </div>
-            {connForm.venue.startsWith('OKX') ? (
-              <div className="field">
-                <label htmlFor="ex-passphrase">passphrase</label>
-                <input
-                  className="input"
-                  id="ex-passphrase"
-                  type="password"
-                  autoComplete="off"
-                  value={connForm.passphrase}
-                  onChange={(e) => setConnForm((f) => ({ ...f, passphrase: e.target.value }))}
-                  required
-                />
-              </div>
-            ) : null}
-            <button className="btn btn-primary" type="submit" disabled={connPending}>
-              {connPending ? '提交中…' : '添加连接'}
+          {connections.length > 1 ? (
+            <button
+              className="btn btn-sm btn-ghost"
+              type="button"
+              onClick={() => setShowAllConns((v) => !v)}
+            >
+              {showAllConns
+                ? '收起'
+                : `展开其余 ${connections.length - 1} 个连接`}
             </button>
-          </form>
+          ) : null}
+
+          {showConnModal ? (
+            <div
+              className="modal-backdrop is-open"
+              role="presentation"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setShowConnModal(false);
+              }}
+            >
+              <form
+                className="modal login-fields"
+                role="dialog"
+                aria-label="新增交易所连接"
+                onSubmit={onCreateConnection}
+              >
+                <h2>新增连接</h2>
+                <div className="field">
+                  <label htmlFor="ex-venue">venue</label>
+                  <select
+                    className="select"
+                    id="ex-venue"
+                    value={connForm.venue}
+                    onChange={(e) =>
+                      setConnForm((f) => ({
+                        ...f,
+                        venue: e.target.value as Venue,
+                        passphrase: e.target.value.startsWith('OKX') ? f.passphrase : '',
+                      }))
+                    }
+                  >
+                    <option value="BINANCE">BINANCE</option>
+                    <option value="OKX">OKX</option>
+                    <option value="OKX_DEMO">OKX DEMO</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="ex-network">network</label>
+                  <select
+                    className="select"
+                    id="ex-network"
+                    value={connForm.network}
+                    onChange={(e) =>
+                      setConnForm((f) => ({ ...f, network: e.target.value as Network }))
+                    }
+                  >
+                    <option value="TESTNET">TESTNET</option>
+                    <option value="MAINNET">MAINNET</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="ex-label">label</label>
+                  <input
+                    className="input"
+                    id="ex-label"
+                    value={connForm.label}
+                    onChange={(e) => setConnForm((f) => ({ ...f, label: e.target.value }))}
+                    maxLength={128}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="ex-permissions">permissions</label>
+                  <input
+                    className="input"
+                    id="ex-permissions"
+                    value={connForm.permissions}
+                    onChange={(e) => setConnForm((f) => ({ ...f, permissions: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="ex-apikey">apiKey</label>
+                  <input
+                    className="input"
+                    id="ex-apikey"
+                    type="password"
+                    autoComplete="off"
+                    value={connForm.apiKey}
+                    onChange={(e) => setConnForm((f) => ({ ...f, apiKey: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="ex-apisecret">apiSecret</label>
+                  <input
+                    className="input"
+                    id="ex-apisecret"
+                    type="password"
+                    autoComplete="off"
+                    value={connForm.apiSecret}
+                    onChange={(e) => setConnForm((f) => ({ ...f, apiSecret: e.target.value }))}
+                    required
+                  />
+                </div>
+                {connForm.venue.startsWith('OKX') ? (
+                  <div className="field">
+                    <label htmlFor="ex-passphrase">passphrase</label>
+                    <input
+                      className="input"
+                      id="ex-passphrase"
+                      type="password"
+                      autoComplete="off"
+                      value={connForm.passphrase}
+                      onChange={(e) => setConnForm((f) => ({ ...f, passphrase: e.target.value }))}
+                      required
+                    />
+                  </div>
+                ) : null}
+                <div className="modal-actions">
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={connPending}
+                    onClick={() => setShowConnModal(false)}
+                  >
+                    取消
+                  </button>
+                  <button className="btn btn-primary" type="submit" disabled={connPending}>
+                    {connPending ? '提交中…' : '添加连接'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          ) : null}
         </section>
 
         <p className="small muted" style={{ marginTop: 40 }}>
-          Agent 只读对话已移至 <Link to="/agent">AI 工作台</Link>。
+          AI 助手已移至右下角悬浮窗，任意页面点「AI」即可对话。
         </p>
 
         <details className="placeholder-panel" style={{ marginTop: 40, maxWidth: 560 }}>

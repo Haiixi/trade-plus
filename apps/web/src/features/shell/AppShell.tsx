@@ -7,7 +7,6 @@ type NavKey =
   | 'watchlists'
   | 'strategy'
   | 'books'
-  | 'agent'
   | 'paper'
   | 'tasks'
   | 'account';
@@ -43,9 +42,7 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
     { key: 'watchlists', to: '/watchlists', label: '自选', icon: '☆', section: 'research' },
     { key: 'strategy', to: '/strategies', label: '策略', icon: 'ƒ', section: 'research' },
     { key: 'books', to: '/books', label: '策略组合', icon: '∑', section: 'research' },
-    { key: 'agent', to: '/agent', label: 'AI 工作台', icon: '›_', section: 'research' },
     { key: 'paper', to: `/paper?ac=${paperAc}`, label: '模拟盘', icon: '◈', section: 'run' },
-    { key: 'tasks', to: '/tasks', label: '任务中心', icon: '◷', section: 'run' },
     { key: 'account', to: '/account', label: '账户', icon: '◎', section: 'run' },
   ];
 
@@ -119,14 +116,6 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
           </div>
         </div>
         <div className="topbar-actions">
-          <Link
-            className="icon-btn task-dot"
-            to="/tasks"
-            aria-label="任务中心"
-            title="任务中心"
-          >
-            ◷
-          </Link>
           <Link className="avatar-btn user-chip" to="/account" aria-label="账户">
             {avatar}
           </Link>
@@ -141,7 +130,7 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
         {renderNavLinks(run)}
         <div className="sidebar-foot">
           <strong>P1–P4 · 交易与 Agent</strong>
-          <div className="small muted">策略组合、LIVE、AI 工作台与任务中心已接入。</div>
+          <div className="small muted">策略组合、LIVE 与 AI 助手已接入。</div>
         </div>
       </aside>
 
@@ -170,7 +159,6 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
             { ...navItems.find((i) => i.key === 'market')!, short: '行情' },
             { ...navItems.find((i) => i.key === 'watchlists')!, short: '自选' },
             { ...navItems.find((i) => i.key === 'strategy')!, short: '策略' },
-            { ...navItems.find((i) => i.key === 'agent')!, short: 'AI' },
             { ...navItems.find((i) => i.key === 'paper')!, short: '模拟' },
             { ...navItems.find((i) => i.key === 'account')!, short: '账户' },
           ] as (NavItem & { short: string })[]
