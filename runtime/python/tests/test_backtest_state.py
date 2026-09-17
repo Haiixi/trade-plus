@@ -33,3 +33,26 @@ def test_drawdown():
     s.mark(Decimal("120"))
     # peak 1500 → 1200 = 20% drawdown
     assert s.max_drawdown == Decimal("0.2")
+
+
+def test_win_rate_counts_closed_round_trips():
+    s = BacktestState(Decimal("1000"))
+    # 第一轮：100 买 120 卖 → 盈利
+    s.apply_signal("BUY", Decimal("100"))
+    s.apply_signal("SELL", Decimal("120"))
+    # 第二轮：1200 买 1100 卖 → 亏损
+    s.apply_signal("BUY", Decimal("1200"))
+    s.apply_signal("SELL", Decimal("1100"))
+    assert s.trade_count == 4
+    assert s.closed_trades == 2
+    assert s.win_count == 1
+
+
+def test_open_position_not_counted_as_closed():
+    s = BacktestState(Decimal("1000"))
+    s.apply_signal("BUY", Decimal("100"))
+    assert s.closed_trades == 0
+    assert s.win_count == 0
+    # 持仓中的 SELL 前重复 BUY 不开新仓
+    s.apply_signal("BUY", Decimal("90"))
+    assert s.trade_count == 1

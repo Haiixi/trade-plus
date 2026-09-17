@@ -8,5 +8,9 @@ public record BacktestResultResponse(
         String pnl,
         String maxDrawdown,
         int tradeCount,
+        int winCount,
+        int closedTrades,
+        /** winCount / closedTrades，无平仓交易时为 null。 */
+        String winRate,
         List<String> gaps,
         Instant updatedAt) {}

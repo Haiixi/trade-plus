@@ -128,6 +128,8 @@ def _follow_live_loop(
             pnl=state.pnl,
             max_drawdown=state.max_drawdown,
             trade_count=state.trade_count,
+            win_count=state.win_count,
+            closed_trades=state.closed_trades,
             gaps=gaps,
         )
         status = db.advance_cursor(
@@ -217,6 +219,8 @@ def run_job(conn: Any, job: dict[str, Any], *, runner_id: str) -> None:
         pnl=state.pnl,
         max_drawdown=state.max_drawdown,
         trade_count=state.trade_count,
+        win_count=state.win_count,
+        closed_trades=state.closed_trades,
         gaps=gaps_out,
     )
 

@@ -14,6 +14,8 @@ class BacktestState:
         self.pnl = Decimal("0")
         self.max_drawdown = Decimal("0")
         self.trade_count = 0
+        self.win_count = 0
+        self.closed_trades = 0
         self.peak_equity = Decimal(cash)
         self._initial_cash = Decimal(cash)
 
@@ -37,8 +39,12 @@ class BacktestState:
                 return
             self.cash = self.qty * price
             self.qty = Decimal("0")
-            self.avg_price = Decimal("0")
             self.trade_count += 1
+            # 全仓翻转模型：每笔 SELL 平掉上一笔 BUY，平仓价高于开仓均价记一次盈利
+            self.closed_trades += 1
+            if price > self.avg_price:
+                self.win_count += 1
+            self.avg_price = Decimal("0")
 
     def mark(self, price: Decimal) -> None:
         price = Decimal(price)

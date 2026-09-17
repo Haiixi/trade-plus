@@ -1,6 +1,7 @@
 package com.tradepulse.backtest.service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -218,8 +219,21 @@ public class BacktestService {
                 decimalString(result.getPnl()),
                 decimalString(result.getMaxDrawdown()),
                 result.getTradeCount(),
+                result.getWinCount(),
+                result.getClosedTrades(),
+                winRate(result.getWinCount(), result.getClosedTrades()),
                 result.getGaps(),
                 result.getUpdatedAt());
+    }
+
+    private static String winRate(int winCount, int closedTrades) {
+        if (closedTrades <= 0) {
+            return null;
+        }
+        return BigDecimal.valueOf(winCount)
+                .divide(BigDecimal.valueOf(closedTrades), 4, RoundingMode.HALF_UP)
+                .stripTrailingZeros()
+                .toPlainString();
     }
 
     @Transactional(readOnly = true)

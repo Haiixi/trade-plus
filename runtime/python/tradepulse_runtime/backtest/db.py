@@ -322,19 +322,24 @@ def upsert_result(
     pnl: Decimal,
     max_drawdown: Decimal,
     trade_count: int,
+    win_count: int,
+    closed_trades: int,
     gaps: list[str] | None,
 ) -> None:
     with conn.cursor() as cur:
         cur.execute(
             """
             INSERT INTO backtest_results
-                (job_id, equity, pnl, max_drawdown, trade_count, gaps, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, NOW())
+                (job_id, equity, pnl, max_drawdown, trade_count, win_count,
+                 closed_trades, gaps, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
             ON CONFLICT (job_id) DO UPDATE SET
                 equity = EXCLUDED.equity,
                 pnl = EXCLUDED.pnl,
                 max_drawdown = EXCLUDED.max_drawdown,
                 trade_count = EXCLUDED.trade_count,
+                win_count = EXCLUDED.win_count,
+                closed_trades = EXCLUDED.closed_trades,
                 gaps = EXCLUDED.gaps,
                 updated_at = NOW()
             """,
@@ -344,6 +349,8 @@ def upsert_result(
                 pnl,
                 max_drawdown,
                 trade_count,
+                win_count,
+                closed_trades,
                 Json(gaps) if gaps is not None else None,
             ),
         )

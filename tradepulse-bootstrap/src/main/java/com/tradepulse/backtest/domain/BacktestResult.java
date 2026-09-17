@@ -43,6 +43,12 @@ public class BacktestResult {
     @Column(name = "trade_count", nullable = false)
     private int tradeCount;
 
+    @Column(name = "win_count", nullable = false)
+    private int winCount;
+
+    @Column(name = "closed_trades", nullable = false)
+    private int closedTrades;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
     private List<String> gaps;
