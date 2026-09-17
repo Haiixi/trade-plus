@@ -381,6 +381,19 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
       {result && (
         <div className="metric-strip" style={{ marginTop: 16 }}>
           <div className="metric">
+            <div className="metric-label">胜率</div>
+            <div className="metric-value mono">
+              {result.winRate != null
+                ? `${(Number(result.winRate) * 100).toFixed(1)}%`
+                : '—'}
+            </div>
+            <div className="metric-context">
+              {result.closedTrades > 0
+                ? `${result.winCount}/${result.closedTrades} 笔平仓`
+                : '暂无平仓交易'}
+            </div>
+          </div>
+          <div className="metric">
             <div className="metric-label">权益</div>
             <div className="metric-value mono">{result.equity}</div>
           </div>

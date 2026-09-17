@@ -41,6 +41,10 @@ export type BacktestResult = {
   pnl: string;
   maxDrawdown: string;
   tradeCount: number;
+  winCount: number;
+  closedTrades: number;
+  /** winCount / closedTrades；无平仓交易时为 null。 */
+  winRate: string | null;
   gaps: string[] | null;
   updatedAt: string;
 };

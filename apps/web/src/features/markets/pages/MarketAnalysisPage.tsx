@@ -13,6 +13,7 @@ import {
 } from '../api';
 import { CandleChart } from '../components/CandleChart';
 import { IntradayTrendChart } from '../components/IntradayTrendChart';
+import { MainIndicatorPicker, SubIndicatorPicker } from '../components/IndicatorPicker';
 import {
   formatAsOf,
   formatPct,
@@ -26,6 +27,8 @@ import type {
   IndicatorKind,
   IndicatorsResponse,
   Instrument,
+  MainIndicatorKind,
+  SubIndicatorKind,
 } from '../types';
 import { connectMarketdataWs } from '../ws';
 
@@ -52,8 +55,6 @@ const CRYPTO_SYNCABLE = new Set<CandleInterval>(['5m', '15m', '1h', '4h', '1d', 
 
 const PAGE_SIZE = 300;
 
-type SubIndicator = 'MACD' | 'KDJ' | 'off';
-
 function isCandleInterval(period: ChartPeriod): period is CandleInterval {
   return period !== 'trend';
 }
@@ -65,14 +66,12 @@ export function MarketAnalysisPage() {
 
   const [instrument, setInstrument] = useState<Instrument | null>(null);
   const [period, setPeriod] = useState<ChartPeriod>(assetClass === 'CN_STOCK' ? 'trend' : '1d');
-  const [showMa, setShowMa] = useState(true);
-  const [showBoll, setShowBoll] = useState(false);
-  const [subIndicator, setSubIndicator] = useState<SubIndicator>('MACD');
+  const [mainIndicators, setMainIndicators] = useState<MainIndicatorKind[]>(['MA']);
+  const [subIndicator, setSubIndicator] = useState<SubIndicatorKind>('MACD');
   const [candles, setCandles] = useState<Candle[]>([]);
   const [trendPoints, setTrendPoints] = useState<CnTrendPoint[]>([]);
   const [preClose, setPreClose] = useState<string | null>(null);
   const [indicators, setIndicators] = useState<IndicatorsResponse | null>(null);
-  const [source, setSource] = useState<string | null>(null);
   const [asOf, setAsOf] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -89,12 +88,13 @@ export function MarketAnalysisPage() {
   const indicatorList = useMemo(() => {
     if (isTrend) return [] as IndicatorKind[];
     const list: IndicatorKind[] = [];
-    if (showMa) list.push('MA');
-    if (showBoll) list.push('BOLL');
+    if (mainIndicators.includes('MA')) list.push('MA');
+    if (mainIndicators.includes('EMA')) list.push('EMA');
+    if (mainIndicators.includes('BOLL')) list.push('BOLL');
     if (subIndicator === 'MACD') list.push('MACD');
     if (subIndicator === 'KDJ') list.push('KDJ');
     return list;
-  }, [isTrend, showMa, showBoll, subIndicator]);
+  }, [isTrend, mainIndicators, subIndicator]);
 
   useEffect(() => {
     setPeriod(assetClass === 'CN_STOCK' ? 'trend' : '1d');
@@ -122,7 +122,6 @@ export function MarketAnalysisPage() {
     setCandles([]);
     setIndicators(null);
     setHasMoreOlder(false);
-    setSource(trend.source);
     setAsOf(trend.asOf);
   }, [instrumentId]);
 
@@ -168,7 +167,6 @@ export function MarketAnalysisPage() {
     setPreClose(null);
     setCandles(candleRes.items);
     setHasMoreOlder(candleRes.items.length >= PAGE_SIZE);
-    setSource(candleRes.source ?? candleRes.items[0]?.source ?? null);
     setAsOf(candleRes.asOf ?? candleRes.items[0]?.asOf ?? null);
   }, [assetClass, candleInterval, instrumentId]);
 
@@ -247,7 +245,6 @@ export function MarketAnalysisPage() {
           (a, b) => new Date(a.openTime).getTime() - new Date(b.openTime).getTime(),
         );
       });
-      if (older.source) setSource(older.source);
     } catch (err) {
       if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
     } finally {
@@ -295,7 +292,6 @@ export function MarketAnalysisPage() {
         else next.push(candle);
         return next;
       });
-      setSource(candle.source);
       setAsOf(candle.asOf);
     });
     ws.subscribe(instrumentId, candleInterval);
@@ -413,7 +409,6 @@ export function MarketAnalysisPage() {
             <div className="price-meta">
               <span className={`${pct.tone} mono`}>{pct.text}</span>
               <span className="muted mono">更新于 {formatAsOf(asOf)}</span>
-              <span className="data-note">{source ?? '—'}</span>
             </div>
             {instrument?.categories?.length ? (
               <div className="toolbar-group" style={{ marginTop: 8 }}>
@@ -466,137 +461,42 @@ export function MarketAnalysisPage() {
               ))}
             </div>
           </div>
-          {!isTrend ? (
-            <div className="toolbar-group">
-              <span className="muted small">主图</span>
-              <button
-                className={`btn btn-sm${showMa ? ' is-active' : ''}`}
-                type="button"
-                onClick={() => setShowMa((v) => !v)}
-              >
-                MA
-              </button>
-              <button
-                className={`btn btn-sm${showBoll ? ' is-active' : ''}`}
-                type="button"
-                onClick={() => setShowBoll((v) => !v)}
-              >
-                BOLL
-              </button>
-              <span className="muted small">副图</span>
-              <div className="segmented">
-                {(['MACD', 'KDJ', 'off'] as const).map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={subIndicator === key ? 'is-active' : undefined}
-                    onClick={() => setSubIndicator(key)}
-                  >
-                    {key === 'off' ? '关闭' : key}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
+          <div className="toolbar-group">
+            {isTrend ? null : (
+              <MainIndicatorPicker value={mainIndicators} onChange={setMainIndicators} />
+            )}
+            <SubIndicatorPicker
+              value={subIndicator}
+              onChange={setSubIndicator}
+              allowKdj={!isTrend}
+            />
+          </div>
         </div>
 
         {error ? <p className="field-error">{error}</p> : null}
         {loading ? <p className="muted small">加载图表…</p> : null}
 
         {isTrend ? (
-          <>
-            <div className="ohlc-bar">
-              <span>
-                时间 <strong>{lastTrend ? formatAsOf(lastTrend.time) : '—'}</strong>
-              </span>
-              <span>
-                现价 <strong className="mono">{formatPrice(lastTrend?.price)}</strong>
-              </span>
-              <span>
-                均价 <strong className="mono">{formatPrice(lastTrend?.avgPrice)}</strong>
-              </span>
-              <span>
-                昨收 <strong className="mono">{formatPrice(preClose)}</strong>
-              </span>
-              <span>
-                量 <strong className="mono">{formatPrice(lastTrend?.volume)}</strong>
-              </span>
-            </div>
-            <IntradayTrendChart
-              points={trendPoints}
-              preClose={preClose}
-              resetKey={`${instrumentId}:trend`}
-            />
-          </>
+          <IntradayTrendChart
+            points={trendPoints}
+            preClose={preClose}
+            showMacd={subIndicator === 'MACD'}
+            resetKey={`${instrumentId}:trend`}
+          />
         ) : (
-          <>
-            <div className="ohlc-bar">
-              <span>
-                时间 <strong>{lastCandle ? formatAsOf(lastCandle.openTime) : '—'}</strong>
-              </span>
-              <span>
-                开 <strong className="mono">{formatPrice(lastCandle?.open)}</strong>
-              </span>
-              <span>
-                高 <strong className="mono">{formatPrice(lastCandle?.high)}</strong>
-              </span>
-              <span>
-                低 <strong className="mono">{formatPrice(lastCandle?.low)}</strong>
-              </span>
-              <span>
-                收 <strong className="mono">{formatPrice(lastCandle?.close)}</strong>
-              </span>
-              <span>
-                量 <strong className="mono">{formatPrice(lastCandle?.volume)}</strong>
-              </span>
-            </div>
-            <CandleChart
-              candles={candles}
-              showMa={showMa}
-              showBoll={showBoll}
-              subIndicator={subIndicator}
-              maSeries={indicators?.series.MA}
-              bollSeries={indicators?.series.BOLL}
-              macdSeries={indicators?.series.MACD}
-              kdjSeries={indicators?.series.KDJ}
-              resetKey={`${instrumentId}:${candleInterval}`}
-              onNeedOlderData={loadOlderCandles}
-            />
-          </>
+          <CandleChart
+            candles={candles}
+            mainIndicators={mainIndicators}
+            subIndicator={subIndicator}
+            maSeries={indicators?.series.MA}
+            emaSeries={indicators?.series.EMA}
+            bollSeries={indicators?.series.BOLL}
+            macdSeries={indicators?.series.MACD}
+            kdjSeries={indicators?.series.KDJ}
+            resetKey={`${instrumentId}:${candleInterval}`}
+            onNeedOlderData={loadOlderCandles}
+          />
         )}
-
-        <section className="metric-strip" style={{ marginTop: 16 }}>
-          <div className="metric">
-            <div className="metric-label">{isTrend ? '现价' : '今开'}</div>
-            <div className="metric-value mono">
-              {formatPrice(isTrend ? lastTrend?.price : lastCandle?.open)}
-            </div>
-            <div className="metric-context">{isTrend ? '分时最新' : '最近一根'}</div>
-          </div>
-          <div className="metric">
-            <div className="metric-label">{isTrend ? '均价 / 昨收' : '最高 / 最低'}</div>
-            <div className="metric-value mono">
-              {isTrend
-                ? `${formatPrice(lastTrend?.avgPrice)} / ${formatPrice(preClose)}`
-                : `${formatPrice(lastCandle?.high)} / ${formatPrice(lastCandle?.low)}`}
-            </div>
-            <div className="metric-context">{isTrend ? '东财分时' : '最近一根'}</div>
-          </div>
-          <div className="metric">
-            <div className="metric-label">成交量</div>
-            <div className="metric-value mono">
-              {formatPrice(isTrend ? lastTrend?.volume : lastCandle?.volume)}
-            </div>
-            <div className="metric-context">{isTrend ? '分时累计点' : candleInterval}</div>
-          </div>
-          <div className="metric">
-            <div className="metric-label">数据源</div>
-            <div className="metric-value" style={{ fontSize: 18 }}>
-              {source ?? '—'}
-            </div>
-            <div className="metric-context">asOf {formatAsOf(asOf)}</div>
-          </div>
-        </section>
       </div>
     </AppShell>
   );

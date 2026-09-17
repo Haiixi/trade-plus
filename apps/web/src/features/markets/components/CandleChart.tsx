@@ -13,19 +13,25 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
-import { useEffect, useRef, type RefObject } from 'react';
-import type { Candle, IndicatorSeries } from '../types';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { formatPrice } from '../marketId';
+import type {
+  Candle,
+  IndicatorSeries,
+  MainIndicatorKind,
+  SubIndicatorKind,
+} from '../types';
 import { syncCrosshairToChart } from './crosshairSync';
 
-type SubIndicator = 'MACD' | 'KDJ' | 'off';
+type SubIndicator = SubIndicatorKind;
 type SubKind = 'MACD' | 'KDJ' | 'placeholder' | 'off';
 
 type CandleChartProps = {
   candles: Candle[];
-  showMa: boolean;
-  showBoll: boolean;
+  mainIndicators: readonly MainIndicatorKind[];
   subIndicator: SubIndicator;
   maSeries?: IndicatorSeries;
+  emaSeries?: IndicatorSeries;
   bollSeries?: IndicatorSeries;
   macdSeries?: IndicatorSeries;
   kdjSeries?: IndicatorSeries;
@@ -42,6 +48,7 @@ type Timed = { time: UTCTimestamp };
 type MainSeriesBundle = {
   candles: ISeriesApi<'Candlestick'>;
   ma: ISeriesApi<'Line'>[];
+  ema: ISeriesApi<'Line'>[];
   boll: ISeriesApi<'Line'>[];
 };
 
@@ -208,10 +215,10 @@ function resolveSubKind(
 
 export function CandleChart({
   candles,
-  showMa,
-  showBoll,
+  mainIndicators,
   subIndicator,
   maSeries,
+  emaSeries,
   bollSeries,
   macdSeries,
   kdjSeries,
@@ -233,6 +240,8 @@ export function CandleChart({
   const onNeedOlderRef = useRef(onNeedOlderData);
   onNeedOlderRef.current = onNeedOlderData;
   const prevLenRef = useRef(0);
+  const candleByTimeRef = useRef<Map<number, Candle>>(new Map());
+  const [hover, setHover] = useState<{ candle: Candle; ts: number } | null>(null);
 
   useEffect(() => {
     if (!mainRef.current || !subRef.current) return;
@@ -294,6 +303,7 @@ export function CandleChart({
         wickDownColor: '#b84c4c',
       }),
       ma: [],
+      ema: [],
       boll: [],
     };
     subBundle.current = { kind: 'off', lines: [], hist: null };
@@ -368,7 +378,18 @@ export function CandleChart({
       bridge.style.height = `${gapHeight}px`;
     };
 
+    /** 主图/副图任一 crosshair 移动都驱动浮动 legend（无命中回落到最后一根）。 */
+    const updateHover = (param: MouseEventParams<Time>) => {
+      if (param.time == null) {
+        setHover(null);
+        return;
+      }
+      const found = candleByTimeRef.current.get(param.time as number);
+      setHover(found ? { candle: found, ts: param.time as number } : null);
+    };
+
     const onMainCrosshair = (param: MouseEventParams<Time>) => {
+      updateHover(param);
       if (syncingCrosshair.current) return;
       const targetBundle = subBundle.current;
       const targetSeries = targetBundle?.lines[0] ?? targetBundle?.hist;
@@ -389,6 +410,7 @@ export function CandleChart({
     };
 
     const onSubCrosshair = (param: MouseEventParams<Time>) => {
+      updateHover(param);
       if (syncingCrosshair.current) return;
       const sourceSeries = mainBundle.current?.candles;
       if (!sourceSeries) return;
@@ -444,6 +466,13 @@ export function CandleChart({
     const added = Math.max(0, sorted.length - prevLen);
     const mainRangeBefore = main.timeScale().getVisibleLogicalRange();
     barCountRef.current = sorted.length;
+    const byTime = new Map<number, Candle>();
+    for (const c of sorted) byTime.set(toTs(c.openTime), c);
+    candleByTimeRef.current = byTime;
+
+    const showMa = mainIndicators.includes('MA');
+    const showEma = mainIndicators.includes('EMA');
+    const showBoll = mainIndicators.includes('BOLL');
 
     mb.candles.setData(
       sorted.map((c) => ({
@@ -479,6 +508,32 @@ export function CandleChart({
         }
       }
       mb.ma = [];
+    }
+
+    if (showEma && emaSeries) {
+      if (mb.ema.length === 0) {
+        for (const color of ['#7c5cbf', '#2f6fed', '#b5496c'] as const) {
+          mb.ema.push(
+            main.addSeries(LineSeries, {
+              color,
+              lineWidth: 1,
+              priceLineVisible: false,
+              lastValueVisible: false,
+            }),
+          );
+        }
+      }
+      const keys = ['ema5', 'ema10', 'ema20'] as const;
+      mb.ema.forEach((line, i) => line.setData(alignLine(times, emaSeries, keys[i])));
+    } else if (mb.ema.length > 0) {
+      for (const s of mb.ema) {
+        try {
+          main.removeSeries(s);
+        } catch {
+          /* disposed */
+        }
+      }
+      mb.ema = [];
     }
 
     if (showBoll && bollSeries) {
@@ -611,32 +666,67 @@ export function CandleChart({
     prevLenRef.current = sorted.length;
   }, [
     candles,
-    showMa,
-    showBoll,
+    mainIndicators,
     subIndicator,
     maSeries,
+    emaSeries,
     bollSeries,
     macdSeries,
     kdjSeries,
   ]);
 
+  const sorted = sortedCandles(candles);
+  const shown = hover?.candle ?? sorted[sorted.length - 1] ?? null;
+  const shownTs = hover?.ts ?? (sorted.length > 0 ? toTs(sorted[sorted.length - 1].openTime) : null);
+  const up = shown ? Number(shown.close) >= Number(shown.open) : true;
+  const toneClass = up ? 'legend-up' : 'legend-down';
+
   return (
     <div ref={stackRef} className="chart-stack" style={{ marginTop: 12, position: 'relative' }}>
       <section className="chart-shell">
-        <div className="chart-legend">
-          {showMa ? (
-            <span className="legend-item" style={{ color: 'var(--accent)' }}>
+        <div className="chart-ohlc" aria-live="polite">
+          {shown ? (
+            <>
+              <span className="chart-ohlc-time">{formatCrosshairTime(shownTs as UTCTimestamp)}</span>
+              <span>
+                开 <strong className={toneClass}>{formatPrice(shown.open)}</strong>
+              </span>
+              <span>
+                高 <strong className={toneClass}>{formatPrice(shown.high)}</strong>
+              </span>
+              <span>
+                低 <strong className={toneClass}>{formatPrice(shown.low)}</strong>
+              </span>
+              <span>
+                收 <strong className={toneClass}>{formatPrice(shown.close)}</strong>
+              </span>
+              <span>
+                量 <strong>{formatPrice(shown.volume)}</strong>
+              </span>
+            </>
+          ) : (
+            <span>暂无数据</span>
+          )}
+        </div>
+        <div className="chart-legend chart-legend-secondary">
+          {mainIndicators.includes('MA') ? (
+            <span className="legend-item" style={{ color: '#b46a46' }}>
               <span className="legend-line" />
               MA
             </span>
           ) : null}
-          {showBoll ? (
+          {mainIndicators.includes('EMA') ? (
+            <span className="legend-item" style={{ color: '#7c5cbf' }}>
+              <span className="legend-line" />
+              EMA
+            </span>
+          ) : null}
+          {mainIndicators.includes('BOLL') ? (
             <span className="legend-item" style={{ color: 'var(--warn)' }}>
               <span className="legend-line" />
               BOLL
             </span>
           ) : null}
-          <span>K 线</span>
         </div>
         <div ref={mainRef} style={{ width: '100%', height: 360 }} />
       </section>
