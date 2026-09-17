@@ -30,6 +30,7 @@ public interface InstrumentRepository extends JpaRepository<Instrument, Long> {
             """
             SELECT i FROM Instrument i
             WHERE i.assetClass = :assetClass
+              AND i.status <> 'DELISTED'
               AND (
                 :q IS NULL OR :q = ''
                 OR LOWER(i.symbol) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
