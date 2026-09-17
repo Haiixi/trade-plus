@@ -1,6 +1,10 @@
 # 加密标的精简（只留币安永续 BTC/ETH）
 
-2026-09 产品决策：行情以**币安**为准，仅保留 **USDT 本位永续 `BTCUSDT` / `ETHUSDT`**。OKX（含 DEMO）与现货的全部标的、K 线、指标缓存删除；采集实例从 4 个缩减为 1 个（`binance-swap`）。
+2026-09 产品决策：行情以**币安**为准，仅保留 **USDT 本位永续 `BTC-USDT` / `ETH-USDT`**。OKX（含 DEMO）与现货的全部标的、K 线、指标缓存删除；采集实例从 4 个缩减为 1 个（`binance-swap`）。
+
+> **顺序强约束（2026-09-17 实测验证）**：必须**先停东京多余采集实例再跑脚本**。采集器每 5 分钟对账会把 OKX/现货的 instruments 与近期 K 线自动重建——先跑脚本等于白跑。
+>
+> **symbol 格式坑**：币安 SWAP 的 `symbol` 是连字符格式 `BTC-USDT`/`ETH-USDT`（instrument_id `BINANCE:SWAP:BTC-USDT`），现货才是 `BTCUSDT`。脚本保留清单按 symbol 匹配，写错会把要保留的 SWAP 一起删掉（2026-09-17 首跑踩过，靠 pre-trim 备份恢复）。
 
 ## 步骤
 

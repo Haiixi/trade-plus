@@ -9,7 +9,7 @@
 产品侧评审后提出四类改善：行情数据冗余、K 线/指标交互、策略与回测表达、AI 工作台与账户管理。已定案的 4 个澄清：
 
 1. 退市股**打标过滤**（不物理删除）。
-2. 加密标的**删除 OKX 与现货数据，重建/保留币安永续 BTCUSDT/ETHUSDT**（采集器默认本就是 BINANCE+SWAP+BTC/ETH）。
+2. 加密标的**删除 OKX 与现货数据，重建/保留币安永续 BTC-USDT/ETH-USDT**（采集器默认本就是 BINANCE+SWAP+BTC/ETH）。
 3. 分时图**也要挂指标副图**并与主图 crosshair 同步。
 4. 模拟盘确认为**虚拟资金 + 实时行情、滚动刷新胜率**（"连真实账户"为口误）。
 
@@ -17,7 +17,7 @@
 
 ### A. 数据清理
 - **A1 退市打标**：新增幂等脚本 `mark_delisted_cn_instruments.sql`，将"最后 1d K 线距今超过 180 天（含从未有 K 线）"的 CN_STOCK instruments 置 `status='DELISTED'`（复用 V3 既有列，无迁移）。`InstrumentRepository.search()` 增加 `status='ACTIVE'` 过滤，行情列表/搜索默认不可见。
-- **A2 加密精简**：新增脚本 `trim_crypto_non_binance_swap.sql`（单事务、引用守卫仿 `trim_crypto_candles.sql`）：删除非（BINANCE+SWAP+BTCUSDT/ETHUSDT）的 CRYPTO instruments 及其 candles/indicator_series/instrument_categories/watchlist_items。runbook 更新采集实例 4 → 1。
+- **A2 加密精简**：新增脚本 `trim_crypto_non_binance_swap.sql`（单事务、引用守卫仿 `trim_crypto_candles.sql`）：删除非（BINANCE+SWAP+BTC-USDT/ETH-USDT）的 CRYPTO instruments 及其 candles/indicator_series/instrument_categories/watchlist_items。runbook 更新采集实例 4 → 1。
 
 ### B. K 线页交互
 - **B1 OHLCV 浮动 legend**：删除图表上方 `ohlc-bar` 与下方 `metric-strip`、`data-note`；K 线与分时图内左上角浮动显示当前悬停（无悬停取最后一根）的时间/开高低收量或时间/现价/均价/昨收/量。
@@ -54,7 +54,7 @@
 
 ## 5. 验收
 
-- 行情列表不再出现退市股与多余加密标的；仅剩 BTCUSDT/ETHUSDT 永续（币安）。
+- 行情列表不再出现退市股与多余加密标的；仅剩 BTC-USDT/ETH-USDT 永续（币安）。
 - K 线页无顶部横条/底部指标卡/数据源标识；悬停图内浮动显示 OHLCV；主副图及分时图 crosshair 联动。
 - 指标经下拉选择：主图可同时 MA+EMA+BOLL；副图单选切换；分时下可选 MACD。
 - 回测结果与模拟盘出现胜率；账户页连接默认一条、弹窗新增；文案为"退出"。

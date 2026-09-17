@@ -1,10 +1,14 @@
--- 加密标的精简：只保留币安 USDT 本位永续 BTCUSDT / ETHUSDT
+-- 加密标的精简：只保留币安 USDT 本位永续 BTC-USDT / ETH-USDT
 -- 用法：
 --   psql <dsn> -f trim_crypto_non_binance_swap.sql
+-- ⚠️ 前置条件：先停掉东京节点多余采集实例（binance-spot / okx-swap / okx-spot），
+--    否则它们每 5 分钟对账会把 OKX/现货标的与 K 线重新灌回。
 -- 删除范围：
---   - venue <> 'BINANCE'（OKX / OKX_DEMO 全部）
+--   - venue <> 'BINANCE'（OKX 全部）
 --   - product_type <> 'SWAP'（现货全部）
---   - SWAP 但 symbol 不在保留清单（默认 BTCUSDT / ETHUSDT；要扩展先改下面的 keep CTE）
+--   - SWAP 但 symbol 不在保留清单
+--   注意：币安 SWAP 的 symbol 是连字符格式 'BTC-USDT' / 'ETH-USDT'（instrument_id 为
+--   BINANCE:SWAP:BTC-USDT），现货才是 'BTCUSDT'。要扩展保留标的先改下面的 keep CTE。
 -- 保护：
 --   - 被 signals / orders / positions / backtest_jobs / strategy_subscriptions 引用的标的跳过并打印，
 --     需人工先下线对应订阅/策略后再重跑（幂等）
@@ -14,8 +18,8 @@
 \set ON_ERROR_STOP on
 
 WITH keep AS (
-  SELECT 'BTCUSDT' AS symbol
-  UNION ALL SELECT 'ETHUSDT'
+  SELECT 'BTC-USDT' AS symbol
+  UNION ALL SELECT 'ETH-USDT'
 )
 SELECT 'keep' AS bucket, count(*) AS instruments FROM instruments i
 WHERE i.asset_class = 'CRYPTO' AND i.venue = 'BINANCE' AND i.product_type = 'SWAP'
@@ -28,8 +32,8 @@ WHERE i.asset_class = 'CRYPTO'
 BEGIN;
 
 WITH keep AS (
-  SELECT 'BTCUSDT' AS symbol
-  UNION ALL SELECT 'ETHUSDT'
+  SELECT 'BTC-USDT' AS symbol
+  UNION ALL SELECT 'ETH-USDT'
 ), doomed AS (
   SELECT i.instrument_id
   FROM instruments i
@@ -47,8 +51,8 @@ WITH keep AS (
 DELETE FROM candles WHERE instrument_id IN (SELECT instrument_id FROM deletable);
 
 WITH keep AS (
-  SELECT 'BTCUSDT' AS symbol
-  UNION ALL SELECT 'ETHUSDT'
+  SELECT 'BTC-USDT' AS symbol
+  UNION ALL SELECT 'ETH-USDT'
 ), doomed AS (
   SELECT i.instrument_id
   FROM instruments i
@@ -66,8 +70,8 @@ WITH keep AS (
 DELETE FROM indicator_series WHERE instrument_id IN (SELECT instrument_id FROM deletable);
 
 WITH keep AS (
-  SELECT 'BTCUSDT' AS symbol
-  UNION ALL SELECT 'ETHUSDT'
+  SELECT 'BTC-USDT' AS symbol
+  UNION ALL SELECT 'ETH-USDT'
 ), doomed AS (
   SELECT i.instrument_id
   FROM instruments i
@@ -86,8 +90,8 @@ DELETE FROM instrument_categories WHERE instrument_id IN (SELECT instrument_id F
 
 -- 自选条目直接清理（用户侧已决策剔除冗余加密标的）
 WITH keep AS (
-  SELECT 'BTCUSDT' AS symbol
-  UNION ALL SELECT 'ETHUSDT'
+  SELECT 'BTC-USDT' AS symbol
+  UNION ALL SELECT 'ETH-USDT'
 ), doomed AS (
   SELECT i.instrument_id
   FROM instruments i
@@ -97,8 +101,8 @@ WITH keep AS (
 DELETE FROM watchlist_items WHERE instrument_id IN (SELECT instrument_id FROM doomed);
 
 WITH keep AS (
-  SELECT 'BTCUSDT' AS symbol
-  UNION ALL SELECT 'ETHUSDT'
+  SELECT 'BTC-USDT' AS symbol
+  UNION ALL SELECT 'ETH-USDT'
 ), doomed AS (
   SELECT i.id
   FROM instruments i
@@ -114,16 +118,16 @@ DELETE FROM instruments WHERE id IN (SELECT id FROM doomed);
 
 COMMIT;
 
-\echo '=== 验证：剩余加密标的（应只有 BINANCE SWAP 的 BTCUSDT/ETHUSDT）==='
-SELECT venue, product_type, symbol, status, count(*) OVER (PARTITION BY venue, product_type) AS same_bucket
+\echo '=== 验证：剩余加密标的（应只有 BINANCE SWAP 的 BTC-USDT/ETH-USDT）==='
+SELECT venue, product_type, symbol, status
 FROM instruments
 WHERE asset_class = 'CRYPTO'
 ORDER BY venue, product_type, symbol;
 
 \echo '=== 验证：因被业务表引用而跳过删除的标的（如有，人工处理订阅/回测后重跑）==='
 WITH keep AS (
-  SELECT 'BTCUSDT' AS symbol
-  UNION ALL SELECT 'ETHUSDT'
+  SELECT 'BTC-USDT' AS symbol
+  UNION ALL SELECT 'ETH-USDT'
 )
 SELECT i.instrument_id, i.venue, i.product_type
 FROM instruments i
