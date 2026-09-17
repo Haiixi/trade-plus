@@ -21,6 +21,7 @@ import com.tradepulse.paper.dto.request.UpdateAccountRequest;
 import com.tradepulse.paper.dto.request.UpdateRiskRuleRequest;
 import com.tradepulse.paper.dto.response.AccountDetailResponse;
 import com.tradepulse.paper.dto.response.AccountListResponse;
+import com.tradepulse.paper.dto.response.AccountStatsResponse;
 import com.tradepulse.paper.dto.response.OrderListResponse;
 import com.tradepulse.paper.dto.response.OrderResponse;
 import com.tradepulse.paper.dto.response.RiskRuleResponse;
@@ -54,6 +55,12 @@ public class PaperController {
     public ResponseEntity<AccountDetailResponse> getAccount(
             @AuthenticationPrincipal AuthUserPrincipal principal, @PathVariable String publicId) {
         return ResponseEntity.ok(paperService.getAccount(principal, publicId));
+    }
+
+    @GetMapping("/accounts/{publicId}/stats")
+    public ResponseEntity<AccountStatsResponse> getAccountStats(
+            @AuthenticationPrincipal AuthUserPrincipal principal, @PathVariable String publicId) {
+        return ResponseEntity.ok(paperService.accountStats(principal, publicId));
     }
 
     @PatchMapping("/accounts/{publicId}")

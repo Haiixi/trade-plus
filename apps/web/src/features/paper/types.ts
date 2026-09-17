@@ -34,6 +34,16 @@ export type AccountDetail = AccountSummary & {
   } | null;
 };
 
+/** 模拟盘战绩：FILLED 订单 FIFO 配对（每笔产生平仓的 SELL 计一笔）。 */
+export type AccountStats = {
+  accountPublicId: string;
+  /** winCount / closedTrades；无平仓交易时为 null。 */
+  winRate: string | null;
+  winCount: number;
+  closedTrades: number;
+  realizedPnl: string;
+};
+
 export type UpdateRiskBody = {
   maxOrderValue?: string | null;
   maxPositionValuePerInstrument?: string | null;

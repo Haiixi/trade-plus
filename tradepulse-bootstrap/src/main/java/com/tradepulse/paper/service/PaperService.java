@@ -1,9 +1,14 @@
 package com.tradepulse.paper.service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -27,6 +32,7 @@ import com.tradepulse.paper.dto.request.UpdateAccountRequest;
 import com.tradepulse.paper.dto.request.UpdateRiskRuleRequest;
 import com.tradepulse.paper.dto.response.AccountDetailResponse;
 import com.tradepulse.paper.dto.response.AccountListResponse;
+import com.tradepulse.paper.dto.response.AccountStatsResponse;
 import com.tradepulse.paper.dto.response.AccountSummaryResponse;
 import com.tradepulse.paper.dto.response.OrderListResponse;
 import com.tradepulse.paper.dto.response.OrderResponse;
@@ -273,6 +279,70 @@ public class PaperService {
                         .map(o -> toOrderResponse(o, account.getPublicId()))
                         .toList();
         return new OrderListResponse(items);
+    }
+
+    @Transactional(readOnly = true)
+    public AccountStatsResponse accountStats(AuthUserPrincipal principal, String publicId) {
+        Account account = requireOwnedAccount(principal, publicId);
+        List<Order> filled =
+                orderRepository.findByAccountIdAndStatusOrderByCreatedAtAscIdAsc(
+                        account.getId(), "FILLED");
+        return computeStats(filled, account.getPublicId());
+    }
+
+    /**
+     * FIFO 配对：BUY 入队、SELL 依序平仓。每笔产生实际平仓的 SELL 计一笔 closed trade，该笔已实现
+     * 盈亏为正记一次胜。纯函数便于单测。
+     */
+    static AccountStatsResponse computeStats(List<Order> filledOrdersAsc, UUID accountPublicId) {
+        Map<String, Deque<BigDecimal[]>> lotsByInstrument = new HashMap<>();
+        BigDecimal realizedPnl = BigDecimal.ZERO;
+        int closedTrades = 0;
+        int winCount = 0;
+        for (Order order : filledOrdersAsc) {
+            Deque<BigDecimal[]> lots =
+                    lotsByInstrument.computeIfAbsent(order.getInstrumentId(), k -> new ArrayDeque<>());
+            if ("BUY".equals(order.getSide())) {
+                lots.addLast(new BigDecimal[] {order.getQuantity(), order.getPrice()});
+            } else if ("SELL".equals(order.getSide())) {
+                BigDecimal remaining = order.getQuantity();
+                BigDecimal sellPnl = BigDecimal.ZERO;
+                boolean closedAny = false;
+                while (remaining.signum() > 0 && !lots.isEmpty()) {
+                    BigDecimal[] lot = lots.peekFirst();
+                    BigDecimal matched = lot[0].min(remaining);
+                    sellPnl = sellPnl.add(order.getPrice().subtract(lot[1]).multiply(matched));
+                    lot[0] = lot[0].subtract(matched);
+                    remaining = remaining.subtract(matched);
+                    if (lot[0].signum() == 0) {
+                        lots.removeFirst();
+                    }
+                    closedAny = true;
+                }
+                if (closedAny) {
+                    closedTrades++;
+                    if (sellPnl.signum() > 0) {
+                        winCount++;
+                    }
+                    realizedPnl = realizedPnl.add(sellPnl);
+                }
+            }
+        }
+        String winRate = null;
+        if (closedTrades > 0) {
+            winRate =
+                    BigDecimal.valueOf(winCount)
+                            .divide(BigDecimal.valueOf(closedTrades), 4, RoundingMode.HALF_UP)
+                            .stripTrailingZeros()
+                            .toPlainString();
+        }
+        return new AccountStatsResponse(
+                accountPublicId,
+                winRate,
+                winCount,
+                closedTrades,
+                // 价格/数量 scale 叠加会产生超长小数尾巴，stripTrailingZeros 后再取 plain string
+                realizedPnl.stripTrailingZeros().toPlainString());
     }
 
     @Transactional

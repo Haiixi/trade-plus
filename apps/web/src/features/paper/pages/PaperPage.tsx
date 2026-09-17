@@ -13,6 +13,7 @@ import {
   createOrder,
   deleteAccount,
   fetchAccount,
+  fetchAccountStats,
   fetchAccounts,
   fetchOrders,
   updateAccount,
@@ -20,6 +21,7 @@ import {
 } from '../api';
 import type {
   AccountDetail,
+  AccountStats,
   AccountSummary,
   AssetClass,
   Order,
@@ -86,6 +88,7 @@ export function PaperPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<AccountDetail | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [stats, setStats] = useState<AccountStats | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [loadingList, setLoadingList] = useState(true);
@@ -148,12 +151,14 @@ export function PaperPage() {
 
   const refreshDetail = useCallback(async (accountId: string) => {
     try {
-      const [acct, ords] = await Promise.all([
+      const [acct, ords, st] = await Promise.all([
         fetchAccount(accountId),
         fetchOrders(accountId),
+        fetchAccountStats(accountId).catch(() => null),
       ]);
       setDetail(acct);
       setOrders(ords);
+      setStats(st);
       setDetailError(null);
     } catch (err) {
       if (err instanceof ApiError) setDetailError(`${err.code}: ${err.message}`);
@@ -644,6 +649,55 @@ export function PaperPage() {
                     </button>
                   </div>
                 </div>
+
+                {stats ? (
+                  <div className="metric-strip" style={{ margin: 12 }}>
+                    <div className="metric">
+                      <div className="metric-label">胜率</div>
+                      <div
+                        className="metric-value mono"
+                        style={{
+                          color:
+                            stats.winRate != null && Number(stats.winRate) >= 0.5
+                              ? 'var(--success)'
+                              : undefined,
+                        }}
+                      >
+                        {stats.winRate != null
+                          ? `${(Number(stats.winRate) * 100).toFixed(1)}%`
+                          : '—'}
+                      </div>
+                      <div className="metric-context">
+                        {stats.closedTrades > 0
+                          ? `${stats.winCount}/${stats.closedTrades} 笔平仓`
+                          : '暂无平仓交易'}
+                      </div>
+                    </div>
+                    <div className="metric">
+                      <div className="metric-label">已实现盈亏</div>
+                      <div
+                        className="metric-value mono"
+                        style={{
+                          color:
+                            Number(stats.realizedPnl) > 0
+                              ? 'var(--success)'
+                              : Number(stats.realizedPnl) < 0
+                                ? 'var(--danger)'
+                                : undefined,
+                        }}
+                      >
+                        {Number(stats.realizedPnl) > 0 ? '+' : ''}
+                        {stats.realizedPnl}
+                      </div>
+                      <div className="metric-context">FIFO 配对 · 实时刷新</div>
+                    </div>
+                    <div className="metric">
+                      <div className="metric-label">现金</div>
+                      <div className="metric-value mono">{detail?.cash ?? selected.cash}</div>
+                      <div className="metric-context">{selected.currency}</div>
+                    </div>
+                  </div>
+                ) : null}
 
                 {renaming ? (
                   <form

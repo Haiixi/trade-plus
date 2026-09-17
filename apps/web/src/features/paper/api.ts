@@ -1,6 +1,7 @@
 import { apiFetch } from '../../shared/http';
 import type {
   AccountDetail,
+  AccountStats,
   AccountSummary,
   CreateAccountBody,
   CreateOrderBody,
@@ -16,6 +17,10 @@ export async function fetchAccounts(): Promise<AccountSummary[]> {
 
 export async function fetchAccount(publicId: string): Promise<AccountDetail> {
   return apiFetch(`/api/v1/paper/accounts/${encodeURIComponent(publicId)}`);
+}
+
+export async function fetchAccountStats(publicId: string): Promise<AccountStats> {
+  return apiFetch(`/api/v1/paper/accounts/${encodeURIComponent(publicId)}/stats`);
 }
 
 export async function createAccount(body: CreateAccountBody): Promise<AccountDetail> {
