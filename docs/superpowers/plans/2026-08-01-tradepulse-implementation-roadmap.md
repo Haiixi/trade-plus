@@ -35,6 +35,10 @@
 - A-share live broker
 - Microservice split
 
+## Backlog（已识别、待排期）
+
+- **A 股盘中周期定时同步（5m/15m/1h）**：现为 UI 打开 K 线时按需拉取（Sina，各标的约 300 根窗口），无定时任务；策略订阅若挂 A 股盘中周期将拿不到新鲜 bar。需改为定时或订阅触发的增量同步。背景：2026-10-10 行情完整性核查发现（当时仅 5 只标的有数据，最新停在 2026-09-04）。启动时按仓库规则补 design/api/plan 三件套。
+
 ## File map (target end state after all five plans)
 
 ```text
