@@ -6,6 +6,7 @@ type NavKey =
   | 'market'
   | 'watchlists'
   | 'strategy'
+  | 'indicator'
   | 'books'
   | 'paper'
   | 'tasks'
@@ -40,6 +41,7 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
   const navItems: NavItem[] = [
     { key: 'market', to: `/markets/${marketId}`, label: '行情', icon: '⌁', section: 'research' },
     { key: 'watchlists', to: '/watchlists', label: '自选', icon: '☆', section: 'research' },
+    { key: 'indicator', to: '/indicators', label: '指标', icon: '∿', section: 'research' },
     { key: 'strategy', to: '/strategies', label: '策略', icon: 'ƒ', section: 'research' },
     { key: 'books', to: '/books', label: '策略组合', icon: '∑', section: 'research' },
     { key: 'paper', to: `/paper?ac=${paperAc}`, label: '模拟盘', icon: '◈', section: 'run' },

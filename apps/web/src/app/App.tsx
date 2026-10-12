@@ -5,6 +5,7 @@ import { AgentWidget } from '../features/agent/components/AgentWidget';
 import { AccountPage } from '../features/auth/pages/AccountPage';
 import { MarketAnalysisPage } from '../features/markets/pages/MarketAnalysisPage';
 import { MarketOverviewPage } from '../features/markets/pages/MarketOverviewPage';
+import { IndicatorsPage } from '../features/indicators/pages/IndicatorsPage';
 import { StrategiesPage } from '../features/strategies/pages/StrategiesPage';
 import { BooksPage } from '../features/books/pages/BooksPage';
 import { PaperPage } from '../features/paper/pages/PaperPage';
@@ -54,6 +55,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <WatchlistsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/indicators"
+            element={
+              <ProtectedRoute>
+                <IndicatorsPage />
               </ProtectedRoute>
             }
           />

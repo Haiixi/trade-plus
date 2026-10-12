@@ -194,6 +194,14 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - 前端：行情总览 / K 线分析 / 自选；账户页低调 CSV 与指标重算；K 线页指标经下拉选择（主图 MA/EMA/BOLL 多选、副图 MACD/KDJ 单选；分时挂 MACD 副图并联动），OHLCV 为图内浮动 legend；指标别名中 EMA 已是独立序列（非 MA 归并）
 - 文档：[设计](docs/superpowers/specs/2026-08-02-p1-marketdata-watchlist-design.md) · [API](docs/superpowers/api/2026-08-03-p1-marketdata-watchlist-api.md) · [计划](docs/superpowers/plans/2026-08-03-p1-marketdata-watchlist.md)
 
+### 自定义指标（2026-10，Phase I）
+
+- Flyway **V28** `custom_indicators`；`/api/v1/custom-indicators` CRUD + `POST /validate` 试跑 + `GET /{publicId}/series`（参数按 META schema 装配，走 query 参数）
+- 契约：`META`（overlay/warmup/params/series）+ `compute(ctx)` Python 源码；计算走 Python Runtime 白名单沙箱（禁 import、`INDICATOR_EXEC_TIMEOUT` 默认 5s），HTTP 优先、子进程兜底；保存时三层校验（ast → META 结构 → 合成数据试跑），失败实体保留为 `ERROR` + `last_error`
+- 前端 `/indicators` 管理页（CodeMirror 编辑器 + 「试一试」）；K 线页主图/副图选择器新增「我的指标」分组 + 参数面板（localStorage 记忆），通用渲染 line/histogram
+- Phase II（Agent create_indicator 工具、策略 ctx 引用、缓存）、Phase III（TDX_LIKE 转译、选股/预警、广场）见路线图 Backlog
+- 文档：[设计](docs/superpowers/specs/2026-10-10-custom-indicators-design.md) · [API](docs/superpowers/api/2026-10-10-custom-indicators-api.md) · [计划](docs/superpowers/plans/2026-10-10-custom-indicators.md)
+
 ### 策略/信号（P2）
 
 - 策略是**基建库**（名称、资产类别、方言、源码）；**不再**在创建时绑定标的/周期。模拟盘「策略订阅」挂载到 `instrumentId`+`interval` 并配置 PAPER/LIVE 执行。

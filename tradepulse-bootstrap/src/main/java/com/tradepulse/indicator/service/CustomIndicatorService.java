@@ -1,0 +1,302 @@
+package com.tradepulse.indicator.service;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.indicator.domain.CustomIndicator;
+import com.tradepulse.indicator.dto.request.CreateCustomIndicatorRequest;
+import com.tradepulse.indicator.dto.request.UpdateCustomIndicatorRequest;
+import com.tradepulse.indicator.dto.response.CustomIndicatorResponse;
+import com.tradepulse.indicator.dto.response.CustomIndicatorSeriesResponse;
+import com.tradepulse.indicator.dto.response.CustomIndicatorSeriesResponse.Point;
+import com.tradepulse.indicator.repo.CustomIndicatorRepository;
+import com.tradepulse.indicator.service.IndicatorRuntimeClient.ComputeOutcome;
+import com.tradepulse.indicator.service.IndicatorRuntimeClient.ValidateOutcome;
+import com.tradepulse.marketdata.domain.Candle;
+import com.tradepulse.marketdata.repo.InstrumentRepository;
+import com.tradepulse.marketdata.service.CandleService;
+import com.tradepulse.marketdata.support.Intervals;
+import com.tradepulse.web.ApiException;
+import com.tradepulse.web.ErrorCode;
+
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class CustomIndicatorService {
+
+    private static final String STATUS_ACTIVE = "ACTIVE";
+    private static final String STATUS_ERROR = "ERROR";
+    private static final int DEFAULT_LIMIT = 300;
+    private static final int MAX_LIMIT = 2000;
+    private static final int MAX_BAR_LOAD = 20_000;
+    private static final int MAX_SOURCE_BYTES = 256 * 1024;
+
+    private final CustomIndicatorRepository repository;
+    private final IndicatorRuntimeClient runtimeClient;
+    private final CandleService candleService;
+    private final InstrumentRepository instrumentRepository;
+
+    @Transactional
+    public CustomIndicatorResponse create(
+            AuthUserPrincipal principal, CreateCustomIndicatorRequest request) {
+        String name = requireName(request.name());
+        String description = request.description() == null ? "" : request.description().trim();
+        String sourceText = requireSource(request.sourceText());
+        ValidateOutcome outcome = runtimeClient.validate(sourceText);
+
+        Instant now = Instant.now();
+        CustomIndicator entity =
+                new CustomIndicator(
+                        UUID.randomUUID(),
+                        principal.getUserId(),
+                        name,
+                        description,
+                        outcome.overlay(),
+                        outcome.warmup(),
+                        outcome.params(),
+                        outcome.series(),
+                        sourceText,
+                        outcome.ok() ? STATUS_ACTIVE : STATUS_ERROR,
+                        outcome.ok() ? null : outcome.error(),
+                        "PRIVATE",
+                        now,
+                        now);
+        return toResponse(repository.save(entity));
+    }
+
+    @Transactional(readOnly = true)
+    public List<CustomIndicatorResponse> list(AuthUserPrincipal principal) {
+        return repository.findByUserIdOrderByUpdatedAtDesc(principal.getUserId()).stream()
+                .map(CustomIndicatorService::toResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public CustomIndicatorResponse get(AuthUserPrincipal principal, UUID publicId) {
+        return toResponse(requireOwned(principal.getUserId(), publicId));
+    }
+
+    @Transactional
+    public CustomIndicatorResponse update(
+            AuthUserPrincipal principal, UUID publicId, UpdateCustomIndicatorRequest request) {
+        CustomIndicator entity = requireOwned(principal.getUserId(), publicId);
+        if (request.name() != null) {
+            entity.setName(requireName(request.name()));
+        }
+        if (request.description() != null) {
+            entity.setDescription(request.description().trim());
+        }
+        if (request.sourceText() != null) {
+            String sourceText = requireSource(request.sourceText());
+            ValidateOutcome outcome = runtimeClient.validate(sourceText);
+            entity.setSourceText(sourceText);
+            entity.setOverlay(outcome.overlay());
+            entity.setWarmup(outcome.warmup());
+            entity.setParamsSchema(outcome.params());
+            entity.setSeries(outcome.series());
+            entity.setStatus(outcome.ok() ? STATUS_ACTIVE : STATUS_ERROR);
+            entity.setLastError(outcome.ok() ? null : outcome.error());
+        }
+        entity.setUpdatedAt(Instant.now());
+        return toResponse(repository.save(entity));
+    }
+
+    @Transactional
+    public void delete(AuthUserPrincipal principal, UUID publicId) {
+        CustomIndicator entity = requireOwned(principal.getUserId(), publicId);
+        repository.delete(entity);
+    }
+
+    /** 编辑器试跑（不落库），透传 Python 校验结果。 */
+    public Map<String, Object> validateOnly(String sourceText) {
+        ValidateOutcome outcome = runtimeClient.validate(requireSource(sourceText));
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("status", outcome.ok() ? "OK" : "FAILED");
+        response.put("error", outcome.error());
+        if (outcome.ok()) {
+            Map<String, Object> meta = new LinkedHashMap<>();
+            meta.put("overlay", outcome.overlay());
+            meta.put("warmup", outcome.warmup());
+            meta.put("params", outcome.params());
+            meta.put("series", outcome.series());
+            response.put("meta", meta);
+        }
+        return response;
+    }
+
+    @Transactional(readOnly = true)
+    public CustomIndicatorSeriesResponse series(
+            AuthUserPrincipal principal,
+            UUID publicId,
+            String instrumentId,
+            String interval,
+            Integer limit,
+            Map<String, String> paramOverrides) {
+        CustomIndicator entity = requireOwned(principal.getUserId(), publicId);
+        if (!STATUS_ACTIVE.equals(entity.getStatus())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "indicator is in ERROR state: " + entity.getLastError());
+        }
+        Intervals.requireSupported(interval);
+        if (!instrumentRepository.existsByInstrumentId(instrumentId)) {
+            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Instrument not found");
+        }
+
+        int safeLimit = limit == null ? DEFAULT_LIMIT : Math.min(Math.max(limit, 1), MAX_LIMIT);
+        Map<String, Object> params = resolveParams(entity, paramOverrides);
+        List<String> seriesKeys =
+                entity.getSeries().stream().map(s -> String.valueOf(s.get("key"))).toList();
+
+        int barLimit = Math.min(safeLimit + entity.getWarmup(), MAX_BAR_LOAD);
+        List<Candle> candles =
+                candleService.loadBarsForCompute(instrumentId, interval, null, null, barLimit);
+        if (candles.isEmpty()) {
+            return new CustomIndicatorSeriesResponse(
+                    instrumentId,
+                    interval,
+                    null,
+                    new CustomIndicatorSeriesResponse.IndicatorRef(
+                            entity.getPublicId().toString(), entity.getName(), entity.isOverlay()),
+                    entity.getSeries(),
+                    List.of());
+        }
+
+        ComputeOutcome outcome =
+                runtimeClient.compute(
+                        entity.getSourceText(),
+                        toBars(candles),
+                        params,
+                        seriesKeys,
+                        safeLimit);
+        if (outcome.error() != null) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, outcome.error());
+        }
+
+        Instant asOf =
+                candles.stream().map(Candle::getAsOf).max(Instant::compareTo).orElse(null);
+        return new CustomIndicatorSeriesResponse(
+                instrumentId,
+                interval,
+                asOf,
+                new CustomIndicatorSeriesResponse.IndicatorRef(
+                        entity.getPublicId().toString(), entity.getName(), entity.isOverlay()),
+                entity.getSeries(),
+                outcome.points());
+    }
+
+    // ------------------------------------------------------------------
+
+    private Map<String, Object> resolveParams(
+            CustomIndicator entity, Map<String, String> overrides) {
+        Map<String, Object> params = new LinkedHashMap<>();
+        for (Map<String, Object> spec : entity.getParamsSchema()) {
+            String key = String.valueOf(spec.get("key"));
+            String type = String.valueOf(spec.getOrDefault("type", "float"));
+            double value = toParamValue(spec, overrides.get(key));
+            if (spec.get("min") instanceof Number min && value < min.doubleValue()) {
+                throw paramError(key, value, "below min " + min);
+            }
+            if (spec.get("max") instanceof Number max && value > max.doubleValue()) {
+                throw paramError(key, value, "above max " + max);
+            }
+            params.put(key, "int".equals(type) ? (long) value : value);
+        }
+        return params;
+    }
+
+    private static double toParamValue(Map<String, Object> spec, String raw) {
+        if (raw == null || raw.isBlank()) {
+            return ((Number) spec.getOrDefault("default", 0)).doubleValue();
+        }
+        try {
+            return Double.parseDouble(raw.trim());
+        } catch (NumberFormatException ex) {
+            throw paramError(spec.get("key"), raw, "is not a number");
+        }
+    }
+
+    private static ApiException paramError(Object key, Object value, String reason) {
+        return new ApiException(
+                ErrorCode.VALIDATION_ERROR,
+                HttpStatus.BAD_REQUEST,
+                "invalid indicator param " + key + "=" + value + " (" + reason + ")");
+    }
+
+    private static List<Map<String, String>> toBars(List<Candle> candles) {
+        List<Map<String, String>> bars = new ArrayList<>(candles.size());
+        for (Candle candle : candles) {
+            Map<String, String> bar = new LinkedHashMap<>();
+            bar.put("openTime", candle.getOpenTime().toString());
+            bar.put("open", candle.getOpen().toPlainString());
+            bar.put("high", candle.getHigh().toPlainString());
+            bar.put("low", candle.getLow().toPlainString());
+            bar.put("close", candle.getClose().toPlainString());
+            bar.put("volume", candle.getVolume().toPlainString());
+            bars.add(bar);
+        }
+        return bars;
+    }
+
+    private CustomIndicator requireOwned(Long userId, UUID publicId) {
+        return repository
+                .findByUserIdAndPublicId(userId, publicId)
+                .orElseThrow(
+                        () ->
+                                new ApiException(
+                                        ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND,
+                                        "Indicator not found"));
+    }
+
+    private static String requireName(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "name must not be blank");
+        }
+        return raw.trim();
+    }
+
+    private static String requireSource(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "sourceText must not be blank");
+        }
+        if (raw.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_SOURCE_BYTES) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "sourceText exceeds 256KB limit");
+        }
+        return raw;
+    }
+
+    private static CustomIndicatorResponse toResponse(CustomIndicator entity) {
+        return new CustomIndicatorResponse(
+                entity.getPublicId(),
+                entity.getName(),
+                entity.getDescription(),
+                entity.isOverlay(),
+                entity.getWarmup(),
+                entity.getParamsSchema(),
+                entity.getSeries(),
+                entity.getStatus(),
+                entity.getLastError(),
+                entity.getSourceText(),
+                entity.getCreatedAt(),
+                entity.getUpdatedAt());
+    }
+}

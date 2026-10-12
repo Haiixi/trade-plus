@@ -19,6 +19,7 @@ runaway thread is abandoned, container limits are the backstop).
 from __future__ import annotations
 
 import ast
+import builtins as _builtins_module
 import json
 import math
 import os
@@ -43,6 +44,12 @@ _ALLOWED_BUILTINS = frozenset(
         "reversed", "round", "set", "sorted", "str", "sum", "tuple", "zip",
         "True", "False", "None",
     }
+)
+
+# User code may raise/catch standard exceptions; these are harmless in-namespace.
+_ALLOWED_EXCEPTIONS = (
+    ArithmeticError, Exception, IndexError, KeyError, LookupError, NameError,
+    RuntimeError, TypeError, ValueError, ZeroDivisionError,
 )
 
 _ALLOWED_SERIES_TYPES = frozenset({"line", "histogram"})
@@ -147,12 +154,16 @@ def _default_params(meta: dict[str, Any]) -> dict[str, float]:
 
 
 def _restricted_namespace() -> dict[str, Any]:
-    builtins = {name: __builtins__[name] if isinstance(__builtins__, dict) else getattr(__builtins__, name)
-                for name in _ALLOWED_BUILTINS
-                if (name in __builtins__ if isinstance(__builtins__, dict) else hasattr(__builtins__, name))}
+    allowed: dict[str, Any] = {
+        name: getattr(_builtins_module, name)
+        for name in _ALLOWED_BUILTINS
+        if hasattr(_builtins_module, name)
+    }
+    for exc in _ALLOWED_EXCEPTIONS:
+        allowed[exc.__name__] = exc
     return {
         "__name__": "custom_indicator",
-        "__builtins__": builtins,
+        "__builtins__": allowed,
         "math": math,
     }
 

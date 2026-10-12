@@ -487,6 +487,13 @@ svg { display: block; }
   cursor: pointer;
 }
 .picker-option:hover { background: var(--surface-warm); }
+.picker-section {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--fg-2);
+  letter-spacing: 0.04em;
+}
 .picker-foot {
   display: flex;
   justify-content: flex-end;

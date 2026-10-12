@@ -68,7 +68,8 @@ class IndicatorValidateResponse(BaseModel):
     meta: IndicatorMeta | None = None
 
 
-@app.post("/v1/indicators/validate", response_model=IndicatorValidateResponse)
+@app.post("/v1/indicators/validate", response_model=IndicatorValidateResponse,
+          response_model_exclude_none=True)
 def indicator_validate_endpoint(body: IndicatorValidateRequest) -> IndicatorValidateResponse:
     result = validate_source(body.sourceText)
     meta = IndicatorMeta(**result["meta"]) if result.get("meta") else None

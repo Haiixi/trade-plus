@@ -1,9 +1,40 @@
+import type {
+  CustomIndicatorParamSpec,
+  CustomIndicatorSeriesSpec,
+} from '../indicators/types';
+
 export type AssetClass = 'CN_STOCK' | 'CRYPTO';
 export type MarketId = 'cn-stock' | 'crypto';
 export type CandleInterval = '5m' | '15m' | '1h' | '4h' | '1d' | '1w' | '1M' | '1y';
 export type IndicatorKind = 'MA' | 'EMA' | 'BOLL' | 'MACD' | 'KDJ' | 'RSI';
 export type MainIndicatorKind = 'MA' | 'EMA' | 'BOLL';
-export type SubIndicatorKind = 'MACD' | 'KDJ' | 'off';
+/** 副图：内置单选 + 自定义指标（`custom:${publicId}`）。 */
+export type SubIndicatorKind = 'MACD' | 'KDJ' | 'off' | `custom:${string}`;
+
+export type { CustomIndicatorParamSpec, CustomIndicatorSeriesSpec };
+
+export type CustomIndicatorSummary = {
+  publicId: string;
+  name: string;
+  overlay: boolean;
+  params: CustomIndicatorParamSpec[];
+  series: CustomIndicatorSeriesSpec[];
+  status: 'ACTIVE' | 'ERROR';
+};
+
+export type CustomIndicatorPoint = {
+  openTime: string;
+  values: Record<string, string>;
+};
+
+export type CustomIndicatorSeriesResponse = {
+  instrumentId: string;
+  interval: string;
+  asOf?: string | null;
+  indicator: { publicId: string; name: string; overlay: boolean };
+  series: CustomIndicatorSeriesSpec[];
+  points: CustomIndicatorPoint[];
+};
 
 export type Instrument = {
   instrumentId: string;

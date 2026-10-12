@@ -17,6 +17,8 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { formatPrice } from '../marketId';
 import type {
   Candle,
+  CustomIndicatorPoint,
+  CustomIndicatorSeriesSpec,
   IndicatorSeries,
   MainIndicatorKind,
   SubIndicatorKind,
@@ -24,7 +26,15 @@ import type {
 import { syncCrosshairToChart } from './crosshairSync';
 
 type SubIndicator = SubIndicatorKind;
-type SubKind = 'MACD' | 'KDJ' | 'placeholder' | 'off';
+type SubKind = 'MACD' | 'KDJ' | 'placeholder' | 'off' | `custom:${string}`;
+
+/** 自定义指标序列（主图叠加或副图通用渲染）。 */
+export type CustomChartSeries = {
+  id: string;
+  name: string;
+  specs: CustomIndicatorSeriesSpec[];
+  points?: CustomIndicatorPoint[];
+};
 
 type CandleChartProps = {
   candles: Candle[];
@@ -35,6 +45,10 @@ type CandleChartProps = {
   bollSeries?: IndicatorSeries;
   macdSeries?: IndicatorSeries;
   kdjSeries?: IndicatorSeries;
+  /** 主图叠加的自定义指标（共享价格轴）。 */
+  customMainSeries?: CustomChartSeries[];
+  /** 副图自定义指标（复用单一副图窗格，line/histogram 通用渲染）。 */
+  customSubSeries?: CustomChartSeries | null;
   /** Change when instrument/interval resets — triggers fitContent. */
   resetKey?: string;
   /** Fired when user scrolls near the left edge and older bars may exist. */
@@ -52,10 +66,11 @@ type MainSeriesBundle = {
   boll: ISeriesApi<'Line'>[];
 };
 
+type AnySeries = ISeriesApi<'Line'> | ISeriesApi<'Histogram'>;
+
 type SubSeriesBundle = {
   kind: SubKind;
-  lines: ISeriesApi<'Line'>[];
-  hist: ISeriesApi<'Histogram'> | null;
+  series: AnySeries[];
 };
 
 function toTs(iso: string): UTCTimestamp {
@@ -145,11 +160,11 @@ function dataSignature(sorted: Candle[]): string {
 
 function alignLine(
   times: UTCTimestamp[],
-  series: IndicatorSeries | undefined,
+  points: IndicatorPointLike[] | undefined,
   key: string,
 ): (LinePoint | Timed)[] {
   const byTime = new Map<number, number>();
-  for (const p of series?.points ?? []) {
+  for (const p of points ?? []) {
     const v = num(p.values[key]);
     if (v != null) byTime.set(toTs(p.openTime), v);
   }
@@ -159,19 +174,25 @@ function alignLine(
   });
 }
 
+type IndicatorPointLike = { openTime: string; values: Record<string, string> };
+
 function alignHist(
   times: UTCTimestamp[],
-  series: IndicatorSeries | undefined,
+  points: IndicatorPointLike[] | undefined,
+  key: string,
+  colors?: { up: string; down: string },
 ): (HistPoint | Timed)[] {
   const byTime = new Map<number, number>();
-  for (const p of series?.points ?? []) {
-    const v = num(p.values.hist);
+  for (const p of points ?? []) {
+    const v = num(p.values[key]);
     if (v != null) byTime.set(toTs(p.openTime), v);
   }
+  const up = colors?.up ?? '#4d8f5a';
+  const down = colors?.down ?? '#b84c4c';
   return times.map((time) => {
     const value = byTime.get(time);
     if (value == null) return { time };
-    return { time, value, color: value >= 0 ? '#4d8f5a' : '#b84c4c' };
+    return { time, value, color: value >= 0 ? up : down };
   });
 }
 
@@ -182,16 +203,9 @@ function sameLogicalRange(a: LogicalRange | null, b: LogicalRange | null): boole
 
 function clearSub(sub: IChartApi, bundle: SubSeriesBundle | null) {
   if (!bundle) return;
-  for (const s of bundle.lines) {
+  for (const s of bundle.series) {
     try {
       sub.removeSeries(s);
-    } catch {
-      /* disposed */
-    }
-  }
-  if (bundle.hist) {
-    try {
-      sub.removeSeries(bundle.hist);
     } catch {
       /* disposed */
     }
@@ -202,6 +216,7 @@ function resolveSubKind(
   subIndicator: SubIndicator,
   macdSeries?: IndicatorSeries,
   kdjSeries?: IndicatorSeries,
+  customSubSeries?: CustomChartSeries | null,
 ): SubKind {
   if (subIndicator === 'off') return 'off';
   if (subIndicator === 'MACD') {
@@ -209,6 +224,11 @@ function resolveSubKind(
   }
   if (subIndicator === 'KDJ') {
     return kdjSeries && kdjSeries.points.length > 0 ? 'KDJ' : 'placeholder';
+  }
+  if (subIndicator.startsWith('custom:')) {
+    return customSubSeries && (customSubSeries.points?.length ?? 0) > 0
+      ? (subIndicator as SubKind)
+      : 'placeholder';
   }
   return 'off';
 }
@@ -222,6 +242,8 @@ export function CandleChart({
   bollSeries,
   macdSeries,
   kdjSeries,
+  customMainSeries,
+  customSubSeries,
   resetKey = '',
   onNeedOlderData,
 }: CandleChartProps) {
@@ -232,6 +254,7 @@ export function CandleChart({
   const mainChart = useRef<IChartApi | null>(null);
   const subChart = useRef<IChartApi | null>(null);
   const mainBundle = useRef<MainSeriesBundle | null>(null);
+  const customMainBundle = useRef<Map<string, AnySeries[]>>(new Map());
   const subBundle = useRef<SubSeriesBundle | null>(null);
   const syncing = useRef(false);
   const syncingCrosshair = useRef(false);
@@ -306,7 +329,7 @@ export function CandleChart({
       ema: [],
       boll: [],
     };
-    subBundle.current = { kind: 'off', lines: [], hist: null };
+    subBundle.current = { kind: 'off', series: [] };
 
     const applyRange = (target: IChartApi, range: LogicalRange) => {
       const current = target.timeScale().getVisibleLogicalRange();
@@ -392,7 +415,7 @@ export function CandleChart({
       updateHover(param);
       if (syncingCrosshair.current) return;
       const targetBundle = subBundle.current;
-      const targetSeries = targetBundle?.lines[0] ?? targetBundle?.hist;
+      const targetSeries = targetBundle?.series[0];
       if (!targetSeries) {
         sub.clearCrosshairPosition();
         hideCrosshairBridge();
@@ -498,7 +521,7 @@ export function CandleChart({
         }
       }
       const keys = ['ma5', 'ma10', 'ma20'] as const;
-      mb.ma.forEach((line, i) => line.setData(alignLine(times, maSeries, keys[i])));
+      mb.ma.forEach((line, i) => line.setData(alignLine(times, maSeries?.points, keys[i])));
     } else if (mb.ma.length > 0) {
       for (const s of mb.ma) {
         try {
@@ -524,7 +547,7 @@ export function CandleChart({
         }
       }
       const keys = ['ema5', 'ema10', 'ema20'] as const;
-      mb.ema.forEach((line, i) => line.setData(alignLine(times, emaSeries, keys[i])));
+      mb.ema.forEach((line, i) => line.setData(alignLine(times, emaSeries?.points, keys[i])));
     } else if (mb.ema.length > 0) {
       for (const s of mb.ema) {
         try {
@@ -550,7 +573,7 @@ export function CandleChart({
         }
       }
       const keys = ['upper', 'mid', 'lower'] as const;
-      mb.boll.forEach((line, i) => line.setData(alignLine(times, bollSeries, keys[i])));
+      mb.boll.forEach((line, i) => line.setData(alignLine(times, bollSeries?.points, keys[i])));
     } else if (mb.boll.length > 0) {
       for (const s of mb.boll) {
         try {
@@ -562,7 +585,54 @@ export function CandleChart({
       mb.boll = [];
     }
 
-    const nextKind = resolveSubKind(subIndicator, macdSeries, kdjSeries);
+    // ---- 自定义指标：主图叠加（按 id 增删 series，共享价格轴） ----
+    const wantedCustom = new Map(
+      (customMainSeries ?? []).map((c) => [c.id, c] as const),
+    );
+    for (const [id, seriesArr] of [...customMainBundle.current.entries()]) {
+      if (!wantedCustom.has(id)) {
+        for (const s of seriesArr) {
+          try {
+            main.removeSeries(s);
+          } catch {
+            /* disposed */
+          }
+        }
+        customMainBundle.current.delete(id);
+      }
+    }
+    for (const [id, custom] of wantedCustom) {
+      let seriesArr = customMainBundle.current.get(id);
+      if (!seriesArr) {
+        seriesArr = custom.specs.map((spec) =>
+          spec.type === 'histogram'
+            ? main.addSeries(HistogramSeries, {
+                color: spec.color ?? '#7a6ff0',
+                priceLineVisible: false,
+                lastValueVisible: false,
+              })
+            : main.addSeries(LineSeries, {
+                color: spec.color ?? '#7a6ff0',
+                lineWidth: 1,
+                priceLineVisible: false,
+                lastValueVisible: false,
+              }),
+        );
+        customMainBundle.current.set(id, seriesArr);
+      }
+      custom.specs.forEach((spec, i) => {
+        seriesArr[i].setData(
+          spec.type === 'histogram'
+            ? alignHist(times, custom.points, spec.key, {
+                up: spec.color ?? '#7a6ff0',
+                down: spec.color ?? '#7a6ff0',
+              })
+            : alignLine(times, custom.points, spec.key),
+        );
+      });
+    }
+
+    const nextKind = resolveSubKind(subIndicator, macdSeries, kdjSeries, customSubSeries);
     let sb = subBundle.current;
 
     if (!sb || sb.kind !== nextKind) {
@@ -571,24 +641,36 @@ export function CandleChart({
       if (nextKind === 'MACD') {
         sb = {
           kind: 'MACD',
-          lines: [
+          series: [
             sub.addSeries(LineSeries, { color: '#b46a46', lineWidth: 1 }),
             sub.addSeries(LineSeries, { color: '#c88735', lineWidth: 1 }),
+            sub.addSeries(HistogramSeries, { color: '#4d8f5a' }),
           ],
-          hist: sub.addSeries(HistogramSeries, { color: '#4d8f5a' }),
         };
       } else if (nextKind === 'KDJ') {
         sb = {
           kind: 'KDJ',
-          lines: (['#b46a46', '#c88735', '#5a4b43'] as const).map((color) =>
+          series: (['#b46a46', '#c88735', '#5a4b43'] as const).map((color) =>
             sub.addSeries(LineSeries, { color, lineWidth: 1 }),
           ),
-          hist: null,
+        };
+      } else if (nextKind.startsWith('custom:')) {
+        // 自定义指标按 specs 通用渲染：line → LineSeries；histogram → HistogramSeries
+        sb = {
+          kind: nextKind,
+          series: (customSubSeries?.specs ?? []).map((spec) =>
+            spec.type === 'histogram'
+              ? sub.addSeries(HistogramSeries, { color: spec.color ?? '#7a6ff0' })
+              : sub.addSeries(LineSeries, {
+                  color: spec.color ?? '#7a6ff0',
+                  lineWidth: 1,
+                }),
+          ),
         };
       } else if (nextKind === 'placeholder') {
         sb = {
           kind: 'placeholder',
-          lines: [
+          series: [
             sub.addSeries(LineSeries, {
               color: 'rgba(0,0,0,0)',
               lastValueVisible: false,
@@ -596,25 +678,37 @@ export function CandleChart({
               crosshairMarkerVisible: false,
             }),
           ],
-          hist: null,
         };
       } else {
-        sb = { kind: 'off', lines: [], hist: null };
+        sb = { kind: 'off', series: [] };
       }
       subBundle.current = sb;
       syncing.current = false;
     }
 
     sb = subBundle.current!;
-    if (sb.kind === 'MACD' && sb.lines.length >= 2 && sb.hist) {
-      sb.lines[0].setData(alignLine(times, macdSeries, 'dif'));
-      sb.lines[1].setData(alignLine(times, macdSeries, 'dea'));
-      sb.hist.setData(alignHist(times, macdSeries));
-    } else if (sb.kind === 'KDJ' && sb.lines.length >= 3) {
+    if (sb.kind === 'MACD' && sb.series.length >= 3) {
+      sb.series[0].setData(alignLine(times, macdSeries?.points, 'dif'));
+      sb.series[1].setData(alignLine(times, macdSeries?.points, 'dea'));
+      sb.series[2].setData(alignHist(times, macdSeries?.points, 'hist'));
+    } else if (sb.kind === 'KDJ' && sb.series.length >= 3) {
       const keys = ['k', 'd', 'j'] as const;
-      sb.lines.forEach((line, i) => line.setData(alignLine(times, kdjSeries, keys[i])));
-    } else if (sb.kind === 'placeholder' && sb.lines[0]) {
-      sb.lines[0].setData(times.map((time) => ({ time })));
+      sb.series.forEach((s, i) => s.setData(alignLine(times, kdjSeries?.points, keys[i])));
+    } else if (sb.kind.startsWith('custom:') && customSubSeries) {
+      customSubSeries.specs.forEach((spec, i) => {
+        const s = sb!.series[i];
+        if (!s) return;
+        s.setData(
+          spec.type === 'histogram'
+            ? alignHist(times, customSubSeries.points, spec.key, {
+                up: spec.color ?? '#7a6ff0',
+                down: spec.color ?? '#7a6ff0',
+              })
+            : alignLine(times, customSubSeries.points, spec.key),
+        );
+      });
+    } else if (sb.kind === 'placeholder' && sb.series[0]) {
+      sb.series[0].setData(times.map((time) => ({ time })));
     }
 
     const fitBoth = () => {
@@ -673,6 +767,8 @@ export function CandleChart({
     bollSeries,
     macdSeries,
     kdjSeries,
+    customMainSeries,
+    customSubSeries,
   ]);
 
   const sorted = sortedCandles(candles);
@@ -680,6 +776,11 @@ export function CandleChart({
   const shownTs = hover?.ts ?? (sorted.length > 0 ? toTs(sorted[sorted.length - 1].openTime) : null);
   const up = shown ? Number(shown.close) >= Number(shown.open) : true;
   const toneClass = up ? 'legend-up' : 'legend-down';
+  const subLabel = subIndicator.startsWith('custom:')
+    ? (customSubSeries?.name ?? '自定义')
+    : subIndicator === 'off'
+      ? ''
+      : subIndicator;
 
   return (
     <div ref={stackRef} className="chart-stack" style={{ marginTop: 12, position: 'relative' }}>
@@ -727,6 +828,20 @@ export function CandleChart({
               BOLL
             </span>
           ) : null}
+          {(customMainSeries ?? []).map((c) =>
+            c.specs
+              .filter((s) => s.type === 'line')
+              .map((s) => (
+                <span
+                  key={`${c.id}:${s.key}`}
+                  className="legend-item"
+                  style={{ color: s.color ?? '#7a6ff0' }}
+                >
+                  <span className="legend-line" />
+                  {c.name}:{s.key}
+                </span>
+              )),
+          )}
         </div>
         <div ref={mainRef} style={{ width: '100%', height: 360 }} />
       </section>
@@ -735,7 +850,7 @@ export function CandleChart({
         style={{ display: subIndicator === 'off' ? 'none' : undefined }}
       >
         <div className="chart-legend">
-          <strong>{subIndicator === 'off' ? '' : subIndicator}</strong>
+          <strong>{subLabel}</strong>
           <span>共享时间轴</span>
         </div>
         <div ref={subRef} style={{ width: '100%', height: 160 }} />

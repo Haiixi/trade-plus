@@ -1,0 +1,329 @@
+package com.tradepulse.indicator;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import com.tradepulse.marketdata.domain.AssetClass;
+import com.tradepulse.marketdata.domain.Candle;
+import com.tradepulse.marketdata.domain.Instrument;
+import com.tradepulse.marketdata.repo.CandleRepository;
+import com.tradepulse.marketdata.repo.InstrumentRepository;
+import com.tradepulse.indicator.repo.CustomIndicatorRepository;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class CustomIndicatorApiTest {
+
+    private static final String SEED_EMAIL = "guojiawei@tradepulse.local";
+    private static final String SEED_PASSWORD = "123456";
+
+    private static final String VALID_SOURCE = """
+            META = {
+                "overlay": False,
+                "warmup": 10,
+                "params": [{"key": "n", "type": "int", "default": 5, "min": 2, "max": 50}],
+                "series": [{"key": "sma", "type": "line", "color": "#f0b90b"}],
+            }
+
+            def compute(ctx):
+                bars = ctx["bars"]
+                n = int(ctx["params"]["n"])
+                out = []
+                for i in range(len(bars)):
+                    if i + 1 < n:
+                        continue
+                    window = [float(b["close"]) for b in bars[i + 1 - n : i + 1]]
+                    out.append({"openTime": bars[i]["openTime"], "values": {"sma": sum(window) / n}})
+                return out
+            """;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private InstrumentRepository instrumentRepository;
+
+    @Autowired
+    private CandleRepository candleRepository;
+
+    @Autowired
+    private CustomIndicatorRepository customIndicatorRepository;
+
+    @Test
+    void create_validSource_persistsActiveWithMeta() throws Exception {
+        String token = loginAccessToken();
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/custom-indicators")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"name\":\"我的SMA\",\"description\":\"测试\","
+                                                        + "\"sourceText\":"
+                                                        + jsonString(VALID_SOURCE) + "}"))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.status").value("ACTIVE"))
+                        .andExpect(jsonPath("$.overlay").value(false))
+                        .andExpect(jsonPath("$.warmup").value(10))
+                        .andExpect(jsonPath("$.params[0].key").value("n"))
+                        .andExpect(jsonPath("$.series[0].key").value("sma"))
+                        .andExpect(jsonPath("$.lastError").value(org.hamcrest.Matchers.nullValue()))
+                        .andReturn();
+        String publicId = jsonField(result, "publicId");
+
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("我的SMA"));
+
+        mockMvc.perform(
+                        delete("/api/v1/custom-indicators/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void create_invalidSource_persistsErrorWithMessage() throws Exception {
+        String token = loginAccessToken();
+        String badSource = "META = {'series': [{'key': 'a'}]}";
+
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/custom-indicators")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"name\":\"坏指标\",\"sourceText\":"
+                                                        + jsonString(badSource) + "}"))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.status").value("ERROR"))
+                        .andExpect(jsonPath("$.lastError").isNotEmpty())
+                        .andReturn();
+        String publicId = jsonField(result, "publicId");
+
+        // ERROR 状态的指标计算序列 → 409
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/" + publicId + "/series")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .param("instrumentId", "CN:SPOT:600000.SH")
+                                .param("interval", "1d"))
+                .andExpect(status().isConflict());
+
+        // 修复后 update → ACTIVE
+        mockMvc.perform(
+                        put("/api/v1/custom-indicators/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"sourceText\":" + jsonString(VALID_SOURCE) + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+
+        customIndicatorRepository.deleteById(
+                customIndicatorRepository
+                        .findAll()
+                        .stream()
+                        .filter(i -> i.getPublicId().toString().equals(publicId))
+                        .findFirst()
+                        .orElseThrow()
+                        .getId());
+    }
+
+    @Test
+    void series_computesPointsAlignedToSeededCandles() throws Exception {
+        String instrumentId = "CN:SPOT:CI" + UUID.randomUUID().toString().substring(0, 8);
+        seedInstrumentAndCandles(instrumentId, 40);
+        String token = loginAccessToken();
+        String publicId = createIndicator(token, "序列测试", VALID_SOURCE);
+
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/" + publicId + "/series")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .param("instrumentId", instrumentId)
+                                .param("interval", "1d")
+                                .param("limit", "10")
+                                .param("n", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.indicator.name").value("序列测试"))
+                .andExpect(jsonPath("$.series[0].key").value("sma"))
+                .andExpect(jsonPath("$.points.length()").value(10))
+                // closes are 10..49; last 5-bar mean = mean(45..49) = 47
+                .andExpect(jsonPath("$.points[9].values.sma").value("47"));
+
+        // 参数越界 → 400
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/" + publicId + "/series")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .param("instrumentId", instrumentId)
+                                .param("interval", "1d")
+                                .param("n", "99"))
+                .andExpect(status().isBadRequest());
+
+        // 跨用户 → 404（实体不可见）
+        String otherToken = registerAndLogin();
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
+                .andExpect(status().isNotFound());
+
+        cleanupIndicator(token, publicId);
+    }
+
+    @Test
+    void validate_endpoint_reportsStatusWithoutPersisting() throws Exception {
+        String token = loginAccessToken();
+        long before = customIndicatorRepository.count();
+
+        mockMvc.perform(
+                        post("/api/v1/custom-indicators/validate")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"sourceText\":" + jsonString(VALID_SOURCE) + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("OK"))
+                .andExpect(jsonPath("$.meta.params[0].key").value("n"));
+
+        assertThat(customIndicatorRepository.count()).isEqualTo(before);
+    }
+
+    // ------------------------------------------------------------------
+
+    private void seedInstrumentAndCandles(String instrumentId, int count) {
+        Instant now = Instant.parse("2026-08-01T07:00:00Z");
+        instrumentRepository.save(
+                new Instrument(
+                        instrumentId,
+                        AssetClass.CN_STOCK,
+                        "CN",
+                        instrumentId.substring(7),
+                        "Custom Indicator Test",
+                        null,
+                        "CNY",
+                        "SPOT",
+                        "ACTIVE",
+                        now,
+                        now));
+        Instant base = Instant.parse("2026-07-01T00:00:00Z");
+        for (int i = 0; i < count; i++) {
+            BigDecimal close = BigDecimal.valueOf(10 + i);
+            candleRepository.save(
+                    new Candle(
+                            instrumentId,
+                            "CN",
+                            "1d",
+                            base.plusSeconds(i * 86400L),
+                            close,
+                            close,
+                            close,
+                            close,
+                            BigDecimal.valueOf(1000),
+                            "TEST",
+                            now,
+                            now));
+        }
+    }
+
+    private String createIndicator(String token, String name, String source) throws Exception {
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/custom-indicators")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"name\":\"" + name + "\",\"sourceText\":"
+                                                        + jsonString(source) + "}"))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.status").value("ACTIVE"))
+                        .andReturn();
+        return jsonField(result, "publicId");
+    }
+
+    private void cleanupIndicator(String token, String publicId) throws Exception {
+        mockMvc.perform(
+                        delete("/api/v1/custom-indicators/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+    }
+
+    private String registerAndLogin() throws Exception {
+        String email = "ci-" + UUID.randomUUID().toString().substring(0, 8) + "@test.local";
+        mockMvc.perform(
+                        post("/api/v1/auth/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"email\":\"" + email + "\",\"password\":\"secret123\"}"))
+                .andExpect(status().isCreated());
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/auth/login")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"email\":\"" + email
+                                                        + "\",\"password\":\"secret123\"}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        return jsonField(result, "accessToken");
+    }
+
+    private String loginAccessToken() throws Exception {
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/auth/login")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"email\":\"" + SEED_EMAIL + "\",\"password\":\""
+                                                        + SEED_PASSWORD + "\"}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        return jsonField(result, "accessToken");
+    }
+
+    private static String jsonString(String raw) {
+        StringBuilder sb = new StringBuilder("\"");
+        for (char c : raw.toCharArray()) {
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (c < 0x20) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+                }
+            }
+        }
+        return sb.append('"').toString();
+    }
+
+    private static String jsonField(MvcResult result, String field) throws Exception {
+        String json = result.getResponse().getContentAsString();
+        String needle = "\"" + field + "\":\"";
+        int start = json.indexOf(needle);
+        assertThat(start).as("field %s in %s", field, json).isGreaterThanOrEqualTo(0);
+        start += needle.length();
+        int end = json.indexOf('"', start);
+        return json.substring(start, end);
+    }
+}

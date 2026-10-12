@@ -6,6 +6,8 @@ import { addGroupItem, fetchGroupItems, getDefaultGroup, removeGroupItem } from 
 import {
   fetchCandles,
   fetchCnTrend,
+  fetchCustomIndicatorList,
+  fetchCustomIndicatorSeries,
   fetchIndicators,
   fetchInstrument,
   syncCn,
@@ -24,6 +26,8 @@ import type {
   Candle,
   CandleInterval,
   CnTrendPoint,
+  CustomIndicatorSeriesResponse,
+  CustomIndicatorSummary,
   IndicatorKind,
   IndicatorsResponse,
   Instrument,
@@ -54,6 +58,15 @@ const CN_INTRADAY = new Set<CandleInterval>(['5m', '15m', '1h']);
 const CRYPTO_SYNCABLE = new Set<CandleInterval>(['5m', '15m', '1h', '4h', '1d', '1w', '1M']);
 
 const PAGE_SIZE = 300;
+const CUSTOM_PARAMS_STORAGE_KEY = 'tradepulse.customIndicatorParams';
+
+function loadCustomParams(): Record<string, Record<string, string>> {
+  try {
+    return JSON.parse(localStorage.getItem(CUSTOM_PARAMS_STORAGE_KEY) ?? '{}');
+  } catch {
+    return {};
+  }
+}
 
 function isCandleInterval(period: ChartPeriod): period is CandleInterval {
   return period !== 'trend';
@@ -72,6 +85,14 @@ export function MarketAnalysisPage() {
   const [trendPoints, setTrendPoints] = useState<CnTrendPoint[]>([]);
   const [preClose, setPreClose] = useState<string | null>(null);
   const [indicators, setIndicators] = useState<IndicatorsResponse | null>(null);
+  const [customIndicators, setCustomIndicators] = useState<CustomIndicatorSummary[]>([]);
+  const [customMainIds, setCustomMainIds] = useState<string[]>([]);
+  const [customParams, setCustomParams] = useState<Record<string, Record<string, string>>>(
+    loadCustomParams,
+  );
+  const [customSeries, setCustomSeries] = useState<
+    Record<string, CustomIndicatorSeriesResponse>
+  >({});
   const [asOf, setAsOf] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -217,6 +238,103 @@ export function MarketAnalysisPage() {
       cancelled = true;
     };
   }, [instrumentId, candleInterval, indicatorList, candles.length, isTrend]);
+
+  // ---- 自定义指标 ----
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchCustomIndicatorList()
+      .then((items) => {
+        if (cancelled) return;
+        setCustomIndicators(items);
+        // 清理已删除/失效的选择
+        const okMain = items.filter((i) => i.overlay).map((i) => i.publicId);
+        setCustomMainIds((prev) => prev.filter((id) => okMain.includes(id)));
+        setSubIndicator((prev) => {
+          if (!prev.startsWith('custom:')) return prev;
+          const id = prev.slice('custom:'.length);
+          return items.some((i) => !i.overlay && i.publicId === id) ? prev : 'MACD';
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setCustomIndicators([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem(CUSTOM_PARAMS_STORAGE_KEY, JSON.stringify(customParams));
+  }, [customParams]);
+
+  const customSubId = subIndicator.startsWith('custom:')
+    ? subIndicator.slice('custom:'.length)
+    : null;
+  const customMainList = customIndicators.filter(
+    (c) => c.overlay && customMainIds.includes(c.publicId),
+  );
+  const customSub = customIndicators.find((c) => !c.overlay && c.publicId === customSubId) ?? null;
+
+  /** 面板值优先，缺省回落 META default。 */
+  function resolveParams(item: CustomIndicatorSummary): Record<string, string> {
+    const overrides = customParams[item.publicId] ?? {};
+    const out: Record<string, string> = {};
+    for (const spec of item.params) {
+      const v = overrides[spec.key];
+      out[spec.key] = v === undefined || v === '' ? String(spec.default) : v;
+    }
+    return out;
+  }
+
+  const selectedCustoms = [...customMainList, ...(customSub ? [customSub] : [])];
+  const paramsSignature = selectedCustoms
+    .map((c) => `${c.publicId}:${JSON.stringify(resolveParams(c))}`)
+    .join('|');
+  const customFetchKey = selectedCustoms.map((c) => c.publicId).join(',');
+
+  useEffect(() => {
+    let cancelled = false;
+    if (isTrend || customFetchKey === '') {
+      setCustomSeries({});
+      return;
+    }
+    const ids = customFetchKey.split(',');
+    const limit = Math.min(Math.max(candles.length, PAGE_SIZE), 2000);
+    void (async () => {
+      const results = await Promise.allSettled(
+        ids.map((publicId) => {
+          const item = customIndicators.find((c) => c.publicId === publicId);
+          return fetchCustomIndicatorSeries({
+            publicId,
+            instrumentId,
+            interval: candleInterval,
+            limit,
+            params: item ? resolveParams(item) : {},
+          });
+        }),
+      );
+      if (cancelled) return;
+      const next: Record<string, CustomIndicatorSeriesResponse> = {};
+      results.forEach((r, i) => {
+        if (r.status === 'fulfilled') next[ids[i]] = r.value;
+      });
+      setCustomSeries(next);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [instrumentId, candleInterval, customFetchKey, paramsSignature, candles.length, isTrend]);
+
+  function setParamValue(publicId: string, key: string, value: string) {
+    setCustomParams((prev) => ({
+      ...prev,
+      [publicId]: { ...(prev[publicId] ?? {}), [key]: value },
+    }));
+  }
+
+  const paramsEditable = selectedCustoms.filter((c) => c.params.length > 0);
 
   const loadOlderCandles = useCallback(async () => {
     if (isTrend || loadingOlderRef.current || !hasMoreOlder) return;
@@ -463,15 +581,60 @@ export function MarketAnalysisPage() {
           </div>
           <div className="toolbar-group">
             {isTrend ? null : (
-              <MainIndicatorPicker value={mainIndicators} onChange={setMainIndicators} />
+              <MainIndicatorPicker
+                value={mainIndicators}
+                onChange={setMainIndicators}
+                customOptions={customIndicators
+                  .filter((c) => c.overlay)
+                  .map((c) => ({ key: c.publicId, label: c.name }))}
+                customValue={customMainIds}
+                onCustomChange={setCustomMainIds}
+              />
             )}
             <SubIndicatorPicker
               value={subIndicator}
               onChange={setSubIndicator}
               allowKdj={!isTrend}
+              customOptions={
+                isTrend
+                  ? []
+                  : customIndicators
+                      .filter((c) => !c.overlay)
+                      .map((c) => ({ key: `custom:${c.publicId}`, label: c.name }))
+              }
             />
           </div>
         </div>
+
+        {paramsEditable.length > 0 && !isTrend ? (
+          <div className="toolbar" style={{ marginTop: 8 }}>
+            <div className="toolbar-group">
+              {paramsEditable.map((item) => (
+                <span key={item.publicId} className="toolbar-group">
+                  <span className="muted small">{item.name}</span>
+                  {item.params.map((spec) => {
+                    const value = resolveParams(item)[spec.key];
+                    return (
+                      <label key={spec.key} className="picker-option" style={{ minHeight: 0 }}>
+                        <span className="mono small">{spec.key}</span>
+                        <input
+                          className="input mono"
+                          style={{ width: 84 }}
+                          type="number"
+                          value={value}
+                          min={spec.min}
+                          max={spec.max}
+                          step={spec.step ?? (spec.type === 'int' ? 1 : 'any')}
+                          onChange={(e) => setParamValue(item.publicId, spec.key, e.target.value)}
+                        />
+                      </label>
+                    );
+                  })}
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         {error ? <p className="field-error">{error}</p> : null}
         {loading ? <p className="muted small">加载图表…</p> : null}
@@ -493,6 +656,22 @@ export function MarketAnalysisPage() {
             bollSeries={indicators?.series.BOLL}
             macdSeries={indicators?.series.MACD}
             kdjSeries={indicators?.series.KDJ}
+            customMainSeries={customMainList.map((c) => ({
+              id: c.publicId,
+              name: c.name,
+              specs: c.series,
+              points: customSeries[c.publicId]?.points,
+            }))}
+            customSubSeries={
+              customSub
+                ? {
+                    id: customSub.publicId,
+                    name: customSub.name,
+                    specs: customSub.series,
+                    points: customSeries[customSub.publicId]?.points,
+                  }
+                : null
+            }
             resetKey={`${instrumentId}:${candleInterval}`}
             onNeedOlderData={loadOlderCandles}
           />

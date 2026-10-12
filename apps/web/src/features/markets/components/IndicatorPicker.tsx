@@ -59,14 +59,26 @@ const MAIN_LABELS: Record<MainIndicatorKind, string> = {
   BOLL: 'BOLL 布林带',
 };
 
+export type CustomPickerOption = { key: string; label: string };
+
 export function MainIndicatorPicker({
   value,
   onChange,
+  customOptions = [],
+  customValue = [],
+  onCustomChange,
 }: {
   value: MainIndicatorKind[];
   onChange: (next: MainIndicatorKind[]) => void;
+  /** 「我的指标」中 overlay=true 的主图叠加项。 */
+  customOptions?: CustomPickerOption[];
+  customValue?: string[];
+  onCustomChange?: (next: string[]) => void;
 }) {
-  const summary = value.length === 0 ? '无' : value.join('+');
+  const summary =
+    value.length === 0 && customValue.length === 0
+      ? '无'
+      : [...value, ...customValue.map((id) => customOptions.find((o) => o.key === id)?.label ?? id)].join('+');
   return (
     <PickerShell label="主图" summary={summary}>
       {(close) => (
@@ -88,18 +100,43 @@ export function MainIndicatorPicker({
               </label>
             );
           })}
+          {customOptions.length > 0 && onCustomChange ? (
+            <>
+              <div className="picker-section">我的指标</div>
+              {customOptions.map((opt) => {
+                const checked = customValue.includes(opt.key);
+                return (
+                  <label key={opt.key} className="picker-option">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => {
+                        onCustomChange(
+                          checked ? customValue.filter((v) => v !== opt.key) : [...customValue, opt.key],
+                        );
+                      }}
+                    />
+                    {opt.label}
+                  </label>
+                );
+              })}
+            </>
+          ) : null}
           <div className="picker-foot">
             <button
               type="button"
               className="btn btn-sm btn-ghost"
               onClick={() => onChange(['MA', 'EMA', 'BOLL'])}
             >
-              全选
+              全选内置
             </button>
             <button
               type="button"
               className="btn btn-sm btn-ghost"
-              onClick={() => onChange([])}
+              onClick={() => {
+                onChange([]);
+                onCustomChange?.([]);
+              }}
             >
               清空
             </button>
@@ -117,18 +154,27 @@ export function SubIndicatorPicker({
   value,
   onChange,
   allowKdj,
+  customOptions = [],
 }: {
   value: SubIndicatorKind;
   onChange: (next: SubIndicatorKind) => void;
   /** 分时序列无高低价，KDJ 不适用。 */
   allowKdj: boolean;
+  /** 「我的指标」中 overlay=false 的副图项（key 形如 custom:${publicId}）。 */
+  customOptions?: CustomPickerOption[];
 }) {
   const options: { key: SubIndicatorKind; label: string }[] = [
     { key: 'MACD', label: 'MACD' },
     ...(allowKdj ? [{ key: 'KDJ' as SubIndicatorKind, label: 'KDJ' }] : []),
+    ...customOptions.map((o) => ({ key: o.key as SubIndicatorKind, label: o.label })),
     { key: 'off', label: '关闭' },
   ];
-  const summary = value === 'off' ? '关闭' : value;
+  const summary =
+    value === 'off'
+      ? '关闭'
+      : value.startsWith('custom:')
+        ? customOptions.find((o) => o.key === value)?.label ?? '自定义'
+        : value;
   return (
     <PickerShell label="副图" summary={summary}>
       {(close) =>

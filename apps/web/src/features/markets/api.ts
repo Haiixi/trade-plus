@@ -7,6 +7,8 @@ import type {
   CryptoSyncResponse,
   CsvImportResponse,
   CnTrendResponse,
+  CustomIndicatorSeriesResponse,
+  CustomIndicatorSummary,
   IndicatorKind,
   IndicatorsResponse,
   Instrument,
@@ -85,6 +87,31 @@ export async function fetchIndicators(opts: {
       interval: opts.interval,
       indicators: opts.indicators.join(','),
       limit: opts.limit ?? 300,
+    })}`,
+  );
+}
+
+/** 我的自定义指标（仅 ACTIVE 可上图表）。 */
+export async function fetchCustomIndicatorList(): Promise<CustomIndicatorSummary[]> {
+  const items = await apiFetch<
+    (CustomIndicatorSummary & { status: 'ACTIVE' | 'ERROR' })[]
+  >('/api/v1/custom-indicators');
+  return items.filter((i) => i.status === 'ACTIVE');
+}
+
+export async function fetchCustomIndicatorSeries(opts: {
+  publicId: string;
+  instrumentId: string;
+  interval: CandleInterval;
+  limit?: number;
+  params?: Record<string, string>;
+}): Promise<CustomIndicatorSeriesResponse> {
+  return apiFetch(
+    `/api/v1/custom-indicators/${encodeURIComponent(opts.publicId)}/series${qs({
+      instrumentId: opts.instrumentId,
+      interval: opts.interval,
+      limit: opts.limit ?? 300,
+      ...(opts.params ?? {}),
     })}`,
   );
 }
