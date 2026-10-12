@@ -109,19 +109,24 @@ public class IndicatorRuntimeClient {
             JsonNode node = postJson(trimSlash(base) + "/v1/indicators/compute", body);
             return Optional.of(ComputeOutcome.ok(parsePoints(node.get("points"))));
         } catch (RuntimeRequestException ex) {
-            return Optional.of(ComputeOutcome.failed(ex.getMessage()));
+            return Optional.of(ComputeOutcome.userError(ex.getMessage()));
         } catch (Exception ex) {
             return Optional.empty();
         }
     }
 
     private JsonNode postJson(String url, Map<String, Object> body) throws Exception {
-        HttpRequest request =
+        HttpRequest.Builder builder =
                 HttpRequest.newBuilder(URI.create(url))
                         .timeout(HTTP_TIMEOUT)
-                        .header("Content-Type", "application/json")
-                        .POST(HttpRequest.BodyPublishers.ofString(
-                                jsonMapper.writeValueAsString(body)))
+                        .header("Content-Type", "application/json");
+        String token = System.getenv("TRADEPULSE_RUNTIME_TOKEN");
+        if (token != null && !token.isBlank()) {
+            builder.header("X-Runtime-Token", token);
+        }
+        HttpRequest request =
+                builder.POST(HttpRequest.BodyPublishers.ofString(
+                        jsonMapper.writeValueAsString(body)))
                         .build();
         HttpResponse<String> response =
                 httpClient.send(request, HttpResponse.BodyHandlers.ofString());
@@ -169,13 +174,15 @@ public class IndicatorRuntimeClient {
         }
         ProcessResult result = runProcess(payload);
         if (result.error() != null) {
-            return ComputeOutcome.failed(result.error());
+            return result.upstream()
+                    ? ComputeOutcome.upstreamError(result.error())
+                    : ComputeOutcome.userError(result.error());
         }
         try {
             JsonNode node = jsonMapper.readTree(result.stdout());
             return ComputeOutcome.ok(parsePoints(node.get("points")));
         } catch (Exception ex) {
-            return ComputeOutcome.failed("indicator runtime unavailable: " + ex.getMessage());
+            return ComputeOutcome.upstreamError("indicator runtime unavailable: " + ex.getMessage());
         }
     }
 
@@ -193,22 +200,35 @@ public class IndicatorRuntimeClient {
                 stdin.write(
                         jsonMapper.writeValueAsString(payload).getBytes(StandardCharsets.UTF_8));
             }
+            // 并发排干 stdout/stderr 再 waitFor：输出超过管道缓冲（~64KB）时子进程会阻塞在
+            // write 上，先 waitFor 会死锁到超时（评审 P1）。
+            java.util.concurrent.Future<String> stderrFuture =
+                    java.util.concurrent.CompletableFuture.supplyAsync(
+                            () -> {
+                                try {
+                                    return readFully(process.getErrorStream());
+                                } catch (IOException ex) {
+                                    return "";
+                                }
+                            });
+            String stdout = readFully(process.getInputStream());
             boolean finished = process.waitFor(PROCESS_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             if (!finished) {
                 process.destroyForcibly();
-                return new ProcessResult(null, "indicator process timed out");
+                return new ProcessResult(null, "indicator process timed out", true);
             }
-            String stdout = readFully(process.getInputStream());
-            String stderr = readFully(process.getErrorStream());
+            String stderr = stderrFuture.get(PROCESS_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             if (process.exitValue() == 0) {
-                return new ProcessResult(stdout, null);
+                return new ProcessResult(stdout, null, false);
             }
-            return new ProcessResult(null, extractMessage(stderr.isBlank() ? stdout : stderr));
-        } catch (IOException | InterruptedException ex) {
+            return new ProcessResult(
+                    null, extractMessage(stderr.isBlank() ? stdout : stderr), false);
+        } catch (IOException | InterruptedException | java.util.concurrent.ExecutionException
+                | java.util.concurrent.TimeoutException ex) {
             if (ex instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            return new ProcessResult(null, "indicator runtime unavailable: " + ex.getMessage());
+            return new ProcessResult(null, "indicator runtime unavailable: " + ex.getMessage(), true);
         }
     }
 
@@ -278,14 +298,22 @@ public class IndicatorRuntimeClient {
             if (node.get("message") != null) {
                 return node.get("message").asString();
             }
-            if (node.get("detail") != null) {
-                return node.get("detail").asString();
+            JsonNode detail = node.get("detail");
+            if (detail != null) {
+                // FastAPI 422 的 detail 是数组 —— 退回整体字符串避免空消息
+                String text = detail.asString("");
+                if (text.isBlank() && detail.isArray()) {
+                    text = detail.toString();
+                }
+                if (!text.isBlank()) {
+                    return text.length() > 500 ? text.substring(0, 500) : text;
+                }
             }
         } catch (Exception ignored) {
-            // fall through
+            // 非 JSON stderr：不透传服务器路径等信息，固定文案
+            return "indicator runtime failed (unexpected stderr)";
         }
-        String trimmed = body.trim();
-        return trimmed.length() > 500 ? trimmed.substring(0, 500) : trimmed;
+        return "indicator runtime failed (unexpected stderr)";
     }
 
     private static Path resolvePythonPath() {
@@ -329,7 +357,7 @@ public class IndicatorRuntimeClient {
         }
     }
 
-    private record ProcessResult(String stdout, String error) {}
+    private record ProcessResult(String stdout, String error, boolean upstream) {}
 
     public record ValidateOutcome(
             boolean ok,
@@ -352,13 +380,18 @@ public class IndicatorRuntimeClient {
         }
     }
 
-    public record ComputeOutcome(List<Point> points, String error) {
+    /** upstream=true 表示 Runtime 基础设施故障（不可达/超时），上层映射 502 而非 400。 */
+    public record ComputeOutcome(List<Point> points, String error, boolean upstream) {
         static ComputeOutcome ok(List<Point> points) {
-            return new ComputeOutcome(points, null);
+            return new ComputeOutcome(points, null, false);
         }
 
-        static ComputeOutcome failed(String error) {
-            return new ComputeOutcome(null, error);
+        static ComputeOutcome userError(String error) {
+            return new ComputeOutcome(null, error, false);
+        }
+
+        static ComputeOutcome upstreamError(String error) {
+            return new ComputeOutcome(null, error, true);
         }
     }
 }

@@ -255,6 +255,7 @@ export function CandleChart({
   const subChart = useRef<IChartApi | null>(null);
   const mainBundle = useRef<MainSeriesBundle | null>(null);
   const customMainBundle = useRef<Map<string, AnySeries[]>>(new Map());
+  const customSpecSigRef = useRef<Map<string, string>>(new Map());
   const subBundle = useRef<SubSeriesBundle | null>(null);
   const syncing = useRef(false);
   const syncingCrosshair = useRef(false);
@@ -330,6 +331,8 @@ export function CandleChart({
       boll: [],
     };
     subBundle.current = { kind: 'off', series: [] };
+    customMainBundle.current.clear();
+    customSpecSigRef.current.clear();
 
     const applyRange = (target: IChartApi, range: LogicalRange) => {
       const current = target.timeScale().getVisibleLogicalRange();
@@ -585,12 +588,18 @@ export function CandleChart({
       mb.boll = [];
     }
 
-    // ---- 自定义指标：主图叠加（按 id 增删 series，共享价格轴） ----
+    // ---- 自定义指标：主图叠加（按 id 增删 series；histogram 用独立底部轴，避免量纲压扁价格轴） ----
+    const specSignature = (specs: CustomIndicatorSeriesSpec[]) =>
+      specs.map((s) => `${s.key}:${s.type}`).join(',');
     const wantedCustom = new Map(
       (customMainSeries ?? []).map((c) => [c.id, c] as const),
     );
     for (const [id, seriesArr] of [...customMainBundle.current.entries()]) {
-      if (!wantedCustom.has(id)) {
+      const want = wantedCustom.get(id);
+      const specsChanged =
+        want !== undefined &&
+        customSpecSigRef.current.get(id) !== specSignature(want.specs);
+      if (!want || specsChanged) {
         for (const s of seriesArr) {
           try {
             main.removeSeries(s);
@@ -599,6 +608,7 @@ export function CandleChart({
           }
         }
         customMainBundle.current.delete(id);
+        if (specsChanged) customSpecSigRef.current.set(id, specSignature(want!.specs));
       }
     }
     for (const [id, custom] of wantedCustom) {
@@ -608,6 +618,7 @@ export function CandleChart({
           spec.type === 'histogram'
             ? main.addSeries(HistogramSeries, {
                 color: spec.color ?? '#7a6ff0',
+                priceScaleId: 'custom-overlay', // 独立覆盖轴（成交量式）
                 priceLineVisible: false,
                 lastValueVisible: false,
               })
@@ -619,9 +630,16 @@ export function CandleChart({
               }),
         );
         customMainBundle.current.set(id, seriesArr);
+        customSpecSigRef.current.set(id, specSignature(custom.specs));
+        const overlayScale = main.priceScale('custom-overlay');
+        if (overlayScale) {
+          overlayScale.applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+        }
       }
       custom.specs.forEach((spec, i) => {
-        seriesArr[i].setData(
+        const s = seriesArr![i];
+        if (!s) return;
+        s.setData(
           spec.type === 'histogram'
             ? alignHist(times, custom.points, spec.key, {
                 up: spec.color ?? '#7a6ff0',

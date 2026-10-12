@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
@@ -93,6 +93,7 @@ export function MarketAnalysisPage() {
   const [customSeries, setCustomSeries] = useState<
     Record<string, CustomIndicatorSeriesResponse>
   >({});
+  const [customError, setCustomError] = useState<string | null>(null);
   const [asOf, setAsOf] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -120,6 +121,11 @@ export function MarketAnalysisPage() {
   useEffect(() => {
     setPeriod(assetClass === 'CN_STOCK' ? 'trend' : '1d');
   }, [assetClass, instrumentId]);
+
+  // 分时模式没有 candles 支撑自定义指标：custom:* 副图回落到 MACD
+  useEffect(() => {
+    if (isTrend && subIndicator.startsWith('custom:')) setSubIndicator('MACD');
+  }, [isTrend, subIndicator]);
 
   useEffect(() => {
     let cancelled = false;
@@ -276,56 +282,100 @@ export function MarketAnalysisPage() {
   );
   const customSub = customIndicators.find((c) => !c.overlay && c.publicId === customSubId) ?? null;
 
-  /** 面板值优先，缺省回落 META default。 */
-  function resolveParams(item: CustomIndicatorSummary): Record<string, string> {
-    const overrides = customParams[item.publicId] ?? {};
-    const out: Record<string, string> = {};
+  /** 发请求前的本地校验：非法/越界/非整数不发请求，直接标错（避免后端 400 被吞）。 */
+  function validateParams(
+    item: CustomIndicatorSummary,
+  ): { ok: true; values: Record<string, string> } | { ok: false; message: string } {
+    const raw = customParams[item.publicId] ?? {};
+    const values: Record<string, string> = {};
     for (const spec of item.params) {
-      const v = overrides[spec.key];
-      out[spec.key] = v === undefined || v === '' ? String(spec.default) : v;
+      const v = raw[spec.key];
+      if (v === undefined || v === '') {
+        values[spec.key] = String(spec.default);
+        continue;
+      }
+      const n = Number(v);
+      if (!Number.isFinite(n)) {
+        return { ok: false, message: `${item.name}：参数 ${spec.key}=${v} 不是数字` };
+      }
+      if (spec.type === 'int' && !Number.isInteger(n)) {
+        return { ok: false, message: `${item.name}：参数 ${spec.key} 必须是整数` };
+      }
+      if (spec.min !== undefined && n < spec.min) {
+        return { ok: false, message: `${item.name}：参数 ${spec.key}=${v} 低于下限 ${spec.min}` };
+      }
+      if (spec.max !== undefined && n > spec.max) {
+        return { ok: false, message: `${item.name}：参数 ${spec.key}=${v} 高于上限 ${spec.max}` };
+      }
+      values[spec.key] = v;
     }
-    return out;
+    return { ok: true, values };
   }
 
   const selectedCustoms = [...customMainList, ...(customSub ? [customSub] : [])];
   const paramsSignature = selectedCustoms
-    .map((c) => `${c.publicId}:${JSON.stringify(resolveParams(c))}`)
+    .map((c) => `${c.publicId}:${JSON.stringify(customParams[c.publicId] ?? {})}`)
     .join('|');
   const customFetchKey = selectedCustoms.map((c) => c.publicId).join(',');
+  // 参数键入做轻量延迟：避免每键击一次沙箱计算
+  const deferredParamsSignature = useDeferredValue(paramsSignature);
 
   useEffect(() => {
     let cancelled = false;
     if (isTrend || customFetchKey === '') {
       setCustomSeries({});
+      setCustomError(null);
       return;
     }
     const ids = customFetchKey.split(',');
+    // 本地校验不过 → 不发请求，直接展示错误
+    for (const item of selectedCustoms) {
+      const check = validateParams(item);
+      if (!check.ok) {
+        setCustomSeries({});
+        setCustomError(check.message);
+        return;
+      }
+    }
+    setCustomError(null);
+    setCustomSeries({}); // 先清旧数据：避免快速切标的时旧序列画到新图上
     const limit = Math.min(Math.max(candles.length, PAGE_SIZE), 2000);
     void (async () => {
       const results = await Promise.allSettled(
         ids.map((publicId) => {
           const item = customIndicators.find((c) => c.publicId === publicId);
+          const check = item ? validateParams(item) : null;
           return fetchCustomIndicatorSeries({
             publicId,
             instrumentId,
             interval: candleInterval,
             limit,
-            params: item ? resolveParams(item) : {},
+            params: check && check.ok ? check.values : {},
           });
         }),
       );
       if (cancelled) return;
       const next: Record<string, CustomIndicatorSeriesResponse> = {};
+      const errors: string[] = [];
       results.forEach((r, i) => {
         if (r.status === 'fulfilled') next[ids[i]] = r.value;
+        else if (r.reason instanceof ApiError) errors.push(`${r.reason.code}: ${r.reason.message}`);
       });
       setCustomSeries(next);
+      if (errors.length > 0) setCustomError(`指标计算失败 — ${errors[0]}`);
     })();
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [instrumentId, candleInterval, customFetchKey, paramsSignature, candles.length, isTrend]);
+  }, [instrumentId, candleInterval, customFetchKey, deferredParamsSignature, candles.length, isTrend]);
+
+  /** 参数面板显示原始输入（允许空串），不回弹默认值。 */
+  function rawParamValue(item: CustomIndicatorSummary, key: string): string {
+    const v = customParams[item.publicId]?.[key];
+    const spec = item.params.find((p) => p.key === key);
+    return v === undefined || v === '' ? String(spec?.default ?? '') : v;
+  }
 
   function setParamValue(publicId: string, key: string, value: string) {
     setCustomParams((prev) => ({
@@ -612,29 +662,27 @@ export function MarketAnalysisPage() {
               {paramsEditable.map((item) => (
                 <span key={item.publicId} className="toolbar-group">
                   <span className="muted small">{item.name}</span>
-                  {item.params.map((spec) => {
-                    const value = resolveParams(item)[spec.key];
-                    return (
-                      <label key={spec.key} className="picker-option" style={{ minHeight: 0 }}>
-                        <span className="mono small">{spec.key}</span>
-                        <input
-                          className="input mono"
-                          style={{ width: 84 }}
-                          type="number"
-                          value={value}
-                          min={spec.min}
-                          max={spec.max}
-                          step={spec.step ?? (spec.type === 'int' ? 1 : 'any')}
-                          onChange={(e) => setParamValue(item.publicId, spec.key, e.target.value)}
-                        />
-                      </label>
-                    );
-                  })}
+                  {item.params.map((spec) => (
+                    <label key={spec.key} className="picker-option" style={{ minHeight: 0 }}>
+                      <span className="mono small">{spec.key}</span>
+                      <input
+                        className="input mono"
+                        style={{ width: 84 }}
+                        type="number"
+                        value={rawParamValue(item, spec.key)}
+                        min={spec.min}
+                        max={spec.max}
+                        step={spec.step ?? (spec.type === 'int' ? 1 : 'any')}
+                        onChange={(e) => setParamValue(item.publicId, spec.key, e.target.value)}
+                      />
+                    </label>
+                  ))}
                 </span>
               ))}
             </div>
           </div>
         ) : null}
+        {customError && !isTrend ? <p className="field-error">{customError}</p> : null}
 
         {error ? <p className="field-error">{error}</p> : null}
         {loading ? <p className="muted small">加载图表…</p> : null}

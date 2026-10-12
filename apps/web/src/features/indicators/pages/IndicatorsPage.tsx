@@ -132,12 +132,14 @@ export function IndicatorsPage() {
   }
 
   async function onDelete(item: CustomIndicator) {
+    if (!window.confirm(`删除指标「${item.name}」？该操作不可恢复。`)) return;
     try {
       await deleteCustomIndicator(item.publicId);
       if (editor?.publicId === item.publicId) setEditor(null);
       await reload();
     } catch (err) {
       if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      else setError('删除失败');
     }
   }
 

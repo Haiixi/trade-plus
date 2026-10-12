@@ -197,8 +197,9 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 ### 自定义指标（2026-10，Phase I）
 
 - Flyway **V28** `custom_indicators`；`/api/v1/custom-indicators` CRUD + `POST /validate` 试跑 + `GET /{publicId}/series`（参数按 META schema 装配，走 query 参数）
-- 契约：`META`（overlay/warmup/params/series）+ `compute(ctx)` Python 源码；计算走 Python Runtime 白名单沙箱（禁 import、`INDICATOR_EXEC_TIMEOUT` 默认 5s），HTTP 优先、子进程兜底；保存时三层校验（ast → META 结构 → 合成数据试跑），失败实体保留为 `ERROR` + `last_error`
-- 前端 `/indicators` 管理页（CodeMirror 编辑器 + 「试一试」）；K 线页主图/副图选择器新增「我的指标」分组 + 参数面板（localStorage 记忆），通用渲染 line/histogram
+- 契约：`META`（overlay/warmup/params/series）+ `compute(ctx)` Python 源码；计算走 Python Runtime 白名单沙箱（禁 import、禁 dunder 属性访问、`INDICATOR_EXEC_TIMEOUT` 默认 5s），HTTP（`TRADEPULSE_RUNTIME_TOKEN` 共享密钥）优先、子进程兜底；保存时三层校验（ast → META 结构 → 合成数据试跑），失败实体保留为 `ERROR` + `last_error`
+- 前端 `/indicators` 管理页（CodeMirror 编辑器 + 「试一试」）；K 线页主图/副图选择器新增「我的指标」分组 + 参数面板（localStorage 记忆），通用渲染 line/histogram（主图 histogram 用独立底部轴）
+- 使用说明：[docs/guides/custom-indicators-usage.md](docs/guides/custom-indicators-usage.md)
 - Phase II（Agent create_indicator 工具、策略 ctx 引用、缓存）、Phase III（TDX_LIKE 转译、选股/预警、广场）见路线图 Backlog
 - 文档：[设计](docs/superpowers/specs/2026-10-10-custom-indicators-design.md) · [API](docs/superpowers/api/2026-10-10-custom-indicators-api.md) · [计划](docs/superpowers/plans/2026-10-10-custom-indicators.md)
 

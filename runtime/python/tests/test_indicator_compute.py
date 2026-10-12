@@ -155,7 +155,7 @@ def test_compute_series_sma_and_limit() -> None:
     points = compute_series(SMA_SOURCE, bars, {"n": 5}, 10, {"sma"})
     assert len(points) == 10
     # last point: mean of closes 26..30 = 28
-    assert points[-1]["values"]["sma"] == "28"
+    assert points[-1]["values"]["sma"] == "28.0"
     assert points[-1]["openTime"] == bars[-1]["openTime"]
 
 
@@ -218,3 +218,70 @@ def test_cli_validate_and_compute() -> None:
     assert proc.returncode == 0, proc.stderr
     points = json.loads(proc.stdout)["points"]
     assert len(points) == 5
+
+
+# ---------------------------------------------------------------------------
+# Review round-2/3 regressions
+
+
+def test_rejects_dunder_attribute_access() -> None:
+    source = SMA_SOURCE.replace(
+        "def compute(ctx):",
+        "def compute(ctx):\n    leak = ().__class__.__base__.__subclasses__()",
+    )
+    result = validate_source(source)
+    assert result["status"] == "FAILED"
+    assert "dunder" in result["error"]
+
+
+def test_compute_rejects_dunder_attribute_access() -> None:
+    source = SMA_SOURCE.replace(
+        "def compute(ctx):",
+        "def compute(ctx):\n    leak = ctx.__class__",
+    )
+    with pytest.raises(IndicatorError, match="dunder"):
+        compute_series(source, _bars(10), {"n": 3}, None, {"sma"})
+
+
+def test_rejects_reserved_param_key() -> None:
+    source = SMA_SOURCE.replace('"key": "n"', '"key": "limit"')
+    result = validate_source(source)
+    assert result["status"] == "FAILED"
+    assert "reserved" in result["error"]
+
+
+def test_duplicate_opentime_points_last_wins() -> None:
+    # 每根 bar 一个点 + 最后一根 bar 追加一个重复点：总量未超 bars 数 → 去重后点覆盖前点
+    source = SMA_SOURCE.replace(
+        "return out",
+        "out.append({\"openTime\": bars[-1][\"openTime\"], \"values\": {\"sma\": 99.0}})\n    return out",
+    )
+    bars = _bars(10)
+    points = compute_series(source, bars, {"n": 3}, None, {"sma"})
+    assert len(points) == 8  # i+1>=3 的 8 根 bar，最后一根去重
+    assert points[-1]["values"]["sma"] == "99.0"
+
+
+def test_output_longer_than_bars_rejected() -> None:
+    source = SMA_SOURCE.replace(
+        "return out", "return out + out + out + out + out + out"
+    )
+    with pytest.raises(IndicatorError, match="duplicates or fabricated"):
+        compute_series(source, _bars(6), {"n": 2}, None, {"sma"})
+
+
+def test_full_float_precision_preserved() -> None:
+    source = SMA_SOURCE.replace(
+        "sum(window) / n", "654321.789"
+    )
+    points = compute_series(source, _bars(10), {"n": 3}, None, {"sma"})
+    assert points[0]["values"]["sma"] == "654321.789"
+
+
+def test_non_finite_values_skipped() -> None:
+    source = SMA_SOURCE.replace(
+        "sum(window) / n", "float('inf') if i == 5 else sum(window) / n"
+    )
+    points = compute_series(source, _bars(12), {"n": 3}, None, {"sma"})
+    for p in points:
+        assert "inf" not in str(p["values"].values())

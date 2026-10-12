@@ -9,7 +9,6 @@ import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.indicator.domain.CustomIndicator;
@@ -46,7 +45,10 @@ public class CustomIndicatorService {
     private final CandleService candleService;
     private final InstrumentRepository instrumentRepository;
 
-    @Transactional
+    // 注意：create/update/series 均不做 @Transactional —— 校验/取 bars 会调外部 Python
+    // Runtime（最坏数十秒），包进事务会占满连接池（对齐 StrategyService 的
+    // transactionTemplate 模式：外部调用在事务外，repository.save 自带事务）。
+
     public CustomIndicatorResponse create(
             AuthUserPrincipal principal, CreateCustomIndicatorRequest request) {
         String name = requireName(request.name());
@@ -74,19 +76,16 @@ public class CustomIndicatorService {
         return toResponse(repository.save(entity));
     }
 
-    @Transactional(readOnly = true)
     public List<CustomIndicatorResponse> list(AuthUserPrincipal principal) {
         return repository.findByUserIdOrderByUpdatedAtDesc(principal.getUserId()).stream()
                 .map(CustomIndicatorService::toResponse)
                 .toList();
     }
 
-    @Transactional(readOnly = true)
     public CustomIndicatorResponse get(AuthUserPrincipal principal, UUID publicId) {
         return toResponse(requireOwned(principal.getUserId(), publicId));
     }
 
-    @Transactional
     public CustomIndicatorResponse update(
             AuthUserPrincipal principal, UUID publicId, UpdateCustomIndicatorRequest request) {
         CustomIndicator entity = requireOwned(principal.getUserId(), publicId);
@@ -111,7 +110,6 @@ public class CustomIndicatorService {
         return toResponse(repository.save(entity));
     }
 
-    @Transactional
     public void delete(AuthUserPrincipal principal, UUID publicId) {
         CustomIndicator entity = requireOwned(principal.getUserId(), publicId);
         repository.delete(entity);
@@ -134,7 +132,6 @@ public class CustomIndicatorService {
         return response;
     }
 
-    @Transactional(readOnly = true)
     public CustomIndicatorSeriesResponse series(
             AuthUserPrincipal principal,
             UUID publicId,
@@ -181,6 +178,13 @@ public class CustomIndicatorService {
                         seriesKeys,
                         safeLimit);
         if (outcome.error() != null) {
+            if (outcome.upstream()) {
+                // Runtime 不可达/超时 —— 基础设施故障，区别于用户代码错误
+                throw new ApiException(
+                        ErrorCode.UPSTREAM_ERROR,
+                        HttpStatus.BAD_GATEWAY,
+                        outcome.error());
+            }
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, outcome.error());
         }
@@ -206,6 +210,12 @@ public class CustomIndicatorService {
             String key = String.valueOf(spec.get("key"));
             String type = String.valueOf(spec.getOrDefault("type", "float"));
             double value = toParamValue(spec, overrides.get(key));
+            if (!Double.isFinite(value)) {
+                throw paramError(key, overrides.get(key), "is not a finite number");
+            }
+            if ("int".equals(type) && value != Math.floor(value)) {
+                throw paramError(key, overrides.get(key), "must be an integer");
+            }
             if (spec.get("min") instanceof Number min && value < min.doubleValue()) {
                 throw paramError(key, value, "below min " + min);
             }

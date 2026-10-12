@@ -28,9 +28,12 @@ import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.indicator.repo.CustomIndicatorRepository;
 
-@SpringBootTest
+@SpringBootTest(properties = "tradepulse.python-runtime.base-url=http://127.0.0.1:59999")
 @AutoConfigureMockMvc
 class CustomIndicatorApiTest {
+
+    // base-url 指向死端口：强制 IndicatorRuntimeClient 走子进程通道，测试行为确定
+    // （HTTP 通道由 runtime/python 的 FastAPI TestClient 测试覆盖）。
 
     private static final String SEED_EMAIL = "guojiawei@tradepulse.local";
     private static final String SEED_PASSWORD = "123456";
@@ -165,8 +168,8 @@ class CustomIndicatorApiTest {
                 .andExpect(jsonPath("$.indicator.name").value("序列测试"))
                 .andExpect(jsonPath("$.series[0].key").value("sma"))
                 .andExpect(jsonPath("$.points.length()").value(10))
-                // closes are 10..49; last 5-bar mean = mean(45..49) = 47
-                .andExpect(jsonPath("$.points[9].values.sma").value("47"));
+                // closes are 10..49; last 5-bar mean = mean(45..49) = 47（Python float 除法 → "47.0"）
+                .andExpect(jsonPath("$.points[9].values.sma").value("47.0"));
 
         // 参数越界 → 400
         mockMvc.perform(
@@ -175,6 +178,24 @@ class CustomIndicatorApiTest {
                                 .param("instrumentId", instrumentId)
                                 .param("interval", "1d")
                                 .param("n", "99"))
+                .andExpect(status().isBadRequest());
+
+        // int 参数传小数 → 400（评审修复：不再静默截断）
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/" + publicId + "/series")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .param("instrumentId", instrumentId)
+                                .param("interval", "1d")
+                                .param("n", "5.5"))
+                .andExpect(status().isBadRequest());
+
+        // NaN 绕过 min/max → 400（评审修复）
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/" + publicId + "/series")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .param("instrumentId", instrumentId)
+                                .param("interval", "1d")
+                                .param("n", "NaN"))
                 .andExpect(status().isBadRequest());
 
         // 跨用户 → 404（实体不可见）

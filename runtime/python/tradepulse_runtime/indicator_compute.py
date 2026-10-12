@@ -40,9 +40,9 @@ MAX_DRY_RUN_BARS = 300
 _ALLOWED_BUILTINS = frozenset(
     {
         "abs", "all", "any", "bool", "dict", "divmod", "enumerate", "filter",
-        "float", "int", "len", "list", "map", "max", "min", "pow", "range",
-        "reversed", "round", "set", "sorted", "str", "sum", "tuple", "zip",
-        "True", "False", "None",
+        "float", "int", "isinstance", "len", "list", "map", "max", "min", "pow",
+        "range", "reversed", "round", "set", "sorted", "str", "sum", "tuple",
+        "zip", "True", "False", "None",
     }
 )
 
@@ -54,6 +54,9 @@ _ALLOWED_EXCEPTIONS = (
 
 _ALLOWED_SERIES_TYPES = frozenset({"line", "histogram"})
 _ALLOWED_PARAM_TYPES = frozenset({"int", "float"})
+# 保留字：这些 query 名被 Java 控制器占用，参数不得使用（评审 P2）
+_RESERVED_PARAM_KEYS = frozenset({"instrumentid", "interval", "limit"})
+_MAX_VALUE_CHARS = 64
 
 
 class IndicatorError(Exception):
@@ -85,6 +88,10 @@ def _validate_param_spec(spec: Any, index: int) -> dict[str, Any]:
     key = spec.get("key")
     if not isinstance(key, str) or not key or not key.replace("_", "").isalnum():
         raise IndicatorError(f"META params[{index}].key must be a simple identifier")
+    if key.lower() in _RESERVED_PARAM_KEYS:
+        raise IndicatorError(
+            f"META params[{index}].key {key!r} is reserved (instrumentId/interval/limit)"
+        )
     ptype = spec.get("type", "float")
     if ptype not in _ALLOWED_PARAM_TYPES:
         raise IndicatorError(f"META params[{index}].type must be int or float")
@@ -174,6 +181,36 @@ def _reject_imports(tree: ast.Module) -> None:
             raise IndicatorError("imports are not allowed in custom indicators")
 
 
+def _reject_dunder_access(tree: ast.Module) -> None:
+    """阻断对象图逃逸链（__class__/__base__/__subclasses__/__globals__ 等）。
+
+    白名单里没有 getattr/type/eval，dunder 只能经 `.` 语法到达，AST 可穷举；
+    顺带封死装饰器/元类滥用。合法指标代码不会用到双下划线属性。
+    """
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr.startswith("__") and node.attr.endswith("__"):
+            raise IndicatorError(f"dunder attribute access not allowed: {node.attr}")
+        if isinstance(node, ast.Name) and node.id.startswith("__"):
+            raise IndicatorError(f"dunder name not allowed: {node.id}")
+
+
+def _parse_and_guard(source: str) -> ast.Module:
+    """compute 路径与 validate 路径共用的静态防护：语法 + 禁 import + 禁 dunder。"""
+    if not isinstance(source, str) or not source.strip():
+        raise IndicatorError("sourceText must not be empty")
+    if len(source.encode("utf-8")) > MAX_SOURCE_BYTES:
+        raise IndicatorError("sourceText exceeds 256KB limit")
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as ex:
+        raise IndicatorError(_format_error("syntax error", ex)) from ex
+    except RecursionError as ex:
+        raise IndicatorError("source too deeply nested") from ex
+    _reject_imports(tree)
+    _reject_dunder_access(tree)
+    return tree
+
+
 def _run_with_timeout(fn, *args, timeout: float = DEFAULT_TIMEOUT) -> Any:
     pool = ThreadPoolExecutor(max_workers=1)
     try:
@@ -248,8 +285,12 @@ def _normalize_points(
         raise IndicatorError("compute(ctx) returned None — expected a list of {openTime, values}")
     if not isinstance(raw, list):
         raise IndicatorError("compute(ctx) must return a list of {openTime, values}")
+    if len(raw) > len(bars):
+        raise IndicatorError(
+            f"compute returned {len(raw)} points for {len(bars)} bars (duplicates or fabricated)"
+        )
     valid_times = {b["openTime"]: idx for idx, b in enumerate(bars)}
-    points: list[dict[str, Any]] = []
+    points: dict[str, dict[str, Any]] = {}
     for i, item in enumerate(raw):
         if not isinstance(item, dict):
             raise IndicatorError(f"points[{i}] must be an object with openTime/values")
@@ -269,13 +310,17 @@ def _normalize_points(
                 )
             if isinstance(v, bool) or v is None:
                 continue
-            if isinstance(v, (int, float)):
-                values[k] = format(v, "g")
+            if isinstance(v, int):
+                values[k] = str(v)
+            elif isinstance(v, float):
+                if not math.isfinite(v):
+                    continue
+                values[k] = repr(v)
             elif isinstance(v, str) and v != "":
-                values[k] = v
-        points.append({"openTime": open_time, "values": values})
-    points.sort(key=lambda p: valid_times[p["openTime"]])
-    return points
+                values[k] = v[:_MAX_VALUE_CHARS]
+        # 同一 openTime 后点覆盖前点
+        points[open_time] = {"openTime": open_time, "values": values}
+    return [points[t] for t in sorted(points, key=lambda t: valid_times[t])]
 
 
 # ---------------------------------------------------------------------------
@@ -293,19 +338,7 @@ def validate_source(source: str) -> dict[str, Any]:
 
 
 def _validate_source(source: str) -> dict[str, Any]:
-    if not isinstance(source, str) or not source.strip():
-        raise IndicatorError("sourceText must not be empty")
-    if len(source.encode("utf-8")) > MAX_SOURCE_BYTES:
-        raise IndicatorError("sourceText exceeds 256KB limit")
-
-    try:
-        tree = ast.parse(source)
-    except SyntaxError as ex:
-        raise IndicatorError(_format_error("syntax error", ex)) from ex
-    except RecursionError as ex:
-        raise IndicatorError("source too deeply nested") from ex
-
-    _reject_imports(tree)
+    tree = _parse_and_guard(source)
     meta_raw = _literal_meta(tree)
     if meta_raw is None:
         raise IndicatorError("indicator source must assign a literal META dict")
@@ -340,6 +373,7 @@ def compute_series(
     timeout: float = DEFAULT_TIMEOUT,
 ) -> list[dict[str, Any]]:
     """Execute compute(ctx) over the given bars and return normalized points (tail-limited)."""
+    _parse_and_guard(source)  # compute 直连路径同样过静态防护（评审 P0）
     if not bars:
         return []
     meta_ctx = {"params": params, "bars": bars}
