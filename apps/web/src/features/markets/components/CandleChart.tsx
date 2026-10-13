@@ -26,7 +26,7 @@ import type {
 import { syncCrosshairToChart } from './crosshairSync';
 
 type SubIndicator = SubIndicatorKind;
-type SubKind = 'MACD' | 'KDJ' | 'placeholder' | 'off' | `custom:${string}`;
+type SubKind = 'MACD' | 'KDJ' | 'RSI' | 'placeholder' | 'off' | `custom:${string}`;
 
 /** 自定义指标序列（主图叠加或副图通用渲染）。 */
 export type CustomChartSeries = {
@@ -45,6 +45,7 @@ type CandleChartProps = {
   bollSeries?: IndicatorSeries;
   macdSeries?: IndicatorSeries;
   kdjSeries?: IndicatorSeries;
+  rsiSeries?: IndicatorSeries;
   /** 主图叠加的自定义指标（共享价格轴）。 */
   customMainSeries?: CustomChartSeries[];
   /** 副图自定义指标（复用单一副图窗格，line/histogram 通用渲染）。 */
@@ -216,6 +217,7 @@ function resolveSubKind(
   subIndicator: SubIndicator,
   macdSeries?: IndicatorSeries,
   kdjSeries?: IndicatorSeries,
+  rsiSeries?: IndicatorSeries,
   customSubSeries?: CustomChartSeries | null,
 ): SubKind {
   if (subIndicator === 'off') return 'off';
@@ -224,6 +226,9 @@ function resolveSubKind(
   }
   if (subIndicator === 'KDJ') {
     return kdjSeries && kdjSeries.points.length > 0 ? 'KDJ' : 'placeholder';
+  }
+  if (subIndicator === 'RSI') {
+    return rsiSeries && rsiSeries.points.length > 0 ? 'RSI' : 'placeholder';
   }
   if (subIndicator.startsWith('custom:')) {
     return customSubSeries && (customSubSeries.points?.length ?? 0) > 0
@@ -242,6 +247,7 @@ export function CandleChart({
   bollSeries,
   macdSeries,
   kdjSeries,
+  rsiSeries,
   customMainSeries,
   customSubSeries,
   resetKey = '',
@@ -650,7 +656,7 @@ export function CandleChart({
       });
     }
 
-    const nextKind = resolveSubKind(subIndicator, macdSeries, kdjSeries, customSubSeries);
+    const nextKind = resolveSubKind(subIndicator, macdSeries, kdjSeries, rsiSeries, customSubSeries);
     let sb = subBundle.current;
 
     if (!sb || sb.kind !== nextKind) {
@@ -671,6 +677,11 @@ export function CandleChart({
           series: (['#b46a46', '#c88735', '#5a4b43'] as const).map((color) =>
             sub.addSeries(LineSeries, { color, lineWidth: 1 }),
           ),
+        };
+      } else if (nextKind === 'RSI') {
+        sb = {
+          kind: 'RSI',
+          series: [sub.addSeries(LineSeries, { color: '#7c5cbf', lineWidth: 1 })],
         };
       } else if (nextKind.startsWith('custom:')) {
         // 自定义指标按 specs 通用渲染：line → LineSeries；histogram → HistogramSeries
@@ -712,6 +723,8 @@ export function CandleChart({
     } else if (sb.kind === 'KDJ' && sb.series.length >= 3) {
       const keys = ['k', 'd', 'j'] as const;
       sb.series.forEach((s, i) => s.setData(alignLine(times, kdjSeries?.points, keys[i])));
+    } else if (sb.kind === 'RSI' && sb.series[0]) {
+      sb.series[0].setData(alignLine(times, rsiSeries?.points, 'rsi'));
     } else if (sb.kind.startsWith('custom:') && customSubSeries) {
       customSubSeries.specs.forEach((spec, i) => {
         const s = sb!.series[i];
@@ -785,6 +798,7 @@ export function CandleChart({
     bollSeries,
     macdSeries,
     kdjSeries,
+    rsiSeries,
     customMainSeries,
     customSubSeries,
   ]);

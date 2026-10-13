@@ -5,11 +5,16 @@ import { StrategyEditor } from '../../strategies/components/StrategyEditor';
 import {
   createCustomIndicator,
   deleteCustomIndicator,
+  fetchBuiltinIndicators,
   fetchCustomIndicators,
   updateCustomIndicator,
   validateCustomIndicator,
 } from '../api';
-import { INDICATOR_TEMPLATE, type CustomIndicator } from '../types';
+import {
+  INDICATOR_TEMPLATE,
+  type BuiltinIndicator,
+  type CustomIndicator,
+} from '../types';
 
 type EditorState = {
   mode: 'create' | 'edit';
@@ -19,18 +24,34 @@ type EditorState = {
   sourceText: string;
 };
 
+/** 把源码 META 的 overlay 行改写为所选值（仅在行存在时；手改源码后以 META 为准）。 */
+function applyOverlayToSource(source: string, overlay: boolean): string {
+  if (/"overlay":\s*(True|False)/.test(source)) {
+    return source.replace(/"overlay":\s*(True|False)/, `"overlay": ${overlay}`);
+  }
+  return source;
+}
+
 export function IndicatorsPage() {
+  const [builtins, setBuiltins] = useState<BuiltinIndicator[]>([]);
   const [items, setItems] = useState<CustomIndicator[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
+  // 新建时的适用图表选择（同步改写模板 META overlay）
+  const [overlayChoice, setOverlayChoice] = useState(false);
   const [saving, setSaving] = useState(false);
   const [validating, setValidating] = useState(false);
   const [validateResult, setValidateResult] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     try {
-      setItems(await fetchCustomIndicators());
+      const [builtinList, customList] = await Promise.all([
+        fetchBuiltinIndicators().catch(() => [] as BuiltinIndicator[]),
+        fetchCustomIndicators(),
+      ]);
+      setBuiltins(builtinList);
+      setItems(customList);
       setError(null);
     } catch (err) {
       if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
@@ -46,16 +67,18 @@ export function IndicatorsPage() {
 
   function openCreate() {
     setValidateResult(null);
+    setOverlayChoice(false);
     setEditor({
       mode: 'create',
       name: '',
       description: '',
-      sourceText: INDICATOR_TEMPLATE,
+      sourceText: applyOverlayToSource(INDICATOR_TEMPLATE, false),
     });
   }
 
   function openEdit(item: CustomIndicator) {
     setValidateResult(null);
+    setOverlayChoice(item.overlay);
     setEditor({
       mode: 'edit',
       publicId: item.publicId,
@@ -63,6 +86,13 @@ export function IndicatorsPage() {
       description: item.description,
       sourceText: item.sourceText,
     });
+  }
+
+  function onOverlayChoiceChange(overlay: boolean) {
+    setOverlayChoice(overlay);
+    if (!editor) return;
+    // 同步改写源码 META（仅当模板行未被手改破坏）
+    setEditor({ ...editor, sourceText: applyOverlayToSource(editor.sourceText, overlay) });
   }
 
   async function onValidate() {
@@ -107,7 +137,7 @@ export function IndicatorsPage() {
         });
         setValidateResult(
           created.status === 'ACTIVE'
-            ? '✓ 已保存，指标可用'
+            ? `✓ 已保存（${created.overlay ? '主图' : '副图'}），指标可用`
             : `已保存，但校验未通过：${created.lastError ?? ''}`,
         );
       } else {
@@ -118,7 +148,7 @@ export function IndicatorsPage() {
         });
         setValidateResult(
           updated.status === 'ACTIVE'
-            ? '✓ 已保存，指标可用'
+            ? `✓ 已保存（${updated.overlay ? '主图' : '副图'}），指标可用`
             : `已保存，但校验未通过：${updated.lastError ?? ''}`,
         );
       }
@@ -151,7 +181,7 @@ export function IndicatorsPage() {
             <div className="eyebrow">指标实验室</div>
             <h1 className="page-title">自定义指标</h1>
             <p className="page-subtitle">
-              用 Python 编写指标（META 声明 + compute(ctx)），保存后可在 K 线页主图/副图使用。
+              基础指标（系统内置）+ 自定义指标（Python），均按主图/副图分类；自定义指标保存后可在 K 线页使用。
             </p>
           </div>
           <div className="page-actions">
@@ -163,19 +193,65 @@ export function IndicatorsPage() {
 
         {error ? <p className="field-error">{error}</p> : null}
         {loading ? <p className="muted small">加载中…</p> : null}
-        {!loading && items.length === 0 && !editor ? (
+
+        <div className="panel-head" style={{ marginTop: 8 }}>
+          <div className="panel-title">
+            <span className="eyebrow">类型 · 基础</span>
+            <h2 style={{ margin: 0, fontSize: 16 }}>基础指标（内置）</h2>
+          </div>
+          <span className="small muted">只读 · {builtins.length} 个</span>
+        </div>
+        {builtins.length > 0 ? (
+          <div className="snapshot-list">
+            {builtins.map((item) => (
+              <div key={item.key} className="snapshot-row" style={{ alignItems: 'center' }}>
+                <span>
+                  <span className="toolbar-group">
+                    <strong>{item.label}</strong>
+                    <span className="badge">基础</span>
+                    <span className="badge">{item.overlay ? '主图' : '副图'}</span>
+                    {item.params.map((p) => (
+                      <span key={p.name} className="badge">
+                        {p.name} {p.value}
+                      </span>
+                    ))}
+                  </span>
+                  <div className="small muted mono">
+                    序列 {item.series.map((s) => s.key).join(' / ')}
+                  </div>
+                </span>
+                <span className="small muted">K 线页选择器直接可用</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="muted small" style={{ marginTop: 4 }}>
+            基础指标目录加载失败（不影响自定义指标）。
+          </p>
+        )}
+
+        <div className="panel-head" style={{ marginTop: 20 }}>
+          <div className="panel-title">
+            <span className="eyebrow">类型 · 自定义</span>
+            <h2 style={{ margin: 0, fontSize: 16 }}>自定义指标（我的）</h2>
+          </div>
+          <span className="small muted">{items.length} 个</span>
+        </div>
+        {!loading && items.length === 0 ? (
           <p className="muted">还没有自定义指标，点右上角「新建指标」开始。</p>
         ) : null}
-
         {items.length > 0 ? (
-          <div className="snapshot-list" style={{ marginTop: 4 }}>
+          <div className="snapshot-list">
             {items.map((item) => (
               <div key={item.publicId} className="snapshot-row" style={{ alignItems: 'center' }}>
                 <span>
                   <div className="toolbar-group">
                     <strong>{item.name}</strong>
+                    <span className="badge">自定义</span>
                     <span className="badge">{item.overlay ? '主图' : '副图'}</span>
-                    <span className={`badge${item.status === 'ERROR' ? ' badge-danger' : ' badge-success'}`}>
+                    <span
+                      className={`badge${item.status === 'ERROR' ? ' badge-danger' : ' badge-success'}`}
+                    >
                       {item.status === 'ACTIVE' ? '可用' : '校验失败'}
                     </span>
                     {item.params.length > 0 ? (
@@ -227,6 +303,25 @@ export function IndicatorsPage() {
                   value={editor.description}
                   onChange={(e) => setEditor({ ...editor, description: e.target.value })}
                 />
+                <span className="toolbar-group">
+                  <span className="muted small">适用图表</span>
+                  <div className="segmented" aria-label="适用图表">
+                    <button
+                      type="button"
+                      className={!overlayChoice ? 'is-active' : undefined}
+                      onClick={() => onOverlayChoiceChange(false)}
+                    >
+                      副图
+                    </button>
+                    <button
+                      type="button"
+                      className={overlayChoice ? 'is-active' : undefined}
+                      onClick={() => onOverlayChoiceChange(true)}
+                    >
+                      主图
+                    </button>
+                  </div>
+                </span>
               </div>
               <div className="toolbar-group">
                 <button
@@ -257,6 +352,9 @@ export function IndicatorsPage() {
                 </button>
               </div>
             </div>
+            <p className="small muted" style={{ marginTop: 6, marginBottom: 0 }}>
+              切换主/副图会同步改写源码 META 的 overlay；若手动编辑过源码，以 META 为准。
+            </p>
             {validateResult ? (
               <p
                 className={`small${validateResult.startsWith('✓') ? '' : ' field-error'}`}

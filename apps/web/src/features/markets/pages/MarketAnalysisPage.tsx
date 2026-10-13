@@ -115,6 +115,7 @@ export function MarketAnalysisPage() {
     if (mainIndicators.includes('BOLL')) list.push('BOLL');
     if (subIndicator === 'MACD') list.push('MACD');
     if (subIndicator === 'KDJ') list.push('KDJ');
+    if (subIndicator === 'RSI') list.push('RSI');
     return list;
   }, [isTrend, mainIndicators, subIndicator]);
 
@@ -704,6 +705,7 @@ export function MarketAnalysisPage() {
             bollSeries={indicators?.series.BOLL}
             macdSeries={indicators?.series.MACD}
             kdjSeries={indicators?.series.KDJ}
+            rsiSeries={indicators?.series.RSI}
             customMainSeries={customMainList.map((c) => ({
               id: c.publicId,
               name: c.name,

@@ -225,6 +225,23 @@ class CustomIndicatorApiTest {
         assertThat(customIndicatorRepository.count()).isEqualTo(before);
     }
 
+    @Test
+    void builtins_returnsSixBasicIndicatorsWithTypeAndOverlay() throws Exception {
+        String token = loginAccessToken();
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/builtins")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(6))
+                .andExpect(jsonPath("$[0].key").value("MA"))
+                .andExpect(jsonPath("$[0].type").value("BASIC"))
+                .andExpect(jsonPath("$[0].overlay").value(true))
+                .andExpect(jsonPath("$[3].key").value("MACD"))
+                .andExpect(jsonPath("$[3].overlay").value(false))
+                .andExpect(jsonPath("$[5].key").value("RSI"))
+                .andExpect(jsonPath("$[5].series[0].key").value("rsi"));
+    }
+
     // ------------------------------------------------------------------
 
     private void seedInstrumentAndCandles(String instrumentId, int count) {

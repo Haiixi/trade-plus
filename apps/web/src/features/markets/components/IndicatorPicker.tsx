@@ -102,7 +102,7 @@ export function MainIndicatorPicker({
           })}
           {customOptions.length > 0 && onCustomChange ? (
             <>
-              <div className="picker-section">我的指标</div>
+              <div className="picker-section">自定义</div>
               {customOptions.map((opt) => {
                 const checked = customValue.includes(opt.key);
                 return (
@@ -165,7 +165,12 @@ export function SubIndicatorPicker({
 }) {
   const options: { key: SubIndicatorKind; label: string }[] = [
     { key: 'MACD', label: 'MACD' },
-    ...(allowKdj ? [{ key: 'KDJ' as SubIndicatorKind, label: 'KDJ' }] : []),
+    ...(allowKdj
+      ? [
+          { key: 'KDJ' as SubIndicatorKind, label: 'KDJ' },
+          { key: 'RSI' as SubIndicatorKind, label: 'RSI' },
+        ]
+      : []),
     ...customOptions.map((o) => ({ key: o.key as SubIndicatorKind, label: o.label })),
     { key: 'off', label: '关闭' },
   ];

@@ -23,6 +23,7 @@ import com.tradepulse.indicator.dto.request.UpdateCustomIndicatorRequest;
 import com.tradepulse.indicator.dto.response.CustomIndicatorResponse;
 import com.tradepulse.indicator.dto.response.CustomIndicatorSeriesResponse;
 import com.tradepulse.indicator.service.CustomIndicatorService;
+import com.tradepulse.indicator.support.BuiltinIndicatorCatalog;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -35,6 +36,14 @@ import lombok.RequiredArgsConstructor;
 public class CustomIndicatorController {
 
     private final CustomIndicatorService service;
+    private final BuiltinIndicatorCatalog builtinCatalog;
+
+    /** 基础指标目录（只读）：type=BASIC + 主/副图 + 参数与序列描述。 */
+    @GetMapping("/builtins")
+    public ResponseEntity<List<BuiltinIndicatorCatalog.BuiltinIndicator>> builtins(
+            @AuthenticationPrincipal AuthUserPrincipal principal) {
+        return ResponseEntity.ok(builtinCatalog.list());
+    }
 
     @PostMapping
     public ResponseEntity<CustomIndicatorResponse> create(

@@ -13,6 +13,16 @@ export type CustomIndicatorSeriesSpec = {
   color?: string;
 };
 
+/** 基础指标（系统内置，只读）：type=BASIC；overlay 决定适用图表（主图/副图）。 */
+export type BuiltinIndicator = {
+  key: string;
+  label: string;
+  type: 'BASIC';
+  overlay: boolean;
+  params: { name: string; value: string }[];
+  series: CustomIndicatorSeriesSpec[];
+};
+
 export type CustomIndicator = {
   publicId: string;
   name: string;

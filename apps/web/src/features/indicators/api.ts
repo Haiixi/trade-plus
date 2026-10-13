@@ -1,5 +1,10 @@
 import { apiFetch } from '../../shared/http';
-import type { CustomIndicator, CustomIndicatorValidateResult } from './types';
+import type { BuiltinIndicator, CustomIndicator, CustomIndicatorValidateResult } from './types';
+
+/** 基础指标目录（内置 6 个，只读）。 */
+export async function fetchBuiltinIndicators(): Promise<BuiltinIndicator[]> {
+  return apiFetch('/api/v1/custom-indicators/builtins');
+}
 
 export async function fetchCustomIndicators(): Promise<CustomIndicator[]> {
   return apiFetch('/api/v1/custom-indicators');
