@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
 import { StrategyEditor } from '../../strategies/components/StrategyEditor';
@@ -43,6 +43,7 @@ export function IndicatorsPage() {
   const [saving, setSaving] = useState(false);
   const [validating, setValidating] = useState(false);
   const [validateResult, setValidateResult] = useState<string | null>(null);
+  const editorRef = useRef<HTMLElement | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -87,6 +88,13 @@ export function IndicatorsPage() {
       sourceText: item.sourceText,
     });
   }
+
+  // 编辑器渲染在列表上方；打开时滚动定位，避免「点了没反应」的错觉
+  useEffect(() => {
+    if (editor && editorRef.current) {
+      editorRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [editor?.mode, editor?.publicId]);
 
   function onOverlayChoiceChange(overlay: boolean) {
     setOverlayChoice(overlay);
@@ -197,6 +205,94 @@ export function IndicatorsPage() {
         {error ? <p className="field-error">{error}</p> : null}
         {loading ? <p className="muted small">加载中…</p> : null}
 
+        {editor ? (
+          <section className="panel panel-flat" ref={editorRef} style={{ marginTop: 16, padding: 16 }}>
+            <div className="toolbar">
+              <div className="toolbar-group">
+                <input
+                  className="input"
+                  style={{ width: 200 }}
+                  placeholder="指标名称"
+                  autoFocus
+                  value={editor.name}
+                  onChange={(e) => setEditor({ ...editor, name: e.target.value })}
+                />
+                <input
+                  className="input"
+                  style={{ width: 280 }}
+                  placeholder="描述（可选）"
+                  value={editor.description}
+                  onChange={(e) => setEditor({ ...editor, description: e.target.value })}
+                />
+                <span className="toolbar-group">
+                  <span className="muted small">适用图表</span>
+                  <div className="segmented" aria-label="适用图表">
+                    <button
+                      type="button"
+                      className={!overlayChoice ? 'is-active' : undefined}
+                      onClick={() => onOverlayChoiceChange(false)}
+                    >
+                      副图
+                    </button>
+                    <button
+                      type="button"
+                      className={overlayChoice ? 'is-active' : undefined}
+                      onClick={() => onOverlayChoiceChange(true)}
+                    >
+                      主图
+                    </button>
+                  </div>
+                </span>
+              </div>
+              <div className="toolbar-group">
+                <button
+                  className="btn"
+                  type="button"
+                  disabled={validating}
+                  onClick={() => void onValidate()}
+                >
+                  {validating ? '试跑中…' : '试一试'}
+                </button>
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  disabled={saving || !editor.name.trim()}
+                  onClick={() => void onSave()}
+                >
+                  {saving ? '保存中…' : '保存'}
+                </button>
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  onClick={() => {
+                    setEditor(null);
+                    setValidateResult(null);
+                  }}
+                >
+                  关闭
+                </button>
+              </div>
+            </div>
+            <p className="small muted" style={{ marginTop: 6, marginBottom: 0 }}>
+              切换主/副图会同步改写源码 META 的 overlay；若手动编辑过源码，以 META 为准。
+            </p>
+            {validateResult ? (
+              <p
+                className={`small${validateResult.startsWith('✓') ? '' : ' field-error'}`}
+                style={{ marginTop: 8 }}
+              >
+                {validateResult}
+              </p>
+            ) : null}
+            <div style={{ marginTop: 12 }}>
+              <StrategyEditor
+                value={editor.sourceText}
+                onChange={(v) => setEditor({ ...editor, sourceText: v })}
+              />
+            </div>
+          </section>
+        ) : null}
+
         <div className="panel-head" style={{ marginTop: 8 }}>
           <div className="panel-title">
             <span className="eyebrow">类型 · 基础</span>
@@ -286,93 +382,6 @@ export function IndicatorsPage() {
               </div>
             ))}
           </div>
-        ) : null}
-
-        {editor ? (
-          <section className="panel panel-flat" style={{ marginTop: 16, padding: 16 }}>
-            <div className="toolbar">
-              <div className="toolbar-group">
-                <input
-                  className="input"
-                  style={{ width: 200 }}
-                  placeholder="指标名称"
-                  value={editor.name}
-                  onChange={(e) => setEditor({ ...editor, name: e.target.value })}
-                />
-                <input
-                  className="input"
-                  style={{ width: 280 }}
-                  placeholder="描述（可选）"
-                  value={editor.description}
-                  onChange={(e) => setEditor({ ...editor, description: e.target.value })}
-                />
-                <span className="toolbar-group">
-                  <span className="muted small">适用图表</span>
-                  <div className="segmented" aria-label="适用图表">
-                    <button
-                      type="button"
-                      className={!overlayChoice ? 'is-active' : undefined}
-                      onClick={() => onOverlayChoiceChange(false)}
-                    >
-                      副图
-                    </button>
-                    <button
-                      type="button"
-                      className={overlayChoice ? 'is-active' : undefined}
-                      onClick={() => onOverlayChoiceChange(true)}
-                    >
-                      主图
-                    </button>
-                  </div>
-                </span>
-              </div>
-              <div className="toolbar-group">
-                <button
-                  className="btn"
-                  type="button"
-                  disabled={validating}
-                  onClick={() => void onValidate()}
-                >
-                  {validating ? '试跑中…' : '试一试'}
-                </button>
-                <button
-                  className="btn btn-primary"
-                  type="button"
-                  disabled={saving || !editor.name.trim()}
-                  onClick={() => void onSave()}
-                >
-                  {saving ? '保存中…' : '保存'}
-                </button>
-                <button
-                  className="btn btn-ghost"
-                  type="button"
-                  onClick={() => {
-                    setEditor(null);
-                    setValidateResult(null);
-                  }}
-                >
-                  关闭
-                </button>
-              </div>
-            </div>
-            <p className="small muted" style={{ marginTop: 6, marginBottom: 0 }}>
-              切换主/副图会同步改写源码 META 的 overlay；若手动编辑过源码，以 META 为准。
-            </p>
-            {validateResult ? (
-              <p
-                className={`small${validateResult.startsWith('✓') ? '' : ' field-error'}`}
-                style={{ marginTop: 8 }}
-              >
-                {validateResult}
-              </p>
-            ) : null}
-            <div style={{ marginTop: 12 }}>
-              <StrategyEditor
-                value={editor.sourceText}
-                onChange={(v) => setEditor({ ...editor, sourceText: v })}
-              />
-            </div>
-          </section>
         ) : null}
       </div>
     </AppShell>
