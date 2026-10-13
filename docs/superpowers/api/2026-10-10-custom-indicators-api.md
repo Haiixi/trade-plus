@@ -28,7 +28,7 @@ Base：`/api/v1/custom-indicators`（全部需 Bearer JWT；实体仅属主可�
 | --- | --- | --- | --- | --- |
 | GET `/builtins` | **基础指标目录**（只读）：6 个内置指标，含 `type:"BASIC"`、`overlay`（主/副图）、参数与序列描述 | — | 200 `[{key,label,type,overlay,params,series}]` | — |
 | POST `/` | 新建（同步校验+试跑；失败仍持久化为 ERROR） | `{name≤128, description≤512?, sourceText≤256KB}` | 201 实体 | 400 缺 name/超长 |
-| GET `/` | 我的指标列表 | — | 200 `{items:[实体]}` | — |
+| GET `/` | 我的指标列表 | — | 200 `[实体]`（裸数组） | — |
 | GET `/{publicId}` | 详情 | — | 200 实体 | 404（含跨用户，不泄露存在性）/ 400 非法 UUID |
 | PUT `/{publicId}` | 更新；`sourceText` 出现则重新校验并刷新 META 派生列 | `{name?, description?, sourceText?}` | 200 实体 | 404 / 403 / 400 |
 | DELETE `/{publicId}` | 删除 | — | 204 | 404 / 403 |

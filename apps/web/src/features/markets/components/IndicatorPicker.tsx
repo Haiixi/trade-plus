@@ -153,26 +153,24 @@ export function MainIndicatorPicker({
 export function SubIndicatorPicker({
   value,
   onChange,
-  allowKdj,
+  allowOscillators,
   customOptions = [],
 }: {
   value: SubIndicatorKind;
   onChange: (next: SubIndicatorKind) => void;
-  /** 分时序列无高低价，KDJ 不适用。 */
-  allowKdj: boolean;
-  /** 「我的指标」中 overlay=false 的副图项（key 形如 custom:${publicId}）。 */
+  /** 分时序列只有价格（无 candles 上下文），KDJ/RSI 与自定义指标不适用。 */
+  allowOscillators: boolean;
+  /** 「自定义」分组中 overlay=false 的副图项（key 形如 custom:${publicId}）。 */
   customOptions?: CustomPickerOption[];
 }) {
-  const options: { key: SubIndicatorKind; label: string }[] = [
+  const basicOptions: { key: SubIndicatorKind; label: string }[] = [
     { key: 'MACD', label: 'MACD' },
-    ...(allowKdj
+    ...(allowOscillators
       ? [
           { key: 'KDJ' as SubIndicatorKind, label: 'KDJ' },
           { key: 'RSI' as SubIndicatorKind, label: 'RSI' },
         ]
       : []),
-    ...customOptions.map((o) => ({ key: o.key as SubIndicatorKind, label: o.label })),
-    { key: 'off', label: '关闭' },
   ];
   const summary =
     value === 'off'
@@ -182,22 +180,56 @@ export function SubIndicatorPicker({
         : value;
   return (
     <PickerShell label="副图" summary={summary}>
-      {(close) =>
-        options.map((opt) => (
-          <label key={opt.key} className="picker-option">
+      {(close) => (
+        <>
+          <div className="picker-section">基础</div>
+          {basicOptions.map((opt) => (
+            <label key={opt.key} className="picker-option">
+              <input
+                type="radio"
+                name="sub-indicator"
+                checked={value === opt.key}
+                onChange={() => {
+                  onChange(opt.key);
+                  close();
+                }}
+              />
+              {opt.label}
+            </label>
+          ))}
+          {customOptions.length > 0 ? (
+            <>
+              <div className="picker-section">自定义</div>
+              {customOptions.map((opt) => (
+                <label key={opt.key} className="picker-option">
+                  <input
+                    type="radio"
+                    name="sub-indicator"
+                    checked={value === opt.key}
+                    onChange={() => {
+                      onChange(opt.key as SubIndicatorKind);
+                      close();
+                    }}
+                  />
+                  {opt.label}
+                </label>
+              ))}
+            </>
+          ) : null}
+          <label className="picker-option">
             <input
               type="radio"
               name="sub-indicator"
-              checked={value === opt.key}
+              checked={value === 'off'}
               onChange={() => {
-                onChange(opt.key);
+                onChange('off');
                 close();
               }}
             />
-            {opt.label}
+            关闭
           </label>
-        ))
-      }
+        </>
+      )}
     </PickerShell>
   );
 }

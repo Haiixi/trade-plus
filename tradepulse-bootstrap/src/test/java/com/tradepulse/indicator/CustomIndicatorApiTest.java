@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.domain.Instrument;
+import com.tradepulse.marketdata.indicator.IndicatorParams;
 import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.indicator.repo.CustomIndicatorRepository;
@@ -236,10 +237,24 @@ class CustomIndicatorApiTest {
                 .andExpect(jsonPath("$[0].key").value("MA"))
                 .andExpect(jsonPath("$[0].type").value("BASIC"))
                 .andExpect(jsonPath("$[0].overlay").value(true))
+                // 参数文本与 IndicatorParams 常量派生一致（防目录与计算器漂移）
+                .andExpect(jsonPath("$[0].params[0].value")
+                        .value(IndicatorParams.MA_FAST + "/" + IndicatorParams.MA_MID + "/"
+                                + IndicatorParams.MA_SLOW))
                 .andExpect(jsonPath("$[3].key").value("MACD"))
                 .andExpect(jsonPath("$[3].overlay").value(false))
+                .andExpect(jsonPath("$[3].params[0].value")
+                        .value(IndicatorParams.MACD_FAST + "/" + IndicatorParams.MACD_SLOW + "/"
+                                + IndicatorParams.MACD_SIGNAL))
+                .andExpect(jsonPath("$[3].series[2].type").value("histogram"))
                 .andExpect(jsonPath("$[5].key").value("RSI"))
                 .andExpect(jsonPath("$[5].series[0].key").value("rsi"));
+    }
+
+    @Test
+    void builtins_withoutToken_returns401() throws Exception {
+        mockMvc.perform(get("/api/v1/custom-indicators/builtins"))
+                .andExpect(status().isUnauthorized());
     }
 
     // ------------------------------------------------------------------

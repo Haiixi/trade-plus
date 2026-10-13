@@ -123,9 +123,9 @@ export function MarketAnalysisPage() {
     setPeriod(assetClass === 'CN_STOCK' ? 'trend' : '1d');
   }, [assetClass, instrumentId]);
 
-  // 分时模式没有 candles 支撑自定义指标：custom:* 副图回落到 MACD
+  // 分时模式只支持 MACD 副图：KDJ/RSI/custom:* 统一回落，避免残留选项导致副图空白
   useEffect(() => {
-    if (isTrend && subIndicator.startsWith('custom:')) setSubIndicator('MACD');
+    if (isTrend && subIndicator !== 'MACD' && subIndicator !== 'off') setSubIndicator('MACD');
   }, [isTrend, subIndicator]);
 
   useEffect(() => {
@@ -645,7 +645,7 @@ export function MarketAnalysisPage() {
             <SubIndicatorPicker
               value={subIndicator}
               onChange={setSubIndicator}
-              allowKdj={!isTrend}
+              allowOscillators={!isTrend}
               customOptions={
                 isTrend
                   ? []

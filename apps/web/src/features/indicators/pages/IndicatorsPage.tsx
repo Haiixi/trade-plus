@@ -24,10 +24,10 @@ type EditorState = {
   sourceText: string;
 };
 
-/** 把源码 META 的 overlay 行改写为所选值（仅在行存在时；手改源码后以 META 为准）。 */
+/** 把源码 META 的 overlay 行改写为所选值（兼容单/双引号；手改源码后以 META 为准）。 */
 function applyOverlayToSource(source: string, overlay: boolean): string {
-  if (/"overlay":\s*(True|False)/.test(source)) {
-    return source.replace(/"overlay":\s*(True|False)/, `"overlay": ${overlay}`);
+  if (/['"]overlay['"]\s*:\s*(True|False)/.test(source)) {
+    return source.replace(/['"]overlay['"]\s*:\s*(True|False)/, `"overlay": ${overlay}`);
   }
   return source;
 }
@@ -90,6 +90,7 @@ export function IndicatorsPage() {
 
   function onOverlayChoiceChange(overlay: boolean) {
     setOverlayChoice(overlay);
+    setValidateResult(null);
     if (!editor) return;
     // 同步改写源码 META（仅当模板行未被手改破坏）
     setEditor({ ...editor, sourceText: applyOverlayToSource(editor.sourceText, overlay) });
@@ -128,6 +129,7 @@ export function IndicatorsPage() {
           description: editor.description,
           sourceText: editor.sourceText,
         });
+        setOverlayChoice(created.overlay);
         setEditor({
           mode: 'edit',
           publicId: created.publicId,
@@ -146,6 +148,7 @@ export function IndicatorsPage() {
           description: editor.description,
           sourceText: editor.sourceText,
         });
+        setOverlayChoice(updated.overlay);
         setValidateResult(
           updated.status === 'ACTIVE'
             ? `✓ 已保存（${updated.overlay ? '主图' : '副图'}），指标可用`
@@ -220,15 +223,15 @@ export function IndicatorsPage() {
                     序列 {item.series.map((s) => s.key).join(' / ')}
                   </div>
                 </span>
-                <span className="small muted">K 线页选择器直接可用</span>
+                <span className="small muted row-note">K 线页选择器直接可用</span>
               </div>
             ))}
           </div>
-        ) : (
+        ) : !loading ? (
           <p className="muted small" style={{ marginTop: 4 }}>
             基础指标目录加载失败（不影响自定义指标）。
           </p>
-        )}
+        ) : null}
 
         <div className="panel-head" style={{ marginTop: 20 }}>
           <div className="panel-title">

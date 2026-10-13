@@ -406,7 +406,10 @@ svg { display: block; }
 
 .market-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-4); }
 .snapshot-list { display: grid; gap: 1px; background: var(--border-soft); }
-.snapshot-row { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; background: var(--surface); }
+.snapshot-row { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; background: var(--surface); flex-wrap: wrap; }
+@media (max-width: 560px) {
+  .snapshot-row .row-note { display: none; }
+}
 
 .instrument-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-5); margin-bottom: var(--space-4); }
 .instrument-title { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }

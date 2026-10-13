@@ -518,6 +518,7 @@ export function CandleChart({
 
     if (showMa && maSeries) {
       if (mb.ma.length === 0) {
+        // 颜色与后端 BuiltinIndicatorCatalog 目录互为镜像——改任一处需同步另一处
         for (const color of ['#b46a46', '#c88735', '#5a4b43'] as const) {
           mb.ma.push(
             main.addSeries(LineSeries, {
@@ -679,10 +680,25 @@ export function CandleChart({
           ),
         };
       } else if (nextKind === 'RSI') {
-        sb = {
-          kind: 'RSI',
-          series: [sub.addSeries(LineSeries, { color: '#7c5cbf', lineWidth: 1 })],
-        };
+        const rsiLine = sub.addSeries(LineSeries, { color: '#7c5cbf', lineWidth: 1 });
+        // 超买/超卖参考线（30/70）
+        rsiLine.createPriceLine({
+          price: 70,
+          color: 'rgba(138,122,112,0.6)',
+          lineWidth: 1,
+          lineStyle: LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: '70',
+        });
+        rsiLine.createPriceLine({
+          price: 30,
+          color: 'rgba(138,122,112,0.6)',
+          lineWidth: 1,
+          lineStyle: LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: '30',
+        });
+        sb = { kind: 'RSI', series: [rsiLine] };
       } else if (nextKind.startsWith('custom:')) {
         // 自定义指标按 specs 通用渲染：line → LineSeries；histogram → HistogramSeries
         sb = {

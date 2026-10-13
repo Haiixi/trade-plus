@@ -38,10 +38,9 @@ public class CustomIndicatorController {
     private final CustomIndicatorService service;
     private final BuiltinIndicatorCatalog builtinCatalog;
 
-    /** 基础指标目录（只读）：type=BASIC + 主/副图 + 参数与序列描述。 */
+    /** 基础指标目录（只读，全局静态）：type=BASIC + 主/副图 + 参数与序列描述。 */
     @GetMapping("/builtins")
-    public ResponseEntity<List<BuiltinIndicatorCatalog.BuiltinIndicator>> builtins(
-            @AuthenticationPrincipal AuthUserPrincipal principal) {
+    public ResponseEntity<List<BuiltinIndicatorCatalog.BuiltinIndicator>> builtins() {
         return ResponseEntity.ok(builtinCatalog.list());
     }
 
