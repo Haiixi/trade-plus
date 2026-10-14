@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.indicator.dto.request.CreateCustomIndicatorRequest;
+import com.tradepulse.indicator.dto.request.TranspileIndicatorRequest;
 import com.tradepulse.indicator.dto.request.UpdateCustomIndicatorRequest;
 import com.tradepulse.indicator.dto.response.CustomIndicatorResponse;
 import com.tradepulse.indicator.dto.response.CustomIndicatorSeriesResponse;
@@ -130,14 +131,8 @@ public class CustomIndicatorController {
     @PostMapping("/transpile")
     public ResponseEntity<Map<String, Object>> transpile(
             @AuthenticationPrincipal AuthUserPrincipal principal,
-            @RequestBody Map<String, String> body) {
-        String sourceText = body.get("sourceText");
-        if (sourceText == null || sourceText.isBlank()) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST,
-                    "sourceText must not be blank");
-        }
-        String dialect = body.getOrDefault("dialect", "AUTO");
+            @Valid @RequestBody TranspileIndicatorRequest request) {
+        String dialect = request.dialect() == null ? "AUTO" : request.dialect();
         if (!dialect.equals("AUTO") && !dialect.equals("PINE_V5")) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
@@ -145,7 +140,7 @@ public class CustomIndicatorController {
                     "unsupported dialect: " + dialect + " (supported: PINE_V5, AUTO)");
         }
         IndicatorRuntimeClient.TranspileOutcome outcome =
-                runtimeClient.transpile(dialect, sourceText);
+                runtimeClient.transpile(dialect, request.sourceText());
         Map<String, Object> response = new java.util.LinkedHashMap<>();
         response.put("status", outcome.ok() ? "OK" : "FAILED");
         response.put("error", outcome.error());

@@ -432,6 +432,15 @@ def _cli() -> int:
     except KeyError as ex:
         print(json.dumps({"message": f"missing field {ex}"}), file=sys.stderr)
         return 2
+    except RecursionError:
+        print(json.dumps({"message": "source too deeply nested"}), file=sys.stderr)
+        return 1
+    except Exception as ex:  # noqa: BLE001 — CLI 兜底：内部缺陷以固定文案退出，不吐 traceback
+        print(
+            json.dumps({"message": f"runtime internal error: {ex.__class__.__name__}"}),
+            file=sys.stderr,
+        )
+        return 1
 
 
 if __name__ == "__main__":

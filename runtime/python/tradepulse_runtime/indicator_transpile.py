@@ -17,6 +17,7 @@ from typing import Any
 
 from tradepulse_runtime.indicator_compute import (
     MAX_SOURCE_BYTES,
+    _RESERVED_PARAM_KEYS,
     validate_source,
 )
 
@@ -77,9 +78,13 @@ def _tokenize_line(line: str, lineno: int) -> list[tuple[str, str]]:
 def _statements(source: str) -> list[tuple[int, list[tuple[str, str]]]]:
     """按逻辑行聚合（括号未闭合或尾随运算符则续行）。"""
     raw = source.splitlines()
+    if len(raw) > 20_000:
+        raise TranspileError("too many lines (max 20000)")
     stmts: list[tuple[int, list[tuple[str, str]]]] = []
     buf: list[tuple[str, str]] = []
     buf_line = 1
+    depth = 0
+    total_tokens = 0
     for idx, raw_line in enumerate(raw, start=1):
         line = _strip_comment_scan(raw_line).rstrip()
         if not line.strip():
@@ -97,18 +102,26 @@ def _statements(source: str) -> list[tuple[int, list[tuple[str, str]]]]:
                 raise TranspileError(
                     "unexpected indented line (blocks are outside the v1 subset)", idx
                 )
-        # buf 非空时的缩进行是合法续行（Pine 约定），直接并入
+        # buf 非空时的缩进行是合法续行（Pine 约定），直接并入（深度增量维护，避免 O(n²)）
+        total_tokens += len(tokens)
+        if total_tokens > 100_000:
+            raise TranspileError("source too large to transpile (token limit)")
         buf.extend(tokens)
-        if _net_depth(buf) > 0:
+        for kind_i, val_i in tokens:
+            if kind_i != "op":
+                continue
+            if val_i in "([":
+                depth += 1
+            elif val_i in ")]":
+                depth -= 1
+        if depth > 0:
             continue
         if buf and buf[-1][0] == "op" and buf[-1][1] in _CONTINUATION_OPS:
             continue
         stmts.append((buf_line, buf))
         buf = []
     if buf:
-        if _net_depth(buf) > 0 or (
-            buf[-1][0] == "op" and buf[-1][1] in _CONTINUATION_OPS
-        ):
+        if depth > 0 or (buf[-1][0] == "op" and buf[-1][1] in _CONTINUATION_OPS):
             raise TranspileError("unterminated statement", buf_line)
         stmts.append((buf_line, buf))
     return stmts
@@ -316,7 +329,7 @@ _MATH_MAP = {
     "math.sqrt": ("_m_sqrt", 1, "math.sqrt(x)"),
     "math.log": ("_m_log", 1, "math.log(x)"),
     "math.exp": ("_m_exp", 1, "math.exp(x)"),
-    "math.round": ("_m_round", 1, "round(x)"),
+    "math.round": ("_m_round", None, None),  # 特殊：半远离零 + 可选 precision
     "math.floor": ("_m_floor", 1, "math.floor(x)"),
     "math.ceil": ("_m_ceil", 1, "math.ceil(x)"),
     "math.sign": ("_m_sign", 1, "(x > 0) - (x < 0)"),
@@ -379,6 +392,10 @@ def _not(a):
 ''')
 _helper("_where", '''
 def _where(c, a, b):
+    if not isinstance(c, list):
+        if c is None:
+            return None
+        return a if c else b
     al = isinstance(a, list)
     bl = isinstance(b, list)
     out = []
@@ -394,10 +411,12 @@ def _where(c, a, b):
 ''')
 _helper("_ref", '''
 def _ref(a, n):
+    if not isinstance(a, list):
+        return a
     n = int(n)
     if n <= 0:
         return list(a)
-    return [None] * n + a[:-n]
+    return [None] * min(n, len(a)) + a[: max(0, len(a) - n)]
 ''')
 _helper("_as_list", '''
 def _as_list(x, n):
@@ -585,7 +604,7 @@ def _rsi(a, n):
         if g is None or l is None:
             return None
         if l == 0:
-            return 100.0 if g > 0 else 50.0
+            return 100.0
         rs = g / l
         return 100.0 - 100.0 / (1.0 + rs)
     for i in range(len(ag)):
@@ -601,7 +620,7 @@ def _macd(a, fast, slow, signal):
     ema_slow = _ema(a, slow)
     dif = [None] * len(a)
     for i in range(len(a)):
-        if ema_slow[i] is not None:
+        if ema_slow[i] is not None and ema_fast[i] is not None:
             dif[i] = ema_fast[i] - ema_slow[i]
     start = slow - 1
     dif_series = dif[start:]
@@ -627,7 +646,7 @@ def _stoch(c, h, l, n):
             continue
         hh = max(window_h)
         ll = min(window_l)
-        out[i] = 50.0 if hh == ll else (c[i] - ll) / (hh - ll) * 100.0
+        out[i] = None if hh == ll else (c[i] - ll) / (hh - ll) * 100.0
     return out
 ''')
 _helper("_crossover", '''
@@ -660,7 +679,26 @@ def _barssince(cond):
         out.append(None if last is None else float(i - last))
     return out
 ''')
+# math.round 特殊实现（Pine 半远离零；可选 precision）
+_HELPER_SOURCES["_m_round"] = """
+def _m_round(a, b=0):
+    def _one(x, p=0):
+        if x is None:
+            return None
+        scale = 10 ** int(p)
+        v = x * scale
+        r = math.floor(v + 0.5) if v >= 0 else math.ceil(v - 0.5)
+        return r / scale
+    if isinstance(a, list):
+        return [_one(x, b if not isinstance(b, list) else b[i]) for i, x in enumerate(a)]
+    if isinstance(b, list):
+        return [_one(a, p) for p in b]
+    return _one(a, b)
+""".strip()
+
 for _mname, (_fh, _argc, _pyexpr) in _MATH_MAP.items():
+    if _fh == "_m_round":
+        continue
     if _argc == 1:
         _helper(
             _fh,
@@ -699,7 +737,7 @@ def {_fh}(*args):
 
 
 def _sanitize_key(raw: str, fallback: str) -> str:
-    key = re.sub(r"[^A-Za-z0-9_]", "_", raw.strip().lower()).strip("_")
+    key = re.sub(r"[^A-Za-z0-9_]", "_", raw.strip().lower()).strip("_")[:64].strip("_")
     if not key:
         key = fallback
     if key[0].isdigit():
@@ -709,6 +747,7 @@ def _sanitize_key(raw: str, fallback: str) -> str:
 
 class _CodeGen:
     def __init__(self):
+        self.period_values: list[float] = []
         self.used_helpers: set[str] = set()
         self.warnings: list[str] = []
         self.params: list[dict[str, Any]] = []
@@ -716,6 +755,7 @@ class _CodeGen:
         self.series_outputs: list[dict[str, Any]] = []
         self.body: list[str] = []
         self.base_series: set[str] = set()
+        self.warmup = 250
         self.overlay = False
         self.title: str | None = None
         self.known_vars: set[str] = set()
@@ -798,6 +838,8 @@ class _CodeGen:
             hname = self.helper(_TA_MAP[name])
             if not args:
                 raise TranspileError(f"{name} requires arguments", line)
+            for length_arg in args[1:]:
+                self._note_period(length_arg)
             return f"{hname}({', '.join(self.emit_expr(a, line) for a in args)})"
         if name == "ta.tr":
             self.helper("_tr")
@@ -808,11 +850,14 @@ class _CodeGen:
             self.helper("_atr")
             if len(args) != 1:
                 raise TranspileError("ta.atr(length) requires one argument", line)
+            self._note_period(args[0])
             return f"_atr(bars, {self.emit_expr(args[0], line)})"
         if name == "ta.macd":
             self.helper("_macd")
             if len(args) != 4:
                 raise TranspileError("ta.macd(source, fast, slow, signal) requires 4 arguments", line)
+            for length_arg in args[1:]:
+                self._note_period(length_arg)
             return f"_macd({', '.join(self.emit_expr(a, line) for a in args)})"
         if name in _MATH_MAP:
             hname, argc, _pyexpr = _MATH_MAP[name]
@@ -825,6 +870,14 @@ class _CodeGen:
         if name.startswith(("request.", "strategy.", "label.", "table.", "box.", "array.", "matrix.")):
             raise TranspileError(f"{name} is outside the v1 subset", line)
         raise TranspileError(f"unsupported function {name}", line)
+
+    def _note_period(self, node) -> None:
+        if node[0] == "num" and isinstance(node[1], (int, float)) and node[1] >= 2:
+            self.period_values.append(float(node[1]))
+        elif node[0] == "id":
+            for spec in self.params:
+                if spec["key"] == _sanitize_key(node[1], "p"):
+                    self.period_values.append(float(spec["default"]))
 
     def emit_input(self, node, line: int) -> str:
         _, name, args, named = node
@@ -858,10 +911,17 @@ class _CodeGen:
                 spec["max"] = named["maxval"][1]
             if "step" in named and named["step"][0] == "num":
                 spec["step"] = named["step"][1]
+            if var_key.lower() in _RESERVED_PARAM_KEYS:
+                raise TranspileError(
+                    f"变量名 {var_key!r} 是保留字（instrumentId/interval/limit），请改名", line
+                )
             if len(self.params) >= MAX_PARAMS:
                 raise TranspileError(f"too many inputs (max {MAX_PARAMS})", line)
+            if var_key in self.param_keys:
+                raise TranspileError(f"duplicate input variable {var_key!r}", line)
             self.params.append(spec)
             self.param_keys.add(var_key)
+            self.period_values.append(float(spec["default"]))
             cast = "int" if ptype == "int" else "float"
             return f'{cast}(ctx["params"]["{var_key}"])'
         raise TranspileError(f"unsupported input {name}", line)
@@ -877,9 +937,9 @@ def _fmt_value(v: Any) -> str:
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, str):
-        return '"' + v + '"'
-    if isinstance(v, float) and v.is_integer():
-        return str(int(v))
+        return repr(v)
+    if isinstance(v, float):
+        return repr(v)
     return str(v)
 
 
@@ -906,6 +966,16 @@ def transpile(source: str, dialect: str = "AUTO") -> dict[str, Any]:
         return _transpile(source, dialect)
     except TranspileError as ex:
         return {"status": "FAILED", "error": str(ex), "warnings": [], "sourceText": None, "meta": None}
+    except RecursionError:
+        return {"status": "FAILED", "error": "source too deeply nested", "warnings": [], "sourceText": None, "meta": None}
+    except Exception as ex:  # noqa: BLE001 — 转译器内部缺陷不得击穿通道
+        return {
+            "status": "FAILED",
+            "error": f"transpiler internal error: {ex.__class__.__name__}",
+            "warnings": [],
+            "sourceText": None,
+            "meta": None,
+        }
 
 
 def detect_dialect(source: str) -> str:
@@ -938,6 +1008,7 @@ def _transpile(source: str, dialect: str) -> dict[str, Any]:
     if not gen.series_outputs:
         raise TranspileError("no plot() outputs found — an indicator needs at least one plot")
 
+    gen.warmup = int(min(5000, max(250, (max(gen.period_values) * 3) if gen.period_values else 250)))
     generated = _assemble(gen)
 
     validation = validate_source(generated)
@@ -952,7 +1023,7 @@ def _transpile(source: str, dialect: str) -> dict[str, Any]:
         "warnings": gen.warnings,
         "meta": {
             "overlay": gen.overlay,
-            "warmup": 250,
+            "warmup": gen.warmup,
             "params": gen.params,
             "series": gen.series_outputs,
         },
@@ -999,12 +1070,26 @@ def _emit_statement(gen: _CodeGen, lineno: int, tokens: list[tuple[str, str]]) -
         return
 
     parser = _Parser(tokens, lineno)
-    is_var = False
-    if first_kind == "id" and first_val in ("var", "varip") and rest and rest[0][0] == "id":
-        is_var = True
+    if (
+        first_kind == "id"
+        and first_val in ("var", "varip")
+        and tokens[1:2]
+        and tokens[1][0] == "id"
+    ):
         parser.next()
-        if is_var:
-            gen.warn("var/varip 按普通赋值处理（无跨 bar 状态）", lineno)
+        # 可选类型注解：var float x = …
+        peek = parser.peek()
+        nxt = tokens[parser.pos + 1 : parser.pos + 2]
+        if (
+            peek
+            and peek[0] == "id"
+            and peek[1]
+            in ("float", "int", "bool", "string", "color", "line", "label", "box", "table", "array", "matrix")
+            and nxt
+            and nxt[0][0] == "id"
+        ):
+            parser.next()
+        gen.warn("var/varip 按普通赋值处理（无跨 bar 状态）", lineno)
 
     kind, val = parser.next()
     if kind != "id" or "." in val:
@@ -1064,6 +1149,8 @@ def _emit_call_statement(
         if "title" in named and named["title"][0] == "str":
             title = named["title"][1]
         color = None
+        if len(args) > 2 and args[2][0] not in ("num",):
+            gen.warn("plot 第 3 个位置参数（color）请改用 color= 命名参数", lineno)
         color_node = named.get("color")
         if color_node is not None:
             color = _color_of(color_node, gen, lineno)
@@ -1084,7 +1171,7 @@ def _emit_call_statement(
             key += "_2"
         gen.plot_count += 1
         gen.helper("_as_list")
-        gen.body.append(f"    u_plot{gen.plot_count} = _as_list({gen.emit_expr(args[0], lineno)}, len(bars))")
+        gen.body.append(f"    u_tp{gen.plot_count} = _as_list({gen.emit_expr(args[0], lineno)}, len(bars))")
         entry: dict[str, Any] = {"key": key, "type": style}
         if color:
             entry["color"] = color
@@ -1108,7 +1195,7 @@ def _emit_call_statement(
             key += "_2"
         gen.plot_count += 1
         gen.body.append(
-            f"    u_plot{gen.plot_count} = [{gen.emit_expr(args[0], lineno)}] * len(bars)"
+            f"    u_tp{gen.plot_count} = [{gen.emit_expr(args[0], lineno)}] * len(bars)"
         )
         gen.series_outputs.append({"key": key, "type": "line"})
         return
@@ -1152,10 +1239,11 @@ def _assemble(gen: _CodeGen) -> str:
             base_lines.append(f"    {name} = {series_exprs[name]}")
 
     out_lines = []
-    out_lines.append(f'"""{gen.title or "Transpiled Pine Script v5 indicator"} — 由 Pine v5 转译生成（可继续手工修改）。"""')
+    safe_title = re.sub(r"[\\\"\n\r]", " ", gen.title or "Transpiled Pine Script v5 indicator").strip()
+    out_lines.append(f'"""{safe_title} — 由 Pine v5 转译生成（可继续手工修改）。"""')
     out_lines.append("META = {")
     out_lines.append(f'    "overlay": {str(gen.overlay).lower().capitalize()},')
-    out_lines.append('    "warmup": 250,')
+    out_lines.append(f'    "warmup": {gen.warmup},')
     out_lines.append('    "params": [')
     out_lines.append(params_json or "")
     out_lines.append("    ],")
@@ -1185,7 +1273,7 @@ def _assemble(gen: _CodeGen) -> str:
     out_lines.append("    for i, b in enumerate(bars):")
     out_lines.append("        values = {}")
     for idx, spec in enumerate(gen.series_outputs, start=1):
-        out_lines.append(f"        v = u_plot{idx}[i]")
+        out_lines.append(f"        v = u_tp{idx}[i]")
         out_lines.append("        if v is not None:")
         out_lines.append(f'            values["{spec["key"]}"] = float(v) if isinstance(v, bool) else v')
     out_lines.append("        if values:")

@@ -53,7 +53,7 @@ class IndicatorValidateRequest(BaseModel):
 
 
 class IndicatorTranspileRequest(BaseModel):
-    sourceText: str
+    sourceText: str = Field(max_length=262144)
     dialect: str = Field(default="AUTO")
     contractVersion: str = Field(default="1")
 

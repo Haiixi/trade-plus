@@ -79,8 +79,10 @@ export function IndicatorsPage() {
   const [importSource, setImportSource] = useState('');
   const [importName, setImportName] = useState('');
   const [importWarnings, setImportWarnings] = useState<string[]>([]);
+  const [importError, setImportError] = useState<string | null>(null);
   const [transpiling, setTranspiling] = useState(false);
   const importRef = useRef<HTMLElement | null>(null);
+  const transpileSeq = useRef(0);
 
   const reload = useCallback(async () => {
     try {
@@ -104,6 +106,7 @@ export function IndicatorsPage() {
   }, [reload]);
 
   function openCreate() {
+    setImportOpen(false);
     setValidateResult(null);
     setOverlayChoice(false);
     setCopyPanel(null);
@@ -129,6 +132,7 @@ export function IndicatorsPage() {
   }
 
   function openCopyBuiltin(item: BuiltinIndicator) {
+    setImportOpen(false);
     setEditor(null);
     setValidateResult(null);
     setCopyPanel({ kind: 'builtin', item });
@@ -139,6 +143,7 @@ export function IndicatorsPage() {
   }
 
   function openCopyCustom(item: CustomIndicator) {
+    setImportOpen(false);
     setEditor(null);
     setValidateResult(null);
     setCopyPanel({ kind: 'custom', item });
@@ -221,26 +226,30 @@ export function IndicatorsPage() {
   }, [importOpen]);
 
   function openImport() {
+    if (transpiling) return;
     setEditor(null);
     setCopyPanel(null);
     setValidateResult(null);
     setImportSource('');
     setImportName('');
     setImportWarnings([]);
+    setImportError(null);
     setImportOpen(true);
   }
 
   async function onTranspile() {
-    if (!importSource.trim()) return;
+    if (!importSource.trim() || transpiling) return;
+    const seq = ++transpileSeq.current;
     setTranspiling(true);
-    setError(null);
+    setImportError(null);
     setImportWarnings([]);
     try {
       const result = await transpileIndicator(importDialect, importSource);
+      if (seq !== transpileSeq.current) return; // 用户已取消/重开，丢弃陈旧结果
       if (result.status === 'OK' && result.sourceText) {
         setImportWarnings(result.warnings ?? []);
         setImportOpen(false);
-        setOverlayChoice(false);
+        setOverlayChoice(/['"]overlay['"]\s*:\s*True/.test(result.sourceText));
         setEditor({
           mode: 'create',
           name: importName.trim() || '转译指标',
@@ -253,13 +262,14 @@ export function IndicatorsPage() {
             : '✓ 转译完成，请检查后保存',
         );
       } else {
-        setError(`转译失败：${result.error ?? '未知错误'}`);
+        setImportError(`转译失败：${result.error ?? '未知错误'}`);
       }
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
-      else setError('转译请求失败');
+      if (seq !== transpileSeq.current) return;
+      if (err instanceof ApiError) setImportError(`${err.code}: ${err.message}`);
+      else setImportError('转译请求失败');
     } finally {
-      setTranspiling(false);
+      if (seq === transpileSeq.current) setTranspiling(false);
     }
   }
 
@@ -413,28 +423,50 @@ export function IndicatorsPage() {
                 >
                   {transpiling ? '转译中…' : '转译'}
                 </button>
-                <button className="btn btn-ghost" type="button" onClick={() => setImportOpen(false)}>
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  disabled={transpiling}
+                  onClick={() => setImportOpen(false)}
+                >
                   取消
                 </button>
               </div>
             </div>
             <p className="small muted" style={{ marginTop: 6, marginBottom: 6 }}>
-              粘贴 Pine Script v5 指标源码（支持 input.* 参数、ta.*/math.* 函数、plot 输出；不支持
-              if/for/var 状态、request.security、strategy）。转译结果会进入编辑器预览，确认后保存。
+              粘贴 Pine Script v5 指标源码（支持 input.* 参数、ta.*/math.* 函数、plot 输出；if/for/while
+              块、request.security、strategy 不支持；var 状态会降级处理并在结果中提示）。Ctrl+Enter
+              触发转译；转译结果进入编辑器预览，确认后保存。
             </p>
             <textarea
               className="textarea mono"
-              style={{ width: '100%', minHeight: 200, fontFamily: 'var(--mono, monospace)' }}
+              style={{ width: '100%', minHeight: 200 }}
               placeholder={'//@version=5\nindicator("My Indicator", overlay=false)\n...'}
               value={importSource}
+              autoFocus
               onChange={(e) => setImportSource(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !transpiling) {
+                  e.preventDefault();
+                  void onTranspile();
+                }
+              }}
             />
+            {importError ? <p className="field-error" style={{ marginTop: 8 }}>{importError}</p> : null}
           </section>
         ) : null}
 
         {importWarnings.length > 0 ? (
           <div className="panel panel-flat" style={{ marginTop: 8, padding: 12 }}>
             <strong className="small">转译降级提示</strong>
+            <button
+              className="btn btn-sm btn-ghost"
+              type="button"
+              style={{ marginLeft: 8 }}
+              onClick={() => setImportWarnings([])}
+            >
+              知道了
+            </button>
             <ul className="small muted" style={{ margin: '6px 0 0', paddingLeft: 18 }}>
               {importWarnings.map((w, i) => (
                 <li key={i}>{w}</li>

@@ -241,3 +241,103 @@ plot(total / 4.0, "Avg")
 """
     result = transpile(script)
     assert result["status"] == "OK", result["error"]
+
+
+# ---------------------------------------------------------------------------
+# Review regressions (round 63032d6)
+
+
+def test_var_statement_friendly_error_not_crash() -> None:
+    # P0 回归：var 语句曾触发未定义变量 NameError 击穿通道
+    script = '//@version=5\nindicator("V")\nvar float x = 1.0\nplot(close + x, "P")'
+    result = transpile(script)
+    assert result["status"] == "OK"  # var 降级为普通赋值 + 警告
+    assert any("var" in w for w in result["warnings"])
+
+
+def test_deep_parens_returns_failed_not_crash() -> None:
+    script = "//@version=5\nindicator(\"D\")\nplot(" + "(" * 3000 + "close" + ")" * 3000 + ', "P")'
+    result = transpile(script)
+    assert result["status"] == "FAILED"
+    assert "nested" in result["error"] or "internal" in result["error"]
+
+
+def test_crossover_with_scalar_threshold() -> None:
+    # P1 回归：_ref 标量分支
+    script = """//@version=5
+indicator("X")
+k = input.int(100)
+plot(ta.crossover(close, k) ? 1 : 0, "Up", style=plot.style_histogram)
+"""
+    result = transpile(script)
+    assert result["status"] == "OK", result["error"]
+    points = compute_series(result["sourceText"], _bars(30), {"k": 100}, 5, {"up"})
+    assert len(points) == 5
+
+
+def test_pure_scalar_ternary() -> None:
+    # P1 回归：_where 标量分支
+    script = """//@version=5
+indicator("S")
+f = input.float(1.5)
+m = f > 2 ? 2 : f
+plot(close * m, "P")
+"""
+    result = transpile(script)
+    assert result["status"] == "OK", result["error"]
+
+
+def test_warmup_estimated_from_periods() -> None:
+    script = """//@version=5
+indicator("W")
+n = input.int(500, minval=2)
+plot(ta.sma(close, n), "S")
+"""
+    result = transpile(script)
+    assert result["status"] == "OK", result["error"]
+    assert result["meta"]["warmup"] == 1500  # 500*3
+    assert '"warmup": 1500' in result["sourceText"]
+
+
+def test_math_round_half_away_from_zero() -> None:
+    script = """//@version=5
+indicator("R")
+plot(math.round(close), "R")
+"""
+    result = transpile(script)
+    assert result["status"] == "OK", result["error"]
+    bars = [
+        {
+            "openTime": f"t{i}", "open": "1", "high": "2", "low": "0.5",
+            "close": str(v), "volume": "1",
+        }
+        for i, v in enumerate([2.5, 3.5, -2.5, 0.5, 1.4])
+    ]
+    points = compute_series(result["sourceText"], bars, {}, None, {"r"})
+    values = [float(p["values"]["r"]) for p in points]
+    assert values == [3.0, 4.0, -3.0, 1.0, 1.0]
+
+
+def test_duplicate_input_variable_rejected() -> None:
+    script = '//@version=5\nindicator("D")\nx = input.int(1)\nx = input.int(2)\nplot(close, "P")'
+    result = transpile(script)
+    assert result["status"] == "FAILED"
+    assert "duplicate input" in result["error"]
+
+
+def test_reserved_param_name_friendly_error() -> None:
+    script = '//@version=5\nindicator("L")\nlimit = input.int(5)\nplot(ta.sma(close, limit), "S")'
+    result = transpile(script)
+    assert result["status"] == "FAILED"
+    assert "保留字" in result["error"]
+
+
+def test_generated_plot_vars_do_not_collide_with_user_vars() -> None:
+    script = """//@version=5
+indicator("C")
+plot1 = ta.sma(close, 3)
+plot(plot1, "S")
+"""
+    result = transpile(script)
+    assert result["status"] == "OK", result["error"]
+    assert "u_tp1" in result["sourceText"]
