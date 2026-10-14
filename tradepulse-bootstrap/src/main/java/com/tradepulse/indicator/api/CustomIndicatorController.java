@@ -24,6 +24,7 @@ import com.tradepulse.indicator.dto.response.CustomIndicatorResponse;
 import com.tradepulse.indicator.dto.response.CustomIndicatorSeriesResponse;
 import com.tradepulse.indicator.service.CustomIndicatorService;
 import com.tradepulse.indicator.support.BuiltinIndicatorCatalog;
+import com.tradepulse.indicator.support.BuiltinIndicatorTemplates;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -42,6 +43,47 @@ public class CustomIndicatorController {
     @GetMapping("/builtins")
     public ResponseEntity<List<BuiltinIndicatorCatalog.BuiltinIndicator>> builtins() {
         return ResponseEntity.ok(builtinCatalog.list());
+    }
+
+    /**
+     * 基础指标复制模板：按参数覆盖值渲染参数化 Python 源码（用于「复制为自定义指标」）。
+     * query 参数名即模板参数名（如 fast/mid/slow、period/mult），缺省用默认值。
+     */
+    @GetMapping("/builtins/{key}/template")
+    public ResponseEntity<Map<String, Object>> cloneTemplate(
+            @PathVariable String key, @RequestParam Map<String, String> queryParams) {
+        if (!BuiltinIndicatorTemplates.supports(key)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST,
+                    "unknown builtin key: " + key);
+        }
+        Map<String, Double> overrides = new java.util.LinkedHashMap<>();
+        for (BuiltinIndicatorTemplates.ParamDef def : BuiltinIndicatorTemplates.paramDefs(key)) {
+            String raw = queryParams.get(def.key());
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            try {
+                double value = Double.parseDouble(raw.trim());
+                if (!Double.isFinite(value) || value < def.min() || value > def.max()) {
+                    throw new NumberFormatException("out of range");
+                }
+                if ("int".equals(def.type()) && value != Math.floor(value)) {
+                    throw new NumberFormatException("not an integer");
+                }
+                overrides.put(def.key(), value);
+            } catch (NumberFormatException ex) {
+                throw new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.BAD_REQUEST,
+                        "invalid template param " + def.key() + "=" + raw);
+            }
+        }
+        Map<String, Object> response = new java.util.LinkedHashMap<>();
+        response.put("key", key);
+        response.put("suggestedName", key + " 副本");
+        response.put("sourceText", BuiltinIndicatorTemplates.render(key, overrides));
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping

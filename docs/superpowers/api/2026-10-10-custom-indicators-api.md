@@ -26,7 +26,8 @@ Base：`/api/v1/custom-indicators`（全部需 Bearer JWT；实体仅属主可�
 
 | 方法 路径 | 说明 | 请求体 | 成功 | 错误 |
 | --- | --- | --- | --- | --- |
-| GET `/builtins` | **基础指标目录**（只读）：6 个内置指标，含 `type:"BASIC"`、`overlay`（主/副图）、参数与序列描述 | — | 200 `[{key,label,type,overlay,params,series}]` | — |
+| GET `/builtins` | **基础指标目录**（只读）：6 个内置指标，含 `type:"BASIC"`、`overlay`（主/副图）、参数展示、**`paramSpecs`（复制表单可编辑参数）**与序列描述 | — | 200 `[{key,label,type,overlay,params,paramSpecs,series}]` | — |
+| GET `/builtins/{key}/template` | **复制模板**：按参数覆盖渲染参数化 Python 源码（MA/EMA: fast/mid/slow；BOLL: period/mult；MACD: fast/slow/signal；KDJ: period/smooth；RSI: period） | query：模板参数同名覆盖（缺省用默认；int 校验/越界 400） | 200 `{key, suggestedName, sourceText}` | 400 未知 key/非法参数 |
 | POST `/` | 新建（同步校验+试跑；失败仍持久化为 ERROR） | `{name≤128, description≤512?, sourceText≤256KB}` | 201 实体 | 400 缺 name/超长 |
 | GET `/` | 我的指标列表 | — | 200 `[实体]`（裸数组） | — |
 | GET `/{publicId}` | 详情 | — | 200 实体 | 404（含跨用户，不泄露存在性）/ 400 非法 UUID |

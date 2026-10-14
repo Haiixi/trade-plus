@@ -22,12 +22,16 @@ public class BuiltinIndicatorCatalog {
 
     public record SeriesSpec(String key, String type, String color) {}
 
+    /** 复制表单可编辑的数值参数（与模板 paramDefs 一一对应）。 */
+    public record EditableParam(String key, String type, double def, double min, double max) {}
+
     public record BuiltinIndicator(
             String key,
             String label,
             String type,
             boolean overlay,
             List<ParamSpec> params,
+            List<EditableParam> paramSpecs,
             List<SeriesSpec> series) {}
 
     private static final List<BuiltinIndicator> CATALOG = List.of(
@@ -84,6 +88,10 @@ public class BuiltinIndicatorCatalog {
             boolean overlay,
             List<ParamSpec> params,
             List<SeriesSpec> series) {
-        return new BuiltinIndicator(key, label, TYPE_BASIC, overlay, params, series);
+        List<EditableParam> specs =
+                BuiltinIndicatorTemplates.paramDefs(key).stream()
+                        .map(d -> new EditableParam(d.key(), d.type(), d.def(), d.min(), d.max()))
+                        .toList();
+        return new BuiltinIndicator(key, label, TYPE_BASIC, overlay, params, specs, series);
     }
 }

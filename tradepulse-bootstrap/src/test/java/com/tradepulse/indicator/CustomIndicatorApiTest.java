@@ -10,6 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -255,6 +257,95 @@ class CustomIndicatorApiTest {
     void builtins_withoutToken_returns401() throws Exception {
         mockMvc.perform(get("/api/v1/custom-indicators/builtins"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void cloneTemplate_allSixBuiltins_renderAndCreateAsActive() throws Exception {
+        String token = loginAccessToken();
+        List<String> created = new java.util.ArrayList<>();
+        for (String key : List.of("MA", "EMA", "BOLL", "MACD", "KDJ", "RSI")) {
+            String source = fetchTemplateSource(token, key, Map.of());
+            created.add(createIndicator(token, key + " 副本", source));
+        }
+        for (String publicId : created) {
+            cleanupIndicator(token, publicId);
+        }
+        // 目录应带可编辑参数规格（复制表单用）
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/builtins")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].paramSpecs.length()").value(3))
+                .andExpect(jsonPath("$[0].paramSpecs[0].key").value("fast"))
+                .andExpect(jsonPath("$[5].paramSpecs.length()").value(1));
+    }
+
+    @Test
+    void cloneTemplate_paramOverrides_andValidation() throws Exception {
+        String token = loginAccessToken();
+
+        // 参数覆盖渲染 + 创建成功 + defaults 反映覆盖值
+        String source = fetchTemplateSource(token, "MACD", Map.of("fast", "5", "signal", "7"));
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/custom-indicators")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"name\":\"MACD副本\",\"sourceText\":"
+                                                + jsonString(source) + "}"))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.status").value("ACTIVE"))
+                        .andExpect(jsonPath("$.params.length()").value(3))
+                        .andReturn();
+        // fast=5、signal=7、slow 默认 26（字段序 key→type→default）
+        String body = result.getResponse().getContentAsString();
+        assertThat(body).contains("\"key\":\"fast\",\"type\":\"int\",\"default\":5");
+        assertThat(body).contains("\"key\":\"slow\",\"type\":\"int\",\"default\":26");
+        assertThat(body).contains("\"key\":\"signal\",\"type\":\"int\",\"default\":7");
+        cleanupIndicator(token, jsonField(result, "publicId"));
+
+        // 越界 → 400
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/builtins/RSI/template")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .param("period", "999"))
+                .andExpect(status().isBadRequest());
+
+        // int 传小数 → 400
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/builtins/RSI/template")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .param("period", "14.5"))
+                .andExpect(status().isBadRequest());
+
+        // 未知 key → 400
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/builtins/NOPE/template")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isBadRequest());
+    }
+
+    private String fetchTemplateSource(String token, String key, Map<String, String> params)
+            throws Exception {
+        StringBuilder url = new StringBuilder("/api/v1/custom-indicators/builtins/" + key + "/template");
+        if (!params.isEmpty()) {
+            url.append('?');
+            url.append(params.entrySet().stream()
+                    .map(e -> e.getKey() + "=" + e.getValue())
+                    .collect(java.util.stream.Collectors.joining("&")));
+        }
+        MvcResult result =
+                mockMvc.perform(
+                                get(url.toString())
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        // sourceText 含大量转义引号，需正规 JSON 解析（朴素 indexOf 会截断）
+        return tools.jackson.databind.json.JsonMapper.builder()
+                .build()
+                .readTree(result.getResponse().getContentAsString())
+                .path("sourceText")
+                .asString();
     }
 
     // ------------------------------------------------------------------

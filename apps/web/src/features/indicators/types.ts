@@ -20,7 +20,23 @@ export type BuiltinIndicator = {
   type: 'BASIC';
   overlay: boolean;
   params: { name: string; value: string }[];
+  /** 复制表单可编辑的数值参数（与后端模板 paramDefs 一一对应）。 */
+  paramSpecs: BuiltinEditableParam[];
   series: CustomIndicatorSeriesSpec[];
+};
+
+export type BuiltinEditableParam = {
+  key: string;
+  type: 'int' | 'float';
+  def: number;
+  min: number;
+  max: number;
+};
+
+export type BuiltinTemplateResponse = {
+  key: string;
+  suggestedName: string;
+  sourceText: string;
 };
 
 export type CustomIndicator = {

@@ -6,6 +6,7 @@ import {
   createCustomIndicator,
   deleteCustomIndicator,
   fetchBuiltinIndicators,
+  fetchBuiltinTemplate,
   fetchCustomIndicators,
   updateCustomIndicator,
   validateCustomIndicator,
@@ -24,12 +25,34 @@ type EditorState = {
   sourceText: string;
 };
 
+type CopyPanel =
+  | { kind: 'builtin'; item: BuiltinIndicator }
+  | { kind: 'custom'; item: CustomIndicator };
+
 /** 把源码 META 的 overlay 行改写为所选值（兼容单/双引号；手改源码后以 META 为准）。 */
 function applyOverlayToSource(source: string, overlay: boolean): string {
   if (/['"]overlay['"]\s*:\s*(True|False)/.test(source)) {
     return source.replace(/['"]overlay['"]\s*:\s*(True|False)/, `"overlay": ${overlay}`);
   }
   return source;
+}
+
+/** 复制自定义指标时，把 META params 里的 default 改写为新值（模板形态 key→…→default；不匹配则保持原值）。 */
+function rewriteParamDefaults(
+  source: string,
+  params: { key: string }[],
+  overrides: Record<string, string>,
+): string {
+  let out = source;
+  for (const p of params) {
+    const v = overrides[p.key];
+    if (v === undefined || v === '' || !Number.isFinite(Number(v))) continue;
+    const re = new RegExp(
+      `("key"\\s*:\\s*"${p.key}"[^}]*?"default"\\s*:\\s*)([-+0-9.eE]+)`,
+    );
+    if (re.test(out)) out = out.replace(re, `$1${v}`);
+  }
+  return out;
 }
 
 export function IndicatorsPage() {
@@ -44,6 +67,11 @@ export function IndicatorsPage() {
   const [validating, setValidating] = useState(false);
   const [validateResult, setValidateResult] = useState<string | null>(null);
   const editorRef = useRef<HTMLElement | null>(null);
+  const [copyPanel, setCopyPanel] = useState<CopyPanel | null>(null);
+  const [copyName, setCopyName] = useState('');
+  const [copyParams, setCopyParams] = useState<Record<string, string>>({});
+  const [copying, setCopying] = useState(false);
+  const copyRef = useRef<HTMLElement | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -69,6 +97,7 @@ export function IndicatorsPage() {
   function openCreate() {
     setValidateResult(null);
     setOverlayChoice(false);
+    setCopyPanel(null);
     setEditor({
       mode: 'create',
       name: '',
@@ -80,6 +109,7 @@ export function IndicatorsPage() {
   function openEdit(item: CustomIndicator) {
     setValidateResult(null);
     setOverlayChoice(item.overlay);
+    setCopyPanel(null);
     setEditor({
       mode: 'edit',
       publicId: item.publicId,
@@ -89,12 +119,91 @@ export function IndicatorsPage() {
     });
   }
 
+  function openCopyBuiltin(item: BuiltinIndicator) {
+    setEditor(null);
+    setValidateResult(null);
+    setCopyPanel({ kind: 'builtin', item });
+    setCopyName(`${item.label} 副本`);
+    setCopyParams(
+      Object.fromEntries(item.paramSpecs.map((s) => [s.key, String(s.def)])),
+    );
+  }
+
+  function openCopyCustom(item: CustomIndicator) {
+    setEditor(null);
+    setValidateResult(null);
+    setCopyPanel({ kind: 'custom', item });
+    setCopyName(`${item.name} 副本`);
+    setCopyParams(
+      Object.fromEntries(item.params.map((p) => [p.key, String(p.default)])),
+    );
+  }
+
+  const copyParamSpecs =
+    copyPanel?.kind === 'builtin'
+      ? copyPanel.item.paramSpecs
+      : copyPanel?.kind === 'custom'
+        ? copyPanel.item.params.map((p) => ({
+            key: p.key,
+            type: p.type,
+            def: p.default,
+            min: p.min ?? -1e9,
+            max: p.max ?? 1e9,
+          }))
+        : [];
+
+  async function onCopyConfirm() {
+    if (!copyPanel) return;
+    setCopying(true);
+    setError(null);
+    try {
+      let sourceText: string;
+      let fromName: string;
+      if (copyPanel.kind === 'builtin') {
+        const template = await fetchBuiltinTemplate(copyPanel.item.key, copyParams);
+        sourceText = template.sourceText;
+        fromName = copyPanel.item.label;
+      } else {
+        sourceText = rewriteParamDefaults(
+          copyPanel.item.sourceText,
+          copyPanel.item.params,
+          copyParams,
+        );
+        fromName = copyPanel.item.name;
+      }
+      const created = await createCustomIndicator({
+        name: copyName.trim() || `${fromName} 副本`,
+        description: `复制自 ${fromName}`,
+        sourceText,
+      });
+      setCopyPanel(null);
+      await reload();
+      openEdit(created);
+      setValidateResult(
+        created.status === 'ACTIVE'
+          ? `✓ 已复制为「${created.name}」（${created.overlay ? '主图' : '副图'}），可继续编辑`
+          : `已复制，但校验未通过：${created.lastError ?? ''}`,
+      );
+    } catch (err) {
+      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      else setError('复制失败');
+    } finally {
+      setCopying(false);
+    }
+  }
+
   // 编辑器渲染在列表上方；打开时滚动定位，避免「点了没反应」的错觉
   useEffect(() => {
     if (editor && editorRef.current) {
       editorRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }, [editor?.mode, editor?.publicId]);
+
+  useEffect(() => {
+    if (copyPanel && copyRef.current) {
+      copyRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [copyPanel]);
 
   function onOverlayChoiceChange(overlay: boolean) {
     setOverlayChoice(overlay);
@@ -204,6 +313,62 @@ export function IndicatorsPage() {
 
         {error ? <p className="field-error">{error}</p> : null}
         {loading ? <p className="muted small">加载中…</p> : null}
+
+        {copyPanel ? (
+          <section className="panel panel-flat" ref={copyRef} style={{ marginTop: 16, padding: 16 }}>
+            <div className="toolbar">
+              <div className="toolbar-group">
+                <span className="muted small">复制为自定义指标</span>
+                <input
+                  className="input"
+                  style={{ width: 220 }}
+                  autoFocus
+                  value={copyName}
+                  onChange={(e) => setCopyName(e.target.value)}
+                />
+                {copyParamSpecs.map((spec) => (
+                  <label key={spec.key} className="picker-option" style={{ minHeight: 0 }}>
+                    <span className="mono small">{spec.key}</span>
+                    <input
+                      className="input mono"
+                      style={{ width: 84 }}
+                      type="number"
+                      value={copyParams[spec.key] ?? String(spec.def)}
+                      min={spec.min}
+                      max={spec.max}
+                      step={spec.type === 'int' ? 1 : 'any'}
+                      onChange={(e) =>
+                        setCopyParams((prev) => ({ ...prev, [spec.key]: e.target.value }))
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="toolbar-group">
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  disabled={copying || !copyName.trim()}
+                  onClick={() => void onCopyConfirm()}
+                >
+                  {copying ? '复制中…' : '创建副本'}
+                </button>
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  onClick={() => setCopyPanel(null)}
+                >
+                  取消
+                </button>
+              </div>
+            </div>
+            <p className="small muted" style={{ marginTop: 6, marginBottom: 0 }}>
+              {copyPanel.kind === 'builtin'
+                ? '基础指标副本是参数化 Python 源码，创建后可像任何自定义指标一样修改算法与参数。'
+                : '副本继承源码；上面修改的是各参数的默认值（写入源码 META）。'}
+            </p>
+          </section>
+        ) : null}
 
         {editor ? (
           <section className="panel panel-flat" ref={editorRef} style={{ marginTop: 16, padding: 16 }}>
@@ -319,7 +484,16 @@ export function IndicatorsPage() {
                     序列 {item.series.map((s) => s.key).join(' / ')}
                   </div>
                 </span>
-                <span className="small muted row-note">K 线页选择器直接可用</span>
+                <span className="toolbar-group">
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    onClick={() => openCopyBuiltin(item)}
+                  >
+                    复制
+                  </button>
+                  <span className="small muted row-note">改参数生成自定义副本</span>
+                </span>
               </div>
             ))}
           </div>
@@ -368,6 +542,13 @@ export function IndicatorsPage() {
                   ) : null}
                 </span>
                 <span className="toolbar-group">
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    onClick={() => openCopyCustom(item)}
+                  >
+                    复制
+                  </button>
                   <button className="btn btn-sm" type="button" onClick={() => openEdit(item)}>
                     编辑
                   </button>
