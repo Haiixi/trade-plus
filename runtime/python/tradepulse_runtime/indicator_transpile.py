@@ -1,0 +1,1194 @@
+"""Transpile a Pine Script v5 indicator subset into custom-indicator Python source.
+
+Design: docs/superpowers/specs/2026-10-14-indicator-transpile-design.md
+
+Pipeline: line-oriented tokenizer (with continuation) → statement/expression parser →
+lowering (inputs / ta.* / math.* / elementwise semantics) → codegen (helpers emitted
+on demand, no imports — must run inside the restricted indicator sandbox).
+
+The generated source is verified with :func:`validate_source` (includes the synthetic
+dry-run) before being reported as OK.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from tradepulse_runtime.indicator_compute import (
+    MAX_SOURCE_BYTES,
+    validate_source,
+)
+
+MAX_PARAMS = 8
+MAX_PLOTS = 6
+
+
+class TranspileError(Exception):
+    def __init__(self, message: str, line: int | None = None):
+        super().__init__(f"line {line}: {message}" if line else message)
+
+
+# ---------------------------------------------------------------------------
+# Tokenizer
+
+_TOKEN_RE = re.compile(
+    r"""
+      (?P<num>\d+\.\d+(?:[eE][+-]?\d+)?|\.\d+|\d+(?:[eE][+-]?\d+)?)
+    | (?P<id>[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)
+    | (?P<str>"[^"\n]*")
+    | (?P<op>==|!=|<=|>=|:=|=>|[-+*/%<>=?:(),\[\]])
+    | (?P<ws>[ \t]+)
+    """,
+    re.X,
+)
+
+_CONTINUATION_OPS = frozenset({"+", "-", "*", "/", "%", "?", ",", ":"})
+
+
+def _strip_comment_scan(line: str) -> str:
+    in_str = False
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if ch == '"':
+            in_str = not in_str
+        elif not in_str and ch == "/" and line.startswith("//", i):
+            return line[:i]
+        i += 1
+    return line
+
+
+def _tokenize_line(line: str, lineno: int) -> list[tuple[str, str]]:
+    tokens: list[tuple[str, str]] = []
+    pos = 0
+    while pos < len(line):
+        m = _TOKEN_RE.match(line, pos)
+        if not m:
+            raise TranspileError(f"unexpected character {line[pos]!r}", lineno)
+        pos = m.end()
+        kind = m.lastgroup
+        if kind == "ws":
+            continue
+        tokens.append((kind, m.group()))
+    return tokens
+
+
+def _statements(source: str) -> list[tuple[int, list[tuple[str, str]]]]:
+    """按逻辑行聚合（括号未闭合或尾随运算符则续行）。"""
+    raw = source.splitlines()
+    stmts: list[tuple[int, list[tuple[str, str]]]] = []
+    buf: list[tuple[str, str]] = []
+    buf_line = 1
+    for idx, raw_line in enumerate(raw, start=1):
+        line = _strip_comment_scan(raw_line).rstrip()
+        if not line.strip():
+            continue
+        tokens = _tokenize_line(line, idx)
+        indented = line[:1] in (" ", "\t")
+        if not buf:
+            buf_line = idx
+            if indented:
+                first = tokens[0][1] if tokens else ""
+                if first in {"if", "for", "while", "switch", "else"}:
+                    raise TranspileError(
+                        f"statement blocks ({first}) are outside the v1 subset", idx
+                    )
+                raise TranspileError(
+                    "unexpected indented line (blocks are outside the v1 subset)", idx
+                )
+        # buf 非空时的缩进行是合法续行（Pine 约定），直接并入
+        buf.extend(tokens)
+        if _net_depth(buf) > 0:
+            continue
+        if buf and buf[-1][0] == "op" and buf[-1][1] in _CONTINUATION_OPS:
+            continue
+        stmts.append((buf_line, buf))
+        buf = []
+    if buf:
+        if _net_depth(buf) > 0 or (
+            buf[-1][0] == "op" and buf[-1][1] in _CONTINUATION_OPS
+        ):
+            raise TranspileError("unterminated statement", buf_line)
+        stmts.append((buf_line, buf))
+    return stmts
+
+
+def _net_depth(tokens: list[tuple[str, str]]) -> int:
+    depth = 0
+    for kind, val in tokens:
+        if kind != "op":
+            continue
+        if val in "([":
+            depth += 1
+        elif val in ")]":
+            depth -= 1
+    return depth
+
+
+# ---------------------------------------------------------------------------
+# Parser → 轻量 AST（tuple 形式）
+
+# ('num', value) ('str', value) ('id', name) ('call', name, args, named)
+# ('bin', op, l, r) ('un', op, e) ('ternary', c, a, b) ('index', base, n)
+# args: list[ast]
+
+class _Parser:
+    def __init__(self, tokens: list[tuple[str, str]], line: int):
+        self.tokens = tokens
+        self.pos = 0
+        self.line = line
+
+    def peek(self) -> tuple[str, str] | None:
+        return self.tokens[self.pos] if self.pos < len(self.tokens) else None
+
+    def next(self) -> tuple[str, str]:
+        tok = self.peek()
+        if tok is None:
+            raise TranspileError("unexpected end of statement", self.line)
+        self.pos += 1
+        return tok
+
+    def expect_op(self, op: str) -> None:
+        kind, val = self.next()
+        if kind != "op" or val != op:
+            raise TranspileError(f"expected {op!r}, got {val!r}", self.line)
+
+    def at_end(self) -> bool:
+        return self.pos >= len(self.tokens)
+
+    # expression grammar --------------------------------------------------
+    def expr(self):
+        return self.ternary()
+
+    def ternary(self):
+        cond = self.or_()
+        if self._match_op("?"):
+            a = self.ternary()
+            self.expect_op(":")
+            b = self.ternary()
+            return ("ternary", cond, a, b)
+        return cond
+
+    def _match_op(self, op: str) -> bool:
+        tok = self.peek()
+        if tok and tok[0] == "op" and tok[1] == op:
+            self.pos += 1
+            return True
+        return False
+
+    def or_(self):
+        node = self.and_()
+        while self._match_id("or"):
+            node = ("bin", "or", node, self.and_())
+        return node
+
+    def and_(self):
+        node = self.not_()
+        while self._match_id("and"):
+            node = ("bin", "and", node, self.not_())
+        return node
+
+    def _match_id(self, name: str) -> bool:
+        tok = self.peek()
+        if tok and tok[0] == "id" and tok[1] == name:
+            self.pos += 1
+            return True
+        return False
+
+    def not_(self):
+        if self._match_id("not"):
+            return ("un", "not", self.not_())
+        return self.cmp()
+
+    def cmp(self):
+        node = self.add()
+        while True:
+            tok = self.peek()
+            if tok and tok[0] == "op" and tok[1] in ("==", "!=", "<", "<=", ">", ">="):
+                self.pos += 1
+                node = ("bin", tok[1], node, self.add())
+            else:
+                return node
+
+    def add(self):
+        node = self.mul()
+        while True:
+            tok = self.peek()
+            if tok and tok[0] == "op" and tok[1] in ("+", "-"):
+                self.pos += 1
+                node = ("bin", tok[1], node, self.mul())
+            else:
+                return node
+
+    def mul(self):
+        node = self.unary()
+        while True:
+            tok = self.peek()
+            if tok and tok[0] == "op" and tok[1] in ("*", "/", "%"):
+                self.pos += 1
+                node = ("bin", tok[1], node, self.unary())
+            else:
+                return node
+
+    def unary(self):
+        if self._match_op("-"):
+            return ("un", "neg", self.unary())
+        return self.postfix()
+
+    def postfix(self):
+        node = self.primary()
+        while self._match_op("["):
+            index = self.add()
+            self.expect_op("]")
+            node = ("index", node, index)
+        return node
+
+    def primary(self):
+        kind, val = self.next()
+        if kind == "num":
+            return ("num", float(val) if ("." in val or "e" in val or "E" in val) else int(val))
+        if kind == "str":
+            return ("str", val[1:-1])
+        if kind == "id":
+            if self._match_op("("):
+                args, named = self.call_args()
+                return ("call", val, args, named)
+            return ("id", val)
+        if kind == "op" and val == "(":
+            node = self.ternary()
+            self.expect_op(")")
+            return node
+        raise TranspileError(f"unexpected token {val!r} in expression", self.line)
+
+    def call_args(self):
+        args: list[Any] = []
+        named: dict[str, Any] = {}
+        if self._match_op(")"):
+            return args, named
+        while True:
+            tok = self.peek()
+            nxt = self.tokens[self.pos + 1] if self.pos + 1 < len(self.tokens) else None
+            if (
+                tok
+                and tok[0] == "id"
+                and "." not in tok[1]
+                and nxt
+                and nxt[0] == "op"
+                and nxt[1] == "="
+            ):
+                self.pos += 2
+                named[tok[1]] = self.ternary()
+            else:
+                args.append(self.ternary())
+            if self._match_op(","):
+                continue
+            self.expect_op(")")
+            return args, named
+
+
+# ---------------------------------------------------------------------------
+# Lowering + codegen
+
+_BASE_SERIES = ("open", "high", "low", "close", "volume", "hl2", "hlc3", "ohlc4")
+
+_COLORS = {
+    "color.red": "#f23645", "color.green": "#089981", "color.blue": "#2962ff",
+    "color.orange": "#ff9800", "color.yellow": "#f7c744", "color.purple": "#9c27b0",
+    "color.white": "#e0e0e0", "color.black": "#262626", "color.gray": "#787b86",
+    "color.aqua": "#00bcd4", "color.lime": "#00e676", "color.maroon": "#8b3a3a",
+    "color.fuchsia": "#e040fb", "color.olive": "#808000", "color.teal": "#00897b",
+    "color.silver": "#bfbfbf", "color.navy": "#311b92",
+}
+
+_TA_MAP = {
+    "ta.sma": "_sma", "ta.ema": "_ema", "ta.rma": "_rma", "ta.wma": "_wma",
+    "ta.highest": "_highest", "ta.lowest": "_lowest", "ta.stdev": "_stdev",
+    "ta.dev": "_dev", "ta.change": "_change", "ta.cum": "_cum",
+    "ta.crossover": "_crossover", "ta.crossunder": "_crossunder",
+    "ta.cross": "_cross", "ta.barssince": "_barssince",
+    "ta.rsi": "_rsi", "ta.stoch": "_stoch",
+}
+
+# math.* → (helper 名, 参数个数, Python 表达式；x 为单参、vals 为多参列表)
+_MATH_MAP = {
+    "math.abs": ("_m_abs", 1, "abs(x)"),
+    "math.sqrt": ("_m_sqrt", 1, "math.sqrt(x)"),
+    "math.log": ("_m_log", 1, "math.log(x)"),
+    "math.exp": ("_m_exp", 1, "math.exp(x)"),
+    "math.round": ("_m_round", 1, "round(x)"),
+    "math.floor": ("_m_floor", 1, "math.floor(x)"),
+    "math.ceil": ("_m_ceil", 1, "math.ceil(x)"),
+    "math.sign": ("_m_sign", 1, "(x > 0) - (x < 0)"),
+    "math.pow": ("_m_pow", 2, "x ** y"),
+    "math.max": ("_m_max", None, "max(vals)"),
+    "math.min": ("_m_min", None, "min(vals)"),
+    "math.avg": ("_m_avg", None, "sum(vals) / len(vals)"),
+}
+
+_BIN_HELPERS = {
+    "+": ("_add", "x + y"), "-": ("_sub", "x - y"), "*": ("_mul", "x * y"),
+    "/": ("_div", "x / y if y != 0 else None"), "%": ("_mod", "x % y if y != 0 else None"),
+    "==": ("_eq", "x == y"), "!=": ("_ne", "x != y"),
+    "<": ("_lt", "x < y"), "<=": ("_le", "x <= y"),
+    ">": ("_gt", "x > y"), ">=": ("_ge", "x >= y"),
+    "and": ("_and", "bool(x) and bool(y)"), "or": ("_or", "bool(x) or bool(y)"),
+}
+
+_SKIP_STATEMENTS = frozenset({
+    "bgcolor", "plotshape", "plotchar", "fill", "alertcondition", "alert",
+    "barcolor", "hline", "plot", "indicator", "strategy",
+})
+
+_HELPER_SOURCES: dict[str, str] = {}
+
+
+def _helper(name: str, source: str) -> str:
+    _HELPER_SOURCES[name] = source.strip()
+    return name
+
+
+_ew2 = '''
+def _ew2(a, b, f):
+    al = isinstance(a, list)
+    bl = isinstance(b, list)
+    if al and bl:
+        return [None if (x is None or y is None) else f(x, y) for x, y in zip(a, b)]
+    if al:
+        return [None if x is None else f(x, b) for x in a]
+    if bl:
+        return [None if y is None else f(a, y) for y in b]
+    return None if (a is None or b is None) else f(a, b)
+'''
+
+for _op, (_hname, _body) in _BIN_HELPERS.items():
+    _helper(_hname, _ew2 + f"\ndef {_hname}(a, b):\n    return _ew2(a, b, lambda x, y: {_body})\n")
+_helper("_ew2", _ew2)
+
+_helper("_neg", '''
+def _neg(a):
+    if isinstance(a, list):
+        return [None if x is None else -x for x in a]
+    return None if a is None else -a
+''')
+_helper("_not", '''
+def _not(a):
+    if isinstance(a, list):
+        return [None if x is None else (not x) for x in a]
+    return None if a is None else (not a)
+''')
+_helper("_where", '''
+def _where(c, a, b):
+    al = isinstance(a, list)
+    bl = isinstance(b, list)
+    out = []
+    for i in range(len(c)):
+        ci = c[i]
+        if ci is None:
+            out.append(None)
+            continue
+        av = a[i] if al else a
+        bv = b[i] if bl else b
+        out.append(av if ci else bv)
+    return out
+''')
+_helper("_ref", '''
+def _ref(a, n):
+    n = int(n)
+    if n <= 0:
+        return list(a)
+    return [None] * n + a[:-n]
+''')
+_helper("_as_list", '''
+def _as_list(x, n):
+    return x if isinstance(x, list) else [x] * n
+''')
+_helper("_nz", '''
+def _nz(x, y=0):
+    if isinstance(x, list):
+        return [y if v is None else v for v in x]
+    return y if x is None else x
+''')
+_helper("_sma", '''
+def _sma(a, n):
+    n = int(n)
+    out = [None] * len(a)
+    total = 0.0
+    for i in range(len(a)):
+        v = a[i]
+        if v is None:
+            continue
+        total += v
+        if i >= n:
+            total -= a[i - n] if a[i - n] is not None else 0.0
+        if i + 1 >= n:
+            out[i] = total / n
+    return out
+''')
+_helper("_ema", '''
+def _ema(a, n):
+    n = int(n)
+    out = [None] * len(a)
+    if len(a) < n:
+        return out
+    total = 0.0
+    for i in range(n):
+        if a[i] is None:
+            return out
+        total += a[i]
+    prev = total / n
+    out[n - 1] = prev
+    alpha = 2.0 / (n + 1)
+    for i in range(n, len(a)):
+        if a[i] is None:
+            out[i] = None
+            continue
+        prev = prev + (a[i] - prev) * alpha
+        out[i] = prev
+    return out
+''')
+_helper("_rma", '''
+def _rma(a, n):
+    n = int(n)
+    out = [None] * len(a)
+    vals = [v for v in a if v is not None]
+    if len(a) < n or len(vals) < n:
+        return out
+    prev = sum(vals[:n]) / n
+    first_idx = 0
+    seen = 0
+    for i in range(len(a)):
+        if a[i] is not None:
+            seen += 1
+            if seen == n:
+                first_idx = i
+                break
+    out[first_idx] = prev
+    alpha = 1.0 / n
+    for i in range(first_idx + 1, len(a)):
+        if a[i] is None:
+            out[i] = None
+            continue
+        prev = prev * (1 - alpha) + a[i] * alpha
+        out[i] = prev
+    return out
+''')
+_helper("_wma", '''
+def _wma(a, n):
+    n = int(n)
+    out = [None] * len(a)
+    denom = n * (n + 1) / 2.0
+    for i in range(n - 1, len(a)):
+        window = a[i + 1 - n : i + 1]
+        if any(v is None for v in window):
+            continue
+        total = 0.0
+        for j, v in enumerate(window):
+            total += v * (j + 1)
+        out[i] = total / denom
+    return out
+''')
+_helper("_highest", '''
+def _highest(a, n):
+    n = int(n)
+    out = [None] * len(a)
+    for i in range(n - 1, len(a)):
+        window = a[i + 1 - n : i + 1]
+        if any(v is None for v in window):
+            continue
+        out[i] = max(window)
+    return out
+''')
+_helper("_lowest", '''
+def _lowest(a, n):
+    n = int(n)
+    out = [None] * len(a)
+    for i in range(n - 1, len(a)):
+        window = a[i + 1 - n : i + 1]
+        if any(v is None for v in window):
+            continue
+        out[i] = min(window)
+    return out
+''')
+_helper("_stdev", '''
+def _stdev(a, n):
+    n = int(n)
+    out = [None] * len(a)
+    for i in range(n - 1, len(a)):
+        window = a[i + 1 - n : i + 1]
+        if any(v is None for v in window):
+            continue
+        m = sum(window) / n
+        out[i] = (sum((x - m) ** 2 for x in window) / n) ** 0.5
+    return out
+''')
+_helper("_dev", '''
+def _dev(a, n):
+    n = int(n)
+    out = [None] * len(a)
+    for i in range(n - 1, len(a)):
+        window = a[i + 1 - n : i + 1]
+        if any(v is None for v in window):
+            continue
+        m = sum(window) / n
+        out[i] = sum(abs(x - m) for x in window) / n
+    return out
+''')
+_helper("_change", '''
+def _change(a):
+    return _sub(a, _ref(a, 1))
+''')
+_helper("_cum", '''
+def _cum(a):
+    out = []
+    total = 0.0
+    for v in a:
+        if v is not None:
+            total += v
+        out.append(total)
+    return out
+''')
+_helper("_tr", '''
+def _tr(bars):
+    out = []
+    for i, b in enumerate(bars):
+        h = float(b["high"])
+        l = float(b["low"])
+        if i == 0:
+            out.append(h - l)
+            continue
+        pc = float(bars[i - 1]["close"])
+        out.append(max(h - l, abs(h - pc), abs(l - pc)))
+    return out
+''')
+_helper("_atr", '''
+def _atr(bars, n):
+    return _rma(_tr(bars), n)
+''')
+_helper("_rsi", '''
+def _rsi(a, n):
+    n = int(n)
+    gains = []
+    losses = []
+    for i in range(1, len(a)):
+        if a[i] is None or a[i - 1] is None:
+            gains.append(None)
+            losses.append(None)
+            continue
+        ch = a[i] - a[i - 1]
+        gains.append(ch if ch > 0 else 0.0)
+        losses.append(-ch if ch < 0 else 0.0)
+    ag = _rma(gains, n)
+    al = _rma(losses, n)
+    out = [None] * len(a)
+    def _val(g, l):
+        if g is None or l is None:
+            return None
+        if l == 0:
+            return 100.0 if g > 0 else 50.0
+        rs = g / l
+        return 100.0 - 100.0 / (1.0 + rs)
+    for i in range(len(ag)):
+        out[i + 1] = _val(ag[i], al[i])
+    return out
+''')
+_helper("_macd", '''
+def _macd(a, fast, slow, signal):
+    fast = int(fast)
+    slow = int(slow)
+    signal = int(signal)
+    ema_fast = _ema(a, fast)
+    ema_slow = _ema(a, slow)
+    dif = [None] * len(a)
+    for i in range(len(a)):
+        if ema_slow[i] is not None:
+            dif[i] = ema_fast[i] - ema_slow[i]
+    start = slow - 1
+    dif_series = dif[start:]
+    dea_series = _ema(dif_series, signal)
+    dea = [None] * len(a)
+    hist = [None] * len(a)
+    for i in range(len(dea_series)):
+        if dea_series[i] is None:
+            continue
+        idx = start + i
+        dea[idx] = dea_series[i]
+        hist[idx] = dif[idx] - dea_series[i]
+    return dif, dea, hist
+''')
+_helper("_stoch", '''
+def _stoch(c, h, l, n):
+    n = int(n)
+    out = [None] * len(c)
+    for i in range(n - 1, len(c)):
+        window_h = h[i + 1 - n : i + 1]
+        window_l = l[i + 1 - n : i + 1]
+        if any(v is None for v in window_h + window_l) or c[i] is None:
+            continue
+        hh = max(window_h)
+        ll = min(window_l)
+        out[i] = 50.0 if hh == ll else (c[i] - ll) / (hh - ll) * 100.0
+    return out
+''')
+_helper("_crossover", '''
+def _crossover(a, b):
+    prev = _sub(_ref(a, 1), _ref(b, 1))
+    cur = _sub(a, b)
+    return _ew2(_ew2(prev, cur, lambda x, y: x is not None and y is not None and x <= 0 and y > 0),
+                cur, lambda x, y: bool(x) if x is not None else None)
+''')
+_helper("_crossunder", '''
+def _crossunder(a, b):
+    prev = _sub(_ref(a, 1), _ref(b, 1))
+    cur = _sub(a, b)
+    return _ew2(_ew2(prev, cur, lambda x, y: x is not None and y is not None and x >= 0 and y < 0),
+                cur, lambda x, y: bool(x) if x is not None else None)
+''')
+_helper("_cross", '''
+def _cross(a, b):
+    up = _crossover(a, b)
+    down = _crossunder(a, b)
+    return _ew2(up, down, lambda x, y: (x is not None and x) or (y is not None and y) if (x is not None or y is not None) else None)
+''')
+_helper("_barssince", '''
+def _barssince(cond):
+    out = []
+    last = None
+    for i, v in enumerate(cond):
+        if v is not None and v:
+            last = i
+        out.append(None if last is None else float(i - last))
+    return out
+''')
+for _mname, (_fh, _argc, _pyexpr) in _MATH_MAP.items():
+    if _argc == 1:
+        _helper(
+            _fh,
+            f"""
+def {_fh}(a):
+    if isinstance(a, list):
+        return [None if x is None else ({_pyexpr}) for x in a]
+    return None if a is None else ({_pyexpr})
+""",
+        )
+    elif _argc == 2:
+        _helper(
+            _fh,
+            f"""
+def {_fh}(a, b):
+    return _ew2(a, b, lambda x, y: {_pyexpr})
+""",
+        )
+    else:
+        _helper(
+            _fh,
+            f"""
+def {_fh}(*args):
+    def _one(vals):
+        if any(v is None for v in vals):
+            return None
+        return {_pyexpr}
+    if all(isinstance(v, list) for v in args):
+        return [_one(vs) for vs in zip(*args)]
+    if any(isinstance(v, list) for v in args):
+        n = max(len(v) for v in args if isinstance(v, list))
+        return [_one([v[i] if isinstance(v, list) else v for v in args]) for i in range(n)]
+    return _one(list(args))
+""",
+        )
+
+
+def _sanitize_key(raw: str, fallback: str) -> str:
+    key = re.sub(r"[^A-Za-z0-9_]", "_", raw.strip().lower()).strip("_")
+    if not key:
+        key = fallback
+    if key[0].isdigit():
+        key = "p_" + key
+    return key
+
+
+class _CodeGen:
+    def __init__(self):
+        self.used_helpers: set[str] = set()
+        self.warnings: list[str] = []
+        self.params: list[dict[str, Any]] = []
+        self.param_keys: set[str] = set()
+        self.series_outputs: list[dict[str, Any]] = []
+        self.body: list[str] = []
+        self.base_series: set[str] = set()
+        self.overlay = False
+        self.title: str | None = None
+        self.known_vars: set[str] = set()
+        self.plot_count = 0
+
+    # ------------------------------------------------------------------
+    def warn(self, message: str, line: int | None = None) -> None:
+        self.warnings.append(f"line {line}: {message}" if line else message)
+
+    def helper(self, name: str) -> str:
+        if name not in _HELPER_SOURCES:
+            raise TranspileError(f"internal: unknown helper {name}")
+        self.used_helpers.add(name)
+        return name
+
+    def base_series_expr(self, name: str, line: int) -> str:
+        if name not in _BASE_SERIES:
+            raise TranspileError(f"unknown series {name!r}", line)
+        self.base_series.add(name)
+        return name
+
+    # ------------------------------------------------------------------
+    def emit_expr(self, node, line: int) -> str:
+        kind = node[0]
+        if kind == "num":
+            return repr(node[1])
+        if kind == "str":
+            return repr(node[1])
+        if kind == "id":
+            return self.emit_id(node[1], line)
+        if kind == "un":
+            return f"{self.helper('_neg' if node[1] == 'neg' else '_not')}({self.emit_expr(node[2], line)})"
+        if kind == "bin":
+            op = node[1]
+            hname, _ = _BIN_HELPERS[op]
+            self.helper(hname)
+            return f"{hname}({self.emit_expr(node[2], line)}, {self.emit_expr(node[3], line)})"
+        if kind == "ternary":
+            self.helper("_where")
+            return (
+                f"_where({self.emit_expr(node[1], line)}, "
+                f"{self.emit_expr(node[2], line)}, {self.emit_expr(node[3], line)})"
+            )
+        if kind == "index":
+            self.helper("_ref")
+            return f"_ref({self.emit_expr(node[1], line)}, {self.emit_expr(node[2], line)})"
+        if kind == "call":
+            return self.emit_call(node, line)
+        raise TranspileError(f"unsupported expression node {kind}", line)
+
+    def emit_id(self, name: str, line: int) -> str:
+        if name in ("true", "false"):
+            return "True" if name == "true" else "False"
+        if name == "na":
+            return "None"
+        if name in _BASE_SERIES:
+            return self.base_series_expr(name, line)
+        if name in _COLORS:
+            return repr(_COLORS[name])
+        if name in self.known_vars:
+            return f"u_{name}"
+        if name.startswith(("request.", "strategy.", "label.", "table.", "box.", "array.", "matrix.")):
+            raise TranspileError(f"{name} is outside the v1 subset", line)
+        raise TranspileError(f"unknown identifier {name!r}", line)
+
+    def emit_call(self, node, line: int) -> str:
+        _, name, args, named = node
+        if name.startswith("input"):
+            return self.emit_input(node, line)
+        if name == "color.new":
+            if not args:
+                raise TranspileError("color.new requires arguments", line)
+            return self.emit_expr(args[0], line)
+        if name in ("nz", "fixnan"):
+            self.helper("_nz")
+            if args:
+                return f"_nz({self.emit_expr(args[0], line)}{', ' + self.emit_expr(args[1], line) if len(args) > 1 else ''})"
+            raise TranspileError("nz requires an argument", line)
+        if name in _TA_MAP:
+            hname = self.helper(_TA_MAP[name])
+            if not args:
+                raise TranspileError(f"{name} requires arguments", line)
+            return f"{hname}({', '.join(self.emit_expr(a, line) for a in args)})"
+        if name == "ta.tr":
+            self.helper("_tr")
+            if args:
+                self.warn("ta.tr 参数被忽略（按 tr 处理）", line)
+            return "_tr(bars)"
+        if name == "ta.atr":
+            self.helper("_atr")
+            if len(args) != 1:
+                raise TranspileError("ta.atr(length) requires one argument", line)
+            return f"_atr(bars, {self.emit_expr(args[0], line)})"
+        if name == "ta.macd":
+            self.helper("_macd")
+            if len(args) != 4:
+                raise TranspileError("ta.macd(source, fast, slow, signal) requires 4 arguments", line)
+            return f"_macd({', '.join(self.emit_expr(a, line) for a in args)})"
+        if name in _MATH_MAP:
+            hname, argc, _pyexpr = _MATH_MAP[name]
+            self.helper(hname)
+            if argc is not None and len(args) != argc:
+                raise TranspileError(f"{name} requires {argc} arguments", line)
+            if not args:
+                raise TranspileError(f"{name} requires arguments", line)
+            return f"{hname}({', '.join(self.emit_expr(a, line) for a in args)})"
+        if name.startswith(("request.", "strategy.", "label.", "table.", "box.", "array.", "matrix.")):
+            raise TranspileError(f"{name} is outside the v1 subset", line)
+        raise TranspileError(f"unsupported function {name}", line)
+
+    def emit_input(self, node, line: int) -> str:
+        _, name, args, named = node
+        if not args:
+            raise TranspileError(f"{name} requires a default value", line)
+        default = args[0]
+        if name == "input.source":
+            self.warn("input.source 固定为默认序列（close 等），不可在面板切换", line)
+            return self.emit_expr(default, line)
+        if name in ("input.bool", "input.string", "input.timeframe", "input.symbol", "input.color", "input.time"):
+            self.warn(f"{name} 按常量处理（默认值固定）", line)
+            return self.emit_expr(default, line)
+        if name in ("input.int", "input.float") or name == "input":
+            if default[0] != "num":
+                self.warn(f"{name} 默认值非数值，按常量处理", line)
+                return self.emit_expr(default, line)
+            var_key = self._pending_input_var
+            if var_key is None:
+                raise TranspileError("input() 只能出现在赋值右侧", line)
+            ptype = "int" if name == "input.int" or (
+                name == "input" and default[0] == "num" and isinstance(default[1], int)
+            ) else "float"
+            spec: dict[str, Any] = {
+                "key": var_key,
+                "type": ptype,
+                "default": default[1],
+            }
+            if "minval" in named and named["minval"][0] == "num":
+                spec["min"] = named["minval"][1]
+            if "maxval" in named and named["maxval"][0] == "num":
+                spec["max"] = named["maxval"][1]
+            if "step" in named and named["step"][0] == "num":
+                spec["step"] = named["step"][1]
+            if len(self.params) >= MAX_PARAMS:
+                raise TranspileError(f"too many inputs (max {MAX_PARAMS})", line)
+            self.params.append(spec)
+            self.param_keys.add(var_key)
+            cast = "int" if ptype == "int" else "float"
+            return f'{cast}(ctx["params"]["{var_key}"])'
+        raise TranspileError(f"unsupported input {name}", line)
+
+    _pending_input_var: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# Statement processing
+
+
+def _fmt_value(v: Any) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, str):
+        return '"' + v + '"'
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
+
+
+# helper 之间的依赖（发射时传递补齐）
+_HELPER_DEPS: dict[str, tuple[str, ...]] = {
+    "_add": ("_ew2",), "_sub": ("_ew2",), "_mul": ("_ew2",), "_div": ("_ew2",),
+    "_mod": ("_ew2",), "_eq": ("_ew2",), "_ne": ("_ew2",), "_lt": ("_ew2",),
+    "_le": ("_ew2",), "_gt": ("_ew2",), "_ge": ("_ew2",), "_and": ("_ew2",),
+    "_or": ("_ew2",),
+    "_change": ("_sub", "_ref"),
+    "_crossover": ("_sub", "_ref", "_ew2"),
+    "_crossunder": ("_sub", "_ref", "_ew2"),
+    "_cross": ("_crossover", "_crossunder"),
+    "_atr": ("_rma", "_tr"),
+    "_rsi": ("_rma",),
+    "_macd": ("_ema",),
+    "_m_pow": ("_ew2",),
+}
+
+
+def transpile(source: str, dialect: str = "AUTO") -> dict[str, Any]:
+    """转译外部指标源码为自定义指标 Python 源码；返回 {status, sourceText?, warnings, error?, meta?}。"""
+    try:
+        return _transpile(source, dialect)
+    except TranspileError as ex:
+        return {"status": "FAILED", "error": str(ex), "warnings": [], "sourceText": None, "meta": None}
+
+
+def detect_dialect(source: str) -> str:
+    if re.search(r"//@version=5", source) or re.search(r"^\s*indicator\s*\(", source, re.M):
+        return "PINE_V5"
+    return "UNKNOWN"
+
+
+def _transpile(source: str, dialect: str) -> dict[str, Any]:
+    if not source or not source.strip():
+        raise TranspileError("sourceText must not be empty")
+    if len(source.encode("utf-8")) > MAX_SOURCE_BYTES:
+        raise TranspileError("sourceText exceeds 256KB limit")
+
+    effective = dialect if dialect and dialect != "AUTO" else detect_dialect(source)
+    if effective != "PINE_V5":
+        if effective == "UNKNOWN" and dialect == "AUTO":
+            raise TranspileError(
+                "无法识别方言（当前仅支持 Pine Script v5；检测特征：//@version=5 或 indicator(...)）"
+            )
+        raise TranspileError(f"unsupported dialect: {effective}（当前仅支持 PINE_V5）")
+    version_match = re.search(r"//@version=(\d+)", source)
+    if version_match and version_match.group(1) != "5":
+        raise TranspileError(f"仅支持 Pine Script v5（检测到 v{version_match.group(1)}）")
+
+    gen = _CodeGen()
+    for lineno, tokens in _statements(source):
+        _emit_statement(gen, lineno, tokens)
+
+    if not gen.series_outputs:
+        raise TranspileError("no plot() outputs found — an indicator needs at least one plot")
+
+    generated = _assemble(gen)
+
+    validation = validate_source(generated)
+    if validation["status"] != "OK":
+        raise TranspileError(
+            "generated source failed sandbox validation: " + str(validation.get("error"))
+        )
+
+    return {
+        "status": "OK",
+        "sourceText": generated,
+        "warnings": gen.warnings,
+        "meta": {
+            "overlay": gen.overlay,
+            "warmup": 250,
+            "params": gen.params,
+            "series": gen.series_outputs,
+        },
+    }
+
+
+def _emit_statement(gen: _CodeGen, lineno: int, tokens: list[tuple[str, str]]) -> None:
+    first_kind, first_val = tokens[0]
+
+    if any(tok == ("op", "=>") for tok in tokens):
+        raise TranspileError("function definitions (=>) are outside the v1 subset", lineno)
+    if any(tok == ("op", ":=") for tok in tokens):
+        raise TranspileError(":= reassignment is outside the v1 subset", lineno)
+
+    if first_kind == "id" and first_val.startswith("//"):
+        return  # 注释行（tokenize 已剥，防御）
+
+    if first_val == "import" and first_kind == "id":
+        raise TranspileError("import is not allowed", lineno)
+
+    # 头部/绘图语句
+    if first_kind == "id" and "." not in first_val and tokens[1:2] == [("op", "(")]:
+        parser = _Parser(tokens, lineno)
+        _, callname = parser.next()
+        parser.next()  # (
+        args, named = parser.call_args()
+        if not parser.at_end():
+            raise TranspileError(f"unexpected trailing tokens after {callname}()", lineno)
+        _emit_call_statement(gen, callname, args, named, lineno)
+        return
+
+    # 元组解构：[a, b, c] = ta.macd(...)
+    if tokens[0] == ("op", "["):
+        names: list[str] = []
+        scan = 1
+        while scan < len(tokens) and tokens[scan] != ("op", "]"):
+            kind_i, val_i = tokens[scan]
+            if kind_i == "id" and "." not in val_i:
+                names.append(val_i)
+            scan += 1
+        if not names or scan >= len(tokens) or tokens[scan + 1 : scan + 2] != [("op", "=")]:
+            raise TranspileError("malformed tuple destructuring", lineno)
+        _emit_tuple_statement(gen, lineno, names, tokens)
+        return
+
+    parser = _Parser(tokens, lineno)
+    is_var = False
+    if first_kind == "id" and first_val in ("var", "varip") and rest and rest[0][0] == "id":
+        is_var = True
+        parser.next()
+        if is_var:
+            gen.warn("var/varip 按普通赋值处理（无跨 bar 状态）", lineno)
+
+    kind, val = parser.next()
+    if kind != "id" or "." in val:
+        raise TranspileError(f"expected assignment target, got {val!r}", lineno)
+
+    parser.expect_op("=")
+    gen._pending_input_var = _sanitize_key(val, "p")
+    expr = parser.expr()
+    if not parser.at_end():
+        raise TranspileError(f"unexpected trailing tokens: {parser.peek()[1]!r}", lineno)
+    gen.known_vars.add(val)
+    gen.body.append(f"    u_{val} = {gen.emit_expr(expr, lineno)}")
+    gen._pending_input_var = None
+
+
+def _emit_tuple_statement(
+    gen: _CodeGen, lineno: int, names: list[str], tokens: list[tuple[str, str]]
+) -> None:
+    parser = _Parser(tokens, lineno)
+    while parser.peek()[1] != "=":
+        parser.next()
+    parser.next()  # =
+    expr = parser.expr()
+    if not parser.at_end():
+        raise TranspileError(f"unexpected trailing tokens: {parser.peek()[1]!r}", lineno)
+    emitted = gen.emit_expr(expr, lineno)
+    for name in names:
+        gen.known_vars.add(name)
+    targets = ", ".join(f"u_{n}" for n in names)
+    gen.body.append(f"    {targets} = {emitted}")
+
+
+def _emit_call_statement(
+    gen: _CodeGen, name: str, args: list, named: dict, lineno: int
+) -> None:
+    if name == "strategy":
+        raise TranspileError("strategy() 属策略脚本，请走策略转译通道", lineno)
+    if name == "indicator":
+        if args and args[0][0] == "str":
+            gen.title = args[0][1]
+        if "overlay" in named:
+            ov = named["overlay"]
+            if ov[0] == "id" and ov[1] in ("true", "false"):
+                gen.overlay = ov[1] == "true"
+        for skip in ("format", "precision", "max_bars_back", "timeframe"):
+            if skip in named:
+                gen.warn(f"indicator({skip}=…) 被忽略", lineno)
+        return
+    if name == "plot":
+        if not args:
+            raise TranspileError("plot() requires a series argument", lineno)
+        if len(gen.series_outputs) >= MAX_PLOTS:
+            raise TranspileError(f"too many plots (max {MAX_PLOTS})", lineno)
+        title = None
+        if len(args) > 1 and args[1][0] == "str":
+            title = args[1][1]
+        if "title" in named and named["title"][0] == "str":
+            title = named["title"][1]
+        color = None
+        color_node = named.get("color")
+        if color_node is not None:
+            color = _color_of(color_node, gen, lineno)
+        style = "line"
+        style_node = named.get("style")
+        if style_node is not None and style_node[0] == "id":
+            if style_node[1] == "plot.style_histogram":
+                style = "histogram"
+            elif style_node[1] != "plot.style_line":
+                gen.warn(f"{style_node[1]} 降级为 line", lineno)
+        elif style_node is not None and len(args) > 4:
+            gen.warn("plot 位置参数 style 降级为 line", lineno)
+
+        fallback = f"plot{gen.plot_count + 1}"
+        base_title = title or fallback
+        key = _sanitize_key(base_title, fallback)
+        while any(s["key"] == key for s in gen.series_outputs):
+            key += "_2"
+        gen.plot_count += 1
+        gen.helper("_as_list")
+        gen.body.append(f"    u_plot{gen.plot_count} = _as_list({gen.emit_expr(args[0], lineno)}, len(bars))")
+        entry: dict[str, Any] = {"key": key, "type": style}
+        if color:
+            entry["color"] = color
+        gen.series_outputs.append(entry)
+        for skip in ("linewidth", "display", "offset", "join", "editable", "show_last", "title"):
+            if skip in named and skip != "title":
+                gen.warn(f"plot({skip}=…) 被忽略", lineno)
+        return
+    if name == "hline":
+        if not args:
+            raise TranspileError("hline() requires a price argument", lineno)
+        if len(gen.series_outputs) >= MAX_PLOTS:
+            raise TranspileError(f"too many plots (max {MAX_PLOTS})", lineno)
+        title = f"hline{gen.plot_count + 1}"
+        if "title" in named and named["title"][0] == "str":
+            title = named["title"][1]
+        elif args[0][0] == "num":
+            title = _fmt_value(args[0][1])
+        key = _sanitize_key(title, f"hline{gen.plot_count + 1}")
+        while any(s["key"] == key for s in gen.series_outputs):
+            key += "_2"
+        gen.plot_count += 1
+        gen.body.append(
+            f"    u_plot{gen.plot_count} = [{gen.emit_expr(args[0], lineno)}] * len(bars)"
+        )
+        gen.series_outputs.append({"key": key, "type": "line"})
+        return
+    if name in _SKIP_STATEMENTS:
+        gen.warn(f"{name}(...) 被跳过（不影响数值输出）", lineno)
+        return
+    raise TranspileError(f"unsupported statement {name}(...)", lineno)
+
+
+def _color_of(node, gen: _CodeGen, line: int) -> str | None:
+    if node[0] == "str":
+        return node[1]
+    if node[0] == "id" and node[1] in _COLORS:
+        return _COLORS[node[1]]
+    gen.warn("无法静态解析颜色，使用默认色", line)
+    return None
+
+
+def _assemble(gen: _CodeGen) -> str:
+    params_json = ",\n".join(
+        "            {" + ", ".join(f'"{k}": {_fmt_value(v)}' for k, v in spec.items()) + "}"
+        for spec in gen.params
+    )
+    series_json = ",\n".join(
+        "            {" + ", ".join(f'"{k}": "{v}"' for k, v in spec.items()) + "}"
+        for spec in gen.series_outputs
+    )
+    base_lines = []
+    series_exprs = {
+        "open": '[float(b["open"]) for b in bars]',
+        "high": '[float(b["high"]) for b in bars]',
+        "low": '[float(b["low"]) for b in bars]',
+        "close": '[float(b["close"]) for b in bars]',
+        "volume": '[float(b["volume"]) for b in bars]',
+        "hl2": '[(float(b["high"]) + float(b["low"])) / 2.0 for b in bars]',
+        "hlc3": '[(float(b["high"]) + float(b["low"]) + float(b["close"])) / 3.0 for b in bars]',
+        "ohlc4": '[(float(b["open"]) + float(b["high"]) + float(b["low"]) + float(b["close"])) / 4.0 for b in bars]',
+    }
+    for name in _BASE_SERIES:
+        if name in gen.base_series:
+            base_lines.append(f"    {name} = {series_exprs[name]}")
+
+    out_lines = []
+    out_lines.append(f'"""{gen.title or "Transpiled Pine Script v5 indicator"} — 由 Pine v5 转译生成（可继续手工修改）。"""')
+    out_lines.append("META = {")
+    out_lines.append(f'    "overlay": {str(gen.overlay).lower().capitalize()},')
+    out_lines.append('    "warmup": 250,')
+    out_lines.append('    "params": [')
+    out_lines.append(params_json or "")
+    out_lines.append("    ],")
+    out_lines.append('    "series": [')
+    out_lines.append(series_json)
+    out_lines.append("    ],")
+    out_lines.append("}")
+    out_lines.append("")
+    # 传递补齐 helper 依赖后按名称排序发射（每个 helper 只定义一次）
+    resolved: set[str] = set()
+    stack = list(gen.used_helpers)
+    while stack:
+        name = stack.pop()
+        if name in resolved:
+            continue
+        resolved.add(name)
+        stack.extend(_HELPER_DEPS.get(name, ()))
+    for name in sorted(resolved):
+        out_lines.append(_HELPER_SOURCES[name])
+        out_lines.append("")
+    out_lines.append("")
+    out_lines.append("def compute(ctx):")
+    out_lines.append('    bars = ctx["bars"]')
+    out_lines.extend(base_lines)
+    out_lines.extend(gen.body)
+    out_lines.append("    out = []")
+    out_lines.append("    for i, b in enumerate(bars):")
+    out_lines.append("        values = {}")
+    for idx, spec in enumerate(gen.series_outputs, start=1):
+        out_lines.append(f"        v = u_plot{idx}[i]")
+        out_lines.append("        if v is not None:")
+        out_lines.append(f'            values["{spec["key"]}"] = float(v) if isinstance(v, bool) else v')
+    out_lines.append("        if values:")
+    out_lines.append('            out.append({"openTime": b["openTime"], "values": values})')
+    out_lines.append("    return out")
+    return "\n".join(out_lines)

@@ -4,6 +4,7 @@ import type {
   BuiltinTemplateResponse,
   CustomIndicator,
   CustomIndicatorValidateResult,
+  TranspileResult,
 } from './types';
 
 /** 基础指标目录（内置 6 个，只读）。 */
@@ -61,5 +62,16 @@ export async function validateCustomIndicator(
   return apiFetch('/api/v1/custom-indicators/validate', {
     method: 'POST',
     body: JSON.stringify({ sourceText }),
+  });
+}
+
+/** 方言源码 → 自定义指标 Python 源码（不落库）。 */
+export async function transpileIndicator(
+  dialect: 'AUTO' | 'PINE_V5',
+  sourceText: string,
+): Promise<TranspileResult> {
+  return apiFetch('/api/v1/custom-indicators/transpile', {
+    method: 'POST',
+    body: JSON.stringify({ dialect, sourceText }),
   });
 }

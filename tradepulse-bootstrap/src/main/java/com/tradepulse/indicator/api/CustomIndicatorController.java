@@ -23,6 +23,7 @@ import com.tradepulse.indicator.dto.request.UpdateCustomIndicatorRequest;
 import com.tradepulse.indicator.dto.response.CustomIndicatorResponse;
 import com.tradepulse.indicator.dto.response.CustomIndicatorSeriesResponse;
 import com.tradepulse.indicator.service.CustomIndicatorService;
+import com.tradepulse.indicator.service.IndicatorRuntimeClient;
 import com.tradepulse.indicator.support.BuiltinIndicatorCatalog;
 import com.tradepulse.indicator.support.BuiltinIndicatorTemplates;
 import com.tradepulse.web.ApiException;
@@ -37,6 +38,7 @@ import lombok.RequiredArgsConstructor;
 public class CustomIndicatorController {
 
     private final CustomIndicatorService service;
+    private final IndicatorRuntimeClient runtimeClient;
     private final BuiltinIndicatorCatalog builtinCatalog;
 
     /** 基础指标目录（只读，全局静态）：type=BASIC + 主/副图 + 参数与序列描述。 */
@@ -120,6 +122,38 @@ public class CustomIndicatorController {
             @PathVariable UUID publicId) {
         service.delete(principal, publicId);
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 方言指标源码 → 自定义指标 Python 源码（不落库；预览后走 create 保存）。
+     */
+    @PostMapping("/transpile")
+    public ResponseEntity<Map<String, Object>> transpile(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestBody Map<String, String> body) {
+        String sourceText = body.get("sourceText");
+        if (sourceText == null || sourceText.isBlank()) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST,
+                    "sourceText must not be blank");
+        }
+        String dialect = body.getOrDefault("dialect", "AUTO");
+        if (!dialect.equals("AUTO") && !dialect.equals("PINE_V5")) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "unsupported dialect: " + dialect + " (supported: PINE_V5, AUTO)");
+        }
+        IndicatorRuntimeClient.TranspileOutcome outcome =
+                runtimeClient.transpile(dialect, sourceText);
+        Map<String, Object> response = new java.util.LinkedHashMap<>();
+        response.put("status", outcome.ok() ? "OK" : "FAILED");
+        response.put("error", outcome.error());
+        if (outcome.ok()) {
+            response.put("sourceText", outcome.sourceText());
+            response.put("warnings", outcome.warnings());
+        }
+        return ResponseEntity.ok(response);
     }
 
     /** 编辑器试跑（不落库）。 */

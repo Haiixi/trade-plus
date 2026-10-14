@@ -65,6 +65,13 @@ export type CustomIndicatorValidateResult = {
   } | null;
 };
 
+export type TranspileResult = {
+  status: 'OK' | 'FAILED';
+  error?: string | null;
+  sourceText?: string;
+  warnings?: string[];
+};
+
 /** 新建/编辑指标页的默认模板（META + compute 契约示例）。 */
 export const INDICATOR_TEMPLATE = `META = {
     "overlay": False,          # False=副图，True=主图叠加

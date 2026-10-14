@@ -52,6 +52,12 @@ class IndicatorValidateRequest(BaseModel):
     contractVersion: str = Field(default="1")
 
 
+class IndicatorTranspileRequest(BaseModel):
+    sourceText: str
+    dialect: str = Field(default="AUTO")
+    contractVersion: str = Field(default="1")
+
+
 class IndicatorMetaParams(BaseModel):
     key: str
     type: str = "float"
@@ -86,6 +92,13 @@ def indicator_validate_endpoint(body: IndicatorValidateRequest) -> IndicatorVali
     result = validate_source(body.sourceText)
     meta = IndicatorMeta(**result["meta"]) if result.get("meta") else None
     return IndicatorValidateResponse(status=result["status"], error=result.get("error"), meta=meta)
+
+
+@app.post("/v1/indicators/transpile", dependencies=[Depends(require_runtime_token)])
+def indicator_transpile_endpoint(body: IndicatorTranspileRequest) -> dict:
+    from tradepulse_runtime.indicator_transpile import transpile
+
+    return transpile(body.sourceText, body.dialect)
 
 
 class IndicatorComputeBar(BaseModel):

@@ -408,6 +408,12 @@ def _cli() -> int:
             result = validate_source(payload.get("sourceText", ""))
             print(json.dumps(result, ensure_ascii=False))
             return 0
+        if mode == "transpile":
+            from tradepulse_runtime.indicator_transpile import transpile
+
+            result = transpile(payload.get("sourceText", ""), payload.get("dialect", "AUTO"))
+            print(json.dumps(result, ensure_ascii=False))
+            return 0
         if mode == "compute":
             points = compute_series(
                 payload["sourceText"],

@@ -8,6 +8,7 @@ import {
   fetchBuiltinIndicators,
   fetchBuiltinTemplate,
   fetchCustomIndicators,
+  transpileIndicator,
   updateCustomIndicator,
   validateCustomIndicator,
 } from '../api';
@@ -72,6 +73,14 @@ export function IndicatorsPage() {
   const [copyParams, setCopyParams] = useState<Record<string, string>>({});
   const [copying, setCopying] = useState(false);
   const copyRef = useRef<HTMLElement | null>(null);
+  // 导入转译面板
+  const [importOpen, setImportOpen] = useState(false);
+  const [importDialect, setImportDialect] = useState<'AUTO' | 'PINE_V5'>('AUTO');
+  const [importSource, setImportSource] = useState('');
+  const [importName, setImportName] = useState('');
+  const [importWarnings, setImportWarnings] = useState<string[]>([]);
+  const [transpiling, setTranspiling] = useState(false);
+  const importRef = useRef<HTMLElement | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -205,6 +214,55 @@ export function IndicatorsPage() {
     }
   }, [copyPanel]);
 
+  useEffect(() => {
+    if (importOpen && importRef.current) {
+      importRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [importOpen]);
+
+  function openImport() {
+    setEditor(null);
+    setCopyPanel(null);
+    setValidateResult(null);
+    setImportSource('');
+    setImportName('');
+    setImportWarnings([]);
+    setImportOpen(true);
+  }
+
+  async function onTranspile() {
+    if (!importSource.trim()) return;
+    setTranspiling(true);
+    setError(null);
+    setImportWarnings([]);
+    try {
+      const result = await transpileIndicator(importDialect, importSource);
+      if (result.status === 'OK' && result.sourceText) {
+        setImportWarnings(result.warnings ?? []);
+        setImportOpen(false);
+        setOverlayChoice(false);
+        setEditor({
+          mode: 'create',
+          name: importName.trim() || '转译指标',
+          description: `由 ${importDialect === 'PINE_V5' ? 'Pine Script v5' : '外部源码'} 转译生成`,
+          sourceText: result.sourceText,
+        });
+        setValidateResult(
+          result.warnings && result.warnings.length > 0
+            ? `✓ 转译完成（${result.warnings.length} 条降级提示），请检查后保存`
+            : '✓ 转译完成，请检查后保存',
+        );
+      } else {
+        setError(`转译失败：${result.error ?? '未知错误'}`);
+      }
+    } catch (err) {
+      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      else setError('转译请求失败');
+    } finally {
+      setTranspiling(false);
+    }
+  }
+
   function onOverlayChoiceChange(overlay: boolean) {
     setOverlayChoice(overlay);
     setValidateResult(null);
@@ -305,6 +363,9 @@ export function IndicatorsPage() {
             </p>
           </div>
           <div className="page-actions">
+            <button className="btn" type="button" onClick={openImport}>
+              导入转译
+            </button>
             <button className="btn btn-primary" type="button" onClick={openCreate}>
               新建指标
             </button>
@@ -313,6 +374,74 @@ export function IndicatorsPage() {
 
         {error ? <p className="field-error">{error}</p> : null}
         {loading ? <p className="muted small">加载中…</p> : null}
+
+        {importOpen ? (
+          <section className="panel panel-flat" ref={importRef} style={{ marginTop: 16, padding: 16 }}>
+            <div className="toolbar">
+              <div className="toolbar-group">
+                <span className="muted small">方言</span>
+                <div className="segmented" aria-label="方言">
+                  <button
+                    type="button"
+                    className={importDialect === 'AUTO' ? 'is-active' : undefined}
+                    onClick={() => setImportDialect('AUTO')}
+                  >
+                    自动识别
+                  </button>
+                  <button
+                    type="button"
+                    className={importDialect === 'PINE_V5' ? 'is-active' : undefined}
+                    onClick={() => setImportDialect('PINE_V5')}
+                  >
+                    Pine v5
+                  </button>
+                </div>
+                <input
+                  className="input"
+                  style={{ width: 200 }}
+                  placeholder="指标名称（可选）"
+                  value={importName}
+                  onChange={(e) => setImportName(e.target.value)}
+                />
+              </div>
+              <div className="toolbar-group">
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  disabled={transpiling || !importSource.trim()}
+                  onClick={() => void onTranspile()}
+                >
+                  {transpiling ? '转译中…' : '转译'}
+                </button>
+                <button className="btn btn-ghost" type="button" onClick={() => setImportOpen(false)}>
+                  取消
+                </button>
+              </div>
+            </div>
+            <p className="small muted" style={{ marginTop: 6, marginBottom: 6 }}>
+              粘贴 Pine Script v5 指标源码（支持 input.* 参数、ta.*/math.* 函数、plot 输出；不支持
+              if/for/var 状态、request.security、strategy）。转译结果会进入编辑器预览，确认后保存。
+            </p>
+            <textarea
+              className="textarea mono"
+              style={{ width: '100%', minHeight: 200, fontFamily: 'var(--mono, monospace)' }}
+              placeholder={'//@version=5\nindicator("My Indicator", overlay=false)\n...'}
+              value={importSource}
+              onChange={(e) => setImportSource(e.target.value)}
+            />
+          </section>
+        ) : null}
+
+        {importWarnings.length > 0 ? (
+          <div className="panel panel-flat" style={{ marginTop: 8, padding: 12 }}>
+            <strong className="small">转译降级提示</strong>
+            <ul className="small muted" style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+              {importWarnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
         {copyPanel ? (
           <section className="panel panel-flat" ref={copyRef} style={{ marginTop: 16, padding: 16 }}>

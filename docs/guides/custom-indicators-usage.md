@@ -94,7 +94,7 @@ def compute(ctx):
 - **复制自定义指标**：「自定义指标」行点「复制」→ 改各参数默认值（写入副本源码 META）→ 创建后自动打开编辑器
 - 副本与原指标完全独立（各自的源码/参数），改名建议带区分
 
-## 6. 更多示例
+## 7. 更多示例
 
 **量能柱 + 均量线（副图，双序列）**
 
@@ -124,7 +124,7 @@ def compute(ctx):
 
 **价格通道上主图**：`"overlay": True`，序列输出上/中/下轨三条 line，颜色区分。
 
-## 7. 直接调 API（可选）
+## 8. 直接调 API（可选）
 
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/login \
@@ -141,12 +141,12 @@ curl "http://localhost:8080/api/v1/custom-indicators/{publicId}/series?instrumen
   -H "Authorization: Bearer $TOKEN"
 ```
 
-## 8. 数据与运维说明
+## 9. 数据与运维说明
 
 - 计算**每次现算**、不落库（与内置指标 GET 路径一致）；单请求超时 5s
 - Python Runtime 与 Java 之间 HTTP 优先、子进程兜底；两者用 `TRADEPULSE_RUNTIME_TOKEN` 共享密钥防护（`/etc/tradepulse/tradepulse.env`）
 - 沙箱为进程内受限执行（与策略 runner 同模式）：静态 AST 防护 + 白名单 + 超时；理论上的深度隔离（子进程/容器级）规划在 Phase III
 
-## 9. 后续（Phase II/III）
+## 10. 后续（Phase II/III）
 
 AI 问答生成指标（Agent `create_indicator` 工具）、策略代码内引用指标、计算缓存、TDX 通达信公式转译、选股/预警联动、指标广场分享 —— 见路线图 Backlog。

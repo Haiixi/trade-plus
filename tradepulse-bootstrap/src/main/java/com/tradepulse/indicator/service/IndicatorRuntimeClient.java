@@ -54,6 +54,19 @@ public class IndicatorRuntimeClient {
     }
 
     /**
+     * 方言指标源码 → 自定义指标 Python 源码（不落库；产物已过沙箱试跑）。
+     *
+     * @return 转译结果：ok=true 时 sourceText/warnings/meta 有效
+     */
+    public TranspileOutcome transpile(String dialect, String sourceText) {
+        Optional<TranspileOutcome> http = tryHttpTranspile(dialect, sourceText);
+        if (http.isPresent()) {
+            return http.get();
+        }
+        return processTranspile(dialect, sourceText);
+    }
+
+    /**
      * @return 计算出的点列表；失败时 error 非空、points 为 null（区别于合法的空列表）。
      */
     public ComputeOutcome compute(
@@ -142,6 +155,57 @@ public class IndicatorRuntimeClient {
 
     // ------------------------------------------------------------------
     // Subprocess channel (python3 -m tradepulse_runtime.indicator_compute)
+
+    private Optional<TranspileOutcome> tryHttpTranspile(String dialect, String sourceText) {
+        String base = properties.pythonRuntime().baseUrl();
+        if (base == null || base.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            JsonNode node = postJson(
+                    trimSlash(base) + "/v1/indicators/transpile",
+                    Map.of("sourceText", sourceText, "dialect", dialect, "contractVersion", "1"));
+            return Optional.of(parseTranspile(node));
+        } catch (Exception ex) {
+            return Optional.empty();
+        }
+    }
+
+    private TranspileOutcome processTranspile(String dialect, String sourceText) {
+        Map<String, Object> payload =
+                Map.of("mode", "transpile", "sourceText", sourceText, "dialect", dialect);
+        ProcessResult result = runProcess(payload);
+        if (result.error() != null) {
+            return TranspileOutcome.failed(result.error());
+        }
+        try {
+            return parseTranspile(jsonMapper.readTree(result.stdout()));
+        } catch (Exception ex) {
+            return TranspileOutcome.failed("indicator runtime unavailable: " + ex.getMessage());
+        }
+    }
+
+    private static TranspileOutcome parseTranspile(JsonNode node) {
+        String status = node.path("status").asString("");
+        if (!"OK".equalsIgnoreCase(status)) {
+            return TranspileOutcome.failed(node.path("error").asString("transpile failed"));
+        }
+        return new TranspileOutcome(
+                true,
+                null,
+                node.path("sourceText").asString(""),
+                parseStringList(node.path("warnings")));
+    }
+
+    private static List<String> parseStringList(JsonNode array) {
+        List<String> out = new ArrayList<>();
+        if (array != null && array.isArray()) {
+            for (JsonNode item : array) {
+                out.add(item.asString(""));
+            }
+        }
+        return out;
+    }
 
     private ValidateOutcome processValidate(String sourceText) {
         Map<String, Object> payload =
@@ -392,6 +456,15 @@ public class IndicatorRuntimeClient {
 
         static ComputeOutcome upstreamError(String error) {
             return new ComputeOutcome(null, error, true);
+        }
+    }
+
+    /** 转译结果：ok=true 时 sourceText 为生成的自定义指标源码。 */
+    public record TranspileOutcome(
+            boolean ok, String error, String sourceText, List<String> warnings) {
+
+        static TranspileOutcome failed(String error) {
+            return new TranspileOutcome(false, error, null, List.of());
         }
     }
 }

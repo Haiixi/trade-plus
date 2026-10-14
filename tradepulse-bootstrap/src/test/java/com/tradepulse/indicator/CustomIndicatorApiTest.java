@@ -348,6 +348,76 @@ class CustomIndicatorApiTest {
                 .asString();
     }
 
+    @Test
+    void transpile_pineScript_returnsSourceAndCreatesActiveIndicator() throws Exception {
+        String token = loginAccessToken();
+        String pine = "//@version=5\nindicator(\"My RSI\", overlay=false)\n"
+                + "len = input.int(14, minval=1)\n"
+                + "plot(ta.rsi(close, len), \"RSI\")\n";
+
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/custom-indicators/transpile")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"dialect\":\"AUTO\",\"sourceText\":"
+                                                + jsonString(pine) + "}"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.status").value("OK"))
+                        .andReturn();
+        String source = tools.jackson.databind.json.JsonMapper.builder()
+                .build()
+                .readTree(result.getResponse().getContentAsString())
+                .path("sourceText")
+                .asString();
+        assertThat(source).contains("def compute(ctx)");
+
+        // 产物直接保存 → ACTIVE
+        MvcResult created =
+                mockMvc.perform(
+                                post("/api/v1/custom-indicators")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"name\":\"My RSI\",\"sourceText\":"
+                                                + jsonString(source) + "}"))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.status").value("ACTIVE"))
+                        .andReturn();
+        cleanupIndicator(token, jsonField(created, "publicId"));
+    }
+
+    @Test
+    void transpile_invalidDialectAndSource() throws Exception {
+        String token = loginAccessToken();
+        mockMvc.perform(
+                        post("/api/v1/custom-indicators/transpile")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"dialect\":\"TDX_LIKE\",\"sourceText\":\"x = 1\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(
+                        post("/api/v1/custom-indicators/transpile")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"dialect\":\"AUTO\",\"sourceText\":\"\"}"))
+                .andExpect(status().isBadRequest());
+
+        // AUTO 无法识别 → 200 + FAILED 状态透传
+        mockMvc.perform(
+                        post("/api/v1/custom-indicators/transpile")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"dialect\":\"AUTO\",\"sourceText\":\"x = 1 + 2\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FAILED"));
+
+        mockMvc.perform(post("/api/v1/custom-indicators/transpile")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"dialect\":\"AUTO\",\"sourceText\":\"x\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
     // ------------------------------------------------------------------
 
     private void seedInstrumentAndCandles(String instrumentId, int count) {
