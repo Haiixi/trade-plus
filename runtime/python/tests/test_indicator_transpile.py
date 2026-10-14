@@ -341,3 +341,31 @@ plot(plot1, "S")
     result = transpile(script)
     assert result["status"] == "OK", result["error"]
     assert "u_tp1" in result["sourceText"]
+
+
+def test_single_quote_strings() -> None:
+    script = """//@version=5
+indicator('My MA', overlay=true)
+n = input.int(5, 'Length', minval=1)
+plot(ta.sma(close, n), 'MA')
+"""
+    result = transpile(script)
+    assert result["status"] == "OK", result["error"]
+
+
+def test_type_udt_friendly_error() -> None:
+    script = '//@version=5\nindicator("X")\ntype alerts\n    bool a = false\nplot(close, "P")'
+    result = transpile(script)
+    assert result["status"] == "FAILED"
+    assert "UDT" in result["error"]
+
+
+def test_plotcandle_skipped_with_warning() -> None:
+    script = """//@version=5
+indicator("C")
+plotcandle(open, high, low, close, color=color.green)
+plot(ta.sma(close, 5), "S")
+"""
+    result = transpile(script)
+    assert result["status"] == "OK", result["error"]
+    assert any("plotcandle" in w for w in result["warnings"])

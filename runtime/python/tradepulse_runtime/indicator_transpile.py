@@ -35,9 +35,10 @@ class TranspileError(Exception):
 
 _TOKEN_RE = re.compile(
     r"""
-      (?P<num>\d+\.\d+(?:[eE][+-]?\d+)?|\.\d+|\d+(?:[eE][+-]?\d+)?)
+      (?P<hex>\#[0-9a-fA-F]{3,8})
+    | (?P<num>\d+\.\d+(?:[eE][+-]?\d+)?|\.\d+|\d+(?:[eE][+-]?\d+)?)
     | (?P<id>[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)
-    | (?P<str>"[^"\n]*")
+    | (?P<str>"[^"\n]*"|'[^'\n]*')
     | (?P<op>==|!=|<=|>=|:=|=>|[-+*/%<>=?:(),\[\]])
     | (?P<ws>[ \t]+)
     """,
@@ -85,6 +86,7 @@ def _statements(source: str) -> list[tuple[int, list[tuple[str, str]]]]:
     buf_line = 1
     depth = 0
     total_tokens = 0
+    last_first_token = ""
     for idx, raw_line in enumerate(raw, start=1):
         line = _strip_comment_scan(raw_line).rstrip()
         if not line.strip():
@@ -95,6 +97,10 @@ def _statements(source: str) -> list[tuple[int, list[tuple[str, str]]]]:
             buf_line = idx
             if indented:
                 first = tokens[0][1] if tokens else ""
+                if last_first_token == "type":
+                    raise TranspileError(
+                        "type (UDT) 自定义类型不在 v1 子集（此类脚本建议等 Phase B LLM 通道）", idx
+                    )
                 if first in {"if", "for", "while", "switch", "else"}:
                     raise TranspileError(
                         f"statement blocks ({first}) are outside the v1 subset", idx
@@ -119,6 +125,7 @@ def _statements(source: str) -> list[tuple[int, list[tuple[str, str]]]]:
         if buf and buf[-1][0] == "op" and buf[-1][1] in _CONTINUATION_OPS:
             continue
         stmts.append((buf_line, buf))
+        last_first_token = buf[0][1] if buf and buf[0][0] == "id" else ""
         buf = []
     if buf:
         if depth > 0 or (buf[-1][0] == "op" and buf[-1][1] in _CONTINUATION_OPS):
@@ -262,7 +269,9 @@ class _Parser:
         if kind == "num":
             return ("num", float(val) if ("." in val or "e" in val or "E" in val) else int(val))
         if kind == "str":
-            return ("str", val[1:-1])
+            return ("str", val[1:-1])  # 单/双引号均在词法层归一
+        if kind == "hex":
+            return ("str", val)  # #RRGGBB 颜色字面量
         if kind == "id":
             if self._match_op("("):
                 args, named = self.call_args()
@@ -351,6 +360,7 @@ _BIN_HELPERS = {
 _SKIP_STATEMENTS = frozenset({
     "bgcolor", "plotshape", "plotchar", "fill", "alertcondition", "alert",
     "barcolor", "hline", "plot", "indicator", "strategy",
+    "plotcandle", "plotbar",
 })
 
 _HELPER_SOURCES: dict[str, str] = {}
@@ -1043,6 +1053,10 @@ def _emit_statement(gen: _CodeGen, lineno: int, tokens: list[tuple[str, str]]) -
 
     if first_val == "import" and first_kind == "id":
         raise TranspileError("import is not allowed", lineno)
+    if first_val == "type" and first_kind == "id":
+        raise TranspileError(
+            "type (UDT) 自定义类型不在 v1 子集（此类脚本建议等 Phase B LLM 通道）", lineno
+        )
 
     # 头部/绘图语句
     if first_kind == "id" and "." not in first_val and tokens[1:2] == [("op", "(")]:
