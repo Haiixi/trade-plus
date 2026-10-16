@@ -20,6 +20,7 @@ import com.tradepulse.indicator.dto.response.CustomIndicatorSeriesResponse.Point
 import com.tradepulse.indicator.repo.CustomIndicatorRepository;
 import com.tradepulse.indicator.service.IndicatorRuntimeClient.ComputeOutcome;
 import com.tradepulse.indicator.service.IndicatorRuntimeClient.ValidateOutcome;
+import com.tradepulse.indicator.support.PineScriptGuard;
 import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.marketdata.service.CandleService;
@@ -291,6 +292,8 @@ public class CustomIndicatorService {
                     HttpStatus.BAD_REQUEST,
                     "sourceText exceeds 256KB limit");
         }
+        // Pine 误贴守卫：先于 Python 校验拦截（Python 侧只会给出生涩的语法报错）
+        PineScriptGuard.requireNotPine(raw);
         return raw;
     }
 

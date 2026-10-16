@@ -212,6 +212,93 @@ class CustomIndicatorApiTest {
     }
 
     @Test
+    void create_pineScriptMispaste_rejected400AndNotPersisted() throws Exception {
+        String token = loginAccessToken();
+        long before = customIndicatorRepository.count();
+        // 用户真实踩坑形态： //@version 头 + © 版权注释
+        String pine =
+                "//@version=5\n// © some author\nindicator(\"My RSI\", overlay=false)\n"
+                        + "plot(ta.rsi(close, 14))\n";
+
+        mockMvc.perform(
+                        post("/api/v1/custom-indicators")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"误贴\",\"sourceText\":"
+                                        + jsonString(pine) + "}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("导入转译")));
+
+        assertThat(customIndicatorRepository.count()).isEqualTo(before);
+
+        // 无 //@version 头、仅 declaration 语句的 Pine 同样拦截
+        String barePine = "study(\"Old Script\")\nplot(close)\n";
+        mockMvc.perform(
+                        post("/api/v1/custom-indicators")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"误贴2\",\"sourceText\":"
+                                        + jsonString(barePine) + "}"))
+                .andExpect(status().isBadRequest());
+
+        // 编辑器试跑（不落库路径）同受守卫保护
+        mockMvc.perform(
+                        post("/api/v1/custom-indicators/validate")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"sourceText\":" + jsonString(pine) + "}"))
+                .andExpect(status().isBadRequest());
+
+        assertThat(customIndicatorRepository.count()).isEqualTo(before);
+    }
+
+    @Test
+    void update_pineScriptMispaste_rejected400KeepsOriginal() throws Exception {
+        String token = loginAccessToken();
+        String publicId = createIndicator(token, "守卫更新测试", VALID_SOURCE);
+
+        String pine = "//@version=5\nstrategy(\"Bot\", overlay=true)\n";
+        mockMvc.perform(
+                        put("/api/v1/custom-indicators/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"sourceText\":" + jsonString(pine) + "}"))
+                .andExpect(status().isBadRequest());
+
+        // 原指标未被改坏
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.sourceText").value(VALID_SOURCE));
+
+        cleanupIndicator(token, publicId);
+    }
+
+    @Test
+    void create_pythonWithPineLookalikes_notBlocked() throws Exception {
+        String token = loginAccessToken();
+        // 近邻模式：Python 注释里提到 //@version、名为 strategy 的赋值、字符串含 © —— 均应放行
+        String tricky =
+                "# ported manually, original used //@version=5\n"
+                        + "strategy = \"momentum\"\n"
+                        + "CREDIT = \"© me\"\n"
+                        + VALID_SOURCE;
+
+        MvcResult result =
+                mockMvc.perform(
+                                post("/api/v1/custom-indicators")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"name\":\"近邻模式\",\"sourceText\":"
+                                                + jsonString(tricky) + "}"))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        cleanupIndicator(token, jsonField(result, "publicId"));
+    }
+
+    @Test
     void validate_endpoint_reportsStatusWithoutPersisting() throws Exception {
         String token = loginAccessToken();
         long before = customIndicatorRepository.count();
