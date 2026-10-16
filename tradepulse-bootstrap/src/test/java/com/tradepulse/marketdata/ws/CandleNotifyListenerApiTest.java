@@ -28,7 +28,7 @@ import org.mockito.Mockito;
  * End-to-end check of the notify chain: committed candle write → pg_notify(candle_updated) →
  * {@link CandleNotifyListener} → {@link CandlePushService} → subscribed WS session.
  */
-@SpringBootTest
+@SpringBootTest(properties = "tradepulse.marketdata.candle-notify-listener.enabled=true")
 class CandleNotifyListenerApiTest {
 
     @Autowired

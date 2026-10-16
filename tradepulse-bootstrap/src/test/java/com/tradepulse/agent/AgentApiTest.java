@@ -37,7 +37,7 @@ class AgentApiTest {
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isArray())
-                .andExpect(jsonPath("$.items.length()").value(45))
+                .andExpect(jsonPath("$.items.length()").value(49))
                 .andExpect(jsonPath("$.items[0].name").exists())
                 .andExpect(jsonPath("$.items[0].description").exists())
                 .andExpect(jsonPath("$.items[?(@.name=='list_strategy_books')]").exists());
