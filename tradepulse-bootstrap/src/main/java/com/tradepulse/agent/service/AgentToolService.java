@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,8 @@ import com.tradepulse.book.dto.request.UpdateBookRequest;
 import com.tradepulse.book.dto.response.BookListResponse;
 import com.tradepulse.book.service.StrategyBookService;
 import com.tradepulse.exchange.service.ExchangeConnectionService;
+import com.tradepulse.indicator.dto.request.CreateCustomIndicatorRequest;
+import com.tradepulse.indicator.service.CustomIndicatorService;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.dto.response.CandleListResponse;
 import com.tradepulse.marketdata.dto.response.CandleResponse;
@@ -106,6 +109,9 @@ public class AgentToolService {
     public static final String GET_INSTRUMENT = "get_instrument";
     public static final String LIST_CANDLES = "list_candles";
     public static final String GET_INDICATORS = "get_indicators";
+    public static final String LIST_CUSTOM_INDICATORS = "list_custom_indicators";
+    public static final String GET_CUSTOM_INDICATOR = "get_custom_indicator";
+    public static final String CREATE_INDICATOR = "create_indicator";
     public static final String LIST_CATEGORIES = "list_categories";
     public static final String SUMMARIZE_TRADING_CONTEXT = "summarize_trading_context";
     public static final String GET_MARKET_SNAPSHOTS = "get_market_snapshots";
@@ -136,6 +142,7 @@ public class AgentToolService {
     private final InstrumentService instrumentService;
     private final CandleService candleService;
     private final IndicatorService indicatorService;
+    private final CustomIndicatorService customIndicatorService;
     private final CategoryService categoryService;
     private final WatchlistService watchlistService;
     private final AgentWebBrowseService agentWebBrowseService;
@@ -327,6 +334,16 @@ public class AgentToolService {
                             optInstant(body, "from"),
                             optInstant(body, "to"),
                             optInt(body, "limit"));
+            case LIST_CUSTOM_INDICATORS -> customIndicatorService.list(principal);
+            case GET_CUSTOM_INDICATOR ->
+                    customIndicatorService.get(principal, requireUuid(body, "publicId"));
+            case CREATE_INDICATOR ->
+                    customIndicatorService.create(
+                            principal,
+                            new CreateCustomIndicatorRequest(
+                                    requireString(body, "name"),
+                                    optString(body, "description"),
+                                    requireString(body, "sourceText")));
             case LIST_CATEGORIES ->
                     categoryService.list(
                             principal, requireAssetClass(body, "assetClass"), null);
@@ -627,6 +644,27 @@ public class AgentToolService {
                                 integer("limit")),
                         List.of("instrumentId", "interval", "indicators")));
         tools.put(
+                LIST_CUSTOM_INDICATORS,
+                tool(
+                        LIST_CUSTOM_INDICATORS,
+                        "列出用户自定义指标（publicId/名称/状态/参数/序列）"));
+        tools.put(
+                GET_CUSTOM_INDICATOR,
+                tool(
+                        GET_CUSTOM_INDICATOR,
+                        "查看单个自定义指标详情（含 Python 源码与最近错误）",
+                        props(str("publicId")),
+                        List.of("publicId")));
+        tools.put(
+                CREATE_INDICATOR,
+                tool(
+                        CREATE_INDICATOR,
+                        "创建自定义指标。sourceText 为 Python：META 声明 {overlay,warmup,params,series} "
+                                + "+ compute(ctx)（ctx 含 bars/params，返回 [{openTime, values}]）。"
+                                + "Pine 源码会被拒绝——先用指标页的导入转译转成 Python。",
+                        props(str("name"), str("description"), str("sourceText")),
+                        List.of("name", "sourceText")));
+        tools.put(
                 LIST_CATEGORIES,
                 tool(
                         LIST_CATEGORIES,
@@ -771,6 +809,18 @@ public class AgentToolService {
                     ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, key + " is required");
         }
         return value;
+    }
+
+    private static UUID requireUuid(Map<String, Object> body, String key) {
+        String value = requireString(body, key);
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    key + " must be a UUID: " + value);
+        }
     }
 
     private static String optString(Map<String, Object> body, String key) {

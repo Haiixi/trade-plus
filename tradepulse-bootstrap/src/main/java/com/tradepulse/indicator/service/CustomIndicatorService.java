@@ -20,6 +20,9 @@ import com.tradepulse.indicator.dto.response.CustomIndicatorSeriesResponse.Point
 import com.tradepulse.indicator.repo.CustomIndicatorRepository;
 import com.tradepulse.indicator.service.IndicatorRuntimeClient.ComputeOutcome;
 import com.tradepulse.indicator.service.IndicatorRuntimeClient.ValidateOutcome;
+import com.tradepulse.indicator.support.CustomIndicatorSeriesCache;
+import com.tradepulse.indicator.support.CustomIndicatorSeriesCache.CacheKey;
+import com.tradepulse.indicator.support.CustomIndicatorSeriesCache.CachedSeries;
 import com.tradepulse.indicator.support.PineScriptGuard;
 import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
@@ -45,6 +48,7 @@ public class CustomIndicatorService {
     private final IndicatorRuntimeClient runtimeClient;
     private final CandleService candleService;
     private final InstrumentRepository instrumentRepository;
+    private final CustomIndicatorSeriesCache seriesCache;
 
     // 注意：create/update/series 均不做 @Transactional —— 校验/取 bars 会调外部 Python
     // Runtime（最坏数十秒），包进事务会占满连接池（对齐 StrategyService 的
@@ -154,6 +158,28 @@ public class CustomIndicatorService {
 
         int safeLimit = limit == null ? DEFAULT_LIMIT : Math.min(Math.max(limit, 1), MAX_LIMIT);
         Map<String, Object> params = resolveParams(entity, paramOverrides);
+
+        // 新鲜度锚点：最新源 K 线未变 + 源码/参数相同 → 直接回放缓存，跳过取数与 Python 计算
+        Instant anchor =
+                candleService.latestSourceOpenTime(instrumentId, interval).orElse(null);
+        CacheKey cacheKey =
+                anchor == null
+                        ? null
+                        : new CacheKey(
+                                entity.getPublicId(),
+                                sourceDigest(entity),
+                                instrumentId,
+                                interval,
+                                safeLimit,
+                                paramsKey(params),
+                                anchor);
+        if (cacheKey != null) {
+            var cached = seriesCache.get(cacheKey);
+            if (cached.isPresent()) {
+                return toSeriesResponse(entity, instrumentId, interval, cached.get());
+            }
+        }
+
         List<String> seriesKeys =
                 entity.getSeries().stream().map(s -> String.valueOf(s.get("key"))).toList();
 
@@ -161,14 +187,7 @@ public class CustomIndicatorService {
         List<Candle> candles =
                 candleService.loadBarsForCompute(instrumentId, interval, null, null, barLimit);
         if (candles.isEmpty()) {
-            return new CustomIndicatorSeriesResponse(
-                    instrumentId,
-                    interval,
-                    null,
-                    new CustomIndicatorSeriesResponse.IndicatorRef(
-                            entity.getPublicId().toString(), entity.getName(), entity.isOverlay()),
-                    entity.getSeries(),
-                    List.of());
+            return toSeriesResponse(entity, instrumentId, interval, null);
         }
 
         ComputeOutcome outcome =
@@ -192,14 +211,46 @@ public class CustomIndicatorService {
 
         Instant asOf =
                 candles.stream().map(Candle::getAsOf).max(Instant::compareTo).orElse(null);
+        CachedSeries computed = new CachedSeries(asOf, outcome.points());
+        if (cacheKey != null) {
+            seriesCache.put(cacheKey, computed);
+        }
+        return toSeriesResponse(entity, instrumentId, interval, computed);
+    }
+
+    private static CustomIndicatorSeriesResponse toSeriesResponse(
+            CustomIndicator entity,
+            String instrumentId,
+            String interval,
+            CachedSeries cached) {
         return new CustomIndicatorSeriesResponse(
                 instrumentId,
                 interval,
-                asOf,
+                cached == null ? null : cached.asOf(),
                 new CustomIndicatorSeriesResponse.IndicatorRef(
                         entity.getPublicId().toString(), entity.getName(), entity.isOverlay()),
                 entity.getSeries(),
-                outcome.points());
+                cached == null ? List.of() : cached.points());
+    }
+
+    /** 源码 SHA-256（指标被编辑后摘要变化，缓存键自然失效）。 */
+    private static String sourceDigest(CustomIndicator entity) {
+        try {
+            byte[] hash =
+                    java.security.MessageDigest.getInstance("SHA-256")
+                            .digest(entity.getSourceText().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(hash);
+        } catch (java.security.NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
+    }
+
+    private static String paramsKey(Map<String, Object> params) {
+        StringBuilder sb = new StringBuilder();
+        params.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(e -> sb.append(e.getKey()).append('=').append(e.getValue()).append('&'));
+        return sb.toString();
     }
 
     // ------------------------------------------------------------------

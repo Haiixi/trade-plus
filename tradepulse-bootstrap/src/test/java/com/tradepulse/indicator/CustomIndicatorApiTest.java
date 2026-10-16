@@ -73,6 +73,9 @@ class CustomIndicatorApiTest {
     @Autowired
     private CustomIndicatorRepository customIndicatorRepository;
 
+    @Autowired
+    private com.tradepulse.indicator.support.CustomIndicatorSeriesCache seriesCache;
+
     @Test
     void create_validSource_persistsActiveWithMeta() throws Exception {
         String token = loginAccessToken();
@@ -296,6 +299,80 @@ class CustomIndicatorApiTest {
                         .andExpect(status().isCreated())
                         .andReturn();
         cleanupIndicator(token, jsonField(result, "publicId"));
+    }
+
+    @Test
+    void series_secondCallHitsCache_andNewCandleInvalidates() throws Exception {
+        String instrumentId = "CN:SPOT:CI" + UUID.randomUUID().toString().substring(0, 8);
+        seedInstrumentAndCandles(instrumentId, 40);
+        String token = loginAccessToken();
+        String publicId = createIndicator(token, "缓存测试", VALID_SOURCE);
+        long missesBefore = seriesCache.misses();
+        long hitsBefore = seriesCache.hits();
+
+        // 第一次：未命中（真实计算）
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/" + publicId + "/series")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .param("instrumentId", instrumentId)
+                                .param("interval", "1d")
+                                .param("limit", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.points.length()").value(10));
+        assertThat(seriesCache.misses()).isEqualTo(missesBefore + 1);
+
+        // 第二次同参：命中缓存，内容一致
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/" + publicId + "/series")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .param("instrumentId", instrumentId)
+                                .param("interval", "1d")
+                                .param("limit", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.points.length()").value(10))
+                .andExpect(jsonPath("$.points[9].values.sma").value("47.0"));
+        assertThat(seriesCache.hits()).isEqualTo(hitsBefore + 1);
+
+        // 参数不同 → 键不同 → 未命中
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/" + publicId + "/series")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .param("instrumentId", instrumentId)
+                                .param("interval", "1d")
+                                .param("limit", "10")
+                                .param("n", "7"))
+                .andExpect(status().isOk());
+        assertThat(seriesCache.misses()).isEqualTo(missesBefore + 2);
+
+        // 落一根新 K 线 → 锚点变化 → 重算，末点更新
+        // 种子 40 根（closes 10..49，末根 2026-08-09）；追加 2026-08-10 close=50：
+        // limit=10 的末 5 根 = 46,47,48,49,50 → SMA=48.0
+        Instant now = Instant.now();
+        candleRepository.save(
+                new Candle(
+                        instrumentId,
+                        "CN",
+                        "1d",
+                        Instant.parse("2026-08-10T00:00:00Z"),
+                        BigDecimal.valueOf(50),
+                        BigDecimal.valueOf(50),
+                        BigDecimal.valueOf(50),
+                        BigDecimal.valueOf(50),
+                        BigDecimal.valueOf(1),
+                        "TEST",
+                        now,
+                        now));
+        mockMvc.perform(
+                        get("/api/v1/custom-indicators/" + publicId + "/series")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .param("instrumentId", instrumentId)
+                                .param("interval", "1d")
+                                .param("limit", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.points[9].values.sma").value("48.0"));
+        assertThat(seriesCache.misses()).isEqualTo(missesBefore + 3);
+
+        cleanupIndicator(token, publicId);
     }
 
     @Test

@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -58,6 +59,27 @@ public class CandleService {
             String instrumentId, String interval, Instant from, Instant to, Integer limit) {
         Intervals.requireSupported(interval);
         return resolveBars(instrumentId, interval, from, to, limit);
+    }
+
+    /**
+     * 最新一根「源」K 线的 openTime，作为派生数据的新鲜度锚点。与 {@link #resolveBars}
+     * 的取数口径一致：无原生 bar 的派生周期（如 1w/1M 聚合自 1d）回退到 1d。
+     */
+    @Transactional(readOnly = true)
+    public Optional<Instant> latestSourceOpenTime(String instrumentId, String interval) {
+        Intervals.requireSupported(interval);
+        boolean hasNative =
+                !"1d".equals(interval)
+                        && candleRepository.existsByInstrumentIdAndBarInterval(instrumentId, interval);
+        String sourceInterval =
+                !"1d".equals(interval)
+                                && !hasNative
+                                && CandleAggregator.isDerivedInterval(interval)
+                        ? "1d"
+                        : interval;
+        return candleRepository
+                .findFirstByInstrumentIdAndBarIntervalOrderByOpenTimeDesc(instrumentId, sourceInterval)
+                .map(Candle::getOpenTime);
     }
 
     private List<Candle> resolveBars(

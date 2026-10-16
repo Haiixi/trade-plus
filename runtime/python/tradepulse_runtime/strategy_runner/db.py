@@ -98,6 +98,7 @@ def fetch_active_strategies(
         cur.execute(
             """
             SELECT s.id AS strategy_id,
+                   s.user_id AS user_id,
                    COALESCE(sv.executable_source, sv.source_text) AS source_text,
                    sub.id AS subscription_id,
                    sub.public_id AS subscription_public_id
@@ -121,9 +122,40 @@ def fetch_active_strategies(
     return [
         {
             "strategy_id": int(r["strategy_id"]),
+            "user_id": int(r["user_id"]),
             "source_text": r["source_text"],
             "subscription_id": int(r["subscription_id"]),
             "subscription_public_id": str(r["subscription_public_id"]),
+        }
+        for r in rows
+    ]
+
+
+def fetch_active_indicator_sources(
+    conn: psycopg.Connection,
+    user_id: int,
+    *,
+    limit: int = 50,
+) -> list[dict[str, Any]]:
+    """该用户的 ACTIVE 自定义指标（策略 ctx["indicator"] 引用源），按名称升序封顶 limit 条。"""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT name, source_text, series, params_schema
+            FROM custom_indicators
+            WHERE user_id = %s AND status = 'ACTIVE'
+            ORDER BY name
+            LIMIT %s
+            """,
+            (user_id, limit),
+        )
+        rows = cur.fetchall()
+    return [
+        {
+            "name": r["name"],
+            "source_text": r["source_text"],
+            "series": r["series"] or [],
+            "params_schema": r["params_schema"] or [],
         }
         for r in rows
     ]
@@ -137,6 +169,7 @@ def fetch_all_active_bindings(
         cur.execute(
             """
             SELECT s.id AS strategy_id,
+                   s.user_id AS user_id,
                    sub.instrument_id,
                    sub.interval,
                    COALESCE(sv.executable_source, sv.source_text) AS source_text,
@@ -159,6 +192,7 @@ def fetch_all_active_bindings(
     return [
         {
             "strategy_id": int(r["strategy_id"]),
+            "user_id": int(r["user_id"]),
             "instrument_id": r["instrument_id"],
             "interval": r["interval"],
             "source_text": r["source_text"],

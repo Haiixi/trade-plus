@@ -21,6 +21,8 @@ class ActiveStrategy:
     source_text: str
     subscription_id: int | None = None
     subscription_public_id: str | None = None
+    # 策略属主（ctx["indicator"] 只能引用其自定义指标的隔离边界；置于末尾不破坏既有按位传参）
+    user_id: int | None = None
 
 
 class StrategyRegistry:
@@ -43,6 +45,7 @@ class StrategyRegistry:
                 row["source_text"],
                 row.get("subscription_id"),
                 row.get("subscription_public_id"),
+                user_id=int(row["user_id"]),
             )
             all_items.append(item)
             by_key.setdefault((item.instrument_id, item.interval), []).append(item)
