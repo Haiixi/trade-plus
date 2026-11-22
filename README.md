@@ -433,6 +433,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P4 Binance 用户数据流（listenKey）设计](docs/superpowers/specs/2026-08-15-p4-binance-user-stream-design.md)（已确认）
 - [P4 OKX 私有 WS 设计](docs/superpowers/specs/2026-08-15-p4-okx-private-ws-design.md)（已确认）
 - [本地 API 冒烟设计](docs/superpowers/specs/2026-08-15-ops-smoke-api-design.md)（已确认）
+- [指标输出契约扩展与多周期取数设计](docs/superpowers/specs/2026-11-22-indicator-output-contract-mtf-design.md)（草案 / Pine 路线决策）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
 
@@ -472,6 +473,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P4 Binance 用户数据流 API](docs/superpowers/api/2026-08-15-p4-binance-user-stream-api.md)
 - [P4 OKX 私有 WS API](docs/superpowers/api/2026-08-15-p4-okx-private-ws-api.md)
 - [本地 API 冒烟 API](docs/superpowers/api/2026-08-15-ops-smoke-api-api.md)
+- [指标输出契约扩展与多周期取数 API](docs/superpowers/api/2026-11-22-indicator-output-contract-mtf-api.md)
 
 **计划（plans，中文优先）**
 
@@ -494,6 +496,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P4 Agent 全功能工具](docs/superpowers/plans/2026-08-19-p4-agent-full-tools.md)
 - [P4 Agent 只读 tool-calling](docs/superpowers/plans/2026-08-15-p4-agent-tool-calling.md)
 - [P4 MCP Server](docs/superpowers/plans/2026-08-19-p4-mcp-server.md)
+- [指标输出契约扩展与多周期取数（中文）](docs/superpowers/plans/2026-11-22-indicator-output-contract-mtf.md)
 
 **顺序：P0 → P0.5 Auth → Web Shell → P1 → …**。前一计划验收完成前不要开始下一计划。
 
