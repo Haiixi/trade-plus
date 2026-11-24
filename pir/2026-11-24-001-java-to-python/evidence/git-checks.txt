@@ -1,0 +1,12 @@
+$ git rev-parse HEAD
+8e84954aba4c6ad494aefc87c6c8448e21fc0dfb
+$ git branch --show-current
+codex/java-to-python-migration
+$ git diff --check
+exit=0
+$ git diff --stat
+ README.md                     |  4 ++++
+ docker-compose.yml            | 38 ++++++++++++++++++++++++++++++++++++++
+ runtime/python/Dockerfile     |  1 +
+ runtime/python/pyproject.toml |  2 ++
+ 4 files changed, 45 insertions(+)

@@ -1,6 +1,6 @@
 [Unit]
 Description=TradePulse execution_engine
-After=network-online.target postgresql.service tradepulse-bootstrap.service
+After=network-online.target postgresql.service tradepulse-bootstrap.service tradepulse-public-api.service
 Wants=network-online.target
 
 [Service]

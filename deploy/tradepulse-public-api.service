@@ -1,0 +1,22 @@
+[Unit]
+Description=TradePulse Python public API (8080)
+After=network-online.target postgresql.service
+Wants=network-online.target
+# systemd stops the other entry point when either unit starts (shared port 8080).
+Conflicts=tradepulse-bootstrap.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/workspace/projects/trade-pulse/runtime/python
+EnvironmentFile=/etc/tradepulse/tradepulse.env
+Environment=PYTHONUNBUFFERED=1
+Environment=TRADEPULSE_STARTUP_SCHEMA_CHECK=1
+ExecStart=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m uvicorn tradepulse_runtime.public_api.main:app --host 0.0.0.0 --port 8080
+Restart=on-failure
+RestartSec=5s
+SuccessExitStatus=143
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+$ docker --version
+/usr/bin/bash: line 1: docker: command not found
+$ python (yaml parse of docker-compose.yml)
+services: ['backtest-worker', 'db-migrate', 'execution-engine', 'fusion-engine', 'postgres', 'public-api', 'strategy-runner']
+public-api profiles: ['python-api']
+db-migrate profiles: ['migrate']
+public-api schema check: true
+public-api jwt secret default: '${TRADEPULSE_JWT_SECRET:-}'
+public-api allow dev defaults: '${TRADEPULSE_ALLOW_DEV_DEFAULTS:-0}'

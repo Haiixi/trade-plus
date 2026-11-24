@@ -111,6 +111,10 @@ Health：
 - Java：`http://localhost:8080/actuator/health`
 - Python：`http://localhost:8091/health`（期望 `contractVersion=1`）
 
+### Python 公共 API（迁移中，候选入口）
+
+`uvicorn tradepulse_runtime.public_api.main:app --port 8080` 提供 Python 版 8080 入口；当前覆盖 `/api/v1/auth/*` 与 Actuator（9/100，含行情工具列表/详情），其余端点仍由 Java 提供。默认 `docker compose up -d` 不启动候选服务；切换时先 `docker compose run --rm db-migrate migrate`，再带 `TRADEPULSE_JWT_SECRET` 执行 `docker compose --profile python-api up -d public-api`（未提供密钥会启动失败）。本地开发需显式设置 `TRADEPULSE_ALLOW_DEV_DEFAULTS=1` 或提供私有 `TRADEPULSE_JWT_SECRET`。详见 [Python 公共 API 运维说明](docs/operations/python-public-api.md)。
+
 首次 Python：`cd runtime/python && python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"`
 
 ### Runtime worker

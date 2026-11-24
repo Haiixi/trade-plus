@@ -1,0 +1,144 @@
+task_id: "2026-11-24-001-java-to-python"
+bundle: "pir/2026-11-24-001-java-to-python"
+phase: ITERATING
+status: CHANGES_REQUESTED
+iteration: 4
+planning_source: PIR
+acp_source: null
+objective: "由 Python 承接 TradePulse 的 8080 后端，保持现有客户端、数据库、worker 与回切兼容。"
+workspace:
+  root: "."
+  repository: trade-pulse
+  base_branch: master
+  upstream: origin/master
+  branch: codex/java-to-python-migration
+  base_revision: "8e84954aba4c6ad494aefc87c6c8448e21fc0dfb"
+  baseline_dirty_files: []
+  current_revision: "8e84954aba4c6ad494aefc87c6c8448e21fc0dfb"
+  current_dirty_files:
+    - "M README.md"
+    - "M deploy/tradepulse-backtest.service"
+    - "M deploy/tradepulse-bootstrap.service"
+    - "M deploy/tradepulse-execution-engine.service"
+    - "M deploy/tradepulse-fusion-engine.service"
+    - "M deploy/tradepulse-strategy-runner.service"
+    - "M docker-compose.yml"
+    - "M runtime/python/Dockerfile"
+    - "M runtime/python/pyproject.toml"
+    - "?? deploy/tradepulse-public-api.service"
+    - "?? docs/operations/python-public-api.md"
+    - "?? runtime/python/tests/compat/backlog.json"
+    - "?? runtime/python/tests/compat/test_contract_coverage.py"
+    - "?? runtime/python/tests/conftest.py"
+    - "?? runtime/python/tests/test_public_api_auth.py"
+    - "?? runtime/python/tests/test_public_api_config.py"
+    - "?? runtime/python/tests/test_public_api_health.py"
+    - "?? runtime/python/tests/test_public_api_marketdata.py"
+    - "?? runtime/python/tests/test_public_api_pg.py"
+    - "?? runtime/python/tests/test_public_api_security.py"
+    - "?? runtime/python/tests/test_public_api_transactions.py"
+    - "?? runtime/python/tradepulse_runtime/public_api/__init__.py"
+    - "?? runtime/python/tradepulse_runtime/public_api/auth_service.py"
+    - "?? runtime/python/tradepulse_runtime/public_api/config.py"
+    - "?? runtime/python/tradepulse_runtime/public_api/errors.py"
+    - "?? runtime/python/tradepulse_runtime/public_api/main.py"
+    - "?? runtime/python/tradepulse_runtime/public_api/marketdata_service.py"
+    - "?? runtime/python/tradepulse_runtime/public_api/middleware.py"
+    - "?? runtime/python/tradepulse_runtime/public_api/models.py"
+    - "?? runtime/python/tradepulse_runtime/public_api/router_auth.py"
+    - "?? runtime/python/tradepulse_runtime/public_api/router_health.py"
+    - "?? runtime/python/tradepulse_runtime/public_api/router_marketdata.py"
+    - "?? runtime/python/tradepulse_runtime/public_api/security.py"
+    - "?? runtime/python/tradepulse_runtime/public_api/store.py"
+  planning_files:
+    - "pir/2026-11-24-001-java-to-python/implementation-prompt.md"
+    - "pir/2026-11-24-001-java-to-python/plan.md"
+    - "pir/2026-11-24-001-java-to-python/state.yaml"
+  source_status: "前三轮实现均为未提交修改；根目录和迭代目录中的 PIR 产物另由 artifacts/history 索引。"
+allowed_paths:
+  - "runtime/python/tradepulse_runtime/public_api/"
+  - "runtime/python/tests/"
+  - "runtime/python/pyproject.toml"
+  - "runtime/python/Dockerfile"
+  - "docker-compose.yml"
+  - "deploy/"
+  - "tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql"
+  - "README.md"
+  - "docs/operations/"
+  - "pir/2026-11-24-001-java-to-python/"
+excluded_paths:
+  - "tradepulse-bootstrap/src/"
+  - "pom.xml"
+  - "tradepulse-bootstrap/pom.xml"
+  - "apps/web/"
+  - "ui/"
+  - "docs/superpowers/"
+  - "runtime/python/tradepulse_runtime/（public_api/ 以外的现有实现）"
+  - "其他 PIR 批次、所有 .env、*.pem、*.key、kubeconfig、credentials 及其变体"
+constraints:
+  - "原 Java、历史 SQL、8091、现有 Python worker 和 Web 作为迁移参照。仅在允许范围内修复并收集验收证据。"
+  - "两端差分使用隔离数据库；演练同库单写，使用临时凭证和替身。生产切流另行安排。"
+  - "不接触敏感配置，不自动提交或推送。源码/任务身份不符时保留现场。"
+acceptance_criteria:
+  - id: AC-1
+    criterion: "HTTP 和前端兼容"
+    verification: "逐项覆盖基线的 100 个 HTTP 方法映射，另测 health/info。基于相同样本比较成功和适用的失败响应、状态码、媒体类型、字段名/类型、空值、分页与顺序；React 客户端在 8080 完成登录、行情、策略、PAPER 与 Agent 流程。"
+  - id: AC-2
+    criterion: "历史身份与密文互通"
+    verification: "用临时测试材料验证 Java→Python 和 Python→Java 的 bcrypt、HS256 JWT、refresh 轮换/撤销、改密后的 tokenVersion、AES-GCM 交易所及 Agent 密文；两个用户交叉访问和失效令牌符合 Java 行为。"
+  - id: AC-3
+    criterion: "数据库和工作进程兼容"
+    verification: "空库迁至 V28，含历史策略/订阅/订单的升级样本迁至 V28，既有 V28 重跑零项；Flyway validate、校验和、约束与查询通过。实际角色执行工作流并验证权限界限。对四个 Java 发布通道分别验证提交可见、回滚静默和载荷。"
+  - id: AC-4
+    criterion: "行情和重算可重放"
+    verification: "为旧 Binance Futures 和通用 Crypto 接口分别按各自方法、URI 路径和原始请求体签名，用相同样例对照 Java/Python 响应；错误签名、过期、nonce 重用和重复批次处理符合 Java。缺 bar、跨 UTC 桶、周/月边界、重复/迟到 bar、指标预热与舍入逐条对照。重算覆盖入队幂等、互斥、心跳、取消、过期回收和进程重启。"
+  - id: AC-5
+    criterion: "交易与计算闭环"
+    verification: "用现有 Python worker 和隔离库跑策略→信号、回测、信号→PAPER 订单→成交/持仓及 Book 融合，核对结果、幂等键、金额与归属；自定义指标 v1 验证、转译、计算、缓存失效与隔离降级均有样本。LIVE 分支仅以本地替身验证禁用开关、拒单与风险限制。"
+  - id: AC-6
+    criterion: "实时协议与 Agent 工具兼容"
+    verification: "验证 WS 鉴权、订阅、退订、重连及K 线推送的原始帧；验证 POST SSE 的命名事件、终态、错误与断线清理；MCP 两种传输均跑 initialize、tools/list 与 tools/call，对照工具名、schema、权限、会话隔离和代表性读写结果。"
+  - id: AC-7
+    criterion: "独立启动与回切"
+    verification: "隔离环境停 Java 后，由 Python 独立承接公共 8080，8091 与各 worker 正常；重放后再切回 Java，旧令牌、历史和 Python 新写记录可用。记录切换前后积压、重复订单/信号、错误率、延迟、WS/SSE 重连及未完成任务，有命令、脱敏输出和明确结果。"
+artifacts:
+  plan: plan.md
+  acp_plan: null
+  implementation_prompt: implementation-prompt.md
+  repair_prompt: iterations/004/repair-prompt.md
+  implementation_report: null
+  review_report: null
+history:
+  - iteration: 1
+    agent: B
+    date: "2026-11-24"
+    result: "PARTIAL — 第 1–2 步交付：100 项契约清单、public_api 入口、7 个鉴权端点、health/info、部署与 Flyway 模板；30 项新测试通过；Java 差分、Docker/Flyway、真实 PG 集成因 ENV_BLOCKED 未验证"
+    evidence: "evidence/"
+    implementation_prompt: implementation-prompt.md
+    implementation_report: implementation-report.md
+    review_report: review-report.md
+    review_result: CHANGES_REQUESTED
+    review_date: "2026-11-24"
+  - iteration: 2
+    agent: B
+    date: "2026-11-24"
+    result: "PARTIAL — R2/R4/R6/R8/R9 修复并有单机证据；R3/R5/R7 代码完成但真实库/容器验证 ENV_BLOCKED；R1 仍缺 93 个端点与实时协议。专项 49 passed；全量 292 passed/6 skipped/2 既有失败"
+    evidence: "iterations/002/evidence/"
+    repair_prompt: iterations/002/repair-prompt.md
+    implementation_report: iterations/002/implementation-report.md
+    review_report: iterations/002/review-report.md
+    review_result: CHANGES_REQUESTED
+    review_date: "2026-11-24"
+  - iteration: 3
+    agent: B
+    date: "2026-11-24"
+    result: "PARTIAL — 第 2 轮评审 6 项具体问题已关闭（登录锁内验密、密钥原始字节、Spring Duration、pgJDBC TLS、V1–V28+关键表就绪、systemd Conflicts、PG 清理/同 loop/UTF-16 测试）；业务推进到 9/100（行情工具列表/详情），backlog 91。专项 60 passed；全量 303 passed/8 skipped/2 既有失败；Java/Python 互操作复跑退出 0"
+    evidence: "iterations/003/evidence/"
+    repair_prompt: iterations/003/repair-prompt.md
+    implementation_report: iterations/003/implementation-report.md
+    review_report: iterations/003/review-report.md
+    review_result: CHANGES_REQUESTED
+    review_date: "2026-11-24"
+next_action: "代理 B 执行 iterations/004/repair-prompt.md，修复行情精度与配置部署问题，完成仍缺的 91 个方法、实时协议及整栈验收，提交第 4 轮报告。"
+open_questions: []
+blocker: null

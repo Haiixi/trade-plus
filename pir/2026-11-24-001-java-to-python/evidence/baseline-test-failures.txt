@@ -1,0 +1,11 @@
+Full suite: 273 passed, 4 skipped, 2 failed (32.4s).
+Both failures predate this round and do not touch public_api files.
+
+1) tests/test_live_okx.py::test_parse_okx_spot_symbol_keeps_hyphen
+   Expected LiveBrokerError matching "UNSUPPORTED_INSTRUMENT"
+   Actual message: "LIVE_SPOT_ONLY"
+   -> assertion drift between existing test and existing implementation.
+
+2) tests/test_sync_cn_sina_data.py::test_publish_snapshot_replaces_symlink
+   OSError: [WinError 1314] the client does not hold the required privilege
+   -> Windows symlink creation requires Developer Mode/administrator.

@@ -1,0 +1,4 @@
+$ env -u TRADEPULSE_ALLOW_DEV_DEFAULTS -u TRADEPULSE_JWT_SECRET python -c "import tradepulse_runtime.public_api.main"
+    raise ConfigError(
+tradepulse_runtime.public_api.config.ConfigError: TRADEPULSE_JWT_SECRET is required; set TRADEPULSE_ALLOW_DEV_DEFAULTS=1 only for explicit local development
+exit=1

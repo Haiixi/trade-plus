@@ -1,0 +1,32 @@
+Iteration 3 smoke (Windows, no JDK 25 / Docker / PostgreSQL)
+
+1) Live process with explicit local defaults, no database
+$ cd runtime/python
+$ TRADEPULSE_ALLOW_DEV_DEFAULTS=1 python -m uvicorn tradepulse_runtime.public_api.main:app --host 127.0.0.1 --port 8089
+
+GET /actuator/health -> 503 {"status":"DOWN"}   (no DB; schema_ready also requires V1-V28 + key tables)
+GET /api/v1/marketdata/instruments?assetClass=CRYPTO
+  -> 401 {"code": "UNAUTHORIZED", "message": "Authentication required"}
+GET /api/v1/marketdata/instruments/CRYPTO:BTCUSDT
+  -> 401 {"code": "UNAUTHORIZED", "message": "Authentication required"}
+GET /api/v1/marketdata/instruments  (missing assetClass, no token)
+  -> 401 (auth is evaluated before parameter validation, matching Spring Security)
+
+2) Missing JWT secret fails startup
+See strict-startup.txt: ConfigError TRADEPULSE_JWT_SECRET is required ... exit=1.
+
+3) Java/Python interop fixture (reviewer script, JDK 21 + cached jars) re-run
+See review-java-interop-rerun.txt: exit=0
+  plain            Java->Python JWT=True AES=True
+  plain            Python->Java JWT=true AES=true
+  outer_spaces     Java->Python JWT=True AES=True
+  outer_spaces     Python->Java JWT=true AES=true
+  TTL 60000: Java=60, Python=60
+  TTL PT15M: Java=900, Python=900
+
+4) Compose/systemd
+See compose-check.txt: public-api opt-in, schema check on, secret has no default,
+TRADEPULSE_* overrides forwarded, unit Conflicts on both entry points.
+
+Not exercised: real PostgreSQL (auth concurrency, instruments SQL, commits),
+Flyway, Docker image, 8080/Web/WS/SSE/MCP, rollback.

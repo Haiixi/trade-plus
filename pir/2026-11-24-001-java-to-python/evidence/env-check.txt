@@ -1,0 +1,35 @@
+Environment check (Windows 10.0.22621, task root C:/Users/13673/Documents/WorkSpace/dilco/haiixi/trade-pulse)
+
+$ py -3 --version
+Python 3.12.0
+
+$ python --version
+Python was not found; run without arguments ... (WindowsApps store stub, exit 49)
+
+Venv used for this round: C:/Users/13673/.venvs/tradepulse-pir (outside the repository)
+$ python -m pip install -e ".[dev]"  -> installed
+$ python -c "import fastapi, psycopg, pytest"
+fastapi 0.165.0
+psycopg 3.3.9
+pytest 9.2.0
+
+$ java -version
+openjdk version "21.0.1" 2023-10-17
+$ mvn -v
+Apache Maven 3.9.5 / Java version: 21.0.1
+
+$ docker --version
+/usr/bin/bash: line 1: docker: command not found
+
+$ ls ~/.m2/repository/org/flywaydb/flyway-core
+12.4.0        (Boot 4.1.0 BOM resolution; used for the db-migrate image tag)
+
+Local PostgreSQL probe:
+$ python -c "psycopg.connect('postgresql://tradepulse:tradepulse@127.0.0.1:5432/tradepulse', connect_timeout=2)"
+local pg: unavailable -> ConnectionTimeout connection timeout expired
+
+Consequences:
+- Java baseline cannot compile: pom targets release 25, only JDK 21/17/11/8 on this machine.
+  See java-baseline-attempt.txt.
+- No Docker/Testcontainers: Flyway runner, compose validation and PG integration tests are ENV_BLOCKED.
+- No local PostgreSQL: SQL repository paths are exercised only by skipped integration tests.

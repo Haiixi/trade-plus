@@ -14,6 +14,60 @@ services:
       timeout: 5s
       retries: 10
 
+  # One-shot Flyway runner over the original Java migration chain.
+  # Usage: docker compose run --rm db-migrate migrate | validate | info
+  db-migrate:
+    image: flyway/flyway:12.4.0
+    profiles: ["migrate"]
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/tradepulse
+      FLYWAY_USER: tradepulse
+      FLYWAY_PASSWORD: tradepulse
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql
+      FLYWAY_CONNECT_RETRIES: "10"
+    volumes:
+      - ./tradepulse-bootstrap/src/main/resources/db/migration:/flyway/sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Opt-in Python replacement for the Spring Boot 8080 service (auth slice in this phase).
+  # Default `docker compose up -d` keeps the original Java flow unchanged.
+  public-api:
+    profiles: ["python-api"]
+    build:
+      context: ./runtime/python
+    container_name: tradepulse-public-api
+    command:
+      ["python", "-m", "uvicorn", "tradepulse_runtime.public_api.main:app",
+       "--host", "0.0.0.0", "--port", "8080"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/tradepulse
+      SPRING_DATASOURCE_USERNAME: tradepulse
+      SPRING_DATASOURCE_PASSWORD: tradepulse
+      TRADEPULSE_PUBLIC_API_DSN: ${TRADEPULSE_PUBLIC_API_DSN:-}
+      TRADEPULSE_JWT_SECRET: ${TRADEPULSE_JWT_SECRET:-}
+      TRADEPULSE_JWT_ACCESS_TTL: ${TRADEPULSE_JWT_ACCESS_TTL:-}
+      TRADEPULSE_JWT_REFRESH_TTL: ${TRADEPULSE_JWT_REFRESH_TTL:-}
+      TRADEPULSE_CORS_ALLOWED_ORIGINS: ${TRADEPULSE_CORS_ALLOWED_ORIGINS:-}
+      TRADEPULSE_CONTRACT_VERSION: ${TRADEPULSE_CONTRACT_VERSION:-}
+      TRADEPULSE_ALLOW_DEV_DEFAULTS: ${TRADEPULSE_ALLOW_DEV_DEFAULTS:-0}
+      TRADEPULSE_SECRETS_AES_KEY: ${TRADEPULSE_SECRETS_AES_KEY:-tradepulse-dev-aes-key-32bytes!!}
+      TRADEPULSE_STARTUP_SCHEMA_CHECK: "true"
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        ["CMD", "python", "-c",
+         "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/actuator/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
   # Optional closed-loop workers: docker compose --profile workers up -d
   strategy-runner:
     profiles: ["workers"]

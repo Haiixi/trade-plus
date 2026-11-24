@@ -1,0 +1,729 @@
+{
+  "total": 100,
+  "api_v1": 96,
+  "internal_v1": 4,
+  "other": 0,
+  "controllers": [
+    "AgentController",
+    "AuthController",
+    "BacktestController",
+    "BinanceFuturesIngestController",
+    "CandleController",
+    "CategoryController",
+    "CnTrendController",
+    "CryptoIngestController",
+    "CustomIndicatorController",
+    "ExchangeConnectionController",
+    "ImportController",
+    "IndicatorController",
+    "InstrumentController",
+    "PaperController",
+    "StrategyBookController",
+    "StrategyController",
+    "StrategySubscriptionController",
+    "SyncController",
+    "WatchlistController"
+  ],
+  "endpoints": [
+    {
+      "method": "POST",
+      "path": "/api/v1/agent/chat/completions",
+      "controller": "AgentController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/agent/api/AgentController.java",
+      "line": 130
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/agent/chat/completions/stream",
+      "controller": "AgentController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/agent/api/AgentController.java",
+      "line": 137
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/agent/prompt-presets",
+      "controller": "AgentController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/agent/api/AgentController.java",
+      "line": 89
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/agent/sessions",
+      "controller": "AgentController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/agent/api/AgentController.java",
+      "line": 94
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/agent/sessions",
+      "controller": "AgentController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/agent/api/AgentController.java",
+      "line": 100
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/agent/sessions/{publicId}",
+      "controller": "AgentController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/agent/api/AgentController.java",
+      "line": 108
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/agent/sessions/{publicId}/messages",
+      "controller": "AgentController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/agent/api/AgentController.java",
+      "line": 115
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/agent/sessions/{publicId}/messages",
+      "controller": "AgentController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/agent/api/AgentController.java",
+      "line": 121
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/agent/settings",
+      "controller": "AgentController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/agent/api/AgentController.java",
+      "line": 76
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/agent/settings",
+      "controller": "AgentController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/agent/api/AgentController.java",
+      "line": 82
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/agent/tools",
+      "controller": "AgentController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/agent/api/AgentController.java",
+      "line": 63
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/agent/tools/{name}",
+      "controller": "AgentController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/agent/api/AgentController.java",
+      "line": 68
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/change-password",
+      "controller": "AuthController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/auth/api/AuthController.java",
+      "line": 62
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "controller": "AuthController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/auth/api/AuthController.java",
+      "line": 37
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/logout",
+      "controller": "AuthController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/auth/api/AuthController.java",
+      "line": 47
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/logout-all",
+      "controller": "AuthController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/auth/api/AuthController.java",
+      "line": 56
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/me",
+      "controller": "AuthController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/auth/api/AuthController.java",
+      "line": 70
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/refresh",
+      "controller": "AuthController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/auth/api/AuthController.java",
+      "line": 42
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/register",
+      "controller": "AuthController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/auth/api/AuthController.java",
+      "line": 32
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/backtests",
+      "controller": "BacktestController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/backtest/api/BacktestController.java",
+      "line": 42
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/backtests",
+      "controller": "BacktestController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/backtest/api/BacktestController.java",
+      "line": 34
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/backtests/{publicId}",
+      "controller": "BacktestController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/backtest/api/BacktestController.java",
+      "line": 49
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/backtests/{publicId}/cancel",
+      "controller": "BacktestController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/backtest/api/BacktestController.java",
+      "line": 55
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/backtests/{publicId}/equity",
+      "controller": "BacktestController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/backtest/api/BacktestController.java",
+      "line": 67
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/backtests/{publicId}/result",
+      "controller": "BacktestController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/backtest/api/BacktestController.java",
+      "line": 61
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/custom-indicators",
+      "controller": "CustomIndicatorController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/indicator/api/CustomIndicatorController.java",
+      "line": 99
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/custom-indicators",
+      "controller": "CustomIndicatorController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/indicator/api/CustomIndicatorController.java",
+      "line": 92
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/custom-indicators/builtins",
+      "controller": "CustomIndicatorController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/indicator/api/CustomIndicatorController.java",
+      "line": 46
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/custom-indicators/builtins/{key}/template",
+      "controller": "CustomIndicatorController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/indicator/api/CustomIndicatorController.java",
+      "line": 55
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/custom-indicators/transpile",
+      "controller": "CustomIndicatorController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/indicator/api/CustomIndicatorController.java",
+      "line": 131
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/custom-indicators/validate",
+      "controller": "CustomIndicatorController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/indicator/api/CustomIndicatorController.java",
+      "line": 155
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/custom-indicators/{publicId}",
+      "controller": "CustomIndicatorController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/indicator/api/CustomIndicatorController.java",
+      "line": 120
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/custom-indicators/{publicId}",
+      "controller": "CustomIndicatorController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/indicator/api/CustomIndicatorController.java",
+      "line": 105
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/custom-indicators/{publicId}",
+      "controller": "CustomIndicatorController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/indicator/api/CustomIndicatorController.java",
+      "line": 112
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/custom-indicators/{publicId}/series",
+      "controller": "CustomIndicatorController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/indicator/api/CustomIndicatorController.java",
+      "line": 166
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/exchange/connections",
+      "controller": "ExchangeConnectionController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/exchange/api/ExchangeConnectionController.java",
+      "line": 38
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/exchange/connections",
+      "controller": "ExchangeConnectionController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/exchange/api/ExchangeConnectionController.java",
+      "line": 30
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/exchange/connections/{publicId}",
+      "controller": "ExchangeConnectionController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/exchange/api/ExchangeConnectionController.java",
+      "line": 50
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/exchange/connections/{publicId}",
+      "controller": "ExchangeConnectionController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/exchange/api/ExchangeConnectionController.java",
+      "line": 44
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/exchange/connections/{publicId}/verify",
+      "controller": "ExchangeConnectionController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/exchange/api/ExchangeConnectionController.java",
+      "line": 57
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/marketdata/candles",
+      "controller": "CandleController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/CandleController.java",
+      "line": 24
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/marketdata/categories",
+      "controller": "CategoryController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/CategoryController.java",
+      "line": 38
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/marketdata/categories",
+      "controller": "CategoryController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/CategoryController.java",
+      "line": 46
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/marketdata/categories/{categoryId}",
+      "controller": "CategoryController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/CategoryController.java",
+      "line": 62
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/marketdata/categories/{categoryId}",
+      "controller": "CategoryController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/CategoryController.java",
+      "line": 54
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/marketdata/categories/{categoryId}/instruments",
+      "controller": "CategoryController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/CategoryController.java",
+      "line": 70
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/marketdata/categories/{categoryId}/instruments",
+      "controller": "CategoryController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/CategoryController.java",
+      "line": 80
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/marketdata/categories/{categoryId}/instruments/{instrumentId}",
+      "controller": "CategoryController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/CategoryController.java",
+      "line": 89
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/marketdata/cn-trend",
+      "controller": "CnTrendController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/CnTrendController.java",
+      "line": 21
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/marketdata/import/csv",
+      "controller": "ImportController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/ImportController.java",
+      "line": 23
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/marketdata/indicators",
+      "controller": "IndicatorController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/IndicatorController.java",
+      "line": 37
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/marketdata/indicators/recompute",
+      "controller": "IndicatorController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/IndicatorController.java",
+      "line": 62
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/marketdata/indicators/recompute",
+      "controller": "IndicatorController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/IndicatorController.java",
+      "line": 52
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/marketdata/indicators/recompute/{jobId}",
+      "controller": "IndicatorController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/IndicatorController.java",
+      "line": 68
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/marketdata/indicators/recompute/{jobId}/cancel",
+      "controller": "IndicatorController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/IndicatorController.java",
+      "line": 74
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/marketdata/instruments",
+      "controller": "InstrumentController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/InstrumentController.java",
+      "line": 24
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/marketdata/instruments/{instrumentId}",
+      "controller": "InstrumentController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/InstrumentController.java",
+      "line": 34
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/marketdata/sync/cn",
+      "controller": "SyncController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/SyncController.java",
+      "line": 37
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/marketdata/sync/crypto",
+      "controller": "SyncController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/api/SyncController.java",
+      "line": 26
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/paper/accounts",
+      "controller": "PaperController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/paper/api/PaperController.java",
+      "line": 48
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/paper/accounts",
+      "controller": "PaperController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/paper/api/PaperController.java",
+      "line": 40
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/paper/accounts/{publicId}",
+      "controller": "PaperController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/paper/api/PaperController.java",
+      "line": 82
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/paper/accounts/{publicId}",
+      "controller": "PaperController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/paper/api/PaperController.java",
+      "line": 54
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/paper/accounts/{publicId}",
+      "controller": "PaperController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/paper/api/PaperController.java",
+      "line": 66
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/paper/accounts/{publicId}/risk",
+      "controller": "PaperController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/paper/api/PaperController.java",
+      "line": 74
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/paper/accounts/{publicId}/stats",
+      "controller": "PaperController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/paper/api/PaperController.java",
+      "line": 60
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/paper/orders",
+      "controller": "PaperController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/paper/api/PaperController.java",
+      "line": 97
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/paper/orders",
+      "controller": "PaperController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/paper/api/PaperController.java",
+      "line": 89
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/paper/orders/{publicId}/cancel",
+      "controller": "PaperController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/paper/api/PaperController.java",
+      "line": 104
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/strategies",
+      "controller": "StrategyController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/api/StrategyController.java",
+      "line": 42
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/strategies",
+      "controller": "StrategyController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/api/StrategyController.java",
+      "line": 34
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/strategies/{publicId}",
+      "controller": "StrategyController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/api/StrategyController.java",
+      "line": 48
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/strategies/{publicId}/execution",
+      "controller": "StrategyController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/api/StrategyController.java",
+      "line": 75
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/strategies/{publicId}/pause",
+      "controller": "StrategyController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/api/StrategyController.java",
+      "line": 54
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/strategies/{publicId}/resume",
+      "controller": "StrategyController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/api/StrategyController.java",
+      "line": 60
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/strategies/{publicId}/signals",
+      "controller": "StrategyController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/api/StrategyController.java",
+      "line": 83
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/strategies/{publicId}/versions",
+      "controller": "StrategyController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/api/StrategyController.java",
+      "line": 66
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/strategy-books",
+      "controller": "StrategyBookController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/book/api/StrategyBookController.java",
+      "line": 44
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/strategy-books",
+      "controller": "StrategyBookController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/book/api/StrategyBookController.java",
+      "line": 36
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/strategy-books/{publicId}",
+      "controller": "StrategyBookController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/book/api/StrategyBookController.java",
+      "line": 80
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/strategy-books/{publicId}",
+      "controller": "StrategyBookController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/book/api/StrategyBookController.java",
+      "line": 50
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/strategy-books/{publicId}",
+      "controller": "StrategyBookController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/book/api/StrategyBookController.java",
+      "line": 64
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/strategy-books/{publicId}/members",
+      "controller": "StrategyBookController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/book/api/StrategyBookController.java",
+      "line": 72
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/strategy-books/{publicId}/signals",
+      "controller": "StrategyBookController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/book/api/StrategyBookController.java",
+      "line": 56
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/strategy-subscriptions",
+      "controller": "StrategySubscriptionController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/subscription/api/StrategySubscriptionController.java",
+      "line": 43
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/strategy-subscriptions",
+      "controller": "StrategySubscriptionController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/subscription/api/StrategySubscriptionController.java",
+      "line": 35
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/strategy-subscriptions/{publicId}",
+      "controller": "StrategySubscriptionController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/subscription/api/StrategySubscriptionController.java",
+      "line": 67
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/strategy-subscriptions/{publicId}",
+      "controller": "StrategySubscriptionController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/subscription/api/StrategySubscriptionController.java",
+      "line": 50
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/strategy-subscriptions/{publicId}/execution",
+      "controller": "StrategySubscriptionController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/subscription/api/StrategySubscriptionController.java",
+      "line": 58
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/watchlists/groups",
+      "controller": "WatchlistController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/watchlist/api/WatchlistController.java",
+      "line": 35
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/watchlists/groups",
+      "controller": "WatchlistController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/watchlist/api/WatchlistController.java",
+      "line": 41
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/watchlists/groups/{groupId}",
+      "controller": "WatchlistController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/watchlist/api/WatchlistController.java",
+      "line": 57
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/watchlists/groups/{groupId}",
+      "controller": "WatchlistController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/watchlist/api/WatchlistController.java",
+      "line": 49
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/watchlists/groups/{groupId}/items",
+      "controller": "WatchlistController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/watchlist/api/WatchlistController.java",
+      "line": 64
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/watchlists/groups/{groupId}/items",
+      "controller": "WatchlistController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/watchlist/api/WatchlistController.java",
+      "line": 70
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/watchlists/groups/{groupId}/items/{instrumentId}",
+      "controller": "WatchlistController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/watchlist/api/WatchlistController.java",
+      "line": 82
+    },
+    {
+      "method": "POST",
+      "path": "/internal/v1/marketdata/binance-futures/candles",
+      "controller": "BinanceFuturesIngestController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/ingest/BinanceFuturesIngestController.java",
+      "line": 49
+    },
+    {
+      "method": "GET",
+      "path": "/internal/v1/marketdata/binance-futures/checkpoints",
+      "controller": "BinanceFuturesIngestController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/ingest/BinanceFuturesIngestController.java",
+      "line": 33
+    },
+    {
+      "method": "POST",
+      "path": "/internal/v1/marketdata/crypto/candles",
+      "controller": "CryptoIngestController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/ingest/CryptoIngestController.java",
+      "line": 50
+    },
+    {
+      "method": "POST",
+      "path": "/internal/v1/marketdata/crypto/checkpoints",
+      "controller": "CryptoIngestController",
+      "source": "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/ingest/CryptoIngestController.java",
+      "line": 32
+    }
+  ]
+}

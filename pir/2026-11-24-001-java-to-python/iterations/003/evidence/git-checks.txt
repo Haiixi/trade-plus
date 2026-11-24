@@ -1,0 +1,82 @@
+$ git rev-parse HEAD
+8e84954aba4c6ad494aefc87c6c8448e21fc0dfb
+$ git branch --show-current
+codex/java-to-python-migration
+$ git status --short --untracked-files=all
+ M README.md
+ M deploy/tradepulse-backtest.service
+ M deploy/tradepulse-bootstrap.service
+ M deploy/tradepulse-execution-engine.service
+ M deploy/tradepulse-fusion-engine.service
+ M deploy/tradepulse-strategy-runner.service
+ M docker-compose.yml
+ M runtime/python/Dockerfile
+ M runtime/python/pyproject.toml
+?? deploy/tradepulse-public-api.service
+?? docs/operations/python-public-api.md
+?? pir/2026-11-24-001-java-to-python/evidence/api-contract-inventory.json
+?? pir/2026-11-24-001-java-to-python/evidence/api-contract-inventory.md
+?? pir/2026-11-24-001-java-to-python/evidence/baseline-test-failures.txt
+?? pir/2026-11-24-001-java-to-python/evidence/collect_api_contract.py
+?? pir/2026-11-24-001-java-to-python/evidence/env-check.txt
+?? pir/2026-11-24-001-java-to-python/evidence/git-checks.txt
+?? pir/2026-11-24-001-java-to-python/evidence/java-baseline-attempt.txt
+?? pir/2026-11-24-001-java-to-python/evidence/pytest-full.txt
+?? pir/2026-11-24-001-java-to-python/evidence/pytest-public-api.txt
+?? pir/2026-11-24-001-java-to-python/evidence/smoke-8089.txt
+?? pir/2026-11-24-001-java-to-python/implementation-prompt.md
+?? pir/2026-11-24-001-java-to-python/implementation-report.md
+?? pir/2026-11-24-001-java-to-python/iterations/002/evidence/compose-check.txt
+?? pir/2026-11-24-001-java-to-python/iterations/002/evidence/git-checks.txt
+?? pir/2026-11-24-001-java-to-python/iterations/002/evidence/pytest-full.txt
+?? pir/2026-11-24-001-java-to-python/iterations/002/evidence/pytest-public-api.txt
+?? pir/2026-11-24-001-java-to-python/iterations/002/evidence/review-java-interop.py
+?? pir/2026-11-24-001-java-to-python/iterations/002/evidence/smoke-8089.txt
+?? pir/2026-11-24-001-java-to-python/iterations/002/implementation-report.md
+?? pir/2026-11-24-001-java-to-python/iterations/002/repair-prompt.md
+?? pir/2026-11-24-001-java-to-python/iterations/002/review-report.md
+?? pir/2026-11-24-001-java-to-python/iterations/003/evidence/compose-check.txt
+?? pir/2026-11-24-001-java-to-python/iterations/003/evidence/git-checks.txt
+?? pir/2026-11-24-001-java-to-python/iterations/003/evidence/pytest-full.txt
+?? pir/2026-11-24-001-java-to-python/iterations/003/evidence/pytest-public-api.txt
+?? pir/2026-11-24-001-java-to-python/iterations/003/evidence/review-java-interop-rerun.txt
+?? pir/2026-11-24-001-java-to-python/iterations/003/repair-prompt.md
+?? pir/2026-11-24-001-java-to-python/plan.md
+?? pir/2026-11-24-001-java-to-python/review-report.md
+?? pir/2026-11-24-001-java-to-python/state.yaml
+?? runtime/python/tests/compat/backlog.json
+?? runtime/python/tests/compat/test_contract_coverage.py
+?? runtime/python/tests/conftest.py
+?? runtime/python/tests/test_public_api_auth.py
+?? runtime/python/tests/test_public_api_config.py
+?? runtime/python/tests/test_public_api_health.py
+?? runtime/python/tests/test_public_api_marketdata.py
+?? runtime/python/tests/test_public_api_pg.py
+?? runtime/python/tests/test_public_api_security.py
+?? runtime/python/tests/test_public_api_transactions.py
+?? runtime/python/tradepulse_runtime/public_api/__init__.py
+?? runtime/python/tradepulse_runtime/public_api/auth_service.py
+?? runtime/python/tradepulse_runtime/public_api/config.py
+?? runtime/python/tradepulse_runtime/public_api/errors.py
+?? runtime/python/tradepulse_runtime/public_api/main.py
+?? runtime/python/tradepulse_runtime/public_api/marketdata_service.py
+?? runtime/python/tradepulse_runtime/public_api/middleware.py
+?? runtime/python/tradepulse_runtime/public_api/models.py
+?? runtime/python/tradepulse_runtime/public_api/router_auth.py
+?? runtime/python/tradepulse_runtime/public_api/router_health.py
+?? runtime/python/tradepulse_runtime/public_api/router_marketdata.py
+?? runtime/python/tradepulse_runtime/public_api/security.py
+?? runtime/python/tradepulse_runtime/public_api/store.py
+$ git diff --check
+exit=0
+$ git diff --stat
+ README.md                                  |  4 +++
+ deploy/tradepulse-backtest.service         |  2 +-
+ deploy/tradepulse-bootstrap.service        |  1 +
+ deploy/tradepulse-execution-engine.service |  2 +-
+ deploy/tradepulse-fusion-engine.service    |  2 +-
+ deploy/tradepulse-strategy-runner.service  |  2 +-
+ docker-compose.yml                         | 54 ++++++++++++++++++++++++++++++
+ runtime/python/Dockerfile                  |  5 +++
+ runtime/python/pyproject.toml              |  2 ++
+ 9 files changed, 70 insertions(+), 4 deletions(-)

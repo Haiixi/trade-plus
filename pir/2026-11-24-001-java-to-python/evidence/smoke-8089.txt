@@ -1,0 +1,24 @@
+Live process smoke (uvicorn 8089, no database configured)
+
+$ cd runtime/python
+$ python -m uvicorn tradepulse_runtime.public_api.main:app --host 127.0.0.1 --port 8089
+
+$ curl -s -w "%{http_code}" http://127.0.0.1:8089/actuator/health
+503
+{"status":"DOWN"}
+
+$ curl -s -w " %{http_code}" http://127.0.0.1:8089/actuator/info
+{} 200
+
+$ curl -s -w " %{http_code}" http://127.0.0.1:8089/api/v1/auth/me
+{"code": "UNAUTHORIZED", "message": "Authentication required"} 401
+
+$ curl -s -w " %{http_code}" -H "Content-Type: application/json" \
+    -d '{"email":"guojiawei@tradepulse.local","password":"123456"}' \
+    http://127.0.0.1:8089/api/v1/auth/login
+{"timestamp":"2026-11-24T07:54:07.058+00:00","status":500,"error":"Internal Server Error","path":"/api/v1/auth/login"} 500
+
+Notes:
+- DOWN/500 are expected without PG_DSN; they show the process starts, the Actuator
+  contract and the auth gate respond, and DB failures surface instead of crashing.
+- With a migrated database the same commands are covered by test_public_api_pg.py.
