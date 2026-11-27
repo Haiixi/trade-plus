@@ -201,3 +201,9 @@ ctx = {
 - 单点探测：`close[1]`、`nz()`、`ta.cum` 已支持；`ta.vwap`、`math.sum`、列表字面量、`if` 块 不支持。
 - Pyne 0.7.3 实测（300 根 BTCUSDT 1h）：RSI 690 ms、Supertrend 594 ms、SMC 3.4 s、超级趋势 2.4 s（均 `ok=true`）。
 - 环境：Python 3.12.14；数据来自本机 PostgreSQL `candles` 表。
+
+**参考脚本原件**（第三方，许可证见各文件头）：
+
+- [`references/pine/2026-11-27-supertrend-huayiqq.pine`](../references/pine/2026-11-27-supertrend-huayiqq.pine) — 超级趋势（MPL 2.0，216 行）
+- [`references/pine/2026-11-27-smc-luxalgo.pine`](../references/pine/2026-11-27-smc-luxalgo.pine) — SMC（CC BY-NC-SA 4.0，848 行，**禁止商用**）
+- 目录说明：[`references/pine/README.md`](../references/pine/README.md)
