@@ -1,0 +1,8 @@
+//@version=5
+indicator("MA Cross Color", overlay=true)
+len = input.int(20, "MA Length", minval=1)
+ma = ta.ema(close, len)
+// 收盘价在均线上方时画绿色、下方时画红色
+// 动态颜色当前无法静态解析，转译回退默认色并给出警告
+plot(close, "Close", color=close > ma ? color.green : color.red)
+plot(ma, "MA", color=color.orange)

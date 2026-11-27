@@ -1,0 +1,10 @@
+//@version=5
+indicator("VWAP", overlay=true)
+src = input.source(hlc3, "Source")
+stdevMult = input.float(1.0, "Stdev Factor", minval=0.0, step=0.1)
+vwapValue = ta.vwap(src)
+upperBand = vwapValue + stdevMult * ta.stdev(src, 20)
+lowerBand = vwapValue - stdevMult * ta.stdev(src, 20)
+plot(vwapValue, "VWAP", color=color.orange)
+plot(upperBand, "Upper Band", color=color.green)
+plot(lowerBand, "Lower Band", color=color.red)

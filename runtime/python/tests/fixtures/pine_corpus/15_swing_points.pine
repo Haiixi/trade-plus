@@ -1,0 +1,13 @@
+//@version=5
+indicator("Swing Points", overlay=true)
+left = input.int(5, "Left Bars", minval=1)
+right = input.int(5, "Right Bars", minval=1)
+ph = true
+pl = true
+// 自当前 bar 向左逐根比较，确认摆动高/低点
+for i = 0 to right
+    ph := ph and high[i] <= high
+    pl := pl and low[i] >= low
+plot(ph ? high : na, "Swing High", style=plot.style_circles, color=color.green)
+plot(pl ? low : na, "Swing Low", style=plot.style_circles, color=color.red)
+plot(close, "Close", color=color.gray)

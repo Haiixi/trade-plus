@@ -151,6 +151,7 @@ def _net_depth(tokens: list[tuple[str, str]]) -> int:
 
 # ('num', value) ('str', value) ('id', name) ('call', name, args, named)
 # ('bin', op, l, r) ('un', op, e) ('ternary', c, a, b) ('index', base, n)
+# ('list', items)
 # args: list[ast]
 
 class _Parser:
@@ -281,6 +282,15 @@ class _Parser:
             node = self.ternary()
             self.expect_op(")")
             return node
+        if kind == "op" and val == "[":
+            # 仅表达式开头的 [ 是列表字面量；postfix 里的 [ 是历史索引
+            if self._match_op("]"):
+                raise TranspileError("empty list literal is outside the v1 subset", self.line)
+            items = [self.ternary()]
+            while self._match_op(","):
+                items.append(self.ternary())
+            self.expect_op("]")
+            return ("list", items)
         raise TranspileError(f"unexpected token {val!r} in expression", self.line)
 
     def call_args(self):
@@ -659,6 +669,33 @@ def _stoch(c, h, l, n):
         out[i] = None if hh == ll else (c[i] - ll) / (hh - ll) * 100.0
     return out
 ''')
+_helper("_vwap", '''
+def _vwap(src, vol):
+    out = []
+    total_pv = 0.0
+    total_v = 0.0
+    for i in range(len(src)):
+        s = src[i]
+        v = vol[i]
+        if s is None or v is None:
+            out.append(None)
+            continue
+        total_pv += s * v
+        total_v += v
+        out.append(None if total_v == 0 else total_pv / total_v)
+    return out
+''')
+_helper("_wsum", '''
+def _wsum(a, n):
+    n = int(n)
+    out = [None] * len(a)
+    for i in range(n - 1, len(a)):
+        window = a[i + 1 - n : i + 1]
+        if any(v is None for v in window):
+            continue
+        out[i] = sum(window)
+    return out
+''')
 _helper("_crossover", '''
 def _crossover(a, b):
     prev = _sub(_ref(a, 1), _ref(b, 1))
@@ -688,6 +725,18 @@ def _barssince(cond):
             last = i
         out.append(None if last is None else float(i - last))
     return out
+''')
+_helper("_offset", '''
+def _offset(a, n):
+    if isinstance(n, list):
+        raise ValueError("plot(offset=) 必须是整数，不能是逐 bar 序列")
+    n = int(n)
+    if n == 0:
+        return list(a)
+    # Pine 语义：负 offset 向过去（左）位移，正 offset 向未来（右）位移；超出 bars 范围的部分丢弃
+    if n > 0:
+        return [None] * min(n, len(a)) + list(a[: max(0, len(a) - n)])
+    return list(a[-n:]) + [None] * min(-n, len(a))
 ''')
 # math.round 特殊实现（Pine 半远离零；可选 precision）
 _HELPER_SOURCES["_m_round"] = """
@@ -794,6 +843,8 @@ class _CodeGen:
             return repr(node[1])
         if kind == "str":
             return repr(node[1])
+        if kind == "list":
+            return "[" + ", ".join(self.emit_expr(item, line) for item in node[1]) + "]"
         if kind == "id":
             return self.emit_id(node[1], line)
         if kind == "un":
@@ -838,6 +889,8 @@ class _CodeGen:
         if name == "color.new":
             if not args:
                 raise TranspileError("color.new requires arguments", line)
+            if len(args) >= 2 and not (args[1][0] == "num" and args[1][1] == 0):
+                self.warn("color.new 的透明度被忽略", line)
             return self.emit_expr(args[0], line)
         if name in ("nz", "fixnan"):
             self.helper("_nz")
@@ -869,6 +922,17 @@ class _CodeGen:
             for length_arg in args[1:]:
                 self._note_period(length_arg)
             return f"_macd({', '.join(self.emit_expr(a, line) for a in args)})"
+        if name == "ta.vwap":
+            if len(args) != 1:
+                raise TranspileError("ta.vwap(source) requires one argument", line)
+            self.helper("_vwap")
+            self.helper("_as_list")
+            self.base_series.add("volume")
+            self.warn(
+                "ta.vwap 从加载窗口首根 K 线开始累计（不按交易日重置），与 TradingView 的 session 锚点结果不同",
+                line,
+            )
+            return f"_vwap(_as_list({self.emit_expr(args[0], line)}, len(bars)), volume)"
         if name in _MATH_MAP:
             hname, argc, _pyexpr = _MATH_MAP[name]
             self.helper(hname)
@@ -877,6 +941,12 @@ class _CodeGen:
             if not args:
                 raise TranspileError(f"{name} requires arguments", line)
             return f"{hname}({', '.join(self.emit_expr(a, line) for a in args)})"
+        if name in ("math.sum", "ta.sum"):
+            if len(args) != 2:
+                raise TranspileError(f"{name}(source, length) requires 2 arguments", line)
+            self.helper("_wsum")
+            self._note_period(args[1])
+            return f"_wsum({self.emit_expr(args[0], line)}, {self.emit_expr(args[1], line)})"
         if name.startswith(("request.", "strategy.", "label.", "table.", "box.", "array.", "matrix.")):
             raise TranspileError(f"{name} is outside the v1 subset", line)
         raise TranspileError(f"unsupported function {name}", line)
@@ -1077,6 +1147,8 @@ def _emit_statement(gen: _CodeGen, lineno: int, tokens: list[tuple[str, str]]) -
             kind_i, val_i = tokens[scan]
             if kind_i == "id" and "." not in val_i:
                 names.append(val_i)
+            elif kind_i != "op" or val_i != ",":
+                raise TranspileError("malformed tuple destructuring", lineno)
             scan += 1
         if not names or scan >= len(tokens) or tokens[scan + 1 : scan + 2] != [("op", "=")]:
             raise TranspileError("malformed tuple destructuring", lineno)
@@ -1129,9 +1201,24 @@ def _emit_tuple_statement(
     expr = parser.expr()
     if not parser.at_end():
         raise TranspileError(f"unexpected trailing tokens: {parser.peek()[1]!r}", lineno)
-    emitted = gen.emit_expr(expr, lineno)
     for name in names:
         gen.known_vars.add(name)
+    if expr[0] == "list":
+        items = expr[1]
+        if len(items) != len(names):
+            raise TranspileError(
+                f"tuple size mismatch: {len(names)} targets vs {len(items)} values", lineno
+            )
+        # 列表字面量逐元素发射，使 [len, mult] = [input.int(...), ...] 从左到右注册参数
+        parts = []
+        for name, item in zip(names, items):
+            gen._pending_input_var = _sanitize_key(name, "p")
+            parts.append(gen.emit_expr(item, lineno))
+        gen._pending_input_var = None
+        targets = ", ".join(f"u_{n}" for n in names)
+        gen.body.append(f"    {targets} = {', '.join(parts)}")
+        return
+    emitted = gen.emit_expr(expr, lineno)
     targets = ", ".join(f"u_{n}" for n in names)
     gen.body.append(f"    {targets} = {emitted}")
 
@@ -1165,9 +1252,10 @@ def _emit_call_statement(
         color = None
         if len(args) > 2 and args[2][0] not in ("num",):
             gen.warn("plot 第 3 个位置参数（color）请改用 color= 命名参数", lineno)
+        fallback = f"plot{gen.plot_count + 1}"
         color_node = named.get("color")
         if color_node is not None:
-            color = _color_of(color_node, gen, lineno)
+            color = _color_of(color_node, gen, lineno, title or fallback)
         style = "line"
         style_node = named.get("style")
         if style_node is not None and style_node[0] == "id":
@@ -1178,19 +1266,29 @@ def _emit_call_statement(
         elif style_node is not None and len(args) > 4:
             gen.warn("plot 位置参数 style 降级为 line", lineno)
 
-        fallback = f"plot{gen.plot_count + 1}"
+        offset_code = None
+        if "offset" in named:
+            offset_code = _static_offset_code(gen, named["offset"], lineno)
+
         base_title = title or fallback
         key = _sanitize_key(base_title, fallback)
         while any(s["key"] == key for s in gen.series_outputs):
             key += "_2"
         gen.plot_count += 1
         gen.helper("_as_list")
-        gen.body.append(f"    u_tp{gen.plot_count} = _as_list({gen.emit_expr(args[0], lineno)}, len(bars))")
+        series_expr = gen.emit_expr(args[0], lineno)
+        if offset_code is not None:
+            gen.helper("_offset")
+            gen.body.append(
+                f"    u_tp{gen.plot_count} = _offset(_as_list({series_expr}, len(bars)), int({offset_code}))"
+            )
+        else:
+            gen.body.append(f"    u_tp{gen.plot_count} = _as_list({series_expr}, len(bars))")
         entry: dict[str, Any] = {"key": key, "type": style}
         if color:
             entry["color"] = color
         gen.series_outputs.append(entry)
-        for skip in ("linewidth", "display", "offset", "join", "editable", "show_last", "title"):
+        for skip in ("linewidth", "display", "join", "editable", "show_last", "title"):
             if skip in named and skip != "title":
                 gen.warn(f"plot({skip}=…) 被忽略", lineno)
         return
@@ -1219,13 +1317,42 @@ def _emit_call_statement(
     raise TranspileError(f"unsupported statement {name}(...)", lineno)
 
 
-def _color_of(node, gen: _CodeGen, line: int) -> str | None:
+def _color_of(node, gen: _CodeGen, line: int, title: str) -> str | None:
     if node[0] == "str":
         return node[1]
     if node[0] == "id" and node[1] in _COLORS:
         return _COLORS[node[1]]
-    gen.warn("无法静态解析颜色，使用默认色", line)
+    if node[0] == "call" and node[1] == "color.new":
+        if not node[2]:
+            raise TranspileError("color.new requires arguments", line)
+        if len(node[2]) >= 2 and not (node[2][1][0] == "num" and node[2][1][1] == 0):
+            gen.warn("color.new 的透明度被忽略", line)
+        return _color_of(node[2][0], gen, line, title)
+    if node[0] == "ternary":
+        gen.warn(
+            f'plot("{title}") 的 color 是逐 bar 条件表达式；'
+            "当前指标契约只支持整条线单色，已回退默认色，条件着色未生效",
+            line,
+        )
+    else:
+        gen.warn(f'plot("{title}") 的 color 无法在转译期解析，已回退默认色', line)
     return None
+
+
+def _static_offset_code(gen: _CodeGen, node, line: int) -> str:
+    """plot(offset=) 仅接受整数字面量 / 已知整数变量（均可带一元负号），返回 Python 表达式文本。"""
+    neg = False
+    while node[0] == "un" and node[1] == "neg":
+        neg = not neg
+        node = node[2]
+    if node[0] == "num":
+        if not isinstance(node[1], int):
+            raise TranspileError("plot(offset=) 必须是整数", line)
+        return repr(-node[1] if neg else node[1])
+    if node[0] == "id" and node[1] in gen.known_vars:
+        expr = f"u_{node[1]}"
+        return f"-{expr}" if neg else expr
+    raise TranspileError("plot(offset=) 仅支持整数常量或整数变量", line)
 
 
 def _assemble(gen: _CodeGen) -> str:

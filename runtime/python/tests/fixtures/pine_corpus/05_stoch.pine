@@ -1,0 +1,12 @@
+//@version=5
+indicator("Stochastic", overlay=false)
+kLength = input.int(14, "%K Length", minval=1)
+smoothK = input.int(3, "%K Smoothing", minval=1)
+smoothD = input.int(3, "%D Smoothing", minval=1)
+rawK = ta.stoch(close, high, low, kLength)
+k = ta.sma(rawK, smoothK)
+d = ta.sma(k, smoothD)
+plot(k, "%K", color=color.blue)
+plot(d, "%D", color=color.orange)
+hline(80)
+hline(20)

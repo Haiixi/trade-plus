@@ -1,0 +1,11 @@
+//@version=5
+indicator("EMA Group", overlay=true)
+fastLen = input.int(9, "Fast EMA", minval=1)
+midLen = input.int(21, "Mid EMA", minval=1)
+slowLen = input.int(55, "Slow EMA", minval=1)
+emaFast = ta.ema(close, fastLen)
+emaMid = ta.ema(close, midLen)
+emaSlow = ta.ema(close, slowLen)
+plot(emaFast, "EMA Fast", color=color.green)
+plot(emaMid, "EMA Mid", color=color.orange)
+plot(emaSlow, "EMA Slow", color=color.red)

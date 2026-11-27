@@ -1,0 +1,8 @@
+//@version=5
+indicator("MTF Daily Close", overlay=true)
+tf = input.timeframe("D", "Timeframe")
+// 取日线收盘与当前周期收盘对比
+// 跨周期数据依赖 request.security，当前 v1 子集不支持
+dClose = request.security(syminfo.tickerid, tf, close)
+plot(dClose, "Daily Close", color=color.blue, linewidth=2)
+plot(close, "Current Close", color=color.gray)

@@ -1,0 +1,11 @@
+//@version=5
+indicator("Heikin Ashi", overlay=true)
+var float haOpen = 0.0
+haClose = (open + high + low + close) / 4
+haOpen := haOpen == 0.0 ? haClose : (haOpen[1] + haClose[1]) / 2
+haHigh = math.max(high, haOpen, haClose)
+haLow = math.min(low, haOpen, haClose)
+plot(haClose, "HA Close", color=color.aqua)
+plot(haOpen, "HA Open", color=color.gray)
+plot(haHigh, "HA High", color=color.green)
+plot(haLow, "HA Low", color=color.red)

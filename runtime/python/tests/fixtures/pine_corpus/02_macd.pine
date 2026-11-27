@@ -1,0 +1,11 @@
+//@version=5
+indicator("MACD", overlay=false)
+fast = input.int(12, "Fast Length", minval=1)
+slow = input.int(26, "Slow Length", minval=1)
+sig = input.int(9, "Signal Smoothing", minval=1)
+// DIF/DEA/柱三线
+[macdLine, signalLine, histLine] = ta.macd(close, fast, slow, sig)
+plot(macdLine, "MACD", color=color.blue)
+plot(signalLine, "Signal", color=color.orange)
+plot(histLine, "Histogram", style=plot.style_histogram, color=color.green)
+hline(0)

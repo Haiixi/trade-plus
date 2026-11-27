@@ -1,0 +1,8 @@
+//@version=5
+indicator("Volume MA", overlay=false)
+shortLen = input.int(20, "Short Length", minval=1)
+longLen = input.int(50, "Long Length", minval=1)
+// 成交量柱 + 短/长周期均线
+plot(volume, "Volume", style=plot.style_histogram, color=color.teal)
+plot(ta.sma(volume, shortLen), "Volume SMA", color=color.orange)
+plot(ta.ema(volume, longLen), "Volume EMA", color=color.blue)
