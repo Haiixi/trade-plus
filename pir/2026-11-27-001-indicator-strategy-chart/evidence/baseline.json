@@ -1,0 +1,71 @@
+{
+  "repository": "trade-pulse",
+  "pre_planning_revision": "ae7ce499c592692303375f4d938ceedac4f4977d",
+  "source_revision": "7e36ee3c9029866b49acc31df2250848ca367bb3",
+  "files": [
+    {
+      "path": "README.md",
+      "initial_status": "M",
+      "local_bytes_sha256": "67d0d441cfb8b102b69b53c1284176e1e9afe1d9fa780186b52fcabd05c3944b",
+      "git_blob_sha256": "3082a18e3ac402c60faebb9aa8341cf52ba184db23450b3b1f29fdfad9e3a51e",
+      "source_archive_member": null
+    },
+    {
+      "path": "docs/references/indicator/SMC.txt",
+      "initial_status": "??",
+      "local_bytes_sha256": "1802a78cc696206651c1700e92bd03ed4d873374943f4c7ec75be94b7d5b5cf0",
+      "git_blob_sha256": "880717919e24049e19271cc41ba408b93d4dd4e556034b6d837084593db6275a",
+      "source_archive_member": "docs/references/indicator/SMC.txt"
+    },
+    {
+      "path": "docs/references/strategy/超级趋势特殊形态策略.txt",
+      "initial_status": "??",
+      "local_bytes_sha256": "195d3043218fc70800841e06098b5d0deacc16c00f83b177b1a93d7592eb097e",
+      "git_blob_sha256": "c5e53fa356c2087d62527a285f27460e893972afd1682e99773c36afca692856",
+      "source_archive_member": "docs/references/strategy/超级趋势特殊形态策略.txt"
+    },
+    {
+      "path": "docs/superpowers/api/2026-11-27-indicator-strategy-chart-api.md",
+      "initial_status": "??",
+      "local_bytes_sha256": "f2e03437b676b1a10da681f4ba5bffe9140f32e4f89c7eb84152dffb8954eb00",
+      "git_blob_sha256": "f2e03437b676b1a10da681f4ba5bffe9140f32e4f89c7eb84152dffb8954eb00",
+      "source_archive_member": "docs/superpowers/api/2026-11-27-indicator-strategy-chart-api.md"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-27-indicator-strategy-chart.md",
+      "initial_status": "??",
+      "local_bytes_sha256": "447dc68eebc52326d79f3168cde1521810328ecda19cfb1c1f9d76f5cfeda00f",
+      "git_blob_sha256": "447dc68eebc52326d79f3168cde1521810328ecda19cfb1c1f9d76f5cfeda00f",
+      "source_archive_member": "docs/superpowers/plans/2026-11-27-indicator-strategy-chart.md"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-11-27-indicator-strategy-chart-design.md",
+      "initial_status": "??",
+      "local_bytes_sha256": "8a9ed9bef0d88eabf7503d57630f40ce1fd6ba3d121dc0f92500ff9a6eac64f9",
+      "git_blob_sha256": "8a9ed9bef0d88eabf7503d57630f40ce1fd6ba3d121dc0f92500ff9a6eac64f9",
+      "source_archive_member": "docs/superpowers/specs/2026-11-27-indicator-strategy-chart-design.md"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-11-27-indicator-strategy-chart-review.md",
+      "initial_status": "??",
+      "local_bytes_sha256": "719f96ab678d083b4e7b6d6266cc7840b82633062690f6d031d8729bb442f2a3",
+      "git_blob_sha256": "719f96ab678d083b4e7b6d6266cc7840b82633062690f6d031d8729bb442f2a3",
+      "source_archive_member": "docs/superpowers/specs/2026-11-27-indicator-strategy-chart-review.md"
+    }
+  ],
+  "original_plan_zip_sha256": "0c666b2d1f276c56156801c719a6c56df8d1d09584f3ac5e4f60279d3c21d2ec",
+  "render_baseline_zip_sha256": "0991bcf9d43b4fc66b8f6c4069754a9c0bfdc1964a221c01b9f5794b493468ed",
+  "render_members": {
+    "page/index.html": "6bf39970a3ba484eed9d5e61e3135417d64cc3856e253e2ae8f40683f713d279",
+    "page/spike.js": "754a95bac265394b15db83f2aaad3f5b4b398e2e619b02d9c021cc9b70c8a644",
+    "run/run-cdp.mjs": "a044e52d629a79ac3501ce8cb43dc144e8a83bd83151be52c14c155567049500",
+    "run/summarize.py": "d6c755c15f7532629fb8ae586e6e5c71b882d0d613a354199c3172314071a039",
+    "results/results-dpr1.json": "a80b2692d3cf96e72c1ab517f523e47d56b950f1d9b41337098d14b23b3da6ec",
+    "results/results-dpr2.json": "2fd683bb065843670003d76afeda576a338e9b7a3d4ec95f7644d288856d7b9f",
+    "results/results-headed.json": "024eda59679a21a4ab0ed7119066e3677157fe20a8c9cbc7bd616dc2a1d7818b",
+    "results/results-linestyle.json": "4f7259b7d9112fbbf7ed6a7776f3f05ec6dfe49f60b541d21fe680f6368996ab",
+    "results/results-ablation.json": "fc70c76c9bc30d2c7701a5a2330c16a8417f935980d610653560f71e03f9ba29",
+    "results/results-manualdash.json": "796cba25ae766a7139126f346d25114be66ad6db6efd1131053600e2504f099e",
+    "results/results-nogpu.json": "8e66c258ea67ba7f307f190d51b5c0901e83da946559eea2cf85e53227b2089d"
+  }
+}

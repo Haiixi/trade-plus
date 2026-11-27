@@ -1,0 +1,137 @@
+task_id: "2026-11-27-001-indicator-strategy-chart"
+bundle: "pir/2026-11-27-001-indicator-strategy-chart"
+pir_version: "2.3.0"
+phase: READY_FOR_IMPLEMENTATION
+status: PLANNED
+iteration: 1
+planning_source: PIR
+acp_source: null
+objective: "保留原定稿的 G0–G5 必达目标，将可验证的 Python 指标及只发信号的策略叠加到既有行情主图，以超级趋势和 SMC 完成收盘、历史、盘中和发布验收。"
+workspace:
+  root: "."
+  repository: trade-pulse
+  branch: features/261127_indicator-strategy-optimization
+  base_revision: "ae7ce499c592692303375f4d938ceedac4f4977d"
+  baseline_dirty_files:
+    - "README.md"
+    - "docs/references/indicator/SMC.txt"
+    - "docs/references/strategy/超级趋势特殊形态策略.txt"
+    - "docs/superpowers/api/2026-11-27-indicator-strategy-chart-api.md"
+    - "docs/superpowers/plans/2026-11-27-indicator-strategy-chart.md"
+    - "docs/superpowers/specs/2026-11-27-indicator-strategy-chart-design.md"
+    - "docs/superpowers/specs/2026-11-27-indicator-strategy-chart-review.md"
+  current_revision: "7e36ee3c9029866b49acc31df2250848ca367bb3"
+  current_dirty_files: []
+  baseline_evidence: "evidence/baseline.json"
+  revision_note: "current_revision 锚定规划者验过的源文件提交。发布 PIR 包的子提交只含批次文件，接手者核对该差异后记录当时的 HEAD。"
+allowed_paths:
+  - "runtime/python/tradepulse_runtime"
+  - "runtime/python/tests"
+  - "tradepulse-bootstrap/src/main/java/com/tradepulse"
+  - "tradepulse-bootstrap/src/main/resources/db/migration"
+  - "tradepulse-bootstrap/src/test"
+  - "apps/web/src/features/markets"
+  - "apps/web/src/features/indicators"
+  - "apps/web/src/features/strategies"
+  - "apps/web/tests"
+  - "docs/superpowers/api/2026-11-27-indicator-strategy-chart-api.md"
+excluded_paths:
+  - ".git"
+  - "deploy"
+  - "runtime/python/tradepulse_runtime/execution_engine"
+  - "docs/references"
+  - "**/.env"
+  - "**/*.pem"
+  - "**/*.key"
+  - "**/kubeconfig"
+  - "**/credentials"
+constraints:
+  - "本轮限实施提示词 R1–R4。已有交易引擎、管理 CRUD 和 v1 行为须通过兼容验收。"
+  - "按收盘因果时序输出图表事件，图表不写交易信号、不调用订单执行或外部服务。"
+  - "源文件路径以工作根解析，artifacts 与证据相对于批次。原稿封存在来源提交和 input/original-plan.zip。"
+  - "实时最多 2000 根，900 个对象属于 L1，901 个及以上属于 L2。降级保留全部计算数据。"
+  - "同一时刻一名写者。独立 A 核验全部 P0 才派 P1，G6 为可选 P2。"
+acceptance_criteria:
+  - id: AC-01
+    priority: P0
+    original_items: "0.1、0.2、1.1、1.3、1.4"
+    criterion: "从行情页同屏挂一项既有指标和手工 Python 超级趋势，保留两条断线、隐藏 HL2、两组填色、两种形态及四种开平标记。"
+    verification: "固定 OHLCV 和起点，逐根/整段同终点相同，ATR、方向、na、信号 bar 与顺序可查。形态到 t 才成立，同根多标记、空头止盈和 TD 子条件均有针对性用例。"
+  - id: AC-02
+    priority: P0
+    original_items: "1.2、1.3、1.4"
+    criterion: "在 OFF、PAPER、模拟 LIVE 三种配置下，按正常入口挂载、更新、改参、回放和退出图表，交易写入、通知及订单调用增量均为零。"
+    verification: "隔离数据库或调用探针比较前后值，附现有执行路径的阳性对照。只读图表计算没有交易权限和凭据。"
+  - id: AC-03
+    priority: P0
+    original_items: "0.1、1.5、5.3"
+    criterion: "取定稿六条规则和三档降级，对新组件验证对象计数、事件完整性、交互和末根更新预算。"
+    verification: "DPR 1、2 下跑 58/176/275/900/1500 五档并测 200/201/900/901 边界。L0 ≤200 全量目标 60 FPS，L1 201–900 交互 ≥30 FPS，两档帧时间 p95 ≤33 ms。L2 有提示、可关图层且不崩溃。2,000 根末根更新并重绘 p95 ≤16 ms。"
+  - id: AC-04
+    priority: P0
+    original_items: "0.1、2.1、2.2"
+    criterion: "为存量均线模板落实严格匹配，验证确定性表达式的方向、过滤和分支。未知关键语义阻断并指向源码。"
+    verification: "重跑 16 个语料并解释相对 12/16 基线的变化。上穿、下穿、额外价位过滤三个探针逐根验证不同输出或明确拒绝。"
+  - id: AC-05
+    priority: P1
+    original_items: "1.2、1.3、1.4"
+    criterion: "保留指标和策略管理、v1 数值与主副图。实现只读源引用、按用户/版本/参数固定产物、五个 HTTP 操作和受限可终止的计算进程。"
+    verification: "旧记录、两个用户、同源不同参、编辑与撤权、缓存、超时回收均可验证。Pine 用策略版本原文，无法适配的旧 Python/AISCRIPT 明确诊断。"
+  - id: AC-06
+    priority: P1
+    original_items: "0.2、2.1、2.2、2.3"
+    criterion: "真实超级趋势原稿自动生成 Python，与手工对照、同源行情及可用 TradingView 输出逐根核验。"
+    verification: "锁定合约、币种/量纲、交易日历、参数、历史起点、源码摘要和预定价格容差。缺值、六类标记、时刻与顺序精确对照。缺外部证据保留待验及恢复条件。"
+  - id: AC-07
+    priority: P1
+    original_items: "1.3、3.3、4.1"
+    criterion: "所有实例与蜡烛共享原子快照。锁定 asOf、token、epoch 与 revision，翻页、重复/乱序/缺帧、重连和历史更正后可恢复。"
+    verification: "测试快照与首帧并发、旧页与删除墓碑、跨左边界区域及未来锚点、相同连接旧 action 和新 type 共存。对比全量/逐根/检查点与前端归并状态。"
+  - id: AC-08
+    priority: P1
+    original_items: "3.1、3.2、3.3、4.3、4.4"
+    criterion: "先验证内部和摆动 BOS/CHoCH、订单块的创建更新删除，随后补强弱高低、EQH/EQL 及默认配置。"
+    verification: "逐截点视当根为当时最后一根，核对锚点、首次可见/失效时间、价格边界、ID 和两种显示模式，重连后对象集一致。"
+  - id: AC-09
+    priority: P1
+    original_items: "4.1、4.2、4.3、4.4"
+    criterion: "验证 FVG、前日周月高低、蜡烛色、摆动标签和订单块、溢价折价区及 16 类分析事件。"
+    verification: "逐选项开关。高周期先算源表达式及偏移后对齐。确认模式因果，前视历史外观有标识并隔离，交易日历、缺数据与修订回放逐项对照。"
+  - id: AC-10
+    priority: P1
+    original_items: "5.1、5.2"
+    criterion: "有盘中源的市场保留有序行情修订，暂态信号可撤回，收盘只提交一次。"
+    verification: "复播真实有序记录和同终点不同路径的合成输入，验普通 var 回滚与显式支持的 varip、弱网、重发、改参及收盘一致。仅收盘源显式报告能力。"
+  - id: AC-11
+    priority: P1
+    original_items: "5.3、5.4"
+    criterion: "按固定负载测首屏、收盘端到端延迟、内存、背压和多会话。分用户/环境灰度并演练单脚本、盘中和整入口回退。"
+    verification: "每会话 2,000 根、1 指标+1 策略、10 活动会话。初始目标首屏 p95 ≤2s、收盘到绘制 p95 ≤1s，记录校准依据与分段实测。真实 SMC 对象分布、慢客户端和长时间内存单列。"
+  - id: AC-12
+    priority: P1
+    original_items: "0.2、2.3、4.4、5.4"
+    criterion: "提供脚本/选项兼容清单和可复核证据。商业预置与分发按来源授权，产品声明与已有证据匹配。"
+    verification: "记录两原稿的来源和许可、可导出曲线、不能导出的几何/首次可见时间的调试探针或回放标注。区分本地验证、原平台对齐、盘中实录及已授权分发。"
+current_dispatch:
+  priority: P0
+  assigned: ["R1/AC-01", "R2/AC-01", "R3/AC-01", "R4/AC-02"]
+  next_p0: ["AC-03", "AC-04"]
+  batch_required_count: 12
+  round_required_count: 4
+artifacts:
+  plan: plan.md
+  acp_plan: null
+  implementation_prompt: implementation-prompt.md
+  repair_prompt: null
+  implementation_report: null
+  review_report: null
+  source_archive: input/original-plan.zip
+  source_manifest: evidence/baseline.json
+  rendering_baseline: evidence/render-baseline.zip
+history: []
+next_action: "由代理 B 核对第 1 轮活动指针、原始材料及源码基线，接手 R1–R4，完成自验后交独立 A。"
+open_questions:
+  - "是否启用 LLM 辅助转译。"
+  - "首个能获得进行中行情与有序记录的盘中市场。"
+  - "SMC 与超级趋势源码的预置、分发权利。"
+blocker: null
