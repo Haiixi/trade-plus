@@ -114,6 +114,9 @@ public class ChartPythonClient {
     private record CachedCompute(ComputeOutcome.Success outcome, long atMillis) {}
 
     private static final long COMPUTE_CACHE_TTL_MILLIS = 5000;
+    /** 单飞表：相同 cacheKey 的并发计算只跑一次（AC-11）。 */
+    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<RunResult>> inFlightCompute =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     public ComputeOutcome compute(ComputeRequest request) {
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -132,7 +135,48 @@ public class ChartPythonClient {
         if (cached != null) {
             return cached;
         }
-        RunResult result = run(payload);
+        // 单飞（AC-11）：同一次收盘通知会把**完全相同**的 payload 扇出到多个会话，
+        // 并发各自起子进程既浪费又拉长尾延迟；这里让相同 cacheKey 的并发请求只跑一次，
+        // 其余等待同一结果（失败同样共享，超时由 worker 的硬超时兜底）。
+        java.util.concurrent.CompletableFuture<RunResult> inflight = inFlightCompute.get(cacheKey);
+        if (inflight != null) {
+            try {
+                RunResult shared = inflight.get(workerTimeoutSeconds + 10L, java.util.concurrent.TimeUnit.SECONDS);
+                return toOutcome(shared);
+            } catch (Exception ex) {
+                return ComputeOutcome.unavailable("chart worker join failed: " + ex.getClass().getSimpleName());
+            }
+        }
+        java.util.concurrent.CompletableFuture<RunResult> mine = new java.util.concurrent.CompletableFuture<>();
+        inflight = inFlightCompute.putIfAbsent(cacheKey, mine);
+        if (inflight != null) {
+            try {
+                RunResult shared = inflight.get(workerTimeoutSeconds + 10L, java.util.concurrent.TimeUnit.SECONDS);
+                return toOutcome(shared);
+            } catch (Exception ex) {
+                return ComputeOutcome.unavailable("chart worker join failed: " + ex.getClass().getSimpleName());
+            }
+        }
+        RunResult result = null;
+        try {
+            result = run(payload);
+        } finally {
+            // 等待者要拿到真实结果（不能 complete(null)），失败/超时由 worker 自身兜底
+            mine.complete(result);
+            inFlightCompute.remove(cacheKey, mine);
+        }
+        return toOutcome(result, cacheKey);
+    }
+
+    /** RunResult → ComputeOutcome（单飞与普通路径共用）。 */
+    private ComputeOutcome toOutcome(RunResult result) {
+        return toOutcome(result, null);
+    }
+
+    private ComputeOutcome toOutcome(RunResult result, String cacheKey) {
+        if (result == null) {
+            return ComputeOutcome.unavailable("chart worker returned no result");
+        }
         if (result.error() != null) {
             return result.upstream()
                     ? ComputeOutcome.unavailable(result.error())
@@ -148,7 +192,9 @@ public class ChartPythonClient {
                     parseEvents(node.get("events")),
                     parseObjects(node.get("objects")),
                     parseCandleColors(node.get("candleColors")));
-            putCached(cacheKey, success);
+            if (cacheKey != null) {
+                putCached(cacheKey, success);
+            }
             return success;
         } catch (Exception ex) {
             return ComputeOutcome.unavailable("chart worker produced invalid output: " + ex.getMessage());
