@@ -46,6 +46,8 @@ public final class ChartSession {
     private volatile List<ChartStudy> studies;
     private volatile Instant dataAsOf; // 计入 bar 的最大 candle.asOf
     private final ChartBarClock.CalendarMeta calendar;
+    /** 本部署是否支持「未收盘 bar 预览」（只提供收盘行情的市场/部署可关掉，并在快照里显式声明）。 */
+    private final boolean currentBarPreview;
     private final Instant createdAt;
     private final AtomicLong revision = new AtomicLong(1);
     private final ArrayDeque<ReplayPatch> replayBuffer = new ArrayDeque<>();
@@ -66,7 +68,8 @@ public final class ChartSession {
             int firstPublishedIndex,
             List<ChartStudy> studies,
             Instant dataAsOf,
-            ChartBarClock.CalendarMeta calendar) {
+            ChartBarClock.CalendarMeta calendar,
+            boolean currentBarPreview) {
         this.sessionId = sessionId;
         this.epoch = randomEpoch();
         this.userId = userId;
@@ -81,6 +84,7 @@ public final class ChartSession {
         this.studies = List.copyOf(studies);
         this.dataAsOf = dataAsOf;
         this.calendar = calendar;
+        this.currentBarPreview = currentBarPreview;
         this.createdAt = Instant.now();
         this.lastAccess = createdAt;
     }
@@ -96,6 +100,11 @@ public final class ChartSession {
     }
 
     /** 单会话互斥锁：增量折叠、WS 订阅/补发/广播与快照读取都必须持有。 */
+    /** 本部署是否支持未收盘 bar 预览（快照 capabilities.currentBarPreview 同源）。 */
+    public boolean currentBarPreview() {
+        return currentBarPreview;
+    }
+
     public Object lock() {
         return lock;
     }
@@ -176,6 +185,10 @@ public final class ChartSession {
             out.put("asOf", asOfValue == null ? null : ChartBarClock.format(asOfValue));
             out.put("dataAsOf", dataAsOf == null ? null : ChartBarClock.format(dataAsOf));
             out.put("calendar", calendarMap());
+            Map<String, Object> capabilities = new LinkedHashMap<>();
+            // 只提供收盘行情的市场/部署：显式声明不支持盘中预览，客户端据此不提供预览入口。
+            capabilities.put("currentBarPreview", currentBarPreview);
+            out.put("capabilities", capabilities);
             Map<String, Object> page = new LinkedHashMap<>();
             page.put(
                     "beforeExclusive",

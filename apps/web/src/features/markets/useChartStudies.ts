@@ -120,6 +120,8 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
   // 预览层（AC-10）：未收盘 bar 的临时点/事件/对象；收盘 patch、重置、会话重建都会清空。
   const [preview, setPreview] = useState<import('./chartStudiesApi').ChartPreviewResponse | null>(null);
   const previewRef = useRef<import('./chartStudiesApi').ChartPreviewResponse | null>(null);
+  /** 部署能力：只提供收盘行情时不提供预览入口（快照 capabilities.currentBarPreview）。 */
+  const previewSupportedRef = useRef(true);
   previewRef.current = preview;
   const clearPreview = useCallback(() => {
     previewRef.current = null;
@@ -186,6 +188,12 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
           },
           newIdempotencyKey(),
         );
+        // 部署能力声明：只提供收盘行情时不提供预览（AC-10）
+        previewSupportedRef.current = snapshot.capabilities?.currentBarPreview !== false;
+        if (!previewSupportedRef.current) {
+          previewRef.current = null;
+          setPreview(null);
+        }
         if (gen !== genRef.current) {
           // 过期响应：刚创建的会话立即释放，绝不入图
           releaseSession(snapshot.sessionId);
@@ -373,7 +381,8 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
       const current = stateRef.current;
       if (!current || current.status !== 'live') return null;
       try {
-        const response = await fetchChartPreview(current.sessionId, bar);
+        if (!previewSupportedRef.current) return null;
+      const response = await fetchChartPreview(current.sessionId, bar);
         if (stateRef.current?.sessionId === response.sessionId) {
           previewRef.current = response;
           setPreview(response);

@@ -77,6 +77,8 @@ public class ChartStudyService {
     private final JsonMapper jsonMapper;
     private final int maxComputedBars;
     private final int maxArtifactsPerUser;
+    /** on|off：只提供收盘行情的市场/部署可关掉盘中预览（快照 capabilities 与 /preview 同步生效）。 */
+    private final String currentBarPreviewMode;
 
     public ChartStudyService(
             ChartArtifactRepository artifactRepository,
@@ -89,7 +91,8 @@ public class ChartStudyService {
             ChartSessionRegistry registry,
             JsonMapper jsonMapper,
             @Value("${tradepulse.chart-studies.max-computed-bars:5000}") int maxComputedBars,
-            @Value("${tradepulse.chart-studies.max-artifacts-per-user:200}") int maxArtifactsPerUser) {
+            @Value("${tradepulse.chart-studies.max-artifacts-per-user:200}") int maxArtifactsPerUser,
+            @Value("${tradepulse.chart-studies.current-bar-preview:on}") String currentBarPreviewMode) {
         this.artifactRepository = artifactRepository;
         this.indicatorRepository = indicatorRepository;
         this.strategySourcePort = strategySourcePort;
@@ -101,6 +104,7 @@ public class ChartStudyService {
         this.jsonMapper = jsonMapper;
         this.maxComputedBars = maxComputedBars;
         this.maxArtifactsPerUser = maxArtifactsPerUser;
+        this.currentBarPreviewMode = currentBarPreviewMode;
     }
 
     // ------------------------------------------------------------------
@@ -590,10 +594,21 @@ public class ChartStudyService {
      * 未收盘 bar 预览（AC-10）：对会话里的每个 artifact study 从「上次收盘检查点」只算这根 bar，
      * 返回预览事件/点/对象，**不写回会话状态、不涨 revision、不广播**；v1 指标暂不参与预览。
      */
+    /** 部署级开关：off 表示只提供收盘行情，不提供盘中预览。 */
+    boolean currentBarPreviewEnabled() {
+        return !"off".equalsIgnoreCase(currentBarPreviewMode);
+    }
+
     public Map<String, Object> previewSession(Long userId, String sessionId, JsonNode previewBar) {
         ChartSession session = registry.findOwned(userId, sessionId);
         if (session == null) {
             throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart session not found");
+        }
+        if (!session.currentBarPreview() || !currentBarPreviewEnabled()) {
+            throw new ChartApiException(
+                    "PREVIEW_UNSUPPORTED",
+                    HttpStatus.CONFLICT,
+                    "current-bar preview is not offered by this deployment (close-only market)");
         }
         if (session.historical()) {
             throw new ChartApiException(
@@ -918,7 +933,8 @@ public class ChartStudyService {
                         window.firstPublishedIndex(),
                         window.studies(),
                         window.dataAsOf(),
-                        ChartBarClock.calendarFor(instrument.getAssetClass()));
+                        ChartBarClock.calendarFor(instrument.getAssetClass()),
+                        currentBarPreviewEnabled());
         return session;
     }
 

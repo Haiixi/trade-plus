@@ -199,6 +199,8 @@ export type ChartStudySnapshot = {
   dataAsOf?: string | null;
   calendar?: { id: string; version: string; timeZone: string };
   page?: { beforeExclusive: string | null; hasMore: boolean };
+  /** 部署能力声明（AC-10）：currentBarPreview=false 表示只提供收盘行情，不提供盘中预览。 */
+  capabilities?: { currentBarPreview?: boolean };
   candles: ChartCandleRow[];
   studies: ChartStudySnapshotStudy[];
 };
