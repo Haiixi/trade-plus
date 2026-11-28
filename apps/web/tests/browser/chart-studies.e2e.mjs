@@ -2459,6 +2459,28 @@ async function runScenario() {
         conn.eval(`!!document.querySelector('[data-testid="chart-main"] canvas')`), 30000);
       const pxBefore = await settledPixels(conn, (c) => c.fillBear >= 0);
 
+      // 会话窗口之外还要有更早的历史，否则 hasMore=false、「加载更早」按钮不出现，
+      // 左边界翻页这条路径就无从触发。
+      const firstMs = Date.parse(bars[0].openTime);
+      const older = [];
+      for (let i = 600; i >= 1; i--) {
+        const t = firstMs - i * 300_000;
+        const close = 100 + ((i * 7) % 11) * 0.5;
+        older.push({
+          openTime: new Date(t).toISOString().replace('.000Z', 'Z'),
+          closeTime: new Date(t + 300_000).toISOString().replace('.000Z', 'Z'),
+          open: close.toFixed(2),
+          high: (close + 1).toFixed(2),
+          low: (close - 1).toFixed(2),
+          close: close.toFixed(2),
+          volume: '9.5',
+        });
+      }
+      globalThis.__backfilledFirst = older[0].openTime;
+      const backfill = await importCandles(globalThis.__seed.token, null, candlesCsv(INSTR_A, '5m', older));
+      assertOk('600 older bars seeded for history paging', backfill.status === 200,
+        { status: backfill.status, up: backfill.json?.candlesUpserted }, 200);
+
       const SMC_SRC = readFileSync(SMC_SRC_PATH, 'utf8');
       assertOk('SMC source loaded', SMC_SRC.length > 5000, SMC_SRC.length, '>5000 chars');
       await clickEl(conn, `[...document.querySelectorAll('.picker-toggle')].find((b) => b.textContent.includes('信号策略'))`,
@@ -2517,6 +2539,55 @@ async function runScenario() {
       assertOk('SMC layer adds band ink to the canvas', pxAfter.fillBear > pxBefore.fillBear,
         { before: pxBefore.fillBear, after: pxAfter.fillBear }, 'after > before');
       await shot(conn, OUT, '20-smc-layer.png');
+    });
+
+    // ---------- S15 (opt-in): 左边界翻页（研究层历史独立于 K 线分页） ----------
+    await step('S15-smc-history-left-edge', async () => {
+      const olderFirst = globalThis.__backfilledFirst ?? bars[0].openTime;
+      const beforePages = net.historyPages.length;
+      const button = `document.querySelector('[data-testid="chart-studies-load-older"]')`;
+      for (let i = 0; i < 6; i++) {
+        const present = await conn.eval(`!!${button}`);
+        if (!present) break;
+        await clickEl(conn, button, `load older #${i}`);
+        await forceFrame(conn);
+        await sleep(1500);
+        const last = net.historyPages[net.historyPages.length - 1];
+        if (net.historyPages.length > beforePages && last
+          && (last.nextCursor === null || last.nextCursor === undefined)) break;
+      }
+      const pages = net.historyPages.slice(beforePages);
+      assertOk('left-edge button fetched study history pages', pages.length >= 1, pages.length, '>=1');
+      const allTimes = [];
+      const firstTimes = [];
+      let objectsSeen = 0;
+      for (const page of pages) {
+        const candles = page.candles ?? [];
+        assertOk('history page carries candles', candles.length > 0, candles.length, '>0');
+        const times = candles.map((c) => c.openTime);
+        assertOk('candles ascend inside the page',
+          times.every((v, k) => k === 0 || v > times[k - 1]), times.slice(0, 2), 'ascending');
+        firstTimes.push(times[0]);
+        allTimes.push(...times);
+        for (const st of page.studies ?? []) objectsSeen += (st.objects ?? []).length;
+      }
+      for (let i = 1; i < firstTimes.length; i++) {
+        assertOk(`page ${i} starts strictly earlier than page ${i - 1}`, firstTimes[i] < firstTimes[i - 1],
+          { prev: firstTimes[i - 1], cur: firstTimes[i] }, 'cur < prev');
+      }
+      const unique = new Set(allTimes);
+      assertOk('no candle is repeated across pages', unique.size === allTimes.length,
+        { total: allTimes.length, unique: unique.size }, 'equal');
+      assertOk('history pages carry study objects', objectsSeen > 0, objectsSeen, '>0');
+      const lastPage = pages[pages.length - 1];
+      assertOk('the study history reaches its start',
+        !!lastPage && (lastPage.nextCursor === null || lastPage.nextCursor === undefined),
+        lastPage?.nextCursor ?? null, null);
+      assertOk('oldest page reaches the first available bar',
+        allTimes.length > 0 && allTimes.reduce((a, b) => (a < b ? a : b)) <= olderFirst,
+        { oldest: allTimes.length > 0 ? allTimes.reduce((a, b) => (a < b ? a : b)) : null, backfilledFirst: olderFirst },
+        '<= first backfilled bar');
+      await shot(conn, OUT, '22-smc-history-left-edge.png');
     });
 
     // ---------- S14 (opt-in): 断线期间补一根 bar，重连后对象集合必须收敛到权威快照 ----------

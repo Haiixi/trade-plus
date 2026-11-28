@@ -65,7 +65,15 @@ export type UseChartStudiesResult = {
   /** 发布窗口之前是否还有可翻的历史（来自最新快照/历史页）。 */
   hasMoreHistory: boolean;
   /** 加载更早的一页历史；返回并入的 bar 数与该页之后是否还有更早数据。 */
-  loadHistory: (pageSize?: number) => Promise<{ loaded: number; hasMore: boolean }>;
+  /**
+   * 补更早的一页（点/事件/对象）。`override` 用于「点击按钮」这类同步可拿到当前会话的场景：
+   * 建会话 effect 的清理会先把 stateRef 置空，闭包里读 ref 可能拿到 null，
+   * 而渲染期的 state 一定是这一轮的真实会话。
+   */
+  loadHistory: (
+    pageSize?: number,
+    override?: ChartStudySessionState | null,
+  ) => Promise<{ loaded: number; hasMore: boolean }>;
 };
 
 function errorMessage(err: unknown): string {
@@ -349,10 +357,15 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
   const historyLoadingRef = useRef(false);
 
   const loadHistory = useCallback(
-    async (pageSize = 300): Promise<{ loaded: number; hasMore: boolean }> => {
-      const current = stateRef.current;
+    async (
+      pageSize = 300,
+      override?: ChartStudySessionState | null,
+    ): Promise<{ loaded: number; hasMore: boolean }> => {
+      // 建会话 effect 的清理会先把 stateRef 置空；点击按钮这类场景渲染期的 state 才是当前会话，
+      // 因此允许调用方显式传入，避免读到一个被清空的 ref。
+      const current = stateRef.current ?? override ?? null;
       if (!current || current.status !== 'live' || historyLoadingRef.current) {
-        return { loaded: 0, hasMore: stateRef.current?.hasMore === true };
+        return { loaded: 0, hasMore: current?.hasMore === true };
       }
       const beforeExclusive = current.candles[0]?.openTime;
       if (!beforeExclusive) return { loaded: 0, hasMore: false };

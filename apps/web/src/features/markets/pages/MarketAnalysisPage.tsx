@@ -1047,7 +1047,7 @@ export function MarketAnalysisPage() {
             onToggle={toggleLayer}
             hasMoreHistory={chartStudies.hasMoreHistory}
             onLoadOlder={() => {
-              void chartStudies.loadHistory(PAGE_SIZE);
+              if (chartStudies.state) void chartStudies.loadHistory(PAGE_SIZE, chartStudies.state);
             }}
           />
         ) : null}
