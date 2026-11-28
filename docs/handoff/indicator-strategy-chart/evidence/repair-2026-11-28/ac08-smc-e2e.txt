@@ -52,3 +52,14 @@ S13 的 10 条断言（`evidence.json` 原样）：
 | layer panel has no error after reconnect | null |
 
 整轮：**17 步 / 189 断言全通过**（153.6 s）。
+
+## S13 追加：前视层双层（AC-09）
+
+| 断言 | 观测 |
+| --- | --- |
+| 两层都在 | `lookahead=off` 6 个、`lookahead=on` 6 个 |
+| 前视层是独立带标识的层 | id `lookahead:prev:day:high:20453`、标签 `PDH†`、`meta.baseId=prev:day:high:20453` |
+| 前视层样式可区分 | `#F0B90B` + 点线 + 透明度 **0.28** |
+| 默认层收完才可见 | 每条 `firstVisibleTime >= confirmTime` |
+
+整轮：**18 步 / 205 断言全通过**（S13 15 条、S15 10 条、S14 8 条）。

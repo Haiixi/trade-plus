@@ -2662,7 +2662,12 @@ async function runScenario() {
         { head: resumed.frame.headRevision, after: resub.frame.afterRevision }, 'head >= after');
 
       // 客户端模型 = 断线前快照的对象 + 重连后收到的 object.upsert/delete（reset 则直接重拉）
-      const model = new Map((lastSnapshot().studies.flatMap((s) => s.objects ?? [])).map((o) => [o.id, o]));
+      // 从「该会话当前权威快照」出发建客户端模型（不要用创建时的 201 响应体：
+      // 它可能来自另一个实例/更早的 revision，会让对象集合天然对不上）。
+      const baseline = await fetch(API + '/api/v1/chart-studies/sessions/' + sessionId + '/snapshot', {
+        headers: { authorization: 'Bearer ' + globalThis.__seed.token },
+      }).then((r) => r.json());
+      const model = new Map((baseline.studies.flatMap((s) => s.objects ?? [])).map((o) => [o.id, o]));
       const reconnectFrames = parseFrames(chartWsFrames('recv').slice(recvBefore));
       let sawReset = false;
       let upserts = 0;
