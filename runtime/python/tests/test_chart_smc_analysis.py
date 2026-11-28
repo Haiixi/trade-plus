@@ -261,3 +261,23 @@ def test_previous_period_skips_missing_days_and_handles_midnight_boundary() -> N
     assert by_label["PDH"]["anchorTime"] == bars[0]["openTime"]
     after_boundary = [obj for obj in result["objects"] if obj.get("meta", {}).get("period") == "day"]
     assert after_boundary
+def test_revised_bar_inside_a_completed_period_is_reflected_after_recompute() -> None:
+    """行情修订：上一周期里一根 bar 被改写后，整段重算得到的 PDH/PDL 必须是修订后的值
+    （增量聚合本身不回头改已完成的周期，Java 侧 detectRevision 会整体 rebase，
+    见 ChartStudiesIncrementApiTest 的 SOURCE_REVISED 用例）。"""
+    rows = [_bar(i, 100.0, 100.5, 99.5, 100.0) for i in range(288)]
+    rows += [_bar(i, 100.0, 100.6, 99.9, 100.2) for i in range(288, 288 + 12)]
+    before = run_session(SMC_SOURCE, PARAMS, rows)
+    pdh_before = next(
+        obj for obj in before["objects"] if obj["id"].startswith("prev:day:high:")
+    )["price"]["value"]
+    assert pdh_before == pytest.approx(100.5)
+
+    # 修订第 1 天的一根 bar：high 从 100.5 改为 103.2
+    revised = list(rows)
+    revised[100] = _bar(100, 100.0, 103.2, 99.5, 100.0)
+    after = run_session(SMC_SOURCE, PARAMS, revised)
+    pdh_after = next(
+        obj for obj in after["objects"] if obj["id"].startswith("prev:day:high:")
+    )["price"]["value"]
+    assert pdh_after == pytest.approx(103.2)
