@@ -264,12 +264,22 @@ public class ChartIncrementService {
 
         // 先完成全部 study 计算（任一失败则整体不动，仅发 chart.error）
         List<FoldOutcome> outcomes = new ArrayList<>();
+        long foldStartedNanos = System.nanoTime();
+        long artifactNanos = 0L;
+        long v1Nanos = 0L;
         try {
             for (ChartStudy study : session.studies()) {
-                outcomes.add(study.sourceRef().get("kind").equals("artifact")
+                boolean artifact = study.sourceRef().get("kind").equals("artifact");
+                long studyStarted = System.nanoTime();
+                outcomes.add(artifact
                         ? foldArtifactStudy(session, study, computed, firstNewIndex, newBars,
                                 newFirstPublishedIndex, slideCutoff)
                         : foldV1Study(session, study, full, computedSize, newFirstPublishedIndex, slidTimes));
+                if (artifact) {
+                    artifactNanos += System.nanoTime() - studyStarted;
+                } else {
+                    v1Nanos += System.nanoTime() - studyStarted;
+                }
             }
         } catch (ComputeFailure failure) {
             notifyComputeFailure(session, failure.code, failure.getMessage());
@@ -330,7 +340,18 @@ public class ChartIncrementService {
                 outcomes.stream().map(FoldOutcome::study).toList(),
                 maxInstant(session.dataAsOf(), maxAsOf(newBars)));
         session.recordPatch(revision, json);
+        long broadcastStarted = System.nanoTime();
         broadcast(session, json);
+        log.debug(
+                "chart fold timing session={} bars={} new={} artifactMs={} v1Ms={} totalMs={} broadcastMs={} ops={}",
+                session.sessionId(),
+                computedSize,
+                newBars.size(),
+                artifactNanos / 1_000_000,
+                v1Nanos / 1_000_000,
+                (System.nanoTime() - foldStartedNanos) / 1_000_000,
+                (System.nanoTime() - broadcastStarted) / 1_000_000,
+                ops.size());
     }
 
     /** 滑出删除：该时刻每个 study 每条序列的每个点、以及锚定在该时刻的事件。 */

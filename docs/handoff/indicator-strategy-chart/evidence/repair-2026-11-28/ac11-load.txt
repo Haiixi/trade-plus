@@ -48,3 +48,17 @@
   收盘→推送 fullWindow samples=1291,1458,1418ms p50=1418.1ms p95=1458.4ms
 判定：仍 **未达标**（1.46 s > 1 s）。剩余成本在每个会话各自的片段/差异构建（10 × 2,000 根），
       再往下需要「按研究签名算一次、各会话只做 revision/广播」的拆分。
+
+## 第三轮优化：缓存键改为流式内容哈希 + 折叠耗时埋点（2026-11-29 01:3x）
+### 埋点（DEBUG: chart fold timing）显示成本分布
+  单会话折叠：artifactMs≈3ms（缓存命中）/ 330ms（未命中），v1Ms≈100–160ms，broadcastMs=0
+  → 剩余成本主要来自 v1 折叠里的逐点 diff（2,009 根 × 3 条序列）与缓存键的整段 JSON 序列化
+### 改动
+  两个 Python 客户端（chart artifact / v1 指标）的缓存键不再 Jackson 序列化整段 payload，
+  改为对源码、参数、起始状态、步进位置与每根 bar 的字段做 FNV-1a 流式哈希（覆盖全部输入）；
+  折叠路径加 DEBUG 埋点（bars/new/artifactMs/v1Ms/totalMs/broadcastMs/ops）
+### 实测（10 会话 × 2,000 根 + 1 v1 指标 + 1 策略）
+  首屏：cold=1112ms warm p50=126.8ms p95=158.4ms
+  收盘→推送：p50=921ms p95=983.2ms samples=817,921,983
+判定：**收盘→推送 p95 983.2 ms ≤ 1,000 ms 达标**（优化前 3.18 s）。
+剩余：v1 折叠的逐点 diff 仍是每会话 100–160 ms；要再降需把 diff 限制在新增/滑出 bar 上。

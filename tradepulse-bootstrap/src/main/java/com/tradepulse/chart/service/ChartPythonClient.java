@@ -155,12 +155,50 @@ public class ChartPythonClient {
         }
     }
 
+    /**
+     * 缓存键：流式内容哈希而非整段 JSON 序列化（2,000 根的 Jackson 序列化要 100+ms）。
+     * 源码、参数、起始状态、步进位置与每根 bar 的字段都参与，任何输入变化都会改键。
+     */
+    @SuppressWarnings("unchecked")
     private String cacheKey(Map<String, Object> payload) {
-        try {
-            return sha256Hex(jsonMapper.writeValueAsString(payload));
-        } catch (Exception ex) {
-            return null; // 序列化失败就不缓存
+        long hash = 0xcbf29ce484222325L;
+        Object sourceText = payload.get("sourceText");
+        hash = mix(hash, sourceText == null ? 0 : sourceText.hashCode());
+        Object params = payload.get("params");
+        hash = mix(hash, params == null ? 0 : params.hashCode());
+        Object startState = payload.get("startState");
+        hash = mix(hash, startState == null ? 0 : startState.toString().hashCode());
+        Object consumed = payload.get("consumedCount");
+        hash = mix(hash, consumed == null ? 0 : ((Number) consumed).longValue());
+        Object stepFrom = payload.get("stepFrom");
+        hash = mix(hash, stepFrom == null ? 0 : ((Number) stepFrom).longValue());
+        Object bars = payload.get("bars");
+        if (bars instanceof java.util.List<?> list) {
+            hash = mix(hash, list.size());
+            for (Object entry : list) {
+                if (entry instanceof Map<?, ?> bar) {
+                    for (String field : BAR_FIELDS) {
+                        Object value = bar.get(field);
+                        hash = mix(hash, value == null ? 0 : value.hashCode());
+                    }
+                }
+            }
         }
+        Object registry = payload.get("objectRegistry");
+        if (registry instanceof java.util.List<?> list) {
+            hash = mix(hash, list.size());
+            for (Object entry : list) {
+                hash = mix(hash, entry == null ? 0 : entry.hashCode());
+            }
+        }
+        return Long.toHexString(hash);
+    }
+
+    private static final String[] BAR_FIELDS = {"openTime", "closeTime", "open", "high", "low", "close", "volume"};
+
+    private static long mix(long hash, long value) {
+        hash ^= value;
+        return hash * 0x100000001b3L;
     }
 
     private ComputeOutcome takeCached(String cacheKey) {

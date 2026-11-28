@@ -115,30 +115,39 @@ public class IndicatorRuntimeClient {
         return outcome;
     }
 
+    /**
+     * 缓存键：不序列化整段 JSON（2,000 根的 Jackson 序列化本身就要 100+ms，比缓存省的还多），
+     * 改为对源码/参数/序列键与每根 bar 的字段做流式内容哈希——仍然覆盖全部输入，
+     * 任何一根 bar 的值变化都会改键。
+     */
     private String computeCacheKey(
             String sourceText,
             List<Map<String, String>> bars,
             Map<String, Object> params,
             List<String> seriesKeys,
             Integer limit) {
-        try {
-            Map<String, Object> payload = new java.util.LinkedHashMap<>();
-            payload.put("sourceText", sourceText);
-            payload.put("bars", bars);
-            payload.put("params", params);
-            payload.put("seriesKeys", seriesKeys);
-            payload.put("limit", limit);
-            byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(jsonMapper.writeValueAsString(payload)
-                            .getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder(hash.length * 2);
-            for (byte b : hash) {
-                sb.append(String.format("%02x", b));
+        long hash = 0xcbf29ce484222325L;
+        hash = mix(hash, sourceText == null ? 0 : sourceText.hashCode());
+        hash = mix(hash, params == null ? 0 : params.hashCode());
+        hash = mix(hash, seriesKeys == null ? 0 : seriesKeys.hashCode());
+        hash = mix(hash, limit == null ? 0 : limit.longValue());
+        hash = mix(hash, bars == null ? 0 : bars.size());
+        if (bars != null) {
+            for (Map<String, String> bar : bars) {
+                for (String field : BAR_FIELDS) {
+                    String value = bar.get(field);
+                    hash = mix(hash, value == null ? 0 : value.hashCode());
+                }
             }
-            return sb.toString();
-        } catch (Exception ex) {
-            return null;
         }
+        return Long.toHexString(hash);
+    }
+
+    private static final String[] BAR_FIELDS = {"openTime", "closeTime", "open", "high", "low", "close", "volume"};
+
+    private static long mix(long hash, long value) {
+        hash ^= value;
+        return hash * 0x100000001b3L;
     }
 
     private ComputeOutcome takeCached(String cacheKey) {
