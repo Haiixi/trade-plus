@@ -37,9 +37,14 @@ E4a/E4b 的真实组件证据见 `docs/handoff/indicator-strategy-chart/evidence
 
 状态口径：**PASS** = 计划退出条件全部有实测证据；**PARTIAL** = 关键实现与部分证据已就位；**TODO** = 未开始。
 
+本轮提交：`85c2d9c`（分支 `features/261127_indicator-strategy-optimization`）。最终自检：
+Python 203 passed / Java 281 passed / Web 47（46 pass、1 skip）/ 脱敏 21 passed /
+ESLint 0 error（4 warning）/ `tsc -b` + `vite build` 通过 / 真实 Chrome 端到端 15 步
+167 断言全通过。
+
 | 验收 | 状态 | 已实测 | 证据 | 未达条件 |
 | --- | --- | --- | --- | --- |
-| AC-01 恢复正确性与隔离 | PARTIAL | 分段/断线/填充/标记/缩放平移、收盘增量 420+26、重复导入幂等、快照与重连、严格利润三点、10 根预热、129 根多空镜像、同版本 checkpoint | `e4-acceptance/evidence.json`（167 断言 0 失败）、`test_chart_supertrend_*` 34 项、`test_chart_compute.py` | OFF/PAPER/模拟 LIVE 三模式隔离库的整链零写入探针（含 Java 侧正向对照）尚未在新环境复跑 |
+| AC-01 恢复正确性与隔离 | PARTIAL | 分段/断线/填充/标记/缩放平移、收盘增量 420+26、重复导入幂等、快照与重连、严格利润三点、10 根预热、129 根多空镜像、同版本 checkpoint | `e4-acceptance/evidence.json`（167 断言 0 失败）、`test_chart_supertrend_*` 34 项、`test_chart_compute.py` | OFF/PAPER/模拟 LIVE 三模式隔离库的整链零写入探针（含 Java 侧正向对照）尚未在新环境复跑；Python 半侧已由 `test_chart_studies_no_trade_side_effects.py` 覆盖 |
 | AC-02 计算隔离 | PASS（本机） | 见 §1 E2 | `test_indicator_isolation.py`、生产 uvicorn 探针、Java `ChartComputeWorkerIsolationProbeTest` | 远端部署形态若改成独立计算服务，需在远端复验同等隔离 |
 | AC-03 绘图预算 | PASS（有偏差） | 420 根、DPR 1/2、0–1,500 个同屏对象：交互帧时间 p95 6.0 ms（≥150 FPS 余量），末根更新 p95 4.7–12.0 ms；2,000 根末根更新 p95 2.6–3.0 ms（≤16 ms） | `evidence/repair-2026-11-28/bench/`（三份 `bench-evidence.json` + `README.md`）、`renderBudget.test.ts` | 预渲染标签未实现（实测 1,500 标记仍 6 ms，未触瓶颈）；矩形/价格标签/线段对象尚未落地 |
 | AC-04 转译语义 | PASS | 上穿/下穿/价格过滤/三元分支四种探针逐根输出与独立期望一致；未知标识符、未知函数、非法字符、越界构造四类拒绝都带 `line L, column C`；语料仍 12/16 | `test_indicator_transpile_probes.py`（7 项）、`test_indicator_transpile_corpus.py` | 语料 4 个已知缺口（supertrend / heikin_ashi `:=` / swing_points / request.security）留给 AC-06 |
@@ -113,3 +118,11 @@ node apps/web/tests/browser/chart-bench.mjs --out <dir> --dpr 1 --counts 0,900,1
 - TradingView 有权导出与截点标注：仍缺，AC-06/AC-12 的曲线对照只能等输入到位后补。
 - 合格盘中实录：仍缺，AC-10 的「有序未收盘数据」场景不能只靠合成样本。
 - 两份原稿的分发授权：SMC 为 CC BY-NC-SA 4.0；超级趋势分发权未核实，AC-12 只记录不预置。
+
+## 6. 下一步（按依赖顺序）
+
+1. AC-05：逐个复跑 compile / 建会话 / snapshot / history / release 与限额（CPU、内存、墙钟、并发、输出），补只读源引用与固定版本原文的运行身份。
+2. AC-07：分页跨左边界、乱序/缺号、同终点结构比较（全量 / 逐根 / 检查点 / 客户端归并四路）。
+3. AC-06：把完整超级趋势原稿（`docs/references/strategy/超级趋势特殊形态策略.txt`）纳入转译语料，先补 `ta.supertrend`、`:=`、`var` 跨 bar 状态与 `na/nz` 语义，再逐根对照。
+4. AC-08/AC-09：按 SMC 参考源码实现对象层（BOS/CHoCH/订单块/FVG/日周月高低），把对象计入 AC-03 基准负载。
+5. AC-10/AC-11/AC-12：盘中修订语义、首屏与收盘至绘制 p95、回退演练、证据与授权矩阵。
