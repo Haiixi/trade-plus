@@ -603,6 +603,18 @@ def _cli() -> int:
             result = transpile(payload.get("sourceText", ""), payload.get("dialect", "AUTO"))
             print(json.dumps(result, ensure_ascii=False))
             return 0
+        if mode == "strategy_signals":
+            from tradepulse_runtime.strategy_signals import compute_strategy_signals
+
+            result = compute_strategy_signals(
+                payload["sourceText"],
+                payload["bars"],
+                payload.get("params") or {},
+                warmup=int(payload.get("warmup", 0)),
+                timeout=float(payload.get("timeout", DEFAULT_TIMEOUT)),
+            )
+            print(json.dumps(result, ensure_ascii=False))
+            return 0
         if mode == "compute":
             points = compute_series(
                 payload["sourceText"],
