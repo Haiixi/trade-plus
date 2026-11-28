@@ -390,26 +390,65 @@ async function main() {
     await waitFor(() => frames.some((f) => f.frame?.type === 'chart.subscribed'), 15000);
     const latencies = [];
     let errors = 0;
+    let reconnects = 0;
+    let firstError = null;
+    let soakToken = token;
+    // 长跑会跨过 access token 过期（约 15 分钟）：401 时刷新 token 再继续。
+    const refreshToken = async () => {
+      const res = await api('/api/v1/auth/login', {
+        method: 'POST',
+        body: { email: EMAIL, password: PASSWORD },
+      });
+      if (res.json?.accessToken) soakToken = res.json.accessToken;
+    };
+    let socketRef = socket;
+    let framesRef = frames;
     for (let round = 0; round < SOAK_ROUNDS; round++) {
+      // 套接字被服务端关掉时（长跑里会发生）重新连接并续订，否则后面每一轮都会「等不到 patch」。
+      if (socketRef.readyState !== 1 && reconnects < 50) {
+        try {
+          const again = await connectWs(token);
+          socketRef = again.socket;
+          framesRef = again.frames;
+          const fresh = (await api(`/api/v1/chart-studies/sessions/${sessionIds[0]}/snapshot`, { token })).json;
+          socketRef.send(JSON.stringify({
+            type: 'chart.subscribe',
+            sessionId: sessionIds[0],
+            epoch: fresh.epoch,
+            afterRevision: fresh.revision,
+          }));
+          reconnects += 1;
+        } catch (err) {
+          reconnects += 1;
+        }
+      }
       try {
         const extra = barRows(1, Math.floor(Date.UTC(2026, 0, 1) / 1000) + nextBar * 300);
         nextBar += 1;
-        frames.length = 0;
+        framesRef.length = 0;
         const started = performance.now();
-        const write = await importCandles(token, extra);
+        let write = await importCandles(soakToken, extra);
+        if (write.status === 401) {
+          await refreshToken();
+          write = await importCandles(soakToken, extra);
+        }
         if (write.status !== 200) {
           errors += 1;
+          if (!firstError) firstError = `import status ${write.status}: ${JSON.stringify(write.json).slice(0, 200)}`;
         } else {
           const patch = await waitFor(
-            () => frames.find((f) => f.frame?.type === 'chart.patch' && f.frame?.sessionId === sessionIds[0]),
+            () => framesRef.find((f) => f.frame?.type === 'chart.patch' && f.frame?.sessionId === sessionIds[0]),
             20000,
           ).catch(() => null);
           if (patch) latencies.push(patch.at - started);
-          else errors += 1;
+          else {
+            errors += 1;
+            if (!firstError) firstError = `no patch at round ${round} (ws ${socketRef.readyState})`;
+          }
         }
       } catch (err) {
-        // 长时间浸泡里偶发的网络抖动/单轮失败不中断整轮：记一次错误继续。
         errors += 1;
+        if (!firstError) firstError = String(err && err.message ? err.message : err).slice(0, 200);
       }
       // 每 25 轮落一次盘：即使进程后来崩了也留下可用样本。
       if (round > 0 && round % 25 === 0) {
@@ -418,6 +457,8 @@ async function main() {
           rounds: SOAK_ROUNDS,
           delivered: latencies.length,
           errors,
+          reconnects,
+          firstError,
           all: stats(latencies),
           firstHalf: stats(latencies.slice(0, halfNow)),
           secondHalf: stats(latencies.slice(halfNow)),
