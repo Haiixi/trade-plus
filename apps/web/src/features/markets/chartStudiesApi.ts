@@ -237,6 +237,8 @@ export type ChartPatchOp =
   | { op: 'series.point.delete'; instanceId: string; seriesId: string; t: string }
   | { op: 'event.upsert'; instanceId: string; row: ChartStudyEvent }
   | { op: 'event.delete'; instanceId: string; id: string }
+  | { op: 'object.upsert'; instanceId: string; row: ChartStudyObject }
+  | { op: 'object.delete'; instanceId: string; id: string }
   | { op: 'study.status'; instanceId: string; status: 'ready' | 'warmingUp' };
 
 export type ChartPatchFrame = {

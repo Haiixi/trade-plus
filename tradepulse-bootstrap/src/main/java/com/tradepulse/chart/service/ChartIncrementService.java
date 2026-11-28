@@ -301,6 +301,9 @@ public class ChartIncrementService {
             if (outcome.eventUpserts != null) {
                 ops.addAll(outcome.eventUpserts);
             }
+            if (outcome.objectOps != null) {
+                ops.addAll(outcome.objectOps);
+            }
         }
         for (FoldOutcome outcome : outcomes) {
             if (outcome.v1Upserts != null) {
@@ -479,7 +482,31 @@ public class ChartIncrementService {
         // 对象：登记表整体替换（Python 侧已按 id 更新 / deleted 撤销）。这里**不**按滑动窗口裁剪：
         // 快照侧也不裁剪，两侧必须用同一份集合，否则「逐根增量 vs 重连重建」会不一致；
         // 时间范围外的对象客户端不绘制，登记表本身由 Python 侧的 MAX_REGISTRY_OBJECTS 限流。
-        newFragment.put("objects", new ArrayList<>(outcome.objects()));
+        List<Map<String, Object>> objectOps = new ArrayList<>();
+        Map<String, Map<String, Object>> previousObjects = new HashMap<>();
+        for (Map<String, Object> row : objectRows(oldFragment)) {
+            if (row.get("id") instanceof String id) {
+                previousObjects.put(id, row);
+            }
+        }
+        List<Map<String, Object>> registry = new ArrayList<>(outcome.objects());
+        for (Map<String, Object> row : registry) {
+            Object rawId = row.get("id");
+            if (!(rawId instanceof String id)) {
+                continue;
+            }
+            Map<String, Object> previous = previousObjects.get(id);
+            if (previous == null || !previous.equals(row)) {
+                objectOps.add(ChartWsFrames.objectUpsert(study.instanceId(), row));
+            }
+        }
+        for (String id : previousObjects.keySet()) {
+            boolean stillPresent = registry.stream().anyMatch(row -> id.equals(row.get("id")));
+            if (!stillPresent) {
+                objectOps.add(ChartWsFrames.objectDelete(study.instanceId(), id));
+            }
+        }
+        newFragment.put("objects", registry);
         newFragment.put(
                 "status",
                 ChartStudyService.hasPublishedBar(computed.size() + newBars.size(), newFirstPublishedIndex, warmup)
@@ -501,6 +528,7 @@ public class ChartIncrementService {
                 updated,
                 seriesUpserts,
                 eventUpserts,
+                objectOps,
                 null,
                 null,
                 statusChange(study, newFragment));
@@ -601,7 +629,7 @@ public class ChartIncrementService {
                 null,
                 0,
                 outcome.points());
-        return new FoldOutcome(updated, null, null, v1Upserts, v1Deletes, statusChange(study, newFragment));
+        return new FoldOutcome(updated, null, null, null, v1Upserts, v1Deletes, statusChange(study, newFragment));
     }
 
     private static boolean valuesEqual(Map<String, Object> old, Map<String, Object> current) {
@@ -661,7 +689,6 @@ public class ChartIncrementService {
         return points instanceof List ? (List<Map<String, Object>>) points : List.of();
     }
 
-    @SuppressWarnings("unchecked")
     /** 研究片段里的对象登记表（快照/增量都存成 List<Map>）。 */
     private static List<Map<String, Object>> objectRows(Map<String, Object> fragment) {
         Object raw = fragment == null ? null : fragment.get("objects");
@@ -687,6 +714,7 @@ public class ChartIncrementService {
             ChartStudy study,
             List<Map<String, Object>> seriesUpserts,
             List<Map<String, Object>> eventUpserts,
+            List<Map<String, Object>> objectOps,
             List<Map<String, Object>> v1Upserts,
             List<Map<String, Object>> v1Deletes,
             String statusChange) {}

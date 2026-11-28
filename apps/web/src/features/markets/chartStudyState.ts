@@ -300,6 +300,18 @@ function applyOp(studies: Record<string, ChartStudyInstanceState>, op: ChartPatc
       delete inst.events[op.id];
       return;
     }
+    case 'object.upsert': {
+      // 对象层（AC-08）实时增量：按 id 整体替换，status=deleted 即移除
+      const inst = ensureInstance(studies, op.instanceId);
+      if (op.row.status === 'deleted') delete inst.objects[op.row.id];
+      else inst.objects[op.row.id] = op.row;
+      return;
+    }
+    case 'object.delete': {
+      const inst = ensureInstance(studies, op.instanceId);
+      delete inst.objects[op.id];
+      return;
+    }
     case 'study.status': {
       const inst = ensureInstance(studies, op.instanceId);
       inst.studyStatus = op.status;

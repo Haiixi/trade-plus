@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applySnapshot, mergeHistoryPage } from '../src/features/markets/chartStudyState.ts';
+import { applyPatch, applySnapshot, mergeHistoryPage } from '../src/features/markets/chartStudyState.ts';
 import { buildChartStudiesView, objectsDisplayKey } from '../src/features/markets/chartStudyRender.ts';
 import { objectContentSig } from '../src/features/markets/chartStudySignature.ts';
 import { countObjects } from '../src/features/markets/renderBudget.ts';
@@ -223,4 +223,36 @@ test('历史页对象按 id 合并：补入新对象、忽略已有、deleted �
   };
   const removed = mergeHistoryPage(state, deletePage);
   assert.deepEqual(Object.keys(removed.state.studies.s0.objects), []);
+});
+test('对象 patch：upsert 新增/更新、delete 移除、status=deleted 视为移除', () => {
+  const state = applySnapshot(null, snapshot([block()]));
+  const patchedResult = applyPatch(state, {
+    schemaVersion: 2,
+    sessionId: state.sessionId,
+    epoch: state.epoch,
+    revision: state.revision + 1,
+    baseRevision: state.revision,
+    ops: [
+      { op: 'object.upsert', instanceId: 's0', row: block({ id: 'bos:live', type: 'bos', price: { value: 101 } }) },
+      { op: 'object.upsert', instanceId: 's0', row: block({ status: 'mitigated' }) },
+    ],
+  });
+  const patched = patchedResult.state!;
+  const objects = patched.studies.s0.objects;
+  assert.deepEqual(Object.keys(objects).sort(), ['bos:live', 'ob:1']);
+  assert.equal(objects['ob:1'].status, 'mitigated');
+
+  const deletedResult = applyPatch(patched, {
+    schemaVersion: 2,
+    sessionId: state.sessionId,
+    epoch: state.epoch,
+    revision: state.revision + 2,
+    baseRevision: state.revision + 1,
+    ops: [
+      { op: 'object.delete', instanceId: 's0', id: 'bos:live' },
+      { op: 'object.upsert', instanceId: 's0', row: block({ id: 'ob:1', status: 'deleted' }) },
+    ],
+  });
+  const deleted = deletedResult.state!;
+  assert.deepEqual(Object.keys(deleted.studies.s0.objects), []);
 });

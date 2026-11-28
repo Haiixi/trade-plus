@@ -136,6 +136,23 @@ public final class ChartWsFrames {
         return op;
     }
 
+    /** 对象 upsert：客户端按 id 整体替换该对象（AC-08 实时增量）。 */
+    public static Map<String, Object> objectUpsert(String instanceId, Map<String, Object> row) {
+        Map<String, Object> op = new LinkedHashMap<>();
+        op.put("op", "object.upsert");
+        op.put("instanceId", instanceId);
+        op.put("row", row);
+        return op;
+    }
+
+    public static Map<String, Object> objectDelete(String instanceId, String id) {
+        Map<String, Object> op = new LinkedHashMap<>();
+        op.put("op", "object.delete");
+        op.put("instanceId", instanceId);
+        op.put("id", id);
+        return op;
+    }
+
     public static Map<String, Object> eventDelete(String instanceId, String id) {
         Map<String, Object> op = new LinkedHashMap<>();
         op.put("op", "event.delete");
