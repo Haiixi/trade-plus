@@ -88,29 +88,22 @@ public class ChartIncrementService {
         if (targets.isEmpty()) {
             return CompletableFuture.completedFuture(null);
         }
-        return CompletableFuture.runAsync(
-                () -> {
-                    RuntimeException firstFailure = null;
-                    for (ChartSession session : targets) {
-                        try {
-                            processSession(session);
-                        } catch (Exception ex) {
-                            log.warn("chart increment failed for session {}: {}",
-                                    session.sessionId(), ex.getMessage(), ex);
-                            if (firstFailure == null) {
-                                firstFailure = ex instanceof RuntimeException runtime
-                                        ? runtime
-                                        : new IllegalStateException(ex);
-                            }
-                        }
-                    }
-                    if (firstFailure != null) {
-                        throw firstFailure;
-                    }
-                },
-                workers);
+        // 同一根 bar 的收盘通知要扇出到所有匹配会话：逐会话折叠彼此独立（各自持会话锁），
+        // 并行处理才能把「最后一个会话收到 patch」的尾时延压下来（AC-11）；
+        // 任一失败仍然让整体 future 异常完成，语义与串行版一致。
+        List<CompletableFuture<Void>> tasks = new ArrayList<>(targets.size());
+        for (ChartSession session : targets) {
+            tasks.add(CompletableFuture.runAsync(() -> processSession(session), workers).handle((ignored, failure) -> {
+                if (failure != null) {
+                    log.warn("chart increment failed for session {}: {}",
+                            session.sessionId(), failure.getMessage(), failure);
+                    throw new java.util.concurrent.CompletionException(failure);
+                }
+                return null;
+            }));
+        }
+        return CompletableFuture.allOf(tasks.toArray(CompletableFuture[]::new));
     }
-
     // ------------------------------------------------------------------
     // 单会话处理（持有会话锁）
 
