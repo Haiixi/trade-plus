@@ -1407,6 +1407,18 @@ def _cli() -> int:
             result = validate_source(payload.get("sourceText", ""))
             print(json.dumps(result, ensure_ascii=False))
             return 0
+        if mode == "preview":
+            result = preview_bar(
+                payload["sourceText"],
+                payload.get("params"),
+                payload.get("closeState"),
+                payload["bars"],
+                varip_state=payload.get("varipState"),
+                object_registry=payload.get("objectRegistry"),
+                timeout=float(payload.get("timeout", DEFAULT_TIMEOUT)),
+            )
+            print(json.dumps(result, ensure_ascii=False))
+            return 0
         if mode == "compute":
             result = run_session(
                 payload["sourceText"],

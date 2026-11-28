@@ -12,7 +12,7 @@
 | `POST /api/v1/chart-studies/sessions` | 校验权限、数据与绘图能力，锁定来源版本，创建实例并返回 `201` 和原子快照。全部成功后对调用方可见 |
 | `GET /api/v1/chart-studies/sessions/{sessionId}/snapshot` | 返回同一组已锁定实例的最新快照和新的历史读取凭据 |
 | `POST /api/v1/chart-studies/sessions/{sessionId}/history` | 根据固定快照和排他边界或游标返回一页历史 |
-| `DELETE /api/v1/chart-studies/sessions/{sessionId}` | 释放该会话的所有实例、订阅和计算状态，返回 `204`。同一所有者重试幂等 |
+| `POST /api/v1/chart-studies/sessions/{sessionId}/preview` | 未收盘 bar 预览（AC-10）：请求 `{"bar":{openTime,closeTime,open,high,low,close,volume}}`，对每个 artifact 研究从「上次收盘检查点」只算这一根；响应 `{schemaVersion,sessionId,epoch,revision,bar,committed:false,studies:[{instanceId,committed,phase:"preview",events,series,objects,varip}]}`。**不写回会话状态、不涨 revision、不广播**；事件 `state="preview"`、`confirmedAt=null`。未知会话 `404`，历史会话/非法 bar `400`。v1 指标暂不参与预览 || `DELETE /api/v1/chart-studies/sessions/{sessionId}` | 释放该会话的所有实例、订阅和计算状态，返回 `204`。同一所有者重试幂等 |
 | `/ws/marketdata` | 复用已鉴权的行情连接，新增 `chart.subscribe`、`chart.subscribed`、`chart.patch`、`chart.reset`、`chart.unsubscribe` 消息 |
 
 ### 编译图表产物
@@ -232,7 +232,7 @@ Python、Java、TypeScript 使用相同的枚举、引用和空值语义。价�
 | `DELETE /api/v1/chart-studies/artifacts/{artifactId}` | 删除私有产物（AC-05）：先终止所有引用它的会话——订阅者收到 `chart.reset {action:"session", reason:"ARTIFACT_REVOKED"}`——再删产物；响应 `200 {"artifactId","revokedSessions":[...]}`。非法 UUID → `400`，未知或他人产物统一 `404`。删除后同一源码再次编译生成新产物（编译缓存行随删除失效） |
 | `POST /api/v1/chart-studies/sessions` | 一次完成全部校验与计算，成功后登记并返回 `201` 快照；幂等键重放返回 `200` 同一会话 |
 | `GET /api/v1/chart-studies/sessions/{sessionId}/snapshot` | 由物化状态重建快照，重复读取字节一致，`revision` 不变 |
-| `DELETE /api/v1/chart-studies/sessions/{sessionId}` | `204`；未知或他人会话统一 `404`；删除后保留短生命周期属主墓碑，同一属主重复删除仍 `204` |
+| `POST /api/v1/chart-studies/sessions/{sessionId}/preview` | 未收盘 bar 预览（AC-10）：请求 `{"bar":{openTime,closeTime,open,high,low,close,volume}}`，对每个 artifact 研究从「上次收盘检查点」只算这一根；响应 `{schemaVersion,sessionId,epoch,revision,bar,committed:false,studies:[{instanceId,committed,phase:"preview",events,series,objects,varip}]}`。**不写回会话状态、不涨 revision、不广播**；事件 `state="preview"`、`confirmedAt=null`。未知会话 `404`，历史会话/非法 bar `400`。v1 指标暂不参与预览 || `DELETE /api/v1/chart-studies/sessions/{sessionId}` | `204`；未知或他人会话统一 `404`；删除后保留短生命周期属主墓碑，同一属主重复删除仍 `204` |
 
 `POST /sessions/{id}/history` 已于 2026-11-28 实现（AC-07）：请求 `{"schemaVersion":2,"snapshotToken":"<会话 token>","beforeExclusive":"<iso>"|"cursor":"cur_…","limit":1..2000}`，`cursor` 与 `beforeExclusive` 互斥（同时给出或都缺 → `400`）；`snapshotToken` 绑定 sessionId/epoch/revision，与当前会话不一致 → `410 SNAPSHOT_EXPIRED`（`retryable:true`，客户端重新拉快照）。响应即上文草案的 `range/nextCursor/candles/studies[{instanceId,points,objects,events}]`；每页都从「页之前的预热窗口」用与创建会话相同的 `computeAll` 例程重算，因此历史页与整段计算在同一行情输入上一致，且不改写会话状态（只读）。到达历史起点时 `nextCursor=null`；发布窗口之前仍有 bar 时快照 `page.hasMore=true`，否则 `false`。
 

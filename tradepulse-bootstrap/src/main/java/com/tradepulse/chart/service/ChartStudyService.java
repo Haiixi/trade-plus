@@ -583,6 +583,85 @@ public class ChartStudyService {
         }
     }
 
+    /**
+     * 未收盘 bar 预览（AC-10）：对会话里的每个 artifact study 从「上次收盘检查点」只算这根 bar，
+     * 返回预览事件/点/对象，**不写回会话状态、不涨 revision、不广播**；v1 指标暂不参与预览。
+     */
+    public Map<String, Object> previewSession(Long userId, String sessionId, JsonNode previewBar) {
+        ChartSession session = registry.findOwned(userId, sessionId);
+        if (session == null) {
+            throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart session not found");
+        }
+        if (session.historical()) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "historical sessions do not support preview");
+        }
+        Map<String, String> bar = new LinkedHashMap<>();
+        for (String field : List.of("openTime", "closeTime", "open", "high", "low", "close", "volume")) {
+            String value = previewBar.path(field).asString(null);
+            if (value == null || value.isBlank()) {
+                throw new ChartApiException(
+                        "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "preview bar needs " + field);
+            }
+            bar.put(field, value);
+        }
+        List<Map<String, Object>> studies = new ArrayList<>();
+        synchronized (session.lock()) {
+            for (ChartSession.ChartStudy study : session.studies()) {
+                Object kind = study.sourceRef().get("kind");
+                if (!"artifact".equals(kind)) {
+                    continue;
+                }
+                Object rawId = study.sourceRef().get("artifactId");
+                ChartArtifact artifact = null;
+                if (rawId != null) {
+                    try {
+                        artifact = artifactRepository
+                                .findByUserIdAndPublicId(userId, UUID.fromString(String.valueOf(rawId)))
+                                .orElse(null);
+                    } catch (IllegalArgumentException ignored) {
+                        artifact = null;
+                    }
+                }
+                if (artifact == null) {
+                    continue;
+                }
+                int warmup = study.warmup();
+                List<ChartBar> computed = session.computedBars();
+                int from = Math.max(0, computed.size() - warmup - 1);
+                List<Map<String, String>> bars = new ArrayList<>();
+                for (int i = from; i < computed.size(); i++) {
+                    bars.add(pythonBar(computed.get(i)));
+                }
+                bars.add(bar);
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("sourceText", artifact.getSourceText());
+                payload.put("params", study.params());
+                payload.put("closeState", study.pythonState());
+                payload.put("bars", bars);
+                payload.put("objectRegistry", study.materialised().get("objects"));
+                Map<String, Object> preview = pythonClient.preview(payload);
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("instanceId", study.instanceId());
+                row.put("committed", preview.get("committed"));
+                row.put("phase", preview.get("phase"));
+                row.put("events", preview.get("events"));
+                row.put("series", preview.get("series"));
+                row.put("objects", preview.get("objects"));
+                row.put("varip", preview.get("varip"));
+                studies.add(row);
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("schemaVersion", 2);
+        out.put("sessionId", sessionId);
+        out.put("epoch", session.epoch());
+        out.put("revision", session.revision());
+        out.put("bar", bar);
+        out.put("committed", false);
+        out.put("studies", studies);
+        return out;
+    }
     public void deleteSession(Long userId, String sessionId) {
         if (!registry.delete(userId, sessionId)) {
             throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart session not found");

@@ -43,6 +43,17 @@ public class ChartStudyController {
                 .body(result.body());
     }
 
+    /**
+     * 未收盘 bar 预览（AC-10）：返回预览层（事件/点/对象，`committed=false`），
+     * 不写回会话状态、不涨 revision、不广播；客户端用它整体替换上一次预览层。
+     */
+    @PostMapping("/sessions/{sessionId}/preview")
+    public ResponseEntity<Map<String, Object>> preview(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String sessionId,
+            @RequestBody tools.jackson.databind.JsonNode body) {
+        return ResponseEntity.ok(service.previewSession(principal.getUserId(), sessionId, body.path("bar")));
+    }
     /** 当前用户的图表产物列表（最新在前）。 */
     @GetMapping("/artifacts")
     public ResponseEntity<Map<String, Object>> artifacts(

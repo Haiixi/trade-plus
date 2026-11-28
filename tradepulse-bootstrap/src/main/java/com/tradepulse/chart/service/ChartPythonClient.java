@@ -73,6 +73,33 @@ public class ChartPythonClient {
     }
 
     /**
+     * 未收盘 bar 预览（AC-10）：从上次收盘的检查点出发只算这一根，结果带 `committed=false`。
+     * 复用 compute 的解析路径，但走 `mode=preview`，绝不写回会话状态。
+     */
+    public Map<String, Object> preview(Map<String, Object> payloadFields) {
+        Map<String, Object> payload = new LinkedHashMap<>(payloadFields);
+        payload.put("mode", "preview");
+        RunResult result = run(payload);
+        if (result.error() != null) {
+            throw new IllegalStateException(result.error());
+        }
+        try {
+            JsonNode node = jsonMapper.readTree(result.stdout());
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("committed", node.path("committed").asBoolean(false));
+            out.put("phase", node.path("phase").asString("preview"));
+            out.put("events", node.path("events"));
+            out.put("series", node.path("series"));
+            out.put("objects", node.path("objects"));
+            out.put("varip", node.path("varip"));
+            out.put("state", node.path("state"));
+            return out;
+        } catch (Exception ex) {
+            throw new IllegalStateException("chart worker produced invalid preview output: " + ex.getMessage(), ex);
+        }
+    }
+
+    /**
      * 同一次收盘通知会把同一份计算扇出到多个会话（AC-11）。请求内容完全一样时
      * （源码、参数、起始状态、窗口内每根 bar 的值都进了 key）直接复用最近几秒的结果，
      * 避免「10 个会话各算一遍」。只缓存成功结果，且命中时深拷贝 state，杜绝跨会话共享可变状态。

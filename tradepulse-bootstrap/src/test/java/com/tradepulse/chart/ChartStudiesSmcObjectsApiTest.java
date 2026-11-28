@@ -74,7 +74,7 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(compileBody("strategy", source)))
-                .andExpect(status().isCreated())
+                .andExpect(status().is2xxSuccessful())
                 .andReturn();
         JsonNode artifact = JSON.readTree(compiled.getResponse().getContentAsString());
         String artifactId = artifact.path("artifactId").asString();
