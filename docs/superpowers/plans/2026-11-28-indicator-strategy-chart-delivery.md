@@ -54,7 +54,7 @@ Web 52（51 pass、1 skip）/ 脱敏 21 passed / ESLint 0 error（4 warning）/ 
 | AC-06 完整超级趋势导入 | PASS（外部对照待补） | 完整原稿（168 行 Pine v5）经 `compile(language=pine)` 真实导入：`201`、参数/三条序列（含隐藏 hl2）/两组填充/六类事件/warmup 180 全部正确，随即建会话 120 根 → 360 点、14 个事件、2 组填充；自动实现与手写移植在 129 根反例与 240 根生成数据上逐根一致（序列值 1e-9、六类事件 kind/锚点/顺序、仓位状态与 ATR） | `test_chart_strategy_transpile.py`（8 项）、`ChartStudiesPineImportApiTest`（2 项）、`evidence/repair-2026-11-28/ac06-pine-import.txt` | 有权 TradingView 导出与逐截点标注未取得（外部输入），见 §5 |
 | AC-07 历史与恢复 | PARTIAL | 快照、afterRevision 补发、重连、墓碑（删除会话）、warmup 状态补发；**历史翻页服务端 + 客户端合并已实现**：`POST /sessions/{id}/history`（token 绑定 epoch/revision、游标/边界互斥、页内点与事件、到起点 `nextCursor=null`、快照 `page.hasMore` 准确）+ 前端 `loadHistory`/`mergeHistoryPage`（只补旧数据、实时侧同 key 不被覆盖、会话/epoch 不符则拒绝合并）；**同终点结构比较**：全量 / 逐根 / 检查点 / 客户端归并四条路径的序列、事件（kind/锚点/顺序）、consumedCount 与状态完全一致 | `S5`、`S6`、`S11b` 步骤、`ChartStudiesHistoryApiTest`（5 项）、`chartStudyState.test.ts`（新增 5 项 mergeHistoryPage 用例）、`test_chart_endpoint_consistency.py`（5 项，含对象登记表与校验用例）、`ChartStudiesSmcObjectsApiTest#historyPagesWalkBackToTheLeftEdgeWithObjects`（300 根 / limit 60 一路翻到最早一根，页间严格更早、无重复、每页带对象） | 浏览器端左边界翻页用例（服务端已覆盖：见下条） |
 | AC-08 SMC 默认视图 | PARTIAL | 对象传输通道（宿主校验、同 id 更新、`deleted` 撤销、禁止复活）；SMC 结构脚本：swing/internal 枢轴、BOS/CHoCH、订单块创建/回踩/击穿删除、强弱标记（被突破一侧 → `weak` + `sweptAt`）、EQH/EQL（容差参数，band 对象）；客户端对象渲染层（band/level/标签，虚线边框，受显隐开关与渲染预算计数约束）；**重连一致性**：断线后从补发路径与重置路径重连，客户端模型（快照 + 补丁）与同一时刻的全新快照逐项一致（对象 id/类型/状态/价格、事件 id、各序列末值）；**对象登记表**随增量调用传入传出（`object_registry` → 宿主按 id 合并，快照/增量/逐根/检查点同终点一致）；**对象 patch op**（`object.upsert`/`object.delete`）随收盘增量下发，客户端按 id 整体替换、`deleted` 即移除；快照与历史页都带 `objects`，重复读取字节一致 | `test_chart_smc_structure.py`（17 项）、`ChartStudiesSmcObjectsApiTest`（含历史页对象断言）、`chartStudyObjects.test.ts`（9 项）、真实 Chrome 墨量对照 `ac08-objects-render.txt` | 浏览器端重连用例（服务端已覆盖：`ChartStudiesSmcReconnectConsistencyTest`）；E2E 主流程尚未挂 SMC 图层 |
-| AC-09 SMC 多周期与选项 | PARTIAL | FVG（band + 事件、回补删除、`maxFvgs`）；前日/周/月高低（增量聚合、只用已收完周期、`sessionOffsetHours` 时区、`coverage=full/partial`）；溢价/折价/均衡；摆动标签；**16 类分析事件**；**逐 bar 蜡烛着色通道**（宿主 `barColor` op + 能力声明，Java 透传 `candleColors`，客户端按时间合并并只改颜色不改几何） | `test_chart_smc_analysis.py`（7 项）、`test_chart_smc_structure.py`（17 项）、`test_chart_bar_color.py`（9 项）、`chartStudyCandleColors.test.ts`（3 项）、`ChartStudiesSmcObjectsApiTest`（含 `candleColors` 断言）、`ac09-candle-colors.txt`（真实 Chrome 像素对照 gold/purple 823/809 vs 0/0） | 独立高周期表达式与两处 lookahead 语义、休市/边界/行情修订的逐项用例 |
+| AC-09 SMC 多周期与选项 | PARTIAL | FVG（band + 事件、回补删除、`maxFvgs`）；前日/周/月高低（增量聚合、只用已收完周期、`sessionOffsetHours` 时区、`coverage=full/partial`）；溢价/折价/均衡；摆动标签；**两处 lookahead 语义**（默认层「收完才可见」`meta.lookahead=off`；前视外观是独立带标识的层：`lookahead:` 前缀、`†` 标签、点线、更淡，可整体关闭）；**休市/缺数据/日界**用例（整天缺失时取最近有数据的交易日、00:00 边界归属新一天）；**16 类分析事件**；**逐 bar 蜡烛着色通道**（宿主 `barColor` op + 能力声明，Java 透传 `candleColors`，客户端按时间合并并只改颜色不改几何） | `test_chart_smc_analysis.py`（9 项）、`test_chart_smc_structure.py`（17 项）、`test_chart_bar_color.py`（9 项）、`chartStudyCandleColors.test.ts`（3 项）、`ChartStudiesSmcObjectsApiTest`（含 `candleColors` 断言）、`ac09-candle-colors.txt`（真实 Chrome 像素对照 gold/purple 823/809 vs 0/0） | 行情修订（同一周期内 bar 被改写）的逐项用例；独立高周期「原表达式 + 各分量偏移」的对齐（当前是随 bar 流增量聚合的等价实现） |
 | AC-10 盘中修订 | PARTIAL | 未收盘 bar 预览 `preview_bar`（只算最后一根、事件 `state="preview"`、`committed=false`）；普通 `var` 每次修订从上次收盘重算（回滚），`varip` 同根延续、每根新 bar 按 openTime 重置（转译器同样支持）；收盘提交只发生一次；真实超级趋势策略反复预览不污染收盘态 | `test_chart_preview_revision.py`（5 项） | 预览的 HTTP/WS 通道与客户端预览层替换；有序/乱序真实记录复播、断流与改参一致性样本；只提供收盘行情市场的显式能力声明 |
 | AC-11 负载与回退 | PARTIAL | 负载脚本 `chart-load.mjs`（2,000 根 + 1 v1 指标 + 1 策略 × 10 活动会话）；**首屏 p95 1.25 s 达标**（≤2 s），420 根时 0.72 s；**收盘→推送 p95 1.46 s 未达标**（≤1 s，优化前 3.1 s）；已做三步优化：逐会话扇出改为线程池并行、artifact/v1 计算缓存（相同输入 5 s 内复用、命中深拷贝 state）、同一次通知内共享「最新 K 线」有界读（重复建会话首屏随之从 1.1 s 降到 0.22 s）；剩余成本在每个会话各自的片段/差异构建（10 × 2,000 根）；慢客户端存在时健康订阅者仍能收到 patch；回退：部署级开关 `tradepulse.chart-studies.mode=off` → 全部图表研究入口 503 `FEATURE_DISABLED`（不可重试），蜡烛与 v1 指标不受影响 | `ac11-load.txt`、`chart-load.mjs`、`ChartStudiesFeatureFlagApiTest` | 收盘→推送达标的实现（按研究签名算一次再扇出 / v1 增量）；单脚本与预览模式两个回退粒度；小时级浸泡内存测试 |
 | AC-12 证据与授权 | PARTIAL | `docs/handoff/indicator-strategy-chart/EVIDENCE-MATRIX.md`：证据等级（L/P/R/D）、来源与授权表（SMC 为 CC BY-NC-SA 4.0 © LuxAlgo；超级趋势未署名/权属未核实）、原稿×选项×市场×模式矩阵（逐行给出复跑命令）、4 项外部缺口的输入/负责人/恢复方法 | `EVIDENCE-MATRIX.md` | 原平台比对（P）与盘中实录（R）两类证据仍缺输入；矩阵已写清恢复方法 |
@@ -178,7 +178,16 @@ band 对象，标签 EQH/EQL）。
 ink 与帧时（p95 6ms、末根更新 3.5–4.2ms）完全一致，见
 `evidence/repair-2026-11-28/ac09-candle-colors.txt`。
 
-未做：独立高周期表达式的分量偏移对齐与两处 lookahead 语义、休市/边界/行情修订的逐项用例。
+**两处 lookahead 语义与休市/边界（AC-09 第四步）。** 周期高低分两层：
+默认层是 `meta.lookahead="off"`——只在上一周期**收完**的那根 bar 才可见
+（`firstVisibleTime = confirmTime`）；前视外观是**独立带标识的显示层**（id 前缀 `lookahead:prev:`、
+标签带 `†`、点线、透明度 0.28、`meta.lookahead="on"` 且带 `meta.baseId` 指回默认层），
+两者价格完全相同、只有首次可见时间不同，且可用 `lookaheadPreview=0` 整体关闭。
+休市/缺数据：一整天没有 bar 时「前一交易日」取最近一个有数据的交易日（不会凭空造空值），
+`00:00` 的 bar 归属新的一天；`sessionOffsetHours` 移动日界。
+
+未做：行情修订（同一周期内 bar 被改写）的逐项用例——目前依赖 Java 侧 `detectRevision` 整体
+rebase 来纠正，Python 侧的增量聚合本身不回头改已完成的周期。
 
 **AC-10（第一步：修订语义）。** 宿主新增 `preview_bar(source, params, close_state, bars, varip_state=…)`：
 

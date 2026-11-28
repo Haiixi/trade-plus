@@ -26,6 +26,7 @@ META = {
         {"key": "equalTolerancePct", "type": "float", "default": 0.05, "min": 0.0, "max": 5.0, "step": 0.01},
         {"key": "maxFvgs", "type": "int", "default": 8, "min": 0, "max": 30},
         {"key": "sessionOffsetHours", "type": "int", "default": 0, "min": -12, "max": 14},
+        {"key": "lookaheadPreview", "type": "int", "default": 1, "min": 0, "max": 1},
     ],
     "series": [
         {
@@ -316,6 +317,7 @@ def step(ctx, state):
     equal_tolerance = float(params.get("equalTolerancePct", 0.05))
     max_fvgs = int(params.get("maxFvgs", 8))
     offset_seconds = int(params.get("sessionOffsetHours", 0)) * 3600
+    lookahead_preview = int(params.get("lookaheadPreview", 1)) == 1
     bars = ctx["bars"]
     bar = ctx["bar"]
     open_time = bar["openTime"]
@@ -593,12 +595,36 @@ def step(ctx, state):
                     price={"value": value},
                     anchorTime=previous["first"],
                     confirmTime=close_time,
-                    firstVisibleTime=previous["first"],
+                    # 无前视：这条线是「上一周期收完之后」才知道的，因此从本根起才可见
+                    firstVisibleTime=close_time,
                     status="confirmed",
                     style={"color": "#F0B90B", "opacity": 0.55, "lineStyle": "dashed"},
-                    meta={"period": kind, "coverage": coverage},
+                    meta={"period": kind, "coverage": coverage, "lookahead": "off"},
                 )
             )
+            if lookahead_preview:
+                # 前视外观：同一价格，但「从周期第一根就看得见」——这是独立、带标识的显示层，
+                # 默认样式明显更淡且点线，桌面端可整体关掉（lookaheadPreview=0）。
+                ops.append(
+                    obj(
+                        "lookahead:prev:%s:%s:%s" % (kind, side, previous["key"]),
+                        "prev%s%sPreview" % (kind.capitalize(), "High" if side == "high" else "Low"),
+                        direction="bearish" if side == "high" else "bullish",
+                        label=label + "†",
+                        price={"value": value},
+                        anchorTime=previous["first"],
+                        confirmTime=close_time,
+                        firstVisibleTime=previous["first"],
+                        status="confirmed",
+                        style={"color": "#F0B90B", "opacity": 0.28, "lineStyle": "dotted"},
+                        meta={
+                            "period": kind,
+                            "coverage": coverage,
+                            "lookahead": "on",
+                            "baseId": "prev:%s:%s:%s" % (kind, side, previous["key"]),
+                        },
+                    )
+                )
     # 破前日/周/月高低：收盘首次越过时各发一次事件（同一周期内不重复）
     for kind, prefix in (("day", "pd"), ("week", "pw"), ("month", "pm")):
         levels = s["prevLevels"].get(kind)

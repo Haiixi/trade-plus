@@ -18,7 +18,7 @@ from tradepulse_runtime.chart_scripts import load_source
 SMC_SOURCE = load_source("smc_structure")
 BASE = datetime(2026, 3, 1, tzinfo=timezone.utc)  # 2026-03-01 是周日
 PARAMS = {"swingLength": 5, "internalLength": 2, "maxOrderBlocks": 6,
-          "equalTolerancePct": 0.05, "maxFvgs": 8, "sessionOffsetHours": 0}
+          "equalTolerancePct": 0.05, "maxFvgs": 8, "sessionOffsetHours": 0, "lookaheadPreview": 1}
 
 
 def _bar(index: int, open_: float, high: float, low: float, close: float, step_minutes: int = 5,
@@ -202,3 +202,62 @@ def test_sixteen_event_kinds_are_observable() -> None:
     assert "pdhBreak" in kinds, sorted(kinds)
     declared = {e["kind"] for e in validate_source(SMC_SOURCE)["meta"]["events"]}
     assert kinds <= declared, sorted(kinds - declared)
+def test_lookahead_preview_is_a_separate_labeled_layer() -> None:
+    """两处 lookahead 语义：默认层「收完才可见」，前视层是独立的、带标识的显示层。"""
+    day1_high, day1_low = 101.9, 99.1
+    bars: list[dict[str, str]] = []
+    for i in range(288):
+        high = day1_high if i == 100 else 100.4
+        low = day1_low if i == 140 else 99.6
+        bars.append(_bar(i, 100.0, high, low, 100.0))
+    for i in range(288, 288 + 12):
+        bars.append(_bar(i, 100.0, 100.6, 99.9, 100.2))
+    result = run_session(SMC_SOURCE, PARAMS, bars)
+    objects = {obj["id"]: obj for obj in result["objects"]}
+    base = {oid: obj for oid, obj in objects.items() if oid.startswith("prev:")}
+    preview = {oid: obj for oid, obj in objects.items() if oid.startswith("lookahead:prev:")}
+    assert base and preview
+    by_label = {obj["label"]: obj for obj in base.values()}
+    by_preview_label = {obj["label"]: obj for obj in preview.values()}
+    assert by_label["PDH"]["price"] == by_preview_label["PDH†"]["price"]
+    assert by_label["PDH"]["meta"]["lookahead"] == "off"
+    assert by_preview_label["PDH†"]["meta"]["lookahead"] == "on"
+    assert by_preview_label["PDH†"]["meta"]["baseId"] == by_label["PDH"]["id"]
+    # 默认层从「确认时刻」才可见；前视层从周期第一根就可见（这是它的定义）
+    assert by_label["PDH"]["firstVisibleTime"] > by_label["PDH"]["anchorTime"]
+    assert by_preview_label["PDH†"]["firstVisibleTime"] == by_preview_label["PDH†"]["anchorTime"]
+    # 前视层样式明显更淡、点线，便于区分/整体关闭
+    assert by_preview_label["PDH†"]["style"]["lineStyle"] == "dotted"
+    assert by_preview_label["PDH†"]["style"]["opacity"] < by_label["PDH"]["style"]["opacity"]
+
+    # 关掉前视层：只剩默认层
+    without = dict(PARAMS)
+    without["lookaheadPreview"] = 0
+    plain = run_session(SMC_SOURCE, without, bars)
+    assert [o for o in plain["objects"] if o["id"].startswith("lookahead:prev:")] == []
+    assert [o for o in plain["objects"] if o["id"].startswith("prev:")]
+
+
+def test_previous_period_skips_missing_days_and_handles_midnight_boundary() -> None:
+    """休市/缺数据：一整天没有 bar 时「前一交易日」取最近一个有数据的交易日；
+    正好落在 00:00 的 bar 属于新的一天。"""
+    bars: list[dict[str, str]] = []
+    # 第 1 天：00:00 起 288 根
+    for i in range(288):
+        bars.append(_bar(i, 100.0, 100.5, 99.5, 100.0))
+    # 第 2 天整天缺失
+    # 第 3 天：00:00 正好是边界（_bar 从第 576 根开始 = 第 3 天 00:00）
+    for i in range(576, 576 + 24):
+        bars.append(_bar(i, 100.0, 100.8, 99.4, 100.3))
+    result = run_session(SMC_SOURCE, PARAMS, bars)
+    levels = [obj for obj in result["objects"] if obj["id"].startswith("prev:day:")]
+    by_label = {obj["label"]: obj for obj in levels}
+    assert "PDH" in by_label and "PDL" in by_label
+    # 前一交易日 = 第 1 天（第 2 天没有数据，不能凭空造出 0 值或空值）
+    assert by_label["PDH"]["price"]["value"] == pytest.approx(100.5)
+    assert by_label["PDL"]["price"]["value"] == pytest.approx(99.5)
+    assert by_label["PDH"]["meta"]["coverage"] == "full"
+    # 边界：第 3 天 00:00 的 bar 归属第 3 天（不是第 1 天）
+    assert by_label["PDH"]["anchorTime"] == bars[0]["openTime"]
+    after_boundary = [obj for obj in result["objects"] if obj.get("meta", {}).get("period") == "day"]
+    assert after_boundary
