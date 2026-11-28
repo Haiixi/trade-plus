@@ -14,6 +14,8 @@ _PACKAGE_DIR = Path(__file__).resolve().parent
 
 SOURCES: dict[str, Path] = {
     "supertrend_special_patterns": _PACKAGE_DIR / "supertrend_special_patterns.py",
+    # AC-08：SMC 结构层（swing/internal BOS、CHoCH、订单块生命周期）
+    "smc_structure": _PACKAGE_DIR / "smc_structure.py",
 }
 
 

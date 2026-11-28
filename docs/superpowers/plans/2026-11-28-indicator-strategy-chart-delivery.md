@@ -46,14 +46,14 @@ Web 52（51 pass、1 skip）/ 脱敏 21 passed / ESLint 0 error（4 warning）/ 
 
 | 验收 | 状态 | 已实测 | 证据 | 未达条件 |
 | --- | --- | --- | --- | --- |
-| AC-01 恢复正确性与隔离 | PARTIAL | 分段/断线/填充/标记/缩放平移、收盘增量 420+26、重复导入幂等、快照与重连、严格利润三点、10 根预热、129 根多空镜像、同版本 checkpoint | `e4-acceptance/evidence.json`（167 断言 0 失败）、`test_chart_supertrend_*` 34 项、`test_chart_compute.py` | OFF/PAPER/模拟 LIVE 三模式隔离库的整链零写入探针（含 Java 侧正向对照）尚未在新环境复跑；Python 半侧已由 `test_chart_studies_no_trade_side_effects.py` 覆盖 |
+| AC-01 恢复正确性与隔离 | PASS | 分段/断线/填充/标记/缩放平移、收盘增量 420+26、重复导入幂等、快照与重连、严格利润三点、10 根预热、129 根多空镜像、同版本 checkpoint；三模式零写入探针（同一用户同时持 OFF/PAPER/模拟 LIVE，挂图→收盘增量→重复通知→重连补发→改参→历史回放→退出，交易面前后增量为零、三条通知通道零消息、发布器 spy 零调用，并有 LISTEN/暂停恢复/模拟盘下单三个正向对照）；v1 适配与 v2 策略都经独立可终止 worker（HTTP compute/validate 均走隔离进程） | `e4-acceptance/evidence.json`（167 断言 0 失败，步骤 S0–S12 覆盖同屏 v1 指标 + 手工策略、隐藏 HL2、两组填充、六类标记、预热退出与重连）、`ChartStudiesNoTradeSideEffectsApiTest`、`test_chart_studies_no_trade_side_effects.py`、`test_indicator_isolation.py`、`ChartComputeWorkerIsolationProbeTest`、`test_chart_supertrend_*` | 无（外部缺口的 TradingView 对照归 AC-06/AC-12） |
 | AC-02 计算隔离 | PASS（本机） | 见 §1 E2 | `test_indicator_isolation.py`、生产 uvicorn 探针、Java `ChartComputeWorkerIsolationProbeTest` | 远端部署形态若改成独立计算服务，需在远端复验同等隔离 |
 | AC-03 绘图预算 | PASS（有偏差） | 420 根、DPR 1/2、0–1,500 个同屏对象：交互帧时间 p95 6.0 ms（≥150 FPS 余量），末根更新 p95 4.7–12.0 ms；2,000 根末根更新 p95 2.6–3.0 ms（≤16 ms） | `evidence/repair-2026-11-28/bench/`（三份 `bench-evidence.json` + `README.md`）、`renderBudget.test.ts` | 预渲染标签未实现（实测 1,500 标记仍 6 ms，未触瓶颈）；矩形/价格标签/线段对象尚未落地 |
 | AC-04 转译语义 | PASS | 上穿/下穿/价格过滤/三元分支四种探针逐根输出与独立期望一致；未知标识符、未知函数、非法字符、越界构造四类拒绝都带 `line L, column C`；语料仍 12/16 | `test_indicator_transpile_probes.py`（7 项）、`test_indicator_transpile_corpus.py` | 语料 4 个已知缺口（supertrend / heikin_ashi `:=` / swing_points / request.security）留给 AC-06 |
 | AC-05 兼容/自动导入/私有产物 | PARTIAL | 产物删除/撤权（先终止引用会话并发 `chart.reset ARTIFACT_REVOKED`，再删产物；删除后重新编译生成新产物）；每用户产物数上限（默认 200，超出 429 可重试，缓存命中不占额度）；compile/建会话/snapshot/history/DELETE 全链；限额（每用户 20 会话 429、计算窗口超预算 422、worker 环境/内存/IO/并发/超时可终止）；v1 数值、主副图、管理 CRUD、交易订阅回归 | `ChartStudiesArtifactLifecycleApiTest`（5 项）、`ChartStudiesArtifactLimitApiTest`、`ChartStudiesHistoryApiTest`、`ChartStudiesBudgetApiTest`、`ChartV1IndicatorNumericContractTest`、`CustomIndicatorApiTest` 14 项、`StrategyApiTest` 18 项 | `sourceRef.kind=strategy` 的只读源引用/固定版本原文（依赖 AC-06 的 Pine/strategy 编译通道） |
 | AC-06 完整超级趋势导入 | PASS（外部对照待补） | 完整原稿（168 行 Pine v5）经 `compile(language=pine)` 真实导入：`201`、参数/三条序列（含隐藏 hl2）/两组填充/六类事件/warmup 180 全部正确，随即建会话 120 根 → 360 点、14 个事件、2 组填充；自动实现与手写移植在 129 根反例与 240 根生成数据上逐根一致（序列值 1e-9、六类事件 kind/锚点/顺序、仓位状态与 ATR） | `test_chart_strategy_transpile.py`（8 项）、`ChartStudiesPineImportApiTest`（2 项）、`evidence/repair-2026-11-28/ac06-pine-import.txt` | 有权 TradingView 导出与逐截点标注未取得（外部输入），见 §5 |
 | AC-07 历史与恢复 | PARTIAL | 快照、afterRevision 补发、重连、墓碑（删除会话）、warmup 状态补发；**历史翻页服务端 + 客户端合并已实现**：`POST /sessions/{id}/history`（token 绑定 epoch/revision、游标/边界互斥、页内点与事件、到起点 `nextCursor=null`、快照 `page.hasMore` 准确）+ 前端 `loadHistory`/`mergeHistoryPage`（只补旧数据、实时侧同 key 不被覆盖、会话/epoch 不符则拒绝合并） | `S5`、`S6`、`S11b` 步骤、`ChartStudiesHistoryApiTest`（5 项）、`chartStudyState.test.ts`（新增 5 项 mergeHistoryPage 用例） | 左边界翻页的端到端用例（需要比 PAGE_SIZE 更长的夹具）；乱序/缺号、同终点结构比较、跨左边界对象携带 |
-| AC-08 SMC 默认视图 | TODO | — | — | BOS/CHoCH/订单块/强弱高低/EQH-EQL |
+| AC-08 SMC 默认视图 | PARTIAL | 对象传输通道（宿主校验、同 id 更新、`deleted` 撤销、禁止复活）；SMC 结构脚本：swing/internal 枢轴、BOS/CHoCH 事件与结构对象、订单块创建/回踩/击穿删除、`maxOrderBlocks` 上限；对象经真实 Python worker 进入快照且重复读取字节一致 | `test_chart_smc_structure.py`（15 项）、`ChartStudiesSmcObjectsApiTest` | 强弱高低、EQH/EQL、客户端对象渲染、历史页 `objects` 与重连重建的一致性用例 |
 | AC-09 SMC 多周期与选项 | TODO | — | — | FVG/日周月高低/着色/溢价折价与 16 类事件 |
 | AC-10 盘中修订 | TODO | `preview` 协议已定义 | — | 有序未收盘录制与 varip 语义 |
 | AC-11 负载与回退 | TODO | — | — | 首屏/收盘至绘制 p95、背压、回退演练 |
@@ -111,6 +111,24 @@ token 级位置；未知标识符/未知函数按 token 定位，无法定位时
 `revision/asOf` 不动，`hasMore` 取自 `nextCursor`）。`MarketAnalysisPage` 在向左翻蜡烛时
 顺带翻研究层（`studyHistoryRef`），保证图层与蜡烛同屏延伸。单测 5 项覆盖：旧 bar 前插与
 去重、旧点前插且现有值优先、未知序列忽略、事件按 id 去重、跨会话/epoch 拒绝、`hasMore` 语义。
+
+**AC-08 对象层（第一步：通道 + 结构）。** 宿主 `chart_compute` 新增 `object` 操作：
+一次 `step` 可发多个对象，宿主校验 id（`^[A-Za-z0-9][A-Za-z0-9:_\-.]{0,63}$`）、type、scope、
+direction、价格几何（`{top,bottom}` 或 `{value}`，`top>=bottom`，有限数）、四个时间戳、
+样式（颜色/透明度/线型）与 `meta`（最多 16 个简单键）；**同 id 重发即更新**（保留
+`firstSeenAt`、刷新 `lastSeenAt`），`status:"deleted"` 从快照移除且同一会话内**不允许复活**
+（历史更正不会让已撤销对象回魂）。`META.capabilities` 增加 `objects`。
+
+`chart_scripts/smc_structure.py`：枢轴确认（左右各 `len` 根）判定 swing/internal 结构，
+顺势破位记 BOS、逆势翻转记 CHoCH（事件只来自 swing 层，internal 结构作为轻量对象存在），
+突破前最后一根反向蜡烛登记为订单块并跟踪 `active → mitigated`，反向收盘击穿则 `deleted`，
+数量受 `maxOrderBlocks` 限制。所有对象 ID 由「类型 + 方向/scope + 锚点秒数」构成，重连或
+截短历史都会得到同一批 ID。
+
+接线：`ChartPythonClient` 的 `ComputeOutcome` 增加 `objects()`（原样透传），
+`ChartStudyService` 把它放进研究片段——快照里 `studies[].objects` 不再是空数组。
+
+已知未做：客户端渲染层（现在只到快照）、历史页 `objects`、强弱高低/EQH-EQL、重连一致性用例。
 
 **AC-06 完整原稿自动导入。** 新增 `runtime/python/tradepulse_runtime/chart_strategy_transpile.py`：
 Pine v5 strategy 子集 → 图表脚本（`META + init/step`），逐条语句按 bar 顺序执行，`na` 用

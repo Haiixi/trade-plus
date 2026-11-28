@@ -94,7 +94,8 @@ public class ChartPythonClient {
                     node.path("consumedCount").asInt(0),
                     node.path("lastOpenTime").asString(null),
                     parseSeries(node.get("series")),
-                    parseEvents(node.get("events")));
+                    parseEvents(node.get("events")),
+                    parseObjects(node.get("objects")));
         } catch (Exception ex) {
             return ComputeOutcome.unavailable("chart worker produced invalid output: " + ex.getMessage());
         }
@@ -242,6 +243,18 @@ public class ChartPythonClient {
         return series;
     }
 
+    /** objects：原样透传（宿主 Python 已做严格校验），保持键序便于 JSON 快照稳定。 */
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> parseObjects(JsonNode objectsNode) {
+        List<Map<String, Object>> objects = new ArrayList<>();
+        if (objectsNode != null && objectsNode.isArray()) {
+            for (JsonNode item : objectsNode) {
+                objects.add(jsonMapper.convertValue(item, Map.class));
+            }
+        }
+        return objects;
+    }
+
     private List<Event> parseEvents(JsonNode eventsNode) {
         List<Event> events = new ArrayList<>();
         if (eventsNode != null && eventsNode.isArray()) {
@@ -375,6 +388,11 @@ public class ChartPythonClient {
 
         List<Event> events();
 
+        /** SMC/分析对象（AC-08/AC-09）：原样透传 Python 产生的对象载荷。 */
+        default List<Map<String, Object>> objects() {
+            return List.of();
+        }
+
         String message();
 
         default boolean isOk() {
@@ -394,7 +412,8 @@ public class ChartPythonClient {
                 Integer consumedCount,
                 String lastOpenTime,
                 Map<String, List<Point>> series,
-                List<Event> events) implements ComputeOutcome {
+                List<Event> events,
+                List<Map<String, Object>> objects) implements ComputeOutcome {
             @Override
             public String message() {
                 return null;
@@ -460,8 +479,9 @@ public class ChartPythonClient {
                 Integer consumedCount,
                 String lastOpenTime,
                 Map<String, List<Point>> series,
-                List<Event> events) {
-            return new Success(state, consumedCount, lastOpenTime, series, events);
+                List<Event> events,
+                List<Map<String, Object>> objects) {
+            return new Success(state, consumedCount, lastOpenTime, series, events, objects);
         }
 
         static UserError userError(String message) {

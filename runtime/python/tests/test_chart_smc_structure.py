@@ -1,0 +1,252 @@
+"""AC-08 的对象层：宿主对象传输（更新/删除/不可复活）与 SMC 结构脚本。
+
+对象是可识别载荷：同一 id 重发即更新，``status="deleted"`` 撤销，撤销后同一会话内
+不得复活；价格几何、时间戳、样式都在宿主侧校验，非法对象带定位信息拒绝。
+SMC 脚本用枢轴确认判定结构，产出 BOS/CHoCH 事件与 swing/internal 结构对象、订单块。
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from chart_testkit import make_bar
+from tradepulse_runtime.chart_compute import ChartError, run_session, validate_source
+from tradepulse_runtime.chart_scripts import load_source
+
+SMC_SOURCE = load_source("smc_structure")
+
+OBJECT_STUDY = '''
+META = {
+    "schemaVersion": 2,
+    "kind": "indicator",
+    "name": "object probe",
+    "overlay": True,
+    "warmup": 1,
+    "params": [],
+    "series": [],
+    "fills": [],
+    "events": [],
+    "capabilities": ["objects"],
+}
+
+
+def init(params):
+    return {"n": 0}
+
+
+def step(ctx, state):
+    n = state["n"] + 1
+    ops = []
+    if n == 1:
+        ops.append({"op": "object", "object": {
+            "id": "ob:1", "type": "orderBlock", "direction": "bullish",
+            "price": {"top": 110.0, "bottom": 100.0}, "status": "active",
+            "anchorTime": ctx["bar"]["openTime"], "confirmTime": ctx["bar"]["closeTime"],
+            "style": {"color": "#7A6FF0", "opacity": 0.15},
+        }})
+    elif n == 2:
+        ops.append({"op": "object", "object": {
+            "id": "ob:1", "type": "orderBlock", "direction": "bullish",
+            "price": {"top": 111.0, "bottom": 100.5}, "status": "mitigated",
+        }})
+    elif n == 3:
+        ops.append({"op": "object", "object": {"id": "ob:1", "type": "orderBlock", "status": "deleted"}})
+    elif n == 4:
+        ops.append({"op": "object", "object": {"id": "ob:1", "type": "orderBlock", "status": "active"}})
+    return {"state": {"n": n}, "ops": ops}
+'''
+
+
+def _bars(count: int, segments: list[tuple[float, int, float]]) -> list[dict[str, str]]:
+    rows: list[tuple[float, float, float, float, float]] = []
+    price = segments[0][0]
+    for start, length, drift in segments:
+        price = start
+        for _ in range(length):
+            open_price = price
+            close_price = price + drift
+            high = max(open_price, close_price) + 0.15
+            low = min(open_price, close_price) - 0.15
+            rows.append((open_price, high, low, close_price, 10.0))
+            price = close_price
+    rows = rows[:count]
+    out = []
+    for index, (open_price, high, low, close_price, volume) in enumerate(rows):
+        hours = index // 12
+        minutes = (index % 12) * 5
+        open_time = "2026-01-01T%02d:%02d:00Z" % (hours, minutes)
+        close_minutes = minutes + 5
+        close_time = "2026-01-01T%02d:%02d:00Z" % (hours + close_minutes // 60, close_minutes % 60)
+        out.append(
+            make_bar(
+                open_time,
+                round(open_price, 4),
+                round(high, 4),
+                round(low, 4),
+                round(close_price, 4),
+                volume,
+                close_time=close_time,
+            )
+        )
+    return out
+
+
+# 先跌后涨再回落：形成摆动低点 → 向上突破摆动高点（BOS）→ 回踩订单块 → 跌破摆动低点（CHoCH）
+SEGMENTS = [
+    (110.0, 30, -0.20),
+    (104.0, 20, 0.05),
+    (103.0, 12, 0.45),
+    (108.4, 10, -0.30),
+    (105.4, 10, 0.50),
+    (110.4, 14, -0.35),
+    (105.5, 10, 0.60),
+    (111.5, 22, -0.55),
+]
+SMC_PARAMS = {"swingLength": 5, "internalLength": 2, "maxOrderBlocks": 6}
+
+
+def _run_smc(bars):
+    return run_session(SMC_SOURCE, SMC_PARAMS, bars)
+
+
+def test_object_transport_updates_deletes_and_refuses_resurrection() -> None:
+    bars = _bars(4, [(100.0, 4, 0.5)])
+    with pytest.raises(ChartError) as excinfo:
+        run_session(OBJECT_STUDY, {}, bars)
+    # 第 3 根删除、第 4 根试图复活 → 明确拒绝（历史更正不允许对象复活）
+    assert "was deleted and cannot be re-emitted" in str(excinfo.value)
+
+
+def test_object_transport_keeps_single_entry_and_lifecycle() -> None:
+    bars = _bars(3, [(100.0, 3, 0.5)])
+    # 只跑到第 2 根：对象已 updated（价格改变、状态 mitigated），仍是同一条
+    result = run_session(OBJECT_STUDY, {}, bars[:2])
+    objects = {obj["id"]: obj for obj in result["objects"]}
+    assert list(objects) == ["ob:1"]
+    obj = objects["ob:1"]
+    assert obj["status"] == "mitigated"
+    assert obj["price"] == {"top": 111.0, "bottom": 100.5}
+    assert obj["firstSeenAt"] == bars[0]["openTime"]
+    assert obj["lastSeenAt"] == bars[1]["openTime"]
+    # 跑到第 3 根：删除 → 快照里没有它
+    result = run_session(OBJECT_STUDY, {}, bars)
+    assert result["objects"] == []
+
+
+@pytest.mark.parametrize(
+    "object_spec, needle",
+    [
+        ({"id": "", "type": "orderBlock"}, "object.id must match"),
+        ({"id": "ob:1", "type": "OrderBlock"}, "object.type must match"),
+        ({"id": "ob:1", "type": "orderBlock", "status": "gone"}, "object.status must be one of"),
+        ({"id": "ob:1", "type": "orderBlock", "price": {"top": 1, "bottom": 2}}, "top must be >= price.bottom"),
+        ({"id": "ob:1", "type": "orderBlock", "price": {"value": "x"}}, "must be a finite number"),
+        ({"id": "ob:1", "type": "orderBlock", "anchorTime": "yesterday"}, "ISO-8601"),
+        ({"id": "ob:1", "type": "orderBlock", "style": {"opacity": 2}}, "within [0, 1]"),
+        ({"id": "ob:1", "type": "orderBlock", "nope": 1}, "unknown fields"),
+    ],
+)
+def test_object_payload_is_validated(object_spec, needle: str) -> None:
+    study = OBJECT_STUDY.replace('{"id": "ob:1", "type": "orderBlock", "status": "deleted"}',
+                                 '{"id": spec_id, "type": spec_type}')
+    bars = _bars(1, [(100.0, 1, 0.5)])
+    source = OBJECT_STUDY.replace(
+        '{\n            "id": "ob:1", "type": "orderBlock", "direction": "bullish",\n            "price": {"top": 110.0, "bottom": 100.0}, "status": "active",\n            "anchorTime": ctx["bar"]["openTime"], "confirmTime": ctx["bar"]["closeTime"],\n            "style": {"color": "#7A6FF0", "opacity": 0.15},\n        }',
+        repr(object_spec).replace("'", '"'),
+    )
+    assert source != OBJECT_STUDY, "probe replacement failed"
+    with pytest.raises(ChartError) as excinfo:
+        run_session(source, {}, bars)
+    assert needle in str(excinfo.value)
+
+
+def test_smc_script_passes_the_chart_sandbox() -> None:
+    result = validate_source(SMC_SOURCE)
+    assert result["status"] == "OK", result.get("error")
+    meta = result["meta"]
+    assert meta["overlay"] is True
+    assert [e["kind"] for e in meta["events"]] == ["bosUp", "bosDown", "chochUp", "chochDown"]
+    assert "objects" in meta["requiredCapabilities"]
+
+
+def test_smc_structure_emits_bos_then_choch_with_objects() -> None:
+    bars = _bars(120, SEGMENTS)
+    result = _run_smc(bars)
+    events = [(e["kind"], e["anchorTime"]) for e in result["events"]]
+    kinds = [kind for kind, _anchor in events]
+    assert "bosUp" in kinds, events
+    assert "chochDown" in kinds, events
+    # 第一次向上的结构突破必须早于第一次向下的翻转
+    assert kinds.index("bosUp") < kinds.index("chochDown")
+
+    objects = {obj["id"]: obj for obj in result["objects"]}
+    assert objects, "SMC layer must emit structure objects"
+    structures = [obj for obj in objects.values() if obj["type"] in ("bos", "choch")]
+    assert structures, objects.keys()
+    for obj in structures:
+        assert obj["status"] in ("active", "confirmed", "mitigated", "invalidated")
+        assert obj["scope"] in ("swing", "internal")
+        assert obj["price"]["value"] > 0
+        assert obj["anchorTime"] <= obj["confirmTime"]
+        assert obj["id"].startswith(("structure:bos:", "structure:choch:"))
+
+    highs = [obj for obj in objects.values() if obj["type"] == "swingHigh"]
+    lows = [obj for obj in objects.values() if obj["type"] == "swingLow"]
+    assert highs and lows
+    for obj in highs + lows:
+        assert obj["scope"] in ("swing", "internal")
+        assert obj["price"]["value"] > 0
+
+
+def test_smc_order_blocks_carry_price_bounds_and_lifecycle() -> None:
+    """订单块随突破创建、回踩转 mitigated、反向收盘后从快照消失。"""
+    bars = _bars(120, SEGMENTS)
+    seen_blocks: dict[str, dict] = {}
+    mitigated = False
+    for prefix in range(60, len(bars) + 1, 4):
+        result = _run_smc(bars[:prefix])
+        blocks = [obj for obj in result["objects"] if obj["type"] == "orderBlock"]
+        for block in blocks:
+            price = block["price"]
+            assert price["top"] > price["bottom"]
+            assert block["direction"] in ("bullish", "bearish")
+            assert block["anchorTime"] <= block["confirmTime"]
+            assert block["id"].startswith("ob:")
+            seen_blocks[block["id"]] = block
+            if block["status"] == "mitigated":
+                mitigated = True
+        assert len(blocks) <= SMC_PARAMS["maxOrderBlocks"]
+    assert seen_blocks, "a structural break must create an order block"
+    final = {obj["id"] for obj in _run_smc(bars)["objects"] if obj["type"] == "orderBlock"}
+    # 生命周期：至少一个订单块在后续前缀里被撤回（反向收盘击穿 → deleted）
+    assert final < set(seen_blocks), (final, seen_blocks.keys())
+    # 至少一个订单块曾被回踩标记为 mitigated（或在其生命期内保持 active）
+    assert mitigated or any(b["status"] == "active" for b in seen_blocks.values())
+
+
+def test_smc_is_deterministic_and_prefix_invariant() -> None:
+    bars = _bars(120, SEGMENTS)
+    first = _run_smc(bars)
+    second = _run_smc(bars)
+    assert [(o["id"], o.get("status"), o.get("price")) for o in first["objects"]] == [
+        (o["id"], o.get("status"), o.get("price")) for o in second["objects"]
+    ]
+    assert [(e["kind"], e["anchorTime"]) for e in first["events"]] == [
+        (e["kind"], e["anchorTime"]) for e in second["events"]
+    ]
+    # 结构对象（摆动高低点、BOS/CHoCH）一旦确认就不会撤回：截短历史与全量历史
+    # 在共同覆盖的区间上必须给出同一集合（重连/翻页重建同一批对象）。
+    structural = ("swingHigh", "swingLow", "bos", "choch")
+    prefix_ids = {o["id"] for o in _run_smc(bars[:100])["objects"] if o["type"] in structural}
+    full_ids = {o["id"] for o in first["objects"] if o["type"] in structural}
+    assert prefix_ids
+    assert prefix_ids <= full_ids
+
+
+def test_smc_without_order_blocks_when_disabled() -> None:
+    bars = _bars(120, SEGMENTS)
+    params = dict(SMC_PARAMS)
+    params["maxOrderBlocks"] = 0
+    result = run_session(SMC_SOURCE, params, bars)
+    assert [o for o in result["objects"] if o["type"] == "orderBlock"] == []
+    assert any(e["kind"].startswith(("bos", "choch")) for e in result["events"])

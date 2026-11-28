@@ -99,7 +99,7 @@ _ALLOWED_EXCEPTIONS = (
 
 _ALLOWED_PARAM_TYPES = frozenset({"int", "float"})
 _ALLOWED_SERIES_KINDS = frozenset({"line", "histogram"})
-_ALLOWED_CAPABILITIES = frozenset({"line", "histogram", "segments", "fillBetween", "marker"})
+_ALLOWED_CAPABILITIES = frozenset({"line", "histogram", "segments", "fillBetween", "marker", "objects"})
 _ALLOWED_MARKER_POSITIONS = frozenset({"aboveBar", "belowBar"})
 _ALLOWED_MARKER_SHAPES = frozenset({"labelUp", "labelDown"})
 _ALLOWED_MARKER_SIZES = frozenset({"tiny", "small", "medium", "large"})
@@ -113,6 +113,12 @@ _COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 _EVENT_KIND_RE = re.compile(r"^[a-z][A-Za-z0-9]{0,31}$")
 _TOP_LEVEL_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _TIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$")
+# SMC / analysis objects (AC-08/AC-09): stable ids so the same object re-emitted on a
+# later bar updates in place, and a "deleted" object can never be resurrected.
+_OBJECT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:_\-.]{0,63}$")
+_OBJECT_TYPE_RE = re.compile(r"^[a-z][A-Za-z0-9]{0,31}$")
+_OBJECT_STATUSES = frozenset({"active", "confirmed", "mitigated", "invalidated", "deleted"})
+_ISO_TS_RE = _TIME_RE
 
 _PACKAGE_PARENT = Path(__file__).resolve().parent.parent
 
@@ -695,12 +701,145 @@ def _normalize_segment(segment: Any, layer: str) -> str | None:
     raise ChartError(f"point segment for series {layer!r} must be a string, int or null")
 
 
+def _normalize_object(raw: Any, index: int) -> dict[str, Any]:
+    """Validate one SMC/analysis object emitted by a chart study (AC-08/AC-09).
+
+    Objects are *identified* payloads: the same ``id`` re-emitted on a later bar
+    updates the object (lifecycle), ``status == "deleted"`` retracts it. This keeps
+    revision semantics: a corrected history that no longer sees the object removes it.
+    """
+    where = f"ops[{index}].object"
+    if not isinstance(raw, dict):
+        raise ChartError(f"{where} must be an object")
+    allowed = {
+        "id", "type", "scope", "direction", "label", "style",
+        "anchorTime", "confirmTime", "invalidateTime", "firstVisibleTime",
+        "price", "status", "meta",
+    }
+    unknown = set(raw.keys()) - allowed
+    if unknown:
+        raise ChartError(f"{where} has unknown fields {sorted(unknown)}")
+    object_id = raw.get("id")
+    if not isinstance(object_id, str) or not _OBJECT_ID_RE.match(object_id):
+        raise ChartError(f"{where}.id must match {_OBJECT_ID_RE.pattern}")
+    obj_type = raw.get("type")
+    if not isinstance(obj_type, str) or not _OBJECT_TYPE_RE.match(obj_type):
+        raise ChartError(f"{where}.type must match {_OBJECT_TYPE_RE.pattern}")
+    status = raw.get("status", "active")
+    if status not in _OBJECT_STATUSES:
+        raise ChartError(f"{where}.status must be one of {sorted(_OBJECT_STATUSES)}")
+
+    out: dict[str, Any] = {"id": object_id, "type": obj_type, "status": status}
+    scope = raw.get("scope")
+    if scope is not None:
+        if scope not in ("swing", "internal"):
+            raise ChartError(f"{where}.scope must be 'swing' or 'internal'")
+        out["scope"] = scope
+    direction = raw.get("direction")
+    if direction is not None:
+        if direction not in ("bullish", "bearish"):
+            raise ChartError(f"{where}.direction must be 'bullish' or 'bearish'")
+        out["direction"] = direction
+    label = raw.get("label")
+    if label is not None:
+        if not isinstance(label, str) or len(label) > 32:
+            raise ChartError(f"{where}.label must be a string of at most 32 chars")
+        out["label"] = label
+    style = raw.get("style")
+    if style is not None:
+        if not isinstance(style, dict):
+            raise ChartError(f"{where}.style must be an object")
+        style_out: dict[str, Any] = {}
+        color = style.get("color")
+        if color is not None:
+            if not isinstance(color, str) or not _COLOR_RE.match(color):
+                raise ChartError(f"{where}.style.color must match #RRGGBB")
+            style_out["color"] = color
+        opacity = style.get("opacity")
+        if opacity is not None:
+            if not isinstance(opacity, (int, float)) or isinstance(opacity, bool):
+                raise ChartError(f"{where}.style.opacity must be a number")
+            if not 0.0 <= float(opacity) <= 1.0:
+                raise ChartError(f"{where}.style.opacity must be within [0, 1]")
+            style_out["opacity"] = round(float(opacity), 4)
+        line_style = style.get("lineStyle")
+        if line_style is not None:
+            if line_style not in ("solid", "dashed", "dotted"):
+                raise ChartError(f"{where}.style.lineStyle must be solid/dashed/dotted")
+            style_out["lineStyle"] = line_style
+        if style_out:
+            out["style"] = style_out
+    for key in ("anchorTime", "confirmTime", "invalidateTime", "firstVisibleTime"):
+        value = raw.get(key)
+        if value is None:
+            continue
+        if not isinstance(value, str) or not _ISO_TS_RE.match(value):
+            raise ChartError(f"{where}.{key} must be an ISO-8601 UTC timestamp")
+        out[key] = value
+    price = raw.get("price")
+    if price is not None:
+        out["price"] = _normalize_object_price(price, where)
+    meta_value = raw.get("meta")
+    if meta_value is not None:
+        if not isinstance(meta_value, dict):
+            raise ChartError(f"{where}.meta must be an object")
+        out["meta"] = _normalize_object_meta(meta_value, where)
+    return out
+
+
+def _normalize_object_price(price: Any, where: str) -> dict[str, float]:
+    """Price geometry: a band ``{top,bottom}`` or a level ``{value}``."""
+    if not isinstance(price, dict):
+        raise ChartError(f"{where}.price must be an object")
+    keys = set(price.keys())
+    if keys == {"value"}:
+        value = _object_decimal(price["value"], f"{where}.price.value")
+        return {"value": value}
+    if keys != {"top", "bottom"}:
+        raise ChartError(f"{where}.price must be {{top,bottom}} or {{value}}")
+    top = _object_decimal(price["top"], f"{where}.price.top")
+    bottom = _object_decimal(price["bottom"], f"{where}.price.bottom")
+    if top < bottom:
+        raise ChartError(f"{where}.price.top must be >= price.bottom")
+    return {"top": top, "bottom": bottom}
+
+
+def _object_decimal(value: Any, where: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ChartError(f"{where} must be a finite number")
+    number = float(value)
+    if not math.isfinite(number):
+        raise ChartError(f"{where} must be a finite number")
+    if abs(number) > 1e15:
+        raise ChartError(f"{where} is out of range")
+    return number
+
+
+def _normalize_object_meta(meta: dict[str, Any], where: str) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    if len(meta) > 16:
+        raise ChartError(f"{where}.meta has too many keys (max 16)")
+    for key, value in meta.items():
+        if not isinstance(key, str) or not re.match(r"^[A-Za-z][A-Za-z0-9_]{0,23}$", key):
+            raise ChartError(f"{where}.meta key {key!r} is not a simple identifier")
+        if isinstance(value, bool) or isinstance(value, str):
+            out[key] = value if isinstance(value, bool) else value[:64]
+        elif isinstance(value, (int, float)):
+            number = float(value)
+            if not math.isfinite(number):
+                raise ChartError(f"{where}.meta.{key} must be finite")
+            out[key] = number
+        else:
+            raise ChartError(f"{where}.meta.{key} must be a string, number or boolean")
+    return out
+
+
 def _validate_step_result(
     raw: Any,
     series_ids: list[str],
     event_kinds: list[str],
-) -> tuple[Any, list[tuple[str, str | None, str | None]], list[str]]:
-    """Validate one step result; return (state, points, event kinds)."""
+) -> tuple[Any, list[tuple[str, str | None, str | None]], list[str], list[dict[str, Any]]]:
+    """Validate one step result; return (state, points, event kinds, objects)."""
     if not isinstance(raw, dict) or set(raw.keys()) != {"state", "ops"}:
         raise ChartError(
             "step(ctx, state) must return exactly {\"state\", \"ops\"}"
@@ -714,6 +853,7 @@ def _validate_step_result(
 
     points: list[tuple[str, str | None, str | None]] = []
     events: list[str] = []
+    objects: list[dict[str, Any]] = []
     seen_layers: set[str] = set()
     for i, op in enumerate(ops):
         if not isinstance(op, dict):
@@ -744,6 +884,10 @@ def _validate_step_result(
                     f"ops[{i}] emits undeclared event kind {kind!r} (declared: {event_kinds})"
                 )
             events.append(kind)
+        elif op_type == "object":
+            if set(op.keys()) != {"op", "object"}:
+                raise ChartError("object ops must have exactly the fields op/object")
+            objects.append(_normalize_object(op["object"], i))
         else:
             raise ChartError(f"ops[{i}] has unknown op {op_type!r}")
 
@@ -753,7 +897,7 @@ def _validate_step_result(
             f"step must emit exactly one point op per declared series per bar "
             f"(missing: {missing})"
         )
-    return state, points, events
+    return state, points, events, objects
 
 
 # ---------------------------------------------------------------------------
@@ -826,6 +970,8 @@ def _execute_session(
 
     series_out: dict[str, list[dict[str, Any]]] = {sid: [] for sid in series_ids}
     events_out: list[dict[str, Any]] = []
+    objects_out: dict[str, dict[str, Any]] = {}
+    deleted_objects: set[str] = set()
     marker_by_kind = {e["kind"]: e["marker"] for e in meta["events"]}
     last_open_time: str | None = None
 
@@ -841,7 +987,9 @@ def _execute_session(
         }
         try:
             raw = step_fn(ctx, state)
-            state, points, kinds = _validate_step_result(raw, series_ids, event_kinds)
+            state, points, kinds, objects = _validate_step_result(
+                raw, series_ids, event_kinds
+            )
             # Every step's state must be a JSON checkpoint (finite numbers,
             # within the size cap) so the host can persist and resume it.
             _validate_state(state)
@@ -854,6 +1002,24 @@ def _execute_session(
         close_time = bar["closeTime"]
         for layer, value, segment in points:
             series_out[layer].append({"t": open_time, "v": value, "segmentId": segment})
+        # Object lifecycle: same id updates in place, "deleted" retracts it. A retracted
+        # id stays retracted for the rest of the session (revision-correct: a corrected
+        # history that no longer sees the object must not resurrect it).
+        for obj in objects:
+            object_id = obj["id"]
+            if obj["status"] == "deleted":
+                objects_out.pop(object_id, None)
+                deleted_objects.add(object_id)
+                continue
+            if object_id in deleted_objects:
+                raise ChartError(
+                    f"object {object_id!r} was deleted and cannot be re-emitted in the same session"
+                )
+            existing = objects_out.get(object_id)
+            merged = dict(obj)
+            merged["firstSeenAt"] = existing["firstSeenAt"] if existing else open_time
+            merged["lastSeenAt"] = open_time
+            objects_out[object_id] = merged
         per_kind: dict[str, int] = {}
         for order, kind in enumerate(kinds):
             count = per_kind.get(kind, 0)
@@ -882,6 +1048,7 @@ def _execute_session(
         "lastOpenTime": last_open_time,
         "series": series_out,
         "events": events_out,
+        "objects": list(objects_out.values()),
     }
 
 

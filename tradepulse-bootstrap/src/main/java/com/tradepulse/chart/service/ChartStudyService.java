@@ -1251,7 +1251,8 @@ public class ChartStudyService {
         fragment.put("params", r.effectiveParams);
         fragment.put("series", seriesFragments);
         fragment.put("fills", fillFragments);
-        fragment.put("objects", List.of());
+        // AC-08/AC-09：SMC/分析对象由 Python 侧校验并折叠（同 id 更新、deleted 撤销）
+        fragment.put("objects", outcome.objects());
         fragment.put("events", eventRows);
         return new ChartSession.ChartStudy(
                 r.study.instanceId(),
