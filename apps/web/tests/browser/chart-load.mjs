@@ -391,28 +391,40 @@ async function main() {
     const latencies = [];
     let errors = 0;
     for (let round = 0; round < SOAK_ROUNDS; round++) {
-      const extra = barRows(1, Math.floor(Date.UTC(2026, 0, 1) / 1000) + nextBar * 300);
-      nextBar += 1;
-      frames.length = 0;
-      const started = performance.now();
-      let write;
       try {
-        write = await importCandles(token, extra);
+        const extra = barRows(1, Math.floor(Date.UTC(2026, 0, 1) / 1000) + nextBar * 300);
+        nextBar += 1;
+        frames.length = 0;
+        const started = performance.now();
+        const write = await importCandles(token, extra);
+        if (write.status !== 200) {
+          errors += 1;
+        } else {
+          const patch = await waitFor(
+            () => frames.find((f) => f.frame?.type === 'chart.patch' && f.frame?.sessionId === sessionIds[0]),
+            20000,
+          ).catch(() => null);
+          if (patch) latencies.push(patch.at - started);
+          else errors += 1;
+        }
       } catch (err) {
-        // 长时间浸泡里偶发一次网络抖动不应该中断整轮：记一次错误继续。
+        // 长时间浸泡里偶发的网络抖动/单轮失败不中断整轮：记一次错误继续。
         errors += 1;
-        continue;
       }
-      if (write.status !== 200) {
-        errors += 1;
-        continue;
+      // 每 25 轮落一次盘：即使进程后来崩了也留下可用样本。
+      if (round > 0 && round % 25 === 0) {
+        const halfNow = Math.floor(latencies.length / 2);
+        evidence.steps.soak = {
+          rounds: SOAK_ROUNDS,
+          delivered: latencies.length,
+          errors,
+          all: stats(latencies),
+          firstHalf: stats(latencies.slice(0, halfNow)),
+          secondHalf: stats(latencies.slice(halfNow)),
+          partialAtRound: round,
+        };
+        writeFileSync(resolve(OUT, 'load-evidence.json'), JSON.stringify(evidence, null, 2), 'utf8');
       }
-      const patch = await waitFor(
-        () => frames.find((f) => f.frame?.type === 'chart.patch' && f.frame?.sessionId === sessionIds[0]),
-        20000,
-      ).catch(() => null);
-      if (patch) latencies.push(patch.at - started);
-      else errors += 1;
     }
     socket.close();
     const half = Math.floor(latencies.length / 2);

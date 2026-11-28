@@ -2534,6 +2534,21 @@ async function runScenario() {
       assertOk('SMC object statuses are from the enum', [...statuses].every((s) => s === 'active' || s === 'mitigated' || s === 'confirmed'),
         [...statuses], 'active|mitigated|confirmed');
       globalThis.__smcObjects = smcStudy.objects.map((o) => ({ id: o.id, type: o.type, status: o.status }));
+      // AC-09 前视层：同一价格有两层 —— 默认层 lookahead=off（收完才可见），
+      // 前视外观层 id 前缀 lookahead:、meta.lookahead=on、点线且带 baseId 指回默认层。
+      const lookaheadOff = smcStudy.objects.filter((o) => o.meta?.lookahead === 'off');
+      const lookaheadOn = smcStudy.objects.filter((o) => o.meta?.lookahead === 'on');
+      assertOk('both lookahead layers are present', lookaheadOff.length > 0 && lookaheadOn.length > 0,
+        { off: lookaheadOff.length, on: lookaheadOn.length }, 'both > 0');
+      assertOk('lookahead layer is a separate labelled overlay',
+        lookaheadOn.every((o) => o.id.startsWith('lookahead:') && o.meta?.baseId && o.label.includes('†')),
+        lookaheadOn.slice(0, 1).map((o) => ({ id: o.id, label: o.label, baseId: o.meta?.baseId })), 'id/baseId/†');
+      assertOk('lookahead layer is visually distinct (dotted + dimmer)',
+        lookaheadOn.every((o) => o.style?.lineStyle === 'dotted' && (o.style?.opacity ?? 1) < 0.4),
+        lookaheadOn.slice(0, 1).map((o) => o.style), 'dotted + opacity<0.4');
+      assertOk('default layer only becomes visible once the period closed',
+        lookaheadOff.every((o) => o.firstVisibleTime >= o.confirmTime),
+        lookaheadOff.slice(0, 1).map((o) => ({ f: o.firstVisibleTime, c: o.confirmTime })), 'f >= c');
 
       const pxAfter = await settledPixels(conn, (c) => c.fillBear > pxBefore.fillBear, 20000);
       assertOk('SMC layer adds band ink to the canvas', pxAfter.fillBear > pxBefore.fillBear,
