@@ -2615,6 +2615,7 @@ async function runScenario() {
       assertOk('layer panel has no error after reconnect', err === null, err, null);
       await shot(conn, OUT, '21-smc-reconnect.png');
     });
+
   }
 }
 

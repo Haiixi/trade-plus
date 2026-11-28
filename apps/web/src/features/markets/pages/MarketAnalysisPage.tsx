@@ -155,6 +155,8 @@ export function MarketAnalysisPage() {
   const [syncing, setSyncing] = useState(false);
   const [hasMoreOlder, setHasMoreOlder] = useState(true);
   const loadingOlderRef = useRef(false);
+  /** 研究层历史是否已翻到起点（K 线侧先到头时也要独立判断，避免每帧都打 /history）。 */
+  const studyHistoryExhaustedRef = useRef(false);
   /** 图表研究层的历史翻页（会话建立后由 useChartStudies 填入；向左滚动时同步补旧图层）。 */
   const studyHistoryRef = useRef<((pageSize?: number) => Promise<{ loaded: number; hasMore: boolean }>) | null>(
     null,
@@ -456,9 +458,23 @@ export function MarketAnalysisPage() {
   );
 
   const loadOlderCandles = useCallback(async () => {
-    if (isTrend || loadingOlderRef.current || !hasMoreOlder) return;
+    if (isTrend || loadingOlderRef.current) return;
     const current = candlesRef.current;
     if (current.length === 0) return;
+
+    // K 线与图表研究是两条独立的历史：
+    // 页面拉 K 线的 limit 是 min(max(count, PAGE_SIZE), 2000)，数据集不超过 2000 根时一次
+    // 就拿完了，`to=` 再往回要必然是空——此时研究层（点/事件/对象）仍可能还有更早的一页，
+    // 所以「K 线侧已到起点」不能变成「研究层也停止翻页」。
+    if (!hasMoreOlder) {
+      if (studyHistoryExhaustedRef.current) return;
+      const studyPage = await studyHistoryRef.current?.(PAGE_SIZE).catch(() => null);
+      if (studyPage && studyPage.hasMore === false) {
+        studyHistoryExhaustedRef.current = true;
+      }
+      return;
+    }
+
     const oldest = [...current].sort(
       (a, b) => new Date(a.openTime).getTime() - new Date(b.openTime).getTime(),
     )[0];
@@ -472,6 +488,7 @@ export function MarketAnalysisPage() {
       });
       if (older.items.length === 0) {
         setHasMoreOlder(false);
+        void studyHistoryRef.current?.(PAGE_SIZE).catch(() => {});
         return;
       }
       setHasMoreOlder(older.items.length >= PAGE_SIZE);
