@@ -117,12 +117,23 @@ class ChartStudiesApiTest {
         String token = loginAccessToken();
         String pine = "//@version=5\nindicator(\"Demo\", overlay=true)\nplot(hl2)\n";
 
+        // pine 已支持（AC-06）：转译器在 Runtime 里，本测试的 Runtime 不可达 → 502 可重试
         MvcResult pineResult = postCompile(token, compileBody("indicator", "pine", pine)).andReturn();
-        assertThat(pineResult.getResponse().getStatus()).isEqualTo(422);
-        tools.jackson.databind.JsonNode body = JSON.readTree(pineResult.getResponse().getContentAsString());
-        assertThat(body.path("artifactId").isNull()).isTrue();
-        assertThat(body.path("diagnostics").get(0).path("code").asString()).isEqualTo("COMPILER_UNAVAILABLE");
-        assertThat(body.path("diagnostics").get(0).path("line").isNull()).isTrue();
+        assertThat(pineResult.getResponse().getStatus()).isEqualTo(502);
+        tools.jackson.databind.JsonNode pineBody = JSON.readTree(pineResult.getResponse().getContentAsString());
+        assertThat(pineBody.path("artifactId").isNull() || pineBody.path("artifactId").isMissingNode()).isTrue();
+        assertThat(pineBody.path("code").asString()).isEqualTo("UPSTREAM_ERROR");
+        assertThat(pineBody.path("retryable").asBoolean()).isTrue();
+
+        // 不支持的方言仍然 422 COMPILER_UNAVAILABLE
+        MvcResult unsupported =
+                postCompile(token, compileBody("indicator", "javascript", "plot(1)")).andReturn();
+        assertThat(unsupported.getResponse().getStatus()).isEqualTo(422);
+        tools.jackson.databind.JsonNode unsupportedBody =
+                JSON.readTree(unsupported.getResponse().getContentAsString());
+        assertThat(unsupportedBody.path("diagnostics").get(0).path("code").asString())
+                .isEqualTo("COMPILER_UNAVAILABLE");
+        assertThat(unsupportedBody.path("diagnostics").get(0).path("line").isNull()).isTrue();
 
         MvcResult broken = postCompile(token, compileBody("indicator", "python", INVALID_SOURCE)).andReturn();
         assertThat(broken.getResponse().getStatus()).isEqualTo(422);

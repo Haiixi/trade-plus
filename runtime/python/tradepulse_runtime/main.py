@@ -103,6 +103,19 @@ def indicator_transpile_endpoint(body: IndicatorTranspileRequest) -> dict:
     return transpile(body.sourceText, body.dialect)
 
 
+class ChartStrategyTranspileRequest(BaseModel):
+    sourceText: str = Field(max_length=262144)
+    contractVersion: str = Field(default="1")
+
+
+@app.post("/v1/chart-strategy/transpile", dependencies=[Depends(require_runtime_token)])
+def chart_strategy_transpile_endpoint(body: ChartStrategyTranspileRequest) -> dict:
+    """Pine v5 策略原稿 → 图表策略脚本（AC-06）。纯静态转译，不执行用户代码。"""
+    from tradepulse_runtime.chart_strategy_transpile import transpile_strategy
+
+    return transpile_strategy(body.sourceText)
+
+
 class IndicatorComputeBar(BaseModel):
     openTime: str = Field(max_length=64)
     open: str = Field(max_length=64)

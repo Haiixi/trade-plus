@@ -60,7 +60,9 @@ public class ChartStudyService {
     private static final int MAX_LIMIT = 2000;
     private static final int DEFAULT_LIMIT = 300;
     private static final Pattern INSTANCE_ID_PATTERN = Pattern.compile("^[A-Za-z][A-Za-z0-9_-]{0,31}$");
-    private static final Pattern LINE_PATTERN = Pattern.compile("\\(line (\\d+)\\)");
+    // 两种诊断格式：图表校验器的 "(line N)" 与转译器的 "line N, column C: ..." / "line N: ..."
+    private static final Pattern LINE_PATTERN =
+            Pattern.compile("\\(line (\\d+)\\)|(?:^|[^\\d])line (\\d+)(?=[:,])", Pattern.MULTILINE);
     private static final String DEFAULT_COLOR = "#7a6ff0";
     private static final double DEFAULT_FILL_OPACITY = 0.1;
 
@@ -113,11 +115,14 @@ public class ChartStudyService {
         if (language == null || language.isBlank()) {
             throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "language is required");
         }
-        if (!"python".equalsIgnoreCase(language)) {
+        boolean pine = "pine".equalsIgnoreCase(language);
+        if (!pine && !"python".equalsIgnoreCase(language)) {
             throw compilerUnavailable();
         }
         String sourceText = requireSource(request.sourceText());
-        String digest = sha256Hex(sourceText);
+        // Pine 导入：缓存键与产物摘要都按**原稿**算，落库的是转译后的 Python（AC-06）
+        String pineDigest = pine ? sha256Hex(sourceText) : null;
+        String digest = pine ? pineDigest : sha256Hex(sourceText);
         String kind = studyKind.toUpperCase();
 
         // 编译缓存：同属主 + kind + language + 摘要的产物已存在 → 直接复用，不再调用 Python。
@@ -138,7 +143,12 @@ public class ChartStudyService {
                     true);
         }
 
-        ChartPythonClient.ValidateOutcome outcome = pythonClient.validate(sourceText);
+        String executableSource = sourceText;
+        if (pine) {
+            executableSource = transpilePineStrategy(sourceText);
+        }
+
+        ChartPythonClient.ValidateOutcome outcome = pythonClient.validate(executableSource);
         if (outcome.isUnavailable()) {
             throw new ChartApiException(
                     "UPSTREAM_ERROR", HttpStatus.BAD_GATEWAY, outcome.message(), true);
@@ -155,6 +165,13 @@ public class ChartStudyService {
                     false);
         }
         JsonNode meta = outcome.meta();
+        if (pine) {
+            // 记录原稿摘要与实际执行的转译产物，便于追溯"手工 vs 自动"同一源码版本
+            tools.jackson.databind.node.ObjectNode enriched = (tools.jackson.databind.node.ObjectNode) meta;
+            enriched.put("pineSourceDigest", pineDigest);
+            enriched.put("pineSourceChars", sourceText.length());
+            meta = enriched;
+        }
         ChartArtifact artifact =
                 new ChartArtifact(
                         UUID.randomUUID(),
@@ -162,13 +179,32 @@ public class ChartStudyService {
                         kind,
                         meta.path("name").asString("chart study"),
                         "PYTHON",
-                        sourceText,
+                        executableSource,
                         digest,
                         meta.path("overlay").asBoolean(false),
                         meta.path("warmup").asInt(0),
                         meta,
                         Instant.now());
         return new CompileResult(false, compileResponse(artifactRepository.save(artifact), studyKind));
+    }
+
+    /** Pine v5 策略原稿 → 图表策略脚本；失败按带源行的诊断返回 422。 */
+    private String transpilePineStrategy(String sourceText) {
+        IndicatorRuntimeClient.ChartTranspileOutcome outcome = runtimeClient.transpileChartStrategy(sourceText);
+        if (outcome.upstream()) {
+            throw new ChartApiException("UPSTREAM_ERROR", HttpStatus.BAD_GATEWAY, outcome.error(), true);
+        }
+        if (!outcome.ok()) {
+            throw new ChartApiException(
+                    "VALIDATION_FAILED",
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    outcome.error(),
+                    null,
+                    null,
+                    List.of(ChartApiException.diagnostic("VALIDATION_FAILED", "error", outcome.error(), extractLine(outcome.error()))),
+                    false);
+        }
+        return outcome.sourceText();
     }
 
     private static String normalizeStudyKind(String studyKind) {
@@ -214,10 +250,17 @@ public class ChartStudyService {
         out.put("schemaVersion", 2);
         out.put("artifactId", artifact.getPublicId().toString());
         out.put("studyKind", studyKind);
-        out.put("language", artifact.getLanguage().toLowerCase());
+        // Pine 导入的产物：源码语言是 pine，落库的是转译后的 Python
+        String pineDigest = artifact.getMeta().path("pineSourceDigest").asString("");
+        boolean fromPine = !pineDigest.isBlank();
+        out.put("language", fromPine ? "pine" : artifact.getLanguage().toLowerCase());
+        out.put("generatedLanguage", artifact.getLanguage().toLowerCase());
         out.put("status", "ready");
         out.put("name", artifact.getName());
         out.put("sourceDigest", artifact.getSourceDigest());
+        if (fromPine) {
+            out.put("pineSourceDigest", pineDigest);
+        }
         out.put("requiredCapabilities", requiredCapabilitiesOf(artifact.getMeta()));
         out.put("meta", artifact.getMeta());
         out.put("createdAt", artifact.getCreatedAt());
@@ -1555,7 +1598,11 @@ public class ChartStudyService {
             return null;
         }
         var matcher = LINE_PATTERN.matcher(message);
-        return matcher.find() ? Integer.valueOf(matcher.group(1)) : null;
+        if (!matcher.find()) {
+            return null;
+        }
+        String group = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
+        return group == null ? null : Integer.valueOf(group);
     }
 
     static String sha256Hex(String text) {

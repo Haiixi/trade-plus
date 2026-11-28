@@ -238,7 +238,11 @@ Python、Java、TypeScript 使用相同的枚举、引用和空值语义。价�
 
 ### 编译请求/响应
 
-请求 `{"schemaVersion":2,"studyKind":"indicator|strategy","language":"python","sourceText":"…"}`。`schemaVersion != 2` → `400`；空白或超 256KB 源码 → `400`；`language` 非 `python` → `422`、`artifactId:null`、`diagnostics:[{code:"COMPILER_UNAVAILABLE",severity:"error",message:"only language=python is supported in this build",line:null,column:null}]`（Pine/strategy 编译待 AC-06）。Python 校验 FAILED → `422` `VALIDATION_FAILED` 诊断，message 透传 Python 文案，含 `(line N)` 时提取行号填入 `line`。产物表 `chart_artifacts`（迁移 V29）含 `kind CHECK (INDICATOR, STRATEGY)`、`language CHECK (PYTHON)` 与 `UNIQUE (user_id, kind, language, source_digest)` 编译缓存键。
+请求 `{"schemaVersion":2,"studyKind":"indicator|strategy","language":"python|pine","sourceText":"…"}`。`schemaVersion != 2` → `400`；空白或超 256KB 源码 → `400`；`language` 非 `python`/`pine` → `422` `COMPILER_UNAVAILABLE`。
+
+**`language:"pine"`（AC-06，2026-11-28 实现）**：原稿交给 Runtime 的 `POST /v1/chart-strategy/transpile` 做**静态**转译（不执行用户代码），失败按带源行的诊断返回 `422 VALIDATION_FAILED`（`diagnostics[].line` 从 `line N, column C:` 或 `(line N)` 提取）；成功后用转译产物照常过图表沙箱校验，再落库：产物的 `source_text` 是**转译后的 Python**，`language` 列仍是 `PYTHON`，`source_digest` 是**Pine 原稿**的 sha256（同原稿重导入命中缓存），`meta` 追加 `pineSourceDigest`/`pineSourceChars`。响应额外给出 `language:"pine"`、`generatedLanguage:"python"`、`pineSourceDigest`。Runtime 不可达 → `502 UPSTREAM_ERROR`（`retryable:true`）。
+
+Python 校验 FAILED → `422` `VALIDATION_FAILED` 诊断，message 透传 Python 文案，含 `(line N)` 或 `line N:` 时提取行号填入 `line`。产物表 `chart_artifacts`（迁移 V29）含 `kind CHECK (INDICATOR, STRATEGY)`、`language CHECK (PYTHON)` 与 `UNIQUE (user_id, kind, language, source_digest)` 编译缓存键。
 
 成功响应：
 

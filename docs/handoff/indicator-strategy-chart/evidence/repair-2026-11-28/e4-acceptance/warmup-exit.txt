@@ -1,5 +1,5 @@
 warmup exit (instrument D, 120 bars == strategy warmup 120, product UI)
-session=2304015a-6b99-4739-8e94-59afb82b6848 snapshotBars=120 snapshotStatus=warmingUp
+session=97537cdb-5ec8-45a2-90a2-0c3e4c4753ae snapshotBars=120 snapshotStatus=warmingUp
 
 panel text before the extra close (expect 预热中, no 就绪):
 实时超级趋势特殊形态策略预热中趋势看涨趋势看跌填充填充

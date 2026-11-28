@@ -135,6 +135,45 @@ public class IndicatorRuntimeClient {
         }
     }
 
+    public record ChartTranspileOutcome(boolean ok, String error, String sourceText, boolean upstream) {
+        static ChartTranspileOutcome failed(String error) {
+            return new ChartTranspileOutcome(false, error, null, false);
+        }
+
+        static ChartTranspileOutcome unavailable(String error) {
+            return new ChartTranspileOutcome(false, error, null, true);
+        }
+    }
+
+    /**
+     * Pine v5 策略原稿 → 图表策略脚本（AC-06）。纯静态转译，只走 HTTP 通道：
+     * 转译器在 Runtime 里，Java 侧不重复实现；不可达按基础设施故障返回。
+     */
+    public ChartTranspileOutcome transpileChartStrategy(String sourceText) {
+        String base = properties.pythonRuntime().baseUrl();
+        if (base == null || base.isBlank()) {
+            return ChartTranspileOutcome.unavailable("python runtime is not configured");
+        }
+        try {
+            JsonNode node = postJson(trimSlash(base) + "/v1/chart-strategy/transpile",
+                    Map.of("sourceText", sourceText, "contractVersion", "1"));
+            String status = node.path("status").asString("");
+            if ("OK".equals(status)) {
+                String generated = node.path("sourceText").asString("");
+                if (generated.isBlank()) {
+                    return ChartTranspileOutcome.failed("transpiler returned no sourceText");
+                }
+                return new ChartTranspileOutcome(true, null, generated, false);
+            }
+            String error = node.path("error").asString("strategy transpilation failed");
+            return ChartTranspileOutcome.failed(error);
+        } catch (RuntimeRequestException ex) {
+            return ChartTranspileOutcome.failed(ex.getMessage());
+        } catch (Exception ex) {
+            return ChartTranspileOutcome.unavailable("chart strategy transpiler unavailable");
+        }
+    }
+
     private JsonNode postJson(String url, Map<String, Object> body) throws Exception {
         HttpRequest.Builder builder =
                 HttpRequest.newBuilder(URI.create(url))

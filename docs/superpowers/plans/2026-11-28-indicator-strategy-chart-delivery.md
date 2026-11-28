@@ -38,11 +38,11 @@ E4a/E4b 的真实组件证据见 `docs/handoff/indicator-strategy-chart/evidence
 状态口径：**PASS** = 计划退出条件全部有实测证据；**PARTIAL** = 关键实现与部分证据已就位；**TODO** = 未开始。
 
 本轮提交：`85c2d9c`（缺陷修复 + AC-03/AC-04）、`d386fd2`（交付记录）、`5a59a8d`（AC-07 历史端点）、
-`2d6ab3a`（AC-07 客户端）、`f12f44c`（AC-05 产物删除/撤权）。
-最终自检：Python 203 passed / Java **292 项全部通过**（含图表、指标、策略与全量回归；此前一次
-`StrategyBookApiTest.patch_liveWithActiveConnection_succeeds` 失败是 Binance testnet `verify`
-外部网络波动，复跑通过）/ Web 52（51 pass、1 skip）/ 脱敏 21 passed / ESLint 0 error（4 warning）/
-`tsc -b` + `vite build` 通过 / 真实 Chrome 端到端 15 步 167 断言全通过。
+`2d6ab3a`（AC-07 客户端）、`f12f44c`（AC-05 产物删除/撤权）、`8f41470`（AC-05 产物上限）、
+本轮 AC-06（Pine 原稿自动导入 + 接线）。
+最终自检：Python **273 passed / 3 skipped**（含 AC-06 的 8 项转译与逐根一致性）/ Java **294 项全部通过** /
+Web 52（51 pass、1 skip）/ 脱敏 21 passed / ESLint 0 error（4 warning）/ `tsc -b` + `vite build` 通过 /
+真实 Chrome 端到端 15 步 167 断言全通过 / AC-06 真实链路探针：完整 Pine 原稿 `201` 导入并建会话成功。
 
 | 验收 | 状态 | 已实测 | 证据 | 未达条件 |
 | --- | --- | --- | --- | --- |
@@ -51,7 +51,7 @@ E4a/E4b 的真实组件证据见 `docs/handoff/indicator-strategy-chart/evidence
 | AC-03 绘图预算 | PASS（有偏差） | 420 根、DPR 1/2、0–1,500 个同屏对象：交互帧时间 p95 6.0 ms（≥150 FPS 余量），末根更新 p95 4.7–12.0 ms；2,000 根末根更新 p95 2.6–3.0 ms（≤16 ms） | `evidence/repair-2026-11-28/bench/`（三份 `bench-evidence.json` + `README.md`）、`renderBudget.test.ts` | 预渲染标签未实现（实测 1,500 标记仍 6 ms，未触瓶颈）；矩形/价格标签/线段对象尚未落地 |
 | AC-04 转译语义 | PASS | 上穿/下穿/价格过滤/三元分支四种探针逐根输出与独立期望一致；未知标识符、未知函数、非法字符、越界构造四类拒绝都带 `line L, column C`；语料仍 12/16 | `test_indicator_transpile_probes.py`（7 项）、`test_indicator_transpile_corpus.py` | 语料 4 个已知缺口（supertrend / heikin_ashi `:=` / swing_points / request.security）留给 AC-06 |
 | AC-05 兼容/自动导入/私有产物 | PARTIAL | 产物删除/撤权（先终止引用会话并发 `chart.reset ARTIFACT_REVOKED`，再删产物；删除后重新编译生成新产物）；每用户产物数上限（默认 200，超出 429 可重试，缓存命中不占额度）；compile/建会话/snapshot/history/DELETE 全链；限额（每用户 20 会话 429、计算窗口超预算 422、worker 环境/内存/IO/并发/超时可终止）；v1 数值、主副图、管理 CRUD、交易订阅回归 | `ChartStudiesArtifactLifecycleApiTest`（5 项）、`ChartStudiesArtifactLimitApiTest`、`ChartStudiesHistoryApiTest`、`ChartStudiesBudgetApiTest`、`ChartV1IndicatorNumericContractTest`、`CustomIndicatorApiTest` 14 项、`StrategyApiTest` 18 项 | `sourceRef.kind=strategy` 的只读源引用/固定版本原文（依赖 AC-06 的 Pine/strategy 编译通道） |
-| AC-06 完整超级趋势导入 | TODO | 完整原稿依赖的类型/var/历史/na/nz/ATR 仍未覆盖 | — | 转译器能力与其逐根对照 |
+| AC-06 完整超级趋势导入 | PASS（外部对照待补） | 完整原稿（168 行 Pine v5）经 `compile(language=pine)` 真实导入：`201`、参数/三条序列（含隐藏 hl2）/两组填充/六类事件/warmup 180 全部正确，随即建会话 120 根 → 360 点、14 个事件、2 组填充；自动实现与手写移植在 129 根反例与 240 根生成数据上逐根一致（序列值 1e-9、六类事件 kind/锚点/顺序、仓位状态与 ATR） | `test_chart_strategy_transpile.py`（8 项）、`ChartStudiesPineImportApiTest`（2 项）、`evidence/repair-2026-11-28/ac06-pine-import.txt` | 有权 TradingView 导出与逐截点标注未取得（外部输入），见 §5 |
 | AC-07 历史与恢复 | PARTIAL | 快照、afterRevision 补发、重连、墓碑（删除会话）、warmup 状态补发；**历史翻页服务端 + 客户端合并已实现**：`POST /sessions/{id}/history`（token 绑定 epoch/revision、游标/边界互斥、页内点与事件、到起点 `nextCursor=null`、快照 `page.hasMore` 准确）+ 前端 `loadHistory`/`mergeHistoryPage`（只补旧数据、实时侧同 key 不被覆盖、会话/epoch 不符则拒绝合并） | `S5`、`S6`、`S11b` 步骤、`ChartStudiesHistoryApiTest`（5 项）、`chartStudyState.test.ts`（新增 5 项 mergeHistoryPage 用例） | 左边界翻页的端到端用例（需要比 PAGE_SIZE 更长的夹具）；乱序/缺号、同终点结构比较、跨左边界对象携带 |
 | AC-08 SMC 默认视图 | TODO | — | — | BOS/CHoCH/订单块/强弱高低/EQH-EQL |
 | AC-09 SMC 多周期与选项 | TODO | — | — | FVG/日周月高低/着色/溢价折价与 16 类事件 |
@@ -111,6 +111,23 @@ token 级位置；未知标识符/未知函数按 token 定位，无法定位时
 `revision/asOf` 不动，`hasMore` 取自 `nextCursor`）。`MarketAnalysisPage` 在向左翻蜡烛时
 顺带翻研究层（`studyHistoryRef`），保证图层与蜡烛同屏延伸。单测 5 项覆盖：旧 bar 前插与
 去重、旧点前插且现有值优先、未知序列忽略、事件按 id 去重、跨会话/epoch 拒绝、`hasMore` 语义。
+
+**AC-06 完整原稿自动导入。** 新增 `runtime/python/tradepulse_runtime/chart_strategy_transpile.py`：
+Pine v5 strategy 子集 → 图表脚本（`META + init/step`），逐条语句按 bar 顺序执行，`na` 用
+`None` 传播（算术得 `na`、比较得 `false`、布尔当 `false`），`var`/`:=`/`+=` 映射到会话状态，
+`x[n]` 由「bar 末推入的逐变量历史缓冲」实现，`ta.atr` 复刻 Wilder/RMA 种子语义，
+`ta.highest/lowest/sma` 含当前 bar；`plot/plotstyle/display` → 序列声明，`fill` → 填充声明，
+`plotshape` → 六类事件（中文 title 映射到稳定 kind，与手写移植一致）；`strategy.entry/close`
+与 `alertcondition` 在子集内不重复产出事件。超集内容（`request.*`、`input.string`、脚本变量的
+动态历史下标等）显式拒绝并带源行。
+
+接线：Runtime 新增 `POST /v1/chart-strategy/transpile`（纯静态，不执行用户代码）；
+Java `compile` 接受 `language:"pine"`，转译 → 沙箱校验 → 落库（存转译产物、按 Pine 原稿算摘要、
+`meta` 记录 `pineSourceDigest`），同原稿重导入命中缓存。
+
+一致性：129 根反例与 240 根生成数据上，自动实现与手写移植的序列值（相对 1e-9）、六类事件的
+kind/锚点/同根顺序、以及仓位状态（direction/setupCount/buyCd/sellCd/多空计数与价格/止盈价/ATR）
+逐根相同；容差取 1e-9 是因为两者都是同输入上的 float64 运算，实测为逐位相等。
 
 
 ## 4. 复跑命令
