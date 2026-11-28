@@ -534,6 +534,38 @@ public class ChartStudyService {
         }
     }
 
+    /** 删除产物并终止引用它的会话（AC-05 撤权重鉴权）。 */
+    public record ArtifactDeletion(String artifactId, List<String> revokedSessions) {}
+
+    /**
+     * 删除用户私有产物：先终止所有引用它的会话（WS 收到 {@code chart.reset ARTIFACT_REVOKED}），
+     * 再删产物。删除后同一源码再次编译会生成新产物（编译缓存键随行删除）。
+     */
+    public ArtifactDeletion deleteArtifact(Long userId, String artifactId) {
+        UUID publicId;
+        try {
+            publicId = UUID.fromString(artifactId);
+        } catch (IllegalArgumentException ex) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "artifactId is not a valid UUID");
+        }
+        ChartArtifact artifact = artifactRepository.findByUserIdAndPublicId(userId, publicId)
+                .orElseThrow(() -> new ChartApiException(
+                        "NOT_FOUND", HttpStatus.NOT_FOUND, "Chart artifact not found"));
+        List<String> revoked = new ArrayList<>();
+        for (ChartSession session : registry.ownedSessions(userId)) {
+            if (!session.referencesArtifact(artifactId)) {
+                continue;
+            }
+            if (registry.revoke(userId, session.sessionId(), ChartSessionRegistry.RESET_ARTIFACT_REVOKED)) {
+                revoked.add(session.sessionId());
+            }
+        }
+        artifactRepository.delete(artifact);
+        log.info("chart artifact deleted: artifactId={} revokedSessions={}", artifactId, revoked.size());
+        return new ArtifactDeletion(artifactId, List.copyOf(revoked));
+    }
+
     // ------------------------------------------------------------------
     // 收盘增量（ChartIncrementService 同包复用）
 

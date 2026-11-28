@@ -48,7 +48,7 @@ E4a/E4b 的真实组件证据见 `docs/handoff/indicator-strategy-chart/evidence
 | AC-02 计算隔离 | PASS（本机） | 见 §1 E2 | `test_indicator_isolation.py`、生产 uvicorn 探针、Java `ChartComputeWorkerIsolationProbeTest` | 远端部署形态若改成独立计算服务，需在远端复验同等隔离 |
 | AC-03 绘图预算 | PASS（有偏差） | 420 根、DPR 1/2、0–1,500 个同屏对象：交互帧时间 p95 6.0 ms（≥150 FPS 余量），末根更新 p95 4.7–12.0 ms；2,000 根末根更新 p95 2.6–3.0 ms（≤16 ms） | `evidence/repair-2026-11-28/bench/`（三份 `bench-evidence.json` + `README.md`）、`renderBudget.test.ts` | 预渲染标签未实现（实测 1,500 标记仍 6 ms，未触瓶颈）；矩形/价格标签/线段对象尚未落地 |
 | AC-04 转译语义 | PASS | 上穿/下穿/价格过滤/三元分支四种探针逐根输出与独立期望一致；未知标识符、未知函数、非法字符、越界构造四类拒绝都带 `line L, column C`；语料仍 12/16 | `test_indicator_transpile_probes.py`（7 项）、`test_indicator_transpile_corpus.py` | 语料 4 个已知缺口（supertrend / heikin_ashi `:=` / swing_points / request.security）留给 AC-06 |
-| AC-05 兼容/自动导入/私有产物 | TODO | 既有 CRUD 与 v1 通道存在 | — | compile/session/snapshot/history/release 与限额需逐项实测 |
+| AC-05 兼容/自动导入/私有产物 | PARTIAL | 产物删除/撤权（先终止引用会话并发 `chart.reset ARTIFACT_REVOKED`，再删产物；删除后重新编译生成新产物）；compile/建会话/snapshot/history/DELETE 全链；限额（每用户 20 会话 429、计算窗口超预算 422、worker 环境/内存/IO/并发/超时可终止）；v1 数值、主副图、管理 CRUD、交易订阅回归 | `ChartStudiesArtifactLifecycleApiTest`（5 项）、`ChartStudiesHistoryApiTest`、`ChartStudiesBudgetApiTest`、`ChartV1IndicatorNumericContractTest`、`CustomIndicatorApiTest` 14 项、`StrategyApiTest` 18 项 | `sourceRef.kind=strategy` 的只读源引用/固定版本原文（依赖 AC-06 的 Pine/strategy 编译通道）；产物数量上限未设 |
 | AC-06 完整超级趋势导入 | TODO | 完整原稿依赖的类型/var/历史/na/nz/ATR 仍未覆盖 | — | 转译器能力与其逐根对照 |
 | AC-07 历史与恢复 | PARTIAL | 快照、afterRevision 补发、重连、墓碑（删除会话）、warmup 状态补发；**历史翻页服务端 + 客户端合并已实现**：`POST /sessions/{id}/history`（token 绑定 epoch/revision、游标/边界互斥、页内点与事件、到起点 `nextCursor=null`、快照 `page.hasMore` 准确）+ 前端 `loadHistory`/`mergeHistoryPage`（只补旧数据、实时侧同 key 不被覆盖、会话/epoch 不符则拒绝合并） | `S5`、`S6`、`S11b` 步骤、`ChartStudiesHistoryApiTest`（5 项）、`chartStudyState.test.ts`（新增 5 项 mergeHistoryPage 用例） | 左边界翻页的端到端用例（需要比 PAGE_SIZE 更长的夹具）；乱序/缺号、同终点结构比较、跨左边界对象携带 |
 | AC-08 SMC 默认视图 | TODO | — | — | BOS/CHoCH/订单块/强弱高低/EQH-EQL |
@@ -57,7 +57,7 @@ E4a/E4b 的真实组件证据见 `docs/handoff/indicator-strategy-chart/evidence
 | AC-11 负载与回退 | TODO | — | — | 首屏/收盘至绘制 p95、背压、回退演练 |
 | AC-12 证据与授权 | TODO | 两份原稿的授权范围已记录在案 | — | 原稿×选项×市场×模式证据表 |
 
-## 3. AC-03 / AC-04 的实现与验收要点
+## 3. AC-03 / AC-04 / AC-05 / AC-07 的实现与验收要点
 
 **AC-03 渲染预算。** 新增 `apps/web/src/features/markets/renderBudget.ts`（同屏对象计数、L0/L1/L2 分档、交互降级策略）与
 `apps/web/bench/chartBench.tsx` + `apps/web/tests/browser/chart-bench.mjs`（真实组件基准页与 CDP 驱动）。
@@ -89,6 +89,18 @@ token 级位置；未知标识符/未知函数按 token 定位，无法定位时
   客户端以最新快照为准（patch 不携带 page）；
 - 测试 `ChartStudiesHistoryApiTest` 5 项：两页翻到起点且与发布窗口无重叠、页内点/事件不越界、
   过期 token 与非法游标/冲突边界/越界 limit、他人会话 404、全量已发布时 `hasMore=false`。
+
+**AC-05 私有产物生命周期与撤权。** 新增 `DELETE /api/v1/chart-studies/artifacts/{artifactId}`：
+
+- 先逐个检查该用户在当前进程里登记的会话，引用该产物的会话按 `ARTIFACT_REVOKED` 终止——
+  订阅者收到 `chart.reset {action:"session", reason:"ARTIFACT_REVOKED"}`，随后快照 404；
+- 再删除产物行；编译缓存键随之失效，同一源码再次编译返回 `201` 与新 `artifactId`；
+- 未知/他人产物统一 `404`，非法 UUID `400`，响应带 `revokedSessions`；
+- 客户端在收到 `ARTIFACT_REVOKED` 时给出明确文案（要求移除该研究），不再显示笼统的创建失败。
+
+限额与回归实测：每用户 20 个在册会话（超出 429）、计算窗口超预算 422、worker 环境白名单/
+地址空间/IO/并发/超时可终止（E2）；`ChartV1IndicatorNumericContractTest`、
+`CustomIndicatorApiTest`（14）、`StrategyApiTest`（18）与图表 92 项子集全绿。
 
 **AC-07 历史翻页（客户端）。** `useChartStudies` 增加 `hasMoreHistory` 与 `loadHistory(pageSize)`：
 用 `sessionId:epoch:revision` 组 token 请求历史页，代次/会话变化即丢弃；410 触发快照重同步；

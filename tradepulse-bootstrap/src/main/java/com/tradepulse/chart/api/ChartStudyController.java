@@ -50,6 +50,21 @@ public class ChartStudyController {
         return ResponseEntity.ok(service.listArtifacts(principal.getUserId()));
     }
 
+    /**
+     * 删除私有产物（AC-05）：先终止引用它的会话（订阅者收到 {@code chart.reset ARTIFACT_REVOKED}），
+     * 再删产物；响应带被终止的会话列表。未知或他人产物统一 404。
+     */
+    @DeleteMapping("/artifacts/{artifactId}")
+    public ResponseEntity<Map<String, Object>> deleteArtifact(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String artifactId) {
+        ChartStudyService.ArtifactDeletion result =
+                service.deleteArtifact(principal.getUserId(), artifactId);
+        return ResponseEntity.ok(Map.of(
+                "artifactId", result.artifactId(),
+                "revokedSessions", result.revokedSessions()));
+    }
+
     /** 创建图表会话：全部校验与计算成功后返回 201 快照；幂等键重放返回 200 同一会话。 */
     @PostMapping("/sessions")
     public ResponseEntity<Map<String, Object>> createSession(

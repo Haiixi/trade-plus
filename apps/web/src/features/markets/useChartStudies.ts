@@ -260,10 +260,15 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
         const current = stateRef.current;
         if (!current || reset.sessionId !== current.sessionId) return;
         if (reset.action === 'session') {
-          // 会话已被服务端关闭/回收 → 重建
+          // 会话已被服务端关闭/回收 → 重建。来源被删除/撤权（ARTIFACT_REVOKED）时重建会失败，
+          // 用明确文案让用户知道要去掉该研究，而不是看到一个"创建会话失败"的死循环。
           setRecreateNonce((n) => n + 1);
           setStatusBoth('loading');
-          setError(null);
+          setError(
+            reset.reason === 'ARTIFACT_REVOKED'
+              ? 'ARTIFACT_REVOKED: 研究来源已被删除或撤权，请移除该指标后重试'
+              : null,
+          );
           createSession();
           return;
         }

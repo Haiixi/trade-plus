@@ -33,6 +33,8 @@ public class ChartSessionRegistry {
     static final String RESET_SESSION_CLOSED = "SESSION_CLOSED";
     static final String RESET_SESSION_EXPIRED = "SESSION_EXPIRED";
     static final String RESET_REPLAY_EXPIRED = "REPLAY_EXPIRED";
+    /** 来源被删除/撤权导致会话终止（客户端应移除该实例，而不是当作主动关闭）。 */
+    public static final String RESET_ARTIFACT_REVOKED = "ARTIFACT_REVOKED";
 
     private final Map<String, ChartSession> sessions = new ConcurrentHashMap<>();
     private final Map<String, Tombstone> tombstones = new ConcurrentHashMap<>();
@@ -101,6 +103,31 @@ public class ChartSessionRegistry {
         }
         Tombstone tombstone = tombstones.get(key);
         return tombstone != null && tombstone.expiresAt().isAfter(Instant.now());
+    }
+
+    /** 该属主名下全部在册会话（删除产物/撤权时逐个检查引用）。 */
+    List<ChartSession> ownedSessions(Long userId) {
+        return sessions.values().stream()
+                .filter(s -> s.userId().equals(userId))
+                .toList();
+    }
+
+    /**
+     * 按来源失效终止一个会话：带原因通知 WS 订阅者（chart.reset）并移除，保留短生命周期墓碑
+     * （同一属主随后 GET 快照得到 404，删除操作仍幂等）。
+     */
+    public boolean revoke(Long userId, String sessionId, String reason) {
+        ChartSession session = sessions.get(sessionId);
+        if (session == null || !session.userId().equals(userId)) {
+            return false;
+        }
+        notifyRemoval(session, reason);
+        if (!sessions.remove(sessionId, session)) {
+            return false;
+        }
+        tombstones.put(
+                ownerKey(userId, sessionId), new Tombstone(userId, Instant.now().plusSeconds(tombstoneTtlSeconds)));
+        return true;
     }
 
     public boolean putIdempotencyIfAbsent(Long userId, String key, String bodyDigest, String sessionId) {

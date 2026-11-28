@@ -285,6 +285,27 @@ public final class ChartSession {
         return List.copyOf(replayBuffer);
     }
 
+    /**
+     * 该会话是否引用了给定产物（删除产物 / 撤权时用于定位要终止的会话）。
+     *
+     * <p>study 的 sourceRef 是编译时固定的回声：`{"kind":"artifact","artifactId":"<uuid>"}`。
+     */
+    public boolean referencesArtifact(String artifactPublicId) {
+        if (artifactPublicId == null) {
+            return false;
+        }
+        for (ChartStudy study : studies) {
+            Map<String, Object> ref = study.sourceRef();
+            if (ref == null || !"artifact".equals(String.valueOf(ref.get("kind")))) {
+                continue;
+            }
+            if (artifactPublicId.equals(String.valueOf(ref.get("artifactId")))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ------------------------------------------------------------------
     // Nested state types
 

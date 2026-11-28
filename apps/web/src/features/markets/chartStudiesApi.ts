@@ -231,7 +231,9 @@ export type ChartResetReason =
   | 'SOURCE_REVISED'
   | 'WINDOW_EXPIRED'
   | 'SESSION_EXPIRED'
-  | 'SESSION_CLOSED';
+  | 'SESSION_CLOSED'
+  /** 来源产物被删除/撤权：会话终止，客户端应移除该研究后重建。 */
+  | 'ARTIFACT_REVOKED';
 
 export type ChartResetFrame = {
   type: 'chart.reset';
