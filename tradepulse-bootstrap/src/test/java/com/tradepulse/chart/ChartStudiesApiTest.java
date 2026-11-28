@@ -374,18 +374,18 @@ class ChartStudiesApiTest {
     }
 
     @Test
-    void createSession_strategyRef_422() throws Exception {
+    void createSession_strategyRefRequiresFixedVersion() throws Exception {
+        // AC-05：strategy 引用已可用，但必须带固定 versionNo —— 只给 publicId 是 400
         String instrumentId = "BINANCE:SPOT:CS" + UUID.randomUUID().toString().substring(0, 8);
         List<Candle> seeded = seedCryptoInstrumentAndCandles(instrumentId, 30);
         String token = loginAccessToken();
         try {
             MvcResult result = postSessionMvc(token, sessionJson(instrumentId, 50, defaultCaps(), null, null,
                     strategyStudy("strat", UUID.randomUUID().toString())), null);
-            assertThat(result.getResponse().getStatus()).isEqualTo(422);
+            assertThat(result.getResponse().getStatus()).isEqualTo(400);
             tools.jackson.databind.JsonNode body = JSON.readTree(result.getResponse().getContentAsString());
-            assertThat(body.path("code").asString()).isEqualTo("ARTIFACT_UNAVAILABLE");
-            assertThat(body.path("message").asString()).contains("Pine chart compiler pending");
-            assertThat(body.path("instanceId").asString()).isEqualTo("strat");
+            assertThat(body.path("code").asString()).isEqualTo("VALIDATION_ERROR");
+            assertThat(body.path("message").asString()).contains("versionNo");
         } finally {
             cleanupInstrument(instrumentId, seeded);
         }

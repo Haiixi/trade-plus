@@ -384,6 +384,50 @@ public class IndicatorRuntimeClient {
         }
     }
 
+    /** 只读策略源 → 图表信号（AC-05）：在可终止的 worker 进程里跑 on_bar，返回 side 序列与事件。 */
+    public StrategySignalsOutcome computeStrategySignals(
+            String sourceText, List<Map<String, String>> bars, Map<String, Object> params, int warmup) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("mode", "strategy_signals");
+        payload.put("sourceText", sourceText);
+        payload.put("bars", bars);
+        payload.put("params", params == null ? Map.of() : params);
+        payload.put("warmup", warmup);
+        ProcessResult result = runProcess(payload);
+        if (result.error() != null) {
+            return new StrategySignalsOutcome(null, null, result.error(), result.upstream());
+        }
+        try {
+            JsonNode node = jsonMapper.readTree(result.stdout());
+            List<Map<String, Object>> points = new ArrayList<>();
+            for (JsonNode point : node.path("points")) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("openTime", point.path("openTime").asString(""));
+                Map<String, Object> values = new LinkedHashMap<>();
+                values.put("side", point.path("values").path("side").asInt(0));
+                row.put("values", values);
+                points.add(row);
+            }
+            List<Map<String, Object>> events = new ArrayList<>();
+            for (JsonNode event : node.path("events")) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("kind", event.path("kind").asString(""));
+                row.put("anchorTime", event.path("anchorTime").asString(""));
+                events.add(row);
+            }
+            return new StrategySignalsOutcome(points, events, null, false);
+        } catch (Exception ex) {
+            return new StrategySignalsOutcome(
+                    null, null, "indicator runtime unavailable: " + ex.getMessage(), true);
+        }
+    }
+
+    /** 只读策略信号结果：points 与 events 至少有一个非空；error 非空表示失败。 */
+    public record StrategySignalsOutcome(
+            List<Map<String, Object>> points,
+            List<Map<String, Object>> events,
+            String error,
+            boolean upstream) {}
     private ProcessResult runProcess(Map<String, Object> payload) {
         // worker 环境与 v2 图表策略 worker（ChartPythonClient）同一白名单、同一单一来源：
         // 先清空再灌白名单，不再继承父进程环境——数据库连接串/口令与交易命名空间变量

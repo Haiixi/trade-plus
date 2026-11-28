@@ -68,6 +68,7 @@ public class ChartStudyService {
 
     private final ChartArtifactRepository artifactRepository;
     private final CustomIndicatorRepository indicatorRepository;
+    private final ChartStrategySourcePort strategySourcePort;
     private final CandleService candleService;
     private final InstrumentRepository instrumentRepository;
     private final ChartPythonClient pythonClient;
@@ -80,6 +81,7 @@ public class ChartStudyService {
     public ChartStudyService(
             ChartArtifactRepository artifactRepository,
             CustomIndicatorRepository indicatorRepository,
+            ChartStrategySourcePort strategySourcePort,
             CandleService candleService,
             InstrumentRepository instrumentRepository,
             ChartPythonClient pythonClient,
@@ -90,6 +92,7 @@ public class ChartStudyService {
             @Value("${tradepulse.chart-studies.max-artifacts-per-user:200}") int maxArtifactsPerUser) {
         this.artifactRepository = artifactRepository;
         this.indicatorRepository = indicatorRepository;
+        this.strategySourcePort = strategySourcePort;
         this.candleService = candleService;
         this.instrumentRepository = instrumentRepository;
         this.pythonClient = pythonClient;
@@ -748,6 +751,10 @@ public class ChartStudyService {
                                                     HttpStatus.NOT_FOUND,
                                                     "Chart artifact not found"));
             resolved = ResolvedStudy.ofArtifact(study, artifact);
+        } else if ("strategy".equals(kind)) {
+            UUID publicId = UUID.fromString(String.valueOf(echo.get("publicId")));
+            int versionNo = Integer.parseInt(String.valueOf(echo.get("versionNo")));
+            resolved = ResolvedStudy.ofStrategy(study, strategySourcePort.readSource(userId, publicId, versionNo));
         } else if ("indicator".equals(kind)) {
             UUID publicId = UUID.fromString(String.valueOf(echo.get("publicId")));
             CustomIndicator indicator =
@@ -1110,14 +1117,16 @@ public class ChartStudyService {
                 }
                 yield ResolvedStudy.ofIndicator(study, indicator);
             }
-            case "strategy" -> throw new ChartApiException(
-                    "ARTIFACT_UNAVAILABLE",
-                    HttpStatus.UNPROCESSABLE_ENTITY,
-                    "strategy sources are not available for chart sessions in this build "
-                            + "(Pine chart compiler pending)",
-                    instanceId,
-                    null,
-                    false);
+            case "strategy" -> {
+                if (ref.publicId() == null || ref.versionNo() == null) {
+                    throw new ChartApiException(
+                            "VALIDATION_ERROR",
+                            HttpStatus.BAD_REQUEST,
+                            "sourceRef.publicId and sourceRef.versionNo are required for strategy sources");
+                }
+                yield ResolvedStudy.ofStrategy(
+                        study, strategySourcePort.readSource(userId, ref.publicId(), ref.versionNo()));
+            }
             default -> throw new ChartApiException(
                     "VALIDATION_ERROR",
                     HttpStatus.BAD_REQUEST,
@@ -1237,9 +1246,128 @@ public class ChartStudyService {
             List<ChartBar> computed,
             int firstPublishedIndex,
             Map<String, Integer> indexByOpenTime) {
-        return r.artifact != null
-                ? materialiseArtifactStudy(r, computed, firstPublishedIndex, indexByOpenTime)
-                : materialiseV1Study(r, computed, firstPublishedIndex, indexByOpenTime);
+        if (r.artifact != null) {
+            return materialiseArtifactStudy(r, computed, firstPublishedIndex, indexByOpenTime);
+        }
+        if (r.strategyVersion != null) {
+            return materialiseStrategyStudy(r, computed, firstPublishedIndex, indexByOpenTime);
+        }
+        return materialiseV1Study(r, computed, firstPublishedIndex, indexByOpenTime);
+    }
+
+    /**
+     * 只读策略源（AC-05）：取固定版本的 source_text 计算逐 bar side 序列与方向变化事件，
+     * 源码在应用内只读（不可通过图表修改），参数固定为空。
+     */
+    private ChartSession.ChartStudy materialiseStrategyStudy(
+            ResolvedStudy r,
+            List<ChartBar> computed,
+            int firstPublishedIndex,
+            Map<String, Integer> indexByOpenTime) {
+        int warmup = r.warmup;
+        List<Map<String, String>> bars = new ArrayList<>(computed.size());
+        for (ChartBar bar : computed) {
+            bars.add(v1Bar(bar));
+        }
+        IndicatorRuntimeClient.StrategySignalsOutcome outcome = runtimeClient.computeStrategySignals(
+                r.strategyVersion.sourceText(), bars, Map.of(), warmup);
+        if (outcome.error() != null) {
+            throw new ChartApiException(
+                    outcome.upstream() ? "UPSTREAM_ERROR" : "VALIDATION_ERROR",
+                    outcome.upstream() ? HttpStatus.BAD_GATEWAY : HttpStatus.UNPROCESSABLE_ENTITY,
+                    "study " + r.study.instanceId() + " failed: " + outcome.error(),
+                    null,
+                    null,
+                    null,
+                    outcome.upstream());
+        }
+        Map<String, Integer> indexByTime = new LinkedHashMap<>();
+        for (int i = 0; i < computed.size(); i++) {
+            indexByTime.put(ChartBarClock.format(computed.get(i).openTime()), i);
+        }
+        List<Map<String, Object>> points = new ArrayList<>();
+        for (Map<String, Object> row : outcome.points()) {
+            String t = String.valueOf(row.get("openTime"));
+            Integer index = indexByTime.get(t);
+            if (index == null || index < warmup || index < firstPublishedIndex) {
+                continue;
+            }
+            Map<String, Object> point = new LinkedHashMap<>();
+            point.put("t", t);
+            point.put("v", String.valueOf(row.get("values") instanceof Map<?, ?> values
+                    ? values.get("side")
+                    : 0));
+            point.put("segmentId", null);
+            points.add(point);
+        }
+        Map<String, Object> series = new LinkedHashMap<>();
+        series.put("id", "side");
+        series.put("kind", "line");
+        series.put("title", "策略信号");
+        series.put("visible", true);
+        series.put("color", DEFAULT_COLOR);
+        series.put("width", 1);
+        series.put("points", points);
+        List<Map<String, Object>> seriesFragments = new ArrayList<>();
+        seriesFragments.add(series);
+        List<Map<String, Object>> events = new ArrayList<>();
+        for (Map<String, Object> row : outcome.events()) {
+            String anchor = String.valueOf(row.get("anchorTime"));
+            Integer index = indexByTime.get(anchor);
+            if (index == null || index < firstPublishedIndex) {
+                continue;
+            }
+            String kind = String.valueOf(row.get("kind"));
+            Map<String, Object> event = new LinkedHashMap<>();
+            event.put("id", kind + "@" + anchor);
+            event.put("kind", kind);
+            event.put("order", events.size());
+            event.put("anchorTime", anchor);
+            event.put("observedAt", computed.get(index).closeTime().toString());
+            event.put("confirmedAt", computed.get(index).closeTime().toString());
+            event.put("state", "confirmed");
+            event.put("marker", markerForStrategyKind(kind));
+            events.add(event);
+        }
+        Map<String, Object> fragment = new LinkedHashMap<>();
+        fragment.put("instanceId", r.study.instanceId());
+        fragment.put("paneId", r.paneId);
+        fragment.put("sourceRef", r.sourceRefEcho());
+        fragment.put("sourceDigest", sha256Hex(r.strategyVersion.sourceText()));
+        fragment.put("status", "ready");
+        fragment.put("params", Map.of());
+        fragment.put("series", seriesFragments);
+        fragment.put("fills", List.of());
+        fragment.put("objects", List.of());
+        fragment.put("events", events);
+        return new ChartSession.ChartStudy(
+                r.study.instanceId(),
+                r.paneId,
+                r.sourceRefEcho(),
+                sha256Hex(r.strategyVersion.sourceText()),
+                "ready",
+                Map.of(),
+                warmup,
+                fragment,
+                null,
+                0,
+                List.of());
+    }
+
+    private static Map<String, Object> markerForStrategyKind(String kind) {
+        boolean longSide = kind.endsWith("Long");
+        Map<String, Object> marker = new LinkedHashMap<>();
+        marker.put("position", longSide ? "belowBar" : "aboveBar");
+        marker.put("shape", longSide ? "labelUp" : "labelDown");
+        marker.put("text", switch (kind) {
+            case "openLong" -> "开多";
+            case "openShort" -> "开空";
+            case "closeLong" -> "平多";
+            case "closeShort" -> "平空";
+            default -> kind;
+        });
+        marker.put("size", "small");
+        return marker;
     }
 
     /** artifact study：一次 compute 调用覆盖全部计算 bar（startState=null），按 warmup 裁剪发布。 */
@@ -1567,6 +1695,8 @@ public class ChartStudyService {
         final int warmup;
         final Set<String> requiredCapabilities;
         final List<ParamSpec> paramSpecs;
+        /** 只读策略源（AC-05）：固定版本的 StrategyVersion，非空时走 strategy 分支。 */
+        ChartStrategySourcePort.StrategySource strategyVersion;
         Map<String, Object> effectiveParams;
 
         private ResolvedStudy(
@@ -1575,6 +1705,7 @@ public class ChartStudyService {
                 Map<String, Object> sourceRefEcho,
                 ChartArtifact artifact,
                 CustomIndicator indicator,
+                ChartStrategySourcePort.StrategySource strategyVersion,
                 int warmup,
                 Set<String> requiredCapabilities,
                 List<ParamSpec> paramSpecs) {
@@ -1583,6 +1714,7 @@ public class ChartStudyService {
             this.sourceRefEcho = sourceRefEcho;
             this.artifact = artifact;
             this.indicator = indicator;
+            this.strategyVersion = strategyVersion;
             this.warmup = warmup;
             this.requiredCapabilities = requiredCapabilities;
             this.paramSpecs = paramSpecs;
@@ -1596,7 +1728,7 @@ public class ChartStudyService {
             int warmup = artifact.getMeta().path("warmup").asInt(0);
             List<String> required = requiredCapabilitiesOf(artifact.getMeta());
             return new ResolvedStudy(
-                    study, paneId, echo, artifact, null, warmup, new HashSet<>(required), paramSpecsFromMeta(artifact.getMeta()));
+                    study, paneId, echo, artifact, null, null, warmup, new HashSet<>(required), paramSpecsFromMeta(artifact.getMeta()));
         }
 
         static ResolvedStudy ofIndicator(CreateChartSessionRequest.Study study, CustomIndicator indicator) {
@@ -1626,7 +1758,23 @@ public class ChartStudyService {
                 required.add("segments");
             }
             return new ResolvedStudy(
-                    study, paneId, echo, null, indicator, indicator.getWarmup(), required, paramSpecsFromSchema(indicator.getParamsSchema()));
+                    study, paneId, echo, null, indicator, null, indicator.getWarmup(), required, paramSpecsFromSchema(indicator.getParamsSchema()));
+        }
+
+        /** 只读策略源：固定版本原文，参数来自策略自身声明（图表侧不可改写源码）。 */
+        static ResolvedStudy ofStrategy(
+                CreateChartSessionRequest.Study study, ChartStrategySourcePort.StrategySource version) {
+            String paneId = study.paneId() == null || study.paneId().isBlank() ? "main" : study.paneId();
+            Map<String, Object> echo = new LinkedHashMap<>();
+            echo.put("kind", "strategy");
+            echo.put("publicId", version.strategyPublicId().toString());
+            echo.put("versionNo", version.versionNo());
+            Set<String> required = new HashSet<>();
+            required.add("line");
+            required.add("marker");
+            required.add("segments");
+            return new ResolvedStudy(
+                    study, paneId, echo, null, null, version, 0, required, List.of());
         }
 
         Map<String, Object> sourceRefEcho() {
