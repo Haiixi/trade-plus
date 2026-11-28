@@ -1,0 +1,13 @@
+﻿# AC-09 逐 bar 蜡烛着色 · 真实 Chrome 像素对照（2026-11-28）
+# 命令：node apps/web/tests/browser/chart-bench.mjs --out <dir> --dpr 1 --counts 0 --bars 420 --ms 1500 --objs 0 --colors 1|0
+# colors=1 时按涨跌给一半蜡烛上色（#F0B90B / #9C27B0，与默认涨跌色明显不同）
+
+## colors=1
+dpr=1 objects=0 counts={"bars":420,"markers":0,"linePoints":420,"fillBars":420,"shape":"mixed","dpr":1} fps=165.45 p95=6ms updateFrameP95=3.5ms updateJsP95=0.2ms pxBefore={"scanned":835376,"green":0,"red":0,"lineRed":887,"lineGreen":1178,"gold":823,"purple":809,"ink":32390} pxAfter={"scanned":835376,"green":0,"red":0,"lineRed":619,"lineGreen":926,"gold":730,"purple":653,"ink":35154}
+
+## colors=0
+dpr=1 objects=0 counts={"bars":420,"markers":0,"linePoints":420,"fillBars":420,"shape":"mixed","dpr":1} fps=165.82 p95=6ms updateFrameP95=4.2ms updateJsP95=0.2ms pxBefore={"scanned":835376,"green":0,"red":0,"lineRed":887,"lineGreen":1178,"gold":0,"purple":0,"ink":32390} pxAfter={"scanned":835376,"green":0,"red":0,"lineRed":619,"lineGreen":926,"gold":0,"purple":0,"ink":35154}
+
+# 结论：gold/purple 像素计数在着色开启时 823/809（交互后 730/653），关闭时为 0/0；
+# 其余墨量（ink 32390→35154）与交互时延（p95 6ms、末根更新 p95 3.5–4.2ms）完全相同，
+# 说明着色只改颜色不改几何，也不影响既有性能预算。

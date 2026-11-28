@@ -95,7 +95,8 @@ public class ChartPythonClient {
                     node.path("lastOpenTime").asString(null),
                     parseSeries(node.get("series")),
                     parseEvents(node.get("events")),
-                    parseObjects(node.get("objects")));
+                    parseObjects(node.get("objects")),
+                    parseCandleColors(node.get("candleColors")));
         } catch (Exception ex) {
             return ComputeOutcome.unavailable("chart worker produced invalid output: " + ex.getMessage());
         }
@@ -241,6 +242,20 @@ public class ChartPythonClient {
             }
         }
         return series;
+    }
+
+    /** 逐 bar 着色：openTime → #RRGGBB；保持插入序便于快照稳定。 */
+    private Map<String, String> parseCandleColors(JsonNode colorsNode) {
+        Map<String, String> colors = new LinkedHashMap<>();
+        if (colorsNode != null && colorsNode.isObject()) {
+            for (Map.Entry<String, JsonNode> entry : colorsNode.properties()) {
+                String value = entry.getValue().asString("");
+                if (!value.isEmpty()) {
+                    colors.put(entry.getKey(), value);
+                }
+            }
+        }
+        return colors;
     }
 
     /** objects：原样透传（宿主 Python 已做严格校验），保持键序便于 JSON 快照稳定。 */
@@ -393,6 +408,11 @@ public class ChartPythonClient {
             return List.of();
         }
 
+        /** 逐 bar 着色（AC-09）：openTime → #RRGGBB。 */
+        default Map<String, String> candleColors() {
+            return Map.of();
+        }
+
         String message();
 
         default boolean isOk() {
@@ -413,7 +433,8 @@ public class ChartPythonClient {
                 String lastOpenTime,
                 Map<String, List<Point>> series,
                 List<Event> events,
-                List<Map<String, Object>> objects) implements ComputeOutcome {
+                List<Map<String, Object>> objects,
+                Map<String, String> candleColors) implements ComputeOutcome {
             @Override
             public String message() {
                 return null;
@@ -480,8 +501,9 @@ public class ChartPythonClient {
                 String lastOpenTime,
                 Map<String, List<Point>> series,
                 List<Event> events,
-                List<Map<String, Object>> objects) {
-            return new Success(state, consumedCount, lastOpenTime, series, events, objects);
+                List<Map<String, Object>> objects,
+                Map<String, String> candleColors) {
+            return new Success(state, consumedCount, lastOpenTime, series, events, objects, candleColors);
         }
 
         static UserError userError(String message) {

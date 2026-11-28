@@ -118,3 +118,17 @@ export function fillContentSig(view: ChartStudyFillView, alphaColor: string): st
     hex(h),
   ].join('|');
 }
+
+/**
+ * 逐 bar 着色签名（AC-09）：time 与颜色都进哈希。
+ * 着色只在颜色变化时才需要重设蜡烛数据；用它做 effect 依赖，避免每帧 view 重建都全量 setData。
+ */
+export function candleColorsSig(colors: Map<number, string> | undefined): string {
+  if (!colors || colors.size === 0) return '0|';
+  let h = FNV_OFFSET;
+  for (const [time, color] of colors) {
+    h = hashNumber(h, time);
+    h = hashString(h, color);
+  }
+  return `${colors.size}|${hex(h)}`;
+}

@@ -490,14 +490,31 @@ function toTs(iso: string): UTCTimestamp {
   return value as UTCTimestamp;
 }
 
-type CandleSeriesDatum = { time: UTCTimestamp; open: number; high: number; low: number; close: number };
+type CandleSeriesDatum = {
+  time: UTCTimestamp;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  /** 逐 bar 着色（AC-09）：有值时同时用于实体、边框与影线。 */
+  color?: string;
+  borderColor?: string;
+  wickColor?: string;
+};
 
 /** 前缀是否完全一致（只比较除末根外的所有点）——决定能否只 update 末根。 */
 function sameCandlePrefix(a: CandleSeriesDatum[], b: CandleSeriesDatum[]): boolean {
   for (let i = 0; i < a.length - 1; i++) {
     const x = a[i];
     const y = b[i];
-    if (x.time !== y.time || x.open !== y.open || x.high !== y.high || x.low !== y.low || x.close !== y.close) {
+    if (
+      x.time !== y.time ||
+      x.open !== y.open ||
+      x.high !== y.high ||
+      x.low !== y.low ||
+      x.close !== y.close ||
+      (x.color ?? "") !== (y.color ?? "")
+    ) {
       return false;
     }
   }
@@ -979,13 +996,30 @@ export function CandleChart({
     const showEma = mainIndicators.includes('EMA');
     const showBoll = mainIndicators.includes('BOLL');
 
-    const seriesData = sorted.map((c) => ({
-      time: toTs(c.openTime),
-      open: Number(c.open),
-      high: Number(c.high),
-      low: Number(c.low),
-      close: Number(c.close),
-    }));
+    const colorMap = studies?.candleColors;
+    const seriesData = sorted.map((c) => {
+      const time = toTs(c.openTime);
+      const color = colorMap?.get(time);
+      if (color) {
+        return {
+          time,
+          open: Number(c.open),
+          high: Number(c.high),
+          low: Number(c.low),
+          close: Number(c.close),
+          color,
+          borderColor: color,
+          wickColor: color,
+        };
+      }
+      return {
+        time,
+        open: Number(c.open),
+        high: Number(c.high),
+        low: Number(c.low),
+        close: Number(c.close),
+      };
+    });
     // 盘中最常见的是「只有末根在动」：同长度、前缀完全一致时只 update 末根，
     // 不整段 setData（2,000 根时全量重设一次约 20ms，超过 16ms 预算）。
     const prevData = candleDataRef.current;
@@ -1329,6 +1363,7 @@ export function CandleChart({
       : null;
   }, [
     candles,
+    studies?.candleColorsSig,
     mainIndicators,
     subIndicator,
     maSeries,

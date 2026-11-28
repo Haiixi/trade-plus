@@ -1253,6 +1253,8 @@ public class ChartStudyService {
         fragment.put("fills", fillFragments);
         // AC-08/AC-09：SMC/分析对象由 Python 侧校验并折叠（同 id 更新、deleted 撤销）
         fragment.put("objects", outcome.objects());
+        // AC-09：逐 bar 着色（openTime → #RRGGBB），客户端按时间合并到蜡烛数据
+        fragment.put("candleColors", outcome.candleColors());
         fragment.put("events", eventRows);
         return new ChartSession.ChartStudy(
                 r.study.instanceId(),

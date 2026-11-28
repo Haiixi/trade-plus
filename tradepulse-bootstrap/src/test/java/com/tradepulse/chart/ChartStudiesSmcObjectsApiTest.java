@@ -84,7 +84,7 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
         body.put("mode", "confirmed");
         body.put("limit", 120);
         body.put("rendererCapabilities",
-                List.of("line", "segments", "fillBetween", "marker", "objects"));
+                List.of("line", "segments", "fillBetween", "marker", "objects", "barColor"));
         body.put("studies", List.of(Map.of(
                 "instanceId", "smc",
                 "sourceRef", Map.of("kind", "artifact", "artifactId", artifactId),
@@ -102,6 +102,13 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
         cleanups.add(() -> deleteSessionQuietly(token, sessionId));
 
         JsonNode study = snapshot.path("studies").get(0);
+        // AC-09：逐 bar 着色随研究片段下发（openTime → #RRGGBB）
+        JsonNode candleColors = study.path("candleColors");
+        assertThat(candleColors.isObject()).isTrue();
+        assertThat(candleColors.size()).isGreaterThan(0);
+        for (var entry : candleColors.properties()) {
+            assertThat(entry.getValue().asString("")).matches("#[0-9A-Fa-f]{6}");
+        }
         JsonNode objects = study.path("objects");
         assertThat(objects.isArray()).isTrue();
         assertThat(objects.size()).isGreaterThan(0);

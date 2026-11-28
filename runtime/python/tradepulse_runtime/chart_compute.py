@@ -99,7 +99,7 @@ _ALLOWED_EXCEPTIONS = (
 
 _ALLOWED_PARAM_TYPES = frozenset({"int", "float"})
 _ALLOWED_SERIES_KINDS = frozenset({"line", "histogram"})
-_ALLOWED_CAPABILITIES = frozenset({"line", "histogram", "segments", "fillBetween", "marker", "objects"})
+_ALLOWED_CAPABILITIES = frozenset({"line", "histogram", "segments", "fillBetween", "marker", "objects", "barColor"})
 _ALLOWED_MARKER_POSITIONS = frozenset({"aboveBar", "belowBar"})
 _ALLOWED_MARKER_SHAPES = frozenset({"labelUp", "labelDown"})
 _ALLOWED_MARKER_SIZES = frozenset({"tiny", "small", "medium", "large"})
@@ -838,7 +838,8 @@ def _validate_step_result(
     raw: Any,
     series_ids: list[str],
     event_kinds: list[str],
-) -> tuple[Any, list[tuple[str, str | None, str | None]], list[str], list[dict[str, Any]]]:
+    allow_bar_color: bool = False,
+) -> tuple[Any, list[tuple[str, str | None, str | None]], list[str], list[dict[str, Any]], str | None]:
     """Validate one step result; return (state, points, event kinds, objects)."""
     if not isinstance(raw, dict) or set(raw.keys()) != {"state", "ops"}:
         raise ChartError(
@@ -854,6 +855,8 @@ def _validate_step_result(
     points: list[tuple[str, str | None, str | None]] = []
     events: list[str] = []
     objects: list[dict[str, Any]] = []
+    bar_color: str | None = None
+    bar_color_set = False
     seen_layers: set[str] = set()
     for i, op in enumerate(ops):
         if not isinstance(op, dict):
@@ -888,6 +891,22 @@ def _validate_step_result(
             if set(op.keys()) != {"op", "object"}:
                 raise ChartError("object ops must have exactly the fields op/object")
             objects.append(_normalize_object(op["object"], i))
+        elif op_type == "barColor":
+            # 逐 bar 着色（AC-09）：一根最多一次，null 表示恢复默认色
+            if set(op.keys()) != {"op", "color"}:
+                raise ChartError("barColor ops must have exactly the fields op/color")
+            if not allow_bar_color:
+                raise ChartError(
+                    "barColor ops require META.capabilities to include 'barColor'"
+                )
+            if bar_color_set:
+                raise ChartError("duplicate barColor op on one bar")
+            color = op["color"]
+            if color is not None:
+                if not isinstance(color, str) or not _COLOR_RE.match(color):
+                    raise ChartError("barColor color must match #RRGGBB or be null")
+            bar_color = color
+            bar_color_set = True
         else:
             raise ChartError(f"ops[{i}] has unknown op {op_type!r}")
 
@@ -897,7 +916,7 @@ def _validate_step_result(
             f"step must emit exactly one point op per declared series per bar "
             f"(missing: {missing})"
         )
-    return state, points, events, objects
+    return state, points, events, objects, (bar_color if bar_color_set else None)
 
 
 # ---------------------------------------------------------------------------
@@ -971,6 +990,8 @@ def _execute_session(
     series_out: dict[str, list[dict[str, Any]]] = {sid: [] for sid in series_ids}
     events_out: list[dict[str, Any]] = []
     objects_out: dict[str, dict[str, Any]] = {}
+    candle_colors: dict[str, str] = {}
+    allow_bar_color = "barColor" in meta.get("requiredCapabilities", [])
     deleted_objects: set[str] = set()
     marker_by_kind = {e["kind"]: e["marker"] for e in meta["events"]}
     last_open_time: str | None = None
@@ -987,8 +1008,8 @@ def _execute_session(
         }
         try:
             raw = step_fn(ctx, state)
-            state, points, kinds, objects = _validate_step_result(
-                raw, series_ids, event_kinds
+            state, points, kinds, objects, bar_color = _validate_step_result(
+                raw, series_ids, event_kinds, allow_bar_color
             )
             # Every step's state must be a JSON checkpoint (finite numbers,
             # within the size cap) so the host can persist and resume it.
@@ -1000,6 +1021,8 @@ def _execute_session(
 
         open_time = bar["openTime"]
         close_time = bar["closeTime"]
+        if bar_color is not None:
+            candle_colors[open_time] = bar_color
         for layer, value, segment in points:
             series_out[layer].append({"t": open_time, "v": value, "segmentId": segment})
         # Object lifecycle: same id updates in place, "deleted" retracts it. A retracted
@@ -1049,6 +1072,7 @@ def _execute_session(
         "series": series_out,
         "events": events_out,
         "objects": list(objects_out.values()),
+        "candleColors": candle_colors,
     }
 
 

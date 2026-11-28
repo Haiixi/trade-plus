@@ -22,6 +22,8 @@ import '../src/index.css';
 const params = new URLSearchParams(location.search);
 /** SMC 对象图层开关（AC-08）：0 = 不画对象，用于和默认视图对照墨量。 */
 const BENCH_OBJS = (params.get('objs') ?? '1') !== '0';
+/** 逐 bar 着色开关（AC-09）：0 = 不着色。 */
+const BENCH_COLORS = (params.get('colors') ?? '0') === '1';
 const BAR_COUNT = Math.max(50, Number(params.get('bars') ?? '2000'));
 const OBJECT_COUNT = Math.max(0, Number(params.get('objects') ?? '900'));
 const SHAPE = params.get('shape') ?? 'mixed';
@@ -168,6 +170,7 @@ function makeStudy(candles: Candle[], objects: number): ChartStudyInstanceState 
       { id: 'bearFill', a: 'bear', b: 'hl2', gapPolicy: 'intersection', style: { color: '#00B883', opacity: 0.1 } },
     ],
     objects: BENCH_OBJS ? buildBenchObjects(candles) : {},
+    candleColors: BENCH_COLORS ? buildBenchCandleColors(candles) : {},
     events,
   };
 }
@@ -196,6 +199,17 @@ function buildBenchObjects(candles: Candle[]): Record<string, ChartStudyObject> 
   return out;
 }
 
+/** 基准页的逐 bar 着色（AC-09）：按涨跌给一半蜡烛上色，验证着色通道的绘制成本。 */
+function buildBenchCandleColors(candles: Candle[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (let i = 0; i < candles.length; i += 2) {
+    const bar = candles[i];
+    // 与默认涨跌色明显不同，便于像素探针区分「是否真的着色」
+    out[bar.openTime] = Number(bar.close) >= Number(bar.open) ? '#F0B90B' : '#9C27B0';
+  }
+  return out;
+}
+
 function makeState(candles: Candle[], objects: number): ChartStudySessionState {
   return {
     sessionId: 'bench-session',
@@ -217,7 +231,7 @@ type BenchApi = {
   start: () => void;
   stop: () => { frames: number[]; startedAt: number; endedAt: number };
   setLastClose: (close: number) => number;
-  pixels: () => { scanned: number; green: number; red: number; lineRed: number; lineGreen: number; ink: number };
+  pixels: () => { scanned: number; green: number; red: number; lineRed: number; lineGreen: number; gold: number; purple: number; ink: number };
   debug: () => unknown;
 };
 
@@ -290,6 +304,8 @@ function Bench() {
         let red = 0;
         let lineRed = 0;
         let lineGreen = 0;
+        let gold = 0;
+        let purple = 0;
         let ink = 0;
         for (const canvas of Array.from(document.querySelectorAll('canvas'))) {
           const ctx = canvas.getContext('2d');
@@ -309,9 +325,12 @@ function Bench() {
             if (a > 250 && near(r, g, b, 255, 82, 82, 2)) red += 1;
             if (a > 250 && near(r, g, b, 232, 74, 84, 2)) lineRed += 1;
             if (a > 250 && near(r, g, b, 0, 184, 131, 2)) lineGreen += 1;
+            // 逐 bar 着色探针（AC-09）：用与默认涨跌色明显不同的两种颜色计数
+            if (a > 250 && near(r, g, b, 240, 185, 11, 12)) gold += 1;
+            if (a > 250 && near(r, g, b, 156, 39, 176, 12)) purple += 1;
           }
         }
-        return { scanned, green, red, lineRed, lineGreen, ink };
+        return { scanned, green, red, lineRed, lineGreen, gold, purple, ink };
       },
       debug() {
         return {

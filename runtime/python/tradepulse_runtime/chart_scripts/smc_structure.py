@@ -129,7 +129,7 @@ META = {
             "marker": {"position": "belowBar", "shape": "labelUp", "text": "PML", "size": "tiny"},
         },
     ],
-    "capabilities": ["line", "segments", "marker", "objects"],
+    "capabilities": ["line", "segments", "marker", "objects", "barColor"],
 }
 
 
@@ -149,6 +149,7 @@ def init(params):
         "lastLow": None,
         "prevLevels": {},
         "prevBroken": {"day": {"high": False, "low": False}, "week": {"high": False, "low": False}, "month": {"high": False, "low": False}},
+        "lastColorTrend": 0,
     }
 
 
@@ -306,6 +307,7 @@ def step(ctx, state):
             "week": dict(state["prevBroken"]["week"]),
             "month": dict(state["prevBroken"]["month"]),
         },
+        "lastColorTrend": state["lastColorTrend"],
     }
     params = ctx["params"]
     swing_length = int(params.get("swingLength", 5))
@@ -609,6 +611,16 @@ def step(ctx, state):
         if not broken["low"] and close < levels["low"]:
             broken["low"] = True
             ops.append({"op": "event", "kind": "%slBreak" % prefix})
+
+    # 蜡烛着色（AC-09）：逐 bar 给出当前趋势色（无趋势为 null=默认色），
+    # 客户端按时间合并成「每根蜡烛的颜色」；趋势不变也照常发，保证未着色根不会被误染。
+    trend = s["swing"]["trend"]
+    ops.append(
+        {
+            "op": "barColor",
+            "color": "#00B883" if trend > 0 else ("#E84A54" if trend < 0 else None),
+        }
+    )
 
     for ob in list(s["orderBlocks"]):
         top = ob["top"]

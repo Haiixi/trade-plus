@@ -2,6 +2,7 @@ import type { UTCTimestamp } from 'lightweight-charts';
 import type { ChartStudyEvent, ChartStudyObject as ChartStudyObjectState, ChartStudyPoint } from './chartStudiesApi';
 import type { ChartStudySessionState } from './chartStudyState';
 import { eventGroup, sortEvents } from './chartStudyState.ts';
+import { candleColorsSig } from './chartStudySignature.ts';
 
 /**
  * 图表渲染的纯变换：会话数据 → Lightweight Charts 数据。
@@ -252,6 +253,10 @@ export type ChartStudiesView = {
   eventsByTime: Map<number, ChartStudyEvent[]>;
   /** SMC/分析对象（AC-08）：按 anchorSec 升序，band 先画、level 后画。 */
   objects: ChartStudyObjectView[];
+  /** 逐 bar 着色（AC-09）：timeSec → #RRGGBB。 */
+  candleColors: Map<number, string>;
+  /** 着色内容签名：CandleChart 用它判断是否需要重设蜡烛数据。 */
+  candleColorsSig: string;
 };
 
 /**
@@ -282,6 +287,7 @@ export function buildChartStudiesView(
   const markerLists: ChartRenderMarker[][] = [];
   const eventsByTime = new Map<number, ChartStudyEvent[]>();
   const objects: ChartStudyObjectView[] = [];
+  const candleColors = new Map<number, string>();
 
   for (const inst of Object.values(state.studies)) {
     // 每条序列的 timeSec → 值（hidden 序列也保留，供 fill 使用）
@@ -361,6 +367,11 @@ export function buildChartStudiesView(
       else eventsByTime.set(t, [ev]);
     }
 
+    for (const [openTime, color] of Object.entries(inst.candleColors ?? {})) {
+      if (!color) continue;
+      candleColors.set(toSec(openTime), color);
+    }
+
     for (const obj of Object.values(inst.objects ?? {})) {
       if (obj.status === 'deleted' || !obj.price) continue;
       const view = toObjectView(inst.instanceId, obj, toggles);
@@ -375,7 +386,7 @@ export function buildChartStudiesView(
   // band 先画（大面积底色），level 后画（细线压在底色上）；同类按锚点时间升序
   const bandRank = (o: ChartStudyObjectView) => ('top' in o.price ? 0 : 1);
   objects.sort((a, b) => bandRank(a) - bandRank(b) || (a.anchorSec ?? 0) - (b.anchorSec ?? 0));
-  return { series, fills, markers, eventsByTime, objects };
+  return { series, fills, markers, eventsByTime, objects, candleColors, candleColorsSig: candleColorsSig(candleColors) };
 }
 
 /** 对象 → 视图：价格几何必须是有限数，否则丢弃该对象（不让坏数据打断整层绘制）。 */

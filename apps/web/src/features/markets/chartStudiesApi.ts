@@ -14,6 +14,9 @@ export const RENDERER_CAPABILITIES: readonly string[] = [
   'segments',
   'fillBetween',
   'marker',
+  // AC-08/AC-09：对象图层与逐 bar 着色
+  'objects',
+  'barColor',
 ];
 
 export type ChartStudyKind = 'indicator' | 'strategy';
@@ -176,6 +179,8 @@ export type ChartStudySnapshotStudy = {
   series: (ChartStudySeriesDecl & { points: ChartStudyPoint[] })[];
   fills: ChartStudyFillDecl[];
   objects?: ChartStudyObject[];
+  /** 逐 bar 着色（AC-09）：openTime → #RRGGBB。 */
+  candleColors?: Record<string, string>;
   events: ChartStudyEvent[];
 };
 
@@ -368,6 +373,8 @@ export type ChartHistoryStudy = {
   instanceId: string;
   points: Record<string, ChartStudyPoint[]>;
   objects?: ChartStudyObject[];
+  /** 逐 bar 着色（AC-09）：openTime → #RRGGBB。 */
+  candleColors?: Record<string, string>;
   events: ChartStudyEvent[];
 };
 

@@ -39,6 +39,8 @@ export type ChartStudyInstanceState = {
   events: Record<string, ChartStudyEvent>;
   /** 键为对象 id：同 id 在历史页/快照里出现即整体替换（生命周期状态以最新为准）。 */
   objects: Record<string, ChartStudyObject>;
+  /** 逐 bar 着色（AC-09）：openTime → #RRGGBB。 */
+  candleColors: Record<string, string>;
 };
 
 export type ChartStudySessionState = {
@@ -100,6 +102,7 @@ export function applySnapshot(
       fills: st.fills ?? [],
       events,
       objects,
+      candleColors: { ...(st.candleColors ?? {}) },
     };
   }
   return {
@@ -221,6 +224,7 @@ function emptyInstance(instanceId: string): ChartStudyInstanceState {
     fills: [],
     events: {},
     objects: {},
+    candleColors: {},
   };
 }
 
