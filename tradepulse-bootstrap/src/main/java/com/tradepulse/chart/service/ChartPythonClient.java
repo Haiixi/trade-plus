@@ -72,6 +72,22 @@ public class ChartPythonClient {
         }
     }
 
+    /**
+     * 同一次收盘通知会把同一份计算扇出到多个会话（AC-11）。请求内容完全一样时
+     * （源码、参数、起始状态、窗口内每根 bar 的值都进了 key）直接复用最近几秒的结果，
+     * 避免「10 个会话各算一遍」。只缓存成功结果，且命中时深拷贝 state，杜绝跨会话共享可变状态。
+     */
+    private final Map<String, CachedCompute> computeCache = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, CachedCompute> eldest) {
+            return size() > 32;
+        }
+    };
+
+    private record CachedCompute(ComputeOutcome.Success outcome, long atMillis) {}
+
+    private static final long COMPUTE_CACHE_TTL_MILLIS = 5000;
+
     public ComputeOutcome compute(ComputeRequest request) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("mode", "compute");
@@ -81,6 +97,11 @@ public class ChartPythonClient {
         payload.put("consumedCount", request.consumedCount());
         payload.put("stepFrom", request.stepFrom());
         payload.put("bars", request.bars());
+        String cacheKey = cacheKey(payload);
+        ComputeOutcome cached = takeCached(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
         RunResult result = run(payload);
         if (result.error() != null) {
             return result.upstream()
@@ -89,7 +110,7 @@ public class ChartPythonClient {
         }
         try {
             JsonNode node = jsonMapper.readTree(result.stdout());
-            return ComputeOutcome.ok(
+            ComputeOutcome.Success success = (ComputeOutcome.Success) ComputeOutcome.ok(
                     node.get("state"),
                     node.path("consumedCount").asInt(0),
                     node.path("lastOpenTime").asString(null),
@@ -97,8 +118,68 @@ public class ChartPythonClient {
                     parseEvents(node.get("events")),
                     parseObjects(node.get("objects")),
                     parseCandleColors(node.get("candleColors")));
+            putCached(cacheKey, success);
+            return success;
         } catch (Exception ex) {
             return ComputeOutcome.unavailable("chart worker produced invalid output: " + ex.getMessage());
+        }
+    }
+
+    private String cacheKey(Map<String, Object> payload) {
+        try {
+            return sha256Hex(jsonMapper.writeValueAsString(payload));
+        } catch (Exception ex) {
+            return null; // 序列化失败就不缓存
+        }
+    }
+
+    private ComputeOutcome takeCached(String cacheKey) {
+        if (cacheKey == null) {
+            return null;
+        }
+        long now = System.currentTimeMillis();
+        synchronized (computeCache) {
+            CachedCompute cached = computeCache.get(cacheKey);
+            if (cached == null) {
+                return null;
+            }
+            if (now - cached.atMillis() > COMPUTE_CACHE_TTL_MILLIS) {
+                computeCache.remove(cacheKey);
+                return null;
+            }
+            ComputeOutcome.Success outcome = cached.outcome();
+            // 命中也要给调用方一份独立 state：会话会把它当检查点长期持有
+            return ComputeOutcome.ok(
+                    outcome.state() == null ? null : outcome.state().deepCopy(),
+                    outcome.consumedCount(),
+                    outcome.lastOpenTime(),
+                    outcome.series(),
+                    outcome.events(),
+                    outcome.objects(),
+                    outcome.candleColors());
+        }
+    }
+
+    private void putCached(String cacheKey, ComputeOutcome.Success outcome) {
+        if (cacheKey == null) {
+            return;
+        }
+        synchronized (computeCache) {
+            computeCache.put(cacheKey, new CachedCompute(outcome, System.currentTimeMillis()));
+        }
+    }
+
+    private static String sha256Hex(String text) {
+        try {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(hash.length * 2);
+            for (byte b : hash) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (Exception ex) {
+            return null;
         }
     }
 

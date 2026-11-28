@@ -76,17 +76,96 @@ public class IndicatorRuntimeClient {
     /**
      * @return 计算出的点列表；失败时 error 非空、points 为 null（区别于合法的空列表）。
      */
+    /**
+     * 同一次收盘通知会把同一条 v1 指标的计算扇出到多个会话（AC-11）。
+     * 源码、参数、序列键与窗口内每根 bar 的值完全一致时，复用最近几秒的结果：
+     * 只缓存成功结果，键里带全部输入，因此数据修订（值变化）一定 miss。
+     */
+    private final Map<String, CachedCompute> computeCache =
+            new java.util.LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, CachedCompute> eldest) {
+                    return size() > 32;
+                }
+            };
+
+    private record CachedCompute(ComputeOutcome outcome, long atMillis) {}
+
+    private static final long COMPUTE_CACHE_TTL_MILLIS = 5000;
+
     public ComputeOutcome compute(
             String sourceText,
             List<Map<String, String>> bars,
             Map<String, Object> params,
             List<String> seriesKeys,
             Integer limit) {
-        Optional<ComputeOutcome> http = tryHttpCompute(sourceText, bars, params, seriesKeys, limit);
-        if (http.isPresent()) {
-            return http.get();
+        String cacheKey = computeCacheKey(sourceText, bars, params, seriesKeys, limit);
+        ComputeOutcome cached = takeCached(cacheKey);
+        if (cached != null) {
+            return cached;
         }
-        return processCompute(sourceText, bars, params, seriesKeys, limit);
+        Optional<ComputeOutcome> http = tryHttpCompute(sourceText, bars, params, seriesKeys, limit);
+        ComputeOutcome outcome = http.isPresent()
+                ? http.get()
+                : processCompute(sourceText, bars, params, seriesKeys, limit);
+        // 只在有结果时缓存（错误不缓存，避免把一次上游抖动放大成 5 秒）
+        if (outcome.error() == null && outcome.points() != null) {
+            putCached(cacheKey, outcome);
+        }
+        return outcome;
+    }
+
+    private String computeCacheKey(
+            String sourceText,
+            List<Map<String, String>> bars,
+            Map<String, Object> params,
+            List<String> seriesKeys,
+            Integer limit) {
+        try {
+            Map<String, Object> payload = new java.util.LinkedHashMap<>();
+            payload.put("sourceText", sourceText);
+            payload.put("bars", bars);
+            payload.put("params", params);
+            payload.put("seriesKeys", seriesKeys);
+            payload.put("limit", limit);
+            byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(jsonMapper.writeValueAsString(payload)
+                            .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(hash.length * 2);
+            for (byte b : hash) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private ComputeOutcome takeCached(String cacheKey) {
+        if (cacheKey == null) {
+            return null;
+        }
+        long now = System.currentTimeMillis();
+        synchronized (computeCache) {
+            CachedCompute cached = computeCache.get(cacheKey);
+            if (cached == null) {
+                return null;
+            }
+            if (now - cached.atMillis() > COMPUTE_CACHE_TTL_MILLIS) {
+                computeCache.remove(cacheKey);
+                return null;
+            }
+            return cached.outcome();
+        }
+    }
+
+    private void putCached(String cacheKey, ComputeOutcome outcome) {
+        if (cacheKey == null) {
+            return;
+        }
+        synchronized (computeCache) {
+            computeCache.put(cacheKey, new CachedCompute(outcome, System.currentTimeMillis()));
+        }
     }
 
     // ------------------------------------------------------------------

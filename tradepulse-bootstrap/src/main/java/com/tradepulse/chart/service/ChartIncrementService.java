@@ -91,9 +91,12 @@ public class ChartIncrementService {
         // 同一根 bar 的收盘通知要扇出到所有匹配会话：逐会话折叠彼此独立（各自持会话锁），
         // 并行处理才能把「最后一个会话收到 patch」的尾时延压下来（AC-11）；
         // 任一失败仍然让整体 future 异常完成，语义与串行版一致。
+        // 同一次通知里所有会话共用一次「最新 K 线」有界读：10 个会话不再各查一遍库。
+        java.util.concurrent.ConcurrentHashMap<String, List<ChartBar>> freshCache =
+                new java.util.concurrent.ConcurrentHashMap<>();
         List<CompletableFuture<Void>> tasks = new ArrayList<>(targets.size());
         for (ChartSession session : targets) {
-            tasks.add(CompletableFuture.runAsync(() -> processSession(session), workers).handle((ignored, failure) -> {
+            tasks.add(CompletableFuture.runAsync(() -> processSession(session, freshCache), workers).handle((ignored, failure) -> {
                 if (failure != null) {
                     log.warn("chart increment failed for session {}: {}",
                             session.sessionId(), failure.getMessage(), failure);
@@ -108,6 +111,11 @@ public class ChartIncrementService {
     // 单会话处理（持有会话锁）
 
     private void processSession(ChartSession session) {
+        processSession(session, new java.util.concurrent.ConcurrentHashMap<>());
+    }
+
+    private void processSession(
+            ChartSession session, java.util.concurrent.ConcurrentHashMap<String, List<ChartBar>> freshCache) {
         synchronized (session.lock()) {
             if (session.historical()) {
                 return;
