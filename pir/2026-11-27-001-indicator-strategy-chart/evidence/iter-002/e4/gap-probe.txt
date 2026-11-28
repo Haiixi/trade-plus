@@ -1,0 +1,66 @@
+E4 受控缺口与单点逐列像素数（真实产品主图，真实 Chrome，两遍运行；final-run-v2）
+
+== run-1 全文 ==
+gap probe (controlled + real strategy), product UI, real Chrome
+
+== controlled probe: instrument C, 20 bars, indicator compiled via POST /chart-studies/compile (kind=indicator) ==
+artifactId=e8b7bee8-9e15-457a-a57a-6481abd61be7
+mapping: {"b0":52.16,"s":51.895,"corr":0.9924,"validated":true,"firstVisibleBar":0,"lastVisibleBar":19} spacing≈51.89px
+total opaque ink: probe(#FF00FF)=207px dots(#00FFFF)=69px
+
+per-bar expected/observed (slot = candle run center ± floor(spacing/2)):
+probe  want pattern: bars 13,14,18,19 >0; bars 0..12,15,16,17 =0   ([10,10,null,null,null,10,10] on bars 13..19)
+dots   want pattern: bars 13,15,17 >0; others =0                   ([10,null,10,null,10] on bars 13..17)
+bar  0 cx=  52 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  1 cx= 104 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  2 cx= 156 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  3 cx= 208 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  4 cx= 260 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  5 cx= 312 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  6 cx= 364 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  7 cx= 415 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  8 cx= 467 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  9 cx= 519 probe want==0 got=0 | dots want==0 got=0 | OK
+bar 10 cx= 571 probe want==0 got=0 | dots want==0 got=0 | OK
+bar 11 cx= 623 probe want==0 got=0 | dots want==0 got=0 | OK
+bar 12 cx= 675 probe want==0 got=0 | dots want==0 got=0 | OK
+bar 13 cx= 727 probe want=>0 got=56 | dots want=>0 got=23 | OK
+bar 14 cx= 779 probe want=>0 got=42 | dots want==0 got=0 | OK
+bar 15 cx= 831 probe want==0 got=0 | dots want=>0 got=23 | OK
+bar 16 cx= 882 probe want==0 got=0 | dots want==0 got=0 | OK
+bar 17 cx= 934 probe want==0 got=0 | dots want=>0 got=23 | OK
+bar 18 cx= 986 probe want=>0 got=46 | dots want==0 got=0 | OK
+bar 19 cx=1038 probe want=>0 got=59 | dots want==0 got=0 | OK
+
+inter-slot gap region (strictly between bar 14 and bar 18 slots, x 804..961): probe px=0 (expect 0; pre-fix bug drew a bridging line here)
+
+== 量程载体跟随图层显隐 ==
+蜡烛着色垂直跨度 / 画布高度（量程被 10.0 拉伸时小，收回蜡烛自身量程时大）：
+
+== real strategy (instrument A, session bars 0..419, left-clamped full view) ==
+NOTE: the backend publishes strategy points only for compute indices >= warmup (120);
+bars 1..8 (bear null between the bar-0 0.0 point and bar 9) are never published, so the
+bar-0/9 gap is verified via the controlled probe above; below are the live session gaps.
+
+null gaps between published segments (up to 2 widest per series): expect 0 px inside, ink on both flanks
+{"series":"bull","gapBars":[366,393],"inner":{"from":881,"to":972},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bull","gapBars":[316,340],"inner":{"from":703,"to":783},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bull","gapBars":[218,240],"inner":{"from":353,"to":427},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bull","gapBars":[265,287],"inner":{"from":521,"to":594},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bull","gapBars":[169,190],"inner":{"from":179,"to":248},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[288,315],"inner":{"from":603,"to":694},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[191,217],"inner":{"from":257,"to":345},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[341,365],"inner":{"from":792,"to":873},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[145,168],"inner":{"from":93,"to":170},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[241,264],"inner":{"from":435,"to":512},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[394,417],"inner":{"from":981,"to":1058},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+
+== run-2 与 run-1 的差异 ==
+（两遍文本一致；仅每次运行的 artifact UUID 不同）
+
+== 真实策略第 0–9 根的说明 ==
+后端仅发布计算下标 >= warmup(120) 的策略点：bars 1..8（bear 线在 bar 0 为 0.0、
+bars 1..8 为空、bar 9 起有值）从未发布到图表，因此该缺口无法在真实会话上逐像素
+复验；其等价性质（发布段之间的空值缺口无跨段连线、段首尾有墨迹）已在 instrument A
+的 11 个真实空值缺口上逐像素验证（见上方 real strategy 部分），精确的
+[10,10,null,null,null,10,10] 图案与孤立单点在 instrument C 上验证（见上方 controlled probe）。

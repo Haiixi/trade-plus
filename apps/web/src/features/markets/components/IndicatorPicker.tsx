@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { MainIndicatorKind, SubIndicatorKind } from '../types';
 
-function PickerShell({
+/** 下拉选择器外壳（主图/副图/信号策略共用）。 */
+export function PickerShell({
   label,
   summary,
   children,

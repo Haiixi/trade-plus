@@ -1,0 +1,1 @@
+{"channel": "positive-control", "envKeysPresent": {"PG_DSN": true, "SPRING_DATASOURCE_PASSWORD": true, "PGPASSWORD": true, "TRADEPULSE_LIVE_TRADING": true, "TRADEPULSE_REVIEW_CANARY": true}}

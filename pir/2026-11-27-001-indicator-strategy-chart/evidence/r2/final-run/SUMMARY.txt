@@ -1,0 +1,75 @@
+environment: chrome=Chrome/158.0.8127.37 headless=True viewport={'width': 1440, 'height': 900, 'deviceScaleFactor': 1} node=v22.20.0 base=http://127.0.0.1:5173 api=http://127.0.0.1:8080
+instrumentA=BINANCE:SPOT:E2EAE7614190 instrumentB=BINANCE:SPOT:E2EBE7614190
+startedAt=2026-11-28T01:00:14.237Z finishedAt=2026-11-28T01:01:39.615Z
+pageExceptions=0 consoleErrors=0
+
+steps: S0-node-seeding=OK, S1-login-and-open-A=OK, S2-import-strategy-and-indicator=OK, S3-mount-assertions=OK, S4-zoom-pan-right-edge=OK, S5-live-increment=OK, S6-offline-reconnect=OK, S7-reversal-toggle=OK, S8-param-factor-4=OK, S9-period-switch-1h=OK, S10-instrument-switch-B=OK, S11-remove-studies=OK, S12-console-health=OK
+assertions: 115 total, 115 passed, 0 failed
+
+HTTP /api/v1/chart-studies calls:
+  GET    /api/v1/chart-studies/artifacts                                             200
+  GET    /api/v1/chart-studies/artifacts                                             200
+  POST   /api/v1/chart-studies/compile                                               201
+  GET    /api/v1/chart-studies/artifacts                                             200
+  POST   /api/v1/chart-studies/sessions                                              201
+  DELETE /api/v1/chart-studies/sessions/d344b7e4-7231-4bb8-8c0d-216883e1372d         204
+  POST   /api/v1/chart-studies/sessions                                              201
+  DELETE /api/v1/chart-studies/sessions/eb150a71-7e51-4262-a730-32a3e78d142c         204
+  POST   /api/v1/chart-studies/sessions                                              201
+  DELETE /api/v1/chart-studies/sessions/3b55279a-87de-412c-91d2-7af6fa5cd3b2         204
+  POST   /api/v1/chart-studies/sessions                                              201
+  DELETE /api/v1/chart-studies/sessions/bae17500-8338-4b32-96f1-94521ce6118d         204
+  POST   /api/v1/chart-studies/sessions                                              201
+  DELETE /api/v1/chart-studies/sessions/a5f2826a-e46d-49b1-980a-80821176297e         204
+  POST   /api/v1/chart-studies/sessions                                              201
+  DELETE /api/v1/chart-studies/sessions/2f29a804-920f-4671-8fe1-167096df297b         204
+  POST   /api/v1/chart-studies/sessions                                              201
+  DELETE /api/v1/chart-studies/sessions/8917bf45-5591-4007-a1b9-e47343bb141b         204
+  GET    /api/v1/chart-studies/artifacts                                             200
+  GET    /api/v1/chart-studies/artifacts                                             200
+  POST   /api/v1/chart-studies/sessions                                              201
+  DELETE /api/v1/chart-studies/sessions/8511b4f7-5fe4-437e-b758-51fe970bcf36         204
+  POST   /api/v1/chart-studies/sessions                                              201
+  DELETE /api/v1/chart-studies/sessions/1fa40d80-8205-4aae-8dea-8076f5ac1386         204
+  POST   /api/v1/chart-studies/sessions                                              201
+  DELETE /api/v1/chart-studies/sessions/f23ac2c3-9908-4964-b304-0aee125801af         204
+  POST   /api/v1/chart-studies/sessions                                              201
+  DELETE /api/v1/chart-studies/sessions/f592bc2f-0d27-4781-b86a-031360ffb032         204
+
+WS chart frames (direction type revision):
+  chart.subscribe    sent        rev=None base=None afterRevision=1
+  chart.subscribed   recv        rev=None base=None afterRevision=1 headRevision=1
+  chart.unsubscribe  sent        rev=None base=None
+  chart.unsubscribed recv        rev=None base=None
+  chart.subscribe    sent        rev=None base=None afterRevision=1
+  chart.subscribed   recv        rev=None base=None afterRevision=1 headRevision=1
+  chart.patch        recv        rev=2 base=1 ops={"candle.delete": 26, "series.point.delete": 16, "candle.upsert": 26, "series.point.upsert": 104, "event.upsert": 2}
+  chart.subscribe    sent        rev=None base=None afterRevision=2
+  chart.subscribed   recv        rev=None base=None afterRevision=2 headRevision=2
+  chart.unsubscribe  sent        rev=None base=None
+  chart.unsubscribed recv        rev=None base=None
+  chart.subscribe    sent        rev=None base=None afterRevision=1
+  chart.subscribed   recv        rev=None base=None afterRevision=1 headRevision=1
+  chart.subscribe    sent        rev=None base=None afterRevision=1
+  chart.subscribed   recv        rev=None base=None afterRevision=1 headRevision=1
+  chart.subscribe    sent        rev=None base=None afterRevision=1
+  chart.subscribed   recv        rev=None base=None afterRevision=1 headRevision=1
+  chart.subscribe    sent        rev=None base=None afterRevision=1
+  chart.subscribed   recv        rev=None base=None afterRevision=1 headRevision=1
+  chart.unsubscribe  sent        rev=None base=None
+  chart.unsubscribed recv        rev=None base=None
+  chart.subscribe    sent        rev=None base=None afterRevision=1
+  chart.subscribed   recv        rev=None base=None afterRevision=1 headRevision=1
+  chart.subscribe    sent        rev=None base=None afterRevision=1
+  chart.subscribed   recv        rev=None base=None afterRevision=1 headRevision=1
+  chart.unsubscribe  sent        rev=None base=None
+  chart.unsubscribed recv        rev=None base=None
+
+pixelCounts:
+  mount: {"bullLine": 2089, "bearLine": 2167, "markerGreen": 1484, "markerRed": 1497, "sma": 405, "fillBull": 25912, "fillBear": 25671, "__canvases": 7, "__scannedPx": 810536, "__dump": [{"w": 1070, "h": 332, "top": [{"rgb": [0, 180, 135], "a": 17, "n": 25658}, {"rgb": [232, 70, 81], "a": 22, "n": 25259}, {"
+  zoom: {"est": {"bars": 80, "coverage": 0.126}, "estAfterDrag": {"bars": 82, "coverage": 0.128}, "profile": {"transitions": 220, "bullCols": 550, "bearCols": 251}, "wheelTicks": 0}
+  toggle: {"before": {"bullLine": 1917, "bearLine": 2006, "markerGreen": 1650, "markerRed": 1557, "sma": 361, "fillBull": 17374, "fillBear": 19777, "__canvases": 7, "__scannedPx": 810536, "__dump": [{"w": 1070, "h": 332, "top": [{"rgb": [0, 185, 133], "a": 44, "n": 19554}, {"rgb": [232, 70, 81], "a": 22, "n":
+  param: {"bullLine": 2001, "bearLine": 1969, "markerGreen": 1625, "markerRed": 1569, "sma": 422, "fillBull": 11639, "fillBear": 12971, "__canvases": 7, "__scannedPx": 810536, "__dump": [{"w": 1070, "h": 332, "top": [{"rgb": [0, 185, 132], "a": 29, "n": 12815}, {"rgb": [217, 200, 184], "a": 115, "n": 11553},
+  instrumentB: {"bullLine": 1942, "bearLine": 1993, "markerGreen": 1474, "markerRed": 1403, "sma": 386, "fillBull": 23156, "fillBear": 25669, "__canvases": 7, "__scannedPx": 810536, "__dump": [{"w": 1070, "h": 332, "top": [{"rgb": [0, 182, 130], "a": 49, "n": 25651}, {"rgb": [238, 68, 85], "a": 15, "n": 22454}, {"
+  remove: {"bullLine": 0, "bearLine": 0, "markerGreen": 0, "markerRed": 0, "sma": 494, "fillBull": 0, "fillBear": 0, "__canvases": 7, "__scannedPx": 810536, "__dump": [{"w": 1070, "h": 332, "top": [{"rgb": [217, 200, 184], "a": 115, "n": 10630}, {"rgb": [77, 143, 90], "a": 255, "n": 4564}, {"rgb": [184, 76, 7
+  clean: {"bullLine": 0, "bearLine": 0, "markerGreen": 0, "markerRed": 0, "sma": 0, "fillBull": 2, "fillBear": 0, "__canvases": 7, "__scannedPx": 810536, "__dump": [{"w": 1070, "h": 332, "top": [{"rgb": [217, 200, 184], "a": 115, "n": 10661}, {"rgb": [77, 143, 90], "a": 255, "n": 4659}, {"rgb": [184, 76, 76]

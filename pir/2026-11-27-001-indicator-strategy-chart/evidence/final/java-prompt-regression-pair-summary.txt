@@ -1,0 +1,2 @@
+com.tradepulse.indicator.CustomIndicatorApiTest.txt:Tests run: 14, Failures: 0, Errors: 0, Skipped: 0,   indicator.CustomIndicatorApiTest
+com.tradepulse.strategy.StrategyApiTest.txt:Tests run: 18, Failures: 0, Errors: 0, Skipped: 0,   strategy.StrategyApiTest

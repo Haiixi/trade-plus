@@ -1,0 +1,475 @@
+package com.tradepulse.chart.service;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import com.tradepulse.config.PythonWorkerEnvironments;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Java → Python 图表计算通道（schemaVersion=2）：每请求拉起一个
+ * {@code python3 -X utf8 -m tradepulse_runtime.chart_compute} worker，stdin 传一个
+ * JSON 请求，stdout 收一个 JSON 行。与 v1 {@code IndicatorRuntimeClient} 的两级通道
+ * 不同——图表 worker 只有子进程通道（无 FastAPI 端点）；环境白名单与 v1 既有指标
+ * worker 共用单一来源 {@link PythonWorkerEnvironments}，数据库口令与交易命名空间
+ * 变量（PG*、TRADEPULSE_*）一律不下发（worker 永远看不到交易/数据库配置）。
+ */
+@Component
+public class ChartPythonClient {
+
+    /** worker 环境白名单：单一来源在 {@link PythonWorkerEnvironments}，此处仅保留引用。 */
+    private static final Set<String> ENV_ALLOWLIST_UPPER = PythonWorkerEnvironments.ENV_ALLOWLIST_UPPER;
+
+    private static final int MAX_STDOUT_BYTES = 32 * 1024 * 1024;
+    private static final String DEFAULT_INTERPRETER = "python3";
+
+    private final JsonMapper jsonMapper;
+    private final int workerTimeoutSeconds;
+
+    public ChartPythonClient(
+            JsonMapper jsonMapper,
+            @Value("${tradepulse.chart-studies.worker-timeout-seconds:30}") int workerTimeoutSeconds) {
+        this.jsonMapper = jsonMapper;
+        this.workerTimeoutSeconds = workerTimeoutSeconds;
+    }
+
+    // ------------------------------------------------------------------
+    // Public API
+
+    public ValidateOutcome validate(String sourceText) {
+        RunResult result = run(Map.of("mode", "validate", "sourceText", sourceText));
+        if (result.error() != null) {
+            return result.upstream()
+                    ? ValidateOutcome.unavailable(result.error())
+                    : ValidateOutcome.failed(result.error());
+        }
+        try {
+            JsonNode node = jsonMapper.readTree(result.stdout());
+            if (!"OK".equalsIgnoreCase(node.path("status").asString(""))) {
+                String error = node.path("error").asString(null);
+                return ValidateOutcome.failed(
+                        error == null || error.isBlank() ? "chart study validation failed" : error);
+            }
+            return ValidateOutcome.ok(node.get("meta"));
+        } catch (Exception ex) {
+            return ValidateOutcome.unavailable("chart worker produced invalid output: " + ex.getMessage());
+        }
+    }
+
+    public ComputeOutcome compute(ComputeRequest request) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("mode", "compute");
+        payload.put("sourceText", request.sourceText());
+        payload.put("params", request.params());
+        payload.put("startState", request.startState());
+        payload.put("consumedCount", request.consumedCount());
+        payload.put("stepFrom", request.stepFrom());
+        payload.put("bars", request.bars());
+        RunResult result = run(payload);
+        if (result.error() != null) {
+            return result.upstream()
+                    ? ComputeOutcome.unavailable(result.error())
+                    : ComputeOutcome.userError(result.error());
+        }
+        try {
+            JsonNode node = jsonMapper.readTree(result.stdout());
+            return ComputeOutcome.ok(
+                    node.get("state"),
+                    node.path("consumedCount").asInt(0),
+                    node.path("lastOpenTime").asString(null),
+                    parseSeries(node.get("series")),
+                    parseEvents(node.get("events")));
+        } catch (Exception ex) {
+            return ComputeOutcome.unavailable("chart worker produced invalid output: " + ex.getMessage());
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Worker environment（包内可见，供单测断言白名单）
+
+    Map<String, String> workerEnvironment() {
+        return workerEnvironment(System.getenv());
+    }
+
+    Map<String, String> workerEnvironment(Map<String, String> baseEnv) {
+        return PythonWorkerEnvironments.workerEnvironment(baseEnv);
+    }
+
+    // ------------------------------------------------------------------
+    // Subprocess plumbing
+
+    private record RunResult(String stdout, String error, boolean upstream) {
+        static RunResult ok(String stdout) {
+            return new RunResult(stdout, null, false);
+        }
+
+        static RunResult userError(String error) {
+            return new RunResult(null, error, false);
+        }
+
+        static RunResult upstream(String error) {
+            return new RunResult(null, error, true);
+        }
+    }
+
+    private RunResult run(Map<String, Object> payload) {
+        ProcessBuilder pb =
+                new ProcessBuilder(interpreter(), "-X", "utf8", "-m", "tradepulse_runtime.chart_compute");
+        pb.redirectErrorStream(false);
+        Map<String, String> env = pb.environment();
+        env.clear();
+        env.putAll(workerEnvironment());
+        Process process;
+        try {
+            process = pb.start();
+        } catch (IOException ex) {
+            return RunResult.upstream("chart worker failed to start: " + ex.getMessage());
+        }
+        String stdout;
+        String stderr;
+        try {
+            try (OutputStream stdin = process.getOutputStream()) {
+                stdin.write(jsonMapper.writeValueAsBytes(payload));
+            }
+            // 并发排干 stdout/stderr 再 waitFor：输出超过管道缓冲（~64KB）时子进程会阻塞在
+            // write 上，先 waitFor 会死锁到超时（对齐 IndicatorRuntimeClient.runProcess 的做法）。
+            CompletableFuture<String> stdoutFuture =
+                    CompletableFuture.supplyAsync(() -> readFullyQuietly(process.getInputStream()));
+            CompletableFuture<String> stderrFuture =
+                    CompletableFuture.supplyAsync(() -> readFullyQuietly(process.getErrorStream()));
+            boolean finished = process.waitFor(workerTimeoutSeconds, TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                process.waitFor(10, TimeUnit.SECONDS);
+                return RunResult.upstream("chart study worker timed out after " + workerTimeoutSeconds + "s");
+            }
+            stdout = stdoutFuture.get(60, TimeUnit.SECONDS);
+            stderr = stderrFuture.get(60, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            process.destroyForcibly();
+            return RunResult.upstream("chart worker interrupted");
+        } catch (IOException | ExecutionException | TimeoutException ex) {
+            process.destroyForcibly();
+            return RunResult.upstream("chart worker failed: " + ex.getMessage());
+        }
+        if (stdout.getBytes(StandardCharsets.UTF_8).length > MAX_STDOUT_BYTES) {
+            return RunResult.upstream("chart worker output exceeds the 32MB cap");
+        }
+        int exit = process.exitValue();
+        if (exit == 0) {
+            return RunResult.ok(stdout);
+        }
+        // exit 1 = 用户/校验错误（stderr JSON {"message":...}）；exit 2 = 宿主坏载荷；
+        // 其余（崩溃/信号/非 JSON stderr）一律按不可用处理，绝不透出 traceback。
+        if (exit == 1) {
+            String message = extractStderrMessage(stderr);
+            return RunResult.userError(message != null ? message : "chart worker failed (exit 1)");
+        }
+        String detail = extractStderrMessage(stderr);
+        return RunResult.upstream(
+                detail != null
+                        ? "chart worker rejected the request: " + detail
+                        : "chart worker failed: WorkerExit(" + exit + ")");
+    }
+
+    private static String interpreter() {
+        String env = System.getenv("TRADEPULSE_PYTHON_BIN");
+        return env == null || env.isBlank() ? DEFAULT_INTERPRETER : env.trim();
+    }
+
+    /** stderr 上的 {"message": "..."}；非 JSON 返回 null（不透出原始 stderr）。 */
+    private String extractStderrMessage(String stderr) {
+        if (stderr == null || stderr.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode node = jsonMapper.readTree(stderr);
+            JsonNode message = node.get("message");
+            if (message != null && !message.isNull()) {
+                return message.asString();
+            }
+        } catch (Exception ignored) {
+            return null;
+        }
+        return null;
+    }
+
+    private static String readFullyQuietly(InputStream in) {
+        try {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            return "";
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Response parsing
+
+    private Map<String, List<Point>> parseSeries(JsonNode seriesNode) {
+        Map<String, List<Point>> series = new LinkedHashMap<>();
+        if (seriesNode != null && seriesNode.isObject()) {
+            for (Map.Entry<String, JsonNode> entry : seriesNode.properties()) {
+                List<Point> points = new ArrayList<>();
+                JsonNode array = entry.getValue();
+                if (array != null && array.isArray()) {
+                    for (JsonNode item : array) {
+                        points.add(new Point(
+                                item.path("t").asString(""),
+                                asNullableString(item.get("v")),
+                                asNullableString(item.get("segmentId"))));
+                    }
+                }
+                series.put(entry.getKey(), points);
+            }
+        }
+        return series;
+    }
+
+    private List<Event> parseEvents(JsonNode eventsNode) {
+        List<Event> events = new ArrayList<>();
+        if (eventsNode != null && eventsNode.isArray()) {
+            for (JsonNode item : eventsNode) {
+                events.add(new Event(
+                        item.path("id").asString(""),
+                        item.path("kind").asString(""),
+                        item.path("order").asInt(0),
+                        item.path("anchorTime").asString(""),
+                        item.path("observedAt").asString(""),
+                        item.path("confirmedAt").asString(""),
+                        item.path("state").asString("confirmed"),
+                        asObjectMap(item.get("marker"))));
+            }
+        }
+        return events;
+    }
+
+    private static String asNullableString(JsonNode node) {
+        return node == null || node.isNull() ? null : node.asString();
+    }
+
+    /** 保持自然 JSON 类型（bool/int/float/string；null → null），文档顺序稳定。 */
+    private static Map<String, Object> asObjectMap(JsonNode node) {
+        if (node == null || node.isNull() || !node.isObject()) {
+            return null;
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (Map.Entry<String, JsonNode> entry : node.properties()) {
+            JsonNode value = entry.getValue();
+            Object converted;
+            if (value == null || value.isNull()) {
+                converted = null;
+            } else if (value.isBoolean()) {
+                converted = value.asBoolean();
+            } else if (value.isNumber()) {
+                converted = value.canConvertToLong() ? (Object) value.asLong() : (Object) value.asDouble();
+            } else {
+                converted = value.asString();
+            }
+            out.put(entry.getKey(), converted);
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------
+    // Types
+
+    /** validate 结果：ok 带可入库的 META；failed 为用户错误；unavailable 为基础设施故障。 */
+    public sealed interface ValidateOutcome {
+        JsonNode meta();
+
+        String message();
+
+        default boolean isOk() {
+            return this instanceof Ok;
+        }
+
+        default boolean isFailed() {
+            return this instanceof Failed;
+        }
+
+        default boolean isUnavailable() {
+            return this instanceof Unavailable;
+        }
+
+        record Ok(JsonNode meta) implements ValidateOutcome {
+            @Override
+            public String message() {
+                return null;
+            }
+        }
+
+        record Failed(String message) implements ValidateOutcome {
+            @Override
+            public JsonNode meta() {
+                return null;
+            }
+        }
+
+        record Unavailable(String message) implements ValidateOutcome {
+            @Override
+            public JsonNode meta() {
+                return null;
+            }
+        }
+
+        static Ok ok(JsonNode meta) {
+            return new Ok(meta);
+        }
+
+        static Failed failed(String message) {
+            return new Failed(message);
+        }
+
+        static Unavailable unavailable(String message) {
+            return new Unavailable(message);
+        }
+    }
+
+    public record ComputeRequest(
+            String sourceText,
+            Map<String, Object> params,
+            JsonNode startState,
+            int consumedCount,
+            int stepFrom,
+            List<Map<String, String>> bars) {}
+
+    /** 图表序列点：v/segmentId 透传 Python 产生的字符串（或 null），宿主不做任何数值再格式化。 */
+    public record Point(String t, String v, String segmentId) {}
+
+    public record Event(
+            String id,
+            String kind,
+            int order,
+            String anchorTime,
+            String observedAt,
+            String confirmedAt,
+            String state,
+            Map<String, Object> marker) {}
+
+    /** compute 结果：ok 带状态检查点与覆盖全部步进 bar 的序列/事件；错误区分用户错误与不可用。 */
+    public sealed interface ComputeOutcome {
+        JsonNode state();
+
+        Integer consumedCount();
+
+        String lastOpenTime();
+
+        Map<String, List<Point>> series();
+
+        List<Event> events();
+
+        String message();
+
+        default boolean isOk() {
+            return this instanceof Success;
+        }
+
+        default boolean isUserError() {
+            return this instanceof UserError;
+        }
+
+        default boolean isUnavailable() {
+            return this instanceof Unavailable;
+        }
+
+        record Success(
+                JsonNode state,
+                Integer consumedCount,
+                String lastOpenTime,
+                Map<String, List<Point>> series,
+                List<Event> events) implements ComputeOutcome {
+            @Override
+            public String message() {
+                return null;
+            }
+        }
+
+        record UserError(String message) implements ComputeOutcome {
+            @Override
+            public JsonNode state() {
+                return null;
+            }
+
+            @Override
+            public Integer consumedCount() {
+                return null;
+            }
+
+            @Override
+            public String lastOpenTime() {
+                return null;
+            }
+
+            @Override
+            public Map<String, List<Point>> series() {
+                return Map.of();
+            }
+
+            @Override
+            public List<Event> events() {
+                return List.of();
+            }
+        }
+
+        record Unavailable(String message) implements ComputeOutcome {
+            @Override
+            public JsonNode state() {
+                return null;
+            }
+
+            @Override
+            public Integer consumedCount() {
+                return null;
+            }
+
+            @Override
+            public String lastOpenTime() {
+                return null;
+            }
+
+            @Override
+            public Map<String, List<Point>> series() {
+                return Map.of();
+            }
+
+            @Override
+            public List<Event> events() {
+                return List.of();
+            }
+        }
+
+        static Success ok(
+                JsonNode state,
+                Integer consumedCount,
+                String lastOpenTime,
+                Map<String, List<Point>> series,
+                List<Event> events) {
+            return new Success(state, consumedCount, lastOpenTime, series, events);
+        }
+
+        static UserError userError(String message) {
+            return new UserError(message);
+        }
+
+        static Unavailable unavailable(String message) {
+            return new Unavailable(message);
+        }
+    }
+}

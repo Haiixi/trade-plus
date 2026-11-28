@@ -1,0 +1,330 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  buildChartStudiesView,
+  fillRuns,
+  toLineData,
+  toMarkers,
+} from '../src/features/markets/chartStudyRender.ts';
+import type {
+  ChartStudyEvent,
+  ChartStudyPoint,
+} from '../src/features/markets/chartStudiesApi.ts';
+
+function pt(t: string, v: string | null, segmentId = 's1'): ChartStudyPoint {
+  return { t, v, segmentId };
+}
+
+function ev(overrides: Partial<ChartStudyEvent> & { id: string; kind: string; order: number }): ChartStudyEvent {
+  return {
+    anchorTime: '2026-11-27T00:05:00Z',
+    observedAt: '2026-11-27T00:05:00Z',
+    confirmedAt: '2026-11-27T00:05:00Z',
+    state: 'confirmed',
+    marker: {
+      position: 'aboveBar',
+      shape: 'labelDown',
+      text: '信号',
+      color: '#E84A54',
+      size: 'medium',
+    },
+    ...overrides,
+  };
+}
+
+test('toLineData: null and non-finite values become whitespace, output ascending', () => {
+  const data = toLineData([
+    pt('2026-11-27T00:10:00Z', '97.5'),
+    pt('2026-11-27T00:00:00Z', null),
+    pt('2026-11-27T00:05:00Z', 'oops'), // Number('oops') = NaN → 空白
+  ]);
+  assert.deepEqual(data, [
+    { time: Math.floor(new Date('2026-11-27T00:00:00Z').getTime() / 1000) },
+    { time: Math.floor(new Date('2026-11-27T00:05:00Z').getTime() / 1000) },
+    {
+      time: Math.floor(new Date('2026-11-27T00:10:00Z').getTime() / 1000),
+      value: 97.5,
+    },
+  ]);
+});
+
+test('toLineData: values are converted with Number and finite values pass through', () => {
+  const data = toLineData([pt('2026-11-27T00:00:00Z', '96.5'), pt('2026-11-27T00:05:00Z', '  97 ')]);
+  assert.equal(data[0].time, Math.floor(new Date('2026-11-27T00:00:00Z').getTime() / 1000));
+  assert.deepEqual(data[0], {
+    time: Math.floor(new Date('2026-11-27T00:00:00Z').getTime() / 1000),
+    value: 96.5,
+  });
+  assert.deepEqual(data[1], {
+    time: Math.floor(new Date('2026-11-27T00:05:00Z').getTime() / 1000),
+    value: 97,
+  });
+});
+
+// ---- values 表：图元按蜡烛 bar 时间查此表绘制，空白点不含，绘制时空白即断线 ----
+
+function lineTimes(values: (number | null)[]): ChartStudyPoint[] {
+  return values.map((v, i) =>
+    pt(new Date(Date.UTC(2026, 0, 1, 0, i * 5)).toISOString(), v == null ? null : String(v)));
+}
+
+test('buildChartStudiesView: series view carries values map without null gaps', () => {
+  const state = {
+    sessionId: 'cs2',
+    epoch: 'e1',
+    revision: 1,
+    streamable: true,
+    asOf: null,
+    dataAsOf: null,
+    status: 'live' as const,
+    candles: [],
+    studies: {
+      trend: {
+        instanceId: 's0',
+        paneId: 'main',
+        sourceRef: { kind: 'artifact' as const, artifactId: 'art2' },
+        sourceDigest: null,
+        studyStatus: 'ready' as const,
+        params: {},
+        series: {
+          probe: {
+            decl: {
+              id: 'probe',
+              kind: 'line' as const,
+              visible: true,
+              gapPolicy: 'segments',
+              style: { color: '#123456', width: 1 },
+            },
+            points: lineTimes([10, 10, null, null, null, 10, 10]),
+          },
+        },
+        fills: [],
+        events: [],
+      },
+    },
+  };
+  const view = buildChartStudiesView(state, {});
+  assert.ok(view);
+  assert.equal(view.series.length, 1);
+  const sv = view.series[0];
+  assert.equal(sv.data.length, 7); // 含 3 个空白点
+  // values 表只含有界值：缺口（bars 2..4）不在表里，图元按 bar 时间查表时自然断线
+  const step = 5 * 60;
+  const t0 = Math.floor(new Date('2026-01-01T00:00:00Z').getTime() / 1000);
+  assert.equal(sv.values.size, 4);
+  for (const gap of [2, 3, 4]) assert.ok(!sv.values.has(t0 + gap * step));
+  assert.deepEqual(
+    [0, 1, 5, 6].map((gap) => sv.values.get(t0 + gap * step)),
+    [10, 10, 10, 10],
+  );
+});
+
+test('toMarkers: same-bar markers keep (order, id) order', () => {
+  const markers = toMarkers(
+    [
+      ev({ id: 'b-open', kind: 'openShort', order: 1 }),
+      ev({ id: 'a-rev', kind: 'reversalDown', order: 0 }),
+    ],
+    { showReversal: true, showEntry: true, showExit: true },
+  );
+  assert.deepEqual(markers.map((m) => m.id), ['a-rev', 'b-open']);
+});
+
+test('toMarkers: toggles hide exactly the right kinds', () => {
+  const events = [
+    ev({ id: '1', kind: 'reversalUp', order: 0 }),
+    ev({ id: '2', kind: 'reversalDown', order: 1 }),
+    ev({ id: '3', kind: 'openLong', order: 2 }),
+    ev({ id: '4', kind: 'openShort', order: 3 }),
+    ev({ id: '5', kind: 'closeLong', order: 4 }),
+    ev({ id: '6', kind: 'closeShort', order: 5 }),
+  ];
+  const hidden = toMarkers(events, { showReversal: false, showEntry: false, showExit: true });
+  assert.deepEqual(hidden.map((m) => m.id), ['5', '6']);
+  const all = toMarkers(events, { showReversal: true, showEntry: true, showExit: true });
+  assert.equal(all.length, 6);
+});
+
+test('toMarkers: shape and size downgrade mapping, position/color/text passthrough', () => {
+  const markers = toMarkers(
+    [
+      ev({ id: '1', kind: 'openLong' }), // marker labelDown aboveBar medium
+      ev({
+        id: '2',
+        kind: 'reversalUp',
+        order: 1,
+        marker: {
+          position: 'belowBar',
+          shape: 'labelUp',
+          text: '形态进',
+          color: '#16813D',
+          textColor: '#FFFFFF',
+          size: 'tiny',
+        },
+      }),
+      ev({
+        id: '3',
+        kind: 'closeShort',
+        order: 2,
+        marker: {
+          position: 'belowBar',
+          shape: 'labelDown',
+          text: '平空',
+          color: '#2157F3',
+          size: 'large',
+        },
+      }),
+    ],
+    { showReversal: true, showEntry: true, showExit: true },
+  );
+  const byId = new Map(markers.map((m) => [m.id, m]));
+  assert.deepEqual(byId.get('1'), {
+    time: Math.floor(new Date('2026-11-27T00:05:00Z').getTime() / 1000),
+    position: 'aboveBar',
+    shape: 'arrowDown',
+    color: '#E84A54',
+    textColor: undefined,
+    text: '信号',
+    size: 1.5,
+    id: '1',
+  });
+  assert.equal(byId.get('2')!.shape, 'arrowUp');
+  assert.equal(byId.get('2')!.position, 'belowBar');
+  assert.equal(byId.get('2')!.size, 1); // tiny/small → small
+  assert.equal(byId.get('2')!.color, '#16813D');
+  assert.equal(byId.get('2')!.text, '形态进');
+  assert.equal(byId.get('3')!.size, 2); // large
+});
+
+test('toMarkers: events without a marker are skipped; markers sorted by time then order', () => {
+  const t1 = '2026-11-27T00:05:00Z';
+  const t2 = '2026-11-27T00:10:00Z';
+  const markers = toMarkers(
+    [
+      ev({ id: 'late', kind: 'openLong', order: 5, anchorTime: t2 }),
+      ev({ id: 'nomarker', kind: 'closeLong', order: 0, marker: null }),
+      ev({ id: 'early', kind: 'openShort', order: 9, anchorTime: t1 }),
+    ],
+    { showReversal: true, showEntry: true, showExit: true },
+  );
+  assert.deepEqual(markers.map((m) => m.id), ['early', 'late']);
+});
+
+test('fillRuns: maximal runs of consecutive common bars, ends on null and on segment change', () => {
+  const a = [
+    pt('2026-11-27T00:00:00Z', '10', 'segA'),
+    pt('2026-11-27T00:05:00Z', '11', 'segA'),
+    pt('2026-11-27T00:10:00Z', '12', 'segB'), // 换段 → 结束 run
+    pt('2026-11-27T00:15:00Z', '13', 'segB'),
+    pt('2026-11-27T00:20:00Z', null, 'segB'), // null → 结束 run
+    pt('2026-11-27T00:25:00Z', '15', 'segB'),
+  ];
+  const b = [
+    pt('2026-11-27T00:00:00Z', '20', 'src'),
+    pt('2026-11-27T00:05:00Z', '21', 'src'),
+    pt('2026-11-27T00:10:00Z', '22', 'src'),
+    pt('2026-11-27T00:15:00Z', '23', 'src'),
+    pt('2026-11-27T00:20:00Z', '24', 'src'),
+    pt('2026-11-27T00:25:00Z', '25', 'src'),
+  ];
+  const runs = fillRuns(a, b);
+  assert.deepEqual(
+    runs.map((r) => [r.startTime, r.endTime]),
+    [
+      ['2026-11-27T00:00:00Z', '2026-11-27T00:05:00Z'], // 换段截断
+      ['2026-11-27T00:10:00Z', '2026-11-27T00:15:00Z'], // null 截断
+    ],
+  );
+  // 单点 run（00:25）不成面，不返回
+});
+
+test('fillRuns: a missing point on either side ends the run', () => {
+  const a = [pt('2026-11-27T00:00:00Z', '10'), pt('2026-11-27T00:05:00Z', '11')];
+  const b = [
+    pt('2026-11-27T00:00:00Z', '20'),
+    // 00:05 缺点
+    pt('2026-11-27T00:10:00Z', '22'),
+  ];
+  const runs = fillRuns(a, b);
+  assert.deepEqual(runs, []);
+});
+
+test('fillRuns: both sides segment change on the same bar splits runs', () => {
+  const a = [
+    pt('2026-11-27T00:00:00Z', '10', 'x1'),
+    pt('2026-11-27T00:05:00Z', '11', 'x2'),
+  ];
+  const b = [
+    pt('2026-11-27T00:00:00Z', '20', 'y1'),
+    pt('2026-11-27T00:05:00Z', '21', 'y2'),
+  ];
+  const runs = fillRuns(a, b);
+  assert.deepEqual(runs, []);
+});
+
+test('buildChartStudiesView: hidden series are not drawn but drive fills', () => {
+  // 借用 state 测试的构造方式：这里用最小状态对象直接构造
+  const state = {
+    sessionId: 'cs1',
+    epoch: 'e1',
+    revision: 1,
+    streamable: true,
+    asOf: null,
+    dataAsOf: null,
+    status: 'live' as const,
+    candles: [],
+    studies: {
+      trend: {
+        instanceId: 'trend',
+        paneId: 'main',
+        sourceRef: { kind: 'artifact' as const, artifactId: 'art1' },
+        sourceDigest: null,
+        studyStatus: 'ready' as const,
+        params: {},
+        series: {
+          lower: {
+            decl: {
+              id: 'lower',
+              kind: 'line' as const,
+              visible: true,
+              gapPolicy: 'segments',
+              style: { color: '#E84A54', width: 2 },
+            },
+            points: [
+              { t: '2026-11-27T00:00:00Z', v: '10', segmentId: 's' },
+              { t: '2026-11-27T00:05:00Z', v: '11', segmentId: 's' },
+            ],
+          },
+          hl2: {
+            decl: { id: 'hl2', kind: 'line' as const, visible: false, gapPolicy: 'segments' },
+            points: [
+              { t: '2026-11-27T00:00:00Z', v: '20', segmentId: 's' },
+              { t: '2026-11-27T00:05:00Z', v: '21', segmentId: 's' },
+            ],
+          },
+        },
+        fills: [
+          { id: 'f1', a: 'lower', b: 'hl2', gapPolicy: 'intersection', style: { color: '#E84A54', opacity: 0.1 } },
+        ],
+        events: [],
+      },
+    },
+  };
+  const view = buildChartStudiesView(state, {});
+  assert.ok(view);
+  // 只有可见序列进视图
+  assert.deepEqual(
+    view.series.map((s) => s.seriesId),
+    ['lower'],
+  );
+  // 填充使用隐藏序列的值
+  assert.equal(view.fills.length, 1);
+  assert.equal(view.fills[0].bars.size, 2);
+  const t0 = Math.floor(new Date('2026-11-27T00:00:00Z').getTime() / 1000);
+  assert.deepEqual(view.fills[0].bars.get(t0), { a: 10, b: 20 });
+  // 关掉填充开关后 bars 清空
+  const off = buildChartStudiesView(state, { 'trend:f:f1': false });
+  assert.equal(off!.fills[0].bars.size, 0);
+  // 空状态 → null
+  assert.equal(buildChartStudiesView(null, {}), null);
+});

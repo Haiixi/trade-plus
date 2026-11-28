@@ -1,0 +1,316 @@
+import type { UTCTimestamp } from 'lightweight-charts';
+import type { ChartStudyEvent, ChartStudyPoint } from './chartStudiesApi';
+import type { ChartStudySessionState } from './chartStudyState';
+import { eventGroup, sortEvents } from './chartStudyState.ts';
+
+/**
+ * 图表渲染的纯变换：会话数据 → Lightweight Charts 数据。
+ * 只允许 `import type` 引用 lightweight-charts——单元测试在没有 node_modules
+ * 的环境（node --experimental-strip-types）下加载本模块。
+ */
+
+export type ChartLineDataPoint = { time: UTCTimestamp } | { time: UTCTimestamp; value: number };
+
+function toSec(iso: string): UTCTimestamp {
+  return Math.floor(new Date(iso).getTime() / 1000) as UTCTimestamp;
+}
+
+function cmpIso(a: string, b: string): number {
+  // 服务端对外时间统一为整秒 UTC 字符串，字典序即时间序
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+/**
+ * 序列点 → 升序的 LineData / Whitespace 数组：
+ * v 为 null 或转换后非有限值 → 空白点（折线在此断开）。
+ */
+export function toLineData(points: ChartStudyPoint[]): ChartLineDataPoint[] {
+  const rows = [...points].sort((a, b) => cmpIso(a.t, b.t));
+  const out: ChartLineDataPoint[] = [];
+  for (const p of rows) {
+    const time = toSec(p.t);
+    const value = p.v == null ? null : Number(p.v);
+    if (value == null || !Number.isFinite(value)) {
+      out.push({ time });
+    } else {
+      out.push({ time, value });
+    }
+  }
+  return out;
+}
+
+export type ChartRenderMarker = {
+  time: UTCTimestamp;
+  position: 'aboveBar' | 'belowBar';
+  shape: 'arrowUp' | 'arrowDown' | 'circle' | 'square';
+  color: string;
+  textColor?: string;
+  text?: string;
+  size: number;
+  id: string;
+};
+
+/**
+ * 形状降级映射：库没有 label 形状，labelUp/labelDown → 箭头；
+ * 未识别形状按圆点处理。
+ */
+const MARKER_SHAPE: Record<string, ChartRenderMarker['shape']> = {
+  labelUp: 'arrowUp',
+  labelDown: 'arrowDown',
+  arrowUp: 'arrowUp',
+  arrowDown: 'arrowDown',
+  circle: 'circle',
+  square: 'square',
+};
+
+/**
+ * 尺寸降级映射：库的 marker.size 是相对倍数（clamp(barSpacing,12,30) × size）。
+ * tiny 与 small 统一降为 small（=1），medium = 1.5，large = 2。
+ */
+const MARKER_SIZE: Record<string, number> = {
+  tiny: 1,
+  small: 1,
+  medium: 1.5,
+  large: 2,
+};
+
+export type ChartMarkerToggleOptions = {
+  showReversal: boolean;
+  showEntry: boolean;
+  showExit: boolean;
+};
+
+/**
+ * 事件 → 标记，按 (anchorTime, order, id) 升序。
+ * 组开关只影响 reversal/entry/exit 三组；组外事件（指标事件）不受开关影响。
+ * 无 marker 的事件不产出标记。
+ */
+export function toMarkers(
+  events: ChartStudyEvent[],
+  options: ChartMarkerToggleOptions,
+): ChartRenderMarker[] {
+  type Entry = { marker: ChartRenderMarker; order: number };
+  const entries: Entry[] = [];
+  for (const ev of events) {
+    const group = eventGroup(ev.kind);
+    if (group === 'reversal' && !options.showReversal) continue;
+    if (group === 'entry' && !options.showEntry) continue;
+    if (group === 'exit' && !options.showExit) continue;
+    const m = ev.marker;
+    if (!m) continue;
+    entries.push({
+      order: ev.order,
+      marker: {
+        time: toSec(ev.anchorTime),
+        position: m.position === 'aboveBar' ? 'aboveBar' : 'belowBar',
+        shape: MARKER_SHAPE[m.shape] ?? 'circle',
+        color: m.color,
+        textColor: m.textColor,
+        text: m.text,
+        size: MARKER_SIZE[m.size] ?? 1,
+        id: ev.id,
+      },
+    });
+  }
+  entries.sort((a, b) => {
+    if (a.marker.time !== b.marker.time) return a.marker.time - b.marker.time;
+    if (a.order !== b.order) return a.order - b.order;
+    return cmpIso(a.marker.id, b.marker.id);
+  });
+  return entries.map((e) => e.marker);
+}
+
+export type ChartFillRun = {
+  startTime: string;
+  endTime: string;
+  /** 该 run 覆盖的升序时间点（两侧同段且非空）。 */
+  times: string[];
+};
+
+function pointValue(p: ChartStudyPoint | undefined): number | null {
+  if (!p || p.v == null) return null;
+  const n = Number(p.v);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * 两条序列的可填充区段：两侧在同一时刻都有有效值，且各自 segmentId 与该 run 内
+ * 上一时刻一致；任一侧出现 null、缺点或换段即结束当前 run。
+ * 单点 run（无法构成面）不返回。
+ */
+export function fillRuns(pointsA: ChartStudyPoint[], pointsB: ChartStudyPoint[]): ChartFillRun[] {
+  const mapA = new Map(pointsA.map((p) => [p.t, p] as const));
+  const mapB = new Map(pointsB.map((p) => [p.t, p] as const));
+  const times = [...new Set([...mapA.keys(), ...mapB.keys()])].sort(cmpIso);
+  const runs: ChartFillRun[] = [];
+  let open: { times: string[]; segA: string; segB: string } | null = null;
+  const closeRun = () => {
+    if (open && open.times.length >= 2) {
+      runs.push({ startTime: open.times[0], endTime: open.times[open.times.length - 1], times: open.times });
+    }
+    open = null;
+  };
+  for (const t of times) {
+    const va = pointValue(mapA.get(t));
+    const vb = pointValue(mapB.get(t));
+    if (va == null || vb == null) {
+      closeRun();
+      continue;
+    }
+    const segA = mapA.get(t)?.segmentId ?? '';
+    const segB = mapB.get(t)?.segmentId ?? '';
+    if (open && (segA !== open.segA || segB !== open.segB)) closeRun();
+    if (!open) open = { times: [], segA, segB };
+    open.times.push(t);
+  }
+  closeRun();
+  return runs;
+}
+
+// ---- 层显隐开关的键 ----
+
+export type ChartStudiesDisplayToggles = Record<string, boolean>;
+
+export function seriesDisplayKey(instanceId: string, seriesId: string): string {
+  return `${instanceId}:s:${seriesId}`;
+}
+
+export function fillDisplayKey(instanceId: string, fillId: string): string {
+  return `${instanceId}:f:${fillId}`;
+}
+
+export function eventsDisplayKey(instanceId: string, group: string): string {
+  return `${instanceId}:g:${group}`;
+}
+
+// ---- 视图模型（CandleChart 的 studies prop） ----
+
+export type ChartStudySeriesView = {
+  instanceId: string;
+  seriesId: string;
+  kind: 'line' | 'histogram';
+  title: string;
+  color: string;
+  width: number;
+  /** 服务端声明可见（隐藏序列不建库内 series，仅参与填充）。 */
+  visible: boolean;
+  /** 面板显隐开关。 */
+  display: boolean;
+  data: ChartLineDataPoint[];
+  /** timeSec → 有限值（空白点不含）。图元按蜡烛 bar 时间查此表绘制，空白即断线。 */
+  values: Map<number, number>;
+};
+
+export type ChartStudyFillView = {
+  instanceId: string;
+  fillId: string;
+  color: string;
+  opacity: number;
+  display: boolean;
+  /** timeSec → 两侧取值；仅落在 fillRuns 区段内的 bar。 */
+  bars: Map<number, { a: number; b: number }>;
+};
+
+export type ChartStudiesView = {
+  series: ChartStudySeriesView[];
+  fills: ChartStudyFillView[];
+  markers: ChartRenderMarker[];
+  /** anchorTime 秒 → 该 bar 上的事件（按 order, id）。 */
+  eventsByTime: Map<number, ChartStudyEvent[]>;
+};
+
+/**
+ * 会话状态 + 显隐开关 → CandleChart 视图模型。
+ * hidden（visible:false）序列不进 series，但其点值仍参与 fill。
+ */
+export function buildChartStudiesView(
+  state: ChartStudySessionState | null,
+  toggles: ChartStudiesDisplayToggles,
+): ChartStudiesView | null {
+  if (!state) return null;
+  const series: ChartStudySeriesView[] = [];
+  const fills: ChartStudyFillView[] = [];
+  const markerLists: ChartRenderMarker[][] = [];
+  const eventsByTime = new Map<number, ChartStudyEvent[]>();
+
+  for (const inst of Object.values(state.studies)) {
+    // 每条序列的 timeSec → 值（hidden 序列也保留，供 fill 使用）
+    const valuesBySeries = new Map<string, Map<number, number>>();
+    const pointsBySeries = new Map<string, ChartStudyPoint[]>();
+    for (const sState of Object.values(inst.series)) {
+      const values = new Map<number, number>();
+      for (const p of sState.points) {
+        const v = p.v == null ? null : Number(p.v);
+        if (v == null || !Number.isFinite(v)) continue;
+        values.set(toSec(p.t), v);
+      }
+      valuesBySeries.set(sState.decl.id, values);
+      pointsBySeries.set(sState.decl.id, sState.points);
+      if (!sState.decl.visible) continue;
+      const seriesValues = valuesBySeries.get(sState.decl.id) ?? new Map<number, number>();
+      series.push({
+        instanceId: inst.instanceId,
+        seriesId: sState.decl.id,
+        kind: sState.decl.kind,
+        title: sState.decl.title ?? sState.decl.id,
+        color: sState.decl.style?.color ?? '#7a6ff0',
+        width: sState.decl.style?.width ?? 1,
+        visible: true,
+        display: toggles[seriesDisplayKey(inst.instanceId, sState.decl.id)] ?? true,
+        data: toLineData(sState.points),
+        values: seriesValues,
+      });
+    }
+
+    for (const fill of inst.fills) {
+      const fillId = fill.id ?? `${fill.a}~${fill.b}`;
+      const runs = fillRuns(pointsBySeries.get(fill.a) ?? [], pointsBySeries.get(fill.b) ?? []);
+      const aVals = valuesBySeries.get(fill.a) ?? new Map<number, number>();
+      const bVals = valuesBySeries.get(fill.b) ?? new Map<number, number>();
+      const bars = new Map<number, { a: number; b: number }>();
+      if ((toggles[fillDisplayKey(inst.instanceId, fillId)] ?? true) === true) {
+        for (const run of runs) {
+          for (const t of run.times) {
+            const ta = toSec(t);
+            const va = aVals.get(ta);
+            const vb = bVals.get(ta);
+            if (va == null || vb == null) continue;
+            bars.set(ta, { a: va, b: vb });
+          }
+        }
+      }
+      fills.push({
+        instanceId: inst.instanceId,
+        fillId,
+        color: fill.style?.color ?? '#7a6ff0',
+        opacity: fill.style?.opacity ?? 0.1,
+        display: toggles[fillDisplayKey(inst.instanceId, fillId)] ?? true,
+        bars,
+      });
+    }
+
+    const groupToggles: ChartMarkerToggleOptions = {
+      showReversal: toggles[eventsDisplayKey(inst.instanceId, 'reversal')] ?? true,
+      showEntry: toggles[eventsDisplayKey(inst.instanceId, 'entry')] ?? true,
+      showExit: toggles[eventsDisplayKey(inst.instanceId, 'exit')] ?? true,
+    };
+    const instEvents = Object.values(inst.events);
+    markerLists.push(toMarkers(instEvents, groupToggles).map((m) => ({
+      ...m,
+      id: `${inst.instanceId}:${m.id}`,
+    })));
+    for (const ev of sortEvents(instEvents)) {
+      const t = toSec(ev.anchorTime);
+      const list = eventsByTime.get(t);
+      if (list) list.push(ev);
+      else eventsByTime.set(t, [ev]);
+    }
+  }
+
+  // 各实例内已按 (time, order, id) 排好；跨实例按时间稳定归并，保持 bar 内顺序
+  const markers = ([] as ChartRenderMarker[]).concat(...markerLists);
+  markers.sort((a, b) => a.time - b.time);
+  return { series, fills, markers, eventsByTime };
+}

@@ -1,0 +1,1293 @@
+package com.tradepulse.chart.service;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import com.tradepulse.chart.api.ChartApiException;
+import com.tradepulse.chart.domain.ChartArtifact;
+import com.tradepulse.chart.dto.request.CompileChartStudyRequest;
+import com.tradepulse.chart.dto.request.CreateChartSessionRequest;
+import com.tradepulse.chart.repo.ChartArtifactRepository;
+import com.tradepulse.chart.service.ChartPythonClient.ComputeOutcome;
+import com.tradepulse.chart.service.ChartPythonClient.Point;
+import com.tradepulse.chart.service.ChartSession.ChartBar;
+import com.tradepulse.chart.service.ChartSessionRegistry.Replay;
+import com.tradepulse.chart.support.ChartBarClock;
+import com.tradepulse.indicator.domain.CustomIndicator;
+import com.tradepulse.indicator.dto.response.CustomIndicatorSeriesResponse;
+import com.tradepulse.indicator.repo.CustomIndicatorRepository;
+import com.tradepulse.indicator.service.IndicatorRuntimeClient;
+import com.tradepulse.marketdata.domain.Candle;
+import com.tradepulse.marketdata.domain.Instrument;
+import com.tradepulse.marketdata.repo.InstrumentRepository;
+import com.tradepulse.marketdata.service.CandleService;
+import com.tradepulse.marketdata.support.Intervals;
+
+import lombok.extern.slf4j.Slf4j;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 图表研究编排：编译私有产物、创建会话（一次性完成校验 + 计算，全部成功后才登记可见）、
+ * 快照与释放。所有外部 Python 调用都在任何数据库事务之外（本类不标 @Transactional，
+ * 与 CustomIndicatorService 的做法一致）。
+ *
+ * <p>交易隔离：仅依赖 auth/marketdata/indicator/config/web，不触碰 strategy/paper/exchange
+ * 等交易包，也不写任何交易表——图表研究只产出可视信号。
+ */
+@Slf4j
+@Service
+public class ChartStudyService {
+
+    private static final int MAX_SOURCE_BYTES = 256 * 1024;
+    private static final int MAX_STUDIES = 8;
+    private static final int MAX_LIMIT = 2000;
+    private static final int DEFAULT_LIMIT = 300;
+    private static final Pattern INSTANCE_ID_PATTERN = Pattern.compile("^[A-Za-z][A-Za-z0-9_-]{0,31}$");
+    private static final Pattern LINE_PATTERN = Pattern.compile("\\(line (\\d+)\\)");
+    private static final String DEFAULT_COLOR = "#7a6ff0";
+    private static final double DEFAULT_FILL_OPACITY = 0.1;
+
+    private final ChartArtifactRepository artifactRepository;
+    private final CustomIndicatorRepository indicatorRepository;
+    private final CandleService candleService;
+    private final InstrumentRepository instrumentRepository;
+    private final ChartPythonClient pythonClient;
+    private final IndicatorRuntimeClient runtimeClient;
+    private final ChartSessionRegistry registry;
+    private final JsonMapper jsonMapper;
+    private final int maxComputedBars;
+
+    public ChartStudyService(
+            ChartArtifactRepository artifactRepository,
+            CustomIndicatorRepository indicatorRepository,
+            CandleService candleService,
+            InstrumentRepository instrumentRepository,
+            ChartPythonClient pythonClient,
+            IndicatorRuntimeClient runtimeClient,
+            ChartSessionRegistry registry,
+            JsonMapper jsonMapper,
+            @Value("${tradepulse.chart-studies.max-computed-bars:5000}") int maxComputedBars) {
+        this.artifactRepository = artifactRepository;
+        this.indicatorRepository = indicatorRepository;
+        this.candleService = candleService;
+        this.instrumentRepository = instrumentRepository;
+        this.pythonClient = pythonClient;
+        this.runtimeClient = runtimeClient;
+        this.registry = registry;
+        this.jsonMapper = jsonMapper;
+        this.maxComputedBars = maxComputedBars;
+    }
+
+    // ------------------------------------------------------------------
+    // 编译
+
+    public record CompileResult(boolean cacheHit, Map<String, Object> body) {}
+
+    public CompileResult compile(Long userId, CompileChartStudyRequest request) {
+        if (request.schemaVersion() == null || request.schemaVersion() != 2) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "schemaVersion must be 2");
+        }
+        String studyKind = normalizeStudyKind(request.studyKind());
+        String language = request.language();
+        if (language == null || language.isBlank()) {
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "language is required");
+        }
+        if (!"python".equalsIgnoreCase(language)) {
+            throw compilerUnavailable();
+        }
+        String sourceText = requireSource(request.sourceText());
+        String digest = sha256Hex(sourceText);
+        String kind = studyKind.toUpperCase();
+
+        // 编译缓存：同属主 + kind + language + 摘要的产物已存在 → 直接复用，不再调用 Python。
+        ChartArtifact existing =
+                artifactRepository
+                        .findByUserIdAndKindAndLanguageAndSourceDigest(userId, kind, "PYTHON", digest)
+                        .orElse(null);
+        if (existing != null) {
+            return new CompileResult(true, compileResponse(existing, studyKind));
+        }
+
+        ChartPythonClient.ValidateOutcome outcome = pythonClient.validate(sourceText);
+        if (outcome.isUnavailable()) {
+            throw new ChartApiException(
+                    "UPSTREAM_ERROR", HttpStatus.BAD_GATEWAY, outcome.message(), true);
+        }
+        if (outcome.isFailed()) {
+            String message = outcome.message();
+            throw new ChartApiException(
+                    "VALIDATION_FAILED",
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    message,
+                    null,
+                    null,
+                    List.of(ChartApiException.diagnostic("VALIDATION_FAILED", "error", message, extractLine(message))),
+                    false);
+        }
+        JsonNode meta = outcome.meta();
+        ChartArtifact artifact =
+                new ChartArtifact(
+                        UUID.randomUUID(),
+                        userId,
+                        kind,
+                        meta.path("name").asString("chart study"),
+                        "PYTHON",
+                        sourceText,
+                        digest,
+                        meta.path("overlay").asBoolean(false),
+                        meta.path("warmup").asInt(0),
+                        meta,
+                        Instant.now());
+        return new CompileResult(false, compileResponse(artifactRepository.save(artifact), studyKind));
+    }
+
+    private static String normalizeStudyKind(String studyKind) {
+        if (studyKind == null) {
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "studyKind is required");
+        }
+        if ("indicator".equalsIgnoreCase(studyKind)) {
+            return "indicator";
+        }
+        if ("strategy".equalsIgnoreCase(studyKind)) {
+            return "strategy";
+        }
+        throw new ChartApiException(
+                "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "studyKind must be indicator or strategy");
+    }
+
+    private static ChartApiException compilerUnavailable() {
+        return new ChartApiException(
+                "COMPILER_UNAVAILABLE",
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                "only language=python is supported in this build",
+                null,
+                null,
+                List.of(ChartApiException.diagnostic(
+                        "COMPILER_UNAVAILABLE", "error", "only language=python is supported in this build", null)),
+                false);
+    }
+
+    private static String requireSource(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "sourceText must not be blank");
+        }
+        if (raw.getBytes(StandardCharsets.UTF_8).length > MAX_SOURCE_BYTES) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "sourceText exceeds 256KB limit");
+        }
+        return raw;
+    }
+
+    private Map<String, Object> compileResponse(ChartArtifact artifact, String studyKind) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("schemaVersion", 2);
+        out.put("artifactId", artifact.getPublicId().toString());
+        out.put("studyKind", studyKind);
+        out.put("language", artifact.getLanguage().toLowerCase());
+        out.put("status", "ready");
+        out.put("name", artifact.getName());
+        out.put("sourceDigest", artifact.getSourceDigest());
+        out.put("requiredCapabilities", requiredCapabilitiesOf(artifact.getMeta()));
+        out.put("meta", artifact.getMeta());
+        out.put("createdAt", artifact.getCreatedAt());
+        return out;
+    }
+
+    private static List<String> requiredCapabilitiesOf(JsonNode meta) {
+        List<String> out = new ArrayList<>();
+        JsonNode array = meta.path("requiredCapabilities");
+        if (array.isArray()) {
+            for (JsonNode item : array) {
+                out.add(item.asString(""));
+            }
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------
+    // 产物列表
+
+    public Map<String, Object> listArtifacts(Long userId) {
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (ChartArtifact artifact : artifactRepository.findByUserIdOrderByCreatedAtDesc(userId)) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("artifactId", artifact.getPublicId().toString());
+            item.put("studyKind", artifact.getKind().toLowerCase());
+            item.put("name", artifact.getName());
+            item.put("sourceDigest", artifact.getSourceDigest());
+            item.put("requiredCapabilities", requiredCapabilitiesOf(artifact.getMeta()));
+            item.put("overlay", artifact.isOverlay());
+            item.put("warmup", artifact.getWarmup());
+            // 参数声明随列表下发，行情页据此渲染改参输入（与 compile 响应的 meta.params 同源）
+            item.put("params", artifact.getMeta().path("params"));
+            item.put("createdAt", artifact.getCreatedAt());
+            items.add(item);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("items", items);
+        return out;
+    }
+
+    // ------------------------------------------------------------------
+    // 会话
+
+    public record CreationResult(boolean replayed, Map<String, Object> snapshot, String sessionId) {}
+
+    public CreationResult createSession(Long userId, byte[] rawBody, String idempotencyKey) {
+        if (rawBody == null || rawBody.length == 0) {
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "request body is required");
+        }
+        String body = new String(rawBody, StandardCharsets.UTF_8);
+        String bodyDigest = sha256Hex(body);
+        boolean keyed = idempotencyKey != null && !idempotencyKey.isBlank();
+        if (keyed) {
+            Replay replay = registry.replay(userId, idempotencyKey, bodyDigest);
+            if (replay.isConflict()) {
+                throw new ChartApiException(
+                        "CONFLICT",
+                        HttpStatus.CONFLICT,
+                        "Idempotency-Key was already used with a different request body");
+            }
+            if (!replay.isMiss()) {
+                replay.session().touch();
+                return new CreationResult(true, replay.session().snapshot(), replay.sessionId());
+            }
+        }
+        CreateChartSessionRequest request;
+        try {
+            request = jsonMapper.readValue(body, CreateChartSessionRequest.class);
+        } catch (Exception ex) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "malformed JSON request body");
+        }
+        ChartSession session = buildSession(userId, request);
+        if (!registry.register(session)) {
+            throw new ChartApiException(
+                    "RATE_LIMITED",
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "chart session limit of " + ChartSessionRegistry.MAX_SESSIONS_PER_USER + " reached",
+                    true);
+        }
+        if (keyed) {
+            registry.putIdempotencyIfAbsent(userId, idempotencyKey, bodyDigest, session.sessionId());
+        }
+        return new CreationResult(false, session.snapshot(), session.sessionId());
+    }
+
+    public Map<String, Object> snapshot(Long userId, String sessionId) {
+        ChartSession session = registry.findOwned(userId, sessionId);
+        if (session == null) {
+            throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart session not found");
+        }
+        session.touch();
+        return session.snapshot();
+    }
+
+    public void deleteSession(Long userId, String sessionId) {
+        if (!registry.delete(userId, sessionId)) {
+            throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart session not found");
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 收盘增量（ChartIncrementService 同包复用）
+
+    /** 计算根数预算（增量折叠/重算共用同一上限）。 */
+    int maxComputedBars() {
+        return maxComputedBars;
+    }
+
+    ChartPythonClient pythonClient() {
+        return pythonClient;
+    }
+
+    IndicatorRuntimeClient runtimeClient() {
+        return runtimeClient;
+    }
+
+    /** 产物 META 声明的 series id 顺序（patch 的 series.point.upsert 按此排序）。 */
+    static List<String> declaredSeriesIds(JsonNode meta) {
+        List<String> out = new ArrayList<>();
+        JsonNode array = meta.path("series");
+        for (int i = 0; i < (array.isArray() ? array.size() : 0); i++) {
+            out.add(array.get(i).path("id").asString(""));
+        }
+        return out;
+    }
+
+    /**
+     * 按会话内已物化 study 的 sourceRef 回显重新解析来源（artifact / v1 indicator）。
+     * 参数沿用创建时装配并校验过的生效参数（契约：参数在会话创建时固定）。来源已删除或
+     * v1 指标不再 ACTIVE 时抛 ChartApiException，由增量服务映射为 chart.error。
+     */
+    ResolvedStudy reResolve(Long userId, ChartSession.ChartStudy existing) {
+        Map<String, Object> echo = existing.sourceRef();
+        String kind = String.valueOf(echo.get("kind"));
+        CreateChartSessionRequest.Study study = rebuildStudyRef(existing, echo, kind);
+        ResolvedStudy resolved;
+        if ("artifact".equals(kind)) {
+            UUID artifactId = UUID.fromString(String.valueOf(echo.get("artifactId")));
+            ChartArtifact artifact =
+                    artifactRepository
+                            .findByUserIdAndPublicId(userId, artifactId)
+                            .orElseThrow(
+                                    () ->
+                                            new ChartApiException(
+                                                    "NOT_FOUND",
+                                                    HttpStatus.NOT_FOUND,
+                                                    "Chart artifact not found"));
+            resolved = ResolvedStudy.ofArtifact(study, artifact);
+        } else if ("indicator".equals(kind)) {
+            UUID publicId = UUID.fromString(String.valueOf(echo.get("publicId")));
+            CustomIndicator indicator =
+                    indicatorRepository
+                            .findByUserIdAndPublicId(userId, publicId)
+                            .orElseThrow(
+                                    () ->
+                                            new ChartApiException(
+                                                    "ARTIFACT_UNAVAILABLE",
+                                                    HttpStatus.UNPROCESSABLE_ENTITY,
+                                                    "indicator " + existing.instanceId()
+                                                            + " is no longer available"));
+            if (!"ACTIVE".equals(indicator.getStatus())) {
+                throw new ChartApiException(
+                        "ARTIFACT_UNAVAILABLE",
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "indicator " + existing.instanceId() + " is not ACTIVE");
+            }
+            resolved = ResolvedStudy.ofIndicator(study, indicator);
+        } else {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR",
+                    HttpStatus.BAD_REQUEST,
+                    "unsupported sourceRef.kind on existing study: " + kind);
+        }
+        resolved.effectiveParams = existing.params();
+        return resolved;
+    }
+
+    /** 由已物化 study 重建请求形态的 Study（instanceId/paneId/sourceRef 回显/生效参数）。 */
+    private static CreateChartSessionRequest.Study rebuildStudyRef(
+            ChartSession.ChartStudy existing, Map<String, Object> echo, String kind) {
+        UUID artifactId = "artifact".equals(kind)
+                ? UUID.fromString(String.valueOf(echo.get("artifactId")))
+                : null;
+        UUID publicId = "indicator".equals(kind)
+                ? UUID.fromString(String.valueOf(echo.get("publicId")))
+                : null;
+        return new CreateChartSessionRequest.Study(
+                existing.instanceId(),
+                new CreateChartSessionRequest.SourceRef(kind, artifactId, publicId, null),
+                existing.params(),
+                existing.paneId());
+    }
+
+    // ------------------------------------------------------------------
+    // 会话构建：先全部校验，再一次性取数与计算，最后登记
+
+    private ChartSession buildSession(Long userId, CreateChartSessionRequest request) {
+        if (request.schemaVersion() == null || request.schemaVersion() != 2) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "schemaVersion must be 2");
+        }
+        String instrumentId = request.instrumentId();
+        if (instrumentId == null || instrumentId.isBlank()) {
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "instrumentId is required");
+        }
+        Intervals.requireSupported(request.interval());
+        Instrument instrument =
+                instrumentRepository.findByInstrumentId(instrumentId).orElseThrow(
+                        () -> new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Instrument not found"));
+        String mode = request.mode() == null || request.mode().isBlank() ? "confirmed" : request.mode();
+        if (!"confirmed".equals(mode)) {
+            throw new ChartApiException(
+                    "MODE_UNAVAILABLE",
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "only mode=confirmed is available in this build");
+        }
+        int limit = request.limit() == null ? DEFAULT_LIMIT : request.limit();
+        if (limit < 1 || limit > MAX_LIMIT) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "limit must be within 1..2000");
+        }
+        Instant asOf = null;
+        if (request.asOf() != null && !request.asOf().isBlank()) {
+            try {
+                asOf = ChartBarClock.parse(request.asOf());
+            } catch (Exception ex) {
+                throw new ChartApiException(
+                        "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "asOf is not a valid instant");
+            }
+            if (asOf.isAfter(Instant.now())) {
+                throw new ChartApiException(
+                        "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "asOf must not be in the future");
+            }
+        }
+
+        List<CreateChartSessionRequest.Study> studies = request.studies();
+        if (studies == null || studies.isEmpty()) {
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "at least one study is required");
+        }
+        if (studies.size() > MAX_STUDIES) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "at most " + MAX_STUDIES + " studies per session");
+        }
+        Set<String> instanceIds = new HashSet<>();
+        for (CreateChartSessionRequest.Study study : studies) {
+            String instanceId = study.instanceId();
+            if (instanceId == null || !INSTANCE_ID_PATTERN.matcher(instanceId).matches()) {
+                throw new ChartApiException(
+                        "VALIDATION_ERROR",
+                        HttpStatus.BAD_REQUEST,
+                        "instanceId must match ^[A-Za-z][A-Za-z0-9_-]{0,31}$");
+            }
+            if (!instanceIds.add(instanceId)) {
+                throw new ChartApiException(
+                        "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "duplicate instanceId: " + instanceId);
+            }
+            String paneId = study.paneId() == null || study.paneId().isBlank() ? "main" : study.paneId();
+            if (!"main".equals(paneId)) {
+                throw new ChartApiException(
+                        "UNSUPPORTED_CAPABILITY",
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "instance " + instanceId + " requests pane " + paneId
+                                + " (only main is supported in this build)",
+                        instanceId,
+                        null,
+                        false);
+            }
+        }
+
+        // 1. 解析来源（strategy 一票否决整个请求；未知/他人来源统一 404）
+        List<ResolvedStudy> resolved = new ArrayList<>();
+        int warmupWindow = 0;
+        for (CreateChartSessionRequest.Study study : studies) {
+            ResolvedStudy r = resolveStudy(userId, study);
+            resolved.add(r);
+            warmupWindow = Math.max(warmupWindow, r.warmup);
+        }
+
+        // 2. 绘图能力检查（请求提供 rendererCapabilities 时）
+        checkCapabilities(request.rendererCapabilities(), resolved);
+
+        // 3. 参数校验（命名 key 与实例）
+        for (ResolvedStudy r : resolved) {
+            r.effectiveParams = resolveParams(r, r.study.params());
+        }
+
+        // 4. 取数（有界查询，读取仍在 CandleService 的只读事务内一致）与计算窗口裁剪
+        List<ChartBar> computed =
+                boundedWindow(instrumentId, request.interval(), asOf, request.historyStart(), limit, warmupWindow);
+
+        // 5. 计算（Python 调用在任何事务之外）；创建与收盘增量重算共用同一窗口计算例程
+        ComputedWindow window = computeAll(resolved, computed, limit);
+
+        ChartSession session =
+                new ChartSession(
+                        UUID.randomUUID().toString(),
+                        userId,
+                        instrumentId,
+                        request.interval(),
+                        limit,
+                        asOf != null,
+                        asOf,
+                        window.bars(),
+                        window.firstPublishedIndex(),
+                        window.studies(),
+                        window.dataAsOf(),
+                        ChartBarClock.calendarFor(instrument.getAssetClass()));
+        return session;
+    }
+
+    /** 一次窗口计算的完整产物（创建与重算共用的「compute everything on a window」例程）。 */
+    record ComputedWindow(
+            List<ChartBar> bars,
+            int firstPublishedIndex,
+            List<ChartSession.ChartStudy> studies,
+            Instant dataAsOf) {}
+
+    /**
+     * 对既有窗口完成全部 study 计算（Python 调用）。发布窗口 = 最新 min(limit, 窗口根数) 根，
+     * 各 study 按 warmup 裁剪发布，事件按 anchorTime 对齐窗口下标。
+     */
+    ComputedWindow computeAll(List<ResolvedStudy> resolved, List<ChartBar> computed, int limit) {
+        int publishedCount = Math.min(limit, computed.size());
+        int firstPublishedIndex = computed.size() - publishedCount;
+        Map<String, Integer> indexByOpenTime = new LinkedHashMap<>();
+        for (int i = 0; i < computed.size(); i++) {
+            indexByOpenTime.put(ChartBarClock.format(computed.get(i).openTime()), i);
+        }
+        List<ChartSession.ChartStudy> studyStates = new ArrayList<>();
+        for (ResolvedStudy r : resolved) {
+            studyStates.add(materialise(r, computed, firstPublishedIndex, indexByOpenTime));
+        }
+        Instant dataAsOf =
+                computed.stream().map(ChartBar::asOf).max(Instant::compareTo).orElse(null);
+        return new ComputedWindow(computed, firstPublishedIndex, studyStates, dataAsOf);
+    }
+
+    /**
+     * 有界取数与窗口裁剪（与旧的全量读 + 内存裁剪语义逐测试等价）：
+     * <ul>
+     *   <li>未钉 historyStart、无 asOf → 最新 limit + W 根；</li>
+     *   <li>未钉 historyStart、有 asOf → 最新 limit + W + 1 根（openTime &lt; asOf），
+     *       过滤 closeTime ≤ asOf 后取末尾 limit + W 根（+1 覆盖跨越 asOf 的那一根）；</li>
+     *   <li>钉住 historyStart → [historyStart, asOf] 范围内最新 maxComputedBars + 1 根；
+     *       范围真实存在但超过预算 → 422 COMPUTATION_TOO_LARGE（不再全量加载历史）。</li>
+     * </ul>
+     */
+    private List<ChartBar> boundedWindow(
+            String instrumentId,
+            String interval,
+            Instant asOf,
+            String historyStart,
+            int limit,
+            int warmupWindow) {
+        boolean pinned = historyStart != null && !historyStart.isBlank();
+        if (!pinned && asOf == null) {
+            List<ChartBar> bars =
+                    toChartBars(candleService.loadBarsForCompute(instrumentId, interval, null, null, limit + warmupWindow), interval);
+            return requireNonEmpty(trimTail(bars, limit + warmupWindow));
+        }
+        if (!pinned) {
+            // 最新 limit + W + 1 根（openTime < asOf），过滤 closeTime ≤ asOf 后取末尾 limit + W 根
+            List<ChartBar> bars =
+                    toChartBars(candleService.loadBarsForCompute(instrumentId, interval, null, asOf, limit + warmupWindow + 1), interval);
+            List<ChartBar> closed = bars.stream().filter(b -> !b.closeTime().isAfter(asOf)).toList();
+            return requireNonEmpty(trimTail(closed, limit + warmupWindow));
+        }
+        Instant start;
+        try {
+            start = ChartBarClock.parse(historyStart);
+        } catch (Exception ex) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "historyStart is not a valid instant");
+        }
+        List<ChartBar> read =
+                toChartBars(candleService.loadBarsForCompute(instrumentId, interval, start, asOf, maxComputedBars + 1), interval);
+        if (asOf != null) {
+            read = read.stream().filter(b -> !b.closeTime().isAfter(asOf)).toList();
+            if (read.isEmpty()) {
+                // 与旧口径对齐：整段行情没有任何 bar 收盘于 asOf → HISTORICAL_VERSION_UNAVAILABLE；
+                // 否则 historyStart 的 bar 不在（closeTime ≤ asOf）前缀里 → 按 historyStart 不存在处理
+                if (!anyBarClosesAtOrBefore(instrumentId, interval, asOf)) {
+                    throw historicalVersionUnavailable("no bar closes at or before asOf " + requestAsOfText(asOf));
+                }
+                throw historicalVersionUnavailable(
+                        "historyStart " + historyStart + " is not an existing bar openTime");
+            }
+        } else if (read.isEmpty()) {
+            throw historicalVersionUnavailable("no bars available for this instrument/interval");
+        }
+        int startIdx = -1;
+        for (int i = 0; i < read.size(); i++) {
+            if (read.get(i).openTime().equals(start)) {
+                startIdx = i;
+                break;
+            }
+        }
+        if (startIdx < 0) {
+            // 读窗口被预算截断（historyStart 早于窗口首根）或 historyStart 不存在；asOf 会话里
+            // historyStart 的 bar 被 closeTime 过滤（asOf 落在该 bar 内）也按不存在处理（旧口径一致）
+            boolean truncated = asOf == null && read.size() >= maxComputedBars + 1;
+            ChartBar startBar = historyStartBar(instrumentId, interval, start);
+            boolean startClosesInWindow =
+                    startBar != null && (asOf == null || !startBar.closeTime().isAfter(asOf));
+            if (truncated || (asOf != null && startClosesInWindow)) {
+                throw new ChartApiException(
+                        "COMPUTATION_TOO_LARGE",
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "computed window exceeds the " + maxComputedBars
+                                + "-bar budget; pin historyStart to a later bar");
+            }
+            throw historicalVersionUnavailable(
+                    "historyStart " + historyStart + " is not an existing bar openTime");
+        }
+        List<ChartBar> window = read.subList(startIdx, read.size());
+        if (window.size() > maxComputedBars) {
+            throw new ChartApiException(
+                    "COMPUTATION_TOO_LARGE",
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "computed window of " + window.size() + " bars exceeds the "
+                            + maxComputedBars + "-bar budget; pin historyStart to a later bar");
+        }
+        return window;
+    }
+
+    /** 旧口径的最终空窗口校验（保持既有错误文案）。 */
+    private static List<ChartBar> requireNonEmpty(List<ChartBar> bars) {
+        if (bars.isEmpty()) {
+            throw historicalVersionUnavailable("no bars available for this instrument/interval");
+        }
+        return bars;
+    }
+
+    private static List<ChartBar> trimTail(List<ChartBar> bars, int maxCount) {
+        return bars.size() <= maxCount ? bars : bars.subList(bars.size() - maxCount, bars.size());
+    }
+
+    static List<ChartBar> toChartBars(List<Candle> candles, String interval) {
+        return candles.stream().map(candle -> toChartBar(candle, interval)).toList();
+    }
+
+    /** 是否存在收盘于 asOf 之前的 bar（有界探测：最新两根 openTime &lt; asOf 的 bar）。 */
+    private boolean anyBarClosesAtOrBefore(String instrumentId, String interval, Instant asOf) {
+        return candleService.loadBarsForCompute(instrumentId, interval, null, asOf, 2).stream()
+                .map(candle -> toChartBar(candle, interval))
+                .anyMatch(bar -> !bar.closeTime().isAfter(asOf));
+    }
+
+    /** 精确探测 openTime == start 的那一根 bar（不存在返回 null；探针只取 1 根，代价有界）。 */
+    private ChartBar historyStartBar(String instrumentId, String interval, Instant start) {
+        List<ChartBar> probe =
+                toChartBars(candleService.loadBarsForCompute(instrumentId, interval, start, start, 1), interval);
+        if (!probe.isEmpty() && probe.get(0).openTime().equals(start)) {
+            return probe.get(0);
+        }
+        return null;
+    }
+
+    private ResolvedStudy resolveStudy(Long userId, CreateChartSessionRequest.Study study) {
+        CreateChartSessionRequest.SourceRef ref = study.sourceRef();
+        if (ref == null || ref.kind() == null || ref.kind().isBlank()) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "sourceRef.kind is required");
+        }
+        String instanceId = study.instanceId();
+        return switch (ref.kind()) {
+            case "artifact" -> {
+                if (ref.artifactId() == null) {
+                    throw new ChartApiException(
+                            "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "sourceRef.artifactId is required");
+                }
+                ChartArtifact artifact =
+                        artifactRepository
+                                .findByUserIdAndPublicId(userId, ref.artifactId())
+                                .orElseThrow(
+                                        () ->
+                                                new ChartApiException(
+                                                        "NOT_FOUND",
+                                                        HttpStatus.NOT_FOUND,
+                                                        "Chart artifact not found"));
+                yield ResolvedStudy.ofArtifact(study, artifact);
+            }
+            case "indicator" -> {
+                if (ref.publicId() == null) {
+                    throw new ChartApiException(
+                            "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "sourceRef.publicId is required");
+                }
+                CustomIndicator indicator =
+                        indicatorRepository
+                                .findByUserIdAndPublicId(userId, ref.publicId())
+                                .orElseThrow(
+                                        () ->
+                                                new ChartApiException(
+                                                        "NOT_FOUND", HttpStatus.NOT_FOUND, "Indicator not found"));
+                if (!"ACTIVE".equals(indicator.getStatus())) {
+                    throw new ChartApiException(
+                            "ARTIFACT_UNAVAILABLE",
+                            HttpStatus.UNPROCESSABLE_ENTITY,
+                            "indicator is not ACTIVE (status " + indicator.getStatus() + ")",
+                            instanceId,
+                            null,
+                            false);
+                }
+                yield ResolvedStudy.ofIndicator(study, indicator);
+            }
+            case "strategy" -> throw new ChartApiException(
+                    "ARTIFACT_UNAVAILABLE",
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "strategy sources are not available for chart sessions in this build "
+                            + "(Pine chart compiler pending)",
+                    instanceId,
+                    null,
+                    false);
+            default -> throw new ChartApiException(
+                    "VALIDATION_ERROR",
+                    HttpStatus.BAD_REQUEST,
+                    "unsupported sourceRef.kind: " + ref.kind());
+        };
+    }
+
+    private static void checkCapabilities(List<String> rendererCapabilities, List<ResolvedStudy> resolved) {
+        if (rendererCapabilities == null) {
+            return;
+        }
+        Set<String> provided = new HashSet<>(rendererCapabilities);
+        for (ResolvedStudy r : resolved) {
+            List<String> missing = new ArrayList<>(r.requiredCapabilities);
+            missing.removeIf(provided::contains);
+            if (!missing.isEmpty()) {
+                throw new ChartApiException(
+                        "UNSUPPORTED_CAPABILITY",
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "renderer is missing required capabilities for instance " + r.study.instanceId(),
+                        r.study.instanceId(),
+                        missing.stream().sorted().toList(),
+                        false);
+            }
+        }
+    }
+
+    /** 参数装配：artifact 按 META params 声明，v1 按 paramsSchema；违规一律 400 并点名 key 与实例。 */
+    private Map<String, Object> resolveParams(ResolvedStudy r, Map<String, Object> raw) {
+        Map<String, Object> effective = new LinkedHashMap<>();
+        Set<String> declared = new HashSet<>();
+        for (ParamSpec spec : r.paramSpecs) {
+            declared.add(spec.key());
+            Object provided = raw == null ? null : raw.get(spec.key());
+            Object value;
+            if (provided == null) {
+                value = "int".equals(spec.type()) ? (long) spec.defaultValue() : spec.defaultValue();
+            } else {
+                double number = toNumber(spec.key(), r.study.instanceId(), provided);
+                if (!Double.isFinite(number)) {
+                    throw paramError(spec.key(), r.study.instanceId(), provided, "is not a finite number");
+                }
+                if ("int".equals(spec.type()) && number != Math.floor(number)) {
+                    throw paramError(spec.key(), r.study.instanceId(), provided, "must be an integer");
+                }
+                if (spec.min() != null && number < spec.min()) {
+                    throw paramError(spec.key(), r.study.instanceId(), provided, "below min " + spec.min());
+                }
+                if (spec.max() != null && number > spec.max()) {
+                    throw paramError(spec.key(), r.study.instanceId(), provided, "above max " + spec.max());
+                }
+                value = "int".equals(spec.type()) ? (long) number : (Double) number;
+            }
+            effective.put(spec.key(), value);
+        }
+        if (raw != null) {
+            for (String key : raw.keySet()) {
+                if (!declared.contains(key)) {
+                    throw new ChartApiException(
+                            "VALIDATION_ERROR",
+                            HttpStatus.BAD_REQUEST,
+                            "unknown param " + key + " for instance " + r.study.instanceId());
+                }
+            }
+        }
+        return effective;
+    }
+
+    private static double toNumber(String key, String instanceId, Object raw) {
+        if (raw instanceof Number number) {
+            return number.doubleValue();
+        }
+        if (raw instanceof String text) {
+            try {
+                return Double.parseDouble(text.trim());
+            } catch (NumberFormatException ex) {
+                throw paramError(key, instanceId, raw, "is not a number");
+            }
+        }
+        throw paramError(key, instanceId, raw, "is not a number");
+    }
+
+    private static ChartApiException paramError(String key, String instanceId, Object value, String reason) {
+        return new ChartApiException(
+                "VALIDATION_ERROR",
+                HttpStatus.BAD_REQUEST,
+                "invalid param " + key + "=" + value + " for instance " + instanceId + " (" + reason + ")");
+    }
+
+    private static ChartApiException historicalVersionUnavailable(String message) {
+        return new ChartApiException(
+                "HISTORICAL_VERSION_UNAVAILABLE", HttpStatus.UNPROCESSABLE_ENTITY, message);
+    }
+
+    private static String requestAsOfText(Instant asOf) {
+        return ChartBarClock.format(asOf);
+    }
+
+    private static ChartBar toChartBar(Candle candle, String interval) {
+        Instant openTime = candle.getOpenTime();
+        return new ChartBar(
+                openTime,
+                ChartBarClock.closeTime(openTime, interval),
+                candle.getOpen(),
+                candle.getHigh(),
+                candle.getLow(),
+                candle.getClose(),
+                candle.getVolume(),
+                candle.getAsOf());
+    }
+
+    // ------------------------------------------------------------------
+    // Study 物化
+
+    ChartSession.ChartStudy materialise(
+            ResolvedStudy r,
+            List<ChartBar> computed,
+            int firstPublishedIndex,
+            Map<String, Integer> indexByOpenTime) {
+        return r.artifact != null
+                ? materialiseArtifactStudy(r, computed, firstPublishedIndex, indexByOpenTime)
+                : materialiseV1Study(r, computed, firstPublishedIndex, indexByOpenTime);
+    }
+
+    /** artifact study：一次 compute 调用覆盖全部计算 bar（startState=null），按 warmup 裁剪发布。 */
+    private ChartSession.ChartStudy materialiseArtifactStudy(
+            ResolvedStudy r,
+            List<ChartBar> computed,
+            int firstPublishedIndex,
+            Map<String, Integer> indexByOpenTime) {
+        ChartArtifact artifact = r.artifact;
+        JsonNode meta = artifact.getMeta();
+        List<Map<String, String>> bars = new ArrayList<>(computed.size());
+        for (ChartBar bar : computed) {
+            bars.add(pythonBar(bar));
+        }
+        ComputeOutcome outcome =
+                pythonClient.compute(
+                        new ChartPythonClient.ComputeRequest(
+                                artifact.getSourceText(), r.effectiveParams, null, 0, 0, bars));
+        if (outcome.isUserError()) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR",
+                    HttpStatus.BAD_REQUEST,
+                    "study " + r.study.instanceId() + " failed: " + outcome.message());
+        }
+        if (outcome.isUnavailable()) {
+            throw new ChartApiException(
+                    "UPSTREAM_ERROR", HttpStatus.BAD_GATEWAY, outcome.message(), true);
+        }
+        int warmup = r.warmup;
+        // 每个 series：过滤出发布窗口内 compute index ≥ warmup 的点
+        List<Map<String, Object>> seriesFragments = new ArrayList<>();
+        JsonNode declaredSeries = meta.path("series");
+        Map<String, List<Point>> computedPoints = outcome.series();
+        for (int s = 0; s < (declaredSeries.isArray() ? declaredSeries.size() : 0); s++) {
+            JsonNode declared = declaredSeries.get(s);
+            String id = declared.path("id").asString("");
+            seriesFragments.add(
+                    seriesFragment(declared, computedPoints.get(id), computed, firstPublishedIndex, warmup));
+        }
+        List<Map<String, Object>> fillFragments = new ArrayList<>();
+        JsonNode declaredFills = meta.path("fills");
+        for (int f = 0; f < (declaredFills.isArray() ? declaredFills.size() : 0); f++) {
+            JsonNode declared = declaredFills.get(f);
+            Map<String, Object> fill = new LinkedHashMap<>();
+            if (declared.has("id") && !declared.get("id").isNull()) {
+                fill.put("id", declared.get("id").asString());
+            }
+            fill.put("a", declared.path("a").asString(""));
+            fill.put("b", declared.path("b").asString(""));
+            fill.put("gapPolicy", "intersection");
+            Map<String, Object> style = new LinkedHashMap<>();
+            style.put(
+                    "color",
+                    declared.has("color") && !declared.get("color").isNull()
+                            ? declared.get("color").asString()
+                            : DEFAULT_COLOR);
+            style.put(
+                    "opacity",
+                    declared.has("opacity") && !declared.get("opacity").isNull()
+                            ? declared.get("opacity").asDouble()
+                            : DEFAULT_FILL_OPACITY);
+            fill.put("style", style);
+            fillFragments.add(fill);
+        }
+        List<Map<String, Object>> eventRows = new ArrayList<>();
+        for (ChartPythonClient.Event event : outcome.events()) {
+            Integer index = indexByOpenTime.get(event.anchorTime());
+            if (index == null || index < warmup || index < firstPublishedIndex) {
+                continue;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", event.id());
+            row.put("kind", event.kind());
+            row.put("order", event.order());
+            row.put("anchorTime", event.anchorTime());
+            row.put("observedAt", event.observedAt());
+            row.put("confirmedAt", event.confirmedAt());
+            row.put("state", event.state());
+            row.put("marker", event.marker());
+            eventRows.add(row);
+        }
+        Map<String, Object> fragment = new LinkedHashMap<>();
+        fragment.put("instanceId", r.study.instanceId());
+        fragment.put("paneId", r.paneId);
+        fragment.put("sourceRef", r.sourceRefEcho());
+        fragment.put("sourceDigest", artifact.getSourceDigest());
+        fragment.put("status", hasPublishedBar(computed.size(), firstPublishedIndex, warmup) ? "ready" : "warmingUp");
+        fragment.put("params", r.effectiveParams);
+        fragment.put("series", seriesFragments);
+        fragment.put("fills", fillFragments);
+        fragment.put("objects", List.of());
+        fragment.put("events", eventRows);
+        return new ChartSession.ChartStudy(
+                r.study.instanceId(),
+                r.paneId,
+                r.sourceRefEcho(),
+                artifact.getSourceDigest(),
+                (String) fragment.get("status"),
+                r.effectiveParams,
+                warmup,
+                fragment,
+                outcome.state(),
+                outcome.consumedCount(),
+                List.of());
+    }
+
+    /** v1 指标适配：复用 compute(ctx) 批算，稀疏 na → null 点，line 序列按缺口换段。 */
+    private ChartSession.ChartStudy materialiseV1Study(
+            ResolvedStudy r,
+            List<ChartBar> computed,
+            int firstPublishedIndex,
+            Map<String, Integer> indexByOpenTime) {
+        CustomIndicator indicator = r.indicator;
+        int warmup = indicator.getWarmup();
+        List<String> seriesKeys =
+                indicator.getSeries().stream().map(s -> String.valueOf(s.get("key"))).toList();
+        // v1 输入 = 最后 (发布窗口 + warmup) 根计算 bar（与 CustomIndicatorService.series 同口径）
+        int barCount = Math.min(computed.size(), (computed.size() - firstPublishedIndex) + warmup);
+        List<Map<String, String>> bars = new ArrayList<>(barCount);
+        for (int i = computed.size() - barCount; i < computed.size(); i++) {
+            bars.add(v1Bar(computed.get(i)));
+        }
+        int publishedCount = computed.size() - firstPublishedIndex;
+        IndicatorRuntimeClient.ComputeOutcome outcome =
+                runtimeClient.compute(
+                        indicator.getSourceText(), bars, r.effectiveParams, seriesKeys, publishedCount);
+        if (outcome.error() != null) {
+            if (outcome.upstream()) {
+                throw new ChartApiException(
+                        "UPSTREAM_ERROR", HttpStatus.BAD_GATEWAY, outcome.error(), true);
+            }
+            throw new ChartApiException(
+                    "VALIDATION_ERROR",
+                    HttpStatus.BAD_REQUEST,
+                    "study " + r.study.instanceId() + " failed: " + outcome.error());
+        }
+        Map<String, Object> studyFragment = buildV1Fragment(r, outcome.points(), computed, firstPublishedIndex);
+        return new ChartSession.ChartStudy(
+                r.study.instanceId(),
+                r.paneId,
+                r.sourceRefEcho(),
+                (String) studyFragment.get("sourceDigest"),
+                (String) studyFragment.get("status"),
+                r.effectiveParams,
+                warmup,
+                studyFragment,
+                null,
+                0,
+                outcome.points());
+    }
+
+    /**
+     * v1 study 的整段快照 fragment（创建与收盘增量共用）：稀疏点对齐到每个发布 bar——
+     * v1 省略键（na）→ v:null；line 序列每遇缺口递增 segmentId（"s<n>"），histogram 恒为 "s1"。
+     * v1 点的 openTime 统一经 {@code ChartBarClock.format(Instant.parse(...))} 归一化后再做
+     * 连接键，避免亚秒时间戳静默错位。
+     */
+    Map<String, Object> buildV1Fragment(
+            ResolvedStudy r,
+            List<CustomIndicatorSeriesResponse.Point> outcomePoints,
+            List<ChartBar> computed,
+            int firstPublishedIndex) {
+        CustomIndicator indicator = r.indicator;
+        int warmup = indicator.getWarmup();
+        Map<String, Map<String, String>> valuesByTime = new LinkedHashMap<>();
+        for (CustomIndicatorSeriesResponse.Point point : outcomePoints) {
+            valuesByTime.put(
+                    ChartBarClock.format(Instant.parse(point.openTime())), point.values());
+        }
+        List<Map<String, Object>> seriesFragments = new ArrayList<>();
+        for (Map<String, Object> spec : indicator.getSeries()) {
+            String key = String.valueOf(spec.get("key"));
+            String kind = String.valueOf(spec.getOrDefault("type", "line"));
+            String color = spec.get("color") == null ? DEFAULT_COLOR : String.valueOf(spec.get("color"));
+            List<Map<String, Object>> points = new ArrayList<>();
+            int segment = 0;
+            boolean inRun = false;
+            for (int i = firstPublishedIndex; i < computed.size(); i++) {
+                if (i < warmup) {
+                    continue;
+                }
+                String t = ChartBarClock.format(computed.get(i).openTime());
+                Map<String, String> values = valuesByTime.get(t);
+                String v = values == null ? null : values.get(key);
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("t", t);
+                row.put("v", v);
+                String segmentId;
+                if (v == null) {
+                    segmentId = null;
+                    inRun = false;
+                } else if ("histogram".equals(kind)) {
+                    segmentId = "s1";
+                } else {
+                    if (!inRun) {
+                        segment++;
+                        inRun = true;
+                    }
+                    segmentId = "s" + segment;
+                }
+                row.put("segmentId", segmentId);
+                points.add(row);
+            }
+            Map<String, Object> fragment = new LinkedHashMap<>();
+            fragment.put("id", key);
+            fragment.put("kind", kind);
+            fragment.put("title", key);
+            fragment.put("visible", true);
+            fragment.put("gapPolicy", "segments");
+            Map<String, Object> style = new LinkedHashMap<>();
+            style.put("color", color);
+            style.put("width", 1);
+            fragment.put("style", style);
+            fragment.put("points", points);
+            seriesFragments.add(fragment);
+        }
+        Map<String, Object> studyFragment = new LinkedHashMap<>();
+        studyFragment.put("instanceId", r.study.instanceId());
+        studyFragment.put("paneId", r.paneId);
+        studyFragment.put("sourceRef", r.sourceRefEcho());
+        studyFragment.put("sourceDigest", sha256Hex(indicator.getSourceText()));
+        studyFragment.put(
+                "status",
+                hasPublishedBar(computed.size(), firstPublishedIndex, warmup) ? "ready" : "warmingUp");
+        studyFragment.put("params", r.effectiveParams);
+        studyFragment.put("series", seriesFragments);
+        studyFragment.put("fills", List.of());
+        studyFragment.put("objects", List.of());
+        studyFragment.put("events", List.of());
+        return studyFragment;
+    }
+
+    /** 发布窗口内是否存在 compute index ≥ warmup 的 bar（决定 ready/warmingUp）。 */
+    static boolean hasPublishedBar(int computedCount, int firstPublishedIndex, int warmup) {
+        return Math.max(firstPublishedIndex, warmup) < computedCount;
+    }
+
+    private static Map<String, Object> seriesFragment(
+            JsonNode declared,
+            List<Point> points,
+            List<ChartBar> computed,
+            int firstPublishedIndex,
+            int warmup) {
+        Map<String, Object> fragment = new LinkedHashMap<>();
+        fragment.put("id", declared.path("id").asString(""));
+        fragment.put("kind", declared.path("kind").asString("line"));
+        if (declared.has("title") && !declared.get("title").isNull()) {
+            fragment.put("title", declared.get("title").asString());
+        }
+        fragment.put("visible", declared.path("visible").asBoolean(true));
+        fragment.put("gapPolicy", "segments");
+        Map<String, Object> style = new LinkedHashMap<>();
+        style.put(
+                "color",
+                declared.has("color") && !declared.get("color").isNull()
+                        ? declared.get("color").asString()
+                        : DEFAULT_COLOR);
+        style.put("width", declared.path("width").asInt(1));
+        fragment.put("style", style);
+        // Python 点按 t 对齐发布窗口（compute index ≥ warmup 才发布）
+        Map<String, Point> pointByTime = new LinkedHashMap<>();
+        if (points != null) {
+            for (Point point : points) {
+                pointByTime.put(point.t(), point);
+            }
+        }
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (int i = firstPublishedIndex; i < computed.size(); i++) {
+            if (i < warmup) {
+                continue;
+            }
+            String t = ChartBarClock.format(computed.get(i).openTime());
+            Point point = pointByTime.get(t);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("t", t);
+            row.put("v", point == null ? null : point.v());
+            row.put("segmentId", point == null ? null : point.segmentId());
+            rows.add(row);
+        }
+        fragment.put("points", rows);
+        return fragment;
+    }
+
+    // ------------------------------------------------------------------
+    // Bar 装配
+
+    /** Python 图表 worker 的 bar：恰好七个字符串字段（含 closeTime）。 */
+    static Map<String, String> pythonBar(ChartBar bar) {
+        Map<String, String> out = new LinkedHashMap<>();
+        out.put("openTime", ChartBarClock.format(bar.openTime()));
+        out.put("closeTime", ChartBarClock.format(bar.closeTime()));
+        out.put("open", bar.open().toPlainString());
+        out.put("high", bar.high().toPlainString());
+        out.put("low", bar.low().toPlainString());
+        out.put("close", bar.close().toPlainString());
+        out.put("volume", bar.volume().toPlainString());
+        return out;
+    }
+
+    /** v1 compute(ctx) 的 bar：不含 closeTime（与 CustomIndicatorService.toBars 同口径）。 */
+    static Map<String, String> v1Bar(ChartBar bar) {
+        Map<String, String> out = new LinkedHashMap<>();
+        out.put("openTime", ChartBarClock.format(bar.openTime()));
+        out.put("open", bar.open().toPlainString());
+        out.put("high", bar.high().toPlainString());
+        out.put("low", bar.low().toPlainString());
+        out.put("close", bar.close().toPlainString());
+        out.put("volume", bar.volume().toPlainString());
+        return out;
+    }
+
+    // ------------------------------------------------------------------
+    // ResolvedStudy 与参数规格
+
+    /** 解析完成的 study 描述（增量重算与折叠共用）。 */
+    static final class ResolvedStudy {
+        final CreateChartSessionRequest.Study study;
+        final String paneId;
+        final Map<String, Object> sourceRefEcho;
+        final ChartArtifact artifact;
+        final CustomIndicator indicator;
+        final int warmup;
+        final Set<String> requiredCapabilities;
+        final List<ParamSpec> paramSpecs;
+        Map<String, Object> effectiveParams;
+
+        private ResolvedStudy(
+                CreateChartSessionRequest.Study study,
+                String paneId,
+                Map<String, Object> sourceRefEcho,
+                ChartArtifact artifact,
+                CustomIndicator indicator,
+                int warmup,
+                Set<String> requiredCapabilities,
+                List<ParamSpec> paramSpecs) {
+            this.study = study;
+            this.paneId = paneId;
+            this.sourceRefEcho = sourceRefEcho;
+            this.artifact = artifact;
+            this.indicator = indicator;
+            this.warmup = warmup;
+            this.requiredCapabilities = requiredCapabilities;
+            this.paramSpecs = paramSpecs;
+        }
+
+        static ResolvedStudy ofArtifact(CreateChartSessionRequest.Study study, ChartArtifact artifact) {
+            String paneId = study.paneId() == null || study.paneId().isBlank() ? "main" : study.paneId();
+            Map<String, Object> echo = new LinkedHashMap<>();
+            echo.put("kind", "artifact");
+            echo.put("artifactId", artifact.getPublicId().toString());
+            int warmup = artifact.getMeta().path("warmup").asInt(0);
+            List<String> required = requiredCapabilitiesOf(artifact.getMeta());
+            return new ResolvedStudy(
+                    study, paneId, echo, artifact, null, warmup, new HashSet<>(required), paramSpecsFromMeta(artifact.getMeta()));
+        }
+
+        static ResolvedStudy ofIndicator(CreateChartSessionRequest.Study study, CustomIndicator indicator) {
+            String paneId = study.paneId() == null || study.paneId().isBlank() ? "main" : study.paneId();
+            Map<String, Object> echo = new LinkedHashMap<>();
+            echo.put("kind", "indicator");
+            echo.put("publicId", indicator.getPublicId().toString());
+            // v1 指标所需能力：线/柱 + 分段断线
+            Set<String> required = new HashSet<>();
+            boolean hasLine = false;
+            boolean hasHistogram = false;
+            for (Map<String, Object> seriesSpec : indicator.getSeries()) {
+                String kind = String.valueOf(seriesSpec.getOrDefault("type", "line"));
+                if ("histogram".equals(kind)) {
+                    hasHistogram = true;
+                } else {
+                    hasLine = true;
+                }
+            }
+            if (hasLine) {
+                required.add("line");
+            }
+            if (hasHistogram) {
+                required.add("histogram");
+            }
+            if (!indicator.getSeries().isEmpty()) {
+                required.add("segments");
+            }
+            return new ResolvedStudy(
+                    study, paneId, echo, null, indicator, indicator.getWarmup(), required, paramSpecsFromSchema(indicator.getParamsSchema()));
+        }
+
+        Map<String, Object> sourceRefEcho() {
+            return sourceRefEcho;
+        }
+
+        List<ParamSpec> paramSpecs() {
+            return paramSpecs;
+        }
+    }
+
+    private static List<ParamSpec> paramSpecsFromMeta(JsonNode meta) {
+        List<ParamSpec> out = new ArrayList<>();
+        JsonNode array = meta.path("params");
+        for (int i = 0; i < (array.isArray() ? array.size() : 0); i++) {
+            JsonNode spec = array.get(i);
+            out.add(
+                    new ParamSpec(
+                            spec.path("key").asString(""),
+                            spec.path("type").asString("float"),
+                            spec.has("default") && !spec.get("default").isNull()
+                                    ? spec.get("default").asDouble()
+                                    : 0d,
+                            spec.has("min") && !spec.get("min").isNull() ? spec.get("min").asDouble() : null,
+                            spec.has("max") && !spec.get("max").isNull() ? spec.get("max").asDouble() : null));
+        }
+        return out;
+    }
+
+    private static List<ParamSpec> paramSpecsFromSchema(List<Map<String, Object>> paramsSchema) {
+        List<ParamSpec> out = new ArrayList<>();
+        for (Map<String, Object> spec : paramsSchema) {
+            out.add(
+                    new ParamSpec(
+                            String.valueOf(spec.get("key")),
+                            String.valueOf(spec.getOrDefault("type", "float")),
+                            spec.get("default") instanceof Number number ? number.doubleValue() : 0d,
+                            spec.get("min") instanceof Number number ? number.doubleValue() : null,
+                            spec.get("max") instanceof Number number ? number.doubleValue() : null));
+        }
+        return out;
+    }
+
+    private record ParamSpec(String key, String type, double defaultValue, Double min, Double max) {}
+
+    // ------------------------------------------------------------------
+    // 杂项
+
+    private static Integer extractLine(String message) {
+        if (message == null) {
+            return null;
+        }
+        var matcher = LINE_PATTERN.matcher(message);
+        return matcher.find() ? Integer.valueOf(matcher.group(1)) : null;
+    }
+
+    static String sha256Hex(String text) {
+        try {
+            byte[] hash =
+                    MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
+    }
+}

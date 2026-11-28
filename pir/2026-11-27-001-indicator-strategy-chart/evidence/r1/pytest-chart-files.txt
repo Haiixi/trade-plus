@@ -1,0 +1,10 @@
+........................................................................ [ 91%]
+.......                                                                  [100%]
+============================= slowest 5 durations =============================
+21.24s call     tests/test_chart_supertrend_reference.py::test_whole_run_equals_incremental_equals_subprocess_per_bar
+14.96s call     tests/test_chart_supertrend_reference.py::test_subprocess_walk_from_scratch_matches_batch
+3.15s call     tests/test_chart_compute.py::test_run_isolated_timeout_kills_worker_and_recovers
+2.13s call     tests/test_chart_compute.py::test_run_session_timeout_releases_interpreter
+1.84s call     tests/test_chart_supertrend_reference.py::test_fixed_dataset_td_and_wave_internals
+79 passed in 47.57s
+exit=0 wall=48s

@@ -1,0 +1,95 @@
+E2 改动说明（全部图表计算入口隔离，评审 R4 / AC-02）
+========================================================================
+
+1) 白名单的最终位置与共用方式
+--------------------------------------------------------
+新增 com.tradepulse.config.PythonWorkerEnvironments（tradepulse-bootstrap/src/main/java/
+com/tradepulse/config/PythonWorkerEnvironments.java）：
+  - ENV_ALLOWLIST_UPPER：唯一的白名单常量（PATH/SYSTEMROOT/WINDIR/TEMP/TMP/COMSPEC/
+    PATHEXT/HOME/LANG/LC_ALL）；
+  - workerEnvironment(Map<String,String>)：按白名单过滤（保留原始键拼写），补
+    PYTHONPATH（resolvePythonPath）与 PYTHONIOENCODING/PYTHONUTF8/PYTHONDONTWRITEBYTECODE；
+  - resolvePythonPath()：TRADEPULSE_PYTHON_PATH 或相对仓根 runtime/python 的候选序。
+放在 config 包：chart 允许依赖 config，indicator 允许依赖 config，反向（indicator→chart）
+不成立，故两侧共用不破坏包依赖方向。
+
+两侧接入：
+  - ChartPythonClient：workerEnvironment(...) 改为委托共享类；ENV_ALLOWLIST_UPPER 保留为
+    指向单一来源的引用（PythonWorkerEnvironments.ENV_ALLOWLIST_UPPER），守卫测试对
+    ChartPythonClient 的原有断言保持不变、未被削弱；resolvePythonPath 私有副本删除，改用
+    共享类。
+  - IndicatorRuntimeClient：runProcess 使用共享类 workerEnvironment()。
+
+2) 隔离落在哪个方法、为什么
+--------------------------------------------------------
+落在 IndicatorRuntimeClient.runProcess（私有，v1 本地子进程的唯一启动点）：ProcessBuilder
+先 env.clear() 再灌入 PythonWorkerEnvironments.workerEnvironment()，不再继承父进程环境。
+compute / validate / transpile 三个操作都经 runProcess，因此全部自动受益；图表侧快照
+（ChartStudyService.materialiseV1Study）、收盘增量（ChartIncrementService.foldV1Study）、
+改参与回放（重算）最终都经由 compute，即被同一处隔离覆盖。选择单一启动点而非各调用点
+分别处理，是为了不依赖调用方记得隔离。validate/transpile 一并隔离（任务允许）。
+
+同方法内顺带修正排干顺序（评审 R4「计算可终止」要求）：stdout/stderr 改为并发排干后再
+waitFor(processTimeoutSeconds)，超时则 destroyForcibly() 并 waitFor(10s) 确认死亡、返回
+upstream 错误。旧实现同步 readFully 阻塞在 waitFor 之前，永不退出的 worker 永远到不了
+超时分支。v2 策略 worker 本就是并发排干模式（ChartPythonClientTest 的超时用例继续通过）。
+
+超时可配置：构造参数 @Value("${tradepulse.indicator-runtime.process-timeout-seconds:30}")，
+生产默认 30s 不变；HTTP 超时 20s 不变。测试可传小值（终止性测试用 2s）。
+
+3) HTTP 配置（baseUrl 非空）的验证方式
+--------------------------------------------------------
+子 JVM 里起本地桩服务（com.sun.net.httpserver.HttpServer）作为 baseUrl：记录每次收到的
+方法/路径/头/体；第 1 次调用返回合法 {"points":[]}，第 2 次返回 500，随后停桩再调用
+（连接拒绝）。断言：捕获 2 条请求且均为 POST /v1/indicators/compute；五个合成标志的值
+在方法/路径/头/体中零出现；两种回退（500 / 不可达）落到本地 worker 后探针仍全 false。
+
+4) 为可终止性补的测试
+--------------------------------------------------------
+ChartComputeWorkerIsolationProbeTest.hangingIndicatorWorker_timesOut_...（真实进程）：
+假 tradepulse_runtime.indicator_compute 收到挂起标记后写自身 pid 并永不退出；生产客户端
+以 2s 进程超时调用 → 返回 "indicator process timed out"（upstream）；断言 pid 已死亡、
+耗时在 2s 量级、随后再次调用成功且回归探针全 false。（v2 worker 的终止性已有
+ChartPythonClientTest.compute_runawayStep_timesOutAsUnavailable_andClientStaysUsable，
+继续通过，未改动。）
+
+5) 改过哪些既有守卫及原因
+--------------------------------------------------------
+- ChartPackageIsolationTest：新增 computeWorkerClients_shareSingleEnvAllowlistSource_
+  andV1WorkerStopsInheritingEnv——白名单单一来源必须被两个客户端引用、v1 runProcess 必须
+  env.clear()、IndicatorRuntimeClient 与共享类去注释后不得出现 PG_DSN。原有
+  chartPythonClient_keepsEnvAllowlistAndNeverReadsPgDsn 断言未改（ChartPythonClient 保留
+  ENV_ALLOWLIST_UPPER 引用，原断言继续生效）。其余 chart/indicator 主代码未动，
+  chartMainPackage_hasNoTradingCapabilityOrCredentials 等用例不受影响。
+- ChartPythonClientTest.workerEnvironment_dropsSecretsAndAddsPythonVars、
+  ChartWorkerEnvironmentIsolationTest：未改动，经委托后继续通过（行为等价）。
+
+6) 数值契约的验证方式
+--------------------------------------------------------
+ChartV1IndicatorNumericContractTest.isolatedLocalCompute_matchesPreIsolationBaselineValueByValue：
+同一 v1 SMA 源码（与 CustomIndicatorApiTest 相同源码）+ 同一组 40 根确定性 bar
+（closes=10..49）+ params n=5 + seriesKeys [sma] + limit=10：
+  - 隔离后：生产 IndicatorRuntimeClient（baseUrl 空 → 本地 worker，白名单环境）；
+  - 隔离前基线：用与旧 runProcess 完全一致的启动方式复现（ProcessBuilder 继承父进程环境、
+    只设 PYTHONPATH），走同一个生产模块；
+  - 两侧按相同解析（asString 规范化）逐点比对 openTime 与每个序列值，逐值相同；
+  - 确定性锚点：10 个点、末点 openTime 对齐末根 bar、末点 sma="47.0"。
+CustomIndicatorApiTest（指标管理入口公开 API）14/14 通过，行为不变。
+
+7) 测试基建（仅测试使用，不产生生产绕过路径）
+--------------------------------------------------------
+- ChartWorkerEnvProbeMain（test sources）：子 JVM 探针入口，只写布尔值报告，不读取/打印
+  任何环境取值；
+- ChartComputeWorkerIsolationProbeTest：受控子 JVM 环境 = 平台基础项 + 合成标志 +
+  TRADEPULSE_PYTHON_PATH（指向测试运行时生成的假 tradepulse_runtime 包）；假包只支持
+  探针通道（最小合法响应 + 键存在布尔报告 + 挂起模式），生产代码不引用；
+- 探针报告可经 -Dchart.worker.probe.evidenceDir=<dir> 复制留存（默认关闭），原始输出在
+  本目录 probe-raw/；
+- runtime/python 未改动；探针假包在测试临时目录中生成，不进入生产模块路径。
+
+8) 未完成或偏离
+--------------------------------------------------------
+- 无偏离项。validate/transpile 与 compute 一并隔离（任务允许项）；生产默认超时保持
+  30s（本地）/20s（HTTP）。
+- 原有全量守卫与回归（ChartStudiesNoTradeSideEffectsApiTest、Chart*Test、
+  CustomIndicatorApiTest 等）全部通过，明细见 mvn-summary.txt（82/82，较 77 基准 +5）。

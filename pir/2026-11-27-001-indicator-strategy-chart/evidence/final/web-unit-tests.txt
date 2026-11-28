@@ -1,0 +1,196 @@
+TAP version 13
+# Subtest: toLineData: null and non-finite values become whitespace, output ascending
+ok 1 - toLineData: null and non-finite values become whitespace, output ascending
+  ---
+  duration_ms: 2.2287
+  type: 'test'
+  ...
+# Subtest: toLineData: values are converted with Number and finite values pass through
+ok 2 - toLineData: values are converted with Number and finite values pass through
+  ---
+  duration_ms: 0.3633
+  type: 'test'
+  ...
+# Subtest: toMarkers: same-bar markers keep (order, id) order
+ok 3 - toMarkers: same-bar markers keep (order, id) order
+  ---
+  duration_ms: 1.4946
+  type: 'test'
+  ...
+# Subtest: toMarkers: toggles hide exactly the right kinds
+ok 4 - toMarkers: toggles hide exactly the right kinds
+  ---
+  duration_ms: 0.5741
+  type: 'test'
+  ...
+# Subtest: toMarkers: shape and size downgrade mapping, position/color/text passthrough
+ok 5 - toMarkers: shape and size downgrade mapping, position/color/text passthrough
+  ---
+  duration_ms: 0.5607
+  type: 'test'
+  ...
+# Subtest: toMarkers: events without a marker are skipped; markers sorted by time then order
+ok 6 - toMarkers: events without a marker are skipped; markers sorted by time then order
+  ---
+  duration_ms: 0.2945
+  type: 'test'
+  ...
+# Subtest: fillRuns: maximal runs of consecutive common bars, ends on null and on segment change
+ok 7 - fillRuns: maximal runs of consecutive common bars, ends on null and on segment change
+  ---
+  duration_ms: 0.6888
+  type: 'test'
+  ...
+# Subtest: fillRuns: a missing point on either side ends the run
+ok 8 - fillRuns: a missing point on either side ends the run
+  ---
+  duration_ms: 0.2207
+  type: 'test'
+  ...
+# Subtest: fillRuns: both sides segment change on the same bar splits runs
+ok 9 - fillRuns: both sides segment change on the same bar splits runs
+  ---
+  duration_ms: 0.5651
+  type: 'test'
+  ...
+# Subtest: buildChartStudiesView: hidden series are not drawn but drive fills
+ok 10 - buildChartStudiesView: hidden series are not drawn but drive fills
+  ---
+  duration_ms: 1.6081
+  type: 'test'
+  ...
+# Subtest: applySnapshot builds sorted, keyed state from a snapshot
+ok 11 - applySnapshot builds sorted, keyed state from a snapshot
+  ---
+  duration_ms: 3.0013
+  type: 'test'
+  ...
+# Subtest: applies patches in order: candles, points, events
+ok 12 - applies patches in order: candles, points, events
+  ---
+  duration_ms: 1.0326
+  type: 'test'
+  ...
+# Subtest: replaces an existing point in place (upsert by t)
+ok 13 - replaces an existing point in place (upsert by t)
+  ---
+  duration_ms: 0.2789
+  type: 'test'
+  ...
+# Subtest: ignores stale and duplicate revisions
+ok 14 - ignores stale and duplicate revisions
+  ---
+  duration_ms: 0.4124
+  type: 'test'
+  ...
+# Subtest: ignores foreign session or epoch frames
+ok 15 - ignores foreign session or epoch frames
+  ---
+  duration_ms: 0.3226
+  type: 'test'
+  ...
+# Subtest: isGap detects baseRevision mismatch only for forward frames
+ok 16 - isGap detects baseRevision mismatch only for forward frames
+  ---
+  duration_ms: 0.2916
+  type: 'test'
+  ...
+# Subtest: eventCounts groups reversal/entry/exit per instance
+ok 17 - eventCounts groups reversal/entry/exit per instance
+  ---
+  duration_ms: 0.4124
+  type: 'test'
+  ...
+# Subtest: eventsAt filters by anchorTime and orders by (order, id)
+ok 18 - eventsAt filters by anchorTime and orders by (order, id)
+  ---
+  duration_ms: 1.4118
+  type: 'test'
+  ...
+# Subtest: sessionCandleUpserts extracts candle rows from a patch
+ok 19 - sessionCandleUpserts extracts candle rows from a patch
+  ---
+  duration_ms: 0.7179
+  type: 'test'
+  ...
+# Subtest: syncs a timed crosshair position to the target chart
+ok 20 - syncs a timed crosshair position to the target chart
+  ---
+  duration_ms: 2.0846
+  type: 'test'
+  ...
+# Subtest: clears the target crosshair when the source leaves its data area
+ok 21 - clears the target crosshair when the source leaves its data area
+  ---
+  duration_ms: 0.2785
+  type: 'test'
+  ...
+# Subtest: does not sync before the target series has data
+ok 22 - does not sync before the target series has data
+  ---
+  duration_ms: 0.2752
+  type: 'test'
+  ...
+# Subtest: ema seeds with first value and converges toward constant input
+ok 23 - ema seeds with first value and converges toward constant input
+  ---
+  duration_ms: 1.7703
+  type: 'test'
+  ...
+# Subtest: ema reacts to a step with exponential decay
+ok 24 - ema reacts to a step with exponential decay
+  ---
+  duration_ms: 0.313
+  type: 'test'
+  ...
+# Subtest: macd warms up after slow period and yields aligned arrays
+ok 25 - macd warms up after slow period and yields aligned arrays
+  ---
+  duration_ms: 0.4321
+  type: 'test'
+  ...
+# Subtest: macd on rising series ends with positive dif
+ok 26 - macd on rising series ends with positive dif
+  ---
+  duration_ms: 0.249
+  type: 'test'
+  ...
+# Subtest: framesToSendOnOpen: candle subscriptions first, then the chart frame (stable order)
+ok 27 - framesToSendOnOpen: candle subscriptions first, then the chart frame (stable order)
+  ---
+  duration_ms: 1.5737
+  type: 'test'
+  ...
+# Subtest: re-subscribing the same instrument/interval keeps one entry
+ok 28 - re-subscribing the same instrument/interval keeps one entry
+  ---
+  duration_ms: 0.2153
+  type: 'test'
+  ...
+# Subtest: unsubscribe removes the candle subscription before a reconnect
+ok 29 - unsubscribe removes the candle subscription before a reconnect
+  ---
+  duration_ms: 0.2166
+  type: 'test'
+  ...
+# Subtest: without a chart subscription only candle frames are sent
+ok 30 - without a chart subscription only candle frames are sent
+  ---
+  duration_ms: 0.1508
+  type: 'test'
+  ...
+# Subtest: updating the chart frame replaces it and clear() resets everything
+ok 31 - updating the chart frame replaces it and clear() resets everything
+  ---
+  duration_ms: 0.131
+  type: 'test'
+  ...
+1..31
+# tests 31
+# suites 0
+# pass 31
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 248.5864

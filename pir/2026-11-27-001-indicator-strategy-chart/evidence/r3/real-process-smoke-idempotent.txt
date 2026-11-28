@@ -1,0 +1,22 @@
+# 真实进程链路预演（B 自验）：真实运行中的后端 + 真实 HTTP + 真实 WebSocket + 生产 CSV 导入入口
+# 后端启动: source env.sh && SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:25432/tradepulse_e2e mvn -q -pl tradepulse-bootstrap spring-boot:run
+# 脚本: real-process-smoke.mjs（Node 22 内置 fetch/WebSocket，仓库外运行）
+# 数据: pir/2026-11-27-001-indicator-strategy-chart/evidence/r1/dataset-1500-5m.json 的前 420 根，随后导入第 421..445 根
+# 期望事件来源: evidence/r1/reference_run.csv 第 445 根 (2026-01-02T13:05:00Z) = reversalUp;openLong
+
+register 201
+import 420 history bars {"status":200,"body":{"instrumentsUpserted":1,"candlesUpserted":420,"categoriesUpserted":0,"membershipsUpserted":0}} 792ms
+custom-indicator 201 ACTIVE 9b181188-75e5-4a9a-87ce-16b15f28cf34
+compile 201 78473b32-7a0c-48db-a02b-1fc7e218a1ec fillBetween,line,marker,segments
+session 201 445ms revision 1 candles 300 historyStart 2026-01-01T02:10:00Z asOf 2026-01-02T13:10:00Z
+  study trend ready series bull:300 bear:300 hl2:300 fills bull<->hl2 bear<->hl2 events 38 {"reversalUp":7,"openLong":7,"closeLong":6,"reversalDown":6,"openShort":6,"closeShort":6}
+  study ma ready series sma:300 fills  events 0 {}
+after subscribe: chart.subscribed
+next event bar index 445 2026-01-02T13:05:00Z expected events "reversalUp;openLong"
+import bars 421..445 {"status":200,"body":{"instrumentsUpserted":0,"candlesUpserted":25,"categoriesUpserted":0,"membershipsUpserted":0}}
+frames after increment: candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle
+snapshot after 200 revision 1 candles 300 events 38
+delete session 204
+frames after delete: candle chart.reset(SESSION_CLOSED/session)
+
+node exit=0

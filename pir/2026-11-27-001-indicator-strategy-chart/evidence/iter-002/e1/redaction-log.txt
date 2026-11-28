@@ -1,0 +1,260 @@
+E1 evidence redaction log — batch 2026-11-27-001-indicator-strategy-chart
+ date: 2026-11-28T11:32:40+08:00
+ operator: implementer (round 2, E1 only)
+ tool: evidence/iter-002/e1/redact-evidence.mjs (imports apps/web/tests/browser/evidenceRedact.mjs)
+ method: targeted per-line replacement of the 13 leaked wsConnections url lines per file
+   (no re-stringify); line-level diff + JSON value equivalence asserted before write-back;
+   fail-closed preconditions (pinned dirty sha256 + counts 11 jwt + 2 hmr per file)
+ scope: evidence/r2/final-run/evidence.json,
+   evidence/r2/implementer-final-runs/out-final-1.evidence.json,
+   evidence/r2/implementer-final-runs/out-final-2.evidence.json
+ note: counts/line numbers only are logged; no raw URL or token text is ever printed.
+
+===== part 1: redaction runs =====
+== file: evidence/r2/final-run/evidence.json
+before: sha256=c54bc0a352b09b30ddb10ddb4b2d49123529ad8607697e46db4234b35e863134 bytes=129358
+before counts: jwtLike=11 access_token=11 otherSecrets=2
+token locations (all on wsConnections url lines): $.wsConnections[0].url line=5975 keys=["token"], $.wsConnections[1].url line=5980 keys=["token"], $.wsConnections[2].url line=5985 keys=["access_token"], $.wsConnections[3].url line=5990 keys=["access_token"], $.wsConnections[4].url line=5995 keys=["access_token"], $.wsConnections[5].url line=6000 keys=["access_token"], $.wsConnections[6].url line=6005 keys=["access_token"], $.wsConnections[7].url line=6010 keys=["access_token"], $.wsConnections[8].url line=6015 keys=["access_token"], $.wsConnections[9].url line=6020 keys=["access_token"], $.wsConnections[10].url line=6025 keys=["access_token"], $.wsConnections[11].url line=6030 keys=["access_token"], $.wsConnections[12].url line=6035 keys=["access_token"]
+line-level diff: replaced=13 inserted=13 other lines identical: PASS
+value equivalence (JSON.parse before vs after, redactUrl applied, deepStrictEqual): PASS
+after: sha256=31267c2893ad3a5261f53156bb4e3b9761875c4273244b78bc5d20f060be6966 bytes=126718
+after counts: jwtLike=0 access_token=0 otherSecrets=0
+== file: evidence/r2/implementer-final-runs/out-final-1.evidence.json
+before: sha256=c76e18a478b0813f44b41163af72a3e3092182d7c0f4f70e5ab03926ddeda628 bytes=120627
+before counts: jwtLike=11 access_token=11 otherSecrets=2
+token locations (all on wsConnections url lines): $.wsConnections[0].url line=5627 keys=["token"], $.wsConnections[1].url line=5632 keys=["token"], $.wsConnections[2].url line=5637 keys=["access_token"], $.wsConnections[3].url line=5642 keys=["access_token"], $.wsConnections[4].url line=5647 keys=["access_token"], $.wsConnections[5].url line=5652 keys=["access_token"], $.wsConnections[6].url line=5657 keys=["access_token"], $.wsConnections[7].url line=5662 keys=["access_token"], $.wsConnections[8].url line=5667 keys=["access_token"], $.wsConnections[9].url line=5672 keys=["access_token"], $.wsConnections[10].url line=5677 keys=["access_token"], $.wsConnections[11].url line=5682 keys=["access_token"], $.wsConnections[12].url line=5687 keys=["access_token"]
+line-level diff: replaced=13 inserted=13 other lines identical: PASS
+value equivalence (JSON.parse before vs after, redactUrl applied, deepStrictEqual): PASS
+after: sha256=fbe8ed317072b44ed8b7a838f303eb4a78a6cfea6044709100c7fe951eeabdbc bytes=117987
+after counts: jwtLike=0 access_token=0 otherSecrets=0
+== file: evidence/r2/implementer-final-runs/out-final-2.evidence.json
+before: sha256=39903a4cddb97703ed34ef4170e5319f7d873980bcefc4642a5dfb7741e91392 bytes=121079
+before counts: jwtLike=11 access_token=11 otherSecrets=2
+token locations (all on wsConnections url lines): $.wsConnections[0].url line=5644 keys=["token"], $.wsConnections[1].url line=5649 keys=["token"], $.wsConnections[2].url line=5654 keys=["access_token"], $.wsConnections[3].url line=5659 keys=["access_token"], $.wsConnections[4].url line=5664 keys=["access_token"], $.wsConnections[5].url line=5669 keys=["access_token"], $.wsConnections[6].url line=5674 keys=["access_token"], $.wsConnections[7].url line=5679 keys=["access_token"], $.wsConnections[8].url line=5684 keys=["access_token"], $.wsConnections[9].url line=5689 keys=["access_token"], $.wsConnections[10].url line=5694 keys=["access_token"], $.wsConnections[11].url line=5699 keys=["access_token"], $.wsConnections[12].url line=5704 keys=["access_token"]
+line-level diff: replaced=13 inserted=13 other lines identical: PASS
+value equivalence (JSON.parse before vs after, redactUrl applied, deepStrictEqual): PASS
+after: sha256=8d6780c15646272703537ea3bac4800112958b0b1c2a2749e1e88a9267a5b506 bytes=118439
+after counts: jwtLike=0 access_token=0 otherSecrets=0
+== done: files=3 total url lines replaced=39
+
+===== part 2: post-redaction sweep (batch dir + apps/web/tests/**) =====
+ command: node evidence/iter-002/e1/scan-batch.mjs
+ exit code: 0 (unexpectedHits=0)
+== scan scope: pir\2026-11-27-001-indicator-strategy-chart
+pir/2026-11-27-001-indicator-strategy-chart/evidence/baseline.json: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/environment.md: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/final/java-chart-ws-classes.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/final/java-full-module-summary.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/final/java-full-module.summary.log: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/final/java-prompt-regression-pair-summary.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/final/java-prompt-regression-pair.summary.log: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/final/python-chart-tests.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/final/python-regression.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/final/python-whole-suite-note.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/final/python-whole-suite.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/final/web-build.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/final/web-lint-touched-files.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/final/web-lint-whole-app.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/final/web-unit-tests.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/final/workspace-files.sha256: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/checkpoint.md: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r1/cli-demo.json: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r1/dataset-1500-5m.json: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r1/pytest-chart-files.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r1/pytest-regression.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r1/reference_run.csv: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r1/reference_summary.json: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/SUMMARY.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/evidence.json: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/implementer-final-runs/out-final-1.evidence.json: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/implementer-final-runs/out-final-2.evidence.json: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/stability-runs.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/real-process-smoke-idempotent.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/real-process-smoke.mjs: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/real-process-smoke.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/SUMMARY.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.chart.ChartNotifyChainApiTest.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.chart.ChartStudiesApiTest.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.chart.ChartStudiesBudgetApiTest.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.chart.ChartStudiesIncrementApiTest.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.chart.ChartStudiesWsSocketApiTest.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.chart.service.ChartPythonClientTest.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.indicator.CustomIndicatorApiTest.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.marketdata.ws.CandleNotifyListenerApiTest.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.marketdata.ws.MarketdataWsHandshakeInterceptorTest.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.strategy.StrategyApiTest.txt: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/implementation-prompt.md: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/implementation-report.md: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/iterations/002/repair-prompt.md: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/plan.md: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/review-report.md: jwtLike=0 querySecrets=0
+pir/2026-11-27-001-indicator-strategy-chart/state.yaml: jwtLike=0 querySecrets=0
+== scan scope: apps\web\tests
+apps/web/tests/browser/chart-studies.e2e.mjs: jwtLike=0 querySecrets=0
+apps/web/tests/chartStudyRender.test.ts: jwtLike=0 querySecrets=0
+apps/web/tests/chartStudyState.test.ts: jwtLike=0 querySecrets=0
+apps/web/tests/crosshairSync.test.ts: jwtLike=0 querySecrets=0
+apps/web/tests/trendMacd.test.ts: jwtLike=0 querySecrets=0
+apps/web/tests/wsSubscriptionTracker.test.ts: jwtLike=0 querySecrets=0
+== scan summary ==
+filesScanned=58 binarySkipped=14
+TOOL pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e1/redact-evidence.mjs: jwtLike=0 querySecrets=0 (tool file: synthetic fixtures all-synthetic=true, regex-source patterns only)
+TOOL pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e1/scan-batch.mjs: jwtLike=1 querySecrets=0 (tool file: synthetic fixtures all-synthetic=true, regex-source patterns only)
+TOOL apps/web/tests/browser/evidenceRedact.mjs: jwtLike=0 querySecrets=0 (tool file: synthetic fixtures all-synthetic=true, regex-source patterns only)
+TOOL apps/web/tests/browser/evidenceRedact.test.mjs: jwtLike=1 querySecrets=1 (tool file: synthetic fixtures all-synthetic=true, regex-source patterns only)
+unexpectedHits=0 (must be 0)
+
+===== part 3: verification commands =====
+
+--- command: node --test apps/web/tests/browser/evidenceRedact.test.mjs (cwd: repo root)
+ exit code: 0
+ok 1 - redactUrl strips query string from a ws URL carrying a synthetic access_token JWT
+ok 2 - redactUrl handles the ?token= (Vite HMR) form
+ok 3 - redactUrl keeps multiple query param names in order, values dropped
+ok 4 - redactUrl drops userinfo
+ok 5 - redactUrl drops fragment
+ok 6 - redactUrl returns safe placeholder for non-string and unparseable input
+ok 7 - recordWsConnection pushes a record without the token
+ok 8 - redactText scrubs a websocket-failure message carrying a synthetic JWT query
+ok 9 - redactText scrubs standalone JWT-shaped strings and secret query values
+ok 10 - redactText leaves clean text unchanged and non-strings untouched
+ok 11 - scanForCredentials counts only, without returning matched text
+ok 12 - writeEvidenceFile throws on credential-bearing payload and creates no file
+ok 13 - writeEvidenceFile writes clean payload; read-back scans all-zero
+# tests 13
+# suites 0
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+
+--- command: npx eslint tests/browser/chart-studies.e2e.mjs tests/browser/evidenceRedact.mjs tests/browser/evidenceRedact.test.mjs (cwd: apps/web)
+ exit code: 0
+ output: 0 errors, 0 warnings; verified via --format json that all three files are
+ processed — BUT apps/web/eslint.config.js only attaches rule blocks to **/*.{ts,tsx},
+ so no lint rules apply to .mjs files: this is a vacuous pass, not a substantive check.
+ Recorded as-is per task instruction.
+
+--- command: node --check apps/web/tests/browser/chart-studies.e2e.mjs (cwd: repo root)
+ exit code: 0
+
+===== part 4: idempotence re-run =====
+ command: node evidence/iter-002/e1/redact-evidence.mjs (second run, post-redaction)
+ exit code: 0
+ result: all 3 files reported "already clean" and were left untouched (fail-closed precondition held)
+
+===== part 5: changed/new file digests (sha256, as of summary write) =====
+aa422c0e1b167e7ffe1d7e6d89287a0f133421cd518207c4d82bd2d18d3142b1 *apps/web/tests/browser/evidenceRedact.mjs
+d3daa9c3516b44ad60f7426a07ed2b4517673f1086540b32d28d691001e6b40c *apps/web/tests/browser/evidenceRedact.test.mjs
+70de5883ca26573194749a5909cb48bbde881f903544cc03de87dd789bdc037f *apps/web/tests/browser/chart-studies.e2e.mjs
+31267c2893ad3a5261f53156bb4e3b9761875c4273244b78bc5d20f060be6966 *pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/evidence.json
+fbe8ed317072b44ed8b7a838f303eb4a78a6cfea6044709100c7fe951eeabdbc *pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/implementer-final-runs/out-final-1.evidence.json
+8d6780c15646272703537ea3bac4800112958b0b1c2a2749e1e88a9267a5b506 *pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/implementer-final-runs/out-final-2.evidence.json
+1597bd2884602183e5856c092ca6f73f86b64f20c33438135daf17d3d27c1ea5 *pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e1/redact-evidence.mjs
+b2e20fbfccfe1525c7df426d6794e3519ddc44cc0e2ce1b0b3400a42e269858f *pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e1/scan-batch.mjs
+
+(note: redaction-log.txt digest is reported by the implementer hand-off message; a log
+ cannot contain its own hash)
+===== end of log =====
+
+===== part 6: acceptance fixes (round 2 review) =====
+
+fix 1: SECRET_QUERY value charset widened in apps/web/tests/browser/evidenceRedact.mjs —
+ now [A-Za-z0-9._~+%=/]{4,} (covers standard base64 +, /, = and percent-encoding %;
+ values terminate at &, whitespace, quotes, <, >, backtick); key matching is
+ CASE-INSENSITIVE ('gi'); MINIMUM VALUE LENGTH 4 keeps prose/templates at zero hits
+ (backtick-quoted `?token=`, ?token=${...} templates, token= followed by quote/
+ backtick/whitespace, and values shorter than 4 chars never match). scanForCredentials
+ and redactText share the exact same source, so scrubbed output always scans zero.
+ redact-evidence.mjs detailedCounts regexes were aligned to the same charset/flags.
+ unit tests grew 13 -> 18 (base64 whole-value replacement, percent-encoded value,
+ uppercase Access_Token=, TOKEN= and Api_Key= counted-then-scrubbed, guard throws per shape,
+ prose/template false-positive set stays zero). temp dirs now cleaned via try/finally.
+fix 2: four stdout paths in chart-studies.e2e.mjs now redact before printing
+ (step FAILED err, unhandled rejection err, RUN FAILED stack, failed-assertion
+ observed/expected) — output format otherwise unchanged.
+fix 3: requestMeta capture now scrubs p.request.url and postData (postData null-safe)
+ at Network.requestWillBeSent time.
+cleanup 4: leftover empty temp dir from an interrupted dev-time test run deleted;
+ unit tests clean their temp dirs via try/finally (verified: no evidence-redact-test-*
+ dirs remain after a full run).
+
+--- evidence digests unchanged after the fixes (sha256) ---
+31267c2893ad3a5261f53156bb4e3b9761875c4273244b78bc5d20f060be6966  evidence/r2/final-run/evidence.json
+fbe8ed317072b44ed8b7a838f303eb4a78a6cfea6044709100c7fe951eeabdbc  evidence/r2/implementer-final-runs/out-final-1.evidence.json
+8d6780c15646272703537ea3bac4800112958b0b1c2a2749e1e88a9267a5b506  evidence/r2/implementer-final-runs/out-final-2.evidence.json
+
+--- command: node --test apps/web/tests/browser/evidenceRedact.test.mjs (cwd: repo root)
+ exit code: 0
+# tests 18
+# pass 18
+# fail 0
+
+--- command: node --check apps/web/tests/browser/chart-studies.e2e.mjs (cwd: repo root)
+ exit code: 0
+
+--- command: node evidence/iter-002/e1/scan-batch.mjs (cwd: batch dir)
+ exit code: 0 (unexpectedHits=0)
+ filesScanned=59 binarySkipped=14; charset widening produced NO new hits on any
+ non-tool file (all still 0), so no rule adjustment was needed and no non-tool file
+ was touched. tool-file hits remain known synthetic fixtures / regex sources.
+
+--- command: node evidence/iter-002/e1/redact-evidence.mjs (cwd: batch dir, post-fix re-run)
+ exit code: 0
+ result: all 3 files reported "already clean" and were left untouched (3x "already clean")
+
+--- latest file digests (sha256, as of part 6 write) ---
+e3af7203abed2da72145397d2df1caafdab4d4dd168425af02beaee226917f5b  apps/web/tests/browser/evidenceRedact.mjs
+dacb2c95ff4561ba98f9de986be8e036186afac2dc8dc894fc9201a3eac172bf  apps/web/tests/browser/evidenceRedact.test.mjs
+245c1c23d2c915188db97f56f59a402ce63b7955bea8984bdc006c11c15a2173  apps/web/tests/browser/chart-studies.e2e.mjs
+===== end of part 6 =====
+
+===== part 7: round-2 acceptance regression fix (missing hyphen in value charset) =====
+
+regression: part 6 widened the value charset to [A-Za-z0-9._~+%=/]{4,} but dropped the
+ hyphen that the earlier [A-Za-z0-9._~-] set had. base64url / UUID-shaped values
+ containing '-' were missed entirely (when the pre-hyphen prefix is shorter than 4) or
+ only partially scrubbed (prefix >= 4, tail after the first '-' left behind).
+ reproduced with synthetic inputs; both shapes now covered by exact-equality tests.
+
+fix: value charset is now [A-Za-z0-9._~+%=/-]{4,} (hyphen placed last inside the class
+ so it is a literal); {4,} minimum length, case-insensitive key matching and the
+ termination rules (whitespace, &, quotes, <, >, backtick) are unchanged. redactText
+ and scanForCredentials still share this exact source, so scrubbed output scans zero.
+ redact-evidence.mjs detailedCounts / token= line-check regexes were aligned to the
+ same charset for consistency.
+tests: 18 -> 21 — new exact-equality cases for hyphenated base64url (x?token=AbC… -> x?token=<redacted>) and UUID-shaped values; the standalone scrub case now asserts the
+ exact full output (whole-value replacement only, no residual tail substrings); a
+ property-style case covers a synthetic value containing every legal value character
+ (letters, digits, . _ ~ - + % = /) and asserts the exact scrubbed output plus a zero
+ post-scrub guard count.
+
+--- evidence digests unchanged (sha256) ---
+31267c2893ad3a5261f53156bb4e3b9761875c4273244b78bc5d20f060be6966  evidence/r2/final-run/evidence.json
+fbe8ed317072b44ed8b7a838f303eb4a78a6cfea6044709100c7fe951eeabdbc  evidence/r2/implementer-final-runs/out-final-1.evidence.json
+8d6780c15646272703537ea3bac4800112958b0b1c2a2749e1e88a9267a5b506  evidence/r2/implementer-final-runs/out-final-2.evidence.json
+
+--- command: node --test apps/web/tests/browser/evidenceRedact.test.mjs (cwd: repo root)
+ exit code: 0
+# tests 21
+# pass 21
+# fail 0
+
+--- command: node --check apps/web/tests/browser/chart-studies.e2e.mjs (cwd: repo root)
+ exit code: 0
+
+--- command: node evidence/iter-002/e1/scan-batch.mjs (cwd: batch dir)
+ exit code: 0 (unexpectedHits=0)
+ filesScanned=59 binarySkipped=14; hyphen restored produced NO new hits on any
+ non-tool file (all still 0). tool-file hits remain known synthetic fixtures.
+
+--- command: node evidence/iter-002/e1/redact-evidence.mjs (cwd: batch dir, post-fix re-run)
+ exit code: 0
+ result: all 3 files reported "already clean" and were left untouched (3x "already clean")
+
+--- latest file digests (sha256, as of part 7 write) ---
+1ca0251ca1b4885557999e2539bf5d9bce0ff4d26fe1c156bd09701be536ca56  apps/web/tests/browser/evidenceRedact.mjs
+9b88fb491651d99015eaa726175d66ebb4df3155d14cda8f6a600c2f2a331fcf  apps/web/tests/browser/evidenceRedact.test.mjs
+245c1c23d2c915188db97f56f59a402ce63b7955bea8984bdc006c11c15a2173  apps/web/tests/browser/chart-studies.e2e.mjs (unchanged this round)
+===== end of part 7 =====

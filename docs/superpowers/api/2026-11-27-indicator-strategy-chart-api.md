@@ -162,7 +162,7 @@ Python、Java、TypeScript 使用相同的枚举、引用和空值语义。价�
 }
 ```
 
-支持 `candle.upsert/delete`、`series.point.upsert/delete`、`object.upsert/delete` 和 `event.upsert/delete`。更新采用完整行替换，删除按快照中的逻辑主键，K 线按 `openTime`、序列点按 `(instanceId,seriesId,t)`、对象和事件按 `(instanceId,id)`。填充随引用点更新。已删除的对象以版本化删除记录阻止旧分页将其复活。需要展示已失效区间时，用含 `visibleUntil` 和明确右边界的 `object.upsert` 表达。增量可更新已经显示的历史 bar 和图元。前端在一帧内先完成归并，再触发一次重绘。
+支持 `candle.upsert/delete`、`series.point.upsert/delete`、`object.upsert/delete`、`event.upsert/delete` 和 `study.status`。更新采用完整行替换，删除按快照中的逻辑主键，K 线按 `openTime`、序列点按 `(instanceId,seriesId,t)`、对象和事件按 `(instanceId,id)`、study 状态按 `(instanceId)` 整体替换（`status` ∈ `ready` | `warmingUp`，与快照内该 study 的 `status` 字段同义）。填充随引用点更新。已删除的对象以版本化删除记录阻止旧分页将其复活。需要展示已失效区间时，用含 `visibleUntil` 和明确右边界的 `object.upsert` 表达。增量可更新已经显示的历史 bar 和图元。前端在一帧内先完成归并，再触发一次重绘。
 
 客户端只接受当前会话和 epoch。帧版本小于等于已应用版本时忽略。`baseRevision` 不等于当前版本时停止应用并带最后已应用版本重新握手。网络重连后重新发送所有有效订阅。若积压溢出、重放窗口过期或 epoch 改变，服务端发重置指示。客户端获取新的原子快照，清理旧快照、历史页和删除记录，依新版本重新订阅。会话已过期则重新创建。切换参数时用请求代次防止旧 HTTP 响应或旧帧覆盖新图。
 
@@ -214,3 +214,154 @@ Python、Java、TypeScript 使用相同的枚举、引用和空值语义。价�
 ```
 
 上线验收覆盖同一来源不同参数独立、同 bar 多标记、趋势断线与填充空隙、暂态事件撤回/收盘去重、快照期间并发更新、重复帧、重连缺帧、翻页与实时删除交错、早于左边界的延伸对象、跨交易时段和跨用户隔离。对同一行情输入，历史整段计算与连续应用快照及增量后的已确认事件、对象和数值应一致，以实施计划的误差规则判定。
+
+## 第 1 轮实现范围（HTTP 部分）
+
+2026-11-28 实现。本节记录首轮已落地的 HTTP 子集与上文草案的字段级差异；上文其余内容（WS 订阅、历史翻页、preview 模式、Pine 编译等）仍为草案。会话为进程内存态（重启即失，客户端按契约重建），不写任何交易表；`chart` 包仅依赖 auth/marketdata/indicator/config/web。
+
+### 已实现端点
+
+| 方法与路径 | 结果 |
+| --- | --- |
+| `POST /api/v1/chart-studies/compile` | 校验 Python 图表源码并保存用户私有不可变产物，返回 `201`；同属主 + 同 studyKind + 同语言 + 同源码摘要命中编译缓存返回 `200` 且不创建新产物 |
+| `GET /api/v1/chart-studies/artifacts` | 当前用户产物列表（新增于本节），`{"items":[{artifactId, studyKind, name, sourceDigest, requiredCapabilities, overlay, warmup, params, createdAt}]}`，最新在前。`params` 为产物的参数声明数组（与 compile 响应的 `meta.params` 同源，形如 `[{key,type,default,min?,max?,step?}]`），供行情页渲染改参输入 |
+| `POST /api/v1/chart-studies/sessions` | 一次完成全部校验与计算，成功后登记并返回 `201` 快照；幂等键重放返回 `200` 同一会话 |
+| `GET /api/v1/chart-studies/sessions/{sessionId}/snapshot` | 由物化状态重建快照，重复读取字节一致，`revision` 不变 |
+| `DELETE /api/v1/chart-studies/sessions/{sessionId}` | `204`；未知或他人会话统一 `404`；删除后保留短生命周期属主墓碑，同一属主重复删除仍 `204` |
+
+`POST /sessions/{id}/history` 本轮**未实现**（映射验收项 AC-07）。
+
+### 编译请求/响应
+
+请求 `{"schemaVersion":2,"studyKind":"indicator|strategy","language":"python","sourceText":"…"}`。`schemaVersion != 2` → `400`；空白或超 256KB 源码 → `400`；`language` 非 `python` → `422`、`artifactId:null`、`diagnostics:[{code:"COMPILER_UNAVAILABLE",severity:"error",message:"only language=python is supported in this build",line:null,column:null}]`（Pine/strategy 编译待 AC-06）。Python 校验 FAILED → `422` `VALIDATION_FAILED` 诊断，message 透传 Python 文案，含 `(line N)` 时提取行号填入 `line`。产物表 `chart_artifacts`（迁移 V29）含 `kind CHECK (INDICATOR, STRATEGY)`、`language CHECK (PYTHON)` 与 `UNIQUE (user_id, kind, language, source_digest)` 编译缓存键。
+
+成功响应：
+
+```json
+{"schemaVersion":2,"artifactId":"<uuid>","studyKind":"strategy","language":"python","status":"ready",
+ "name":"超级趋势特殊形态策略","sourceDigest":"<sha256 hex>","requiredCapabilities":["fillBetween","line","marker","segments"],
+ "meta":{…校验输出的完整 META…},"createdAt":"2026-11-28T00:00:00Z"}
+```
+
+Python worker 不可用（启动失败/超时/非 JSON 输出）→ `502` `UPSTREAM_ERROR`、`retryable:true`。
+
+### 创建会话
+
+请求在上文草案基础上新增可选 `historyStart`（首个计算 bar 的 `openTime`，必须等于已存在 bar，否则 `422 HISTORICAL_VERSION_UNAVAILABLE`；钉住后计算从该 bar 到头部，不再做 `limit+W` 裁剪）。校验顺序：`schemaVersion`（≠2 → 400）→ `instrumentId`（未知 → 404）→ `interval`（`Intervals.requireSupported`）→ `mode`（仅 `confirmed`，否则 `422 MODE_UNAVAILABLE`）→ `limit`（缺省 300，1..2000，越界 400）→ `studies` 1..8、`instanceId` 唯一且 `^[A-Za-z][A-Za-z0-9_-]{0,31}$`、`paneId` 仅 `main`（否则 `422 UNSUPPORTED_CAPABILITY` 带实例名）→ 来源解析 → 能力与参数 → 取数与计算。
+
+- 来源：`artifact` 按属主校验（他人/未知统一 404）；`indicator` 为自有 v1 自定义指标，非 `ACTIVE` → `422 ARTIFACT_UNAVAILABLE` 带 `instanceId`；`strategy` → `422 ARTIFACT_UNAVAILABLE`（"strategy sources are not available for chart sessions in this build (Pine chart compiler pending)"），请求整体失败。
+- 能力：请求提供 `rendererCapabilities` 时，各 study 所需能力（产物 META 的 `requiredCapabilities`；v1 指标按声明序列推导 `line`/`histogram`+`segments`）必须为其子集，否则 `422 UNSUPPORTED_CAPABILITY` 带 `instanceId` 与排序后的 `missingCapabilities`。
+- 参数：按产物 META 或 v1 `paramsSchema` 装配（缺省用 default，`int` 类型必须整型，`min/max` 有界），未知键或违规 → `400` 并点名 key 与实例。
+- 幂等：同属主 + 同 `Idempotency-Key` + 字节一致请求体，10 分钟内返回 `200` 同一会话；同键不同体 → `409 CONFLICT`。
+- 上限：每用户在册会话 20 个，超出 `429 RATE_LIMITED`、`retryable:true`。
+
+### 快照
+
+```json
+{"schemaVersion":2,"sessionId":"<uuid>","epoch":"<16 位 hex>","revision":1,
+ "snapshotToken":"<sessionId>:<epoch>:<revision>","instrumentId":"BINANCE:SPOT:BTCUSDT","interval":"5m",
+ "mode":"confirmed","streamable":true,"historyStart":"<首个计算 bar 的 openTime>","asOf":"<最新计入 bar 的 closeTime>",
+ "dataAsOf":"<计入 bar 的最大 candle.asOf>","calendar":{"id":"crypto-24x7","version":"1","timeZone":"UTC"},
+ "page":{"beforeExclusive":"<首根发布 K 线 openTime>","hasMore":false},
+ "candles":[{"openTime","closeTime","open","high","low","close","volume","state":"confirmed"}],
+ "studies":[{"instanceId","paneId":"main","sourceRef":{…回显…},"sourceDigest":"<sha256>","status":"ready|warmingUp",
+   "params":{…生效参数…},
+   "series":[{"id","kind","title","visible","gapPolicy":"segments","style":{"color","width"},"points":[{"t","v","segmentId"}]}],
+   "fills":[{"id","a","b","gapPolicy":"intersection","style":{"color","opacity"}}],"objects":[],
+   "events":[{"id","kind","order","anchorTime","observedAt","confirmedAt","state":"confirmed","marker":{…}|null}]}]}
+```
+
+相对草案的新增/明确字段：`GET /artifacts` 列表端点、请求与快照的 `historyStart`、快照的 `dataAsOf`（计入 bar 的最大 candle.asOf）、study 的 `status` 与 `params`（生效参数）、错误体扩展 `instanceId`/`missingCapabilities`/`retryable`（diagnostics 存在时错误体另附 `artifactId:null`）、422 家族扩充 `MODE_UNAVAILABLE`/`ARTIFACT_UNAVAILABLE`/`HISTORICAL_VERSION_UNAVAILABLE`/`UNSUPPORTED_CAPABILITY`（另有 `COMPUTATION_TOO_LARGE`：计算窗口超过 `tradepulse.chart-studies.max-computed-bars`（缺省 5000）时返回）、429 `RATE_LIMITED`，以及 DELETE 的墓碑幂等语义。日历按标的资产类别描述性标注（CRYPTO → `crypto-24x7`/UTC，CN_STOCK → `cn-stock-exchange`/Asia/Shanghai）。
+
+### 时间与预热规则
+
+- **closeTime 规则**：`closeTime = openTime + 周期`；`5m/15m/1h/4h/1d` 固定时长，`1w` 固定 7 天，`1M/1y` 走 UTC 日历（`plusMonths/plusYears`）。局限：本轮不感知交易日历，CN_STOCK 的休市/午休不做切分，日历字段仅为描述性标注。
+- **对外时间**：一律整秒 UTC 字符串 `yyyy-MM-dd'T'HH:mm:ss'Z'`；价格、成交量与序列值保持十进制字符串原样（Python 产出不做再格式化）。
+- **计算窗口**：取数一次完成。`asOf` 会话仅计入 `closeTime ≤ asOf` 的 bar，一根都不满足 → `422 HISTORICAL_VERSION_UNAVAILABLE`；无 `asOf` 时取到最新 bar。未钉 `historyStart` 时取最新 `limit + W` 根（`W` = 各 study warmup 的最大值）。发布窗口 = 最新 `min(limit, 计算根数)` 根。
+- **预热裁剪**：bar 从首个计算 bar 起计 compute index；study 的输出（series 点与事件）仅发布 compute index ≥ 该 study 自身 warmup 的 bar（预热伪值不达客户端）。发布窗口内没有合格 bar 的 study `status:"warmingUp"`、输出为空，否则 `"ready"`。
+- **历史回放（创建时）**：`asOf` 仅限 `confirmed`；必须是合法时刻且不在未来（否则 400）。历史会话 `streamable:false`、快照 `asOf` 为请求值、后续 WS 订阅返回 `HISTORICAL_VERSION_UNAVAILABLE`，且永不接收增量。
+
+### v1 指标适配器
+
+`sourceRef.kind=indicator` 的 study 复用 v1 `compute(ctx)` 批算：取最后「发布窗口 + warmup」根计算 bar（不含 `closeTime`，与 v1 series 同口径）调用现有 Runtime 通道，稀疏点对齐到每个发布 bar——v1 省略键（na）→ `v:null`；`line` 序列每遇缺口递增 `segmentId`（`"s<n>"`），`histogram` 恒为 `"s1"`；序列声明 `{id:<key>, kind, title, visible:true, gapPolicy:"segments", style:{color: META 颜色或 "#7a6ff0", width:1}}`；`fills:[]`、`events:[]`。参数装配与错误映射与 `CustomIndicatorService.series` 一致（用户错误 → 400，Runtime 不可达 → 502）。
+
+### Python worker CLI 契约
+
+Java 以 `python3 -X utf8 -m tradepulse_runtime.chart_compute` 每请求拉起一个 worker：stdin 一个 JSON 请求，stdout 恰一行 JSON；退出码 0 成功、1 用户/校验错误（stderr `{"message":…}`）、2 坏载荷（宿主缺陷）。环境变量为纯白名单（`PATH/SYSTEMROOT/WINDIR/TEMP/TMP/COMSPEC/PATHEXT/HOME/LANG/LC_ALL`），`PG_DSN` 与一切 `TRADEPULSE_*` 不下发，另注入 `PYTHONPATH/PYTHONIOENCODING/PYTHONUTF8/PYTHONDONTWRITEBYTECODE`。`validate` 请求 `{"mode":"validate","sourceText"}` → `{"status":"OK|FAILED","error","meta"}`；`compute` 请求 `{"mode":"compute","sourceText","params","startState","consumedCount","stepFrom","bars"}`（bar 恰七个字符串字段 `openTime/closeTime/open/high/low/close/volume`，openTime 严格升序，≤5000 根）→ `{"state","consumedCount","lastOpenTime","series":{<id>:[{"t","v","segmentId"}]},"events":[{"id","kind","order","anchorTime","observedAt","confirmedAt","state","marker"}]}`，仅覆盖步进 bar、升序。Java 侧墙钟超时 `tradepulse.chart-studies.worker-timeout-seconds`（缺省 30，超时 `destroyForcibly`），stdout 上限 32MB；`startState/consumedCount/stepFrom` 供后续收盘增量续算（本轮恒为 `null/0/0`）。
+
+### 本轮未实现（映射验收项）
+
+- 历史翻页 `POST /sessions/{id}/history`、WS 订阅/补发/增量 → **AC-07**（后续任务接入 `ChartSession` 预留的 epoch/revision/lock 与运行时状态）。
+- Pine/strategy 编译（`sourceRef.kind=strategy`、`language=pine`）→ **AC-06**。
+- 产物 CRUD 与撤权重鉴权（当前仅有列表；产物不可删除、撤权不触发会话终止）→ **AC-05**。
+- 绘图对象 `objects`、多周期依赖、`preview` 模式 → **AC-08/09/10**。
+
+
+## 第 1 轮实现范围（收盘增量与 WebSocket）
+
+2026-11-28 实现。本节记录首轮已落地的收盘增量与 WS 子集；仍为草案的部分见文末「本轮未实现」。
+
+### 帧与字段（`/ws/marketdata`，与旧行情协议共存）
+
+客户端 → 服务端（同一已鉴权连接；`type` 键帧分流到图表分发器，`action` 键帧保持旧行为）：
+
+```json
+{"type":"chart.subscribe","sessionId":"<uuid>","epoch":"<16 位 hex>","afterRevision":0}
+```
+
+```json
+{"type":"chart.unsubscribe","sessionId":"<uuid>"}
+```
+
+服务端 → 客户端：
+
+| 帧 | 字段 |
+| --- | --- |
+| `chart.subscribed` | `sessionId`、`epoch`、`afterRevision`（回显）、`headRevision`（当前 revision） |
+| `chart.unsubscribed` | `sessionId` |
+| `chart.patch` | `type`、`schemaVersion:2`、`sessionId`、`epoch`、`baseRevision`、`revision`、`asOf`（最新计算 bar 的 closeTime）、`ops[]` |
+| `chart.reset` | `sessionId`、`epoch`（当前值）、`reason`、`action`；`reason` ∈ `REPLAY_EXPIRED` \| `SOURCE_REVISED` \| `WINDOW_EXPIRED` \| `SESSION_EXPIRED` \| `SESSION_CLOSED`；`action` ∈ `snapshot`（重新 `GET snapshot` 后再订阅）\| `session`（重新创建会话） |
+| `chart.error` | `sessionId`（形状可辨时）、`code`、`message`；`code` ∈ `NOT_FOUND` \| `SESSION_EXPIRED` \| `HISTORICAL_SESSION` \| `VALIDATION_ERROR` \| `UPSTREAM_ERROR` |
+
+### 订阅 / 补发 / 重置判定表
+
+| 判定（按序） | 结果 |
+| --- | --- |
+| 帧形状非法（缺 `sessionId`/`epoch`、`afterRevision` 非整数或 < 0、未知 type） | `chart.error VALIDATION_ERROR`，连接不断开 |
+| 会话不存在或非属主；属主墓碑仍在（已 DELETE/回收） | `chart.error NOT_FOUND`；有墓碑时 `chart.error SESSION_EXPIRED` |
+| 会话为历史回放（`asOf`） | `chart.error HISTORICAL_SESSION` |
+| epoch 不一致；或 `afterRevision > headRevision`；或重放缓冲不再覆盖 `(afterRevision, head]`（缓冲保留最近 512 个 patch，补发必须从 `afterRevision+1` 连续） | `chart.reset {REPLAY_EXPIRED, snapshot}`，附带当前 epoch，不登记订阅 |
+| 通过 | 持会话锁登记订阅 → 发 `chart.subscribed` → 按序补发缓冲中 `revision > afterRevision` 的 patch（字节原样） |
+
+登记与补发在同一锁内完成，实时 patch 不会插队在补发之前。`chart.unsubscribe` 移除订阅并回 ack；WS 连接关闭时服务端摘除该连接的全部图表订阅。`DELETE /sessions/{id}` 与空闲/到期回收在移除会话前向订阅者发送 `chart.reset {SESSION_CLOSED | SESSION_EXPIRED, session}`。
+
+### patch 构造与 op 顺序
+
+一个收盘通知对每个匹配会话只构造一个 `chart.patch`（`revision = baseRevision + 1`），op 按以下顺序排列：
+
+1. 窗口滑出删除（发布数将超过 `limit` 时丢弃最老的已发布 bar，按 bar 升序）：`candle.delete {openTime}`、`series.point.delete {instanceId, seriesId, t}`（该时刻每条有序列点的序列各一条，含 v:null 占位点）、`event.delete {instanceId, id}`（锚定在该时刻的事件）；
+2. `candle.upsert {row:{openTime, closeTime, open, high, low, close, volume, state:"confirmed"}}`（新 bar 升序，只含落在最终发布窗口内的 bar：整批新 bar 全部参与推进计算，但批内已滑出最终窗口的 bar 不进补丁；删除在前、upsert 在后，同一 `openTime` 不会先删后加回）；
+3. artifact study 的 `series.point.upsert {instanceId, seriesId, row:{t, v, segmentId}}`（按声明 series 顺序、bar 升序；预热未满或窗口外的 bar 不发布）与 `event.upsert {instanceId, row:{id, kind, order, anchorTime, observedAt, confirmedAt, state, marker}}`（`order` 升序）；
+4. v1 指标的 diff：整窗重算后与上一份点集比对，`series.point.upsert`（新/变更点，含 segmentId 变化引起的后续点重发）与 `series.point.delete`（消失点；滑出时刻已由第 1 步覆盖，不重复）；
+5. `study.status {instanceId, status}`：仅当该帧内某 study 的 `ready`/`warmingUp` 状态相对上一状态发生变化时发出（未变化不重复携带），每实例至多一条，按快照 studies 顺序排列。快照仍是权威状态；重放缓冲保存补丁原文，断线补发后客户端按序归并与不重连一致。
+
+artifact study 折叠为一次 `compute` 续算：`bars` = 首 root 新 bar 之前最多 `warmup` 根会话尾部 bar + 全部新 bar，`stepFrom` = 上下文根数，`startState`/`consumedCount` 取会话存储的检查点并回写。同一通知内所有 study 计算全部成功后才替换会话状态并发帧；任一失败则不改会话、按 revision 去重发送一次 `chart.error {UPSTREAM_ERROR | VALIDATION_ERROR}`（重复失败不刷屏），下次通知自动重试。
+
+### 幂等与重算语义
+
+- **重复通知幂等**：无新 bar 且无修订 → 不发帧、revision 不变（按状态判定，与通知次数无关）。
+- **SOURCE_REVISED**（会话窗口内有 bar 被删除、OHLCV 变更或窗口内补插）：以最新读到的窗口整体重算（钉住会话仍从原 historyStart 起），换代 epoch、revision 单调 +1、清空重放缓冲，广播 `chart.reset {SOURCE_REVISED, snapshot}`；重算后的快照与同一 `historyStart` 全新会话逐字段等价。
+- **WINDOW_EXPIRED**（`computedBars + 新增 > max-computed-bars`）：以最新 `limit + W` 根重算（与未钉 `historyStart` 会话一致），同样换代 epoch、revision +1、清空缓冲，广播 `chart.reset {WINDOW_EXPIRED, snapshot}`。
+- **等价验收**：同一 studies、同一 pinned `historyStart` 下，「先建会话再逐 bar 应用全部 patches」与「N 根收盘后全新创建」的 candles 与 studies（含事件 id 与同 bar `order` 0..n−1）解析 JSON 深度相等。
+
+### 监听交接与发送锁
+
+`CandleNotifyListener` 收到 `candle_updated` 后先按旧行为推送 `type:"candle"`，再解析载荷中的 `openTime` 交给 `ChartIncrementService.onCandleChanged(instrumentId, interval, openTime)`：该方法立即返回 `CompletableFuture`（在 `tradepulse.chart-studies.increment-workers:4` 的虚拟线程有界池上执行，K 线监听线程永不被 Python 计算阻塞），future 在全部匹配的实时会话处理完成后完成；意外失败在记日志后使 future 异常完成，绝不同步抛出。K 线推送与 chart 帧经共享的按会话串行化发送助手（`synchronized (wsSession)` 内 `isOpen` 判断后 `sendMessage`，IOException 记 debug）写出，candle 帧与 chart 帧对同一条连接互斥写入；增量广播在持有会话锁的情况下遍历订阅者发送。
+
+### 有界加载
+
+会话创建不再整段加载标的历史：未钉 `historyStart` 无 `asOf` 取最新 `limit + W` 根；未钉且有 `asOf` 取最新 `limit + W + 1` 根（`openTime < asOf`）过滤 `closeTime ≤ asOf` 后取末尾 `limit + W` 根；钉住 `historyStart` 时在 `[historyStart, asOf]` 内最多读取 `max-computed-bars + 1` 根，范围真实存在但超预算 → `422 COMPUTATION_TOO_LARGE`（探测查询只取 1 根判定 historyStart 是否存在）。读取仍在一个只读事务内一致。收盘增量的重读同样有界（最新 `maxComputedBars + 1` 根）。
+
+### 本轮仍未实现
+
+盘中 `preview` 模式、历史翻页 `POST /sessions/{id}/history`、多周期依赖、Pine/strategy 编译保持草案（AC-05/06/07 历史页部分/08/09/10）。会话仍为进程内存态（重启即失），WS 帧在断线后依赖重放缓冲（512 个 patch）补发，超出即按 `REPLAY_EXPIRED` 重置。

@@ -1,0 +1,28 @@
+命令（仓库根，Git Bash，先 source 环境脚本；脚本取值未记录）：
+mvn -pl tradepulse-bootstrap "-Dtest=Chart*Test,CandleNotifyListenerApiTest,MarketdataWsHandshakeInterceptorTest,CustomIndicatorApiTest,StrategyApiTest" test
+
+退出码：0
+运行日期：2026-11-28 12:26-12:28 (本地)
+
+各测试类通过数：
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, -- in com.tradepulse.chart.ChartNotifyChainApiTest
+Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, -- in com.tradepulse.chart.ChartPackageIsolationTest
+Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, -- in com.tradepulse.chart.ChartStudiesApiTest
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, -- in com.tradepulse.chart.ChartStudiesBudgetApiTest
+Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, -- in com.tradepulse.chart.ChartStudiesIncrementApiTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, -- in com.tradepulse.chart.ChartStudiesNoTradeSideEffectsApiTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, -- in com.tradepulse.chart.ChartStudiesWsSocketApiTest
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, -- in com.tradepulse.chart.service.ChartComputeWorkerIsolationProbeTest
+Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, -- in com.tradepulse.chart.service.ChartPythonClientTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, -- in com.tradepulse.chart.service.ChartV1IndicatorNumericContractTest
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, -- in com.tradepulse.chart.service.ChartWorkerEnvironmentIsolationTest
+Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, -- in com.tradepulse.indicator.CustomIndicatorApiTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, -- in com.tradepulse.marketdata.ws.CandleNotifyListenerApiTest
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, -- in com.tradepulse.marketdata.ws.MarketdataWsHandshakeInterceptorTest
+Tests run: 18, Failures: 0, Errors: 0, Skipped: 0, -- in com.tradepulse.strategy.StrategyApiTest
+
+Tests run: 82, Failures: 0, Errors: 0, Skipped: 0
+
+BUILD SUCCESS（总计 82，失败 0，错误 0，跳过 0）
+
+相对 77 基准：+5（ChartPackageIsolationTest +1 守卫用例；ChartComputeWorkerIsolationProbeTest +3；ChartV1IndicatorNumericContractTest +1）

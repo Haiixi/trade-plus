@@ -1,0 +1,11 @@
+# Python 全套件中的 2 个失败：基线对照
+# 基线取法: git archive HEAD runtime/python 导出到仓库外临时目录（HEAD = 85dbcab，不含本批次任何源码改动），在该目录运行
+# 命令: pytest -q tests/test_live_okx.py tests/test_sync_cn_sina_data.py  →  2 failed, 10 passed
+# 当前工作区同一命令: 2 failed, 10 passed（失败用例相同）
+
+失败 1: tests/test_live_okx.py::test_parse_okx_spot_symbol_keeps_hyphen
+  期望 LiveBrokerError 匹配 UNSUPPORTED_INSTRUMENT，实际消息为 LIVE_SPOT_ONLY（实盘模块测试与实现不一致；模块路径 runtime/python/tradepulse_runtime/execution_engine 属本批次排除路径，未改动）
+失败 2: tests/test_sync_cn_sina_data.py::test_publish_snapshot_replaces_symlink
+  os.symlink → OSError [WinError 1314] 客户端没有所需的特权（Windows 符号链接特权；环境限制；模块未改动）
+
+本任务在 runtime/python 下只新增文件（chart_compute.py、chart_scripts/、4 个测试/工具文件），未修改任何既有文件。

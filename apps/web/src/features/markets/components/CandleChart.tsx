@@ -2,14 +2,21 @@ import {
   CandlestickSeries,
   ColorType,
   createChart,
+  createSeriesMarkers,
   HistogramSeries,
   LineSeries,
   TickMarkType,
   type IChartApi,
   type ISeriesApi,
+  type ISeriesMarkersPluginApi,
+  type ISeriesPrimitive,
+  type IPrimitivePaneRenderer,
+  type IPrimitivePaneView,
   LineStyle,
+  type Logical,
   type LogicalRange,
   type MouseEventParams,
+  type SeriesMarker,
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
@@ -23,6 +30,13 @@ import type {
   MainIndicatorKind,
   SubIndicatorKind,
 } from '../types';
+import type { ChartStudyEvent } from '../chartStudiesApi';
+import type {
+  ChartLineDataPoint,
+  ChartStudiesView,
+  ChartStudyFillView,
+  ChartStudySeriesView,
+} from '../chartStudyRender';
 import { syncCrosshairToChart } from './crosshairSync';
 
 type SubIndicator = SubIndicatorKind;
@@ -50,6 +64,8 @@ type CandleChartProps = {
   customMainSeries?: CustomChartSeries[];
   /** 副图自定义指标（复用单一副图窗格，line/histogram 通用渲染）。 */
   customSubSeries?: CustomChartSeries | null;
+  /** 图表会话研究层（线/填充/标记 + 事件），未挂载会话时为 undefined。 */
+  studies?: ChartStudiesView;
   /** Change when instrument/interval resets — triggers fitContent. */
   resetKey?: string;
   /** Fired when user scrolls near the left edge and older bars may exist. */
@@ -73,6 +89,261 @@ type SubSeriesBundle = {
   kind: SubKind;
   series: AnySeries[];
 };
+
+// ---- 图表会话研究层（CandleChart 的 studies prop 渲染所需） ----
+
+type StudyAnySeries = AnySeries;
+
+/** 图元返回值：ISeriesPrimitive 之外追加 requestRepaint（attached 参数里的 requestUpdate）。 */
+type StudyPrimitive<TimeT = Time> = ISeriesPrimitive<TimeT> & { requestRepaint: () => void };
+
+/**
+ * 研究层折线改由挂在蜡烛序列上的图元直接绘制（按蜡烛 bar 时间查值表，空白即断开，
+ * 孤立单点画圆点；坐标与库内序列一致，同一价格刻度）。选型依据：
+ * 1) 本仓库安装的 lightweight-charts 5.2.0 没有 LineType.WithSegments，单个
+ *    LineSeries 会把空白点两侧的有效点直连（跨缺口连线，第 1 轮评审实测）；
+ * 2) 图元让每条折线保持单一绘制路径，不随段数增长库内序列（段数随趋势翻转增加，
+ *    与后续渲染预算工作相关），且空值断线语义确定。「每段一个独立 LineSeries」
+ *    是可行的备选（颜色正确时对重复 setData 稳定，见批次 evidence/iter-002/e4/
+ *    lwc-repro/），本次未采用。
+ */
+type StudySeriesEntry = { kind: 'histogram'; series: StudyAnySeries; sig: string; optSig: string };
+
+/**
+ * 折线的「量程载体」：lineVisible=false 的库内 LineSeries，携带完整数据
+ * （值 + 空白点）。库的价格刻度 autoScale 只统计库内序列，图元不参与——
+ * 没有载体时，叠加值（如 10.0）会落在蜡烛量程之外而不可见。载体不画线
+ * （lineVisible=false），可见折线本身由图元绘制。
+ */
+type LineCarrierEntry = { series: StudyAnySeries; sig: string; optSig: string };
+
+type LinePrimitiveState = { values: Map<number, number>; color: string; width: number; display: boolean };
+
+type LinePrimitiveEntry = {
+  primitive: StudyPrimitive;
+  state: { current: LinePrimitiveState; sig: string };
+  sig: string;
+};
+
+function studyDataSig(data: ChartLineDataPoint[]): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < data.length; i++) {
+    const p = data[i];
+    h ^= p.time;
+    h = Math.imul(h, 16777619);
+    const v = 'value' in p && p.value != null ? Math.round(p.value * 1e6) | 0 : -1;
+    h ^= v;
+    h = Math.imul(h, 16777619);
+  }
+  return `${data.length}:${(h >>> 0).toString(16)}`;
+}
+
+type FillPrimitiveState = { bars: Map<number, { a: number; b: number }>; color: string };
+
+type FillPrimitiveEntry = {
+  primitive: StudyPrimitive;
+  state: { current: FillPrimitiveState; sig: string };
+  sig: string;
+};
+
+/** #RRGGBB → rgba(...,alpha)；无法解析时原样返回。 */
+function withAlpha(hex: string, alpha: number): string {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(hex);
+  if (!m) return hex;
+  const v = parseInt(m[1], 16);
+  return `rgba(${(v >> 16) & 255},${(v >> 8) & 255},${v & 255},${alpha})`;
+}
+
+/**
+ * 填充图元：挂在蜡烛序列上、画在蜡烛后面（drawBackground + zOrder bottom）。
+ * 两侧 y 坐标统一用蜡烛序列的 priceToCoordinate（主图同一价格刻度），
+ * 因此填充另一侧即使是不建库内序列的隐藏序列（如 hl2）也能画出。
+ */
+function makeFillPrimitive(
+  chart: IChartApi,
+  candleSeries: ISeriesApi<'Candlestick'>,
+  state: { current: FillPrimitiveState; sig: string },
+): StudyPrimitive {
+  const renderer: IPrimitivePaneRenderer = {
+    draw() {
+      // 带状区域只在 drawBackground 绘制；库对每个渲染器都会调用 draw()，必须存在
+    },
+    drawBackground(target) {
+      const current = state.current;
+      if (current.bars.size === 0) return;
+      const timeScale = chart.timeScale();
+      const range = timeScale.getVisibleLogicalRange();
+      if (!range) return;
+      const data = candleSeries.data();
+      const from = Math.max(0, Math.floor(range.from) - 1);
+      const to = Math.min(data.length - 1, Math.ceil(range.to) + 1);
+      if (from > to) return;
+      target.useMediaCoordinateSpace(({ context: ctx }) => {
+        ctx.fillStyle = current.color;
+        ctx.beginPath();
+        let open = false;
+        const tops: number[] = [];
+        const closeSeg = () => {
+          for (let k = tops.length - 2; k >= 0; k -= 2) ctx.lineTo(tops[k], tops[k + 1]);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+        };
+        for (let i = from; i <= to; i++) {
+          const bar = data[i] as { time: UTCTimestamp } | undefined;
+          if (!bar) continue;
+          const vals = current.bars.get(bar.time as number);
+          if (!vals) {
+            if (open) {
+              closeSeg();
+              open = false;
+            }
+            continue;
+          }
+          const x = timeScale.logicalToCoordinate(i as Logical);
+          const ya = candleSeries.priceToCoordinate(vals.a);
+          const yb = candleSeries.priceToCoordinate(vals.b);
+          if (x == null || ya == null || yb == null) continue;
+          if (!open) {
+            ctx.moveTo(x, yb);
+            open = true;
+            tops.length = 0;
+          }
+          ctx.lineTo(x, yb);
+          tops.push(x, ya);
+        }
+        if (open) closeSeg();
+      });
+    },
+  };
+  const paneView: IPrimitivePaneView = {
+    zOrder: () => 'bottom',
+    renderer: () => renderer,
+  };
+  let requestUpdate: (() => void) | null = null;
+  return {
+    paneViews: () => [paneView],
+    attached(param) {
+      requestUpdate = param.requestUpdate;
+    },
+    detached() {
+      requestUpdate = null;
+    },
+    updateAllViews() {},
+    requestRepaint() {
+      requestUpdate?.();
+    },
+  };
+}
+
+/**
+ * 研究层折线图元：挂在蜡烛序列上（zOrder normal，画在蜡烛之后、标记之前）。
+ * 逐蜡烛 bar 查 state.values：有值 → 折线点；空白 → 断开段；两侧都空白的孤立
+ * 值 → 圆点。y 坐标用蜡烛序列的 priceToCoordinate（与库内序列同一价格刻度），
+ * x 坐标用 logicalToCoordinate，与填充图元同一套坐标路径。
+ */
+function makeLinePrimitive(
+  chart: IChartApi,
+  candleSeries: ISeriesApi<'Candlestick'>,
+  state: { current: LinePrimitiveState; sig: string },
+): StudyPrimitive {
+  const renderer: IPrimitivePaneRenderer = {
+    draw(target) {
+      const current = state.current;
+      if (!current.display || current.values.size === 0) return;
+      const timeScale = chart.timeScale();
+      const range = timeScale.getVisibleLogicalRange();
+      if (!range) return;
+      const data = candleSeries.data();
+      const from = Math.max(0, Math.floor(range.from) - 1);
+      const to = Math.min(data.length - 1, Math.ceil(range.to) + 1);
+      if (from > to) return;
+      target.useMediaCoordinateSpace(({ context: ctx }) => {
+        ctx.strokeStyle = current.color;
+        ctx.fillStyle = current.color;
+        ctx.lineWidth = current.width;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        const pointRadius = current.width / 2 + 2;
+        const hasValue = (bar?: { time: UTCTimestamp }) => bar != null && current.values.get(bar.time as number) != null;
+        ctx.beginPath();
+        let open = false;
+        for (let i = from; i <= to; i++) {
+          const bar = data[i] as { time: UTCTimestamp } | undefined;
+          if (!bar) continue;
+          const v = current.values.get(bar.time as number);
+          const x = timeScale.logicalToCoordinate(i as Logical);
+          if (v == null || x == null) {
+            if (open) {
+              ctx.stroke();
+              ctx.beginPath();
+              open = false;
+            }
+            continue;
+          }
+          const y = candleSeries.priceToCoordinate(v);
+          if (y == null) {
+            // 坐标不可换算（如量程外）：按空值处理，结束当前路径，避免跨点连线
+            if (open) {
+              ctx.stroke();
+              ctx.beginPath();
+              open = false;
+            }
+            continue;
+          }
+          if (!hasValue(data[i - 1] as { time: UTCTimestamp } | undefined)
+            && !hasValue(data[i + 1] as { time: UTCTimestamp } | undefined)) {
+            // 孤立单点：两侧无相邻有效值，画圆点（保证可见）
+            ctx.arc(x, y, pointRadius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            open = false;
+            continue;
+          }
+          if (!open) {
+            ctx.moveTo(x, y);
+            open = true;
+          } else {
+            ctx.lineTo(x, y);
+          }
+        }
+        if (open) ctx.stroke();
+      });
+    },
+  };
+  const paneView: IPrimitivePaneView = {
+    zOrder: () => 'normal',
+    renderer: () => renderer,
+  };
+  let requestUpdate: (() => void) | null = null;
+  return {
+    paneViews: () => [paneView],
+    attached(param) {
+      // attached 参数提供 requestUpdate：图元状态变化后用它请求重绘，不触碰序列数据
+      requestUpdate = param.requestUpdate;
+    },
+    detached() {
+      requestUpdate = null;
+    },
+    updateAllViews() {},
+    requestRepaint() {
+      requestUpdate?.();
+    },
+  };
+}
+
+const EVENT_KIND_LABELS: Record<string, string> = {
+  openLong: '开多',
+  openShort: '开空',
+  closeLong: '平多',
+  closeShort: '平空',
+  reversalUp: '形态进',
+  reversalDown: '形态出',
+};
+
+function eventKindLabel(kind: string): string {
+  return EVENT_KIND_LABELS[kind] ?? kind;
+}
 
 function toTs(iso: string): UTCTimestamp {
   return Math.floor(new Date(iso).getTime() / 1000) as UTCTimestamp;
@@ -250,6 +521,7 @@ export function CandleChart({
   rsiSeries,
   customMainSeries,
   customSubSeries,
+  studies,
   resetKey = '',
   onNeedOlderData,
 }: CandleChartProps) {
@@ -270,8 +542,23 @@ export function CandleChart({
   const onNeedOlderRef = useRef(onNeedOlderData);
   onNeedOlderRef.current = onNeedOlderData;
   const prevLenRef = useRef(0);
+  /** 上一轮实际绘制的数据范围（首/尾 openTime + 根数）——用于识别"同一序列"的追加/前插。 */
+  const prevSeriesSpanRef = useRef<{ first: string; last: string; len: number } | null>(null);
+  /** resetKey 切换瞬间 props 里的旧周期数据签名：新周期数据到来前不 fit（两者可能有相同的 openTime）。 */
+  const staleSigRef = useRef<string | null>(null);
   const candleByTimeRef = useRef<Map<number, Candle>>(new Map());
-  const [hover, setHover] = useState<{ candle: Candle; ts: number } | null>(null);
+  const [hover, setHover] = useState<{ candle: Candle; ts: number; events: ChartStudyEvent[] } | null>(null);
+
+  // ---- 图表会话研究层的库内对象（histogram series / 折线量程载体与图元 / markers 控制器） ----
+  const studySeriesBundle = useRef<Map<string, StudySeriesEntry>>(new Map());
+  const lineCarriers = useRef<Map<string, LineCarrierEntry>>(new Map());
+  const linePrimitives = useRef<Map<string, LinePrimitiveEntry>>(new Map());
+  const fillPrimitives = useRef<Map<string, FillPrimitiveEntry>>(new Map());
+  const markersApiRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  /** 这些库内对象所属的图表实例；实例重建（如 StrictMode 双挂载）后整体作废重建。 */
+  const studyOwnerRef = useRef<IChartApi | null>(null);
+  const studiesRef = useRef<ChartStudiesView | undefined>(undefined);
+  studiesRef.current = studies;
 
   useEffect(() => {
     if (!mainRef.current || !subRef.current) return;
@@ -416,8 +703,10 @@ export function CandleChart({
         setHover(null);
         return;
       }
-      const found = candleByTimeRef.current.get(param.time as number);
-      setHover(found ? { candle: found, ts: param.time as number } : null);
+      const ts = param.time as number;
+      const found = candleByTimeRef.current.get(ts);
+      const events = studiesRef.current?.eventsByTime.get(ts) ?? [];
+      setHover(found ? { candle: found, ts, events } : null);
     };
 
     const onMainCrosshair = (param: MouseEventParams<Time>) => {
@@ -481,8 +770,15 @@ export function CandleChart({
   }, []);
 
   useEffect(() => {
+    // 记录切换瞬间 props 里的旧数据签名：新周期的数据与旧数据可能共享部分 openTime
+    // （例如 1d 的 00:00 也是 5m 的 00:00），仅凭 openTime 判序列身份会误判，
+    // 故先用签名拦住旧数据，等真正的新周期数据到达后再 fit。
+    // candles 有意保持非响应式：这里只采样"切换瞬间"的旧数据，不随 candles 变化重跑。
+    staleSigRef.current = dataSignature(sortedCandles(candles));
     fittedFor.current = '';
     prevLenRef.current = 0;
+    prevSeriesSpanRef.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey]);
 
   useEffect(() => {
@@ -494,9 +790,12 @@ export function CandleChart({
     const sorted = sortedCandles(candles);
     const times = candleTimes(sorted);
     const sig = dataSignature(sorted);
-    const prevLen = prevLenRef.current;
-    const added = Math.max(0, sorted.length - prevLen);
     const mainRangeBefore = main.timeScale().getVisibleLogicalRange();
+    // resetKey 已切换但 props 里仍是旧周期的数据（新数据尚未到达）：不 fit、不记录，
+    // 保持上一周期的内容；新数据到达（sig 变化）后才走首次绘制分支。
+    if (fittedFor.current === '' && staleSigRef.current !== null && sig === staleSigRef.current) {
+      return;
+    }
     barCountRef.current = sorted.length;
     const byTime = new Map<number, Candle>();
     for (const c of sorted) byTime.set(toTs(c.openTime), c);
@@ -638,9 +937,15 @@ export function CandleChart({
         );
         customMainBundle.current.set(id, seriesArr);
         customSpecSigRef.current.set(id, specSignature(custom.specs));
-        const overlayScale = main.priceScale('custom-overlay');
-        if (overlayScale) {
-          overlayScale.applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+        try {
+          // priceScale(id) 会对不存在的自定义刻度直接抛错（例如只有 line 系列、
+          // 从未创建 custom-overlay 时），不能让它中断整个数据效果。
+          const overlayScale = main.priceScale('custom-overlay');
+          if (overlayScale) {
+            overlayScale.applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+          }
+        } catch {
+          /* custom-overlay 刻度不存在（本系列无 histogram）时忽略 */
         }
       }
       custom.specs.forEach((spec, i) => {
@@ -763,10 +1068,35 @@ export function CandleChart({
       sub.timeScale().fitContent();
       fittedFor.current = sig;
       prevLenRef.current = sorted.length;
+      prevSeriesSpanRef.current = sorted.length
+        ? { first: sorted[0].openTime, last: sorted[sorted.length - 1].openTime, len: sorted.length }
+        : null;
     };
 
-    if (fittedFor.current === '' || fittedFor.current.split(':')[0] === '0') {
-      // First paint for this resetKey
+    // 序列身份判定：上一轮绘制的数据范围在新数据中的落点决定视口策略。
+    // 真正的向左翻页（历史前插）里旧bars的相对顺序不变且跨度 == prevLen（前插数 = idxFirst）；
+    // 追加新bar时跨度停在开头；而切换周期/标的会替换整个序列（旧首bar找不到或跨度对不上），
+    // 此时必须按"首次绘制"重新 fitContent —— 旧逻辑只比较长度，把周期切换误判成"前插"，
+    // 导致 1d(2根) → 5m(300根) 时视口停留在 2 根bar的缩放级别。
+    const prevSpan = prevSeriesSpanRef.current;
+    let sameSeries = false;
+    let prepended = 0;
+    // len >= 12: a degenerate 1-2 bar overlap (period-switch transient) proves nothing —
+    // only a meaningful previous viewport is worth keeping stable.
+    if (prevSpan && prevSpan.len >= 12 && sorted.length > 0) {
+      const idxFirst = sorted.findIndex((c) => c.openTime === prevSpan.first);
+      if (idxFirst >= 0) {
+        const idxLast = sorted.findIndex((c) => c.openTime === prevSpan.last);
+        if (idxLast >= idxFirst && idxLast - idxFirst + 1 === prevSpan.len) {
+          sameSeries = true;
+          prepended = idxFirst;
+        }
+      }
+    }
+
+    if (!sameSeries || fittedFor.current === '') {
+      // First paint for this resetKey (or the series was replaced)
+      staleSigRef.current = null;
       if ((mainRef.current?.clientWidth ?? 0) < 40) {
         requestAnimationFrame(() => requestAnimationFrame(fitBoth));
       } else {
@@ -776,10 +1106,10 @@ export function CandleChart({
     }
 
     // Prepended older bars: shift logical range so the viewport stays put.
-    if (added > 0 && prevLen > 0 && mainRangeBefore) {
+    if (prepended > 0 && mainRangeBefore) {
       const shifted = {
-        from: mainRangeBefore.from + added,
-        to: mainRangeBefore.to + added,
+        from: mainRangeBefore.from + prepended,
+        to: mainRangeBefore.to + prepended,
       };
       syncing.current = true;
       try {
@@ -790,6 +1120,9 @@ export function CandleChart({
       }
       fittedFor.current = sig;
       prevLenRef.current = sorted.length;
+      prevSeriesSpanRef.current = sorted.length
+        ? { first: sorted[0].openTime, last: sorted[sorted.length - 1].openTime, len: sorted.length }
+        : null;
       return;
     }
 
@@ -805,6 +1138,9 @@ export function CandleChart({
     }
     fittedFor.current = sig;
     prevLenRef.current = sorted.length;
+    prevSeriesSpanRef.current = sorted.length
+      ? { first: sorted[0].openTime, last: sorted[sorted.length - 1].openTime, len: sorted.length }
+      : null;
   }, [
     candles,
     mainIndicators,
@@ -819,6 +1155,251 @@ export function CandleChart({
     customSubSeries,
   ]);
 
+  // ---- 图表会话研究层：线 / 填充 / 标记（独立效果，避免牵动主图 setData） ----
+  useEffect(() => {
+    const main = mainChart.current;
+    const mb = mainBundle.current;
+    if (!main || !mb) return;
+    if (studyOwnerRef.current !== main) {
+      // 图表实例已重建：旧实例上的层对象全部作废（随旧图销毁），直接重建
+      studyOwnerRef.current = main;
+      studySeriesBundle.current.clear();
+      lineCarriers.current.clear();
+      linePrimitives.current.clear();
+      fillPrimitives.current.clear();
+      markersApiRef.current = null;
+    }
+    const view = studies;
+    const asHist = (entry: StudySeriesEntry) => entry.series as ISeriesApi<'Histogram'>;
+
+    // ---- 柱序列（histogram）：库内 series；折线（line）：图元绘制 ----
+    // hidden 序列不进 view.series。折线不建库内 LineSeries——库没有按空白点断线的
+    // 线型（5.2.0 无 WithSegments，单个序列会跨缺口连线）；每段独立 LineSeries 是
+    // 可行备选（颜色正确时对重复 setData 稳定），本次未采用。图元按 bar 查值表绘制，
+    // 空白即断开、孤立单点画圆点（见 makeLinePrimitive）。
+    const wantedHist = new Map<string, ChartStudySeriesView>();
+    for (const s of view?.series ?? []) {
+      if (s.kind === 'histogram') wantedHist.set(`${s.instanceId}:${s.seriesId}`, s);
+    }
+    for (const [key, entry] of [...studySeriesBundle.current.entries()]) {
+      if (!wantedHist.has(key)) {
+        try {
+          main.removeSeries(entry.series);
+        } catch {
+          /* disposed */
+        }
+        studySeriesBundle.current.delete(key);
+      }
+    }
+    let addedHistogram = false;
+    for (const [key, s] of wantedHist) {
+      const dataSig = studyDataSig(s.data);
+      const optSig = `${s.color}|${s.display}`;
+      let entry = studySeriesBundle.current.get(key);
+      if (!entry) {
+        const series = main.addSeries(HistogramSeries, {
+          color: s.color,
+          priceScaleId: 'custom-overlay', // 独立覆盖轴，避免柱状量纲压扁价格轴
+          priceLineVisible: false,
+          lastValueVisible: false,
+          visible: s.display,
+        });
+        entry = { kind: 'histogram', series, sig: dataSig, optSig };
+        addedHistogram = true;
+        try {
+          asHist(entry).setData(s.data);
+        } catch {
+          /* disposed */
+        }
+        studySeriesBundle.current.set(key, entry);
+      } else {
+        try {
+          if (entry.optSig !== optSig) {
+            asHist(entry).applyOptions({ color: s.color, visible: s.display });
+            entry.optSig = optSig;
+          }
+          if (entry.sig !== dataSig) {
+            asHist(entry).setData(s.data);
+            entry.sig = dataSig;
+          }
+        } catch {
+          /* disposed */
+        }
+      }
+    }
+    if (addedHistogram) {
+      try {
+        const overlayScale = main.priceScale('custom-overlay');
+        if (overlayScale) overlayScale.applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+      } catch {
+        /* disposed */
+      }
+    }
+
+    // ---- 折线图元：key = instanceId:seriesId，挂在蜡烛序列上（画在蜡烛之后） ----
+    // lineSig 与 fillSig 同理：内容未变时不触碰图元状态、不触发重绘。
+    const wantedLines = new Map<string, ChartStudySeriesView>();
+    for (const s of view?.series ?? []) {
+      if (s.kind === 'line') wantedLines.set(`${s.instanceId}:${s.seriesId}`, s);
+    }
+    for (const [key, entry] of [...linePrimitives.current.entries()]) {
+      if (!wantedLines.has(key)) {
+        try {
+          mb.candles.detachPrimitive(entry.primitive);
+        } catch {
+          /* disposed */
+        }
+        linePrimitives.current.delete(key);
+      }
+    }
+    let linesTouched = false;
+    for (const [key, s] of wantedLines) {
+      const dataSig = studyDataSig(s.data);
+      const carrierOpts = `${s.color}|${s.display}`;
+      let carrier = lineCarriers.current.get(key);
+      if (!carrier) {
+        const series = main.addSeries(LineSeries, {
+          color: s.color,
+          lastValueVisible: false,
+          priceLineVisible: false,
+          crosshairMarkerVisible: false,
+          lineVisible: false, // 只承载量程（autoScale），不画线；折线由图元绘制
+          visible: s.display, // 跟随图层显隐：隐藏的折线不参与价格刻度量程
+        });
+        carrier = { series, sig: dataSig, optSig: carrierOpts };
+        try {
+          (carrier.series as ISeriesApi<'Line'>).setData(s.data);
+        } catch {
+          /* disposed */
+        }
+        lineCarriers.current.set(key, carrier);
+      } else {
+        try {
+          if (carrier.optSig !== carrierOpts) {
+            (carrier.series as ISeriesApi<'Line'>).applyOptions({ color: s.color, visible: s.display });
+            carrier.optSig = carrierOpts;
+          }
+          if (carrier.sig !== dataSig) {
+            (carrier.series as ISeriesApi<'Line'>).setData(s.data);
+            carrier.sig = dataSig;
+          }
+        } catch {
+          /* disposed */
+        }
+      }
+      // 全量内容哈希（与 studyDataSig 同法）+ 颜色/线宽/显隐：内容一变才更新，避免无谓的重设
+      const lineSig = `${s.display}|${s.color}|${s.width}|${studyDataSig(s.data)}`;
+      const entry = linePrimitives.current.get(key);
+      if (entry) {
+        if (entry.sig !== lineSig) {
+          entry.sig = lineSig;
+          entry.state.current = { values: s.values, color: s.color, width: s.width, display: s.display };
+          linesTouched = true;
+        }
+      } else {
+        const stateBox = { current: { values: s.values, color: s.color, width: s.width, display: s.display }, sig: lineSig };
+        const primitive = makeLinePrimitive(main, mb.candles, stateBox);
+        try {
+          mb.candles.attachPrimitive(primitive);
+          linePrimitives.current.set(key, { primitive, state: stateBox, sig: lineSig });
+          linesTouched = true;
+        } catch {
+          /* disposed */
+        }
+      }
+    }
+    // 清理不再存在的折线的量程载体
+    for (const [key, carrier] of [...lineCarriers.current.entries()]) {
+      if (!wantedLines.has(key)) {
+        try {
+          main.removeSeries(carrier.series);
+        } catch {
+          /* disposed */
+        }
+        lineCarriers.current.delete(key);
+      }
+    }
+    if (addedHistogram) {
+      try {
+        const overlayScale = main.priceScale('custom-overlay');
+        if (overlayScale) overlayScale.applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+      } catch {
+        /* disposed */
+      }
+    }
+
+    // ---- 填充图元：key = instanceId:fillId，挂在蜡烛序列上（画在蜡烛后面） ----
+    // fillSig：填充可视状态签名。内容未变时不得触碰图元状态、更不能 candles.setData——
+    // 本次实施中，「内容不变的序列」反复 setData 与像素断言失败相关（根因未隔离），
+    // 因此内容未变时不再触碰序列数据。
+    const wantedFills = new Map<string, ChartStudyFillView>();
+    for (const f of view?.fills ?? []) wantedFills.set(`${f.instanceId}:${f.fillId}`, f);
+    for (const [key, entry] of [...fillPrimitives.current.entries()]) {
+      if (!wantedFills.has(key)) {
+        try {
+          mb.candles.detachPrimitive(entry.primitive);
+        } catch {
+          /* disposed */
+        }
+        fillPrimitives.current.delete(key);
+      }
+    }
+    let fillsTouched = false;
+    for (const [key, f] of wantedFills) {
+      const bars = f.display ? f.bars : new Map();
+      // 全量内容哈希（同 studyDataSig）+ 颜色（含透明度）/显隐：内容一变才更新，避免无谓的重设
+      let fillHash = 0x811c9dc5;
+      for (const [k, v] of bars.entries()) {
+        fillHash ^= k;
+        fillHash = Math.imul(fillHash, 16777619);
+        fillHash ^= Math.round((v.a + v.b) * 1e4);
+        fillHash = Math.imul(fillHash, 16777619);
+      }
+      const fillSig = `${f.display}|${bars.size}|${withAlpha(f.color, f.opacity)}|${(fillHash >>> 0).toString(16)}`;
+      const nextState: FillPrimitiveState = {
+        bars,
+        color: withAlpha(f.color, f.opacity),
+      };
+      const entry = fillPrimitives.current.get(key);
+      if (entry) {
+        if (entry.sig !== fillSig) {
+          entry.sig = fillSig;
+          entry.state.current = nextState;
+          fillsTouched = true;
+        }
+      } else {
+        const stateBox = { current: nextState, sig: fillSig };
+        const primitive = makeFillPrimitive(main, mb.candles, stateBox);
+        try {
+          mb.candles.attachPrimitive(primitive);
+          fillPrimitives.current.set(key, { primitive, state: stateBox, sig: fillSig });
+          fillsTouched = true;
+        } catch {
+          /* disposed */
+        }
+      }
+    }
+
+    // ---- 标记：一个控制器挂蜡烛序列，可见标记列表整体替换 ----
+    try {
+      if (!markersApiRef.current) markersApiRef.current = createSeriesMarkers(mb.candles, []);
+      markersApiRef.current.setMarkers((view?.markers ?? []) as SeriesMarker<Time>[]);
+    } catch {
+      /* disposed */
+    }
+
+    // 填充/折线的图元状态只改了闭包数据（无序列数据变化）时，用 attached 参数里的
+    // requestUpdate 请求一次重绘，让变更立即生效（不触碰序列数据）
+    if (fillsTouched || linesTouched) {
+      try {
+        for (const [, entry] of linePrimitives.current.entries()) entry.primitive.requestRepaint();
+        for (const [, entry] of fillPrimitives.current.entries()) entry.primitive.requestRepaint();
+      } catch {
+        /* disposed */
+      }
+    }
+  }, [studies]);
+
   const sorted = sortedCandles(candles);
   const shown = hover?.candle ?? sorted[sorted.length - 1] ?? null;
   const shownTs = hover?.ts ?? (sorted.length > 0 ? toTs(sorted[sorted.length - 1].openTime) : null);
@@ -829,6 +1410,21 @@ export function CandleChart({
     : subIndicator === 'off'
       ? ''
       : subIndicator;
+  // 悬停 bar（或最后一根）上的会话事件 → 信号 legend
+  const shownEvents =
+    hover != null
+      ? hover.events
+      : shownTs != null
+        ? (studies?.eventsByTime.get(shownTs) ?? [])
+        : [];
+  const confirmTimeLabel = (ev: ChartStudyEvent): string => {
+    if (!ev.confirmedAt) return '未确认';
+    const confirmed = toTs(ev.confirmedAt);
+    const anchorSec = toTs(ev.anchorTime);
+    const a = shanghaiParts(anchorSec);
+    const c = shanghaiParts(confirmed);
+    return a.y === c.y && a.m === c.m && a.d === c.d ? `${c.hh}:${c.mm}` : `${c.m}-${c.d} ${c.hh}:${c.mm}`;
+  };
 
   return (
     <div ref={stackRef} className="chart-stack" style={{ marginTop: 12, position: 'relative' }}>
@@ -891,7 +1487,28 @@ export function CandleChart({
               )),
           )}
         </div>
-        <div ref={mainRef} style={{ width: '100%', height: 360 }} />
+        {shownEvents.length > 0 ? (
+          <div
+            className="chart-legend"
+            style={{ top: 'calc(var(--space-3) + 44px)' }}
+            data-testid="chart-signal-legend"
+          >
+            {shownEvents.map((ev) => (
+              <span
+                key={ev.id}
+                className="legend-item"
+                style={{ color: ev.marker?.color ?? 'var(--fg-2)' }}
+              >
+                <span
+                  className="legend-line"
+                  style={{ background: ev.marker?.color ?? 'currentColor' }}
+                />
+                {`信号：${eventKindLabel(ev.kind)} · 触发 ${formatCrosshairTime(toTs(ev.anchorTime)).slice(5)} · 收盘确认 ${confirmTimeLabel(ev)}`}
+              </span>
+            ))}
+          </div>
+        ) : null}
+        <div ref={mainRef} style={{ width: '100%', height: 360 }} data-testid="chart-main" />
       </section>
       <section
         className="chart-shell subchart"

@@ -1,0 +1,22 @@
+# java-prompt-regression-pair: 150 lines in the raw log; kept: test summary lines, BUILD result and the last 15 lines
+91:[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 19.53 s -- in com.tradepulse.indicator.CustomIndicatorApiTest
+139:[INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.239 s -- in com.tradepulse.strategy.StrategyApiTest
+143:[INFO] Tests run: 32, Failures: 0, Errors: 0, Skipped: 0
+146:[INFO] BUILD SUCCESS
+148:[INFO] Total time:  31.916 s
+# ---- tail ----
+2026-11-28T08:48:03.584+08:00  INFO 1256 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 2 endpoints beneath base path '/actuator'
+2026-11-28T08:48:03.588+08:00  INFO 1256 --- [tradepulse] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 11 ms
+2026-11-28T08:48:03.604+08:00  INFO 1256 --- [tradepulse] [           main] c.tradepulse.strategy.StrategyApiTest    : Started StrategyApiTest in 1.817 seconds (process running for 22.219)
+[INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.239 s -- in com.tradepulse.strategy.StrategyApiTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 32, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  31.916 s
+[INFO] Finished at: 2026-11-28T08:48:10+08:00
+[INFO] ------------------------------------------------------------------------

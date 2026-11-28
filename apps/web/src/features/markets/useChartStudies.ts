@@ -1,0 +1,334 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ApiError } from '../../shared/http';
+import {
+  RENDERER_CAPABILITIES,
+  createChartSession,
+  fetchChartSnapshot,
+  newIdempotencyKey,
+  releaseChartSession,
+  type ChartCandleRow,
+  type ChartErrorFrame,
+  type ChartPatchFrame,
+  type ChartResetFrame,
+  type ChartSubscribeFrame,
+} from './chartStudiesApi';
+import {
+  applyPatch,
+  applySnapshot,
+  isGap,
+  sessionCandleUpserts,
+  type ChartStudySessionState,
+} from './chartStudyState';
+import type { MarketdataFrame, MarketdataWs } from './ws';
+
+/**
+ * 图表会话生命周期：按当前选择创建一个服务端会话，处理 chart.patch /
+ * chart.reset / chart.error，断线重连后由 ws 层重发订阅。
+ * 请求代次（generation）保证旧请求与旧会话的帧绝不会写入新视图。
+ */
+
+export type ChartStudySelection = {
+  instanceId: string;
+  sourceRef:
+    | { kind: 'artifact'; artifactId: string }
+    | { kind: 'indicator'; publicId: string };
+  params: Record<string, number>;
+};
+
+export type ChartStudiesStatus = 'idle' | 'loading' | 'live' | 'error';
+
+export type UseChartStudiesArgs = {
+  instrumentId: string;
+  interval: string;
+  /** K 线模式才启用；分时视图传 false。 */
+  enabled: boolean;
+  /** 有序的研究选择（artifact 或 v1 自定义指标）。 */
+  selections: ChartStudySelection[];
+  /** 快照窗口大小（仅创建会话时读取）。 */
+  limit: number;
+  /** 页面持有的 WS 连接（连接建立前为 null）。 */
+  ws: MarketdataWs | null;
+  /** 页面 WS 连接的帧回调槽位；本 hook 注册图表帧处理。 */
+  frameHandlerRef: { current: ((frame: MarketdataFrame) => void) | null };
+  /** 已应用 patch 里的 candle.upsert 行（页面并回自己的 K 线缓存）。 */
+  onCandlesUpserted?: (rows: ChartCandleRow[]) => void;
+};
+
+export type UseChartStudiesResult = {
+  state: ChartStudySessionState | null;
+  status: ChartStudiesStatus;
+  error: string | null;
+  /** 因 reset/error 重建会话的次数。 */
+  recreateNonce: number;
+};
+
+function errorMessage(err: unknown): string {
+  if (err instanceof ApiError) return `${err.code}: ${err.message}`;
+  if (err instanceof Error) return err.message;
+  return '创建图表会话失败';
+}
+
+function trackedFrame(sessionId: string, epoch: string, afterRevision: number): ChartSubscribeFrame {
+  return { type: 'chart.subscribe', sessionId, epoch, afterRevision };
+}
+
+export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResult {
+  const { instrumentId, interval, enabled, selections, limit, ws, frameHandlerRef } = args;
+
+  // ---- 每次渲染刷新的“最新值”镜像（供异步流程读取） ----
+  const selectionsRef = useRef(selections);
+  selectionsRef.current = selections;
+  const limitRef = useRef(limit);
+  limitRef.current = limit;
+  const inputsRef = useRef({ instrumentId, interval, enabled });
+  inputsRef.current = { instrumentId, interval, enabled };
+  const wsRef = useRef<MarketdataWs | null>(ws);
+  wsRef.current = ws;
+  const onCandlesRef = useRef(args.onCandlesUpserted);
+  onCandlesRef.current = args.onCandlesUpserted;
+
+  const [state, setState] = useState<ChartStudySessionState | null>(null);
+  const stateRef = useRef<ChartStudySessionState | null>(null);
+  stateRef.current = state;
+
+  const [status, setStatus] = useState<ChartStudiesStatus>('idle');
+  const statusRef = useRef<ChartStudiesStatus>('idle');
+  const setStatusBoth = useCallback((next: ChartStudiesStatus) => {
+    statusRef.current = next;
+    setStatus(next);
+  }, []);
+
+  const [error, setError] = useState<string | null>(null);
+  const [recreateNonce, setRecreateNonce] = useState(0);
+
+  /** 请求代次：cleanup / 重建时递增，旧代次的响应与帧全部作废。 */
+  const genRef = useRef(0);
+  /** 当前在册会话（同一时刻至多一个）。 */
+  const activeSessionRef = useRef<string | null>(null);
+
+  const selectionSignature = useMemo(() => {
+    return selections
+      .map((s) => {
+        const ref =
+          s.sourceRef.kind === 'artifact'
+            ? `artifact:${s.sourceRef.artifactId}`
+            : `indicator:${s.sourceRef.publicId}`;
+        return `${s.instanceId}=${ref}#${JSON.stringify(s.params)}`;
+      })
+      .join('|');
+  }, [selections]);
+
+  const sendSubscribe = useCallback(
+    (target: MarketdataWs, frame: ChartSubscribeFrame) => {
+      target.setChartSubscription(frame);
+      target.sendChart(frame);
+    },
+    [],
+  );
+
+  const releaseSession = useCallback((sessionId: string | null) => {
+    if (!sessionId) return;
+    void releaseChartSession(sessionId).catch(() => {});
+  }, []);
+
+  /** 会话创建：效果体与 reset/error 重建共用。代次过期时丢弃并释放刚建的会话。 */
+  const createSession = useCallback(() => {
+    const { instrumentId: iid, interval: itv, enabled: en } = inputsRef.current;
+    const conn = wsRef.current;
+    const sels = selectionsRef.current;
+    if (!en || !conn || sels.length === 0) return;
+    const gen = ++genRef.current;
+    setStatusBoth('loading');
+    setError(null);
+    void (async () => {
+      try {
+        const snapshot = await createChartSession(
+          {
+            schemaVersion: 2,
+            instrumentId: iid,
+            interval: itv,
+            mode: 'confirmed',
+            limit: limitRef.current,
+            rendererCapabilities: RENDERER_CAPABILITIES,
+            studies: sels.map((s) => ({
+              instanceId: s.instanceId,
+              sourceRef: s.sourceRef,
+              params: s.params,
+              paneId: 'main',
+            })),
+          },
+          newIdempotencyKey(),
+        );
+        if (gen !== genRef.current) {
+          // 过期响应：刚创建的会话立即释放，绝不入图
+          releaseSession(snapshot.sessionId);
+          return;
+        }
+        if (activeSessionRef.current && activeSessionRef.current !== snapshot.sessionId) {
+          releaseSession(activeSessionRef.current);
+        }
+        activeSessionRef.current = snapshot.sessionId;
+        const next = applySnapshot(null, snapshot);
+        stateRef.current = next;
+        setState(next);
+        if (wsRef.current) {
+          sendSubscribe(wsRef.current, trackedFrame(next.sessionId, next.epoch, next.revision));
+        }
+        setStatusBoth('live');
+        setError(null);
+      } catch (err) {
+        if (gen !== genRef.current) return;
+        setStatusBoth('error');
+        setError(errorMessage(err));
+      }
+    })();
+  }, [releaseSession, sendSubscribe, setStatusBoth]);
+
+  /** 快照重同步：gap、reset(action=snapshot)；快照不可读时重建会话。 */
+  const resyncSnapshot = useCallback(
+    (reason: string) => {
+      const current = stateRef.current;
+      if (!current) return;
+      const gen = genRef.current;
+      setStatusBoth('loading');
+      void (async () => {
+        try {
+          const snapshot = await fetchChartSnapshot(current.sessionId);
+          if (gen !== genRef.current) return;
+          const next = applySnapshot(null, snapshot);
+          stateRef.current = next;
+          setState(next);
+          if (wsRef.current) {
+            sendSubscribe(wsRef.current, trackedFrame(next.sessionId, next.epoch, next.revision));
+          }
+          setStatusBoth('live');
+          setError(null);
+        } catch (err) {
+          if (gen !== genRef.current) return;
+          // 快照已不可读（会话不存在/过期）→ 重建会话
+          if (err instanceof ApiError && (err.status === 404 || err.status === 410)) {
+            setRecreateNonce((n) => n + 1);
+            setStatusBoth('loading');
+            setError(null);
+            createSession();
+            return;
+          }
+          setStatusBoth('error');
+          setError(`快照重同步失败（${reason}）: ${errorMessage(err)}`);
+        }
+      })();
+    },
+    [createSession, sendSubscribe, setStatusBoth],
+  );
+
+  // ---- 图表帧处理（注册进页面 WS 连接的帧槽位） ----
+  useEffect(() => {
+    frameHandlerRef.current = (frame: MarketdataFrame) => {
+      const type = frame.type;
+      if (type === 'chart.patch') {
+        const patch = frame as unknown as ChartPatchFrame;
+        const current = stateRef.current;
+        if (!current || patch.sessionId !== current.sessionId) return;
+        if (isGap(patch, current)) {
+          // 补发缺口：停止应用，取新快照后按新版本重新订阅
+          resyncSnapshot('gap');
+          return;
+        }
+        const result = applyPatch(current, patch);
+        if (result.outcome !== 'applied' || !result.state) return;
+        stateRef.current = result.state;
+        setState(result.state);
+        // 更新重发帧的 afterRevision（断线重连后从最新已应用版本续传）
+        const conn = wsRef.current;
+        if (conn) {
+          conn.setChartSubscription(
+            trackedFrame(result.state.sessionId, result.state.epoch, result.state.revision),
+          );
+        }
+        const rows = sessionCandleUpserts(patch);
+        if (rows.length > 0) onCandlesRef.current?.(rows);
+        return;
+      }
+      if (type === 'chart.reset') {
+        const reset = frame as unknown as ChartResetFrame;
+        const current = stateRef.current;
+        if (!current || reset.sessionId !== current.sessionId) return;
+        if (reset.action === 'session') {
+          // 会话已被服务端关闭/回收 → 重建
+          setRecreateNonce((n) => n + 1);
+          setStatusBoth('loading');
+          setError(null);
+          createSession();
+          return;
+        }
+        // action=snapshot：applySnapshot 整体替换即完成“清理旧快照”
+        resyncSnapshot('reset');
+        return;
+      }
+      if (type === 'chart.error') {
+        const errFrame = frame as unknown as ChartErrorFrame;
+        const current = stateRef.current;
+        if (!current) return;
+        if (errFrame.sessionId && errFrame.sessionId !== current.sessionId) return;
+        if (errFrame.code === 'NOT_FOUND' || errFrame.code === 'SESSION_EXPIRED') {
+          setRecreateNonce((n) => n + 1);
+          setStatusBoth('loading');
+          setError(null);
+          createSession();
+          return;
+        }
+        setStatusBoth('error');
+        setError(`${errFrame.code}: ${errFrame.message ?? '图表会话错误'}`);
+        return;
+      }
+      // chart.subscribed / chart.unsubscribed / candle → 无需处理
+    };
+    return () => {
+      frameHandlerRef.current = null;
+    };
+  }, [createSession, frameHandlerRef, resyncSnapshot, setStatusBoth]);
+
+  // ---- 会话创建/清理主效果 ----
+  useEffect(() => {
+    if (!enabled || selections.length === 0 || !ws) {
+      genRef.current += 1;
+      if (ws) ws.setChartSubscription(null);
+      if (activeSessionRef.current) {
+        const sid = activeSessionRef.current;
+        activeSessionRef.current = null;
+        releaseSession(sid);
+      }
+      stateRef.current = null;
+      setState(null);
+      setStatusBoth('idle');
+      setError(null);
+      return;
+    }
+    createSession();
+    return () => {
+      // 本代次作废：退订 + 释放会话 + 清状态
+      genRef.current += 1;
+      const conn = wsRef.current;
+      if (conn) conn.setChartSubscription(null);
+      if (activeSessionRef.current) {
+        const sid = activeSessionRef.current;
+        activeSessionRef.current = null;
+        releaseSession(sid);
+      }
+      stateRef.current = null;
+      setState(null);
+    };
+  }, [
+    createSession,
+    enabled,
+    instrumentId,
+    interval,
+    releaseSession,
+    selectionSignature,
+    selections.length,
+    setStatusBoth,
+    ws,
+  ]);
+
+  return { state, status, error, recreateNonce };
+}

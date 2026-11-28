@@ -1,0 +1,35 @@
+E4 缩放与平移后对齐（真实产品主图，真实 Chrome，两遍运行；final-run-v2）
+
+== run-1 全文 ==
+zoom + pan alignment (instrument A, product UI, real Chrome, calibrated pixel mapping)
+wheelTicks=8 (expect > 0: a real wheel zoom must have happened), mechanisms={"cdp":8}
+bars in view before zoom (calibrated)=300
+bars in view after zoom (calibrated)=140 (target <= 150)
+initial mapping={"b0":-426.77,"s":3.567,"corr":0.9833,"validated":true,"validation":{"bullLine":{"hitRate":1,"extraRate":0},"bearLine":{"hitRate":1,"extraRate":0}},"firstVisibleBar":120,"lastVisibleBar":419}
+
+alignment after zoom (calibrated window; sampled bar columns ±2px must match snapshot values):
+{"barIndex":219,"cx":115,"t":"2026-01-01T18:15:00Z","checked":true,"bullExpected":null,"bullPx":0,"bearExpected":111.30436234929584,"bearPx":5,"pass":true}
+{"barIndex":235,"cx":237,"t":"2026-01-01T19:35:00Z","checked":true,"bullExpected":null,"bullPx":0,"bearExpected":100.9788138872191,"bearPx":8,"pass":true}
+{"barIndex":250,"cx":352,"t":"2026-01-01T20:50:00Z","checked":true,"bullExpected":93.72715956578182,"bullPx":11,"bearExpected":null,"bearPx":0,"pass":true}
+{"barIndex":266,"cx":474,"t":"2026-01-01T22:10:00Z","checked":true,"bullExpected":null,"bullPx":0,"bearExpected":113.33388729066641,"bearPx":5,"pass":true}
+{"barIndex":281,"cx":589,"t":"2026-01-01T23:25:00Z","checked":true,"bullExpected":null,"bullPx":0,"bearExpected":102.07998375272877,"bearPx":8,"pass":true}
+anchors in window=18 checked:
+{"anchorTime":"2026-01-01T18:15:00Z","kind":"reversalDown","order":0,"ink":"markerRed","barIndex":219,"cx":115,"px":111,"widePx":151,"perCol":{"111":7,"112":9,"113":19,"114":24,"115":21,"116":11,"117":12,"118":4,"119":4},"pass":true}
+{"anchorTime":"2026-01-01T22:05:00Z","kind":"reversalDown","order":0,"ink":"markerRed","barIndex":265,"cx":466,"px":98,"widePx":137,"perCol":{"462":7,"463":10,"464":17,"465":18,"466":19,"467":10,"468":8,"469":6,"470":3},"pass":true}
+{"anchorTime":"2026-01-02T02:25:00Z","kind":"reversalDown","order":0,"ink":"markerRed","barIndex":317,"cx":864,"px":101,"widePx":139,"perCol":{"860":6,"861":9,"862":18,"863":21,"864":21,"865":11,"866":7,"867":4,"868":4},"pass":true}
+
+alignment after pan back to the data start (left-clamped window):
+{"barIndex":155,"cx":119,"t":"2026-01-01T12:55:00Z","checked":true,"bullExpected":91.27306000588653,"bullPx":10,"bearExpected":null,"bearPx":0,"pass":true}
+{"barIndex":171,"cx":242,"t":"2026-01-01T14:15:00Z","checked":true,"bullExpected":null,"bullPx":0,"bearExpected":110.25646260388301,"bearPx":5,"pass":true}
+{"barIndex":186,"cx":357,"t":"2026-01-01T15:30:00Z","checked":true,"bullExpected":null,"bullPx":0,"bearExpected":99.25906208904985,"bearPx":9,"pass":true}
+{"barIndex":201,"cx":473,"t":"2026-01-01T16:45:00Z","checked":true,"bullExpected":92.75805783316534,"bullPx":10,"bearExpected":null,"bearPx":0,"pass":true}
+{"barIndex":217,"cx":596,"t":"2026-01-01T18:05:00Z","checked":true,"bullExpected":100.84300431022287,"bullPx":1,"bearExpected":null,"bearPx":0,"pass":true}
+anchors in window=18 checked:
+{"anchorTime":"2026-01-01T12:10:00Z","kind":"reversalUp","order":0,"ink":"markerGreen","barIndex":146,"cx":49,"px":97,"widePx":149,"perCol":{"45":2,"46":3,"47":5,"48":4,"49":9,"50":21,"51":22,"52":20,"53":11},"pass":true}
+{"anchorTime":"2026-01-01T16:00:00Z","kind":"reversalUp","order":0,"ink":"markerGreen","barIndex":192,"cx":404,"px":110,"widePx":145,"perCol":{"400":3,"401":10,"402":21,"403":21,"404":22,"405":11,"406":8,"407":7,"408":7},"pass":true}
+{"anchorTime":"2026-01-01T20:05:00Z","kind":"reversalUp","order":0,"ink":"markerGreen","barIndex":241,"cx":781,"px":107,"widePx":152,"perCol":{"777":21,"778":21,"779":24,"780":11,"781":9,"782":7,"783":5,"784":4,"785":5},"pass":true}
+
+mapping note: bars 0..119 are below the strategy warmup (120) and are not published; the bar-0/9 gap is covered by the controlled probe on instrument C
+
+== run-2 与 run-1 的差异 ==
+（两遍文本一致；仅每次运行的会话/产物 UUID 不同）

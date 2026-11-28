@@ -1,0 +1,322 @@
+import type {
+  ChartCandleRow,
+  ChartPatchFrame,
+  ChartPatchOp,
+  ChartStudyEvent,
+  ChartStudyFillDecl,
+  ChartStudyPoint,
+  ChartStudySeriesDecl,
+  ChartStudySnapshot,
+  ChartStudySourceRef,
+} from './chartStudiesApi';
+
+/**
+ * 图表会话的纯状态机：快照替换 + patch 归并。
+ * 不依赖 DOM / lightweight-charts，可被 node --test 直接加载。
+ */
+
+export type ChartStudySessionStatus = 'loading' | 'live' | 'resyncing' | 'error';
+
+export type ChartStudySeriesState = {
+  decl: ChartStudySeriesDecl;
+  /** 按 t 升序保持。 */
+  points: ChartStudyPoint[];
+};
+
+export type ChartStudyInstanceState = {
+  instanceId: string;
+  paneId: string;
+  sourceRef: ChartStudySourceRef | null;
+  sourceDigest: string | null;
+  /** 快照内该 study 的计算状态（ready/warmingUp），区别于会话级 status。 */
+  studyStatus: 'ready' | 'warmingUp';
+  params: Record<string, number>;
+  /** 声明顺序即快照顺序；键为 seriesId。 */
+  series: Record<string, ChartStudySeriesState>;
+  fills: ChartStudyFillDecl[];
+  /** 键为事件 id。 */
+  events: Record<string, ChartStudyEvent>;
+};
+
+export type ChartStudySessionState = {
+  sessionId: string;
+  epoch: string;
+  revision: number;
+  streamable: boolean;
+  asOf: string | null;
+  dataAsOf: string | null;
+  /** 按 openTime 升序。 */
+  candles: ChartCandleRow[];
+  /** 键为 instanceId（插入序 = 快照 study 顺序）。 */
+  studies: Record<string, ChartStudyInstanceState>;
+  status: ChartStudySessionStatus;
+};
+
+function cmpIso(a: string, b: string): number {
+  // 服务端对外时间统一为整秒 UTC 字符串，字典序即时间序
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+function sortCandles(candles: ChartCandleRow[]): ChartCandleRow[] {
+  return [...candles].sort((a, b) => cmpIso(a.openTime, b.openTime));
+}
+
+function sortPoints(points: ChartStudyPoint[]): ChartStudyPoint[] {
+  return [...points].sort((a, b) => cmpIso(a.t, b.t));
+}
+
+/** 用快照整体替换状态。 */
+export function applySnapshot(
+  _prev: ChartStudySessionState | null,
+  snapshot: ChartStudySnapshot,
+): ChartStudySessionState {
+  const studies: Record<string, ChartStudyInstanceState> = {};
+  for (const st of snapshot.studies) {
+    const series: Record<string, ChartStudySeriesState> = {};
+    for (const s of st.series) {
+      series[s.id] = { decl: s, points: sortPoints(s.points) };
+    }
+    const events: Record<string, ChartStudyEvent> = {};
+    for (const ev of st.events) events[ev.id] = ev;
+    studies[st.instanceId] = {
+      instanceId: st.instanceId,
+      paneId: st.paneId,
+      sourceRef: st.sourceRef ?? null,
+      sourceDigest: st.sourceDigest ?? null,
+      studyStatus: st.status,
+      params: st.params ?? {},
+      series,
+      fills: st.fills ?? [],
+      events,
+    };
+  }
+  return {
+    sessionId: snapshot.sessionId,
+    epoch: snapshot.epoch,
+    revision: snapshot.revision,
+    streamable: snapshot.streamable,
+    asOf: snapshot.asOf ?? null,
+    dataAsOf: snapshot.dataAsOf ?? null,
+    candles: sortCandles(snapshot.candles ?? []),
+    studies,
+    status: 'live',
+  };
+}
+
+/** 覆盖会话级状态（loading/resyncing/error），数据保持不变。 */
+export function withStatus(
+  state: ChartStudySessionState,
+  status: ChartStudySessionStatus,
+): ChartStudySessionState {
+  return { ...state, status };
+}
+
+function emptyInstance(instanceId: string): ChartStudyInstanceState {
+  return {
+    instanceId,
+    paneId: 'main',
+    sourceRef: null,
+    sourceDigest: null,
+    studyStatus: 'ready',
+    params: {},
+    series: {},
+    fills: [],
+    events: {},
+  };
+}
+
+function ensureInstance(
+  studies: Record<string, ChartStudyInstanceState>,
+  instanceId: string,
+): ChartStudyInstanceState {
+  const existing = studies[instanceId];
+  if (existing) return existing;
+  const created = emptyInstance(instanceId);
+  studies[instanceId] = created;
+  return created;
+}
+
+function upsertCandle(candles: ChartCandleRow[], row: ChartCandleRow): ChartCandleRow[] {
+  const idx = candles.findIndex((c) => c.openTime === row.openTime);
+  if (idx >= 0) {
+    const next = candles.slice();
+    next[idx] = row;
+    return next;
+  }
+  const next = [...candles, row];
+  return sortCandles(next);
+}
+
+function deleteCandle(candles: ChartCandleRow[], openTime: string): ChartCandleRow[] {
+  return candles.filter((c) => c.openTime !== openTime);
+}
+
+function upsertPoint(series: ChartStudySeriesState, row: ChartStudyPoint): ChartStudySeriesState {
+  const idx = series.points.findIndex((p) => p.t === row.t);
+  let points: ChartStudyPoint[];
+  if (idx >= 0) {
+    points = series.points.slice();
+    points[idx] = row;
+  } else {
+    points = sortPoints([...series.points, row]);
+  }
+  return { ...series, points };
+}
+
+function deletePoint(series: ChartStudySeriesState, t: string): ChartStudySeriesState {
+  return { ...series, points: series.points.filter((p) => p.t !== t) };
+}
+
+function applyOp(studies: Record<string, ChartStudyInstanceState>, op: ChartPatchOp): void {
+  switch (op.op) {
+    case 'candle.upsert':
+    case 'candle.delete':
+      return; // candles 在 applyPatch 外层处理
+    case 'series.point.upsert': {
+      const inst = ensureInstance(studies, op.instanceId);
+      const series = inst.series[op.seriesId] ?? {
+        decl: { id: op.seriesId, kind: 'line' as const, visible: true, gapPolicy: 'segments' },
+        points: [],
+      };
+      inst.series[op.seriesId] = upsertPoint(series, op.row);
+      return;
+    }
+    case 'series.point.delete': {
+      const inst = ensureInstance(studies, op.instanceId);
+      const series = inst.series[op.seriesId];
+      if (series) inst.series[op.seriesId] = deletePoint(series, op.t);
+      return;
+    }
+    case 'event.upsert': {
+      const inst = ensureInstance(studies, op.instanceId);
+      inst.events[op.row.id] = op.row;
+      return;
+    }
+    case 'event.delete': {
+      const inst = ensureInstance(studies, op.instanceId);
+      delete inst.events[op.id];
+      return;
+    }
+    case 'study.status': {
+      const inst = ensureInstance(studies, op.instanceId);
+      inst.studyStatus = op.status;
+      return;
+    }
+    default:
+      return; // object.* 等本轮未实现的 op 静默忽略
+  }
+}
+
+export type PatchOutcome = 'applied' | 'ignored';
+
+/**
+ * 应用一个 chart.patch。忽略以下帧：外都会话 / 外部 epoch / revision <= 已应用。
+ * 帧内 op 按序原位归并；K 线按 openTime、点按 (instanceId,seriesId,t)、事件按 (instanceId,id)、
+ * study 状态按 (instanceId, status) 整体替换。
+ */
+export function applyPatch(
+  state: ChartStudySessionState | null,
+  frame: ChartPatchFrame,
+): { state: ChartStudySessionState | null; outcome: PatchOutcome } {
+  if (!state) return { state, outcome: 'ignored' };
+  if (frame.sessionId !== state.sessionId || frame.epoch !== state.epoch) {
+    return { state, outcome: 'ignored' };
+  }
+  if (!Number.isFinite(frame.revision) || frame.revision <= state.revision) {
+    return { state, outcome: 'ignored' };
+  }
+  let candles = state.candles;
+  const studies: Record<string, ChartStudyInstanceState> = { ...state.studies };
+  for (const op of frame.ops ?? []) {
+    if (op.op === 'candle.upsert') {
+      candles = upsertCandle(candles, op.row);
+    } else if (op.op === 'candle.delete') {
+      candles = deleteCandle(candles, op.openTime);
+    } else {
+      applyOp(studies, op);
+    }
+  }
+  const next: ChartStudySessionState = {
+    ...state,
+    revision: frame.revision,
+    asOf: frame.asOf ?? state.asOf,
+    candles,
+    studies,
+    status: 'live',
+  };
+  return { state: next, outcome: 'applied' };
+}
+
+/**
+ * 补发缺口判定：帧超前于已应用版本但 baseRevision 不是当前版本 → 需要快照重同步。
+ * （revision <= 已应用 的帧不算缺口——它们本就该被忽略。）
+ */
+export function isGap(frame: ChartPatchFrame, state: ChartStudySessionState | null): boolean {
+  if (!state) return false;
+  if (frame.sessionId !== state.sessionId || frame.epoch !== state.epoch) return false;
+  if (!Number.isFinite(frame.revision) || frame.revision <= state.revision) return false;
+  return frame.baseRevision !== state.revision;
+}
+
+export type ChartEventGroup = 'reversal' | 'entry' | 'exit';
+
+export const EVENT_GROUP_LABELS: Record<ChartEventGroup, string> = {
+  reversal: '形态 进/出',
+  entry: '开仓',
+  exit: '平仓',
+};
+
+export function eventGroup(kind: string): ChartEventGroup | null {
+  if (kind === 'reversalUp' || kind === 'reversalDown') return 'reversal';
+  if (kind === 'openLong' || kind === 'openShort') return 'entry';
+  if (kind === 'closeLong' || kind === 'closeShort') return 'exit';
+  return null;
+}
+
+/** 事件按 (order, id) 排列（同根同序号时 id 兜底，保证稳定）。 */
+export function sortEvents(events: ChartStudyEvent[]): ChartStudyEvent[] {
+  return [...events].sort((a, b) => {
+    if (a.order !== b.order) return a.order - b.order;
+    return cmpIso(a.id, b.id);
+  });
+}
+
+/** 某实例锚定在指定 bar 的事件（按 order, id）。 */
+export function eventsAt(
+  state: ChartStudySessionState,
+  instanceId: string,
+  openTime: string,
+): ChartStudyEvent[] {
+  const inst = state.studies[instanceId];
+  if (!inst) return [];
+  return sortEvents(Object.values(inst.events).filter((ev) => ev.anchorTime === openTime));
+}
+
+export type ChartEventGroupCounts = Record<ChartEventGroup, number>;
+
+/** 每实例、每事件组的实时计数。 */
+export function eventCounts(
+  state: ChartStudySessionState,
+): Record<string, ChartEventGroupCounts> {
+  const out: Record<string, ChartEventGroupCounts> = {};
+  for (const inst of Object.values(state.studies)) {
+    const counts: ChartEventGroupCounts = { reversal: 0, entry: 0, exit: 0 };
+    for (const ev of Object.values(inst.events)) {
+      const group = eventGroup(ev.kind);
+      if (group) counts[group] += 1;
+    }
+    out[inst.instanceId] = counts;
+  }
+  return out;
+}
+
+/** 一个 patch 里的 candle.upsert 行（供页面并回自己的 K 线缓存）。 */
+export function sessionCandleUpserts(frame: ChartPatchFrame): ChartCandleRow[] {
+  const rows: ChartCandleRow[] = [];
+  for (const op of frame.ops ?? []) {
+    if (op.op === 'candle.upsert') rows.push(op.row);
+  }
+  return rows;
+}

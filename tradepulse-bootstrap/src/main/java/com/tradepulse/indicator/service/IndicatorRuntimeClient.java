@@ -8,8 +8,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -18,8 +16,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import com.tradepulse.config.PythonWorkerEnvironments;
 import com.tradepulse.config.TradePulseProperties;
 import com.tradepulse.indicator.dto.response.CustomIndicatorSeriesResponse.Point;
 
@@ -28,21 +28,28 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Java → Python Runtime 通道：自定义指标校验与计算。两级策略与 DialectTranspileClient 一致
- * —— FastAPI HTTP 优先，不可达时子进程 stdin/stdout 兜底。
+ * —— FastAPI HTTP 优先，不可达时子进程 stdin/stdout 兜底。本地子进程分支与 v2 图表策略
+ * worker（ChartPythonClient）共用同一份环境白名单（{@link PythonWorkerEnvironments}）：
+ * 先清空再灌白名单，数据库口令与交易命名空间变量永不进入 worker 进程；超时未退出的
+ * worker 会被强制结束并按不可用返回。
  */
 @Component
 public class IndicatorRuntimeClient {
 
     private static final Duration HTTP_TIMEOUT = Duration.ofSeconds(20);
-    private static final long PROCESS_TIMEOUT_SECONDS = 30;
 
     private final TradePulseProperties properties;
+    private final long processTimeoutSeconds;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final HttpClient httpClient =
             HttpClient.newBuilder().connectTimeout(HTTP_TIMEOUT).build();
 
-    public IndicatorRuntimeClient(TradePulseProperties properties) {
+    public IndicatorRuntimeClient(
+            TradePulseProperties properties,
+            @Value("${tradepulse.indicator-runtime.process-timeout-seconds:30}")
+                    long processTimeoutSeconds) {
         this.properties = properties;
+        this.processTimeoutSeconds = processTimeoutSeconds;
     }
 
     public ValidateOutcome validate(String sourceText) {
@@ -251,13 +258,15 @@ public class IndicatorRuntimeClient {
     }
 
     private ProcessResult runProcess(Map<String, Object> payload) {
-        Path pythonPath = resolvePythonPath();
+        // worker 环境与 v2 图表策略 worker（ChartPythonClient）同一白名单、同一单一来源：
+        // 先清空再灌白名单，不再继承父进程环境——数据库连接串/口令与交易命名空间变量
+        // （PG*、DATASOURCE 口令、TRADEPULSE_*）永不进入既有指标 worker（评审 R4 / AC-02）。
         ProcessBuilder pb =
                 new ProcessBuilder("python3", "-m", "tradepulse_runtime.indicator_compute");
         pb.redirectErrorStream(false);
-        if (pythonPath != null) {
-            pb.environment().put("PYTHONPATH", pythonPath.toAbsolutePath().toString());
-        }
+        Map<String, String> env = pb.environment();
+        env.clear();
+        env.putAll(PythonWorkerEnvironments.workerEnvironment());
         try {
             Process process = pb.start();
             try (OutputStream stdin = process.getOutputStream()) {
@@ -265,7 +274,17 @@ public class IndicatorRuntimeClient {
                         jsonMapper.writeValueAsString(payload).getBytes(StandardCharsets.UTF_8));
             }
             // 并发排干 stdout/stderr 再 waitFor：输出超过管道缓冲（~64KB）时子进程会阻塞在
-            // write 上，先 waitFor 会死锁到超时（评审 P1）。
+            // write 上，先 waitFor 会死锁到超时（评审 P1）；同时也让永不退出的 worker 能在
+            // 超时后被强制结束，而不是卡在同步 readFully 上（评审 R4：计算可终止）。
+            java.util.concurrent.Future<String> stdoutFuture =
+                    java.util.concurrent.CompletableFuture.supplyAsync(
+                            () -> {
+                                try {
+                                    return readFully(process.getInputStream());
+                                } catch (IOException ex) {
+                                    return "";
+                                }
+                            });
             java.util.concurrent.Future<String> stderrFuture =
                     java.util.concurrent.CompletableFuture.supplyAsync(
                             () -> {
@@ -275,13 +294,14 @@ public class IndicatorRuntimeClient {
                                     return "";
                                 }
                             });
-            String stdout = readFully(process.getInputStream());
-            boolean finished = process.waitFor(PROCESS_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            boolean finished = process.waitFor(processTimeoutSeconds, TimeUnit.SECONDS);
             if (!finished) {
                 process.destroyForcibly();
+                process.waitFor(10, TimeUnit.SECONDS);
                 return new ProcessResult(null, "indicator process timed out", true);
             }
-            String stderr = stderrFuture.get(PROCESS_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            String stdout = stdoutFuture.get(processTimeoutSeconds, TimeUnit.SECONDS);
+            String stderr = stderrFuture.get(processTimeoutSeconds, TimeUnit.SECONDS);
             if (process.exitValue() == 0) {
                 return new ProcessResult(stdout, null, false);
             }
@@ -378,25 +398,6 @@ public class IndicatorRuntimeClient {
             return "indicator runtime failed (unexpected stderr)";
         }
         return "indicator runtime failed (unexpected stderr)";
-    }
-
-    private static Path resolvePythonPath() {
-        String env = System.getenv("TRADEPULSE_PYTHON_PATH");
-        if (env != null && !env.isBlank() && Files.isDirectory(Path.of(env))) {
-            return Path.of(env);
-        }
-        Path[] candidates =
-                new Path[] {
-                    Path.of("runtime", "python"),
-                    Path.of("..", "runtime", "python"),
-                    Path.of("..", "..", "runtime", "python")
-                };
-        for (Path p : candidates) {
-            if (Files.isDirectory(p.resolve("tradepulse_runtime"))) {
-                return p.toAbsolutePath().normalize();
-            }
-        }
-        return null;
     }
 
     private static String trimSlash(String base) {

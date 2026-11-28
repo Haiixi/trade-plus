@@ -13,9 +13,26 @@ import {
   syncCn,
   syncCrypto,
 } from '../api';
+import {
+  compileChartStudy,
+  fetchChartArtifacts,
+  type ChartArtifact,
+  type ChartCandleRow,
+  type ChartCompileError,
+  type ChartCompileSuccess,
+  type ChartStudyKind,
+} from '../chartStudiesApi';
+import {
+  buildChartStudiesView,
+  type ChartStudiesDisplayToggles,
+} from '../chartStudyRender';
+import type { ChartStudySelection } from '../useChartStudies';
+import { useChartStudies } from '../useChartStudies';
 import { CandleChart } from '../components/CandleChart';
 import { IntradayTrendChart } from '../components/IntradayTrendChart';
 import { MainIndicatorPicker, SubIndicatorPicker } from '../components/IndicatorPicker';
+import { ChartStudyPicker, type ChartStudyImportResult } from '../components/ChartStudyPicker';
+import { ChartStudyLayers } from '../components/ChartStudyLayers';
 import {
   formatAsOf,
   formatPct,
@@ -34,7 +51,7 @@ import type {
   MainIndicatorKind,
   SubIndicatorKind,
 } from '../types';
-import { connectMarketdataWs } from '../ws';
+import { connectMarketdataWs, type MarketdataFrame, type MarketdataWs } from '../ws';
 
 type ChartPeriod = 'trend' | CandleInterval;
 
@@ -72,6 +89,36 @@ function isCandleInterval(period: ChartPeriod): period is CandleInterval {
   return period !== 'trend';
 }
 
+/** 图表产物参数的本地校验（与自定义指标同规则）：非法/越界不发请求。 */
+function validateChartParams(
+  artifact: ChartArtifact,
+  raw: Record<string, string>,
+): { ok: true; values: Record<string, number> } | { ok: false; message: string } {
+  const values: Record<string, number> = {};
+  for (const spec of artifact.params) {
+    const v = raw[spec.key];
+    if (v === undefined || v === '') {
+      values[spec.key] = spec.default;
+      continue;
+    }
+    const n = Number(v);
+    if (!Number.isFinite(n)) {
+      return { ok: false, message: `${artifact.name}：参数 ${spec.key}=${v} 不是数字` };
+    }
+    if (spec.type === 'int' && !Number.isInteger(n)) {
+      return { ok: false, message: `${artifact.name}：参数 ${spec.key} 必须是整数` };
+    }
+    if (spec.min !== undefined && n < spec.min) {
+      return { ok: false, message: `${artifact.name}：参数 ${spec.key}=${v} 低于下限 ${spec.min}` };
+    }
+    if (spec.max !== undefined && n > spec.max) {
+      return { ok: false, message: `${artifact.name}：参数 ${spec.key}=${v} 高于上限 ${spec.max}` };
+    }
+    values[spec.key] = n;
+  }
+  return { ok: true, values };
+}
+
 export function MarketAnalysisPage() {
   const { marketId = 'cn-stock', instrumentId: rawId = '' } = useParams();
   const instrumentId = decodeURIComponent(rawId);
@@ -94,6 +141,13 @@ export function MarketAnalysisPage() {
     Record<string, CustomIndicatorSeriesResponse>
   >({});
   const [customError, setCustomError] = useState<string | null>(null);
+  const [chartArtifacts, setChartArtifacts] = useState<ChartArtifact[]>([]);
+  const [chartStudyIds, setChartStudyIds] = useState<string[]>([]);
+  const [chartParams, setChartParams] = useState<Record<string, Record<string, string>>>({});
+  const [layerToggles, setLayerToggles] = useState<ChartStudiesDisplayToggles>({});
+  const [importOpen, setImportOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<ChartStudyImportResult | null>(null);
   const [asOf, setAsOf] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -103,9 +157,15 @@ export function MarketAnalysisPage() {
   const loadingOlderRef = useRef(false);
   const candlesRef = useRef(candles);
   candlesRef.current = candles;
+  const instrumentIdRef = useRef(instrumentId);
+  instrumentIdRef.current = instrumentId;
 
   const isTrend = period === 'trend';
   const candleInterval = isCandleInterval(period) ? period : '1d';
+  const candleIntervalRef = useRef(candleInterval);
+  candleIntervalRef.current = candleInterval;
+  /** 图表会话是否激活：至少选中一个图表产物（分时视图不激活）。 */
+  const chartSessionActive = !isTrend && chartStudyIds.length > 0;
 
   const indicatorList = useMemo(() => {
     if (isTrend) return [] as IndicatorKind[];
@@ -313,7 +373,9 @@ export function MarketAnalysisPage() {
     return { ok: true, values };
   }
 
-  const selectedCustoms = [...customMainList, ...(customSub ? [customSub] : [])];
+  // 会话激活时，主图自定义指标改由图表会话计算并渲染，旧序列拉取跳过它们（避免画两遍）
+  const legacyCustomMainList = chartSessionActive ? [] : customMainList;
+  const selectedCustoms = [...legacyCustomMainList, ...(customSub ? [customSub] : [])];
   const paramsSignature = selectedCustoms
     .map((c) => `${c.publicId}:${JSON.stringify(customParams[c.publicId] ?? {})}`)
     .join('|');
@@ -385,7 +447,9 @@ export function MarketAnalysisPage() {
     }));
   }
 
-  const paramsEditable = selectedCustoms.filter((c) => c.params.length > 0);
+  const paramsEditable = [...customMainList, ...(customSub ? [customSub] : [])].filter(
+    (c) => c.params.length > 0,
+  );
 
   const loadOlderCandles = useCallback(async () => {
     if (isTrend || loadingOlderRef.current || !hasMoreOlder) return;
@@ -450,25 +514,244 @@ export function MarketAnalysisPage() {
     }
   }
 
+  // 行情 WS：K 线推送直入 candles；图表协议帧经 frameHandlerRef 转交图表会话 hook。
+  // 连接句柄存进 state（ws），供图表会话 hook 作为依赖复用。
+  const frameHandlerRef = useRef<((frame: MarketdataFrame) => void) | null>(null);
+  const [ws, setWs] = useState<MarketdataWs | null>(null);
+  const handleCandle = useCallback((candle: Candle) => {
+    if (candle.instrumentId !== instrumentIdRef.current) return;
+    if (candle.interval !== candleIntervalRef.current) return;
+    setCandles((prev) => {
+      const next = [...prev];
+      const idx = next.findIndex((c) => c.openTime === candle.openTime);
+      if (idx >= 0) next[idx] = candle;
+      else next.push(candle);
+      return next;
+    });
+    setAsOf(candle.asOf);
+  }, []);
+
   useEffect(() => {
     if (isTrend) return;
-    const ws = connectMarketdataWs((candle) => {
-      if (candle.instrumentId !== instrumentId || candle.interval !== candleInterval) return;
+    const conn = connectMarketdataWs(handleCandle, {
+      onFrame: (frame) => frameHandlerRef.current?.(frame),
+    });
+    setWs(conn);
+    conn.subscribe(instrumentId, candleInterval);
+    return () => {
+      setWs(null);
+      conn.unsubscribe(instrumentId, candleInterval);
+      conn.close();
+    };
+  }, [handleCandle, instrumentId, candleInterval, isTrend]);
+
+  // ---- 图表会话（信号策略 + 会话挂载的自定义指标） ----
+
+  const refreshChartArtifacts = useCallback(() => {
+    fetchChartArtifacts()
+      .then((items) => setChartArtifacts(items))
+      .catch(() => setChartArtifacts([]));
+  }, []);
+
+  useEffect(() => {
+    refreshChartArtifacts();
+  }, [refreshChartArtifacts]);
+
+  const onChartImport = useCallback(
+    async (kind: ChartStudyKind, sourceText: string) => {
+      setImporting(true);
+      setImportResult(null);
+      try {
+        const res = await compileChartStudy({ studyKind: kind, sourceText });
+        if (res.status === 200 || res.status === 201) {
+          const ok = res.body as ChartCompileSuccess;
+          setImportResult({ ok: true, text: `编译成功：${ok.name}（已挂载到图表）` });
+          refreshChartArtifacts();
+          setChartStudyIds((prev) =>
+            prev.includes(ok.artifactId) ? prev : [...prev, ok.artifactId],
+          );
+        } else {
+          const errBody = res.body as ChartCompileError;
+          const diag = (errBody.diagnostics ?? [])
+            .map((d) => (d.line != null ? `行 ${d.line}：${d.message}` : d.message))
+            .join('\n');
+          setImportResult({
+            ok: false,
+            text:
+              diag ||
+              `${errBody.code ?? 'ERROR'}: ${errBody.message ?? `编译失败（HTTP ${res.status}）`}`,
+          });
+        }
+      } catch (err) {
+        setImportResult({
+          ok: false,
+          text: err instanceof ApiError ? `${err.code}: ${err.message}` : '编译请求失败',
+        });
+      } finally {
+        setImporting(false);
+      }
+    },
+    [refreshChartArtifacts],
+  );
+
+  /** 图表产物的参数输入（显示原始串；未输入时回显声明的默认值，清空仍表示"用默认值"）。 */
+  function chartParamValue(artifactId: string, key: string): string {
+    const raw = chartParams[artifactId]?.[key];
+    if (raw !== undefined && raw !== '') return raw;
+    const spec = chartArtifacts
+      .find((a) => a.artifactId === artifactId)
+      ?.params.find((p) => p.key === key);
+    return spec ? String(spec.default) : '';
+  }
+
+  function setChartParamValue(artifactId: string, key: string, value: string) {
+    setChartParams((prev) => ({
+      ...prev,
+      [artifactId]: { ...(prev[artifactId] ?? {}), [key]: value },
+    }));
+  }
+
+  /** 会话参数本地校验错误（有错误时不为该实例创建会话）。 */
+  const chartParamError = useMemo(() => {
+    if (!chartSessionActive) return null;
+    for (const artifactId of chartStudyIds) {
+      const art = chartArtifacts.find((a) => a.artifactId === artifactId);
+      if (!art) continue;
+      const check = validateChartParams(art, chartParams[artifactId] ?? {});
+      if (!check.ok) return check.message;
+    }
+    for (const publicId of customMainIds) {
+      const item = customIndicators.find((c) => c.publicId === publicId);
+      if (!item || !item.overlay) continue;
+      const check = validateParams(item);
+      if (!check.ok) return check.message;
+    }
+    return null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chartSessionActive, chartStudyIds, chartArtifacts, chartParams, customMainIds, customIndicators]);
+
+  const studySelections = useMemo(() => {
+    if (!chartSessionActive) return [] as ChartStudySelection[];
+    const list: ChartStudySelection[] = [];
+    chartStudyIds.forEach((artifactId, i) => {
+      const art = chartArtifacts.find((a) => a.artifactId === artifactId);
+      if (!art) return;
+      const check = validateChartParams(art, chartParams[artifactId] ?? {});
+      if (!check.ok) return;
+      list.push({
+        instanceId: `s${i}`,
+        sourceRef: { kind: 'artifact', artifactId },
+        params: check.values,
+      });
+    });
+    customMainIds.forEach((publicId, j) => {
+      const item = customIndicators.find((c) => c.publicId === publicId);
+      if (!item || !item.overlay) return;
+      const check = validateParams(item);
+      if (!check.ok) return;
+      const params: Record<string, number> = {};
+      for (const [k, v] of Object.entries(check.values)) {
+        const n = Number(v);
+        if (Number.isFinite(n)) params[k] = n;
+      }
+      list.push({
+        instanceId: `m${j}`,
+        sourceRef: { kind: 'indicator', publicId },
+        params,
+      });
+    });
+    return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chartSessionActive, chartStudyIds, chartArtifacts, chartParams, customMainIds, customIndicators]);
+
+  // 实例集合变化时重置显隐开关（参数变化不改实例，不重置）
+  const instanceIdsKey = studySelections.map((s) => s.instanceId).join(',');
+  useEffect(() => {
+    setLayerToggles({});
+  }, [instanceIdsKey]);
+
+  // 参数键入做轻量延迟：避免每次键击都重建服务端会话
+  const deferredStudySelections = useDeferredValue(studySelections);
+
+  /** 会话 patch 里的 candle.upsert 并回页面 K 线（新增收盘 bar 即便错过旧行情帧也会出现）。 */
+  const mergeSessionCandles = useCallback(
+    (rows: ChartCandleRow[]) => {
+      if (rows.length === 0) return;
+      const venue = instrument?.venue ?? '';
       setCandles((prev) => {
-        const next = [...prev];
-        const idx = next.findIndex((c) => c.openTime === candle.openTime);
-        if (idx >= 0) next[idx] = candle;
-        else next.push(candle);
+        let next = prev;
+        for (const row of rows) {
+          const idx = next.findIndex((c) => c.openTime === row.openTime);
+          if (idx >= 0) {
+            const updated: Candle = {
+              ...next[idx],
+              open: row.open,
+              high: row.high,
+              low: row.low,
+              close: row.close,
+              volume: row.volume,
+              asOf: row.closeTime,
+            };
+            next = next.slice();
+            next[idx] = updated;
+          } else {
+            const candle: Candle = {
+              instrumentId,
+              venue,
+              interval: candleInterval,
+              openTime: row.openTime,
+              open: row.open,
+              high: row.high,
+              low: row.low,
+              close: row.close,
+              volume: row.volume,
+              source: 'chart-session',
+              asOf: row.closeTime,
+            };
+            next = [...next, candle];
+          }
+        }
         return next;
       });
-      setAsOf(candle.asOf);
-    });
-    ws.subscribe(instrumentId, candleInterval);
-    return () => {
-      ws.unsubscribe(instrumentId, candleInterval);
-      ws.close();
-    };
-  }, [instrumentId, candleInterval, isTrend]);
+      setAsOf(rows[rows.length - 1].closeTime);
+    },
+    [candleInterval, instrument?.venue, instrumentId],
+  );
+
+  const chartStudies = useChartStudies({
+    instrumentId,
+    interval: candleInterval,
+    enabled: !isTrend,
+    selections: deferredStudySelections,
+    limit: Math.min(Math.max(candles.length, 300), 2000),
+    ws,
+    frameHandlerRef,
+    onCandlesUpserted: mergeSessionCandles,
+  });
+
+  const chartStudiesView = useMemo(
+    () => buildChartStudiesView(chartStudies.state, layerToggles),
+    [chartStudies.state, layerToggles],
+  );
+
+  const studyNames = useMemo(() => {
+    const names: Record<string, string> = {};
+    for (const s of studySelections) {
+      const ref = s.sourceRef;
+      if (ref.kind === 'artifact') {
+        names[s.instanceId] =
+          chartArtifacts.find((a) => a.artifactId === ref.artifactId)?.name ?? ref.artifactId;
+      } else {
+        names[s.instanceId] =
+          customIndicators.find((c) => c.publicId === ref.publicId)?.name ?? ref.publicId;
+      }
+    }
+    return names;
+  }, [chartArtifacts, customIndicators, studySelections]);
+
+  const toggleLayer = useCallback((key: string) => {
+    setLayerToggles((prev) => ({ ...prev, [key]: !(prev[key] ?? true) }));
+  }, []);
 
   async function onToggleStar() {
     try {
@@ -642,6 +925,18 @@ export function MarketAnalysisPage() {
                 onCustomChange={setCustomMainIds}
               />
             )}
+            {isTrend ? null : (
+              <ChartStudyPicker
+                artifacts={chartArtifacts}
+                value={chartStudyIds}
+                onChange={setChartStudyIds}
+                importOpen={importOpen}
+                onImportOpenChange={setImportOpen}
+                importing={importing}
+                importResult={importResult}
+                onImport={(kind, source) => void onChartImport(kind, source)}
+              />
+            )}
             <SubIndicatorPicker
               value={subIndicator}
               onChange={setSubIndicator}
@@ -657,7 +952,7 @@ export function MarketAnalysisPage() {
           </div>
         </div>
 
-        {paramsEditable.length > 0 && !isTrend ? (
+        {(paramsEditable.length > 0 || chartSessionActive) && !isTrend ? (
           <div className="toolbar" style={{ marginTop: 8 }}>
             <div className="toolbar-group">
               {paramsEditable.map((item) => (
@@ -680,13 +975,54 @@ export function MarketAnalysisPage() {
                   ))}
                 </span>
               ))}
+              {chartSessionActive
+                ? chartStudyIds.map((artifactId) => {
+                    const art = chartArtifacts.find((a) => a.artifactId === artifactId);
+                    if (!art || art.params.length === 0) return null;
+                    return (
+                      <span key={artifactId} className="toolbar-group">
+                        <span className="muted small">{art.name}</span>
+                        {art.params.map((spec) => (
+                          <label key={spec.key} className="picker-option" style={{ minHeight: 0 }}>
+                            <span className="mono small">{spec.key}</span>
+                            <input
+                              className="input mono"
+                              data-testid={`chart-study-param-${artifactId}-${spec.key}`}
+                              style={{ width: 84 }}
+                              type="number"
+                              value={chartParamValue(artifactId, spec.key)}
+                              min={spec.min}
+                              max={spec.max}
+                              step={spec.step ?? (spec.type === 'int' ? 1 : 'any')}
+                              onChange={(e) =>
+                                setChartParamValue(artifactId, spec.key, e.target.value)
+                              }
+                            />
+                          </label>
+                        ))}
+                      </span>
+                    );
+                  })
+                : null}
             </div>
           </div>
         ) : null}
         {customError && !isTrend ? <p className="field-error">{customError}</p> : null}
+        {chartParamError && !isTrend ? <p className="field-error">{chartParamError}</p> : null}
 
         {error ? <p className="field-error">{error}</p> : null}
         {loading ? <p className="muted small">加载图表…</p> : null}
+
+        {chartSessionActive ? (
+          <ChartStudyLayers
+            state={chartStudies.state}
+            status={chartStudies.status}
+            error={chartStudies.error}
+            names={studyNames}
+            toggles={layerToggles}
+            onToggle={toggleLayer}
+          />
+        ) : null}
 
         {isTrend ? (
           <IntradayTrendChart
@@ -706,12 +1042,13 @@ export function MarketAnalysisPage() {
             macdSeries={indicators?.series.MACD}
             kdjSeries={indicators?.series.KDJ}
             rsiSeries={indicators?.series.RSI}
-            customMainSeries={customMainList.map((c) => ({
+            customMainSeries={legacyCustomMainList.map((c) => ({
               id: c.publicId,
               name: c.name,
               specs: c.series,
               points: customSeries[c.publicId]?.points,
             }))}
+            studies={chartStudiesView ?? undefined}
             customSubSeries={
               customSub
                 ? {

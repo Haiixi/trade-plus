@@ -1,0 +1,45 @@
+E5 mvn 验证汇总
+===============
+
+命令（仓库根，测试环境已 source 本地隔离配置）：
+
+    mvn -pl tradepulse-bootstrap "-Dtest=Chart*Test,CandleNotifyListenerApiTest,MarketdataWsHandshakeInterceptorTest,CustomIndicatorApiTest,StrategyApiTest" test
+
+退出码：0（BUILD SUCCESS）
+
+总计：Tests run: 86, Failures: 0, Errors: 0, Skipped: 0
+（首轮基线 82/82；本轮新增 ChartIncrementFoldEndStateTest 4 个用例，86 = 82 + 4）
+
+逐类结果（全部 0 失败 0 错误 0 跳过）：
+- ChartIncrementFoldEndStateTest                        4   （本轮新增）
+- ChartNotifyChainApiTest                               1
+- ChartPackageIsolationTest                             5
+- ChartStudiesApiTest                                  16
+- ChartStudiesBudgetApiTest                             2
+- ChartStudiesIncrementApiTest                          9
+- ChartStudiesNoTradeSideEffectsApiTest                 1
+- ChartStudiesWsSocketApiTest                           1
+- ChartComputeWorkerIsolationProbeTest                  3
+- ChartPythonClientTest                                 5
+- ChartV1IndicatorNumericContractTest                   1
+- ChartWorkerEnvironmentIsolationTest                   2
+- CustomIndicatorApiTest                               14
+- CandleNotifyListenerApiTest                           1
+- MarketdataWsHandshakeInterceptorTest                  3
+- StrategyApiTest                                      18
+
+新增用例明细（ChartIncrementFoldEndStateTest，全部通过）：
+1. batchFold_limit2_twoPlusThree_keepsExactlyFinalWindow
+2. batchFold_limit2000_twoThousandPlus2001_keepsExactlyFinalWindow
+3. warmupCompletes_statusChangeReachesClient_viaPatchAndReplay
+4. archivedSample_420plus26_limit300_matchesFixedStartAndCorrectedReference
+
+说明：
+- 新测试类经真实 WS 帧抓 chart.patch 后，用 ProcessBuilder 调 node
+  --experimental-strip-types 跑 apps/web/tests/chartIncrementFold.test.ts 接真实前端
+  reducer 回放夹具；本次运行 node v22.20.0 可用，四个夹具回放均 exit=0（node 不可用
+  时该测试按 JUnit Assumptions 明确跳过并写明原因，不会静默通过）。
+- 2,000+2,001 用例种行情与策略计算全部真实执行（PostgreSQL 4,001 行；artifact 续算
+  120+2001 根、v1 整窗重算 2010 根、固定起点全新会话 artifact 4001 根）。
+- 夹具目录：tradepulse-bootstrap/target/chart-fold-fixtures/<用例>/（构建目录，未进
+  源码树与批次证据）。

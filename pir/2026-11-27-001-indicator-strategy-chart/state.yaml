@@ -1,9 +1,9 @@
 task_id: "2026-11-27-001-indicator-strategy-chart"
 bundle: "pir/2026-11-27-001-indicator-strategy-chart"
 pir_version: "2.3.0"
-phase: READY_FOR_IMPLEMENTATION
-status: PLANNED
-iteration: 1
+phase: REVIEWING
+status: CHANGES_REQUESTED
+iteration: 2
 planning_source: PIR
 acp_source: null
 objective: "保留原定稿的 G0–G5 必达目标，将可验证的 Python 指标及只发信号的策略叠加到既有行情主图，以超级趋势和 SMC 完成收盘、历史、盘中和发布验收。"
@@ -20,8 +20,162 @@ workspace:
     - "docs/superpowers/plans/2026-11-27-indicator-strategy-chart.md"
     - "docs/superpowers/specs/2026-11-27-indicator-strategy-chart-design.md"
     - "docs/superpowers/specs/2026-11-27-indicator-strategy-chart-review.md"
-  current_revision: "7e36ee3c9029866b49acc31df2250848ca367bb3"
-  current_dirty_files: []
+  current_revision: "85dbcab0a9df1445bcd8bf5ffa6c318de4e3d568"
+  current_dirty_files:
+    - "apps/web/src/features/markets/chartStudiesApi.ts"
+    - "apps/web/src/features/markets/chartStudyRender.ts"
+    - "apps/web/src/features/markets/chartStudyState.ts"
+    - "apps/web/src/features/markets/components/CandleChart.tsx"
+    - "apps/web/src/features/markets/components/ChartStudyLayers.tsx"
+    - "apps/web/src/features/markets/components/ChartStudyPicker.tsx"
+    - "apps/web/src/features/markets/components/IndicatorPicker.tsx"
+    - "apps/web/src/features/markets/pages/MarketAnalysisPage.tsx"
+    - "apps/web/src/features/markets/useChartStudies.ts"
+    - "apps/web/src/features/markets/ws.ts"
+    - "apps/web/src/features/markets/wsSubscriptionTracker.ts"
+    - "apps/web/tests/browser/chart-studies.e2e.mjs"
+    - "apps/web/tests/chartStudyRender.test.ts"
+    - "apps/web/tests/chartStudyState.test.ts"
+    - "apps/web/tests/wsSubscriptionTracker.test.ts"
+    - "docs/superpowers/api/2026-11-27-indicator-strategy-chart-api.md"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/environment.md"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/final/java-chart-ws-classes.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/final/java-full-module-summary.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/final/java-prompt-regression-pair-summary.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/final/python-chart-tests.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/final/python-regression.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/final/python-whole-suite-note.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/final/python-whole-suite.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/final/web-build.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/final/web-lint-touched-files.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/final/web-lint-whole-app.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/final/web-unit-tests.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/final/workspace-files.sha256"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r1/cli-demo.json"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r1/dataset-1500-5m.json"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r1/pytest-chart-files.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r1/pytest-regression.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r1/reference_run.csv"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r1/reference_summary.json"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/01-candles-before-mount.png"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/02-mounted-full.png"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/03-mounted-chart.png"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/04-zoomed.png"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/05-after-increment.png"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/06-after-reconnect.png"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/07-reversal-hidden.png"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/08-param-factor-4.png"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/09-period-1h.png"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/10-instrument-b.png"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/11-after-remove.png"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/12-clean.png"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/SUMMARY.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/final-run/evidence.json"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/implementer-final-runs/out-final-1.evidence.json"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/implementer-final-runs/out-final-2.evidence.json"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r2/stability-runs.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/real-process-smoke-idempotent.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/real-process-smoke.mjs"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/real-process-smoke.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/SUMMARY.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.chart.ChartNotifyChainApiTest.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.chart.ChartStudiesApiTest.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.chart.ChartStudiesBudgetApiTest.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.chart.ChartStudiesIncrementApiTest.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.chart.ChartStudiesWsSocketApiTest.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.chart.service.ChartPythonClientTest.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.indicator.CustomIndicatorApiTest.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.marketdata.ws.CandleNotifyListenerApiTest.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.marketdata.ws.MarketdataWsHandshakeInterceptorTest.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/r3/surefire-after-r3b/com.tradepulse.strategy.StrategyApiTest.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/implementation-report.md"
+    - "pir/2026-11-27-001-indicator-strategy-chart/state.yaml"
+    - "runtime/python/tests/chart_testkit.py"
+    - "runtime/python/tests/test_chart_compute.py"
+    - "runtime/python/tests/test_chart_studies_no_trade_side_effects.py"
+    - "runtime/python/tests/test_chart_supertrend_reference.py"
+    - "runtime/python/tradepulse_runtime/chart_compute.py"
+    - "runtime/python/tradepulse_runtime/chart_scripts/__init__.py"
+    - "runtime/python/tradepulse_runtime/chart_scripts/supertrend_special_patterns.py"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/api/ChartApiException.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/api/ChartApiExceptionHandler.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/api/ChartStudyController.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/domain/ChartArtifact.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/dto/request/CompileChartStudyRequest.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/dto/request/CreateChartSessionRequest.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/repo/ChartArtifactRepository.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/service/ChartIncrementService.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/service/ChartPythonClient.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/service/ChartSession.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/service/ChartSessionRegistry.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/service/ChartSessionRemovalListener.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/service/ChartStudyService.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/support/ChartBarClock.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/ws/ChartWsDispatcher.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/ws/ChartWsFrames.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/ws/ChartWsResetNotifier.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/ws/ChartWsSubscriptions.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/chart/ws/WsSessionSend.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/ws/CandleNotifyListener.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/ws/CandlePushService.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/marketdata/ws/MarketdataWsHandler.java"
+    - "tradepulse-bootstrap/src/main/resources/db/migration/V29__chart_artifacts.sql"
+    - "tradepulse-bootstrap/src/test/java/com/tradepulse/chart/ChartNotifyChainApiTest.java"
+    - "tradepulse-bootstrap/src/test/java/com/tradepulse/chart/ChartPackageIsolationTest.java"
+    - "tradepulse-bootstrap/src/test/java/com/tradepulse/chart/ChartStudiesApiTest.java"
+    - "tradepulse-bootstrap/src/test/java/com/tradepulse/chart/ChartStudiesBudgetApiTest.java"
+    - "tradepulse-bootstrap/src/test/java/com/tradepulse/chart/ChartStudiesIncrementApiTest.java"
+    - "tradepulse-bootstrap/src/test/java/com/tradepulse/chart/ChartStudiesNoTradeSideEffectsApiTest.java"
+    - "tradepulse-bootstrap/src/test/java/com/tradepulse/chart/ChartStudiesWsSocketApiTest.java"
+    - "tradepulse-bootstrap/src/test/java/com/tradepulse/chart/ChartWsTestSupport.java"
+    - "tradepulse-bootstrap/src/test/java/com/tradepulse/chart/service/ChartPythonClientTest.java"
+    - "tradepulse-bootstrap/src/test/java/com/tradepulse/chart/service/ChartWorkerEnvironmentIsolationTest.java"
+    - "pir/2026-11-27-001-indicator-strategy-chart/review-report.md"
+    - "pir/2026-11-27-001-indicator-strategy-chart/iterations/002/repair-prompt.md"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/checkpoint.md"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e1/redact-evidence.mjs"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e1/scan-batch.mjs"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e1/redaction-log.txt"
+    - "apps/web/tests/browser/evidenceRedact.mjs"
+    - "apps/web/tests/browser/evidenceRedact.test.mjs"
+    - "runtime/python/tests/test_chart_supertrend_counterexamples.py"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e3/pytest-summary.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e3/reference_run.csv"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e3/reference_summary.json"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e3/diff-vs-r1.py"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e3/diff-vs-r1.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e3/expected-vs-actual.txt"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/config/PythonWorkerEnvironments.java"
+    - "tradepulse-bootstrap/src/main/java/com/tradepulse/indicator/service/IndicatorRuntimeClient.java"
+    - "tradepulse-bootstrap/src/test/java/com/tradepulse/chart/service/ChartWorkerEnvProbeMain.java"
+    - "tradepulse-bootstrap/src/test/java/com/tradepulse/chart/service/ChartComputeWorkerIsolationProbeTest.java"
+    - "tradepulse-bootstrap/src/test/java/com/tradepulse/chart/service/ChartV1IndicatorNumericContractTest.java"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e2/probe-result.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e2/mvn-summary.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e2/change-notes.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e2/probe-raw/"
+    - "tradepulse-bootstrap/src/test/java/com/tradepulse/chart/ChartIncrementFoldEndStateTest.java"
+    - "apps/web/tests/chartIncrementFold.test.ts"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e5/fold-result.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e5/mvn-summary.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e5/node-summary.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e5/web-build-lint.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e5/change-notes.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e4/gap-probe.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e4/zoom-alignment.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e4/warmup-exit.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e4/run-summary.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e4/change-notes.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e4/lwc-repro/README.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e4/lwc-repro/index.html"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e4/lwc-repro/lightweight-charts.standalone.development.js"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e4/lwc-repro/result.txt"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e4/lwc-repro/run.mjs"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e4/final-run/"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e4/final-run-v2/"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e4/acceptance-run/"
+    - "pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/workspace-files.sha256"
+    - "pir/2026-11-27-001-indicator-strategy-chart/iterations/002/implementation-report.md"
   baseline_evidence: "evidence/baseline.json"
   revision_note: "current_revision 锚定规划者验过的源文件提交。发布 PIR 包的子提交只含批次文件，接手者核对该差异后记录当时的 HEAD。"
 allowed_paths:
@@ -114,22 +268,55 @@ acceptance_criteria:
     verification: "记录两原稿的来源和许可、可导出曲线、不能导出的几何/首次可见时间的调试探针或回放标注。区分本地验证、原平台对齐、盘中实录及已授权分发。"
 current_dispatch:
   priority: P0
-  assigned: ["R1/AC-01", "R2/AC-01", "R3/AC-01", "R4/AC-02"]
+  type: "缺陷修复"
+  source_review: review-report.md
+  assigned: ["E1/证据脱敏", "E2/AC-02", "E3/AC-01", "E4/AC-01", "E5/AC-01"]
   next_p0: ["AC-03", "AC-04"]
   batch_required_count: 12
-  round_required_count: 4
+  round_required_count: 5
 artifacts:
   plan: plan.md
   acp_plan: null
   implementation_prompt: implementation-prompt.md
-  repair_prompt: null
-  implementation_report: null
-  review_report: null
+  repair_prompt: iterations/002/repair-prompt.md
+  implementation_report: iterations/002/implementation-report.md
+  review_report: iterations/002/review-report.md
   source_archive: input/original-plan.zip
   source_manifest: evidence/baseline.json
   rendering_baseline: evidence/render-baseline.zip
-history: []
-next_action: "由代理 B 核对第 1 轮活动指针、原始材料及源码基线，接手 R1–R4，完成自验后交独立 A。"
+history:
+  - iteration: 1
+    dispatch_type: "计划内交付"
+    implementation_prompt: implementation-prompt.md
+    implementation_report: implementation-report.md
+    review_report: review-report.md
+    conclusion: CHANGES_REQUESTED
+    assigned: ["R1/AC-01", "R2/AC-01", "R3/AC-01", "R4/AC-02"]
+    round_passed: 0
+    round_total: 4
+    batch_passed: 0
+    batch_total: 12
+    executor_score: 48
+  - iteration: 2
+    dispatch_type: "缺陷修复"
+    repair_prompt: iterations/002/repair-prompt.md
+    implementation_report: iterations/002/implementation-report.md
+    review_report: iterations/002/review-report.md
+    conclusion: CHANGES_REQUESTED
+    assigned: ["E1", "E2", "E3", "E4", "E5"]
+    round_passed: 2
+    round_total: 5
+    batch_passed: 0
+    batch_total: 12
+    executor_score: 66
+handoff:
+  mode: standalone_plan
+  workflow_active: false
+  plan_from_root: "docs/superpowers/plans/2026-11-28-indicator-strategy-chart.md"
+  notes_from_root: "docs/handoff/indicator-strategy-chart/handoff.md"
+  package_from_root: "docs/handoff/indicator-strategy-chart/task-handoff.zip"
+  skill_from_root: ".agents/skills/handoff/SKILL.md"
+next_action: "本次为最后一个 PIR 评审检查点。用项目 handoff 接手独立计划，先修复 HTTP 计算隔离、严格止盈阈值、显式分段与填充更新，再连续完成 G0–G5 和全部 12 项验收。"
 open_questions:
   - "是否启用 LLM 辅助转译。"
   - "首个能获得进行中行情与有序记录的盘中市场。"

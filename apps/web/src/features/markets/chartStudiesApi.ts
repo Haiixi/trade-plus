@@ -1,0 +1,351 @@
+import { tryRefreshSession } from '../auth/api';
+import { getAccessToken } from '../auth/session';
+import { apiFetch } from '../../shared/http';
+
+/**
+ * 图表研究（chart studies）HTTP 契约类型与请求函数。
+ * 对应 docs/superpowers/api/2026-11-27-indicator-strategy-chart-api.md
+ * 的「第 1 轮实现范围（HTTP 部分）」与「（收盘增量与 WebSocket）」两节。
+ */
+
+export const RENDERER_CAPABILITIES: readonly string[] = [
+  'line',
+  'histogram',
+  'segments',
+  'fillBetween',
+  'marker',
+];
+
+export type ChartStudyKind = 'indicator' | 'strategy';
+
+export type ChartParamSpec = {
+  key: string;
+  type: 'int' | 'float';
+  default: number;
+  min?: number;
+  max?: number;
+  step?: number;
+};
+
+export type ChartArtifact = {
+  artifactId: string;
+  studyKind: ChartStudyKind;
+  name: string;
+  sourceDigest: string;
+  requiredCapabilities: string[];
+  overlay: boolean;
+  warmup: number;
+  params: ChartParamSpec[];
+  createdAt: string;
+};
+
+export type ChartCompileDiagnostic = {
+  code: string;
+  severity: string;
+  message: string;
+  line: number | null;
+  column: number | null;
+};
+
+export type ChartCompileSuccess = {
+  schemaVersion: number;
+  artifactId: string;
+  studyKind: ChartStudyKind;
+  language: string;
+  status: string;
+  name: string;
+  sourceDigest: string;
+  requiredCapabilities: string[];
+  meta?: unknown;
+  createdAt: string;
+};
+
+export type ChartCompileError = {
+  code?: string;
+  message?: string;
+  artifactId?: string | null;
+  diagnostics?: ChartCompileDiagnostic[];
+  retryable?: boolean;
+};
+
+export type ChartCompileResponseBody = ChartCompileSuccess | ChartCompileError;
+
+/** 会话 study 的来源引用；创建请求与快照回显共用该形状。 */
+export type ChartStudySourceRef =
+  | { kind: 'artifact'; artifactId: string }
+  | { kind: 'indicator'; publicId: string }
+  | { kind: 'strategy'; publicId: string; versionNo?: number };
+
+export type ChartSessionStudyRequest = {
+  instanceId: string;
+  sourceRef: ChartStudySourceRef;
+  params: Record<string, number>;
+  paneId: string;
+};
+
+export type ChartSessionRequestBody = {
+  schemaVersion: 2;
+  instrumentId: string;
+  interval: string;
+  mode: 'confirmed';
+  limit: number;
+  rendererCapabilities: readonly string[];
+  studies: ChartSessionStudyRequest[];
+};
+
+export type ChartCandleRow = {
+  openTime: string;
+  closeTime: string;
+  open: string;
+  high: string;
+  low: string;
+  close: string;
+  volume: string;
+  state: string;
+};
+
+export type ChartStudyPoint = {
+  t: string;
+  v: string | null;
+  segmentId?: string;
+};
+
+export type ChartStudySeriesDecl = {
+  id: string;
+  kind: 'line' | 'histogram';
+  title?: string;
+  visible: boolean;
+  gapPolicy: string;
+  style?: { color: string; width: number };
+};
+
+export type ChartStudyFillDecl = {
+  id?: string;
+  a: string;
+  b: string;
+  gapPolicy: string;
+  style: { color: string; opacity: number };
+};
+
+export type ChartStudyMarkerSpec = {
+  position: 'aboveBar' | 'belowBar';
+  shape: string;
+  text?: string;
+  color: string;
+  textColor?: string;
+  size: 'tiny' | 'small' | 'medium' | 'large';
+};
+
+export type ChartStudyEvent = {
+  id: string;
+  kind: string;
+  order: number;
+  anchorTime: string;
+  observedAt: string | null;
+  confirmedAt: string | null;
+  state: string;
+  marker: ChartStudyMarkerSpec | null;
+};
+
+export type ChartStudySnapshotStudy = {
+  instanceId: string;
+  paneId: string;
+  sourceRef: ChartStudySourceRef;
+  sourceDigest?: string;
+  status: 'ready' | 'warmingUp';
+  params?: Record<string, number>;
+  series: (ChartStudySeriesDecl & { points: ChartStudyPoint[] })[];
+  fills: ChartStudyFillDecl[];
+  objects?: unknown[];
+  events: ChartStudyEvent[];
+};
+
+export type ChartStudySnapshot = {
+  schemaVersion: number;
+  sessionId: string;
+  epoch: string;
+  revision: number;
+  snapshotToken: string;
+  instrumentId: string;
+  interval: string;
+  mode: string;
+  streamable: boolean;
+  historyStart?: string | null;
+  asOf?: string | null;
+  dataAsOf?: string | null;
+  calendar?: { id: string; version: string; timeZone: string };
+  page?: { beforeExclusive: string | null; hasMore: boolean };
+  candles: ChartCandleRow[];
+  studies: ChartStudySnapshotStudy[];
+};
+
+// ---- WS 图表帧（/ws/marketdata 上与旧行情协议共存的 type 键帧） ----
+
+export type ChartSubscribeFrame = {
+  type: 'chart.subscribe';
+  sessionId: string;
+  epoch: string;
+  afterRevision: number;
+};
+
+export type ChartUnsubscribeFrame = {
+  type: 'chart.unsubscribe';
+  sessionId: string;
+};
+
+export type ChartSubscribedFrame = {
+  type: 'chart.subscribed';
+  sessionId: string;
+  epoch: string;
+  afterRevision: number;
+  headRevision: number;
+};
+
+export type ChartUnsubscribedFrame = {
+  type: 'chart.unsubscribed';
+  sessionId: string;
+};
+
+export type ChartPatchOp =
+  | { op: 'candle.upsert'; row: ChartCandleRow }
+  | { op: 'candle.delete'; openTime: string }
+  | { op: 'series.point.upsert'; instanceId: string; seriesId: string; row: ChartStudyPoint }
+  | { op: 'series.point.delete'; instanceId: string; seriesId: string; t: string }
+  | { op: 'event.upsert'; instanceId: string; row: ChartStudyEvent }
+  | { op: 'event.delete'; instanceId: string; id: string }
+  | { op: 'study.status'; instanceId: string; status: 'ready' | 'warmingUp' };
+
+export type ChartPatchFrame = {
+  type: 'chart.patch';
+  schemaVersion?: number;
+  sessionId: string;
+  epoch: string;
+  baseRevision: number;
+  revision: number;
+  asOf?: string | null;
+  ops: ChartPatchOp[];
+};
+
+export type ChartResetReason =
+  | 'REPLAY_EXPIRED'
+  | 'SOURCE_REVISED'
+  | 'WINDOW_EXPIRED'
+  | 'SESSION_EXPIRED'
+  | 'SESSION_CLOSED';
+
+export type ChartResetFrame = {
+  type: 'chart.reset';
+  sessionId: string;
+  epoch: string;
+  reason: ChartResetReason;
+  action: 'snapshot' | 'session';
+};
+
+export type ChartErrorFrame = {
+  type: 'chart.error';
+  sessionId?: string | null;
+  code: 'NOT_FOUND' | 'SESSION_EXPIRED' | 'HISTORICAL_SESSION' | 'VALIDATION_ERROR' | 'UPSTREAM_ERROR';
+  message?: string;
+};
+
+export type ChartServerFrame =
+  | ChartSubscribedFrame
+  | ChartUnsubscribedFrame
+  | ChartPatchFrame
+  | ChartResetFrame
+  | ChartErrorFrame;
+
+// ---- HTTP 请求函数 ----
+
+/** 当前用户的图表产物列表（最新在前）。 */
+export async function fetchChartArtifacts(): Promise<ChartArtifact[]> {
+  const res = await apiFetch<{ items: ChartArtifact[] }>('/api/v1/chart-studies/artifacts');
+  return res.items ?? [];
+}
+
+/**
+ * 编译 Python 图表产物。按任务要求：不抛异常，返回 `{status, body}`，
+ * 422 的 diagnostics 必须完整透出——`apiFetch`/`apiFetchResponse` 在非 2xx 时
+ * 会吞掉响应体只留下 code/message，因此这里用带 Bearer 的裸 fetch，
+ * 401 时借用 auth 模块的 tryRefreshSession 重试一次（与 apiFetch 行为对齐）。
+ */
+export async function compileChartStudy(args: {
+  studyKind: ChartStudyKind;
+  sourceText: string;
+}): Promise<{ status: number; body: ChartCompileResponseBody }> {
+  const apiBase: string = import.meta.env.VITE_API_BASE_URL ?? '';
+  const send = async (): Promise<Response> => {
+    const token = getAccessToken() ?? '';
+    return fetch(`${apiBase}/api/v1/chart-studies/compile`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        schemaVersion: 2,
+        studyKind: args.studyKind,
+        language: 'python',
+        sourceText: args.sourceText,
+      }),
+    });
+  };
+  let res: Response;
+  try {
+    res = await send();
+    if (res.status === 401 && (await tryRefreshSession())) {
+      res = await send();
+    }
+  } catch (err) {
+    return {
+      status: 0,
+      body: {
+        code: 'NETWORK_ERROR',
+        message: err instanceof Error ? err.message : '编译请求发送失败',
+        artifactId: null,
+        retryable: true,
+      },
+    };
+  }
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  if (body == null || typeof body !== 'object') {
+    body = { code: 'HTTP_ERROR', message: res.statusText || `HTTP ${res.status}`, artifactId: null };
+  }
+  return { status: res.status, body: body as ChartCompileResponseBody };
+}
+
+/** 创建图表会话；idempotencyKey 提供时以 Idempotency-Key 头发送。 */
+export async function createChartSession(
+  body: ChartSessionRequestBody,
+  idempotencyKey?: string,
+): Promise<ChartStudySnapshot> {
+  return apiFetch<ChartStudySnapshot>('/api/v1/chart-studies/sessions', {
+    method: 'POST',
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    body: JSON.stringify(body),
+  });
+}
+
+/** 读取会话当前快照（404/410 时抛 ApiError，由调用方决定重建）。 */
+export async function fetchChartSnapshot(sessionId: string): Promise<ChartStudySnapshot> {
+  return apiFetch<ChartStudySnapshot>(
+    `/api/v1/chart-studies/sessions/${encodeURIComponent(sessionId)}/snapshot`,
+  );
+}
+
+/** 释放会话；DELETE 幂等（204），未知会话 404 由调用方吞掉。 */
+export async function releaseChartSession(sessionId: string): Promise<void> {
+  await apiFetch<void>(`/api/v1/chart-studies/sessions/${encodeURIComponent(sessionId)}`, {
+    method: 'DELETE',
+  });
+}
+
+/** 新建会话用的幂等键。 */
+export function newIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}

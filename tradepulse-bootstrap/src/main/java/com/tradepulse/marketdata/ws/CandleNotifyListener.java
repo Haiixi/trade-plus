@@ -3,6 +3,7 @@ package com.tradepulse.marketdata.ws;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
+import java.time.Instant;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.postgresql.PGConnection;
@@ -12,6 +13,7 @@ import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
+import com.tradepulse.chart.service.ChartIncrementService;
 import com.tradepulse.marketdata.dto.response.CandleResponse;
 import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.marketdata.support.CandleNotifyPublisher;
@@ -26,6 +28,10 @@ import tools.jackson.databind.json.JsonMapper;
  * CandleNotifyPublisher} and forwards the latest bar to WS subscribers via {@link
  * CandlePushService}. Uses one dedicated JDBC connection outside the Hikari pool because a
  * LISTEN must hold the connection while idle.
+ *
+ * <p>After the candle push the notification is handed to the chart increment service
+ * ({@code type} 协议的 chart.patch 流）；chart 侧失败绝不阻塞或破坏 K 线推送——增量服务
+ * 立即返回并在自己的线程池上执行，任何异常只记日志。
  */
 @Component
 @RequiredArgsConstructor
@@ -35,6 +41,7 @@ public class CandleNotifyListener implements SmartLifecycle {
     private final DataSourceProperties dataSourceProperties;
     private final CandleRepository candleRepository;
     private final CandlePushService candlePushService;
+    private final ChartIncrementService chartIncrementService;
     private final JsonMapper jsonMapper;
 
     @Value("${tradepulse.marketdata.candle-notify-listener.enabled:true}")
@@ -150,8 +157,33 @@ public class CandleNotifyListener implements SmartLifecycle {
                     .ifPresent(
                             candle ->
                                     candlePushService.publish(CandleResponse.from(candle)));
+            // K 线推送之后把通知交给图表增量服务（异步、失败不影响 K 线推送）
+            Instant openTime = parseOpenTime(node);
+            if (openTime != null) {
+                try {
+                    chartIncrementService.onCandleChanged(instrumentId, interval, openTime);
+                } catch (Exception ex) {
+                    log.debug("Failed to hand candle_updated to chart increment: {}", ex.getMessage());
+                }
+            }
         } catch (Exception ex) {
             log.warn("Failed to forward candle_updated notification: {}", ex.getMessage());
+        }
+    }
+
+    private static Instant parseOpenTime(JsonNode node) {
+        JsonNode openTime = node.get("openTime");
+        if (openTime == null || openTime.isNull()) {
+            return null;
+        }
+        String raw = openTime.asString("");
+        if (raw.isBlank()) {
+            return null;
+        }
+        try {
+            return Instant.parse(raw);
+        } catch (Exception ex) {
+            return null;
         }
     }
 }

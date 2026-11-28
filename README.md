@@ -500,6 +500,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P4 MCP Server](docs/superpowers/plans/2026-08-19-p4-mcp-server.md)
 - [指标输出契约扩展与多周期取数（中文）](docs/superpowers/plans/2026-11-22-indicator-output-contract-mtf.md)
 - [指标与信号策略主图实施计划](docs/superpowers/plans/2026-11-27-indicator-strategy-chart.md)
+- [指标策略后续完整实施计划](docs/superpowers/plans/2026-11-28-indicator-strategy-chart.md) · [接手说明](docs/handoff/indicator-strategy-chart/handoff.md)
 
 **顺序：P0 → P0.5 Auth → Web Shell → P1 → …**。前一计划验收完成前不要开始下一计划。
 

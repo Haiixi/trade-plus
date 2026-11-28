@@ -1,0 +1,81 @@
+# java-full-module: 1058 lines in the raw log; kept: test summary lines, BUILD result and the last 15 lines
+91:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 12.11 s -- in com.tradepulse.agent.AgentApiTest
+97:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.590 s -- in com.tradepulse.agent.AgentChatLlmApiTest
+103:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.479 s -- in com.tradepulse.agent.AgentChatSessionsApiTest
+109:[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.245 s -- in com.tradepulse.agent.AgentChatStreamApiTest
+115:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.341 s -- in com.tradepulse.agent.AgentFullToolsApiTest
+160:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.091 s -- in com.tradepulse.agent.AgentIndicatorToolsTest
+166:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.399 s -- in com.tradepulse.agent.AgentToolCallingApiTest
+172:[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.693 s -- in com.tradepulse.agent.AgentUserSettingsApiTest
+174:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.tradepulse.agent.service.AgentChatLoopTest
+176:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.029 s -- in com.tradepulse.agent.service.AgentLlmClientTest
+178:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.060 s -- in com.tradepulse.agent.service.AgentWebBrowseServiceTest
+180:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.tradepulse.agent.service.DeepseekDsmlSupportTest
+186:[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.528 s -- in com.tradepulse.auth.AuthIntegrationTest
+188:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.tradepulse.auth.security.JwtAuthenticationFilterTest
+190:[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in com.tradepulse.auth.security.JwtServiceTest
+196:[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.142 s -- in com.tradepulse.backtest.BacktestApiTest
+244:[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.512 s -- in com.tradepulse.book.StrategyBookApiTest
+291:[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.040 s -- in com.tradepulse.chart.ChartNotifyChainApiTest
+293:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.034 s -- in com.tradepulse.chart.ChartPackageIsolationTest
+341:[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.029 s -- in com.tradepulse.chart.ChartStudiesApiTest
+391:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.432 s -- in com.tradepulse.chart.ChartStudiesBudgetApiTest
+443:[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 15.62 s -- in com.tradepulse.chart.ChartStudiesIncrementApiTest
+492:[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 17.29 s -- in com.tradepulse.chart.ChartStudiesNoTradeSideEffectsApiTest
+550:[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.305 s -- in com.tradepulse.chart.ChartStudiesWsSocketApiTest
+552:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.685 s -- in com.tradepulse.chart.service.ChartPythonClientTest
+554:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in com.tradepulse.chart.service.ChartWorkerEnvironmentIsolationTest
+560:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.907 s -- in com.tradepulse.exchange.ExchangeConnectionApiTest
+562:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in com.tradepulse.exchange.okx.OkxSignerTest
+564:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.028 s -- in com.tradepulse.exchange.okx.OkxVerifyClientTest
+612:[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.289 s -- in com.tradepulse.exchange.OkxConnectionVerifyApiTest
+614:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.tradepulse.exchange.SecretCryptoTest
+620:[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.210 s -- in com.tradepulse.indicator.CustomIndicatorApiTest
+622:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.054 s -- in com.tradepulse.marketdata.adapter.CryptoRestAdapterTest
+628:[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.651 s -- in com.tradepulse.marketdata.CategoryApiTest
+677:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.509 s -- in com.tradepulse.marketdata.CnSyncApiTest
+726:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.499 s -- in com.tradepulse.marketdata.CnTrendApiTest
+774:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.534 s -- in com.tradepulse.marketdata.CryptoSyncApiTest
+780:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.319 s -- in com.tradepulse.marketdata.CsvImportApiTest
+782:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in com.tradepulse.marketdata.indicator.EmaCalculatorTest
+784:[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.055 s -- in com.tradepulse.marketdata.indicator.KdjCalculatorTest
+786:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in com.tradepulse.marketdata.indicator.MaCalculatorTest
+788:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.015 s -- in com.tradepulse.marketdata.indicator.MacdCalculatorTest
+790:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in com.tradepulse.marketdata.indicator.RsiCalculatorTest
+796:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.708 s -- in com.tradepulse.marketdata.IndicatorApiTest
+798:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.tradepulse.marketdata.ingest.BinanceFuturesIngestAuthenticatorTest
+843:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.702 s -- in com.tradepulse.marketdata.ingest.BinanceFuturesIngestServiceIntegrationTest
+891:[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.023 s -- in com.tradepulse.marketdata.ingest.CryptoIngestApiTest
+897:[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.048 s -- in com.tradepulse.marketdata.ingest.CryptoIngestServiceIntegrationTest
+903:[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.502 s -- in com.tradepulse.marketdata.InstrumentCandleApiTest
+906:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in com.tradepulse.marketdata.job.CnPostMarketJobTest
+908:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.327 s -- in com.tradepulse.marketdata.job.IndicatorRecomputeWorkerTest
+914:[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.191 s -- in com.tradepulse.marketdata.RecomputeApiTest
+916:[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in com.tradepulse.marketdata.support.CandleAggregatorTest
+962:[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.085 s -- in com.tradepulse.marketdata.ws.CandleNotifyListenerApiTest
+964:[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.107 s -- in com.tradepulse.marketdata.ws.MarketdataWsHandshakeInterceptorTest
+1021:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.201 s -- in com.tradepulse.mcp.McpServerApiTest
+1027:[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.380 s -- in com.tradepulse.paper.PaperApiTest
+1029:[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.tradepulse.paper.service.PaperStatsTest
+1035:[INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.836 s -- in com.tradepulse.strategy.StrategyApiTest
+1041:[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.133 s -- in com.tradepulse.subscription.SubscriptionApiTest
+1047:[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.714 s -- in com.tradepulse.watchlist.WatchlistApiTest
+1051:[INFO] Tests run: 272, Failures: 0, Errors: 0, Skipped: 0
+1054:[INFO] BUILD SUCCESS
+1056:[INFO] Total time:  01:53 min
+# ---- tail ----
+2026-11-28T08:47:18.533+08:00  INFO 30920 --- [tradepulse] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.watchlist.WatchlistApiTest
+2026-11-28T08:47:18.535+08:00  INFO 30920 --- [tradepulse] [           main] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.tradepulse.watchlist.WatchlistApiTest]: WatchlistApiTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-11-28T08:47:18.538+08:00  INFO 30920 --- [tradepulse] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.watchlist.WatchlistApiTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.714 s -- in com.tradepulse.watchlist.WatchlistApiTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 272, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  01:53 min
+[INFO] Finished at: 2026-11-28T08:47:19+08:00
+[INFO] ------------------------------------------------------------------------
