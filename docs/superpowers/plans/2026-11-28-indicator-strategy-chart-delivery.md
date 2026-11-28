@@ -57,7 +57,7 @@ Web 52（51 pass、1 skip）/ 脱敏 21 passed / ESLint 0 error（4 warning）/ 
 | AC-09 SMC 多周期与选项 | PARTIAL | FVG（band + 事件、回补删除、`maxFvgs`）；前日/周/月高低（增量聚合、只用已收完周期、`sessionOffsetHours` 时区、`coverage=full/partial`）；溢价/折价/均衡；摆动标签；**16 类分析事件**；**逐 bar 蜡烛着色通道**（宿主 `barColor` op + 能力声明，Java 透传 `candleColors`，客户端按时间合并并只改颜色不改几何） | `test_chart_smc_analysis.py`（7 项）、`test_chart_smc_structure.py`（17 项）、`test_chart_bar_color.py`（9 项）、`chartStudyCandleColors.test.ts`（3 项）、`ChartStudiesSmcObjectsApiTest`（含 `candleColors` 断言）、`ac09-candle-colors.txt`（真实 Chrome 像素对照 gold/purple 823/809 vs 0/0） | 独立高周期表达式与两处 lookahead 语义、休市/边界/行情修订的逐项用例 |
 | AC-10 盘中修订 | PARTIAL | 未收盘 bar 预览 `preview_bar`（只算最后一根、事件 `state="preview"`、`committed=false`）；普通 `var` 每次修订从上次收盘重算（回滚），`varip` 同根延续、每根新 bar 按 openTime 重置（转译器同样支持）；收盘提交只发生一次；真实超级趋势策略反复预览不污染收盘态 | `test_chart_preview_revision.py`（5 项） | 预览的 HTTP/WS 通道与客户端预览层替换；有序/乱序真实记录复播、断流与改参一致性样本；只提供收盘行情市场的显式能力声明 |
 | AC-11 负载与回退 | TODO | — | — | 首屏/收盘至绘制 p95、背压、回退演练 |
-| AC-12 证据与授权 | TODO | 两份原稿的授权范围已记录在案 | — | 原稿×选项×市场×模式证据表 |
+| AC-12 证据与授权 | PARTIAL | `docs/handoff/indicator-strategy-chart/EVIDENCE-MATRIX.md`：证据等级（L/P/R/D）、来源与授权表（SMC 为 CC BY-NC-SA 4.0 © LuxAlgo；超级趋势未署名/权属未核实）、原稿×选项×市场×模式矩阵（逐行给出复跑命令）、4 项外部缺口的输入/负责人/恢复方法 | `EVIDENCE-MATRIX.md` | 原平台比对（P）与盘中实录（R）两类证据仍缺输入；矩阵已写清恢复方法 |
 
 ## 3. AC-03 / AC-04 / AC-05 / AC-07 的实现与验收要点
 
@@ -242,6 +242,8 @@ node apps/web/tests/browser/chart-bench.mjs --out <dir> --dpr 1 --counts 0,900,1
 ```
 
 ## 5. 外部缺口
+
+> 完整矩阵、逐项复跑命令与恢复方法见 `docs/handoff/indicator-strategy-chart/EVIDENCE-MATRIX.md`（AC-12）。
 
 - TradingView 有权导出与截点标注：仍缺，AC-06/AC-12 的曲线对照只能等输入到位后补。
 - 合格盘中实录：仍缺，AC-10 的「有序未收盘数据」场景不能只靠合成样本。
