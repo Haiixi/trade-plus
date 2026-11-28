@@ -321,3 +321,40 @@ node apps/web/tests/browser/chart-bench.mjs --out <dir> --dpr 1 --counts 0,900,1
 3. AC-06：把完整超级趋势原稿（`docs/references/strategy/超级趋势特殊形态策略.txt`）纳入转译语料，先补 `ta.supertrend`、`:=`、`var` 跨 bar 状态与 `na/nz` 语义，再逐根对照。
 4. AC-08/AC-09：按 SMC 参考源码实现对象层（BOS/CHoCH/订单块/FVG/日周月高低），把对象计入 AC-03 基准负载与历史页 `objects`。
 5. AC-10/AC-11/AC-12：盘中修订语义、首屏与收盘至绘制 p95、回退演练、证据与授权矩阵。
+
+## 7. 交付总结（2026-11-29）
+
+### 状态
+
+- **PASS 9 项**：AC-01 恢复正确性与隔离、AC-02 计算隔离（本机）、AC-03 绘图预算（有偏差）、
+  AC-04 转译语义、AC-05 兼容/自动导入/私有产物、AC-06 超级趋势导入（外部对照待补）、
+  AC-07 历史与恢复、AC-08 SMC 默认视图、AC-09 SMC 多周期与选项。
+- **PARTIAL 3 项**：AC-10（真实交易所盘中录像属外部输入；断流/乱序/改参已用合成场景覆盖）、
+  AC-11（收盘→推送 p95 780 ms / 1,200 轮、回退演练完成；小时级浸泡进行中）、
+  AC-12（原平台同源对照、真实录像、非 24×7 日历三项外部输入未取得）。
+
+### 一键复跑
+
+```
+# Python（图表宿主 / 脚本 / 转译 / 一致性）
+cd runtime/python && pytest -q tests/test_chart_*.py tests/test_strategy_signals.py
+
+# Java（图表服务 + 图表研究 + 策略 API）
+mvn -pl tradepulse-bootstrap -Dtest=Chart*Test,ChartStudies*Test,StrategyApiTest test
+
+# Web 单测 / 类型 / 静态检查
+cd apps/web && node --experimental-strip-types --test tests/*.test.ts && npx tsc -b && npx eslint src tests
+
+# 真实 Chrome E2E（默认 15 步；E2E_WITH_SMC=1 追加 S13/S15/S14 共 18 步）
+node apps/web/tests/browser/chart-studies.e2e.mjs --out <dir> --base http://127.0.0.1:5173 --api http://127.0.0.1:8080
+
+# 负载与浸泡
+node apps/web/tests/browser/chart-load.mjs --api http://127.0.0.1:8080 --sessions 10 --bars 2000 --soak-rounds 1200
+```
+
+### 关键证据
+
+`evidence/repair-2026-11-28/`：`ac06-pine-import.txt`、`ac07-left-edge-browser-attempt.txt`、
+`ac08-smc-e2e.txt`、`ac09-candle-colors.txt`、`ac11-load.txt`、`ac11-soak.txt`、
+`ac11-soak-round2.txt`、`ac11-memory.txt`、`ac11-long-soak.txt`、`ac11-rollback.txt`。
+完整矩阵与逐项复跑见 `docs/handoff/indicator-strategy-chart/EVIDENCE-MATRIX.md`。
