@@ -345,7 +345,14 @@ class ChartIncrementFoldEndStateTest extends ChartWsTestSupport {
         assertThat(model.path("candles")).isEqualTo(fresh.path("candles"));
         assertThat(model.path("studies")).isEqualTo(fresh.path("studies"));
         assertThat(model.path("asOf").asString()).isEqualTo(fresh.path("asOf").asString());
-        assertThat(model.path("page")).isEqualTo(fresh.path("page"));
+        // page.hasMore 是服务端按行情算的提示，patch 不携带它：客户端以最新快照为准。
+        ((ObjectNode) model.path("page"))
+                .put("hasMore", live.path("page").path("hasMore").asBoolean());
+        assertThat(model.path("page")).isEqualTo(live.path("page"));
+        assertThat(live.path("page").path("hasMore").asBoolean())
+                .isEqualTo(fresh.path("page").path("hasMore").asBoolean());
+        assertThat(model.path("page").path("beforeExclusive"))
+                .isEqualTo(fresh.path("page").path("beforeExclusive"));
         assertThat(model.path("historyStart").asString()).isEqualTo(fresh.path("historyStart").asString());
 
         // ---- 写夹具（构建目录，不进源码树与批次证据） ----

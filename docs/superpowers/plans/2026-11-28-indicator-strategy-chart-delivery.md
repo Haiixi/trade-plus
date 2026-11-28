@@ -37,10 +37,10 @@ E4a/E4b 的真实组件证据见 `docs/handoff/indicator-strategy-chart/evidence
 
 状态口径：**PASS** = 计划退出条件全部有实测证据；**PARTIAL** = 关键实现与部分证据已就位；**TODO** = 未开始。
 
-本轮提交：`85c2d9c`（分支 `features/261127_indicator-strategy-optimization`）。最终自检：
-Python 203 passed / Java 281 passed / Web 47（46 pass、1 skip）/ 脱敏 21 passed /
-ESLint 0 error（4 warning）/ `tsc -b` + `vite build` 通过 / 真实 Chrome 端到端 15 步
-167 断言全通过。
+本轮提交：`85c2d9c`（缺陷修复 + AC-03/AC-04）、`d386fd2`（交付记录）；随后 AC-07 历史翻页服务端（见 §3 末段）。
+最终自检：Python 203 passed / Java **286 run、285 pass**（`StrategyBookApiTest.patch_liveWithActiveConnection_succeeds`
+失败于**外部依赖**：Binance testnet `verify` 返回 `INVALID`，连接不是 ACTIVE，与图表改动无关）/ Web 47（46 pass、1 skip）/
+脱敏 21 passed / ESLint 0 error（4 warning）/ `tsc -b` + `vite build` 通过 / 真实 Chrome 端到端 15 步 167 断言全通过。
 
 | 验收 | 状态 | 已实测 | 证据 | 未达条件 |
 | --- | --- | --- | --- | --- |
@@ -50,7 +50,7 @@ ESLint 0 error（4 warning）/ `tsc -b` + `vite build` 通过 / 真实 Chrome �
 | AC-04 转译语义 | PASS | 上穿/下穿/价格过滤/三元分支四种探针逐根输出与独立期望一致；未知标识符、未知函数、非法字符、越界构造四类拒绝都带 `line L, column C`；语料仍 12/16 | `test_indicator_transpile_probes.py`（7 项）、`test_indicator_transpile_corpus.py` | 语料 4 个已知缺口（supertrend / heikin_ashi `:=` / swing_points / request.security）留给 AC-06 |
 | AC-05 兼容/自动导入/私有产物 | TODO | 既有 CRUD 与 v1 通道存在 | — | compile/session/snapshot/history/release 与限额需逐项实测 |
 | AC-06 完整超级趋势导入 | TODO | 完整原稿依赖的类型/var/历史/na/nz/ATR 仍未覆盖 | — | 转译器能力与其逐根对照 |
-| AC-07 历史与恢复 | PARTIAL | 快照、afterRevision 补发、重连、墓碑（删除会话）、warmup 状态补发 | `S5`、`S6`、`S11b` 步骤 | 分页跨左边界、乱序/缺号、同终点结构比较 |
+| AC-07 历史与恢复 | PARTIAL | 快照、afterRevision 补发、重连、墓碑（删除会话）、warmup 状态补发；**历史翻页服务端已实现**：`POST /sessions/{id}/history`（token 绑定 epoch/revision、游标/边界互斥、页内点与事件、到起点 `nextCursor=null`、快照 `page.hasMore` 准确） | `S5`、`S6`、`S11b` 步骤、`ChartStudiesHistoryApiTest`（5 项） | 前端历史翻页接入（旧 revision 只补未被后续修订的数据、保留时间锚点）；乱序/缺号、同终点结构比较、跨左边界对象携带 |
 | AC-08 SMC 默认视图 | TODO | — | — | BOS/CHoCH/订单块/强弱高低/EQH-EQL |
 | AC-09 SMC 多周期与选项 | TODO | — | — | FVG/日周月高低/着色/溢价折价与 16 类事件 |
 | AC-10 盘中修订 | TODO | `preview` 协议已定义 | — | 有序未收盘录制与 varip 语义 |
@@ -74,6 +74,21 @@ ESLint 0 error（4 warning）/ `tsc -b` + `vite build` 通过 / 真实 Chrome �
 token 级位置；未知标识符/未知函数按 token 定位，无法定位时退回行号）。新增探针测试
 证明四个源版本（上穿、下穿、加价格过滤、三元分支）在同一批 bar 上逐根不同，且与测试内
 独立计算的 SMA 交叉期望一致；四类未知表达式被拒绝并给出精确行列。
+
+**AC-07 历史翻页（服务端）。** `POST /api/v1/chart-studies/sessions/{id}/history`：
+
+- 请求 `{schemaVersion, snapshotToken, beforeExclusive|cursor, limit}`；游标与显式边界互斥，
+  同时给出或都缺 → `400`；`snapshotToken` 与当前 `sessionId:epoch:revision` 不一致 → `410 SNAPSHOT_EXPIRED`
+  （`retryable:true`）；
+- 每页都用与创建会话相同的 `computeAll` 例程，从「页之前的预热窗口」重算（只读，不改会话状态），
+  因此历史页与整段计算在同一行情输入上一致；
+- 页边界严格左开右开：区间查询两端含，服务端再按 `openTime < toExclusive` 过滤一次（这条曾把
+  发布窗口首根带进页内，已由测试钉住）；未钉 `historyStart` 的会话可翻到行情起点，钉住的会话
+  在起点前返回空页 + `nextCursor=null`；
+- 快照 `page.hasMore` 改为按行情真实计算（发布窗口之前是否还有可翻 bar）；它随窗口滑动变化，
+  客户端以最新快照为准（patch 不携带 page）；
+- 测试 `ChartStudiesHistoryApiTest` 5 项：两页翻到起点且与发布窗口无重叠、页内点/事件不越界、
+  过期 token 与非法游标/冲突边界/越界 limit、他人会话 404、全量已发布时 `hasMore=false`。
 
 
 ## 4. 复跑命令
@@ -121,8 +136,8 @@ node apps/web/tests/browser/chart-bench.mjs --out <dir> --dpr 1 --counts 0,900,1
 
 ## 6. 下一步（按依赖顺序）
 
-1. AC-05：逐个复跑 compile / 建会话 / snapshot / history / release 与限额（CPU、内存、墙钟、并发、输出），补只读源引用与固定版本原文的运行身份。
-2. AC-07：分页跨左边界、乱序/缺号、同终点结构比较（全量 / 逐根 / 检查点 / 客户端归并四路）。
+1. AC-07 收尾：前端历史翻页接入（`useChartStudies` 增加 `loadHistory`，旧 revision 只补未被后续修订的数据、保留屏幕时间锚点）；乱序/缺号与同终点结构比较。
+2. AC-05：逐个复跑 compile / 建会话 / snapshot / history / release 与限额（CPU、内存、墙钟、并发、输出），补只读源引用与固定版本原文的运行身份，以及产物删除/撤权重鉴权。
 3. AC-06：把完整超级趋势原稿（`docs/references/strategy/超级趋势特殊形态策略.txt`）纳入转译语料，先补 `ta.supertrend`、`:=`、`var` 跨 bar 状态与 `na/nz` 语义，再逐根对照。
-4. AC-08/AC-09：按 SMC 参考源码实现对象层（BOS/CHoCH/订单块/FVG/日周月高低），把对象计入 AC-03 基准负载。
+4. AC-08/AC-09：按 SMC 参考源码实现对象层（BOS/CHoCH/订单块/FVG/日周月高低），把对象计入 AC-03 基准负载与历史页 `objects`。
 5. AC-10/AC-11/AC-12：盘中修订语义、首屏与收盘至绘制 p95、回退演练、证据与授权矩阵。

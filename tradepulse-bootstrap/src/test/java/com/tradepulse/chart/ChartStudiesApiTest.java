@@ -186,7 +186,8 @@ class ChartStudiesApiTest {
                     snap.path("sessionId").asString() + ":" + snap.path("epoch").asString() + ":1");
             assertThat(snap.path("calendar").path("id").asString()).isEqualTo("crypto-24x7");
             assertThat(snap.path("calendar").path("timeZone").asString()).isEqualTo("UTC");
-            assertThat(snap.path("page").path("hasMore").asBoolean()).isFalse();
+            // 行情 2300 根、limit 2000：发布窗口之前还有 300 根可翻 → hasMore=true
+            assertThat(snap.path("page").path("hasMore").asBoolean()).isTrue();
 
             // candles：恰好 2000 根升序，closeTime = openTime + 5m
             tools.jackson.databind.JsonNode candles = snap.path("candles");

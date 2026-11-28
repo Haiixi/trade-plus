@@ -381,12 +381,14 @@ public abstract class ChartWsTestSupport {
         return model;
     }
 
-    /** 滑出后 page.beforeExclusive 会在服务端前移；patch 不携带 page，应用后按首根 candle 刷新。 */
+    /**
+     * 滑出后 page.beforeExclusive 会在服务端前移；patch 不携带 page，应用后按首根 candle 刷新。
+     * {@code hasMore} 是服务端按行情算的提示（发布窗口之前是否还有 bar），客户端模型不得改写它。
+     */
     protected static void refreshPageFromCandles(ObjectNode model) {
         JsonNode candles = model.path("candles");
         ObjectNode page = (ObjectNode) model.path("page");
         page.put("beforeExclusive", candles.isEmpty() ? null : candles.get(0).path("openTime").asString(null));
-        page.put("hasMore", false);
     }
 
     /** 按 chart.patch 语义应用 ops：candle/point/event 的 upsert 按 (openTime|t|id) 幂等替换。 */

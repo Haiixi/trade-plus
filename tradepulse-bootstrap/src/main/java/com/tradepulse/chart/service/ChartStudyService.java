@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Service;
 
 import com.tradepulse.chart.api.ChartApiException;
 import com.tradepulse.chart.domain.ChartArtifact;
+import com.tradepulse.chart.dto.request.ChartHistoryRequest;
 import com.tradepulse.chart.dto.request.CompileChartStudyRequest;
 import com.tradepulse.chart.dto.request.CreateChartSessionRequest;
 import com.tradepulse.chart.repo.ChartArtifactRepository;
@@ -267,7 +269,7 @@ public class ChartStudyService {
             }
             if (!replay.isMiss()) {
                 replay.session().touch();
-                return new CreationResult(true, replay.session().snapshot(), replay.sessionId());
+                return new CreationResult(true, snapshotWithHistoryFlag(replay.session()), replay.sessionId());
             }
         }
         CreateChartSessionRequest request;
@@ -288,7 +290,7 @@ public class ChartStudyService {
         if (keyed) {
             registry.putIdempotencyIfAbsent(userId, idempotencyKey, bodyDigest, session.sessionId());
         }
-        return new CreationResult(false, session.snapshot(), session.sessionId());
+        return new CreationResult(false, snapshotWithHistoryFlag(session), session.sessionId());
     }
 
     public Map<String, Object> snapshot(Long userId, String sessionId) {
@@ -297,7 +299,233 @@ public class ChartStudyService {
             throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart session not found");
         }
         session.touch();
-        return session.snapshot();
+        return snapshotWithHistoryFlag(session);
+    }
+
+    /** 快照 + 准确的 {@code page.hasMore}（发布窗口之前是否还有 bar，客户端据此决定是否翻历史）。 */
+    private Map<String, Object> snapshotWithHistoryFlag(ChartSession session) {
+        Map<String, Object> snapshot = session.snapshot();
+        Object page = snapshot.get("page");
+        if (page instanceof LinkedHashMap<?, ?> mutable) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> pageOut = (Map<String, Object>) mutable;
+            pageOut.put("hasMore", hasHistoryBefore(session));
+        }
+        return snapshot;
+    }
+
+    /**
+     * 历史翻页：返回 {@code [fromInclusive, toExclusive)} 内的 bar 与点。
+     *
+     * <p>每个请求都从「页之前的预热窗口」重新计算（与创建会话同一 {@link #computeAll} 例程），
+     * 因此历史页与整段计算在同一行情输入上一致；不依赖进程内的运行时检查点，也不改写会话
+     * 状态（历史页只读）。{@code snapshotToken} 绑定会话/epoch/revision，过期 → 410。
+     */
+    public Map<String, Object> history(Long userId, String sessionId, byte[] rawBody) {
+        ChartSession session = registry.findOwned(userId, sessionId);
+        if (session == null) {
+            throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart session not found");
+        }
+        if (rawBody == null || rawBody.length == 0) {
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "request body is required");
+        }
+        ChartHistoryRequest request;
+        try {
+            request = jsonMapper.readValue(new String(rawBody, StandardCharsets.UTF_8), ChartHistoryRequest.class);
+        } catch (Exception ex) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "malformed JSON request body");
+        }
+        if (request.schemaVersion() != null && request.schemaVersion() != 2) {
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "schemaVersion must be 2");
+        }
+        String token = request.snapshotToken();
+        if (token == null || token.isBlank()) {
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "snapshotToken is required");
+        }
+        int limit = request.limit() == null ? DEFAULT_LIMIT : request.limit();
+        if (limit < 1 || limit > MAX_LIMIT) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "limit must be within 1..2000");
+        }
+        boolean hasCursor = request.cursor() != null && !request.cursor().isBlank();
+        boolean hasBoundary = request.beforeExclusive() != null && !request.beforeExclusive().isBlank();
+        if (hasCursor && hasBoundary) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR",
+                    HttpStatus.BAD_REQUEST,
+                    "cursor and beforeExclusive are mutually exclusive");
+        }
+        if (!hasCursor && !hasBoundary) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "beforeExclusive or cursor is required");
+        }
+
+        synchronized (session.lock()) {
+            // token 绑定 epoch/revision：重算换代或收盘推进后旧 token 失效（客户端应重新拉快照）
+            if (!token.equals(session.snapshotToken())) {
+                throw new ChartApiException(
+                        "SNAPSHOT_EXPIRED",
+                        HttpStatus.GONE,
+                        "snapshotToken no longer matches the session; reload the snapshot",
+                        null,
+                        null,
+                        true);
+            }
+            Instant before = hasCursor
+                    ? decodeHistoryCursor(request.cursor())
+                    : parseHistoryBoundary(request.beforeExclusive());
+            // 下界：钉住 historyStart 的会话不得越过起点；未钉住的会话可翻到行情起点
+            Instant sessionStart = session.pinnedHistoryStart();
+            if (sessionStart != null && !sessionStart.isBefore(before)) {
+                // 已经翻到历史起点之前：空页 + nextCursor=null，让客户端停止
+                return historyPage(session, before, before, List.of(), List.of(), null);
+            }
+            List<ResolvedStudy> resolved = new ArrayList<>();
+            int warmupWindow = 0;
+            for (ChartSession.ChartStudy study : session.studies()) {
+                ResolvedStudy r = reResolve(userId, study);
+                resolved.add(r);
+                warmupWindow = Math.max(warmupWindow, r.warmup);
+            }
+            int readBudget = Math.min(maxComputedBars, limit + warmupWindow);
+            // 取数用 from+to 区间查询（Between 两端含），必须再过滤一次 openTime < before：
+            // 历史页是左开右开边界 [fromInclusive, toExclusive)，绝不能把发布窗口首根带进来。
+            List<ChartBar> loaded =
+                    toChartBars(
+                                    candleService.loadBarsForCompute(
+                                            session.instrumentId(),
+                                            session.interval(),
+                                            sessionStart,
+                                            before,
+                                            readBudget),
+                                    session.interval())
+                            .stream()
+                            .filter(bar -> bar.openTime().isBefore(before))
+                            .toList();
+            if (loaded.isEmpty()) {
+                return historyPage(session, before, before, List.of(), List.of(), null);
+            }
+            int publishedCount = Math.min(limit, loaded.size());
+            ComputedWindow window = computeAll(resolved, loaded, publishedCount);
+            List<ChartBar> pageBars = window.bars().subList(window.firstPublishedIndex(), window.bars().size());
+            Instant fromInclusive = pageBars.get(0).openTime();
+            // 还有更早的 bar 吗？用一次 2 根的有界探测判断（区间查询两端含，必须再严格过滤，
+            // 否则会把本页首根算成「更早的 bar」而永远返回游标）。未钉住 start 时可翻到行情起点。
+            boolean more =
+                    candleService
+                            .loadBarsForCompute(
+                                    session.instrumentId(),
+                                    session.interval(),
+                                    sessionStart,
+                                    fromInclusive,
+                                    2)
+                            .stream()
+                            .map(candle -> toChartBar(candle, session.interval()))
+                            .anyMatch(bar -> bar.openTime().isBefore(fromInclusive));
+            String nextCursor = more ? encodeHistoryCursor(fromInclusive) : null;
+            return historyPage(session, fromInclusive, before, pageBars, window.studies(), nextCursor);
+        }
+    }
+
+    /** 组装历史页响应（字段见 API 文档「历史翻页与释放」）。 */
+    private Map<String, Object> historyPage(
+            ChartSession session,
+            Instant fromInclusive,
+            Instant toExclusive,
+            List<ChartBar> pageBars,
+            List<ChartSession.ChartStudy> studies,
+            String nextCursor) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("schemaVersion", 2);
+        out.put("sessionId", session.sessionId());
+        out.put("epoch", session.epoch());
+        out.put("revision", session.revision());
+        out.put("asOf", session.dataAsOf() == null ? null : ChartBarClock.format(session.dataAsOf()));
+        out.put("snapshotToken", session.snapshotToken());
+        out.put("snapshotTokenIssued", session.snapshotToken());
+        Map<String, Object> range = new LinkedHashMap<>();
+        range.put("fromInclusive", pageBars.isEmpty() ? null : ChartBarClock.format(fromInclusive));
+        range.put("toExclusive", ChartBarClock.format(toExclusive));
+        out.put("range", range);
+        out.put("nextCursor", nextCursor);
+        List<Map<String, Object>> candles = new ArrayList<>();
+        for (ChartBar bar : pageBars) {
+            candles.add(bar.toSnapshotRow());
+        }
+        out.put("candles", candles);
+        List<Map<String, Object>> studyFragments = new ArrayList<>();
+        for (ChartSession.ChartStudy study : studies) {
+            Map<String, Object> fragment = study.materialised();
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("instanceId", study.instanceId());
+            Map<String, Object> points = new LinkedHashMap<>();
+            Object series = fragment.get("series");
+            if (series instanceof List<?> seriesList) {
+                for (Object item : seriesList) {
+                    if (item instanceof Map<?, ?> seriesMap) {
+                        points.put(
+                                String.valueOf(seriesMap.get("id")),
+                                seriesMap.get("points") == null ? List.of() : seriesMap.get("points"));
+                    }
+                }
+            }
+            row.put("points", points);
+            row.put("objects", fragment.getOrDefault("objects", List.of()));
+            row.put("events", fragment.getOrDefault("events", List.of()));
+            studyFragments.add(row);
+        }
+        out.put("studies", studyFragments);
+        return out;
+    }
+
+    /**
+     * 发布窗口之前是否还有可翻的 bar（快照 page.hasMore 用）。
+     *
+     * <p>下界是会话钉住的历史起点（未钉住则不限）；不能拿「当前窗口首根」当下的界——
+     * 收盘折叠加窗后窗口首根会前移，但行情里更早的 bar 依然可以翻。
+     */
+    private boolean hasHistoryBefore(ChartSession session) {
+        if (session.computedBars().isEmpty()) {
+            return false;
+        }
+        Instant firstPublished = session.computedBars().get(session.firstPublishedIndex()).openTime();
+        return candleService
+                .loadBarsForCompute(
+                        session.instrumentId(), session.interval(), session.pinnedHistoryStart(), firstPublished, 2)
+                .stream()
+                .map(candle -> toChartBar(candle, session.interval()))
+                .anyMatch(bar -> bar.openTime().isBefore(firstPublished));
+    }
+
+    private static Instant parseHistoryBoundary(String text) {
+        try {
+            return ChartBarClock.parse(text);
+        } catch (Exception ex) {
+            throw new ChartApiException(
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "beforeExclusive is not a valid instant");
+        }
+    }
+
+    /** 游标 = 下一个排他边界的 base64url 编码（不透明、可校验、不泄露其他信息）。 */
+    static String encodeHistoryCursor(Instant boundary) {
+        return "cur_" + Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(ChartBarClock.format(boundary).getBytes(StandardCharsets.UTF_8));
+    }
+
+    static Instant decodeHistoryCursor(String cursor) {
+        if (cursor == null || !cursor.startsWith("cur_")) {
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "cursor is not valid");
+        }
+        try {
+            String decoded =
+                    new String(
+                            Base64.getUrlDecoder().decode(cursor.substring(4)), StandardCharsets.UTF_8);
+            return ChartBarClock.parse(decoded);
+        } catch (Exception ex) {
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "cursor is not valid");
+        }
     }
 
     public void deleteSession(Long userId, String sessionId) {
@@ -498,6 +726,10 @@ public class ChartStudyService {
 
         // 5. 计算（Python 调用在任何事务之外）；创建与收盘增量重算共用同一窗口计算例程
         ComputedWindow window = computeAll(resolved, computed, limit);
+        Instant pinnedStart =
+                request.historyStart() == null || request.historyStart().isBlank()
+                        ? null
+                        : ChartBarClock.parse(request.historyStart());
 
         ChartSession session =
                 new ChartSession(
@@ -508,6 +740,7 @@ public class ChartStudyService {
                         limit,
                         asOf != null,
                         asOf,
+                        pinnedStart,
                         window.bars(),
                         window.firstPublishedIndex(),
                         window.studies(),

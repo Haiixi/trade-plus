@@ -24,7 +24,7 @@ import lombok.RequiredArgsConstructor;
  * 图表研究 HTTP 接口（schemaVersion=2，本轮实现范围见 API 文档
  * 「第 1 轮实现范围（HTTP 部分）」一节）。
  *
- * <p>本轮未实现：{@code POST /sessions/{id}/history}（历史翻页）、Pine/strategy 编译。
+ * <p>本轮未实现：Pine/strategy 编译（AC-06）、绘图对象（AC-08/09）。
  */
 @RestController
 @RequestMapping("/api/v1/chart-studies")
@@ -68,6 +68,19 @@ public class ChartStudyController {
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @PathVariable String sessionId) {
         return ResponseEntity.ok(service.snapshot(principal.getUserId(), sessionId));
+    }
+
+    /**
+     * 历史翻页（AC-07）：返回 {@code [fromInclusive, toExclusive)} 内的 bar、点与事件。
+     * 首次用 {@code snapshotToken + beforeExclusive}，后续用 {@code cursor}；到达历史起点时
+     * {@code nextCursor = null}。token 过期 → 410（客户端重新拉快照）。
+     */
+    @PostMapping("/sessions/{sessionId}/history")
+    public ResponseEntity<Map<String, Object>> history(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String sessionId,
+            @RequestBody(required = false) byte[] rawBody) {
+        return ResponseEntity.ok(service.history(principal.getUserId(), sessionId, rawBody));
     }
 
     /** 释放会话（幂等：同一属主重复删除仍 204）。 */

@@ -39,6 +39,8 @@ public final class ChartSession {
     private final int limit;
     private final boolean historical;
     private final Instant requestedAsOf; // 仅历史（asOf）会话非空
+    /** 创建时钉住的历史起点（未钉住为 null）：历史翻页不得越过它。 */
+    private final Instant pinnedHistoryStart;
     private volatile List<ChartBar> computedBars; // 自 historyStart（或预热起点）起，升序不可变
     private volatile int firstPublishedIndex; // 发布窗口在 computedBars 中的起始下标
     private volatile List<ChartStudy> studies;
@@ -59,6 +61,7 @@ public final class ChartSession {
             int limit,
             boolean historical,
             Instant requestedAsOf,
+            Instant pinnedHistoryStart,
             List<ChartBar> computedBars,
             int firstPublishedIndex,
             List<ChartStudy> studies,
@@ -72,6 +75,7 @@ public final class ChartSession {
         this.limit = limit;
         this.historical = historical;
         this.requestedAsOf = requestedAsOf;
+        this.pinnedHistoryStart = pinnedHistoryStart;
         this.computedBars = List.copyOf(computedBars);
         this.firstPublishedIndex = firstPublishedIndex;
         this.studies = List.copyOf(studies);
@@ -240,6 +244,11 @@ public final class ChartSession {
 
     Instant requestedAsOf() {
         return requestedAsOf;
+    }
+
+    /** 创建时钉住的历史起点（未钉住为 null）——历史翻页的绝对下界。 */
+    public Instant pinnedHistoryStart() {
+        return pinnedHistoryStart;
     }
 
     List<ChartBar> computedBars() {

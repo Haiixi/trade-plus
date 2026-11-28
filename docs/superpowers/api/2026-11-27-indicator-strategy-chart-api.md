@@ -233,7 +233,7 @@ Python、Java、TypeScript 使用相同的枚举、引用和空值语义。价�
 | `GET /api/v1/chart-studies/sessions/{sessionId}/snapshot` | 由物化状态重建快照，重复读取字节一致，`revision` 不变 |
 | `DELETE /api/v1/chart-studies/sessions/{sessionId}` | `204`；未知或他人会话统一 `404`；删除后保留短生命周期属主墓碑，同一属主重复删除仍 `204` |
 
-`POST /sessions/{id}/history` 本轮**未实现**（映射验收项 AC-07）。
+`POST /sessions/{id}/history` 已于 2026-11-28 实现（AC-07）：请求 `{"schemaVersion":2,"snapshotToken":"<会话 token>","beforeExclusive":"<iso>"|"cursor":"cur_…","limit":1..2000}`，`cursor` 与 `beforeExclusive` 互斥（同时给出或都缺 → `400`）；`snapshotToken` 绑定 sessionId/epoch/revision，与当前会话不一致 → `410 SNAPSHOT_EXPIRED`（`retryable:true`，客户端重新拉快照）。响应即上文草案的 `range/nextCursor/candles/studies[{instanceId,points,objects,events}]`；每页都从「页之前的预热窗口」用与创建会话相同的 `computeAll` 例程重算，因此历史页与整段计算在同一行情输入上一致，且不改写会话状态（只读）。到达历史起点时 `nextCursor=null`；发布窗口之前仍有 bar 时快照 `page.hasMore=true`，否则 `false`。
 
 ### 编译请求/响应
 
@@ -295,7 +295,7 @@ Java 以 `python3 -X utf8 -m tradepulse_runtime.chart_compute` 每请求拉起�
 
 ### 本轮未实现（映射验收项）
 
-- 历史翻页 `POST /sessions/{id}/history`、WS 订阅/补发/增量 → **AC-07**（后续任务接入 `ChartSession` 预留的 epoch/revision/lock 与运行时状态）。
+- WS 订阅/补发/增量以外的历史相关能力：分页跨左边界对象携带、乱序/缺号与同终点结构比较的验收 → **AC-07 剩余项**。
 - Pine/strategy 编译（`sourceRef.kind=strategy`、`language=pine`）→ **AC-06**。
 - 产物 CRUD 与撤权重鉴权（当前仅有列表；产物不可删除、撤权不触发会话终止）→ **AC-05**。
 - 绘图对象 `objects`、多周期依赖、`preview` 模式 → **AC-08/09/10**。
