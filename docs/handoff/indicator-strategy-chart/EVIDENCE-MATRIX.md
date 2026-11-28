@@ -66,6 +66,8 @@
 | 三模式零交易副作用 | L | `ChartStudiesNoTradeSideEffectsApiTest`、`test_chart_studies_no_trade_side_effects.py` | OFF/PAPER/模拟 LIVE，含三个正向对照 |
 | 历史翻页 / 重连 / 墓碑 | L | `ChartStudiesHistoryApiTest`、`e4-acceptance/evidence.json` | 服务端 + 客户端合并 |
 | 渲染预算与基准 | L | `bench/bench-evidence.json`、`bench/README.md` | 逐档计数、DPR1/2、末根更新 p95 |
+| 首屏与收盘→推送负载 | L（部分达标） | `ac11-load.txt`、`chart-load.mjs` | 首屏 p95 1.25 s 达标；收盘→推送 1.6–3.2 s 未达标（根因已定位） |
+| 部署级回退 | L | `ChartStudiesFeatureFlagApiTest` | `mode=off` → 全部图表入口 503 FEATURE_DISABLED，v1 链路照常 |
 
 「市场」列统一为合成 crypto 24×7；「模式」列统一为 `confirmed`（3.2 的预览行除外）。
 
