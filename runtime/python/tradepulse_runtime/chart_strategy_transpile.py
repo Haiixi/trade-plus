@@ -268,7 +268,7 @@ class PineStrategyTranspiler:
             expr = self._parse_expr(body, lineno)
             if name in self.var_decls:
                 raise TranspileError(f"duplicate var declaration {name}", lineno)
-            self.var_decls[name] = {"type": type_name, "init": expr}
+            self.var_decls[name] = {"type": type_name, "init": expr, "varip": head == "varip"}
             return ("var", name, expr, lineno)
         # 普通赋值（含 plot 赋值）
         if tokens[0][0] == "id" and len(tokens) > 1 and tokens[1] == ("op", "="):
@@ -518,6 +518,9 @@ class PineStrategyTranspiler:
         if name in _BAR_SERIES:
             return self._bar_value(name, lineno, indent)
         if name in self.var_decls:
+            if self.var_decls[name].get("varip"):
+                # varip：同根 bar 内延续、收盘时重置（宿主只在预览间注入 __varip）
+                return f's["__varip"]["{name}"]'
             return f's["{name}"]'
         if name in self.locals:
             return f"v_{name}"
@@ -739,7 +742,12 @@ class PineStrategyTranspiler:
             _, target, expr, lineno = stmt
             value = self._emit_expr(expr, lineno, indent)
             if target in self.var_decls:
-                self._emit(f's["{target}"] = {value}', indent)
+                target_key = (
+                    f's["__varip"]["{target}"]'
+                    if self.var_decls[target].get("varip")
+                    else f's["{target}"]'
+                )
+                self._emit(f"{target_key} = {value}", indent)
             else:
                 self._emit(f"v_{target} = {value}", indent)
             return
@@ -801,6 +809,22 @@ class PineStrategyTranspiler:
         self._emit("for _k, _v in state.items():", indent)
         self._emit("    s[_k] = list(_v) if isinstance(_v, list) else _v", indent + 1)
         self._emit('p = ctx["params"]', indent)
+        self._emit(
+            's["__varip"] = dict(s.get("__varip") or {})', indent
+        )
+        varip_defaults = {
+            name: decl for name, decl in self.var_decls.items() if decl.get("varip")
+        }
+        if varip_defaults:
+            default_src = "{" + ", ".join(
+                f'"{name}": {_py_literal(_const_default(decl["init"]))}'
+                for name, decl in varip_defaults.items()
+            ) + "}"
+            # varip 在**每根新 bar** 开始时重置（含实时 bar 的第一帧），同一根 bar 的多轮
+            # 修订之间延续：用 bar 的 openTime 作为「同一根」的判据。
+            self._emit('if s.get("__varipBar") != ctx["bar"]["openTime"]:', indent)
+            self._emit(f's["__varip"] = {default_src}', indent + 1)
+            self._emit('s["__varipBar"] = ctx["bar"]["openTime"]', indent + 1)
         self._emit("ops = []", indent)
         for name in sorted(self.locals):
             self._emit(f"v_{name} = None", indent)
@@ -849,7 +873,21 @@ class PineStrategyTranspiler:
             "capabilities": ["line", "segments", "fillBetween", "marker"],
         }
         init_lines: list[str] = []
+        varip_defaults_init = {
+            name: _py_literal(_const_default(decl["init"]))
+            for name, decl in self.var_decls.items()
+            if decl.get("varip")
+        }
+        if varip_defaults_init:
+            init_lines.append(
+                '        "__varip": {'
+                + ", ".join(f'"{k}": {v}' for k, v in varip_defaults_init.items())
+                + "},"
+            )
+            init_lines.append('        "__varipBar": None,')
         for name, decl in self.var_decls.items():
+            if decl.get("varip"):
+                continue
             init_lines.append(f'        "{name}": {_py_literal(_const_default(decl["init"]))},')
         for name in self.locals:
             init_lines.append(f'        "v_{name}": None,')

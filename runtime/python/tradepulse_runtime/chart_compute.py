@@ -959,6 +959,7 @@ def _execute_session(
     start_state: Any,
     consumed_count: int,
     step_from: int,
+    phase: str = "confirmed",
 ) -> dict[str, Any]:
     """Run init + step over the bars. Runs inside the timeout thread."""
     series_ids = [s["id"] for s in meta["series"]]
@@ -1004,7 +1005,7 @@ def _execute_session(
             "bar": bar,
             "bars": window,
             "index": consumed_count + (i - step_from),
-            "phase": "confirmed",
+            "phase": phase,
         }
         try:
             raw = step_fn(ctx, state)
@@ -1058,7 +1059,7 @@ def _execute_session(
                     "anchorTime": open_time,
                     "observedAt": close_time,
                     "confirmedAt": close_time,
-                    "state": "confirmed",
+                    "state": phase,
                     # Copy: meta is shared through the _prepared_study cache.
                     "marker": copy.deepcopy(marker_by_kind.get(kind)),
                 }
@@ -1073,6 +1074,7 @@ def _execute_session(
         "events": events_out,
         "objects": list(objects_out.values()),
         "candleColors": candle_colors,
+        "phase": phase,
     }
 
 
@@ -1117,6 +1119,61 @@ def run_session(
         step_from,
         timeout=timeout,
     )
+
+
+def preview_bar(
+    source: str,
+    params: Any,
+    close_state: Any,
+    bars: Any,
+    *,
+    varip_state: Any = None,
+    timeout: float | None = None,
+) -> dict[str, Any]:
+    """未收盘 bar 的预览计算（AC-10）。
+
+    语义：
+    - 从**上次收盘的状态** ``close_state`` 出发只跑最后一根 bar，``ctx["phase"] = "preview"``，
+      产出的事件 ``state="preview"``、``confirmedAt=None``；
+    - 返回的 ``state`` 是**预览态**，调用方不得当收盘态提交——同一根 bar 的下一次修订再用
+      原来的 ``close_state`` 重算，普通 ``var`` 因此自然回滚到上次收盘；
+    - ``varip`` 变量在同一根 bar 内延续：把上一次预览返回的 ``varip`` 原样传回，
+      宿主在计算前把它注入 ``state["__varip"]``；
+    - 调用方用新的预览结果整体替换旧的预览层（旧信号随之撤回）。
+    """
+    if timeout is None:
+        timeout = DEFAULT_TIMEOUT
+    code, meta = _prepared_study(source)
+    _validate_bars(bars)
+    if close_state is None:
+        raise ChartError("preview_bar requires the state after the last confirmed bar")
+    _validate_state(close_state)
+    if len(bars) < 1:
+        raise ChartError("preview_bar requires at least one bar")
+    if varip_state is not None:
+        if not isinstance(varip_state, dict):
+            raise ChartError("varip_state must be an object")
+        close_state = dict(close_state)
+        close_state["__varip"] = dict(varip_state)
+        # 调用方传回的 varip 属于「当前这根 bar」：把 bar 标识一并前移，
+        # 脚本才不会在第二次修订时把它当成新 bar 重置掉。
+        close_state["__varipBar"] = bars[-1]["openTime"]
+    resolved = _resolve_params(params, meta)
+    result = _run_with_timeout(
+        _execute_session,
+        code,
+        resolved,
+        bars,
+        meta,
+        close_state,
+        len(bars) - 1,
+        len(bars) - 1,
+        "preview",
+        timeout=timeout,
+    )
+    result["committed"] = False
+    result["varip"] = result["state"].get("__varip")
+    return result
 
 
 # ---------------------------------------------------------------------------

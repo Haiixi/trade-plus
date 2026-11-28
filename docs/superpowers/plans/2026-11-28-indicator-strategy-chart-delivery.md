@@ -55,7 +55,7 @@ Web 52（51 pass、1 skip）/ 脱敏 21 passed / ESLint 0 error（4 warning）/ 
 | AC-07 历史与恢复 | PARTIAL | 快照、afterRevision 补发、重连、墓碑（删除会话）、warmup 状态补发；**历史翻页服务端 + 客户端合并已实现**：`POST /sessions/{id}/history`（token 绑定 epoch/revision、游标/边界互斥、页内点与事件、到起点 `nextCursor=null`、快照 `page.hasMore` 准确）+ 前端 `loadHistory`/`mergeHistoryPage`（只补旧数据、实时侧同 key 不被覆盖、会话/epoch 不符则拒绝合并） | `S5`、`S6`、`S11b` 步骤、`ChartStudiesHistoryApiTest`（5 项）、`chartStudyState.test.ts`（新增 5 项 mergeHistoryPage 用例） | 左边界翻页的端到端用例（需要比 PAGE_SIZE 更长的夹具）；乱序/缺号、同终点结构比较、跨左边界对象携带 |
 | AC-08 SMC 默认视图 | PARTIAL | 对象传输通道（宿主校验、同 id 更新、`deleted` 撤销、禁止复活）；SMC 结构脚本：swing/internal 枢轴、BOS/CHoCH、订单块创建/回踩/击穿删除、强弱标记（被突破一侧 → `weak` + `sweptAt`）、EQH/EQL（容差参数，band 对象）；客户端对象渲染层（band/level/标签，虚线边框，受显隐开关与渲染预算计数约束）；快照与历史页都带 `objects`，重复读取字节一致 | `test_chart_smc_structure.py`（17 项）、`ChartStudiesSmcObjectsApiTest`（含历史页对象断言）、`chartStudyObjects.test.ts`（9 项）、真实 Chrome 墨量对照 `ac08-objects-render.txt` | 重连后对象集合一致性的浏览器用例；E2E 主流程尚未挂 SMC 图层 |
 | AC-09 SMC 多周期与选项 | PARTIAL | FVG（band + 事件、回补删除、`maxFvgs`）；前日/周/月高低（增量聚合、只用已收完周期、`sessionOffsetHours` 时区、`coverage=full/partial`）；溢价/折价/均衡；摆动标签；**16 类分析事件**；**逐 bar 蜡烛着色通道**（宿主 `barColor` op + 能力声明，Java 透传 `candleColors`，客户端按时间合并并只改颜色不改几何） | `test_chart_smc_analysis.py`（7 项）、`test_chart_smc_structure.py`（17 项）、`test_chart_bar_color.py`（9 项）、`chartStudyCandleColors.test.ts`（3 项）、`ChartStudiesSmcObjectsApiTest`（含 `candleColors` 断言）、`ac09-candle-colors.txt`（真实 Chrome 像素对照 gold/purple 823/809 vs 0/0） | 独立高周期表达式与两处 lookahead 语义、休市/边界/行情修订的逐项用例 |
-| AC-10 盘中修订 | TODO | `preview` 协议已定义 | — | 有序未收盘录制与 varip 语义 |
+| AC-10 盘中修订 | PARTIAL | 未收盘 bar 预览 `preview_bar`（只算最后一根、事件 `state="preview"`、`committed=false`）；普通 `var` 每次修订从上次收盘重算（回滚），`varip` 同根延续、每根新 bar 按 openTime 重置（转译器同样支持）；收盘提交只发生一次；真实超级趋势策略反复预览不污染收盘态 | `test_chart_preview_revision.py`（5 项） | 预览的 HTTP/WS 通道与客户端预览层替换；有序/乱序真实记录复播、断流与改参一致性样本；只提供收盘行情市场的显式能力声明 |
 | AC-11 负载与回退 | TODO | — | — | 首屏/收盘至绘制 p95、背压、回退演练 |
 | AC-12 证据与授权 | TODO | 两份原稿的授权范围已记录在案 | — | 原稿×选项×市场×模式证据表 |
 
@@ -172,6 +172,19 @@ ink 与帧时（p95 6ms、末根更新 3.5–4.2ms）完全一致，见
 `evidence/repair-2026-11-28/ac09-candle-colors.txt`。
 
 未做：独立高周期表达式的分量偏移对齐与两处 lookahead 语义、休市/边界/行情修订的逐项用例。
+
+**AC-10（第一步：修订语义）。** 宿主新增 `preview_bar(source, params, close_state, bars, varip_state=…)`：
+
+- 只跑**最后一根**未收盘 bar，`ctx["phase"]="preview"`，产出的事件 `state="preview"`、
+  `confirmedAt=null`，返回 `committed=false`；返回的 `state` 是预览态，调用方不得提交；
+- 同一根 bar 的修订一律从**上次收盘的 `close_state`** 重算，普通 `var` 因此自然回滚；
+- `varip` 变量放在保留键 `state["__varip"]`：调用方把上次预览的 `varip` 传回，宿主连
+  `__varipBar`（该 bar 的 openTime）一起前移，脚本据 openTime 判断「同一根 bar」——
+  同根延续、每根新 bar 重置；转译器对 Pine `varip` 生成同样的代码；
+- 收盘只提交一次：`run_session` 从 `close_state` 前进一根即提交，预览不参与。
+
+未做：预览的 HTTP/WS 通道（`POST /sessions/{id}/preview`）与客户端预览层整体替换；
+有序/乱序真实记录复播、断流、改参一致性的样本；只提供收盘行情市场的显式能力声明。
 
 **AC-06 完整原稿自动导入。** 新增 `runtime/python/tradepulse_runtime/chart_strategy_transpile.py`：
 Pine v5 strategy 子集 → 图表脚本（`META + init/step`），逐条语句按 bar 顺序执行，`na` 用
