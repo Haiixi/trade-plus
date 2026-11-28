@@ -73,6 +73,7 @@ public class ChartStudyService {
     private final ChartSessionRegistry registry;
     private final JsonMapper jsonMapper;
     private final int maxComputedBars;
+    private final int maxArtifactsPerUser;
 
     public ChartStudyService(
             ChartArtifactRepository artifactRepository,
@@ -83,7 +84,8 @@ public class ChartStudyService {
             IndicatorRuntimeClient runtimeClient,
             ChartSessionRegistry registry,
             JsonMapper jsonMapper,
-            @Value("${tradepulse.chart-studies.max-computed-bars:5000}") int maxComputedBars) {
+            @Value("${tradepulse.chart-studies.max-computed-bars:5000}") int maxComputedBars,
+            @Value("${tradepulse.chart-studies.max-artifacts-per-user:200}") int maxArtifactsPerUser) {
         this.artifactRepository = artifactRepository;
         this.indicatorRepository = indicatorRepository;
         this.candleService = candleService;
@@ -93,6 +95,7 @@ public class ChartStudyService {
         this.registry = registry;
         this.jsonMapper = jsonMapper;
         this.maxComputedBars = maxComputedBars;
+        this.maxArtifactsPerUser = maxArtifactsPerUser;
     }
 
     // ------------------------------------------------------------------
@@ -124,6 +127,15 @@ public class ChartStudyService {
                         .orElse(null);
         if (existing != null) {
             return new CompileResult(true, compileResponse(existing, studyKind));
+        }
+        // 产物数量上限：缓存命中不受限，只有真要新建产物时才判定（超出 → 429 可重试）
+        if (artifactRepository.findByUserIdOrderByCreatedAtDesc(userId).size() >= maxArtifactsPerUser) {
+            throw new ChartApiException(
+                    "RATE_LIMITED",
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "chart artifact limit of " + maxArtifactsPerUser
+                            + " reached; delete unused artifacts first",
+                    true);
         }
 
         ChartPythonClient.ValidateOutcome outcome = pythonClient.validate(sourceText);

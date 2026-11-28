@@ -227,7 +227,7 @@ Python、Java、TypeScript 使用相同的枚举、引用和空值语义。价�
 
 | 方法与路径 | 结果 |
 | --- | --- |
-| `POST /api/v1/chart-studies/compile` | 校验 Python 图表源码并保存用户私有不可变产物，返回 `201`；同属主 + 同 studyKind + 同语言 + 同源码摘要命中编译缓存返回 `200` 且不创建新产物 |
+| `POST /api/v1/chart-studies/compile` | 校验 Python 图表源码并保存用户私有不可变产物，返回 `201`；同属主 + 同 studyKind + 同语言 + 同源码摘要命中编译缓存返回 `200` 且不创建新产物；该用户产物数已达上限（`tradepulse.chart-studies.max-artifacts-per-user`，默认 200）且非缓存命中 → `429 RATE_LIMITED`（`retryable:true`） |
 | `GET /api/v1/chart-studies/artifacts` | 当前用户产物列表（新增于本节），`{"items":[{artifactId, studyKind, name, sourceDigest, requiredCapabilities, overlay, warmup, params, createdAt}]}`，最新在前。`params` 为产物的参数声明数组（与 compile 响应的 `meta.params` 同源，形如 `[{key,type,default,min?,max?,step?}]`），供行情页渲染改参输入 |
 | `DELETE /api/v1/chart-studies/artifacts/{artifactId}` | 删除私有产物（AC-05）：先终止所有引用它的会话——订阅者收到 `chart.reset {action:"session", reason:"ARTIFACT_REVOKED"}`——再删产物；响应 `200 {"artifactId","revokedSessions":[...]}`。非法 UUID → `400`，未知或他人产物统一 `404`。删除后同一源码再次编译生成新产物（编译缓存行随删除失效） |
 | `POST /api/v1/chart-studies/sessions` | 一次完成全部校验与计算，成功后登记并返回 `201` 快照；幂等键重放返回 `200` 同一会话 |
