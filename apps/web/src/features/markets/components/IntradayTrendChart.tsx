@@ -5,7 +5,6 @@ import {
   HistogramSeries,
   LineSeries,
   LineStyle,
-  TickMarkType,
   type IChartApi,
   type ISeriesApi,
   type LogicalRange,
@@ -45,7 +44,7 @@ function shanghaiParts(sec: number): { hh: string; mm: string } {
   return { hh: bag.hour ?? '', mm: bag.minute ?? '' };
 }
 
-function formatTickMark(time: Time, _tickMarkType: TickMarkType): string {
+function formatTickMark(time: Time): string {
   const sec = typeof time === 'number' ? time : null;
   if (sec == null) return '';
   // 分时全日都在同一交易日：强制 HH:mm，避免库选 DayOfMonth 后全变成「08-28」

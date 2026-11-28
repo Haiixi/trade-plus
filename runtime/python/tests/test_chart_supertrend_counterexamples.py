@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 import pytest
 
@@ -339,3 +340,164 @@ def test_c_mirror_events_and_position():
     assert final["short_stop_profit"] is None
     assert final["long_count"] == 0
     assert all(s["direction"] == 1 for s in states)
+
+
+# ---------------------------------------------------------------------------
+# D: strict profit threshold (review E3)
+#
+# The Pine source writes ``long_profit > other_profit_limit`` with
+# ``long_profit = (close / long_price - 1) * 100``. In float64 that expression
+# returns 1.200000000000001 when the decimal profit is exactly 1.2%, so the
+# comment "strictly more than 1.2%" (平仓需严格超过) closed one bar early. The
+# expectations below are derived independently with Decimal, then asserted
+# through the host: only a decimal profit strictly above the limit closes.
+
+
+def _dec_profit_long(close: str, entry: str) -> Decimal:
+    return (Decimal(close) / Decimal(entry) - 1) * 100
+
+
+def _dec_profit_short(close: str, entry: str) -> Decimal:
+    return (1 - Decimal(close) / Decimal(entry)) * 100
+
+
+def _tail_with_last_close(close: float) -> list[dict[str, str]]:
+    rows = [*B_OHLCV[:-1], (*B_OHLCV[-1][:3], close, B_OHLCV[-1][4])]
+    return [_bar(i, o, h, lo, c, v) for i, (o, h, lo, c, v) in enumerate(rows)]
+
+
+# factor=0.6 is the review's replay setting: the entry at bar 125 is 100.7.
+D_PARAMS = {"factor": 0.6}
+REVIEW_CLOSES = (101.9083, 101.9084, 101.9085)
+
+
+def test_long_profit_threshold_is_strict_on_review_three_point_replay():
+    def position_series(bars) -> list[int]:
+        """long_count after bars 126, 127, 128 (batch prefixes, one call each)."""
+        return [
+            run_reference(bars[:n], params=D_PARAMS)["state"]["long_count"]
+            for n in (127, 128, 129)
+        ]
+
+    runs = {}
+    for close in REVIEW_CLOSES:
+        bars = _tail_with_last_close(close)
+        runs[close] = (position_series(bars), run_reference(bars, params=D_PARAMS))
+
+    # Entry price / bar are the review's: 10:25 at 100.7, so the last close
+    # 101.9084 is exactly +1.2%.
+    entry = run_reference(_tail_with_last_close(REVIEW_CLOSES[0])[:126], params=D_PARAMS)["state"]
+    assert entry["long_price"] == pytest.approx(100.7, **APPROX)
+    assert entry["long_count"] == 1
+
+    # Independent decimal expectation: only 101.9085 exceeds 1.2% strictly.
+    # The middle close is exactly +1.2% in decimal, while the float expression
+    # the script used to compare with overshoots it — that is the defect.
+    assert _dec_profit_long("101.9083", "100.7") < Decimal("1.2")
+    assert _dec_profit_long("101.9084", "100.7") == Decimal("1.2")
+    assert _dec_profit_long("101.9085", "100.7") > Decimal("1.2")
+    assert (101.9084 / 100.7 - 1) * 100 > 1.2
+    expected_hold = [
+        _dec_profit_long(str(c), "100.7") > Decimal("1.2") for c in REVIEW_CLOSES
+    ]
+    assert expected_hold == [False, False, True]
+
+    # Held through 126/127 in every variant; the last bar is the review's
+    # expected [1, 1, 0] and the previous implementation's wrong [1, 0, 0].
+    for close in REVIEW_CLOSES:
+        assert runs[close][0][:2] == [1, 1], close
+    assert [runs[c][0][2] for c in REVIEW_CLOSES] == [1, 1, 0]
+    # No closeLong event for the two held variants; exactly one for 101.9085.
+    for close, want_close in zip(REVIEW_CLOSES, (False, False, True)):
+        _positions, result = runs[close]
+        closed = [(e["kind"], e["anchorTime"]) for e in result["events"]
+                  if e["kind"] == "closeLong"]
+        assert closed == ([("closeLong", _iso(128))] if want_close else []), close
+
+
+def test_short_profit_threshold_is_strict_on_synthetic_state():
+    # Entry 100; (1 - close/100)*100 is exactly 1.2% at 98.8.
+    expected = {c: _dec_profit_short(c, "100") for c in ("98.8001", "98.8", "98.7999")}
+    assert expected["98.8001"] == Decimal("1.1999")
+    assert expected["98.8"] == Decimal("1.2")
+    assert expected["98.7999"] == Decimal("1.2001")
+    assert [expected[c] > Decimal("1.2") for c in ("98.8001", "98.8", "98.7999")] == [
+        False, False, True,
+    ]
+    for close, want_closed in zip((98.8001, 98.8, 98.7999), (False, False, True)):
+        state = _synthetic_state(short_count=1, short_price=100.0)
+        result = _resume_synthetic(state, close)
+        assert result["state"]["short_count"] == (0 if want_closed else 1), close
+        closed = [e["kind"] for e in result["events"] if e["kind"] == "closeShort"]
+        assert closed == (["closeShort"] if want_closed else []), close
+
+
+def test_long_profit_threshold_is_strict_on_synthetic_state():
+    # Mirror of the short case: entry 100, long profit 1.2% exactly at 101.2.
+    expected = {c: _dec_profit_long(c, "100") for c in ("101.1999", "101.2", "101.2001")}
+    assert expected["101.1999"] == Decimal("1.1999")
+    assert expected["101.2"] == Decimal("1.2")
+    assert expected["101.2001"] == Decimal("1.2001")
+    for close, want_closed in zip((101.1999, 101.2, 101.2001), (False, False, True)):
+        state = _synthetic_state(long_count=1, long_price=100.0)
+        result = _resume_synthetic(state, close)
+        assert result["state"]["long_count"] == (0 if want_closed else 1), close
+        closed = [e["kind"] for e in result["events"] if e["kind"] == "closeLong"]
+        assert closed == (["closeLong"] if want_closed else []), close
+
+
+def _synthetic_state(**overrides) -> dict:
+    """One open position, no other stop armed, and a live TD countdown flag.
+
+    ``sell_cd == 13`` (long case) / ``buy_cd == 13`` (short case) keeps
+    ``sell_e`` / ``buy_e`` true, so ``*_stop_three`` is the only stop that can
+    fire; ``long_stop_profit`` / ``short_stop_profit`` are na and the flat bar
+    has no wick, so the other three stops stay false.
+    """
+    state = {
+        "atr": 0.5,
+        "tr_seed": [],
+        "lower_band": 90.0,
+        "upper_band": 110.0,
+        "direction": -1,
+        "bull_run": 1,
+        "bear_run": 0,
+        "hl2_run": 1,
+        "signal_hist": [0, 0, 0, 0],
+        "new_high_end_hist": [False, False, False, False],
+        "new_low_end_hist": [False, False, False, False],
+        "prev_new_high": False,
+        "prev_new_low": False,
+        "setup_count": 0,
+        "buy_cd": 0,
+        "sell_cd": 0,
+        "buy_cd_active": False,
+        "sell_cd_active": False,
+        "long_count": 0,
+        "short_count": 0,
+        "long_price": None,
+        "short_price": None,
+        "long_profit": 0.0,
+        "short_profit": 0.0,
+        "long_stop_profit": None,
+        "short_stop_profit": None,
+    }
+    if overrides.get("long_count"):
+        state["sell_cd"] = 13
+    if overrides.get("short_count"):
+        state["buy_cd"] = 13
+    state.update(overrides)
+    return state
+
+
+def _resume_synthetic(state: dict, close: float) -> dict:
+    """Step one flat bar at ``close`` from ``state`` through the host."""
+    flat = [(close, close, close, close, 1.0)]
+    context = [(close, close, close, close, 1.0)] * 30
+    bars = [_bar(i, o, h, lo, c, v) for i, (o, h, lo, c, v) in enumerate(context + flat)]
+    return run_reference(
+        bars,
+        start_state=json.loads(json.dumps(state)),
+        consumed_count=30,
+        step_from=30,
+    )

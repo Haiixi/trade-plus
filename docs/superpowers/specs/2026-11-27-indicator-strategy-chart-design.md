@@ -48,6 +48,10 @@ flowchart LR
 
 **Python 边界。** 计算进程仅收到允许的 bars、参数、依赖数据与本实例状态，输出新状态、序列、图形和事件。编译/执行沿用 AST 检查、函数白名单和数值校验，在可终止的独立进程中实施运行时间、内存、序列及对象上限。worker 没有交易服务地址、订单写权限、账户凭据或任意外部取数能力。现有指标执行器有线程超时，超时返回本身不能终止正在执行的线程，盘中和多租户负载须单测进程回收。[当前指标执行器](../../../runtime/python/tradepulse_runtime/indicator_compute.py)
 
+**R3 修正：v1 指标计算的执行边界。** 图表 v1 快照/增量与自定义指标数值接口都经 `IndicatorRuntimeClient.compute` 优先走 HTTP，因此执行边界必须建立在 Runtime 服务端，而不能只在 Java 侧兜底。`/v1/indicators/compute` 与 `/v1/indicators/validate` 现在每条请求都在新的 worker 进程里执行用户代码：环境只保留白名单（`PG_DSN`、`TRADEPULSE_*` 不进入），POSIX 地址空间受限，stdin/stdout 各 32MB 上限，并发受 `INDICATOR_MAX_WORKERS` 限制，超时杀进程并回收。worker 进程内的线程超时只作进程内第二次兜底（daemon 线程不阻塞解释器退出，避免 `concurrent.futures` 的 atexit 把子进程拖住）。基础设施故障返回 `503`，让 Java 侧的子进程通道接手；用户代码错误与执行超时仍是 `400`。实测：生产 FastAPI 路由上输入 1..5 的良性 SMA 返回 3.0，计算发生在与服务不同 PID 的进程，父进程设置的三个合成探针变量与 `PG_DSN` 都不在 worker 环境里；worker 被超时杀死后进程消失、后续请求正常。见 `runtime/python/tests/test_indicator_isolation.py`。
+
+**R3 修正：阈值与断段的语义边界。** 策略里的「严格超过阈值」按十进制精确算术比较（宿主向图表脚本注入 `Decimal`），因为价格本身来自十进制串，float 的 `(close/entry-1)*100` 在数学上恰好等于 1.2% 时会给出 `1.200000000000001`，把严格比较变成提前一根平仓；存储的 `long_profit`/`short_profit` 仍是 float，只有比较是十进制。渲染侧必须逐点保留服务端 `segmentId`：相邻有效点换段时折线与填充都各自成段，不得跨段连线或连面；填充的重绘签名按逐 bar 两侧取值与 run 号计算，不能用会互相抵消的聚合量（两界 (9,13)→(10,12) 总和不变时必须重绘）。
+
 **交易边界。** 交易 runner 的订阅、策略版本与下单流程属于已有业务。图表计算由独立服务调用，不调用创建/发布策略版本来取得可执行代码，也不写交易用的 `signals` 或发 `signal_created` 通知。允许内部用纯数值维护多空计数、入场价和止盈价。若脚本条件读取 `strategy.position_size`、历史成交、滑点等券商模拟状态，导入明确阻断，直到有单独通过验证的模拟语义。超级趋势样例的四个信号可直接从布尔条件求得。[现有交易 runner](../../../runtime/python/tradepulse_runtime/strategy_runner/engine.py) · [交易订阅与执行路由](../../../runtime/python/tradepulse_runtime/execution_engine/signal_flow.py)
 
 **状态和资源。** 执行状态按属主、产物版本、依赖版本、参数、行情源、交易时段、周期及模式隔离。指标之间的引用在编译时解析为有向依赖，拒绝循环，固定依赖版本。一个会话内仅对相同输入计算一次，再将结果映射到各实例自己的图层 ID。首版以单个会话的串行修订、有限重放缓冲和空闲回收实现，扩容时可按会话路由。进程重启允许客户端重新从快照同步。缓存淘汰对已确认值只影响响应耗时。

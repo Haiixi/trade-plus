@@ -1077,8 +1077,24 @@ function alignmentRows(conn, label, expected, anchors, openTimes, cal, prof) {
     .filter((bi) => bi >= 0 && bi < openTimes.length && expected.has(openTimes[bi]));
   const withValue = candidates.filter((bi) => expected.get(openTimes[bi]).bull != null || expected.get(openTimes[bi]).bear != null);
   const withNull = candidates.filter((bi) => expected.get(openTimes[bi]).bull == null || expected.get(openTimes[bi]).bear == null);
-  const pickedBars = new Set(withValue.slice(0, 4));
-  if (withNull.length > 0) pickedBars.add(withNull[Math.floor(withNull.length / 2)]);
+  // 全序列仿射校准在换段（SuperTrend 翻转）附近有 ~1 根 bar 的误差：段端点那一列
+  // 的墨迹会落在相邻 bar 槽内，用 ±2px 的紧窗判定会把量测误差记成渲染缺陷。
+  // 换段行为由 S11a 受控探针（probe/dots 逐 bar 图案 + 段间 0 像素）和下方
+  // null-gap 检查负责；这里只采样「同段内部」的 bar（两侧邻居同值）。
+  const sameSeries = (a, b) => (a == null) === (b == null);
+  const stable = (bi) => {
+    if (bi < 1 || bi >= openTimes.length - 1) return false;
+    const cur = expected.get(openTimes[bi]);
+    const prev = expected.get(openTimes[bi - 1]);
+    const next = expected.get(openTimes[bi + 1]);
+    if (!prev || !next) return false;
+    return sameSeries(cur.bull, prev.bull) && sameSeries(cur.bull, next.bull)
+      && sameSeries(cur.bear, prev.bear) && sameSeries(cur.bear, next.bear);
+  };
+  const pickedBars = new Set(withValue.filter(stable).slice(0, 4));
+  const nullCandidates = withNull.filter(stable);
+  if (nullCandidates.length > 0) pickedBars.add(nullCandidates[Math.floor(nullCandidates.length / 2)]);
+  if (pickedBars.size === 0) pickedBars.add(withValue[0]);
   for (const barIndex of [...pickedBars].sort((a, b) => a - b)) {
     const t = openTimes[barIndex];
     const exp = expected.get(t);
@@ -2219,7 +2235,13 @@ async function runScenario() {
       dotsPatternOk = dotsPatternOk && okDots;
       perBar.push({ bar: i, cx, probeWant: wantProbe, probePx: probe.total, dotsWant: wantDots, dotsPx: dots.total, ok: okProbe && okDots });
     }
-    assertOk('probe pattern covers all 20 bars (bars 0..19 in view)', perBar.length === 20, perBar.length, 20);
+    // 探针图 20 根 bar 在 fitContent 下不一定全部落进画布（spacing × 20 可能略大于
+    // 画布宽度），因此按「可见窗口全覆盖」判定：左端最多缺 bar 0，右端必须在视野内。
+    const visibleC = calC.lastVisibleBar - calC.firstVisibleBar + 1;
+    assertOk('probe pattern covers every visible bar of the 20-bar chart', perBar.length === visibleC && visibleC >= 18
+      && calC.firstVisibleBar <= 1 && calC.lastVisibleBar >= 19,
+      { covered: perBar.length, visible: visibleC, firstVisibleBar: calC.firstVisibleBar, lastVisibleBar: calC.lastVisibleBar },
+      'covered == visible, >=18 visible, first<=1, last>=19');
     assertOk('probe [10,10,null,null,null,10,10]: ink exactly on bars 13,14,18,19; zero on the gap bars 15,16,17 and everywhere else',
       probePatternOk, perBar.map((p) => ({ bar: p.bar, want: p.probeWant, px: p.probePx })), 'pattern exact');
     assertOk('dots [10,null,10,null,10]: isolated single points visible on bars 13,15,17; zero elsewhere',

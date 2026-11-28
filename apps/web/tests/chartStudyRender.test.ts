@@ -238,6 +238,135 @@ test('fillRuns: maximal runs of consecutive common bars, ends on null and on seg
   // 单点 run（00:25）不成面，不返回
 });
 
+test('buildChartStudiesView: series view carries per-point segmentIds', () => {
+  // 评审 E4：相邻有效点换段必须断线。段号必须在视图里保留下来，
+  // 只留 values 表会让 [10,10,10,12,12,12,12] 画成一条斜线。
+  const state = {
+    sessionId: 'cs3',
+    epoch: 'e1',
+    revision: 1,
+    streamable: true,
+    asOf: null,
+    dataAsOf: null,
+    status: 'live' as const,
+    candles: [],
+    studies: {
+      trend: {
+        instanceId: 's0',
+        paneId: 'main',
+        sourceRef: { kind: 'artifact' as const, artifactId: 'art3' },
+        sourceDigest: null,
+        studyStatus: 'ready' as const,
+        params: {},
+        series: {
+          probe: {
+            decl: {
+              id: 'probe',
+              kind: 'line' as const,
+              visible: true,
+              gapPolicy: 'segments',
+              style: { color: '#123456', width: 1 },
+            },
+            points: [
+              pt('2026-01-01T00:00:00Z', '10', 'A'),
+              pt('2026-01-01T00:05:00Z', '10', 'A'),
+              pt('2026-01-01T00:10:00Z', '10', 'A'),
+              pt('2026-01-01T00:15:00Z', '12', 'B'),
+              pt('2026-01-01T00:20:00Z', '12', 'B'),
+              pt('2026-01-01T00:25:00Z', '12', 'B'),
+              pt('2026-01-01T00:30:00Z', '12', 'B'),
+            ],
+          },
+        },
+        fills: [],
+        events: [],
+      },
+    },
+  };
+  const view = buildChartStudiesView(state, {});
+  assert.ok(view);
+  const sv = view.series[0];
+  const step = 5 * 60;
+  const t0 = Math.floor(new Date('2026-01-01T00:00:00Z').getTime() / 1000);
+  assert.deepEqual(
+    [0, 1, 2, 3, 4, 5, 6].map((i) => sv.segments.get(t0 + i * step)),
+    ['A', 'A', 'A', 'B', 'B', 'B', 'B'],
+  );
+  // 段号随视图逐点携带，不是序列级的一个值
+  assert.notEqual(sv.segments.get(t0), sv.segments.get(t0 + 3 * step));
+});
+
+test('buildChartStudiesView: fill bars are split into runs with segment keys', () => {
+  // 两侧同段才成面；换段处必须是不同 run（图元按 run 断开，不跨段连面）
+  const state = {
+    sessionId: 'cs4',
+    epoch: 'e1',
+    revision: 1,
+    streamable: true,
+    asOf: null,
+    dataAsOf: null,
+    status: 'live' as const,
+    candles: [],
+    studies: {
+      trend: {
+        instanceId: 's0',
+        paneId: 'main',
+        sourceRef: { kind: 'artifact' as const, artifactId: 'art4' },
+        sourceDigest: null,
+        studyStatus: 'ready' as const,
+        params: {},
+        series: {
+          a: {
+            decl: {
+              id: 'a',
+              kind: 'line' as const,
+              visible: true,
+              gapPolicy: 'segments',
+              style: { color: '#E84A54', width: 2 },
+            },
+            points: [
+              pt('2026-01-01T00:00:00Z', '10', 's1'),
+              pt('2026-01-01T00:05:00Z', '10', 's1'),
+              pt('2026-01-01T00:10:00Z', '12', 's2'),
+              pt('2026-01-01T00:15:00Z', '12', 's2'),
+            ],
+          },
+          b: {
+            decl: { id: 'b', kind: 'line' as const, visible: false, gapPolicy: 'segments' },
+            points: [
+              pt('2026-01-01T00:00:00Z', '20', 'w1'),
+              pt('2026-01-01T00:05:00Z', '20', 'w1'),
+              pt('2026-01-01T00:10:00Z', '22', 'w1'),
+              pt('2026-01-01T00:15:00Z', '22', 'w1'),
+            ],
+          },
+        },
+        fills: [
+          {
+            id: 'f1',
+            a: 'a',
+            b: 'b',
+            gapPolicy: 'intersection',
+            style: { color: '#E84A54', opacity: 0.1 },
+          },
+        ],
+        events: [],
+      },
+    },
+  };
+  const view = buildChartStudiesView(state, {});
+  assert.ok(view);
+  const fill = view.fills[0];
+  assert.equal(fill.bars.size, 4);
+  const step = 5 * 60;
+  const t0 = Math.floor(new Date('2026-01-01T00:00:00Z').getTime() / 1000);
+  const keys = [0, 1, 2, 3].map((i) => fill.segments.get(t0 + i * step));
+  assert.deepEqual(keys.slice(0, 2), ['r0', 'r0']);
+  assert.deepEqual(keys.slice(2), ['r1', 'r1']);
+  // 两界同向内收（10/20 → 12/22）后仍是两个独立 run
+  assert.notEqual(keys[1], keys[2]);
+});
+
 test('fillRuns: a missing point on either side ends the run', () => {
   const a = [pt('2026-11-27T00:00:00Z', '10'), pt('2026-11-27T00:05:00Z', '11')];
   const b = [

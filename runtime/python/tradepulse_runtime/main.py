@@ -6,8 +6,9 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from tradepulse_runtime.indicator_compute import IndicatorError
-from tradepulse_runtime.indicator_compute import compute_series
-from tradepulse_runtime.indicator_compute import validate_source
+from tradepulse_runtime.indicator_compute import IndicatorRuntimeUnavailable
+from tradepulse_runtime.indicator_compute import compute_series_isolated
+from tradepulse_runtime.indicator_compute import validate_source_isolated
 from tradepulse_runtime.transpile.aiscript import TranspileError
 from tradepulse_runtime.transpile.service import transpile
 
@@ -89,7 +90,8 @@ class IndicatorValidateResponse(BaseModel):
 @app.post("/v1/indicators/validate", response_model=IndicatorValidateResponse,
           response_model_exclude_none=True, dependencies=[Depends(require_runtime_token)])
 def indicator_validate_endpoint(body: IndicatorValidateRequest) -> IndicatorValidateResponse:
-    result = validate_source(body.sourceText)
+    # 用户代码只在可终止的 worker 进程里试跑，不在本服务进程执行（评审 E2）
+    result = validate_source_isolated(body.sourceText)
     meta = IndicatorMeta(**result["meta"]) if result.get("meta") else None
     return IndicatorValidateResponse(status=result["status"], error=result.get("error"), meta=meta)
 
@@ -136,7 +138,9 @@ class IndicatorComputeResponse(BaseModel):
 def indicator_compute_endpoint(body: IndicatorComputeRequest) -> IndicatorComputeResponse:
     bars = [b.model_dump() for b in body.bars]
     try:
-        points = compute_series(
+        # 计算在独立、可终止的 worker 进程里执行：超时即杀进程并回收，
+        # 不占用服务进程线程，也读不到服务进程的环境变量（评审 E2）。
+        points = compute_series_isolated(
             body.sourceText,
             bars,
             body.params,
@@ -144,6 +148,9 @@ def indicator_compute_endpoint(body: IndicatorComputeRequest) -> IndicatorComput
             set(body.seriesKeys),
             timeout=min(body.timeout or 5.0, 10.0),
         )
+    except IndicatorRuntimeUnavailable as ex:
+        # 基础设施故障：非 4xx，让 Java 侧的子进程兜底通道接手
+        raise HTTPException(status_code=503, detail=str(ex)) from ex
     except IndicatorError as ex:
         raise HTTPException(status_code=400, detail=str(ex)) from ex
     return IndicatorComputeResponse(points=points)

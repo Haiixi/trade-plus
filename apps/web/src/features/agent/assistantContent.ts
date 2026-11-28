@@ -24,7 +24,7 @@ export function splitAssistantContent(raw: string): AssistantParts {
     return { answer: '', process: null, processLabel: '过程' };
   }
 
-  let processParts: string[] = [];
+  const processParts: string[] = [];
   let text = raw;
 
   const marker = text.match(PROCESS_MARKER);

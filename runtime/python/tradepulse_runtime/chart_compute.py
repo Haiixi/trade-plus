@@ -58,6 +58,7 @@ import subprocess
 import sys
 import threading
 from datetime import datetime, timedelta
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -517,6 +518,10 @@ def _restricted_namespace() -> dict[str, Any]:
         "__name__": "chart_study",
         "__builtins__": allowed,
         "math": math,
+        # 十进制精确算术：价格与阈值来自十进制串，float 的二进制残差会让
+        # ``p > t`` 在数学上恰好相等时误判（评审 E3）。脚本用
+        # ``Decimal(str(x))`` 还原原始十进制值后比较，不引入容差。
+        "Decimal": Decimal,
     }
 
 
@@ -1008,11 +1013,13 @@ def worker_environment(base_env: dict[str, str] | None = None, python_path: str 
     return env
 
 
-def _apply_worker_rlimits() -> None:
+def apply_worker_rlimits() -> None:
     """Cap the worker's address space on POSIX.
 
     Windows has no ``resource`` module; there the cap is skipped silently and
-    container/job-object limits are the backstop.
+    container/job-object limits are the backstop. Shared with the indicator
+    worker (``tradepulse_runtime.indicator_compute``) so both chart channels
+    enforce the same memory ceiling.
     """
     try:
         import resource
@@ -1106,7 +1113,7 @@ def _read_stdin_capped() -> bytes:
 
 
 def _cli() -> int:
-    _apply_worker_rlimits()
+    apply_worker_rlimits()
     raw = _read_stdin_capped()
     if len(raw) > MAX_IO_BYTES:
         print(

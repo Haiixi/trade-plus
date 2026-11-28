@@ -1,0 +1,115 @@
+# 行情主图指标与信号策略 · 交付与验收记录
+
+本记录是 [接手实施计划](2026-11-28-indicator-strategy-chart.md) 的逐项状态表：每项写代码版本、输入、命令、预期、实测、证据位置与未达条件。分支 `features/261127_indicator-strategy-optimization`；接续基线 `714ae62`，本记录的改动在其之后（评审送审 HEAD `85dbcab`）。
+
+## 0. 环境
+
+| 项 | 实测 |
+| --- | --- |
+| 机器 | Windows，Intel/AMD 笔记本，Chrome 已装（`C:\Program Files\Google\Chrome\Application\chrome.exe`） |
+| JDK | Microsoft OpenJDK 25.0.5.1（`E:\Work\trade-pulse-toolchain\jdk`） |
+| Maven | 3.9.16 + 预置 `m2repo`（`E:\Work\trade-pulse-toolchain`） |
+| Python | 3.12.14（项目 pyvenv，含 pytest/fastapi/psycopg/cryptography） |
+| Node | v24.21.0（DSH 运行时） |
+| PostgreSQL | 17.12 本机 127.0.0.1:5432（`tradepulse_test` / `tradepulse_e2e` 独立库） |
+| 端口 | 后端 8080、Python Runtime 8091、端到端 5173/5174（驱动自起 Vite） |
+
+环境注意事项（本机特有，记录以免误判为产品缺陷）：
+
+- PowerShell 执行策略为 Restricted，工具链 `env.ps1` 不能直接 dot-source；改用等价的显式环境变量。
+- 沙箱化的子进程只能在**工作区**内删除自己创建的临时文件；`esbuild` 在 `%TEMP%` 下的临时文件删除会被拒绝，`vite build` 因此失败。把 `TEMP`/`TMP` 指到工作区目录（`default-workspace\_tmp`）后构建通过。这不是仓库配置问题。
+- venv 的 `python.exe` 是转接启动器，子进程的 `os.getppid()` 是启动器而不是直接父进程；隔离判据用 PID 不同，不用 ppid。
+
+## 1. 第 2 轮审查缺陷修复（先做）
+
+| 编号 | 结论 | 修复位置 | 验证 |
+| --- | --- | --- | --- |
+| E2 / AC-02 计算隔离 | **FIXED** | `runtime/python/tradepulse_runtime/indicator_compute.py`（新增 `compute_series_isolated`/`validate_source_isolated`/`_run_isolated`，线程超时改为 daemon 线程）、`runtime/python/tradepulse_runtime/main.py`（两条 `/v1/indicators/*` 路由改走隔离通道，基础设施故障 503）、`chart_compute.py`（`apply_worker_rlimits` 共用） | 生产 FastAPI 路由良性 SMA 返回 3.0；worker 与服务不同 PID；`PG_DSN` 与 3 个合成 `TRADEPULSE_*` 探针不在 worker 环境；1s 超时后 worker 进程消失、后续请求正常；`tests/test_indicator_isolation.py` 5 项 |
+| E3 / AC-01 严格利润 | **FIXED** | `runtime/python/tradepulse_runtime/chart_scripts/supertrend_special_patterns.py`（`long/short_profit_exceeds` 用十进制精确比较；存储值仍是 float）、`chart_compute.py`（脚本命名空间注入 `Decimal`） | 129 根 factor=0.6 三点回放：末根 101.9083/101.9084/101.9085 → 持仓 `[1,1,0]`（旧实现 `[1,0,0]`）；空/多两侧合成状态 98.8001/98.8/98.7999、101.1999/101.2/101.2001 各三点；`test_chart_supertrend_counterexamples.py` 3 项 |
+| E4a / AC-01 相邻有效点换段 | **FIXED** | `apps/web/src/features/markets/chartStudyRender.ts`（视图新增逐点 `segments`）、`components/CandleChart.tsx`（折线图元按段号断线）、`chartStudySignature.ts`（段号进签名） | 受控探针 `[10,10,null,null,null,10,10]` 只在 bar 13,14,18,19 有墨、bar 15–17 与段间区间 0 像素；`[10,null,10,null,10]` 孤立点画在 13,15,17；换段样本 A,A,A,B,B,B,B 两段独立 |
+| E4b / AC-01 填充缓存 | **FIXED** | `components/CandleChart.tsx`（填充签名逐 bar 计 `a`、`b`、run 号，不再用 `a+b`）、`chartStudySignature.ts`（IEEE-754 字节哈希） | 两界 (9,13)→(10,12) 总和不变时签名变化并重绘；单侧重绘、颜色/显隐/run 变化都变；同内容同色签名稳定 |
+
+E4a/E4b 的真实组件证据见 `docs/handoff/indicator-strategy-chart/evidence/repair-2026-11-28/e4-acceptance/`（`evidence.json` 的 `S11a-gap-probe`、`S3`、`S4`、`S5` 步骤；截图 01–15）。
+
+端到端驱动本轮的测量口径修正（不改变产品断言）：换段附近 ±2px 紧窗会把全序列仿射校准的 ~1 根 bar 误差记成渲染缺陷，改为只采样同段内部的 bar（换段由受控探针负责）；20 根探针图在 fitContent 下可能只显示 19 根（spacing×20 > 画布宽度），覆盖判定改为「可见窗口全覆盖 + 左端最多缺 1 根」。
+
+## 2. 12 项验收状态
+
+状态口径：**PASS** = 计划退出条件全部有实测证据；**PARTIAL** = 关键实现与部分证据已就位；**TODO** = 未开始。
+
+| 验收 | 状态 | 已实测 | 证据 | 未达条件 |
+| --- | --- | --- | --- | --- |
+| AC-01 恢复正确性与隔离 | PARTIAL | 分段/断线/填充/标记/缩放平移、收盘增量 420+26、重复导入幂等、快照与重连、严格利润三点、10 根预热、129 根多空镜像、同版本 checkpoint | `e4-acceptance/evidence.json`（167 断言 0 失败）、`test_chart_supertrend_*` 34 项、`test_chart_compute.py` | OFF/PAPER/模拟 LIVE 三模式隔离库的整链零写入探针（含 Java 侧正向对照）尚未在新环境复跑 |
+| AC-02 计算隔离 | PASS（本机） | 见 §1 E2 | `test_indicator_isolation.py`、生产 uvicorn 探针、Java `ChartComputeWorkerIsolationProbeTest` | 远端部署形态若改成独立计算服务，需在远端复验同等隔离 |
+| AC-03 绘图预算 | PASS（有偏差） | 420 根、DPR 1/2、0–1,500 个同屏对象：交互帧时间 p95 6.0 ms（≥150 FPS 余量），末根更新 p95 4.7–12.0 ms；2,000 根末根更新 p95 2.6–3.0 ms（≤16 ms） | `evidence/repair-2026-11-28/bench/`（三份 `bench-evidence.json` + `README.md`）、`renderBudget.test.ts` | 预渲染标签未实现（实测 1,500 标记仍 6 ms，未触瓶颈）；矩形/价格标签/线段对象尚未落地 |
+| AC-04 转译语义 | PASS | 上穿/下穿/价格过滤/三元分支四种探针逐根输出与独立期望一致；未知标识符、未知函数、非法字符、越界构造四类拒绝都带 `line L, column C`；语料仍 12/16 | `test_indicator_transpile_probes.py`（7 项）、`test_indicator_transpile_corpus.py` | 语料 4 个已知缺口（supertrend / heikin_ashi `:=` / swing_points / request.security）留给 AC-06 |
+| AC-05 兼容/自动导入/私有产物 | TODO | 既有 CRUD 与 v1 通道存在 | — | compile/session/snapshot/history/release 与限额需逐项实测 |
+| AC-06 完整超级趋势导入 | TODO | 完整原稿依赖的类型/var/历史/na/nz/ATR 仍未覆盖 | — | 转译器能力与其逐根对照 |
+| AC-07 历史与恢复 | PARTIAL | 快照、afterRevision 补发、重连、墓碑（删除会话）、warmup 状态补发 | `S5`、`S6`、`S11b` 步骤 | 分页跨左边界、乱序/缺号、同终点结构比较 |
+| AC-08 SMC 默认视图 | TODO | — | — | BOS/CHoCH/订单块/强弱高低/EQH-EQL |
+| AC-09 SMC 多周期与选项 | TODO | — | — | FVG/日周月高低/着色/溢价折价与 16 类事件 |
+| AC-10 盘中修订 | TODO | `preview` 协议已定义 | — | 有序未收盘录制与 varip 语义 |
+| AC-11 负载与回退 | TODO | — | — | 首屏/收盘至绘制 p95、背压、回退演练 |
+| AC-12 证据与授权 | TODO | 两份原稿的授权范围已记录在案 | — | 原稿×选项×市场×模式证据表 |
+
+## 3. AC-03 / AC-04 的实现与验收要点
+
+**AC-03 渲染预算。** 新增 `apps/web/src/features/markets/renderBudget.ts`（同屏对象计数、L0/L1/L2 分档、交互降级策略）与
+`apps/web/bench/chartBench.tsx` + `apps/web/tests/browser/chart-bench.mjs`（真实组件基准页与 CDP 驱动）。
+`CandleChart` 现在的行为：
+
+- 统计口径 = 事件标记 + 折线段数 + 填充块数；
+- L0（≤200）不降级；L1（201–900）在交互中（滚轮/拖拽，落定 140 ms）隐藏标记与填充，结束时恢复；
+- L2（≥901）常态隐藏标记与填充、只保留折线骨架，并显示提示条（可关闭整层、可恢复）；
+- 顺带修掉的真实性能问题：末根更新曾走整段 `setData` + 每次 `new Date` 排序/转换；
+  改为「前缀一致时只 `update` 末根」+ 有序快路径 + 时间戳缓存后，2,000 根末根更新
+  p95 从 20.7–23.8 ms 降到 2.6–3.0 ms。
+
+**AC-04 转译语义。** `indicator_transpile.py` 的诊断现在带源行列（`TranspileError(message, line, column)`，
+token 级位置；未知标识符/未知函数按 token 定位，无法定位时退回行号）。新增探针测试
+证明四个源版本（上穿、下穿、加价格过滤、三元分支）在同一批 bar 上逐根不同，且与测试内
+独立计算的 SMA 交叉期望一致；四类未知表达式被拒绝并给出精确行列。
+
+
+## 4. 复跑命令
+
+```text
+# Python（项目 pyvenv；先起 PG）
+cd runtime/python
+python -m pytest -q tests/test_chart_compute.py tests/test_chart_supertrend_reference.py \
+  tests/test_chart_supertrend_counterexamples.py tests/test_chart_studies_no_trade_side_effects.py \
+  tests/test_indicator_compute.py tests/test_indicator_endpoints.py tests/test_indicator_isolation.py \
+  tests/test_indicator_transpile.py tests/test_indicator_transpile_probes.py \
+  tests/test_indicator_transpile_corpus.py tests/test_transpile.py
+
+# Java（JDK 25 + Maven；隔离 PG 的 tradepulse_test）
+mvn -s <toolchain>/settings.xml -B -pl tradepulse-bootstrap \
+  -Dspring.datasource.url=jdbc:postgresql://127.0.0.1:5432/tradepulse_test \
+  -Dspring.datasource.username=tradepulse -Dspring.datasource.password=tradepulse test
+
+# Web 单测 / 构建 / 静态检查（TEMP 指向工作区）
+node --experimental-strip-types --test apps/web/tests/chartStudyRender.test.ts \
+  apps/web/tests/chartStudyState.test.ts apps/web/tests/wsSubscriptionTracker.test.ts \
+  apps/web/tests/trendMacd.test.ts apps/web/tests/crosshairSync.test.ts \
+  apps/web/tests/chartStudySignature.test.ts apps/web/tests/chartIncrementFold.test.ts
+cd apps/web && node node_modules/typescript/bin/tsc -b && node node_modules/vite/bin/vite.js build
+cd apps/web && node node_modules/eslint/bin/eslint.js .
+
+# 真实浏览器端到端（后端 8080 + Python Runtime 8091 + 空 tradepulse_e2e 库）
+node apps/web/tests/browser/chart-studies.e2e.mjs \
+  --out docs/handoff/indicator-strategy-chart/evidence/repair-2026-11-28/e4-acceptance \
+  --base http://127.0.0.1:5173 --api http://127.0.0.1:8080
+
+# AC-03 渲染预算基准（真实组件 + 真实 Chrome）
+node apps/web/tests/browser/chart-bench.mjs --out <dir> --dpr 1 \
+  --counts 0,58,176,275,200,201,900,901,1500 --bars 420
+node apps/web/tests/browser/chart-bench.mjs --out <dir> --dpr 2 --force-scale 2 \
+  --counts 0,58,176,275,200,201,900,901,1500 --bars 420
+node apps/web/tests/browser/chart-bench.mjs --out <dir> --dpr 1 --counts 0,900,1500 --bars 2000
+```
+
+## 5. 外部缺口
+
+- TradingView 有权导出与截点标注：仍缺，AC-06/AC-12 的曲线对照只能等输入到位后补。
+- 合格盘中实录：仍缺，AC-10 的「有序未收盘数据」场景不能只靠合成样本。
+- 两份原稿的分发授权：SMC 为 CC BY-NC-SA 4.0；超级趋势分发权未核实，AC-12 只记录不预置。

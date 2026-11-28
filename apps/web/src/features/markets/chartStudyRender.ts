@@ -201,6 +201,8 @@ export type ChartStudySeriesView = {
   data: ChartLineDataPoint[];
   /** timeSec → 有限值（空白点不含）。图元按蜡烛 bar 时间查此表绘制，空白即断线。 */
   values: Map<number, number>;
+  /** timeSec → 逐点段号；换段即断线（评审 E4）。 */
+  segments: Map<number, string>;
 };
 
 export type ChartStudyFillView = {
@@ -211,6 +213,11 @@ export type ChartStudyFillView = {
   display: boolean;
   /** timeSec → 两侧取值；仅落在 fillRuns 区段内的 bar。 */
   bars: Map<number, { a: number; b: number }>;
+  /**
+   * timeSec → 区段号（`r<runIndex>`）：同一填充的相邻 run 之间不得连线。
+   * run 由两侧缺值与 segmentId 变化切分（见 fillRuns）。
+   */
+  segments: Map<number, string>;
 };
 
 export type ChartStudiesView = {
@@ -220,6 +227,20 @@ export type ChartStudiesView = {
   /** anchorTime 秒 → 该 bar 上的事件（按 order, id）。 */
   eventsByTime: Map<number, ChartStudyEvent[]>;
 };
+
+/**
+ * 点列表 → timeSec → segmentId。
+ * 服务端逐点给出段号（v1 适配与 v2 worker 都填），渲染端必须保留：
+ * 相邻有效点换段时必须断线，不能跨段连线（评审 E4）。
+ * 缺点或未给出段号 → ''（视为与相邻点同段，保持库内既有行为）。
+ */
+export function pointSegments(points: ChartStudyPoint[]): Map<number, string> {
+  const segments = new Map<number, string>();
+  for (const p of points) {
+    segments.set(toSec(p.t), p.segmentId ?? '');
+  }
+  return segments;
+}
 
 /**
  * 会话状态 + 显隐开关 → CandleChart 视图模型。
@@ -261,6 +282,7 @@ export function buildChartStudiesView(
         display: toggles[seriesDisplayKey(inst.instanceId, sState.decl.id)] ?? true,
         data: toLineData(sState.points),
         values: seriesValues,
+        segments: pointSegments(sState.points),
       });
     }
 
@@ -270,16 +292,19 @@ export function buildChartStudiesView(
       const aVals = valuesBySeries.get(fill.a) ?? new Map<number, number>();
       const bVals = valuesBySeries.get(fill.b) ?? new Map<number, number>();
       const bars = new Map<number, { a: number; b: number }>();
+      const segments = new Map<number, string>();
       if ((toggles[fillDisplayKey(inst.instanceId, fillId)] ?? true) === true) {
-        for (const run of runs) {
+        runs.forEach((run, runIndex) => {
+          const runKey = `r${runIndex}`;
           for (const t of run.times) {
             const ta = toSec(t);
             const va = aVals.get(ta);
             const vb = bVals.get(ta);
             if (va == null || vb == null) continue;
             bars.set(ta, { a: va, b: vb });
+            segments.set(ta, runKey);
           }
-        }
+        });
       }
       fills.push({
         instanceId: inst.instanceId,
@@ -288,6 +313,7 @@ export function buildChartStudiesView(
         opacity: fill.style?.opacity ?? 0.1,
         display: toggles[fillDisplayKey(inst.instanceId, fillId)] ?? true,
         bars,
+        segments,
       });
     }
 

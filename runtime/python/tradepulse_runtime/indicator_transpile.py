@@ -26,8 +26,22 @@ MAX_PLOTS = 6
 
 
 class TranspileError(Exception):
-    def __init__(self, message: str, line: int | None = None):
-        super().__init__(f"line {line}: {message}" if line else message)
+    """转译诊断：尽量带源行与列（列号 1 起，按字符计）。
+
+    列号只在能确定出错 token 时给出；无法定位时退回 "line L: ..."，不要编造列号。
+    """
+
+    def __init__(self, message: str, line: int | None = None, column: int | None = None):
+        if line and column:
+            text = f"line {line}, column {column}: {message}"
+        elif line:
+            text = f"line {line}: {message}"
+        else:
+            text = message
+        super().__init__(text)
+        self.message = message
+        self.line = line
+        self.column = column
 
 
 # ---------------------------------------------------------------------------
@@ -61,28 +75,36 @@ def _strip_comment_scan(line: str) -> str:
     return line
 
 
-def _tokenize_line(line: str, lineno: int) -> list[tuple[str, str]]:
+def _tokenize_line(line: str, lineno: int) -> tuple[list[tuple[str, str]], list[tuple[int, int]]]:
+    """切词；同时返回每个 token 的 (物理行, 列) —— 诊断要能指到源位置。"""
     tokens: list[tuple[str, str]] = []
+    positions: list[tuple[int, int]] = []
     pos = 0
     while pos < len(line):
         m = _TOKEN_RE.match(line, pos)
         if not m:
-            raise TranspileError(f"unexpected character {line[pos]!r}", lineno)
+            raise TranspileError(f"unexpected character {line[pos]!r}", lineno, pos + 1)
+        start = m.start()
         pos = m.end()
         kind = m.lastgroup
         if kind == "ws":
             continue
         tokens.append((kind, m.group()))
-    return tokens
+        positions.append((lineno, start + 1))
+    return tokens, positions
 
 
-def _statements(source: str) -> list[tuple[int, list[tuple[str, str]]]]:
-    """按逻辑行聚合（括号未闭合或尾随运算符则续行）。"""
+def _statements(source: str) -> list[tuple[int, list[tuple[str, str]], list[tuple[int, int]]]]:
+    """按逻辑行聚合（括号未闭合或尾随运算符则续行）。
+
+    每个语句返回 (起始行, tokens, 逐 token 的 (物理行, 列))，列信息用于诊断。
+    """
     raw = source.splitlines()
     if len(raw) > 20_000:
         raise TranspileError("too many lines (max 20000)")
-    stmts: list[tuple[int, list[tuple[str, str]]]] = []
+    stmts: list[tuple[int, list[tuple[str, str]], list[tuple[int, int]]]] = []
     buf: list[tuple[str, str]] = []
+    buf_pos: list[tuple[int, int]] = []
     buf_line = 1
     depth = 0
     total_tokens = 0
@@ -91,7 +113,7 @@ def _statements(source: str) -> list[tuple[int, list[tuple[str, str]]]]:
         line = _strip_comment_scan(raw_line).rstrip()
         if not line.strip():
             continue
-        tokens = _tokenize_line(line, idx)
+        tokens, positions = _tokenize_line(line, idx)
         indented = line[:1] in (" ", "\t")
         if not buf:
             buf_line = idx
@@ -99,20 +121,27 @@ def _statements(source: str) -> list[tuple[int, list[tuple[str, str]]]]:
                 first = tokens[0][1] if tokens else ""
                 if last_first_token == "type":
                     raise TranspileError(
-                        "type (UDT) 自定义类型不在 v1 子集（此类脚本建议等 Phase B LLM 通道）", idx
+                        "type (UDT) 自定义类型不在 v1 子集（此类脚本建议等 Phase B LLM 通道）",
+                        idx,
+                        positions[0][1] if positions else None,
                     )
                 if first in {"if", "for", "while", "switch", "else"}:
                     raise TranspileError(
-                        f"statement blocks ({first}) are outside the v1 subset", idx
+                        f"statement blocks ({first}) are outside the v1 subset",
+                        idx,
+                        positions[0][1] if positions else None,
                     )
                 raise TranspileError(
-                    "unexpected indented line (blocks are outside the v1 subset)", idx
+                    "unexpected indented line (blocks are outside the v1 subset)",
+                    idx,
+                    positions[0][1] if positions else None,
                 )
         # buf 非空时的缩进行是合法续行（Pine 约定），直接并入（深度增量维护，避免 O(n²)）
         total_tokens += len(tokens)
         if total_tokens > 100_000:
-            raise TranspileError("source too large to transpile (token limit)")
+            raise TranspileError("source too large to transpile (token limit)", idx)
         buf.extend(tokens)
+        buf_pos.extend(positions)
         for kind_i, val_i in tokens:
             if kind_i != "op":
                 continue
@@ -124,13 +153,14 @@ def _statements(source: str) -> list[tuple[int, list[tuple[str, str]]]]:
             continue
         if buf and buf[-1][0] == "op" and buf[-1][1] in _CONTINUATION_OPS:
             continue
-        stmts.append((buf_line, buf))
+        stmts.append((buf_line, buf, buf_pos))
         last_first_token = buf[0][1] if buf and buf[0][0] == "id" else ""
         buf = []
+        buf_pos = []
     if buf:
         if depth > 0 or (buf[-1][0] == "op" and buf[-1][1] in _CONTINUATION_OPS):
-            raise TranspileError("unterminated statement", buf_line)
-        stmts.append((buf_line, buf))
+            raise TranspileError("unterminated statement", buf_line, buf_pos[0][1] if buf_pos else None)
+        stmts.append((buf_line, buf, buf_pos))
     return stmts
 
 
@@ -155,10 +185,24 @@ def _net_depth(tokens: list[tuple[str, str]]) -> int:
 # args: list[ast]
 
 class _Parser:
-    def __init__(self, tokens: list[tuple[str, str]], line: int):
+    def __init__(
+        self,
+        tokens: list[tuple[str, str]],
+        line: int,
+        positions: list[tuple[int, int]] | None = None,
+    ):
         self.tokens = tokens
         self.pos = 0
         self.line = line
+        self.positions = positions or []
+
+    def err(self, message: str, index: int | None = None) -> TranspileError:
+        """把当前（或指定）token 的源行列带进诊断。"""
+        idx = self.pos if index is None else index
+        if 0 <= idx < len(self.positions):
+            tok_line, tok_col = self.positions[idx]
+            return TranspileError(message, tok_line or self.line, tok_col)
+        return TranspileError(message, self.line)
 
     def peek(self) -> tuple[str, str] | None:
         return self.tokens[self.pos] if self.pos < len(self.tokens) else None
@@ -166,14 +210,14 @@ class _Parser:
     def next(self) -> tuple[str, str]:
         tok = self.peek()
         if tok is None:
-            raise TranspileError("unexpected end of statement", self.line)
+            raise self.err("unexpected end of statement", len(self.tokens) - 1)
         self.pos += 1
         return tok
 
     def expect_op(self, op: str) -> None:
         kind, val = self.next()
         if kind != "op" or val != op:
-            raise TranspileError(f"expected {op!r}, got {val!r}", self.line)
+            raise self.err(f"expected {op!r}, got {val!r}", self.pos - 1)
 
     def at_end(self) -> bool:
         return self.pos >= len(self.tokens)
@@ -285,13 +329,13 @@ class _Parser:
         if kind == "op" and val == "[":
             # 仅表达式开头的 [ 是列表字面量；postfix 里的 [ 是历史索引
             if self._match_op("]"):
-                raise TranspileError("empty list literal is outside the v1 subset", self.line)
+                raise self.err("empty list literal is outside the v1 subset", self.pos - 1)
             items = [self.ternary()]
             while self._match_op(","):
                 items.append(self.ternary())
             self.expect_op("]")
             return ("list", items)
-        raise TranspileError(f"unexpected token {val!r} in expression", self.line)
+        raise self.err(f"unexpected token {val!r} in expression", self.pos - 1)
 
     def call_args(self):
         args: list[Any] = []
@@ -819,6 +863,25 @@ class _CodeGen:
         self.title: str | None = None
         self.known_vars: set[str] = set()
         self.plot_count = 0
+        # 当前语句的源位置：诊断（未知标识符/未知函数等）要能指到行列。
+        self.line: int | None = None
+        self.tokens: list[tuple[str, str]] = []
+        self.positions: list[tuple[int, int]] = []
+
+    # ------------------------------------------------------------------
+    def fail(self, message: str, needle: str | None = None) -> TranspileError:
+        """构造带源行列的诊断：能在本语句里找到该 token 时用它的列。"""
+        if self.line is None:
+            return TranspileError(message)
+        if needle:
+            for idx, (_kind, val) in enumerate(self.tokens):
+                if val == needle and idx < len(self.positions):
+                    tok_line, tok_col = self.positions[idx]
+                    return TranspileError(message, tok_line or self.line, tok_col)
+        if self.positions:
+            tok_line, tok_col = self.positions[0]
+            return TranspileError(message, tok_line or self.line, tok_col)
+        return TranspileError(message, self.line)
 
     # ------------------------------------------------------------------
     def warn(self, message: str, line: int | None = None) -> None:
@@ -865,7 +928,7 @@ class _CodeGen:
             return f"_ref({self.emit_expr(node[1], line)}, {self.emit_expr(node[2], line)})"
         if kind == "call":
             return self.emit_call(node, line)
-        raise TranspileError(f"unsupported expression node {kind}", line)
+        raise self.fail(f"unsupported expression node {kind}")
 
     def emit_id(self, name: str, line: int) -> str:
         if name in ("true", "false"):
@@ -879,8 +942,8 @@ class _CodeGen:
         if name in self.known_vars:
             return f"u_{name}"
         if name.startswith(("request.", "strategy.", "label.", "table.", "box.", "array.", "matrix.")):
-            raise TranspileError(f"{name} is outside the v1 subset", line)
-        raise TranspileError(f"unknown identifier {name!r}", line)
+            raise self.fail(f"{name} is outside the v1 subset", name)
+        raise self.fail(f"unknown identifier {name!r}", name)
 
     def emit_call(self, node, line: int) -> str:
         _, name, args, named = node
@@ -948,8 +1011,8 @@ class _CodeGen:
             self._note_period(args[1])
             return f"_wsum({self.emit_expr(args[0], line)}, {self.emit_expr(args[1], line)})"
         if name.startswith(("request.", "strategy.", "label.", "table.", "box.", "array.", "matrix.")):
-            raise TranspileError(f"{name} is outside the v1 subset", line)
-        raise TranspileError(f"unsupported function {name}", line)
+            raise self.fail(f"{name} is outside the v1 subset", name)
+        raise self.fail(f"unsupported function {name}", name)
 
     def _note_period(self, node) -> None:
         if node[0] == "num" and isinstance(node[1], (int, float)) and node[1] >= 2:
@@ -1082,8 +1145,8 @@ def _transpile(source: str, dialect: str) -> dict[str, Any]:
         raise TranspileError(f"仅支持 Pine Script v5（检测到 v{version_match.group(1)}）")
 
     gen = _CodeGen()
-    for lineno, tokens in _statements(source):
-        _emit_statement(gen, lineno, tokens)
+    for lineno, tokens, positions in _statements(source):
+        _emit_statement(gen, lineno, tokens, positions)
 
     if not gen.series_outputs:
         raise TranspileError("no plot() outputs found — an indicator needs at least one plot")
@@ -1110,33 +1173,46 @@ def _transpile(source: str, dialect: str) -> dict[str, Any]:
     }
 
 
-def _emit_statement(gen: _CodeGen, lineno: int, tokens: list[tuple[str, str]]) -> None:
+def _emit_statement(
+    gen: _CodeGen,
+    lineno: int,
+    tokens: list[tuple[str, str]],
+    positions: list[tuple[int, int]] | None = None,
+) -> None:
+    positions = positions or []
     first_kind, first_val = tokens[0]
 
+    def fail(message: str, index: int | None = None) -> TranspileError:
+        idx = 0 if index is None else index
+        if 0 <= idx < len(positions):
+            tok_line, tok_col = positions[idx]
+            return TranspileError(message, tok_line or lineno, tok_col)
+        return TranspileError(message, lineno)
+
     if any(tok == ("op", "=>") for tok in tokens):
-        raise TranspileError("function definitions (=>) are outside the v1 subset", lineno)
+        raise fail("function definitions (=>) are outside the v1 subset",
+                   next(i for i, tok in enumerate(tokens) if tok == ("op", "=>")))
     if any(tok == ("op", ":=") for tok in tokens):
-        raise TranspileError(":= reassignment is outside the v1 subset", lineno)
+        raise fail(":= reassignment is outside the v1 subset",
+                   next(i for i, tok in enumerate(tokens) if tok == ("op", ":=")))
 
     if first_kind == "id" and first_val.startswith("//"):
         return  # 注释行（tokenize 已剥，防御）
 
     if first_val == "import" and first_kind == "id":
-        raise TranspileError("import is not allowed", lineno)
+        raise fail("import is not allowed")
     if first_val == "type" and first_kind == "id":
-        raise TranspileError(
-            "type (UDT) 自定义类型不在 v1 子集（此类脚本建议等 Phase B LLM 通道）", lineno
-        )
+        raise fail("type (UDT) 自定义类型不在 v1 子集（此类脚本建议等 Phase B LLM 通道）")
 
     # 头部/绘图语句
     if first_kind == "id" and "." not in first_val and tokens[1:2] == [("op", "(")]:
-        parser = _Parser(tokens, lineno)
+        parser = _Parser(tokens, lineno, positions)
         _, callname = parser.next()
         parser.next()  # (
         args, named = parser.call_args()
         if not parser.at_end():
-            raise TranspileError(f"unexpected trailing tokens after {callname}()", lineno)
-        _emit_call_statement(gen, callname, args, named, lineno)
+            raise parser.err(f"unexpected trailing tokens after {callname}()", parser.pos)
+        _emit_call_statement(gen, callname, args, named, lineno, tokens, positions)
         return
 
     # 元组解构：[a, b, c] = ta.macd(...)
@@ -1148,14 +1224,14 @@ def _emit_statement(gen: _CodeGen, lineno: int, tokens: list[tuple[str, str]]) -
             if kind_i == "id" and "." not in val_i:
                 names.append(val_i)
             elif kind_i != "op" or val_i != ",":
-                raise TranspileError("malformed tuple destructuring", lineno)
+                raise fail("malformed tuple destructuring", scan)
             scan += 1
         if not names or scan >= len(tokens) or tokens[scan + 1 : scan + 2] != [("op", "=")]:
-            raise TranspileError("malformed tuple destructuring", lineno)
-        _emit_tuple_statement(gen, lineno, names, tokens)
+            raise fail("malformed tuple destructuring", scan)
+        _emit_tuple_statement(gen, lineno, names, tokens, positions)
         return
 
-    parser = _Parser(tokens, lineno)
+    parser = _Parser(tokens, lineno, positions)
     if (
         first_kind == "id"
         and first_val in ("var", "varip")
@@ -1179,28 +1255,38 @@ def _emit_statement(gen: _CodeGen, lineno: int, tokens: list[tuple[str, str]]) -
 
     kind, val = parser.next()
     if kind != "id" or "." in val:
-        raise TranspileError(f"expected assignment target, got {val!r}", lineno)
+        raise parser.err(f"expected assignment target, got {val!r}", parser.pos - 1)
 
     parser.expect_op("=")
     gen._pending_input_var = _sanitize_key(val, "p")
+    gen.line = lineno
+    gen.tokens = tokens
+    gen.positions = positions
     expr = parser.expr()
     if not parser.at_end():
-        raise TranspileError(f"unexpected trailing tokens: {parser.peek()[1]!r}", lineno)
+        raise parser.err(f"unexpected trailing tokens: {parser.peek()[1]!r}", parser.pos)
     gen.known_vars.add(val)
     gen.body.append(f"    u_{val} = {gen.emit_expr(expr, lineno)}")
     gen._pending_input_var = None
 
 
 def _emit_tuple_statement(
-    gen: _CodeGen, lineno: int, names: list[str], tokens: list[tuple[str, str]]
+    gen: _CodeGen,
+    lineno: int,
+    names: list[str],
+    tokens: list[tuple[str, str]],
+    positions: list[tuple[int, int]] | None = None,
 ) -> None:
-    parser = _Parser(tokens, lineno)
+    parser = _Parser(tokens, lineno, positions)
     while parser.peek()[1] != "=":
         parser.next()
     parser.next()  # =
+    gen.line = lineno
+    gen.tokens = tokens
+    gen.positions = positions or []
     expr = parser.expr()
     if not parser.at_end():
-        raise TranspileError(f"unexpected trailing tokens: {parser.peek()[1]!r}", lineno)
+        raise parser.err(f"unexpected trailing tokens: {parser.peek()[1]!r}", parser.pos)
     for name in names:
         gen.known_vars.add(name)
     if expr[0] == "list":
@@ -1224,8 +1310,19 @@ def _emit_tuple_statement(
 
 
 def _emit_call_statement(
-    gen: _CodeGen, name: str, args: list, named: dict, lineno: int
+    gen: _CodeGen,
+    name: str,
+    args: list,
+    named: dict,
+    lineno: int,
+    tokens: list[tuple[str, str]] | None = None,
+    positions: list[tuple[int, int]] | None = None,
 ) -> None:
+    # 头部/绘图语句的表达式在这里发射：先把语句坐标挂到 gen，未知标识符/函数
+    # 的诊断才能带列号。
+    gen.line = lineno
+    gen.tokens = tokens or []
+    gen.positions = positions or []
     if name == "strategy":
         raise TranspileError("strategy() 属策略脚本，请走策略转译通道", lineno)
     if name == "indicator":

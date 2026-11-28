@@ -137,6 +137,10 @@ Python、Java、TypeScript 使用相同的枚举、引用和空值语义。价�
 
 批量计算由宿主按行情顺序重复调用 `step`。原生 v1 指标可以复用历史快照的批算路径。作为正式信号依赖时，必须只给截至当前 bar 的前缀，或使用经逐根验证的等价适配器。v1 批算结果中某个过去的值仅代表该次查询所得，不能据此反推它在过去已经可知。普通临时状态从上一确认状态恢复，声明并支持 `varip` 的变量另有当前 bar 的暂存状态。
 
+**执行边界（R3）。** `POST /v1/indicators/compute` 与 `POST /v1/indicators/validate` 的用户代码一律在独立的 worker 进程中执行：请求体经 stdin 传入，worker 只继承环境白名单（`PATH`/`SYSTEMROOT`/`TEMP` 等，外加 `PYTHONPATH`、`PYTHONIOENCODING`、`PYTHONUTF8`、`PYTHONDONTWRITEBYTECODE`），不继承 `PG_DSN` 或任何 `TRADEPULSE_*`；POSIX 另有地址空间上限，stdin/stdout 各 32MB 上限，并发数由 `INDICATOR_MAX_WORKERS`（默认 4）限制。超时即杀进程并回收，后续请求不受影响。图表 v1 快照/增量经 HTTP 到达该端点，因此这两条通道使用同一可终止边界。
+
+**错误映射（R3）。** 用户代码错误（语法、运行、输出校验、执行超时）→ `400`；worker 起不来、输出不是合法 JSON、超出并发/输出上限 → `503`（非 4xx，调用方可回退本地子进程通道）。`/validate` 永远以 `200 + status=FAILED` 报告校验结论，基础设施工况也按 `FAILED` 返回到 `error`。
+
 ## 实时订阅、补发与撤回
 
 取过快照后在已鉴权连接上发送订阅。服务端将接入实时流和登记重放水位作为同一操作，先发送 `chart.subscribed`，再按序补齐 `(afterRevision, 当前水位]`，然后发送其后的实时帧。服务端以每会话单调连续的 revision 编号，所有实例在一帧内原子更新。数据库通知可唤醒计算，版本重放需由有边界的日志或等价快照机制提供。

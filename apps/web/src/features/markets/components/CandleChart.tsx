@@ -32,12 +32,21 @@ import type {
 } from '../types';
 import type { ChartStudyEvent } from '../chartStudiesApi';
 import type {
-  ChartLineDataPoint,
   ChartStudiesView,
   ChartStudyFillView,
   ChartStudySeriesView,
 } from '../chartStudyRender';
 import { syncCrosshairToChart } from './crosshairSync';
+import {
+  countObjects,
+  INTERACTION_SETTLE_MS,
+  resolveRenderPolicy,
+} from '../renderBudget';
+import {
+  fillContentSig,
+  lineContentSig,
+  studyDataSig,
+} from '../chartStudySignature';
 
 type SubIndicator = SubIndicatorKind;
 type SubKind = 'MACD' | 'KDJ' | 'RSI' | 'placeholder' | 'off' | `custom:${string}`;
@@ -117,7 +126,14 @@ type StudySeriesEntry = { kind: 'histogram'; series: StudyAnySeries; sig: string
  */
 type LineCarrierEntry = { series: StudyAnySeries; sig: string; optSig: string };
 
-type LinePrimitiveState = { values: Map<number, number>; color: string; width: number; display: boolean };
+type LinePrimitiveState = {
+  values: Map<number, number>;
+  /** timeSec → 段号：换段即断线，相邻有效点不得跨段连线（评审 E4）。 */
+  segments: Map<number, string>;
+  color: string;
+  width: number;
+  display: boolean;
+};
 
 type LinePrimitiveEntry = {
   primitive: StudyPrimitive;
@@ -125,20 +141,12 @@ type LinePrimitiveEntry = {
   sig: string;
 };
 
-function studyDataSig(data: ChartLineDataPoint[]): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < data.length; i++) {
-    const p = data[i];
-    h ^= p.time;
-    h = Math.imul(h, 16777619);
-    const v = 'value' in p && p.value != null ? Math.round(p.value * 1e6) | 0 : -1;
-    h ^= v;
-    h = Math.imul(h, 16777619);
-  }
-  return `${data.length}:${(h >>> 0).toString(16)}`;
-}
-
-type FillPrimitiveState = { bars: Map<number, { a: number; b: number }>; color: string };
+type FillPrimitiveState = {
+  bars: Map<number, { a: number; b: number }>;
+  /** timeSec → run 号：不同 run 之间不连面（缺值与换段都切分 run）。 */
+  segments: Map<number, string>;
+  color: string;
+};
 
 type FillPrimitiveEntry = {
   primitive: StudyPrimitive;
@@ -182,6 +190,7 @@ function makeFillPrimitive(
         ctx.fillStyle = current.color;
         ctx.beginPath();
         let open = false;
+        let lastSeg = '';
         const tops: number[] = [];
         const closeSeg = () => {
           for (let k = tops.length - 2; k >= 0; k -= 2) ctx.lineTo(tops[k], tops[k + 1]);
@@ -204,9 +213,16 @@ function makeFillPrimitive(
           const ya = candleSeries.priceToCoordinate(vals.a);
           const yb = candleSeries.priceToCoordinate(vals.b);
           if (x == null || ya == null || yb == null) continue;
+          const seg = current.segments.get(bar.time as number) ?? '';
+          if (open && seg !== lastSeg) {
+            // 换段（另一条 fillRun）：不跨段连面，各自成面
+            closeSeg();
+            open = false;
+          }
           if (!open) {
             ctx.moveTo(x, yb);
             open = true;
+            lastSeg = seg;
             tops.length = 0;
           }
           ctx.lineTo(x, yb);
@@ -268,6 +284,7 @@ function makeLinePrimitive(
         const hasValue = (bar?: { time: UTCTimestamp }) => bar != null && current.values.get(bar.time as number) != null;
         ctx.beginPath();
         let open = false;
+        let lastSeg = '';
         for (let i = from; i <= to; i++) {
           const bar = data[i] as { time: UTCTimestamp } | undefined;
           if (!bar) continue;
@@ -291,18 +308,30 @@ function makeLinePrimitive(
             }
             continue;
           }
+          const seg = current.segments.get(bar.time as number) ?? '';
           if (!hasValue(data[i - 1] as { time: UTCTimestamp } | undefined)
             && !hasValue(data[i + 1] as { time: UTCTimestamp } | undefined)) {
             // 孤立单点：两侧无相邻有效值，画圆点（保证可见）
+            if (open) {
+              ctx.stroke();
+              ctx.beginPath();
+              open = false;
+            }
             ctx.arc(x, y, pointRadius, 0, Math.PI * 2);
             ctx.fill();
             ctx.beginPath();
-            open = false;
             continue;
+          }
+          if (open && seg !== lastSeg) {
+            // 换段：相邻有效点属于不同区段，各自成段，不画跨段的斜线（评审 E4）
+            ctx.stroke();
+            ctx.beginPath();
+            open = false;
           }
           if (!open) {
             ctx.moveTo(x, y);
             open = true;
+            lastSeg = seg;
           } else {
             ctx.lineTo(x, y);
           }
@@ -345,8 +374,30 @@ function eventKindLabel(kind: string): string {
   return EVENT_KIND_LABELS[kind] ?? kind;
 }
 
+/** ISO 时间串 → 秒时间戳；同一批 bar 的 openTime 在每次更新中重复出现，缓存后 O(1)。 */
+const TS_CACHE = new Map<string, number>();
+
 function toTs(iso: string): UTCTimestamp {
-  return Math.floor(new Date(iso).getTime() / 1000) as UTCTimestamp;
+  const hit = TS_CACHE.get(iso);
+  if (hit !== undefined) return hit as UTCTimestamp;
+  const value = Math.floor(new Date(iso).getTime() / 1000);
+  if (TS_CACHE.size > 200_000) TS_CACHE.clear();
+  TS_CACHE.set(iso, value);
+  return value as UTCTimestamp;
+}
+
+type CandleSeriesDatum = { time: UTCTimestamp; open: number; high: number; low: number; close: number };
+
+/** 前缀是否完全一致（只比较除末根外的所有点）——决定能否只 update 末根。 */
+function sameCandlePrefix(a: CandleSeriesDatum[], b: CandleSeriesDatum[]): boolean {
+  for (let i = 0; i < a.length - 1; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (x.time !== y.time || x.open !== y.open || x.high !== y.high || x.low !== y.low || x.close !== y.close) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function shanghaiParts(sec: number): {
@@ -416,9 +467,18 @@ function num(v: string | undefined): number | null {
 }
 
 function sortedCandles(candles: Candle[]): Candle[] {
-  return [...candles].sort(
-    (a, b) => new Date(a.openTime).getTime() - new Date(b.openTime).getTime(),
-  );
+  // 服务端下发本就升序：先 O(n) 检查，已有序就不再付排序 + 逐次 Date 解析的成本
+  //（2,000 根末根更新时这一步曾占掉大半帧预算）。比较用 ISO 字典序，与时间序等价。
+  let alreadySorted = true;
+  for (let i = 1; i < candles.length; i++) {
+    if (candles[i - 1].openTime > candles[i].openTime) {
+      alreadySorted = false;
+      break;
+    }
+  }
+  const copy = [...candles];
+  if (alreadySorted) return copy;
+  return copy.sort((a, b) => (a.openTime < b.openTime ? -1 : a.openTime > b.openTime ? 1 : 0));
 }
 
 function candleTimes(sorted: Candle[]): UTCTimestamp[] {
@@ -528,6 +588,10 @@ export function CandleChart({
   const mainRef = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
+  /** 交互中（滚轮/拖拽未落定）：L1/L2 在这段时间降级绘制。 */
+  const [interacting, setInteracting] = useState(false);
+  /** L2 提示条上的「关闭图层」：关闭后整层研究内容不画，可恢复。 */
+  const [budgetClosed, setBudgetClosed] = useState(false);
   const crosshairBridgeRef = useRef<HTMLDivElement>(null);
   const mainChart = useRef<IChartApi | null>(null);
   const subChart = useRef<IChartApi | null>(null);
@@ -544,6 +608,8 @@ export function CandleChart({
   const prevLenRef = useRef(0);
   /** 上一轮实际绘制的数据范围（首/尾 openTime + 根数）——用于识别"同一序列"的追加/前插。 */
   const prevSeriesSpanRef = useRef<{ first: string; last: string; len: number } | null>(null);
+  /** 上一次真正写进蜡烛序列的数据：用来判断「只有末根在动」，只 update 末根。 */
+  const candleDataRef = useRef<CandleSeriesDatum[] | null>(null);
   /** resetKey 切换瞬间 props 里的旧周期数据签名：新周期数据到来前不 fit（两者可能有相同的 openTime）。 */
   const staleSigRef = useRef<string | null>(null);
   const candleByTimeRef = useRef<Map<number, Candle>>(new Map());
@@ -805,15 +871,27 @@ export function CandleChart({
     const showEma = mainIndicators.includes('EMA');
     const showBoll = mainIndicators.includes('BOLL');
 
-    mb.candles.setData(
-      sorted.map((c) => ({
-        time: toTs(c.openTime),
-        open: Number(c.open),
-        high: Number(c.high),
-        low: Number(c.low),
-        close: Number(c.close),
-      })),
-    );
+    const seriesData = sorted.map((c) => ({
+      time: toTs(c.openTime),
+      open: Number(c.open),
+      high: Number(c.high),
+      low: Number(c.low),
+      close: Number(c.close),
+    }));
+    // 盘中最常见的是「只有末根在动」：同长度、前缀完全一致时只 update 末根，
+    // 不整段 setData（2,000 根时全量重设一次约 20ms，超过 16ms 预算）。
+    const prevData = candleDataRef.current;
+    if (
+      prevData !== null &&
+      prevData.length === seriesData.length &&
+      seriesData.length > 0 &&
+      sameCandlePrefix(prevData, seriesData)
+    ) {
+      mb.candles.update(seriesData[seriesData.length - 1]);
+    } else {
+      mb.candles.setData(seriesData);
+    }
+    candleDataRef.current = seriesData;
 
     if (showMa && maSeries) {
       if (mb.ma.length === 0) {
@@ -1156,6 +1234,35 @@ export function CandleChart({
   ]);
 
   // ---- 图表会话研究层：线 / 填充 / 标记（独立效果，避免牵动主图 setData） ----
+  // 渲染预算：同屏对象数决定档位；交互中 L1/L2 隐藏标签与填充，落定后恢复。
+  const budgetCounts = countObjects(studies);
+  const policy = resolveRenderPolicy(budgetCounts.total, interacting);
+
+  useEffect(() => {
+    const el = stackRef.current;
+    if (!el) return;
+    let timer: number | undefined;
+    const begin = () => {
+      setInteracting(true);
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => setInteracting(false), INTERACTION_SETTLE_MS);
+    };
+    const onPointerMove = (ev: PointerEvent) => {
+      if (ev.buttons !== 0) begin();
+    };
+    el.addEventListener('wheel', begin, { passive: true });
+    el.addEventListener('pointerdown', begin);
+    el.addEventListener('pointermove', onPointerMove);
+    el.addEventListener('pointerup', begin);
+    return () => {
+      if (timer) window.clearTimeout(timer);
+      el.removeEventListener('wheel', begin);
+      el.removeEventListener('pointerdown', begin);
+      el.removeEventListener('pointermove', onPointerMove);
+      el.removeEventListener('pointerup', begin);
+    };
+  }, []);
+
   useEffect(() => {
     const main = mainChart.current;
     const mb = mainBundle.current;
@@ -1169,7 +1276,10 @@ export function CandleChart({
       fillPrimitives.current.clear();
       markersApiRef.current = null;
     }
-    const view = studies;
+    // 预算降级：L2 常态、L1 交互中隐藏标签与填充；提示条关闭后整层不画。
+    const view = budgetClosed ? null : studies;
+    const showLabels = policy.showLabels && !budgetClosed;
+    const showFills = policy.showFills && !budgetClosed;
     const asHist = (entry: StudySeriesEntry) => entry.series as ISeriesApi<'Histogram'>;
 
     // ---- 柱序列（histogram）：库内 series；折线（line）：图元绘制 ----
@@ -1287,17 +1397,32 @@ export function CandleChart({
           /* disposed */
         }
       }
-      // 全量内容哈希（与 studyDataSig 同法）+ 颜色/线宽/显隐：内容一变才更新，避免无谓的重设
-      const lineSig = `${s.display}|${s.color}|${s.width}|${studyDataSig(s.data)}`;
+      // 全量内容签名（数值 + 逐点段号 + 颜色/线宽/显隐）：内容一变才更新，避免无谓的重设
+      const lineSig = lineContentSig(s);
       const entry = linePrimitives.current.get(key);
       if (entry) {
         if (entry.sig !== lineSig) {
           entry.sig = lineSig;
-          entry.state.current = { values: s.values, color: s.color, width: s.width, display: s.display };
+          entry.state.current = {
+            values: s.values,
+            segments: s.segments,
+            color: s.color,
+            width: s.width,
+            display: s.display,
+          };
           linesTouched = true;
         }
       } else {
-        const stateBox = { current: { values: s.values, color: s.color, width: s.width, display: s.display }, sig: lineSig };
+        const stateBox = {
+          current: {
+            values: s.values,
+            segments: s.segments,
+            color: s.color,
+            width: s.width,
+            display: s.display,
+          },
+          sig: lineSig,
+        };
         const primitive = makeLinePrimitive(main, mb.candles, stateBox);
         try {
           mb.candles.attachPrimitive(primitive);
@@ -1333,7 +1458,10 @@ export function CandleChart({
     // 本次实施中，「内容不变的序列」反复 setData 与像素断言失败相关（根因未隔离），
     // 因此内容未变时不再触碰序列数据。
     const wantedFills = new Map<string, ChartStudyFillView>();
-    for (const f of view?.fills ?? []) wantedFills.set(`${f.instanceId}:${f.fillId}`, f);
+    if (showFills) {
+      for (const f of view?.fills ?? []) wantedFills.set(`${f.instanceId}:${f.fillId}`, f);
+    }
+
     for (const [key, entry] of [...fillPrimitives.current.entries()]) {
       if (!wantedFills.has(key)) {
         try {
@@ -1347,17 +1475,14 @@ export function CandleChart({
     let fillsTouched = false;
     for (const [key, f] of wantedFills) {
       const bars = f.display ? f.bars : new Map();
-      // 全量内容哈希（同 studyDataSig）+ 颜色（含透明度）/显隐：内容一变才更新，避免无谓的重设
-      let fillHash = 0x811c9dc5;
-      for (const [k, v] of bars.entries()) {
-        fillHash ^= k;
-        fillHash = Math.imul(fillHash, 16777619);
-        fillHash ^= Math.round((v.a + v.b) * 1e4);
-        fillHash = Math.imul(fillHash, 16777619);
-      }
-      const fillSig = `${f.display}|${bars.size}|${withAlpha(f.color, f.opacity)}|${(fillHash >>> 0).toString(16)}`;
+      const segments = f.display ? f.segments : new Map();
+      const view: ChartStudyFillView = { ...f, bars, segments };
+      // 全量内容签名：逐 bar 的 a、b 与所属 run 都参与（两界同向内收、
+      // 总和不变时也要重绘），再加颜色（含透明度）/显隐。
+      const fillSig = fillContentSig(view, withAlpha(f.color, f.opacity));
       const nextState: FillPrimitiveState = {
         bars,
+        segments,
         color: withAlpha(f.color, f.opacity),
       };
       const entry = fillPrimitives.current.get(key);
@@ -1383,9 +1508,23 @@ export function CandleChart({
     // ---- 标记：一个控制器挂蜡烛序列，可见标记列表整体替换 ----
     try {
       if (!markersApiRef.current) markersApiRef.current = createSeriesMarkers(mb.candles, []);
-      markersApiRef.current.setMarkers((view?.markers ?? []) as SeriesMarker<Time>[]);
+      markersApiRef.current.setMarkers((showLabels ? view?.markers ?? [] : []) as SeriesMarker<Time>[]);
     } catch {
       /* disposed */
+    }
+    if (typeof window !== 'undefined' && (window as unknown as { __TP_CHART_DEBUG?: boolean }).__TP_CHART_DEBUG) {
+      (window as unknown as { __tpStudyDebug?: unknown }).__tpStudyDebug = {
+        main: !!main,
+        bundle: !!mb,
+        series: studies?.series.length ?? 0,
+        fills: studies?.fills.length ?? 0,
+        markers: studies?.markers.length ?? 0,
+        linePrimitives: linePrimitives.current.size,
+        fillPrimitives: fillPrimitives.current.size,
+        carriers: lineCarriers.current.size,
+        markersApi: !!markersApiRef.current,
+        candles: mb.candles.data().length,
+      };
     }
 
     // 填充/折线的图元状态只改了闭包数据（无序列数据变化）时，用 attached 参数里的
@@ -1398,7 +1537,7 @@ export function CandleChart({
         /* disposed */
       }
     }
-  }, [studies]);
+  }, [studies, policy.showLabels, policy.showFills, budgetClosed]);
 
   const sorted = sortedCandles(candles);
   const shown = hover?.candle ?? sorted[sorted.length - 1] ?? null;
@@ -1428,6 +1567,53 @@ export function CandleChart({
 
   return (
     <div ref={stackRef} className="chart-stack" style={{ marginTop: 12, position: 'relative' }}>
+      {budgetClosed ? (
+        <div
+          data-testid="render-budget-closed"
+          role="status"
+          style={{
+            marginBottom: 6,
+            padding: '4px 8px',
+            borderRadius: 4,
+            background: 'rgba(240,185,11,0.12)',
+            color: '#f0b90b',
+            fontSize: 12,
+          }}
+        >
+          研究图层已因同屏对象过多（{budgetCounts.total} 个）关闭。
+          <button
+            type="button"
+            data-testid="render-budget-restore"
+            onClick={() => setBudgetClosed(false)}
+            style={{ marginLeft: 8, background: 'none', border: 'none', color: '#f0b90b', cursor: 'pointer', textDecoration: 'underline' }}
+          >
+            恢复图层
+          </button>
+        </div>
+      ) : policy.showHint ? (
+        <div
+          data-testid="render-budget-hint"
+          role="status"
+          style={{
+            marginBottom: 6,
+            padding: '4px 8px',
+            borderRadius: 4,
+            background: 'rgba(240,185,11,0.12)',
+            color: '#f0b90b',
+            fontSize: 12,
+          }}
+        >
+          同屏对象 {budgetCounts.total} 个，已进入精简绘制：隐藏事件标记与填充，只保留折线。
+          <button
+            type="button"
+            data-testid="render-budget-hint-close"
+            onClick={() => setBudgetClosed(true)}
+            style={{ marginLeft: 8, background: 'none', border: 'none', color: '#f0b90b', cursor: 'pointer', textDecoration: 'underline' }}
+          >
+            关闭图层
+          </button>
+        </div>
+      ) : null}
       <section className="chart-shell">
         <div className="chart-ohlc" aria-live="polite">
           {shown ? (

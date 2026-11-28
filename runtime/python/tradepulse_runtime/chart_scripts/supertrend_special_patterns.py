@@ -37,7 +37,14 @@ Faithful to the source (verified line by line):
   evaluating true for long stretches.
 - Position management and all four stop conditions per side, evaluated with
   the position counts as of the start of the bar, in the source's statement
-  order. Faithful quirks kept: with default params the stored short stop
+  order. ``long_stop_three`` / ``short_stop_three`` compare the profit against
+  ``other_profit_limit`` with exact decimal arithmetic (the host injects
+  :class:`decimal.Decimal`): the source means *strictly greater than* the
+  threshold, and the float expression ``(close / entry - 1) * 100`` yields
+  ``1.200000000000001`` when the decimal profit is exactly 1.2%, which would
+  close one bar early (review E3). The stored ``long_profit`` /
+  ``short_profit`` series stay floats for reporting; only the comparison is
+  decimal. Faithful quirks kept: with default params the stored short stop
   profit always collapses to ``short_price * (1 - max_profit)`` =
   ``short_price * 0.964`` regardless of ATR, because the ``min_profit`` floor
   (0.8%) is always above the ``max_profit`` cap (3.6%) after the ``max``.
@@ -372,8 +379,25 @@ def step(ctx, state):
 
     if long_count > 0:
         long_profit = (c / long_price - 1) * 100
+        # 阈值比较用十进制精确算术（宿主注入 Decimal）：价格是十进制串，
+        # float 的 (close/long_price-1)*100 在数学上恰好等于阈值时会给出
+        # 1.200000000000001，把「严格超过」误判成「已超过」（评审 E3）。
+        # 比较等价于 (close-long_price)*100 > limit*long_price，无容差。
+        long_profit_exceeds = (
+            (Decimal(str(c)) - Decimal(str(long_price))) * 100
+            > Decimal(str(other_profit_limit)) * Decimal(str(long_price))
+        )
+    else:
+        long_profit_exceeds = False
     if short_count > 0:
         short_profit = (1 - c / short_price) * 100
+        # 同上的十进制精确比较：数学上等于阈值时不触发平仓。
+        short_profit_exceeds = (
+            (Decimal(str(short_price)) - Decimal(str(c))) * 100
+            > Decimal(str(other_profit_limit)) * Decimal(str(short_price))
+        )
+    else:
+        short_profit_exceeds = False
 
     long = buy_c and long_count == 0
     short = sell_c and short_count == 0
@@ -384,7 +408,7 @@ def step(ctx, state):
         long_stop_profit is not None and c > long_stop_profit and long_count > 0
     )
     long_stop_three = (
-        (sell_d or sell_e) and long_profit > other_profit_limit and long_count > 0
+        (sell_d or sell_e) and long_profit_exceeds and long_count > 0
     )
     long_stop_four = sell_f and long_count > 0
     long_stop = long_stop_one or long_stop_two or long_stop_three or long_stop_four
@@ -394,7 +418,7 @@ def step(ctx, state):
         short_stop_profit is not None and c < short_stop_profit and short_count > 0
     )
     short_stop_three = (
-        (buy_d or buy_e) and short_profit > other_profit_limit and short_count > 0
+        (buy_d or buy_e) and short_profit_exceeds and short_count > 0
     )
     short_stop_four = buy_f and short_count > 0
     short_stop = (

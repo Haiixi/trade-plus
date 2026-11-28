@@ -534,6 +534,7 @@ def test_run_session_timeout_releases_interpreter() -> None:
         [sys.executable, "-X", "utf8", "-c", code],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         cwd=str(RUNTIME_DIR),
         timeout=30,
     )
@@ -589,6 +590,7 @@ def test_worker_environment_real_subprocess_has_no_secrets() -> None:
         env=env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=60,
     )
     assert proc.returncode == 0, proc.stderr
@@ -691,6 +693,7 @@ def _cli(payload: dict | str) -> subprocess.CompletedProcess:
         input=stdin,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         cwd=str(RUNTIME_DIR),
         timeout=120,
     )
