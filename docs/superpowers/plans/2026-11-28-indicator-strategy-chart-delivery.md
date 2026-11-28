@@ -39,8 +39,8 @@ E4a/E4b 的真实组件证据见 `docs/handoff/indicator-strategy-chart/evidence
 
 当前状态：**PASS 8 项**（AC-01/02/03/04/05/06/07/08，其中 AC-02 限本机、AC-03 有偏差、AC-06 外部对照待补）、
 **PARTIAL 4 项**（AC-09/10/11/12，缺口为外部输入、客户端预览 UI 与性能/内存收尾）。
-累计验证：Python 图表与指标套件全绿（含 strategy_signals 9 项、SMC 结构/分析 27 项）、
-Java 图表 + 图表研究 + 策略 API 子集 **89 项**、Web 65 项（64 pass / 1 skip）、
+累计验证：Python 图表与指标套件 **112 passed**（含 strategy_signals 9、SMC 结构/分析 27）、
+Java 图表 + 图表研究 + 策略 API 子集 **89 项**（本轮图表子集 71 项）、Web **65 项（64 pass / 1 skip）**、
 真实 Chrome E2E 默认 15 步 167 断言 + `E2E_WITH_SMC=1` 的 18 步 201 断言（S13 对象挂载、S15 左边界翻页、S14 重连对象一致）。
 
 本轮提交：`85c2d9c`（缺陷修复 + AC-03/AC-04）、`d386fd2`（交付记录）、`5a59a8d`（AC-07 历史端点）、
