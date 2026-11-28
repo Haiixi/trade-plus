@@ -1,6 +1,7 @@
 import type { UTCTimestamp } from 'lightweight-charts';
 import type { ChartStudyEvent, ChartStudyObject as ChartStudyObjectState, ChartStudyPoint } from './chartStudiesApi';
 import type { ChartStudySessionState } from './chartStudyState';
+import type { ChartPreviewResponse } from './chartStudiesApi';
 import { eventGroup, sortEvents } from './chartStudyState.ts';
 import { candleColorsSig } from './chartStudySignature.ts';
 
@@ -51,6 +52,8 @@ export type ChartRenderMarker = {
   text?: string;
   size: number;
   id: string;
+  /** 预览层标记（AC-10）。 */
+  preview?: boolean;
 };
 
 /**
@@ -209,6 +212,8 @@ export type ChartStudySeriesView = {
   values: Map<number, number>;
   /** timeSec → 逐点段号；换段即断线（评审 E4）。 */
   segments: Map<number, string>;
+  /** 预览层序列（AC-10）：未收盘 bar 的临时点。 */
+  preview?: boolean;
 };
 
 export type ChartStudyFillView = {
@@ -243,6 +248,8 @@ export type ChartStudyObjectView = {
   /** 失效/撤除时间：画出右边界，null 表示仍是活的（画到最新一根）。 */
   endSec: number | null;
   display: boolean;
+  /** 预览层对象（AC-10）。 */
+  preview?: boolean;
 };
 
 export type ChartStudiesView = {
@@ -257,6 +264,18 @@ export type ChartStudiesView = {
   candleColors: Map<number, string>;
   /** 着色内容签名：CandleChart 用它判断是否需要重设蜡烛数据。 */
   candleColorsSig: string;
+  /** 预览层（AC-10）：未收盘 bar 的点/事件/对象，收盘 patch 或重置后由调用方清空。 */
+  preview: ChartPreviewLayer | null;
+};
+
+/**
+ * 预览层：与已收盘数据同一条绘制路径，但颜色更淡、标题带「（预览）」、`preview: true`，
+ * 便于整体替换/撤回（下一帧滚动时直接丢掉这一层即可）。
+ */
+export type ChartPreviewLayer = {
+  series: ChartStudySeriesView[];
+  markers: ChartRenderMarker[];
+  objects: ChartStudyObjectView[];
 };
 
 /**
@@ -280,6 +299,7 @@ export function pointSegments(points: ChartStudyPoint[]): Map<number, string> {
 export function buildChartStudiesView(
   state: ChartStudySessionState | null,
   toggles: ChartStudiesDisplayToggles,
+  preview?: ChartPreviewResponse | null,
 ): ChartStudiesView | null {
   if (!state) return null;
   const series: ChartStudySeriesView[] = [];
@@ -386,9 +406,78 @@ export function buildChartStudiesView(
   // band 先画（大面积底色），level 后画（细线压在底色上）；同类按锚点时间升序
   const bandRank = (o: ChartStudyObjectView) => ('top' in o.price ? 0 : 1);
   objects.sort((a, b) => bandRank(a) - bandRank(b) || (a.anchorSec ?? 0) - (b.anchorSec ?? 0));
-  return { series, fills, markers, eventsByTime, objects, candleColors, candleColorsSig: candleColorsSig(candleColors) };
+  const previewLayer = preview ? buildPreviewLayer(preview, toggles, series) : null;
+  if (previewLayer) {
+    // 预览层与已收盘数据走同一条绘制路径（颜色更淡、带 preview 标记），
+    // 撤回时整个对象被丢弃，下一次渲染就回到收盘数据。
+    series.push(...previewLayer.series);
+    markers.push(...previewLayer.markers);
+    objects.push(...previewLayer.objects);
+  }
+  return { series, fills, markers, eventsByTime, objects, candleColors, preview: previewLayer, candleColorsSig: candleColorsSig(candleColors) };
 }
 
+/**
+ * 预览层构建（AC-10）：把未收盘 bar 的点/事件/对象映射成与已收盘数据同形的视图，
+ * 颜色更淡、标题带「（预览）」，并带 `preview: true`。
+ */
+export function buildPreviewLayer(
+  preview: ChartPreviewResponse,
+  toggles: ChartStudiesDisplayToggles,
+  baseSeries: ChartStudySeriesView[],
+): ChartPreviewLayer {
+  const series: ChartStudySeriesView[] = [];
+  const markers: ChartRenderMarker[] = [];
+  const objects: ChartStudyObjectView[] = [];
+  for (const study of preview.studies ?? []) {
+    for (const s of study.series ?? []) {
+      const base = baseSeries.find((b) => b.instanceId === study.instanceId && b.seriesId === s.id);
+      const points = (s.points ?? []).map((p) => ({
+        t: p.t,
+        v: p.v,
+        segmentId: p.segmentId ?? null,
+      })) as ChartStudyPoint[];
+      series.push({
+        instanceId: study.instanceId,
+        seriesId: s.id,
+        kind: base?.kind ?? 'line',
+        title: `${base?.title ?? s.id}（预览）`,
+        color: base?.color ?? PREVIEW_COLOR,
+        width: base?.width ?? 1,
+        visible: true,
+        display: true,
+        data: toLineData(points),
+        values: new Map(),
+        segments: pointSegments(points),
+        preview: true,
+      });
+    }
+    const studyEvents = (study.events ?? []).map((e) => ({
+      ...e,
+      marker: e.marker
+        ? { ...(e.marker as Record<string, unknown>), color: PREVIEW_COLOR }
+        : { position: 'aboveBar', shape: 'circle', color: PREVIEW_COLOR },
+    })) as unknown as ChartStudyEvent[];
+    for (const marker of toMarkers(studyEvents, { showReversal: true, showEntry: true, showExit: true })) {
+      markers.push({ ...marker, color: PREVIEW_COLOR, textColor: PREVIEW_COLOR, preview: true });
+    }
+    for (const raw of study.objects ?? []) {
+      const view = toObjectView(study.instanceId, raw as unknown as ChartStudyObjectState, toggles);
+      if (!view) continue;
+      objects.push({
+        ...view,
+        color: PREVIEW_COLOR,
+        opacity: Math.max(0.05, view.opacity * 0.6),
+        lineStyle: 'dotted',
+        preview: true,
+      });
+    }
+  }
+  return { series, markers, objects };
+}
+
+/** 预览层统一用淡紫色，和已收盘数据的配色明显区分。 */
+export const PREVIEW_COLOR = '#9a9ad8';
 /** 对象 → 视图：价格几何必须是有限数，否则丢弃该对象（不让坏数据打断整层绘制）。 */
 function toObjectView(
   instanceId: string,

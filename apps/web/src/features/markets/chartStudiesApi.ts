@@ -418,6 +418,37 @@ export async function fetchChartHistory(
   );
 }
 
+/** 预览层（AC-10）：未收盘 bar 的点/事件/对象，`committed=false`，不写回会话。 */
+export type ChartPreviewStudy = {
+  instanceId: string;
+  committed: boolean;
+  phase: string;
+  series: Array<{ id: string; points: Array<{ t: string; v: number | null; segmentId: string | null }> }>;
+  events: Array<Record<string, unknown>>;
+  objects: Array<Record<string, unknown>>;
+  varip: Record<string, unknown> | null;
+};
+
+export type ChartPreviewResponse = {
+  schemaVersion: number;
+  sessionId: string;
+  epoch: string;
+  revision: number;
+  bar: Record<string, string>;
+  committed: false;
+  studies: ChartPreviewStudy[];
+};
+
+/** 请求一次未收盘 bar 预览；结果只进预览层，收盘 patch/重置后由调用方清空。 */
+export async function fetchChartPreview(
+  sessionId: string,
+  bar: Record<string, string>,
+): Promise<ChartPreviewResponse> {
+  return apiFetch<ChartPreviewResponse>(
+    `/api/v1/chart-studies/sessions/${encodeURIComponent(sessionId)}/preview`,
+    { method: 'POST', body: JSON.stringify({ bar }) },
+  );
+}
 /** 新建会话用的幂等键。 */
 export function newIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {

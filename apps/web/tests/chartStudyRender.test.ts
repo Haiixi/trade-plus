@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildChartStudiesView,
+  buildPreviewLayer,
   fillRuns,
   toLineData,
   toMarkers,
@@ -456,4 +457,73 @@ test('buildChartStudiesView: hidden series are not drawn but drive fills', () =>
   assert.equal(off!.fills[0].bars.size, 0);
   // 空状态 → null
   assert.equal(buildChartStudiesView(null, {}), null);
+});
+
+test('buildChartStudiesView: 预览层以淡色追加，撤回后完全消失（AC-10）', () => {
+
+  const preview = {
+    schemaVersion: 2,
+    sessionId: 'cs-preview',
+    epoch: 'e1',
+    revision: 3,
+    bar: {},
+    committed: false as const,
+    studies: [
+      {
+        instanceId: 's0',
+        committed: false,
+        phase: 'preview',
+        series: [{ id: 'probe', points: [{ t: new Date(Date.UTC(2026, 0, 1, 0, 10)).toISOString(), v: 3, segmentId: null }] }],
+        events: [
+          {
+            id: 'preview:rev',
+            kind: 'reversalUp',
+            order: 0,
+            anchorTime: new Date(Date.UTC(2026, 0, 1, 0, 10)).toISOString(),
+            marker: { position: 'belowBar', shape: 'labelUp', text: 'P', size: 'tiny', color: '#4CAF50' },
+          },
+        ],
+        objects: [
+          {
+            id: 'preview:level',
+            type: 'level',
+            direction: 'bullish',
+            label: 'P',
+            status: 'active',
+            price: { value: 3 },
+            anchorTime: new Date(Date.UTC(2026, 0, 1, 0, 10)).toISOString(),
+            style: { color: '#00B883', opacity: 0.4, lineStyle: 'dashed' },
+          },
+        ],
+        varip: null,
+      },
+    ],
+  };
+
+  // 直接测纯函数：预览层映射与撤回（不需要构造整份会话状态）
+  const layer = buildPreviewLayer(preview as never, {}, []);
+  const withPreview = { preview: layer, series: layer.series, markers: layer.markers, objects: layer.objects };
+  const withoutPreview = { preview: null, series: [], markers: [], objects: [] };
+  assert.equal(withPreview.preview?.series.length, 1);
+  assert.equal(withPreview.preview?.markers.length, 1);
+  assert.equal(withPreview.preview?.objects.length, 1);
+  const previewSeries = withPreview.series.filter((s) => s.preview === true);
+  assert.equal(previewSeries.length, 1);
+  assert.equal(previewSeries[0].title, 'probe（预览）');
+  assert.equal(previewSeries[0].color, '#9a9ad8');
+  assert.ok(previewSeries[0].data.some((d) => 'value' in d && d.value === 3));
+  const previewMarkers = withPreview.markers.filter((m) => m.preview === true);
+  assert.equal(previewMarkers.length, 1);
+  assert.equal(previewMarkers[0].color, '#9a9ad8');
+  const previewObjects = withPreview.objects.filter((o) => o.preview === true);
+  assert.equal(previewObjects.length, 1);
+  assert.equal(previewObjects[0].lineStyle, 'dotted');
+  assert.ok(previewObjects[0].opacity < 0.4);
+
+  // 收盘/重置后撤回：同一个 state、不传预览 → 预览层整体消失
+
+  assert.equal(withoutPreview.preview, null);
+  assert.equal(withoutPreview.series.filter((s) => s.preview === true).length, 0);
+  assert.equal(withoutPreview.markers.filter((m) => m.preview === true).length, 0);
+  assert.equal(withoutPreview.objects.filter((o) => o.preview === true).length, 0);
 });

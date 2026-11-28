@@ -754,8 +754,8 @@ export function MarketAnalysisPage() {
   studyHistoryRef.current = chartStudies.loadHistory;
 
   const chartStudiesView = useMemo(
-    () => buildChartStudiesView(chartStudies.state, layerToggles),
-    [chartStudies.state, layerToggles],
+    () => buildChartStudiesView(chartStudies.state, layerToggles, chartStudies.preview),
+    [chartStudies.state, layerToggles, chartStudies.preview],
   );
 
   const studyNames = useMemo(() => {

@@ -12,6 +12,7 @@ import {
   type ChartPatchFrame,
   type ChartResetFrame,
   type ChartSubscribeFrame,
+  fetchChartPreview,
 } from './chartStudiesApi';
 import {
   applyPatch,
@@ -70,6 +71,9 @@ export type UseChartStudiesResult = {
    * 建会话 effect 的清理会先把 stateRef 置空，闭包里读 ref 可能拿到 null，
    * 而渲染期的 state 一定是这一轮的真实会话。
    */
+  requestPreview: (bar: Record<string, string>) => Promise<import('./chartStudiesApi').ChartPreviewResponse | null>;
+  clearPreview: () => void;
+  preview: import('./chartStudiesApi').ChartPreviewResponse | null;
   loadHistory: (
     pageSize?: number,
     override?: ChartStudySessionState | null,
@@ -113,6 +117,14 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
   }, []);
 
   const [error, setError] = useState<string | null>(null);
+  // 预览层（AC-10）：未收盘 bar 的临时点/事件/对象；收盘 patch、重置、会话重建都会清空。
+  const [preview, setPreview] = useState<import('./chartStudiesApi').ChartPreviewResponse | null>(null);
+  const previewRef = useRef<import('./chartStudiesApi').ChartPreviewResponse | null>(null);
+  previewRef.current = preview;
+  const clearPreview = useCallback(() => {
+    previewRef.current = null;
+    setPreview(null);
+  }, []);
   const [recreateNonce, setRecreateNonce] = useState(0);
 
   /** 请求代次：cleanup / 重建时递增，旧代次的响应与帧全部作废。 */
@@ -251,6 +263,8 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
         }
         const result = applyPatch(current, patch);
         if (result.outcome !== 'applied' || !result.state) return;
+        // 收盘数据一到，上一次预览层整体撤回（AC-10）
+        clearPreview();
         stateRef.current = result.state;
         setState(result.state);
         // 更新重发帧的 afterRevision（断线重连后从最新已应用版本续传）
@@ -306,9 +320,10 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
     return () => {
       frameHandlerRef.current = null;
     };
-  }, [createSession, frameHandlerRef, resyncSnapshot, setStatusBoth]);
+  }, [clearPreview, createSession, frameHandlerRef, resyncSnapshot, setStatusBoth]);
 
   // ---- 会话创建/清理主效果 ----
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 只依赖 wsReady：ws 对象每次重连都换新
   useEffect(() => {
     if (!enabled || selections.length === 0 || !ws) {
       genRef.current += 1;
@@ -352,6 +367,24 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
     wsReady,
   ]);
 
+  /** 请求一次未收盘 bar 预览（AC-10）：结果只进预览层，不写回会话；下一次收盘 patch 自动撤回。 */
+  const requestPreview = useCallback(
+    async (bar: Record<string, string>) => {
+      const current = stateRef.current;
+      if (!current || current.status !== 'live') return null;
+      try {
+        const response = await fetchChartPreview(current.sessionId, bar);
+        if (stateRef.current?.sessionId === response.sessionId) {
+          previewRef.current = response;
+          setPreview(response);
+        }
+        return response;
+      } catch {
+        return null;
+      }
+    },
+    [],
+  );
   // ---- 历史翻页（AC-07）：只补旧数据，实时侧更新的同 key 记录不被覆盖 ----
   const historyCursorRef = useRef<string | null>(null);
   const historyLoadingRef = useRef(false);
@@ -408,5 +441,5 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
 
   const hasMoreHistory = state?.hasMore === true;
 
-  return { state, status, error, recreateNonce, hasMoreHistory, loadHistory };
+  return { state, status, error, recreateNonce, hasMoreHistory, loadHistory, preview, requestPreview, clearPreview };
 }
