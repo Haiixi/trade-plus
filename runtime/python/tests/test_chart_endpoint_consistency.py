@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from chart_testkit import make_bar
-from tradepulse_runtime.chart_compute import run_session
+from tradepulse_runtime.chart_compute import ChartError, run_session
 from tradepulse_runtime.chart_scripts import load_source
 
 SMC_SOURCE = load_source("smc_structure")
@@ -71,6 +71,8 @@ def _per_bar(bars):
         if state is not None:
             kwargs["start_state"] = state
             kwargs["consumed_count"] = i
+            # 增量调用要把上一段累积的对象集合传回，否则只会返回本段出现过的对象
+            kwargs["object_registry"] = objects
         result = run_session(SMC_SOURCE, **kwargs, bars=window)
         state = result["state"]
         for sid, points in result["series"].items():
@@ -147,25 +149,27 @@ def test_full_per_bar_and_checkpoint_reach_the_same_endpoint() -> None:
     assert per_bar["state"] == full["state"] == checkpoint["state"]
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="逐根增量与全量的对象集合存在差异：早期缺口对象在增量路径里没有被后续删除操作覆盖，"
-    "需要把对象登记表放进会话状态或由宿主按 id 合并（AC-08 重连/截短历史一致性待补）",
-)
-def test_per_bar_object_set_diverges_from_full_run() -> None:
+def test_per_bar_object_registry_matches_full_run() -> None:
+    """对象登记表随增量调用传回后，逐根路径的最终对象集合必须与全量一致。"""
     bars = _bars(160)
     full = _full(bars)
     per_bar = _per_bar(bars)
-    merged = {}
-    for page_objects in per_bar["object_pages"]:
-        for obj in page_objects:
-            if obj["status"] == "deleted":
-                merged.pop(obj["id"], None)
-            else:
-                merged[obj["id"]] = obj
     full_key = {o["id"]: (o["type"], o.get("status"), o.get("price")) for o in full["objects"]}
-    merged_key = {oid: (obj["type"], obj.get("status"), obj.get("price")) for oid, obj in merged.items()}
-    assert merged_key == full_key
+    per_bar_key = {o["id"]: (o["type"], o.get("status"), o.get("price")) for o in per_bar["objects"]}
+    assert per_bar_key == full_key
+
+
+def test_object_registry_is_validated() -> None:
+    bars = _bars(30)
+    closed = run_session(SMC_SOURCE, SMC_PARAMS, bars[:20])
+    with pytest.raises(ChartError) as not_list:
+        run_session(SMC_SOURCE, SMC_PARAMS, bars, start_state=closed["state"], consumed_count=20,
+                    step_from=20, object_registry={"id": "x"})
+    assert "object_registry must be a list" in str(not_list.value)
+    with pytest.raises(ChartError) as bad_entry:
+        run_session(SMC_SOURCE, SMC_PARAMS, bars, start_state=closed["state"], consumed_count=20,
+                    step_from=20, object_registry=[{"type": "orderBlock"}])
+    assert "must be an object with a string id" in str(bad_entry.value)
 
 
 def test_client_merge_is_order_independent_and_matches_full_run() -> None:

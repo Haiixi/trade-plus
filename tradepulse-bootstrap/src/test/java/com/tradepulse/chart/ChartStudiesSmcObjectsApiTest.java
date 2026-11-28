@@ -45,6 +45,9 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private com.tradepulse.chart.service.ChartIncrementService chartIncrementService;
+
     private final List<Runnable> cleanups = new ArrayList<>();
 
     @AfterEach
@@ -177,6 +180,27 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
         JsonNode second = JSON.readTree(again.getResponse().getContentAsString());
         assertThat(second.path("studies").get(0).path("objects").toString())
                 .isEqualTo(objects.toString());
+        // 增量折叠后对象登记表不能丢：入库一根新 bar → onCandleChanged → 重新读快照，
+        // 之前快照里的每个对象 id 都必须还在（AC-07/AC-08 同终点一致性）
+        java.util.Set<String> beforeIds = new java.util.HashSet<>();
+        for (JsonNode object : study.path("objects")) {
+            beforeIds.add(object.path("id").asString());
+        }
+        Candle next = makeCandle(instrumentId, seeded.size());
+        candleRepository.save(next);
+        chartIncrementService.onCandleChanged(instrumentId, "5m", next.getOpenTime()).join();
+        MvcResult afterIncrement = mockMvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .get("/api/v1/chart-studies/sessions/" + sessionId + "/snapshot")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode after = JSON.readTree(afterIncrement.getResponse().getContentAsString());
+        java.util.Set<String> afterIds = new java.util.HashSet<>();
+        for (JsonNode object : after.path("studies").get(0).path("objects")) {
+            afterIds.add(object.path("id").asString());
+        }
+        assertThat(afterIds).as("increment must keep the object registry").containsAll(beforeIds);
     }
 
     /**

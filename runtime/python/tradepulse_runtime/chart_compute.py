@@ -75,6 +75,8 @@ MAX_SOURCE_BYTES = 256 * 1024
 MAX_STATE_BYTES = 256 * 1024
 MAX_BARS = 5000
 MAX_OPS_PER_BAR = 64
+# 对象登记表上限：一次会话最多累积这么多对象（超出即拒绝，避免内存无界）
+MAX_REGISTRY_OBJECTS = 2000
 MAX_DRY_RUN_BARS = 400
 # Cap for the CLI worker's stdin and for the parent-side stdout of run_isolated.
 MAX_IO_BYTES = 32 * 1024 * 1024
@@ -960,6 +962,7 @@ def _execute_session(
     consumed_count: int,
     step_from: int,
     phase: str = "confirmed",
+    object_registry: Any = None,
 ) -> dict[str, Any]:
     """Run init + step over the bars. Runs inside the timeout thread."""
     series_ids = [s["id"] for s in meta["series"]]
@@ -991,6 +994,17 @@ def _execute_session(
     series_out: dict[str, list[dict[str, Any]]] = {sid: [] for sid in series_ids}
     events_out: list[dict[str, Any]] = []
     objects_out: dict[str, dict[str, Any]] = {}
+    # 对象是按 id 累积的会话级登记表：增量调用必须把上一段的对象集合传回来，
+    # 否则「逐根计算」会比「一次算完」少掉早期对象（AC-07/AC-08 的同终点一致性）。
+    if object_registry is not None:
+        if not isinstance(object_registry, list):
+            raise ChartError("object_registry must be a list")
+        if len(object_registry) > MAX_REGISTRY_OBJECTS:
+            raise ChartError(f"object_registry exceeds {MAX_REGISTRY_OBJECTS} objects")
+        for index, entry in enumerate(object_registry):
+            if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
+                raise ChartError(f"object_registry[{index}] must be an object with a string id")
+            objects_out[entry["id"]] = copy.deepcopy(entry)
     candle_colors: dict[str, str] = {}
     allow_bar_color = "barColor" in meta.get("requiredCapabilities", [])
     deleted_objects: set[str] = set()
@@ -1086,9 +1100,14 @@ def run_session(
     start_state: Any = None,
     consumed_count: int = 0,
     step_from: int = 0,
+    object_registry: Any = None,
     timeout: float | None = None,
 ) -> dict[str, Any]:
-    """Fold bars into a chart study session and return series/events/state."""
+    """Fold bars into a chart study session and return series/events/state.
+
+    ``object_registry`` 是上一段累积的对象集合（按 id）；增量调用要传回上一次的 ``objects``，
+    否则本段只会返回「本段出现过」的对象。
+    """
     if timeout is None:
         timeout = DEFAULT_TIMEOUT
     code, meta = _prepared_study(source)
@@ -1117,6 +1136,8 @@ def run_session(
         start_state,
         consumed_count,
         step_from,
+        "confirmed",
+        object_registry,
         timeout=timeout,
     )
 
@@ -1128,6 +1149,7 @@ def preview_bar(
     bars: Any,
     *,
     varip_state: Any = None,
+    object_registry: Any = None,
     timeout: float | None = None,
 ) -> dict[str, Any]:
     """未收盘 bar 的预览计算（AC-10）。
@@ -1169,6 +1191,7 @@ def preview_bar(
         len(bars) - 1,
         len(bars) - 1,
         "preview",
+        object_registry,
         timeout=timeout,
     )
     result["committed"] = False
@@ -1392,6 +1415,7 @@ def _cli() -> int:
                 start_state=payload.get("startState"),
                 consumed_count=int(payload.get("consumedCount", 0)),
                 step_from=int(payload.get("stepFrom", 0)),
+                object_registry=payload.get("objectRegistry"),
                 timeout=float(payload.get("timeout", DEFAULT_TIMEOUT)),
             )
             print(json.dumps(result, ensure_ascii=False))

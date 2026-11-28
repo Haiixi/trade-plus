@@ -377,6 +377,8 @@ public class ChartIncrementService {
         for (ChartBar bar : newBars) {
             bars.add(ChartStudyService.pythonBar(bar));
         }
+        // 对象登记表：把本会话已累积的对象传回，增量调用才不会丢掉早期对象（AC-07/AC-08）
+        List<Map<String, Object>> objectRegistry = objectRows(study.materialised());
         ComputeOutcome outcome = chartStudyService.pythonClient().compute(
                 new ChartPythonClient.ComputeRequest(
                         resolved.artifact.getSourceText(),
@@ -384,7 +386,8 @@ public class ChartIncrementService {
                         study.pythonState(),
                         study.consumedCount(),
                         context.size(),
-                        bars));
+                        bars,
+                        objectRegistry));
         if (!outcome.isOk()) {
             throw new ComputeFailure(
                     outcome.isUnavailable() ? "UPSTREAM_ERROR" : "VALIDATION_ERROR", outcome.message());
@@ -473,6 +476,10 @@ public class ChartIncrementService {
         }
         events.addAll(appendedEvents);
         newFragment.put("events", events);
+        // 对象：登记表整体替换（Python 侧已按 id 更新 / deleted 撤销）。这里**不**按滑动窗口裁剪：
+        // 快照侧也不裁剪，两侧必须用同一份集合，否则「逐根增量 vs 重连重建」会不一致；
+        // 时间范围外的对象客户端不绘制，登记表本身由 Python 侧的 MAX_REGISTRY_OBJECTS 限流。
+        newFragment.put("objects", new ArrayList<>(outcome.objects()));
         newFragment.put(
                 "status",
                 ChartStudyService.hasPublishedBar(computed.size() + newBars.size(), newFirstPublishedIndex, warmup)
@@ -655,6 +662,21 @@ public class ChartIncrementService {
     }
 
     @SuppressWarnings("unchecked")
+    /** 研究片段里的对象登记表（快照/增量都存成 List<Map>）。 */
+    private static List<Map<String, Object>> objectRows(Map<String, Object> fragment) {
+        Object raw = fragment == null ? null : fragment.get("objects");
+        if (!(raw instanceof List<?> list)) {
+            return List.of();
+        }
+        List<Map<String, Object>> rows = new ArrayList<>(list.size());
+        for (Object entry : list) {
+            if (entry instanceof Map<?, ?> map) {
+                rows.add((Map<String, Object>) map);
+            }
+        }
+        return rows;
+    }
+
     private static List<Map<String, Object>> eventRows(Map<String, Object> fragment) {
         Object events = fragment.get("events");
         return events instanceof List ? (List<Map<String, Object>>) events : List.of();

@@ -97,6 +97,9 @@ public class ChartPythonClient {
         payload.put("consumedCount", request.consumedCount());
         payload.put("stepFrom", request.stepFrom());
         payload.put("bars", request.bars());
+        if (request.objectRegistry() != null) {
+            payload.put("objectRegistry", request.objectRegistry());
+        }
         String cacheKey = cacheKey(payload);
         ComputeOutcome cached = takeCached(cacheKey);
         if (cached != null) {
@@ -457,7 +460,20 @@ public class ChartPythonClient {
             JsonNode startState,
             int consumedCount,
             int stepFrom,
-            List<Map<String, String>> bars) {}
+            List<Map<String, String>> bars,
+            /** 会话已累积的对象（按 id）；增量调用要传回，null 表示新会话。 */
+            List<Map<String, Object>> objectRegistry) {
+
+        public ComputeRequest(
+                String sourceText,
+                Map<String, Object> params,
+                JsonNode startState,
+                int consumedCount,
+                int stepFrom,
+                List<Map<String, String>> bars) {
+            this(sourceText, params, startState, consumedCount, stepFrom, bars, null);
+        }
+    }
 
     /** 图表序列点：v/segmentId 透传 Python 产生的字符串（或 null），宿主不做任何数值再格式化。 */
     public record Point(String t, String v, String segmentId) {}
