@@ -63,3 +63,35 @@ void studyHistoryRef.current?.(PAGE_SIZE);                          // ← 图�
 
 把 S15 移到 S14 之前（趁会话刚建立、状态确定是 live）重跑，结果仍是 0 次 `/history`——说明
 不是重连把状态清空的，而是这条引用/状态本身在拖动时就是 null。
+
+## 第五轮：加了「加载更早」按钮，仍然 0 次——`stateRef` 在点击时是 null 而 React state 不是
+
+改动（本轮，已合入）：
+
+1. `MarketAnalysisPage.loadOlderCandles`：K 线侧到头时继续调用 `studyHistoryRef`，并用
+   `studyHistoryExhaustedRef` 防重复；
+2. `useChartStudies` 的建会话 effect：依赖从 `ws` 对象换成 `wsReady` 布尔（WS 对象每次重连都换新，
+   用对象做依赖会触发「清理 → 重建」抖动）；
+3. 图层面板新增 **`chart-studies-load-older`「加载更早」按钮**（`hasMoreHistory` 为真时显示，
+   点击直接调 `chartStudies.loadHistory(PAGE_SIZE)`）。
+
+实测：**按钮出现了**（说明渲染时 `state` 非空），点击后 `loadHistory` 里读到的
+`stateRef.current` 仍是 **null**，因此一个 `/history` 请求都没发。
+
+## 根因（本轮定位）
+
+同一轮 E2E 里有 **14 次 `POST /sessions` + 10 次 `DELETE`**：建会话 effect 在反复「清理 → 重建」。
+清理里会执行 `stateRef.current = null; setState(null)`，而 `createSession` 的 useCallback 依赖
+`[releaseSession, sendSubscribe, setStatusBoth]`——只要其中任何一个在每次渲染时换新身份，
+effect 就会每渲染跑一次，`stateRef` 在两次提交之间被置空。这解释了：
+
+- 按钮可见（上一次渲染的 `state` 还在）但 `loadHistory` 读到的 ref 是 null；
+- 会话反复创建/释放（14/10）；
+- 之前几轮「拖动时 state 为 null」也是同一现象。
+
+## 下一轮（明确的两步）
+
+1. 稳定 `createSession`（把 `releaseSession` / `sendSubscribe` / `setStatusBoth` 放进 ref 读取，
+   useCallback 依赖置空），让建会话 effect 只在「启用/标的/周期/选择」真正变化时才跑；
+2. 清理时不要无条件 `stateRef.current = null`（或先判断「本次卸载是否会被同一轮重建覆盖」），
+   再把 S15 加回来跑通。

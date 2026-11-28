@@ -1045,6 +1045,10 @@ export function MarketAnalysisPage() {
             names={studyNames}
             toggles={layerToggles}
             onToggle={toggleLayer}
+            hasMoreHistory={chartStudies.hasMoreHistory}
+            onLoadOlder={() => {
+              void chartStudies.loadHistory(PAGE_SIZE);
+            }}
           />
         ) : null}
 

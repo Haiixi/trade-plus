@@ -112,6 +112,7 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
   /** 当前在册会话（同一时刻至多一个）。 */
   const activeSessionRef = useRef<string | null>(null);
 
+  const wsReady = ws != null;
   const selectionSignature = useMemo(() => {
     return selections
       .map((s) => {
@@ -338,7 +339,9 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
     selectionSignature,
     selections.length,
     setStatusBoth,
-    ws,
+    // 依赖「WS 是否可用」这个布尔而不是 ws 对象：WS 对象每次重连都会换新，用对象做依赖会让
+    // 重连触发「清理（state 置空）→ 重建会话」的抖动，抖动窗口里 loadHistory 读到 null。
+    wsReady,
   ]);
 
   // ---- 历史翻页（AC-07）：只补旧数据，实时侧更新的同 key 记录不被覆盖 ----

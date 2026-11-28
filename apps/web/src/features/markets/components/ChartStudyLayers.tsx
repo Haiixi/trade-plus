@@ -28,6 +28,9 @@ export function ChartStudyLayers({
   names,
   toggles,
   onToggle,
+  hasMoreHistory = false,
+  onLoadOlder,
+  loadingOlder = false,
 }: {
   state: ChartStudySessionState | null;
   status: ChartStudiesStatus;
@@ -36,6 +39,10 @@ export function ChartStudyLayers({
   names: Record<string, string>;
   toggles: ChartStudiesDisplayToggles;
   onToggle: (key: string) => void;
+  /** 会话之外还有更早的点/事件/对象（AC-07）：K 线侧到起点时用户仍能手动补更早的一页。 */
+  hasMoreHistory?: boolean;
+  onLoadOlder?: () => void;
+  loadingOlder?: boolean;
 }) {
   if (!state) return null;
   const counts = eventCounts(state);
@@ -45,6 +52,18 @@ export function ChartStudyLayers({
         <span className="badge mono" data-testid="chart-study-status">
           {STATUS_LABELS[status]}
         </span>
+        {hasMoreHistory && onLoadOlder ? (
+          <button
+            type="button"
+            className="btn btn-ghost small"
+            data-testid="chart-studies-load-older"
+            disabled={loadingOlder}
+            onClick={onLoadOlder}
+            title="加载更早的图层数据（点/事件/对象）"
+          >
+            {loadingOlder ? '加载中…' : '加载更早'}
+          </button>
+        ) : null}
         {error ? <span className="field-error small">{error}</span> : null}
         {Object.values(state.studies).map((inst) => {
           const instCounts = counts[inst.instanceId];
