@@ -291,6 +291,10 @@ node apps/web/tests/browser/chart-bench.mjs --out <dir> --dpr 2 --force-scale 2 
 node apps/web/tests/browser/chart-bench.mjs --out <dir> --dpr 1 --counts 0,900,1500 --bars 2000
 ```
 
+## 4.1 提交与更正
+
+- `a0c0f4e`（缓存键流式哈希）的提交标题写了「983 ms 达标」，但随后 60 轮浸泡显示稳态 p95 是
+  1.17 s，**该结论已被 `d031219` 更正**；以 §3 的 AC-11 说明与 `ac11-soak.txt` 为准。
 ## 5. 外部缺口
 
 > 完整矩阵、逐项复跑命令与恢复方法见 `docs/handoff/indicator-strategy-chart/EVIDENCE-MATRIX.md`（AC-12）。
