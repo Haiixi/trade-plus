@@ -423,6 +423,29 @@ public abstract class ChartWsTestSupport {
                         }
                     }
                 }
+                case "object.upsert" -> {
+                    ArrayNode objects = objectsArray(model, op.path("instanceId").asString());
+                    JsonNode row = op.path("row");
+                    if ("deleted".equals(row.path("status").asString(""))) {
+                        String id = row.path("id").asString();
+                        for (int i = objects.size() - 1; i >= 0; i--) {
+                            if (id.equals(objects.get(i).path("id").asString(""))) {
+                                objects.remove(i);
+                            }
+                        }
+                    } else {
+                        upsertById(objects, row);
+                    }
+                }
+                case "object.delete" -> {
+                    ArrayNode objects = objectsArray(model, op.path("instanceId").asString());
+                    String id = op.path("id").asString();
+                    for (int i = objects.size() - 1; i >= 0; i--) {
+                        if (id.equals(objects.get(i).path("id").asString(""))) {
+                            objects.remove(i);
+                        }
+                    }
+                }
                 case "study.status" -> {
                     String instanceId = op.path("instanceId").asString();
                     String status = op.path("status").asString();
@@ -455,6 +478,15 @@ public abstract class ChartWsTestSupport {
             }
         }
         throw new AssertionError("series not found: " + instanceId + "/" + seriesId);
+    }
+
+    private static ArrayNode objectsArray(ObjectNode model, String instanceId) {
+        for (JsonNode study : model.withArray("studies")) {
+            if (instanceId.equals(study.path("instanceId").asString())) {
+                return (ArrayNode) study.withArray("objects");
+            }
+        }
+        throw new AssertionError("study not found: " + instanceId);
     }
 
     private static ArrayNode eventsArray(ObjectNode model, String instanceId) {

@@ -283,6 +283,111 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
         return out;
     }
 
+
+    @Test
+    void historyPagesWalkBackToTheLeftEdgeWithObjects() throws Exception {
+        String instrumentId = "BINANCE:SPOT:SX" + UUID.randomUUID().toString().substring(0, 8);
+        List<Candle> seeded = seedStructuralCandles(instrumentId);
+        cleanups.add(() -> cleanupInstrument(instrumentId, seeded));
+        String token = loginAccessToken();
+        String artifactId = compileSmcArtifact(token);
+        JsonNode snapshot = createSmcSession(token, instrumentId, artifactId, 60);
+        String sessionId = snapshot.path("sessionId").asString();
+        cleanups.add(() -> deleteSessionQuietly(token, sessionId));
+        String snapshotToken = snapshot.path("snapshotToken").asString();
+        String beforeExclusive = snapshot.path("page").path("beforeExclusive").asString();
+
+        List<String> pageCandles = new ArrayList<>();
+        List<String> pageFirstTimes = new ArrayList<>();
+        List<String> pageObjects = new ArrayList<>();
+        String cursor = null;
+        String boundary = beforeExclusive;
+        for (int pageIndex = 0; pageIndex < 12; pageIndex++) {
+            Map<String, Object> historyBody = new LinkedHashMap<>();
+            historyBody.put("schemaVersion", 2);
+            historyBody.put("snapshotToken", snapshotToken);
+            historyBody.put("limit", 60);
+            if (cursor == null) {
+                historyBody.put("beforeExclusive", boundary);
+            } else {
+                historyBody.put("cursor", cursor);
+            }
+            MvcResult result = mockMvc.perform(post("/api/v1/chart-studies/sessions/" + sessionId + "/history")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(JSON.writeValueAsString(historyBody)))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            JsonNode page = JSON.readTree(result.getResponse().getContentAsString());
+            JsonNode candles = page.path("candles");
+            if (candles.isEmpty()) {
+                break;
+            }
+            pageFirstTimes.add(candles.get(0).path("openTime").asString());
+            for (JsonNode candle : candles) {
+                pageCandles.add(candle.path("openTime").asString());
+            }
+            for (JsonNode study : page.path("studies")) {
+                for (JsonNode object : study.path("objects")) {
+                    pageObjects.add(object.path("id").asString());
+                }
+            }
+            boundary = page.path("page").path("beforeExclusive").asString(null);
+            cursor = page.path("nextCursor").asString(null);
+            if (cursor == null || cursor.isBlank()) {
+                break;
+            }
+        }
+
+        // 翻到底：页与页之间严格更早、整段无重复，且最后一页覆盖到最早一根 bar
+        assertThat(pageCandles).isNotEmpty();
+        Set<String> unique = new java.util.LinkedHashSet<>(pageCandles);
+        assertThat(unique).hasSize(pageCandles.size());
+        for (int i = 1; i < pageFirstTimes.size(); i++) {
+            assertThat(pageFirstTimes.get(i))
+                    .as("page %d must start earlier than page %d", i, i - 1)
+                    .isLessThan(pageFirstTimes.get(i - 1));
+        }
+        // 最后一页的第一根就是最早的一根（页内升序，页间递减）
+        assertThat(pageFirstTimes.get(pageFirstTimes.size() - 1))
+                .isLessThanOrEqualTo(seeded.get(0).getOpenTime().toString());
+        // 历史页同样带对象（对象随页窗口重算）
+        assertThat(pageObjects).isNotEmpty();
+    }
+
+    private String compileSmcArtifact(String token) throws Exception {
+        MvcResult compiled = mockMvc.perform(post("/api/v1/chart-studies/compile")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(compileBody("strategy", loadSmcSource())))
+                .andExpect(status().is2xxSuccessful())
+                .andReturn();
+        return JSON.readTree(compiled.getResponse().getContentAsString()).path("artifactId").asString();
+    }
+
+    private JsonNode createSmcSession(String token, String instrumentId, String artifactId, int limit) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("schemaVersion", 2);
+        body.put("instrumentId", instrumentId);
+        body.put("interval", "5m");
+        body.put("mode", "confirmed");
+        body.put("limit", limit);
+        body.put("rendererCapabilities",
+                List.of("line", "segments", "fillBetween", "marker", "objects", "barColor"));
+        body.put("studies", List.of(Map.of(
+                "instanceId", "smc",
+                "sourceRef", Map.of("kind", "artifact", "artifactId", artifactId),
+                "paneId", "main",
+                "params", Map.of("swingLength", 5, "internalLength", 2, "maxOrderBlocks", 6,
+                        "equalTolerancePct", 0.05, "maxFvgs", 8, "sessionOffsetHours", 0))));
+        MvcResult created = mockMvc.perform(post("/api/v1/chart-studies/sessions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(body)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return JSON.readTree(created.getResponse().getContentAsString());
+    }
     private static String loadSmcSource() {
         Path[] candidates = new Path[] {
             Path.of("runtime", "python", "tradepulse_runtime", "chart_scripts", "smc_structure.py"),
