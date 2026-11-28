@@ -56,7 +56,7 @@ Web 52（51 pass、1 skip）/ 脱敏 21 passed / ESLint 0 error（4 warning）/ 
 | AC-08 SMC 默认视图 | PARTIAL | 对象传输通道（宿主校验、同 id 更新、`deleted` 撤销、禁止复活）；SMC 结构脚本：swing/internal 枢轴、BOS/CHoCH、订单块创建/回踩/击穿删除、强弱标记（被突破一侧 → `weak` + `sweptAt`）、EQH/EQL（容差参数，band 对象）；客户端对象渲染层（band/level/标签，虚线边框，受显隐开关与渲染预算计数约束）；**重连一致性**：断线后从补发路径与重置路径重连，客户端模型（快照 + 补丁）与同一时刻的全新快照逐项一致（对象 id/类型/状态/价格、事件 id、各序列末值）；**对象登记表**随增量调用传入传出（`object_registry` → 宿主按 id 合并，快照/增量/逐根/检查点同终点一致）；**对象 patch op**（`object.upsert`/`object.delete`）随收盘增量下发，客户端按 id 整体替换、`deleted` 即移除；快照与历史页都带 `objects`，重复读取字节一致 | `test_chart_smc_structure.py`（17 项）、`ChartStudiesSmcObjectsApiTest`（含历史页对象断言）、`chartStudyObjects.test.ts`（9 项）、真实 Chrome 墨量对照 `ac08-objects-render.txt` | 浏览器端重连用例（服务端已覆盖：`ChartStudiesSmcReconnectConsistencyTest`）；E2E 主流程尚未挂 SMC 图层 |
 | AC-09 SMC 多周期与选项 | PARTIAL | FVG（band + 事件、回补删除、`maxFvgs`）；前日/周/月高低（增量聚合、只用已收完周期、`sessionOffsetHours` 时区、`coverage=full/partial`）；溢价/折价/均衡；摆动标签；**两处 lookahead 语义**（默认层「收完才可见」`meta.lookahead=off`；前视外观是独立带标识的层：`lookahead:` 前缀、`†` 标签、点线、更淡，可整体关闭）；**休市/缺数据/日界**用例（整天缺失时取最近有数据的交易日、00:00 边界归属新一天）；**16 类分析事件**；**逐 bar 蜡烛着色通道**（宿主 `barColor` op + 能力声明，Java 透传 `candleColors`，客户端按时间合并并只改颜色不改几何） | `test_chart_smc_analysis.py`（10 项，含行情修订重算）、`test_chart_smc_structure.py`（17 项）、`test_chart_bar_color.py`（9 项）、`chartStudyCandleColors.test.ts`（3 项）、`ChartStudiesSmcObjectsApiTest`（含 `candleColors` 断言）、`ac09-candle-colors.txt`（真实 Chrome 像素对照 gold/purple 823/809 vs 0/0） | 独立高周期「原表达式 + 各分量偏移」的对齐（当前是随 bar 流增量聚合的等价实现，值域与 no-lookahead 语义一致，但算法路径不同）；前视层在真实浏览器里的显隐验证 |
 | AC-10 盘中修订 | PARTIAL | 未收盘 bar 预览 `preview_bar`（只算最后一根、事件 `state="preview"`、`committed=false`）；普通 `var` 每次修订从上次收盘重算（回滚），`varip` 同根延续、每根新 bar 按 openTime 重置（转译器同样支持）；收盘提交只发生一次；真实超级趋势策略反复预览不污染收盘态；**HTTP 通道** `POST /sessions/{id}/preview`（每会话逐 artifact 研究预览，不写回状态/不涨 revision/不广播，未知会话 404、历史会话 400） | `test_chart_preview_revision.py`（5 项）、`ChartStudiesPreviewApiTest`（2 项） | 客户端预览层整体替换与撤回的 UI 接线；有序/乱序真实记录复播、断流与改参一致性样本；只提供收盘行情市场的显式能力声明 |
-| AC-11 负载与回退 | PARTIAL | 负载脚本 `chart-load.mjs`（2,000 根 + 1 v1 指标 + 1 策略 × 10 活动会话）；**首屏 p95 158 ms（热）/ 1.11 s（冷）达标**（≤2 s）；**收盘→推送 p95 983 ms 达标**（≤1 s；优化前 3.18 s → 1.81 s → 1.46 s → 0.98 s）；已做三步优化：逐会话扇出改为线程池并行、artifact/v1 计算缓存（相同输入 5 s 内复用、命中深拷贝 state）、同一次通知内共享「最新 K 线」有界读（重复建会话首屏随之从 1.1 s 降到 0.22 s）；剩余成本是每个会话各自的 v1 逐点 diff（10 × 2,000 根，100–160 ms/会话），可用「只 diff 新增/滑出 bar」继续优化；慢客户端存在时健康订阅者仍能收到 patch；回退：部署级开关 `tradepulse.chart-studies.mode=off` → 全部图表研究入口 503 `FEATURE_DISABLED`（不可重试），蜡烛与 v1 指标不受影响 | `ac11-load.txt`、`chart-load.mjs`、`ChartStudiesFeatureFlagApiTest` | 单脚本与预览模式两个回退粒度；小时级浸泡内存测试（当前只有 10 会话短时运行）；v1 diff 可再收敛 |
+| AC-11 负载与回退 | PARTIAL | 负载脚本 `chart-load.mjs`（2,000 根 + 1 v1 指标 + 1 策略 × 10 活动会话）；**首屏 p95 121–158 ms（热）/ 1.04–1.11 s（冷）达标**（≤2 s）；**收盘→推送 p95 0.98–1.54 s 跨轮波动、浸泡稳态 1.17 s——未稳定达标**（目标 ≤1 s；优化前 3.18 s），剩余成本是每会话 v1 逐点 diff（100–160 ms × 10）；浸泡 60 轮 60/60 投递、时延仅 +7%，但 JVM RSS 39.8→678 MB 未定位；已做三步优化：逐会话扇出改为线程池并行、artifact/v1 计算缓存（相同输入 5 s 内复用、命中深拷贝 state）、同一次通知内共享「最新 K 线」有界读（重复建会话首屏随之从 1.1 s 降到 0.22 s）；剩余成本是每个会话各自的 v1 逐点 diff（10 × 2,000 根，100–160 ms/会话），可用「只 diff 新增/滑出 bar」继续优化；慢客户端存在时健康订阅者仍能收到 patch；回退：部署级开关 `tradepulse.chart-studies.mode=off` → 全部图表研究入口 503 `FEATURE_DISABLED`（不可重试），蜡烛与 v1 指标不受影响 | `ac11-load.txt`、`chart-load.mjs`、`ChartStudiesFeatureFlagApiTest` | 稳定达标需把 v1 diff 收敛到「只 diff 新增/滑出 bar」；单脚本与预览模式两个回退粒度；RSS 增长定位与小时级浸泡内存测试 |
 | AC-12 证据与授权 | PARTIAL | `docs/handoff/indicator-strategy-chart/EVIDENCE-MATRIX.md`：证据等级（L/P/R/D）、来源与授权表（SMC 为 CC BY-NC-SA 4.0 © LuxAlgo；超级趋势未署名/权属未核实）、原稿×选项×市场×模式矩阵（逐行给出复跑命令）、4 项外部缺口的输入/负责人/恢复方法 | `EVIDENCE-MATRIX.md` | 原平台比对（P）与盘中实录（R）两类证据仍缺输入；矩阵已写清恢复方法 |
 
 ## 3. AC-03 / AC-04 / AC-05 / AC-07 的实现与验收要点
@@ -247,9 +247,11 @@ kind/锚点/同根顺序、以及仓位状态（direction/setupCount/buyCd/sellC
   任一 bar 值变化都会 miss）；
 - 折叠路径加 DEBUG 埋点（`bars/new/artifactMs/v1Ms/totalMs/broadcastMs/ops`），供后续回归对比。
 
-实测（10 会话 × 2,000 根 + 1 v1 + 1 策略）：首屏 cold 1.11 s / 热 p95 **158 ms**；
-**收盘→推送 p95 983 ms（≤1 s 达标）**，样本 817/921/983 ms。剩余：v1 逐点 diff 仍是
-100–160 ms/会话（可只 diff 新增/滑出 bar）；单脚本/预览回退粒度与浸泡内存测试仍未做。
+实测（10 会话 × 2,000 根 + 1 v1 + 1 策略）：首屏 cold 1.04–1.11 s / 热 p95 121–158 ms；
+短测 5 次曾到 817/921/983 ms，但**浸泡 60 轮的稳态 p95 是 1.17 s**（前半 1.15 s、后半 1.24 s），
+因此收盘→推送**尚未稳定达标**，那些 0.98 s 样本属于 JIT 未完全热起来的偏差。剩余：v1 逐点
+diff 100–160 ms/会话（可只 diff 新增/滑出 bar）；浸泡 RSS 39.8→678 MB 待定位；单脚本/预览
+回退粒度未做。证据：`ac11-load.txt` + `ac11-soak.txt`。
 
 
 ## 4. 复跑命令

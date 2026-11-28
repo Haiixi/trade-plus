@@ -25,6 +25,8 @@ const REPO = resolve(process.argv[1], '../../../../..');
 const API = argValue('api', 'http://127.0.0.1:8080');
 const OUT = argValue('out', resolve(REPO, 'docs/handoff/indicator-strategy-chart/evidence/repair-2026-11-28/load'));
 const SESSIONS = Number(argValue('sessions', '10'));
+/** 浸泡轮数：在既有会话上连续收盘 N 次，观察时延漂移（0 = 不跑）。 */
+const SOAK_ROUNDS = Number(argValue('soak-rounds', '0'));
 const BARS = Number(argValue('bars', '2000'));
 const EMAIL = argValue('email', 'guojiawei@tradepulse.local');
 const PASSWORD = argValue('password', '123456');
@@ -368,6 +370,47 @@ async function main() {
       importMs: appendPath.imports.map((value) => Math.round(value)),
     },
   };
+  // ---- 浸泡：在既有会话上连续收盘 N 次，观察时延漂移 ----
+  if (SOAK_ROUNDS > 0) {
+    const { socket, frames } = await connectWs(token);
+    const soakSnapshot = (await api(`/api/v1/chart-studies/sessions/${sessionIds[0]}/snapshot`, { token })).json;
+    socket.send(JSON.stringify({
+      type: 'chart.subscribe',
+      sessionId: sessionIds[0],
+      epoch: soakSnapshot.epoch,
+      afterRevision: soakSnapshot.revision,
+    }));
+    await waitFor(() => frames.some((f) => f.frame?.type === 'chart.subscribed'), 15000);
+    const latencies = [];
+    let errors = 0;
+    for (let round = 0; round < SOAK_ROUNDS; round++) {
+      const extra = barRows(1, Math.floor(Date.UTC(2026, 0, 1) / 1000) + nextBar * 300);
+      nextBar += 1;
+      frames.length = 0;
+      const started = performance.now();
+      const write = await importCandles(token, extra);
+      if (write.status !== 200) {
+        errors += 1;
+        continue;
+      }
+      const patch = await waitFor(
+        () => frames.find((f) => f.frame?.type === 'chart.patch' && f.frame?.sessionId === sessionIds[0]),
+        20000,
+      ).catch(() => null);
+      if (patch) latencies.push(patch.at - started);
+      else errors += 1;
+    }
+    socket.close();
+    const half = Math.floor(latencies.length / 2);
+    evidence.steps.soak = {
+      rounds: SOAK_ROUNDS,
+      delivered: latencies.length,
+      errors,
+      all: stats(latencies),
+      firstHalf: stats(latencies.slice(0, half)),
+      secondHalf: stats(latencies.slice(half)),
+    };
+  }
   // ---- 慢客户端背压：一个只订阅不读的连接，不应让另一个连接收不到 patch ----
   const slow = await connectWs(token);
   const normal = await connectWs(token);
