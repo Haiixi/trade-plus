@@ -2515,6 +2515,103 @@ async function runScenario() {
         { before: pxBefore.fillBear, after: pxAfter.fillBear }, 'after > before');
       await shot(conn, OUT, '20-smc-layer.png');
     });
+
+    // ---------- S14 (opt-in): 断线期间补一根 bar，重连后对象集合必须收敛到权威快照 ----------
+    await step('S14-smc-reconnect-objects', async () => {
+      const sessionId = lastSnapshot().sessionId;
+      const beforeIds = new Set((globalThis.__smcObjects ?? []).map((o) => o.id));
+      const sentBefore = chartWsFrames('sent').length;
+      const recvBefore = chartWsFrames('recv').length;
+      const handshakesBefore = net.wsHandshakes.length;
+
+      // 先断开网络，制造真实的「丢帧」窗口
+      await conn.send('Network.emulateNetworkConditions', {
+        offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
+      });
+      await dropRelay();
+      await sleep(1000);
+
+      // 断线期间服务端前进一个 revision（追加一根 bar，可能产生新对象）
+      const lastBar = bars[bars.length - 1];
+      const openMs = Date.parse(lastBar.openTime) + 300_000;
+      const extraBar = {
+        openTime: new Date(openMs).toISOString().replace('.000Z', 'Z'),
+        closeTime: new Date(openMs + 300_000).toISOString().replace('.000Z', 'Z'),
+        open: lastBar.close,
+        high: (Number(lastBar.close) + 1).toFixed(2),
+        low: (Number(lastBar.close) - 1).toFixed(2),
+        close: (Number(lastBar.close) + 0.5).toFixed(2),
+        volume: '12.5',
+      };
+      const write = await importCandles(globalThis.__seed.token, null, candlesCsv(INSTR_A, '5m', [extraBar]));
+      assertOk('bar imported while the chart socket is down', write.status === 200, write.status, 200);
+      await sleep(2500);
+      await conn.send('Network.emulateNetworkConditions', {
+        offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
+      });
+      const tOnline = Date.now();
+
+      const handshake = await waitFor('SMC reconnect handshake', () =>
+        net.wsHandshakes.find((h, i) => i >= handshakesBefore && h.status === 101 && h.ts >= tOnline) ?? null, 30000);
+      assertOk('chart WS reconnects after the drop', !!handshake, handshake, '101');
+
+      const resub = await waitFor('resubscribe with the last applied revision', () => {
+        const frames = parseFrames(chartWsFrames('sent').slice(sentBefore))
+          .filter((f) => f.frame.type === 'chart.subscribe' && f.frame.sessionId === sessionId);
+        return frames.length > 0 ? frames[frames.length - 1] : null;
+      }, 30000);
+      assertOk('resubscribe carries afterRevision', typeof resub.frame.afterRevision === 'number',
+        resub.frame.afterRevision, 'number');
+
+      const resumed = await waitFor('chart.subscribed after reconnect', () => {
+        const frames = parseFrames(chartWsFrames('recv').slice(recvBefore))
+          .filter((f) => f.frame.type === 'chart.subscribed' && f.frame.sessionId === sessionId);
+        return frames.length > 0 ? frames[0] : null;
+      }, 30000);
+      assertOk('server resumed the session at or beyond the client revision',
+        resumed.frame.headRevision >= resub.frame.afterRevision,
+        { head: resumed.frame.headRevision, after: resub.frame.afterRevision }, 'head >= after');
+
+      // 客户端模型 = 断线前快照的对象 + 重连后收到的 object.upsert/delete（reset 则直接重拉）
+      const model = new Map((lastSnapshot().studies.flatMap((s) => s.objects ?? [])).map((o) => [o.id, o]));
+      const reconnectFrames = parseFrames(chartWsFrames('recv').slice(recvBefore));
+      let sawReset = false;
+      let upserts = 0;
+      for (const f of reconnectFrames) {
+        if (f.frame.type === 'chart.reset') sawReset = true;
+        if (f.frame.type !== 'chart.patch') continue;
+        for (const op of f.frame.ops ?? []) {
+          if (op.op === 'object.upsert') {
+            if (op.row?.status === 'deleted') model.delete(op.row.id);
+            else { model.set(op.row.id, op.row); upserts += 1; }
+          } else if (op.op === 'object.delete') {
+            model.delete(op.id);
+          }
+        }
+      }
+
+      const authoritative = await fetch(API + '/api/v1/chart-studies/sessions/' + sessionId + '/snapshot', {
+        headers: { authorization: 'Bearer ' + globalThis.__seed.token },
+      }).then((r) => r.json());
+      const smcStudy = authoritative.studies.find((s) => (s.objects ?? []).length > 0);
+      const authIds = new Set((smcStudy?.objects ?? []).map((o) => o.id));
+
+      assertOk('reconnect delivered the missed revision',
+        sawReset || resumed.frame.headRevision > resub.frame.afterRevision,
+        { reset: sawReset, after: resub.frame.afterRevision, head: resumed.frame.headRevision },
+        'reset or head > after');
+      if (!sawReset) {
+        const modelIds = new Set(model.keys());
+        const same = modelIds.size === authIds.size && [...authIds].every((id) => modelIds.has(id));
+        assertOk('client object model converges to the authoritative snapshot', same,
+          { model: modelIds.size, server: authIds.size, upserts }, 'same id set');
+      }
+      assertOk('reconnect kept the pre-drop objects', [...beforeIds].every((id) => authIds.has(id)),
+        { before: beforeIds.size, after: authIds.size }, 'superset');
+      const err = await conn.eval(DOM.layersError);
+      assertOk('layer panel has no error after reconnect', err === null, err, null);
+      await shot(conn, OUT, '21-smc-reconnect.png');
+    });
   }
 }
 

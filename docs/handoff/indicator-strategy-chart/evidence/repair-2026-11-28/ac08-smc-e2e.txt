@@ -35,3 +35,20 @@ S13 的 10 条断言（`evidence.json` 原样）：
   说明对象确实画到了画布上，而不只是数据到达。
 - 仍未覆盖：浏览器端的「重连后对象集合一致」用例（服务端由
   `ChartStudiesSmcReconnectConsistencyTest` 覆盖）。
+
+## S14-smc-reconnect-objects（重连后对象集合一致，8 条断言全通过）
+
+做法：断开网络并撕掉图表 WS → 断线期间导入一根新 bar（服务端 revision 1→2）→ 恢复网络重连。
+
+| 断言 | 观测 |
+| --- | --- |
+| bar imported while the chart socket is down | 200 |
+| chart WS reconnects after the drop | handshake 101 |
+| resubscribe carries afterRevision | 1 |
+| server resumed at or beyond the client revision | head=2 ≥ after=1 |
+| reconnect delivered the missed revision | reset=false、head 2 > after 1（走补发而不是重置） |
+| client object model converges to the authoritative snapshot | 客户端模型 121 个对象 == 权威快照 121 个（补发里 8 个 object.upsert） |
+| reconnect kept the pre-drop objects | 断线前 113 个 → 重连后 121 个（旧的都在） |
+| layer panel has no error after reconnect | null |
+
+整轮：**17 步 / 189 断言全通过**（153.6 s）。
