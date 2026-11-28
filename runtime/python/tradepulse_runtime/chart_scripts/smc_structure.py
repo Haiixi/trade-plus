@@ -24,6 +24,8 @@ META = {
         {"key": "internalLength", "type": "int", "default": 2, "min": 1, "max": 15},
         {"key": "maxOrderBlocks", "type": "int", "default": 6, "min": 0, "max": 20},
         {"key": "equalTolerancePct", "type": "float", "default": 0.05, "min": 0.0, "max": 5.0, "step": 0.01},
+        {"key": "maxFvgs", "type": "int", "default": 8, "min": 0, "max": 30},
+        {"key": "sessionOffsetHours", "type": "int", "default": 0, "min": -12, "max": 14},
     ],
     "series": [
         {
@@ -67,6 +69,16 @@ META = {
             "title": "CHoCH 向下",
             "marker": {"position": "aboveBar", "shape": "labelDown", "text": "CHoCH", "size": "small"},
         },
+        {
+            "kind": "fvgUp",
+            "title": "看涨缺口",
+            "marker": {"position": "belowBar", "shape": "labelUp", "text": "FVG", "size": "tiny"},
+        },
+        {
+            "kind": "fvgDown",
+            "title": "看跌缺口",
+            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "FVG", "size": "tiny"},
+        },
     ],
     "capabilities": ["line", "segments", "marker", "objects"],
 }
@@ -79,6 +91,13 @@ def init(params):
         "orderBlocks": [],
         "nextObId": 1,
         "nextEqualId": 1,
+        "fvgs": [],
+        "nextFvgId": 1,
+        "lastRangeId": None,
+        "prevKeys": {},
+        "agg": {"day": {}, "week": {}, "month": {}},
+        "lastHigh": None,
+        "lastLow": None,
     }
 
 
@@ -101,6 +120,50 @@ def step(ctx, state):
             + int(timestamp[17:19])
         )
 
+    def day_number(timestamp):
+        """ISO-8601 UTC → 自 1970-01-01 起的天数（含交易时区偏移）。"""
+        return (epoch(timestamp) + offset_seconds) // 86400
+
+    def civil_from_days(days):
+        """Howard Hinnant civil_from_days → (年, 月, 日)。"""
+        z = days + 719468
+        era = (z if z >= 0 else z - 146096) // 146097
+        doe = z - era * 146097
+        yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
+        year = yoe + era * 400
+        doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
+        mp = (5 * doy + 2) // 153
+        day = doy - (153 * mp + 2) // 5 + 1
+        month = mp + (3 if mp < 10 else -9)
+        return (year + (1 if month <= 2 else 0), month, day)
+
+    def bucket_key(timestamp, kind):
+        """周期键：day=日序号；week=周一对齐的周序号；month=年*12+月。"""
+        days = day_number(timestamp)
+        if kind == "day":
+            return days
+        if kind == "week":
+            monday_offset = (days + 3) % 7  # 1970-01-01 是周四
+            return (days - monday_offset) // 7
+        year, month, _day = civil_from_days(days)
+        return year * 12 + (month - 1)
+
+    def bucket_start(kind, key):
+        """周期键 → 该周期第一根 bar 的理论起始秒（含交易时区偏移）。"""
+        if kind == "day":
+            days = key
+        elif kind == "week":
+            days = key * 7
+        else:
+            year, month = key // 12, key % 12 + 1
+            # days_from_civil
+            y = year - (1 if month <= 2 else 0)
+            era = (y if y >= 0 else y - 399) // 400
+            yoe = y - era * 400
+            doy = (153 * (month + (-3 if month > 2 else 9)) + 2) // 5
+            doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
+            days = era * 146097 + doe - 719468
+        return days * 86400 - offset_seconds
     def pivot(length, side):
         """第 -1-length 根是否为枢轴（左右各 length 根都不越界）。"""
         if len(bars) < 2 * length + 1:
@@ -175,17 +238,32 @@ def step(ctx, state):
         "orderBlocks": [dict(ob) for ob in state["orderBlocks"]],
         "nextObId": state["nextObId"],
         "nextEqualId": state["nextEqualId"],
+        "fvgs": [dict(fvg) for fvg in state["fvgs"]],
+        "nextFvgId": state["nextFvgId"],
+        "lastRangeId": state["lastRangeId"],
+        "prevKeys": dict(state["prevKeys"]),
+        "agg": {
+            "day": dict(state["agg"]["day"]),
+            "week": dict(state["agg"]["week"]),
+            "month": dict(state["agg"]["month"]),
+        },
+        "lastHigh": dict(state["lastHigh"]) if state["lastHigh"] else None,
+        "lastLow": dict(state["lastLow"]) if state["lastLow"] else None,
     }
     params = ctx["params"]
     swing_length = int(params.get("swingLength", 5))
     internal_length = int(params.get("internalLength", 2))
     max_ob = int(params.get("maxOrderBlocks", 6))
     equal_tolerance = float(params.get("equalTolerancePct", 0.05))
+    max_fvgs = int(params.get("maxFvgs", 8))
+    offset_seconds = int(params.get("sessionOffsetHours", 0)) * 3600
     bars = ctx["bars"]
     bar = ctx["bar"]
     open_time = bar["openTime"]
     close_time = bar["closeTime"]
     close = float(bar["close"])
+    bar_high = float(bar["high"])
+    bar_low = float(bar["low"])
     ops = []
 
     for scope, length in (("swing", swing_length), ("internal", internal_length)):
@@ -199,6 +277,8 @@ def step(ctx, state):
                 continue
             structure["prevHigh" if side == "high" else "prevLow"] = current
             structure[side] = found
+            # 摆动区间用「最近一次确认」的枢轴，不随破位清零（区间仍然有效）
+            s["lastHigh" if side == "high" else "lastLow"] = dict(found)
             ops.append(
                 obj(
                     "%s-%s:%d" % (scope, side, epoch(found["time"])),
@@ -290,8 +370,172 @@ def step(ctx, state):
                         )
                         break
 
-    bar_high = float(bar["high"])
-    bar_low = float(bar["low"])
+    # ------------------------------------------------------------------
+    # FVG（公允价值缺口，AC-09）：三根之间的不平衡带；回补即失效
+    if max_fvgs > 0 and len(bars) >= 3:
+        first = bars[-3]
+        third = bars[-1]
+        first_high = float(first["high"])
+        first_low = float(first["low"])
+        third_high = float(third["high"])
+        third_low = float(third["low"])
+        gap = None
+        if third_low > first_high:
+            gap = ("bullish", first_high, third_low)
+        elif third_high < first_low:
+            gap = ("bearish", third_high, first_low)
+        if gap is not None:
+            fvg_id = "fvg:%s:%d" % (gap[0], epoch(open_time))
+            s["fvgs"].append(
+                {
+                    "id": fvg_id,
+                    "direction": gap[0],
+                    "top": gap[2],
+                    "bottom": gap[1],
+                    "anchorTime": first["openTime"],
+                }
+            )
+            ops.append(
+                obj(
+                    fvg_id,
+                    "fvgUp" if gap[0] == "bullish" else "fvgDown",
+                    scope="swing",
+                    direction=gap[0],
+                    label="FVG",
+                    price={"top": gap[2], "bottom": gap[1]},
+                    anchorTime=first["openTime"],
+                    confirmTime=close_time,
+                    firstVisibleTime=open_time,
+                    status="active",
+                    style={
+                        "color": "#00B883" if gap[0] == "bullish" else "#E84A54",
+                        "opacity": 0.1,
+                    },
+                    meta={"bars": 3},
+                )
+            )
+            ops.append({"op": "event", "kind": "fvgUp" if gap[0] == "bullish" else "fvgDown"})
+        # 回补：多头缺口被收盘价跌穿下沿 / 空头缺口被收盘价涨穿上沿 → 删除
+        for fvg in list(s["fvgs"]):
+            filled = (
+                close < fvg["bottom"] if fvg["direction"] == "bullish" else close > fvg["top"]
+            )
+            if filled:
+                ops.append(
+                    {"op": "object", "object": {"id": fvg["id"], "type": "fvgUp" if fvg["direction"] == "bullish" else "fvgDown", "status": "deleted"}}
+                )
+                s["fvgs"].remove(fvg)
+        if len(s["fvgs"]) > max_fvgs:
+            excess = len(s["fvgs"]) - max_fvgs
+            for fvg in s["fvgs"][:excess]:
+                ops.append(
+                    {"op": "object", "object": {"id": fvg["id"], "type": "fvgUp" if fvg["direction"] == "bullish" else "fvgDown", "status": "deleted"}}
+                )
+            s["fvgs"] = s["fvgs"][excess:]
+
+    # ------------------------------------------------------------------
+    # 溢价/折价/均衡（AC-09）：以当前摆动区间为基准
+    swing_high = s["lastHigh"]
+    swing_low = s["lastLow"]
+    if swing_high is not None and swing_low is not None and swing_high["price"] > swing_low["price"]:
+        range_id = "%d-%d" % (epoch(swing_low["time"]), epoch(swing_high["time"]))
+        if s["lastRangeId"] != range_id:
+            s["lastRangeId"] = range_id
+            equilibrium = (swing_high["price"] + swing_low["price"]) / 2.0
+            anchor = swing_low["time"]
+            ops.append(
+                obj(
+                    "zone:premium:%s" % range_id,
+                    "premiumZone",
+                    direction="bearish",
+                    label="溢价",
+                    price={"top": swing_high["price"], "bottom": equilibrium},
+                    anchorTime=anchor,
+                    confirmTime=close_time,
+                    firstVisibleTime=anchor,
+                    status="active",
+                    style={"color": "#E84A54", "opacity": 0.06},
+                    meta={"rangeHigh": swing_high["price"], "rangeLow": swing_low["price"]},
+                )
+            )
+            ops.append(
+                obj(
+                    "zone:discount:%s" % range_id,
+                    "discountZone",
+                    direction="bullish",
+                    label="折价",
+                    price={"top": equilibrium, "bottom": swing_low["price"]},
+                    anchorTime=anchor,
+                    confirmTime=close_time,
+                    firstVisibleTime=anchor,
+                    status="active",
+                    style={"color": "#00B883", "opacity": 0.06},
+                    meta={"rangeHigh": swing_high["price"], "rangeLow": swing_low["price"]},
+                )
+            )
+            ops.append(
+                obj(
+                    "zone:equilibrium:%s" % range_id,
+                    "equilibrium",
+                    label="EQ",
+                    price={"value": equilibrium},
+                    anchorTime=anchor,
+                    confirmTime=close_time,
+                    firstVisibleTime=anchor,
+                    status="active",
+                    style={"color": "#7a6ff0", "opacity": 0.5, "lineStyle": "dotted"},
+                )
+            )
+
+    # ------------------------------------------------------------------
+    # 前一交易日/周/月高低（AC-09）：随 bar 流增量聚合每个周期的高低，只用「已经收完」的周期
+    # （不含当前未完成周期，天然没有 lookahead）；会话从中途开始时 coverage=partial。
+    for kind in ("day", "week", "month"):
+        key = bucket_key(open_time, kind)
+        slots = s["agg"][kind]
+        current = slots.get("current")
+        if current is None or current["key"] != key:
+            if current is not None:
+                slots["prev"] = current
+            slots["current"] = {
+                "key": key,
+                "high": bar_high,
+                "low": bar_low,
+                "first": open_time,
+                "firstEpoch": epoch(open_time),
+            }
+        else:
+            if bar_high > current["high"]:
+                current["high"] = bar_high
+            if bar_low < current["low"]:
+                current["low"] = bar_low
+        previous = slots.get("prev")
+        if previous is None:
+            continue
+        if s["prevKeys"].get(kind) == previous["key"]:
+            continue
+        s["prevKeys"][kind] = previous["key"]
+        coverage = "full" if previous["firstEpoch"] <= bucket_start(kind, previous["key"]) else "partial"
+        period_label = {"day": ("PDH", "PDL"), "week": ("PWH", "PWL"), "month": ("PMH", "PML")}[kind]
+        for side, value, label in (
+            ("high", previous["high"], period_label[0]),
+            ("low", previous["low"], period_label[1]),
+        ):
+            ops.append(
+                obj(
+                    "prev:%s:%s:%s" % (kind, side, previous["key"]),
+                    "prev%s%s" % (kind.capitalize(), "High" if side == "high" else "Low"),
+                    direction="bearish" if side == "high" else "bullish",
+                    label=label,
+                    price={"value": value},
+                    anchorTime=previous["first"],
+                    confirmTime=close_time,
+                    firstVisibleTime=previous["first"],
+                    status="confirmed",
+                    style={"color": "#F0B90B", "opacity": 0.55, "lineStyle": "dashed"},
+                    meta={"period": kind, "coverage": coverage},
+                )
+            )
     for ob in list(s["orderBlocks"]):
         top = ob["top"]
         bottom = ob["bottom"]
