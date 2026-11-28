@@ -21,6 +21,9 @@ const REPO = resolve(HERE, '..', '..', '..', '..');
 const DATASET = resolve(REPO, 'pir/2026-11-27-001-indicator-strategy-chart/evidence/r1/dataset-1500-5m.json');
 const REFERENCE_CSV = resolve(REPO, 'pir/2026-11-27-001-indicator-strategy-chart/evidence/iter-002/e3/reference_run.csv');
 const STRATEGY_SRC_PATH = resolve(REPO, 'runtime/python/tradepulse_runtime/chart_scripts/supertrend_special_patterns.py');
+const SMC_SRC_PATH = resolve(REPO, 'runtime/python/tradepulse_runtime/chart_scripts/smc_structure.py');
+/** SMC 图层与对象的浏览器侧证据（AC-08）：E2E_WITH_SMC=1 时在 S12 之后追加。 */
+const WITH_SMC = process.env.E2E_WITH_SMC === '1';
 const CHROME = process.env.CHROME_BIN ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
 // ---------- CLI ----------
@@ -2437,6 +2440,82 @@ async function runScenario() {
     assertOk('no Runtime.exceptionThrown during run', net.pageExceptions.length === 0, net.pageExceptions.length, 0);
     assertOk('no console.error during run', net.consoleErrors.length === 0, net.consoleErrors.length, 0);
   });
+
+  // ---------- S13 (opt-in): mount the SMC layer in the real page ----------
+  // AC-08 的浏览器侧证据：真页面里导入 SMC 结构脚本、勾选挂载，断言
+  //   1) 会话快照里 SMC 研究的对象集合非空且字段合法（id/type/price/status）；
+  //   2) 画布确实多出低透明度带状填充的墨迹（fillBear 计数增加）；
+  // 不改变默认 15 步的行为，只有 E2E_WITH_SMC=1 时才跑。
+  if (WITH_SMC) {
+    await step('S13-smc-layer-in-page', async () => {
+      await conn.send('Page.navigate', { url: `${BASE}/markets/crypto/${encodeURIComponent(INSTR_A)}` });
+      await waitFor('A page for SMC', () => conn.eval(`document.querySelector('.instrument-title')?.textContent ?? ''`),
+        30000, (v) => typeof v === 'string' && v.includes(SYMBOL_A));
+      await clickEl(conn, `[...document.querySelectorAll('[aria-label="K 线周期"] button')].find((b) => b.textContent === '5 分')`,
+        'period 5m for SMC');
+      await waitFor('candles drawn before SMC', () =>
+        conn.eval(`!!document.querySelector('[data-testid="chart-main"] canvas')`), 30000);
+      const pxBefore = await settledPixels(conn, (c) => c.fillBear >= 0);
+
+      const SMC_SRC = readFileSync(SMC_SRC_PATH, 'utf8');
+      assertOk('SMC source loaded', SMC_SRC.length > 5000, SMC_SRC.length, '>5000 chars');
+      await clickEl(conn, `[...document.querySelectorAll('.picker-toggle')].find((b) => b.textContent.includes('信号策略'))`,
+        'picker 信号策略 for SMC');
+      await clickEl(conn, `document.querySelector('[data-testid="chart-study-import-open"]')`, 'import open for SMC');
+      await typeInto(conn, `document.querySelector('[data-testid="chart-study-import-textarea"]')`, SMC_SRC, 'SMC textarea');
+      await waitFor('SMC compile submit enabled',
+        () => conn.eval(`!document.querySelector('[data-testid="chart-study-import-submit"]')?.disabled`), 15000);
+      let smcResult = '';
+      for (let attempt = 1; attempt <= 3 && !smcResult.includes('编译成功'); attempt++) {
+        if (attempt > 1) await waitFor('SMC result cleared', () =>
+          conn.eval(`document.querySelector('[data-testid="chart-study-import-result"]')?.textContent ?? ''`),
+          15000, (v) => typeof v === 'string' && v.length === 0).catch(() => {});
+        await clickEl(conn, `document.querySelector('[data-testid="chart-study-import-submit"]')`, `SMC submit #${attempt}`);
+        smcResult = await waitFor('SMC compile result', () =>
+          conn.eval(`document.querySelector('[data-testid="chart-study-import-result"]')?.textContent ?? ''`),
+          180000, (v) => typeof v === 'string' && v.length > 0);
+      }
+      assertOk('SMC import succeeds', smcResult.includes('编译成功'), smcResult.slice(0, 200), '编译成功');
+      const smcArtifact = net.compiles[net.compiles.length - 1];
+      const smcArtifactId = smcArtifact?.artifactId;
+      assertOk('SMC compile has artifactId', !!smcArtifactId, smcArtifactId, 'string');
+      assertOk('SMC compiled as strategy kind', smcArtifact?.studyKind === 'strategy', smcArtifact?.studyKind, 'strategy');
+      await waitFor('SMC artifact auto-selected', () =>
+        conn.eval(`document.querySelector('[data-testid="chart-study-option-${smcArtifactId}"] input')?.checked ?? null`),
+        15000, (v) => v === true);
+      await clickEl(conn, `[...document.querySelectorAll('.picker-menu button')].filter((b) => b.textContent === '完成').pop()`,
+        'picker done for SMC');
+
+      const smcSnapshot = await waitFor('snapshot with SMC objects', () => {
+        const snap = lastSnapshot();
+        if (!snap) return null;
+        const study = (snap.studies ?? []).find((s) => s.sourceRef?.artifactId === smcArtifactId);
+        if (!study) return null;
+        if (!Array.isArray(study.objects) || study.objects.length === 0) return null;
+        return snap;
+      }, 180000);
+      const smcStudy = smcSnapshot.studies.find((s) => s.sourceRef?.artifactId === smcArtifactId);
+      assertOk('SMC study carries objects', smcStudy.objects.length > 0, smcStudy.objects.length, '>0');
+      // 对象类型由运行时校验（swing/structure/orderBlock/fvg/zone/prevLevel…），这里只断言
+      // 每条对象都有 id、非空类型、合法状态与锚点；价格/区间由下面的专项断言覆盖。
+      const badObjects = smcStudy.objects.filter((o) => typeof o.type !== 'string' || o.type.length === 0
+        || !o.id || !o.anchorTime);
+      assertOk('every SMC object has id/type/anchor', badObjects.length === 0, badObjects.slice(0, 2), 'none');
+      const distinctTypes = new Set(smcStudy.objects.map((o) => o.type));
+      const pricedObjects = smcStudy.objects.filter((o) => typeof o.price?.value === 'number');
+      assertOk('SMC objects use several validated types', distinctTypes.size >= 3, distinctTypes.size, '>=3');
+      const statuses = new Set(smcStudy.objects.map((o) => o.status));
+      assertOk('SMC objects carry numeric price values', pricedObjects.length > 0, pricedObjects.length, '>0');
+      assertOk('SMC object statuses are from the enum', [...statuses].every((s) => s === 'active' || s === 'mitigated' || s === 'confirmed'),
+        [...statuses], 'active|mitigated|confirmed');
+      globalThis.__smcObjects = smcStudy.objects.map((o) => ({ id: o.id, type: o.type, status: o.status }));
+
+      const pxAfter = await settledPixels(conn, (c) => c.fillBear > pxBefore.fillBear, 20000);
+      assertOk('SMC layer adds band ink to the canvas', pxAfter.fillBear > pxBefore.fillBear,
+        { before: pxBefore.fillBear, after: pxAfter.fillBear }, 'after > before');
+      await shot(conn, OUT, '20-smc-layer.png');
+    });
+  }
 }
 
 function summarizeFrame(f) {

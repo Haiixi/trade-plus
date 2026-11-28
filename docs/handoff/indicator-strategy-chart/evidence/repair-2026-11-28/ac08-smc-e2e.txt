@@ -1,0 +1,37 @@
+# AC-08 浏览器侧证据：SMC 图层在真实页面里挂载并绘制（2026-11-29）
+
+命令（后端 8080 + Vite 由驱动启动 + 真实 Chrome）：
+
+```
+E2E_WITH_SMC=1 node apps/web/tests/browser/chart-studies.e2e.mjs \
+  --out <dir> --base http://127.0.0.1:5173 --api http://127.0.0.1:8080
+```
+
+默认 15 步（S0–S12）在关闭 `E2E_WITH_SMC` 时完全不变；打开后追加
+`S13-smc-layer-in-page`。
+
+## 结果：**RESULT: PASS**（16 步、177 断言全通过，墙钟 145 s）
+
+S13 的 10 条断言（`evidence.json` 原样）：
+
+| 断言 | 观测 |
+| --- | --- |
+| SMC source loaded | 28,808 字符（仓库里的 `smc_structure.py` 原文） |
+| SMC import succeeds | 「编译成功：SMC 结构（BOS/CHoCH/订单块）（已挂载到图表）」 |
+| SMC compile has artifactId | `cdcdf927-…` |
+| SMC compiled as strategy kind | `strategy` |
+| SMC study carries objects | **113 个对象** |
+| every SMC object has id/type/anchor | 全部合法 |
+| SMC objects use several validated types | **12 种类型** |
+| SMC objects carry numeric price values | **69 个带数值价格** |
+| SMC object statuses are from the enum | `confirmed` / `active` |
+| SMC layer adds band ink to the canvas | `fillBear` **0 → 4,552** 像素 |
+
+## 说明
+
+- 导入走的是页面真实路径（信号策略选择器 → 粘贴源码 → 编译 → 自动选中 → 勾选 → 完成），
+  不是直接调 API 造会话；对象集合从真实快照里取。
+- 墨迹断言用驱动既有的 `fillBear`（低透明度带状填充）计数，挂载前 0、挂载后 4,552，
+  说明对象确实画到了画布上，而不只是数据到达。
+- 仍未覆盖：浏览器端的「重连后对象集合一致」用例（服务端由
+  `ChartStudiesSmcReconnectConsistencyTest` 覆盖）。
