@@ -23,6 +23,7 @@ META = {
         {"key": "swingLength", "type": "int", "default": 5, "min": 2, "max": 30},
         {"key": "internalLength", "type": "int", "default": 2, "min": 1, "max": 15},
         {"key": "maxOrderBlocks", "type": "int", "default": 6, "min": 0, "max": 20},
+        {"key": "equalTolerancePct", "type": "float", "default": 0.05, "min": 0.0, "max": 5.0, "step": 0.01},
     ],
     "series": [
         {
@@ -73,10 +74,11 @@ META = {
 
 def init(params):
     return {
-        "swing": {"high": None, "low": None, "trend": 0},
-        "internal": {"high": None, "low": None, "trend": 0},
+        "swing": {"high": None, "low": None, "trend": 0, "prevHigh": None, "prevLow": None},
+        "internal": {"high": None, "low": None, "trend": 0, "prevHigh": None, "prevLow": None},
         "orderBlocks": [],
         "nextObId": 1,
+        "nextEqualId": 1,
     }
 
 
@@ -145,6 +147,22 @@ def step(ctx, state):
                 status="confirmed",
             )
         )
+        # 被突破的一侧在突破时标记为 weak（已被扫）：id 与枢轴对象一致，宿主按 id 更新同一条
+        ops.append(
+            obj(
+                "%s-%s:%d" % (scope, "high" if direction > 0 else "low", epoch(level["time"])),
+                "swingHigh" if direction > 0 else "swingLow",
+                scope=scope,
+                direction="bearish" if direction > 0 else "bullish",
+                label="H" if direction > 0 else "L",
+                price={"value": level["price"]},
+                anchorTime=level["time"],
+                confirmTime=close_time,
+                firstVisibleTime=level["time"],
+                status="confirmed",
+                meta={"strength": "weak", "sweptAt": epoch(open_time)},
+            )
+        )
         if direction > 0:
             structure["high"] = None
         else:
@@ -156,11 +174,13 @@ def step(ctx, state):
         "internal": dict(state["internal"]),
         "orderBlocks": [dict(ob) for ob in state["orderBlocks"]],
         "nextObId": state["nextObId"],
+        "nextEqualId": state["nextEqualId"],
     }
     params = ctx["params"]
     swing_length = int(params.get("swingLength", 5))
     internal_length = int(params.get("internalLength", 2))
     max_ob = int(params.get("maxOrderBlocks", 6))
+    equal_tolerance = float(params.get("equalTolerancePct", 0.05))
     bars = ctx["bars"]
     bar = ctx["bar"]
     open_time = bar["openTime"]
@@ -177,6 +197,7 @@ def step(ctx, state):
             current = structure[side]
             if current is not None and current["time"] == found["time"]:
                 continue
+            structure["prevHigh" if side == "high" else "prevLow"] = current
             structure[side] = found
             ops.append(
                 obj(
@@ -192,6 +213,42 @@ def step(ctx, state):
                     status="confirmed",
                 )
             )
+        # EQH/EQL：相邻两个同向枢轴在容差内 → 一条等高等低带（band），锚点取较新的一根
+        for side, obj_type, label in (("high", "equalHighs", "EQH"), ("low", "equalLows", "EQL")):
+            current = structure[side]
+            previous = structure["prevHigh" if side == "high" else "prevLow"]
+            if current is None or previous is None:
+                continue
+            if previous.get("equalWith") == current["time"]:
+                continue
+            base = previous["price"] if previous["price"] > 0 else 1.0
+            if abs(current["price"] - previous["price"]) / base * 100.0 > equal_tolerance:
+                continue
+            previous["equalWith"] = current["time"]
+            equal_id = "equal:%s:%s:%d" % (
+                "high" if side == "high" else "low",
+                scope,
+                epoch(current["time"]),
+            )
+            ops.append(
+                obj(
+                    equal_id,
+                    obj_type,
+                    scope=scope,
+                    direction="bearish" if side == "high" else "bullish",
+                    label=label,
+                    price={
+                        "top": max(current["price"], previous["price"]),
+                        "bottom": min(current["price"], previous["price"]),
+                    },
+                    anchorTime=current["time"],
+                    confirmTime=close_time,
+                    firstVisibleTime=current["time"],
+                    status="confirmed",
+                    meta={"tolerancePct": equal_tolerance},
+                )
+            )
+
         direction = 0
         if structure["high"] is not None and close > structure["high"]["price"]:
             direction = 1

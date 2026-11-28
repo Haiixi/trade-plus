@@ -82,7 +82,7 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
         body.put("instrumentId", instrumentId);
         body.put("interval", "5m");
         body.put("mode", "confirmed");
-        body.put("limit", 240);
+        body.put("limit", 120);
         body.put("rendererCapabilities",
                 List.of("line", "segments", "fillBetween", "marker", "objects"));
         body.put("studies", List.of(Map.of(
@@ -140,6 +140,26 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
         assertThat(hasStructure).as("SMC layer must publish structure objects").isTrue();
         assertThat(hasOrderBlock).as("a structural break must publish an order block").isTrue();
 
+        // 历史页同样走 materialiseArtifactStudy：响应里 studies[].objects 必须是数组
+        // （本样本没有更早的 bar，页面为空，但字段与结构必须存在）
+        Map<String, Object> historyBody = new LinkedHashMap<>();
+        historyBody.put("schemaVersion", 2);
+        historyBody.put("snapshotToken", snapshot.path("snapshotToken").asString());
+        historyBody.put("beforeExclusive", snapshot.path("candles").get(0).path("openTime").asString());
+        historyBody.put("limit", 120);
+        MvcResult history = mockMvc.perform(post("/api/v1/chart-studies/sessions/" + sessionId + "/history")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(historyBody)))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode historyPage = JSON.readTree(history.getResponse().getContentAsString());
+        assertThat(historyPage.path("candles").size()).isGreaterThan(0);
+        JsonNode pageStudy = historyPage.path("studies").get(0);
+        assertThat(pageStudy).isNotNull();
+        assertThat(pageStudy.path("objects").isArray()).isTrue();
+        assertThat(pageStudy.path("objects").size()).isGreaterThan(0);
+
         // 快照重复读取字节一致：对象集合必须来自物化状态，而不是每次重算随机生成
         MvcResult again = mockMvc.perform(
                         org.springframework.test.web.servlet.request.MockMvcRequestBuilders
@@ -169,19 +189,13 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
                 "ACTIVE",
                 java.time.Instant.parse("2026-11-01T00:00:00Z"),
                 java.time.Instant.parse("2026-11-01T00:00:00Z")));
-        double[][] segments = new double[][] {
-            {120.0, 132, -0.02},
-            {117.4, 20, 0.05},
-            {118.4, 12, 0.45},
-            {123.8, 10, -0.30},
-            {120.8, 10, 0.50},
-            {125.8, 14, -0.35},
-            {120.9, 10, 0.60},
-            {126.9, 12, -0.30},
-            {123.3, 2, 0.25},
-            {123.8, 12, -0.45},
-            {118.4, 6, 0.15},
-        };
+        // 300 根：两段相同的「摆动 + 突破」结构（各 150 根），
+        // 保证发布窗口（后 120 根）与历史页窗口（前 180 根）都有结构对象
+        List<double[]> segments = new ArrayList<>();
+        segments.add(new double[] {120.0, 42, 0.0});
+        segments.addAll(structurePattern(120.0));
+        segments.add(new double[] {130.0, 42, 0.0});
+        segments.addAll(structurePattern(130.0));
         java.time.Instant openTime = java.time.Instant.parse("2026-11-01T00:00:00Z");
         java.time.Instant now = java.time.Instant.parse("2026-11-20T00:00:00Z");
         List<Candle> candles = new ArrayList<>();
@@ -214,6 +228,28 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
             }
         }
         return candleRepository.saveAll(candles);
+    }
+
+    /** 一段 108 根的「摆动 → 跌破 → 反弹」结构，价格整体平移到 base。 */
+    private static List<double[]> structurePattern(double base) {
+        double shift = base - 120.0;
+        double[][] raw = new double[][] {
+            {120.0, 20, 0.05},
+            {121.0, 12, 0.45},
+            {126.4, 10, -0.30},
+            {123.4, 10, 0.50},
+            {128.4, 14, -0.35},
+            {123.5, 10, 0.60},
+            {129.5, 12, -0.30},
+            {125.9, 2, 0.25},
+            {126.4, 12, -0.45},
+            {121.0, 6, 0.15},
+        };
+        List<double[]> out = new ArrayList<>();
+        for (double[] row : raw) {
+            out.add(new double[] {row[0] + shift, row[1], row[2]});
+        }
+        return out;
     }
 
     private static String loadSmcSource() {

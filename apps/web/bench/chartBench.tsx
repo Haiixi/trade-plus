@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CandleChart } from '../src/features/markets/components/CandleChart.tsx';
 import type { Candle } from '../src/features/markets/types.ts';
-import type { ChartStudyEvent } from '../src/features/markets/chartStudiesApi.ts';
+import type { ChartStudyEvent, ChartStudyObject } from '../src/features/markets/chartStudiesApi.ts';
 import type { ChartStudyInstanceState, ChartStudySeriesState, ChartStudySessionState } from '../src/features/markets/chartStudyState.ts';
 import { buildChartStudiesView } from '../src/features/markets/chartStudyRender.ts';
 import '../src/index.css';
@@ -20,6 +20,8 @@ import '../src/index.css';
  */
 
 const params = new URLSearchParams(location.search);
+/** SMC 对象图层开关（AC-08）：0 = 不画对象，用于和默认视图对照墨量。 */
+const BENCH_OBJS = (params.get('objs') ?? '1') !== '0';
 const BAR_COUNT = Math.max(50, Number(params.get('bars') ?? '2000'));
 const OBJECT_COUNT = Math.max(0, Number(params.get('objects') ?? '900'));
 const SHAPE = params.get('shape') ?? 'mixed';
@@ -165,8 +167,33 @@ function makeStudy(candles: Candle[], objects: number): ChartStudyInstanceState 
       { id: 'bullFill', a: 'bull', b: 'hl2', gapPolicy: 'intersection', style: { color: '#E84A54', opacity: 0.1 } },
       { id: 'bearFill', a: 'bear', b: 'hl2', gapPolicy: 'intersection', style: { color: '#00B883', opacity: 0.1 } },
     ],
+    objects: BENCH_OBJS ? buildBenchObjects(candles) : {},
     events,
   };
+}
+
+/** 基准页的对象层：按 K 线造一批 band/level，让渲染基准也覆盖 SMC 对象绘制。 */
+function buildBenchObjects(candles: Candle[]): Record<string, ChartStudyObject> {
+  const out: Record<string, ChartStudyObject> = {};
+  const step = Math.max(1, Math.floor(candles.length / 12));
+  for (let i = 0; i < candles.length; i += step) {
+    const bar = candles[i];
+    const high = Number(bar.high);
+    const low = Number(bar.low);
+    if (!Number.isFinite(high) || !Number.isFinite(low)) continue;
+    out[`bench-ob-${i}`] = {
+      id: `bench-ob-${i}`,
+      type: 'orderBlock',
+      scope: 'swing',
+      direction: 'bullish',
+      label: 'OB',
+      status: 'active',
+      price: { top: high * 1.001, bottom: low * 0.999 },
+      style: { color: '#00B883', opacity: 0.12, lineStyle: 'dashed' },
+      anchorTime: bar.openTime,
+    };
+  }
+  return out;
 }
 
 function makeState(candles: Candle[], objects: number): ChartStudySessionState {

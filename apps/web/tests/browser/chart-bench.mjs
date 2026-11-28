@@ -37,6 +37,8 @@ const CUSTOM_BASE = argValue('base', '');
 const DPRS = argValue('dpr', '1,2').split(',').map(Number);
 const COUNTS = argValue('counts', '58,176,275,900,1500,200,201,901').split(',').map(Number);
 const BARS = Number(argValue('bars', '2000'));
+/** SMC 对象图层开关（AC-08）：1=画对象，0=不画，用于对照对象墨量。 */
+const OBJS = Number(argValue('objs', '1'));
 const INTERACT_MS = Number(argValue('ms', '3000'));
 const HEADED = process.argv.includes('--headed');
 const VITE_PORT = Number(argValue('vite-port', '5174'));
@@ -221,7 +223,7 @@ async function driveInteraction(cdp, rect) {
 }
 
 async function measureCase(cdp, base, dpr, objects) {
-  const url = `${base}/bench.html?bars=${BARS}&objects=${objects}`;
+  const url = `${base}/bench.html?bars=${BARS}&objects=${objects}&objs=${OBJS}`;
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width: 1440,
     height: 900,
@@ -280,7 +282,7 @@ async function measureCase(cdp, base, dpr, objects) {
     frameP95: Number(percentile(frames, 95)?.toFixed(2)),
     frameMax: Number(Math.max(...frames).toFixed(2)),
   };
-  return { dpr, objects, counts, pixelsBefore, pixels, debug, interaction, lastBarUpdate };
+  return { dpr, objects, objs: OBJS, counts, pixelsBefore, pixels, debug, interaction, lastBarUpdate };
 }
 
 async function waitUntil(cdp, expression, timeoutMs) {

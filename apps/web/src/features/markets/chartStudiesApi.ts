@@ -147,6 +147,25 @@ export type ChartStudyEvent = {
   marker: ChartStudyMarkerSpec | null;
 };
 
+/** SMC/分析对象（AC-08）：稳定 id、价格几何（band 或 level）与生命周期状态。 */
+export type ChartStudyObject = {
+  id: string;
+  type: string;
+  scope?: 'swing' | 'internal';
+  direction?: 'bullish' | 'bearish';
+  label?: string;
+  status?: 'active' | 'confirmed' | 'mitigated' | 'invalidated' | 'deleted';
+  price?: { top: number; bottom: number } | { value: number };
+  style?: { color?: string; opacity?: number; lineStyle?: 'solid' | 'dashed' | 'dotted' };
+  anchorTime?: string;
+  confirmTime?: string | null;
+  invalidateTime?: string | null;
+  firstVisibleTime?: string | null;
+  firstSeenAt?: string;
+  lastSeenAt?: string;
+  meta?: Record<string, string | number | boolean>;
+};
+
 export type ChartStudySnapshotStudy = {
   instanceId: string;
   paneId: string;
@@ -156,7 +175,7 @@ export type ChartStudySnapshotStudy = {
   params?: Record<string, number>;
   series: (ChartStudySeriesDecl & { points: ChartStudyPoint[] })[];
   fills: ChartStudyFillDecl[];
-  objects?: unknown[];
+  objects?: ChartStudyObject[];
   events: ChartStudyEvent[];
 };
 
@@ -348,7 +367,7 @@ export async function releaseChartSession(sessionId: string): Promise<void> {
 export type ChartHistoryStudy = {
   instanceId: string;
   points: Record<string, ChartStudyPoint[]>;
-  objects?: unknown[];
+  objects?: ChartStudyObject[];
   events: ChartStudyEvent[];
 };
 

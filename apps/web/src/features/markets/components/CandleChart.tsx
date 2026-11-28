@@ -34,6 +34,7 @@ import type { ChartStudyEvent } from '../chartStudiesApi';
 import type {
   ChartStudiesView,
   ChartStudyFillView,
+  ChartStudyObjectView,
   ChartStudySeriesView,
 } from '../chartStudyRender';
 import { syncCrosshairToChart } from './crosshairSync';
@@ -45,6 +46,7 @@ import {
 import {
   fillContentSig,
   lineContentSig,
+  objectContentSig,
   studyDataSig,
 } from '../chartStudySignature';
 
@@ -361,6 +363,108 @@ function makeLinePrimitive(
   };
 }
 
+// ---------------------------------------------------------------------------
+// 对象图元（AC-08）：SMC/分析对象画在蜡烛之上（zOrder normal）。
+// band → 半透明矩形 + 虚线边框（左界=锚点，右界=失效时间或最新一根）；
+// level → 从左界到右界的虚线水平线；有 label 时在左上方画小字。
+// 只用 timeToCoordinate/priceToCoordinate，不插入任何假蜡烛或假时间点。
+// ---------------------------------------------------------------------------
+
+type ObjectPrimitiveState = {
+  objects: ChartStudyObjectView[];
+};
+
+function makeObjectPrimitive(
+  chart: IChartApi,
+  candleSeries: ISeriesApi<'Candlestick'>,
+  state: { current: ObjectPrimitiveState },
+): StudyPrimitive {
+  const renderer: IPrimitivePaneRenderer = {
+    draw(target) {
+      const objects = state.current.objects;
+      if (objects.length === 0) return;
+      const timeScale = chart.timeScale();
+      const data = candleSeries.data();
+      if (data.length === 0) return;
+      const lastTime = data[data.length - 1].time as UTCTimestamp;
+      target.useMediaCoordinateSpace(({ context: ctx }) => {
+        for (const obj of objects) {
+          if (!obj.display || obj.anchorSec == null) continue;
+          const anchor = obj.anchorSec as UTCTimestamp;
+          const x1 = timeScale.timeToCoordinate(anchor);
+          if (x1 == null) continue;
+          const rightTime = (obj.endSec != null ? obj.endSec : lastTime) as UTCTimestamp;
+          const x2raw = timeScale.timeToCoordinate(rightTime);
+          const x2 = Math.max(x1 + 3, x2raw ?? x1 + 48);
+          const width = Math.max(2, x2 - x1);
+          ctx.save();
+          if ('top' in obj.price) {
+            const yTop = candleSeries.priceToCoordinate(obj.price.top);
+            const yBottom = candleSeries.priceToCoordinate(obj.price.bottom);
+            if (yTop == null || yBottom == null) {
+              ctx.restore();
+              continue;
+            }
+            const y = Math.min(yTop, yBottom);
+            const height = Math.max(1, Math.abs(yBottom - yTop));
+            ctx.fillStyle = withAlpha(obj.color, obj.opacity);
+            ctx.fillRect(x1, y, width, height);
+            ctx.strokeStyle = withAlpha(obj.color, Math.min(1, obj.opacity + 0.35));
+            ctx.lineWidth = 1;
+            ctx.setLineDash(obj.lineStyle === 'solid' ? [] : [4, 3]);
+            ctx.strokeRect(x1 + 0.5, y + 0.5, width - 1, height - 1);
+            if (obj.label) {
+              ctx.setLineDash([]);
+              ctx.fillStyle = withAlpha(obj.color, 0.95);
+              ctx.font = '9px sans-serif';
+              ctx.textBaseline = 'bottom';
+              ctx.fillText(obj.label, x1 + 3, Math.max(9, y - 1));
+            }
+          } else {
+            const y = candleSeries.priceToCoordinate(obj.price.value);
+            if (y == null) {
+              ctx.restore();
+              continue;
+            }
+            ctx.strokeStyle = withAlpha(obj.color, Math.min(1, obj.opacity + 0.5));
+            ctx.lineWidth = 1;
+            ctx.setLineDash(obj.lineStyle === 'solid' ? [] : [4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(x1, y + 0.5);
+            ctx.lineTo(x2, y + 0.5);
+            ctx.stroke();
+            if (obj.label) {
+              ctx.setLineDash([]);
+              ctx.fillStyle = withAlpha(obj.color, 0.95);
+              ctx.font = '9px sans-serif';
+              ctx.textBaseline = 'bottom';
+              ctx.fillText(obj.label, x1 + 3, Math.max(9, y - 1));
+            }
+          }
+          ctx.restore();
+        }
+      });
+    },
+  };
+  const paneView: IPrimitivePaneView = {
+    zOrder: () => 'normal',
+    renderer: () => renderer,
+  };
+  let requestUpdate: (() => void) | null = null;
+  return {
+    paneViews: () => [paneView],
+    attached(param) {
+      requestUpdate = param.requestUpdate;
+    },
+    detached() {
+      requestUpdate = null;
+    },
+    updateAllViews() {},
+    requestRepaint() {
+      requestUpdate?.();
+    },
+  };
+}
 const EVENT_KIND_LABELS: Record<string, string> = {
   openLong: '开多',
   openShort: '开空',
@@ -620,6 +724,10 @@ export function CandleChart({
   const lineCarriers = useRef<Map<string, LineCarrierEntry>>(new Map());
   const linePrimitives = useRef<Map<string, LinePrimitiveEntry>>(new Map());
   const fillPrimitives = useRef<Map<string, FillPrimitiveEntry>>(new Map());
+  /** 对象图元（AC-08）：整层一个图元，状态整体替换；sig 决定是否请求重绘。 */
+  const objectPrimitive = useRef<{ primitive: StudyPrimitive; state: { current: ObjectPrimitiveState }; sig: string } | null>(
+    null,
+  );
   const markersApiRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   /** 这些库内对象所属的图表实例；实例重建（如 StrictMode 双挂载）后整体作废重建。 */
   const studyOwnerRef = useRef<IChartApi | null>(null);
@@ -1527,12 +1635,44 @@ export function CandleChart({
       };
     }
 
-    // 填充/折线的图元状态只改了闭包数据（无序列数据变化）时，用 attached 参数里的
+    // ---- 对象层（AC-08）：整层一个图元，内容签名变化才换状态并请求重绘 ----
+    let objectsTouched = false;
+    try {
+      const objects = view?.objects ?? [];
+      const objectsSig = objectContentSig(objects);
+      const existing = objectPrimitive.current;
+      if (objects.length === 0) {
+        if (existing) {
+          try {
+            mb.candles.detachPrimitive(existing.primitive);
+          } catch {
+            /* disposed */
+          }
+          objectPrimitive.current = null;
+          objectsTouched = true;
+        }
+      } else if (!existing) {
+        const stateBox = { current: { objects } };
+        const primitive = makeObjectPrimitive(main, mb.candles, stateBox);
+        mb.candles.attachPrimitive(primitive);
+        objectPrimitive.current = { primitive, state: stateBox, sig: objectsSig };
+        objectsTouched = true;
+      } else if (existing.sig !== objectsSig) {
+        existing.sig = objectsSig;
+        existing.state.current = { objects };
+        objectsTouched = true;
+      }
+    } catch {
+      /* disposed */
+    }
+
+    // 填充/折线/对象的图元状态只改了闭包数据（无序列数据变化）时，用 attached 参数里的
     // requestUpdate 请求一次重绘，让变更立即生效（不触碰序列数据）
-    if (fillsTouched || linesTouched) {
+    if (fillsTouched || linesTouched || objectsTouched) {
       try {
         for (const [, entry] of linePrimitives.current.entries()) entry.primitive.requestRepaint();
         for (const [, entry] of fillPrimitives.current.entries()) entry.primitive.requestRepaint();
+        objectPrimitive.current?.primitive.requestRepaint();
       } catch {
         /* disposed */
       }

@@ -32,6 +32,8 @@ export type ChartStudiesObjectCounts = {
   markers: number;
   lineSegments: number;
   fillRuns: number;
+  /** SMC/分析对象（AC-08）个数。 */
+  objects: number;
   total: number;
 };
 
@@ -54,15 +56,26 @@ function distinctSegments(segments: Map<number, string>): number {
  * 设计文档的 200/900 阈值针对的是标记、矩形、标签、线段这类离散对象。
  */
 export function countObjects(view: ChartStudiesView | null | undefined): ChartStudiesObjectCounts {
-  if (!view) return { markers: 0, lineSegments: 0, fillRuns: 0, total: 0 };
+  if (!view) return { markers: 0, lineSegments: 0, fillRuns: 0, objects: 0, total: 0 };
   let lineSegments = 0;
   for (const s of view.series) lineSegments += Math.max(1, distinctSegments(s.segments));
   let fillRuns = 0;
   for (const f of view.fills) {
     if (f.display) fillRuns += distinctSegments(f.segments);
   }
+  // SMC/分析对象（AC-08）：每个可见对象计一个绘制对象，参与同一套预算分档
+  let objects = 0;
+  for (const obj of view.objects ?? []) {
+    if (obj.display) objects += 1;
+  }
   const markers = view.markers.length;
-  return { markers, lineSegments, fillRuns, total: markers + lineSegments + fillRuns };
+  return {
+    markers,
+    lineSegments,
+    fillRuns,
+    objects,
+    total: markers + lineSegments + fillRuns + objects,
+  };
 }
 
 /**

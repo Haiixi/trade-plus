@@ -82,11 +82,11 @@ test('tierFor: boundaries are 200 / 900 inclusive on the lower tier', () => {
 
 test('countObjects: markers + line segments + visible fill runs', () => {
   const counts = countObjects(viewWith({ markers: 58, lineSegments: 40, fillRuns: 12 }));
-  assert.deepEqual(counts, { markers: 58, lineSegments: 40, fillRuns: 12, total: 110 });
+  assert.deepEqual(counts, { markers: 58, lineSegments: 40, fillRuns: 12, objects: 0, total: 110 });
   // 关掉的填充不计入（它本来就不画）
   const hidden = countObjects(viewWith({ markers: 0, lineSegments: 1, fillRuns: 12, fillsHidden: true }));
-  assert.deepEqual(hidden, { markers: 0, lineSegments: 1, fillRuns: 0, total: 1 });
-  assert.deepEqual(countObjects(null), { markers: 0, lineSegments: 0, fillRuns: 0, total: 0 });
+  assert.deepEqual(hidden, { markers: 0, lineSegments: 1, fillRuns: 0, objects: 0, total: 1 });
+  assert.deepEqual(countObjects(null), { markers: 0, lineSegments: 0, fillRuns: 0, objects: 0, total: 0 });
 });
 
 test('resolveRenderPolicy: L0 never degrades, even while interacting', () => {

@@ -1,5 +1,5 @@
 import type { UTCTimestamp } from 'lightweight-charts';
-import type { ChartStudyEvent, ChartStudyPoint } from './chartStudiesApi';
+import type { ChartStudyEvent, ChartStudyObject as ChartStudyObjectState, ChartStudyPoint } from './chartStudiesApi';
 import type { ChartStudySessionState } from './chartStudyState';
 import { eventGroup, sortEvents } from './chartStudyState.ts';
 
@@ -185,6 +185,11 @@ export function eventsDisplayKey(instanceId: string, group: string): string {
   return `${instanceId}:g:${group}`;
 }
 
+/** 对象图层显隐：按类型分组（例如一次关掉全部 orderBlock）。 */
+export function objectsDisplayKey(instanceId: string, objectType: string): string {
+  return `${instanceId}:o:${objectType}`;
+}
+
 // ---- 视图模型（CandleChart 的 studies prop） ----
 
 export type ChartStudySeriesView = {
@@ -220,12 +225,33 @@ export type ChartStudyFillView = {
   segments: Map<number, string>;
 };
 
+/** 对象视图（AC-08）：band（{top,bottom}）或 level（{value}），带锚点与生命周期状态。 */
+export type ChartStudyObjectView = {
+  instanceId: string;
+  id: string;
+  type: string;
+  direction: 'bullish' | 'bearish' | null;
+  label: string;
+  status: string;
+  color: string;
+  opacity: number;
+  lineStyle: 'solid' | 'dashed' | 'dotted';
+  /** 价格几何：band 有 top/bottom，level 只有 value。 */
+  price: { top: number; bottom: number } | { value: number };
+  anchorSec: number | null;
+  /** 失效/撤除时间：画出右边界，null 表示仍是活的（画到最新一根）。 */
+  endSec: number | null;
+  display: boolean;
+};
+
 export type ChartStudiesView = {
   series: ChartStudySeriesView[];
   fills: ChartStudyFillView[];
   markers: ChartRenderMarker[];
   /** anchorTime 秒 → 该 bar 上的事件（按 order, id）。 */
   eventsByTime: Map<number, ChartStudyEvent[]>;
+  /** SMC/分析对象（AC-08）：按 anchorSec 升序，band 先画、level 后画。 */
+  objects: ChartStudyObjectView[];
 };
 
 /**
@@ -255,6 +281,7 @@ export function buildChartStudiesView(
   const fills: ChartStudyFillView[] = [];
   const markerLists: ChartRenderMarker[][] = [];
   const eventsByTime = new Map<number, ChartStudyEvent[]>();
+  const objects: ChartStudyObjectView[] = [];
 
   for (const inst of Object.values(state.studies)) {
     // 每条序列的 timeSec → 值（hidden 序列也保留，供 fill 使用）
@@ -333,10 +360,61 @@ export function buildChartStudiesView(
       if (list) list.push(ev);
       else eventsByTime.set(t, [ev]);
     }
+
+    for (const obj of Object.values(inst.objects ?? {})) {
+      if (obj.status === 'deleted' || !obj.price) continue;
+      const view = toObjectView(inst.instanceId, obj, toggles);
+      // 价格几何不合法（缺省/非有限/top<bottom）→ 丢弃该对象，不让坏数据打断整层绘制
+      if (view) objects.push(view);
+    }
   }
 
   // 各实例内已按 (time, order, id) 排好；跨实例按时间稳定归并，保持 bar 内顺序
   const markers = ([] as ChartRenderMarker[]).concat(...markerLists);
   markers.sort((a, b) => a.time - b.time);
-  return { series, fills, markers, eventsByTime };
+  // band 先画（大面积底色），level 后画（细线压在底色上）；同类按锚点时间升序
+  const bandRank = (o: ChartStudyObjectView) => ('top' in o.price ? 0 : 1);
+  objects.sort((a, b) => bandRank(a) - bandRank(b) || (a.anchorSec ?? 0) - (b.anchorSec ?? 0));
+  return { series, fills, markers, eventsByTime, objects };
+}
+
+/** 对象 → 视图：价格几何必须是有限数，否则丢弃该对象（不让坏数据打断整层绘制）。 */
+function toObjectView(
+  instanceId: string,
+  obj: ChartStudyObjectState,
+  toggles: ChartStudiesDisplayToggles,
+): ChartStudyObjectView | null {
+  const price = obj.price;
+  let geometry: { top: number; bottom: number } | { value: number } | null = null;
+  if (price && 'top' in price) {
+    const top = Number(price.top);
+    const bottom = Number(price.bottom);
+    if (Number.isFinite(top) && Number.isFinite(bottom) && top >= bottom) geometry = { top, bottom };
+  } else if (price && 'value' in price) {
+    const value = Number(price.value);
+    if (Number.isFinite(value)) geometry = { value };
+  }
+  if (geometry == null) return null;
+  const display = toggles[objectsDisplayKey(instanceId, obj.type)] ?? true;
+  return {
+    instanceId,
+    id: obj.id,
+    type: obj.type,
+    direction: obj.direction ?? null,
+    label: obj.label ?? '',
+    status: obj.status ?? 'active',
+    color: obj.style?.color ?? defaultObjectColor(obj.direction),
+    opacity: obj.style?.opacity ?? 0.12,
+    lineStyle: obj.style?.lineStyle ?? 'dashed',
+    price: geometry,
+    anchorSec: obj.anchorTime ? toSec(obj.anchorTime) : null,
+    endSec: obj.invalidateTime ? toSec(obj.invalidateTime) : null,
+    display,
+  };
+}
+
+function defaultObjectColor(direction?: 'bullish' | 'bearish'): string {
+  if (direction === 'bullish') return '#00B883';
+  if (direction === 'bearish') return '#E84A54';
+  return '#7a6ff0';
 }

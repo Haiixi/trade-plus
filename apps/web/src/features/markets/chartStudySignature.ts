@@ -1,6 +1,7 @@
 import type {
   ChartLineDataPoint,
   ChartStudyFillView,
+  ChartStudyObjectView,
   ChartStudySeriesView,
 } from './chartStudyRender.ts';
 
@@ -73,6 +74,32 @@ export function lineContentSig(view: ChartStudySeriesView): string {
     segmentsSig(view.segments),
     studyDataSig(view.data),
   ].join('|');
+}
+
+/**
+ * 对象层签名：对象 id、状态、价格几何、右边界、颜色/透明度/线型/显隐全部计入。
+ * 对象是低频数据（几十条），逐条哈希即可；状态从 active→mitigated 必须重绘。
+ */
+export function objectContentSig(objects: ChartStudyObjectView[]): string {
+  let h = FNV_OFFSET;
+  for (const obj of objects) {
+    h = hashString(h, obj.id);
+    h = hashString(h, obj.status);
+    h = hashString(h, obj.color);
+    h = hashString(h, obj.lineStyle);
+    h = hashString(h, obj.label);
+    h = hashNumber(h, obj.opacity);
+    h = hashNumber(h, obj.display ? 1 : 0);
+    h = hashNumber(h, obj.anchorSec ?? -1);
+    h = hashNumber(h, obj.endSec ?? -1);
+    if ('top' in obj.price) {
+      h = hashNumber(h, obj.price.top);
+      h = hashNumber(h, obj.price.bottom);
+    } else {
+      h = hashNumber(h, obj.price.value);
+    }
+  }
+  return `${objects.length}|${hex(h)}`;
 }
 
 /** 填充图层签名：显隐、颜色（含透明度）、逐 bar 两侧取值与所属 run。 */

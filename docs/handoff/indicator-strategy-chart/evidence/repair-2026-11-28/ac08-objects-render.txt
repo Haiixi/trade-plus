@@ -1,0 +1,12 @@
+﻿# AC-08 对象渲染层 · 真实 Chrome 墨量对照（2026-11-28）
+# 命令：node apps/web/tests/browser/chart-bench.mjs --out <dir> --dpr 1 --counts 0 --bars 420 --ms 1500 --objs 1|0
+# objs=1 画 12 个 orderBlock band（#00B883, opacity 0.12）；objs=0 关闭对象层，其余完全相同
+
+## objs=1（对象层开启）
+dpr=1 objects=0 counts={"bars":420,"markers":0,"linePoints":420,"fillBars":420,"shape":"mixed","dpr":1} fps=167.11 p95=6ms updateFrameP95=4.2ms updateJsP95=0.3ms pxBefore={"scanned":835376,"green":0,"red":0,"lineRed":651,"lineGreen":1178,"ink":87010} pxAfter={"scanned":835376,"green":0,"red":0,"lineRed":481,"lineGreen":928,"ink":106010}
+
+## objs=0（对象层关闭）
+dpr=1 objects=0 counts={"bars":420,"markers":0,"linePoints":420,"fillBars":420,"shape":"mixed","dpr":1} fps=165.12 p95=6ms updateFrameP95=3.6ms updateJsP95=0.3ms pxBefore={"scanned":835376,"green":0,"red":0,"lineRed":887,"lineGreen":1178,"ink":32390} pxAfter={"scanned":835376,"green":0,"red":0,"lineRed":619,"lineGreen":926,"ink":35154}
+
+# 结论：同一页面、同一 420 根 K 线与研究序列下，对象层带来的墨量差异
+# 约为 54k–71k 像素（87010→106010 vs 32390→35154），且两次运行都通过「画了东西」与交互/末根更新时延断言。

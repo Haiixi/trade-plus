@@ -4,6 +4,7 @@ import type {
   ChartPatchOp,
   ChartStudyEvent,
   ChartStudyFillDecl,
+  ChartStudyObject,
   ChartStudyPoint,
   ChartStudySeriesDecl,
   ChartStudySnapshot,
@@ -36,6 +37,8 @@ export type ChartStudyInstanceState = {
   fills: ChartStudyFillDecl[];
   /** 键为事件 id。 */
   events: Record<string, ChartStudyEvent>;
+  /** 键为对象 id：同 id 在历史页/快照里出现即整体替换（生命周期状态以最新为准）。 */
+  objects: Record<string, ChartStudyObject>;
 };
 
 export type ChartStudySessionState = {
@@ -82,6 +85,10 @@ export function applySnapshot(
     }
     const events: Record<string, ChartStudyEvent> = {};
     for (const ev of st.events) events[ev.id] = ev;
+    const objects: Record<string, ChartStudyObject> = {};
+    for (const obj of st.objects ?? []) {
+      if (obj && typeof obj.id === 'string' && obj.status !== 'deleted') objects[obj.id] = obj;
+    }
     studies[st.instanceId] = {
       instanceId: st.instanceId,
       paneId: st.paneId,
@@ -92,6 +99,7 @@ export function applySnapshot(
       series,
       fills: st.fills ?? [],
       events,
+      objects,
     };
   }
   return {
@@ -144,6 +152,8 @@ export function mergeHistoryPage(
       instanceId: string;
       points: Record<string, ChartStudyPoint[]>;
       events: ChartStudyEvent[];
+      /** 历史页同样会带回对象（页面窗口内重算的结果），按 id 合并。 */
+      objects?: ChartStudyObject[];
     }>;
   },
 ): HistoryMergeResult {
@@ -176,7 +186,15 @@ export function mergeHistoryPage(
     for (const ev of incoming.events ?? []) {
       if (!(ev.id in events)) events[ev.id] = ev;
     }
-    studies[incoming.instanceId] = { ...current, series, events };
+    // 对象：实时侧同 id 更新更新（较新状态优先），历史页补入实时快照里没有的对象；
+    // 历史页把对象标成 deleted 时同样移除（历史更正的一致性）。
+    const objects: Record<string, ChartStudyObject> = { ...(current.objects ?? {}) };
+    for (const obj of incoming.objects ?? []) {
+      if (!obj || typeof obj.id !== 'string') continue;
+      if (obj.status === 'deleted') delete objects[obj.id];
+      else if (!(obj.id in objects)) objects[obj.id] = obj;
+    }
+    studies[incoming.instanceId] = { ...current, series, events, objects };
   }
   return {
     accepted: true,
@@ -202,6 +220,7 @@ function emptyInstance(instanceId: string): ChartStudyInstanceState {
     series: {},
     fills: [],
     events: {},
+    objects: {},
   };
 }
 

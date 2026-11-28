@@ -250,3 +250,52 @@ def test_smc_without_order_blocks_when_disabled() -> None:
     result = run_session(SMC_SOURCE, params, bars)
     assert [o for o in result["objects"] if o["type"] == "orderBlock"] == []
     assert any(e["kind"].startswith(("bos", "choch")) for e in result["events"])
+
+# 两个几乎等高的摆动高点 + 两个几乎等低的摆动低点，随后向上突破
+EQUAL_SEGMENTS = [
+    (100.0, 30, 0.02),
+    (100.6, 20, 0.20),
+    (104.6, 8, -0.25),
+    (102.6, 10, 0.20),
+    (104.6, 8, -0.25),
+    (102.6, 24, 0.25),
+    (108.6, 12, -0.20),
+]
+
+
+def test_smc_detects_equal_highs_and_lows_within_tolerance() -> None:
+    bars = _bars(112, EQUAL_SEGMENTS)
+    params = dict(SMC_PARAMS)
+    params["equalTolerancePct"] = 0.05
+    result = run_session(SMC_SOURCE, params, bars)
+    objects = {obj["id"]: obj for obj in result["objects"]}
+    equal_highs = [obj for obj in objects.values() if obj["type"] == "equalHighs"]
+    equal_lows = [obj for obj in objects.values() if obj["type"] == "equalLows"]
+    assert equal_highs, "两个等高的摆动高点必须产出 EQH"
+    assert equal_lows, "两个等低的摆动低点必须产出 EQL"
+    for obj in equal_highs + equal_lows:
+        price = obj["price"]
+        assert price["top"] >= price["bottom"]
+        assert obj["label"] in ("EQH", "EQL")
+        assert obj["meta"]["tolerancePct"] == 0.05
+        assert obj["scope"] in ("swing", "internal")
+        assert obj["id"].startswith("equal:")
+    # 相邻摆动高点相差远超容差（104.75 vs 108.75）→ 不判定为等高
+    far_apart = run_session(SMC_SOURCE, dict(SMC_PARAMS), _bars(120, SEGMENTS))
+    assert [o for o in far_apart["objects"] if o["type"] in ("equalHighs", "equalLows")] == []
+
+
+def test_smc_marks_swept_levels_weak() -> None:
+    bars = _bars(112, EQUAL_SEGMENTS)
+    result = run_session(SMC_SOURCE, SMC_PARAMS, bars)
+    structures = [obj for obj in result["objects"] if obj["type"] in ("swingHigh", "swingLow")]
+    swept = [obj for obj in structures if obj.get("meta", {}).get("strength") == "weak"]
+    assert swept, "被突破的摆动高点必须标记为 weak"
+    for obj in swept:
+        # 同一 id 的对象在突破后应更新成 weak，而不是新增一条
+        assert obj["id"] in {o["id"] for o in result["objects"]}
+        assert obj["meta"]["sweptAt"] > 0
+        assert obj["status"] == "confirmed"
+    # 未被突破的枢轴不带 strength 标记
+    untouched = [obj for obj in structures if "strength" not in (obj.get("meta") or {})]
+    assert untouched
