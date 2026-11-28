@@ -70,6 +70,8 @@ public class ChartIncrementService {
         this.candleService = candleService;
         this.subscriptions = subscriptions;
         this.jsonMapper = jsonMapper;
+        // 并发窗口不宜过宽：10 个会话一起收盘时，太宽会同时起 10 个 Python worker 反而抢 CPU
+        // （实测 16 并发把 p50 从 0.78 s 推到 1.25 s）；单飞负责合并*相同* payload。
         this.workers = Executors.newFixedThreadPool(
                 Math.max(1, workerCount), Thread.ofVirtual().name("chart-increment-", 0).factory());
     }
