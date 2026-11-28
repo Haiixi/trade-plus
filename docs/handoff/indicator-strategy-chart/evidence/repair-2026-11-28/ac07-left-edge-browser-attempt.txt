@@ -1,0 +1,36 @@
+# AC-07 浏览器端左边界翻页：本轮尝试与结论（未通过，2026-11-29）
+
+## 目标
+
+在真实页面里把视口拖到最早处，让客户端走 `loadOlderCandles` → `POST /sessions/{id}/history`，
+断言历史页逐页补进来（页间严格更早、无重复、带对象、翻到起点）。
+
+## 做法（三次迭代）
+
+1. 先按 S13 的会话直接向右拖动 8 次 → **0 次 `/history` 请求**；
+2. 又在挂载 SMC 前回填 600 根更早的 bar（让 `page.hasMore=true`，快照断言已通过）后拖动 →
+   **仍是 0 次请求**；
+3. 改为「先滚轮缩小 10 次把整段历史压进视口，再向右拖动 12 次」→ **仍是 0 次请求**。
+
+## 结论（代码定位）
+
+`MarketAnalysisPage.loadOlderCandles` 的第一行守卫是：
+
+```ts
+if (isTrend || loadingOlderRef.current || !hasMoreOlder) return;
+```
+
+`hasMoreOlder` **不是**来自图表会话快照的 `page.hasMore`，而是页面自己拉 K 线时的分页标志
+（`setHasMoreOlder(older.items.length >= PAGE_SIZE)`，`PAGE_SIZE` 见页面常量）。所以即使会话
+`page.hasMore=true`，只要页面首屏那次 K 线拉取没有「拉满一页」，`hasMoreOlder` 就是 false，
+无论怎么拖都不会请求历史——这正是三次尝试都 0 请求的原因。
+
+## 下一步（下一轮要做）
+
+- 在驱动里先确认页面 K 线首屏拉取的 `limit`（`PAGE_SIZE`）与该 instrument 的 bar 总数，
+  保证首屏确实拉满一页（bar 数 > PAGE_SIZE，或按 `PAGE_SIZE` 精确构造数据）；
+- 同时确认挂载前确实在「5 分钟」K 线而不是「分时」（`isTrend` 为 true 会直接 return）；
+- 满足后再拖动/缩小触发 `/history`，按原计划的断言（页间严格更早、无重复、带对象、到起点）验证。
+
+服务端侧的同一路径已由 `ChartStudiesSmcObjectsApiTest#historyPagesWalkBackToTheLeftEdgeWithObjects`
+覆盖（300 根 / limit 60 翻到最早一根），本文件只针对浏览器端触发条件。
