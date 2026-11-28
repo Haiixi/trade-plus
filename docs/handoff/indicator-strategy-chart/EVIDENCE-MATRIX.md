@@ -88,3 +88,20 @@
 - 新增外部输入时同步更新 §4 的「恢复方法」，并把实际结果写进对应行；
 - 证据文件统一放在 `docs/handoff/indicator-strategy-chart/evidence/repair-2026-11-28/`，
   每次复跑覆盖同名文件并在交付记录里写明日期与命令。
+
+## 8. 2026-11-29 补充（AC-09/AC-10/AC-11 新增证据）
+
+| 项 | 证据等级 | 复跑 | 备注 |
+| --- | --- | --- | --- |
+| 两处 lookahead 语义 | L | `pytest -q tests/test_chart_smc_analysis.py` | 默认层 `meta.lookahead="off"`（收完才可见）；前视层 `lookahead:prev:` 前缀、`†` 标签、点线、0.28 透明度、`meta.baseId` 指回默认层，可用 `lookaheadPreview=0` 整体关闭 |
+| 休市/缺数据/日界 | L | 同上 | 整天缺失取最近有数据的交易日；`00:00` 归新一天；`sessionOffsetHours` 移动日界 |
+| 行情修订 | L | 同上 | 整段重算得到修订后的 PDH/PDL；在线由 `detectRevision` 触发 rebase |
+| 客户端预览层 | L | `node --experimental-strip-types --test apps/web/tests/chartStudyRender.test.ts` | 淡紫 `#9a9ad8`、点线、`preview:true`；收盘 patch 时 `clearPreview` 整体撤回 |
+| 收盘市场显式声明 | L | `mvn -Dtest=ChartStudiesPreviewDisabledApiTest test` | `capabilities.currentBarPreview=false` + `/preview` 409 `PREVIEW_UNSUPPORTED`（不可重试） |
+| 回退演练（两粒度） | L | `evidence/repair-2026-11-28/ac11-rollback.txt` | 整功能 off：503 `FEATURE_DISABLED`、p50 10.8 ms / p95 20.3 ms；单产物撤权：`chart.reset ARTIFACT_REVOKED` |
+| 内存定性 | L | `evidence/repair-2026-11-28/ac11-memory.txt` | 150 轮后强 GC 活跃堆 79.6 MB（非泄漏）；RSS 460–520 MB 是 JVM 保留内存 |
+| 收盘→推送时延 | L | `chart-load.mjs --sessions 10 --bars 2000 --soak-rounds 60/150` | 60 轮 p95 890.3 ms、150 轮 926.3 ms（max 1,032 ms），前后半段不漂 |
+| 浏览器端对象/重连/翻页 | L | `E2E_WITH_SMC=1 ... chart-studies.e2e.mjs` | S13 113 对象/12 类型、S15 2 页 600 根无重复、S14 重连对象模型收敛 121==121 |
+| 原平台同源对照（P） | **缺** | — | 仍无有权导出，见 §4-1 |
+| 有序盘中实录（R） | **缺** | — | 仍无合格实录，见 §4 |
+| 非 24×7 交易所日历 | **缺** | — | 只有合成 UTC 日界样本 |

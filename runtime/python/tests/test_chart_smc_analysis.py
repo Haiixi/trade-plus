@@ -281,3 +281,54 @@ def test_revised_bar_inside_a_completed_period_is_reflected_after_recompute() ->
         obj for obj in after["objects"] if obj["id"].startswith("prev:day:high:")
     )["price"]["value"]
     assert pdh_after == pytest.approx(103.2)
+def test_previous_day_levels_equal_the_aligned_htf_computation() -> None:
+    """AC-09: computing the HTF expression then aligning it must equal the script incremental aggregation."""
+    from collections import defaultdict
+
+    rows: list[dict[str, str]] = []
+    # 48 bars x 30 minutes = one full UTC day, three days total.
+    for day in range(3):
+        for i in range(48):
+            base_price = 100.0 + day * 5
+            rows.append(
+                _bar(
+                    day * 48 + i,
+                    base_price,
+                    base_price + 1 + (i % 7) * 0.1,
+                    base_price - 1 - (i % 5) * 0.1,
+                    base_price + 0.2,
+                    step_minutes=30,
+                )
+            )
+
+    day_high: dict[str, float] = defaultdict(lambda: float("-inf"))
+    day_low: dict[str, float] = defaultdict(lambda: float("inf"))
+    for row in rows:
+        key = row["openTime"][:10]
+        day_high[key] = max(day_high[key], float(row["high"]))
+        day_low[key] = min(day_low[key], float(row["low"]))
+    days = sorted(day_high.keys())
+    assert len(days) == 3, days
+
+    result = run_session(SMC_SOURCE, PARAMS, rows)
+    highs = [obj for obj in result["objects"] if obj["id"].startswith("prev:day:high:")]
+    lows = [obj for obj in result["objects"] if obj["id"].startswith("prev:day:low:")]
+    assert highs and lows
+    # Every completed previous day is emitted once, matching the HTF expression values.
+    assert sorted(obj["price"]["value"] for obj in highs) == pytest.approx(
+        sorted([day_high[days[0]], day_high[days[1]]])
+    )
+    assert sorted(obj["price"]["value"] for obj in lows) == pytest.approx(
+        sorted([day_low[days[0]], day_low[days[1]]])
+    )
+    # The still-open day must not leak its high/low.
+    emitted_highs = [obj["price"]["value"] for obj in highs]
+    emitted_lows = [obj["price"]["value"] for obj in lows]
+    for value in emitted_highs:
+        assert abs(value - day_high[days[2]]) > 1e-6
+    for value in emitted_lows:
+        assert abs(value - day_low[days[2]]) > 1e-6
+    # No-lookahead: the default layer is only visible once the period closed.
+    for obj in highs + lows:
+        assert obj["firstVisibleTime"] >= obj["confirmTime"]
+        assert obj["meta"]["lookahead"] == "off"

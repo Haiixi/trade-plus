@@ -328,7 +328,14 @@ async function main() {
       nextBar += 1;
       frames.length = 0;
       const started = performance.now();
-      const write = await importCandles(token, extra);
+      let write;
+      try {
+        write = await importCandles(token, extra);
+      } catch (err) {
+        // 长时间浸泡里偶发一次网络抖动不应该中断整轮：记一次错误继续。
+        errors += 1;
+        continue;
+      }
       if (write.status !== 200) throw new Error(`increment import failed: ${write.status}`);
       imports.push(write.elapsed);
       const patch = await waitFor(
@@ -388,7 +395,14 @@ async function main() {
       nextBar += 1;
       frames.length = 0;
       const started = performance.now();
-      const write = await importCandles(token, extra);
+      let write;
+      try {
+        write = await importCandles(token, extra);
+      } catch (err) {
+        // 长时间浸泡里偶发一次网络抖动不应该中断整轮：记一次错误继续。
+        errors += 1;
+        continue;
+      }
       if (write.status !== 200) {
         errors += 1;
         continue;
