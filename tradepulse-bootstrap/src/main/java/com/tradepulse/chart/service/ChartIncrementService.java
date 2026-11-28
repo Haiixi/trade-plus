@@ -56,6 +56,9 @@ public class ChartIncrementService {
     private final CandleService candleService;
     private final ChartWsSubscriptions subscriptions;
     private final JsonMapper jsonMapper;
+    /** 一次通知里最多预期到达的新 bar 数；超过的部分会被下一轮按「修订」路径整体 rebase。 */
+    private static final int NEW_BAR_READ_BUDGET = 256;
+
     private final ExecutorService workers;
 
     public ChartIncrementService(
@@ -126,10 +129,14 @@ public class ChartIncrementService {
             if (computed.isEmpty()) {
                 return;
             }
-            // 有界重读：最新 maxComputedBars + 1 根（覆盖会话窗口尾段与全部新 bar）
+            // 有界重读：只读到「会话窗口 + 一批新 bar」，而不是永远读满 maxComputedBars：
+            // 数据库里的 bar 随运行时间增长，读满 5,000 根会让每轮的行映射/修订检测/GC 压力随之
+            // 增长（长跑退化实测 p50 930→1,299 ms）。窗口大小由 limit + warmup 决定，多读的历史
+            // 对增量折叠没有用处。
+            int readLimit = Math.min(
+                    chartStudyService.maxComputedBars(), computed.size() + NEW_BAR_READ_BUDGET);
             List<ChartBar> fresh = chartStudyService.toChartBars(
-                    candleService.loadBarsForCompute(session.instrumentId(), session.interval(), null, null,
-                            chartStudyService.maxComputedBars() + 1),
+                    candleService.loadBarsForCompute(session.instrumentId(), session.interval(), null, null, readLimit),
                     session.interval());
             if (fresh.isEmpty()) {
                 return;
@@ -149,7 +156,14 @@ public class ChartIncrementService {
                 rebase(session, unpinnedStyleWindow(session, fresh), ChartWsFrames.RESET_WINDOW_EXPIRED);
                 return;
             }
+            long foldStart = System.nanoTime();
             fold(session, newBars, fresh);
+            log.debug(
+                    "chart increment timing bars={} fresh={} new={} foldMs={}",
+                    computed.size(),
+                    fresh.size(),
+                    newBars.size(),
+                    (System.nanoTime() - foldStart) / 1_000_000);
         }
     }
 
