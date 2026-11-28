@@ -614,28 +614,24 @@ public class ChartIncrementService {
             for (Map<String, Object> row : oldBySeries.getOrDefault(seriesId, List.of())) {
                 oldRows.put(String.valueOf(row.get("t")), row);
             }
+            // 差异用「time → row」索引一次做完：原实现对每个旧点线性扫新点，
+            // 2,000 根 × 3 条序列时会退化成 O(n²)，是收盘→推送剩余成本的主因（AC-11）。
+            Map<String, Map<String, Object>> newRows = new LinkedHashMap<>();
             for (Map<String, Object> row : pointsOf(series)) {
-                String t = String.valueOf(row.get("t"));
-                Map<String, Object> old = oldRows.get(t);
-                if (old == null || !valuesEqual(old, row)) {
-                    v1Upserts.add(ChartWsFrames.seriesPointUpsert(study.instanceId(), seriesId, row));
+                newRows.put(String.valueOf(row.get("t")), row);
+            }
+            for (Map.Entry<String, Map<String, Object>> entry : newRows.entrySet()) {
+                Map<String, Object> old = oldRows.get(entry.getKey());
+                if (old == null || !valuesEqual(old, entry.getValue())) {
+                    v1Upserts.add(
+                            ChartWsFrames.seriesPointUpsert(study.instanceId(), seriesId, entry.getValue()));
                 }
             }
-            for (Map.Entry<String, Map<String, Object>> entry : oldRows.entrySet()) {
-                if (slidTimes.contains(entry.getKey())) {
+            for (String t : oldRows.keySet()) {
+                if (slidTimes.contains(t) || newRows.containsKey(t)) {
                     continue;
                 }
-                boolean stillPresent = false;
-                for (Map<String, Object> row : pointsOf(series)) {
-                    if (String.valueOf(row.get("t")).equals(entry.getKey())) {
-                        stillPresent = true;
-                        break;
-                    }
-                }
-                if (!stillPresent) {
-                    v1Deletes.add(ChartWsFrames.seriesPointDelete(
-                            study.instanceId(), seriesId, entry.getKey()));
-                }
+                v1Deletes.add(ChartWsFrames.seriesPointDelete(study.instanceId(), seriesId, t));
             }
         }
         ChartStudy updated = new ChartStudy(
