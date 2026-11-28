@@ -675,6 +675,9 @@ public class ChartIncrementService {
 
     /** 广播（须持会话锁调用）：逐订阅者经共享发送锁写出。 */
     private void broadcast(ChartSession session, String json) {
+        // 有订阅者在收补丁就说明会话在被使用：刷新 lastAccess，别让空闲回收把「正在实时更新的会话」扫掉
+        // （长跑实测：订阅者只收不发，30 分钟就被 sweep 掉，之后所有收盘都不再产生 patch）。
+        session.touch();
         for (org.springframework.web.socket.WebSocketSession ws : subscriptions.subscribersOf(session.sessionId())) {
             WsSessionSend.send(ws, json);
         }
