@@ -50,7 +50,7 @@ E4a/E4b 的真实组件证据见 `docs/handoff/indicator-strategy-chart/evidence
 | AC-04 转译语义 | PASS | 上穿/下穿/价格过滤/三元分支四种探针逐根输出与独立期望一致；未知标识符、未知函数、非法字符、越界构造四类拒绝都带 `line L, column C`；语料仍 12/16 | `test_indicator_transpile_probes.py`（7 项）、`test_indicator_transpile_corpus.py` | 语料 4 个已知缺口（supertrend / heikin_ashi `:=` / swing_points / request.security）留给 AC-06 |
 | AC-05 兼容/自动导入/私有产物 | TODO | 既有 CRUD 与 v1 通道存在 | — | compile/session/snapshot/history/release 与限额需逐项实测 |
 | AC-06 完整超级趋势导入 | TODO | 完整原稿依赖的类型/var/历史/na/nz/ATR 仍未覆盖 | — | 转译器能力与其逐根对照 |
-| AC-07 历史与恢复 | PARTIAL | 快照、afterRevision 补发、重连、墓碑（删除会话）、warmup 状态补发；**历史翻页服务端已实现**：`POST /sessions/{id}/history`（token 绑定 epoch/revision、游标/边界互斥、页内点与事件、到起点 `nextCursor=null`、快照 `page.hasMore` 准确） | `S5`、`S6`、`S11b` 步骤、`ChartStudiesHistoryApiTest`（5 项） | 前端历史翻页接入（旧 revision 只补未被后续修订的数据、保留时间锚点）；乱序/缺号、同终点结构比较、跨左边界对象携带 |
+| AC-07 历史与恢复 | PARTIAL | 快照、afterRevision 补发、重连、墓碑（删除会话）、warmup 状态补发；**历史翻页服务端 + 客户端合并已实现**：`POST /sessions/{id}/history`（token 绑定 epoch/revision、游标/边界互斥、页内点与事件、到起点 `nextCursor=null`、快照 `page.hasMore` 准确）+ 前端 `loadHistory`/`mergeHistoryPage`（只补旧数据、实时侧同 key 不被覆盖、会话/epoch 不符则拒绝合并） | `S5`、`S6`、`S11b` 步骤、`ChartStudiesHistoryApiTest`（5 项）、`chartStudyState.test.ts`（新增 5 项 mergeHistoryPage 用例） | 左边界翻页的端到端用例（需要比 PAGE_SIZE 更长的夹具）；乱序/缺号、同终点结构比较、跨左边界对象携带 |
 | AC-08 SMC 默认视图 | TODO | — | — | BOS/CHoCH/订单块/强弱高低/EQH-EQL |
 | AC-09 SMC 多周期与选项 | TODO | — | — | FVG/日周月高低/着色/溢价折价与 16 类事件 |
 | AC-10 盘中修订 | TODO | `preview` 协议已定义 | — | 有序未收盘录制与 varip 语义 |
@@ -89,6 +89,13 @@ token 级位置；未知标识符/未知函数按 token 定位，无法定位时
   客户端以最新快照为准（patch 不携带 page）；
 - 测试 `ChartStudiesHistoryApiTest` 5 项：两页翻到起点且与发布窗口无重叠、页内点/事件不越界、
   过期 token 与非法游标/冲突边界/越界 limit、他人会话 404、全量已发布时 `hasMore=false`。
+
+**AC-07 历史翻页（客户端）。** `useChartStudies` 增加 `hasMoreHistory` 与 `loadHistory(pageSize)`：
+用 `sessionId:epoch:revision` 组 token 请求历史页，代次/会话变化即丢弃；410 触发快照重同步；
+合并走纯函数 `mergeHistoryPage`（历史页只补旧 bar/点/事件，实时侧同 key 的值优先，
+`revision/asOf` 不动，`hasMore` 取自 `nextCursor`）。`MarketAnalysisPage` 在向左翻蜡烛时
+顺带翻研究层（`studyHistoryRef`），保证图层与蜡烛同屏延伸。单测 5 项覆盖：旧 bar 前插与
+去重、旧点前插且现有值优先、未知序列忽略、事件按 id 去重、跨会话/epoch 拒绝、`hasMore` 语义。
 
 
 ## 4. 复跑命令

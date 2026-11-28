@@ -47,6 +47,8 @@ export type ChartStudySessionState = {
   dataAsOf: string | null;
   /** 按 openTime 升序。 */
   candles: ChartCandleRow[];
+  /** 发布窗口之前是否还有可翻的历史（服务端 page.hasMore / 历史页 nextCursor）。 */
+  hasMore: boolean;
   /** 键为 instanceId（插入序 = 快照 study 顺序）。 */
   studies: Record<string, ChartStudyInstanceState>;
   status: ChartStudySessionStatus;
@@ -100,6 +102,7 @@ export function applySnapshot(
     asOf: snapshot.asOf ?? null,
     dataAsOf: snapshot.dataAsOf ?? null,
     candles: sortCandles(snapshot.candles ?? []),
+    hasMore: snapshot.page?.hasMore === true,
     studies,
     status: 'live',
   };
@@ -111,6 +114,81 @@ export function withStatus(
   status: ChartStudySessionStatus,
 ): ChartStudySessionState {
   return { ...state, status };
+}
+
+export type HistoryMergeResult = {
+  /** 页与当前会话的 sessionId/epoch 不一致时拒绝合并（调用方应重建会话）。 */
+  accepted: boolean;
+  /** 实际并入的 bar 数（去重后）。 */
+  candlesAdded: number;
+  /** 该页之后是否还有更早的历史（nextCursor 非空）。 */
+  hasMore: boolean;
+  state: ChartStudySessionState;
+};
+
+/**
+ * 把一页历史并入当前会话状态（纯函数）。
+ *
+ * 约定（API 文档「历史翻页与释放」）：历史页只补旧数据——已经存在的 bar/点/事件保持实时侧
+ * 的值（它们可能已被后续修订覆盖），历史页里同 key 的记录不覆盖现有值。合并后仍按时间升序，
+ * revision/asOf/dataAsOf 不变（历史页不代表新版本）。
+ */
+export function mergeHistoryPage(
+  state: ChartStudySessionState,
+  page: {
+    sessionId: string;
+    epoch: string;
+    nextCursor: string | null;
+    candles: ChartCandleRow[];
+    studies: Array<{
+      instanceId: string;
+      points: Record<string, ChartStudyPoint[]>;
+      events: ChartStudyEvent[];
+    }>;
+  },
+): HistoryMergeResult {
+  if (page.sessionId !== state.sessionId || page.epoch !== state.epoch) {
+    return { accepted: false, candlesAdded: 0, hasMore: false, state };
+  }
+  const existingTimes = new Set(state.candles.map((c) => c.openTime));
+  const olderCandles = page.candles.filter((c) => !existingTimes.has(c.openTime));
+  const candles = olderCandles.length === 0
+    ? state.candles
+    : sortCandles([...olderCandles, ...state.candles]);
+
+  const studies: Record<string, ChartStudyInstanceState> = { ...state.studies };
+  for (const incoming of page.studies) {
+    const current = studies[incoming.instanceId];
+    if (!current) {
+      // 只补已有实例：历史页不引入新 study（会话的两个视图必须同源）
+      continue;
+    }
+    const series: Record<string, ChartStudySeriesState> = { ...current.series };
+    for (const [seriesId, points] of Object.entries(incoming.points ?? {})) {
+      const decl = series[seriesId];
+      if (!decl) continue;
+      const known = new Set(decl.points.map((p) => p.t));
+      const fresh = points.filter((p) => !known.has(p.t));
+      if (fresh.length === 0) continue;
+      series[seriesId] = { decl: decl.decl, points: sortPoints([...fresh, ...decl.points]) };
+    }
+    const events: Record<string, ChartStudyEvent> = { ...current.events };
+    for (const ev of incoming.events ?? []) {
+      if (!(ev.id in events)) events[ev.id] = ev;
+    }
+    studies[incoming.instanceId] = { ...current, series, events };
+  }
+  return {
+    accepted: true,
+    candlesAdded: olderCandles.length,
+    hasMore: page.nextCursor != null && page.nextCursor !== '',
+    state: {
+      ...state,
+      candles,
+      studies,
+      hasMore: page.nextCursor != null && page.nextCursor !== '',
+    },
+  };
 }
 
 function emptyInstance(instanceId: string): ChartStudyInstanceState {

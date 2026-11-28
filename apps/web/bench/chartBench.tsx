@@ -178,6 +178,7 @@ function makeState(candles: Candle[], objects: number): ChartStudySessionState {
     asOf: null,
     dataAsOf: null,
     status: 'live',
+    hasMore: false,
     candles: [],
     studies: { bench: makeStudy(candles, objects) },
   } as ChartStudySessionState;

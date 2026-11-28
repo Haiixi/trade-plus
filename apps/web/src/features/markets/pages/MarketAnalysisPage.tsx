@@ -155,6 +155,10 @@ export function MarketAnalysisPage() {
   const [syncing, setSyncing] = useState(false);
   const [hasMoreOlder, setHasMoreOlder] = useState(true);
   const loadingOlderRef = useRef(false);
+  /** 图表研究层的历史翻页（会话建立后由 useChartStudies 填入；向左滚动时同步补旧图层）。 */
+  const studyHistoryRef = useRef<((pageSize?: number) => Promise<{ loaded: number; hasMore: boolean }>) | null>(
+    null,
+  );
   const candlesRef = useRef(candles);
   candlesRef.current = candles;
   const instrumentIdRef = useRef(instrumentId);
@@ -478,6 +482,8 @@ export function MarketAnalysisPage() {
           (a, b) => new Date(a.openTime).getTime() - new Date(b.openTime).getTime(),
         );
       });
+      // 同一屏向左翻页时，图表研究层也要补更早的点与事件（只补旧数据，实时侧不被覆盖）
+      void studyHistoryRef.current?.(PAGE_SIZE).catch(() => {});
     } catch (err) {
       if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
     } finally {
@@ -728,6 +734,7 @@ export function MarketAnalysisPage() {
     frameHandlerRef,
     onCandlesUpserted: mergeSessionCandles,
   });
+  studyHistoryRef.current = chartStudies.loadHistory;
 
   const chartStudiesView = useMemo(
     () => buildChartStudiesView(chartStudies.state, layerToggles),

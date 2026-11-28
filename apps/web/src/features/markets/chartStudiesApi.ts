@@ -342,6 +342,52 @@ export async function releaseChartSession(sessionId: string): Promise<void> {
   });
 }
 
+/** 历史页里单个 study 的载荷（points 以 seriesId 为键）。 */
+export type ChartHistoryStudy = {
+  instanceId: string;
+  points: Record<string, ChartStudyPoint[]>;
+  objects?: unknown[];
+  events: ChartStudyEvent[];
+};
+
+/** 历史翻页响应（字段见 API 文档「历史翻页与释放」）。 */
+export type ChartHistoryPage = {
+  schemaVersion: number;
+  sessionId: string;
+  epoch: string;
+  revision: number;
+  asOf: string | null;
+  snapshotToken: string;
+  range: { fromInclusive: string | null; toExclusive: string };
+  /** 到达历史起点时为 null。 */
+  nextCursor: string | null;
+  candles: ChartCandleRow[];
+  studies: ChartHistoryStudy[];
+};
+
+/**
+ * 取一页历史。首次传 `beforeExclusive`，后续传上一页的 `cursor`；两者互斥。
+ * 410（SNAPSHOT_EXPIRED）由调用方决定是否重建会话。
+ */
+export async function fetchChartHistory(
+  sessionId: string,
+  args: { snapshotToken: string; beforeExclusive?: string; cursor?: string; limit?: number },
+): Promise<ChartHistoryPage> {
+  return apiFetch<ChartHistoryPage>(
+    `/api/v1/chart-studies/sessions/${encodeURIComponent(sessionId)}/history`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        schemaVersion: 2,
+        snapshotToken: args.snapshotToken,
+        ...(args.beforeExclusive ? { beforeExclusive: args.beforeExclusive } : {}),
+        ...(args.cursor ? { cursor: args.cursor } : {}),
+        ...(args.limit ? { limit: args.limit } : {}),
+      }),
+    },
+  );
+}
+
 /** 新建会话用的幂等键。 */
 export function newIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {

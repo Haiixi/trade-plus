@@ -6,6 +6,7 @@ import {
   eventCounts,
   eventsAt,
   isGap,
+  mergeHistoryPage,
   sessionCandleUpserts,
 } from '../src/features/markets/chartStudyState.ts';
 import type {
@@ -359,4 +360,132 @@ test('study.status replayed on reconnect converges and duplicate patch is ignore
   assert.equal(dup.outcome, 'ignored');
   assert.equal(dup.state!.revision, first.state!.revision);
   assert.equal(dup.state!.studies.trend.studyStatus, 'ready');
+});
+
+// ---- 历史翻页合并（AC-07）：只补旧数据，实时侧同 key 记录不被覆盖 ----
+
+function historyPage(overrides: Partial<{
+  sessionId: string;
+  epoch: string;
+  nextCursor: string | null;
+  candles: ChartCandleRow[];
+  studies: Array<{
+    instanceId: string;
+    points: Record<string, Array<{ t: string; v: string | null; segmentId?: string }>>;
+    events: unknown[];
+  }>;
+}> = {}) {
+  return {
+    sessionId: overrides.sessionId ?? 'cs1',
+    epoch: overrides.epoch ?? 'e1',
+    nextCursor: overrides.nextCursor === undefined ? 'cur_next' : overrides.nextCursor,
+    candles: overrides.candles ?? [candle('2026-11-26T23:55:00Z', '99')],
+    studies: overrides.studies ?? [
+      {
+        instanceId: 'trend',
+        points: { lower: [{ t: '2026-11-26T23:55:00Z', v: '95', segmentId: 'up0' }] },
+        events: [],
+      },
+    ],
+  };
+}
+
+test('mergeHistoryPage: older candles prepend, stay sorted, duplicates keep the live row', () => {
+  const state = applySnapshot(null, snapshot());
+  const page = historyPage({
+    candles: [
+      candle('2026-11-26T23:55:00Z', '99'),
+      // 与实时侧同 key：实时值（101）必须赢，不能被历史页覆盖
+      candle('2026-11-27T00:05:00Z', '111'),
+    ],
+  });
+  const merged = mergeHistoryPage(state, page);
+  assert.equal(merged.accepted, true);
+  assert.equal(merged.candlesAdded, 1);
+  assert.deepEqual(
+    merged.state.candles.map((c) => c.openTime),
+    ['2026-11-26T23:55:00Z', '2026-11-27T00:00:00Z', '2026-11-27T00:05:00Z'],
+  );
+  assert.equal(merged.state.candles[2].close, '101');
+  assert.equal(merged.state.candles[0].close, '99');
+  // revision / asOf 不变（历史页不代表新版本）
+  assert.equal(merged.state.revision, state.revision);
+  assert.equal(merged.state.asOf, state.asOf);
+});
+
+test('mergeHistoryPage: older points prepend per series and existing points win', () => {
+  const state = applySnapshot(null, snapshot());
+  const page = historyPage({
+    studies: [
+      {
+        instanceId: 'trend',
+        points: {
+          lower: [
+            { t: '2026-11-26T23:50:00Z', v: '94', segmentId: 'up0' },
+            { t: '2026-11-27T00:00:00Z', v: '999', segmentId: 'up0' },
+          ],
+          hl2: [{ t: '2026-11-26T23:50:00Z', v: '97', segmentId: 'src0' }],
+          unknownSeries: [{ t: '2026-11-26T23:50:00Z', v: '1' }],
+        },
+        events: [],
+      },
+    ],
+  });
+  const merged = mergeHistoryPage(state, page);
+  const lower = merged.state.studies.trend.series.lower.points;
+  assert.deepEqual(
+    lower.map((p) => p.t),
+    ['2026-11-26T23:50:00Z', '2026-11-27T00:00:00Z', '2026-11-27T00:05:00Z'],
+  );
+  assert.equal(lower[1].v, '96'); // 实时侧原值
+  assert.equal(lower[0].v, '94');
+  assert.equal(merged.state.studies.trend.series.hl2.points.length, 2);
+  assert.equal(merged.state.studies.trend.series.unknownSeries, undefined);
+});
+
+test('mergeHistoryPage: older events are added by id, existing events win', () => {
+  const state = applySnapshot(null, snapshot());
+  const page = historyPage({
+    studies: [
+      {
+        instanceId: 'trend',
+        points: {},
+        events: [
+          { id: 'trend-0001', kind: 'reversalUp', order: 0, anchorTime: '2026-11-27T00:00:00Z', observedAt: null, confirmedAt: null, state: 'confirmed', marker: null },
+          { id: 'trend-0000', kind: 'reversalDown', order: 0, anchorTime: '2026-11-26T23:55:00Z', observedAt: null, confirmedAt: null, state: 'confirmed', marker: null },
+        ],
+      },
+    ],
+  });
+  const originalKind = state.studies.trend.events['trend-0001'].kind;
+  const merged = mergeHistoryPage(state, page);
+  assert.ok('trend-0000' in merged.state.studies.trend.events);
+  assert.ok('trend-0001' in merged.state.studies.trend.events);
+  // 已存在的 id 不被历史页覆盖
+  assert.equal(merged.state.studies.trend.events['trend-0001'].kind, originalKind);
+});
+
+test('mergeHistoryPage: rejects another session/epoch and reports hasMore from the cursor', () => {
+  const state = applySnapshot(null, snapshot());
+  const rejected = mergeHistoryPage(state, historyPage({ epoch: 'e2' }));
+  assert.equal(rejected.accepted, false);
+  assert.equal(rejected.state, state);
+
+  const last = mergeHistoryPage(state, historyPage({ nextCursor: null }));
+  assert.equal(last.accepted, true);
+  assert.equal(last.hasMore, false);
+  assert.equal(last.state.hasMore, false);
+
+  const more = mergeHistoryPage(state, historyPage({ nextCursor: 'cur_more' }));
+  assert.equal(more.hasMore, true);
+  assert.equal(more.state.hasMore, true);
+});
+
+test('applySnapshot: page.hasMore becomes state.hasMore', () => {
+  const withMore = snapshot();
+  withMore.page = { beforeExclusive: '2026-11-27T00:05:00Z', hasMore: true };
+  assert.equal(applySnapshot(null, withMore).hasMore, true);
+  const withoutPage = snapshot();
+  delete withoutPage.page;
+  assert.equal(applySnapshot(null, withoutPage).hasMore, false);
 });

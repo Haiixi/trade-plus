@@ -3,6 +3,7 @@ import { ApiError } from '../../shared/http';
 import {
   RENDERER_CAPABILITIES,
   createChartSession,
+  fetchChartHistory,
   fetchChartSnapshot,
   newIdempotencyKey,
   releaseChartSession,
@@ -16,6 +17,7 @@ import {
   applyPatch,
   applySnapshot,
   isGap,
+  mergeHistoryPage,
   sessionCandleUpserts,
   type ChartStudySessionState,
 } from './chartStudyState';
@@ -60,6 +62,10 @@ export type UseChartStudiesResult = {
   error: string | null;
   /** 因 reset/error 重建会话的次数。 */
   recreateNonce: number;
+  /** 发布窗口之前是否还有可翻的历史（来自最新快照/历史页）。 */
+  hasMoreHistory: boolean;
+  /** 加载更早的一页历史；返回并入的 bar 数与该页之后是否还有更早数据。 */
+  loadHistory: (pageSize?: number) => Promise<{ loaded: number; hasMore: boolean }>;
 };
 
 function errorMessage(err: unknown): string {
@@ -330,5 +336,56 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
     ws,
   ]);
 
-  return { state, status, error, recreateNonce };
+  // ---- 历史翻页（AC-07）：只补旧数据，实时侧更新的同 key 记录不被覆盖 ----
+  const historyCursorRef = useRef<string | null>(null);
+  const historyLoadingRef = useRef(false);
+
+  const loadHistory = useCallback(
+    async (pageSize = 300): Promise<{ loaded: number; hasMore: boolean }> => {
+      const current = stateRef.current;
+      if (!current || current.status !== 'live' || historyLoadingRef.current) {
+        return { loaded: 0, hasMore: stateRef.current?.hasMore === true };
+      }
+      const beforeExclusive = current.candles[0]?.openTime;
+      if (!beforeExclusive) return { loaded: 0, hasMore: false };
+      const gen = genRef.current;
+      historyLoadingRef.current = true;
+      try {
+        const page = await fetchChartHistory(current.sessionId, {
+          snapshotToken: `${current.sessionId}:${current.epoch}:${current.revision}`,
+          ...(historyCursorRef.current
+            ? { cursor: historyCursorRef.current }
+            : { beforeExclusive }),
+          limit: pageSize,
+        });
+        // 代次/会话变了就丢弃（历史页属于旧会话）
+        const latest = stateRef.current;
+        if (gen !== genRef.current || !latest || latest.sessionId !== current.sessionId) {
+          return { loaded: 0, hasMore: false };
+        }
+        const merged = mergeHistoryPage(latest, page);
+        if (!merged.accepted) {
+          return { loaded: 0, hasMore: false };
+        }
+        historyCursorRef.current = page.nextCursor;
+        stateRef.current = merged.state;
+        setState(merged.state);
+        return { loaded: merged.candlesAdded, hasMore: merged.hasMore };
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 410) {
+          // token 过期：按契约重新拉快照（不静默丢历史）
+          setError(`${err.code}: 快照已过期，正在重新同步`);
+          resyncSnapshot('history-expired');
+        }
+        return { loaded: 0, hasMore: false };
+      } finally {
+        historyLoadingRef.current = false;
+      }
+    },
+    [resyncSnapshot],
+  );
+
+  const hasMoreHistory = state?.hasMore === true;
+
+  return { state, status, error, recreateNonce, hasMoreHistory, loadHistory };
 }
