@@ -165,7 +165,7 @@ def test_smc_script_passes_the_chart_sandbox() -> None:
     assert result["status"] == "OK", result.get("error")
     meta = result["meta"]
     assert meta["overlay"] is True
-    assert [e["kind"] for e in meta["events"]] == ["bosUp", "bosDown", "chochUp", "chochDown", "fvgUp", "fvgDown"]
+    assert len(meta["events"]) == 16
     assert "objects" in meta["requiredCapabilities"]
 
 

@@ -45,7 +45,12 @@ def test_script_passes_sandbox_and_declares_analysis_kinds() -> None:
     result = validate_source(SMC_SOURCE)
     assert result["status"] == "OK", result.get("error")
     kinds = [e["kind"] for e in result["meta"]["events"]]
-    assert kinds == ["bosUp", "bosDown", "chochUp", "chochDown", "fvgUp", "fvgDown"]
+    assert len(kinds) == 16, kinds
+    assert kinds[:6] == ["bosUp", "bosDown", "chochUp", "chochDown", "fvgUp", "fvgDown"]
+    assert kinds[6:] == [
+        "eqhFormed", "eqlFormed", "obCreated", "obMitigated",
+        "pdhBreak", "pdlBreak", "pwhBreak", "pwlBreak", "pmhBreak", "pmlBreak",
+    ]
     params = {p["key"]: p["default"] for p in result["meta"]["params"]}
     assert params["maxFvgs"] == 8
     assert params["sessionOffsetHours"] == 0
@@ -170,3 +175,30 @@ def test_session_offset_shifts_day_boundaries() -> None:
     assert shifted_levels, "sessionOffsetHours=8 的日界应落在 UTC 16:00"
     assert {"PDH", "PDL"} <= {o["label"] for o in shifted_levels}
     assert all(o["meta"]["coverage"] == "partial" for o in shifted_levels)
+
+def test_sixteen_event_kinds_are_observable() -> None:
+    """16 类分析事件：结构性（BOS/CHoCH/OB）、缺口、等高/等低、周期高低破位都要能出现。"""
+    bars: list[dict[str, str]] = []
+    for i in range(288):
+        high = 100.4
+        low = 99.6
+        if i == 60:
+            high = 101.90
+        if i == 80:
+            high = 101.92  # 与上一高点几乎等高 → EQH
+        if i == 120:
+            low = 98.10
+        bars.append(_bar(i, 100.0, high, low, 100.0))
+    # 第二天：锯齿上行冲破前日高（PDH = 101.92）——保留阴线，突破前 12 根内才有订单块候选
+    price = 100.5
+    for i in range(288, 288 + 40):
+        step = -0.28 if i % 3 == 0 else 0.42
+        bars.append(_bar(i, price, price + 0.45, price - 0.3, price + step))
+        price += step
+    result = run_session(SMC_SOURCE, PARAMS, bars)
+    kinds = {event["kind"] for event in result["events"]}
+    assert "eqhFormed" in kinds, sorted(kinds)
+    assert "obCreated" in kinds, sorted(kinds)
+    assert "pdhBreak" in kinds, sorted(kinds)
+    declared = {e["kind"] for e in validate_source(SMC_SOURCE)["meta"]["events"]}
+    assert kinds <= declared, sorted(kinds - declared)

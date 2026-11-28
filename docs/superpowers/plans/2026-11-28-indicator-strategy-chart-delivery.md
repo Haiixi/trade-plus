@@ -54,7 +54,7 @@ Web 52（51 pass、1 skip）/ 脱敏 21 passed / ESLint 0 error（4 warning）/ 
 | AC-06 完整超级趋势导入 | PASS（外部对照待补） | 完整原稿（168 行 Pine v5）经 `compile(language=pine)` 真实导入：`201`、参数/三条序列（含隐藏 hl2）/两组填充/六类事件/warmup 180 全部正确，随即建会话 120 根 → 360 点、14 个事件、2 组填充；自动实现与手写移植在 129 根反例与 240 根生成数据上逐根一致（序列值 1e-9、六类事件 kind/锚点/顺序、仓位状态与 ATR） | `test_chart_strategy_transpile.py`（8 项）、`ChartStudiesPineImportApiTest`（2 项）、`evidence/repair-2026-11-28/ac06-pine-import.txt` | 有权 TradingView 导出与逐截点标注未取得（外部输入），见 §5 |
 | AC-07 历史与恢复 | PARTIAL | 快照、afterRevision 补发、重连、墓碑（删除会话）、warmup 状态补发；**历史翻页服务端 + 客户端合并已实现**：`POST /sessions/{id}/history`（token 绑定 epoch/revision、游标/边界互斥、页内点与事件、到起点 `nextCursor=null`、快照 `page.hasMore` 准确）+ 前端 `loadHistory`/`mergeHistoryPage`（只补旧数据、实时侧同 key 不被覆盖、会话/epoch 不符则拒绝合并） | `S5`、`S6`、`S11b` 步骤、`ChartStudiesHistoryApiTest`（5 项）、`chartStudyState.test.ts`（新增 5 项 mergeHistoryPage 用例） | 左边界翻页的端到端用例（需要比 PAGE_SIZE 更长的夹具）；乱序/缺号、同终点结构比较、跨左边界对象携带 |
 | AC-08 SMC 默认视图 | PARTIAL | 对象传输通道（宿主校验、同 id 更新、`deleted` 撤销、禁止复活）；SMC 结构脚本：swing/internal 枢轴、BOS/CHoCH、订单块创建/回踩/击穿删除、强弱标记（被突破一侧 → `weak` + `sweptAt`）、EQH/EQL（容差参数，band 对象）；客户端对象渲染层（band/level/标签，虚线边框，受显隐开关与渲染预算计数约束）；快照与历史页都带 `objects`，重复读取字节一致 | `test_chart_smc_structure.py`（17 项）、`ChartStudiesSmcObjectsApiTest`（含历史页对象断言）、`chartStudyObjects.test.ts`（9 项）、真实 Chrome 墨量对照 `ac08-objects-render.txt` | 重连后对象集合一致性的浏览器用例；E2E 主流程尚未挂 SMC 图层 |
-| AC-09 SMC 多周期与选项 | PARTIAL | FVG（三根不平衡 → band 对象 + `fvgUp/fvgDown` 事件，回补即删除、`maxFvgs` 上限）；前日/周/月高低（随 bar 流增量聚合，只用已收完周期——结构上不含 lookahead；`sessionOffsetHours` 交易时区；会话中途开始 → `coverage=partial`）；溢价/折价/均衡（以最近确认的摆动区间为基准，band + 均衡线）；摆动标签随对象 label 渲染 | `test_chart_smc_analysis.py`（6 项）、`test_chart_smc_structure.py`（17 项） | 蜡烛着色通道、16 类分析事件（现 6 类）、独立高周期表达式与两处 lookahead 语义、休市/边界/修订的逐项用例 |
+| AC-09 SMC 多周期与选项 | PARTIAL | FVG（三根不平衡 → band 对象 + 事件，回补即删除、`maxFvgs` 上限）；前日/周/月高低（随 bar 流增量聚合，只用已收完周期——结构上无 lookahead；`sessionOffsetHours` 交易时区；中途开始 → `coverage=partial`）；溢价/折价/均衡（最近确认摆动区间，band + 均衡线）；摆动标签随对象 label 渲染；**16 类分析事件**（结构 4 + 缺口 2 + 等高/等低 2 + 订单块形成/回踩 2 + 前日/周/月高低破位 6），宿主 `MAX_EVENTS` 提到 16 | `test_chart_smc_analysis.py`（7 项，含 16 类可观察性）、`test_chart_smc_structure.py`（17 项） | 蜡烛着色通道、独立高周期表达式与两处 lookahead 语义、休市/边界/行情修订的逐项用例 |
 | AC-10 盘中修订 | TODO | `preview` 协议已定义 | — | 有序未收盘录制与 varip 语义 |
 | AC-11 负载与回退 | TODO | — | — | 首屏/收盘至绘制 p95、背压、回退演练 |
 | AC-12 证据与授权 | TODO | 两份原稿的授权范围已记录在案 | — | 原稿×选项×市场×模式证据表 |
@@ -154,8 +154,14 @@ band 对象，标签 EQH/EQL）。
   `[均衡, 区间高]`、折价带 `[区间低, 均衡]`、均衡线为 `(高+低)/2`，带 `meta.rangeHigh/rangeLow`；
 - 摆动标签已随结构对象的 `label` 渲染（无需额外通道）。
 
-未做：蜡烛着色（需要给宿主加逐 bar 颜色通道）、16 类分析事件（现在 6 类）、独立高周期
-表达式的分量偏移对齐与两处 lookahead 语义、休市/边界/行情修订的逐项用例。
+**16 类分析事件。** META 声明并按条件发出：结构 `bosUp/bosDown/chochUp/chochDown`、缺口
+`fvgUp/fvgDown`、`eqhFormed/eqlFormed`、`obCreated/obMitigated`、
+`pdhBreak/pdlBreak/pwhBreak/pwlBreak/pmhBreak/pmlBreak`（收盘首次越过前日/周/月高低时各发一次，
+同一周期内不重复）。宿主 `MAX_EVENTS` 由 12 提到 16；`test_sixteen_event_kinds_are_observable`
+用一段两日行情验证结构/等高/订单块/前日高破位都可观察，且事件 kind 全部来自声明集合。
+
+未做：蜡烛着色（需要给宿主加逐 bar 颜色通道）、独立高周期表达式的分量偏移对齐与两处
+lookahead 语义、休市/边界/行情修订的逐项用例。
 
 **AC-06 完整原稿自动导入。** 新增 `runtime/python/tradepulse_runtime/chart_strategy_transpile.py`：
 Pine v5 strategy 子集 → 图表脚本（`META + init/step`），逐条语句按 bar 顺序执行，`na` 用

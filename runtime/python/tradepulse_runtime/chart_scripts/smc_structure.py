@@ -78,6 +78,55 @@ META = {
             "kind": "fvgDown",
             "title": "看跌缺口",
             "marker": {"position": "aboveBar", "shape": "labelDown", "text": "FVG", "size": "tiny"},
+        },        {
+            "kind": "eqhFormed",
+            "title": "等高形成",
+            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "EQH", "size": "tiny"},
+        },
+        {
+            "kind": "eqlFormed",
+            "title": "等低形成",
+            "marker": {"position": "belowBar", "shape": "labelUp", "text": "EQL", "size": "tiny"},
+        },
+        {
+            "kind": "obCreated",
+            "title": "订单块形成",
+            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "OB", "size": "tiny"},
+        },
+        {
+            "kind": "obMitigated",
+            "title": "订单块回踩",
+            "marker": {"position": "belowBar", "shape": "labelUp", "text": "OB*", "size": "tiny"},
+        },
+        {
+            "kind": "pdhBreak",
+            "title": "上破前日高",
+            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "PDH", "size": "tiny"},
+        },
+        {
+            "kind": "pdlBreak",
+            "title": "下破前日低",
+            "marker": {"position": "belowBar", "shape": "labelUp", "text": "PDL", "size": "tiny"},
+        },
+        {
+            "kind": "pwhBreak",
+            "title": "上破前周高",
+            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "PWH", "size": "tiny"},
+        },
+        {
+            "kind": "pwlBreak",
+            "title": "下破前周低",
+            "marker": {"position": "belowBar", "shape": "labelUp", "text": "PWL", "size": "tiny"},
+        },
+        {
+            "kind": "pmhBreak",
+            "title": "上破前月高",
+            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "PMH", "size": "tiny"},
+        },
+        {
+            "kind": "pmlBreak",
+            "title": "下破前月低",
+            "marker": {"position": "belowBar", "shape": "labelUp", "text": "PML", "size": "tiny"},
         },
     ],
     "capabilities": ["line", "segments", "marker", "objects"],
@@ -98,6 +147,8 @@ def init(params):
         "agg": {"day": {}, "week": {}, "month": {}},
         "lastHigh": None,
         "lastLow": None,
+        "prevLevels": {},
+        "prevBroken": {"day": {"high": False, "low": False}, "week": {"high": False, "low": False}, "month": {"high": False, "low": False}},
     }
 
 
@@ -249,6 +300,12 @@ def step(ctx, state):
         },
         "lastHigh": dict(state["lastHigh"]) if state["lastHigh"] else None,
         "lastLow": dict(state["lastLow"]) if state["lastLow"] else None,
+        "prevLevels": dict(state["prevLevels"]),
+        "prevBroken": {
+            "day": dict(state["prevBroken"]["day"]),
+            "week": dict(state["prevBroken"]["week"]),
+            "month": dict(state["prevBroken"]["month"]),
+        },
     }
     params = ctx["params"]
     swing_length = int(params.get("swingLength", 5))
@@ -310,6 +367,7 @@ def step(ctx, state):
                 scope,
                 epoch(current["time"]),
             )
+            ops.append({"op": "event", "kind": "eqhFormed" if side == "high" else "eqlFormed"})
             ops.append(
                 obj(
                     equal_id,
@@ -354,6 +412,7 @@ def step(ctx, state):
                             "confirmTime": close_time,
                         }
                         s["orderBlocks"].append(ob)
+                        ops.append({"op": "event", "kind": "obCreated"})
                         ops.append(
                             obj(
                                 ob_id,
@@ -516,6 +575,8 @@ def step(ctx, state):
             continue
         s["prevKeys"][kind] = previous["key"]
         coverage = "full" if previous["firstEpoch"] <= bucket_start(kind, previous["key"]) else "partial"
+        s["prevLevels"][kind] = {"high": previous["high"], "low": previous["low"]}
+        s["prevBroken"][kind] = {"high": False, "low": False}
         period_label = {"day": ("PDH", "PDL"), "week": ("PWH", "PWL"), "month": ("PMH", "PML")}[kind]
         for side, value, label in (
             ("high", previous["high"], period_label[0]),
@@ -536,6 +597,19 @@ def step(ctx, state):
                     meta={"period": kind, "coverage": coverage},
                 )
             )
+    # 破前日/周/月高低：收盘首次越过时各发一次事件（同一周期内不重复）
+    for kind, prefix in (("day", "pd"), ("week", "pw"), ("month", "pm")):
+        levels = s["prevLevels"].get(kind)
+        if not levels:
+            continue
+        broken = s["prevBroken"][kind]
+        if not broken["high"] and close > levels["high"]:
+            broken["high"] = True
+            ops.append({"op": "event", "kind": "%shBreak" % prefix})
+        if not broken["low"] and close < levels["low"]:
+            broken["low"] = True
+            ops.append({"op": "event", "kind": "%slBreak" % prefix})
+
     for ob in list(s["orderBlocks"]):
         top = ob["top"]
         bottom = ob["bottom"]
@@ -547,6 +621,7 @@ def step(ctx, state):
             invalidated = close > top
         if touched and not ob.get("mitigated"):
             ob["mitigated"] = True
+            ops.append({"op": "event", "kind": "obMitigated"})
             ops.append(
                 obj(
                     ob["id"],
