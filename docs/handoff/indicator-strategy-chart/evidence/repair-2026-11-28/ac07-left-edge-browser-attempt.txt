@@ -1,36 +1,42 @@
-# AC-07 浏览器端左边界翻页：本轮尝试与结论（未通过，2026-11-29）
+# AC-07 浏览器端左边界翻页：三轮实测与产品级发现（2026-11-29）
 
-## 目标
+## 结论先行
 
-在真实页面里把视口拖到最早处，让客户端走 `loadOlderCandles` → `POST /sessions/{id}/history`，
-断言历史页逐页补进来（页间严格更早、无重复、带对象、翻到起点）。
-
-## 做法（三次迭代）
-
-1. 先按 S13 的会话直接向右拖动 8 次 → **0 次 `/history` 请求**；
-2. 又在挂载 SMC 前回填 600 根更早的 bar（让 `page.hasMore=true`，快照断言已通过）后拖动 →
-   **仍是 0 次请求**；
-3. 改为「先滚轮缩小 10 次把整段历史压进视口，再向右拖动 12 次」→ **仍是 0 次请求**。
-
-## 结论（代码定位）
-
-`MarketAnalysisPage.loadOlderCandles` 的第一行守卫是：
+在真实页面里，**客户端从未请求过 `/history`**——不是拖不动，而是被页面自己的 K 线分页守卫挡掉了。
+这是产品接线问题，不只是测试问题：
 
 ```ts
+// MarketAnalysisPage.loadOlderCandles
 if (isTrend || loadingOlderRef.current || !hasMoreOlder) return;
+...
+const older = await fetchCandles({ ..., limit: PAGE_SIZE, to: oldest.openTime });
+if (older.items.length === 0) { setHasMoreOlder(false); return; }   // ← 这里直接 return
+...
+void studyHistoryRef.current?.(PAGE_SIZE);                          // ← 图表研究的历史只在这之后才补
 ```
 
-`hasMoreOlder` **不是**来自图表会话快照的 `page.hasMore`，而是页面自己拉 K 线时的分页标志
-（`setHasMoreOlder(older.items.length >= PAGE_SIZE)`，`PAGE_SIZE` 见页面常量）。所以即使会话
-`page.hasMore=true`，只要页面首屏那次 K 线拉取没有「拉满一页」，`hasMoreOlder` 就是 false，
-无论怎么拖都不会请求历史——这正是三次尝试都 0 请求的原因。
+`hasMoreOlder` 来自页面 K 线拉取：`setHasMoreOlder(items.length >= PAGE_SIZE)`，而页面拉 K 线的
+`limit` 是 `min(max(candles.length, PAGE_SIZE), 2000)`——**只要数据集不超过 2000 根，页面一次就
+把全部 K 线拿完**，`to=` 再往回要自然是 0 根 → `hasMoreOlder=false` → 直接 return，
+`studyHistoryRef` 永远不会被调用。
 
-## 下一步（下一轮要做）
+## 三轮实测
 
-- 在驱动里先确认页面 K 线首屏拉取的 `limit`（`PAGE_SIZE`）与该 instrument 的 bar 总数，
-  保证首屏确实拉满一页（bar 数 > PAGE_SIZE，或按 `PAGE_SIZE` 精确构造数据）；
-- 同时确认挂载前确实在「5 分钟」K 线而不是「分时」（`isTrend` 为 true 会直接 return）；
-- 满足后再拖动/缩小触发 `/history`，按原计划的断言（页间严格更早、无重复、带对象、到起点）验证。
+| 轮次 | 数据 | 结果 |
+| --- | --- | --- |
+| 1 | 原始 446 根，直接拖动 10 次 | `/history` **0 次**；`to=` 请求 0 次 |
+| 2 | 挂载前回填 600 根（共 1046 根），拖动 | `/history` 0 次；`to=` 4 次但都返回 0 根（页面已持有全部 1046 根） |
+| 3 | 挂载前回填 2200 根（共 2646 根 > 2000 上限），拖动 | `/history` **0 次**（整轮 43 个 chart-studies 请求里没有 history）；快照 `hasMore=true`、`historyStart=2025-12-31T19:00Z` |
 
-服务端侧的同一路径已由 `ChartStudiesSmcObjectsApiTest#historyPagesWalkBackToTheLeftEdgeWithObjects`
-覆盖（300 根 / limit 60 翻到最早一根），本文件只针对浏览器端触发条件。
+拖动本身是有效的：`estimateVisibleBars` 显示可见 bar 数在拖动后发生变化（5→20 / 1→4 / 2→5），
+说明视口确实移动了，缺的是「客户端愿意请求」的那一步。
+
+## 应有的修法（下一轮）
+
+`onNeedOlderData` 应该把两条历史独立开来：K 线侧没有更早数据（`!hasMoreOlder` 或 `to=` 返回空）
+时**仍然**调用 `studyHistoryRef.current?.(PAGE_SIZE)`，让图表研究的点/事件/对象继续按会话
+`page.beforeExclusive + hasMore` 翻页。修完再跑 S15，用「页间严格更早、无重复、带对象、到起点」
+四条断言收口 AC-07。
+
+服务端路径已由 `ChartStudiesSmcObjectsApiTest#historyPagesWalkBackToTheLeftEdgeWithObjects`
+（300 根 / limit 60 翻到最早一根）覆盖，与浏览器侧无关。

@@ -431,6 +431,7 @@ const net = {
   snapshots: [],            // parsed POST /api/v1/chart-studies/sessions 201 bodies (chronological)
   sessionsChrono: [],       // {ts, sessionId, interval, instrumentId} per captured session
   compiles: [],             // parsed POST /api/v1/chart-studies/compile 201 bodies
+  historyPages: [],         // parsed POST /api/v1/chart-studies/sessions/{id}/history bodies
   wsConnections: [],        // webSocketCreated events
   wsHandshakes: [],         // webSocketHandshakeResponseReceived events (101 = success)
   wsFrames: [],             // {dir, conn, payload, ts}
@@ -462,7 +463,8 @@ function pushHttp(method, url, status, ts, bodyText, requestPostData) {
           })),
         });
       }
-      if (method === 'POST' && path === '/api/v1/chart-studies/compile' && status === 201) net.compiles.push(parsed);
+      if (method === 'POST' && path === '/api/v1/chart-studies/compile' && status >= 200 && status < 300) net.compiles.push({ ...parsed, ts });
+      if (method === 'POST' && path.endsWith('/history')) net.historyPages.push(parsed);
     } catch { /* body not json */ }
   }
 }
@@ -2465,6 +2467,7 @@ async function runScenario() {
       await typeInto(conn, `document.querySelector('[data-testid="chart-study-import-textarea"]')`, SMC_SRC, 'SMC textarea');
       await waitFor('SMC compile submit enabled',
         () => conn.eval(`!document.querySelector('[data-testid="chart-study-import-submit"]')?.disabled`), 15000);
+      const tImport = Date.now();
       let smcResult = '';
       for (let attempt = 1; attempt <= 3 && !smcResult.includes('编译成功'); attempt++) {
         if (attempt > 1) await waitFor('SMC result cleared', () =>
@@ -2476,7 +2479,7 @@ async function runScenario() {
           180000, (v) => typeof v === 'string' && v.length > 0);
       }
       assertOk('SMC import succeeds', smcResult.includes('编译成功'), smcResult.slice(0, 200), '编译成功');
-      const smcArtifact = net.compiles[net.compiles.length - 1];
+      const smcArtifact = [...net.compiles].reverse().find((c) => c.ts >= tImport) ?? net.compiles[net.compiles.length - 1];
       const smcArtifactId = smcArtifact?.artifactId;
       assertOk('SMC compile has artifactId', !!smcArtifactId, smcArtifactId, 'string');
       assertOk('SMC compiled as strategy kind', smcArtifact?.studyKind === 'strategy', smcArtifact?.studyKind, 'strategy');
