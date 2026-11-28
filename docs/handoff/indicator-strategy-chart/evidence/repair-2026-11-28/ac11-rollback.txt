@@ -1,0 +1,32 @@
+# AC-11 回退演练（两种粒度，2026-11-29）
+
+## 粒度一：整功能 off（部署开关）
+
+`--tradepulse.chart-studies.mode=off` 重启后端后：
+
+| 指标 | 观测 |
+| --- | --- |
+| `GET /api/v1/chart-studies/sessions/{id}/snapshot` ×20 | 全部 **503** |
+| 错误码 | `FEATURE_DISABLED`、`retryable=false`（不可重试，客户端应直接降级而非重试） |
+| 时延 | p50 **10.8 ms**、p95 **20.3 ms**、max 20.3 ms |
+| 非图表入口 | `GET /api/v1/marketdata/candles?...` **200**、`GET /api/v1/custom-indicators` **200** |
+
+切回 `on`：健康检查 200 用时 **19.4 s**（重新部署的时间），同一入口恢复为
+`404 NOT_FOUND`（随机 sessionId，非 503），p50 8.7 ms——说明整功能回退是可逆的。
+
+## 粒度二：单产物撤权（单脚本回退）
+
+由 `ChartStudiesArtifactLifecycleApiTest`（5 项）覆盖：
+
+- `DELETE /api/v1/chart-studies/artifacts/{id}` → **204**；
+- 引用该产物的会话先被终止并收到 `chart.reset{"reason":"ARTIFACT_REVOKED","action":"snapshot"}`，
+  客户端重拉快照后该研究消失，其余研究与会话继续可用；
+- 撤销后用同一源码重新编译得到**新的** artifactId（旧 id 不复用），新会话引用旧 id → 404。
+
+## 结论
+
+- 两种回退都有明确、可观测的信号（503 `FEATURE_DISABLED` / `chart.reset ARTIFACT_REVOKED`），
+  时延都在 20 ms 以内（拦截器层直接返回，不进入计算）；
+- 回退**不影响** K 线与 v1 自定义指标，也不需要动数据库；
+- 恢复只需重新部署（本次 19.4 s 到健康检查 200）。
+- 仍未做：小时级（≥30 分钟）浸泡，以及「回退期间客户端补快照率」的统计（需要带客户端的长时间演练）。
