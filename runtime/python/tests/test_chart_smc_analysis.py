@@ -62,7 +62,9 @@ def test_fvg_detects_gap_and_retracts_when_filled() -> None:
     bars.append(_bar(70, 100.0, 100.6, 99.9, 100.5))
     bars.append(_bar(71, 100.5, 101.8, 100.4, 101.6))
     bars.append(_bar(72, 101.6, 102.4, 101.3, 102.2))
-    result = run_session(SMC_SOURCE, PARAMS, bars)
+    # Auto Threshold 会按 2×平均涨跌幅过滤弱缺口，这里关掉阈值专测缺口机制本身。
+    result = run_session(SMC_SOURCE, dict(PARAMS, fvgAutoThreshold=False), bars)
+
     fvgs = [obj for obj in result["objects"] if obj["type"] in ("fvgUp", "fvgDown")]
     assert fvgs, "three-bar imbalance must publish a FVG object"
     gap = fvgs[0]

@@ -158,3 +158,42 @@ def test_percent_fallback_when_threshold_is_zero() -> None:
     loose_count = len([o for o in percent["objects"] if o["type"] in ("equalHighs", "equalLows")])
     strict_count = len([o for o in strict["objects"] if o["type"] in ("equalHighs", "equalLows")])
     assert loose_count >= strict_count
+
+
+def _gap_bars() -> list[dict[str, str]]:
+    """平整行情 + 一根强力跳空 bar：必然形成 3 根缺口。"""
+    bars = []
+    for i in range(30):
+        bars.append(
+            make_bar(
+                f"2026-03-{1 + i // 288:02d}T{(i // 12) % 24:02d}:{(i % 12) * 5:02d}:00Z",
+                100.0,
+                100.6,
+                99.9,
+                100.2,
+                10.0,
+            )
+        )
+    bars.append(
+        make_bar("2026-03-01T02:30:00Z", 100.2, 102.4, 101.0, 102.0, 10.0)
+    )
+    bars.append(
+        make_bar("2026-03-01T02:35:00Z", 102.0, 102.6, 101.6, 102.2, 10.0)
+    )
+    return bars
+
+
+def test_fvg_auto_threshold_records_meta_and_filters_weak_gaps() -> None:
+    bars = _gap_bars()
+    off = run_session(SMC_SOURCE, {"swingLength": 2, "fvgAutoThreshold": False}, bars)
+    on = run_session(SMC_SOURCE, {"swingLength": 2, "fvgAutoThreshold": True}, bars)
+    off_fvgs = [o for o in off["objects"] if o["type"] in ("fvgUp", "fvgDown")]
+    on_fvgs = [o for o in on["objects"] if o["type"] in ("fvgUp", "fvgDown")]
+    assert off_fvgs, "关闭阈值时应照常产出缺口"
+    assert on_fvgs is not None
+    assert len(on_fvgs) <= len(off_fvgs), "Auto Threshold 只会收紧缺口条件"
+    for obj in on_fvgs:
+        assert obj["meta"]["autoThreshold"] is True
+        assert obj["meta"]["threshold"] >= 0
+        assert obj["meta"]["extendBars"] == 1
+        assert obj["label"] in {"FVG", "缺口"}

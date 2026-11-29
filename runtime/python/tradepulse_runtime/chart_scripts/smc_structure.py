@@ -806,10 +806,19 @@ def step(ctx, state):
         first_low = float(first["low"])
         third_high = float(third["high"])
         third_low = float(third["low"])
+        # TV 的 Auto Threshold：阈值 = 累计 |bar 涨跌幅| / bar 数 * 2，缺口所在 bar 的
+        # 涨跌幅必须超过阈值才算有效缺口（阈值 = 0 时等价于不过滤）。
+        bar_open = float(bar["open"])
+        bar_delta = (close - bar_open) / bar_open if bar_open else 0.0
+        s["deltaSum"] = s.get("deltaSum", 0.0) + abs(bar_delta)
+        s["deltaBars"] = s.get("deltaBars", 0) + 1
+        fvg_threshold = 0.0
+        if fvg_auto_threshold and s["deltaBars"] > 0:
+            fvg_threshold = s["deltaSum"] / s["deltaBars"] * 2.0
         gap = None
-        if third_low > first_high:
+        if third_low > first_high and bar_delta > fvg_threshold:
             gap = ("bullish", first_high, third_low)
-        elif third_high < first_low:
+        elif third_high < first_low and -bar_delta > fvg_threshold:
             gap = ("bearish", third_high, first_low)
         if gap is not None:
             fvg_id = "fvg:%s:%d" % (gap[0], epoch(open_time))
@@ -828,17 +837,22 @@ def step(ctx, state):
                     "fvgUp" if gap[0] == "bullish" else "fvgDown",
                     scope="swing",
                     direction=gap[0],
-                    label="缺口",
+                    label=label_for("FVG", "缺口"),
                     price={"top": gap[2], "bottom": gap[1]},
                     anchorTime=first["openTime"],
                     confirmTime=close_time,
                     firstVisibleTime=open_time,
                     status="active",
                     style={
-                        "color": "#00B883" if gap[0] == "bullish" else "#E84A54",
+                        "color": bull_color if gap[0] == "bullish" else bear_color,
                         "opacity": 0.1,
                     },
-                    meta={"bars": 3},
+                    meta={
+                        "bars": 3,
+                        "autoThreshold": fvg_auto_threshold,
+                        "threshold": round(fvg_threshold, 6),
+                        "extendBars": fvg_extend,
+                    },
                 )
             )
             ops.append({"op": "event", "kind": "fvgUp" if gap[0] == "bullish" else "fvgDown"})
