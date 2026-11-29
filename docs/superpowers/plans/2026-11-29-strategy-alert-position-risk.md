@@ -30,9 +30,9 @@
 
 | 任务 | 改动点 | 验收 | 回滚 |
 | --- | --- | --- | --- |
-| 1.1 领域与公式 | 新增 `com.tradepulse.position.domain`：`SizingInput`、`SizingResult`、`PositionSizer` | 表驱动单测覆盖 §5.1 全部公式；`BigDecimal` 精度到 8 位 | 删除包 |
+| 1.1 领域与公式 | 新增 `com.tradepulse.position.domain`：`SizingInput`、`SizingResult`、`PositionSizer`；周期档风险 r 取 SCALP 1.0% / INTRADAY 2.0% / SWING 3.0% / POSITION 4.0% 与等级上限取严 | 表驱动单测覆盖 §5.1 全部公式；`BigDecimal` 精度到 8 位 | 删除包 |
 | 1.2 区域止损 | `ZoneStopResolver`：`stop = edge ∓ buffer`，`buffer = max(0.25×ATR, 10%×height, 2×tick)` | 手工算例 6 组一致：LONG/SHORT × 窄/常规/宽区域 | 删除类 |
-| 1.3 校验规则 | `PositionChecks`：`RISK_TIER_MATCH`、`RR_MIN`、`LIQ_BUFFER`、`MIN_NOTIONAL`、`MIN_QTY`、`CASH_SUFFICIENT`、`ENTRY_OUTSIDE_ZONE` | 每条规则至少 1 正 1 反例；`LIQ_BUFFER` 硬拦截（`allowed=false`） | 删除类 |
+| 1.3 校验规则 | `PositionChecks`：`RISK_TIER_MATCH`、`RR_MIN`、`LIQ_BUFFER`、`MIN_NOTIONAL`、`MIN_QTY`、`CASH_SUFFICIENT`、`CONCENTRATION`、`CORRELATION`、`STOP_DISTANCE_DEVIATION`、`ENTRY_OUTSIDE_ZONE`、`MARGIN_CAP` | 每条规则至少 1 正 1 反例；`LIQ_BUFFER` 硬拦截（`allowed=false`）；`STOP_DISTANCE_DEVIATION` 只警告并要求二次确认 | 删除类 |
 | 1.4 收敛 | 取整后超 `u_cap` 时按 `q = E × u_cap × L / p0` 二次收敛，标记 `converged`/`convergeReason` | 窄区域用例（1.2% 止损、2x、10,000 U）收敛到 5 ETH；宽区域（12%）拒绝 | 删除逻辑 |
 | 1.5 API | `POST /position-plans/calculate`、`POST /position-plans`、`GET/DELETE` | 见 API 文档 §1；`publicId` 对外，禁止 `userId` 入参 | 删 Controller |
 | 1.6 前端 | `apps/web/src/features/position/`：表单 + 结果面板 + 逐条 checks + 建议值 | 手算 8 组用例逐项对齐；危险止损红框提示 | 删目录 |
@@ -44,7 +44,7 @@
 
 | 任务 | 改动点 | 验收 |
 | --- | --- | --- |
-| 2.1 上限核算 | `PositionCapacity`：`u_cap = min(u_tier, 1/(L×D_safe)) × 0.8`，`X_cap = L×u_cap`，`X_abs = 2.0` | 四档杠杆表与设计一致；`X_abs` 不可越过 |
+| 2.1 上限核算 | `PositionCapacity`：`u_cap = min(u_tier, 1/(L×D_safe)) × 0.8`，`X_cap = L×u_cap`，`X_abs = 2.0`（**名义合计 ≤ 2 × 权益，即 2 倍满仓**） | 四档杠杆表与设计一致；`X_abs` 不可越过 |
 | 2.2 三层额度 | `position_allocations` + `AllocationService`；底仓 60/卫星 30/储备 10；硬约束 底仓≥50、卫星≤40 | 卫星不得占用底仓额度；比例非法时 400 |
 | 2.3 锁仓 | 下单前统一校验 `used_u + 新单 > u_cap` 与 `Σ名义 + 新单 > 2E` | 到顶拒绝并提示差额；`POSITION_CAP_REACHED`、`ABSOLUTE_CAP_EXCEEDED` 各 1 例 |
 | 2.4 加仓 | 浮盈 ≥1R、结构再确认、最多 2 次、量减半、止损上移保本 | 加仓后合计仍 ≤ 硬顶；越界时按可用额度缩减 |
@@ -61,7 +61,7 @@
 | 3.3 预检 | `POST /risk/precheck` 签发 `orderToken`（5 分钟、一次有效） | 无 token 直接下单被拒；token 重放被拒 |
 | 3.4 熔断 | `POST /risk/kill-switch`；触发后禁开新仓、只许减仓 | 熔断期间开仓 422；恢复需显式 RESET |
 | 3.5 冷静期 | 连亏 N 笔自动冷静 4h | 冷静期内开仓拒绝并附原因 |
-| 3.6 流动性/时段闸门 | `GET /risk/gates`；时段外、成交额/价差/深度/波动异常 | 数据缺失按最严（拒绝开仓）；命中发 `LIQUIDITY_GATE_TRIGGERED` |
+| 3.6 流动性/时段闸门 | `GET /risk/gates`；5×23 时段外与维护窗口禁开仓、成交额/价差/深度、1 分钟 >3σ 冷却 15 分钟、开收盘前后 15 分钟敞口降至 25%、收盘前 5 分钟强平高杠杆 | 数据缺失按最严（拒绝开仓）；命中发 `LIQUIDITY_GATE_TRIGGERED`；冷却期内开仓被拒并给出剩余时间 |
 | 3.7 快照 | `risk_snapshots` 落订单/持仓维度 | 复盘可还原当时权益、敞口、等级、区域 |
 
 **退出条件**：超限订单被拒且给出可执行建议；熔断后只能减仓；PAPER 与 LIVE 走同一预检。
@@ -71,9 +71,10 @@
 | 任务 | 改动点 | 验收 |
 | --- | --- | --- |
 | 4.1 阶段状态机 | `INCUBATING/PROBATION/PRODUCTION`，按 账户×策略 维度 | 状态迁移有审计 |
-| 4.2 晋升判定 | 样本量（30/60/120 笔或 4 周）+ EV 置信下界 > 0 + 回撤在限 + 拒绝率 <5% + 滑点占比 <30% | 构造三类样本：达标晋升、不达标保持、数据不足保持 |
+| 4.2 晋升判定 | 样本量（30/60/120 笔，L1 另需满 4 周）+ EV 在 95% 置信下 > 0（`n ≈ (1.96σ/EV)²`）+ 回撤在限 + 拒绝率 <5% + 滑点占比 <30% | 构造三类样本：达标晋升、不达标保持、数据不足保持 |
 | 4.3 降级判定 | 连亏 3/4/5 笔、日亏超限、回撤超限 → 降档；连续两次降级回 `MANUAL` | 降级自动生效并告警 |
 | 4.4 额度映射 | L1 100 U/3 笔、L2 500/10、L3 2,000/20（按权益等比缩放） | 额度与阶梯表一致；超限降级为人工 |
+| 4.5 卫星层纪律 | 卫星连亏 N 笔暂停 4 小时；100 笔后 EV<0 则停用卫星层 | 暂停期间卫星单被拒、底仓不受影响；停用有审计 |
 
 ## 5. M3 提醒 MVP（前置：M1；可与 M2 并行）
 
@@ -81,7 +82,7 @@
 | --- | --- | --- |
 | 5.1 事件模型 | `alert_events` + `AlertEventService`：`event_key` 去重、级别、载荷 | 同键 1 分钟内重复只落 1 条 |
 | 5.2 事件源 | 订阅 `pg_notify`（`signal_created`/`order_created`）；风控与权限事件由服务直接写入 | 三类事件（信号/成交/熔断）都可产生 |
-| 5.3 渠道适配 | `AlertChannelPort` + `FeishuWebhookAdapter`（文字/卡片） | 群内可见；`429`/`5xx` 退避重试，5 次后死信 |
+| 5.3 渠道适配 | `AlertChannelPort` + `FeishuWebhookAdapter`（文字/卡片）；接入约 30–60 分钟（不含审批） | 群内可见；`429`/`5xx` 退避重试，5 次后死信 |
 | 5.4 限流 | 令牌桶 5/s、100/min 双桶 | 连发 20 条不丢、不重复 |
 | 5.5 站内信 | `GET /alert-events`、已读标记、未读角标 | 外部渠道全挂时站内仍可查 |
 | 5.6 规则 | `alert_rules` 静默/聚合窗口 | 静默期内不重复推送；聚合后条数下降 |

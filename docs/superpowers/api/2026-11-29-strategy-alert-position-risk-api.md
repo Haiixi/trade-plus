@@ -21,6 +21,17 @@
 
 ## 1. 仓位计划
 
+### 1.0 止损模式与风险口径
+
+| `stopMode` | 止损来源 | 风险计量 | 关键约束 |
+| --- | --- | --- | --- |
+| `PRICE` | 请求显式 `stop` | 止损距离 × 数量 | 常规校验 |
+| `ZONE` | 区域推导（`zone.bottom/top ∓ buffer`） | 止损距离 × 数量 | 入场容差 30% 区域高度 |
+| `WITH_STOP` | 接针单 + 随单止损 | 止损距离 × 数量 ≤ **1%** 权益 | 名义 ≤ 卫星额度 / 2 |
+| `NO_STOP` | 接针单不挂止损 | **保证金** ≤ **2%** 权益 | 杠杆 ≤ 2x、watchdog 80%、`expiresAt=+48h` |
+
+风险预算 `r` 按周期档取 `SCALP 1.0% / INTRADAY 2.0% / SWING 3.0% / POSITION 4.0%`，再与风险等级上限取更严。
+
 ### 1.1 计算（不落库）
 
 `POST /api/v1/position-plans/calculate`
@@ -32,6 +43,8 @@
   "leverage": 2,
   "side": "LONG",
   "stopMode": "ZONE",
+  "stopTriggerMode": "FULL_CLOSE",
+  "slippageBufferPct": "0.003",
   "zonePublicId": "8f21c0de-...",
   "entry": "1895.0",
   "target": "1960.0",
@@ -42,7 +55,7 @@
 }
 ```
 
-`stopMode=PRICE` 时用 `stop` 字段；`stopMode=ZONE` 时用 `zonePublicId`（服务端推导止损与 buffer）。`riskLevel` 可省略，由服务端按 §5 计算后回填。
+`stopMode=PRICE` 时用 `stop` 字段；`stopMode=ZONE` 时用 `zonePublicId`（服务端推导止损与 buffer）；接针单用 `stopMode=NO_STOP`（按保证金限额，服务端强制 `leverage ≤ 2`、`watchdog=80%`、`expiresAt=+48h`）。`stopTriggerMode` 取 `FULL_CLOSE|HALF_CLOSE|TRAIL_TO_BREAKEVEN`；`slippageBufferPct` 为限价止损的滑点缓冲（0.002–0.005）。`riskLevel` 可省略，由服务端按 §5 计算后回填。
 
 响应：
 
@@ -96,7 +109,7 @@
  "protectionStatus": "ATTACHED", "warnings": []}
 ```
 
-`protectionStatus`：`ATTACHED`（止损/止盈已确认）/`PENDING_ATTACH`（成交后补挂中）/`FAILED`（已按兜底平仓，附 `fallback` 说明）。
+`protectionStatus`：`ATTACHED`（止损/止盈已确认）/`PENDING_ATTACH`（成交后补挂中）/`FAILED`（已按兜底处理）。`fallback` 取值 `FULL_CLOSE`（默认，立即市价平仓）/`ALERT_ONLY`（仅 CRITICAL 告警），并附 `fallbackReason`。
 
 ## 2. 分仓与最大安全仓位
 
@@ -226,7 +239,7 @@
 
 ```json
 {"rules": [
-  {"eventType": "SIGNAL_CREATED",   "level": "INFO",  "channelPublicIds": ["..."], "silenceSeconds": 300, "aggregateSeconds": 60},
+  {"eventType": "SIGNAL_CREATED",   "level": "INFO",  "channelPublicIds": ["..."], "silenceSeconds": 300, "aggregateSeconds": 600},
   {"eventType": "RISK_LIMIT_BREACH","level": "CRITICAL","channelPublicIds": ["..."], "silenceSeconds": 0,   "aggregateSeconds": 0}
 ]}
 ```
@@ -240,7 +253,7 @@
 | `POST` | `/alert-events/read-all` | 全部已读 |
 | `GET` | `/alert-events/{publicId}` | 详情（含送达明细与图表快照 URL） |
 
-事件类型首批：`SIGNAL_CREATED`、`ORDER_SUBMITTED`、`ORDER_FILLED`、`ORDER_REJECTED`、`SL_TP_TRIGGERED`、`RISK_LEVEL_CHANGED`、`RISK_LIMIT_BREACH`、`DRAWDOWN_ALERT`、`POSITION_CAP_REACHED`、`PERMISSION_CHANGED`、`DIRECTION_VETOED`、`REVERSAL_WATCH`、`DAILY_REPORT`。
+事件类型首批：`SIGNAL_CREATED`、`ORDER_SUBMITTED`、`ORDER_FILLED`、`ORDER_REJECTED`、`SL_TP_TRIGGERED`、`RISK_LEVEL_CHANGED`、`RISK_LIMIT_BREACH`、`DRAWDOWN_ALERT`、`POSITION_CAP_REACHED`、`PERMISSION_CHANGED`、`DIRECTION_VETOED`、`REVERSAL_WATCH`、`LIQUIDITY_GATE_TRIGGERED`、`DAILY_REPORT`。
 
 ## 7. 执行模式
 
@@ -271,6 +284,13 @@
 | `ZONE_STATE_INVALID` | 409 | 区域状态迁移非法 |
 | `ZONE_NOT_EDITABLE` | 403 | 指标来源或非本人区域不可改 |
 | `ENTRY_OUTSIDE_ZONE` | 200（警告） | 入场价偏离区域，`verdict.warnings` 返回 |
+| `STOP_DISTANCE_DEVIATION` | 200（警告） | 止损距离偏离周期档基准，需二次确认 |
+| `CONCENTRATION` | 200（警告） | 单标的/单策略敞口接近上限 |
+| `CORRELATION` | 200（警告） | 与现有持仓相关性过高 |
+| `MARGIN_CAP` | 200（已收敛） | 保证金超 `u_cap`，已收敛并回填 `converged=true` |
+| `CASH_SUFFICIENT` | 422 | 保证金 > 可用余额 |
+| `MIN_NOTIONAL` / `MIN_QTY` | 422 | 低于交易所最小名义/数量 |
+| `LIMIT_LIVE_NOT_ENABLED` | 400 | LIVE 限价单未开放（M6 解除） |
 | `PLAN_NOT_APPROVED` | 409 | 未审批即执行 |
 | `ORDER_TOKEN_INVALID` | 400 | 预检令牌失效/已用/过期 |
 | `RISK_LIMIT_BREACH` | 422 | 预检不通过 |
