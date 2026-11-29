@@ -1,0 +1,96 @@
+{
+  "generatedAt": "2026-11-28T22:05:28.034Z",
+  "api": "http://127.0.0.1:8080",
+  "instrument": "BINANCE:SPOT:LDMX0YLAW03S9",
+  "interval": "5m",
+  "bars": 2000,
+  "sessions": 10,
+  "node": "v24.21.0",
+  "steps": {
+    "seed": {
+      "bars": 2000,
+      "importMs": 5293
+    },
+    "firstScreen": {
+      "coldMs": 813,
+      "warm": {
+        "n": 9,
+        "p50": 100.4,
+        "p95": 110.3,
+        "max": 110.3
+      },
+      "sessionsCreated": 10
+    },
+    "closeToPush": {
+      "note": "from import request start to chart.patch arrival (ingest + notify + compute + broadcast)",
+      "fullWindow": {
+        "path": "published window is full (limit == bars), every new bar slides it",
+        "stats": {
+          "n": 3,
+          "p50": 638.8,
+          "p95": 717.3,
+          "max": 717.3
+        },
+        "samples": [
+          477,
+          717,
+          639
+        ],
+        "importMs": [
+          9,
+          14,
+          13
+        ]
+      },
+      "headroom": {
+        "path": "second session, same limit (2000 cap), measured for cross-check",
+        "stats": {
+          "n": 5,
+          "p50": 567.7,
+          "p95": 677.2,
+          "max": 677.2
+        },
+        "samples": [
+          589,
+          677,
+          555,
+          564,
+          568
+        ],
+        "importMs": [
+          10,
+          13,
+          11,
+          12,
+          10
+        ]
+      }
+    },
+    "soak": {
+      "rounds": 2000,
+      "delivered": 1506,
+      "errors": 470,
+      "reconnects": 0,
+      "firstError": "import status 401: {\"code\":\"UNAUTHORIZED\",\"message\":\"Access token expired\"}",
+      "all": {
+        "n": 1506,
+        "p50": 572.6,
+        "p95": 674.9,
+        "max": 1450.1
+      },
+      "firstHalf": {
+        "n": 753,
+        "p50": 572.7,
+        "p95": 697.2,
+        "max": 1450.1
+      },
+      "secondHalf": {
+        "n": 753,
+        "p50": 572.4,
+        "p95": 653.5,
+        "max": 716.2
+      },
+      "partialAtRound": 1975
+    }
+  }
+}
