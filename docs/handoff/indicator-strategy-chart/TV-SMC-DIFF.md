@@ -151,3 +151,62 @@
    这样才能把它 12 个参数与我们 10 个参数一一对上，而不是继续拿 LuxAlgo 的默认值猜。
 2. 确认对齐目标：是「与屏幕上的 `Smart Money Structure` 一致」，还是「与仓库里的 LuxAlgo SMC 一致」？
    两者默认视图差别很大（例如 LuxAlgo 默认不画 FVG/日周月高低，而屏幕上的脚本默认画 PDH/PWH/PDL/PWL）。
+---
+
+# 附二：确认目标为 LuxAlgo — Smart Money Concepts 后的「设置缺口」清单
+
+用户确认：要对照的是图例里的 **LuxAlgo — Smart Money Concepts / Smart Money Structure**，并且强调它
+**「有很多设置」**。下面把参考稿 `docs/references/indicator/SMC.txt` 的 **42 个输入**全部列出来，
+对照我们目前能调的 **10 个参数**。
+
+## A. 我们目前有的（10 个，全是数值）
+
+| 我们的参数 | 默认 | 对应 TV 的哪个 |
+| --- | --- | --- |
+| `swingLength` | 5 | `swingsLengthInput`（TV 默认 **50**） |
+| `internalLength` | 2 | TV 没有单独暴露（内部结构用固定长度） |
+| `maxOrderBlocks` | 6 | `internalOrderBlocksSizeInput`（5）/ `swingOrderBlocksSizeInput`（5） |
+| `equalTolerancePct` | 0.05 | `equalHighsLowsThresholdInput`（0.1，**0–1 归一化**） |
+| `maxFvgs` | 8 | TV 没有（靠 `Extend FVG` 与开关控制） |
+| `sessionOffsetHours` | 0 | TV 没有（按交易所时区） |
+| `lookaheadPreview` | 1 | TV **没有**这个层 |
+| `maxSwingPoints` / `maxStructureLines` / `maxEqualZones` | 10 / 20 / 10 | TV 没有（用 Mode=Historical 全留） |
+
+## B. TV 有、我们没有的 32 项设置
+
+| 分组 | TV 设置（默认值） | 类型 |
+| --- | --- | --- |
+| 全局 | `Mode` = Historical / Present；`Style` = Colored / Monochrome；`Color Candles` = false | enum ×2 + bool |
+| 内部结构 | `Show Internal Structure` = true；`Bullish Structure` = ALL / BOS / CHoCH；`Bearish Structure` = …；内部多空颜色（GREEN / RED）；`Confluence Filter` = false；`Internal Label Size` = TINY | bool + enum + color |
+| 摆动结构 | `Show Swing Structure` = true；`Bullish/Bearish Structure` = ALL/BOS/CHoCH；摆动多空颜色；`Swing Label Size` = SMALL；`Show Swings Points` = false；`swingsLength` = 50 | bool + enum + color + int |
+| 强/弱 | `Show Strong/Weak High/Low` = **true** | bool（**功能未实现**） |
+| 订单块 | `Internal Order Blocks` = true；数量 5；`Swing Order Blocks` = **false**；数量 5；`Order Block Filter` = Atr；`Order Block Mitigation` = High/Low（可切 Close） | bool ×2 + int ×2 + enum ×2（**过滤与缓解方式未实现**） |
+| 等高等低 | `Equal High/Low` = true；`Bars Confirmation` = 3；`Threshold` = 0.1；`Label Size` = TINY | bool + int + float + enum（**确认根数未实现**） |
+| FVG | `Fair Value Gaps` = **false**；`Auto Threshold` = true；`Extend FVG` = 1 | bool ×2 + int（**阈值与延伸未实现**） |
+| 日/周/月高低 | 三个开关默认 **false**；线型 SOLID/DASHED/DOTTED；颜色 BLUE | bool ×3 + enum ×3 + color ×3（**线型/颜色不可配**） |
+| 区域 | `Premium/Discount Zones` = **false** | bool |
+
+## C. 结构性结论：不是"少几个参数"，而是参数类型不够
+
+我们的参数模式只支持 `int` / `float`（`META.params` → 宿主 `ParamSpec` 只有 min/max），
+所以 **bool / enum / color / string 类设置现在根本无法表达**，TV 那 32 项里有 24 项属于这三类。
+要"有很多设置"，需要先扩参数模型：
+
+1. `META.params` 增加 `type: bool | enum | color`（enum 带 `options`，color 带默认 `#RRGGBB`）；
+2. Python 侧 `chart_compute` 的参数归一化按类型校验（bool 只接 0/1/true/false，enum 只接声明项）；
+3. Java 侧 `ParamSpec` 增加 `kind` 与 `options`，会话请求透传、快照回显；
+4. Web 侧参数面板按类型渲染 checkbox / select / color picker，并进 URL/本地持久化；
+5. 脚本侧按开关短路绘制（`show_*` 为 false 时根本不产出对象/事件）。
+
+## D. 建议的实施顺序
+
+1. **先扩参数模型**（上面 5 步，纯加法、不动现有 10 个数值参数）；
+2. 再把 TV 的 6 个「开关型」默认值搬过来：`Color Candles=false`、`Show Swings Points=false`、
+   `Fair Value Gaps=false`、日/周/月高低 `false`、`Premium/Discount=false`、`Internal OB=true`；
+3. 然后补 3 个影响观感的 enum：内部虚线/摆动实线（线型）、`Style`（Colored/Monochrome）、
+   水平线颜色/线型；
+4. 最后补功能：强/弱高低、OB Atr 过滤与 High/Low 缓解、FVG Auto Threshold/Extend、
+   EQ Bars Confirmation + 归一化阈值、结构方向过滤、Confluence。
+
+> 还需要用户配合一次：把 **LuxAlgo SMC 的设置面板**打开并留在屏幕上（各分组勾选状态 + 具体取值），
+> 我截图后就能把「他图上实际用的值」和我们 10 个参数的映射定死；参考稿的默认值不等于他图上的值。
