@@ -1,0 +1,52 @@
+gap probe (controlled + real strategy), product UI, real Chrome
+
+== controlled probe: instrument C, 20 bars, indicator compiled via POST /chart-studies/compile (kind=indicator) ==
+artifactId=118787e8-e54c-4957-b00d-52a45a148f64
+mapping: {"b0":-6.09,"s":55.549,"corr":0.992,"validated":true,"firstVisibleBar":1,"lastVisibleBar":19} spacing≈55.55px
+total opaque ink: probe(#FF00FF)=106px dots(#00FFFF)=66px
+
+per-bar expected/observed (slot = candle run center ± floor(spacing/2)):
+probe  want pattern: bars 13,14,18,19 >0; bars 0..12,15,16,17 =0   ([10,10,null,null,null,10,10] on bars 13..19)
+dots   want pattern: bars 13,15,17 >0; others =0                   ([10,null,10,null,10] on bars 13..17)
+bar  1 cx=  49 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  2 cx= 105 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  3 cx= 161 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  4 cx= 216 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  5 cx= 272 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  6 cx= 327 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  7 cx= 383 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  8 cx= 438 probe want==0 got=0 | dots want==0 got=0 | OK
+bar  9 cx= 494 probe want==0 got=0 | dots want==0 got=0 | OK
+bar 10 cx= 549 probe want==0 got=0 | dots want==0 got=0 | OK
+bar 11 cx= 605 probe want==0 got=0 | dots want==0 got=0 | OK
+bar 12 cx= 660 probe want==0 got=0 | dots want==0 got=0 | OK
+bar 13 cx= 716 probe want=>0 got=18 | dots want=>0 got=22 | OK
+bar 14 cx= 772 probe want=>0 got=32 | dots want==0 got=0 | OK
+bar 15 cx= 827 probe want==0 got=0 | dots want=>0 got=22 | OK
+bar 16 cx= 883 probe want==0 got=0 | dots want==0 got=0 | OK
+bar 17 cx= 938 probe want==0 got=0 | dots want=>0 got=22 | OK
+bar 18 cx= 994 probe want=>0 got=32 | dots want==0 got=0 | OK
+bar 19 cx=1049 probe want=>0 got=23 | dots want==0 got=0 | OK
+
+inter-slot gap region (strictly between bar 14 and bar 18 slots, x 799..967): probe px=0 (expect 0; pre-fix bug drew a bridging line here)
+
+== 量程载体跟随图层显隐 ==
+蜡烛着色垂直跨度 / 画布高度（量程被 10.0 拉伸时小，收回蜡烛自身量程时大）：
+
+== real strategy (instrument A, session bars 0..419, left-clamped full view) ==
+NOTE: the backend publishes strategy points only for compute indices >= warmup (120);
+bars 1..8 (bear null between the bar-0 0.0 point and bar 9) are never published, so the
+bar-0/9 gap is verified via the controlled probe above; below are the live session gaps.
+
+null gaps between published segments (up to 2 widest per series): expect 0 px inside, ink on both flanks
+{"series":"bull","gapBars":[366,393],"inner":{"from":882,"to":972},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bull","gapBars":[316,340],"inner":{"from":705,"to":785},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bull","gapBars":[218,240],"inner":{"from":358,"to":431},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bull","gapBars":[265,287],"inner":{"from":525,"to":597},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bull","gapBars":[169,190],"inner":{"from":185,"to":254},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[288,315],"inner":{"from":606,"to":697},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[191,217],"inner":{"from":263,"to":350},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[341,365],"inner":{"from":793,"to":873},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[145,168],"inner":{"from":100,"to":176},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[241,264],"inner":{"from":440,"to":516},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[394,417],"inner":{"from":981,"to":1057},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}

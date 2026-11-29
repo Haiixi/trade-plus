@@ -2,6 +2,7 @@ import {
   CandlestickSeries,
   ColorType,
   createChart,
+  CrosshairMode,
   createSeriesMarkers,
   HistogramSeries,
   LineSeries,
@@ -433,7 +434,7 @@ function makeObjectPrimitive(
             if (showLabels && obj.label) {
               ctx.setLineDash([]);
               ctx.fillStyle = withAlpha(obj.color, 0.95);
-              ctx.font = '9px sans-serif';
+              ctx.font = labelFontPx(obj.labelSize) + 'px sans-serif';
               ctx.textBaseline = 'bottom';
               ctx.fillText(obj.label, x1 + 3, Math.max(9, y - 1));
             }
@@ -453,7 +454,7 @@ function makeObjectPrimitive(
             if (showLabels && obj.label) {
               ctx.setLineDash([]);
               ctx.fillStyle = withAlpha(obj.color, 0.95);
-              ctx.font = '9px sans-serif';
+              ctx.font = labelFontPx(obj.labelSize) + 'px sans-serif';
               ctx.textBaseline = 'bottom';
               ctx.fillText(obj.label, x1 + 3, Math.max(9, y - 1));
             }
@@ -600,6 +601,13 @@ function formatTickMark(time: Time, tickMarkType: TickMarkType): string {
   }
 }
 
+/** 对象标签字号：tiny / small / normal → 像素（与 TV 的 tiny/small/normal 对齐）。 */
+function labelFontPx(size: 'tiny' | 'small' | 'normal' | undefined): number {
+  if (size === 'tiny') return 8;
+  if (size === 'normal') return 11;
+  return 9;
+}
+
 function formatCrosshairTime(time: Time): string {
   const sec = typeof time === 'number' ? time : null;
   if (sec == null) return '';
@@ -666,8 +674,8 @@ function alignHist(
     const v = num(p.values[key]);
     if (v != null) byTime.set(toTs(p.openTime), v);
   }
-  const up = colors?.up ?? '#4d8f5a';
-  const down = colors?.down ?? '#b84c4c';
+  const up = colors?.up ?? P.up;
+  const down = colors?.down ?? P.down;
   return times.map((time) => {
     const value = byTime.get(time);
     if (value == null) return { time };
@@ -795,22 +803,43 @@ export function CandleChart({
         timeFormatter: formatCrosshairTime,
       },
       crosshair: {
+        mode: CrosshairMode.Normal,
         vertLine: {
           color: P.crosshair,
           style: LineStyle.Dashed,
           width: 1,
+          labelVisible: true,
         },
-        horzLine: { visible: false },
+        // Horizontal guide + price label: hovering shows the price under the cursor.
+        horzLine: {
+          visible: true,
+          color: P.crosshair,
+          style: LineStyle.Dashed,
+          width: 1,
+          labelVisible: true,
+        },
       },
       timeScale: {
         borderColor: P.border,
         rightOffset: 4,
+        // Free panning: the user may drag past the first or the last bar (blank space).
         fixLeftEdge: true,
         fixRightEdge: true,
         minBarSpacing: 2,
         tickMarkFormatter: formatTickMark,
       },
-      handleScroll: { vertTouchDrag: false },
+      handleScroll: {
+        mouseWheel: true,
+        pressedMouseMove: true,
+        horzTouchDrag: true,
+        vertTouchDrag: false,
+      },
+      handleScale: {
+        mouseWheel: true,
+        pinch: true,
+        axisPressedMouseMove: true,
+        axisDoubleClickReset: true,
+      },
     } as const;
 
     const main = createChart(mainRef.current, {
@@ -1220,7 +1249,7 @@ export function CandleChart({
           series: [
             sub.addSeries(LineSeries, { color: '#b46a46', lineWidth: 1 }),
             sub.addSeries(LineSeries, { color: '#c88735', lineWidth: 1 }),
-            sub.addSeries(HistogramSeries, { color: '#4d8f5a' }),
+            sub.addSeries(HistogramSeries, { color: P.up }),
           ],
         };
       } else if (nextKind === 'KDJ') {
@@ -1912,7 +1941,18 @@ export function CandleChart({
             ))}
           </div>
         ) : null}
-        <div ref={mainRef} style={{ width: '100%', height: 360 }} data-testid="chart-main" />
+        <div
+          ref={mainRef}
+          style={{ width: '100%', height: 360 }}
+          data-testid="chart-main"
+          onDoubleClick={() => {
+            // Double-click resets pan/zoom and jumps back to the latest bar.
+            for (const chart of [mainChart.current, subChart.current]) {
+              if (!chart) continue;
+              chart.timeScale().fitContent();
+            }
+          }}
+        />
       </section>
       <section
         className="chart-shell subchart"
@@ -1928,3 +1968,4 @@ export function CandleChart({
     </div>
   );
 }
+

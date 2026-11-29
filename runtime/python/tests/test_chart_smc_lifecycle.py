@@ -257,7 +257,9 @@ def test_caps_evict_the_oldest_objects() -> None:
         assert len(ids) > 2, "参考跑每个 (scope, side) 要有超过上限的摆动点"
 
     result = run_session(SMC_SOURCE, dict(PARAMS, maxSwingPoints=2, maxStructureLines=3), bars)
-    objects = result["objects"]
+    # Strong/Weak 的 trailing 层是「每根 bar 原地更新」的常驻对象（id 固定），
+    # 不参与摆动点/结构线的数量淘汰，单独排除后再校验上限语义。
+    objects = [o for o in result["objects"] if not (o.get("meta") or {}).get("trailing")]
     for (obj_type, scope), ids in ref_swing.items():
         surviving = sorted(o["id"] for o in objects if o["type"] == obj_type and o.get("scope") == scope)
         # 只保留最近 2 个（与参考跑的创建顺序末尾一致），数量不超限
@@ -289,8 +291,8 @@ def test_meta_declares_the_lifecycle_params() -> None:
     assert params["maxStructureLines"]["min"] == 0 and params["maxStructureLines"]["max"] == 200
     assert params["maxEqualZones"]["default"] == 10
     assert params["maxEqualZones"]["min"] == 0 and params["maxEqualZones"]["max"] == 50
-    # 参数正好 10 个（宿主 MAX_PARAMS 上限）
-    assert len(params) == 10
+    # 参数数量：原 10 个生命周期参数 + LuxAlgo 对齐新增的开关/枚举/颜色，上限见 MAX_PARAMS
+    assert 10 < len(params) <= 96
 
 
 def test_equal_zones_cap_evicts_the_oldest() -> None:

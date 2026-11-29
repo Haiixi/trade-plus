@@ -2,6 +2,8 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
+import { ChartParamControl } from '../components/ChartParamControl';
+import { paramDisplayName } from '../paramDisplay';
 import { addGroupItem, fetchGroupItems, getDefaultGroup, removeGroupItem } from '../../watchlists/api';
 import {
   fetchCandles,
@@ -17,6 +19,7 @@ import {
   compileChartStudy,
   fetchChartArtifacts,
   type ChartArtifact,
+  type ChartParamValue,
   type ChartCandleRow,
   type ChartCompileError,
   type ChartCompileSuccess,
@@ -114,32 +117,74 @@ function isCandleInterval(period: ChartPeriod): period is CandleInterval {
 function validateChartParams(
   artifact: ChartArtifact,
   raw: Record<string, string>,
-): { ok: true; values: Record<string, number> } | { ok: false; message: string } {
-  const values: Record<string, number> = {};
+): { ok: true; values: Record<string, ChartParamValue> } | { ok: false; message: string } {
+  const values: Record<string, ChartParamValue> = {};
   for (const spec of artifact.params) {
     const v = raw[spec.key];
+    // Switch / enum / color arrive as strings from the panel and are validated by kind.
+    if (spec.type === 'bool') {
+      if (v === undefined || v === '') {
+        values[spec.key] = spec.default === true;
+      } else {
+        values[spec.key] = v === 'true' || v === '1';
+      }
+      continue;
+    }
+    if (spec.type === 'enum') {
+      const options = spec.options ?? [];
+      if (v === undefined || v === '') {
+        values[spec.key] = String(spec.default);
+      } else if (!options.includes(v)) {
+        return { ok: false, message: `${artifact.name}: ${spec.key}=${v} is not one of ${options.join('/')}` };
+      } else {
+        values[spec.key] = v;
+      }
+      continue;
+    }
+    if (spec.type === 'timeframe') {
+      const fallback = typeof spec.default === 'string' ? spec.default : '';
+      if (v === undefined || v === '') {
+        values[spec.key] = fallback;
+      } else if (!/^(?:\d{1,4}[mhHdDwW]|[1-9]\d{0,3}|[DWM])$/.test(v)) {
+        return { ok: false, message: `${artifact.name}: ${spec.key}=${v} must be a timeframe like 15m or 1D` };
+      } else {
+        values[spec.key] = v;
+      }
+      continue;
+    }
+    if (spec.type === 'color') {
+      const fallback = typeof spec.default === 'string' ? spec.default : '#7a6ff0';
+      if (v === undefined || v === '') {
+        values[spec.key] = fallback;
+      } else if (!/^#[0-9A-Fa-f]{6}$/.test(v)) {
+        return { ok: false, message: `${artifact.name}: ${spec.key}=${v} must be #RRGGBB` };
+      } else {
+        values[spec.key] = v.toUpperCase();
+      }
+      continue;
+    }
+    const fallback = typeof spec.default === 'number' ? spec.default : 0;
     if (v === undefined || v === '') {
-      values[spec.key] = spec.default;
+      values[spec.key] = fallback;
       continue;
     }
     const n = Number(v);
     if (!Number.isFinite(n)) {
-      return { ok: false, message: `${artifact.name}：参数 ${spec.key}=${v} 不是数字` };
+      return { ok: false, message: `${artifact.name}: ${spec.key}=${v} is not a number` };
     }
     if (spec.type === 'int' && !Number.isInteger(n)) {
-      return { ok: false, message: `${artifact.name}：参数 ${spec.key} 必须是整数` };
+      return { ok: false, message: `${artifact.name}: ${spec.key} must be an integer` };
     }
     if (spec.min !== undefined && n < spec.min) {
-      return { ok: false, message: `${artifact.name}：参数 ${spec.key}=${v} 低于下限 ${spec.min}` };
+      return { ok: false, message: `${artifact.name}: ${spec.key}=${v} below min ${spec.min}` };
     }
     if (spec.max !== undefined && n > spec.max) {
-      return { ok: false, message: `${artifact.name}：参数 ${spec.key}=${v} 高于上限 ${spec.max}` };
+      return { ok: false, message: `${artifact.name}: ${spec.key}=${v} above max ${spec.max}` };
     }
     values[spec.key] = n;
   }
   return { ok: true, values };
 }
-
 export function MarketAnalysisPage() {
   const { marketId = 'cn-stock', instrumentId: rawId = '' } = useParams();
   const instrumentId = decodeURIComponent(rawId);
@@ -643,14 +688,6 @@ export function MarketAnalysisPage() {
   );
 
   /** 图表产物的参数输入（显示原始串；未输入时回显声明的默认值，清空仍表示"用默认值"）。 */
-  function chartParamValue(artifactId: string, key: string): string {
-    const raw = chartParams[artifactId]?.[key];
-    if (raw !== undefined && raw !== '') return raw;
-    const spec = chartArtifacts
-      .find((a) => a.artifactId === artifactId)
-      ?.params.find((p) => p.key === key);
-    return spec ? String(spec.default) : '';
-  }
 
   function setChartParamValue(artifactId: string, key: string, value: string) {
     setChartParams((prev) => ({
@@ -1046,19 +1083,14 @@ export function MarketAnalysisPage() {
                         <span className="muted small">{art.name}</span>
                         {art.params.map((spec) => (
                           <label key={spec.key} className="picker-option" style={{ minHeight: 0 }}>
-                            <span className="mono small">{spec.key}</span>
-                            <input
-                              className="input mono"
-                              data-testid={`chart-study-param-${artifactId}-${spec.key}`}
-                              style={{ width: 84 }}
-                              type="number"
-                              value={chartParamValue(artifactId, spec.key)}
-                              min={spec.min}
-                              max={spec.max}
-                              step={spec.step ?? (spec.type === 'int' ? 1 : 'any')}
-                              onChange={(e) =>
-                                setChartParamValue(artifactId, spec.key, e.target.value)
-                              }
+                            <span className="mono small" title={paramDisplayName(spec)}>
+                              {paramDisplayName(spec)}
+                            </span>
+                            <ChartParamControl
+                              spec={spec}
+                              raw={chartParams[artifactId]?.[spec.key]}
+                              testId={`chart-study-param-${artifactId}-${spec.key}`}
+                              onChange={(next) => setChartParamValue(artifactId, spec.key, next)}
                             />
                           </label>
                         ))}

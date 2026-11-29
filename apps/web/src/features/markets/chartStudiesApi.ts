@@ -21,14 +21,30 @@ export const RENDERER_CAPABILITIES: readonly string[] = [
 
 export type ChartStudyKind = 'indicator' | 'strategy';
 
+/** Param kinds: numeric plus switch (bool), enum and color. */
+export type ChartParamType = 'int' | 'float' | 'bool' | 'enum' | 'color' | 'timeframe';
+
+/** Bilingual label: zh / en (falls back to the key or the option value). */
+export type ChartParamLabels = { zh: string; en: string };
+
 export type ChartParamSpec = {
   key: string;
-  type: 'int' | 'float';
-  default: number;
+  type: ChartParamType;
+  default: number | boolean | string;
   min?: number;
   max?: number;
   step?: number;
+  /** enum options */
+  options?: string[];
+  /** bilingual parameter name */
+  labels?: ChartParamLabels;
+  /** bilingual enum option names */
+  optionLabels?: Record<string, ChartParamLabels>;
 };
+
+/** Parameter value sent to the session (number / switch / enum / color). */
+export type ChartParamValue = number | boolean | string;
+
 
 export type ChartArtifact = {
   artifactId: string;
@@ -82,7 +98,7 @@ export type ChartStudySourceRef =
 export type ChartSessionStudyRequest = {
   instanceId: string;
   sourceRef: ChartStudySourceRef;
-  params: Record<string, number>;
+  params: Record<string, ChartParamValue>;
   paneId: string;
 };
 
@@ -164,7 +180,12 @@ export type ChartStudyObject = {
   label?: string;
   status?: 'active' | 'confirmed' | 'mitigated' | 'invalidated' | 'deleted';
   price?: { top: number; bottom: number } | { value: number };
-  style?: { color?: string; opacity?: number; lineStyle?: 'solid' | 'dashed' | 'dotted' };
+  style?: {
+    color?: string;
+    opacity?: number;
+    lineStyle?: 'solid' | 'dashed' | 'dotted';
+    labelSize?: 'tiny' | 'small' | 'normal';
+  };
   anchorTime?: string;
   confirmTime?: string | null;
   invalidateTime?: string | null;
@@ -180,7 +201,7 @@ export type ChartStudySnapshotStudy = {
   sourceRef: ChartStudySourceRef;
   sourceDigest?: string;
   status: 'ready' | 'warmingUp';
-  params?: Record<string, number>;
+  params?: Record<string, ChartParamValue>;
   series: (ChartStudySeriesDecl & { points: ChartStudyPoint[] })[];
   fills: ChartStudyFillDecl[];
   objects?: ChartStudyObject[];

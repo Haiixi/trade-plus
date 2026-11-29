@@ -92,7 +92,7 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
                 "instanceId", "smc",
                 "sourceRef", Map.of("kind", "artifact", "artifactId", artifactId),
                 "paneId", "main",
-                "params", Map.of("swingLength", 5, "internalLength", 2, "maxOrderBlocks", 6))));
+                "params", Map.of("swingLength", 5, "internalLength", 2, "maxOrderBlocks", 6, "colorCandles", true))));
 
         MvcResult created = mockMvc.perform(post("/api/v1/chart-studies/sessions")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -109,6 +109,7 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
         JsonNode candleColors = study.path("candleColors");
         assertThat(candleColors.isObject()).isTrue();
         assertThat(candleColors.size()).isGreaterThan(0);
+        // Color Candles 默认关（LuxAlgo 默认），这里显式打开以覆盖 AC-09 的逐 bar 着色。
         for (var entry : candleColors.properties()) {
             assertThat(entry.getValue().asString("")).matches("#[0-9A-Fa-f]{6}");
         }
@@ -221,7 +222,10 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
                         || id.startsWith("swing-high:") || id.startsWith("swing-low:")
                         || id.startsWith("internal-high:") || id.startsWith("internal-low:")
                         || id.startsWith("structure:") || id.startsWith("zone:")
-                        || id.startsWith("equal:");
+                        || id.startsWith("equal:")
+                        // 订单块按分组数量上限与失效规则淘汰，属于生命周期管理；
+                        // trailing-* 是每根 bar 原地更新的常驻对象。
+                        || id.startsWith("ob:") || id.startsWith("trailing-");
         java.util.function.Predicate<String> legalAdded = lifecycleManaged
                 .or(id -> id.startsWith("fvg:")) 
                 .or(id -> id.startsWith("ob:"));

@@ -65,7 +65,7 @@ from typing import Any
 
 DEFAULT_TIMEOUT = float(os.environ.get("CHART_EXEC_TIMEOUT", "10"))
 MAX_WARMUP = 5000
-MAX_PARAMS = 10
+MAX_PARAMS = 96
 MAX_SERIES = 8
 MAX_FILLS = 4
 MAX_EVENTS = 16
@@ -99,7 +99,7 @@ _ALLOWED_EXCEPTIONS = (
     RuntimeError, TypeError, ValueError, ZeroDivisionError,
 )
 
-_ALLOWED_PARAM_TYPES = frozenset({"int", "float"})
+_ALLOWED_PARAM_TYPES = frozenset({"int", "float", "bool", "enum", "color", "timeframe"})
 _ALLOWED_SERIES_KINDS = frozenset({"line", "histogram"})
 _ALLOWED_CAPABILITIES = frozenset({"line", "histogram", "segments", "fillBetween", "marker", "objects", "barColor"})
 _ALLOWED_MARKER_POSITIONS = frozenset({"aboveBar", "belowBar"})
@@ -113,6 +113,9 @@ _PRICE_FIELDS = ("open", "high", "low", "close", "volume")
 _NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,31}$")
 _COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 _EVENT_KIND_RE = re.compile(r"^[a-z][A-Za-z0-9]{0,31}$")
+_ENUM_OPTION_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-/ ]{0,31}$")
+# timeframe：空串（跟随图表）或 1m / 5m / 15m / 1h / 4H / 1D / 1W / 1M 这类周期表达式
+_TIMEFRAME_RE = re.compile(r"^(?:\d{1,4}[mhHdDwW]|[1-9]\d{0,3}|[DWM])$")
 _TOP_LEVEL_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _TIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$")
 # SMC / analysis objects (AC-08/AC-09): stable ids so the same object re-emitted on a
@@ -166,11 +169,81 @@ def _validate_param_spec(spec: Any, index: int) -> dict[str, Any]:
         raise ChartError(f"META params[{index}].key must be a simple identifier")
     ptype = spec.get("type", "float")
     if ptype not in _ALLOWED_PARAM_TYPES:
-        raise ChartError(f"META params[{index}].type must be int or float")
+        raise ChartError(
+            f"META params[{index}].type must be one of {sorted(_ALLOWED_PARAM_TYPES)}"
+        )
+    out: dict[str, Any] = {"key": key, "type": ptype}
+    if ptype == "bool":
+        default_bool = spec.get("default", False)
+        if not isinstance(default_bool, bool):
+            raise ChartError(f"META params[{index}].default must be a boolean")
+        out["default"] = default_bool
+        # 可选的双语文案：{"zh": "...", "en": "..."}
+        labels = spec.get("labels")
+        if labels is not None:
+            _validate_param_labels(labels, index)
+            out["labels"] = {"zh": labels.get("zh", key), "en": labels.get("en", key)}
+        return out
+    if ptype == "enum":
+        options = spec.get("options")
+        if not isinstance(options, list) or not options:
+            raise ChartError(f"META params[{index}].options must be a non-empty list")
+        cleaned: list[str] = []
+        for option in options:
+            if not isinstance(option, str) or not _ENUM_OPTION_RE.match(option):
+                raise ChartError(
+                    f"META params[{index}].options must be short identifiers"
+                )
+            if option in cleaned:
+                raise ChartError(f"META params[{index}].options must be unique")
+            cleaned.append(option)
+        default_enum = spec.get("default", cleaned[0])
+        if default_enum not in cleaned:
+            raise ChartError(
+                f"META params[{index}].default must be one of {cleaned}"
+            )
+        out["options"] = cleaned
+        out["default"] = default_enum
+        option_labels = spec.get("optionLabels")
+        if option_labels is not None:
+            if not isinstance(option_labels, dict):
+                raise ChartError(f"META params[{index}].optionLabels must be an object")
+            out["optionLabels"] = {
+                option: {
+                    "zh": str((option_labels.get(option) or {}).get("zh", option)),
+                    "en": str((option_labels.get(option) or {}).get("en", option)),
+                }
+                for option in cleaned
+            }
+        labels = spec.get("labels")
+        if labels is not None:
+            _validate_param_labels(labels, index)
+            out["labels"] = {"zh": labels.get("zh", key), "en": labels.get("en", key)}
+        return out
+    if ptype == "color":
+        default_color = spec.get("default", "#7a6ff0")
+        if not isinstance(default_color, str) or not _COLOR_RE.match(default_color):
+            raise ChartError(f"META params[{index}].default must match #RRGGBB")
+        out["default"] = default_color.upper()
+        labels = spec.get("labels")
+        if labels is not None:
+            _validate_param_labels(labels, index)
+            out["labels"] = {"zh": labels.get("zh", key), "en": labels.get("en", key)}
+        return out
+    if ptype == "timeframe":
+        default_tf = spec.get("default", "")
+        if not isinstance(default_tf, str) or (default_tf and not _TIMEFRAME_RE.match(default_tf)):
+            raise ChartError(f"META params[{index}].default must be a timeframe like 15m or 1D")
+        out["default"] = default_tf
+        labels = spec.get("labels")
+        if labels is not None:
+            _validate_param_labels(labels, index)
+            out["labels"] = {"zh": labels.get("zh", key), "en": labels.get("en", key)}
+        return out
     default = spec.get("default", 0)
     if isinstance(default, bool) or not isinstance(default, (int, float)):
         raise ChartError(f"META params[{index}].default must be a number")
-    out: dict[str, Any] = {"key": key, "type": ptype, "default": default}
+    out["default"] = default
     for opt in ("min", "max", "step"):
         if opt in spec:
             v = spec[opt]
@@ -187,8 +260,21 @@ def _validate_param_spec(spec: Any, index: int) -> dict[str, Any]:
             f"META params[{index}].default {out['default']} out of bounds "
             f"[{out.get('min')}, {out.get('max')}]"
         )
+    labels = spec.get("labels")
+    if labels is not None:
+        _validate_param_labels(labels, index)
+        out["labels"] = {"zh": labels.get("zh", key), "en": labels.get("en", key)}
     return out
 
+
+def _validate_param_labels(labels: Any, index: int) -> None:
+    """参数名双语文案：{"zh": str, "en": str}（两者都可缺省，缺省回退到 key）。"""
+    if not isinstance(labels, dict):
+        raise ChartError(f"META params[{index}].labels must be an object")
+    for lang in ("zh", "en"):
+        value = labels.get(lang)
+        if value is not None and (not isinstance(value, str) or len(value) > MAX_NAME_CHARS):
+            raise ChartError(f"META params[{index}].labels.{lang} must be a short string")
 
 def _validate_series_spec(spec: Any, index: int) -> dict[str, Any]:
     if not isinstance(spec, dict):
@@ -633,8 +719,9 @@ def _validate_bars(bars: Any) -> list[dict[str, str]]:
     return bars
 
 
-def _resolve_params(params: Any, meta: dict[str, Any]) -> dict[str, float]:
-    resolved: dict[str, float] = {p["key"]: p["default"] for p in meta["params"]}
+def _resolve_params(params: Any, meta: dict[str, Any]) -> dict[str, Any]:
+    """按声明类型解析参数：int/float 做数值与边界校验，bool/enum/color 做取值校验。"""
+    resolved: dict[str, Any] = {p["key"]: p["default"] for p in meta["params"]}
     if params is None:
         return resolved
     if not isinstance(params, dict):
@@ -646,11 +733,37 @@ def _resolve_params(params: Any, meta: dict[str, Any]) -> dict[str, float]:
             raise ChartError(
                 f"unknown param {key!r} (declared: {sorted(specs)})"
             )
+        ptype = spec["type"]
+        if ptype == "bool":
+            if isinstance(value, bool):
+                resolved[key] = value
+            elif isinstance(value, int) and value in (0, 1):
+                resolved[key] = bool(value)
+            else:
+                raise ChartError(f"param {key!r} must be a boolean")
+            continue
+        if ptype == "enum":
+            if not isinstance(value, str) or value not in spec["options"]:
+                raise ChartError(
+                    f"param {key!r} must be one of {spec['options']}"
+                )
+            resolved[key] = value
+            continue
+        if ptype == "color":
+            if not isinstance(value, str) or not _COLOR_RE.match(value):
+                raise ChartError(f"param {key!r} must match #RRGGBB")
+            resolved[key] = value.upper()
+            continue
+        if ptype == "timeframe":
+            if not isinstance(value, str) or (value and not _TIMEFRAME_RE.match(value)):
+                raise ChartError(f"param {key!r} must be a timeframe like 15m or 1D")
+            resolved[key] = value
+            continue
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ChartError(f"param {key!r} must be a number")
         if not math.isfinite(float(value)):
             raise ChartError(f"param {key!r} must be finite")
-        if spec["type"] == "int":
+        if ptype == "int":
             if isinstance(value, float) and not value.is_integer():
                 raise ChartError(f"param {key!r} must be an integer")
             number: int | float = int(value)
@@ -769,6 +882,11 @@ def _normalize_object(raw: Any, index: int) -> dict[str, Any]:
             if line_style not in ("solid", "dashed", "dotted"):
                 raise ChartError(f"{where}.style.lineStyle must be solid/dashed/dotted")
             style_out["lineStyle"] = line_style
+        label_size = style.get("labelSize")
+        if label_size is not None:
+            if label_size not in ("tiny", "small", "normal"):
+                raise ChartError(f"{where}.style.labelSize must be tiny/small/normal")
+            style_out["labelSize"] = label_size
         if style_out:
             out["style"] = style_out
     for key in ("anchorTime", "confirmTime", "invalidateTime", "firstVisibleTime"):

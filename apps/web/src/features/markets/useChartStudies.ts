@@ -35,7 +35,7 @@ export type ChartStudySelection = {
   sourceRef:
     | { kind: 'artifact'; artifactId: string }
     | { kind: 'indicator'; publicId: string };
-  params: Record<string, number>;
+  params: Record<string, number | boolean | string>;
 };
 
 export type ChartStudiesStatus = 'idle' | 'loading' | 'live' | 'error';
