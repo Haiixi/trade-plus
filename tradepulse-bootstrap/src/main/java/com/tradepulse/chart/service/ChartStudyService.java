@@ -1171,6 +1171,33 @@ public class ChartStudyService {
     }
 
     /** 参数装配：artifact 按 META params 声明，v1 按 paramsSchema；违规一律 400 并点名 key 与实例。 */
+    /** bool / enum / color 参数：按声明类型解析，缺省用声明的默认值。 */
+    private Object resolveNonNumericParam(ParamSpec spec, Object provided, String instanceId) {
+        if ("bool".equals(spec.type())) {
+            if (provided == null) {
+                return "true".equals(spec.defaultText());
+            }
+            if (provided instanceof Boolean bool) {
+                return bool;
+            }
+            if (provided instanceof Number number && (number.intValue() == 0 || number.intValue() == 1)) {
+                return number.intValue() == 1;
+            }
+            throw paramError(spec.key(), instanceId, provided, "must be a boolean");
+        }
+        if ("color".equals(spec.type())) {
+            String text = provided == null ? spec.defaultText() : String.valueOf(provided);
+            if (text == null || !text.matches("^#[0-9A-Fa-f]{6}$")) {
+                throw paramError(spec.key(), instanceId, provided, "must match #RRGGBB");
+            }
+            return text.toUpperCase();
+        }
+        String text = provided == null ? spec.defaultText() : String.valueOf(provided);
+        if (text == null || !spec.options().contains(text)) {
+            throw paramError(spec.key(), instanceId, provided, "must be one of " + spec.options());
+        }
+        return text;
+    }
     private Map<String, Object> resolveParams(ResolvedStudy r, Map<String, Object> raw) {
         Map<String, Object> effective = new LinkedHashMap<>();
         Set<String> declared = new HashSet<>();
@@ -1178,6 +1205,11 @@ public class ChartStudyService {
             declared.add(spec.key());
             Object provided = raw == null ? null : raw.get(spec.key());
             Object value;
+            if (!spec.numeric()) {
+                value = resolveNonNumericParam(spec, provided, r.study.instanceId());
+                effective.put(spec.key(), value);
+                continue;
+            }
             if (provided == null) {
                 value = "int".equals(spec.type()) ? (long) spec.defaultValue() : spec.defaultValue();
             } else {
@@ -1807,15 +1839,26 @@ public class ChartStudyService {
         JsonNode array = meta.path("params");
         for (int i = 0; i < (array.isArray() ? array.size() : 0); i++) {
             JsonNode spec = array.get(i);
+            String type = spec.path("type").asString("float");
+            List<String> options = new ArrayList<>();
+            for (JsonNode option : spec.path("options")) {
+                options.add(option.asString(""));
+            }
+            String defaultText = null;
+            if ("bool".equals(type)) {
+                defaultText = spec.path("default").asBoolean(false) ? "true" : "false";
+            } else if ("enum".equals(type) || "color".equals(type)) {
+                defaultText = spec.path("default").asString(null);
+            }
             out.add(
                     new ParamSpec(
                             spec.path("key").asString(""),
-                            spec.path("type").asString("float"),
-                            spec.has("default") && !spec.get("default").isNull()
-                                    ? spec.get("default").asDouble()
-                                    : 0d,
+                            type,
+                            spec.path("default").isNumber() ? spec.path("default").asDouble() : 0d,
                             spec.has("min") && !spec.get("min").isNull() ? spec.get("min").asDouble() : null,
-                            spec.has("max") && !spec.get("max").isNull() ? spec.get("max").asDouble() : null));
+                            spec.has("max") && !spec.get("max").isNull() ? spec.get("max").asDouble() : null,
+                            List.copyOf(options),
+                            defaultText));
         }
         return out;
     }
@@ -1829,12 +1872,30 @@ public class ChartStudyService {
                             String.valueOf(spec.getOrDefault("type", "float")),
                             spec.get("default") instanceof Number number ? number.doubleValue() : 0d,
                             spec.get("min") instanceof Number number ? number.doubleValue() : null,
-                            spec.get("max") instanceof Number number ? number.doubleValue() : null));
+                            spec.get("max") instanceof Number number ? number.doubleValue() : null,
+                            List.of(),
+                            spec.get("default") instanceof String text ? text : null));
         }
         return out;
     }
 
-    private record ParamSpec(String key, String type, double defaultValue, Double min, Double max) {}
+    /**
+     * 参数声明：`type` 取 int / float / bool / enum / color；enum 带 options，其余类型的
+     * default 放在 {@code defaultValue}/{@code defaultText} 里（见 {@link #paramDefaults}）。
+     */
+    private record ParamSpec(
+            String key,
+            String type,
+            double defaultValue,
+            Double min,
+            Double max,
+            List<String> options,
+            String defaultText) {
+
+        boolean numeric() {
+            return "int".equals(type) || "float".equals(type);
+        }
+    }
 
     // ------------------------------------------------------------------
     // 杂项
