@@ -1,4 +1,4 @@
-# 策略提醒与仓位风控 · 实施计划
+﻿# 策略提醒与仓位风控 · 实施计划
 
 **交付目标**：在现有平台补齐"信号 → 提醒 → 仓位 → 风控 → 执行"的闭环。先做纯计算的仓位计算器与分仓硬顶，再做风控预检与熔断，再打通飞书提醒，最后接深币实盘与保护止损。每一项达到验收标准后再进入下一项。
 
@@ -157,6 +157,8 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 
 ## 12. 风险与外部阻塞
 
+
+
 | 项 | 影响 | 处理 |
 | --- | --- | --- |
 | 深币无 `reduceOnly` | 两腿互斥失效风险 | M6.3 前置核实；无该语义则严格数量平仓 + 成交核对 |
@@ -165,3 +167,21 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 | 区域自动落库依赖图表分支 | M5 延后 | M1 先手工/Agent |
 | 权益基准未定 | 额度阶梯无法等比缩放 | 以配置项 `account.equityBase` 参数化，评审时确认取值 |
 | 代币化股票时段/流动性数据 | 闸门无法量化 | 无数据按最严（拒绝开仓） |
+
+## 13. 验收记录
+
+### M1（2026-11-29，提交 `b4ac564`）
+
+**单测**：`PositionCalculatorTest` 9 项 + `ZoneStopResolverTest` 6 项，**15/15 通过**。
+
+**接口冒烟**（8081 实例，独立 PG，登录用户 guojiawei）：
+
+| 用例 | 输入 | 实测 | 判定 |
+| --- | --- | --- | --- |
+| 常规区域 | 2x、10,000 U、entry 1895、区域 1900/1820、ATR 30、target 2100 | qty 2.4096、名义 4,566.27、保证金 2,283.13、占用 22.83%、敞口 0.4566x、R:R 2.47 | allowed=true；`STOP_DISTANCE_DEVIATION` 警告（4.38% 偏离短线基准） |
+| 窄区域收敛 | 同上但区域 1900/1880 | 理论 8.8889 → 实际 4.2216，占用恰好 40.00% | `converged=true / MARGIN_CAP` |
+| 强平拦截 | 10x、entry 2000、stop 1700（15%） | `LIQ_BUFFER` blocking 失败（15% > 5.7%） | allowed=false |
+| 参数校验 | `stopMode=PRICE` 缺 `stop` | 400 `{"code":"VALIDATION_ERROR","message":"stopMode=PRICE 时必须提供 stop"}` | 符合契约 |
+| 参数校验 | 区域上沿 1800 < 下沿 1900 | 400 `{"code":"VALIDATION_ERROR","message":"区域上沿必须大于下沿"}` | 符合契约 |
+
+**未完成**：`position_plans` 落库（V30）、保存/审批/执行接口、前端表单——下一刀。
