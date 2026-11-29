@@ -289,8 +289,8 @@ def test_meta_declares_the_lifecycle_params() -> None:
     assert params["maxStructureLines"]["min"] == 0 and params["maxStructureLines"]["max"] == 200
     assert params["maxEqualZones"]["default"] == 10
     assert params["maxEqualZones"]["min"] == 0 and params["maxEqualZones"]["max"] == 50
-    # 参数正好 10 个（宿主 MAX_PARAMS 上限）
-    assert len(params) == 10
+    # 参数数量：原 10 个生命周期参数 + LuxAlgo 对齐新增的开关/枚举/颜色，上限见 MAX_PARAMS
+    assert 10 < len(params) <= 64
 
 
 def test_equal_zones_cap_evicts_the_oldest() -> None:

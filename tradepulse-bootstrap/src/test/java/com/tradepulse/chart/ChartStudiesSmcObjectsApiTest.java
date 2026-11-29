@@ -92,7 +92,7 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
                 "instanceId", "smc",
                 "sourceRef", Map.of("kind", "artifact", "artifactId", artifactId),
                 "paneId", "main",
-                "params", Map.of("swingLength", 5, "internalLength", 2, "maxOrderBlocks", 6))));
+                "params", Map.of("swingLength", 5, "internalLength", 2, "maxOrderBlocks", 6, "colorCandles", true))));
 
         MvcResult created = mockMvc.perform(post("/api/v1/chart-studies/sessions")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -109,6 +109,7 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
         JsonNode candleColors = study.path("candleColors");
         assertThat(candleColors.isObject()).isTrue();
         assertThat(candleColors.size()).isGreaterThan(0);
+        // Color Candles 默认关（LuxAlgo 默认），这里显式打开以覆盖 AC-09 的逐 bar 着色。
         for (var entry : candleColors.properties()) {
             assertThat(entry.getValue().asString("")).matches("#[0-9A-Fa-f]{6}");
         }

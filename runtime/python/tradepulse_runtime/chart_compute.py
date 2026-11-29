@@ -248,6 +248,10 @@ def _validate_param_spec(spec: Any, index: int) -> dict[str, Any]:
             f"META params[{index}].default {out['default']} out of bounds "
             f"[{out.get('min')}, {out.get('max')}]"
         )
+    labels = spec.get("labels")
+    if labels is not None:
+        _validate_param_labels(labels, index)
+        out["labels"] = {"zh": labels.get("zh", key), "en": labels.get("en", key)}
     return out
 
 

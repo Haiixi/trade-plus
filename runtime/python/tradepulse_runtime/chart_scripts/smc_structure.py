@@ -29,16 +29,70 @@ META = {
     "overlay": True,
     "warmup": 60,
     "params": [
-        {"key": "swingLength", "type": "int", "default": 5, "min": 2, "max": 30},
-        {"key": "internalLength", "type": "int", "default": 2, "min": 1, "max": 15},
-        {"key": "maxOrderBlocks", "type": "int", "default": 6, "min": 0, "max": 20},
-        {"key": "equalTolerancePct", "type": "float", "default": 0.05, "min": 0.0, "max": 5.0, "step": 0.01},
-        {"key": "maxFvgs", "type": "int", "default": 8, "min": 0, "max": 30},
-        {"key": "sessionOffsetHours", "type": "int", "default": 0, "min": -12, "max": 14},
-        {"key": "lookaheadPreview", "type": "int", "default": 1, "min": 0, "max": 1},
-        {"key": "maxSwingPoints", "type": "int", "default": 10, "min": 1, "max": 100},
-        {"key": "maxStructureLines", "type": "int", "default": 20, "min": 0, "max": 200},
-        {"key": "maxEqualZones", "type": "int", "default": 10, "min": 0, "max": 50},
+        {"key": "swingLength", "type": "int", "default": 50, "min": 2, "max": 200,
+         "labels": {"zh": "摆动长度", "en": "Swings length"}},
+        {"key": "internalLength", "type": "int", "default": 2, "min": 1, "max": 15,
+         "labels": {"zh": "内部长度", "en": "Internal length"}},
+        {"key": "maxOrderBlocks", "type": "int", "default": 6, "min": 0, "max": 20,
+         "labels": {"zh": "订单块上限", "en": "Order blocks"}},
+        {"key": "equalTolerancePct", "type": "float", "default": 0.05, "min": 0.0, "max": 5.0, "step": 0.01,
+         "labels": {"zh": "等高等低阈值(%)", "en": "Equal threshold (%)"}},
+        {"key": "maxFvgs", "type": "int", "default": 8, "min": 0, "max": 30,
+         "labels": {"zh": "缺口上限", "en": "Fair value gaps"}},
+        {"key": "sessionOffsetHours", "type": "int", "default": 0, "min": -12, "max": 14,
+         "labels": {"zh": "交易时区偏移(小时)", "en": "Session offset (h)"}},
+        {"key": "lookaheadPreview", "type": "int", "default": 1, "min": 0, "max": 1,
+         "labels": {"zh": "前视预览", "en": "Lookahead preview"}},
+        {"key": "maxSwingPoints", "type": "int", "default": 10, "min": 1, "max": 100,
+         "labels": {"zh": "摆动点上限", "en": "Swing points cap"}},
+        {"key": "maxStructureLines", "type": "int", "default": 20, "min": 0, "max": 200,
+         "labels": {"zh": "结构线上限", "en": "Structure lines cap"}},
+        {"key": "maxEqualZones", "type": "int", "default": 10, "min": 0, "max": 50,
+         "labels": {"zh": "等高等低上限", "en": "Equal zones cap"}},
+        {"key": "mode", "type": "enum", "options": ["Historical", "Present"], "default": "Historical",
+         "labels": {"zh": "模式", "en": "Mode"},
+         "optionLabels": {"Historical": {"zh": "历史", "en": "Historical"},
+                          "Present": {"zh": "当前", "en": "Present"}}},
+        {"key": "styleMode", "type": "enum", "options": ["Colored", "Monochrome"], "default": "Colored",
+         "labels": {"zh": "配色", "en": "Style"},
+         "optionLabels": {"Colored": {"zh": "彩色", "en": "Colored"},
+                          "Monochrome": {"zh": "单色", "en": "Monochrome"}}},
+        {"key": "colorCandles", "type": "bool", "default": False,
+         "labels": {"zh": "蜡烛着色", "en": "Color candles"}},
+        {"key": "showInternal", "type": "bool", "default": True,
+         "labels": {"zh": "内部结构", "en": "Show internal structure"}},
+        {"key": "showSwing", "type": "bool", "default": True,
+         "labels": {"zh": "摆动结构", "en": "Show swing structure"}},
+        {"key": "showSwingsPoints", "type": "bool", "default": False,
+         "labels": {"zh": "摆动点标签", "en": "Show swings points"}},
+        {"key": "showStrongWeak", "type": "bool", "default": True,
+         "labels": {"zh": "强弱高低", "en": "Strong/weak high-low"}},
+        {"key": "internalStyle", "type": "enum",
+         "options": ["solid", "dashed", "dotted"], "default": "dashed",
+         "labels": {"zh": "内部线型", "en": "Internal line style"},
+         "optionLabels": {"solid": {"zh": "实线", "en": "Solid"},
+                          "dashed": {"zh": "虚线", "en": "Dashed"},
+                          "dotted": {"zh": "点线", "en": "Dotted"}}},
+        {"key": "swingStyle", "type": "enum",
+         "options": ["solid", "dashed", "dotted"], "default": "solid",
+         "labels": {"zh": "摆动线型", "en": "Swing line style"},
+         "optionLabels": {"solid": {"zh": "实线", "en": "Solid"},
+                          "dashed": {"zh": "虚线", "en": "Dashed"},
+                          "dotted": {"zh": "点线", "en": "Dotted"}}},
+        {"key": "bullColor", "type": "color", "default": "#00B883",
+         "labels": {"zh": "多头颜色", "en": "Bullish color"}},
+        {"key": "bearColor", "type": "color", "default": "#F23645",
+         "labels": {"zh": "空头颜色", "en": "Bearish color"}},
+        {"key": "labelSize", "type": "enum",
+         "options": ["tiny", "small", "normal"], "default": "small",
+         "labels": {"zh": "标签字号", "en": "Label size"},
+         "optionLabels": {"tiny": {"zh": "极小", "en": "Tiny"},
+                          "small": {"zh": "小", "en": "Small"},
+                          "normal": {"zh": "正常", "en": "Normal"}}},
+        {"key": "labelLang", "type": "enum", "options": ["en", "zh"], "default": "en",
+         "labels": {"zh": "标签语言", "en": "Label language"},
+         "optionLabels": {"en": {"zh": "English", "en": "English"},
+                          "zh": {"zh": "中文", "en": "Chinese"}}},
     ],
     "series": [
         {
@@ -285,7 +339,11 @@ def step(ctx, state):
                     kind,
                     scope=scope,
                     direction="bullish" if direction > 0 else "bearish",
-                    label="突破" if kind == "bos" else "反转",
+                    label=label_for("BOS" if kind == "bos" else "CHoCH", "突破" if kind == "bos" else "反转"),
+                    style={
+                        "color": direction_color("bullish" if direction > 0 else "bearish"),
+                        "lineStyle": scope_line_style(scope),
+                    },
                     price={"value": level["price"]},
                     anchorTime=level["time"],
                     confirmTime=close_time,
@@ -303,20 +361,26 @@ def step(ctx, state):
                 retract(stale, stale.split(":")[1])
         # 被突破的一侧在突破时标记为 weak（已被扫）：id 与枢轴对象一致，宿主按 id 更新同一条；
         # invalidateTime 让这条线画到突破 bar 为止
+        swept_fields = {}
+        if show_strong_weak:
+            swept_fields["meta"] = {"strength": "weak", "sweptAt": epoch(open_time)}
         ops.append(
             obj(
                 "%s-%s:%d" % (scope, "high" if direction > 0 else "low", epoch(level["time"])),
                 "swingHigh" if direction > 0 else "swingLow",
                 scope=scope,
                 direction="bearish" if direction > 0 else "bullish",
-                label="高" if direction > 0 else "低",
+                style={
+                    "color": direction_color("bearish" if direction > 0 else "bullish"),
+                    "lineStyle": scope_line_style(scope),
+                },
                 price={"value": level["price"]},
                 anchorTime=level["time"],
                 confirmTime=close_time,
                 firstVisibleTime=level["time"],
                 invalidateTime=open_time,
                 status="confirmed",
-                meta={"strength": "weak", "sweptAt": epoch(open_time)},
+                **swept_fields,
             )
         )
         if direction > 0:
@@ -360,7 +424,7 @@ def step(ctx, state):
         "equalIds": list(state.get("equalIds", [])),
     }
     params = ctx["params"]
-    swing_length = int(params.get("swingLength", 5))
+    swing_length = int(params.get("swingLength", 50))
     internal_length = int(params.get("internalLength", 2))
     max_ob = int(params.get("maxOrderBlocks", 6))
     equal_tolerance = float(params.get("equalTolerancePct", 0.05))
@@ -370,6 +434,46 @@ def step(ctx, state):
     max_swings = int(params.get("maxSwingPoints", 10))
     max_structures = int(params.get("maxStructureLines", 20))
     max_equals = int(params.get("maxEqualZones", 10))
+    # LuxAlgo SMC 对齐用的开关（默认值与参考稿一致）
+    style_mode = str(params.get("styleMode", "Colored"))
+    color_candles = bool(params.get("colorCandles", False))
+    show_internal = bool(params.get("showInternal", True))
+    show_swing = bool(params.get("showSwing", True))
+    show_swing_points = bool(params.get("showSwingsPoints", False))
+    show_strong_weak = bool(params.get("showStrongWeak", True))
+    internal_line_style = str(params.get("internalStyle", "dashed"))
+    swing_line_style = str(params.get("swingStyle", "solid"))
+    bull_color = str(params.get("bullColor", "#00B883"))
+    bear_color = str(params.get("bearColor", "#F23645"))
+    label_lang = str(params.get("labelLang", "en"))
+    if style_mode == "Monochrome":
+        bull_color = "#787B86"
+        bear_color = "#787B86"
+
+    def label_for(en_text, zh_text):
+        """双语文案：`labelLang` 决定对象上画的文字（默认英文，与 TV 一致）。"""
+        return en_text if label_lang == "en" else zh_text
+
+    def scope_visible(scope):
+        return show_swing if scope == "swing" else show_internal
+
+    def scope_line_style(scope):
+        return swing_line_style if scope == "swing" else internal_line_style
+
+    def direction_color(direction):
+        return bull_color if direction == "bullish" else bear_color
+
+    def swing_label(scope, side, price, previous):
+        """HH/HL/LH/LL：与前一个同侧枢轴比较得出四分类。"""
+        if not show_swing_points:
+            return None
+        if previous is None:
+            return label_for("H" if side == "high" else "L", "高" if side == "high" else "低")
+        higher = price > float(previous["price"])
+        if side == "high":
+            return label_for("HH" if higher else "LH", "高" if higher else "次高")
+        return label_for("LL" if not higher else "HL", "低" if not higher else "次低")
+
     bars = ctx["bars"]
     bar = ctx["bar"]
     open_time = bar["openTime"]
@@ -380,6 +484,8 @@ def step(ctx, state):
     ops = []
 
     for scope, length in (("swing", swing_length), ("internal", internal_length)):
+        if not scope_visible(scope):
+            continue
         structure = s[scope]
         for side in ("high", "low"):
             found = pivot(length, side)
@@ -388,23 +494,32 @@ def step(ctx, state):
             current = structure[side]
             if current is not None and current["time"] == found["time"]:
                 continue
+            previous = current
             structure["prevHigh" if side == "high" else "prevLow"] = current
             structure[side] = found
             # 摆动区间用「最近一次确认」的枢轴，不随破位清零（区间仍然有效）
             s["lastHigh" if side == "high" else "lastLow"] = dict(found)
             swing_id = "%s-%s:%d" % (scope, side, epoch(found["time"]))
+            pivot_label = swing_label(scope, side, found["price"], previous)
+            pivot_fields = {}
+            if pivot_label:
+                pivot_fields["label"] = pivot_label
             ops.append(
                 obj(
                     swing_id,
                     "swingHigh" if side == "high" else "swingLow",
                     scope=scope,
                     direction="bearish" if side == "high" else "bullish",
-                    label="高" if side == "high" else "低",
+                    style={
+                        "color": direction_color("bearish" if side == "high" else "bullish"),
+                        "lineStyle": scope_line_style(scope),
+                    },
                     price={"value": found["price"]},
                     anchorTime=found["time"],
                     confirmTime=close_time,
                     firstVisibleTime=found["time"],
                     status="confirmed",
+                    **pivot_fields,
                 )
             )
             # 数量上限：每个 (scope, side) 只保留最近 N 个摆动点，超出的最旧对象撤掉。
@@ -731,13 +846,15 @@ def step(ctx, state):
 
     # 蜡烛着色（AC-09）：逐 bar 给出当前趋势色（无趋势为 null=默认色），
     # 客户端按时间合并成「每根蜡烛的颜色」；趋势不变也照常发，保证未着色根不会被误染。
-    trend = s["swing"]["trend"]
-    ops.append(
-        {
-            "op": "barColor",
-            "color": "#00B883" if trend > 0 else ("#E84A54" if trend < 0 else None),
-        }
-    )
+    # LuxAlgo 默认不染蜡烛，所以只在 colorCandles 打开时才发。
+    if color_candles:
+        trend = s["swing"]["trend"]
+        ops.append(
+            {
+                "op": "barColor",
+                "color": bull_color if trend > 0 else (bear_color if trend < 0 else None),
+            }
+        )
 
     for ob in list(s["orderBlocks"]):
         top = ob["top"]

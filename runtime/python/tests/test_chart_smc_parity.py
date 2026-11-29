@@ -1,0 +1,132 @@
+"""LuxAlgo SMC 对齐（第一批）：默认值、标签文案、线型/配色开关与可见性门控。
+
+对照 `docs/handoff/indicator-strategy-chart/LUXALGO-SMC-SETTINGS.md` 的实测值：
+- swingsLength = 50（旧默认 5）
+- 结构标签 BOS / CHoCH，摆动点 HH/HL/LH/LL
+- 内部结构虚线、摆动结构实线；多空颜色可配
+- Color Candles 默认关；Monochrome 时多空同色
+- Show Internal / Show Swing / Show Swings Points 三个开关生效
+"""
+
+from __future__ import annotations
+
+from chart_testkit import make_bar
+from tradepulse_runtime.chart_compute import run_session, validate_source
+from tradepulse_runtime.chart_scripts import load_source
+
+SMC_SOURCE = load_source("smc_structure")
+
+
+def _zigzag(count: int) -> list[dict[str, str]]:
+    """规则锯齿：每 7 根里 4 涨 3 跌，保证既有摆动高点也有摆动低点。"""
+    bars = []
+    price = 100.0
+    for i in range(count):
+        price += 1.2 if i % 7 < 4 else -1.0
+        bars.append(
+            make_bar(
+                f"2026-01-{1 + i // 288:02d}T{(i // 12) % 24:02d}:{(i % 12) * 5:02d}:00Z",
+                price - 0.4,
+                price + 1.1,
+                price - 1.1,
+                price,
+                10.0,
+            )
+        )
+    return bars
+
+
+def _objects(result: dict) -> list[dict]:
+    return result["objects"]
+
+
+def test_meta_declares_tv_defaults_and_bilingual_labels() -> None:
+    meta = validate_source(SMC_SOURCE)["meta"]
+    params = {p["key"]: p for p in meta["params"]}
+    assert params["swingLength"]["default"] == 50
+    assert params["colorCandles"]["default"] is False
+    assert params["showInternal"]["default"] is True
+    assert params["showSwing"]["default"] is True
+    assert params["showSwingsPoints"]["default"] is False
+    assert params["showStrongWeak"]["default"] is True
+    assert params["internalStyle"]["default"] == "dashed"
+    assert params["swingStyle"]["default"] == "solid"
+    assert params["labelLang"]["default"] == "en"
+    # 每个参数都有中英双语名
+    for spec in meta["params"]:
+        assert spec["labels"]["zh"] and spec["labels"]["en"], spec["key"]
+
+
+def test_structure_labels_are_bos_and_choch_with_line_styles() -> None:
+    result = run_session(SMC_SOURCE, None, _zigzag(600))
+    structures = [o for o in _objects(result) if o["type"] in ("bos", "choch")]
+    assert structures, "expected at least one structure object"
+    labels = {o["label"] for o in structures}
+    assert labels <= {"BOS", "CHoCH"}
+    for o in structures:
+        style = o["style"]
+        expected_line = "dashed" if o["scope"] == "internal" else "solid"
+        assert style["lineStyle"] == expected_line, (o["scope"], style)
+        expected_color = "#00B883" if o["direction"] == "bullish" else "#F23645"
+        assert style["color"] == expected_color
+
+
+def test_chinese_labels_when_label_lang_is_zh() -> None:
+    result = run_session(SMC_SOURCE, {"labelLang": "zh"}, _zigzag(600))
+    structures = [o for o in _objects(result) if o["type"] in ("bos", "choch")]
+    assert structures
+    assert {o["label"] for o in structures} <= {"突破", "反转"}
+
+
+def test_swing_points_labels_hh_hl_lh_ll_toggle() -> None:
+    off = run_session(SMC_SOURCE, None, _zigzag(600))
+    off_labels = {o.get("label") for o in _objects(off) if o["type"].startswith("swing")}
+    assert off_labels == {None}, "Show Swings Points 默认关时不画摆动点标签"
+
+    on = run_session(SMC_SOURCE, {"showSwingsPoints": True}, _zigzag(600))
+    on_labels = {o.get("label") for o in _objects(on) if o["type"].startswith("swing") if o.get("label")}
+    assert on_labels, "打开后应出现摆动点标签"
+    assert on_labels <= {"HH", "HL", "LH", "LL", "H", "L"}
+
+
+STRUCTURE_TYPES = ("bos", "choch", "swingHigh", "swingLow", "equalHighs", "equalLows")
+
+
+def _structure_objects(result: dict, scope: str) -> list[dict]:
+    return [
+        o
+        for o in _objects(result)
+        if o["type"] in STRUCTURE_TYPES and o.get("scope") == scope
+    ]
+
+
+def test_visibility_toggles_hide_scopes() -> None:
+    no_internal = run_session(
+        SMC_SOURCE, {"showInternal": False, "showSwing": True, "swingLength": 2}, _zigzag(600)
+    )
+    assert not _structure_objects(no_internal, "internal")
+    assert _structure_objects(no_internal, "swing")
+
+    no_swing = run_session(
+        SMC_SOURCE, {"showSwing": False, "showInternal": True, "swingLength": 2}, _zigzag(600)
+    )
+    assert not _structure_objects(no_swing, "swing")
+    assert _structure_objects(no_swing, "internal")
+
+
+def test_monochrome_style_collapses_direction_colours() -> None:
+    result = run_session(SMC_SOURCE, {"styleMode": "Monochrome"}, _zigzag(600))
+    structures = [o for o in _objects(result) if o["type"] in ("bos", "choch")]
+    assert structures
+    assert {o["style"]["color"] for o in structures} == {"#787B86"}
+
+
+def test_colour_candles_off_by_default_and_on_when_enabled() -> None:
+    default = run_session(SMC_SOURCE, None, _zigzag(600))
+    assert default.get("candleColors") == {}
+
+    # 锯齿行情在默认 swingLength=50 下不会产生摆动破位，这里用短长度让趋势真正翻转。
+    enabled = run_session(SMC_SOURCE, {"colorCandles": True, "swingLength": 2}, _zigzag(600))
+    colours = enabled.get("candleColors") or {}
+    assert colours, "打开 Color Candles 后应逐 bar 给出颜色"
+    assert set(colours.values()) <= {"#00B883", "#F23645"}
