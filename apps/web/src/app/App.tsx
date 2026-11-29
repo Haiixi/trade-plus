@@ -9,6 +9,7 @@ import { IndicatorsPage } from '../features/indicators/pages/IndicatorsPage';
 import { StrategiesPage } from '../features/strategies/pages/StrategiesPage';
 import { BooksPage } from '../features/books/pages/BooksPage';
 import { PaperPage } from '../features/paper/pages/PaperPage';
+import { PositionPage } from '../features/position/pages/PositionPage';
 import { WatchlistsPage } from '../features/watchlists/pages/WatchlistsPage';
 import { TasksPage } from '../features/tasks/pages/TasksPage';
 
@@ -101,6 +102,14 @@ export default function App() {
           <Route
             path="/agent"
             element={<Navigate to="/markets/cn-stock" replace />}
+          />
+          <Route
+            path="/position"
+            element={
+              <ProtectedRoute>
+                <PositionPage />
+              </ProtectedRoute>
+            }
           />
           <Route
             path="/account"
