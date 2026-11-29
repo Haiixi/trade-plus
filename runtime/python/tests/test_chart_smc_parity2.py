@@ -222,7 +222,7 @@ def test_levels_style_and_colour_are_configurable() -> None:
         assert params[key]["default"] is True
 
     meta = validate_source(SMC_SOURCE)["meta"]
-    assert len(meta["params"]) == 64
+    assert len(meta["params"]) == 65
 
 
 def test_labelswitch_and_label_size_reach_objects() -> None:
@@ -308,3 +308,41 @@ def test_internal_and_swing_structures_coexist_with_own_colours() -> None:
     assert by_scope["swing"]["style"]["labelSize"] == "tiny"
     assert ":internal:" in by_scope["internal"]["id"]
     assert ":swing:" in by_scope["swing"]["id"]
+
+def test_fvg_timeframe_aggregates_and_only_confirms_on_bucket_close() -> None:
+    """FVG 周期：设为 15m 后，缺口只在 15m 桶收完时出现，且比图表周期更少。"""
+    params = {p["key"]: p for p in validate_source(SMC_SOURCE)["meta"]["params"]}
+    assert params["fvgTimeframe"]["type"] == "timeframe"
+    assert params["fvgTimeframe"]["default"] == ""
+
+    # 60 根 5 分钟 bar，每根都向上跳空一点 → 图表周期几乎每根都有缺口
+    bars = []
+    price = 100.0
+    for i in range(60):
+        previous = price
+        price += 1.0
+        bars.append(
+            make_bar(
+                f"2026-04-{1 + i // 288:02d}T{(i // 12) % 24:02d}:{(i % 12) * 5:02d}:00Z",
+                previous,
+                price + 0.3,
+                price - 0.1,
+                price,
+                10.0,
+            )
+        )
+    chart = run_session(SMC_SOURCE, {"swingLength": 2, "fvgAutoThreshold": False}, bars)
+    chart_fvgs = [o for o in chart["objects"] if o["type"] in ("fvgUp", "fvgDown")]
+    htf = run_session(
+        SMC_SOURCE,
+        {"swingLength": 2, "fvgAutoThreshold": False, "fvgTimeframe": "15m"},
+        bars,
+    )
+    htf_fvgs = [o for o in htf["objects"] if o["type"] in ("fvgUp", "fvgDown")]
+    assert chart_fvgs, "图表周期应识别大量缺口"
+    assert htf_fvgs, "15m 周期也应识别到缺口"
+    assert len(htf_fvgs) <= len(chart_fvgs), "更高周期只会更少"
+    # 聚合后的缺口锚点必须落在 15 分钟边界上
+    for obj in htf_fvgs:
+        minute = int(obj["anchorTime"][14:16])
+        assert minute % 15 == 0, obj["anchorTime"]

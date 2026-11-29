@@ -65,7 +65,7 @@ from typing import Any
 
 DEFAULT_TIMEOUT = float(os.environ.get("CHART_EXEC_TIMEOUT", "10"))
 MAX_WARMUP = 5000
-MAX_PARAMS = 64
+MAX_PARAMS = 96
 MAX_SERIES = 8
 MAX_FILLS = 4
 MAX_EVENTS = 16
@@ -99,7 +99,7 @@ _ALLOWED_EXCEPTIONS = (
     RuntimeError, TypeError, ValueError, ZeroDivisionError,
 )
 
-_ALLOWED_PARAM_TYPES = frozenset({"int", "float", "bool", "enum", "color"})
+_ALLOWED_PARAM_TYPES = frozenset({"int", "float", "bool", "enum", "color", "timeframe"})
 _ALLOWED_SERIES_KINDS = frozenset({"line", "histogram"})
 _ALLOWED_CAPABILITIES = frozenset({"line", "histogram", "segments", "fillBetween", "marker", "objects", "barColor"})
 _ALLOWED_MARKER_POSITIONS = frozenset({"aboveBar", "belowBar"})
@@ -114,6 +114,8 @@ _NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,31}$")
 _COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 _EVENT_KIND_RE = re.compile(r"^[a-z][A-Za-z0-9]{0,31}$")
 _ENUM_OPTION_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-/ ]{0,31}$")
+# timeframe：空串（跟随图表）或 1m / 5m / 15m / 1h / 4H / 1D / 1W / 1M 这类周期表达式
+_TIMEFRAME_RE = re.compile(r"^(?:\d{1,4}[mhHdDwW]|[1-9]\d{0,3}|[DWM])$")
 _TOP_LEVEL_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _TIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$")
 # SMC / analysis objects (AC-08/AC-09): stable ids so the same object re-emitted on a
@@ -223,6 +225,16 @@ def _validate_param_spec(spec: Any, index: int) -> dict[str, Any]:
         if not isinstance(default_color, str) or not _COLOR_RE.match(default_color):
             raise ChartError(f"META params[{index}].default must match #RRGGBB")
         out["default"] = default_color.upper()
+        labels = spec.get("labels")
+        if labels is not None:
+            _validate_param_labels(labels, index)
+            out["labels"] = {"zh": labels.get("zh", key), "en": labels.get("en", key)}
+        return out
+    if ptype == "timeframe":
+        default_tf = spec.get("default", "")
+        if not isinstance(default_tf, str) or (default_tf and not _TIMEFRAME_RE.match(default_tf)):
+            raise ChartError(f"META params[{index}].default must be a timeframe like 15m or 1D")
+        out["default"] = default_tf
         labels = spec.get("labels")
         if labels is not None:
             _validate_param_labels(labels, index)
@@ -741,6 +753,11 @@ def _resolve_params(params: Any, meta: dict[str, Any]) -> dict[str, Any]:
             if not isinstance(value, str) or not _COLOR_RE.match(value):
                 raise ChartError(f"param {key!r} must match #RRGGBB")
             resolved[key] = value.upper()
+            continue
+        if ptype == "timeframe":
+            if not isinstance(value, str) or (value and not _TIMEFRAME_RE.match(value)):
+                raise ChartError(f"param {key!r} must be a timeframe like 15m or 1D")
+            resolved[key] = value
             continue
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ChartError(f"param {key!r} must be a number")

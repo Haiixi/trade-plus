@@ -61,6 +61,8 @@ public class ChartStudyService {
     private static final int DEFAULT_LIMIT = 300;
     private static final Pattern INSTANCE_ID_PATTERN = Pattern.compile("^[A-Za-z][A-Za-z0-9_-]{0,31}$");
     // 两种诊断格式：图表校验器的 "(line N)" 与转译器的 "line N, column C: ..." / "line N: ..."
+    /** timeframe 参数：空串表示跟随图表，非空是 15m / 1h / 1D 这类表达式。 */
+    private static final Pattern TIMEFRAME_PATTERN = Pattern.compile("^(?:\\d{1,4}[mhHdDwW]|[1-9]\\d{0,3}|[DWM])$");
     private static final Pattern LINE_PATTERN =
             Pattern.compile("\\(line (\\d+)\\)|(?:^|[^\\d])line (\\d+)(?=[:,])", Pattern.MULTILINE);
     private static final String DEFAULT_COLOR = "#7a6ff0";
@@ -1192,6 +1194,16 @@ public class ChartStudyService {
             }
             return text.toUpperCase();
         }
+        if ("timeframe".equals(spec.type())) {
+            String text = provided == null ? spec.defaultText() : String.valueOf(provided);
+            if (text == null) {
+                text = "";
+            }
+            if (!text.isEmpty() && !TIMEFRAME_PATTERN.matcher(text).matches()) {
+                throw paramError(spec.key(), instanceId, provided, "must be a timeframe like 15m or 1D");
+            }
+            return text;
+        }
         String text = provided == null ? spec.defaultText() : String.valueOf(provided);
         if (text == null || !spec.options().contains(text)) {
             throw paramError(spec.key(), instanceId, provided, "must be one of " + spec.options());
@@ -1847,7 +1859,7 @@ public class ChartStudyService {
             String defaultText = null;
             if ("bool".equals(type)) {
                 defaultText = spec.path("default").asBoolean(false) ? "true" : "false";
-            } else if ("enum".equals(type) || "color".equals(type)) {
+            } else if ("enum".equals(type) || "color".equals(type) || "timeframe".equals(type)) {
                 defaultText = spec.path("default").asString(null);
             }
             out.add(

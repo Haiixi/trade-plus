@@ -208,6 +208,8 @@ META = {
          "labels": {"zh": "看涨缺口颜色", "en": "Bullish FVG color"}},
         {"key": "fvgBearColor", "type": "color", "default": "#FF0008",
          "labels": {"zh": "看跌缺口颜色", "en": "Bearish FVG color"}},
+        {"key": "fvgTimeframe", "type": "timeframe", "default": "",
+         "labels": {"zh": "缺口周期", "en": "FVG timeframe"}},
     ],
     "series": [
         {
@@ -405,6 +407,69 @@ def step(ctx, state):
             doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
             days = era * 146097 + doe - 719468
         return days * 86400 - offset_seconds
+    def _timeframe_seconds(raw):
+        """把 15m / 1h / 1D / 裸数字（分钟）解析成秒。"""
+        if not raw:
+            return 0
+        suffix = raw[-1]
+        if suffix in ("m", "h", "H", "d", "D", "w", "W"):
+            amount = int(raw[:-1]) if raw[:-1].isdigit() else 0
+            if suffix in ("m",):
+                return amount * 60
+            if suffix in ("h", "H"):
+                return amount * 3600
+            if suffix in ("d", "D"):
+                return amount * 86400
+            return amount * 604800
+        if raw.isdigit():
+            return int(raw) * 60
+        if raw == "D":
+            return 86400
+        if raw == "W":
+            return 604800
+        return 0
+
+    def _aggregate_for_timeframe(source_bars, raw_timeframe):
+        """把图表 bar 聚合成目标周期，返回（已收完的聚合 bar, 当前 bar 是否刚跨入新周期）。
+
+        没有更高周期数据通道时，用「把窗口内的图表 bar 按周期分桶」近似 TV 的 HTF 缺口。
+        只把「已收完」的桶交给缺口判定；当前 bar 刚跨进新周期时才算这个周期收完（无前视）。
+        """
+        span = _timeframe_seconds(raw_timeframe)
+        if span <= 0 or len(source_bars) < 3:
+            return source_bars, True
+        chart_span = epoch(source_bars[-1]["openTime"]) - epoch(source_bars[-2]["openTime"])
+        if chart_span <= 0 or chart_span >= span:
+            return source_bars, True
+        buckets = []
+        current = None
+        for row in source_bars:
+            key = epoch(row["openTime"]) // span
+            if current is None or current["key"] != key:
+                if current is not None:
+                    buckets.append(current)
+                current = {
+                    "key": key,
+                    "openTime": row["openTime"],
+                    "open": row["open"],
+                    "high": row["high"],
+                    "low": row["low"],
+                    "close": row["close"],
+                    "volume": row["volume"],
+                }
+            else:
+                current["high"] = str(max(float(current["high"]), float(row["high"])))
+                current["low"] = str(min(float(current["low"]), float(row["low"])))
+                current["close"] = row["close"]
+        # 当前 bar 所在桶还未收完：只把更早的桶交出去
+        boundary = False
+        last_key = epoch(source_bars[-1]["openTime"]) // span
+        prev_key = epoch(source_bars[-2]["openTime"]) // span
+        if last_key != prev_key:
+            boundary = True
+        completed = buckets[:-1] if buckets else []
+        return completed, boundary
+
     def pivot(length, side):
         """第 -1-length 根是否为枢轴（左右各 length 根都不越界）。"""
         if len(bars) < 2 * length + 1:
@@ -589,6 +654,7 @@ def step(ctx, state):
         "equilibrium": str(params.get("equilibriumColor", "#787B86")),
         "discount": str(params.get("discountColor", "#00B883")),
     }
+    fvg_timeframe = str(params.get("fvgTimeframe", "") or "")
     show_fvgs = bool(params.get("showFvgs", True))
     fvg_colors = {
         "bullish": str(params.get("fvgBullColor", "#00FF68")),
@@ -944,9 +1010,13 @@ def step(ctx, state):
 
     # ------------------------------------------------------------------
     # FVG（公允价值缺口，AC-09）：三根之间的不平衡带；回补即失效
-    if show_fvgs and max_fvgs > 0 and len(bars) >= 3:
-        first = bars[-3]
-        third = bars[-1]
+    fvg_bars = bars
+    fvg_bucket_close = True
+    if fvg_timeframe:
+        fvg_bars, fvg_bucket_close = _aggregate_for_timeframe(bars, fvg_timeframe)
+    if show_fvgs and max_fvgs > 0 and len(fvg_bars) >= 3 and fvg_bucket_close:
+        first = fvg_bars[-3]
+        third = fvg_bars[-1]
         first_high = float(first["high"])
         first_low = float(first["low"])
         third_high = float(third["high"])

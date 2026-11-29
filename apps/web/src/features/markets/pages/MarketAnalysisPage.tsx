@@ -140,6 +140,17 @@ function validateChartParams(
       }
       continue;
     }
+    if (spec.type === 'timeframe') {
+      const fallback = typeof spec.default === 'string' ? spec.default : '';
+      if (v === undefined || v === '') {
+        values[spec.key] = fallback;
+      } else if (!/^(?:\d{1,4}[mhHdDwW]|[1-9]\d{0,3}|[DWM])$/.test(v)) {
+        return { ok: false, message: `${artifact.name}: ${spec.key}=${v} must be a timeframe like 15m or 1D` };
+      } else {
+        values[spec.key] = v;
+      }
+      continue;
+    }
     if (spec.type === 'color') {
       const fallback = typeof spec.default === 'string' ? spec.default : '#7a6ff0';
       if (v === undefined || v === '') {

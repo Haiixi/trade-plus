@@ -53,6 +53,21 @@ export function ChartParamControl({
       </select>
     );
   }
+  if (spec.type === 'timeframe') {
+    return (
+      <input
+        className="input mono"
+        data-testid={testId}
+        aria-label={name}
+        title={`${name} · 15m / 1h / 1D（空=跟随图表）`}
+        style={{ width }}
+        type="text"
+        placeholder="跟随图表"
+        value={value}
+        onChange={(e) => onChange(e.target.value.trim())}
+      />
+    );
+  }
   if (spec.type === 'color') {
     return (
       <input

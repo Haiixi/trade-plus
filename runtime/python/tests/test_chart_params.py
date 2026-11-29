@@ -186,7 +186,7 @@ def test_run_session_uses_bool_and_enum_params() -> None:
     assert float(last) == 11.0
 
 
-def test_max_params_allows_64_but_not_65() -> None:
+def test_max_params_allows_96_but_not_97() -> None:
     def source(count: int) -> str:
         params = ", ".join(
             '{"key": "p%d", "type": "int", "default": 1}' % i for i in range(count)
@@ -201,7 +201,55 @@ def test_max_params_allows_64_but_not_65() -> None:
             '    return {"state": state, "ops": [{"op": "point", "layer": "v", "value": 1.0, "segment": None}]}\n'
         )
 
-    assert validate_source(source(64))["status"] == "OK"
-    too_many = validate_source(source(65))
+    assert validate_source(source(96))["status"] == "OK"
+    too_many = validate_source(source(97))
     assert too_many["status"] != "OK"
     assert "at most" in (too_many["error"] or "")
+
+
+def test_timeframe_param_type_validates_and_passes_through() -> None:
+    """timeframe 类型：空串表示跟随图表，非空必须是 15m / 1h / 1D 这类表达式。"""
+
+    meta = {
+        "schemaVersion": 2,
+        "kind": "indicator",
+        "name": "tf probe",
+        "overlay": False,
+        "warmup": 1,
+        "params": [{"key": "htf", "type": "timeframe", "default": ""}],
+        "series": [{"id": "v", "kind": "line", "visible": True, "color": "#FF0000", "width": 1}],
+        "fills": [],
+        "events": [],
+        "capabilities": ["line"],
+    }
+    source = (
+        "META = " + repr(meta) + "\n\n"
+        "def init(params):\n    return {}\n\n"
+        "def step(ctx, state):\n"
+        "    return {\"state\": state, \"ops\": [{\"op\": \"point\", \"layer\": \"v\", \"value\": 1.0, \"segment\": None}]}\n"
+    )
+    result = validate_source(source)
+    assert result["status"] == "OK", result
+    spec = result["meta"]["params"][0]
+    assert spec["type"] == "timeframe"
+    assert spec["default"] == ""
+
+    from tradepulse_runtime.chart_compute import _resolve_params
+
+    assert _resolve_params({"htf": "15m"}, result["meta"])["htf"] == "15m"
+    assert _resolve_params({"htf": "1D"}, result["meta"])["htf"] == "1D"
+    assert _resolve_params({"htf": ""}, result["meta"])["htf"] == ""
+    # 裸数字是合法 TV 周期（"15" = 15 分钟），这里只拒绝非法写法
+    for bad in ("abc", "1.5h", "m", "1x"):
+        with pytest.raises(ChartError):
+            _resolve_params({"htf": bad}, result["meta"])
+
+    bad_default = dict(meta)
+    bad_default["params"] = [{"key": "htf", "type": "timeframe", "default": "soon"}]
+    bad_source = (
+        "META = " + repr(bad_default) + "\n\n"
+        "def init(params):\n    return {}\n\n"
+        "def step(ctx, state):\n"
+        "    return {\"state\": state, \"ops\": [{\"op\": \"point\", \"layer\": \"v\", \"value\": 1.0, \"segment\": None}]}\n"
+    )
+    assert validate_source(bad_source)["status"] != "OK"

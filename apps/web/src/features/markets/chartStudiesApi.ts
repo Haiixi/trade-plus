@@ -22,7 +22,7 @@ export const RENDERER_CAPABILITIES: readonly string[] = [
 export type ChartStudyKind = 'indicator' | 'strategy';
 
 /** Param kinds: numeric plus switch (bool), enum and color. */
-export type ChartParamType = 'int' | 'float' | 'bool' | 'enum' | 'color';
+export type ChartParamType = 'int' | 'float' | 'bool' | 'enum' | 'color' | 'timeframe';
 
 /** Bilingual label: zh / en (falls back to the key or the option value). */
 export type ChartParamLabels = { zh: string; en: string };
