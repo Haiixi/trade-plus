@@ -83,6 +83,26 @@ META = {
          "labels": {"zh": "多头颜色", "en": "Bullish color"}},
         {"key": "bearColor", "type": "color", "default": "#F23645",
          "labels": {"zh": "空头颜色", "en": "Bearish color"}},
+        {"key": "internalBullColor", "type": "color", "default": "#00B883",
+         "labels": {"zh": "内部多头颜色", "en": "Internal bullish color"}},
+        {"key": "internalBearColor", "type": "color", "default": "#F23645",
+         "labels": {"zh": "内部空头颜色", "en": "Internal bearish color"}},
+        {"key": "swingBullColor", "type": "color", "default": "#00B883",
+         "labels": {"zh": "摆动多头颜色", "en": "Swing bullish color"}},
+        {"key": "swingBearColor", "type": "color", "default": "#F23645",
+         "labels": {"zh": "摆动空头颜色", "en": "Swing bearish color"}},
+        {"key": "internalLabelSize", "type": "enum",
+         "options": ["tiny", "small", "normal"], "default": "tiny",
+         "labels": {"zh": "内部标签字号", "en": "Internal label size"},
+         "optionLabels": {"tiny": {"zh": "极小", "en": "Tiny"},
+                          "small": {"zh": "小", "en": "Small"},
+                          "normal": {"zh": "正常", "en": "Normal"}}},
+        {"key": "swingLabelSize", "type": "enum",
+         "options": ["tiny", "small", "normal"], "default": "small",
+         "labels": {"zh": "摆动标签字号", "en": "Swing label size"},
+         "optionLabels": {"tiny": {"zh": "极小", "en": "Tiny"},
+                          "small": {"zh": "小", "en": "Small"},
+                          "normal": {"zh": "正常", "en": "Normal"}}},
         {"key": "labelSize", "type": "enum",
          "options": ["tiny", "small", "normal"], "default": "small",
          "labels": {"zh": "标签字号", "en": "Label size"},
@@ -437,7 +457,13 @@ def step(ctx, state):
             # firstVisibleTime 起画、且 firstVisibleTime 晚于 invalidateTime 的
             # 对象不画，同一根 bar 的收盘时间晚于开盘时间会使可见区间为空）。
             # 对象本来就是突破那根 bar 收盘时才发出的，实时观感上仍是「确认后出现」。
-            structure_id = "structure:%s:%s:%d" % (kind, "bull" if direction > 0 else "bear", epoch(open_time))
+            # id 带 scope：swing 与 internal 同一根 bar 同向突破必须各自成对象，否则会互相覆盖。
+            structure_id = "structure:%s:%s:%s:%d" % (
+                kind,
+                "bull" if direction > 0 else "bear",
+                scope,
+                epoch(open_time),
+            )
             ops.append(
                 obj(
                     structure_id,
@@ -446,9 +472,9 @@ def step(ctx, state):
                     direction="bullish" if direction > 0 else "bearish",
                     label=label_for("BOS" if kind == "bos" else "CHoCH", "突破" if kind == "bos" else "反转"),
                     style={
-                        "color": direction_color("bullish" if direction > 0 else "bearish"),
+                        "color": direction_color("bullish" if direction > 0 else "bearish", scope),
                         "lineStyle": scope_line_style(scope),
-                        "labelSize": label_size,
+                        "labelSize": scope_label_size(scope),
                     },
                     price={"value": level["price"]},
                     anchorTime=level["time"],
@@ -477,9 +503,9 @@ def step(ctx, state):
                 scope=scope,
                 direction="bearish" if direction > 0 else "bullish",
                 style={
-                    "color": direction_color("bearish" if direction > 0 else "bullish"),
+                    "color": direction_color("bearish" if direction > 0 else "bullish", scope),
                     "lineStyle": scope_line_style(scope),
-                    "labelSize": label_size,
+                    "labelSize": scope_label_size(scope),
                 },
                 price={"value": level["price"]},
                 anchorTime=level["time"],
@@ -606,9 +632,20 @@ def step(ctx, state):
         ("bullish", "swing"): str(params.get("swingObBullColor", "#1848CC")),
         ("bearish", "swing"): str(params.get("swingObBearColor", "#B22833")),
     }
+    structure_colors = {
+        ("bullish", "internal"): str(params.get("internalBullColor", "#00B883")),
+        ("bearish", "internal"): str(params.get("internalBearColor", "#F23645")),
+        ("bullish", "swing"): str(params.get("swingBullColor", "#00B883")),
+        ("bearish", "swing"): str(params.get("swingBearColor", "#F23645")),
+    }
+    scope_label_sizes = {
+        "internal": str(params.get("internalLabelSize", "tiny")),
+        "swing": str(params.get("swingLabelSize", "small")),
+    }
     if style_mode == "Monochrome":
         bull_color = "#787B86"
         bear_color = "#787B86"
+        structure_colors = {key: "#787B86" for key in structure_colors}
 
     def label_for(en_text, zh_text):
         """双语文案：`labelLang` 决定对象上画的文字（默认英文，与 TV 一致）。"""
@@ -620,8 +657,13 @@ def step(ctx, state):
     def scope_line_style(scope):
         return swing_line_style if scope == "swing" else internal_line_style
 
-    def direction_color(direction):
+    def direction_color(direction, scope=None):
+        if scope is not None:
+            return structure_colors.get((direction, scope), bull_color if direction == "bullish" else bear_color)
         return bull_color if direction == "bullish" else bear_color
+
+    def scope_label_size(scope):
+        return scope_label_sizes.get(scope, label_size)
 
     def swing_label(scope, side, price, previous):
         """HH/HL/LH/LL：与前一个同侧枢轴比较得出四分类。"""
@@ -710,9 +752,9 @@ def step(ctx, state):
                     scope=scope,
                     direction="bearish" if side == "high" else "bullish",
                     style={
-                        "color": direction_color("bearish" if side == "high" else "bullish"),
+                        "color": direction_color("bearish" if side == "high" else "bullish", scope),
                         "lineStyle": scope_line_style(scope),
-                        "labelSize": label_size,
+                        "labelSize": scope_label_size(scope),
                     },
                     price={"value": found["price"]},
                     anchorTime=found["time"],

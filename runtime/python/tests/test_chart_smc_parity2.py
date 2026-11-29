@@ -222,23 +222,33 @@ def test_levels_style_and_colour_are_configurable() -> None:
         assert params[key]["default"] is True
 
     meta = validate_source(SMC_SOURCE)["meta"]
-    assert len(meta["params"]) == 58
+    assert len(meta["params"]) == 64
 
 
 def test_labelswitch_and_label_size_reach_objects() -> None:
+    # 结构字号按 scope 分别配置（TV 的 Internal / Swing Label Size）
+    meta = validate_source(SMC_SOURCE)["meta"]
+    params = {p["key"]: p for p in meta["params"]}
+    assert params["internalLabelSize"]["default"] == "tiny"
+    assert params["swingLabelSize"]["default"] == "small"
+
     result = run_session(
         SMC_SOURCE,
-        {"swingLength": 2, "labelLang": "en", "labelSize": "normal"},
+        {
+            "swingLength": 2,
+            "labelLang": "en",
+            "internalLabelSize": "normal",
+            "swingLabelSize": "tiny",
+            "maxStructureLines": 200,
+        },
         _bars(600),
     )
     structures = [o for o in result["objects"] if o["type"] in ("bos", "choch")]
     assert structures
     assert {o["label"] for o in structures} <= {"BOS", "CHoCH"}
-    assert {o["style"]["labelSize"] for o in structures} == {"normal"}
-
-    small = run_session(SMC_SOURCE, {"swingLength": 2, "labelSize": "tiny"}, _bars(600))
-    small_structures = [o for o in small["objects"] if o["type"] in ("bos", "choch")]
-    assert {o["style"]["labelSize"] for o in small_structures} == {"tiny"}
+    sizes = {o["scope"]: o["style"]["labelSize"] for o in structures}
+    assert sizes.get("internal") == "normal"
+    assert sizes.get("swing") == "tiny"
 
 def test_zone_and_fvg_switches_and_colours() -> None:
     """区域开关/三色、FVG 开关/双色：关掉时不画对象，颜色取配置。"""
@@ -273,3 +283,28 @@ def test_zone_and_fvg_switches_and_colours() -> None:
 
     gap_result = run_session(SMC_SOURCE, {"swingLength": 2, "showFvgs": False}, _gap_bars())
     assert [o for o in gap_result["objects"] if o["type"] in ("fvgUp", "fvgDown")] == []
+
+def test_internal_and_swing_structures_coexist_with_own_colours() -> None:
+    """swing 与 internal 用同样长度时必须各自成对象（id 带 scope），且颜色/字号按各自配置。"""
+    result = run_session(
+        SMC_SOURCE,
+        {
+            "swingLength": 2,
+            "internalLength": 2,
+            "maxStructureLines": 200,
+            "internalBullColor": "#111111",
+            "swingBullColor": "#222222",
+            "internalLabelSize": "normal",
+            "swingLabelSize": "tiny",
+        },
+        _bars(600),
+    )
+    structures = [o for o in result["objects"] if o["type"] in ("bos", "choch")]
+    by_scope = {o["scope"]: o for o in structures}
+    assert set(by_scope) == {"swing", "internal"}
+    assert by_scope["internal"]["style"]["color"] == "#111111"
+    assert by_scope["swing"]["style"]["color"] == "#222222"
+    assert by_scope["internal"]["style"]["labelSize"] == "normal"
+    assert by_scope["swing"]["style"]["labelSize"] == "tiny"
+    assert ":internal:" in by_scope["internal"]["id"]
+    assert ":swing:" in by_scope["swing"]["id"]
