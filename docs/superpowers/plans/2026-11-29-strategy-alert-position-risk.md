@@ -328,3 +328,9 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 **单测**：`ExecutionModeAndTagTest` 5 项（模式解析/审计校验/标签解析）+ 既有 41 项 = **46/46 通过**。
 
 **已知限制**：PAPER 市价单仍停在 `NEW`（项目现有撮合逻辑），所以对账器要等真实成交链路才会补标签；`AUTO` 的触发仍是「接口调用时判定」，未做后台信号驱动循环。
+
+### M4 前端：执行模式面板（2026-11-29，提交见下）
+
+`/position` 页面新增「执行模式（账户 × 标的）」面板：模式下拉（MANUAL / AUTO_LIMITED / AUTO）、单笔名义上限、每日自动笔数、风险声明勾选（非 MANUAL 时必勾）；计划列表在 DRAFT 状态下按当前模式显示「自动执行」按钮。
+
+**验证**：`tsc -b` 通过、`eslint src/features/position` 通过。

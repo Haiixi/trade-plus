@@ -5,17 +5,21 @@ import type { AccountSummary } from '../../paper/types';
 import { AppShell } from '../../shell/AppShell';
 import {
   approvePlan,
+  autoExecutePlan,
   calculatePosition,
   executePlan,
   fetchAllocation,
+  fetchExecutionMode,
   fetchPlans,
   precheck,
   rejectPlan,
   savePlan,
+  updateExecutionMode,
 } from '../api';
 import type {
   Allocation,
   CalculationResult,
+  ExecutionModeKind,
   Plan,
   Period,
   RiskLevel,
@@ -91,6 +95,11 @@ export function PositionPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<ExecutionModeKind>('MANUAL');
+  const [modeMaxNotional, setModeMaxNotional] = useState('9000');
+  const [modeMaxPerDay, setModeMaxPerDay] = useState('3');
+  const [modeAck, setModeAck] = useState(false);
+  const [modeSaving, setModeSaving] = useState(false);
 
   const loadBase = useCallback(async () => {
     try {
@@ -130,6 +139,23 @@ export function PositionPage() {
     void loadPlans();
     void loadAllocation();
   }, [loadPlans, loadAllocation]);
+
+  useEffect(() => {
+    if (!accountId || !instrumentId) return;
+    let cancelled = false;
+    fetchExecutionMode(accountId, instrumentId.trim())
+      .then((data) => {
+        if (cancelled) return;
+        setMode(data.mode);
+        setModeMaxNotional(data.maxNotionalPerOrder ?? '9000');
+        setModeMaxPerDay(String(data.maxAutoOrdersPerDay));
+        setModeAck(data.acknowledgedRisk);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId, instrumentId]);
 
   const body = useMemo(() => {
     const base = {
@@ -212,6 +238,43 @@ export function PositionPage() {
     try {
       await rejectPlan(plan.publicId, '前端拒绝');
       await loadPlans();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onSaveMode() {
+    setModeSaving(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const saved = await updateExecutionMode({
+        accountPublicId: accountId,
+        instrumentId: instrumentId.trim(),
+        mode,
+        maxNotionalPerOrder: modeMaxNotional.trim() || undefined,
+        maxAutoOrdersPerDay: Number(modeMaxPerDay) || 3,
+        acknowledgedRisk: modeAck,
+      });
+      setMode(saved.mode);
+      setMessage(`执行模式已切到 ${saved.mode}`);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setModeSaving(false);
+    }
+  }
+
+  async function onAutoExecute(plan: Plan) {
+    setBusy(true);
+    setError(null);
+    try {
+      const executed = await autoExecutePlan(plan.publicId);
+      setMessage(`自动执行完成，订单 ${executed.orderPublicId?.slice(0, 8) ?? '已提交'}…`);
+      await loadPlans();
+      await loadAllocation();
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -439,6 +502,56 @@ export function PositionPage() {
                 )}
               </div>
             )}
+
+            <div style={{ border: '1px solid var(--border, #333)', borderRadius: 8, padding: 12 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
+                执行模式（账户 × 标的）
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
+                <Field label="模式">
+                  <select
+                    value={mode}
+                    onChange={(event) => setMode(event.target.value as ExecutionModeKind)}
+                    style={inputStyle}
+                  >
+                    <option value="MANUAL">手动 MANUAL</option>
+                    <option value="AUTO_LIMITED">限额自动 AUTO_LIMITED</option>
+                    <option value="AUTO">全自动 AUTO</option>
+                  </select>
+                </Field>
+                <Field label="单笔名义上限">
+                  <input
+                    value={modeMaxNotional}
+                    onChange={(event) => setModeMaxNotional(event.target.value)}
+                    style={inputStyle}
+                  />
+                </Field>
+                <Field label="每日自动笔数">
+                  <input
+                    value={modeMaxPerDay}
+                    onChange={(event) => setModeMaxPerDay(event.target.value)}
+                    style={inputStyle}
+                  />
+                </Field>
+                <button
+                  onClick={() => void onSaveMode()}
+                  disabled={modeSaving || !accountId}
+                  style={{ padding: '6px 12px' }}
+                >
+                  保存模式
+                </button>
+              </div>
+              {mode !== 'MANUAL' && (
+                <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8, fontSize: 12 }}>
+                  <input
+                    type="checkbox"
+                    checked={modeAck}
+                    onChange={(event) => setModeAck(event.target.checked)}
+                  />
+                  我已了解自动执行风险（切换自动必须勾选；长线档不允许自动执行）
+                </label>
+              )}
+            </div>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -530,6 +643,15 @@ export function PositionPage() {
                           <td>{STATUS_LABEL[plan.status] ?? plan.status}</td>
                           <td align="right">{computed.qty ?? '—'}</td>
                           <td align="right">
+                            {plan.status === 'DRAFT' && mode !== 'MANUAL' && (
+                              <button
+                                onClick={() => void onAutoExecute(plan)}
+                                disabled={busy}
+                                style={{ marginRight: 6 }}
+                              >
+                                自动执行
+                              </button>
+                            )}
                             {plan.status === 'DRAFT' && (
                               <>
                                 <button onClick={() => void onApprove(plan)} disabled={busy} style={{ marginRight: 6 }}>

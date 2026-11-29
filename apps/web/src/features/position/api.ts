@@ -3,6 +3,8 @@ import type {
   Allocation,
   CalculateBody,
   CalculationResult,
+  ExecutionMode,
+  ExecutionModeKind,
   Plan,
   PlanList,
   PlanStatus,
@@ -79,5 +81,35 @@ export async function executePlan(publicId: string, orderToken: string): Promise
   return apiFetch(`/api/v1/position-plans/${encodeURIComponent(publicId)}/execute`, {
     method: 'POST',
     body: JSON.stringify({ orderToken }),
+  });
+}
+
+export async function autoExecutePlan(publicId: string): Promise<Plan> {
+  return apiFetch(`/api/v1/position-plans/${encodeURIComponent(publicId)}/auto-execute`, {
+    method: 'POST',
+  });
+}
+
+export async function fetchExecutionMode(
+  accountPublicId: string,
+  instrumentId: string,
+): Promise<ExecutionMode> {
+  const params = new URLSearchParams({ accountPublicId, instrumentId });
+  return apiFetch(`/api/v1/execution-modes?${params.toString()}`);
+}
+
+export type UpdateExecutionModeBody = {
+  accountPublicId: string;
+  instrumentId?: string;
+  mode: ExecutionModeKind;
+  maxNotionalPerOrder?: string;
+  maxAutoOrdersPerDay?: number;
+  acknowledgedRisk?: boolean;
+};
+
+export async function updateExecutionMode(body: UpdateExecutionModeBody): Promise<ExecutionMode> {
+  return apiFetch('/api/v1/execution-modes', {
+    method: 'PUT',
+    body: JSON.stringify(body),
   });
 }

@@ -127,3 +127,16 @@ export type PrecheckResult = {
   checks: CheckView[];
   suggestions: string[];
 };
+
+export type ExecutionModeKind = 'MANUAL' | 'AUTO' | 'AUTO_LIMITED';
+
+export type ExecutionMode = {
+  accountPublicId: string;
+  strategyId: number | null;
+  instrumentId: string | null;
+  mode: ExecutionModeKind;
+  maxNotionalPerOrder: string | null;
+  maxAutoOrdersPerDay: number;
+  acknowledgedRisk: boolean;
+  updatedAt: string | null;
+};
