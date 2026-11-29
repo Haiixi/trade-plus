@@ -61,3 +61,16 @@ Java `ParamSpec` 只有数值 min/max；Web 参数面板只有数字输入框。
 3. P1 SMC 功能与展示（分批：标签/线型 → 强弱高低/结构过滤 → OB/FVG/EQ → 样式与可见范围）
 4. P2 双语（在 P1 文案落定时统一接入）
 5. 全套回归：Python / Java / Web / 真实 Chrome E2E（含并排截图对照）
+
+## 进展记录（2026-11-29 22:50）
+
+| 项 | 状态 | 证据 |
+| --- | --- | --- |
+| P0 Python 参数模型（bool/enum/color + labels + MAX_PARAMS 64） | ✅ 完成 | `tests/test_chart_params.py` 18 项；图表 Python 套件 117 passed |
+| P0 Java 参数透传与回显 | ✅ 完成 | `ChartStudiesParamTypesApiTest` 3 项；Java 图表子集 75 passed |
+| P0 Web 参数面板（checkbox/select/颜色） | ✅ 完成 | `tests/paramDisplay.test.ts` 4 项；Web 84 passed；tsc 0；eslint 0 errors |
+| P3 十字线水平行情（horzLine + 价格标签） | ✅ 完成 | E2E 15 步全 PASS（2026-11-29 22:49） |
+| P3 双击复位 fitContent | ✅ 完成 | 同上 |
+| P3 右侧拖出空白 / 自由伸缩 | ⏸ 未落地 | 试过 `fixRightEdge=false` + `rightOffset` 0/4/8：都会让 S4/S10/S11a 的像素映射断言失败（行数/列映射假设 bars 铺满画布）。需要先把 E2E 的 bar↔column 标定改成基于 `logicalToCoordinate`，再开这个开关 |
+| P1 SMC 功能与展示对齐 | ⏳ 未开始 | 依赖 P0（已完成），按 `LUXALGO-SMC-SETTINGS.md` 的 52 项推进 |
+| P2 中英双语 | ⏳ 部分 | 参数名/选项已支持 `labels{zh,en}` 与 `tradepulse.lang`；指标名/事件/图例文案待接 |

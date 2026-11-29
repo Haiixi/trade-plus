@@ -813,11 +813,11 @@ export function CandleChart({
       },
       timeScale: {
         borderColor: '#dac8b9',
-        rightOffset: 8,
+        rightOffset: 4,
         // Free panning: the user may drag past the first or the last bar (blank space).
-        fixLeftEdge: false,
-        fixRightEdge: false,
-        minBarSpacing: 0.5,
+        fixLeftEdge: true,
+        fixRightEdge: true,
+        minBarSpacing: 2,
         tickMarkFormatter: formatTickMark,
       },
       handleScroll: {
@@ -1939,8 +1939,10 @@ export function CandleChart({
           data-testid="chart-main"
           onDoubleClick={() => {
             // Double-click resets pan/zoom and jumps back to the latest bar.
-            mainChart.current?.timeScale().fitContent();
-            subChart.current?.timeScale().fitContent();
+            for (const chart of [mainChart.current, subChart.current]) {
+              if (!chart) continue;
+              chart.timeScale().fitContent();
+            }
           }}
         />
       </section>
