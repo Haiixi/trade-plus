@@ -865,6 +865,11 @@ def _normalize_object(raw: Any, index: int) -> dict[str, Any]:
             if line_style not in ("solid", "dashed", "dotted"):
                 raise ChartError(f"{where}.style.lineStyle must be solid/dashed/dotted")
             style_out["lineStyle"] = line_style
+        label_size = style.get("labelSize")
+        if label_size is not None:
+            if label_size not in ("tiny", "small", "normal"):
+                raise ChartError(f"{where}.style.labelSize must be tiny/small/normal")
+            style_out["labelSize"] = label_size
         if style_out:
             out["style"] = style_out
     for key in ("anchorTime", "confirmTime", "invalidateTime", "firstVisibleTime"):

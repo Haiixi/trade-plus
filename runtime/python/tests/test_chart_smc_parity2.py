@@ -209,3 +209,33 @@ def test_bilingual_names_and_titles_carry_both_languages() -> None:
         title = event["title"]
         assert any("\u4e00" <= ch <= "\u9fff" for ch in title), title
         assert any("A" <= ch <= "z" for ch in title), title
+
+def test_levels_style_and_colour_are_configurable() -> None:
+    """日/周/月高低：线型与颜色可配，标签按语言切 PDH/PWH/PMH。"""
+    params = {p["key"]: p for p in validate_source(SMC_SOURCE)["meta"]["params"]}
+    for key in ("dailyLevelsStyle", "weeklyLevelsStyle", "monthlyLevelsStyle"):
+        assert params[key]["options"] == ["solid", "dashed", "dotted"], key
+        assert params[key]["default"] == "solid"
+    for key in ("dailyLevelsColor", "weeklyLevelsColor", "monthlyLevelsColor"):
+        assert params[key]["type"] == "color"
+    for key in ("showDailyLevels", "showWeeklyLevels", "showMonthlyLevels"):
+        assert params[key]["default"] is True
+
+    meta = validate_source(SMC_SOURCE)["meta"]
+    assert len(meta["params"]) == 51
+
+
+def test_labelswitch_and_label_size_reach_objects() -> None:
+    result = run_session(
+        SMC_SOURCE,
+        {"swingLength": 2, "labelLang": "en", "labelSize": "normal"},
+        _bars(600),
+    )
+    structures = [o for o in result["objects"] if o["type"] in ("bos", "choch")]
+    assert structures
+    assert {o["label"] for o in structures} <= {"BOS", "CHoCH"}
+    assert {o["style"]["labelSize"] for o in structures} == {"normal"}
+
+    small = run_session(SMC_SOURCE, {"swingLength": 2, "labelSize": "tiny"}, _bars(600))
+    small_structures = [o for o in small["objects"] if o["type"] in ("bos", "choch")]
+    assert {o["style"]["labelSize"] for o in small_structures} == {"tiny"}

@@ -147,6 +147,33 @@ META = {
          "labels": {"zh": "摆动多头订单块颜色", "en": "Swing bullish OB color"}},
         {"key": "swingObBearColor", "type": "color", "default": "#B22833",
          "labels": {"zh": "摆动空头订单块颜色", "en": "Swing bearish OB color"}},
+        {"key": "dailyLevelsStyle", "type": "enum", "options": ["solid", "dashed", "dotted"], "default": "solid",
+         "labels": {"zh": "日高日低线型", "en": "Daily level style"},
+         "optionLabels": {"solid": {"zh": "实线", "en": "Solid"},
+                          "dashed": {"zh": "虚线", "en": "Dashed"},
+                          "dotted": {"zh": "点线", "en": "Dotted"}}},
+        {"key": "dailyLevelsColor", "type": "color", "default": "#2962FF",
+         "labels": {"zh": "日高日低颜色", "en": "Daily level color"}},
+        {"key": "weeklyLevelsStyle", "type": "enum", "options": ["solid", "dashed", "dotted"], "default": "solid",
+         "labels": {"zh": "周高周低线型", "en": "Weekly level style"},
+         "optionLabels": {"solid": {"zh": "实线", "en": "Solid"},
+                          "dashed": {"zh": "虚线", "en": "Dashed"},
+                          "dotted": {"zh": "点线", "en": "Dotted"}}},
+        {"key": "weeklyLevelsColor", "type": "color", "default": "#2962FF",
+         "labels": {"zh": "周高周低颜色", "en": "Weekly level color"}},
+        {"key": "monthlyLevelsStyle", "type": "enum", "options": ["solid", "dashed", "dotted"], "default": "solid",
+         "labels": {"zh": "月高月低线型", "en": "Monthly level style"},
+         "optionLabels": {"solid": {"zh": "实线", "en": "Solid"},
+                          "dashed": {"zh": "虚线", "en": "Dashed"},
+                          "dotted": {"zh": "点线", "en": "Dotted"}}},
+        {"key": "monthlyLevelsColor", "type": "color", "default": "#2962FF",
+         "labels": {"zh": "月高月低颜色", "en": "Monthly level color"}},
+        {"key": "showDailyLevels", "type": "bool", "default": True,
+         "labels": {"zh": "日高日低", "en": "Daily levels"}},
+        {"key": "showWeeklyLevels", "type": "bool", "default": True,
+         "labels": {"zh": "周高周低", "en": "Weekly levels"}},
+        {"key": "showMonthlyLevels", "type": "bool", "default": True,
+         "labels": {"zh": "月高月低", "en": "Monthly levels"}},
     ],
     "series": [
         {
@@ -407,6 +434,7 @@ def step(ctx, state):
                     style={
                         "color": direction_color("bullish" if direction > 0 else "bearish"),
                         "lineStyle": scope_line_style(scope),
+                        "labelSize": label_size,
                     },
                     price={"value": level["price"]},
                     anchorTime=level["time"],
@@ -437,6 +465,7 @@ def step(ctx, state):
                 style={
                     "color": direction_color("bearish" if direction > 0 else "bullish"),
                     "lineStyle": scope_line_style(scope),
+                    "labelSize": label_size,
                 },
                 price={"value": level["price"]},
                 anchorTime=level["time"],
@@ -514,6 +543,9 @@ def step(ctx, state):
     bull_color = str(params.get("bullColor", "#00B883"))
     bear_color = str(params.get("bearColor", "#F23645"))
     label_lang = str(params.get("labelLang", "en"))
+    label_size = str(params.get("labelSize", "small"))
+    if label_size not in ("tiny", "small", "normal"):
+        label_size = "small"
     ob_filter = str(params.get("obFilter", "Atr"))
     ob_mitigation = str(params.get("obMitigation", "High/Low"))
     fvg_extend = int(params.get("fvgExtend", 1))
@@ -533,6 +565,16 @@ def step(ctx, state):
     internal_ob_count = int(params.get("internalObCount", 10))
     show_swing_ob = bool(params.get("showSwingOb", False))
     swing_ob_count = int(params.get("swingObCount", 5))
+    level_styles = {
+        "day": (str(params.get("dailyLevelsStyle", "solid")), str(params.get("dailyLevelsColor", "#2962FF"))),
+        "week": (str(params.get("weeklyLevelsStyle", "solid")), str(params.get("weeklyLevelsColor", "#2962FF"))),
+        "month": (str(params.get("monthlyLevelsStyle", "solid")), str(params.get("monthlyLevelsColor", "#2962FF"))),
+    }
+    level_visible = {
+        "day": bool(params.get("showDailyLevels", True)),
+        "week": bool(params.get("showWeeklyLevels", True)),
+        "month": bool(params.get("showMonthlyLevels", True)),
+    }
     ob_colors = {
         ("bullish", "internal"): str(params.get("internalObBullColor", "#3179F5")),
         ("bearish", "internal"): str(params.get("internalObBearColor", "#F77C80")),
@@ -645,6 +687,7 @@ def step(ctx, state):
                     style={
                         "color": direction_color("bearish" if side == "high" else "bullish"),
                         "lineStyle": scope_line_style(scope),
+                        "labelSize": label_size,
                     },
                     price={"value": found["price"]},
                     anchorTime=found["time"],
@@ -763,7 +806,9 @@ def step(ctx, state):
                                 style={
                                     "color": ob_color(ob["direction"], scope),
                                     "opacity": 0.18,
+                                    "labelSize": label_size,
                                 },
+
                                 price={"top": ob["top"], "bottom": ob["bottom"]},
                                 anchorTime=ob["anchorTime"],
                                 confirmTime=close_time,
@@ -803,7 +848,7 @@ def step(ctx, state):
                     scope="swing",
                     direction="bearish",
                     label=high_text,
-                    style={"color": bear_color, "lineStyle": "dotted"},
+                    style={"color": bear_color, "lineStyle": "dotted", "labelSize": label_size},
                     price={"value": trailing["top"]},
                     anchorTime=trailing["topTime"],
                     confirmTime=close_time,
@@ -820,7 +865,7 @@ def step(ctx, state):
                     scope="swing",
                     direction="bullish",
                     label=low_text,
-                    style={"color": bull_color, "lineStyle": "dotted"},
+                    style={"color": bull_color, "lineStyle": "dotted", "labelSize": label_size},
                     price={"value": trailing["bottom"]},
                     anchorTime=trailing["bottomTime"],
                     confirmTime=close_time,
@@ -879,7 +924,9 @@ def step(ctx, state):
                     style={
                         "color": bull_color if gap[0] == "bullish" else bear_color,
                         "opacity": 0.1,
+                        "labelSize": label_size,
                     },
+
                     meta={
                         "bars": 3,
                         "autoThreshold": fvg_auto_threshold,
@@ -1012,15 +1059,17 @@ def step(ctx, state):
         coverage = "full" if previous["firstEpoch"] <= bucket_start(kind, previous["key"]) else "partial"
         s["prevLevels"][kind] = {"high": previous["high"], "low": previous["low"]}
         s["prevBroken"][kind] = {"high": False, "low": False}
-        period_label = {
-            "day": ("前日高", "前日低"),
-            "week": ("前周高", "前周低"),
-            "month": ("前月高", "前月低"),
-        }[kind]
+        period_tag = {"day": "PD", "week": "PW", "month": "PM"}[kind]
+        period_label = (
+            label_for(period_tag + "H", {"day": "前日高", "week": "前周高", "month": "前月高"}[kind]),
+            label_for(period_tag + "L", {"day": "前日低", "week": "前周低", "month": "前月低"}[kind]),
+        )
         for side, value, label in (
             ("high", previous["high"], period_label[0]),
             ("low", previous["low"], period_label[1]),
         ):
+            if not level_visible[kind]:
+                continue
             ops.append(
                 obj(
                     "prev:%s:%s:%s" % (kind, side, previous["key"]),
@@ -1033,7 +1082,12 @@ def step(ctx, state):
                     # 无前视：这条线是「上一周期收完之后」才知道的，因此从本根起才可见
                     firstVisibleTime=close_time,
                     status="confirmed",
-                    style={"color": "#F0B90B", "opacity": 0.55, "lineStyle": "dashed"},
+                    style={
+                        "color": level_styles[kind][1],
+                        "opacity": 0.55,
+                        "lineStyle": level_styles[kind][0],
+                        "labelSize": label_size,
+                    },
                     meta={"period": kind, "coverage": coverage, "lookahead": "off"},
                 )
             )
@@ -1051,7 +1105,12 @@ def step(ctx, state):
                         confirmTime=close_time,
                         firstVisibleTime=previous["first"],
                         status="confirmed",
-                        style={"color": "#F0B90B", "opacity": 0.28, "lineStyle": "dotted"},
+                        style={
+                            "color": level_styles[kind][1],
+                            "opacity": 0.28,
+                            "lineStyle": "dotted",
+                            "labelSize": label_size,
+                        },
                         meta={
                             "period": kind,
                             "coverage": coverage,

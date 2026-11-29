@@ -180,7 +180,12 @@ export type ChartStudyObject = {
   label?: string;
   status?: 'active' | 'confirmed' | 'mitigated' | 'invalidated' | 'deleted';
   price?: { top: number; bottom: number } | { value: number };
-  style?: { color?: string; opacity?: number; lineStyle?: 'solid' | 'dashed' | 'dotted' };
+  style?: {
+    color?: string;
+    opacity?: number;
+    lineStyle?: 'solid' | 'dashed' | 'dotted';
+    labelSize?: 'tiny' | 'small' | 'normal';
+  };
   anchorTime?: string;
   confirmTime?: string | null;
   invalidateTime?: string | null;

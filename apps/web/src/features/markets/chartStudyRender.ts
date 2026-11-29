@@ -238,6 +238,8 @@ export type ChartStudyObjectView = {
   color: string;
   opacity: number;
   lineStyle: 'solid' | 'dashed' | 'dotted';
+  /** 标签字号（对象 style.labelSize，缺省 small）。 */
+  labelSize: 'tiny' | 'small' | 'normal';
   /** 价格几何：band 有 top/bottom，level 只有 value。 */
   price: { top: number; bottom: number } | { value: number };
   anchorSec: number | null;
@@ -514,6 +516,7 @@ function toObjectView(
     color: obj.style?.color ?? defaultObjectColor(obj.direction),
     opacity: obj.style?.opacity ?? 0.12,
     lineStyle: obj.style?.lineStyle ?? 'dashed',
+    labelSize: obj.style?.labelSize ?? 'small',
     price: geometry,
     anchorSec: obj.anchorTime ? toSec(obj.anchorTime) : null,
     startSec: objectStartSec(obj),

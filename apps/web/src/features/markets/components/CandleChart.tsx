@@ -433,7 +433,7 @@ function makeObjectPrimitive(
             if (showLabels && obj.label) {
               ctx.setLineDash([]);
               ctx.fillStyle = withAlpha(obj.color, 0.95);
-              ctx.font = '9px sans-serif';
+              ctx.font = labelFontPx(obj.labelSize) + 'px sans-serif';
               ctx.textBaseline = 'bottom';
               ctx.fillText(obj.label, x1 + 3, Math.max(9, y - 1));
             }
@@ -453,7 +453,7 @@ function makeObjectPrimitive(
             if (showLabels && obj.label) {
               ctx.setLineDash([]);
               ctx.fillStyle = withAlpha(obj.color, 0.95);
-              ctx.font = '9px sans-serif';
+              ctx.font = labelFontPx(obj.labelSize) + 'px sans-serif';
               ctx.textBaseline = 'bottom';
               ctx.fillText(obj.label, x1 + 3, Math.max(9, y - 1));
             }
@@ -598,6 +598,13 @@ function formatTickMark(time: Time, tickMarkType: TickMarkType): string {
     default:
       return `${parts.y}-${parts.m}-${parts.d}`;
   }
+}
+
+/** 对象标签字号：tiny / small / normal → 像素（与 TV 的 tiny/small/normal 对齐）。 */
+function labelFontPx(size: 'tiny' | 'small' | 'normal' | undefined): number {
+  if (size === 'tiny') return 8;
+  if (size === 'normal') return 11;
+  return 9;
 }
 
 function formatCrosshairTime(time: Time): string {
