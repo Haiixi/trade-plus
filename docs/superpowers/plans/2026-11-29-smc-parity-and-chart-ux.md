@@ -74,3 +74,23 @@ Java `ParamSpec` 只有数值 min/max；Web 参数面板只有数字输入框。
 | P3 右侧拖出空白 / 自由伸缩 | ⏸ 未落地 | 试过 `fixRightEdge=false` + `rightOffset` 0/4/8：都会让 S4/S10/S11a 的像素映射断言失败（行数/列映射假设 bars 铺满画布）。需要先把 E2E 的 bar↔column 标定改成基于 `logicalToCoordinate`，再开这个开关 |
 | P1 SMC 功能与展示对齐 | ⏳ 未开始 | 依赖 P0（已完成），按 `LUXALGO-SMC-SETTINGS.md` 的 52 项推进 |
 | P2 中英双语 | ⏳ 部分 | 参数名/选项已支持 `labels{zh,en}` 与 `tradepulse.lang`；指标名/事件/图例文案待接 |
+## 进展记录（2026-11-29 23:10，第二轮）
+
+| 项 | 状态 | 证据 |
+| --- | --- | --- |
+| P1 第一批：默认值与标签/线型/配色 | ✅ 完成 | `f20d8bc`；`tests/test_chart_smc_parity.py`（前 7 项）；参数 10 → 23 |
+| P1 第二批：订单块 Atr/Range 过滤 + High/Low/Close 失效 + 方框样式 | ✅ 完成 | `5067f11`；同文件后 4 项；参数 23 → 27 |
+| P1 剩余：强弱高低、结构方向过滤、Confluence、FVG 阈值/延伸/周期、EQ 确认根数与归一化阈值、Mode 语义、样式/可见范围页签 | ⏳ 待做 | — |
+| P2 双语：参数名/选项已双语；结构标签支持 en/zh（`labelLang`） | 🟡 部分 | 指标名/事件 title/图例仍是中文 |
+| P4 右侧拖出空白 | ⏸ 待 E2E 标定改造 | 见上一轮记录 |
+
+### 当前 SMC 参数（27 项，TV 对齐进度）
+
+已对齐：`swingLength`(50)、`internalLength`、`maxOrderBlocks`、`equalTolerancePct`(待改归一化)、
+`maxFvgs`、`sessionOffsetHours`、`lookaheadPreview`、三个上限、`mode`、`styleMode`、`colorCandles`、
+`showInternal`、`showSwing`、`showSwingsPoints`、`showStrongWeak`、`internalStyle`、`swingStyle`、
+`bullColor`、`bearColor`、`labelSize`、`labelLang`、`obFilter`、`obMitigation`、`fvgAutoThreshold`、
+`fvgExtend`。
+
+尚未实现语义：`mode=Present`（当前只当设置保存）、`labelSize`（前端还没按字号渲染）、
+`fvgExtend`（只存 meta，未改绘制）、`showStrongWeak`（只控制 swept meta，没有 Strong/Weak 标签）。
