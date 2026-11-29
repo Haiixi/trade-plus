@@ -12,6 +12,13 @@ import {
 } from '../chartStudyState';
 import type { ChartStudiesStatus } from '../useChartStudies';
 import {
+  STYLE_LABEL_SIZES,
+  STYLE_LINE_STYLES,
+  VISIBILITY_INTERVALS,
+  type LayerStyleOverrides,
+  type ObjectStyleOverrides,
+} from '../chartObjectStyle';
+import {
   eventsDisplayKey,
   fillDisplayKey,
   objectsDisplayKey,
@@ -43,6 +50,11 @@ export function ChartStudyLayers({
   hasMoreHistory = false,
   onLoadOlder,
   loadingOlder = false,
+  objectStyles = {},
+  onObjectStyleChange,
+  hiddenIntervals = {},
+  onHiddenIntervalsChange,
+  currentInterval,
 }: {
   state: ChartStudySessionState | null;
   status: ChartStudiesStatus;
@@ -55,6 +67,13 @@ export function ChartStudyLayers({
   hasMoreHistory?: boolean;
   onLoadOlder?: () => void;
   loadingOlder?: boolean;
+  /** 「样式」页签：逐图层逐元素的线型/字号覆盖。 */
+  objectStyles?: ObjectStyleOverrides;
+  onObjectStyleChange?: (next: ObjectStyleOverrides) => void;
+  /** 「可见范围」页签：图层在哪些周期上隐藏。 */
+  hiddenIntervals?: Record<string, string[]>;
+  onHiddenIntervalsChange?: (next: Record<string, string[]>) => void;
+  currentInterval?: string;
 }) {
   if (!state) return null;
   const counts = eventCounts(state);
@@ -166,6 +185,90 @@ export function ChartStudyLayers({
                   </label>
                 );
               })}
+              {onObjectStyleChange ? (
+                <span
+                  className="toolbar-group"
+                  style={{ gap: 4 }}
+                  data-testid={`chart-layer-style-${inst.instanceId}`}
+                >
+                  <span className="mono small">样式 / Style</span>
+                  {objectToggles.map((group) => {
+                    const layer: LayerStyleOverrides = objectStyles[owner] ?? {};
+                    const entry = layer[group.key] ?? {};
+                    const update = (patch: Record<string, unknown>) => {
+                      const nextLayer: LayerStyleOverrides = {
+                        ...layer,
+                        [group.key]: { ...entry, ...patch },
+                      };
+                      onObjectStyleChange({ ...objectStyles, [owner]: nextLayer });
+                    };
+                    return (
+                      <span key={group.key} className="legend-item" title={group.title}>
+                        <span className="small">{group.title}</span>
+                        <select
+                          className="input small"
+                          data-testid={`chart-style-${inst.instanceId}-${group.key}-line`}
+                          value={entry.lineStyle ?? 'dashed'}
+                          onChange={(e) => update({ lineStyle: e.target.value })}
+                        >
+                          {STYLE_LINE_STYLES.map((style) => (
+                            <option key={style} value={style}>
+                              {style === 'solid' ? '实线' : style === 'dashed' ? '虚线' : '点线'}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          className="input small"
+                          data-testid={`chart-style-${inst.instanceId}-${group.key}-size`}
+                          value={entry.labelSize ?? 'small'}
+                          onChange={(e) => update({ labelSize: e.target.value })}
+                        >
+                          {STYLE_LABEL_SIZES.map((size) => (
+                            <option key={size} value={size}>
+                              {size === 'tiny' ? '极小' : size === 'small' ? '小' : '正常'}
+                            </option>
+                          ))}
+                        </select>
+                      </span>
+                    );
+                  })}
+                </span>
+              ) : null}
+              {onHiddenIntervalsChange ? (
+                <span
+                  className="toolbar-group"
+                  style={{ gap: 4 }}
+                  data-testid={`chart-layer-visibility-${inst.instanceId}`}
+                >
+                  <span className="mono small">可见范围 / Visible</span>
+                  {VISIBILITY_INTERVALS.map((interval) => {
+                    const hidden = (hiddenIntervals[owner] ?? []).includes(interval);
+                    const active = currentInterval === interval;
+                    return (
+                      <label
+                        key={interval}
+                        className="legend-item"
+                        style={{ opacity: active ? 1 : 0.75 }}
+                        title={hidden ? `在 ${interval} 上隐藏` : `在 ${interval} 上显示`}
+                      >
+                        <input
+                          type="checkbox"
+                          data-testid={`chart-visible-${inst.instanceId}-${interval}`}
+                          checked={!hidden}
+                          onChange={(e) => {
+                            const list = new Set(hiddenIntervals[owner] ?? []);
+                            if (e.target.checked) list.delete(interval);
+                            else list.add(interval);
+                            const nextList = VISIBILITY_INTERVALS.filter((iv) => list.has(iv));
+                            onHiddenIntervalsChange({ ...hiddenIntervals, [owner]: nextList });
+                          }}
+                        />
+                        {interval}
+                      </label>
+                    );
+                  })}
+                </span>
+              ) : null}
               {inst.fills.map((f) => {
                 const fillId = f.id ?? `${f.a}~${f.b}`;
                 const key = fillDisplayKey(owner, fillId);

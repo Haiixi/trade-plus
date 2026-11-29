@@ -1,3 +1,4 @@
+import { resolveObjectStyle, type LayerStyleOverrides, type ObjectStyleOverrides } from './chartObjectStyle.ts';
 import type { UTCTimestamp } from 'lightweight-charts';
 import type { ChartStudyEvent, ChartStudyObject as ChartStudyObjectState, ChartStudyPoint } from './chartStudiesApi';
 import type { ChartStudySessionState } from './chartStudyState';
@@ -23,6 +24,7 @@ function cmpIso(a: string, b: string): number {
   if (a > b) return 1;
   return 0;
 }
+
 
 /**
  * 序列点 → 升序的 LineData / Whitespace 数组：
@@ -239,6 +241,8 @@ export type ChartStudyObjectView = {
   opacity: number;
   lineStyle: 'solid' | 'dashed' | 'dotted';
   /** 标签字号（对象 style.labelSize，缺省 small）。 */
+  /** 线宽（用户「样式」覆盖，缺省 1）。 */
+  lineWidth: number;
   labelSize: 'tiny' | 'small' | 'normal';
   /** 价格几何：band 有 top/bottom，level 只有 value。 */
   price: { top: number; bottom: number } | { value: number };
@@ -304,7 +308,8 @@ export function buildChartStudiesView(
   state: ChartStudySessionState | null,
   toggles: ChartStudiesDisplayToggles,
   preview?: ChartPreviewResponse | null,
-): ChartStudiesView | null {
+  styleOverrides: ObjectStyleOverrides = {},
+) : ChartStudiesView | null {
   if (!state) return null;
   const series: ChartStudySeriesView[] = [];
   const fills: ChartStudyFillView[] = [];
@@ -398,7 +403,7 @@ export function buildChartStudiesView(
 
     for (const obj of Object.values(inst.objects ?? {})) {
       if (obj.status === 'deleted' || !obj.price) continue;
-      const view = toObjectView(inst.instanceId, obj, toggles, owner);
+      const view = toObjectView(obj, inst.instanceId, toggles, owner, styleOverrides[owner]);
       // 价格几何不合法（缺省/非有限/top<bottom）→ 丢弃该对象，不让坏数据打断整层绘制
       if (view) objects.push(view);
     }
@@ -432,6 +437,7 @@ export function buildPreviewLayer(
   toggles: ChartStudiesDisplayToggles,
   baseSeries: ChartStudySeriesView[],
   ownerKeys?: Record<string, string>,
+  styleOverrides: ObjectStyleOverrides = {},
 ): ChartPreviewLayer {
   const series: ChartStudySeriesView[] = [];
   const markers: ChartRenderMarker[] = [];
@@ -470,7 +476,7 @@ export function buildPreviewLayer(
       markers.push({ ...marker, color: PREVIEW_COLOR, textColor: PREVIEW_COLOR, preview: true });
     }
     for (const raw of study.objects ?? []) {
-      const view = toObjectView(study.instanceId, raw as unknown as ChartStudyObjectState, toggles, owner);
+      const view = toObjectView(raw as unknown as ChartStudyObjectState, study.instanceId, toggles, owner, styleOverrides[owner]);
       if (!view) continue;
       objects.push({
         ...view,
@@ -488,11 +494,11 @@ export function buildPreviewLayer(
 export const PREVIEW_COLOR = '#9a9ad8';
 /** 对象 → 视图：价格几何必须是有限数，否则丢弃该对象（不让坏数据打断整层绘制）。 */
 function toObjectView(
-  instanceId: string,
   obj: ChartStudyObjectState,
+  instanceId: string,
   toggles: ChartStudiesDisplayToggles,
-  /** 开关键前缀（studySourceKey），与序列/填充/事件组共用一套存储键。 */
   owner: string,
+  styleOverrides: LayerStyleOverrides,
 ): ChartStudyObjectView | null {
   const price = obj.price;
   let geometry: { top: number; bottom: number } | { value: number } | null = null;
@@ -505,6 +511,13 @@ function toObjectView(
     if (Number.isFinite(value)) geometry = { value };
   }
   if (geometry == null) return null;
+  const base = {
+    color: obj.style?.color ?? defaultObjectColor(obj.direction),
+    opacity: obj.style?.opacity ?? 0.12,
+    lineStyle: obj.style?.lineStyle ?? ('dashed' as const),
+    labelSize: obj.style?.labelSize ?? ('small' as const),
+  };
+  const style = resolveObjectStyle(obj.type, base, styleOverrides);
   const display = toggles[objectsDisplayKey(owner, obj.type)] ?? true;
   return {
     instanceId,
@@ -513,10 +526,11 @@ function toObjectView(
     direction: obj.direction ?? null,
     label: obj.label ?? '',
     status: obj.status ?? 'active',
-    color: obj.style?.color ?? defaultObjectColor(obj.direction),
-    opacity: obj.style?.opacity ?? 0.12,
-    lineStyle: obj.style?.lineStyle ?? 'dashed',
-    labelSize: obj.style?.labelSize ?? 'small',
+    color: style.color ?? base.color,
+    opacity: style.opacity ?? base.opacity,
+    lineStyle: style.lineStyle,
+    lineWidth: style.lineWidth,
+    labelSize: style.labelSize,
     price: geometry,
     anchorSec: obj.anchorTime ? toSec(obj.anchorTime) : null,
     startSec: objectStartSec(obj),

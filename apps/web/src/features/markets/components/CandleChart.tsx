@@ -427,7 +427,7 @@ function makeObjectPrimitive(
               ctx.fillRect(x1, y, width, height);
             }
             ctx.strokeStyle = withAlpha(obj.color, Math.min(1, obj.opacity + 0.35));
-            ctx.lineWidth = 1;
+            ctx.lineWidth = obj.lineWidth ?? 1;
             ctx.setLineDash(obj.lineStyle === 'solid' ? [] : [4, 3]);
             ctx.strokeRect(x1 + 0.5, y + 0.5, width - 1, height - 1);
             if (showLabels && obj.label) {
@@ -444,7 +444,7 @@ function makeObjectPrimitive(
               continue;
             }
             ctx.strokeStyle = withAlpha(obj.color, Math.min(1, obj.opacity + 0.5));
-            ctx.lineWidth = 1;
+            ctx.lineWidth = obj.lineWidth ?? 1;
             ctx.setLineDash(obj.lineStyle === 'solid' ? [] : [4, 3]);
             ctx.beginPath();
             ctx.moveTo(x1, y + 0.5);
