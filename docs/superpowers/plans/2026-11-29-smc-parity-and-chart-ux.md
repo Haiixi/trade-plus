@@ -114,3 +114,25 @@ Java `ParamSpec` 只有数值 min/max；Web 参数面板只有数字输入框。
 5. 前端对象渲染的 `style.lineStyle / opacity / color` 覆盖（后端已经下发，需要确认前端确实用了）；
 6. **右侧拖出空白**：先把 E2E 的 bar↔column 标定改成 `logicalToCoordinate`，再开 `fixRightEdge=false`；
 7. 双语再扩一层：图例/提示里的 `title` 已双语，但「信号：」这类宿主固定文案仍是中文。
+## 进展记录（2026-11-29 23:55，第四轮）
+
+| 批次 | 内容 | 提交 | 参数 |
+| --- | --- | --- | --- |
+| 第六批 | 对象 `style.labelSize`（宿主校验 + 前端 8/9/11px 渲染）+ 日/周/月高低线型/颜色/开关 9 项 | `051e4b6` | 42 → 51 |
+| 第七批 | 溢价折价区域开关 + 三色、FVG 开关 + 双色 7 项 | `ead6b16` | 51 → 58 |
+| 第八批 | 结构分 scope 四色 + 分 scope 字号（internal tiny / swing small）6 项，并修结构 id 缺 scope 的覆盖 bug | `79b8238` | 58 → 64（= MAX_PARAMS） |
+
+浏览器回归：`E2E_WITH_SMC=1` 18 步全 PASS（证据 `evidence/smc-parity-e2e-2026-11-29-r3.json`）。
+
+### TV 52 项覆盖情况
+
+已覆盖：Mode、Style、Color Candles、内部/摆动结构开关与方向过滤、Confluence、两套标签字号、
+Show Swings Points、swingsLength、Strong/Weak、内部/摆动订单块（开关/数量/过滤/缓解/四色）、
+Equal High/Low（开关/确认根数/阈值/字号→共用）、FVG（开关/自动阈值/双色/延伸→meta）、
+日/周/月高低（开关/线型/颜色 9 项）、Premium/Discount 区域（开关+三色）、四组结构色。
+
+**仍缺 1 项**：`FVG Timeframe`（TV 的 `input.timeframe`）。沙箱只拿到主图 bar，没有更高周期请求通道，
+要么扩展 chart 脚本协议（允许声明 HTF 依赖并由宿主注入），要么如实标注为「不支持」。
+
+`Mode = Present` 目前只作为设置保存，未改绘制语义（TV 的 Present 只显示最近结构），
+这是下一批要补的行为差异。
