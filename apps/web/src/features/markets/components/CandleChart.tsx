@@ -1874,7 +1874,7 @@ export function CandleChart({
             onClick={() => setBudgetClosed(true)}
             style={{ marginLeft: 8, background: 'none', border: 'none', color: '#f0b90b', cursor: 'pointer', textDecoration: 'underline' }}
           >
-            关闭图层
+            关闭图层 / Hide
           </button>
         </div>
       ) : null}
@@ -1900,7 +1900,7 @@ export function CandleChart({
               </span>
             </>
           ) : (
-            <span>暂无数据</span>
+            <span>暂无数据 / No data</span>
           )}
           <button
             type="button"
@@ -1973,7 +1973,7 @@ export function CandleChart({
                   className="legend-line"
                   style={{ background: ev.marker?.color ?? 'currentColor' }}
                 />
-                {`信号：${eventKindLabel(ev)} · 触发 ${formatCrosshairTime(toTs(ev.anchorTime)).slice(5)} · 收盘确认 ${confirmTimeLabel(ev)}`}
+                {`信号 / Signal：${eventKindLabel(ev)} · 触发 ${formatCrosshairTime(toTs(ev.anchorTime)).slice(5)} · 收盘确认 ${confirmTimeLabel(ev)}`}
               </span>
             ))}
           </div>
@@ -1997,7 +1997,7 @@ export function CandleChart({
       >
         <div className="chart-legend">
           <strong>{subLabel}</strong>
-          <span>共享时间轴</span>
+          <span>共享时间轴 / Shared axis</span>
         </div>
         <div ref={subRef} style={{ width: '100%', height: 160 }} />
       </section>

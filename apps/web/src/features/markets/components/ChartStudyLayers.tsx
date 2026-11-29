@@ -74,7 +74,7 @@ export function ChartStudyLayers({
             onClick={onLoadOlder}
             title="加载更早的图层数据（点/事件/对象）"
           >
-            {loadingOlder ? '加载中…' : '加载更早'}
+            {loadingOlder ? '加载中… / Loading' : '加载更早 / Older'}
           </button>
         ) : null}
         {error ? <span className="field-error small">{error}</span> : null}

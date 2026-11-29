@@ -162,3 +162,24 @@ Equal High/Low（开关/确认根数/阈值/字号→共用）、FVG（开关/�
 1. E2E 标定改造（`logicalToCoordinate`）→ 打开 `fixRightEdge=false`，完成「右侧可拖出空白」；
 2. 宿主固定文案双语（「信号：」「共享时间轴」等）；
 3. 「样式」「可见范围」两个页签的前端形态（后端已具备 style 字段与逐对象可见性开关）。
+## 进展记录（2026-11-30 00:55，第六轮）
+
+**右侧留白 / 自由拖拽落地**（原目标项 ④ 的最后一块）：
+
+- 图表头部新增「右侧留白」开关（`chart-free-right-toggle`）：打开时主/副图 `timeScale.applyOptions({fixRightEdge:false})`，
+  可以向右拖出空白区、自由缩放；关闭即贴回最新一根。**默认关闭，默认视口与原来完全一致**。
+- 新增仅开发期注入的 `__chartDebug` 钩子（`import.meta.env.DEV` 守卫），E2E 用它精确读取可视逻辑区间。
+- E2E 新增 `S16-free-right-blank`（`E2E_FREE_RIGHT=1`，5 条断言）：开关存在且默认关 → 贴边时向右拖
+  `range.to` 不再增长 → 打开后再拖 `to` 明显变大（= 右侧留白）→ 关掉再拖又贴回边界。
+  全量跑（`E2E_WITH_SMC=1 E2E_FREE_RIGHT=1`）**18+1 步全 PASS**；
+  证据 `evidence/free-right-e2e-2026-11-30.json` 与 `evidence/free-right-blank.png`。
+
+**宿主固定文案双语**：「信号：」「共享时间轴」「关闭图层」「暂无数据」「加载更早」都改成中英并列。
+
+| 目标项 | 状态 |
+| --- | --- |
+| ① 参数模型 bool/enum/color/timeframe | ✅ |
+| ② 52 项设置与绘制 | ✅ |
+| ③ 中英双语 | ✅（参数/选项/指标名/序列/事件/结构/区域标签 + 宿主固定文案） |
+| ④ 图表交互 | ✅ 悬停水平行情、双击复位、自由缩放、**右侧留白** |
+| ⑤ 全套验证 | ✅ Python/Java/Web/E2E |

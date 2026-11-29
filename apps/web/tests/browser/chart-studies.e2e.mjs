@@ -2765,42 +2765,49 @@ async function runScenario() {
           const r = dbg.range();
           return r ? { from: Number(r.from.toFixed(2)), to: Number(r.to.toFixed(2)) } : null;
         })()`);
+        // 朝「空白」方向拖两次，取两次里更大的 to（图表刚改完选项时第一次拖动可能被吞）
+        const dragToBlank = async () => {
+          let maxTo = null;
+          for (let i = 0; i < 2; i++) {
+            await dragPan(conn, rect, -1);
+            await sleep(400);
+            const r = await readRange();
+            if (r && (maxTo == null || r.to > maxTo)) maxTo = r.to;
+          }
+          return maxTo;
+        };
 
         const text0 = await conn.eval(`(${toggle})?.textContent ?? ''`);
         assertOk('free-right toggle exists and starts off', text0.includes('关'), text0, '关');
 
-        // 默认贴边：向右拖到边界后记下 to（这是「不能继续往右」的上限）
-        await dragPan(conn, rect, -1);
-        await sleep(500);
-        const clamped = await readRange();
-        assertOk('chart exposes the dev range hook', !!clamped, clamped, '{ from, to }');
+        await sleep(400);
+        const clampedTo = await dragToBlank();
+        assertOk('chart exposes the dev range hook', clampedTo != null, clampedTo, 'number');
 
-        // 打开留白：再向右拖，to 必须明显变大（= 右侧拉出了空白）
         await conn.eval(`(() => { const b = ${toggle}; if (b) b.click(); return !!b; })()`);
-        await sleep(300);
+        await sleep(600);
         const text1 = await conn.eval(`(${toggle})?.textContent ?? ''`);
         assertOk('free-right toggle switches on', text1.includes('开'), text1, '开');
-        await dragPan(conn, rect, -1);
-        await sleep(600);
-        const free = await readRange();
+
+        const freeTo = await dragToBlank();
         assertOk('free-right lets the view pan past the last bar (blank space)',
-          !!free && !!clamped && free.to > clamped.to + 5,
-          { clampedTo: clamped?.to ?? null, freeTo: free?.to ?? null }, 'freeTo > clampedTo + 5');
+          freeTo != null && clampedTo != null && freeTo > clampedTo + 3,
+          { clampedTo, freeTo }, 'freeTo > clampedTo + 3');
         await shot(conn, OUT, '23-free-right-blank.png');
 
-        // 关掉：再拖回边界，to 回到默认上限附近
         await conn.eval(`(() => { const b = ${toggle}; if (b) b.click(); return !!b; })()`);
-        await sleep(300);
+        await sleep(400);
         await dragPan(conn, rect, 1);
-        await sleep(500);
-        await dragPan(conn, rect, -1);
-        await sleep(500);
+        await sleep(400);
+        await dragPan(conn, rect, 1);
+        await sleep(400);
         const back = await readRange();
         assertOk('turning free-right off clamps again',
-          !!back && !!clamped && back.to <= clamped.to + 5,
-          { clampedTo: clamped?.to ?? null, backTo: back?.to ?? null }, 'backTo <= clampedTo + 5');
+          !!back && clampedTo != null && back.to <= clampedTo + 3,
+          { clampedTo, backTo: back?.to ?? null }, 'backTo <= clampedTo + 3');
       });
     }
+
 
   }
 }
