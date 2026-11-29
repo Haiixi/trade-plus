@@ -1,24 +1,24 @@
 :root {
-  /* —— 深色科技主题 —— */
-  --bg: #070a10;
-  --bg-glow: #0d1626;
-  --surface: #0f141d;
-  --surface-2: #141b27;
-  --surface-warm: #111a29;
-  --fg: #e8eef7;
-  --fg-2: #aeb9c9;
-  --muted: #75839a;
-  --meta: #5ec8ff;
-  --border: #1e2a3c;
-  --border-soft: #17202e;
-  --accent: #3fa9ff;
-  --accent-on: #04121f;
-  --accent-hover: color-mix(in oklab, var(--accent), white 10%);
-  --accent-active: color-mix(in oklab, var(--accent), black 12%);
-  --accent-soft: color-mix(in oklab, var(--accent), transparent 86%);
-  --success: #3ddc97;
-  --warn: #f5b544;
-  --danger: #ff5c7a;
+  /* —— 护眼淡绿主题 —— */
+  --bg: #cfdcc2;
+  --bg-glow: #c4d4b4;
+  --surface: #e3ecd8;
+  --surface-2: #dae6cf;
+  --surface-warm: #cddcc0;
+  --fg: #293a2f;
+  --fg-2: #455b4c;
+  --muted: #6d8375;
+  --meta: #2f7d5a;
+  --border: #b0c6a1;
+  --border-soft: #c2d5b5;
+  --accent: #2c8150;
+  --accent-on: #ffffff;
+  --accent-hover: #256e44;
+  --accent-active: #216b41;
+  --accent-soft: rgba(44, 129, 80, 0.14);
+  --success: #2f8f57;
+  --warn: #a06f22;
+  --danger: #b34c45;
 
   --font-display: "IBM Plex Sans", "PingFang SC", "Noto Sans SC", sans-serif;
   --font-body: "IBM Plex Sans", "PingFang SC", "Noto Sans SC", sans-serif;
@@ -52,8 +52,8 @@
 
   --elev-flat: none;
   --elev-ring: 0 0 0 1px var(--border);
-  --elev-raised: 0 1px 0 rgba(255, 255, 255, 0.03), 0 12px 32px rgba(0, 0, 0, 0.45);
-  --focus-ring: 0 0 0 3px rgba(63, 169, 255, 0.28);
+  --elev-raised: 0 1px 0 rgba(255, 255, 255, 0.7), 0 10px 26px rgba(74, 104, 76, 0.12);
+  --focus-ring: 0 0 0 3px rgba(47, 143, 87, 0.25);
   --motion-fast: 140ms;
   --motion-base: 220ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
@@ -116,13 +116,13 @@
 /* ========== 深色科技主题覆盖 ========== */
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
   background:
-    radial-gradient(1100px 520px at 12% -10%, color-mix(in oklab, var(--accent), transparent 92%), transparent 70%),
-    radial-gradient(900px 500px at 100% 0%, color-mix(in oklab, var(--success), transparent 94%), transparent 65%),
+    radial-gradient(1100px 520px at 12% -10%, rgba(104, 148, 96, 0.18), transparent 70%),
+    radial-gradient(900px 500px at 100% 0%, rgba(82, 138, 106, 0.14), transparent 65%),
     var(--bg);
   background-attachment: fixed;
 }
@@ -135,10 +135,10 @@ body {
   pointer-events: none;
   z-index: 0;
   background-image:
-    linear-gradient(color-mix(in oklab, var(--border), transparent 55%) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in oklab, var(--border), transparent 55%) 1px, transparent 1px);
+    linear-gradient(rgba(120, 152, 118, 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(120, 152, 118, 0.16) 1px, transparent 1px);
   background-size: 48px 48px;
-  opacity: 0.25;
+  opacity: 0.5;
   mask-image: radial-gradient(circle at 50% 0%, #000 0%, transparent 78%);
 }
 
@@ -227,7 +227,7 @@ body {
 
 /* 顶部栏 + 侧栏 */
 .topbar {
-  background: color-mix(in oklab, var(--bg), transparent 12%);
+  background: rgba(227, 236, 216, 0.88);
   backdrop-filter: blur(14px) saturate(140%);
   border-bottom: 1px solid var(--border);
 }
@@ -401,8 +401,8 @@ button:not([class]):disabled { opacity: 0.5; }
 /* 主图：护眼淡绿（与 chartTheme.ts 保持一致） */
 .chart-shell,
 .chart-shell.subchart {
-  background: #e9f1e3 !important;
-  border-color: #c2d4b8 !important;
+  background: #e8f0dd !important;
+  border-color: #b0c6a1 !important;
 }
 .chart-shell .chart-canvas { background: transparent; }
 

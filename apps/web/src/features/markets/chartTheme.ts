@@ -20,18 +20,18 @@ export type ChartPalette = {
 };
 
 export const eyeCarePalette: ChartPalette = {
-  background: '#e9f1e3',
-  text: '#3f5a47',
-  grid: 'rgba(146, 172, 140, 0.38)',
-  border: '#c2d4b8',
+  background: '#eaf2e0',
+  text: '#3d5645',
+  grid: 'rgba(132, 158, 126, 0.30)',
+  border: '#b2c7a3',
   crosshair: 'rgba(84, 116, 90, 0.55)',
-  up: '#2f8f57',
-  down: '#c2564e',
-  upWick: '#2f8f57',
-  downWick: '#c2564e',
+  up: '#2c8150',
+  down: '#b34c45',
+  upWick: '#2c8150',
+  downWick: '#b34c45',
   volumeUp: 'rgba(47, 143, 87, 0.38)',
   volumeDown: 'rgba(194, 86, 78, 0.38)',
-  legendMuted: '#5c7a63',
+  legendMuted: '#57735f',
 };
 
 export const chartPalette = eyeCarePalette;
