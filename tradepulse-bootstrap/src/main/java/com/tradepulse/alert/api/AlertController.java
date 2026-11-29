@@ -1,0 +1,194 @@
+package com.tradepulse.alert.api;
+
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.tradepulse.alert.domain.AlertChannel;
+import com.tradepulse.alert.domain.AlertEvent;
+import com.tradepulse.alert.domain.AlertLevel;
+import com.tradepulse.alert.dto.request.ChannelRequest;
+import com.tradepulse.alert.dto.request.RulesRequest;
+import com.tradepulse.alert.dto.response.AlertViews;
+import com.tradepulse.alert.service.AlertConfigService;
+import com.tradepulse.alert.service.AlertEventService;
+import com.tradepulse.auth.security.AuthUserPrincipal;
+
+import lombok.RequiredArgsConstructor;
+
+/** 提醒渠道、规则与站内信（设计 API §6）。 */
+@RestController
+@RequestMapping("/api/v1")
+@RequiredArgsConstructor
+public class AlertController {
+
+    private static final int MASK_HEAD = 8;
+    private static final int MASK_TAIL = 4;
+
+    private final AlertConfigService configService;
+    private final AlertEventService eventService;
+
+    @GetMapping("/alert-channels")
+    public ResponseEntity<List<AlertViews.Channel>> channels(
+            @AuthenticationPrincipal AuthUserPrincipal principal) {
+        return ResponseEntity.ok(configService.channels(principal.getUserId()).stream()
+                .map(AlertController::toView)
+                .toList());
+    }
+
+    @PostMapping("/alert-channels")
+    public ResponseEntity<AlertViews.Channel> createChannel(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestBody ChannelRequest request) {
+        return ResponseEntity.ok(toView(configService.createChannel(principal.getUserId(), request)));
+    }
+
+    @PatchMapping("/alert-channels/{publicId}")
+    public ResponseEntity<AlertViews.Channel> updateChannel(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String publicId,
+            @RequestBody ChannelRequest request) {
+        return ResponseEntity.ok(toView(
+                configService.updateChannel(principal.getUserId(), publicId, request)));
+    }
+
+    @DeleteMapping("/alert-channels/{publicId}")
+    public ResponseEntity<Void> deleteChannel(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String publicId) {
+        configService.deleteChannel(principal.getUserId(), publicId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/alert-channels/{publicId}/test")
+    public ResponseEntity<Map<String, String>> testChannel(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String publicId,
+            @RequestBody(required = false) Map<String, String> body) {
+        AlertChannel channel = configService.requireChannel(principal.getUserId(), publicId);
+        String status = eventService.testChannel(channel, body == null ? null : body.get("text"));
+        return ResponseEntity.ok(Map.of("status", status));
+    }
+
+    @GetMapping("/alert-rules")
+    public ResponseEntity<List<AlertViews.Rule>> rules(
+            @AuthenticationPrincipal AuthUserPrincipal principal) {
+        return ResponseEntity.ok(configService.rules(principal.getUserId()).stream()
+                .map(AlertController::toView)
+                .toList());
+    }
+
+    @PutMapping("/alert-rules")
+    public ResponseEntity<List<AlertViews.Rule>> replaceRules(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestBody RulesRequest request) {
+        return ResponseEntity.ok(configService.replaceRules(principal.getUserId(), request).stream()
+                .map(AlertController::toView)
+                .toList());
+    }
+
+    @GetMapping("/alert-events")
+    public ResponseEntity<AlertViews.EventList> events(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestParam(defaultValue = "false") boolean unread,
+            @RequestParam(required = false) String level,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        List<AlertEvent> list = eventService.list(principal.getUserId(), unread, level, page, size);
+        return ResponseEntity.ok(new AlertViews.EventList(
+                list.stream().map(AlertController::toView).toList(),
+                eventService.unreadCount(principal.getUserId())));
+    }
+
+    @GetMapping("/alert-events/unread-count")
+    public ResponseEntity<Map<String, Long>> unreadCount(
+            @AuthenticationPrincipal AuthUserPrincipal principal) {
+        return ResponseEntity.ok(Map.of("unread", eventService.unreadCount(principal.getUserId())));
+    }
+
+    @PostMapping("/alert-events/{publicId}/read")
+    public ResponseEntity<AlertViews.Event> markRead(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String publicId) {
+        return ResponseEntity.ok(toView(eventService.markRead(principal.getUserId(), publicId)));
+    }
+
+    @PostMapping("/alert-events/read-all")
+    public ResponseEntity<Map<String, Integer>> markAllRead(
+            @AuthenticationPrincipal AuthUserPrincipal principal) {
+        return ResponseEntity.ok(Map.of("updated", eventService.markAllRead(principal.getUserId())));
+    }
+
+    /** 手工触发一条事件（联调/演示用；生产由信号/成交/风控事件驱动）。 */
+    @PostMapping("/alert-events/test-publish")
+    public ResponseEntity<AlertViews.Event> testPublish(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestBody Map<String, String> body) {
+        AlertEvent event = eventService.publish(
+                principal.getUserId(),
+                body.getOrDefault("eventType", "SIGNAL_CREATED"),
+                AlertLevel.parse(body.get("level")),
+                body.getOrDefault("title", "测试提醒"),
+                body.getOrDefault("body", "这是一条手工触发的提醒"),
+                body.get("payload"),
+                body.get("eventKey"));
+        return ResponseEntity.ok(toView(event));
+    }
+
+    private static AlertViews.Channel toView(AlertChannel channel) {
+        return new AlertViews.Channel(
+                channel.getPublicId().toString(),
+                channel.getKind(),
+                channel.getName(),
+                channel.isEnabled(),
+                mask(channel.getConfig()));
+    }
+
+    private static AlertViews.Rule toView(com.tradepulse.alert.domain.AlertRule rule) {
+        return new AlertViews.Rule(
+                rule.getPublicId().toString(),
+                rule.getEventType(),
+                rule.getLevel(),
+                rule.getChannelPublicIds(),
+                rule.getSilenceSeconds(),
+                rule.getAggregateSeconds(),
+                rule.isEnabled());
+    }
+
+    private static AlertViews.Event toView(AlertEvent event) {
+        return new AlertViews.Event(
+                event.getPublicId().toString(),
+                event.getEventType(),
+                event.getLevel(),
+                event.getTitle(),
+                event.getBody(),
+                event.getStatus(),
+                event.getAttempts(),
+                event.getDeliveryNote(),
+                event.getAggregatedCount(),
+                event.getReadAt() == null ? null : event.getReadAt().toString(),
+                event.getCreatedAt() == null ? null : event.getCreatedAt().toString());
+    }
+
+    private static String mask(String config) {
+        if (config == null || config.isBlank()) {
+            return "";
+        }
+        if (config.length() <= MASK_HEAD + MASK_TAIL) {
+            return "***";
+        }
+        return config.substring(0, MASK_HEAD) + "***" + config.substring(config.length() - MASK_TAIL);
+    }
+}

@@ -2,12 +2,15 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // https://vite.dev/config/
+const apiTarget = process.env.VITE_API_TARGET ?? 'http://127.0.0.1:8080'
+const wsTarget = apiTarget.replace(/^http/, 'ws')
+
 export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8080',
+        target: apiTarget,
         changeOrigin: true,
         timeout: 600_000,
         proxyTimeout: 600_000,
@@ -16,28 +19,28 @@ export default defineConfig({
         },
       },
       '/sse': {
-        target: 'http://127.0.0.1:8080',
+        target: apiTarget,
         changeOrigin: true,
         configure(proxy) {
           proxy.on('proxyReq', (proxyReq) => proxyReq.removeHeader('origin'))
         },
       },
       '/message': {
-        target: 'http://127.0.0.1:8080',
+        target: apiTarget,
         changeOrigin: true,
         configure(proxy) {
           proxy.on('proxyReq', (proxyReq) => proxyReq.removeHeader('origin'))
         },
       },
       '/mcp': {
-        target: 'http://127.0.0.1:8080',
+        target: apiTarget,
         changeOrigin: true,
         configure(proxy) {
           proxy.on('proxyReq', (proxyReq) => proxyReq.removeHeader('origin'))
         },
       },
       '/ws': {
-        target: 'ws://127.0.0.1:8080',
+        target: wsTarget,
         changeOrigin: true,
         ws: true,
         configure(proxy) {

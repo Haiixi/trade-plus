@@ -1,0 +1,523 @@
+package com.tradepulse.position.service;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.domain.Position;
+import com.tradepulse.paper.dto.request.CreateOrderRequest;
+import com.tradepulse.paper.dto.response.OrderResponse;
+import com.tradepulse.paper.repo.AccountRepository;
+import com.tradepulse.paper.repo.PositionRepository;
+import com.tradepulse.paper.service.PaperService;
+import com.tradepulse.position.domain.Calculation;
+import com.tradepulse.position.domain.ExecutionMode;
+import com.tradepulse.position.domain.Decimals;
+import com.tradepulse.position.domain.Layer;
+import com.tradepulse.position.domain.Period;
+import com.tradepulse.position.domain.PositionCalculator;
+import com.tradepulse.position.domain.PositionPlan;
+import com.tradepulse.position.domain.PositionTag;
+import com.tradepulse.position.domain.RiskTier;
+import com.tradepulse.position.domain.Side;
+import com.tradepulse.position.domain.SizingInput;
+import com.tradepulse.position.domain.StopMode;
+import com.tradepulse.position.dto.request.CalculatePositionPlanRequest;
+import com.tradepulse.position.dto.request.PrecheckRequest;
+import com.tradepulse.position.dto.request.SavePlanRequest;
+import com.tradepulse.position.dto.response.PlanViews;
+import com.tradepulse.position.dto.response.PrecheckResponse;
+import com.tradepulse.position.dto.response.PositionPlanCalculationResponse;
+import com.tradepulse.position.dto.response.PositionPlanCalculationResponse.CheckView;
+import com.tradepulse.position.dto.response.PositionPlanCalculationResponse.Computed;
+import com.tradepulse.position.dto.response.PositionPlanCalculationResponse.InputEcho;
+import com.tradepulse.position.dto.response.PositionPlanCalculationResponse.VerdictView;
+import com.tradepulse.position.repo.PositionPlanRepository;
+import com.tradepulse.position.repo.PositionTagRepository;
+import com.tradepulse.web.ApiException;
+import com.tradepulse.web.ErrorCode;
+
+import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 仓位计算与计划生命周期：计算 → 保存 → 审批 → 执行（设计 API §1）。 */
+@Service
+@RequiredArgsConstructor
+public class PositionPlanService {
+
+    private final PositionPlanRepository planRepository;
+    private final AccountRepository accountRepository;
+    private final PositionRepository positionRepository;
+    private final PositionTagRepository positionTagRepository;
+    private final OrderTokenStore tokenStore;
+    private final PaperService paperService;
+    private final JsonMapper jsonMapper;
+    private final ExecutionModeService executionModeService;
+    private final RiskPrecheckService riskPrecheckService;
+
+    public PositionPlanCalculationResponse calculate(CalculatePositionPlanRequest request) {
+        return toResponse(compute(request));
+    }
+
+    @Transactional
+    public PlanViews.Plan save(Long userId, SavePlanRequest request) {
+        if (request == null || request.plan() == null) {
+            throw bad("plan 不能为空");
+        }
+        CalculatePositionPlanRequest calc = request.plan();
+        Account account = requireAccount(userId, calc.accountPublicId());
+        Calculation calculation = compute(calc);
+        String inputJson = writeJson(inputMap(calculation));
+        String computedJson = writeJson(computedMap(calculation));
+        String verdictJson = writeJson(verdictMap(calculation));
+        PositionPlan plan = PositionPlan.draft(
+                userId,
+                account.getId(),
+                calc.instrumentId(),
+                calculation.input().stopMode().name(),
+                inputJson,
+                computedJson,
+                verdictJson);
+        plan.setNote(request.note());
+        return toView(planRepository.save(plan));
+    }
+
+    @Transactional(readOnly = true)
+    public PlanViews.PlanList list(Long userId, String status, int page, int size) {
+        var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100));
+        List<PositionPlan> plans = status == null || status.isBlank()
+                ? planRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable)
+                : planRepository.findByUserIdAndStatusOrderByCreatedAtDesc(
+                        userId, status.trim().toUpperCase(), pageable);
+        return new PlanViews.PlanList(
+                plans.stream().map(this::toView).toList(), Math.max(page, 0), pageable.getPageSize());
+    }
+
+    @Transactional(readOnly = true)
+    public PlanViews.Plan get(Long userId, String publicId) {
+        return toView(require(userId, publicId));
+    }
+
+    @Transactional
+    public PlanViews.Plan approve(Long userId, String publicId) {
+        PositionPlan plan = require(userId, publicId);
+        if (plan.statusEnum() != PositionPlan.Status.DRAFT) {
+            throw conflict("只有 DRAFT 计划可以审批，当前 " + plan.getStatus());
+        }
+        plan.moveTo(PositionPlan.Status.APPROVED);
+        return toView(planRepository.save(plan));
+    }
+
+    @Transactional
+    public PlanViews.Plan reject(Long userId, String publicId, String reason) {
+        PositionPlan plan = require(userId, publicId);
+        if (plan.statusEnum() != PositionPlan.Status.DRAFT) {
+            throw conflict("只有 DRAFT 计划可以拒绝，当前 " + plan.getStatus());
+        }
+        plan.setNote(reason);
+        plan.moveTo(PositionPlan.Status.REJECTED);
+        return toView(planRepository.save(plan));
+    }
+
+    @Transactional
+    public void delete(Long userId, String publicId) {
+        PositionPlan plan = require(userId, publicId);
+        PositionPlan.Status status = plan.statusEnum();
+        if (status == PositionPlan.Status.EXECUTED || status == PositionPlan.Status.APPROVED) {
+            throw conflict("已审批或已执行的计划不能删除");
+        }
+        planRepository.delete(plan);
+    }
+
+    /** 执行：消费预检令牌 → PAPER 下单 → 打分仓标签 → 置为 EXECUTED。 */
+    @Transactional
+    public PlanViews.Plan execute(AuthUserPrincipal principal, String publicId, String orderToken) {
+        PositionPlan plan = require(principal.getUserId(), publicId);
+        if (plan.statusEnum() != PositionPlan.Status.APPROVED) {
+            throw conflict("计划未审批，当前 " + plan.getStatus());
+        }
+        OrderTokenStore.Token token = tokenStore.consume(orderToken, principal.getUserId());
+        if (token == null) {
+            throw new ApiException(ErrorCode.ORDER_TOKEN_INVALID, HttpStatus.BAD_REQUEST,
+                    "预检令牌无效、已过期或已使用");
+        }
+        if (!token.accountId().equals(plan.getAccountId())) {
+            throw new ApiException(ErrorCode.ORDER_TOKEN_INVALID, HttpStatus.BAD_REQUEST, "令牌与计划账户不匹配");
+        }
+        Account account = accountRepository.findById(plan.getAccountId())
+                .orElseThrow(() -> new ApiException(
+                        ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
+
+        Map<?, ?> input = readJson(plan.getInput());
+        Map<?, ?> computed = readJson(plan.getComputed());
+        String side = "LONG".equalsIgnoreCase(String.valueOf(input.get("side"))) ? "BUY" : "SELL";
+        String qty = String.valueOf(computed.get("qty"));
+        String price = String.valueOf(input.get("entry"));
+
+        OrderResponse order = paperService.createOrder(principal, new CreateOrderRequest(
+                account.getPublicId().toString(),
+                plan.getInstrumentId(),
+                side,
+                qty,
+                price,
+                "MARKET",
+                null,
+                "plan-" + plan.getPublicId(),
+                null,
+                null));
+        plan.setOrderPublicId(order.publicId());
+        plan.moveTo(PositionPlan.Status.EXECUTED);
+        planRepository.save(plan);
+
+        tagPosition(account, plan, computed);
+        return toView(plan);
+    }
+
+    /**
+     * 自动执行：按执行模式判定 → 内部预检 → 自动审批 → 下单（设计 §9）。
+     *
+     * <p>AUTO_LIMITED 额外受「单笔名义上限」与「当日自动笔数」约束；长线档禁止自动执行。
+     */
+    @Transactional
+    public PlanViews.Plan autoExecute(AuthUserPrincipal principal, String publicId) {
+        PositionPlan plan = require(principal.getUserId(), publicId);
+        if (plan.statusEnum() != PositionPlan.Status.DRAFT
+                && plan.statusEnum() != PositionPlan.Status.APPROVED) {
+            throw conflict("计划状态不允许自动执行：" + plan.getStatus());
+        }
+        Account account = accountRepository.findById(plan.getAccountId())
+                .orElseThrow(() -> new ApiException(
+                        ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
+        ExecutionMode mode = executionModeService.resolve(account.getId(), null, plan.getInstrumentId());
+        if (mode.modeEnum() == ExecutionMode.Mode.MANUAL) {
+            throw new ApiException(ErrorCode.AUTO_NOT_ALLOWED, HttpStatus.UNPROCESSABLE_ENTITY,
+                    "当前为 MANUAL 模式，请走审批后执行");
+        }
+
+        Map<?, ?> input = readJson(plan.getInput());
+        Map<?, ?> computed = readJson(plan.getComputed());
+        if ("POSITION".equalsIgnoreCase(String.valueOf(input.get("period")))) {
+            throw new ApiException(ErrorCode.AUTO_NOT_ALLOWED_FOR_PERIOD,
+                    HttpStatus.UNPROCESSABLE_ENTITY, "长线档不允许自动执行，请人工审批");
+        }
+
+        BigDecimal notional = new BigDecimal(String.valueOf(computed.get("notional")));
+        if (mode.modeEnum() == ExecutionMode.Mode.AUTO_LIMITED) {
+            if (mode.getMaxNotionalPerOrder() != null
+                    && notional.compareTo(mode.getMaxNotionalPerOrder()) > 0) {
+                throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
+                        "超出 AUTO_LIMITED 单笔名义上限 " + mode.getMaxNotionalPerOrder());
+            }
+            long today = executionModeService.autoExecutionsToday(account.getId());
+            if (today >= mode.getMaxAutoOrdersPerDay()) {
+                throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
+                        "已达当日自动执行笔数上限 " + mode.getMaxAutoOrdersPerDay());
+            }
+        }
+
+        PrecheckResponse precheck = riskPrecheckService.precheck(
+                principal.getUserId(),
+                new PrecheckRequest(
+                        account.getPublicId().toString(),
+                        plan.getInstrumentId(),
+                        String.valueOf(input.get("side")),
+                        String.valueOf(computed.get("qty")),
+                        String.valueOf(input.get("entry")),
+                        input.get("stop") == null ? null : String.valueOf(input.get("stop")),
+                        input.get("leverage") == null
+                                ? null
+                                : Integer.valueOf(String.valueOf(input.get("leverage"))),
+                        input.get("riskLevel") == null ? null : String.valueOf(input.get("riskLevel"))));
+        if (!precheck.allowed() || precheck.orderToken() == null) {
+            String detail = precheck.checks().stream()
+                    .filter(check -> !check.pass() && check.blocking())
+                    .map(check -> check.code() + " " + check.detail())
+                    .reduce((a, b) -> a + "; " + b)
+                    .orElse("预检未通过");
+            throw new ApiException(ErrorCode.RISK_LIMIT_BREACH,
+                    HttpStatus.UNPROCESSABLE_ENTITY, detail);
+        }
+        if (plan.statusEnum() == PositionPlan.Status.DRAFT) {
+            plan.moveTo(PositionPlan.Status.APPROVED);
+            planRepository.save(plan);
+        }
+        PlanViews.Plan executed = execute(principal, publicId, precheck.orderToken());
+        executionModeService.auditAutoExecute(
+                account.getId(),
+                plan.getId(),
+                "mode=" + mode.modeEnum() + ";notional=" + notional.toPlainString());
+        return executed;
+    }
+
+    private void tagPosition(Account account, PositionPlan plan, Map<?, ?> computed) {
+        Position position = positionRepository
+                .findByAccountIdAndInstrumentId(account.getId(), plan.getInstrumentId())
+                .orElse(null);
+        if (position == null) {
+            return;
+        }
+        Layer layer = "POSITION".equalsIgnoreCase(String.valueOf(readJson(plan.getInput()).get("period")))
+                ? Layer.CORE
+                : Layer.SATELLITE;
+        PositionTag tag = positionTagRepository.findByPositionId(position.getId())
+                .orElseGet(() -> PositionTag.of(position.getId(), layer));
+        tag.setLayer(layer.name());
+        tag.setPeriod(String.valueOf(readJson(plan.getInput()).get("period")));
+        Object risk = computed.get("riskBudget");
+        if (risk != null) {
+            tag.setRiskAmount(new BigDecimal(String.valueOf(risk)));
+        }
+        Object riskPct = computed.get("riskPct");
+        if (riskPct != null) {
+            tag.setRiskPct(new BigDecimal(String.valueOf(riskPct)));
+        }
+        positionTagRepository.save(tag);
+    }
+
+    private Calculation compute(CalculatePositionPlanRequest request) {
+        SizingInput input = toInput(request);
+        try {
+            return PositionCalculator.calculate(input);
+        } catch (IllegalArgumentException ex) {
+            throw bad(ex.getMessage());
+        }
+    }
+
+    private SizingInput toInput(CalculatePositionPlanRequest r) {
+        StopMode stopMode = parseEnum(StopMode.class, r.stopMode(), StopMode.ZONE, "stopMode");
+        Side side = parseEnum(Side.class, r.side(), null, "side");
+        Period period = parseEnum(Period.class, r.period(), Period.INTRADAY, "period");
+        RiskTier tier = r.riskLevel() == null || r.riskLevel().isBlank()
+                ? null
+                : parseEnum(RiskTier.class, r.riskLevel(), null, "riskLevel");
+
+        if (stopMode == StopMode.PRICE && isBlank(r.stop())) {
+            throw bad("stopMode=PRICE 时必须提供 stop");
+        }
+        if (stopMode == StopMode.ZONE && (isBlank(r.zoneTop()) || isBlank(r.zoneBottom()))) {
+            throw bad("stopMode=ZONE 时必须提供 zoneTop 与 zoneBottom");
+        }
+        if (stopMode == StopMode.NO_STOP) {
+            throw bad("NO_STOP 接针请在 M1.5 使用专用接口（需保证金口径与 watchdog）");
+        }
+
+        return SizingInput.builder()
+                .instrumentId(r.instrumentId())
+                .equity(dec(r.equity(), "equity"))
+                .leverage(r.leverage() == null ? 2 : r.leverage())
+                .side(side)
+                .stopMode(stopMode)
+                .entry(dec(r.entry(), "entry"))
+                .stop(dec(r.stop(), "stop"))
+                .zone(dec(r.zoneTop(), "zoneTop"), dec(r.zoneBottom(), "zoneBottom"))
+                .atr(dec(r.atr(), "atr"))
+                .tickSize(dec(r.tickSize(), "tickSize"))
+                .target(dec(r.target(), "target"))
+                .period(period)
+                .riskTier(tier)
+                .feeRate(dec(r.feeRate(), "feeRate"))
+                .minQty(dec(r.minQty(), "minQty"))
+                .qtyStep(dec(r.qtyStep(), "qtyStep"))
+                .minNotional(dec(r.minNotional(), "minNotional"))
+                .existingInstrumentNotional(dec(r.existingInstrumentNotional(), "existingInstrumentNotional"))
+                .correlatedNotional(dec(r.correlatedNotional(), "correlatedNotional"))
+                .build();
+    }
+
+    private PositionPlanCalculationResponse toResponse(Calculation c) {
+        var in = c.input();
+        var stop = c.stop();
+        var res = c.result();
+        var verdict = c.verdict();
+
+        InputEcho echo = new InputEcho(
+                in.instrumentId(),
+                Decimals.money(in.equity()),
+                in.leverage(),
+                in.riskTier() == null ? null : in.riskTier().name(),
+                in.period() == null ? null : in.period().name(),
+                in.side().name(),
+                in.stopMode().name(),
+                Decimals.price(in.entry()),
+                stop.stop() == null ? null : Decimals.price(stop.stop()),
+                in.target() == null ? null : Decimals.price(in.target()),
+                in.zoneTop() == null ? null : Decimals.price(in.zoneTop()),
+                in.zoneBottom() == null ? null : Decimals.price(in.zoneBottom()),
+                Decimals.price(stop.buffer()));
+
+        Computed computed = new Computed(
+                Decimals.money(res.riskBudget()),
+                Decimals.pct(res.riskPct()),
+                Decimals.price(res.stopDistance()),
+                Decimals.pct(res.stopPct()),
+                Decimals.qty(res.theoreticalQty()),
+                Decimals.qty(res.qty()),
+                Decimals.money(res.notional()),
+                Decimals.money(res.margin()),
+                Decimals.pct(res.marginUsagePct()),
+                Decimals.multiple(res.exposureMultiple()),
+                Decimals.pct(res.uCapPct()),
+                Decimals.multiple(res.xCap()),
+                res.rr() == null ? null : Decimals.multiple(res.rr()),
+                Decimals.money(res.fees()),
+                res.expectedProfit() == null ? null : Decimals.money(res.expectedProfit()),
+                Decimals.money(res.expectedLoss()),
+                res.converged(),
+                res.convergeReason());
+
+        VerdictView view = new VerdictView(
+                verdict.allowed(),
+                verdict.checks().stream()
+                        .map(ch -> new CheckView(ch.code(), ch.pass(), ch.blocking(), ch.detail()))
+                        .toList(),
+                verdict.suggestions());
+
+        return new PositionPlanCalculationResponse(echo, computed, view);
+    }
+
+    private Map<String, Object> inputMap(Calculation c) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("instrumentId", c.input().instrumentId());
+        map.put("equity", Decimals.money(c.input().equity()));
+        map.put("leverage", c.input().leverage());
+        map.put("side", c.input().side().name());
+        map.put("stopMode", c.input().stopMode().name());
+        map.put("entry", Decimals.price(c.input().entry()));
+        map.put("stop", Decimals.price(c.stop().stop()));
+        map.put("target", c.input().target() == null ? null : Decimals.price(c.input().target()));
+        map.put("period", c.input().period().name());
+        map.put("riskLevel", c.input().riskTier() == null ? null : c.input().riskTier().name());
+        return map;
+    }
+
+    private Map<String, Object> computedMap(Calculation c) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("riskBudget", Decimals.money(c.result().riskBudget()));
+        map.put("riskPct", Decimals.pct(c.result().riskPct()));
+        map.put("stopDistance", Decimals.price(c.result().stopDistance()));
+        map.put("stopPct", Decimals.pct(c.result().stopPct()));
+        map.put("qty", Decimals.qty(c.result().qty()));
+        map.put("notional", Decimals.money(c.result().notional()));
+        map.put("margin", Decimals.money(c.result().margin()));
+        map.put("marginUsagePct", Decimals.pct(c.result().marginUsagePct()));
+        map.put("exposureMultiple", Decimals.multiple(c.result().exposureMultiple()));
+        map.put("rr", c.result().rr() == null ? null : Decimals.multiple(c.result().rr()));
+        map.put("converged", c.result().converged());
+        return map;
+    }
+
+    private Map<String, Object> verdictMap(Calculation c) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("allowed", c.verdict().allowed());
+        List<Map<String, Object>> checks = new ArrayList<>();
+        for (var check : c.verdict().checks()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("code", check.code());
+            item.put("pass", check.pass());
+            item.put("blocking", check.blocking());
+            item.put("detail", check.detail());
+            checks.add(item);
+        }
+        map.put("checks", checks);
+        map.put("suggestions", c.verdict().suggestions());
+        return map;
+    }
+
+    private PlanViews.Plan toView(PositionPlan plan) {
+        String accountPublicId = accountRepository.findById(plan.getAccountId())
+                .map(account -> account.getPublicId().toString())
+                .orElse(null);
+        return new PlanViews.Plan(
+                plan.getPublicId().toString(),
+                accountPublicId,
+                plan.getInstrumentId(),
+                plan.getStopMode(),
+                plan.getStopTriggerMode(),
+                plan.getStatus(),
+                plan.getInput(),
+                plan.getComputed(),
+                plan.getVerdict(),
+                plan.getOrderPublicId() == null ? null : plan.getOrderPublicId().toString(),
+                plan.getNote(),
+                plan.getCreatedAt() == null ? null : plan.getCreatedAt().toString(),
+                plan.getUpdatedAt() == null ? null : plan.getUpdatedAt().toString());
+    }
+
+    private PositionPlan require(Long userId, String publicId) {
+        return planRepository.findByPublicIdAndUserId(parseUuid(publicId), userId)
+                .orElseThrow(() -> new ApiException(
+                        ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "仓位计划不存在"));
+    }
+
+    private Account requireAccount(Long userId, String accountPublicId) {
+        if (isBlank(accountPublicId)) {
+            throw bad("accountPublicId 不能为空");
+        }
+        return accountRepository.findByPublicIdAndUserId(parseUuid(accountPublicId), userId)
+                .orElseThrow(() -> new ApiException(
+                        ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在或不属于当前用户"));
+    }
+
+    private String writeJson(Map<String, Object> map) {
+        return jsonMapper.writeValueAsString(map);
+    }
+
+    private Map<?, ?> readJson(String json) {
+        return jsonMapper.readValue(json, Map.class);
+    }
+
+    private static <E extends Enum<E>> E parseEnum(Class<E> type, String raw, E defaultValue, String field) {
+        if (raw == null || raw.isBlank()) {
+            if (defaultValue == null) {
+                throw bad(field + " 不能为空");
+            }
+            return defaultValue;
+        }
+        try {
+            return Enum.valueOf(type, raw.trim().toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            throw bad(field + " 取值非法：" + raw);
+        }
+    }
+
+    private static BigDecimal dec(String raw, String field) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(raw.trim());
+        } catch (NumberFormatException ex) {
+            throw bad(field + " 不是合法十进制数：" + raw);
+        }
+    }
+
+    private static UUID parseUuid(String raw) {
+        try {
+            return UUID.fromString(raw);
+        } catch (IllegalArgumentException | NullPointerException ex) {
+            throw bad("publicId 非法");
+        }
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static ApiException bad(String message) {
+        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message);
+    }
+
+    private static ApiException conflict(String message) {
+        return new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, message);
+    }
+}
