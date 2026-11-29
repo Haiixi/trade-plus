@@ -12,6 +12,7 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
+import { chartPalette as P } from '../chartTheme';
 import { useEffect, useRef, useState } from 'react';
 import { formatPrice } from '../marketId';
 import type { CnTrendPoint } from '../types';
@@ -82,16 +83,16 @@ export function IntradayTrendChart({ points, preClose, showMacd, resetKey }: Int
     if (!priceRef.current || !volRef.current || !macdRef.current) return;
     const common = {
       layout: {
-        background: { type: ColorType.Solid, color: 'transparent' },
-        textColor: '#5a4b43',
+        background: { type: ColorType.Solid, color: P.background },
+        textColor: P.text,
       },
       grid: {
-        vertLines: { color: 'rgba(218, 200, 185, 0.45)' },
-        horzLines: { color: 'rgba(218, 200, 185, 0.45)' },
+        vertLines: { color: P.grid },
+        horzLines: { color: P.grid },
       },
-      rightPriceScale: { borderColor: '#dac8b9' },
+      rightPriceScale: { borderColor: P.border },
       timeScale: {
-        borderColor: '#dac8b9',
+        borderColor: P.border,
         rightOffset: 4,
         timeVisible: true,
         secondsVisible: false,
@@ -102,7 +103,7 @@ export function IntradayTrendChart({ points, preClose, showMacd, resetKey }: Int
     } as const;
     const crosshair = {
       vertLine: {
-        color: 'rgba(90, 75, 67, 0.7)',
+        color: P.crosshair,
         style: LineStyle.Dashed,
         width: 1,
       },
@@ -142,14 +143,14 @@ export function IntradayTrendChart({ points, preClose, showMacd, resetKey }: Int
       lastValueVisible: false,
     });
     const preSeries = price.addSeries(LineSeries, {
-      color: 'rgba(90, 75, 67, 0.7)',
+      color: P.crosshair,
       lineWidth: 1,
       lineStyle: LineStyle.Dashed,
       priceLineVisible: false,
       lastValueVisible: false,
     });
     const volSeries = vol.addSeries(HistogramSeries, {
-      color: 'rgba(90, 75, 67, 0.45)',
+      color: P.crosshair,
       priceLineVisible: false,
       lastValueVisible: false,
     });
@@ -272,7 +273,7 @@ export function IntradayTrendChart({ points, preClose, showMacd, resetKey }: Int
         return {
           time: toTs(p.time),
           value,
-          color: up ? 'rgba(77, 143, 90, 0.55)' : 'rgba(184, 76, 76, 0.55)',
+          color: up ? P.up : P.down,
         };
       })
       .filter((p): p is NonNullable<typeof p> => p != null);
@@ -310,7 +311,7 @@ export function IntradayTrendChart({ points, preClose, showMacd, resetKey }: Int
             return {
               time: p.time,
               value: v,
-              color: v >= 0 ? 'rgba(77, 143, 90, 0.7)' : 'rgba(184, 76, 76, 0.7)',
+              color: v >= 0 ? P.up : P.down,
             };
           })
           .filter((p): p is NonNullable<typeof p> => p != null),

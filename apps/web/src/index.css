@@ -397,3 +397,31 @@ button:not([class]):hover {
   border-color: color-mix(in oklab, var(--border), white 10%);
 }
 button:not([class]):disabled { opacity: 0.5; }
+
+/* 主图：护眼淡绿（与 chartTheme.ts 保持一致） */
+.chart-shell,
+.chart-shell.subchart {
+  background: #e9f1e3 !important;
+  border-color: #c2d4b8 !important;
+}
+.chart-shell .chart-canvas { background: transparent; }
+
+.chart-shell .chart-legend,
+.chart-shell .legend-item,
+.chart-shell .legend-value { color: #3f5a47; }
+.chart-shell .chart-legend .muted,
+.chart-shell .legend-muted { color: #5c7a63; }
+.chart-shell .legend-up { color: #2f8f57; }
+.chart-shell .legend-down { color: #c2564e; }
+
+/* 图表内文字在淡绿底上加深，保证可读性 */
+.chart-shell .chart-ohlc,
+.chart-shell .chart-ohlc span,
+.chart-shell .chart-ohlc strong,
+.chart-shell .chart-ohlc-time { color: #33503c; }
+.chart-shell .chart-ohlc strong,
+.chart-shell .chart-ohlc-time { color: #27402c; font-weight: 600; }
+.chart-shell .chart-ohlc .legend-up { color: #2f8f57; }
+.chart-shell .chart-ohlc .legend-down { color: #c2564e; }
+.chart-shell .chart-sub-legend,
+.chart-shell .subchart-title { color: #3f5a47; }

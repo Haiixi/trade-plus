@@ -20,6 +20,7 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
+import { chartPalette as P } from '../chartTheme';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { formatPrice } from '../marketId';
 import type {
@@ -781,28 +782,28 @@ export function CandleChart({
 
     const common = {
       layout: {
-        background: { type: ColorType.Solid, color: 'transparent' },
-        textColor: '#5a4b43',
+        background: { type: ColorType.Solid, color: P.background },
+        textColor: P.text,
       },
       grid: {
-        vertLines: { color: 'rgba(218, 200, 185, 0.45)' },
-        horzLines: { color: 'rgba(218, 200, 185, 0.45)' },
+        vertLines: { color: P.grid },
+        horzLines: { color: P.grid },
       },
-      rightPriceScale: { borderColor: '#dac8b9' },
+      rightPriceScale: { borderColor: P.border },
       localization: {
         locale: 'zh-CN',
         timeFormatter: formatCrosshairTime,
       },
       crosshair: {
         vertLine: {
-          color: 'rgba(90, 75, 67, 0.7)',
+          color: P.crosshair,
           style: LineStyle.Dashed,
           width: 1,
         },
         horzLine: { visible: false },
       },
       timeScale: {
-        borderColor: '#dac8b9',
+        borderColor: P.border,
         rightOffset: 4,
         fixLeftEdge: true,
         fixRightEdge: true,
@@ -829,11 +830,11 @@ export function CandleChart({
 
     mainBundle.current = {
       candles: main.addSeries(CandlestickSeries, {
-        upColor: '#4d8f5a',
-        downColor: '#b84c4c',
+        upColor: P.up,
+        downColor: P.down,
         borderVisible: false,
-        wickUpColor: '#4d8f5a',
-        wickDownColor: '#b84c4c',
+        wickUpColor: P.upWick,
+        wickDownColor: P.downWick,
       }),
       ma: [],
       ema: [],
