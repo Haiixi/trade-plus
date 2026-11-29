@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { rememberMarket } from '../markets/recentInstruments';
 
 type NavKey =
   | 'market'
@@ -32,6 +33,10 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
   const { user } = useAuth();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    rememberMarket(marketId);
+  }, [marketId]);
   const drawerId = useId();
   const avatar = user?.email?.slice(0, 1)?.toUpperCase() || '研';
   const paperAc = marketId === 'crypto' ? 'CRYPTO' : 'CN_STOCK';

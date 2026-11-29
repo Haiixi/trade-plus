@@ -11,6 +11,7 @@ import { BooksPage } from '../features/books/pages/BooksPage';
 import { PaperPage } from '../features/paper/pages/PaperPage';
 import { PositionPage } from '../features/position/pages/PositionPage';
 import { AlertsPage } from '../features/alerts/pages/AlertsPage';
+import { lastMarket } from '../features/markets/recentInstruments';
 import { WatchlistsPage } from '../features/watchlists/pages/WatchlistsPage';
 import { TasksPage } from '../features/tasks/pages/TasksPage';
 
@@ -128,8 +129,8 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-          <Route path="/" element={<Navigate to="/markets/cn-stock" replace />} />
-          <Route path="*" element={<Navigate to="/markets/cn-stock" replace />} />
+          <Route path="/" element={<Navigate to={`/markets/${lastMarket()}`} replace />} />
+          <Route path="*" element={<Navigate to={`/markets/${lastMarket()}`} replace />} />
         </Routes>
         <AgentWidgetGate />
       </BrowserRouter>

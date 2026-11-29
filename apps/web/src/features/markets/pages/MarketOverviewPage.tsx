@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { RecentInstrumentsBar } from '../components/RecentInstrumentsBar';
 import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
 import {
@@ -157,6 +158,8 @@ export function MarketOverviewPage() {
             </Link>
           </div>
         </header>
+
+        <RecentInstrumentsBar currentMarketId={marketId} />
 
         <div className="toolbar">
           <div className="toolbar-group">

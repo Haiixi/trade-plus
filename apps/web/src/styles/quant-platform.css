@@ -128,7 +128,11 @@ svg { display: block; }
 }
 
 .market-switch a.is-active,
-.market-switch button.is-active { background: var(--fg); color: var(--surface); }
+.market-switch button.is-active {
+  background: var(--accent-soft, rgba(63, 169, 255, 0.16));
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent), transparent 62%);
+}
 
 .icon-btn, .avatar-btn {
   min-width: 42px;
@@ -188,7 +192,7 @@ svg { display: block; }
   letter-spacing: 0.02em;
 }
 .nav-link:hover, .nav-link:active { background: var(--surface-warm); color: var(--fg); }
-.nav-link.is-active { background: var(--fg); color: var(--surface); }
+.nav-link.is-active { background: var(--accent-soft, rgba(63,169,255,0.14)); color: var(--accent); box-shadow: inset 2px 0 0 var(--accent); }
 .nav-icon { width: 18px; text-align: center; font-family: var(--font-mono); }
 .nav-spacer { height: var(--space-5); }
 .sidebar-foot {
@@ -405,8 +409,11 @@ svg { display: block; }
 .metric-context { margin-top: var(--space-1); color: var(--muted); font-size: var(--text-xs); }
 
 .market-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-4); }
-.snapshot-list { display: grid; gap: 1px; background: var(--border-soft); }
-.snapshot-row { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; background: var(--surface); flex-wrap: wrap; }
+.snapshot-list { display: grid; gap: 0; background: var(--border-soft); }
+.snapshot-row + .snapshot-row { border-top: 1px solid var(--border-soft); }
+.snapshot-row { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; background: var(--surface); flex-wrap: nowrap; align-items: center; }
+.snapshot-row > :first-child { flex: 1 1 auto; min-width: 0; }
+.snapshot-row > :last-child { flex: 0 0 auto; }
 @media (max-width: 560px) {
   .snapshot-row .row-note { display: none; }
 }
@@ -428,8 +435,8 @@ svg { display: block; }
   pointer-events: none;
   background: repeating-linear-gradient(
     to bottom,
-    rgba(90, 75, 67, 0.7) 0,
-    rgba(90, 75, 67, 0.7) 4px,
+    color-mix(in oklab, var(--muted), transparent 15%) 0,
+    color-mix(in oklab, var(--muted), transparent 15%) 4px,
     transparent 4px,
     transparent 8px
   );

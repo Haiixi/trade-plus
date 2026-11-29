@@ -39,6 +39,8 @@ import {
   formatPrice,
   toAssetClass,
 } from '../marketId';
+import { RecentInstrumentsBar } from '../components/RecentInstrumentsBar';
+import { recordRecent } from '../recentInstruments';
 import type {
   Candle,
   CandleInterval,
@@ -145,6 +147,10 @@ export function MarketAnalysisPage() {
   const assetClass = toAssetClass(marketId);
 
   const [instrument, setInstrument] = useState<Instrument | null>(null);
+  useEffect(() => {
+    if (!instrumentId) return;
+    recordRecent({ instrumentId, marketId, name: instrument?.name });
+  }, [instrumentId, marketId, instrument?.name]);
   const [period, setPeriod] = useState<ChartPeriod>(assetClass === 'CN_STOCK' ? 'trend' : '1d');
   const [mainIndicators, setMainIndicators] = useState<MainIndicatorKind[]>(['MA']);
   const [subIndicator, setSubIndicator] = useState<SubIndicatorKind>('MACD');
@@ -905,6 +911,7 @@ export function MarketAnalysisPage() {
   return (
     <AppShell activeNav="market" marketId={marketId}>
       <div className="page">
+        <RecentInstrumentsBar currentMarketId={marketId} />
         <section className="instrument-head">
           <div>
             <div className="instrument-title">
