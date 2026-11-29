@@ -129,21 +129,22 @@ def test_previous_period_levels_use_only_completed_periods() -> None:
     for i in range(288, 288 + 40):
         bars.append(_bar(i, 100.0, 100.6, 99.9, 100.2))
     result = run_session(SMC_SOURCE, PARAMS, bars)
-    levels = [obj for obj in result["objects"] if obj["type"].startswith("prev")]
+    levels = [obj for obj in result["objects"]
+              if obj["type"].startswith("prev") and not obj["type"].endswith("Preview")]
     by_label = {obj["label"]: obj for obj in levels}
-    assert "PDH" in by_label and "PDL" in by_label
-    assert by_label["PDH"]["price"]["value"] == pytest.approx(day1_high)
-    assert by_label["PDL"]["price"]["value"] == pytest.approx(day1_low)
-    assert by_label["PDH"]["meta"]["period"] == "day"
+    assert "前日高" in by_label and "前日低" in by_label
+    assert by_label["前日高"]["price"]["value"] == pytest.approx(day1_high)
+    assert by_label["前日低"]["price"]["value"] == pytest.approx(day1_low)
+    assert by_label["前日高"]["meta"]["period"] == "day"
     # 整段会话从第一天 00:00 开始 → 完整覆盖第一天
-    assert by_label["PDH"]["meta"]["coverage"] == "full"
+    assert by_label["前日高"]["meta"]["coverage"] == "full"
     # 锚点是统计周期内第一根 bar（不早于周期起点，也不晚于下一根）
-    assert by_label["PDH"]["anchorTime"] == bars[0]["openTime"]
+    assert by_label["前日高"]["anchorTime"] == bars[0]["openTime"]
     # 3/1 是周日、3/2 是周一：周一之后「上一周」只剩 3/1 一天被看到 → 覆盖不完整
-    assert "PWH" in by_label
-    assert by_label["PWH"]["meta"]["coverage"] == "partial"
+    assert "前周高" in by_label
+    assert by_label["前周高"]["meta"]["coverage"] == "partial"
     # 月级别：3 月 1 日之后「上一月」（2 月）一根都没看到 → 不产出
-    assert "PMH" not in by_label and "PML" not in by_label
+    assert "前月高" not in by_label and "前月低" not in by_label
 
 
 def test_previous_day_coverage_is_partial_when_session_starts_mid_period() -> None:
@@ -153,10 +154,11 @@ def test_previous_day_coverage_is_partial_when_session_starts_mid_period() -> No
     for i in range(200):
         bars.append(_bar(i, 100.0, 100.8, 99.4, 100.0, base=start))
     result = run_session(SMC_SOURCE, PARAMS, bars)
-    levels = [obj for obj in result["objects"] if obj["type"].startswith("prev")]
+    levels = [obj for obj in result["objects"]
+              if obj["type"].startswith("prev") and not obj["type"].endswith("Preview")]
     by_label = {obj["label"]: obj for obj in levels}
-    assert "PDH" in by_label
-    assert by_label["PDH"]["meta"]["coverage"] == "partial"
+    assert "前日高" in by_label
+    assert by_label["前日高"]["meta"]["coverage"] == "partial"
 
 
 def test_session_offset_shifts_day_boundaries() -> None:
@@ -173,7 +175,7 @@ def test_session_offset_shifts_day_boundaries() -> None:
     # +8 时区的日界落在 UTC 16:00，这段跨过了 → 产出上一「交易日」（只看到 5 分钟，coverage=partial）
     assert utc_levels == []
     assert shifted_levels, "sessionOffsetHours=8 的日界应落在 UTC 16:00"
-    assert {"PDH", "PDL"} <= {o["label"] for o in shifted_levels}
+    assert {"前日高", "前日低"} <= {o["label"] for o in shifted_levels}
     assert all(o["meta"]["coverage"] == "partial" for o in shifted_levels)
 
 def test_sixteen_event_kinds_are_observable() -> None:
@@ -219,16 +221,16 @@ def test_lookahead_preview_is_a_separate_labeled_layer() -> None:
     assert base and preview
     by_label = {obj["label"]: obj for obj in base.values()}
     by_preview_label = {obj["label"]: obj for obj in preview.values()}
-    assert by_label["PDH"]["price"] == by_preview_label["PDH†"]["price"]
-    assert by_label["PDH"]["meta"]["lookahead"] == "off"
-    assert by_preview_label["PDH†"]["meta"]["lookahead"] == "on"
-    assert by_preview_label["PDH†"]["meta"]["baseId"] == by_label["PDH"]["id"]
+    assert by_label["前日高"]["price"] == by_preview_label["前日高†"]["price"]
+    assert by_label["前日高"]["meta"]["lookahead"] == "off"
+    assert by_preview_label["前日高†"]["meta"]["lookahead"] == "on"
+    assert by_preview_label["前日高†"]["meta"]["baseId"] == by_label["前日高"]["id"]
     # 默认层从「确认时刻」才可见；前视层从周期第一根就可见（这是它的定义）
-    assert by_label["PDH"]["firstVisibleTime"] > by_label["PDH"]["anchorTime"]
-    assert by_preview_label["PDH†"]["firstVisibleTime"] == by_preview_label["PDH†"]["anchorTime"]
+    assert by_label["前日高"]["firstVisibleTime"] > by_label["前日高"]["anchorTime"]
+    assert by_preview_label["前日高†"]["firstVisibleTime"] == by_preview_label["前日高†"]["anchorTime"]
     # 前视层样式明显更淡、点线，便于区分/整体关闭
-    assert by_preview_label["PDH†"]["style"]["lineStyle"] == "dotted"
-    assert by_preview_label["PDH†"]["style"]["opacity"] < by_label["PDH"]["style"]["opacity"]
+    assert by_preview_label["前日高†"]["style"]["lineStyle"] == "dotted"
+    assert by_preview_label["前日高†"]["style"]["opacity"] < by_label["前日高"]["style"]["opacity"]
 
     # 关掉前视层：只剩默认层
     without = dict(PARAMS)
@@ -252,13 +254,13 @@ def test_previous_period_skips_missing_days_and_handles_midnight_boundary() -> N
     result = run_session(SMC_SOURCE, PARAMS, bars)
     levels = [obj for obj in result["objects"] if obj["id"].startswith("prev:day:")]
     by_label = {obj["label"]: obj for obj in levels}
-    assert "PDH" in by_label and "PDL" in by_label
+    assert "前日高" in by_label and "前日低" in by_label
     # 前一交易日 = 第 1 天（第 2 天没有数据，不能凭空造出 0 值或空值）
-    assert by_label["PDH"]["price"]["value"] == pytest.approx(100.5)
-    assert by_label["PDL"]["price"]["value"] == pytest.approx(99.5)
-    assert by_label["PDH"]["meta"]["coverage"] == "full"
+    assert by_label["前日高"]["price"]["value"] == pytest.approx(100.5)
+    assert by_label["前日低"]["price"]["value"] == pytest.approx(99.5)
+    assert by_label["前日高"]["meta"]["coverage"] == "full"
     # 边界：第 3 天 00:00 的 bar 归属第 3 天（不是第 1 天）
-    assert by_label["PDH"]["anchorTime"] == bars[0]["openTime"]
+    assert by_label["前日高"]["anchorTime"] == bars[0]["openTime"]
     after_boundary = [obj for obj in result["objects"] if obj.get("meta", {}).get("period") == "day"]
     assert after_boundary
 def test_revised_bar_inside_a_completed_period_is_reflected_after_recompute() -> None:
@@ -282,7 +284,9 @@ def test_revised_bar_inside_a_completed_period_is_reflected_after_recompute() ->
     )["price"]["value"]
     assert pdh_after == pytest.approx(103.2)
 def test_previous_day_levels_equal_the_aligned_htf_computation() -> None:
-    """AC-09: computing the HTF expression then aligning it must equal the script incremental aggregation."""
+    """AC-09: computing the HTF expression then aligning it must equal the script incremental
+    aggregation. 新生命周期语义下只保留「当前生效的一组」＝最近一个已收完的交易日，
+    旧的一组在进入新交易日时已被撤销（不能再断言两天的高低同时存在）。"""
     from collections import defaultdict
 
     rows: list[dict[str, str]] = []
@@ -314,20 +318,18 @@ def test_previous_day_levels_equal_the_aligned_htf_computation() -> None:
     highs = [obj for obj in result["objects"] if obj["id"].startswith("prev:day:high:")]
     lows = [obj for obj in result["objects"] if obj["id"].startswith("prev:day:low:")]
     assert highs and lows
-    # Every completed previous day is emitted once, matching the HTF expression values.
-    assert sorted(obj["price"]["value"] for obj in highs) == pytest.approx(
-        sorted([day_high[days[0]], day_high[days[1]]])
-    )
-    assert sorted(obj["price"]["value"] for obj in lows) == pytest.approx(
-        sorted([day_low[days[0]], day_low[days[1]]])
-    )
+    # Only the current effective group (the latest completed day) survives the lifecycle cap,
+    # and its values must match the HTF expression for that day.
+    assert len(highs) == 1 and len(lows) == 1
+    assert highs[0]["price"]["value"] == pytest.approx(day_high[days[1]])
+    assert lows[0]["price"]["value"] == pytest.approx(day_low[days[1]])
+    # 前一组（days[0]）已被撤销：前视层只剩 days[1] 的一组（high+low 共 2 条）。
+    preview_day = [obj for obj in result["objects"] if obj["id"].startswith("lookahead:prev:day:")]
+    assert len(preview_day) == 2
+    assert all(obj["anchorTime"] == rows[48]["openTime"] for obj in preview_day)
     # The still-open day must not leak its high/low.
-    emitted_highs = [obj["price"]["value"] for obj in highs]
-    emitted_lows = [obj["price"]["value"] for obj in lows]
-    for value in emitted_highs:
-        assert abs(value - day_high[days[2]]) > 1e-6
-    for value in emitted_lows:
-        assert abs(value - day_low[days[2]]) > 1e-6
+    assert abs(highs[0]["price"]["value"] - day_high[days[2]]) > 1e-6
+    assert abs(lows[0]["price"]["value"] - day_low[days[2]]) > 1e-6
     # No-lookahead: the default layer is only visible once the period closed.
     for obj in highs + lows:
         assert obj["firstVisibleTime"] >= obj["confirmTime"]

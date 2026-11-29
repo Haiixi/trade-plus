@@ -65,7 +65,7 @@ from typing import Any
 
 DEFAULT_TIMEOUT = float(os.environ.get("CHART_EXEC_TIMEOUT", "10"))
 MAX_WARMUP = 5000
-MAX_PARAMS = 8
+MAX_PARAMS = 10
 MAX_SERIES = 8
 MAX_FILLS = 4
 MAX_EVENTS = 16
