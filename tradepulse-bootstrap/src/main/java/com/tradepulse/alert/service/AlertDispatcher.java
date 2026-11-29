@@ -23,6 +23,7 @@ public class AlertDispatcher {
     private final FeishuWebhookClient feishuClient;
     private final WecomWebhookClient wecomClient;
     private final FeishuAppClient feishuAppClient;
+    private final ChartSnapshotService chartSnapshotService;
     private final OutboundRateLimiter rateLimiter;
 
     public record Result(String status, int attempts, String note) {
@@ -54,11 +55,15 @@ public class AlertDispatcher {
             for (int attempt = 1; attempt <= MAX_ATTEMPTS && !sent; attempt++) {
                 attempts++;
                 waitForPermit();
-                String error = feishuApp
-                        ? feishuAppClient.sendText(channel.getConfig(), text)
-                        : wecom
-                                ? wecomClient.sendText(channel.getConfig(), text)
-                                : feishuClient.sendText(channel.getConfig(), text);
+                String error;
+                if (feishuApp) {
+                    String imageKey = snapshotKey(channel.getConfig(), event.getPayload());
+                    error = feishuAppClient.sendCard(channel.getConfig(), text, imageKey);
+                } else if (wecom) {
+                    error = wecomClient.sendText(channel.getConfig(), text);
+                } else {
+                    error = feishuClient.sendText(channel.getConfig(), text);
+                }
                 if (error == null) {
                     sent = true;
                     anyOk = true;
@@ -80,6 +85,31 @@ public class AlertDispatcher {
             return new Result("PARTIAL", attempts, String.join("; ", failures));
         }
         return new Result("FAILED", attempts, String.join("; ", failures));
+    }
+
+    /** 从事件载荷里找 instrumentId，渲染并上传快照；失败返回 null（退化为纯文本卡片）。 */
+    private String snapshotKey(String config, String payload) {
+        String instrument = extract(payload, "\"instrumentId\"\\s*:\\s*\"([^\"]+)\"");
+        String interval = extract(payload, "\"interval\"\\s*:\\s*\"([^\"]+)\"");
+        if (instrument == null) {
+            return null;
+        }
+        try {
+            byte[] png = chartSnapshotService.render(
+                    instrument, interval == null ? "1h" : interval, 120, null, null, null);
+            return feishuAppClient.uploadImage(config, png, "snapshot.png");
+        } catch (RuntimeException ex) {
+            log.warn("快照渲染/上传失败，退化为纯文本卡片：{}", ex.getMessage());
+            return null;
+        }
+    }
+
+    private static String extract(String raw, String regex) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(regex).matcher(raw);
+        return matcher.find() ? matcher.group(1) : null;
     }
 
     private void waitForPermit() {

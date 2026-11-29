@@ -62,6 +62,11 @@ public class FeishuAppClient {
 
     /** 发送文本卡片；成功返回 null，失败返回原因。 */
     public String sendText(String config, String text) {
+        return sendCard(config, text, null);
+    }
+
+    /** 发送卡片，可选附带图表快照（image_key）；成功返回 null，失败返回原因。 */
+    public String sendCard(String config, String text, String imageKey) {
         Config cfg;
         try {
             cfg = parseConfig(config);
@@ -74,7 +79,7 @@ public class FeishuAppClient {
         } catch (RuntimeException ex) {
             return "获取 tenant_access_token 失败：" + ex.getMessage();
         }
-        String content = buildCard(text);
+        String content = buildCard(text, imageKey);
         String payload = "{\"receive_id\":\"" + cfg.chatId()
                 + "\",\"msg_type\":\"interactive\",\"content\":" + jsonString(content) + "}";
         try {
@@ -146,10 +151,19 @@ public class FeishuAppClient {
     }
 
     static String buildCard(String text) {
+        return buildCard(text, null);
+    }
+
+    static String buildCard(String text, String imageKey) {
         String esc = FeishuWebhookClient.escape(text);
+        StringBuilder elements = new StringBuilder();
+        elements.append("{\"tag\":\"div\",\"text\":{\"tag\":\"lark_md\",\"content\":\"").append(esc).append("\"}}");
+        if (imageKey != null && !imageKey.isBlank()) {
+            elements.append(",{\"tag\":\"img\",\"img_key\":\"").append(imageKey).append("\"}");
+        }
         return "{\"config\":{\"wide_screen_mode\":true},"
                 + "\"header\":{\"template\":\"blue\",\"title\":{\"tag\":\"plain_text\",\"content\":\"TradePulse 提醒\"}},"
-                + "\"elements\":[{\"tag\":\"div\",\"text\":{\"tag\":\"lark_md\",\"content\":\"" + esc + "\"}}]}";
+                + "\"elements\":[" + elements + "]}";
     }
 
     static String jsonString(String raw) {

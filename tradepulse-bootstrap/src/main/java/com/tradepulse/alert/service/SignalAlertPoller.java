@@ -63,7 +63,9 @@ public class SignalAlertPoller {
                     AlertLevel.INFO,
                     title,
                     body,
-                    "{\"signalId\":" + signal.getId() + "}",
+                    "{\"signalId\":" + signal.getId()
+                            + ",\"instrumentId\":\"" + signal.getInstrumentId() + "\""
+                            + ",\"interval\":\"" + signal.getBarInterval() + "\"}",
                     "signal:" + signal.getStrategyId() + ":" + signal.getInstrumentId()
                             + ":" + signal.getBarInterval() + ":" + signal.getBarTime());
             log.debug("信号提醒 #{} → event {} ({})", signal.getId(), event.getId(), event.getStatus());

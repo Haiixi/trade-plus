@@ -340,3 +340,15 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 `OrderAlertPoller`：按 id 游标增量扫描 `orders`，`FILLED` → `ORDER_FILLED`（INFO）、`REJECTED` 或带拒因 → `ORDER_REJECTED`（WARN），游标持久化在 `alert_cursors`（`orders.last_id`），默认 30 秒一轮。
 
 **验证**：编译通过，既有 46 项单测无回归。**限制**：PAPER 订单当前不自动成交（停在 `NEW`），所以该轮询器要等真实成交链路才会产生事件。
+
+### M3.5 图表快照（服务端渲染，2026-11-29，提交见下）
+
+`ChartSnapshotService`：Java2D 渲染最近 N 根 K 线（默认 120，上限 400）+ 价格轴网格 + **ENTRY / STOP / TARGET 三条虚线** + 标题（标的、周期、收盘价），输出 900×460 PNG；空数据返回 404。绘制输入与实体解耦（`Bar` 记录），便于单测。
+
+接口：`GET /api/v1/chart-snapshots?instrumentId=&interval=&bars=&entry=&stop=&target=`（`image/png`）。
+
+飞书链路：`FeishuAppClient.sendCard(config, text, imageKey)` 支持卡片内嵌图片；`AlertDispatcher` 对 `FEISHU_APP` 渠道会从事件载荷提取 `instrumentId/interval` → 渲染 PNG → 上传拿 `image_key` → 带图卡片；任一步失败**退化为纯文本卡片**。`SignalAlertPoller` / `OrderAlertPoller` 的 payload 已补 `instrumentId`。
+
+**验证**：单测 54/54（新增快照 4 项：PNG 魔数、价格映射单调、平盘不除零、空数据拒绝）；接口实测 `HTTP 200 image/png 13,501 bytes`，前 4 字节 `89 50 4E 47`，人工查看图形正确（K 线 + 三条线 + 轴标签）。
+
+**限制**：真正带图投递需要飞书自建应用的 App ID/Secret 与群 `chat_id`；目前用假凭据只验证了错误处理与降级路径。
