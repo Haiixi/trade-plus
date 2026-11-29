@@ -244,5 +244,24 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 
 **未完成**：飞书自建应用（发图，需管理员审批）；成交类事件（待接 orders 轮询/通知）；信号轮询器的真实信号验证（需先跑出信号）。
 
+### M1 收尾 · 后端（2026-11-29，提交见下）
+
+**新增**：`position_plans` 实体/仓库、`V33`（`order_public_id`）、`PositionPlanService` 生命周期（save/list/get/approve/reject/delete/execute）、`PositionPlanController` 7 个端点。
+
+**接口冒烟**（本地 PG、8081 实例、标的 `BINANCE:SPOT:ETHUSDT`）：
+
+| 场景 | 实测 | 判定 |
+| --- | --- | --- |
+| 保存计划（ZONE 模式、POSITION 档） | DRAFT；computed 快照含 qty/notional/margin/rr | 落库成功 |
+| 未审批直接执行 | 409 `计划未审批，当前 DRAFT` | 状态机拦截 |
+| 审批 | APPROVED | 生效 |
+| 预检取 token → 执行 | EXECUTED，生成订单 `ca603d33…`（BUY 4.22163588 @1895，status=NEW） | 执行链路通 |
+| 分仓归层 | 订单未成交（PAPER 市价单停留在 NEW），暂无持仓 → 未打标签 | **已知缺口**：标签需在成交后补 |
+
+**已知缺口**：PAPER 市价单当前停在 NEW（未自动成交），因此 `position_tags` 未写入；待 M4 接成交回调或轮询补标签。
+
+**未完成**：前端仓位计算器表单（`apps/web/src/features/position`）。
+
+
 
 
