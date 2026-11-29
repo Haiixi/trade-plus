@@ -1,0 +1,110 @@
+# 与 TradingView 上 SMC 指标的差异清单（2026-11-29）
+
+用户给的对照页面：`https://cn.tradingview.com/chart/vm0YR3u4/?symbol=CRYPTO%3AETHUSD`（图上挂了 SMC 指标）。
+
+## 0. 先说清楚这份对照的依据与限制
+
+- **未能直接打开该页面**：本沙箱到 `cn.tradingview.com` 的网络不可达（`web_fetch` 直接失败，
+  同一时刻 `example.com` 可正常访问）；即使能打开，TV 图表是 canvas 绘制、且该图带登录态，
+  没有浏览器会话也看不到具体画出来的东西。**因此没有做像素级对照。**
+- 对照依据是仓库里的**同一份指标的 Pine 参考稿**：`docs/references/indicator/SMC.txt`
+  （LuxAlgo Smart Money Concepts，CC BY-NC-SA 4.0，718 行节选，含 42 个输入与各绘制函数），
+  以及我们自己的实现 `runtime/python/tradepulse_runtime/chart_scripts/smc_structure.py`。
+  下表的「TV 行为」都能在参考稿里找到出处；标了 **〔需截图确认〕** 的才是必须看图才能定的。
+
+## 1. 差异总表
+
+### 1.1 全局模式与样式（我们完全没有）
+
+| # | TV | 我们 | 影响 |
+| --- | --- | --- | --- |
+| 1 | `Mode = Historical / Present`：Historical 保留全部历史结构，Present 只显示最近 | 无此开关；改用数量上限强制淘汰（`maxSwingPoints` 10、`maxStructureLines` 20、`maxEqualZones` 10） | 我们的「历史结构会消失」，且用户无法切到「全保留」 |
+| 2 | `Style = Colored / Monochrome`（单色 `#b2b5be`） | 无；颜色硬编码 | 不能切单色 |
+| 3 | 各标签尺寸可配（Internal `TINY`、Swing `SMALL`、EQ `TINY`） | 无 | 字号固定 |
+| 4 | `Color Candles` 默认 **false** | 默认**按趋势给蜡烛上色**（barColor 通道，AC-09） | **默认视图差别最明显的一项：我们的 K 线是彩色的，TV 不是** |
+
+### 1.2 结构（Swing / Internal）
+
+| # | TV | 我们 | 影响 |
+| --- | --- | --- | --- |
+| 5 | 摆动结构长度 `swingsLength = 50`（min 10） | `swingLength = 5`（min 2） | 我们的结构切得碎得多、BOS/CHoCH 出现频率高一个量级 |
+| 6 | 内部结构用**虚线**，摆动结构用**实线** | 结构对象**不带 style**（走宿主默认实线） | 图上分不出内部/摆动结构 |
+| 7 | 结构线有颜色（绿/红，单色模式另算） | 结构对象无颜色（默认 `#7a6ff0`） | 与 TV 配色不一致 |
+| 8 | 每方向可只显示 `ALL / BOS / CHoCH` | 无方向过滤 | 不能只看 BOS 或只看 CHoCH |
+| 9 | 内部结构可开 `Confluence Filter`（实体/影线比例） | 无 | 内部结构在震荡区会更多 |
+| 10 | 内部结构有额外条件：内部高/低 ≠ 摆动高/低 | 未实现该互斥条件 | 两套结构可能在同一点重复出线 |
+| 11 | 标签 `BOS` / `CHoCH` | 标签「突破」/「反转」 | 文案不同 |
+
+### 1.3 摆动点与强/弱高低
+
+| # | TV | 我们 | 影响 |
+| --- | --- | --- | --- |
+| 12 | `Show Swings Points` 默认 **false** | 默认画（上限 10） | 默认视图多出摆动点 |
+| 13 | 摆动点标签按与前值比较分四类：**HH / HL / LH / LL** | 只有「高」/「低」 | 缺"更高/更低"的语义，信息量不同 |
+| 14 | `Show Strong/Weak High/Low` 默认 **true**（高亮最近的强/弱高低） | **未实现** | TV 图上会标 strong/weak high/low，我们没有 |
+| 15 | 摆动点被突破后保留（仅 Historical/Present 控制） | 被突破即 `invalidateTime` 截断 + 每队列只留 10 条 | 历史摆动点会更少 |
+
+### 1.4 订单块
+
+| # | TV | 我们 | 影响 |
+| --- | --- | --- | --- |
+| 16 | 分「内部订单块」（默认开，5 个）与「摆动订单块」（默认关，5 个） | 只有一组 `maxOrderBlocks = 6` | 少一个维度，且默认可见集合不同 |
+| 17 | `Order Block Filter = Atr`（过滤掉太小的 OB） | 无过滤 | 小 OB 也会画 |
+| 18 | `Order Block Mitigation = High/Low`（默认，触碰即缓解），可切 `Close` | 只用 **close 穿越**判定失效 | 我们的 OB 撑得更久，与 TV 默认不同 |
+
+### 1.5 等高等低 / FVG / 溢价折价
+
+| # | TV | 我们 | 影响 |
+| --- | --- | --- | --- |
+| 19 | EQH/EQL：`Bars Confirmation = 3` + `Threshold = 0.1`（0–1 归一化） | `equalTolerancePct = 0.05%`（价格百分比） | 判定尺度不同，等高/等低数量不可比 |
+| 20 | FVG 默认 **false**；有 `Auto Threshold`、`Extend FVG = 1` | 默认**开**（`maxFvgs = 8`）；无阈值/延伸 | 默认视图多出 FVG，且不会延伸 |
+| 21 | Premium/Discount Zones 默认 **false** | 默认**开**（溢价/折价/均衡） | 默认多出三块色带 |
+
+### 1.6 日/周/月高低（水平线）
+
+| # | TV | 我们 | 影响 |
+| --- | --- | --- | --- |
+| 22 | 日/周/月各一个开关，默认**全 false** | 默认**全开** | 默认视图多出 6 条水平线 + 前视层 |
+| 23 | 颜色 `BLUE`、线型可选 `SOLID/DASHED/DOTTED` | 金色 `#F0B90B` 虚线（前视层点线 0.28 透明度） | 配色不同 |
+| 24 | 标签 `P{timeframe}H/L`（如 PDH/PWL/PMH） | 中文「前日高/低」… | 文案不同 |
+| 25 | **不发**「突破前高/低」事件 | 额外发 `pdhBreak/pdlBreak/pwhBreak/...` 共 6 类事件（默认隐藏） | 事件与标记多出一类（默认不显示） |
+
+### 1.7 对象生命周期与性能（我们独有的取舍）
+
+| # | TV | 我们 | 影响 |
+| --- | --- | --- | --- |
+| 26 | Historical 模式不设上限 | 宿主上限 2,000 对象；脚本侧再按生命周期淘汰（真实 BTC 日线仍有 4,818 → 已被 149f526 压到上限内） | 长时间/大周期图上对象会被淘汰，TV 不会 |
+| 27 | 无渲染降级概念 | 新增按对象数量分档：≤200 全画，201–900 交互中隐藏，>900 常态隐藏 | 大图上对象会"自动消失"，TV 不会 |
+
+## 2. 优先级建议（若目标是「默认视图接近 TV」）
+
+**P0（不改用户一眼就能看出不同）**
+
+1. 蜡烛着色默认关（`Color Candles=false`）。
+2. 默认值对齐：`swingLength` 5 → **50**；`internalLength` 单独确认为 TV 的内部长度语义。
+3. 默认可见性对齐：日/周/月高低、FVG、溢价折价、摆动点默认关；内部结构/摆动结构/强-弱高低/内部 OB/等高等低默认开。
+4. 标签：结构 `BOS/CHoCH`、摆动点 `HH/HL/LH/LL`、水平线 `PDH/PWH/PMH…`（或提供中英文开关，默认英文）。
+5. 结构线区分：内部虚线、摆动实线；加绿/红配色。
+
+**P1（功能缺口）**
+
+6. 强/弱高低（`drawHighLowSwings`）。
+7. OB：内部/摆动两组 + `Atr` 过滤 + `High/Low` 缓解（可切 `Close`）。
+8. 结构每方向 `ALL/BOS/CHoCH` 过滤；内部 Confluence 过滤与"内部≠摆动"互斥条件。
+9. FVG `Auto Threshold` 与 `Extend`；EQ 的 Bars Confirmation + 归一化阈值。
+
+**P2（体验）**
+
+10. `Mode: Historical/Present`、`Style: Colored/Monochrome`、标签尺寸可配。
+11. 我们的「前视层」与生命周期上限要不要在 UI 上明示（TV 没有这两个概念）。
+
+## 3. 需要 TV 截图才能确认的（〔需截图确认〕）
+
+1. 内部结构的虚线粗细/颜色与我们实线观感的差距；
+2. 强/弱高低的标注样式（是线上标签还是小圆点）；
+3. OB 的填充透明度与边框（参考稿里是 box + 边框，我们是 0.06 透明度的色带）；
+4. FVG 的延伸长度与透明度；
+5. 摆动点标签字号（TINY vs 我们 `small`）；
+6. 默认图上到底显示了哪些层（可由"Settings 面板勾选状态"截图确认）。
+
+> 这三类截图各一张就够：① 默认设置全图；② 打开 Premium/Discount + FVG 后；③ Settings 面板里各分组的勾选状态。
