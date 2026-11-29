@@ -2,8 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
-import { ChartParamControl } from '../components/ChartParamControl';
-import { paramDisplayName } from '../paramDisplay';
+import { ChartParamPanel } from '../components/ChartParamPanel';
 import { addGroupItem, fetchGroupItems, getDefaultGroup, removeGroupItem } from '../../watchlists/api';
 import {
   fetchCandles,
@@ -1052,53 +1051,38 @@ export function MarketAnalysisPage() {
         </div>
 
         {(paramsEditable.length > 0 || chartSessionActive) && !isTrend ? (
-          <div className="toolbar" style={{ marginTop: 8 }}>
-            <div className="toolbar-group">
-              {paramsEditable.map((item) => (
-                <span key={item.publicId} className="toolbar-group">
-                  <span className="muted small">{item.name}</span>
-                  {item.params.map((spec) => (
-                    <label key={spec.key} className="picker-option" style={{ minHeight: 0 }}>
-                      <span className="mono small">{spec.key}</span>
-                      <input
-                        className="input mono"
-                        style={{ width: 84 }}
-                        type="number"
-                        value={rawParamValue(item, spec.key)}
-                        min={spec.min}
-                        max={spec.max}
-                        step={spec.step ?? (spec.type === 'int' ? 1 : 'any')}
-                        onChange={(e) => setParamValue(item.publicId, spec.key, e.target.value)}
-                      />
-                    </label>
-                  ))}
-                </span>
-              ))}
-              {chartSessionActive
-                ? chartStudyIds.map((artifactId) => {
-                    const art = chartArtifacts.find((a) => a.artifactId === artifactId);
-                    if (!art || art.params.length === 0) return null;
-                    return (
-                      <span key={artifactId} className="toolbar-group">
-                        <span className="muted small">{art.name}</span>
-                        {art.params.map((spec) => (
-                          <label key={spec.key} className="picker-option" style={{ minHeight: 0 }}>
-                            <span className="mono small" title={paramDisplayName(spec)}>
-                              {paramDisplayName(spec)}
-                            </span>
-                            <ChartParamControl
-                              spec={spec}
-                              raw={chartParams[artifactId]?.[spec.key]}
-                              testId={`chart-study-param-${artifactId}-${spec.key}`}
-                              onChange={(next) => setChartParamValue(artifactId, spec.key, next)}
-                            />
-                          </label>
-                        ))}
-                      </span>
-                    );
-                  })
-                : null}
-            </div>
+          <div className="param-panels">
+            {paramsEditable.map((item) => (
+              <ChartParamPanel
+                key={item.publicId}
+                name={item.name}
+                params={item.params}
+                values={Object.fromEntries(
+                  item.params.map((spec) => [spec.key, rawParamValue(item, spec.key)]),
+                )}
+                onChange={(key, next) => setParamValue(item.publicId, key, next)}
+                testIdPrefix={`indicator-param-${item.publicId}`}
+                status="就绪"
+                defaultOpen
+              />
+            ))}
+            {chartSessionActive
+              ? chartStudyIds.map((artifactId) => {
+                  const art = chartArtifacts.find((a) => a.artifactId === artifactId);
+                  if (!art || art.params.length === 0) return null;
+                  return (
+                    <ChartParamPanel
+                      key={artifactId}
+                      name={art.name}
+                      params={art.params}
+                      values={chartParams[artifactId]}
+                      onChange={(key, next) => setChartParamValue(artifactId, key, next)}
+                      testIdPrefix={`chart-study-param-${artifactId}`}
+                      status="就绪"
+                    />
+                  );
+                })
+              : null}
           </div>
         ) : null}
         {customError && !isTrend ? <p className="field-error">{customError}</p> : null}
