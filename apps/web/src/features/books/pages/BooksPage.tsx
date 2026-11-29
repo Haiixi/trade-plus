@@ -215,7 +215,7 @@ export function BooksPage() {
   }
 
   return (
-    <AppShell activeNav="books" marketId="cn-stock">
+    <AppShell activeNav="books">
       <div className="page">
         <header className="page-header">
           <div>

@@ -8,6 +8,7 @@ import {
   parseInstrumentId,
 } from '../../markets/marketId';
 import type { AssetClass } from '../../markets/types';
+import { lastMarket } from '../../markets/recentInstruments';
 import { AppShell } from '../../shell/AppShell';
 import {
   createGroup,
@@ -156,11 +157,8 @@ export function WatchlistsPage() {
       return ac === marketFilter;
     });
   }, [items, marketFilter]);
-
-  const marketIdForShell = 'cn-stock';
-
   return (
-    <AppShell activeNav="watchlists" marketId={marketIdForShell}>
+    <AppShell activeNav="watchlists">
       <div className="page">
         <header className="page-header">
           <div>
@@ -172,7 +170,7 @@ export function WatchlistsPage() {
             <button className="btn" type="button" onClick={() => setShowCreate(true)}>
               新建分组
             </button>
-            <Link className="btn btn-primary" to="/markets/cn-stock">
+            <Link className="btn btn-primary" to={`/markets/${lastMarket()}`}>
               添加标的
             </Link>
           </div>
@@ -252,7 +250,7 @@ export function WatchlistsPage() {
                     <tr>
                       <td colSpan={5}>
                         <span className="muted">本组暂无标的，</span>
-                        <Link to="/markets/cn-stock">去行情星标添加</Link>
+                        <Link to={`/markets/${lastMarket()}`}>去行情星标添加</Link>
                       </td>
                     </tr>
                   ) : null}

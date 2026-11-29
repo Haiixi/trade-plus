@@ -322,7 +322,7 @@ export function AccountPage() {
   }
 
   return (
-    <AppShell activeNav="account" marketId="cn-stock">
+    <AppShell activeNav="account">
       <div className="page">
         <header className="page-header">
           <div>

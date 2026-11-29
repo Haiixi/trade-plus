@@ -209,7 +209,7 @@ export function AlertsPage() {
   }
 
   return (
-    <AppShell activeNav="alerts" marketId="cn-stock">
+    <AppShell activeNav="alerts">
       <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <header style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
           <h1 style={{ margin: 0, fontSize: 20 }}>提醒中心</h1>

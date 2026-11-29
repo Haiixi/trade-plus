@@ -362,7 +362,7 @@ export function IndicatorsPage() {
   }
 
   return (
-    <AppShell activeNav="indicator" marketId="cn-stock">
+    <AppShell activeNav="indicator">
       <div className="page">
         <header className="page-header">
           <div>

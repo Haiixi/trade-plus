@@ -123,7 +123,7 @@ export function TasksPage() {
   }
 
   return (
-    <AppShell activeNav="tasks" marketId="cn-stock">
+    <AppShell activeNav="tasks">
       <div className="page">
         <header className="page-header">
           <div>

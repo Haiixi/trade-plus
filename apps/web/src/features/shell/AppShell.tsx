@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
-import { rememberMarket } from '../markets/recentInstruments';
+import { lastMarket, rememberMarket } from '../markets/recentInstruments';
 
 type NavKey =
   | 'market'
@@ -18,7 +18,7 @@ type NavKey =
 type AppShellProps = {
   children: React.ReactNode;
   activeNav: NavKey;
-  marketId: string;
+  marketId?: string;
 };
 
 type NavItem = {
@@ -32,21 +32,24 @@ type NavItem = {
 export function AppShell({ children, activeNav, marketId }: AppShellProps) {
   const { user } = useAuth();
   const location = useLocation();
+  const params = useParams();
+  const routeMarket = params.marketId;
+  const effectiveMarket = routeMarket ?? marketId ?? lastMarket();
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    rememberMarket(marketId);
-  }, [marketId]);
+    rememberMarket(effectiveMarket);
+  }, [effectiveMarket]);
   const drawerId = useId();
   const avatar = user?.email?.slice(0, 1)?.toUpperCase() || '研';
-  const paperAc = marketId === 'crypto' ? 'CRYPTO' : 'CN_STOCK';
+  const paperAc = effectiveMarket === 'crypto' ? 'CRYPTO' : 'CN_STOCK';
   const marketLink = (target: 'cn-stock' | 'crypto') =>
     activeNav === 'paper'
       ? `/paper?ac=${target === 'crypto' ? 'CRYPTO' : 'CN_STOCK'}`
       : `/markets/${target}`;
 
   const navItems: NavItem[] = [
-    { key: 'market', to: `/markets/${marketId}`, label: '行情', icon: '⌁', section: 'research' },
+    { key: 'market', to: `/markets/${effectiveMarket}`, label: '行情', icon: '⌁', section: 'research' },
     { key: 'watchlists', to: '/watchlists', label: '自选', icon: '☆', section: 'research' },
     { key: 'indicator', to: '/indicators', label: '指标', icon: '∿', section: 'research' },
     { key: 'strategy', to: '/strategies', label: '策略', icon: 'ƒ', section: 'research' },
@@ -105,7 +108,7 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
           >
             {menuOpen ? '✕' : '☰'}
           </button>
-          <Link className="brand" to={`/markets/${marketId}`}>
+          <Link className="brand" to={`/markets/${effectiveMarket}`}>
             <span className="brand-mark">QS</span>
             <span>Quant Studio</span>
           </Link>
@@ -114,13 +117,13 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
           <div className="market-switch" aria-label="市场切换">
             <Link
               to={marketLink('cn-stock')}
-              className={marketId === 'cn-stock' ? 'is-active' : undefined}
+              className={effectiveMarket === 'cn-stock' ? 'is-active' : undefined}
             >
               A 股
             </Link>
             <Link
               to={marketLink('crypto')}
-              className={marketId === 'crypto' ? 'is-active' : undefined}
+              className={effectiveMarket === 'crypto' ? 'is-active' : undefined}
             >
               加密货币
             </Link>

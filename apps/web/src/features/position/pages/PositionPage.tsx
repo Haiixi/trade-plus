@@ -322,7 +322,7 @@ export function PositionPage() {
   }
 
   return (
-    <AppShell activeNav="position" marketId="cn-stock">
+    <AppShell activeNav="position">
       <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <header>
           <h1 style={{ margin: 0, fontSize: 20 }}>仓位计算与计划</h1>

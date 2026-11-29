@@ -32,12 +32,23 @@ export function listRecent(): RecentInstrument[] {
   return read();
 }
 
-/** 记录最近浏览的标的（去重后置顶）。 */
+/**
+ * 记录最近浏览的标的。
+ *
+ * <p>保持稳定顺序：已存在只更新时间戳，不移动位置；新标的追加到末尾。
+ * 当前选中的标的由 UI 固定在最前面展示，避免点击后整条列表跳动。
+ */
 export function recordRecent(input: { instrumentId: string; marketId: string; name?: string }): void {
   if (!input.instrumentId) return;
   const name = input.name?.trim() || input.instrumentId.split(':').pop() || input.instrumentId;
-  const rest = read().filter((item) => item.instrumentId !== input.instrumentId);
-  write([{ instrumentId: input.instrumentId, marketId: input.marketId, name, at: Date.now() }, ...rest]);
+  const items = read();
+  const index = items.findIndex((item) => item.instrumentId === input.instrumentId);
+  if (index >= 0) {
+    items[index] = { ...items[index], name, marketId: input.marketId, at: Date.now() };
+  } else {
+    items.push({ instrumentId: input.instrumentId, marketId: input.marketId, name, at: Date.now() });
+  }
+  write(items);
 }
 
 export function clearRecent(): void {

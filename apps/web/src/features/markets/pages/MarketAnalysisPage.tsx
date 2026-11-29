@@ -911,7 +911,7 @@ export function MarketAnalysisPage() {
   return (
     <AppShell activeNav="market" marketId={marketId}>
       <div className="page">
-        <RecentInstrumentsBar currentMarketId={marketId} />
+        <RecentInstrumentsBar currentMarketId={marketId} currentInstrumentId={instrumentId} />
         <section className="instrument-head">
           <div>
             <div className="instrument-title">

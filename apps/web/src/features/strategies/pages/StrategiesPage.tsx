@@ -318,7 +318,7 @@ export function StrategiesPage() {
   const status = detail?.status ?? selected?.status;
 
   return (
-    <AppShell activeNav="strategy" marketId="cn-stock">
+    <AppShell activeNav="strategy">
       <div className="page">
         <header className="page-header">
           <div>

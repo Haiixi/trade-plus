@@ -425,3 +425,20 @@ button:not([class]):disabled { opacity: 0.5; }
 .chart-shell .chart-ohlc .legend-down { color: #c2564e; }
 .chart-shell .chart-sub-legend,
 .chart-shell .subchart-title { color: #3f5a47; }
+
+.recent-chip.is-active {
+  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.recent-chip.is-active:hover { background: var(--accent-hover); }
+
+.recent-pin {
+  display: inline-block;
+  margin-right: 5px;
+  font-size: 9px;
+  vertical-align: 1px;
+  opacity: 0.9;
+}
