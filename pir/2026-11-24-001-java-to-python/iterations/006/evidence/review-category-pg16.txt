@@ -1,0 +1,50 @@
+第 6 轮评审 · 2026-11-24（Asia/Shanghai）
+独立 pg_virtualenv -t -v 16，随机本地端口，JDK 25 加载已有 Spring Boot 4.1.0 JAR。Java 在新库创建临时账号、标的 TEST:REVIEW，测试 USER 分类的写入，随后停机。克隆相同库给 Python TestClient 重放相同请求。Java 账号和密钥为本次临时材料。Python 改密和写分组后退出，再在该克隆库启动 Java 验证回读。以下为驱动摘出的 HTTP 状态与相关字段。兼容性差异由两端对照判定。
+分类样本：scope=USER、assetClass=CRYPTO、name=Review category、slug=review-category。先创建、重复创建并 PATCH 名称和 sortOrder=8。向成员接口提交 [TEST:REVIEW, TEST:MISSING] 后查询 total，随后重复添加有效标的、再查询、删除成员和分类。末尾依次检查 sortOrder 为空字符串、scope 前后带空格、scope 为 null，并检查自选路由拒绝 text/plain。
+Creating new PostgreSQL cluster 16/regress ...
+Java registration: 201
+Java create 201 {'scope': 'USER', 'sortOrder': 0}
+Java duplicate create 409 {'code': 'CONFLICT', 'message': 'Category slug already exists'}
+Java PATCH 200 {'scope': 'USER', 'sortOrder': 8}
+Java mixed batch 404 {'code': 'NOT_FOUND', 'message': 'Instrument not found'}
+Java count after failed batch 200 {'total': 0}
+Java add 204 {}
+Java repeat add 204 {}
+Java count after repeat 200 {'total': 1}
+Java remove 204 {}
+Java delete 204 {}
+Java empty optional integer 201 {'scope': 'USER', 'sortOrder': 0}
+Java scope with spaces 201 {'scope': 'USER', 'sortOrder': 0}
+Java scope null 400 {'code': 'VALIDATION_ERROR', 'message': 'scope must not be null'}
+Java ordinary text body 415 {}
+Successfully validated 28 migrations (execution time 00:00.032s)
+Successfully applied 28 migrations to schema "public", now at version v28 (execution time 00:00.263s)
+runtime/python/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+Python using Java JWT /me: 200
+Python create 201 {'scope': 'USER', 'sortOrder': 0}
+Python duplicate create 409 {'code': 'CONFLICT', 'message': 'Category slug already exists'}
+Python PATCH 200 {'scope': 'USER', 'sortOrder': 8}
+Python mixed batch 404 {'code': 'NOT_FOUND', 'message': 'Instrument not found'}
+Python count after failed batch 200 {'total': 0}
+Python add 204 {}
+Python repeat add 204 {}
+Python count after repeat 200 {'total': 1}
+Python remove 204 {}
+Python delete 204 {}
+Python empty optional integer 400 {}
+Python scope with spaces 400 {}
+Python scope null 400 {}
+Python ordinary text body 415 {}
+Python login against Java bcrypt: 200
+Java refresh on Python rotation 200
+Java refresh on Python replay 401
+Python change-password: 204
+Java after Python: prior JWT /me 401
+Java after Python: prior refresh 401
+Java after Python: login with changed password 200
+Java after Python: new JWT /me 200
+Java after Python: group visible with same ID/name True
+Python refresh on Java rotation 200
+Python refresh on Java replay 401
+Dropping cluster 16/regress ...

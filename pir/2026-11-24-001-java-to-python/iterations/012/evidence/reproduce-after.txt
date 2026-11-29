@@ -1,0 +1,158 @@
+# 重新生成于 2026-11-26（第 12 轮验收修复后）：针对最终版 run_ingest_suite.py（sha256 9b9e53b9…）
+# cmd: runtime/python/.venv/bin/python -I pir/2026-11-24-001-java-to-python/iterations/012/evidence/reproduce-f1-f6.py
+== F1a start rc=1, status rc=4 ==
+EVIDENCE_DIR=/tmp/tmpx_38lomm/ev/run-20261126T102029Z-ea4d9f
+FAILED RuntimeError: pg_ctl start failed rc=1 status rc=4: pg_ctl: could not start server
+CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pir11_work_hhynylws listening_after=[] unconfirmed_processes=[] cluster_error=cluster start outcome unknown (start rc=1, pg_ctl status rc=4); data dir preserved for recovery: /tmp/pir11_work_hhynylws/pgdata cleanup_errors=[]
+raised: RuntimeError: pg_ctl start failed rc=1 status rc=4: pg_ctl: could not start server
+cleanup_result: 'cleanup incomplete (unconfirmed_processes=[] cluster_error=cluster start outcome unknown (start rc=1, pg_ctl status rc=4); data dir preserved for recovery: /tmp/pir11_work_hhynylws/pgdata cleanup_errors=[]); resources preserved: /tmp/pir11_work_hhynylws'
+cleanup saw cluster_started: False
+pg_ctl stop calls: 0
+rmtree calls: []
+work_dir exists: True
+pgdata exists: True
+summary: FAILED RuntimeError: pg_ctl start failed rc=1 status rc=4: pg_ctl: could not start server
+summary: CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pir11_work_hhynylws listening_after=[] unconfirmed_processes=[] cluster_error=cluster start outcome unknown (start rc=1, pg_ctl status rc=4); data dir preserved for recovery: /tmp/pir11_work_hhynylws/pgdata cleanup_errors=[]
+== F1b start rc=1, status rc=3 (confirmed stopped, control) ==
+EVIDENCE_DIR=/tmp/tmp3rrexpia/ev/run-20261126T102029Z-cc0a28
+FAILED RuntimeError: pg_ctl start failed rc=1 status rc=3: pg_ctl: could not start server
+cleanup done evidence=/tmp/tmp3rrexpia/ev/run-20261126T102029Z-cc0a28 checked_ports=1 listening_after_cleanup=0
+raised: RuntimeError: pg_ctl start failed rc=1 status rc=3: pg_ctl: could not start server
+cleanup_result: None
+cleanup saw cluster_started: False
+pg_ctl stop calls: 0
+rmtree calls: ['/tmp/pir11_work_tbr3uhq7']
+work_dir exists: False
+pgdata exists: False
+summary: FAILED RuntimeError: pg_ctl start failed rc=1 status rc=3: pg_ctl: could not start server
+summary: cleanup done evidence=/tmp/tmp3rrexpia/ev/run-20261126T102029Z-cc0a28 checked_ports=1 listening_after_cleanup=0
+== F1c stop rc=0 then status rc=4 (cleanup-level) ==
+CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/tmpabdni88f/work listening_after=[] unconfirmed_processes=[] cluster_error=temporary cluster stop not confirmed; data dir preserved for recovery: /tmp/tmpabdni88f/work/pgdata (stop -m fast: rc=0 ; status rc=4; stop -m immediate: rc=0 ; status rc=4) cleanup_errors=[]
+cleanup returned: 'cleanup incomplete (unconfirmed_processes=[] cluster_error=temporary cluster stop not confirmed; data dir preserved for recovery: /tmp/tmpabdni88f/work/pgdata (stop -m fast: rc=0 ; status rc=4; stop -m immediate: rc=0 ; status rc=4) cleanup_errors=[]); resources preserved: /tmp/tmpabdni88f/work'
+rmtree calls: []
+pgdata exists after cleanup: True
+work_dir exists after cleanup: True
+summary: CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/tmpabdni88f/work listening_after=[] unconfirmed_processes=[] cluster_error=temporary cluster stop not confirmed; data dir preserved for recovery: /tmp/tmpabdni88f/work/pgdata (stop -m fast: rc=0 ; status rc=4; stop -m immediate: rc=0 ; status rc=4) cleanup_errors=[]
+== F1d start killed by signal (rc=-2), status stays unknown (4) ==
+EVIDENCE_DIR=/tmp/tmp7nx47zb7/ev/run-20261126T102029Z-264c42
+FAILED RuntimeError: pg_ctl start failed rc=-2 status rc=4: pg_ctl: could not start server
+CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pir11_work_7hvfepjq listening_after=[] unconfirmed_processes=[] cluster_error=cluster start outcome unknown (start rc=-2, pg_ctl status rc=4); data dir preserved for recovery: /tmp/pir11_work_7hvfepjq/pgdata cleanup_errors=[]
+raised: RuntimeError: pg_ctl start failed rc=-2 status rc=4: pg_ctl: could not start server
+cleanup_result: 'cleanup incomplete (unconfirmed_processes=[] cluster_error=cluster start outcome unknown (start rc=-2, pg_ctl status rc=4); data dir preserved for recovery: /tmp/pir11_work_7hvfepjq/pgdata cleanup_errors=[]); resources preserved: /tmp/pir11_work_7hvfepjq'
+cleanup saw cluster_started: False
+pg_ctl stop calls: 0
+rmtree calls: []
+work_dir exists: True
+pgdata exists: True
+summary: FAILED RuntimeError: pg_ctl start failed rc=-2 status rc=4: pg_ctl: could not start server
+summary: CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pir11_work_7hvfepjq listening_after=[] unconfirmed_processes=[] cluster_error=cluster start outcome unknown (start rc=-2, pg_ctl status rc=4); data dir preserved for recovery: /tmp/pir11_work_7hvfepjq/pgdata cleanup_errors=[]
+== F1d start killed by signal (rc=-2), status later confirms running then stopped ==
+EVIDENCE_DIR=/tmp/tmpoj5pmpvl/ev/run-20261126T102029Z-206e74
+FAILED RuntimeError: pg_ctl start failed rc=-2 status rc=4: pg_ctl: could not start server
+cleanup done evidence=/tmp/tmpoj5pmpvl/ev/run-20261126T102029Z-206e74 checked_ports=1 listening_after_cleanup=0
+raised: RuntimeError: pg_ctl start failed rc=-2 status rc=4: pg_ctl: could not start server
+cleanup_result: None
+cleanup saw cluster_started: False
+pg_ctl stop calls: 1
+rmtree calls: ['/tmp/pir11_work_r3pdf14n']
+work_dir exists: False
+pgdata exists: False
+summary: FAILED RuntimeError: pg_ctl start failed rc=-2 status rc=4: pg_ctl: could not start server
+summary: cleanup done evidence=/tmp/tmpoj5pmpvl/ev/run-20261126T102029Z-206e74 checked_ports=1 listening_after_cleanup=0
+== F2 migrate.stop() False (never exits) ==
+EVIDENCE_DIR=/tmp/tmpm75_7mpe/ev/run-20261126T102029Z-8e8671
+cluster port=38283 data=/tmp/pir11_work_zwek_j6x/pgdata
+FAILED RuntimeError: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pir11_work_zwek_j6x listening_after=[] unconfirmed_processes=['migrate-java'] cluster_error=None cleanup_errors=[]
+migrate stop calls total: 2
+migrate registered at cleanup entry: ['migrate-java']
+raised: RuntimeError: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+cleanup_result: "cleanup incomplete (unconfirmed_processes=['migrate-java'] cluster_error=None cleanup_errors=[]); resources preserved: /tmp/pir11_work_zwek_j6x"
+cleanup saw cluster_started: True
+pg_ctl stop calls: 1
+rmtree calls: []
+work_dir exists: True
+pgdata exists: True
+summary: FAILED RuntimeError: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+summary: CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pir11_work_zwek_j6x listening_after=[] unconfirmed_processes=['migrate-java'] cluster_error=None cleanup_errors=[]
+== F2 migrate.stop() False (retry later succeeds) ==
+EVIDENCE_DIR=/tmp/tmpxtxuu64c/ev/run-20261126T102029Z-e80113
+cluster port=51405 data=/tmp/pir11_work_98pdconp/pgdata
+FAILED RuntimeError: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+cleanup done evidence=/tmp/tmpxtxuu64c/ev/run-20261126T102029Z-e80113 checked_ports=2 listening_after_cleanup=0
+migrate stop calls total: 2
+migrate registered at cleanup entry: ['migrate-java']
+raised: RuntimeError: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+cleanup_result: None
+cleanup saw cluster_started: True
+pg_ctl stop calls: 1
+rmtree calls: ['/tmp/pir11_work_98pdconp']
+work_dir exists: False
+pgdata exists: False
+summary: FAILED RuntimeError: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+summary: cleanup done evidence=/tmp/tmpxtxuu64c/ev/run-20261126T102029Z-e80113 checked_ports=2 listening_after_cleanup=0
+== F3 middle listener fails to start ==
+EVIDENCE_DIR=/tmp/tmp5ojfhlvz/ev/run-20261126T102029Z-a02ade
+cluster port=58917 data=/tmp/pir11_work_bt2prgcc/pgdata
+base DB migrated with Java/Flyway and cloned
+services healthy: java/python-utc/python-asia/e2e
+FAILED RuntimeError: simulated listener start failure
+notifications java: 0
+cleanup done evidence=/tmp/tmp5ojfhlvz/ev/run-20261126T102029Z-a02ade checked_ports=6 listening_after_cleanup=0
+listener java: started=True stop_listener_calls=1
+listener python-utc: started=False stop_listener_calls=0
+listener python-asia: started=False stop_listener_calls=0
+listener e2e: started=False stop_listener_calls=0
+raised: RuntimeError: simulated listener start failure
+cleanup_result: None
+cleanup saw cluster_started: True
+pg_ctl stop calls: 1
+rmtree calls: ['/tmp/pir11_work_bt2prgcc']
+work_dir exists: False
+pgdata exists: False
+summary: FAILED RuntimeError: simulated listener start failure
+summary: cleanup done evidence=/tmp/tmp5ojfhlvz/ev/run-20261126T102029Z-a02ade checked_ports=6 listening_after_cleanup=0
+== F3 started listener raises during cleanup ==
+EVIDENCE_DIR=/tmp/tmp2kl7y_pz/ev/run-20261126T102029Z-bbf362
+cluster port=46309 data=/tmp/pir11_work_25kamh9k/pgdata
+base DB migrated with Java/Flyway and cloned
+services healthy: java/python-utc/python-asia/e2e
+listeners ready
+FAILED OperationalError: connection failed: connection to server at "127.0.0.1", port 46309 failed: Connection refused
+	Is the server running on that host and accepting TCP/IP connections?
+notifications java: 0
+notifications python-utc: 0
+notifications python-asia: 0
+notifications e2e: 0
+CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pir11_work_25kamh9k listening_after=[] unconfirmed_processes=[] cluster_error=None cleanup_errors=['listener python-utc: RuntimeError: simulated listener cleanup failure']
+listener java: started=True stop_listener_calls=1
+listener python-utc: started=True stop_listener_calls=1
+listener python-asia: started=True stop_listener_calls=1
+listener e2e: started=True stop_listener_calls=1
+raised: OperationalError: connection failed: connection to server at "127.0.0.1", port 46309 failed: Connection refused
+	Is the server running on that host and accepting TCP/IP connections?
+cleanup_result: "cleanup incomplete (unconfirmed_processes=[] cluster_error=None cleanup_errors=['listener python-utc: RuntimeError: simulated listener cleanup failure']); resources preserved: /tmp/pir11_work_25kamh9k"
+cleanup saw cluster_started: True
+pg_ctl stop calls: 1
+rmtree calls: []
+work_dir exists: True
+pgdata exists: True
+summary: FAILED OperationalError: connection failed: connection to server at "127.0.0.1", port 46309 failed: Connection refused
+summary: CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pir11_work_25kamh9k listening_after=[] unconfirmed_processes=[] cluster_error=None cleanup_errors=['listener python-utc: RuntimeError: simulated listener cleanup failure']
+== F4 workspace permissions after acquire_workspace ==
+work_dir mode: 0o770 group: postgres
+pgdata mode: 0o700 owner uid: 111
+sock mode: 0o700 owner uid: 111
+== F5 os.rmdir PermissionError on a registered path ==
+CLEANUP_FAILED registered paths still present after removal: work_dir=/tmp/tmpesza6q47/work removal_errors=["/tmp/tmpesza6q47/work: PermissionError: [Errno 1] Operation not permitted: '/tmp/tmpesza6q47/work'"] remaining=['/tmp/tmpesza6q47/work']
+os.rmdir injected hits: ['/tmp/tmpesza6q47/work']
+cleanup returned: 'cleanup removal failed (removal_errors=["/tmp/tmpesza6q47/work: PermissionError: [Errno 1] Operation not permitted: \'/tmp/tmpesza6q47/work\'"] remaining=[\'/tmp/tmpesza6q47/work\'])'
+work_dir exists after cleanup: True
+summary: CLEANUP_FAILED registered paths still present after removal: work_dir=/tmp/tmpesza6q47/work removal_errors=["/tmp/tmpesza6q47/work: PermissionError: [Errno 1] Operation not permitted: '/tmp/tmpesza6q47/work'"] remaining=['/tmp/tmpesza6q47/work']
+== F6 frozen-clock as_of through signed POST + memory store ==
+/root/workspace/projects/trade-pulse/runtime/python/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+now=00:14:55.123456789Z status=200 as_of=2025-06-04T00:14:55.123457+00:00 clock_reads=1 notification={"instrumentId":"BINANCE:SPOT:BTCUSDT","interval":"5m","openTime":"2025-06-04T00:10:00Z"}
+now=00:14:55.999999900Z status=200 as_of=2025-06-04T00:14:56+00:00 clock_reads=1 notification={"instrumentId":"BINANCE:SPOT:BTCUSDT","interval":"5m","openTime":"2025-06-04T00:10:00Z"}
+REPRODUCE_EXIT=0
+GENERATED_AT=2026-11-26T10:20:30Z

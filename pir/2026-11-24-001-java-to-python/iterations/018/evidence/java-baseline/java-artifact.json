@@ -1,0 +1,29 @@
+{
+  "schema": "pir18-java-artifact/1",
+  "source_revision": "8e84954aba4c6ad494aefc87c6c8448e21fc0dfb",
+  "source_tree_digest": "7c09c149f6e869194de2a8f3b03a91b943e9f4ef81bdc1f8261d2bb297d91ab0",
+  "java_version": "openjdk version \"25.0.3\" 2026-04-21",
+  "maven_version": "Apache Maven 3.8.7",
+  "build_mode": "offline",
+  "build_command": "mvn -q -f <git-archive-extract>/pom.xml -DskipTests package (with -o)",
+  "jar_sha256": "301dfece45b64046f3ee79737443448e07025c4366bd73448a4f9c3a0c31243e",
+  "jar_size": 65467236,
+  "classes_digest": "a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9",
+  "migrations_in_jar": 28,
+  "migrations_match_repo": true,
+  "legacy_target_jar": {
+    "path": "tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar",
+    "sha256": "7128551bb4e0e43ef8aa1e16e7e03c68897f6939fd4bff82b753bc720f7fa4e0",
+    "mtime": "2026-10-16T06:16:00.205969+00:00",
+    "classes_digest": "a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9",
+    "classes_equal": true,
+    "migrations_match_repo": true
+  },
+  "jar_path": "/tmp/pir18-java-baseline/7c09c149f6e8/tradepulse-bootstrap-baseline.jar",
+  "cache_reused": false,
+  "baseline_checks": {
+    "baseline_vs_head_clean": true,
+    "baseline_vs_worktree_clean": true
+  },
+  "built_at": "2026-11-27T02:10:40.486153+00:00"
+}

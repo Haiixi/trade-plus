@@ -5,8 +5,10 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from conftest import MemoryAuthStore, MemoryStoreFactory, make_user
+import pytest
 from fastapi.testclient import TestClient
 
+from tradepulse_runtime.public_api.config import Settings
 from tradepulse_runtime.public_api.main import create_app
 from tradepulse_runtime.public_api.models import DISABLED
 from tradepulse_runtime.public_api.security import (
@@ -324,3 +326,21 @@ def test_cors_preflight_is_allowed(client: TestClient):
     )
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+def test_sub_second_ttls_keep_storage_precision_and_truncate_expires_in():
+    store = MemoryAuthStore()
+    settings = Settings(
+        database_url="postgresql://test/test",
+        jwt_secret="test-secret-at-least-32-chars-long!!",
+        bcrypt_rounds=4,
+        access_ttl_seconds=1.5,
+        refresh_ttl_seconds=0.5,
+    )
+    client = TestClient(create_app(settings, MemoryStoreFactory(store)))
+
+    body = _register(client, "subsecond@tradepulse.test").json()
+    # Duration.toSeconds() truncates for the response.
+    assert body["expiresIn"] == 1
+
+    session = next(iter(store.sessions.values()))
+    assert (session.expires_at - session.created_at).total_seconds() == pytest.approx(0.5)

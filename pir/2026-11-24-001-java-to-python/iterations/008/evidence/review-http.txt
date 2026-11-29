@@ -1,0 +1,13 @@
+Java Spring Boot JAR and Python HTTP, collector signing, two PG16 databases with same V28 seeds.
+collector precision Java 200 {'received': 1, 'changed': 1, 'unchanged': 0, 'latest': ['2024-01-01T00:00:00Z']} [('5m', '2024-01-01 08:00:00+08', '12345.678901234567890123')]
+collector precision Python 200 {'received': 1, 'changed': 1, 'unchanged': 0, 'latest': ['2024-01-01T00:00:00Z']} [('5m', '2024-01-01 08:00:00+08', '12345.678901234567890123')]
+numeric epoch seconds Java 200 {'received': 1, 'changed': 1, 'unchanged': 0, 'latest': ['2024-01-01T00:00:00Z']} [('5m', '2024-01-01 08:00:00+08', '1.000000000000000000')]
+numeric epoch seconds Python 400 {'code': 'VALIDATION_ERROR', 'message': 'candles[0].openTime must be aligned to a UTC 5-minute boundary', 'latest': []} []
+zone omitted Java 400 {'code': 'VALIDATION_ERROR', 'message': 'Invalid crypto marketdata JSON', 'latest': []} []
+zone omitted Python 200 {'received': 1, 'changed': 1, 'unchanged': 0, 'latest': ['2024-01-01T00:00:00Z']} [('5m', '2024-01-01 08:00:00+08', '1.000000000000000000')]
+nanosecond Java 200 {'received': 1, 'changed': 1, 'unchanged': 0, 'latest': ['2024-01-01T00:00:00.123457Z']} [('5m', '2024-01-01 08:00:00.123457+08', '1.000000000000000000')]
+nanosecond Python 200 {'received': 1, 'changed': 1, 'unchanged': 0, 'latest': ['2024-01-01T00:00:00.123456Z']} [('5m', '2024-01-01 08:00:00.123456+08', '1.000000000000000000')]
+exact aggregation Java 200 {'received': 3, 'changed': 3, 'unchanged': 0, 'latest': ['2024-01-01T00:10:00Z']} [('15m', '2024-01-01 08:00:00+08', '37037036703.370370367037037034'), ('5m', '2024-01-01 08:00:00+08', '12345678901.123456789012345678'), ('5m', '2024-01-01 08:05:00+08', '12345678901.123456789012345678'), ('5m', '2024-01-01 08:10:00+08', '12345678901.123456789012345678')]
+exact aggregation Python 200 {'received': 3, 'changed': 3, 'unchanged': 0, 'latest': ['2024-01-01T00:10:00Z']} [('15m', '2024-01-01 08:00:00+08', '37037036703.370370367037037040'), ('5m', '2024-01-01 08:00:00+08', '12345678901.123456789012345678'), ('5m', '2024-01-01 08:05:00+08', '12345678901.123456789012345678'), ('5m', '2024-01-01 08:10:00+08', '12345678901.123456789012345678')]
+rolled-back two-bar batch Java 400 {'code': 'VALIDATION_ERROR', 'message': 'Invalid crypto marketdata JSON', 'latest': []} []
+rolled-back two-bar batch Python 500 {'latest': []} []

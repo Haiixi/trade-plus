@@ -1,0 +1,289 @@
+{"case": "artifact-wrong-tree-digest", "exit": 1, "cluster_started": false, "stderr_head": ["artifact rejected: artifact fails the fixed baseline identity checks (/tmp/pir19-gates-cqbqfw50/artifact-wrong-tree-digest/java-artifact.json): source_tree_digest '0000000000000000000000000000000000000000000000000000000000000000' != '7c09c149f6e869194de2a8f3b03a91b943e9f4ef81bdc1f8261d2bb297d91ab0'"], "traceback_printed": false, "leaks_after": []}
+{"case": "artifact-wrong-classes", "exit": 1, "cluster_started": false, "stderr_head": ["artifact rejected: artifact fails the fixed baseline identity checks (/tmp/pir19-gates-cqbqfw50/artifact-wrong-classes/java-artifact.json): classes_digest mismatch: jar recomputes to 'a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9', record says '0000000000000000000000000000000000000000000000000000000000000000'"], "traceback_printed": false, "leaks_after": []}
+{"case": "artifact-corrupt-jar", "exit": 1, "cluster_started": false, "stderr_head": ["artifact rejected: artifact fails the fixed baseline identity checks (/tmp/pir19-gates-cqbqfw50/artifact-corrupt-jar/java-artifact.json): jar unreadable as a baseline jar: BadZipFile: File is not a zip file"], "traceback_printed": false, "leaks_after": []}
+round19 java baseline run=run-20261127T071908Z-2536f1 dir=/tmp/pir19-gates-cqbqfw50/control-normal/runs/run-20261127T071908Z-2536f1
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+now=1795763948 aligned=1795763700 open_time=2026-11-27T07:05:00Z (business time shared by both clones)
+cluster port=34181 data=/tmp/pir11_work_ljtxacg5/pgdata
+seed instance healthy
+seed SQL snapshot: {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+clones created; tables identical (34 tables)
+clone-a instance healthy on port 58603
+clone-a: steps=72 assertions=310 failed=0 probe={"same_value_pair_within_clone": {"observed": true, "attempts": 1, "note": "two logins issued within one second share token bytes; when the bound is exhausted the last pair is still registered and the facts say so honestly"}}
+clone-a instance stopped and exit confirmed
+clone-b instance healthy on port 45673
+clone-b: steps=72 assertions=311 failed=0 probe={"cross_clone_value_differs": {"observed": true, "attempts": 0, "note": "the aliases shared with the first clone now hold values issued in this clone"}, "different_values_within_clone": {"observed": true, "attempts": 1, "note": "two issuances in this clone with different token bytes"}}
+clone-b instance stopped and exit confirmed
+clone comparison: 0 differences
+notifications clone-a: 2
+notifications clone-b: 2
+cleanup done evidence=/tmp/pir19-gates-cqbqfw50/control-normal/runs/run-20261127T071908Z-2536f1 checked_ports=4 listening_after_cleanup=0
+sanitization replaced secrets under aliases: {}
+exit_code=0 elapsed=52.4s
+{"case": "control-normal", "exit": 0, "elapsed_s": 52.4, "pointer_before": "absent", "pointer_after": "600ab2263e466275", "reference_before": "4dd036b14952771c", "reference_after": "4dd036b14952771c", "failure_reasons": [], "mappings_pass": 11, "assertions_failed": 0, "java_processes_left": [], "cleanup_ok": true, "reference": {"mode": "compare", "path": "/tmp/pir19-gates-cqbqfw50/control-normal/reference.json", "present": true, "matches": true, "differences": [], "artifact_identity_matches_reference": true, "jar_bytes_match_reference": true, "results_sha256": "fcbd72f1507eb1b2519f8d7ac5b51b7956b2a5779f5750dd5fd3e973e3e0ba2b"}, "leaks_after": []}
+round19 java baseline run=run-20261127T072001Z-e6e574 dir=/tmp/pir19-gates-cqbqfw50/reference-changed/runs/run-20261127T072001Z-e6e574
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+now=1795764001 aligned=1795764000 open_time=2026-11-27T07:10:00Z (business time shared by both clones)
+cluster port=43809 data=/tmp/pir11_work_zskave88/pgdata
+seed instance healthy
+seed SQL snapshot: {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+clones created; tables identical (34 tables)
+clone-a instance healthy on port 58087
+clone-a: steps=72 assertions=310 failed=0 probe={"same_value_pair_within_clone": {"observed": true, "attempts": 1, "note": "two logins issued within one second share token bytes; when the bound is exhausted the last pair is still registered and the facts say so honestly"}}
+clone-a instance stopped and exit confirmed
+clone-b instance healthy on port 42865
+clone-b: steps=72 assertions=311 failed=0 probe={"cross_clone_value_differs": {"observed": true, "attempts": 0, "note": "the aliases shared with the first clone now hold values issued in this clone"}, "different_values_within_clone": {"observed": true, "attempts": 1, "note": "two issuances in this clone with different token bytes"}}
+clone-b instance stopped and exit confirmed
+clone comparison: 0 differences
+notifications clone-a: 2
+notifications clone-b: 2
+cleanup done evidence=/tmp/pir19-gates-cqbqfw50/reference-changed/runs/run-20261127T072001Z-e6e574 checked_ports=4 listening_after_cleanup=0
+reference comparison: 2 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=54.1s
+FAIL reason: run does not match the controlled success reference: step m01 on clone-a differs vs reference; step m01 on clone-b differs vs reference
+baseline run did not pass cleanly; see /tmp/pir19-gates-cqbqfw50/reference-changed/runs/run-20261127T072001Z-e6e574
+{"case": "reference-changed", "exit": 1, "elapsed_s": 54.1, "pointer_before": "absent", "pointer_after": "absent", "reference_before": "7c33a96ce23cf3b0", "reference_after": "7c33a96ce23cf3b0", "failure_reasons": ["run does not match the controlled success reference: step m01 on clone-a differs vs reference; step m01 on clone-b differs vs reference"], "mappings_pass": 11, "assertions_failed": 0, "java_processes_left": [], "cleanup_ok": true, "reference": {"mode": "compare", "path": "/tmp/pir19-gates-cqbqfw50/reference-changed/reference.json", "present": true, "matches": false, "differences": ["step m01 on clone-a differs vs reference", "step m01 on clone-b differs vs reference"], "artifact_identity_matches_reference": true, "jar_bytes_match_reference": true, "results_sha256": "fcbd72f1507eb1b2519f8d7ac5b51b7956b2a5779f5750dd5fd3e973e3e0ba2b"}, "leaks_after": []}
+round19 java baseline run=run-20261127T072055Z-35f0b1 dir=/tmp/pir19-gates-cqbqfw50/drop-mapping-one-clone/runs/run-20261127T072055Z-35f0b1
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+now=1795764055 aligned=1795764000 open_time=2026-11-27T07:10:00Z (business time shared by both clones)
+cluster port=50629 data=/tmp/pir11_work_lv1b4164/pgdata
+seed instance healthy
+seed SQL snapshot: {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+clones created; tables identical (34 tables)
+clone-a instance healthy on port 41453
+clone-a: steps=72 assertions=310 failed=0 probe={"same_value_pair_within_clone": {"observed": true, "attempts": 1, "note": "two logins issued within one second share token bytes; when the bound is exhausted the last pair is still registered and the facts say so honestly"}}
+clone-a instance stopped and exit confirmed
+clone-b instance healthy on port 51143
+clone-b: steps=72 assertions=311 failed=0 probe={"cross_clone_value_differs": {"observed": true, "attempts": 0, "note": "the aliases shared with the first clone now hold values issued in this clone"}, "different_values_within_clone": {"observed": true, "attempts": 1, "note": "two issuances in this clone with different token bytes"}}
+clone-b instance stopped and exit confirmed
+clone comparison: 0 differences
+notifications clone-a: 2
+notifications clone-b: 2
+cleanup done evidence=/tmp/pir19-gates-cqbqfw50/drop-mapping-one-clone/runs/run-20261127T072055Z-35f0b1 checked_ports=4 listening_after_cleanup=0
+fault applied: drop-steps removed all recorded steps of POST /api/v1/auth/logout-all on clone-b (assertions kept) effective=True
+reference comparison: 57 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=53.8s
+FAIL reason: clone differences: step count differs: 72 vs 70 (+56 more)
+FAIL reason: mapping FAIL POST /api/v1/auth/logout-all: clone-b missing steps: a15, a27
+FAIL reason: run does not match the controlled success reference: step count differs vs reference: 144 vs 142; step a16 on clone-b differs vs reference; step a17 on clone-b differs vs reference
+baseline run did not pass cleanly; see /tmp/pir19-gates-cqbqfw50/drop-mapping-one-clone/runs/run-20261127T072055Z-35f0b1
+{"case": "drop-mapping-one-clone", "exit": 1, "elapsed_s": 53.8, "pointer_before": "absent", "pointer_after": "absent", "reference_before": "4dd036b14952771c", "reference_after": "4dd036b14952771c", "failure_reasons": ["clone differences: step count differs: 72 vs 70 (+56 more)", "mapping FAIL POST /api/v1/auth/logout-all: clone-b missing steps: a15, a27", "run does not match the controlled success reference: step count differs vs reference: 144 vs 142; step a16 on clone-b differs vs reference; step a17 on clone-b differs vs reference"], "mappings_pass": 10, "assertions_failed": 0, "java_processes_left": [], "cleanup_ok": true, "reference": {"mode": "compare", "path": "/tmp/pir19-gates-cqbqfw50/drop-mapping-one-clone/reference.json", "present": true, "matches": false, "differences": ["step count differs vs reference: 144 vs 142", "step a16 on clone-b differs vs reference", "step a17 on clone-b differs vs reference", "step a18 on clone-b differs vs reference", "step a19 on clone-b differs vs reference", "step a20 on clone-b differs vs reference", "step a21 on clone-b differs vs reference", "step a22 on clone-b differs vs reference", "step a23 on clone-b differs vs reference", "step a24 on clone-b differs vs reference", "step a25 on clone-b differs vs reference", "step a26 on clone-b differs vs reference", "step a28 on clone-b differs vs reference", "step a29 on clone-b differs vs reference", "step a30 on clone-b differs vs reference", "step a31 on clone-b differs vs reference", "step a32 on clone-b differs vs reference", "step a33 on clone-b differs vs reference", "step a34 on clone-b differs vs reference", "step a35 on clone-b differs vs reference"], "artifact_identity_matches_reference": true, "jar_bytes_match_reference": true, "results_sha256": "fcbd72f1507eb1b2519f8d7ac5b51b7956b2a5779f5750dd5fd3e973e3e0ba2b"}, "leaks_after": []}
+round19 java baseline run=run-20261127T072149Z-80b3ae dir=/tmp/pir19-gates-cqbqfw50/drop-mapping-both-clones/runs/run-20261127T072149Z-80b3ae
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+now=1795764109 aligned=1795764000 open_time=2026-11-27T07:10:00Z (business time shared by both clones)
+cluster port=55395 data=/tmp/pir11_work_x8jv47gl/pgdata
+seed instance healthy
+seed SQL snapshot: {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+clones created; tables identical (34 tables)
+clone-a instance healthy on port 34007
+clone-a: steps=72 assertions=310 failed=0 probe={"same_value_pair_within_clone": {"observed": true, "attempts": 1, "note": "two logins issued within one second share token bytes; when the bound is exhausted the last pair is still registered and the facts say so honestly"}}
+clone-a instance stopped and exit confirmed
+clone-b instance healthy on port 56419
+clone-b: steps=72 assertions=311 failed=0 probe={"cross_clone_value_differs": {"observed": true, "attempts": 0, "note": "the aliases shared with the first clone now hold values issued in this clone"}, "different_values_within_clone": {"observed": true, "attempts": 1, "note": "two issuances in this clone with different token bytes"}}
+clone-b instance stopped and exit confirmed
+clone comparison: 0 differences
+notifications clone-a: 2
+notifications clone-b: 2
+cleanup done evidence=/tmp/pir19-gates-cqbqfw50/drop-mapping-both-clones/runs/run-20261127T072149Z-80b3ae checked_ports=4 listening_after_cleanup=0
+fault applied: drop-steps removed all recorded steps of POST /api/v1/auth/logout-all on clone-a, clone-b (assertions kept) effective=True
+reference comparison: 127 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=53.2s
+FAIL reason: mapping FAIL POST /api/v1/auth/logout-all: clone-a missing steps: a15, a27; clone-b missing steps: a15, a27
+FAIL reason: run does not match the controlled success reference: step count differs vs reference: 144 vs 140; step a16 on clone-a differs vs reference; step a17 on clone-a differs vs reference
+baseline run did not pass cleanly; see /tmp/pir19-gates-cqbqfw50/drop-mapping-both-clones/runs/run-20261127T072149Z-80b3ae
+{"case": "drop-mapping-both-clones", "exit": 1, "elapsed_s": 53.2, "pointer_before": "absent", "pointer_after": "absent", "reference_before": "4dd036b14952771c", "reference_after": "4dd036b14952771c", "failure_reasons": ["mapping FAIL POST /api/v1/auth/logout-all: clone-a missing steps: a15, a27; clone-b missing steps: a15, a27", "run does not match the controlled success reference: step count differs vs reference: 144 vs 140; step a16 on clone-a differs vs reference; step a17 on clone-a differs vs reference"], "mappings_pass": 10, "assertions_failed": 0, "java_processes_left": [], "cleanup_ok": true, "reference": {"mode": "compare", "path": "/tmp/pir19-gates-cqbqfw50/drop-mapping-both-clones/reference.json", "present": true, "matches": false, "differences": ["step count differs vs reference: 144 vs 140", "step a16 on clone-a differs vs reference", "step a17 on clone-a differs vs reference", "step a18 on clone-a differs vs reference", "step a19 on clone-a differs vs reference", "step a20 on clone-a differs vs reference", "step a21 on clone-a differs vs reference", "step a22 on clone-a differs vs reference", "step a23 on clone-a differs vs reference", "step a24 on clone-a differs vs reference", "step a25 on clone-a differs vs reference", "step a26 on clone-a differs vs reference", "step a28 on clone-a differs vs reference", "step a29 on clone-a differs vs reference", "step a30 on clone-a differs vs reference", "step a31 on clone-a differs vs reference", "step a32 on clone-a differs vs reference", "step a33 on clone-a differs vs reference", "step a34 on clone-a differs vs reference", "step a35 on clone-a differs vs reference"], "artifact_identity_matches_reference": true, "jar_bytes_match_reference": true, "results_sha256": "fcbd72f1507eb1b2519f8d7ac5b51b7956b2a5779f5750dd5fd3e973e3e0ba2b"}, "leaks_after": []}
+round19 java baseline run=run-20261127T072242Z-cfb5e4 dir=/tmp/pir19-gates-cqbqfw50/drop-assertions-only/runs/run-20261127T072242Z-cfb5e4
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+now=1795764162 aligned=1795764000 open_time=2026-11-27T07:10:00Z (business time shared by both clones)
+cluster port=39447 data=/tmp/pir11_work_abf9j5uc/pgdata
+seed instance healthy
+seed SQL snapshot: {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+clones created; tables identical (34 tables)
+clone-a instance healthy on port 53019
+clone-a: steps=72 assertions=310 failed=0 probe={"same_value_pair_within_clone": {"observed": true, "attempts": 1, "note": "two logins issued within one second share token bytes; when the bound is exhausted the last pair is still registered and the facts say so honestly"}}
+clone-a instance stopped and exit confirmed
+clone-b instance healthy on port 51105
+clone-b: steps=72 assertions=311 failed=0 probe={"cross_clone_value_differs": {"observed": true, "attempts": 0, "note": "the aliases shared with the first clone now hold values issued in this clone"}, "different_values_within_clone": {"observed": true, "attempts": 1, "note": "two issuances in this clone with different token bytes"}}
+clone-b instance stopped and exit confirmed
+clone comparison: 0 differences
+notifications clone-a: 2
+notifications clone-b: 2
+cleanup done evidence=/tmp/pir19-gates-cqbqfw50/drop-assertions-only/runs/run-20261127T072242Z-cfb5e4 checked_ports=4 listening_after_cleanup=0
+fault applied: drop-assertions removed all recorded assertions of POST /api/v1/auth/logout on clone-b (steps kept) effective=True
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=54.3s
+FAIL reason: mapping FAIL POST /api/v1/auth/logout: clone-b steps without any assertion: a13, a14, a26, a35
+baseline run did not pass cleanly; see /tmp/pir19-gates-cqbqfw50/drop-assertions-only/runs/run-20261127T072242Z-cfb5e4
+{"case": "drop-assertions-only", "exit": 1, "elapsed_s": 54.3, "pointer_before": "absent", "pointer_after": "absent", "reference_before": "4dd036b14952771c", "reference_after": "4dd036b14952771c", "failure_reasons": ["mapping FAIL POST /api/v1/auth/logout: clone-b steps without any assertion: a13, a14, a26, a35"], "mappings_pass": 10, "assertions_failed": 0, "java_processes_left": [], "cleanup_ok": true, "reference": {"mode": "compare", "path": "/tmp/pir19-gates-cqbqfw50/drop-assertions-only/reference.json", "present": true, "matches": true, "differences": [], "artifact_identity_matches_reference": true, "jar_bytes_match_reference": true, "results_sha256": "fcbd72f1507eb1b2519f8d7ac5b51b7956b2a5779f5750dd5fd3e973e3e0ba2b"}, "leaks_after": []}
+round19 java baseline run=run-20261127T072336Z-646650 dir=/tmp/pir19-gates-cqbqfw50/drop-steps-only/runs/run-20261127T072336Z-646650
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+now=1795764216 aligned=1795764000 open_time=2026-11-27T07:10:00Z (business time shared by both clones)
+cluster port=50553 data=/tmp/pir11_work__g41ow1w/pgdata
+seed instance healthy
+seed SQL snapshot: {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+clones created; tables identical (34 tables)
+clone-a instance healthy on port 57621
+clone-a: steps=72 assertions=310 failed=0 probe={"same_value_pair_within_clone": {"observed": true, "attempts": 1, "note": "two logins issued within one second share token bytes; when the bound is exhausted the last pair is still registered and the facts say so honestly"}}
+clone-a instance stopped and exit confirmed
+clone-b instance healthy on port 42137
+clone-b: steps=72 assertions=311 failed=0 probe={"cross_clone_value_differs": {"observed": true, "attempts": 0, "note": "the aliases shared with the first clone now hold values issued in this clone"}, "different_values_within_clone": {"observed": true, "attempts": 1, "note": "two issuances in this clone with different token bytes"}}
+clone-b instance stopped and exit confirmed
+clone comparison: 0 differences
+notifications clone-a: 2
+notifications clone-b: 2
+cleanup done evidence=/tmp/pir19-gates-cqbqfw50/drop-steps-only/runs/run-20261127T072336Z-646650 checked_ports=4 listening_after_cleanup=0
+fault applied: drop-steps removed all recorded steps of POST /api/v1/auth/logout on clone-a (assertions kept) effective=True
+reference comparison: 129 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=53.2s
+FAIL reason: clone differences: step count differs: 68 vs 72 (+56 more)
+FAIL reason: mapping FAIL POST /api/v1/auth/logout: clone-a missing steps: a13, a14, a26, a35
+FAIL reason: run does not match the controlled success reference: step count differs vs reference: 144 vs 140; step a15 on clone-a differs vs reference; step a16 on clone-a differs vs reference
+baseline run did not pass cleanly; see /tmp/pir19-gates-cqbqfw50/drop-steps-only/runs/run-20261127T072336Z-646650
+{"case": "drop-steps-only", "exit": 1, "elapsed_s": 53.2, "pointer_before": "absent", "pointer_after": "absent", "reference_before": "4dd036b14952771c", "reference_after": "4dd036b14952771c", "failure_reasons": ["clone differences: step count differs: 68 vs 72 (+56 more)", "mapping FAIL POST /api/v1/auth/logout: clone-a missing steps: a13, a14, a26, a35", "run does not match the controlled success reference: step count differs vs reference: 144 vs 140; step a15 on clone-a differs vs reference; step a16 on clone-a differs vs reference"], "mappings_pass": 10, "assertions_failed": 0, "java_processes_left": [], "cleanup_ok": true, "reference": {"mode": "compare", "path": "/tmp/pir19-gates-cqbqfw50/drop-steps-only/reference.json", "present": true, "matches": false, "differences": ["step count differs vs reference: 144 vs 140", "step a15 on clone-a differs vs reference", "step a16 on clone-a differs vs reference", "step a17 on clone-a differs vs reference", "step a18 on clone-a differs vs reference", "step a19 on clone-a differs vs reference", "step a20 on clone-a differs vs reference", "step a21 on clone-a differs vs reference", "step a22 on clone-a differs vs reference", "step a23 on clone-a differs vs reference", "step a24 on clone-a differs vs reference", "step a25 on clone-a differs vs reference", "step a27 on clone-a differs vs reference", "step a28 on clone-a differs vs reference", "step a29 on clone-a differs vs reference", "step a30 on clone-a differs vs reference", "step a31 on clone-a differs vs reference", "step a32 on clone-a differs vs reference", "step a33 on clone-a differs vs reference", "step a34 on clone-a differs vs reference"], "artifact_identity_matches_reference": true, "jar_bytes_match_reference": true, "results_sha256": "fcbd72f1507eb1b2519f8d7ac5b51b7956b2a5779f5750dd5fd3e973e3e0ba2b"}, "leaks_after": []}
+round19 java baseline run=run-20261127T072430Z-a951e4 dir=/tmp/pir19-gates-cqbqfw50/mutate-notification/runs/run-20261127T072430Z-a951e4
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+now=1795764270 aligned=1795764000 open_time=2026-11-27T07:10:00Z (business time shared by both clones)
+cluster port=36841 data=/tmp/pir11_work_mjp2g9_z/pgdata
+seed instance healthy
+seed SQL snapshot: {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+clones created; tables identical (34 tables)
+clone-a instance healthy on port 39053
+clone-a: steps=72 assertions=310 failed=0 probe={"same_value_pair_within_clone": {"observed": true, "attempts": 1, "note": "two logins issued within one second share token bytes; when the bound is exhausted the last pair is still registered and the facts say so honestly"}}
+clone-a instance stopped and exit confirmed
+clone-b instance healthy on port 37941
+clone-b: steps=72 assertions=311 failed=0 probe={"cross_clone_value_differs": {"observed": true, "attempts": 0, "note": "the aliases shared with the first clone now hold values issued in this clone"}, "different_values_within_clone": {"observed": true, "attempts": 1, "note": "two issuances in this clone with different token bytes"}}
+clone-b instance stopped and exit confirmed
+clone comparison: 0 differences
+notifications clone-a: 2
+notifications clone-b: 2
+cleanup done evidence=/tmp/pir19-gates-cqbqfw50/mutate-notification/runs/run-20261127T072430Z-a951e4 checked_ports=4 listening_after_cleanup=0
+fault applied: mutate-notification bumped the recorded notification count of step m02 on clone-a effective=True
+reference comparison: 1 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=53.5s
+FAIL reason: clone differences: step m02 differs: {"id": "m02", "mapping": "POST /internal/v1/marketdata/crypto/candles", "notifications_delta": 2, "request": {"body": {"candles": [{"close": "101", "high": "105", "interval": "5m", "low": "95", "open": "100", "openTime": "<open:main>", "symbol": "BTCUSDT", "transport": "REST", "volume": "12.5"}], "productType": "SPOT", "venue": "BINANCE"}, "headers": {"Content-Type": "application/json"}, "method": vs {"id": "m02", "mapping": "POST /internal/v1/marketdata/crypto/candles", "notifications_delta": 1, "request": {"body": {"candles": [{"close": "101", "high": "105", "interval": "5m", "low": "95", "open": "100", "openTime": "<open:main>", "symbol": "BTCUSDT", "transport": "REST", "volume": "12.5"}], "productType": "SPOT", "venue": "BINANCE"}, "headers": {"Content-Type": "application/json"}, "method":
+FAIL reason: mapping FAIL POST /internal/v1/marketdata/crypto/candles: 1 failing assertions
+FAIL reason: 1 assertions failed
+FAIL reason: run does not match the controlled success reference: step m02 on clone-a differs vs reference
+baseline run did not pass cleanly; see /tmp/pir19-gates-cqbqfw50/mutate-notification/runs/run-20261127T072430Z-a951e4
+{"case": "mutate-notification", "exit": 1, "elapsed_s": 53.5, "pointer_before": "absent", "pointer_after": "absent", "reference_before": "4dd036b14952771c", "reference_after": "4dd036b14952771c", "failure_reasons": ["clone differences: step m02 differs: {\"id\": \"m02\", \"mapping\": \"POST /internal/v1/marketdata/crypto/candles\", \"notifications_delta\": 2, \"request\": {\"body\": {\"candles\": [{\"close\": \"101\", \"high\": \"105\", \"interval\": \"5m\", \"low\": \"95\", \"open\": \"100\", \"openTime\": \"<open:main>\", \"symbol\": \"BTCUSDT\", \"transport\": \"REST\", \"volume\": \"12.5\"}], \"productType\": \"SPOT\", \"venue\": \"BINANCE\"}, \"headers\": {\"Content-Type\": \"application/json\"}, \"method\": vs {\"id\": \"m02\", \"mapping\": \"POST /internal/v1/marketdata/crypto/candles\", \"notifications_delta\": 1, \"request\": {\"body\": {\"candles\": [{\"close\": \"101\", \"high\": \"105\", \"interval\": \"5m\", \"low\": \"95\", \"open\": \"100\", \"openTime\": \"<open:main>\", \"symbol\": \"BTCUSDT\", \"transport\": \"REST\", \"volume\": \"12.5\"}], \"productType\": \"SPOT\", \"venue\": \"BINANCE\"}, \"headers\": {\"Content-Type\": \"application/json\"}, \"method\":", "mapping FAIL POST /internal/v1/marketdata/crypto/candles: 1 failing assertions", "1 assertions failed", "run does not match the controlled success reference: step m02 on clone-a differs vs reference"], "mappings_pass": 10, "assertions_failed": 1, "java_processes_left": [], "cleanup_ok": true, "reference": {"mode": "compare", "path": "/tmp/pir19-gates-cqbqfw50/mutate-notification/reference.json", "present": true, "matches": false, "differences": ["step m02 on clone-a differs vs reference"], "artifact_identity_matches_reference": true, "jar_bytes_match_reference": true, "results_sha256": "fcbd72f1507eb1b2519f8d7ac5b51b7956b2a5779f5750dd5fd3e973e3e0ba2b"}, "leaks_after": []}
+round19 java baseline run=run-20261127T072523Z-662bff dir=/tmp/pir19-gates-cqbqfw50/add-undeclared-step/runs/run-20261127T072523Z-662bff
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+now=1795764323 aligned=1795764300 open_time=2026-11-27T07:15:00Z (business time shared by both clones)
+cluster port=42945 data=/tmp/pir11_work_wwbh2nve/pgdata
+seed instance healthy
+seed SQL snapshot: {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+clones created; tables identical (34 tables)
+clone-a instance healthy on port 58719
+clone-a: steps=72 assertions=310 failed=0 probe={"same_value_pair_within_clone": {"observed": true, "attempts": 1, "note": "two logins issued within one second share token bytes; when the bound is exhausted the last pair is still registered and the facts say so honestly"}}
+clone-a instance stopped and exit confirmed
+clone-b instance healthy on port 58025
+clone-b: steps=72 assertions=311 failed=0 probe={"cross_clone_value_differs": {"observed": true, "attempts": 0, "note": "the aliases shared with the first clone now hold values issued in this clone"}, "different_values_within_clone": {"observed": true, "attempts": 1, "note": "two issuances in this clone with different token bytes"}}
+clone-b instance stopped and exit confirmed
+clone comparison: 0 differences
+notifications clone-a: 2
+notifications clone-b: 2
+cleanup done evidence=/tmp/pir19-gates-cqbqfw50/add-undeclared-step/runs/run-20261127T072523Z-662bff checked_ports=4 listening_after_cleanup=0
+fault applied: add-step appended an undeclared step to POST /api/v1/auth/logout-all on clone-a effective=True
+reference comparison: 73 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=53.6s
+FAIL reason: clone differences: step count differs: 73 vs 72
+FAIL reason: mapping FAIL POST /api/v1/auth/logout-all: clone-a unexpected steps: extra-undeclared-step
+FAIL reason: run does not match the controlled success reference: step count differs vs reference: 144 vs 145; step extra-undeclared-step on clone-a differs vs reference; step a01 on clone-b differs vs reference
+baseline run did not pass cleanly; see /tmp/pir19-gates-cqbqfw50/add-undeclared-step/runs/run-20261127T072523Z-662bff
+{"case": "add-undeclared-step", "exit": 1, "elapsed_s": 53.6, "pointer_before": "absent", "pointer_after": "absent", "reference_before": "4dd036b14952771c", "reference_after": "4dd036b14952771c", "failure_reasons": ["clone differences: step count differs: 73 vs 72", "mapping FAIL POST /api/v1/auth/logout-all: clone-a unexpected steps: extra-undeclared-step", "run does not match the controlled success reference: step count differs vs reference: 144 vs 145; step extra-undeclared-step on clone-a differs vs reference; step a01 on clone-b differs vs reference"], "mappings_pass": 10, "assertions_failed": 0, "java_processes_left": [], "cleanup_ok": true, "reference": {"mode": "compare", "path": "/tmp/pir19-gates-cqbqfw50/add-undeclared-step/reference.json", "present": true, "matches": false, "differences": ["step count differs vs reference: 144 vs 145", "step extra-undeclared-step on clone-a differs vs reference", "step a01 on clone-b differs vs reference", "step a02 on clone-b differs vs reference", "step a03 on clone-b differs vs reference", "step a04 on clone-b differs vs reference", "step a05 on clone-b differs vs reference", "step a06 on clone-b differs vs reference", "step a07 on clone-b differs vs reference", "step a08 on clone-b differs vs reference", "step a09 on clone-b differs vs reference", "step a10 on clone-b differs vs reference", "step a11 on clone-b differs vs reference", "step a12 on clone-b differs vs reference", "step a13 on clone-b differs vs reference", "step a14 on clone-b differs vs reference", "step a15 on clone-b differs vs reference", "step a16 on clone-b differs vs reference", "step a17 on clone-b differs vs reference", "step a18 on clone-b differs vs reference"], "artifact_identity_matches_reference": true, "jar_bytes_match_reference": true, "results_sha256": "fcbd72f1507eb1b2519f8d7ac5b51b7956b2a5779f5750dd5fd3e973e3e0ba2b"}, "leaks_after": []}
+round19 java baseline run=run-20261127T072617Z-8d8c20 dir=/tmp/pir19-gates-cqbqfw50/decoy-process/runs/run-20261127T072617Z-8d8c20
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+now=1795764377 aligned=1795764300 open_time=2026-11-27T07:15:00Z (business time shared by both clones)
+cluster port=35105 data=/tmp/pir11_work_25tb8p4h/pgdata
+seed instance healthy
+seed SQL snapshot: {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+clones created; tables identical (34 tables)
+clone-a instance healthy on port 34035
+clone-a: steps=72 assertions=310 failed=0 probe={"same_value_pair_within_clone": {"observed": true, "attempts": 1, "note": "two logins issued within one second share token bytes; when the bound is exhausted the last pair is still registered and the facts say so honestly"}}
+clone-a instance stopped and exit confirmed
+clone-b instance healthy on port 43503
+clone-b: steps=72 assertions=311 failed=0 probe={"cross_clone_value_differs": {"observed": true, "attempts": 0, "note": "the aliases shared with the first clone now hold values issued in this clone"}, "different_values_within_clone": {"observed": true, "attempts": 1, "note": "two issuances in this clone with different token bytes"}}
+clone-b instance stopped and exit confirmed
+clone comparison: 0 differences
+notifications clone-a: 2
+notifications clone-b: 2
+cleanup done evidence=/tmp/pir19-gates-cqbqfw50/decoy-process/runs/run-20261127T072617Z-8d8c20 checked_ports=4 listening_after_cleanup=0
+sanitization replaced secrets under aliases: {}
+exit_code=0 elapsed=53.5s
+{"case": "decoy-process", "exit": 0, "elapsed_s": 53.5, "pointer_before": "absent", "pointer_after": "a69fb0e358ae950b", "reference_before": "4dd036b14952771c", "reference_after": "4dd036b14952771c", "failure_reasons": [], "mappings_pass": 11, "assertions_failed": 0, "java_processes_left": [], "cleanup_ok": true, "reference": {"mode": "compare", "path": "/tmp/pir19-gates-cqbqfw50/decoy-process/reference.json", "present": true, "matches": true, "differences": [], "artifact_identity_matches_reference": true, "jar_bytes_match_reference": true, "results_sha256": "fcbd72f1507eb1b2519f8d7ac5b51b7956b2a5779f5750dd5fd3e973e3e0ba2b"}, "leaks_after": []}
+round19 java baseline run=run-20261127T072710Z-80d987 dir=/tmp/pir19-gates-cqbqfw50/establish-refuse-without-force/runs/run-20261127T072710Z-80d987
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+now=1795764430 aligned=1795764300 open_time=2026-11-27T07:15:00Z (business time shared by both clones)
+cluster port=46127 data=/tmp/pir11_work_mgumaueo/pgdata
+seed instance healthy
+seed SQL snapshot: {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+clones created; tables identical (34 tables)
+clone-a instance healthy on port 45841
+clone-a: steps=72 assertions=310 failed=0 probe={"same_value_pair_within_clone": {"observed": true, "attempts": 1, "note": "two logins issued within one second share token bytes; when the bound is exhausted the last pair is still registered and the facts say so honestly"}}
+clone-a instance stopped and exit confirmed
+clone-b instance healthy on port 42611
+clone-b: steps=72 assertions=311 failed=0 probe={"cross_clone_value_differs": {"observed": true, "attempts": 0, "note": "the aliases shared with the first clone now hold values issued in this clone"}, "different_values_within_clone": {"observed": true, "attempts": 1, "note": "two issuances in this clone with different token bytes"}}
+clone-b instance stopped and exit confirmed
+clone comparison: 0 differences
+notifications clone-a: 2
+notifications clone-b: 2
+cleanup done evidence=/tmp/pir19-gates-cqbqfw50/establish-refuse-without-force/runs/run-20261127T072710Z-80d987 checked_ports=4 listening_after_cleanup=0
+reference comparison: 2 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=52.1s
+FAIL reason: refusing to overwrite the existing reference: this run does not match it (differences: step m01 on clone-a differs vs reference; step m01 on clone-b differs vs reference); pass --force together with --establish-reference to replace it deliberately
+baseline run did not pass cleanly; see /tmp/pir19-gates-cqbqfw50/establish-refuse-without-force/runs/run-20261127T072710Z-80d987
+{"case": "establish-refuse-without-force", "exit": 1, "elapsed_s": 52.1, "pointer_before": "absent", "pointer_after": "absent", "reference_before": "7c33a96ce23cf3b0", "reference_after": "7c33a96ce23cf3b0", "failure_reasons": ["refusing to overwrite the existing reference: this run does not match it (differences: step m01 on clone-a differs vs reference; step m01 on clone-b differs vs reference); pass --force together with --establish-reference to replace it deliberately"], "mappings_pass": 11, "assertions_failed": 0, "java_processes_left": [], "cleanup_ok": true, "reference": {"mode": "establish", "path": "/tmp/pir19-gates-cqbqfw50/establish-refuse-without-force/reference.json", "present": true, "matches": false, "differences": ["step m01 on clone-a differs vs reference", "step m01 on clone-b differs vs reference"], "artifact_identity_matches_reference": true, "jar_bytes_match_reference": true, "results_sha256": "fcbd72f1507eb1b2519f8d7ac5b51b7956b2a5779f5750dd5fd3e973e3e0ba2b"}, "leaks_after": []}
+round19 java baseline run=run-20261127T072802Z-62b807 dir=/tmp/pir19-gates-cqbqfw50/establish-force-replaces/runs/run-20261127T072802Z-62b807
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+now=1795764482 aligned=1795764300 open_time=2026-11-27T07:15:00Z (business time shared by both clones)
+cluster port=54747 data=/tmp/pir11_work_64qyrc55/pgdata
+seed instance healthy
+seed SQL snapshot: {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+clones created; tables identical (34 tables)
+clone-a instance healthy on port 34713
+clone-a: steps=72 assertions=310 failed=0 probe={"same_value_pair_within_clone": {"observed": true, "attempts": 2, "note": "two logins issued within one second share token bytes; when the bound is exhausted the last pair is still registered and the facts say so honestly"}}
+clone-a instance stopped and exit confirmed
+clone-b instance healthy on port 37605
+clone-b: steps=72 assertions=311 failed=0 probe={"cross_clone_value_differs": {"observed": true, "attempts": 0, "note": "the aliases shared with the first clone now hold values issued in this clone"}, "different_values_within_clone": {"observed": true, "attempts": 1, "note": "two issuances in this clone with different token bytes"}}
+clone-b instance stopped and exit confirmed
+clone comparison: 0 differences
+notifications clone-a: 2
+notifications clone-b: 2
+cleanup done evidence=/tmp/pir19-gates-cqbqfw50/establish-force-replaces/runs/run-20261127T072802Z-62b807 checked_ports=4 listening_after_cleanup=0
+reference comparison: 2 differences
+--force given: the non-matching reference will be replaced after the internal gates pass
+sanitization replaced secrets under aliases: {}
+reference written to /tmp/pir19-gates-cqbqfw50/establish-force-replaces/reference.json
+exit_code=0 elapsed=53.9s
+{"case": "establish-force-replaces", "exit": 0, "elapsed_s": 53.9, "pointer_before": "absent", "pointer_after": "97feb4aa7c5073ce", "reference_before": "7c33a96ce23cf3b0", "reference_after": "a5f8e413d538ce97", "failure_reasons": [], "mappings_pass": 11, "assertions_failed": 0, "java_processes_left": [], "cleanup_ok": true, "reference": {"mode": "establish", "path": "/tmp/pir19-gates-cqbqfw50/establish-force-replaces/reference.json", "present": true, "matches": false, "differences": ["step m01 on clone-a differs vs reference", "step m01 on clone-b differs vs reference"], "artifact_identity_matches_reference": true, "jar_bytes_match_reference": true, "results_sha256": "fcbd72f1507eb1b2519f8d7ac5b51b7956b2a5779f5750dd5fd3e973e3e0ba2b"}, "leaks_after": []}
+cases=14 failures=0
+EXIT=0

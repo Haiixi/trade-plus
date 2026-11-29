@@ -1,0 +1,3 @@
+explicit-consistent ACCEPTED postgresql://tradepulse:tradepulse@db.example:5544/demo
+split-worker REJECTED public API database and TRADEPULSE_WORKER_DSN point to different databases; refusing to start with split API/worker/Flyway targets
+legacy-conflict REJECTED TRADEPULSE_PUBLIC_API_DSN and SPRING_DATASOURCE_URL point to different databases; refusing to start with split API/worker/Flyway targets

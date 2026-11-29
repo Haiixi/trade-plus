@@ -1,0 +1,2 @@
+files_scanned=83 hits=0
+uuid-literal occurrences are public identifiers (user public_id aliases are replaced; run/dir ids are not credentials)

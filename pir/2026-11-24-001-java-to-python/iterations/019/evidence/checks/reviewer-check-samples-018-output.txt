@@ -1,0 +1,6 @@
+checkpoint with only a failed replay record, checker exit 0
+dual verification claimed without a dual replay, checker exit 0
+legacy checkpoints with a duplicate, received 3 count used by m10 2 business check True difference from submitted two-item response False
+both clones omit logout-all, rows marked FAIL ['/api/v1/auth/logout-all'] clone differences 0 final mapping gate True
+clone B retrieves its own a10 value False
+JWT header keys in a38, expected / actual / verdict ['alg', 'typ'] ['alg'] PASS

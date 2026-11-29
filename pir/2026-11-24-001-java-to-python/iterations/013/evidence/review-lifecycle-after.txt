@@ -1,0 +1,11 @@
+EVIDENCE_DIR=/tmp/tmpunf2rqgk/logs/run-20261126T105711Z-0707a6
+cluster port=60595 data=/tmp/tmpunf2rqgk/migration/pgdata
+FAILED RuntimeError: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+F2 registered on entry: ['migrate-java']
+cleanup done evidence=/tmp/tmpunf2rqgk/logs/run-20261126T105711Z-0707a6 checked_ports=2 listening_after_cleanup=0
+F2 original body failure: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+F2 waits: 2 final poll: 0 clones: 0 work exists: False
+notifications delayed: 0
+CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/tmpunf2rqgk/listeners listening_after=[] unconfirmed_processes=[] cluster_error=None cleanup_errors=['listener delayed: RuntimeError: listener thread did not exit within the 5s stop timeout']
+CLEANUP FAILED: cleanup incomplete (unconfirmed_processes=[] cluster_error=None cleanup_errors=['listener delayed: RuntimeError: listener thread did not exit within the 5s stop timeout']); resources preserved: /tmp/tmpunf2rqgk/listeners
+F3 main: 1 listener alive: True other service stops: 1 work exists: True

@@ -1,0 +1,6 @@
+plain Java->Python JWT=True AES=True
+plain Python->Java JWT=true AES=true
+outer_spaces Java->Python JWT=True AES=True
+outer_spaces Python->Java JWT=true AES=true
+TTL 60000: Java=60, Python=60
+TTL PT15M: Java=900, Python=900

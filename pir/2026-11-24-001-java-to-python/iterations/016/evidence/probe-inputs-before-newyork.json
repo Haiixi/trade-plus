@@ -1,0 +1,1555 @@
+{
+  "python_api_database_session_timezone": "America/New_York",
+  "evidence_dir": "/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/016/evidence/run-20261126T200915Z-79a498",
+  "observations": {
+    "java": {
+      "counts before probes": [
+        0,
+        0
+      ],
+      "notifications during original client flow incl. ingest": 1,
+      "input matrix": {
+        "B1-venue-object": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "B2-product-array": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "B3-binding-before-validation": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "B4-venue-invalid-symbols-element": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "B5-venue-symbols-string": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "B6-symbols-nested-array": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "B7-venue-object-nonempty": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "B8-product-object": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "B9-symbols-exponent-then-object": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "E1-venue-empty-array": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "E2-product-empty-array": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "E3-symbols-empty-array-element": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "E4-symbols-empty-object-element": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "S1-venue-integer": [
+          400,
+          "VALIDATION_ERROR",
+          "venue must be BINANCE or OKX"
+        ],
+        "S2-venue-true": [
+          400,
+          "VALIDATION_ERROR",
+          "venue must be BINANCE or OKX"
+        ],
+        "S3-venue-null": [
+          400,
+          "VALIDATION_ERROR",
+          "venue must be BINANCE or OKX"
+        ],
+        "S4-venue-exponent-token": [
+          400,
+          "VALIDATION_ERROR",
+          "venue must be BINANCE or OKX"
+        ],
+        "S5-product-integer": [
+          400,
+          "VALIDATION_ERROR",
+          "productType must be SPOT or SWAP"
+        ],
+        "S6-ascii-trimmed-identifiers": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: BTC-USDT"
+        ],
+        "S7-okx-nbsp-symbol": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid OKX symbol:  BTC-USDT "
+        ],
+        "N1-exponent-lower": [
+          400,
+          "VALIDATION_ERROR",
+          "unsupported BINANCE quote currency: 1E2"
+        ],
+        "N2-exponent-upper": [
+          400,
+          "VALIDATION_ERROR",
+          "unsupported BINANCE quote currency: 1E2"
+        ],
+        "N3-decimal-fraction": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: 1.50"
+        ],
+        "N4-negative-zero": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: -0"
+        ],
+        "N5-zero": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: 0"
+        ],
+        "N6-integer": [
+          400,
+          "VALIDATION_ERROR",
+          "unsupported BINANCE quote currency: 123"
+        ],
+        "N7-true": [
+          400,
+          "VALIDATION_ERROR",
+          "unsupported BINANCE quote currency: TRUE"
+        ],
+        "N7b-false": [
+          400,
+          "VALIDATION_ERROR",
+          "unsupported BINANCE quote currency: FALSE"
+        ],
+        "N8-null": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: "
+        ],
+        "N9-large-exponent": [
+          400,
+          "VALIDATION_ERROR",
+          "unsupported BINANCE quote currency: 1E400"
+        ],
+        "N10-25-digit-integer": [
+          400,
+          "VALIDATION_ERROR",
+          "unsupported BINANCE quote currency: 1234567890123456789012345"
+        ],
+        "N11-40-digit-integer": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: 1111111111111111111111111111111111111111"
+        ],
+        "N12a-nan": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "N12b-infinity": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "N12c-negative-infinity": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "W1-nbsp-wrapped": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol:  BTCUSDT "
+        ],
+        "W2-nbsp-inside": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: BTC USDT"
+        ],
+        "W3-en-quad-wrapped": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol:  BTCUSDT "
+        ],
+        "W4-ideographic-space-wrapped": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: 　BTCUSDT　"
+        ],
+        "W5-nextline-wrapped": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: BTCUSDT"
+        ],
+        "W6-zero-width-prefix": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: ​TCUSDT"
+        ],
+        "W12-nul-inside": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: BTC\u0000USDT"
+        ],
+        "W7-controls-wrapped": [
+          200,
+          [
+            [
+              "BTCUSDT",
+              "BINANCE:SPOT:BTCUSDT"
+            ]
+          ]
+        ],
+        "W8-control-range-wrapped": [
+          200,
+          [
+            [
+              "BTCUSDT",
+              "BINANCE:SPOT:BTCUSDT"
+            ]
+          ]
+        ],
+        "W9-mixed-case-spaces": [
+          200,
+          [
+            [
+              "BTCUSDT",
+              "BINANCE:SPOT:BTCUSDT"
+            ]
+          ]
+        ],
+        "W10-ascii-trim-duplicate": [
+          400,
+          "VALIDATION_ERROR",
+          "symbols contains duplicate: BTCUSDT"
+        ],
+        "W11-nbsp-suffix-duplicate": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: BTCUSDT "
+        ],
+        "D-duplicate-venue-keys": [
+          200,
+          [
+            [
+              "BTCUSDT",
+              "BINANCE:SPOT:BTCUSDT"
+            ]
+          ]
+        ],
+        "Z1-100-reversed-order": [
+          200,
+          [
+            [
+              "A99USDT",
+              "BINANCE:SPOT:A99USDT"
+            ],
+            [
+              "A98USDT",
+              "BINANCE:SPOT:A98USDT"
+            ],
+            [
+              "A97USDT",
+              "BINANCE:SPOT:A97USDT"
+            ],
+            [
+              "A96USDT",
+              "BINANCE:SPOT:A96USDT"
+            ],
+            [
+              "A95USDT",
+              "BINANCE:SPOT:A95USDT"
+            ],
+            [
+              "A94USDT",
+              "BINANCE:SPOT:A94USDT"
+            ],
+            [
+              "A93USDT",
+              "BINANCE:SPOT:A93USDT"
+            ],
+            [
+              "A92USDT",
+              "BINANCE:SPOT:A92USDT"
+            ],
+            [
+              "A91USDT",
+              "BINANCE:SPOT:A91USDT"
+            ],
+            [
+              "A90USDT",
+              "BINANCE:SPOT:A90USDT"
+            ],
+            [
+              "A89USDT",
+              "BINANCE:SPOT:A89USDT"
+            ],
+            [
+              "A88USDT",
+              "BINANCE:SPOT:A88USDT"
+            ],
+            [
+              "A87USDT",
+              "BINANCE:SPOT:A87USDT"
+            ],
+            [
+              "A86USDT",
+              "BINANCE:SPOT:A86USDT"
+            ],
+            [
+              "A85USDT",
+              "BINANCE:SPOT:A85USDT"
+            ],
+            [
+              "A84USDT",
+              "BINANCE:SPOT:A84USDT"
+            ],
+            [
+              "A83USDT",
+              "BINANCE:SPOT:A83USDT"
+            ],
+            [
+              "A82USDT",
+              "BINANCE:SPOT:A82USDT"
+            ],
+            [
+              "A81USDT",
+              "BINANCE:SPOT:A81USDT"
+            ],
+            [
+              "A80USDT",
+              "BINANCE:SPOT:A80USDT"
+            ],
+            [
+              "A79USDT",
+              "BINANCE:SPOT:A79USDT"
+            ],
+            [
+              "A78USDT",
+              "BINANCE:SPOT:A78USDT"
+            ],
+            [
+              "A77USDT",
+              "BINANCE:SPOT:A77USDT"
+            ],
+            [
+              "A76USDT",
+              "BINANCE:SPOT:A76USDT"
+            ],
+            [
+              "A75USDT",
+              "BINANCE:SPOT:A75USDT"
+            ],
+            [
+              "A74USDT",
+              "BINANCE:SPOT:A74USDT"
+            ],
+            [
+              "A73USDT",
+              "BINANCE:SPOT:A73USDT"
+            ],
+            [
+              "A72USDT",
+              "BINANCE:SPOT:A72USDT"
+            ],
+            [
+              "A71USDT",
+              "BINANCE:SPOT:A71USDT"
+            ],
+            [
+              "A70USDT",
+              "BINANCE:SPOT:A70USDT"
+            ],
+            [
+              "A69USDT",
+              "BINANCE:SPOT:A69USDT"
+            ],
+            [
+              "A68USDT",
+              "BINANCE:SPOT:A68USDT"
+            ],
+            [
+              "A67USDT",
+              "BINANCE:SPOT:A67USDT"
+            ],
+            [
+              "A66USDT",
+              "BINANCE:SPOT:A66USDT"
+            ],
+            [
+              "A65USDT",
+              "BINANCE:SPOT:A65USDT"
+            ],
+            [
+              "A64USDT",
+              "BINANCE:SPOT:A64USDT"
+            ],
+            [
+              "A63USDT",
+              "BINANCE:SPOT:A63USDT"
+            ],
+            [
+              "A62USDT",
+              "BINANCE:SPOT:A62USDT"
+            ],
+            [
+              "A61USDT",
+              "BINANCE:SPOT:A61USDT"
+            ],
+            [
+              "A60USDT",
+              "BINANCE:SPOT:A60USDT"
+            ],
+            [
+              "A59USDT",
+              "BINANCE:SPOT:A59USDT"
+            ],
+            [
+              "A58USDT",
+              "BINANCE:SPOT:A58USDT"
+            ],
+            [
+              "A57USDT",
+              "BINANCE:SPOT:A57USDT"
+            ],
+            [
+              "A56USDT",
+              "BINANCE:SPOT:A56USDT"
+            ],
+            [
+              "A55USDT",
+              "BINANCE:SPOT:A55USDT"
+            ],
+            [
+              "A54USDT",
+              "BINANCE:SPOT:A54USDT"
+            ],
+            [
+              "A53USDT",
+              "BINANCE:SPOT:A53USDT"
+            ],
+            [
+              "A52USDT",
+              "BINANCE:SPOT:A52USDT"
+            ],
+            [
+              "A51USDT",
+              "BINANCE:SPOT:A51USDT"
+            ],
+            [
+              "A50USDT",
+              "BINANCE:SPOT:A50USDT"
+            ],
+            [
+              "A49USDT",
+              "BINANCE:SPOT:A49USDT"
+            ],
+            [
+              "A48USDT",
+              "BINANCE:SPOT:A48USDT"
+            ],
+            [
+              "A47USDT",
+              "BINANCE:SPOT:A47USDT"
+            ],
+            [
+              "A46USDT",
+              "BINANCE:SPOT:A46USDT"
+            ],
+            [
+              "A45USDT",
+              "BINANCE:SPOT:A45USDT"
+            ],
+            [
+              "A44USDT",
+              "BINANCE:SPOT:A44USDT"
+            ],
+            [
+              "A43USDT",
+              "BINANCE:SPOT:A43USDT"
+            ],
+            [
+              "A42USDT",
+              "BINANCE:SPOT:A42USDT"
+            ],
+            [
+              "A41USDT",
+              "BINANCE:SPOT:A41USDT"
+            ],
+            [
+              "A40USDT",
+              "BINANCE:SPOT:A40USDT"
+            ],
+            [
+              "A39USDT",
+              "BINANCE:SPOT:A39USDT"
+            ],
+            [
+              "A38USDT",
+              "BINANCE:SPOT:A38USDT"
+            ],
+            [
+              "A37USDT",
+              "BINANCE:SPOT:A37USDT"
+            ],
+            [
+              "A36USDT",
+              "BINANCE:SPOT:A36USDT"
+            ],
+            [
+              "A35USDT",
+              "BINANCE:SPOT:A35USDT"
+            ],
+            [
+              "A34USDT",
+              "BINANCE:SPOT:A34USDT"
+            ],
+            [
+              "A33USDT",
+              "BINANCE:SPOT:A33USDT"
+            ],
+            [
+              "A32USDT",
+              "BINANCE:SPOT:A32USDT"
+            ],
+            [
+              "A31USDT",
+              "BINANCE:SPOT:A31USDT"
+            ],
+            [
+              "A30USDT",
+              "BINANCE:SPOT:A30USDT"
+            ],
+            [
+              "A29USDT",
+              "BINANCE:SPOT:A29USDT"
+            ],
+            [
+              "A28USDT",
+              "BINANCE:SPOT:A28USDT"
+            ],
+            [
+              "A27USDT",
+              "BINANCE:SPOT:A27USDT"
+            ],
+            [
+              "A26USDT",
+              "BINANCE:SPOT:A26USDT"
+            ],
+            [
+              "A25USDT",
+              "BINANCE:SPOT:A25USDT"
+            ],
+            [
+              "A24USDT",
+              "BINANCE:SPOT:A24USDT"
+            ],
+            [
+              "A23USDT",
+              "BINANCE:SPOT:A23USDT"
+            ],
+            [
+              "A22USDT",
+              "BINANCE:SPOT:A22USDT"
+            ],
+            [
+              "A21USDT",
+              "BINANCE:SPOT:A21USDT"
+            ],
+            [
+              "A20USDT",
+              "BINANCE:SPOT:A20USDT"
+            ],
+            [
+              "A19USDT",
+              "BINANCE:SPOT:A19USDT"
+            ],
+            [
+              "A18USDT",
+              "BINANCE:SPOT:A18USDT"
+            ],
+            [
+              "A17USDT",
+              "BINANCE:SPOT:A17USDT"
+            ],
+            [
+              "A16USDT",
+              "BINANCE:SPOT:A16USDT"
+            ],
+            [
+              "A15USDT",
+              "BINANCE:SPOT:A15USDT"
+            ],
+            [
+              "A14USDT",
+              "BINANCE:SPOT:A14USDT"
+            ],
+            [
+              "A13USDT",
+              "BINANCE:SPOT:A13USDT"
+            ],
+            [
+              "A12USDT",
+              "BINANCE:SPOT:A12USDT"
+            ],
+            [
+              "A11USDT",
+              "BINANCE:SPOT:A11USDT"
+            ],
+            [
+              "A10USDT",
+              "BINANCE:SPOT:A10USDT"
+            ],
+            [
+              "A9USDT",
+              "BINANCE:SPOT:A9USDT"
+            ],
+            [
+              "A8USDT",
+              "BINANCE:SPOT:A8USDT"
+            ],
+            [
+              "A7USDT",
+              "BINANCE:SPOT:A7USDT"
+            ],
+            [
+              "A6USDT",
+              "BINANCE:SPOT:A6USDT"
+            ],
+            [
+              "A5USDT",
+              "BINANCE:SPOT:A5USDT"
+            ],
+            [
+              "A4USDT",
+              "BINANCE:SPOT:A4USDT"
+            ],
+            [
+              "A3USDT",
+              "BINANCE:SPOT:A3USDT"
+            ],
+            [
+              "A2USDT",
+              "BINANCE:SPOT:A2USDT"
+            ],
+            [
+              "A1USDT",
+              "BINANCE:SPOT:A1USDT"
+            ],
+            [
+              "A0USDT",
+              "BINANCE:SPOT:A0USDT"
+            ]
+          ]
+        ],
+        "Z2-101-symbols": [
+          400,
+          "VALIDATION_ERROR",
+          "symbols must contain between 1 and 100 items"
+        ]
+      },
+      "candles binding observations": {
+        "identical duplicate candles": [
+          400,
+          "VALIDATION_ERROR",
+          "candles contains duplicate symbol/openTime: BTCUSDT|2026-11-26T19:55:00Z"
+        ],
+        "structured venue": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "symbol object elements": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "transport array": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "symbol nbsp": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol:  BTCUSDT "
+        ],
+        "transport nbsp": [
+          400,
+          "VALIDATION_ERROR",
+          "candles[0].transport must be REST or WS"
+        ],
+        "symbol exponent token": [
+          400,
+          "VALIDATION_ERROR",
+          "unsupported BINANCE quote currency: 1E2"
+        ],
+        "candles string": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "candles array of string": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "candles null element": [
+          400,
+          "VALIDATION_ERROR",
+          "candles[0] is required"
+        ]
+      },
+      "notifications during standalone queries": 0,
+      "rows before and after standalone queries": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "DST historical checkpoint": {
+        "latest": "2026-11-01T06:25:00Z",
+        "missing": 864,
+        "lag": 2209183,
+        "expected_range": [
+          2209183,
+          2209183
+        ],
+        "excess_range": [
+          0,
+          0
+        ],
+        "in_range": true,
+        "latest_ok": true
+      }
+    },
+    "python": {
+      "counts before probes": [
+        0,
+        0
+      ],
+      "notifications during original client flow incl. ingest": 1,
+      "input matrix": {
+        "B1-venue-object": [
+          400,
+          "VALIDATION_ERROR",
+          "venue must be BINANCE or OKX"
+        ],
+        "B2-product-array": [
+          400,
+          "VALIDATION_ERROR",
+          "productType must be SPOT or SWAP"
+        ],
+        "B3-binding-before-validation": [
+          400,
+          "VALIDATION_ERROR",
+          "venue must be BINANCE or OKX"
+        ],
+        "B4-venue-invalid-symbols-element": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "B5-venue-symbols-string": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "B6-symbols-nested-array": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "B7-venue-object-nonempty": [
+          400,
+          "VALIDATION_ERROR",
+          "venue must be BINANCE or OKX"
+        ],
+        "B8-product-object": [
+          400,
+          "VALIDATION_ERROR",
+          "productType must be SPOT or SWAP"
+        ],
+        "B9-symbols-exponent-then-object": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "E1-venue-empty-array": [
+          400,
+          "VALIDATION_ERROR",
+          "venue must be BINANCE or OKX"
+        ],
+        "E2-product-empty-array": [
+          400,
+          "VALIDATION_ERROR",
+          "productType must be SPOT or SWAP"
+        ],
+        "E3-symbols-empty-array-element": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "E4-symbols-empty-object-element": [
+          400,
+          "VALIDATION_ERROR",
+          "Invalid crypto marketdata JSON"
+        ],
+        "S1-venue-integer": [
+          400,
+          "VALIDATION_ERROR",
+          "venue must be BINANCE or OKX"
+        ],
+        "S2-venue-true": [
+          400,
+          "VALIDATION_ERROR",
+          "venue must be BINANCE or OKX"
+        ],
+        "S3-venue-null": [
+          400,
+          "VALIDATION_ERROR",
+          "venue must be BINANCE or OKX"
+        ],
+        "S4-venue-exponent-token": [
+          400,
+          "VALIDATION_ERROR",
+          "venue must be BINANCE or OKX"
+        ],
+        "S5-product-integer": [
+          400,
+          "VALIDATION_ERROR",
+          "productType must be SPOT or SWAP"
+        ],
+        "S6-ascii-trimmed-identifiers": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: BTC-USDT"
+        ],
+        "S7-okx-nbsp-symbol": [
+          200,
+          [
+            [
+              "BTC-USDT",
+              "OKX:SPOT:BTC-USDT"
+            ]
+          ]
+        ],
+        "N1-exponent-lower": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: 1E+2"
+        ],
+        "N2-exponent-upper": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: 1E+2"
+        ],
+        "N3-decimal-fraction": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: 1.50"
+        ],
+        "N4-negative-zero": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: 0"
+        ],
+        "N5-zero": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: 0"
+        ],
+        "N6-integer": [
+          400,
+          "VALIDATION_ERROR",
+          "unsupported BINANCE quote currency: 123"
+        ],
+        "N7-true": [
+          400,
+          "VALIDATION_ERROR",
+          "unsupported BINANCE quote currency: TRUE"
+        ],
+        "N7b-false": [
+          400,
+          "VALIDATION_ERROR",
+          "unsupported BINANCE quote currency: FALSE"
+        ],
+        "N8-null": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: "
+        ],
+        "N9-large-exponent": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: 1E+400"
+        ],
+        "N10-25-digit-integer": [
+          400,
+          "VALIDATION_ERROR",
+          "unsupported BINANCE quote currency: 1234567890123456789012345"
+        ],
+        "N11-40-digit-integer": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: 1111111111111111111111111111111111111111"
+        ],
+        "N12a-nan": [
+          400,
+          "VALIDATION_ERROR",
+          "unsupported BINANCE quote currency: NAN"
+        ],
+        "N12b-infinity": [
+          400,
+          "VALIDATION_ERROR",
+          "unsupported BINANCE quote currency: INF"
+        ],
+        "N12c-negative-infinity": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: -INF"
+        ],
+        "W1-nbsp-wrapped": [
+          200,
+          [
+            [
+              "BTCUSDT",
+              "BINANCE:SPOT:BTCUSDT"
+            ]
+          ]
+        ],
+        "W2-nbsp-inside": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: BTC USDT"
+        ],
+        "W3-en-quad-wrapped": [
+          200,
+          [
+            [
+              "BTCUSDT",
+              "BINANCE:SPOT:BTCUSDT"
+            ]
+          ]
+        ],
+        "W4-ideographic-space-wrapped": [
+          200,
+          [
+            [
+              "BTCUSDT",
+              "BINANCE:SPOT:BTCUSDT"
+            ]
+          ]
+        ],
+        "W5-nextline-wrapped": [
+          200,
+          [
+            [
+              "BTCUSDT",
+              "BINANCE:SPOT:BTCUSDT"
+            ]
+          ]
+        ],
+        "W6-zero-width-prefix": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: ​TCUSDT"
+        ],
+        "W12-nul-inside": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: BTC\u0000USDT"
+        ],
+        "W7-controls-wrapped": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: \u0000BTCUSDT"
+        ],
+        "W8-control-range-wrapped": [
+          200,
+          [
+            [
+              "BTCUSDT",
+              "BINANCE:SPOT:BTCUSDT"
+            ]
+          ]
+        ],
+        "W9-mixed-case-spaces": [
+          200,
+          [
+            [
+              "BTCUSDT",
+              "BINANCE:SPOT:BTCUSDT"
+            ]
+          ]
+        ],
+        "W10-ascii-trim-duplicate": [
+          400,
+          "VALIDATION_ERROR",
+          "symbols contains duplicate: BTCUSDT"
+        ],
+        "W11-nbsp-suffix-duplicate": [
+          400,
+          "VALIDATION_ERROR",
+          "symbols contains duplicate: BTCUSDT"
+        ],
+        "D-duplicate-venue-keys": [
+          200,
+          [
+            [
+              "BTCUSDT",
+              "BINANCE:SPOT:BTCUSDT"
+            ]
+          ]
+        ],
+        "Z1-100-reversed-order": [
+          200,
+          [
+            [
+              "A99USDT",
+              "BINANCE:SPOT:A99USDT"
+            ],
+            [
+              "A98USDT",
+              "BINANCE:SPOT:A98USDT"
+            ],
+            [
+              "A97USDT",
+              "BINANCE:SPOT:A97USDT"
+            ],
+            [
+              "A96USDT",
+              "BINANCE:SPOT:A96USDT"
+            ],
+            [
+              "A95USDT",
+              "BINANCE:SPOT:A95USDT"
+            ],
+            [
+              "A94USDT",
+              "BINANCE:SPOT:A94USDT"
+            ],
+            [
+              "A93USDT",
+              "BINANCE:SPOT:A93USDT"
+            ],
+            [
+              "A92USDT",
+              "BINANCE:SPOT:A92USDT"
+            ],
+            [
+              "A91USDT",
+              "BINANCE:SPOT:A91USDT"
+            ],
+            [
+              "A90USDT",
+              "BINANCE:SPOT:A90USDT"
+            ],
+            [
+              "A89USDT",
+              "BINANCE:SPOT:A89USDT"
+            ],
+            [
+              "A88USDT",
+              "BINANCE:SPOT:A88USDT"
+            ],
+            [
+              "A87USDT",
+              "BINANCE:SPOT:A87USDT"
+            ],
+            [
+              "A86USDT",
+              "BINANCE:SPOT:A86USDT"
+            ],
+            [
+              "A85USDT",
+              "BINANCE:SPOT:A85USDT"
+            ],
+            [
+              "A84USDT",
+              "BINANCE:SPOT:A84USDT"
+            ],
+            [
+              "A83USDT",
+              "BINANCE:SPOT:A83USDT"
+            ],
+            [
+              "A82USDT",
+              "BINANCE:SPOT:A82USDT"
+            ],
+            [
+              "A81USDT",
+              "BINANCE:SPOT:A81USDT"
+            ],
+            [
+              "A80USDT",
+              "BINANCE:SPOT:A80USDT"
+            ],
+            [
+              "A79USDT",
+              "BINANCE:SPOT:A79USDT"
+            ],
+            [
+              "A78USDT",
+              "BINANCE:SPOT:A78USDT"
+            ],
+            [
+              "A77USDT",
+              "BINANCE:SPOT:A77USDT"
+            ],
+            [
+              "A76USDT",
+              "BINANCE:SPOT:A76USDT"
+            ],
+            [
+              "A75USDT",
+              "BINANCE:SPOT:A75USDT"
+            ],
+            [
+              "A74USDT",
+              "BINANCE:SPOT:A74USDT"
+            ],
+            [
+              "A73USDT",
+              "BINANCE:SPOT:A73USDT"
+            ],
+            [
+              "A72USDT",
+              "BINANCE:SPOT:A72USDT"
+            ],
+            [
+              "A71USDT",
+              "BINANCE:SPOT:A71USDT"
+            ],
+            [
+              "A70USDT",
+              "BINANCE:SPOT:A70USDT"
+            ],
+            [
+              "A69USDT",
+              "BINANCE:SPOT:A69USDT"
+            ],
+            [
+              "A68USDT",
+              "BINANCE:SPOT:A68USDT"
+            ],
+            [
+              "A67USDT",
+              "BINANCE:SPOT:A67USDT"
+            ],
+            [
+              "A66USDT",
+              "BINANCE:SPOT:A66USDT"
+            ],
+            [
+              "A65USDT",
+              "BINANCE:SPOT:A65USDT"
+            ],
+            [
+              "A64USDT",
+              "BINANCE:SPOT:A64USDT"
+            ],
+            [
+              "A63USDT",
+              "BINANCE:SPOT:A63USDT"
+            ],
+            [
+              "A62USDT",
+              "BINANCE:SPOT:A62USDT"
+            ],
+            [
+              "A61USDT",
+              "BINANCE:SPOT:A61USDT"
+            ],
+            [
+              "A60USDT",
+              "BINANCE:SPOT:A60USDT"
+            ],
+            [
+              "A59USDT",
+              "BINANCE:SPOT:A59USDT"
+            ],
+            [
+              "A58USDT",
+              "BINANCE:SPOT:A58USDT"
+            ],
+            [
+              "A57USDT",
+              "BINANCE:SPOT:A57USDT"
+            ],
+            [
+              "A56USDT",
+              "BINANCE:SPOT:A56USDT"
+            ],
+            [
+              "A55USDT",
+              "BINANCE:SPOT:A55USDT"
+            ],
+            [
+              "A54USDT",
+              "BINANCE:SPOT:A54USDT"
+            ],
+            [
+              "A53USDT",
+              "BINANCE:SPOT:A53USDT"
+            ],
+            [
+              "A52USDT",
+              "BINANCE:SPOT:A52USDT"
+            ],
+            [
+              "A51USDT",
+              "BINANCE:SPOT:A51USDT"
+            ],
+            [
+              "A50USDT",
+              "BINANCE:SPOT:A50USDT"
+            ],
+            [
+              "A49USDT",
+              "BINANCE:SPOT:A49USDT"
+            ],
+            [
+              "A48USDT",
+              "BINANCE:SPOT:A48USDT"
+            ],
+            [
+              "A47USDT",
+              "BINANCE:SPOT:A47USDT"
+            ],
+            [
+              "A46USDT",
+              "BINANCE:SPOT:A46USDT"
+            ],
+            [
+              "A45USDT",
+              "BINANCE:SPOT:A45USDT"
+            ],
+            [
+              "A44USDT",
+              "BINANCE:SPOT:A44USDT"
+            ],
+            [
+              "A43USDT",
+              "BINANCE:SPOT:A43USDT"
+            ],
+            [
+              "A42USDT",
+              "BINANCE:SPOT:A42USDT"
+            ],
+            [
+              "A41USDT",
+              "BINANCE:SPOT:A41USDT"
+            ],
+            [
+              "A40USDT",
+              "BINANCE:SPOT:A40USDT"
+            ],
+            [
+              "A39USDT",
+              "BINANCE:SPOT:A39USDT"
+            ],
+            [
+              "A38USDT",
+              "BINANCE:SPOT:A38USDT"
+            ],
+            [
+              "A37USDT",
+              "BINANCE:SPOT:A37USDT"
+            ],
+            [
+              "A36USDT",
+              "BINANCE:SPOT:A36USDT"
+            ],
+            [
+              "A35USDT",
+              "BINANCE:SPOT:A35USDT"
+            ],
+            [
+              "A34USDT",
+              "BINANCE:SPOT:A34USDT"
+            ],
+            [
+              "A33USDT",
+              "BINANCE:SPOT:A33USDT"
+            ],
+            [
+              "A32USDT",
+              "BINANCE:SPOT:A32USDT"
+            ],
+            [
+              "A31USDT",
+              "BINANCE:SPOT:A31USDT"
+            ],
+            [
+              "A30USDT",
+              "BINANCE:SPOT:A30USDT"
+            ],
+            [
+              "A29USDT",
+              "BINANCE:SPOT:A29USDT"
+            ],
+            [
+              "A28USDT",
+              "BINANCE:SPOT:A28USDT"
+            ],
+            [
+              "A27USDT",
+              "BINANCE:SPOT:A27USDT"
+            ],
+            [
+              "A26USDT",
+              "BINANCE:SPOT:A26USDT"
+            ],
+            [
+              "A25USDT",
+              "BINANCE:SPOT:A25USDT"
+            ],
+            [
+              "A24USDT",
+              "BINANCE:SPOT:A24USDT"
+            ],
+            [
+              "A23USDT",
+              "BINANCE:SPOT:A23USDT"
+            ],
+            [
+              "A22USDT",
+              "BINANCE:SPOT:A22USDT"
+            ],
+            [
+              "A21USDT",
+              "BINANCE:SPOT:A21USDT"
+            ],
+            [
+              "A20USDT",
+              "BINANCE:SPOT:A20USDT"
+            ],
+            [
+              "A19USDT",
+              "BINANCE:SPOT:A19USDT"
+            ],
+            [
+              "A18USDT",
+              "BINANCE:SPOT:A18USDT"
+            ],
+            [
+              "A17USDT",
+              "BINANCE:SPOT:A17USDT"
+            ],
+            [
+              "A16USDT",
+              "BINANCE:SPOT:A16USDT"
+            ],
+            [
+              "A15USDT",
+              "BINANCE:SPOT:A15USDT"
+            ],
+            [
+              "A14USDT",
+              "BINANCE:SPOT:A14USDT"
+            ],
+            [
+              "A13USDT",
+              "BINANCE:SPOT:A13USDT"
+            ],
+            [
+              "A12USDT",
+              "BINANCE:SPOT:A12USDT"
+            ],
+            [
+              "A11USDT",
+              "BINANCE:SPOT:A11USDT"
+            ],
+            [
+              "A10USDT",
+              "BINANCE:SPOT:A10USDT"
+            ],
+            [
+              "A9USDT",
+              "BINANCE:SPOT:A9USDT"
+            ],
+            [
+              "A8USDT",
+              "BINANCE:SPOT:A8USDT"
+            ],
+            [
+              "A7USDT",
+              "BINANCE:SPOT:A7USDT"
+            ],
+            [
+              "A6USDT",
+              "BINANCE:SPOT:A6USDT"
+            ],
+            [
+              "A5USDT",
+              "BINANCE:SPOT:A5USDT"
+            ],
+            [
+              "A4USDT",
+              "BINANCE:SPOT:A4USDT"
+            ],
+            [
+              "A3USDT",
+              "BINANCE:SPOT:A3USDT"
+            ],
+            [
+              "A2USDT",
+              "BINANCE:SPOT:A2USDT"
+            ],
+            [
+              "A1USDT",
+              "BINANCE:SPOT:A1USDT"
+            ],
+            [
+              "A0USDT",
+              "BINANCE:SPOT:A0USDT"
+            ]
+          ]
+        ],
+        "Z2-101-symbols": [
+          400,
+          "VALIDATION_ERROR",
+          "symbols must contain between 1 and 100 items"
+        ]
+      },
+      "candles binding observations": {
+        "identical duplicate candles": [
+          400,
+          "VALIDATION_ERROR",
+          "candles contains duplicate symbol/openTime: BTCUSDT|2026-11-26T19:55:00Z"
+        ],
+        "structured venue": [
+          400,
+          "VALIDATION_ERROR",
+          "venue must be BINANCE or OKX"
+        ],
+        "symbol object elements": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: {}"
+        ],
+        "transport array": [
+          400,
+          "VALIDATION_ERROR",
+          "candles[0].transport must be REST or WS"
+        ],
+        "symbol nbsp": [
+          200,
+          "<other>",
+          "{\"changed\": 0, \"checkpoints\": [{\"instrumentId\": \"BINANCE:SPOT:BTCUSDT\", \"interval\": \"5m\", \"lagSeconds\": 585, \"latestOpenTime\": \"2026-11-26T19:55:00Z\", \"missingBarsIn72h\": 863, \"symbol\": \"BTCUSDT\"}], \""
+        ],
+        "transport nbsp": [
+          200,
+          "<other>",
+          "{\"changed\": 0, \"checkpoints\": [{\"instrumentId\": \"BINANCE:SPOT:BTCUSDT\", \"interval\": \"5m\", \"lagSeconds\": 585, \"latestOpenTime\": \"2026-11-26T19:55:00Z\", \"missingBarsIn72h\": 863, \"symbol\": \"BTCUSDT\"}], \""
+        ],
+        "symbol exponent token": [
+          400,
+          "VALIDATION_ERROR",
+          "invalid BINANCE symbol: 1E+2"
+        ],
+        "candles string": [
+          400,
+          "VALIDATION_ERROR",
+          "candles must contain between 1 and 500 items"
+        ],
+        "candles array of string": [
+          400,
+          "VALIDATION_ERROR",
+          "candles[0] is required"
+        ],
+        "candles null element": [
+          400,
+          "VALIDATION_ERROR",
+          "candles[0] is required"
+        ]
+      },
+      "notifications during standalone queries": 0,
+      "rows before and after standalone queries": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "DST historical checkpoint": {
+        "latest": "2026-11-01T06:25:00Z",
+        "missing": 864,
+        "lag": 2212785,
+        "expected_range": [
+          2209185,
+          2209185
+        ],
+        "excess_range": [
+          3600,
+          3600
+        ],
+        "in_range": false,
+        "latest_ok": true
+      }
+    }
+  },
+  "matrix_parity": false,
+  "matrix_mismatches": [
+    "B1-venue-object",
+    "B2-product-array",
+    "B3-binding-before-validation",
+    "B7-venue-object-nonempty",
+    "B8-product-object",
+    "E1-venue-empty-array",
+    "E2-product-empty-array",
+    "N1-exponent-lower",
+    "N12a-nan",
+    "N12b-infinity",
+    "N12c-negative-infinity",
+    "N2-exponent-upper",
+    "N4-negative-zero",
+    "N9-large-exponent",
+    "S7-okx-nbsp-symbol",
+    "W1-nbsp-wrapped",
+    "W11-nbsp-suffix-duplicate",
+    "W3-en-quad-wrapped",
+    "W4-ideographic-space-wrapped",
+    "W5-nextline-wrapped",
+    "W7-controls-wrapped"
+  ],
+  "dst_parity": false,
+  "baseline_pass_checks": 81,
+  "baseline_failures": []
+}

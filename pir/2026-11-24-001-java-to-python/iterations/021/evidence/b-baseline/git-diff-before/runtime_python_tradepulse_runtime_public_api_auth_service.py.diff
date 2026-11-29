@@ -1,0 +1,15 @@
+diff --git a/runtime/python/tradepulse_runtime/public_api/auth_service.py b/runtime/python/tradepulse_runtime/public_api/auth_service.py
+index d582521..8a69e4c 100644
+--- a/runtime/python/tradepulse_runtime/public_api/auth_service.py
++++ b/runtime/python/tradepulse_runtime/public_api/auth_service.py
+@@ -140,7 +140,9 @@ class AuthService:
+             "accessToken": access_token,
+             "refreshToken": refresh_token,
+             "tokenType": "Bearer",
+-            "expiresIn": self._settings.access_ttl_seconds,
++            # Java exposes Duration.toSeconds(); sub-second TTLs truncate here
++            # but keep full precision in the stored refresh expiry.
++            "expiresIn": int(self._settings.access_ttl_seconds),
+             "user": _user_response(user),
+         }
+ 

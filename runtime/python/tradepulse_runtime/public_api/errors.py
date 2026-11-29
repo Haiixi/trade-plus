@@ -25,6 +25,9 @@ class ErrorCode(str, Enum):
     DEFAULT_GROUP_IMMUTABLE = "DEFAULT_GROUP_IMMUTABLE"
     RECOMPUTE_IN_PROGRESS = "RECOMPUTE_IN_PROGRESS"
     UPSTREAM_ERROR = "UPSTREAM_ERROR"
+    # Python-only transitional marker for Java behavior not yet migrated
+    # (e.g. 1d -> higher-timeframe candle aggregation), answered with 501.
+    NOT_IMPLEMENTED = "NOT_IMPLEMENTED"
 
 
 class ApiError(Exception):
@@ -45,7 +48,12 @@ def api_error_response(error: ApiError) -> JSONResponse:
 
 def default_error_body(status: int, message: str, path: str) -> dict[str, Any]:
     return {
-        "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+        # Spring Boot's DefaultErrorAttributes stores a java.util.Date which
+        # Jackson renders as ISO-8601 with exactly 3 millisecond digits and a
+        # "Z" suffix (UTC), e.g. "2026-11-27T09:46:32.864Z"; mirror that shape.
+        "timestamp": datetime.now(timezone.utc)
+        .isoformat(timespec="milliseconds")
+        .replace("+00:00", "Z"),
         "status": status,
         "error": message,
         "path": path,

@@ -1,0 +1,37 @@
+== round 21 contract rescan (real repo, 021 evidence registered; registered 32 / backlog 68) ==
+2026-11-27T19:02:35Z
+
+== inventory sha256 (asserted by the builder on every run) ==
+09c6c5db3f633b06f1363ef9813e0b3877c867dda8fe5fd2a9dfca8d952f89e4  pir/2026-11-24-001-java-to-python/evidence/api-contract-inventory.json
+
+== builder --as-of 19 (round 19 state reproduction; candles GET python_registered=true — registration is derived from the CURRENT repo) ==
+mode=start-as-of-19 total=100 measured=11 partial=79 pending=10 registered=32/100 dual_verified=2
+wrote pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.start.json
+wrote pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.start.md
+exit=0
+
+== builder --as-of 20 (round 21 start snapshot; 021 entries EXCLUDED) ==
+mode=start-as-of-20 total=100 measured=14 partial=77 pending=9 registered=32/100 dual_verified=4
+wrote pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.start.json
+wrote pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.start.md
+exit=0
+
+== builder (end state as-of 21) ==
+mode=end-state total=100 measured=14 partial=77 pending=9 registered=32/100 dual_verified=5
+wrote pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.json
+wrote pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.md
+exit=0
+
+== builder --check ==
+NO-DRIFT: evidence-index.json matches in-memory rebuild
+exit=0
+
+== determinism: rebuild twice, sha256 of both index files ==
+ba45d37def52f53f38433b9badf3457c80039f1e86f4d980b521ceea50f84201  pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.json
+536e975aab54dff0bf113f8ddd036888699d422fd41e0a8f7a7d109ec24cfe3f  pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.start.json
+ba45d37def52f53f38433b9badf3457c80039f1e86f4d980b521ceea50f84201  pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.json
+536e975aab54dff0bf113f8ddd036888699d422fd41e0a8f7a7d109ec24cfe3f  pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.start.json
+
+== as-of 19/20 vs frozen 020 snapshots: the ONLY field diffs are GET /api/v1/marketdata/candles.python_registered (true vs false) and summary.python_registered/python_backlog (32/68 vs 31/69) — see ../checks/registration-rerun-row-compare.txt ==
+
+== controller/mapping counts asserted by the builder: 19 controllers, 100 unique (method,path), 96 /api/v1 + 4 /internal/v1 (die on drift) ==

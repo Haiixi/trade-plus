@@ -1,0 +1,8 @@
+# Java custom-indicator UUID binding probe
+id=00000000-0000-0000-0000-000000000001 -> 200 {"publicId":"00000000-0000-0000-0000-000000000001","name":"UUID Probe","descript
+id=0-10000-0-0-1 -> 200 {"publicId":"00000000-0000-0000-0000-000000000001","name":"UUID Probe","descript
+id=%200-10000-0-0-1%20 -> 200 {"publicId":"00000000-0000-0000-0000-000000000001","name":"UUID Probe","descript
+id=%7B0-10000-0-0-1%7D -> 400 {"timestamp":"2026-11-24T14:53:48.823Z","status":400,"error":"Bad Request","path
+id=00000000000000000000000000000001 -> 400 {"timestamp":"2026-11-24T14:53:48.842Z","status":400,"error":"Bad Request","path
+id=0-10000-0-0-1-0 -> 400 {"timestamp":"2026-11-24T14:53:48.861Z","status":400,"error":"Bad Request","path
+id=00000000-0000-0000-0000-0000000000001 -> 400 {"timestamp":"2026-11-24T14:53:48.883Z","status":400,"error":"Bad Request","path

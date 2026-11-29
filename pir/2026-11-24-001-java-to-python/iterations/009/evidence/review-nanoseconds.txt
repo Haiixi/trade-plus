@@ -1,0 +1,18 @@
+Two separate V28 databases in new PG16 cluster, independent LISTEN established before each POST.
+nanos sample #1 Java 200 {'received': 1, 'changed': 1, 'unchanged': 0, 'latest': ['2025-06-04T00:10:00.123457Z']} [('5m', '2025-06-04 08:10:00.123457+08', '1.000000000000000000')]
+notices j ['2025-06-04T00:10:00.123456789Z']
+nanos sample #1 Python 200 {'received': 1, 'changed': 1, 'unchanged': 0, 'latest': ['2025-06-04T00:10:00.123457Z']} [('5m', '2025-06-04 08:10:00.123457+08', '1.000000000000000000')]
+notices p ['2025-06-04T00:10:00.123457Z']
+nanos sample #2 Java 200 {'received': 1, 'changed': 0, 'unchanged': 1, 'latest': ['2025-06-04T00:10:00.123457Z']} [('5m', '2025-06-04 08:10:00.123457+08', '1.000000000000000000')]
+notices j []
+nanos sample #2 Python 200 {'received': 1, 'changed': 0, 'unchanged': 1, 'latest': ['2025-06-04T00:10:00.123457Z']} [('5m', '2025-06-04 08:10:00.123457+08', '1.000000000000000000')]
+notices p []
+near second carry Java 200 {'received': 1, 'changed': 1, 'unchanged': 0, 'latest': ['2025-06-04T00:10:01Z']} [('5m', '2025-06-04 08:10:01+08', '1.000000000000000000')]
+notices j ['2025-06-04T00:10:00.999999900Z']
+near second carry Python 400 {'code': 'VALIDATION_ERROR', 'message': 'candles[0].openTime must be aligned to a UTC 5-minute boundary', 'latest': []} []
+notices p []
+near second carry Java 400 {'code': 'VALIDATION_ERROR', 'message': 'candles[0].openTime must be aligned to a UTC 5-minute boundary', 'latest': []} []
+notices j []
+near second carry Python 200 {'received': 1, 'changed': 1, 'unchanged': 0, 'latest': ['2025-06-04T00:10:00Z']} [('5m', '2025-06-04 08:10:00+08', '1.000000000000000000')]
+notices p ['2025-06-04T00:10:00Z']
+Output complete. Services and PG16 closed on exit.

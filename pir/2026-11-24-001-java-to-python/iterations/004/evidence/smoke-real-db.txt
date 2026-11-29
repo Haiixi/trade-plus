@@ -1,0 +1,7 @@
+# real-DB smoke (migrated V28)
+health: 200 {"status":"UP"}
+register: {'publicId': '33359c4f-c980-4f90-b33f-eb195eff9d68', 'email': 'pir-smoke-1795515069@tradepulse.test', 'role': 'USER', 'status': 'ACTIVE'}
+instruments: 200 {"items":[],"page":0,"size":50,"total":0}
+categories: 200 {"items":[]}
+strategies: 200 {"items":[]}
+watchlists: 200 {"items":[{"groupId":"1","name":"默认","sortOrder":0,"createdAt":"2026-11-24T10:11:09.916725Z","updatedAt":"2026-11-24T10:11:09.916725Z"}]}

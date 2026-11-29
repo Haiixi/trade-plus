@@ -1,0 +1,43 @@
+== negatives (each must be rejected with exit 1) ==
+    exit=1  FAIL: 3 error(s)
+    PASS  neg1 只留失败记录（run-142047Z-dd9383）充当实测依据 -> 拒绝
+    exit=1  FAIL: 1 error(s)
+    PASS  neg2 为 /me 虚加双端验证并同步改汇总 -> 拒绝
+    exit=1  FAIL: 5 error(s)
+    PASS  neg3 回测详情引用只请求 /result 兄弟路由的测试 -> 拒绝
+    exit=1  FAIL: 2 error(s)
+    PASS  neg4 响应顶层字段与 record 组件不符（UserResponse fields=[email]）-> 拒绝
+    exit=1  FAIL: 6 error(s)
+    PASS  neg5 手工把无 replay 证据的行升级为 measured -> 拒绝
+    exit=1  FAIL: 4 error(s)
+    PASS  neg6 结果文件缺失（record_status UNKNOWN）仍声称 measured -> 拒绝
+== positives (each must pass with exit 0) ==
+    exit=0  checker evidence-index.start.json: OK: 1 index file(s) validated (rescan=100 mappings)
+    PASS  pos1 正常文件校验通过：evidence-index.start.json
+    exit=0  checker evidence-index.json: OK: 1 index file(s) validated (rescan=100 mappings)
+    PASS  pos1 正常文件校验通过：evidence-index.json
+    exit=0  builder --check: NO-DRIFT: evidence-index.json matches in-memory rebuild
+    PASS  pos2 重建无漂移（builder --check 退出 0）
+    PASS  pos3a 起止均为 100 行
+    PASS  pos3b 末态 measured 不少于起点
+    PASS  pos3c 双端口径起止一致（仅 replay-dual 可给）
+    PASS  pos3d 注册数起止均为 31
+    PASS  pos3e start 状态计数合计=100
+    PASS  pos3f start 分组合计=100
+    PASS  pos3g start summary.measured 与逐行一致
+    PASS  pos3e end 状态计数合计=100
+    PASS  pos3f end 分组合计=100
+    PASS  pos3g end summary.measured 与逐行一致
+== pointer stability (deterministic output under baseline re-runs) ==
+    hits in evidence-index.json: none
+    PASS  pos4a evidence-index.json 序列化输出中不含 runs/run- 具体运行目录
+    hits in evidence-index.start.json: none
+    PASS  pos4a evidence-index.start.json 序列化输出中不含 runs/run- 具体运行目录
+    exit=0  NO-DRIFT: evidence-index.json matches in-memory rebuild
+    PASS  pos4b 指针推进到等价成功运行后 --check 仍 NO-DRIFT
+    PASS  pos4c 副本重建后的索引同样不含被替换前运行的具体目录名
+== full-row audit (all 100 rows) ==
+    audited 100 rows, 240 java_tests attributions re-verified against source
+    PASS  full-row audit 零异常
+
+CHECK INDEX: all negatives rejected, all positives passed, full-row audit clean

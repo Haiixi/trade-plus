@@ -1,0 +1,16 @@
+# 第 11 轮两次套件运行后的环境检查（2026-11-26）
+
+== /tmp 残留检查（预期：两次均无 pir11_work_* / pir10_* 目录） ==
+ls: cannot access '/tmp/pir11_work_*': No such file or directory
+ls: cannot access '/tmp/pir10_*': No such file or directory
+
+== 本轮两个临时集群端口监听检查（50517=正常运行, 37445=受控失败；预期均无监听） ==
+port 50517: closed
+port 37445: closed
+
+== 残留进程检查（预期：无本轮 java/uvicorn/postgres/strategy_runner 进程） ==
+none (仅宿主常驻 8091/strategy_runner 已排除: 151395, 151408)
+
+== 套件自身清理记录（各 run summary 末行） ==
+pir/2026-11-24-001-java-to-python/iterations/011/evidence/run-20261126T053645Z-6ef831/summary.txt:cleanup done evidence=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/011/evidence/run-20261126T053645Z-6ef831 checked_ports=6 listening_after_cleanup=0
+pir/2026-11-24-001-java-to-python/iterations/011/evidence/run-20261126T053724Z-a0ac74/summary.txt:cleanup done evidence=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/011/evidence/run-20261126T053724Z-a0ac74 checked_ports=6 listening_after_cleanup=0

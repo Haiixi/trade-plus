@@ -1,0 +1,32 @@
+# 第 20 轮索引构建器运行记录（contract-rescan）
+# 2026-11-27 · 从仓库根 /root/workspace/projects/trade-pulse 运行（第二阶段：并入 020 引擎/行情指针；起点快照不含任何 020 门内容）
+
+## $ python -B pir/2026-11-24-001-java-to-python/iterations/020/evidence/index/build_evidence_index.py --as-of 19
+mode=start-as-of-19 total=100 measured=11 partial=79 pending=10 registered=31/100 dual_verified=2
+wrote pir/2026-11-24-001-java-to-python/iterations/020/evidence/index/evidence-index.start.json
+wrote pir/2026-11-24-001-java-to-python/iterations/020/evidence/index/evidence-index.start.md
+exit=0
+
+## $ python -B pir/2026-11-24-001-java-to-python/iterations/020/evidence/index/build_evidence_index.py（末态 as-of 20）
+mode=end-state total=100 measured=14 partial=77 pending=9 registered=31/100 dual_verified=4
+wrote pir/2026-11-24-001-java-to-python/iterations/020/evidence/index/evidence-index.json
+wrote pir/2026-11-24-001-java-to-python/iterations/020/evidence/index/evidence-index.md
+exit=0
+
+## $ python -B …/build_evidence_index.py --check
+NO-DRIFT: evidence-index.json matches in-memory rebuild
+exit=0
+
+## 确定性：再次运行两个模式并比较 sha256（连续两次构建字节一致；三个指针指向运行目录名不得出现在输出中）
+evidence-index.json       第1次 de7b556896dfe4d7bec457bee7e6c2b7c8343a02c3cb034f3285417cae7a0c1f
+evidence-index.json       第2次 de7b556896dfe4d7bec457bee7e6c2b7c8343a02c3cb034f3285417cae7a0c1f
+evidence-index.start.json 第1次 fbe51c68602ee9357077e5ea2390370364a71434449decbf65a62bb19567a3a8
+evidence-index.start.json 第2次 fbe51c68602ee9357077e5ea2390370364a71434449decbf65a62bb19567a3a8
+end 连续两次构建字节一致: YES
+start 连续两次构建字节一致: YES
+pir/2026-11-24-001-java-to-python/iterations/020/evidence/index/evidence-index.json:0
+pir/2026-11-24-001-java-to-python/iterations/020/evidence/index/evidence-index.start.json:0
+
+## 重复构建摘要一致性（第三次运行两个模式）
+mode=start-as-of-19 total=100 measured=11 partial=79 pending=10 registered=31/100 dual_verified=2
+mode=end-state total=100 measured=14 partial=77 pending=9 registered=31/100 dual_verified=4

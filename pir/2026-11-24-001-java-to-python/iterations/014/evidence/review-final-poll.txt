@@ -1,0 +1,10 @@
+EVIDENCE_DIR=/tmp/tmperewfwt3/logs/run-20261126T133444Z-4797ae
+cluster port=43921 data=/tmp/tmperewfwt3/work/pgdata
+FAILED RuntimeError: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+cleanup done evidence=/tmp/tmperewfwt3/logs/run-20261126T133444Z-4797ae checked_ports=2 listening_after_cleanup=0
+exits_at_final_timeout True child_poll 0 log_closed True work_exists False clones 0
+EVIDENCE_DIR=/tmp/tmpdr7vopbc/logs/run-20261126T133444Z-41cb1d
+cluster port=48335 data=/tmp/tmpdr7vopbc/work/pgdata
+FAILED RuntimeError: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/tmpdr7vopbc/work listening_after=[] unconfirmed_processes=['migrate-java'] cluster_error=None cleanup_errors=[]
+exits_at_final_timeout False child_poll None log_closed False work_exists True clones 0

@@ -1,0 +1,65 @@
+第 11 轮独立评审复验，2026-11-26（Asia/Shanghai）
+HEAD 5b55a52d94e4196ab6a0e2b4eeef5d395458dbba。JDK 25、PG16、项目 Python 3.12。
+pytest 入口（runtime/python）：.venv/bin/python -B -m pytest -p no:cacheprovider -q tests/test_public_api_ingest.py tests/compat tests/test_pir11_suite_cleanup.py
+退出 0，16 passed，1 条 Starlette 依赖弃用提示。
+真实双端入口：仓库根 runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py
+两次顺序执行。各自使用单独的 PIR_EVIDENCE_ROOT，受控运行另设 PIR10_FAIL_BEFORE_ROLE=1。TMPDIR 的上一层由评审创建（root:postgres，0710），PG 和应用均使用本轮临时资源。以下是从进程退出状态、SQL/HTTP 断言、监听原始记录及服务日志独立提取的必要信息。
+
+normal run-20261126T085553Z-b25022 exit=0
+timezone java-server-default: [('Asia/Shanghai',)]
+timezone python-utc: [('UTC',)]
+timezone python-asia: [('Asia/Shanghai',)]
+historical storage java/HBARUSDT: [('2025-06-04 00:10:00.123457',)]
+historical storage python-utc/HBARUSDT: [('2025-06-04 00:10:00.123457',)]
+historical storage java/ARBUSDT: [('2025-06-04 00:10:01.000000',)]
+historical storage python-utc/ARBUSDT: [('2025-06-04 00:10:01.000000',)]
+historical replay java/HBARUSDT: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"HBARUSDT","instrumentId":"BINANCE:SPOT:HBARUSDT","inte
+historical replay python-utc/HBARUSDT: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"HBARUSDT","instrumentId":"BINANCE:SPOT:HBARUSDT","inte
+historical replay java/ARBUSDT: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"ARBUSDT","instrumentId":"BINANCE:SPOT:ARBUSDT","interv
+historical replay python-utc/ARBUSDT: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"ARBUSDT","instrumentId":"BINANCE:SPOT:ARBUSDT","interv
+historical rejected java: 400 {"code":"VALIDATION_ERROR","message":"candles[0].openTime must be aligned to a UTC 5-minute boundary"}
+historical rejected python-utc: 400 {"code":"VALIDATION_ERROR","message":"candles[0].openTime must be aligned to a UTC 5-minute boundary"}
+unclosed live open=2026-11-26T08:55:00+00:00 bucket_offset=82s
+unclosed live java: 400 {"code":"VALIDATION_ERROR","message":"candles[0] is not a closed 5m candle"}
+unclosed live python-utc: 400 {"code":"VALIDATION_ERROR","message":"candles[0] is not a closed 5m candle"}
+unclosed live candle rejected on both ends without side effects
+e2e signal: [(1,)]
+e2e rollback: no candle/event/signal residue
+SUCCESS elapsed=30.9s
+退出后从 PG、Tomcat、uvicorn 日志取得端口分别探测回环 [54993, 54461, 51225, 56471, 59959, 59601]，6/6 关闭；本次工作区路径已消失。
+独立 LISTEN java 总计 429，四个指定品种的全部原始时刻 [('BINANCE:SPOT:HBARUSDT', '2025-06-04T00:10:00.123456789Z'), ('BINANCE:SPOT:ARBUSDT', '2025-06-04T00:10:00.999999900Z')]
+独立 LISTEN python-utc 总计 429，四个指定品种的全部原始时刻 [('BINANCE:SPOT:HBARUSDT', '2025-06-04T00:10:00.123456789Z'), ('BINANCE:SPOT:ARBUSDT', '2025-06-04T00:10:00.999999900Z')]
+独立 LISTEN e2e 总计 1，四个指定品种的全部原始时刻 []
+
+controlled run-20261126T085627Z-b2d4c5 exit=1
+timezone java-server-default: [('Asia/Shanghai',)]
+timezone python-utc: [('UTC',)]
+timezone python-asia: [('Asia/Shanghai',)]
+historical storage java/HBARUSDT: [('2025-06-04 00:10:00.123457',)]
+historical storage python-utc/HBARUSDT: [('2025-06-04 00:10:00.123457',)]
+historical storage java/ARBUSDT: [('2025-06-04 00:10:01.000000',)]
+historical storage python-utc/ARBUSDT: [('2025-06-04 00:10:01.000000',)]
+historical replay java/HBARUSDT: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"HBARUSDT","instrumentId":"BINANCE:SPOT:HBARUSDT","inte
+historical replay python-utc/HBARUSDT: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"HBARUSDT","instrumentId":"BINANCE:SPOT:HBARUSDT","inte
+historical replay java/ARBUSDT: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"ARBUSDT","instrumentId":"BINANCE:SPOT:ARBUSDT","interv
+historical replay python-utc/ARBUSDT: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"ARBUSDT","instrumentId":"BINANCE:SPOT:ARBUSDT","interv
+historical rejected java: 400 {"code":"VALIDATION_ERROR","message":"candles[0].openTime must be aligned to a UTC 5-minute boundary"}
+historical rejected python-utc: 400 {"code":"VALIDATION_ERROR","message":"candles[0].openTime must be aligned to a UTC 5-minute boundary"}
+unclosed live open=2026-11-26T08:55:00+00:00 bucket_offset=115s
+unclosed live java: 400 {"code":"VALIDATION_ERROR","message":"candles[0] is not a closed 5m candle"}
+unclosed live python-utc: 400 {"code":"VALIDATION_ERROR","message":"candles[0] is not a closed 5m candle"}
+unclosed live candle rejected on both ends without side effects
+FAILED RuntimeError: intentional failure before sandbox role creation
+退出后从 PG、Tomcat、uvicorn 日志取得端口分别探测回环 [59475, 38499, 44243, 51649, 57015, 54149]，6/6 关闭；本次工作区路径已消失。
+独立 LISTEN java 总计 429，四个指定品种的全部原始时刻 [('BINANCE:SPOT:HBARUSDT', '2025-06-04T00:10:00.123456789Z'), ('BINANCE:SPOT:ARBUSDT', '2025-06-04T00:10:00.999999900Z')]
+独立 LISTEN python-utc 总计 429，四个指定品种的全部原始时刻 [('BINANCE:SPOT:HBARUSDT', '2025-06-04T00:10:00.123456789Z'), ('BINANCE:SPOT:ARBUSDT', '2025-06-04T00:10:00.999999900Z')]
+独立 LISTEN e2e 总计 0，四个指定品种的全部原始时刻 []
+
+隔离故障注入 / 静态核对（仅本次创建的目录，服务及异常状态使用替身）
+1. run_suite 启动命令返回 4、status 返回 4 → cluster_started=False，cleanup 返回 None，pgdata 已消失。stop 返回 0、status 返回 4 → cleanup 返回 None，pgdata 已消失。PG16 pg_ctl 手册 status=3 表示未运行，4 表示数据目录不可访问；等待超时后请求仍可能在后台完成。
+2. migrate.stop() 替身返回 False，随后克隆失败。进入 finally 时迁移服务登记数为 0，stop 总次数 1，cleanup 返回 None，pgdata 已消失。
+3. cleanup 所登记的监听器中有一个未启动的真实 Thread。stop_listener 抛 RuntimeError: cannot join thread before it is started，后续服务 stop 调用数 0。
+4. acquire_workspace 后 stat 工作目录为 0777。对已登记目录以 PermissionError 替代 os.rmdir，真实 shutil.rmtree 返回后工作区仍在，cleanup 返回 None 并记录 cleanup done。
+5. 冻结同一参考时刻，经 Python 签名 POST + 内存 store，与套件 JAR 的 pgJDBC 42.7.11 TimestampUtils 的 Timestamp 绑定文本对照。now=2025-06-04T00:14:55.123456789Z 时 Python as_of=.123456、Java=.123457；now=.999999900Z 时 Python=.999999、Java=00:14:56。Java 绑定位置 CryptoIngestService.java:209。此对照覆盖写入边界，未给两个真实 HTTP 进程同时注入冻结时钟。
+6. 另以 seed 11026 在原始 nanoseconds 的收盘阈值附近采样（含 ±1、±1000、0 ns）。将 _validate 对齐已有 (epochSecond, nanoseconds) 的 Instant 参照，3000 个样本，接受 1801、拒绝 1199、差异 0。
+7. 实时测试若第一次采样在 00:10:30，第二次采样在 00:10:31，按脚本计算 open=00:10:01，Java 的对齐检查先于收盘检查返回相同错误码。本次两个实际日志均出现 is not a closed 5m candle。

@@ -1,0 +1,190 @@
+{
+  "baseline_pass_checks": 81,
+  "previous_findings_and_client_flow": {
+    "java": {
+      "structured venue": [
+        400,
+        "VALIDATION_ERROR",
+        "Invalid crypto marketdata JSON"
+      ],
+      "structured product": [
+        400,
+        "VALIDATION_ERROR",
+        "Invalid crypto marketdata JSON"
+      ],
+      "symbol with NBSP": [
+        400,
+        "VALIDATION_ERROR",
+        "invalid BINANCE symbol: \u00a0BTCUSDT\u00a0"
+      ],
+      "numeric JSON exponent": [
+        400,
+        "VALIDATION_ERROR",
+        "unsupported BINANCE quote currency: 1E2"
+      ],
+      "100 symbols": [
+        200,
+        100,
+        true
+      ],
+      "rows before and after standalone queries": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "notifications during original client flow incl. ingest": 1,
+      "notifications during standalone queries": 0,
+      "DST historical checkpoint": {
+        "latest": "2026-11-01T06:25:00Z",
+        "missing": 864,
+        "lag": 2227179,
+        "expected_range": [
+          2227179,
+          2227179
+        ],
+        "excess_range": [
+          0,
+          0
+        ]
+      }
+    },
+    "python": {
+      "structured venue": [
+        400,
+        "VALIDATION_ERROR",
+        "Invalid crypto marketdata JSON"
+      ],
+      "structured product": [
+        400,
+        "VALIDATION_ERROR",
+        "Invalid crypto marketdata JSON"
+      ],
+      "symbol with NBSP": [
+        400,
+        "VALIDATION_ERROR",
+        "invalid BINANCE symbol: \u00a0BTCUSDT\u00a0"
+      ],
+      "numeric JSON exponent": [
+        400,
+        "VALIDATION_ERROR",
+        "unsupported BINANCE quote currency: 1E2"
+      ],
+      "100 symbols": [
+        200,
+        100,
+        true
+      ],
+      "rows before and after standalone queries": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "notifications during original client flow incl. ingest": 1,
+      "notifications during standalone queries": 0,
+      "DST historical checkpoint": {
+        "latest": "2026-11-01T06:25:00Z",
+        "missing": 864,
+        "lag": 2227180,
+        "expected_range": [
+          2227180,
+          2227180
+        ],
+        "excess_range": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "raw_inputs": {
+    "single valid value": "{\"venue\":\"BINANCE\",\"productType\":\"SPOT\",\"symbols\":[\"BTCUSDT\"]}",
+    "valid repeated venue before other fields": "{\"venue\":\"OKX\",\"venue\":\"BINANCE\",\"productType\":\"SPOT\",\"symbols\":[\"BTCUSDT\"]}",
+    "invalid then valid venue": "{\"venue\":{},\"venue\":\"BINANCE\",\"productType\":\"SPOT\",\"symbols\":[\"BTCUSDT\"]}",
+    "invalid then valid symbols": "{\"symbols\":\"BTCUSDT\",\"venue\":\"BINANCE\",\"productType\":\"SPOT\",\"symbols\":[\"BTCUSDT\"]}",
+    "valid then invalid venue": "{\"venue\":\"BINANCE\",\"venue\":{},\"productType\":\"SPOT\",\"symbols\":[\"BTCUSDT\"]}",
+    "valid repeated venue after other fields": "{\"venue\":\"OKX\",\"productType\":\"SPOT\",\"symbols\":[\"BTCUSDT\"],\"venue\":\"BINANCE\"}"
+  },
+  "responses": {
+    "java": {
+      "single valid value": [
+        200,
+        [
+          "BTCUSDT"
+        ]
+      ],
+      "valid repeated venue before other fields": [
+        200,
+        [
+          "BTCUSDT"
+        ]
+      ],
+      "invalid then valid venue": [
+        400,
+        "VALIDATION_ERROR",
+        "Invalid crypto marketdata JSON"
+      ],
+      "invalid then valid symbols": [
+        400,
+        "VALIDATION_ERROR",
+        "Invalid crypto marketdata JSON"
+      ],
+      "valid then invalid venue": [
+        400,
+        "VALIDATION_ERROR",
+        "Invalid crypto marketdata JSON"
+      ],
+      "valid repeated venue after other fields": [
+        200,
+        [
+          "BTCUSDT"
+        ]
+      ]
+    },
+    "python": {
+      "single valid value": [
+        200,
+        [
+          "BTCUSDT"
+        ]
+      ],
+      "valid repeated venue before other fields": [
+        200,
+        [
+          "BTCUSDT"
+        ]
+      ],
+      "invalid then valid venue": [
+        400,
+        "VALIDATION_ERROR",
+        "Invalid crypto marketdata JSON"
+      ],
+      "invalid then valid symbols": [
+        400,
+        "VALIDATION_ERROR",
+        "Invalid crypto marketdata JSON"
+      ],
+      "valid then invalid venue": [
+        400,
+        "VALIDATION_ERROR",
+        "Invalid crypto marketdata JSON"
+      ],
+      "valid repeated venue after other fields": [
+        200,
+        [
+          "BTCUSDT"
+        ]
+      ]
+    }
+  },
+  "different_responses": []
+}

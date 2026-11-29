@@ -1,0 +1,92 @@
+第 11 轮执行方自验记录，2026-11-26。由 zcode 主会话对 implementer 的实施结果做执行验收时产生，不是 pir 评审报告，不包含评审结论。
+环境：JDK 25、PG16、项目 Python 3.12。E 段由套件自建临时集群；D 段用 pg_virtualenv 一次性实例。自验命令均未设置 PG_DSN。TRADEPULSE_TEST_PG_DSN 仅在 D 段指向一次性库，口令运行时随机生成，未记录。
+A、B 段在 runtime/python 下用项目虚拟环境执行。B 段脚本为 evidence/executor-boundary-sweep.py，命令 .venv/bin/python <批次>/iterations/011/evidence/executor-boundary-sweep.py，退出码 0 表示全部一致。E 段入口为 iterations/009/evidence/run_ingest_suite.py，PIR_EVIDENCE_ROOT 指向仓库外临时目录，只保留下列摘要。响应体截取开头。
+
+A. 定向与新增单测
+cmd: .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_public_api_ingest.py tests/compat tests/test_pir11_suite_cleanup.py
+16 passed, 1 warning in 0.22s
+PYTEST_EXIT=0
+
+B. 收盘边界对照
+自验脚本按 CryptoIngestService.validate 独立写出参照：reject 当且仅当 openTime+5min 晚于 now+5s，按 Instant 的 (秒, 纳秒) 二元组比较，不复用实现里的公式。
+boundary: open=2025-06-04T00:10:00(+nanos)  now=00:14:55(+delta)  [R=拒绝 A=接受]
+  open+000000000ns -> -2ns:R -1ns:R +0ns:A +1ns:A +2ns:A
+  open+000000001ns -> -2ns:R -1ns:R +0ns:R +1ns:A +2ns:A
+  open+500000000ns -> -2ns:R -1ns:R +0ns:R +1ns:R +2ns:R
+  open+999999999ns -> -2ns:R -1ns:R +0ns:R +1ns:R +2ns:R
+boundary mismatches=0
+point now=00:10:01 open=00:10:00: py=reject ref=reject expected=reject ok=True
+point now=00:14:55 open=00:10:00: py=accept ref=accept expected=accept ok=True
+point now=00:14:55 open=00:10:00.000000001: py=reject ref=reject expected=reject ok=True
+random sweep samples=300000 mismatches=0
+http（冻结 _clock_ns，经签名 POST，内存存储）:
+  now=00:10:01 open=00:10:00: status=400 code=VALIDATION_ERROR msg=candles[0] is not a closed 5m candle checkpoints=False candles=0 notifications=0 clock_reads=1
+  now=00:14:55 open=00:10:00: status=200 checkpoints=True candles=1 notifications=1 clock_reads=1
+  now=00:14:55 open=00:10:00.000000001: status=400 code=VALIDATION_ERROR msg=candles[0] is not a closed 5m candle checkpoints=False candles=0 notifications=0 clock_reads=1
+SWEEP_EXIT=0
+Java 侧三个冻结时刻沿用 iterations/010/evidence/review-verification.txt：CryptoIngestService.java 自 2026-08-16 未改，sha256 5ab8a4c266a3f9453fa7dc95b43a57661c328aeafebaa9912804418bf78cbe5b，套件所用 jar 构建于 2026-10-16。
+
+C. 全量 pytest（未设 TRADEPULSE_TEST_PG_DSN）
+cmd: .venv/bin/python -m pytest -q -p no:cacheprovider
+1 failed, 383 passed, 20 skipped, 1 warning in 54.43s
+SKIPPED [1] tests/test_public_api_pg.py: TRADEPULSE_TEST_PG_DSN not set
+SKIPPED [2] tests/test_strategy_runner_integration.py:21: PG_DSN unset — integration smoke skipped
+FAILED tests/test_live_okx.py::test_parse_okx_spot_symbol_keeps_hyphen（既有）
+PYTEST_FULL_EXIT=1
+
+D. 全量 pytest（一次性 PG16）
+pg_virtualenv -t -v 16，临时集群 127.0.0.1:5433，用后销毁。临时角色 pir_review 拥有库 pir_review_base，Java jar 启动时执行 Flyway。
+Successfully applied 28 migrations to schema "public"
+Successfully validated 28 migrations (execution time 00:00.033s)
+flyway head: 28 success=true rows=28
+cmd: env -u PG_DSN -u PGPASSWORD -u PGUSER -u PGDATABASE -u PGHOST -u PGPORT -u PGSERVICE TRADEPULSE_TEST_PG_DSN=<一次性库> .venv/bin/python -B -m pytest -q -ra --tb=line -p no:cacheprovider
+1 failed, 401 passed, 2 skipped, 1 warning in 57.50s
+SKIPPED [2] tests/test_strategy_runner_integration.py:21: PG_DSN unset — integration smoke skipped
+FAILED tests/test_live_okx.py::test_parse_okx_spot_symbol_keeps_hyphen（既有）
+PYTEST_FULL_PG_EXIT=1
+运行后：无套件以外的 PostgreSQL 进程、无新增监听端口、无残留 Java 进程与临时目录。
+
+E. 完整入口两次运行（执行方复跑）
+正常运行
+cluster port=59623 data=/tmp/pir11_work_do581ssi/pgdata
+timezone java-server-default: [('Asia/Shanghai',)]
+timezone python-utc: [('UTC',)]
+timezone python-asia: [('Asia/Shanghai',)]
+historical replay java/HBARUSDT: 200 {"received":1,"changed":0,"unchanged":1,…
+historical replay python-utc/HBARUSDT: 200 {"received":1,"changed":0,"unchanged":1,…
+historical replay java/ARBUSDT: 200 {"received":1,"changed":0,"unchanged":1,…
+historical replay python-utc/ARBUSDT: 200 {"received":1,"changed":0,"unchanged":1,…
+historical rejected java: 400 {"code":"VALIDATION_ERROR","message":"candles[0].openTime must be aligned to a UTC 5-minute boundary"}
+historical rejected python-utc: 400 {"code":"VALIDATION_ERROR","message":"candles[0].openTime must be aligned to a UTC 5-minute boundary"}
+unclosed live open=2026-11-26T05:55:00+00:00 bucket_offset=129s
+unclosed live java: 400 {"code":"VALIDATION_ERROR","message":"candles[0] is not a closed 5m candle"}
+unclosed live python-utc: 400 {"code":"VALIDATION_ERROR","message":"candles[0] is not a closed 5m candle"}
+e2e ingest: 200 {"received":1,"changed":1,"unchanged":0,…
+e2e signal: [(1,)]
+e2e replay/bad-signature: 401
+e2e forced rollback: 400 {"code":"VALIDATION_ERROR","message":"Invalid crypto marketdata JSON"}
+e2e rollback: no candle/event/signal residue
+SUCCESS elapsed=29.8s
+cleanup done evidence=<仓库外评审目录> checked_ports=6 listening_after_cleanup=0
+NORMAL_EXIT=0
+通知归档（独立 LISTEN 连接）：java 与 python-utc 各 429 条。HBARUSDT 各 1 条，openTime=2025-06-04T00:10:00.123456789Z；ARBUSDT 各 1 条，openTime=2025-06-04T00:10:00.999999900Z；AAVEUSDT 0 条；TIAUSDT 0 条；LISTENER_ERROR 0 条。DOTUSDT、LINKUSDT 的 5m 原始事件两端逐字一致。
+
+创建沙箱角色前受控退出（PIR10_FAIL_BEFORE_ROLE=1，预期退出码 1）
+cluster port=43907 data=/tmp/pir11_work_hnv8greb/pgdata
+timezone 三行与正常运行相同
+unclosed live open=2026-11-26T05:55:00+00:00 bucket_offset=161s
+unclosed live java: 400 {"code":"VALIDATION_ERROR","message":"candles[0] is not a closed 5m candle"}
+unclosed live python-utc: 400 {"code":"VALIDATION_ERROR","message":"candles[0] is not a closed 5m candle"}
+FAILED RuntimeError: intentional failure before sandbox role creation
+cleanup done evidence=<仓库外评审目录> checked_ports=6 listening_after_cleanup=0
+FAIL_EXIT=1
+
+两次运行后：对比运行前后的 ss -ltn，无新增监听；/tmp 下无 pir11_work_* 与 pir10_* 目录；无套件残留进程；strategy_runner 只有宿主既有进程。
+
+F. 范围与脱敏
+相对本轮开始前的验收快照，public_api 与 tests 只有 crypto_ingest_service.py、test_public_api_ingest.py 变化，另新增 test_pir11_suite_cleanup.py；run_ingest_suite.py 重写。tradepulse-bootstrap/src、POM、apps/web、ui、docs/superpowers 无改动，暂存区为空。
+sha256：crypto_ingest_service.py 672898598bc8f5242e6a7a87d034a30fc067bc568cdee7390e988bcb5a9ad9e9；test_public_api_ingest.py 0cc71fa8a279fe4735a1ecdf097e52ce94db6615876b3e217fe70e28b4b1eab7；test_pir11_suite_cleanup.py 9eed46a83947013ea80407dadd64cf6b70de35759ad70368ffe6c70ed923dfad；run_ingest_suite.py f126d1c58dff05c676e680f25baf07a982cae1f1233f1dd107e1c441823f2f42。与实施报告一致。
+实施者证据目录按测试口令与密钥字面量检索，0 个文件命中。
+
+G. 复跑脚本清理分支的行为依据（一次性集群，以 postgres 用户执行）
+pg_ctl status（运行中）rc=0；stop rc=0；服务器已停止时再次 stop rc=1，输出 "PID file "<datadir>/postmaster.pid" does not exist  Is server running?"；此时 status rc=3。

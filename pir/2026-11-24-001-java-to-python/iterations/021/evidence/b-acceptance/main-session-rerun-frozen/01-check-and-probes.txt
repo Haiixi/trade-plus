@@ -1,0 +1,13 @@
+== build --check
+NO-DRIFT: evidence-index.json matches in-memory rebuild
+exit=0
+== check_evidence_index
+OK: 2 index file(s) validated (rescan=100 mappings)
+exit=0
+== check-index (019 four probes; each must exit 1)
+false-me-without-record 1 FAIL: 1 error(s)
+false-me-with-unrelated-candles-record 1 FAIL: 2 error(s)
+passing-replay-script-missing 1 FAIL: 3 error(s)
+only-candles-partial-record 1 FAIL: 3 error(s)
+probe exit codes: [1, 1, 1, 1]
+exit=0

@@ -1,0 +1,6 @@
+2026-11-25 11:21:24,657 INFO tradepulse_runtime.strategy_runner.registry registry refreshed: 1 ACTIVE strategies
+2026-11-25 11:21:24,658 INFO strategy_runner strategy_runner started runner_id=e2e-runner bars_window=300 exec_timeout=2.0
+2026-11-25 11:21:24,674 INFO strategy_runner LISTEN candle_updated, strategy_changed
+2026-11-25 11:21:25,263 INFO strategy_runner candle_updated BINANCE:SPOT:BTCUSDT 5m 2026-11-25T03:15:00Z
+2026-11-25 11:21:25,907 INFO strategy_runner shutting down…
+2026-11-25 11:21:25,908 INFO strategy_runner strategy_runner stopped

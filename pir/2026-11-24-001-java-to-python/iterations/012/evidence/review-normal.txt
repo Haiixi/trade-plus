@@ -1,0 +1,38 @@
+normal rc=0
+cluster port=58021 data=/tmp/pir11_work_rpvdzoid/pgdata
+timezone java-server-default: [('Asia/Shanghai',)]
+timezone python-utc: [('UTC',)]
+timezone python-asia: [('Asia/Shanghai',)]
+historical java/HBARUSDT: 200 {"received":1,"changed":1,"unchanged":0,"checkpoints":[{"symbol":"HBARUSDT","instrumentId":"BINANCE:SPOT:HBARUSDT","interval":"5m","latestOpenTime":"2025-06-04T
+historical storage java/HBARUSDT: [('2025-06-04 00:10:00.123457',)]
+historical replay java/HBARUSDT: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"HBARUSDT","instrumentId":"BINANCE:SPOT:HBARUSDT","inte
+historical python-utc/HBARUSDT: 200 {"received":1,"changed":1,"unchanged":0,"checkpoints":[{"symbol":"HBARUSDT","instrumentId":"BINANCE:SPOT:HBARUSDT","interval":"5m","latestOpenTime":"2025-06-04T
+historical storage python-utc/HBARUSDT: [('2025-06-04 00:10:00.123457',)]
+historical replay python-utc/HBARUSDT: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"HBARUSDT","instrumentId":"BINANCE:SPOT:HBARUSDT","inte
+historical java/ARBUSDT: 200 {"received":1,"changed":1,"unchanged":0,"checkpoints":[{"symbol":"ARBUSDT","instrumentId":"BINANCE:SPOT:ARBUSDT","interval":"5m","latestOpenTime":"2025-06-04T00
+historical storage java/ARBUSDT: [('2025-06-04 00:10:01.000000',)]
+historical replay java/ARBUSDT: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"ARBUSDT","instrumentId":"BINANCE:SPOT:ARBUSDT","interv
+historical python-utc/ARBUSDT: 200 {"received":1,"changed":1,"unchanged":0,"checkpoints":[{"symbol":"ARBUSDT","instrumentId":"BINANCE:SPOT:ARBUSDT","interval":"5m","latestOpenTime":"2025-06-04T00
+historical storage python-utc/ARBUSDT: [('2025-06-04 00:10:01.000000',)]
+historical replay python-utc/ARBUSDT: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"ARBUSDT","instrumentId":"BINANCE:SPOT:ARBUSDT","interv
+historical rejected java: 400 {"code":"VALIDATION_ERROR","message":"candles[0].openTime must be aligned to a UTC 5-minute boundary"}
+historical rejected python-utc: 400 {"code":"VALIDATION_ERROR","message":"candles[0].openTime must be aligned to a UTC 5-minute boundary"}
+unclosed live open=2026-11-26T10:30:00+00:00 bucket_offset=112s
+unclosed live java: 400 {"code":"VALIDATION_ERROR","message":"candles[0] is not a closed 5m candle"}
+unclosed live python-utc: 400 {"code":"VALIDATION_ERROR","message":"candles[0] is not a closed 5m candle"}
+unclosed live candle rejected on both ends without side effects
+compose secret fallback: old-only and new-only OK
+e2e ingest: 200 {"received":1,"changed":1,"unchanged":0,"checkpoints":[{"symbol":"BTCUSDT","instrumentId":"BINANCE:SPOT:BTCUSDT","interval":"5m","latestOpenTime":"2026-11-26T10
+e2e signal: [(1,)]
+e2e replay/bad-signature: 401
+e2e forced rollback: 400 {"code":"VALIDATION_ERROR","message":"Invalid crypto marketdata JSON"}
+e2e rollback: no candle/event/signal residue
+SUCCESS elapsed=29.6s
+notifications java: 429
+notifications python-utc: 429
+notifications python-asia: 415
+notifications e2e: 1
+cleanup done evidence=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/012/evidence/review12_raw_3i4p1y__/run-20261126T103124Z-6c5705 checked_ports=6 listening_after_cleanup=0
+Independent probes (log, port, accepting): [('java-api.log', 37087, False), ('migrate-java.log', 47439, False), ('python-api.log', 39753, False), ('python-api-tz.log', 44917, False), ('python-api-e2e.log', 55371, False), ('postgres.log', 58021, False)]
+Independent work_dir exists after exit: False
+Independent archived notifications (selected symbols): {'notifications-e2e': {}, 'notifications-java': {('HBARUSDT', '2025-06-04T00:10:00.123456789Z'): 1, ('ARBUSDT', '2025-06-04T00:10:00.999999900Z'): 1}, 'notifications-python-asia': {}, 'notifications-python-utc': {('HBARUSDT', '2025-06-04T00:10:00.123456789Z'): 1, ('ARBUSDT', '2025-06-04T00:10:00.999999900Z'): 1}}

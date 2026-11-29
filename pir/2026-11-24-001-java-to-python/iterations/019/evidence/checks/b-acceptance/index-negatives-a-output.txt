@@ -1,0 +1,16 @@
+OK  REJECTED exit=1  A sibling /result cited for detail route
+OK  REJECTED exit=1  C entry request verb wrong
+OK  REJECTED exit=1  D response fields tools
+OK  REJECTED exit=1  E response field removed
+OK  REJECTED exit=1  F dto swapped
+OK  REJECTED exit=1  G missing method
+OK  REJECTED exit=1  H helper-only method marked direct
+OK  REJECTED exit=1  I literal sibling builtins cited for {publicId} route
+OK  REJECTED exit=1  J indirect with unknown helper
+OK  REJECTED exit=1  K status upgraded, summary untouched
+OK  REJECTED exit=1  L status upgraded + summary
+OK  REJECTED exit=1  M pointer record path missing
+OK  REJECTED exit=1  N failed-only record (reviewer)
+OK  REJECTED exit=1  O dual claim (reviewer)
+OK  ACCEPTED exit=0  Z control: untouched copy
+unexpected outcomes: 0

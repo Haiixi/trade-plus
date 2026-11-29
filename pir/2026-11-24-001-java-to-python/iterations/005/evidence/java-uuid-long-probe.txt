@@ -1,0 +1,17 @@
+# Java UUID/Long/dedup binding probe
+strategyId=00000001-0001-0001-0001-000000000001 -> 200 {"publicId":"00000001-0001-0001-0001-000000000001","name":"Short UUID","assetClass":"CRYPTO","instrumentId":"X","interva
+strategyId=1-1-1-1-1 -> 200 {"publicId":"00000001-0001-0001-0001-000000000001","name":"Short UUID","assetClass":"CRYPTO","instrumentId":"X","interva
+strategyId=00000001000100010001000000000001 -> 404 {"code":"NOT_FOUND","message":"Strategy not found"}
+strategyId={00000001-0001-0001-0001-000000000001} -> 200 {"publicId":"00000001-0001-0001-0001-000000000001","name":"Short UUID","assetClass":"CRYPTO","instrumentId":"X","interva
+strategyId=00000001-0001-0001-0001-00000000001 -> 200 {"publicId":"00000001-0001-0001-0001-000000000001","name":"Short UUID","assetClass":"CRYPTO","instrumentId":"X","interva
+groupId=10 -> 200 {"items":[]}
+groupId=+10 -> 200 {"items":[]}
+groupId=1_0 -> 404 {"code":"NOT_FOUND","message":"Watchlist group not found"}
+groupId=%2010%20 -> 404 {"code":"NOT_FOUND","message":"Watchlist group not found"}
+groupId=010 -> 200 {"items":[]}
+duplicate enum -> 200 {"items":[],"page":0,"size":1,"total":0}
+# Java UUID brace/space probe (curl --globoff on encoded braces)
+strategyId=%7B00000001-0001-0001-0001-000000000001%7D -> 404
+strategyId=%2000000001-0001-0001-0001-000000000001%20 -> 404
+strategyId=00000001000100010001000000000001 -> 404
+strategyId=1-1-1-1-1 -> 200

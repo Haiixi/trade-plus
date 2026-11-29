@@ -1,0 +1,23 @@
+# contract-rescan.txt — 索引构建器运行的标准输出（记录生成时刻的最终状态）
+# 命令（均从仓库根执行）：
+#   runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/018/evidence/index/build_evidence_index.py --as-of 17
+#   runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/018/evidence/index/build_evidence_index.py
+#   runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/018/evidence/index/build_evidence_index.py --check
+
+说明：末态运行时解析 iterations/018/evidence/java-baseline/latest.json（exit_code==0、
+results 存在、映射 PASS 且双克隆），确定性输出只保留稳定指针 latest.json，不写入具体运行目录。
+本轮收尾期间并行子任务两次重跑基线（02:58 → 03:08 → 03:24 三个运行目录），末态文件逐字节不变，
+--check 始终 NO-DRIFT（cmp 实测）。
+
+== 运行 1：--as-of 17（起点快照，exit=0） ==
+mode=start-as-of-17 total=100 measured=2 partial=93 pending=5 registered=31/100 dual_verified=2
+wrote pir/2026-11-24-001-java-to-python/iterations/018/evidence/index/evidence-index.start.json
+wrote pir/2026-11-24-001-java-to-python/iterations/018/evidence/index/evidence-index.start.md
+
+== 运行 2：默认（末态，exit=0） ==
+mode=end-state total=100 measured=11 partial=86 pending=3 registered=31/100 dual_verified=2
+wrote pir/2026-11-24-001-java-to-python/iterations/018/evidence/index/evidence-index.json
+wrote pir/2026-11-24-001-java-to-python/iterations/018/evidence/index/evidence-index.md
+
+== 运行 3：--check（漂移检查，exit=0） ==
+NO-DRIFT: evidence-index.json matches in-memory rebuild

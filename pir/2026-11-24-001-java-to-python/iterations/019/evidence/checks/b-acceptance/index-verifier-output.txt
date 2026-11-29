@@ -1,0 +1,17 @@
+PART1 direct matched: 231 | mismatch: 6 | missing: [] | indirect: 3
+   MISMATCH ('DELETE /api/v1/exchange/connections/{publicId}', 'ExchangeConnectionApiTest#create_okxDemo_requiresPassphrase', [('POST', '/api/v1/exchange/connections', True), ('POST', '/api/v1/exchange/connections', True), ('DELETE', '/api/v1/exchange/connections/{v}', False)])
+   MISMATCH ('POST /api/v1/marketdata/import/csv', 'CsvImportApiTest#importCsv_badRow_rollsBackAndReturnsValidationErrorWithLine', [])
+   MISMATCH ('POST /api/v1/marketdata/import/csv', 'CsvImportApiTest#importCsv_noParts_returnsValidationError', [])
+   MISMATCH ('POST /api/v1/marketdata/import/csv', 'CsvImportApiTest#importCsv_userCategory_rejected', [])
+   MISMATCH ('POST /api/v1/marketdata/import/csv', 'CsvImportApiTest#importCsv_validFiles_upsertsAllCounts', [])
+   MISMATCH ('POST /internal/v1/marketdata/crypto/checkpoints', 'CryptoIngestApiTest#signedCheckpointRequestUsesGenericFeedContract', [('POST', '{v}', True)])
+PART2 response/DTO mismatches: 6
+    ('GET /api/v1/marketdata/categories/{categoryId}/instruments', 'dto PageResponse<InstrumentResponse> != wrapper PageResponse')
+    ('GET /api/v1/marketdata/categories/{categoryId}/instruments', 'dto PageResponse<InstrumentResponse> != return type PageResponse')
+    ('GET /api/v1/marketdata/categories/{categoryId}/instruments', 'dto file missing')
+    ('GET /api/v1/marketdata/instruments', 'dto PageResponse<InstrumentResponse> != wrapper PageResponse')
+    ('GET /api/v1/marketdata/instruments', 'dto PageResponse<InstrumentResponse> != return type PageResponse')
+    ('GET /api/v1/marketdata/instruments', 'dto file missing')
+PART3 measured rows: 11 | dual rows: ['POST /internal/v1/marketdata/crypto/candles', 'POST /internal/v1/marketdata/crypto/checkpoints']
+PART3 recomputation mismatches: 0 []
+status counts: {'measured': 11, 'partial': 79, 'pending': 10} | summary: {'measured': 11, 'partial': 79, 'pending': 10}

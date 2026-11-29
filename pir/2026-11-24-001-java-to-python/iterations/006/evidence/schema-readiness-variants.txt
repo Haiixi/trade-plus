@@ -1,0 +1,6 @@
+correct: True (expected True)
+versionless_failed: False (expected False)
+duplicate_success: True (expected True)
+version_28_1: False (expected False)
+missing_table: False (expected False)
+alt_schema: False (expected False)

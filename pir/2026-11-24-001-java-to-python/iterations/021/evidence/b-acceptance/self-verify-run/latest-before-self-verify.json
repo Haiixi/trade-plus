@@ -1,0 +1,16 @@
+{
+  "schema": "pir21-marketdata-candles-latest/1",
+  "run_dir": "runs/run-20261127T151923Z-f5a148",
+  "results": "runs/run-20261127T151923Z-f5a148/results.json",
+  "reference": "reference.json",
+  "reference_matches": true,
+  "reference_artifact_identity_matches": true,
+  "jar_bytes_match_reference": true,
+  "reference_results_sha256": "1a944ca0aa9980f38098025cf25b14ae8e6265fe90e2f53f415232449f65ebf0",
+  "backend_diff_count": 0,
+  "zero_write_ok": true,
+  "frozen_java_ok": true,
+  "client_chain_ok": true,
+  "exit_code": 0,
+  "finished": "2026-11-27T15:20:11.851986+00:00"
+}

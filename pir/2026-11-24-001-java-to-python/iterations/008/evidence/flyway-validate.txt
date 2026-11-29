@@ -1,0 +1,4 @@
+# round 8 Flyway validate
+2026-11-25T11:28:17.959+08:00  INFO 984807 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 28
+2026-11-25T11:28:17.963+08:00  INFO 984807 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+health: 200

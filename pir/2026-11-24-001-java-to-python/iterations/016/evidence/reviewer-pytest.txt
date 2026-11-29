@@ -1,0 +1,5 @@
+Working directory: runtime/python
+.venv/bin/python -B -m pytest -q -s tests/test_public_api_checkpoints.py tests/test_public_api_ingest.py tests/test_pir11_suite_cleanup.py tests/compat -p no:cacheprovider
+contract coverage: 31/100 implemented, 69 remaining (api_v1=67, internal_v1=2)
+59 passed, 1 warning in 6.54s
+exit 0

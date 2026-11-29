@@ -1,0 +1,5 @@
+# compose config (round 7)
+db-config-check command: ['python', '-m', 'tradepulse_runtime.public_api.db_guard']
+db-migrate depends: {'db-config-check': {'condition': 'service_completed_successfully', 'required': True}, 'postgres': {'condition': 'service_healthy', 'required': True}}
+api target: jdbc:postgresql://postgres:5432/tradepulse
+worker target: postgresql://tradepulse:tradepulse@postgres:5432/tradepulse

@@ -1,8 +1,8 @@
 [Unit]
 Description=TradePulse Spring Boot application
-After=network-online.target postgresql.service
 Wants=network-online.target
 Conflicts=tradepulse-public-api.service
+After=network-online.target postgresql.service
 
 [Service]
 Type=simple

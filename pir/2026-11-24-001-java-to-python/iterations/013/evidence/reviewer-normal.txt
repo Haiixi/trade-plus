@@ -1,0 +1,32 @@
+entry=normal exit=0
+timezone java-server-default: [('Asia/Shanghai',)]
+timezone python-utc: [('UTC',)]
+timezone python-asia: [('Asia/Shanghai',)]
+historical storage java/HBARUSDT: [('2025-06-04 00:10:00.123457',)]
+historical replay java/HBARUSDT: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"HBARUSDT","instrumentId":"BINANCE:SPOT:HBARUSDT","inte
+historical storage python-utc/HBARUSDT: [('2025-06-04 00:10:00.123457',)]
+historical replay python-utc/HBARUSDT: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"HBARUSDT","instrumentId":"BINANCE:SPOT:HBARUSDT","inte
+historical storage java/ARBUSDT: [('2025-06-04 00:10:01.000000',)]
+historical replay java/ARBUSDT: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"ARBUSDT","instrumentId":"BINANCE:SPOT:ARBUSDT","interv
+historical storage python-utc/ARBUSDT: [('2025-06-04 00:10:01.000000',)]
+historical replay python-utc/ARBUSDT: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"ARBUSDT","instrumentId":"BINANCE:SPOT:ARBUSDT","interv
+historical rejected java: 400 {"code":"VALIDATION_ERROR","message":"candles[0].openTime must be aligned to a UTC 5-minute boundary"}
+historical rejected python-utc: 400 {"code":"VALIDATION_ERROR","message":"candles[0].openTime must be aligned to a UTC 5-minute boundary"}
+unclosed live open=2026-11-26T11:25:00+00:00 bucket_offset=184s
+unclosed live java: 400 {"code":"VALIDATION_ERROR","message":"candles[0] is not a closed 5m candle"}
+unclosed live python-utc: 400 {"code":"VALIDATION_ERROR","message":"candles[0] is not a closed 5m candle"}
+unclosed live candle rejected on both ends without side effects
+e2e ingest: 200 {"received":1,"changed":1,"unchanged":0,"checkpoints":[{"symbol":"BTCUSDT","instrumentId":"BINANCE:SPOT:BTCUSDT","interval":"5m","latestOpenTime":"2026-11-26T11
+e2e signal: [(1,)]
+e2e replay/bad-signature: 401
+e2e forced rollback: 400 {"code":"VALIDATION_ERROR","message":"Invalid crypto marketdata JSON"}
+e2e rollback: no candle/event/signal residue
+SUCCESS elapsed=30.7s
+notifications java: 429
+notifications python-utc: 429
+notifications python-asia: 415
+notifications e2e: 1
+cleanup done evidence=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/013/evidence/review13_raw_dvb7u8w8/run-20261126T112735Z-1a53d4 checked_ports=6 listening_after_cleanup=0
+independent probes (service, port, accepts)=[('java-api.log', 39193, False), ('migrate-java.log', 34065, False), ('python-api.log', 37873, False), ('python-api-tz.log', 47493, False), ('python-api-e2e.log', 46625, False), ('postgres.log', 36705, False)]
+work_dir=/tmp/pir11_work_xb2c43t0 exists=False
+selected raw notifications={'java': [('BINANCE:SPOT:HBARUSDT', '2025-06-04T00:10:00.123456789Z'), ('BINANCE:SPOT:ARBUSDT', '2025-06-04T00:10:00.999999900Z')], 'python-utc': [('BINANCE:SPOT:HBARUSDT', '2025-06-04T00:10:00.123456789Z'), ('BINANCE:SPOT:ARBUSDT', '2025-06-04T00:10:00.999999900Z')]}

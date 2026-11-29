@@ -1,0 +1,15 @@
+[--as-of 19 vs frozen 020 start] rows=100 per-row diffs=0 summary_equal=True
+    frozen: measured=11 partial=79 pending=10 dual=2 reg=31
+    fresh : measured=11 partial=79 pending=10 dual=2 reg=31
+[--as-of 20 vs frozen 020 end] rows=100 per-row diffs=0 summary_equal=True
+    frozen: measured=14 partial=77 pending=9 dual=4 reg=31
+    fresh : measured=14 partial=77 pending=9 dual=4 reg=31
+[end as-of 21 vs frozen 020 end] rows=100 per-row diffs=0 summary_equal=True
+    frozen: measured=14 partial=77 pending=9 dual=4 reg=31
+    fresh : measured=14 partial=77 pending=9 dual=4 reg=31
+rows with changed basis/missing/notes vs 020 end: ['POST /internal/v1/marketdata/crypto/candles']
+new top-level fields vs 020: schema pir20->pir21, as_of 20->21, mode end-state unchanged;
+register view: mapping_support_status cells gain scenarios (supported only) + attributions (anchors/requests/per-end marker lines with java/python/joint side tags);
+pointer_gate detail gains missing_backend_kinds (list).
+rework: attribution rule = single-element (order/duplicate invariant; derivation feeds for EVERY candidate/fragment incl. the statement's own scope; wide anchors voided for every mapping);
+fix B: dual claims require both-side/joint marker coverage. Row-level counts unchanged vs frozen 020; scenario-level degradations listed in the index README.

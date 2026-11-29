@@ -1,0 +1,9 @@
+{
+  "schema": "pir21-marketdata-candles-final-notifications/1",
+  "run_id": "run-20261127T145455Z-2ed986",
+  "backends": {
+    "clone-java": [],
+    "clone-python": []
+  },
+  "empty": true
+}

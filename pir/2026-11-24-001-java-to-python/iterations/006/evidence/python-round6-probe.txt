@@ -1,0 +1,15 @@
+# Python round-6 probes
+json {"name":"pyplain","sortOrder":1} -> 201 {"groupId":"16","name":"pyplain","sortOrder":1,"createdAt":"2026-11-24T13:55:46.956130Z","updatedAt":"2026-11-24T13:55:46.956130Z"}
+json {"name":"pystr","sortOrder":"8"} -> 201 {"groupId":"17","name":"pystr","sortOrder":8,"createdAt":"2026-11-24T13:55:47.005567Z","updatedAt":"2026-11-24T13:55:47.005567Z"}
+json {"name":"pyfloat","sortOrder":5.75} -> 201 {"groupId":"18","name":"pyfloat","sortOrder":5,"createdAt":"2026-11-24T13:55:47.055807Z","updatedAt":"2026-11-24T13:55:47.055807Z"}
+json {"name":true} -> 409 {"code":"CONFLICT","message":"Watchlist group name already exists"}
+json {"name":5.75} -> 409 {"code":"CONFLICT","message":"Watchlist group name already exists"}
+text/plain -> 415 {"timestamp":"2026-11-24T13:55:47.177+00:00","status":415,"error":"Unsupported Media Type","path":"/api/v1/watchlists/groups"}
+invalid indicator uuid -> 400 {"timestamp":"2026-11-24T13:55:47.208+00:00","status":400,"error":"Bad Request","path":"/api/v1/custom-indicators/not-a-uuid"}
+fullwidth group 10 -> 200 {"items":[]}
+uuid overflow -> 200 {"publicId":"00000000-0000-0000-0000-000000000001","name":"O
+dup category -> {"items":[],"page":0,"size":50,"total":0}
+dup q -> {"items":[],"page":0,"size":50,"total":0}
+# Python bool/number name coercion (probe groups cleaned)
+json {"name":true} -> 201 {"groupId":"19","name":"true","sortOrder":0,"createdAt":"2026-11-24T13:56:00.850152Z","updatedAt":"2026-11-24T13:56:00.850152Z"}
+json {"name":5.75} -> 201 {"groupId":"20","name":"5.75","sortOrder":0,"createdAt":"2026-11-24T13:56:00.900268Z","updatedAt":"2026-11-24T13:56:00.900268Z"}

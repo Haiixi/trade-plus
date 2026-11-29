@@ -1,9 +1,11 @@
 [Unit]
 Description=TradePulse Python public API (8080)
-After=network-online.target postgresql.service
 Wants=network-online.target
 # systemd stops the other entry point when either unit starts (shared port 8080).
+# Conflicts only orders a stop against the competing unit's start; the explicit
+# After= makes the stop complete before this unit binds the port.
 Conflicts=tradepulse-bootstrap.service
+After=network-online.target postgresql.service tradepulse-bootstrap.service
 
 [Service]
 Type=simple

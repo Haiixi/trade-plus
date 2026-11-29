@@ -1,0 +1,6 @@
+database targets are consistent
+default exit 0
+legacy-only exit 2
+jdbc-only exit 2
+database targets are consistent
+consistent-different-roles exit 0

@@ -1,0 +1,35 @@
+.contract coverage: 31/100 implemented, 69 remaining (api_v1=67, internal_v1=2)
+......................F.
+=================================== FAILURES ===================================
+______________ test_java_process_check_ignores_non_java_mentions _______________
+
+common = <module 'baseline_common' from '/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/019/evidence/java-baseline/baseline_common.py'>
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-74/test_java_process_check_ignore0')
+replay = <module 'run_java_baseline' from '/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/019/evidence/java-baseline/run_java_baseline.py'>
+
+    def test_java_process_check_ignores_non_java_mentions(common, tmp_path, replay):
+        """The leftover check only counts comm==java processes whose command line
+        references the jar; a shell decoy that merely mentions the path in its
+        argv must never be counted (the old pgrep -f misfired exactly here)."""
+        artifact = json.loads((BASELINE / "java-artifact.json").read_text())
+        jar = Path(artifact["jar_path"])
+        if not jar.is_file():
+            pytest.skip("cached baseline jar not present on this machine")
+        decoy = subprocess.Popen(["sh", "-c", "sleep 5", str(jar.resolve())])
+        try:
+>           assert common.java_processes_running_with(jar) == []
+E           AssertionError: assert ['1855159'] == []
+E             
+E             Left contains one more item: '1855159'
+E             Use -v to get more diff
+
+tests/test_pir19_java_baseline_functions.py:345: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /root/workspace/projects/trade-pulse/runtime/python/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_pir19_java_baseline_functions.py::test_java_process_check_ignores_non_java_mentions
+1 failed, 24 passed, 1 warning in 1.26s

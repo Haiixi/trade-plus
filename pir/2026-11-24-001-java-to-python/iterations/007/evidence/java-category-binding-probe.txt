@@ -1,0 +1,12 @@
+# Java category binding probes
+category {"scope":"SYSTEM","assetClass":"CRYPTO","name":"empty-sort","slug":"empty-sort","sortOrder":""} -> 201 {"categoryId":"SYS:CRYPTO:empty-sort","scope":"SYSTEM","assetClass":"CRYPTO","name":"empty-sort","slug":"empty-sort","description":"","sortOrder":0,"instrumentCount":0}
+category {"scope":"SYSTEM","assetClass":"CRYPTO","name":"space-sort","slug":"space-sort","sortOrder":"  "} -> 201 {"categoryId":"SYS:CRYPTO:space-sort","scope":"SYSTEM","assetClass":"CRYPTO","name":"space-sort","slug":"space-sort","description":"","sortOrder":0,"instrumentCount":0}
+category {"scope":" USER ","assetClass":" CRYPTO ","name":"space-scope","slug":"space-scope"} -> 201 {"categoryId":"USR:1:space-scope","scope":"USER","assetClass":"CRYPTO","name":"space-scope","slug":"space-scope","description":"","sortOrder":0,"instrumentCount":0}
+category {"scope":null,"assetClass":"CRYPTO","name":"null-scope","slug":"null-scope"} -> 400 {"code":"VALIDATION_ERROR","message":"scope must not be null"}
+category {"scope":"SYSTEM","assetClass":"CRYPTO","name":"big-sort","slug":"big-sort","sortOrder":1e999} -> 400 {"timestamp":"2026-11-24T15:11:18.425Z","status":400,"error":"Bad Request","path":"/api/v1/marketdata/categories"}
+ct=application/vnd.api+json -> 201 {"categoryId":"SYS:CRYPTO:ct-application_vnd.api+json","scope":"SYSTEM","assetClass":"CRYPTO","name":"ct","slug":"ct-app
+ct=text/foo+json -> 415 {"timestamp":"2026-11-24T15:11:18.486Z","status":415,"error":"Unsupported Media Type","path":"/api/v1/marketdata/categor
+list {"instrumentIds":[123]} -> 404 {"code":"NOT_FOUND","message":"Instrument not found"}
+list {"instrumentIds":[""]} -> 400 {"code":"VALIDATION_ERROR","message":"instrumentIds[0] must not be blank"}
+list {"instrumentIds":[null]} -> 400 {"code":"VALIDATION_ERROR","message":"instrumentIds[0] must not be blank"}
+list {"instrumentIds":[]} -> 400 {"code":"VALIDATION_ERROR","message":"instrumentIds must not be empty"}

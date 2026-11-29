@@ -24,13 +24,17 @@ WHERE NOT EXISTS (
   SELECT 1 FROM pg_roles WHERE rolname = 'runtime_sandbox'
 )\gexec
 
--- GRANT CONNECT must hardcode database name (PG rejects CURRENT_DATABASE() as identifier)
-GRANT CONNECT ON DATABASE tradepulse TO runtime_sandbox;
+-- CONNECT must name the database actually being configured; a hardcoded name
+-- fails on custom deployments (exit 3) before the remaining grants run.
+SELECT format('GRANT CONNECT ON DATABASE %I TO runtime_sandbox', current_database()) \gexec
 GRANT USAGE ON SCHEMA public TO runtime_sandbox;
-GRANT SELECT ON TABLE candles, instruments, strategies, strategy_versions, strategy_subscriptions TO runtime_sandbox;
+GRANT SELECT ON TABLE candles, instruments, strategies, strategy_versions, strategy_subscriptions, custom_indicators TO runtime_sandbox;
 -- UPDATE strategies: runner may only touch error_count, status=ERROR, last_error, updated_at
 -- (enforced in application code; P2 uses table-level GRANT, not column grants)
 -- No GRANT on users, watchlist, or other tables — sandbox isolation by omission
 GRANT UPDATE ON TABLE strategies TO runtime_sandbox;
+-- ON CONFLICT needs the conflict-key columns only; payload must stay unreadable.
+REVOKE SELECT ON TABLE signals FROM runtime_sandbox;
+GRANT SELECT (strategy_id, instrument_id, interval, bar_time) ON TABLE signals TO runtime_sandbox;
 GRANT INSERT ON TABLE signals TO runtime_sandbox;
 GRANT USAGE, SELECT ON SEQUENCE signals_id_seq TO runtime_sandbox;

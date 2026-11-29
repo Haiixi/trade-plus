@@ -1,0 +1,9 @@
+== as-of 19 (real repo, registered 32) vs frozen 020 start (registered 31): per-row diffs=1  summary diffs=2
+   row: GET /api/v1/marketdata/candles.python_registered: 021=True 020=False
+    summary.python_registered: 021=32 020=31
+    summary.python_backlog: 021=68 020=69
+== as-of 20 (real repo, registered 32) vs frozen 020 end (registered 31): per-row diffs=1  summary diffs=2
+   row: GET /api/v1/marketdata/candles.python_registered: 021=True 020=False
+    summary.python_registered: 021=32 020=31
+    summary.python_backlog: 021=68 020=69
+delivered start mode: start-as-of-20

@@ -1,0 +1,43 @@
+{
+  "review_date": "2026-11-27",
+  "pir_version": "2.2.0",
+  "prior_state": {
+    "phase": "READY_FOR_IMPLEMENTATION",
+    "status": "PLANNED",
+    "blocker": null,
+    "next_action": "B 按 iterations/018/repair-prompt.md 交付旧版 Binance Futures 检查点 GET，核验签名、空库、写后读取、跨 venue 历史时间与只读性，并复验既有通用接口。",
+    "iteration": 18,
+    "dispatch": "iterations/018/repair-prompt.md",
+    "dispatch_sha256": "c7655516a00d1cbc958525bfced860a264896d5343ef7b30e73d2fc77402c263",
+    "implementation_report": null,
+    "review_report": null
+  },
+  "implementation_report_exists": false,
+  "unchanged_original_dispatch_files": {
+    "runtime/python/tradepulse_runtime/public_api/router_ingest.py": "9d15678d678bf4957040096e2e1048ce2a9b367a41872e1fd0dba5ba8f60fec8",
+    "runtime/python/tradepulse_runtime/public_api/main.py": "157eba9dc1d75211988f5e7cf8b547d5a45937fa54531dabe01454d28b49645b",
+    "runtime/python/tradepulse_runtime/public_api/store.py": "26cedd3c89f48115adf0f191564996504362a5d811d8f87c52966ca1cfa53cf7",
+    "runtime/python/tradepulse_runtime/public_api/config.py": "65b0bd05bfe071e904d2851eb93e31f8fd2ba94c481a746256be48a9b42eac9e",
+    "runtime/python/tradepulse_runtime/public_api/crypto_ingest_service.py": "8d512cad47cd307049694fe2ce8d7589ab2facb764d0cbd285e424f8242bc1fd",
+    "runtime/python/tests/test_public_api_checkpoints.py": "b21e3800038e7382769cad1d7e62fb89ade5383a78a67d9e35d8c78de76e55f3",
+    "runtime/python/tests/test_public_api_ingest.py": "541932c557d62ac9eb2ef04e5333e4d5de768eb289898b571c89ded3be39c4df",
+    "runtime/python/tests/compat/backlog.json": "35bdcab09c216e57d9c1fc883de75988404cf73a9b58b799f8d9469e4aee9db9",
+    "runtime/python/tests/compat/test_contract_coverage.py": "f5f966a764be98e2bba0780ba6e685bd10a09690f76cf67bb9cbad07e0d3860a"
+  },
+  "git_head": "5b55a52d94e4196ab6a0e2b4eeef5d395458dbba",
+  "java_source_inventory": {
+    "controllers": 19,
+    "unique_mappings": 100,
+    "public": 96,
+    "internal": 4,
+    "matches_saved_inventory": true,
+    "file_sha256": "09c6c5db3f633b06f1363ef9813e0b3877c867dda8fe5fd2a9dfca8d952f89e4"
+  },
+  "python_openapi": {
+    "registered": 31,
+    "legacy_get_present": false
+  },
+  "java_replay_coverage": null,
+  "contract_test_command": "(cd runtime/python && .venv/bin/python -B -m pytest -q -s tests/compat -p no:cacheprovider)",
+  "contract_tests_passed": 2
+}

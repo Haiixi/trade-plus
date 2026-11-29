@@ -1,0 +1,1766 @@
+{
+  "schema": "pir20-java-baseline-samples/1",
+  "run_id": "run-20261127T091040Z-1517b6",
+  "mappings": {
+    "GET /api/v1/auth/me": [
+      {
+        "id": "a07",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/auth/me",
+          "headers": {
+            "Authorization": "Bearer <access:a04>"
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "publicId": "<userA>",
+            "email": "pir19-a@baseline.test",
+            "role": "USER",
+            "status": "ACTIVE"
+          }
+        }
+      },
+      {
+        "id": "a08",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/auth/me",
+          "headers": {}
+        },
+        "response": {
+          "status": 401,
+          "contentType": "application/json",
+          "body": {
+            "code": "UNAUTHORIZED",
+            "message": "Authentication required"
+          }
+        }
+      },
+      {
+        "id": "a09",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/auth/me",
+          "headers": {
+            "Authorization": "Bearer <access:forged>"
+          }
+        },
+        "response": {
+          "status": 401,
+          "contentType": "application/json",
+          "body": {
+            "code": "UNAUTHORIZED",
+            "message": "Invalid access token"
+          }
+        }
+      },
+      {
+        "id": "a16",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/auth/me",
+          "headers": {
+            "Authorization": "Bearer <access:a04>"
+          }
+        },
+        "response": {
+          "status": 401,
+          "contentType": "application/json",
+          "body": {
+            "code": "TOKEN_VERSION_MISMATCH",
+            "message": "Token version mismatch"
+          }
+        }
+      },
+      {
+        "id": "a18",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/auth/me",
+          "headers": {
+            "Authorization": "Bearer <access:seedB>"
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "publicId": "<userB>",
+            "email": "pir19-b@baseline.test",
+            "role": "USER",
+            "status": "ACTIVE"
+          }
+        }
+      }
+    ],
+    "GET /internal/v1/marketdata/binance-futures/checkpoints": [
+      {
+        "id": "h01",
+        "request": {
+          "method": "SQL",
+          "path": "candles history seed",
+          "body": {
+            "rows": 7,
+            "detail": [
+              "BINANCE:SWAP:BTC-USDT BINANCE 5m aligned-3600",
+              "BINANCE:SWAP:BTC-USDT BINANCE 5m aligned-3300",
+              "BINANCE:SWAP:ETH-USDT BINANCE 5m aligned-3600",
+              "BINANCE:SWAP:ETH-USDT BINANCE 5m aligned-3300",
+              "BINANCE:SWAP:BTC-USDT OKX 5m aligned-300 (newest 5m across venues)",
+              "BINANCE:SWAP:BTC-USDT BINANCE 15m aligned-(aligned%900) (newer 15m, not a 5m row)",
+              "BINANCE:SWAP:SOLUSDT BINANCE 5m aligned-300 (other instrument)"
+            ]
+          }
+        },
+        "response": {
+          "status": "applied",
+          "contentType": null,
+          "body": null
+        }
+      },
+      {
+        "id": "h02",
+        "request": {
+          "method": "GET",
+          "path": "/internal/v1/marketdata/binance-futures/checkpoints",
+          "headers": {
+            "X-TradePulse-Signature": "<ingest-signature>",
+            "signed-body": "<empty>"
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "items": [
+              {
+                "symbol": "ETHUSDT",
+                "instrumentId": "BINANCE:SWAP:ETH-USDT",
+                "interval": "5m",
+                "latestOpenTime": "<open:hist-eth>"
+              },
+              {
+                "symbol": "BTCUSDT",
+                "instrumentId": "BINANCE:SWAP:BTC-USDT",
+                "interval": "5m",
+                "latestOpenTime": "<open:hist-okx>"
+              }
+            ],
+            "count": 2,
+            "symbols": [
+              "ETHUSDT",
+              "BTCUSDT"
+            ],
+            "duplicate_symbols": [],
+            "items_by_symbol": {
+              "ETHUSDT": {
+                "symbol": "ETHUSDT",
+                "instrumentId": "BINANCE:SWAP:ETH-USDT",
+                "interval": "5m",
+                "latestOpenTime": "<open:hist-eth>"
+              },
+              "BTCUSDT": {
+                "symbol": "BTCUSDT",
+                "instrumentId": "BINANCE:SWAP:BTC-USDT",
+                "interval": "5m",
+                "latestOpenTime": "<open:hist-okx>"
+              }
+            },
+            "field_order": [
+              "symbol",
+              "instrumentId",
+              "interval",
+              "latestOpenTime"
+            ],
+            "order": [
+              "ETHUSDT",
+              "BTCUSDT"
+            ]
+          }
+        }
+      },
+      {
+        "id": "m31",
+        "request": {
+          "method": "GET",
+          "path": "/internal/v1/marketdata/binance-futures/checkpoints",
+          "headers": {
+            "X-TradePulse-Signature": "<wrong-signature>",
+            "X-TradePulse-Timestamp": "<current-ts>",
+            "signed-body": "<empty>"
+          }
+        },
+        "response": {
+          "status": 401,
+          "contentType": "application/json",
+          "body": {
+            "code": "UNAUTHORIZED",
+            "message": "Invalid ingest credentials"
+          }
+        }
+      }
+    ],
+    "POST /api/v1/auth/change-password": [
+      {
+        "id": "a20",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/change-password",
+          "headers": {
+            "Authorization": "Bearer <access:a19>",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "oldPassword": "<passwordBad>",
+            "newPassword": "<passwordA2>"
+          }
+        },
+        "response": {
+          "status": 401,
+          "contentType": "application/json",
+          "body": {
+            "code": "UNAUTHORIZED",
+            "message": "Invalid credentials"
+          }
+        }
+      },
+      {
+        "id": "a21",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/change-password",
+          "headers": {
+            "Authorization": "Bearer <access:a19>",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "oldPassword": "<passwordA>",
+            "newPassword": "<passwordA2>"
+          }
+        },
+        "response": {
+          "status": 204,
+          "contentType": null,
+          "body": null
+        }
+      },
+      {
+        "id": "a28",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/change-password",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "oldPassword": "<passwordA2>",
+            "newPassword": "<passwordBad>"
+          }
+        },
+        "response": {
+          "status": 401,
+          "contentType": "application/json",
+          "body": {
+            "code": "UNAUTHORIZED",
+            "message": "Authentication required"
+          }
+        }
+      },
+      {
+        "id": "a32",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/change-password",
+          "headers": {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer <access:a23>"
+          },
+          "body": {
+            "oldPassword": "<masked>",
+            "newPassword": "<masked>"
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "newPassword size must be between 6 and 2147483647"
+          }
+        }
+      }
+    ],
+    "POST /api/v1/auth/login": [
+      {
+        "id": "a04",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/login",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "email": "pir19-a@baseline.test",
+            "password": "<passwordA>"
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "accessToken": "<access:a04>",
+            "refreshToken": "<refresh:a04>",
+            "tokenType": "Bearer",
+            "expiresIn": 900,
+            "user": {
+              "publicId": "<userA>",
+              "email": "pir19-a@baseline.test",
+              "role": "USER",
+              "status": "ACTIVE"
+            }
+          }
+        }
+      },
+      {
+        "id": "a05",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/login",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "email": "pir19-a@baseline.test",
+            "password": "<passwordBad>"
+          }
+        },
+        "response": {
+          "status": 401,
+          "contentType": "application/json",
+          "body": {
+            "code": "UNAUTHORIZED",
+            "message": "Invalid credentials"
+          }
+        }
+      },
+      {
+        "id": "a19",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/login",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "email": "pir19-a@baseline.test",
+            "password": "<passwordA>"
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "accessToken": "<access:a19>",
+            "refreshToken": "<refresh:a19>",
+            "tokenType": "Bearer",
+            "expiresIn": 900,
+            "user": {
+              "publicId": "<userA>",
+              "email": "pir19-a@baseline.test",
+              "role": "USER",
+              "status": "ACTIVE"
+            }
+          }
+        }
+      },
+      {
+        "id": "a23",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/login",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "email": "pir19-a@baseline.test",
+            "password": "<passwordA2>"
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "accessToken": "<access:a23>",
+            "refreshToken": "<refresh:a23>",
+            "tokenType": "Bearer",
+            "expiresIn": 900,
+            "user": {
+              "publicId": "<userA>",
+              "email": "pir19-a@baseline.test",
+              "role": "USER",
+              "status": "ACTIVE"
+            }
+          }
+        }
+      },
+      {
+        "id": "a24",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/login",
+          "headers": {
+            "Content-Type": "text/plain"
+          },
+          "body": {
+            "email": "pir19-a@baseline.test",
+            "password": "<passwordA2>"
+          }
+        },
+        "response": {
+          "status": 415,
+          "contentType": "application/json",
+          "body": {
+            "timestamp": "<ts>",
+            "status": 415,
+            "error": "Unsupported Media Type",
+            "path": "/api/v1/auth/login"
+          }
+        }
+      },
+      {
+        "id": "a29",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/login",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "email": "",
+            "password": "<masked>"
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "email must not be blank"
+          }
+        }
+      },
+      {
+        "id": "a30",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/login",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "email": "pir19-a@baseline.test",
+            "password": ""
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "password must not be blank"
+          }
+        }
+      },
+      {
+        "id": "a36",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/login",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "raw": "{not json"
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "timestamp": "<ts>",
+            "status": 400,
+            "error": "Bad Request",
+            "path": "/api/v1/auth/login"
+          }
+        }
+      },
+      {
+        "id": "a38",
+        "request": {
+          "method": "DECODE",
+          "path": "access token from a23 (not verified)",
+          "body": {
+            "token": "<access:a23>"
+          }
+        },
+        "response": {
+          "status": "decoded",
+          "contentType": null,
+          "body": {
+            "header": {
+              "alg": "HS256"
+            },
+            "claims": {
+              "sub": "<userA>",
+              "email": "pir19-a@baseline.test",
+              "role": "USER",
+              "ver": 2,
+              "iat": "<iat-in-bounds>",
+              "exp": "<exp-in-bounds>"
+            }
+          }
+        }
+      }
+    ],
+    "POST /api/v1/auth/logout": [
+      {
+        "id": "a13",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/logout",
+          "headers": {
+            "Authorization": "Bearer <access:a01>",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "refreshToken": "<refresh:a10>"
+          }
+        },
+        "response": {
+          "status": 204,
+          "contentType": null,
+          "body": null
+        }
+      },
+      {
+        "id": "a26",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/logout",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "refreshToken": "<refresh:a23>"
+          }
+        },
+        "response": {
+          "status": 401,
+          "contentType": "application/json",
+          "body": {
+            "code": "UNAUTHORIZED",
+            "message": "Authentication required"
+          }
+        }
+      }
+    ],
+    "POST /api/v1/auth/logout-all": [
+      {
+        "id": "a15",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/logout-all",
+          "headers": {
+            "Authorization": "Bearer <access:a10>"
+          }
+        },
+        "response": {
+          "status": 204,
+          "contentType": null,
+          "body": null
+        }
+      },
+      {
+        "id": "a27",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/logout-all",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": null
+        },
+        "response": {
+          "status": 401,
+          "contentType": "application/json",
+          "body": {
+            "code": "UNAUTHORIZED",
+            "message": "Authentication required"
+          }
+        }
+      }
+    ],
+    "POST /api/v1/auth/refresh": [
+      {
+        "id": "a10",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/refresh",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "refreshToken": "<refresh:a04>"
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "accessToken": "<access:a04>",
+            "refreshToken": "<refresh:a10>",
+            "tokenType": "Bearer",
+            "expiresIn": 900,
+            "user": {
+              "publicId": "<userA>",
+              "email": "pir19-a@baseline.test",
+              "role": "USER",
+              "status": "ACTIVE"
+            }
+          }
+        }
+      },
+      {
+        "id": "a11",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/refresh",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "refreshToken": "<refresh:a04>"
+          }
+        },
+        "response": {
+          "status": 401,
+          "contentType": "application/json",
+          "body": {
+            "code": "REFRESH_REVOKED",
+            "message": "Refresh token revoked"
+          }
+        }
+      },
+      {
+        "id": "a25",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/refresh",
+          "headers": {
+            "Content-Type": "text/plain"
+          },
+          "body": {
+            "refreshToken": "<redacted>"
+          }
+        },
+        "response": {
+          "status": 415,
+          "contentType": "application/json",
+          "body": {
+            "timestamp": "<ts>",
+            "status": 415,
+            "error": "Unsupported Media Type",
+            "path": "/api/v1/auth/refresh"
+          }
+        }
+      },
+      {
+        "id": "a31",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/refresh",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "refreshToken": ""
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "refreshToken must not be blank"
+          }
+        }
+      },
+      {
+        "id": "a37",
+        "request": {
+          "method": "SQL",
+          "path": "refresh_sessions token_hash/TTL",
+          "body": {
+            "checks": [
+              "token_hash == sha256(refresh:a23)",
+              "expires_at - created_at == 30d"
+            ]
+          }
+        },
+        "response": {
+          "status": "verified",
+          "contentType": null,
+          "body": {
+            "hash_matches": true,
+            "ttl_30_days": true
+          }
+        }
+      }
+    ],
+    "POST /api/v1/auth/register": [
+      {
+        "id": "a01",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/register",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "email": "  PIR19-C@Baseline.Test  ",
+            "password": "<passwordC>"
+          }
+        },
+        "response": {
+          "status": 201,
+          "contentType": "application/json",
+          "body": {
+            "accessToken": "<access:a01>",
+            "refreshToken": "<refresh:a01>",
+            "tokenType": "Bearer",
+            "expiresIn": 900,
+            "user": {
+              "publicId": "<userC>",
+              "email": "pir19-c@baseline.test",
+              "role": "USER",
+              "status": "ACTIVE"
+            }
+          }
+        }
+      },
+      {
+        "id": "a02",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/register",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "email": "PIR19-A@BASELINE.TEST",
+            "password": "<passwordC>"
+          }
+        },
+        "response": {
+          "status": 409,
+          "contentType": "application/json",
+          "body": {
+            "code": "EMAIL_TAKEN",
+            "message": "Email already registered"
+          }
+        }
+      },
+      {
+        "id": "a03",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/register",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "email": "pir19-c@baseline.test",
+            "password": "<short>"
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "password size must be between 6 and 2147483647"
+          }
+        }
+      },
+      {
+        "id": "a33",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/register",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "email": "pir19-c-at-baseline.test",
+            "password": "<passwordC>"
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "Invalid email"
+          }
+        }
+      },
+      {
+        "id": "a34",
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/auth/register",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "email": "",
+            "password": "<short>"
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "email must not be blank"
+          }
+        }
+      }
+    ],
+    "POST /internal/v1/marketdata/binance-futures/candles": [
+      {
+        "id": "m12",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/binance-futures/candles",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "candles": [
+              {
+                "symbol": "BTCUSDT",
+                "interval": "5m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "received": 1,
+            "changed": 1,
+            "unchanged": 0,
+            "checkpoints": [
+              {
+                "symbol": "ETHUSDT",
+                "instrumentId": "BINANCE:SWAP:ETH-USDT",
+                "interval": "5m",
+                "latestOpenTime": null
+              },
+              {
+                "symbol": "BTCUSDT",
+                "instrumentId": "BINANCE:SWAP:BTC-USDT",
+                "interval": "5m",
+                "latestOpenTime": "<open:main>"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "m12",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/binance-futures/candles",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "candles": [
+              {
+                "symbol": "BTCUSDT",
+                "interval": "5m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "received": 1,
+            "changed": 1,
+            "unchanged": 0,
+            "checkpoints": [
+              {
+                "symbol": "BTCUSDT",
+                "instrumentId": "BINANCE:SWAP:BTC-USDT",
+                "interval": "5m",
+                "latestOpenTime": "<open:main>"
+              },
+              {
+                "symbol": "ETHUSDT",
+                "instrumentId": "BINANCE:SWAP:ETH-USDT",
+                "interval": "5m",
+                "latestOpenTime": null
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "m13",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/binance-futures/candles",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "candles": [
+              {
+                "symbol": "BTCUSDT",
+                "interval": "5m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "received": 1,
+            "changed": 0,
+            "unchanged": 1,
+            "checkpoints": [
+              {
+                "symbol": "ETHUSDT",
+                "instrumentId": "BINANCE:SWAP:ETH-USDT",
+                "interval": "5m",
+                "latestOpenTime": null
+              },
+              {
+                "symbol": "BTCUSDT",
+                "instrumentId": "BINANCE:SWAP:BTC-USDT",
+                "interval": "5m",
+                "latestOpenTime": "<open:main>"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "m13",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/binance-futures/candles",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "candles": [
+              {
+                "symbol": "BTCUSDT",
+                "interval": "5m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "received": 1,
+            "changed": 0,
+            "unchanged": 1,
+            "checkpoints": [
+              {
+                "symbol": "BTCUSDT",
+                "instrumentId": "BINANCE:SWAP:BTC-USDT",
+                "interval": "5m",
+                "latestOpenTime": "<open:main>"
+              },
+              {
+                "symbol": "ETHUSDT",
+                "instrumentId": "BINANCE:SWAP:ETH-USDT",
+                "interval": "5m",
+                "latestOpenTime": null
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "m15",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/binance-futures/candles",
+          "headers": {
+            "Content-Type": "application/json",
+            "X-TradePulse-Signature": "<wrong-signature>"
+          },
+          "body": {
+            "candles": [
+              {
+                "symbol": "BTCUSDT",
+                "interval": "5m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 401,
+          "contentType": "application/json",
+          "body": {
+            "code": "UNAUTHORIZED",
+            "message": "Invalid ingest credentials"
+          }
+        }
+      },
+      {
+        "id": "m19",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/binance-futures/candles",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "candles": [
+              {
+                "symbol": "XRPUSDT",
+                "interval": "5m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "candles[0].symbol is not allowed"
+          }
+        }
+      },
+      {
+        "id": "m20",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/binance-futures/candles",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "candles": [
+              {
+                "symbol": "BTCUSDT",
+                "interval": "15m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "candles[0].interval must be 5m"
+          }
+        }
+      },
+      {
+        "id": "m21",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/binance-futures/candles",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "candles": [
+              {
+                "symbol": "BTCUSDT",
+                "interval": "5m",
+                "openTime": "<open:unaligned>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "candles[0].openTime must be aligned to a UTC 5-minute boundary"
+          }
+        }
+      },
+      {
+        "id": "m22",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/binance-futures/candles",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "candles": [
+              {
+                "symbol": "BTCUSDT",
+                "interval": "5m",
+                "openTime": "<open:future>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "candles[0] is not a closed 5m candle"
+          }
+        }
+      },
+      {
+        "id": "m23",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/binance-futures/candles",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "candles": [
+              {
+                "symbol": "BTCUSDT",
+                "interval": "5m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              },
+              {
+                "symbol": "BTCUSDT",
+                "interval": "5m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "102",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "candles contains duplicate symbol/openTime: BTCUSDT|<open:main>"
+          }
+        }
+      },
+      {
+        "id": "m24",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/binance-futures/candles",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "raw": "{not json"
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "Invalid candle batch JSON"
+          }
+        }
+      },
+      {
+        "id": "m25",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/binance-futures/candles",
+          "headers": {
+            "Content-Type": "text/plain"
+          },
+          "body": {
+            "candles": [
+              {
+                "symbol": "BTCUSDT",
+                "interval": "5m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 415,
+          "contentType": "application/json",
+          "body": {
+            "timestamp": "<ts>",
+            "status": 415,
+            "error": "Unsupported Media Type",
+            "path": "/internal/v1/marketdata/binance-futures/candles"
+          }
+        }
+      }
+    ],
+    "POST /internal/v1/marketdata/crypto/candles": [
+      {
+        "id": "m02",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/crypto/candles",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "venue": "BINANCE",
+            "productType": "SPOT",
+            "candles": [
+              {
+                "symbol": "BTCUSDT",
+                "interval": "5m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "received": 1,
+            "changed": 1,
+            "unchanged": 0,
+            "checkpoints": [
+              {
+                "symbol": "BTCUSDT",
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "interval": "5m",
+                "latestOpenTime": "<open:main>",
+                "missingBarsIn72h": 863,
+                "lagSeconds": "<lag>"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "m03",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/crypto/candles",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "venue": "BINANCE",
+            "productType": "SPOT",
+            "candles": [
+              {
+                "symbol": "BTCUSDT",
+                "interval": "5m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "received": 1,
+            "changed": 0,
+            "unchanged": 1,
+            "checkpoints": [
+              {
+                "symbol": "BTCUSDT",
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "interval": "5m",
+                "latestOpenTime": "<open:main>",
+                "missingBarsIn72h": 863,
+                "lagSeconds": "<lag>"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "m04",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/crypto/candles",
+          "headers": {
+            "Content-Type": "application/json",
+            "X-TradePulse-Signature": "<wrong-signature>"
+          },
+          "body": {
+            "venue": "BINANCE",
+            "productType": "SPOT",
+            "candles": [
+              {
+                "symbol": "BTCUSDT",
+                "interval": "5m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 401,
+          "contentType": "application/json",
+          "body": {
+            "code": "UNAUTHORIZED",
+            "message": "Invalid ingest credentials"
+          }
+        }
+      },
+      {
+        "id": "m07",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/crypto/candles",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "venue": "BINANCE",
+            "productType": "SPOT",
+            "candles": [
+              {
+                "symbol": "BTCUSDT",
+                "interval": "5m",
+                "openTime": "<open:future>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "candles[0] is not a closed 5m candle"
+          }
+        }
+      },
+      {
+        "id": "m08",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/crypto/candles",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "venue": "BINANCE",
+            "productType": "SPOT",
+            "candles": [
+              {
+                "symbol": "SOLUSDT",
+                "interval": "5m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "1",
+                "transport": "REST"
+              },
+              {
+                "symbol": "BTCUSDT",
+                "interval": "15m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "candles[1].interval must be 5m"
+          }
+        }
+      },
+      {
+        "id": "m29",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/crypto/candles",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "venue": "NOPE",
+            "productType": "SPOT",
+            "candles": [
+              {
+                "symbol": "BTCUSDT",
+                "interval": "5m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "venue must be BINANCE or OKX"
+          }
+        }
+      },
+      {
+        "id": "m30",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/crypto/candles",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "venue": "BINANCE",
+            "productType": "SPOT",
+            "candles": [
+              {
+                "symbol": "TPTEST",
+                "interval": "5m",
+                "openTime": "<open:main>",
+                "open": "100",
+                "high": "105",
+                "low": "95",
+                "close": "101",
+                "volume": "12.5",
+                "transport": "REST"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "unsupported BINANCE quote currency: TPTEST"
+          }
+        }
+      }
+    ],
+    "POST /internal/v1/marketdata/crypto/checkpoints": [
+      {
+        "id": "m01",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/crypto/checkpoints",
+          "headers": {
+            "Content-Type": "application/json",
+            "X-TradePulse-Signature": "<ingest-signature>"
+          },
+          "body": {
+            "venue": "BINANCE",
+            "productType": "SPOT",
+            "symbols": [
+              "BTCUSDT",
+              "ETHUSDT"
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "items": [
+              {
+                "symbol": "BTCUSDT",
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "interval": "5m",
+                "latestOpenTime": null,
+                "missingBarsIn72h": 864,
+                "lagSeconds": -1
+              },
+              {
+                "symbol": "ETHUSDT",
+                "instrumentId": "BINANCE:SPOT:ETHUSDT",
+                "interval": "5m",
+                "latestOpenTime": null,
+                "missingBarsIn72h": 864,
+                "lagSeconds": -1
+              }
+            ],
+            "count": 2,
+            "symbols": [
+              "BTCUSDT",
+              "ETHUSDT"
+            ],
+            "duplicate_symbols": [],
+            "items_by_symbol": {
+              "BTCUSDT": {
+                "symbol": "BTCUSDT",
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "interval": "5m",
+                "latestOpenTime": null,
+                "missingBarsIn72h": 864,
+                "lagSeconds": -1
+              },
+              "ETHUSDT": {
+                "symbol": "ETHUSDT",
+                "instrumentId": "BINANCE:SPOT:ETHUSDT",
+                "interval": "5m",
+                "latestOpenTime": null,
+                "missingBarsIn72h": 864,
+                "lagSeconds": -1
+              }
+            },
+            "field_order": [
+              "symbol",
+              "instrumentId",
+              "interval",
+              "latestOpenTime",
+              "missingBarsIn72h",
+              "lagSeconds"
+            ],
+            "order": [
+              "BTCUSDT",
+              "ETHUSDT"
+            ]
+          }
+        }
+      },
+      {
+        "id": "m06",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/crypto/checkpoints",
+          "headers": {
+            "Content-Type": "application/json",
+            "X-TradePulse-Nonce": "<nonce:m06>"
+          },
+          "body": {
+            "venue": "BINANCE",
+            "productType": "SPOT",
+            "symbols": [
+              "BTCUSDT",
+              "ETHUSDT"
+            ]
+          }
+        },
+        "response": {
+          "status": 401,
+          "contentType": "application/json",
+          "body": {
+            "code": "UNAUTHORIZED",
+            "message": "Invalid ingest credentials"
+          }
+        }
+      },
+      {
+        "id": "m26",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/crypto/checkpoints",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "venue": "NOPE",
+            "productType": "SPOT",
+            "symbols": [
+              "BTCUSDT"
+            ]
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "venue must be BINANCE or OKX"
+          }
+        }
+      },
+      {
+        "id": "m27",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/crypto/checkpoints",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "venue": "BINANCE",
+            "productType": "SPOT",
+            "symbols": []
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "symbols must contain between 1 and 100 items"
+          }
+        }
+      },
+      {
+        "id": "m28",
+        "request": {
+          "method": "POST",
+          "path": "/internal/v1/marketdata/crypto/checkpoints",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "venue": "BINANCE",
+            "productType": "SPOT",
+            "symbols": [
+              "bad!"
+            ]
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "invalid BINANCE symbol: BAD!"
+          }
+        }
+      }
+    ]
+  }
+}

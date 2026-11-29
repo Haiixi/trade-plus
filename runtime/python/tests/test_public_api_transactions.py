@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 
 import httpx
@@ -82,12 +83,18 @@ def test_startup_schema_check_passes_after_migrations():
 
 
 def test_slow_login_does_not_block_health_on_the_same_event_loop():
-    class SlowStore(MemoryAuthStore):
+    class BlockingStore(MemoryAuthStore):
+        def __init__(self):
+            super().__init__()
+            self.entered = threading.Event()
+            self.released = threading.Event()
+
         def find_user_by_email(self, email):
-            time.sleep(1.5)
+            self.entered.set()
+            assert self.released.wait(10), "test did not release the login"
             return super().find_user_by_email(email)
 
-    store = SlowStore()
+    store = BlockingStore()
     app = create_app(_settings(), MemoryStoreFactory(store))
 
     async def scenario():
@@ -99,10 +106,15 @@ def test_slow_login_does_not_block_health_on_the_same_event_loop():
                     json={"email": "nobody@tradepulse.test", "password": "secret1"},
                 )
             )
-            await asyncio.sleep(0.2)
+            # Deterministic interleaving: health is issued only after the login
+            # handler is provably parked inside the authentication lookup.
+            assert await asyncio.to_thread(store.entered.wait, 5)
+            assert not login_task.done()
             started = time.perf_counter()
             health = await client.get("/actuator/health")
             elapsed = time.perf_counter() - started
+            assert not login_task.done(), "health must return while login is still pending"
+            store.released.set()
             login = await login_task
             return login, health, elapsed
 

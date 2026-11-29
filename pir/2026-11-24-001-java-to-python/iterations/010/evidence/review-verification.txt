@@ -1,0 +1,36 @@
+第 10 轮独立评审，2026-11-26。源码 HEAD 5b55a52，含批次既有未提交改动。
+运行环境为 JDK 25、PG16、项目 Python 3.12。两次运行使用不同私有挂载命名空间内的全新 /tmp。
+入口为 iterations/009/evidence/run_ingest_suite.py 的 main()。沿用其 PG 初始化、Java/Flyway 迁移及克隆、双端签名请求、独立 LISTEN 和关闭流程。外层设置 PIR_EVIDENCE_ROOT 指向临时目录。
+正常运行中，在套件确认配置兼容后、创建沙箱角色前，加测下列样本。每个样本使用独立品种，两端分别向 POST /internal/v1/marketdata/crypto/candles 发送相同内容。每次请求重新签名。
+openTime 取派工的三个 UTC 历史时刻和当前 UTC 五分钟桶开始时刻，实时样本避开最后 15 秒。SQL 按品种和 5m 查询，两组 LISTEN 均先于请求建立。首次请求与重发后分别核对相同品种的事件。回收后检查本次 PG、Java 迁移、四个对照/测试 API 使用的 6 个端口及临时目录。
+以下仅保留时间、状态、查询和通知的必要字段。sql 使用 UTC。拒绝响应无 checkpoints 字段。
+
+正常运行
+REVIEW timezone java-server-default: [('Asia/Shanghai',)]
+REVIEW timezone python-utc: [('UTC',)]
+REVIEW timezone python-asia: [('Asia/Shanghai',)]
+REVIEW {"side":"java","input":"2025-06-04T00:10:00.123456789Z","http":200,"code":null,"sql":["2025-06-04 00:10:00.123457"],"checkpoint":"2025-06-04T00:10:00.123457Z","first_events":["2025-06-04T00:10:00.123456789Z"],"replay_changed":0,"final_events":["2025-06-04T00:10:00.123456789Z"]}
+REVIEW {"side":"python-utc","input":"2025-06-04T00:10:00.123456789Z","http":200,"code":null,"sql":["2025-06-04 00:10:00.123457"],"checkpoint":"2025-06-04T00:10:00.123457Z","first_events":["2025-06-04T00:10:00.123456789Z"],"replay_changed":0,"final_events":["2025-06-04T00:10:00.123456789Z"]}
+REVIEW {"side":"java","input":"2025-06-04T00:10:00.999999900Z","http":200,"code":null,"sql":["2025-06-04 00:10:01.000000"],"checkpoint":"2025-06-04T00:10:01Z","first_events":["2025-06-04T00:10:00.999999900Z"],"replay_changed":0,"final_events":["2025-06-04T00:10:00.999999900Z"]}
+REVIEW {"side":"python-utc","input":"2025-06-04T00:10:00.999999900Z","http":200,"code":null,"sql":["2025-06-04 00:10:01.000000"],"checkpoint":"2025-06-04T00:10:01Z","first_events":["2025-06-04T00:10:00.999999900Z"],"replay_changed":0,"final_events":["2025-06-04T00:10:00.999999900Z"]}
+REVIEW {"side":"java","input":"2025-06-04T00:09:59.999999900Z","http":400,"code":"VALIDATION_ERROR","sql":[],"checkpoint":null,"first_events":[],"replay_changed":null,"final_events":[]}
+REVIEW {"side":"python-utc","input":"2025-06-04T00:09:59.999999900Z","http":400,"code":"VALIDATION_ERROR","sql":[],"checkpoint":null,"first_events":[],"replay_changed":null,"final_events":[]}
+REVIEW {"side":"java","input":"2026-11-26T05:15:00Z","http":400,"code":"VALIDATION_ERROR","sql":[],"checkpoint":null,"first_events":[],"replay_changed":null,"final_events":[]}
+REVIEW {"side":"python-utc","input":"2026-11-26T05:15:00Z","http":200,"code":null,"sql":["2026-11-26 05:15:00.000000"],"checkpoint":"2026-11-26T05:15:00Z","first_events":["2026-11-26T05:15:00Z"],"replay_changed":0,"final_events":["2026-11-26T05:15:00Z"]}
+SUCCESS elapsed=33.8s
+REVIEW checked_ports=6 listening_after_cleanup=0 leftover_pir10_dirs=[]
+REVIEW suite_exit=0
+
+创建沙箱角色前受控退出（PIR10_FAIL_BEFORE_ROLE=1，预期退出码 1）
+REVIEW timezone java-server-default: [('Asia/Shanghai',)]
+REVIEW timezone python-utc: [('UTC',)]
+REVIEW timezone python-asia: [('Asia/Shanghai',)]
+FAILED RuntimeError: intentional failure before sandbox role creation
+REVIEW checked_ports=6 listening_after_cleanup=0 leftover_pir10_dirs=[]
+REVIEW suite_exit=1
+
+固定时钟交叉验证
+冻结 2025-06-04 00:10:01Z，提交开盘 00:10:00Z，Python 实际校验接受，Java 实际校验拒绝。
+冻结 00:14:55Z，提交开盘 00:10:00Z，双方均接受。相同 now 提交开盘 00:10:00.000000001Z，Python 接受，Java 拒绝。
+Python 使用当前 _validate，Java 使用当前编译产物 CryptoIngestService.validate。同一批次应使用相同 now。
+定向测试：从 runtime/python 运行 .venv/bin/python -m pytest -q -s -p no:cacheprovider tests/test_public_api_ingest.py tests/compat，退出 0，9 passed，1 warning；30/100 implemented（67 public、3 internal remaining）。

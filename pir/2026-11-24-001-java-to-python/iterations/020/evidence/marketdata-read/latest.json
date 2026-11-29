@@ -1,0 +1,14 @@
+{
+  "schema": "pir20-marketdata-read-latest/1",
+  "run_dir": "runs/run-20261127T113750Z-21faad",
+  "results": "runs/run-20261127T113750Z-21faad/results.json",
+  "reference": "reference.json",
+  "reference_matches": true,
+  "reference_artifact_identity_matches": true,
+  "jar_bytes_match_reference": true,
+  "reference_results_sha256": "dee081625cdb215e5ede7b1c92c898f8fcb2045bdaa8232c82e46143e3cc2d9d",
+  "backend_diff_count": 0,
+  "zero_write_ok": true,
+  "exit_code": 0,
+  "finished": "2026-11-27T11:38:30.365992+00:00"
+}

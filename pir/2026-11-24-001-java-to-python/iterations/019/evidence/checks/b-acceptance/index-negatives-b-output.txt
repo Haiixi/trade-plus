@@ -1,0 +1,25 @@
+verb-mismatch candidate: ('AgentApiTest', 'chat_listsStrategyBooks', 'GET', '/api/v1/strategy-books') | list-only category method: categories_withoutToken_returns401
+OK  REJECTED exit=1  B method that never sends GET on /api/v1/strategy-books cited for that mapping (verb mismatch)
+         - [evidence-index.json] GET /api/v1/strategy-books: java_tests AgentApiTest#chat_listsStrategyBooks marked direct but its method body issues no GET /api/v1/strategy-books
+OK  REJECTED exit=1  P shorter list route cited for PATCH /{categoryId}
+         - [evidence-index.json] PATCH /api/v1/marketdata/categories/{categoryId}: java_tests CategoryApiTest#categories_withoutToken_returns401 marked direct but its method body 
+OK  REJECTED exit=1  Q method that exists only in another class
+         - [evidence-index.json] GET /api/v1/agent/tools: method listTools_returnsItems not found in AgentFullToolsApiTest
+OK  REJECTED exit=1  R downgraded 018 baseline used to claim measured
+         - [evidence-index.json] GET /api/v1/watchlists/groups: stored status 'measured' != derived 'partial' (measured support: none)
+         - [evidence-index.json] GET /api/v1/watchlists/groups: measured without any PASS replay justification
+OK  REJECTED exit=1  S replay entry whose result markers cannot be satisfied
+         - [evidence-index.json] ev-019-java-baseline: result_read must be {mode: java-baseline}
+         - [evidence-index.json] ev-019-java-baseline: stored record_status 'PASS' != recomputed 'FAIL' (iterations/019/evidence/java-baseline/latest.json: missing required marker
+OK  REJECTED exit=1  U response fields reordered
+         - [evidence-index.json] GET /api/v1/auth/me: response {'dto': 'UserResponse', 'fields': ['status', 'role', 'email', 'publicId'], 'shape': 'record'} != recomputed from Jav
+         - [evidence-index.json] GET /api/v1/auth/me: response.fields ['status', 'role', 'email', 'publicId'] != record components ['publicId', 'email', 'role', 'status']
+OK  REJECTED exit=1  V entry request names a sibling mapping
+         - [evidence-index.json] POST /api/v1/agent/sessions/{publicId}/messages: java_tests AgentChatSessionsApiTest#sessions_crud_and_chat_persists: request 'DELETE /api/v1/agen
+         - [evidence-index.json] POST /api/v1/agent/sessions/{publicId}/messages: java_tests AgentChatSessionsApiTest#sessions_crud_and_chat_persists marked direct but its method 
+OK  ACCEPTED exit=0  W control: valid replay evidence set
+OK  REJECTED exit=1  X failed record inside replay-dual entry
+         - [evidence-index.json] ev-015-checkpoints-suite: result pattern 'iterations/015/evidence/run-20261126T142047Z-dd9383/checkpoints-parity.txt' matches none of the record f
+         - [evidence-index.json] ev-015-checkpoints-suite: stored record_status 'PASS' != recomputed 'UNKNOWN' (result pattern 'iterations/015/evidence/run-20261126T142047Z-dd9383
+OK  REJECTED exit=1  Y entry request carries an extra query string
+         - [evidence-index.json] GET /api/v1/agent/tools: duplicate java_tests entry AgentApiTest#listTools_returnsItems

@@ -1,0 +1,24 @@
+第 6 轮评审 · PG16 与部署独立复验（2026-11-24）
+
+下列为评审观测摘要。实例、数据库、凭证与 TLS 证书均为临时测试资源。
+
+1. 对四组环境执行 docker compose --env-file /dev/null --profile migrate --profile workers --profile python-api config --format json，再将渲染出的 public-api.environment 传给 Settings.from_env。仅记录主机、端口及库名。
+   默认                  API accepted   Flyway postgres:5432/tradepulse
+   仅旧 API DSN          API refused    Flyway postgres:5432/tradepulse
+   仅新 JDBC 地址        API refused    Flyway example.invalid:5544/review
+   新 JDBC 与 worker 相符 API accepted   Flyway example.invalid:5544/review
+   Flyway 是独立作业，按运维文档可先于 API 运行。本组仅解析配置。
+
+2. 在同一临时实例，分别将 public、review_api 两个 schema 用 Flyway 12.4.0 迁至 V28 并 validate。API 的 JDBC 指定 currentSchema=review_api，worker 的 DSN 使用默认 schema。Compose 渲染后的 Settings 接受，API schema_ready=True，API 查询 signals 行数为 0，worker 在 public 有 2 条信号。
+   对另一对临时实例使用同名库、相同端口和不同本地监听地址。在 worker 连接中给出 libpq 的实际地址。Settings 接受，实际连接的 inet_server_addr 与 PostgreSQL system_identifier 均不同。
+
+3. 仅创建自定义库，在其中以 psql -v ON_ERROR_STOP=1 运行 tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql。固定目标 tradepulse 不存在，报 database "tradepulse" does not exist，psql 退出 3；此时角色已创建，后续授权未执行。
+   在脚本预期的库名下运行实际 runner，指标读取恢复，能写信号，读取 users 返回 42501。当前脚本也允许读取 signals.payload。将新增的 signals SELECT 收窄为 strategy_id、instrument_id、interval、bar_time 后，实际角色重复处理同一根 bar，只持久化 1 条信号。读取 payload 返回 42501。
+
+4. PG16 临时 CA、仅含 localhost 的证书。pgJDBC 和 Python 对 localhost 的裸 ssl 连接均加密成功。同一证书对不匹配的 IP 均拒绝，显式大写 sslmode=REQUIRE 两端均加密成功。
+   完整 V28 加无版本的失败 Flyway 记录时，schema_ready=False。
+
+5. 普通测试库所有者，空库经 JAR/Flyway 执行 28 项迁移，最高 V28。取消 PG_DSN，仅给公共 API 专项提供本次测试库。
+   pytest -p no:cacheprovider -q -ra --tb=line                  380 passed, 2 skipped, 1 failed (56.80s), exit 1
+   pytest -p no:cacheprovider -q tests/test_public_api_pg.py     16 passed, 1 warning (2.73s), exit 0
+   失败断言来自 test_live_okx.py:49，期望 UNSUPPORTED_INSTRUMENT，实际 LIVE_SPOT_ONLY。两项跳过均为 worker 冒烟。上述 16 项用库所有者运行，角色授权正反例与实际受限 runner 由第 3 项单独验证。

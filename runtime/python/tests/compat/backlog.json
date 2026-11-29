@@ -13,14 +13,6 @@
   ],
   [
     "DELETE",
-    "/api/v1/marketdata/categories/{categoryId}"
-  ],
-  [
-    "DELETE",
-    "/api/v1/marketdata/categories/{categoryId}/instruments/{instrumentId}"
-  ],
-  [
-    "DELETE",
     "/api/v1/paper/accounts/{publicId}"
   ],
   [
@@ -30,14 +22,6 @@
   [
     "DELETE",
     "/api/v1/strategy-subscriptions/{publicId}"
-  ],
-  [
-    "DELETE",
-    "/api/v1/watchlists/groups/{groupId}"
-  ],
-  [
-    "DELETE",
-    "/api/v1/watchlists/groups/{groupId}/items/{instrumentId}"
   ],
   [
     "GET",
@@ -61,14 +45,6 @@
   ],
   [
     "GET",
-    "/api/v1/backtests"
-  ],
-  [
-    "GET",
-    "/api/v1/backtests/{publicId}"
-  ],
-  [
-    "GET",
     "/api/v1/backtests/{publicId}/equity"
   ],
   [
@@ -77,19 +53,11 @@
   ],
   [
     "GET",
-    "/api/v1/custom-indicators"
-  ],
-  [
-    "GET",
     "/api/v1/custom-indicators/builtins"
   ],
   [
     "GET",
     "/api/v1/custom-indicators/builtins/{key}/template"
-  ],
-  [
-    "GET",
-    "/api/v1/custom-indicators/{publicId}"
   ],
   [
     "GET",
@@ -102,18 +70,6 @@
   [
     "GET",
     "/api/v1/exchange/connections/{publicId}"
-  ],
-  [
-    "GET",
-    "/api/v1/marketdata/candles"
-  ],
-  [
-    "GET",
-    "/api/v1/marketdata/categories"
-  ],
-  [
-    "GET",
-    "/api/v1/marketdata/categories/{categoryId}/instruments"
   ],
   [
     "GET",
@@ -149,14 +105,6 @@
   ],
   [
     "GET",
-    "/api/v1/strategies"
-  ],
-  [
-    "GET",
-    "/api/v1/strategies/{publicId}"
-  ],
-  [
-    "GET",
     "/api/v1/strategies/{publicId}/signals"
   ],
   [
@@ -177,19 +125,7 @@
   ],
   [
     "GET",
-    "/api/v1/watchlists/groups"
-  ],
-  [
-    "GET",
-    "/api/v1/watchlists/groups/{groupId}/items"
-  ],
-  [
-    "GET",
     "/internal/v1/marketdata/binance-futures/checkpoints"
-  ],
-  [
-    "PATCH",
-    "/api/v1/marketdata/categories/{categoryId}"
   ],
   [
     "PATCH",
@@ -202,10 +138,6 @@
   [
     "PATCH",
     "/api/v1/strategy-subscriptions/{publicId}"
-  ],
-  [
-    "PATCH",
-    "/api/v1/watchlists/groups/{groupId}"
   ],
   [
     "POST",
@@ -254,14 +186,6 @@
   [
     "POST",
     "/api/v1/exchange/connections/{publicId}/verify"
-  ],
-  [
-    "POST",
-    "/api/v1/marketdata/categories"
-  ],
-  [
-    "POST",
-    "/api/v1/marketdata/categories/{categoryId}/instruments"
   ],
   [
     "POST",
@@ -321,23 +245,7 @@
   ],
   [
     "POST",
-    "/api/v1/watchlists/groups"
-  ],
-  [
-    "POST",
-    "/api/v1/watchlists/groups/{groupId}/items"
-  ],
-  [
-    "POST",
     "/internal/v1/marketdata/binance-futures/candles"
-  ],
-  [
-    "POST",
-    "/internal/v1/marketdata/crypto/candles"
-  ],
-  [
-    "POST",
-    "/internal/v1/marketdata/crypto/checkpoints"
   ],
   [
     "PUT",

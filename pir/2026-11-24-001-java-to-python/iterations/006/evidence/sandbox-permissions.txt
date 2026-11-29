@@ -1,0 +1,4 @@
+# sandbox role permission evidence
+revoked-select: ERROR:  permission denied for table custom_indicators
+granted-select: 0
+users-select: ERROR:  permission denied for table users

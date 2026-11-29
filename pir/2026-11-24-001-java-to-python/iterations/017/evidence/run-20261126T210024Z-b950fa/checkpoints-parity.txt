@@ -1,0 +1,345 @@
+--- java identifiers ---
+[PASS] java identifier BINANCE/SPOT status | 200
+[PASS] java identifier BINANCE:SPOT:BTCUSDT | {"symbol": "BTCUSDT", "instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+[PASS] java identifier BINANCE/SWAP status | 200
+[PASS] java identifier BINANCE:SWAP:BTC-USDT | {"symbol": "BTCUSDT", "instrumentId": "BINANCE:SWAP:BTC-USDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+[PASS] java identifier OKX/SPOT status | 200
+[PASS] java identifier OKX:SPOT:BTC-USDT | {"symbol": "BTC-USDT", "instrumentId": "OKX:SPOT:BTC-USDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+[PASS] java identifier OKX/SWAP status | 200
+[PASS] java identifier OKX:SWAP:BTC-USDT-SWAP | {"symbol": "BTC-USDT-SWAP", "instrumentId": "OKX:SWAP:BTC-USDT-SWAP", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+--- python identifiers ---
+[PASS] python identifier BINANCE/SPOT status | 200
+[PASS] python identifier BINANCE:SPOT:BTCUSDT | {"symbol": "BTCUSDT", "instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+[PASS] python identifier BINANCE/SWAP status | 200
+[PASS] python identifier BINANCE:SWAP:BTC-USDT | {"symbol": "BTCUSDT", "instrumentId": "BINANCE:SWAP:BTC-USDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+[PASS] python identifier OKX/SPOT status | 200
+[PASS] python identifier OKX:SPOT:BTC-USDT | {"symbol": "BTC-USDT", "instrumentId": "OKX:SPOT:BTC-USDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+[PASS] python identifier OKX/SWAP status | 200
+[PASS] python identifier OKX:SWAP:BTC-USDT-SWAP | {"symbol": "BTC-USDT-SWAP", "instrumentId": "OKX:SWAP:BTC-USDT-SWAP", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+--- java client flow ---
+[PASS] java empty checkpoints status | got 200
+[PASS] java empty response envelope | {"items": [{"symbol": "BTCUSDT", "instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}, {
+[PASS] java empty items count | got 2
+[PASS] java empty items order
+[PASS] java item field order BTCUSDT | ['symbol', 'instrumentId', 'interval', 'latestOpenTime', 'missingBarsIn72h', 'lagSeconds']
+[PASS] java instrumentId BTCUSDT | BINANCE:SPOT:BTCUSDT
+[PASS] java interval BTCUSDT
+[PASS] java latest null BTCUSDT
+[PASS] java missing 864 BTCUSDT | 864
+[PASS] java lag -1 BTCUSDT | -1
+[PASS] java item field order SOLUSDT | ['symbol', 'instrumentId', 'interval', 'latestOpenTime', 'missingBarsIn72h', 'lagSeconds']
+[PASS] java instrumentId SOLUSDT | BINANCE:SPOT:SOLUSDT
+[PASS] java interval SOLUSDT
+[PASS] java latest null SOLUSDT
+[PASS] java missing 864 SOLUSDT | 864
+[PASS] java lag -1 SOLUSDT | -1
+[PASS] java client converted times | {'BTCUSDT': None, 'SOLUSDT': None}
+[PASS] java client last_quality | {'BTCUSDT': {'missingBarsIn72h': 864, 'lagSeconds': -1}, 'SOLUSDT': {'missingBarsIn72h': 864, 'lagSeconds': -1}}
+[PASS] java empty-state db counts | (0, 0)
+[PASS] java client ingest result | {'received': 1, 'changed': 1, 'unchanged': 0, 'checkpoints': [{'symbol': 'BTCUSDT', 'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '5m', 'latestOpenTime': 
+[PASS] java after checkpoints status | 200
+[PASS] java after items count | 2
+[PASS] java after latestOpenTime | 2026-11-26T20:50:00Z
+[PASS] java after missing 863 | 863
+[PASS] java after lag within request-time bounds | lag=349 bounds=349..350
+[PASS] java untouched symbol still empty | {"symbol": "SOLUSDT", "instrumentId": "BINANCE:SPOT:SOLUSDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+[PASS] java client converted after-time | 2026-11-26 20:50:00+00:00
+[PASS] java client after last_quality | {'missingBarsIn72h': 863, 'lagSeconds': 349}
+[PASS] java queries stayed read-only (instrument, candle counts) | (1, 1)
+java R R1-single-valid-value: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java R R2-valid-repeated-venue-before: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java R R3-invalid-then-valid-venue: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java R R4-invalid-then-valid-symbols: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java R R5-valid-then-invalid-venue: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java R R6-valid-repeated-venue-after: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java X X1-product-array-first: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java X X2-product-object-second: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java X X3-symbols-object-element-first: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java X X4-symbols-nested-array-second: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java X X5-symbols-object-element-second: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java X X6-unbindable-before-invalid-enum: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java X X7-invalid-enum-unbindable-valid: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java X X8-unbindable-between-valids: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java X X9-three-bindable-venues: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java X X10-invalid-symbol-then-valid: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java X X11-valid-symbol-then-invalid: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BAD!']
+java X X12-final-duplicate-symbols: [400, 'VALIDATION_ERROR', 'symbols contains duplicate: BTCUSDT']
+java X X13-null-venue-then-valid: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java X X14-null-symbols-then-valid: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java X X15-valid-venue-then-null: [400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX']
+java X X16-venue-empty-array-first: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java X X17-unknown-nested-venue-object: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java X X18-unknown-duplicate-keys: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java X X19-product-empty-array-last: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java X X20-symbols-exponent-then-valid: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java X X21-exponent-lower-then-upper: [400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 1E2']
+java X X22-venue-ascii-space-variants: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java X X23-venue-string-then-object: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java X X24-symbols-object-last: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java X X25-every-field-repeated-legal: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java K K1-title-case-fields: [400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX']
+java K K2-upper-case-fields: [400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX']
+java K K3-lower-then-title-venue: [400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX']
+java K K4-unbindable-then-title-venue: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java K K5-valid-unbindable-title-venue: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java K K6-escaped-venue-key: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java regression B1-venue-object: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java regression B2-product-array: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java regression B3-binding-before-validation: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java regression B4-venue-invalid-symbols-element: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java regression B5-venue-symbols-string: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java regression B6-symbols-nested-array: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java regression B7-venue-object-nonempty: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java regression B8-product-object: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java regression B9-symbols-exponent-then-object: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java regression E1-venue-empty-array: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java regression E2-product-empty-array: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java regression E3-symbols-empty-array-element: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java regression E4-symbols-empty-object-element: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java regression S1-venue-integer: [400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX']
+java regression S2-venue-true: [400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX']
+java regression S3-venue-null: [400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX']
+java regression S4-venue-exponent-token: [400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX']
+java regression S5-product-integer: [400, 'VALIDATION_ERROR', 'productType must be SPOT or SWAP']
+java regression S6-ascii-trimmed-identifiers: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BTC-USDT']
+java regression S7-okx-nbsp-symbol: [400, 'VALIDATION_ERROR', 'invalid OKX symbol: \xa0BTC-USDT\xa0']
+java regression N1-exponent-lower: [400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 1E2']
+java regression N2-exponent-upper: [400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 1E2']
+java regression N3-decimal-fraction: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: 1.50']
+java regression N4-negative-zero: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: -0']
+java regression N5-zero: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: 0']
+java regression N6-integer: [400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 123']
+java regression N7-true: [400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TRUE']
+java regression N7b-false: [400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: FALSE']
+java regression N8-null: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: ']
+java regression N9-large-exponent: [400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 1E400']
+java regression N10-25-digit-integer: [400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 1234567890123456789012345']
+java regression N11-40-digit-integer: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: 1111111111111111111111111111111111111111']
+java regression N12a-nan: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java regression N12b-infinity: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java regression N12c-negative-infinity: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+java regression W1-nbsp-wrapped: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: \xa0BTCUSDT\xa0']
+java regression W2-nbsp-inside: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BTC\xa0USDT']
+java regression W3-en-quad-wrapped: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: \u2000BTCUSDT\u2000']
+java regression W4-ideographic-space-wrapped: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: \u3000BTCUSDT\u3000']
+java regression W5-nextline-wrapped: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: \x85BTCUSDT\x85']
+java regression W6-zero-width-prefix: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: \u200bTCUSDT']
+java regression W12-nul-inside: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BTC\x00USDT']
+java regression W7-controls-wrapped: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java regression W8-control-range-wrapped: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java regression W9-mixed-case-spaces: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java regression W10-ascii-trim-duplicate: [400, 'VALIDATION_ERROR', 'symbols contains duplicate: BTCUSDT']
+java regression W11-nbsp-suffix-duplicate: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BTCUSDT\xa0']
+java regression D-duplicate-venue-keys: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+java regression Z1-100-reversed-order: [200, [['A99USDT', 'BINANCE:SPOT:A99USDT'], ['A98USDT', 'BINANCE:SPOT:A98USDT'], ['A97USDT', 'BINANCE:SPOT:A97USDT'], ['A96USDT', 'BINANCE:SPOT:A96USDT'], ['A95USDT', 'BINANCE:SPOT:A95USDT'], ['A94USDT', 'BINANCE:SPOT:A94USDT'], ['A93USDT', 'BINANCE:SPOT:A93USDT'], ['A92USDT', 'BINANCE:SPOT:A92USDT'], ['A91USDT', 'BINANCE:SPOT:A91USDT'], ['A90USDT', 'BINANCE:SPOT:A90USDT'], ['A89USDT', 'BINANCE:SPOT:A89USDT'], ['A88USDT', 'BINANCE:SPOT:A88USDT'], ['A87USDT', 'BINANCE:SPOT:A87USDT'], ['A86USDT', 'BINANCE:SPOT:A86USDT'], ['A85USDT', 'BINANCE:SPOT:A85USDT'], ['A84USDT', 'BINANCE:SPOT:A84USDT'], ['A83USDT', 'BINANCE:SPOT:A83USDT'], ['A82USDT', 'BINANCE:SPOT:A82USDT'], ['A81USDT', 'BINANCE:SPOT:A81USDT'], ['A80USDT', 'BINANCE:SPOT:A80USDT'], ['A79USDT', 'BINANCE:SPOT:A79USDT'], ['A78USDT', 'BINANCE:SPOT:A78USDT'], ['A77USDT', 'BINANCE:SPOT:A77USDT'], ['A76USDT', 'BINANCE:SPOT:A76USDT'], ['A75USDT', 'BINANCE:SPOT:A75USDT'], ['A74USDT', 'BINANCE:SPOT:A74USDT'], ['A73USDT', 'BINANCE:SPOT:A73USDT'], ['A72USDT', 'BINANCE:SPOT:A72USDT'], ['A71USDT', 'BINANCE:SPOT:A71USDT'], ['A70USDT', 'BINANCE:SPOT:A70USDT'], ['A69USDT', 'BINANCE:SPOT:A69USDT'], ['A68USDT', 'BINANCE:SPOT:A68USDT'], ['A67USDT', 'BINANCE:SPOT:A67USDT'], ['A66USDT', 'BINANCE:SPOT:A66USDT'], ['A65USDT', 'BINANCE:SPOT:A65USDT'], ['A64USDT', 'BINANCE:SPOT:A64USDT'], ['A63USDT', 'BINANCE:SPOT:A63USDT'], ['A62USDT', 'BINANCE:SPOT:A62USDT'], ['A61USDT', 'BINANCE:SPOT:A61USDT'], ['A60USDT', 'BINANCE:SPOT:A60USDT'], ['A59USDT', 'BINANCE:SPOT:A59USDT'], ['A58USDT', 'BINANCE:SPOT:A58USDT'], ['A57USDT', 'BINANCE:SPOT:A57USDT'], ['A56USDT', 'BINANCE:SPOT:A56USDT'], ['A55USDT', 'BINANCE:SPOT:A55USDT'], ['A54USDT', 'BINANCE:SPOT:A54USDT'], ['A53USDT', 'BINANCE:SPOT:A53USDT'], ['A52USDT', 'BINANCE:SPOT:A52USDT'], ['A51USDT', 'BINANCE:SPOT:A51USDT'], ['A50USDT', 'BINANCE:SPOT:A50USDT'], ['A49USDT', 'BINANCE:SPOT:A49USDT'], ['A48USDT', 'BINANCE:SPOT:A48USDT'], ['A47USDT', 'BINANCE:SPOT:A47USDT'], ['A46USDT', 'BINANCE:SPOT:A46USDT'], ['A45USDT', 'BINANCE:SPOT:A45USDT'], ['A44USDT', 'BINANCE:SPOT:A44USDT'], ['A43USDT', 'BINANCE:SPOT:A43USDT'], ['A42USDT', 'BINANCE:SPOT:A42USDT'], ['A41USDT', 'BINANCE:SPOT:A41USDT'], ['A40USDT', 'BINANCE:SPOT:A40USDT'], ['A39USDT', 'BINANCE:SPOT:A39USDT'], ['A38USDT', 'BINANCE:SPOT:A38USDT'], ['A37USDT', 'BINANCE:SPOT:A37USDT'], ['A36USDT', 'BINANCE:SPOT:A36USDT'], ['A35USDT', 'BINANCE:SPOT:A35USDT'], ['A34USDT', 'BINANCE:SPOT:A34USDT'], ['A33USDT', 'BINANCE:SPOT:A33USDT'], ['A32USDT', 'BINANCE:SPOT:A32USDT'], ['A31USDT', 'BINANCE:SPOT:A31USDT'], ['A30USDT', 'BINANCE:SPOT:A30USDT'], ['A29USDT', 'BINANCE:SPOT:A29USDT'], ['A28USDT', 'BINANCE:SPOT:A28USDT'], ['A27USDT', 'BINANCE:SPOT:A27USDT'], ['A26USDT', 'BINANCE:SPOT:A26USDT'], ['A25USDT', 'BINANCE:SPOT:A25USDT'], ['A24USDT', 'BINANCE:SPOT:A24USDT'], ['A23USDT', 'BINANCE:SPOT:A23USDT'], ['A22USDT', 'BINANCE:SPOT:A22USDT'], ['A21USDT', 'BINANCE:SPOT:A21USDT'], ['A20USDT', 'BINANCE:SPOT:A20USDT'], ['A19USDT', 'BINANCE:SPOT:A19USDT'], ['A18USDT', 'BINANCE:SPOT:A18USDT'], ['A17USDT', 'BINANCE:SPOT:A17USDT'], ['A16USDT', 'BINANCE:SPOT:A16USDT'], ['A15USDT', 'BINANCE:SPOT:A15USDT'], ['A14USDT', 'BINANCE:SPOT:A14USDT'], ['A13USDT', 'BINANCE:SPOT:A13USDT'], ['A12USDT', 'BINANCE:SPOT:A12USDT'], ['A11USDT', 'BINANCE:SPOT:A11USDT'], ['A10USDT', 'BINANCE:SPOT:A10USDT'], ['A9USDT', 'BINANCE:SPOT:A9USDT'], ['A8USDT', 'BINANCE:SPOT:A8USDT'], ['A7USDT', 'BINANCE:SPOT:A7USDT'], ['A6USDT', 'BINANCE:SPOT:A6USDT'], ['A5USDT', 'BINANCE:SPOT:A5USDT'], ['A4USDT', 'BINANCE:SPOT:A4USDT'], ['A3USDT', 'BINANCE:SPOT:A3USDT'], ['A2USDT', 'BINANCE:SPOT:A2USDT'], ['A1USDT', 'BINANCE:SPOT:A1USDT'], ['A0USDT', 'BINANCE:SPOT:A0USDT']]]
+java regression Z2-101-symbols: [400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items']
+java DST historical checkpoint: {'latest': '2026-11-01T06:25:00Z', 'missing': 864, 'lag': 2212252, 'expected_range': [2212252, 2212252], 'excess_range': [0, 0], 'in_range': True, 'latest_ok': True}
+--- python client flow ---
+[PASS] python empty checkpoints status | got 200
+[PASS] python empty response envelope | {"items": [{"symbol": "BTCUSDT", "instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}, {
+[PASS] python empty items count | got 2
+[PASS] python empty items order
+[PASS] python item field order BTCUSDT | ['symbol', 'instrumentId', 'interval', 'latestOpenTime', 'missingBarsIn72h', 'lagSeconds']
+[PASS] python instrumentId BTCUSDT | BINANCE:SPOT:BTCUSDT
+[PASS] python interval BTCUSDT
+[PASS] python latest null BTCUSDT
+[PASS] python missing 864 BTCUSDT | 864
+[PASS] python lag -1 BTCUSDT | -1
+[PASS] python item field order SOLUSDT | ['symbol', 'instrumentId', 'interval', 'latestOpenTime', 'missingBarsIn72h', 'lagSeconds']
+[PASS] python instrumentId SOLUSDT | BINANCE:SPOT:SOLUSDT
+[PASS] python interval SOLUSDT
+[PASS] python latest null SOLUSDT
+[PASS] python missing 864 SOLUSDT | 864
+[PASS] python lag -1 SOLUSDT | -1
+[PASS] python client converted times | {'BTCUSDT': None, 'SOLUSDT': None}
+[PASS] python client last_quality | {'BTCUSDT': {'missingBarsIn72h': 864, 'lagSeconds': -1}, 'SOLUSDT': {'missingBarsIn72h': 864, 'lagSeconds': -1}}
+[PASS] python empty-state db counts | (0, 0)
+[PASS] python client ingest result | {'received': 1, 'changed': 1, 'unchanged': 0, 'checkpoints': [{'symbol': 'BTCUSDT', 'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '5m', 'latestOpenTime': 
+[PASS] python after checkpoints status | 200
+[PASS] python after items count | 2
+[PASS] python after latestOpenTime | 2026-11-26T20:50:00Z
+[PASS] python after missing 863 | 863
+[PASS] python after lag within request-time bounds | lag=353 bounds=352..354
+[PASS] python untouched symbol still empty | {"symbol": "SOLUSDT", "instrumentId": "BINANCE:SPOT:SOLUSDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+[PASS] python client converted after-time | 2026-11-26 20:50:00+00:00
+[PASS] python client after last_quality | {'missingBarsIn72h': 863, 'lagSeconds': 353}
+[PASS] python queries stayed read-only (instrument, candle counts) | (1, 1)
+python R R1-single-valid-value: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python R R2-valid-repeated-venue-before: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python R R3-invalid-then-valid-venue: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python R R4-invalid-then-valid-symbols: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python R R5-valid-then-invalid-venue: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python R R6-valid-repeated-venue-after: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python X X1-product-array-first: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python X X2-product-object-second: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python X X3-symbols-object-element-first: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python X X4-symbols-nested-array-second: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python X X5-symbols-object-element-second: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python X X6-unbindable-before-invalid-enum: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python X X7-invalid-enum-unbindable-valid: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python X X8-unbindable-between-valids: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python X X9-three-bindable-venues: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python X X10-invalid-symbol-then-valid: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python X X11-valid-symbol-then-invalid: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BAD!']
+python X X12-final-duplicate-symbols: [400, 'VALIDATION_ERROR', 'symbols contains duplicate: BTCUSDT']
+python X X13-null-venue-then-valid: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python X X14-null-symbols-then-valid: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python X X15-valid-venue-then-null: [400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX']
+python X X16-venue-empty-array-first: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python X X17-unknown-nested-venue-object: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python X X18-unknown-duplicate-keys: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python X X19-product-empty-array-last: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python X X20-symbols-exponent-then-valid: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python X X21-exponent-lower-then-upper: [400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 1E2']
+python X X22-venue-ascii-space-variants: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python X X23-venue-string-then-object: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python X X24-symbols-object-last: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python X X25-every-field-repeated-legal: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python K K1-title-case-fields: [400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX']
+python K K2-upper-case-fields: [400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX']
+python K K3-lower-then-title-venue: [400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX']
+python K K4-unbindable-then-title-venue: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python K K5-valid-unbindable-title-venue: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python K K6-escaped-venue-key: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python regression B1-venue-object: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python regression B2-product-array: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python regression B3-binding-before-validation: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python regression B4-venue-invalid-symbols-element: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python regression B5-venue-symbols-string: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python regression B6-symbols-nested-array: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python regression B7-venue-object-nonempty: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python regression B8-product-object: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python regression B9-symbols-exponent-then-object: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python regression E1-venue-empty-array: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python regression E2-product-empty-array: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python regression E3-symbols-empty-array-element: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python regression E4-symbols-empty-object-element: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python regression S1-venue-integer: [400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX']
+python regression S2-venue-true: [400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX']
+python regression S3-venue-null: [400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX']
+python regression S4-venue-exponent-token: [400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX']
+python regression S5-product-integer: [400, 'VALIDATION_ERROR', 'productType must be SPOT or SWAP']
+python regression S6-ascii-trimmed-identifiers: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BTC-USDT']
+python regression S7-okx-nbsp-symbol: [400, 'VALIDATION_ERROR', 'invalid OKX symbol: \xa0BTC-USDT\xa0']
+python regression N1-exponent-lower: [400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 1E2']
+python regression N2-exponent-upper: [400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 1E2']
+python regression N3-decimal-fraction: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: 1.50']
+python regression N4-negative-zero: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: -0']
+python regression N5-zero: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: 0']
+python regression N6-integer: [400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 123']
+python regression N7-true: [400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TRUE']
+python regression N7b-false: [400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: FALSE']
+python regression N8-null: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: ']
+python regression N9-large-exponent: [400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 1E400']
+python regression N10-25-digit-integer: [400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 1234567890123456789012345']
+python regression N11-40-digit-integer: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: 1111111111111111111111111111111111111111']
+python regression N12a-nan: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python regression N12b-infinity: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python regression N12c-negative-infinity: [400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON']
+python regression W1-nbsp-wrapped: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: \xa0BTCUSDT\xa0']
+python regression W2-nbsp-inside: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BTC\xa0USDT']
+python regression W3-en-quad-wrapped: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: \u2000BTCUSDT\u2000']
+python regression W4-ideographic-space-wrapped: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: \u3000BTCUSDT\u3000']
+python regression W5-nextline-wrapped: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: \x85BTCUSDT\x85']
+python regression W6-zero-width-prefix: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: \u200bTCUSDT']
+python regression W12-nul-inside: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BTC\x00USDT']
+python regression W7-controls-wrapped: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python regression W8-control-range-wrapped: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python regression W9-mixed-case-spaces: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python regression W10-ascii-trim-duplicate: [400, 'VALIDATION_ERROR', 'symbols contains duplicate: BTCUSDT']
+python regression W11-nbsp-suffix-duplicate: [400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BTCUSDT\xa0']
+python regression D-duplicate-venue-keys: [200, [['BTCUSDT', 'BINANCE:SPOT:BTCUSDT']]]
+python regression Z1-100-reversed-order: [200, [['A99USDT', 'BINANCE:SPOT:A99USDT'], ['A98USDT', 'BINANCE:SPOT:A98USDT'], ['A97USDT', 'BINANCE:SPOT:A97USDT'], ['A96USDT', 'BINANCE:SPOT:A96USDT'], ['A95USDT', 'BINANCE:SPOT:A95USDT'], ['A94USDT', 'BINANCE:SPOT:A94USDT'], ['A93USDT', 'BINANCE:SPOT:A93USDT'], ['A92USDT', 'BINANCE:SPOT:A92USDT'], ['A91USDT', 'BINANCE:SPOT:A91USDT'], ['A90USDT', 'BINANCE:SPOT:A90USDT'], ['A89USDT', 'BINANCE:SPOT:A89USDT'], ['A88USDT', 'BINANCE:SPOT:A88USDT'], ['A87USDT', 'BINANCE:SPOT:A87USDT'], ['A86USDT', 'BINANCE:SPOT:A86USDT'], ['A85USDT', 'BINANCE:SPOT:A85USDT'], ['A84USDT', 'BINANCE:SPOT:A84USDT'], ['A83USDT', 'BINANCE:SPOT:A83USDT'], ['A82USDT', 'BINANCE:SPOT:A82USDT'], ['A81USDT', 'BINANCE:SPOT:A81USDT'], ['A80USDT', 'BINANCE:SPOT:A80USDT'], ['A79USDT', 'BINANCE:SPOT:A79USDT'], ['A78USDT', 'BINANCE:SPOT:A78USDT'], ['A77USDT', 'BINANCE:SPOT:A77USDT'], ['A76USDT', 'BINANCE:SPOT:A76USDT'], ['A75USDT', 'BINANCE:SPOT:A75USDT'], ['A74USDT', 'BINANCE:SPOT:A74USDT'], ['A73USDT', 'BINANCE:SPOT:A73USDT'], ['A72USDT', 'BINANCE:SPOT:A72USDT'], ['A71USDT', 'BINANCE:SPOT:A71USDT'], ['A70USDT', 'BINANCE:SPOT:A70USDT'], ['A69USDT', 'BINANCE:SPOT:A69USDT'], ['A68USDT', 'BINANCE:SPOT:A68USDT'], ['A67USDT', 'BINANCE:SPOT:A67USDT'], ['A66USDT', 'BINANCE:SPOT:A66USDT'], ['A65USDT', 'BINANCE:SPOT:A65USDT'], ['A64USDT', 'BINANCE:SPOT:A64USDT'], ['A63USDT', 'BINANCE:SPOT:A63USDT'], ['A62USDT', 'BINANCE:SPOT:A62USDT'], ['A61USDT', 'BINANCE:SPOT:A61USDT'], ['A60USDT', 'BINANCE:SPOT:A60USDT'], ['A59USDT', 'BINANCE:SPOT:A59USDT'], ['A58USDT', 'BINANCE:SPOT:A58USDT'], ['A57USDT', 'BINANCE:SPOT:A57USDT'], ['A56USDT', 'BINANCE:SPOT:A56USDT'], ['A55USDT', 'BINANCE:SPOT:A55USDT'], ['A54USDT', 'BINANCE:SPOT:A54USDT'], ['A53USDT', 'BINANCE:SPOT:A53USDT'], ['A52USDT', 'BINANCE:SPOT:A52USDT'], ['A51USDT', 'BINANCE:SPOT:A51USDT'], ['A50USDT', 'BINANCE:SPOT:A50USDT'], ['A49USDT', 'BINANCE:SPOT:A49USDT'], ['A48USDT', 'BINANCE:SPOT:A48USDT'], ['A47USDT', 'BINANCE:SPOT:A47USDT'], ['A46USDT', 'BINANCE:SPOT:A46USDT'], ['A45USDT', 'BINANCE:SPOT:A45USDT'], ['A44USDT', 'BINANCE:SPOT:A44USDT'], ['A43USDT', 'BINANCE:SPOT:A43USDT'], ['A42USDT', 'BINANCE:SPOT:A42USDT'], ['A41USDT', 'BINANCE:SPOT:A41USDT'], ['A40USDT', 'BINANCE:SPOT:A40USDT'], ['A39USDT', 'BINANCE:SPOT:A39USDT'], ['A38USDT', 'BINANCE:SPOT:A38USDT'], ['A37USDT', 'BINANCE:SPOT:A37USDT'], ['A36USDT', 'BINANCE:SPOT:A36USDT'], ['A35USDT', 'BINANCE:SPOT:A35USDT'], ['A34USDT', 'BINANCE:SPOT:A34USDT'], ['A33USDT', 'BINANCE:SPOT:A33USDT'], ['A32USDT', 'BINANCE:SPOT:A32USDT'], ['A31USDT', 'BINANCE:SPOT:A31USDT'], ['A30USDT', 'BINANCE:SPOT:A30USDT'], ['A29USDT', 'BINANCE:SPOT:A29USDT'], ['A28USDT', 'BINANCE:SPOT:A28USDT'], ['A27USDT', 'BINANCE:SPOT:A27USDT'], ['A26USDT', 'BINANCE:SPOT:A26USDT'], ['A25USDT', 'BINANCE:SPOT:A25USDT'], ['A24USDT', 'BINANCE:SPOT:A24USDT'], ['A23USDT', 'BINANCE:SPOT:A23USDT'], ['A22USDT', 'BINANCE:SPOT:A22USDT'], ['A21USDT', 'BINANCE:SPOT:A21USDT'], ['A20USDT', 'BINANCE:SPOT:A20USDT'], ['A19USDT', 'BINANCE:SPOT:A19USDT'], ['A18USDT', 'BINANCE:SPOT:A18USDT'], ['A17USDT', 'BINANCE:SPOT:A17USDT'], ['A16USDT', 'BINANCE:SPOT:A16USDT'], ['A15USDT', 'BINANCE:SPOT:A15USDT'], ['A14USDT', 'BINANCE:SPOT:A14USDT'], ['A13USDT', 'BINANCE:SPOT:A13USDT'], ['A12USDT', 'BINANCE:SPOT:A12USDT'], ['A11USDT', 'BINANCE:SPOT:A11USDT'], ['A10USDT', 'BINANCE:SPOT:A10USDT'], ['A9USDT', 'BINANCE:SPOT:A9USDT'], ['A8USDT', 'BINANCE:SPOT:A8USDT'], ['A7USDT', 'BINANCE:SPOT:A7USDT'], ['A6USDT', 'BINANCE:SPOT:A6USDT'], ['A5USDT', 'BINANCE:SPOT:A5USDT'], ['A4USDT', 'BINANCE:SPOT:A4USDT'], ['A3USDT', 'BINANCE:SPOT:A3USDT'], ['A2USDT', 'BINANCE:SPOT:A2USDT'], ['A1USDT', 'BINANCE:SPOT:A1USDT'], ['A0USDT', 'BINANCE:SPOT:A0USDT']]]
+python regression Z2-101-symbols: [400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items']
+python DST historical checkpoint: {'latest': '2026-11-01T06:25:00Z', 'missing': 864, 'lag': 2212256, 'expected_range': [2212256, 2212256], 'excess_range': [0, 0], 'in_range': True, 'latest_ok': True}
+[PASS] parity empty-checkpoints-json | java=[('items', [[('symbol', 'BTCUSDT'), ('instrumentId', 'BINANCE:SPOT:BTCUSDT'), ('interval', '5m'), ('latestOpenTime', None), ('missingBarsIn72h', 864), ('lagSeconds', -1)], [('symbol', 'SOLUSDT'), ('instrumentId', 'BINANCE:SPOT:SOLUSDT'), ('interval', '5m'), ('latestOpenTime', None), ('missingBarsIn72h', 864), ('lagSeconds', -1)]])] python=[('items', [[('symbol', 'BTCUSDT'), ('instrumentId', 'BINANCE:SPOT:BTCUSDT'), ('interval', '5m'), ('latestOpenTime', None), ('missingBarsIn72h', 864), ('lagSeconds', -1)], [('symbol', 'SOLUSDT'), ('instrumentId', 'BINANCE:SPOT:SOLUSDT'), ('interval', '5m'), ('latestOpenTime', None), ('missingBarsIn72h', 864), ('lagSeconds', -1)]])]
+[PASS] parity after-checkpoints-normalized | java=(200, {'items': [{'symbol': 'BTCUSDT', 'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '5m', 'latestOpenTime': '2026-11-26T20:50:00Z', 'missingBarsIn72h': 863, 'lagSeconds': '<lag>'}, {'symbol': 'SOLUSDT', 'instrumentId': 'BINANCE:SPOT:SOLUSDT', 'interval': '5m', 'latestOpenTime': None, 'missingBarsIn72h': 864, 'lagSeconds': '<missing>'}]}) python=(200, {'items': [{'symbol': 'BTCUSDT', 'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '5m', 'latestOpenTime': '2026-11-26T20:50:00Z', 'missingBarsIn72h': 863, 'lagSeconds': '<lag>'}, {'symbol': 'SOLUSDT', 'instrumentId': 'BINANCE:SPOT:SOLUSDT', 'interval': '5m', 'latestOpenTime': None, 'missingBarsIn72h': 864, 'lagSeconds': '<missing>'}]})
+--- java validation probes ---
+java bad-venue: (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX')
+java bad-product: (400, 'VALIDATION_ERROR', 'productType must be SPOT or SWAP')
+java empty-symbols: (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items')
+java missing-symbols: (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items')
+java null-symbols: (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items')
+java too-many-symbols: (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items')
+java duplicate-normalized: (400, 'VALIDATION_ERROR', 'symbols contains duplicate: BTCUSDT')
+java invalid-symbol: (400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BAD!')
+java unsupported-quote: (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TPTEST')
+java okx-product-mismatch: (400, 'VALIDATION_ERROR', 'OKX symbol does not match productType: BTC-USDT-SWAP')
+java empty-object: (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX')
+java null-element: (400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: ')
+java number-element: (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 123')
+java bool-element: (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TRUE')
+java symbols-string: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+java symbols-object: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+java body-array: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+java body-string: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+java body-number: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+java null-body: (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX')
+java empty-body: (400, '<default>', 'Bad Request')
+java broken-json: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+java empty-body-wrong-signature: (400, '<default>', 'Bad Request')
+java empty-body-expired: (400, '<default>', 'Bad Request')
+java wrong-content-type: (415, '<default>', 'Unsupported Media Type')
+java no-content-type: (415, '<default>', 'Unsupported Media Type')
+--- python validation probes ---
+python bad-venue: (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX')
+python bad-product: (400, 'VALIDATION_ERROR', 'productType must be SPOT or SWAP')
+python empty-symbols: (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items')
+python missing-symbols: (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items')
+python null-symbols: (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items')
+python too-many-symbols: (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items')
+python duplicate-normalized: (400, 'VALIDATION_ERROR', 'symbols contains duplicate: BTCUSDT')
+python invalid-symbol: (400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BAD!')
+python unsupported-quote: (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TPTEST')
+python okx-product-mismatch: (400, 'VALIDATION_ERROR', 'OKX symbol does not match productType: BTC-USDT-SWAP')
+python empty-object: (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX')
+python null-element: (400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: ')
+python number-element: (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 123')
+python bool-element: (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TRUE')
+python symbols-string: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+python symbols-object: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+python body-array: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+python body-string: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+python body-number: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+python null-body: (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX')
+python empty-body: (400, '<default>', 'Bad Request')
+python broken-json: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+python empty-body-wrong-signature: (400, '<default>', 'Bad Request')
+python empty-body-expired: (400, '<default>', 'Bad Request')
+python wrong-content-type: (415, '<default>', 'Unsupported Media Type')
+python no-content-type: (415, '<default>', 'Unsupported Media Type')
+[PASS] parity validation-probes | java={'bad-venue': (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX'), 'bad-product': (400, 'VALIDATION_ERROR', 'productType must be SPOT or SWAP'), 'empty-symbols': (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items'), 'missing-symbols': (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items'), 'null-symbols': (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items'), 'too-many-symbols': (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items'), 'duplicate-normalized': (400, 'VALIDATION_ERROR', 'symbols contains duplicate: BTCUSDT'), 'invalid-symbol': (400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BAD!'), 'unsupported-quote': (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TPTEST'), 'okx-product-mismatch': (400, 'VALIDATION_ERROR', 'OKX symbol does not match productType: BTC-USDT-SWAP'), 'empty-object': (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX'), 'null-element': (400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: '), 'number-element': (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 123'), 'bool-element': (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TRUE'), 'symbols-string': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'symbols-object': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'body-array': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'body-string': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'body-number': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'null-body': (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX'), 'empty-body': (400, '<default>', 'Bad Request'), 'broken-json': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'empty-body-wrong-signature': (400, '<default>', 'Bad Request'), 'empty-body-expired': (400, '<default>', 'Bad Request'), 'wrong-content-type': (415, '<default>', 'Unsupported Media Type'), 'no-content-type': (415, '<default>', 'Unsupported Media Type')} python={'bad-venue': (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX'), 'bad-product': (400, 'VALIDATION_ERROR', 'productType must be SPOT or SWAP'), 'empty-symbols': (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items'), 'missing-symbols': (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items'), 'null-symbols': (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items'), 'too-many-symbols': (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items'), 'duplicate-normalized': (400, 'VALIDATION_ERROR', 'symbols contains duplicate: BTCUSDT'), 'invalid-symbol': (400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BAD!'), 'unsupported-quote': (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TPTEST'), 'okx-product-mismatch': (400, 'VALIDATION_ERROR', 'OKX symbol does not match productType: BTC-USDT-SWAP'), 'empty-object': (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX'), 'null-element': (400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: '), 'number-element': (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 123'), 'bool-element': (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TRUE'), 'symbols-string': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'symbols-object': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'body-array': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'body-string': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'body-number': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'null-body': (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX'), 'empty-body': (400, '<default>', 'Bad Request'), 'broken-json': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'empty-body-wrong-signature': (400, '<default>', 'Bad Request'), 'empty-body-expired': (400, '<default>', 'Bad Request'), 'wrong-content-type': (415, '<default>', 'Unsupported Media Type'), 'no-content-type': (415, '<default>', 'Unsupported Media Type')}
+--- java auth probes ---
+java cross-route first /candles: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+java cross-route first /checkpoints: (200, '<other>', '{"items": [{"instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "lagSeconds": 358, "latestOpenTime": "2026-11-26T20:50:00Z", "missingBarsIn72h": 863, "symbol": "BTCUSDT"}]}')
+java auth wrong-signature: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+java auth expired: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+java auth replay-candles-then-checkpoints: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+java auth replay-checkpoints-then-candles: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+--- python auth probes ---
+python cross-route first /candles: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+python cross-route first /checkpoints: (200, '<other>', '{"items": [{"instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "lagSeconds": 358, "latestOpenTime": "2026-11-26T20:50:00Z", "missingBarsIn72h": 863, "symbol": "BTCUSDT"}]}')
+python auth wrong-signature: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+python auth expired: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+python auth replay-candles-then-checkpoints: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+python auth replay-checkpoints-then-candles: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+[PASS] parity auth-probes | java={'wrong-signature': (401, 'UNAUTHORIZED', 'Invalid ingest credentials'), 'expired': (401, 'UNAUTHORIZED', 'Invalid ingest credentials'), 'replay-candles-then-checkpoints': (401, 'UNAUTHORIZED', 'Invalid ingest credentials'), 'replay-checkpoints-then-candles': (401, 'UNAUTHORIZED', 'Invalid ingest credentials')} python={'wrong-signature': (401, 'UNAUTHORIZED', 'Invalid ingest credentials'), 'expired': (401, 'UNAUTHORIZED', 'Invalid ingest credentials'), 'replay-candles-then-checkpoints': (401, 'UNAUTHORIZED', 'Invalid ingest credentials'), 'replay-checkpoints-then-candles': (401, 'UNAUTHORIZED', 'Invalid ingest credentials')}
+--- java raw-timestamp probes ---
+java checkpoints-leading-zero: (200,)
+java checkpoints-plus-prefix: (200,)
+java candles-leading-zero: (400, 'VALIDATION_ERROR', 'candles[0] is not a closed 5m candle')
+java candles-plus-prefix: (400, 'VALIDATION_ERROR', 'candles[0] is not a closed 5m candle')
+java checkpoints-illegal-text: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+java candles-illegal-text: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+--- python raw-timestamp probes ---
+python checkpoints-leading-zero: (200,)
+python checkpoints-plus-prefix: (200,)
+python candles-leading-zero: (400, 'VALIDATION_ERROR', 'candles[0] is not a closed 5m candle')
+python candles-plus-prefix: (400, 'VALIDATION_ERROR', 'candles[0] is not a closed 5m candle')
+python checkpoints-illegal-text: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+python candles-illegal-text: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+[PASS] parity raw-timestamp-probes | java={'checkpoints-leading-zero': (200,), 'checkpoints-plus-prefix': (200,), 'candles-leading-zero': (400, 'VALIDATION_ERROR', 'candles[0] is not a closed 5m candle'), 'candles-plus-prefix': (400, 'VALIDATION_ERROR', 'candles[0] is not a closed 5m candle'), 'checkpoints-illegal-text': (401, 'UNAUTHORIZED', 'Invalid ingest credentials'), 'candles-illegal-text': (401, 'UNAUTHORIZED', 'Invalid ingest credentials')} python={'checkpoints-leading-zero': (200,), 'checkpoints-plus-prefix': (200,), 'candles-leading-zero': (400, 'VALIDATION_ERROR', 'candles[0] is not a closed 5m candle'), 'candles-plus-prefix': (400, 'VALIDATION_ERROR', 'candles[0] is not a closed 5m candle'), 'checkpoints-illegal-text': (401, 'UNAUTHORIZED', 'Invalid ingest credentials'), 'candles-illegal-text': (401, 'UNAUTHORIZED', 'Invalid ingest credentials')}
+[PASS] java final read-only counts | (1, 1)
+[PASS] python final read-only counts | (1, 1)
+elapsed=34.1s
+ALL PARITY CHECKS PASSED

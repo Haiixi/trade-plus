@@ -1,0 +1,16 @@
+--- probe before UTC (2026-11-26) ---
+cleanup done evidence=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/016/evidence/run-20261126T200819Z-4cfe64 checked_ports=4 listening_after_cleanup=0
+matrix parity=False mismatches=['B1-venue-object', 'B2-product-array', 'B3-binding-before-validation', 'B7-venue-object-nonempty', 'B8-product-object', 'E1-venue-empty-array', 'E2-product-empty-array', 'N1-exponent-lower', 'N12a-nan', 'N12b-infinity', 'N12c-negative-infinity', 'N2-exponent-upper', 'N4-negative-zero', 'N9-large-exponent', 'S7-okx-nbsp-symbol', 'W1-nbsp-wrapped', 'W11-nbsp-suffix-duplicate', 'W3-en-quad-wrapped', 'W4-ideographic-space-wrapped', 'W5-nextline-wrapped', 'W7-controls-wrapped'] dst_parity=True
+exit=1
+--- probe before NY ---
+cleanup done evidence=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/016/evidence/run-20261126T200915Z-79a498 checked_ports=4 listening_after_cleanup=0
+matrix parity=False mismatches=['B1-venue-object', 'B2-product-array', 'B3-binding-before-validation', 'B7-venue-object-nonempty', 'B8-product-object', 'E1-venue-empty-array', 'E2-product-empty-array', 'N1-exponent-lower', 'N12a-nan', 'N12b-infinity', 'N12c-negative-infinity', 'N2-exponent-upper', 'N4-negative-zero', 'N9-large-exponent', 'S7-okx-nbsp-symbol', 'W1-nbsp-wrapped', 'W11-nbsp-suffix-duplicate', 'W3-en-quad-wrapped', 'W4-ideographic-space-wrapped', 'W5-nextline-wrapped', 'W7-controls-wrapped'] dst_parity=False
+exit=1
+--- probe after UTC ---
+cleanup done evidence=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/016/evidence/run-20261126T201418Z-977162 checked_ports=4 listening_after_cleanup=0
+matrix parity=True mismatches=[] dst_parity=True
+exit=0
+--- probe after NY ---
+cleanup done evidence=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/016/evidence/run-20261126T201456Z-dc8148 checked_ports=4 listening_after_cleanup=0
+matrix parity=True mismatches=[] dst_parity=True
+exit=0

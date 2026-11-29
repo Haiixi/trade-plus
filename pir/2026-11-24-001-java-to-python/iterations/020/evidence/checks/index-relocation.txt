@@ -1,0 +1,21 @@
+copy root: /tmp/pir20-index-relocation-67s9t70x/trade-pulse
+  copied tradepulse-bootstrap/src
+  copied runtime/python
+  copied pir/2026-11-24-001-java-to-python
+== 1. module resolution from the copy ==
+  [OK ] builder REPO resolves to the copy root -- /tmp/pir20-index-relocation-67s9t70x/trade-pulse
+  [OK ] tradepulse_runtime resolves inside the copy -- runtime/python/tradepulse_runtime/__init__.py
+== 2. index drift check and fresh rebuild from the copy ==
+  builder --check: exit=0  NO-DRIFT: evidence-index.json matches in-memory rebuild
+  [OK ] builder --check exit 0 (NO-DRIFT) from the copy
+  builder rebuild: exit=0  mode=end-state total=100 measured=14 partial=77 pending=9 registered=31/100 dual_verified=4
+  [OK ] fresh end-state rebuild exit 0 from the copy
+  [OK ] copy's freshly rebuilt evidence-index.json byte-identical to the delivered one -- de7b556896dfe4d7… vs de7b556896dfe4d7…
+  [OK ] copy's freshly rebuilt evidence-index.start.json byte-identical to the delivered one -- fbe51c68602ee935… vs fbe51c68602ee935…
+  [OK ] copy index text contains no absolute sender path
+== 3. index validation from the copy ==
+  checker: exit=0  OK: 2 index file(s) validated (rescan=100 mappings)
+  [OK ] checker exit 0 (both index files OK) from the copy
+  [OK ] delivered latest.json untouched by the copy
+  [OK ] copy removed
+== index relocation summary: failures=0 elapsed=7s ==

@@ -1,0 +1,10 @@
+Creating new PostgreSQL cluster 16/regress ...
+precision first insert java_r8 (200, 3, 0) [('15m', '12345678901.123456789012345684', 'AGGREGATED_5M')]
+precision duplicate java_r8 (200, 0, 3)
+source seed java_r8 (200, 3, 0) [('15m', '6.000000000000000000', 'AGGREGATED_5M')]
+source historical correction java_r8 (200, 1, 2) [('15m', '6.000000000000000000', 'AGGREGATED_5M')] events ['5m', '15m']
+precision first insert python_r8 (200, 3, 0) [('15m', '12345678901.123456789012345680', 'AGGREGATED_5M')]
+precision duplicate python_r8 (200, 0, 3)
+source seed python_r8 (200, 3, 0) [('15m', '6.000000000000000000', 'AGGREGATED_5M')]
+source historical correction python_r8 (200, 1, 2) [('15m', '6.000000000000000000', 'HISTORICAL_IMPORT')] events ['5m']
+Dropping cluster 16/regress ...

@@ -1,0 +1,7 @@
+round15 EVIDENCE_DIR=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/015/evidence/run-20261126T142047Z-dd9383
+round15 cluster port=33523 data=/tmp/pir11_work_eath4jw6/pgdata
+round15 base DB migrated with Java/Flyway and cloned
+round15 services healthy: java/python
+round15 ingest open_time=2026-11-26T14:10:00Z
+FAILED AssertionError: 5 parity checks failed
+cleanup done evidence=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/015/evidence/run-20261126T142047Z-dd9383 checked_ports=4 listening_after_cleanup=0

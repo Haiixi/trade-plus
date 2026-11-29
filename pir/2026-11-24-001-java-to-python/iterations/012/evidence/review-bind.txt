@@ -1,0 +1,4 @@
+Controlled suite exit 1. Listeners sampled using ss -H -ltnp with Java PPid equal to this test suite PID.
+migrate-java HTTP port 50223, observed listen addresses ['[::ffff:127.0.0.1]:50223']
+java-api HTTP port 37291, observed listen addresses ['[::ffff:127.0.0.1]:37291']
+pg_ctl bound to 127.0.0.1; controlled failure observed: True

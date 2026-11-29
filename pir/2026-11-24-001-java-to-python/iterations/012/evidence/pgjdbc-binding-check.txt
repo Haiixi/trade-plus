@@ -1,0 +1,4 @@
+pgjdbc-42.7.11 setTimestamp binding of now=00:14:55.123456789Z -> 2025-06-04 00:14:55.123457+00
+pgjdbc-42.7.11 setTimestamp binding of now=00:14:55.999999900Z -> 2025-06-04 00:14:56+00
+python _datetime_from_ns(1748996095123456789) -> 2025-06-04T00:14:55.123457+00:00
+python _datetime_from_ns(1748996095999999900) -> 2025-06-04T00:14:56+00:00

@@ -1,0 +1,71 @@
+{
+  "recorded_at": "2026-11-27T16:28:12+08:00",
+  "prior_state": {
+    "pir_version": "2.2.0",
+    "iteration": 20,
+    "phase": "ITERATING",
+    "status": "CHANGES_REQUESTED",
+    "blocker": null,
+    "next_action": "B 按 iterations/020/repair-prompt.md 修复逐映射证据归属、通用检查点顺序、令牌场景及最终通知核验，按同一组正反例复验后送审。",
+    "artifacts": {
+      "plan": "plan.md",
+      "acp_plan": null,
+      "implementation_prompt": "implementation-prompt.md",
+      "repair_prompt": "iterations/020/repair-prompt.md",
+      "implementation_report": null,
+      "review_report": null
+    },
+    "state_sha256": "6d3b2d96f2c8d727e6d45ea5f4b9c506f0545fd7ab95f5ad3eda07013bcedcf0"
+  },
+  "round_directory_before_review": [
+    "repair-prompt.md"
+  ],
+  "old_dispatch_sha256": "05e8137594d965d45019b4129366d551d41455f8173993e3efb51cbebe3f52ea",
+  "source_review_prefix_size": 9162,
+  "source_review_prefix_sha256": "216b43dff51e6f2da0482cd843c8ecf9c89f4d570d07d4fe90f51d57728a4eea",
+  "base": "8e84954aba4c6ad494aefc87c6c8448e21fc0dfb",
+  "head": "5b55a52d94e4196ab6a0e2b4eeef5d395458dbba",
+  "branch": "codex/java-to-python-migration",
+  "base_to_head_names": {
+    "count": 69,
+    "sha256": "275654159eaa003e3d5baff51849b1e13ba4d2a6c1958f53ed5019c15f3a9233"
+  },
+  "staged_names": {
+    "count": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "unstaged_names": {
+    "count": 23,
+    "sha256": "9a9ad6d9070c3295ed99bf83a96017a45525614b2d5393a3a7a8c6b07ac53140"
+  },
+  "untracked_names": {
+    "count": 568,
+    "sha256": "a94d2dee87a02a6217644d45fb97c4ce05aae0ef54f6b0f5dd22ccd7a3acfbd9"
+  },
+  "scoped_uncommitted_files": 52,
+  "scoped_uncommitted_path_content_sha256": "348468ae6873631ffeb7e3df013ea9c3714198fd688aa67416cd71afdb15d5b7",
+  "scoped_paths": [
+    "runtime/python",
+    "tradepulse-bootstrap",
+    "apps",
+    "deploy",
+    "docker-compose.yml",
+    "pom.xml",
+    "docs",
+    "scripts",
+    "README.md",
+    "README.en.md"
+  ],
+  "submitted_files_verified": {
+    "018": {
+      "manifest": "iterations/018/implementation-report.md",
+      "files": 58,
+      "mismatches": []
+    },
+    "019": {
+      "manifest": "iterations/019/implementation-report.md",
+      "files": 103,
+      "mismatches": []
+    }
+  }
+}

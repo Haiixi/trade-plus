@@ -1,0 +1,36 @@
+diff --git a/runtime/python/tradepulse_runtime/public_api/security.py b/runtime/python/tradepulse_runtime/public_api/security.py
+index 18dc100..c496c68 100644
+--- a/runtime/python/tradepulse_runtime/public_api/security.py
++++ b/runtime/python/tradepulse_runtime/public_api/security.py
+@@ -5,9 +5,8 @@ from __future__ import annotations
+ import base64
+ import hashlib
+ import os
+-import time
+ from dataclasses import dataclass
+-from datetime import datetime, timezone
++from datetime import datetime, timedelta, timezone
+ from uuid import UUID
+ 
+ import bcrypt
+@@ -51,14 +50,17 @@ def verify_password(password: str, password_hash: str) -> bool:
+ 
+ 
+ def create_access_token(settings: Settings, subject: UUID, email: str, role: str, token_version: int) -> str:
+-    now = int(time.time())
++    now = datetime.now(timezone.utc)
++    # Nimbus serializes Date claims as whole epoch seconds; the full Duration is
++    # applied first, exactly like JwtService.createAccessToken.
++    expires = now + timedelta(seconds=settings.access_ttl_seconds)
+     payload = {
+         "sub": str(subject),
+         "email": email,
+         "role": role,
+         "ver": token_version,
+-        "iat": now,
+-        "exp": now + settings.access_ttl_seconds,
++        "iat": int(now.timestamp()),
++        "exp": int(expires.timestamp()),
+     }
+     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
+ 

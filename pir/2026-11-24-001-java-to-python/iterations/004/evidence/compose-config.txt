@@ -1,0 +1,6 @@
+# compose config (custom DB)
+      FLYWAY_URL: jdbc:postgresql://db.example:5432/tradepulse
+      FLYWAY_USER: custom_user
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db.example:5432/tradepulse
+      SPRING_DATASOURCE_USERNAME: custom_user
+exit=0

@@ -1,0 +1,24 @@
+{
+  "java_only": {
+    "build_and_check_exits": [
+      0,
+      0
+    ],
+    "clones_ok": false,
+    "instruments_dual": {
+      "GET /api/v1/marketdata/instruments": true,
+      "GET /api/v1/marketdata/instruments/{instrumentId}": true
+    },
+    "dual_count": 4
+  },
+  "checkpoints_matrix_linked_to_candles": {
+    "build_and_check_exits": [
+      0,
+      0
+    ],
+    "claim": {
+      "supported": true,
+      "dual": true
+    }
+  }
+}

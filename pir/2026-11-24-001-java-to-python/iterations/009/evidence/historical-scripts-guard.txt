@@ -1,0 +1,5 @@
+# historical scripts are blocked
+run_e2e_ingest.py -> exit=2
+This round-8 script targets the host PostgreSQL instance and is kept for history only. Run iterations/009/evidence/run_ingest_suite.py instead.
+run_compare_java.py -> exit=2
+This round-8 script targets the host PostgreSQL instance and is kept for history only. Run iterations/009/evidence/run_ingest_suite.py instead.

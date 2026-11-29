@@ -1,0 +1,8 @@
+legacy-only: actual Compose config -> Settings -> collector -> ASGI public API: HTTP 200, changed=1
+legacy-only: repeat changed=0
+legacy-only: simulated transaction completion failure: HTTP 400, VALIDATION_ERROR, collector retryable=False
+legacy-only: wrong signature HTTP 401, collector retryable=False
+new-only: actual Compose config -> Settings -> collector -> ASGI public API: HTTP 200, changed=1
+new-only: repeat changed=0
+new-only: simulated transaction completion failure: HTTP 400, VALIDATION_ERROR, collector retryable=False
+new-only: wrong signature HTTP 401, collector retryable=False

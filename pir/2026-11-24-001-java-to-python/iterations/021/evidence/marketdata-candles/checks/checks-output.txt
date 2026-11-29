@@ -1,0 +1,432 @@
+round21 marketdata-candles run=run-20261127T152032Z-9b94c2 dir=/tmp/pir21-candles-check-mi_xop7x/runs/run-20261127T152032Z-9b94c2
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: none
+client faults: none
+cluster port=58995 data=/tmp/pir11_work_o7ub3qeb/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 56829
+clone-java: server steps=31 assertions=163 failed=0
+client bundle built for clone-java: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-java.cjs (base=http://127.0.0.1:56829)
+clone-java client chain mode=normal sql_unchanged=True notification_delta=0
+clone-java exploratory probes: 18 (not gated)
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 45409
+clone-python: server steps=31 assertions=163 failed=0
+client bundle built for clone-python: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-python.cjs (base=http://127.0.0.1:45409)
+clone-python client chain mode=normal sql_unchanged=True notification_delta=0
+clone-python exploratory probes: 18 (not gated)
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir21-candles-check-mi_xop7x/runs/run-20261127T152032Z-9b94c2 checked_ports=4 listening_after_cleanup=0
+backend comparison: 0 differences
+exploratory probes: 1 of 18 differ between the backends (recorded only, not gated; F1a timestamp shape normalized in the diff)
+frozen java gate: 0 differences vs the round 20 samples
+sanitization replaced secrets under aliases: {}
+exit_code=0 elapsed=49.8s
+[positive] rc=0 (expected 0) latest_changed=False reference_changed=False
+[positive] redirected latest exit_code=0 backend_diff_count=0 zero_write_ok=True frozen_java_ok=True client_chain_ok=True
+[positive] run dir: /tmp/pir21-candles-check-mi_xop7x
+[positive] VERDICT: PASS
+round21 marketdata-candles run=run-20261127T152122Z-e87aa9 dir=/tmp/pir21-candles-check-wosld209/runs/run-20261127T152122Z-e87aa9
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: ['reverse-items=ca01@clone-python']
+client faults: none
+cluster port=46003 data=/tmp/pir11_work_rl8ht4it/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 53767
+clone-java: server steps=31 assertions=163 failed=0
+client bundle built for clone-java: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-java.cjs (base=http://127.0.0.1:53767)
+clone-java client chain mode=normal sql_unchanged=True notification_delta=0
+clone-java exploratory probes: 18 (not gated)
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 41021
+clone-python: server steps=31 assertions=163 failed=2
+client bundle built for clone-python: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-python.cjs (base=http://127.0.0.1:41021)
+clone-python client chain mode=normal sql_unchanged=True notification_delta=0
+clone-python exploratory probes: 18 (not gated)
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir21-candles-check-wosld209/runs/run-20261127T152122Z-e87aa9 checked_ports=4 listening_after_cleanup=0
+backend comparison: 1 differences
+exploratory probes: 1 of 18 differ between the backends (recorded only, not gated; F1a timestamp shape normalized in the diff)
+frozen java gate: 0 differences vs the round 20 samples
+reference comparison: 1 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=45.8s
+FAIL reason: backend differences: step ca01 differs between backends: $.response.body.items[0].asOf: "2026-06-01T10:45:00.123456Z" != "2026-06-05T10:45:00.123456Z"; $.response.body.items[0].close: "105.5" != "109.35"; $.response.body.items[0].high: "106.2" != "110.4" (+27 more)
+FAIL reason: mapping FAIL GET /api/v1/marketdata/candles: 2 failing assertions
+FAIL reason: 2 assertions failed
+FAIL reason: run does not match the controlled success reference: step ca01 on clone-python differs vs reference
+marketdata-candles run did not pass cleanly; see /tmp/pir21-candles-check-wosld209/runs/run-20261127T152122Z-e87aa9
+[reverse-items] rc=1 (expected 1) latest_changed=False reference_changed=False
+[reverse-items]   reason: backend differences: step ca01 differs between backends: $.response.body.items[0].asOf: "2026-06-01T10:45:00.123456Z" != "2026-06-05T10:45:00.123456Z"; $.response.body.items[0].close: "105.5" != "109.35"; $.response.body
+[reverse-items]   reason: mapping FAIL GET /api/v1/marketdata/candles: 2 failing assertions
+[reverse-items]   reason: 2 assertions failed
+[reverse-items]   reason: run does not match the controlled success reference: step ca01 on clone-python differs vs reference
+[reverse-items] run dir: /tmp/pir21-candles-check-wosld209
+[reverse-items] VERDICT: PASS
+round21 marketdata-candles run=run-20261127T152208Z-fd8d77 dir=/tmp/pir21-candles-check-v_tlj5tk/runs/run-20261127T152208Z-fd8d77
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: ['mutate-value=ca01@clone-python']
+client faults: none
+cluster port=35595 data=/tmp/pir11_work_65y82gzx/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 35233
+clone-java: server steps=31 assertions=163 failed=0
+client bundle built for clone-java: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-java.cjs (base=http://127.0.0.1:35233)
+clone-java client chain mode=normal sql_unchanged=True notification_delta=0
+clone-java exploratory probes: 18 (not gated)
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 56239
+clone-python: server steps=31 assertions=163 failed=1
+client bundle built for clone-python: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-python.cjs (base=http://127.0.0.1:56239)
+clone-python client chain mode=normal sql_unchanged=True notification_delta=0
+clone-python exploratory probes: 18 (not gated)
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir21-candles-check-v_tlj5tk/runs/run-20261127T152208Z-fd8d77 checked_ports=4 listening_after_cleanup=0
+backend comparison: 1 differences
+exploratory probes: 1 of 18 differ between the backends (recorded only, not gated; F1a timestamp shape normalized in the diff)
+frozen java gate: 0 differences vs the round 20 samples
+reference comparison: 1 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=44.0s
+FAIL reason: backend differences: step ca01 differs between backends: $.response.body.items[0].close: "105.5" != "105.9"
+FAIL reason: mapping FAIL GET /api/v1/marketdata/candles: 1 failing assertions
+FAIL reason: 1 assertions failed
+FAIL reason: run does not match the controlled success reference: step ca01 on clone-python differs vs reference
+marketdata-candles run did not pass cleanly; see /tmp/pir21-candles-check-v_tlj5tk/runs/run-20261127T152208Z-fd8d77
+[mutate-value] rc=1 (expected 1) latest_changed=False reference_changed=False
+[mutate-value]   reason: backend differences: step ca01 differs between backends: $.response.body.items[0].close: "105.5" != "105.9"
+[mutate-value]   reason: mapping FAIL GET /api/v1/marketdata/candles: 1 failing assertions
+[mutate-value]   reason: 1 assertions failed
+[mutate-value]   reason: run does not match the controlled success reference: step ca01 on clone-python differs vs reference
+[mutate-value] run dir: /tmp/pir21-candles-check-v_tlj5tk
+[mutate-value] VERDICT: PASS
+round21 marketdata-candles run=run-20261127T152252Z-50815c dir=/tmp/pir21-candles-check-cywmzxgf/runs/run-20261127T152252Z-50815c
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: ['drop-step=ca03@clone-python']
+client faults: none
+cluster port=37761 data=/tmp/pir11_work_v61zuslb/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 56901
+clone-java: server steps=31 assertions=163 failed=0
+client bundle built for clone-java: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-java.cjs (base=http://127.0.0.1:56901)
+clone-java client chain mode=normal sql_unchanged=True notification_delta=0
+clone-java exploratory probes: 18 (not gated)
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 56803
+clone-python: server steps=30 assertions=157 failed=0
+client bundle built for clone-python: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-python.cjs (base=http://127.0.0.1:56803)
+clone-python client chain mode=normal sql_unchanged=True notification_delta=0
+clone-python exploratory probes: 18 (not gated)
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir21-candles-check-cywmzxgf/runs/run-20261127T152252Z-50815c checked_ports=4 listening_after_cleanup=0
+backend comparison: 1 differences
+exploratory probes: 1 of 18 differ between the backends (recorded only, not gated; F1a timestamp shape normalized in the diff)
+frozen java gate: 0 differences vs the round 20 samples
+reference comparison: 10 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=44.0s
+FAIL reason: backend differences: two-end step ca03 missing on clone-python
+FAIL reason: mapping FAIL GET /api/v1/marketdata/candles: clone-python missing steps: ca03
+FAIL reason: run does not match the controlled success reference: step count differs vs reference: 68 vs 67; step ca04 on clone-python differs vs reference; step ca05 on clone-python differs vs reference
+marketdata-candles run did not pass cleanly; see /tmp/pir21-candles-check-cywmzxgf/runs/run-20261127T152252Z-50815c
+[drop-step] rc=1 (expected 1) latest_changed=False reference_changed=False
+[drop-step]   reason: backend differences: two-end step ca03 missing on clone-python
+[drop-step]   reason: mapping FAIL GET /api/v1/marketdata/candles: clone-python missing steps: ca03
+[drop-step]   reason: run does not match the controlled success reference: step count differs vs reference: 68 vs 67; step ca04 on clone-python differs vs reference; step ca05 on clone-python differs vs reference
+[drop-step] run dir: /tmp/pir21-candles-check-cywmzxgf
+[drop-step] VERDICT: PASS
+round21 marketdata-candles run=run-20261127T152336Z-c2da34 dir=/tmp/pir21-candles-check-6msm_gp7/runs/run-20261127T152336Z-c2da34
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: ['drop-assertions=GET /api/v1/marketdata/candles@clone-java']
+client faults: none
+cluster port=41683 data=/tmp/pir11_work_ok1p8ne8/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 35849
+clone-java: server steps=31 assertions=163 failed=0
+client bundle built for clone-java: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-java.cjs (base=http://127.0.0.1:35849)
+clone-java client chain mode=normal sql_unchanged=True notification_delta=0
+clone-java exploratory probes: 18 (not gated)
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 37241
+clone-python: server steps=31 assertions=163 failed=0
+client bundle built for clone-python: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-python.cjs (base=http://127.0.0.1:37241)
+clone-python client chain mode=normal sql_unchanged=True notification_delta=0
+clone-python exploratory probes: 18 (not gated)
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir21-candles-check-6msm_gp7/runs/run-20261127T152336Z-c2da34 checked_ports=4 listening_after_cleanup=0
+fault applied: drop-assertions removed 50 recorded assertions of GET /api/v1/marketdata/candles on clone-java (steps kept) effective=True
+backend comparison: 0 differences
+exploratory probes: 1 of 18 differ between the backends (recorded only, not gated; F1a timestamp shape normalized in the diff)
+frozen java gate: 0 differences vs the round 20 samples
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=48.3s
+FAIL reason: mapping FAIL GET /api/v1/marketdata/candles: clone-java steps without any assertion: ca01, ca02, ca03, ca04, ca05, ca06, ca07, ca08, ca09
+marketdata-candles run did not pass cleanly; see /tmp/pir21-candles-check-6msm_gp7/runs/run-20261127T152336Z-c2da34
+[drop-assertions] rc=1 (expected 1) latest_changed=False reference_changed=False
+[drop-assertions]   reason: mapping FAIL GET /api/v1/marketdata/candles: clone-java steps without any assertion: ca01, ca02, ca03, ca04, ca05, ca06, ca07, ca08, ca09
+[drop-assertions] run dir: /tmp/pir21-candles-check-6msm_gp7
+[drop-assertions] VERDICT: PASS
+round21 marketdata-candles run=run-20261127T152424Z-3a0109 dir=/tmp/pir21-candles-check-xhyfzk75/runs/run-20261127T152424Z-3a0109
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: ['python-deviation=ca01']
+client faults: none
+cluster port=58387 data=/tmp/pir11_work_62j1fptt/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 34215
+clone-java: server steps=31 assertions=163 failed=0
+client bundle built for clone-java: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-java.cjs (base=http://127.0.0.1:34215)
+clone-java client chain mode=normal sql_unchanged=True notification_delta=0
+clone-java exploratory probes: 18 (not gated)
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 45605
+clone-python: server steps=31 assertions=163 failed=0
+client bundle built for clone-python: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-python.cjs (base=http://127.0.0.1:45605)
+clone-python client chain mode=normal sql_unchanged=True notification_delta=0
+clone-python exploratory probes: 18 (not gated)
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir21-candles-check-xhyfzk75/runs/run-20261127T152424Z-3a0109 checked_ports=4 listening_after_cleanup=0
+fault applied: python-deviation mutated recorded clone-python step ca01 at items[0].close: 105.5 -> 105.9 effective=True
+backend comparison: 1 differences
+exploratory probes: 1 of 18 differ between the backends (recorded only, not gated; F1a timestamp shape normalized in the diff)
+frozen java gate: 0 differences vs the round 20 samples
+reference comparison: 1 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=47.7s
+FAIL reason: backend differences: step ca01 differs between backends: $.response.body.items[0].close: "105.5" != "105.9"
+FAIL reason: run does not match the controlled success reference: step ca01 on clone-python differs vs reference
+marketdata-candles run did not pass cleanly; see /tmp/pir21-candles-check-xhyfzk75/runs/run-20261127T152424Z-3a0109
+[python-deviation] rc=1 (expected 1) latest_changed=False reference_changed=False
+[python-deviation]   reason: backend differences: step ca01 differs between backends: $.response.body.items[0].close: "105.5" != "105.9"
+[python-deviation]   reason: run does not match the controlled success reference: step ca01 on clone-python differs vs reference
+[python-deviation] run dir: /tmp/pir21-candles-check-xhyfzk75
+[python-deviation] VERDICT: PASS
+round21 marketdata-candles run=run-20261127T152512Z-193385 dir=/tmp/pir21-candles-check-nvrzcijq/runs/run-20261127T152512Z-193385
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: ['inject-write=clone-python']
+client faults: none
+cluster port=48017 data=/tmp/pir11_work_s2lg4pfs/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 40453
+clone-java: server steps=31 assertions=163 failed=0
+client bundle built for clone-java: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-java.cjs (base=http://127.0.0.1:40453)
+clone-java client chain mode=normal sql_unchanged=True notification_delta=0
+clone-java exploratory probes: 18 (not gated)
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 37693
+clone-python: server steps=31 assertions=163 failed=0
+client bundle built for clone-python: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-python.cjs (base=http://127.0.0.1:37693)
+clone-python client chain mode=normal sql_unchanged=True notification_delta=0
+clone-python exploratory probes: 18 (not gated)
+clone-python zero_write ok=False
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir21-candles-check-nvrzcijq/runs/run-20261127T152512Z-193385 checked_ports=4 listening_after_cleanup=0
+fault applied: inserted BINANCE:SPOT:FAULT-PIR21 into instruments effective=n/a
+backend comparison: 0 differences
+exploratory probes: 1 of 18 differ between the backends (recorded only, not gated; F1a timestamp shape normalized in the diff)
+frozen java gate: 0 differences vs the round 20 samples
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=48.4s
+FAIL reason: zero-write violated on clone-python
+marketdata-candles run did not pass cleanly; see /tmp/pir21-candles-check-nvrzcijq/runs/run-20261127T152512Z-193385
+[inject-write] rc=1 (expected 1) latest_changed=False reference_changed=False
+[inject-write]   reason: zero-write violated on clone-python
+[inject-write] run dir: /tmp/pir21-candles-check-nvrzcijq
+[inject-write] VERDICT: PASS
+round21 marketdata-candles run=run-20261127T152601Z-90026f dir=/tmp/pir21-candles-check-vjhvu2_k/runs/run-20261127T152601Z-90026f
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: ['add-notification=clone-java']
+client faults: none
+cluster port=45485 data=/tmp/pir11_work_c19d80w4/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 54457
+clone-java: server steps=31 assertions=163 failed=0
+client bundle built for clone-java: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-java.cjs (base=http://127.0.0.1:54457)
+clone-java client chain mode=normal sql_unchanged=True notification_delta=0
+clone-java exploratory probes: 18 (not gated)
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 60529
+clone-python: server steps=31 assertions=163 failed=0
+client bundle built for clone-python: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-python.cjs (base=http://127.0.0.1:60529)
+clone-python client chain mode=normal sql_unchanged=True notification_delta=0
+clone-python exploratory probes: 18 (not gated)
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 1
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir21-candles-check-vjhvu2_k/runs/run-20261127T152601Z-90026f checked_ports=4 listening_after_cleanup=0
+fault applied: sent candle_updated via pg_notify effective=n/a
+backend comparison: 0 differences
+exploratory probes: 1 of 18 differ between the backends (recorded only, not gated; F1a timestamp shape normalized in the diff)
+frozen java gate: 0 differences vs the round 20 samples
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=48.4s
+FAIL reason: final notifications not empty for clone-java: ['{"pir21":"fault-add-notification"}']
+marketdata-candles run did not pass cleanly; see /tmp/pir21-candles-check-vjhvu2_k/runs/run-20261127T152601Z-90026f
+[add-notification] rc=1 (expected 1) latest_changed=False reference_changed=False
+[add-notification]   reason: final notifications not empty for clone-java: ['{"pir21":"fault-add-notification"}']
+[add-notification] run dir: /tmp/pir21-candles-check-vjhvu2_k
+[add-notification] VERDICT: PASS
+round21 marketdata-candles run=run-20261127T152649Z-977ec5 dir=/tmp/pir21-candles-check-pv4jqugt/runs/run-20261127T152649Z-977ec5
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: none
+client faults: ['wrong-id@clone-python']
+cluster port=55467 data=/tmp/pir11_work_bik8ur9i/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 37077
+clone-java: server steps=31 assertions=163 failed=0
+client bundle built for clone-java: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-java.cjs (base=http://127.0.0.1:37077)
+clone-java client chain mode=normal sql_unchanged=True notification_delta=0
+clone-java exploratory probes: 18 (not gated)
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 58735
+clone-python: server steps=31 assertions=163 failed=0
+client bundle built for clone-python: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-python.cjs (base=http://127.0.0.1:58735)
+clone-python client chain mode=wrong-id sql_unchanged=True notification_delta=0
+clone-python exploratory probes: 18 (not gated)
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir21-candles-check-pv4jqugt/runs/run-20261127T152649Z-977ec5 checked_ports=4 listening_after_cleanup=0
+backend comparison: 1 differences
+exploratory probes: 1 of 18 differ between the backends (recorded only, not gated; F1a timestamp shape normalized in the diff)
+frozen java gate: 0 differences vs the round 20 samples
+reference comparison: 1 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=48.2s
+FAIL reason: backend differences: step cl03 differs between backends: $.request.url: "http://127.0.0.1:<port>/api/v1/marketdata/candles?instrumentId=BINANCE%3ASPOT%3ABTCUSDT&interval=1d&limit=300" != "http://127.0.0.1:<port>/api/v1/marketdata/candles?instrumentId=BINANCE%3ASPOT%3AZECUSDT&interval=1d&limit=300"; $.response.body.asOf: "2026-06-05T10:45:00.123456Z" != null; $.response.body.items: length 5 != 0 (+3 more)
+FAIL reason: mapping FAIL CLIENT apps/web/src/features/markets/api.ts: 5 failing assertions
+FAIL reason: 5 assertions failed
+FAIL reason: client chain failed on clone-python (mode=wrong-id): first failing assertion clone-python:cl03.url
+FAIL reason: run does not match the controlled success reference: step cl03 on clone-python differs vs reference
+marketdata-candles run did not pass cleanly; see /tmp/pir21-candles-check-pv4jqugt/runs/run-20261127T152649Z-977ec5
+[client-wrong-id] rc=1 (expected 1) latest_changed=False reference_changed=False
+[client-wrong-id]   reason: backend differences: step cl03 differs between backends: $.request.url: "http://127.0.0.1:<port>/api/v1/marketdata/candles?instrumentId=BINANCE%3ASPOT%3ABTCUSDT&interval=1d&limit=300" != "http://127.0.0.1:<port>/api/v1/m
+[client-wrong-id]   reason: mapping FAIL CLIENT apps/web/src/features/markets/api.ts: 5 failing assertions
+[client-wrong-id]   reason: 5 assertions failed
+[client-wrong-id]   reason: client chain failed on clone-python (mode=wrong-id): first failing assertion clone-python:cl03.url
+[client-wrong-id] run dir: /tmp/pir21-candles-check-pv4jqugt
+[client-wrong-id] VERDICT: PASS
+round21 marketdata-candles run=run-20261127T152737Z-7d8236 dir=/tmp/pir21-candles-check-vqztco5n/runs/run-20261127T152737Z-7d8236
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: none
+client faults: ['no-auth@clone-python']
+cluster port=42943 data=/tmp/pir11_work_bksandom/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 45523
+clone-java: server steps=31 assertions=163 failed=0
+client bundle built for clone-java: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-java.cjs (base=http://127.0.0.1:45523)
+clone-java client chain mode=normal sql_unchanged=True notification_delta=0
+clone-java exploratory probes: 18 (not gated)
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 32889
+clone-python: server steps=31 assertions=163 failed=0
+client bundle built for clone-python: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-python.cjs (base=http://127.0.0.1:32889)
+clone-python client chain mode=no-auth sql_unchanged=True notification_delta=0
+clone-python exploratory probes: 18 (not gated)
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir21-candles-check-vqztco5n/runs/run-20261127T152737Z-7d8236 checked_ports=4 listening_after_cleanup=0
+backend comparison: 3 differences
+exploratory probes: 1 of 18 differ between the backends (recorded only, not gated; F1a timestamp shape normalized in the diff)
+frozen java gate: 0 differences vs the round 20 samples
+reference comparison: 3 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=49.2s
+FAIL reason: backend differences: step cl01 differs between backends: $.request.headers.Authorization: absent on the right side; $.response.body.code: absent on the left side; $.response.body.items: absent on the right side (+7 more) (+2 more)
+FAIL reason: mapping FAIL CLIENT apps/web/src/features/markets/api.ts: 14 failing assertions
+FAIL reason: 14 assertions failed
+FAIL reason: client chain failed on clone-python (mode=no-auth): first failing assertion clone-python:cl01.http
+FAIL reason: run does not match the controlled success reference: step cl01 on clone-python differs vs reference; step cl02 on clone-python differs vs reference; step cl03 on clone-python differs vs reference
+marketdata-candles run did not pass cleanly; see /tmp/pir21-candles-check-vqztco5n/runs/run-20261127T152737Z-7d8236
+[client-no-auth] rc=1 (expected 1) latest_changed=False reference_changed=False
+[client-no-auth]   reason: backend differences: step cl01 differs between backends: $.request.headers.Authorization: absent on the right side; $.response.body.code: absent on the left side; $.response.body.items: absent on the right side (+7 more)
+[client-no-auth]   reason: mapping FAIL CLIENT apps/web/src/features/markets/api.ts: 14 failing assertions
+[client-no-auth]   reason: 14 assertions failed
+[client-no-auth]   reason: client chain failed on clone-python (mode=no-auth): first failing assertion clone-python:cl01.http
+[client-no-auth] run dir: /tmp/pir21-candles-check-vqztco5n
+[client-no-auth] VERDICT: PASS
+OVERALL: PASS
+CHECKS-RC=0

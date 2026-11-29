@@ -1,0 +1,1 @@
+NO-DRIFT: evidence-index.json matches in-memory rebuild

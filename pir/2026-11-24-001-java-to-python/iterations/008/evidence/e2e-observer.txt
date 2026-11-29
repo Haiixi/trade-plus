@@ -1,0 +1,2 @@
+LISTEN ready
+{"instrumentId":"BINANCE:SPOT:BTCUSDT","interval":"5m","openTime":"2026-11-25T03:15:00Z"}

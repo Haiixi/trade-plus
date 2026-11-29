@@ -1,0 +1,30 @@
+# Reproduction output BEFORE the round 21 instant-binding fix.
+# Source: final-run-rescan run-20261127T150523Z-79aefd exploratory-binding.json
+# (both rows quoted; Java side is the frozen baseline jar, Python side is the
+# pre-fix repo code).
+#
+# Java controller rule (tradepulse-bootstrap CandleController.java, lines
+# 28-31, read from the repository BEFORE the fix):
+#   @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant
+# i.e. ISO_DATE_TIME parse + Instant.from: an offset is REQUIRED and
+# RESPECTED, a local date-time (no offset) fails binding, an empty value
+# binds to null.
+#
+# ex01 (to-unzoned, query suffix "&to=2026-06-03T00:00:00")
+#   clone-java:   status=400 default error body {timestamp, status:400, error:"Bad Request", path:"/api/v1/marketdata/candles"}
+#   clone-python: status=200 openTimes=['2026-06-01T00:00:00Z', '2026-06-02T00:00:00Z']
+#     -> DEVIATION: python accepted a local date-time (read it at UTC)
+#        where Java rejects the binding.
+# ex02 (to-offset-plus0800, query suffix "&to=2026-06-03T08:00:00%2B08:00")
+#   clone-java:   status=200 openTimes=['2026-06-01T00:00:00Z', '2026-06-02T00:00:00Z']
+#   clone-python: status=400 default error body
+#     -> DEVIATION: python rejected an offset-bearing value where Java
+#        accepts it and respects the offset (00:00Z).
+# ex04 (to-empty, query suffix "&to=")
+#   clone-java:   status=200 openTimes=[06-01, 06-02, 06-03, 06-04, 06-05]
+#   clone-python: status=400 default error body
+#     -> DEVIATION: python 400 on the empty value where Java binds it to
+#        null (unfiltered full series).
+#
+# Expected AFTER the fix (java rows unchanged): ex01 python 400; ex02 python
+# 200 [06-01, 06-02]; ex04 python 200 full series - both ends identical.

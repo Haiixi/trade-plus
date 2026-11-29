@@ -1,0 +1,132 @@
+{
+  "schema": "pir20-marketdata-read-backend-compare/1",
+  "run_id": "run-20261127T092738Z-fde6d4",
+  "steps": [
+    {
+      "step": "de01",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "de02",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "de03",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "de04",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li01",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li02",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li03",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li04",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li05",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li06",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li07",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li08",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li09",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li10",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li11",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li12",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li13",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li14",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li15",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li16",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    },
+    {
+      "step": "li17",
+      "diffs": [
+        "missing on clone-python"
+      ]
+    }
+  ]
+}

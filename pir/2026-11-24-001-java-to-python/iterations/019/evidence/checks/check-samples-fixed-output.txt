@@ -1,0 +1,69 @@
+== A. reviewer's frozen check-samples.py against the frozen 018 version ==
+checkpoint with only a failed replay record, checker exit 0
+dual verification claimed without a dual replay, checker exit 0
+legacy checkpoints with a duplicate, received 3 count used by m10 2 business check True difference from submitted two-item response False
+both clones omit logout-all, rows marked FAIL ['/api/v1/auth/logout-all'] clone differences 0 final mapping gate True
+clone B retrieves its own a10 value False
+JWT header keys in a38, expected / actual / verdict ['alg', 'typ'] ['alg'] PASS
+
+== B. the same six inputs through the round 19 (fixed) functions ==
+[1] checkpoint mapping backed only by a FAILED historical record
+  unmodified index under the round 19 checker: exit 0; tampered (only the failing 015 record): exit 1 (round 18 accepted both with 0)
+  [OK ] the unmodified index passes
+  [OK ] negative control rejected: a FAIL record does not count as measured evidence -- FAIL: 3 error(s)
+  - [evidence-index.start.json] ev-015-checkpoints-suite: result pattern 'iterations/015/evidence/run-20261126T142416Z-e20094/checkpoints-parity.txt' matches none of the record files
+  - [evidence-index.start.json] ev-015-checkpoints-suite: re
+[2] claiming bidirectional verification without a bidirectional replay record
+  unmodified index under the round 19 checker: exit 0; tampered dual_verified: exit 1 (round 18 accepted with 0)
+  [OK ] the unmodified index passes
+  [OK ] the fabricated dual verification is rejected by the fixed version -- FAIL: 1 error(s)
+  - [evidence-index.json] GET /api/v1/auth/me: stored dual_verified=True != derived False (a dual claim needs a PASS replay-dual record covering this mapping)
+[3] legacy checkpoints: normal two items with a duplicated ETH entry (the original recorded 3 items as 2)
+  received: 3 entries; the count used by the fixed version: 3; duplicate symbols: ['ETHUSDT']
+  [OK ] the raw entry count is preserved as the primary record (3 != 2)
+  [OK ] duplicate symbols are exposed
+  [OK ] the by-symbol dictionary is not built for non-unique symbols
+  [OK ] the business assertion rejects duplicate entries
+  [OK ] differences from the original two-entry sample are judged as differences
+  [OK ] the normal two-entry sample shows no difference
+  round 19 R3 supplementary negative controls (same set of rules):
+    missing one item (only 1 entry remains): count=1 dup=[] assert=False diff=True
+  [OK ] negative control rejected: missing one item (only 1 entry remains)
+    appending a different symbol as a third entry: count=3 dup=[] assert=False diff=True
+  [OK ] negative control rejected: appending a different symbol as a third entry
+    changing the instrumentId of an item: count=2 dup=[] assert=False diff=True
+  [OK ] negative control rejected: changing the instrumentId of an item
+    changing the latestOpenTime of an item: count=2 dup=[] assert=False diff=True
+  [OK ] negative control rejected: changing the latestOpenTime of an item
+[4] two clones omit logout-all's steps and assertions (the original still judged the mapping as true)
+  logout-all status: FAIL reasons: ['clone-a missing steps: a15, a27', 'clone-b missing steps: a15, a27']
+  total failed assertions: 0; rows not PASS: ['/api/v1/auth/logout-all']
+  [OK ] the mapping is FAIL (no longer always-true because it is generated from a fixed checklist)
+  [OK ] the reason names the missing steps on both clones
+  [OK ] the final mapping judgment (gate) is false
+  [OK ] the normal full sample passes this gate
+  round 19 R7 supplementary negative controls (function-level):
+    keep steps, delete assertions: steps_without_assertions=['a13', 'a14', 'a26', 'a35']... status=FAIL
+  [OK ] deleting only the assertions is also judged FAIL
+    keep assertions, delete steps: missing=['a13', 'a14', 'a26', 'a35']... status=FAIL
+  [OK ] deleting only the steps is also judged FAIL
+    add one undeclared step: unexpected=['extra-undeclared-step'] status=FAIL
+  [OK ] undeclared steps are judged FAIL
+    change the notification count: total failed assertions=1 clone differences=1 status=FAIL
+  [OK ] changing the notification count is judged FAIL by both the assertion and the clone comparison
+[5] token identity: clone A's a04/a10 have the same value, clone B's have different values
+  clone B retrieving a10: 'sample-B-2' (the original took sample-B-1)
+  [OK ] clone B retrieving a10 yields its own value
+  [OK ] clone A retrieving a04/a10 yields the same value
+  [OK ] redaction covers all four issued values (including historical values under the same alias)
+  [OK ] the saved sample has no original values after redaction
+[6] a38 JWT decoding: expectation/actual/judgment consistent
+  the actually recorded header: {'alg': 'HS256'} (the original expectation contained typ, and it was still PASS)
+  verdict: True; header in expectation: {'alg': 'HS256'}; header in actual: {'alg': 'HS256'}
+  [OK ] the actual header in the server shape passes (expect/actual/judgment consistent)
+  an extra typ in the header: verdict=False
+  [OK ] an expectation header with an extra typ fails (no longer falsely PASS)
+  ver does not match: verdict=False
+  [OK ] a ver claim that does not match fails
+
+== verdict: ALL EXPECTED BEHAVIORS CONFIRMED (reviewer script on 018 exit=0) ==

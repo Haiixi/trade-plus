@@ -1,0 +1,4 @@
+false-me-without-record 1 ['FAIL: 1 error(s)', '  - [evidence-index.json] GET /api/v1/auth/me: stored dual_verified=True != derived False (a dual claim needs a PASS replay-dual record covering this mapping)']
+false-me-with-unrelated-candles-record 0 ['OK: 1 index file(s) validated (rescan=100 mappings)']
+passing-replay-script-missing 0 ['OK: 1 index file(s) validated (rescan=100 mappings)']
+only-candles-partial-record 0 ['OK: 1 index file(s) validated (rescan=100 mappings)']

@@ -1,0 +1,4 @@
+EVIDENCE_DIR=/tmp/pir-review9-failure-hz2w43vy/run-20261125T044814Z-7d8782
+cluster port=36619 data=/tmp/pir9_pg_e690ed59
+FAILED RuntimeError: independent review: intentional pre-readiness failure
+cleanup done evidence=/tmp/pir-review9-failure-hz2w43vy/run-20261125T044814Z-7d8782

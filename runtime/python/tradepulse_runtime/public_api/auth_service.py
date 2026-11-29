@@ -140,7 +140,9 @@ class AuthService:
             "accessToken": access_token,
             "refreshToken": refresh_token,
             "tokenType": "Bearer",
-            "expiresIn": self._settings.access_ttl_seconds,
+            # Java exposes Duration.toSeconds(); sub-second TTLs truncate here
+            # but keep full precision in the stored refresh expiry.
+            "expiresIn": int(self._settings.access_ttl_seconds),
             "user": _user_response(user),
         }
 

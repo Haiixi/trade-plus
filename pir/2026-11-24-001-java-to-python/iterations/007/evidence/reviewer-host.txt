@@ -1,0 +1,49 @@
+2026-11-25 · 第 7 轮评审 · 本机只读观测
+
+rg '^PRETTY_NAME=' /etc/os-release
+Ubuntu 24.04.2 LTS
+
+docker context show
+default（本机 Unix socket）
+
+docker info --format '{{.Images}} images, {{.Containers}} containers ({{.ContainersRunning}} running)'
+0 images, 0 containers (0 running)
+
+docker compose ls --all
+无 Compose 项目
+
+docker compose --env-file /dev/null --profile migrate --profile python-api --profile workers config --images
+postgres:17
+flyway/flyway:12.4.0
+trade-pulse-db-config-check
+trade-pulse-public-api
+trade-pulse-strategy-runner
+trade-pulse-backtest-worker
+trade-pulse-execution-engine
+trade-pulse-fusion-engine
+
+项目构建使用 runtime/python/Dockerfile 的 python:3.12-slim。
+Java 测试配置 tradepulse-bootstrap/src/test/resources/application.properties 指定 postgres:16-alpine。
+匿名探测 registry-1.docker.io/v2/，连接限时 3 秒、总限时 5 秒，HTTP 000，超时。没有拉取镜像。
+
+systemctl list-units --all 'tradepulse*' --no-pager --no-legend --plain
+tradepulse-backtest.service           active running
+tradepulse-bootstrap.service          inactive dead
+tradepulse-cn-marketdata.service      inactive dead
+tradepulse-execution-engine.service   active running
+tradepulse-fusion-engine.service      active running
+tradepulse-python.service             active running
+tradepulse-strategy-runner.service    active running
+tradepulse-web.service                active running
+tradepulse-cn-marketdata.timer        active waiting
+
+systemctl show -p LoadState --value tradepulse-public-api.service
+not-found
+
+pg_lsclusters -h（仅保留版本、集群、端口、状态）
+16 main 5432 online
+
+ss -ltn '( sport = :8080 or sport = :8091 )'
+LISTEN  0.0.0.0:8091
+8080 无监听。8091 OpenAPI 返回 HTTP 200，标题 TradePulse Python Runtime，共 5 个路径。
+现有入口 tradepulse_runtime.main:app。待迁移公共入口 tradepulse_runtime.public_api.main:app。

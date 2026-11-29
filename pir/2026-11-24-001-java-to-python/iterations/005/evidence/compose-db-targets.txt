@@ -1,0 +1,24 @@
+## default
+db-migrate FLYWAY_URL: jdbc:postgresql://postgres:5432/tradepulse
+public-api SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/tradepulse
+public-api TRADEPULSE_WORKER_DSN: postgresql://tradepulse:tradepulse@postgres:5432/tradepulse
+strategy-runner PG_DSN: postgresql://tradepulse:tradepulse@postgres:5432/tradepulse
+backtest-worker PG_DSN: postgresql://tradepulse:tradepulse@postgres:5432/tradepulse
+execution-engine PG_DSN: postgresql://tradepulse:tradepulse@postgres:5432/tradepulse
+fusion-engine PG_DSN: postgresql://tradepulse:tradepulse@postgres:5432/tradepulse
+## custom-consistent
+db-migrate FLYWAY_URL: jdbc:postgresql://db.example:5544/demo
+public-api SPRING_DATASOURCE_URL: jdbc:postgresql://db.example:5544/demo
+public-api TRADEPULSE_WORKER_DSN: postgresql://u2:p2@db.example:5544/demo
+strategy-runner PG_DSN: postgresql://u2:p2@db.example:5544/demo
+backtest-worker PG_DSN: postgresql://u2:p2@db.example:5544/demo
+execution-engine PG_DSN: postgresql://u2:p2@db.example:5544/demo
+fusion-engine PG_DSN: postgresql://u2:p2@db.example:5544/demo
+## custom-jdbc-only
+db-migrate FLYWAY_URL: jdbc:postgresql://db.example:5544/demo
+public-api SPRING_DATASOURCE_URL: jdbc:postgresql://db.example:5544/demo
+public-api TRADEPULSE_WORKER_DSN: postgresql://tradepulse:tradepulse@postgres:5432/tradepulse
+strategy-runner PG_DSN: postgresql://tradepulse:tradepulse@postgres:5432/tradepulse
+backtest-worker PG_DSN: postgresql://tradepulse:tradepulse@postgres:5432/tradepulse
+execution-engine PG_DSN: postgresql://tradepulse:tradepulse@postgres:5432/tradepulse
+fusion-engine PG_DSN: postgresql://tradepulse:tradepulse@postgres:5432/tradepulse

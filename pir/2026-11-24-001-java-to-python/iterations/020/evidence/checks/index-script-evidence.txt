@@ -1,0 +1,274 @@
+# 第 20 轮返修 · script 请求定位结果（F3 证据表）
+# 生成方式：用 020 校验器与构建器的两套独立定位器对登记库全部 13 个带
+# mapping_support 的 replay 条目逐项定位（脚本范围 = 条目 script + 同目录
+# import + 字面量引用加载的 .py 场景模块；动词依据必须在出现语句内部，
+# 邻近行/邻语句一律不计）。两套实现结论逐项一致。从仓库根运行。
+
+带 mapping_support 的条目数：13（指针型 ev-019-java-baseline 无 mapping_support，不走本规则）
+声明的 mapping_support 项总数：17
+== ev-008-compare-java  script=iterations/008/evidence/run_compare_java.py
+   扫描范围 1 个文件：pir/2026-11-24-001-java-to-python/iterations/008/evidence/run_compare_java.py
+   [OK  ] POST /internal/v1/marketdata/crypto/candles
+      - pir/2026-11-24-001-java-to-python/iterations/008/evidence/run_compare_java.py:21  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/008/evidence/run_compare_java.py:21  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/008/evidence/run_compare_java.py:53  constant PATH  -> 'POST' literal in the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/008/evidence/run_compare_java.py:125  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/008/evidence/run_compare_java.py:126  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/008/evidence/run_compare_java.py:130  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/008/evidence/run_compare_java.py:167  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/008/evidence/run_compare_java.py:168  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/008/evidence/run_compare_java.py:172  constant PATH  -> —
+      校验器结论: POST /internal/v1/marketdata/crypto/candles issued (constant PATH; 'POST' literal in the occurrence statement)
+== ev-009-ingest-suite  script=iterations/009/evidence/run_ingest_suite.py
+   扫描范围 1 个文件：pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py
+   [OK  ] POST /internal/v1/marketdata/crypto/candles
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:424  constant PATH  -> 'POST' literal in the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:433  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:988  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1123  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1125  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1128  constant PATH  -> .post( within the occurrence statement
+      校验器结论: POST /internal/v1/marketdata/crypto/candles issued (constant PATH; 'POST' literal in the occurrence statement)
+== ev-010-rerun-009-suite  script=iterations/009/evidence/run_ingest_suite.py
+   扫描范围 1 个文件：pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py
+   [OK  ] POST /internal/v1/marketdata/crypto/candles
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:424  constant PATH  -> 'POST' literal in the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:433  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:988  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1123  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1125  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1128  constant PATH  -> .post( within the occurrence statement
+      校验器结论: POST /internal/v1/marketdata/crypto/candles issued (constant PATH; 'POST' literal in the occurrence statement)
+== ev-011-rerun-009-suite  script=iterations/009/evidence/run_ingest_suite.py
+   扫描范围 1 个文件：pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py
+   [OK  ] POST /internal/v1/marketdata/crypto/candles
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:424  constant PATH  -> 'POST' literal in the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:433  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:988  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1123  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1125  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1128  constant PATH  -> .post( within the occurrence statement
+      校验器结论: POST /internal/v1/marketdata/crypto/candles issued (constant PATH; 'POST' literal in the occurrence statement)
+== ev-012-rerun-009-suite  script=iterations/009/evidence/run_ingest_suite.py
+   扫描范围 1 个文件：pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py
+   [OK  ] POST /internal/v1/marketdata/crypto/candles
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:424  constant PATH  -> 'POST' literal in the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:433  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:988  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1123  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1125  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1128  constant PATH  -> .post( within the occurrence statement
+      校验器结论: POST /internal/v1/marketdata/crypto/candles issued (constant PATH; 'POST' literal in the occurrence statement)
+== ev-013-rerun-009-suite  script=iterations/009/evidence/run_ingest_suite.py
+   扫描范围 1 个文件：pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py
+   [OK  ] POST /internal/v1/marketdata/crypto/candles
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:424  constant PATH  -> 'POST' literal in the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:433  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:988  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1123  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1125  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1128  constant PATH  -> .post( within the occurrence statement
+      校验器结论: POST /internal/v1/marketdata/crypto/candles issued (constant PATH; 'POST' literal in the occurrence statement)
+== ev-014-rerun-009-suite  script=iterations/009/evidence/run_ingest_suite.py
+   扫描范围 1 个文件：pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py
+   [OK  ] POST /internal/v1/marketdata/crypto/candles
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:424  constant PATH  -> 'POST' literal in the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:433  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:988  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1123  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1125  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1128  constant PATH  -> .post( within the occurrence statement
+      校验器结论: POST /internal/v1/marketdata/crypto/candles issued (constant PATH; 'POST' literal in the occurrence statement)
+== ev-015-checkpoints-suite  script=iterations/015/evidence/run_checkpoints_suite.py
+   扫描范围 2 个文件：pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py; pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py
+   [OK  ] POST /internal/v1/marketdata/crypto/checkpoints
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:37  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:37  constant CHECKPOINTS_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:216  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:243  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:382  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:402  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:410  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:419  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:422  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:426  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:446  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:478  constant CHECKPOINTS_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:495  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:497  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:506  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:509  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      校验器结论: POST /internal/v1/marketdata/crypto/checkpoints issued (constant CHECKPOINTS_PATH; helper raw_post() named after the POST verb)
+   [OK  ] POST /internal/v1/marketdata/crypto/candles
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:38  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:38  constant CANDLES_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:473  constant CANDLES_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:479  constant CANDLES_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:503  constant CANDLES_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:512  constant CANDLES_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:424  constant PATH  -> 'POST' literal in the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:433  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:988  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1123  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1125  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1128  constant PATH  -> .post( within the occurrence statement
+      校验器结论: POST /internal/v1/marketdata/crypto/candles issued (constant CANDLES_PATH; helper raw_post() named after the POST verb)
+== ev-016-probe-checkpoints  script=iterations/016/evidence/probe-checkpoints-r16.py
+   扫描范围 3 个文件：pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py; pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py; pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py
+   [OK  ] POST /internal/v1/marketdata/crypto/checkpoints
+      - pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:135  constant CHECKPOINTS_PATH  -> helper r15.raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:37  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:37  constant CHECKPOINTS_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:216  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:243  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:382  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:402  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:410  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:419  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:422  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:426  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:446  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:478  constant CHECKPOINTS_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:495  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:497  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:506  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:509  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      校验器结论: POST /internal/v1/marketdata/crypto/checkpoints issued (constant CHECKPOINTS_PATH; helper r15.raw_post() named after the POST verb)
+== ev-016-reviewer-checkpoints  script=iterations/016/evidence/reviewer-checkpoints.py
+   扫描范围 4 个文件：pir/2026-11-24-001-java-to-python/iterations/016/evidence/reviewer-checkpoints.py; pir/2026-11-24-001-java-to-python/iterations/015/evidence/review-checkpoints.py; pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py; pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py
+   [OK  ] POST /internal/v1/marketdata/crypto/checkpoints
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/review-checkpoints.py:32  constant CHECKPOINTS_PATH  -> helper suite.raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:37  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:37  constant CHECKPOINTS_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:216  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:243  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:382  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:402  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:410  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:419  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:422  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:426  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:446  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:478  constant CHECKPOINTS_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:495  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:497  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:506  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:509  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      校验器结论: POST /internal/v1/marketdata/crypto/checkpoints issued (constant CHECKPOINTS_PATH; helper suite.raw_post() named after the POST verb)
+   [OK  ] POST /internal/v1/marketdata/crypto/candles
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:38  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:38  constant CANDLES_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:473  constant CANDLES_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:479  constant CANDLES_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:503  constant CANDLES_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:512  constant CANDLES_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:424  constant PATH  -> 'POST' literal in the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:433  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:988  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1123  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1125  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1128  constant PATH  -> .post( within the occurrence statement
+      校验器结论: POST /internal/v1/marketdata/crypto/candles issued (constant CANDLES_PATH; helper raw_post() named after the POST verb)
+== ev-017-probe-duplicates  script=iterations/017/evidence/probe-duplicates-r17.py
+   扫描范围 3 个文件：pir/2026-11-24-001-java-to-python/iterations/017/evidence/probe-duplicates-r17.py; pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py; pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py
+   [OK  ] POST /internal/v1/marketdata/crypto/checkpoints
+      - pir/2026-11-24-001-java-to-python/iterations/017/evidence/probe-duplicates-r17.py:210  constant CHECKPOINTS_PATH  -> helper r15.raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:37  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:37  constant CHECKPOINTS_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:216  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:243  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:382  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:402  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:410  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:419  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:422  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:426  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:446  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:478  constant CHECKPOINTS_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:495  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:497  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:506  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:509  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      校验器结论: POST /internal/v1/marketdata/crypto/checkpoints issued (constant CHECKPOINTS_PATH; helper r15.raw_post() named after the POST verb)
+   [OK  ] POST /internal/v1/marketdata/crypto/candles
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:38  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:38  constant CANDLES_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:473  constant CANDLES_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:479  constant CANDLES_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:503  constant CANDLES_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:512  constant CANDLES_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:424  constant PATH  -> 'POST' literal in the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:433  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:988  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1123  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1125  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1128  constant PATH  -> .post( within the occurrence statement
+      校验器结论: POST /internal/v1/marketdata/crypto/candles issued (constant CANDLES_PATH; helper raw_post() named after the POST verb)
+== ev-017-rerun-checkpoints-suite  script=iterations/015/evidence/run_checkpoints_suite.py
+   扫描范围 2 个文件：pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py; pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py
+   [OK  ] POST /internal/v1/marketdata/crypto/checkpoints
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:37  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:37  constant CHECKPOINTS_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:216  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:243  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:382  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:402  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:410  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:419  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:422  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:426  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:446  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:478  constant CHECKPOINTS_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:495  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:497  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:506  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:509  constant CHECKPOINTS_PATH  -> helper raw_post() named after the POST verb
+      校验器结论: POST /internal/v1/marketdata/crypto/checkpoints issued (constant CHECKPOINTS_PATH; helper raw_post() named after the POST verb)
+   [OK  ] POST /internal/v1/marketdata/crypto/candles
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:38  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:38  constant CANDLES_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:473  constant CANDLES_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:479  constant CANDLES_PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:503  constant CANDLES_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py:512  constant CANDLES_PATH  -> helper raw_post() named after the POST verb
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:424  constant PATH  -> 'POST' literal in the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:433  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:988  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1123  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1125  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1128  constant PATH  -> .post( within the occurrence statement
+      校验器结论: POST /internal/v1/marketdata/crypto/candles issued (constant CANDLES_PATH; helper raw_post() named after the POST verb)
+== ev-017-rerun-ingest-suite  script=iterations/009/evidence/run_ingest_suite.py
+   扫描范围 1 个文件：pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py
+   [OK  ] POST /internal/v1/marketdata/crypto/candles
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  path literal  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:48  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:424  constant PATH  -> 'POST' literal in the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:433  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:988  constant PATH  -> —
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1123  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1125  constant PATH  -> .post( within the occurrence statement
+      - pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py:1128  constant PATH  -> .post( within the occurrence statement
+      校验器结论: POST /internal/v1/marketdata/crypto/candles issued (constant PATH; 'POST' literal in the occurrence statement)
+
+结论：17/17 项定位成功；构建器与校验器两套实现结论一致：True

@@ -1,0 +1,258 @@
+{
+  "input_sha256": {
+    "plan.md": "08db9363a1425ef3d5309849d7defadbacd974e4bc8799eb22e08d544ce4a608",
+    "iterations/021/plan-v2.3.md": "439bc7620c266112b172fe4c35323b3348c1a42c3994f0bd9603c3861bceac45",
+    "iterations/021/repair-prompt.md": "9a49ac750a7cb7b8b6e319cd7c332e081bb8a360bb0880d7dd4b80cbdaf4badc",
+    "iterations/021/implementation-report.md": "f80515eeed554f52521764961fec7589131d9382e73b0f0a5a25ee83513396be",
+    "iterations/020/review-report.md": "96389b87ae9cd2f17f12d5832ddf01cf6f9523fd50aed2d631cdcd1c0a74b3fc"
+  },
+  "git": {
+    "base": "8e84954aba4c6ad494aefc87c6c8448e21fc0dfb",
+    "head": "5b55a52d94e4196ab6a0e2b4eeef5d395458dbba",
+    "base_to_head_paths": 69,
+    "staged_paths": 0,
+    "unstaged_tracked_paths": 24,
+    "untracked_before_review_files": 1096
+  },
+  "verified_hash_manifest_entries": {
+    "delivery": 299,
+    "history": 668,
+    "source_after": 78
+  },
+  "round21_source": {
+    "manifest_before": "pir/2026-11-24-001-java-to-python/iterations/021/evidence/b-baseline/sha256-source-before.txt",
+    "manifest_after": "pir/2026-11-24-001-java-to-python/iterations/021/evidence/b-acceptance/sha256-source-after.txt",
+    "before_entries": 77,
+    "after_entries": 78,
+    "changed": [
+      {
+        "path": "runtime/python/tests/compat/backlog.json",
+        "before_sha256": "35bdcab09c216e57d9c1fc883de75988404cf73a9b58b799f8d9469e4aee9db9",
+        "after_sha256": "54800b18909bf9711d319695b1708c1f6835cf387a84b5dc7cd5d9e9120dbd1a",
+        "git_status": " M"
+      },
+      {
+        "path": "runtime/python/tests/compat/test_contract_coverage.py",
+        "before_sha256": "f5f966a764be98e2bba0780ba6e685bd10a09690f76cf67bb9cbad07e0d3860a",
+        "after_sha256": "772214e02e80e376168a1fbc9c770bb4f235a3c99f3e4964c3580b35e922857d",
+        "git_status": " M"
+      },
+      {
+        "path": "runtime/python/tests/conftest.py",
+        "before_sha256": "7b304b05232ef0beaac1c92213a0e3409c76368de287cefe6d7fb17968b7e04f",
+        "after_sha256": "29915f44ec2af7a9db9ac7e0b1e2494abdd1054dba5acd839b2a5987e03a2850",
+        "git_status": " M"
+      },
+      {
+        "path": "runtime/python/tradepulse_runtime/public_api/errors.py",
+        "before_sha256": "b898045b0d583a808ff48210cb4e444a6aec3c8126c19fa71519f24ceee276aa",
+        "after_sha256": "a2f2600906613f77dcd2aa104ce23a0eaa53318bb6d33fe3c0d5146038e2cb58",
+        "git_status": " M"
+      },
+      {
+        "path": "runtime/python/tradepulse_runtime/public_api/marketdata_service.py",
+        "before_sha256": "53b2739b47a9c1ef549c7b18b0ddf8252392ca9bfb4e25a614aeaf321205b9df",
+        "after_sha256": "f8c2a3ace28e30b28859c31a3576d5f3572f75265a5a430bd6f6e7ae5dea59e6",
+        "git_status": " M"
+      },
+      {
+        "path": "runtime/python/tradepulse_runtime/public_api/router_marketdata.py",
+        "before_sha256": "34730ffb82b02a62d96a07c97c0d9834bbba4b4312cfc24006a97aeda22bb2a0",
+        "after_sha256": "390bb7aca10c339c335212b4fe37661c25237e5e4b725af570d1131d79f3b72d",
+        "git_status": " M"
+      },
+      {
+        "path": "runtime/python/tradepulse_runtime/public_api/spring_binding.py",
+        "before_sha256": "3638e1e6cae6338f899609109c6a0bc888714f6fe4434b6d2cba1f3cf293f039",
+        "after_sha256": "34b5ba2695702e68dcda8805bdd264ffa5b93d62a481d7e6f7e5f22a3016b655",
+        "git_status": "??"
+      },
+      {
+        "path": "runtime/python/tradepulse_runtime/public_api/store.py",
+        "before_sha256": "26cedd3c89f48115adf0f191564996504362a5d811d8f87c52966ca1cfa53cf7",
+        "after_sha256": "f954e90162f8c517277b4c8e3cf82ad8fb26c7717e6b803b02f31c2ffd22f8f5",
+        "git_status": " M"
+      }
+    ],
+    "added": [
+      {
+        "path": "runtime/python/tests/test_public_api_marketdata_candles.py",
+        "after_sha256": "7c0dd552484cdf62f6d5a59c48ef1613e7183fd324c6fe166825db8a214abe58",
+        "git_status": "??"
+      }
+    ],
+    "removed": [],
+    "note": "changed/added/removed 均由两份清单逐路径对照得出；git_status 取自 git status --short --untracked-files=all"
+  },
+  "pytest": {
+    "passed": 65,
+    "warnings": 1
+  },
+  "service_runs": [
+    {
+      "label": "reviewer-independent",
+      "run": "run-20261127T212139Z-a6b703",
+      "results_sha256": "c6f982d0a3fbb7057cea453259719c62c6d5229197cfadb0a4867a91ff57ff78",
+      "exit": 0,
+      "assertions": {
+        "clone-java": 180,
+        "clone-python": 180
+      },
+      "backend_diff_count": 0,
+      "frozen_java_diff_count": 0,
+      "zero_write": {
+        "clone-java": true,
+        "clone-python": true
+      },
+      "notifications": {
+        "clone-java": 0,
+        "clone-python": 0
+      },
+      "remaining_ports": []
+    },
+    {
+      "label": "independent-caller",
+      "run": "run-20261127T212517Z-c8faf9",
+      "results_sha256": "eb55e9af7e7d1d7e5ee86615a51f5ea67439788498993bfae3718540058be5c0",
+      "exit": 0,
+      "assertions": {
+        "clone-java": 180,
+        "clone-python": 180
+      },
+      "backend_diff_count": 0,
+      "frozen_java_diff_count": 0,
+      "zero_write": {
+        "clone-java": true,
+        "clone-python": true
+      },
+      "notifications": {
+        "clone-java": 0,
+        "clone-python": 0
+      },
+      "remaining_ports": []
+    }
+  ],
+  "caller_observations": {
+    "clone-java": {
+      "id": "BINANCE:SPOT:BTCUSDT",
+      "detail": "BINANCE:SPOT:BTCUSDT",
+      "count": 5,
+      "price": "109.35",
+      "close": "109.35",
+      "asOf": "2026-06-05T10:45:00.123456Z",
+      "time": "2026-06-05T00:00:00Z"
+    },
+    "clone-python": {
+      "id": "BINANCE:SPOT:BTCUSDT",
+      "detail": "BINANCE:SPOT:BTCUSDT",
+      "count": 5,
+      "price": "109.35",
+      "close": "109.35",
+      "asOf": "2026-06-05T10:45:00.123456Z",
+      "time": "2026-06-05T00:00:00Z"
+    }
+  },
+  "client_bundle_records": {
+    "matches": 2,
+    "total": 16,
+    "observations": [
+      {
+        "run": "run-20261127T145318Z-f2632b",
+        "backend": "clone-java",
+        "file": "client/bundle-clone-java.cjs",
+        "matches": false
+      },
+      {
+        "run": "run-20261127T145318Z-f2632b",
+        "backend": "clone-python",
+        "file": "client/bundle-clone-python.cjs",
+        "matches": false
+      },
+      {
+        "run": "run-20261127T145455Z-2ed986",
+        "backend": "clone-java",
+        "file": "client/bundle-clone-java.cjs",
+        "matches": false
+      },
+      {
+        "run": "run-20261127T145455Z-2ed986",
+        "backend": "clone-python",
+        "file": "client/bundle-clone-python.cjs",
+        "matches": false
+      },
+      {
+        "run": "run-20261127T145547Z-439002",
+        "backend": "clone-java",
+        "file": "client/bundle-clone-java.cjs",
+        "matches": false
+      },
+      {
+        "run": "run-20261127T145547Z-439002",
+        "backend": "clone-python",
+        "file": "client/bundle-clone-python.cjs",
+        "matches": false
+      },
+      {
+        "run": "run-20261127T145632Z-1507e9",
+        "backend": "clone-java",
+        "file": "client/bundle-clone-java.cjs",
+        "matches": false
+      },
+      {
+        "run": "run-20261127T145632Z-1507e9",
+        "backend": "clone-python",
+        "file": "client/bundle-clone-python.cjs",
+        "matches": false
+      },
+      {
+        "run": "run-20261127T150523Z-79aefd",
+        "backend": "clone-java",
+        "file": "client/bundle-clone-java.cjs",
+        "matches": false
+      },
+      {
+        "run": "run-20261127T150523Z-79aefd",
+        "backend": "clone-python",
+        "file": "client/bundle-clone-python.cjs",
+        "matches": false
+      },
+      {
+        "run": "run-20261127T151835Z-9b70cc",
+        "backend": "clone-java",
+        "file": "client/bundle-clone-java.cjs",
+        "matches": false
+      },
+      {
+        "run": "run-20261127T151835Z-9b70cc",
+        "backend": "clone-python",
+        "file": "client/bundle-clone-python.cjs",
+        "matches": false
+      },
+      {
+        "run": "run-20261127T151923Z-f5a148",
+        "backend": "clone-java",
+        "file": "client/bundle-clone-java.cjs",
+        "matches": false
+      },
+      {
+        "run": "run-20261127T151923Z-f5a148",
+        "backend": "clone-python",
+        "file": "client/bundle-clone-python.cjs",
+        "matches": false
+      },
+      {
+        "run": "run-20261127T191905Z-efa9f7",
+        "backend": "clone-java",
+        "file": "client/bundle-clone-java.cjs",
+        "matches": true
+      },
+      {
+        "run": "run-20261127T191905Z-efa9f7",
+        "backend": "clone-python",
+        "file": "client/bundle-clone-python.cjs",
+        "matches": true
+      }
+    ]
+  },
+  "pre_review_bundle_digests_restored": true
+}

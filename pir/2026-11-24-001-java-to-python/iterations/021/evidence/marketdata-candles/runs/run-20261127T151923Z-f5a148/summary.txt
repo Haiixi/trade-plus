@@ -1,0 +1,33 @@
+round21 marketdata-candles run=run-20261127T151923Z-f5a148 dir=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/runs/run-20261127T151923Z-f5a148
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: none
+client faults: none
+cluster port=54323 data=/tmp/pir11_work_9bbk4wda/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 34069
+clone-java: server steps=31 assertions=163 failed=0
+client bundle built for clone-java: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-java.cjs (base=http://127.0.0.1:34069)
+clone-java client chain mode=normal sql_unchanged=True notification_delta=0
+clone-java exploratory probes: 18 (not gated)
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 59045
+clone-python: server steps=31 assertions=163 failed=0
+client bundle built for clone-python: /root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/client/bundle-clone-python.cjs (base=http://127.0.0.1:59045)
+clone-python client chain mode=normal sql_unchanged=True notification_delta=0
+clone-python exploratory probes: 18 (not gated)
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/runs/run-20261127T151923Z-f5a148 checked_ports=4 listening_after_cleanup=0
+backend comparison: 0 differences
+exploratory probes: 1 of 18 differ between the backends (recorded only, not gated; F1a timestamp shape normalized in the diff)
+frozen java gate: 0 differences vs the round 20 samples
+sanitization replaced secrets under aliases: {}
+exit_code=0 elapsed=48.2s

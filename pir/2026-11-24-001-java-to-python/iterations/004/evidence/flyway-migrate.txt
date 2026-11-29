@@ -1,0 +1,12 @@
+# flyway + schema evidence
+2026-11-24T18:10:03.026+08:00  INFO 766052 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "1 - baseline"
+2026-11-24T18:10:03.959+08:00  INFO 766052 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "28 - custom indicators"
+2026-11-24T18:10:04.074+08:00  INFO 766052 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 28 migrations to schema "public", now at version v28 (execution time 00:00.632s)
+
+## flyway history
+28|1|28|t
+## required tables present
+34
+t
+## custom numeric scale
+36|18

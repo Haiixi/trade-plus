@@ -1,0 +1,40 @@
+round20 marketdata-read run=run-20261127T092738Z-fde6d4 dir=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/020/evidence/marketdata-read/runs/run-20261127T092738Z-fde6d4
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: none
+cluster port=39257 data=/tmp/pir11_work_x7s3wk6u/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 35341
+clone-java: steps=30 assertions=156 failed=0
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+FAILED OperationalError: connection failed: connection to server at "127.0.0.1", port 39257 failed: server closed the connection unexpectedly
+	This probably means the server terminated abnormally
+	before or while processing the request.
+traceback (last 1500 chars):
+Traceback (most recent call last):
+  File "/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/020/evidence/marketdata-read/run_marketdata_read.py", line 1032, in main
+    pre_all = common.table_counts(dsn_by_backend[backend], suite)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/020/evidence/java-baseline/baseline_common.py", line 586, in table_counts
+    rows = suite.query(
+           ^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py", line 472, in query
+    with psycopg.connect(dsn) as conn:
+         ^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/.venv/lib/python3.12/site-packages/psycopg/connection.py", line 122, in connect
+    raise last_ex.with_traceback(None)
+psycopg.OperationalError: connection failed: connection to server at "127.0.0.1", port 39257 failed: server closed the connection unexpectedly
+	This probably means the server terminated abnormally
+	before or while processing the request.
+
+notifications clone-java: 1
+cleanup done evidence=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/020/evidence/marketdata-read/runs/run-20261127T092738Z-fde6d4 checked_ports=3 listening_after_cleanup=0
+backend comparison: 21 differences
+reference comparison: 1 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=37.3s

@@ -1,0 +1,176 @@
+round15 EVIDENCE_DIR=/tmp/tmpys5uih_7
+round15 cluster port=60771 data=/tmp/pir11_work_ta8saw8u/pgdata
+round15 base DB migrated with Java/Flyway and cloned
+round15 services healthy: java/python
+round15 ingest open_time=2026-11-26T19:55:00Z
+--- java identifiers ---
+[PASS] java identifier BINANCE/SPOT status | 200
+[PASS] java identifier BINANCE:SPOT:BTCUSDT | {"symbol": "BTCUSDT", "instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+[PASS] java identifier BINANCE/SWAP status | 200
+[PASS] java identifier BINANCE:SWAP:BTC-USDT | {"symbol": "BTCUSDT", "instrumentId": "BINANCE:SWAP:BTC-USDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+[PASS] java identifier OKX/SPOT status | 200
+[PASS] java identifier OKX:SPOT:BTC-USDT | {"symbol": "BTC-USDT", "instrumentId": "OKX:SPOT:BTC-USDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+[PASS] java identifier OKX/SWAP status | 200
+[PASS] java identifier OKX:SWAP:BTC-USDT-SWAP | {"symbol": "BTC-USDT-SWAP", "instrumentId": "OKX:SWAP:BTC-USDT-SWAP", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+--- python identifiers ---
+[PASS] python identifier BINANCE/SPOT status | 200
+[PASS] python identifier BINANCE:SPOT:BTCUSDT | {"symbol": "BTCUSDT", "instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+[PASS] python identifier BINANCE/SWAP status | 200
+[PASS] python identifier BINANCE:SWAP:BTC-USDT | {"symbol": "BTCUSDT", "instrumentId": "BINANCE:SWAP:BTC-USDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+[PASS] python identifier OKX/SPOT status | 200
+[PASS] python identifier OKX:SPOT:BTC-USDT | {"symbol": "BTC-USDT", "instrumentId": "OKX:SPOT:BTC-USDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+[PASS] python identifier OKX/SWAP status | 200
+[PASS] python identifier OKX:SWAP:BTC-USDT-SWAP | {"symbol": "BTC-USDT-SWAP", "instrumentId": "OKX:SWAP:BTC-USDT-SWAP", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+--- java client flow ---
+[PASS] java empty checkpoints status | got 200
+[PASS] java empty response envelope | {"items": [{"symbol": "BTCUSDT", "instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}, {
+[PASS] java empty items count | got 2
+[PASS] java empty items order
+[PASS] java item field order BTCUSDT | ['symbol', 'instrumentId', 'interval', 'latestOpenTime', 'missingBarsIn72h', 'lagSeconds']
+[PASS] java instrumentId BTCUSDT | BINANCE:SPOT:BTCUSDT
+[PASS] java interval BTCUSDT
+[PASS] java latest null BTCUSDT
+[PASS] java missing 864 BTCUSDT | 864
+[PASS] java lag -1 BTCUSDT | -1
+[PASS] java item field order SOLUSDT | ['symbol', 'instrumentId', 'interval', 'latestOpenTime', 'missingBarsIn72h', 'lagSeconds']
+[PASS] java instrumentId SOLUSDT | BINANCE:SPOT:SOLUSDT
+[PASS] java interval SOLUSDT
+[PASS] java latest null SOLUSDT
+[PASS] java missing 864 SOLUSDT | 864
+[PASS] java lag -1 SOLUSDT | -1
+[PASS] java client converted times | {'BTCUSDT': None, 'SOLUSDT': None}
+[PASS] java client last_quality | {'BTCUSDT': {'missingBarsIn72h': 864, 'lagSeconds': -1}, 'SOLUSDT': {'missingBarsIn72h': 864, 'lagSeconds': -1}}
+[PASS] java empty-state db counts | (0, 0)
+[PASS] java client ingest result | {'received': 1, 'changed': 1, 'unchanged': 0, 'checkpoints': [{'symbol': 'BTCUSDT', 'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '5m', 'latestOpenTime': 
+[PASS] java after checkpoints status | 200
+[PASS] java after items count | 2
+[PASS] java after latestOpenTime | 2026-11-26T19:55:00Z
+[PASS] java after missing 863 | 863
+[PASS] java after lag within request-time bounds | lag=390 bounds=390..391
+[PASS] java untouched symbol still empty | {"symbol": "SOLUSDT", "instrumentId": "BINANCE:SPOT:SOLUSDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+[PASS] java client converted after-time | 2026-11-26 19:55:00+00:00
+[PASS] java client after last_quality | {'missingBarsIn72h': 863, 'lagSeconds': 390}
+[PASS] java queries stayed read-only (instrument, candle counts) | (1, 1)
+--- python client flow ---
+[PASS] python empty checkpoints status | got 200
+[PASS] python empty response envelope | {"items": [{"symbol": "BTCUSDT", "instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}, {
+[PASS] python empty items count | got 2
+[PASS] python empty items order
+[PASS] python item field order BTCUSDT | ['symbol', 'instrumentId', 'interval', 'latestOpenTime', 'missingBarsIn72h', 'lagSeconds']
+[PASS] python instrumentId BTCUSDT | BINANCE:SPOT:BTCUSDT
+[PASS] python interval BTCUSDT
+[PASS] python latest null BTCUSDT
+[PASS] python missing 864 BTCUSDT | 864
+[PASS] python lag -1 BTCUSDT | -1
+[PASS] python item field order SOLUSDT | ['symbol', 'instrumentId', 'interval', 'latestOpenTime', 'missingBarsIn72h', 'lagSeconds']
+[PASS] python instrumentId SOLUSDT | BINANCE:SPOT:SOLUSDT
+[PASS] python interval SOLUSDT
+[PASS] python latest null SOLUSDT
+[PASS] python missing 864 SOLUSDT | 864
+[PASS] python lag -1 SOLUSDT | -1
+[PASS] python client converted times | {'BTCUSDT': None, 'SOLUSDT': None}
+[PASS] python client last_quality | {'BTCUSDT': {'missingBarsIn72h': 864, 'lagSeconds': -1}, 'SOLUSDT': {'missingBarsIn72h': 864, 'lagSeconds': -1}}
+[PASS] python empty-state db counts | (0, 0)
+[PASS] python client ingest result | {'received': 1, 'changed': 1, 'unchanged': 0, 'checkpoints': [{'symbol': 'BTCUSDT', 'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '5m', 'latestOpenTime': 
+[PASS] python after checkpoints status | 200
+[PASS] python after items count | 2
+[PASS] python after latestOpenTime | 2026-11-26T19:55:00Z
+[PASS] python after missing 863 | 863
+[PASS] python after lag within request-time bounds | lag=391 bounds=391..392
+[PASS] python untouched symbol still empty | {"symbol": "SOLUSDT", "instrumentId": "BINANCE:SPOT:SOLUSDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}
+[PASS] python client converted after-time | 2026-11-26 19:55:00+00:00
+[PASS] python client after last_quality | {'missingBarsIn72h': 863, 'lagSeconds': 391}
+[PASS] python queries stayed read-only (instrument, candle counts) | (1, 1)
+[PASS] parity empty-checkpoints-json | java=[('items', [[('symbol', 'BTCUSDT'), ('instrumentId', 'BINANCE:SPOT:BTCUSDT'), ('interval', '5m'), ('latestOpenTime', None), ('missingBarsIn72h', 864), ('lagSeconds', -1)], [('symbol', 'SOLUSDT'), ('instrumentId', 'BINANCE:SPOT:SOLUSDT'), ('interval', '5m'), ('latestOpenTime', None), ('missingBarsIn72h', 864), ('lagSeconds', -1)]])] python=[('items', [[('symbol', 'BTCUSDT'), ('instrumentId', 'BINANCE:SPOT:BTCUSDT'), ('interval', '5m'), ('latestOpenTime', None), ('missingBarsIn72h', 864), ('lagSeconds', -1)], [('symbol', 'SOLUSDT'), ('instrumentId', 'BINANCE:SPOT:SOLUSDT'), ('interval', '5m'), ('latestOpenTime', None), ('missingBarsIn72h', 864), ('lagSeconds', -1)]])]
+[PASS] parity after-checkpoints-normalized | java=(200, {'items': [{'symbol': 'BTCUSDT', 'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '5m', 'latestOpenTime': '2026-11-26T19:55:00Z', 'missingBarsIn72h': 863, 'lagSeconds': '<lag>'}, {'symbol': 'SOLUSDT', 'instrumentId': 'BINANCE:SPOT:SOLUSDT', 'interval': '5m', 'latestOpenTime': None, 'missingBarsIn72h': 864, 'lagSeconds': '<missing>'}]}) python=(200, {'items': [{'symbol': 'BTCUSDT', 'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '5m', 'latestOpenTime': '2026-11-26T19:55:00Z', 'missingBarsIn72h': 863, 'lagSeconds': '<lag>'}, {'symbol': 'SOLUSDT', 'instrumentId': 'BINANCE:SPOT:SOLUSDT', 'interval': '5m', 'latestOpenTime': None, 'missingBarsIn72h': 864, 'lagSeconds': '<missing>'}]})
+--- java validation probes ---
+java bad-venue: (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX')
+java bad-product: (400, 'VALIDATION_ERROR', 'productType must be SPOT or SWAP')
+java empty-symbols: (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items')
+java missing-symbols: (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items')
+java null-symbols: (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items')
+java too-many-symbols: (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items')
+java duplicate-normalized: (400, 'VALIDATION_ERROR', 'symbols contains duplicate: BTCUSDT')
+java invalid-symbol: (400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BAD!')
+java unsupported-quote: (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TPTEST')
+java okx-product-mismatch: (400, 'VALIDATION_ERROR', 'OKX symbol does not match productType: BTC-USDT-SWAP')
+java empty-object: (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX')
+java null-element: (400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: ')
+java number-element: (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 123')
+java bool-element: (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TRUE')
+java symbols-string: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+java symbols-object: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+java body-array: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+java body-string: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+java body-number: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+java null-body: (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX')
+java empty-body: (400, '<default>', 'Bad Request')
+java broken-json: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+java empty-body-wrong-signature: (400, '<default>', 'Bad Request')
+java empty-body-expired: (400, '<default>', 'Bad Request')
+java wrong-content-type: (415, '<default>', 'Unsupported Media Type')
+java no-content-type: (415, '<default>', 'Unsupported Media Type')
+--- python validation probes ---
+python bad-venue: (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX')
+python bad-product: (400, 'VALIDATION_ERROR', 'productType must be SPOT or SWAP')
+python empty-symbols: (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items')
+python missing-symbols: (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items')
+python null-symbols: (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items')
+python too-many-symbols: (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items')
+python duplicate-normalized: (400, 'VALIDATION_ERROR', 'symbols contains duplicate: BTCUSDT')
+python invalid-symbol: (400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BAD!')
+python unsupported-quote: (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TPTEST')
+python okx-product-mismatch: (400, 'VALIDATION_ERROR', 'OKX symbol does not match productType: BTC-USDT-SWAP')
+python empty-object: (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX')
+python null-element: (400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: ')
+python number-element: (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 123')
+python bool-element: (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TRUE')
+python symbols-string: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+python symbols-object: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+python body-array: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+python body-string: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+python body-number: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+python null-body: (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX')
+python empty-body: (400, '<default>', 'Bad Request')
+python broken-json: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+python empty-body-wrong-signature: (400, '<default>', 'Bad Request')
+python empty-body-expired: (400, '<default>', 'Bad Request')
+python wrong-content-type: (415, '<default>', 'Unsupported Media Type')
+python no-content-type: (415, '<default>', 'Unsupported Media Type')
+[PASS] parity validation-probes | java={'bad-venue': (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX'), 'bad-product': (400, 'VALIDATION_ERROR', 'productType must be SPOT or SWAP'), 'empty-symbols': (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items'), 'missing-symbols': (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items'), 'null-symbols': (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items'), 'too-many-symbols': (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items'), 'duplicate-normalized': (400, 'VALIDATION_ERROR', 'symbols contains duplicate: BTCUSDT'), 'invalid-symbol': (400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BAD!'), 'unsupported-quote': (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TPTEST'), 'okx-product-mismatch': (400, 'VALIDATION_ERROR', 'OKX symbol does not match productType: BTC-USDT-SWAP'), 'empty-object': (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX'), 'null-element': (400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: '), 'number-element': (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 123'), 'bool-element': (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TRUE'), 'symbols-string': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'symbols-object': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'body-array': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'body-string': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'body-number': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'null-body': (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX'), 'empty-body': (400, '<default>', 'Bad Request'), 'broken-json': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'empty-body-wrong-signature': (400, '<default>', 'Bad Request'), 'empty-body-expired': (400, '<default>', 'Bad Request'), 'wrong-content-type': (415, '<default>', 'Unsupported Media Type'), 'no-content-type': (415, '<default>', 'Unsupported Media Type')} python={'bad-venue': (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX'), 'bad-product': (400, 'VALIDATION_ERROR', 'productType must be SPOT or SWAP'), 'empty-symbols': (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items'), 'missing-symbols': (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items'), 'null-symbols': (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items'), 'too-many-symbols': (400, 'VALIDATION_ERROR', 'symbols must contain between 1 and 100 items'), 'duplicate-normalized': (400, 'VALIDATION_ERROR', 'symbols contains duplicate: BTCUSDT'), 'invalid-symbol': (400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: BAD!'), 'unsupported-quote': (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TPTEST'), 'okx-product-mismatch': (400, 'VALIDATION_ERROR', 'OKX symbol does not match productType: BTC-USDT-SWAP'), 'empty-object': (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX'), 'null-element': (400, 'VALIDATION_ERROR', 'invalid BINANCE symbol: '), 'number-element': (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: 123'), 'bool-element': (400, 'VALIDATION_ERROR', 'unsupported BINANCE quote currency: TRUE'), 'symbols-string': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'symbols-object': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'body-array': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'body-string': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'body-number': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'null-body': (400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX'), 'empty-body': (400, '<default>', 'Bad Request'), 'broken-json': (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON'), 'empty-body-wrong-signature': (400, '<default>', 'Bad Request'), 'empty-body-expired': (400, '<default>', 'Bad Request'), 'wrong-content-type': (415, '<default>', 'Unsupported Media Type'), 'no-content-type': (415, '<default>', 'Unsupported Media Type')}
+--- java auth probes ---
+java cross-route first /candles: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+java cross-route first /checkpoints: (200, '<other>', '{"items": [{"instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "lagSeconds": 393, "latestOpenTime": "2026-11-26T19:55:00Z", "missingBarsIn72h": 863, "symbol": "BTCUSDT"}]}')
+java auth wrong-signature: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+java auth expired: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+java auth replay-candles-then-checkpoints: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+java auth replay-checkpoints-then-candles: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+--- python auth probes ---
+python cross-route first /candles: (400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')
+python cross-route first /checkpoints: (200, '<other>', '{"items": [{"instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "lagSeconds": 393, "latestOpenTime": "2026-11-26T19:55:00Z", "missingBarsIn72h": 863, "symbol": "BTCUSDT"}]}')
+python auth wrong-signature: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+python auth expired: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+python auth replay-candles-then-checkpoints: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+python auth replay-checkpoints-then-candles: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+[PASS] parity auth-probes | java={'wrong-signature': (401, 'UNAUTHORIZED', 'Invalid ingest credentials'), 'expired': (401, 'UNAUTHORIZED', 'Invalid ingest credentials'), 'replay-candles-then-checkpoints': (401, 'UNAUTHORIZED', 'Invalid ingest credentials'), 'replay-checkpoints-then-candles': (401, 'UNAUTHORIZED', 'Invalid ingest credentials')} python={'wrong-signature': (401, 'UNAUTHORIZED', 'Invalid ingest credentials'), 'expired': (401, 'UNAUTHORIZED', 'Invalid ingest credentials'), 'replay-candles-then-checkpoints': (401, 'UNAUTHORIZED', 'Invalid ingest credentials'), 'replay-checkpoints-then-candles': (401, 'UNAUTHORIZED', 'Invalid ingest credentials')}
+--- java raw-timestamp probes ---
+java checkpoints-leading-zero: (200,)
+java checkpoints-plus-prefix: (200,)
+java candles-leading-zero: (400, 'VALIDATION_ERROR', 'candles[0] is not a closed 5m candle')
+java candles-plus-prefix: (400, 'VALIDATION_ERROR', 'candles[0] is not a closed 5m candle')
+java checkpoints-illegal-text: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+java candles-illegal-text: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+--- python raw-timestamp probes ---
+python checkpoints-leading-zero: (200,)
+python checkpoints-plus-prefix: (200,)
+python candles-leading-zero: (400, 'VALIDATION_ERROR', 'candles[0] is not a closed 5m candle')
+python candles-plus-prefix: (400, 'VALIDATION_ERROR', 'candles[0] is not a closed 5m candle')
+python checkpoints-illegal-text: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+python candles-illegal-text: (401, 'UNAUTHORIZED', 'Invalid ingest credentials')
+[PASS] parity raw-timestamp-probes | java={'checkpoints-leading-zero': (200,), 'checkpoints-plus-prefix': (200,), 'candles-leading-zero': (400, 'VALIDATION_ERROR', 'candles[0] is not a closed 5m candle'), 'candles-plus-prefix': (400, 'VALIDATION_ERROR', 'candles[0] is not a closed 5m candle'), 'checkpoints-illegal-text': (401, 'UNAUTHORIZED', 'Invalid ingest credentials'), 'candles-illegal-text': (401, 'UNAUTHORIZED', 'Invalid ingest credentials')} python={'checkpoints-leading-zero': (200,), 'checkpoints-plus-prefix': (200,), 'candles-leading-zero': (400, 'VALIDATION_ERROR', 'candles[0] is not a closed 5m candle'), 'candles-plus-prefix': (400, 'VALIDATION_ERROR', 'candles[0] is not a closed 5m candle'), 'checkpoints-illegal-text': (401, 'UNAUTHORIZED', 'Invalid ingest credentials'), 'candles-illegal-text': (401, 'UNAUTHORIZED', 'Invalid ingest credentials')}
+[PASS] java final read-only counts | (1, 1)
+[PASS] python final read-only counts | (1, 1)
+elapsed=29.7s
+ALL PARITY CHECKS PASSED
+cleanup done evidence=/tmp/tmpys5uih_7 checked_ports=4 listening_after_cleanup=0
+exit=0

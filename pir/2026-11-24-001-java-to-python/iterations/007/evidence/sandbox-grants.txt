@@ -1,0 +1,5 @@
+# sandbox grants after re-run (default DB)
+t|t|t|t|f
+payload read -> ERROR:  permission denied for table signals
+users read -> ERROR:  permission denied for table users
+custom_indicators read -> 0

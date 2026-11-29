@@ -1,0 +1,162 @@
+{
+ "captured_at": "2026-11-27T19:43:44Z",
+ "task_id": "2026-11-24-001-java-to-python",
+ "iteration": 21,
+ "purpose": "第 21 轮实施结束（证据打包后）的收尾快照：工作区状态与相对 b-baseline 的源码清单对照",
+ "repo_root": "/root/workspace/projects/trade-pulse",
+ "branch": "codex/java-to-python-migration",
+ "head": "5b55a52d94e4196ab6a0e2b4eeef5d395458dbba",
+ "base_revision": "8e84954aba4c6ad494aefc87c6c8448e21fc0dfb",
+ "staged_files": 0,
+ "unstaged_tracked_files": 24,
+ "untracked_files": 1095,
+ "untracked_under_pir": 1061,
+ "untracked_outside_pir": 34,
+ "tracked_modified_outside_pir": [
+  " M README.md",
+  " M deploy/tradepulse-bootstrap.service",
+  " M deploy/tradepulse-public-api.service",
+  " M docker-compose.yml",
+  " M docs/operations/python-public-api.md",
+  " M runtime/python/tests/compat/backlog.json",
+  " M runtime/python/tests/compat/test_contract_coverage.py",
+  " M runtime/python/tests/conftest.py",
+  " M runtime/python/tests/test_public_api_auth.py",
+  " M runtime/python/tests/test_public_api_config.py",
+  " M runtime/python/tests/test_public_api_health.py",
+  " M runtime/python/tests/test_public_api_marketdata.py",
+  " M runtime/python/tests/test_public_api_pg.py",
+  " M runtime/python/tests/test_public_api_transactions.py",
+  " M runtime/python/tradepulse_runtime/public_api/auth_service.py",
+  " M runtime/python/tradepulse_runtime/public_api/config.py",
+  " M runtime/python/tradepulse_runtime/public_api/errors.py",
+  " M runtime/python/tradepulse_runtime/public_api/main.py",
+  " M runtime/python/tradepulse_runtime/public_api/marketdata_service.py",
+  " M runtime/python/tradepulse_runtime/public_api/router_marketdata.py",
+  " M runtime/python/tradepulse_runtime/public_api/security.py",
+  " M runtime/python/tradepulse_runtime/public_api/store.py",
+  " M tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql"
+ ],
+ "untracked_outside_pir_list": [
+  "?? .zcode/plans/plan-sess_1801e0c0-22ef-4812-945c-4334b7fc980b.md",
+  "?? runtime/python/tests/pg_isolation.py",
+  "?? runtime/python/tests/test_pg_isolation.py",
+  "?? runtime/python/tests/test_pir11_suite_cleanup.py",
+  "?? runtime/python/tests/test_pir19_java_baseline_functions.py",
+  "?? runtime/python/tests/test_pir20_default_error_shape.py",
+  "?? runtime/python/tests/test_pir20_java_baseline_functions.py",
+  "?? runtime/python/tests/test_public_api_backtests.py",
+  "?? runtime/python/tests/test_public_api_categories_watchlists.py",
+  "?? runtime/python/tests/test_public_api_checkpoints.py",
+  "?? runtime/python/tests/test_public_api_custom_indicators.py",
+  "?? runtime/python/tests/test_public_api_deploy.py",
+  "?? runtime/python/tests/test_public_api_ingest.py",
+  "?? runtime/python/tests/test_public_api_marketdata_candles.py",
+  "?? runtime/python/tests/test_public_api_strategies.py",
+  "?? runtime/python/tests/test_spring_binding.py",
+  "?? runtime/python/tradepulse_runtime/public_api/backtest_service.py",
+  "?? runtime/python/tradepulse_runtime/public_api/crypto_ingest_service.py",
+  "?? runtime/python/tradepulse_runtime/public_api/custom_indicator_service.py",
+  "?? runtime/python/tradepulse_runtime/public_api/db_guard.py",
+  "?? runtime/python/tradepulse_runtime/public_api/router_backtest.py",
+  "?? runtime/python/tradepulse_runtime/public_api/router_custom_indicator.py",
+  "?? runtime/python/tradepulse_runtime/public_api/router_ingest.py",
+  "?? runtime/python/tradepulse_runtime/public_api/router_strategy.py",
+  "?? runtime/python/tradepulse_runtime/public_api/router_watchlist.py",
+  "?? runtime/python/tradepulse_runtime/public_api/spring_binding.py",
+  "?? runtime/python/tradepulse_runtime/public_api/strategy_service.py",
+  "?? runtime/python/tradepulse_runtime/public_api/watchlist_service.py",
+  "?? runtime/python/tradepulse_runtime/quant/__init__.py",
+  "?? runtime/python/tradepulse_runtime/quant/contract.py",
+  "?? runtime/python/tradepulse_runtime/quant/ir.py",
+  "?? runtime/python/tradepulse_runtime/quant/mathutil.py",
+  "?? runtime/python/tradepulse_runtime/quant/smc.py",
+  "?? runtime/python/tradepulse_runtime/quant/supertrend.py"
+ ],
+ "source_changes_since_baseline": {
+  "manifest_before": "pir/2026-11-24-001-java-to-python/iterations/021/evidence/b-baseline/sha256-source-before.txt",
+  "manifest_after": "pir/2026-11-24-001-java-to-python/iterations/021/evidence/b-acceptance/sha256-source-after.txt",
+  "before_entries": 77,
+  "after_entries": 78,
+  "changed": [
+   {
+    "path": "runtime/python/tests/compat/backlog.json",
+    "before_sha256": "35bdcab09c216e57d9c1fc883de75988404cf73a9b58b799f8d9469e4aee9db9",
+    "after_sha256": "54800b18909bf9711d319695b1708c1f6835cf387a84b5dc7cd5d9e9120dbd1a",
+    "git_status": " M"
+   },
+   {
+    "path": "runtime/python/tests/compat/test_contract_coverage.py",
+    "before_sha256": "f5f966a764be98e2bba0780ba6e685bd10a09690f76cf67bb9cbad07e0d3860a",
+    "after_sha256": "772214e02e80e376168a1fbc9c770bb4f235a3c99f3e4964c3580b35e922857d",
+    "git_status": " M"
+   },
+   {
+    "path": "runtime/python/tests/conftest.py",
+    "before_sha256": "7b304b05232ef0beaac1c92213a0e3409c76368de287cefe6d7fb17968b7e04f",
+    "after_sha256": "29915f44ec2af7a9db9ac7e0b1e2494abdd1054dba5acd839b2a5987e03a2850",
+    "git_status": " M"
+   },
+   {
+    "path": "runtime/python/tradepulse_runtime/public_api/errors.py",
+    "before_sha256": "b898045b0d583a808ff48210cb4e444a6aec3c8126c19fa71519f24ceee276aa",
+    "after_sha256": "a2f2600906613f77dcd2aa104ce23a0eaa53318bb6d33fe3c0d5146038e2cb58",
+    "git_status": " M"
+   },
+   {
+    "path": "runtime/python/tradepulse_runtime/public_api/marketdata_service.py",
+    "before_sha256": "53b2739b47a9c1ef549c7b18b0ddf8252392ca9bfb4e25a614aeaf321205b9df",
+    "after_sha256": "f8c2a3ace28e30b28859c31a3576d5f3572f75265a5a430bd6f6e7ae5dea59e6",
+    "git_status": " M"
+   },
+   {
+    "path": "runtime/python/tradepulse_runtime/public_api/router_marketdata.py",
+    "before_sha256": "34730ffb82b02a62d96a07c97c0d9834bbba4b4312cfc24006a97aeda22bb2a0",
+    "after_sha256": "390bb7aca10c339c335212b4fe37661c25237e5e4b725af570d1131d79f3b72d",
+    "git_status": " M"
+   },
+   {
+    "path": "runtime/python/tradepulse_runtime/public_api/spring_binding.py",
+    "before_sha256": "3638e1e6cae6338f899609109c6a0bc888714f6fe4434b6d2cba1f3cf293f039",
+    "after_sha256": "34b5ba2695702e68dcda8805bdd264ffa5b93d62a481d7e6f7e5f22a3016b655",
+    "git_status": "??"
+   },
+   {
+    "path": "runtime/python/tradepulse_runtime/public_api/store.py",
+    "before_sha256": "26cedd3c89f48115adf0f191564996504362a5d811d8f87c52966ca1cfa53cf7",
+    "after_sha256": "f954e90162f8c517277b4c8e3cf82ad8fb26c7717e6b803b02f31c2ffd22f8f5",
+    "git_status": " M"
+   }
+  ],
+  "added": [
+   {
+    "path": "runtime/python/tests/test_public_api_marketdata_candles.py",
+    "after_sha256": "7c0dd552484cdf62f6d5a59c48ef1613e7183fd324c6fe166825db8a214abe58",
+    "git_status": "??"
+   }
+  ],
+  "removed": [],
+  "note": "changed/added/removed 均由两份清单逐路径对照得出；git_status 取自 git status --short --untracked-files=all"
+ },
+ "history_unchanged": {
+  "manifest": "pir/2026-11-24-001-java-to-python/iterations/021/evidence/b-baseline/sha256-history-before.txt",
+  "command": "sha256sum -c pir/2026-11-24-001-java-to-python/iterations/021/evidence/b-baseline/sha256-history-before.txt  (cwd=repo root)",
+  "entries": 668,
+  "ok_count": 668,
+  "non_ok_count": 0,
+  "detail_file": "pir/2026-11-24-001-java-to-python/iterations/021/evidence/b-acceptance/sha256-history-check.txt"
+ },
+ "baseline_counts": {
+  "captured_at": "2026-11-27T14:11:33Z",
+  "head": "5b55a52d94e4196ab6a0e2b4eeef5d395458dbba",
+  "staged_files": 0,
+  "unstaged_tracked_files": 24,
+  "untracked_files": 900,
+  "untracked_under_pir": 867,
+  "untracked_outside_pir": 33,
+  "tracked_modified_outside_pir_count": 23,
+  "untracked_outside_pir_list_count": 33,
+  "source_manifest_entries": 77,
+  "history_manifest_entries": 668
+ }
+}

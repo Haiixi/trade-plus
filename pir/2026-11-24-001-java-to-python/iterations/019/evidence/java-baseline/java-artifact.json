@@ -1,0 +1,36 @@
+{
+  "schema": "pir19-java-artifact/1",
+  "workspace_root": "/root/workspace/projects/trade-pulse",
+  "source_revision": "8e84954aba4c6ad494aefc87c6c8448e21fc0dfb",
+  "expected_source_tree_digest": "7c09c149f6e869194de2a8f3b03a91b943e9f4ef81bdc1f8261d2bb297d91ab0",
+  "source_tree_digest": "7c09c149f6e869194de2a8f3b03a91b943e9f4ef81bdc1f8261d2bb297d91ab0",
+  "java_version": "openjdk version \"25.0.3\" 2026-04-21",
+  "maven_version": "Apache Maven 3.8.7",
+  "build_mode": "offline",
+  "built_from_git_archive": false,
+  "build_command": "jar re-used from the local cache and re-verified (28 migrations byte-equal; --no-reuse forces a fresh build)",
+  "jar_sha256": "be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017",
+  "jar_size": 65467236,
+  "classes_digest": "a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9",
+  "classes_digest_matches_round18": true,
+  "classes_digest_round18_reference": "a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9",
+  "migrations_in_jar": 28,
+  "migrations_match_repo": true,
+  "legacy_target_jar": {
+    "status": "compared",
+    "path": "tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar",
+    "sha256": "7128551bb4e0e43ef8aa1e16e7e03c68897f6939fd4bff82b753bc720f7fa4e0",
+    "mtime": "2026-10-16T06:16:00.205969+00:00",
+    "classes_digest": "a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9",
+    "classes_equal": true,
+    "migrations_match_repo": true
+  },
+  "jar_path": "/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar",
+  "cache_reused": true,
+  "baseline_checks": {
+    "baseline_vs_head_clean": true,
+    "baseline_vs_worktree_clean": true
+  },
+  "limitations": [],
+  "built_at": "2026-11-27T05:57:07.492375+00:00"
+}

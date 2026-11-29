@@ -1,0 +1,7 @@
+SHOW TimeZone for unconfigured libpq connection to new host-default initdb: [('Asia/Shanghai',)]
+Java effective session TimeZone via matching DSN ('Asia/Shanghai',)
+Java HTTP 200 changed 288 day row [(datetime.datetime(2025, 6, 1, 0, 0), Decimal('100.000000000000000000'), Decimal('101.000000000000000000'), Decimal('99.000000000000000000'), Decimal('100.000000000000000000'), '288.000000000000000000', 'AGGREGATED_5M')] 1d notice [{'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '1d', 'openTime': '2025-06-01T00:00:00Z'}]
+Python UTC effective session TimeZone via matching DSN ('UTC',)
+Python UTC HTTP 200 changed 288 day row [(datetime.datetime(2025, 6, 1, 0, 0), Decimal('100.000000000000000000'), Decimal('101.000000000000000000'), Decimal('99.000000000000000000'), Decimal('100.000000000000000000'), '288.000000000000000000', 'AGGREGATED_5M')] 1d notice [{'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '1d', 'openTime': '2025-06-01T00:00:00Z'}]
+Python Asia/Shanghai effective session TimeZone via matching DSN ('Asia/Shanghai',)
+Python Asia/Shanghai HTTP 200 changed 288 day row [(datetime.datetime(2025, 6, 1, 0, 0), Decimal('100.000000000000000000'), Decimal('101.000000000000000000'), Decimal('99.000000000000000000'), Decimal('100.000000000000000000'), '288.000000000000000000', 'AGGREGATED_5M')] 1d notice [{'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '1d', 'openTime': '2025-06-01T00:00:00Z'}]

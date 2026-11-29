@@ -1,0 +1,17 @@
+# index-check.txt — 索引校验器与漂移检查输出（记录生成时刻的最终状态）
+# 命令（均从仓库根执行）：
+#   runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/018/evidence/index/check_evidence_index.py
+#   runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/018/evidence/index/build_evidence_index.py --check
+
+校验口径：错误引用按语句匹配——从引用行向上 ≤8 行定位语句起点，括号配平，且语句区间必须
+包含引用行本身（否则报错）；要求 ErrorCode.<code> 与 HttpStatus.<status> 同语句。辅助调用
+validation(/invalidJson(/unauthorized(/upstream( 按固定语义接受（upstream( 语句内须有
+HttpStatus 字面量）；GlobalExceptionHandler.java:24-25 与 SPRING_DEFAULT 按保留规则。
+效果引用按 ±4 行窗口核对写入/发布标记。
+
+变异测试结论（均被捕获并退出 1）：(1) 引用行改到相邻 throw 语句内；(2) ResponseStatusException
+行误标为带 code 的错误码；(3) 引用行改到两条语句之间的空行（:332）；(4) 引用行改到方法声明行
+（:333，即第三轮修复前的实际缺陷形态）；(5) latest.json 指向缺失的 results 路径（/tmp 暂存）。
+
+== 校验器（默认校验末态与起点两个文件，exit=0） ==
+OK: 2 index file(s) validated (rescan=100 mappings)

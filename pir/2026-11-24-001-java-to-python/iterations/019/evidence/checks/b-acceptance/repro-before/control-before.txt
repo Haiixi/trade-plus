@@ -1,0 +1,166 @@
+round18 java baseline run=run-20261127T043306Z-d8aec5 dir=/tmp/pir18-review-svbjjdl9/run-20261127T043306Z-d8aec5
+artifact jar=/tmp/pir18-java-baseline/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=301dfece45b64046f3ee79737443448e07025c4366bd73448a4f9c3a0c31243e mode=offline classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+now=1795753986 aligned=1795753800 open_time=2026-11-27T04:20:00Z (business time shared by both clones)
+cluster port=48945 data=/tmp/pir11_work_xsyec78h/pgdata
+seed instance healthy
+seed SQL snapshot: {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+clones created; tables identical (34 tables)
+clone-a instance healthy on port 55867
+clone-a: steps=72 assertions=308 failed=0
+clone-a instance stopped and exit confirmed
+clone-b instance healthy on port 51705
+clone-b: steps=72 assertions=308 failed=0
+clone-b instance stopped and exit confirmed
+clone comparison: 0 differences
+notifications clone-a: 2
+notifications clone-b: 2
+cleanup done evidence=/tmp/pir18-review-svbjjdl9/run-20261127T043306Z-d8aec5 checked_ports=4 listening_after_cleanup=0
+cross-run comparison vs run-20261127T034938Z-b7a5ff: identical=True
+sanitization replaced secrets under aliases: {}
+exit_code=0 elapsed=54.9s
+{
+  "mode": "control",
+  "submitted_entry_exit": 0,
+  "changed_prior_steps": [],
+  "jar_sha256": "301dfece45b64046f3ee79737443448e07025c4366bd73448a4f9c3a0c31243e",
+  "mappings": [
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/register",
+      "status": "PASS",
+      "steps": 10,
+      "assertions": {
+        "total": 50,
+        "passed": 50,
+        "failed": 0
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "status": "PASS",
+      "steps": 22,
+      "assertions": {
+        "total": 90,
+        "passed": 90,
+        "failed": 0
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/me",
+      "status": "PASS",
+      "steps": 10,
+      "assertions": {
+        "total": 40,
+        "passed": 40,
+        "failed": 0
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/refresh",
+      "status": "PASS",
+      "steps": 14,
+      "assertions": {
+        "total": 54,
+        "passed": 54,
+        "failed": 0
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/logout",
+      "status": "PASS",
+      "steps": 8,
+      "assertions": {
+        "total": 34,
+        "passed": 34,
+        "failed": 0
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/logout-all",
+      "status": "PASS",
+      "steps": 4,
+      "assertions": {
+        "total": 20,
+        "passed": 20,
+        "failed": 0
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/change-password",
+      "status": "PASS",
+      "steps": 8,
+      "assertions": {
+        "total": 40,
+        "passed": 40,
+        "failed": 0
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/internal/v1/marketdata/crypto/checkpoints",
+      "status": "PASS",
+      "steps": 12,
+      "assertions": {
+        "total": 52,
+        "passed": 52,
+        "failed": 0
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/internal/v1/marketdata/crypto/candles",
+      "status": "PASS",
+      "steps": 16,
+      "assertions": {
+        "total": 72,
+        "passed": 72,
+        "failed": 0
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/internal/v1/marketdata/binance-futures/checkpoints",
+      "status": "PASS",
+      "steps": 14,
+      "assertions": {
+        "total": 62,
+        "passed": 62,
+        "failed": 0
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/internal/v1/marketdata/binance-futures/candles",
+      "status": "PASS",
+      "steps": 26,
+      "assertions": {
+        "total": 102,
+        "passed": 102,
+        "failed": 0
+      }
+    }
+  ],
+  "total": 616,
+  "failed": 0,
+  "comparison": {
+    "clone_diff_count": 0,
+    "clone_diffs": [],
+    "cross_run_identical": true,
+    "previous_run": "run-20261127T034938Z-b7a5ff",
+    "differences": []
+  },
+  "success_pointer_written": true,
+  "cleanup": {
+    "diagnostic": null,
+    "listening_ports": [],
+    "java_processes_left": [],
+    "leaked_workdirs": []
+  }
+}

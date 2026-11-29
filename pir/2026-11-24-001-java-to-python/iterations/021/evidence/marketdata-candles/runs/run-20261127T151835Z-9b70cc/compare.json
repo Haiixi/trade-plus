@@ -1,0 +1,17 @@
+{
+  "schema": "pir21-marketdata-candles-compare/1",
+  "run_id": "run-20261127T151835Z-9b70cc",
+  "backend_diff_count": 0,
+  "backend_diffs": [],
+  "reference": {
+    "mode": "compare",
+    "path": "/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/021/evidence/marketdata-candles/reference.json",
+    "present": true,
+    "matches": true,
+    "differences": [],
+    "artifact_identity_matches_reference": true,
+    "jar_bytes_match_reference": true,
+    "results_sha256": "1a944ca0aa9980f38098025cf25b14ae8e6265fe90e2f53f415232449f65ebf0"
+  },
+  "note": "runs are compared against reference.json and across the two backends; recorded array order is contractual and compared as recorded"
+}

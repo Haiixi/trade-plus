@@ -1,0 +1,26 @@
+# 第 20 轮索引校验运行记录（index-check）
+# 2026-11-27 · 从仓库根 /root/workspace/projects/trade-pulse 运行（第二阶段：并入 020 引擎/行情指针；起点快照不含任何 020 门内容）
+
+## $ python -B pir/2026-11-24-001-java-to-python/iterations/020/evidence/index/check_evidence_index.py（默认：末态 + 起点）
+OK: 2 index file(s) validated (rescan=100 mappings)
+exit=0
+
+## 显式传入两个文件
+OK: 2 index file(s) validated (rescan=100 mappings)
+exit=0
+
+## $ python -B …/index/build_evidence_index.py --check
+NO-DRIFT: evidence-index.json matches in-memory rebuild
+exit=0
+
+## $ python -B pir/2026-11-24-001-java-to-python/iterations/020/evidence/checks/check-index.py（评审四探针）
+false-me-without-record 1 FAIL: 1 error(s)
+false-me-with-unrelated-candles-record 1 FAIL: 2 error(s)
+passing-replay-script-missing 1 FAIL: 3 error(s)
+only-candles-partial-record 1 FAIL: 3 error(s)
+probe exit codes: [1, 1, 1, 1]
+exit=0
+
+## $ python -B pir/2026-11-24-001-java-to-python/iterations/020/evidence/b-acceptance/b-index-probes.py（B 对抗探针，只读）
+SUMMARY 14/14 expectations met
+exit=0

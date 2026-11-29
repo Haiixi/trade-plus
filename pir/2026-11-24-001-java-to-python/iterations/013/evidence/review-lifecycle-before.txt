@@ -1,0 +1,10 @@
+EVIDENCE_DIR=/tmp/tmpfrr73st3/logs/run-20261126T104819Z-0cdfba
+cluster port=40129 data=/tmp/tmpfrr73st3/migration/pgdata
+FAILED RuntimeError: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+F2 registered on entry: ['migrate-java']
+CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/tmpfrr73st3/migration listening_after=[] unconfirmed_processes=['migrate-java'] cluster_error=None cleanup_errors=['service migrate-java: ValueError: I/O operation on closed file.']
+F2 original body failure: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+F2 waits: 2 final poll: 0 clones: 0 work exists: True
+notifications delayed: 0
+cleanup done evidence=/tmp/tmpfrr73st3/logs/run-20261126T104819Z-6a33d9 checked_ports=0 listening_after_cleanup=0
+F3 main: 0 listener alive: True other service stops: 1 work exists: False

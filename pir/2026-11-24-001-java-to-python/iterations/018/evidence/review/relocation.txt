@@ -1,0 +1,2 @@
+Copy submitted build and common modules under a second checkout-shaped root. Start Python from that root and import both modules.
+build.ROOT == Path.cwd(), common.ROOT == Path.cwd(): False False

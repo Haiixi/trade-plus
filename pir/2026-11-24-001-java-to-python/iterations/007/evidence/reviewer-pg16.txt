@@ -1,0 +1,14 @@
+Flyway migrations=28 validated
+history= [(28, 28)]
+initial marker [(None,)]
+standalone guard normal exit marker [('pir_test_guard',)]
+custom db restricted privileges [('bar_time', True), ('instrument_id', True), ('interval', True), ('payload', False), ('strategy_id', True)] (True, False)
+/root/workspace/projects/trade-pulse/runtime/python/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+strategy runner same candle twice, signal count=1 both times; call roles ['runtime_sandbox', 'runtime_sandbox']
+pg suite 0 18 passed, 1 warning in 2.97s
+Compose-rendered db-config-check status 0 database targets are consistent
+actual API + worker schema check OK [('public',)] [('public',)]
+migration entry in alternate JDBC schema Flyway migrations=28 validated
+migration history by schema: (28, 28)
+isolated postgres stopped

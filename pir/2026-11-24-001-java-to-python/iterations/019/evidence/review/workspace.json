@@ -1,0 +1,31 @@
+{
+  "head": "5b55a52d94e4196ab6a0e2b4eeef5d395458dbba",
+  "branch": "codex/java-to-python-migration",
+  "base": "8e84954aba4c6ad494aefc87c6c8448e21fc0dfb",
+  "baseline_to_head": {
+    "files": 69,
+    "sha256": "80539e7961256daf91a4c5e8778125e1dff54eaa72085e0841228c2ad36c1cb5"
+  },
+  "staged": {
+    "files": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "unstaged_at_review": {
+    "files": 23,
+    "sha256": "c80d54af3df52e2f5602a12ab4cde540be70d8611e483777cad98bf9bf7bb8bd"
+  },
+  "untracked_count": 562,
+  "status_entries": 585,
+  "java_base_matches": true,
+  "round19": {
+    "count": 103,
+    "mismatches": []
+  },
+  "round18": {
+    "count": 58,
+    "mismatches": []
+  },
+  "round18_review_hash": "5548d74fafc95467a6a2238c745039bf86f9d23968842c328e1dd5a3043dbb98",
+  "round19_prompt_hash": "2b32184e8c2fc85fb3bd6e120940af113695e70bc7bd91f4036b4baa1966314b",
+  "controlled_reference_source_match": true
+}

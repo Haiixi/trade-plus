@@ -1,0 +1,10 @@
+{
+  "schema": "pir20-marketdata-read-final-notifications/1",
+  "run_id": "run-20261127T092738Z-fde6d4",
+  "backends": {
+    "clone-java": [
+      "LISTENER_ERROR consuming input failed: server closed the connection unexpectedly\n\tThis probably means the server terminated abnormally\n\tbefore or while processing the request."
+    ]
+  },
+  "empty": false
+}

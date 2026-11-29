@@ -1,0 +1,16 @@
+Creating new PostgreSQL cluster 16/regress ...
+isolated PG16; Flyway: migrations=28
+ingest: 200 {"received":1,"changed":1,"unchanged":0,"checkpoints":[{"symbol":"BTCUSDT","instrumentId":"BINANCE:SPOT:BTCUSDT","interval":"5m","latestOpenTime":"2026-11-25T03:30:00Z","missingBarsIn72h":863,"lagSeconds":168}]}
+idempotent: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"BTCUSDT","instrumentId":"BINANCE:SPOT:BTCUSDT","interval":"5m","latestOpenTime":"2026-11-25T03:30:00Z","missingBarsIn72h":863,"lagSeconds":168}]}
+replay: 401
+bad signature: 401
+forced rollback: 500 {"timestamp":"2026-11-25T03:37:48.707+00:00","status":500,"error":"Internal Server Error","path":"/internal/v1/marketdata/crypto/candles"}
+notifications: 1
+notification payload: {"instrumentId":"BINANCE:SPOT:BTCUSDT","interval":"5m","openTime":"2026-11-25T03:30:00Z"}
+signal count: 1
+checkpoint: 1
+signal strategy/instrument/interval/bar_time/runner: [(1, 'BINANCE:SPOT:BTCUSDT', '5m', datetime.datetime(2026, 11, 25, 11, 30, tzinfo=zoneinfo.ZoneInfo(key='Asia/Shanghai')), 'e2e-runner')]
+restricted listener processes: 2
+runner event: 2026-11-25 11:37:48,393 INFO strategy_runner candle_updated BINANCE:SPOT:BTCUSDT 5m 2026-11-25T03:30:00Z
+chain exit 0
+Dropping cluster 16/regress ...

@@ -1,0 +1,301 @@
+round20 marketdata-read run=run-20261127T104647Z-96f9c5 dir=/tmp/pir20-md-check-yboeevey/runs/run-20261127T104647Z-96f9c5
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: none
+cluster port=60329 data=/tmp/pir11_work__hv52bt4/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 59751
+clone-java: steps=31 assertions=163 failed=0
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 39127
+clone-python: steps=22 assertions=113 failed=0
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir20-md-check-yboeevey/runs/run-20261127T104647Z-96f9c5 checked_ports=4 listening_after_cleanup=0
+backend comparison: 0 differences
+sanitization replaced secrets under aliases: {}
+exit_code=0 elapsed=41.9s
+[positive] rc=0 (expected 0) latest_changed=False reference_changed=False
+[positive] redirected latest exit_code=0 backend_diff_count=0 zero_write_ok=True
+[positive] run dir: /tmp/pir20-md-check-yboeevey
+[positive] VERDICT: PASS
+round20 marketdata-read run=run-20261127T104729Z-fd5d3a dir=/tmp/pir20-md-check-3fikrziz/runs/run-20261127T104729Z-fd5d3a
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: ['reverse-items=li01@clone-java']
+cluster port=49817 data=/tmp/pir11_work_iqasunbx/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 51155
+clone-java: steps=31 assertions=163 failed=2
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 60011
+clone-python: steps=22 assertions=113 failed=0
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir20-md-check-3fikrziz/runs/run-20261127T104729Z-fd5d3a checked_ports=4 listening_after_cleanup=0
+backend comparison: 1 differences
+reference comparison: 1 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=42.0s
+FAIL reason: backend differences: step li01 differs between backends: $.response.body.items[0].asOf: null != "2026-10-31T12:00:00.654321Z"; $.response.body.items[0].baseCurrency: "ZEC" != "AAA"; $.response.body.items[0].changePct: null != "1.8854" (+15 more)
+FAIL reason: mapping FAIL GET /api/v1/marketdata/instruments: 2 failing assertions
+FAIL reason: 2 assertions failed
+FAIL reason: run does not match the controlled success reference: step li01 on clone-java differs vs reference
+marketdata-read run did not pass cleanly; see /tmp/pir20-md-check-3fikrziz/runs/run-20261127T104729Z-fd5d3a
+[reverse-items] rc=1 (expected 1) latest_changed=False reference_changed=False
+[reverse-items]   reason: backend differences: step li01 differs between backends: $.response.body.items[0].asOf: null != "2026-10-31T12:00:00.654321Z"; $.response.body.items[0].baseCurrency: "ZEC" != "AAA"; $.response.body.items[0].changePct: nu
+[reverse-items]   reason: mapping FAIL GET /api/v1/marketdata/instruments: 2 failing assertions
+[reverse-items]   reason: 2 assertions failed
+[reverse-items]   reason: run does not match the controlled success reference: step li01 on clone-java differs vs reference
+[reverse-items] run dir: /tmp/pir20-md-check-3fikrziz
+[reverse-items] VERDICT: PASS
+round20 marketdata-read run=run-20261127T104811Z-f9f688 dir=/tmp/pir20-md-check-5v7rf2h5/runs/run-20261127T104811Z-f9f688
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: ['mutate-value=ca01@clone-java']
+cluster port=41897 data=/tmp/pir11_work_sdss56mb/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 58319
+clone-java: steps=31 assertions=163 failed=1
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 47477
+clone-python: steps=22 assertions=113 failed=0
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir20-md-check-5v7rf2h5/runs/run-20261127T104811Z-f9f688 checked_ports=4 listening_after_cleanup=0
+backend comparison: 0 differences
+reference comparison: 1 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=41.4s
+FAIL reason: mapping FAIL GET /api/v1/marketdata/candles: 1 failing assertions
+FAIL reason: 1 assertions failed
+FAIL reason: run does not match the controlled success reference: step ca01 on clone-java differs vs reference
+marketdata-read run did not pass cleanly; see /tmp/pir20-md-check-5v7rf2h5/runs/run-20261127T104811Z-f9f688
+[mutate-value] rc=1 (expected 1) latest_changed=False reference_changed=False
+[mutate-value]   reason: mapping FAIL GET /api/v1/marketdata/candles: 1 failing assertions
+[mutate-value]   reason: 1 assertions failed
+[mutate-value]   reason: run does not match the controlled success reference: step ca01 on clone-java differs vs reference
+[mutate-value] run dir: /tmp/pir20-md-check-5v7rf2h5
+[mutate-value] VERDICT: PASS
+round20 marketdata-read run=run-20261127T104852Z-928acc dir=/tmp/pir20-md-check-pkmogfk2/runs/run-20261127T104852Z-928acc
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: ['drop-step=li03@clone-python']
+cluster port=40407 data=/tmp/pir11_work_feh7d0gk/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 56647
+clone-java: steps=31 assertions=163 failed=0
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 44655
+clone-python: steps=21 assertions=108 failed=0
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir20-md-check-pkmogfk2/runs/run-20261127T104852Z-928acc checked_ports=4 listening_after_cleanup=0
+backend comparison: 1 differences
+reference comparison: 20 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=41.2s
+FAIL reason: backend differences: two-end step li03 missing on clone-python
+FAIL reason: mapping FAIL GET /api/v1/marketdata/instruments: clone-python missing steps: li03
+FAIL reason: run does not match the controlled success reference: step count differs vs reference: 53 vs 52; step li04 on clone-python differs vs reference; step li05 on clone-python differs vs reference
+marketdata-read run did not pass cleanly; see /tmp/pir20-md-check-pkmogfk2/runs/run-20261127T104852Z-928acc
+[drop-step] rc=1 (expected 1) latest_changed=False reference_changed=False
+[drop-step]   reason: backend differences: two-end step li03 missing on clone-python
+[drop-step]   reason: mapping FAIL GET /api/v1/marketdata/instruments: clone-python missing steps: li03
+[drop-step]   reason: run does not match the controlled success reference: step count differs vs reference: 53 vs 52; step li04 on clone-python differs vs reference; step li05 on clone-python differs vs reference
+[drop-step] run dir: /tmp/pir20-md-check-pkmogfk2
+[drop-step] VERDICT: PASS
+round20 marketdata-read run=run-20261127T104934Z-d8019b dir=/tmp/pir20-md-check-rv6_lz3g/runs/run-20261127T104934Z-d8019b
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: ['drop-assertions=GET /api/v1/marketdata/instruments@clone-java']
+cluster port=44481 data=/tmp/pir11_work_pf3qyewt/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 34319
+clone-java: steps=31 assertions=163 failed=0
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 37735
+clone-python: steps=22 assertions=113 failed=0
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir20-md-check-rv6_lz3g/runs/run-20261127T104934Z-d8019b checked_ports=4 listening_after_cleanup=0
+fault applied: drop-assertions removed 88 recorded assertions of GET /api/v1/marketdata/instruments on clone-java (steps kept) effective=True
+backend comparison: 0 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=42.0s
+FAIL reason: mapping FAIL GET /api/v1/marketdata/instruments: clone-java steps without any assertion: li01, li02, li03, li04, li05, li06, li07, li08, li09, li10, li11, li12, li13, li14, li15, li16, li17
+marketdata-read run did not pass cleanly; see /tmp/pir20-md-check-rv6_lz3g/runs/run-20261127T104934Z-d8019b
+[drop-assertions] rc=1 (expected 1) latest_changed=False reference_changed=False
+[drop-assertions]   reason: mapping FAIL GET /api/v1/marketdata/instruments: clone-java steps without any assertion: li01, li02, li03, li04, li05, li06, li07, li08, li09, li10, li11, li12, li13, li14, li15, li16, li17
+[drop-assertions] run dir: /tmp/pir20-md-check-rv6_lz3g
+[drop-assertions] VERDICT: PASS
+round20 marketdata-read run=run-20261127T105016Z-6576ce dir=/tmp/pir20-md-check-ldz9wrz1/runs/run-20261127T105016Z-6576ce
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: ['inject-write=clone-python']
+cluster port=44009 data=/tmp/pir11_work_xcxpeg92/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 47243
+clone-java: steps=31 assertions=163 failed=0
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 52973
+clone-python: steps=22 assertions=113 failed=0
+clone-python zero_write ok=False
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir20-md-check-ldz9wrz1/runs/run-20261127T105016Z-6576ce checked_ports=4 listening_after_cleanup=0
+fault applied: inserted BINANCE:SPOT:FAULT-PIR20 into instruments effective=n/a
+backend comparison: 0 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=42.6s
+FAIL reason: zero-write violated on clone-python
+marketdata-read run did not pass cleanly; see /tmp/pir20-md-check-ldz9wrz1/runs/run-20261127T105016Z-6576ce
+[inject-write] rc=1 (expected 1) latest_changed=False reference_changed=False
+[inject-write]   reason: zero-write violated on clone-python
+[inject-write] run dir: /tmp/pir20-md-check-ldz9wrz1
+[inject-write] VERDICT: PASS
+round20 marketdata-read run=run-20261127T105058Z-f20f80 dir=/tmp/pir20-md-check-ou8jrhx8/runs/run-20261127T105058Z-f20f80
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: ['add-notification=clone-java']
+cluster port=57967 data=/tmp/pir11_work_78r_tst4/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 54743
+clone-java: steps=31 assertions=163 failed=0
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 35189
+clone-python: steps=22 assertions=113 failed=0
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 1
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir20-md-check-ou8jrhx8/runs/run-20261127T105058Z-f20f80 checked_ports=4 listening_after_cleanup=0
+fault applied: sent candle_updated via pg_notify effective=n/a
+backend comparison: 0 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=41.7s
+FAIL reason: final notifications not empty for clone-java: ['{"pir20":"fault-add-notification"}']
+marketdata-read run did not pass cleanly; see /tmp/pir20-md-check-ou8jrhx8/runs/run-20261127T105058Z-f20f80
+[add-notification] rc=1 (expected 1) latest_changed=False reference_changed=False
+[add-notification]   reason: final notifications not empty for clone-java: ['{"pir20":"fault-add-notification"}']
+[add-notification] run dir: /tmp/pir20-md-check-ou8jrhx8
+[add-notification] VERDICT: PASS
+round20 marketdata-read run=run-20261127T105140Z-72d27f dir=/tmp/pir20-md-check-dc_zdj42/runs/run-20261127T105140Z-72d27f
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: ['python-deviation=li01']
+cluster port=57543 data=/tmp/pir11_work_mx1nwt4b/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 59667
+clone-java: steps=31 assertions=163 failed=0
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 34827
+clone-python: steps=22 assertions=113 failed=0
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir20-md-check-dc_zdj42/runs/run-20261127T105140Z-72d27f checked_ports=4 listening_after_cleanup=0
+fault applied: python-deviation mutated recorded clone-python step li01 at items[0].lastPrice: 54.04 -> 54.09 effective=True
+backend comparison: 1 differences
+reference comparison: 1 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=42.6s
+FAIL reason: backend differences: step li01 differs between backends: $.response.body.items[0].lastPrice: "54.04" != "54.09"
+FAIL reason: run does not match the controlled success reference: step li01 on clone-python differs vs reference
+marketdata-read run did not pass cleanly; see /tmp/pir20-md-check-dc_zdj42/runs/run-20261127T105140Z-72d27f
+[python-deviation] rc=1 (expected 1) latest_changed=False reference_changed=False
+[python-deviation]   reason: backend differences: step li01 differs between backends: $.response.body.items[0].lastPrice: "54.04" != "54.09"
+[python-deviation]   reason: run does not match the controlled success reference: step li01 on clone-python differs vs reference
+[python-deviation] run dir: /tmp/pir20-md-check-dc_zdj42
+[python-deviation] VERDICT: PASS
+round20 marketdata-read run=run-20261127T105223Z-9118de dir=/tmp/pir20-md-check-sp8ldeee/runs/run-20261127T105223Z-9118de
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+faults: ['regress-ts-format=li15@clone-python']
+cluster port=60675 data=/tmp/pir11_work_4pfn4mov/pgdata
+seed instance healthy
+seed SQL snapshot (before market data): {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+market data seed snapshot: {"instruments": 5, "categories": 1, "instrument_categories": 1, "candles": 314}
+clones created; tables identical (34 tables)
+clone-java (java) instance healthy on port 49165
+clone-java: steps=31 assertions=163 failed=0
+clone-java zero_write ok=True
+clone-java instance stopped and exit confirmed
+clone-python (python) instance healthy on port 34865
+clone-python: steps=22 assertions=113 failed=2
+clone-python zero_write ok=True
+clone-python instance stopped and exit confirmed
+notifications clone-java: 0
+notifications clone-python: 0
+cleanup done evidence=/tmp/pir20-md-check-sp8ldeee/runs/run-20261127T105223Z-9118de checked_ports=4 listening_after_cleanup=0
+backend comparison: 1 differences
+reference comparison: 1 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=42.9s
+FAIL reason: backend differences: step li15 differs between backends: $.response.body.timestamp: "<ts>" != "2026-11-27T10:53:01.614+00:00"
+FAIL reason: mapping FAIL GET /api/v1/marketdata/instruments: 2 failing assertions
+FAIL reason: 2 assertions failed
+FAIL reason: run does not match the controlled success reference: step li15 on clone-python differs vs reference
+marketdata-read run did not pass cleanly; see /tmp/pir20-md-check-sp8ldeee/runs/run-20261127T105223Z-9118de
+[ts-format] rc=1 (expected 1) latest_changed=False reference_changed=False
+[ts-format]   reason: backend differences: step li15 differs between backends: $.response.body.timestamp: "<ts>" != "2026-11-27T10:53:01.614+00:00"
+[ts-format]   reason: mapping FAIL GET /api/v1/marketdata/instruments: 2 failing assertions
+[ts-format]   reason: 2 assertions failed
+[ts-format]   reason: run does not match the controlled success reference: step li15 on clone-python differs vs reference
+[ts-format] run dir: /tmp/pir20-md-check-sp8ldeee
+[ts-format] VERDICT: PASS
+OVERALL: PASS
+CHECKS_RC=0

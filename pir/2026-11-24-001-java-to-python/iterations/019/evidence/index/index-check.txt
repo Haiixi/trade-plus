@@ -1,0 +1,14 @@
+# 第 19 轮索引校验运行记录（index-check）
+# 2026-11-27T05:55:44Z · 从仓库根 /root/workspace/projects/trade-pulse 运行
+
+## $ python -B pir/2026-11-24-001-java-to-python/iterations/019/evidence/index/check_evidence_index.py（默认：末态 + 起点）
+OK: 2 index file(s) validated (rescan=100 mappings)
+exit=0
+
+## 显式传入两个文件
+OK: 2 index file(s) validated (rescan=100 mappings)
+exit=0
+
+## $ python -B pir/2026-11-24-001-java-to-python/iterations/019/evidence/index/build_evidence_index.py --check
+NO-DRIFT: evidence-index.json matches in-memory rebuild
+exit=0

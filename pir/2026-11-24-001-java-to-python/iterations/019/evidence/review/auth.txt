@@ -1,0 +1,6 @@
+clone-a {'same_value_pair_within_clone': False} failures 0
+clone-b {'cross_clone_value_differs': False, 'different_values_within_clone': False} failures 0
+normal expected equals actual True verdict True
+role expected equals actual True verdict False
+email expected equals actual True verdict False
+time expected equals actual True verdict False

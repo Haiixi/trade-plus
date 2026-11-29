@@ -1,0 +1,9 @@
+== 历史证据对照清单复核（016–020 是否有任何改动）
+== 命令：cd /root/workspace/projects/trade-pulse && sha256sum -c pir/2026-11-24-001-java-to-python/iterations/021/evidence/b-baseline/sha256-history-before.txt
+== 实测时间：2026-11-27T19:37:04Z
+
+command_exit=0
+entries_total=668 ok_count=668 non_ok_count=0
+
+== 非 OK 条目明细（应为空）==
+(none)

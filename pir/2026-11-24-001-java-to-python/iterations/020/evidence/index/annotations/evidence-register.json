@@ -1,0 +1,2391 @@
+{
+  "schema": "pir20-evidence-register/1",
+  "notes": [
+    "路径约定：以 `evidence/` 或 `iterations/` 开头的条目相对批次根 pir/2026-11-24-001-java-to-python/；其余（runtime/、tradepulse-bootstrap/）相对仓库根。",
+    "020 逐映射归属（019 评审 P1）：replay 条目支撑某映射的 measured/dual 声明当且仅当 (a) 声明了 script 且文件存在非空，(b) mapping_support 为这个确切的 METHOD /完整路径 声明了至少一个场景（仅 covers 列出不够），(c) 每个被声称场景自己的结果能在条目结果文件里逐份定位到且通过（require_all 全出现、forbid_any 不出现；整份文件的通过标记不能单独证明某个映射或场景）。构建器与校验器各自独立重算 (a)(b)(c)，与索引存储值比对。",
+    "场景 scope：scenario.in 为 record 内的结果文件模式（fnmatch，缺省 = result_read.results）；每个匹配文件都必须满足该场景的全部标记。replay-dual 的 dual=true 表示该组场景含双端（Java+Python）各自的通过观察，才可支撑 dual_verified。",
+    "covers 保留为「涉及」清单：replay 条目 covers 里列出的每个 100 行映射，要么出现在 mapping_support、要么在 excluded_mappings 里写明作废原因；同一份记录对其他映射已成立的支撑保留。",
+    "每条 replay-java/replay-dual 证据必须声明 result_read：results 为 record 内的结果文件模式（fnmatch 通配），require_all 为必须出现的通过标记，forbid_any 为不得出现的失败标记；构建器据此计算 record_status（PASS/FAIL/UNKNOWN），只有 PASS 才能支撑 measured/dual_verified。020 起非指针 replay 条目还必须声明 script 且文件存在非空，否则 record_status 至多为 UNKNOWN。",
+    "ev-019-java-baseline 的 result_read 为 {mode: java-baseline}：按 latest.json 稳定指针与 results.json 逐映射判定；require_backend_kinds 声明所需后端种类（020 泛化：results 顶层可声明 backends {名称: {kind}}，缺省把 clones 视为 java 实例；required 种类的每个实例都必须有该映射的步骤与 PASS 断言）。",
+    "kind=static-inventory 为静态清单；review-note 为一次性人工/评审记录（不可复跑）；probe-java/test-run/sql-sample/python-unit 只支持 partial。",
+    "第 19 轮勘误（评审历史盘点 P2）：第 15 轮通过运行是 142416Z-e20094 与 144359Z-02652c，142047Z-dd9383 是修复前失败运行；142539Z-ec7ef4、144533Z-769f12 的 SUCCESS 是第 9 轮套件重跑、无 parity 文件；142618Z-38cf7b、144606Z-de55e0 是注入失败清理演练。第 17 轮 6 个带 parity 文件的运行全部通过，205402Z-425016 是套件重跑。"
+  ],
+  "entries": [
+    {
+      "id": "ev-base-contract-inventory",
+      "iteration": "001",
+      "kind": "static-inventory",
+      "script": "evidence/collect_api_contract.py",
+      "record": [
+        "evidence/api-contract-inventory.json",
+        "evidence/api-contract-inventory.md"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:http-inventory"
+      ],
+      "notes": "静态解析 19 个控制器得到 100 个方法映射（96 /api/v1 + 4 /internal/v1）。脚本在批次内，但重跑会覆写清单文件且清单本身不含退出码信息，故不标 replayable。"
+    },
+    {
+      "id": "ev-base-python-suite",
+      "iteration": "001",
+      "kind": "python-unit",
+      "script": null,
+      "record": [
+        "evidence/pytest-public-api.txt",
+        "evidence/pytest-full.txt",
+        "evidence/baseline-test-failures.txt",
+        "evidence/smoke-8089.txt",
+        "evidence/env-check.txt",
+        "evidence/git-checks.txt",
+        "evidence/java-baseline-attempt.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:python-suite",
+        "protocol:env"
+      ],
+      "notes": "第 1 轮的环境检查、Python 套件记录与第 18 轮重规划前的 Java 基线尝试记录（java-baseline-attempt.txt 未形成可复跑入口）。"
+    },
+    {
+      "id": "ev-002-python-suite",
+      "iteration": "002",
+      "kind": "python-unit",
+      "script": null,
+      "record": [
+        "iterations/002/evidence/pytest-full.txt",
+        "iterations/002/evidence/pytest-public-api.txt",
+        "iterations/002/evidence/smoke-8089.txt",
+        "iterations/002/evidence/compose-check.txt",
+        "iterations/002/evidence/git-checks.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:python-suite",
+        "protocol:env"
+      ],
+      "notes": "第 2 轮 Python 套件与环境记录。"
+    },
+    {
+      "id": "ev-002-interop-script",
+      "iteration": "002",
+      "kind": "test-run",
+      "script": "iterations/002/evidence/review-java-interop.py",
+      "record": [],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:jwt-aes-interop"
+      ],
+      "notes": "JWT/AES 双端互通夹具（属 AC-2，不是 HTTP 映射证据）。002 轮无运行记录，003 轮起有 rerun 记录（见 ev-003-interop-rerun）。"
+    },
+    {
+      "id": "ev-003-interop-rerun",
+      "iteration": "003",
+      "kind": "test-run",
+      "script": "iterations/002/evidence/review-java-interop.py",
+      "record": [
+        "iterations/003/evidence/review-java-interop-rerun.txt",
+        "iterations/003/evidence/pytest-full.txt",
+        "iterations/003/evidence/pytest-public-api.txt",
+        "iterations/003/evidence/strict-startup.txt",
+        "iterations/003/evidence/compose-check.txt",
+        "iterations/003/evidence/smoke-8089.txt",
+        "iterations/003/evidence/git-checks.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:jwt-aes-interop",
+        "protocol:python-suite"
+      ],
+      "notes": "互通夹具复跑记录（JWT=True/AES=True 逐项布尔）。"
+    },
+    {
+      "id": "ev-004-local-pg16",
+      "iteration": "004",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/004/evidence/review-local-pg16.txt",
+        "iterations/004/review-report.md"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "GET /api/v1/marketdata/instruments",
+        "GET /api/v1/auth/me",
+        "POST /api/v1/auth/register",
+        "POST /api/v1/auth/refresh",
+        "protocol:flyway"
+      ],
+      "notes": "第 4 轮评审者在一次性 PG16 上用真实 JAR 注册合成用户（201）、按 page 绑定样本查询 instruments（' 1 '/'1 2'/'２'/'0x10'/2147483648）、Python 复用 Java JWT 查 /me、refresh 轮换与重放。无脚本可复跑。"
+    },
+    {
+      "id": "ev-004-interop-708",
+      "iteration": "004",
+      "kind": "test-run",
+      "script": "iterations/004/evidence/review-java-interop-708.py",
+      "record": [
+        "iterations/004/evidence/review-java-interop-rerun.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:jwt-aes-interop"
+      ],
+      "notes": "JWT/AES 互通夹具 708 修订版及其复跑记录。"
+    },
+    {
+      "id": "ev-004-python-suite",
+      "iteration": "004",
+      "kind": "python-unit",
+      "script": null,
+      "record": [
+        "iterations/004/evidence/pytest-full-with-pg.txt",
+        "iterations/004/evidence/pytest-pg-real.txt",
+        "iterations/004/evidence/pytest-public-api.txt",
+        "iterations/004/evidence/contract-coverage.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:python-suite"
+      ],
+      "notes": "第 4 轮 Python 全量与 PG 真实库套件记录。"
+    },
+    {
+      "id": "ev-004-env",
+      "iteration": "004",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/004/evidence/compose-config.txt",
+        "iterations/004/evidence/env-check.txt",
+        "iterations/004/evidence/git-checks.txt",
+        "iterations/004/evidence/flyway-migrate.txt",
+        "iterations/004/evidence/flyway-validate.txt",
+        "iterations/004/evidence/migration-checksums.txt",
+        "iterations/004/evidence/schema-readiness.txt",
+        "iterations/004/evidence/systemd-verify.txt",
+        "iterations/004/evidence/smoke-8089.txt",
+        "iterations/004/evidence/smoke-real-db.txt",
+        "iterations/004/evidence/smoke-real-db-reads.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:env",
+        "protocol:flyway"
+      ],
+      "notes": "第 4 轮 Compose/systemd/Flyway/架构就绪等环境与迁移记录。"
+    },
+    {
+      "id": "ev-005-local-pg16",
+      "iteration": "005",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/005/evidence/review-local-pg16.txt",
+        "iterations/005/review-report.md"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "POST /api/v1/watchlists/groups",
+        "PATCH /api/v1/watchlists/groups/{groupId}",
+        "POST /api/v1/watchlists/groups/{groupId}/items",
+        "DELETE /api/v1/watchlists/groups/{groupId}/items/{instrumentId}",
+        "protocol:flyway"
+      ],
+      "notes": "第 5 轮评审：Java 真实 HTTP 注册与自选写入样例，V22→V28 升级后 public_id/订单幂等键/数量金额不变；runtime_sandbox 角色读订阅成功、读 custom_indicators/users 为 SQLSTATE 42501。无脚本可复跑。"
+    },
+    {
+      "id": "ev-005-java-binding-page",
+      "iteration": "005",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/005/evidence/java-binding-probe.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "GET /api/v1/marketdata/instruments"
+      ],
+      "notes": "Java NumberUtils 分页解码探针（page=010/08/%2310/-0x10/＋１）。探针记录未写明具体入口路径，按分页参数归属记在 instruments 列表，待核实。"
+    },
+    {
+      "id": "ev-005-java-binding-uuid-long",
+      "iteration": "005",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/005/evidence/java-uuid-long-probe.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "GET /api/v1/strategies/{publicId}",
+        "GET /api/v1/watchlists/groups/{groupId}/items"
+      ],
+      "notes": "Java UUID 短写/花括号/十六进制与 groupId Long 绑定探针（策略短写 1-1-1-1-1 归一、总长 32 十六进制 404、watchlist groupId 变体）。"
+    },
+    {
+      "id": "ev-005-python-suite",
+      "iteration": "005",
+      "kind": "python-unit",
+      "script": null,
+      "record": [
+        "iterations/005/evidence/pytest-full-with-pg.txt",
+        "iterations/005/evidence/pytest-pg-real.txt",
+        "iterations/005/evidence/pytest-public-api.txt",
+        "iterations/005/evidence/contract-coverage.txt",
+        "iterations/005/evidence/python-binding-probe.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:python-suite"
+      ],
+      "notes": "第 5 轮 Python 套件与 Python 侧绑定探针记录。"
+    },
+    {
+      "id": "ev-005-env",
+      "iteration": "005",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/005/evidence/compose-db-targets.txt",
+        "iterations/005/evidence/env-check.txt",
+        "iterations/005/evidence/git-checks.txt",
+        "iterations/005/evidence/flyway-validate.txt",
+        "iterations/005/evidence/schema-readiness-variants.txt",
+        "iterations/005/evidence/split-db-refusal.txt",
+        "iterations/005/evidence/systemd-verify.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:env",
+        "protocol:flyway"
+      ],
+      "notes": "第 5 轮环境、双库拒绝与 schema 变体记录。"
+    },
+    {
+      "id": "ev-006-java-long-filters",
+      "iteration": "006",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/006/evidence/java-long-filters-probe.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "GET /api/v1/watchlists/groups/{groupId}/items",
+        "GET /api/v1/marketdata/instruments"
+      ],
+      "notes": "Java 全角数字组号、UUID 溢出与重复筛选参数（dup category/q）探针。"
+    },
+    {
+      "id": "ev-006-java-watchlist-media",
+      "iteration": "006",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/006/evidence/java-watchlist-media-probe.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "POST /api/v1/watchlists/groups",
+        "GET /api/v1/custom-indicators/{publicId}"
+      ],
+      "notes": "Java 自选建组媒体类型/标量强制转换（text/plain 415、\"8\"→8、5.75→5、布尔名）与非法指标 UUID 400 探针。"
+    },
+    {
+      "id": "ev-006-python-suite",
+      "iteration": "006",
+      "kind": "python-unit",
+      "script": null,
+      "record": [
+        "iterations/006/evidence/pytest-full-with-pg.txt",
+        "iterations/006/evidence/pytest-pg-real.txt",
+        "iterations/006/evidence/pytest-public-api.txt",
+        "iterations/006/evidence/contract-coverage.txt",
+        "iterations/006/evidence/python-round6-probe.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:python-suite"
+      ],
+      "notes": "第 6 轮 Python 套件与第 6 轮探针记录。"
+    },
+    {
+      "id": "ev-006-env",
+      "iteration": "006",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/006/evidence/compose-output-settings.txt",
+        "iterations/006/evidence/current-schema-config.txt",
+        "iterations/006/evidence/env-check.txt",
+        "iterations/006/evidence/git-checks.txt",
+        "iterations/006/evidence/flyway-validate.txt",
+        "iterations/006/evidence/pg-guard-evidence.txt",
+        "iterations/006/evidence/review-category-pg16.txt",
+        "iterations/006/evidence/review-database-checks.txt",
+        "iterations/006/evidence/review-java-interop-rerun.txt",
+        "iterations/006/evidence/sandbox-permissions.txt",
+        "iterations/006/evidence/sandbox-runner.txt",
+        "iterations/006/evidence/schema-readiness-variants.txt",
+        "iterations/006/evidence/systemd-verify.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:env",
+        "protocol:jwt-aes-interop",
+        "protocol:flyway"
+      ],
+      "notes": "第 6 轮环境、分类 PG16 评审、沙箱权限与互通复跑记录。"
+    },
+    {
+      "id": "ev-006-category-dual-note",
+      "iteration": "006",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/006/evidence/review-category-pg16.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "POST /api/v1/marketdata/categories",
+        "PATCH /api/v1/marketdata/categories/{categoryId}",
+        "DELETE /api/v1/marketdata/categories/{categoryId}",
+        "POST /api/v1/marketdata/categories/{categoryId}/instruments",
+        "DELETE /api/v1/marketdata/categories/{categoryId}/instruments/{instrumentId}",
+        "GET /api/v1/marketdata/categories/{categoryId}/instruments",
+        "POST /api/v1/watchlists/groups"
+      ],
+      "notes": "第 19 轮新增：第 6 轮评审者在临时 PG16 克隆上做的分类路由双端人工对照（Java 真实 JAR + Python TestClient 重放同一请求，含 409/404/415 边界）。一次性手工操作、无脚本，不可复跑；属于历史局部观测，不计入「已登记、可重复执行的完整对照 2/100」口径。"
+    },
+    {
+      "id": "ev-007-java-category-binding",
+      "iteration": "007",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/007/evidence/java-category-binding-probe.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "POST /api/v1/marketdata/categories",
+        "POST /api/v1/marketdata/categories/{categoryId}/instruments"
+      ],
+      "notes": "Java 分类创建绑定探针（空白 scope/枚举裁剪、sortOrder 空串与 1e999、JSON 变体媒体类型、instrumentIds 校验消息）。"
+    },
+    {
+      "id": "ev-007-java-indicator-uuid",
+      "iteration": "007",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/007/evidence/java-indicator-uuid-probe.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "GET /api/v1/custom-indicators/{publicId}"
+      ],
+      "notes": "Java 自定义指标 UUID 路径绑定探针（短写归一、前后空白裁剪、花括号与总长变体 400）。"
+    },
+    {
+      "id": "ev-007-python-suite",
+      "iteration": "007",
+      "kind": "python-unit",
+      "script": null,
+      "record": [
+        "iterations/007/evidence/pytest-full-with-pg.txt",
+        "iterations/007/evidence/pytest-pg-real.txt",
+        "iterations/007/evidence/pytest-public-api.txt",
+        "iterations/007/evidence/contract-coverage.txt",
+        "iterations/007/evidence/reviewer-pytest.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:python-suite"
+      ],
+      "notes": "第 7 轮 Python 套件记录。"
+    },
+    {
+      "id": "ev-007-env",
+      "iteration": "007",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/007/evidence/compose-config.txt",
+        "iterations/007/evidence/db-guard-cases.txt",
+        "iterations/007/evidence/env-check.txt",
+        "iterations/007/evidence/git-checks.txt",
+        "iterations/007/evidence/flyway-validate.txt",
+        "iterations/007/evidence/reviewer-host.txt",
+        "iterations/007/evidence/reviewer-pg16.txt",
+        "iterations/007/evidence/review-java-interop-rerun.txt",
+        "iterations/007/evidence/runtime-target-verify.txt",
+        "iterations/007/evidence/sandbox-custom-db.txt",
+        "iterations/007/evidence/sandbox-grants.txt",
+        "iterations/007/evidence/sandbox-runner-column-grants.txt",
+        "iterations/007/evidence/systemd-verify.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:env",
+        "protocol:jwt-aes-interop"
+      ],
+      "notes": "第 7 轮环境、沙箱授权与互通复跑记录。"
+    },
+    {
+      "id": "ev-008-compare-java",
+      "iteration": "008",
+      "kind": "replay-dual",
+      "script": "iterations/008/evidence/run_compare_java.py",
+      "record": [
+        "iterations/008/evidence/java-python-ingest-compare.txt"
+      ],
+      "replayable": true,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/008/evidence/run_compare_java.py",
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "notes": "同一签名 5m 样本分别发到真实 Java JAR 与 Python API，逐字段对照响应体与 SQL 行，comparison: MATCH。脚本只向 POST /internal/v1/marketdata/crypto/candles 发请求（PATH 常量 + actuator 健康探测），因此只能为该映射背书。",
+      "mapping_support": [
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/candles",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "same-signature-dual-write-compare",
+              "require_all": [
+                "java status: 200",
+                "python status: 200",
+                "comparison: MATCH"
+              ],
+              "forbid_any": [
+                "MISMATCH"
+              ]
+            }
+          ]
+        }
+      ],
+      "excluded_mappings": [],
+      "result_read": {
+        "results": [
+          "iterations/008/evidence/java-python-ingest-compare.txt"
+        ],
+        "require_all": [
+          "comparison: MATCH"
+        ],
+        "forbid_any": [
+          "MISMATCH"
+        ]
+      }
+    },
+    {
+      "id": "ev-008-e2e-ingest",
+      "iteration": "008",
+      "kind": "test-run",
+      "script": "iterations/008/evidence/run_e2e_ingest.py",
+      "record": [
+        "iterations/008/evidence/e2e-ingest.txt",
+        "iterations/008/evidence/e2e-api.txt",
+        "iterations/008/evidence/e2e-observer.txt",
+        "iterations/008/evidence/e2e-runner.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/candles",
+        "event:candle_updated"
+      ],
+      "notes": "签名 HTTP 写入 → 提交后 LISTEN 通知 → 独立 runner 消费产生信号的进程间链路记录（含强制回滚 500、坏签名 401、回滚零残留）。"
+    },
+    {
+      "id": "ev-008-python-suite",
+      "iteration": "008",
+      "kind": "python-unit",
+      "script": null,
+      "record": [
+        "iterations/008/evidence/pytest-full-with-pg.txt",
+        "iterations/008/evidence/pytest-pg-real.txt",
+        "iterations/008/evidence/pytest-public-api.txt",
+        "iterations/008/evidence/contract-coverage.txt",
+        "iterations/008/evidence/review-chain.txt",
+        "iterations/008/evidence/review-day.txt",
+        "iterations/008/evidence/review-http.txt",
+        "iterations/008/evidence/review-rollup.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:python-suite"
+      ],
+      "notes": "第 8 轮 Python 套件与评审观察记录。"
+    },
+    {
+      "id": "ev-008-env",
+      "iteration": "008",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/008/evidence/compose-config.txt",
+        "iterations/008/evidence/env-check.txt",
+        "iterations/008/evidence/git-checks.txt",
+        "iterations/008/evidence/flyway-validate.txt",
+        "iterations/008/evidence/systemd-verify.txt",
+        "iterations/008/evidence/review-java-interop-rerun.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:env",
+        "protocol:jwt-aes-interop"
+      ],
+      "notes": "第 8 轮环境与互通复跑记录。"
+    },
+    {
+      "id": "ev-009-ingest-suite",
+      "iteration": "009",
+      "kind": "replay-dual",
+      "script": "iterations/009/evidence/run_ingest_suite.py",
+      "record": [
+        "iterations/009/evidence/run-20261125T041830Z-009eb4/summary.txt",
+        "iterations/009/evidence/run-20261125T044702Z-b26998/summary.txt"
+      ],
+      "replayable": true,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py",
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/candles",
+        "GET /actuator/health",
+        "event:candle_updated"
+      ],
+      "notes": "第 19 轮勘误：各轮成对的另一次运行为注入失败清理演练，移至 ev-0XX-lifecycle-drill 条目；本条目只保留 SUCCESS 运行。；自包含套件：临时 PG16 集群、Java/Flyway 迁移、双端签名写入（day/precision/stale/time/error 场景）、SQL 行对照、candle_updated 通知对照与 compose 密钥回退。两次运行均 SUCCESS。020 注：脚本只向 POST /internal/v1/marketdata/crypto/candles 发业务请求（GET /actuator/health 仅健康探测、不在 100 分母内）。",
+      "mapping_support": [
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/candles",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "day-aggregate-write",
+              "require_all": [
+                "day java: status=200",
+                "day python-utc: status=200",
+                "day row java:",
+                "day row python-utc:"
+              ]
+            },
+            {
+              "id": "precision-write",
+              "require_all": [
+                "precision java: 200",
+                "precision python-utc: 200",
+                "precision row java:",
+                "precision row python-utc:"
+              ]
+            },
+            {
+              "id": "stale-write",
+              "require_all": [
+                "stale java: 200",
+                "stale python-utc: 200"
+              ]
+            },
+            {
+              "id": "timestamp-formats",
+              "require_all": [
+                "time java/int: 200",
+                "time python/int: 200",
+                "time java/nanos: 200",
+                "time python/nanos: 200",
+                "time java/naive: 400",
+                "time python/naive: 400"
+              ]
+            },
+            {
+              "id": "error-body-parity",
+              "require_all": [
+                "error java: 400",
+                "error python-utc: 400"
+              ]
+            },
+            {
+              "id": "e2e-chain-and-rollback",
+              "require_all": [
+                "e2e ingest: 200",
+                "e2e signal: [(1,)]",
+                "e2e replay/bad-signature: 401",
+                "e2e forced rollback: 400",
+                "e2e rollback: no candle/event/signal residue"
+              ]
+            }
+          ]
+        }
+      ],
+      "excluded_mappings": [],
+      "result_read": {
+        "results": [
+          "iterations/009/evidence/run-20261125T041830Z-009eb4/summary.txt",
+          "iterations/009/evidence/run-20261125T044702Z-b26998/summary.txt"
+        ],
+        "require_all": [
+          "SUCCESS elapsed"
+        ],
+        "forbid_any": [
+          "FAILED"
+        ]
+      }
+    },
+    {
+      "id": "ev-009-review-notes",
+      "iteration": "009",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/009/evidence/review-collector.txt",
+        "iterations/009/evidence/review-history.txt",
+        "iterations/009/evidence/review-nanoseconds.txt",
+        "iterations/009/evidence/review-timezones.txt",
+        "iterations/009/evidence/review-cleanup-failure.txt",
+        "iterations/009/evidence/historical-scripts-guard.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "notes": "第 9 轮评审者补充观察（采集器、历史脚本守卫、纳秒与时区样本、清理失败注入）。"
+    },
+    {
+      "id": "ev-009-python-suite",
+      "iteration": "009",
+      "kind": "python-unit",
+      "script": null,
+      "record": [
+        "iterations/009/evidence/pytest-full-with-pg.txt",
+        "iterations/009/evidence/pytest-pg-real.txt",
+        "iterations/009/evidence/pytest-public-api.txt",
+        "iterations/009/evidence/contract-coverage.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:python-suite"
+      ],
+      "notes": "第 9 轮 Python 套件记录。"
+    },
+    {
+      "id": "ev-009-env",
+      "iteration": "009",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/009/evidence/env-check.txt",
+        "iterations/009/evidence/git-checks.txt",
+        "iterations/009/evidence/flyway-validate.txt",
+        "iterations/009/evidence/systemd-verify.txt",
+        "iterations/009/evidence/review-java-interop-rerun.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:env",
+        "protocol:jwt-aes-interop"
+      ],
+      "notes": "第 9 轮环境与互通复跑记录。"
+    },
+    {
+      "id": "ev-010-rerun-009-suite",
+      "iteration": "010",
+      "kind": "replay-dual",
+      "script": "iterations/009/evidence/run_ingest_suite.py",
+      "record": [
+        "iterations/010/evidence/run-20261125T054857Z-8f32db/summary.txt"
+      ],
+      "replayable": true,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py",
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/candles",
+        "event:candle_updated"
+      ],
+      "mapping_support": [
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/candles",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "day-aggregate-write",
+              "require_all": [
+                "day java: status=200",
+                "day python-utc: status=200",
+                "day row java:",
+                "day row python-utc:"
+              ]
+            },
+            {
+              "id": "precision-write",
+              "require_all": [
+                "precision java: 200",
+                "precision python-utc: 200",
+                "precision row java:",
+                "precision row python-utc:"
+              ]
+            },
+            {
+              "id": "stale-write",
+              "require_all": [
+                "stale java: 200",
+                "stale python-utc: 200"
+              ]
+            },
+            {
+              "id": "timestamp-formats",
+              "require_all": [
+                "time java/int: 200",
+                "time python/int: 200",
+                "time java/nanos: 200",
+                "time python/nanos: 200",
+                "time java/naive: 400",
+                "time python/naive: 400"
+              ]
+            },
+            {
+              "id": "error-body-parity",
+              "require_all": [
+                "error java: 400",
+                "error python-utc: 400"
+              ]
+            },
+            {
+              "id": "e2e-chain-and-rollback",
+              "require_all": [
+                "e2e ingest: 200",
+                "e2e signal: [(1,)]",
+                "e2e replay/bad-signature: 401",
+                "e2e forced rollback: 400",
+                "e2e rollback: no candle/event/signal residue"
+              ]
+            }
+          ]
+        }
+      ],
+      "excluded_mappings": [],
+      "notes": "对应演练：ev-010-lifecycle-drill（run-20261125T055001Z-67961e）。；第 19 轮勘误：各轮成对的另一次运行为注入失败清理演练，移至 ev-0XX-lifecycle-drill 条目；本条目只保留 SUCCESS 运行。；第 10 轮以 009 套件 main() 复跑两次（PIR_EVIDENCE_ROOT 指向临时目录），记录仍为双端对照。",
+      "result_read": {
+        "results": [
+          "iterations/010/evidence/run-20261125T054857Z-8f32db/summary.txt"
+        ],
+        "require_all": [
+          "SUCCESS elapsed"
+        ],
+        "forbid_any": [
+          "FAILED"
+        ]
+      }
+    },
+    {
+      "id": "ev-010-review-samples",
+      "iteration": "010",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/010/evidence/review-verification.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "notes": "第 10 轮独立评审样本：历史时刻双端一致；发现当时 live 当前桶样本 Java 400 / Python 200 的分歧（后续轮次收口）。"
+    },
+    {
+      "id": "ev-010-python-suite",
+      "iteration": "010",
+      "kind": "python-unit",
+      "script": null,
+      "record": [
+        "iterations/010/evidence/pytest-full-with-pg.txt",
+        "iterations/010/evidence/pytest-pg-real.txt",
+        "iterations/010/evidence/pytest-public-api.txt",
+        "iterations/010/evidence/contract-coverage.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:python-suite"
+      ],
+      "notes": "第 10 轮 Python 套件记录。"
+    },
+    {
+      "id": "ev-010-env",
+      "iteration": "010",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/010/evidence/env-check.txt",
+        "iterations/010/evidence/git-checks.txt",
+        "iterations/010/evidence/flyway-validate.txt",
+        "iterations/010/evidence/systemd-verify.txt",
+        "iterations/010/evidence/review-java-interop-rerun.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:env",
+        "protocol:jwt-aes-interop"
+      ],
+      "notes": "第 10 轮环境与互通复跑记录。"
+    },
+    {
+      "id": "ev-011-executor-boundary",
+      "iteration": "011",
+      "kind": "test-run",
+      "script": "iterations/011/evidence/executor-boundary-sweep.py",
+      "record": [
+        "iterations/011/evidence/executor-self-check.txt",
+        "iterations/011/evidence/review-verification.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "notes": "收盘判定边界扫描：按 CryptoIngestService.validate 的 Java 语义写独立参照实现并随机对照（now+5s 容差、nanos 元组比较）。"
+    },
+    {
+      "id": "ev-011-python-suite",
+      "iteration": "011",
+      "kind": "python-unit",
+      "script": null,
+      "record": [
+        "iterations/011/evidence/pytest-ingest-compat.txt",
+        "iterations/011/evidence/pytest-suite-cleanup.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:python-suite"
+      ],
+      "notes": "第 11 轮 ingest 兼容与套件清理测试记录。"
+    },
+    {
+      "id": "ev-011-rerun-009-suite",
+      "iteration": "011",
+      "kind": "replay-dual",
+      "script": "iterations/009/evidence/run_ingest_suite.py",
+      "record": [
+        "iterations/011/evidence/run-20261126T053645Z-6ef831/summary.txt"
+      ],
+      "replayable": true,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py",
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "mapping_support": [
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/candles",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "day-aggregate-write",
+              "require_all": [
+                "day java: status=200",
+                "day python-utc: status=200",
+                "day row java:",
+                "day row python-utc:"
+              ]
+            },
+            {
+              "id": "precision-write",
+              "require_all": [
+                "precision java: 200",
+                "precision python-utc: 200",
+                "precision row java:",
+                "precision row python-utc:"
+              ]
+            },
+            {
+              "id": "stale-write",
+              "require_all": [
+                "stale java: 200",
+                "stale python-utc: 200"
+              ]
+            },
+            {
+              "id": "timestamp-formats",
+              "require_all": [
+                "time java/int: 200",
+                "time python/int: 200",
+                "time java/nanos: 200",
+                "time python/nanos: 200",
+                "time java/naive: 400",
+                "time python/naive: 400"
+              ]
+            },
+            {
+              "id": "error-body-parity",
+              "require_all": [
+                "error java: 400",
+                "error python-utc: 400"
+              ]
+            },
+            {
+              "id": "e2e-chain-and-rollback",
+              "require_all": [
+                "e2e ingest: 200",
+                "e2e signal: [(1,)]",
+                "e2e replay/bad-signature: 401",
+                "e2e forced rollback: 400",
+                "e2e rollback: no candle/event/signal residue"
+              ]
+            }
+          ]
+        }
+      ],
+      "excluded_mappings": [],
+      "notes": "对应演练：ev-011-lifecycle-drill（run-20261126T053724Z-a0ac74）。；第 19 轮勘误：各轮成对的另一次运行为注入失败清理演练，移至 ev-0XX-lifecycle-drill 条目；本条目只保留 SUCCESS 运行。；第 11 轮复跑 009 套件两次。",
+      "result_read": {
+        "results": [
+          "iterations/011/evidence/run-20261126T053645Z-6ef831/summary.txt"
+        ],
+        "require_all": [
+          "SUCCESS elapsed"
+        ],
+        "forbid_any": [
+          "FAILED"
+        ]
+      }
+    },
+    {
+      "id": "ev-011-env",
+      "iteration": "011",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/011/evidence/env-check.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:env"
+      ],
+      "notes": "第 11 轮环境记录。"
+    },
+    {
+      "id": "ev-012-reproduce-f1-f6",
+      "iteration": "012",
+      "kind": "test-run",
+      "script": "iterations/012/evidence/reproduce-f1-f6.py",
+      "record": [
+        "iterations/012/evidence/reproduce-before.txt",
+        "iterations/012/evidence/reproduce-after.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:suite-lifecycle"
+      ],
+      "notes": "修复前后各跑一次 F1–F6 复现脚本，驱动真实套件控制流（pg_ctl/停进程/监听器边界替换），输出中性观察。"
+    },
+    {
+      "id": "ev-012-lifecycle",
+      "iteration": "012",
+      "kind": "test-run",
+      "script": "iterations/012/evidence/review-lifecycle.py",
+      "record": [
+        "iterations/012/evidence/review-lifecycle.txt",
+        "iterations/012/evidence/review-normal.txt",
+        "iterations/012/evidence/review-controlled.txt",
+        "iterations/012/evidence/review-bind.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:suite-lifecycle"
+      ],
+      "notes": "第 12 轮评审清理生命周期观察（正常/受控/绑定失败）。"
+    },
+    {
+      "id": "ev-012-pgjdbc-binding",
+      "iteration": "012",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/012/evidence/pgjdbc-binding-check.txt",
+        "iterations/012/evidence/pgjdbc-binding-check.jsh"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "notes": "pgJDBC 绑定行为 jshell 核对记录（jsh 为源脚本片段，非批次内可复跑入口）。"
+    },
+    {
+      "id": "ev-012-python-suite",
+      "iteration": "012",
+      "kind": "python-unit",
+      "script": null,
+      "record": [
+        "iterations/012/evidence/pytest-full-pg16.txt",
+        "iterations/012/evidence/pytest-ingest-compat-cleanup.txt",
+        "iterations/012/evidence/flyway-pir-review.log"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:python-suite"
+      ],
+      "notes": "第 12 轮 Python 套件记录。"
+    },
+    {
+      "id": "ev-012-rerun-009-suite",
+      "iteration": "012",
+      "kind": "replay-dual",
+      "script": "iterations/009/evidence/run_ingest_suite.py",
+      "record": [
+        "iterations/012/evidence/run-20261126T094815Z-8bcab4/summary.txt"
+      ],
+      "replayable": true,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py",
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "mapping_support": [
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/candles",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "day-aggregate-write",
+              "require_all": [
+                "day java: status=200",
+                "day python-utc: status=200",
+                "day row java:",
+                "day row python-utc:"
+              ]
+            },
+            {
+              "id": "precision-write",
+              "require_all": [
+                "precision java: 200",
+                "precision python-utc: 200",
+                "precision row java:",
+                "precision row python-utc:"
+              ]
+            },
+            {
+              "id": "stale-write",
+              "require_all": [
+                "stale java: 200",
+                "stale python-utc: 200"
+              ]
+            },
+            {
+              "id": "timestamp-formats",
+              "require_all": [
+                "time java/int: 200",
+                "time python/int: 200",
+                "time java/nanos: 200",
+                "time python/nanos: 200",
+                "time java/naive: 400",
+                "time python/naive: 400"
+              ]
+            },
+            {
+              "id": "error-body-parity",
+              "require_all": [
+                "error java: 400",
+                "error python-utc: 400"
+              ]
+            },
+            {
+              "id": "e2e-chain-and-rollback",
+              "require_all": [
+                "e2e ingest: 200",
+                "e2e signal: [(1,)]",
+                "e2e replay/bad-signature: 401",
+                "e2e forced rollback: 400",
+                "e2e rollback: no candle/event/signal residue"
+              ]
+            }
+          ]
+        }
+      ],
+      "excluded_mappings": [],
+      "notes": "对应演练：ev-012-lifecycle-drill（run-20261126T094859Z-7181a1）。；第 19 轮勘误：各轮成对的另一次运行为注入失败清理演练，移至 ev-0XX-lifecycle-drill 条目；本条目只保留 SUCCESS 运行。；第 12 轮复跑 009 套件两次。",
+      "result_read": {
+        "results": [
+          "iterations/012/evidence/run-20261126T094815Z-8bcab4/summary.txt"
+        ],
+        "require_all": [
+          "SUCCESS elapsed"
+        ],
+        "forbid_any": [
+          "FAILED"
+        ]
+      }
+    },
+    {
+      "id": "ev-012-env",
+      "iteration": "012",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/012/evidence/env-check.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:env"
+      ],
+      "notes": "第 12 轮环境记录。"
+    },
+    {
+      "id": "ev-013-full-regression",
+      "iteration": "013",
+      "kind": "test-run",
+      "script": "iterations/013/evidence/full-regression.sh",
+      "record": [
+        "iterations/013/evidence/pytest-full-pg16.txt",
+        "iterations/013/evidence/pytest-ingest-compat-cleanup.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:python-suite"
+      ],
+      "notes": "一次性 PG16 上的全量回归脚本与记录；复跑需 pg_virtualenv（命令见脚本头注释），故不标 replayable。"
+    },
+    {
+      "id": "ev-013-entry-runs",
+      "iteration": "013",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/013/evidence/entry-run-controlled-stdout.txt",
+        "iterations/013/evidence/entry-run-normal-stdout.txt",
+        "iterations/013/evidence/entry-runs-port-check.txt",
+        "iterations/013/evidence/reviewer-controlled.txt",
+        "iterations/013/evidence/reviewer-normal.txt",
+        "iterations/013/evidence/reviewer-lifecycle.txt",
+        "iterations/013/evidence/reviewer-final-poll.txt",
+        "iterations/013/evidence/review-lifecycle-after.txt",
+        "iterations/013/evidence/review-lifecycle-before.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:suite-lifecycle"
+      ],
+      "notes": "第 13 轮评审者入口运行与终态轮询观察（reviewer-final-poll.py 为评审者本地脚本，未归档为可复跑入口）。"
+    },
+    {
+      "id": "ev-013-rerun-009-suite",
+      "iteration": "013",
+      "kind": "replay-dual",
+      "script": "iterations/009/evidence/run_ingest_suite.py",
+      "record": [
+        "iterations/013/evidence/run-20261126T105723Z-fa6b05/summary.txt"
+      ],
+      "replayable": true,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py",
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "mapping_support": [
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/candles",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "day-aggregate-write",
+              "require_all": [
+                "day java: status=200",
+                "day python-utc: status=200",
+                "day row java:",
+                "day row python-utc:"
+              ]
+            },
+            {
+              "id": "precision-write",
+              "require_all": [
+                "precision java: 200",
+                "precision python-utc: 200",
+                "precision row java:",
+                "precision row python-utc:"
+              ]
+            },
+            {
+              "id": "stale-write",
+              "require_all": [
+                "stale java: 200",
+                "stale python-utc: 200"
+              ]
+            },
+            {
+              "id": "timestamp-formats",
+              "require_all": [
+                "time java/int: 200",
+                "time python/int: 200",
+                "time java/nanos: 200",
+                "time python/nanos: 200",
+                "time java/naive: 400",
+                "time python/naive: 400"
+              ]
+            },
+            {
+              "id": "error-body-parity",
+              "require_all": [
+                "error java: 400",
+                "error python-utc: 400"
+              ]
+            },
+            {
+              "id": "e2e-chain-and-rollback",
+              "require_all": [
+                "e2e ingest: 200",
+                "e2e signal: [(1,)]",
+                "e2e replay/bad-signature: 401",
+                "e2e forced rollback: 400",
+                "e2e rollback: no candle/event/signal residue"
+              ]
+            }
+          ]
+        }
+      ],
+      "excluded_mappings": [],
+      "notes": "对应演练：ev-013-lifecycle-drill（run-20261126T105800Z-7a9835）。；第 19 轮勘误：各轮成对的另一次运行为注入失败清理演练，移至 ev-0XX-lifecycle-drill 条目；本条目只保留 SUCCESS 运行。；第 13 轮复跑 009 套件两次。",
+      "result_read": {
+        "results": [
+          "iterations/013/evidence/run-20261126T105723Z-fa6b05/summary.txt"
+        ],
+        "require_all": [
+          "SUCCESS elapsed"
+        ],
+        "forbid_any": [
+          "FAILED"
+        ]
+      }
+    },
+    {
+      "id": "ev-014-port-check",
+      "iteration": "014",
+      "kind": "test-run",
+      "script": "iterations/014/evidence/entry-runs-port-check.py",
+      "record": [
+        "iterations/014/evidence/entry-runs-port-check.txt",
+        "iterations/014/evidence/review-entry-evidence.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:suite-lifecycle"
+      ],
+      "notes": "第 14 轮入口运行端口核对脚本与记录。"
+    },
+    {
+      "id": "ev-014-review-notes",
+      "iteration": "014",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/014/evidence/entry-run-controlled-stdout.txt",
+        "iterations/014/evidence/entry-run-normal-stdout.txt",
+        "iterations/014/evidence/reviewer-final-poll-after.txt",
+        "iterations/014/evidence/reviewer-final-poll-before.txt",
+        "iterations/014/evidence/review-final-poll.txt",
+        "iterations/014/evidence/review-lifecycle-after.txt",
+        "iterations/014/evidence/review-lifecycle.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:suite-lifecycle"
+      ],
+      "notes": "第 14 轮评审观察与终态轮询记录。"
+    },
+    {
+      "id": "ev-014-python-suite",
+      "iteration": "014",
+      "kind": "python-unit",
+      "script": null,
+      "record": [
+        "iterations/014/evidence/review-pytest.txt",
+        "iterations/014/evidence/pytest-ingest-compat-cleanup.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:python-suite"
+      ],
+      "notes": "第 14 轮 Python 套件记录。"
+    },
+    {
+      "id": "ev-014-rerun-009-suite",
+      "iteration": "014",
+      "kind": "replay-dual",
+      "script": "iterations/009/evidence/run_ingest_suite.py",
+      "record": [
+        "iterations/014/evidence/run-20261126T122237Z-d3248d/summary.txt"
+      ],
+      "replayable": true,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py",
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "mapping_support": [
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/candles",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "day-aggregate-write",
+              "require_all": [
+                "day java: status=200",
+                "day python-utc: status=200",
+                "day row java:",
+                "day row python-utc:"
+              ]
+            },
+            {
+              "id": "precision-write",
+              "require_all": [
+                "precision java: 200",
+                "precision python-utc: 200",
+                "precision row java:",
+                "precision row python-utc:"
+              ]
+            },
+            {
+              "id": "stale-write",
+              "require_all": [
+                "stale java: 200",
+                "stale python-utc: 200"
+              ]
+            },
+            {
+              "id": "timestamp-formats",
+              "require_all": [
+                "time java/int: 200",
+                "time python/int: 200",
+                "time java/nanos: 200",
+                "time python/nanos: 200",
+                "time java/naive: 400",
+                "time python/naive: 400"
+              ]
+            },
+            {
+              "id": "error-body-parity",
+              "require_all": [
+                "error java: 400",
+                "error python-utc: 400"
+              ]
+            },
+            {
+              "id": "e2e-chain-and-rollback",
+              "require_all": [
+                "e2e ingest: 200",
+                "e2e signal: [(1,)]",
+                "e2e replay/bad-signature: 401",
+                "e2e forced rollback: 400",
+                "e2e rollback: no candle/event/signal residue"
+              ]
+            }
+          ]
+        }
+      ],
+      "excluded_mappings": [],
+      "notes": "对应演练：ev-014-lifecycle-drill（run-20261126T122332Z-d095d3）。；第 19 轮勘误：各轮成对的另一次运行为注入失败清理演练，移至 ev-0XX-lifecycle-drill 条目；本条目只保留 SUCCESS 运行。；第 14 轮复跑 009 套件两次。",
+      "result_read": {
+        "results": [
+          "iterations/014/evidence/run-20261126T122237Z-d3248d/summary.txt"
+        ],
+        "require_all": [
+          "SUCCESS elapsed"
+        ],
+        "forbid_any": [
+          "FAILED"
+        ]
+      }
+    },
+    {
+      "id": "ev-014-env",
+      "iteration": "014",
+      "kind": "review-note",
+      "script": null,
+      "record": [],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:env"
+      ],
+      "notes": "第 14 轮未新增独立环境记录文件（见 ev-014-review-notes 与复跑条目）。"
+    },
+    {
+      "id": "ev-010-lifecycle-drill",
+      "iteration": "010",
+      "kind": "test-run",
+      "script": "iterations/009/evidence/run_ingest_suite.py",
+      "record": [
+        "iterations/010/evidence/run-20261125T055001Z-67961e/summary.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:suite-lifecycle"
+      ],
+      "notes": "注入失败（intentional failure before sandbox role creation）的清理演练运行，验证失败路径的清理；不作为行情映射的行为证据。第 19 轮从对应 rerun 条目拆出。"
+    },
+    {
+      "id": "ev-011-lifecycle-drill",
+      "iteration": "011",
+      "kind": "test-run",
+      "script": "iterations/009/evidence/run_ingest_suite.py",
+      "record": [
+        "iterations/011/evidence/run-20261126T053724Z-a0ac74/summary.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:suite-lifecycle"
+      ],
+      "notes": "注入失败（intentional failure before sandbox role creation）的清理演练运行，验证失败路径的清理；不作为行情映射的行为证据。第 19 轮从对应 rerun 条目拆出。"
+    },
+    {
+      "id": "ev-012-lifecycle-drill",
+      "iteration": "012",
+      "kind": "test-run",
+      "script": "iterations/009/evidence/run_ingest_suite.py",
+      "record": [
+        "iterations/012/evidence/run-20261126T094859Z-7181a1/summary.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:suite-lifecycle"
+      ],
+      "notes": "注入失败（intentional failure before sandbox role creation）的清理演练运行，验证失败路径的清理；不作为行情映射的行为证据。第 19 轮从对应 rerun 条目拆出。"
+    },
+    {
+      "id": "ev-013-lifecycle-drill",
+      "iteration": "013",
+      "kind": "test-run",
+      "script": "iterations/009/evidence/run_ingest_suite.py",
+      "record": [
+        "iterations/013/evidence/run-20261126T105800Z-7a9835/summary.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:suite-lifecycle"
+      ],
+      "notes": "注入失败（intentional failure before sandbox role creation）的清理演练运行，验证失败路径的清理；不作为行情映射的行为证据。第 19 轮从对应 rerun 条目拆出。"
+    },
+    {
+      "id": "ev-014-lifecycle-drill",
+      "iteration": "014",
+      "kind": "test-run",
+      "script": "iterations/009/evidence/run_ingest_suite.py",
+      "record": [
+        "iterations/014/evidence/run-20261126T122332Z-d095d3/summary.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:suite-lifecycle"
+      ],
+      "notes": "注入失败（intentional failure before sandbox role creation）的清理演练运行，验证失败路径的清理；不作为行情映射的行为证据。第 19 轮从对应 rerun 条目拆出。"
+    },
+    {
+      "id": "ev-015-checkpoints-suite",
+      "iteration": "015",
+      "kind": "replay-dual",
+      "script": "iterations/015/evidence/run_checkpoints_suite.py",
+      "record": [
+        "iterations/015/evidence/run-20261126T142416Z-e20094/checkpoints-parity.txt",
+        "iterations/015/evidence/run-20261126T144359Z-02652c/checkpoints-parity.txt"
+      ],
+      "replayable": true,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py",
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/checkpoints",
+        "POST /internal/v1/marketdata/crypto/candles",
+        "event:candle_updated"
+      ],
+      "mapping_support": [
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/checkpoints",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "identifier-variants",
+              "require_all": [
+                "[PASS] java identifier BINANCE/SPOT status | 200",
+                "[PASS] java identifier BINANCE:SWAP:BTC-USDT |",
+                "[PASS] java identifier OKX:SWAP:BTC-USDT-SWAP |",
+                "[PASS] python identifier BINANCE/SPOT status | 200",
+                "[PASS] python identifier OKX:SWAP:BTC-USDT-SWAP |"
+              ]
+            },
+            {
+              "id": "empty-and-after-parity",
+              "require_all": [
+                "[PASS] parity empty-checkpoints-json",
+                "[PASS] parity after-checkpoints-normalized"
+              ]
+            },
+            {
+              "id": "validation-probes-parity",
+              "require_all": [
+                "[PASS] parity validation-probes"
+              ]
+            },
+            {
+              "id": "auth-probes-parity",
+              "require_all": [
+                "[PASS] parity auth-probes"
+              ]
+            }
+          ]
+        },
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/candles",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "flow-write-accepted-both-sides",
+              "require_all": [
+                "[PASS] java client ingest result |",
+                "[PASS] python client ingest result |"
+              ]
+            },
+            {
+              "id": "post-write-state-parity",
+              "require_all": [
+                "[PASS] parity after-checkpoints-normalized"
+              ]
+            }
+          ]
+        }
+      ],
+      "excluded_mappings": [],
+      "notes": "第 19 轮勘误：本条目引用的两个运行（142416Z-e20094、144359Z-02652c）均 ALL PARITY CHECKS PASSED（81/80 项全过）；修复前 5 项差异属于 run-20261126T142047Z-dd9383（见 ev-015-checkpoints-before-fix）；142539Z-ec7ef4 与 144533Z-769f12 的 SUCCESS 为第 9 轮套件重跑、无 checkpoints parity 文件，不能为检查点对照计数（见 ev-015-cleanup-drills 同轮演练另计）。；第 15 轮双端 checkpoint 平价套件（复用 009 套件的临时 PG16/进程/清理基建），含校验探针、鉴权探针、SQL 对照与通知对照；引用的两个运行均 ALL PARITY CHECKS PASSED。",
+      "result_read": {
+        "results": [
+          "iterations/015/evidence/run-20261126T142416Z-e20094/checkpoints-parity.txt",
+          "iterations/015/evidence/run-20261126T144359Z-02652c/checkpoints-parity.txt"
+        ],
+        "require_all": [
+          "ALL PARITY CHECKS PASSED"
+        ],
+        "forbid_any": [
+          "FAILED checks"
+        ]
+      }
+    },
+    {
+      "id": "ev-015-review-checkpoints",
+      "iteration": "015",
+      "kind": "test-run",
+      "script": "iterations/015/evidence/review-checkpoints.py",
+      "record": [
+        "iterations/015/evidence/review-endpoints.json"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/checkpoints",
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "notes": "第 15 轮评审者驱动套件主流程并补充本地契约观察（结构化 venue/symbol、NBSP、数字指数、100 symbols、只读性），输出 JSON 记录。"
+    },
+    {
+      "id": "ev-015-python-suite",
+      "iteration": "015",
+      "kind": "python-unit",
+      "script": null,
+      "record": [
+        "iterations/015/evidence/pytest-full-pg16.txt",
+        "iterations/015/evidence/pytest-checkpoints-ingest-compat.txt",
+        "iterations/015/evidence/review-pytest.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:python-suite"
+      ],
+      "notes": "第 15 轮 Python 套件记录。"
+    },
+    {
+      "id": "ev-015-env",
+      "iteration": "015",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/015/evidence/full-regression.sh",
+        "iterations/015/evidence/full-regression-20261126T142757Z"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:env",
+        "protocol:python-suite"
+      ],
+      "notes": "第 15 轮全量回归脚本归档与其运行目录、环境记录。"
+    },
+    {
+      "id": "ev-015-checkpoints-before-fix",
+      "iteration": "015",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/015/evidence/run-20261126T142047Z-dd9383/checkpoints-parity.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/checkpoints",
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "notes": "第 19 轮勘误：run-20261126T142047Z-dd9383 为重复字段修复前的失败运行（FAILED checks: 5，含 untouched symbol 与 validation-probes 差异）；只作修复前对照记录，不得充当实测依据。"
+    },
+    {
+      "id": "ev-015-cleanup-drills",
+      "iteration": "015",
+      "kind": "test-run",
+      "script": "iterations/015/evidence/run_checkpoints_suite.py",
+      "record": [
+        "iterations/015/evidence/run-20261126T142618Z-38cf7b/summary.txt",
+        "iterations/015/evidence/run-20261126T144606Z-de55e0/summary.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:suite-lifecycle"
+      ],
+      "notes": "第 19 轮勘误：这两个目录是注入失败（intentional failure before sandbox role creation）的清理演练，summary 无 checkpoints-parity 文件，不能为检查点对照计数。"
+    },
+    {
+      "id": "ev-016-probe-checkpoints",
+      "iteration": "016",
+      "kind": "replay-dual",
+      "script": "iterations/016/evidence/probe-checkpoints-r16.py",
+      "record": [
+        "iterations/016/evidence/probe-acceptance-utc.txt",
+        "iterations/016/evidence/probe-acceptance-newyork.txt",
+        "iterations/016/evidence/probe-inputs-after-utc.json",
+        "iterations/016/evidence/probe-inputs-after-newyork.json",
+        "iterations/016/evidence/probe-inputs-acceptance-utc.json",
+        "iterations/016/evidence/probe-inputs-acceptance-newyork.json"
+      ],
+      "replayable": true,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-inputs-acceptance-utc.json",
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/checkpoints",
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "mapping_support": [
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/checkpoints",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "input-matrix-parity",
+              "require_all": [
+                "matrix parity=True mismatches=[]",
+                "rc=0"
+              ],
+              "forbid_any": [
+                "parity=False"
+              ]
+            },
+            {
+              "id": "identifier-probes",
+              "require_all": [
+                "[PASS] java identifier BINANCE/SPOT status | 200",
+                "[PASS] python identifier BINANCE/SPOT status | 200"
+              ]
+            },
+            {
+              "id": "auth-probes-parity",
+              "require_all": [
+                "[PASS] parity auth-probes"
+              ]
+            },
+            {
+              "id": "raw-timestamp-parity",
+              "require_all": [
+                "[PASS] parity raw-timestamp-probes"
+              ]
+            }
+          ]
+        }
+      ],
+      "excluded_mappings": [
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/candles",
+          "reason": "020 规则 (c)：同份 probe-acceptance-*.txt 的 /candles 观察里 Java/Python 错误体有 5 例不同（structured venue、symbol object elements、symbol exponent token、candles string、candles array of string，例如 'Invalid crypto marketdata JSON' vs 'venue must be BINANCE or OKX'）；整份 matrix parity=True 只覆盖 /checkpoints 输入矩阵，不能为写入映射背书，故本条目对 /candles 的实测与双端支撑作废。同份记录对 /checkpoints 已成立的支撑保留。"
+        }
+      ],
+      "notes": "第 19 轮勘误：probe-runs-summary.txt 混含修复前 exit=1 运行，移至 ev-016-probe-before-fix；本条目的判定文件仅为两份 acceptance 记录。；第 16 轮输入矩阵探针（只读，复用 015 套件基建），记录含逐项 [PASS] 与 exit=0；时区折叠样本以 PIR16_PY_SESSION_TZ 控制。；020 逐映射归属：/checkpoints 支撑改由上述四个场景逐份定位（矩阵、标识符、鉴权、原始时间戳 parity）；/candles 从支撑中作废并记入 excluded_mappings（同一份记录的/checkpoints 支撑保留）。",
+      "result_read": {
+        "results": [
+          "iterations/016/evidence/probe-acceptance-utc.txt",
+          "iterations/016/evidence/probe-acceptance-newyork.txt"
+        ],
+        "require_all": [
+          "matrix parity=True mismatches=[]",
+          "rc=0"
+        ],
+        "forbid_any": [
+          "parity=False"
+        ]
+      }
+    },
+    {
+      "id": "ev-016-probe-before-fix",
+      "iteration": "016",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/016/evidence/probe-runs-summary.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/checkpoints",
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "notes": "第 19 轮勘误：修复前 UTC/NY 探针 parity=False 且 exit=1 的运行记录（B/W/N/E 系列差异清单），只作修复前对照。"
+    },
+    {
+      "id": "ev-016-reviewer-checkpoints",
+      "iteration": "016",
+      "kind": "replay-dual",
+      "script": "iterations/016/evidence/reviewer-checkpoints.py",
+      "record": [
+        "iterations/016/evidence/reviewer-checkpoints.json",
+        "iterations/016/evidence/review-endpoints-before.txt",
+        "iterations/016/evidence/review-endpoints-before.json",
+        "iterations/016/evidence/review-endpoints-after.txt",
+        "iterations/016/evidence/review-endpoints-after.json"
+      ],
+      "replayable": true,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/016/evidence/reviewer-checkpoints.py",
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/checkpoints",
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "mapping_support": [
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/checkpoints",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "identifier-probes",
+              "require_all": [
+                "[PASS] java identifier BINANCE/SPOT status | 200",
+                "[PASS] python identifier BINANCE/SPOT status | 200"
+              ]
+            },
+            {
+              "id": "suite-parity-record",
+              "in": [
+                "iterations/016/evidence/review-endpoints-before.txt",
+                "iterations/016/evidence/review-endpoints-after.txt"
+              ],
+              "require_all": [
+                "[PASS] parity empty-checkpoints-json",
+                "[PASS] parity after-checkpoints-normalized",
+                "[PASS] parity validation-probes",
+                "[PASS] parity auth-probes"
+              ]
+            }
+          ]
+        },
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/candles",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "flow-write-accepted-both-sides",
+              "in": [
+                "iterations/016/evidence/review-endpoints-before.txt",
+                "iterations/016/evidence/review-endpoints-after.txt"
+              ],
+              "require_all": [
+                "[PASS] java client ingest result |",
+                "[PASS] python client ingest result |"
+              ]
+            }
+          ]
+        }
+      ],
+      "excluded_mappings": [],
+      "notes": "第 16 轮独立评审脚本：重复字段对照六案例，逐项 [PASS]，ALL PARITY CHECKS PASSED，exit=0。；020 逐映射归属：reviewer-checkpoints.json 是修复前六案例记录（different_responses 含 'invalid then valid venue' 与 'invalid then valid symbols' 两例分歧，为修复输入而非通过记录），因此不为该文件声明「六案例全匹配」场景；本条目的场景声明只落在两份套件记录 review-endpoints-before/after.txt 上（全部 parity 场景 + 双端 flow 写入 [PASS]）。",
+      "result_read": {
+        "results": [
+          "iterations/016/evidence/review-endpoints-before.txt",
+          "iterations/016/evidence/review-endpoints-after.txt"
+        ],
+        "require_all": [
+          "ALL PARITY CHECKS PASSED"
+        ],
+        "forbid_any": [
+          "exit=1"
+        ]
+      }
+    },
+    {
+      "id": "ev-016-python-suite",
+      "iteration": "016",
+      "kind": "python-unit",
+      "script": null,
+      "record": [
+        "iterations/016/evidence/pytest-full-pg16.txt",
+        "iterations/016/evidence/pytest-full.txt",
+        "iterations/016/evidence/pytest-targeted.txt",
+        "iterations/016/evidence/reviewer-pytest.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:python-suite"
+      ],
+      "notes": "第 16 轮 Python 套件记录。"
+    },
+    {
+      "id": "ev-016-env",
+      "iteration": "016",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/016/evidence/full-regression.sh",
+        "iterations/016/evidence/full-regression-20261126T201641Z"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:env",
+        "protocol:python-suite"
+      ],
+      "notes": "第 16 轮全量回归脚本归档与其运行目录、环境记录。"
+    },
+    {
+      "id": "ev-017-probe-duplicates",
+      "iteration": "017",
+      "kind": "replay-dual",
+      "script": "iterations/017/evidence/probe-duplicates-r17.py",
+      "record": [
+        "iterations/017/evidence/after.json",
+        "iterations/017/evidence/after.txt",
+        "iterations/017/evidence/probe-acceptance-utc.json",
+        "iterations/017/evidence/probe-acceptance-utc.txt",
+        "iterations/017/evidence/probe-acceptance-newyork.json",
+        "iterations/017/evidence/probe-acceptance-newyork.txt"
+      ],
+      "replayable": true,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/017/evidence/probe-duplicates-r17.py pir/2026-11-24-001-java-to-python/iterations/017/evidence/probe-acceptance-utc.json",
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/checkpoints",
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "mapping_support": [
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/checkpoints",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "input-matrix-parity",
+              "require_all": [
+                "matrix parity=True mismatches=[]",
+                "rc=0"
+              ],
+              "forbid_any": [
+                "parity=False"
+              ]
+            },
+            {
+              "id": "identifier-probes",
+              "require_all": [
+                "[PASS] java identifier BINANCE/SPOT status | 200",
+                "[PASS] python identifier BINANCE/SPOT status | 200"
+              ]
+            },
+            {
+              "id": "auth-probes-parity",
+              "require_all": [
+                "[PASS] parity auth-probes"
+              ]
+            },
+            {
+              "id": "raw-timestamp-parity",
+              "require_all": [
+                "[PASS] parity raw-timestamp-probes"
+              ]
+            }
+          ]
+        },
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/candles",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "flow-write-accepted-both-sides",
+              "require_all": [
+                "[PASS] java client ingest result |",
+                "[PASS] python client ingest result |"
+              ]
+            },
+            {
+              "id": "raw-timestamp-parity",
+              "require_all": [
+                "[PASS] parity raw-timestamp-probes"
+              ]
+            }
+          ]
+        }
+      ],
+      "excluded_mappings": [],
+      "notes": "第 19 轮勘误：修复前 before.json/before.txt（reviewer-before-rc=1）移至 ev-017-probe-before-fix；本条目判定文件仅为修复后 acceptance 记录。；第 17 轮重复字段/键大小写探针（R/X/K 组原始字节体 + 50 案例回归 + DST 样本），记录含 probe-utc-rc=0 与 ALL PARITY CHECKS PASSED。；020 逐映射归属：探针主体只发 /checkpoints，但其包裹的第 15 轮套件 flow 在双端各写入一条candle（双 [PASS] 且写入后 checkpoint 状态一致），raw-timestamp parity 的 /candles 用例两端错误体逐字相同；据此为 /checkpoints 与 /candles 分别声明场景。",
+      "result_read": {
+        "results": [
+          "iterations/017/evidence/probe-acceptance-utc.txt",
+          "iterations/017/evidence/probe-acceptance-newyork.txt"
+        ],
+        "require_all": [
+          "matrix parity=True mismatches=[]",
+          "rc=0"
+        ],
+        "forbid_any": [
+          "parity=False"
+        ]
+      }
+    },
+    {
+      "id": "ev-017-probe-before-fix",
+      "iteration": "017",
+      "kind": "review-note",
+      "script": null,
+      "record": [
+        "iterations/017/evidence/before.json",
+        "iterations/017/evidence/before.txt"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/checkpoints",
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "notes": "第 19 轮勘误：重复字段修复前的探针运行（reviewer-before-rc=1），只作修复前对照。"
+    },
+    {
+      "id": "ev-017-rerun-checkpoints-suite",
+      "iteration": "017",
+      "kind": "replay-dual",
+      "script": "iterations/015/evidence/run_checkpoints_suite.py",
+      "record": [
+        "iterations/017/evidence/run-20261126T204344Z-c056dc/checkpoints-parity.txt",
+        "iterations/017/evidence/run-20261126T204941Z-f345d3/checkpoints-parity.txt",
+        "iterations/017/evidence/run-20261126T205234Z-5d4f54/checkpoints-parity.txt",
+        "iterations/017/evidence/run-20261126T205322Z-cb100a/checkpoints-parity.txt",
+        "iterations/017/evidence/run-20261126T210024Z-b950fa/checkpoints-parity.txt",
+        "iterations/017/evidence/run-20261126T210100Z-a3cbe4/checkpoints-parity.txt"
+      ],
+      "replayable": true,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/015/evidence/run_checkpoints_suite.py",
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/checkpoints",
+        "POST /internal/v1/marketdata/crypto/candles"
+      ],
+      "mapping_support": [
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/checkpoints",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "identifier-variants",
+              "require_all": [
+                "[PASS] java identifier BINANCE/SPOT status | 200",
+                "[PASS] java identifier BINANCE:SWAP:BTC-USDT |",
+                "[PASS] java identifier OKX:SWAP:BTC-USDT-SWAP |",
+                "[PASS] python identifier BINANCE/SPOT status | 200",
+                "[PASS] python identifier OKX:SWAP:BTC-USDT-SWAP |"
+              ]
+            },
+            {
+              "id": "empty-and-after-parity",
+              "require_all": [
+                "[PASS] parity empty-checkpoints-json",
+                "[PASS] parity after-checkpoints-normalized"
+              ]
+            },
+            {
+              "id": "validation-probes-parity",
+              "require_all": [
+                "[PASS] parity validation-probes"
+              ]
+            },
+            {
+              "id": "auth-probes-parity",
+              "require_all": [
+                "[PASS] parity auth-probes"
+              ]
+            }
+          ]
+        },
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/candles",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "flow-write-accepted-both-sides",
+              "require_all": [
+                "[PASS] java client ingest result |",
+                "[PASS] python client ingest result |"
+              ]
+            },
+            {
+              "id": "post-write-state-parity",
+              "require_all": [
+                "[PASS] parity after-checkpoints-normalized"
+              ]
+            }
+          ]
+        }
+      ],
+      "excluded_mappings": [],
+      "notes": "第 19 轮勘误：第 17 轮共 6 个带 parity 文件的运行目录（204344Z/204941Z/205234Z/205322Z/210024Z/210100Z）全部 ALL PARITY CHECKS PASSED，均已登记；205402Z-425016 无 parity 文件，为第 9 轮套件重跑（见 ev-017-rerun-ingest-suite）。；第 17 轮独立评审复跑 015 checkpoint 套件两次。",
+      "result_read": {
+        "results": [
+          "iterations/017/evidence/run-20261126T2*/checkpoints-parity.txt"
+        ],
+        "require_all": [
+          "ALL PARITY CHECKS PASSED"
+        ],
+        "forbid_any": [
+          "FAILED checks"
+        ]
+      }
+    },
+    {
+      "id": "ev-017-rerun-ingest-suite",
+      "iteration": "017",
+      "kind": "replay-dual",
+      "script": "iterations/009/evidence/run_ingest_suite.py",
+      "record": [
+        "iterations/017/evidence/candles-suite.txt",
+        "iterations/017/evidence/run-20261126T205402Z-425016/summary.txt"
+      ],
+      "replayable": true,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py",
+      "covers": [
+        "POST /internal/v1/marketdata/crypto/candles",
+        "event:candle_updated"
+      ],
+      "mapping_support": [
+        {
+          "mapping": "POST /internal/v1/marketdata/crypto/candles",
+          "dual": true,
+          "scenarios": [
+            {
+              "id": "day-aggregate-write",
+              "require_all": [
+                "day java: status=200",
+                "day python-utc: status=200",
+                "day row java:",
+                "day row python-utc:"
+              ]
+            },
+            {
+              "id": "precision-write",
+              "require_all": [
+                "precision java: 200",
+                "precision python-utc: 200",
+                "precision row java:",
+                "precision row python-utc:"
+              ]
+            },
+            {
+              "id": "stale-write",
+              "require_all": [
+                "stale java: 200",
+                "stale python-utc: 200"
+              ]
+            },
+            {
+              "id": "timestamp-formats",
+              "require_all": [
+                "time java/int: 200",
+                "time python/int: 200",
+                "time java/nanos: 200",
+                "time python/nanos: 200",
+                "time java/naive: 400",
+                "time python/naive: 400"
+              ]
+            },
+            {
+              "id": "error-body-parity",
+              "require_all": [
+                "error java: 400",
+                "error python-utc: 400"
+              ]
+            },
+            {
+              "id": "e2e-chain-and-rollback",
+              "require_all": [
+                "e2e ingest: 200",
+                "e2e signal: [(1,)]",
+                "e2e replay/bad-signature: 401",
+                "e2e forced rollback: 400",
+                "e2e rollback: no candle/event/signal residue"
+              ]
+            }
+          ]
+        }
+      ],
+      "excluded_mappings": [],
+      "notes": "第 19 轮勘误：205402Z-425016 是第 9 轮套件重跑（无 checkpoints parity 文件），只为 candles/事件计数，不为检查点对照计数。；第 17 轮独立评审复跑 009 ingest 套件（SUCCESS elapsed=30.0s）。",
+      "result_read": {
+        "results": [
+          "iterations/017/evidence/run-20261126T205402Z-425016/summary.txt"
+        ],
+        "require_all": [
+          "SUCCESS elapsed"
+        ],
+        "forbid_any": [
+          "FAILED"
+        ]
+      }
+    },
+    {
+      "id": "ev-017-python-suite",
+      "iteration": "017",
+      "kind": "python-unit",
+      "script": null,
+      "record": [
+        "iterations/017/evidence/pytest-full.txt",
+        "iterations/017/evidence/pytest-targeted.txt",
+        "iterations/017/evidence/independent-pytest.txt",
+        "iterations/017/evidence/independent-review.json"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:python-suite"
+      ],
+      "notes": "第 17 轮 Python 套件与独立评审记录。"
+    },
+    {
+      "id": "ev-017-env",
+      "iteration": "017",
+      "kind": "review-note",
+      "script": null,
+      "record": [],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "protocol:env"
+      ],
+      "notes": "第 17 轮未新增独立环境记录文件（见 ev-017-python-suite 与各复跑条目）。"
+    },
+    {
+      "id": "ev-018-java-baseline",
+      "iteration": "018",
+      "kind": "test-run",
+      "script": "iterations/018/evidence/java-baseline/run_java_baseline.py",
+      "record": [
+        "iterations/018/evidence/java-baseline/latest.json"
+      ],
+      "replayable": false,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/018/evidence/java-baseline/run_java_baseline.py",
+      "covers": [
+        "protocol:java-baseline",
+        "POST /api/v1/auth/register",
+        "POST /api/v1/auth/login",
+        "POST /api/v1/auth/refresh",
+        "POST /api/v1/auth/logout",
+        "POST /api/v1/auth/logout-all",
+        "POST /api/v1/auth/change-password",
+        "GET /api/v1/auth/me",
+        "GET /internal/v1/marketdata/binance-futures/checkpoints",
+        "POST /internal/v1/marketdata/binance-futures/candles",
+        "POST /internal/v1/marketdata/crypto/candles",
+        "POST /internal/v1/marketdata/crypto/checkpoints"
+      ],
+      "notes": "第 19 轮降级（评审 F2/F3）：第 18 轮判定工具会把数组折叠成 symbol 字典后计数（重复项丢失）、跨克隆令牌可能取错值、跨运行差异与整克隆漏跑不改变退出码仍写成功指针，故其 PASS 不可信。本条目降为 test-run，不再作为任何映射的实测依据；保留 latest.json 指针仅供追溯。；第 18 轮并行子任务的 Java 基线回放（认证 7 + 采集 4 映射，两个同种子 PG16 克隆）。动态解析：latest.json 存在且 exit_code==0 时，record 取 latest.json 指向的 results.json，results.mappings 中 status==PASS 且 replayed_on 含两个克隆的映射计为 measured。--as-of 17 始终忽略本条。"
+    },
+    {
+      "id": "ev-019-java-baseline",
+      "iteration": "019",
+      "kind": "test-run",
+      "script": "iterations/019/evidence/java-baseline/run_java_baseline.py",
+      "record": [
+        "iterations/019/evidence/java-baseline/latest.json"
+      ],
+      "replayable": false,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/019/evidence/java-baseline/run_java_baseline.py",
+      "covers": [
+        "protocol:java-baseline",
+        "POST /api/v1/auth/register",
+        "POST /api/v1/auth/login",
+        "POST /api/v1/auth/refresh",
+        "POST /api/v1/auth/logout",
+        "POST /api/v1/auth/logout-all",
+        "POST /api/v1/auth/change-password",
+        "GET /api/v1/auth/me",
+        "GET /internal/v1/marketdata/binance-futures/checkpoints",
+        "POST /internal/v1/marketdata/binance-futures/candles",
+        "POST /internal/v1/marketdata/crypto/candles",
+        "POST /internal/v1/marketdata/crypto/checkpoints"
+      ],
+      "demoted_in_iteration": "020",
+      "superseded_replay_form": {
+        "kind": "replay-java",
+        "replayable": true,
+        "script": "iterations/019/evidence/java-baseline/run_java_baseline.py",
+        "record": [
+          "iterations/019/evidence/java-baseline/latest.json"
+        ],
+        "result_read": {
+          "mode": "java-baseline",
+          "require_backend_kinds": [
+            "java"
+          ]
+        },
+        "covers": [
+          "protocol:java-baseline",
+          "POST /api/v1/auth/register",
+          "POST /api/v1/auth/login",
+          "POST /api/v1/auth/refresh",
+          "POST /api/v1/auth/logout",
+          "POST /api/v1/auth/logout-all",
+          "POST /api/v1/auth/change-password",
+          "GET /api/v1/auth/me",
+          "GET /internal/v1/marketdata/binance-futures/checkpoints",
+          "POST /internal/v1/marketdata/binance-futures/candles",
+          "POST /internal/v1/marketdata/crypto/candles",
+          "POST /internal/v1/marketdata/crypto/checkpoints"
+        ]
+      },
+      "notes": "第 20 轮降级（沿用第 19 轮处理 ev-018-java-baseline 的方式）：第 19 轮正式评审证明其判定工具在通用检查点顺序（LinkedHashMap 倒序反例）、身份必达情形（令牌三条件可全部缺席仍退出 0）与收尾通知（独立 PG 连接晚到事件不计入收尾对照）三处会放行错误输入，其 PASS 不可作为实测依据；11 个映射的实测依据自第 20 轮起改由 ev-020-java-baseline（020 指针 + 逐映射门槛）提供。本条目降为 test-run，record 保留 019 指针仅供追溯；as-of 19 起点快照按 superseded_replay_form（019 期间的 replay-java 形态 + 019 指针逐映射门槛）重判，as-of 20 末态按降级形态只作部分证据。；第 19 轮 Java 基线回放（认证 7 + 采集 4，两个同种子 PG16 克隆 clone-a/clone-b）。record 只写稳定指针 latest.json。record_status 判定：指针存在且 exit_code==0、results 与 reference.json 可解析。逐映射 measured 门槛：该映射 status==PASS、replayed_on 含两个克隆，且每个克隆对该映射在 results 顶层 assertions 列表（记录含 id/clone/mapping/result）中至少有一条 PASS 断言、其 id 去前缀后对应至少一个步骤 id。指针不存在时相关映射保持起点状态，校验不报错。"
+    },
+    {
+      "id": "ev-020-java-baseline",
+      "iteration": "020",
+      "kind": "replay-java",
+      "script": "iterations/020/evidence/java-baseline/run_java_baseline.py",
+      "record": [
+        "iterations/020/evidence/java-baseline/latest.json"
+      ],
+      "result_read": {
+        "mode": "java-baseline",
+        "require_backend_kinds": [
+          "java"
+        ]
+      },
+      "replayable": true,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/020/evidence/java-baseline/run_java_baseline.py",
+      "covers": [
+        "protocol:java-baseline",
+        "POST /api/v1/auth/register",
+        "POST /api/v1/auth/login",
+        "GET /api/v1/auth/me",
+        "POST /api/v1/auth/refresh",
+        "POST /api/v1/auth/logout",
+        "POST /api/v1/auth/logout-all",
+        "POST /api/v1/auth/change-password",
+        "GET /internal/v1/marketdata/binance-futures/checkpoints",
+        "POST /internal/v1/marketdata/binance-futures/candles",
+        "POST /internal/v1/marketdata/crypto/candles",
+        "POST /internal/v1/marketdata/crypto/checkpoints"
+      ],
+      "notes": "第 20 轮并行引擎子任务的 Java 基线回放（认证 7 + 采集 4，同种子 PG16 双克隆，每克隆 74 步）。record 只写稳定指针 latest.json（schema pir20-java-baseline-latest/1）。results 顶层声明 backends {clone-a: java, clone-b: java}（缺省亦把 clones 视为 java 实例），identity_gate 三组令牌条件逐克隆齐备、final_notifications 每克隆 2/2、clone_diff_count=0。逐映射门槛：该映射 status==PASS、replayed_on 覆盖全部所需后端实例，且每实例在 results 顶层 assertions（id/clone/mapping/kind/result）至少一条 PASS、其 id 去实例前缀后对应至少一个步骤 id。指针推进到等价成功运行后索引输出不变（确定性只含门槛布尔与映射键清单）。"
+    },
+    {
+      "id": "ev-020-marketdata-read-java",
+      "iteration": "020",
+      "kind": "replay-java",
+      "script": "iterations/020/evidence/marketdata-read/run_marketdata_read.py",
+      "record": [
+        "iterations/020/evidence/marketdata-read/latest.json"
+      ],
+      "result_read": {
+        "mode": "java-baseline",
+        "require_backend_kinds": [
+          "java"
+        ]
+      },
+      "replayable": true,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/020/evidence/marketdata-read/run_marketdata_read.py",
+      "covers": [
+        "GET /api/v1/marketdata/instruments",
+        "GET /api/v1/marketdata/instruments/{instrumentId}",
+        "GET /api/v1/marketdata/candles"
+      ],
+      "notes": "第 20 轮并行行情子任务的真实只读回放（Java 后端，固定种子、零写入、零通知）。results 顶层 backends {clone-java: java, clone-python: python}；三条 GET 在 clone-java 上 PASS（instruments 17 步、详情 5 步、candles 9 步，coverage 逐克隆核对）。require_backend_kinds=[\"java\"]：只要求 java 实例满足逐映射门槛，candles 由此获得 Java 单端实测。"
+    },
+    {
+      "id": "ev-020-marketdata-read-dual",
+      "iteration": "020",
+      "kind": "replay-dual",
+      "script": "iterations/020/evidence/marketdata-read/run_marketdata_read.py",
+      "record": [
+        "iterations/020/evidence/marketdata-read/latest.json"
+      ],
+      "result_read": {
+        "mode": "java-baseline",
+        "require_backend_kinds": [
+          "java",
+          "python"
+        ]
+      },
+      "replayable": true,
+      "replay_command": "runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/020/evidence/marketdata-read/run_marketdata_read.py",
+      "covers": [
+        "GET /api/v1/marketdata/instruments",
+        "GET /api/v1/marketdata/instruments/{instrumentId}"
+      ],
+      "notes": "同一行情指针的双端口径：require_backend_kinds=[\"java\",\"python\"]，只有某映射在 java 与 python 两种后端的每个实例上都 PASS 才支撑该映射的 measured/dual。covers 只含两条 instruments GET（本次两条在双端都 PASS，backend_diff_count=0）；GET /api/v1/marketdata/candles 本次仅 clone-java 回放（Python 公共实现留待后续迁移），不得由本条目获得双端声明——反例见 ../checks/check_index.py neg16。"
+    },
+    {
+      "id": "ev-019-java-service-tests",
+      "iteration": "019",
+      "kind": "probe-java",
+      "script": null,
+      "record": [
+        "tradepulse-bootstrap/src/test/java/com/tradepulse/marketdata/ingest/BinanceFuturesIngestServiceIntegrationTest.java",
+        "tradepulse-bootstrap/src/test/java/com/tradepulse/marketdata/ingest/BinanceFuturesIngestAuthenticatorTest.java",
+        "tradepulse-bootstrap/src/test/java/com/tradepulse/marketdata/ingest/CryptoIngestServiceIntegrationTest.java"
+      ],
+      "replayable": false,
+      "replay_command": null,
+      "covers": [
+        "POST /internal/v1/marketdata/binance-futures/candles",
+        "GET /internal/v1/marketdata/binance-futures/checkpoints",
+        "POST /internal/v1/marketdata/crypto/candles",
+        "POST /internal/v1/marketdata/crypto/checkpoints"
+      ],
+      "notes": "第 19 轮新增：采集相关的源码级集成/单元测试（服务层直调与 HMAC 鉴权器直调，非 HTTP 层）。record 即测试源文件；只支持 partial，不参与 measured/dual 判定。对应四条采集映射在索引 java_tests 中不再列为测试（第 19 轮归属规则：必须实际发出 HTTP 请求）。"
+    }
+  ]
+}

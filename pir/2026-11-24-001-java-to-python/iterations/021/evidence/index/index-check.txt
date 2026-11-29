@@ -1,0 +1,61 @@
+== round 21 index validation and acceptance runs (real repo, 021 evidence registered; registered 32 / dual 5) ==
+2026-11-27T19:03:46Z
+
+== checker on both delivered files (end as-of 21, start as-of 20) ==
+OK: 2 index file(s) validated (rescan=100 mappings)
+exit=0
+
+== builder --check ==
+NO-DRIFT: evidence-index.json matches in-memory rebuild
+exit=0
+
+== reviewer four probes (019 port; all must exit 1) ==
+only-candles-partial-record 1 FAIL: 3 error(s)
+probe exit codes: [1, 1, 1, 1]
+exit=0
+== full output: pir/2026-11-24-001-java-to-python/iterations/021/evidence/checks/index-probes.txt ==
+
+== acceptance harness (neg1..neg27 incl. 021 pointer forgeries + positives + 4-pointer swap + fix-1 unit cases + full-row audit) ==
+    PASS  full-row audit 零异常
+
+CHECK INDEX: all negatives rejected, all positives passed, full-row audit clean
+exit=0
+== full output: pir/2026-11-24-001-java-to-python/iterations/021/evidence/checks/index-full.txt (62 PASS / 0 FAIL) ==
+
+== counterexamples (review samples + V1/V4/P2a-c + 021-pointer variant) ==
+
+AFTER-FIX COUNTEREXAMPLES: every sample rejected or downgraded as expected
+exit=0
+== full output: pir/2026-11-24-001-java-to-python/iterations/021/evidence/checks/after-fix-counterexamples.txt ==
+
+== index relocation ==
+  [OK ] copy removed
+== index relocation summary: failures=0 elapsed=35s ==
+exit=0
+== full output: pir/2026-11-24-001-java-to-python/iterations/021/evidence/checks/relocation-check-output.txt ==
+
+== main-session acceptance probes (real repo run) ==
+P2b-joint-marker-only              build=0 check=0 candles[supported=None dual=None] checkpoints[supported=True dual=True] 22.5s
+  PASS  V0-reviewer-sample
+  PASS  V1-markers-reordered
+  PASS  V2-single-matrix-marker
+  PASS  V3-single-rc-marker
+  PASS  V4-duplicated-marker
+  PASS  P2a-java-side-only
+  PASS  P2b-joint-marker-only
+  PASS  checkpoints-claims-kept-for-every-mislink-variant
+  PASS  builder_and_checker_exit_0_everywhere
+ALL_EXPECTATIONS_MET=True
+
+== as-of 19/20 rerun vs frozen 020 snapshots ==
+== as-of 19 (real repo, registered 32) vs frozen 020 start (registered 31): per-row diffs=1  summary diffs=2
+   row: GET /api/v1/marketdata/candles.python_registered: 021=True 020=False
+    summary.python_registered: 021=32 020=31
+    summary.python_backlog: 021=68 020=69
+== as-of 20 (real repo, registered 32) vs frozen 020 end (registered 31): per-row diffs=1  summary diffs=2
+   row: GET /api/v1/marketdata/candles.python_registered: 021=True 020=False
+    summary.python_registered: 021=32 020=31
+    summary.python_backlog: 021=68 020=69
+delivered start mode: start-as-of-20
+
+== other records: index/contract-rescan.txt, checks/v2-row-compare.txt ==

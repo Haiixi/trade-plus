@@ -1,0 +1,6 @@
+dsn: postgresql://pir_test:pir_test@127.0.0.1:5432/pir6_alt_test?options=-c%20search_path%3Dpublic
+current_schema: public instruments_visible: 1
+schema_ready: True
+dsn: postgresql://pir_test:pir_test@127.0.0.1:5432/pir6_alt_test?options=-c%20search_path%3Dalt%2Cpublic
+current_schema: alt instruments_visible: 1
+schema_ready: False

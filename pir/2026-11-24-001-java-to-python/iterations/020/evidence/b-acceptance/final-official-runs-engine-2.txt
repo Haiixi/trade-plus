@@ -1,0 +1,16 @@
+# B 终验正式运行补跑（引擎；2026-11-27T11:38:49Z）
+# 说明：上一次引擎正式运行 run-20261127T113653Z-dd52c2 的复扫因 B 拼错目录（漏 java-baseline/ 一级）得到 files=0，等于未扫；敏感值导出已删除，故重跑并正确复扫。
+clone-a: steps=74 assertions=322 failed=0 probe={"same_value_pair_within_clone": {"observed": true, "attempts": 1, "note": "two logins issued within one second share token bytes; when the bound is exhausted the last pair is still registered and the facts say so honestly"}}
+clone-b: steps=74 assertions=323 failed=0 probe={"cross_clone_value_differs": {"observed": true, "attempts": 0, "note": "the aliases shared with the first clone now hold values issued in this clone"}, "different_values_within_clone": {"observed": true, "attempts": 1, "note": "two issuances in this c
+clone comparison: 0 differences
+notifications clone-a: 2
+notifications clone-b: 2
+cleanup done evidence=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/020/evidence/java-baseline/runs/run-20261127T113849Z-5671e8 checked_ports=4 listening_after_cleanup=0
+sanitization replaced secrets under aliases: {}
+exit_code=0 elapsed=56.2s
+## engine exit=0
+## pointer run_dir=runs/run-20261127T113849Z-5671e8
+assertions.json compare.json java-clone-a.log java-clone-b.log notifications-clone-a.jsonl notifications-clone-b.jsonl postgres.log results.json samples.redacted.json sanitize-report.json seed-java.log summary.txt 
+values_checked=49 files=12 total_hits=0
+## rescan engine exit=0
+## dumps removed

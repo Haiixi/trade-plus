@@ -43,8 +43,21 @@ def test_missing_schema_versions_detects_gaps_and_unparsable_entries():
     assert missing_schema_versions(["1", "not-a-version", "28"]) == set(
         range(2, max(REQUIRED_SCHEMA_VERSIONS))
     )
+    # A later point release does not satisfy the required whole version.
+    assert missing_schema_versions(complete[:-1] + ["28.1"]) == {
+        max(REQUIRED_SCHEMA_VERSIONS)
+    }
 
 
 def test_required_tables_cover_every_domain():
-    for table in ("users", "instruments", "candles", "strategies", "accounts", "orders", "agent_chat_sessions"):
+    for table in (
+        "users",
+        "instruments",
+        "candles",
+        "strategies",
+        "accounts",
+        "orders",
+        "agent_chat_sessions",
+        "backtest_equity_points",
+    ):
         assert table in REQUIRED_TABLES

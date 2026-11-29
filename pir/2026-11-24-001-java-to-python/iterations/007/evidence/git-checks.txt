@@ -1,0 +1,137 @@
+# git checks 2026-11-24T23:12:27+08:00
+branch: codex/java-to-python-migration
+HEAD: 5b55a52d94e4196ab6a0e2b4eeef5d395458dbba
+--- status ---
+ M README.md
+ M deploy/tradepulse-bootstrap.service
+ M deploy/tradepulse-public-api.service
+ M docker-compose.yml
+ M docs/operations/python-public-api.md
+ M pir/2026-11-24-001-java-to-python/state.yaml
+ M runtime/python/tests/compat/backlog.json
+ M runtime/python/tests/compat/test_contract_coverage.py
+ M runtime/python/tests/conftest.py
+ M runtime/python/tests/test_public_api_auth.py
+ M runtime/python/tests/test_public_api_config.py
+ M runtime/python/tests/test_public_api_health.py
+ M runtime/python/tests/test_public_api_marketdata.py
+ M runtime/python/tests/test_public_api_pg.py
+ M runtime/python/tests/test_public_api_transactions.py
+ M runtime/python/tradepulse_runtime/public_api/auth_service.py
+ M runtime/python/tradepulse_runtime/public_api/config.py
+ M runtime/python/tradepulse_runtime/public_api/main.py
+ M runtime/python/tradepulse_runtime/public_api/marketdata_service.py
+ M runtime/python/tradepulse_runtime/public_api/router_marketdata.py
+ M runtime/python/tradepulse_runtime/public_api/security.py
+ M runtime/python/tradepulse_runtime/public_api/store.py
+ M tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+?? .zcode/plans/plan-sess_1801e0c0-22ef-4812-945c-4334b7fc980b.md
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/compose-config.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/contract-coverage.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/env-check.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/flyway-migrate.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/flyway-validate.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/git-checks.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/migration-checksums.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/pytest-full-with-pg.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/pytest-pg-real.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/pytest-public-api.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/review-java-interop-708.py
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/review-java-interop-rerun.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/review-local-pg16.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/schema-readiness.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/smoke-8089.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/smoke-real-db-reads.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/smoke-real-db.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/systemd-verify.txt
+?? pir/2026-11-24-001-java-to-python/iterations/004/implementation-report.md
+?? pir/2026-11-24-001-java-to-python/iterations/004/review-report.md
+?? pir/2026-11-24-001-java-to-python/iterations/005/evidence/compose-db-targets.txt
+?? pir/2026-11-24-001-java-to-python/iterations/005/evidence/contract-coverage.txt
+?? pir/2026-11-24-001-java-to-python/iterations/005/evidence/env-check.txt
+?? pir/2026-11-24-001-java-to-python/iterations/005/evidence/flyway-validate.txt
+?? pir/2026-11-24-001-java-to-python/iterations/005/evidence/git-checks.txt
+?? pir/2026-11-24-001-java-to-python/iterations/005/evidence/java-binding-probe.txt
+?? pir/2026-11-24-001-java-to-python/iterations/005/evidence/java-uuid-long-probe.txt
+?? pir/2026-11-24-001-java-to-python/iterations/005/evidence/pytest-full-with-pg.txt
+?? pir/2026-11-24-001-java-to-python/iterations/005/evidence/pytest-pg-real.txt
+?? pir/2026-11-24-001-java-to-python/iterations/005/evidence/pytest-public-api.txt
+?? pir/2026-11-24-001-java-to-python/iterations/005/evidence/python-binding-probe.txt
+?? pir/2026-11-24-001-java-to-python/iterations/005/evidence/review-java-interop-rerun.txt
+?? pir/2026-11-24-001-java-to-python/iterations/005/evidence/review-local-pg16.txt
+?? pir/2026-11-24-001-java-to-python/iterations/005/evidence/schema-readiness-variants.txt
+?? pir/2026-11-24-001-java-to-python/iterations/005/evidence/split-db-refusal.txt
+?? pir/2026-11-24-001-java-to-python/iterations/005/evidence/systemd-verify.txt
+?? pir/2026-11-24-001-java-to-python/iterations/005/implementation-report.md
+?? pir/2026-11-24-001-java-to-python/iterations/005/repair-prompt.md
+?? pir/2026-11-24-001-java-to-python/iterations/005/review-report.md
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/compose-output-settings.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/contract-coverage.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/current-schema-config.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/env-check.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/flyway-validate.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/git-checks.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/java-long-filters-probe.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/java-watchlist-media-probe.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/pg-guard-evidence.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/pytest-full-with-pg.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/pytest-pg-real.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/pytest-public-api.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/python-round6-probe.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/review-category-pg16.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/review-database-checks.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/review-java-interop-rerun.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/sandbox-permissions.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/sandbox-runner.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/schema-readiness-variants.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/evidence/systemd-verify.txt
+?? pir/2026-11-24-001-java-to-python/iterations/006/implementation-report.md
+?? pir/2026-11-24-001-java-to-python/iterations/006/repair-prompt.md
+?? pir/2026-11-24-001-java-to-python/iterations/006/review-report.md
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/compose-config.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/contract-coverage.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/db-guard-cases.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/env-check.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/flyway-validate.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/git-checks.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/java-category-binding-probe.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/java-indicator-uuid-probe.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/pytest-full-with-pg.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/pytest-pg-real.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/pytest-public-api.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/review-java-interop-rerun.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/runtime-target-verify.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/sandbox-custom-db.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/sandbox-grants.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/sandbox-runner-column-grants.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/evidence/systemd-verify.txt
+?? pir/2026-11-24-001-java-to-python/iterations/007/implementation-report.md
+?? pir/2026-11-24-001-java-to-python/iterations/007/repair-prompt.md
+?? runtime/python/tests/pg_isolation.py
+?? runtime/python/tests/test_pg_isolation.py
+?? runtime/python/tests/test_public_api_backtests.py
+?? runtime/python/tests/test_public_api_categories_watchlists.py
+?? runtime/python/tests/test_public_api_custom_indicators.py
+?? runtime/python/tests/test_public_api_deploy.py
+?? runtime/python/tests/test_public_api_strategies.py
+?? runtime/python/tests/test_spring_binding.py
+?? runtime/python/tradepulse_runtime/public_api/backtest_service.py
+?? runtime/python/tradepulse_runtime/public_api/custom_indicator_service.py
+?? runtime/python/tradepulse_runtime/public_api/db_guard.py
+?? runtime/python/tradepulse_runtime/public_api/router_backtest.py
+?? runtime/python/tradepulse_runtime/public_api/router_custom_indicator.py
+?? runtime/python/tradepulse_runtime/public_api/router_strategy.py
+?? runtime/python/tradepulse_runtime/public_api/router_watchlist.py
+?? runtime/python/tradepulse_runtime/public_api/spring_binding.py
+?? runtime/python/tradepulse_runtime/public_api/strategy_service.py
+?? runtime/python/tradepulse_runtime/public_api/watchlist_service.py
+?? runtime/python/tradepulse_runtime/quant/__init__.py
+?? runtime/python/tradepulse_runtime/quant/contract.py
+?? runtime/python/tradepulse_runtime/quant/ir.py
+?? runtime/python/tradepulse_runtime/quant/mathutil.py
+?? runtime/python/tradepulse_runtime/quant/smc.py
+?? runtime/python/tradepulse_runtime/quant/supertrend.py
+--- diff check ---
+exit=0
+--- excluded tracked changes ---
+---end---

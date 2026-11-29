@@ -1,0 +1,1605 @@
+{
+  "schema": "pir21-marketdata-candles-exploratory/1",
+  "run_id": "run-20261127T151835Z-9b70cc",
+  "note": "exploratory parameter-binding probes on GET /api/v1/marketdata/candles; NOT part of the 31 declared steps, NOT gated; differences are recorded, never fixed from them; the two-end diff normalizes the F1a dynamic default-error timestamp (3ms digits + Z -> <ts>), the recorded bodies keep their raw values",
+  "requests": {
+    "clone-java": [
+      {
+        "id": "ex01",
+        "name": "to-unzoned",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-03T00:00:00",
+        "status": 400,
+        "contentType": "application/json",
+        "body": {
+          "timestamp": "2026-11-27T15:19:10.394Z",
+          "status": 400,
+          "error": "Bad Request",
+          "path": "/api/v1/marketdata/candles"
+        }
+      },
+      {
+        "id": "ex02",
+        "name": "to-offset-plus0800",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-03T08:00:00%2B08:00",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-02T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex03",
+        "name": "to-fraction-500ms",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-03T00:00:00.500Z",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-03T00:00:00Z",
+              "open": "106.75",
+              "high": "108.5",
+              "low": "105.25",
+              "close": "107.8",
+              "volume": "987.6543",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-03T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-03T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex04",
+        "name": "to-empty",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-03T00:00:00Z",
+              "open": "106.75",
+              "high": "108.5",
+              "low": "105.25",
+              "close": "107.8",
+              "volume": "987.6543",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-03T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-04T00:00:00Z",
+              "open": "107.8",
+              "high": "109.9",
+              "low": "106.3",
+              "close": "108.95",
+              "volume": "3210.9876",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-04T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-05T00:00:00Z",
+              "open": "108.95",
+              "high": "110.4",
+              "low": "108.05",
+              "close": "109.35",
+              "volume": "4500.0001",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-05T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-05T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex05",
+        "name": "from-only-no-to",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&from=2026-06-02T00:00:00Z",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-03T00:00:00Z",
+              "open": "106.75",
+              "high": "108.5",
+              "low": "105.25",
+              "close": "107.8",
+              "volume": "987.6543",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-03T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-04T00:00:00Z",
+              "open": "107.8",
+              "high": "109.9",
+              "low": "106.3",
+              "close": "108.95",
+              "volume": "3210.9876",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-04T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-05T00:00:00Z",
+              "open": "108.95",
+              "high": "110.4",
+              "low": "108.05",
+              "close": "109.35",
+              "volume": "4500.0001",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-05T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-05T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex06",
+        "name": "limit-0",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&limit=0",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-05T00:00:00Z",
+              "open": "108.95",
+              "high": "110.4",
+              "low": "108.05",
+              "close": "109.35",
+              "volume": "4500.0001",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-05T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-05T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex07",
+        "name": "limit-negative-5",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&limit=-5",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-05T00:00:00Z",
+              "open": "108.95",
+              "high": "110.4",
+              "low": "108.05",
+              "close": "109.35",
+              "volume": "4500.0001",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-05T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-05T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex08",
+        "name": "limit-2001",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&limit=2001",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-03T00:00:00Z",
+              "open": "106.75",
+              "high": "108.5",
+              "low": "105.25",
+              "close": "107.8",
+              "volume": "987.6543",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-03T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-04T00:00:00Z",
+              "open": "107.8",
+              "high": "109.9",
+              "low": "106.3",
+              "close": "108.95",
+              "volume": "3210.9876",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-04T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-05T00:00:00Z",
+              "open": "108.95",
+              "high": "110.4",
+              "low": "108.05",
+              "close": "109.35",
+              "volume": "4500.0001",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-05T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-05T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex09",
+        "name": "interval-uppercase-1D",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1D",
+        "status": 400,
+        "contentType": "application/json",
+        "body": {
+          "code": "VALIDATION_ERROR",
+          "message": "interval must be one of 5m, 15m, 1h, 4h, 1d, 1w, 1M, 1y"
+        }
+      },
+      {
+        "id": "ex10",
+        "name": "instrumentId-empty",
+        "query": "instrumentId=&interval=1d",
+        "status": 404,
+        "contentType": "application/json",
+        "body": {
+          "code": "NOT_FOUND",
+          "message": "Instrument not found"
+        }
+      },
+      {
+        "id": "ex11",
+        "name": "to-repeated",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-02T00:00:00Z&to=2026-06-03T00:00:00Z",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-01T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex12",
+        "name": "to-offset-plus0000",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-03T00:00:00%2B00:00",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-02T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex13",
+        "name": "to-offset-minus0500",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-03T00:00:00-05:00",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-03T00:00:00Z",
+              "open": "106.75",
+              "high": "108.5",
+              "low": "105.25",
+              "close": "107.8",
+              "volume": "987.6543",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-03T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-03T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex14",
+        "name": "to-fraction-9digits",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-03T00:00:00.123456789Z",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-03T00:00:00Z",
+              "open": "106.75",
+              "high": "108.5",
+              "low": "105.25",
+              "close": "107.8",
+              "volume": "987.6543",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-03T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-03T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex15",
+        "name": "to-no-seconds",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-03T00:00Z",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-02T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex16",
+        "name": "to-lowercase-t-z",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-03t00:00:00z",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-02T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex17",
+        "name": "from-empty",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&from=",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-03T00:00:00Z",
+              "open": "106.75",
+              "high": "108.5",
+              "low": "105.25",
+              "close": "107.8",
+              "volume": "987.6543",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-03T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-04T00:00:00Z",
+              "open": "107.8",
+              "high": "109.9",
+              "low": "106.3",
+              "close": "108.95",
+              "volume": "3210.9876",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-04T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-05T00:00:00Z",
+              "open": "108.95",
+              "high": "110.4",
+              "low": "108.05",
+              "close": "109.35",
+              "volume": "4500.0001",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-05T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-05T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex18",
+        "name": "to-leading-space",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=%202026-06-03T00:00:00Z",
+        "status": 400,
+        "contentType": "application/json",
+        "body": {
+          "timestamp": "2026-11-27T15:19:11.083Z",
+          "status": 400,
+          "error": "Bad Request",
+          "path": "/api/v1/marketdata/candles"
+        }
+      }
+    ],
+    "clone-python": [
+      {
+        "id": "ex01",
+        "name": "to-unzoned",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-03T00:00:00",
+        "status": 400,
+        "contentType": "application/json",
+        "body": {
+          "timestamp": "2026-11-27T15:19:18.517Z",
+          "status": 400,
+          "error": "Bad Request",
+          "path": "/api/v1/marketdata/candles"
+        }
+      },
+      {
+        "id": "ex02",
+        "name": "to-offset-plus0800",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-03T08:00:00%2B08:00",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-02T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex03",
+        "name": "to-fraction-500ms",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-03T00:00:00.500Z",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-03T00:00:00Z",
+              "open": "106.75",
+              "high": "108.5",
+              "low": "105.25",
+              "close": "107.8",
+              "volume": "987.6543",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-03T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-03T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex04",
+        "name": "to-empty",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-03T00:00:00Z",
+              "open": "106.75",
+              "high": "108.5",
+              "low": "105.25",
+              "close": "107.8",
+              "volume": "987.6543",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-03T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-04T00:00:00Z",
+              "open": "107.8",
+              "high": "109.9",
+              "low": "106.3",
+              "close": "108.95",
+              "volume": "3210.9876",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-04T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-05T00:00:00Z",
+              "open": "108.95",
+              "high": "110.4",
+              "low": "108.05",
+              "close": "109.35",
+              "volume": "4500.0001",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-05T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-05T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex05",
+        "name": "from-only-no-to",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&from=2026-06-02T00:00:00Z",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-03T00:00:00Z",
+              "open": "106.75",
+              "high": "108.5",
+              "low": "105.25",
+              "close": "107.8",
+              "volume": "987.6543",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-03T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-04T00:00:00Z",
+              "open": "107.8",
+              "high": "109.9",
+              "low": "106.3",
+              "close": "108.95",
+              "volume": "3210.9876",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-04T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-05T00:00:00Z",
+              "open": "108.95",
+              "high": "110.4",
+              "low": "108.05",
+              "close": "109.35",
+              "volume": "4500.0001",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-05T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-05T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex06",
+        "name": "limit-0",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&limit=0",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-05T00:00:00Z",
+              "open": "108.95",
+              "high": "110.4",
+              "low": "108.05",
+              "close": "109.35",
+              "volume": "4500.0001",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-05T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-05T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex07",
+        "name": "limit-negative-5",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&limit=-5",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-05T00:00:00Z",
+              "open": "108.95",
+              "high": "110.4",
+              "low": "108.05",
+              "close": "109.35",
+              "volume": "4500.0001",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-05T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-05T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex08",
+        "name": "limit-2001",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&limit=2001",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-03T00:00:00Z",
+              "open": "106.75",
+              "high": "108.5",
+              "low": "105.25",
+              "close": "107.8",
+              "volume": "987.6543",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-03T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-04T00:00:00Z",
+              "open": "107.8",
+              "high": "109.9",
+              "low": "106.3",
+              "close": "108.95",
+              "volume": "3210.9876",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-04T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-05T00:00:00Z",
+              "open": "108.95",
+              "high": "110.4",
+              "low": "108.05",
+              "close": "109.35",
+              "volume": "4500.0001",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-05T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-05T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex09",
+        "name": "interval-uppercase-1D",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1D",
+        "status": 400,
+        "contentType": "application/json",
+        "body": {
+          "code": "VALIDATION_ERROR",
+          "message": "interval must be one of 5m, 15m, 1h, 4h, 1d, 1w, 1M, 1y"
+        }
+      },
+      {
+        "id": "ex10",
+        "name": "instrumentId-empty",
+        "query": "instrumentId=&interval=1d",
+        "status": 404,
+        "contentType": "application/json",
+        "body": {
+          "code": "NOT_FOUND",
+          "message": "Instrument not found"
+        }
+      },
+      {
+        "id": "ex11",
+        "name": "to-repeated",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-02T00:00:00Z&to=2026-06-03T00:00:00Z",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-01T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex12",
+        "name": "to-offset-plus0000",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-03T00:00:00%2B00:00",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-02T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex13",
+        "name": "to-offset-minus0500",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-03T00:00:00-05:00",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-03T00:00:00Z",
+              "open": "106.75",
+              "high": "108.5",
+              "low": "105.25",
+              "close": "107.8",
+              "volume": "987.6543",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-03T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-03T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex14",
+        "name": "to-fraction-9digits",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-03T00:00:00.123456789Z",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-03T00:00:00Z",
+              "open": "106.75",
+              "high": "108.5",
+              "low": "105.25",
+              "close": "107.8",
+              "volume": "987.6543",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-03T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-03T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex15",
+        "name": "to-no-seconds",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-03T00:00Z",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-02T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex16",
+        "name": "to-lowercase-t-z",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=2026-06-03t00:00:00z",
+        "status": 400,
+        "contentType": "application/json",
+        "body": {
+          "timestamp": "2026-11-27T15:19:19.129Z",
+          "status": 400,
+          "error": "Bad Request",
+          "path": "/api/v1/marketdata/candles"
+        }
+      },
+      {
+        "id": "ex17",
+        "name": "from-empty",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&from=",
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-01T00:00:00Z",
+              "open": "100.1",
+              "high": "106.2",
+              "low": "99.0005",
+              "close": "105.5",
+              "volume": "1234.5",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-01T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-02T00:00:00Z",
+              "open": "105.5",
+              "high": "107.25",
+              "low": "104.1",
+              "close": "106.75",
+              "volume": "2000.125",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-02T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-03T00:00:00Z",
+              "open": "106.75",
+              "high": "108.5",
+              "low": "105.25",
+              "close": "107.8",
+              "volume": "987.6543",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-03T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-04T00:00:00Z",
+              "open": "107.8",
+              "high": "109.9",
+              "low": "106.3",
+              "close": "108.95",
+              "volume": "3210.9876",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-04T10:45:00.123456Z"
+            },
+            {
+              "instrumentId": "BINANCE:SPOT:BTCUSDT",
+              "venue": "BINANCE",
+              "interval": "1d",
+              "openTime": "2026-06-05T00:00:00Z",
+              "open": "108.95",
+              "high": "110.4",
+              "low": "108.05",
+              "close": "109.35",
+              "volume": "4500.0001",
+              "source": "CSV_IMPORT",
+              "asOf": "2026-06-05T10:45:00.123456Z"
+            }
+          ],
+          "source": "CSV_IMPORT",
+          "asOf": "2026-06-05T10:45:00.123456Z"
+        }
+      },
+      {
+        "id": "ex18",
+        "name": "to-leading-space",
+        "query": "instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d&to=%202026-06-03T00:00:00Z",
+        "status": 400,
+        "contentType": "application/json",
+        "body": {
+          "timestamp": "2026-11-27T15:19:19.204Z",
+          "status": 400,
+          "error": "Bad Request",
+          "path": "/api/v1/marketdata/candles"
+        }
+      }
+    ]
+  },
+  "differences": [
+    {
+      "id": "ex01",
+      "name": "to-unzoned",
+      "diffs": [],
+      "differ": false
+    },
+    {
+      "id": "ex02",
+      "name": "to-offset-plus0800",
+      "diffs": [],
+      "differ": false
+    },
+    {
+      "id": "ex03",
+      "name": "to-fraction-500ms",
+      "diffs": [],
+      "differ": false
+    },
+    {
+      "id": "ex04",
+      "name": "to-empty",
+      "diffs": [],
+      "differ": false
+    },
+    {
+      "id": "ex05",
+      "name": "from-only-no-to",
+      "diffs": [],
+      "differ": false
+    },
+    {
+      "id": "ex06",
+      "name": "limit-0",
+      "diffs": [],
+      "differ": false
+    },
+    {
+      "id": "ex07",
+      "name": "limit-negative-5",
+      "diffs": [],
+      "differ": false
+    },
+    {
+      "id": "ex08",
+      "name": "limit-2001",
+      "diffs": [],
+      "differ": false
+    },
+    {
+      "id": "ex09",
+      "name": "interval-uppercase-1D",
+      "diffs": [],
+      "differ": false
+    },
+    {
+      "id": "ex10",
+      "name": "instrumentId-empty",
+      "diffs": [],
+      "differ": false
+    },
+    {
+      "id": "ex11",
+      "name": "to-repeated",
+      "diffs": [],
+      "differ": false
+    },
+    {
+      "id": "ex12",
+      "name": "to-offset-plus0000",
+      "diffs": [],
+      "differ": false
+    },
+    {
+      "id": "ex13",
+      "name": "to-offset-minus0500",
+      "diffs": [],
+      "differ": false
+    },
+    {
+      "id": "ex14",
+      "name": "to-fraction-9digits",
+      "diffs": [],
+      "differ": false
+    },
+    {
+      "id": "ex15",
+      "name": "to-no-seconds",
+      "diffs": [],
+      "differ": false
+    },
+    {
+      "id": "ex16",
+      "name": "to-lowercase-t-z",
+      "diffs": [
+        "$.body.asOf: absent on the right side",
+        "$.body.error: absent on the left side",
+        "$.body.items: absent on the right side",
+        "$.body.path: absent on the left side",
+        "$.body.source: absent on the right side",
+        "$.body.status: absent on the left side",
+        "$.body.timestamp: absent on the left side",
+        "$.status: 200 != 400"
+      ],
+      "differ": true
+    },
+    {
+      "id": "ex17",
+      "name": "from-empty",
+      "diffs": [],
+      "differ": false
+    },
+    {
+      "id": "ex18",
+      "name": "to-leading-space",
+      "diffs": [],
+      "differ": false
+    }
+  ],
+  "difference_count": 1
+}

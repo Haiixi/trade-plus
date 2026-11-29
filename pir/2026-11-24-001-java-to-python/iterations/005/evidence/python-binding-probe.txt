@@ -1,0 +1,47 @@
+# Python binding probe (same migrated DB)
+page= -> 200 0
+
+page=1 -> 200 1
+
+page=%201%20 -> 200 1
+
+page=1%202 -> 200 12
+
+page=%EF%BC%91%EF%BC%92 -> 200 12
+
+page=0x10 -> 200 16
+
+page=%2B1 -> 200 1
+
+page=-1 -> 200 0
+
+page=2147483648 -> 400 Bad Request
+
+page=1_0 -> 400 Bad Request
+
+page=010 -> 200 10
+
+page=08 -> 200 8
+
+page=%2310 -> 200 16
+
+page=-0x10 -> 200 0
+
+page=%2B0x10 -> 400 Bad Request
+
+duplicate page -> 200 {"items":[],"page":1,"size":1,"total":0}
+assetClass empty -> 400
+assetClass space -> 200
+assetClass internal -> 400
+scope empty -> 200
+scope space -> 200
+strategyId=00000001-0001-0001-0001-000000000001 -> 200
+strategyId=1-1-1-1-1 -> 200
+strategyId=00000001000100010001000000000001 -> 404
+strategyId=%7B00000001-0001-0001-0001-000000000001%7D -> 404
+strategyId=%2000000001-0001-0001-0001-000000000001%20 -> 404
+groupId=10 -> 200
+groupId=+10 -> 200
+groupId=1_0 -> 404
+groupId=%2010%20 -> 404
+groupId=010 -> 200

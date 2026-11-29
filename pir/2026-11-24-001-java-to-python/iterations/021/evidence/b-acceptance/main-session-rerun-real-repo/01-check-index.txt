@@ -1,0 +1,7 @@
+== check-index (019 four probes)
+false-me-without-record 1 FAIL: 1 error(s)
+false-me-with-unrelated-candles-record 1 FAIL: 2 error(s)
+passing-replay-script-missing 1 FAIL: 3 error(s)
+only-candles-partial-record 1 FAIL: 3 error(s)
+probe exit codes: [1, 1, 1, 1]
+exit=0

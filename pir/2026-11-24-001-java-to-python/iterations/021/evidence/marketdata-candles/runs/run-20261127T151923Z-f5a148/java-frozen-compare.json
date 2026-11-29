@@ -1,0 +1,288 @@
+{
+  "schema": "pir21-marketdata-candles-java-frozen/1",
+  "run_id": "run-20261127T151923Z-f5a148",
+  "source": {
+    "latest": "/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/020/evidence/marketdata-read/latest.json",
+    "run_id": "runs/run-20261127T113750Z-21faad",
+    "run_dir": "/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/020/evidence/marketdata-read/runs/run-20261127T113750Z-21faad"
+  },
+  "inputs": {
+    "latest.json": "a8f9d5f2484401c5fa0b53e597db67d6129636ec1767bf86f7909f1997a39a13",
+    "results.json": "1f0f1f50c7ecb7ecc5dac2cd3aac3a38fd2e1cc46a18002ef913afb24d45631e",
+    "expectations.json": "eafa88ea6dfcc7bb4cc11d2ebabe9ee75d118cd62ca36fecbd69bab718cab036",
+    "candles-java-expected-vs-actual.json": "e74f5d6b10ac39bcaf2e92c79c94c12580971c0b8d587e1a2d2cfe6fee511b64",
+    "samples.redacted.json": "adf4885a7afae808100daa4e2409fbc1b16632f225bcb44b1b30663ef992b81b",
+    "reference.json": "bc8cfc23f7a9cc9a391f5663090bdf488e5986753bb70aa4fbffc3aec230d2bd"
+  },
+  "step_compare": [
+    {
+      "step": "ca01",
+      "diffs": []
+    },
+    {
+      "step": "ca02",
+      "diffs": []
+    },
+    {
+      "step": "ca03",
+      "diffs": []
+    },
+    {
+      "step": "ca04",
+      "diffs": []
+    },
+    {
+      "step": "ca05",
+      "diffs": []
+    },
+    {
+      "step": "ca06",
+      "diffs": []
+    },
+    {
+      "step": "ca07",
+      "diffs": []
+    },
+    {
+      "step": "ca08",
+      "diffs": []
+    },
+    {
+      "step": "ca09",
+      "diffs": []
+    },
+    {
+      "step": "de01",
+      "diffs": []
+    },
+    {
+      "step": "de02",
+      "diffs": []
+    },
+    {
+      "step": "de03",
+      "diffs": []
+    },
+    {
+      "step": "de04",
+      "diffs": []
+    },
+    {
+      "step": "de05",
+      "diffs": []
+    },
+    {
+      "step": "li01",
+      "diffs": []
+    },
+    {
+      "step": "li02",
+      "diffs": []
+    },
+    {
+      "step": "li03",
+      "diffs": []
+    },
+    {
+      "step": "li04",
+      "diffs": []
+    },
+    {
+      "step": "li05",
+      "diffs": []
+    },
+    {
+      "step": "li06",
+      "diffs": []
+    },
+    {
+      "step": "li07",
+      "diffs": []
+    },
+    {
+      "step": "li08",
+      "diffs": []
+    },
+    {
+      "step": "li09",
+      "diffs": []
+    },
+    {
+      "step": "li10",
+      "diffs": []
+    },
+    {
+      "step": "li11",
+      "diffs": []
+    },
+    {
+      "step": "li12",
+      "diffs": []
+    },
+    {
+      "step": "li13",
+      "diffs": []
+    },
+    {
+      "step": "li14",
+      "diffs": []
+    },
+    {
+      "step": "li15",
+      "diffs": []
+    },
+    {
+      "step": "li16",
+      "diffs": []
+    },
+    {
+      "step": "li17",
+      "diffs": []
+    }
+  ],
+  "raw_compare": [
+    {
+      "step": "ca01",
+      "diffs": []
+    },
+    {
+      "step": "ca02",
+      "diffs": []
+    },
+    {
+      "step": "ca03",
+      "diffs": []
+    },
+    {
+      "step": "ca04",
+      "diffs": []
+    },
+    {
+      "step": "ca05",
+      "diffs": []
+    },
+    {
+      "step": "ca06",
+      "diffs": []
+    },
+    {
+      "step": "ca07",
+      "diffs": []
+    },
+    {
+      "step": "de01",
+      "diffs": []
+    },
+    {
+      "step": "de02",
+      "diffs": []
+    },
+    {
+      "step": "de03",
+      "diffs": []
+    },
+    {
+      "step": "de04",
+      "diffs": []
+    },
+    {
+      "step": "de05",
+      "diffs": []
+    },
+    {
+      "step": "li01",
+      "diffs": []
+    },
+    {
+      "step": "li02",
+      "diffs": []
+    },
+    {
+      "step": "li03",
+      "diffs": []
+    },
+    {
+      "step": "li04",
+      "diffs": []
+    },
+    {
+      "step": "li05",
+      "diffs": []
+    },
+    {
+      "step": "li06",
+      "diffs": []
+    },
+    {
+      "step": "li07",
+      "diffs": []
+    },
+    {
+      "step": "li08",
+      "diffs": []
+    },
+    {
+      "step": "li09",
+      "diffs": []
+    },
+    {
+      "step": "li10",
+      "diffs": []
+    },
+    {
+      "step": "li11",
+      "diffs": []
+    },
+    {
+      "step": "li12",
+      "diffs": []
+    },
+    {
+      "step": "li13",
+      "diffs": []
+    },
+    {
+      "step": "li14",
+      "diffs": []
+    },
+    {
+      "step": "li15",
+      "diffs": []
+    },
+    {
+      "step": "li16",
+      "diffs": []
+    },
+    {
+      "step": "li17",
+      "diffs": []
+    }
+  ],
+  "expectations": {
+    "sections_compared": [
+      "expected",
+      "step_requests"
+    ],
+    "sections_skipped": [
+      "backend_plan (declared plan legitimately extended in round 21)",
+      "required_steps",
+      "seed_expected_counts"
+    ],
+    "diffs": [],
+    "identical": true
+  },
+  "candles_expected_vs_actual": {
+    "diffs": [],
+    "identical": true
+  },
+  "samples": {
+    "diffs": [],
+    "identical": true
+  },
+  "reference_steps": {
+    "diffs": [],
+    "identical": true
+  },
+  "first_differences": [],
+  "frozen_diff_count": 0
+}

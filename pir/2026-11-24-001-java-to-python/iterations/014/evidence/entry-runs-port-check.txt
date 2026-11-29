@@ -1,0 +1,15 @@
+run-20261126T122237Z-d3248d: 6 ports {'cluster': 43979, 'java-api': 57579, 'migrate-java': 43875, 'python-api-e2e': 45355, 'python-api-tz': 33745, 'python-api': 35239}
+  cluster port=43979 open_after_exit=False
+  java-api port=57579 open_after_exit=False
+  migrate-java port=43875 open_after_exit=False
+  python-api-e2e port=45355 open_after_exit=False
+  python-api-tz port=33745 open_after_exit=False
+  python-api port=35239 open_after_exit=False
+run-20261126T122332Z-d095d3: 6 ports {'cluster': 45203, 'java-api': 58201, 'migrate-java': 57205, 'python-api-e2e': 34411, 'python-api-tz': 60471, 'python-api': 54609}
+  cluster port=45203 open_after_exit=False
+  java-api port=58201 open_after_exit=False
+  migrate-java port=57205 open_after_exit=False
+  python-api-e2e port=34411 open_after_exit=False
+  python-api-tz port=60471 open_after_exit=False
+  python-api port=54609 open_after_exit=False
+all entry-run ports closed after exit

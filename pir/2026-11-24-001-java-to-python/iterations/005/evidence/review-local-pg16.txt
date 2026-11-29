@@ -1,0 +1,52 @@
+第 5 轮评审，2026-11-24，Asia/Shanghai
+在仓库根用 pg_virtualenv -t -v 16 创建临时集群。JDK 25 启动已有 Spring Boot 4.1.0 JAR，随机回环端口、独立 JDBC URL 与合成凭证。Java 在新库注册临时账号、测试行情分页和自选 POST（成功创建的测试组随后删除）。Java 停机后将库克隆给 Python TestClient，复用 Java 账号与令牌。Python 完成相同对照，并使用相同数据库写分组和改密，再退出。Java 在 Python 写过的库重启，复验旧/新令牌、密码与分组。
+全量回归在 runtime/python 使用项目虚拟环境执行 python -B -m pytest -q -ra --tb=line -p no:cacheprovider。TRADEPULSE_TEST_PG_DSN 指向一次性库，PG_DSN 未设置，LIVE 和 MAINNET 关闭。以下为驱动提取的观测、数据库迁移及 pytest 结果行，测试本身的退出码为 1。
+
+Creating new PostgreSQL cluster 16/regress ...
+Java registration: 201
+Java page= '' status= 200 parsed= 0
+Java page= ' 1 ' status= 200 parsed= 1
+Java page= '1 2' status= 200 parsed= 12
+Java page= '２' status= 200 parsed= 2
+Java page= '0x10' status= 200 parsed= 16
+Java page= '2147483648' status= 400 parsed= None
+Java integer 201 whole 7 None
+Java numeric-string 201 numeric-text 8 None
+Java fraction 201 fraction 5 None
+Java boolean-name 201 true 0 None
+Java missing-name 400 None None VALIDATION_ERROR
+Java text/plain 415
+Successfully validated 28 migrations (execution time 00:00.052s)
+Successfully applied 28 migrations to schema "public", now at version v28 (execution time 00:00.244s)
+runtime/python/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+Python using Java JWT /me: 200
+Python page= '' status= 200 parsed= 0
+Python page= ' 1 ' status= 200 parsed= 1
+Python page= '1 2' status= 200 parsed= 12
+Python page= '２' status= 200 parsed= 2
+Python page= '0x10' status= 200 parsed= 16
+Python page= '2147483648' status= 400 parsed= None
+Python integer 201 whole 7 None
+Python numeric-string 400 None None None
+Python fraction 400 None None None
+Python boolean-name 201 True 0 None
+Python missing-name 400 None None VALIDATION_ERROR
+Python text/plain 201
+Python login against Java bcrypt: 200
+Java refresh on Python rotation 200
+Java refresh on Python replay 401
+Python change-password: 204
+Java after Python: prior JWT /me 401
+Java after Python: prior refresh 401
+Java after Python: login with changed password 200
+Java after Python: new JWT /me 200
+Java after Python: group visible with same ID/name True
+Python refresh on Java rotation 200
+Python refresh on Java replay 401
+E   AssertionError: Regex pattern did not match.
+SKIPPED [2] tests/test_strategy_runner_integration.py:21: PG_DSN unset — integration smoke skipped
+FAILED tests/test_live_okx.py::test_parse_okx_spot_symbol_keeps_hyphen - Asse...
+1 failed, 370 passed, 2 skipped, 1 warning in 52.94s
+pytest exit: 1
+Dropping cluster 16/regress ...

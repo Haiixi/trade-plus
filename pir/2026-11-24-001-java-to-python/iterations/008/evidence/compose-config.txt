@@ -1,0 +1,5 @@
+# compose config round 8
+ingest secret env: True
+db-check: {'condition': 'service_completed_successfully', 'required': True}
+api: jdbc:postgresql://postgres:5432/tradepulse
+worker: postgresql://tradepulse:tradepulse@postgres:5432/tradepulse

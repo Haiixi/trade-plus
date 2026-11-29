@@ -1,0 +1,22 @@
+# 第 19 轮索引构建器运行记录（contract-rescan）
+# 2026-11-27T05:55:39Z · 从仓库根 /root/workspace/projects/trade-pulse 运行
+
+## $ python -B pir/2026-11-24-001-java-to-python/iterations/019/evidence/index/build_evidence_index.py --as-of 18
+mode=start-as-of-18 total=100 measured=2 partial=88 pending=10 registered=31/100 dual_verified=2
+wrote pir/2026-11-24-001-java-to-python/iterations/019/evidence/index/evidence-index.start.json
+wrote pir/2026-11-24-001-java-to-python/iterations/019/evidence/index/evidence-index.start.md
+exit=0
+
+## $ python -B pir/2026-11-24-001-java-to-python/iterations/019/evidence/index/build_evidence_index.py
+mode=end-state total=100 measured=11 partial=79 pending=10 registered=31/100 dual_verified=2
+wrote pir/2026-11-24-001-java-to-python/iterations/019/evidence/index/evidence-index.json
+wrote pir/2026-11-24-001-java-to-python/iterations/019/evidence/index/evidence-index.md
+exit=0
+
+## $ python -B pir/2026-11-24-001-java-to-python/iterations/019/evidence/index/build_evidence_index.py --check
+NO-DRIFT: evidence-index.json matches in-memory rebuild
+exit=0
+
+## 重复构建摘要一致性（再次运行两个模式）
+mode=start-as-of-18 total=100 measured=2 partial=88 pending=10 registered=31/100 dual_verified=2
+mode=end-state total=100 measured=11 partial=79 pending=10 registered=31/100 dual_verified=2

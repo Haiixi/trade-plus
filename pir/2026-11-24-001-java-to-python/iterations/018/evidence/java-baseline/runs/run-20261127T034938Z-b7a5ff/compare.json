@@ -1,0 +1,10 @@
+{
+  "schema": "pir18-java-baseline-compare/1",
+  "run_id": "run-20261127T034938Z-b7a5ff",
+  "clones_identical": true,
+  "clone_diff_count": 0,
+  "clone_diffs": [],
+  "cross_run_identical": true,
+  "previous_run": "run-20261127T034656Z-01d0fc",
+  "differences": []
+}

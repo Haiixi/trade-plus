@@ -1,0 +1,2 @@
+signals first/second: 1 1
+payload read: permission denied

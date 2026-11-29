@@ -1,0 +1,33 @@
+第 4 轮评审，2026-11-24，Asia/Shanghai
+仓库根目录，pg_virtualenv -t -v 16 在临时端口创建一次性实例。JDK 25 启动本地 Spring Boot 4.1.0 JAR，通过随机回环端口注册合成用户，GET /api/v1/marketdata/instruments 带 assetClass=CRYPTO 与相应 page 值。
+停止 Java 后，使用 CREATE DATABASE ... TEMPLATE ... 克隆其库，在 Python TestClient 复用 Java JWT 查询相同接口，在克隆库验证密码、refresh 轮换与重放。
+全量测试在 runtime/python 执行，项目 .venv、PG_DSN 未设置、TRADEPULSE_TEST_PG_DSN 指向克隆库、禁用 LIVE/MAINNET。命令为 python -B -m pytest -q -ra --tb=line -p no:cacheprovider。以下为驱动提取的结果行，pytest exit 为测试命令退出码。
+
+Creating new PostgreSQL cluster 16/regress ...
+Java registration: 201
+Java page= '' status= 200 parsed= 0
+Java page= ' 1 ' status= 200 parsed= 1
+Java page= '1 2' status= 200 parsed= 12
+Java page= '２' status= 200 parsed= 2
+Java page= '0x10' status= 200 parsed= 16
+Java page= '2147483648' status= 400 parsed= None
+Successfully validated 28 migrations (execution time 00:00.037s)
+Successfully applied 28 migrations to schema "public", now at version v28 (execution time 00:00.275s)
+runtime/python/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+Python using Java JWT /me: 200
+Python page= '' status= 200 parsed= 0
+Python page= ' 1 ' status= 400 parsed= None
+Python page= '1 2' status= 400 parsed= None
+Python page= '２' status= 400 parsed= None
+Python page= '0x10' status= 400 parsed= None
+Python page= '2147483648' status= 400 parsed= None
+Python login against Java bcrypt: 200
+Java refresh on Python rotation 200
+Java refresh on Python replay 401
+E   AssertionError: Regex pattern did not match.
+SKIPPED [2] tests/test_strategy_runner_integration.py:21: PG_DSN unset — integration smoke skipped
+FAILED tests/test_live_okx.py::test_parse_okx_spot_symbol_keeps_hyphen - Asse...
+1 failed, 329 passed, 2 skipped, 1 warning in 52.19s
+pytest exit: 1
+Dropping cluster 16/regress ...

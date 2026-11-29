@@ -1,0 +1,4 @@
+cwd /tmp/pir19-reloc-t35LEj
+build.ROOT == cwd: False | common.ROOT == cwd: False
+build.ROOT = /root/workspace/projects/trade-pulse
+common.ROOT = /root/workspace/projects/trade-pulse

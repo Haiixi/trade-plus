@@ -1,0 +1,21 @@
+round18 java baseline run=run-20261127T034656Z-01d0fc dir=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/018/evidence/java-baseline/runs/run-20261127T034656Z-01d0fc
+artifact jar=/tmp/pir18-java-baseline/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=301dfece45b64046f3ee79737443448e07025c4366bd73448a4f9c3a0c31243e mode=offline classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+now=1795751216 aligned=1795751100 open_time=2026-11-27T03:35:00Z (business time shared by both clones)
+cluster port=58449 data=/tmp/pir11_work_whfwx7un/pgdata
+seed instance healthy
+seed SQL snapshot: {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+clones created; tables identical (34 tables)
+clone-a instance healthy on port 47447
+clone-a: steps=72 assertions=308 failed=0
+clone-a instance stopped and exit confirmed
+clone-b instance healthy on port 37531
+clone-b: steps=72 assertions=308 failed=0
+clone-b instance stopped and exit confirmed
+clone comparison: 0 differences
+notifications clone-a: 2
+notifications clone-b: 2
+cleanup done evidence=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/018/evidence/java-baseline/runs/run-20261127T034656Z-01d0fc checked_ports=4 listening_after_cleanup=0
+cross-run comparison vs run-20261127T034603Z-675105: identical=True
+sanitization replaced secrets under aliases: {}
+exit_code=0 elapsed=52.9s

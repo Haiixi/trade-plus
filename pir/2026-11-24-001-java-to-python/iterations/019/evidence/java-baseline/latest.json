@@ -1,0 +1,12 @@
+{
+  "schema": "pir19-java-baseline-latest/1",
+  "run_dir": "runs/run-20261127T074143Z-8b9831",
+  "results": "runs/run-20261127T074143Z-8b9831/results.json",
+  "reference": "reference.json",
+  "reference_matches": true,
+  "reference_artifact_identity_matches": true,
+  "jar_bytes_match_reference": true,
+  "reference_results_sha256": "fcbd72f1507eb1b2519f8d7ac5b51b7956b2a5779f5750dd5fd3e973e3e0ba2b",
+  "exit_code": 0,
+  "finished": "2026-11-27T07:42:36.694946+00:00"
+}

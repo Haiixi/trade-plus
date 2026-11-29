@@ -1,0 +1,108 @@
+{
+  "schema": "pir18-protocols/1",
+  "notes": [
+    "本节覆盖 100 个 HTTP 方法映射之外的协议端点与四类事件通道。",
+    "现有证据一律引用登记库 id；「模拟会话」指 MockMvc/服务级或进程内验证，「真实传输」指经真实 HTTP/WS/SSE/MCP 客户端与真实 JAR 的交互。"
+  ],
+  "protocols": [
+    {
+      "name": "GET /actuator/health",
+      "java_source": ["tradepulse-bootstrap/pom.xml（spring-boot-starter-actuator）", "SecurityConfig.java:94（permitAll）"],
+      "java_tests": [],
+      "evidence": ["ev-009-ingest-suite"],
+      "evidence_kind": "真实传输（套件对健康端点轮询后才发起业务请求）",
+      "gaps": "无独立 Java 测试类；Python 侧 health/info 已有 test_public_api_health.py 记录（ev-base-python-suite 等）。"
+    },
+    {
+      "name": "GET /actuator/info",
+      "java_source": ["tradepulse-bootstrap/pom.xml（actuator 默认暴露）", "SecurityConfig.java:94（permitAll）"],
+      "java_tests": [],
+      "evidence": [],
+      "evidence_kind": "无",
+      "gaps": "缺 Java 与 Python 双端 info 载荷对照样本（字段集待核实）。"
+    },
+    {
+      "name": "WS /ws/marketdata",
+      "java_source": [
+        "marketdata/ws/MarketdataWsConfig.java（注册 /ws/marketdata + 握手拦截器 + CORS allowed-origins）",
+        "marketdata/ws/MarketdataWsHandshakeInterceptor.java（accessToken 查询参数 JWT 握手鉴权）",
+        "marketdata/ws/MarketdataWsHandler.java + SubscriptionKey.java（订阅/退订与推送）",
+        "marketdata/ws/CandleNotifyListener.java:152（PG LISTEN candle_updated → CandlePushService.publish 推帧）"
+      ],
+      "java_tests": [
+        "MarketdataWsHandshakeInterceptorTest#missingAccessToken_rejectsHandshake",
+        "MarketdataWsHandshakeInterceptorTest#invalidAccessToken_rejectsHandshake",
+        "MarketdataWsHandshakeInterceptorTest#validAccessToken_acceptsHandshake",
+        "CandleNotifyListenerApiTest#committedCandleWriteIsPushedToSubscribedSession"
+      ],
+      "evidence": [],
+      "evidence_kind": "模拟会话（两测试均为 Spring 上下文内验证，无真实 WS 客户端帧记录）",
+      "gaps": "缺真实 WS 客户端的原始帧样本（订阅/退订/K 线推送帧、重连）；帧格式（JSON 字段序）待采集。"
+    },
+    {
+      "name": "Agent SSE POST /api/v1/agent/chat/completions/stream",
+      "java_source": ["agent/api/AgentController.java:137-216（SseEmitter，命名事件 session/process/answer_delta/done/error，超时 10 分钟，虚拟线程执行器）"],
+      "java_tests": ["AgentChatStreamApiTest#stream_emitsProcessAndDone_whenToolsUsed"],
+      "evidence": [],
+      "evidence_kind": "模拟会话（MockMvc 流断言）",
+      "gaps": "缺真实 HTTP SSE 客户端的原始事件流样本（含断连与 error 终态）。"
+    },
+    {
+      "name": "MCP Streamable HTTP /mcp（及 /mcp/**）",
+      "java_source": ["mcp/McpServerConfig.java:40,50（mcpEndpoint /mcp，ServletRegistration /mcp、/mcp/*）", "auth/security/SecurityConfig.java:102（/mcp、/mcp/** authenticated）", "mcp/McpAuthSupport.java", "mcp/McpToolBridge.java（工具桥接，与 REST 共用 AgentToolService）"],
+      "java_tests": ["McpServerApiTest#mcp_initialize_listTools_andCallListStrategies", "McpServerApiTest#mcp_withoutToken_returnsUnauthorized", "McpServerApiTest#mcp_listConnections_omitsSecrets"],
+      "evidence": [],
+      "evidence_kind": "真实传输（McpServerApiTest 以 RANDOM_PORT 内嵌 Tomcat + java.net.http.HttpClient 走真实 HTTP；未见归档的请求-响应帧记录文件）",
+      "gaps": "缺 initialize/tools/list/tools/call 的归档原始样本与工具 schema（52 个）逐项对照。"
+    },
+    {
+      "name": "MCP SSE /sse + /message",
+      "java_source": ["mcp/McpServerConfig.java:61,72（sseEndpoint /sse，ServletRegistration /sse、/sse/*、/message、/message/*）", "auth/security/SecurityConfig.java:104（/sse、/message authenticated）"],
+      "java_tests": ["McpServerApiTest#sse_listTools_andCallListStrategies", "McpServerApiTest#sse_withoutToken_returnsUnauthorized"],
+      "evidence": [],
+      "evidence_kind": "真实传输（同 McpServerApiTest：HttpClientSseClientTransport 连内嵌 Tomcat 随机端口）",
+      "gaps": "缺两种传输的会话隔离与断线恢复样本的归档记录；Python 侧两传输均未实现（backlog 无对应项，另列）。"
+    }
+  ],
+  "event_channels": [
+    {
+      "name": "candle_updated(instrumentId, interval, openTime)",
+      "java_source": [
+        "marketdata/support/CandleNotifyPublisher.java（事务提交后 pg_notify，payload JSON）",
+        "发布点：marketdata/ingest/CryptoIngestService.java:119、marketdata/ingest/BinanceFuturesIngestService.java:100、marketdata/ingest/BinanceFuturesCandleRollupService.java:133、marketdata/service/CsvImportService.java:238、marketdata/service/CnSyncService.java:157、marketdata/service/CryptoSyncService.java:166",
+        "消费：marketdata/ws/CandleNotifyListener.java（LISTEN → WS 推帧）"
+      ],
+      "java_tests": ["CandleNotifyListenerApiTest#committedCandleWriteIsPushedToSubscribedSession"],
+      "evidence": ["ev-009-ingest-suite", "ev-015-checkpoints-suite", "ev-008-e2e-ingest"],
+      "evidence_kind": "真实传输（独立 LISTEN 连接捕获提交后通知；含回滚静默对照）",
+      "gaps": "回测/重算路径不发布本通道（以轮询为准）——该否定性断言缺专门样本；WS 原始帧缺口见 WS 协议条目。"
+    },
+    {
+      "name": "strategy_changed(publicId, status)",
+      "java_source": [
+        "strategy/support/StrategyNotifyPublisher.java",
+        "发布点：strategy/service/StrategyService.java:115,162,188,232（创建/暂停/恢复/版本）、subscription/service/StrategySubscriptionService.java:94,164,178,187（订阅生命周期）"
+      ],
+      "java_tests": [],
+      "evidence": [],
+      "evidence_kind": "无",
+      "gaps": "缺提交后可见、回滚静默、payload 字段（publicId/status 字符串化）的捕获样本；策略 runner 监听行为待验证。"
+    },
+    {
+      "name": "backtest_job_created(publicId)",
+      "java_source": ["backtest/support/BacktestNotifyPublisher.java", "发布点：backtest/service/BacktestService.java:146（create 提交后）"],
+      "java_tests": [],
+      "evidence": [],
+      "evidence_kind": "无",
+      "gaps": "缺 create → 通知 payload 捕获样本；cancel 不发布的否定性断言待补。"
+    },
+    {
+      "name": "order_created(publicId)",
+      "java_source": ["paper/support/PaperNotifyPublisher.java", "发布点：paper/service/PaperService.java:264（createOrder 提交后；Agent create_paper_order 工具经同一服务）"],
+      "java_tests": [],
+      "evidence": [],
+      "evidence_kind": "无",
+      "gaps": "缺下单 → 通知捕获与回滚静默样本；成交/撤单不发布的断言待补。"
+    }
+  ]
+}

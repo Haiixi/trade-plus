@@ -1,0 +1,5 @@
+# python public API smoke (no database)
+health: 503 {"status":"DOWN"}
+info: 200 {}
+instruments unauthenticated: 401 {"code": "UNAUTHORIZED", "message": "Authentication required"}
+categories unauthenticated: 401 {"code": "UNAUTHORIZED", "message": "Authentication required"}

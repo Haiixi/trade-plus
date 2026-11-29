@@ -1,0 +1,17 @@
+V0-reviewer-sample                 build=0 check=0 candles[supported=False dual=False] checkpoints[supported=True dual=True] 23.3s
+V1-markers-reordered               build=0 check=0 candles[supported=False dual=False] checkpoints[supported=True dual=True] 23.1s
+V2-single-matrix-marker            build=0 check=0 candles[supported=False dual=False] checkpoints[supported=True dual=True] 23.3s
+V3-single-rc-marker                build=0 check=0 candles[supported=False dual=False] checkpoints[supported=True dual=True] 23.3s
+V4-duplicated-marker               build=0 check=0 candles[supported=False dual=False] checkpoints[supported=True dual=True] 23.2s
+P2a-java-side-only                 build=0 check=0 candles[supported=None dual=None] checkpoints[supported=True dual=False] 22.8s
+P2b-joint-marker-only              build=0 check=0 candles[supported=None dual=None] checkpoints[supported=True dual=True] 22.5s
+  PASS  V0-reviewer-sample
+  PASS  V1-markers-reordered
+  PASS  V2-single-matrix-marker
+  PASS  V3-single-rc-marker
+  PASS  V4-duplicated-marker
+  PASS  P2a-java-side-only
+  PASS  P2b-joint-marker-only
+  PASS  checkpoints-claims-kept-for-every-mislink-variant
+  PASS  builder_and_checker_exit_0_everywhere
+ALL_EXPECTATIONS_MET=True

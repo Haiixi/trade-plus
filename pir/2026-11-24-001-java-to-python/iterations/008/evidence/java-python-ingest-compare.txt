@@ -1,0 +1,9 @@
+java status: 200
+java replay: 401 bad signature: 401
+java body: {"received":1,"changed":1,"unchanged":0,"checkpoints":[{"symbol":"BTCUSDT","instrumentId":"BINANCE:SPOT:BTCUSDT","interval":"5m","latestOpenTime":"2026-11-25T03:15:00Z","missingBarsIn72h":863,"lagSeconds":188}]}
+java candle: ('BINANCE:SPOT:BTCUSDT', 'BINANCE', '5m', datetime.datetime(2026, 11, 25, 11, 15, tzinfo=zoneinfo.ZoneInfo(key='Asia/Shanghai')), Decimal('100.000000000000000000'), Decimal('115.000000000000000000'), Decimal('95.000000000000000000'), Decimal('110.000000000000000000'), Decimal('12.500000000000000000'), 'BINANCE_SPOT_REST')
+python status: 200
+python replay: 401 bad signature: 401
+python body: {"received":1,"changed":1,"unchanged":0,"checkpoints":[{"symbol":"BTCUSDT","instrumentId":"BINANCE:SPOT:BTCUSDT","interval":"5m","latestOpenTime":"2026-11-25T03:15:00Z","missingBarsIn72h":863,"lagSeconds":189}]}
+python candle: ('BINANCE:SPOT:BTCUSDT', 'BINANCE', '5m', datetime.datetime(2026, 11, 25, 11, 15, tzinfo=zoneinfo.ZoneInfo(key='Asia/Shanghai')), Decimal('100.000000000000000000'), Decimal('115.000000000000000000'), Decimal('95.000000000000000000'), Decimal('110.000000000000000000'), Decimal('12.500000000000000000'), 'BINANCE_SPOT_REST')
+comparison: MATCH

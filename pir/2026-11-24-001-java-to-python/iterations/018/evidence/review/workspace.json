@@ -1,0 +1,41 @@
+{
+  "base": "8e84954aba4c6ad494aefc87c6c8448e21fc0dfb",
+  "head": "5b55a52d94e4196ab6a0e2b4eeef5d395458dbba",
+  "branch": "codex/java-to-python-migration",
+  "baseline_to_head": {
+    "files": 69,
+    "diff_sha256": "80539e7961256daf91a4c5e8778125e1dff54eaa72085e0841228c2ad36c1cb5"
+  },
+  "staged": {
+    "files": 0,
+    "diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "unstaged_during_review": {
+    "files": 23,
+    "diff_sha256": "ab46caf3f2805742545e9320354d2ca45ee0686e2ec7fe73a9a5718b75bbd6f6"
+  },
+  "untracked_files_at_check": 461,
+  "status_entries": 484,
+  "java_poms_resources_diff_empty": true,
+  "untracked_java_poms_resources": [],
+  "submitted_artifact_hashes": 58,
+  "submitted_mismatches": [],
+  "previous_source_hashes": 9,
+  "previous_source_mismatches": [],
+  "dispatch_sha256": "6f67ebafec4d36ede2a0f4d2ebbeb85e4c790ccf68ba6d734d7c3168d383d83f",
+  "baseline_jar": {
+    "jar_sha256": "301dfece45b64046f3ee79737443448e07025c4366bd73448a4f9c3a0c31243e",
+    "classes_digest": "a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9",
+    "entries": 395,
+    "migrations": 28,
+    "migrations_match": true
+  },
+  "previous_jar": {
+    "jar_sha256": "7128551bb4e0e43ef8aa1e16e7e03c68897f6939fd4bff82b753bc720f7fa4e0",
+    "classes_digest": "a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9",
+    "entries": 395,
+    "migrations": 28,
+    "migrations_match": true
+  },
+  "prior_review_sha256": "3664a2660f129b32ae51165e645be51336956bcdf1fcfe2dda2fd86262cd600b"
+}

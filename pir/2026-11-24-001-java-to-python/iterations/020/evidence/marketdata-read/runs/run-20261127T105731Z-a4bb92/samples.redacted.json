@@ -1,0 +1,468 @@
+{
+  "schema": "pir20-marketdata-read-samples/1",
+  "run_id": "run-20261127T105731Z-a4bb92",
+  "mappings": {
+    "GET /api/v1/marketdata/instruments": [
+      {
+        "backend": "clone-java",
+        "id": "li01",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/marketdata/instruments?assetClass=CRYPTO",
+          "headers": {
+            "Authorization": "Bearer <access:seedA>"
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "items": [
+              {
+                "instrumentId": "BINANCE:SPOT:AAAUSDT",
+                "assetClass": "CRYPTO",
+                "venue": "BINANCE",
+                "symbol": "AAAUSDT",
+                "name": "AlphaAAA Pir20",
+                "baseCurrency": "AAA",
+                "quoteCurrency": "USDT",
+                "productType": "SPOT",
+                "status": "ACTIVE",
+                "lastPrice": "54.04",
+                "changePct": "1.8854",
+                "volume": "7.304",
+                "asOf": "2026-10-31T12:00:00.654321Z",
+                "categories": []
+              },
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "assetClass": "CRYPTO",
+                "venue": "BINANCE",
+                "symbol": "BTCUSDT",
+                "name": "Bitcoin Pir20",
+                "baseCurrency": "BTC",
+                "quoteCurrency": "USDT",
+                "productType": "SPOT",
+                "status": "ACTIVE",
+                "lastPrice": "109.35",
+                "changePct": "0.3671",
+                "volume": "4500.0001",
+                "asOf": "2026-06-05T10:45:00.123456Z",
+                "categories": []
+              },
+              {
+                "instrumentId": "BINANCE:SPOT:ZECUSDT",
+                "assetClass": "CRYPTO",
+                "venue": "BINANCE",
+                "symbol": "ZECUSDT",
+                "name": "Zcash Pir20",
+                "baseCurrency": "ZEC",
+                "quoteCurrency": "USDT",
+                "productType": "SPOT",
+                "status": "ACTIVE",
+                "lastPrice": null,
+                "changePct": null,
+                "volume": null,
+                "asOf": null,
+                "categories": []
+              }
+            ],
+            "page": 0,
+            "size": 50,
+            "total": 3
+          }
+        }
+      },
+      {
+        "backend": "clone-java",
+        "id": "li15",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/marketdata/instruments",
+          "headers": {
+            "Authorization": "Bearer <access:seedA>"
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "timestamp": "<ts>",
+            "status": 400,
+            "error": "Bad Request",
+            "path": "/api/v1/marketdata/instruments"
+          }
+        }
+      },
+      {
+        "backend": "clone-java",
+        "id": "li17",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/marketdata/instruments?assetClass=CRYPTO",
+          "headers": {}
+        },
+        "response": {
+          "status": 401,
+          "contentType": "application/json",
+          "body": {
+            "code": "UNAUTHORIZED",
+            "message": "Authentication required"
+          }
+        }
+      },
+      {
+        "backend": "clone-python",
+        "id": "li01",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/marketdata/instruments?assetClass=CRYPTO",
+          "headers": {
+            "Authorization": "Bearer <access:seedA>"
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "items": [
+              {
+                "instrumentId": "BINANCE:SPOT:AAAUSDT",
+                "assetClass": "CRYPTO",
+                "venue": "BINANCE",
+                "symbol": "AAAUSDT",
+                "name": "AlphaAAA Pir20",
+                "baseCurrency": "AAA",
+                "quoteCurrency": "USDT",
+                "productType": "SPOT",
+                "status": "ACTIVE",
+                "lastPrice": "54.04",
+                "changePct": "1.8854",
+                "volume": "7.304",
+                "asOf": "2026-10-31T12:00:00.654321Z",
+                "categories": []
+              },
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "assetClass": "CRYPTO",
+                "venue": "BINANCE",
+                "symbol": "BTCUSDT",
+                "name": "Bitcoin Pir20",
+                "baseCurrency": "BTC",
+                "quoteCurrency": "USDT",
+                "productType": "SPOT",
+                "status": "ACTIVE",
+                "lastPrice": "109.35",
+                "changePct": "0.3671",
+                "volume": "4500.0001",
+                "asOf": "2026-06-05T10:45:00.123456Z",
+                "categories": []
+              },
+              {
+                "instrumentId": "BINANCE:SPOT:ZECUSDT",
+                "assetClass": "CRYPTO",
+                "venue": "BINANCE",
+                "symbol": "ZECUSDT",
+                "name": "Zcash Pir20",
+                "baseCurrency": "ZEC",
+                "quoteCurrency": "USDT",
+                "productType": "SPOT",
+                "status": "ACTIVE",
+                "lastPrice": null,
+                "changePct": null,
+                "volume": null,
+                "asOf": null,
+                "categories": []
+              }
+            ],
+            "page": 0,
+            "size": 50,
+            "total": 3
+          }
+        }
+      },
+      {
+        "backend": "clone-python",
+        "id": "li15",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/marketdata/instruments",
+          "headers": {
+            "Authorization": "Bearer <access:seedA>"
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "timestamp": "<ts>",
+            "status": 400,
+            "error": "Bad Request",
+            "path": "/api/v1/marketdata/instruments"
+          }
+        }
+      },
+      {
+        "backend": "clone-python",
+        "id": "li17",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/marketdata/instruments?assetClass=CRYPTO",
+          "headers": {}
+        },
+        "response": {
+          "status": 401,
+          "contentType": "application/json",
+          "body": {
+            "code": "UNAUTHORIZED",
+            "message": "Authentication required"
+          }
+        }
+      }
+    ],
+    "GET /api/v1/marketdata/instruments/{instrumentId}": [
+      {
+        "backend": "clone-java",
+        "id": "de01",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/marketdata/instruments/BINANCE:SPOT:BTCUSDT",
+          "headers": {
+            "Authorization": "Bearer <access:seedA>"
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "instrumentId": "BINANCE:SPOT:BTCUSDT",
+            "assetClass": "CRYPTO",
+            "venue": "BINANCE",
+            "symbol": "BTCUSDT",
+            "name": "Bitcoin Pir20",
+            "baseCurrency": "BTC",
+            "quoteCurrency": "USDT",
+            "productType": "SPOT",
+            "status": "ACTIVE",
+            "lastPrice": "109.35",
+            "changePct": "0.3671",
+            "volume": "4500.0001",
+            "asOf": "2026-06-05T10:45:00.123456Z",
+            "categories": [
+              {
+                "categoryId": "SYS:CRYPTO:pir20-major",
+                "scope": "SYSTEM",
+                "assetClass": "CRYPTO",
+                "name": "Pir20 Majors",
+                "slug": "pir20-major"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "backend": "clone-java",
+        "id": "de04",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/marketdata/instruments/BINANCE:SPOT:NOPE-PIR20",
+          "headers": {
+            "Authorization": "Bearer <access:seedA>"
+          }
+        },
+        "response": {
+          "status": 404,
+          "contentType": "application/json",
+          "body": {
+            "code": "NOT_FOUND",
+            "message": "Instrument not found"
+          }
+        }
+      },
+      {
+        "backend": "clone-python",
+        "id": "de01",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/marketdata/instruments/BINANCE:SPOT:BTCUSDT",
+          "headers": {
+            "Authorization": "Bearer <access:seedA>"
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "instrumentId": "BINANCE:SPOT:BTCUSDT",
+            "assetClass": "CRYPTO",
+            "venue": "BINANCE",
+            "symbol": "BTCUSDT",
+            "name": "Bitcoin Pir20",
+            "baseCurrency": "BTC",
+            "quoteCurrency": "USDT",
+            "productType": "SPOT",
+            "status": "ACTIVE",
+            "lastPrice": "109.35",
+            "changePct": "0.3671",
+            "volume": "4500.0001",
+            "asOf": "2026-06-05T10:45:00.123456Z",
+            "categories": [
+              {
+                "categoryId": "SYS:CRYPTO:pir20-major",
+                "scope": "SYSTEM",
+                "assetClass": "CRYPTO",
+                "name": "Pir20 Majors",
+                "slug": "pir20-major"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "backend": "clone-python",
+        "id": "de04",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/marketdata/instruments/BINANCE:SPOT:NOPE-PIR20",
+          "headers": {
+            "Authorization": "Bearer <access:seedA>"
+          }
+        },
+        "response": {
+          "status": 404,
+          "contentType": "application/json",
+          "body": {
+            "code": "NOT_FOUND",
+            "message": "Instrument not found"
+          }
+        }
+      }
+    ],
+    "GET /api/v1/marketdata/candles": [
+      {
+        "backend": "clone-java",
+        "id": "ca01",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/marketdata/candles?instrumentId=BINANCE:SPOT:BTCUSDT&interval=1d",
+          "headers": {
+            "Authorization": "Bearer <access:seedA>"
+          }
+        },
+        "response": {
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "items": [
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "venue": "BINANCE",
+                "interval": "1d",
+                "openTime": "2026-06-01T00:00:00Z",
+                "open": "100.1",
+                "high": "106.2",
+                "low": "99.0005",
+                "close": "105.5",
+                "volume": "1234.5",
+                "source": "CSV_IMPORT",
+                "asOf": "2026-06-01T10:45:00.123456Z"
+              },
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "venue": "BINANCE",
+                "interval": "1d",
+                "openTime": "2026-06-02T00:00:00Z",
+                "open": "105.5",
+                "high": "107.25",
+                "low": "104.1",
+                "close": "106.75",
+                "volume": "2000.125",
+                "source": "CSV_IMPORT",
+                "asOf": "2026-06-02T10:45:00.123456Z"
+              },
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "venue": "BINANCE",
+                "interval": "1d",
+                "openTime": "2026-06-03T00:00:00Z",
+                "open": "106.75",
+                "high": "108.5",
+                "low": "105.25",
+                "close": "107.8",
+                "volume": "987.6543",
+                "source": "CSV_IMPORT",
+                "asOf": "2026-06-03T10:45:00.123456Z"
+              },
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "venue": "BINANCE",
+                "interval": "1d",
+                "openTime": "2026-06-04T00:00:00Z",
+                "open": "107.8",
+                "high": "109.9",
+                "low": "106.3",
+                "close": "108.95",
+                "volume": "3210.9876",
+                "source": "CSV_IMPORT",
+                "asOf": "2026-06-04T10:45:00.123456Z"
+              },
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "venue": "BINANCE",
+                "interval": "1d",
+                "openTime": "2026-06-05T00:00:00Z",
+                "open": "108.95",
+                "high": "110.4",
+                "low": "108.05",
+                "close": "109.35",
+                "volume": "4500.0001",
+                "source": "CSV_IMPORT",
+                "asOf": "2026-06-05T10:45:00.123456Z"
+              }
+            ],
+            "source": "CSV_IMPORT",
+            "asOf": "2026-06-05T10:45:00.123456Z"
+          }
+        }
+      },
+      {
+        "backend": "clone-java",
+        "id": "ca06",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/marketdata/candles?instrumentId=BINANCE:SPOT:BTCUSDT&interval=2h",
+          "headers": {
+            "Authorization": "Bearer <access:seedA>"
+          }
+        },
+        "response": {
+          "status": 400,
+          "contentType": "application/json",
+          "body": {
+            "code": "VALIDATION_ERROR",
+            "message": "interval must be one of 5m, 15m, 1h, 4h, 1d, 1w, 1M, 1y"
+          }
+        }
+      },
+      {
+        "backend": "clone-java",
+        "id": "ca07",
+        "request": {
+          "method": "GET",
+          "path": "/api/v1/marketdata/candles?instrumentId=BINANCE:SPOT:NOPE-PIR20&interval=1d",
+          "headers": {
+            "Authorization": "Bearer <access:seedA>"
+          }
+        },
+        "response": {
+          "status": 404,
+          "contentType": "application/json",
+          "body": {
+            "code": "NOT_FOUND",
+            "message": "Instrument not found"
+          }
+        }
+      }
+    ]
+  }
+}

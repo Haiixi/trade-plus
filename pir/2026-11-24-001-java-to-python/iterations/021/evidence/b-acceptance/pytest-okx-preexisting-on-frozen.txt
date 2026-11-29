@@ -1,0 +1,31 @@
+== 既有失败证明：在改动前冻结副本 /tmp/pir21-frozen-asof20 上运行（PYTHONPATH 指向冻结副本）
+== 用 venv 解释器：/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python
+== 实测时间：2026-11-27T19:36:47Z
+
+$ PYTHONPATH=/tmp/pir21-frozen-asof20/runtime/python $PY -B -c "import tradepulse_runtime; print('package:', tradepulse_runtime.__file__)"
+package: /tmp/pir21-frozen-asof20/runtime/python/tradepulse_runtime/__init__.py
+package-import-exit=0
+
+$ PYTHONPATH=/tmp/pir21-frozen-asof20/runtime/python $PY -B -m pytest -q -p no:cacheprovider tests/test_live_okx.py  (cwd=/tmp/pir21-frozen-asof20/runtime/python)
+.F......                                                                 [100%]
+=================================== FAILURES ===================================
+___________________ test_parse_okx_spot_symbol_keeps_hyphen ____________________
+
+    def test_parse_okx_spot_symbol_keeps_hyphen():
+        assert parse_okx_spot_symbol("OKX:SPOT:BTC-USDT") == "BTC-USDT"
+>       with pytest.raises(LiveBrokerError, match="UNSUPPORTED_INSTRUMENT"):
+E       AssertionError: Regex pattern did not match.
+E         Expected regex: 'UNSUPPORTED_INSTRUMENT'
+E         Actual message: 'LIVE_SPOT_ONLY'
+
+tests/test_live_okx.py:49: AssertionError
+=============================== warnings summary ===============================
+../../../../root/workspace/projects/trade-pulse/runtime/python/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /root/workspace/projects/trade-pulse/runtime/python/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_live_okx.py::test_parse_okx_spot_symbol_keeps_hyphen - Asse...
+1 failed, 7 passed, 1 warning in 0.09s
+pytest-exit=1

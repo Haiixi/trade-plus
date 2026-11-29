@@ -1,0 +1,6 @@
+round15 EVIDENCE_DIR=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/016/evidence/run-20261126T200819Z-4cfe64
+round15 cluster port=54263 data=/tmp/pir11_work_tl0c0bia/pgdata
+round15 base DB migrated with Java/Flyway and cloned
+round15 services healthy: java/python
+round15 ingest open_time=2026-11-26T19:55:00Z
+cleanup done evidence=/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/016/evidence/run-20261126T200819Z-4cfe64 checked_ports=4 listening_after_cleanup=0

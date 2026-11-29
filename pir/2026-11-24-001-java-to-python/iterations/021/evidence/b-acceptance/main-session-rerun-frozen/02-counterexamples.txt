@@ -1,0 +1,92 @@
+== index-counterexamples
+== java_only (review sample 1, fix 1) ==
+    stale index checker: exit=1 FAIL: 4 error(s)
+    [PASS] stale delivered index rejected (stored dual_verified no longer derivable)
+    rebuild: exit=0 mode=end-state total=100 measured=14 partial=77 pending=9 registered=31/100 dual_verified=2
+    rebuilt checker: exit=0 OK: 1 index file(s) validated (rescan=100 mappings)
+    [PASS] build/check exit 0 on the honestly rebuilt (downgraded) index
+    [PASS] dual entry clones_ok=false
+    [PASS] dual entry missing_backend_kinds=['python']
+    [PASS] instruments GETs no longer dual_verified
+    [PASS] instruments GETs stay measured (java-only entry keeps its gates)
+    [PASS] dual_count downgraded 4 -> 2
+== matrix_link (review sample 2, fix 2) ==
+    rebuild: exit=0 mode=end-state total=100 measured=14 partial=77 pending=9 registered=31/100 dual_verified=4
+    rebuilt checker: exit=0 OK: 1 index file(s) validated (rescan=100 mappings)
+    [PASS] build/check exit 0 on the honestly rebuilt index
+    [PASS] matrix scenario claim for candles is voided
+    [PASS] the void reason locates the attribution chain -- input-matrix-parity: attribution check: scenario 'input-matrix-parity' anchors pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:1 module[derivation feed]; pir/2026-11
+    [PASS] the same scenario keeps supporting /checkpoints
+    [PASS] candles row keeps measured+dual from the ingest-suite entries
+== matrix_reversed (review V1) ==
+    rebuild: exit=0 mode=end-state total=100 measured=14 partial=77 pending=9 registered=31/100 dual_verified=4
+    rebuilt checker: exit=0 OK: 1 index file(s) validated (rescan=100 mappings)
+    [PASS] build/check exit 0 on the honestly rebuilt index
+    [PASS] the reordered/duplicated marker claim is voided
+    [PASS] attribution is order/duplicate invariant (same reason family) -- input-matrix-parity: attribution check: scenario 'input-matrix-parity' anchors pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.p
+    [PASS] /checkpoints keeps the same scenario group
+== matrix_duplicated (review V4) ==
+    rebuild: exit=0 mode=end-state total=100 measured=14 partial=77 pending=9 registered=31/100 dual_verified=4
+    rebuilt checker: exit=0 OK: 1 index file(s) validated (rescan=100 mappings)
+    [PASS] build/check exit 0 on the honestly rebuilt index
+    [PASS] the reordered/duplicated marker claim is voided
+    [PASS] attribution is order/duplicate invariant (same reason family) -- input-matrix-parity: attribution check: scenario 'input-matrix-parity' anchors pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.p
+    [PASS] /checkpoints keeps the same scenario group
+== dual_java_side_only (review P2a) ==
+    rebuild: exit=0 mode=end-state total=100 measured=14 partial=77 pending=9 registered=31/100 dual_verified=4
+    rebuilt checker: exit=0 OK: 1 index file(s) validated (rescan=100 mappings)
+    [PASS] build/check exit 0 on the honestly rebuilt index
+    [PASS] supported stays True with dual=False -- supported=True dual=False
+    [PASS] the single-side reason locates the coverage gap -- dual coverage: the located markers cover only the java side — dual true requires at least one java-side or joint marker and at least one python-side or joint ma
+    [PASS] the single-end measured support is retained
+== dual_python_side_only ==
+    rebuild: exit=0 mode=end-state total=100 measured=14 partial=77 pending=9 registered=31/100 dual_verified=4
+    rebuilt checker: exit=0 OK: 1 index file(s) validated (rescan=100 mappings)
+    [PASS] build/check exit 0 on the honestly rebuilt index
+    [PASS] supported stays True with dual=False -- supported=True dual=False
+    [PASS] the single-side reason locates the coverage gap -- dual coverage: the located markers cover only the python side — dual true requires at least one java-side or joint marker and at least one python-side or joint 
+    [PASS] the single-end measured support is retained
+== dual_joint_only (review P2b, stays accepted) ==
+    rebuild: exit=0 mode=end-state total=100 measured=14 partial=77 pending=9 registered=31/100 dual_verified=4
+    rebuilt checker: exit=0 OK: 1 index file(s) validated (rescan=100 mappings)
+    [PASS] build/check exit 0 on the honestly rebuilt index
+    [PASS] supported stays True with dual=True -- supported=True dual=True
+    [PASS] the joint-marker dual claim keeps the row dual
+== matrix_forged_index (self-consistent forgery) ==
+    checker on forged index: exit=1 FAIL: 3 error(s)
+    [PASS] self-consistent forged support cell rejected (recomputed attribution says no)
+== missing_java (fix 1 variant) ==
+    stale index checker: exit=1 FAIL: 10 error(s)
+    rebuild: exit=0 mode=end-state total=100 measured=11 partial=79 pending=10 registered=31/100 dual_verified=2
+    rebuilt checker: exit=0 OK: 1 index file(s) validated (rescan=100 mappings)
+    [PASS] stale delivered index rejected
+    [PASS] rebuilt index consistent (build/check exit 0)
+    [PASS] dual entry gates voided (clones_ok=false, instruments not dual)
+    [PASS] reason mentions the missing_java cause
+== phantom_instance (fix 1 variant) ==
+    stale index checker: exit=1 FAIL: 8 error(s)
+    rebuild: exit=0 mode=end-state total=100 measured=12 partial=78 pending=10 registered=31/100 dual_verified=2
+    rebuilt checker: exit=0 OK: 1 index file(s) validated (rescan=100 mappings)
+    [PASS] stale delivered index rejected
+    [PASS] rebuilt index consistent (build/check exit 0)
+    [PASS] dual entry gates voided (clones_ok=false, instruments not dual)
+    [PASS] reason mentions the phantom_instance cause
+== backends_missing (fix 1 variant) ==
+    stale index checker: exit=1 FAIL: 8 error(s)
+    rebuild: exit=0 mode=end-state total=100 measured=12 partial=78 pending=10 registered=31/100 dual_verified=2
+    rebuilt checker: exit=0 OK: 1 index file(s) validated (rescan=100 mappings)
+    [PASS] stale delivered index rejected
+    [PASS] rebuilt index consistent (build/check exit 0)
+    [PASS] dual entry gates voided (clones_ok=false, instruments not dual)
+    [PASS] reason mentions the backends_missing cause
+== zero_observation (fix 1 variant) ==
+    stale index checker: exit=1 FAIL: 3 error(s)
+    rebuild: exit=0 mode=end-state total=100 measured=14 partial=77 pending=9 registered=31/100 dual_verified=2
+    rebuilt checker: exit=0 OK: 1 index file(s) validated (rescan=100 mappings)
+    [PASS] stale delivered index rejected
+    [PASS] rebuilt index consistent (build/check exit 0)
+    [PASS] per-mapping gates voided (instruments gates false, not dual)
+    [PASS] reason mentions the zero_observation cause
+
+AFTER-FIX COUNTEREXAMPLES: every sample rejected or downgraded as expected
+exit=0

@@ -1,0 +1,249 @@
+{
+  "schema": "pir21-main-session-probes/1",
+  "label": "main-session-rerun-real-repo",
+  "source_root": "/root/workspace/projects/trade-pulse",
+  "tools_overlay": null,
+  "python": "3.12.3",
+  "results": [
+    {
+      "probe": "V0-reviewer-sample",
+      "description": "matrix scenario claimed for candles, original marker order",
+      "build": {
+        "exit": 0,
+        "last_line": "wrote pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.md"
+      },
+      "check": {
+        "exit": 0,
+        "last_line": "OK: 2 index file(s) validated (rescan=100 mappings)"
+      },
+      "ev-016 claims": {
+        "POST /internal/v1/marketdata/crypto/candles": {
+          "supported": false,
+          "dual": false,
+          "scenarios": null,
+          "failed": [
+            "input-matrix-parity: attribution check: scenario 'input-matrix-parity' anchors pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:1 module[derivation feed]; pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:159 def run_matrix[derivation feed]; pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:234 def dst_checkpoint_probe[derivation feed]; pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:267 def observe[derivation feed]; pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:291 def main[matrix parity=] attribute only ['POST /internal/v1/marketdata/crypto/checkpoints'] — POST /internal/v1/marketdata/crypto/candles not attributable"
+          ]
+        },
+        "POST /internal/v1/marketdata/crypto/checkpoints": {
+          "supported": true,
+          "dual": true,
+          "scenarios": [
+            "input-matrix-parity",
+            "identifier-probes",
+            "auth-probes-parity",
+            "raw-timestamp-parity"
+          ],
+          "failed": null
+        }
+      },
+      "seconds": 23.5
+    },
+    {
+      "probe": "V1-markers-reordered",
+      "description": "same markers, order swapped",
+      "build": {
+        "exit": 0,
+        "last_line": "wrote pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.md"
+      },
+      "check": {
+        "exit": 0,
+        "last_line": "OK: 2 index file(s) validated (rescan=100 mappings)"
+      },
+      "ev-016 claims": {
+        "POST /internal/v1/marketdata/crypto/candles": {
+          "supported": false,
+          "dual": false,
+          "scenarios": null,
+          "failed": [
+            "input-matrix-parity: attribution check: scenario 'input-matrix-parity' anchors pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:1 module[derivation feed]; pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:159 def run_matrix[derivation feed]; pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:234 def dst_checkpoint_probe[derivation feed]; pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:267 def observe[derivation feed]; pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:291 def main[matrix parity=] attribute only ['POST /internal/v1/marketdata/crypto/checkpoints'] — POST /internal/v1/marketdata/crypto/candles not attributable"
+          ]
+        },
+        "POST /internal/v1/marketdata/crypto/checkpoints": {
+          "supported": true,
+          "dual": true,
+          "scenarios": [
+            "input-matrix-parity",
+            "identifier-probes",
+            "auth-probes-parity",
+            "raw-timestamp-parity"
+          ],
+          "failed": null
+        }
+      },
+      "seconds": 23.1
+    },
+    {
+      "probe": "V2-single-matrix-marker",
+      "description": "only the matrix marker",
+      "build": {
+        "exit": 0,
+        "last_line": "wrote pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.md"
+      },
+      "check": {
+        "exit": 0,
+        "last_line": "OK: 2 index file(s) validated (rescan=100 mappings)"
+      },
+      "ev-016 claims": {
+        "POST /internal/v1/marketdata/crypto/candles": {
+          "supported": false,
+          "dual": false,
+          "scenarios": null,
+          "failed": [
+            "input-matrix-parity: attribution check: scenario 'input-matrix-parity' anchors pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:1 module[derivation feed]; pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:159 def run_matrix[derivation feed]; pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:234 def dst_checkpoint_probe[derivation feed]; pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:267 def observe[derivation feed]; pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:291 def main[matrix parity=] attribute only ['POST /internal/v1/marketdata/crypto/checkpoints'] — POST /internal/v1/marketdata/crypto/candles not attributable"
+          ]
+        },
+        "POST /internal/v1/marketdata/crypto/checkpoints": {
+          "supported": true,
+          "dual": true,
+          "scenarios": [
+            "input-matrix-parity",
+            "identifier-probes",
+            "auth-probes-parity",
+            "raw-timestamp-parity"
+          ],
+          "failed": null
+        }
+      },
+      "seconds": 23.8
+    },
+    {
+      "probe": "V3-single-rc-marker",
+      "description": "only the rc marker",
+      "build": {
+        "exit": 0,
+        "last_line": "wrote pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.md"
+      },
+      "check": {
+        "exit": 0,
+        "last_line": "OK: 2 index file(s) validated (rescan=100 mappings)"
+      },
+      "ev-016 claims": {
+        "POST /internal/v1/marketdata/crypto/candles": {
+          "supported": false,
+          "dual": false,
+          "scenarios": null,
+          "failed": [
+            "input-matrix-parity: attribution check: scenario 'input-matrix-parity' has no marker anchor in any request-bearing scope of the script"
+          ]
+        },
+        "POST /internal/v1/marketdata/crypto/checkpoints": {
+          "supported": true,
+          "dual": true,
+          "scenarios": [
+            "input-matrix-parity",
+            "identifier-probes",
+            "auth-probes-parity",
+            "raw-timestamp-parity"
+          ],
+          "failed": null
+        }
+      },
+      "seconds": 23.8
+    },
+    {
+      "probe": "V4-duplicated-marker",
+      "description": "rc first, matrix marker duplicated",
+      "build": {
+        "exit": 0,
+        "last_line": "wrote pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.md"
+      },
+      "check": {
+        "exit": 0,
+        "last_line": "OK: 2 index file(s) validated (rescan=100 mappings)"
+      },
+      "ev-016 claims": {
+        "POST /internal/v1/marketdata/crypto/candles": {
+          "supported": false,
+          "dual": false,
+          "scenarios": null,
+          "failed": [
+            "input-matrix-parity: attribution check: scenario 'input-matrix-parity' anchors pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:1 module[derivation feed]; pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:159 def run_matrix[derivation feed]; pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:234 def dst_checkpoint_probe[derivation feed]; pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:267 def observe[derivation feed]; pir/2026-11-24-001-java-to-python/iterations/016/evidence/probe-checkpoints-r16.py:291 def main[matrix parity=] attribute only ['POST /internal/v1/marketdata/crypto/checkpoints'] — POST /internal/v1/marketdata/crypto/candles not attributable"
+          ]
+        },
+        "POST /internal/v1/marketdata/crypto/checkpoints": {
+          "supported": true,
+          "dual": true,
+          "scenarios": [
+            "input-matrix-parity",
+            "identifier-probes",
+            "auth-probes-parity",
+            "raw-timestamp-parity"
+          ],
+          "failed": null
+        }
+      },
+      "seconds": 23.6
+    },
+    {
+      "probe": "P2a-java-side-only",
+      "description": "dual claim resting on a Java-side marker only",
+      "build": {
+        "exit": 0,
+        "last_line": "wrote pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.md"
+      },
+      "check": {
+        "exit": 0,
+        "last_line": "OK: 2 index file(s) validated (rescan=100 mappings)"
+      },
+      "ev-016 claims": {
+        "POST /internal/v1/marketdata/crypto/candles": {
+          "supported": null,
+          "dual": null,
+          "scenarios": null,
+          "failed": null
+        },
+        "POST /internal/v1/marketdata/crypto/checkpoints": {
+          "supported": true,
+          "dual": false,
+          "scenarios": [],
+          "failed": [
+            "dual coverage: the located markers cover only the java side — dual true requires at least one java-side or joint marker and at least one python-side or joint marker"
+          ]
+        }
+      },
+      "seconds": 23.3
+    },
+    {
+      "probe": "P2b-joint-marker-only",
+      "description": "dual claim resting on the joint matrix marker only",
+      "build": {
+        "exit": 0,
+        "last_line": "wrote pir/2026-11-24-001-java-to-python/iterations/021/evidence/index/evidence-index.md"
+      },
+      "check": {
+        "exit": 0,
+        "last_line": "OK: 2 index file(s) validated (rescan=100 mappings)"
+      },
+      "ev-016 claims": {
+        "POST /internal/v1/marketdata/crypto/candles": {
+          "supported": null,
+          "dual": null,
+          "scenarios": null,
+          "failed": null
+        },
+        "POST /internal/v1/marketdata/crypto/checkpoints": {
+          "supported": true,
+          "dual": true,
+          "scenarios": [
+            "matrix-only"
+          ],
+          "failed": null
+        }
+      },
+      "seconds": 23.1
+    }
+  ],
+  "after_fix_expectations": {
+    "V0-reviewer-sample": true,
+    "V1-markers-reordered": true,
+    "V2-single-matrix-marker": true,
+    "V3-single-rc-marker": true,
+    "V4-duplicated-marker": true,
+    "P2a-java-side-only": true,
+    "P2b-joint-marker-only": true,
+    "checkpoints-claims-kept-for-every-mislink-variant": true,
+    "builder_and_checker_exit_0_everywhere": true
+  },
+  "all_expectations_met": true
+}

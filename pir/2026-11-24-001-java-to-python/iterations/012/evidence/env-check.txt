@@ -1,0 +1,7 @@
+第 12 轮环境残留自证，2026-11-26。两次完整入口（正常 + PIR10_FAIL_BEFORE_ROLE=1）退出后执行；验收修复后（同日）用最终版复现脚本重跑一遍并按第 1 条再次清理复核。
+命令与实测：
+1. ls /tmp | grep pir11_work -> 无输出。两次完整入口各自清理自身工作区；复现脚本「故意保留」场景目录（F1 未知保留、F2 未确认保留、F3 清理失败保留、F5 删除失败保留）在每次复现运行结束后即时清理，末次复核为空。
+2. ss -ltnp 回环监听 -> 54298=sshd、46295=containerd、43353=node，均为宿主既有服务；本轮 6 个随机端口（PG/Tomcat/uvicorn×3）无一残留，复现脚本场景无真实 PG 进程。
+3. ps 检查 uvicorn/run_ingest_suite/tradepulse-bootstrap jar/postgres -> 仅剩常驻 8091（PID 151395，2026-10-16 启动，属既有服务，本轮未触碰）；无本轮 java/uvicorn/strategy_runner/postgres 残留。
+4. 工作区权限（本轮修复后实测）：work_dir 0770 root:postgres、pgdata/sock 0700 postgres:postgres、PG 日志由 postgres 在 work_dir 内创建、sandbox_role.sql 以 O_EXCL|O_NOFOLLOW 独占创建 0644。
+5. 跳过条件验证（验收修复 1）：以 nobody（uid 65534，真实非 root；venv 与套件脚本副本置于 /tmp 可穿越路径）运行清理分支测试 -> 8 passed / 10 skipped，跳过原因含 root=False、postgres 账户/组存在；以 sys.modules 屏蔽 pwd/grp 模拟缺失平台 -> 收集成功，8 passed / 10 skipped（原因含 pwd/grp importable=False）；测试文件副本位于仓库外使 SUITE_PATH 解析落空 -> 18 skipped（batch suite script not found）；本机（root + postgres 账户/组 + 脚本存在）18 passed / 0 skipped。验证用临时副本已删除。

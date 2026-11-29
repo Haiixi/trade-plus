@@ -1,0 +1,5 @@
+# Java long/filters probe
+fullwidth group 10 -> 200 {"items":[]}
+uuid overflow -> 200 {"publicId":"00000000-0000-0000-0000-000000000001","name":"O
+dup category -> {"items":[],"page":0,"size":50,"total":0}
+dup q -> {"items":[],"page":0,"size":50,"total":0}

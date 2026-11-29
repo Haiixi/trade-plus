@@ -1,0 +1,154 @@
+== F1a start rc=1, status rc=4 ==
+EVIDENCE_DIR=/tmp/tmptp3jm6cl/ev/run-20261126T093231Z-ace4b8
+FAILED RuntimeError: pg_ctl start failed rc=1: pg_ctl: could not start server
+cleanup done evidence=/tmp/tmptp3jm6cl/ev/run-20261126T093231Z-ace4b8 checked_ports=1 listening_after_cleanup=0
+raised: RuntimeError: pg_ctl start failed rc=1: pg_ctl: could not start server
+cleanup_result: None
+cleanup saw cluster_started: False
+pg_ctl stop calls: 0
+rmtree calls: ['/tmp/pir11_work_kosfil5t', '/tmp/pir11_work_kosfil5t/pgdata', '/tmp/pir11_work_kosfil5t/sock']
+work_dir exists: False
+pgdata exists: False
+summary: FAILED RuntimeError: pg_ctl start failed rc=1: pg_ctl: could not start server
+summary: cleanup done evidence=/tmp/tmptp3jm6cl/ev/run-20261126T093231Z-ace4b8 checked_ports=1 listening_after_cleanup=0
+== F1b start rc=1, status rc=3 (confirmed stopped, control) ==
+EVIDENCE_DIR=/tmp/tmpf8rdz3oa/ev/run-20261126T093231Z-51f6bc
+FAILED RuntimeError: pg_ctl start failed rc=1: pg_ctl: could not start server
+cleanup done evidence=/tmp/tmpf8rdz3oa/ev/run-20261126T093231Z-51f6bc checked_ports=1 listening_after_cleanup=0
+raised: RuntimeError: pg_ctl start failed rc=1: pg_ctl: could not start server
+cleanup_result: None
+cleanup saw cluster_started: False
+pg_ctl stop calls: 0
+rmtree calls: ['/tmp/pir11_work_scr9uit5', '/tmp/pir11_work_scr9uit5/pgdata', '/tmp/pir11_work_scr9uit5/sock']
+work_dir exists: False
+pgdata exists: False
+summary: FAILED RuntimeError: pg_ctl start failed rc=1: pg_ctl: could not start server
+summary: cleanup done evidence=/tmp/tmpf8rdz3oa/ev/run-20261126T093231Z-51f6bc checked_ports=1 listening_after_cleanup=0
+== F1c stop rc=0 then status rc=4 (cleanup-level) ==
+cleanup done evidence=/tmp/tmpiu66ugxe/ev/run-20261126T093231Z-ab5b30 checked_ports=0 listening_after_cleanup=0
+cleanup returned: None
+rmtree calls: ['/tmp/tmpiu66ugxe/work', '/tmp/tmpiu66ugxe/work/pgdata']
+pgdata exists after cleanup: False
+work_dir exists after cleanup: False
+== F1d start killed by signal (rc=-2), status stays unknown (4) ==
+EVIDENCE_DIR=/tmp/tmprw2ossb_/ev/run-20261126T093231Z-984fe7
+FAILED RuntimeError: pg_ctl start failed rc=-2: pg_ctl: could not start server
+cleanup done evidence=/tmp/tmprw2ossb_/ev/run-20261126T093231Z-984fe7 checked_ports=1 listening_after_cleanup=0
+raised: RuntimeError: pg_ctl start failed rc=-2: pg_ctl: could not start server
+cleanup_result: None
+cleanup saw cluster_started: False
+pg_ctl stop calls: 0
+rmtree calls: ['/tmp/pir11_work_yvlj1ult', '/tmp/pir11_work_yvlj1ult/pgdata', '/tmp/pir11_work_yvlj1ult/sock']
+work_dir exists: False
+pgdata exists: False
+summary: FAILED RuntimeError: pg_ctl start failed rc=-2: pg_ctl: could not start server
+summary: cleanup done evidence=/tmp/tmprw2ossb_/ev/run-20261126T093231Z-984fe7 checked_ports=1 listening_after_cleanup=0
+== F1d start killed by signal (rc=-2), status later confirms running (0) ==
+EVIDENCE_DIR=/tmp/tmpky0uigy8/ev/run-20261126T093231Z-d3285e
+FAILED RuntimeError: pg_ctl start failed rc=-2: pg_ctl: could not start server
+cleanup done evidence=/tmp/tmpky0uigy8/ev/run-20261126T093231Z-d3285e checked_ports=1 listening_after_cleanup=0
+raised: RuntimeError: pg_ctl start failed rc=-2: pg_ctl: could not start server
+cleanup_result: None
+cleanup saw cluster_started: False
+pg_ctl stop calls: 0
+rmtree calls: ['/tmp/pir11_work_mnz247ve', '/tmp/pir11_work_mnz247ve/pgdata', '/tmp/pir11_work_mnz247ve/sock']
+work_dir exists: False
+pgdata exists: False
+summary: FAILED RuntimeError: pg_ctl start failed rc=-2: pg_ctl: could not start server
+summary: cleanup done evidence=/tmp/tmpky0uigy8/ev/run-20261126T093231Z-d3285e checked_ports=1 listening_after_cleanup=0
+== F2 migrate.stop() False (never exits) ==
+EVIDENCE_DIR=/tmp/tmpysrja6ma/ev/run-20261126T093231Z-c942a0
+cluster port=41141 data=/tmp/pir11_work_wba48kdd/pgdata
+FAILED RuntimeError: simulated clone failure
+cleanup done evidence=/tmp/tmpysrja6ma/ev/run-20261126T093231Z-c942a0 checked_ports=2 listening_after_cleanup=0
+migrate stop calls total: 1
+migrate registered at cleanup entry: []
+raised: RuntimeError: simulated clone failure
+cleanup_result: None
+cleanup saw cluster_started: True
+pg_ctl stop calls: 1
+rmtree calls: ['/tmp/pir11_work_wba48kdd', '/tmp/pir11_work_wba48kdd/pgdata', '/tmp/pir11_work_wba48kdd/sock']
+work_dir exists: False
+pgdata exists: False
+summary: FAILED RuntimeError: simulated clone failure
+summary: cleanup done evidence=/tmp/tmpysrja6ma/ev/run-20261126T093231Z-c942a0 checked_ports=2 listening_after_cleanup=0
+== F2 migrate.stop() False (retry later succeeds) ==
+EVIDENCE_DIR=/tmp/tmpfdepgxfq/ev/run-20261126T093231Z-b462c1
+cluster port=50685 data=/tmp/pir11_work_57_oiu6n/pgdata
+base DB migrated with Java/Flyway and cloned
+services healthy: java/python-utc/python-asia/e2e
+listeners ready
+FAILED OperationalError: connection failed: connection to server at "127.0.0.1", port 50685 failed: Connection refused
+	Is the server running on that host and accepting TCP/IP connections?
+notifications java: 0
+notifications python-utc: 0
+notifications python-asia: 0
+notifications e2e: 0
+cleanup done evidence=/tmp/tmpfdepgxfq/ev/run-20261126T093231Z-b462c1 checked_ports=6 listening_after_cleanup=0
+migrate stop calls total: 1
+migrate registered at cleanup entry: ['java-api', 'python-api', 'python-api-tz', 'python-api-e2e']
+raised: OperationalError: connection failed: connection to server at "127.0.0.1", port 50685 failed: Connection refused
+	Is the server running on that host and accepting TCP/IP connections?
+cleanup_result: None
+cleanup saw cluster_started: True
+pg_ctl stop calls: 1
+rmtree calls: ['/tmp/pir11_work_57_oiu6n', '/tmp/pir11_work_57_oiu6n/pgdata', '/tmp/pir11_work_57_oiu6n/sock']
+work_dir exists: False
+pgdata exists: False
+summary: FAILED OperationalError: connection failed: connection to server at "127.0.0.1", port 50685 failed: Connection refused
+summary: cleanup done evidence=/tmp/tmpfdepgxfq/ev/run-20261126T093231Z-b462c1 checked_ports=6 listening_after_cleanup=0
+== F3 middle listener fails to start ==
+EVIDENCE_DIR=/tmp/tmph0h1i8uq/ev/run-20261126T093231Z-330717
+cluster port=42903 data=/tmp/pir11_work_5ss8gejt/pgdata
+base DB migrated with Java/Flyway and cloned
+services healthy: java/python-utc/python-asia/e2e
+FAILED RuntimeError: simulated listener start failure
+notifications java: 0
+listener java: started=True stop_listener_calls=1
+listener python-utc: started=False stop_listener_calls=1
+listener python-asia: started=False stop_listener_calls=0
+listener e2e: started=False stop_listener_calls=0
+raised: RuntimeError: cannot join thread before it is started
+cleanup_result: None
+cleanup saw cluster_started: True
+pg_ctl stop calls: 0
+rmtree calls: []
+work_dir exists: True
+pgdata exists: True
+summary: FAILED RuntimeError: simulated listener start failure
+== F3 started listener raises during cleanup ==
+EVIDENCE_DIR=/tmp/tmp7rg72_zv/ev/run-20261126T093231Z-1817c1
+cluster port=40325 data=/tmp/pir11_work_j0573al7/pgdata
+base DB migrated with Java/Flyway and cloned
+services healthy: java/python-utc/python-asia/e2e
+listeners ready
+FAILED OperationalError: connection failed: connection to server at "127.0.0.1", port 40325 failed: Connection refused
+	Is the server running on that host and accepting TCP/IP connections?
+notifications java: 0
+listener java: started=True stop_listener_calls=1
+listener python-utc: started=True stop_listener_calls=1
+listener python-asia: started=True stop_listener_calls=0
+listener e2e: started=True stop_listener_calls=0
+raised: RuntimeError: simulated listener cleanup failure
+cleanup_result: None
+cleanup saw cluster_started: True
+pg_ctl stop calls: 0
+rmtree calls: []
+work_dir exists: True
+pgdata exists: True
+summary: FAILED OperationalError: connection failed: connection to server at "127.0.0.1", port 40325 failed: Connection refused
+== F4 workspace permissions after acquire_workspace ==
+work_dir mode: 0o777 group: root
+pgdata mode: 0o755 owner uid: 111
+sock mode: 0o755 owner uid: 111
+== F5 os.rmdir PermissionError on a registered path ==
+cleanup done evidence=/tmp/tmprosf620h/ev/run-20261126T093231Z-2a2d1f checked_ports=0 listening_after_cleanup=0
+os.rmdir injected hits: ['/tmp/tmprosf620h/work']
+cleanup returned: None
+work_dir exists after cleanup: True
+summary: cleanup done evidence=/tmp/tmprosf620h/ev/run-20261126T093231Z-2a2d1f checked_ports=0 listening_after_cleanup=0
+== F6 frozen-clock as_of through signed POST + memory store ==
+/root/workspace/projects/trade-pulse/runtime/python/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+now=00:14:55.123456789Z status=200 as_of=2025-06-04T00:14:55.123456+00:00 clock_reads=1 notification={"instrumentId":"BINANCE:SPOT:BTCUSDT","interval":"5m","openTime":"2025-06-04T00:10:00Z"}
+now=00:14:55.999999900Z status=200 as_of=2025-06-04T00:14:55.999999+00:00 clock_reads=1 notification={"instrumentId":"BINANCE:SPOT:BTCUSDT","interval":"5m","openTime":"2025-06-04T00:10:00Z"}

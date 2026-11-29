@@ -1,0 +1,18 @@
+{
+  "schema": "pir19-java-baseline-compare/1",
+  "run_id": "run-20261127T070406Z-bd61af",
+  "clones_identical": true,
+  "clone_diff_count": 0,
+  "clone_diffs": [],
+  "reference": {
+    "mode": "establish",
+    "path": "/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/019/evidence/java-baseline/reference.json",
+    "present": true,
+    "matches": true,
+    "differences": [],
+    "artifact_identity_matches_reference": true,
+    "jar_bytes_match_reference": true,
+    "results_sha256": "73b61a91561d20d09a4697c9f7ac6da98a685d3c67f15413d0f1c612f1fbdda5"
+  },
+  "note": "the round 18 'compare with the previous run' logic was removed; runs are compared against reference.json only"
+}

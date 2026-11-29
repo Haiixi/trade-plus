@@ -1,0 +1,10 @@
+probe-acceptance-utc.txt two backends: candles-leading-zero=400, checkpoints-leading-zero=200
+real matrix pairs: 50
+probe-acceptance-newyork.txt two backends: candles-leading-zero=400, checkpoints-leading-zero=200
+real matrix pairs: 50
+two structured-venue bodies differ: ["(400, 'VALIDATION_ERROR', 'Invalid crypto marketdata JSON')", "(400, 'VALIDATION_ERROR', 'venue must be BINANCE or OKX')"]
+    rebuild: exit=0 mode=end-state total=100 measured=14 partial=77 pending=9 registered=32/100 dual_verified=5
+    rebuilt checker: exit=0 OK: 1 index file(s) validated (rescan=100 mappings)
+leading-zero-400 {"requests": ["POST /internal/v1/marketdata/crypto/checkpoints"], "supported": true, "dual": true, "accepted_scenario": true}
+structured-venue-parity {"requests": ["POST /internal/v1/marketdata/crypto/candles"], "supported": true, "dual": true, "accepted_scenario": true}
+review_result FAIL wrong-route= True unequal-parity= True

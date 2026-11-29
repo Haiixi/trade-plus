@@ -113,7 +113,7 @@ Health：
 
 ### Python 公共 API（迁移中，候选入口）
 
-`uvicorn tradepulse_runtime.public_api.main:app --port 8080` 提供 Python 版 8080 入口；当前覆盖 `/api/v1/auth/*` 与 Actuator（9/100，含行情工具列表/详情），其余端点仍由 Java 提供。默认 `docker compose up -d` 不启动候选服务；切换时先 `docker compose run --rm db-migrate migrate`，再带 `TRADEPULSE_JWT_SECRET` 执行 `docker compose --profile python-api up -d public-api`（未提供密钥会启动失败）。本地开发需显式设置 `TRADEPULSE_ALLOW_DEV_DEFAULTS=1` 或提供私有 `TRADEPULSE_JWT_SECRET`。详见 [Python 公共 API 运维说明](docs/operations/python-public-api.md)。
+`uvicorn tradepulse_runtime.public_api.main:app --port 8080` 提供 Python 版 8080 入口；当前覆盖 `/api/v1/auth/*`、Actuator 与行情写入/分类/自选读写、策略/指标/回测读接口（30/100），其余端点仍由 Java 提供。默认 `docker compose up -d` 不启动候选服务；切换时先 `docker compose --profile migrate run --rm db-migrate migrate`，再带 `TRADEPULSE_JWT_SECRET` 执行 `docker compose --profile python-api up -d public-api`（未提供密钥会启动失败）。本地开发需显式设置 `TRADEPULSE_ALLOW_DEV_DEFAULTS=1` 或提供私有 `TRADEPULSE_JWT_SECRET`。详见 [Python 公共 API 运维说明](docs/operations/python-public-api.md)。
 
 首次 Python：`cd runtime/python && python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"`
 
@@ -212,7 +212,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - 策略是**基建库**（名称、资产类别、方言、源码）；**不再**在创建时绑定标的/周期。模拟盘「策略订阅」挂载到 `instrumentId`+`interval` 并配置 PAPER/LIVE 执行。
 - 方言：`PYTHON`（直跑）| `PINE_SCRIPT` / `PINE_LIKE`（子集转译）| `AISCRIPT`（JSON IR 转译）；转译结果存 `strategy_versions.executable_source`（Flyway **V23**）
 - Flyway：`V7__strategy`（strategies / strategy_versions / signals）；**V22** `strategy_subscriptions` + `signals.subscription_id`（既有策略 backfill 一条订阅）
-- **Deploy：** V7 应用后、启动 strategy runner 前，由 CREATEROLE 角色执行 [`tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql`](tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql)（`psql ... -v sandbox_password='...' -f ...`）。**V22 后重跑** sandbox / executor 角色脚本以补 `strategy_subscriptions` SELECT。
+- **Deploy：** V7 应用后、启动 strategy runner 前，由 CREATEROLE 角色执行 [`tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql`](tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql)（`psql ... -v sandbox_password='...' -f ...`）。**V22/V28 后重跑** sandbox 角色脚本以补 `strategy_subscriptions` 与 `custom_indicators` SELECT（runner 启动即查询后者；`signals` 只授予四个冲突键列的 SELECT 以支持 ON CONFLICT，`payload` 仍不可读）。脚本按当前连接库动态授予 CONNECT，可在自定义库执行。
 - **Runner（长驻）：**
 
   ```bash

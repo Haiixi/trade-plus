@@ -1,0 +1,41 @@
+# git checks 2026-11-24T18:08:25+08:00
+branch: codex/java-to-python-migration
+HEAD: 5b55a52d94e4196ab6a0e2b4eeef5d395458dbba
+base: 8e84954aba4c6ad494aefc87c6c8448e21fc0dfb
+--- status ---
+ M README.md
+ M deploy/tradepulse-bootstrap.service
+ M deploy/tradepulse-public-api.service
+ M docker-compose.yml
+ M docs/operations/python-public-api.md
+ M runtime/python/tests/compat/backlog.json
+ M runtime/python/tests/compat/test_contract_coverage.py
+ M runtime/python/tests/conftest.py
+ M runtime/python/tests/test_public_api_auth.py
+ M runtime/python/tests/test_public_api_config.py
+ M runtime/python/tests/test_public_api_health.py
+ M runtime/python/tests/test_public_api_marketdata.py
+ M runtime/python/tests/test_public_api_pg.py
+ M runtime/python/tests/test_public_api_transactions.py
+ M runtime/python/tradepulse_runtime/public_api/auth_service.py
+ M runtime/python/tradepulse_runtime/public_api/config.py
+ M runtime/python/tradepulse_runtime/public_api/main.py
+ M runtime/python/tradepulse_runtime/public_api/marketdata_service.py
+ M runtime/python/tradepulse_runtime/public_api/router_marketdata.py
+ M runtime/python/tradepulse_runtime/public_api/security.py
+ M runtime/python/tradepulse_runtime/public_api/store.py
+?? .zcode/
+?? pir/2026-11-24-001-java-to-python/iterations/004/evidence/
+?? runtime/python/tests/pg_isolation.py
+?? runtime/python/tests/test_pg_isolation.py
+?? runtime/python/tests/test_public_api_categories_watchlists.py
+?? runtime/python/tests/test_public_api_deploy.py
+?? runtime/python/tests/test_public_api_strategies.py
+?? runtime/python/tradepulse_runtime/public_api/router_strategy.py
+?? runtime/python/tradepulse_runtime/public_api/router_watchlist.py
+?? runtime/python/tradepulse_runtime/public_api/strategy_service.py
+?? runtime/python/tradepulse_runtime/public_api/watchlist_service.py
+?? runtime/python/tradepulse_runtime/quant/
+--- diff check ---
+exit=0
+--- out-of-scope tracked changes vs 8e84954 ---

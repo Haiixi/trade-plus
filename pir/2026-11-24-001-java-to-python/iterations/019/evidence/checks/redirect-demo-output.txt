@@ -1,0 +1,47 @@
+round19 java baseline run=run-20261127T072923Z-ab0e66 dir=/tmp/pir19-redirect-demo-h26zzycf/runs/run-20261127T072923Z-ab0e66
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+now=1795764563 aligned=1795764300 open_time=2026-11-27T07:15:00Z (business time shared by both clones)
+cluster port=49929 data=/tmp/pir11_work_klw0ek97/pgdata
+seed instance healthy
+seed SQL snapshot: {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+clones created; tables identical (34 tables)
+clone-a instance healthy on port 40611
+clone-a: steps=72 assertions=310 failed=0 probe={"same_value_pair_within_clone": {"observed": true, "attempts": 1, "note": "two logins issued within one second share token bytes; when the bound is exhausted the last pair is still registered and the facts say so honestly"}}
+clone-a instance stopped and exit confirmed
+clone-b instance healthy on port 38853
+clone-b: steps=72 assertions=311 failed=0 probe={"cross_clone_value_differs": {"observed": true, "attempts": 0, "note": "the aliases shared with the first clone now hold values issued in this clone"}, "different_values_within_clone": {"observed": true, "attempts": 1, "note": "two issuances in this clone with different token bytes"}}
+clone-b instance stopped and exit confirmed
+clone comparison: 0 differences
+notifications clone-a: 2
+notifications clone-b: 2
+cleanup done evidence=/tmp/pir19-redirect-demo-h26zzycf/runs/run-20261127T072923Z-ab0e66 checked_ports=4 listening_after_cleanup=0
+reference comparison: 2 differences
+sanitization replaced secrets under aliases: {}
+exit_code=1 elapsed=53.7s
+FAIL reason: run does not match the controlled success reference: step m01 on clone-a differs vs reference; step m01 on clone-b differs vs reference
+baseline run did not pass cleanly; see /tmp/pir19-redirect-demo-h26zzycf/runs/run-20261127T072923Z-ab0e66
+{
+  "exit": 1,
+  "pointer": "absent",
+  "reference_before": "7c33a96ce23cf3b0",
+  "reference_after": "7c33a96ce23cf3b0",
+  "failure_reasons": [
+    "run does not match the controlled success reference: step m01 on clone-a differs vs reference; step m01 on clone-b differs vs reference"
+  ],
+  "reference": {
+    "mode": "compare",
+    "path": "/tmp/pir19-redirect-demo-h26zzycf/reference.json",
+    "present": true,
+    "matches": false,
+    "differences": [
+      "step m01 on clone-a differs vs reference",
+      "step m01 on clone-b differs vs reference"
+    ],
+    "artifact_identity_matches_reference": true,
+    "jar_bytes_match_reference": true,
+    "results_sha256": "fcbd72f1507eb1b2519f8d7ac5b51b7956b2a5779f5750dd5fd3e973e3e0ba2b"
+  },
+  "cleanup_ok": true
+}

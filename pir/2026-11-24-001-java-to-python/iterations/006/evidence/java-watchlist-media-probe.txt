@@ -1,0 +1,8 @@
+# Java watchlist media/coercion probe
+json {"name":"jplain","sortOrder":1} -> 201 {"groupId":"26","name":"jplain","sortOrder":1,"createdAt":"2026-11-24T14:04:17.446536867Z","updatedAt":"2026-11-24T14:04:17.446536867Z"}
+json {"name":"jstr","sortOrder":"8"} -> 201 {"groupId":"27","name":"jstr","sortOrder":8,"createdAt":"2026-11-24T14:04:17.477342090Z","updatedAt":"2026-11-24T14:04:17.477342090Z"}
+json {"name":"jfloat","sortOrder":5.75} -> 201 {"groupId":"28","name":"jfloat","sortOrder":5,"createdAt":"2026-11-24T14:04:17.507491551Z","updatedAt":"2026-11-24T14:04:17.507491551Z"}
+json {"name":true} -> 201 {"groupId":"29","name":"true","sortOrder":0,"createdAt":"2026-11-24T14:04:17.532989462Z","updatedAt":"2026-11-24T14:04:17.532989462Z"}
+json {"name":5.75} -> 201 {"groupId":"30","name":"5.75","sortOrder":0,"createdAt":"2026-11-24T14:04:17.557547672Z","updatedAt":"2026-11-24T14:04:17.557547672Z"}
+text/plain -> 415 {"timestamp":"2026-11-24T14:04:17.591Z","status":415,"error":"Unsupported Media Type","path":"/api/v1/watchlists/groups"}
+invalid indicator uuid -> 400 {"timestamp":"2026-11-24T14:04:17.619Z","status":400,"error":"Bad Request","path":"/api/v1/custom-indicators/not-a-uuid"}

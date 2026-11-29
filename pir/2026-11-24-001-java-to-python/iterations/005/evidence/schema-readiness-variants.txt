@@ -1,0 +1,5 @@
+correct_v28: schema_ready=True expected=True
+failed_history_row: schema_ready=False expected=False
+version_28_1_only: schema_ready=False expected=False
+missing_backtest_equity_points: schema_ready=False expected=False
+alt_schema_search_path: schema_ready=False expected=False

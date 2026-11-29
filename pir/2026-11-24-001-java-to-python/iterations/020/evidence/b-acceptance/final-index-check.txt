@@ -1,0 +1,55 @@
+# B 终验：两个稳定指针推进到 B 的正式运行之后的索引核对（2026-11-27T11:40:11Z）
+## engine pointer: runs/run-20261127T113849Z-5671e8 0
+## market pointer: runs/run-20261127T113750Z-21faad 0 0 True
+## runtime/python/.venv/bin/python -B index/build_evidence_index.py --check
+runtime/python/.venv/bin/python: can't open file '/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/020/evidence/index/build_evidence_index.py --check': [Errno 2] No su
+## exit=2
+## runtime/python/.venv/bin/python -B index/check_evidence_index.py
+OK: 2 index file(s) validated (rescan=100 mappings)
+## exit=0
+## sha256 before rebuild
+de7b556896dfe4d7bec457bee7e6c2b7c8343a02c3cb034f3285417cae7a0c1f  index/evidence-index.json
+fbe51c68602ee9357077e5ea2390370364a71434449decbf65a62bb19567a3a8  index/evidence-index.start.json
+## rebuild exit=0
+## rebuild start exit=2
+## sha256 after rebuild
+de7b556896dfe4d7bec457bee7e6c2b7c8343a02c3cb034f3285417cae7a0c1f  index/evidence-index.json
+fbe51c68602ee9357077e5ea2390370364a71434449decbf65a62bb19567a3a8  index/evidence-index.start.json
+## B index probes
+PASS  control 未改动: exit=0 (expect 0) ['OK: 1 index file(s) validated (rescan=100 mappings)']
+PASS  P1-1 false-me-without-record: exit=1 (expect 1) ['FAIL: 1 error(s)', '  - [evidence-index.json] GET /api
+PASS  P1-2 false-me-with-unrelated-candles-record: exit=1 (expect 1) ['FAIL: 1 error(s)', "  - [evidence-index
+PASS  P1-3 passing-replay-script-missing: exit=1 (expect 1) ['FAIL: 3 error(s)', '  - [evidence-index.json] ev
+PASS  P1-4 only-candles-partial-record: exit=1 (expect 1) ['FAIL: 3 error(s)', "  - [evidence-index.json] POST
+PASS  P2-1 伪造场景声明把 candles 标记冒充给 /auth/me: exit=1 (expect 1) ['FAIL: 2 error(s)', "  -
+PASS  P2-2 伪造场景声明把 candles 标记冒充给旧 Binance GET: exit=1 (expect 1) ['FAIL: 1 error(s)'
+PASS  P2-1b 自洽伪造 /auth/me: exit=1 (expect 1) ['FAIL: 2 error(s)', "  - [evidence-index.json] ev-008-co
+PASS  P2-2b 自洽伪造 旧 Binance GET: exit=1 (expect 1) ['FAIL: 2 error(s)', "  - [evidence-index.json] ev
+PASS  P2-3 嵌套字段名写错 apiSymbol: exit=1 (expect 1) ['FAIL: 1 error(s)', "  - [evidence-index.json] 
+PASS  P2-4 场景标记定位不到: exit=1 (expect 1) ['FAIL: 1 error(s)', "  - [evidence-index.json] ev-008-
+PASS  P2-5 场景命中禁止标记: exit=1 (expect 1) ['FAIL: 1 error(s)', "  - [evidence-index.json] ev-008-
+PASS  P2-6 candles 只剩 ev-016：dual 已去掉后仍需如实降级状态: exit=1 (expect 1) ['FAIL: 2 erro
+PASS  P2-7 script 为空文件: exit=1 (expect 1) ['FAIL: 3 error(s)', '  - [evidence-index.json] ev-008-compa
+SUMMARY 14/14 expectations met
+## probes exit=0
+## reviewer four probes (020 port)
+false-me-without-record 1 FAIL: 1 error(s)
+false-me-with-unrelated-candles-record 1 FAIL: 2 error(s)
+passing-replay-script-missing 1 FAIL: 3 error(s)
+only-candles-partial-record 1 FAIL: 3 error(s)
+probe exit codes: [1, 1, 1, 1]
+## reviewer probes exit=0
+## checks/check_index.py
+    PASS  full-row audit 零异常
+
+CHECK INDEX: all negatives rejected, all positives passed, full-row audit clean
+## check_index exit=0
+# 补记（2026-11-27T11:41:49Z）：上面 --check 与 --as-of 19 两行因 B 把参数拼进了文件名而退出 2，属 B 的命令失误；上方「rebuild exit=0」是默认模式重建，字节与推进前一致。以下为正确的 --check：
+NO-DRIFT: evidence-index.json matches in-memory rebuild
+## --check exit=0
+mode=start-as-of-19 total=100 measured=11 partial=79 pending=10 registered=31/100 dual_verified=2
+wrote pir/2026-11-24-001-java-to-python/iterations/020/evidence/index/evidence-index.start.json
+wrote pir/2026-11-24-001-java-to-python/iterations/020/evidence/index/evidence-index.start.md
+## --as-of 19 exit=0
+de7b556896dfe4d7bec457bee7e6c2b7c8343a02c3cb034f3285417cae7a0c1f  index/evidence-index.json
+fbe51c68602ee9357077e5ea2390370364a71434449decbf65a62bb19567a3a8  index/evidence-index.start.json

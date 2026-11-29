@@ -1,0 +1,17 @@
+{
+  "schema": "pir20-marketdata-read-compare/1",
+  "run_id": "run-20261127T105406Z-4390cf",
+  "backend_diff_count": 0,
+  "backend_diffs": [],
+  "reference": {
+    "mode": "establish",
+    "path": "/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/020/evidence/marketdata-read/reference.json",
+    "present": true,
+    "matches": true,
+    "differences": [],
+    "artifact_identity_matches_reference": true,
+    "jar_bytes_match_reference": true,
+    "results_sha256": "c2ea8d31b01f34252fb2e4812f3afe607058d7025e361c019de53c50b1479cdc"
+  },
+  "note": "runs are compared against reference.json and across the two backends; recorded array order is contractual and compared as recorded"
+}

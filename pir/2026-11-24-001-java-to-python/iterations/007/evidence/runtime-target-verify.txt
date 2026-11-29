@@ -1,0 +1,6 @@
+# runtime target verification
+same target health: 1 200
+different schema exit: 3
+tradepulse_runtime.public_api.config.ConfigError: public API and worker connect to different databases/schemas/instances; refusing to start
+    raise RuntimeError(str(ex)) from ex
+RuntimeError: public API and worker connect to different databases/schemas/instances; refusing to start

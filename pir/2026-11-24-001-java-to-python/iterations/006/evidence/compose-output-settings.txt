@@ -1,0 +1,4 @@
+default: ACCEPTED api=postgresql://tradepulse:tradepulse@postgres:5432/tradepulse worker=postgresql://tradepulse:tradepulse@postgres:5432/tradepulse
+legacy-only: REJECTED TRADEPULSE_PUBLIC_API_DSN and SPRING_DATASOURCE_URL point to different databases; refusing to start with split API/worker/Flyway targets
+jdbc-only: REJECTED public API database and TRADEPULSE_WORKER_DSN point to different databases; refusing to start with split API/worker/Flyway targets
+consistent-different-roles: ACCEPTED api=postgresql://u1:p1@db.example:5544/demo worker=postgresql://u2:p2@db.example:5544/demo

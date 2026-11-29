@@ -1,0 +1,82 @@
+.....................................EVIDENCE_DIR=/tmp/pytest-of-root/pytest-64/test_acquisition_failure_clean0/ev/run-20261126T204737Z-32bdbb
+FAILED OSError: simulated workspace acquisition failure
+cleanup done evidence=/tmp/pytest-of-root/pytest-64/test_acquisition_failure_clean0/ev/run-20261126T204737Z-32bdbb checked_ports=1 listening_after_cleanup=0
+.EVIDENCE_DIR=/tmp/pytest-of-root/pytest-64/test_start_failure_with_unknow0/ev/run-20261126T204737Z-c581c6
+FAILED RuntimeError: pg_ctl start failed rc=1 status rc=4: pg_ctl: could not start server
+CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pytest-of-root/pytest-64/test_start_failure_with_unknow0/pir11_work_8t_t1y1x listening_after=[] unconfirmed_processes=[] cluster_error=cluster start outcome unknown (start rc=1, pg_ctl status rc=4); data dir preserved for recovery: /tmp/pytest-of-root/pytest-64/test_start_failure_with_unknow0/pir11_work_8t_t1y1x/pgdata cleanup_errors=[]
+.EVIDENCE_DIR=/tmp/pytest-of-root/pytest-64/test_start_failure_confirmed_s0/ev/run-20261126T204737Z-6b3d13
+FAILED RuntimeError: pg_ctl start failed rc=1 status rc=3: pg_ctl: could not start server
+cleanup done evidence=/tmp/pytest-of-root/pytest-64/test_start_failure_confirmed_s0/ev/run-20261126T204737Z-6b3d13 checked_ports=1 listening_after_cleanup=0
+.CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pytest-of-root/pytest-64/test_stop_succeeds_but_unknown0/work listening_after=[] unconfirmed_processes=[] cluster_error=temporary cluster stop not confirmed; data dir preserved for recovery: /tmp/pytest-of-root/pytest-64/test_stop_succeeds_but_unknown0/work/pgdata (stop -m fast: rc=0 ; status rc=4; stop -m immediate: rc=0 ; status rc=4) cleanup_errors=[]
+.CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pytest-of-root/pytest-64/test_unconfirmed_stop_preserve0/work listening_after=[] unconfirmed_processes=[] cluster_error=temporary cluster stop not confirmed; data dir preserved for recovery: /tmp/pytest-of-root/pytest-64/test_unconfirmed_stop_preserve0/work/pgdata (stop -m fast: rc=1 pg_ctl: does not shut down; status rc=1; stop -m immediate: rc=1 pg_ctl: does not shut down; status rc=1) cleanup_errors=[]
+.cleanup done evidence=/tmp/pytest-of-root/pytest-64/test_confirmed_stop_removes_on0/ev/run-20261126T204737Z-fb1da2 checked_ports=0 listening_after_cleanup=0
+.EVIDENCE_DIR=/tmp/pytest-of-root/pytest-64/test_interrupted_start_state_u0/ev/run-20261126T204737Z-f5624e
+FAILED RuntimeError: pg_ctl start failed rc=-2 status rc=4: pg_ctl: could not start server
+CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pytest-of-root/pytest-64/test_interrupted_start_state_u0/pir11_work_wmpdqohw listening_after=[] unconfirmed_processes=[] cluster_error=cluster start outcome unknown (start rc=-2, pg_ctl status rc=4); data dir preserved for recovery: /tmp/pytest-of-root/pytest-64/test_interrupted_start_state_u0/pir11_work_wmpdqohw/pgdata cleanup_errors=[]
+.EVIDENCE_DIR=/tmp/pytest-of-root/pytest-64/test_interrupted_start_later_c0/ev/run-20261126T204737Z-9a629d
+FAILED RuntimeError: pg_ctl start failed rc=-2 status rc=4: pg_ctl: could not start server
+cleanup done evidence=/tmp/pytest-of-root/pytest-64/test_interrupted_start_later_c0/ev/run-20261126T204737Z-9a629d checked_ports=1 listening_after_cleanup=0
+.EVIDENCE_DIR=/tmp/pytest-of-root/pytest-64/test_migrate_first_stop_unconf0/ev/run-20261126T204737Z-324b81
+cluster port=43271 data=/tmp/pytest-of-root/pytest-64/test_migrate_first_stop_unconf0/pir11_work_l3oe1dif/pgdata
+FAILED RuntimeError: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+cleanup done evidence=/tmp/pytest-of-root/pytest-64/test_migrate_first_stop_unconf0/ev/run-20261126T204737Z-324b81 checked_ports=2 listening_after_cleanup=0
+.EVIDENCE_DIR=/tmp/pytest-of-root/pytest-64/test_migrate_never_exits_prese0/ev/run-20261126T204737Z-f9872e
+cluster port=38331 data=/tmp/pytest-of-root/pytest-64/test_migrate_never_exits_prese0/pir11_work_qurtyjjg/pgdata
+FAILED RuntimeError: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pytest-of-root/pytest-64/test_migrate_never_exits_prese0/pir11_work_qurtyjjg listening_after=[] unconfirmed_processes=['migrate-java'] cluster_error=None cleanup_errors=[]
+.EVIDENCE_DIR=/tmp/pytest-of-root/pytest-64/test_listener_start_failure_re0/ev/run-20261126T204737Z-d147b2
+cluster port=54329 data=/tmp/pytest-of-root/pytest-64/test_listener_start_failure_re0/pir11_work_3895fb86/pgdata
+base DB migrated with Java/Flyway and cloned
+services healthy: java/python-utc/python-asia/e2e
+FAILED RuntimeError: simulated listener start failure
+notifications java: 0
+cleanup done evidence=/tmp/pytest-of-root/pytest-64/test_listener_start_failure_re0/ev/run-20261126T204737Z-d147b2 checked_ports=6 listening_after_cleanup=0
+.EVIDENCE_DIR=/tmp/pytest-of-root/pytest-64/test_started_listener_cleanup_0/ev/run-20261126T204737Z-b0552f
+cluster port=52191 data=/tmp/pytest-of-root/pytest-64/test_started_listener_cleanup_0/pir11_work_e7lsxvop/pgdata
+base DB migrated with Java/Flyway and cloned
+services healthy: java/python-utc/python-asia/e2e
+listeners ready
+FAILED OperationalError: connection failed: connection to server at "127.0.0.1", port 52191 failed: Connection refused
+	Is the server running on that host and accepting TCP/IP connections?
+notifications java: 0
+notifications python-utc: 0
+notifications python-asia: 0
+notifications e2e: 0
+CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pytest-of-root/pytest-64/test_started_listener_cleanup_0/pir11_work_e7lsxvop listening_after=[] unconfirmed_processes=[] cluster_error=None cleanup_errors=['listener python-utc: RuntimeError: simulated listener cleanup failure']
+.EVIDENCE_DIR=/tmp/pytest-of-root/pytest-64/test_migrate_real_service_stop0/ev/run-20261126T204737Z-b6caac
+cluster port=49091 data=/tmp/pytest-of-root/pytest-64/test_migrate_real_service_stop0/pir11_work_m4gvjphb/pgdata
+FAILED RuntimeError: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+cleanup done evidence=/tmp/pytest-of-root/pytest-64/test_migrate_real_service_stop0/ev/run-20261126T204737Z-b6caac checked_ports=2 listening_after_cleanup=0
+.EVIDENCE_DIR=/tmp/pytest-of-root/pytest-64/test_migrate_real_service_neve0/ev/run-20261126T204737Z-ece5a6
+cluster port=48513 data=/tmp/pytest-of-root/pytest-64/test_migrate_real_service_neve0/pir11_work__84uvwlc/pgdata
+FAILED RuntimeError: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pytest-of-root/pytest-64/test_migrate_real_service_neve0/pir11_work__84uvwlc listening_after=[] unconfirmed_processes=['migrate-java'] cluster_error=None cleanup_errors=[]
+.EVIDENCE_DIR=/tmp/pytest-of-root/pytest-64/test_migrate_exit_at_final_wai0/ev/run-20261126T204737Z-12df7d
+cluster port=40501 data=/tmp/pytest-of-root/pytest-64/test_migrate_exit_at_final_wai0/pir11_work_k856s7t_/pgdata
+FAILED RuntimeError: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+cleanup done evidence=/tmp/pytest-of-root/pytest-64/test_migrate_exit_at_final_wai0/ev/run-20261126T204737Z-12df7d checked_ports=2 listening_after_cleanup=0
+.EVIDENCE_DIR=/tmp/pytest-of-root/pytest-64/test_migrate_alive_at_final_wa0/ev/run-20261126T204737Z-d23e23
+cluster port=54287 data=/tmp/pytest-of-root/pytest-64/test_migrate_alive_at_final_wa0/pir11_work_6a9lh9fl/pgdata
+FAILED RuntimeError: migration service migrate-java exit not confirmed; clone aborted, service kept registered for the cleanup stop retry
+CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pytest-of-root/pytest-64/test_migrate_alive_at_final_wa0/pir11_work_6a9lh9fl listening_after=[] unconfirmed_processes=['migrate-java'] cluster_error=None cleanup_errors=[]
+.notifications delayed: 0
+notifications quick: 0
+CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pytest-of-root/pytest-64/test_registered_listener_alive0/work listening_after=[] unconfirmed_processes=[] cluster_error=None cleanup_errors=['listener delayed: RuntimeError: listener thread did not exit within the 5s stop timeout']
+CLEANUP FAILED: cleanup incomplete (unconfirmed_processes=[] cluster_error=None cleanup_errors=['listener delayed: RuntimeError: listener thread did not exit within the 5s stop timeout']); resources preserved: /tmp/pytest-of-root/pytest-64/test_registered_listener_alive0/work
+.notifications quick: 0
+cleanup done evidence=/tmp/pytest-of-root/pytest-64/test_registered_listener_timel0/ev/run-20261126T204742Z-e6e823 checked_ports=0 listening_after_cleanup=0
+.CLEANUP_INCOMPLETE resources preserved for recovery: work_dir=/tmp/pytest-of-root/pytest-64/test_unconfirmed_service_keeps0/work listening_after=[] unconfirmed_processes=['stuck-api'] cluster_error=None cleanup_errors=[]
+..EVIDENCE_DIR=/tmp/pytest-of-root/pytest-64/test_partial_acquisition_failu0/ev/run-20261126T204742Z-64d9f4
+FAILED CalledProcessError: Command '['chown', 'postgres:postgres', '/tmp/pytest-of-root/pytest-64/test_partial_acquisition_failu0/pir11_work_0a90h0_g/pgdata', '/tmp/pytest-of-root/pytest-64/test_partial_acquisition_failu0/pir11_work_0a90h0_g/sock']' returned non-zero exit status 1.
+cleanup done evidence=/tmp/pytest-of-root/pytest-64/test_partial_acquisition_failu0/ev/run-20261126T204742Z-64d9f4 checked_ports=1 listening_after_cleanup=0
+..CLEANUP_FAILED registered paths still present after removal: work_dir=/tmp/pytest-of-root/pytest-64/test_removal_failure_reports_p0/work removal_errors=["/tmp/pytest-of-root/pytest-64/test_removal_failure_reports_p0/work: PermissionError: [Errno 1] Operation not permitted: '/tmp/pytest-of-root/pytest-64/test_removal_failure_reports_p0/work'"] remaining=['/tmp/pytest-of-root/pytest-64/test_removal_failure_reports_p0/work']
+.cleanup done evidence=/tmp/pytest-of-root/pytest-64/test_normal_removal_leaves_no_0/ev/run-20261126T204742Z-08859a checked_ports=0 listening_after_cleanup=0
+..contract coverage: 31/100 implemented, 69 remaining (api_v1=67, internal_v1=2)
+.
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /root/workspace/projects/trade-pulse/runtime/python/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+63 passed, 1 warning in 6.54s

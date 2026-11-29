@@ -1,0 +1,229 @@
+{
+ "captured_at": "2026-11-27T14:11:33Z",
+ "task_id": "2026-11-24-001-java-to-python",
+ "iteration": 21,
+ "purpose": "第 21 轮实施开始前的\"编辑前基线\"证据：记录工作区状态、源码清单、未提交改动 diff 与副本、历史证据对照清单",
+ "repo_root": "/root/workspace/projects/trade-pulse",
+ "branch": "codex/java-to-python-migration",
+ "head": "5b55a52d94e4196ab6a0e2b4eeef5d395458dbba",
+ "base_revision": "8e84954aba4c6ad494aefc87c6c8448e21fc0dfb",
+ "staged_files": 0,
+ "unstaged_tracked_files": 24,
+ "untracked_files": 900,
+ "untracked_under_pir": 867,
+ "untracked_outside_pir": 33,
+ "tracked_modified_outside_pir": [
+  " M README.md",
+  " M deploy/tradepulse-bootstrap.service",
+  " M deploy/tradepulse-public-api.service",
+  " M docker-compose.yml",
+  " M docs/operations/python-public-api.md",
+  " M runtime/python/tests/compat/backlog.json",
+  " M runtime/python/tests/compat/test_contract_coverage.py",
+  " M runtime/python/tests/conftest.py",
+  " M runtime/python/tests/test_public_api_auth.py",
+  " M runtime/python/tests/test_public_api_config.py",
+  " M runtime/python/tests/test_public_api_health.py",
+  " M runtime/python/tests/test_public_api_marketdata.py",
+  " M runtime/python/tests/test_public_api_pg.py",
+  " M runtime/python/tests/test_public_api_transactions.py",
+  " M runtime/python/tradepulse_runtime/public_api/auth_service.py",
+  " M runtime/python/tradepulse_runtime/public_api/config.py",
+  " M runtime/python/tradepulse_runtime/public_api/errors.py",
+  " M runtime/python/tradepulse_runtime/public_api/main.py",
+  " M runtime/python/tradepulse_runtime/public_api/marketdata_service.py",
+  " M runtime/python/tradepulse_runtime/public_api/router_marketdata.py",
+  " M runtime/python/tradepulse_runtime/public_api/security.py",
+  " M runtime/python/tradepulse_runtime/public_api/store.py",
+  " M tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql"
+ ],
+ "untracked_outside_pir_list": [
+  "?? .zcode/plans/plan-sess_1801e0c0-22ef-4812-945c-4334b7fc980b.md",
+  "?? runtime/python/tests/pg_isolation.py",
+  "?? runtime/python/tests/test_pg_isolation.py",
+  "?? runtime/python/tests/test_pir11_suite_cleanup.py",
+  "?? runtime/python/tests/test_pir19_java_baseline_functions.py",
+  "?? runtime/python/tests/test_pir20_default_error_shape.py",
+  "?? runtime/python/tests/test_pir20_java_baseline_functions.py",
+  "?? runtime/python/tests/test_public_api_backtests.py",
+  "?? runtime/python/tests/test_public_api_categories_watchlists.py",
+  "?? runtime/python/tests/test_public_api_checkpoints.py",
+  "?? runtime/python/tests/test_public_api_custom_indicators.py",
+  "?? runtime/python/tests/test_public_api_deploy.py",
+  "?? runtime/python/tests/test_public_api_ingest.py",
+  "?? runtime/python/tests/test_public_api_strategies.py",
+  "?? runtime/python/tests/test_spring_binding.py",
+  "?? runtime/python/tradepulse_runtime/public_api/backtest_service.py",
+  "?? runtime/python/tradepulse_runtime/public_api/crypto_ingest_service.py",
+  "?? runtime/python/tradepulse_runtime/public_api/custom_indicator_service.py",
+  "?? runtime/python/tradepulse_runtime/public_api/db_guard.py",
+  "?? runtime/python/tradepulse_runtime/public_api/router_backtest.py",
+  "?? runtime/python/tradepulse_runtime/public_api/router_custom_indicator.py",
+  "?? runtime/python/tradepulse_runtime/public_api/router_ingest.py",
+  "?? runtime/python/tradepulse_runtime/public_api/router_strategy.py",
+  "?? runtime/python/tradepulse_runtime/public_api/router_watchlist.py",
+  "?? runtime/python/tradepulse_runtime/public_api/spring_binding.py",
+  "?? runtime/python/tradepulse_runtime/public_api/strategy_service.py",
+  "?? runtime/python/tradepulse_runtime/public_api/watchlist_service.py",
+  "?? runtime/python/tradepulse_runtime/quant/__init__.py",
+  "?? runtime/python/tradepulse_runtime/quant/contract.py",
+  "?? runtime/python/tradepulse_runtime/quant/ir.py",
+  "?? runtime/python/tradepulse_runtime/quant/mathutil.py",
+  "?? runtime/python/tradepulse_runtime/quant/smc.py",
+  "?? runtime/python/tradepulse_runtime/quant/supertrend.py"
+ ],
+ "counts_note": {
+  "unstaged_tracked_files": "git status --short --untracked-files=all 中以 \" M\" 开头的条数（含 pir/ 下 1 条 state.yaml）",
+  "tracked_modified_outside_pir_count": 23,
+  "note": "任务书验证注释写\"应为 57（24 个 M + 33 个 ??）\"；实测 pir/ 外条目为 56（23 个 M + 33 个 ??）：全部 24 个 M 中有 1 个是 pir/…/state.yaml，被验证命令的 grep -v pir/ 排除。两目录内被跟踪改动文件恰为 17 个，与任务书一致"
+ },
+ "source_manifest": {
+  "file": "sha256-source-before.txt",
+  "command": "find runtime/python/tradepulse_runtime/public_api runtime/python/tests -type f -not -path \"*/__pycache__/*\" -not -path \"*/.pytest_cache/*\" | sort | xargs sha256sum",
+  "entries": 77
+ },
+ "history_manifest": {
+  "file": "sha256-history-before.txt",
+  "command": "find pir/2026-11-24-001-java-to-python/iterations/{016,017,018,019,020} -type f -not -path \"*/__pycache__/*\" | sort | xargs sha256sum",
+  "entries": 668
+ },
+ "git_diff_before": {
+  "dir": "git-diff-before/",
+  "files": 17,
+  "naming": "路径中的 / 替换为 __，后缀 .diff；内容为 git diff HEAD -- <path> 完整输出"
+ },
+ "before_copies": {
+  "dir": "before/",
+  "files": 43,
+  "tracked_modified": 17,
+  "untracked": 26,
+  "verified_against_manifest": true,
+  "untracked_excluded": "runtime/python/tradepulse_runtime/quant/（6 个文件，不在两目录范围内）",
+  "clean_tracked_files_note": "干净的已跟踪文件无需副本，git HEAD 即基线"
+ },
+ "frozen_copy": {
+  "path": "/tmp/pir21-frozen-asof20/",
+  "contents": [
+   "pir/2026-11-24-001-java-to-python/",
+   "tradepulse-bootstrap/src/",
+   "runtime/python/tradepulse_runtime/",
+   "runtime/python/tests/"
+  ],
+  "pycache_excluded": true,
+  "size": "46M",
+  "source_manifest_identical": true,
+  "source_manifest_lines": 77,
+  "history_manifest_identical": true,
+  "history_manifest_lines": 668,
+  "note": "副本在 b-baseline 证据文件部分写完后、workspace-start.json 与 README.md 写入前拍摄；两份逐行比较均完全一致"
+ },
+ "takeover_checks": {
+  "active_prompt_sha256": {
+   "path": "pir/2026-11-24-001-java-to-python/iterations/021/repair-prompt.md",
+   "sha256": "9a49ac750a7cb7b8b6e319cd7c332e081bb8a360bb0880d7dd4b80cbdaf4badc",
+   "expected": "9a49ac750a7cb7b8b6e319cd7c332e081bb8a360bb0880d7dd4b80cbdaf4badc",
+   "match": true,
+   "active_prompt_first_line": "Prompt status: READY",
+   "first_line_ok": true
+  },
+  "plan_sha256": {
+   "path": "pir/2026-11-24-001-java-to-python/iterations/021/plan-v2.3.md",
+   "sha256": "439bc7620c266112b172fe4c35323b3348c1a42c3994f0bd9603c3861bceac45",
+   "expected": "439bc7620c266112b172fe4c35323b3348c1a42c3994f0bd9603c3861bceac45",
+   "match": true
+  },
+  "review_input_matches": {
+   "workspace_json": "pir/2026-11-24-001-java-to-python/iterations/020/evidence/review/workspace.json",
+   "files_checked": 6,
+   "all_match": true,
+   "entries": [
+    {
+     "path": "pir/2026-11-24-001-java-to-python/plan.md",
+     "recorded": "08db9363a1425ef3d5309849d7defadbacd974e4bc8799eb22e08d544ce4a608",
+     "mode": "full_file",
+     "current_sha256": "08db9363a1425ef3d5309849d7defadbacd974e4bc8799eb22e08d544ce4a608",
+     "match": true
+    },
+    {
+     "path": "pir/2026-11-24-001-java-to-python/implementation-prompt.md",
+     "recorded": "857c81b7630c2df36e9258e86cb29a18fc115bf3a3608bf1e9990bfe1b8a5d5b",
+     "mode": "full_file",
+     "current_sha256": "857c81b7630c2df36e9258e86cb29a18fc115bf3a3608bf1e9990bfe1b8a5d5b",
+     "match": true
+    },
+    {
+     "path": "pir/2026-11-24-001-java-to-python/iterations/019/review-report.md",
+     "recorded": "170aea607da3d7538b58919d81521db4f14cdec7084401d96c2801191db49b63",
+     "mode": "full_file",
+     "current_sha256": "170aea607da3d7538b58919d81521db4f14cdec7084401d96c2801191db49b63",
+     "match": true
+    },
+    {
+     "path": "pir/2026-11-24-001-java-to-python/iterations/020/repair-prompt-v2.md",
+     "recorded": "6794b43f05fc894b30fc23c766b33dd0ce12172c86e3b8756d16d949dde63592",
+     "mode": "full_file",
+     "current_sha256": "6794b43f05fc894b30fc23c766b33dd0ce12172c86e3b8756d16d949dde63592",
+     "match": true
+    },
+    {
+     "path": "pir/2026-11-24-001-java-to-python/iterations/020/implementation-report.md",
+     "recorded": "a50d14babc184ea417f52e3153b3ddd136e5196ddd92038452aeeb9fedff5412",
+     "mode": "full_file",
+     "current_sha256": "a50d14babc184ea417f52e3153b3ddd136e5196ddd92038452aeeb9fedff5412",
+     "match": true
+    },
+    {
+     "path": "pir/2026-11-24-001-java-to-python/iterations/020/review-report.md",
+     "recorded": "6d8c74df9a7303f34479e61e5bba0b659d5cf719743190150c3e50172187651e",
+     "mode": "first_3802_bytes",
+     "prefix_len": 3802,
+     "current_prefix_sha256": "6d8c74df9a7303f34479e61e5bba0b659d5cf719743190150c3e50172187651e",
+     "match": true,
+     "full_file_sha256": "96389b87ae9cd2f17f12d5832ddf01cf6f9523fd50aed2d631cdcd1c0a74b3fc",
+     "full_file_bytes": 12528,
+     "note": "评审者 A 在清单生成后追加了正式评审；整文件摘要不同属预期"
+    }
+   ]
+  },
+  "source_sha256_matches": {
+   "files_checked": 3,
+   "all_match": true,
+   "entries": [
+    {
+     "path": "runtime/python/tradepulse_runtime/public_api/errors.py",
+     "recorded": "b898045b0d583a808ff48210cb4e444a6aec3c8126c19fa71519f24ceee276aa",
+     "current_sha256": "b898045b0d583a808ff48210cb4e444a6aec3c8126c19fa71519f24ceee276aa",
+     "match": true
+    },
+    {
+     "path": "runtime/python/tests/test_pir20_default_error_shape.py",
+     "recorded": "f68d569368596a7b0ef987decda256dc497b6fe834b6c1ca212eb92b55fdc38b",
+     "current_sha256": "f68d569368596a7b0ef987decda256dc497b6fe834b6c1ca212eb92b55fdc38b",
+     "match": true
+    },
+    {
+     "path": "runtime/python/tests/test_pir20_java_baseline_functions.py",
+     "recorded": "c7dcc0a6290157527e800faee4c9e6a5687f631646cad47f4cfe23fd421afff0",
+     "current_sha256": "c7dcc0a6290157527e800faee4c9e6a5687f631646cad47f4cfe23fd421afff0",
+     "match": true
+    }
+   ]
+  },
+  "modified_files_manifest": {
+   "manifest": "pir/2026-11-24-001-java-to-python/iterations/020/evidence/b-acceptance/modified-files.sha256",
+   "command": "sha256sum -c pir/2026-11-24-001-java-to-python/iterations/020/evidence/b-acceptance/modified-files.sha256  (cwd=repo root)",
+   "manifest_lines_total": 328,
+   "manifest_comment_lines": 4,
+   "manifest_checksum_entries": 324,
+   "manifest_self_declared": "第 20 轮目录 321 + 源码 3 = 324 条",
+   "ok_count": 323,
+   "failed_entries": [
+    "pir/2026-11-24-001-java-to-python/iterations/020/review-report.md: FAILED"
+   ],
+   "unique_mismatch": "pir/2026-11-24-001-java-to-python/iterations/020/review-report.md",
+   "mismatch_prefix_3802_matches_manifest_digest": true,
+   "mismatch_explanation": "评审者 A 在 B 生成该清单后向 review-report.md 追加了\"## 第 20 轮正式评审\"及后续正文；其前 3802 字节的 SHA-256 与清单内摘要一致，故该不匹配属预期追加，而非历史证据被改动",
+   "note_vs_task_expectation": "任务书预期\"327 条 OK\"；实测 323 OK + 1 FAILED = 324 条校验条目（另有 4 行 # 注释被 sha256sum 跳过）。324 与清单自述(321+3)一致，差异源于任务书把注释行计入条数"
+  }
+ }
+}

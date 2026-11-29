@@ -1,0 +1,38 @@
+{
+  "schema": "pir20-marketdata-read-compare/1",
+  "run_id": "run-20261127T102758Z-ca61cc",
+  "backend_diff_count": 0,
+  "backend_diffs": [],
+  "reference": {
+    "mode": "establish",
+    "path": "/root/workspace/projects/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/020/evidence/marketdata-read/reference.json",
+    "present": true,
+    "matches": false,
+    "differences": [
+      "step count differs vs reference: 51 vs 53",
+      "step de05 on clone-java differs vs reference",
+      "step ca01 on clone-java differs vs reference",
+      "step ca02 on clone-java differs vs reference",
+      "step ca03 on clone-java differs vs reference",
+      "step ca04 on clone-java differs vs reference",
+      "step ca05 on clone-java differs vs reference",
+      "step ca06 on clone-java differs vs reference",
+      "step ca07 on clone-java differs vs reference",
+      "step ca08 on clone-java differs vs reference",
+      "step ca09 on clone-java differs vs reference",
+      "step li01 on clone-python differs vs reference",
+      "step li02 on clone-python differs vs reference",
+      "step li03 on clone-python differs vs reference",
+      "step li04 on clone-python differs vs reference",
+      "step li05 on clone-python differs vs reference",
+      "step li06 on clone-python differs vs reference",
+      "step li07 on clone-python differs vs reference",
+      "step li08 on clone-python differs vs reference",
+      "step li09 on clone-python differs vs reference"
+    ],
+    "artifact_identity_matches_reference": true,
+    "jar_bytes_match_reference": true,
+    "results_sha256": "9708ab0de008d6eab97459ce892db0526312829901957ba40a0471fd5776b6c3"
+  },
+  "note": "runs are compared against reference.json and across the two backends; recorded array order is contractual and compared as recorded"
+}

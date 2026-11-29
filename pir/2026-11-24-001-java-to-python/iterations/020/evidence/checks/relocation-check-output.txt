@@ -1,0 +1,67 @@
+copy root: /tmp/pir20-relocation-kgkc8gws/trade-pulse
+  copied .git
+  copied pom.xml
+  copied tradepulse-bootstrap
+  copied runtime/python
+  copied pir/2026-11-24-001-java-to-python
+== 1. module resolution from the copy ==
+  [OK ] baseline_common ROOT == copy root -- /tmp/pir20-relocation-kgkc8gws/trade-pulse
+  [OK ] build_java_artifact ROOT == copy root -- /tmp/pir20-relocation-kgkc8gws/trade-pulse
+  [OK ] harness resolves inside the copy -- /tmp/pir20-relocation-kgkc8gws/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/009/evidence/run_ingest_suite.py
+  [OK ] runs dir inside the copy -- /tmp/pir20-relocation-kgkc8gws/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/020/evidence/java-baseline/runs
+  [OK ] tradepulse_runtime imported from INSIDE the copy -- /tmp/pir20-relocation-kgkc8gws/trade-pulse/runtime/python/tradepulse_runtime/__init__.py
+  [OK ] signing module imported from INSIDE the copy -- /tmp/pir20-relocation-kgkc8gws/trade-pulse/runtime/python/tradepulse_runtime/marketdata_collector/signing.py
+== 2. artifact build/verification from the copy ==
+  $ (cd /tmp/pir20-relocation-kgkc8gws/trade-pulse && /tmp/pir20-relocation-kgkc8gws/trade-pulse/runtime/python/.venv/bin/python -B ...)
+  [OK ] build exit 0 (legacy target present) -- e
+  },
+  "jar_path": "/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar",
+  "cache_reused": true,
+  "baseline_checks": {
+    "baseline_vs_head_clean": true,
+    "baseline_vs_worktree_clean": true
+  },
+  "limitations": [],
+  "built_at": "2026-11-27T09:44:57.368672+00:00"
+}
+
+  [OK ] artifact workspace_root == copy root -- /tmp/pir20-relocation-kgkc8gws/trade-pulse
+  [OK ] recorded jar exists at its real absolute path -- /tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar
+  [OK ] recorded jar sha256 matches the file -- be57b060336843e8... vs be57b060336843e8...
+  jar actually used: /tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017
+== 3. index drift/validation from the copy ==
+  index checker present; README first lines: '# 100 个 Java HTTP 方法映射的证据索引（第 20 轮逐映射归属版）\n\n本目录是第 20 轮必达结果 1 的修复交付物：在第 19 轮工具基础上修正**证据到映射的归属**（第 19 轮评审 P1 第一条）。第 19 轮送审版本已冻结（`iterations/019/evidence/index/`），本'
+  $ (cd /tmp/pir20-relocation-kgkc8gws/trade-pulse && /tmp/pir20-relocation-kgkc8gws/trade-pulse/runtime/python/.venv/bin/python -B ...)
+  checker exit: 0
+  [OK ] index validation exit 0 -- OK: 2 index file(s) validated (rescan=100 mappings)
+
+== 4. two-clone replay from the copy ==
+  $ (cd /tmp/pir20-relocation-kgkc8gws/trade-pulse && /tmp/pir20-relocation-kgkc8gws/trade-pulse/runtime/python/.venv/bin/python -B ...)
+  [OK ] replay exit 0 -- final notifications recorded: 2
+clone comparison: 0 differences
+notifications clone-a: 2
+notifications clone-b: 2
+cleanup done evidence=/tmp/pir20-relocation-kgkc8gws/trade-pulse/pir/2026-11-24-001-java-to-python/iterations/020/evidence/java-baseline/runs/run-20261127T094500Z-7566f8 checked_ports=4 listening_after_cleanup=0
+sanitization replaced secrets under aliases: {}
+exit_code=0 elapsed=59.9s
+
+  [OK ] replay workspace_root == copy root -- /tmp/pir20-relocation-kgkc8gws/trade-pulse
+  [OK ] copy replay matches the delivered reference -- []
+  [OK ] mappings 11/11 PASS
+  jar actually used by the copy replay: /tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017
+  [OK ] copy replay jar path is real and digest matches
+  [OK ] copy replay cleanup confirmed
+  [OK ] copy replay java_processes_left == [] -- []
+  [OK ] delivered latest.json untouched by the copy
+  [OK ] delivered runs/ untouched by the copy
+== 5. variant without tradepulse-bootstrap/target/ ==
+  $ (cd /tmp/pir20-relocation-kgkc8gws/trade-pulse && /tmp/pir20-relocation-kgkc8gws/trade-pulse/runtime/python/.venv/bin/python -B ...)
+  [OK ] build exit 0 WITHOUT the legacy target (supported path) -- tstrap-0.1.0-SNAPSHOT.jar; the built jar cannot be compared with the historical target artifact on this machine (identity rests on source_revision, the git archive stream digest, the byte-identical migrations and the recorded classes_digest)."
+  ],
+  "built_at": "2026-11-27T09:46:01.330313+00:00"
+}
+
+  [OK ] limitation printed as a standalone line -- LIMITATION: no legacy sender artifact at tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar; the built jar cannot be compared with the historical target artifact on this machine (iden
+  [OK ] artifact records legacy_target_jar.status == absent -- {"status": "absent", "path": "tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar"}
+== relocation summary: failures=0 elapsed=66s ==
+  [OK ] copy removed

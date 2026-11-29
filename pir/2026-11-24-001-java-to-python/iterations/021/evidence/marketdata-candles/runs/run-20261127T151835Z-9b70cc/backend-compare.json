@@ -1,0 +1,142 @@
+{
+  "schema": "pir21-marketdata-candles-backend-compare/1",
+  "run_id": "run-20261127T151835Z-9b70cc",
+  "steps": [
+    {
+      "step": "ca01",
+      "diffs": []
+    },
+    {
+      "step": "ca02",
+      "diffs": []
+    },
+    {
+      "step": "ca03",
+      "diffs": []
+    },
+    {
+      "step": "ca04",
+      "diffs": []
+    },
+    {
+      "step": "ca05",
+      "diffs": []
+    },
+    {
+      "step": "ca06",
+      "diffs": []
+    },
+    {
+      "step": "ca07",
+      "diffs": []
+    },
+    {
+      "step": "ca08",
+      "diffs": []
+    },
+    {
+      "step": "ca09",
+      "diffs": []
+    },
+    {
+      "step": "cl01",
+      "diffs": []
+    },
+    {
+      "step": "cl02",
+      "diffs": []
+    },
+    {
+      "step": "cl03",
+      "diffs": []
+    },
+    {
+      "step": "de01",
+      "diffs": []
+    },
+    {
+      "step": "de02",
+      "diffs": []
+    },
+    {
+      "step": "de03",
+      "diffs": []
+    },
+    {
+      "step": "de04",
+      "diffs": []
+    },
+    {
+      "step": "de05",
+      "diffs": []
+    },
+    {
+      "step": "li01",
+      "diffs": []
+    },
+    {
+      "step": "li02",
+      "diffs": []
+    },
+    {
+      "step": "li03",
+      "diffs": []
+    },
+    {
+      "step": "li04",
+      "diffs": []
+    },
+    {
+      "step": "li05",
+      "diffs": []
+    },
+    {
+      "step": "li06",
+      "diffs": []
+    },
+    {
+      "step": "li07",
+      "diffs": []
+    },
+    {
+      "step": "li08",
+      "diffs": []
+    },
+    {
+      "step": "li09",
+      "diffs": []
+    },
+    {
+      "step": "li10",
+      "diffs": []
+    },
+    {
+      "step": "li11",
+      "diffs": []
+    },
+    {
+      "step": "li12",
+      "diffs": []
+    },
+    {
+      "step": "li13",
+      "diffs": []
+    },
+    {
+      "step": "li14",
+      "diffs": []
+    },
+    {
+      "step": "li15",
+      "diffs": []
+    },
+    {
+      "step": "li16",
+      "diffs": []
+    },
+    {
+      "step": "li17",
+      "diffs": []
+    }
+  ]
+}

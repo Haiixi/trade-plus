@@ -1,0 +1,108 @@
+== negatives (each must be rejected with exit 1) ==
+    exit=1  FAIL: 7 error(s)
+    PASS  neg1 只留失败记录（run-142047Z-dd9383）充当实测依据 -> 拒绝
+    exit=1  FAIL: 1 error(s)
+    PASS  neg2 为 /me 虚加双端验证并同步改汇总 -> 拒绝
+    exit=1  FAIL: 5 error(s)
+    PASS  neg3 回测详情引用只请求 /result 兄弟路由的测试 -> 拒绝
+    exit=1  FAIL: 1 error(s)
+    PASS  neg4 响应顶层字段与 record 组件不符（UserResponse fields=[email]）-> 拒绝
+    exit=1  FAIL: 6 error(s)
+    PASS  neg5 手工把无 replay 证据的行升级为 measured -> 拒绝
+    exit=1  FAIL: 5 error(s)
+    PASS  neg6 结果文件缺失（record_status UNKNOWN）仍声称 measured -> 拒绝
+    exit=1  FAIL: 1 error(s)
+    PASS  neg7 嵌套字段名写错（BinanceFuturesCheckpoint(apiSymbol,…））-> 拒绝
+    exit=1  FAIL: 4 error(s)
+    PASS  neg8 只往 covers 加映射（无场景声明）并把行升级为 measured+dual -> 拒绝
+    exit=1  FAIL: 1 error(s)
+    PASS  neg9 声明的场景在记录文件里定位不到（标记拼错）-> 拒绝
+    exit=1  FAIL: 2 error(s)
+    PASS  neg10 悄悄删掉某映射的场景声明而存储的支持状态未变 -> 拒绝
+    exit=1  FAIL: 2 error(s)
+    PASS  neg11 自洽伪造：candles 场景冒充给 /auth/me 且存储状态一并写对 -> 拒绝（脚本从未请求）
+    exit=1  FAIL: 2 error(s)
+    PASS  neg12 自洽伪造：candles 场景冒充给旧 Binance GET 且存储状态一并写对 -> 拒绝（脚本从未请求）
+    exit=1  FAIL: 1 error(s)
+    PASS  neg13 兄弟路由伪造：只请求 /crypto/candles 的脚本声明 /crypto/checkpoints -> 拒绝
+    exit=1  FAIL: 1 error(s)
+    PASS  neg14 动词伪造：只 POST 的脚本声明 GET /crypto/candles -> 拒绝
+    exit=1  FAIL: 1 error(s)
+    PASS  neg15 脚本换成不含该路径的其他现存文件 -> 拒绝
+    exit=1  FAIL: 2 error(s)
+    PASS  neg16 dual 条目伪造 candles 双端（本次仅 clone-java 回放）-> 拒绝
+    exit=1  FAIL: 1 error(s)
+    PASS  neg17 行情指针条目状态被伪造成 FAIL 而行仍计 measured -> 拒绝（重算为 PASS≠存储 FAIL）
+    exit=1  FAIL: 1 error(s)
+    PASS  neg18 存储门槛被伪造成 instruments FAIL 而行仍计 dual -> 拒绝（重算门槛为 True≠存储）
+    exit=1  FAIL: 1 error(s)
+    PASS  neg19 存储门槛细节伪报缺失种类 ['java'] -> 拒绝（重算 []≠存储 ['java']）
+    exit=1  FAIL: 1 error(s)
+    PASS  neg20 ev-008 用 candles 场景冒充 /crypto/checkpoints 且存储单元写一致 -> 拒绝（发出作用域只请求 candles，归属交集不含 checkpoints）
+    exit=1  FAIL: 1 error(s)
+    PASS  neg21 ev-009 的 day-aggregate-write 场景错配给 /crypto/checkpoints -> 拒绝（归属交集只含 candles）
+    exit=1  FAIL: 3 error(s)
+    PASS  neg22 评审反例：input-matrix 场景冒充给 candles 且存储单元一并伪造 -> 拒绝（派生喂给收窄：矩阵摘要只能为 run_matrix 实际请求的 /checkpoints 背书）
+    exit=1  FAIL: 3 error(s)
+    PASS  neg23 评审反例 V1：同一组标记只调换顺序（rc=0 在前）且存储单元伪造一致 -> 拒绝（归属对标记顺序不变，派生喂给对全部候选生效，无任何位置条件）
+    exit=1  FAIL: 3 error(s)
+    PASS  neg24 评审反例 V4：重复标记（rc=0 与矩阵摘要各出现两次）且存储单元伪造一致 -> 拒绝（归属对重复标记不变）
+    wide-anchor[builder -> POST /internal/v1/marketdata/crypto/checkpoints]: supported=False reason=attribution check: scenario 'wide-probe' anchors /tmp/pir21-wide-anchor-mm9639ze/wide_probe.py:7 def run[probe ok: statu
+    PASS  neg25 宽锚点（交集含两个映射）builder 对 POST /internal/v1/marketdata/crypto/checkpoints 声明双向不可归属 -> 拒绝
+    wide-anchor[builder -> POST /internal/v1/marketdata/crypto/candles]: supported=False reason=attribution check: scenario 'wide-probe' anchors /tmp/pir21-wide-anchor-mm9639ze/wide_probe.py:7 def run[probe ok: statu
+    PASS  neg25 宽锚点（交集含两个映射）builder 对 POST /internal/v1/marketdata/crypto/candles 声明双向不可归属 -> 拒绝
+    wide-anchor[checker -> POST /internal/v1/marketdata/crypto/checkpoints]: supported=False reason=attribution check: scenario 'wide-probe' anchors /tmp/pir21-wide-anchor-mm9639ze/wide_probe.py:7 def run[probe ok: statu
+    PASS  neg25 宽锚点（交集含两个映射）checker 对 POST /internal/v1/marketdata/crypto/checkpoints 声明双向不可归属 -> 拒绝
+    wide-anchor[checker -> POST /internal/v1/marketdata/crypto/candles]: supported=False reason=attribution check: scenario 'wide-probe' anchors /tmp/pir21-wide-anchor-mm9639ze/wide_probe.py:7 def run[probe ok: statu
+    PASS  neg25 宽锚点（交集含两个映射）checker 对 POST /internal/v1/marketdata/crypto/candles 声明双向不可归属 -> 拒绝
+    exit=1  FAIL: 1 error(s)
+    PASS  neg26 仅 Java 侧标记的场景组声明 dual -> 拒绝（重算 supported=True 保留单端支撑但 dual=False，覆盖检查只见到 java 侧标记；存储 dual=True≠重算 False）
+    exit=1  FAIL: 1 error(s)
+    PASS  neg27 仅 Python 侧标记的场景组声明 dual -> 拒绝（重算 supported=True 保留单端支撑但 dual=False，覆盖检查只见到 python 侧标记；存储 dual=True≠重算 False）
+== positives (each must pass with exit 0) ==
+    exit=0  checker evidence-index.start.json: OK: 1 index file(s) validated (rescan=100 mappings)
+    PASS  pos1 正常文件校验通过：evidence-index.start.json
+    exit=0  checker evidence-index.json: OK: 1 index file(s) validated (rescan=100 mappings)
+    PASS  pos1 正常文件校验通过：evidence-index.json
+    exit=0  builder --check: NO-DRIFT: evidence-index.json matches in-memory rebuild
+    PASS  pos2 重建无漂移（builder --check 退出 0）
+    PASS  pos3a 起止均为 100 行
+    PASS  pos3b 起点（as-of 20）measured 14 = 末态（as-of 21）14（021 仅新增 candles GET 的双端口径，java 单端原有）
+    PASS  pos3b2 partial 起止均为 77
+    PASS  pos3b3 pending 起止均为 9
+    PASS  pos3c 起点 dual 4（2 crypto 场景 + 2 instruments 指针）→ 末态 5（+ candles GET 经 ev-021-marketdata-candles-dual）
+    PASS  pos3d 注册数起止均为 32（backlog 68 + 实际 OpenAPI 独立比对）
+    PASS  pos3d2 待办数起止均为 68
+    PASS  pos3e start 状态计数合计=100
+    PASS  pos3f start 分组合计=100
+    PASS  pos3g start summary.measured 与逐行一致
+    PASS  pos3e end 状态计数合计=100
+    PASS  pos3f end 分组合计=100
+    PASS  pos3g end summary.measured 与逐行一致
+== pointer stability (deterministic output under baseline re-runs) ==
+    hits in evidence-index.json: none
+    PASS  pos4a evidence-index.json 序列化输出中不含 runs/run- 具体运行目录
+    hits in evidence-index.start.json: none
+    PASS  pos4a evidence-index.start.json 序列化输出中不含 runs/run- 具体运行目录
+    exit=0  mode=start-as-of-19 total=100 measured=11 partial=79 pending=10 registered=32/100 dual_verified=2
+    PASS  pos4b-0 四个指针（019 引擎、020 引擎/行情、021 candles）同时推进后起点快照重建成功
+    exit=0  NO-DRIFT: evidence-index.json matches in-memory rebuild
+    PASS  pos4b 指针推进到等价成功运行后 --check 仍 NO-DRIFT
+    PASS  pos4c 副本重建后的索引同样不含被替换前运行的具体目录名
+== pointer generalization (constructed results, builder vs checker) ==
+    PASS  pos5a 无 backends 时 clones 全部按 java 实例判定（ev-019 行为不变）
+    PASS  pos5b 构建器与校验器（两套独立实现）对同一构造结果判定一致
+    PASS  pos5c java+python 双实例都有步骤与 PASS 断言的映射通过
+    PASS  pos5d 只有 java 实例回放的映射不满足 require ['java','python']
+    PASS  pos5c2 校验器独立实现对同一构造结果判定一致
+    PASS  pos5e python 实例断言 FAIL 时映射不通过且 problems 指明实例
+== fix-1 gate negatives (constructed results, builder vs checker) ==
+    PASS  pos6a 缺 python 实例：两种实现的门槛全部为假且 missing_backend_kinds=['python'] 一致
+    PASS  pos6b 缺 java 实例：java-only 条目的门槛同样作废（不再回落到外名实例）
+    PASS  pos6c replayed_on 列出幻影实例：门槛为假且两套实现的 problems 都指明幻影
+    PASS  pos6d 后端种类有实例但该映射零观察：门槛为假且 problems 指明实例
+== full-row audit (all 100 rows) ==
+    audited 100 rows, 240 java_tests attributions re-verified against source
+    PASS  full-row audit 零异常
+
+CHECK INDEX: all negatives rejected, all positives passed, full-row audit clean

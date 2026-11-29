@@ -1,0 +1,25 @@
+# B 修复前复现：评审者第 19 轮 late-event 反例（冻结 019 版本驱动，临时输出目录；2026-11-27T08:55:42Z）
+# command: flock -w 3600 /tmp/pir20-services.lock runtime/python/.venv/bin/python -B pir/2026-11-24-001-java-to-python/iterations/019/evidence/review/check-replay.py late-event
+round19 java baseline run=run-20261127T085542Z-ee1aa3 dir=/tmp/tmpanx2tw4n/runs/run-20261127T085542Z-ee1aa3
+harness values overridden to this workspace: none needed
+artifact=/tmp/pir19-java-baseline-root/7c09c149f6e8/tradepulse-bootstrap-baseline.jar sha256=be57b060336843e895c6f69f099247bbb8c9260cfb96a4f61b1c6eb0ddf6b017 classes_digest=a01661ae70aa8b122428f30f458b278cca652508af11f09aa3250087a9f8efb9
+now=1795769742 aligned=1795769700 open_time=2026-11-27T08:45:00Z (business time shared by both clones)
+cluster port=51779 data=/tmp/pir11_work_1mc9_e07/pgdata
+seed instance healthy
+seed SQL snapshot: {'users': 3, 'active_refresh_sessions': 3, 'flyway_success_count': 28, 'flyway_top_version': '28'}
+seed instance stopped and exit confirmed
+clones created; tables identical (34 tables)
+clone-a instance healthy on port 42461
+clone-a: steps=72 assertions=310 failed=0 probe={"same_value_pair_within_clone": {"observed": true, "attempts": 1, "note": "two logins issued within one second share token bytes; when the bound is exhausted the last pair is still registered and the facts say so honestly"}}
+clone-a instance stopped and exit confirmed
+clone-b instance healthy on port 35653
+clone-b: steps=72 assertions=311 failed=0 probe={"cross_clone_value_differs": {"observed": true, "attempts": 0, "note": "the aliases shared with the first clone now hold values issued in this clone"}, "different_values_within_clone": {"observed": true, "attempts": 1, "note": "two issuances in this clone with different token bytes"}}
+clone-b instance stopped and exit confirmed
+clone comparison: 0 differences
+notifications clone-a: 3
+notifications clone-b: 2
+cleanup done evidence=/tmp/tmpanx2tw4n/runs/run-20261127T085542Z-ee1aa3 checked_ports=4 listening_after_cleanup=0
+sanitization replaced secrets under aliases: {}
+exit_code=0 elapsed=55.2s
+REVIEW {"case": "late-event", "observation": [{"listener_before": 2, "listener_after": 3}], "rc": 0, "passed": 11, "assertions": 621, "failed": 0, "ref_matches": true, "latest_changed": true, "reference_changed": false, "event_counts": [3, 2], "reasons": [], "ports_left": []}
+# exit=0

@@ -1,0 +1,9 @@
+ingest: 200 {"received":1,"changed":1,"unchanged":0,"checkpoints":[{"symbol":"BTCUSDT","instrumentId":"BINANCE:SPOT:BTCUSDT","interval":"5m","latestOpenTime":"2026-11-25T03:15:00Z","missingBarsIn72h":863,"lagSeconds":85}]}
+idempotent: 200 {"received":1,"changed":0,"unchanged":1,"checkpoints":[{"symbol":"BTCUSDT","instrumentId":"BINANCE:SPOT:BTCUSDT","interval":"5m","latestOpenTime":"2026-11-25T03:15:00Z","missingBarsIn72h":863,"lagSeconds":85}]}
+replay: 401
+bad signature: 401
+forced rollback: 500 {"timestamp":"2026-11-25T03:21:25.580+00:00","status":500,"error":"Internal Server Error","path":"/internal/v1/marketdata/crypto/candles"}
+notifications: 1
+notification payload: {"instrumentId":"BINANCE:SPOT:BTCUSDT","interval":"5m","openTime":"2026-11-25T03:15:00Z"}
+signal count: 1
+checkpoint: 1

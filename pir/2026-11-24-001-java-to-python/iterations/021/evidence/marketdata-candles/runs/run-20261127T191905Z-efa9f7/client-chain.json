@@ -1,0 +1,375 @@
+{
+  "schema": "pir21-marketdata-candles-client-chain/1",
+  "run_id": "run-20261127T191905Z-efa9f7",
+  "entry": "client/entry.mjs",
+  "build_script": "client/build.sh",
+  "modes": {
+    "clone-java": "normal",
+    "clone-python": "normal"
+  },
+  "backends": {
+    "clone-java": {
+      "mode": "normal",
+      "selected": {
+        "from": "items[0].instrumentId",
+        "total": 1,
+        "item_count": 1,
+        "symbol": "BTCUSDT",
+        "instrumentId": "BINANCE:SPOT:BTCUSDT"
+      },
+      "candlesQuery": {
+        "instrumentId": "BINANCE:SPOT:BTCUSDT",
+        "interval": "1d"
+      },
+      "errors": [],
+      "requests": [
+        {
+          "url": "http://127.0.0.1:50373/api/v1/marketdata/instruments?assetClass=CRYPTO&q=Bit&page=0&size=50",
+          "method": "GET",
+          "hasAuth": true,
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "items": [
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "assetClass": "CRYPTO",
+                "venue": "BINANCE",
+                "symbol": "BTCUSDT",
+                "name": "Bitcoin Pir20",
+                "baseCurrency": "BTC",
+                "quoteCurrency": "USDT",
+                "productType": "SPOT",
+                "status": "ACTIVE",
+                "lastPrice": "109.35",
+                "changePct": "0.3671",
+                "volume": "4500.0001",
+                "asOf": "2026-06-05T10:45:00.123456Z",
+                "categories": []
+              }
+            ],
+            "page": 0,
+            "size": 50,
+            "total": 1
+          }
+        },
+        {
+          "url": "http://127.0.0.1:50373/api/v1/marketdata/instruments/BINANCE%3ASPOT%3ABTCUSDT",
+          "method": "GET",
+          "hasAuth": true,
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "instrumentId": "BINANCE:SPOT:BTCUSDT",
+            "assetClass": "CRYPTO",
+            "venue": "BINANCE",
+            "symbol": "BTCUSDT",
+            "name": "Bitcoin Pir20",
+            "baseCurrency": "BTC",
+            "quoteCurrency": "USDT",
+            "productType": "SPOT",
+            "status": "ACTIVE",
+            "lastPrice": "109.35",
+            "changePct": "0.3671",
+            "volume": "4500.0001",
+            "asOf": "2026-06-05T10:45:00.123456Z",
+            "categories": [
+              {
+                "categoryId": "SYS:CRYPTO:pir20-major",
+                "scope": "SYSTEM",
+                "assetClass": "CRYPTO",
+                "name": "Pir20 Majors",
+                "slug": "pir20-major"
+              }
+            ]
+          }
+        },
+        {
+          "url": "http://127.0.0.1:50373/api/v1/marketdata/candles?instrumentId=BINANCE%3ASPOT%3ABTCUSDT&interval=1d&limit=300",
+          "method": "GET",
+          "hasAuth": true,
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "items": [
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "venue": "BINANCE",
+                "interval": "1d",
+                "openTime": "2026-06-01T00:00:00Z",
+                "open": "100.1",
+                "high": "106.2",
+                "low": "99.0005",
+                "close": "105.5",
+                "volume": "1234.5",
+                "source": "CSV_IMPORT",
+                "asOf": "2026-06-01T10:45:00.123456Z"
+              },
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "venue": "BINANCE",
+                "interval": "1d",
+                "openTime": "2026-06-02T00:00:00Z",
+                "open": "105.5",
+                "high": "107.25",
+                "low": "104.1",
+                "close": "106.75",
+                "volume": "2000.125",
+                "source": "CSV_IMPORT",
+                "asOf": "2026-06-02T10:45:00.123456Z"
+              },
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "venue": "BINANCE",
+                "interval": "1d",
+                "openTime": "2026-06-03T00:00:00Z",
+                "open": "106.75",
+                "high": "108.5",
+                "low": "105.25",
+                "close": "107.8",
+                "volume": "987.6543",
+                "source": "CSV_IMPORT",
+                "asOf": "2026-06-03T10:45:00.123456Z"
+              },
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "venue": "BINANCE",
+                "interval": "1d",
+                "openTime": "2026-06-04T00:00:00Z",
+                "open": "107.8",
+                "high": "109.9",
+                "low": "106.3",
+                "close": "108.95",
+                "volume": "3210.9876",
+                "source": "CSV_IMPORT",
+                "asOf": "2026-06-04T10:45:00.123456Z"
+              },
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "venue": "BINANCE",
+                "interval": "1d",
+                "openTime": "2026-06-05T00:00:00Z",
+                "open": "108.95",
+                "high": "110.4",
+                "low": "108.05",
+                "close": "109.35",
+                "volume": "4500.0001",
+                "source": "CSV_IMPORT",
+                "asOf": "2026-06-05T10:45:00.123456Z"
+              }
+            ],
+            "source": "CSV_IMPORT",
+            "asOf": "2026-06-05T10:45:00.123456Z"
+          }
+        }
+      ],
+      "bundle": "client/bundle-clone-java.cjs",
+      "bundle_sha256": "9a47e9c757c4ea2756980a321841b19aaa72281e2c556d72812c7da4ce265139",
+      "comparisons": {
+        "selected_id": "BINANCE:SPOT:BTCUSDT",
+        "detail_id": "BINANCE:SPOT:BTCUSDT",
+        "candles_query_id_decoded": "BINANCE:SPOT:BTCUSDT",
+        "ids_equal": true,
+        "candles_count": 5,
+        "first_open_time": "2026-06-01T00:00:00Z",
+        "last_open_time": "2026-06-05T00:00:00Z",
+        "detail_last_price": "109.35",
+        "detail_as_of": "2026-06-05T10:45:00.123456Z",
+        "candles_last_close": "109.35",
+        "candles_as_of": "2026-06-05T10:45:00.123456Z",
+        "close_matches_detail": true,
+        "as_of_matches_detail": true
+      },
+      "sql_unchanged": true
+    },
+    "clone-python": {
+      "mode": "normal",
+      "selected": {
+        "from": "items[0].instrumentId",
+        "total": 1,
+        "item_count": 1,
+        "symbol": "BTCUSDT",
+        "instrumentId": "BINANCE:SPOT:BTCUSDT"
+      },
+      "candlesQuery": {
+        "instrumentId": "BINANCE:SPOT:BTCUSDT",
+        "interval": "1d"
+      },
+      "errors": [],
+      "requests": [
+        {
+          "url": "http://127.0.0.1:33065/api/v1/marketdata/instruments?assetClass=CRYPTO&q=Bit&page=0&size=50",
+          "method": "GET",
+          "hasAuth": true,
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "items": [
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "assetClass": "CRYPTO",
+                "venue": "BINANCE",
+                "symbol": "BTCUSDT",
+                "name": "Bitcoin Pir20",
+                "baseCurrency": "BTC",
+                "quoteCurrency": "USDT",
+                "productType": "SPOT",
+                "status": "ACTIVE",
+                "lastPrice": "109.35",
+                "changePct": "0.3671",
+                "volume": "4500.0001",
+                "asOf": "2026-06-05T10:45:00.123456Z",
+                "categories": []
+              }
+            ],
+            "page": 0,
+            "size": 50,
+            "total": 1
+          }
+        },
+        {
+          "url": "http://127.0.0.1:33065/api/v1/marketdata/instruments/BINANCE%3ASPOT%3ABTCUSDT",
+          "method": "GET",
+          "hasAuth": true,
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "instrumentId": "BINANCE:SPOT:BTCUSDT",
+            "assetClass": "CRYPTO",
+            "venue": "BINANCE",
+            "symbol": "BTCUSDT",
+            "name": "Bitcoin Pir20",
+            "baseCurrency": "BTC",
+            "quoteCurrency": "USDT",
+            "productType": "SPOT",
+            "status": "ACTIVE",
+            "lastPrice": "109.35",
+            "changePct": "0.3671",
+            "volume": "4500.0001",
+            "asOf": "2026-06-05T10:45:00.123456Z",
+            "categories": [
+              {
+                "categoryId": "SYS:CRYPTO:pir20-major",
+                "scope": "SYSTEM",
+                "assetClass": "CRYPTO",
+                "name": "Pir20 Majors",
+                "slug": "pir20-major"
+              }
+            ]
+          }
+        },
+        {
+          "url": "http://127.0.0.1:33065/api/v1/marketdata/candles?instrumentId=BINANCE%3ASPOT%3ABTCUSDT&interval=1d&limit=300",
+          "method": "GET",
+          "hasAuth": true,
+          "status": 200,
+          "contentType": "application/json",
+          "body": {
+            "items": [
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "venue": "BINANCE",
+                "interval": "1d",
+                "openTime": "2026-06-01T00:00:00Z",
+                "open": "100.1",
+                "high": "106.2",
+                "low": "99.0005",
+                "close": "105.5",
+                "volume": "1234.5",
+                "source": "CSV_IMPORT",
+                "asOf": "2026-06-01T10:45:00.123456Z"
+              },
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "venue": "BINANCE",
+                "interval": "1d",
+                "openTime": "2026-06-02T00:00:00Z",
+                "open": "105.5",
+                "high": "107.25",
+                "low": "104.1",
+                "close": "106.75",
+                "volume": "2000.125",
+                "source": "CSV_IMPORT",
+                "asOf": "2026-06-02T10:45:00.123456Z"
+              },
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "venue": "BINANCE",
+                "interval": "1d",
+                "openTime": "2026-06-03T00:00:00Z",
+                "open": "106.75",
+                "high": "108.5",
+                "low": "105.25",
+                "close": "107.8",
+                "volume": "987.6543",
+                "source": "CSV_IMPORT",
+                "asOf": "2026-06-03T10:45:00.123456Z"
+              },
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "venue": "BINANCE",
+                "interval": "1d",
+                "openTime": "2026-06-04T00:00:00Z",
+                "open": "107.8",
+                "high": "109.9",
+                "low": "106.3",
+                "close": "108.95",
+                "volume": "3210.9876",
+                "source": "CSV_IMPORT",
+                "asOf": "2026-06-04T10:45:00.123456Z"
+              },
+              {
+                "instrumentId": "BINANCE:SPOT:BTCUSDT",
+                "venue": "BINANCE",
+                "interval": "1d",
+                "openTime": "2026-06-05T00:00:00Z",
+                "open": "108.95",
+                "high": "110.4",
+                "low": "108.05",
+                "close": "109.35",
+                "volume": "4500.0001",
+                "source": "CSV_IMPORT",
+                "asOf": "2026-06-05T10:45:00.123456Z"
+              }
+            ],
+            "source": "CSV_IMPORT",
+            "asOf": "2026-06-05T10:45:00.123456Z"
+          }
+        }
+      ],
+      "bundle": "client/bundle-clone-python.cjs",
+      "bundle_sha256": "62659467b9d111db57c2acd0c209a58008f45061cd8221db34177e699b67239a",
+      "comparisons": {
+        "selected_id": "BINANCE:SPOT:BTCUSDT",
+        "detail_id": "BINANCE:SPOT:BTCUSDT",
+        "candles_query_id_decoded": "BINANCE:SPOT:BTCUSDT",
+        "ids_equal": true,
+        "candles_count": 5,
+        "first_open_time": "2026-06-01T00:00:00Z",
+        "last_open_time": "2026-06-05T00:00:00Z",
+        "detail_last_price": "109.35",
+        "detail_as_of": "2026-06-05T10:45:00.123456Z",
+        "candles_last_close": "109.35",
+        "candles_as_of": "2026-06-05T10:45:00.123456Z",
+        "close_matches_detail": true,
+        "as_of_matches_detail": true
+      },
+      "sql_unchanged": true
+    }
+  },
+  "two_end_step_diffs": [
+    {
+      "step": "cl01",
+      "diffs": []
+    },
+    {
+      "step": "cl02",
+      "diffs": []
+    },
+    {
+      "step": "cl03",
+      "diffs": []
+    }
+  ],
+  "note": "the REAL apps/web module chain (fetchInstruments -> fetchInstrument -> fetchCandles) per backend: selected id, wire URLs, Authorization PRESENCE (never the token), full response bodies and the cross-checks"
+}
