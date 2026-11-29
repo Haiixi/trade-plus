@@ -1,108 +1,122 @@
-# LuxAlgo — Smart Money Concepts 全部设置清单（42 项）与我们的差距
+# LuxAlgo — Smart Money Concepts：设置清单与实测值（2026-11-29）
 
-来源：仓库内参考稿 `docs/references/indicator/SMC.txt`（LuxAlgo SMC，CC BY-NC-SA 4.0）。
-「图上实测」一列来自 2026-11-29 用户 TV 客户端截图（`screenshots/` 目录）里的图例与画面观察：
+对象：`LuxAlgo - Smart Money Concepts`（CC BY-NC-SA 4.0，仓库参考稿 `docs/references/indicator/SMC.txt`）。
+实测方式：用户在本机 TV 客户端打开指标设置，我用滚轮逐页翻页截图（`screenshots/luxalgo-settings-0*.png`）。
 
-- 图例原文：`LuxAlgo - Smart Money Concepts Historical Colored All All tiny All All small 50 10 5 Atr High/Low 3 0.1 tiny 1`
-- 画面上能看到的层：BOS/CHoCH（短虚线+标签）、HH/HL/LH/LL、PDH/PWH/PWL/PDL、Strong High/Strong Low、
-  Premium / Equilibrium / Discount 三块区域、订单块方框。
+## 0. 设置总量（按参考稿统计）
 
-## 1. 全局（SMART_GROUP，3 项）
+参考稿里 `input*` 共 **52 项**，类型分布：
 
-| 设置 | TV 默认 | 图上实测 | 我们 |
+| 类型 | 数量 | 说明 |
+| --- | --- | --- |
+| `bool`（`input(true/false, …)`） | 22 | 各类开关 |
+| `string` + `options`（枚举） | 14 | Mode/Style/结构过滤/字号/线型/OB 过滤与缓解 |
+| `color` | 9 | 多空结构色、OB 色、FVG 色、区域色 |
+| `int` | 5 | 摆动长度、两个 OB 数量、EQ 确认根数、FVG 延伸 |
+| `float` | 1 | EQ 阈值 |
+| `timeframe` | 1 | FVG 的相对周期（默认 `图表`） |
+
+另有 3 个页签：**输入 / 样式 / 可见范围**（后两个分别是逐元素线宽线型与逐周期可见性）。
+我们目前只有 **10 个数值参数**、没有 bool/enum/color/timeframe，也没有样式与可见性页签。
+
+## 1. 用户在图上实际用的值（逐页截图确认）
+
+### 1.1 SMART MONEY CONCEPTS
+
+| 设置 | 实测值 |
+| --- | --- |
+| Mode | **Historical** |
+| Style | **Colored** |
+| Color Candles | ☐ 关 |
+
+### 1.2 REAL TIME INTERNAL STRUCTURE
+
+| 设置 | 实测值 |
+| --- | --- |
+| Show Internal Structure | ☑ 开 |
+| Bullish Structure | **All**（青绿） |
+| Bearish Structure | **All**（红） |
+| Confluence Filter | ☐ 关 |
+| Internal Label Size | **tiny** |
+
+### 1.3 REAL TIME SWING STRUCTURE
+
+| 设置 | 实测值 |
+| --- | --- |
+| Show Swing Structure | ☑ 开 |
+| Bullish Structure | **All**（青绿） |
+| Bearish Structure | **All**（红） |
+| Swing Label Size | **small** |
+| Show Swings Points | ☐ **关**（同一行的 50 是 `swingsLength`） |
+| Show Strong/Weak High/Low | ☑ 开 |
+
+### 1.4 ORDER BLOCKS
+
+| 设置 | 实测值 |
+| --- | --- |
+| Internal Order Blocks | ☑ 开，**10** |
+| Swing Order Blocks | ☐ 关，**5** |
+| Order Block Filter | **Atr** |
+| Order Block Mitigation | **High/Low** |
+| Internal Bullish OB / Internal Bearish OB / Bullish OB / Bearish OB | 四个颜色（蓝 / 红 / 蓝 / 红） |
+
+### 1.5 EQH/EQL
+
+| 设置 | 实测值 |
+| --- | --- |
+| Equal High/Low | ☑ 开 |
+| Bars Confirmation | **3** |
+| Threshold | **0.1** |
+| Label Size | **tiny** |
+
+### 1.6 FAIR VALUE GAPS
+
+| 设置 | 实测值 |
+| --- | --- |
+| Fair Value Gaps | ☑ **开** |
+| Auto Threshold | ☑ 开 |
+| Timeframe | **图表**（相对主图） |
+| Bullish FVG / Bearish FVG | 绿色 / 红色 |
+| Extend FVG | **1** |
+
+### 1.7 HIGHs & LOWs MTF
+
+| 设置 | 实测值 |
+| --- | --- |
+| Daily | ☑ 开，线型 SOLID，颜色 **蓝** |
+| Weekly | ☑ 开，SOLID，蓝 |
+| Monthly | ☑ 开，SOLID，蓝 |
+
+### 1.8 PREMIUM & DISCOUNT ZONES
+
+| 设置 | 实测值 |
+| --- | --- |
+| Premium/Discount Zones | ☑ **开** |
+| Premium Zone | 红 |
+| Equilibrium Zone | 灰 |
+| Discount Zone | 青绿 |
+
+## 2. 结论：与我们的差距（按实测值）
+
+| 维度 | TV 实测 | 我们 | 差距 |
 | --- | --- | --- | --- |
-| `Mode` | Historical | **Historical** | 无（用数量上限近似 Present） |
-| `Style` | Colored | **Colored** | 无（颜色硬编码） |
-| `Color Candles` | false | 未知（需面板确认） | **默认开**，与 TV 默认相反 |
+| 摆动长度 | 50 | 5 | **差 10 倍**，结构密度完全不同 |
+| 蜡烛染色 | 关 | **默认开** | 我们多一层 |
+| 结构线 | 内部虚线 / 摆动实线，绿红 | 无 style（宿主默认实线、紫） | 线型与配色都不同 |
+| 摆动点 / 结构标签 | `HH/HL/LH/LL` + `BOS/CHoCH` | 「高/低」+「突破/反转」 | 文案语义不同 |
+| 强/弱高低 | 开 | **未实现** | 缺一个整层 |
+| 订单块 | 内部 10（Atr 过滤 + High/Low 缓解 + 4 个颜色 + 方框） | 单一 `maxOrderBlocks=6`、close 判定、无色带边框 | 缺过滤/缓解/分组/配色 |
+| 等高等低 | 确认 3 根、阈值 0.1（0–1 归一化） | 价格百分比 0.05% | 判定尺度不同，缺少确认根数 |
+| FVG | 开、Auto Threshold、Timeframe=图表、Extend=1、双色 | 开、仅 `maxFvgs=8` | 缺阈值/延伸/周期/配色 |
+| 日周月高低 | 三个都开、SOLID、蓝 | 全开、金色虚线、中文 | 线型/颜色/文案不同 |
+| 溢价折价 | 开、三色（红/灰/青绿） | 开、0.06 透明、无标题 | 缺标题与均衡带 |
+| 样式页签 | 逐元素线宽/线型/字号 | 无 | 缺 |
+| 可见范围页签 | 逐周期可见性 | 无 | 缺 |
 
-## 2. 内部结构（INTERNAL_GROUP，7 项）
+## 3. 落地顺序（与 `TV-SMC-DIFF.md` 一致）
 
-| 设置 | TV 默认 | 图上实测 | 我们 |
-| --- | --- | --- | --- |
-| `Show Internal Structure` | true | 画面有内部 BOS/CHoCH（虚线）→ 开 | 有（`internalLength`，但线型/颜色不可配） |
-| `Bullish Structure` | ALL | **All** | 无方向过滤 |
-| `Bearish Structure` | ALL | **All** | 无方向过滤 |
-| 内部 bullish 颜色 | GREEN | 未知 | 无 |
-| 内部 bearish 颜色 | RED | 未知 | 无 |
-| `Confluence Filter` | false | 未知 | **未实现** |
-| `Internal Label Size` | TINY | **tiny** | 无（字号固定） |
-
-## 3. 摆动结构（SWING_GROUP，9 项）
-
-| 设置 | TV 默认 | 图上实测 | 我们 |
-| --- | --- | --- | --- |
-| `Show Swing Structure` | true | 画面上有摆动 BOS/CHoCH → 开 | 有 |
-| `Bullish Structure` | ALL | **All** | 无方向过滤 |
-| `Bearish Structure` | ALL | **All** | 无方向过滤 |
-| 摆动 bullish 颜色 | GREEN | 未知 | 无（结构对象无 style） |
-| 摆动 bearish 颜色 | RED | 未知 | 无 |
-| `Swing Label Size` | SMALL | **small** | 无 |
-| `Show Swings Points` | **false** | 画面有 HH/HL/LH/LL → **开** | 默认开，但只标「高/低」 |
-| `swingsLength` | 50 | **50** | **5**（差 10 倍） |
-| `Show Strong/Weak High/Low` | **true** | 画面有 Strong High/Strong Low → 开 | **未实现** |
-
-## 4. 订单块（BLOCKS_GROUP，6 项）
-
-| 设置 | TV 默认 | 图上实测 | 我们 |
-| --- | --- | --- | --- |
-| `Internal Order Blocks` | true | 画面有方框 → 开 | 有（`maxOrderBlocks`） |
-| `internalOrderBlocksSize` | 5 | **10** | 与摆动共用一个 `maxOrderBlocks = 6` |
-| `Swing Order Blocks` | false | 未知 | 无分组 |
-| `swingOrderBlocksSize` | 5 | **5** | 同上 |
-| `Order Block Filter` | Atr | **Atr** | **未实现**（不按 ATR 过滤） |
-| `Order Block Mitigation` | High/Low | **High/Low** | 用 close 穿越 → 等价于 TV 的 `Close` 模式 |
-
-## 5. 等高等低（EQUAL_GROUP，4 项）
-
-| 设置 | TV 默认 | 图上实测 | 我们 |
-| --- | --- | --- | --- |
-| `Equal High/Low` | true | 未知 | 有 |
-| `Bars Confirmation` | 3 | **3** | **未实现**（没有确认根数） |
-| `Threshold` | 0.1（0–1 归一化） | **0.1** | `equalTolerancePct = 0.05%`（量纲不同） |
-| `Label Size` | TINY | **tiny** | 无 |
-
-## 6. 缺口（GAPS_GROUP，3 项）
-
-| 设置 | TV 默认 | 图上实测 | 我们 |
-| --- | --- | --- | --- |
-| `Fair Value Gaps` | **false** | 未知（图上未见缺口框） | **默认开**（`maxFvgs = 8`） |
-| `Auto Threshold` | true | 未知 | **未实现** |
-| `Extend FVG` | 1 | **1** | **未实现**（不延伸） |
-
-## 7. 日/周/月高低（LEVELS_GROUP，9 项）
-
-| 设置 | TV 默认 | 图上实测 | 我们 |
-| --- | --- | --- | --- |
-| `Daily` / `Weekly` / `Monthly` | **false / false / false** | 画面有 PDH/PWH/PWL/PDL → **都开** | 默认全开 |
-| 三者线型 | SOLID | 画面像虚线/点线（需确认） | 固定 dashed |
-| 三者颜色 | BLUE | 画面蓝色/红色（多空） | 固定金色 `#F0B90B` |
-
-## 8. 区域（ZONES_GROUP，1 项）
-
-| 设置 | TV 默认 | 图上实测 | 我们 |
-| --- | --- | --- | --- |
-| `Premium/Discount Zones` | **false** | 画面有 Premium/Equilibrium/Discount → **开** | 默认开（但无标题、无均衡带形态） |
-
-## 9. 结论（按「改起来最划算」排序）
-
-**A. 我们缺的类型能力**（先说结构，不然下面都做不了）
-
-- 42 项里有 24 项是 bool / enum / color，我们的 `META.params` 只支持 int/float → **先扩参数模型**。
-
-**B. 影响「像不像」的 6 件事（P0）**
-
-1. `swingsLength` 5 → **50**；
-2. 蜡烛着色默认关；
-3. 内部结构**虚线**、摆动结构**实线**，结构线用绿/红；
-4. 摆动点标签 `HH/HL/LH/LL`（不是「高/低」）；
-5. 水平线：蓝色 + SOLID 默认 + 标签 `PDH/PWH/PMH`（不是金色虚线 + 中文）；
-6. 订单块：`Atr` 过滤 + `High/Low` 缓解 + 方框边框（我们目前 close 判定、无色带边框）。
-
-**C. 功能缺口（P1）**
-
-强/弱高低、结构方向过滤（ALL/BOS/CHoCH）、Confluence Filter、FVG 自动阈值与延伸、
-EQ 确认根数 3 与 0.1 归一化阈值、`Mode`/`Style`/标签字号/颜色。
-
-**D. 我们多出来的（TV 没有，需要取舍）**
-
-`lookahead` 前视层、对象数量上限与淘汰、渲染降级分档、6 类「破前高/低」事件、`sessionOffsetHours`。
+1. 扩参数模型：`META.params` 支持 `bool / enum(options) / color / timeframe`，宿主与前端同步；
+2. 用实测值做默认：`swingsLength=50`、`Color Candles=false`、内部虚线/摆动实线、结构绿红、
+   `PDH/PWH/PMH` 蓝色实线、FVG 关（默认）/阈值/延伸、EQ 3 根/0.1、OB `Atr` + `High/Low` + 方框；
+3. 补功能：强/弱高低、结构方向过滤、Confluence、OB 分组、FVG 周期；
+4. 补样式与可见范围两个页签（逐元素线宽/线型/字号、逐周期可见性）。
