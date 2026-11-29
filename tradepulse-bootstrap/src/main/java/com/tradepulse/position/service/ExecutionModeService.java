@@ -1,0 +1,146 @@
+package com.tradepulse.position.service;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.repo.AccountRepository;
+import com.tradepulse.position.domain.ExecutionAudit;
+import com.tradepulse.position.domain.ExecutionMode;
+import com.tradepulse.position.repo.ExecutionAuditRepository;
+import com.tradepulse.position.repo.ExecutionModeRepository;
+import com.tradepulse.web.ApiException;
+import com.tradepulse.web.ErrorCode;
+
+import lombok.RequiredArgsConstructor;
+
+/** 执行模式解析与配置（设计 §9）：账户 > 策略 > 标的 逐级回退，默认 MANUAL。 */
+@Service
+@RequiredArgsConstructor
+public class ExecutionModeService {
+
+    public static final String ACTION_SWITCH = "MODE_SWITCH";
+    public static final String ACTION_AUTO_EXECUTE = "AUTO_EXECUTE";
+
+    private final AccountRepository accountRepository;
+    private final ExecutionModeRepository modeRepository;
+    private final ExecutionAuditRepository auditRepository;
+
+    @Transactional(readOnly = true)
+    public ExecutionMode resolve(Long accountId, Long strategyId, String instrumentId) {
+        if (strategyId != null && instrumentId != null) {
+            var exact = modeRepository.findByAccountIdAndStrategyIdAndInstrumentId(
+                    accountId, strategyId, instrumentId);
+            if (exact.isPresent()) {
+                return exact.get();
+            }
+        }
+        if (strategyId != null) {
+            var byStrategy = modeRepository.findByAccountIdAndStrategyIdAndInstrumentIdIsNull(
+                    accountId, strategyId);
+            if (byStrategy.isPresent()) {
+                return byStrategy.get();
+            }
+        }
+        if (instrumentId != null && !instrumentId.isBlank()) {
+            var byInstrument = modeRepository.findByAccountIdAndStrategyIdIsNullAndInstrumentId(
+                    accountId, instrumentId);
+            if (byInstrument.isPresent()) {
+                return byInstrument.get();
+            }
+        }
+        return modeRepository.findByAccountIdAndStrategyIdIsNullAndInstrumentIdIsNull(accountId)
+                .orElseGet(() -> ExecutionMode.of(accountId, null, null));
+    }
+
+    @Transactional(readOnly = true)
+    public Account requireAccount(Long userId, String accountPublicId) {
+        java.util.UUID id;
+        try {
+            id = java.util.UUID.fromString(accountPublicId);
+        } catch (IllegalArgumentException | NullPointerException ex) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "accountPublicId 非法");
+        }
+        return accountRepository.findByPublicIdAndUserId(id, userId)
+                .orElseThrow(() -> new ApiException(
+                        ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在或不属于当前用户"));
+    }
+
+    @Transactional
+    public ExecutionMode upsert(
+            Account account,
+            Long strategyId,
+            String instrumentId,
+            String mode,
+            String maxNotionalPerOrder,
+            Integer maxAutoOrdersPerDay,
+            Boolean acknowledgedRisk) {
+        ExecutionMode.Mode parsed;
+        try {
+            parsed = ExecutionMode.Mode.valueOf(mode == null ? "" : mode.trim().toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            throw bad("mode 仅支持 MANUAL / AUTO / AUTO_LIMITED");
+        }
+        if (parsed != ExecutionMode.Mode.MANUAL && !Boolean.TRUE.equals(acknowledgedRisk)) {
+            throw bad("切换到 AUTO / AUTO_LIMITED 前必须勾选风险声明（acknowledgedRisk=true）");
+        }
+        String normalizedInstrument = instrumentId == null || instrumentId.isBlank()
+                ? null
+                : instrumentId.trim();
+        ExecutionMode entity = modeRepository
+                .findByAccountIdAndStrategyIdAndInstrumentId(
+                        account.getId(), strategyId, normalizedInstrument)
+                .orElseGet(() -> ExecutionMode.of(account.getId(), strategyId, normalizedInstrument));
+        entity.setMode(parsed.name());
+        if (maxNotionalPerOrder != null && !maxNotionalPerOrder.isBlank()) {
+            try {
+                entity.setMaxNotionalPerOrder(new BigDecimal(maxNotionalPerOrder.trim()));
+            } catch (NumberFormatException ex) {
+                throw bad("maxNotionalPerOrder 不是合法十进制数");
+            }
+        }
+        if (maxAutoOrdersPerDay != null) {
+            entity.setMaxAutoOrdersPerDay(Math.max(0, maxAutoOrdersPerDay));
+        }
+        entity.setAcknowledgedRisk(Boolean.TRUE.equals(acknowledgedRisk));
+        entity.setUpdatedAt(Instant.now());
+        ExecutionMode saved = modeRepository.save(entity);
+        auditRepository.save(ExecutionAudit.of(
+                account.getId(),
+                null,
+                ACTION_SWITCH,
+                "mode=" + parsed.name()
+                        + ";strategy=" + strategyId
+                        + ";instrument=" + normalizedInstrument));
+        return saved;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ExecutionMode> list(Account account) {
+        return modeRepository.findByAccountId(account.getId());
+    }
+
+    /** 当日已自动执行笔数（用于 AUTO_LIMITED 限额）。 */
+    @Transactional(readOnly = true)
+    public long autoExecutionsToday(Long accountId) {
+        Instant dayStart = LocalDate.now(ZoneOffset.UTC).atStartOfDay().toInstant(ZoneOffset.UTC);
+        return auditRepository.countByAccountIdAndActionAndCreatedAtAfter(
+                accountId, ACTION_AUTO_EXECUTE, dayStart);
+    }
+
+    @Transactional
+    public void auditAutoExecute(Long accountId, Long planId, String detail) {
+        auditRepository.save(ExecutionAudit.of(accountId, planId, ACTION_AUTO_EXECUTE, detail));
+    }
+
+    private static ApiException bad(String message) {
+        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message);
+    }
+}

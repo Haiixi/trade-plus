@@ -85,6 +85,14 @@ public class PositionPlanController {
         return ResponseEntity.ok(service.execute(principal, publicId, request.orderToken()));
     }
 
+    /** 自动执行：按执行模式判定（MANUAL 会被拒绝）。 */
+    @PostMapping("/{publicId}/auto-execute")
+    public ResponseEntity<PlanViews.Plan> autoExecute(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String publicId) {
+        return ResponseEntity.ok(service.autoExecute(principal, publicId));
+    }
+
     @DeleteMapping("/{publicId}")
     public ResponseEntity<Void> delete(
             @AuthenticationPrincipal AuthUserPrincipal principal,

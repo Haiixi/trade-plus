@@ -21,6 +21,7 @@ import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.paper.service.PaperService;
 import com.tradepulse.position.domain.Calculation;
+import com.tradepulse.position.domain.ExecutionMode;
 import com.tradepulse.position.domain.Decimals;
 import com.tradepulse.position.domain.Layer;
 import com.tradepulse.position.domain.Period;
@@ -32,8 +33,10 @@ import com.tradepulse.position.domain.Side;
 import com.tradepulse.position.domain.SizingInput;
 import com.tradepulse.position.domain.StopMode;
 import com.tradepulse.position.dto.request.CalculatePositionPlanRequest;
+import com.tradepulse.position.dto.request.PrecheckRequest;
 import com.tradepulse.position.dto.request.SavePlanRequest;
 import com.tradepulse.position.dto.response.PlanViews;
+import com.tradepulse.position.dto.response.PrecheckResponse;
 import com.tradepulse.position.dto.response.PositionPlanCalculationResponse;
 import com.tradepulse.position.dto.response.PositionPlanCalculationResponse.CheckView;
 import com.tradepulse.position.dto.response.PositionPlanCalculationResponse.Computed;
@@ -59,6 +62,8 @@ public class PositionPlanService {
     private final OrderTokenStore tokenStore;
     private final PaperService paperService;
     private final JsonMapper jsonMapper;
+    private final ExecutionModeService executionModeService;
+    private final RiskPrecheckService riskPrecheckService;
 
     public PositionPlanCalculationResponse calculate(CalculatePositionPlanRequest request) {
         return toResponse(compute(request));
@@ -176,6 +181,82 @@ public class PositionPlanService {
 
         tagPosition(account, plan, computed);
         return toView(plan);
+    }
+
+    /**
+     * 自动执行：按执行模式判定 → 内部预检 → 自动审批 → 下单（设计 §9）。
+     *
+     * <p>AUTO_LIMITED 额外受「单笔名义上限」与「当日自动笔数」约束；长线档禁止自动执行。
+     */
+    @Transactional
+    public PlanViews.Plan autoExecute(AuthUserPrincipal principal, String publicId) {
+        PositionPlan plan = require(principal.getUserId(), publicId);
+        if (plan.statusEnum() != PositionPlan.Status.DRAFT
+                && plan.statusEnum() != PositionPlan.Status.APPROVED) {
+            throw conflict("计划状态不允许自动执行：" + plan.getStatus());
+        }
+        Account account = accountRepository.findById(plan.getAccountId())
+                .orElseThrow(() -> new ApiException(
+                        ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
+        ExecutionMode mode = executionModeService.resolve(account.getId(), null, plan.getInstrumentId());
+        if (mode.modeEnum() == ExecutionMode.Mode.MANUAL) {
+            throw new ApiException(ErrorCode.AUTO_NOT_ALLOWED, HttpStatus.UNPROCESSABLE_ENTITY,
+                    "当前为 MANUAL 模式，请走审批后执行");
+        }
+
+        Map<?, ?> input = readJson(plan.getInput());
+        Map<?, ?> computed = readJson(plan.getComputed());
+        if ("POSITION".equalsIgnoreCase(String.valueOf(input.get("period")))) {
+            throw new ApiException(ErrorCode.AUTO_NOT_ALLOWED_FOR_PERIOD,
+                    HttpStatus.UNPROCESSABLE_ENTITY, "长线档不允许自动执行，请人工审批");
+        }
+
+        BigDecimal notional = new BigDecimal(String.valueOf(computed.get("notional")));
+        if (mode.modeEnum() == ExecutionMode.Mode.AUTO_LIMITED) {
+            if (mode.getMaxNotionalPerOrder() != null
+                    && notional.compareTo(mode.getMaxNotionalPerOrder()) > 0) {
+                throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
+                        "超出 AUTO_LIMITED 单笔名义上限 " + mode.getMaxNotionalPerOrder());
+            }
+            long today = executionModeService.autoExecutionsToday(account.getId());
+            if (today >= mode.getMaxAutoOrdersPerDay()) {
+                throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
+                        "已达当日自动执行笔数上限 " + mode.getMaxAutoOrdersPerDay());
+            }
+        }
+
+        PrecheckResponse precheck = riskPrecheckService.precheck(
+                principal.getUserId(),
+                new PrecheckRequest(
+                        account.getPublicId().toString(),
+                        plan.getInstrumentId(),
+                        String.valueOf(input.get("side")),
+                        String.valueOf(computed.get("qty")),
+                        String.valueOf(input.get("entry")),
+                        input.get("stop") == null ? null : String.valueOf(input.get("stop")),
+                        input.get("leverage") == null
+                                ? null
+                                : Integer.valueOf(String.valueOf(input.get("leverage"))),
+                        input.get("riskLevel") == null ? null : String.valueOf(input.get("riskLevel"))));
+        if (!precheck.allowed() || precheck.orderToken() == null) {
+            String detail = precheck.checks().stream()
+                    .filter(check -> !check.pass() && check.blocking())
+                    .map(check -> check.code() + " " + check.detail())
+                    .reduce((a, b) -> a + "; " + b)
+                    .orElse("预检未通过");
+            throw new ApiException(ErrorCode.RISK_LIMIT_BREACH,
+                    HttpStatus.UNPROCESSABLE_ENTITY, detail);
+        }
+        if (plan.statusEnum() == PositionPlan.Status.DRAFT) {
+            plan.moveTo(PositionPlan.Status.APPROVED);
+            planRepository.save(plan);
+        }
+        PlanViews.Plan executed = execute(principal, publicId, precheck.orderToken());
+        executionModeService.auditAutoExecute(
+                account.getId(),
+                plan.getId(),
+                "mode=" + mode.modeEnum() + ";notional=" + notional.toPlainString());
+        return executed;
     }
 
     private void tagPosition(Account account, PositionPlan plan, Map<?, ?> computed) {

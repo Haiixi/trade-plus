@@ -16,4 +16,7 @@ public interface PositionPlanRepository extends JpaRepository<PositionPlan, Long
     List<PositionPlan> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
     List<PositionPlan> findByUserIdAndStatusOrderByCreatedAtDesc(Long userId, String status, Pageable pageable);
+
+    List<PositionPlan> findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
+            Long accountId, String instrumentId, String status, Pageable pageable);
 }

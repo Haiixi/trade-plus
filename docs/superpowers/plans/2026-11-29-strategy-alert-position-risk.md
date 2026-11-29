@@ -308,3 +308,23 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 **超出本目标、未做**：M3.5 图表快照与飞书发图（需自建应用审批）；M4 成交回调补 `position_tags` 与 AUTO 模式；M5 区域自动落库与权限闸门（依赖 SMC 分支）；M6 深币实盘。
 
 **运行方式**：后端 `SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/tradepulse` 启动（Flyway 自动到 V34）；前端 `vite dev` 后访问 `/position`。
+
+### M4 执行模式与自动执行（2026-11-29，提交见下）
+
+**V35** `execution_modes`（账户 × 策略 × 标的，`MANUAL/AUTO/AUTO_LIMITED`）+ `execution_audits`；`ExecutionModeService`（解析优先级：精确 > 策略 > 标的 > 默认 MANUAL；切 AUTO 必须勾选风险声明并留审计）；接口 `GET /execution-modes`、`GET /execution-modes/list`、`PUT /execution-modes`、`POST /position-plans/{id}/auto-execute`；`PositionTagReconciler` 定时（默认 60s）为「有持仓但无标签」的记录补写 `position_tags`，层级按计划周期（POSITION → CORE，其余 → SATELLITE）。
+
+**冒烟**（worktree 独立实例，8081）：
+
+| 场景 | 实测 | 判定 |
+| --- | --- | --- |
+| 默认模式 | `MANUAL` | 正确 |
+| 切 AUTO 未勾风险声明 | 400 `切换到 AUTO / AUTO_LIMITED 前必须勾选风险声明` | 拒绝 |
+| 切 AUTO_LIMITED（上限 9,000 / 每日 3） | 生效 | 正确 |
+| 短线计划 auto-execute | `EXECUTED`，生成订单 `1d1567ee…` | 通过 |
+| 长线（POSITION）auto-execute | 422 `AUTO_NOT_ALLOWED_FOR_PERIOD` | 拒绝 |
+| 切回 MANUAL 后 auto-execute | 422 `AUTO_NOT_ALLOWED` | 拒绝 |
+| AUTO_LIMITED 单笔名义上限 100 | 422 `RISK_LIMIT_BREACH 超出单笔名义上限` | 拒绝 |
+
+**单测**：`ExecutionModeAndTagTest` 5 项（模式解析/审计校验/标签解析）+ 既有 41 项 = **46/46 通过**。
+
+**已知限制**：PAPER 市价单仍停在 `NEW`（项目现有撮合逻辑），所以对账器要等真实成交链路才会补标签；`AUTO` 的触发仍是「接口调用时判定」，未做后台信号驱动循环。
