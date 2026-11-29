@@ -94,3 +94,23 @@ Java `ParamSpec` 只有数值 min/max；Web 参数面板只有数字输入框。
 
 尚未实现语义：`mode=Present`（当前只当设置保存）、`labelSize`（前端还没按字号渲染）、
 `fvgExtend`（只存 meta，未改绘制）、`showStrongWeak`（只控制 swept meta，没有 Strong/Weak 标签）。
+## 进展记录（2026-11-29 23:35，第三轮）
+
+| 批次 | 内容 | 提交 | 参数数 |
+| --- | --- | --- | --- |
+| 第一批 | 默认值（swingLength 50）、BOS/CHoCH、HH/HL/LH/LL、内部虚线/摆动实线、多空配色、Color Candles 默认关 | `f20d8bc` | 10 → 23 |
+| 第二批 | 订单块 Atr/Range 过滤、High/Low/Close 失效、方框样式与 meta | `5067f11` | 23 → 27 |
+| 第三批 | 强弱高低（trailing extremes）、结构方向过滤（All/BOS/CHoCH）、共振过滤、EQ 归一化阈值 + 确认根数 | `7a1ecd3` | 27 → 34 |
+| 第四批 | FVG Auto Threshold（2×平均涨跌幅）+ extend/配色元数据 | `a52fc18` | 34 |
+| 第五批 | 订单块分组（内部/摆动）+ 分组数量与配色 | `af930b9` | 34 → 42 |
+| P2 | 指标名/序列名/16 个事件名中英双语 | `e4ac62b` | — |
+
+### 仍未实现（按优先级）
+
+1. **样式 / 可见范围页签**（逐元素线宽线型字号、逐周期可见性）——需要前端渲染支持；
+2. `labelSize` 的实际渲染（现在只作为设置保存）；
+3. `Mode=Present` 的真实语义；
+4. `fvgExtend` 的绘制效果（当前只写进 meta）；
+5. 前端对象渲染的 `style.lineStyle / opacity / color` 覆盖（后端已经下发，需要确认前端确实用了）；
+6. **右侧拖出空白**：先把 E2E 的 bar↔column 标定改成 `logicalToCoordinate`，再开 `fixRightEdge=false`；
+7. 双语再扩一层：图例/提示里的 `title` 已双语，但「信号：」这类宿主固定文案仍是中文。
