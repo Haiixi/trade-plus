@@ -77,7 +77,7 @@ export function lineContentSig(view: ChartStudySeriesView): string {
 }
 
 /**
- * 对象层签名：对象 id、状态、价格几何、右边界、颜色/透明度/线型/显隐全部计入。
+ * 对象层签名：对象 id、状态、价格几何、锚点/首次可见/右边界、颜色/透明度/线型/显隐全部计入。
  * 对象是低频数据（几十条），逐条哈希即可；状态从 active→mitigated 必须重绘。
  */
 export function objectContentSig(objects: ChartStudyObjectView[]): string {
@@ -91,6 +91,7 @@ export function objectContentSig(objects: ChartStudyObjectView[]): string {
     h = hashNumber(h, obj.opacity);
     h = hashNumber(h, obj.display ? 1 : 0);
     h = hashNumber(h, obj.anchorSec ?? -1);
+    h = hashNumber(h, obj.startSec ?? -1);
     h = hashNumber(h, obj.endSec ?? -1);
     if ('top' in obj.price) {
       h = hashNumber(h, obj.price.top);

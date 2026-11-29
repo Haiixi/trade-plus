@@ -148,6 +148,11 @@ export type ChartStudyEvent = {
   confirmedAt: string | null;
   state: string;
   marker: ChartStudyMarkerSpec | null;
+  /**
+   * 事件声明里的展示标题（META events[].title）。当前快照/patch 载荷不一定携带；
+   * 提示文案优先用它，缺省时前端按 kind 回退。
+   */
+  title?: string | null;
 };
 
 /** SMC/分析对象（AC-08）：稳定 id、价格几何（band 或 level）与生命周期状态。 */

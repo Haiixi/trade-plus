@@ -245,6 +245,12 @@ export type ChartStudyObjectView = {
   /** 价格几何：band 有 top/bottom，level 只有 value。 */
   price: { top: number; bottom: number } | { value: number };
   anchorSec: number | null;
+  /**
+   * 首次可见时间（秒）：脚本声明的 firstVisibleTime（无前视语义），且仅当它
+   * 晚于锚点时生效；null 表示直接从锚点起画。绘制起点用 `startSec ?? anchorSec`，
+   * 排序仍按 anchorSec（签名另计入 startSec，首次可见时间变化必须重绘）。
+   */
+  startSec: number | null;
   /** 失效/撤除时间：画出右边界，null 表示仍是活的（画到最新一根）。 */
   endSec: number | null;
   display: boolean;
@@ -508,9 +514,32 @@ function toObjectView(
     lineStyle: obj.style?.lineStyle ?? 'dashed',
     price: geometry,
     anchorSec: obj.anchorTime ? toSec(obj.anchorTime) : null,
+    startSec: objectStartSec(obj),
     endSec: obj.invalidateTime ? toSec(obj.invalidateTime) : null,
     display,
   };
+}
+
+/**
+ * 对象的首次可见秒数：仅当脚本声明的 firstVisibleTime 存在且严格晚于锚点时生效，
+ * 否则返回 null（从锚点起画）。无锚点的对象按 null 处理（绘制端会丢弃无锚对象）。
+ */
+export function objectStartSec(obj: ChartStudyObjectState): number | null {
+  if (!obj.firstVisibleTime) return null;
+  const anchorSec = obj.anchorTime ? toSec(obj.anchorTime) : null;
+  if (anchorSec == null) return null;
+  const firstVisibleSec = toSec(obj.firstVisibleTime);
+  return firstVisibleSec > anchorSec ? firstVisibleSec : null;
+}
+
+/**
+ * 对象横跨可视区的裁剪判定（纯函数，便于单测）：
+ * 起点超出画布右边界、或失效点横坐标已在可视区左侧之外 → 整个对象不可见。
+ */
+export function objectOutsideViewport(startX: number, endX: number | null, canvasWidth: number): boolean {
+  if (startX > canvasWidth) return true;
+  if (endX != null && endX < 0) return true;
+  return false;
 }
 
 function defaultObjectColor(direction?: 'bullish' | 'bearish'): string {
