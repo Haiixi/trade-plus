@@ -288,8 +288,23 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 
 **单测**：`PyramidAndGateTest` 9 项（加仓 5 + 闸门 4）+ 既有 32 项 = **41/41 通过**。
 
+## 14. 交付总结（本目标完成）
 
+| 里程碑 | 状态 | 证据 |
+| --- | --- | --- |
+| M1 仓位计算器（后端 + 前端） | ✅ 7/7 | 计算/保存/审批/执行接口 + `/position` 页面；单测 9 项、冒烟 5+5 例 |
+| M1.5 分仓与最大安全仓位 | ✅ 6/6 | 容量、三层额度、锁仓、加仓、账本；单测 6+6 项、冒烟 5+2 例 |
+| M2 风控等级与限额 | ✅ 7/7 | 限额矩阵、预检令牌、熔断、闸门、快照；单测 4+3 项、冒烟 7+6 例 |
+| M3 提醒 MVP | ✅ 6/6 | 站内信、飞书 webhook、去重聚合、限流重试、熔断联动；单测 4 项、冒烟 7 例 |
 
+**数据库迁移**：V30（`position_plans`/`position_allocations`/`position_tags`）、V31（`risk_limits`/`risk_limit_items`/`risk_states`/`risk_snapshots`）、V32（`alert_channels`/`alert_rules`/`alert_events`/`alert_cursors`）、V33（`position_plans.order_public_id`）、V34（`instrument_gates`）。
 
+**后端包**：`com.tradepulse.position`（domain/api/service/dto/repo）、`com.tradepulse.alert`（domain/api/service/dto/repo）。
 
+**前端**：`apps/web/src/features/position`（types/api/PositionPage），路由 `/position`，侧边栏「仓位风控」。
 
+**回归**：Java 全量 `test-compile` 通过；position/alert 单测 **41/41**；前端 `tsc -b`、`eslint` 通过，既有测试 **31 项（30 pass / 1 skip）**；`vite build` 受环境 esbuild 临时文件锁影响（既有问题）。
+
+**超出本目标、未做**：M3.5 图表快照与飞书发图（需自建应用审批）；M4 成交回调补 `position_tags` 与 AUTO 模式；M5 区域自动落库与权限闸门（依赖 SMC 分支）；M6 深币实盘。
+
+**运行方式**：后端 `SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/tradepulse` 启动（Flyway 自动到 V34）；前端 `vite dev` 后访问 `/position`。
