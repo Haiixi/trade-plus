@@ -1,0 +1,63 @@
+# SMC 对齐 LuxAlgo + 图表交互优化：实施计划（2026-11-29）
+
+目标：自研图表平台的 SMC 与 TradingView 上 `LuxAlgo - Smart Money Concepts` 的**功能与展示一致**，
+标签/设置中英双语，并修掉图表交互的三个体验问题。依据：`LUXALGO-SMC-SETTINGS.md`（52 项设置 +
+用户实测值，逐页截图）、`TV-SMC-DIFF.md`、`screenshots/luxalgo-settings-0*.png`。
+
+## P0 参数模型（一切功能的前置）
+
+现状：`META.params` 只允许 `int`/`float`（`chart_compute._ALLOWED_PARAM_TYPES`），`MAX_PARAMS = 10`；
+Java `ParamSpec` 只有数值 min/max；Web 参数面板只有数字输入框。
+
+要做：
+
+| 层 | 改动 |
+| --- | --- |
+| Python | `type` 增加 `bool` / `enum`（带 `options`）/ `color`（`#RRGGBB`）；`_resolve_params` 按类型校验并纠错；`MAX_PARAMS` 10 → 64（LuxAlgo 52 项） |
+| Java | `ParamSpec` 增加 `kind`（int/float/bool/enum/color）与 `options`；`resolveParams` 保留非数值；快照 `params` 回显保持类型 |
+| Web | `ChartStudyParamSpec` 增加类型；参数面板按类型渲染 checkbox / select / 颜色选择器；参数值随会话请求提交 |
+| 测试 | Python 参数校验与纠错用例；Java 用 bool/enum 参数的会话快照回显；Web 面板渲染单测 |
+
+验收：一个声明 `bool`/`enum`/`color` 参数的脚本能建会话、改参、快照回显正确；非法值被明确拒绝。
+
+## P1 SMC 功能与展示对齐（按实测值）
+
+1. **默认值**：`swingsLength=50`、`Color Candles=false`、`FVG=false`、日/周/月高低 `false`、
+   `Premium/Discount=false`（用户图上开了的由用户自己开）、内部 OB 开、摆动 OB 关。
+2. **标签**：`BOS`/`CHoCH`、`HH/HL/LH/LL`、`PDH/PWH/PMH/PDL/PWL/PML`、`Strong High/Strong Low`、
+   `Premium/Equilibrium/Discount`、`EQH/EQL`、`OB`/`FVG` —— 并同时给出中英双语（见 P2）。
+3. **线型/配色**：内部结构虚线、摆动结构实线；结构绿/红；水平线 SOLID 蓝；OB 方框带边框；
+   FVG 双色带透明度；区域红/灰/青绿。
+4. **功能补齐**：强弱高低、结构方向过滤（ALL/BOS/CHoCH）、Confluence Filter、OB `Atr` 过滤与
+   `High/Low` 缓解、OB 内部分组（10/5）、FVG `Auto Threshold`+`Extend`+`Timeframe`、
+   EQ `Bars Confirmation`+0.1 归一化阈值、`Mode`（Historical/Present）、`Style`（Colored/Monochrome）、
+   标签字号（tiny/small/normal）。
+5. **「样式」「可见范围」两个页签**：逐元素线宽/线型/字号、逐周期可见性。
+
+验收：同品种同周期下，我们页面与 TV 截图并排对照，标签/配色/线型/区域形态一致；新增功能各有单测。
+
+## P2 中英双语
+
+- 脚本侧：META 的 `name`/`title`/事件 `title`/对象 `label` 支持 `{zh, en}` 或 `*_zh`/`*_en` 双字段；
+- 宿主与前端：按当前语言（`zh-CN`/`en-US`）选择文案，回退规则明确（缺英用中、缺中用 key）；
+- 设置面板：52 项设置的名称与选项也双语（`labels: {zh, en}`）。
+
+验收：切语言后指标名、图例、事件提示、设置项全部跟随；缺译文时有明确回退。
+
+## P3 图表交互（用户体验）
+
+| 问题 | 目标行为 | 落点 |
+| --- | --- | --- |
+| 拖拽不能自由伸缩 | 允许任意方向拖拽/缩放，不被硬边界卡住 | `CandleChart.tsx` 的 `handleScroll`/`handleScale`/`fitContent` |
+| 右边没有行情就不能再拉 | 右侧允许拉出空白（`rightOffset` 可增大、`fixRightEdge=false`），并支持「回到最新」 | 同上 + 双击/按钮复位 |
+| 没有悬停展示水平行情 | 十字线移动时在价格轴显示对应价位、并在图上画水平参考线（可带涨跌幅） | 十字线 `crosshairMove` + 价格轴标签 |
+
+验收：E2E 增加「向右拖出空白 → 双击复位」「十字线价位标签随移动更新」两条断言。
+
+## 执行顺序
+
+1. P0 参数模型（Python → Java → Web + 测试）
+2. P3 图表交互（独立于指标，先修体验）
+3. P1 SMC 功能与展示（分批：标签/线型 → 强弱高低/结构过滤 → OB/FVG/EQ → 样式与可见范围）
+4. P2 双语（在 P1 文案落定时统一接入）
+5. 全套回归：Python / Java / Web / 真实 Chrome E2E（含并排截图对照）
