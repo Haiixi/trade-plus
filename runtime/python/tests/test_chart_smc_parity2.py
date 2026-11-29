@@ -222,7 +222,7 @@ def test_levels_style_and_colour_are_configurable() -> None:
         assert params[key]["default"] is True
 
     meta = validate_source(SMC_SOURCE)["meta"]
-    assert len(meta["params"]) == 51
+    assert len(meta["params"]) == 58
 
 
 def test_labelswitch_and_label_size_reach_objects() -> None:
@@ -239,3 +239,37 @@ def test_labelswitch_and_label_size_reach_objects() -> None:
     small = run_session(SMC_SOURCE, {"swingLength": 2, "labelSize": "tiny"}, _bars(600))
     small_structures = [o for o in small["objects"] if o["type"] in ("bos", "choch")]
     assert {o["style"]["labelSize"] for o in small_structures} == {"tiny"}
+
+def test_zone_and_fvg_switches_and_colours() -> None:
+    """区域开关/三色、FVG 开关/双色：关掉时不画对象，颜色取配置。"""
+    params = {p["key"]: p for p in validate_source(SMC_SOURCE)["meta"]["params"]}
+    assert params["showZones"]["default"] is True
+    assert params["showFvgs"]["default"] is True
+    for key in ("premiumColor", "equilibriumColor", "discountColor", "fvgBullColor", "fvgBearColor"):
+        assert params[key]["type"] == "color", key
+
+    from chart_fixtures_eq import equal_bars
+
+    zone_bars = equal_bars(110.0, 110.0, 100.0, 100.0, rounds=1)
+    plain = run_session(SMC_SOURCE, {"swingLength": 2}, zone_bars)
+    assert [o for o in plain["objects"] if o["type"] in ("premiumZone", "discountZone", "equilibrium")]
+    custom = run_session(
+        SMC_SOURCE,
+        {
+            "swingLength": 2,
+            "premiumColor": "#112233",
+            "equilibriumColor": "#445566",
+            "discountColor": "#778899",
+        },
+        zone_bars,
+    )
+    colours = {o["type"]: o["style"]["color"] for o in custom["objects"] if o["type"] in ("premiumZone", "discountZone", "equilibrium")}
+    assert colours.get("premiumZone") == "#112233"
+    assert colours.get("equilibrium") == "#445566"
+    assert colours.get("discountZone") == "#778899"
+
+    hidden = run_session(SMC_SOURCE, {"swingLength": 2, "showZones": False}, zone_bars)
+    assert [o for o in hidden["objects"] if o["type"] in ("premiumZone", "discountZone", "equilibrium")] == []
+
+    gap_result = run_session(SMC_SOURCE, {"swingLength": 2, "showFvgs": False}, _gap_bars())
+    assert [o for o in gap_result["objects"] if o["type"] in ("fvgUp", "fvgDown")] == []

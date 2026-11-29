@@ -115,8 +115,8 @@ def test_premium_discount_and_equilibrium_from_swing_range() -> None:
     assert eq == pytest.approx((premium[0]["meta"]["rangeHigh"] + premium[0]["meta"]["rangeLow"]) / 2)
     assert premium[0]["price"]["bottom"] == pytest.approx(eq)
     assert discount[0]["price"]["top"] == pytest.approx(eq)
-    assert premium[0]["label"] == "溢价"
-    assert discount[0]["label"] == "折价"
+    assert premium[0]["label"] == "Premium"  # 默认 labelLang=en，与 TV 文案一致
+    assert discount[0]["label"] == "Discount"
 
 
 def test_previous_period_levels_use_only_completed_periods() -> None:

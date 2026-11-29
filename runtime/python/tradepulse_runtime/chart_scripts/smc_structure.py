@@ -174,6 +174,20 @@ META = {
          "labels": {"zh": "周高周低", "en": "Weekly levels"}},
         {"key": "showMonthlyLevels", "type": "bool", "default": True,
          "labels": {"zh": "月高月低", "en": "Monthly levels"}},
+        {"key": "showZones", "type": "bool", "default": True,
+         "labels": {"zh": "溢价折价区域", "en": "Premium/discount zones"}},
+        {"key": "premiumColor", "type": "color", "default": "#F23645",
+         "labels": {"zh": "溢价区颜色", "en": "Premium zone color"}},
+        {"key": "equilibriumColor", "type": "color", "default": "#787B86",
+         "labels": {"zh": "均衡区颜色", "en": "Equilibrium zone color"}},
+        {"key": "discountColor", "type": "color", "default": "#00B883",
+         "labels": {"zh": "折价区颜色", "en": "Discount zone color"}},
+        {"key": "showFvgs", "type": "bool", "default": True,
+         "labels": {"zh": "公允价值缺口", "en": "Fair value gaps"}},
+        {"key": "fvgBullColor", "type": "color", "default": "#00FF68",
+         "labels": {"zh": "看涨缺口颜色", "en": "Bullish FVG color"}},
+        {"key": "fvgBearColor", "type": "color", "default": "#FF0008",
+         "labels": {"zh": "看跌缺口颜色", "en": "Bearish FVG color"}},
     ],
     "series": [
         {
@@ -543,6 +557,17 @@ def step(ctx, state):
     bull_color = str(params.get("bullColor", "#00B883"))
     bear_color = str(params.get("bearColor", "#F23645"))
     label_lang = str(params.get("labelLang", "en"))
+    show_zones = bool(params.get("showZones", True))
+    zone_colors = {
+        "premium": str(params.get("premiumColor", "#F23645")),
+        "equilibrium": str(params.get("equilibriumColor", "#787B86")),
+        "discount": str(params.get("discountColor", "#00B883")),
+    }
+    show_fvgs = bool(params.get("showFvgs", True))
+    fvg_colors = {
+        "bullish": str(params.get("fvgBullColor", "#00FF68")),
+        "bearish": str(params.get("fvgBearColor", "#FF0008")),
+    }
     label_size = str(params.get("labelSize", "small"))
     if label_size not in ("tiny", "small", "normal"):
         label_size = "small"
@@ -877,7 +902,7 @@ def step(ctx, state):
 
     # ------------------------------------------------------------------
     # FVG（公允价值缺口，AC-09）：三根之间的不平衡带；回补即失效
-    if max_fvgs > 0 and len(bars) >= 3:
+    if show_fvgs and max_fvgs > 0 and len(bars) >= 3:
         first = bars[-3]
         third = bars[-1]
         first_high = float(first["high"])
@@ -922,7 +947,7 @@ def step(ctx, state):
                     firstVisibleTime=open_time,
                     status="active",
                     style={
-                        "color": bull_color if gap[0] == "bullish" else bear_color,
+                        "color": fvg_colors[gap[0]],
                         "opacity": 0.1,
                         "labelSize": label_size,
                     },
@@ -958,7 +983,7 @@ def step(ctx, state):
     # 溢价/折价/均衡（AC-09）：以当前摆动区间为基准
     swing_high = s["lastHigh"]
     swing_low = s["lastLow"]
-    if swing_high is not None and swing_low is not None and swing_high["price"] > swing_low["price"]:
+    if show_zones and swing_high is not None and swing_low is not None and swing_high["price"] > swing_low["price"]:
         range_id = "%d-%d" % (epoch(swing_low["time"]), epoch(swing_high["time"]))
         if s["lastRangeId"] != range_id:
             # 只保留最近一个摆动区间的一组：换区间时把上一组三个对象撤掉
@@ -975,13 +1000,13 @@ def step(ctx, state):
                     "zone:premium:%s" % range_id,
                     "premiumZone",
                     direction="bearish",
-                    label="溢价",
+                    label=label_for("Premium", "溢价"),
                     price={"top": swing_high["price"], "bottom": equilibrium},
                     anchorTime=anchor,
                     confirmTime=close_time,
                     firstVisibleTime=anchor,
                     status="active",
-                    style={"color": "#E84A54", "opacity": 0.06},
+                    style={"color": zone_colors["premium"], "opacity": 0.1, "labelSize": label_size},
                     meta={"rangeHigh": swing_high["price"], "rangeLow": swing_low["price"]},
                 )
             )
@@ -990,13 +1015,13 @@ def step(ctx, state):
                     "zone:discount:%s" % range_id,
                     "discountZone",
                     direction="bullish",
-                    label="折价",
+                    label=label_for("Discount", "折价"),
                     price={"top": equilibrium, "bottom": swing_low["price"]},
                     anchorTime=anchor,
                     confirmTime=close_time,
                     firstVisibleTime=anchor,
                     status="active",
-                    style={"color": "#00B883", "opacity": 0.06},
+                    style={"color": zone_colors["discount"], "opacity": 0.1, "labelSize": label_size},
                     meta={"rangeHigh": swing_high["price"], "rangeLow": swing_low["price"]},
                 )
             )
@@ -1004,13 +1029,18 @@ def step(ctx, state):
                 obj(
                     "zone:equilibrium:%s" % range_id,
                     "equilibrium",
-                    label="均衡",
+                    label=label_for("Equilibrium", "均衡"),
                     price={"value": equilibrium},
                     anchorTime=anchor,
                     confirmTime=close_time,
                     firstVisibleTime=anchor,
                     status="active",
-                    style={"color": "#7a6ff0", "opacity": 0.5, "lineStyle": "dotted"},
+                    style={
+                        "color": zone_colors["equilibrium"],
+                        "opacity": 0.5,
+                        "lineStyle": "dotted",
+                        "labelSize": label_size,
+                    },
                 )
             )
 
