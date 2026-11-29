@@ -352,6 +352,16 @@ node apps/web/tests/browser/chart-studies.e2e.mjs --out <dir> --base http://127.
 node apps/web/tests/browser/chart-load.mjs --api http://127.0.0.1:8080 --sessions 10 --bars 2000 --soak-rounds 1200
 ```
 
+### 最终自检（2026-11-29）
+
+| 套件 | 结果 |
+| --- | --- |
+| Python 全量（`runtime/python/tests`） | **441 passed / 3 skipped / 1 failed**——唯一的失败是 `test_live_okx.py::parse_okx_spot_symbol_keeps_hyphen`，属于同分支既有的 live 交易用例（提交 `0e78981` 引入，master 同样），与图表无关，未改动 |
+| Java 图表子集（`Chart*Test,ChartStudies*Test`） | **72/72** |
+| Web 单测 / `tsc -b` / ESLint | **65 pass / 0 fail**、类型通过、0 error（5 warning 为既有） |
+| 真实 Chrome E2E（`E2E_WITH_SMC=1`） | **18 步 / 205 断言全通过** |
+| 5,000 轮小时级浸泡 | 4,975 轮完成、1 次超时错误，p95 715 ms |
+
 ### 关键证据
 
 `evidence/repair-2026-11-28/`：`ac06-pine-import.txt`、`ac07-left-edge-browser-attempt.txt`、
