@@ -1,0 +1,166 @@
+# 策略提醒与仓位风控 · 实施计划
+
+**交付目标**：在现有平台补齐"信号 → 提醒 → 仓位 → 风控 → 执行"的闭环。先做纯计算的仓位计算器与分仓硬顶，再做风控预检与熔断，再打通飞书提醒，最后接深币实盘与保护止损。每一项达到验收标准后再进入下一项。
+
+**相关文档**：[设计](../specs/2026-11-29-strategy-alert-position-risk-design.md) · [API 契约](../api/2026-11-29-strategy-alert-position-risk-api.md) · [指标与信号策略上图设计](../specs/2026-11-27-indicator-strategy-chart-design.md)
+
+---
+
+## 0. 前置与分支
+
+| 项 | 约定 |
+| --- | --- |
+| 基线分支 | `features/261127_indicator-strategy-optimization`（图表/SMC 已落地，10/12 验收通过） |
+| 工作分支 | 建议 `features/261129-position-risk`，从基线切出；不直接改基线 |
+| 数据库 | 新迁移从 **V30** 起（V29 已被图表分支占用） |
+| 区域来源 | M1 用手工/Agent 录入；M5 再接 SMC 自动落库 |
+| 提醒渠道 | M3 先用飞书自定义机器人（文字），M3.5 升级自建应用（发图） |
+| 执行通道 | M4 只走 PAPER；深币实盘放 M6 |
+
+**执行纪律**
+
+1. 每项先跑既有回归（`mvn-test`、`pytest`、`tsc -b`），再做本项改动。
+2. 每个任务记录：改动文件、验证命令、预期、实测、回滚方式。
+3. 接口变更先改 `*-design.md`，再同步 `*-api.md`，最后写代码。
+4. 数值一律 `BigDecimal`/字符串，禁止 `double` 参与金额与价格计算。
+
+## 1. M1 仓位计算器（前置：无）
+
+**目标**：给定权益/杠杆/方向/入场/止损（价格或区域）/止盈，算出数量、名义、保证金、占用率、敞口、R:R、手续费，并逐条给出校验结果。
+
+| 任务 | 改动点 | 验收 | 回滚 |
+| --- | --- | --- | --- |
+| 1.1 领域与公式 | 新增 `com.tradepulse.position.domain`：`SizingInput`、`SizingResult`、`PositionSizer` | 表驱动单测覆盖 §5.1 全部公式；`BigDecimal` 精度到 8 位 | 删除包 |
+| 1.2 区域止损 | `ZoneStopResolver`：`stop = edge ∓ buffer`，`buffer = max(0.25×ATR, 10%×height, 2×tick)` | 手工算例 6 组一致：LONG/SHORT × 窄/常规/宽区域 | 删除类 |
+| 1.3 校验规则 | `PositionChecks`：`RISK_TIER_MATCH`、`RR_MIN`、`LIQ_BUFFER`、`MIN_NOTIONAL`、`MIN_QTY`、`CASH_SUFFICIENT`、`ENTRY_OUTSIDE_ZONE` | 每条规则至少 1 正 1 反例；`LIQ_BUFFER` 硬拦截（`allowed=false`） | 删除类 |
+| 1.4 收敛 | 取整后超 `u_cap` 时按 `q = E × u_cap × L / p0` 二次收敛，标记 `converged`/`convergeReason` | 窄区域用例（1.2% 止损、2x、10,000 U）收敛到 5 ETH；宽区域（12%）拒绝 | 删除逻辑 |
+| 1.5 API | `POST /position-plans/calculate`、`POST /position-plans`、`GET/DELETE` | 见 API 文档 §1；`publicId` 对外，禁止 `userId` 入参 | 删 Controller |
+| 1.6 前端 | `apps/web/src/features/position/`：表单 + 结果面板 + 逐条 checks + 建议值 | 手算 8 组用例逐项对齐；危险止损红框提示 | 删目录 |
+| 1.7 迁移 | `V30__position_plans.sql`、`V31__zones.sql` | Flyway 在空库与既有库各跑一遍 | 新增迁移可空跑回退 |
+
+**M1 退出条件**：8 组用例（含 2x ETH 三档 + 短线/波段两档 + 窄/常规/过宽区域）手算一致；`LIQ_BUFFER` 能拦下危险止损；`mvn-test` 与 `tsc -b` 全绿。
+
+## 2. M1.5 分仓与最大安全仓位（前置：M1）
+
+| 任务 | 改动点 | 验收 |
+| --- | --- | --- |
+| 2.1 上限核算 | `PositionCapacity`：`u_cap = min(u_tier, 1/(L×D_safe)) × 0.8`，`X_cap = L×u_cap`，`X_abs = 2.0` | 四档杠杆表与设计一致；`X_abs` 不可越过 |
+| 2.2 三层额度 | `position_allocations` + `AllocationService`；底仓 60/卫星 30/储备 10；硬约束 底仓≥50、卫星≤40 | 卫星不得占用底仓额度；比例非法时 400 |
+| 2.3 锁仓 | 下单前统一校验 `used_u + 新单 > u_cap` 与 `Σ名义 + 新单 > 2E` | 到顶拒绝并提示差额；`POSITION_CAP_REACHED`、`ABSOLUTE_CAP_EXCEEDED` 各 1 例 |
+| 2.4 加仓 | 浮盈 ≥1R、结构再确认、最多 2 次、量减半、止损上移保本 | 加仓后合计仍 ≤ 硬顶；越界时按可用额度缩减 |
+| 2.5 账本 | `position_tags` 写 `layer/strategy_role/period/zone_id/risk_amount` | 可按层统计盈亏；标签缺失时下单拒绝 |
+
+**退出条件**：到顶后即使有新信号也只入库不执行；账本能回答"底仓赚多少、卫星亏多少"。
+
+## 3. M2 风控等级与限额（前置：M1.5）
+
+| 任务 | 改动点 | 验收 |
+| --- | --- | --- |
+| 3.1 等级计算 | `RiskLevelEvaluator`：保证金占用、敞口、单笔风险、止损距离 → 低/中/高 | 边界值单测；用户只能选更严等级 |
+| 3.2 限额矩阵 | `risk_limits` + 生效优先级（账户 > 用户 > 系统） | 覆盖后生效；系统上限不可放宽（422） |
+| 3.3 预检 | `POST /risk/precheck` 签发 `orderToken`（5 分钟、一次有效） | 无 token 直接下单被拒；token 重放被拒 |
+| 3.4 熔断 | `POST /risk/kill-switch`；触发后禁开新仓、只许减仓 | 熔断期间开仓 422；恢复需显式 RESET |
+| 3.5 冷静期 | 连亏 N 笔自动冷静 4h | 冷静期内开仓拒绝并附原因 |
+| 3.6 流动性/时段闸门 | `GET /risk/gates`；时段外、成交额/价差/深度/波动异常 | 数据缺失按最严（拒绝开仓）；命中发 `LIQUIDITY_GATE_TRIGGERED` |
+| 3.7 快照 | `risk_snapshots` 落订单/持仓维度 | 复盘可还原当时权益、敞口、等级、区域 |
+
+**退出条件**：超限订单被拒且给出可执行建议；熔断后只能减仓；PAPER 与 LIVE 走同一预检。
+
+## 4. M2.5 额度阶梯（前置：M2）
+
+| 任务 | 改动点 | 验收 |
+| --- | --- | --- |
+| 4.1 阶段状态机 | `INCUBATING/PROBATION/PRODUCTION`，按 账户×策略 维度 | 状态迁移有审计 |
+| 4.2 晋升判定 | 样本量（30/60/120 笔或 4 周）+ EV 置信下界 > 0 + 回撤在限 + 拒绝率 <5% + 滑点占比 <30% | 构造三类样本：达标晋升、不达标保持、数据不足保持 |
+| 4.3 降级判定 | 连亏 3/4/5 笔、日亏超限、回撤超限 → 降档；连续两次降级回 `MANUAL` | 降级自动生效并告警 |
+| 4.4 额度映射 | L1 100 U/3 笔、L2 500/10、L3 2,000/20（按权益等比缩放） | 额度与阶梯表一致；超限降级为人工 |
+
+## 5. M3 提醒 MVP（前置：M1；可与 M2 并行）
+
+| 任务 | 改动点 | 验收 |
+| --- | --- | --- |
+| 5.1 事件模型 | `alert_events` + `AlertEventService`：`event_key` 去重、级别、载荷 | 同键 1 分钟内重复只落 1 条 |
+| 5.2 事件源 | 订阅 `pg_notify`（`signal_created`/`order_created`）；风控与权限事件由服务直接写入 | 三类事件（信号/成交/熔断）都可产生 |
+| 5.3 渠道适配 | `AlertChannelPort` + `FeishuWebhookAdapter`（文字/卡片） | 群内可见；`429`/`5xx` 退避重试，5 次后死信 |
+| 5.4 限流 | 令牌桶 5/s、100/min 双桶 | 连发 20 条不丢、不重复 |
+| 5.5 站内信 | `GET /alert-events`、已读标记、未读角标 | 外部渠道全挂时站内仍可查 |
+| 5.6 规则 | `alert_rules` 静默/聚合窗口 | 静默期内不重复推送；聚合后条数下降 |
+
+**退出条件**：飞书群 5 分钟内收到信号/成交/熔断三类消息；限流下不丢消息；站内信与外部渠道同源。
+
+## 6. M3.5 图表快照（前置：M3）
+
+| 任务 | 改动点 | 验收 |
+| --- | --- | --- |
+| 6.1 渲染 | 用当前 candle + 指标数据渲染 PNG（120 根 K + 入场/止损/止盈线 + 触发标注） | 图与页面同源数据；尺寸 ≥800×400、≤500 KB |
+| 6.2 上传 | 飞书自建应用：`tenant_access_token` 缓存 → `im/v1/images` 拿 `image_key` | token 提前 5 分钟刷新；单图上限校验 |
+| 6.3 卡片 | `interactive` 卡片：色标标题 + 数值 + 图 + 深链按钮 | 手机与桌面均可正常显示 |
+| 6.4 降级 | 渲染/上传失败 → 文字 + 深链 | 失败不影响事件入库 |
+
+**退出条件**：告警卡片带图，点击可跳到对应页面；渲染失败有降级且可观测。
+
+## 7. M4 联动闭环与执行模式（前置：M2、M3）
+
+| 任务 | 改动点 | 验收 |
+| --- | --- | --- |
+| 7.1 状态机 | `DRAFT → APPROVED → EXECUTED/EXPIRED/REJECTED`；审批人审计 | 非法迁移 409 |
+| 7.2 执行 | 计划执行：预检 → `orderToken` → 下单（PAPER）→ 落 `position_tags` | 端到端脚本跑通"开仓→越级→熔断→平仓" |
+| 7.3 模式切换 | `execution-modes` API + 二次确认 + 审计 | 切 AUTO 需 `acknowledgedRisk`；长线档拒绝 |
+| 7.4 熔断降级 | 熔断期间 AUTO 自动降 `MANUAL`；连续 3 次被拒降级 | 降级事件可查 |
+| 7.5 日报 | `DAILY_REPORT` 定时汇总（权益、盈亏、敞口、告警数） | 每日定时送达 |
+
+## 8. M5 区域自动落库与权限闸门（前置：M1、M2）
+
+| 任务 | 改动点 | 验收 |
+| --- | --- | --- |
+| 8.1 区域落库 | 图表计算完成后把 OB/FVG/结构对象写入 `zones`（内部端口，不改既有 API） | 同一段历史的区域与图上对象一致；状态机可重放 |
+| 8.2 权限闸门 | `permission_states` + `MTF_PERMISSION` 融合策略（趋势 × 结构 × 周期三段） | R1–R8 矩阵逐条单测；否决时下单 `DIRECTION_VETOED` |
+| 8.3 事件 | `PERMISSION_CHANGED` / `DIRECTION_VETOED` / `REVERSAL_WATCH` | 持反向仓时 `DIRECTION_VETOED` 升 CRITICAL |
+| 8.4 回测重放 | 只用"当时已确认"的区域；同 bar 内先止损后目标 | 与手工回放一致 |
+
+## 9. M6 深币实盘与保护止损（前置：M4；需外部确认）
+
+| 任务 | 改动点 | 验收 |
+| --- | --- | --- |
+| 9.1 适配器 | `execution/deepcoin`：下单/撤单/持仓/条件单查询 | 只读接口先跑通；密钥加密存储 |
+| 9.2 随单 TP/SL | `place_entry_with_protection`：随单提交两腿 | `protectionStatus` 三态正确 |
+| 9.3 两腿互斥 | 一腿成交撤另一腿；`reduceOnly`/`closePosition` 校验 | 止盈成交后止损不残留；反向开仓被阻止 |
+| 9.4 裸仓兜底 | `!= ATTACHED` → 重试 3 次 → `FULL_CLOSE`/`ALERT_ONLY` | 人为造"挂失败"场景，仓位被平掉并 CRITICAL |
+| 9.5 限价单 | 解除 `LIMIT_LIVE_NOT_ENABLED`；LIVE 限价单进入预检 | 限价单可下、可撤、对账一致 |
+| 9.6 对账 | 定时核对本地订单与交易所持仓 | 不一致时告警并停止新开仓 |
+
+**外部前置**：深币是否支持 `reduceOnly`/`closePosition`；触发价用标记价还是最新价；是否有测试网；最小下单量与步长；随单 TP/SL 失败语义。
+
+## 10. 验证命令
+
+```bash
+# 后端（JDK 25 + Maven；隔离 PostgreSQL 的 tradepulse_test）
+mvn -pl tradepulse-bootstrap "-Dtest=Position*Test,Risk*Test,Alert*Test,Zone*Test" test
+
+# Python（本项目改动不涉及，回归即可）
+cd runtime/python && python -m pytest -q tests
+
+# 前端
+cd apps/web && npx tsc -b && npm run lint
+
+# 端到端（PAPER）
+node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
+```
+
+## 11. 完成条件
+
+1. M1–M4 的全部退出条件满足，且回归全绿（`mvn-test`、`pytest`、`tsc -b`、`lint`）。
+2. 数值用例表（手算对照）随代码入库，覆盖 §5.1/§5.3/§5.4 全部公式。
+3. 每个里程碑留下：改动清单、复跑命令、预期/实测、证据位置、回滚方式。
+4. M5/M6 若因外部输入未就绪，明确记录输入项、负责人与恢复方法，其余独立工作继续。
+
+## 12. 风险与外部阻塞
+
+| 项 | 影响 | 处理 |
+| --- | --- | --- |
+| 深币无 `reduceOnly` | 两腿互斥失效风险 | M6.3 前置核实；无该语义则严格数量平仓 + 成交核对 |
+| 深币无测试网 | 实盘验证有资金风险 | 小额（≤100 U）+ 只读模式先通 |
+| 飞书自建应用审批 | 发图延后 | M3 先机器人文字，M3.5 升级 |
+| 区域自动落库依赖图表分支 | M5 延后 | M1 先手工/Agent |
+| 权益基准未定 | 额度阶梯无法等比缩放 | 以配置项 `account.equityBase` 参数化，评审时确认取值 |
+| 代币化股票时段/流动性数据 | 闸门无法量化 | 无数据按最严（拒绝开仓） |
