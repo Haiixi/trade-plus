@@ -105,6 +105,32 @@ META = {
          "labels": {"zh": "缺口自动阈值", "en": "FVG auto threshold"}},
         {"key": "fvgExtend", "type": "int", "default": 1, "min": 0, "max": 20,
          "labels": {"zh": "缺口延伸(根)", "en": "Extend FVG (bars)"}},
+        {"key": "equalBars", "type": "int", "default": 3, "min": 1, "max": 20,
+         "labels": {"zh": "等高等低确认根数", "en": "Bars confirmation"}},
+        {"key": "equalThreshold", "type": "float", "default": 0.1, "min": 0.0, "max": 0.5, "step": 0.01,
+         "labels": {"zh": "等高等低阈值(0-1)", "en": "Equal threshold (0-1)"}},
+        {"key": "confluence", "type": "bool", "default": False,
+         "labels": {"zh": "共振过滤", "en": "Confluence filter"}},
+        {"key": "swingBullFilter", "type": "enum", "options": ["All", "BOS", "CHoCH"], "default": "All",
+         "labels": {"zh": "摆动多头结构", "en": "Swing bullish structure"},
+         "optionLabels": {"All": {"zh": "全部", "en": "All"},
+                          "BOS": {"zh": "仅 BOS", "en": "BOS"},
+                          "CHoCH": {"zh": "仅 CHoCH", "en": "CHoCH"}}},
+        {"key": "swingBearFilter", "type": "enum", "options": ["All", "BOS", "CHoCH"], "default": "All",
+         "labels": {"zh": "摆动空头结构", "en": "Swing bearish structure"},
+         "optionLabels": {"All": {"zh": "全部", "en": "All"},
+                          "BOS": {"zh": "仅 BOS", "en": "BOS"},
+                          "CHoCH": {"zh": "仅 CHoCH", "en": "CHoCH"}}},
+        {"key": "internalBullFilter", "type": "enum", "options": ["All", "BOS", "CHoCH"], "default": "All",
+         "labels": {"zh": "内部多头结构", "en": "Internal bullish structure"},
+         "optionLabels": {"All": {"zh": "全部", "en": "All"},
+                          "BOS": {"zh": "仅 BOS", "en": "BOS"},
+                          "CHoCH": {"zh": "仅 CHoCH", "en": "CHoCH"}}},
+        {"key": "internalBearFilter", "type": "enum", "options": ["All", "BOS", "CHoCH"], "default": "All",
+         "labels": {"zh": "内部空头结构", "en": "Internal bearish structure"},
+         "optionLabels": {"All": {"zh": "全部", "en": "All"},
+                          "BOS": {"zh": "仅 BOS", "en": "BOS"},
+                          "CHoCH": {"zh": "仅 CHoCH", "en": "CHoCH"}}},
     ],
     "series": [
         {
@@ -234,6 +260,8 @@ def init(params):
         "swingIds": {"swing-high": [], "swing-low": [], "internal-high": [], "internal-low": []},
         "structureIds": [],
         "equalIds": [],
+        # Strong/Weak High-Low：跟踪区间内最高/最低（TV 的 trailing extremes）
+        "trailing": {"top": None, "topTime": None, "bottom": None, "bottomTime": None},
     }
 
 
@@ -332,12 +360,20 @@ def step(ctx, state):
         kind = "choch" if (direction > 0 and structure["trend"] < 0) or (
             direction < 0 and structure["trend"] > 0
         ) else "bos"
+        previous_trend = structure["trend"]
         structure["trend"] = direction
-        if scope == "swing":
+        # 结构方向过滤（TV 的 Bullish/Bearish Structure = ALL/BOS/CHoCH）：
+        # 被过滤的结构不画对象、不发事件，但趋势与级别清理照常推进。
+        wanted = (bull_filters if direction > 0 else bear_filters)[scope]
+        allowed = wanted == "All" or wanted.upper() == kind.upper()
+        # 共振过滤：内部结构与摆动趋势同向时才显示
+        if allowed and confluence_filter and scope == "internal":
+            allowed = s["swing"]["trend"] == 0 or s["swing"]["trend"] == direction
+        if allowed and scope == "swing":
             # 事件标记只来自 swing 结构：internal 结构作为更轻的对象图层存在，
             # 避免同一次破位在两个层级各打一个标记、把默认视图塞满。
             ops.append({"op": "event", "kind": kind + ("Up" if direction > 0 else "Down")})
-        if max_structures > 0:
+        if allowed and max_structures > 0:
             # 结构线是有限线段：锚在被突破的摆动点，止于突破 bar
             # （invalidateTime=open_time）——不再从突破处延伸到最新。
             # 无前视语义由 confirmTime 表达（不设 firstVisibleTime：前端从
@@ -434,6 +470,10 @@ def step(ctx, state):
         },
         "structureIds": list(state.get("structureIds", [])),
         "equalIds": list(state.get("equalIds", [])),
+        "trailing": dict(
+            state.get("trailing")
+            or {"top": None, "topTime": None, "bottom": None, "bottomTime": None}
+        ),
     }
     params = ctx["params"]
     swing_length = int(params.get("swingLength", 50))
@@ -462,6 +502,17 @@ def step(ctx, state):
     ob_mitigation = str(params.get("obMitigation", "High/Low"))
     fvg_extend = int(params.get("fvgExtend", 1))
     fvg_auto_threshold = bool(params.get("fvgAutoThreshold", True))
+    equal_bars = int(params.get("equalBars", 3))
+    equal_threshold = float(params.get("equalThreshold", 0.1))
+    confluence_filter = bool(params.get("confluence", False))
+    bull_filters = {
+        "swing": str(params.get("swingBullFilter", "All")),
+        "internal": str(params.get("internalBullFilter", "All")),
+    }
+    bear_filters = {
+        "swing": str(params.get("swingBearFilter", "All")),
+        "internal": str(params.get("internalBearFilter", "All")),
+    }
     if style_mode == "Monochrome":
         bull_color = "#787B86"
         bear_color = "#787B86"
@@ -584,16 +635,31 @@ def step(ctx, state):
             while len(swing_queue) > max_swings:
                 retract(swing_queue.pop(0), "swingHigh" if side == "high" else "swingLow")
         # EQH/EQL：相邻两个同向枢轴在容差内 → 一条等高等低带（band），锚点取较新的一根
+        # TV 语义：|cur - prev| < Threshold * ATR(200)（Threshold 是 (0, 0.5] 的归一化值），
+        # 确认根数由 equalBars 决定；equalThreshold = 0 时退回旧的百分比模式。
+        eq_tolerance_abs = None
+        if equal_threshold > 0:
+            eq_atr = atr(200)
+            if eq_atr > 0:
+                eq_tolerance_abs = equal_threshold * eq_atr
         for side, obj_type, label in (("high", "equalHighs", "等高"), ("low", "equalLows", "等低")):
+            confirmed = pivot(max(equal_bars, 1), side)
             current = structure[side]
             previous = structure["prevHigh" if side == "high" else "prevLow"]
             if current is None or previous is None:
                 continue
+            if confirmed is not None and confirmed["time"] != current["time"]:
+                continue
             if previous.get("equalWith") == current["time"]:
                 continue
-            base = previous["price"] if previous["price"] > 0 else 1.0
-            if abs(current["price"] - previous["price"]) / base * 100.0 > equal_tolerance:
-                continue
+            gap = abs(current["price"] - previous["price"])
+            if eq_tolerance_abs is not None:
+                if gap >= eq_tolerance_abs:
+                    continue
+            else:
+                base = previous["price"] if previous["price"] > 0 else 1.0
+                if gap / base * 100.0 > equal_tolerance:
+                    continue
             previous["equalWith"] = current["time"]
             equal_id = "equal:%s:%s:%d" % (
                 "high" if side == "high" else "low",
@@ -673,6 +739,63 @@ def step(ctx, state):
                             )
                         )
                         break
+
+    # ------------------------------------------------------------------
+    # Strong / Weak High-Low（TV 的 trailing extremes）：
+    # 区间内最高/最低随每根 bar 更新，趋势反向时该极值算「强」，同向时算「弱」。
+    if show_strong_weak and show_swing:
+        trailing = s["trailing"]
+        if trailing["top"] is None or bar_high > trailing["top"]:
+            trailing["top"] = bar_high
+            trailing["topTime"] = open_time
+        if trailing["bottom"] is None or bar_low < trailing["bottom"]:
+            trailing["bottom"] = bar_low
+            trailing["bottomTime"] = open_time
+        swing_trend = s["swing"]["trend"]
+        high_strength = "strong" if swing_trend < 0 else "weak"
+        low_strength = "strong" if swing_trend > 0 else "weak"
+        high_text = label_for(
+            "Strong High" if high_strength == "strong" else "Weak High",
+            "强高点" if high_strength == "strong" else "弱高点",
+        )
+        low_text = label_for(
+            "Strong Low" if low_strength == "strong" else "Weak Low",
+            "强低点" if low_strength == "strong" else "弱低点",
+        )
+        if trailing["top"] is not None:
+            ops.append(
+                obj(
+                    "trailing-high",
+                    "swingHigh",
+                    scope="swing",
+                    direction="bearish",
+                    label=high_text,
+                    style={"color": bear_color, "lineStyle": "dotted"},
+                    price={"value": trailing["top"]},
+                    anchorTime=trailing["topTime"],
+                    confirmTime=close_time,
+                    firstVisibleTime=trailing["topTime"],
+                    status="active",
+                    meta={"extremes": high_strength, "trailing": True},
+                )
+            )
+        if trailing["bottom"] is not None:
+            ops.append(
+                obj(
+                    "trailing-low",
+                    "swingLow",
+                    scope="swing",
+                    direction="bullish",
+                    label=low_text,
+                    style={"color": bull_color, "lineStyle": "dotted"},
+                    price={"value": trailing["bottom"]},
+                    anchorTime=trailing["bottomTime"],
+                    confirmTime=close_time,
+                    firstVisibleTime=trailing["bottomTime"],
+                    status="active",
+                    meta={"extremes": low_strength, "trailing": True},
+                )
+            )
 
     # ------------------------------------------------------------------
     # FVG（公允价值缺口，AC-09）：三根之间的不平衡带；回补即失效

@@ -82,12 +82,18 @@ def test_chinese_labels_when_label_lang_is_zh() -> None:
 
 
 def test_swing_points_labels_hh_hl_lh_ll_toggle() -> None:
+    def pivots(result: dict) -> list[dict]:
+        return [
+            o
+            for o in _objects(result)
+            if o["type"].startswith("swing") and not (o.get("meta") or {}).get("trailing")
+        ]
+
     off = run_session(SMC_SOURCE, None, _zigzag(600))
-    off_labels = {o.get("label") for o in _objects(off) if o["type"].startswith("swing")}
-    assert off_labels == {None}, "Show Swings Points 默认关时不画摆动点标签"
+    assert {o.get("label") for o in pivots(off)} == {None}, "Show Swings Points 默认关时不画摆动点标签"
 
     on = run_session(SMC_SOURCE, {"showSwingsPoints": True}, _zigzag(600))
-    on_labels = {o.get("label") for o in _objects(on) if o["type"].startswith("swing") if o.get("label")}
+    on_labels = {o.get("label") for o in pivots(on) if o.get("label")}
     assert on_labels, "打开后应出现摆动点标签"
     assert on_labels <= {"HH", "HL", "LH", "LL", "H", "L"}
 
@@ -99,7 +105,9 @@ def _structure_objects(result: dict, scope: str) -> list[dict]:
     return [
         o
         for o in _objects(result)
-        if o["type"] in STRUCTURE_TYPES and o.get("scope") == scope
+        if o["type"] in STRUCTURE_TYPES
+        and o.get("scope") == scope
+        and not (o.get("meta") or {}).get("trailing")
     ]
 
 

@@ -246,9 +246,15 @@ def test_smc_is_deterministic_and_prefix_invariant() -> None:
     # 截断结果里该队列按锚点时间最新的 max(0, N - d) 个对象都必须出现在全量结果里，
     # 更旧的恰好被淘汰（不得出现在全量结果里）。
     structural = ("swingHigh", "swingLow", "bos", "choch")
-    prefix_objects = [o for o in run_session(SMC_SOURCE, params, bars[:100])["objects"]
-                      if o["type"] in structural]
-    full_objects = [o for o in first["objects"] if o["type"] in structural]
+    def _is_trailing(o):
+        return bool((o.get("meta") or {}).get("trailing"))
+    prefix_objects = [
+        o for o in run_session(SMC_SOURCE, params, bars[:100])["objects"]
+        if o["type"] in structural and not _is_trailing(o)
+    ]
+    full_objects = [
+        o for o in first["objects"] if o["type"] in structural and not _is_trailing(o)
+    ]
     assert prefix_objects
     full_ids = {o["id"] for o in full_objects}
     max_swings = int(params["maxSwingPoints"])

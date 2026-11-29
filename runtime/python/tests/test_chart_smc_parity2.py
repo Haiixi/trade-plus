@@ -1,0 +1,160 @@
+"""LuxAlgo SMC 对齐（第三批）：强/弱高低、结构方向过滤、共振过滤、EQ 归一化阈值。
+
+对照 `LUXALGO-SMC-SETTINGS.md`：
+- Strong/Weak High-Low：区间极值按趋势方向判强/弱（TV 的 trailing extremes）
+- Bullish/Bearish Structure = All / BOS / CHoCH
+- Confluence Filter：内部结构需与摆动趋势同向
+- Equal High/Low 的 Threshold 是 (0, 0.5] 的归一化值，乘以 ATR(200)；确认根数 = Bars Confirmation
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from chart_testkit import make_bar
+from tradepulse_runtime.chart_compute import run_session, validate_source
+from tradepulse_runtime.chart_scripts import load_source
+
+SMC_SOURCE = load_source("smc_structure")
+
+
+def _bars(count: int) -> list[dict[str, str]]:
+    """阴阳齐全的锯齿行情（open 取上一根收盘），保证订单块/结构都能触发。"""
+    bars = []
+    price = 100.0
+    previous = price
+    for i in range(count):
+        price += 1.2 if i % 7 < 4 else -1.0
+        bars.append(
+            make_bar(
+                f"2026-01-{1 + i // 288:02d}T{(i // 12) % 24:02d}:{(i % 12) * 5:02d}:00Z",
+                previous,
+                max(price, previous) + 0.9,
+                min(price, previous) - 0.9,
+                price,
+                10.0,
+            )
+        )
+        previous = price
+    return bars
+
+
+def _trailing(result: dict) -> dict[str, dict]:
+    return {
+        o["id"]: o
+        for o in result["objects"]
+        if (o.get("meta") or {}).get("trailing") and o["id"].startswith("trailing")
+    }
+
+
+def test_meta_declares_third_batch_settings() -> None:
+    params = {p["key"]: p for p in validate_source(SMC_SOURCE)["meta"]["params"]}
+    assert params["equalBars"]["default"] == 3
+    assert params["equalThreshold"]["default"] == 0.1
+    assert params["equalThreshold"]["max"] == 0.5
+    assert params["confluence"]["default"] is False
+    for key in ("swingBullFilter", "swingBearFilter", "internalBullFilter", "internalBearFilter"):
+        assert params[key]["options"] == ["All", "BOS", "CHoCH"], key
+        assert params[key]["default"] == "All"
+
+
+def test_strong_weak_layer_follows_the_swing_trend() -> None:
+    result = run_session(SMC_SOURCE, {"swingLength": 2}, _bars(600))
+    trailing = _trailing(result)
+    assert set(trailing) == {"trailing-high", "trailing-low"}
+    high = trailing["trailing-high"]
+    low = trailing["trailing-low"]
+    assert high["label"] in {"Strong High", "Weak High"}
+    assert low["label"] in {"Strong Low", "Weak Low"}
+    # 强/弱由摆动趋势决定：趋势向上时低点是强、高点是弱；反之相反
+    assert (high["label"] == "Strong High") != (low["label"] == "Strong Low")
+    assert high["meta"]["extremes"] in {"strong", "weak"}
+    assert high["style"]["lineStyle"] == "dotted"
+
+
+def test_strong_weak_layer_can_be_switched_off() -> None:
+    result = run_session(SMC_SOURCE, {"showStrongWeak": False}, _bars(600))
+    assert _trailing(result) == {}
+
+
+def test_structure_direction_filter_keeps_only_the_requested_kind() -> None:
+    only_choch = run_session(
+        SMC_SOURCE,
+        {"swingLength": 2, "swingBullFilter": "CHoCH", "swingBearFilter": "CHoCH"},
+        _bars(600),
+    )
+    swing_kinds = {
+        o["type"]
+        for o in only_choch["objects"]
+        if o["type"] in ("bos", "choch") and o.get("scope") == "swing"
+    }
+    assert swing_kinds <= {"choch"}
+
+    only_bos = run_session(
+        SMC_SOURCE,
+        {"swingLength": 2, "swingBullFilter": "BOS", "swingBearFilter": "BOS"},
+        _bars(600),
+    )
+    bos_kinds = {
+        o["type"]
+        for o in only_bos["objects"]
+        if o["type"] in ("bos", "choch") and o.get("scope") == "swing"
+    }
+    assert bos_kinds <= {"bos"}
+
+
+def test_confluence_filter_drops_internal_breaks_against_the_swing_trend() -> None:
+    bars = _bars(600)
+    plain = run_session(SMC_SOURCE, {"swingLength": 2}, bars)
+    filtered = run_session(SMC_SOURCE, {"swingLength": 2, "confluence": True}, bars)
+    plain_internal = [o for o in plain["objects"] if o["type"] in ("bos", "choch") and o.get("scope") == "internal"]
+    filtered_internal = [
+        o for o in filtered["objects"] if o["type"] in ("bos", "choch") and o.get("scope") == "internal"
+    ]
+    assert plain_internal, "未开共振时应有内部结构"
+    assert len(filtered_internal) <= len(plain_internal)
+    # 共振开时，内部结构与摆动趋势（若存在）同向
+    swing_trend = (filtered.get("state") or {}).get("swing", {}).get("trend")
+    if swing_trend:
+        for o in filtered_internal:
+            assert (o["direction"] == "bullish") == (swing_trend > 0)
+
+
+def _eq_objects(result: dict) -> list[dict]:
+    return [o for o in result["objects"] if o["type"] in ("equalHighs", "equalLows")]
+
+
+def test_equal_threshold_is_normalised_by_atr() -> None:
+    """两次冲高相差 0.1：0.1*ATR（≈0.22）认作等高，0.005*ATR（≈0.011）认不出。"""
+    from chart_fixtures_eq import equal_bars
+
+    bars = equal_bars(110.0, 110.1, 100.0, 100.1, rounds=3)
+    loose = run_session(
+        SMC_SOURCE, {"swingLength": 2, "equalThreshold": 0.1, "equalBars": 3}, bars
+    )
+    tight = run_session(
+        SMC_SOURCE, {"swingLength": 2, "equalThreshold": 0.005, "equalBars": 3}, bars
+    )
+    assert _eq_objects(loose), "0.1*ATR 的阈值下应识别出等高等低"
+    assert _eq_objects(tight) == [], "阈值收紧到 0.005*ATR 后不应再识别等高等低"
+    for obj in _eq_objects(loose):
+        assert obj["price"]["top"] >= obj["price"]["bottom"]
+        assert obj["meta"]["tolerancePct"] >= 0
+
+
+def test_percent_fallback_when_threshold_is_zero() -> None:
+    """equalThreshold=0 时退回旧的百分比模式（保证历史数据/旧参数仍可用）。"""
+    bars = _bars(600)
+    percent = run_session(
+        SMC_SOURCE,
+        {"swingLength": 2, "equalThreshold": 0.0, "equalTolerancePct": 5.0},
+        bars,
+    )
+    strict = run_session(
+        SMC_SOURCE,
+        {"swingLength": 2, "equalThreshold": 0.0, "equalTolerancePct": 0.0},
+        bars,
+    )
+    loose_count = len([o for o in percent["objects"] if o["type"] in ("equalHighs", "equalLows")])
+    strict_count = len([o for o in strict["objects"] if o["type"] in ("equalHighs", "equalLows")])
+    assert loose_count >= strict_count
