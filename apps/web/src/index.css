@@ -442,3 +442,17 @@ button:not([class]):disabled { opacity: 0.5; }
   vertical-align: 1px;
   opacity: 0.9;
 }
+
+/* 最近浏览栏（全站常驻，跟随页面宽度对齐） */
+.main-recent {
+  width: 100%;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-6) 0;
+}
+
+.main-recent .recent-bar { margin-bottom: 0; }
+
+@media (max-width: 760px) {
+  .main-recent { padding: var(--space-3) var(--space-4) 0; }
+}

@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { Link, NavLink, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { lastMarket, rememberMarket } from '../markets/recentInstruments';
+import { RecentInstrumentsBar } from '../markets/components/RecentInstrumentsBar';
 
 type NavKey =
   | 'market'
@@ -165,7 +166,17 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
         {renderNavLinks(run, () => setMenuOpen(false))}
       </aside>
 
-      <main className="main">{children}</main>
+      <main className="main">
+        <div className="main-recent">
+          <RecentInstrumentsBar
+            currentMarketId={effectiveMarket}
+            currentInstrumentId={
+              params.instrumentId ? decodeURIComponent(params.instrumentId) : undefined
+            }
+          />
+        </div>
+        {children}
+      </main>
 
       <nav className="mobile-tabbar" aria-label="主导航">
         {(

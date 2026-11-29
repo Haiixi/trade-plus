@@ -39,7 +39,6 @@ import {
   formatPrice,
   toAssetClass,
 } from '../marketId';
-import { RecentInstrumentsBar } from '../components/RecentInstrumentsBar';
 import { recordRecent } from '../recentInstruments';
 import type {
   Candle,
@@ -911,7 +910,6 @@ export function MarketAnalysisPage() {
   return (
     <AppShell activeNav="market" marketId={marketId}>
       <div className="page">
-        <RecentInstrumentsBar currentMarketId={marketId} currentInstrumentId={instrumentId} />
         <section className="instrument-head">
           <div>
             <div className="instrument-title">

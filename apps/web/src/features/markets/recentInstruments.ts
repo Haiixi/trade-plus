@@ -21,7 +21,7 @@ function read(): RecentInstrument[] {
 
 function write(items: RecentInstrument[]): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(items.slice(0, LIMIT)));
+    localStorage.setItem(KEY, JSON.stringify(items.slice(-LIMIT)));
   } catch {
     /* 忽略配额错误 */
   }

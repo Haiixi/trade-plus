@@ -31,9 +31,7 @@ export function RecentInstrumentsBar({ currentMarketId, currentInstrumentId }: P
     return null;
   }
 
-  const active = items.find((item) => item.instrumentId === currentInstrumentId);
-  const rest = items.filter((item) => item.instrumentId !== currentInstrumentId);
-  const ordered = active ? [active, ...rest] : items;
+  const ordered = items;
 
   return (
     <div className="recent-bar" aria-label="最近浏览">
