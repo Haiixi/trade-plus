@@ -428,7 +428,7 @@ function makeObjectPrimitive(
               ctx.fillRect(x1, y, width, height);
             }
             ctx.strokeStyle = withAlpha(obj.color, Math.min(1, obj.opacity + 0.35));
-            ctx.lineWidth = 1;
+            ctx.lineWidth = obj.lineWidth ?? 1;
             ctx.setLineDash(obj.lineStyle === 'solid' ? [] : [4, 3]);
             ctx.strokeRect(x1 + 0.5, y + 0.5, width - 1, height - 1);
             if (showLabels && obj.label) {
@@ -445,7 +445,7 @@ function makeObjectPrimitive(
               continue;
             }
             ctx.strokeStyle = withAlpha(obj.color, Math.min(1, obj.opacity + 0.5));
-            ctx.lineWidth = 1;
+            ctx.lineWidth = obj.lineWidth ?? 1;
             ctx.setLineDash(obj.lineStyle === 'solid' ? [] : [4, 3]);
             ctx.beginPath();
             ctx.moveTo(x1, y + 0.5);
@@ -748,6 +748,8 @@ export function CandleChart({
   /** L2 提示条上的「关闭图层」：关闭后整层研究内容不画，可恢复。 */
   const [budgetClosed, setBudgetClosed] = useState(false);
   const crosshairBridgeRef = useRef<HTMLDivElement>(null);
+  /** 右侧留白：打开后放开 fixRightEdge，可以向右拖出空白区、自由缩放。 */
+  const [freeRight, setFreeRight] = useState(false);
   const mainChart = useRef<IChartApi | null>(null);
   const subChart = useRef<IChartApi | null>(null);
   const mainBundle = useRef<MainSeriesBundle | null>(null);
@@ -852,6 +854,14 @@ export function CandleChart({
       height: 160,
       autoSize: true,
     });
+    // 开发期调试钩子：E2E 用它精确读取可视区间（生产构建不注入）
+    if (import.meta.env.DEV) {
+      (globalThis as unknown as { __chartDebug?: unknown }).__chartDebug = {
+        main,
+        sub,
+        range: () => main.timeScale().getVisibleLogicalRange(),
+      };
+    }
     mainChart.current = main;
     subChart.current = sub;
     fittedFor.current = '';
@@ -1015,6 +1025,14 @@ export function CandleChart({
     };
   }, []);
 
+
+
+  /** 右侧留白开关：只在切换时改 timeScale 的 fixRightEdge，不动数据与默认视口。 */
+  useEffect(() => {
+    for (const chart of [mainChart.current, subChart.current]) {
+      chart?.timeScale().applyOptions({ fixRightEdge: !freeRight });
+    }
+  }, [freeRight]);
   useEffect(() => {
     // 记录切换瞬间 props 里的旧数据签名：新周期的数据与旧数据可能共享部分 openTime
     // （例如 1d 的 00:00 也是 5m 的 00:00），仅凭 openTime 判序列身份会误判，
@@ -1857,7 +1875,7 @@ export function CandleChart({
             onClick={() => setBudgetClosed(true)}
             style={{ marginLeft: 8, background: 'none', border: 'none', color: '#f0b90b', cursor: 'pointer', textDecoration: 'underline' }}
           >
-            关闭图层
+            关闭图层 / Hide
           </button>
         </div>
       ) : null}
@@ -1883,8 +1901,28 @@ export function CandleChart({
               </span>
             </>
           ) : (
-            <span>暂无数据</span>
+            <span>暂无数据 / No data</span>
           )}
+          <button
+            type="button"
+            className="chart-free-right"
+            data-testid="chart-free-right-toggle"
+            aria-pressed={freeRight}
+            title="右侧留白：打开后可以向右拖出空白区、自由缩放；关闭时贴住最新一根"
+            onClick={() => setFreeRight((value) => !value)}
+            style={{
+              marginLeft: 'auto',
+              fontSize: 11,
+              padding: '1px 8px',
+              borderRadius: 4,
+              border: '1px solid currentColor',
+              background: freeRight ? 'rgba(240, 185, 11, 0.18)' : 'transparent',
+              color: freeRight ? '#f0b90b' : 'inherit',
+              cursor: 'pointer',
+            }}
+          >
+            {freeRight ? '右侧留白：开' : '右侧留白：关'}
+          </button>
         </div>
         <div className="chart-legend chart-legend-secondary">
           {mainIndicators.includes('MA') ? (
@@ -1936,7 +1974,7 @@ export function CandleChart({
                   className="legend-line"
                   style={{ background: ev.marker?.color ?? 'currentColor' }}
                 />
-                {`信号：${eventKindLabel(ev)} · 触发 ${formatCrosshairTime(toTs(ev.anchorTime)).slice(5)} · 收盘确认 ${confirmTimeLabel(ev)}`}
+                {`信号 / Signal：${eventKindLabel(ev)} · 触发 ${formatCrosshairTime(toTs(ev.anchorTime)).slice(5)} · 收盘确认 ${confirmTimeLabel(ev)}`}
               </span>
             ))}
           </div>
@@ -1960,7 +1998,7 @@ export function CandleChart({
       >
         <div className="chart-legend">
           <strong>{subLabel}</strong>
-          <span>共享时间轴</span>
+          <span>共享时间轴 / Shared axis</span>
         </div>
         <div ref={subRef} style={{ width: '100%', height: 160 }} />
       </section>
@@ -1968,4 +2006,3 @@ export function CandleChart({
     </div>
   );
 }
-

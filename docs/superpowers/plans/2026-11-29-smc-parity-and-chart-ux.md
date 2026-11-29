@@ -162,3 +162,48 @@ Equal High/Low（开关/确认根数/阈值/字号→共用）、FVG（开关/�
 1. E2E 标定改造（`logicalToCoordinate`）→ 打开 `fixRightEdge=false`，完成「右侧可拖出空白」；
 2. 宿主固定文案双语（「信号：」「共享时间轴」等）；
 3. 「样式」「可见范围」两个页签的前端形态（后端已具备 style 字段与逐对象可见性开关）。
+## 进展记录（2026-11-30 00:55，第六轮）
+
+**右侧留白 / 自由拖拽落地**（原目标项 ④ 的最后一块）：
+
+- 图表头部新增「右侧留白」开关（`chart-free-right-toggle`）：打开时主/副图 `timeScale.applyOptions({fixRightEdge:false})`，
+  可以向右拖出空白区、自由缩放；关闭即贴回最新一根。**默认关闭，默认视口与原来完全一致**。
+- 新增仅开发期注入的 `__chartDebug` 钩子（`import.meta.env.DEV` 守卫），E2E 用它精确读取可视逻辑区间。
+- E2E 新增 `S16-free-right-blank`（`E2E_FREE_RIGHT=1`，5 条断言）：开关存在且默认关 → 贴边时向右拖
+  `range.to` 不再增长 → 打开后再拖 `to` 明显变大（= 右侧留白）→ 关掉再拖又贴回边界。
+  全量跑（`E2E_WITH_SMC=1 E2E_FREE_RIGHT=1`）**18+1 步全 PASS**；
+  证据 `evidence/free-right-e2e-2026-11-30.json` 与 `evidence/free-right-blank.png`。
+
+**宿主固定文案双语**：「信号：」「共享时间轴」「关闭图层」「暂无数据」「加载更早」都改成中英并列。
+
+| 目标项 | 状态 |
+| --- | --- |
+| ① 参数模型 bool/enum/color/timeframe | ✅ |
+| ② 52 项设置与绘制 | ✅ |
+| ③ 中英双语 | ✅（参数/选项/指标名/序列/事件/结构/区域标签 + 宿主固定文案） |
+| ④ 图表交互 | ✅ 悬停水平行情、双击复位、自由缩放、**右侧留白** |
+| ⑤ 全套验证 | ✅ Python/Java/Web/E2E |
+## 进展记录（2026-11-30 01:05，第七轮）—— 「样式」「可见范围」落地
+
+TV 的两个设置页签在本平台以「图层内联面板」落地：
+
+**样式 / Style**（`chartObjectStyle.ts` + `ChartStudyLayers`）：
+
+- 每个对象类别（结构线、摆动点、订单块、缺口、区域、水平线）可选**线型**（实线/虚线/点线）与**标签字号**（极小/小/正常），
+  另有线宽 1/2/3 的覆盖字段；
+- 覆盖写入 `localStorage`（`tradepulse.chartObjectStyle`），在 `buildChartStudiesView` 里经 `resolveObjectStyle`
+  落到每个对象视图的 `lineStyle/lineWidth/labelSize`，渲染端按 `obj.lineWidth` 画线、按字号画标签；
+- 脚本自带样式是兜底，用户覆盖优先。
+
+**可见范围 / Visibility**：
+
+- 每个图层可勾选 1m / 5m / 15m / 1h / 4h / 1d 是否可见；
+- 当前周期被隐藏的图层**不参与会话**（`studySelections` 里直接跳过），因此不消耗计算；
+- 同样持久化到 `localStorage`（`tradepulse.chartObjectVisibility`）。
+
+测试与回归：
+
+- 新增 `tests/chartObjectStyle.test.ts` 3 项（覆盖读写、非法值丢弃、可见范围过滤）；
+- Web 86 → **89 passed**、`tsc` 0 错误；
+- 全量 E2E（`E2E_WITH_SMC=1 E2E_FREE_RIGHT=1`）**18+1 步全 PASS**；
+- 参数面板截图证据：`evidence/smc-params-panel-2026-11-30.png`（65 个设置项全部可见，含「缺口周期」）。

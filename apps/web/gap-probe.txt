@@ -1,7 +1,7 @@
 gap probe (controlled + real strategy), product UI, real Chrome
 
 == controlled probe: instrument C, 20 bars, indicator compiled via POST /chart-studies/compile (kind=indicator) ==
-artifactId=118787e8-e54c-4957-b00d-52a45a148f64
+artifactId=fd063a45-ab13-4fc0-a19a-d82125038ad2
 mapping: {"b0":-6.09,"s":55.549,"corr":0.992,"validated":true,"firstVisibleBar":1,"lastVisibleBar":19} spacing≈55.55px
 total opaque ink: probe(#FF00FF)=106px dots(#00FFFF)=66px
 
@@ -39,14 +39,14 @@ bars 1..8 (bear null between the bar-0 0.0 point and bar 9) are never published,
 bar-0/9 gap is verified via the controlled probe above; below are the live session gaps.
 
 null gaps between published segments (up to 2 widest per series): expect 0 px inside, ink on both flanks
-{"series":"bull","gapBars":[366,393],"inner":{"from":882,"to":972},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
-{"series":"bull","gapBars":[316,340],"inner":{"from":705,"to":785},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
-{"series":"bull","gapBars":[218,240],"inner":{"from":358,"to":431},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
-{"series":"bull","gapBars":[265,287],"inner":{"from":525,"to":597},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
-{"series":"bull","gapBars":[169,190],"inner":{"from":185,"to":254},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
-{"series":"bear","gapBars":[288,315],"inner":{"from":606,"to":697},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
-{"series":"bear","gapBars":[191,217],"inner":{"from":263,"to":350},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
-{"series":"bear","gapBars":[341,365],"inner":{"from":793,"to":873},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
-{"series":"bear","gapBars":[145,168],"inner":{"from":100,"to":176},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
-{"series":"bear","gapBars":[241,264],"inner":{"from":440,"to":516},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
-{"series":"bear","gapBars":[394,417],"inner":{"from":981,"to":1057},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bull","gapBars":[366,393],"inner":{"from":883,"to":974},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bull","gapBars":[316,340],"inner":{"from":704,"to":785},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bull","gapBars":[218,240],"inner":{"from":354,"to":428},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bull","gapBars":[265,287],"inner":{"from":522,"to":596},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bull","gapBars":[169,190],"inner":{"from":179,"to":249},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[288,315],"inner":{"from":604,"to":696},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[191,217],"inner":{"from":258,"to":346},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[341,365],"inner":{"from":794,"to":874},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[145,168],"inner":{"from":93,"to":170},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[241,264],"inner":{"from":436,"to":514},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}
+{"series":"bear","gapBars":[394,417],"inner":{"from":983,"to":1060},"px":0,"leftFlankPx":true,"rightFlankPx":true,"ok":true}

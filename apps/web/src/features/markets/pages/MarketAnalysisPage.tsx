@@ -3,6 +3,14 @@ import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
 import { ChartParamPanel } from '../components/ChartParamPanel';
+import {
+  isLayerHiddenOn,
+  loadHiddenIntervals,
+  loadStyleOverrides,
+  saveHiddenIntervals,
+  saveStyleOverrides,
+  type ObjectStyleOverrides,
+} from '../chartObjectStyle';
 import { addGroupItem, fetchGroupItems, getDefaultGroup, removeGroupItem } from '../../watchlists/api';
 import {
   fetchCandles,
@@ -41,7 +49,6 @@ import {
   formatPrice,
   toAssetClass,
 } from '../marketId';
-import { recordRecent } from '../recentInstruments';
 import type {
   Candle,
   CandleInterval,
@@ -190,10 +197,6 @@ export function MarketAnalysisPage() {
   const assetClass = toAssetClass(marketId);
 
   const [instrument, setInstrument] = useState<Instrument | null>(null);
-  useEffect(() => {
-    if (!instrumentId) return;
-    recordRecent({ instrumentId, marketId, name: instrument?.name });
-  }, [instrumentId, marketId, instrument?.name]);
   const [period, setPeriod] = useState<ChartPeriod>(assetClass === 'CN_STOCK' ? 'trend' : '1d');
   const [mainIndicators, setMainIndicators] = useState<MainIndicatorKind[]>(['MA']);
   const [subIndicator, setSubIndicator] = useState<SubIndicatorKind>('MACD');
@@ -214,6 +217,10 @@ export function MarketAnalysisPage() {
   const [chartStudyIds, setChartStudyIds] = useState<string[]>([]);
   const [chartParams, setChartParams] = useState<Record<string, Record<string, string>>>({});
   const [layerToggles, setLayerToggles] = useState<ChartStudiesDisplayToggles>(loadLayerToggles);
+  /** 「样式」页签：逐图层的逐元素线型/线宽/字号覆盖（本地持久化）。 */
+  const [objectStyles, setObjectStyles] = useState<ObjectStyleOverrides>(loadStyleOverrides);
+  /** 「可见范围」页签：图层在哪些周期上隐藏。 */
+  const [hiddenIntervals, setHiddenIntervals] = useState<Record<string, string[]>>(loadHiddenIntervals);
   const [importOpen, setImportOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ChartStudyImportResult | null>(null);
@@ -720,6 +727,8 @@ export function MarketAnalysisPage() {
     chartStudyIds.forEach((artifactId, i) => {
       const art = chartArtifacts.find((a) => a.artifactId === artifactId);
       if (!art) return;
+      // 「可见范围」：当前周期被隐藏的图层不参与会话（不挂载也就不消耗计算）
+      if (isLayerHiddenOn(`a:${artifactId}`, String(period), hiddenIntervals)) return;
       const check = validateChartParams(art, chartParams[artifactId] ?? {});
       if (!check.ok) return;
       list.push({
@@ -765,6 +774,14 @@ export function MarketAnalysisPage() {
       // 忽略写入失败
     }
   }, [layerToggles]);
+
+  useEffect(() => {
+    saveStyleOverrides(objectStyles);
+  }, [objectStyles]);
+
+  useEffect(() => {
+    saveHiddenIntervals(hiddenIntervals);
+  }, [hiddenIntervals]);
 
   // 参数键入做轻量延迟：避免每次键击都重建服务端会话
   const deferredStudySelections = useDeferredValue(studySelections);
@@ -827,8 +844,8 @@ export function MarketAnalysisPage() {
   studyHistoryRef.current = chartStudies.loadHistory;
 
   const chartStudiesView = useMemo(
-    () => buildChartStudiesView(chartStudies.state, layerToggles, chartStudies.preview),
-    [chartStudies.state, layerToggles, chartStudies.preview],
+    () => buildChartStudiesView(chartStudies.state, layerToggles, chartStudies.preview, objectStyles),
+    [chartStudies.state, layerToggles, chartStudies.preview, objectStyles],
   );
 
   const studyNames = useMemo(() => {
@@ -1099,6 +1116,11 @@ export function MarketAnalysisPage() {
             names={studyNames}
             toggles={layerToggles}
             onToggle={toggleLayer}
+            objectStyles={objectStyles}
+            onObjectStyleChange={setObjectStyles}
+            hiddenIntervals={hiddenIntervals}
+            onHiddenIntervalsChange={setHiddenIntervals}
+            currentInterval={period}
             hasMoreHistory={chartStudies.hasMoreHistory}
             onLoadOlder={() => {
               if (chartStudies.state) void chartStudies.loadHistory(PAGE_SIZE, chartStudies.state);
