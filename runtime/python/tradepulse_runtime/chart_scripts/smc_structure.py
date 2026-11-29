@@ -25,7 +25,7 @@ CHoCH（逆势翻转）；突破发生时把突破前最后一根反向蜡烛记
 META = {
     "schemaVersion": 2,
     "kind": "strategy",
-    "name": "SMC 结构（突破/反转/订单块）",
+    "name": "SMC 结构 · Smart Money Concepts",
     "overlay": True,
     "warmup": 60,
     "params": [
@@ -136,7 +136,7 @@ META = {
         {
             "id": "swingHigh",
             "kind": "line",
-            "title": "摆动高点",
+            "title": "摆动高点 Swing High",
             "visible": True,
             "color": "#E84A54",
             "width": 1,
@@ -145,7 +145,7 @@ META = {
         {
             "id": "swingLow",
             "kind": "line",
-            "title": "摆动低点",
+            "title": "摆动低点 Swing Low",
             "visible": True,
             "color": "#00B883",
             "width": 1,
@@ -156,81 +156,81 @@ META = {
     "events": [
         {
             "kind": "bosUp",
-            "title": "突破向上",
+            "title": "突破向上 BOS Up",
             "marker": {"position": "belowBar", "shape": "labelUp", "text": "突破", "size": "tiny"},
         },
         {
             "kind": "bosDown",
-            "title": "突破向下",
+            "title": "突破向下 BOS Down",
             "marker": {"position": "aboveBar", "shape": "labelDown", "text": "突破", "size": "tiny"},
         },
         {
             "kind": "chochUp",
-            "title": "反转向上",
+            "title": "反转向上 CHoCH Up",
             "marker": {"position": "belowBar", "shape": "labelUp", "text": "反转", "size": "small"},
         },
         {
             "kind": "chochDown",
-            "title": "反转向下",
+            "title": "反转向下 CHoCH Down",
             "marker": {"position": "aboveBar", "shape": "labelDown", "text": "反转", "size": "small"},
         },
         {
             "kind": "fvgUp",
-            "title": "看涨缺口",
+            "title": "看涨缺口 Bullish FVG",
             "marker": {"position": "belowBar", "shape": "labelUp", "text": "缺口", "size": "tiny"},
         },
         {
             "kind": "fvgDown",
-            "title": "看跌缺口",
+            "title": "看跌缺口 Bearish FVG",
             "marker": {"position": "aboveBar", "shape": "labelDown", "text": "缺口", "size": "tiny"},
         },        {
             "kind": "eqhFormed",
-            "title": "等高形成",
+            "title": "等高形成 Equal High",
             "marker": {"position": "aboveBar", "shape": "labelDown", "text": "等高", "size": "tiny"},
         },
         {
             "kind": "eqlFormed",
-            "title": "等低形成",
+            "title": "等低形成 Equal Low",
             "marker": {"position": "belowBar", "shape": "labelUp", "text": "等低", "size": "tiny"},
         },
         {
             "kind": "obCreated",
-            "title": "订单块形成",
+            "title": "订单块形成 Order Block",
             "marker": {"position": "aboveBar", "shape": "labelDown", "text": "订单块", "size": "tiny"},
         },
         {
             "kind": "obMitigated",
-            "title": "订单块回踩",
+            "title": "订单块回踩 OB Mitigated",
             "marker": {"position": "belowBar", "shape": "labelUp", "text": "回踩", "size": "tiny"},
         },
         {
             "kind": "pdhBreak",
-            "title": "上破前日高",
+            "title": "上破前日高 PDH Break",
             "marker": {"position": "aboveBar", "shape": "labelDown", "text": "破日高", "size": "tiny"},
         },
         {
             "kind": "pdlBreak",
-            "title": "下破前日低",
+            "title": "下破前日低 PDL Break",
             "marker": {"position": "belowBar", "shape": "labelUp", "text": "破日低", "size": "tiny"},
         },
         {
             "kind": "pwhBreak",
-            "title": "上破前周高",
+            "title": "上破前周高 PWH Break",
             "marker": {"position": "aboveBar", "shape": "labelDown", "text": "破周高", "size": "tiny"},
         },
         {
             "kind": "pwlBreak",
-            "title": "下破前周低",
+            "title": "下破前周低 PWL Break",
             "marker": {"position": "belowBar", "shape": "labelUp", "text": "破周低", "size": "tiny"},
         },
         {
             "kind": "pmhBreak",
-            "title": "上破前月高",
+            "title": "上破前月高 PMH Break",
             "marker": {"position": "aboveBar", "shape": "labelDown", "text": "破月高", "size": "tiny"},
         },
         {
             "kind": "pmlBreak",
-            "title": "下破前月低",
+            "title": "下破前月低 PML Break",
             "marker": {"position": "belowBar", "shape": "labelUp", "text": "破月低", "size": "tiny"},
         },
     ],

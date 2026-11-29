@@ -197,3 +197,15 @@ def test_fvg_auto_threshold_records_meta_and_filters_weak_gaps() -> None:
         assert obj["meta"]["threshold"] >= 0
         assert obj["meta"]["extendBars"] == 1
         assert obj["label"] in {"FVG", "缺口"}
+
+def test_bilingual_names_and_titles_carry_both_languages() -> None:
+    """中英双语展示：指标名、序列名、事件名都同时带中文与英文。"""
+    meta = validate_source(SMC_SOURCE)["meta"]
+    assert "SMC" in meta["name"] and "Smart Money Concepts" in meta["name"]
+    for series in meta["series"]:
+        assert any("\u4e00" <= ch <= "\u9fff" for ch in series["title"]), series
+        assert any("A" <= ch <= "z" for ch in series["title"]), series
+    for event in meta["events"]:
+        title = event["title"]
+        assert any("\u4e00" <= ch <= "\u9fff" for ch in title), title
+        assert any("A" <= ch <= "z" for ch in title), title
