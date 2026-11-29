@@ -2,34 +2,27 @@ package com.tradepulse.position.service;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.paper.domain.Account;
-import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.AccountRepository;
-import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.position.domain.AllocationCalculator;
 import com.tradepulse.position.domain.AllocationConfig;
 import com.tradepulse.position.domain.AllocationSnapshot;
 import com.tradepulse.position.domain.Decimals;
 import com.tradepulse.position.domain.Layer;
 import com.tradepulse.position.domain.PositionAllocation;
-import com.tradepulse.position.domain.PositionTag;
 import com.tradepulse.position.domain.RiskTier;
 import com.tradepulse.position.dto.request.UpdateAllocationRequest;
 import com.tradepulse.position.dto.response.AllocationResponse;
 import com.tradepulse.position.dto.response.AllocationResponse.Capacity;
 import com.tradepulse.position.dto.response.AllocationResponse.LayerView;
 import com.tradepulse.position.repo.PositionAllocationRepository;
-import com.tradepulse.position.repo.PositionTagRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -40,13 +33,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class PositionAllocationService {
 
-    private static final List<String> MARK_INTERVALS = List.of("1d", "1h");
-
     private final AccountRepository accountRepository;
-    private final PositionRepository positionRepository;
-    private final PositionTagRepository positionTagRepository;
+    private final AccountValuationService valuation;
     private final PositionAllocationRepository allocationRepository;
-    private final CandleRepository candleRepository;
 
     @Transactional(readOnly = true)
     public AllocationResponse snapshot(Long userId, String accountPublicId, Integer leverageOverride) {
@@ -57,7 +46,8 @@ public class PositionAllocationService {
                     config.corePct(), config.satellitePct(), config.reservePct(),
                     leverageOverride, config.riskTier());
         }
-        AllocationSnapshot snapshot = AllocationCalculator.snapshot(account.getId() == null ? BigDecimal.ZERO : equityOf(account), config, usedByLayer(account));
+        AllocationSnapshot snapshot = AllocationCalculator.snapshot(
+                valuation.equityOf(account), config, valuation.usedByLayer(account));
         return toResponse(account, config, snapshot);
     }
 
@@ -82,54 +72,15 @@ public class PositionAllocationService {
         return snapshot(userId, accountPublicId, null);
     }
 
+    @Transactional(readOnly = true)
+    public AllocationConfig configFor(Account account) {
+        return configOf(account);
+    }
+
     private AllocationConfig configOf(Account account) {
         return allocationRepository.findByAccountId(account.getId())
                 .map(PositionAllocation::toConfig)
                 .orElseGet(() -> AllocationConfig.defaults(2, RiskTier.MEDIUM));
-    }
-
-    /** 权益 = 现金 + Σ(数量 × 标记价)；标记价按 1d → 1h → 建仓均价回退。 */
-    private BigDecimal equityOf(Account account) {
-        BigDecimal equity = account.getCash();
-        for (Position position : positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId())) {
-            BigDecimal mark = markPrice(position.getInstrumentId()).orElse(position.getAvgPrice());
-            equity = equity.add(position.getQuantity().multiply(mark));
-        }
-        return equity;
-    }
-
-    private Map<Layer, BigDecimal> usedByLayer(Account account) {
-        List<Position> positions = positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId());
-        EnumMap<Layer, BigDecimal> used = new EnumMap<>(Layer.class);
-        if (positions.isEmpty()) {
-            return used;
-        }
-        List<Long> ids = new ArrayList<>();
-        for (Position position : positions) {
-            ids.add(position.getId());
-        }
-        Map<Long, Layer> layers = new java.util.HashMap<>();
-        for (PositionTag tag : positionTagRepository.findByPositionIdIn(ids)) {
-            layers.put(tag.getPositionId(), tag.layerEnum());
-        }
-        for (Position position : positions) {
-            BigDecimal mark = markPrice(position.getInstrumentId()).orElse(position.getAvgPrice());
-            BigDecimal notional = position.getQuantity().abs().multiply(mark);
-            Layer layer = layers.getOrDefault(position.getId(), Layer.UNCLASSIFIED);
-            used.merge(layer, notional, BigDecimal::add);
-        }
-        return used;
-    }
-
-    private java.util.Optional<BigDecimal> markPrice(String instrumentId) {
-        for (String interval : MARK_INTERVALS) {
-            var candle = candleRepository
-                    .findFirstByInstrumentIdAndBarIntervalOrderByOpenTimeDesc(instrumentId, interval);
-            if (candle.isPresent()) {
-                return java.util.Optional.of(candle.get().getClose());
-            }
-        }
-        return java.util.Optional.empty();
     }
 
     private AllocationResponse toResponse(Account account, AllocationConfig config, AllocationSnapshot snapshot) {

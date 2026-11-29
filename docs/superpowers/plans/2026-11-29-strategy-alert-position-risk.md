@@ -204,3 +204,24 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 
 **未完成**：加仓规则的服务层接入（领域方法已具备，等计划执行链路）；账本前端。
 
+### M2（2026-11-29，提交见下）
+
+**单测**：`RiskLevelEvaluatorTest` 4 项 + `OrderTokenStoreTest` 3 项 + 既有 21 项 = **28/28 通过**。
+
+**接口冒烟**（本地 PG、8081 实例、新建 $10,000 PAPER 账户）：
+
+| 场景 | 实测 | 判定 |
+| --- | --- | --- |
+| `GET /risk/level` | 空仓：LOW、占用 0%、敞口 0x | 与等级规则一致 |
+| `GET /risk/limits` | 8 条默认矩阵（风险 2/3/5、单笔敞口 0.5/1/2、日亏 2/4/8 等） | 与设计 §6 一致 |
+| `POST /risk/precheck`（0.5 ETH、止损 1870） | allowed=true、签发 token、风险 0.15%、敞口 0.095x、7 条检查全过 | 通过 |
+| 熔断后再预检 | allowed=false、无 token、`KILL_SWITCH` blocking 失败 | 拒绝 |
+| `RESET` 后 | killed=false，预检恢复 | 恢复 |
+| `PUT /risk/limits` 用户级覆盖 2/3/5 → 1/2/4 | 生效；其他键沿用系统默认；预检详情改用 1.0% 上限 | 生效 |
+| 快照 | `GET /risk/snapshots` 返回 2 条，含占用/敞口/风险/等级 | 留痕 |
+
+**新增**：V31（`risk_limits` + `risk_limit_items` + `risk_states` + `risk_snapshots`）；`RiskLevelEvaluator`、`RiskLimits`（逐键合并）、`OrderTokenStore`（5 分钟一次有效）、`RiskPrecheckService`、`RiskStateService`、`RiskLimitService`；接口 6 个。
+
+**未完成**：冷静期自动触发（需连亏统计）、流动性/时段闸门（当前为放行占位）、`AUTO` 模式与执行链路（M4）。
+
+
