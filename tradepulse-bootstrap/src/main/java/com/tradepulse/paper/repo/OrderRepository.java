@@ -24,4 +24,6 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     long countByAccountIdAndCreatedAtAfter(Long accountId, Instant createdAt);
 
     void deleteByAccountId(Long accountId);
+
+    java.util.List<Order> findByIdGreaterThanOrderByIdAsc(Long id, org.springframework.data.domain.Pageable pageable);
 }

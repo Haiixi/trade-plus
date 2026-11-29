@@ -334,3 +334,9 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 `/position` 页面新增「执行模式（账户 × 标的）」面板：模式下拉（MANUAL / AUTO_LIMITED / AUTO）、单笔名义上限、每日自动笔数、风险声明勾选（非 MANUAL 时必勾）；计划列表在 DRAFT 状态下按当前模式显示「自动执行」按钮。
 
 **验证**：`tsc -b` 通过、`eslint src/features/position` 通过。
+
+### M3 补齐：成交/拒单事件（2026-11-29，提交见下）
+
+`OrderAlertPoller`：按 id 游标增量扫描 `orders`，`FILLED` → `ORDER_FILLED`（INFO）、`REJECTED` 或带拒因 → `ORDER_REJECTED`（WARN），游标持久化在 `alert_cursors`（`orders.last_id`），默认 30 秒一轮。
+
+**验证**：编译通过，既有 46 项单测无回归。**限制**：PAPER 订单当前不自动成交（停在 `NEW`），所以该轮询器要等真实成交链路才会产生事件。
