@@ -180,8 +180,13 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
         JsonNode second = JSON.readTree(again.getResponse().getContentAsString());
         assertThat(second.path("studies").get(0).path("objects").toString())
                 .isEqualTo(objects.toString());
-        // 增量折叠后对象登记表不能丢：入库一根新 bar → onCandleChanged → 重新读快照，
-        // 之前快照里的每个对象 id 都必须还在（AC-07/AC-08 同终点一致性）
+        // 增量折叠后对象登记表不能丢：入库一根新 bar → onCandleChanged → 重新读快照。
+        // 新生命周期语义下，单根增量允许脚本按上限淘汰/替换对象：
+        //   - 换周期（日/周/月）时旧组撤销、新组同时发出（每组 base+前视层共 4 条，至多 3 组 = 12 条）；
+        //   - 摆动点按 maxSwingPoints 每个 (scope,side) 至多淘汰 1 条 = 4 条；
+        //   - 结构线按 maxStructureLines 至多淘汰 1 条；摆动区间至多替换 3 条。
+        // 合计至多 20 条；除此之外之前的对象 id 必须全部还在（AC-07/AC-08 同终点一致性），
+        // 且周期组的对象数量保持不变（替换而不是丢失）。
         java.util.Set<String> beforeIds = new java.util.HashSet<>();
         for (JsonNode object : study.path("objects")) {
             beforeIds.add(object.path("id").asString());
@@ -200,7 +205,39 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
         for (JsonNode object : after.path("studies").get(0).path("objects")) {
             afterIds.add(object.path("id").asString());
         }
-        assertThat(afterIds).as("increment must keep the object registry").containsAll(beforeIds);
+        java.util.Set<String> retracted = new java.util.HashSet<>(beforeIds);
+        retracted.removeAll(afterIds);
+        org.assertj.core.api.Assertions.assertThat(retracted)
+                .as("increment may only retract lifecycle-managed objects: " + retracted)
+                .hasSizeLessThanOrEqualTo(20);
+        java.util.Set<String> added = new java.util.HashSet<>(afterIds);
+        added.removeAll(beforeIds);
+        // 撤回与新增的 id 都必须属于生命周期管理的前缀集合：缺口、订单块等已有对象被意外
+        // 丢弃时这里能抓到。新增侧额外放行 fvg:/ob: —— 折叠根本身可能新建缺口/订单块对象
+        // （本种子：23 天跳变后的生成蜡烛向下突破，会新增 fvg:bearish/ob:bear），它们的
+        // 意外「消失」仍由上面的撤回断言覆盖。
+        java.util.function.Predicate<String> lifecycleManaged = id ->
+                id.startsWith("prev:") || id.startsWith("lookahead:prev:")
+                        || id.startsWith("swing-high:") || id.startsWith("swing-low:")
+                        || id.startsWith("internal-high:") || id.startsWith("internal-low:")
+                        || id.startsWith("structure:") || id.startsWith("zone:")
+                        || id.startsWith("equal:");
+        java.util.function.Predicate<String> legalAdded = lifecycleManaged
+                .or(id -> id.startsWith("fvg:")) 
+                .or(id -> id.startsWith("ob:"));
+        org.assertj.core.api.Assertions.assertThat(retracted)
+                .allSatisfy(id -> org.assertj.core.api.Assertions.assertThat(lifecycleManaged.test(id))
+                        .as("retracted id must be lifecycle-managed: " + id).isTrue());
+        org.assertj.core.api.Assertions.assertThat(added)
+                .allSatisfy(id -> org.assertj.core.api.Assertions.assertThat(legalAdded.test(id))
+                        .as("added id must be lifecycle-managed or a legal creation: " + id).isTrue());
+        java.util.function.Predicate<String> periodGroup = id ->
+                id.startsWith("prev:") || id.startsWith("lookahead:prev:");
+        long periodBefore = beforeIds.stream().filter(periodGroup).count();
+        long periodAfter = afterIds.stream().filter(periodGroup).count();
+        org.assertj.core.api.Assertions.assertThat(periodAfter)
+                .as("period groups are replaced, not lost")
+                .isEqualTo(periodBefore);
     }
 
     /**

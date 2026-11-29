@@ -2700,8 +2700,17 @@ async function runScenario() {
         assertOk('client object model converges to the authoritative snapshot', same,
           { model: modelIds.size, server: authIds.size, upserts }, 'same id set');
       }
-      assertOk('reconnect kept the pre-drop objects', [...beforeIds].every((id) => authIds.has(id)),
-        { before: beforeIds.size, after: authIds.size }, 'superset');
+      // 断线期间服务端前进了一根 bar：脚本的生命周期上限允许每根 bar 淘汰/替换对象——
+      // 换周期（日/周/月）时旧组撤销、新组同时发出（每组 base+前视层共 4 条，至多 3 组 = 12 条）、
+      // 摆动点每个 (scope,side) 至多淘汰 1 条 = 4 条、结构线至多 1 条、摆动区间至多替换 3 条，
+      // 合计至多 20 条；除此之外断线前的对象必须全部保留（重连收敛到权威快照由上面的等集断言覆盖）。
+      // 被撤回的 id 必须属于生命周期管理的前缀集合（缺口/订单块等对象被意外丢弃时能抓到）。
+      const lifecycleManaged = (id) => ['prev:', 'lookahead:prev:', 'swing-high:', 'swing-low:',
+        'internal-high:', 'internal-low:', 'structure:', 'zone:', 'equal:'].some((p) => id.startsWith(p));
+      const evicted = [...beforeIds].filter((id) => !authIds.has(id));
+      assertOk('reconnect kept the pre-drop objects (lifecycle eviction bounded)',
+        evicted.length <= 20 && evicted.every(lifecycleManaged),
+        { before: beforeIds.size, after: authIds.size, evicted }, '<=20 evicted, lifecycle-managed');
       const err = await conn.eval(DOM.layersError);
       assertOk('layer panel has no error after reconnect', err === null, err, null);
       await shot(conn, OUT, '21-smc-reconnect.png');

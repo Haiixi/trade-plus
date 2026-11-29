@@ -225,22 +225,61 @@ def test_smc_order_blocks_carry_price_bounds_and_lifecycle() -> None:
 
 
 def test_smc_is_deterministic_and_prefix_invariant() -> None:
+    # 用小上限跑，让队列真的越过淘汰边界（默认上限 10/20 在 120 根的数据里到不了边界，
+    # 断言会退化为空转）；上限语义与淘汰规则本身由 lifecycle 测试单独覆盖。
+    params = dict(SMC_PARAMS, maxSwingPoints=2, maxStructureLines=3)
     bars = _bars(120, SEGMENTS)
-    first = _run_smc(bars)
-    second = _run_smc(bars)
+    first = run_session(SMC_SOURCE, params, bars)
+    second = run_session(SMC_SOURCE, params, bars)
     assert [(o["id"], o.get("status"), o.get("price")) for o in first["objects"]] == [
         (o["id"], o.get("status"), o.get("price")) for o in second["objects"]
     ]
     assert [(e["kind"], e["anchorTime"]) for e in first["events"]] == [
         (e["kind"], e["anchorTime"]) for e in second["events"]
     ]
-    # 结构对象（摆动高低点、BOS/CHoCH）一旦确认就不会撤回：截短历史与全量历史
-    # 在共同覆盖的区间上必须给出同一集合（重连/翻页重建同一批对象）。
+    # 生命周期上限下的精确前缀不变性：截断终点 = 截断跑的最后一根 bar。
+    # 队列划分：摆动点按 (scope, type) 各一队（上限 maxSwingPoints）；结构线 bos/choch
+    # 两个 scope 合计一队（上限 maxStructureLines）。
+    # 对每个队列：d = 截断终点之后新建的该队列对象数（按淘汰规则精确计数 = 全量队列里
+    # 不在截断结果里的 id 数；不能用「锚点时间晚于截断终点」近似——结构线锚在被突破
+    # 摆动点、其确认晚于锚点，锚点时间会低估 d）。N = 该队列上限。
+    # 截断结果里该队列按锚点时间最新的 max(0, N - d) 个对象都必须出现在全量结果里，
+    # 更旧的恰好被淘汰（不得出现在全量结果里）。
     structural = ("swingHigh", "swingLow", "bos", "choch")
-    prefix_ids = {o["id"] for o in _run_smc(bars[:100])["objects"] if o["type"] in structural}
-    full_ids = {o["id"] for o in first["objects"] if o["type"] in structural}
-    assert prefix_ids
-    assert prefix_ids <= full_ids
+    prefix_objects = [o for o in run_session(SMC_SOURCE, params, bars[:100])["objects"]
+                      if o["type"] in structural]
+    full_objects = [o for o in first["objects"] if o["type"] in structural]
+    assert prefix_objects
+    full_ids = {o["id"] for o in full_objects}
+    max_swings = int(params["maxSwingPoints"])
+    max_structures = int(params["maxStructureLines"])
+
+    def queue_key(o):
+        if o["type"] in ("bos", "choch"):
+            return "structure"
+        return (o["type"], o.get("scope"))
+
+    def queue_cap(key):
+        return max_structures if key == "structure" else max_swings
+
+    prefix_queues: dict[object, list[dict]] = {}
+    full_queues: dict[object, set[str]] = {}
+    for o in prefix_objects:
+        prefix_queues.setdefault(queue_key(o), []).append(o)
+    for o in full_objects:
+        full_queues.setdefault(queue_key(o), set()).add(o["id"])
+
+    for key, pobjs in prefix_queues.items():
+        pobjs.sort(key=lambda o: o["anchorTime"])
+        # 截断终点之后的新建对象 = 全量队列里不在截断结果里的 id（对象 id 只新建不改）
+        d = len(full_queues.get(key, set()) - {o["id"] for o in pobjs})
+        keep = max(0, queue_cap(key) - d)
+        kept = pobjs[len(pobjs) - keep:]
+        evicted = pobjs[:len(pobjs) - keep]
+        for o in kept:
+            assert o["id"] in full_ids, ("must be retained in full run", key, o["id"], keep)
+        for o in evicted:
+            assert o["id"] not in full_ids, ("must be evicted in full run", key, o["id"], keep)
 
 
 def test_smc_without_order_blocks_when_disabled() -> None:
@@ -276,7 +315,7 @@ def test_smc_detects_equal_highs_and_lows_within_tolerance() -> None:
     for obj in equal_highs + equal_lows:
         price = obj["price"]
         assert price["top"] >= price["bottom"]
-        assert obj["label"] in ("EQH", "EQL")
+        assert obj["label"] in ("等高", "等低")
         assert obj["meta"]["tolerancePct"] == 0.05
         assert obj["scope"] in ("swing", "internal")
         assert obj["id"].startswith("equal:")

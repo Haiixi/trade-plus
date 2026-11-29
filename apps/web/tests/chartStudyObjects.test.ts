@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyPatch, applySnapshot, mergeHistoryPage } from '../src/features/markets/chartStudyState.ts';
-import { buildChartStudiesView, objectsDisplayKey } from '../src/features/markets/chartStudyRender.ts';
+import {
+  applyPatch,
+  applySnapshot,
+  mergeHistoryPage,
+  studySourceKey,
+} from '../src/features/markets/chartStudyState.ts';
+import {
+  buildChartStudiesView,
+  objectsDisplayKey,
+  objectOutsideViewport,
+} from '../src/features/markets/chartStudyRender.ts';
 import { objectContentSig } from '../src/features/markets/chartStudySignature.ts';
 import { countObjects } from '../src/features/markets/renderBudget.ts';
 import type { ChartStudyObject, ChartStudySnapshot } from '../src/features/markets/chartStudiesApi.ts';
@@ -112,13 +121,39 @@ test('已删除对象不进视图；非法价格几何被丢弃', () => {
   );
 });
 
-test('对象图层显隐按类型分组切换', () => {
+test('对象图层显隐按类型分组切换（键基于稳定来源标识）', () => {
   const state = applySnapshot(null, snapshot([block(), block({ id: 'bos:1', type: 'bos', price: { value: 101 } })]));
-  const view = buildChartStudiesView(state, { [objectsDisplayKey('s0', 'orderBlock')]: false });
+  const owner = studySourceKey(state.studies.s0);
+  assert.equal(owner, 'a:a1');
+  const view = buildChartStudiesView(state, { [objectsDisplayKey(owner, 'orderBlock')]: false });
   assert.ok(view);
   const byId = new Map(view.objects.map((o) => [o.id, o]));
   assert.equal(byId.get('ob:1')?.display, false);
   assert.equal(byId.get('bos:1')?.display, true);
+});
+
+test('对象类别开关：关闭 zone 类别后三个 type 的对象都不可见', () => {
+  const state = applySnapshot(
+    null,
+    snapshot([
+      block({ id: 'zone:p', type: 'premiumZone', price: { value: 103 } }),
+      block({ id: 'zone:d', type: 'discountZone', price: { value: 97 } }),
+      block({ id: 'zone:e', type: 'equilibrium', price: { value: 100 } }),
+    ]),
+  );
+  const owner = studySourceKey(state.studies.s0);
+  // 默认全部可见
+  const on = buildChartStudiesView(state, {});
+  assert.ok(on);
+  assert.deepEqual(on.objects.map((o) => o.display), [true, true, true]);
+  // 一个类别开关写该类别全部 type 的键：三个 type 一起隐藏
+  const off = buildChartStudiesView(state, {
+    [objectsDisplayKey(owner, 'premiumZone')]: false,
+    [objectsDisplayKey(owner, 'discountZone')]: false,
+    [objectsDisplayKey(owner, 'equilibrium')]: false,
+  });
+  assert.ok(off);
+  assert.deepEqual(off.objects.map((o) => o.display), [false, false, false]);
 });
 
 test('band 先画、level 后画，同类按锚点升序', () => {
@@ -162,7 +197,7 @@ test('对象签名对状态、几何、颜色、显隐敏感，对顺序不敏�
   assert.ok(viewMoved);
   assert.notEqual(objectContentSig(viewMoved.objects), sigBase);
 
-  const hidden = buildChartStudiesView(base, { [objectsDisplayKey('s0', 'orderBlock')]: false });
+  const hidden = buildChartStudiesView(base, { [objectsDisplayKey(studySourceKey(base.studies.s0), 'orderBlock')]: false });
   assert.ok(hidden);
   assert.notEqual(objectContentSig(hidden.objects), sigBase);
 
@@ -255,4 +290,62 @@ test('对象 patch：upsert 新增/更新、delete 移除、status=deleted 视�
   });
   const deleted = deletedResult.state!;
   assert.deepEqual(Object.keys(deleted.studies.s0.objects), []);
+});
+test('startSec: 无 firstVisibleTime → null，从锚点起画', () => {
+  const state = applySnapshot(null, snapshot([block({ id: 'ob:nofv' })]));
+  const view = buildChartStudiesView(state, {});
+  assert.ok(view);
+  const obj = view.objects.find((o) => o.id === 'ob:nofv');
+  assert.ok(obj);
+  assert.equal(obj.startSec, null);
+  assert.equal(obj.anchorSec, Math.floor(Date.parse('2026-11-27T00:00:00Z') / 1000));
+});
+
+test('startSec: 早于等于锚点 → null；晚于锚点 → 取该值，anchorSec 不动', () => {
+  const anchor = '2026-11-27T00:00:00Z';
+  const state = applySnapshot(
+    null,
+    snapshot([
+      block({ id: 'ob:equal', firstVisibleTime: anchor }),
+      block({ id: 'ob:earlier', firstVisibleTime: '2026-11-26T23:00:00Z' }),
+      block({ id: 'ob:later', firstVisibleTime: '2026-11-27T00:05:00Z' }),
+    ]),
+  );
+  const view = buildChartStudiesView(state, {});
+  assert.ok(view);
+  const byId = new Map(view.objects.map((o) => [o.id, o]));
+  assert.equal(byId.get('ob:equal')?.startSec, null);
+  assert.equal(byId.get('ob:earlier')?.startSec, null);
+  assert.equal(byId.get('ob:later')?.startSec, Math.floor(Date.parse('2026-11-27T00:05:00Z') / 1000));
+  // 锚点字段保持原值：排序与签名继续用 anchorSec
+  assert.equal(byId.get('ob:later')?.anchorSec, Math.floor(Date.parse(anchor) / 1000));
+});
+
+test('startSec: 对象签名对 firstVisibleTime 敏感（首次可见变化必须重绘）', () => {
+  const early = buildChartStudiesView(
+    applySnapshot(null, snapshot([block({ firstVisibleTime: '2026-11-27T00:05:00Z' })])),
+    {},
+  );
+  const late = buildChartStudiesView(
+    applySnapshot(null, snapshot([block({ firstVisibleTime: '2026-11-27T00:10:00Z' })])),
+    {},
+  );
+  assert.ok(early);
+  assert.ok(late);
+  assert.notEqual(objectContentSig(late.objects), objectContentSig(early.objects));
+});
+
+test('objectOutsideViewport: 起点滚出右边界或失效点在可视区左侧之外 → 裁剪', () => {
+  // 画布宽 800：起点与失效点都在可视区内 → 不裁
+  assert.equal(objectOutsideViewport(10, 500, 800), false);
+  // 失效点横坐标 < 0：整个对象在可视区左侧之外
+  assert.equal(objectOutsideViewport(-260, -20, 800), true);
+  // 失效点恰好 = 0：仍可见（半个像素），不裁
+  assert.equal(objectOutsideViewport(-260, 0, 800), false);
+  // 起点超出画布右边界
+  assert.equal(objectOutsideViewport(801, null, 800), true);
+  // 起点恰在右边界 = 宽度：未超出，不裁
+  assert.equal(objectOutsideViewport(800, null, 800), false);
+  // 失效点不在数据内（null）且起点在可视区内 → 无法判定，不裁
+  assert.equal(objectOutsideViewport(10, null, 800), false);
 });

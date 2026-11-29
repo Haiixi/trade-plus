@@ -5,10 +5,15 @@ import type { ChartStudiesView } from './chartStudyRender.ts';
  * 可见线的有效点 + 填充覆盖的 bar + 事件标记。它是绘制成本的可测代理，
  * 与设计文档的 L0/L1/L2 阈值（200 / 900）对齐。
  *
+ * 全局档位（按 total 分档）只管事件标记与序列间填充：
  * - L0（≤200）：全量绘制，交互中也不降级。
- * - L1（201–900）：交互中隐藏标签（标记）并简化绘制（填充留白），交互结束恢复。
- * - L2（≥901）：常态即隐藏标签、不画填充（只保留折线），并显示提示条；
- *   提示条可关闭整个研究图层。
+ * - L1（201–900）：交互中隐藏事件标记、序列填充留白，交互结束恢复。
+ * - L2（≥901）：常态即隐藏事件标记、不画序列填充（只保留线条，level 水平线照画），
+ *   并显示提示条；提示条可关闭整个研究图层。
+ *
+ * 对象图层（SMC/分析对象的标签与 band 色带填充）按对象自身数量
+ * （countObjects().objects）单独分档，同一套 resolveRenderPolicy、同一套阈值，
+ * 不随事件标记等全局总数连带降级。
  */
 
 export type RenderTier = 'L0' | 'L1' | 'L2';
@@ -20,9 +25,9 @@ export const INTERACTION_SETTLE_MS = 140;
 
 export type RenderPolicy = {
   tier: RenderTier;
-  /** 是否画事件标记（标签）。 */
+  /** 是否画事件标记。对象标签不随此开关：对象图层按对象自身数量单独分档。 */
   showLabels: boolean;
-  /** 是否画填充。 */
+  /** 是否画序列间填充。band 色带填充随对象图层自身分档，不随此开关。 */
   showFills: boolean;
   /** 是否显示预算提示条。 */
   showHint: boolean;
@@ -92,6 +97,7 @@ export function resolveRenderPolicy(objects: number, interacting: boolean): Rend
       ? { tier, showLabels: false, showFills: false, showHint: false }
       : { tier, showLabels: true, showFills: true, showHint: false };
   }
-  // L2：标签与填充常态关闭，只保留折线骨架；提示条常驻。
+  // L2：事件标记与序列填充常态关闭，只保留线条骨架；提示条常驻。
+  // 对象图层的标签/色带填充由调用方按对象自身数量另行分档，不由此开关决定。
   return { tier, showLabels: false, showFills: false, showHint: true };
 }

@@ -8,6 +8,15 @@ CHoCH（逆势翻转）；突破发生时把突破前最后一根反向蜡烛记
 ``status="deleted"`` 表示撤销——宿主会把它从快照里移除，且同一会话内不允许复活，
 这样「历史被更正后对象消失」与「重连重建同一集合」都能成立。
 
+对象生命周期（登记表只增不删会撞宿主 2000 上限）：
+- 前日/周/月高低只保留「当前生效的一组」，换周期时把上一组（含前视层）撤掉；
+- 溢价/折价/均衡只保留最近一个摆动区间的一组；
+- 摆动点被突破后带 ``invalidateTime``（画到突破 bar 为止），每个 (scope, side) 只保留
+  最近 ``maxSwingPoints`` 个，超出的最旧对象撤掉；
+- 结构线（BOS/CHoCH）是有限线段：锚在被突破的摆动点、止于突破 bar，全局只保留最近
+  ``maxStructureLines`` 条；
+- 等高/等低带全局只保留最近 ``maxEqualZones`` 条（两个 scope 合计），超限撤掉最旧的。
+
 图层只使用当前可见的历史窗口（``ctx["bars"]``），不看未来的 bar：枢轴必须等右侧
 ``len`` 根收盘后才确认，确认时间记在 ``confirmTime``，锚点时间记在 ``anchorTime``。
 沙箱只允许 META 和 init/step 出现在顶层，因此所有辅助函数都定义在 ``step`` 内。
@@ -16,7 +25,7 @@ CHoCH（逆势翻转）；突破发生时把突破前最后一根反向蜡烛记
 META = {
     "schemaVersion": 2,
     "kind": "strategy",
-    "name": "SMC 结构（BOS/CHoCH/订单块）",
+    "name": "SMC 结构（突破/反转/订单块）",
     "overlay": True,
     "warmup": 60,
     "params": [
@@ -27,6 +36,9 @@ META = {
         {"key": "maxFvgs", "type": "int", "default": 8, "min": 0, "max": 30},
         {"key": "sessionOffsetHours", "type": "int", "default": 0, "min": -12, "max": 14},
         {"key": "lookaheadPreview", "type": "int", "default": 1, "min": 0, "max": 1},
+        {"key": "maxSwingPoints", "type": "int", "default": 10, "min": 1, "max": 100},
+        {"key": "maxStructureLines", "type": "int", "default": 20, "min": 0, "max": 200},
+        {"key": "maxEqualZones", "type": "int", "default": 10, "min": 0, "max": 50},
     ],
     "series": [
         {
@@ -52,82 +64,82 @@ META = {
     "events": [
         {
             "kind": "bosUp",
-            "title": "BOS 向上",
-            "marker": {"position": "belowBar", "shape": "labelUp", "text": "BOS", "size": "tiny"},
+            "title": "突破向上",
+            "marker": {"position": "belowBar", "shape": "labelUp", "text": "突破", "size": "tiny"},
         },
         {
             "kind": "bosDown",
-            "title": "BOS 向下",
-            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "BOS", "size": "tiny"},
+            "title": "突破向下",
+            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "突破", "size": "tiny"},
         },
         {
             "kind": "chochUp",
-            "title": "CHoCH 向上",
-            "marker": {"position": "belowBar", "shape": "labelUp", "text": "CHoCH", "size": "small"},
+            "title": "反转向上",
+            "marker": {"position": "belowBar", "shape": "labelUp", "text": "反转", "size": "small"},
         },
         {
             "kind": "chochDown",
-            "title": "CHoCH 向下",
-            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "CHoCH", "size": "small"},
+            "title": "反转向下",
+            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "反转", "size": "small"},
         },
         {
             "kind": "fvgUp",
             "title": "看涨缺口",
-            "marker": {"position": "belowBar", "shape": "labelUp", "text": "FVG", "size": "tiny"},
+            "marker": {"position": "belowBar", "shape": "labelUp", "text": "缺口", "size": "tiny"},
         },
         {
             "kind": "fvgDown",
             "title": "看跌缺口",
-            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "FVG", "size": "tiny"},
+            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "缺口", "size": "tiny"},
         },        {
             "kind": "eqhFormed",
             "title": "等高形成",
-            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "EQH", "size": "tiny"},
+            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "等高", "size": "tiny"},
         },
         {
             "kind": "eqlFormed",
             "title": "等低形成",
-            "marker": {"position": "belowBar", "shape": "labelUp", "text": "EQL", "size": "tiny"},
+            "marker": {"position": "belowBar", "shape": "labelUp", "text": "等低", "size": "tiny"},
         },
         {
             "kind": "obCreated",
             "title": "订单块形成",
-            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "OB", "size": "tiny"},
+            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "订单块", "size": "tiny"},
         },
         {
             "kind": "obMitigated",
             "title": "订单块回踩",
-            "marker": {"position": "belowBar", "shape": "labelUp", "text": "OB*", "size": "tiny"},
+            "marker": {"position": "belowBar", "shape": "labelUp", "text": "回踩", "size": "tiny"},
         },
         {
             "kind": "pdhBreak",
             "title": "上破前日高",
-            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "PDH", "size": "tiny"},
+            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "破日高", "size": "tiny"},
         },
         {
             "kind": "pdlBreak",
             "title": "下破前日低",
-            "marker": {"position": "belowBar", "shape": "labelUp", "text": "PDL", "size": "tiny"},
+            "marker": {"position": "belowBar", "shape": "labelUp", "text": "破日低", "size": "tiny"},
         },
         {
             "kind": "pwhBreak",
             "title": "上破前周高",
-            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "PWH", "size": "tiny"},
+            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "破周高", "size": "tiny"},
         },
         {
             "kind": "pwlBreak",
             "title": "下破前周低",
-            "marker": {"position": "belowBar", "shape": "labelUp", "text": "PWL", "size": "tiny"},
+            "marker": {"position": "belowBar", "shape": "labelUp", "text": "破周低", "size": "tiny"},
         },
         {
             "kind": "pmhBreak",
             "title": "上破前月高",
-            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "PMH", "size": "tiny"},
+            "marker": {"position": "aboveBar", "shape": "labelDown", "text": "破月高", "size": "tiny"},
         },
         {
             "kind": "pmlBreak",
             "title": "下破前月低",
-            "marker": {"position": "belowBar", "shape": "labelUp", "text": "PML", "size": "tiny"},
+            "marker": {"position": "belowBar", "shape": "labelUp", "text": "破月低", "size": "tiny"},
         },
     ],
     "capabilities": ["line", "segments", "marker", "objects", "barColor"],
@@ -151,6 +163,11 @@ def init(params):
         "prevLevels": {},
         "prevBroken": {"day": {"high": False, "low": False}, "week": {"high": False, "low": False}, "month": {"high": False, "low": False}},
         "lastColorTrend": 0,
+        # 生命周期跟踪：每个 (scope, side) 的摆动点 id 队列 + 全局结构线 id 队列
+        # + 全局等高/等低 id 队列（淘汰最旧时按入队顺序 pop；type 从 id 前缀还原）
+        "swingIds": {"swing-high": [], "swing-low": [], "internal-high": [], "internal-low": []},
+        "structureIds": [],
+        "equalIds": [],
     }
 
 
@@ -240,6 +257,10 @@ def step(ctx, state):
         payload.update(fields)
         return {"op": "object", "object": payload}
 
+    def retract(object_id, obj_type):
+        """撤销对象：宿主把它从登记表移除，同一会话内不得再发同 id。"""
+        ops.append({"op": "object", "object": {"id": object_id, "type": obj_type, "status": "deleted"}})
+
     def emit_break(structure, direction, level, scope):
         """方向突破：写结构对象、发事件、清掉被突破的一侧。"""
         kind = "choch" if (direction > 0 and structure["trend"] < 0) or (
@@ -250,31 +271,50 @@ def step(ctx, state):
             # 事件标记只来自 swing 结构：internal 结构作为更轻的对象图层存在，
             # 避免同一次破位在两个层级各打一个标记、把默认视图塞满。
             ops.append({"op": "event", "kind": kind + ("Up" if direction > 0 else "Down")})
-        ops.append(
-            obj(
-                "structure:%s:%s:%d" % (kind, "bull" if direction > 0 else "bear", epoch(open_time)),
-                kind,
-                scope=scope,
-                direction="bullish" if direction > 0 else "bearish",
-                label="BOS" if kind == "bos" else "CHoCH",
-                price={"value": level["price"]},
-                anchorTime=open_time,
-                confirmTime=close_time,
-                status="confirmed",
+        if max_structures > 0:
+            # 结构线是有限线段：锚在被突破的摆动点，止于突破 bar
+            # （invalidateTime=open_time）——不再从突破处延伸到最新。
+            # 无前视语义由 confirmTime 表达（不设 firstVisibleTime：前端从
+            # firstVisibleTime 起画、且 firstVisibleTime 晚于 invalidateTime 的
+            # 对象不画，同一根 bar 的收盘时间晚于开盘时间会使可见区间为空）。
+            # 对象本来就是突破那根 bar 收盘时才发出的，实时观感上仍是「确认后出现」。
+            structure_id = "structure:%s:%s:%d" % (kind, "bull" if direction > 0 else "bear", epoch(open_time))
+            ops.append(
+                obj(
+                    structure_id,
+                    kind,
+                    scope=scope,
+                    direction="bullish" if direction > 0 else "bearish",
+                    label="突破" if kind == "bos" else "反转",
+                    price={"value": level["price"]},
+                    anchorTime=level["time"],
+                    confirmTime=close_time,
+                    invalidateTime=open_time,
+                    status="confirmed",
+                )
             )
-        )
-        # 被突破的一侧在突破时标记为 weak（已被扫）：id 与枢轴对象一致，宿主按 id 更新同一条
+            # 数量上限：全局只保留最近 N 条结构对象（bos/choch 两个 scope 合计）。
+            # 注意 swing/internal 同一根 bar 上同方向突破会发出同一个 id（id 不含 scope），
+            # 队列必须按唯一 id 记录，否则同一 id 被推入两次会导致错误的淘汰/复活。
+            if structure_id not in s["structureIds"]:
+                s["structureIds"].append(structure_id)
+            while len(s["structureIds"]) > max_structures:
+                stale = s["structureIds"].pop(0)
+                retract(stale, stale.split(":")[1])
+        # 被突破的一侧在突破时标记为 weak（已被扫）：id 与枢轴对象一致，宿主按 id 更新同一条；
+        # invalidateTime 让这条线画到突破 bar 为止
         ops.append(
             obj(
                 "%s-%s:%d" % (scope, "high" if direction > 0 else "low", epoch(level["time"])),
                 "swingHigh" if direction > 0 else "swingLow",
                 scope=scope,
                 direction="bearish" if direction > 0 else "bullish",
-                label="H" if direction > 0 else "L",
+                label="高" if direction > 0 else "低",
                 price={"value": level["price"]},
                 anchorTime=level["time"],
                 confirmTime=close_time,
                 firstVisibleTime=level["time"],
+                invalidateTime=open_time,
                 status="confirmed",
                 meta={"strength": "weak", "sweptAt": epoch(open_time)},
             )
@@ -309,6 +349,15 @@ def step(ctx, state):
             "month": dict(state["prevBroken"]["month"]),
         },
         "lastColorTrend": state["lastColorTrend"],
+        # 旧状态可能没有生命周期队列（升级前的检查点），用 get 兜底
+        "swingIds": {
+            "swing-high": list((state.get("swingIds") or {}).get("swing-high", [])),
+            "swing-low": list((state.get("swingIds") or {}).get("swing-low", [])),
+            "internal-high": list((state.get("swingIds") or {}).get("internal-high", [])),
+            "internal-low": list((state.get("swingIds") or {}).get("internal-low", [])),
+        },
+        "structureIds": list(state.get("structureIds", [])),
+        "equalIds": list(state.get("equalIds", [])),
     }
     params = ctx["params"]
     swing_length = int(params.get("swingLength", 5))
@@ -318,6 +367,9 @@ def step(ctx, state):
     max_fvgs = int(params.get("maxFvgs", 8))
     offset_seconds = int(params.get("sessionOffsetHours", 0)) * 3600
     lookahead_preview = int(params.get("lookaheadPreview", 1)) == 1
+    max_swings = int(params.get("maxSwingPoints", 10))
+    max_structures = int(params.get("maxStructureLines", 20))
+    max_equals = int(params.get("maxEqualZones", 10))
     bars = ctx["bars"]
     bar = ctx["bar"]
     open_time = bar["openTime"]
@@ -340,13 +392,14 @@ def step(ctx, state):
             structure[side] = found
             # 摆动区间用「最近一次确认」的枢轴，不随破位清零（区间仍然有效）
             s["lastHigh" if side == "high" else "lastLow"] = dict(found)
+            swing_id = "%s-%s:%d" % (scope, side, epoch(found["time"]))
             ops.append(
                 obj(
-                    "%s-%s:%d" % (scope, side, epoch(found["time"])),
+                    swing_id,
                     "swingHigh" if side == "high" else "swingLow",
                     scope=scope,
                     direction="bearish" if side == "high" else "bullish",
-                    label="H" if side == "high" else "L",
+                    label="高" if side == "high" else "低",
                     price={"value": found["price"]},
                     anchorTime=found["time"],
                     confirmTime=close_time,
@@ -354,8 +407,14 @@ def step(ctx, state):
                     status="confirmed",
                 )
             )
+            # 数量上限：每个 (scope, side) 只保留最近 N 个摆动点，超出的最旧对象撤掉。
+            # （当前未破位枢轴永远是队尾，不会被淘汰，突破时的同 id 更新因此不会复活已删对象。）
+            swing_queue = s["swingIds"]["%s-%s" % (scope, side)]
+            swing_queue.append(swing_id)
+            while len(swing_queue) > max_swings:
+                retract(swing_queue.pop(0), "swingHigh" if side == "high" else "swingLow")
         # EQH/EQL：相邻两个同向枢轴在容差内 → 一条等高等低带（band），锚点取较新的一根
-        for side, obj_type, label in (("high", "equalHighs", "EQH"), ("low", "equalLows", "EQL")):
+        for side, obj_type, label in (("high", "equalHighs", "等高"), ("low", "equalLows", "等低")):
             current = structure[side]
             previous = structure["prevHigh" if side == "high" else "prevLow"]
             if current is None or previous is None:
@@ -372,24 +431,32 @@ def step(ctx, state):
                 epoch(current["time"]),
             )
             ops.append({"op": "event", "kind": "eqhFormed" if side == "high" else "eqlFormed"})
-            ops.append(
-                obj(
-                    equal_id,
-                    obj_type,
-                    scope=scope,
-                    direction="bearish" if side == "high" else "bullish",
-                    label=label,
-                    price={
-                        "top": max(current["price"], previous["price"]),
-                        "bottom": min(current["price"], previous["price"]),
-                    },
-                    anchorTime=current["time"],
-                    confirmTime=close_time,
-                    firstVisibleTime=current["time"],
-                    status="confirmed",
-                    meta={"tolerancePct": equal_tolerance},
+            # 数量上限：等高/等低带只保留最近 maxEqualZones 条（两个 scope 合计）。
+            # 0 表示不画等高/等低对象（事件照发）；超限撤掉最旧的。
+            if max_equals > 0:
+                ops.append(
+                    obj(
+                        equal_id,
+                        obj_type,
+                        scope=scope,
+                        direction="bearish" if side == "high" else "bullish",
+                        label=label,
+                        price={
+                            "top": max(current["price"], previous["price"]),
+                            "bottom": min(current["price"], previous["price"]),
+                        },
+                        anchorTime=current["time"],
+                        confirmTime=close_time,
+                        firstVisibleTime=current["time"],
+                        status="confirmed",
+                        meta={"tolerancePct": equal_tolerance},
+                    )
                 )
-            )
+                if equal_id not in s["equalIds"]:
+                    s["equalIds"].append(equal_id)
+                while len(s["equalIds"]) > max_equals:
+                    stale = s["equalIds"].pop(0)
+                    retract(stale, "equalHighs" if stale.split(":")[1] == "high" else "equalLows")
 
         direction = 0
         if structure["high"] is not None and close > structure["high"]["price"]:
@@ -423,7 +490,7 @@ def step(ctx, state):
                                 "orderBlock",
                                 scope="swing",
                                 direction=ob["direction"],
-                                label="OB",
+                                label="订单块",
                                 price={"top": ob["top"], "bottom": ob["bottom"]},
                                 anchorTime=ob["anchorTime"],
                                 confirmTime=close_time,
@@ -464,7 +531,7 @@ def step(ctx, state):
                     "fvgUp" if gap[0] == "bullish" else "fvgDown",
                     scope="swing",
                     direction=gap[0],
-                    label="FVG",
+                    label="缺口",
                     price={"top": gap[2], "bottom": gap[1]},
                     anchorTime=first["openTime"],
                     confirmTime=close_time,
@@ -503,6 +570,12 @@ def step(ctx, state):
     if swing_high is not None and swing_low is not None and swing_high["price"] > swing_low["price"]:
         range_id = "%d-%d" % (epoch(swing_low["time"]), epoch(swing_high["time"]))
         if s["lastRangeId"] != range_id:
+            # 只保留最近一个摆动区间的一组：换区间时把上一组三个对象撤掉
+            old_range = s["lastRangeId"]
+            if old_range:
+                retract("zone:premium:%s" % old_range, "premiumZone")
+                retract("zone:discount:%s" % old_range, "discountZone")
+                retract("zone:equilibrium:%s" % old_range, "equilibrium")
             s["lastRangeId"] = range_id
             equilibrium = (swing_high["price"] + swing_low["price"]) / 2.0
             anchor = swing_low["time"]
@@ -540,7 +613,7 @@ def step(ctx, state):
                 obj(
                     "zone:equilibrium:%s" % range_id,
                     "equilibrium",
-                    label="EQ",
+                    label="均衡",
                     price={"value": equilibrium},
                     anchorTime=anchor,
                     confirmTime=close_time,
@@ -577,11 +650,29 @@ def step(ctx, state):
             continue
         if s["prevKeys"].get(kind) == previous["key"]:
             continue
+        # 只保留「当前生效的一组」：新周期产出前，把上一组（base 层 + 前视层）撤掉，
+        # 否则日线图上每个交易日会各留两条横线、登记表只增不删。
+        old_key = s["prevKeys"].get(kind)
+        if old_key is not None:
+            for side in ("high", "low"):
+                retract(
+                    "prev:%s:%s:%s" % (kind, side, old_key),
+                    "prev%s%s" % (kind.capitalize(), "High" if side == "high" else "Low"),
+                )
+                if lookahead_preview:
+                    retract(
+                        "lookahead:prev:%s:%s:%s" % (kind, side, old_key),
+                        "prev%s%sPreview" % (kind.capitalize(), "High" if side == "high" else "Low"),
+                    )
         s["prevKeys"][kind] = previous["key"]
         coverage = "full" if previous["firstEpoch"] <= bucket_start(kind, previous["key"]) else "partial"
         s["prevLevels"][kind] = {"high": previous["high"], "low": previous["low"]}
         s["prevBroken"][kind] = {"high": False, "low": False}
-        period_label = {"day": ("PDH", "PDL"), "week": ("PWH", "PWL"), "month": ("PMH", "PML")}[kind]
+        period_label = {
+            "day": ("前日高", "前日低"),
+            "week": ("前周高", "前周低"),
+            "month": ("前月高", "前月低"),
+        }[kind]
         for side, value, label in (
             ("high", previous["high"], period_label[0]),
             ("low", previous["low"], period_label[1]),
@@ -666,7 +757,7 @@ def step(ctx, state):
                     "orderBlock",
                     scope="swing",
                     direction=ob["direction"],
-                    label="OB",
+                    label="订单块",
                     price={"top": top, "bottom": bottom},
                     anchorTime=ob["anchorTime"],
                     confirmTime=ob["confirmTime"],

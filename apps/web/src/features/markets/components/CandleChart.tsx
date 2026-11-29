@@ -37,6 +37,7 @@ import type {
   ChartStudyObjectView,
   ChartStudySeriesView,
 } from '../chartStudyRender';
+import { objectOutsideViewport } from '../chartStudyRender';
 import { syncCrosshairToChart } from './crosshairSync';
 import {
   countObjects,
@@ -372,6 +373,9 @@ function makeLinePrimitive(
 
 type ObjectPrimitiveState = {
   objects: ChartStudyObjectView[];
+  /** 渲染策略镜像（AC-03）：对象标签与 band 填充跟随对象层自身分档的 showLabels / showFills。 */
+  showLabels: boolean;
+  showFills: boolean;
 };
 
 function makeObjectPrimitive(
@@ -381,20 +385,29 @@ function makeObjectPrimitive(
 ): StudyPrimitive {
   const renderer: IPrimitivePaneRenderer = {
     draw(target) {
-      const objects = state.current.objects;
+      const { objects, showLabels, showFills } = state.current;
       if (objects.length === 0) return;
       const timeScale = chart.timeScale();
       const data = candleSeries.data();
       if (data.length === 0) return;
       const lastTime = data[data.length - 1].time as UTCTimestamp;
+      const canvasWidth = timeScale.width();
       target.useMediaCoordinateSpace(({ context: ctx }) => {
         for (const obj of objects) {
           if (!obj.display || obj.anchorSec == null) continue;
-          const anchor = obj.anchorSec as UTCTimestamp;
-          const x1 = timeScale.timeToCoordinate(anchor);
+          // 首次可见之前就已失效（可见区间为空）→ 不画
+          if (obj.startSec != null && obj.endSec != null && obj.startSec > obj.endSec) continue;
+          // 起点用首次可见时间（脚本声明"收完才可见"，无前视），否则从锚点起画
+          const startTime = (obj.startSec ?? obj.anchorSec) as UTCTimestamp;
+          const x1 = timeScale.timeToCoordinate(startTime);
           if (x1 == null) continue;
           const rightTime = (obj.endSec != null ? obj.endSec : lastTime) as UTCTimestamp;
           const x2raw = timeScale.timeToCoordinate(rightTime);
+          // 可视区裁剪：整个对象在可视区左侧之外（失效点横坐标 < 0）、或起点已滚出
+          // 画布右边界 → 不画；起/终点不在数据内（坐标为 null）时保持原行为。
+          if (objectOutsideViewport(x1, obj.endSec != null ? (x2raw ?? null) : null, canvasWidth)) {
+            continue;
+          }
           const x2 = Math.max(x1 + 3, x2raw ?? x1 + 48);
           const width = Math.max(2, x2 - x1);
           ctx.save();
@@ -407,13 +420,16 @@ function makeObjectPrimitive(
             }
             const y = Math.min(yTop, yBottom);
             const height = Math.max(1, Math.abs(yBottom - yTop));
-            ctx.fillStyle = withAlpha(obj.color, obj.opacity);
-            ctx.fillRect(x1, y, width, height);
+            // 降级（L2 常态 / L1 交互中）只画边框，不上半透明填充
+            if (showFills) {
+              ctx.fillStyle = withAlpha(obj.color, obj.opacity);
+              ctx.fillRect(x1, y, width, height);
+            }
             ctx.strokeStyle = withAlpha(obj.color, Math.min(1, obj.opacity + 0.35));
             ctx.lineWidth = 1;
             ctx.setLineDash(obj.lineStyle === 'solid' ? [] : [4, 3]);
             ctx.strokeRect(x1 + 0.5, y + 0.5, width - 1, height - 1);
-            if (obj.label) {
+            if (showLabels && obj.label) {
               ctx.setLineDash([]);
               ctx.fillStyle = withAlpha(obj.color, 0.95);
               ctx.font = '9px sans-serif';
@@ -433,7 +449,7 @@ function makeObjectPrimitive(
             ctx.moveTo(x1, y + 0.5);
             ctx.lineTo(x2, y + 0.5);
             ctx.stroke();
-            if (obj.label) {
+            if (showLabels && obj.label) {
               ctx.setLineDash([]);
               ctx.fillStyle = withAlpha(obj.color, 0.95);
               ctx.font = '9px sans-serif';
@@ -474,8 +490,17 @@ const EVENT_KIND_LABELS: Record<string, string> = {
   reversalDown: '形态出',
 };
 
-function eventKindLabel(kind: string): string {
-  return EVENT_KIND_LABELS[kind] ?? kind;
+/**
+ * 事件提示文案：优先用脚本事件声明里的中文 title（events[].title；当前快照/patch
+ * 载荷未透传该字段，一旦载荷携带即自动生效），拿不到声明 title 时回退内置 kind
+ * 映射，再回退事件自带的标记文本（marker.text，同样来自脚本声明），最后回退 kind
+ * 原文。不在前端硬编码 SMC 等 kind 的中文名——文案跟随脚本声明。
+ */
+function eventKindLabel(ev: ChartStudyEvent): string {
+  const declared = typeof ev.title === 'string' ? ev.title.trim() : '';
+  if (declared) return declared;
+  const markerText = typeof ev.marker?.text === 'string' ? ev.marker.text.trim() : '';
+  return EVENT_KIND_LABELS[ev.kind] ?? (markerText || ev.kind);
 }
 
 /** ISO 时间串 → 秒时间戳；同一批 bar 的 openTime 在每次更新中重复出现，缓存后 O(1)。 */
@@ -1380,6 +1405,10 @@ export function CandleChart({
   // 渲染预算：同屏对象数决定档位；交互中 L1/L2 隐藏标签与填充，落定后恢复。
   const budgetCounts = countObjects(studies);
   const policy = resolveRenderPolicy(budgetCounts.total, interacting);
+  // 对象图层单独分档：按对象自身数量（而非含事件标记的全局总数）判定其标签/色带
+  // 填充的显隐——事件标记再多也不该连带隐藏只有几十个的对象图层。
+  // 事件标记与序列间填充仍跟随上面的全局 policy。
+  const objectPolicy = resolveRenderPolicy(budgetCounts.objects, interacting);
 
   useEffect(() => {
     const el = stackRef.current;
@@ -1423,6 +1452,9 @@ export function CandleChart({
     const view = budgetClosed ? null : studies;
     const showLabels = policy.showLabels && !budgetClosed;
     const showFills = policy.showFills && !budgetClosed;
+    // 对象层用对象自身数量的分档（objectPolicy）；事件标记/序列填充仍用全局 showLabels/showFills。
+    const objectShowLabels = objectPolicy.showLabels && !budgetClosed;
+    const objectShowFills = objectPolicy.showFills && !budgetClosed;
     const asHist = (entry: StudySeriesEntry) => entry.series as ISeriesApi<'Histogram'>;
 
     // ---- 柱序列（histogram）：库内 series；折线（line）：图元绘制 ----
@@ -1671,10 +1703,13 @@ export function CandleChart({
     }
 
     // ---- 对象层（AC-08）：整层一个图元，内容签名变化才换状态并请求重绘 ----
+    // 签名 = 对象内容 + 对象层自身分档的开关（objectShowLabels/objectShowFills）：
+    // 进入交互（隐藏标签/填充）与落定（140ms）恢复都会换状态重绘，
+    // 内容与开关都没变的帧不会触碰图元。
     let objectsTouched = false;
     try {
       const objects = view?.objects ?? [];
-      const objectsSig = objectContentSig(objects);
+      const objectsSig = `${objectContentSig(objects)}|${objectShowLabels ? 'L' : ''}${objectShowFills ? 'F' : ''}`;
       const existing = objectPrimitive.current;
       if (objects.length === 0) {
         if (existing) {
@@ -1687,14 +1722,14 @@ export function CandleChart({
           objectsTouched = true;
         }
       } else if (!existing) {
-        const stateBox = { current: { objects } };
+        const stateBox = { current: { objects, showLabels: objectShowLabels, showFills: objectShowFills } };
         const primitive = makeObjectPrimitive(main, mb.candles, stateBox);
         mb.candles.attachPrimitive(primitive);
         objectPrimitive.current = { primitive, state: stateBox, sig: objectsSig };
         objectsTouched = true;
       } else if (existing.sig !== objectsSig) {
         existing.sig = objectsSig;
-        existing.state.current = { objects };
+        existing.state.current = { objects, showLabels: objectShowLabels, showFills: objectShowFills };
         objectsTouched = true;
       }
     } catch {
@@ -1712,7 +1747,14 @@ export function CandleChart({
         /* disposed */
       }
     }
-  }, [studies, policy.showLabels, policy.showFills, budgetClosed]);
+  }, [
+    studies,
+    policy.showLabels,
+    policy.showFills,
+    objectPolicy.showLabels,
+    objectPolicy.showFills,
+    budgetClosed,
+  ]);
 
   const sorted = sortedCandles(candles);
   const shown = hover?.candle ?? sorted[sorted.length - 1] ?? null;
@@ -1778,7 +1820,7 @@ export function CandleChart({
             fontSize: 12,
           }}
         >
-          同屏对象 {budgetCounts.total} 个，已进入精简绘制：隐藏事件标记与填充，只保留折线。
+          同屏对象 {budgetCounts.total} 个，已进入精简绘制：隐藏事件标记与填充，只保留线条与对象边框。
           <button
             type="button"
             data-testid="render-budget-hint-close"
@@ -1864,7 +1906,7 @@ export function CandleChart({
                   className="legend-line"
                   style={{ background: ev.marker?.color ?? 'currentColor' }}
                 />
-                {`信号：${eventKindLabel(ev.kind)} · 触发 ${formatCrosshairTime(toTs(ev.anchorTime)).slice(5)} · 收盘确认 ${confirmTimeLabel(ev)}`}
+                {`信号：${eventKindLabel(ev)} · 触发 ${formatCrosshairTime(toTs(ev.anchorTime)).slice(5)} · 收盘确认 ${confirmTimeLabel(ev)}`}
               </span>
             ))}
           </div>

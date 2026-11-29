@@ -120,3 +120,30 @@ test('resolveRenderPolicy: L2 always hides labels and fills and shows the hint',
     assert.equal(policy.showHint, true);
   }
 });
+
+test('resolveRenderPolicy: object layer tiers by its own count, not the global total', () => {
+  // 全局总数 1000（如事件标记 904 + 对象 96）→ L2：全局 showLabels=false（隐藏事件标记）
+  const global = resolveRenderPolicy(1000, false);
+  assert.equal(global.tier, 'L2');
+  assert.equal(global.showLabels, false);
+  assert.equal(global.showFills, false);
+  assert.equal(global.showHint, true);
+  // 对象自身只有 96 个 → L0：对象层 showLabels/showFills 全量，不被事件数量连带降级
+  const objects = resolveRenderPolicy(96, false);
+  assert.equal(objects.tier, 'L0');
+  assert.equal(objects.showLabels, true);
+  assert.equal(objects.showFills, true);
+});
+
+test('resolveRenderPolicy: 500 objects hide while interacting, restore once settled', () => {
+  // 交互中（L1）：对象不画标签，色带只画边框不上填充（level 线条照画）
+  const interacting = resolveRenderPolicy(500, true);
+  assert.equal(interacting.tier, 'L1');
+  assert.equal(interacting.showLabels, false);
+  assert.equal(interacting.showFills, false);
+  // 落定（140ms 后）：对象标签与色带填充恢复
+  const settled = resolveRenderPolicy(500, false);
+  assert.equal(settled.tier, 'L1');
+  assert.equal(settled.showLabels, true);
+  assert.equal(settled.showFills, true);
+});
