@@ -113,7 +113,7 @@ _PRICE_FIELDS = ("open", "high", "low", "close", "volume")
 _NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,31}$")
 _COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 _EVENT_KIND_RE = re.compile(r"^[a-z][A-Za-z0-9]{0,31}$")
-_ENUM_OPTION_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-]{0,31}$")
+_ENUM_OPTION_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-/ ]{0,31}$")
 _TOP_LEVEL_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _TIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$")
 # SMC / analysis objects (AC-08/AC-09): stable ids so the same object re-emitted on a

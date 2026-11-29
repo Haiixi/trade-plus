@@ -93,6 +93,18 @@ META = {
          "labels": {"zh": "标签语言", "en": "Label language"},
          "optionLabels": {"en": {"zh": "English", "en": "English"},
                           "zh": {"zh": "中文", "en": "Chinese"}}},
+        {"key": "obFilter", "type": "enum", "options": ["Atr", "Range"], "default": "Atr",
+         "labels": {"zh": "订单块过滤", "en": "Order block filter"},
+         "optionLabels": {"Atr": {"zh": "ATR", "en": "ATR"},
+                          "Range": {"zh": "平均波幅", "en": "Range"}}},
+        {"key": "obMitigation", "type": "enum", "options": ["High/Low", "Close"], "default": "High/Low",
+         "labels": {"zh": "订单块失效", "en": "Order block mitigation"},
+         "optionLabels": {"High/Low": {"zh": "高低点", "en": "High/Low"},
+                          "Close": {"zh": "收盘价", "en": "Close"}}},
+        {"key": "fvgAutoThreshold", "type": "bool", "default": True,
+         "labels": {"zh": "缺口自动阈值", "en": "FVG auto threshold"}},
+        {"key": "fvgExtend", "type": "int", "default": 1, "min": 0, "max": 20,
+         "labels": {"zh": "缺口延伸(根)", "en": "Extend FVG (bars)"}},
     ],
     "series": [
         {
@@ -446,6 +458,10 @@ def step(ctx, state):
     bull_color = str(params.get("bullColor", "#00B883"))
     bear_color = str(params.get("bearColor", "#F23645"))
     label_lang = str(params.get("labelLang", "en"))
+    ob_filter = str(params.get("obFilter", "Atr"))
+    ob_mitigation = str(params.get("obMitigation", "High/Low"))
+    fvg_extend = int(params.get("fvgExtend", 1))
+    fvg_auto_threshold = bool(params.get("fvgAutoThreshold", True))
     if style_mode == "Monochrome":
         bull_color = "#787B86"
         bear_color = "#787B86"
@@ -474,6 +490,34 @@ def step(ctx, state):
             return label_for("HH" if higher else "LH", "高" if higher else "次高")
         return label_for("LL" if not higher else "HL", "低" if not higher else "次低")
 
+    def ob_color(direction):
+        return bull_color if direction == "bullish" else bear_color
+
+    def atr(length=200):
+        """ATR(length)：真实波幅的简单平均（沙箱里没有 ta.atr，用窗口近似）。"""
+        if len(bars) < 2:
+            return 0.0
+        window = bars[-length:]
+        total = 0.0
+        count = 0
+        previous_close = None
+        for row in window:
+            row_high = float(row["high"])
+            row_low = float(row["low"])
+            true_range = row_high - row_low
+            if previous_close is not None:
+                true_range = max(
+                    true_range, abs(row_high - previous_close), abs(row_low - previous_close)
+                )
+            total += true_range
+            count += 1
+            previous_close = float(row["close"])
+        return total / count if count else 0.0
+
+    def average_range():
+        """`Range` 过滤用的平均真实波幅；与 Atr 的区别只是窗口（全窗口）而非 200。"""
+        return atr(max(len(bars), 1))
+
     bars = ctx["bars"]
     bar = ctx["bar"]
     open_time = bar["openTime"]
@@ -482,6 +526,17 @@ def step(ctx, state):
     bar_high = float(bar["high"])
     bar_low = float(bar["low"])
     ops = []
+
+    # 高波动 bar 不做订单块（LuxAlgo: (high-low) >= 2 * volatilityMeasure）
+    volatility = atr(200) if ob_filter == "Atr" else average_range()
+    high_volatility_bar = (bar_high - bar_low) >= (2 * volatility) if volatility > 0 else False
+    # 订单块失效价：High/Low 模式看极值，Close 模式看收盘
+    if ob_mitigation == "Close":
+        bullish_mitigation_price = close
+        bearish_mitigation_price = close
+    else:
+        bullish_mitigation_price = bar_low
+        bearish_mitigation_price = bar_high
 
     for scope, length in (("swing", swing_length), ("internal", internal_length)):
         if not scope_visible(scope):
@@ -581,7 +636,7 @@ def step(ctx, state):
         if direction != 0:
             level = structure["high"] if direction > 0 else structure["low"]
             emit_break(structure, direction, level, scope)
-            if scope == "swing" and max_ob > 0:
+            if scope == "swing" and max_ob > 0 and not high_volatility_bar:
                 # 订单块：突破前最后一根反向蜡烛（向上取阴线、向下取阳线）
                 for offset in range(1, min(len(bars), 12) + 1):
                     candidate = bars[-offset]
@@ -605,12 +660,16 @@ def step(ctx, state):
                                 "orderBlock",
                                 scope="swing",
                                 direction=ob["direction"],
-                                label="订单块",
+                                label=label_for("OB", "订单块"),
+                                style={
+                                    "color": ob_color(ob["direction"]),
+                                    "opacity": 0.18,
+                                },
                                 price={"top": ob["top"], "bottom": ob["bottom"]},
                                 anchorTime=ob["anchorTime"],
                                 confirmTime=close_time,
                                 status="active",
-                                meta={"origin": "break"},
+                                meta={"origin": "break", "filter": ob_filter},
                             )
                         )
                         break
@@ -861,10 +920,10 @@ def step(ctx, state):
         bottom = ob["bottom"]
         if ob["direction"] == "bullish":
             touched = bar_low <= top
-            invalidated = close < bottom
+            invalidated = bullish_mitigation_price < bottom
         else:
             touched = bar_high >= bottom
-            invalidated = close > top
+            invalidated = bearish_mitigation_price > top
         if touched and not ob.get("mitigated"):
             ob["mitigated"] = True
             ops.append({"op": "event", "kind": "obMitigated"})
@@ -874,11 +933,13 @@ def step(ctx, state):
                     "orderBlock",
                     scope="swing",
                     direction=ob["direction"],
-                    label="订单块",
+                    label=label_for("OB", "订单块"),
+                    style={"color": ob_color(ob["direction"]), "opacity": 0.18},
                     price={"top": top, "bottom": bottom},
                     anchorTime=ob["anchorTime"],
                     confirmTime=ob["confirmTime"],
                     status="mitigated",
+                    meta={"origin": "break", "filter": ob_filter, "mitigated": True},
                 )
             )
         if invalidated:

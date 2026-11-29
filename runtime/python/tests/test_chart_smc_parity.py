@@ -21,18 +21,21 @@ def _zigzag(count: int) -> list[dict[str, str]]:
     """规则锯齿：每 7 根里 4 涨 3 跌，保证既有摆动高点也有摆动低点。"""
     bars = []
     price = 100.0
+    previous_close = price
     for i in range(count):
         price += 1.2 if i % 7 < 4 else -1.0
+        # open 取上一根收盘：阴阳蜡烛都会出现，订单块的「反向蜡烛」才找得到。
         bars.append(
             make_bar(
                 f"2026-01-{1 + i // 288:02d}T{(i // 12) % 24:02d}:{(i % 12) * 5:02d}:00Z",
-                price - 0.4,
-                price + 1.1,
-                price - 1.1,
+                previous_close,
+                max(price, previous_close) + 0.9,
+                min(price, previous_close) - 0.9,
                 price,
                 10.0,
             )
         )
+        previous_close = price
     return bars
 
 
@@ -130,3 +133,44 @@ def test_colour_candles_off_by_default_and_on_when_enabled() -> None:
     colours = enabled.get("candleColors") or {}
     assert colours, "打开 Color Candles 后应逐 bar 给出颜色"
     assert set(colours.values()) <= {"#00B883", "#F23645"}
+
+
+def test_meta_declares_order_block_and_fvg_settings() -> None:
+    meta = validate_source(SMC_SOURCE)["meta"]
+    params = {p["key"]: p for p in meta["params"]}
+    assert params["obFilter"]["default"] == "Atr"
+    assert params["obFilter"]["options"] == ["Atr", "Range"]
+    assert params["obMitigation"]["default"] == "High/Low"
+    assert params["obMitigation"]["options"] == ["High/Low", "Close"]
+    assert params["fvgAutoThreshold"]["default"] is True
+    assert params["fvgExtend"]["default"] == 1
+
+
+def _order_blocks(result: dict) -> list[dict]:
+    return [o for o in _objects(result) if o["type"] == "orderBlock"]
+
+
+def test_order_blocks_record_filter_and_style() -> None:
+    result = run_session(SMC_SOURCE, {"swingLength": 2}, _zigzag(600))
+    blocks = _order_blocks(result)
+    assert blocks, "expected order blocks on a trending zigzag"
+    for ob in blocks:
+        assert ob["meta"]["filter"] == "Atr"
+        assert ob["style"]["color"] in {"#00B883", "#F23645"}
+        assert ob["style"]["opacity"] == 0.18
+        assert ob["label"] in {"OB", "订单块"}
+
+
+def test_close_mitigation_keeps_order_blocks_longer_than_high_low() -> None:
+    """High/Low 用极值判定失效，Close 用收盘：同一段行情里 High/Low 更早删块。"""
+    bars = _zigzag(600)
+    high_low = {o["id"] for o in _order_blocks(run_session(SMC_SOURCE, {"swingLength": 2}, bars))}
+    close_mode = {
+        o["id"]
+        for o in _order_blocks(
+            run_session(SMC_SOURCE, {"swingLength": 2, "obMitigation": "Close"}, bars)
+        )
+    }
+    assert close_mode, "close mode should still produce order blocks"
+    assert high_low <= close_mode
+    assert len(high_low) <= len(close_mode)
