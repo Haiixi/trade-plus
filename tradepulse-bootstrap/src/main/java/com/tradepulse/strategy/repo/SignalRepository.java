@@ -12,4 +12,8 @@ public interface SignalRepository extends JpaRepository<Signal, Long> {
     List<Signal> findByStrategyIdOrderByBarTimeDesc(Long strategyId, Pageable pageable);
 
     List<Signal> findByBookIdOrderByBarTimeDesc(Long bookId, Pageable pageable);
+
+    List<Signal> findByIdGreaterThanOrderByIdAsc(Long id, Pageable pageable);
+
+    long countByStrategyId(Long strategyId);
 }

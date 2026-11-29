@@ -224,4 +224,25 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 
 **未完成**：冷静期自动触发（需连亏统计）、流动性/时段闸门（当前为放行占位）、`AUTO` 模式与执行链路（M4）。
 
+### M3（2026-11-29，提交见下）
+
+**单测**：`RateAndFeishuTest` 4 项（限流 5/s、URL 提取、JSON 转义、退避 1s/3s/9s）+ 既有 28 项 = **32/32 通过**。
+
+**接口冒烟**（本地 PG、8081 实例）：
+
+| 场景 | 实测 | 判定 |
+| --- | --- | --- |
+| 新建飞书渠道（假 webhook） | 创建成功；列表返回脱敏配置 `https://***0000` | 脱敏生效 |
+| 手工发事件 | `status=FAILED`、`attempts=3`、note 记录飞书 400 响应 | 重试链路生效 |
+| 同 `eventKey` 再发（静默窗口内） | 返回同一事件、`aggregatedCount=2` | 去重/聚合生效 |
+| 站内信列表 | 未读 1 条，内容与级别正确 | 站内信生效 |
+| 标记已读 | `readAt` 写入，未读归零 | 生效 |
+| 熔断触发 | 自动产生 `[CRITICAL] RISK_LIMIT_BREACH` 事件 | 风控联动生效 |
+| 规则写入/读取 | `SIGNAL_CREATED` / WARN / silence=60 / agg=600 持久化 | 生效 |
+
+**新增**：V32（`alert_channels`、`alert_rules`、`alert_events`、`alert_cursors`）；`AlertEventService`（去重/静默/规则匹配）、`AlertDispatcher`（限流 + 3 次退避重试）、`FeishuWebhookClient`（超时 3s/5s、JSON 转义）、`OutboundRateLimiter`（5/s、100/min 双桶）、`SignalAlertPoller`（按 id 游标增量扫描 signals，重启不重复推送）、`AlertController`（渠道/规则/事件 10 个端点）；熔断触发时发 CRITICAL 提醒。
+
+**未完成**：飞书自建应用（发图，需管理员审批）；成交类事件（待接 orders 轮询/通知）；信号轮询器的真实信号验证（需先跑出信号）。
+
+
 
