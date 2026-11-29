@@ -1,7 +1,7 @@
 gap probe (controlled + real strategy), product UI, real Chrome
 
 == controlled probe: instrument C, 20 bars, indicator compiled via POST /chart-studies/compile (kind=indicator) ==
-artifactId=c15541f9-bc75-4a93-9d4a-33596ab48006
+artifactId=118787e8-e54c-4957-b00d-52a45a148f64
 mapping: {"b0":-6.09,"s":55.549,"corr":0.992,"validated":true,"firstVisibleBar":1,"lastVisibleBar":19} spacing≈55.55px
 total opaque ink: probe(#FF00FF)=106px dots(#00FFFF)=66px
 

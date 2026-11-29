@@ -10,84 +10,84 @@
     "node": "v24.21.0",
     "base": "http://127.0.0.1:5173",
     "api": "http://127.0.0.1:8080",
-    "instrumentA": "BINANCE:SPOT:E2EAE7519516",
-    "instrumentB": "BINANCE:SPOT:E2EBE7519516",
-    "instrumentC": "BINANCE:SPOT:E2ECE7519516",
-    "instrumentD": "BINANCE:SPOT:E2EDE7519516",
-    "user": "e2e-e7519516-1795967519516@test.local",
-    "startedAt": "2026-11-29T15:51:59.576Z",
-    "finishedAt": "2026-11-29T15:54:36.447Z"
+    "instrumentA": "BINANCE:SPOT:E2EAE8483395",
+    "instrumentB": "BINANCE:SPOT:E2EBE8483395",
+    "instrumentC": "BINANCE:SPOT:E2ECE8483395",
+    "instrumentD": "BINANCE:SPOT:E2EDE8483395",
+    "user": "e2e-e8483395-1795968483396@test.local",
+    "startedAt": "2026-11-29T16:08:03.444Z",
+    "finishedAt": "2026-11-29T16:10:38.666Z"
   },
   "steps": [
     {
       "step": "S0-node-seeding",
       "ok": true,
-      "ms": 2386
+      "ms": 2518
     },
     {
       "step": "S1-login-and-open-A",
       "ok": true,
-      "ms": 2693
+      "ms": 2562
     },
     {
       "step": "S2-import-strategy-and-indicator",
       "ok": true,
-      "ms": 2672
+      "ms": 2488
     },
     {
       "step": "S3-mount-assertions",
       "ok": true,
-      "ms": 7872
+      "ms": 7406
     },
     {
       "step": "S4-zoom-pan-right-edge",
       "ok": true,
-      "ms": 16095
+      "ms": 15870
     },
     {
       "step": "S5-live-increment",
       "ok": true,
-      "ms": 5962
+      "ms": 5872
     },
     {
       "step": "S6-offline-reconnect",
       "ok": true,
-      "ms": 9584
+      "ms": 9459
     },
     {
       "step": "S7-reversal-toggle",
       "ok": true,
-      "ms": 15480
+      "ms": 15080
     },
     {
       "step": "S8-param-factor-4",
       "ok": true,
-      "ms": 8613
+      "ms": 8362
     },
     {
       "step": "S9-period-switch-1h",
       "ok": true,
-      "ms": 1540
+      "ms": 1210
     },
     {
       "step": "S10-instrument-switch-B",
       "ok": true,
-      "ms": 10212
+      "ms": 10228
     },
     {
       "step": "S11-remove-studies",
       "ok": true,
-      "ms": 14859
+      "ms": 14701
     },
     {
       "step": "S11a-gap-probe",
       "ok": true,
-      "ms": 24808
+      "ms": 24790
     },
     {
       "step": "S11b-warmup-exit",
       "ok": true,
-      "ms": 1977
+      "ms": 1946
     },
     {
       "step": "S12-console-health",
@@ -97,17 +97,17 @@
     {
       "step": "S13-smc-layer-in-page",
       "ok": true,
-      "ms": 19946
+      "ms": 20595
     },
     {
       "step": "S15-smc-history-left-edge",
       "ok": true,
-      "ms": 3845
+      "ms": 3832
     },
     {
       "step": "S14-smc-reconnect-objects",
       "ok": true,
-      "ms": 7303
+      "ms": 7294
     }
   ],
   "assertions": [
@@ -260,14 +260,14 @@
       "step": "S0-node-seeding",
       "name": "__step_done__",
       "pass": true,
-      "ms": 2386
+      "ms": 2518
     },
     {
       "step": "S1-login-and-open-A",
       "name": "account input carries typed email",
       "pass": true,
-      "observed": "e2e-e7519516-1795967519516@test.local",
-      "expected": "e2e-e7519516-1795967519516@test.local"
+      "observed": "e2e-e8483395-1795968483396@test.local",
+      "expected": "e2e-e8483395-1795968483396@test.local"
     },
     {
       "step": "S1-login-and-open-A",
@@ -280,7 +280,7 @@
       "step": "S1-login-and-open-A",
       "name": "__step_done__",
       "pass": true,
-      "ms": 2693
+      "ms": 2562
     },
     {
       "step": "S2-import-strategy-and-indicator",
@@ -309,7 +309,7 @@
       "step": "S2-import-strategy-and-indicator",
       "name": "compile response has artifactId",
       "pass": true,
-      "observed": "ce5e8926-18ba-45cb-871e-a77ed2cf7490",
+      "observed": "7626f3b6-edeb-4c5f-9bf7-1b07ecfe07d5",
       "expected": "string"
     },
     {
@@ -323,7 +323,7 @@
       "step": "S2-import-strategy-and-indicator",
       "name": "__step_done__",
       "pass": true,
-      "ms": 2672
+      "ms": 2488
     },
     {
       "step": "S3-mount-assertions",
@@ -353,8 +353,8 @@
       "step": "S3-mount-assertions",
       "name": "layer panel lists both studies",
       "pass": true,
-      "observed": "实时超级趋势特殊形态策略就绪趋势看涨趋势看跌填充填充形态 进/出13开仓13平仓13e2e-sma-e7519516就绪sma",
-      "expected": "策略名 + e2e-sma-e7519516"
+      "observed": "实时超级趋势特殊形态策略就绪趋势看涨趋势看跌填充填充形态 进/出13开仓13平仓13e2e-sma-e8483395就绪sma",
+      "expected": "策略名 + e2e-sma-e8483395"
     },
     {
       "step": "S3-mount-assertions",
@@ -850,7 +850,7 @@
       "step": "S3-mount-assertions",
       "name": "__step_done__",
       "pass": true,
-      "ms": 7872
+      "ms": 7406
     },
     {
       "step": "S4-zoom-pan-right-edge",
@@ -8309,7 +8309,7 @@
       "step": "S4-zoom-pan-right-edge",
       "name": "__step_done__",
       "pass": true,
-      "ms": 16095
+      "ms": 15870
     },
     {
       "step": "S5-live-increment",
@@ -8504,7 +8504,7 @@
       "name": "info: duplicate-import timing",
       "pass": true,
       "observed": {
-        "ms": 5108,
+        "ms": 5080,
         "upserted": 26
       }
     },
@@ -8512,7 +8512,7 @@
       "step": "S5-live-increment",
       "name": "__step_done__",
       "pass": true,
-      "ms": 5962
+      "ms": 5872
     },
     {
       "step": "S6-offline-reconnect",
@@ -8520,7 +8520,7 @@
       "pass": true,
       "observed": {
         "status": 101,
-        "ts": 1795967566379
+        "ts": 1795968529211
       },
       "expected": "101 after online"
     },
@@ -8556,8 +8556,8 @@
       "name": "info: reconnect timings",
       "pass": true,
       "observed": {
-        "offlineMs": 5241,
-        "reconnectMs": 3117,
+        "offlineMs": 5222,
+        "reconnectMs": 3065,
         "wsCreationsTotal": 8,
         "wsHandshakesTotal": 5
       }
@@ -8566,7 +8566,7 @@
       "step": "S6-offline-reconnect",
       "name": "__step_done__",
       "pass": true,
-      "ms": 9584
+      "ms": 9459
     },
     {
       "step": "S7-reversal-toggle",
@@ -9732,8 +9732,8 @@
       "name": "07 screenshot differs from 05",
       "pass": true,
       "observed": {
-        "bytes05": 178083,
-        "bytes07": 179309
+        "bytes05": 178498,
+        "bytes07": 180017
       },
       "expected": "differ"
     },
@@ -9751,7 +9751,7 @@
       "step": "S7-reversal-toggle",
       "name": "__step_done__",
       "pass": true,
-      "ms": 15480
+      "ms": 15080
     },
     {
       "step": "S8-param-factor-4",
@@ -9771,7 +9771,7 @@
       "step": "S8-param-factor-4",
       "name": "DELETE previous session returns 204",
       "pass": true,
-      "observed": "DELETE ceca1941-1e94-42e6-9b06-580a45e77d5b -> 204",
+      "observed": "DELETE 9606f74f-0d02-47ab-aa1c-6a28944ae5b8 -> 204",
       "expected": 204
     },
     {
@@ -10369,7 +10369,7 @@
       "step": "S8-param-factor-4",
       "name": "__step_done__",
       "pass": true,
-      "ms": 8613
+      "ms": 8362
     },
     {
       "step": "S9-period-switch-1h",
@@ -10401,15 +10401,15 @@
       "step": "S9-period-switch-1h",
       "name": "__step_done__",
       "pass": true,
-      "ms": 1540
+      "ms": 1210
     },
     {
       "step": "S10-instrument-switch-B",
       "name": "new session snapshot instrumentId == B (subscribed)",
       "pass": true,
       "observed": {
-        "sessionId": "50561e59-c376-4279-88db-2111951c06dd",
-        "instrumentId": "BINANCE:SPOT:E2EBE7519516",
+        "sessionId": "463e5a00-ca71-4c34-9ed3-c2c3742a8903",
+        "instrumentId": "BINANCE:SPOT:E2EBE8483395",
         "interval": "5m"
       },
       "expected": "B/5m"
@@ -10418,7 +10418,7 @@
       "step": "S10-instrument-switch-B",
       "name": "old session DELETE 204 observed",
       "pass": true,
-      "observed": "DELETE 5c70e249-ef41-4db1-886e-034b756c33e3 -> 204",
+      "observed": "DELETE bb25cdfa-9d6b-4702-807d-f0dc0136ffcc -> 204",
       "expected": 204
     },
     {
@@ -10437,7 +10437,7 @@
                 127
               ],
               "a": 26,
-              "n": 26046
+              "n": 25833
             },
             {
               "rgb": [
@@ -10446,7 +10446,7 @@
                 88
               ],
               "a": 26,
-              "n": 22750
+              "n": 22661
             },
             {
               "rgb": [
@@ -10455,7 +10455,7 @@
                 184
               ],
               "a": 115,
-              "n": 10694
+              "n": 10690
             },
             {
               "rgb": [
@@ -10464,7 +10464,7 @@
                 90
               ],
               "a": 255,
-              "n": 3391
+              "n": 3419
             },
             {
               "rgb": [
@@ -10473,7 +10473,7 @@
                 76
               ],
               "a": 255,
-              "n": 3000
+              "n": 3017
             },
             {
               "rgb": [
@@ -10482,7 +10482,7 @@
                 80
               ],
               "a": 255,
-              "n": 1443
+              "n": 1448
             },
             {
               "rgb": [
@@ -10491,7 +10491,7 @@
                 82
               ],
               "a": 229,
-              "n": 1404
+              "n": 1406
             },
             {
               "rgb": [
@@ -10500,7 +10500,7 @@
                 131
               ],
               "a": 255,
-              "n": 1149
+              "n": 1157
             },
             {
               "rgb": [
@@ -10509,7 +10509,7 @@
                 84
               ],
               "a": 198,
-              "n": 1035
+              "n": 1031
             },
             {
               "rgb": [
@@ -10518,7 +10518,7 @@
                 178
               ],
               "a": 129,
-              "n": 932
+              "n": 928
             }
           ]
         },
@@ -10648,16 +10648,16 @@
                 67
               ],
               "a": 195,
-              "n": 468
+              "n": 483
             },
             {
               "rgb": [
-                90,
+                94,
                 76,
                 66
               ],
-              "a": 54,
-              "n": 372
+              "a": 27,
+              "n": 375
             },
             {
               "rgb": [
@@ -10666,7 +10666,7 @@
                 68
               ],
               "a": 82,
-              "n": 304
+              "n": 273
             },
             {
               "rgb": [
@@ -10675,7 +10675,7 @@
                 68
               ],
               "a": 181,
-              "n": 167
+              "n": 170
             },
             {
               "rgb": [
@@ -10684,16 +10684,7 @@
                 59
               ],
               "a": 13,
-              "n": 111
-            },
-            {
-              "rgb": [
-                102,
-                82,
-                61
-              ],
-              "a": 25,
-              "n": 1
+              "n": 141
             }
           ]
         },
@@ -10724,8 +10715,8 @@
       "name": "strategy line colours drawn for B",
       "pass": true,
       "observed": {
-        "bull": 970,
-        "bear": 960
+        "bull": 963,
+        "bear": 982
       },
       "expected": ">0 / >0"
     },
@@ -10733,13 +10724,13 @@
       "step": "S10-instrument-switch-B",
       "name": "__step_done__",
       "pass": true,
-      "ms": 10212
+      "ms": 10228
     },
     {
       "step": "S11-remove-studies",
       "name": "DELETE /sessions/<id> 204 after untick",
       "pass": true,
-      "observed": "DELETE 50561e59-c376-4279-88db-2111951c06dd -> 204",
+      "observed": "DELETE 463e5a00-ca71-4c34-9ed3-c2c3742a8903 -> 204",
       "expected": 204
     },
     {
@@ -10772,7 +10763,7 @@
                 184
               ],
               "a": 115,
-              "n": 10677
+              "n": 10678
             },
             {
               "rgb": [
@@ -10781,7 +10772,7 @@
                 90
               ],
               "a": 255,
-              "n": 4637
+              "n": 4681
             },
             {
               "rgb": [
@@ -10790,7 +10781,7 @@
                 76
               ],
               "a": 255,
-              "n": 4172
+              "n": 4181
             },
             {
               "rgb": [
@@ -10799,7 +10790,7 @@
                 52
               ],
               "a": 64,
-              "n": 1558
+              "n": 1585
             },
             {
               "rgb": [
@@ -10808,7 +10799,7 @@
                 68
               ],
               "a": 64,
-              "n": 1451
+              "n": 1485
             },
             {
               "rgb": [
@@ -10817,7 +10808,7 @@
                 10
               ],
               "a": 127,
-              "n": 834
+              "n": 869
             },
             {
               "rgb": [
@@ -10826,7 +10817,7 @@
                 53
               ],
               "a": 191,
-              "n": 594
+              "n": 592
             },
             {
               "rgb": [
@@ -10835,16 +10826,7 @@
                 11
               ],
               "a": 255,
-              "n": 557
-            },
-            {
-              "rgb": [
-                239,
-                183,
-                12
-              ],
-              "a": 64,
-              "n": 547
+              "n": 579
             },
             {
               "rgb": [
@@ -10853,7 +10835,16 @@
                 11
               ],
               "a": 191,
-              "n": 540
+              "n": 542
+            },
+            {
+              "rgb": [
+                239,
+                183,
+                12
+              ],
+              "a": 64,
+              "n": 527
             }
           ]
         },
@@ -10983,16 +10974,16 @@
                 67
               ],
               "a": 195,
-              "n": 468
+              "n": 483
             },
             {
               "rgb": [
-                90,
+                94,
                 76,
                 66
               ],
-              "a": 54,
-              "n": 372
+              "a": 27,
+              "n": 375
             },
             {
               "rgb": [
@@ -11001,7 +10992,7 @@
                 68
               ],
               "a": 82,
-              "n": 304
+              "n": 273
             },
             {
               "rgb": [
@@ -11010,7 +11001,7 @@
                 68
               ],
               "a": 181,
-              "n": 167
+              "n": 170
             },
             {
               "rgb": [
@@ -11019,16 +11010,7 @@
                 59
               ],
               "a": 13,
-              "n": 111
-            },
-            {
-              "rgb": [
-                102,
-                82,
-                61
-              ],
-              "a": 25,
-              "n": 1
+              "n": 141
             }
           ]
         },
@@ -11078,7 +11060,7 @@
       "step": "S11-remove-studies",
       "name": "SMA colour still > 0",
       "pass": true,
-      "observed": 557,
+      "observed": 579,
       "expected": ">0"
     },
     {
@@ -11097,7 +11079,7 @@
                 184
               ],
               "a": 115,
-              "n": 10678
+              "n": 10676
             },
             {
               "rgb": [
@@ -11106,7 +11088,7 @@
                 90
               ],
               "a": 255,
-              "n": 4648
+              "n": 4696
             },
             {
               "rgb": [
@@ -11115,7 +11097,43 @@
                 76
               ],
               "a": 255,
-              "n": 4214
+              "n": 4215
+            },
+            {
+              "rgb": [
+                200,
+                134,
+                53
+              ],
+              "a": 131,
+              "n": 745
+            },
+            {
+              "rgb": [
+                181,
+                96,
+                71
+              ],
+              "a": 255,
+              "n": 700
+            },
+            {
+              "rgb": [
+                200,
+                133,
+                51
+              ],
+              "a": 65,
+              "n": 693
+            },
+            {
+              "rgb": [
+                180,
+                105,
+                69
+              ],
+              "a": 133,
+              "n": 660
             },
             {
               "rgb": [
@@ -11123,44 +11141,8 @@
                 134,
                 52
               ],
-              "a": 148,
-              "n": 708
-            },
-            {
-              "rgb": [
-                181,
-                97,
-                71
-              ],
-              "a": 255,
-              "n": 694
-            },
-            {
-              "rgb": [
-                198,
-                133,
-                49
-              ],
-              "a": 67,
-              "n": 681
-            },
-            {
-              "rgb": [
-                199,
-                135,
-                53
-              ],
-              "a": 246,
-              "n": 675
-            },
-            {
-              "rgb": [
-                179,
-                106,
-                69
-              ],
-              "a": 145,
-              "n": 665
+              "a": 230,
+              "n": 656
             },
             {
               "rgb": [
@@ -11169,16 +11151,16 @@
                 68
               ],
               "a": 123,
-              "n": 629
+              "n": 626
             },
             {
               "rgb": [
                 90,
-                74,
-                67
+                75,
+                66
               ],
-              "a": 145,
-              "n": 598
+              "a": 136,
+              "n": 578
             }
           ]
         },
@@ -11308,16 +11290,16 @@
                 67
               ],
               "a": 195,
-              "n": 468
+              "n": 483
             },
             {
               "rgb": [
-                90,
+                85,
                 76,
                 66
               ],
-              "a": 54,
-              "n": 370
+              "a": 27,
+              "n": 373
             },
             {
               "rgb": [
@@ -11326,7 +11308,7 @@
                 65
               ],
               "a": 82,
-              "n": 304
+              "n": 273
             },
             {
               "rgb": [
@@ -11335,7 +11317,7 @@
                 66
               ],
               "a": 181,
-              "n": 167
+              "n": 170
             },
             {
               "rgb": [
@@ -11344,7 +11326,7 @@
                 59
               ],
               "a": 13,
-              "n": 112
+              "n": 141
             },
             {
               "rgb": [
@@ -11390,7 +11372,7 @@
       "step": "S11-remove-studies",
       "name": "__step_done__",
       "pass": true,
-      "ms": 14859
+      "ms": 14701
     },
     {
       "step": "S11a-gap-probe",
@@ -11403,7 +11385,7 @@
       "step": "S11a-gap-probe",
       "name": "probe compile response has artifactId",
       "pass": true,
-      "observed": "c15541f9-bc75-4a93-9d4a-33596ab48006",
+      "observed": "118787e8-e54c-4957-b00d-52a45a148f64",
       "expected": "string"
     },
     {
@@ -11418,8 +11400,8 @@
       "name": "probe session live on C (5m)",
       "pass": true,
       "observed": {
-        "sessionId": "7a27b191-abcb-4ab4-bcae-42471c4549db",
-        "instrumentId": "BINANCE:SPOT:E2ECE7519516",
+        "sessionId": "4d1c7fab-1a3b-41a7-89ec-53e9e24eedab",
+        "instrumentId": "BINANCE:SPOT:E2ECE8483395",
         "interval": "5m"
       },
       "expected": "C/5m live"
@@ -12632,22 +12614,22 @@
       "step": "S11a-gap-probe",
       "name": "probe session deleted",
       "pass": true,
-      "observed": "DELETE 7a27b191-abcb-4ab4-bcae-42471c4549db -> 204",
+      "observed": "DELETE 4d1c7fab-1a3b-41a7-89ec-53e9e24eedab -> 204",
       "expected": 204
     },
     {
       "step": "S11a-gap-probe",
       "name": "__step_done__",
       "pass": true,
-      "ms": 24808
+      "ms": 24790
     },
     {
       "step": "S11b-warmup-exit",
       "name": "strategy session live on D (5m)",
       "pass": true,
       "observed": {
-        "sessionId": "a66e3ca1-e1e9-4846-a5ae-3bf171bedc9b",
-        "instrumentId": "BINANCE:SPOT:E2EDE7519516",
+        "sessionId": "a10bf3b4-e53b-4de2-97c1-b2e712272afc",
+        "instrumentId": "BINANCE:SPOT:E2EDE8483395",
         "interval": "5m"
       },
       "expected": "D/5m live"
@@ -12733,14 +12715,14 @@
       "step": "S11b-warmup-exit",
       "name": "D session deleted",
       "pass": true,
-      "observed": "DELETE a66e3ca1-e1e9-4846-a5ae-3bf171bedc9b -> 204",
+      "observed": "DELETE a10bf3b4-e53b-4de2-97c1-b2e712272afc -> 204",
       "expected": 204
     },
     {
       "step": "S11b-warmup-exit",
       "name": "__step_done__",
       "pass": true,
-      "ms": 1977
+      "ms": 1946
     },
     {
       "step": "S12-console-health",
@@ -12778,7 +12760,7 @@
                 184
               ],
               "a": 115,
-              "n": 10441
+              "n": 10433
             },
             {
               "rgb": [
@@ -12787,7 +12769,7 @@
                 90
               ],
               "a": 255,
-              "n": 4900
+              "n": 4946
             },
             {
               "rgb": [
@@ -12796,7 +12778,7 @@
                 76
               ],
               "a": 255,
-              "n": 4500
+              "n": 4452
             },
             {
               "rgb": [
@@ -12805,34 +12787,34 @@
                 52
               ],
               "a": 64,
-              "n": 1629
+              "n": 1624
             },
             {
               "rgb": [
-                88,
-                76,
-                68
+                90,
+                74,
+                66
               ],
-              "a": 64,
-              "n": 1504
-            },
-            {
-              "rgb": [
-                179,
-                104,
-                68
-              ],
-              "a": 64,
-              "n": 1435
+              "a": 127,
+              "n": 1496
             },
             {
               "rgb": [
                 181,
-                98,
-                71
+                106,
+                70
+              ],
+              "a": 127,
+              "n": 1391
+            },
+            {
+              "rgb": [
+                180,
+                106,
+                70
               ],
               "a": 255,
-              "n": 629
+              "n": 655
             },
             {
               "rgb": [
@@ -12841,7 +12823,7 @@
                 53
               ],
               "a": 191,
-              "n": 626
+              "n": 615
             },
             {
               "rgb": [
@@ -12850,7 +12832,7 @@
                 69
               ],
               "a": 191,
-              "n": 573
+              "n": 590
             },
             {
               "rgb": [
@@ -12859,7 +12841,7 @@
                 53
               ],
               "a": 255,
-              "n": 553
+              "n": 578
             }
           ]
         },
@@ -12988,17 +12970,17 @@
                 75,
                 67
               ],
-              "a": 195,
-              "n": 413
+              "a": 255,
+              "n": 420
             },
             {
               "rgb": [
                 90,
-                75,
+                74,
                 68
               ],
-              "a": 82,
-              "n": 288
+              "a": 124,
+              "n": 317
             },
             {
               "rgb": [
@@ -13007,7 +12989,7 @@
                 66
               ],
               "a": 27,
-              "n": 284
+              "n": 298
             },
             {
               "rgb": [
@@ -13016,7 +12998,7 @@
                 68
               ],
               "a": 166,
-              "n": 167
+              "n": 183
             },
             {
               "rgb": [
@@ -13025,7 +13007,7 @@
                 59
               ],
               "a": 13,
-              "n": 112
+              "n": 99
             },
             {
               "rgb": [
@@ -13034,7 +13016,7 @@
                 61
               ],
               "a": 25,
-              "n": 1
+              "n": 3
             }
           ]
         },
@@ -13074,7 +13056,7 @@
       "step": "S13-smc-layer-in-page",
       "name": "SMC source loaded",
       "pass": true,
-      "observed": 62014,
+      "observed": 65153,
       "expected": ">5000 chars"
     },
     {
@@ -13088,7 +13070,7 @@
       "step": "S13-smc-layer-in-page",
       "name": "SMC compile has artifactId",
       "pass": true,
-      "observed": "8d40602f-b722-4b82-9ba2-f8fb56488cef",
+      "observed": "9a8dbf14-d5f5-4747-b2a9-9543f52e3002",
       "expected": "string"
     },
     {
@@ -13201,7 +13183,7 @@
                 184
               ],
               "a": 115,
-              "n": 10436
+              "n": 10464
             },
             {
               "rgb": [
@@ -13210,7 +13192,7 @@
                 90
               ],
               "a": 255,
-              "n": 3430
+              "n": 3505
             },
             {
               "rgb": [
@@ -13219,34 +13201,7 @@
                 76
               ],
               "a": 255,
-              "n": 3395
-            },
-            {
-              "rgb": [
-                0,
-                182,
-                137
-              ],
-              "a": 28,
-              "n": 3376
-            },
-            {
-              "rgb": [
-                0,
-                185,
-                131
-              ],
-              "a": 66,
-              "n": 3367
-            },
-            {
-              "rgb": [
-                242,
-                52,
-                69
-              ],
-              "a": 78,
-              "n": 2300
+              "n": 3414
             },
             {
               "rgb": [
@@ -13255,7 +13210,34 @@
                 70
               ],
               "a": 51,
-              "n": 2242
+              "n": 2984
+            },
+            {
+              "rgb": [
+                0,
+                185,
+                131
+              ],
+              "a": 66,
+              "n": 2877
+            },
+            {
+              "rgb": [
+                0,
+                181,
+                128
+              ],
+              "a": 24,
+              "n": 2765
+            },
+            {
+              "rgb": [
+                242,
+                54,
+                69
+              ],
+              "a": 118,
+              "n": 2350
             },
             {
               "rgb": [
@@ -13264,7 +13246,7 @@
                 255
               ],
               "a": 180,
-              "n": 2028
+              "n": 1524
             },
             {
               "rgb": [
@@ -13273,7 +13255,7 @@
                 52
               ],
               "a": 64,
-              "n": 1329
+              "n": 1343
             },
             {
               "rgb": [
@@ -13282,7 +13264,7 @@
                 68
               ],
               "a": 64,
-              "n": 1253
+              "n": 1284
             }
           ]
         },
@@ -13311,7 +13293,7 @@
                 67
               ],
               "a": 255,
-              "n": 682
+              "n": 676
             },
             {
               "rgb": [
@@ -13320,7 +13302,7 @@
                 66
               ],
               "a": 54,
-              "n": 523
+              "n": 519
             },
             {
               "rgb": [
@@ -13329,7 +13311,7 @@
                 68
               ],
               "a": 82,
-              "n": 379
+              "n": 371
             },
             {
               "rgb": [
@@ -13347,7 +13329,7 @@
                 68
               ],
               "a": 181,
-              "n": 202
+              "n": 198
             },
             {
               "rgb": [
@@ -13356,7 +13338,7 @@
                 59
               ],
               "a": 13,
-              "n": 165
+              "n": 163
             },
             {
               "rgb": [
@@ -13411,17 +13393,17 @@
                 75,
                 67
               ],
-              "a": 195,
-              "n": 413
+              "a": 255,
+              "n": 420
             },
             {
               "rgb": [
                 90,
-                75,
+                74,
                 68
               ],
-              "a": 82,
-              "n": 288
+              "a": 124,
+              "n": 317
             },
             {
               "rgb": [
@@ -13430,7 +13412,7 @@
                 66
               ],
               "a": 27,
-              "n": 284
+              "n": 298
             },
             {
               "rgb": [
@@ -13439,7 +13421,7 @@
                 68
               ],
               "a": 166,
-              "n": 167
+              "n": 183
             },
             {
               "rgb": [
@@ -13448,7 +13430,7 @@
                 59
               ],
               "a": 13,
-              "n": 112
+              "n": 99
             },
             {
               "rgb": [
@@ -13457,7 +13439,7 @@
                 61
               ],
               "a": 25,
-              "n": 1
+              "n": 3
             }
           ]
         },
@@ -13489,7 +13471,7 @@
       "pass": true,
       "observed": {
         "before": 0,
-        "after": 3356
+        "after": 2746
       },
       "expected": "after > before"
     },
@@ -13497,7 +13479,7 @@
       "step": "S13-smc-layer-in-page",
       "name": "__step_done__",
       "pass": true,
-      "ms": 19946
+      "ms": 20595
     },
     {
       "step": "S15-smc-history-left-edge",
@@ -13588,7 +13570,7 @@
       "step": "S15-smc-history-left-edge",
       "name": "__step_done__",
       "pass": true,
-      "ms": 3845
+      "ms": 3832
     },
     {
       "step": "S14-smc-reconnect-objects",
@@ -13603,7 +13585,7 @@
       "pass": true,
       "observed": {
         "status": 101,
-        "ts": 1795967676190
+        "ts": 1795968638428
       },
       "expected": "101"
     },
@@ -13673,7 +13655,7 @@
       "step": "S14-smc-reconnect-objects",
       "name": "__step_done__",
       "pass": true,
-      "ms": 7303
+      "ms": 7294
     }
   ],
   "failedAssertions": [],
@@ -13682,242 +13664,242 @@
       "method": "GET",
       "path": "/api/v1/chart-studies/artifacts",
       "status": 200,
-      "ts": 1795967525358
+      "ts": 1795968489194
     },
     {
       "method": "GET",
       "path": "/api/v1/chart-studies/artifacts",
       "status": 200,
-      "ts": 1795967525362
+      "ts": 1795968489217
     },
     {
       "method": "POST",
       "path": "/api/v1/chart-studies/compile",
       "status": 201,
-      "ts": 1795967527444
+      "ts": 1795968491123
     },
     {
       "method": "GET",
       "path": "/api/v1/chart-studies/artifacts",
       "status": 200,
-      "ts": 1795967527464
+      "ts": 1795968491167
     },
     {
       "method": "POST",
       "path": "/api/v1/chart-studies/sessions",
       "status": 201,
-      "ts": 1795967527933
+      "ts": 1795968491648
     },
     {
       "method": "DELETE",
-      "path": "/api/v1/chart-studies/sessions/fe0187c5-47dc-401f-aa9e-435e0736c32c",
+      "path": "/api/v1/chart-studies/sessions/1065c5cc-634a-4504-8385-79d4db45c8f9",
       "status": 204,
-      "ts": 1795967528135
+      "ts": 1795968491764
     },
     {
       "method": "POST",
       "path": "/api/v1/chart-studies/sessions",
       "status": 201,
-      "ts": 1795967528328
+      "ts": 1795968491968
     },
     {
       "method": "DELETE",
-      "path": "/api/v1/chart-studies/sessions/ceca1941-1e94-42e6-9b06-580a45e77d5b",
+      "path": "/api/v1/chart-studies/sessions/9606f74f-0d02-47ab-aa1c-6a28944ae5b8",
       "status": 204,
-      "ts": 1795967583715
+      "ts": 1795968546016
     },
     {
       "method": "POST",
       "path": "/api/v1/chart-studies/sessions",
       "status": 201,
-      "ts": 1795967584379
+      "ts": 1795968546506
     },
     {
       "method": "DELETE",
-      "path": "/api/v1/chart-studies/sessions/4f2846ff-8002-46dc-aaa6-14fece51ed0e",
+      "path": "/api/v1/chart-studies/sessions/fb07019c-1a1f-469e-a92e-1bd3c47e3145",
       "status": 204,
-      "ts": 1795967591995
+      "ts": 1795968554107
     },
     {
       "method": "POST",
       "path": "/api/v1/chart-studies/sessions",
       "status": 201,
-      "ts": 1795967592368
+      "ts": 1795968554484
     },
     {
       "method": "DELETE",
-      "path": "/api/v1/chart-studies/sessions/ce330358-acea-4e14-afe1-4c115bd3a83c",
+      "path": "/api/v1/chart-studies/sessions/96b0191d-51ad-45e4-9e16-4cde141a6485",
       "status": 204,
-      "ts": 1795967592819
+      "ts": 1795968554603
     },
     {
       "method": "POST",
       "path": "/api/v1/chart-studies/sessions",
       "status": 201,
-      "ts": 1795967593380
+      "ts": 1795968555057
     },
     {
       "method": "DELETE",
-      "path": "/api/v1/chart-studies/sessions/5c70e249-ef41-4db1-886e-034b756c33e3",
+      "path": "/api/v1/chart-studies/sessions/bb25cdfa-9d6b-4702-807d-f0dc0136ffcc",
       "status": 204,
-      "ts": 1795967593540
+      "ts": 1795968555378
     },
     {
       "method": "GET",
       "path": "/api/v1/chart-studies/artifacts",
       "status": 200,
-      "ts": 1795967594406
+      "ts": 1795968556238
     },
     {
       "method": "GET",
       "path": "/api/v1/chart-studies/artifacts",
       "status": 200,
-      "ts": 1795967594429
+      "ts": 1795968556266
     },
     {
       "method": "POST",
       "path": "/api/v1/chart-studies/sessions",
       "status": 201,
-      "ts": 1795967594931
+      "ts": 1795968556777
     },
     {
       "method": "DELETE",
-      "path": "/api/v1/chart-studies/sessions/389f5267-f6cf-4f10-9d66-d59d9c0203bb",
+      "path": "/api/v1/chart-studies/sessions/a386365e-3489-437a-ab87-091edc973073",
       "status": 204,
-      "ts": 1795967595277
+      "ts": 1795968557087
     },
     {
       "method": "POST",
       "path": "/api/v1/chart-studies/sessions",
       "status": 201,
-      "ts": 1795967595456
+      "ts": 1795968557246
     },
     {
       "method": "DELETE",
-      "path": "/api/v1/chart-studies/sessions/20c01a13-0bb9-41a3-b8dc-7949b0a76f21",
+      "path": "/api/v1/chart-studies/sessions/d1b62752-bdb3-4b64-9b9c-280fd29b9591",
       "status": 204,
-      "ts": 1795967595625
+      "ts": 1795968557409
     },
     {
       "method": "POST",
       "path": "/api/v1/chart-studies/sessions",
       "status": 201,
-      "ts": 1795967596118
+      "ts": 1795968557927
     },
     {
       "method": "DELETE",
-      "path": "/api/v1/chart-studies/sessions/50561e59-c376-4279-88db-2111951c06dd",
+      "path": "/api/v1/chart-studies/sessions/463e5a00-ca71-4c34-9ed3-c2c3742a8903",
       "status": 204,
-      "ts": 1795967603978
+      "ts": 1795968565754
     },
     {
       "method": "GET",
       "path": "/api/v1/chart-studies/artifacts",
       "status": 200,
-      "ts": 1795967618807
+      "ts": 1795968580439
     },
     {
       "method": "GET",
       "path": "/api/v1/chart-studies/artifacts",
       "status": 200,
-      "ts": 1795967618813
+      "ts": 1795968580460
     },
     {
       "method": "POST",
       "path": "/api/v1/chart-studies/compile",
       "status": 201,
-      "ts": 1795967620308
+      "ts": 1795968581914
     },
     {
       "method": "GET",
       "path": "/api/v1/chart-studies/artifacts",
       "status": 200,
-      "ts": 1795967620326
+      "ts": 1795968581935
     },
     {
       "method": "POST",
       "path": "/api/v1/chart-studies/sessions",
       "status": 201,
-      "ts": 1795967620559
+      "ts": 1795968582179
     },
     {
       "method": "DELETE",
-      "path": "/api/v1/chart-studies/sessions/7a27b191-abcb-4ab4-bcae-42471c4549db",
+      "path": "/api/v1/chart-studies/sessions/4d1c7fab-1a3b-41a7-89ec-53e9e24eedab",
       "status": 204,
-      "ts": 1795967643139
+      "ts": 1795968604722
     },
     {
       "method": "GET",
       "path": "/api/v1/chart-studies/artifacts",
       "status": 200,
-      "ts": 1795967643613
+      "ts": 1795968605293
     },
     {
       "method": "GET",
       "path": "/api/v1/chart-studies/artifacts",
       "status": 200,
-      "ts": 1795967643623
+      "ts": 1795968605324
     },
     {
       "method": "POST",
       "path": "/api/v1/chart-studies/sessions",
       "status": 201,
-      "ts": 1795967644399
+      "ts": 1795968606012
     },
     {
       "method": "DELETE",
-      "path": "/api/v1/chart-studies/sessions/a66e3ca1-e1e9-4846-a5ae-3bf171bedc9b",
+      "path": "/api/v1/chart-studies/sessions/a10bf3b4-e53b-4de2-97c1-b2e712272afc",
       "status": 204,
-      "ts": 1795967645066
+      "ts": 1795968606662
     },
     {
       "method": "GET",
       "path": "/api/v1/chart-studies/artifacts",
       "status": 200,
-      "ts": 1795967645620
+      "ts": 1795968607155
     },
     {
       "method": "GET",
       "path": "/api/v1/chart-studies/artifacts",
       "status": 200,
-      "ts": 1795967645653
+      "ts": 1795968607171
     },
     {
       "method": "POST",
       "path": "/api/v1/chart-studies/compile",
       "status": 201,
-      "ts": 1795967657513
+      "ts": 1795968619837
     },
     {
       "method": "GET",
       "path": "/api/v1/chart-studies/artifacts",
       "status": 200,
-      "ts": 1795967657587
+      "ts": 1795968619872
     },
     {
       "method": "POST",
       "path": "/api/v1/chart-studies/sessions",
       "status": 201,
-      "ts": 1795967658205
+      "ts": 1795968620505
     },
     {
       "method": "POST",
-      "path": "/api/v1/chart-studies/sessions/f62c8b27-a751-48e5-9ff9-efbf505f0e90/history",
+      "path": "/api/v1/chart-studies/sessions/15737ea3-2462-4e7d-bcd0-b9157624ea59/history",
       "status": 200,
-      "ts": 1795967665668
+      "ts": 1795968628017
     },
     {
       "method": "POST",
-      "path": "/api/v1/chart-studies/sessions/f62c8b27-a751-48e5-9ff9-efbf505f0e90/history",
+      "path": "/api/v1/chart-studies/sessions/15737ea3-2462-4e7d-bcd0-b9157624ea59/history",
       "status": 200,
-      "ts": 1795967667713
+      "ts": 1795968629818
     }
   ],
   "sessions": [
     {
-      "ts": 1795967527933,
-      "sessionId": "fe0187c5-47dc-401f-aa9e-435e0736c32c",
-      "instrumentId": "BINANCE:SPOT:E2EAE7519516",
+      "ts": 1795968491648,
+      "sessionId": "1065c5cc-634a-4504-8385-79d4db45c8f9",
+      "instrumentId": "BINANCE:SPOT:E2EAE8483395",
       "interval": "5m",
       "limit": 420,
       "candleCount": 420,
@@ -13938,9 +13920,9 @@
       ]
     },
     {
-      "ts": 1795967528328,
-      "sessionId": "ceca1941-1e94-42e6-9b06-580a45e77d5b",
-      "instrumentId": "BINANCE:SPOT:E2EAE7519516",
+      "ts": 1795968491968,
+      "sessionId": "9606f74f-0d02-47ab-aa1c-6a28944ae5b8",
+      "instrumentId": "BINANCE:SPOT:E2EAE8483395",
       "interval": "5m",
       "limit": 420,
       "candleCount": 420,
@@ -13969,9 +13951,9 @@
       ]
     },
     {
-      "ts": 1795967584379,
-      "sessionId": "4f2846ff-8002-46dc-aaa6-14fece51ed0e",
-      "instrumentId": "BINANCE:SPOT:E2EAE7519516",
+      "ts": 1795968546506,
+      "sessionId": "fb07019c-1a1f-469e-a92e-1bd3c47e3145",
+      "instrumentId": "BINANCE:SPOT:E2EAE8483395",
       "interval": "5m",
       "limit": 446,
       "candleCount": 446,
@@ -14000,9 +13982,9 @@
       ]
     },
     {
-      "ts": 1795967592368,
-      "sessionId": "ce330358-acea-4e14-afe1-4c115bd3a83c",
-      "instrumentId": "BINANCE:SPOT:E2EAE7519516",
+      "ts": 1795968554484,
+      "sessionId": "96b0191d-51ad-45e4-9e16-4cde141a6485",
+      "instrumentId": "BINANCE:SPOT:E2EAE8483395",
       "interval": "1h",
       "limit": 446,
       "candleCount": 35,
@@ -14031,9 +14013,9 @@
       ]
     },
     {
-      "ts": 1795967593380,
-      "sessionId": "5c70e249-ef41-4db1-886e-034b756c33e3",
-      "instrumentId": "BINANCE:SPOT:E2EAE7519516",
+      "ts": 1795968555057,
+      "sessionId": "bb25cdfa-9d6b-4702-807d-f0dc0136ffcc",
+      "instrumentId": "BINANCE:SPOT:E2EAE8483395",
       "interval": "5m",
       "limit": 300,
       "candleCount": 300,
@@ -14062,9 +14044,9 @@
       ]
     },
     {
-      "ts": 1795967594931,
-      "sessionId": "389f5267-f6cf-4f10-9d66-d59d9c0203bb",
-      "instrumentId": "BINANCE:SPOT:E2EBE7519516",
+      "ts": 1795968556777,
+      "sessionId": "a386365e-3489-437a-ab87-091edc973073",
+      "instrumentId": "BINANCE:SPOT:E2EBE8483395",
       "interval": "1d",
       "limit": 300,
       "candleCount": 2,
@@ -14085,9 +14067,9 @@
       ]
     },
     {
-      "ts": 1795967595456,
-      "sessionId": "20c01a13-0bb9-41a3-b8dc-7949b0a76f21",
-      "instrumentId": "BINANCE:SPOT:E2EBE7519516",
+      "ts": 1795968557246,
+      "sessionId": "d1b62752-bdb3-4b64-9b9c-280fd29b9591",
+      "instrumentId": "BINANCE:SPOT:E2EBE8483395",
       "interval": "1d",
       "limit": 300,
       "candleCount": 2,
@@ -14116,9 +14098,9 @@
       ]
     },
     {
-      "ts": 1795967596118,
-      "sessionId": "50561e59-c376-4279-88db-2111951c06dd",
-      "instrumentId": "BINANCE:SPOT:E2EBE7519516",
+      "ts": 1795968557927,
+      "sessionId": "463e5a00-ca71-4c34-9ed3-c2c3742a8903",
+      "instrumentId": "BINANCE:SPOT:E2EBE8483395",
       "interval": "5m",
       "limit": 300,
       "candleCount": 300,
@@ -14147,9 +14129,9 @@
       ]
     },
     {
-      "ts": 1795967620559,
-      "sessionId": "7a27b191-abcb-4ab4-bcae-42471c4549db",
-      "instrumentId": "BINANCE:SPOT:E2ECE7519516",
+      "ts": 1795968582179,
+      "sessionId": "4d1c7fab-1a3b-41a7-89ec-53e9e24eedab",
+      "instrumentId": "BINANCE:SPOT:E2ECE8483395",
       "interval": "5m",
       "limit": 300,
       "candleCount": 20,
@@ -14169,9 +14151,9 @@
       ]
     },
     {
-      "ts": 1795967644399,
-      "sessionId": "a66e3ca1-e1e9-4846-a5ae-3bf171bedc9b",
-      "instrumentId": "BINANCE:SPOT:E2EDE7519516",
+      "ts": 1795968606012,
+      "sessionId": "a10bf3b4-e53b-4de2-97c1-b2e712272afc",
+      "instrumentId": "BINANCE:SPOT:E2EDE8483395",
       "interval": "5m",
       "limit": 300,
       "candleCount": 120,
@@ -14192,9 +14174,9 @@
       ]
     },
     {
-      "ts": 1795967658205,
-      "sessionId": "f62c8b27-a751-48e5-9ff9-efbf505f0e90",
-      "instrumentId": "BINANCE:SPOT:E2EAE7519516",
+      "ts": 1795968620505,
+      "sessionId": "15737ea3-2462-4e7d-bcd0-b9157624ea59",
+      "instrumentId": "BINANCE:SPOT:E2EAE8483395",
       "interval": "5m",
       "limit": 446,
       "candleCount": 446,
@@ -14217,56 +14199,56 @@
   "wsChartFrames": [
     {
       "dir": "sent",
-      "ts": 1795967527942,
+      "ts": 1795968491660,
       "type": "chart.subscribe",
-      "sessionId": "fe0187c5-47dc-401f-aa9e-435e0736c32c",
-      "epoch": "c80eaccc119ca7ff",
+      "sessionId": "1065c5cc-634a-4504-8385-79d4db45c8f9",
+      "epoch": "acbe05b8ce00e330",
       "afterRevision": 1
     },
     {
       "dir": "recv",
-      "ts": 1795967527963,
+      "ts": 1795968491723,
       "type": "chart.subscribed",
-      "sessionId": "fe0187c5-47dc-401f-aa9e-435e0736c32c",
-      "epoch": "c80eaccc119ca7ff",
+      "sessionId": "1065c5cc-634a-4504-8385-79d4db45c8f9",
+      "epoch": "acbe05b8ce00e330",
       "afterRevision": 1,
       "headRevision": 1
     },
     {
       "dir": "sent",
-      "ts": 1795967528115,
+      "ts": 1795968491744,
       "type": "chart.unsubscribe",
-      "sessionId": "fe0187c5-47dc-401f-aa9e-435e0736c32c"
+      "sessionId": "1065c5cc-634a-4504-8385-79d4db45c8f9"
     },
     {
       "dir": "recv",
-      "ts": 1795967528115,
+      "ts": 1795968491745,
       "type": "chart.unsubscribed",
-      "sessionId": "fe0187c5-47dc-401f-aa9e-435e0736c32c"
+      "sessionId": "1065c5cc-634a-4504-8385-79d4db45c8f9"
     },
     {
       "dir": "sent",
-      "ts": 1795967528339,
+      "ts": 1795968491978,
       "type": "chart.subscribe",
-      "sessionId": "ceca1941-1e94-42e6-9b06-580a45e77d5b",
-      "epoch": "5f6370f0681bd73b",
+      "sessionId": "9606f74f-0d02-47ab-aa1c-6a28944ae5b8",
+      "epoch": "3cc67d4cc68ace98",
       "afterRevision": 1
     },
     {
       "dir": "recv",
-      "ts": 1795967528372,
+      "ts": 1795968491997,
       "type": "chart.subscribed",
-      "sessionId": "ceca1941-1e94-42e6-9b06-580a45e77d5b",
-      "epoch": "5f6370f0681bd73b",
+      "sessionId": "9606f74f-0d02-47ab-aa1c-6a28944ae5b8",
+      "epoch": "3cc67d4cc68ace98",
       "afterRevision": 1,
       "headRevision": 1
     },
     {
       "dir": "recv",
-      "ts": 1795967552886,
+      "ts": 1795968515773,
       "type": "chart.patch",
-      "sessionId": "ceca1941-1e94-42e6-9b06-580a45e77d5b",
-      "epoch": "5f6370f0681bd73b",
+      "sessionId": "9606f74f-0d02-47ab-aa1c-6a28944ae5b8",
+      "epoch": "3cc67d4cc68ace98",
       "baseRevision": 1,
       "revision": 2,
       "asOf": "2026-01-02T13:10:00Z",
@@ -14294,211 +14276,211 @@
     },
     {
       "dir": "sent",
-      "ts": 1795967566380,
+      "ts": 1795968529211,
       "type": "chart.subscribe",
-      "sessionId": "ceca1941-1e94-42e6-9b06-580a45e77d5b",
-      "epoch": "5f6370f0681bd73b",
+      "sessionId": "9606f74f-0d02-47ab-aa1c-6a28944ae5b8",
+      "epoch": "3cc67d4cc68ace98",
       "afterRevision": 2
     },
     {
       "dir": "recv",
-      "ts": 1795967566382,
+      "ts": 1795968529211,
       "type": "chart.subscribed",
-      "sessionId": "ceca1941-1e94-42e6-9b06-580a45e77d5b",
-      "epoch": "5f6370f0681bd73b",
+      "sessionId": "9606f74f-0d02-47ab-aa1c-6a28944ae5b8",
+      "epoch": "3cc67d4cc68ace98",
       "afterRevision": 2,
       "headRevision": 2
     },
     {
       "dir": "sent",
-      "ts": 1795967583689,
+      "ts": 1795968545986,
       "type": "chart.unsubscribe",
-      "sessionId": "ceca1941-1e94-42e6-9b06-580a45e77d5b"
+      "sessionId": "9606f74f-0d02-47ab-aa1c-6a28944ae5b8"
     },
     {
       "dir": "recv",
-      "ts": 1795967583715,
+      "ts": 1795968545999,
       "type": "chart.unsubscribed",
-      "sessionId": "ceca1941-1e94-42e6-9b06-580a45e77d5b"
+      "sessionId": "9606f74f-0d02-47ab-aa1c-6a28944ae5b8"
     },
     {
       "dir": "sent",
-      "ts": 1795967584394,
+      "ts": 1795968546516,
       "type": "chart.subscribe",
-      "sessionId": "4f2846ff-8002-46dc-aaa6-14fece51ed0e",
-      "epoch": "ae0ca204cf0d0df8",
+      "sessionId": "fb07019c-1a1f-469e-a92e-1bd3c47e3145",
+      "epoch": "6682297e99961263",
       "afterRevision": 1
     },
     {
       "dir": "recv",
-      "ts": 1795967584421,
+      "ts": 1795968546534,
       "type": "chart.subscribed",
-      "sessionId": "4f2846ff-8002-46dc-aaa6-14fece51ed0e",
-      "epoch": "ae0ca204cf0d0df8",
+      "sessionId": "fb07019c-1a1f-469e-a92e-1bd3c47e3145",
+      "epoch": "6682297e99961263",
       "afterRevision": 1,
       "headRevision": 1
     },
     {
       "dir": "sent",
-      "ts": 1795967592369,
+      "ts": 1795968554485,
       "type": "chart.subscribe",
-      "sessionId": "ce330358-acea-4e14-afe1-4c115bd3a83c",
-      "epoch": "5fb2f036eab2545e",
+      "sessionId": "96b0191d-51ad-45e4-9e16-4cde141a6485",
+      "epoch": "48695d1b7cf1b82e",
       "afterRevision": 1
     },
     {
       "dir": "recv",
-      "ts": 1795967592394,
+      "ts": 1795968554499,
       "type": "chart.subscribed",
-      "sessionId": "ce330358-acea-4e14-afe1-4c115bd3a83c",
-      "epoch": "5fb2f036eab2545e",
+      "sessionId": "96b0191d-51ad-45e4-9e16-4cde141a6485",
+      "epoch": "48695d1b7cf1b82e",
       "afterRevision": 1,
       "headRevision": 1
     },
     {
       "dir": "sent",
-      "ts": 1795967593385,
+      "ts": 1795968555063,
       "type": "chart.subscribe",
-      "sessionId": "5c70e249-ef41-4db1-886e-034b756c33e3",
-      "epoch": "a6ffb9d9dbd894af",
+      "sessionId": "bb25cdfa-9d6b-4702-807d-f0dc0136ffcc",
+      "epoch": "dfbe43cfd79170aa",
       "afterRevision": 1
     },
     {
       "dir": "recv",
-      "ts": 1795967593418,
+      "ts": 1795968555082,
       "type": "chart.subscribed",
-      "sessionId": "5c70e249-ef41-4db1-886e-034b756c33e3",
-      "epoch": "a6ffb9d9dbd894af",
+      "sessionId": "bb25cdfa-9d6b-4702-807d-f0dc0136ffcc",
+      "epoch": "dfbe43cfd79170aa",
       "afterRevision": 1,
       "headRevision": 1
     },
     {
       "dir": "sent",
-      "ts": 1795967594932,
+      "ts": 1795968556777,
       "type": "chart.subscribe",
-      "sessionId": "389f5267-f6cf-4f10-9d66-d59d9c0203bb",
-      "epoch": "b671f2ee80a7c504",
+      "sessionId": "a386365e-3489-437a-ab87-091edc973073",
+      "epoch": "5ac1fc9c143d5a57",
       "afterRevision": 1
     },
     {
       "dir": "recv",
-      "ts": 1795967594948,
+      "ts": 1795968556793,
       "type": "chart.subscribed",
-      "sessionId": "389f5267-f6cf-4f10-9d66-d59d9c0203bb",
-      "epoch": "b671f2ee80a7c504",
+      "sessionId": "a386365e-3489-437a-ab87-091edc973073",
+      "epoch": "5ac1fc9c143d5a57",
       "afterRevision": 1,
       "headRevision": 1
     },
     {
       "dir": "sent",
-      "ts": 1795967595254,
+      "ts": 1795968557067,
       "type": "chart.unsubscribe",
-      "sessionId": "389f5267-f6cf-4f10-9d66-d59d9c0203bb"
+      "sessionId": "a386365e-3489-437a-ab87-091edc973073"
     },
     {
       "dir": "recv",
-      "ts": 1795967595277,
+      "ts": 1795968557087,
       "type": "chart.unsubscribed",
-      "sessionId": "389f5267-f6cf-4f10-9d66-d59d9c0203bb"
+      "sessionId": "a386365e-3489-437a-ab87-091edc973073"
     },
     {
       "dir": "sent",
-      "ts": 1795967595457,
+      "ts": 1795968557249,
       "type": "chart.subscribe",
-      "sessionId": "20c01a13-0bb9-41a3-b8dc-7949b0a76f21",
-      "epoch": "feb15d64333b2fc1",
+      "sessionId": "d1b62752-bdb3-4b64-9b9c-280fd29b9591",
+      "epoch": "9cd84c9043806a4e",
       "afterRevision": 1
     },
     {
       "dir": "recv",
-      "ts": 1795967595473,
+      "ts": 1795968557261,
       "type": "chart.subscribed",
-      "sessionId": "20c01a13-0bb9-41a3-b8dc-7949b0a76f21",
-      "epoch": "feb15d64333b2fc1",
+      "sessionId": "d1b62752-bdb3-4b64-9b9c-280fd29b9591",
+      "epoch": "9cd84c9043806a4e",
       "afterRevision": 1,
       "headRevision": 1
     },
     {
       "dir": "sent",
-      "ts": 1795967596124,
+      "ts": 1795968557932,
       "type": "chart.subscribe",
-      "sessionId": "50561e59-c376-4279-88db-2111951c06dd",
-      "epoch": "74e4c418fe5f18a0",
+      "sessionId": "463e5a00-ca71-4c34-9ed3-c2c3742a8903",
+      "epoch": "33576e4f75de1283",
       "afterRevision": 1
     },
     {
       "dir": "recv",
-      "ts": 1795967596158,
+      "ts": 1795968557949,
       "type": "chart.subscribed",
-      "sessionId": "50561e59-c376-4279-88db-2111951c06dd",
-      "epoch": "74e4c418fe5f18a0",
+      "sessionId": "463e5a00-ca71-4c34-9ed3-c2c3742a8903",
+      "epoch": "33576e4f75de1283",
       "afterRevision": 1,
       "headRevision": 1
     },
     {
       "dir": "sent",
-      "ts": 1795967603961,
+      "ts": 1795968565736,
       "type": "chart.unsubscribe",
-      "sessionId": "50561e59-c376-4279-88db-2111951c06dd"
+      "sessionId": "463e5a00-ca71-4c34-9ed3-c2c3742a8903"
     },
     {
       "dir": "recv",
-      "ts": 1795967603968,
+      "ts": 1795968565743,
       "type": "chart.unsubscribed",
-      "sessionId": "50561e59-c376-4279-88db-2111951c06dd"
+      "sessionId": "463e5a00-ca71-4c34-9ed3-c2c3742a8903"
     },
     {
       "dir": "sent",
-      "ts": 1795967620560,
+      "ts": 1795968582180,
       "type": "chart.subscribe",
-      "sessionId": "7a27b191-abcb-4ab4-bcae-42471c4549db",
-      "epoch": "8f46978b3f5dfd75",
+      "sessionId": "4d1c7fab-1a3b-41a7-89ec-53e9e24eedab",
+      "epoch": "b5e8c39b4be98566",
       "afterRevision": 1
     },
     {
       "dir": "recv",
-      "ts": 1795967620576,
+      "ts": 1795968582192,
       "type": "chart.subscribed",
-      "sessionId": "7a27b191-abcb-4ab4-bcae-42471c4549db",
-      "epoch": "8f46978b3f5dfd75",
+      "sessionId": "4d1c7fab-1a3b-41a7-89ec-53e9e24eedab",
+      "epoch": "b5e8c39b4be98566",
       "afterRevision": 1,
       "headRevision": 1
     },
     {
       "dir": "sent",
-      "ts": 1795967643115,
+      "ts": 1795968604694,
       "type": "chart.unsubscribe",
-      "sessionId": "7a27b191-abcb-4ab4-bcae-42471c4549db"
+      "sessionId": "4d1c7fab-1a3b-41a7-89ec-53e9e24eedab"
     },
     {
       "dir": "recv",
-      "ts": 1795967643124,
+      "ts": 1795968604721,
       "type": "chart.unsubscribed",
-      "sessionId": "7a27b191-abcb-4ab4-bcae-42471c4549db"
+      "sessionId": "4d1c7fab-1a3b-41a7-89ec-53e9e24eedab"
     },
     {
       "dir": "sent",
-      "ts": 1795967644401,
+      "ts": 1795968606013,
       "type": "chart.subscribe",
-      "sessionId": "a66e3ca1-e1e9-4846-a5ae-3bf171bedc9b",
-      "epoch": "e026ff41a08c1d92",
+      "sessionId": "a10bf3b4-e53b-4de2-97c1-b2e712272afc",
+      "epoch": "bcfb368260d80b0a",
       "afterRevision": 1
     },
     {
       "dir": "recv",
-      "ts": 1795967644432,
+      "ts": 1795968606025,
       "type": "chart.subscribed",
-      "sessionId": "a66e3ca1-e1e9-4846-a5ae-3bf171bedc9b",
-      "epoch": "e026ff41a08c1d92",
+      "sessionId": "a10bf3b4-e53b-4de2-97c1-b2e712272afc",
+      "epoch": "bcfb368260d80b0a",
       "afterRevision": 1,
       "headRevision": 1
     },
     {
       "dir": "recv",
-      "ts": 1795967644649,
+      "ts": 1795968606307,
       "type": "chart.patch",
-      "sessionId": "a66e3ca1-e1e9-4846-a5ae-3bf171bedc9b",
-      "epoch": "e026ff41a08c1d92",
+      "sessionId": "a10bf3b4-e53b-4de2-97c1-b2e712272afc",
+      "epoch": "bcfb368260d80b0a",
       "baseRevision": 1,
       "revision": 2,
       "asOf": "2026-01-01T10:05:00Z",
@@ -14525,56 +14507,56 @@
     },
     {
       "dir": "sent",
-      "ts": 1795967645042,
+      "ts": 1795968606638,
       "type": "chart.unsubscribe",
-      "sessionId": "a66e3ca1-e1e9-4846-a5ae-3bf171bedc9b"
+      "sessionId": "a10bf3b4-e53b-4de2-97c1-b2e712272afc"
     },
     {
       "dir": "recv",
-      "ts": 1795967645065,
+      "ts": 1795968606662,
       "type": "chart.unsubscribed",
-      "sessionId": "a66e3ca1-e1e9-4846-a5ae-3bf171bedc9b"
+      "sessionId": "a10bf3b4-e53b-4de2-97c1-b2e712272afc"
     },
     {
       "dir": "sent",
-      "ts": 1795967658212,
+      "ts": 1795968620517,
       "type": "chart.subscribe",
-      "sessionId": "f62c8b27-a751-48e5-9ff9-efbf505f0e90",
-      "epoch": "b1e96cfb48fa1338",
+      "sessionId": "15737ea3-2462-4e7d-bcd0-b9157624ea59",
+      "epoch": "72f91ff2f0b1ff86",
       "afterRevision": 1
     },
     {
       "dir": "recv",
-      "ts": 1795967658252,
+      "ts": 1795968620567,
       "type": "chart.subscribed",
-      "sessionId": "f62c8b27-a751-48e5-9ff9-efbf505f0e90",
-      "epoch": "b1e96cfb48fa1338",
+      "sessionId": "15737ea3-2462-4e7d-bcd0-b9157624ea59",
+      "epoch": "72f91ff2f0b1ff86",
       "afterRevision": 1,
       "headRevision": 1
     },
     {
       "dir": "sent",
-      "ts": 1795967676191,
+      "ts": 1795968638429,
       "type": "chart.subscribe",
-      "sessionId": "f62c8b27-a751-48e5-9ff9-efbf505f0e90",
-      "epoch": "b1e96cfb48fa1338",
+      "sessionId": "15737ea3-2462-4e7d-bcd0-b9157624ea59",
+      "epoch": "72f91ff2f0b1ff86",
       "afterRevision": 1
     },
     {
       "dir": "recv",
-      "ts": 1795967676193,
+      "ts": 1795968638429,
       "type": "chart.subscribed",
-      "sessionId": "f62c8b27-a751-48e5-9ff9-efbf505f0e90",
-      "epoch": "b1e96cfb48fa1338",
+      "sessionId": "15737ea3-2462-4e7d-bcd0-b9157624ea59",
+      "epoch": "72f91ff2f0b1ff86",
       "afterRevision": 1,
       "headRevision": 2
     },
     {
       "dir": "recv",
-      "ts": 1795967676199,
+      "ts": 1795968638434,
       "type": "chart.patch",
-      "sessionId": "f62c8b27-a751-48e5-9ff9-efbf505f0e90",
-      "epoch": "b1e96cfb48fa1338",
+      "sessionId": "15737ea3-2462-4e7d-bcd0-b9157624ea59",
+      "epoch": "72f91ff2f0b1ff86",
       "baseRevision": 1,
       "revision": 2,
       "asOf": "2026-01-06T05:05:00Z",
@@ -16652,16 +16634,16 @@
       ]
     },
     "instrumentB": {
-      "bullLine": 970,
-      "bearLine": 960,
-      "markerGreen": 1448,
-      "markerRed": 1371,
+      "bullLine": 963,
+      "bearLine": 982,
+      "markerGreen": 1454,
+      "markerRed": 1367,
       "sma": 0,
-      "smaBlend": 979,
+      "smaBlend": 994,
       "gapProbe": 0,
       "gapDots": 0,
-      "fillBull": 23332,
-      "fillBear": 26165,
+      "fillBull": 23137,
+      "fillBear": 25921,
       "__canvases": 7,
       "__scannedPx": 811976,
       "__dump": [
@@ -16676,7 +16658,7 @@
                 127
               ],
               "a": 26,
-              "n": 26046
+              "n": 25833
             },
             {
               "rgb": [
@@ -16685,7 +16667,7 @@
                 88
               ],
               "a": 26,
-              "n": 22750
+              "n": 22661
             },
             {
               "rgb": [
@@ -16694,7 +16676,7 @@
                 184
               ],
               "a": 115,
-              "n": 10694
+              "n": 10690
             },
             {
               "rgb": [
@@ -16703,7 +16685,7 @@
                 90
               ],
               "a": 255,
-              "n": 3391
+              "n": 3419
             },
             {
               "rgb": [
@@ -16712,7 +16694,7 @@
                 76
               ],
               "a": 255,
-              "n": 3000
+              "n": 3017
             },
             {
               "rgb": [
@@ -16721,7 +16703,7 @@
                 80
               ],
               "a": 255,
-              "n": 1443
+              "n": 1448
             },
             {
               "rgb": [
@@ -16730,7 +16712,7 @@
                 82
               ],
               "a": 229,
-              "n": 1404
+              "n": 1406
             },
             {
               "rgb": [
@@ -16739,7 +16721,7 @@
                 131
               ],
               "a": 255,
-              "n": 1149
+              "n": 1157
             },
             {
               "rgb": [
@@ -16748,7 +16730,7 @@
                 84
               ],
               "a": 198,
-              "n": 1035
+              "n": 1031
             },
             {
               "rgb": [
@@ -16757,7 +16739,7 @@
                 178
               ],
               "a": 129,
-              "n": 932
+              "n": 928
             }
           ]
         },
@@ -16887,16 +16869,16 @@
                 67
               ],
               "a": 195,
-              "n": 468
+              "n": 483
             },
             {
               "rgb": [
-                90,
+                94,
                 76,
                 66
               ],
-              "a": 54,
-              "n": 372
+              "a": 27,
+              "n": 375
             },
             {
               "rgb": [
@@ -16905,7 +16887,7 @@
                 68
               ],
               "a": 82,
-              "n": 304
+              "n": 273
             },
             {
               "rgb": [
@@ -16914,7 +16896,7 @@
                 68
               ],
               "a": 181,
-              "n": 167
+              "n": 170
             },
             {
               "rgb": [
@@ -16923,16 +16905,7 @@
                 59
               ],
               "a": 13,
-              "n": 111
-            },
-            {
-              "rgb": [
-                102,
-                82,
-                61
-              ],
-              "a": 25,
-              "n": 1
+              "n": 141
             }
           ]
         },
@@ -16963,8 +16936,8 @@
       "bearLine": 0,
       "markerGreen": 0,
       "markerRed": 0,
-      "sma": 557,
-      "smaBlend": 1353,
+      "sma": 579,
+      "smaBlend": 1336,
       "gapProbe": 0,
       "gapDots": 0,
       "fillBull": 0,
@@ -16983,7 +16956,7 @@
                 184
               ],
               "a": 115,
-              "n": 10677
+              "n": 10678
             },
             {
               "rgb": [
@@ -16992,7 +16965,7 @@
                 90
               ],
               "a": 255,
-              "n": 4637
+              "n": 4681
             },
             {
               "rgb": [
@@ -17001,7 +16974,7 @@
                 76
               ],
               "a": 255,
-              "n": 4172
+              "n": 4181
             },
             {
               "rgb": [
@@ -17010,7 +16983,7 @@
                 52
               ],
               "a": 64,
-              "n": 1558
+              "n": 1585
             },
             {
               "rgb": [
@@ -17019,7 +16992,7 @@
                 68
               ],
               "a": 64,
-              "n": 1451
+              "n": 1485
             },
             {
               "rgb": [
@@ -17028,7 +17001,7 @@
                 10
               ],
               "a": 127,
-              "n": 834
+              "n": 869
             },
             {
               "rgb": [
@@ -17037,7 +17010,7 @@
                 53
               ],
               "a": 191,
-              "n": 594
+              "n": 592
             },
             {
               "rgb": [
@@ -17046,16 +17019,7 @@
                 11
               ],
               "a": 255,
-              "n": 557
-            },
-            {
-              "rgb": [
-                239,
-                183,
-                12
-              ],
-              "a": 64,
-              "n": 547
+              "n": 579
             },
             {
               "rgb": [
@@ -17064,7 +17028,16 @@
                 11
               ],
               "a": 191,
-              "n": 540
+              "n": 542
+            },
+            {
+              "rgb": [
+                239,
+                183,
+                12
+              ],
+              "a": 64,
+              "n": 527
             }
           ]
         },
@@ -17194,16 +17167,16 @@
                 67
               ],
               "a": 195,
-              "n": 468
+              "n": 483
             },
             {
               "rgb": [
-                90,
+                94,
                 76,
                 66
               ],
-              "a": 54,
-              "n": 372
+              "a": 27,
+              "n": 375
             },
             {
               "rgb": [
@@ -17212,7 +17185,7 @@
                 68
               ],
               "a": 82,
-              "n": 304
+              "n": 273
             },
             {
               "rgb": [
@@ -17221,7 +17194,7 @@
                 68
               ],
               "a": 181,
-              "n": 167
+              "n": 170
             },
             {
               "rgb": [
@@ -17230,16 +17203,7 @@
                 59
               ],
               "a": 13,
-              "n": 111
-            },
-            {
-              "rgb": [
-                102,
-                82,
-                61
-              ],
-              "a": 25,
-              "n": 1
+              "n": 141
             }
           ]
         },
@@ -17271,10 +17235,10 @@
       "markerGreen": 0,
       "markerRed": 0,
       "sma": 0,
-      "smaBlend": 1193,
+      "smaBlend": 1203,
       "gapProbe": 0,
       "gapDots": 0,
-      "fillBull": 2,
+      "fillBull": 0,
       "fillBear": 0,
       "__canvases": 7,
       "__scannedPx": 811976,
@@ -17290,7 +17254,7 @@
                 184
               ],
               "a": 115,
-              "n": 10678
+              "n": 10676
             },
             {
               "rgb": [
@@ -17299,7 +17263,7 @@
                 90
               ],
               "a": 255,
-              "n": 4648
+              "n": 4696
             },
             {
               "rgb": [
@@ -17308,7 +17272,43 @@
                 76
               ],
               "a": 255,
-              "n": 4214
+              "n": 4215
+            },
+            {
+              "rgb": [
+                200,
+                134,
+                53
+              ],
+              "a": 131,
+              "n": 745
+            },
+            {
+              "rgb": [
+                181,
+                96,
+                71
+              ],
+              "a": 255,
+              "n": 700
+            },
+            {
+              "rgb": [
+                200,
+                133,
+                51
+              ],
+              "a": 65,
+              "n": 693
+            },
+            {
+              "rgb": [
+                180,
+                105,
+                69
+              ],
+              "a": 133,
+              "n": 660
             },
             {
               "rgb": [
@@ -17316,44 +17316,8 @@
                 134,
                 52
               ],
-              "a": 148,
-              "n": 708
-            },
-            {
-              "rgb": [
-                181,
-                97,
-                71
-              ],
-              "a": 255,
-              "n": 694
-            },
-            {
-              "rgb": [
-                198,
-                133,
-                49
-              ],
-              "a": 67,
-              "n": 681
-            },
-            {
-              "rgb": [
-                199,
-                135,
-                53
-              ],
-              "a": 246,
-              "n": 675
-            },
-            {
-              "rgb": [
-                179,
-                106,
-                69
-              ],
-              "a": 145,
-              "n": 665
+              "a": 230,
+              "n": 656
             },
             {
               "rgb": [
@@ -17362,16 +17326,16 @@
                 68
               ],
               "a": 123,
-              "n": 629
+              "n": 626
             },
             {
               "rgb": [
                 90,
-                74,
-                67
+                75,
+                66
               ],
-              "a": 145,
-              "n": 598
+              "a": 136,
+              "n": 578
             }
           ]
         },
@@ -17501,16 +17465,16 @@
                 67
               ],
               "a": 195,
-              "n": 468
+              "n": 483
             },
             {
               "rgb": [
-                90,
+                85,
                 76,
                 66
               ],
-              "a": 54,
-              "n": 370
+              "a": 27,
+              "n": 373
             },
             {
               "rgb": [
@@ -17519,7 +17483,7 @@
                 65
               ],
               "a": 82,
-              "n": 304
+              "n": 273
             },
             {
               "rgb": [
@@ -17528,7 +17492,7 @@
                 66
               ],
               "a": 181,
-              "n": 167
+              "n": 170
             },
             {
               "rgb": [
@@ -17537,7 +17501,7 @@
                 59
               ],
               "a": 13,
-              "n": 112
+              "n": 141
             },
             {
               "rgb": [
@@ -17574,8 +17538,8 @@
     }
   },
   "gapProbe": {
-    "instrument": "BINANCE:SPOT:E2ECE7519516",
-    "artifactId": "c15541f9-bc75-4a93-9d4a-33596ab48006",
+    "instrument": "BINANCE:SPOT:E2ECE8483395",
+    "artifactId": "118787e8-e54c-4957-b00d-52a45a148f64",
     "calibration": {
       "b0": -6.09,
       "s": 55.549,
@@ -18250,8 +18214,8 @@
     "note": "bars 0..119 are below the strategy warmup (120) and are not published; the bar-0/9 gap is covered by the controlled probe on instrument C"
   },
   "warmupExit": {
-    "instrument": "BINANCE:SPOT:E2EDE7519516",
-    "session": "a66e3ca1-e1e9-4846-a5ae-3bf171bedc9b",
+    "instrument": "BINANCE:SPOT:E2EDE8483395",
+    "session": "a10bf3b4-e53b-4de2-97c1-b2e712272afc",
     "barsBefore": 120,
     "snapshotStatusBefore": "warmingUp",
     "panelBefore": "实时超级趋势特殊形态策略预热中趋势看涨趋势看跌填充填充",
@@ -18276,7 +18240,7 @@
       "queryKeys": [
         "token"
       ],
-      "ts": 1795967523125
+      "ts": 1795968487041
     },
     {
       "index": 2,
@@ -18284,7 +18248,7 @@
       "queryKeys": [
         "token"
       ],
-      "ts": 1795967525182
+      "ts": 1795968488988
     },
     {
       "index": 3,
@@ -18292,7 +18256,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967525328
+      "ts": 1795968489157
     },
     {
       "index": 4,
@@ -18300,7 +18264,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967525332
+      "ts": 1795968489158
     },
     {
       "index": 5,
@@ -18308,7 +18272,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967525467
+      "ts": 1795968489314
     },
     {
       "index": 6,
@@ -18316,7 +18280,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967560317
+      "ts": 1795968523187
     },
     {
       "index": 7,
@@ -18324,7 +18288,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967562332
+      "ts": 1795968525191
     },
     {
       "index": 8,
@@ -18332,7 +18296,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967566349
+      "ts": 1795968529202
     },
     {
       "index": 9,
@@ -18340,7 +18304,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967591989
+      "ts": 1795968554100
     },
     {
       "index": 10,
@@ -18348,7 +18312,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967592813
+      "ts": 1795968554596
     },
     {
       "index": 11,
@@ -18356,7 +18320,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967594383
+      "ts": 1795968556210
     },
     {
       "index": 12,
@@ -18364,7 +18328,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967594384
+      "ts": 1795968556213
     },
     {
       "index": 13,
@@ -18372,7 +18336,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967595616
+      "ts": 1795968557399
     },
     {
       "index": 14,
@@ -18380,7 +18344,7 @@
       "queryKeys": [
         "token"
       ],
-      "ts": 1795967618637
+      "ts": 1795968580256
     },
     {
       "index": 15,
@@ -18388,7 +18352,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967618769
+      "ts": 1795968580398
     },
     {
       "index": 16,
@@ -18396,7 +18360,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967618771
+      "ts": 1795968580401
     },
     {
       "index": 17,
@@ -18404,7 +18368,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967618905
+      "ts": 1795968580541
     },
     {
       "index": 18,
@@ -18412,7 +18376,7 @@
       "queryKeys": [
         "token"
       ],
-      "ts": 1795967643441
+      "ts": 1795968605108
     },
     {
       "index": 19,
@@ -18420,7 +18384,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967643576
+      "ts": 1795968605247
     },
     {
       "index": 20,
@@ -18428,7 +18392,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967643578
+      "ts": 1795968605247
     },
     {
       "index": 21,
@@ -18436,7 +18400,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967643716
+      "ts": 1795968605396
     },
     {
       "index": 22,
@@ -18444,7 +18408,7 @@
       "queryKeys": [
         "token"
       ],
-      "ts": 1795967645446
+      "ts": 1795968607011
     },
     {
       "index": 23,
@@ -18452,7 +18416,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967645583
+      "ts": 1795968607124
     },
     {
       "index": 24,
@@ -18460,7 +18424,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967645604
+      "ts": 1795968607125
     },
     {
       "index": 25,
@@ -18468,7 +18432,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967645718
+      "ts": 1795968607275
     },
     {
       "index": 26,
@@ -18476,7 +18440,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967670153
+      "ts": 1795968632381
     },
     {
       "index": 27,
@@ -18484,7 +18448,7 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967672156
+      "ts": 1795968634391
     },
     {
       "index": 28,
@@ -18492,85 +18456,85 @@
       "queryKeys": [
         "access_token"
       ],
-      "ts": 1795967676166
+      "ts": 1795968638395
     }
   ],
   "wsHandshakes": [
     {
       "status": 101,
-      "ts": 1795967523164
+      "ts": 1795968487071
     },
     {
       "status": 101,
-      "ts": 1795967525183
+      "ts": 1795968488993
     },
     {
       "status": 101,
-      "ts": 1795967525373
+      "ts": 1795968489227
     },
     {
       "status": 101,
-      "ts": 1795967525482
+      "ts": 1795968489324
     },
     {
       "status": 101,
-      "ts": 1795967566379
+      "ts": 1795968529211
     },
     {
       "status": 101,
-      "ts": 1795967592005
+      "ts": 1795968554126
     },
     {
       "status": 101,
-      "ts": 1795967592821
+      "ts": 1795968554607
     },
     {
       "status": 101,
-      "ts": 1795967594428
+      "ts": 1795968556262
     },
     {
       "status": 101,
-      "ts": 1795967595627
+      "ts": 1795968557411
     },
     {
       "status": 101,
-      "ts": 1795967618648
+      "ts": 1795968580262
     },
     {
       "status": 101,
-      "ts": 1795967618813
+      "ts": 1795968580443
     },
     {
       "status": 101,
-      "ts": 1795967618918
+      "ts": 1795968580550
     },
     {
       "status": 101,
-      "ts": 1795967643443
+      "ts": 1795968605111
     },
     {
       "status": 101,
-      "ts": 1795967643622
+      "ts": 1795968605304
     },
     {
       "status": 101,
-      "ts": 1795967643736
+      "ts": 1795968605417
     },
     {
       "status": 101,
-      "ts": 1795967645451
+      "ts": 1795968607015
     },
     {
       "status": 101,
-      "ts": 1795967645649
+      "ts": 1795968607165
     },
     {
       "status": 101,
-      "ts": 1795967645731
+      "ts": 1795968607282
     },
     {
       "status": 101,
-      "ts": 1795967676190
+      "ts": 1795968638428
     }
   ]
 }
