@@ -131,6 +131,22 @@ META = {
          "optionLabels": {"All": {"zh": "全部", "en": "All"},
                           "BOS": {"zh": "仅 BOS", "en": "BOS"},
                           "CHoCH": {"zh": "仅 CHoCH", "en": "CHoCH"}}},
+        {"key": "showInternalOb", "type": "bool", "default": True,
+         "labels": {"zh": "内部订单块", "en": "Internal order blocks"}},
+        {"key": "internalObCount", "type": "int", "default": 10, "min": 1, "max": 30,
+         "labels": {"zh": "内部订单块数量", "en": "Internal OB count"}},
+        {"key": "showSwingOb", "type": "bool", "default": False,
+         "labels": {"zh": "摆动订单块", "en": "Swing order blocks"}},
+        {"key": "swingObCount", "type": "int", "default": 5, "min": 1, "max": 30,
+         "labels": {"zh": "摆动订单块数量", "en": "Swing OB count"}},
+        {"key": "internalObBullColor", "type": "color", "default": "#3179F5",
+         "labels": {"zh": "内部多头订单块颜色", "en": "Internal bullish OB color"}},
+        {"key": "internalObBearColor", "type": "color", "default": "#F77C80",
+         "labels": {"zh": "内部空头订单块颜色", "en": "Internal bearish OB color"}},
+        {"key": "swingObBullColor", "type": "color", "default": "#1848CC",
+         "labels": {"zh": "摆动多头订单块颜色", "en": "Swing bullish OB color"}},
+        {"key": "swingObBearColor", "type": "color", "default": "#B22833",
+         "labels": {"zh": "摆动空头订单块颜色", "en": "Swing bearish OB color"}},
     ],
     "series": [
         {
@@ -513,6 +529,16 @@ def step(ctx, state):
         "swing": str(params.get("swingBearFilter", "All")),
         "internal": str(params.get("internalBearFilter", "All")),
     }
+    show_internal_ob = bool(params.get("showInternalOb", True))
+    internal_ob_count = int(params.get("internalObCount", 10))
+    show_swing_ob = bool(params.get("showSwingOb", False))
+    swing_ob_count = int(params.get("swingObCount", 5))
+    ob_colors = {
+        ("bullish", "internal"): str(params.get("internalObBullColor", "#3179F5")),
+        ("bearish", "internal"): str(params.get("internalObBearColor", "#F77C80")),
+        ("bullish", "swing"): str(params.get("swingObBullColor", "#1848CC")),
+        ("bearish", "swing"): str(params.get("swingObBearColor", "#B22833")),
+    }
     if style_mode == "Monochrome":
         bull_color = "#787B86"
         bear_color = "#787B86"
@@ -541,8 +567,8 @@ def step(ctx, state):
             return label_for("HH" if higher else "LH", "高" if higher else "次高")
         return label_for("LL" if not higher else "HL", "低" if not higher else "次低")
 
-    def ob_color(direction):
-        return bull_color if direction == "bullish" else bear_color
+    def ob_color(direction, scope="swing"):
+        return ob_colors.get((direction, scope), bull_color if direction == "bullish" else bear_color)
 
     def atr(length=200):
         """ATR(length)：真实波幅的简单平均（沙箱里没有 ta.atr，用窗口近似）。"""
@@ -702,16 +728,23 @@ def step(ctx, state):
         if direction != 0:
             level = structure["high"] if direction > 0 else structure["low"]
             emit_break(structure, direction, level, scope)
-            if scope == "swing" and max_ob > 0 and not high_volatility_bar:
+            group_enabled = show_internal_ob if scope == "internal" else show_swing_ob
+            group_cap = internal_ob_count if scope == "internal" else swing_ob_count
+            if group_enabled and group_cap > 0 and max_ob > 0 and not high_volatility_bar:
                 # 订单块：突破前最后一根反向蜡烛（向上取阴线、向下取阳线）
                 for offset in range(1, min(len(bars), 12) + 1):
                     candidate = bars[-offset]
                     is_down = float(candidate["close"]) < float(candidate["open"])
                     if (direction > 0 and is_down) or (direction < 0 and not is_down):
-                        ob_id = "ob:%s:%d" % ("bull" if direction > 0 else "bear", s["nextObId"])
+                        ob_id = "ob:%s:%s:%d" % (
+                            scope,
+                            "bull" if direction > 0 else "bear",
+                            s["nextObId"],
+                        )
                         s["nextObId"] += 1
                         ob = {
                             "id": ob_id,
+                            "scope": scope,
                             "direction": "bullish" if direction > 0 else "bearish",
                             "top": float(candidate["high"]),
                             "bottom": float(candidate["low"]),
@@ -724,18 +757,18 @@ def step(ctx, state):
                             obj(
                                 ob_id,
                                 "orderBlock",
-                                scope="swing",
+                                scope=scope,
                                 direction=ob["direction"],
                                 label=label_for("OB", "订单块"),
                                 style={
-                                    "color": ob_color(ob["direction"]),
+                                    "color": ob_color(ob["direction"], scope),
                                     "opacity": 0.18,
                                 },
                                 price={"top": ob["top"], "bottom": ob["bottom"]},
                                 anchorTime=ob["anchorTime"],
                                 confirmTime=close_time,
                                 status="active",
-                                meta={"origin": "break", "filter": ob_filter},
+                                meta={"origin": "break", "filter": ob_filter, "group": scope},
                             )
                         )
                         break
@@ -1063,23 +1096,40 @@ def step(ctx, state):
             invalidated = bearish_mitigation_price > top
         if touched and not ob.get("mitigated"):
             ob["mitigated"] = True
+            ob_scope = ob.get("scope", "swing")
             ops.append({"op": "event", "kind": "obMitigated"})
             ops.append(
                 obj(
                     ob["id"],
                     "orderBlock",
-                    scope="swing",
+                    scope=ob_scope,
                     direction=ob["direction"],
                     label=label_for("OB", "订单块"),
-                    style={"color": ob_color(ob["direction"]), "opacity": 0.18},
+                    style={"color": ob_color(ob["direction"], ob_scope), "opacity": 0.18},
                     price={"top": top, "bottom": bottom},
                     anchorTime=ob["anchorTime"],
                     confirmTime=ob["confirmTime"],
                     status="mitigated",
-                    meta={"origin": "break", "filter": ob_filter, "mitigated": True},
+                    meta={
+                        "origin": "break",
+                        "filter": ob_filter,
+                        "group": ob_scope,
+                        "mitigated": True,
+                    },
                 )
             )
         if invalidated:
+            ops.append(
+                {"op": "object", "object": {"id": ob["id"], "type": "orderBlock", "status": "deleted"}}
+            )
+            s["orderBlocks"].remove(ob)
+
+    # 分组上限：内部/摆动各留自己的数量（TV 的两个输入），再受全局 maxOrderBlocks 约束。
+    for group, cap in (("internal", internal_ob_count), ("swing", swing_ob_count)):
+        group_obs = [ob for ob in s["orderBlocks"] if ob.get("scope", "swing") == group]
+        if len(group_obs) <= cap:
+            continue
+        for ob in group_obs[: len(group_obs) - cap]:
             ops.append(
                 {"op": "object", "object": {"id": ob["id"], "type": "orderBlock", "status": "deleted"}}
             )

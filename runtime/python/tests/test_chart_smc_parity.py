@@ -158,15 +158,34 @@ def _order_blocks(result: dict) -> list[dict]:
     return [o for o in _objects(result) if o["type"] == "orderBlock"]
 
 
+OB_COLOURS = {
+    ("bullish", "internal"): "#3179F5",
+    ("bearish", "internal"): "#F77C80",
+    ("bullish", "swing"): "#1848CC",
+    ("bearish", "swing"): "#B22833",
+}
+
+
 def test_order_blocks_record_filter_and_style() -> None:
+    # 默认内部订单块开着、摆动关着：只应出现 internal 组，颜色取内部组的配色。
     result = run_session(SMC_SOURCE, {"swingLength": 2}, _zigzag(600))
     blocks = _order_blocks(result)
     assert blocks, "expected order blocks on a trending zigzag"
     for ob in blocks:
         assert ob["meta"]["filter"] == "Atr"
-        assert ob["style"]["color"] in {"#00B883", "#F23645"}
+        assert ob["meta"]["group"] == ob["scope"]
+        assert ob["style"]["color"] == OB_COLOURS[(ob["direction"], ob["scope"])]
         assert ob["style"]["opacity"] == 0.18
         assert ob["label"] in {"OB", "订单块"}
+
+    swing_only = run_session(
+        SMC_SOURCE, {"swingLength": 2, "showInternalOb": False, "showSwingOb": True}, _zigzag(600)
+    )
+    swing_blocks = _order_blocks(swing_only)
+    assert swing_blocks, "打开摆动订单块后应有 swing 组"
+    for ob in swing_blocks:
+        assert ob["scope"] == "swing"
+        assert ob["style"]["color"] == OB_COLOURS[(ob["direction"], "swing")]
 
 
 def test_close_mitigation_keeps_order_blocks_longer_than_high_low() -> None:

@@ -222,7 +222,10 @@ class ChartStudiesSmcObjectsApiTest extends ChartWsTestSupport {
                         || id.startsWith("swing-high:") || id.startsWith("swing-low:")
                         || id.startsWith("internal-high:") || id.startsWith("internal-low:")
                         || id.startsWith("structure:") || id.startsWith("zone:")
-                        || id.startsWith("equal:");
+                        || id.startsWith("equal:")
+                        // 订单块按分组数量上限与失效规则淘汰，属于生命周期管理；
+                        // trailing-* 是每根 bar 原地更新的常驻对象。
+                        || id.startsWith("ob:") || id.startsWith("trailing-");
         java.util.function.Predicate<String> legalAdded = lifecycleManaged
                 .or(id -> id.startsWith("fvg:")) 
                 .or(id -> id.startsWith("ob:"));
