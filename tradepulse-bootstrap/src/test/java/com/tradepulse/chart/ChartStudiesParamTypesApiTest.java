@@ -50,6 +50,7 @@ class ChartStudiesParamTypesApiTest extends ChartWsTestSupport {
                     {"key": "style", "type": "enum", "options": ["Colored", "Monochrome"], "default": "Colored"},
                     {"key": "bullColor", "type": "color", "default": "#00b883"},
                     {"key": "length", "type": "int", "default": 3, "min": 1, "max": 10},
+                    {"key": "htf", "type": "timeframe", "default": ""},
                 ],
                 "series": [{"id": "v", "kind": "line", "visible": True, "color": "#FF0000", "width": 1}],
                 "fills": [],
@@ -96,7 +97,7 @@ class ChartStudiesParamTypesApiTest extends ChartWsTestSupport {
         String artifactId = compile(token);
 
         JsonNode snapshot = createSession(token, instrumentId, artifactId,
-                Map.of("showLevels", true, "style", "Monochrome", "bullColor", "#00b883", "length", 4));
+                Map.of("showLevels", true, "style", "Monochrome", "bullColor", "#00b883", "length", 4, "htf", "15m"));
         String sessionId = snapshot.path("sessionId").asString();
         cleanups.add(() -> deleteSessionQuietly(token, sessionId));
 
@@ -106,6 +107,8 @@ class ChartStudiesParamTypesApiTest extends ChartWsTestSupport {
         assertThat(params.path("style").asString()).isEqualTo("Monochrome");
         assertThat(params.path("bullColor").asString()).isEqualTo("#00B883");
         assertThat(params.path("length").asInt()).isEqualTo(4);
+        // timeframe 参数：透传字面量，缺省为空串（跟随图表）
+        assertThat(params.path("htf").asString()).isEqualTo("15m");
         // 参数参与计算：Monochrome + showLevels=true → 末根值为 11
         JsonNode lastSeries = snapshot.path("studies").get(0).path("series").get(0).path("points");
         assertThat(lastSeries.get(lastSeries.size() - 1).path("v").asDouble()).isEqualTo(11.0);
@@ -126,6 +129,7 @@ class ChartStudiesParamTypesApiTest extends ChartWsTestSupport {
         assertThat(params.path("style").asString()).isEqualTo("Colored");
         assertThat(params.path("bullColor").asString()).isEqualTo("#00B883");
         assertThat(params.path("length").asInt()).isEqualTo(3);
+        assertThat(params.path("htf").asString()).isEmpty();
     }
 
     @Test
@@ -139,6 +143,7 @@ class ChartStudiesParamTypesApiTest extends ChartWsTestSupport {
         assertBadParam(token, instrumentId, artifactId, Map.of("style", "Colorful"), "style");
         assertBadParam(token, instrumentId, artifactId, Map.of("bullColor", "green"), "bullColor");
         assertBadParam(token, instrumentId, artifactId, Map.of("showLevels", "yes"), "showLevels");
+        assertBadParam(token, instrumentId, artifactId, Map.of("htf", "1.5h"), "htf");
     }
 
     // ------------------------------------------------------------------

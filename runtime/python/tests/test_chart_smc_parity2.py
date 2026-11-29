@@ -346,3 +346,16 @@ def test_fvg_timeframe_aggregates_and_only_confirms_on_bucket_close() -> None:
     for obj in htf_fvgs:
         minute = int(obj["anchorTime"][14:16])
         assert minute % 15 == 0, obj["anchorTime"]
+
+def test_mode_present_keeps_only_the_most_recent_structure() -> None:
+    """Mode：Historical 保留全部历史，Present 只保留最近一组（结构与摆动点都被压到很小）。"""
+    bars = _bars(600)
+    historical = run_session(SMC_SOURCE, {"swingLength": 2, "mode": "Historical"}, bars)
+    present = run_session(SMC_SOURCE, {"swingLength": 2, "mode": "Present"}, bars)
+    hist_structures = [o for o in historical["objects"] if o["type"] in ("bos", "choch")]
+    present_structures = [o for o in present["objects"] if o["type"] in ("bos", "choch")]
+    assert len(hist_structures) > 4
+    assert 0 < len(present_structures) <= 2
+    hist_pivots = [o for o in historical["objects"] if o["type"] in ("swingHigh", "swingLow")]
+    present_pivots = [o for o in present["objects"] if o["type"] in ("swingHigh", "swingLow")]
+    assert len(present_pivots) < len(hist_pivots)

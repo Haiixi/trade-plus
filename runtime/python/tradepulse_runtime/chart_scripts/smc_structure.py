@@ -636,6 +636,12 @@ def step(ctx, state):
     max_swings = int(params.get("maxSwingPoints", 10))
     max_structures = int(params.get("maxStructureLines", 20))
     max_equals = int(params.get("maxEqualZones", 10))
+    # Mode：Historical 保留全部历史；Present 只保留最近一组（TV 的 Present 语义近似）。
+    mode = str(params.get("mode", "Historical"))
+    if mode == "Present":
+        max_swings = min(max_swings, 2)
+        max_structures = min(max_structures, 2)
+        max_equals = min(max_equals, 2)
     # LuxAlgo SMC 对齐用的开关（默认值与参考稿一致）
     style_mode = str(params.get("styleMode", "Colored"))
     color_candles = bool(params.get("colorCandles", False))
