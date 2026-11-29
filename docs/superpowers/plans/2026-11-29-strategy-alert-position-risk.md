@@ -274,6 +274,21 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 
 新增 `GET /api/v1/positions/ledger`：逐笔持仓的层级、标记价、名义、风险金额/比例与按层合计。冒烟：空仓账户返回 `rows=0`、`equity` 正确（HTTP 200）。
 
+### M1.5 加仓规则（2026-11-29，提交见下）
+
+`PyramidRules`：浮盈 ≥1R、最多 2 次、本次 ≤ 前次一半、止损上移至保本、加仓后名义 ≤ 2×权益、敞口 ≤ 等级上限。接口 `POST /positions/add-on-check`。
+
+冒烟：达标用例 6 条检查全过（allowed=true）；浮盈 3 < 1R 时 `ADD_ON_PROFIT` 拦截（allowed=false）。
+
+### M2 流动性/时段闸门（2026-11-29，提交见下）
+
+**V34** `instrument_gates`（`trading_windows` 为 UTC `HH:mm-HH:mm` 逗号列表、`liquidity_enforced`）；`GateEvaluator` 支持跨午夜与非法窗口拒绝；`InstrumentGateService`；接口 `GET /risk/gates`、`PUT /risk/gates/{instrumentId}`；预检新增 `LIQUIDITY_GATE` **blocking** 检查。
+
+冒烟：未配置 → 放行；配置 `00:00-00:01` → `open=false`；预检被 `LIQUIDITY_GATE` 拦截（allowed=false、无 token）；恢复空窗口 → 放行。
+
+**单测**：`PyramidAndGateTest` 9 项（加仓 5 + 闸门 4）+ 既有 32 项 = **41/41 通过**。
+
+
 
 
 

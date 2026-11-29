@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -58,6 +59,7 @@ public class RiskController {
     private final RiskStateService stateService;
     private final RiskPrecheckService precheckService;
     private final RiskSnapshotRepository snapshotRepository;
+    private final com.tradepulse.position.service.InstrumentGateService gateService;
 
     /** 当前风险等级（由占用/敞口计算，用户只能选更严）。 */
     @GetMapping("/level")
@@ -124,6 +126,36 @@ public class RiskController {
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @RequestBody PrecheckRequest request) {
         return ResponseEntity.ok(precheckService.precheck(principal.getUserId(), request));
+    }
+
+    /** 时段/流动性闸门状态。 */
+    @GetMapping("/gates")
+    public ResponseEntity<java.util.Map<String, Object>> gate(
+            @RequestParam String instrumentId) {
+        var result = gateService.evaluate(instrumentId);
+        var gate = gateService.get(instrumentId);
+        return ResponseEntity.ok(java.util.Map.of(
+                "instrumentId", instrumentId,
+                "configured", gate != null,
+                "tradingWindows", gate == null ? "" : gate.getTradingWindows(),
+                "liquidityEnforced", gate != null && gate.isLiquidityEnforced(),
+                "open", result.open(),
+                "reason", result.reason()));
+    }
+
+    /** 配置闸门：tradingWindows 为 UTC 的 HH:mm-HH:mm 逗号列表。 */
+    @PutMapping("/gates/{instrumentId}")
+    public ResponseEntity<java.util.Map<String, Object>> updateGate(
+            @PathVariable String instrumentId,
+            @RequestBody java.util.Map<String, Object> body) {
+        String windows = body.get("tradingWindows") == null
+                ? null
+                : String.valueOf(body.get("tradingWindows"));
+        Boolean enforced = body.get("liquidityEnforced") == null
+                ? null
+                : Boolean.valueOf(String.valueOf(body.get("liquidityEnforced")));
+        gateService.upsert(instrumentId, windows, enforced);
+        return gate(instrumentId);
     }
 
     /** 熔断开关：TRIGGER 禁止开新仓；RESET 恢复。 */

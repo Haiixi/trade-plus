@@ -50,6 +50,7 @@ public class RiskPrecheckService {
     private final OrderRepository orderRepository;
     private final RiskSnapshotRepository snapshotRepository;
     private final OrderTokenStore tokenStore;
+    private final InstrumentGateService gateService;
 
     @Transactional
     public PrecheckResponse precheck(Long userId, PrecheckRequest request) {
@@ -146,11 +147,15 @@ public class RiskPrecheckService {
                 true,
                 "今日已下单 " + todayOrders + " 笔，上限 " + maxOrders.intValue() + " 笔（" + tier + "）"));
 
+        var gate = gateService.evaluate(request.instrumentId());
         checks.add(new CheckResult(
                 "LIQUIDITY_GATE",
+                gate.open(),
                 true,
-                false,
-                "时段/流动性闸门未配置（M2 后续接入行情深度与交易日历）；当前按放行处理"));
+                gate.reason()));
+        if (!gate.open()) {
+            suggestions.add("当前不在允许交易的时段或流动性不足，稍后重试");
+        }
 
         boolean allowed = checks.stream().noneMatch(c -> !c.pass() && c.blocking());
         String token = null;
