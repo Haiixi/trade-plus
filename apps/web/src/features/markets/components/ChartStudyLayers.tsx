@@ -128,17 +128,7 @@ export function ChartStudyLayers({
             });
           }
           return (
-            <div
-              key={inst.instanceId}
-              className="toolbar-group"
-              style={{
-                alignItems: 'center',
-                gap: 6,
-                padding: '4px 8px',
-                border: '1px solid var(--border-soft)',
-                borderRadius: 10,
-              }}
-            >
+            <div key={inst.instanceId} className="layer-card">
               <span className="small">{names[inst.instanceId] ?? inst.instanceId}</span>
               <span className={`badge ${inst.studyStatus === 'ready' ? '' : 'mono'}`}>
                 {inst.studyStatus === 'ready' ? '就绪' : '预热中'}
@@ -186,12 +176,8 @@ export function ChartStudyLayers({
                 );
               })}
               {onObjectStyleChange ? (
-                <span
-                  className="toolbar-group"
-                  style={{ gap: 4 }}
-                  data-testid={`chart-layer-style-${inst.instanceId}`}
-                >
-                  <span className="mono small">样式 / Style</span>
+                <span className="layer-styles" data-testid={`chart-layer-style-${inst.instanceId}`}>
+                  <span className="mono small layer-block-title">样式 / Style</span>
                   {objectToggles.map((group) => {
                     const layer: LayerStyleOverrides = objectStyles[owner] ?? {};
                     const entry = layer[group.key] ?? {};
@@ -203,8 +189,8 @@ export function ChartStudyLayers({
                       onObjectStyleChange({ ...objectStyles, [owner]: nextLayer });
                     };
                     return (
-                      <span key={group.key} className="legend-item" title={group.title}>
-                        <span className="small">{group.title}</span>
+                      <span key={group.key} className="layer-style-item" title={group.title}>
+                        <span className="small layer-style-name">{group.title}</span>
                         <select
                           className="input small"
                           data-testid={`chart-style-${inst.instanceId}-${group.key}-line`}
@@ -235,12 +221,8 @@ export function ChartStudyLayers({
                 </span>
               ) : null}
               {onHiddenIntervalsChange ? (
-                <span
-                  className="toolbar-group"
-                  style={{ gap: 4 }}
-                  data-testid={`chart-layer-visibility-${inst.instanceId}`}
-                >
-                  <span className="mono small">可见范围 / Visible</span>
+                <span className="layer-visible" data-testid={`chart-layer-visibility-${inst.instanceId}`}>
+                  <span className="mono small layer-block-title">可见范围 / Visible</span>
                   {VISIBILITY_INTERVALS.map((interval) => {
                     const hidden = (hiddenIntervals[owner] ?? []).includes(interval);
                     const active = currentInterval === interval;

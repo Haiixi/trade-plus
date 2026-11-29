@@ -582,3 +582,60 @@ button:not([class]):disabled { opacity: 0.5; }
   .param-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .param-body { padding: var(--space-3); }
 }
+
+/* 图层卡：把样式 / 可见范围整理成整行，避免文字竖排 */
+.layer-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.layer-styles,
+.layer-visible {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.layer-block-title {
+  flex-basis: 100%;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+}
+
+.layer-style-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.layer-style-name {
+  max-width: 120px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.layer-style-item select { width: 74px; }
+
+.layer-vis-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+}
+
+/* 参数面板限高：展开后不把图表挤出屏幕 */
+.param-body { max-height: 46vh; overflow: auto; }
