@@ -645,6 +645,44 @@ async function settledPixels(conn, ok, timeoutMs = 12000) {
 }
 // estimate number of visible bars: union opaque candle-coloured columns over scanlines of
 // the pane canvas bitmaps, count runs. `coverage` flags merged runs at high density.
+
+/** 蜡烛墨迹的水平范围：找最右一列的蜡烛像素（用于判断右侧是否留白）。 */
+/** 蜡烛墨迹的水平范围：找最右一列的蜡烛像素（用于判断右侧是否留白）。 */
+async function candleInkExtent(conn) {
+  return conn.eval(`(() => {
+    const near = (a, b, tol) => Math.abs(a - b) <= tol;
+    // 深色主题的蜡烛是 (77,143,90)/(184,76,76)，浅色主题是 (0,150,136)/(239,83,80) 一类，
+    // 这里按「绿/红且饱和度够高」宽松匹配，两种主题都能认出来。
+    const isCandle = (r, g, b) => {
+      const greenish = g > r + 20 && g > b + 10 && g > 90;
+      const reddish = r > g + 40 && r > b + 30 && r > 120;
+      return greenish || reddish;
+    };
+    const canvases = [...document.querySelectorAll('[data-testid="chart-main"] canvas')]
+      .filter((cv) => cv.width >= 200 && cv.height >= 100);
+    let minCol = Infinity, maxCol = -1, width = 0;
+    for (const cv of canvases) {
+      const ctx = cv.getContext('2d');
+      if (!ctx) continue;
+      let img;
+      try { img = ctx.getImageData(0, 0, cv.width, cv.height); } catch { continue; }
+      const d = img.data, w = cv.width, h = cv.height;
+      width = Math.max(width, w);
+      for (let y = 0; y < h; y++) {
+        const row = y * w * 4;
+        for (let x = 0; x < w; x++) {
+          const i = row + x * 4;
+          if (d[i + 3] < 200) continue;
+          if (!isCandle(d[i], d[i + 1], d[i + 2])) continue;
+          if (x < minCol) minCol = x;
+          if (x > maxCol) maxCol = x;
+        }
+      }
+    }
+    return { minCol: minCol === Infinity ? null : minCol, maxCol, width, canvases: canvases.length };
+  })`);
+}
+
 async function estimateVisibleBars(conn) {
   await forceFrame(conn);
   return conn.eval(`(() => {
@@ -2715,6 +2753,54 @@ async function runScenario() {
       assertOk('layer panel has no error after reconnect', err === null, err, null);
       await shot(conn, OUT, '21-smc-reconnect.png');
     });
+
+    // ---------- S16 (opt-in): 右侧留白开关 —— 打开后可向右拖出空白区 ----------
+    if (process.env.E2E_FREE_RIGHT === '1') {
+      await step('S16-free-right-blank', async () => {
+        const rect = await getRect(conn, `document.querySelector('[data-testid="chart-main"]')`);
+        const toggle = `document.querySelector('[data-testid="chart-free-right-toggle"]')`;
+        const readRange = () => conn.eval(`(() => {
+          const dbg = globalThis.__chartDebug;
+          if (!dbg) return null;
+          const r = dbg.range();
+          return r ? { from: Number(r.from.toFixed(2)), to: Number(r.to.toFixed(2)) } : null;
+        })()`);
+
+        const text0 = await conn.eval(`(${toggle})?.textContent ?? ''`);
+        assertOk('free-right toggle exists and starts off', text0.includes('关'), text0, '关');
+
+        // 默认贴边：向右拖到边界后记下 to（这是「不能继续往右」的上限）
+        await dragPan(conn, rect, -1);
+        await sleep(500);
+        const clamped = await readRange();
+        assertOk('chart exposes the dev range hook', !!clamped, clamped, '{ from, to }');
+
+        // 打开留白：再向右拖，to 必须明显变大（= 右侧拉出了空白）
+        await conn.eval(`(() => { const b = ${toggle}; if (b) b.click(); return !!b; })()`);
+        await sleep(300);
+        const text1 = await conn.eval(`(${toggle})?.textContent ?? ''`);
+        assertOk('free-right toggle switches on', text1.includes('开'), text1, '开');
+        await dragPan(conn, rect, -1);
+        await sleep(600);
+        const free = await readRange();
+        assertOk('free-right lets the view pan past the last bar (blank space)',
+          !!free && !!clamped && free.to > clamped.to + 5,
+          { clampedTo: clamped?.to ?? null, freeTo: free?.to ?? null }, 'freeTo > clampedTo + 5');
+        await shot(conn, OUT, '23-free-right-blank.png');
+
+        // 关掉：再拖回边界，to 回到默认上限附近
+        await conn.eval(`(() => { const b = ${toggle}; if (b) b.click(); return !!b; })()`);
+        await sleep(300);
+        await dragPan(conn, rect, 1);
+        await sleep(500);
+        await dragPan(conn, rect, -1);
+        await sleep(500);
+        const back = await readRange();
+        assertOk('turning free-right off clamps again',
+          !!back && !!clamped && back.to <= clamped.to + 5,
+          { clampedTo: clamped?.to ?? null, backTo: back?.to ?? null }, 'backTo <= clampedTo + 5');
+      });
+    }
 
   }
 }
