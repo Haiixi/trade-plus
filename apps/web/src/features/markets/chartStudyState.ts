@@ -31,7 +31,7 @@ export type ChartStudyInstanceState = {
   sourceDigest: string | null;
   /** 快照内该 study 的计算状态（ready/warmingUp），区别于会话级 status。 */
   studyStatus: 'ready' | 'warmingUp';
-  params: Record<string, number>;
+  params: Record<string, number | boolean | string>;
   /** 声明顺序即快照顺序；键为 seriesId。 */
   series: Record<string, ChartStudySeriesState>;
   fills: ChartStudyFillDecl[];
