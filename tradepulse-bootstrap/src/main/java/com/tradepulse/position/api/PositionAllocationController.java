@@ -34,6 +34,14 @@ public class PositionAllocationController {
         return ResponseEntity.ok(service.snapshot(principal.getUserId(), accountPublicId, leverage));
     }
 
+    /** 分仓账本：逐笔持仓的层级与风险归因。 */
+    @GetMapping("/ledger")
+    public ResponseEntity<com.tradepulse.position.dto.response.LedgerResponse> ledger(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestParam String accountPublicId) {
+        return ResponseEntity.ok(service.ledger(principal.getUserId(), accountPublicId));
+    }
+
     /** 容量核算（与 allocation 同源，便于前端单独取上限）。 */
     @GetMapping("/capacity")
     public ResponseEntity<AllocationResponse> capacity(

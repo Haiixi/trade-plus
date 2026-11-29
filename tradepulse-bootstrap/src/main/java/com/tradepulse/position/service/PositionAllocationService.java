@@ -3,6 +3,7 @@ package com.tradepulse.position.service;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -36,6 +37,8 @@ public class PositionAllocationService {
     private final AccountRepository accountRepository;
     private final AccountValuationService valuation;
     private final PositionAllocationRepository allocationRepository;
+    private final com.tradepulse.paper.repo.PositionRepository positionRepository;
+    private final com.tradepulse.position.repo.PositionTagRepository positionTagRepository;
 
     @Transactional(readOnly = true)
     public AllocationResponse snapshot(Long userId, String accountPublicId, Integer leverageOverride) {
@@ -70,6 +73,52 @@ public class PositionAllocationService {
         entity.apply(config);
         allocationRepository.save(entity);
         return snapshot(userId, accountPublicId, null);
+    }
+
+    /** 分仓账本：逐笔持仓的层级、标记价、名义与风险归因。 */
+    @Transactional(readOnly = true)
+    public com.tradepulse.position.dto.response.LedgerResponse ledger(
+            Long userId, String accountPublicId) {
+        Account account = requireAccount(userId, accountPublicId);
+        BigDecimal equity = valuation.equityOf(account);
+        var positions = positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId());
+        Map<Long, com.tradepulse.position.domain.PositionTag> tags =
+                new java.util.HashMap<>();
+        if (!positions.isEmpty()) {
+            List<Long> ids = new ArrayList<>();
+            for (var position : positions) {
+                ids.add(position.getId());
+            }
+            for (var tag : positionTagRepository.findByPositionIdIn(ids)) {
+                tags.put(tag.getPositionId(), tag);
+            }
+        }
+        List<com.tradepulse.position.dto.response.LedgerResponse.Row> rows = new ArrayList<>();
+        var totals = new java.util.LinkedHashMap<String, BigDecimal>();
+        for (var position : positions) {
+            BigDecimal mark = valuation.markPrice(position.getInstrumentId())
+                    .orElse(position.getAvgPrice());
+            BigDecimal notional = position.getQuantity().abs().multiply(mark);
+            var tag = tags.get(position.getId());
+            Layer layer = tag == null ? Layer.UNCLASSIFIED : tag.layerEnum();
+            rows.add(new com.tradepulse.position.dto.response.LedgerResponse.Row(
+                    position.getId().toString(),
+                    position.getInstrumentId(),
+                    layer.name(),
+                    Decimals.qty(position.getQuantity()),
+                    Decimals.price(mark),
+                    Decimals.money(notional),
+                    tag == null || tag.getRiskAmount() == null
+                            ? null
+                            : Decimals.money(tag.getRiskAmount()),
+                    tag == null || tag.getRiskPct() == null ? null : Decimals.pct(tag.getRiskPct()),
+                    tag == null ? null : tag.getPeriod()));
+            totals.merge(layer.name(), notional, BigDecimal::add);
+        }
+        Map<String, String> totalsText = new java.util.LinkedHashMap<>();
+        totals.forEach((key, value) -> totalsText.put(key, Decimals.money(value)));
+        return new com.tradepulse.position.dto.response.LedgerResponse(
+                account.getPublicId().toString(), Decimals.money(equity), rows, totalsText);
     }
 
     @Transactional(readOnly = true)

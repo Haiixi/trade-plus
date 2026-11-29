@@ -262,6 +262,19 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 
 **未完成**：前端仓位计算器表单（`apps/web/src/features/position`）。
 
+### M1 收尾 · 前端（2026-11-29，提交见下）
+
+**新增**：`features/position`（`types.ts`、`api.ts`、`pages/PositionPage.tsx`）；`App.tsx` 增加 `/position` 路由，`AppShell` 增加「仓位风控」入口。
+
+**能力**：账户选择、标的/权益/杠杆/方向/止损方式（区域或价格）/止盈/周期档/风险等级表单；计算后展示手数、名义、保证金、占用率、敞口、R:R、止损幅度、风险金额 + 逐条校验（通过/拦截/警告）+ 修改建议；保存计划、计划列表（审批/拒绝/执行）、分仓额度表（三层 cap/used/remaining 与锁仓提示）。
+
+**验证**：`tsc -b` 通过、`eslint src/features/position` 通过、既有前端测试 **31 项（30 pass / 1 skip）无回归**；`vite build` 仍受环境 esbuild 临时文件锁影响（既有问题，非本次引入）。
+
+### M1.5 账本（2026-11-29，提交见下）
+
+新增 `GET /api/v1/positions/ledger`：逐笔持仓的层级、标记价、名义、风险金额/比例与按层合计。冒烟：空仓账户返回 `rows=0`、`equity` 正确（HTTP 200）。
+
+
 
 
 
