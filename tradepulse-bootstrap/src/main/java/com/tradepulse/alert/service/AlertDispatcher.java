@@ -21,6 +21,8 @@ public class AlertDispatcher {
     private static final int MAX_ATTEMPTS = 3;
 
     private final FeishuWebhookClient feishuClient;
+    private final WecomWebhookClient wecomClient;
+    private final FeishuAppClient feishuAppClient;
     private final OutboundRateLimiter rateLimiter;
 
     public record Result(String status, int attempts, String note) {
@@ -40,7 +42,10 @@ public class AlertDispatcher {
             if (!channel.isEnabled()) {
                 continue;
             }
-            if (!"FEISHU_WEBHOOK".equals(channel.getKind())) {
+            String kind = channel.getKind();
+            boolean wecom = "WECOM_GROUP".equals(kind);
+            boolean feishuApp = "FEISHU_APP".equals(kind);
+            if (!"FEISHU_WEBHOOK".equals(kind) && !wecom && !feishuApp) {
                 failures.add(channel.getName() + ": 渠道类型未实现");
                 continue;
             }
@@ -49,7 +54,11 @@ public class AlertDispatcher {
             for (int attempt = 1; attempt <= MAX_ATTEMPTS && !sent; attempt++) {
                 attempts++;
                 waitForPermit();
-                String error = feishuClient.sendText(channel.getConfig(), text);
+                String error = feishuApp
+                        ? feishuAppClient.sendText(channel.getConfig(), text)
+                        : wecom
+                                ? wecomClient.sendText(channel.getConfig(), text)
+                                : feishuClient.sendText(channel.getConfig(), text);
                 if (error == null) {
                     sent = true;
                     anyOk = true;

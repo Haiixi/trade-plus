@@ -10,6 +10,7 @@ import { StrategiesPage } from '../features/strategies/pages/StrategiesPage';
 import { BooksPage } from '../features/books/pages/BooksPage';
 import { PaperPage } from '../features/paper/pages/PaperPage';
 import { PositionPage } from '../features/position/pages/PositionPage';
+import { AlertsPage } from '../features/alerts/pages/AlertsPage';
 import { WatchlistsPage } from '../features/watchlists/pages/WatchlistsPage';
 import { TasksPage } from '../features/tasks/pages/TasksPage';
 
@@ -108,6 +109,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <PositionPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/alerts"
+            element={
+              <ProtectedRoute>
+                <AlertsPage />
               </ProtectedRoute>
             }
           />

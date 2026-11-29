@@ -124,8 +124,8 @@ public class AlertConfigService {
     private static String normalizeKind(String kind) {
         String value = kind == null ? "" : kind.trim().toUpperCase();
         return switch (value) {
-            case "FEISHU_WEBHOOK", "WECOM_GROUP", "EMAIL", "SMS" -> value;
-            default -> throw bad("渠道类型仅支持 FEISHU_WEBHOOK / WECOM_GROUP / EMAIL / SMS");
+            case "FEISHU_WEBHOOK", "FEISHU_APP", "WECOM_GROUP", "EMAIL", "SMS" -> value;
+            default -> throw bad("渠道类型仅支持 FEISHU_WEBHOOK / FEISHU_APP / WECOM_GROUP / EMAIL / SMS");
         };
     }
 

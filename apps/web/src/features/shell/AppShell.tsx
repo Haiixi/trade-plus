@@ -10,6 +10,7 @@ type NavKey =
   | 'books'
   | 'paper'
   | 'position'
+  | 'alerts'
   | 'tasks'
   | 'account';
 
@@ -47,6 +48,7 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
     { key: 'books', to: '/books', label: '策略组合', icon: '∑', section: 'research' },
     { key: 'paper', to: `/paper?ac=${paperAc}`, label: '模拟盘', icon: '◈', section: 'run' },
     { key: 'position', to: '/position', label: '仓位风控', icon: '▤', section: 'run' },
+    { key: 'alerts', to: '/alerts', label: '提醒', icon: '✉', section: 'run' },
     { key: 'account', to: '/account', label: '账户', icon: '◎', section: 'run' },
   ];
 
