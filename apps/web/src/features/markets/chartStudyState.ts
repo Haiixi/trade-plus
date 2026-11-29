@@ -373,19 +373,91 @@ export function isGap(frame: ChartPatchFrame, state: ChartStudySessionState | nu
   return frame.baseRevision !== state.revision;
 }
 
-export type ChartEventGroup = 'reversal' | 'entry' | 'exit';
+export type ChartEventGroup =
+  | 'reversal'
+  | 'entry'
+  | 'exit'
+  | 'structure'
+  | 'gap'
+  | 'equal'
+  | 'orderBlock'
+  | 'levelBreak';
 
 export const EVENT_GROUP_LABELS: Record<ChartEventGroup, string> = {
   reversal: '形态 进/出',
   entry: '开仓',
   exit: '平仓',
+  structure: '结构',
+  orderBlock: '订单块',
+  equal: '等高/等低',
+  levelBreak: '破前高/低',
+  gap: '缺口',
 };
+
+/** 面板与计数的固定组顺序：超级趋势的三组在前，SMC 的五组在后。 */
+export const EVENT_GROUP_ORDER: ChartEventGroup[] = [
+  'reversal',
+  'entry',
+  'exit',
+  'structure',
+  'orderBlock',
+  'equal',
+  'levelBreak',
+  'gap',
+];
+
+/**
+ * 各事件组的默认显隐：SMC 里密度最高的两组（破前高/低、缺口）默认隐藏，
+ * 其余组（含超级趋势的三组）默认显示。
+ */
+export const EVENT_GROUP_DEFAULT_VISIBLE: Record<ChartEventGroup, boolean> = {
+  reversal: true,
+  entry: true,
+  exit: true,
+  structure: true,
+  orderBlock: true,
+  equal: true,
+  levelBreak: false,
+  gap: false,
+};
+
+/** 事件组开关的统一取值：显式开关优先，否则用组默认；默认值只有这一处定义。 */
+export function eventGroupVisible(
+  toggles: Record<string, boolean> | undefined,
+  key: string,
+  group: ChartEventGroup,
+): boolean {
+  return toggles?.[key] ?? EVENT_GROUP_DEFAULT_VISIBLE[group] ?? true;
+}
 
 export function eventGroup(kind: string): ChartEventGroup | null {
   if (kind === 'reversalUp' || kind === 'reversalDown') return 'reversal';
   if (kind === 'openLong' || kind === 'openShort') return 'entry';
   if (kind === 'closeLong' || kind === 'closeShort') return 'exit';
+  // SMC（smc_structure.py）的 16 个事件 kind
+  if (kind === 'bosUp' || kind === 'bosDown' || kind === 'chochUp' || kind === 'chochDown') return 'structure';
+  if (kind === 'fvgUp' || kind === 'fvgDown') return 'gap';
+  if (kind === 'eqhFormed' || kind === 'eqlFormed') return 'equal';
+  if (kind === 'obCreated' || kind === 'obMitigated') return 'orderBlock';
+  if (
+    kind === 'pdhBreak' || kind === 'pdlBreak'
+    || kind === 'pwhBreak' || kind === 'pwlBreak'
+    || kind === 'pmhBreak' || kind === 'pmlBreak'
+  ) {
+    return 'levelBreak';
+  }
   return null;
+}
+
+/**
+ * 图层开关的存储键：基于稳定的来源标识（产物 id / 指标 publicId），
+ * 与按勾选顺序生成的 instanceId 解耦——刷新或换序后开关仍能对上同一图层。
+ */
+export function studySourceKey(inst: Pick<ChartStudyInstanceState, 'sourceRef' | 'instanceId'>): string {
+  const ref = inst.sourceRef;
+  if (ref && ref.kind === 'artifact') return `a:${ref.artifactId}`;
+  if (ref && ref.kind === 'indicator') return `i:${ref.publicId}`;
+  return inst.instanceId;
 }
 
 /** 事件按 (order, id) 排列（同根同序号时 id 兜底，保证稳定）。 */
@@ -415,10 +487,58 @@ export function eventCounts(
 ): Record<string, ChartEventGroupCounts> {
   const out: Record<string, ChartEventGroupCounts> = {};
   for (const inst of Object.values(state.studies)) {
-    const counts: ChartEventGroupCounts = { reversal: 0, entry: 0, exit: 0 };
+    const counts = {} as ChartEventGroupCounts;
+    for (const g of EVENT_GROUP_ORDER) counts[g] = 0;
     for (const ev of Object.values(inst.events)) {
       const group = eventGroup(ev.kind);
       if (group) counts[group] += 1;
+    }
+    out[inst.instanceId] = counts;
+  }
+  return out;
+}
+
+// ---- 对象类别（面板开关粒度）：SMC 的 24 种对象 type 按类别合并 ----
+
+/** 对象类别表：key 为类别键，types 列出该类别覆盖的对象 type。 */
+export const OBJECT_GROUPS: ReadonlyArray<{ key: string; title: string; types: readonly string[] }> = [
+  { key: 'swing',       title: '摆动点线',     types: ['swingHigh', 'swingLow'] },
+  { key: 'structure',   title: '突破/反转线',  types: ['bos', 'choch'] },
+  { key: 'orderBlock',  title: '订单块',       types: ['orderBlock'] },
+  { key: 'fvg',         title: '缺口',         types: ['fvgUp', 'fvgDown'] },
+  { key: 'equal',       title: '等高/等低',    types: ['equalHighs', 'equalLows'] },
+  { key: 'zone',        title: '溢价/折价',    types: ['premiumZone', 'discountZone', 'equilibrium'] },
+  { key: 'prevLevel',   title: '前日/周/月高低', types: ['prevDayHigh', 'prevDayLow', 'prevWeekHigh', 'prevWeekLow', 'prevMonthHigh', 'prevMonthLow'] },
+  { key: 'prevLevelPreview', title: '前日/周/月高低（前视）', types: ['prevDayHighPreview', 'prevDayLowPreview', 'prevWeekHighPreview', 'prevWeekLowPreview', 'prevMonthHighPreview', 'prevMonthLowPreview'] },
+];
+
+/** 对象 type → 类别键；不在表里的 type 以它自身作为类别键。 */
+export function objectGroupOf(type: string): string {
+  for (const group of OBJECT_GROUPS) {
+    if (group.types.includes(type)) return group.key;
+  }
+  return type;
+}
+
+/** 类别显示名：已知类别用表里的 title；未知类别回退到该类对象的 label，再回退 key。 */
+export function objectGroupTitle(key: string, fallbackLabel?: string): string {
+  const known = OBJECT_GROUPS.find((g) => g.key === key);
+  if (known) return known.title;
+  return fallbackLabel || key;
+}
+
+export type ChartObjectGroupCounts = Record<string, number>;
+
+/** 每实例、每对象类别的数量（只统计状态里现存的、未被删除的对象）。 */
+export function objectGroupCounts(
+  state: ChartStudySessionState,
+): Record<string, ChartObjectGroupCounts> {
+  const out: Record<string, ChartObjectGroupCounts> = {};
+  for (const inst of Object.values(state.studies)) {
+    const counts: ChartObjectGroupCounts = {};
+    for (const obj of Object.values(inst.objects ?? {})) {
+      const key = objectGroupOf(obj.type);
+      counts[key] = (counts[key] ?? 0) + 1;
     }
     out[inst.instanceId] = counts;
   }

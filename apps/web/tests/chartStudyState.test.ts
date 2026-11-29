@@ -3,11 +3,17 @@ import test from 'node:test';
 import {
   applyPatch,
   applySnapshot,
+  EVENT_GROUP_DEFAULT_VISIBLE,
+  EVENT_GROUP_ORDER,
   eventCounts,
+  eventGroup,
   eventsAt,
   isGap,
   mergeHistoryPage,
+  objectGroupCounts,
+  objectGroupOf,
   sessionCandleUpserts,
+  studySourceKey,
 } from '../src/features/markets/chartStudyState.ts';
 import type {
   ChartCandleRow,
@@ -294,10 +300,119 @@ test('isGap detects baseRevision mismatch only for forward frames', () => {
   assert.equal(isGap(patchFrame({ baseRevision: 10, revision: 11 }, []), null), false);
 });
 
-test('eventCounts groups reversal/entry/exit per instance', () => {
+test('eventCounts covers every event group per instance', () => {
   const state = applySnapshot(null, snapshot());
   const counts = eventCounts(state);
-  assert.deepEqual(counts.trend, { reversal: 1, entry: 1, exit: 0 });
+  assert.deepEqual(counts.trend, {
+    reversal: 1,
+    entry: 1,
+    exit: 0,
+    structure: 0,
+    orderBlock: 0,
+    equal: 0,
+    levelBreak: 0,
+    gap: 0,
+  });
+});
+
+test('eventGroup maps the SMC kinds to their groups and stays null for unknown kinds', () => {
+  // 超级趋势的三组保持原映射
+  assert.equal(eventGroup('reversalUp'), 'reversal');
+  assert.equal(eventGroup('reversalDown'), 'reversal');
+  assert.equal(eventGroup('openLong'), 'entry');
+  assert.equal(eventGroup('openShort'), 'entry');
+  assert.equal(eventGroup('closeLong'), 'exit');
+  assert.equal(eventGroup('closeShort'), 'exit');
+  // SMC 的 16 个 kind
+  assert.equal(eventGroup('bosUp'), 'structure');
+  assert.equal(eventGroup('bosDown'), 'structure');
+  assert.equal(eventGroup('chochUp'), 'structure');
+  assert.equal(eventGroup('chochDown'), 'structure');
+  assert.equal(eventGroup('fvgUp'), 'gap');
+  assert.equal(eventGroup('fvgDown'), 'gap');
+  assert.equal(eventGroup('eqhFormed'), 'equal');
+  assert.equal(eventGroup('eqlFormed'), 'equal');
+  assert.equal(eventGroup('obCreated'), 'orderBlock');
+  assert.equal(eventGroup('obMitigated'), 'orderBlock');
+  assert.equal(eventGroup('pdhBreak'), 'levelBreak');
+  assert.equal(eventGroup('pdlBreak'), 'levelBreak');
+  assert.equal(eventGroup('pwhBreak'), 'levelBreak');
+  assert.equal(eventGroup('pwlBreak'), 'levelBreak');
+  assert.equal(eventGroup('pmhBreak'), 'levelBreak');
+  assert.equal(eventGroup('pmlBreak'), 'levelBreak');
+  // 未知 kind 仍返回 null（照旧不受开关影响）
+  assert.equal(eventGroup('mystery'), null);
+  assert.equal(eventGroup(''), null);
+});
+
+test('EVENT_GROUP_ORDER fixes the panel order and EVENT_GROUP_DEFAULT_VISIBLE hides the two densest SMC groups', () => {
+  assert.deepEqual(EVENT_GROUP_ORDER, [
+    'reversal',
+    'entry',
+    'exit',
+    'structure',
+    'orderBlock',
+    'equal',
+    'levelBreak',
+    'gap',
+  ]);
+  assert.deepEqual(EVENT_GROUP_DEFAULT_VISIBLE, {
+    reversal: true,
+    entry: true,
+    exit: true,
+    structure: true,
+    orderBlock: true,
+    equal: true,
+    levelBreak: false,
+    gap: false,
+  });
+});
+
+test('studySourceKey prefers the stable source ref and falls back to the instanceId', () => {
+  assert.equal(studySourceKey({ sourceRef: { kind: 'artifact', artifactId: 'art1' }, instanceId: 's0' }), 'a:art1');
+  assert.equal(studySourceKey({ sourceRef: { kind: 'indicator', publicId: 'ind9' }, instanceId: 'm0' }), 'i:ind9');
+  // 其它/空（无 sourceRef、strategy 等未知 kind）→ 回退 instanceId
+  assert.equal(studySourceKey({ sourceRef: null, instanceId: 's3' }), 's3');
+  assert.equal(
+    studySourceKey({ sourceRef: { kind: 'strategy', publicId: 'p1', versionNo: 2 }, instanceId: 's4' }),
+    's4',
+  );
+});
+
+test('objectGroupOf maps SMC object types to their category keys; unknown types group by themselves', () => {
+  assert.equal(objectGroupOf('swingHigh'), 'swing');
+  assert.equal(objectGroupOf('swingLow'), 'swing');
+  assert.equal(objectGroupOf('bos'), 'structure');
+  assert.equal(objectGroupOf('choch'), 'structure');
+  assert.equal(objectGroupOf('orderBlock'), 'orderBlock');
+  assert.equal(objectGroupOf('fvgUp'), 'fvg');
+  assert.equal(objectGroupOf('fvgDown'), 'fvg');
+  assert.equal(objectGroupOf('equalHighs'), 'equal');
+  assert.equal(objectGroupOf('equalLows'), 'equal');
+  assert.equal(objectGroupOf('premiumZone'), 'zone');
+  assert.equal(objectGroupOf('discountZone'), 'zone');
+  assert.equal(objectGroupOf('equilibrium'), 'zone');
+  assert.equal(objectGroupOf('prevDayHigh'), 'prevLevel');
+  assert.equal(objectGroupOf('prevWeekLow'), 'prevLevel');
+  assert.equal(objectGroupOf('prevMonthHigh'), 'prevLevel');
+  assert.equal(objectGroupOf('prevDayHighPreview'), 'prevLevelPreview');
+  assert.equal(objectGroupOf('prevMonthLowPreview'), 'prevLevelPreview');
+  // 不在表里的 type 以它自身作为类别键
+  assert.equal(objectGroupOf('mystery'), 'mystery');
+});
+
+test('objectGroupCounts counts live objects per instance and category', () => {
+  const state = applySnapshot(null, snapshot());
+  const r = applyPatch(state, patchFrame({}, [
+    { op: 'object.upsert', instanceId: 'trend', row: { id: 'ob:1', type: 'orderBlock', status: 'active' } },
+    { op: 'object.upsert', instanceId: 'trend', row: { id: 'fvg:1', type: 'fvgUp', status: 'active' } },
+    { op: 'object.upsert', instanceId: 'trend', row: { id: 'fvg:2', type: 'fvgDown', status: 'active' } },
+    { op: 'object.upsert', instanceId: 'trend', row: { id: 'x:1', type: 'mystery', status: 'active' } },
+  ]));
+  const counts = objectGroupCounts(r.state!);
+  assert.deepEqual(counts.trend, { orderBlock: 1, fvg: 2, mystery: 1 });
+  // 无对象的实例得到空计数表（用全新快照：applyPatch 会原位归并共享的实例对象）
+  assert.deepEqual(objectGroupCounts(applySnapshot(null, snapshot())).trend, {});
 });
 
 test('eventsAt filters by anchorTime and orders by (order, id)', () => {

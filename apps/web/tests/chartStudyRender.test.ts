@@ -3,10 +3,13 @@ import test from 'node:test';
 import {
   buildChartStudiesView,
   buildPreviewLayer,
+  eventsDisplayKey,
+  fillDisplayKey,
   fillRuns,
   toLineData,
   toMarkers,
 } from '../src/features/markets/chartStudyRender.ts';
+import { studySourceKey } from '../src/features/markets/chartStudyState.ts';
 import type {
   ChartStudyEvent,
   ChartStudyPoint,
@@ -126,7 +129,8 @@ test('toMarkers: same-bar markers keep (order, id) order', () => {
       ev({ id: 'b-open', kind: 'openShort', order: 1 }),
       ev({ id: 'a-rev', kind: 'reversalDown', order: 0 }),
     ],
-    { showReversal: true, showEntry: true, showExit: true },
+    {},
+    's0',
   );
   assert.deepEqual(markers.map((m) => m.id), ['a-rev', 'b-open']);
 });
@@ -140,9 +144,13 @@ test('toMarkers: toggles hide exactly the right kinds', () => {
     ev({ id: '5', kind: 'closeLong', order: 4 }),
     ev({ id: '6', kind: 'closeShort', order: 5 }),
   ];
-  const hidden = toMarkers(events, { showReversal: false, showEntry: false, showExit: true });
+  const hidden = toMarkers(
+    events,
+    { [eventsDisplayKey('s0', 'reversal')]: false, [eventsDisplayKey('s0', 'entry')]: false },
+    's0',
+  );
   assert.deepEqual(hidden.map((m) => m.id), ['5', '6']);
-  const all = toMarkers(events, { showReversal: true, showEntry: true, showExit: true });
+  const all = toMarkers(events, {}, 's0');
   assert.equal(all.length, 6);
 });
 
@@ -176,7 +184,8 @@ test('toMarkers: shape and size downgrade mapping, position/color/text passthrou
         },
       }),
     ],
-    { showReversal: true, showEntry: true, showExit: true },
+    {},
+    's0',
   );
   const byId = new Map(markers.map((m) => [m.id, m]));
   assert.deepEqual(byId.get('1'), {
@@ -206,7 +215,8 @@ test('toMarkers: events without a marker are skipped; markers sorted by time the
       ev({ id: 'nomarker', kind: 'closeLong', order: 0, marker: null }),
       ev({ id: 'early', kind: 'openShort', order: 9, anchorTime: t1 }),
     ],
-    { showReversal: true, showEntry: true, showExit: true },
+    {},
+    's0',
   );
   assert.deepEqual(markers.map((m) => m.id), ['early', 'late']);
 });
@@ -452,8 +462,9 @@ test('buildChartStudiesView: hidden series are not drawn but drive fills', () =>
   assert.equal(view.fills[0].bars.size, 2);
   const t0 = Math.floor(new Date('2026-11-27T00:00:00Z').getTime() / 1000);
   assert.deepEqual(view.fills[0].bars.get(t0), { a: 10, b: 20 });
-  // 关掉填充开关后 bars 清空
-  const off = buildChartStudiesView(state, { 'trend:f:f1': false });
+  // 关掉填充开关后 bars 清空（键基于稳定来源标识：artifact art1 → a:art1）
+  const owner = studySourceKey(state.studies.trend);
+  const off = buildChartStudiesView(state, { [fillDisplayKey(owner, 'f1')]: false });
   assert.equal(off!.fills[0].bars.size, 0);
   // 空状态 → null
   assert.equal(buildChartStudiesView(null, {}), null);
@@ -526,4 +537,66 @@ test('buildChartStudiesView: 预览层以淡色追加，撤回后完全消失（
   assert.equal(withoutPreview.series.filter((s) => s.preview === true).length, 0);
   assert.equal(withoutPreview.markers.filter((m) => m.preview === true).length, 0);
   assert.equal(withoutPreview.objects.filter((o) => o.preview === true).length, 0);
+});
+
+// ---- 事件组显隐（泛化后的组开关 + 默认值） ----
+
+/** 带事件的最小会话状态（sourceRef 为 artifact，studySourceKey → a:artN）。 */
+function stateWithEvents(instanceId: string, artifactId: string, events: ChartStudyEvent[]) {
+  return {
+    sessionId: `cs-${artifactId}`,
+    epoch: 'e1',
+    revision: 1,
+    streamable: true,
+    asOf: null,
+    dataAsOf: null,
+    status: 'live' as const,
+    candles: [],
+    studies: {
+      [instanceId]: {
+        instanceId,
+        paneId: 'main',
+        sourceRef: { kind: 'artifact' as const, artifactId },
+        sourceDigest: null,
+        studyStatus: 'ready' as const,
+        params: {},
+        series: {},
+        fills: [],
+        events,
+      },
+    },
+  };
+}
+
+test('buildChartStudiesView: SMC levelBreak/gap markers stay out of the view by default and come back when ticked', () => {
+  const state = stateWithEvents('s0', 'smc-art', [
+    ev({ id: 'pdh-1', kind: 'pdhBreak', order: 0 }),
+    ev({ id: 'fvg-1', kind: 'fvgUp', order: 1 }),
+    ev({ id: 'ob-1', kind: 'obCreated', order: 2 }),
+    ev({ id: 'bos-1', kind: 'bosUp', order: 3 }),
+  ]);
+  const view = buildChartStudiesView(state, {});
+  assert.ok(view);
+  // 默认：破前高/低（levelBreak）与缺口（gap）不进视图；订单块与结构照常
+  assert.deepEqual(view.markers.map((m) => m.id), ['s0:ob-1', 's0:bos-1']);
+
+  const owner = studySourceKey(state.studies.s0);
+  const shown = buildChartStudiesView(state, {
+    [eventsDisplayKey(owner, 'levelBreak')]: true,
+    [eventsDisplayKey(owner, 'gap')]: true,
+  });
+  assert.ok(shown);
+  assert.deepEqual(shown.markers.map((m) => m.id), ['s0:pdh-1', 's0:fvg-1', 's0:ob-1', 's0:bos-1']);
+});
+
+test('buildChartStudiesView: supertrend reversal/entry/exit markers all reach the view by default', () => {
+  const state = stateWithEvents('s0', 'trend-art', [
+    ev({ id: 'rev', kind: 'reversalUp', order: 0 }),
+    ev({ id: 'open', kind: 'openLong', order: 1 }),
+    ev({ id: 'close', kind: 'closeShort', order: 2 }),
+  ]);
+  const view = buildChartStudiesView(state, {});
+  assert.ok(view);
+  // 不能回归：超级趋势的三组标记默认全部画出来
+  assert.deepEqual(view.markers.map((m) => m.id), ['s0:rev', 's0:open', 's0:close']);
 });

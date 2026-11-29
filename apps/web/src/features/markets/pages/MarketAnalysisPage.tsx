@@ -76,10 +76,30 @@ const CRYPTO_SYNCABLE = new Set<CandleInterval>(['5m', '15m', '1h', '4h', '1d', 
 
 const PAGE_SIZE = 300;
 const CUSTOM_PARAMS_STORAGE_KEY = 'tradepulse.customIndicatorParams';
+const CHART_LAYER_TOGGLES_STORAGE_KEY = 'tradepulse.chartLayerToggles';
+/** 图层开关持久化的键数上限：超出时丢弃最早写入的键，防止无限增长。 */
+const CHART_LAYER_TOGGLES_MAX_KEYS = 2000;
 
 function loadCustomParams(): Record<string, Record<string, string>> {
   try {
     return JSON.parse(localStorage.getItem(CUSTOM_PARAMS_STORAGE_KEY) ?? '{}');
+  } catch {
+    return {};
+  }
+}
+
+/** 读取持久化的图层开关：任何异常/形状不对都回退 {}，只接受布尔值。 */
+function loadLayerToggles(): ChartStudiesDisplayToggles {
+  try {
+    const raw = localStorage.getItem(CHART_LAYER_TOGGLES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: ChartStudiesDisplayToggles = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof value === 'boolean') out[key] = value;
+    }
+    return out;
   } catch {
     return {};
   }
@@ -144,7 +164,7 @@ export function MarketAnalysisPage() {
   const [chartArtifacts, setChartArtifacts] = useState<ChartArtifact[]>([]);
   const [chartStudyIds, setChartStudyIds] = useState<string[]>([]);
   const [chartParams, setChartParams] = useState<Record<string, Record<string, string>>>({});
-  const [layerToggles, setLayerToggles] = useState<ChartStudiesDisplayToggles>({});
+  const [layerToggles, setLayerToggles] = useState<ChartStudiesDisplayToggles>(loadLayerToggles);
   const [importOpen, setImportOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ChartStudyImportResult | null>(null);
@@ -687,11 +707,23 @@ export function MarketAnalysisPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chartSessionActive, chartStudyIds, chartArtifacts, chartParams, customMainIds, customIndicators]);
 
-  // 实例集合变化时重置显隐开关（参数变化不改实例，不重置）
-  const instanceIdsKey = studySelections.map((s) => s.instanceId).join(',');
+  // 图层开关持久化：键基于稳定的来源标识（产物/指标），切换图层/实例集合后设置保留。
+  // 写入失败（隐私模式等）静默；键数超上限时丢弃最早写入的键，防止无限增长。
   useEffect(() => {
-    setLayerToggles({});
-  }, [instanceIdsKey]);
+    try {
+      const keys = Object.keys(layerToggles);
+      let trimmed = layerToggles;
+      if (keys.length > CHART_LAYER_TOGGLES_MAX_KEYS) {
+        trimmed = {};
+        for (const key of keys.slice(keys.length - CHART_LAYER_TOGGLES_MAX_KEYS)) {
+          trimmed[key] = layerToggles[key];
+        }
+      }
+      localStorage.setItem(CHART_LAYER_TOGGLES_STORAGE_KEY, JSON.stringify(trimmed));
+    } catch {
+      // 忽略写入失败
+    }
+  }, [layerToggles]);
 
   // 参数键入做轻量延迟：避免每次键击都重建服务端会话
   const deferredStudySelections = useDeferredValue(studySelections);
@@ -773,8 +805,9 @@ export function MarketAnalysisPage() {
     return names;
   }, [chartArtifacts, customIndicators, studySelections]);
 
-  const toggleLayer = useCallback((key: string) => {
-    setLayerToggles((prev) => ({ ...prev, [key]: !(prev[key] ?? true) }));
+  /** 面板回调：一次写入一批「键 → 新值」（对象类别开关一次控制该类别全部 type）。 */
+  const toggleLayer = useCallback((keys: ChartStudiesDisplayToggles) => {
+    setLayerToggles((prev) => ({ ...prev, ...keys }));
   }, []);
 
   async function onToggleStar() {

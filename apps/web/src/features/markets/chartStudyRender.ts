@@ -2,7 +2,7 @@ import type { UTCTimestamp } from 'lightweight-charts';
 import type { ChartStudyEvent, ChartStudyObject as ChartStudyObjectState, ChartStudyPoint } from './chartStudiesApi';
 import type { ChartStudySessionState } from './chartStudyState';
 import type { ChartPreviewResponse } from './chartStudiesApi';
-import { eventGroup, sortEvents } from './chartStudyState.ts';
+import { eventGroup, eventGroupVisible, sortEvents, studySourceKey } from './chartStudyState.ts';
 import { candleColorsSig } from './chartStudySignature.ts';
 
 /**
@@ -80,28 +80,23 @@ const MARKER_SIZE: Record<string, number> = {
   large: 2,
 };
 
-export type ChartMarkerToggleOptions = {
-  showReversal: boolean;
-  showEntry: boolean;
-  showExit: boolean;
-};
-
 /**
  * 事件 → 标记，按 (anchorTime, order, id) 升序。
- * 组开关只影响 reversal/entry/exit 三组；组外事件（指标事件）不受开关影响。
+ * 组开关按事件组泛化：`eventGroup(kind)` 认识的组都受开关影响（显隐缺省值由
+ * `eventGroupVisible` 统一决定，SMC 的破前高/低与缺口默认隐藏）；组外事件
+ * （`eventGroup` 返回 null 的指标事件）不受开关影响，照旧画出。
  * 无 marker 的事件不产出标记。
  */
 export function toMarkers(
   events: ChartStudyEvent[],
-  options: ChartMarkerToggleOptions,
+  toggles: ChartStudiesDisplayToggles,
+  owner: string,
 ): ChartRenderMarker[] {
   type Entry = { marker: ChartRenderMarker; order: number };
   const entries: Entry[] = [];
   for (const ev of events) {
     const group = eventGroup(ev.kind);
-    if (group === 'reversal' && !options.showReversal) continue;
-    if (group === 'entry' && !options.showEntry) continue;
-    if (group === 'exit' && !options.showExit) continue;
+    if (group && !eventGroupVisible(toggles, eventsDisplayKey(owner, group), group)) continue;
     const m = ev.marker;
     if (!m) continue;
     entries.push({
@@ -174,6 +169,7 @@ export function fillRuns(pointsA: ChartStudyPoint[], pointsB: ChartStudyPoint[])
 }
 
 // ---- 层显隐开关的键 ----
+// 第一个参数是「开关键前缀」：调用方传 studySourceKey(inst)（稳定的来源标识），键格式本身不变。
 
 export type ChartStudiesDisplayToggles = Record<string, boolean>;
 
@@ -314,8 +310,13 @@ export function buildChartStudiesView(
   const eventsByTime = new Map<number, ChartStudyEvent[]>();
   const objects: ChartStudyObjectView[] = [];
   const candleColors = new Map<number, string>();
+  /** instanceId → 开关键前缀（稳定的来源标识），供预览层复用同一套键。 */
+  const ownerKeys: Record<string, string> = {};
 
   for (const inst of Object.values(state.studies)) {
+    // 开关键基于稳定的来源标识（产物/指标），刷新或换序后仍对得上同一图层
+    const owner = studySourceKey(inst);
+    ownerKeys[inst.instanceId] = owner;
     // 每条序列的 timeSec → 值（hidden 序列也保留，供 fill 使用）
     const valuesBySeries = new Map<string, Map<number, number>>();
     const pointsBySeries = new Map<string, ChartStudyPoint[]>();
@@ -338,7 +339,7 @@ export function buildChartStudiesView(
         color: sState.decl.style?.color ?? '#7a6ff0',
         width: sState.decl.style?.width ?? 1,
         visible: true,
-        display: toggles[seriesDisplayKey(inst.instanceId, sState.decl.id)] ?? true,
+        display: toggles[seriesDisplayKey(owner, sState.decl.id)] ?? true,
         data: toLineData(sState.points),
         values: seriesValues,
         segments: pointSegments(sState.points),
@@ -352,7 +353,7 @@ export function buildChartStudiesView(
       const bVals = valuesBySeries.get(fill.b) ?? new Map<number, number>();
       const bars = new Map<number, { a: number; b: number }>();
       const segments = new Map<number, string>();
-      if ((toggles[fillDisplayKey(inst.instanceId, fillId)] ?? true) === true) {
+      if ((toggles[fillDisplayKey(owner, fillId)] ?? true) === true) {
         runs.forEach((run, runIndex) => {
           const runKey = `r${runIndex}`;
           for (const t of run.times) {
@@ -370,19 +371,14 @@ export function buildChartStudiesView(
         fillId,
         color: fill.style?.color ?? '#7a6ff0',
         opacity: fill.style?.opacity ?? 0.1,
-        display: toggles[fillDisplayKey(inst.instanceId, fillId)] ?? true,
+        display: toggles[fillDisplayKey(owner, fillId)] ?? true,
         bars,
         segments,
       });
     }
 
-    const groupToggles: ChartMarkerToggleOptions = {
-      showReversal: toggles[eventsDisplayKey(inst.instanceId, 'reversal')] ?? true,
-      showEntry: toggles[eventsDisplayKey(inst.instanceId, 'entry')] ?? true,
-      showExit: toggles[eventsDisplayKey(inst.instanceId, 'exit')] ?? true,
-    };
     const instEvents = Object.values(inst.events);
-    markerLists.push(toMarkers(instEvents, groupToggles).map((m) => ({
+    markerLists.push(toMarkers(instEvents, toggles, owner).map((m) => ({
       ...m,
       id: `${inst.instanceId}:${m.id}`,
     })));
@@ -400,7 +396,7 @@ export function buildChartStudiesView(
 
     for (const obj of Object.values(inst.objects ?? {})) {
       if (obj.status === 'deleted' || !obj.price) continue;
-      const view = toObjectView(inst.instanceId, obj, toggles);
+      const view = toObjectView(inst.instanceId, obj, toggles, owner);
       // 价格几何不合法（缺省/非有限/top<bottom）→ 丢弃该对象，不让坏数据打断整层绘制
       if (view) objects.push(view);
     }
@@ -412,7 +408,7 @@ export function buildChartStudiesView(
   // band 先画（大面积底色），level 后画（细线压在底色上）；同类按锚点时间升序
   const bandRank = (o: ChartStudyObjectView) => ('top' in o.price ? 0 : 1);
   objects.sort((a, b) => bandRank(a) - bandRank(b) || (a.anchorSec ?? 0) - (b.anchorSec ?? 0));
-  const previewLayer = preview ? buildPreviewLayer(preview, toggles, series) : null;
+  const previewLayer = preview ? buildPreviewLayer(preview, toggles, series, ownerKeys) : null;
   if (previewLayer) {
     // 预览层与已收盘数据走同一条绘制路径（颜色更淡、带 preview 标记），
     // 撤回时整个对象被丢弃，下一次渲染就回到收盘数据。
@@ -426,16 +422,20 @@ export function buildChartStudiesView(
 /**
  * 预览层构建（AC-10）：把未收盘 bar 的点/事件/对象映射成与已收盘数据同形的视图，
  * 颜色更淡、标题带「（预览）」，并带 `preview: true`。
+ * `ownerKeys`（instanceId → 开关键前缀）由 buildChartStudiesView 传入，保证预览层
+ * 与已收盘数据查同一套显隐开关；单独调用时回退 instanceId。
  */
 export function buildPreviewLayer(
   preview: ChartPreviewResponse,
   toggles: ChartStudiesDisplayToggles,
   baseSeries: ChartStudySeriesView[],
+  ownerKeys?: Record<string, string>,
 ): ChartPreviewLayer {
   const series: ChartStudySeriesView[] = [];
   const markers: ChartRenderMarker[] = [];
   const objects: ChartStudyObjectView[] = [];
   for (const study of preview.studies ?? []) {
+    const owner = ownerKeys?.[study.instanceId] ?? study.instanceId;
     for (const s of study.series ?? []) {
       const base = baseSeries.find((b) => b.instanceId === study.instanceId && b.seriesId === s.id);
       const points = (s.points ?? []).map((p) => ({
@@ -464,11 +464,11 @@ export function buildPreviewLayer(
         ? { ...(e.marker as Record<string, unknown>), color: PREVIEW_COLOR }
         : { position: 'aboveBar', shape: 'circle', color: PREVIEW_COLOR },
     })) as unknown as ChartStudyEvent[];
-    for (const marker of toMarkers(studyEvents, { showReversal: true, showEntry: true, showExit: true })) {
+    for (const marker of toMarkers(studyEvents, toggles, owner)) {
       markers.push({ ...marker, color: PREVIEW_COLOR, textColor: PREVIEW_COLOR, preview: true });
     }
     for (const raw of study.objects ?? []) {
-      const view = toObjectView(study.instanceId, raw as unknown as ChartStudyObjectState, toggles);
+      const view = toObjectView(study.instanceId, raw as unknown as ChartStudyObjectState, toggles, owner);
       if (!view) continue;
       objects.push({
         ...view,
@@ -489,6 +489,8 @@ function toObjectView(
   instanceId: string,
   obj: ChartStudyObjectState,
   toggles: ChartStudiesDisplayToggles,
+  /** 开关键前缀（studySourceKey），与序列/填充/事件组共用一套存储键。 */
+  owner: string,
 ): ChartStudyObjectView | null {
   const price = obj.price;
   let geometry: { top: number; bottom: number } | { value: number } | null = null;
@@ -501,7 +503,7 @@ function toObjectView(
     if (Number.isFinite(value)) geometry = { value };
   }
   if (geometry == null) return null;
-  const display = toggles[objectsDisplayKey(instanceId, obj.type)] ?? true;
+  const display = toggles[objectsDisplayKey(owner, obj.type)] ?? true;
   return {
     instanceId,
     id: obj.id,

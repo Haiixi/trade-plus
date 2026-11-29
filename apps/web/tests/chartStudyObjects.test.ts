@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyPatch, applySnapshot, mergeHistoryPage } from '../src/features/markets/chartStudyState.ts';
+import {
+  applyPatch,
+  applySnapshot,
+  mergeHistoryPage,
+  studySourceKey,
+} from '../src/features/markets/chartStudyState.ts';
 import {
   buildChartStudiesView,
   objectsDisplayKey,
@@ -116,13 +121,39 @@ test('已删除对象不进视图；非法价格几何被丢弃', () => {
   );
 });
 
-test('对象图层显隐按类型分组切换', () => {
+test('对象图层显隐按类型分组切换（键基于稳定来源标识）', () => {
   const state = applySnapshot(null, snapshot([block(), block({ id: 'bos:1', type: 'bos', price: { value: 101 } })]));
-  const view = buildChartStudiesView(state, { [objectsDisplayKey('s0', 'orderBlock')]: false });
+  const owner = studySourceKey(state.studies.s0);
+  assert.equal(owner, 'a:a1');
+  const view = buildChartStudiesView(state, { [objectsDisplayKey(owner, 'orderBlock')]: false });
   assert.ok(view);
   const byId = new Map(view.objects.map((o) => [o.id, o]));
   assert.equal(byId.get('ob:1')?.display, false);
   assert.equal(byId.get('bos:1')?.display, true);
+});
+
+test('对象类别开关：关闭 zone 类别后三个 type 的对象都不可见', () => {
+  const state = applySnapshot(
+    null,
+    snapshot([
+      block({ id: 'zone:p', type: 'premiumZone', price: { value: 103 } }),
+      block({ id: 'zone:d', type: 'discountZone', price: { value: 97 } }),
+      block({ id: 'zone:e', type: 'equilibrium', price: { value: 100 } }),
+    ]),
+  );
+  const owner = studySourceKey(state.studies.s0);
+  // 默认全部可见
+  const on = buildChartStudiesView(state, {});
+  assert.ok(on);
+  assert.deepEqual(on.objects.map((o) => o.display), [true, true, true]);
+  // 一个类别开关写该类别全部 type 的键：三个 type 一起隐藏
+  const off = buildChartStudiesView(state, {
+    [objectsDisplayKey(owner, 'premiumZone')]: false,
+    [objectsDisplayKey(owner, 'discountZone')]: false,
+    [objectsDisplayKey(owner, 'equilibrium')]: false,
+  });
+  assert.ok(off);
+  assert.deepEqual(off.objects.map((o) => o.display), [false, false, false]);
 });
 
 test('band 先画、level 后画，同类按锚点升序', () => {
@@ -166,7 +197,7 @@ test('对象签名对状态、几何、颜色、显隐敏感，对顺序不敏�
   assert.ok(viewMoved);
   assert.notEqual(objectContentSig(viewMoved.objects), sigBase);
 
-  const hidden = buildChartStudiesView(base, { [objectsDisplayKey('s0', 'orderBlock')]: false });
+  const hidden = buildChartStudiesView(base, { [objectsDisplayKey(studySourceKey(base.studies.s0), 'orderBlock')]: false });
   assert.ok(hidden);
   assert.notEqual(objectContentSig(hidden.objects), sigBase);
 
