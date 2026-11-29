@@ -2,6 +2,7 @@ import {
   CandlestickSeries,
   ColorType,
   createChart,
+  CrosshairMode,
   createSeriesMarkers,
   HistogramSeries,
   LineSeries,
@@ -794,22 +795,43 @@ export function CandleChart({
         timeFormatter: formatCrosshairTime,
       },
       crosshair: {
+        mode: CrosshairMode.Normal,
         vertLine: {
           color: 'rgba(90, 75, 67, 0.7)',
           style: LineStyle.Dashed,
           width: 1,
+          labelVisible: true,
         },
-        horzLine: { visible: false },
+        // Horizontal guide + price label: hovering shows the price under the cursor.
+        horzLine: {
+          visible: true,
+          color: 'rgba(90, 75, 67, 0.7)',
+          style: LineStyle.Dashed,
+          width: 1,
+          labelVisible: true,
+        },
       },
       timeScale: {
         borderColor: '#dac8b9',
-        rightOffset: 4,
-        fixLeftEdge: true,
-        fixRightEdge: true,
-        minBarSpacing: 2,
+        rightOffset: 8,
+        // Free panning: the user may drag past the first or the last bar (blank space).
+        fixLeftEdge: false,
+        fixRightEdge: false,
+        minBarSpacing: 0.5,
         tickMarkFormatter: formatTickMark,
       },
-      handleScroll: { vertTouchDrag: false },
+      handleScroll: {
+        mouseWheel: true,
+        pressedMouseMove: true,
+        horzTouchDrag: true,
+        vertTouchDrag: false,
+      },
+      handleScale: {
+        mouseWheel: true,
+        pinch: true,
+        axisPressedMouseMove: true,
+        axisDoubleClickReset: true,
+      },
     } as const;
 
     const main = createChart(mainRef.current, {
@@ -1911,7 +1933,16 @@ export function CandleChart({
             ))}
           </div>
         ) : null}
-        <div ref={mainRef} style={{ width: '100%', height: 360 }} data-testid="chart-main" />
+        <div
+          ref={mainRef}
+          style={{ width: '100%', height: 360 }}
+          data-testid="chart-main"
+          onDoubleClick={() => {
+            // Double-click resets pan/zoom and jumps back to the latest bar.
+            mainChart.current?.timeScale().fitContent();
+            subChart.current?.timeScale().fitContent();
+          }}
+        />
       </section>
       <section
         className="chart-shell subchart"
