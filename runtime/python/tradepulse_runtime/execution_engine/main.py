@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import logging
 import os
-import select
 import time
 
 import psycopg
@@ -106,16 +105,14 @@ def main() -> None:
                     order = db.claim_one(conn, runner_id)
 
             # Wait for NOTIFY or poll timeout (fallback).
-            ready, _, _ = select.select([listen_conn], [], [], poll)
-            if ready:
-                listen_conn.poll()
-                while listen_conn.notifies:
-                    notify = listen_conn.notifies.pop(0)
-                    logger.debug(
-                        "signal_created notify channel=%s payload=%s",
-                        notify.channel,
-                        notify.payload,
-                    )
+            # psycopg 3：notifies() 是生成器，超时前持续产出通知；超时仍无通知则正常返回，
+            # 由下一轮轮询兜底。连接断开时抛出的异常由外层 except 处理（重连 + 重新 LISTEN）。
+            for notify in listen_conn.notifies(timeout=poll):
+                logger.debug(
+                    "signal_created notify channel=%s payload=%s",
+                    notify.channel,
+                    notify.payload,
+                )
         except Exception:  # noqa: BLE001
             logger.exception("worker loop error; sleeping")
             time.sleep(poll)
