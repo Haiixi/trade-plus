@@ -637,5 +637,14 @@ button:not([class]):disabled { opacity: 0.5; }
   background: var(--surface-2);
 }
 
-/* 参数面板限高：展开后不把图表挤出屏幕 */
+.layer-more { margin-left: auto; flex-shrink: 0; }
+.layer-extra {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.layer-extra[hidden] { display: none; }
+
+/* 参数面板默认收起；展开后限高可滚动，不把图表挤出屏幕 */
 .param-body { max-height: 46vh; overflow: auto; }

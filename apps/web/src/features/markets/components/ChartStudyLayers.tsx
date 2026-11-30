@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   EVENT_GROUP_LABELS,
   EVENT_GROUP_ORDER,
@@ -75,6 +76,9 @@ export function ChartStudyLayers({
   onHiddenIntervalsChange?: (next: Record<string, string[]>) => void;
   currentInterval?: string;
 }) {
+  // 「样式 / 可见范围」默认收起，只留标题行；按实例记住展开状态。
+  const [extrasOpen, setExtrasOpen] = useState<Record<string, boolean>>({});
+
   if (!state) return null;
   const counts = eventCounts(state);
   const objCounts = objectGroupCounts(state);
@@ -175,6 +179,21 @@ export function ChartStudyLayers({
                   </label>
                 );
               })}
+              {onObjectStyleChange || onHiddenIntervalsChange ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost layer-more"
+                    data-testid={`chart-layer-more-${inst.instanceId}`}
+                    aria-expanded={!!extrasOpen[inst.instanceId]}
+                    title="样式与可见范围"
+                    onClick={() =>
+                      setExtrasOpen((prev) => ({ ...prev, [inst.instanceId]: !prev[inst.instanceId] }))
+                    }
+                  >
+                    样式 / 可见范围{extrasOpen[inst.instanceId] ? ' ▴' : ' ▾'}
+                  </button>
+                  <div className="layer-extra" hidden={!extrasOpen[inst.instanceId]}>
               {onObjectStyleChange ? (
                 <span className="layer-styles" data-testid={`chart-layer-style-${inst.instanceId}`}>
                   <span className="mono small layer-block-title">样式 / Style</span>
@@ -250,6 +269,9 @@ export function ChartStudyLayers({
                     );
                   })}
                 </span>
+              ) : null}
+                  </div>
+                </>
               ) : null}
               {inst.fills.map((f) => {
                 const fillId = f.id ?? `${f.a}~${f.b}`;

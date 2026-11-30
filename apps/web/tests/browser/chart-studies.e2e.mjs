@@ -1977,6 +1977,12 @@ async function runScenario() {
   await step('S8-param-factor-4', async () => {
     const oldSession = lastSnapshot().sessionId;
     const snapshotsBefore = net.snapshots.length;
+    // 参数面板默认收起（2026-11-30 布局修复）：读输入框前先展开对应面板。
+    const panelToggle = `[data-testid="chart-study-param-${artifactId()}-panel"] .param-panel-toggle`;
+    if ((await conn.eval(`document.querySelector('${panelToggle}')?.getAttribute('aria-expanded') ?? null`)) === 'false') {
+      await clickEl(conn, `document.querySelector('${panelToggle}')`, 'expand param panel');
+    }
+    await waitFor('factor input present', () => conn.eval(`!!document.querySelector('[data-testid="chart-study-param-${artifactId()}-factor"]')`), 10000);
     const factorBefore = await conn.eval(`document.querySelector('[data-testid="chart-study-param-${artifactId()}-factor"]')?.value ?? null`);
     assertOk('factor input shows declared default 6 before change', factorBefore === '6' || factorBefore === '6.0' || Number(factorBefore) === 6, factorBefore, '6');
     await typeInto(conn, `document.querySelector('[data-testid="chart-study-param-${artifactId()}-factor"]')`, '4', 'factor input');

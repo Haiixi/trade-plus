@@ -27,7 +27,7 @@ export type ChartParamPanelProps = {
   values: Record<string, string> | undefined;
   onChange: (key: string, next: string) => void;
   testIdPrefix: string;
-  /** 默认展开；缺省时参数多于 12 个则收起。 */
+  /** 默认收起（只留标题行）；传 true 可默认展开。 */
   defaultOpen?: boolean;
   status?: string;
 };
@@ -45,7 +45,7 @@ export function ChartParamPanel({
   defaultOpen,
   status,
 }: ChartParamPanelProps) {
-  const [open, setOpen] = useState(defaultOpen ?? params.length <= 12);
+  const [open, setOpen] = useState(defaultOpen ?? false);
 
   const groups = useMemo(() => {
     const map = new Map<GroupKey, ChartParamSpec[]>();

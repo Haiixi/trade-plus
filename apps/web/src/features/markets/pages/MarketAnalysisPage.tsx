@@ -1085,7 +1085,6 @@ export function MarketAnalysisPage() {
                 onChange={(key, next) => setParamValue(item.publicId, key, next)}
                 testIdPrefix={`indicator-param-${item.publicId}`}
                 status="就绪"
-                defaultOpen
               />
             ))}
             {chartSessionActive
