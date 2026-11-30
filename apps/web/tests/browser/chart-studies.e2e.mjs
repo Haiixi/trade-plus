@@ -569,9 +569,41 @@ const INK_TARGETS = [
   { name: 'smaBlend', rgb: [215, 140, 40], tol: 28, aMin: 150, aMax: 255 },    // #f0b90b >=50% blends
   { name: 'gapProbe', rgb: [255, 0, 255], tol: 10, aMin: 200, aMax: 255 },     // #FF00FF
   { name: 'gapDots', rgb: [0, 255, 255], tol: 10, aMin: 200, aMax: 255 },      // #00FFFF
-  { name: 'fillBull', rgb: [232, 74, 84], tol: 40, aMin: 12, aMax: 56 },
-  { name: 'fillBear', rgb: [0, 184, 131], tol: 40, aMin: 12, aMax: 56 },
+  { name: 'fillBull', rgb: [232, 74, 84], tol: 40, aMin: 12, aMax: 56, fillBlend: true },
+  { name: 'fillBear', rgb: [0, 184, 131], tol: 40, aMin: 12, aMax: 56, fillBlend: true },
 ];
+// Background-adaptive fill-ink classifier, injected into every getImageData eval that
+// needs it. When the canvas has an opaque background (1129 护眼主题 #eaf2e0), a fill pixel
+// is "bg + k*(ink-bg)" with the effective ink alpha k; the accepted k band [12/255, 56/255]
+// mirrors the transparent-canvas baseline aMin/aMax exactly. Transparent canvases keep the
+// original per-target alpha-window logic untouched.
+const FILL_BLEND_HELPERS_SRC = `
+    const fillBlendHit = (r, g, b, L, bg) => {
+      const vr = r - bg[0], vg = g - bg[1], vb = b - bg[2];
+      const maxDev = Math.max(Math.abs(vr), Math.abs(vg), Math.abs(vb));
+      if (maxDev < 6) return false;
+      const wr = L[0] - bg[0], wg = L[1] - bg[1], wb = L[2] - bg[2];
+      const denom = wr * wr + wg * wg + wb * wb;
+      if (denom <= 0) return false;
+      const k = (vr * wr + vg * wg + vb * wb) / denom;
+      if (k < 12 / 255 || k > 56 / 255) return false;
+      const er = vr - k * wr, eg = vg - k * wg, eb = vb - k * wb;
+      return Math.abs(er) <= 10 && Math.abs(eg) <= 10 && Math.abs(eb) <= 10;
+    };
+    const detectBg = (d, w, h) => {
+      const picks = [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]].map(([x, y]) => {
+        const j = (y * w + x) * 4;
+        return [d[j], d[j + 1], d[j + 2], d[j + 3]];
+      });
+      let best = null, bestN = 0;
+      for (const c of picks) {
+        const n = picks.filter((o) => o[0] === c[0] && o[1] === c[1] && o[2] === c[2] && o[3] === c[3]).length;
+        if (n > bestN) { best = c; bestN = n; }
+      }
+      const mode = best[3] === 255 ? 'opaque' : (best[3] === 0 ? 'transparent' : 'unknown');
+      return { mode, rgb: [best[0], best[1], best[2]], alpha: best[3], unanimous: bestN === picks.length };
+    };
+`;
 // force the compositor to produce a frame: the frame runs pending rAF callbacks, so
 // Lightweight Charts' scheduled repaints execute before the canvas bitmap is read
 async function forceFrame(conn) {
@@ -582,10 +614,12 @@ async function countInk(conn, withDump = false) {
   await forceFrame(conn);
   return conn.eval(`(() => {
     const colors = ${jsonArg(INK_TARGETS)};
+    ${FILL_BLEND_HELPERS_SRC}
     const canvases = [...document.querySelectorAll('[data-testid="chart-main"] canvas')];
     const counts = Object.fromEntries(colors.map((c) => [c.name, 0]));
     let scanned = 0;
     const dump = [];
+    let bgReported = null;
     for (const cv of canvases) {
       const ctx = cv.getContext('2d');
       if (!ctx) continue;
@@ -593,12 +627,21 @@ async function countInk(conn, withDump = false) {
       try { img = ctx.getImageData(0, 0, cv.width, cv.height); } catch { continue; }
       scanned += cv.width * cv.height;
       const d = img.data;
+      const bg = detectBg(d, cv.width, cv.height);
+      const bgOpaque = bg.mode === 'opaque';
+      if (!bgReported) bgReported = bg;
       const buckets = new Map();
       for (let i = 0; i < d.length; i += 4) {
         const a = d[i + 3];
         if (a === 0) continue;
         const r = d[i], g = d[i + 1], b = d[i + 2];
         for (const c of colors) {
+          // 不透明画布：填充是「墨迹色以低 alpha 叠加在背景上」的混色，用背景自适应
+          // 判定（k 带与透明基线的 aMin/aMax 对应）；透明画布逻辑一字不变。
+          if (c.fillBlend && bgOpaque) {
+            if (fillBlendHit(r, g, b, c.rgb, bg.rgb)) { counts[c.name] += 1; break; }
+            continue;
+          }
           if (a >= c.aMin && a <= c.aMax
             && Math.abs(r - c.rgb[0]) <= c.tol && Math.abs(g - c.rgb[1]) <= c.tol && Math.abs(b - c.rgb[2]) <= c.tol) {
             counts[c.name] += 1;
@@ -613,11 +656,12 @@ async function countInk(conn, withDump = false) {
         }
       }
       if (${withDump ? 'true' : 'false'}) {
-        dump.push({ w: cv.width, h: cv.height, top: [...buckets.values()].sort((x, y) => y.n - x.n).slice(0, 10) });
+        dump.push({ w: cv.width, h: cv.height, bg, top: [...buckets.values()].sort((x, y) => y.n - x.n).slice(0, 10) });
       }
     }
     counts.__canvases = canvases.length;
     counts.__scannedPx = scanned;
+    counts.__bg = bgReported ? { mode: bgReported.mode, rgb: bgReported.rgb, alpha: bgReported.alpha } : null;
     if (${withDump ? 'true' : 'false'}) counts.__dump = dump;
     return counts;
   })()`);
@@ -653,6 +697,7 @@ async function candleInkExtent(conn) {
     const near = (a, b, tol) => Math.abs(a - b) <= tol;
     // 深色主题的蜡烛是 (77,143,90)/(184,76,76)，浅色主题是 (0,150,136)/(239,83,80) 一类，
     // 这里按「绿/红且饱和度够高」宽松匹配，两种主题都能认出来。
+    ${FILL_BLEND_HELPERS_SRC}
     const isCandle = (r, g, b) => {
       const greenish = g > r + 20 && g > b + 10 && g > 90;
       const reddish = r > g + 40 && r > b + 30 && r > 120;
@@ -667,13 +712,18 @@ async function candleInkExtent(conn) {
       let img;
       try { img = ctx.getImageData(0, 0, cv.width, cv.height); } catch { continue; }
       const d = img.data, w = cv.width, h = cv.height;
+      const bg = detectBg(d, w, h);
+      const bgRgb = bg.mode === 'opaque' ? bg.rgb : null;
       width = Math.max(width, w);
       for (let y = 0; y < h; y++) {
         const row = y * w * 4;
         for (let x = 0; x < w; x++) {
           const i = row + x * 4;
           if (d[i + 3] < 200) continue;
-          if (!isCandle(d[i], d[i + 1], d[i + 2])) continue;
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          if (!isCandle(r, g, b)) continue;
+          // 不透明画布上排除趋势填充混色（bg+低 alpha*线色），否则填充会冒充蜡烛列
+          if (bgRgb && (fillBlendHit(r, g, b, [232, 74, 84], bgRgb) || fillBlendHit(r, g, b, [0, 184, 131], bgRgb))) continue;
           if (x < minCol) minCol = x;
           if (x > maxCol) maxCol = x;
         }
@@ -689,7 +739,9 @@ async function estimateVisibleBars(conn) {
     const near = (a, b, tol) => Math.abs(a - b) <= tol;
     const isCandle = (r, g, b) =>
       (near(r, 77, 6) && near(g, 143, 6) && near(b, 90, 6)) ||
-      (near(r, 184, 6) && near(g, 76, 6) && near(b, 76, 6));
+      (near(r, 184, 6) && near(g, 76, 6) && near(b, 76, 6)) ||
+      (near(r, 44, 6) && near(g, 129, 6) && near(b, 80, 6)) ||
+      (near(r, 179, 6) && near(g, 76, 6) && near(b, 69, 6));
     const canvases = [...document.querySelectorAll('[data-testid="chart-main"] canvas')]
       .filter((cv) => cv.width >= 500 && cv.height >= 200);
     let best = 0, bestCoverage = 0;
@@ -784,7 +836,9 @@ async function columnInkProfile(conn, names) {
     const near = (a, b, tol) => Math.abs(a - b) <= tol;
     const isCandle = (r, g, b) =>
       (near(r, 77, 6) && near(g, 143, 6) && near(b, 90, 6)) ||
-      (near(r, 184, 6) && near(g, 76, 6) && near(b, 76, 6));
+      (near(r, 184, 6) && near(g, 76, 6) && near(b, 76, 6)) ||
+      (near(r, 44, 6) && near(g, 129, 6) && near(b, 80, 6)) ||
+      (near(r, 179, 6) && near(g, 76, 6) && near(b, 69, 6));
     const canvases = [...document.querySelectorAll('[data-testid="chart-main"] canvas')]
       .filter((cv) => cv.width >= 200 && cv.height >= 100);
     const colorCols = Object.fromEntries(names.map((n) => [n, new Map()]));
@@ -1485,6 +1539,13 @@ async function runScenario() {
       const layers = await conn.eval(DOM.layersText);
       return !!snap && snap.studies?.length === 2 && badge === '实时' && layers.includes(SMA_NAME);
     }, 60000);
+    // 「实时」只代表会话订阅成功；策略/指标的研究计算（Python 运行时）可能仍在预热。
+    // 预热未完成时画布上没有研究墨迹，像素断言会整体失真——这里等 study 就绪再量。
+    await waitFor('strategy & indicator studies status ready (warmup done)', () => {
+      const snap = lastSnapshot();
+      const statuses = (snap?.studies ?? []).map((s) => s.status);
+      return statuses.length >= 2 && statuses.every((s) => s === 'ready');
+    }, 120000);
     const snap = lastSnapshot();
     const httpSessions = net.http.filter((e) => e.path === '/api/v1/chart-studies/sessions');
     assertOk('POST /chart-studies/sessions 201 captured', httpSessions.some((e) => e.method === 'POST' && e.status === 201),
@@ -2323,7 +2384,9 @@ async function runScenario() {
         const near = (a, b, tol) => Math.abs(a - b) <= tol;
         const isCandle = (r, g, b) =>
           (near(r, 77, 6) && near(g, 143, 6) && near(b, 90, 6)) ||
-          (near(r, 184, 6) && near(g, 76, 6) && near(b, 76, 6));
+          (near(r, 184, 6) && near(g, 76, 6) && near(b, 76, 6)) ||
+          (near(r, 44, 6) && near(g, 129, 6) && near(b, 80, 6)) ||
+          (near(r, 179, 6) && near(g, 76, 6) && near(b, 69, 6));
         let lo = Infinity, hi = -1, h = 0;
         for (const cv of document.querySelectorAll('[data-testid="chart-main"] canvas')) {
           const ctx = cv.getContext('2d');
