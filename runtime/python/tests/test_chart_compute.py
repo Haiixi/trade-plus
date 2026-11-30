@@ -598,7 +598,8 @@ def test_worker_environment_real_subprocess_has_no_secrets() -> None:
     assert "PG_DSN" not in names
     assert not any(name.startswith("TRADEPULSE_") for name in names)
     assert "PATH" in names
-    assert "SYSTEMROOT" in names
+    # SYSTEMROOT 仅 Windows 有：有则必须透传，无则不应凭空出现。
+    assert ("SYSTEMROOT" in names) == ("SYSTEMROOT" in os.environ)
 
 
 # ---------------------------------------------------------------------------
