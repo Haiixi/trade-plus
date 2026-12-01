@@ -17,7 +17,9 @@ public record StrategySummaryResponse(
         String lastError,
         StrategyVersionSummaryResponse latestVersion,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        boolean isPlatform,
+        String builtinKey) {
 
     public static StrategySummaryResponse from(Strategy strategy, StrategyVersion latestVersion) {
         return new StrategySummaryResponse(
@@ -31,6 +33,8 @@ public record StrategySummaryResponse(
                 strategy.getLastError(),
                 StrategyVersionSummaryResponse.from(latestVersion),
                 strategy.getCreatedAt(),
-                strategy.getUpdatedAt());
+                strategy.getUpdatedAt(),
+                strategy.isPlatform(),
+                strategy.getBuiltinKey());
     }
 }

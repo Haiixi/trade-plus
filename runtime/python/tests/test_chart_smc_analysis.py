@@ -52,8 +52,10 @@ def test_script_passes_sandbox_and_declares_analysis_kinds() -> None:
         "pdhBreak", "pdlBreak", "pwhBreak", "pwlBreak", "pmhBreak", "pmlBreak",
     ]
     params = {p["key"]: p["default"] for p in result["meta"]["params"]}
-    assert params["maxFvgs"] == 8
+    assert params["maxFvgs"] == 12
     assert params["sessionOffsetHours"] == 0
+    # TV 对齐：非 TV 的前视层默认关闭
+    assert params["lookaheadPreview"] == 0
 
 
 def test_fvg_detects_gap_and_retracts_when_filled() -> None:
@@ -111,10 +113,23 @@ def test_premium_discount_and_equilibrium_from_swing_range() -> None:
     for zone in premium + discount:
         assert zone["price"]["top"] > zone["price"]["bottom"]
         assert zone["meta"]["rangeHigh"] > zone["meta"]["rangeLow"]
-    eq = equilibrium[0]["price"]["value"]
-    assert eq == pytest.approx((premium[0]["meta"]["rangeHigh"] + premium[0]["meta"]["rangeLow"]) / 2)
-    assert premium[0]["price"]["bottom"] == pytest.approx(eq)
-    assert discount[0]["price"]["top"] == pytest.approx(eq)
+        assert zone["meta"]["borderless"] is True
+    top = premium[0]["meta"]["rangeHigh"]
+    bottom = premium[0]["meta"]["rangeLow"]
+    # TV 5% 窄带几何（SMC.txt drawPremiumDiscountZones / L755-761）：
+    # 溢价 = 顶部 5%，折价 = 底部 5%，均衡 = 中位 5% 矩形
+    assert premium[0]["price"]["top"] == pytest.approx(top)
+    assert premium[0]["price"]["bottom"] == pytest.approx(0.95 * top + 0.05 * bottom)
+    assert premium[0]["meta"]["labelPos"] == "topCenter"
+    assert discount[0]["price"]["top"] == pytest.approx(0.95 * bottom + 0.05 * top)
+    assert discount[0]["price"]["bottom"] == pytest.approx(bottom)
+    assert discount[0]["meta"]["labelPos"] == "bottomCenter"
+    eq = equilibrium[0]
+    assert eq["price"]["top"] == pytest.approx(0.525 * top + 0.475 * bottom)
+    assert eq["price"]["bottom"] == pytest.approx(0.525 * bottom + 0.475 * top)
+    assert eq["meta"]["labelPos"] == "rightMiddle"
+    for zone in premium + discount + equilibrium:
+        assert zone["style"]["opacity"] == 0.20
     assert premium[0]["label"] == "Premium"  # 默认 labelLang=en，与 TV 文案一致
     assert discount[0]["label"] == "Discount"
 
@@ -140,8 +155,13 @@ def test_previous_period_levels_use_only_completed_periods() -> None:
     assert by_label["PDH"]["meta"]["period"] == "day"
     # 整段会话从第一天 00:00 开始 → 完整覆盖第一天
     assert by_label["PDH"]["meta"]["coverage"] == "full"
-    # 锚点是统计周期内第一根 bar（不早于周期起点，也不晚于下一根）
-    assert by_label["PDH"]["anchorTime"] == bars[0]["openTime"]
+    # 锚点是周期内实际出现极值的 bar（day1_high 在第 100 根、day1_low 在第 140 根）
+    assert by_label["PDH"]["anchorTime"] == bars[100]["openTime"]
+    assert by_label["PDL"]["anchorTime"] == bars[140]["openTime"]
+    # TV 对齐：向右延伸、标签靠右
+    assert by_label["PDH"]["meta"]["extendRight"] is True
+    assert by_label["PDH"]["meta"]["labelAlign"] == "right"
+    assert by_label["PDH"]["style"]["opacity"] == 0.85
     # 3/1 是周日、3/2 是周一：周一之后「上一周」只剩 3/1 一天被看到 → 覆盖不完整
     assert "PWH" in by_label
     assert by_label["PWH"]["meta"]["coverage"] == "partial"

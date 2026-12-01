@@ -32,8 +32,10 @@ public class ChartStrategySourceAdapter implements ChartStrategySourcePort {
 
     @Override
     public StrategySource readSource(Long userId, UUID strategyPublicId, int versionNo) {
+        // 用户自己的策略优先；查不到再回退平台内置策略（只读模板同样可挂行情图）
         Strategy strategy = strategyRepository
                 .findByPublicIdAndUserId(strategyPublicId, userId)
+                .or(() -> strategyRepository.findByPublicIdAndPlatformTrue(strategyPublicId))
                 .orElseThrow(() -> new ChartApiException(
                         "NOT_FOUND", HttpStatus.NOT_FOUND, "Strategy not found"));
         StrategyVersion version = strategyVersionRepository

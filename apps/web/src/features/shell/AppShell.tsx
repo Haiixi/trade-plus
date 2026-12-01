@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Link, NavLink, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { useI18n, type Bilingual } from '../../shared/i18n';
 import { lastMarket, rememberMarket } from '../markets/recentInstruments';
 import { RecentInstrumentsBar } from '../markets/components/RecentInstrumentsBar';
 
@@ -25,13 +26,14 @@ type AppShellProps = {
 type NavItem = {
   key: NavKey;
   to: string;
-  label: string;
+  label: Bilingual;
   icon: string;
   section?: 'research' | 'run';
 };
 
 export function AppShell({ children, activeNav, marketId }: AppShellProps) {
   const { user } = useAuth();
+  const { lang, toggleLang, t } = useI18n();
   const location = useLocation();
   const params = useParams();
   const routeMarket = params.marketId;
@@ -50,15 +52,15 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
       : `/markets/${target}`;
 
   const navItems: NavItem[] = [
-    { key: 'market', to: `/markets/${effectiveMarket}`, label: '行情', icon: '⌁', section: 'research' },
-    { key: 'watchlists', to: '/watchlists', label: '自选', icon: '☆', section: 'research' },
-    { key: 'indicator', to: '/indicators', label: '指标', icon: '∿', section: 'research' },
-    { key: 'strategy', to: '/strategies', label: '策略', icon: 'ƒ', section: 'research' },
-    { key: 'books', to: '/books', label: '策略组合', icon: '∑', section: 'research' },
-    { key: 'paper', to: `/paper?ac=${paperAc}`, label: '模拟盘', icon: '◈', section: 'run' },
-    { key: 'position', to: '/position', label: '仓位风控', icon: '▤', section: 'run' },
-    { key: 'alerts', to: '/alerts', label: '提醒', icon: '✉', section: 'run' },
-    { key: 'account', to: '/account', label: '账户', icon: '◎', section: 'run' },
+    { key: 'market', to: `/markets/${effectiveMarket}`, label: { zh: '行情', en: 'Markets' }, icon: '⌁', section: 'research' },
+    { key: 'watchlists', to: '/watchlists', label: { zh: '自选', en: 'Watchlists' }, icon: '☆', section: 'research' },
+    { key: 'indicator', to: '/indicators', label: { zh: '指标', en: 'Indicators' }, icon: '∿', section: 'research' },
+    { key: 'strategy', to: '/strategies', label: { zh: '策略', en: 'Strategies' }, icon: 'ƒ', section: 'research' },
+    { key: 'books', to: '/books', label: { zh: '策略组合', en: 'Portfolios' }, icon: '∑', section: 'research' },
+    { key: 'paper', to: `/paper?ac=${paperAc}`, label: { zh: '模拟盘', en: 'Paper' }, icon: '◈', section: 'run' },
+    { key: 'position', to: '/position', label: { zh: '仓位风控', en: 'Risk' }, icon: '▤', section: 'run' },
+    { key: 'alerts', to: '/alerts', label: { zh: '提醒', en: 'Alerts' }, icon: '✉', section: 'run' },
+    { key: 'account', to: '/account', label: { zh: '账户', en: 'Account' }, icon: '◎', section: 'run' },
   ];
 
   useEffect(() => {
@@ -91,7 +93,7 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
         onClick={onNavigate}
       >
         <span className="nav-icon">{item.icon}</span>
-        <span>{item.label}</span>
+        <span>{item.label[lang]}</span>
       </NavLink>
     ));
 
@@ -102,7 +104,7 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
           <button
             type="button"
             className="icon-btn menu-toggle"
-            aria-label={menuOpen ? '关闭菜单' : '打开菜单'}
+            aria-label={menuOpen ? t('close_menu') : t('open_menu')}
             aria-expanded={menuOpen}
             aria-controls={drawerId}
             onClick={() => setMenuOpen((v) => !v)}
@@ -120,32 +122,42 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
               to={marketLink('cn-stock')}
               className={effectiveMarket === 'cn-stock' ? 'is-active' : undefined}
             >
-              A 股
+              {t('market_cn')}
             </Link>
             <Link
               to={marketLink('crypto')}
               className={effectiveMarket === 'crypto' ? 'is-active' : undefined}
             >
-              加密货币
+              {t('market_crypto')}
             </Link>
           </div>
         </div>
         <div className="topbar-actions">
-          <Link className="avatar-btn user-chip" to="/account" aria-label="账户">
+          <button
+            type="button"
+            className="lang-switch"
+            data-testid="lang-switch"
+            aria-label={t('lang_switch_aria')}
+            title={t('lang_switch_aria')}
+            onClick={toggleLang}
+          >
+            {lang === 'zh' ? '中 / EN' : '中 / EN'}
+          </button>
+          <Link className="avatar-btn user-chip" to="/account" aria-label={t('nav_account')}>
             {avatar}
           </Link>
         </div>
       </header>
 
       <aside className="sidebar desktop-sidebar">
-        <div className="nav-label">研究</div>
+        <div className="nav-label">{t('nav_research')}</div>
         {renderNavLinks(research)}
         <div className="nav-spacer" />
-        <div className="nav-label">运行</div>
+        <div className="nav-label">{t('nav_run')}</div>
         {renderNavLinks(run)}
         <div className="sidebar-foot">
-          <strong>P1–P4 · 交易与 Agent</strong>
-          <div className="small muted">策略组合、LIVE 与 AI 助手已接入。</div>
+          <strong>{t('sidebar_foot_title')}</strong>
+          <div className="small muted">{t('sidebar_foot_note')}</div>
         </div>
       </aside>
 
@@ -159,10 +171,10 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
         className={`nav-drawer${menuOpen ? ' is-open' : ''}`}
         aria-hidden={!menuOpen}
       >
-        <div className="nav-label">研究</div>
+        <div className="nav-label">{t('nav_research')}</div>
         {renderNavLinks(research, () => setMenuOpen(false))}
         <div className="nav-spacer" />
-        <div className="nav-label">运行</div>
+        <div className="nav-label">{t('nav_run')}</div>
         {renderNavLinks(run, () => setMenuOpen(false))}
       </aside>
 
@@ -178,15 +190,15 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
         {children}
       </main>
 
-      <nav className="mobile-tabbar" aria-label="主导航">
+      <nav className="mobile-tabbar" aria-label={t('nav_research')}>
         {(
           [
-            { ...navItems.find((i) => i.key === 'market')!, short: '行情' },
-            { ...navItems.find((i) => i.key === 'watchlists')!, short: '自选' },
-            { ...navItems.find((i) => i.key === 'strategy')!, short: '策略' },
-            { ...navItems.find((i) => i.key === 'paper')!, short: '模拟' },
-            { ...navItems.find((i) => i.key === 'account')!, short: '账户' },
-          ] as (NavItem & { short: string })[]
+            { ...navItems.find((i) => i.key === 'market')!, short: { zh: '行情', en: 'Markets' } },
+            { ...navItems.find((i) => i.key === 'watchlists')!, short: { zh: '自选', en: 'Lists' } },
+            { ...navItems.find((i) => i.key === 'strategy')!, short: { zh: '策略', en: 'Strat' } },
+            { ...navItems.find((i) => i.key === 'paper')!, short: { zh: '模拟', en: 'Paper' } },
+            { ...navItems.find((i) => i.key === 'account')!, short: { zh: '账户', en: 'Account' } },
+          ] as (NavItem & { short: Bilingual })[]
         ).map((item) => (
           <NavLink
             key={item.key}
@@ -194,7 +206,7 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
             to={item.to}
           >
             <span className="mobile-tab-icon">{item.icon}</span>
-            <span>{item.short}</span>
+            <span>{item.short[lang]}</span>
           </NavLink>
         ))}
       </nav>

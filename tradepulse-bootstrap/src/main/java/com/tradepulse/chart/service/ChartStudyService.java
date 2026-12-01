@@ -292,7 +292,9 @@ public class ChartStudyService {
 
     public Map<String, Object> listArtifacts(Long userId) {
         List<Map<String, Object>> items = new ArrayList<>();
-        for (ChartArtifact artifact : artifactRepository.findByUserIdOrderByCreatedAtDesc(userId)) {
+        // 用户私有产物在前（新→旧），平台内置产物在后：items[0] 始终是用户最新编译产物
+        for (ChartArtifact artifact :
+                artifactRepository.findByUserIdOrPlatformTrueOrderByPlatformAscCreatedAtDesc(userId)) {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("artifactId", artifact.getPublicId().toString());
             item.put("studyKind", artifact.getKind().toLowerCase());
@@ -303,6 +305,8 @@ public class ChartStudyService {
             item.put("warmup", artifact.getWarmup());
             // 参数声明随列表下发，行情页据此渲染改参输入（与 compile 响应的 meta.params 同源）
             item.put("params", artifact.getMeta().path("params"));
+            item.put("isPlatform", artifact.isPlatform());
+            item.put("builtinKey", artifact.getBuiltinKey());
             item.put("createdAt", artifact.getCreatedAt());
             items.add(item);
         }
@@ -636,10 +640,9 @@ public class ChartStudyService {
                 ChartArtifact artifact = null;
                 if (rawId != null) {
                     try {
-                        artifact = artifactRepository
-                                .findByUserIdAndPublicId(userId, UUID.fromString(String.valueOf(rawId)))
-                                .orElse(null);
-                    } catch (IllegalArgumentException ignored) {
+                        artifact = findOwnedOrPlatformArtifact(
+                                userId, UUID.fromString(String.valueOf(rawId)));
+                    } catch (ChartApiException ignored) {
                         artifact = null;
                     }
                 }
@@ -704,8 +707,17 @@ public class ChartStudyService {
                     "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "artifactId is not a valid UUID");
         }
         ChartArtifact artifact = artifactRepository.findByUserIdAndPublicId(userId, publicId)
-                .orElseThrow(() -> new ChartApiException(
-                        "NOT_FOUND", HttpStatus.NOT_FOUND, "Chart artifact not found"));
+                .orElse(null);
+        if (artifact == null) {
+            // 平台内置产物只读：明确 403，引导用户走自己的编译副本
+            if (artifactRepository.findByPublicIdAndPlatformTrue(publicId).isPresent()) {
+                throw new ChartApiException(
+                        "FORBIDDEN",
+                        HttpStatus.FORBIDDEN,
+                        "Platform built-in artifact is read-only and cannot be deleted");
+            }
+            throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart artifact not found");
+        }
         List<String> revoked = new ArrayList<>();
         for (ChartSession session : registry.ownedSessions(userId)) {
             if (!session.referencesArtifact(artifactId)) {
@@ -758,15 +770,7 @@ public class ChartStudyService {
         ResolvedStudy resolved;
         if ("artifact".equals(kind)) {
             UUID artifactId = UUID.fromString(String.valueOf(echo.get("artifactId")));
-            ChartArtifact artifact =
-                    artifactRepository
-                            .findByUserIdAndPublicId(userId, artifactId)
-                            .orElseThrow(
-                                    () ->
-                                            new ChartApiException(
-                                                    "NOT_FOUND",
-                                                    HttpStatus.NOT_FOUND,
-                                                    "Chart artifact not found"));
+            ChartArtifact artifact = findOwnedOrPlatformArtifact(userId, artifactId);
             resolved = ResolvedStudy.ofArtifact(study, artifact);
         } else if ("strategy".equals(kind)) {
             UUID publicId = UUID.fromString(String.valueOf(echo.get("publicId")));
@@ -1088,6 +1092,22 @@ public class ChartStudyService {
         return null;
     }
 
+    /**
+     * 产物解析：先查用户私有产物，再回退平台内置产物（所有登录用户可挂载 SMC / 超级趋势）。
+     * 平台产物只读——不可删除、不可改写，只能作为 study 来源引用。
+     */
+    private ChartArtifact findOwnedOrPlatformArtifact(Long userId, UUID artifactId) {
+        return artifactRepository
+                .findByUserIdAndPublicId(userId, artifactId)
+                .or(() -> artifactRepository.findByPublicIdAndPlatformTrue(artifactId))
+                .orElseThrow(
+                        () ->
+                                new ChartApiException(
+                                        "NOT_FOUND",
+                                        HttpStatus.NOT_FOUND,
+                                        "Chart artifact not found"));
+    }
+
     private ResolvedStudy resolveStudy(Long userId, CreateChartSessionRequest.Study study) {
         CreateChartSessionRequest.SourceRef ref = study.sourceRef();
         if (ref == null || ref.kind() == null || ref.kind().isBlank()) {
@@ -1101,15 +1121,7 @@ public class ChartStudyService {
                     throw new ChartApiException(
                             "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "sourceRef.artifactId is required");
                 }
-                ChartArtifact artifact =
-                        artifactRepository
-                                .findByUserIdAndPublicId(userId, ref.artifactId())
-                                .orElseThrow(
-                                        () ->
-                                                new ChartApiException(
-                                                        "NOT_FOUND",
-                                                        HttpStatus.NOT_FOUND,
-                                                        "Chart artifact not found"));
+                ChartArtifact artifact = findOwnedOrPlatformArtifact(userId, ref.artifactId());
                 yield ResolvedStudy.ofArtifact(study, artifact);
             }
             case "indicator" -> {

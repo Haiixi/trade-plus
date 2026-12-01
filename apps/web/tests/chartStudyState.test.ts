@@ -345,7 +345,7 @@ test('eventGroup maps the SMC kinds to their groups and stays null for unknown k
   assert.equal(eventGroup(''), null);
 });
 
-test('EVENT_GROUP_ORDER fixes the panel order and EVENT_GROUP_DEFAULT_VISIBLE hides the two densest SMC groups', () => {
+test('EVENT_GROUP_ORDER fixes the panel order and EVENT_GROUP_DEFAULT_VISIBLE hides all 5 SMC groups while keeping SuperTrend visible', () => {
   assert.deepEqual(EVENT_GROUP_ORDER, [
     'reversal',
     'entry',
@@ -360,9 +360,9 @@ test('EVENT_GROUP_ORDER fixes the panel order and EVENT_GROUP_DEFAULT_VISIBLE hi
     reversal: true,
     entry: true,
     exit: true,
-    structure: true,
-    orderBlock: true,
-    equal: true,
+    structure: false,
+    orderBlock: false,
+    equal: false,
     levelBreak: false,
     gap: false,
   });

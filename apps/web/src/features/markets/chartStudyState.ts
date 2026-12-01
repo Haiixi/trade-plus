@@ -407,16 +407,16 @@ export const EVENT_GROUP_ORDER: ChartEventGroup[] = [
 ];
 
 /**
- * 各事件组的默认显隐：SMC 里密度最高的两组（破前高/低、缺口）默认隐藏，
- * 其余组（含超级趋势的三组）默认显示。
+ * 各事件组的默认显隐：SMC 的 5 组柱上箭头事件标记默认隐藏（与 TradingView 干净图面一致，
+ * 需要时可在图层面板勾选打开），超级趋势的 3 组（反转/开仓/平仓）保持默认显示。
  */
 export const EVENT_GROUP_DEFAULT_VISIBLE: Record<ChartEventGroup, boolean> = {
   reversal: true,
   entry: true,
   exit: true,
-  structure: true,
-  orderBlock: true,
-  equal: true,
+  structure: false,
+  orderBlock: false,
+  equal: false,
   levelBreak: false,
   gap: false,
 };

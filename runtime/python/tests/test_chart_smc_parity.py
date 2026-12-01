@@ -60,6 +60,165 @@ def test_meta_declares_tv_defaults_and_bilingual_labels() -> None:
         assert spec["labels"]["zh"] and spec["labels"]["en"], spec["key"]
 
 
+def test_meta_params_follow_the_eight_tv_groups_in_order() -> None:
+    """TV 6 张设置截图对齐：8 个分组、精确顺序与默认值；hidden 兼容参数不进 TV 表单。"""
+    meta = validate_source(SMC_SOURCE)["meta"]
+    specs = meta["params"]
+    params = {p["key"]: p for p in specs}
+
+    # 分组按 TV 出现顺序排列（8 个 TV 分组 + display + advanced 兼容组）
+    group_order = []
+    for spec in specs:
+        if not group_order or group_order[-1] != spec["group"]:
+            group_order.append(spec["group"])
+    assert group_order == [
+        "smart", "internal", "swing", "blocks", "equal", "fvg", "levels", "zones",
+        "display", "advanced",
+    ]
+
+    group_titles = {
+        "smart": {"zh": "聪明钱概念", "en": "SMART MONEY CONCEPTS"},
+        "internal": {"zh": "实时内部结构", "en": "REAL TIME INTERNAL STRUCTURE"},
+        "swing": {"zh": "实时摆动结构", "en": "REAL TIME SWING STRUCTURE"},
+        "blocks": {"zh": "订单块", "en": "ORDER BLOCKS"},
+        "equal": {"zh": "等高 / 等低", "en": "EQH/EQL"},
+        "fvg": {"zh": "公允价值缺口", "en": "FAIR VALUE GAPS"},
+        "levels": {"zh": "多周期高低点", "en": "HIGHS & LOWS MTF"},
+        "zones": {"zh": "溢价与折价区", "en": "PREMIUM & DISCOUNT ZONES"},
+        "display": {"zh": "显示", "en": "DISPLAY"},
+    }
+    tv_groups = set(group_titles) - {"display"}
+    visible = [s for s in specs if s["group"] in tv_groups]
+    # TV 表单 52 个可见参数（LuxAlgo SMC 的 52 项输入）
+    assert len(visible) == 52
+    for spec in specs:
+        assert not spec.get("hidden") or spec["group"] == "advanced", spec["key"]
+        if spec["group"] in group_titles:
+            # 全部可见参数带 group/groupLabels/labels/tooltip（截图里的信息图标）
+            assert spec["groupLabels"] == group_titles[spec["group"]], spec["key"]
+            assert spec["labels"]["zh"] and spec["labels"]["en"], spec["key"]
+            assert spec["tooltip"] and spec["tooltip"]["zh"] and spec["tooltip"]["en"], spec["key"]
+
+    # 各组内的参数与顺序（与 6 张截图一一对应）
+    def group_keys(group: str) -> list[str]:
+        return [s["key"] for s in specs if s["group"] == group and not s.get("hidden")]
+
+    assert group_keys("smart") == ["mode", "styleMode", "colorCandles"]
+    assert group_keys("internal") == [
+        "showInternal", "internalBullFilter", "internalBullColor",
+        "internalBearFilter", "internalBearColor", "confluence", "internalLabelSize",
+    ]
+    assert group_keys("swing") == [
+        "showSwing", "swingBullFilter", "swingBullColor", "swingBearFilter",
+        "swingBearColor", "swingLabelSize", "showSwingsPoints", "swingLength",
+        "showStrongWeak",
+    ]
+    assert group_keys("blocks") == [
+        "showInternalOb", "internalObCount", "showSwingOb", "swingObCount",
+        "obFilter", "obMitigation", "internalObBullColor", "internalObBearColor",
+        "swingObBullColor", "swingObBearColor",
+    ]
+    assert group_keys("equal") == [
+        "showEqualHighsLows", "equalBars", "equalThreshold", "equalLabelSize",
+    ]
+    assert group_keys("fvg") == [
+        "showFvgs", "fvgAutoThreshold", "fvgTimeframe", "fvgBullColor",
+        "fvgBearColor", "fvgExtend",
+    ]
+    assert group_keys("levels") == [
+        "showDailyLevels", "dailyLevelsStyle", "dailyLevelsColor",
+        "showWeeklyLevels", "weeklyLevelsStyle", "weeklyLevelsColor",
+        "showMonthlyLevels", "monthlyLevelsStyle", "monthlyLevelsColor",
+    ]
+    assert group_keys("zones") == ["showZones", "premiumColor", "equilibriumColor", "discountColor"]
+
+    # 截图默认值（输入 tab 从上到下）
+    expected_defaults = {
+        "mode": "Historical", "styleMode": "Colored", "colorCandles": False,
+        "showInternal": True,
+        "internalBullFilter": "All", "internalBullColor": "#089981",
+        "internalBearFilter": "All", "internalBearColor": "#F23645",
+        "confluence": False, "internalLabelSize": "tiny",
+        "showSwing": True,
+        "swingBullFilter": "All", "swingBullColor": "#089981",
+        "swingBearFilter": "All", "swingBearColor": "#F23645",
+        "swingLabelSize": "small", "showSwingsPoints": False, "swingLength": 50,
+        "showStrongWeak": True,
+        "showInternalOb": True, "internalObCount": 10,
+        "showSwingOb": False, "swingObCount": 5,
+        "obFilter": "Atr", "obMitigation": "High/Low",
+        "internalObBullColor": "#3179F5", "internalObBearColor": "#F77C80",
+        "swingObBullColor": "#1848CC", "swingObBearColor": "#B22833",
+        "showEqualHighsLows": True, "equalBars": 3, "equalThreshold": 0.1,
+        "equalLabelSize": "tiny",
+        "showFvgs": True, "fvgAutoThreshold": True, "fvgTimeframe": "",
+        "fvgBullColor": "#00FF68", "fvgBearColor": "#FF0008", "fvgExtend": 1,
+        "showDailyLevels": True, "dailyLevelsStyle": "solid", "dailyLevelsColor": "#2962FF",
+        "showWeeklyLevels": True, "weeklyLevelsStyle": "solid", "weeklyLevelsColor": "#2962FF",
+        "showMonthlyLevels": True, "monthlyLevelsStyle": "solid", "monthlyLevelsColor": "#2962FF",
+        "showZones": True, "premiumColor": "#F23645",
+        "equilibriumColor": "#878B94", "discountColor": "#089981",
+    }
+    for key, value in expected_defaults.items():
+        assert params[key]["default"] == value, key
+
+    # TV 的 inline 组合（同一行控件）
+    inlines = {
+        "internalBullFilter": "ibull", "internalBullColor": "ibull",
+        "internalBearFilter": "ibear", "internalBearColor": "ibear",
+        "swingBullFilter": "sbull", "swingBullColor": "sbull",
+        "swingBearFilter": "sbear", "swingBearColor": "sbear",
+        "showSwingsPoints": "swings", "swingLength": "swings",
+        "showInternalOb": "iob", "internalObCount": "iob",
+        "showSwingOb": "sob", "swingObCount": "sob",
+        "showDailyLevels": "daily", "dailyLevelsStyle": "daily", "dailyLevelsColor": "daily",
+        "showWeeklyLevels": "weekly", "weeklyLevelsStyle": "weekly", "weeklyLevelsColor": "weekly",
+        "showMonthlyLevels": "monthly", "monthlyLevelsStyle": "monthly", "monthlyLevelsColor": "monthly",
+    }
+    for key, inline in inlines.items():
+        assert params[key]["inline"] == inline, key
+
+    # hidden 兼容参数：后端照常接受与校验，但不在默认 TV 表单平铺
+    hidden_keys = {s["key"] for s in specs if s.get("hidden")}
+    assert hidden_keys == {
+        "internalLength", "maxOrderBlocks", "equalTolerancePct", "maxFvgs",
+        "sessionOffsetHours", "lookaheadPreview", "maxSwingPoints",
+        "maxStructureLines", "maxEqualZones", "internalStyle", "swingStyle",
+        "bullColor", "bearColor", "labelSize",
+    }
+    assert params["internalLength"]["default"] == 5
+    assert params["maxOrderBlocks"]["default"] == 20
+    assert params["maxFvgs"]["default"] == 12
+    assert params["lookaheadPreview"]["default"] == 0
+    assert params["maxStructureLines"]["default"] == 50
+    assert params["maxEqualZones"]["default"] == 20
+    # 参数总量在上限内
+    assert len(specs) <= 96
+
+
+def test_legacy_bull_bear_colors_fill_unchanged_scope_defaults() -> None:
+    """旧 bullColor/bearColor 显式传入时只回填到仍为默认值的级别配色。"""
+    bars = _zigzag(300)
+    result = run_session(
+        SMC_SOURCE, {"bullColor": "#123456", "swingLength": 2, "maxStructureLines": 50}, bars
+    )
+    bullish = [o for o in result["objects"] if o["type"] in ("bos", "choch") and o["direction"] == "bullish"]
+    assert bullish
+    assert {o["style"]["color"] for o in bullish} == {"#123456"}
+    # 显式配置的级别颜色优先于旧参数
+    overridden = run_session(
+        SMC_SOURCE,
+        {
+            "bullColor": "#123456", "swingBullColor": "#223344",
+            "swingLength": 5, "internalLength": 2, "maxStructureLines": 200,
+        },
+        _zigzag(600),
+    )
+    for o in overridden["objects"]:
+        if o["type"] in ("bos", "choch") and o["direction"] == "bullish":
+            assert o["style"]["color"] == ("#223344" if o["scope"] == "swing" else "#123456")
+
+
 def test_structure_labels_are_bos_and_choch_with_line_styles() -> None:
     result = run_session(SMC_SOURCE, None, _zigzag(600))
     structures = [o for o in _objects(result) if o["type"] in ("bos", "choch")]
@@ -70,7 +229,7 @@ def test_structure_labels_are_bos_and_choch_with_line_styles() -> None:
         style = o["style"]
         expected_line = "dashed" if o["scope"] == "internal" else "solid"
         assert style["lineStyle"] == expected_line, (o["scope"], style)
-        expected_color = "#00B883" if o["direction"] == "bullish" else "#F23645"
+        expected_color = "#089981" if o["direction"] == "bullish" else "#F23645"
         assert style["color"] == expected_color
 
 
@@ -89,13 +248,18 @@ def test_swing_points_labels_hh_hl_lh_ll_toggle() -> None:
             if o["type"].startswith("swing") and not (o.get("meta") or {}).get("trailing")
         ]
 
+    # Show Swings Points 默认关：不发枢轴对象，更不会画满横线
     off = run_session(SMC_SOURCE, None, _zigzag(600))
-    assert {o.get("label") for o in pivots(off)} == {None}, "Show Swings Points 默认关时不画摆动点标签"
+    assert pivots(off) == [], "Show Swings Points 默认关时不发摆动点对象"
 
-    on = run_session(SMC_SOURCE, {"showSwingsPoints": True}, _zigzag(600))
-    on_labels = {o.get("label") for o in pivots(on) if o.get("label")}
+    on = run_session(SMC_SOURCE, {"showSwingsPoints": True, "swingLength": 2}, _zigzag(600))
+    on_pivots = pivots(on)
+    on_labels = {o.get("label") for o in on_pivots if o.get("label")}
     assert on_labels, "打开后应出现摆动点标签"
     assert on_labels <= {"HH", "HL", "LH", "LL", "H", "L"}
+    for o in on_pivots:
+        # pointOnly：前端只画干净的枢轴文字标签，不画贯穿全图的横线
+        assert (o.get("meta") or {}).get("pointOnly") is True
 
 
 STRUCTURE_TYPES = ("bos", "choch", "swingHigh", "swingLow", "equalHighs", "equalLows")
@@ -140,7 +304,7 @@ def test_colour_candles_off_by_default_and_on_when_enabled() -> None:
     enabled = run_session(SMC_SOURCE, {"colorCandles": True, "swingLength": 2}, _zigzag(600))
     colours = enabled.get("candleColors") or {}
     assert colours, "打开 Color Candles 后应逐 bar 给出颜色"
-    assert set(colours.values()) <= {"#00B883", "#F23645"}
+    assert set(colours.values()) <= {"#089981", "#F23645"}
 
 
 def test_meta_declares_order_block_and_fvg_settings() -> None:
@@ -174,9 +338,12 @@ def test_order_blocks_record_filter_and_style() -> None:
     for ob in blocks:
         assert ob["meta"]["filter"] == "Atr"
         assert ob["meta"]["group"] == ob["scope"]
+        assert ob["meta"]["hideLabel"] is True
+        assert ob["meta"]["borderless"] is True
         assert ob["style"]["color"] == OB_COLOURS[(ob["direction"], ob["scope"])]
-        assert ob["style"]["opacity"] == 0.18
-        assert ob["label"] in {"OB", "订单块"}
+        assert ob["style"]["opacity"] == 0.20
+        # 干净的半透明矩形：不堆叠多余文字
+        assert "label" not in ob
 
     swing_only = run_session(
         SMC_SOURCE, {"swingLength": 2, "showInternalOb": False, "showSwingOb": True}, _zigzag(600)
@@ -201,3 +368,40 @@ def test_close_mitigation_keeps_order_blocks_longer_than_high_low() -> None:
     assert close_mode, "close mode should still produce order blocks"
     assert high_low <= close_mode
     assert len(high_low) <= len(close_mode)
+
+
+def test_internal_ob_count_is_not_truncated_by_the_legacy_cap() -> None:
+    """internalObCount（默认 10）与 swingObCount（默认 5）各自独立计数。
+
+    旧默认 maxOrderBlocks=6 会把内部订单块截断成 6 个；TV 对齐后默认 20 只作
+    全局兜底，显式调小仍然生效。"""
+    bars = _zigzag(600)
+    default_run = run_session(
+        SMC_SOURCE, {"swingLength": 2, "internalLength": 2, "maxStructureLines": 200}, bars
+    )
+    internal_blocks = [
+        o for o in _order_blocks(default_run) if o["meta"]["group"] == "internal"
+    ]
+    # 行情要能产出超过旧上限 6 的内部订单块，测试才有区分度
+    assert len(internal_blocks) > 6, len(internal_blocks)
+    assert len(internal_blocks) <= 10  # internalObCount 默认 10
+
+    capped = run_session(
+        SMC_SOURCE,
+        {"swingLength": 2, "internalLength": 2, "maxStructureLines": 200, "maxOrderBlocks": 6},
+        bars,
+    )
+    assert len(_order_blocks(capped)) <= 6, "显式调小 maxOrderBlocks 时仍作兜底上限"
+
+    swing_only = run_session(
+        SMC_SOURCE,
+        {
+            "swingLength": 2, "internalLength": 2, "maxStructureLines": 200,
+            "showInternalOb": False, "showSwingOb": True,
+        },
+        bars,
+    )
+    swing_blocks = [o for o in _order_blocks(swing_only) if o["meta"]["group"] == "swing"]
+    assert swing_blocks
+    assert len(swing_blocks) <= 5  # swingObCount 默认 5
+    assert all(o["meta"]["group"] == "swing" for o in _order_blocks(swing_only))

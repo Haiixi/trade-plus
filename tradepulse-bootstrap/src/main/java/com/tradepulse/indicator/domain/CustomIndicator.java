@@ -18,6 +18,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import tools.jackson.databind.JsonNode;
 
 @Entity
 @Table(name = "custom_indicators")
@@ -33,8 +34,26 @@ public class CustomIndicator {
     @Column(name = "public_id", nullable = false, unique = true)
     private UUID publicId;
 
-    @Column(name = "user_id", nullable = false)
+    /** 属主用户 id；平台内置指标为 NULL（isPlatform=TRUE）。 */
+    @Column(name = "user_id")
     private Long userId;
+
+    /** TRUE = 平台内置指标（所有用户可读可算，只读）。 */
+    @Column(name = "is_platform", nullable = false)
+    private boolean platform;
+
+    /** 平台内置指标稳定键（SMC），非平台指标为 NULL。 */
+    @Column(name = "builtin_key", length = 64)
+    private String builtinKey;
+
+    /** 指标目录 schema 版本（平台指标 = 2，旧的自定义指标 = 1）。 */
+    @Column(name = "schema_version", nullable = false)
+    private int schemaVersion;
+
+    /** 图表校验器输出的完整 META（params/series/fills/events…，与 chart_artifacts.meta 同源）。 */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "chart_meta", columnDefinition = "jsonb")
+    private JsonNode chartMeta;
 
     @Column(nullable = false, length = 128)
     private String name;
@@ -107,6 +126,43 @@ public class CustomIndicator {
         this.status = status;
         this.lastError = lastError;
         this.visibility = visibility;
+        this.createdAt = createdAt;
+        this.updatedAt = updatedAt;
+    }
+
+    /** 平台内置指标构造（user_id = NULL，isPlatform = TRUE，schemaVersion = 2）。 */
+    public CustomIndicator(
+            UUID publicId,
+            String builtinKey,
+            String name,
+            String description,
+            boolean overlay,
+            int warmup,
+            List<Map<String, Object>> paramsSchema,
+            List<Map<String, Object>> series,
+            String sourceText,
+            String status,
+            String visibility,
+            int schemaVersion,
+            JsonNode chartMeta,
+            Instant createdAt,
+            Instant updatedAt) {
+        this.publicId = publicId;
+        this.userId = null;
+        this.platform = true;
+        this.builtinKey = builtinKey;
+        this.name = name;
+        this.description = description;
+        this.overlay = overlay;
+        this.warmup = warmup;
+        this.paramsSchema = paramsSchema;
+        this.series = series;
+        this.sourceText = sourceText;
+        this.status = status;
+        this.lastError = null;
+        this.visibility = visibility;
+        this.schemaVersion = schemaVersion;
+        this.chartMeta = chartMeta;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }

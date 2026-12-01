@@ -32,8 +32,17 @@ public class Strategy {
     @Column(name = "public_id", nullable = false, unique = true)
     private UUID publicId;
 
-    @Column(name = "user_id", nullable = false)
+    /** 属主用户 id；平台内置策略为 NULL（isPlatform=TRUE）。 */
+    @Column(name = "user_id")
     private Long userId;
+
+    /** TRUE = 平台内置策略（所有用户可读，只读，不进订阅执行）。 */
+    @Column(name = "is_platform", nullable = false)
+    private boolean platform;
+
+    /** 平台内置策略稳定键（SUPERTREND_SPECIAL_PATTERNS），非平台策略为 NULL。 */
+    @Column(name = "builtin_key", length = 64)
+    private String builtinKey;
 
     @Column(nullable = false, length = 128)
     private String name;
@@ -89,6 +98,30 @@ public class Strategy {
         this.status = status;
         this.errorCount = errorCount;
         this.lastError = lastError;
+        this.createdAt = createdAt;
+        this.updatedAt = updatedAt;
+    }
+
+    /** 平台内置策略构造（user_id = NULL，isPlatform = TRUE）。 */
+    public Strategy(
+            UUID publicId,
+            String builtinKey,
+            String name,
+            String assetClass,
+            String status,
+            Instant createdAt,
+            Instant updatedAt) {
+        this.publicId = publicId;
+        this.userId = null;
+        this.platform = true;
+        this.builtinKey = builtinKey;
+        this.name = name;
+        this.assetClass = assetClass;
+        this.instrumentId = null;
+        this.barInterval = null;
+        this.status = status;
+        this.errorCount = 0;
+        this.lastError = null;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }

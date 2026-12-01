@@ -66,10 +66,10 @@ test('invalid override values are dropped when loading', () => {
 
 test('visibility hidden intervals round-trip and are filtered by known intervals', () => {
   withStorage(() => {
-    saveHiddenIntervals({ 'a:x': ['1m', 'bogus', '1d'] });
+    saveHiddenIntervals({ 'a:x': ['5m', 'bogus', '1d'] });
     const loaded = loadHiddenIntervals();
-    assert.deepEqual(loaded, { 'a:x': ['1m', '1d'] });
-    assert.equal(isLayerHiddenOn('a:x', '1m', loaded), true);
-    assert.equal(isLayerHiddenOn('a:x', '5m', loaded), false);
+    assert.deepEqual(loaded, { 'a:x': ['5m', '1d'] });
+    assert.equal(isLayerHiddenOn('a:x', '5m', loaded), true);
+    assert.equal(isLayerHiddenOn('a:x', '15m', loaded), false);
   });
 });

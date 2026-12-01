@@ -253,3 +253,113 @@ def test_timeframe_param_type_validates_and_passes_through() -> None:
         "    return {\"state\": state, \"ops\": [{\"op\": \"point\", \"layer\": \"v\", \"value\": 1.0, \"segment\": None}]}\n"
     )
     assert validate_source(bad_source)["status"] != "OK"
+
+
+# ---------------------------------------------------------------------------
+# TV 风格表单元数据：group / groupLabels / inline / tooltip / hidden
+
+
+def _probe_source(params: list[dict]) -> str:
+    meta = {
+        "schemaVersion": 2,
+        "kind": "indicator",
+        "name": "form probe",
+        "overlay": False,
+        "warmup": 1,
+        "params": params,
+        "series": [{"id": "v", "kind": "line", "visible": True, "color": "#FF0000", "width": 1}],
+        "fills": [],
+        "events": [],
+        "capabilities": ["line"],
+    }
+    return (
+        "META = " + repr(meta) + "\n\n"
+        "def init(params):\n    return {}\n\n"
+        "def step(ctx, state):\n"
+        "    return {\"state\": state, \"ops\": [{\"op\": \"point\", \"layer\": \"v\", \"value\": 1.0, \"segment\": None}]}\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "param_spec",
+    [
+        {"key": "b", "type": "bool", "default": True},
+        {"key": "e", "type": "enum", "options": ["A", "B"], "default": "A"},
+        {"key": "c", "type": "color", "default": "#112233"},
+        {"key": "t", "type": "timeframe", "default": ""},
+        {"key": "i", "type": "int", "default": 3, "min": 0, "max": 10},
+        {"key": "f", "type": "float", "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.1},
+    ],
+)
+def test_form_metadata_validated_and_passed_through_for_every_type(param_spec: dict) -> None:
+    """group/groupLabels/inline/tooltip/hidden 对全部参数类型校验并透传。"""
+    spec = dict(
+        param_spec,
+        group="smart",
+        groupLabels={"zh": "聪明钱", "en": "SMART MONEY CONCEPTS"},
+        inline="ibull",
+        tooltip={"zh": "提示文案", "en": "Tooltip text"},
+        hidden=True,
+    )
+    result = validate_source(_probe_source([spec]))
+    assert result["status"] == "OK", result
+    out = result["meta"]["params"][0]
+    assert out["group"] == "smart"
+    assert out["groupLabels"] == {"zh": "聪明钱", "en": "SMART MONEY CONCEPTS"}
+    assert out["inline"] == "ibull"
+    assert out["tooltip"] == {"zh": "提示文案", "en": "Tooltip text"}
+    assert out["hidden"] is True
+
+
+def test_form_metadata_is_optional_and_back_compatible() -> None:
+    """缺省这些字段的既有脚本完全不受影响，输出里也不出现这些键。"""
+    result = validate_source(_probe_source([{"key": "n", "type": "int", "default": 1}]))
+    assert result["status"] == "OK", result
+    out = result["meta"]["params"][0]
+    for field in ("group", "groupLabels", "inline", "tooltip", "hidden"):
+        assert field not in out
+
+
+def test_group_labels_and_tooltip_fall_back_per_language() -> None:
+    """groupLabels/tooltip 缺省的语言回退：groupLabels 回退到 group id，tooltip 回退到另一语言。"""
+    result = validate_source(
+        _probe_source(
+            [
+                {
+                    "key": "n",
+                    "type": "int",
+                    "default": 1,
+                    "group": "smart",
+                    "groupLabels": {"zh": "聪明钱"},
+                    "tooltip": {"en": "Only English"},
+                }
+            ]
+        )
+    )
+    assert result["status"] == "OK", result
+    out = result["meta"]["params"][0]
+    assert out["groupLabels"] == {"zh": "聪明钱", "en": "smart"}
+    assert out["tooltip"] == {"zh": "Only English", "en": "Only English"}
+
+
+@pytest.mark.parametrize(
+    "extra, needle",
+    [
+        ({"group": ""}, "group must be a non-empty short string"),
+        ({"group": 3}, "group must be a non-empty short string"),
+        ({"group": "x" * 65}, "group must be a non-empty short string"),
+        ({"groupLabels": "smart"}, "groupLabels must be an object"),
+        ({"groupLabels": {"zh": 1}}, "groupLabels.zh must be a short string"),
+        ({"groupLabels": {"en": ""}}, "groupLabels.en must be a short string"),
+        ({"inline": ""}, "inline must be a non-empty short string"),
+        ({"inline": []}, "inline must be a non-empty short string"),
+        ({"tooltip": "text"}, "tooltip must be an object"),
+        ({"tooltip": {"zh": 1}}, "tooltip.zh must be a short string"),
+        ({"hidden": 1}, "hidden must be a boolean"),
+        ({"hidden": "true"}, "hidden must be a boolean"),
+    ],
+)
+def test_form_metadata_rejects_bad_values(extra: dict, needle: str) -> None:
+    result = validate_source(_probe_source([dict({"key": "n", "type": "int", "default": 1}, **extra)]))
+    assert result["status"] != "OK", (extra, result)
+    assert needle in (result["error"] or "")

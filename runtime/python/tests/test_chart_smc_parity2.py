@@ -39,6 +39,46 @@ def _bars(count: int) -> list[dict[str, str]]:
     return bars
 
 
+def _irregular_bars() -> list[dict[str, str]]:
+    """不规则腿长的分段行情：短腿顶部只被 2 根 bar 隔离（internal 枢轴）、不被
+    5 根隔离（非 swing 枢轴），swing 与 internal 才会各自产生不同价位的结构
+    （同价位的内部突破会被 TV 的 internalHigh != swingHigh 条件跳过，不重复画线）。"""
+    segments = [
+        (110.0, 25, -0.20),
+        (104.0, 15, 0.05),
+        (103.0, 6, 0.45),
+        (105.4, 5, -0.30),
+        (103.6, 4, 0.15),
+        (104.2, 12, -0.30),
+        (100.4, 10, 0.50),
+        (105.4, 14, -0.35),
+        (100.5, 10, 0.60),
+        (111.5, 22, -0.55),
+    ]
+    rows: list[tuple[float, float, float, float]] = []
+    for start, length, drift in segments:
+        price = start
+        for _ in range(length):
+            open_price = price
+            close_price = price + drift
+            high = max(open_price, close_price) + 0.15
+            low = min(open_price, close_price) - 0.15
+            rows.append((open_price, high, low, close_price))
+            price = close_price
+    bars = []
+    for index, (open_price, high, low, close_price) in enumerate(rows):
+        hours = index // 12
+        minutes = (index % 12) * 5
+        open_time = "2026-01-01T%02d:%02d:00Z" % (hours, minutes)
+        close_minutes = minutes + 5
+        close_time = "2026-01-01T%02d:%02d:00Z" % (hours + close_minutes // 60, close_minutes % 60)
+        bars.append(
+            make_bar(open_time, round(open_price, 4), round(high, 4), round(low, 4),
+                     round(close_price, 4), 10.0, close_time=close_time)
+        )
+    return bars
+
+
 def _trailing(result: dict) -> dict[str, dict]:
     return {
         o["id"]: o
@@ -69,7 +109,40 @@ def test_strong_weak_layer_follows_the_swing_trend() -> None:
     # 强/弱由摆动趋势决定：趋势向上时低点是强、高点是弱；反之相反
     assert (high["label"] == "Strong High") != (low["label"] == "Strong Low")
     assert high["meta"]["extremes"] in {"strong", "weak"}
-    assert high["style"]["lineStyle"] == "dotted"
+    # TV 对齐：trailing 线是实线、向右延伸、标签靠右，颜色取摆动级别配色
+    assert high["style"]["lineStyle"] == "solid"
+    assert low["style"]["lineStyle"] == "solid"
+    assert high["style"]["color"] == "#F23645"
+    assert low["style"]["color"] == "#089981"
+    assert high["meta"]["extendRight"] is True
+    assert high["meta"]["labelAlign"] == "right"
+
+
+def test_trailing_resets_when_a_new_swing_pivot_confirms() -> None:
+    """新摆动枢轴确认时 trailing 重置为枢轴值，锚点时间也切换到枢轴 bar。"""
+    from datetime import datetime, timedelta, timezone
+
+    base = datetime(2026, 3, 1, tzinfo=timezone.utc)
+    rows = [(100.0, 100.3, 99.7, 100.0)] * 20
+    rows.append((100.0, 100.2, 98.5, 99.0))          # swing low 98.5（idx 20）
+    rows += [(99.0, 99.9, 98.8, 99.4)] * 8
+    rows.append((99.4, 103.0, 99.3, 102.5))          # swing high 103.0（idx 29）
+    rows += [(102.5, 102.8, 102.2, 102.4)] * 10      # 冲高后横盘，trailing.top 保持 103
+    bars = []
+    for index, (open_, high, low, close) in enumerate(rows):
+        start = base + timedelta(minutes=5 * index)
+        bars.append(make_bar(start.strftime("%Y-%m-%dT%H:%M:%SZ"), round(open_, 6),
+                             round(high, 6), round(low, 6), round(close, 6), 10.0))
+    result = run_session(SMC_SOURCE, {"swingLength": 2}, bars)
+    trailing = _trailing(result)
+    high_obj = trailing["trailing-high"]
+    low_obj = trailing["trailing-low"]
+    # 摆动高点确认后 trailing.top 被重置为枢轴值（不是历史滚动最高）
+    assert high_obj["price"]["value"] == pytest.approx(103.0)
+    # 锚点 = 枢轴 bar 的 openTime（idx 29），而不是最早那根 bar
+    assert high_obj["anchorTime"] == bars[29]["openTime"]
+    assert low_obj["price"]["value"] == pytest.approx(98.5)
+    assert low_obj["anchorTime"] == bars[20]["openTime"]
 
 
 def test_strong_weak_layer_can_be_switched_off() -> None:
@@ -104,9 +177,13 @@ def test_structure_direction_filter_keeps_only_the_requested_kind() -> None:
 
 
 def test_confluence_filter_drops_internal_breaks_against_the_swing_trend() -> None:
-    bars = _bars(600)
-    plain = run_session(SMC_SOURCE, {"swingLength": 2}, bars)
-    filtered = run_session(SMC_SOURCE, {"swingLength": 2, "confluence": True}, bars)
+    bars = _irregular_bars()
+    plain = run_session(SMC_SOURCE, {"swingLength": 5, "internalLength": 2, "maxStructureLines": 200}, bars)
+    filtered = run_session(
+        SMC_SOURCE,
+        {"swingLength": 5, "internalLength": 2, "maxStructureLines": 200, "confluence": True},
+        bars,
+    )
     plain_internal = [o for o in plain["objects"] if o["type"] in ("bos", "choch") and o.get("scope") == "internal"]
     filtered_internal = [
         o for o in filtered["objects"] if o["type"] in ("bos", "choch") and o.get("scope") == "internal"
@@ -138,7 +215,9 @@ def test_equal_threshold_is_normalised_by_atr() -> None:
     assert _eq_objects(loose), "0.1*ATR 的阈值下应识别出等高等低"
     assert _eq_objects(tight) == [], "阈值收紧到 0.005*ATR 后不应再识别等高等低"
     for obj in _eq_objects(loose):
-        assert obj["price"]["top"] >= obj["price"]["bottom"]
+        # TV 对齐：等高/等低是连接两个枢轴的点线段（price.value）
+        assert obj["price"]["value"] > 0
+        assert obj["style"]["lineStyle"] == "dotted"
         assert obj["meta"]["tolerancePct"] >= 0
 
 
@@ -196,7 +275,10 @@ def test_fvg_auto_threshold_records_meta_and_filters_weak_gaps() -> None:
         assert obj["meta"]["autoThreshold"] is True
         assert obj["meta"]["threshold"] >= 0
         assert obj["meta"]["extendBars"] == 1
-        assert obj["label"] in {"FVG", "缺口"}
+        assert obj["meta"]["hideLabel"] is True
+        assert obj["meta"]["borderless"] is True
+        assert obj["style"]["opacity"] == 0.30
+        assert "label" not in obj
 
 def test_bilingual_names_and_titles_carry_both_languages() -> None:
     """中英双语展示：指标名、序列名、事件名都同时带中文与英文。"""
@@ -222,7 +304,8 @@ def test_levels_style_and_colour_are_configurable() -> None:
         assert params[key]["default"] is True
 
     meta = validate_source(SMC_SOURCE)["meta"]
-    assert len(meta["params"]) == 65
+    # 52 个 TV 可见参数 + labelLang（display 组）+ 14 个 hidden 兼容参数
+    assert len(meta["params"]) == 67
 
 
 def test_labelswitch_and_label_size_reach_objects() -> None:
@@ -235,13 +318,14 @@ def test_labelswitch_and_label_size_reach_objects() -> None:
     result = run_session(
         SMC_SOURCE,
         {
-            "swingLength": 2,
+            "swingLength": 5,
+            "internalLength": 2,
             "labelLang": "en",
             "internalLabelSize": "normal",
             "swingLabelSize": "tiny",
             "maxStructureLines": 200,
         },
-        _bars(600),
+        _irregular_bars(),
     )
     structures = [o for o in result["objects"] if o["type"] in ("bos", "choch")]
     assert structures
@@ -285,11 +369,15 @@ def test_zone_and_fvg_switches_and_colours() -> None:
     assert [o for o in gap_result["objects"] if o["type"] in ("fvgUp", "fvgDown")] == []
 
 def test_internal_and_swing_structures_coexist_with_own_colours() -> None:
-    """swing 与 internal 用同样长度时必须各自成对象（id 带 scope），且颜色/字号按各自配置。"""
+    """swing 与 internal 各自成对象（id 带 scope），且颜色/字号按各自配置。
+
+    注意 internalLength 不能与 swingLength 相等：internal 被突破位与 swing 同价时
+    会被 TV 的 ``internalHigh != swingHigh`` 条件整段跳过（对齐后不再重复画线）。
+    """
     result = run_session(
         SMC_SOURCE,
         {
-            "swingLength": 2,
+            "swingLength": 4,
             "internalLength": 2,
             "maxStructureLines": 200,
             "internalBullColor": "#111111",
@@ -308,6 +396,24 @@ def test_internal_and_swing_structures_coexist_with_own_colours() -> None:
     assert by_scope["swing"]["style"]["labelSize"] == "tiny"
     assert ":internal:" in by_scope["internal"]["id"]
     assert ":swing:" in by_scope["swing"]["id"]
+
+
+def test_internal_break_at_the_swing_level_is_skipped() -> None:
+    """TV 对齐：internal 被突破位与 swing 同价时，该次内部突破不重复画结构线。"""
+    bars = _irregular_bars()
+    plain = run_session(
+        SMC_SOURCE,
+        {"swingLength": 5, "internalLength": 2, "maxStructureLines": 200},
+        bars,
+    )
+    swing_structures = [o for o in plain["objects"] if o["type"] in ("bos", "choch") and o.get("scope") == "swing"]
+    internal_structures = [o for o in plain["objects"] if o["type"] in ("bos", "choch") and o.get("scope") == "internal"]
+    assert swing_structures, "swing 结构必须存在"
+    assert internal_structures, "不同价位的内部突破必须照常画出内部结构"
+    swing_levels = {(o["type"], o["price"]["value"], o["invalidateTime"]) for o in swing_structures}
+    for o in internal_structures:
+        # 内部结构线不得与摆动结构线同价同突破 bar 重复
+        assert (o["type"], o["price"]["value"], o["invalidateTime"]) not in swing_levels, o["id"]
 
 def test_fvg_timeframe_aggregates_and_only_confirms_on_bucket_close() -> None:
     """FVG 周期：设为 15m 后，缺口只在 15m 桶收完时出现，且比图表周期更少。"""
@@ -350,8 +456,9 @@ def test_fvg_timeframe_aggregates_and_only_confirms_on_bucket_close() -> None:
 def test_mode_present_keeps_only_the_most_recent_structure() -> None:
     """Mode：Historical 保留全部历史，Present 只保留最近一组（结构与摆动点都被压到很小）。"""
     bars = _bars(600)
-    historical = run_session(SMC_SOURCE, {"swingLength": 2, "mode": "Historical"}, bars)
-    present = run_session(SMC_SOURCE, {"swingLength": 2, "mode": "Present"}, bars)
+    params = {"swingLength": 2, "showSwingsPoints": True}
+    historical = run_session(SMC_SOURCE, dict(params, mode="Historical"), bars)
+    present = run_session(SMC_SOURCE, dict(params, mode="Present"), bars)
     hist_structures = [o for o in historical["objects"] if o["type"] in ("bos", "choch")]
     present_structures = [o for o in present["objects"] if o["type"] in ("bos", "choch")]
     assert len(hist_structures) > 4

@@ -43,10 +43,11 @@ public class IndicatorController {
                     Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
                     Instant to,
-            @RequestParam(required = false) Integer limit) {
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false) String params) {
         Set<IndicatorType> types = IndicatorService.parseIndicators(indicators);
         return ResponseEntity.ok(
-                indicatorService.getOrCompute(instrumentId, interval, types, from, to, limit));
+                indicatorService.getOrCompute(instrumentId, interval, types, from, to, limit, params));
     }
 
     @PostMapping("/recompute")

@@ -40,6 +40,16 @@ export type ChartParamSpec = {
   labels?: ChartParamLabels;
   /** bilingual enum option names */
   optionLabels?: Record<string, ChartParamLabels>;
+  /** TV 分组键：相同 group 的参数在「输入」页签里按首次出现顺序分节。 */
+  group?: string;
+  /** 分组标题（中英）；缺省时回退 group 键大写。 */
+  groupLabels?: ChartParamLabels;
+  /** 行内组合键：相邻同名 inline 参数渲染在同一行（TV 风格 checkbox+数字/色板）。 */
+  inline?: string;
+  /** 参数说明（中英），面板/弹窗里 hover 信息图标展示。 */
+  tooltip?: ChartParamLabels;
+  /** 旧兼容参数：`true` 时不进 TV 输入页签（保持面板干净）。 */
+  hidden?: boolean;
 };
 
 /** Parameter value sent to the session (number / switch / enum / color). */
@@ -56,6 +66,10 @@ export type ChartArtifact = {
   warmup: number;
   params: ChartParamSpec[];
   createdAt: string;
+  /** 平台内置产物（如 SMC）：选择器里标「平台内置」，详情页只读。 */
+  isPlatform?: boolean;
+  /** 平台内置脚本的稳定键（如 `smc_structure`）；用户自建产物为 null/缺省。 */
+  builtinKey?: string | null;
 };
 
 export type ChartCompileDiagnostic = {

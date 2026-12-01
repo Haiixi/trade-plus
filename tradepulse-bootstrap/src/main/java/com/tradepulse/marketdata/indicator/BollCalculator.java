@@ -20,16 +20,20 @@ public final class BollCalculator {
     private BollCalculator() {}
 
     public static List<BollPoint> compute(List<IndicatorBar> barsOrdered) {
+        return compute(barsOrdered, IndicatorParams.BOLL_PERIOD, IndicatorParams.BOLL_MULT);
+    }
+
+    /** 参数化 BOLL：mid=SMA(period)，upper/lower = mid ± mult * 总体标准差。 */
+    public static List<BollPoint> compute(List<IndicatorBar> barsOrdered, int period, double mult) {
         List<BollPoint> points = new ArrayList<>();
-        int period = IndicatorParams.BOLL_PERIOD;
         if (barsOrdered == null || barsOrdered.size() < period) {
             return points;
         }
-        BigDecimal mult = BigDecimal.valueOf(IndicatorParams.BOLL_MULT);
+        BigDecimal multDecimal = BigDecimal.valueOf(mult);
         for (int i = period - 1; i < barsOrdered.size(); i++) {
             BigDecimal mid = sma(barsOrdered, i, period);
             BigDecimal std = populationStdDev(barsOrdered, i, period, mid);
-            BigDecimal band = std.multiply(mult);
+            BigDecimal band = std.multiply(multDecimal);
             Map<String, BigDecimal> values = new LinkedHashMap<>();
             values.put("mid", mid);
             values.put("upper", mid.add(band).stripTrailingZeros());

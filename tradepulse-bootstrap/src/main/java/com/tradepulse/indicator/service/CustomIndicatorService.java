@@ -82,18 +82,21 @@ public class CustomIndicatorService {
     }
 
     public List<CustomIndicatorResponse> list(AuthUserPrincipal principal) {
-        return repository.findByUserIdOrderByUpdatedAtDesc(principal.getUserId()).stream()
+        // 用户自定义指标在前（新→旧），平台内置指标在后
+        return repository
+                .findByUserIdOrPlatformTrueOrderByPlatformAscUpdatedAtDesc(principal.getUserId())
+                .stream()
                 .map(CustomIndicatorService::toResponse)
                 .toList();
     }
 
     public CustomIndicatorResponse get(AuthUserPrincipal principal, UUID publicId) {
-        return toResponse(requireOwned(principal.getUserId(), publicId));
+        return toResponse(requireReadable(principal.getUserId(), publicId));
     }
 
     public CustomIndicatorResponse update(
             AuthUserPrincipal principal, UUID publicId, UpdateCustomIndicatorRequest request) {
-        CustomIndicator entity = requireOwned(principal.getUserId(), publicId);
+        CustomIndicator entity = requireWritable(principal.getUserId(), publicId);
         if (request.name() != null) {
             entity.setName(requireName(request.name()));
         }
@@ -116,7 +119,7 @@ public class CustomIndicatorService {
     }
 
     public void delete(AuthUserPrincipal principal, UUID publicId) {
-        CustomIndicator entity = requireOwned(principal.getUserId(), publicId);
+        CustomIndicator entity = requireWritable(principal.getUserId(), publicId);
         repository.delete(entity);
     }
 
@@ -144,7 +147,7 @@ public class CustomIndicatorService {
             String interval,
             Integer limit,
             Map<String, String> paramOverrides) {
-        CustomIndicator entity = requireOwned(principal.getUserId(), publicId);
+        CustomIndicator entity = requireReadable(principal.getUserId(), publicId);
         if (!STATUS_ACTIVE.equals(entity.getStatus())) {
             throw new ApiException(
                     ErrorCode.CONFLICT,
@@ -312,14 +315,32 @@ public class CustomIndicatorService {
         return bars;
     }
 
-    private CustomIndicator requireOwned(Long userId, UUID publicId) {
+    /** 读路径（get/series）：用户自定义指标或平台内置指标都可读。 */
+    private CustomIndicator requireReadable(Long userId, UUID publicId) {
         return repository
                 .findByUserIdAndPublicId(userId, publicId)
+                .or(() -> repository.findByPublicIdAndPlatformTrue(publicId))
                 .orElseThrow(
                         () ->
                                 new ApiException(
                                         ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND,
                                         "Indicator not found"));
+    }
+
+    /** 写路径（update/delete）：平台内置指标只读，明确 403。 */
+    private CustomIndicator requireWritable(Long userId, UUID publicId) {
+        CustomIndicator owned =
+                repository.findByUserIdAndPublicId(userId, publicId).orElse(null);
+        if (owned != null) {
+            return owned;
+        }
+        if (repository.findByPublicIdAndPlatformTrue(publicId).isPresent()) {
+            throw new ApiException(
+                    ErrorCode.FORBIDDEN,
+                    HttpStatus.FORBIDDEN,
+                    "Platform built-in indicator is read-only");
+        }
+        throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Indicator not found");
     }
 
     private static String requireName(String raw) {
@@ -361,6 +382,9 @@ public class CustomIndicatorService {
                 entity.getLastError(),
                 entity.getSourceText(),
                 entity.getCreatedAt(),
-                entity.getUpdatedAt());
+                entity.getUpdatedAt(),
+                entity.isPlatform(),
+                entity.getBuiltinKey(),
+                entity.getSchemaVersion());
     }
 }

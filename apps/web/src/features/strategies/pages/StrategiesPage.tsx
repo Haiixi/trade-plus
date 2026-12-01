@@ -2,6 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
+import { useI18n } from '../../../shared/i18n';
+import { lastMarket, listRecent } from '../../markets/recentInstruments';
+import { ChartParamPanel } from '../../markets/components/ChartParamPanel';
+import { fetchChartArtifacts } from '../../markets/chartStudiesApi';
 import {
   createStrategy,
   createStrategyVersion,
@@ -25,6 +29,16 @@ import type {
   StrategyStatus,
   StrategySummary,
 } from '../types';
+
+/**
+ * 平台策略「在行情图查看」写入的自动挂载键（MarketAnalysisPage 消费；
+ * 存的是平台图表产物的 artifactId，平台产物同样走 sourceRef.kind='artifact'）。
+ */
+export const CHART_STUDY_AUTOLOAD_KEY = 'tradepulse.chartStudyAutoload';
+/** 平台超级趋势策略的稳定键（后端平台库 seed）。 */
+const SUPERTREND_BUILTIN_KEY = 'SUPERTREND_SPECIAL_PATTERNS';
+
+type PlatformTab = 'about' | 'code';
 
 type WorkspaceTab = 'about' | 'code' | 'signals' | 'backtest' | 'screening';
 type Mode = 'browse' | 'create';
@@ -52,9 +66,70 @@ function emptyCreateForm(): CreateStrategyBody {
 }
 
 export function StrategiesPage() {
+  const { t, lang } = useI18n();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const queryId = searchParams.get('id');
+
+  // ---- 平台策略（需求 #4）：来自后端平台库（GET /api/v1/strategies 过滤 isPlatform） ----
+  const [platformTab, setPlatformTab] = useState<PlatformTab>('about');
+  /** 平台策略详情（参数元数据 detail.params + 只读源码 detail.latestVersion.sourceText）。 */
+  const [platformDetail, setPlatformDetail] = useState<StrategyDetail | null>(null);
+  const [platformLoading, setPlatformLoading] = useState(false);
+  const [platformCopied, setPlatformCopied] = useState(false);
+  const [platformBusy, setPlatformBusy] = useState<'chart' | null>(null);
+  const [platformMessage, setPlatformMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  /** 平台策略预览值（概览页签；默认值来自 detail.params，演示用不落库）。 */
+  const platformValues = useMemo(() => {
+    const values: Record<string, string> = {};
+    for (const p of platformDetail?.params ?? []) {
+      values[p.key] = p.type === 'bool' ? String(p.default === true) : String(p.default);
+    }
+    return values;
+  }, [platformDetail?.params]);
+
+  useEffect(() => {
+    if (!platformMessage) return;
+    const timer = window.setTimeout(() => setPlatformMessage(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [platformMessage]);
+
+  /** 「在行情图查看」：查平台图表产物（按 builtinKey），写自动挂载键后跳行情分析页。 */
+  async function onViewPlatformOnChart() {
+    setPlatformBusy('chart');
+    setPlatformMessage(null);
+    try {
+      const artifacts = await fetchChartArtifacts();
+      const artifact =
+        artifacts.find((a) => a.isPlatform && a.builtinKey === SUPERTREND_BUILTIN_KEY) ??
+        artifacts.find((a) => a.isPlatform && a.name.includes('超级趋势')) ??
+        artifacts.find((a) => a.name.includes('超级趋势'));
+      if (!artifact) {
+        setPlatformMessage({ ok: false, text: t('platform_artifact_not_ready') });
+        return;
+      }
+      try {
+        localStorage.setItem(CHART_STUDY_AUTOLOAD_KEY, artifact.artifactId);
+      } catch {
+        /* 忽略写入失败 */
+      }
+      // 优先跳最近浏览标的的详情页（平台产物挂载后立即可见），否则退回市场列表
+      const recent = listRecent()[0];
+      if (recent) {
+        navigate(`/markets/${recent.marketId}/${encodeURIComponent(recent.instrumentId)}`);
+      } else {
+        navigate(`/markets/${lastMarket()}`);
+      }
+    } catch (err) {
+      setPlatformMessage({
+        ok: false,
+        text: err instanceof ApiError ? `${err.code}: ${err.message}` : lang === 'zh' ? '读取平台产物失败' : 'Failed to load platform artifacts',
+      });
+    } finally {
+      setPlatformBusy(null);
+    }
+  }
 
   const [items, setItems] = useState<StrategySummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -105,13 +180,42 @@ export function StrategiesPage() {
       const next =
         queryId && list.some((s) => s.publicId === queryId)
           ? queryId
-          : (list[0]?.publicId ?? null);
+          : (list.find((s) => !s.isPlatform)?.publicId ?? list[0]?.publicId ?? null);
       setSelectedId(next);
     })();
     return () => {
       cancelled = true;
     };
   }, [queryId, loadList]);
+
+  /** 平台策略（后端平台库 seed）与「我的」策略分流；平台条目在平台区只读展示。 */
+  const platformItems = items.filter((s) => s.isPlatform === true);
+  const myStrategies = items.filter((s) => s.isPlatform !== true);
+  const platformItem = platformItems[0] ?? null;
+
+  // 平台策略详情：参数元数据（detail.params）与只读源码（latestVersion.sourceText）都来自后端
+  const platformPublicId = platformItem?.publicId ?? null;
+  useEffect(() => {
+    let cancelled = false;
+    if (!platformPublicId) {
+      setPlatformDetail(null);
+      return;
+    }
+    setPlatformLoading(true);
+    fetchStrategy(platformPublicId)
+      .then((d) => {
+        if (!cancelled) setPlatformDetail(d);
+      })
+      .catch(() => {
+        if (!cancelled) setPlatformDetail(null);
+      })
+      .finally(() => {
+        if (!cancelled) setPlatformLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [platformPublicId]);
 
   useEffect(() => {
     if (mode === 'create' || !selectedId) {
@@ -322,15 +426,13 @@ export function StrategiesPage() {
       <div className="page">
         <header className="page-header">
           <div>
-            <div className="eyebrow">策略实验室</div>
-            <h1 className="page-title">策略工作区</h1>
-            <p className="page-subtitle">
-              策略是可版本化的 on_bar 基建库。挂载标的与执行配置在模拟盘的「策略订阅」。
-            </p>
+            <div className="eyebrow">{t('strategies_eyebrow')}</div>
+            <h1 className="page-title">{t('strategies_title')}</h1>
+            <p className="page-subtitle">{t('strategies_subtitle')}</p>
           </div>
           <div className="page-actions">
             <button type="button" className="btn btn-primary" onClick={() => startCreate()}>
-              新建策略
+              {t('new_strategy')}
             </button>
           </div>
         </header>
@@ -341,19 +443,149 @@ export function StrategiesPage() {
           </p>
         )}
 
+        {platformMessage ? (
+          <p className={platformMessage.ok ? 'muted' : 'field-error'} role="alert" style={{ marginBottom: 12 }}>
+            {platformMessage.text}
+          </p>
+        ) : null}
+
+        {/** 平台策略：概览（TV 风格分组参数）/ 代码（只读源码 + 快捷操作）；数据来自后端平台库。 */}
+        <section className="panel panel-flat platform-strategy" data-testid="platform-strategy-card">
+          <div className="panel-head">
+            <div className="panel-title">
+              <span className="eyebrow">{t('platform_strategies')}</span>
+              <h2 className="panel-title" style={{ margin: 0 }}>
+                {platformDetail?.name ?? platformItem?.name ?? (lang === 'zh' ? '超级趋势特殊形态策略' : 'SuperTrend Special Patterns Strategy')}
+              </h2>
+            </div>
+            <span className="badge badge-platform">{t('platform_label')}</span>
+          </div>
+          <p className="small muted" style={{ margin: '0 16px 8px' }}>
+            {t('supertrend_desc')}
+          </p>
+          {platformItems.length === 0 ? (
+            !loadingList ? (
+              <p className="muted small" style={{ margin: '0 16px 12px' }}>
+                {t('platform_strategies_not_ready')}
+              </p>
+            ) : null
+          ) : (
+            <>
+              <div className="workspace-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  className={`workspace-tab${platformTab === 'about' ? ' is-active' : ''}`}
+                  aria-selected={platformTab === 'about'}
+                  data-testid="platform-tab-about"
+                  onClick={() => setPlatformTab('about')}
+                >
+                  {t('tab_about')}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  className={`workspace-tab${platformTab === 'code' ? ' is-active' : ''}`}
+                  aria-selected={platformTab === 'code'}
+                  data-testid="platform-tab-code"
+                  onClick={() => setPlatformTab('code')}
+                >
+                  {t('tab_code')}
+                </button>
+              </div>
+              {platformTab === 'about' ? (
+                <div className="tab-panel is-active">
+                  {platformLoading && platformDetail == null ? (
+                    <p className="muted" style={{ padding: 12 }}>
+                      {t('loading_general')}
+                    </p>
+                  ) : (
+                    <ChartParamPanel
+                      name={lang === 'zh' ? '策略参数' : 'Strategy params'}
+                      params={platformDetail?.params ?? []}
+                      values={platformValues}
+                      onChange={() => {
+                        /* 平台策略只读：概览参数仅预览，不回写 */
+                      }}
+                      testIdPrefix="platform-strategy-param"
+                      defaultOpen
+                      note={t('source_readonly_hint')}
+                      headerExtra={
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          data-testid="platform-strategy-copy"
+                          disabled={!platformDetail}
+                          onClick={() => startCreate(platformDetail)}
+                        >
+                          {t('copy_as_my_strategy')}
+                        </button>
+                      }
+                    />
+                  )}
+                </div>
+              ) : (
+                <div className="tab-panel is-active">
+                  <div className="toolbar" style={{ marginBottom: 12 }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      data-testid="platform-strategy-copy-code"
+                      disabled={!platformDetail}
+                      onClick={() => startCreate(platformDetail)}
+                    >
+                      {t('copy_as_my_strategy')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      data-testid="platform-strategy-view-chart"
+                      disabled={platformBusy !== null}
+                      onClick={() => void onViewPlatformOnChart()}
+                    >
+                      {platformBusy === 'chart' ? t('loading_ellipsis') : t('view_on_chart')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      disabled={!platformDetail?.latestVersion?.sourceText}
+                      onClick={() => {
+                        const source = platformDetail?.latestVersion?.sourceText ?? '';
+                        void navigator.clipboard?.writeText(source).then(() => setPlatformCopied(true));
+                      }}
+                    >
+                      {platformCopied ? t('copied') : t('copy_to_clipboard')}
+                    </button>
+                    <span className="badge">{t('readonly')}</span>
+                  </div>
+                  {platformLoading && platformDetail == null ? (
+                    <p className="muted">{t('loading_general')}</p>
+                  ) : (
+                    <pre className="code-view" data-testid="platform-strategy-source">
+                      {platformDetail?.latestVersion?.sourceText ?? ''}
+                    </pre>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </section>
+
         <div className={`strategy-layout ${mobilePane === 'detail' ? 'mobile-detail' : 'mobile-list'}`}>
           <aside className="panel panel-flat master-pane">
             <div className="panel-head">
-              <h2 className="panel-title">策略列表</h2>
-              <span className="badge">{loadingList ? '…' : `${items.length} 个`}</span>
+              <h2 className="panel-title">{t('strategy_list')}</h2>
+              <span className="badge">{loadingList ? '…' : `${myStrategies.length} ${lang === 'zh' ? '个' : ''}`}</span>
             </div>
             <div className="strategy-list">
-              {!loadingList && items.length === 0 && (
+              {!loadingList && myStrategies.length === 0 && (
                 <p className="small muted" style={{ padding: 12 }}>
-                  暂无策略。点击「新建策略」，或检查后端与登录态。
+                  {lang === 'zh'
+                    ? '暂无策略。点击「新建策略」，或检查后端与登录态。'
+                    : 'No strategies yet. Click "New strategy", or check the backend and login state.'}
                 </p>
               )}
-              {items.map((s) => (
+              {myStrategies.map((s) => (
                 <button
                   key={s.publicId}
                   type="button"
@@ -385,20 +617,24 @@ export function StrategiesPage() {
                 setMobilePane('list');
               }}
             >
-              ← 返回列表
+              {t('back_to_list')}
             </button>
             {mode === 'create' ? (
               <>
                 <div className="panel-head">
                   <div>
-                    <h2 className="panel-title">新建策略</h2>
-                    <div className="small muted">提交后语法校验 / 方言转译；失败仍会落库为 ERROR。</div>
+                    <h2 className="panel-title">{t('new_strategy')}</h2>
+                    <div className="small muted">
+                      {lang === 'zh'
+                        ? '提交后语法校验 / 方言转译；失败仍会落库为 ERROR。'
+                        : 'Syntax check / dialect transpile on submit; failures still persist as ERROR.'}
+                    </div>
                   </div>
                 </div>
                 <form className="tab-panel is-active" onSubmit={(e) => void onCreate(e)}>
                   <div className="form-grid">
                     <div className="field">
-                      <label htmlFor="st-name">名称</label>
+                      <label htmlFor="st-name">{t('name_label')}</label>
                       <input
                         id="st-name"
                         className="input"
@@ -409,7 +645,7 @@ export function StrategiesPage() {
                       />
                     </div>
                     <div className="field">
-                      <label htmlFor="st-asset">资产类别</label>
+                      <label htmlFor="st-asset">{t('asset_class')}</label>
                       <select
                         id="st-asset"
                         className="select"
@@ -423,7 +659,7 @@ export function StrategiesPage() {
                       </select>
                     </div>
                     <div className="field">
-                      <label htmlFor="st-dialect">方言</label>
+                      <label htmlFor="st-dialect">{t('dialect')}</label>
                       <select
                         id="st-dialect"
                         className="select"
@@ -438,14 +674,14 @@ export function StrategiesPage() {
                         }}
                       >
                         <option value="PYTHON">PYTHON</option>
-                        <option value="PINE_SCRIPT">PINE_SCRIPT（子集转译）</option>
-                        <option value="PINE_LIKE">PINE_LIKE（同 Pine 子集）</option>
+                        <option value="PINE_SCRIPT">PINE_SCRIPT（{lang === 'zh' ? '子集转译' : 'subset transpile'}）</option>
+                        <option value="PINE_LIKE">PINE_LIKE（{lang === 'zh' ? '同 Pine 子集' : 'Pine subset'}）</option>
                         <option value="AISCRIPT">AISCRIPT（JSON IR）</option>
                       </select>
                     </div>
                   </div>
                   <div style={{ marginTop: 16 }}>
-                    <div className="eyebrow">源码</div>
+                    <div className="eyebrow">{t('source_code')}</div>
                     <StrategyEditor
                       value={form.sourceText}
                       onChange={(v) => setForm((f) => ({ ...f, sourceText: v }))}
@@ -458,7 +694,7 @@ export function StrategiesPage() {
                   )}
                   <div className="toolbar" style={{ marginTop: 16 }}>
                     <button type="submit" className="btn btn-primary" disabled={pending}>
-                      {pending ? '提交中…' : '创建'}
+                      {pending ? (lang === 'zh' ? '提交中…' : 'Submitting…') : t('create')}
                     </button>
                     <button
                       type="button"
@@ -479,14 +715,14 @@ export function StrategiesPage() {
                         });
                       }}
                     >
-                      取消
+                      {t('cancel')}
                     </button>
                   </div>
                 </form>
               </>
             ) : !selectedId ? (
               <div className="tab-panel is-active">
-                <p className="muted">从左侧选择策略，或新建一条 PYTHON 策略。</p>
+                <p className="muted">{t('pick_strategy_hint')}</p>
               </div>
             ) : (
               <>
@@ -497,7 +733,7 @@ export function StrategiesPage() {
                       {status && <span className={statusBadgeClass(status)}>{status}</span>}{' '}
                       {detail?.assetClass ?? selected?.assetClass}
                       {detail?.subscriptions && detail.subscriptions.length > 0
-                        ? ` · ${detail.subscriptions.length} 个订阅`
+                        ? ` · ${detail.subscriptions.length} ${t('subscriptions_count')}`
                         : ''}
                     </div>
                   </div>
@@ -508,7 +744,7 @@ export function StrategiesPage() {
                       disabled={pending || status !== 'ACTIVE'}
                       onClick={() => void onPause()}
                     >
-                      暂停
+                      {t('pause')}
                     </button>
                     <button
                       type="button"
@@ -516,7 +752,7 @@ export function StrategiesPage() {
                       disabled={pending || (status !== 'PAUSED' && status !== 'ERROR')}
                       onClick={() => void onResume()}
                     >
-                      恢复
+                      {t('resume')}
                     </button>
                   </div>
                 </div>
@@ -524,11 +760,11 @@ export function StrategiesPage() {
                 <div className="workspace-tabs" role="tablist">
                   {(
                     [
-                      ['about', '说明'],
-                      ['code', '代码'],
-                      ['signals', '信号'],
-                      ['backtest', '回测'],
-                      ['screening', '选标的'],
+                      ['about', t('tab_about')],
+                      ['code', t('tab_code')],
+                      ['signals', t('tab_signals')],
+                      ['backtest', t('tab_backtest')],
+                      ['screening', t('tab_screening')],
                     ] as const
                   ).map(([key, label]) => (
                     <button
@@ -560,7 +796,7 @@ export function StrategiesPage() {
 
                 {tab === 'about' && (
                   <div className="tab-panel is-active">
-                    {loadingDetail && <p className="muted">加载中…</p>}
+                    {loadingDetail && <p className="muted">{t('loading_general')}</p>}
                     {detail && (
                       <div className="grid-2">
                         <div>
@@ -645,7 +881,7 @@ export function StrategiesPage() {
                                 )}
                               </div>
                             ) : (
-                              <p className="muted">无版本信息</p>
+                              <p className="muted">{t('no_version_info')}</p>
                             )}
                           </div>
                         </div>
@@ -663,7 +899,7 @@ export function StrategiesPage() {
                         disabled={pending || !detail}
                         onClick={() => void onSaveSource()}
                       >
-                        {pending ? '保存中…' : '保存'}
+                        {pending ? t('saving') : t('save')}
                       </button>
                       <button
                         type="button"
@@ -671,7 +907,7 @@ export function StrategiesPage() {
                         disabled={pending || !detail}
                         onClick={() => startCreate(detail)}
                       >
-                        以此新建
+                        {t('save_as_new')}
                       </button>
                     </div>
                     {saveError && (
@@ -680,7 +916,7 @@ export function StrategiesPage() {
                       </p>
                     )}
                     {loadingDetail ? (
-                      <p className="muted">加载中…</p>
+                      <p className="muted">{t('loading_general')}</p>
                     ) : (
                       <StrategyEditor
                         value={draftSource || '# 无源码'}
@@ -692,14 +928,26 @@ export function StrategiesPage() {
 
                 {tab === 'signals' && (
                   <div className="tab-panel is-active">
-                    {loadingSignals && <p className="muted">加载信号…</p>}
+                    {loadingSignals && <p className="muted">{lang === 'zh' ? '加载信号…' : 'Loading signals…'}</p>}
                     {!loadingSignals && signals.length === 0 && (
                       <p className="muted">
-                        暂无信号。请确认策略 ACTIVE、已挂模拟盘订阅，且{' '}
-                        <code className="mono">strategy_runner</code> 在跑。{' '}
-                        <Link to="/paper">去模拟盘订阅</Link>
-                        {' · '}
-                        <Link to="/tasks">看任务中心</Link>
+                        {lang === 'zh' ? (
+                          <>
+                            暂无信号。请确认策略 ACTIVE、已挂模拟盘订阅，且{' '}
+                            <code className="mono">strategy_runner</code> 在跑。{' '}
+                            <Link to="/paper">去模拟盘订阅</Link>
+                            {' · '}
+                            <Link to="/tasks">看任务中心</Link>
+                          </>
+                        ) : (
+                          <>
+                            No signals yet. Confirm the strategy is ACTIVE with a paper subscription and{' '}
+                            <code className="mono">strategy_runner</code> running.{' '}
+                            <Link to="/paper">Go to Paper</Link>
+                            {' · '}
+                            <Link to="/tasks">Task center</Link>
+                          </>
+                        )}
                       </p>
                     )}
                     {signals.length > 0 && (
@@ -739,13 +987,13 @@ export function StrategiesPage() {
                   <>
                     {loadingDetail && (
                       <div className="tab-panel is-active">
-                        <p className="muted">加载中…</p>
+                        <p className="muted">{t('loading_general')}</p>
                       </div>
                     )}
                     {!loadingDetail && detail && <BacktestPanel strategy={detail} />}
                     {!loadingDetail && !detail && (
                       <div className="tab-panel is-active">
-                        <p className="muted">无法加载策略详情</p>
+                        <p className="muted">{lang === 'zh' ? '无法加载策略详情' : 'Failed to load strategy detail'}</p>
                       </div>
                     )}
                   </>

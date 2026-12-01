@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, LoginPage, ProtectedRoute } from '../features/auth';
 import { useAuth } from '../features/auth/AuthContext';
+import { LanguageProvider } from '../shared/i18n';
 import { AgentWidget } from '../features/agent/components/AgentWidget';
 import { AccountPage } from '../features/auth/pages/AccountPage';
 import { MarketAnalysisPage } from '../features/markets/pages/MarketAnalysisPage';
@@ -24,8 +25,9 @@ function AgentWidgetGate() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
+    <LanguageProvider>
+      <AuthProvider>
+        <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<Navigate to="/login" replace />} />
@@ -133,7 +135,8 @@ export default function App() {
           <Route path="*" element={<Navigate to={`/markets/${lastMarket()}`} replace />} />
         </Routes>
         <AgentWidgetGate />
-      </BrowserRouter>
-    </AuthProvider>
+        </BrowserRouter>
+      </AuthProvider>
+    </LanguageProvider>
   );
 }

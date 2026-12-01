@@ -15,6 +15,7 @@ import type { ChartStudiesStatus } from '../useChartStudies';
 import {
   STYLE_LABEL_SIZES,
   STYLE_LINE_STYLES,
+  STYLE_LINE_WIDTHS,
   VISIBILITY_INTERVALS,
   type LayerStyleOverrides,
   type ObjectStyleOverrides,
@@ -26,20 +27,52 @@ import {
   seriesDisplayKey,
   type ChartStudiesDisplayToggles,
 } from '../chartStudyRender';
+import { useI18n } from '../../../shared/i18n';
 
 /**
  * 图表层显隐面板：会话激活时列在工具栏下方。
  * 显隐只影响前端绘制，不影响服务端计算与会话。
  * 开关键的存储键基于稳定来源标识（studySourceKey），data-testid 仍用 instanceId。
  * onToggle 接收「键 → 新值」映射：对象类别开关一次要写该类别下全部 type 的键。
+ * 「⚙ 设置」按钮把该 study 的 TV 风格配置弹窗交给页面（onConfigure）。
  */
 
-const STATUS_LABELS: Record<ChartStudiesStatus, string> = {
-  idle: '未挂载',
-  loading: '加载中',
-  live: '实时',
-  error: '错误',
+const STATUS_KEYS = {
+  idle: 'status_idle',
+  loading: 'status_loading',
+  live: 'status_live',
+  error: 'status_error',
+} as const;
+
+/** 事件组的英文名（chartStudyState 的表是中文；这里补英文对齐）。 */
+export const EVENT_GROUP_EN: Record<string, string> = {
+  reversal: 'Pattern in/out',
+  entry: 'Entry',
+  exit: 'Exit',
+  structure: 'Structure',
+  orderBlock: 'Order blocks',
+  equal: 'Equal H/L',
+  levelBreak: 'Level break',
+  gap: 'FVG',
 };
+
+/** 对象类别的英文名（chartStudyState 的 title 是中文；这里补英文对齐）。 */
+export const OBJECT_GROUP_EN: Record<string, string> = {
+  swing: 'Swings',
+  structure: 'Structure',
+  orderBlock: 'Order blocks',
+  fvg: 'FVG',
+  equal: 'Equal H/L',
+  zone: 'Premium/Discount',
+  prevLevel: 'Prev D/W/M H/L',
+  prevLevelPreview: 'Prev D/W/M H/L (preview)',
+};
+
+/** 中英对象类别标题（未知类别回退原标题）。 */
+function groupTitleBilingual(key: string, fallback: string, lang: 'zh' | 'en'): string {
+  if (lang === 'en') return OBJECT_GROUP_EN[key] ?? fallback;
+  return fallback;
+}
 
 export function ChartStudyLayers({
   state,
@@ -56,6 +89,7 @@ export function ChartStudyLayers({
   hiddenIntervals = {},
   onHiddenIntervalsChange,
   currentInterval,
+  onConfigure,
 }: {
   state: ChartStudySessionState | null;
   status: ChartStudiesStatus;
@@ -75,7 +109,10 @@ export function ChartStudyLayers({
   hiddenIntervals?: Record<string, string[]>;
   onHiddenIntervalsChange?: (next: Record<string, string[]>) => void;
   currentInterval?: string;
+  /** 「⚙ 设置」：请求页面打开该 study 的统一 TV 风格配置弹窗。 */
+  onConfigure?: (instanceId: string) => void;
 }) {
+  const { t, lang } = useI18n();
   // 「样式 / 可见范围」默认收起，只留标题行；按实例记住展开状态。
   const [extrasOpen, setExtrasOpen] = useState<Record<string, boolean>>({});
 
@@ -86,7 +123,7 @@ export function ChartStudyLayers({
     <div className="toolbar" style={{ marginTop: 8 }} data-testid="chart-study-layers">
       <div className="toolbar-group" style={{ alignItems: 'flex-start' }}>
         <span className="badge mono" data-testid="chart-study-status">
-          {STATUS_LABELS[status]}
+          {t(STATUS_KEYS[status])}
         </span>
         {hasMoreHistory && onLoadOlder ? (
           <button
@@ -95,9 +132,13 @@ export function ChartStudyLayers({
             data-testid="chart-studies-load-older"
             disabled={loadingOlder}
             onClick={onLoadOlder}
-            title="加载更早的图层数据（点/事件/对象）"
+            title={lang === 'zh' ? '加载更早的图层数据（点/事件/对象）' : 'Load older layer data (points/events/objects)'}
           >
-            {loadingOlder ? '加载中… / Loading' : '加载更早 / Older'}
+            {loadingOlder
+              ? t('loading_ellipsis')
+              : lang === 'zh'
+                ? '加载更早 / Older'
+                : 'Older / 加载更早'}
           </button>
         ) : null}
         {error ? <span className="field-error small">{error}</span> : null}
@@ -115,8 +156,8 @@ export function ChartStudyLayers({
             if (total <= 0) continue;
             objectToggles.push({
               key: group.key,
-              title: objectGroupTitle(group.key),
-              keys: group.types.map((t) => objectsDisplayKey(owner, t)),
+              title: groupTitleBilingual(group.key, objectGroupTitle(group.key), lang),
+              keys: group.types.map((t2) => objectsDisplayKey(owner, t2)),
               total,
             });
           }
@@ -135,8 +176,19 @@ export function ChartStudyLayers({
             <div key={inst.instanceId} className="layer-card">
               <span className="small">{names[inst.instanceId] ?? inst.instanceId}</span>
               <span className={`badge ${inst.studyStatus === 'ready' ? '' : 'mono'}`}>
-                {inst.studyStatus === 'ready' ? '就绪' : '预热中'}
+                {inst.studyStatus === 'ready' ? t('ready') : t('warming_up')}
               </span>
+              {onConfigure ? (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost layer-gear"
+                  data-testid={`chart-layer-config-${inst.instanceId}`}
+                  title={t('settings')}
+                  onClick={() => onConfigure(inst.instanceId)}
+                >
+                  ⚙ {t('settings')}
+                </button>
+              ) : null}
               {Object.values(inst.series)
                 .filter((s) => s.decl.visible)
                 .map((s) => {
@@ -149,7 +201,7 @@ export function ChartStudyLayers({
                       className="legend-item"
                       style={{ cursor: 'pointer', color: on ? color : 'var(--muted)', opacity: on ? 1 : 0.55 }}
                       data-testid={`chart-layer-series-${inst.instanceId}-${s.decl.id}`}
-                      title={on ? '隐藏该图层' : '显示该图层'}
+                      title={on ? (lang === 'zh' ? '隐藏该图层' : 'Hide layer') : lang === 'zh' ? '显示该图层' : 'Show layer'}
                     >
                       <input type="checkbox" checked={on} onChange={() => onToggle({ [key]: !on })} />
                       <span className="legend-line" style={{ background: color }} />
@@ -167,7 +219,7 @@ export function ChartStudyLayers({
                     className="legend-item"
                     style={{ cursor: 'pointer', color: on ? 'var(--fg-2)' : 'var(--muted)', opacity: on ? 1 : 0.55 }}
                     data-testid={`chart-layer-object-${inst.instanceId}-${group.key}`}
-                    title={on ? '隐藏该类别对象' : '显示该类别对象'}
+                    title={on ? (lang === 'zh' ? '隐藏该类别对象' : 'Hide object group') : lang === 'zh' ? '显示该类别对象' : 'Show object group'}
                   >
                     <input
                       type="checkbox"
@@ -186,17 +238,20 @@ export function ChartStudyLayers({
                     className="btn btn-sm btn-ghost layer-more"
                     data-testid={`chart-layer-more-${inst.instanceId}`}
                     aria-expanded={!!extrasOpen[inst.instanceId]}
-                    title="样式与可见范围"
+                    title={t('style_and_visibility')}
                     onClick={() =>
                       setExtrasOpen((prev) => ({ ...prev, [inst.instanceId]: !prev[inst.instanceId] }))
                     }
                   >
-                    样式 / 可见范围{extrasOpen[inst.instanceId] ? ' ▴' : ' ▾'}
+                    {t('style_and_visibility')}
+                    {extrasOpen[inst.instanceId] ? ' ▴' : ' ▾'}
                   </button>
                   <div className="layer-extra" hidden={!extrasOpen[inst.instanceId]}>
               {onObjectStyleChange ? (
                 <span className="layer-styles" data-testid={`chart-layer-style-${inst.instanceId}`}>
-                  <span className="mono small layer-block-title">样式 / Style</span>
+                  <span className="mono small layer-block-title">
+                    {lang === 'zh' ? '样式 / Style' : 'Style / 样式'}
+                  </span>
                   {objectToggles.map((group) => {
                     const layer: LayerStyleOverrides = objectStyles[owner] ?? {};
                     const entry = layer[group.key] ?? {};
@@ -218,7 +273,23 @@ export function ChartStudyLayers({
                         >
                           {STYLE_LINE_STYLES.map((style) => (
                             <option key={style} value={style}>
-                              {style === 'solid' ? '实线' : style === 'dashed' ? '虚线' : '点线'}
+                              {style === 'solid'
+                                ? t('style_solid')
+                                : style === 'dashed'
+                                  ? t('style_dashed')
+                                  : t('style_dotted')}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          className="input small"
+                          data-testid={`chart-style-${inst.instanceId}-${group.key}-width`}
+                          value={String(entry.lineWidth ?? 1)}
+                          onChange={(e) => update({ lineWidth: Number(e.target.value) })}
+                        >
+                          {STYLE_LINE_WIDTHS.map((width) => (
+                            <option key={width} value={width}>
+                              {width}px
                             </option>
                           ))}
                         </select>
@@ -230,7 +301,7 @@ export function ChartStudyLayers({
                         >
                           {STYLE_LABEL_SIZES.map((size) => (
                             <option key={size} value={size}>
-                              {size === 'tiny' ? '极小' : size === 'small' ? '小' : '正常'}
+                              {size === 'tiny' ? t('size_tiny') : size === 'small' ? t('size_small') : t('size_normal')}
                             </option>
                           ))}
                         </select>
@@ -241,7 +312,9 @@ export function ChartStudyLayers({
               ) : null}
               {onHiddenIntervalsChange ? (
                 <span className="layer-visible" data-testid={`chart-layer-visibility-${inst.instanceId}`}>
-                  <span className="mono small layer-block-title">可见范围 / Visible</span>
+                  <span className="mono small layer-block-title">
+                    {lang === 'zh' ? '可见范围 / Visible' : 'Visibility / 可见范围'}
+                  </span>
                   {VISIBILITY_INTERVALS.map((interval) => {
                     const hidden = (hiddenIntervals[owner] ?? []).includes(interval);
                     const active = currentInterval === interval;
@@ -250,7 +323,7 @@ export function ChartStudyLayers({
                         key={interval}
                         className="legend-item"
                         style={{ opacity: active ? 1 : 0.75 }}
-                        title={hidden ? `在 ${interval} 上隐藏` : `在 ${interval} 上显示`}
+                        title={hidden ? `${lang === 'zh' ? '在' : 'Hidden on '}${interval}${lang === 'zh' ? ' 上隐藏' : ''}` : `${lang === 'zh' ? '在' : 'Shown on '}${interval}${lang === 'zh' ? ' 上显示' : ''}`}
                       >
                         <input
                           type="checkbox"
@@ -284,7 +357,7 @@ export function ChartStudyLayers({
                     className="legend-item"
                     style={{ cursor: 'pointer', color: on ? color : 'var(--muted)', opacity: on ? 1 : 0.55 }}
                     data-testid={`chart-layer-fill-${inst.instanceId}-${fillId}`}
-                    title={`填充 ${f.a} ↔ ${f.b}`}
+                    title={`${t('layer_fill')} ${f.a} ↔ ${f.b}`}
                   >
                     <input type="checkbox" checked={on} onChange={() => onToggle({ [key]: !on })} />
                     <span
@@ -293,7 +366,7 @@ export function ChartStudyLayers({
                         background: `linear-gradient(to top, ${color}, transparent)`,
                       }}
                     />
-                    填充
+                    {t('layer_fill')}
                   </label>
                 );
               })}
@@ -306,10 +379,10 @@ export function ChartStudyLayers({
                     className="legend-item"
                     style={{ cursor: 'pointer', color: on ? 'var(--fg-2)' : 'var(--muted)', opacity: on ? 1 : 0.55 }}
                     data-testid={`chart-layer-events-${inst.instanceId}-${g}`}
-                    title={on ? '隐藏该组标记' : '显示该组标记'}
+                    title={on ? (lang === 'zh' ? '隐藏该组标记' : 'Hide markers') : lang === 'zh' ? '显示该组标记' : 'Show markers'}
                   >
                     <input type="checkbox" checked={on} onChange={() => onToggle({ [key]: !on })} />
-                    {EVENT_GROUP_LABELS[g]}
+                    {lang === 'zh' ? EVENT_GROUP_LABELS[g] : EVENT_GROUP_EN[g] ?? EVENT_GROUP_LABELS[g]}
                     <span className="badge mono">{instCounts?.[g] ?? 0}</span>
                   </label>
                 );

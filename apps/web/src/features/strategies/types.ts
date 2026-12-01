@@ -1,3 +1,5 @@
+import type { ChartParamSpec } from '../markets/chartStudiesApi';
+
 export type AssetClass = 'CN_STOCK' | 'CRYPTO';
 
 export type StrategyInterval = '1d' | '1w' | '1M' | '1y' | '1h';
@@ -30,6 +32,10 @@ export type StrategySummary = {
   latestVersion: StrategyVersion | null;
   createdAt: string;
   updatedAt: string;
+  /** 平台内置策略（如超级趋势特殊形态策略）：只读，代码/参数来自平台库。 */
+  isPlatform?: boolean;
+  /** 平台内置脚本的稳定键（如 `SUPERTREND_SPECIAL_PATTERNS`）；用户自建为空。 */
+  builtinKey?: string | null;
 };
 
 export type ExecutionMode = 'OFF' | 'PAPER' | 'LIVE';
@@ -60,6 +66,8 @@ export type StrategyDetail = StrategySummary & {
   latestVersion: (StrategyVersion & { sourceText?: string }) | null;
   execution: StrategyExecution;
   subscriptions?: SubscriptionSummary[];
+  /** 平台策略的参数元数据（后端 detail 对平台内置策略返回；与 ChartParamSpec 兼容）。 */
+  params?: ChartParamSpec[];
 };
 
 export type CreateStrategyBody = {

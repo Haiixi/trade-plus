@@ -22,8 +22,12 @@ public final class RsiCalculator {
     public record RsiPoint(Instant openTime, Map<String, BigDecimal> values) {}
 
     public static List<RsiPoint> compute(List<IndicatorBar> barsOrdered) {
+        return compute(barsOrdered, IndicatorParams.RSI_PERIOD);
+    }
+
+    /** 参数化 Wilder RSI：首段 SMA 播种，其后 Wilder 平滑，输出 key {@code rsi}。 */
+    public static List<RsiPoint> compute(List<IndicatorBar> barsOrdered, int period) {
         List<RsiPoint> points = new ArrayList<>();
-        int period = IndicatorParams.RSI_PERIOD;
         if (barsOrdered == null || barsOrdered.size() <= period) {
             return points;
         }

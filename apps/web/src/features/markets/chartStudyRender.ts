@@ -1,5 +1,6 @@
 import { resolveObjectStyle, type LayerStyleOverrides, type ObjectStyleOverrides } from './chartObjectStyle.ts';
 import type { UTCTimestamp } from 'lightweight-charts';
+import type { BasicIndicatorConfig, BasicIndicatorKey } from './basicIndicatorConfig';
 import type { ChartStudyEvent, ChartStudyObject as ChartStudyObjectState, ChartStudyPoint } from './chartStudiesApi';
 import type { ChartStudySessionState } from './chartStudyState';
 import type { ChartPreviewResponse } from './chartStudiesApi';
@@ -258,6 +259,20 @@ export type ChartStudyObjectView = {
   display: boolean;
   /** 预览层对象（AC-10）。 */
   preview?: boolean;
+  /** 单点枢轴标签（如 HH/HL/LH/LL）：不画水平线，仅在锚点绘制文字。 */
+  pointOnly?: boolean;
+  /** 水平线向右延伸至右侧留白区（如 MTF 高低线、Strong/Weak High/Low）。 */
+  extendRight?: boolean;
+  /** 区间矩形在右端基础上额外向右延伸的 K 线根数（如 FVG）。 */
+  extendBars?: number;
+  /** 水平线标签水平对齐方式。 */
+  labelAlign?: 'left' | 'center' | 'right';
+  /** 区间矩形标签位置。 */
+  labelPos?: 'topCenter' | 'bottomCenter' | 'rightMiddle';
+  /** 区间矩形在填充可见时隐藏边框（贴近 TradingView 观感）。 */
+  borderless?: boolean;
+  /** 隐藏对象标签（如订单块与 FVG）。 */
+  hideLabel?: boolean;
 };
 
 export type ChartStudiesView = {
@@ -519,6 +534,25 @@ function toObjectView(
   };
   const style = resolveObjectStyle(obj.type, base, styleOverrides);
   const display = toggles[objectsDisplayKey(owner, obj.type)] ?? true;
+  const meta = obj.meta;
+  const pointOnly = meta?.pointOnly === true ? true : undefined;
+  const extendRight = meta?.extendRight === true ? true : undefined;
+  const extendBars =
+    typeof meta?.extendBars === 'number' && Number.isFinite(meta.extendBars)
+      ? meta.extendBars
+      : undefined;
+  const rawAlign = meta?.labelAlign;
+  const labelAlign =
+    rawAlign === 'left' || rawAlign === 'center' || rawAlign === 'right'
+      ? rawAlign
+      : undefined;
+  const rawPos = meta?.labelPos;
+  const labelPos =
+    rawPos === 'topCenter' || rawPos === 'bottomCenter' || rawPos === 'rightMiddle'
+      ? rawPos
+      : undefined;
+  const borderless = meta?.borderless === true ? true : undefined;
+  const hideLabel = meta?.hideLabel === true ? true : undefined;
   return {
     instanceId,
     id: obj.id,
@@ -536,6 +570,13 @@ function toObjectView(
     startSec: objectStartSec(obj),
     endSec: obj.invalidateTime ? toSec(obj.invalidateTime) : null,
     display,
+    ...(pointOnly ? { pointOnly } : {}),
+    ...(extendRight ? { extendRight } : {}),
+    ...(extendBars !== undefined ? { extendBars } : {}),
+    ...(labelAlign ? { labelAlign } : {}),
+    ...(labelPos ? { labelPos } : {}),
+    ...(borderless ? { borderless } : {}),
+    ...(hideLabel ? { hideLabel } : {}),
   };
 }
 
@@ -559,6 +600,199 @@ export function objectOutsideViewport(startX: number, endX: number | null, canva
   if (startX > canvasWidth) return true;
   if (endX != null && endX < 0) return true;
   return false;
+}
+
+/** Canvas 2D 线型虚线数组映射：solid → []，dashed → [5, 4]，dotted → [2, 2]。 */
+export function lineDashPattern(lineStyle: 'solid' | 'dashed' | 'dotted' | undefined): number[] {
+  if (lineStyle === 'solid') return [];
+  if (lineStyle === 'dotted') return [2, 2];
+  return [5, 4];
+}
+
+/** Lightweight Charts LineStyle 枚举数值映射：Solid=0, Dotted=1, Dashed=2。 */
+export function toChartLineStyleCode(lineStyle: 'solid' | 'dashed' | 'dotted' | undefined): 0 | 1 | 2 {
+  if (lineStyle === 'dotted') return 1;
+  if (lineStyle === 'dashed') return 2;
+  return 0;
+}
+
+export type ObjectHorizontalSpan = {
+  x1: number;
+  x2: number;
+  pointOnly: boolean;
+};
+
+/**
+ * 对象水平几何计算（纯函数）：
+ * - 单点对象（pointOnly）：只算 x1，不延伸；
+ * - 长跨度左侧裁剪：startTime < firstTime 且尚未在 firstTime 前失效 → x1 钳制到 0；
+ * - extendRight 水平线：右端延伸至 lastX + max(56, barSpacing * 12)；
+ * - extendBars 活跃区间（FVG）：在右端基础上再向右延伸 extendBars * barSpacing。
+ */
+export function resolveObjectHorizontalSpan(
+  obj: Pick<
+    ChartStudyObjectView,
+    'anchorSec' | 'startSec' | 'endSec' | 'pointOnly' | 'extendRight' | 'extendBars' | 'price'
+  >,
+  ctx: {
+    firstTime: number;
+    lastTime: number;
+    barSpacing: number;
+    canvasWidth: number;
+    timeToX: (sec: number) => number | null;
+  },
+): ObjectHorizontalSpan | null {
+  if (obj.anchorSec == null) return null;
+  if (obj.startSec != null && obj.endSec != null && obj.startSec > obj.endSec) return null;
+  const startTime = obj.startSec ?? obj.anchorSec;
+
+  if (obj.pointOnly) {
+    const x1 = ctx.timeToX(startTime);
+    if (x1 == null) return null;
+    if (x1 < -40 || x1 > ctx.canvasWidth + 40) return null;
+    return { x1, x2: x1, pointOnly: true };
+  }
+
+  let x1 = ctx.timeToX(startTime);
+  if (x1 == null) {
+    if (startTime < ctx.firstTime && (obj.endSec == null || obj.endSec >= ctx.firstTime)) {
+      x1 = 0;
+    } else {
+      return null;
+    }
+  }
+
+  const rightTime = obj.endSec != null ? obj.endSec : ctx.lastTime;
+  const x2raw = ctx.timeToX(rightTime);
+  if (objectOutsideViewport(x1, obj.endSec != null ? (x2raw ?? null) : null, ctx.canvasWidth)) {
+    return null;
+  }
+
+  const isBand = 'top' in obj.price;
+  const barSpacing = Number.isFinite(ctx.barSpacing) && ctx.barSpacing > 0 ? ctx.barSpacing : 6;
+  let x2: number;
+  if (!isBand && obj.extendRight && obj.endSec == null) {
+    const lastX = ctx.timeToX(ctx.lastTime);
+    const extended = lastX != null ? lastX + Math.max(56, barSpacing * 12) : null;
+    x2 = Math.max(x1 + 3, extended ?? x1 + 48);
+  } else if (isBand && obj.extendBars != null && obj.extendBars > 0 && obj.endSec == null) {
+    const baseRight = x2raw ?? x1;
+    x2 = Math.max(x1 + 3, baseRight + obj.extendBars * barSpacing);
+  } else {
+    x2 = Math.max(x1 + 3, x2raw ?? x1 + 48);
+  }
+
+  if (x2 < 0) return null;
+  return { x1, x2, pointOnly: false };
+}
+
+export type PriceRange = { from: number; to: number };
+
+/**
+ * 垂直拖拽价格区间平移（2D 自由拖动）：
+ * 鼠标向下拖（dy > 0）→ 图表内容随手下移 → 可见价格区间上移（+deltaPrice）。
+ */
+export function shiftPriceRangeByDrag(
+  startRange: PriceRange,
+  dy: number,
+  plotHeight: number,
+): PriceRange {
+  if (!Number.isFinite(dy) || !Number.isFinite(plotHeight) || plotHeight <= 0) {
+    return startRange;
+  }
+  const span = startRange.to - startRange.from;
+  if (!Number.isFinite(span) || span <= 0) return startRange;
+  const deltaPrice = (dy / plotHeight) * span;
+  return {
+    from: startRange.from + deltaPrice,
+    to: startRange.to + deltaPrice,
+  };
+}
+
+/** 命中判定：落点是否位于主图绘制区（排除右侧价格轴与底部时间轴）。 */
+export function isInsideMainPlotArea(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  priceScaleWidth = 64,
+  timeScaleHeight = 28,
+): boolean {
+  return x >= 0 && y >= 0 && x < width - priceScaleWidth && y < height - timeScaleHeight;
+}
+
+export type ChartSizeMode = 'standard' | 'large';
+
+export const CHART_DEFAULT_HEIGHT = 520;
+export const CHART_MOBILE_HEIGHT = 340;
+export const CHART_LARGE_HEIGHT = 740;
+export const CHART_SUB_HEIGHT = 180;
+export const CHART_MIN_HEIGHT = 360;
+export const CHART_MAX_HEIGHT = 960;
+
+/** 拖拽调高钳制（360px ~ 960px）。 */
+export function clampChartHeight(height: number): number {
+  if (!Number.isFinite(height)) return CHART_DEFAULT_HEIGHT;
+  return Math.max(CHART_MIN_HEIGHT, Math.min(CHART_MAX_HEIGHT, Math.round(height)));
+}
+
+/** 非全屏主图高度计算：手工拖拽高度优先，其次标准/放大模式与移动端适配。 */
+export function resolveNormalChartHeight(args: {
+  sizeMode: ChartSizeMode;
+  customHeight: number | null;
+  viewportWidth: number;
+}): number {
+  if (args.customHeight != null) return clampChartHeight(args.customHeight);
+  if (args.sizeMode === 'large') return CHART_LARGE_HEIGHT;
+  return args.viewportWidth < 760 ? CHART_MOBILE_HEIGHT : CHART_DEFAULT_HEIGHT;
+}
+
+/**
+ * 全屏模式主副图高度分配：
+ * - 无副图：主图占满可用高度（最小 240px）；
+ * - 有副图：主图约 74%、副图约 26%（副图保底 130px，主图保底 240px）。
+ */
+export function computeFullscreenPaneHeights(
+  availableHeight: number,
+  hasSub: boolean,
+  gapPx = 12,
+): { mainHeight: number; subHeight: number } {
+  const safeAvail = Math.max(240, Math.floor(availableHeight));
+  if (!hasSub) {
+    return { mainHeight: safeAvail, subHeight: CHART_SUB_HEIGHT };
+  }
+  const usable = Math.max(240, safeAvail - gapPx);
+  const minSub = 130;
+  const minMain = 240;
+  if (usable <= minMain + minSub) {
+    const subHeight = Math.max(100, Math.floor(usable * 0.3));
+    return { mainHeight: Math.max(140, usable - subHeight), subHeight };
+  }
+  const subHeight = Math.max(minSub, Math.round(usable * 0.26));
+  const mainHeight = Math.max(minMain, usable - subHeight);
+  return { mainHeight, subHeight: Math.max(minSub, usable - mainHeight) };
+}
+
+/** 基础指标动态图例/标题文案（如 MA(7/25/99)、BOLL(20, 2)、MACD(12, 26, 9)）。 */
+export function formatBasicIndicatorTitle(
+  key: BasicIndicatorKey,
+  config?: BasicIndicatorConfig,
+): string {
+  const p = config?.params;
+  switch (key) {
+    case 'MA':
+      return `MA(${p?.fast ?? 5}/${p?.mid ?? 10}/${p?.slow ?? 20})`;
+    case 'EMA':
+      return `EMA(${p?.fast ?? 5}/${p?.mid ?? 10}/${p?.slow ?? 20})`;
+    case 'BOLL':
+      return `BOLL(${p?.period ?? 20}, ${p?.mult ?? 2})`;
+    case 'MACD':
+      return `MACD(${p?.fast ?? 12}, ${p?.slow ?? 26}, ${p?.signal ?? 9})`;
+    case 'KDJ':
+      return `KDJ(${p?.period ?? 9}, ${p?.kSmooth ?? 3}, ${p?.dSmooth ?? 3})`;
+    case 'RSI':
+      return `RSI(${p?.period ?? 14})`;
+  }
 }
 
 function defaultObjectColor(direction?: 'bullish' | 'bearish'): string {

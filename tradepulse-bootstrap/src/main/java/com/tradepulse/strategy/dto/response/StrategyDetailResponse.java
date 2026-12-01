@@ -2,6 +2,7 @@ package com.tradepulse.strategy.dto.response;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.tradepulse.strategy.domain.Strategy;
@@ -21,7 +22,10 @@ public record StrategyDetailResponse(
         ExecutionConfigResponse execution,
         List<SubscriptionSummaryResponse> subscriptions,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        boolean isPlatform,
+        String builtinKey,
+        List<Map<String, Object>> params) {
 
     public static StrategyDetailResponse from(Strategy strategy, StrategyVersion latestVersion) {
         return from(strategy, latestVersion, List.of());
@@ -44,6 +48,33 @@ public record StrategyDetailResponse(
                 ExecutionConfigResponse.fromJson(strategy.getExecutionJson()),
                 subscriptions == null ? List.of() : List.copyOf(subscriptions),
                 strategy.getCreatedAt(),
-                strategy.getUpdatedAt());
+                strategy.getUpdatedAt(),
+                strategy.isPlatform(),
+                strategy.getBuiltinKey(),
+                List.of());
+    }
+
+    public static StrategyDetailResponse from(
+            Strategy strategy,
+            StrategyVersion latestVersion,
+            List<SubscriptionSummaryResponse> subscriptions,
+            List<Map<String, Object>> params) {
+        return new StrategyDetailResponse(
+                strategy.getPublicId(),
+                strategy.getName(),
+                strategy.getAssetClass(),
+                strategy.getInstrumentId(),
+                strategy.getBarInterval(),
+                strategy.getStatus(),
+                strategy.getErrorCount(),
+                strategy.getLastError(),
+                StrategyVersionDetailResponse.from(latestVersion),
+                ExecutionConfigResponse.fromJson(strategy.getExecutionJson()),
+                subscriptions == null ? List.of() : List.copyOf(subscriptions),
+                strategy.getCreatedAt(),
+                strategy.getUpdatedAt(),
+                strategy.isPlatform(),
+                strategy.getBuiltinKey(),
+                params == null ? List.of() : List.copyOf(params));
     }
 }

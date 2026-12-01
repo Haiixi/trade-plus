@@ -17,4 +17,7 @@ public record CustomIndicatorResponse(
         String lastError,
         String sourceText,
         Instant createdAt,
-        Instant updatedAt) {}
+        Instant updatedAt,
+        boolean isPlatform,
+        String builtinKey,
+        int schemaVersion) {}

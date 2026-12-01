@@ -81,14 +81,20 @@ class ChartStudiesApiTest {
     @Autowired
     private com.tradepulse.chart.repo.ChartArtifactRepository chartArtifactRepository;
 
+    @Autowired
+    private com.tradepulse.auth.repo.UserRepository userRepository;
+
     // ------------------------------------------------------------------
     // 编译
 
     @Test
     void compile_referenceArtifact_created201_thenRecompileHitsCache200() throws Exception {
         String token = loginAccessToken();
-        // 编译缓存落在 chart_artifacts 表，跨测试运行持久 —— 先清空保证首编译走 201 新建路径
-        chartArtifactRepository.deleteAll();
+        // 编译缓存落在 chart_artifacts 表，跨测试运行持久 —— 只清空属主产物保证首编译走 201
+        // 新建路径（平台内置产物是启动 seed 的只读行，不能整表清空）
+        userRepository.findByEmailIgnoreCase(SEED_EMAIL).ifPresent(user ->
+                chartArtifactRepository.deleteAll(
+                        chartArtifactRepository.findByUserIdOrderByCreatedAtDesc(user.getId())));
         MvcResult first = compileArtifact(token);
         assertThat(first.getResponse().getStatus()).isEqualTo(201);
         String artifactId = JSON.readTree(first.getResponse().getContentAsString())
@@ -157,12 +163,26 @@ class ChartStudiesApiTest {
         String token = loginAccessToken();
         compileArtifact(token);
 
-        // 其他用户看不到属主产物
+        // 其他用户看不到属主产物；列表只剩平台内置产物（SMC + 超级趋势，全部 isPlatform）
         String otherToken = registerAndLogin();
-        mockMvc.perform(get("/api/v1/chart-studies/artifacts")
+        MvcResult list = mockMvc.perform(get("/api/v1/chart-studies/artifacts")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items.length()").value(0));
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andReturn();
+        tools.jackson.databind.JsonNode items =
+                JSON.readTree(list.getResponse().getContentAsString()).path("items");
+        for (tools.jackson.databind.JsonNode item : items) {
+            assertThat(item.path("isPlatform").asBoolean())
+                    .as("他人列表只能包含平台产物，不得泄露属主产物").isTrue();
+        }
+        // 属主列表：用户私有产物在前，平台产物在后
+        mockMvc.perform(get("/api/v1/chart-studies/artifacts")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].isPlatform").value(false))
+                .andExpect(jsonPath("$.items[0].studyKind").value("strategy"))
+                .andExpect(jsonPath("$.items[1].isPlatform").value(true));
     }
 
     // ------------------------------------------------------------------

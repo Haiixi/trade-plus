@@ -23,7 +23,8 @@ from tradepulse_runtime.chart_scripts import load_source
 SMC_SOURCE = load_source("smc_structure")
 BASE = datetime(2026, 3, 1, tzinfo=timezone.utc)  # 2026-03-01 是周日
 PARAMS = {"swingLength": 5, "internalLength": 2, "maxOrderBlocks": 6,
-          "equalTolerancePct": 0.05, "maxFvgs": 8, "sessionOffsetHours": 0, "lookaheadPreview": 1}
+          "equalTolerancePct": 0.05, "maxFvgs": 8, "sessionOffsetHours": 0, "lookaheadPreview": 1,
+          "showSwingsPoints": True}
 
 
 def _bar(index: int, open_: float, high: float, low: float, close: float, step_minutes: int = 5,
@@ -98,7 +99,14 @@ def test_prev_day_group_is_retracted_when_a_new_day_starts() -> None:
     mid_day = [o for o in mid["objects"] if ":day:" in o["id"]]
     assert len(mid_day) == 4
     assert len({o["id"].rsplit(":", 1)[-1] for o in mid_day}) == 1  # 同一周期 key
-    assert all(o["anchorTime"] == bars[0]["openTime"] for o in mid_day)
+    # base 层锚点 = 周期内实际出现极值的 bar（TV drawLevels）；前视层锚点 = 桶首 bar
+    mid_high = next(o for o in mid_day if o["id"].startswith("prev:day:high:"))
+    mid_low = next(o for o in mid_day if o["id"].startswith("prev:day:low:"))
+    assert mid_high["anchorTime"] == bars[100]["openTime"]
+    assert mid_low["anchorTime"] == bars[140]["openTime"]
+    assert all(
+        o["anchorTime"] == bars[0]["openTime"] for o in mid_day if o["type"].endswith("Preview")
+    )
 
     # 跨入第三天：day1 那组（base 与前视层）必须被撤销，只剩 day2 的一组
     for i in range(576, 576 + 12):
@@ -183,12 +191,21 @@ def test_zones_keep_only_the_latest_swing_range() -> None:
         assert len(zones) == 1, (obj_type, [o["id"] for o in zones])
     premium = next(o for o in result["objects"] if o["type"] == "premiumZone")
     discount = next(o for o in result["objects"] if o["type"] == "discountZone")
-    # 新的一组是区间 B（低 99.2），旧的一组（98.5）已被撤销
+    # 新的一组是区间 B（低 99.2），旧的一组（98.5）已被 trailing 重置替换
     assert premium["meta"]["rangeLow"] == pytest.approx(99.2)
     assert premium["meta"]["rangeHigh"] == pytest.approx(104.0)
     assert discount["meta"]["rangeLow"] == pytest.approx(99.2)
+    # 固定 id 原地 upsert：zone:* 前缀、每个类型恰好一条
+    assert premium["id"] == "zone:premium"
+    assert discount["id"] == "zone:discount"
     equilibrium = next(o for o in result["objects"] if o["type"] == "equilibrium")
-    assert equilibrium["price"]["value"] == pytest.approx((104.0 + 99.2) / 2)
+    assert equilibrium["id"] == "zone:equilibrium"
+    # TV 5% 均衡窄带：0.525/0.475 权重的矩形（不再是中位虚线）
+    top, bottom = 104.0, 99.2
+    assert equilibrium["price"]["top"] == pytest.approx(0.525 * top + 0.475 * bottom)
+    assert equilibrium["price"]["bottom"] == pytest.approx(0.525 * bottom + 0.475 * top)
+    assert equilibrium["meta"]["borderless"] is True
+    assert equilibrium["meta"]["labelPos"] == "rightMiddle"
 
 
 # ---------------------------------------------------------------------------
@@ -230,6 +247,10 @@ def test_structure_line_anchors_at_the_broken_swing_and_ends_at_the_break_bar() 
         assert "firstVisibleTime" not in st
         assert st["invalidateTime"] is not None
         assert st["anchorTime"] < st["invalidateTime"]
+        # 枢轴点对象只存在于 swing 级别（internal 枢轴不发对象），同价位的内部突破
+        # 会被 TV 的 internalHigh != swingHigh 条件跳过，不产生重复结构线
+        if st["scope"] != "swing":
+            continue
         # 锚点 = 被突破摆动点的时间；失效时间 = 同一次突破的突破 bar openTime
         side_type = "swingHigh" if st["direction"] == "bullish" else "swingLow"
         level = swept.get((st["scope"], side_type, st["anchorTime"]))
@@ -287,11 +308,14 @@ def test_meta_declares_the_lifecycle_params() -> None:
     params = {p["key"]: p for p in meta["params"]}
     assert params["maxSwingPoints"]["default"] == 10
     assert params["maxSwingPoints"]["min"] == 1 and params["maxSwingPoints"]["max"] == 100
-    assert params["maxStructureLines"]["default"] == 20
+    assert params["maxStructureLines"]["default"] == 50
     assert params["maxStructureLines"]["min"] == 0 and params["maxStructureLines"]["max"] == 200
-    assert params["maxEqualZones"]["default"] == 10
+    assert params["maxEqualZones"]["default"] == 20
     assert params["maxEqualZones"]["min"] == 0 and params["maxEqualZones"]["max"] == 50
-    # 参数数量：原 10 个生命周期参数 + LuxAlgo 对齐新增的开关/枚举/颜色，上限见 MAX_PARAMS
+    # hidden 兼容参数照常声明（不在默认 TV 表单平铺显示）
+    for key in ("maxSwingPoints", "maxStructureLines", "maxEqualZones", "lookaheadPreview"):
+        assert params[key]["hidden"] is True, key
+    # 参数数量：52 个 TV 可见参数 + labelLang + hidden 兼容参数，上限见 MAX_PARAMS
     assert 10 < len(params) <= 96
 
 

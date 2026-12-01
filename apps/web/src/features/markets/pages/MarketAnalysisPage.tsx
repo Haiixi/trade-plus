@@ -2,15 +2,41 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { AppShell } from '../../shell/AppShell';
+import { useI18n, type DictKey } from '../../../shared/i18n';
 import { ChartParamPanel } from '../components/ChartParamPanel';
+import {
+  StudyConfigModal,
+  type ObjectStyleRow,
+  type SeriesStyleRow,
+} from '../components/StudyConfigModal';
+import {
+  BASIC_INDICATOR_INTERVALS,
+  activeBasicIndicatorKeys,
+  basicIndicatorDef,
+  basicIndicatorParamSpecs,
+  basicIndicatorParamsPayload,
+  loadBasicIndicatorConfigs,
+  resetBasicIndicatorConfig,
+  saveBasicIndicatorConfigs,
+  type BasicIndicatorConfigs,
+  type BasicIndicatorKey,
+} from '../basicIndicatorConfig';
 import {
   isLayerHiddenOn,
   loadHiddenIntervals,
   loadStyleOverrides,
   saveHiddenIntervals,
   saveStyleOverrides,
+  VISIBILITY_INTERVALS,
   type ObjectStyleOverrides,
 } from '../chartObjectStyle';
+import {
+  OBJECT_GROUPS,
+  objectGroupCounts,
+  objectGroupOf,
+  objectGroupTitle,
+  studySourceKey,
+} from '../chartStudyState';
 import { addGroupItem, fetchGroupItems, getDefaultGroup, removeGroupItem } from '../../watchlists/api';
 import {
   fetchCandles,
@@ -42,7 +68,7 @@ import { CandleChart } from '../components/CandleChart';
 import { IntradayTrendChart } from '../components/IntradayTrendChart';
 import { MainIndicatorPicker, SubIndicatorPicker } from '../components/IndicatorPicker';
 import { ChartStudyPicker, type ChartStudyImportResult } from '../components/ChartStudyPicker';
-import { ChartStudyLayers } from '../components/ChartStudyLayers';
+import { ChartStudyLayers, OBJECT_GROUP_EN } from '../components/ChartStudyLayers';
 import {
   formatAsOf,
   formatPct,
@@ -66,30 +92,54 @@ import { connectMarketdataWs, type MarketdataFrame, type MarketdataWs } from '..
 
 type ChartPeriod = 'trend' | CandleInterval;
 
-const PERIODS: { key: CandleInterval; label: string }[] = [
-  { key: '5m', label: '5 分' },
-  { key: '15m', label: '15 分' },
-  { key: '1h', label: '1 小时' },
-  { key: '4h', label: '4 小时' },
-  { key: '1d', label: '日 K' },
-  { key: '1w', label: '周 K' },
-  { key: '1M', label: '月 K' },
-  { key: '1y', label: '年 K' },
+const PERIODS: { key: CandleInterval; labelKey: string }[] = [
+  { key: '5m', labelKey: 'period_5m' },
+  { key: '15m', labelKey: 'period_15m' },
+  { key: '1h', labelKey: 'period_1h' },
+  { key: '4h', labelKey: 'period_4h' },
+  { key: '1d', labelKey: 'period_1d' },
+  { key: '1w', labelKey: 'period_1w' },
+  { key: '1M', labelKey: 'period_1M' },
+  { key: '1y', labelKey: 'period_1y' },
 ];
 
-const CN_PERIODS: { key: ChartPeriod; label: string }[] = [
-  { key: 'trend', label: '分时' },
+const CN_PERIODS: { key: ChartPeriod; labelKey: string }[] = [
+  { key: 'trend', labelKey: 'period_trend' },
   ...PERIODS.filter((period) => period.key !== '4h'),
 ];
-const CRYPTO_PERIODS: { key: ChartPeriod; label: string }[] = PERIODS;
+const CRYPTO_PERIODS: { key: ChartPeriod; labelKey: string }[] = PERIODS;
 const CN_INTRADAY = new Set<CandleInterval>(['5m', '15m', '1h']);
 const CRYPTO_SYNCABLE = new Set<CandleInterval>(['5m', '15m', '1h', '4h', '1d', '1w', '1M']);
 
 const PAGE_SIZE = 300;
 const CUSTOM_PARAMS_STORAGE_KEY = 'tradepulse.customIndicatorParams';
 const CHART_LAYER_TOGGLES_STORAGE_KEY = 'tradepulse.chartLayerToggles';
+/** 平台策略「在行情图查看」写入的自动挂载键（StrategiesPage 生成）。 */
+const CHART_STUDY_AUTOLOAD_KEY = 'tradepulse.chartStudyAutoload';
 /** 图层开关持久化的键数上限：超出时丢弃最早写入的键，防止无限增长。 */
 const CHART_LAYER_TOGGLES_MAX_KEYS = 2000;
+
+/** 统一配置弹窗的目标：基础指标 / 自定义指标 / 图表产物（artifactId 或实例 id）。 */
+type ConfigTarget =
+  | { kind: 'basic'; id: BasicIndicatorKey }
+  | { kind: 'custom'; id: string }
+  | { kind: 'chart'; id: string }
+  | { kind: 'instance'; id: string };
+
+/** StudyConfigModal 的归一化数据模型（四种目标统一成一个形状）。 */
+type ModalModel = {
+  testIdPrefix: string;
+  name: string;
+  params: import('../chartStudiesApi').ChartParamSpec[];
+  values: Record<string, string>;
+  seriesStyleRows: SeriesStyleRow[];
+  objectStyleRows: ObjectStyleRow[];
+  /** null → 无「可见范围」页签（自定义指标）。 */
+  visibilityIntervals: readonly string[] | null;
+  visibleIntervals: readonly string[] | null;
+  /** 图表研究 owner 键（样式/可见范围持久化）。 */
+  owner?: string;
+};
 
 function loadCustomParams(): Record<string, Record<string, string>> {
   try {
@@ -193,6 +243,7 @@ function validateChartParams(
   return { ok: true, values };
 }
 export function MarketAnalysisPage() {
+  const { t, lang, toggleLang } = useI18n();
   const { marketId = 'cn-stock', instrumentId: rawId = '' } = useParams();
   const instrumentId = decodeURIComponent(rawId);
   const assetClass = toAssetClass(marketId);
@@ -205,6 +256,13 @@ export function MarketAnalysisPage() {
   const [period, setPeriod] = useState<ChartPeriod>(assetClass === 'CN_STOCK' ? 'trend' : '1d');
   const [mainIndicators, setMainIndicators] = useState<MainIndicatorKind[]>(['MA']);
   const [subIndicator, setSubIndicator] = useState<SubIndicatorKind>('MACD');
+  // ---- 基础指标可配置（需求 #8）：参数 / 样式 / 可见范围，localStorage 持久化 ----
+  const [basicConfigs, setBasicConfigs] = useState<BasicIndicatorConfigs>(loadBasicIndicatorConfigs);
+  useEffect(() => {
+    saveBasicIndicatorConfigs(basicConfigs);
+  }, [basicConfigs]);
+  /** 统一 TV 配置弹窗目标（Active Studies Bar 与图层 ⚙ 打开）。 */
+  const [configTarget, setConfigTarget] = useState<ConfigTarget | null>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [trendPoints, setTrendPoints] = useState<CnTrendPoint[]>([]);
   const [preClose, setPreClose] = useState<string | null>(null);
@@ -254,17 +312,30 @@ export function MarketAnalysisPage() {
   /** 图表会话是否激活：至少选中一个图表产物（分时视图不激活）。 */
   const chartSessionActive = !isTrend && chartStudyIds.length > 0;
 
+  /**
+   * 当前周期下仍可见的基础指标（可见范围页签隐藏的不取数也不绘制）。
+   * 主图 MA/EMA/BOLL + 副图 MACD/KDJ/RSI。
+   */
+  const activeBasic = useMemo(
+    () =>
+      activeBasicIndicatorKeys(basicConfigs, {
+        main: mainIndicators,
+        sub: subIndicator,
+        interval: candleInterval,
+      }),
+    [basicConfigs, mainIndicators, subIndicator, candleInterval],
+  );
+
   const indicatorList = useMemo(() => {
     if (isTrend) return [] as IndicatorKind[];
-    const list: IndicatorKind[] = [];
-    if (mainIndicators.includes('MA')) list.push('MA');
-    if (mainIndicators.includes('EMA')) list.push('EMA');
-    if (mainIndicators.includes('BOLL')) list.push('BOLL');
-    if (subIndicator === 'MACD') list.push('MACD');
-    if (subIndicator === 'KDJ') list.push('KDJ');
-    if (subIndicator === 'RSI') list.push('RSI');
-    return list;
-  }, [isTrend, mainIndicators, subIndicator]);
+    return activeBasic as IndicatorKind[];
+  }, [isTrend, activeBasic]);
+
+  /** `fetchIndicators(params=...)` 载荷：当前可见指标的自定义参数。 */
+  const basicParamsPayload = useMemo(
+    () => basicIndicatorParamsPayload(basicConfigs, activeBasic),
+    [basicConfigs, activeBasic],
+  );
 
   useEffect(() => {
     setPeriod(assetClass === 'CN_STOCK' ? 'trend' : '1d');
@@ -378,6 +449,7 @@ export function MarketAnalysisPage() {
       interval: candleInterval,
       indicators: indicatorList,
       limit,
+      params: basicParamsPayload,
     })
       .then((ind) => {
         if (cancelled) return;
@@ -391,7 +463,7 @@ export function MarketAnalysisPage() {
     return () => {
       cancelled = true;
     };
-  }, [instrumentId, candleInterval, indicatorList, candles.length, isTrend]);
+  }, [instrumentId, candleInterval, indicatorList, basicParamsPayload, candles.length, isTrend]);
 
   // ---- 自定义指标 ----
 
@@ -603,6 +675,7 @@ export function MarketAnalysisPage() {
             interval: candleInterval,
             indicators: indicatorList,
             limit: Math.min(Math.max(candlesRef.current.length, PAGE_SIZE), 2000),
+            params: basicIndicatorParamsPayload(basicConfigs, activeBasic),
           });
           setIndicators(ind);
           if (ind.asOf) setAsOf(ind.asOf);
@@ -660,6 +733,18 @@ export function MarketAnalysisPage() {
   useEffect(() => {
     refreshChartArtifacts();
   }, [refreshChartArtifacts]);
+
+  // 平台策略「在行情图查看」的自动挂载键（StrategiesPage 编译后写入）：消费一次。
+  useEffect(() => {
+    try {
+      const artifactId = localStorage.getItem(CHART_STUDY_AUTOLOAD_KEY);
+      if (!artifactId) return;
+      localStorage.removeItem(CHART_STUDY_AUTOLOAD_KEY);
+      setChartStudyIds((prev) => (prev.includes(artifactId) ? prev : [...prev, artifactId]));
+    } catch {
+      /* 忽略存储异常 */
+    }
+  }, []);
 
   const onChartImport = useCallback(
     async (kind: ChartStudyKind, sourceText: string) => {
@@ -954,6 +1039,182 @@ export function MarketAnalysisPage() {
     (assetClass === 'CRYPTO' && CRYPTO_SYNCABLE.has(candleInterval)) ||
     (assetClass === 'CN_STOCK' && CN_INTRADAY.has(candleInterval));
 
+  // ---- 统一 TV 配置弹窗（Active Studies Bar ⚙ / 图层 ⚙ 打开） ----
+
+  /** instanceId / artifactId → 稳定 owner 键（样式与可见范围持久化键）。 */
+  const chartOwnerOf = (target: ConfigTarget): string | null => {
+    if (target.kind === 'chart') return `a:${target.id}`;
+    if (target.kind === 'instance') {
+      const inst = chartStudies.state?.studies[target.id];
+      return inst ? studySourceKey(inst) : null;
+    }
+    return null;
+  };
+
+  /** 当前实例的对象类别样式行（与 ChartStudyLayers 一致：有对象的类别才展示）。 */
+  const objectStyleRowsOf = (target: ConfigTarget): ObjectStyleRow[] => {
+    if (target.kind !== 'instance' && target.kind !== 'chart') return [];
+    let inst = null;
+    if (target.kind === 'instance') {
+      inst = chartStudies.state?.studies[target.id] ?? null;
+    } else {
+      inst =
+        Object.values(chartStudies.state?.studies ?? {}).find((s) => {
+          const ref = s.sourceRef;
+          return !!ref && ref.kind === 'artifact' && ref.artifactId === target.id;
+        }) ?? null;
+    }
+    if (!inst) return [];
+    const owner = studySourceKey(inst);
+    const counts = chartStudies.state
+      ? (objectGroupCounts(chartStudies.state)[inst.instanceId] ?? {})
+      : {};
+    const layer = objectStyles[owner] ?? {};
+    const rows: ObjectStyleRow[] = [];
+    const knownGroupKeys = new Set(OBJECT_GROUPS.map((g) => g.key));
+    for (const group of OBJECT_GROUPS) {
+      if ((counts[group.key] ?? 0) <= 0) continue;
+      const entry = layer[group.key] ?? {};
+      rows.push({
+        key: group.key,
+        label:
+          lang === 'en'
+            ? OBJECT_GROUP_EN[group.key] ?? objectGroupTitle(group.key)
+            : objectGroupTitle(group.key),
+        lineStyle: entry.lineStyle ?? 'dashed',
+        lineWidth: entry.lineWidth ?? 1,
+        labelSize: entry.labelSize ?? 'small',
+      });
+    }
+    for (const [key, total] of Object.entries(counts)) {
+      if (knownGroupKeys.has(key) || total <= 0) continue;
+      const entry = layer[key] ?? {};
+      const label =
+        Object.values(inst.objects).find((o) => objectGroupOf(o.type) === key)?.label ?? key;
+      rows.push({
+        key,
+        label,
+        lineStyle: entry.lineStyle ?? 'dashed',
+        lineWidth: entry.lineWidth ?? 1,
+        labelSize: entry.labelSize ?? 'small',
+      });
+    }
+    return rows;
+  };
+
+  /** 弹窗数据：按目标类型取参数 / 样式 / 可见范围。 */
+  const modalModel: ModalModel | null = (() => {
+    if (!configTarget) return null;
+    if (configTarget.kind === 'basic') {
+      const key = configTarget.id;
+      const def = basicIndicatorDef(key);
+      const cfg = basicConfigs[key];
+      const params = basicIndicatorParamSpecs(key);
+      const values: Record<string, string> = {};
+      for (const p of params) {
+        const v = cfg.params[p.key];
+        values[p.key] = v === undefined ? String(p.default) : String(v);
+      }
+      return {
+        testIdPrefix: `basic-${key}`,
+        name: key,
+        params,
+        values,
+        seriesStyleRows: def.series.map((s) => ({
+          key: s.key,
+          label: s.labels[lang] || s.labels.zh,
+          style: cfg.style[s.key] ?? {
+            visible: true,
+            color: s.color,
+            lineWidth: s.lineWidth,
+            lineStyle: s.lineStyle,
+          },
+        })),
+        objectStyleRows: [],
+        visibilityIntervals: BASIC_INDICATOR_INTERVALS,
+        visibleIntervals: cfg.intervals,
+      };
+    }
+    if (configTarget.kind === 'custom') {
+      const item = customIndicators.find((c) => c.publicId === configTarget.id);
+      if (!item) return null;
+      const values: Record<string, string> = {};
+      for (const spec of item.params) values[spec.key] = rawParamValue(item, spec.key);
+      return {
+        testIdPrefix: `custom-${item.publicId}`,
+        name: item.name,
+        params: item.params.map((p) => ({
+          key: p.key,
+          type: p.type,
+          default: p.default,
+          min: p.min,
+          max: p.max,
+          step: p.step,
+        })),
+        values,
+        seriesStyleRows: [],
+        objectStyleRows: [],
+        visibilityIntervals: null,
+        visibleIntervals: null,
+      };
+    }
+    // chart / instance：产物参数 + 对象样式 + 可见范围（隐藏列表语义取反）
+    const artifact =
+      configTarget.kind === 'chart'
+        ? chartArtifacts.find((a) => a.artifactId === configTarget.id)
+        : (() => {
+            const inst = chartStudies.state?.studies[configTarget.id];
+            const ref = inst?.sourceRef;
+            if (!ref || ref.kind !== 'artifact') return null;
+            return chartArtifacts.find((a) => a.artifactId === ref.artifactId) ?? null;
+          })();
+    if (!artifact) return null;
+    const owner = chartOwnerOf(configTarget) ?? `a:${artifact.artifactId}`;
+    const values: Record<string, string> = {};
+    for (const spec of artifact.params) {
+      const v = chartParams[artifact.artifactId]?.[spec.key];
+      values[spec.key] = v === undefined || v === '' ? String(spec.default) : v;
+    }
+    const hiddenList = hiddenIntervals[owner] ?? [];
+    return {
+      testIdPrefix: `chart-study-config-${artifact.artifactId}`,
+      name: artifact.name,
+      params: artifact.params,
+      values,
+      seriesStyleRows: [],
+      objectStyleRows: objectStyleRowsOf(configTarget),
+      visibilityIntervals: VISIBILITY_INTERVALS,
+      visibleIntervals: VISIBILITY_INTERVALS.filter((iv) => !hiddenList.includes(iv)),
+      owner,
+    };
+  })();
+
+  /** Active Studies Bar：当前周期开启且可见的基础指标 + 自定义指标 + 图表研究。 */
+  const activeStudyChips = (() => {
+    const chips: Array<{ key: string; label: string; target: ConfigTarget }> = [];
+    if (!isTrend) {
+      for (const key of activeBasic) {
+        chips.push({ key: `basic:${key}`, label: key, target: { kind: 'basic', id: key } });
+      }
+      for (const item of paramsEditable) {
+        chips.push({
+          key: `custom:${item.publicId}`,
+          label: item.name,
+          target: { kind: 'custom', id: item.publicId },
+        });
+      }
+      for (const artifactId of chartStudyIds) {
+        const art = chartArtifacts.find((a) => a.artifactId === artifactId);
+        chips.push({
+          key: `chart:${artifactId}`,
+          label: art?.name ?? artifactId,
+          target: { kind: 'chart', id: artifactId },
+        });
+      }
+    }
+    return chips;
+  })();
+
   useEffect(() => {
     if (!availablePeriods.some((p) => p.key === period)) {
       setPeriod(assetClass === 'CN_STOCK' ? 'trend' : '1d');
@@ -973,14 +1234,16 @@ export function MarketAnalysisPage() {
             <div className="instrument-title">
               <h1>{instrument?.name ?? instrumentId}</h1>
               <span className="badge mono">{instrument?.symbol ?? '—'}</span>
-              <span className="badge">{assetClass === 'CRYPTO' ? '加密' : 'A 股'}</span>
+              <span className="badge">{assetClass === 'CRYPTO' ? t('badge_crypto') : t('badge_cn')}</span>
             </div>
             <div className="market-price mono">
               {formatPrice(lastPrice ?? instrument?.lastPrice)}
             </div>
             <div className="price-meta">
               <span className={`${pct.tone} mono`}>{pct.text}</span>
-              <span className="muted mono">更新于 {formatAsOf(asOf)}</span>
+              <span className="muted mono">
+                {t('updated_at')} {formatAsOf(asOf)}
+              </span>
             </div>
             {instrument?.categories?.length ? (
               <div className="toolbar-group" style={{ marginTop: 8 }}>
@@ -1000,7 +1263,7 @@ export function MarketAnalysisPage() {
               style={{ width: 'auto', padding: '0 16px' }}
               onClick={() => void onToggleStar()}
             >
-              {starred ? '已自选 · 点按取消' : '加自选'}
+              {starred ? t('remove_star') : t('add_star')}
             </button>
             {canSync ? (
               <button
@@ -1009,18 +1272,18 @@ export function MarketAnalysisPage() {
                 onClick={() => void onSync()}
                 disabled={syncing || !instrument}
               >
-                {syncing ? '拉取中…' : isTrend ? '刷新分时' : '拉取行情'}
+                {syncing ? t('fetching') : isTrend ? t('refresh_trend') : t('fetch_data')}
               </button>
             ) : null}
             <Link className="btn btn-primary" to={`/markets/${marketId}`}>
-              返回列表
+              {t('back_to_list')}
             </Link>
           </div>
         </section>
 
         <div className="toolbar">
           <div className="toolbar-group">
-            <div className="segmented" aria-label="K 线周期">
+            <div className="segmented" aria-label={lang === 'zh' ? 'K 线周期' : 'Intervals'}>
               {availablePeriods.map((p) => (
                 <button
                   key={p.key}
@@ -1028,7 +1291,7 @@ export function MarketAnalysisPage() {
                   className={period === p.key ? 'is-active' : undefined}
                   onClick={() => setPeriod(p.key)}
                 >
-                  {p.label}
+                  {t(p.labelKey as DictKey)}
                 </button>
               ))}
             </div>
@@ -1072,6 +1335,28 @@ export function MarketAnalysisPage() {
           </div>
         </div>
 
+        {/* Active Studies Bar：所有开启的基础指标 / 自定义指标 / 图表研究，⚙ 打开统一 TV 配置弹窗 */}
+        {activeStudyChips.length > 0 ? (
+          <div className="active-studies-bar" data-testid="active-studies-bar">
+            <span className="active-studies-title">{t('active_studies_bar')}</span>
+            {activeStudyChips.map((chip) => (
+              <span key={chip.key} className="study-chip" data-testid={`study-chip-${chip.key}`}>
+                <span className="study-chip-name">{chip.label}</span>
+                <button
+                  type="button"
+                  className="study-chip-config"
+                  title={t('settings')}
+                  aria-label={`${t('settings')} · ${chip.label}`}
+                  data-testid={`study-chip-config-${chip.key}`}
+                  onClick={() => setConfigTarget(chip.target)}
+                >
+                  ⚙
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
+
         {(paramsEditable.length > 0 || chartSessionActive) && !isTrend ? (
           <div className="param-panels">
             {paramsEditable.map((item) => (
@@ -1084,7 +1369,17 @@ export function MarketAnalysisPage() {
                 )}
                 onChange={(key, next) => setParamValue(item.publicId, key, next)}
                 testIdPrefix={`indicator-param-${item.publicId}`}
-                status="就绪"
+                status={t('ready')}
+                headerExtra={
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    title={t('settings')}
+                    onClick={() => setConfigTarget({ kind: 'custom', id: item.publicId })}
+                  >
+                    ⚙
+                  </button>
+                }
               />
             ))}
             {chartSessionActive
@@ -1099,7 +1394,17 @@ export function MarketAnalysisPage() {
                       values={chartParams[artifactId]}
                       onChange={(key, next) => setChartParamValue(artifactId, key, next)}
                       testIdPrefix={`chart-study-param-${artifactId}`}
-                      status="就绪"
+                      status={t('ready')}
+                      headerExtra={
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          title={t('settings')}
+                          onClick={() => setConfigTarget({ kind: 'chart', id: artifactId })}
+                        >
+                          ⚙
+                        </button>
+                      }
                     />
                   );
                 })
@@ -1110,7 +1415,7 @@ export function MarketAnalysisPage() {
         {chartParamError && !isTrend ? <p className="field-error">{chartParamError}</p> : null}
 
         {error ? <p className="field-error">{error}</p> : null}
-        {loading ? <p className="muted small">加载图表…</p> : null}
+        {loading ? <p className="muted small">{t('loading_chart')}</p> : null}
 
         {chartSessionActive ? (
           <ChartStudyLayers
@@ -1126,6 +1431,7 @@ export function MarketAnalysisPage() {
             onHiddenIntervalsChange={setHiddenIntervals}
             currentInterval={period}
             hasMoreHistory={chartStudies.hasMoreHistory}
+            onConfigure={(instanceId) => setConfigTarget({ kind: 'instance', id: instanceId })}
             onLoadOlder={() => {
               if (chartStudies.state) void chartStudies.loadHistory(PAGE_SIZE, chartStudies.state);
             }}
@@ -1150,6 +1456,88 @@ export function MarketAnalysisPage() {
             macdSeries={indicators?.series.MACD}
             kdjSeries={indicators?.series.KDJ}
             rsiSeries={indicators?.series.RSI}
+            basicIndicatorConfig={basicConfigs}
+            fullscreenHeader={
+              <div className="chart-fs-bar">
+                <div className="chart-fs-group chart-fs-title">
+                  <strong>{instrument?.name ?? instrumentId}</strong>
+                  {instrument?.symbol ? (
+                    <span className="badge mono">{instrument.symbol}</span>
+                  ) : null}
+                </div>
+                <div className="chart-fs-group">
+                  <div className="segmented" aria-label={lang === 'zh' ? 'K 线周期' : 'Intervals'}>
+                    {availablePeriods.map((p) => (
+                      <button
+                        key={p.key}
+                        type="button"
+                        className={period === p.key ? 'is-active' : undefined}
+                        onClick={() => setPeriod(p.key)}
+                      >
+                        {t(p.labelKey as DictKey)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="chart-fs-group">
+                  <MainIndicatorPicker
+                    value={mainIndicators}
+                    onChange={setMainIndicators}
+                    customOptions={customIndicators
+                      .filter((c) => c.overlay)
+                      .map((c) => ({ key: c.publicId, label: c.name }))}
+                    customValue={customMainIds}
+                    onCustomChange={setCustomMainIds}
+                  />
+                  <ChartStudyPicker
+                    artifacts={chartArtifacts}
+                    value={chartStudyIds}
+                    onChange={setChartStudyIds}
+                    importOpen={importOpen}
+                    onImportOpenChange={setImportOpen}
+                    importing={importing}
+                    importResult={importResult}
+                    onImport={(kind, source) => void onChartImport(kind, source)}
+                  />
+                  <SubIndicatorPicker
+                    value={subIndicator}
+                    onChange={setSubIndicator}
+                    allowOscillators
+                    customOptions={customIndicators
+                      .filter((c) => !c.overlay)
+                      .map((c) => ({ key: `custom:${c.publicId}`, label: c.name }))}
+                  />
+                </div>
+                {activeStudyChips.length > 0 ? (
+                  <div className="chart-fs-group chart-fs-studies">
+                    {activeStudyChips.map((chip) => (
+                      <span key={chip.key} className="study-chip">
+                        <span className="study-chip-name">{chip.label}</span>
+                        <button
+                          type="button"
+                          className="study-chip-config"
+                          title={t('settings')}
+                          aria-label={`${t('settings')} · ${chip.label}`}
+                          onClick={() => setConfigTarget(chip.target)}
+                        >
+                          ⚙
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="chart-fs-group chart-fs-end">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    aria-label={t('lang_switch_aria')}
+                    onClick={toggleLang}
+                  >
+                    {lang === 'zh' ? 'EN' : '中文'}
+                  </button>
+                </div>
+              </div>
+            }
             customMainSeries={legacyCustomMainList.map((c) => ({
               id: c.publicId,
               name: c.name,
@@ -1172,6 +1560,138 @@ export function MarketAnalysisPage() {
           />
         )}
       </div>
+
+      {modalModel && configTarget ? (
+        <StudyConfigModal
+          name={modalModel.name}
+          params={modalModel.params}
+          values={modalModel.values}
+          testIdPrefix={modalModel.testIdPrefix}
+          onClose={() => setConfigTarget(null)}
+          onReset={() => {
+            if (configTarget.kind === 'basic') {
+              setBasicConfigs((prev) => resetBasicIndicatorConfig(prev, configTarget.id));
+            } else if (configTarget.kind === 'custom') {
+              const item = customIndicators.find((c) => c.publicId === configTarget.id);
+              if (item) {
+                setCustomParams((prev) => ({
+                  ...prev,
+                  [item.publicId]: Object.fromEntries(item.params.map((p) => [p.key, ''])),
+                }));
+              }
+            } else {
+              const art =
+                configTarget.kind === 'chart'
+                  ? chartArtifacts.find((a) => a.artifactId === configTarget.id)
+                  : null;
+              if (art) {
+                setChartParams((prev) => ({
+                  ...prev,
+                  [art.artifactId]: Object.fromEntries(art.params.map((p) => [p.key, ''])),
+                }));
+              } else {
+                // instance 目标：通过 sourceRef 找回产物
+                const inst = chartStudies.state?.studies[configTarget.id];
+                const ref = inst?.sourceRef;
+                if (ref && ref.kind === 'artifact') {
+                  const a = chartArtifacts.find((x) => x.artifactId === ref.artifactId);
+                  if (a) {
+                    setChartParams((prev) => ({
+                      ...prev,
+                      [a.artifactId]: Object.fromEntries(a.params.map((p) => [p.key, ''])),
+                    }));
+                  }
+                }
+              }
+            }
+          }}
+          onChange={(key, next) => {
+            if (configTarget.kind === 'basic') {
+              const basicKey = configTarget.id;
+              setBasicConfigs((prev) => ({
+                ...prev,
+                [basicKey]: {
+                  ...prev[basicKey],
+                  params: {
+                    ...prev[basicKey].params,
+                    [key]: next === '' ? prev[basicKey].params[key] : Number(next),
+                  },
+                },
+              }));
+            } else if (configTarget.kind === 'custom') {
+              setParamValue(configTarget.id, key, next);
+            } else if (configTarget.kind === 'chart') {
+              setChartParamValue(configTarget.id, key, next);
+            } else {
+              const inst = chartStudies.state?.studies[configTarget.id];
+              const ref = inst?.sourceRef;
+              if (ref && ref.kind === 'artifact') {
+                setChartParamValue(ref.artifactId, key, next);
+              }
+            }
+          }}
+          seriesStyleRows={modalModel.seriesStyleRows}
+          onSeriesStyleChange={
+            configTarget.kind === 'basic'
+              ? (seriesKey, patch) => {
+                  const basicKey = configTarget.id;
+                  setBasicConfigs((prev) => ({
+                    ...prev,
+                    [basicKey]: {
+                      ...prev[basicKey],
+                      style: {
+                        ...prev[basicKey].style,
+                        [seriesKey]: { ...prev[basicKey].style[seriesKey], ...patch },
+                      },
+                    },
+                  }));
+                }
+              : undefined
+          }
+          objectStyleRows={modalModel.objectStyleRows}
+          onObjectStyleChange={
+            modalModel.objectStyleRows.length > 0
+              ? (groupKey, patch) => {
+                  const owner = modalModel.owner ?? chartOwnerOf(configTarget);
+                  if (!owner) return;
+                  const layer = objectStyles[owner] ?? {};
+                  setObjectStyles({
+                    ...objectStyles,
+                    [owner]: {
+                      ...layer,
+                      [groupKey]: { ...layer[groupKey], ...patch },
+                    },
+                  });
+                }
+              : undefined
+          }
+          visibilityIntervals={modalModel.visibilityIntervals ?? undefined}          visibleIntervals={modalModel.visibleIntervals ?? undefined}
+          onVisibleIntervalToggle={
+            configTarget.kind === 'basic'
+              ? (interval, next) => {
+                  const basicKey = configTarget.id;
+                  setBasicConfigs((prev) => {
+                    const set = new Set(prev[basicKey].intervals);
+                    if (next) set.add(interval);
+                    else set.delete(interval);
+                    const nextList = BASIC_INDICATOR_INTERVALS.filter((iv) => set.has(iv));
+                    return { ...prev, [basicKey]: { ...prev[basicKey], intervals: nextList } };
+                  });
+                }
+              : configTarget.kind === 'chart' || configTarget.kind === 'instance'
+                ? (interval, next) => {
+                    const owner = chartOwnerOf(configTarget);
+                    if (!owner) return;
+                    const list = new Set(hiddenIntervals[owner] ?? []);
+                    if (next) list.delete(interval);
+                    else list.add(interval);
+                    const nextList = VISIBILITY_INTERVALS.filter((iv) => list.has(iv));
+                    setHiddenIntervals({ ...hiddenIntervals, [owner]: nextList });
+                  }
+                : undefined
+          }
+        />
+      ) : null}
     </AppShell>
   );
 }

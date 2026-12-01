@@ -183,6 +183,7 @@ def _validate_param_spec(spec: Any, index: int) -> dict[str, Any]:
         if labels is not None:
             _validate_param_labels(labels, index)
             out["labels"] = {"zh": labels.get("zh", key), "en": labels.get("en", key)}
+        _validate_param_form_metadata(spec, out, index)
         return out
     if ptype == "enum":
         options = spec.get("options")
@@ -219,6 +220,7 @@ def _validate_param_spec(spec: Any, index: int) -> dict[str, Any]:
         if labels is not None:
             _validate_param_labels(labels, index)
             out["labels"] = {"zh": labels.get("zh", key), "en": labels.get("en", key)}
+        _validate_param_form_metadata(spec, out, index)
         return out
     if ptype == "color":
         default_color = spec.get("default", "#7a6ff0")
@@ -229,6 +231,7 @@ def _validate_param_spec(spec: Any, index: int) -> dict[str, Any]:
         if labels is not None:
             _validate_param_labels(labels, index)
             out["labels"] = {"zh": labels.get("zh", key), "en": labels.get("en", key)}
+        _validate_param_form_metadata(spec, out, index)
         return out
     if ptype == "timeframe":
         default_tf = spec.get("default", "")
@@ -239,6 +242,7 @@ def _validate_param_spec(spec: Any, index: int) -> dict[str, Any]:
         if labels is not None:
             _validate_param_labels(labels, index)
             out["labels"] = {"zh": labels.get("zh", key), "en": labels.get("en", key)}
+        _validate_param_form_metadata(spec, out, index)
         return out
     default = spec.get("default", 0)
     if isinstance(default, bool) or not isinstance(default, (int, float)):
@@ -264,6 +268,7 @@ def _validate_param_spec(spec: Any, index: int) -> dict[str, Any]:
     if labels is not None:
         _validate_param_labels(labels, index)
         out["labels"] = {"zh": labels.get("zh", key), "en": labels.get("en", key)}
+    _validate_param_form_metadata(spec, out, index)
     return out
 
 
@@ -275,6 +280,64 @@ def _validate_param_labels(labels: Any, index: int) -> None:
         value = labels.get(lang)
         if value is not None and (not isinstance(value, str) or len(value) > MAX_NAME_CHARS):
             raise ChartError(f"META params[{index}].labels.{lang} must be a short string")
+
+
+def _validate_param_form_metadata(spec: dict[str, Any], out: dict[str, Any], index: int) -> None:
+    """TV 风格表单元数据（所有参数类型通用，全部可选、向后兼容）：
+
+    - ``group``：分组 id（非空短字符串），前端按它把参数聚成 TV 的分组面板；
+    - ``groupLabels``：分组的双语标题 ``{"zh", "en"}``（缺省语言回退到 group id）；
+    - ``inline``：同一行内联组合的控件标识（如 TV 的 ``ibull``）；
+    - ``tooltip``：悬停说明的双语文案 ``{"zh", "en"}``；
+    - ``hidden``：True 表示向后兼容的旧参数，不在默认表单平铺显示，但校验/脚本照常接受。
+    """
+    group = spec.get("group")
+    if group is not None:
+        if not isinstance(group, str) or not group or len(group) > MAX_NAME_CHARS:
+            raise ChartError(f"META params[{index}].group must be a non-empty short string")
+        out["group"] = group
+    group_labels = spec.get("groupLabels")
+    if group_labels is not None:
+        if not isinstance(group_labels, dict):
+            raise ChartError(f"META params[{index}].groupLabels must be an object")
+        for lang in ("zh", "en"):
+            value = group_labels.get(lang)
+            if value is not None and (
+                not isinstance(value, str) or not value or len(value) > MAX_NAME_CHARS
+            ):
+                raise ChartError(
+                    f"META params[{index}].groupLabels.{lang} must be a short string"
+                )
+        out["groupLabels"] = {
+            "zh": group_labels.get("zh", out.get("group", "")),
+            "en": group_labels.get("en", out.get("group", "")),
+        }
+    inline = spec.get("inline")
+    if inline is not None:
+        if not isinstance(inline, str) or not inline or len(inline) > MAX_NAME_CHARS:
+            raise ChartError(f"META params[{index}].inline must be a non-empty short string")
+        out["inline"] = inline
+    tooltip = spec.get("tooltip")
+    if tooltip is not None:
+        if not isinstance(tooltip, dict):
+            raise ChartError(f"META params[{index}].tooltip must be an object")
+        for lang in ("zh", "en"):
+            value = tooltip.get(lang)
+            if value is not None and (
+                not isinstance(value, str) or len(value) > MAX_NAME_CHARS
+            ):
+                raise ChartError(f"META params[{index}].tooltip.{lang} must be a short string")
+        tooltip_zh = tooltip.get("zh")
+        tooltip_en = tooltip.get("en")
+        out["tooltip"] = {
+            "zh": tooltip_zh if tooltip_zh is not None else (tooltip_en or ""),
+            "en": tooltip_en if tooltip_en is not None else (tooltip_zh or ""),
+        }
+    hidden = spec.get("hidden")
+    if hidden is not None:
+        if not isinstance(hidden, bool):
+            raise ChartError(f"META params[{index}].hidden must be a boolean")
+        out["hidden"] = hidden
 
 def _validate_series_spec(spec: Any, index: int) -> dict[str, Any]:
     if not isinstance(spec, dict):

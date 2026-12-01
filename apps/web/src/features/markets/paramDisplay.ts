@@ -26,3 +26,26 @@ export function paramValueText(spec: ChartParamSpec, raw: string | undefined): s
   if (raw !== undefined && raw !== '') return raw;
   return String(spec.default);
 }
+
+/** 写入语言偏好（与 `uiLanguage` 同键 `tradepulse.lang`；i18n Provider 也读写它）。 */
+export function setUiLanguage(lang: 'zh' | 'en'): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem('tradepulse.lang', lang);
+  } catch {
+    /* 隐私模式等写入失败：忽略 */
+  }
+}
+
+/** Bilingual tooltip text (empty string when the spec has no tooltip). */
+export function paramTooltip(spec: ChartParamSpec, lang: 'zh' | 'en' = uiLanguage()): string {
+  return spec.tooltip?.[lang] ?? spec.tooltip?.zh ?? '';
+}
+
+/** Bilingual TV group title (falls back to the raw group key uppercased, or ''). */
+export function paramGroupLabel(spec: ChartParamSpec, lang: 'zh' | 'en' = uiLanguage()): string {
+  const labels = spec.groupLabels;
+  if (labels) return labels[lang] || labels.zh || spec.group || '';
+  if (spec.group) return spec.group.toUpperCase();
+  return '';
+}

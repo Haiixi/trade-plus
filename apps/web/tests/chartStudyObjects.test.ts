@@ -349,3 +349,81 @@ test('objectOutsideViewport: 起点滚出右边界或失效点在可视区左侧
   // 失效点不在数据内（null）且起点在可视区内 → 无法判定，不裁
   assert.equal(objectOutsideViewport(10, null, 800), false);
 });
+
+test('meta 视觉字段透传到 ChartStudyObjectView 并影响 objectContentSig', () => {
+  const state = applySnapshot(
+    null,
+    snapshot([
+      block({
+        id: 'sw:1',
+        type: 'swingHigh',
+        price: { value: 112 },
+        meta: { pointOnly: true },
+      }),
+      block({
+        id: 'pdh:1',
+        type: 'prevDayHigh',
+        price: { value: 115 },
+        meta: { extendRight: true, labelAlign: 'right' },
+      }),
+      block({
+        id: 'fvg:1',
+        type: 'fvgUp',
+        price: { top: 108, bottom: 105 },
+        meta: { extendBars: 3, borderless: true, hideLabel: true },
+      }),
+      block({
+        id: 'zone:p',
+        type: 'premiumZone',
+        price: { top: 120, bottom: 110 },
+        meta: { borderless: true, labelPos: 'topCenter' },
+      }),
+    ]),
+  );
+  const view = buildChartStudiesView(state, {});
+  assert.ok(view);
+  const byId = new Map(view.objects.map((o) => [o.id, o]));
+  assert.equal(byId.get('sw:1')?.pointOnly, true);
+  assert.equal(byId.get('pdh:1')?.extendRight, true);
+  assert.equal(byId.get('pdh:1')?.labelAlign, 'right');
+  assert.equal(byId.get('fvg:1')?.extendBars, 3);
+  assert.equal(byId.get('fvg:1')?.borderless, true);
+  assert.equal(byId.get('fvg:1')?.hideLabel, true);
+  assert.equal(byId.get('zone:p')?.labelPos, 'topCenter');
+
+  const sig1 = objectContentSig(view.objects);
+  const mutated = buildChartStudiesView(
+    applySnapshot(
+      null,
+      snapshot([
+        block({
+          id: 'sw:1',
+          type: 'swingHigh',
+          price: { value: 112 },
+          meta: { pointOnly: false },
+        }),
+        block({
+          id: 'pdh:1',
+          type: 'prevDayHigh',
+          price: { value: 115 },
+          meta: { extendRight: true, labelAlign: 'right' },
+        }),
+        block({
+          id: 'fvg:1',
+          type: 'fvgUp',
+          price: { top: 108, bottom: 105 },
+          meta: { extendBars: 3, borderless: true, hideLabel: true },
+        }),
+        block({
+          id: 'zone:p',
+          type: 'premiumZone',
+          price: { top: 120, bottom: 110 },
+          meta: { borderless: true, labelPos: 'topCenter' },
+        }),
+      ]),
+    ),
+    {},
+  );
+  assert.ok(mutated);
+  assert.notEqual(objectContentSig(mutated.objects), sig1);
+});

@@ -1,25 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { ChartParamSpec } from '../chartStudiesApi';
-import { paramDisplayName } from '../paramDisplay';
-import { ChartParamControl } from './ChartParamControl';
-
-type GroupKey = 'switch' | 'mode' | 'color' | 'value';
-
-const GROUP_ORDER: GroupKey[] = ['value', 'mode', 'color', 'switch'];
-
-const GROUP_LABEL: Record<GroupKey, string> = {
-  value: '数值参数',
-  mode: '模式与周期',
-  color: '配色',
-  switch: '显示与开关',
-};
-
-function groupOf(spec: ChartParamSpec): GroupKey {
-  if (spec.type === 'bool') return 'switch';
-  if (spec.type === 'color') return 'color';
-  if (spec.type === 'enum' || spec.type === 'timeframe') return 'mode';
-  return 'value';
-}
+import type { BasicSeriesStyle } from '../basicIndicatorConfig';
+import type { ObjectStyleOverride } from '../chartObjectStyle';
+import { useI18n } from '../../../shared/i18n';
+import {
+  ObjectStyleSection,
+  ParamSections,
+  SeriesStyleSection,
+  StudyConfigTabs,
+  VisibilitySection,
+  type ObjectStyleRow,
+  type SeriesStyleRow,
+  type StudyConfigTab,
+} from './StudyConfigModal';
 
 export type ChartParamPanelProps = {
   name: string;
@@ -30,11 +23,30 @@ export type ChartParamPanelProps = {
   /** 默认收起（只留标题行）；传 true 可默认展开。 */
   defaultOpen?: boolean;
   status?: string;
+  /** 图表研究对象类别的「样式」页签行（线型/线宽/标签字号）。 */
+  objectStyleRows?: ObjectStyleRow[];
+  onObjectStyleChange?: (key: string, patch: ObjectStyleOverride) => void;
+  /** 基础指标序列的「样式」页签行（显隐/颜色/线宽/线型）。 */
+  seriesStyleRows?: SeriesStyleRow[];
+  onSeriesStyleChange?: (key: string, patch: Partial<BasicSeriesStyle>) => void;
+  /** 「可见范围」页签：全部周期 + 当前可见集合 + 切换回调。 */
+  visibilityIntervals?: readonly string[];
+  visibleIntervals?: readonly string[];
+  onVisibleIntervalToggle?: (interval: string, next: boolean) => void;
+  /** 页签下方的备注（如平台只读说明）。 */
+  note?: string;
+  /** 头部右侧的附加操作（如「⚙ 打开弹窗」）。 */
+  headerExtra?: React.ReactNode;
+  /** true 时只渲染三页签正文（弹窗内部复用），不渲染卡片壳。 */
+  embedded?: boolean;
 };
 
 /**
- * 图表策略/指标的参数面板：按「数值 / 模式与周期 / 配色 / 显示开关」分组，
- * 网格对齐、可折叠，避免几十个参数平铺成一片。
+ * 统一整齐的 TV 风格配置卡片：三页签（输入 / 样式 / 可见范围），
+ * 与 `StudyConfigModal` 共用同一套排版组件。旧的「数值/模式/配色/开关」
+ * 简单分组被 TV 分组（`group`/`groupLabels`）取代；旧兼容参数
+ * （`hidden === true`）不再平铺。全部 `data-testid`（`${testIdPrefix}-panel`、
+ * `${testIdPrefix}-${spec.key}`）保持不变。
  */
 export function ChartParamPanel({
   name,
@@ -44,23 +56,77 @@ export function ChartParamPanel({
   testIdPrefix,
   defaultOpen,
   status,
+  objectStyleRows,
+  onObjectStyleChange,
+  seriesStyleRows,
+  onSeriesStyleChange,
+  visibilityIntervals,
+  visibleIntervals,
+  onVisibleIntervalToggle,
+  note,
+  headerExtra,
+  embedded = false,
 }: ChartParamPanelProps) {
+  const { t, lang } = useI18n();
   const [open, setOpen] = useState(defaultOpen ?? false);
+  const [tab, setTab] = useState<StudyConfigTab>('inputs');
 
-  const groups = useMemo(() => {
-    const map = new Map<GroupKey, ChartParamSpec[]>();
-    for (const spec of params) {
-      const key = groupOf(spec);
-      const list = map.get(key) ?? [];
-      list.push(spec);
-      map.set(key, list);
-    }
-    return GROUP_ORDER.filter((key) => (map.get(key)?.length ?? 0) > 0).map((key) => ({
-      key,
-      label: GROUP_LABEL[key],
-      items: map.get(key) ?? [],
-    }));
-  }, [params]);
+  const hasStyle =
+    ((objectStyleRows?.length ?? 0) > 0 && !!onObjectStyleChange) ||
+    ((seriesStyleRows?.length ?? 0) > 0 && !!onSeriesStyleChange);
+  const hasVisibility = !!visibilityIntervals && !!visibleIntervals && !!onVisibleIntervalToggle;
+
+  const body = (
+    <StudyConfigTabs
+      active={tab}
+      onTabChange={setTab}
+      testIdPrefix={testIdPrefix}
+      inputs={
+        <ParamSections
+          params={params}
+          values={values}
+          onChange={onChange}
+          testIdPrefix={testIdPrefix}
+          lang={lang}
+        />
+      }
+      style={
+        !hasStyle ? null : (
+          <div className="tv-style-wrap">
+            {seriesStyleRows && seriesStyleRows.length > 0 && onSeriesStyleChange ? (
+              <SeriesStyleSection
+                rows={seriesStyleRows}
+                onChange={onSeriesStyleChange}
+                testIdPrefix={`${testIdPrefix}-series`}
+              />
+            ) : null}
+            {objectStyleRows && objectStyleRows.length > 0 && onObjectStyleChange ? (
+              <ObjectStyleSection rows={objectStyleRows} onChange={onObjectStyleChange} />
+            ) : null}
+          </div>
+        )
+      }
+      visibility={
+        !hasVisibility || !visibleIntervals || !visibilityIntervals ? null : (
+          <VisibilitySection
+            intervals={visibilityIntervals}
+            visible={visibleIntervals}
+            onToggle={onVisibleIntervalToggle}
+            testIdPrefix={testIdPrefix}
+          />
+        )
+      }
+    />
+  );
+
+  if (embedded) {
+    return (
+      <>
+        {body}
+        {note ? <p className="study-modal-note">{note}</p> : null}
+      </>
+    );
+  }
 
   if (params.length === 0) return null;
 
@@ -81,50 +147,19 @@ export function ChartParamPanel({
             ▸
           </span>
           <strong>{name}</strong>
-          <span className="param-count">{params.length} 项参数</span>
+          <span className="param-count">
+            {params.length} {t('param_count')}
+          </span>
           {status ? <span className="param-status">{status}</span> : null}
         </button>
         <div className="param-panel-actions">
+          {headerExtra}
           <button type="button" className="btn btn-sm btn-ghost" onClick={reset}>
-            重置默认
+            {t('reset_default')}
           </button>
         </div>
       </header>
-
-      {open ? (
-        <div className="param-body">
-          {groups.map((group) => (
-            <div className="param-section" key={group.key}>
-              <div className="param-section-title">
-                {group.label}
-                <span className="param-section-count">{group.items.length}</span>
-              </div>
-              <div className="param-grid">
-                {group.items.map((spec) => {
-                  const label = paramDisplayName(spec);
-                  const isSwitch = spec.type === 'bool';
-                  return (
-                    <label
-                      key={spec.key}
-                      className={isSwitch ? 'param-field is-switch' : 'param-field'}
-                      title={spec.key}
-                    >
-                      <span className="param-label">{label}</span>
-                      <ChartParamControl
-                        spec={spec}
-                        raw={values?.[spec.key]}
-                        testId={`${testIdPrefix}-${spec.key}`}
-                        width={isSwitch ? undefined : 112}
-                        onChange={(next) => onChange(spec.key, next)}
-                      />
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : null}
+      {open ? <div className="param-body">{body}</div> : null}
     </section>
   );
 }

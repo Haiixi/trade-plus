@@ -17,8 +17,8 @@ export const STYLE_LINE_STYLES = ['solid', 'dashed', 'dotted'] as const;
 export const STYLE_LABEL_SIZES = ['tiny', 'small', 'normal'] as const;
 export const STYLE_LINE_WIDTHS = [1, 2, 3] as const;
 
-/** 可见范围：这些周期上隐藏该图层。 */
-export const VISIBILITY_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
+/** 可见范围：这些周期上隐藏该图层。与行情页周期按钮完全一致（无 1m）。 */
+export const VISIBILITY_INTERVALS = ['5m', '15m', '1h', '4h', '1d', '1w', '1M', '1y'] as const;
 
 const STYLE_KEY = 'tradepulse.chartObjectStyle';
 const VISIBILITY_KEY = 'tradepulse.chartObjectVisibility';

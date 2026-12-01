@@ -3,6 +3,7 @@ package com.tradepulse.strategy.service;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -120,8 +121,11 @@ public class StrategyService {
 
     @Transactional(readOnly = true)
     public StrategyListResponse list(AuthUserPrincipal principal) {
+        // 用户策略在前（新→旧），平台内置策略在后
         List<StrategySummaryResponse> items =
-                strategyRepository.findByUserIdOrderByUpdatedAtDesc(principal.getUserId()).stream()
+                strategyRepository
+                        .findByUserIdOrPlatformTrueOrderByPlatformAscUpdatedAtDesc(principal.getUserId())
+                        .stream()
                         .map(
                                 strategy -> {
                                     StrategyVersion latest =
@@ -149,7 +153,7 @@ public class StrategyService {
 
     @Transactional
     public StrategyDetailResponse pause(AuthUserPrincipal principal, String publicId) {
-        Strategy strategy = requireAccessibleStrategy(principal.getUserId(), publicId);
+        Strategy strategy = requireWritableStrategy(principal.getUserId(), publicId);
         if (!STATUS_ACTIVE.equals(strategy.getStatus())) {
             throw new ApiException(
                     ErrorCode.CONFLICT,
@@ -165,7 +169,7 @@ public class StrategyService {
 
     @Transactional
     public StrategyDetailResponse resume(AuthUserPrincipal principal, String publicId) {
-        Strategy strategy = requireAccessibleStrategy(principal.getUserId(), publicId);
+        Strategy strategy = requireWritableStrategy(principal.getUserId(), publicId);
         String status = strategy.getStatus();
         if (!STATUS_PAUSED.equals(status) && !STATUS_ERROR.equals(status)) {
             throw new ApiException(
@@ -192,7 +196,7 @@ public class StrategyService {
     @Transactional
     public StrategyDetailResponse addVersion(
             AuthUserPrincipal principal, String publicId, CreateStrategyVersionRequest request) {
-        Strategy strategy = requireAccessibleStrategy(principal.getUserId(), publicId);
+        Strategy strategy = requireWritableStrategy(principal.getUserId(), publicId);
         StrategyVersion latest = requireLatestVersion(strategy.getId());
         String dialect = latest.getDialect();
         String source = request.sourceText();
@@ -234,7 +238,7 @@ public class StrategyService {
     }
 
     public StrategyDetailResponse updateExecution(AuthUserPrincipal principal, String publicId) {
-        requireAccessibleStrategy(principal.getUserId(), publicId);
+        requireWritableStrategy(principal.getUserId(), publicId);
         throw new ApiException(
                 ErrorCode.VALIDATION_ERROR,
                 HttpStatus.BAD_REQUEST,
@@ -282,6 +286,9 @@ public class StrategyService {
         return d;
     }
 
+    /**
+     * 读路径（get/listSignals/挂图表）：属主或平台内置策略都可见；平台策略对他人只读。
+     */
     private Strategy requireAccessibleStrategy(Long userId, String publicIdRaw) {
         UUID publicId = parsePublicId(publicIdRaw);
         Strategy strategy =
@@ -293,9 +300,21 @@ public class StrategyService {
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
                                                 "Strategy not found"));
-        if (!strategy.getUserId().equals(userId)) {
+        if (strategy.isPlatform() || strategy.getUserId().equals(userId)) {
+            return strategy;
+        }
+        throw new ApiException(
+                ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Strategy access denied");
+    }
+
+    /** 写路径（pause/resume/addVersion/updateExecution）：平台内置策略只读，明确 403。 */
+    private Strategy requireWritableStrategy(Long userId, String publicIdRaw) {
+        Strategy strategy = requireAccessibleStrategy(userId, publicIdRaw);
+        if (strategy.isPlatform()) {
             throw new ApiException(
-                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Strategy access denied");
+                    ErrorCode.FORBIDDEN,
+                    HttpStatus.FORBIDDEN,
+                    "Platform built-in strategy is read-only; copy it to your own strategies first");
         }
         return strategy;
     }
@@ -336,7 +355,12 @@ public class StrategyService {
                 subscriptionRepository.findByStrategyIdOrderByCreatedAtAsc(strategy.getId()).stream()
                         .map(SubscriptionSummaryResponse::from)
                         .toList();
-        return StrategyDetailResponse.from(strategy, latest, subscriptions);
+        // 平台策略透出参数元数据（策略页概览），普通策略无该字段数据（空列表）
+        List<Map<String, Object>> params =
+                strategy.isPlatform()
+                        ? PlatformStrategySeeder.paramsFor(strategy.getBuiltinKey())
+                        : List.of();
+        return StrategyDetailResponse.from(strategy, latest, subscriptions, params);
     }
 
     private static int normalizeLimit(Integer limit) {

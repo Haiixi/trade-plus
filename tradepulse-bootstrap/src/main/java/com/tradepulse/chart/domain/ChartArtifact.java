@@ -37,8 +37,17 @@ public class ChartArtifact {
     @Column(name = "public_id", nullable = false, unique = true)
     private UUID publicId;
 
-    @Column(name = "user_id", nullable = false)
+    /** 属主用户 id；平台内置产物为 NULL（is_platform=TRUE）。 */
+    @Column(name = "user_id")
     private Long userId;
+
+    /** TRUE = 平台内置产物（所有用户可挂载，只读）。 */
+    @Column(name = "is_platform", nullable = false)
+    private boolean platform;
+
+    /** 平台内置产物稳定键（SMC / SUPERTREND_SPECIAL_PATTERNS），非平台产物为 NULL。 */
+    @Column(name = "builtin_key", length = 64)
+    private String builtinKey;
 
     /** INDICATOR | STRATEGY（来自编译请求 studyKind）。 */
     @Column(nullable = false, length = 32)
@@ -89,6 +98,34 @@ public class ChartArtifact {
             Instant createdAt) {
         this.publicId = publicId;
         this.userId = userId;
+        this.kind = kind;
+        this.name = name;
+        this.language = language;
+        this.sourceText = sourceText;
+        this.sourceDigest = sourceDigest;
+        this.overlay = overlay;
+        this.warmup = warmup;
+        this.meta = meta;
+        this.createdAt = createdAt;
+    }
+
+    /** 平台内置产物构造（user_id = NULL，is_platform = TRUE）。 */
+    public ChartArtifact(
+            UUID publicId,
+            String builtinKey,
+            String kind,
+            String name,
+            String language,
+            String sourceText,
+            String sourceDigest,
+            boolean overlay,
+            int warmup,
+            JsonNode meta,
+            Instant createdAt) {
+        this.publicId = publicId;
+        this.userId = null;
+        this.platform = true;
+        this.builtinKey = builtinKey;
         this.kind = kind;
         this.name = name;
         this.language = language;

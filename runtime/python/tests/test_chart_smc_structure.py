@@ -102,7 +102,8 @@ SEGMENTS = [
     (105.5, 10, 0.60),
     (111.5, 22, -0.55),
 ]
-SMC_PARAMS = {"swingLength": 5, "internalLength": 2, "maxOrderBlocks": 6}
+SMC_PARAMS = {"swingLength": 5, "internalLength": 2, "maxOrderBlocks": 6,
+              "showSwingsPoints": True}
 
 
 def _run_smc(bars):
@@ -189,13 +190,23 @@ def test_smc_structure_emits_bos_then_choch_with_objects() -> None:
         assert obj["price"]["value"] > 0
         assert obj["anchorTime"] <= obj["confirmTime"]
         assert obj["id"].startswith(("structure:bos:", "structure:choch:"))
+        # TV 对齐：结构标签居中（meta.labelAlign = center）
+        assert obj["meta"]["labelAlign"] == "center"
 
-    highs = [obj for obj in objects.values() if obj["type"] == "swingHigh"]
-    lows = [obj for obj in objects.values() if obj["type"] == "swingLow"]
+    highs = [
+        obj for obj in objects.values()
+        if obj["type"] == "swingHigh" and not (obj.get("meta") or {}).get("trailing")
+    ]
+    lows = [
+        obj for obj in objects.values()
+        if obj["type"] == "swingLow" and not (obj.get("meta") or {}).get("trailing")
+    ]
     assert highs and lows
     for obj in highs + lows:
-        assert obj["scope"] in ("swing", "internal")
+        assert obj["scope"] == "swing"
         assert obj["price"]["value"] > 0
+        # 摆动点是「只画标签」的对象，不画贯穿全图的横线
+        assert obj["meta"]["pointOnly"] is True
 
 
 def test_smc_order_blocks_carry_price_bounds_and_lifecycle() -> None:
@@ -319,15 +330,36 @@ def test_smc_detects_equal_highs_and_lows_within_tolerance() -> None:
     assert equal_highs, "两个等高的摆动高点必须产出 EQH"
     assert equal_lows, "两个等低的摆动低点必须产出 EQL"
     for obj in equal_highs + equal_lows:
-        price = obj["price"]
-        assert price["top"] >= price["bottom"]
-        assert obj["label"] in ("等高", "等低")
+        # TV 对齐：等高/等低是一条点线连接（price.value + dotted），默认英文标签
+        assert obj["price"]["value"] > 0
+        assert obj["style"]["lineStyle"] == "dotted"
+        assert obj["anchorTime"] < obj["invalidateTime"]
+        assert obj["label"] in ("EQH", "EQL")
         assert obj["meta"]["tolerancePct"] == 0.05
+        assert obj["meta"]["labelAlign"] == "center"
         assert obj["scope"] in ("swing", "internal")
         assert obj["id"].startswith("equal:")
+    # 中文标签按 labelLang 切换
+    zh = run_session(SMC_SOURCE, dict(params, labelLang="zh"), bars)
+    zh_labels = {o["label"] for o in zh["objects"] if o["type"] in ("equalHighs", "equalLows")}
+    assert zh_labels <= {"等高", "等低"}
     # 相邻摆动高点相差远超容差（104.75 vs 108.75）→ 不判定为等高
     far_apart = run_session(SMC_SOURCE, dict(SMC_PARAMS), _bars(120, SEGMENTS))
     assert [o for o in far_apart["objects"] if o["type"] in ("equalHighs", "equalLows")] == []
+
+
+def test_equal_highs_lows_toggle_and_label_size() -> None:
+    """showEqualHighsLows 开关与 equalLabelSize 生效。"""
+    bars = _bars(112, EQUAL_SEGMENTS)
+    off = run_session(SMC_SOURCE, dict(SMC_PARAMS, showEqualHighsLows=False), bars)
+    assert [o for o in off["objects"] if o["type"] in ("equalHighs", "equalLows")] == []
+    # 关掉开关后事件也不再出现（TV 的 getCurrentStructure(equalHighLow) 不再调用）
+    assert not any(e["kind"] in ("eqhFormed", "eqlFormed") for e in off["events"])
+
+    on = run_session(SMC_SOURCE, dict(SMC_PARAMS, equalLabelSize="normal"), bars)
+    equals = [o for o in on["objects"] if o["type"] in ("equalHighs", "equalLows")]
+    assert equals
+    assert {o["style"]["labelSize"] for o in equals} == {"normal"}
 
 
 def test_smc_marks_swept_levels_weak() -> None:

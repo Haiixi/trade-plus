@@ -568,25 +568,32 @@ function stateWithEvents(instanceId: string, artifactId: string, events: ChartSt
   };
 }
 
-test('buildChartStudiesView: SMC levelBreak/gap markers stay out of the view by default and come back when ticked', () => {
+test('buildChartStudiesView: all 5 SMC marker groups stay hidden by default and come back when ticked', () => {
   const state = stateWithEvents('s0', 'smc-art', [
     ev({ id: 'pdh-1', kind: 'pdhBreak', order: 0 }),
     ev({ id: 'fvg-1', kind: 'fvgUp', order: 1 }),
     ev({ id: 'ob-1', kind: 'obCreated', order: 2 }),
     ev({ id: 'bos-1', kind: 'bosUp', order: 3 }),
+    ev({ id: 'eqh-1', kind: 'eqhFormed', order: 4 }),
   ]);
   const view = buildChartStudiesView(state, {});
   assert.ok(view);
-  // 默认：破前高/低（levelBreak）与缺口（gap）不进视图；订单块与结构照常
-  assert.deepEqual(view.markers.map((m) => m.id), ['s0:ob-1', 's0:bos-1']);
+  // 默认：SMC 五组柱上箭头标记全部隐藏，保持 TV 风格干净图面
+  assert.deepEqual(view.markers.map((m) => m.id), []);
 
   const owner = studySourceKey(state.studies.s0);
   const shown = buildChartStudiesView(state, {
     [eventsDisplayKey(owner, 'levelBreak')]: true,
     [eventsDisplayKey(owner, 'gap')]: true,
+    [eventsDisplayKey(owner, 'orderBlock')]: true,
+    [eventsDisplayKey(owner, 'structure')]: true,
+    [eventsDisplayKey(owner, 'equal')]: true,
   });
   assert.ok(shown);
-  assert.deepEqual(shown.markers.map((m) => m.id), ['s0:pdh-1', 's0:fvg-1', 's0:ob-1', 's0:bos-1']);
+  assert.deepEqual(
+    shown.markers.map((m) => m.id),
+    ['s0:pdh-1', 's0:fvg-1', 's0:ob-1', 's0:bos-1', 's0:eqh-1'],
+  );
 });
 
 test('buildChartStudiesView: supertrend reversal/entry/exit markers all reach the view by default', () => {

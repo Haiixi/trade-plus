@@ -64,6 +64,24 @@ public class IndicatorService {
             Instant from,
             Instant to,
             Integer limit) {
+        return getOrCompute(instrumentId, interval, indicators, from, to, limit, null);
+    }
+
+    /**
+     * 指标计算入口（需求 #8）：{@code paramsJson} 为可选的 JSON 参数表
+     * （例如 {@code {"MA":{"fast":7,"mid":25,"slow":99},"BOLL":{"period":20,"mult":2.5}}}）。
+     * 未传/空白 → 与旧逻辑完全一致（默认常量参数）；传入 → 校验范围、动态扩大 warmup、
+     * paramsHash 反映实际参数值。
+     */
+    @Transactional(readOnly = true)
+    public IndicatorsResponse getOrCompute(
+            String instrumentId,
+            String interval,
+            Set<IndicatorType> indicators,
+            Instant from,
+            Instant to,
+            Integer limit,
+            String paramsJson) {
         Intervals.requireSupported(interval);
         if (!instrumentRepository.existsByInstrumentId(instrumentId)) {
             throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Instrument not found");
@@ -75,8 +93,16 @@ public class IndicatorService {
                     "indicators must not be empty");
         }
 
+        Map<IndicatorType, Map<String, Object>> effectiveParams = parseParams(paramsJson);
         int safeLimit = limit == null ? 300 : Math.min(Math.max(limit, 1), 2000);
-        int barLimit = Math.min(safeLimit + REQUEST_WARMUP_BARS, 20_000);
+        // 动态 warmup：用户传入参数时按最大所需周期扩容（+250 基础余量），封顶 20000
+        int warmupBars = REQUEST_WARMUP_BARS;
+        for (IndicatorType type : indicators) {
+            if (effectiveParams.containsKey(type)) {
+                warmupBars = Math.max(warmupBars, warmupPeriod(type, effectiveParams.get(type)) + REQUEST_WARMUP_BARS);
+            }
+        }
+        int barLimit = Math.min(safeLimit + warmupBars, 20_000);
         List<Candle> candles =
                 candleService.loadBarsForCompute(instrumentId, interval, from, to, barLimit);
 
@@ -89,8 +115,12 @@ public class IndicatorService {
         List<IndicatorBar> bars = candles.stream().map(this::toBar).toList();
         Map<String, IndicatorSeriesResponse> series = new LinkedHashMap<>();
         for (IndicatorType type : indicators) {
-            String paramsHash = IndicatorParams.paramsHash(type);
-            List<IndicatorPointResponse> points = trimTail(computePoints(type, bars), safeLimit);
+            Map<String, Object> typeParams = effectiveParams.get(type);
+            String paramsHash = typeParams == null
+                    ? IndicatorParams.paramsHash(type)
+                    : paramsHashFor(type, typeParams);
+            List<IndicatorPointResponse> points =
+                    trimTail(computePoints(type, bars, typeParams), safeLimit);
             series.put(type.name(), new IndicatorSeriesResponse(paramsHash, points));
         }
 
@@ -198,6 +228,44 @@ public class IndicatorService {
         return List.copyOf(byTime.values());
     }
 
+    /** {@code typeParams == null} → 默认常量参数（原逻辑）；否则走参数化重载。 */
+    private List<IndicatorPointResponse> computePoints(
+            IndicatorType type, List<IndicatorBar> bars, Map<String, Object> typeParams) {
+        if (typeParams == null) {
+            return computePoints(type, bars);
+        }
+        return switch (type) {
+            case MA -> MaCalculator.compute(
+                            bars,
+                            intParam(typeParams, "fast"),
+                            intParam(typeParams, "mid"),
+                            intParam(typeParams, "slow"))
+                    .stream().map(p -> point(p.openTime(), p.values())).toList();
+            case EMA -> EmaCalculator.compute(
+                            bars,
+                            intParam(typeParams, "fast"),
+                            intParam(typeParams, "mid"),
+                            intParam(typeParams, "slow"))
+                    .stream().map(p -> point(p.openTime(), p.values())).toList();
+            case BOLL -> BollCalculator.compute(bars, intParam(typeParams, "period"), doubleParam(typeParams, "mult"))
+                    .stream().map(p -> point(p.openTime(), p.values())).toList();
+            case MACD -> MacdCalculator.compute(
+                            bars,
+                            intParam(typeParams, "fast"),
+                            intParam(typeParams, "slow"),
+                            intParam(typeParams, "signal"))
+                    .stream().map(p -> point(p.openTime(), p.values())).toList();
+            case KDJ -> KdjCalculator.compute(
+                            bars,
+                            intParam(typeParams, "period"),
+                            intParam(typeParams, "kSmooth"),
+                            intParam(typeParams, "dSmooth"))
+                    .stream().map(p -> point(p.openTime(), p.values())).toList();
+            case RSI -> RsiCalculator.compute(bars, intParam(typeParams, "period"))
+                    .stream().map(p -> point(p.openTime(), p.values())).toList();
+        };
+    }
+
     private List<IndicatorPointResponse> computePoints(IndicatorType type, List<IndicatorBar> bars) {
         return switch (type) {
             case MA -> MaCalculator.compute(bars).stream()
@@ -241,6 +309,193 @@ public class IndicatorService {
                 candle.getHigh(),
                 candle.getLow(),
                 candle.getClose());
+    }
+
+    // ------------------------------------------------------------------
+    // params 查询参数解析与校验（需求 #8）
+
+    /** 各指标参数的取值范围（含缺省填充后的生效值校验）。 */
+    private static final int P_MAX = 500;
+    private static final int P_MIN_PERIOD = 2;
+    private static final double BOLL_MULT_MIN = 0.1;
+    private static final double BOLL_MULT_MAX = 10.0;
+    private static final int KDJ_SMOOTH_MAX = 100;
+
+    /**
+     * 解析并校验可选 {@code params} JSON：{@code {"MA":{"fast":7,"mid":25,"slow":99},...}}。
+     * 空白 → 空表（走默认常量参数）；缺省的参数键用默认值补齐；未知指标/未知键/非法 JSON/
+     * 超出范围 → 400 VALIDATION_ERROR。
+     */
+    public Map<IndicatorType, Map<String, Object>> parseParams(String paramsJson) {
+        if (paramsJson == null || paramsJson.isBlank()) {
+            return Map.of();
+        }
+        Map<String, Object> raw;
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> parsed = jsonMapper.readValue(paramsJson, Map.class);
+            raw = parsed;
+        } catch (Exception ex) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "params is not valid JSON");
+        }
+        Map<IndicatorType, Map<String, Object>> out = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : raw.entrySet()) {
+            IndicatorType type = resolveIndicatorToken(entry.getKey());
+            if (type == null) {
+                throw paramError("indicator " + entry.getKey(), "must be one of MA,EMA,BOLL,MACD,KDJ,RSI");
+            }
+            if (!(entry.getValue() instanceof Map<?, ?> providedRaw) || providedRaw.isEmpty()) {
+                throw paramError(entry.getKey(), "must be a non-empty object of param values");
+            }
+            Map<String, Object> effective = effectiveParams(type, providedRaw);
+            validateRanges(type, effective);
+            out.put(type, effective);
+        }
+        return out;
+    }
+
+    /** 已声明键用提供值（或默认值）补齐；未声明的键一律 400。 */
+    private Map<String, Object> effectiveParams(IndicatorType type, Map<?, ?> provided) {
+        Map<String, Object> defaults = switch (type) {
+            case MA, EMA -> Map.of(
+                    "fast", (long) IndicatorParams.MA_FAST,
+                    "mid", (long) IndicatorParams.MA_MID,
+                    "slow", (long) IndicatorParams.MA_SLOW);
+            case BOLL -> Map.of(
+                    "period", (long) IndicatorParams.BOLL_PERIOD,
+                    "mult", (double) IndicatorParams.BOLL_MULT);
+            case MACD -> Map.of(
+                    "fast", (long) IndicatorParams.MACD_FAST,
+                    "slow", (long) IndicatorParams.MACD_SLOW,
+                    "signal", (long) IndicatorParams.MACD_SIGNAL);
+            case KDJ -> Map.of(
+                    "period", (long) IndicatorParams.KDJ_PERIOD,
+                    "kSmooth", (long) IndicatorParams.KDJ_SIGNAL,
+                    "dSmooth", (long) IndicatorParams.KDJ_SIGNAL);
+            case RSI -> Map.of("period", (long) IndicatorParams.RSI_PERIOD);
+        };
+        Map<String, Object> effective = new LinkedHashMap<>(defaults);
+        for (Map.Entry<?, ?> entry : provided.entrySet()) {
+            String key = String.valueOf(entry.getKey());
+            if (!defaults.containsKey(key)) {
+                throw paramError(key, "is not a declared param of " + type.name());
+            }
+            effective.put(key, numericValue(key, entry.getValue()));
+        }
+        return effective;
+    }
+
+    private static void validateRanges(IndicatorType type, Map<String, Object> params) {
+        switch (type) {
+            case MA, EMA -> {
+                requireIntRange(params, "fast", 1, P_MAX);
+                requireIntRange(params, "mid", 1, P_MAX);
+                requireIntRange(params, "slow", 1, P_MAX);
+            }
+            case BOLL -> {
+                requireIntRange(params, "period", P_MIN_PERIOD, P_MAX);
+                requireDoubleRange(params, "mult", BOLL_MULT_MIN, BOLL_MULT_MAX);
+            }
+            case MACD -> {
+                requireIntRange(params, "fast", 1, P_MAX);
+                requireIntRange(params, "slow", 1, P_MAX);
+                requireIntRange(params, "signal", 1, P_MAX);
+                if (intParam(params, "fast") >= intParam(params, "slow")) {
+                    throw paramError("fast", "must be < slow");
+                }
+            }
+            case KDJ -> {
+                requireIntRange(params, "period", P_MIN_PERIOD, P_MAX);
+                requireIntRange(params, "kSmooth", 1, KDJ_SMOOTH_MAX);
+                requireIntRange(params, "dSmooth", 1, KDJ_SMOOTH_MAX);
+            }
+            case RSI -> requireIntRange(params, "period", P_MIN_PERIOD, P_MAX);
+        }
+    }
+
+    /** 该指标取数窗口需要的最大周期（动态 warmup 依据；MACD 计入 signal 平滑）。 */
+    private static int warmupPeriod(IndicatorType type, Map<String, Object> params) {
+        return switch (type) {
+            case MA, EMA -> Math.max(intParam(params, "fast"), Math.max(intParam(params, "mid"), intParam(params, "slow")));
+            case BOLL -> intParam(params, "period");
+            case MACD -> Math.max(intParam(params, "fast"), intParam(params, "slow")) + intParam(params, "signal") - 1;
+            case KDJ -> intParam(params, "period");
+            case RSI -> intParam(params, "period");
+        };
+    }
+
+    /** paramsHash 反映实际参数值（例如 MA_7_25_99 / BOLL_20_2.5）；格式与默认常量一致。 */
+    private static String paramsHashFor(IndicatorType type, Map<String, Object> params) {
+        return switch (type) {
+            case MA -> "MA_" + intParam(params, "fast") + "_" + intParam(params, "mid") + "_" + intParam(params, "slow");
+            case EMA -> "EMA_" + intParam(params, "fast") + "_" + intParam(params, "mid") + "_" + intParam(params, "slow");
+            case BOLL -> "BOLL_" + intParam(params, "period") + "_" + formatMult(doubleParam(params, "mult"));
+            case MACD -> "MACD_" + intParam(params, "fast") + "_" + intParam(params, "slow") + "_" + intParam(params, "signal");
+            case KDJ -> "KDJ_" + intParam(params, "period") + "_" + intParam(params, "kSmooth") + "_" + intParam(params, "dSmooth");
+            case RSI -> "RSI_" + intParam(params, "period");
+        };
+    }
+
+    private static String formatMult(double mult) {
+        return BigDecimal.valueOf(mult).stripTrailingZeros().toPlainString();
+    }
+
+    private static Object numericValue(String key, Object raw) {
+        if (raw instanceof Number number) {
+            double value = number.doubleValue();
+            if (!Double.isFinite(value)) {
+                throw paramError(key, "is not a finite number");
+            }
+            return value;
+        }
+        if (raw instanceof String text) {
+            try {
+                return Double.parseDouble(text.trim());
+            } catch (NumberFormatException ex) {
+                throw paramError(key, "is not a number");
+            }
+        }
+        throw paramError(key, "must be a number");
+    }
+
+    private static void requireIntRange(Map<String, Object> params, String key, int min, int max) {
+        double value = doubleParam(params, key);
+        if (value != Math.floor(value)) {
+            throw paramError(key, "must be an integer");
+        }
+        if (value < min || value > max) {
+            throw paramError(key, "must be within " + min + ".." + max);
+        }
+    }
+
+    private static void requireDoubleRange(Map<String, Object> params, String key, double min, double max) {
+        double value = doubleParam(params, key);
+        if (value < min || value > max) {
+            throw paramError(key, "must be within " + min + ".." + max);
+        }
+    }
+
+    static int intParam(Map<String, Object> params, String key) {
+        return (int) Math.round(doubleParam(params, key));
+    }
+
+    static double doubleParam(Map<String, Object> params, String key) {
+        Object value = params.get(key);
+        if (value instanceof Number number) {
+            return number.doubleValue();
+        }
+        if (value instanceof String text) {
+            return Double.parseDouble(text.trim());
+        }
+        throw new IllegalStateException("missing numeric param: " + key);
+    }
+
+    private static ApiException paramError(String key, String reason) {
+        return new ApiException(
+                ErrorCode.VALIDATION_ERROR,
+                HttpStatus.BAD_REQUEST,
+                "invalid params: " + key + " " + reason);
     }
 
     public static Set<IndicatorType> parseIndicators(String csv) {

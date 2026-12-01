@@ -77,8 +77,9 @@ export function lineContentSig(view: ChartStudySeriesView): string {
 }
 
 /**
- * 对象层签名：对象 id、状态、价格几何、锚点/首次可见/右边界、颜色/透明度/线型/显隐全部计入。
- * 对象是低频数据（几十条），逐条哈希即可；状态从 active→mitigated 必须重绘。
+ * 对象层签名：对象 id、状态、价格几何、锚点/首次可见/右边界、颜色/透明度/线型/线宽/字号/显隐
+ * 及 TradingView 视觉元数据（pointOnly/extendRight/extendBars/labelAlign/labelPos/borderless/hideLabel）全部计入。
+ * 对象是低频数据（几十条），逐条哈希即可；状态从 active→mitigated 或任一视觉字段变化必须重绘。
  */
 export function objectContentSig(objects: ChartStudyObjectView[]): string {
   let h = FNV_OFFSET;
@@ -87,9 +88,18 @@ export function objectContentSig(objects: ChartStudyObjectView[]): string {
     h = hashString(h, obj.status);
     h = hashString(h, obj.color);
     h = hashString(h, obj.lineStyle);
+    h = hashNumber(h, obj.lineWidth ?? 1);
+    h = hashString(h, obj.labelSize ?? 'small');
     h = hashString(h, obj.label);
     h = hashNumber(h, obj.opacity);
     h = hashNumber(h, obj.display ? 1 : 0);
+    h = hashNumber(h, obj.pointOnly ? 1 : 0);
+    h = hashNumber(h, obj.extendRight ? 1 : 0);
+    h = hashNumber(h, obj.extendBars ?? -1);
+    h = hashString(h, obj.labelAlign ?? '');
+    h = hashString(h, obj.labelPos ?? '');
+    h = hashNumber(h, obj.borderless ? 1 : 0);
+    h = hashNumber(h, obj.hideLabel ? 1 : 0);
     h = hashNumber(h, obj.anchorSec ?? -1);
     h = hashNumber(h, obj.startSec ?? -1);
     h = hashNumber(h, obj.endSec ?? -1);

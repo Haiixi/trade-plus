@@ -14,6 +14,7 @@ import {
   type IPrimitivePaneRenderer,
   type IPrimitivePaneView,
   LineStyle,
+  type LineWidth,
   type Logical,
   type LogicalRange,
   type MouseEventParams,
@@ -22,7 +23,8 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { chartPalette as P } from '../chartTheme';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useI18n } from '../../../shared/i18n';
 import { formatPrice } from '../marketId';
 import type {
   Candle,
@@ -34,12 +36,26 @@ import type {
 } from '../types';
 import type { ChartStudyEvent } from '../chartStudiesApi';
 import type {
+  ChartSizeMode,
   ChartStudiesView,
   ChartStudyFillView,
   ChartStudyObjectView,
   ChartStudySeriesView,
 } from '../chartStudyRender';
-import { objectOutsideViewport } from '../chartStudyRender';
+import {
+  CHART_DEFAULT_HEIGHT,
+  CHART_SUB_HEIGHT,
+  clampChartHeight,
+  computeFullscreenPaneHeights,
+  formatBasicIndicatorTitle,
+  isInsideMainPlotArea,
+  lineDashPattern,
+  resolveNormalChartHeight,
+  resolveObjectHorizontalSpan,
+  shiftPriceRangeByDrag,
+  toChartLineStyleCode,
+} from '../chartStudyRender';
+import type { BasicIndicatorConfigs, BasicIndicatorKey } from '../basicIndicatorConfig';
 import { syncCrosshairToChart } from './crosshairSync';
 import {
   countObjects,
@@ -80,6 +96,13 @@ type CandleChartProps = {
   customSubSeries?: CustomChartSeries | null;
   /** 图表会话研究层（线/填充/标记 + 事件），未挂载会话时为 undefined。 */
   studies?: ChartStudiesView;
+  /**
+   * 基础指标配置（需求 #8）：MA/EMA/BOLL/MACD/KDJ/RSI 的参数 / 序列样式 / 可见范围。
+   * 实时驱动主图与副图序列显隐、颜色、线宽、线型及动态图例参数文案。
+   */
+  basicIndicatorConfig?: BasicIndicatorConfigs;
+  /** 全屏模式顶部紧凑工具条内容（标的/周期/指标/语言切换）。 */
+  fullscreenHeader?: ReactNode;
   /** Change when instrument/interval resets — triggers fitContent. */
   resetKey?: string;
   /** Fired when user scrolls near the left edge and older bars may exist. */
@@ -392,28 +415,38 @@ function makeObjectPrimitive(
       const timeScale = chart.timeScale();
       const data = candleSeries.data();
       if (data.length === 0) return;
-      const lastTime = data[data.length - 1].time as UTCTimestamp;
+      const firstTime = data[0].time as number;
+      const lastTime = data[data.length - 1].time as number;
       const canvasWidth = timeScale.width();
+      const barSpacing = timeScale.options().barSpacing;
+      const timeToX = (sec: number) => timeScale.timeToCoordinate(sec as UTCTimestamp);
       target.useMediaCoordinateSpace(({ context: ctx }) => {
         for (const obj of objects) {
           if (!obj.display || obj.anchorSec == null) continue;
-          // 首次可见之前就已失效（可见区间为空）→ 不画
-          if (obj.startSec != null && obj.endSec != null && obj.startSec > obj.endSec) continue;
-          // 起点用首次可见时间（脚本声明"收完才可见"，无前视），否则从锚点起画
-          const startTime = (obj.startSec ?? obj.anchorSec) as UTCTimestamp;
-          const x1 = timeScale.timeToCoordinate(startTime);
-          if (x1 == null) continue;
-          const rightTime = (obj.endSec != null ? obj.endSec : lastTime) as UTCTimestamp;
-          const x2raw = timeScale.timeToCoordinate(rightTime);
-          // 可视区裁剪：整个对象在可视区左侧之外（失效点横坐标 < 0）、或起点已滚出
-          // 画布右边界 → 不画；起/终点不在数据内（坐标为 null）时保持原行为。
-          if (objectOutsideViewport(x1, obj.endSec != null ? (x2raw ?? null) : null, canvasWidth)) {
-            continue;
-          }
-          const x2 = Math.max(x1 + 3, x2raw ?? x1 + 48);
-          const width = Math.max(2, x2 - x1);
+          const span = resolveObjectHorizontalSpan(obj, {
+            firstTime,
+            lastTime,
+            barSpacing,
+            canvasWidth,
+            timeToX,
+          });
+          if (!span) continue;
+          const { x1, x2, pointOnly } = span;
           ctx.save();
-          if ('top' in obj.price) {
+          if (pointOnly) {
+            // 单点枢轴标签（HH/HL/LH/LL）：不画水平线，仅在锚点居中绘制标签
+            const anchorPrice = 'value' in obj.price ? obj.price.value : obj.price.top;
+            const y = candleSeries.priceToCoordinate(anchorPrice);
+            if (y != null && showLabels && !obj.hideLabel && obj.label) {
+              ctx.setLineDash([]);
+              ctx.fillStyle = withAlpha(obj.color, 0.95);
+              ctx.font = `${labelFontPx(obj.labelSize)}px sans-serif`;
+              ctx.textAlign = 'center';
+              const isLow = obj.type === 'swingLow';
+              ctx.textBaseline = isLow ? 'top' : 'bottom';
+              ctx.fillText(obj.label, x1, isLow ? y + 3 : Math.max(10, y - 3));
+            }
+          } else if ('top' in obj.price) {
             const yTop = candleSeries.priceToCoordinate(obj.price.top);
             const yBottom = candleSeries.priceToCoordinate(obj.price.bottom);
             if (yTop == null || yBottom == null) {
@@ -422,21 +455,40 @@ function makeObjectPrimitive(
             }
             const y = Math.min(yTop, yBottom);
             const height = Math.max(1, Math.abs(yBottom - yTop));
+            const width = Math.max(2, x2 - x1);
             // 降级（L2 常态 / L1 交互中）只画边框，不上半透明填充
             if (showFills) {
               ctx.fillStyle = withAlpha(obj.color, obj.opacity);
               ctx.fillRect(x1, y, width, height);
             }
-            ctx.strokeStyle = withAlpha(obj.color, Math.min(1, obj.opacity + 0.35));
-            ctx.lineWidth = obj.lineWidth ?? 1;
-            ctx.setLineDash(obj.lineStyle === 'solid' ? [] : [4, 3]);
-            ctx.strokeRect(x1 + 0.5, y + 0.5, width - 1, height - 1);
-            if (showLabels && obj.label) {
+            // borderless 且填充开启时不画边框（贴近 TV 观感）；降级无填充时保留细边框以可见
+            if (!obj.borderless || !showFills) {
+              ctx.strokeStyle = withAlpha(obj.color, Math.min(1, obj.opacity + 0.35));
+              ctx.lineWidth = obj.lineWidth ?? 1;
+              ctx.setLineDash(lineDashPattern(obj.lineStyle));
+              ctx.strokeRect(x1 + 0.5, y + 0.5, width - 1, height - 1);
+            }
+            if (showLabels && !obj.hideLabel && obj.label) {
               ctx.setLineDash([]);
               ctx.fillStyle = withAlpha(obj.color, 0.95);
-              ctx.font = labelFontPx(obj.labelSize) + 'px sans-serif';
-              ctx.textBaseline = 'bottom';
-              ctx.fillText(obj.label, x1 + 3, Math.max(9, y - 1));
+              ctx.font = `${labelFontPx(obj.labelSize)}px sans-serif`;
+              if (obj.labelPos === 'topCenter') {
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'bottom';
+                ctx.fillText(obj.label, (x1 + x2) / 2, Math.max(10, y - 3));
+              } else if (obj.labelPos === 'bottomCenter') {
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                ctx.fillText(obj.label, (x1 + x2) / 2, y + height + 3);
+              } else if (obj.labelPos === 'rightMiddle') {
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(obj.label, x2 + 4, y + height / 2);
+              } else {
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'bottom';
+                ctx.fillText(obj.label, x1 + 3, Math.max(9, y - 1));
+              }
             }
           } else {
             const y = candleSeries.priceToCoordinate(obj.price.value);
@@ -446,17 +498,45 @@ function makeObjectPrimitive(
             }
             ctx.strokeStyle = withAlpha(obj.color, Math.min(1, obj.opacity + 0.5));
             ctx.lineWidth = obj.lineWidth ?? 1;
-            ctx.setLineDash(obj.lineStyle === 'solid' ? [] : [4, 3]);
+            ctx.setLineDash(lineDashPattern(obj.lineStyle));
             ctx.beginPath();
             ctx.moveTo(x1, y + 0.5);
             ctx.lineTo(x2, y + 0.5);
             ctx.stroke();
-            if (showLabels && obj.label) {
+            if (showLabels && !obj.hideLabel && obj.label) {
               ctx.setLineDash([]);
               ctx.fillStyle = withAlpha(obj.color, 0.95);
-              ctx.font = labelFontPx(obj.labelSize) + 'px sans-serif';
-              ctx.textBaseline = 'bottom';
-              ctx.fillText(obj.label, x1 + 3, Math.max(9, y - 1));
+              ctx.font = `${labelFontPx(obj.labelSize)}px sans-serif`;
+              if (obj.labelAlign === 'center') {
+                const cx = (x1 + x2) / 2;
+                const placeBelow =
+                  obj.type === 'equalLows'
+                    ? true
+                    : obj.type === 'equalHighs'
+                      ? false
+                      : obj.direction === 'bearish';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = placeBelow ? 'top' : 'bottom';
+                ctx.fillText(obj.label, cx, placeBelow ? y + 3 : Math.max(10, y - 3));
+              } else if (obj.labelAlign === 'right') {
+                if (obj.id === 'trailing-high' || obj.type === 'swingHigh') {
+                  ctx.textAlign = 'right';
+                  ctx.textBaseline = 'bottom';
+                  ctx.fillText(obj.label, x2, Math.max(10, y - 3));
+                } else if (obj.id === 'trailing-low' || obj.type === 'swingLow') {
+                  ctx.textAlign = 'right';
+                  ctx.textBaseline = 'top';
+                  ctx.fillText(obj.label, x2, y + 3);
+                } else {
+                  ctx.textAlign = 'left';
+                  ctx.textBaseline = 'middle';
+                  ctx.fillText(obj.label, x2 + 4, y);
+                }
+              } else {
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'bottom';
+                ctx.fillText(obj.label, x1 + 3, Math.max(9, y - 1));
+              }
             }
           }
           ctx.restore();
@@ -483,26 +563,24 @@ function makeObjectPrimitive(
     },
   };
 }
-const EVENT_KIND_LABELS: Record<string, string> = {
-  openLong: '开多',
-  openShort: '开空',
-  closeLong: '平多',
-  closeShort: '平空',
-  reversalUp: '形态进',
-  reversalDown: '形态出',
+const EVENT_KIND_LABELS: Record<string, { zh: string; en: string }> = {
+  openLong: { zh: '开多', en: 'Open Long' },
+  openShort: { zh: '开空', en: 'Open Short' },
+  closeLong: { zh: '平多', en: 'Close Long' },
+  closeShort: { zh: '平空', en: 'Close Short' },
+  reversalUp: { zh: '形态进', en: 'Pattern In' },
+  reversalDown: { zh: '形态出', en: 'Pattern Out' },
 };
 
 /**
- * 事件提示文案：优先用脚本事件声明里的中文 title（events[].title；当前快照/patch
- * 载荷未透传该字段，一旦载荷携带即自动生效），拿不到声明 title 时回退内置 kind
- * 映射，再回退事件自带的标记文本（marker.text，同样来自脚本声明），最后回退 kind
- * 原文。不在前端硬编码 SMC 等 kind 的中文名——文案跟随脚本声明。
+ * 事件提示文案：优先用脚本事件声明里的 title，拿不到声明 title 时回退内置 kind
+ * 双语映射，再回退事件自带的标记文本（marker.text），最后回退 kind 原文。
  */
-function eventKindLabel(ev: ChartStudyEvent): string {
+function eventKindLabel(ev: ChartStudyEvent, lang: 'zh' | 'en'): string {
   const declared = typeof ev.title === 'string' ? ev.title.trim() : '';
   if (declared) return declared;
   const markerText = typeof ev.marker?.text === 'string' ? ev.marker.text.trim() : '';
-  return EVENT_KIND_LABELS[ev.kind] ?? (markerText || ev.kind);
+  return EVENT_KIND_LABELS[ev.kind]?.[lang] ?? (markerText || ev.kind);
 }
 
 /** ISO 时间串 → 秒时间戳；同一批 bar 的 openTime 在每次更新中重复出现，缓存后 O(1)。 */
@@ -724,6 +802,41 @@ function resolveSubKind(
   return 'off';
 }
 
+const CHART_SIZE_MODE_STORAGE_KEY = 'tradepulse.chartSizeMode';
+
+function loadChartSizeMode(): ChartSizeMode {
+  if (typeof localStorage === 'undefined') return 'standard';
+  try {
+    return localStorage.getItem(CHART_SIZE_MODE_STORAGE_KEY) === 'large' ? 'large' : 'standard';
+  } catch {
+    return 'standard';
+  }
+}
+
+function saveChartSizeMode(mode: ChartSizeMode): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(CHART_SIZE_MODE_STORAGE_KEY, mode);
+  } catch {
+    /* ignore storage failures */
+  }
+}
+
+function resolveLegendColor(
+  configs: BasicIndicatorConfigs | undefined,
+  key: BasicIndicatorKey,
+  seriesKeys: readonly string[],
+  fallback: string,
+): string {
+  const styles = configs?.[key]?.style;
+  if (!styles) return fallback;
+  for (const sk of seriesKeys) {
+    const st = styles[sk];
+    if (st && st.visible) return st.color;
+  }
+  return styles[seriesKeys[0]]?.color ?? fallback;
+}
+
 export function CandleChart({
   candles,
   mainIndicators,
@@ -737,19 +850,38 @@ export function CandleChart({
   customMainSeries,
   customSubSeries,
   studies,
+  basicIndicatorConfig,
+  fullscreenHeader,
   resetKey = '',
   onNeedOlderData,
 }: CandleChartProps) {
+  const { t, lang } = useI18n();
   const mainRef = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
+  const panesRef = useRef<HTMLDivElement>(null);
   /** 交互中（滚轮/拖拽未落定）：L1/L2 在这段时间降级绘制。 */
   const [interacting, setInteracting] = useState(false);
   /** L2 提示条上的「关闭图层」：关闭后整层研究内容不画，可恢复。 */
   const [budgetClosed, setBudgetClosed] = useState(false);
   const crosshairBridgeRef = useRef<HTMLDivElement>(null);
-  /** 右侧留白：打开后放开 fixRightEdge，可以向右拖出空白区、自由缩放。 */
-  const [freeRight, setFreeRight] = useState(false);
+  /** 右侧留白：默认打开（放开 fixRightEdge），支持自由向右拖进空白未来区。 */
+  const [freeRight, setFreeRight] = useState(true);
+  /** 标准 / 放大高度切换（持久化至 localStorage）。 */
+  const [sizeMode, setSizeMode] = useState<ChartSizeMode>(loadChartSizeMode);
+  /** 底部拖拽调高覆盖值（360px ~ 960px），点击标准/放大按钮时重置为 null。 */
+  const [customHeight, setCustomHeight] = useState<number | null>(null);
+  /** 全屏看图模式。 */
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  /** 当前视口宽度（用于移动端默认主图高度 340px 判定）。 */
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280,
+  );
+  /** 全屏下由 ResizeObserver 动态分配的主/副图高度。 */
+  const [fullscreenHeights, setFullscreenHeights] = useState<{
+    mainHeight: number;
+    subHeight: number;
+  } | null>(null);
   const mainChart = useRef<IChartApi | null>(null);
   const subChart = useRef<IChartApi | null>(null);
   const mainBundle = useRef<MainSeriesBundle | null>(null);
@@ -787,8 +919,25 @@ export function CandleChart({
   const studiesRef = useRef<ChartStudiesView | undefined>(undefined);
   studiesRef.current = studies;
 
+  const activeMainHeight =
+    isFullscreen && fullscreenHeights
+      ? fullscreenHeights.mainHeight
+      : resolveNormalChartHeight({ sizeMode, customHeight, viewportWidth });
+  const activeSubHeight =
+    isFullscreen && fullscreenHeights ? fullscreenHeights.subHeight : CHART_SUB_HEIGHT;
+
+  const resetView = useCallback(() => {
+    mainChart.current?.priceScale('right').applyOptions({ autoScale: true });
+    for (const chart of [mainChart.current, subChart.current]) {
+      if (!chart) continue;
+      chart.timeScale().applyOptions({ rightOffset: 16 });
+      chart.timeScale().fitContent();
+    }
+  }, []);
+
   useEffect(() => {
     if (!mainRef.current || !subRef.current) return;
+    const mainHost = mainRef.current;
 
     const common = {
       layout: {
@@ -823,10 +972,10 @@ export function CandleChart({
       },
       timeScale: {
         borderColor: P.border,
-        rightOffset: 4,
+        rightOffset: 16,
         // Free panning: the user may drag past the first or the last bar (blank space).
-        fixLeftEdge: true,
-        fixRightEdge: true,
+        fixLeftEdge: false,
+        fixRightEdge: false,
         minBarSpacing: 2,
         tickMarkFormatter: formatTickMark,
       },
@@ -834,7 +983,7 @@ export function CandleChart({
         mouseWheel: true,
         pressedMouseMove: true,
         horzTouchDrag: true,
-        vertTouchDrag: false,
+        vertTouchDrag: true,
       },
       handleScale: {
         mouseWheel: true,
@@ -844,14 +993,14 @@ export function CandleChart({
       },
     } as const;
 
-    const main = createChart(mainRef.current, {
+    const main = createChart(mainHost, {
       ...common,
-      height: 360,
+      height: CHART_DEFAULT_HEIGHT,
       autoSize: true,
     });
     const sub = createChart(subRef.current, {
       ...common,
-      height: 160,
+      height: CHART_SUB_HEIGHT,
       autoSize: true,
     });
     // 开发期调试钩子：E2E 用它精确读取可视区间（生产构建不注入）
@@ -882,6 +1031,59 @@ export function CandleChart({
     subBundle.current = { kind: 'off', series: [] };
     customMainBundle.current.clear();
     customSpecSigRef.current.clear();
+
+    // ---- 主图垂直自由拖动（与库原生水平拖动并存，实现 TradingView 2D 任意方向平移） ----
+    let vDrag: {
+      startY: number;
+      plotHeight: number;
+      startRange: { from: number; to: number };
+      moved: boolean;
+    } | null = null;
+
+    const endVerticalDrag = () => {
+      if (!vDrag) return;
+      vDrag = null;
+      mainHost.style.cursor = 'grab';
+    };
+
+    const onMainMouseDown = (ev: MouseEvent) => {
+      if (ev.button !== 0) return;
+      const rect = mainHost.getBoundingClientRect();
+      const localX = ev.clientX - rect.left;
+      const localY = ev.clientY - rect.top;
+      const psWidth = Math.max(64, main.priceScale('right').width() || 64);
+      if (!isInsideMainPlotArea(localX, localY, rect.width, rect.height, psWidth, 28)) {
+        return;
+      }
+      const startRange = main.priceScale('right').getVisibleRange();
+      if (!startRange) return;
+      vDrag = {
+        startY: ev.clientY,
+        plotHeight: Math.max(1, rect.height - 28),
+        startRange: { from: startRange.from, to: startRange.to },
+        moved: false,
+      };
+      mainHost.style.cursor = 'grabbing';
+    };
+
+    const onWindowMouseMove = (ev: MouseEvent) => {
+      if (!vDrag) return;
+      const dy = ev.clientY - vDrag.startY;
+      if (!vDrag.moved && Math.abs(dy) >= 3) {
+        vDrag.moved = true;
+        main.priceScale('right').applyOptions({ autoScale: false });
+      }
+      if (vDrag.moved) {
+        const next = shiftPriceRangeByDrag(vDrag.startRange, dy, vDrag.plotHeight);
+        main.priceScale('right').setVisibleRange(next);
+      }
+    };
+
+    mainHost.style.cursor = 'grab';
+    mainHost.addEventListener('mousedown', onMainMouseDown);
+    window.addEventListener('mousemove', onWindowMouseMove);
+    window.addEventListener('mouseup', endVerticalDrag);
+    window.addEventListener('blur', endVerticalDrag);
 
     const applyRange = (target: IChartApi, range: LogicalRange) => {
       const current = target.timeScale().getVisibleLogicalRange();
@@ -924,16 +1126,16 @@ export function CandleChart({
     ) => {
       const bridge = crosshairBridgeRef.current;
       const stack = stackRef.current;
-      const mainHost = mainRef.current;
+      const mainHostEl = mainRef.current;
       const subHost = subRef.current;
-      if (!bridge || !stack || !mainHost || !subHost || !point) {
+      if (!bridge || !stack || !mainHostEl || !subHost || !point) {
         hideCrosshairBridge();
         return;
       }
 
       const stackRect = stack.getBoundingClientRect();
       const sourceRect = sourceRef.current?.getBoundingClientRect();
-      const mainRect = mainHost.getBoundingClientRect();
+      const mainRect = mainHostEl.getBoundingClientRect();
       const subRect = subHost.getBoundingClientRect();
       if (!sourceRect || stackRect.width <= 0) {
         hideCrosshairBridge();
@@ -1005,12 +1207,17 @@ export function CandleChart({
     sub.subscribeCrosshairMove(onSubCrosshair);
 
     const onResize = () => {
+      setViewportWidth(window.innerWidth);
       if (mainRef.current) main.applyOptions({ width: mainRef.current.clientWidth });
       if (subRef.current) sub.applyOptions({ width: subRef.current.clientWidth });
     };
     window.addEventListener('resize', onResize);
 
     return () => {
+      mainHost.removeEventListener('mousedown', onMainMouseDown);
+      window.removeEventListener('mousemove', onWindowMouseMove);
+      window.removeEventListener('mouseup', endVerticalDrag);
+      window.removeEventListener('blur', endVerticalDrag);
       window.removeEventListener('resize', onResize);
       main.timeScale().unsubscribeVisibleLogicalRangeChange(onMainRange);
       sub.timeScale().unsubscribeVisibleLogicalRangeChange(onSubRange);
@@ -1025,7 +1232,104 @@ export function CandleChart({
     };
   }, []);
 
+  /** 同步全局语言到 lightweight-charts 本地化设置。 */
+  useEffect(() => {
+    const locale = lang === 'en' ? 'en-US' : 'zh-CN';
+    for (const chart of [mainChart.current, subChart.current]) {
+      chart?.applyOptions({ localization: { locale, timeFormatter: formatCrosshairTime } });
+    }
+  }, [lang]);
 
+  /** 持久化标准/放大高度模式。 */
+  useEffect(() => {
+    saveChartSizeMode(sizeMode);
+  }, [sizeMode]);
+
+  /** 全屏模式：锁定 body 滚动并支持 Esc 退出（若有弹窗打开则先由弹窗消费 Esc）。 */
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      if (document.querySelector('.study-modal-overlay')) return;
+      setIsFullscreen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isFullscreen]);
+
+  /** 全屏容器尺寸监听：动态计算并分配主图/副图高度，铺满整个视口。 */
+  useEffect(() => {
+    if (!isFullscreen) {
+      setFullscreenHeights(null);
+      return;
+    }
+    const panes = panesRef.current;
+    if (!panes) return;
+    const hasSub = subIndicator !== 'off';
+    const measure = () => {
+      const totalH = panes.clientHeight;
+      if (totalH <= 0) return;
+      // 每个 .chart-shell 在全屏下的上下 padding + border 约 18px，主副图间距 8px
+      const shellChrome = hasSub ? 36 : 18;
+      const gap = 8;
+      setFullscreenHeights(computeFullscreenPaneHeights(totalH - shellChrome, hasSub, gap));
+    };
+    measure();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(measure);
+      ro.observe(panes);
+    }
+    window.addEventListener('resize', measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [isFullscreen, subIndicator]);
+
+  /** 同步最新高度到主副图实例（兼顾 autoSize 与无 ResizeObserver 环境）。 */
+  useEffect(() => {
+    if (mainChart.current) {
+      mainChart.current.applyOptions({
+        height: activeMainHeight,
+        ...(mainRef.current?.clientWidth ? { width: mainRef.current.clientWidth } : {}),
+      });
+    }
+    if (subChart.current) {
+      subChart.current.applyOptions({
+        height: activeSubHeight,
+        ...(subRef.current?.clientWidth ? { width: subRef.current.clientWidth } : {}),
+      });
+    }
+  }, [activeMainHeight, activeSubHeight, isFullscreen, subIndicator]);
+
+  /** 底部拖拽调高手柄：支持 360px ~ 960px 自由拖拽主图高度。 */
+  const onResizeHandleMouseDown = useCallback(
+    (ev: React.MouseEvent<HTMLDivElement>) => {
+      if (isFullscreen) return;
+      ev.preventDefault();
+      const startY = ev.clientY;
+      const startH = activeMainHeight;
+      const prevSelect = document.body.style.userSelect;
+      document.body.style.userSelect = 'none';
+      const onMove = (moveEv: MouseEvent) => {
+        setCustomHeight(clampChartHeight(startH + (moveEv.clientY - startY)));
+      };
+      const onUp = () => {
+        document.body.style.userSelect = prevSelect;
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    },
+    [activeMainHeight, isFullscreen],
+  );
 
   /** 右侧留白开关：只在切换时改 timeScale 的 fixRightEdge，不动数据与默认视口。 */
   useEffect(() => {
@@ -1034,6 +1338,8 @@ export function CandleChart({
     }
   }, [freeRight]);
   useEffect(() => {
+    // 切换标的/周期时恢复价格轴自动缩放
+    mainChart.current?.priceScale('right').applyOptions({ autoScale: true });
     // 记录切换瞬间 props 里的旧数据签名：新周期的数据与旧数据可能共享部分 openTime
     // （例如 1d 的 00:00 也是 5m 的 00:00），仅凭 openTime 判序列身份会误判，
     // 故先用签名拦住旧数据，等真正的新周期数据到达后再 fit。
@@ -1108,22 +1414,42 @@ export function CandleChart({
     }
     candleDataRef.current = seriesData;
 
+    const basicLineOpts = (
+      indKey: BasicIndicatorKey,
+      seriesKey: string,
+      fallbackColor: string,
+      fallbackWidth: 1 | 2 | 3 = 1,
+      fallbackLineStyle: 'solid' | 'dashed' | 'dotted' = 'solid',
+    ) => {
+      const st = basicIndicatorConfig?.[indKey]?.style?.[seriesKey];
+      return {
+        visible: st?.visible ?? true,
+        color: st?.color ?? fallbackColor,
+        lineWidth: (st?.lineWidth ?? fallbackWidth) as LineWidth,
+        lineStyle: toChartLineStyleCode(st?.lineStyle ?? fallbackLineStyle) as LineStyle,
+      };
+    };
+
     if (showMa && maSeries) {
+      const keys = ['ma5', 'ma10', 'ma20'] as const;
+      const colors = ['#b46a46', '#c88735', '#5a4b43'] as const;
+      const widths = [1, 1, 2] as const;
       if (mb.ma.length === 0) {
         // 颜色与后端 BuiltinIndicatorCatalog 目录互为镜像——改任一处需同步另一处
-        for (const color of ['#b46a46', '#c88735', '#5a4b43'] as const) {
+        keys.forEach((key, i) => {
           mb.ma.push(
             main.addSeries(LineSeries, {
-              color,
-              lineWidth: 1,
+              ...basicLineOpts('MA', key, colors[i], widths[i], 'solid'),
               priceLineVisible: false,
               lastValueVisible: false,
             }),
           );
-        }
+        });
       }
-      const keys = ['ma5', 'ma10', 'ma20'] as const;
-      mb.ma.forEach((line, i) => line.setData(alignLine(times, maSeries?.points, keys[i])));
+      mb.ma.forEach((line, i) => {
+        line.applyOptions(basicLineOpts('MA', keys[i], colors[i], widths[i], 'solid'));
+        line.setData(alignLine(times, maSeries?.points, keys[i]));
+      });
     } else if (mb.ma.length > 0) {
       for (const s of mb.ma) {
         try {
@@ -1136,20 +1462,24 @@ export function CandleChart({
     }
 
     if (showEma && emaSeries) {
+      const keys = ['ema5', 'ema10', 'ema20'] as const;
+      const colors = ['#7c5cbf', '#2f6fed', '#b5496c'] as const;
+      const widths = [1, 1, 2] as const;
       if (mb.ema.length === 0) {
-        for (const color of ['#7c5cbf', '#2f6fed', '#b5496c'] as const) {
+        keys.forEach((key, i) => {
           mb.ema.push(
             main.addSeries(LineSeries, {
-              color,
-              lineWidth: 1,
+              ...basicLineOpts('EMA', key, colors[i], widths[i], 'solid'),
               priceLineVisible: false,
               lastValueVisible: false,
             }),
           );
-        }
+        });
       }
-      const keys = ['ema5', 'ema10', 'ema20'] as const;
-      mb.ema.forEach((line, i) => line.setData(alignLine(times, emaSeries?.points, keys[i])));
+      mb.ema.forEach((line, i) => {
+        line.applyOptions(basicLineOpts('EMA', keys[i], colors[i], widths[i], 'solid'));
+        line.setData(alignLine(times, emaSeries?.points, keys[i]));
+      });
     } else if (mb.ema.length > 0) {
       for (const s of mb.ema) {
         try {
@@ -1162,20 +1492,24 @@ export function CandleChart({
     }
 
     if (showBoll && bollSeries) {
+      const keys = ['upper', 'mid', 'lower'] as const;
+      const colors = ['#8a7a70', '#b46a46', '#8a7a70'] as const;
+      const styles = ['solid', 'dashed', 'solid'] as const;
       if (mb.boll.length === 0) {
-        for (const color of ['#8a7a70', '#b46a46', '#8a7a70'] as const) {
+        keys.forEach((key, i) => {
           mb.boll.push(
             main.addSeries(LineSeries, {
-              color,
-              lineWidth: 1,
+              ...basicLineOpts('BOLL', key, colors[i], 1, styles[i]),
               priceLineVisible: false,
               lastValueVisible: false,
             }),
           );
-        }
+        });
       }
-      const keys = ['upper', 'mid', 'lower'] as const;
-      mb.boll.forEach((line, i) => line.setData(alignLine(times, bollSeries?.points, keys[i])));
+      mb.boll.forEach((line, i) => {
+        line.applyOptions(basicLineOpts('BOLL', keys[i], colors[i], 1, styles[i]));
+        line.setData(alignLine(times, bollSeries?.points, keys[i]));
+      });
     } else if (mb.boll.length > 0) {
       for (const s of mb.boll) {
         try {
@@ -1331,13 +1665,38 @@ export function CandleChart({
 
     sb = subBundle.current!;
     if (sb.kind === 'MACD' && sb.series.length >= 3) {
+      (sb.series[0] as ISeriesApi<'Line'>).applyOptions(
+        basicLineOpts('MACD', 'dif', '#b46a46', 2, 'solid'),
+      );
+      (sb.series[1] as ISeriesApi<'Line'>).applyOptions(
+        basicLineOpts('MACD', 'dea', '#c88735', 1, 'solid'),
+      );
+      const histStyle = basicIndicatorConfig?.MACD?.style?.hist;
+      const histUpColor = histStyle?.color ?? P.up;
+      (sb.series[2] as ISeriesApi<'Histogram'>).applyOptions({
+        visible: histStyle?.visible ?? true,
+        color: histUpColor,
+      });
       sb.series[0].setData(alignLine(times, macdSeries?.points, 'dif'));
       sb.series[1].setData(alignLine(times, macdSeries?.points, 'dea'));
-      sb.series[2].setData(alignHist(times, macdSeries?.points, 'hist'));
+      sb.series[2].setData(
+        alignHist(times, macdSeries?.points, 'hist', { up: histUpColor, down: P.down }),
+      );
     } else if (sb.kind === 'KDJ' && sb.series.length >= 3) {
       const keys = ['k', 'd', 'j'] as const;
-      sb.series.forEach((s, i) => s.setData(alignLine(times, kdjSeries?.points, keys[i])));
+      const colors = ['#b46a46', '#c88735', '#5a4b43'] as const;
+      const widths = [2, 1, 1] as const;
+      const styles = ['solid', 'solid', 'dashed'] as const;
+      sb.series.forEach((s, i) => {
+        (s as ISeriesApi<'Line'>).applyOptions(
+          basicLineOpts('KDJ', keys[i], colors[i], widths[i], styles[i]),
+        );
+        s.setData(alignLine(times, kdjSeries?.points, keys[i]));
+      });
     } else if (sb.kind === 'RSI' && sb.series[0]) {
+      (sb.series[0] as ISeriesApi<'Line'>).applyOptions(
+        basicLineOpts('RSI', 'rsi', '#7c5cbf', 2, 'solid'),
+      );
       sb.series[0].setData(alignLine(times, rsiSeries?.points, 'rsi'));
     } else if (sb.kind.startsWith('custom:') && customSubSeries) {
       customSubSeries.specs.forEach((spec, i) => {
@@ -1447,6 +1806,7 @@ export function CandleChart({
     rsiSeries,
     customMainSeries,
     customSubSeries,
+    basicIndicatorConfig,
   ]);
 
   // ---- 图表会话研究层：线 / 填充 / 标记（独立效果，避免牵动主图 setData） ----
@@ -1810,10 +2170,30 @@ export function CandleChart({
   const up = shown ? Number(shown.close) >= Number(shown.open) : true;
   const toneClass = up ? 'legend-up' : 'legend-down';
   const subLabel = subIndicator.startsWith('custom:')
-    ? (customSubSeries?.name ?? '自定义')
+    ? (customSubSeries?.name ?? t('custom'))
     : subIndicator === 'off'
       ? ''
-      : subIndicator;
+      : subIndicator === 'MACD' || subIndicator === 'KDJ' || subIndicator === 'RSI'
+        ? formatBasicIndicatorTitle(subIndicator, basicIndicatorConfig?.[subIndicator])
+        : subIndicator;
+  const maLegendColor = resolveLegendColor(
+    basicIndicatorConfig,
+    'MA',
+    ['ma5', 'ma10', 'ma20'],
+    '#b46a46',
+  );
+  const emaLegendColor = resolveLegendColor(
+    basicIndicatorConfig,
+    'EMA',
+    ['ema5', 'ema10', 'ema20'],
+    '#7c5cbf',
+  );
+  const bollLegendColor = resolveLegendColor(
+    basicIndicatorConfig,
+    'BOLL',
+    ['mid', 'upper', 'lower'],
+    '#b46a46',
+  );
   // 悬停 bar（或最后一根）上的会话事件 → 信号 legend
   const shownEvents =
     hover != null
@@ -1822,7 +2202,7 @@ export function CandleChart({
         ? (studies?.eventsByTime.get(shownTs) ?? [])
         : [];
   const confirmTimeLabel = (ev: ChartStudyEvent): string => {
-    if (!ev.confirmedAt) return '未确认';
+    if (!ev.confirmedAt) return t('chart_signal_unconfirmed');
     const confirmed = toTs(ev.confirmedAt);
     const anchorSec = toTs(ev.anchorTime);
     const a = shanghaiParts(anchorSec);
@@ -1831,7 +2211,17 @@ export function CandleChart({
   };
 
   return (
-    <div ref={stackRef} className="chart-stack" style={{ marginTop: 12, position: 'relative' }}>
+    <div
+      ref={stackRef}
+      className={`chart-stack${isFullscreen ? ' is-fullscreen' : ''}`}
+      data-testid="chart-stack"
+      style={isFullscreen ? undefined : { marginTop: 12, position: 'relative' }}
+    >
+      {isFullscreen && fullscreenHeader ? (
+        <div className="chart-fullscreen-header" data-testid="chart-fullscreen-header">
+          {fullscreenHeader}
+        </div>
+      ) : null}
       {budgetClosed ? (
         <div
           data-testid="render-budget-closed"
@@ -1845,14 +2235,14 @@ export function CandleChart({
             fontSize: 12,
           }}
         >
-          研究图层已因同屏对象过多（{budgetCounts.total} 个）关闭。
+          {`${t('chart_budget_closed')} (${budgetCounts.total} ${t('chart_budget_objects_unit')})`}
           <button
             type="button"
             data-testid="render-budget-restore"
             onClick={() => setBudgetClosed(false)}
             style={{ marginLeft: 8, background: 'none', border: 'none', color: '#f0b90b', cursor: 'pointer', textDecoration: 'underline' }}
           >
-            恢复图层
+            {t('chart_budget_restore')}
           </button>
         </div>
       ) : policy.showHint ? (
@@ -1868,140 +2258,176 @@ export function CandleChart({
             fontSize: 12,
           }}
         >
-          同屏对象 {budgetCounts.total} 个，已进入精简绘制：隐藏事件标记与填充，只保留线条与对象边框。
+          {`${budgetCounts.total} ${t('chart_budget_objects_unit')} · ${t('chart_budget_hint')}`}
           <button
             type="button"
             data-testid="render-budget-hint-close"
             onClick={() => setBudgetClosed(true)}
             style={{ marginLeft: 8, background: 'none', border: 'none', color: '#f0b90b', cursor: 'pointer', textDecoration: 'underline' }}
           >
-            关闭图层 / Hide
+            {t('chart_budget_hide')}
           </button>
         </div>
       ) : null}
-      <section className="chart-shell">
-        <div className="chart-ohlc" aria-live="polite">
-          {shown ? (
-            <>
-              <span className="chart-ohlc-time">{formatCrosshairTime(shownTs as UTCTimestamp)}</span>
-              <span>
-                开 <strong className={toneClass}>{formatPrice(shown.open)}</strong>
-              </span>
-              <span>
-                高 <strong className={toneClass}>{formatPrice(shown.high)}</strong>
-              </span>
-              <span>
-                低 <strong className={toneClass}>{formatPrice(shown.low)}</strong>
-              </span>
-              <span>
-                收 <strong className={toneClass}>{formatPrice(shown.close)}</strong>
-              </span>
-              <span>
-                量 <strong>{formatPrice(shown.volume)}</strong>
-              </span>
-            </>
-          ) : (
-            <span>暂无数据 / No data</span>
-          )}
-          <button
-            type="button"
-            className="chart-free-right"
-            data-testid="chart-free-right-toggle"
-            aria-pressed={freeRight}
-            title="右侧留白：打开后可以向右拖出空白区、自由缩放；关闭时贴住最新一根"
-            onClick={() => setFreeRight((value) => !value)}
-            style={{
-              marginLeft: 'auto',
-              fontSize: 11,
-              padding: '1px 8px',
-              borderRadius: 4,
-              border: '1px solid currentColor',
-              background: freeRight ? 'rgba(240, 185, 11, 0.18)' : 'transparent',
-              color: freeRight ? '#f0b90b' : 'inherit',
-              cursor: 'pointer',
-            }}
-          >
-            {freeRight ? '右侧留白：开' : '右侧留白：关'}
-          </button>
-        </div>
-        <div className="chart-legend chart-legend-secondary">
-          {mainIndicators.includes('MA') ? (
-            <span className="legend-item" style={{ color: '#b46a46' }}>
-              <span className="legend-line" />
-              MA
-            </span>
-          ) : null}
-          {mainIndicators.includes('EMA') ? (
-            <span className="legend-item" style={{ color: '#7c5cbf' }}>
-              <span className="legend-line" />
-              EMA
-            </span>
-          ) : null}
-          {mainIndicators.includes('BOLL') ? (
-            <span className="legend-item" style={{ color: 'var(--warn)' }}>
-              <span className="legend-line" />
-              BOLL
-            </span>
-          ) : null}
-          {(customMainSeries ?? []).map((c) =>
-            c.specs
-              .filter((s) => s.type === 'line')
-              .map((s) => (
-                <span
-                  key={`${c.id}:${s.key}`}
-                  className="legend-item"
-                  style={{ color: s.color ?? '#7a6ff0' }}
-                >
-                  <span className="legend-line" />
-                  {c.name}:{s.key}
+      <div ref={panesRef} className="chart-panes">
+        <section className="chart-shell chart-main-shell">
+          <div className="chart-ohlc" aria-live="polite">
+            {shown ? (
+              <>
+                <span className="chart-ohlc-time">{formatCrosshairTime(shownTs as UTCTimestamp)}</span>
+                <span>
+                  {t('chart_open')} <strong className={toneClass}>{formatPrice(shown.open)}</strong>
                 </span>
-              )),
-          )}
-        </div>
-        {shownEvents.length > 0 ? (
-          <div
-            className="chart-legend"
-            style={{ top: 'calc(var(--space-3) + 44px)' }}
-            data-testid="chart-signal-legend"
-          >
-            {shownEvents.map((ev) => (
-              <span
-                key={ev.id}
-                className="legend-item"
-                style={{ color: ev.marker?.color ?? 'var(--fg-2)' }}
+                <span>
+                  {t('chart_high')} <strong className={toneClass}>{formatPrice(shown.high)}</strong>
+                </span>
+                <span>
+                  {t('chart_low')} <strong className={toneClass}>{formatPrice(shown.low)}</strong>
+                </span>
+                <span>
+                  {t('chart_close')} <strong className={toneClass}>{formatPrice(shown.close)}</strong>
+                </span>
+                <span>
+                  {t('chart_volume')} <strong>{formatPrice(shown.volume)}</strong>
+                </span>
+              </>
+            ) : (
+              <span>{t('chart_no_data')}</span>
+            )}
+            <div className="chart-controls">
+              <button
+                type="button"
+                className={`chart-ctrl-btn chart-free-right${freeRight ? ' is-active' : ''}`}
+                data-testid="chart-free-right-toggle"
+                aria-pressed={freeRight}
+                title={t('chart_free_right_title')}
+                onClick={() => setFreeRight((value) => !value)}
               >
-                <span
-                  className="legend-line"
-                  style={{ background: ev.marker?.color ?? 'currentColor' }}
-                />
-                {`信号 / Signal：${eventKindLabel(ev)} · 触发 ${formatCrosshairTime(toTs(ev.anchorTime)).slice(5)} · 收盘确认 ${confirmTimeLabel(ev)}`}
-              </span>
-            ))}
+                {freeRight ? t('chart_free_right_on') : t('chart_free_right_off')}
+              </button>
+              <button
+                type="button"
+                className="chart-ctrl-btn"
+                data-testid="chart-reset-view"
+                title={t('chart_reset_view_title')}
+                onClick={resetView}
+              >
+                {t('chart_reset_view')}
+              </button>
+              {!isFullscreen ? (
+                <button
+                  type="button"
+                  className={`chart-ctrl-btn${sizeMode === 'large' && customHeight == null ? ' is-active' : ''}`}
+                  data-testid="chart-size-toggle"
+                  aria-pressed={sizeMode === 'large'}
+                  title={t('chart_size_toggle_title')}
+                  onClick={() => {
+                    setCustomHeight(null);
+                    setSizeMode((prev) => (prev === 'large' ? 'standard' : 'large'));
+                  }}
+                >
+                  {sizeMode === 'large' ? t('chart_size_standard') : t('chart_size_expand')}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={`chart-ctrl-btn${isFullscreen ? ' is-active' : ''}`}
+                data-testid="chart-fullscreen-toggle"
+                aria-pressed={isFullscreen}
+                title={t('chart_fullscreen_title')}
+                onClick={() => setIsFullscreen((prev) => !prev)}
+              >
+                {isFullscreen ? t('chart_exit_fullscreen') : t('chart_fullscreen')}
+              </button>
+            </div>
           </div>
-        ) : null}
-        <div
-          ref={mainRef}
-          style={{ width: '100%', height: 360 }}
-          data-testid="chart-main"
-          onDoubleClick={() => {
-            // Double-click resets pan/zoom and jumps back to the latest bar.
-            for (const chart of [mainChart.current, subChart.current]) {
-              if (!chart) continue;
-              chart.timeScale().fitContent();
-            }
-          }}
-        />
-      </section>
-      <section
-        className="chart-shell subchart"
-        style={{ display: subIndicator === 'off' ? 'none' : undefined }}
-      >
-        <div className="chart-legend">
-          <strong>{subLabel}</strong>
-          <span>共享时间轴 / Shared axis</span>
-        </div>
-        <div ref={subRef} style={{ width: '100%', height: 160 }} />
-      </section>
+          <div className="chart-legend chart-legend-secondary">
+            {mainIndicators.includes('MA') ? (
+              <span className="legend-item" style={{ color: maLegendColor }}>
+                <span className="legend-line" />
+                {formatBasicIndicatorTitle('MA', basicIndicatorConfig?.MA)}
+              </span>
+            ) : null}
+            {mainIndicators.includes('EMA') ? (
+              <span className="legend-item" style={{ color: emaLegendColor }}>
+                <span className="legend-line" />
+                {formatBasicIndicatorTitle('EMA', basicIndicatorConfig?.EMA)}
+              </span>
+            ) : null}
+            {mainIndicators.includes('BOLL') ? (
+              <span className="legend-item" style={{ color: bollLegendColor }}>
+                <span className="legend-line" />
+                {formatBasicIndicatorTitle('BOLL', basicIndicatorConfig?.BOLL)}
+              </span>
+            ) : null}
+            {(customMainSeries ?? []).map((c) =>
+              c.specs
+                .filter((s) => s.type === 'line')
+                .map((s) => (
+                  <span
+                    key={`${c.id}:${s.key}`}
+                    className="legend-item"
+                    style={{ color: s.color ?? '#7a6ff0' }}
+                  >
+                    <span className="legend-line" />
+                    {c.name}:{s.key}
+                  </span>
+                )),
+            )}
+          </div>
+          {shownEvents.length > 0 ? (
+            <div
+              className="chart-legend"
+              style={{ top: 'calc(var(--space-3) + 44px)' }}
+              data-testid="chart-signal-legend"
+            >
+              {shownEvents.map((ev) => (
+                <span
+                  key={ev.id}
+                  className="legend-item"
+                  style={{ color: ev.marker?.color ?? 'var(--fg-2)' }}
+                >
+                  <span
+                    className="legend-line"
+                    style={{ background: ev.marker?.color ?? 'currentColor' }}
+                  />
+                  {`${t('chart_signal_prefix')}：${eventKindLabel(ev, lang)} · ${t('chart_signal_trigger')} ${formatCrosshairTime(toTs(ev.anchorTime)).slice(5)} · ${t('chart_signal_confirm')} ${confirmTimeLabel(ev)}`}
+                </span>
+              ))}
+            </div>
+          ) : null}
+          <div
+            ref={mainRef}
+            className="chart-main-host"
+            style={{ width: '100%', height: activeMainHeight }}
+            data-testid="chart-main"
+            onDoubleClick={resetView}
+          />
+          {!isFullscreen ? (
+            <div
+              className="chart-resize-handle"
+              data-testid="chart-resize-handle"
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label={t('chart_resize_handle_title')}
+              title={t('chart_resize_handle_title')}
+              onMouseDown={onResizeHandleMouseDown}
+            >
+              <span className="chart-resize-grip" aria-hidden="true" />
+            </div>
+          ) : null}
+        </section>
+        <section
+          className="chart-shell subchart"
+          style={{ display: subIndicator === 'off' ? 'none' : undefined }}
+        >
+          <div className="chart-legend">
+            <strong>{subLabel}</strong>
+            <span>{t('chart_shared_axis')}</span>
+          </div>
+          <div ref={subRef} style={{ width: '100%', height: activeSubHeight }} />
+        </section>
+      </div>
       <div ref={crosshairBridgeRef} className="chart-crosshair-bridge" aria-hidden="true" />
     </div>
   );
