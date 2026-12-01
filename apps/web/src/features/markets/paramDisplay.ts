@@ -49,3 +49,68 @@ export function paramGroupLabel(spec: ChartParamSpec, lang: 'zh' | 'en' = uiLang
   if (spec.group) return spec.group.toUpperCase();
   return '';
 }
+
+/**
+ * 平台内置指标/策略展示名双语格式化：
+ * - 中文模式保留后端下发的原始中文名；
+ * - 英文模式下对已知平台内置键（SMC / SUPERTREND_SPECIAL_PATTERNS）输出规范英文名。
+ */
+export function formatPlatformDisplayName(
+  item: { name: string; builtinKey?: string | null; isPlatform?: boolean },
+  lang: 'zh' | 'en' = uiLanguage(),
+): string {
+  if (lang !== 'en') return item.name;
+  const key = (item.builtinKey ?? '').trim().toUpperCase();
+  if (key === 'SMC' || (!key && item.isPlatform && /SMC|聪明钱/i.test(item.name))) {
+    return 'Smart Money Concepts (SMC)';
+  }
+  if (
+    key === 'SUPERTREND_SPECIAL_PATTERNS' ||
+    (!key && item.isPlatform && /超级趋势|SUPERTREND/i.test(item.name))
+  ) {
+    return 'SuperTrend Special Patterns';
+  }
+  return item.name;
+}
+
+const KNOWN_SERIES_EN: Record<string, string> = {
+  摆动高点: 'Swing High',
+  摆动低点: 'Swing Low',
+  上轨: 'Upper Band',
+  中轨: 'Mid Band',
+  下轨: 'Lower Band',
+  趋势线: 'Trend',
+  多头趋势: 'Bull Trend',
+  空头趋势: 'Bear Trend',
+  快线: 'Fast',
+  慢线: 'Slow',
+};
+
+/**
+ * 研究序列标题按当前语言友好显示：
+ * - 例如「摆动高点 Swing High」：英文下显示「Swing High」，中文下显示「摆动高点」；
+ * - 纯中文内置标题在英文下查表回退，其他标题原样返回。
+ */
+export function formatStudySeriesTitle(title: string, lang: 'zh' | 'en' = uiLanguage()): string {
+  const trimmed = title.trim();
+  if (!trimmed) return title;
+  // 模式 1：「中文名 English Name」
+  const zhEn = /^([\u4e00-\u9fff][\u4e00-\u9fff\s·、（）()0-9-]*?)\s+([A-Za-z][A-Za-z0-9\s/().+-]*)$/.exec(
+    trimmed,
+  );
+  if (zhEn) {
+    return lang === 'en' ? zhEn[2].trim() : zhEn[1].trim();
+  }
+  // 模式 2：「English Name 中文名」
+  const enZh = /^([A-Za-z][A-Za-z0-9\s/().+-]*?)\s+([\u4e00-\u9fff][\u4e00-\u9fff\s·、（）()0-9-]*)$/.exec(
+    trimmed,
+  );
+  if (enZh) {
+    return lang === 'en' ? enZh[1].trim() : enZh[2].trim();
+  }
+  if (lang === 'en' && KNOWN_SERIES_EN[trimmed]) {
+    return KNOWN_SERIES_EN[trimmed];
+  }
+  return trimmed;
+}
+

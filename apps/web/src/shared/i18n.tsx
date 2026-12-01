@@ -128,8 +128,10 @@ export const DICT = {
   status_error: { zh: '错误', en: 'Error' },
   ready: { zh: '就绪', en: 'Ready' },
   warming_up: { zh: '预热中', en: 'Warming up' },
-  load_older: { zh: '加载更早', en: 'Older' },
+  load_older: { zh: '加载更早', en: 'Load older' },
   loading_ellipsis: { zh: '加载中…', en: 'Loading…' },
+  recent_bar_label: { zh: '最近浏览', en: 'Recently viewed' },
+  recent_label: { zh: '最近', en: 'Recent' },
   style_and_visibility: { zh: '样式 / 可见范围', en: 'Style / Visibility' },
   style_visible_block: { zh: '可见范围', en: 'Visibility' },
   layer_fill: { zh: '填充', en: 'Fill' },
@@ -186,6 +188,12 @@ export const DICT = {
   },
   chart_budget_hide: { zh: '关闭图层', en: 'Hide layer' },
   chart_budget_objects_unit: { zh: '个对象', en: 'objects' },
+  chart_error_title: { zh: '图表渲染出现异常', en: 'Chart rendering error' },
+  chart_error_desc: {
+    zh: '图表组件遇到了意外错误，已自动隔离，不会影响页面其余功能。',
+    en: 'The chart component encountered an unexpected error and was isolated safely.',
+  },
+  chart_error_retry: { zh: '重试', en: 'Retry' },
   no_artifacts_hint: {
     zh: '暂无产物，先导入一份 Python 图表源码',
     en: 'No artifacts yet — import some Python chart source first',
@@ -316,6 +324,13 @@ export const DICT = {
   subscriptions_count: { zh: '个订阅', en: ' subscriptions' },
   latest_version: { zh: '最新版本', en: 'Latest version' },
   no_version_info: { zh: '无版本信息', en: 'No version info' },
+  strategy_metadata: { zh: '元数据', en: 'Metadata' },
+  strategy_runtime_mount: { zh: '运行挂载', en: 'Runtime Subscriptions' },
+  strategy_mount_hint: {
+    zh: '标的、周期与 PAPER/LIVE 执行已迁到模拟盘订阅。',
+    en: 'Instruments, intervals, and PAPER/LIVE execution live under Paper subscriptions.',
+  },
+  mount_in_paper: { zh: '在模拟盘挂载', en: 'Attach in Paper' },
   pick_strategy_hint: {
     zh: '从左侧选择策略，或新建一条 PYTHON 策略。',
     en: 'Pick a strategy on the left, or create a PYTHON strategy.',

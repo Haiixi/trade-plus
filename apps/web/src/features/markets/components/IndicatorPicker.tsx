@@ -7,10 +7,12 @@ import type { Bilingual } from '../../../shared/i18n';
 export function PickerShell({
   label,
   summary,
+  menuClassName,
   children,
 }: {
   label: string;
   summary: string;
+  menuClassName?: string;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -48,7 +50,11 @@ export function PickerShell({
         <span aria-hidden="true">▾</span>
       </button>
       {open ? (
-        <div className="picker-menu" id={menuId} role="menu">
+        <div
+          className={menuClassName ? `picker-menu ${menuClassName}` : 'picker-menu'}
+          id={menuId}
+          role="menu"
+        >
           {children(() => setOpen(false))}
         </div>
       ) : null}

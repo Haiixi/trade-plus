@@ -16,7 +16,7 @@ import {
   type BasicIndicatorKey,
 } from '../../markets/basicIndicatorConfig';
 import type { ChartParamSpec } from '../../markets/chartStudiesApi';
-import { paramDisplayName } from '../../markets/paramDisplay';
+import { formatPlatformDisplayName, paramDisplayName } from '../../markets/paramDisplay';
 import {
   createCustomIndicator,
   deleteCustomIndicator,
@@ -730,7 +730,11 @@ export function IndicatorsPage() {
               <div key={item.key} className="snapshot-row" style={{ alignItems: 'center' }}>
                 <span>
                   <span className="toolbar-group">
-                    <strong>{item.label}</strong>
+                    <strong>
+                      {lang === 'en' && (BASIC_INDICATOR_KEYS as readonly string[]).includes(item.key)
+                        ? item.key
+                        : item.label}
+                    </strong>
                     <span className="badge">{t('builtin_label')}</span>
                     <span className="badge">{item.overlay ? t('main_overlay') : t('sub_overlay')}</span>
                     {item.params.map((p) => (
@@ -790,6 +794,7 @@ export function IndicatorsPage() {
             {platformIndicators.map((item) => {
               const testKey = item.builtinKey || item.publicId;
               const isSmc = item.builtinKey === 'SMC';
+              const displayName = formatPlatformDisplayName(item, lang);
               return (
                 <div
                   key={item.publicId}
@@ -799,7 +804,7 @@ export function IndicatorsPage() {
                 >
                   <span>
                     <span className="toolbar-group">
-                      <strong>{item.name}</strong>
+                      <strong>{displayName}</strong>
                       <span className="badge badge-platform">{t('platform_label')}</span>
                       <span className="badge">{item.overlay ? t('main_overlay') : t('sub_overlay')}</span>
                       <span className="badge">
@@ -807,7 +812,7 @@ export function IndicatorsPage() {
                       </span>
                     </span>
                     <div className="small muted">
-                      {item.description || (isSmc ? t('smc_desc') : '')}
+                      {lang === 'en' && isSmc ? t('smc_desc') : item.description || (isSmc ? t('smc_desc') : '')}
                     </div>
                   </span>
                   <span className="toolbar-group">
@@ -815,7 +820,7 @@ export function IndicatorsPage() {
                       className="btn btn-sm"
                       type="button"
                       data-testid={isSmc ? 'smc-view-code' : `platform-view-code-${testKey}`}
-                      onClick={() => setCodeView({ title: item.name, source: item.sourceText })}
+                      onClick={() => setCodeView({ title: displayName, source: item.sourceText })}
                     >
                       {t('view_code')}
                     </button>
@@ -952,7 +957,7 @@ export function IndicatorsPage() {
 
         {configTarget?.kind === 'platform' && platformIndicator ? (
           <StudyConfigModal
-            name={platformIndicator.item.name}
+            name={formatPlatformDisplayName(platformIndicator.item, lang)}
             params={toChartParamSpecs(platformIndicator.item.params)}
             values={platformIndicator.values}
             testIdPrefix={`platform-indicator-${platformIndicator.item.builtinKey || platformIndicator.item.publicId}`}

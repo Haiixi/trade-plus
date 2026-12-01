@@ -44,14 +44,18 @@ import type {
 } from '../chartStudyRender';
 import {
   CHART_DEFAULT_HEIGHT,
+  CHART_DEFAULT_RIGHT_OFFSET,
   CHART_SUB_HEIGHT,
   clampChartHeight,
   computeFullscreenPaneHeights,
+  computeInitialLogicalRange,
+  computePrependedLogicalRange,
   formatBasicIndicatorTitle,
   isInsideMainPlotArea,
   lineDashPattern,
   resolveNormalChartHeight,
   resolveObjectHorizontalSpan,
+  resolveObjectLabelPlacement,
   shiftPriceRangeByDrag,
   toChartLineStyleCode,
 } from '../chartStudyRender';
@@ -421,6 +425,40 @@ function makeObjectPrimitive(
       const barSpacing = timeScale.options().barSpacing;
       const timeToX = (sec: number) => timeScale.timeToCoordinate(sec as UTCTimestamp);
       target.useMediaCoordinateSpace(({ context: ctx }) => {
+        const drawLabel = (
+          label: string,
+          color: string,
+          labelSize: ChartStudyObjectView['labelSize'],
+          opts: {
+            x2: number;
+            lineY: number;
+            preferredX: number;
+            preferredY: number;
+            preferredAlign: 'left' | 'center' | 'right';
+            preferredBaseline: 'top' | 'middle' | 'bottom';
+          },
+        ) => {
+          const fontPx = labelFontPx(labelSize);
+          ctx.setLineDash([]);
+          ctx.fillStyle = withAlpha(color, 0.95);
+          ctx.font = `${fontPx}px sans-serif`;
+          const textWidth = ctx.measureText(label).width;
+          const placed = resolveObjectLabelPlacement({
+            x2: opts.x2,
+            lineY: opts.lineY,
+            preferredX: opts.preferredX,
+            preferredY: opts.preferredY,
+            textWidth,
+            canvasWidth,
+            preferredAlign: opts.preferredAlign,
+            preferredBaseline: opts.preferredBaseline,
+            fontPx,
+          });
+          ctx.textAlign = placed.textAlign;
+          ctx.textBaseline = placed.textBaseline;
+          ctx.fillText(label, placed.x, placed.y);
+        };
+
         for (const obj of objects) {
           if (!obj.display || obj.anchorSec == null) continue;
           const span = resolveObjectHorizontalSpan(obj, {
@@ -438,13 +476,15 @@ function makeObjectPrimitive(
             const anchorPrice = 'value' in obj.price ? obj.price.value : obj.price.top;
             const y = candleSeries.priceToCoordinate(anchorPrice);
             if (y != null && showLabels && !obj.hideLabel && obj.label) {
-              ctx.setLineDash([]);
-              ctx.fillStyle = withAlpha(obj.color, 0.95);
-              ctx.font = `${labelFontPx(obj.labelSize)}px sans-serif`;
-              ctx.textAlign = 'center';
               const isLow = obj.type === 'swingLow';
-              ctx.textBaseline = isLow ? 'top' : 'bottom';
-              ctx.fillText(obj.label, x1, isLow ? y + 3 : Math.max(10, y - 3));
+              drawLabel(obj.label, obj.color, obj.labelSize, {
+                x2: x1,
+                lineY: y,
+                preferredX: x1,
+                preferredY: isLow ? y + 3 : y - 3,
+                preferredAlign: 'center',
+                preferredBaseline: isLow ? 'top' : 'bottom',
+              });
             }
           } else if ('top' in obj.price) {
             const yTop = candleSeries.priceToCoordinate(obj.price.top);
@@ -469,25 +509,42 @@ function makeObjectPrimitive(
               ctx.strokeRect(x1 + 0.5, y + 0.5, width - 1, height - 1);
             }
             if (showLabels && !obj.hideLabel && obj.label) {
-              ctx.setLineDash([]);
-              ctx.fillStyle = withAlpha(obj.color, 0.95);
-              ctx.font = `${labelFontPx(obj.labelSize)}px sans-serif`;
               if (obj.labelPos === 'topCenter') {
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'bottom';
-                ctx.fillText(obj.label, (x1 + x2) / 2, Math.max(10, y - 3));
+                drawLabel(obj.label, obj.color, obj.labelSize, {
+                  x2,
+                  lineY: y,
+                  preferredX: (x1 + x2) / 2,
+                  preferredY: y - 3,
+                  preferredAlign: 'center',
+                  preferredBaseline: 'bottom',
+                });
               } else if (obj.labelPos === 'bottomCenter') {
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'top';
-                ctx.fillText(obj.label, (x1 + x2) / 2, y + height + 3);
+                drawLabel(obj.label, obj.color, obj.labelSize, {
+                  x2,
+                  lineY: y + height,
+                  preferredX: (x1 + x2) / 2,
+                  preferredY: y + height + 3,
+                  preferredAlign: 'center',
+                  preferredBaseline: 'top',
+                });
               } else if (obj.labelPos === 'rightMiddle') {
-                ctx.textAlign = 'left';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(obj.label, x2 + 4, y + height / 2);
+                drawLabel(obj.label, obj.color, obj.labelSize, {
+                  x2,
+                  lineY: y + height / 2,
+                  preferredX: x2 + 4,
+                  preferredY: y + height / 2,
+                  preferredAlign: 'left',
+                  preferredBaseline: 'middle',
+                });
               } else {
-                ctx.textAlign = 'left';
-                ctx.textBaseline = 'bottom';
-                ctx.fillText(obj.label, x1 + 3, Math.max(9, y - 1));
+                drawLabel(obj.label, obj.color, obj.labelSize, {
+                  x2,
+                  lineY: y,
+                  preferredX: x1 + 3,
+                  preferredY: y - 1,
+                  preferredAlign: 'left',
+                  preferredBaseline: 'bottom',
+                });
               }
             }
           } else {
@@ -504,9 +561,6 @@ function makeObjectPrimitive(
             ctx.lineTo(x2, y + 0.5);
             ctx.stroke();
             if (showLabels && !obj.hideLabel && obj.label) {
-              ctx.setLineDash([]);
-              ctx.fillStyle = withAlpha(obj.color, 0.95);
-              ctx.font = `${labelFontPx(obj.labelSize)}px sans-serif`;
               if (obj.labelAlign === 'center') {
                 const cx = (x1 + x2) / 2;
                 const placeBelow =
@@ -515,27 +569,52 @@ function makeObjectPrimitive(
                     : obj.type === 'equalHighs'
                       ? false
                       : obj.direction === 'bearish';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = placeBelow ? 'top' : 'bottom';
-                ctx.fillText(obj.label, cx, placeBelow ? y + 3 : Math.max(10, y - 3));
+                drawLabel(obj.label, obj.color, obj.labelSize, {
+                  x2,
+                  lineY: y,
+                  preferredX: cx,
+                  preferredY: placeBelow ? y + 3 : y - 3,
+                  preferredAlign: 'center',
+                  preferredBaseline: placeBelow ? 'top' : 'bottom',
+                });
               } else if (obj.labelAlign === 'right') {
                 if (obj.id === 'trailing-high' || obj.type === 'swingHigh') {
-                  ctx.textAlign = 'right';
-                  ctx.textBaseline = 'bottom';
-                  ctx.fillText(obj.label, x2, Math.max(10, y - 3));
+                  drawLabel(obj.label, obj.color, obj.labelSize, {
+                    x2,
+                    lineY: y,
+                    preferredX: x2,
+                    preferredY: y - 3,
+                    preferredAlign: 'right',
+                    preferredBaseline: 'bottom',
+                  });
                 } else if (obj.id === 'trailing-low' || obj.type === 'swingLow') {
-                  ctx.textAlign = 'right';
-                  ctx.textBaseline = 'top';
-                  ctx.fillText(obj.label, x2, y + 3);
+                  drawLabel(obj.label, obj.color, obj.labelSize, {
+                    x2,
+                    lineY: y,
+                    preferredX: x2,
+                    preferredY: y + 3,
+                    preferredAlign: 'right',
+                    preferredBaseline: 'top',
+                  });
                 } else {
-                  ctx.textAlign = 'left';
-                  ctx.textBaseline = 'middle';
-                  ctx.fillText(obj.label, x2 + 4, y);
+                  drawLabel(obj.label, obj.color, obj.labelSize, {
+                    x2,
+                    lineY: y,
+                    preferredX: x2 + 4,
+                    preferredY: y,
+                    preferredAlign: 'left',
+                    preferredBaseline: 'middle',
+                  });
                 }
               } else {
-                ctx.textAlign = 'left';
-                ctx.textBaseline = 'bottom';
-                ctx.fillText(obj.label, x1 + 3, Math.max(9, y - 1));
+                drawLabel(obj.label, obj.color, obj.labelSize, {
+                  x2,
+                  lineY: y,
+                  preferredX: x1 + 3,
+                  preferredY: y - 1,
+                  preferredAlign: 'left',
+                  preferredBaseline: 'bottom',
+                });
               }
             }
           }
@@ -925,19 +1004,43 @@ export function CandleChart({
       : resolveNormalChartHeight({ sizeMode, customHeight, viewportWidth });
   const activeSubHeight =
     isFullscreen && fullscreenHeights ? fullscreenHeights.subHeight : CHART_SUB_HEIGHT;
+  const activeMainHeightRef = useRef(activeMainHeight);
+  activeMainHeightRef.current = activeMainHeight;
+  const activeSubHeightRef = useRef(activeSubHeight);
+  activeSubHeightRef.current = activeSubHeight;
+  /** 记录上一轮写入副图的时间轴签名，用于判断是否需要清理 crosshair 避免 lightweight-charts 跨序列重排索引触发 hitTest 崩溃。 */
+  const prevSubTimesSigRef = useRef<string>('');
+
+  const applyInitialViewport = useCallback((barCount: number) => {
+    const main = mainChart.current;
+    const sub = subChart.current;
+    if (!main || !sub) return;
+    syncing.current = true;
+    try {
+      main.timeScale().applyOptions({ rightOffset: CHART_DEFAULT_RIGHT_OFFSET });
+      sub.timeScale().applyOptions({ rightOffset: CHART_DEFAULT_RIGHT_OFFSET });
+      const initialRange = computeInitialLogicalRange(barCount);
+      if (initialRange) {
+        main.timeScale().setVisibleLogicalRange(initialRange);
+        sub.timeScale().setVisibleLogicalRange(initialRange);
+      } else {
+        main.timeScale().fitContent();
+        sub.timeScale().fitContent();
+      }
+    } finally {
+      syncing.current = false;
+    }
+  }, []);
 
   const resetView = useCallback(() => {
     mainChart.current?.priceScale('right').applyOptions({ autoScale: true });
-    for (const chart of [mainChart.current, subChart.current]) {
-      if (!chart) continue;
-      chart.timeScale().applyOptions({ rightOffset: 16 });
-      chart.timeScale().fitContent();
-    }
-  }, []);
+    applyInitialViewport(barCountRef.current);
+  }, [applyInitialViewport]);
 
   useEffect(() => {
     if (!mainRef.current || !subRef.current) return;
     const mainHost = mainRef.current;
+    const subHost = subRef.current;
 
     const common = {
       layout: {
@@ -972,7 +1075,7 @@ export function CandleChart({
       },
       timeScale: {
         borderColor: P.border,
-        rightOffset: 16,
+        rightOffset: CHART_DEFAULT_RIGHT_OFFSET,
         // Free panning: the user may drag past the first or the last bar (blank space).
         fixLeftEdge: false,
         fixRightEdge: false,
@@ -993,15 +1096,19 @@ export function CandleChart({
       },
     } as const;
 
+    // 显式关闭 autoSize，完全由 ResizeObserver + height effect 通过 chart.resize(w, h) 控制尺寸，
+    // 消除 lightweight-charts v5 autoSize 冲突告警并避免 chart.applyOptions 级联触发 series._internal_applyOptions。
     const main = createChart(mainHost, {
       ...common,
-      height: CHART_DEFAULT_HEIGHT,
-      autoSize: true,
+      width: mainHost.clientWidth || 800,
+      height: activeMainHeightRef.current || CHART_DEFAULT_HEIGHT,
+      autoSize: false,
     });
-    const sub = createChart(subRef.current, {
+    const sub = createChart(subHost, {
       ...common,
-      height: CHART_SUB_HEIGHT,
-      autoSize: true,
+      width: subHost.clientWidth || 800,
+      height: activeSubHeightRef.current || CHART_SUB_HEIGHT,
+      autoSize: false,
     });
     // 开发期调试钩子：E2E 用它精确读取可视区间（生产构建不注入）
     if (import.meta.env.DEV) {
@@ -1099,15 +1206,15 @@ export function CandleChart({
     const onMainRange = (range: LogicalRange | null) => {
       if (!range || syncing.current) return;
       applyRange(sub, range);
-      // Near left edge → ask parent to prepend older history.
-      if (range.from < 8) {
+      // Near left edge → ask parent to prepend older history (only after initial viewport is ready).
+      if (range.from < 8 && fittedFor.current !== '' && barCountRef.current > 0) {
         onNeedOlderRef.current?.();
       }
     };
     const onSubRange = (range: LogicalRange | null) => {
       if (!range || syncing.current) return;
       applyRange(main, range);
-      if (range.from < 8) {
+      if (range.from < 8 && fittedFor.current !== '' && barCountRef.current > 0) {
         onNeedOlderRef.current?.();
       }
     };
@@ -1206,14 +1313,28 @@ export function CandleChart({
     main.subscribeCrosshairMove(onMainCrosshair);
     sub.subscribeCrosshairMove(onSubCrosshair);
 
+    const syncSizes = () => {
+      const mainW = mainHost.clientWidth;
+      if (mainW > 0) main.resize(mainW, activeMainHeightRef.current);
+      const subW = subHost.clientWidth;
+      if (subW > 0) sub.resize(subW, activeSubHeightRef.current);
+    };
+
+    let sizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      sizeObserver = new ResizeObserver(syncSizes);
+      sizeObserver.observe(mainHost);
+      sizeObserver.observe(subHost);
+    }
+
     const onResize = () => {
       setViewportWidth(window.innerWidth);
-      if (mainRef.current) main.applyOptions({ width: mainRef.current.clientWidth });
-      if (subRef.current) sub.applyOptions({ width: subRef.current.clientWidth });
+      if (!sizeObserver) syncSizes();
     };
     window.addEventListener('resize', onResize);
 
     return () => {
+      sizeObserver?.disconnect();
       mainHost.removeEventListener('mousedown', onMainMouseDown);
       window.removeEventListener('mousemove', onWindowMouseMove);
       window.removeEventListener('mouseup', endVerticalDrag);
@@ -1229,6 +1350,7 @@ export function CandleChart({
       subChart.current = null;
       mainBundle.current = null;
       subBundle.current = null;
+      prevSubTimesSigRef.current = '';
     };
   }, []);
 
@@ -1245,11 +1367,12 @@ export function CandleChart({
     saveChartSizeMode(sizeMode);
   }, [sizeMode]);
 
-  /** 全屏模式：锁定 body 滚动并支持 Esc 退出（若有弹窗打开则先由弹窗消费 Esc）。 */
+  /** 全屏模式：锁定 body 滚动、添加 body.tp-chart-fullscreen 隐藏主站顶栏/侧栏并支持 Esc 退出。 */
   useEffect(() => {
     if (!isFullscreen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    document.body.classList.add('tp-chart-fullscreen');
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key !== 'Escape') return;
       if (document.querySelector('.study-modal-overlay')) return;
@@ -1257,6 +1380,7 @@ export function CandleChart({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      document.body.classList.remove('tp-chart-fullscreen');
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
@@ -1292,19 +1416,15 @@ export function CandleChart({
     };
   }, [isFullscreen, subIndicator]);
 
-  /** 同步最新高度到主副图实例（兼顾 autoSize 与无 ResizeObserver 环境）。 */
+  /** 同步最新高度到主副图实例（统一使用 chart.resize，零 autoSize 警告）。 */
   useEffect(() => {
     if (mainChart.current) {
-      mainChart.current.applyOptions({
-        height: activeMainHeight,
-        ...(mainRef.current?.clientWidth ? { width: mainRef.current.clientWidth } : {}),
-      });
+      const w = mainRef.current?.clientWidth || 800;
+      mainChart.current.resize(w, activeMainHeight);
     }
     if (subChart.current) {
-      subChart.current.applyOptions({
-        height: activeSubHeight,
-        ...(subRef.current?.clientWidth ? { width: subRef.current.clientWidth } : {}),
-      });
+      const w = subRef.current?.clientWidth || 800;
+      subChart.current.resize(w, activeSubHeight);
     }
   }, [activeMainHeight, activeSubHeight, isFullscreen, subIndicator]);
 
@@ -1402,17 +1522,11 @@ export function CandleChart({
     // 盘中最常见的是「只有末根在动」：同长度、前缀完全一致时只 update 末根，
     // 不整段 setData（2,000 根时全量重设一次约 20ms，超过 16ms 预算）。
     const prevData = candleDataRef.current;
-    if (
+    const isLastBarOnlyUpdate =
       prevData !== null &&
       prevData.length === seriesData.length &&
       seriesData.length > 0 &&
-      sameCandlePrefix(prevData, seriesData)
-    ) {
-      mb.candles.update(seriesData[seriesData.length - 1]);
-    } else {
-      mb.candles.setData(seriesData);
-    }
-    candleDataRef.current = seriesData;
+      sameCandlePrefix(prevData, seriesData);
 
     const basicLineOpts = (
       indKey: BasicIndicatorKey,
@@ -1430,294 +1544,325 @@ export function CandleChart({
       };
     };
 
-    if (showMa && maSeries) {
-      const keys = ['ma5', 'ma10', 'ma20'] as const;
-      const colors = ['#b46a46', '#c88735', '#5a4b43'] as const;
-      const widths = [1, 1, 2] as const;
-      if (mb.ma.length === 0) {
-        // 颜色与后端 BuiltinIndicatorCatalog 目录互为镜像——改任一处需同步另一处
-        keys.forEach((key, i) => {
-          mb.ma.push(
-            main.addSeries(LineSeries, {
-              ...basicLineOpts('MA', key, colors[i], widths[i], 'solid'),
-              priceLineVisible: false,
-              lastValueVisible: false,
-            }),
-          );
-        });
+    // 整个多序列 setData 期间保持 syncing=true，防止 setData 引发主副图相互回写 logicalRange
+    // 或误触 onNeedOlderData；并且全量重设前清理 crosshair、先 setData 后 applyOptions，
+    // 根治 lightweight-charts 5.x 在多序列重排索引瞬间由 _internal_updateCrosshair →
+    // hitTestPane → _internal__updateOptions → SeriesBarColorer.Histogram 触发 ensureNotNull 崩溃。
+    syncing.current = true;
+    try {
+      if (isLastBarOnlyUpdate) {
+        mb.candles.update(seriesData[seriesData.length - 1]);
+      } else {
+        main.clearCrosshairPosition();
+        mb.candles.setData(seriesData);
       }
-      mb.ma.forEach((line, i) => {
-        line.applyOptions(basicLineOpts('MA', keys[i], colors[i], widths[i], 'solid'));
-        line.setData(alignLine(times, maSeries?.points, keys[i]));
-      });
-    } else if (mb.ma.length > 0) {
-      for (const s of mb.ma) {
-        try {
-          main.removeSeries(s);
-        } catch {
-          /* disposed */
-        }
-      }
-      mb.ma = [];
-    }
+      candleDataRef.current = seriesData;
 
-    if (showEma && emaSeries) {
-      const keys = ['ema5', 'ema10', 'ema20'] as const;
-      const colors = ['#7c5cbf', '#2f6fed', '#b5496c'] as const;
-      const widths = [1, 1, 2] as const;
-      if (mb.ema.length === 0) {
-        keys.forEach((key, i) => {
-          mb.ema.push(
-            main.addSeries(LineSeries, {
-              ...basicLineOpts('EMA', key, colors[i], widths[i], 'solid'),
-              priceLineVisible: false,
-              lastValueVisible: false,
-            }),
-          );
-        });
-      }
-      mb.ema.forEach((line, i) => {
-        line.applyOptions(basicLineOpts('EMA', keys[i], colors[i], widths[i], 'solid'));
-        line.setData(alignLine(times, emaSeries?.points, keys[i]));
-      });
-    } else if (mb.ema.length > 0) {
-      for (const s of mb.ema) {
-        try {
-          main.removeSeries(s);
-        } catch {
-          /* disposed */
+      if (showMa && maSeries) {
+        const keys = ['ma5', 'ma10', 'ma20'] as const;
+        const colors = ['#b46a46', '#c88735', '#5a4b43'] as const;
+        const widths = [1, 1, 2] as const;
+        if (mb.ma.length === 0) {
+          // 颜色与后端 BuiltinIndicatorCatalog 目录互为镜像——改任一处需同步另一处
+          keys.forEach((key, i) => {
+            mb.ma.push(
+              main.addSeries(LineSeries, {
+                ...basicLineOpts('MA', key, colors[i], widths[i], 'solid'),
+                priceLineVisible: false,
+                lastValueVisible: false,
+              }),
+            );
+          });
         }
-      }
-      mb.ema = [];
-    }
-
-    if (showBoll && bollSeries) {
-      const keys = ['upper', 'mid', 'lower'] as const;
-      const colors = ['#8a7a70', '#b46a46', '#8a7a70'] as const;
-      const styles = ['solid', 'dashed', 'solid'] as const;
-      if (mb.boll.length === 0) {
-        keys.forEach((key, i) => {
-          mb.boll.push(
-            main.addSeries(LineSeries, {
-              ...basicLineOpts('BOLL', key, colors[i], 1, styles[i]),
-              priceLineVisible: false,
-              lastValueVisible: false,
-            }),
-          );
+        mb.ma.forEach((line, i) => {
+          line.setData(alignLine(times, maSeries?.points, keys[i]));
         });
-      }
-      mb.boll.forEach((line, i) => {
-        line.applyOptions(basicLineOpts('BOLL', keys[i], colors[i], 1, styles[i]));
-        line.setData(alignLine(times, bollSeries?.points, keys[i]));
-      });
-    } else if (mb.boll.length > 0) {
-      for (const s of mb.boll) {
-        try {
-          main.removeSeries(s);
-        } catch {
-          /* disposed */
-        }
-      }
-      mb.boll = [];
-    }
-
-    // ---- 自定义指标：主图叠加（按 id 增删 series；histogram 用独立底部轴，避免量纲压扁价格轴） ----
-    const specSignature = (specs: CustomIndicatorSeriesSpec[]) =>
-      specs.map((s) => `${s.key}:${s.type}`).join(',');
-    const wantedCustom = new Map(
-      (customMainSeries ?? []).map((c) => [c.id, c] as const),
-    );
-    for (const [id, seriesArr] of [...customMainBundle.current.entries()]) {
-      const want = wantedCustom.get(id);
-      const specsChanged =
-        want !== undefined &&
-        customSpecSigRef.current.get(id) !== specSignature(want.specs);
-      if (!want || specsChanged) {
-        for (const s of seriesArr) {
+        mb.ma.forEach((line, i) => {
+          line.applyOptions(basicLineOpts('MA', keys[i], colors[i], widths[i], 'solid'));
+        });
+      } else if (mb.ma.length > 0) {
+        for (const s of mb.ma) {
           try {
             main.removeSeries(s);
           } catch {
             /* disposed */
           }
         }
-        customMainBundle.current.delete(id);
-        if (specsChanged) customSpecSigRef.current.set(id, specSignature(want!.specs));
+        mb.ma = [];
       }
-    }
-    for (const [id, custom] of wantedCustom) {
-      let seriesArr = customMainBundle.current.get(id);
-      if (!seriesArr) {
-        seriesArr = custom.specs.map((spec) =>
-          spec.type === 'histogram'
-            ? main.addSeries(HistogramSeries, {
-                color: spec.color ?? '#7a6ff0',
-                priceScaleId: 'custom-overlay', // 独立覆盖轴（成交量式）
-                priceLineVisible: false,
-                lastValueVisible: false,
-              })
-            : main.addSeries(LineSeries, {
-                color: spec.color ?? '#7a6ff0',
-                lineWidth: 1,
+
+      if (showEma && emaSeries) {
+        const keys = ['ema5', 'ema10', 'ema20'] as const;
+        const colors = ['#7c5cbf', '#2f6fed', '#b5496c'] as const;
+        const widths = [1, 1, 2] as const;
+        if (mb.ema.length === 0) {
+          keys.forEach((key, i) => {
+            mb.ema.push(
+              main.addSeries(LineSeries, {
+                ...basicLineOpts('EMA', key, colors[i], widths[i], 'solid'),
                 priceLineVisible: false,
                 lastValueVisible: false,
               }),
-        );
-        customMainBundle.current.set(id, seriesArr);
-        customSpecSigRef.current.set(id, specSignature(custom.specs));
-        try {
-          // priceScale(id) 会对不存在的自定义刻度直接抛错（例如只有 line 系列、
-          // 从未创建 custom-overlay 时），不能让它中断整个数据效果。
-          const overlayScale = main.priceScale('custom-overlay');
-          if (overlayScale) {
-            overlayScale.applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+            );
+          });
+        }
+        mb.ema.forEach((line, i) => {
+          line.setData(alignLine(times, emaSeries?.points, keys[i]));
+        });
+        mb.ema.forEach((line, i) => {
+          line.applyOptions(basicLineOpts('EMA', keys[i], colors[i], widths[i], 'solid'));
+        });
+      } else if (mb.ema.length > 0) {
+        for (const s of mb.ema) {
+          try {
+            main.removeSeries(s);
+          } catch {
+            /* disposed */
           }
-        } catch {
-          /* custom-overlay 刻度不存在（本系列无 histogram）时忽略 */
+        }
+        mb.ema = [];
+      }
+
+      if (showBoll && bollSeries) {
+        const keys = ['upper', 'mid', 'lower'] as const;
+        const colors = ['#8a7a70', '#b46a46', '#8a7a70'] as const;
+        const styles = ['solid', 'dashed', 'solid'] as const;
+        if (mb.boll.length === 0) {
+          keys.forEach((key, i) => {
+            mb.boll.push(
+              main.addSeries(LineSeries, {
+                ...basicLineOpts('BOLL', key, colors[i], 1, styles[i]),
+                priceLineVisible: false,
+                lastValueVisible: false,
+              }),
+            );
+          });
+        }
+        mb.boll.forEach((line, i) => {
+          line.setData(alignLine(times, bollSeries?.points, keys[i]));
+        });
+        mb.boll.forEach((line, i) => {
+          line.applyOptions(basicLineOpts('BOLL', keys[i], colors[i], 1, styles[i]));
+        });
+      } else if (mb.boll.length > 0) {
+        for (const s of mb.boll) {
+          try {
+            main.removeSeries(s);
+          } catch {
+            /* disposed */
+          }
+        }
+        mb.boll = [];
+      }
+
+      // ---- 自定义指标：主图叠加（按 id 增删 series；histogram 用独立底部轴，避免量纲压扁价格轴） ----
+      const specSignature = (specs: CustomIndicatorSeriesSpec[]) =>
+        specs.map((s) => `${s.key}:${s.type}`).join(',');
+      const wantedCustom = new Map(
+        (customMainSeries ?? []).map((c) => [c.id, c] as const),
+      );
+      for (const [id, seriesArr] of [...customMainBundle.current.entries()]) {
+        const want = wantedCustom.get(id);
+        const specsChanged =
+          want !== undefined &&
+          customSpecSigRef.current.get(id) !== specSignature(want.specs);
+        if (!want || specsChanged) {
+          for (const s of seriesArr) {
+            try {
+              main.removeSeries(s);
+            } catch {
+              /* disposed */
+            }
+          }
+          customMainBundle.current.delete(id);
+          if (specsChanged) customSpecSigRef.current.set(id, specSignature(want!.specs));
         }
       }
-      custom.specs.forEach((spec, i) => {
-        const s = seriesArr![i];
-        if (!s) return;
-        s.setData(
-          spec.type === 'histogram'
-            ? alignHist(times, custom.points, spec.key, {
-                up: spec.color ?? '#7a6ff0',
-                down: spec.color ?? '#7a6ff0',
-              })
-            : alignLine(times, custom.points, spec.key),
-        );
-      });
-    }
-
-    const nextKind = resolveSubKind(subIndicator, macdSeries, kdjSeries, rsiSeries, customSubSeries);
-    let sb = subBundle.current;
-
-    if (!sb || sb.kind !== nextKind) {
-      syncing.current = true;
-      clearSub(sub, sb);
-      if (nextKind === 'MACD') {
-        sb = {
-          kind: 'MACD',
-          series: [
-            sub.addSeries(LineSeries, { color: '#b46a46', lineWidth: 1 }),
-            sub.addSeries(LineSeries, { color: '#c88735', lineWidth: 1 }),
-            sub.addSeries(HistogramSeries, { color: P.up }),
-          ],
-        };
-      } else if (nextKind === 'KDJ') {
-        sb = {
-          kind: 'KDJ',
-          series: (['#b46a46', '#c88735', '#5a4b43'] as const).map((color) =>
-            sub.addSeries(LineSeries, { color, lineWidth: 1 }),
-          ),
-        };
-      } else if (nextKind === 'RSI') {
-        const rsiLine = sub.addSeries(LineSeries, { color: '#7c5cbf', lineWidth: 1 });
-        // 超买/超卖参考线（30/70）
-        rsiLine.createPriceLine({
-          price: 70,
-          color: 'rgba(138,122,112,0.6)',
-          lineWidth: 1,
-          lineStyle: LineStyle.Dashed,
-          axisLabelVisible: true,
-          title: '70',
-        });
-        rsiLine.createPriceLine({
-          price: 30,
-          color: 'rgba(138,122,112,0.6)',
-          lineWidth: 1,
-          lineStyle: LineStyle.Dashed,
-          axisLabelVisible: true,
-          title: '30',
-        });
-        sb = { kind: 'RSI', series: [rsiLine] };
-      } else if (nextKind.startsWith('custom:')) {
-        // 自定义指标按 specs 通用渲染：line → LineSeries；histogram → HistogramSeries
-        sb = {
-          kind: nextKind,
-          series: (customSubSeries?.specs ?? []).map((spec) =>
+      for (const [id, custom] of wantedCustom) {
+        let seriesArr = customMainBundle.current.get(id);
+        if (!seriesArr) {
+          seriesArr = custom.specs.map((spec) =>
             spec.type === 'histogram'
-              ? sub.addSeries(HistogramSeries, { color: spec.color ?? '#7a6ff0' })
-              : sub.addSeries(LineSeries, {
+              ? main.addSeries(HistogramSeries, {
+                  color: spec.color ?? '#7a6ff0',
+                  priceScaleId: 'custom-overlay', // 独立覆盖轴（成交量式）
+                  priceLineVisible: false,
+                  lastValueVisible: false,
+                })
+              : main.addSeries(LineSeries, {
                   color: spec.color ?? '#7a6ff0',
                   lineWidth: 1,
+                  priceLineVisible: false,
+                  lastValueVisible: false,
                 }),
-          ),
-        };
-      } else if (nextKind === 'placeholder') {
-        sb = {
-          kind: 'placeholder',
-          series: [
-            sub.addSeries(LineSeries, {
-              color: 'rgba(0,0,0,0)',
-              lastValueVisible: false,
-              priceLineVisible: false,
-              crosshairMarkerVisible: false,
-            }),
-          ],
-        };
-      } else {
-        sb = { kind: 'off', series: [] };
+          );
+          customMainBundle.current.set(id, seriesArr);
+          customSpecSigRef.current.set(id, specSignature(custom.specs));
+          try {
+            // priceScale(id) 会对不存在的自定义刻度直接抛错（例如只有 line 系列、
+            // 从未创建 custom-overlay 时），不能让它中断整个数据效果。
+            const overlayScale = main.priceScale('custom-overlay');
+            if (overlayScale) {
+              overlayScale.applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+            }
+          } catch {
+            /* custom-overlay 刻度不存在（本系列无 histogram）时忽略 */
+          }
+        }
+        custom.specs.forEach((spec, i) => {
+          const s = seriesArr![i];
+          if (!s) return;
+          s.setData(
+            spec.type === 'histogram'
+              ? alignHist(times, custom.points, spec.key, {
+                  up: spec.color ?? '#7a6ff0',
+                  down: spec.color ?? '#7a6ff0',
+                })
+              : alignLine(times, custom.points, spec.key),
+          );
+        });
       }
-      subBundle.current = sb;
+
+      const nextKind = resolveSubKind(subIndicator, macdSeries, kdjSeries, rsiSeries, customSubSeries);
+      let sb = subBundle.current;
+      let subRebuilt = false;
+
+      if (!sb || sb.kind !== nextKind) {
+        subRebuilt = true;
+        sub.clearCrosshairPosition();
+        clearSub(sub, sb);
+        if (nextKind === 'MACD') {
+          sb = {
+            kind: 'MACD',
+            series: [
+              sub.addSeries(LineSeries, { color: '#b46a46', lineWidth: 1 }),
+              sub.addSeries(LineSeries, { color: '#c88735', lineWidth: 1 }),
+              sub.addSeries(HistogramSeries, { color: P.up }),
+            ],
+          };
+        } else if (nextKind === 'KDJ') {
+          sb = {
+            kind: 'KDJ',
+            series: (['#b46a46', '#c88735', '#5a4b43'] as const).map((color) =>
+              sub.addSeries(LineSeries, { color, lineWidth: 1 }),
+            ),
+          };
+        } else if (nextKind === 'RSI') {
+          const rsiLine = sub.addSeries(LineSeries, { color: '#7c5cbf', lineWidth: 1 });
+          // 超买/超卖参考线（30/70）
+          rsiLine.createPriceLine({
+            price: 70,
+            color: 'rgba(138,122,112,0.6)',
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: true,
+            title: '70',
+          });
+          rsiLine.createPriceLine({
+            price: 30,
+            color: 'rgba(138,122,112,0.6)',
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: true,
+            title: '30',
+          });
+          sb = { kind: 'RSI', series: [rsiLine] };
+        } else if (nextKind.startsWith('custom:')) {
+          // 自定义指标按 specs 通用渲染：line → LineSeries；histogram → HistogramSeries
+          sb = {
+            kind: nextKind,
+            series: (customSubSeries?.specs ?? []).map((spec) =>
+              spec.type === 'histogram'
+                ? sub.addSeries(HistogramSeries, { color: spec.color ?? '#7a6ff0' })
+                : sub.addSeries(LineSeries, {
+                    color: spec.color ?? '#7a6ff0',
+                    lineWidth: 1,
+                  }),
+            ),
+          };
+        } else if (nextKind === 'placeholder') {
+          sb = {
+            kind: 'placeholder',
+            series: [
+              sub.addSeries(LineSeries, {
+                color: 'rgba(0,0,0,0)',
+                lastValueVisible: false,
+                priceLineVisible: false,
+                crosshairMarkerVisible: false,
+              }),
+            ],
+          };
+        } else {
+          sb = { kind: 'off', series: [] };
+        }
+        subBundle.current = sb;
+      }
+
+      sb = subBundle.current!;
+      if (subRebuilt || prevSubTimesSigRef.current !== sig) {
+        sub.clearCrosshairPosition();
+      }
+      if (sb.kind === 'MACD' && sb.series.length >= 3) {
+        const histStyle = basicIndicatorConfig?.MACD?.style?.hist;
+        const histUpColor = histStyle?.color ?? P.up;
+        // 必须先完成全部 series.setData 再 applyOptions，避免第一个 setData 重排索引时
+        // 已标记 _optionsInvalidated 的 HistogramSeries 在 hitTest 阶段查不到旧索引而抛错。
+        sb.series[0].setData(alignLine(times, macdSeries?.points, 'dif'));
+        sb.series[1].setData(alignLine(times, macdSeries?.points, 'dea'));
+        sb.series[2].setData(
+          alignHist(times, macdSeries?.points, 'hist', { up: histUpColor, down: P.down }),
+        );
+        (sb.series[0] as ISeriesApi<'Line'>).applyOptions(
+          basicLineOpts('MACD', 'dif', '#b46a46', 2, 'solid'),
+        );
+        (sb.series[1] as ISeriesApi<'Line'>).applyOptions(
+          basicLineOpts('MACD', 'dea', '#c88735', 1, 'solid'),
+        );
+        (sb.series[2] as ISeriesApi<'Histogram'>).applyOptions({
+          visible: histStyle?.visible ?? true,
+          color: histUpColor,
+        });
+      } else if (sb.kind === 'KDJ' && sb.series.length >= 3) {
+        const keys = ['k', 'd', 'j'] as const;
+        const colors = ['#b46a46', '#c88735', '#5a4b43'] as const;
+        const widths = [2, 1, 1] as const;
+        const styles = ['solid', 'solid', 'dashed'] as const;
+        sb.series.forEach((s, i) => {
+          s.setData(alignLine(times, kdjSeries?.points, keys[i]));
+        });
+        sb.series.forEach((s, i) => {
+          (s as ISeriesApi<'Line'>).applyOptions(
+            basicLineOpts('KDJ', keys[i], colors[i], widths[i], styles[i]),
+          );
+        });
+      } else if (sb.kind === 'RSI' && sb.series[0]) {
+        sb.series[0].setData(alignLine(times, rsiSeries?.points, 'rsi'));
+        (sb.series[0] as ISeriesApi<'Line'>).applyOptions(
+          basicLineOpts('RSI', 'rsi', '#7c5cbf', 2, 'solid'),
+        );
+      } else if (sb.kind.startsWith('custom:') && customSubSeries) {
+        customSubSeries.specs.forEach((spec, i) => {
+          const s = sb!.series[i];
+          if (!s) return;
+          s.setData(
+            spec.type === 'histogram'
+              ? alignHist(times, customSubSeries.points, spec.key, {
+                  up: spec.color ?? '#7a6ff0',
+                  down: spec.color ?? '#7a6ff0',
+                })
+              : alignLine(times, customSubSeries.points, spec.key),
+          );
+        });
+      } else if (sb.kind === 'placeholder' && sb.series[0]) {
+        sb.series[0].setData(times.map((time) => ({ time })));
+      }
+      prevSubTimesSigRef.current = sig;
+    } finally {
       syncing.current = false;
     }
 
-    sb = subBundle.current!;
-    if (sb.kind === 'MACD' && sb.series.length >= 3) {
-      (sb.series[0] as ISeriesApi<'Line'>).applyOptions(
-        basicLineOpts('MACD', 'dif', '#b46a46', 2, 'solid'),
-      );
-      (sb.series[1] as ISeriesApi<'Line'>).applyOptions(
-        basicLineOpts('MACD', 'dea', '#c88735', 1, 'solid'),
-      );
-      const histStyle = basicIndicatorConfig?.MACD?.style?.hist;
-      const histUpColor = histStyle?.color ?? P.up;
-      (sb.series[2] as ISeriesApi<'Histogram'>).applyOptions({
-        visible: histStyle?.visible ?? true,
-        color: histUpColor,
-      });
-      sb.series[0].setData(alignLine(times, macdSeries?.points, 'dif'));
-      sb.series[1].setData(alignLine(times, macdSeries?.points, 'dea'));
-      sb.series[2].setData(
-        alignHist(times, macdSeries?.points, 'hist', { up: histUpColor, down: P.down }),
-      );
-    } else if (sb.kind === 'KDJ' && sb.series.length >= 3) {
-      const keys = ['k', 'd', 'j'] as const;
-      const colors = ['#b46a46', '#c88735', '#5a4b43'] as const;
-      const widths = [2, 1, 1] as const;
-      const styles = ['solid', 'solid', 'dashed'] as const;
-      sb.series.forEach((s, i) => {
-        (s as ISeriesApi<'Line'>).applyOptions(
-          basicLineOpts('KDJ', keys[i], colors[i], widths[i], styles[i]),
-        );
-        s.setData(alignLine(times, kdjSeries?.points, keys[i]));
-      });
-    } else if (sb.kind === 'RSI' && sb.series[0]) {
-      (sb.series[0] as ISeriesApi<'Line'>).applyOptions(
-        basicLineOpts('RSI', 'rsi', '#7c5cbf', 2, 'solid'),
-      );
-      sb.series[0].setData(alignLine(times, rsiSeries?.points, 'rsi'));
-    } else if (sb.kind.startsWith('custom:') && customSubSeries) {
-      customSubSeries.specs.forEach((spec, i) => {
-        const s = sb!.series[i];
-        if (!s) return;
-        s.setData(
-          spec.type === 'histogram'
-            ? alignHist(times, customSubSeries.points, spec.key, {
-                up: spec.color ?? '#7a6ff0',
-                down: spec.color ?? '#7a6ff0',
-              })
-            : alignLine(times, customSubSeries.points, spec.key),
-        );
-      });
-    } else if (sb.kind === 'placeholder' && sb.series[0]) {
-      sb.series[0].setData(times.map((time) => ({ time })));
-    }
-
     const fitBoth = () => {
-      main.timeScale().fitContent();
-      sub.timeScale().fitContent();
+      applyInitialViewport(sorted.length);
       fittedFor.current = sig;
       prevLenRef.current = sorted.length;
       prevSeriesSpanRef.current = sorted.length
@@ -1728,8 +1873,7 @@ export function CandleChart({
     // 序列身份判定：上一轮绘制的数据范围在新数据中的落点决定视口策略。
     // 真正的向左翻页（历史前插）里旧bars的相对顺序不变且跨度 == prevLen（前插数 = idxFirst）；
     // 追加新bar时跨度停在开头；而切换周期/标的会替换整个序列（旧首bar找不到或跨度对不上），
-    // 此时必须按"首次绘制"重新 fitContent —— 旧逻辑只比较长度，把周期切换误判成"前插"，
-    // 导致 1d(2根) → 5m(300根) 时视口停留在 2 根bar的缩放级别。
+    // 此时必须按"首次绘制"重新应用清晰初始视口。
     const prevSpan = prevSeriesSpanRef.current;
     let sameSeries = false;
     let prepended = 0;
@@ -1759,10 +1903,7 @@ export function CandleChart({
 
     // Prepended older bars: shift logical range so the viewport stays put.
     if (prepended > 0 && mainRangeBefore) {
-      const shifted = {
-        from: mainRangeBefore.from + prepended,
-        to: mainRangeBefore.to + prepended,
-      };
+      const shifted = computePrependedLogicalRange(mainRangeBefore, prepended, sorted.length);
       syncing.current = true;
       try {
         main.timeScale().setVisibleLogicalRange(shifted);
@@ -1807,6 +1948,7 @@ export function CandleChart({
     customMainSeries,
     customSubSeries,
     basicIndicatorConfig,
+    applyInitialViewport,
   ]);
 
   // ---- 图表会话研究层：线 / 填充 / 标记（独立效果，避免牵动主图 setData） ----
@@ -1890,6 +2032,7 @@ export function CandleChart({
       const optSig = `${s.color}|${s.display}`;
       let entry = studySeriesBundle.current.get(key);
       if (!entry) {
+        main.clearCrosshairPosition();
         const series = main.addSeries(HistogramSeries, {
           color: s.color,
           priceScaleId: 'custom-overlay', // 独立覆盖轴，避免柱状量纲压扁价格轴
@@ -1907,13 +2050,14 @@ export function CandleChart({
         studySeriesBundle.current.set(key, entry);
       } else {
         try {
+          if (entry.sig !== dataSig) {
+            main.clearCrosshairPosition();
+            asHist(entry).setData(s.data);
+            entry.sig = dataSig;
+          }
           if (entry.optSig !== optSig) {
             asHist(entry).applyOptions({ color: s.color, visible: s.display });
             entry.optSig = optSig;
-          }
-          if (entry.sig !== dataSig) {
-            asHist(entry).setData(s.data);
-            entry.sig = dataSig;
           }
         } catch {
           /* disposed */
@@ -1951,6 +2095,7 @@ export function CandleChart({
       const carrierOpts = `${s.color}|${s.display}`;
       let carrier = lineCarriers.current.get(key);
       if (!carrier) {
+        main.clearCrosshairPosition();
         const series = main.addSeries(LineSeries, {
           color: s.color,
           lastValueVisible: false,
@@ -1968,13 +2113,14 @@ export function CandleChart({
         lineCarriers.current.set(key, carrier);
       } else {
         try {
+          if (carrier.sig !== dataSig) {
+            main.clearCrosshairPosition();
+            (carrier.series as ISeriesApi<'Line'>).setData(s.data);
+            carrier.sig = dataSig;
+          }
           if (carrier.optSig !== carrierOpts) {
             (carrier.series as ISeriesApi<'Line'>).applyOptions({ color: s.color, visible: s.display });
             carrier.optSig = carrierOpts;
-          }
-          if (carrier.sig !== dataSig) {
-            (carrier.series as ISeriesApi<'Line'>).setData(s.data);
-            carrier.sig = dataSig;
           }
         } catch {
           /* disposed */

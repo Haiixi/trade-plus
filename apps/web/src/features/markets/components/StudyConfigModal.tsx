@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { ChartParamSpec } from '../chartStudiesApi';
 import {
   paramDisplayName,
@@ -103,13 +104,19 @@ function SpecControl({
   lang: UiLang;
   bare?: boolean;
 }) {
+  const controlWidth =
+    spec.type === 'color'
+      ? 44
+      : spec.type === 'bool' || spec.type === 'enum' || spec.type === 'timeframe'
+        ? undefined
+        : 96;
   return (
     <ChartParamControl
       spec={spec}
       raw={value}
       lang={lang}
       testId={testId}
-      width={spec.type === 'color' ? 44 : spec.type === 'bool' ? undefined : 96}
+      width={controlWidth}
       bare={bare}
       onChange={(next) => onChange(spec.key, next)}
     />
@@ -528,7 +535,7 @@ export function StudyConfigModal(props: StudyConfigModalProps) {
   const hasStyle = (props.objectStyleRows?.length ?? 0) > 0 || (props.seriesStyleRows?.length ?? 0) > 0;
   const hasVisibility = !!props.visibilityIntervals && !!props.onVisibleIntervalToggle;
 
-  return (
+  const modalNode = (
     <div
       className="study-modal-overlay"
       data-testid={`${props.testIdPrefix}-modal`}
@@ -624,4 +631,9 @@ export function StudyConfigModal(props: StudyConfigModalProps) {
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalNode, document.body);
+  }
+  return modalNode;
 }

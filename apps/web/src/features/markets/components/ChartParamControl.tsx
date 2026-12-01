@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { ChartParamSpec } from '../chartStudiesApi';
 import { optionDisplayName, paramDisplayName, paramValueText } from '../paramDisplay';
 import type { UiLang } from '../../../shared/i18n';
@@ -12,12 +13,81 @@ import { readStoredLang } from '../../../shared/i18n';
 
 const TIMEFRAME_OPTIONS = ['', '5m', '15m', '1h', '4h', '1D', '1W', '1M'] as const;
 
+function NumberParamInput({
+  spec,
+  value,
+  name,
+  cls,
+  testId,
+  width,
+  onChange,
+}: {
+  spec: ChartParamSpec;
+  value: string;
+  name: string;
+  cls: string;
+  testId?: string;
+  width?: number;
+  onChange: (next: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [focused, setFocused] = useState(false);
+
+  // 非编辑态同步外部变更（例如点击「重置默认」或切换指标）
+  useEffect(() => {
+    if (!focused) setDraft(value);
+  }, [value, focused]);
+
+  return (
+    <input
+      className={cls}
+      data-testid={testId}
+      aria-label={name}
+      title={name}
+      style={{ width: Math.min(width ?? 96, 96) }}
+      type="number"
+      value={draft}
+      min={spec.min}
+      max={spec.max}
+      step={spec.step ?? (spec.type === 'int' ? 1 : 'any')}
+      onFocus={() => setFocused(true)}
+      onChange={(e) => {
+        const next = e.target.value;
+        setDraft(next);
+        const trimmed = next.trim();
+        if (trimmed === '' || trimmed === '-' || trimmed.endsWith('.')) {
+          // 允许退格清空与中间态输入，不立即回弹默认值
+          return;
+        }
+        const parsed = Number(trimmed);
+        if (Number.isFinite(parsed) && (spec.type !== 'int' || Number.isInteger(parsed))) {
+          onChange(trimmed);
+        }
+      }}
+      onBlur={() => {
+        setFocused(false);
+        const trimmed = draft.trim();
+        const parsed = trimmed === '' ? Number.NaN : Number(trimmed);
+        if (!Number.isFinite(parsed) || (spec.type === 'int' && !Number.isInteger(parsed))) {
+          setDraft(value);
+          return;
+        }
+        const normalized = String(parsed);
+        setDraft(normalized);
+        if (normalized !== value) {
+          onChange(normalized);
+        }
+      }}
+    />
+  );
+}
+
 export function ChartParamControl({
   spec,
   raw,
   onChange,
   testId,
-  width = 96,
+  width,
   lang,
   bare = false,
 }: {
@@ -32,7 +102,8 @@ export function ChartParamControl({
   bare?: boolean;
 }) {
   const value = paramValueText(spec, raw);
-  const name = paramDisplayName(spec, lang ?? readStoredLang());
+  const activeLang = lang ?? readStoredLang();
+  const name = paramDisplayName(spec, activeLang);
   const cls = bare ? 'input mono param-control bare' : 'input mono param-control';
 
   if (spec.type === 'bool') {
@@ -52,17 +123,17 @@ export function ChartParamControl({
     const options = spec.options ?? [];
     return (
       <select
-        className={cls}
+        className={`${cls} param-select`}
         data-testid={testId}
         aria-label={name}
         title={name}
-        style={{ width }}
+        style={width != null ? { width } : undefined}
         value={options.includes(value) ? value : String(spec.default)}
         onChange={(e) => onChange(e.target.value)}
       >
         {options.map((option) => (
           <option key={option} value={option}>
-            {optionDisplayName(spec, option, lang ?? readStoredLang())}
+            {optionDisplayName(spec, option, activeLang)}
           </option>
         ))}
       </select>
@@ -75,17 +146,17 @@ export function ChartParamControl({
     const tfValue = list.includes(value) ? value : list.includes('') ? '' : String(spec.default);
     return (
       <select
-        className={cls}
+        className={`${cls} param-select`}
         data-testid={testId}
         aria-label={name}
         title={name}
-        style={{ width }}
+        style={width != null ? { width } : undefined}
         value={tfValue}
         onChange={(e) => onChange(e.target.value)}
       >
         {list.map((option) => (
           <option key={option || '__chart'} value={option}>
-            {option === '' ? (lang === 'en' ? 'Chart' : '图表') : option}
+            {option === '' ? (activeLang === 'en' ? 'Chart' : '图表') : option}
           </option>
         ))}
       </select>
@@ -105,18 +176,14 @@ export function ChartParamControl({
     );
   }
   return (
-    <input
-      className={cls}
-      data-testid={testId}
-      aria-label={name}
-      title={name}
-      style={{ width: Math.min(width, 96) }}
-      type="number"
+    <NumberParamInput
+      spec={spec}
       value={value}
-      min={spec.min}
-      max={spec.max}
-      step={spec.step ?? (spec.type === 'int' ? 1 : 'any')}
-      onChange={(e) => onChange(e.target.value)}
+      name={name}
+      cls={cls}
+      testId={testId}
+      width={width}
+      onChange={onChange}
     />
   );
 }

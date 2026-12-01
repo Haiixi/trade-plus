@@ -28,6 +28,7 @@ import {
   type ChartStudiesDisplayToggles,
 } from '../chartStudyRender';
 import { useI18n } from '../../../shared/i18n';
+import { formatStudySeriesTitle } from '../paramDisplay';
 
 /**
  * 图表层显隐面板：会话激活时列在工具栏下方。
@@ -134,11 +135,7 @@ export function ChartStudyLayers({
             onClick={onLoadOlder}
             title={lang === 'zh' ? '加载更早的图层数据（点/事件/对象）' : 'Load older layer data (points/events/objects)'}
           >
-            {loadingOlder
-              ? t('loading_ellipsis')
-              : lang === 'zh'
-                ? '加载更早 / Older'
-                : 'Older / 加载更早'}
+            {loadingOlder ? t('loading_ellipsis') : t('load_older')}
           </button>
         ) : null}
         {error ? <span className="field-error small">{error}</span> : null}
@@ -205,7 +202,7 @@ export function ChartStudyLayers({
                     >
                       <input type="checkbox" checked={on} onChange={() => onToggle({ [key]: !on })} />
                       <span className="legend-line" style={{ background: color }} />
-                      {s.decl.title ?? s.decl.id}
+                      {formatStudySeriesTitle(s.decl.title ?? s.decl.id, lang)}
                     </label>
                   );
                 })}
@@ -250,7 +247,7 @@ export function ChartStudyLayers({
               {onObjectStyleChange ? (
                 <span className="layer-styles" data-testid={`chart-layer-style-${inst.instanceId}`}>
                   <span className="mono small layer-block-title">
-                    {lang === 'zh' ? '样式 / Style' : 'Style / 样式'}
+                    {t('tab_style')}
                   </span>
                   {objectToggles.map((group) => {
                     const layer: LayerStyleOverrides = objectStyles[owner] ?? {};
@@ -313,7 +310,7 @@ export function ChartStudyLayers({
               {onHiddenIntervalsChange ? (
                 <span className="layer-visible" data-testid={`chart-layer-visibility-${inst.instanceId}`}>
                   <span className="mono small layer-block-title">
-                    {lang === 'zh' ? '可见范围 / Visible' : 'Visibility / 可见范围'}
+                    {t('tab_visibility')}
                   </span>
                   {VISIBILITY_INTERVALS.map((interval) => {
                     const hidden = (hiddenIntervals[owner] ?? []).includes(interval);

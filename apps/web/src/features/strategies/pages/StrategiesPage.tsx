@@ -6,6 +6,7 @@ import { useI18n } from '../../../shared/i18n';
 import { lastMarket, listRecent } from '../../markets/recentInstruments';
 import { ChartParamPanel } from '../../markets/components/ChartParamPanel';
 import { fetchChartArtifacts } from '../../markets/chartStudiesApi';
+import { formatPlatformDisplayName } from '../../markets/paramDisplay';
 import {
   createStrategy,
   createStrategyVersion,
@@ -455,7 +456,13 @@ export function StrategiesPage() {
             <div className="panel-title">
               <span className="eyebrow">{t('platform_strategies')}</span>
               <h2 className="panel-title" style={{ margin: 0 }}>
-                {platformDetail?.name ?? platformItem?.name ?? (lang === 'zh' ? '超级趋势特殊形态策略' : 'SuperTrend Special Patterns Strategy')}
+                {platformDetail
+                  ? formatPlatformDisplayName(platformDetail, lang)
+                  : platformItem
+                    ? formatPlatformDisplayName(platformItem, lang)
+                    : lang === 'zh'
+                      ? '超级趋势特殊形态策略'
+                      : 'SuperTrend Special Patterns'}
               </h2>
             </div>
             <span className="badge badge-platform">{t('platform_label')}</span>
@@ -800,7 +807,7 @@ export function StrategiesPage() {
                     {detail && (
                       <div className="grid-2">
                         <div>
-                          <div className="eyebrow">元数据</div>
+                          <div className="eyebrow">{t('strategy_metadata')}</div>
                           <div className="snapshot-list" style={{ marginTop: 12 }}>
                             <div className="snapshot-row">
                               <span>publicId</span>
@@ -826,17 +833,17 @@ export function StrategiesPage() {
                           )}
 
                           <div className="eyebrow" style={{ marginTop: 28 }}>
-                            运行挂载
+                            {t('strategy_runtime_mount')}
                           </div>
                           <p className="small muted" style={{ marginTop: 12 }}>
-                            标的、周期与 PAPER/LIVE 执行已迁到模拟盘订阅。
+                            {t('strategy_mount_hint')}
                           </p>
                           <p style={{ marginTop: 8 }}>
                             <Link
                               className="btn btn-sm btn-primary"
                               to={`/paper?ac=${encodeURIComponent(detail.assetClass)}&tab=subscriptions`}
                             >
-                              在模拟盘挂载
+                              {t('mount_in_paper')}
                             </Link>
                           </p>
                           {detail.subscriptions && detail.subscriptions.length > 0 ? (
@@ -856,7 +863,7 @@ export function StrategiesPage() {
                         </div>
                         <div className="panel panel-flat">
                           <div className="panel-head">
-                            <h3 className="panel-title">最新版本</h3>
+                            <h3 className="panel-title">{t('latest_version')}</h3>
                           </div>
                           <div className="panel-body">
                             {detail.latestVersion ? (

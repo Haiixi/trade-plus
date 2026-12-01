@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useI18n } from '../../../shared/i18n';
 import { analysisPath } from '../marketId';
 import { clearRecent, listRecent, type RecentInstrument } from '../recentInstruments';
 
@@ -15,6 +16,7 @@ type Props = {
  * <p>顺序稳定——新标的追加在末尾，点击已有标的不会重排；当前标的一直钉在最前面。
  */
 export function RecentInstrumentsBar({ currentMarketId, currentInstrumentId }: Props) {
+  const { t } = useI18n();
   const [items, setItems] = useState<RecentInstrument[]>(() => listRecent());
 
   useEffect(() => {
@@ -34,8 +36,8 @@ export function RecentInstrumentsBar({ currentMarketId, currentInstrumentId }: P
   const ordered = items;
 
   return (
-    <div className="recent-bar" aria-label="最近浏览">
-      <span className="recent-label">最近</span>
+    <div className="recent-bar" aria-label={t('recent_bar_label')}>
+      <span className="recent-label">{t('recent_label')}</span>
       <div className="recent-chips">
         {ordered.map((item) => {
           const isActive = item.instrumentId === currentInstrumentId;
@@ -62,7 +64,7 @@ export function RecentInstrumentsBar({ currentMarketId, currentInstrumentId }: P
         })}
       </div>
       <button className="recent-clear" type="button" onClick={() => clearRecent()}>
-        清空
+        {t('clear')}
       </button>
     </div>
   );

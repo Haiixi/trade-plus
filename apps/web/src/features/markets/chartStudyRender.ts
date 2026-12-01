@@ -674,7 +674,8 @@ export function resolveObjectHorizontalSpan(
   if (!isBand && obj.extendRight && obj.endSec == null) {
     const lastX = ctx.timeToX(ctx.lastTime);
     const extended = lastX != null ? lastX + Math.max(56, barSpacing * 12) : null;
-    x2 = Math.max(x1 + 3, extended ?? x1 + 48);
+    const maxRight = Math.max(x1 + 1, ctx.canvasWidth - 4);
+    x2 = Math.min(maxRight, Math.max(x1 + 3, extended ?? x1 + 48));
   } else if (isBand && obj.extendBars != null && obj.extendBars > 0 && obj.endSec == null) {
     const baseRight = x2raw ?? x1;
     x2 = Math.max(x1 + 3, baseRight + obj.extendBars * barSpacing);
@@ -793,6 +794,141 @@ export function formatBasicIndicatorTitle(
     case 'RSI':
       return `RSI(${p?.period ?? 14})`;
   }
+}
+
+export const CHART_INITIAL_VISIBLE_BARS = 160;
+export const CHART_DEFAULT_RIGHT_OFFSET = 16;
+/** 图表顶部 OHLC + 右上控制按钮的避让高度（px）。 */
+export const CHART_LABEL_TOP_SAFE_Y = 46;
+
+/**
+ * 首次加载或复位视图时的初始逻辑视口（类 TradingView 体验）：
+ * - K 线超过 visibleBars（默认 160）根时，展示最新 visibleBars 根 + 右侧 rightOffset 根空白；
+ * - 不足或等于 visibleBars 根时返回 null，交由调用方 fitContent()。
+ */
+export function computeInitialLogicalRange(
+  barCount: number,
+  visibleBars = CHART_INITIAL_VISIBLE_BARS,
+  rightOffset = CHART_DEFAULT_RIGHT_OFFSET,
+): { from: number; to: number } | null {
+  if (!Number.isFinite(barCount) || barCount <= 0) return null;
+  if (barCount <= visibleBars) return null;
+  return {
+    from: barCount - visibleBars,
+    to: barCount - 1 + rightOffset,
+  };
+}
+
+/**
+ * 前插历史 K 线后的逻辑范围平移（带越界保护）：
+ * 正常情况下整体右移 `prepended` 根以保持画面不动；若平移后左边界落到序列末段之外
+ * （只剩不足 5 根可见 K 线），自动回退到清晰初始视口，避免首屏只露 1–2 根 K 线。
+ */
+export function computePrependedLogicalRange(
+  prevRange: { from: number; to: number },
+  prepended: number,
+  totalBars: number,
+  visibleBars = CHART_INITIAL_VISIBLE_BARS,
+  rightOffset = CHART_DEFAULT_RIGHT_OFFSET,
+): { from: number; to: number } {
+  const shifted = {
+    from: prevRange.from + prepended,
+    to: prevRange.to + prepended,
+  };
+  if (totalBars > 0 && shifted.from >= totalBars - 5) {
+    return (
+      computeInitialLogicalRange(totalBars, visibleBars, rightOffset) ?? {
+        from: 0,
+        to: totalBars - 1 + rightOffset,
+      }
+    );
+  }
+  return shifted;
+}
+
+export type ObjectLabelPlacementInput = {
+  x2: number;
+  lineY: number;
+  preferredX: number;
+  preferredY: number;
+  textWidth: number;
+  canvasWidth: number;
+  preferredAlign: 'left' | 'center' | 'right';
+  preferredBaseline: 'top' | 'middle' | 'bottom';
+  fontPx?: number;
+  leftMargin?: number;
+  rightMargin?: number;
+  topSafeY?: number;
+};
+
+export type ObjectLabelPlacement = {
+  x: number;
+  y: number;
+  textAlign: 'left' | 'center' | 'right';
+  textBaseline: 'top' | 'middle' | 'bottom';
+};
+
+/**
+ * SMC / 研究对象标签绘制定位（防价格轴右端裁切 + 防顶部 OHLC/按钮区碰撞）：
+ * - 右侧空间不足的 left 对齐标签（如 MTF PDH/PWH/PMH、Equilibrium、band rightMiddle）：
+ *   自动翻转为 right 对齐紧贴画布右缘内侧、画在水平线上方，绝不被价格轴截断；
+ * - right / center 对齐标签也夹紧在 [leftMargin, canvasWidth - rightMargin] 内；
+ * - 任何标签若最终 y 落入顶部保留区（y < topSafeY），翻转 textBaseline='top' 并下移至
+ *   max(topSafeY, lineY + 4)，避开顶部 OHLC 栏与右上「右侧留白」等按钮。
+ */
+export function resolveObjectLabelPlacement(
+  input: ObjectLabelPlacementInput,
+): ObjectLabelPlacement {
+  const leftMargin = input.leftMargin ?? 4;
+  const rightMargin = input.rightMargin ?? 6;
+  const topSafeY = input.topSafeY ?? CHART_LABEL_TOP_SAFE_Y;
+  const fontPx = input.fontPx ?? 10;
+  const textWidth = Math.max(0, Number.isFinite(input.textWidth) ? input.textWidth : 0);
+  const maxRight = Math.max(leftMargin + 1, input.canvasWidth - rightMargin);
+
+  let textAlign: 'left' | 'center' | 'right' = input.preferredAlign;
+  let textBaseline: 'top' | 'middle' | 'bottom' = input.preferredBaseline;
+  let x = input.preferredX;
+  let y = input.preferredY;
+
+  if (textAlign === 'left') {
+    if (x + textWidth > maxRight) {
+      textAlign = 'right';
+      x = Math.max(Math.min(maxRight, leftMargin + textWidth), Math.min(input.x2, maxRight));
+      if (textBaseline === 'middle') {
+        textBaseline = 'bottom';
+        y = input.lineY - 3;
+      }
+    } else {
+      x = Math.max(leftMargin, x);
+    }
+  } else if (textAlign === 'right') {
+    x = Math.min(x, maxRight);
+    if (x - textWidth < leftMargin) {
+      x = Math.min(maxRight, leftMargin + textWidth);
+    }
+  } else {
+    const half = textWidth / 2;
+    if (maxRight - leftMargin <= textWidth) {
+      x = (leftMargin + maxRight) / 2;
+    } else {
+      x = Math.max(leftMargin + half, Math.min(maxRight - half, x));
+    }
+  }
+
+  // 顶部防重叠：若标签顶部或基准线进入 OHLC/按钮区（topSafeY），切到下方绘制
+  const hitsTopSafe =
+    textBaseline === 'bottom'
+      ? y - fontPx < topSafeY || y < topSafeY
+      : textBaseline === 'middle'
+        ? y - fontPx / 2 < topSafeY || y < topSafeY
+        : y < topSafeY;
+  if (hitsTopSafe) {
+    textBaseline = 'top';
+    y = Math.max(topSafeY, input.lineY + 4);
+  }
+
+  return { x, y, textAlign, textBaseline };
 }
 
 function defaultObjectColor(direction?: 'bullish' | 'bearish'): string {

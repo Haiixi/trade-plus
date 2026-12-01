@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { PickerShell } from './IndicatorPicker';
 import type { ChartArtifact, ChartStudyKind } from '../chartStudiesApi';
+import { formatPlatformDisplayName } from '../paramDisplay';
 import { useI18n } from '../../../shared/i18n';
 
 /**
@@ -32,7 +33,7 @@ export function ChartStudyPicker({
   /** 提交编译；结果由页面刷新产物列表并自动挂载。 */
   onImport: (kind: ChartStudyKind, sourceText: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [kind, setKind] = useState<ChartStudyKind>('strategy');
   const [source, setSource] = useState('');
   const platformItems = artifacts.filter((a) => a.isPlatform === true);
@@ -41,11 +42,15 @@ export function ChartStudyPicker({
     value.length === 0
       ? t('none')
       : value
-          .map((id) => artifacts.find((a) => a.artifactId === id)?.name ?? id)
+          .map((id) => {
+            const found = artifacts.find((a) => a.artifactId === id);
+            return found ? formatPlatformDisplayName(found, lang) : id;
+          })
           .join('+');
 
   const renderItem = (a: ChartArtifact) => {
     const checked = value.includes(a.artifactId);
+    const displayName = formatPlatformDisplayName(a, lang);
     return (
       <label
         key={a.artifactId}
@@ -63,7 +68,7 @@ export function ChartStudyPicker({
             )
           }
         />
-        <span>{a.name}</span>
+        <span className="picker-option-name">{displayName}</span>
         {a.isPlatform === true ? <span className="badge badge-platform">{t('platform_label')}</span> : null}
         <span className="muted small" style={{ marginLeft: 'auto' }}>
           {a.studyKind === 'strategy' ? t('kind_strategy') : t('kind_indicator')}
@@ -73,7 +78,7 @@ export function ChartStudyPicker({
   };
 
   return (
-    <PickerShell label={t('pane_studies')} summary={summary}>
+    <PickerShell label={t('pane_studies')} summary={summary} menuClassName="picker-menu-studies">
       {(close) => (
         <>
           {platformItems.length > 0 ? (

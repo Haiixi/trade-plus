@@ -65,7 +65,9 @@ import {
 import type { ChartStudySelection } from '../useChartStudies';
 import { useChartStudies } from '../useChartStudies';
 import { CandleChart } from '../components/CandleChart';
+import { ChartErrorBoundary } from '../components/ChartErrorBoundary';
 import { IntradayTrendChart } from '../components/IntradayTrendChart';
+import { formatPlatformDisplayName } from '../paramDisplay';
 import { MainIndicatorPicker, SubIndicatorPicker } from '../components/IndicatorPicker';
 import { ChartStudyPicker, type ChartStudyImportResult } from '../components/ChartStudyPicker';
 import { ChartStudyLayers, OBJECT_GROUP_EN } from '../components/ChartStudyLayers';
@@ -943,15 +945,15 @@ export function MarketAnalysisPage() {
     for (const s of studySelections) {
       const ref = s.sourceRef;
       if (ref.kind === 'artifact') {
-        names[s.instanceId] =
-          chartArtifacts.find((a) => a.artifactId === ref.artifactId)?.name ?? ref.artifactId;
+        const art = chartArtifacts.find((a) => a.artifactId === ref.artifactId);
+        names[s.instanceId] = art ? formatPlatformDisplayName(art, lang) : ref.artifactId;
       } else {
         names[s.instanceId] =
           customIndicators.find((c) => c.publicId === ref.publicId)?.name ?? ref.publicId;
       }
     }
     return names;
-  }, [chartArtifacts, customIndicators, studySelections]);
+  }, [chartArtifacts, customIndicators, studySelections, lang]);
 
   /** 面板回调：一次写入一批「键 → 新值」（对象类别开关一次控制该类别全部 type）。 */
   const toggleLayer = useCallback((keys: ChartStudiesDisplayToggles) => {
@@ -1178,7 +1180,7 @@ export function MarketAnalysisPage() {
     const hiddenList = hiddenIntervals[owner] ?? [];
     return {
       testIdPrefix: `chart-study-config-${artifact.artifactId}`,
-      name: artifact.name,
+      name: formatPlatformDisplayName(artifact, lang),
       params: artifact.params,
       values,
       seriesStyleRows: [],
@@ -1207,7 +1209,7 @@ export function MarketAnalysisPage() {
         const art = chartArtifacts.find((a) => a.artifactId === artifactId);
         chips.push({
           key: `chart:${artifactId}`,
-          label: art?.name ?? artifactId,
+          label: art ? formatPlatformDisplayName(art, lang) : artifactId,
           target: { kind: 'chart', id: artifactId },
         });
       }
@@ -1389,7 +1391,7 @@ export function MarketAnalysisPage() {
                   return (
                     <ChartParamPanel
                       key={artifactId}
-                      name={art.name}
+                      name={formatPlatformDisplayName(art, lang)}
                       params={art.params}
                       values={chartParams[artifactId]}
                       onChange={(key, next) => setChartParamValue(artifactId, key, next)}
@@ -1446,8 +1448,9 @@ export function MarketAnalysisPage() {
             resetKey={`${instrumentId}:trend`}
           />
         ) : (
-          <CandleChart
-            candles={candles}
+          <ChartErrorBoundary resetKey={`${instrumentId}:${candleInterval}`}>
+            <CandleChart
+              candles={candles}
             mainIndicators={mainIndicators}
             subIndicator={subIndicator}
             maSeries={indicators?.series.MA}
@@ -1558,6 +1561,7 @@ export function MarketAnalysisPage() {
             resetKey={`${instrumentId}:${candleInterval}`}
             onNeedOlderData={loadOlderCandles}
           />
+          </ChartErrorBoundary>
         )}
       </div>
 

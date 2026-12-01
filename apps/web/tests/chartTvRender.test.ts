@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CHART_DEFAULT_HEIGHT,
+  CHART_DEFAULT_RIGHT_OFFSET,
+  CHART_INITIAL_VISIBLE_BARS,
+  CHART_LABEL_TOP_SAFE_Y,
   CHART_LARGE_HEIGHT,
   CHART_MAX_HEIGHT,
   CHART_MIN_HEIGHT,
@@ -9,14 +12,21 @@ import {
   CHART_SUB_HEIGHT,
   clampChartHeight,
   computeFullscreenPaneHeights,
+  computeInitialLogicalRange,
+  computePrependedLogicalRange,
   formatBasicIndicatorTitle,
   isInsideMainPlotArea,
   lineDashPattern,
   resolveNormalChartHeight,
   resolveObjectHorizontalSpan,
+  resolveObjectLabelPlacement,
   shiftPriceRangeByDrag,
   toChartLineStyleCode,
 } from '../src/features/markets/chartStudyRender.ts';
+import {
+  formatPlatformDisplayName,
+  formatStudySeriesTitle,
+} from '../src/features/markets/paramDisplay.ts';
 import { defaultBasicIndicatorConfig } from '../src/features/markets/basicIndicatorConfig.ts';
 
 test('lineDashPattern maps solid, dashed, dotted distinctly', () => {
@@ -296,4 +306,134 @@ test('formatBasicIndicatorTitle formats default and customized parameters', () =
   const rsiCustom = defaultBasicIndicatorConfig('RSI');
   rsiCustom.params = { period: 21 };
   assert.equal(formatBasicIndicatorTitle('RSI', rsiCustom), 'RSI(21)');
+});
+
+test('resolveObjectHorizontalSpan clamps extendRight lines inside canvasWidth - 4', () => {
+  const map = new Map<number, number>([
+    [1000, 400],
+    [2000, 860],
+  ]);
+  const clamped = resolveObjectHorizontalSpan(
+    {
+      anchorSec: 1000,
+      startSec: null,
+      endSec: null,
+      extendRight: true,
+      price: { value: 100 },
+    },
+    {
+      firstTime: 1000,
+      lastTime: 2000,
+      barSpacing: 12,
+      canvasWidth: 900,
+      timeToX: (sec) => map.get(sec) ?? null,
+    },
+  );
+  assert.deepEqual(clamped, { x1: 400, x2: 896, pointOnly: false });
+});
+
+test('resolveObjectLabelPlacement prevents right-axis clipping and top-bar collision', () => {
+  // Left-aligned MTF/Equilibrium label near right edge flips to right-aligned inside canvas
+  const flipped = resolveObjectLabelPlacement({
+    x2: 896,
+    lineY: 180,
+    preferredX: 900,
+    preferredY: 180,
+    textWidth: 64,
+    canvasWidth: 900,
+    preferredAlign: 'left',
+    preferredBaseline: 'middle',
+  });
+  assert.equal(flipped.textAlign, 'right');
+  assert.equal(flipped.textBaseline, 'bottom');
+  assert.ok(flipped.x <= 894, `expected x <= 894, got ${flipped.x}`);
+  assert.equal(flipped.y, 177);
+
+  // Right-aligned Weak High label near right edge clamps to canvasWidth - 6
+  const rightClamped = resolveObjectLabelPlacement({
+    x2: 910,
+    lineY: 200,
+    preferredX: 910,
+    preferredY: 197,
+    textWidth: 52,
+    canvasWidth: 900,
+    preferredAlign: 'right',
+    preferredBaseline: 'bottom',
+  });
+  assert.equal(rightClamped.textAlign, 'right');
+  assert.equal(rightClamped.x, 894);
+  assert.equal(rightClamped.textBaseline, 'bottom');
+
+  // Weak High near top OHLC/button bar (y < 46) flips below line & >= topSafeY
+  const topAvoid = resolveObjectLabelPlacement({
+    x2: 860,
+    lineY: 20,
+    preferredX: 860,
+    preferredY: 17,
+    textWidth: 54,
+    canvasWidth: 900,
+    preferredAlign: 'right',
+    preferredBaseline: 'bottom',
+  });
+  assert.equal(topAvoid.textBaseline, 'top');
+  assert.ok(topAvoid.y >= CHART_LABEL_TOP_SAFE_Y, `expected y >= ${CHART_LABEL_TOP_SAFE_Y}, got ${topAvoid.y}`);
+
+  // Center-aligned label near right edge stays fully inside canvas
+  const centerClamped = resolveObjectLabelPlacement({
+    x2: 896,
+    lineY: 140,
+    preferredX: 890,
+    preferredY: 137,
+    textWidth: 40,
+    canvasWidth: 900,
+    preferredAlign: 'center',
+    preferredBaseline: 'bottom',
+  });
+  assert.equal(centerClamped.textAlign, 'center');
+  assert.ok(centerClamped.x + 20 <= 894);
+});
+
+test('computeInitialLogicalRange and computePrependedLogicalRange prevent off-right initial viewports', () => {
+  assert.equal(computeInitialLogicalRange(0), null);
+  assert.equal(computeInitialLogicalRange(120), null);
+  assert.equal(computeInitialLogicalRange(CHART_INITIAL_VISIBLE_BARS), null);
+
+  assert.deepEqual(computeInitialLogicalRange(300), {
+    from: 300 - CHART_INITIAL_VISIBLE_BARS,
+    to: 299 + CHART_DEFAULT_RIGHT_OFFSET,
+  });
+
+  // Normal prepend shifts viewport smoothly
+  assert.deepEqual(
+    computePrependedLogicalRange({ from: 10, to: 180 }, 300, 600),
+    { from: 310, to: 480 },
+  );
+
+  // Degenerate off-right range (e.g., {from: 298, to: 471} + 300 = {598, 771} on 600 bars) recovers cleanly
+  assert.deepEqual(
+    computePrependedLogicalRange({ from: 298, to: 471 }, 300, 600),
+    { from: 440, to: 615 },
+  );
+});
+
+test('formatPlatformDisplayName and formatStudySeriesTitle provide clean English labels', () => {
+  assert.equal(
+    formatPlatformDisplayName({ name: 'SMC 结构', builtinKey: 'SMC', isPlatform: true }, 'en'),
+    'Smart Money Concepts (SMC)',
+  );
+  assert.equal(
+    formatPlatformDisplayName({ name: 'SMC 结构', builtinKey: 'SMC', isPlatform: true }, 'zh'),
+    'SMC 结构',
+  );
+  assert.equal(
+    formatPlatformDisplayName(
+      { name: '超级趋势特殊形态策略', builtinKey: 'SUPERTREND_SPECIAL_PATTERNS', isPlatform: true },
+      'en',
+    ),
+    'SuperTrend Special Patterns',
+  );
+  assert.equal(formatStudySeriesTitle('摆动高点 Swing High', 'en'), 'Swing High');
+  assert.equal(formatStudySeriesTitle('摆动高点 Swing High', 'zh'), '摆动高点');
+  assert.equal(formatStudySeriesTitle('Swing Low 摆动低点', 'en'), 'Swing Low');
+  assert.equal(formatStudySeriesTitle('Swing Low 摆动低点', 'zh'), '摆动低点');
 });
