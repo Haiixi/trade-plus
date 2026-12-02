@@ -127,6 +127,21 @@ export function withStatus(
   return { ...state, status };
 }
 
+/**
+ * 会话级「当前状态」对象：只由最新快照/实时侧决定，历史页不得再并入。
+ * 例：前日/周/月高低（`prev:*` 与 `lookahead:prev:*`）、溢价/折价/均衡区域（`zone:*`）、
+ * 强弱高低（`trailing-*`）。这些对象在每个周期只会保留最新一组；把历史页里旧周期的
+ * 同名一组并进来，翻页后图上就会出现多组高低点、位置还被延伸到最新一根。
+ */
+export function isSessionStateObjectId(id: string): boolean {
+  return (
+    id.startsWith('prev:') ||
+    id.startsWith('lookahead:prev:') ||
+    id.startsWith('zone:') ||
+    id.startsWith('trailing-')
+  );
+}
+
 export type HistoryMergeResult = {
   /** 页与当前会话的 sessionId/epoch 不一致时拒绝合并（调用方应重建会话）。 */
   accepted: boolean;
@@ -191,11 +206,13 @@ export function mergeHistoryPage(
     }
     // 对象：实时侧同 id 更新更新（较新状态优先），历史页补入实时快照里没有的对象；
     // 历史页把对象标成 deleted 时同样移除（历史更正的一致性）。
+    // 但「当前状态」对象（前日/周/月高低、溢价/折价区、强弱高低）只认最新一组，历史页
+    // 里旧周期的那组不再并入，否则翻页后同一类标记会出现两份。
     const objects: Record<string, ChartStudyObject> = { ...(current.objects ?? {}) };
     for (const obj of incoming.objects ?? []) {
       if (!obj || typeof obj.id !== 'string') continue;
       if (obj.status === 'deleted') delete objects[obj.id];
-      else if (!(obj.id in objects)) objects[obj.id] = obj;
+      else if (!isSessionStateObjectId(obj.id) && !(obj.id in objects)) objects[obj.id] = obj;
     }
     studies[incoming.instanceId] = { ...current, series, events, objects };
   }

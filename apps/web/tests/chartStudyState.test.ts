@@ -488,6 +488,13 @@ function historyPage(overrides: Partial<{
     instanceId: string;
     points: Record<string, Array<{ t: string; v: string | null; segmentId?: string }>>;
     events: unknown[];
+    objects?: Array<{
+      id: string;
+      type: string;
+      status?: string;
+      price?: { value: number } | { top: number; bottom: number };
+      anchorTime?: string;
+    }>;
   }>;
 }> = {}) {
   return {
@@ -578,6 +585,54 @@ test('mergeHistoryPage: older events are added by id, existing events win', () =
   assert.ok('trend-0001' in merged.state.studies.trend.events);
   // 已存在的 id 不被历史页覆盖
   assert.equal(merged.state.studies.trend.events['trend-0001'].kind, originalKind);
+});
+
+test('mergeHistoryPage: 当前状态对象（前日/周/月高低等）不被历史页重复并入', () => {
+  const base = snapshot();
+  base.studies[0].objects = [
+    {
+      id: 'prev:week:high:2967',
+      type: 'prevWeekHigh',
+      status: 'confirmed',
+      price: { value: 65679.2 },
+      anchorTime: '2026-11-16T00:00:00Z',
+    },
+  ];
+  const state = applySnapshot(null, base);
+  const page = historyPage({
+    studies: [
+      {
+        instanceId: 'trend',
+        points: {},
+        events: [],
+        objects: [
+          {
+            id: 'prev:week:high:2924',
+            type: 'prevWeekHigh',
+            status: 'confirmed',
+            price: { value: 93614.1 },
+            anchorTime: '2026-10-01T00:00:00Z',
+          },
+          {
+            id: 'structure:bos:bull:swing:1',
+            type: 'bos',
+            status: 'confirmed',
+            price: { value: 100 },
+            anchorTime: '2026-11-26T00:00:00Z',
+          },
+        ],
+      },
+    ],
+  });
+  const merged = mergeHistoryPage(state, page);
+  // 旧周期的同一类高低点不进入会话，避免翻页后出现「多个前日/周/月高低点」
+  assert.ok(!('prev:week:high:2924' in merged.state.studies.trend.objects));
+  assert.equal(
+    (merged.state.studies.trend.objects['prev:week:high:2967'].price as { value: number }).value,
+    65679.2,
+  );
+  // 普通历史对象（结构线）仍按 id 补入
+  assert.ok('structure:bos:bull:swing:1' in merged.state.studies.trend.objects);
 });
 
 test('mergeHistoryPage: rejects another session/epoch and reports hasMore from the cursor', () => {
