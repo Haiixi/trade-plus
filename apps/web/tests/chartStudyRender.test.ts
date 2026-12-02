@@ -4,8 +4,10 @@ import {
   buildChartStudiesView,
   buildPreviewLayer,
   eventsDisplayKey,
+  dedupeMarkersByIdentity,
   fillDisplayKey,
   fillRuns,
+  filterMarkersToBars,
   toLineData,
   toMarkers,
 } from '../src/features/markets/chartStudyRender.ts';
@@ -135,6 +137,53 @@ test('toMarkers: same-bar markers keep (order, id) order', () => {
   assert.deepEqual(markers.map((m) => m.id), ['a-rev', 'b-open']);
 });
 
+test('toMarkers: identical same-bar signals from one instance collapse to a single marker', () => {
+  // 会话重复投递 / 脚本重复声明同一个 closeLong 时，不能让库把它们竖直堆叠成一列。
+  const markers = toMarkers(
+    [
+      ev({ id: 'closeLong@t#1', kind: 'closeLong', order: 0, marker: { position: 'aboveBar', shape: 'labelDown', text: '平多', color: '#E84A54', size: 'small' } }),
+      ev({ id: 'closeLong@t#2', kind: 'closeLong', order: 1, marker: { position: 'aboveBar', shape: 'labelDown', text: '平多', color: '#E84A54', size: 'small' } }),
+      ev({ id: 'closeLong@t#3', kind: 'closeLong', order: 2, marker: { position: 'aboveBar', shape: 'labelDown', text: '平多', color: '#E84A54', size: 'small' } }),
+      ev({ id: 'reversalDown@t', kind: 'reversalDown', order: 3, marker: { position: 'aboveBar', shape: 'labelDown', text: '形态出', color: '#E84A54', size: 'small' } }),
+    ],
+    {},
+    's0',
+  );
+  assert.equal(markers.length, 2);
+  assert.equal(markers[0].text, '平多');
+  assert.equal(markers[1].text, '形态出');
+});
+
+test('dedupeMarkersByIdentity: cross-instance clones collapse, different kinds/texts survive', () => {
+  const t = Math.floor(new Date('2026-11-27T00:05:00Z').getTime() / 1000);
+  const base = { time: t, position: 'aboveBar' as const, shape: 'arrowDown' as const, color: '#E84A54', size: 1 };
+  const markers = dedupeMarkersByIdentity([
+    { ...base, text: '平多', id: 's0:closeLong' },
+    { ...base, text: '平多', id: 'm0:closeLong' },
+    { ...base, text: '出', id: 's0:reversalDown' },
+    { ...base, text: '平多', id: 's0:closeLong-preview', preview: true },
+  ]);
+  assert.deepEqual(markers.map((m) => m.id), ['s0:closeLong', 's0:reversalDown', 's0:closeLong-preview']);
+});
+
+test('filterMarkersToBars: markers whose time has no loaded bar are dropped (no edge stacking)', () => {
+  const barTime = Math.floor(new Date('2026-11-27T00:05:00Z').getTime() / 1000);
+  const before = Math.floor(new Date('2026-10-01T00:05:00Z').getTime() / 1000);
+  const markers = toMarkers(
+    [
+      ev({ id: 'old', kind: 'closeLong', order: 0, anchorTime: '2026-10-01T00:05:00Z' }),
+      ev({ id: 'onbar', kind: 'openLong', order: 1 }),
+    ],
+    {},
+    's0',
+  );
+  const kept = filterMarkersToBars(markers, new Set([barTime]));
+  assert.deepEqual(kept.map((m) => m.id), ['onbar']);
+  // 空 K 线集合：任何标记都不画（历史数据未到时不抢占首根）
+  assert.equal(filterMarkersToBars(markers, new Set()).length, 0);
+  assert.ok(kept.every((m) => m.time !== before));
+});
+
 test('toMarkers: toggles hide exactly the right kinds', () => {
   const events = [
     ev({ id: '1', kind: 'reversalUp', order: 0 }),
@@ -197,6 +246,7 @@ test('toMarkers: shape and size downgrade mapping, position/color/text passthrou
     text: '信号',
     size: 1.5,
     id: '1',
+    kind: 'openLong',
   });
   assert.equal(byId.get('2')!.shape, 'arrowUp');
   assert.equal(byId.get('2')!.position, 'belowBar');
@@ -598,9 +648,9 @@ test('buildChartStudiesView: all 5 SMC marker groups stay hidden by default and 
 
 test('buildChartStudiesView: supertrend reversal/entry/exit markers all reach the view by default', () => {
   const state = stateWithEvents('s0', 'trend-art', [
-    ev({ id: 'rev', kind: 'reversalUp', order: 0 }),
-    ev({ id: 'open', kind: 'openLong', order: 1 }),
-    ev({ id: 'close', kind: 'closeShort', order: 2 }),
+    ev({ id: 'rev', kind: 'reversalUp', order: 0, marker: { position: 'belowBar', shape: 'labelUp', text: '形态进', color: '#16813D', size: 'small' } }),
+    ev({ id: 'open', kind: 'openLong', order: 1, marker: { position: 'belowBar', shape: 'labelUp', text: '开多', color: '#16813D', size: 'small' } }),
+    ev({ id: 'close', kind: 'closeShort', order: 2, marker: { position: 'belowBar', shape: 'labelUp', text: '平空', color: '#16813D', size: 'small' } }),
   ]);
   const view = buildChartStudiesView(state, {});
   assert.ok(view);

@@ -55,6 +55,8 @@ export type ChartRenderMarker = {
   text?: string;
   size: number;
   id: string;
+  /** 事件 kind（去重/调试用；库会忽略未知字段）。 */
+  kind?: string;
   /** 预览层标记（AC-10）。 */
   preview?: boolean;
 };
@@ -95,7 +97,7 @@ export function toMarkers(
   toggles: ChartStudiesDisplayToggles,
   owner: string,
 ): ChartRenderMarker[] {
-  type Entry = { marker: ChartRenderMarker; order: number };
+  type Entry = { marker: ChartRenderMarker; order: number; kind: string };
   const entries: Entry[] = [];
   for (const ev of events) {
     const group = eventGroup(ev.kind);
@@ -104,6 +106,7 @@ export function toMarkers(
     if (!m) continue;
     entries.push({
       order: ev.order,
+      kind: ev.kind,
       marker: {
         time: toSec(ev.anchorTime),
         position: m.position === 'aboveBar' ? 'aboveBar' : 'belowBar',
@@ -113,6 +116,7 @@ export function toMarkers(
         text: m.text,
         size: MARKER_SIZE[m.size] ?? 1,
         id: ev.id,
+        kind: ev.kind,
       },
     });
   }
@@ -121,7 +125,48 @@ export function toMarkers(
     if (a.order !== b.order) return a.order - b.order;
     return cmpIso(a.marker.id, b.marker.id);
   });
-  return entries.map((e) => e.marker);
+  // 同一实例、同一根 bar 上完全相同的信号（同 kind/同文案/同形状/同颜色）只画一次：
+  // 会话重复投递或脚本重复声明时，库会把它们竖直堆叠成一列。
+  const seen = new Set<string>();
+  const deduped: ChartRenderMarker[] = [];
+  for (const entry of entries) {
+    const m = entry.marker;
+    const key = `${m.time}|${entry.kind}|${m.position}|${m.shape}|${m.color}|${m.text ?? ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(m);
+  }
+  return deduped;
+}
+
+/**
+ * 视图级兜底去重：同一根 bar、同一侧、同文案/形状/颜色的标记只保留一条。
+ * 用于「同源图层被重复挂载（s0 + m0）」这类跨实例重复——图面上它们本来就完全重叠，
+ * 不去重会被库竖直堆成一列。
+ */
+export function dedupeMarkersByIdentity(markers: ChartRenderMarker[]): ChartRenderMarker[] {
+  const seen = new Set<string>();
+  const out: ChartRenderMarker[] = [];
+  for (const m of markers) {
+    const key = `${m.time}|${m.kind ?? ''}|${m.position}|${m.shape}|${m.color}|${m.text ?? ''}|${m.preview ? 1 : 0}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(m);
+  }
+  return out;
+}
+
+/**
+ * 只保留落在蜡烛序列时间上的标记。
+ * lightweight-charts 会把找不到的 marker.time 吸附到最近（越界则首/末）一根 K 线：
+ * 历史页或会话窗口比页面 K 线更长时，多出来的事件会全部叠在首根上形成一列标记。
+ * 这些标记在对应 K 线到达后自然会重新出现。
+ */
+export function filterMarkersToBars(
+  markers: ChartRenderMarker[],
+  barTimes: ReadonlySet<number>,
+): ChartRenderMarker[] {
+  return markers.filter((marker) => barTimes.has(marker.time as number));
 }
 
 export type ChartFillRun = {
@@ -425,7 +470,7 @@ export function buildChartStudiesView(
   }
 
   // 各实例内已按 (time, order, id) 排好；跨实例按时间稳定归并，保持 bar 内顺序
-  const markers = ([] as ChartRenderMarker[]).concat(...markerLists);
+  const markers = dedupeMarkersByIdentity(([] as ChartRenderMarker[]).concat(...markerLists));
   markers.sort((a, b) => a.time - b.time);
   // band 先画（大面积底色），level 后画（细线压在底色上）；同类按锚点时间升序
   const bandRank = (o: ChartStudyObjectView) => ('top' in o.price ? 0 : 1);
@@ -916,16 +961,29 @@ export function resolveObjectLabelPlacement(
     }
   }
 
-  // 顶部防重叠：若标签顶部或基准线进入 OHLC/按钮区（topSafeY），切到下方绘制
+  // 顶部防重叠：标签进入 OHLC/按钮区（topSafeY）时**贴着自己的线**翻到线下方绘制，
+  // 不能把它挪到一个固定 y——那会让标签与价格线脱开（拖拽/平移后尤其明显）。
+  // 线已经离开画布上方时不翻：标签保持在线附近，交给画布裁剪，绝不留下无主文字。
+  const lineY = input.lineY;
   const hitsTopSafe =
     textBaseline === 'bottom'
       ? y - fontPx < topSafeY || y < topSafeY
       : textBaseline === 'middle'
         ? y - fontPx / 2 < topSafeY || y < topSafeY
         : y < topSafeY;
-  if (hitsTopSafe) {
-    textBaseline = 'top';
-    y = Math.max(topSafeY, input.lineY + 4);
+  if (hitsTopSafe && lineY >= 0) {
+    if (textBaseline !== 'top' || y < lineY) {
+      textBaseline = 'top';
+      y = lineY + 3;
+    }
+  }
+
+  // 画布上边缘硬裁剪：只做「保住贴线关系」的最小位移，文字盒不得越过 y=0。
+  // 价格线本身已经离开画布（lineY < 0）时不做任何回拉——否则又会出现无主标签。
+  if (lineY >= 0) {
+    const textTop =
+      textBaseline === 'top' ? y : textBaseline === 'middle' ? y - fontPx / 2 : y - fontPx;
+    if (textTop < 0) y += -textTop;
   }
 
   return { x, y, textAlign, textBaseline };

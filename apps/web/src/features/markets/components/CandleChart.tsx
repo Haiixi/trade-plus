@@ -50,6 +50,7 @@ import {
   computeFullscreenPaneHeights,
   computeInitialLogicalRange,
   computePrependedLogicalRange,
+  filterMarkersToBars,
   formatBasicIndicatorTitle,
   isInsideMainPlotArea,
   lineDashPattern,
@@ -981,7 +982,12 @@ export function CandleChart({
   /** resetKey 切换瞬间 props 里的旧周期数据签名：新周期数据到来前不 fit（两者可能有相同的 openTime）。 */
   const staleSigRef = useRef<string | null>(null);
   const candleByTimeRef = useRef<Map<number, Candle>>(new Map());
+  /** 蜡烛序列的时间集合：只有落在这些时间上的标记才交给库（库会把越界标记吸附到首/末根）。 */
+  const candleTimeSetRef = useRef<Set<number>>(new Set());
   const [hover, setHover] = useState<{ candle: Candle; ts: number; events: ChartStudyEvent[] } | null>(null);
+  /** 蜡烛时间集合变化（首/末根或数量变化）时自增：标记过滤依赖它，保证历史 K 线到达后重新上图。 */
+  const [candleTimesVersion, setCandleTimesVersion] = useState(0);
+  const candleTimesSigRef = useRef('');
 
   // ---- 图表会话研究层的库内对象（histogram series / 折线量程载体与图元 / markers 控制器） ----
   const studySeriesBundle = useRef<Map<string, StudySeriesEntry>>(new Map());
@@ -1490,6 +1496,17 @@ export function CandleChart({
     const byTime = new Map<number, Candle>();
     for (const c of sorted) byTime.set(toTs(c.openTime), c);
     candleByTimeRef.current = byTime;
+    candleTimeSetRef.current = new Set(byTime.keys());
+    // 标记只在「时间能对上已加载 K 线」时上图；首/末根或数量变化后要让标记重新过滤一次，
+    // 否则历史页补进来的 K 线到达时，先前被过滤掉的标记不会自己回来。
+    const timesSig =
+      sorted.length === 0
+        ? ''
+        : `${sorted.length}:${sorted[0].openTime}:${sorted[sorted.length - 1].openTime}`;
+    if (timesSig !== candleTimesSigRef.current) {
+      candleTimesSigRef.current = timesSig;
+      setCandleTimesVersion((version) => version + 1);
+    }
 
     const showMa = mainIndicators.includes('MA');
     const showEma = mainIndicators.includes('EMA');
@@ -1868,6 +1885,29 @@ export function CandleChart({
       prevSeriesSpanRef.current = sorted.length
         ? { first: sorted[0].openTime, last: sorted[sorted.length - 1].openTime, len: sorted.length }
         : null;
+      // 「右侧留白」（fixRightEdge=false）下，首帧写入的初始区间会被随后的选项/重排推进到
+      // 未来空白区（画面只剩最左一根 K 线、右侧一片空白）。这里在下一帧与 300ms 后各复核一次：
+      // 若视口右界明显越过「最后一根 + rightOffset」，说明被推走，重新落到初始区间。
+      const reassert = () => {
+        const ts = mainChart.current?.timeScale();
+        if (!ts) return;
+        // 复核时必须用「当前」根数重新计算：分批到达的 K 线可能在首帧之后才补齐。
+        const latest = computeInitialLogicalRange(barCountRef.current);
+        if (!latest) return;
+        const current = ts.getVisibleLogicalRange();
+        if (!current || current.to <= latest.to + 2) return;
+        syncing.current = true;
+        try {
+          ts.setVisibleLogicalRange(latest);
+          subChart.current?.timeScale().setVisibleLogicalRange(latest);
+        } catch {
+          /* disposed */
+        } finally {
+          syncing.current = false;
+        }
+      };
+      requestAnimationFrame(reassert);
+      window.setTimeout(reassert, 300);
     };
 
     // 序列身份判定：上一轮绘制的数据范围在新数据中的落点决定视口策略。
@@ -1920,7 +1960,14 @@ export function CandleChart({
     }
 
     const keep = mainRangeBefore ?? main.timeScale().getVisibleLogicalRange();
-    if (keep) {
+    // 初次加载时分批到达的 K 线（先 300 根、后补齐更多）：上一轮视口还贴在最后一根
+    // （含 rightOffset 余量）时继续跟随尾部，否则保持原位（用户已经在看历史）。
+    const prevLastIndex = prevSpan ? prevSpan.len - 1 + CHART_DEFAULT_RIGHT_OFFSET : -1;
+    const followedTail =
+      keep != null && prevSpan != null && sorted.length > prevSpan.len && keep.to >= prevLastIndex - 2;
+    if (followedTail) {
+      applyInitialViewport(sorted.length);
+    } else if (keep) {
       syncing.current = true;
       try {
         main.timeScale().setVisibleLogicalRange(keep);
@@ -2237,7 +2284,13 @@ export function CandleChart({
     // ---- 标记：一个控制器挂蜡烛序列，可见标记列表整体替换 ----
     try {
       if (!markersApiRef.current) markersApiRef.current = createSeriesMarkers(mb.candles, []);
-      markersApiRef.current.setMarkers((showLabels ? view?.markers ?? [] : []) as SeriesMarker<Time>[]);
+      // 只把「时间能对上某根已加载 K 线」的标记交给库：库会把不存在的 time 吸附到最近一根
+      // （越界则首/末根），历史页/会话窗口比页面 K 线更长时，多出来的事件会叠在首根成一列。
+      const markers = filterMarkersToBars(
+        showLabels ? view?.markers ?? [] : [],
+        candleTimeSetRef.current,
+      );
+      markersApiRef.current.setMarkers(markers as SeriesMarker<Time>[]);
     } catch {
       /* disposed */
     }
@@ -2308,6 +2361,7 @@ export function CandleChart({
     objectPolicy.showLabels,
     objectPolicy.showFills,
     budgetClosed,
+    candleTimesVersion,
   ]);
 
   const sorted = sortedCandles(candles);

@@ -4,7 +4,6 @@ import {
   CHART_DEFAULT_HEIGHT,
   CHART_DEFAULT_RIGHT_OFFSET,
   CHART_INITIAL_VISIBLE_BARS,
-  CHART_LABEL_TOP_SAFE_Y,
   CHART_LARGE_HEIGHT,
   CHART_MAX_HEIGHT,
   CHART_MIN_HEIGHT,
@@ -364,7 +363,8 @@ test('resolveObjectLabelPlacement prevents right-axis clipping and top-bar colli
   assert.equal(rightClamped.x, 894);
   assert.equal(rightClamped.textBaseline, 'bottom');
 
-  // Weak High near top OHLC/button bar (y < 46) flips below line & >= topSafeY
+  // Weak High near top OHLC/button bar (y < 46) flips below its own line and stays attached:
+  // the label must never jump to a fixed safe y while the line stays elsewhere.
   const topAvoid = resolveObjectLabelPlacement({
     x2: 860,
     lineY: 20,
@@ -376,7 +376,24 @@ test('resolveObjectLabelPlacement prevents right-axis clipping and top-bar colli
     preferredBaseline: 'bottom',
   });
   assert.equal(topAvoid.textBaseline, 'top');
-  assert.ok(topAvoid.y >= CHART_LABEL_TOP_SAFE_Y, `expected y >= ${CHART_LABEL_TOP_SAFE_Y}, got ${topAvoid.y}`);
+  assert.ok(
+    Math.abs(topAvoid.y - 20) <= 12,
+    `expected label attached to lineY=20, got y=${topAvoid.y}`,
+  );
+
+  // Line already above the canvas: the label must stay with it (drawn off-canvas, clipped),
+  // never clamped back into the plot as a detached floating text.
+  const aboveCanvas = resolveObjectLabelPlacement({
+    x2: 860,
+    lineY: -30,
+    preferredX: 860,
+    preferredY: -33,
+    textWidth: 54,
+    canvasWidth: 900,
+    preferredAlign: 'right',
+    preferredBaseline: 'bottom',
+  });
+  assert.ok(aboveCanvas.y < 0, `expected label off-canvas for lineY=-30, got y=${aboveCanvas.y}`);
 
   // Center-aligned label near right edge stays fully inside canvas
   const centerClamped = resolveObjectLabelPlacement({
