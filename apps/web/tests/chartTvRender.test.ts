@@ -454,3 +454,70 @@ test('formatPlatformDisplayName and formatStudySeriesTitle provide clean English
   assert.equal(formatStudySeriesTitle('Swing Low 摆动低点', 'en'), 'Swing Low');
   assert.equal(formatStudySeriesTitle('Swing Low 摆动低点', 'zh'), '摆动低点');
 });
+
+test('resolveObjectHorizontalSpan extends active extendRight bands (order blocks) to canvasWidth', () => {
+  const map = new Map<number, number>([
+    [1000, 120],
+    [1400, 320],
+    [1700, 480],
+    [2000, 620],
+  ]);
+  const ctx = {
+    firstTime: 1000,
+    lastTime: 2000,
+    barSpacing: 8,
+    canvasWidth: 900,
+    timeToX: (sec: number) => map.get(sec) ?? null,
+  };
+
+  // Active order block (band + extendRight + endSec=null) extends all the way to canvasWidth
+  const activeOb = resolveObjectHorizontalSpan(
+    {
+      anchorSec: 1400,
+      startSec: null,
+      endSec: null,
+      extendRight: true,
+      price: { top: 110, bottom: 102 },
+    },
+    ctx,
+  );
+  assert.deepEqual(activeOb, { x1: 320, x2: 900, pointOnly: false });
+
+  // Active order block anchored before firstTime clamps left to 0 and extends right to canvasWidth
+  const longSpanOb = resolveObjectHorizontalSpan(
+    {
+      anchorSec: 500,
+      startSec: null,
+      endSec: null,
+      extendRight: true,
+      price: { top: 110, bottom: 102 },
+    },
+    ctx,
+  );
+  assert.deepEqual(longSpanOb, { x1: 0, x2: 900, pointOnly: false });
+
+  // Mitigated/invalidated order block (endSec != null) stops at endSec even with extendRight: true
+  const mitigatedOb = resolveObjectHorizontalSpan(
+    {
+      anchorSec: 1400,
+      startSec: null,
+      endSec: 1700,
+      extendRight: true,
+      price: { top: 110, bottom: 102 },
+    },
+    ctx,
+  );
+  assert.deepEqual(mitigatedOb, { x1: 320, x2: 480, pointOnly: false });
+
+  // Band without extendRight (e.g. premiumZone / discountZone / equilibrium) still stops at lastTime
+  const zoneBand = resolveObjectHorizontalSpan(
+    {
+      anchorSec: 1400,
+      startSec: null,
+      endSec: null,
+      price: { top: 120, bottom: 112 },
+    },
+    ctx,
+  );
+  assert.deepEqual(zoneBand, { x1: 320, x2: 620, pointOnly: false });
+});

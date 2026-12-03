@@ -210,11 +210,11 @@ def test_smc_structure_emits_bos_then_choch_with_objects() -> None:
 
 
 def test_smc_order_blocks_carry_price_bounds_and_lifecycle() -> None:
-    """订单块随突破创建、回踩转 mitigated、反向收盘后从快照消失。"""
-    bars = _bars(120, SEGMENTS)
+    """订单块随突破创建、回踩转 mitigated、反向击穿后从快照消失。"""
+    bars = _bars(128, SEGMENTS)
     seen_blocks: dict[str, dict] = {}
     mitigated = False
-    for prefix in range(60, len(bars) + 1, 4):
+    for prefix in range(60, len(bars) + 1):
         result = _run_smc(bars[:prefix])
         blocks = [obj for obj in result["objects"] if obj["type"] == "orderBlock"]
         for block in blocks:
@@ -223,16 +223,17 @@ def test_smc_order_blocks_carry_price_bounds_and_lifecycle() -> None:
             assert block["direction"] in ("bullish", "bearish")
             assert block["anchorTime"] <= block["confirmTime"]
             assert block["id"].startswith("ob:")
+            assert block["meta"]["extendRight"] is True
             seen_blocks[block["id"]] = block
             if block["status"] == "mitigated":
                 mitigated = True
         assert len(blocks) <= SMC_PARAMS["maxOrderBlocks"]
     assert seen_blocks, "a structural break must create an order block"
     final = {obj["id"] for obj in _run_smc(bars)["objects"] if obj["type"] == "orderBlock"}
-    # 生命周期：至少一个订单块在后续前缀里被撤回（反向收盘击穿 → deleted）
+    # 生命周期：至少一个订单块在后续前缀里被撤回（击穿 → deleted）
     assert final < set(seen_blocks), (final, seen_blocks.keys())
-    # 至少一个订单块曾被回踩标记为 mitigated（或在其生命期内保持 active）
-    assert mitigated or any(b["status"] == "active" for b in seen_blocks.values())
+    # 至少一个订单块曾被回踩标记为 mitigated
+    assert mitigated
 
 
 def test_smc_is_deterministic_and_prefix_invariant() -> None:
@@ -337,7 +338,7 @@ def test_smc_detects_equal_highs_and_lows_within_tolerance() -> None:
         assert obj["label"] in ("EQH", "EQL")
         assert obj["meta"]["tolerancePct"] == 0.05
         assert obj["meta"]["labelAlign"] == "center"
-        assert obj["scope"] in ("swing", "internal")
+        assert "scope" not in obj
         assert obj["id"].startswith("equal:")
     # 中文标签按 labelLang 切换
     zh = run_session(SMC_SOURCE, dict(params, labelLang="zh"), bars)

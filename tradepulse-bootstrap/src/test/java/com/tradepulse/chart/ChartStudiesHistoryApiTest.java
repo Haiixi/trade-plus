@@ -4,10 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -21,7 +27,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
+import com.tradepulse.chart.service.ChartStudyService;
+import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Candle;
+import com.tradepulse.marketdata.domain.Instrument;
 
 import tools.jackson.databind.JsonNode;
 
@@ -241,8 +250,259 @@ class ChartStudiesHistoryApiTest extends ChartWsTestSupport {
         assertThat(snapshot.path("page").path("hasMore").asBoolean()).isFalse();
     }
 
+    @Test
+    void filterHistoryPageObjectsDropsCurrentStateAndOutOfRangeObjects() {
+        Instant from = Instant.parse("2026-11-01T05:00:00Z");
+        Instant to = Instant.parse("2026-11-01T10:00:00Z");
+
+        List<Map<String, Object>> raw = List.of(
+                Map.of("id", "prev:day:high:2026-11-01", "type", "prevDayHigh",
+                        "invalidateTime", "2026-11-01T06:00:00Z"),
+                Map.of("id", "prev:week:high:2026-W44", "type", "prevWeekHigh",
+                        "anchorTime", "2026-11-01T06:00:00Z", "meta", Map.of("pointOnly", true)),
+                Map.of("id", "prev:month:high:2026-11", "type", "prevMonthHigh",
+                        "invalidateTime", "2026-11-01T06:00:00Z"),
+                Map.of("id", "lookahead:prev:day:high", "type", "prevDayHighPreview",
+                        "invalidateTime", "2026-11-01T06:00:00Z"),
+                Map.of("id", "ob:bull:1", "type", "orderBlock",
+                        "invalidateTime", "2026-11-01T07:00:00Z"),
+                Map.of("id", "fvg:up:1", "type", "fvgUp",
+                        "invalidateTime", "2026-11-01T07:00:00Z"),
+                Map.of("id", "trailing-high", "type", "swingHigh",
+                        "invalidateTime", "2026-11-01T07:00:00Z", "meta", Map.of("trailing", true)),
+                Map.of("id", "sw:trailing-meta", "type", "swingLow",
+                        "invalidateTime", "2026-11-01T07:00:00Z", "meta", Map.of("trailing", true)),
+                Map.of("id", "zone:premium", "type", "premiumZone",
+                        "invalidateTime", "2026-11-01T07:00:00Z"),
+                Map.of("id", "structure:deleted", "type", "bos", "status", "deleted",
+                        "invalidateTime", "2026-11-01T07:00:00Z"),
+                Map.of("id", "structure:bos:before", "type", "bos",
+                        "anchorTime", "2026-11-01T03:00:00Z", "invalidateTime", "2026-11-01T04:55:00Z"),
+                Map.of("id", "structure:bos:atTo", "type", "bos",
+                        "anchorTime", "2026-11-01T06:00:00Z", "invalidateTime", "2026-11-01T10:00:00Z"),
+                Map.of("id", "structure:bos:open", "type", "bos",
+                        "anchorTime", "2026-11-01T06:00:00Z"),
+                Map.of("id", "swing-high:before", "type", "swingHigh",
+                        "anchorTime", "2026-11-01T04:55:00Z", "meta", Map.of("pointOnly", true)),
+                // 以下 4 条为合法页内对象：应保留
+                Map.of("id", "structure:bos:inPage", "type", "bos",
+                        "anchorTime", "2026-11-01T04:00:00Z", "invalidateTime", "2026-11-01T05:00:00Z"),
+                Map.of("id", "structure:choch:inPage", "type", "choch",
+                        "anchorTime", "2026-11-01T06:00:00Z", "invalidateTime", "2026-11-01T08:00:00Z"),
+                Map.of("id", "equal:high:inPage", "type", "equalHighs",
+                        "anchorTime", "2026-11-01T06:30:00Z", "invalidateTime", "2026-11-01T09:55:00Z"),
+                Map.of("id", "swing-high:inPage", "type", "swingHigh",
+                        "anchorTime", "2026-11-01T07:30:00Z", "meta", Map.of("pointOnly", true)));
+
+        List<Object> filtered = ChartStudyService.filterHistoryPageObjects(raw, from, to);
+        List<String> keptIds = filtered.stream()
+                .map(obj -> String.valueOf(((Map<?, ?>) obj).get("id")))
+                .toList();
+        assertThat(keptIds).containsExactly(
+                "structure:bos:inPage",
+                "structure:choch:inPage",
+                "equal:high:inPage",
+                "swing-high:inPage");
+        assertThat(ChartStudyService.filterHistoryPageObjects(null, from, to)).isEmpty();
+        assertThat(ChartStudyService.filterHistoryPageObjects(List.of(), from, to)).isEmpty();
+    }
+
+    @Test
+    void smcHistoryPageFiltersCurrentStateObjectsAndUsesLookbackOnInitialSession() throws Exception {
+        String instrumentId = "BINANCE:SPOT:SH" + UUID.randomUUID().toString().substring(0, 8);
+        List<Candle> seeded = seedStructuralCandles420(instrumentId);
+        cleanups.add(() -> cleanupInstrument(instrumentId, seeded));
+        String token = loginAccessToken();
+        String artifactId = compileSmcArtifact(token);
+
+        Map<String, Object> createBody = new LinkedHashMap<>();
+        createBody.put("schemaVersion", 2);
+        createBody.put("instrumentId", instrumentId);
+        createBody.put("interval", "5m");
+        createBody.put("mode", "confirmed");
+        createBody.put("limit", 120);
+        createBody.put("rendererCapabilities",
+                List.of("line", "segments", "fillBetween", "marker", "objects", "barColor"));
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("swingLength", 5);
+        params.put("internalLength", 2);
+        params.put("maxOrderBlocks", 6);
+        params.put("showSwingsPoints", true);
+        params.put("showDailyLevels", true);
+        params.put("showWeeklyLevels", true);
+        params.put("showMonthlyLevels", true);
+        params.put("showZones", true);
+        params.put("showFvgs", true);
+        params.put("showStrongWeak", true);
+        params.put("showInternalOb", true);
+        params.put("showSwingOb", true);
+        createBody.put("studies", List.of(Map.of(
+                "instanceId", "smc",
+                "sourceRef", Map.of("kind", "artifact", "artifactId", artifactId),
+                "paneId", "main",
+                "params", params)));
+
+        JsonNode snapshot = createSession(token, JSON.writeValueAsString(createBody));
+        String sessionId = snapshot.path("sessionId").asString();
+        cleanups.add(() -> deleteSessionQuietly(token, sessionId));
+
+        // 对象型会话未钉 historyStart 时加载超过 limit + warmup 的回看窗口，而发布窗口保持 limit=120
+        assertThat(snapshot.path("candles").size()).isEqualTo(120);
+        assertThat(snapshot.path("historyStart").asString())
+                .isEqualTo(seeded.get(0).getOpenTime().toString());
+
+        String snapshotToken = snapshot.path("snapshotToken").asString();
+        String firstPublishedOpen = snapshot.path("candles").get(0).path("openTime").asString();
+        JsonNode page = history(token, sessionId, historyBody(snapshotToken, firstPublishedOpen, null, 120));
+        assertThat(page.path("candles").size()).isEqualTo(120);
+
+        Instant fromInclusive = Instant.parse(page.path("range").path("fromInclusive").asString());
+        Instant toExclusive = Instant.parse(page.path("range").path("toExclusive").asString());
+        JsonNode objects = page.path("studies").get(0).path("objects");
+        assertThat(objects.isArray()).isTrue();
+        assertThat(objects.size()).isGreaterThan(0);
+
+        Set<String> excludedZones = Set.of("premiumZone", "discountZone", "equilibrium");
+        for (JsonNode obj : objects) {
+            String id = obj.path("id").asString("");
+            String type = obj.path("type").asString("");
+            assertThat(type)
+                    .as("history page must not leak current-state object type: id=%s type=%s", id, type)
+                    .doesNotStartWith("prev")
+                    .doesNotStartWith("fvg")
+                    .isNotEqualTo("orderBlock")
+                    .isNotIn(excludedZones);
+            assertThat(id)
+                    .as("history page must not leak current-state object id: %s", id)
+                    .doesNotStartWith("trailing-")
+                    .doesNotStartWith("zone:")
+                    .doesNotStartWith("prev:")
+                    .doesNotStartWith("lookahead:prev:");
+            assertThat(obj.path("meta").path("trailing").asBoolean(false)).isFalse();
+
+            boolean pointOnly = obj.path("meta").path("pointOnly").asBoolean(false);
+            String timeField = pointOnly ? "anchorTime" : "invalidateTime";
+            String rawTime = obj.path(timeField).asString("");
+            assertThat(rawTime).as("object %s must carry %s", id, timeField).isNotBlank();
+            Instant ts = Instant.parse(rawTime);
+            assertThat(!ts.isBefore(fromInclusive) && ts.isBefore(toExclusive))
+                    .as("object %s (%s=%s) must fall within [%s, %s)", id, timeField, ts, fromInclusive, toExclusive)
+                    .isTrue();
+        }
+    }
+
     // ------------------------------------------------------------------
     // helpers
+
+    private List<Candle> seedStructuralCandles420(String instrumentId) {
+        instrumentRepository.save(new Instrument(
+                instrumentId,
+                AssetClass.CRYPTO,
+                "BINANCE",
+                instrumentId.substring(instrumentId.lastIndexOf(':') + 1),
+                "SMC History Test",
+                "BTC",
+                "USDT",
+                "SPOT",
+                "ACTIVE",
+                Instant.parse("2026-11-01T00:00:00Z"),
+                Instant.parse("2026-11-01T00:00:00Z")));
+        List<double[]> segments = new ArrayList<>();
+        // 3 段结构（各 32 + 108 = 140 根，共 420 根 = 35 小时，跨越日线边界，每页都有结构突破）
+        segments.add(new double[] {120.0, 32, 0.0});
+        segments.addAll(smcStructurePattern(120.0));
+        segments.add(new double[] {130.0, 32, 0.0});
+        segments.addAll(smcStructurePattern(130.0));
+        segments.add(new double[] {140.0, 32, 0.0});
+        segments.addAll(smcStructurePattern(140.0));
+
+        Instant openTime = Instant.parse("2026-11-01T00:00:00Z");
+        Instant now = Instant.parse("2026-11-20T00:00:00Z");
+        List<Candle> candles = new ArrayList<>();
+        int index = 0;
+        for (double[] segment : segments) {
+            double price = segment[0];
+            int length = (int) segment[1];
+            double drift = segment[2];
+            for (int i = 0; i < length; i++) {
+                double open = price;
+                double close = price + drift;
+                double high = Math.max(open, close) + 0.15;
+                double low = Math.min(open, close) - 0.15;
+                Instant barOpen = openTime.plusSeconds(index * 300L);
+                candles.add(new Candle(
+                        instrumentId,
+                        "BINANCE",
+                        "5m",
+                        barOpen,
+                        BigDecimal.valueOf(open),
+                        BigDecimal.valueOf(high),
+                        BigDecimal.valueOf(low),
+                        BigDecimal.valueOf(close),
+                        BigDecimal.valueOf(10.0),
+                        "TEST",
+                        barOpen.plusSeconds(300),
+                        now));
+                price = close;
+                index++;
+            }
+        }
+        return candleRepository.saveAll(candles);
+    }
+
+    private static List<double[]> smcStructurePattern(double base) {
+        double shift = base - 120.0;
+        double[][] raw = new double[][] {
+            {120.0, 20, 0.05},
+            {121.0, 12, 0.45},
+            {126.4, 10, -0.30},
+            {123.4, 10, 0.50},
+            {128.4, 14, -0.35},
+            {123.5, 10, 0.60},
+            {129.5, 12, -0.30},
+            {125.9, 2, 0.25},
+            {126.4, 12, -0.45},
+            {121.0, 6, 0.15},
+        };
+        List<double[]> out = new ArrayList<>();
+        for (double[] row : raw) {
+            out.add(new double[] {row[0] + shift, row[1], row[2]});
+        }
+        return out;
+    }
+
+    private String compileSmcArtifact(String token) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("schemaVersion", 2);
+        body.put("studyKind", "strategy");
+        body.put("language", "python");
+        body.put("sourceText", loadSmcSource());
+        MvcResult result = mockMvc.perform(post("/api/v1/chart-studies/compile")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(body)))
+                .andExpect(status().is2xxSuccessful())
+                .andReturn();
+        return JSON.readTree(result.getResponse().getContentAsString()).path("artifactId").asString();
+    }
+
+    private static String loadSmcSource() {
+        Path[] candidates = new Path[] {
+            Path.of("runtime", "python", "tradepulse_runtime", "chart_scripts", "smc_structure.py"),
+            Path.of("..", "runtime", "python", "tradepulse_runtime", "chart_scripts", "smc_structure.py"),
+            Path.of("..", "..", "runtime", "python", "tradepulse_runtime", "chart_scripts", "smc_structure.py")
+        };
+        for (Path candidate : candidates) {
+            if (Files.exists(candidate)) {
+                try {
+                    return Files.readString(candidate, StandardCharsets.UTF_8);
+                } catch (Exception ex) {
+                    throw new IllegalStateException("cannot read SMC source", ex);
+                }
+            }
+        }
+        throw new IllegalStateException("SMC source not found");
+    }
 
     private void assertPageInvariants(JsonNode page, String toExclusive) {
         String from = page.path("range").path("fromInclusive").asString();

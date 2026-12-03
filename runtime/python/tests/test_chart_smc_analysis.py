@@ -206,18 +206,27 @@ def test_sixteen_event_kinds_are_observable() -> None:
     for i in range(288):
         high = 100.4
         low = 99.6
+        if i == 40:
+            low = 98.50  # 首个低点切换 leg 0 → 1
         if i == 60:
             high = 101.90
+        if i == 70:
+            low = 98.50  # 两高点之间的低点切换 leg 0 → 1，使第二个高点可确认
         if i == 80:
             high = 101.92  # 与上一高点几乎等高 → EQH
         if i == 120:
             low = 98.10
         bars.append(_bar(i, 100.0, high, low, 100.0))
-    # 第二天：锯齿上行冲破前日高（PDH = 101.92）——保留阴线，突破前 12 根内才有订单块候选
+    # 第二天：3 涨 2 跌锯齿上行冲破前日高（PDH = 101.92）——2 根回撤触发 internalLength=2 独立内部破位与 OB
     price = 100.5
     for i in range(288, 288 + 40):
-        step = -0.28 if i % 3 == 0 else 0.42
-        bars.append(_bar(i, price, price + 0.45, price - 0.3, price + step))
+        pos = (i - 288) % 5
+        step = -0.30 if pos >= 3 else 0.45
+        h_wick = 0.50 if pos == 2 else 0.15
+        l_wick = 0.40 if pos == 4 else 0.15
+        bars.append(
+            _bar(i, price, max(price, price + step) + h_wick, min(price, price + step) - l_wick, price + step)
+        )
         price += step
     result = run_session(SMC_SOURCE, PARAMS, bars)
     kinds = {event["kind"] for event in result["events"]}
@@ -356,3 +365,38 @@ def test_previous_day_levels_equal_the_aligned_htf_computation() -> None:
     for obj in highs + lows:
         assert obj["firstVisibleTime"] >= obj["confirmTime"]
         assert obj["meta"]["lookahead"] == "off"
+
+
+def test_weekly_bucket_start_full_coverage_and_higher_timeframe_guard() -> None:
+    """回归 3：完整周一-周日的周桶 coverage 必须是 full；且周线图上不得画 prevDay*。"""
+    # 2026-03-02 是周一 00:00Z；连续 8 根日线覆盖完整周一-周日（7 天）并进入下周一
+    monday = datetime(2026, 3, 2, tzinfo=timezone.utc)
+    daily_bars = [
+        _bar(i, 100.0, 105.0 if i == 2 else 101.0, 95.0 if i == 5 else 99.0, 100.5,
+             step_minutes=1440, base=monday)
+        for i in range(8)
+    ]
+    daily_res = run_session(SMC_SOURCE, {"lookaheadPreview": 0}, daily_bars)
+    week_levels = [o for o in daily_res["objects"] if o["type"] in ("prevWeekHigh", "prevWeekLow")]
+    assert len(week_levels) == 2
+    for lvl in week_levels:
+        assert lvl["meta"]["coverage"] == "full", lvl
+    by_type = {o["type"]: o for o in week_levels}
+    assert by_type["prevWeekHigh"]["price"]["value"] == pytest.approx(105.0)
+    assert by_type["prevWeekLow"]["price"]["value"] == pytest.approx(95.0)
+
+    # 周线图（每根 bar 跨度 7 天 = 604800s > 86400s）：higherTimeframe('D') 拦截 prevDay*
+    weekly_bars = [
+        _bar(i, 100.0 + i, 103.0 + i, 98.0 + i, 101.0 + i,
+             step_minutes=10080, base=monday)
+        for i in range(10)
+    ]
+    weekly_res = run_session(SMC_SOURCE, {"lookaheadPreview": 0}, weekly_bars)
+    prev_day = [o for o in weekly_res["objects"] if o["type"].startswith("prevDay")]
+    prev_week = [o for o in weekly_res["objects"] if o["type"].startswith("prevWeek")]
+    prev_month = [o for o in weekly_res["objects"] if o["type"].startswith("prevMonth")]
+    assert prev_day == [], "周线图上不应绘制 prevDay*"
+    assert len(prev_week) == 2, "周线图上应保留 prevWeek*"
+    assert len(prev_month) == 2, "周线图上跨月后应保留 prevMonth*"
+    assert all(o["meta"]["coverage"] == "full" for o in prev_week)
+    assert not any(e["kind"] in ("pdhBreak", "pdlBreak") for e in weekly_res["events"])

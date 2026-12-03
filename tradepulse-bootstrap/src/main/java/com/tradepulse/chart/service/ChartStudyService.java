@@ -67,6 +67,25 @@ public class ChartStudyService {
             Pattern.compile("\\(line (\\d+)\\)|(?:^|[^\\d])line (\\d+)(?=[:,])", Pattern.MULTILINE);
     private static final String DEFAULT_COLOR = "#7a6ff0";
     private static final double DEFAULT_FILL_OPACITY = 0.1;
+    private static final Set<String> HISTORY_PAGE_EXCLUDED_OBJECT_TYPES = Set.of(
+            "orderBlock",
+            "fvgUp",
+            "fvgDown",
+            "premiumZone",
+            "discountZone",
+            "equilibrium",
+            "prevDayHigh",
+            "prevDayLow",
+            "prevWeekHigh",
+            "prevWeekLow",
+            "prevMonthHigh",
+            "prevMonthLow",
+            "prevDayHighPreview",
+            "prevDayLowPreview",
+            "prevWeekHighPreview",
+            "prevWeekLowPreview",
+            "prevMonthHighPreview",
+            "prevMonthLowPreview");
 
     private final ChartArtifactRepository artifactRepository;
     private final CustomIndicatorRepository indicatorRepository;
@@ -78,6 +97,7 @@ public class ChartStudyService {
     private final ChartSessionRegistry registry;
     private final JsonMapper jsonMapper;
     private final int maxComputedBars;
+    private final int objectStudyLookback;
     private final int maxArtifactsPerUser;
     /** on|off：只提供收盘行情的市场/部署可关掉盘中预览（快照 capabilities 与 /preview 同步生效）。 */
     private final String currentBarPreviewMode;
@@ -93,6 +113,7 @@ public class ChartStudyService {
             ChartSessionRegistry registry,
             JsonMapper jsonMapper,
             @Value("${tradepulse.chart-studies.max-computed-bars:5000}") int maxComputedBars,
+            @Value("${tradepulse.chart-studies.object-study-lookback:2000}") int objectStudyLookback,
             @Value("${tradepulse.chart-studies.max-artifacts-per-user:200}") int maxArtifactsPerUser,
             @Value("${tradepulse.chart-studies.current-bar-preview:on}") String currentBarPreviewMode) {
         this.artifactRepository = artifactRepository;
@@ -105,6 +126,7 @@ public class ChartStudyService {
         this.registry = registry;
         this.jsonMapper = jsonMapper;
         this.maxComputedBars = maxComputedBars;
+        this.objectStudyLookback = objectStudyLookback;
         this.maxArtifactsPerUser = maxArtifactsPerUser;
         this.currentBarPreviewMode = currentBarPreviewMode;
     }
@@ -539,12 +561,83 @@ public class ChartStudyService {
                 }
             }
             row.put("points", points);
-            row.put("objects", fragment.getOrDefault("objects", List.of()));
+            row.put("objects", filterHistoryPageObjects(fragment.get("objects"), fromInclusive, toExclusive));
             row.put("events", fragment.getOrDefault("events", List.of()));
             studyFragments.add(row);
         }
         out.put("studies", studyFragments);
         return out;
+    }
+
+    /**
+     * 过滤历史翻页窗口产出的对象：历史页在截断窗口上独立重算，窗口末尾的当下状态/易失效对象
+     * （前日/周/月高低、订单块、FVG、强弱高低、溢价折价区等）不可泄漏回图面；只保留真正
+     * 属于 {@code [fromInclusive, toExclusive)} 的已完成有限历史对象与页内单点标签。
+     */
+    public static List<Object> filterHistoryPageObjects(
+            Object rawObjects, Instant fromInclusive, Instant toExclusive) {
+        if (!(rawObjects instanceof List<?> list)
+                || list.isEmpty()
+                || fromInclusive == null
+                || toExclusive == null) {
+            return List.of();
+        }
+        List<Object> filtered = new ArrayList<>();
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> obj)) {
+                continue;
+            }
+            Object status = obj.get("status");
+            if (status != null && "deleted".equals(String.valueOf(status))) {
+                continue;
+            }
+            String type = obj.get("type") == null ? "" : String.valueOf(obj.get("type"));
+            if (HISTORY_PAGE_EXCLUDED_OBJECT_TYPES.contains(type)) {
+                continue;
+            }
+            String id = obj.get("id") == null ? "" : String.valueOf(obj.get("id"));
+            if (id.startsWith("trailing-")
+                    || id.startsWith("zone:")
+                    || id.startsWith("prev:")
+                    || id.startsWith("lookahead:prev:")) {
+                continue;
+            }
+            Map<?, ?> meta = obj.get("meta") instanceof Map<?, ?> m ? m : null;
+            if (meta != null && Boolean.TRUE.equals(meta.get("trailing"))) {
+                continue;
+            }
+            boolean pointOnly = meta != null && Boolean.TRUE.equals(meta.get("pointOnly"));
+            if (pointOnly) {
+                Instant anchor = parseObjectInstant(obj.get("anchorTime"));
+                if (anchor != null && !anchor.isBefore(fromInclusive) && anchor.isBefore(toExclusive)) {
+                    filtered.add(obj);
+                }
+            } else {
+                Instant inv = parseObjectInstant(obj.get("invalidateTime"));
+                if (inv != null && !inv.isBefore(fromInclusive) && inv.isBefore(toExclusive)) {
+                    filtered.add(obj);
+                }
+            }
+        }
+        return filtered;
+    }
+
+    private static Instant parseObjectInstant(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Instant instant) {
+            return instant;
+        }
+        String text = String.valueOf(raw);
+        if (text.isBlank()) {
+            return null;
+        }
+        try {
+            return ChartBarClock.parse(text);
+        } catch (Exception ex) {
+            return null;
+        }
     }
 
     /**
@@ -740,6 +833,63 @@ public class ChartStudyService {
         return maxComputedBars;
     }
 
+    /** 是否包含声明 {@code objects} 能力的 artifact study（如平台 SMC）。 */
+    static boolean hasObjectStudy(List<ResolvedStudy> resolved) {
+        if (resolved == null) {
+            return false;
+        }
+        for (ResolvedStudy r : resolved) {
+            if (r.artifact != null && requiredCapabilitiesOf(r.artifact.getMeta()).contains("objects")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 未钉 {@code historyStart} 时的计算回看根数：
+     * 非对象型会话保持 {@code limit + warmupWindow}；对象型会话扩展至
+     * {@code min(maxComputedBars, max(limit + warmupWindow, objectStudyLookback))}，
+     * 使更早未失效的订单块与摆动结构首屏即完整可见。
+     */
+    int unpinnedComputeBarCount(List<ResolvedStudy> resolved, int limit, int warmupWindow) {
+        return unpinnedComputeBarCount(hasObjectStudy(resolved), limit, warmupWindow);
+    }
+
+    private int unpinnedComputeBarCount(boolean hasObjects, int limit, int warmupWindow) {
+        int base = limit + warmupWindow;
+        if (!hasObjects) {
+            return base;
+        }
+        return Math.min(maxComputedBars, Math.max(base, objectStudyLookback));
+    }
+
+    /** 与未钉 {@code historyStart} 会话一致的计算窗口根数（供增量服务 rebase 复用）。 */
+    int unpinnedWindowSize(ChartSession session) {
+        int warmupWindow = 0;
+        boolean hasObjects = false;
+        for (ChartSession.ChartStudy study : session.studies()) {
+            warmupWindow = Math.max(warmupWindow, study.warmup());
+            if (!hasObjects
+                    && study.sourceRef() != null
+                    && "artifact".equals(study.sourceRef().get("kind"))) {
+                Object rawId = study.sourceRef().get("artifactId");
+                if (rawId != null) {
+                    try {
+                        ChartArtifact artifact = findOwnedOrPlatformArtifact(
+                                session.userId(), UUID.fromString(String.valueOf(rawId)));
+                        if (requiredCapabilitiesOf(artifact.getMeta()).contains("objects")) {
+                            hasObjects = true;
+                        }
+                    } catch (ChartApiException | IllegalArgumentException ignored) {
+                        // 来源不可用时由后续 rebase 的 reResolve 统一报错
+                    }
+                }
+            }
+        }
+        return unpinnedComputeBarCount(hasObjects, session.limit(), warmupWindow);
+    }
+
     ChartPythonClient pythonClient() {
         return pythonClient;
     }
@@ -915,8 +1065,9 @@ public class ChartStudyService {
         }
 
         // 4. 取数（有界查询，读取仍在 CandleService 的只读事务内一致）与计算窗口裁剪
+        int unpinnedBars = unpinnedComputeBarCount(resolved, limit, warmupWindow);
         List<ChartBar> computed =
-                boundedWindow(instrumentId, request.interval(), asOf, request.historyStart(), limit, warmupWindow);
+                boundedWindow(instrumentId, request.interval(), asOf, request.historyStart(), unpinnedBars);
 
         // 5. 计算（Python 调用在任何事务之外）；创建与收盘增量重算共用同一窗口计算例程
         ComputedWindow window = computeAll(resolved, computed, limit);
@@ -974,9 +1125,9 @@ public class ChartStudyService {
     /**
      * 有界取数与窗口裁剪（与旧的全量读 + 内存裁剪语义逐测试等价）：
      * <ul>
-     *   <li>未钉 historyStart、无 asOf → 最新 limit + W 根；</li>
-     *   <li>未钉 historyStart、有 asOf → 最新 limit + W + 1 根（openTime &lt; asOf），
-     *       过滤 closeTime ≤ asOf 后取末尾 limit + W 根（+1 覆盖跨越 asOf 的那一根）；</li>
+     *   <li>未钉 historyStart、无 asOf → 最新 unpinnedBars 根（非对象型为 limit + W，对象型扩展至 lookback）；</li>
+     *   <li>未钉 historyStart、有 asOf → 最新 unpinnedBars + 1 根（openTime &lt; asOf），
+     *       过滤 closeTime ≤ asOf 后取末尾 unpinnedBars 根（+1 覆盖跨越 asOf 的那一根）；</li>
      *   <li>钉住 historyStart → [historyStart, asOf] 范围内最新 maxComputedBars + 1 根；
      *       范围真实存在但超过预算 → 422 COMPUTATION_TOO_LARGE（不再全量加载历史）。</li>
      * </ul>
@@ -986,20 +1137,19 @@ public class ChartStudyService {
             String interval,
             Instant asOf,
             String historyStart,
-            int limit,
-            int warmupWindow) {
+            int unpinnedBars) {
         boolean pinned = historyStart != null && !historyStart.isBlank();
         if (!pinned && asOf == null) {
             List<ChartBar> bars =
-                    toChartBars(candleService.loadBarsForCompute(instrumentId, interval, null, null, limit + warmupWindow), interval);
-            return requireNonEmpty(trimTail(bars, limit + warmupWindow));
+                    toChartBars(candleService.loadBarsForCompute(instrumentId, interval, null, null, unpinnedBars), interval);
+            return requireNonEmpty(trimTail(bars, unpinnedBars));
         }
         if (!pinned) {
-            // 最新 limit + W + 1 根（openTime < asOf），过滤 closeTime ≤ asOf 后取末尾 limit + W 根
+            // 最新 unpinnedBars + 1 根（openTime < asOf），过滤 closeTime ≤ asOf 后取末尾 unpinnedBars 根
             List<ChartBar> bars =
-                    toChartBars(candleService.loadBarsForCompute(instrumentId, interval, null, asOf, limit + warmupWindow + 1), interval);
+                    toChartBars(candleService.loadBarsForCompute(instrumentId, interval, null, asOf, unpinnedBars + 1), interval);
             List<ChartBar> closed = bars.stream().filter(b -> !b.closeTime().isAfter(asOf)).toList();
-            return requireNonEmpty(trimTail(closed, limit + warmupWindow));
+            return requireNonEmpty(trimTail(closed, unpinnedBars));
         }
         Instant start;
         try {

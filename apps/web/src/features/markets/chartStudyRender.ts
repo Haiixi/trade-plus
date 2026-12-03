@@ -672,6 +672,7 @@ export type ObjectHorizontalSpan = {
  * - 单点对象（pointOnly）：只算 x1，不延伸；
  * - 长跨度左侧裁剪：startTime < firstTime 且尚未在 firstTime 前失效 → x1 钳制到 0；
  * - extendRight 水平线：右端延伸至 lastX + max(56, barSpacing * 12)；
+ * - extendRight 活跃区间（订单块）：对齐 TV box(..., extend = extend.right)，向右延伸至画布右缘；
  * - extendBars 活跃区间（FVG）：在右端基础上再向右延伸 extendBars * barSpacing。
  */
 export function resolveObjectHorizontalSpan(
@@ -721,6 +722,9 @@ export function resolveObjectHorizontalSpan(
     const extended = lastX != null ? lastX + Math.max(56, barSpacing * 12) : null;
     const maxRight = Math.max(x1 + 1, ctx.canvasWidth - 4);
     x2 = Math.min(maxRight, Math.max(x1 + 3, extended ?? x1 + 48));
+  } else if (isBand && obj.extendRight && obj.endSec == null) {
+    // 对齐 TV box(..., extend = extend.right)：活跃订单块向右延伸至画布右缘（贴近价格轴）
+    x2 = Math.max(x1 + 3, ctx.canvasWidth);
   } else if (isBand && obj.extendBars != null && obj.extendBars > 0 && obj.endSec == null) {
     const baseRight = x2raw ?? x1;
     x2 = Math.max(x1 + 3, baseRight + obj.extendBars * barSpacing);

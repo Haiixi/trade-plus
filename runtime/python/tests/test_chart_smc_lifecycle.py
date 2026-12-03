@@ -320,17 +320,19 @@ def test_meta_declares_the_lifecycle_params() -> None:
 
 
 def test_equal_zones_cap_evicts_the_oldest() -> None:
-    # 与 test_chart_smc_structure::EQUAL_SEGMENTS 相同的「两次等高 + 两次等低」行情
+    # 独立 leg(equalBars) 检测器：三次等高 + 三次等低 → 产出 4 条 EQH/EQL（超过上限 2）
     equal_segments = [
         (100.0, 30, 0.02),
         (100.6, 20, 0.20),
         (104.6, 8, -0.25),
         (102.6, 10, 0.20),
         (104.6, 8, -0.25),
+        (102.6, 10, 0.20),
+        (104.6, 8, -0.25),
         (102.6, 24, 0.25),
         (108.6, 12, -0.20),
     ]
-    bars = _trend_bars(112, equal_segments)
+    bars = _trend_bars(130, equal_segments)
     reference = run_session(SMC_SOURCE, dict(PARAMS, maxEqualZones=50), bars)
     ref_equal_ids = [o["id"] for o in reference["objects"]
                      if o["type"] in ("equalHighs", "equalLows")]
@@ -345,3 +347,87 @@ def test_equal_zones_cap_evicts_the_oldest() -> None:
     zero = run_session(SMC_SOURCE, dict(PARAMS, maxEqualZones=0), bars)
     assert [o for o in zero["objects"] if o["type"] in ("equalHighs", "equalLows")] == []
     assert any(e["kind"] in ("eqhFormed", "eqlFormed") for e in zero["events"])
+
+
+def test_order_block_pool_reveals_older_ob_and_allows_high_vol_breakout() -> None:
+    """回归 2：突破柱本身高波动时 OB 不被跳过、带 extendRight=True；
+    且 100-OB 池在较新 OB 失效后能露回旧未失效 OB 而不触发 deleted ID 复活错误。"""
+    # 构造 3 次连续下跌的内部破位（形成 3 个看跌 OB，自上而下排列），随后强力反抽依次击穿最新的 OB
+    bars: list[dict[str, str]] = []
+    idx = 0
+    price = 200.0
+    # 热身稳态波动（小波幅，让 ATR/CMR 较小）
+    for _ in range(30):
+        bars.append(_bar(idx, price, price + 0.4, price - 0.4, price))
+        idx += 1
+
+    # 3 轮下跌台阶：每次回弹形成局部高/低点，再以高波动大阴线跌破前低创建看跌内部 OB
+    for wave in range(3):
+        # 下探形成低点
+        for _ in range(4):
+            o = price
+            price -= 2.0
+            bars.append(_bar(idx, o, o + 0.2, price - 0.3, price))
+            idx += 1
+        trough_low = price - 0.8
+        bars.append(_bar(idx, price, price + 0.2, trough_low, price - 0.4))
+        idx += 1
+        # 反弹 4 根确认低点枢轴并形成局部高点
+        bounce = price - 0.2
+        for step in range(4):
+            o = bounce
+            bounce += 1.2
+            h = bounce + (0.6 if step == 3 else 0.2)
+            bars.append(_bar(idx, o, h, o - 0.1, bounce))
+            idx += 1
+        # 突破柱本身做成超大波幅高波动柱（range >= 2 * volatility），跌破 trough_low
+        break_open = bounce
+        break_close = trough_low - 3.0
+        break_high = break_open + 0.2
+        break_low = break_close - 6.0  # 极大下影制造高波动柱
+        bars.append(_bar(idx, break_open, break_high, break_low, break_close))
+        idx += 1
+        price = break_close
+        # 稳住 2 根避免马上反抽
+        for _ in range(2):
+            bars.append(_bar(idx, price, price + 0.3, price - 0.3, price - 0.2))
+            price -= 0.2
+            idx += 1
+
+    params = {
+        "swingLength": 50,
+        "internalLength": 2,
+        "showInternalOb": True,
+        "internalObCount": 2,
+        "obFilter": "Range",
+        "obMitigation": "High/Low",
+    }
+    before_rally = run_session(SMC_SOURCE, params, bars)
+    obs_before = [o for o in before_rally["objects"] if o["type"] == "orderBlock"]
+    # 3 个看跌 OB 中，Top-2 展示，最旧的第 1 个被顶出隐藏在 100 池中
+    assert len(obs_before) == 2
+    assert len(before_rally["state"]["obPool"]["internal"]) >= 3
+    for ob in obs_before:
+        assert ob["meta"]["extendRight"] is True
+        assert ob["scope"] == "internal"
+        assert ob["direction"] == "bearish"
+
+    # 取当前展示的最低（最新）那个看跌 OB 的 top，反抽刚好突破它但低于最旧 OB 的 bottom
+    tops_before = sorted(o["price"]["top"] for o in obs_before)
+    oldest_in_pool = before_rally["state"]["obPool"]["internal"][-1]
+    assert oldest_in_pool["displayId"] is None
+    assert oldest_in_pool["wasShown"] is True
+
+    rally_target = tops_before[0] + 0.5
+    assert rally_target < oldest_in_pool["top"]
+    rally_bars = list(bars)
+    rally_bars.append(_bar(idx, price, rally_target, price - 0.2, rally_target - 0.1))
+
+    # 不得触发 deleted ID resurrection 错误，且旧 OB 必须以 :rN 新 ID 露回展示集
+    after_rally = run_session(SMC_SOURCE, params, rally_bars)
+    obs_after = [o for o in after_rally["objects"] if o["type"] == "orderBlock"]
+    assert len(obs_after) == 2
+    revealed = [o for o in obs_after if ":r" in o["id"]]
+    assert revealed, [o["id"] for o in obs_after]
+    assert revealed[0]["anchorTime"] == oldest_in_pool["anchorTime"]
+    assert revealed[0]["meta"]["extendRight"] is True

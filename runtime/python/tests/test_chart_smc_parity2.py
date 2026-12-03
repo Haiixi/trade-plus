@@ -124,7 +124,7 @@ def test_trailing_resets_when_a_new_swing_pivot_confirms() -> None:
 
     base = datetime(2026, 3, 1, tzinfo=timezone.utc)
     rows = [(100.0, 100.3, 99.7, 100.0)] * 20
-    rows.append((100.0, 100.2, 98.5, 99.0))          # swing low 98.5（idx 20）
+    rows.append((99.5, 99.8, 98.5, 99.0))            # swing low 98.5（idx 20）
     rows += [(99.0, 99.9, 98.8, 99.4)] * 8
     rows.append((99.4, 103.0, 99.3, 102.5))          # swing high 103.0（idx 29）
     rows += [(102.5, 102.8, 102.2, 102.4)] * 10      # 冲高后横盘，trailing.top 保持 103
@@ -377,7 +377,7 @@ def test_internal_and_swing_structures_coexist_with_own_colours() -> None:
     result = run_session(
         SMC_SOURCE,
         {
-            "swingLength": 4,
+            "swingLength": 5,
             "internalLength": 2,
             "maxStructureLines": 200,
             "internalBullColor": "#111111",
@@ -385,9 +385,11 @@ def test_internal_and_swing_structures_coexist_with_own_colours() -> None:
             "internalLabelSize": "normal",
             "swingLabelSize": "tiny",
         },
-        _bars(600),
+        _irregular_bars(),
     )
-    structures = [o for o in result["objects"] if o["type"] in ("bos", "choch")]
+    structures = [
+        o for o in result["objects"] if o["type"] in ("bos", "choch") and o["direction"] == "bullish"
+    ]
     by_scope = {o["scope"]: o for o in structures}
     assert set(by_scope) == {"swing", "internal"}
     assert by_scope["internal"]["style"]["color"] == "#111111"
@@ -466,3 +468,81 @@ def test_mode_present_keeps_only_the_most_recent_structure() -> None:
     hist_pivots = [o for o in historical["objects"] if o["type"] in ("swingHigh", "swingLow")]
     present_pivots = [o for o in present["objects"] if o["type"] in ("swingHigh", "swingLow")]
     assert len(present_pivots) < len(hist_pivots)
+
+
+def test_default_swing_length_50_works_past_warmup_60_and_drives_trailing_zones() -> None:
+    """回归 1：默认参数 swingLength=50 下（>=120 根趋势行情）不再被 warmup=60 截断：
+    能正确检测摆动枢轴、更新 swing.trend、生成 Strong/Weak High/Low 与基于 trailing 的溢价/均衡/折价区；
+    且在摆动枢轴出现前不得用普通 K 线初始化 trailing 或回退 lastHigh/lastLow 生成区域。"""
+    from datetime import datetime, timedelta, timezone
+
+    base = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    # 构造明确的大周期摆动波（每段 > 55 根，让 default swingLength=50 完整触发低点→高点→向上突破）：
+    # 0..19: 下跌至 idx=20 低点 100.0
+    # 21..89: 反弹至 idx=90 高点 180.0（右侧 55 根均低于 180，于 idx=140 确认摆动高点）
+    # 91..154: 回踩至 idx=155 低点 125.0
+    # 156..235: 强势突破 180.0（触发摆动 BOS/CHoCH，更新 swing.trend=+1）并冲至 210.0
+    closes = []
+    for i in range(240):
+        if i <= 20:
+            c = 130.0 - i * 1.5
+        elif i <= 90:
+            c = 100.0 + (i - 20) * (80.0 / 70.0)
+        elif i <= 155:
+            c = 180.0 - (i - 90) * (55.0 / 65.0)
+        else:
+            c = 125.0 + (i - 155) * (85.0 / 84.0)
+        closes.append(c)
+
+    bars = []
+    for i, c in enumerate(closes):
+        o = closes[i - 1] if i > 0 else c
+        h = max(o, c) + (2.0 if i == 90 else 0.4)
+        l = min(o, c) - (2.0 if i in (20, 155) else 0.4)
+        start = base + timedelta(days=i)
+        end = start + timedelta(days=1)
+        bars.append(
+            make_bar(
+                start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                round(o, 4),
+                round(h, 4),
+                round(l, 4),
+                round(c, 4),
+                100.0,
+                close_time=end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            )
+        )
+
+    # 在前 45 根（尚未达到 swingLength=50，任何摆动枢轴都不可能确认）不得伪造 trailing 或 zones
+    early = run_session(SMC_SOURCE, None, bars[:45])
+    assert _trailing(early) == {}, "摆动枢轴未确认前不得用普通 K 线初始化 trailing"
+    assert [
+        o for o in early["objects"] if o["type"] in ("premiumZone", "equilibrium", "discountZone")
+    ] == [], "无 trailing 摆动区间时不得回退 lastHigh/lastLow 生成溢价折价区"
+
+    # 全量 240 根（使用默认参数 None → swingLength=50）
+    full = run_session(SMC_SOURCE, None, bars)
+    assert full["state"]["swing"]["trend"] == 1
+    swing_structs = [
+        o for o in full["objects"] if o["type"] in ("bos", "choch") and o.get("scope") == "swing"
+    ]
+    assert swing_structs, "默认 swingLength=50 必须产出摆动结构突破"
+    trailing = _trailing(full)
+    assert set(trailing) == {"trailing-high", "trailing-low"}
+    assert trailing["trailing-high"]["label"] == "Weak High"
+    assert trailing["trailing-low"]["label"] == "Strong Low"
+    assert trailing["trailing-high"]["price"]["value"] == pytest.approx(float(bars[-1]["high"]))
+    assert trailing["trailing-low"]["price"]["value"] == pytest.approx(float(bars[155]["low"]))
+
+    zones = {
+        o["id"]: o
+        for o in full["objects"]
+        if o["type"] in ("premiumZone", "equilibrium", "discountZone")
+    }
+    assert set(zones) == {"zone:premium", "zone:equilibrium", "zone:discount"}
+    expected_top = trailing["trailing-high"]["price"]["value"]
+    expected_bottom = trailing["trailing-low"]["price"]["value"]
+    assert zones["zone:premium"]["anchorTime"] == bars[155]["openTime"]
+    assert zones["zone:premium"]["meta"]["rangeHigh"] == pytest.approx(expected_top)
+    assert zones["zone:premium"]["meta"]["rangeLow"] == pytest.approx(expected_bottom)
+    assert zones["zone:discount"]["price"]["bottom"] == pytest.approx(expected_bottom)

@@ -230,13 +230,9 @@ public class ChartIncrementService {
         return unpinnedStyleWindow(session, fresh);
     }
 
-    /** 与未钉 historyStart 会话一致的窗口：最新 limit + W 根（W = 各 study warmup 最大值）。 */
+    /** 与未钉 historyStart 会话一致的窗口：非对象研究为最新 limit + W 根，对象研究按回看窗口口径。 */
     private List<ChartBar> unpinnedStyleWindow(ChartSession session, List<ChartBar> fresh) {
-        int warmupWindow = 0;
-        for (ChartStudy study : session.studies()) {
-            warmupWindow = Math.max(warmupWindow, study.warmup());
-        }
-        int size = Math.min(session.limit() + warmupWindow, fresh.size());
+        int size = Math.min(chartStudyService.unpinnedWindowSize(session), fresh.size());
         return fresh.subList(fresh.size() - size, fresh.size());
     }
 

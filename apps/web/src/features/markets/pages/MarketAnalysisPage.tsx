@@ -50,6 +50,7 @@ import {
 } from '../api';
 import {
   compileChartStudy,
+  deleteChartArtifact,
   fetchChartArtifacts,
   type ChartArtifact,
   type ChartParamValue,
@@ -289,6 +290,7 @@ export function MarketAnalysisPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ChartStudyImportResult | null>(null);
+  const [deletingArtifactId, setDeletingArtifactId] = useState<string | null>(null);
   const [asOf, setAsOf] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -783,6 +785,27 @@ export function MarketAnalysisPage() {
       }
     },
     [refreshChartArtifacts],
+  );
+
+  const onDeleteChartArtifact = useCallback(
+    async (artifactId: string) => {
+      setDeletingArtifactId(artifactId);
+      setError(null);
+      try {
+        await deleteChartArtifact(artifactId);
+        setChartStudyIds((prev) => prev.filter((id) => id !== artifactId));
+        setConfigTarget((prev) =>
+          prev && prev.kind === 'chart' && prev.id === artifactId ? null : prev,
+        );
+        refreshChartArtifacts();
+      } catch (err) {
+        if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+        else setError(t('delete_artifact_failed'));
+      } finally {
+        setDeletingArtifactId((prev) => (prev === artifactId ? null : prev));
+      }
+    },
+    [refreshChartArtifacts, t],
   );
 
   /** 图表产物的参数输入（显示原始串；未输入时回显声明的默认值，清空仍表示"用默认值"）。 */
@@ -1320,6 +1343,8 @@ export function MarketAnalysisPage() {
                 importing={importing}
                 importResult={importResult}
                 onImport={(kind, source) => void onChartImport(kind, source)}
+                deletingArtifactId={deletingArtifactId}
+                onDeleteArtifact={(artifactId) => void onDeleteChartArtifact(artifactId)}
               />
             )}
             <SubIndicatorPicker
@@ -1501,6 +1526,8 @@ export function MarketAnalysisPage() {
                     importing={importing}
                     importResult={importResult}
                     onImport={(kind, source) => void onChartImport(kind, source)}
+                    deletingArtifactId={deletingArtifactId}
+                    onDeleteArtifact={(artifactId) => void onDeleteChartArtifact(artifactId)}
                   />
                   <SubIndicatorPicker
                     value={subIndicator}

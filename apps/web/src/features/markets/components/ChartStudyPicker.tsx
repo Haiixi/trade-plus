@@ -12,6 +12,15 @@ import { useI18n } from '../../../shared/i18n';
 
 export type ChartStudyImportResult = { ok: boolean; text: string };
 
+/** 安全格式化导入产物的创建时间（YYYY-MM-DD HH:mm）；非法时间串回退 null。 */
+function formatArtifactCreatedAt(iso: string | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function ChartStudyPicker({
   artifacts,
   value,
@@ -21,6 +30,8 @@ export function ChartStudyPicker({
   importing,
   importResult,
   onImport,
+  onDeleteArtifact,
+  deletingArtifactId,
 }: {
   artifacts: ChartArtifact[];
   /** 已选 artifactId（按选择顺序）。 */
@@ -32,6 +43,10 @@ export function ChartStudyPicker({
   importResult: ChartStudyImportResult | null;
   /** 提交编译；结果由页面刷新产物列表并自动挂载。 */
   onImport: (kind: ChartStudyKind, sourceText: string) => void;
+  /** 删除当前用户的手动导入产物（平台内置项不触发）。 */
+  onDeleteArtifact?: (artifactId: string) => void;
+  /** 正在删除中的 artifactId，用于禁用重复点击。 */
+  deletingArtifactId?: string | null;
 }) {
   const { t, lang } = useI18n();
   const [kind, setKind] = useState<ChartStudyKind>('strategy');
@@ -51,11 +66,20 @@ export function ChartStudyPicker({
   const renderItem = (a: ChartArtifact) => {
     const checked = value.includes(a.artifactId);
     const displayName = formatPlatformDisplayName(a, lang);
+    const isPlatform = a.isPlatform === true;
+    const createdText = !isPlatform ? formatArtifactCreatedAt(a.createdAt) : null;
+    const rowTitle = !isPlatform
+      ? createdText
+        ? `${t('imported_snapshot_title')} · ${t('imported_at_prefix')} ${createdText}`
+        : t('imported_snapshot_title')
+      : undefined;
+    const deleting = deletingArtifactId === a.artifactId;
     return (
       <label
         key={a.artifactId}
         className="picker-option"
         data-testid={`chart-study-option-${a.artifactId}`}
+        title={rowTitle}
       >
         <input
           type="checkbox"
@@ -69,10 +93,34 @@ export function ChartStudyPicker({
           }
         />
         <span className="picker-option-name">{displayName}</span>
-        {a.isPlatform === true ? <span className="badge badge-platform">{t('platform_label')}</span> : null}
+        {isPlatform ? (
+          <span className="badge badge-platform">{t('platform_label')}</span>
+        ) : (
+          <span className="badge" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
+            {t('imported_label')}
+          </span>
+        )}
         <span className="muted small" style={{ marginLeft: 'auto' }}>
           {a.studyKind === 'strategy' ? t('kind_strategy') : t('kind_indicator')}
         </span>
+        {!isPlatform && onDeleteArtifact ? (
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            style={{ minHeight: 24, padding: '0 6px', fontSize: 'var(--text-xs)' }}
+            aria-label={`${t('delete_artifact_aria')} · ${displayName}`}
+            title={t('delete')}
+            data-testid={`chart-study-delete-${a.artifactId}`}
+            disabled={deleting}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onDeleteArtifact(a.artifactId);
+            }}
+          >
+            {deleting ? '…' : '×'}
+          </button>
+        ) : null}
       </label>
     );
   };

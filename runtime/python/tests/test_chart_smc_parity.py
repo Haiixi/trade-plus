@@ -18,19 +18,30 @@ SMC_SOURCE = load_source("smc_structure")
 
 
 def _zigzag(count: int) -> list[dict[str, str]]:
-    """规则锯齿：每 7 根里 4 涨 3 跌，保证既有摆动高点也有摆动低点。"""
+    """双尺度锯齿：19 根大波（内嵌短回撤）+ 严格局部极值影线，
+    使 LuxAlgo 严格右窗口 leg(size) 在不同长度（2/5/50）下都能形成独立高低点。"""
+    pattern = (
+        1.2, 1.3, 1.4, -0.9, -0.8, 1.5, 1.6, 1.7, 1.8, -1.1,
+        -1.3, -1.4, -1.5, 0.8, 0.9, -1.2, -1.3, -1.0, 1.4,
+    )
     bars = []
     price = 100.0
     previous_close = price
+    n = len(pattern)
     for i in range(count):
-        price += 1.2 if i % 7 < 4 else -1.0
-        # open 取上一根收盘：阴阳蜡烛都会出现，订单块的「反向蜡烛」才找得到。
+        delta = pattern[i % n]
+        next_delta = pattern[(i + 1) % n]
+        price += delta
+        is_peak = delta > 0 and next_delta < 0
+        is_trough = delta < 0 and next_delta > 0
+        high_wick = 1.1 if is_peak else 0.3
+        low_wick = 1.1 if is_trough else 0.3
         bars.append(
             make_bar(
                 f"2026-01-{1 + i // 288:02d}T{(i // 12) % 24:02d}:{(i % 12) * 5:02d}:00Z",
                 previous_close,
-                max(price, previous_close) + 0.9,
-                min(price, previous_close) - 0.9,
+                max(price, previous_close) + high_wick,
+                min(price, previous_close) - low_wick,
                 price,
                 10.0,
             )
@@ -332,7 +343,7 @@ OB_COLOURS = {
 
 def test_order_blocks_record_filter_and_style() -> None:
     # 默认内部订单块开着、摆动关着：只应出现 internal 组，颜色取内部组的配色。
-    result = run_session(SMC_SOURCE, {"swingLength": 2}, _zigzag(600))
+    result = run_session(SMC_SOURCE, {"swingLength": 10, "internalLength": 2}, _zigzag(600))
     blocks = _order_blocks(result)
     assert blocks, "expected order blocks on a trending zigzag"
     for ob in blocks:
@@ -340,34 +351,35 @@ def test_order_blocks_record_filter_and_style() -> None:
         assert ob["meta"]["group"] == ob["scope"]
         assert ob["meta"]["hideLabel"] is True
         assert ob["meta"]["borderless"] is True
+        assert ob["meta"]["extendRight"] is True
         assert ob["style"]["color"] == OB_COLOURS[(ob["direction"], ob["scope"])]
         assert ob["style"]["opacity"] == 0.20
         # 干净的半透明矩形：不堆叠多余文字
         assert "label" not in ob
 
     swing_only = run_session(
-        SMC_SOURCE, {"swingLength": 2, "showInternalOb": False, "showSwingOb": True}, _zigzag(600)
+        SMC_SOURCE, {"swingLength": 10, "showInternalOb": False, "showSwingOb": True}, _zigzag(600)
     )
     swing_blocks = _order_blocks(swing_only)
     assert swing_blocks, "打开摆动订单块后应有 swing 组"
     for ob in swing_blocks:
         assert ob["scope"] == "swing"
+        assert ob["meta"]["extendRight"] is True
         assert ob["style"]["color"] == OB_COLOURS[(ob["direction"], "swing")]
 
 
 def test_close_mitigation_keeps_order_blocks_longer_than_high_low() -> None:
     """High/Low 用极值判定失效，Close 用收盘：同一段行情里 High/Low 更早删块。"""
     bars = _zigzag(600)
-    high_low = {o["id"] for o in _order_blocks(run_session(SMC_SOURCE, {"swingLength": 2}, bars))}
-    close_mode = {
-        o["id"]
-        for o in _order_blocks(
-            run_session(SMC_SOURCE, {"swingLength": 2, "obMitigation": "Close"}, bars)
-        )
-    }
-    assert close_mode, "close mode should still produce order blocks"
-    assert high_low <= close_mode
-    assert len(high_low) <= len(close_mode)
+    hl_res = run_session(SMC_SOURCE, {"swingLength": 10, "internalLength": 2}, bars)
+    cl_res = run_session(
+        SMC_SOURCE, {"swingLength": 10, "internalLength": 2, "obMitigation": "Close"}, bars
+    )
+    high_low_pool = {ob["baseId"] for ob in hl_res["state"]["obPool"]["internal"]}
+    close_pool = {ob["baseId"] for ob in cl_res["state"]["obPool"]["internal"]}
+    assert _order_blocks(cl_res), "close mode should still produce order blocks"
+    assert high_low_pool <= close_pool
+    assert len(high_low_pool) <= len(close_pool)
 
 
 def test_internal_ob_count_is_not_truncated_by_the_legacy_cap() -> None:
@@ -377,7 +389,7 @@ def test_internal_ob_count_is_not_truncated_by_the_legacy_cap() -> None:
     全局兜底，显式调小仍然生效。"""
     bars = _zigzag(600)
     default_run = run_session(
-        SMC_SOURCE, {"swingLength": 2, "internalLength": 2, "maxStructureLines": 200}, bars
+        SMC_SOURCE, {"swingLength": 50, "internalLength": 2, "maxStructureLines": 200}, bars
     )
     internal_blocks = [
         o for o in _order_blocks(default_run) if o["meta"]["group"] == "internal"
@@ -388,7 +400,7 @@ def test_internal_ob_count_is_not_truncated_by_the_legacy_cap() -> None:
 
     capped = run_session(
         SMC_SOURCE,
-        {"swingLength": 2, "internalLength": 2, "maxStructureLines": 200, "maxOrderBlocks": 6},
+        {"swingLength": 50, "internalLength": 2, "maxStructureLines": 200, "maxOrderBlocks": 6},
         bars,
     )
     assert len(_order_blocks(capped)) <= 6, "显式调小 maxOrderBlocks 时仍作兜底上限"
@@ -396,7 +408,7 @@ def test_internal_ob_count_is_not_truncated_by_the_legacy_cap() -> None:
     swing_only = run_session(
         SMC_SOURCE,
         {
-            "swingLength": 2, "internalLength": 2, "maxStructureLines": 200,
+            "swingLength": 5, "internalLength": 2, "maxStructureLines": 200,
             "showInternalOb": False, "showSwingOb": True,
         },
         bars,

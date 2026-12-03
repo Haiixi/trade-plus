@@ -333,6 +333,13 @@ export async function fetchChartArtifacts(): Promise<ChartArtifact[]> {
   return res.items ?? [];
 }
 
+/** 删除当前用户的手动导入图表产物（平台内置不可删除）。 */
+export async function deleteChartArtifact(artifactId: string): Promise<void> {
+  await apiFetch<void>(`/api/v1/chart-studies/artifacts/${encodeURIComponent(artifactId)}`, {
+    method: 'DELETE',
+  });
+}
+
 /**
  * 编译 Python 图表产物。按任务要求：不抛异常，返回 `{status, body}`，
  * 422 的 diagnostics 必须完整透出——`apiFetch`/`apiFetchResponse` 在非 2xx 时
