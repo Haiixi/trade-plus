@@ -15,6 +15,7 @@ import {
   computePrependedLogicalRange,
   formatBasicIndicatorTitle,
   isInsideMainPlotArea,
+  isIntradayCandles,
   lineDashPattern,
   resolveNormalChartHeight,
   resolveObjectHorizontalSpan,
@@ -27,6 +28,19 @@ import {
   formatStudySeriesTitle,
 } from '../src/features/markets/paramDisplay.ts';
 import { defaultBasicIndicatorConfig } from '../src/features/markets/basicIndicatorConfig.ts';
+
+test('isIntradayCandles decides timeVisible from the bar spacing', () => {
+  const bars = (intervalMinutes: number, count = 4) =>
+    Array.from({ length: count }, (_, i) => ({
+      openTime: new Date(Date.UTC(2026, 11, 1, 0, i * intervalMinutes)).toISOString(),
+    }));
+  assert.equal(isIntradayCandles(bars(5)), true);
+  assert.equal(isIntradayCandles(bars(15)), true);
+  assert.equal(isIntradayCandles(bars(60)), true);
+  assert.equal(isIntradayCandles(bars(4 * 60)), true);
+  assert.equal(isIntradayCandles(bars(24 * 60)), false);
+  assert.equal(isIntradayCandles(bars(24 * 60, 1)), false);
+});
 
 test('lineDashPattern maps solid, dashed, dotted distinctly', () => {
   assert.deepEqual(lineDashPattern('solid'), []);

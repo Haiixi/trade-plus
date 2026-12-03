@@ -53,6 +53,7 @@ import {
   filterMarkersToBars,
   formatBasicIndicatorTitle,
   isInsideMainPlotArea,
+  isIntradayCandles,
   lineDashPattern,
   resolveNormalChartHeight,
   resolveObjectHorizontalSpan,
@@ -759,8 +760,7 @@ function formatTickMark(time: Time, tickMarkType: TickMarkType): string {
   }
 }
 
-/** 对象标签字号：tiny / small / normal → 像素（与 TV 的 tiny/small/normal 对齐）。 */
-function labelFontPx(size: 'tiny' | 'small' | 'normal' | undefined): number {
+/** 对象标签字号：tiny / small / normal → 像素（与 TV 的 tiny/small/normal 对齐）。 */function labelFontPx(size: 'tiny' | 'small' | 'normal' | undefined): number {
   if (size === 'tiny') return 8;
   if (size === 'normal') return 11;
   return 9;
@@ -984,6 +984,8 @@ export function CandleChart({
   const candleByTimeRef = useRef<Map<number, Candle>>(new Map());
   /** 蜡烛序列的时间集合：只有落在这些时间上的标记才交给库（库会把越界标记吸附到首/末根）。 */
   const candleTimeSetRef = useRef<Set<number>>(new Set());
+  /** 主副图当前是否按盘中周期显示 HH:mm（日线及以上只显示日期）。 */
+  const timeVisibleRef = useRef<boolean | null>(null);
   const [hover, setHover] = useState<{ candle: Candle; ts: number; events: ChartStudyEvent[] } | null>(null);
   /** 蜡烛时间集合变化（首/末根或数量变化）时自增：标记过滤依赖它，保证历史 K 线到达后重新上图。 */
   const [candleTimesVersion, setCandleTimesVersion] = useState(0);
@@ -1086,6 +1088,9 @@ export function CandleChart({
         fixLeftEdge: false,
         fixRightEdge: false,
         minBarSpacing: 2,
+        // 盘中周期显示 HH:mm；日线及以上不显示时间（下面按实际 K 线间隔动态切换）。
+        timeVisible: false,
+        secondsVisible: false,
         tickMarkFormatter: formatTickMark,
       },
       handleScroll: {
@@ -1198,12 +1203,25 @@ export function CandleChart({
     window.addEventListener('mouseup', endVerticalDrag);
     window.addEventListener('blur', endVerticalDrag);
 
-    const applyRange = (target: IChartApi, range: LogicalRange) => {
+    const applyRange = (target: IChartApi, range: LogicalRange, source: IChartApi) => {
       const current = target.timeScale().getVisibleLogicalRange();
       if (sameLogicalRange(current, range)) return;
       syncing.current = true;
       try {
         target.timeScale().setVisibleLogicalRange(range);
+        // 主副图数据长度/起点不同时，同一逻辑区间会被目标图钳制，两边时间轴就会错开
+        // （主图 11-28、副图 12-03 这类）。再用源图的时间范围校准一次。
+        const want = source.timeScale().getVisibleRange();
+        const got = target.timeScale().getVisibleRange();
+        if (
+          want &&
+          got &&
+          typeof want.from === 'number' &&
+          typeof got.from === 'number' &&
+          Math.abs(want.from - got.from) > 1
+        ) {
+          target.timeScale().setVisibleRange(want);
+        }
       } finally {
         syncing.current = false;
       }
@@ -1211,7 +1229,7 @@ export function CandleChart({
 
     const onMainRange = (range: LogicalRange | null) => {
       if (!range || syncing.current) return;
-      applyRange(sub, range);
+      applyRange(sub, range, main);
       // Near left edge → ask parent to prepend older history (only after initial viewport is ready).
       if (range.from < 8 && fittedFor.current !== '' && barCountRef.current > 0) {
         onNeedOlderRef.current?.();
@@ -1219,7 +1237,7 @@ export function CandleChart({
     };
     const onSubRange = (range: LogicalRange | null) => {
       if (!range || syncing.current) return;
-      applyRange(main, range);
+      applyRange(main, range, sub);
       if (range.from < 8 && fittedFor.current !== '' && barCountRef.current > 0) {
         onNeedOlderRef.current?.();
       }
@@ -1497,6 +1515,14 @@ export function CandleChart({
     for (const c of sorted) byTime.set(toTs(c.openTime), c);
     candleByTimeRef.current = byTime;
     candleTimeSetRef.current = new Set(byTime.keys());
+    // 盘中周期时间轴显示 HH:mm（否则 5m/15m 轴上只会重复同一天的日期）；
+    // 日线及以上保持只显示日期。两条时间轴必须用同一套格式。
+    const intraday = isIntradayCandles(sorted);
+    if (timeVisibleRef.current !== intraday) {
+      timeVisibleRef.current = intraday;
+      main.timeScale().applyOptions({ timeVisible: intraday, secondsVisible: false });
+      sub.timeScale().applyOptions({ timeVisible: intraday, secondsVisible: false });
+    }
     // 标记只在「时间能对上已加载 K 线」时上图；首/末根或数量变化后要让标记重新过滤一次，
     // 否则历史页补进来的 K 线到达时，先前被过滤掉的标记不会自己回来。
     const timesSig =
@@ -1997,6 +2023,26 @@ export function CandleChart({
     basicIndicatorConfig,
     applyInitialViewport,
   ]);
+
+  // 主副图数据更新后复核一次视口：setData 期间主副图同步被抑制（syncing=true），
+  // 副图可能停在它自己的 fit 结果上，于是主图/副图时间轴错开（主图 11-28、副图 12-03）。
+  useEffect(() => {
+    const main = mainChart.current;
+    const sub = subChart.current;
+    if (!main || !sub) return;
+    const m = main.timeScale().getVisibleLogicalRange();
+    const s = sub.timeScale().getVisibleLogicalRange();
+    if (!m || !s) return;
+    if (Math.abs(m.from - s.from) <= 2 && Math.abs(m.to - s.to) <= 2) return;
+    syncing.current = true;
+    try {
+      sub.timeScale().setVisibleLogicalRange(m);
+    } catch {
+      /* disposed */
+    } finally {
+      syncing.current = false;
+    }
+  }, [candles, macdSeries, kdjSeries, rsiSeries, customSubSeries, subIndicator]);
 
   // ---- 图表会话研究层：线 / 填充 / 标记（独立效果，避免牵动主图 setData） ----
   // 渲染预算：同屏对象数决定档位；交互中 L1/L2 隐藏标签与填充，落定后恢复。

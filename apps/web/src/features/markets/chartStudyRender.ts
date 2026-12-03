@@ -845,6 +845,23 @@ export function formatBasicIndicatorTitle(
   }
 }
 
+/**
+ * 是否盘中周期（5m/15m/1h/4h…）：按最近几根 K 线的间隔判断，
+ * 小于 20 小时视为盘中（时间轴显示 HH:mm），日线及以上只显示日期。
+ * 时间轴的 timeVisible 必须跟着它走，否则盘中周期只会重复同一天的日期。
+ */
+export function isIntradayCandles(sorted: ReadonlyArray<{ openTime: string }>): boolean {
+  if (sorted.length < 2) return false;
+  const gaps: number[] = [];
+  for (let i = sorted.length - 1; i > 0 && gaps.length < 5; i--) {
+    const gap = toSec(sorted[i].openTime) - toSec(sorted[i - 1].openTime);
+    if (gap > 0) gaps.push(gap);
+  }
+  if (gaps.length === 0) return false;
+  gaps.sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length / 2)] < 20 * 3600;
+}
+
 export const CHART_INITIAL_VISIBLE_BARS = 160;
 export const CHART_DEFAULT_RIGHT_OFFSET = 16;
 /** 图表顶部 OHLC + 右上控制按钮的避让高度（px）。 */
