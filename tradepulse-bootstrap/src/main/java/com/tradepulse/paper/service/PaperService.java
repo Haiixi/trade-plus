@@ -43,6 +43,7 @@ import com.tradepulse.paper.repo.FillRepository;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.paper.repo.RiskRuleRepository;
+import com.tradepulse.paper.support.OrderOpeningGate;
 import com.tradepulse.paper.support.PaperNotifyPublisher;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.repo.StrategyRepository;
@@ -77,6 +78,7 @@ public class PaperService {
     private final ConnectionRepository connectionRepository;
     private final RiskRuleRepository riskRuleRepository;
     private final PaperNotifyPublisher notifyPublisher;
+    private final OrderOpeningGate orderOpeningGate;
 
     @Value("${tradepulse.exchange.allow-mainnet:false}")
     private boolean allowMainnet;
@@ -233,6 +235,15 @@ public class PaperService {
         } else {
             price = parsePositiveDecimal(request.price(), "price");
         }
+        // 熔断 / 冷静期闸门：PAPER 与 LIVE 都要过；开仓被拦时拒绝下单
+        String blockReason =
+                orderOpeningGate.blockReason(
+                        account.getId(), instrument.getInstrumentId(), side, quantity);
+        if (blockReason != null) {
+            throw new ApiException(
+                    ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY, blockReason);
+        }
+
         Connection liveConnection = null;
         if (MODE_LIVE.equals(mode)) {
             requireLiveSpotInstrument(instrument.getInstrumentId());

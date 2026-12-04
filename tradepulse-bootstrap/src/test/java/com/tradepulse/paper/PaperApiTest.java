@@ -1,5 +1,6 @@
 package com.tradepulse.paper;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -30,6 +31,7 @@ import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.AccountRepository;
+import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 
 @SpringBootTest
@@ -52,6 +54,12 @@ class PaperApiTest {
 
     @Autowired
     private PositionRepository positionRepository;
+
+    @Autowired
+    private OrderRepository orderRepository;
+
+    @Autowired
+    private com.tradepulse.position.repo.RiskStateRepository riskStateRepository;
 
     @MockitoBean
     private OkxVerifyClient okxVerifyClient;
@@ -455,6 +463,157 @@ class PaperApiTest {
                         post("/api/v1/paper/orders/" + orderId + "/cancel")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isConflict());
+    }
+
+    /** 熔断后开仓被拦（422、不产生订单）、减仓放行，RESET 后恢复下单（设计 §6）。 */
+    @Test
+    void killSwitch_blocksBuy_allowsReducingSell_resetRestores() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createAccount(token);
+        Long internalId =
+                accountRepository
+                        .findByPublicId(UUID.fromString(accountId))
+                        .orElseThrow()
+                        .getId();
+        positionRepository.save(
+                new Position(
+                        internalId,
+                        INSTRUMENT_ID,
+                        new BigDecimal("100"),
+                        new BigDecimal("10.5"),
+                        null));
+
+        mockMvc.perform(
+                        post("/api/v1/risk/kill-switch")
+                                .param("accountPublicId", accountId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"action":"TRIGGER","reason":"风控演练"}
+                                        """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"accountPublicId":"%s",
+                                         "instrumentId":"%s",
+                                         "side":"BUY",
+                                         "quantity":"100",
+                                         "price":"10.5"}
+                                        """
+                                                .formatted(accountId, INSTRUMENT_ID)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value("账户已熔断：风控演练，只允许减仓"));
+        assertThat(orderRepository.findByAccountIdOrderByCreatedAtDesc(internalId)).isEmpty();
+
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"accountPublicId":"%s",
+                                         "instrumentId":"%s",
+                                         "side":"SELL",
+                                         "quantity":"60",
+                                         "price":"10.5"}
+                                        """
+                                                .formatted(accountId, INSTRUMENT_ID)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.side").value("SELL"));
+
+        mockMvc.perform(
+                        post("/api/v1/risk/kill-switch")
+                                .param("accountPublicId", accountId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"action":"RESET"}
+                                        """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"accountPublicId":"%s",
+                                         "instrumentId":"%s",
+                                         "side":"BUY",
+                                         "quantity":"100",
+                                         "price":"10.5"}
+                                        """
+                                                .formatted(accountId, INSTRUMENT_ID)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("NEW"));
+    }
+
+    /** 冷静期内禁止开新仓，减仓仍放行（设计 §6）。 */
+    @Test
+    void cooldown_blocksBuy_allowsReducingSell() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createAccount(token);
+        Long internalId =
+                accountRepository
+                        .findByPublicId(UUID.fromString(accountId))
+                        .orElseThrow()
+                        .getId();
+        positionRepository.save(
+                new Position(
+                        internalId,
+                        INSTRUMENT_ID,
+                        new BigDecimal("100"),
+                        new BigDecimal("10.5"),
+                        null));
+        // 直接落库构造「未熔断、冷静期中」的状态（kill-switch API 不单独设置冷静期）
+        com.tradepulse.position.domain.RiskState cooldown =
+                com.tradepulse.position.domain.RiskState.initial(internalId);
+        cooldown.setCooldownUntil(Instant.now().plusSeconds(3600));
+        cooldown.setUpdatedAt(Instant.now());
+        riskStateRepository.save(cooldown);
+        // Postgres TIMESTAMPTZ 会把纳秒截断为微秒，期望值以落库后的读回值为准
+        java.time.Instant persistedCooldownUntil =
+                riskStateRepository.findById(internalId).orElseThrow().getCooldownUntil();
+
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"accountPublicId":"%s",
+                                         "instrumentId":"%s",
+                                         "side":"BUY",
+                                         "quantity":"100",
+                                         "price":"10.5"}
+                                        """
+                                                .formatted(accountId, INSTRUMENT_ID)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value(
+                        "账户处于冷静期至 " + persistedCooldownUntil + "，禁止开新仓"));
+
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"accountPublicId":"%s",
+                                         "instrumentId":"%s",
+                                         "side":"SELL",
+                                         "quantity":"60",
+                                         "price":"10.5"}
+                                        """
+                                                .formatted(accountId, INSTRUMENT_ID)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.side").value("SELL"));
     }
 
     private String createCryptoAccount(String token) throws Exception {
