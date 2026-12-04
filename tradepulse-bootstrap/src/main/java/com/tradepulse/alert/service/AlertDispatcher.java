@@ -25,6 +25,7 @@ public class AlertDispatcher {
     private final FeishuAppClient feishuAppClient;
     private final ChartSnapshotService chartSnapshotService;
     private final OutboundRateLimiter rateLimiter;
+    private final AlertChannelCrypto channelCrypto;
 
     public record Result(String status, int attempts, String note) {
     }
@@ -51,18 +52,26 @@ public class AlertDispatcher {
                 continue;
             }
             anyAttempt = true;
+            // 库里存的是密文（或兼容期的存量明文），投递前解密；解密失败按渠道失败处理
+            String config;
+            try {
+                config = channelCrypto.openForUse(channel.getConfig());
+            } catch (RuntimeException ex) {
+                failures.add(channel.getName() + ": 渠道配置无法解密");
+                continue;
+            }
             boolean sent = false;
             for (int attempt = 1; attempt <= MAX_ATTEMPTS && !sent; attempt++) {
                 attempts++;
                 waitForPermit();
                 String error;
                 if (feishuApp) {
-                    String imageKey = snapshotKey(channel.getConfig(), event.getPayload());
-                    error = feishuAppClient.sendCard(channel.getConfig(), text, imageKey);
+                    String imageKey = snapshotKey(config, event.getPayload());
+                    error = feishuAppClient.sendCard(config, text, imageKey);
                 } else if (wecom) {
-                    error = wecomClient.sendText(channel.getConfig(), text);
+                    error = wecomClient.sendText(config, text);
                 } else {
-                    error = feishuClient.sendText(channel.getConfig(), text);
+                    error = feishuClient.sendText(config, text);
                 }
                 if (error == null) {
                     sent = true;

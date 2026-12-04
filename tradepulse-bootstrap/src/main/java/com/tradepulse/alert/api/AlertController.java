@@ -22,9 +22,11 @@ import com.tradepulse.alert.domain.AlertLevel;
 import com.tradepulse.alert.dto.request.ChannelRequest;
 import com.tradepulse.alert.dto.request.RulesRequest;
 import com.tradepulse.alert.dto.response.AlertViews;
+import com.tradepulse.alert.service.AlertChannelCrypto;
 import com.tradepulse.alert.service.AlertConfigService;
 import com.tradepulse.alert.service.AlertEventService;
 import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.exchange.crypto.SecretCrypto;
 
 import lombok.RequiredArgsConstructor;
 
@@ -39,12 +41,13 @@ public class AlertController {
 
     private final AlertConfigService configService;
     private final AlertEventService eventService;
+    private final AlertChannelCrypto channelCrypto;
 
     @GetMapping("/alert-channels")
     public ResponseEntity<List<AlertViews.Channel>> channels(
             @AuthenticationPrincipal AuthUserPrincipal principal) {
         return ResponseEntity.ok(configService.channels(principal.getUserId()).stream()
-                .map(AlertController::toView)
+                .map(this::toView)
                 .toList());
     }
 
@@ -147,13 +150,20 @@ public class AlertController {
         return ResponseEntity.ok(toView(event));
     }
 
-    private static AlertViews.Channel toView(AlertChannel channel) {
+    /** 列表/详情只返回脱敏后的配置：先解密再掩码；解密失败时该渠道降级显示，不影响整个列表。 */
+    private AlertViews.Channel toView(AlertChannel channel) {
+        String masked;
+        try {
+            masked = mask(channelCrypto.openForUse(channel.getConfig()));
+        } catch (SecretCrypto.CryptoException ex) {
+            masked = "***（配置无法解密）";
+        }
         return new AlertViews.Channel(
                 channel.getPublicId().toString(),
                 channel.getKind(),
                 channel.getName(),
                 channel.isEnabled(),
-                mask(channel.getConfig()));
+                masked);
     }
 
     private static AlertViews.Rule toView(com.tradepulse.alert.domain.AlertRule rule) {

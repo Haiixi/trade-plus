@@ -26,6 +26,7 @@ public class AlertConfigService {
 
     private final AlertChannelRepository channelRepository;
     private final AlertRuleRepository ruleRepository;
+    private final AlertChannelCrypto channelCrypto;
 
     @Transactional(readOnly = true)
     public List<AlertChannel> channels(Long userId) {
@@ -41,7 +42,9 @@ public class AlertConfigService {
         if (request.config() == null || request.config().isBlank()) {
             throw bad("渠道配置不能为空");
         }
-        AlertChannel channel = AlertChannel.of(userId, kind, request.name().trim(), request.config().trim());
+        // 配置入库即密文（webhook 地址 / appSecret 不落明文）
+        AlertChannel channel =
+                AlertChannel.of(userId, kind, request.name().trim(), channelCrypto.seal(request.config().trim()));
         if (request.enabled() != null) {
             channel.setEnabled(request.enabled());
         }
@@ -55,7 +58,7 @@ public class AlertConfigService {
             channel.setName(request.name().trim());
         }
         if (request.config() != null && !request.config().isBlank()) {
-            channel.setConfig(request.config().trim());
+            channel.setConfig(channelCrypto.seal(request.config().trim()));
         }
         if (request.enabled() != null) {
             channel.setEnabled(request.enabled());
