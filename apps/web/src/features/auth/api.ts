@@ -9,7 +9,7 @@ import type { TokenResponse, User } from './types';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
 
-async function refreshAccessToken(): Promise<boolean> {
+async function performRefresh(): Promise<boolean> {
   const refreshToken = getRefreshToken();
   if (!refreshToken) return false;
 
@@ -25,8 +25,24 @@ async function refreshAccessToken(): Promise<boolean> {
   }
 
   const data = (await res.json()) as TokenResponse;
+  // 刷新期间用户已登出/换号：不要把旧会话写回去。
+  if (getRefreshToken() !== refreshToken) return false;
   setSession(data.accessToken, data.refreshToken);
   return true;
+}
+
+/**
+ * 服务端 refresh token 轮换并吊销旧值，并发 401 必须共用同一次刷新：
+ * 否则第二个请求拿已吊销的 token 去换，失败后 clearSession 直接把人登出。
+ */
+let refreshInFlight: Promise<boolean> | null = null;
+
+function refreshAccessToken(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = performRefresh().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
 }
 
 export async function tryRefreshSession(): Promise<boolean> {
