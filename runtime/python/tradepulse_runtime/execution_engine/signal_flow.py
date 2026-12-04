@@ -11,10 +11,42 @@ from typing import Any
 from uuid import UUID
 
 from tradepulse_runtime.execution_engine import db
+from tradepulse_runtime.execution_engine.db import RiskStatesUnavailable
 
 logger = logging.getLogger(__name__)
 
 BOOK_ORDER_QTY = Decimal("1")
+
+# Warn once when the risk_states table is missing (V31 migration not applied)
+_RISK_TABLE_WARNED = False
+
+
+def _risk_block_reason(conn: Any, account_id: int) -> str | None:
+    """
+    Why this account may not trade right now (kill-switch / cooldown), or None.
+
+    Reads account-level risk state (risk_states, migration V31). A missing
+    risk_states table (migration not applied) is treated as "not tripped",
+    with a single warning instead of one per signal.
+    """
+    global _RISK_TABLE_WARNED
+    try:
+        state = db.load_risk_block(conn, int(account_id))
+    except RiskStatesUnavailable:
+        if not _RISK_TABLE_WARNED:
+            _RISK_TABLE_WARNED = True
+            logger.warning(
+                "risk_states table missing (migration V31 not applied); "
+                "kill-switch/cooldown checks are disabled"
+            )
+        return None
+    if state is None:
+        return None
+    if state.get("kill_triggered_at") is not None:
+        return f"kill-switch triggered at {state['kill_triggered_at']}"
+    if state.get("cooldown_until") is not None:
+        return f"cooldown until {state['cooldown_until']}"
+    return None
 
 
 def iso_z(bar_time: datetime) -> str:
@@ -168,6 +200,16 @@ def handle_signal(conn: Any, signal_row: dict[str, Any]) -> None:
             "skip signal id=%s: account mode=%s (need PAPER)",
             signal_row.get("id"),
             account.get("mode"),
+        )
+        return
+
+    reason = _risk_block_reason(conn, int(account["id"]))
+    if reason is not None:
+        logger.info(
+            "skip signal id=%s: account %s risk-blocked (%s)",
+            signal_row.get("id"),
+            account["id"],
+            reason,
         )
         return
 
@@ -334,6 +376,16 @@ def handle_book_signal(conn: Any, signal_row: dict[str, Any]) -> None:
             "skip book signal id=%s: account mode=%s (need PAPER)",
             signal_row.get("id"),
             account.get("mode"),
+        )
+        return
+
+    reason = _risk_block_reason(conn, int(account["id"]))
+    if reason is not None:
+        logger.info(
+            "skip book signal id=%s: account %s risk-blocked (%s)",
+            signal_row.get("id"),
+            account["id"],
+            reason,
         )
         return
 

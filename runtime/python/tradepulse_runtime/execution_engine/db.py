@@ -404,6 +404,67 @@ def load_account(conn: psycopg.Connection, account_id: int) -> dict[str, Any] | 
         return dict(row) if row else None
 
 
+class RiskStatesUnavailable(RuntimeError):
+    """risk_states table does not exist (migration V31 not applied)."""
+
+
+_RISK_TABLE_OK = False  # cached once the probe confirms the table exists
+
+
+def _risk_states_table_exists(conn: psycopg.Connection) -> bool:
+    """
+    Probe ``public.risk_states`` via ``to_regclass``.
+
+    ``to_regclass`` returns NULL (never raises) for a missing relation, so
+    the probe does not abort the caller's transaction the way a failed
+    SELECT against the table would. Only a confirmed-existing table is
+    cached (per process): a missing table is re-probed on every call, so a
+    worker that started before the V31 migration picks the check up as soon
+    as the table appears.
+    """
+    global _RISK_TABLE_OK
+    if not _RISK_TABLE_OK:
+        with conn.cursor() as cur:
+            cur.execute("SELECT to_regclass('public.risk_states') AS reg")
+            row = cur.fetchone()
+        _RISK_TABLE_OK = row is not None and row["reg"] is not None
+    return _RISK_TABLE_OK
+
+
+def load_risk_block(conn: psycopg.Connection, account_id: int) -> dict[str, Any] | None:
+    """
+    Account risk state when trading is blocked (risk_states, migration V31).
+
+    Returns the row if the account is kill-switched (``kill_triggered_at``
+    set) or in cooldown (``cooldown_until`` in the future, compared against
+    the database clock via NOW()), else None.
+
+    Raises RiskStatesUnavailable when the risk_states table does not exist
+    yet (migration V31 not applied). Existence is probed with ``to_regclass``
+    and only a confirmed-existing table is cached, so no query against the
+    table ever fails and the caller's transaction is left untouched.
+    """
+    if not _risk_states_table_exists(conn):
+        raise RiskStatesUnavailable(
+            "risk_states table missing (migration V31 not applied)"
+        )
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT kill_triggered_at, cooldown_until
+            FROM risk_states
+            WHERE account_id = %s
+              AND (
+                kill_triggered_at IS NOT NULL
+                OR cooldown_until > NOW()
+              )
+            """,
+            (account_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+
 def load_connection(conn: psycopg.Connection, connection_id: int) -> dict[str, Any] | None:
     with conn.cursor() as cur:
         cur.execute(

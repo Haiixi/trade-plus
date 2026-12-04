@@ -253,6 +253,7 @@ def test_positive_control_module_probe_sees_insert_signal_order():
             "asset_class": "CRYPTO",
         }
         flow_db.load_candle_close.return_value = Decimal("42000")
+        flow_db.load_risk_block.return_value = None
         flow_db.insert_signal_order.return_value = True
 
         handle_signal(conn, signal)
@@ -286,6 +287,7 @@ def test_positive_control_paper_path_inserts_signal_order():
             "asset_class": "CRYPTO",
         }
         mock_db.load_candle_close.return_value = Decimal("42000")
+        mock_db.load_risk_block.return_value = None
         mock_db.insert_signal_order.return_value = True
 
         handle_signal(conn, signal)
