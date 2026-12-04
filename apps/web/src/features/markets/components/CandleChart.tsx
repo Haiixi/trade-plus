@@ -45,6 +45,7 @@ import type {
 import {
   CHART_DEFAULT_HEIGHT,
   CHART_DEFAULT_RIGHT_OFFSET,
+  CHART_INITIAL_VISIBLE_BARS,
   CHART_SUB_HEIGHT,
   clampChartHeight,
   computeFullscreenPaneHeights,
@@ -842,11 +843,6 @@ function alignHist(
   });
 }
 
-function sameLogicalRange(a: LogicalRange | null, b: LogicalRange | null): boolean {
-  if (!a || !b) return a === b;
-  return Math.abs(a.from - b.from) < 1e-6 && Math.abs(a.to - b.to) < 1e-6;
-}
-
 function clearSub(sub: IChartApi, bundle: SubSeriesBundle | null) {
   if (!bundle) return;
   for (const s of bundle.series) {
@@ -901,6 +897,52 @@ function saveChartSizeMode(mode: ChartSizeMode): void {
   } catch {
     /* ignore storage failures */
   }
+}
+
+/**
+ * 按蜡烛时间窗定位视口：用目标图自身的 timeToIndex 换算逻辑索引。
+ * 研究层承载序列的时间跨度可能更长，会撑长逻辑索引域，按根数算出的索引会落到没有 K 线的区域。
+ */
+function applyCandleWindow(
+  chart: IChartApi,
+  fromTime: UTCTimestamp,
+  lastTime: UTCTimestamp,
+  padRight: number,
+): boolean {
+  const ts = chart.timeScale();
+  const fromIdx = ts.timeToIndex(fromTime, true);
+  const toIdx = ts.timeToIndex(lastTime, true);
+  if (fromIdx == null || toIdx == null) return false;
+  ts.setVisibleLogicalRange({ from: fromIdx, to: toIdx + padRight } as unknown as LogicalRange);
+  return true;
+}
+
+/** 把源图可见时间窗映射到目标图自身的逻辑索引域：两图序列跨度不同时逻辑索引不能直接拷贝。 */
+function mapVisibleTimeToLogical(
+  target: IChartApi,
+  source: IChartApi,
+): { from: number; to: number } | null {
+  const srcTs = source.timeScale();
+  const vr = srcTs.getVisibleRange();
+  const lr = srcTs.getVisibleLogicalRange();
+  if (!vr || !lr || typeof vr.from !== 'number' || typeof vr.to !== 'number') return null;
+  const tgtTs = target.timeScale();
+  const fromIdx = tgtTs.timeToIndex(vr.from as UTCTimestamp, true);
+  const toIdx = tgtTs.timeToIndex(vr.to as UTCTimestamp, true);
+  if (fromIdx == null || toIdx == null) return null;
+  const srcFromIdx = srcTs.timeToIndex(vr.from as UTCTimestamp, true);
+  const srcToIdx = srcTs.timeToIndex(vr.to as UTCTimestamp, true);
+  // 保留边界的小数偏移（拖拽到半根位置、右侧空白），否则两图会差零点几根。
+  const leftPad = lr.from - (srcFromIdx ?? lr.from);
+  const rightPad = lr.to - (srcToIdx ?? lr.to);
+  return { from: fromIdx + leftPad, to: toIdx + rightPad };
+}
+
+function syncVisibleByTime(target: IChartApi, source: IChartApi): boolean {
+  const mapped = mapVisibleTimeToLogical(target, source);
+  if (!mapped) return false;
+  target.timeScale().setVisibleLogicalRange(mapped as unknown as LogicalRange);
+  return true;
 }
 
 function resolveLegendColor(
@@ -973,6 +1015,8 @@ export function CandleChart({
   const syncingCrosshair = useRef(false);
   /** 副图用户交互截止时间：只有用户操作副图时才允许它反向驱动主图视口。 */
   const subDriveUntilRef = useRef(0);
+  /** 刚计算出的初始时间窗：轻量图表异步应用区间，短期内按时间窗重定位，避免后续 effect 读回旧逻辑区间。 */
+  const fittedWindowRef = useRef<{ fromTime: UTCTimestamp; lastTime: UTCTimestamp; until: number } | null>(null);
   const fittedFor = useRef<string>('');
   const barCountRef = useRef(0);
   const onNeedOlderRef = useRef(onNeedOlderData);
@@ -1022,30 +1066,48 @@ export function CandleChart({
   /** 记录上一轮写入副图的时间轴签名，用于判断是否需要清理 crosshair 避免 lightweight-charts 跨序列重排索引触发 hitTest 崩溃。 */
   const prevSubTimesSigRef = useRef<string>('');
 
-  const applyInitialViewport = useCallback((barCount: number) => {
-    const main = mainChart.current;
-    const sub = subChart.current;
-    if (!main || !sub) return;
-    syncing.current = true;
-    try {
-      main.timeScale().applyOptions({ rightOffset: CHART_DEFAULT_RIGHT_OFFSET });
-      sub.timeScale().applyOptions({ rightOffset: CHART_DEFAULT_RIGHT_OFFSET });
-      const initialRange = computeInitialLogicalRange(barCount);
-      if (initialRange) {
-        main.timeScale().setVisibleLogicalRange(initialRange);
-        sub.timeScale().setVisibleLogicalRange(initialRange);
-      } else {
-        main.timeScale().fitContent();
-        sub.timeScale().fitContent();
+  const applyInitialViewport = useCallback(
+    (barCount: number): { fromTime: UTCTimestamp; lastTime: UTCTimestamp } | null => {
+      const main = mainChart.current;
+      const sub = subChart.current;
+      if (!main || !sub) return null;
+      syncing.current = true;
+      try {
+        main.timeScale().applyOptions({ rightOffset: CHART_DEFAULT_RIGHT_OFFSET });
+        sub.timeScale().applyOptions({ rightOffset: CHART_DEFAULT_RIGHT_OFFSET });
+        const data = candleDataRef.current;
+        if (data && data.length > CHART_INITIAL_VISIBLE_BARS) {
+          const len = data.length;
+          const fromTime = data[len - CHART_INITIAL_VISIBLE_BARS].time;
+          const lastTime = data[len - 1].time;
+          const applied = applyCandleWindow(main, fromTime, lastTime, CHART_DEFAULT_RIGHT_OFFSET);
+          try {
+            applyCandleWindow(sub, fromTime, lastTime, CHART_DEFAULT_RIGHT_OFFSET);
+          } catch {
+            // 副图数据尚未落定时忽略，后续复核会再对齐
+          }
+          if (applied) return { fromTime, lastTime };
+        }
+        const initialRange = computeInitialLogicalRange(barCount);
+        if (initialRange) {
+          main.timeScale().setVisibleLogicalRange(initialRange);
+          sub.timeScale().setVisibleLogicalRange(initialRange);
+        } else {
+          main.timeScale().fitContent();
+          sub.timeScale().fitContent();
+        }
+        return null;
+      } finally {
+        syncing.current = false;
       }
-    } finally {
-      syncing.current = false;
-    }
-  }, []);
+    },
+    [],
+  );
 
   const resetView = useCallback(() => {
     mainChart.current?.priceScale('right').applyOptions({ autoScale: true });
-    applyInitialViewport(barCountRef.current);
+    const timeWindow = applyInitialViewport(barCountRef.current);
+    fittedWindowRef.current = timeWindow ? { ...timeWindow, until: performance.now() + 1000 } : null;
   }, [applyInitialViewport]);
 
   useEffect(() => {
@@ -1216,14 +1278,13 @@ export function CandleChart({
     subHost.addEventListener('pointermove', onSubPointerMove);
     subHost.addEventListener('wheel', markSubDrive, { passive: true });
 
-    const applyRange = (target: IChartApi, range: LogicalRange) => {
-      const current = target.timeScale().getVisibleLogicalRange();
-      if (sameLogicalRange(current, range)) return;
+    const applyRange = (target: IChartApi, source: IChartApi) => {
       syncing.current = true;
       try {
-        // 不能再用源图时间范围做二次校准：setVisibleRange 会改变目标图逻辑区间并触发
-        // 反向同步，拖拽时宽度反复变化、留白被吃掉。时间轴对齐交给下面的复核效果。
-        target.timeScale().setVisibleLogicalRange(range);
+        // 两图序列跨度可能不同（研究层/历史层），逻辑索引不能直接复制；
+        // 用可见时间窗映射到目标图自己的索引域，保留两侧留白宽度。
+        // 映射失败（目标图还没数据）时直接跳过，交给后续复核。
+        syncVisibleByTime(target, source);
       } finally {
         syncing.current = false;
       }
@@ -1231,7 +1292,7 @@ export function CandleChart({
 
     const onMainRange = (range: LogicalRange | null) => {
       if (!range || syncing.current) return;
-      applyRange(sub, range);
+      applyRange(sub, main);
       // Near left edge → ask parent to prepend older history (only after initial viewport is ready).
       if (range.from < 8 && fittedFor.current !== '' && barCountRef.current > 0) {
         onNeedOlderRef.current?.();
@@ -1242,7 +1303,7 @@ export function CandleChart({
       // setData 期间副图会短暂落在自身的 fit 区间（空序列时甚至是负数区间），
       // 这类程序性变化不能反向写入主图，否则切换周期后视口会贴到最左。
       if (performance.now() > subDriveUntilRef.current) return;
-      applyRange(main, range);
+      applyRange(main, sub);
       if (range.from < 8 && fittedFor.current !== '' && barCountRef.current > 0) {
         onNeedOlderRef.current?.();
       }
@@ -1913,7 +1974,8 @@ export function CandleChart({
     }
 
     const fitBoth = () => {
-      applyInitialViewport(sorted.length);
+      const timeWindow = applyInitialViewport(sorted.length);
+      fittedWindowRef.current = timeWindow ? { ...timeWindow, until: performance.now() + 1000 } : null;
       fittedFor.current = sig;
       prevLenRef.current = sorted.length;
       prevSeriesSpanRef.current = sorted.length
@@ -1923,17 +1985,34 @@ export function CandleChart({
       // 未来空白区（画面只剩最左一根 K 线、右侧一片空白）。这里在下一帧与 300ms 后各复核一次：
       // 若视口右界明显越过「最后一根 + rightOffset」，说明被推走，重新落到初始区间。
       const reassert = () => {
-        const ts = mainChart.current?.timeScale();
-        if (!ts) return;
-        // 复核时必须用「当前」根数重新计算：分批到达的 K 线可能在首帧之后才补齐。
-        const latest = computeInitialLogicalRange(barCountRef.current);
-        if (!latest) return;
-        const current = ts.getVisibleLogicalRange();
-        if (!current || current.to <= latest.to + 2) return;
+        const main = mainChart.current;
+        const sub = subChart.current;
+        if (!main) return;
+        const ts = main.timeScale();
         syncing.current = true;
         try {
+          if (timeWindow) {
+            // 时间窗目标：不论研究层把索引域撑多长，都落回「最后 N 根 K 线 + 右侧留白」。
+            const targetTo = ts.timeToIndex(timeWindow.lastTime, true);
+            const current = ts.getVisibleLogicalRange();
+            if (targetTo == null || !current || current.to <= targetTo + 2) return;
+            applyCandleWindow(main, timeWindow.fromTime, timeWindow.lastTime, CHART_DEFAULT_RIGHT_OFFSET);
+            if (sub) {
+              try {
+                applyCandleWindow(sub, timeWindow.fromTime, timeWindow.lastTime, CHART_DEFAULT_RIGHT_OFFSET);
+              } catch {
+                /* disposed */
+              }
+            }
+            return;
+          }
+          // 数据不足一屏（fitContent 分支）：沿用按根数的复核。
+          const latest = computeInitialLogicalRange(barCountRef.current);
+          if (!latest) return;
+          const current = ts.getVisibleLogicalRange();
+          if (!current || current.to <= latest.to + 2) return;
           ts.setVisibleLogicalRange(latest);
-          subChart.current?.timeScale().setVisibleLogicalRange(latest);
+          sub?.timeScale().setVisibleLogicalRange(latest);
         } catch {
           /* disposed */
         } finally {
@@ -1993,6 +2072,10 @@ export function CandleChart({
       return;
     }
 
+    const win =
+      fittedWindowRef.current && performance.now() < fittedWindowRef.current.until
+        ? fittedWindowRef.current
+        : null;
     const keep = mainRangeBefore ?? main.timeScale().getVisibleLogicalRange();
     // 初次加载时分批到达的 K 线（先 300 根、后补齐更多）：上一轮视口还贴在最后一根
     // （含 rightOffset 余量）时继续跟随尾部，否则保持原位（用户已经在看历史）。
@@ -2001,6 +2084,18 @@ export function CandleChart({
       keep != null && prevSpan != null && sorted.length > prevSpan.len && keep.to >= prevLastIndex - 2;
     if (followedTail) {
       applyInitialViewport(sorted.length);
+    } else if (win) {
+      syncing.current = true;
+      try {
+        applyCandleWindow(main, win.fromTime, win.lastTime, CHART_DEFAULT_RIGHT_OFFSET);
+        try {
+          applyCandleWindow(sub, win.fromTime, win.lastTime, CHART_DEFAULT_RIGHT_OFFSET);
+        } catch {
+          /* 副图数据尚未落定 */
+        }
+      } finally {
+        syncing.current = false;
+      }
     } else if (keep) {
       syncing.current = true;
       try {
@@ -2040,13 +2135,13 @@ export function CandleChart({
       const main = mainChart.current;
       const sub = subChart.current;
       if (!main || !sub) return;
-      const m = main.timeScale().getVisibleLogicalRange();
+      const target = mapVisibleTimeToLogical(sub, main);
       const s = sub.timeScale().getVisibleLogicalRange();
-      if (!m || !s) return;
-      if (Math.abs(m.from - s.from) <= 2 && Math.abs(m.to - s.to) <= 2) return;
+      if (!target || !s) return;
+      if (Math.abs(target.from - s.from) <= 2 && Math.abs(target.to - s.to) <= 2) return;
       syncing.current = true;
       try {
-        sub.timeScale().setVisibleLogicalRange(m);
+        sub.timeScale().setVisibleLogicalRange(target as unknown as LogicalRange);
       } catch {
         /* disposed */
       } finally {
@@ -2070,6 +2165,7 @@ export function CandleChart({
     if (!el) return;
     let timer: number | undefined;
     const begin = () => {
+      fittedWindowRef.current = null;
       setInteracting(true);
       if (timer) window.clearTimeout(timer);
       timer = window.setTimeout(() => setInteracting(false), INTERACTION_SETTLE_MS);
@@ -2112,6 +2208,15 @@ export function CandleChart({
     const objectShowFills = objectPolicy.showFills && !budgetClosed;
     const asHist = (entry: StudySeriesEntry) => entry.series as ISeriesApi<'Histogram'>;
 
+    // 研究层库内序列只保留「当前已加载 K 线」的时间点：否则更长的研究历史会把
+    // 主图时间域撑长，逻辑索引与蜡烛错位（切周期后画面只剩对象、K 线被挤到视口外）。
+    const withinCandles = (points: ChartStudySeriesView['data']): ChartStudySeriesView['data'] => {
+      const times = candleTimeSetRef.current;
+      if (times.size === 0) return points;
+      const filtered = points.filter((p) => times.has(p.time as number));
+      return filtered.length === points.length ? points : filtered;
+    };
+
     // ---- 柱序列（histogram）：库内 series；折线（line）：图元绘制 ----
     // hidden 序列不进 view.series。折线不建库内 LineSeries——库没有按空白点断线的
     // 线型（5.2.0 无 WithSegments，单个序列会跨缺口连线）；每段独立 LineSeries 是
@@ -2133,7 +2238,8 @@ export function CandleChart({
     }
     let addedHistogram = false;
     for (const [key, s] of wantedHist) {
-      const dataSig = studyDataSig(s.data);
+      const chartData = withinCandles(s.data);
+      const dataSig = studyDataSig(chartData);
       const optSig = `${s.color}|${s.display}`;
       let entry = studySeriesBundle.current.get(key);
       if (!entry) {
@@ -2148,7 +2254,7 @@ export function CandleChart({
         entry = { kind: 'histogram', series, sig: dataSig, optSig };
         addedHistogram = true;
         try {
-          asHist(entry).setData(s.data);
+          asHist(entry).setData(chartData);
         } catch {
           /* disposed */
         }
@@ -2157,7 +2263,7 @@ export function CandleChart({
         try {
           if (entry.sig !== dataSig) {
             main.clearCrosshairPosition();
-            asHist(entry).setData(s.data);
+            asHist(entry).setData(chartData);
             entry.sig = dataSig;
           }
           if (entry.optSig !== optSig) {
@@ -2196,7 +2302,8 @@ export function CandleChart({
     }
     let linesTouched = false;
     for (const [key, s] of wantedLines) {
-      const dataSig = studyDataSig(s.data);
+      const chartData = withinCandles(s.data);
+      const dataSig = studyDataSig(chartData);
       const carrierOpts = `${s.color}|${s.display}`;
       let carrier = lineCarriers.current.get(key);
       if (!carrier) {
@@ -2211,7 +2318,7 @@ export function CandleChart({
         });
         carrier = { series, sig: dataSig, optSig: carrierOpts };
         try {
-          (carrier.series as ISeriesApi<'Line'>).setData(s.data);
+          (carrier.series as ISeriesApi<'Line'>).setData(chartData);
         } catch {
           /* disposed */
         }
@@ -2220,7 +2327,7 @@ export function CandleChart({
         try {
           if (carrier.sig !== dataSig) {
             main.clearCrosshairPosition();
-            (carrier.series as ISeriesApi<'Line'>).setData(s.data);
+            (carrier.series as ISeriesApi<'Line'>).setData(chartData);
             carrier.sig = dataSig;
           }
           if (carrier.optSig !== carrierOpts) {
