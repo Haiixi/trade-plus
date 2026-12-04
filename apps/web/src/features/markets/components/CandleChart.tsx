@@ -971,6 +971,8 @@ export function CandleChart({
   const subBundle = useRef<SubSeriesBundle | null>(null);
   const syncing = useRef(false);
   const syncingCrosshair = useRef(false);
+  /** 副图用户交互截止时间：只有用户操作副图时才允许它反向驱动主图视口。 */
+  const subDriveUntilRef = useRef(0);
   const fittedFor = useRef<string>('');
   const barCountRef = useRef(0);
   const onNeedOlderRef = useRef(onNeedOlderData);
@@ -1204,6 +1206,16 @@ export function CandleChart({
     window.addEventListener('mouseup', endVerticalDrag);
     window.addEventListener('blur', endVerticalDrag);
 
+    const markSubDrive = () => {
+      subDriveUntilRef.current = performance.now() + 600;
+    };
+    const onSubPointerMove = (ev: PointerEvent) => {
+      if (ev.buttons !== 0) markSubDrive();
+    };
+    subHost.addEventListener('pointerdown', markSubDrive);
+    subHost.addEventListener('pointermove', onSubPointerMove);
+    subHost.addEventListener('wheel', markSubDrive, { passive: true });
+
     const applyRange = (target: IChartApi, range: LogicalRange) => {
       const current = target.timeScale().getVisibleLogicalRange();
       if (sameLogicalRange(current, range)) return;
@@ -1227,6 +1239,9 @@ export function CandleChart({
     };
     const onSubRange = (range: LogicalRange | null) => {
       if (!range || syncing.current) return;
+      // setData 期间副图会短暂落在自身的 fit 区间（空序列时甚至是负数区间），
+      // 这类程序性变化不能反向写入主图，否则切换周期后视口会贴到最左。
+      if (performance.now() > subDriveUntilRef.current) return;
       applyRange(main, range);
       if (range.from < 8 && fittedFor.current !== '' && barCountRef.current > 0) {
         onNeedOlderRef.current?.();
@@ -1350,6 +1365,9 @@ export function CandleChart({
     return () => {
       sizeObserver?.disconnect();
       mainHost.removeEventListener('mousedown', onMainMouseDown);
+      subHost.removeEventListener('pointerdown', markSubDrive);
+      subHost.removeEventListener('pointermove', onSubPointerMove);
+      subHost.removeEventListener('wheel', markSubDrive);
       window.removeEventListener('mousemove', onWindowMouseMove);
       window.removeEventListener('mouseup', endVerticalDrag);
       window.removeEventListener('blur', endVerticalDrag);

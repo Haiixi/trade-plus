@@ -313,6 +313,11 @@ export function MarketAnalysisPage() {
   const candleInterval = isCandleInterval(period) ? period : '1d';
   const candleIntervalRef = useRef(candleInterval);
   candleIntervalRef.current = candleInterval;
+  /** K 线数据集签名：切换周期后即使根数相同（常见 300→300），首/末根变化也必须触发指标重取。 */
+  const candleSpanSig = useMemo(() => {
+    if (candles.length === 0) return '0';
+    return `${candles.length}:${candles[0].openTime}:${candles[candles.length - 1].openTime}`;
+  }, [candles]);
   /** 图表会话是否激活：至少选中一个图表产物（分时视图不激活）。 */
   const chartSessionActive = !isTrend && chartStudyIds.length > 0;
 
@@ -376,39 +381,45 @@ export function MarketAnalysisPage() {
   }, [instrumentId]);
 
   const loadCandles = useCallback(async () => {
+    const interval = candleInterval;
+    const stillCurrent = () =>
+      candleIntervalRef.current === interval && instrumentIdRef.current === instrumentId;
     let candleRes = await fetchCandles({
       instrumentId,
-      interval: candleInterval,
+      interval,
       limit: PAGE_SIZE,
     });
+    if (!stillCurrent()) return;
     const needCnPull =
       assetClass === 'CN_STOCK' &&
-      CN_INTRADAY.has(candleInterval) &&
+      CN_INTRADAY.has(interval) &&
       candleRes.items.length === 0;
     const needCryptoPull =
       assetClass === 'CRYPTO' &&
-      CRYPTO_SYNCABLE.has(candleInterval) &&
+      CRYPTO_SYNCABLE.has(interval) &&
       candleRes.items.length === 0;
     if (needCnPull || needCryptoPull) {
       setSyncing(true);
       try {
         if (needCnPull) {
-          await syncCn({ instrumentId, interval: candleInterval, limit: PAGE_SIZE });
+          await syncCn({ instrumentId, interval, limit: PAGE_SIZE });
         } else {
           const inst = await fetchInstrument(instrumentId);
           const venue = inst.venue === 'OKX' ? 'OKX' : 'BINANCE';
           await syncCrypto({
             venue,
             symbol: inst.symbol,
-            interval: candleInterval,
+            interval,
             productType: inst.productType,
           });
         }
+        if (!stillCurrent()) return;
         candleRes = await fetchCandles({
           instrumentId,
-          interval: candleInterval,
+          interval,
           limit: PAGE_SIZE,
         });
+        if (!stillCurrent()) return;
       } finally {
         setSyncing(false);
       }
@@ -467,7 +478,7 @@ export function MarketAnalysisPage() {
     return () => {
       cancelled = true;
     };
-  }, [instrumentId, candleInterval, indicatorList, basicParamsPayload, candles.length, isTrend]);
+  }, [instrumentId, candleInterval, indicatorList, basicParamsPayload, candles.length, candleSpanSig, isTrend]);
 
   // ---- 自定义指标 ----
 
@@ -594,7 +605,7 @@ export function MarketAnalysisPage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [instrumentId, candleInterval, customFetchKey, deferredParamsSignature, candles.length, isTrend]);
+  }, [instrumentId, candleInterval, customFetchKey, deferredParamsSignature, candleSpanSig, isTrend]);
 
   /** 参数面板显示原始输入（允许空串），不回弹默认值。 */
   function rawParamValue(item: CustomIndicatorSummary, key: string): string {
@@ -618,6 +629,9 @@ export function MarketAnalysisPage() {
     if (isTrend || loadingOlderRef.current) return;
     const current = candlesRef.current;
     if (current.length === 0) return;
+    const interval = candleInterval;
+    const stillCurrent = () =>
+      candleIntervalRef.current === interval && instrumentIdRef.current === instrumentId;
 
     // K 线与图表研究是两条独立的历史：
     // 页面拉 K 线的 limit 是 min(max(count, PAGE_SIZE), 2000)，数据集不超过 2000 根时一次
@@ -639,10 +653,11 @@ export function MarketAnalysisPage() {
     try {
       const older = await fetchCandles({
         instrumentId,
-        interval: candleInterval,
+        interval,
         limit: PAGE_SIZE,
         to: oldest.openTime,
       });
+      if (!stillCurrent()) return;
       if (older.items.length === 0) {
         setHasMoreOlder(false);
         void studyHistoryRef.current?.(PAGE_SIZE).catch(() => {});
@@ -668,19 +683,25 @@ export function MarketAnalysisPage() {
   async function reloadSeries() {
     setLoading(true);
     setError(null);
+    const interval = candleInterval;
+    const instId = instrumentId;
+    const stillCurrent = () =>
+      candleIntervalRef.current === interval && instrumentIdRef.current === instId;
     try {
       if (isTrend) await loadTrend();
       else {
         setHasMoreOlder(true);
         await loadCandles();
+        if (!stillCurrent()) return;
         if (indicatorList.length > 0) {
           const ind = await fetchIndicators({
             instrumentId,
-            interval: candleInterval,
+            interval,
             indicators: indicatorList,
             limit: Math.min(Math.max(candlesRef.current.length, PAGE_SIZE), 2000),
             params: basicIndicatorParamsPayload(basicConfigs, activeBasic),
           });
+          if (!stillCurrent()) return;
           setIndicators(ind);
           if (ind.asOf) setAsOf(ind.asOf);
         } else {
