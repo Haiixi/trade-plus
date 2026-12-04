@@ -287,19 +287,23 @@ export function PositionPage() {
     setError(null);
     try {
       const computed = JSON.parse(plan.computed) as { qty?: string };
+      // 预检参数必须与计划保存的值一致（令牌绑定订单参数，执行时逐项核对）
       const parsedInput = JSON.parse(plan.input) as {
         side?: string;
         entry?: string;
         stop?: string;
+        leverage?: number;
+        period?: string;
       };
       const check = await precheck({
-        accountPublicId: accountId,
+        accountPublicId: plan.accountPublicId ?? accountId,
         instrumentId: plan.instrumentId,
         side: parsedInput.side === 'LONG' ? 'LONG' : 'SHORT',
         qty: computed.qty ?? '0',
-        entry: parsedInput.entry ?? entry,
+        entry: parsedInput.entry ?? '',
         stop: parsedInput.stop ?? undefined,
-        leverage: Number(leverage) || 2,
+        leverage: parsedInput.leverage,
+        period: parsedInput.period,
       });
       if (!check.allowed || !check.orderToken) {
         setError(

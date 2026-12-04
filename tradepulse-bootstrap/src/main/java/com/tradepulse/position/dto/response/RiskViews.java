@@ -13,7 +13,8 @@ public final class RiskViews {
             String riskTier,
             String equity,
             String marginUsagePct,
-            String exposureMultiple) {
+            String exposureMultiple,
+            String computedTier) {
     }
 
     public record Tier(String low, String medium, String high, String action) {

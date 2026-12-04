@@ -52,4 +52,9 @@ public enum Period {
     public boolean allowsAuto() {
         return this != POSITION;
     }
+
+    /** 周期档对应的分仓层级：长线进底仓，其余进卫星（设计 §5.3，与 PositionTagReconciler.layerFor 一致）。 */
+    public Layer layer() {
+        return this == POSITION ? Layer.CORE : Layer.SATELLITE;
+    }
 }

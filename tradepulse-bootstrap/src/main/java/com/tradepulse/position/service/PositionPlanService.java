@@ -28,6 +28,7 @@ import com.tradepulse.position.domain.Period;
 import com.tradepulse.position.domain.PositionCalculator;
 import com.tradepulse.position.domain.PositionPlan;
 import com.tradepulse.position.domain.PositionTag;
+import com.tradepulse.position.domain.RiskState;
 import com.tradepulse.position.domain.RiskTier;
 import com.tradepulse.position.domain.Side;
 import com.tradepulse.position.domain.SizingInput;
@@ -64,6 +65,7 @@ public class PositionPlanService {
     private final JsonMapper jsonMapper;
     private final ExecutionModeService executionModeService;
     private final RiskPrecheckService riskPrecheckService;
+    private final RiskStateService riskStateService;
 
     public PositionPlanCalculationResponse calculate(CalculatePositionPlanRequest request) {
         return toResponse(compute(request));
@@ -114,6 +116,9 @@ public class PositionPlanService {
         if (plan.statusEnum() != PositionPlan.Status.DRAFT) {
             throw conflict("只有 DRAFT 计划可以审批，当前 " + plan.getStatus());
         }
+        if (!verdictAllowed(plan)) {
+            throw conflict("计划存在拦截项，不能审批");
+        }
         plan.moveTo(PositionPlan.Status.APPROVED);
         return toView(planRepository.save(plan));
     }
@@ -139,7 +144,7 @@ public class PositionPlanService {
         planRepository.delete(plan);
     }
 
-    /** 执行：消费预检令牌 → PAPER 下单 → 打分仓标签 → 置为 EXECUTED。 */
+    /** 执行：消费预检令牌 → 复核参数与风控状态 → PAPER 下单 → 打分仓标签 → 置为 EXECUTED。 */
     @Transactional
     public PlanViews.Plan execute(AuthUserPrincipal principal, String publicId, String orderToken) {
         PositionPlan plan = require(principal.getUserId(), publicId);
@@ -154,13 +159,34 @@ public class PositionPlanService {
         if (!token.accountId().equals(plan.getAccountId())) {
             throw new ApiException(ErrorCode.ORDER_TOKEN_INVALID, HttpStatus.BAD_REQUEST, "令牌与计划账户不匹配");
         }
+        Map<?, ?> input = readJson(plan.getInput());
+        Map<?, ?> computed = readJson(plan.getComputed());
+        String planSide = String.valueOf(input.get("side"));
+        BigDecimal planQty = decimalOf(computed.get("qty"));
+        BigDecimal planEntry = decimalOf(input.get("entry"));
+        // 令牌绑定预检参数：用极小数量过预检再放大执行在这里被拒绝（设计 §6）
+        if (planQty == null || planEntry == null || !OrderTokenStore.matches(
+                token, plan.getInstrumentId(), planSide, planQty, planEntry)) {
+            throw new ApiException(ErrorCode.ORDER_TOKEN_INVALID, HttpStatus.BAD_REQUEST,
+                    "令牌与计划订单参数不匹配，请用计划参数重新预检");
+        }
+        RiskState state = riskStateService.stateOf(plan.getAccountId());
+        String blocked = state.killed()
+                ? "账户已熔断：" + state.getKillReason()
+                : riskStateService.inCooldown(state) ? "冷静期至 " + state.getCooldownUntil() : null;
+        if (blocked != null) {
+            throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
+                    blocked + "，不能执行计划");
+        }
+        if (!verdictAllowed(plan)) {
+            throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
+                    "计划存在拦截项，不能执行");
+        }
         Account account = accountRepository.findById(plan.getAccountId())
                 .orElseThrow(() -> new ApiException(
                         ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
 
-        Map<?, ?> input = readJson(plan.getInput());
-        Map<?, ?> computed = readJson(plan.getComputed());
-        String side = "LONG".equalsIgnoreCase(String.valueOf(input.get("side"))) ? "BUY" : "SELL";
+        String side = "LONG".equalsIgnoreCase(planSide) ? "BUY" : "SELL";
         String qty = String.valueOf(computed.get("qty"));
         String price = String.valueOf(input.get("entry"));
 
@@ -195,6 +221,10 @@ public class PositionPlanService {
                 && plan.statusEnum() != PositionPlan.Status.APPROVED) {
             throw conflict("计划状态不允许自动执行：" + plan.getStatus());
         }
+        if (!verdictAllowed(plan)) {
+            throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
+                    "计划存在拦截项，不能执行");
+        }
         Account account = accountRepository.findById(plan.getAccountId())
                 .orElseThrow(() -> new ApiException(
                         ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
@@ -225,6 +255,7 @@ public class PositionPlanService {
             }
         }
 
+        // 自动执行的预检不带 riskLevel：等级由成交后口径与账户上限决定；period 用计划保存的值定分仓层级
         PrecheckResponse precheck = riskPrecheckService.precheck(
                 principal.getUserId(),
                 new PrecheckRequest(
@@ -237,7 +268,8 @@ public class PositionPlanService {
                         input.get("leverage") == null
                                 ? null
                                 : Integer.valueOf(String.valueOf(input.get("leverage"))),
-                        input.get("riskLevel") == null ? null : String.valueOf(input.get("riskLevel"))));
+                        null,
+                        input.get("period") == null ? null : String.valueOf(input.get("period"))));
         if (!precheck.allowed() || precheck.orderToken() == null) {
             String detail = precheck.checks().stream()
                     .filter(check -> !check.pass() && check.blocking())
@@ -474,6 +506,26 @@ public class PositionPlanService {
 
     private Map<?, ?> readJson(String json) {
         return jsonMapper.readValue(json, Map.class);
+    }
+
+    /** 计划保存的结论是否允许执行：缺字段 / 解析失败一律按不允许处理。 */
+    private boolean verdictAllowed(PositionPlan plan) {
+        try {
+            return Boolean.TRUE.equals(readJson(plan.getVerdict()).get("allowed"));
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+    private static BigDecimal decimalOf(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            return new BigDecimal(String.valueOf(raw).trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     private static <E extends Enum<E>> E parseEnum(Class<E> type, String raw, E defaultValue, String field) {

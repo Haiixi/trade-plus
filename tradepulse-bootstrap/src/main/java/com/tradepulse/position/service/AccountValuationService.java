@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -62,6 +63,16 @@ public class AccountValuationService {
             BigDecimal notional = position.getQuantity().abs().multiply(mark);
             Layer layer = layers.getOrDefault(position.getId(), Layer.UNCLASSIFIED);
             used.merge(layer, notional, BigDecimal::add);
+        }
+        return used;
+    }
+
+    /** 按标的聚合已用名义（标记价取法与 {@link #usedByLayer} 一致），供单标的敞口预检使用。 */
+    public Map<String, BigDecimal> usedByInstrument(Account account) {
+        Map<String, BigDecimal> used = new LinkedHashMap<>();
+        for (Position position : positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId())) {
+            BigDecimal mark = markPrice(position.getInstrumentId()).orElse(position.getAvgPrice());
+            used.merge(position.getInstrumentId(), position.getQuantity().abs().multiply(mark), BigDecimal::add);
         }
         return used;
     }

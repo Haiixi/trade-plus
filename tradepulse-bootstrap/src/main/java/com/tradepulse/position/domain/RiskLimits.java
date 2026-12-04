@@ -1,8 +1,11 @@
 package com.tradepulse.position.domain;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 风控限额集合（设计 §6）。键为限额类型，值为低/中/高三档阈值。
@@ -42,6 +45,74 @@ public record RiskLimits(Map<String, TieredLimit> limits) {
         Map<String, TieredLimit> merged = new LinkedHashMap<>(limits);
         merged.putAll(overrides.limits());
         return new RiskLimits(merged);
+    }
+
+    /**
+     * 校验覆盖项只能比本级（上级生效值）更严（设计 §6）：
+     * 键必须已知；三档均为正数且 low ≤ medium ≤ high；每档覆盖值 ≤ 本级同档阈值；
+     * action 必须与本级相同（不得弱于本级）。
+     *
+     * @return 违反说明列表（写明键、档位、给定值与本级上限），空列表表示通过
+     */
+    public List<String> validateOverrides(Map<String, TieredLimit> overrides) {
+        List<String> violations = new ArrayList<>();
+        if (overrides == null) {
+            return violations;
+        }
+        for (Map.Entry<String, TieredLimit> entry : overrides.entrySet()) {
+            String key = entry.getKey();
+            TieredLimit next = entry.getValue();
+            TieredLimit base = limits.get(key);
+            if (base == null) {
+                violations.add(key + " 不是已知的限额键");
+                continue;
+            }
+            if (next == null) {
+                violations.add(key + " 缺少三档阈值");
+                continue;
+            }
+            checkPositive(key, "low", next.low(), violations);
+            checkPositive(key, "medium", next.medium(), violations);
+            checkPositive(key, "high", next.high(), violations);
+            if (gt(next.low(), next.medium())) {
+                violations.add(key + " 档位顺序错误：low " + next.low().toPlainString()
+                        + " > medium " + next.medium().toPlainString());
+            }
+            if (gt(next.medium(), next.high())) {
+                violations.add(key + " 档位顺序错误：medium " + next.medium().toPlainString()
+                        + " > high " + next.high().toPlainString());
+            }
+            capViolation(key, "LOW", next.low(), base.low(), violations);
+            capViolation(key, "MEDIUM", next.medium(), base.medium(), violations);
+            capViolation(key, "HIGH", next.high(), base.high(), violations);
+            if (!Objects.equals(normalizedAction(next.action()), base.action())) {
+                violations.add(key + " action 必须与上级一致：" + base.action());
+            }
+        }
+        return violations;
+    }
+
+    private static void checkPositive(String key, String tierName, BigDecimal value, List<String> violations) {
+        if (value == null || value.signum() <= 0) {
+            violations.add(key + " " + tierName + " 必须为正数，收到 "
+                    + (value == null ? "空" : value.toPlainString()));
+        }
+    }
+
+    private static void capViolation(
+            String key, String tierName, BigDecimal given, BigDecimal parent, List<String> violations) {
+        if (gt(given, parent)) {
+            violations.add(key + " " + tierName + " 覆盖值 " + given.toPlainString()
+                    + " 不得宽于上级上限 " + parent.toPlainString());
+        }
+    }
+
+    private static boolean gt(BigDecimal a, BigDecimal b) {
+        return a != null && b != null && a.compareTo(b) > 0;
+    }
+
+    private static String normalizedAction(String action) {
+        return action == null ? "REJECT" : action;
     }
 
     public static RiskLimits defaults() {

@@ -2,6 +2,7 @@ package com.tradepulse.position.api;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -21,10 +22,9 @@ import org.springframework.web.bind.annotation.RestController;
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.repo.AccountRepository;
-import com.tradepulse.position.domain.AllocationCalculator;
 import com.tradepulse.position.domain.AllocationConfig;
-import com.tradepulse.position.domain.AllocationSnapshot;
 import com.tradepulse.position.domain.Decimals;
+import com.tradepulse.position.domain.Layer;
 import com.tradepulse.position.domain.RiskLevelEvaluator;
 import com.tradepulse.position.domain.RiskLimits;
 import com.tradepulse.position.domain.RiskState;
@@ -61,22 +61,33 @@ public class RiskController {
     private final RiskSnapshotRepository snapshotRepository;
     private final com.tradepulse.position.service.InstrumentGateService gateService;
 
-    /** 当前风险等级（由占用/敞口计算，用户只能选更严）。 */
+    /** 当前风险等级（保证金占用口径；生效等级 = 计算等级与账户分仓上限取严）。 */
     @GetMapping("/level")
     public ResponseEntity<RiskViews.Level> level(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @RequestParam String accountPublicId) {
         Account account = requireAccount(principal.getUserId(), accountPublicId);
+        AllocationConfig config = allocationService.configFor(account);
         BigDecimal equity = valuation.equityOf(account);
-        AllocationSnapshot snapshot = AllocationCalculator.snapshot(
-                equity, allocationService.configFor(account), valuation.usedByLayer(account));
-        BigDecimal usagePct = snapshot.totalCapNotional().signum() == 0
+        Map<Layer, BigDecimal> used = valuation.usedByLayer(account);
+        BigDecimal usedTotal = used.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal exposure = equity.signum() == 0
                 ? BigDecimal.ZERO
-                : snapshot.totalUsedNotional().divide(equity, Decimals.MC).multiply(Decimals.HUNDRED);
-        BigDecimal exposure = snapshot.totalUsedNotional().divide(equity, Decimals.MC);
-        RiskTier tier = RiskLevelEvaluator.evaluate(null, exposure, usagePct);
+                : usedTotal.divide(equity, Decimals.MC);
+        // 保证金占用口径：已用名义 /（配置杠杆 × 权益）× 100，与预检的成交后口径一致
+        BigDecimal marginUsagePct = equity.signum() == 0
+                ? BigDecimal.ZERO
+                : usedTotal.divide(BigDecimal.valueOf(config.leverage()), Decimals.MC)
+                        .divide(equity, Decimals.MC)
+                        .multiply(Decimals.HUNDRED);
+        RiskTier computedTier = RiskLevelEvaluator.evaluate(null, exposure, marginUsagePct);
+        RiskTier tier = RiskTier.effective(computedTier, config.riskTier(), null);
         return ResponseEntity.ok(new RiskViews.Level(
-                tier.name(), Decimals.money(equity), Decimals.pct(usagePct), Decimals.multiple(exposure)));
+                tier.name(),
+                Decimals.money(equity),
+                Decimals.pct(marginUsagePct),
+                Decimals.multiple(exposure),
+                computedTier.name()));
     }
 
     /** 生效限额（系统 ← 用户 ← 账户）。 */
@@ -104,13 +115,28 @@ public class RiskController {
         };
         Map<String, TieredLimit> overrides = new LinkedHashMap<>();
         if (request.limits() != null) {
-            request.limits().forEach((key, tier) -> overrides.put(
-                    key,
-                    new TieredLimit(
-                            new BigDecimal(tier.low()),
-                            new BigDecimal(tier.medium()),
-                            new BigDecimal(tier.high()),
-                            tier.action() == null ? "REJECT" : tier.action())));
+            request.limits().forEach((key, tier) -> {
+                try {
+                    overrides.put(
+                            key,
+                            new TieredLimit(
+                                    new BigDecimal(tier.low()),
+                                    new BigDecimal(tier.medium()),
+                                    new BigDecimal(tier.high()),
+                                    tier.action() == null ? "REJECT" : tier.action()));
+                } catch (NumberFormatException | NullPointerException ex) {
+                    throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST,
+                            "限额 " + key + " 的阈值必须为合法十进制数");
+                }
+            });
+        }
+        // 覆盖只能比上级更严（USER 上级是系统默认；ACCOUNT 上级是「系统 ← 用户」合并结果）
+        List<String> violations = limitService
+                .parentOf(scope, principal.getUserId())
+                .validateOverrides(overrides);
+        if (!violations.isEmpty()) {
+            throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
+                    String.join("；", violations));
         }
         try {
             limitService.update(scope, ownerId, overrides);

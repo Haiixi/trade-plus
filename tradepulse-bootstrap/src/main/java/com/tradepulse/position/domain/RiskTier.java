@@ -35,4 +35,49 @@ public enum RiskTier {
     public BigDecimal maxExposureMultiple() {
         return maxExposureMultiple;
     }
+
+    /** 按严重程度取更严者（LOW < MEDIUM < HIGH）；任一为 null 时返回另一个。 */
+    public static RiskTier stricter(RiskTier a, RiskTier b) {
+        if (a == null) {
+            return b;
+        }
+        if (b == null) {
+            return a;
+        }
+        return a.ordinal() <= b.ordinal() ? a : b;
+    }
+
+    /** a 是否比 b 更宽（更宽 = 允许更大的风险）。 */
+    public static boolean widerThan(RiskTier a, RiskTier b) {
+        return a.ordinal() > b.ordinal();
+    }
+
+    /**
+     * 生效等级：计算等级先与账户分仓上限取严，再与请求等级取严（设计 §6，用户只能选更严）。
+     *
+     * <p>请求等级必须已通过 {@link #parseRequested} 校验（不得宽于计算等级）。
+     */
+    public static RiskTier effective(RiskTier computedTier, RiskTier accountCap, RiskTier requested) {
+        return stricter(stricter(computedTier, accountCap), requested);
+    }
+
+    /**
+     * 解析请求里的等级：允许省略（返回 null，由计算等级与账户上限决定）；
+     * 给了就必须不比计算等级更宽，否则抛 {@link IllegalArgumentException}（服务层转 400）。
+     */
+    public static RiskTier parseRequested(String raw, RiskTier computedTier) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        RiskTier requested;
+        try {
+            requested = valueOf(raw.trim().toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("riskLevel 取值非法：" + raw);
+        }
+        if (widerThan(requested, computedTier)) {
+            throw new IllegalArgumentException("riskLevel 不得宽于系统计算的等级 " + computedTier.name());
+        }
+        return requested;
+    }
 }

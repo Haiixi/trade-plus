@@ -37,6 +37,19 @@ public class RiskLimitService {
         return result;
     }
 
+    /**
+     * 覆盖项的上级基准（校验「覆盖只能更严」用）：USER 覆盖以系统默认为上级；
+     * ACCOUNT 覆盖以「系统默认 ← 用户覆盖」合并后的结果为上级。
+     */
+    @Transactional(readOnly = true)
+    public RiskLimits parentOf(String scope, Long userId) {
+        RiskLimits base = RiskLimits.defaults();
+        if (SCOPE_ACCOUNT.equals(scope)) {
+            base = base.merge(load(SCOPE_USER, userId));
+        }
+        return base;
+    }
+
     @Transactional
     public RiskLimits update(String scope, Long ownerId, Map<String, TieredLimit> overrides) {
         if (overrides == null || overrides.isEmpty()) {

@@ -31,6 +31,32 @@ class RiskLevelEvaluatorTest {
     }
 
     @Test
+    void postTradeTierCountsExistingNotional() {
+        // 档位上限：风险 2/3/5%，占用 u_tier 25/50/100%，敞口 0.5/1.0/2.0x
+        // 已用 6,000 + 本单 4,000，权益 10,000 → 成交后敞口 1.0x、占用 (6,000/2+4,000/2)=50% → MEDIUM
+        assertThat(RiskLevelEvaluator.evaluatePostTrade(
+                null, d("6000"), d("4000"), d("10000"), 2, 2)).isEqualTo(RiskTier.MEDIUM);
+        // 本单杠杆降到 1x：占用 (3,000 + 4,000)/10,000×100 = 70% 超中档 50% → HIGH
+        assertThat(RiskLevelEvaluator.evaluatePostTrade(
+                null, d("6000"), d("4000"), d("10000"), 2, 1)).isEqualTo(RiskTier.HIGH);
+        // 已用 4,000 + 本单 4,000 → 成交后敞口 0.8x 超低档 0.5x，占用 40% 在中档内 → MEDIUM
+        assertThat(RiskLevelEvaluator.evaluatePostTrade(
+                null, d("4000"), d("4000"), d("10000"), 2, 2)).isEqualTo(RiskTier.MEDIUM);
+        // 空仓 + 小单：敞口 0.15x、占用 (1,000/2 + 500/10)/10,000×100 = 5.5% → LOW
+        assertThat(RiskLevelEvaluator.evaluatePostTrade(
+                null, d("1000"), d("500"), d("10000"), 2, 10)).isEqualTo(RiskTier.LOW);
+        // 无既有持仓、风险 2.5% 超低档单笔上限 2% → MEDIUM（敞口仅 0.05x 不构成约束）
+        assertThat(RiskLevelEvaluator.evaluatePostTrade(
+                d("2.5"), BigDecimal.ZERO, d("500"), d("10000"), 2, 2)).isEqualTo(RiskTier.MEDIUM);
+    }
+
+    @Test
+    void postTradeTierFallsBackToHighOnBadEquity() {
+        assertThat(RiskLevelEvaluator.evaluatePostTrade(
+                null, BigDecimal.ZERO, d("100"), BigDecimal.ZERO, 2, 2)).isEqualTo(RiskTier.HIGH);
+    }
+
+    @Test
     void mergeOverridesOnlyGivenKeys() {
         RiskLimits defaults = RiskLimits.defaults();
         RiskLimits overrides = new RiskLimits(Map.of(

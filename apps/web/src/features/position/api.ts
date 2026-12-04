@@ -68,6 +68,7 @@ export type PrecheckBody = {
   entry: string;
   stop?: string;
   leverage?: number;
+  period?: string;
 };
 
 export async function precheck(body: PrecheckBody): Promise<PrecheckResult> {

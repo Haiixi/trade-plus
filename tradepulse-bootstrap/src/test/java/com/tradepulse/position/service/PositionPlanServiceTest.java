@@ -1,0 +1,226 @@
+package com.tradepulse.position.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import com.tradepulse.auth.domain.UserRole;
+import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.repo.AccountRepository;
+import com.tradepulse.paper.repo.PositionRepository;
+import com.tradepulse.paper.service.PaperService;
+import com.tradepulse.position.domain.ExecutionMode;
+import com.tradepulse.position.domain.PositionPlan;
+import com.tradepulse.position.domain.RiskState;
+import com.tradepulse.position.dto.request.PrecheckRequest;
+import com.tradepulse.position.dto.response.PrecheckResponse;
+import com.tradepulse.position.repo.PositionPlanRepository;
+import com.tradepulse.position.repo.PositionTagRepository;
+import com.tradepulse.web.ApiException;
+import com.tradepulse.web.ErrorCode;
+
+import tools.jackson.databind.json.JsonMapper;
+
+/** 计划生命周期风控：verdict 拦截、令牌参数绑定、熔断复核（设计 §6 / API §1）。 */
+class PositionPlanServiceTest {
+
+    private static final String INPUT_JSON = "{\"instrumentId\":\"ETH-USDT\",\"equity\":\"10000\","
+            + "\"leverage\":2,\"side\":\"LONG\",\"stopMode\":\"ZONE\",\"entry\":\"100\",\"stop\":\"90\","
+            + "\"target\":null,\"period\":\"INTRADAY\",\"riskLevel\":null}";
+    private static final String COMPUTED_JSON = "{\"riskBudget\":\"100\",\"riskPct\":\"1.00\","
+            + "\"stopDistance\":\"10.00000000\",\"stopPct\":\"10.00\",\"qty\":\"2.00000000\","
+            + "\"notional\":\"200.00\",\"margin\":\"100.00\",\"marginUsagePct\":\"1.00\","
+            + "\"exposureMultiple\":\"0.0200\",\"rr\":null,\"converged\":false}";
+
+    private static final long USER_ID = 1L;
+    private static final long ACCOUNT_ID = 2L;
+
+    private final PositionPlanRepository planRepository = mock(PositionPlanRepository.class);
+    private final AccountRepository accountRepository = mock(AccountRepository.class);
+    private final PositionRepository positionRepository = mock(PositionRepository.class);
+    private final PositionTagRepository positionTagRepository = mock(PositionTagRepository.class);
+    private final PaperService paperService = mock(PaperService.class);
+    private final ExecutionModeService executionModeService = mock(ExecutionModeService.class);
+    private final RiskPrecheckService riskPrecheckService = mock(RiskPrecheckService.class);
+    private final RiskStateService riskStateService = mock(RiskStateService.class);
+
+    private final OrderTokenStore tokenStore = new OrderTokenStore();
+    private final PositionPlanService service = new PositionPlanService(
+            planRepository,
+            accountRepository,
+            positionRepository,
+            positionTagRepository,
+            tokenStore,
+            paperService,
+            JsonMapper.builder().build(),
+            executionModeService,
+            riskPrecheckService,
+            riskStateService);
+
+    private static AuthUserPrincipal principal() {
+        return new AuthUserPrincipal(UUID.randomUUID(), USER_ID, UserRole.USER, 0);
+    }
+
+    private static PositionPlan plan(String verdictJson) {
+        return PositionPlan.draft(
+                USER_ID, ACCOUNT_ID, "ETH-USDT", "ZONE", INPUT_JSON, COMPUTED_JSON, verdictJson);
+    }
+
+    private static String verdict(boolean allowed) {
+        return "{\"allowed\":" + allowed + ",\"checks\":[],\"suggestions\":[]}";
+    }
+
+    /** 与计划 JSON 参数一致的令牌。 */
+    private String matchingToken() {
+        return tokenStore.issue(
+                USER_ID, ACCOUNT_ID, "ETH-USDT", "LONG",
+                new BigDecimal("2.00000000"), new BigDecimal("100"));
+    }
+
+    private void stubPlan(PositionPlan plan) {
+        when(planRepository.findByPublicIdAndUserId(plan.getPublicId(), USER_ID))
+                .thenReturn(java.util.Optional.of(plan));
+    }
+
+    @Test
+    void approveRejectsBlockedVerdict() {
+        PositionPlan plan = plan(verdict(false));
+        stubPlan(plan);
+
+        assertThatThrownBy(() -> service.approve(USER_ID, plan.getPublicId().toString()))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(ErrorCode.CONFLICT);
+                    assertThat(ex.getMessage()).contains("计划存在拦截项，不能审批");
+                });
+    }
+
+    @Test
+    void executeRejectsTokenParamMismatch() {
+        PositionPlan plan = plan(verdict(true));
+        plan.moveTo(PositionPlan.Status.APPROVED);
+        stubPlan(plan);
+        // 用极小数量通过的预检令牌：数量与计划不一致必须拒绝
+        String token = tokenStore.issue(
+                USER_ID, ACCOUNT_ID, "ETH-USDT", "LONG",
+                new BigDecimal("0.0001"), new BigDecimal("100"));
+
+        assertThatThrownBy(() -> service.execute(principal(), plan.getPublicId().toString(), token))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(ErrorCode.ORDER_TOKEN_INVALID);
+                    assertThat(ex.getMessage()).contains("令牌与计划订单参数不匹配");
+                });
+    }
+
+    @Test
+    void executeRejectsWhenKilled() {
+        PositionPlan plan = plan(verdict(true));
+        plan.moveTo(PositionPlan.Status.APPROVED);
+        stubPlan(plan);
+        RiskState killed = RiskState.initial(ACCOUNT_ID);
+        killed.setKillTriggeredAt(Instant.now());
+        killed.setKillReason("手动熔断");
+        when(riskStateService.stateOf(ACCOUNT_ID)).thenReturn(killed);
+
+        assertThatThrownBy(
+                () -> service.execute(principal(), plan.getPublicId().toString(), matchingToken()))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(ErrorCode.RISK_LIMIT_BREACH);
+                    assertThat(ex.getHttpStatus()).isEqualTo(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY);
+                    assertThat(ex.getMessage()).contains("熔断");
+                });
+    }
+
+    @Test
+    void executeRejectsBlockedVerdict() {
+        PositionPlan plan = plan(verdict(false));
+        plan.moveTo(PositionPlan.Status.APPROVED);
+        stubPlan(plan);
+        when(riskStateService.stateOf(ACCOUNT_ID)).thenReturn(RiskState.initial(ACCOUNT_ID));
+
+        assertThatThrownBy(
+                () -> service.execute(principal(), plan.getPublicId().toString(), matchingToken()))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(ErrorCode.RISK_LIMIT_BREACH);
+                    assertThat(ex.getMessage()).contains("计划存在拦截项，不能执行");
+                });
+    }
+
+    @Test
+    void executeAcceptsMatchingTokenNumbersWithDifferentScale() {
+        PositionPlan plan = plan(verdict(true));
+        plan.moveTo(PositionPlan.Status.APPROVED);
+        stubPlan(plan);
+        when(riskStateService.stateOf(ACCOUNT_ID)).thenReturn(RiskState.initial(ACCOUNT_ID));
+        AuthUserPrincipal principal = principal();
+        // 令牌里数量写 2（无小数位）、入场价 100.00，计划里是 2.00000000 / 100：按数值比较视为一致
+        String token = tokenStore.issue(
+                USER_ID, ACCOUNT_ID, "ETH-USDT", "LONG",
+                new BigDecimal("2"), new BigDecimal("100.00"));
+        Account account = mock(Account.class);
+        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
+        when(account.getPublicId()).thenReturn(UUID.randomUUID());
+        // 下单处抛 IllegalStateException 标记「复核全部通过」边界；若被风控拒绝会是 ApiException
+        when(paperService.createOrder(eq(principal), any(com.tradepulse.paper.dto.request.CreateOrderRequest.class)))
+                .thenThrow(new IllegalStateException("reached-order"));
+
+        assertThatThrownBy(() -> service.execute(principal, plan.getPublicId().toString(), token))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("reached-order");
+    }
+
+    @Test
+    void autoExecuteRejectsBlockedVerdict() {
+        PositionPlan plan = plan(verdict(false));
+        stubPlan(plan);
+
+        assertThatThrownBy(() -> service.autoExecute(principal(), plan.getPublicId().toString()))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(ErrorCode.RISK_LIMIT_BREACH);
+                    assertThat(ex.getMessage()).contains("计划存在拦截项，不能执行");
+                });
+    }
+
+    @Test
+    void autoExecutePrecheckUsesPlanPeriodAndNoRiskLevel() {
+        PositionPlan plan = plan(verdict(true));
+        stubPlan(plan);
+        ExecutionMode auto = ExecutionMode.of(ACCOUNT_ID, null, "ETH-USDT");
+        auto.setMode("AUTO");
+        when(executionModeService.resolve(ACCOUNT_ID, null, "ETH-USDT")).thenReturn(auto);
+        Account account = mock(Account.class);
+        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
+        when(account.getId()).thenReturn(ACCOUNT_ID);
+        when(account.getPublicId()).thenReturn(UUID.randomUUID());
+        when(riskPrecheckService.precheck(eq(USER_ID), any(PrecheckRequest.class)))
+                .thenReturn(new PrecheckResponse(
+                        false, null, "MEDIUM", "10000", "200", "100", "1", "0.02", null,
+                        List.of(), List.of()));
+
+        assertThatThrownBy(() -> service.autoExecute(principal(), plan.getPublicId().toString()))
+                .isInstanceOf(ApiException.class);
+
+        ArgumentCaptor<PrecheckRequest> captor = ArgumentCaptor.forClass(PrecheckRequest.class);
+        verify(riskPrecheckService).precheck(eq(USER_ID), captor.capture());
+        PrecheckRequest sent = captor.getValue();
+        assertThat(sent.period()).isEqualTo("INTRADAY");
+        assertThat(sent.riskLevel()).isNull();
+        assertThat(sent.side()).isEqualTo("LONG");
+        assertThat(sent.qty()).isEqualTo("2.00000000");
+        assertThat(sent.entry()).isEqualTo("100");
+        assertThat(sent.leverage()).isEqualTo(2);
+    }
+}
