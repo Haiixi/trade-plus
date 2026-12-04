@@ -132,6 +132,8 @@
 
 **外部前置**：深币是否支持 `reduceOnly`/`closePosition`；触发价用标记价还是最新价；是否有测试网；最小下单量与步长；随单 TP/SL 失败语义。
 
+2026-12-04 更正：官方「下单」页（未实测）显示没有随单 TP/SL 参数——9.2 改按「开仓 → 独立接口设置持仓止盈止损 → 失败裸仓兜底」；`reduceOnly` 仅适用于买卖模式（账户模式待确认）；无 `closePosition` 参数；触发价类型三种（最新/指数/标记）；测试网是否存在未知；`clOrdId` 限 1–20 位字母数字（`plan-<publicId>` 41 位需另建映射）。见需求 §4.12.3.1 与设计 §9。
+
 ## 10. 验证命令
 
 ```bash
@@ -145,7 +147,7 @@ cd runtime/python && python -m pytest -q tests
 cd apps/web && npx tsc -b && npm run lint
 
 # 端到端（PAPER）
-node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
+# 脚本未提供：apps/web/tests/browser/position-risk.e2e.mjs 不存在（2026-12-04 核实）
 ```
 
 ## 11. 完成条件
@@ -167,6 +169,9 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 | 区域自动落库依赖图表分支 | M5 延后 | M1 先手工/Agent |
 | 权益基准未定 | 额度阶梯无法等比缩放 | 以配置项 `account.equityBase` 参数化，评审时确认取值 |
 | 代币化股票时段/流动性数据 | 闸门无法量化 | 无数据按最严（拒绝开仓） |
+| PAPER 引擎为现货口径 | 买入须全额现金、卖出须有持仓（不能做空）、手续费为 0；市价单按订单自带价格成交（计划执行传计划入场价），不取行情；限价单按最新 K 线收盘价触发并成交 | 带杠杆仓位表现、做空策略、滑点与手续费影响在 PAPER 上均无法验证；§6.2 阶梯准入（PAPER 满 30 笔）对做空策略无说服力（2026-12-04 补） |
+| 深币下单接口与原假设不符 | 官方文档（2026-12-04 抓取，未实测）未提供随开仓单附加止盈止损的参数，TP/SL 走独立接口；`reduceOnly` 仅适用于买卖模式（账户模式待确认）；触发价类型有最新/指数/标记三种；`clOrdId` 限 1–20 位字母数字（当前 `plan-<publicId>` 41 位不可直接用）；OCO 侧栏无对应接口 | M6 改按「开仓 → 立即设置持仓止盈止损 → 失败裸仓兜底」设计；详见需求 §4.12.3.1（2026-12-04 补） |
+| 维持保证金率固定 0.5% | `SizingInput.DEFAULT_MAINTENANCE_MARGIN_RATE` 无分档配置，止损幅度上限按此推得：L=2 → 29.7%、L=5 → 11.7%、L=10 → 5.7% | 待按交易所分档表核实后参数化（2026-12-04 补） |
 
 ## 13. 验收记录
 
@@ -260,6 +265,8 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 
 **已知缺口**：PAPER 市价单当前停在 NEW（未自动成交），因此 `position_tags` 未写入；待 M4 接成交回调或轮询补标签。
 
+2026-12-04 更正：上述「停在 NEW」不是撮合逻辑的固有限制——PAPER 撮合由独立的 execution-engine 进程异步认领（`runtime/python/tradepulse_runtime/execution_engine`），进程在跑即会成交；当时的冒烟环境多半没有启动该进程（推断）。属误诊，待重验：启动 worker 后重跑。
+
 **未完成**：前端仓位计算器表单（`apps/web/src/features/position`）。
 
 ### M1 收尾 · 前端（2026-11-29，提交见下）
@@ -288,26 +295,31 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 
 **单测**：`PyramidAndGateTest` 9 项（加仓 5 + 闸门 4）+ 既有 32 项 = **41/41 通过**。
 
-## 14. 交付总结（本目标完成）
+## 14. 交付总结（2026-12-04 评审重新评定）
 
-| 里程碑 | 状态 | 证据 |
-| --- | --- | --- |
-| M1 仓位计算器（后端 + 前端） | ✅ 7/7 | 计算/保存/审批/执行接口 + `/position` 页面；单测 9 项、冒烟 5+5 例 |
-| M1.5 分仓与最大安全仓位 | ✅ 6/6 | 容量、三层额度、锁仓、加仓、账本；单测 6+6 项、冒烟 5+2 例 |
-| M2 风控等级与限额 | ✅ 7/7 | 限额矩阵、预检令牌、熔断、闸门、快照；单测 4+3 项、冒烟 7+6 例 |
-| M3 提醒 MVP | ✅ 6/6 | 站内信、飞书 webhook、去重聚合、限流重试、熔断联动；单测 4 项、冒烟 7 例 |
+「依据」列说明每个状态对应各自里程碑退出条件（§1/§2/§3/§5/§6/§7）有没有证据。
 
-**数据库迁移**：V30（`position_plans`/`position_allocations`/`position_tags`）、V31（`risk_limits`/`risk_limit_items`/`risk_states`/`risk_snapshots`）、V32（`alert_channels`/`alert_rules`/`alert_events`/`alert_cursors`）、V33（`position_plans.order_public_id`）、V34（`instrument_gates`）。
+| 里程碑 | 状态 | 依据 | 说明与证据 |
+| --- | --- | --- | --- |
+| M1 仓位计算器（后端 + 前端） | 完成 | 退出条件三项中有两项有证据（`LIQ_BUFFER` 冒烟拦截、`mvn-test`/`tsc -b` 绿）；「8 组用例手算一致」**无证据**——手算对照表未随代码入库 | 计算/保存/审批/执行接口 + `/position` 页面；单测 9 项、冒烟 5+5 例。附注：MIN_QTY/MIN_NOTIONAL/CONCENTRATION/CORRELATION 四项校验依赖前端未传的可选入参，实际页面流程不生效 |
+| M1.5 分仓与最大安全仓位 | 部分完成 | 退出条件「到顶后新信号只入库不执行」有单测证据（`POSITION_CAP_REACHED`/`ABSOLUTE_CAP_EXCEEDED`）；「账本能回答底仓赚多少、卫星亏多少」**无证据**——账本只冒烟了空仓（rows=0），且同一标的上两层合并为一个持仓、无法区分 | 容量、三层额度、锁仓、加仓、账本。分层额度自本轮起才在预检里生效（`POSITION_CAP` 按 period 归层） |
+| M2 风控等级与限额 | 部分完成 | 退出条件「超限订单被拒且给出可执行建议」在预检成立（限额矩阵 8 行中 5 行有执行点：单笔风险、单笔名义、单日笔数、本轮补单标的敞口与总敞口；日亏损/最大回撤/连亏未执行）；「熔断后只能减仓」在计划执行与直接下单链路成立，信号链路熔断/冷静期不生成订单；「PAPER 与 LIVE 走同一预检」只在计划执行链路成立，直接下单与信号链路不经过预检 | 限额矩阵、预检令牌、熔断、时段闸门、快照。冷静期无自动触发途径；闸门只做了 UTC 时段窗口（V34 的流动性三列无代码读取） |
+| M2.5 额度阶梯 | 未做 | 无任何任务与证据 | — |
+| M3 提醒 MVP | 代码完成，未按退出条件验收 | 退出条件「飞书群 5 分钟内收到三类消息」**未验证**——真实飞书只验证了假 webhook 的失败路径；「限流下不丢消息」未压测；实现是 30 秒数据库轮询，达不到需求 §3.5 的 P95 ≤ 5 秒；重试 3 次（退避 1s/3s），未达需求的 5 次 | 站内信、飞书 webhook、去重聚合、限流重试、熔断联动；单测 4 项、冒烟 7 例 |
+| M3.5 图表快照 | 代码完成 | 渲染有单测与接口证据（PNG 200）；「告警卡片带图」未验证——真实飞书应用发图未测，只走了假凭据的错误/降级路径 | 服务端渲染 + 上传链路代码；接口实测 HTTP 200 image/png |
+| M4 执行模式与自动执行 | 部分完成 | 验收项「降级事件可查」**无证据**——熔断自动降 `MANUAL`、连续 3 次被拒降级未实现；「日报」未实现；「端到端脚本跑通开仓→越级→熔断→平仓」**无证据**——脚本不存在（§10 已标注） | `execution_modes` + 审计 + auto-execute + 标签对账器；单测 5 项、冒烟 7 例。`AUTO` 非信号驱动，只是页面自动执行按钮 |
+| M5 区域自动落库与权限闸门 | 未开始 | 无任务与证据 | 依赖 SMC 分支 |
+| M6 深币实盘与保护止损 | 未开始 | 无任务与证据 | 外部前置结论已更新，见 §12 |
+
+**数据库迁移**：V30（`position_plans`/`position_allocations`/`position_tags`）、V31（`risk_limits`/`risk_limit_items`/`risk_states`/`risk_snapshots`）、V32（`alert_channels`/`alert_rules`/`alert_events`/`alert_cursors`）、V33（`position_plans.order_public_id`）、V34（`instrument_gates`）、V35（`execution_modes`/`execution_audits`）、V36（飞书自建应用列）。
 
 **后端包**：`com.tradepulse.position`（domain/api/service/dto/repo）、`com.tradepulse.alert`（domain/api/service/dto/repo）。
 
 **前端**：`apps/web/src/features/position`（types/api/PositionPage），路由 `/position`，侧边栏「仓位风控」。
 
-**回归**：Java 全量 `test-compile` 通过；position/alert 单测 **41/41**；前端 `tsc -b`、`eslint` 通过，既有测试 **31 项（30 pass / 1 skip）**；`vite build` 受环境 esbuild 临时文件锁影响（既有问题）。
+**回归**（2026-11-29 记录）：Java 全量 `test-compile` 通过；position/alert 单测 **41/41**（后增至 46/46、54/54）；前端 `tsc -b`、`eslint` 通过，既有测试 **31 项（30 pass / 1 skip）**；`vite build` 受环境 esbuild 临时文件锁影响（既有问题）。
 
-**超出本目标、未做**：M3.5 图表快照与飞书发图（需自建应用审批）；M4 成交回调补 `position_tags` 与 AUTO 模式；M5 区域自动落库与权限闸门（依赖 SMC 分支）；M6 深币实盘。
-
-**运行方式**：后端 `SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/tradepulse` 启动（Flyway 自动到 V34）；前端 `vite dev` 后访问 `/position`。
+**运行方式**：后端 `SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/tradepulse` 启动（Flyway 自动到最新版本）；前端 `vite dev` 后访问 `/position`；PAPER 撮合需另起 execution-engine 进程。
 
 ### M4 执行模式与自动执行（2026-11-29，提交见下）
 
@@ -329,6 +341,8 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 
 **已知限制**：PAPER 市价单仍停在 `NEW`（项目现有撮合逻辑），所以对账器要等真实成交链路才会补标签；`AUTO` 的触发仍是「接口调用时判定」，未做后台信号驱动循环。
 
+2026-12-04 更正：「停在 NEW」归因于「项目现有撮合逻辑」有误。撮合由 execution-engine 进程异步认领，进程运行中即会成交；当时观察到的 NEW 停留是冒烟环境未起该进程所致（推断）。待重验：启动 worker 后重跑。
+
 ### M4 前端：执行模式面板（2026-11-29，提交见下）
 
 `/position` 页面新增「执行模式（账户 × 标的）」面板：模式下拉（MANUAL / AUTO_LIMITED / AUTO）、单笔名义上限、每日自动笔数、风险声明勾选（非 MANUAL 时必勾）；计划列表在 DRAFT 状态下按当前模式显示「自动执行」按钮。
@@ -341,6 +355,8 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 
 **验证**：编译通过，既有 46 项单测无回归。**限制**：PAPER 订单当前不自动成交（停在 `NEW`），所以该轮询器要等真实成交链路才会产生事件。
 
+2026-12-04 更正：「停在 `NEW`」并非撮合逻辑缺陷，execution-engine 进程异步认领撮合、在跑即成交；当时应为冒烟环境未启动该进程（推断）。待重验：启动 worker 后重跑。
+
 ### M3.5 图表快照（服务端渲染，2026-11-29，提交见下）
 
 `ChartSnapshotService`：Java2D 渲染最近 N 根 K 线（默认 120，上限 400）+ 价格轴网格 + **ENTRY / STOP / TARGET 三条虚线** + 标题（标的、周期、收盘价），输出 900×460 PNG；空数据返回 404。绘制输入与实体解耦（`Bar` 记录），便于单测。
@@ -352,3 +368,81 @@ node apps/web/tests/browser/position-risk.e2e.mjs --out <输出目录>
 **验证**：单测 54/54（新增快照 4 项：PNG 魔数、价格映射单调、平盘不除零、空数据拒绝）；接口实测 `HTTP 200 image/png 13,501 bytes`，前 4 字节 `89 50 4E 47`，人工查看图形正确（K 线 + 三条线 + 轴标签）。
 
 **限制**：真正带图投递需要飞书自建应用的 App ID/Secret 与群 `chat_id`；目前用假凭据只验证了错误处理与降级路径。
+
+## 15. 2026-12-04 评审修订
+
+### 15.1 本轮实施内容
+
+**J1 等级口径与预检强化（已实施并验收；`com.tradepulse.position` 包 + `apps/web/src/features/position`）**
+
+1. 风险等级按「本单成交后」的账户状态计算：成交后敞口 =（已用名义 + 本单名义）/ 权益；成交后保证金占用 =（已用名义 / 账户分仓配置杠杆 + 本单保证金）/ 权益；本单风险占比（未提供 `stop` 时视为不构成约束）。账户分仓配置里的 `riskTier` 是上限。请求 `riskLevel` 可省略；给了就必须不比计算等级更宽，否则 400 `VALIDATION_ERROR`。生效等级 = 计算等级、请求等级、账户上限三者取最严，所有限额按生效等级取值。`GET /risk/level` 改为同一口径，响应字段：`riskTier`（生效等级）、`equity`、`marginUsagePct`（口径：已用名义 /（配置杠杆 × 权益）× 100）、`exposureMultiple`、`computedTier`（计算等级）。
+   涉及：`RiskLevelEvaluator`、`RiskTier`、`RiskPrecheckService`、`RiskController`、`RiskViews`。
+2. `PUT /risk/limits`：覆盖只能比上级更严——USER 的上级是系统默认，ACCOUNT 的上级是「系统默认 ← 用户覆盖」合并结果；三档值都不得大于上级同档，`low ≤ medium ≤ high` 且为正数，action 必须与上级相同，未知键拒绝；违反返回 422 `RISK_LIMIT_BREACH` 并写明键、档位、给定值、上级上限。整体替换语义不变。涉及：`RiskLimits`、`RiskLimitService`、`RiskLimitsOverrideTest`。
+3. 预检新增两条阻断检查：`INSTRUMENT_EXPOSURE_LIMIT`、`TOTAL_EXPOSURE_LIMIT`（成交后口径，取生效等级的 `MAX_INSTRUMENT_EXPOSURE`、`MAX_TOTAL_EXPOSURE`）。涉及：`RiskPrecheckService`。
+4. 预检请求新增可选字段 `period`：`POSITION` → 底仓（CORE），其余 → 卫星（SATELLITE），未传按卫星；分层额度不足时 `POSITION_CAP` 不通过，detail 含 `LAYER_CAP_EXCEEDED`。涉及：`PrecheckRequest`。
+5. 预检的 `leverage` 必须是 1–10 的整数，否则 400 `VALIDATION_ERROR`（message「leverage 必须在 1–10 之间」）。
+6. 预检令牌绑定标的、方向、数量、入场价；执行时逐项核对，不一致返回 400 `ORDER_TOKEN_INVALID`；令牌消费为原子操作，一个令牌只能成功消费一次；签发时清理过期令牌。涉及：`OrderTokenStore`。
+7. 执行计划时重新读取风控状态，熔断或冷静期内返回 422 `RISK_LIMIT_BREACH`；计划保存的结论 `allowed` 不为 true 时，审批返回 409 `CONFLICT`，执行与自动执行返回 422 `RISK_LIMIT_BREACH`。涉及：`PositionPlanService`。
+8. 自动执行的内部预检传入计划的 `period`，不传 `riskLevel`。
+9. 前端执行计划时的预检参数改为取计划里保存的入场价、杠杆、周期档和所属账户。涉及：`features/position`。
+
+**P 信号链路风控闸门（已实施；Python）**
+
+两条信号链路（普通信号与 book 信号）在生成订单之前读取 `risk_states`：账户已熔断，或冷静期未结束（与数据库时钟比较），则不生成订单，记一条 info 日志，信号记录本身不变；PAPER 与 LIVE 都适用。表不存在（迁移 V31 尚未执行）时视为未熔断继续原流程，只告警一次；表是否存在的探测（`db.load_risk_block`，用 `to_regclass`）不回滚调用方事务，只缓存「表存在」的结果。实现位置：`db.py` 的 `load_risk_block`、`signal_flow.py` 的 `_risk_block_reason`，在 `handle_signal` 与 `handle_book_signal` 两处生成订单之前调用。新增测试 `runtime/python/tests/test_execution_signal_flow.py` 15 个用例。
+
+**J2 直接下单闸门（已完成并验收）**
+
+新接口 `com.tradepulse.paper.support.OrderOpeningGate`，实现 `com.tradepulse.position.service.KillSwitchOrderOpeningGate`（只依赖 `RiskStateRepository` 与 `PositionRepository`），接入点 `PaperService.createOrder`——覆盖 `POST /api/v1/paper/orders` 及所有经过该方法的路径。行为：账户未熔断且不在冷静期时直接放行（不查持仓）；BUY 视为开仓；SELL 数量不超过持有量视为减仓、否则视为开仓；已熔断时开仓返回 422 `RISK_LIMIT_BREACH`（「账户已熔断：<原因>，只允许减仓」），冷静期内开仓返回 422（「账户处于冷静期至 <时间>，禁止开新仓」）；减仓放行；同一 `clientOrderId` 的幂等重放仍返回已有订单。PAPER 与 LIVE 都适用。测试：`KillSwitchOrderOpeningGateTest` 10 个单测；`PaperApiTest` 新增 2 个集成用例（熔断后 BUY 422 且不产生订单、减仓 SELL 放行、RESET 后恢复；冷静期同理）。
+
+**注意覆盖范围**：J2 与 P 仍然只覆盖熔断与冷静期。限额矩阵、分仓硬顶、时段闸门在直接下单与信号链路上依然不生效，只有计划执行链路有完整预检。
+
+**J3 告警渠道密钥加密（已完成并验收）**
+
+新增 `com.tradepulse.alert.service.AlertChannelCrypto`（存储格式 `enc:v1:<SecretCrypto.seal 结果>`，AES-GCM；不带前缀的存量明文读取时原样返回）与 `com.tradepulse.alert.service.AlertChannelConfigMigrator`（应用启动（`ApplicationReadyEvent`）后一次性加密存量明文行，幂等，日志只记条数与渠道 `publicId`/`kind`，密钥不写日志）。改动：`AlertConfigService` 创建与更新时加密；`AlertDispatcher` 投递前按渠道解密，解密失败按该渠道投递失败处理并继续；`AlertController` 列表脱敏基于解密后的内容，解密失败显示「***（配置无法解密）」。列类型是 TEXT，不需要数据库迁移。V32 建表注释里「上线前需加密」至此落实。测试：`AlertChannelCryptoTest` 8 个单测；`AlertChannelConfigEncryptionApiTest` 3 个集成用例；既有 `RateAndFeishuTest`、`FeishuAppClientTest`、`ChartSnapshotServiceTest` 保持通过。**验证口径注意**：J3 的集成用例是在运行中的 Spring 上下文里直接调用迁移方法验证的，未通过真实启动事件触发——「启动时自动迁移」只验证了方法逻辑，未端到端验证启动钩子。
+
+**测试数量（主会话独立复跑）**
+
+- Maven：position 包单测 **75 个全部通过**。其中新增 `RiskPrecheckServiceTest` 7、`PositionPlanServiceTest` 7、`RiskTierTest` 7、`RiskLimitsOverrideTest` 6；`OrderTokenStoreTest` 增加 4 个（共 7）；`RiskLevelEvaluatorTest` 增加 2 个（共 6）。
+- 前端：`npx tsc -b` 与 `npx eslint src/features/position` 通过。
+- Python：`cd runtime/python && .venv/bin/python -m pytest -q tests`——**543 通过、5 跳过、0 失败**（跳过的是需要 PG_DSN 的集成用例）；本轮新增 15 个用例。
+- 汇总验证命令（本轮选定范围 132 个测试全部通过，含 Testcontainers 集成用例）：
+  `mvn -pl tradepulse-bootstrap "-Dtest=Position*Test,Risk*Test,Zone*Test,Allocation*Test,Pyramid*Test,OrderToken*Test,ExecutionMode*Test,Alert*Test,Rate*Test,Feishu*Test,ChartSnapshot*Test,KillSwitch*Test,Paper*Test" test`
+- 全量回归（主会话复跑，单 JVM）：`mvn -pl tradepulse-bootstrap -DargLine="-Dspring.test.context.cache.maxSize=8" test`——**433 个测试全部通过**（96 个测试类，0 失败、0 报错、0 跳过）。
+- 全量回归的前提：本机的测试库是 Testcontainers 临时容器，`max_connections` 为默认 100；52 个 `@SpringBootTest` 类对应多个不同的 Spring 上下文（24 个带类级 `properties`），每个上下文一个默认 10 连接的连接池，直接跑全量会在中途报 `FATAL: sorry, too many clients already`（仓库既有记录：`pir/2026-11-27-001-indicator-strategy-chart/evidence/environment.md` 第 44 行，开发者本机把上限调到 300）。`cache.maxSize=8` 让旧上下文及时关闭释放连接（实测连接数 86），不改任何仓库文件。本轮没有新增独立的 Spring 上下文。
+
+### 15.2 与设计不符、本轮未修
+
+以下事实以代码为准（2026-12-04 评审核实），本轮未改，逐条列出：
+
+| # | 差距 | 说明 |
+| --- | --- | --- |
+| 1 | PAPER 引擎现货口径 | 买入要全额现金、卖出必须有持仓（不能做空）、手续费 0（`runtime/python/.../execution_engine/matching.py`）；市价单按订单自带价格成交、不取行情（`engine.py`，计划执行传计划入场价）；限价单按最新 K 线收盘价触发并按收盘价成交 |
+| 2 | 计划状态不过期、不回退 | 订单刚创建（NEW）计划即置 EXECUTED，之后被撮合拒绝不回退；`EXPIRED` 状态与 `expires_at` 列存在但无代码使用 |
+| 3 | 无审批人字段 | `approve` 不记录审批人 |
+| 4 | 无降级、无日报 | 「熔断自动降级 MANUAL」「连续被拒自动降级」「日报」均未实现 |
+| 5 | AUTO 非信号驱动 | 只是页面上的自动执行按钮，计划不关联策略或信号；`execution_modes` 的「策略」维度未被使用 |
+| 6 | execution_mode 同名异义 | 策略/订阅的 `execution_json.mode`（OFF/PAPER/LIVE，驱动信号自动下单）与 book 的 `execution_mode`（PAPER/LIVE）——两者与 `execution_modes` 表（MANUAL/AUTO/AUTO_LIMITED）同名异义，文档此前未提及前者 |
+| 7 | 前端不传的可选校验入参 | MIN_QTY / MIN_NOTIONAL 仅在请求带 `minQty`/`minNotional` 才检查；CONCENTRATION / CORRELATION 仅在请求带 `existingInstrumentNotional`/`correlatedNotional` 才评估；前端页面这些字段都不传，实际页面流程不生效 |
+| 8 | 暴露数据库 Long id | 风控快照响应里的 `id`、账本行里的 `positionId` |
+| 9 | Idempotency-Key 未实现 | 计划执行用 `clientOrderId = plan-<publicId>` 天然幂等；通用写操作幂等头未实现 |
+| 10 | STOP_DISTANCE_DEVIATION 无二次确认 | 只产警告，没有二次确认机制 |
+| 11 | 止损模式与接针 | PRICE、ZONE 已实现（ZONE 必须给 `zoneTop`/`zoneBottom`，不是 `zonePublicId`）；WITH_STOP 被当成普通 PRICE 处理、无接针约束；NO_STOP 直接 400；§4.12 接针整节未实现 |
+| 12 | 维持保证金率固定 | `SizingInput.DEFAULT_MAINTENANCE_MARGIN_RATE = 0.5%`，无分档；止损幅度上限 L=2 → 29.7%、L=5 → 11.7%、L=10 → 5.7% |
+| 13 | 闸门只有时段 | 仅 UTC 时段窗口生效；`instrument_gates` 的 `min_turnover_ratio`/`max_spread_ratio`/`min_depth_multiple` 三列无任何代码读取；无星期或日历字段，表达不了「每周 5 天」 |
+| 14 | 事件类型缺口 | 实际只产生 SIGNAL_CREATED、ORDER_FILLED、ORDER_REJECTED、RISK_LIMIT_BREACH；ORDER_SUBMITTED、SL_TP_TRIGGERED、RISK_LEVEL_CHANGED、POSITION_CAP_REACHED、PERMISSION_CHANGED、DIRECTION_VETOED、REVERSAL_WATCH、DRAWDOWN_ALERT、DAILY_REPORT、LIQUIDITY_GATE_TRIGGERED 无产生点 |
+| 15 | 告警时延与重试 | 事件来源是数据库轮询（30 秒），不是 pg_notify；重试 3 次（1s/3s），达不到需求 5 次；P95 ≤ 5 秒未达 |
+| 16 | 告警渠道类型 | 可配置五类 FEISHU_WEBHOOK / FEISHU_APP / WECOM_GROUP / EMAIL / SMS（`AlertConfigService.normalizeKind`）；EMAIL / SMS 无投递实现（`AlertDispatcher` 只投递前三类） |
+| 17 | zones / permissions 未实现 | `zones`、`permission_states`、`regime_snapshots` 表未建，两组接口不存在；`risk_rules` 未扩展，新旧两套并存 |
+| 18 | 对账器扫描上限 | `PositionTagReconciler` 每轮只扫前 200 条持仓 |
+
+### 15.3 需求章节 → 计划任务追溯（未排期项）
+
+| 需求章节 | 计划任务 | 状态 |
+| --- | --- | --- |
+| §4.12 深结构接针（两种止损模式、48h 有效期、同区域 1 笔、额度预占） | 无 | 未排期：没有挂单生命周期与额度预占的任何任务 |
+| §4.12.5 watchdog（无止损单的平台侧强平兜底） | 无 | 未排期：没有浮亏监控任务 |
+| §4.9.4–4.9.8 失效判定、触发动作、分批止盈、多区域冲突 | 无 | 未排期：区域状态机与 `zones` 表未建，无从谈起 |
+| §4.11.6 反向单额度与卫星连亏暂停 | 无 | 未排期：账本区分不了同一标的两层，反向单与连亏统计无落点 |
+| §5.4 日亏损 / 最大回撤 / 连亏的自动熔断与冷静期 | 无 | 未排期：限额矩阵对应三行无执行点，冷静期无触发途径，kill-switch 只有 TRIGGER/RESET |
+| §5.6 波动率分级（volMultiplier 等） | 无 | 未排期：设计 §5.5 的 `volMultiplier` 在代码里没有对应入参 |
+| §5.7 成交额 / 价差 / 深度 / 3σ 冷却 / 开收盘降敞口 | 无 | 未排期：V34 已建三列流动性阈值但无代码读取，也无星期/日历字段 |

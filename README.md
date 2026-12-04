@@ -435,12 +435,12 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [本地 API 冒烟设计](docs/superpowers/specs/2026-08-15-ops-smoke-api-design.md)（已确认）
 - [指标输出契约扩展与多周期取数设计](docs/superpowers/specs/2026-11-22-indicator-output-contract-mtf-design.md)（草案 / Pine 路线决策）
 - [指标与信号策略上图设计](docs/superpowers/specs/2026-11-27-indicator-strategy-chart-design.md)（定稿）
-- [策略提醒与仓位风控设计](docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md)（草案）
+- [策略提醒与仓位风控设计](docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md)（2026-12-04 评审修订）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
 
 - [P0 API](docs/superpowers/api/2026-08-01-p0-engineering-skeleton-api.md)
-- [策略提醒与仓位风控 API](docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md)（草案）
+- [策略提醒与仓位风控 API](docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md)（2026-12-04 评审修订）
 - [Auth API](docs/superpowers/api/2026-08-01-user-auth-api.md)
 - [Web Shell API](docs/superpowers/api/2026-08-01-web-shell-api.md)
 - [Web 手机壳层适配 API](docs/superpowers/api/2026-08-15-web-mobile-shell-api.md)

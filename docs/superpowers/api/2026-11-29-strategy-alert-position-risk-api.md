@@ -1,7 +1,7 @@
-# 策略提醒与仓位风控 API 草案
+# 策略提醒与仓位风控 API
 
-**状态**：草案（待评审）
-**日期**：2026-11-29
+**状态**：已实现部分接口，2026-12-04 评审修订（以实现为准；未实现项逐节标注）
+**日期**：2026-12-04（原稿 2026-11-29）
 **相关**：[设计](../specs/2026-11-29-strategy-alert-position-risk-design.md) · [实施计划](../plans/2026-11-29-strategy-alert-position-risk.md) · [P0 全局约定](2026-08-01-p0-engineering-skeleton-api.md)
 
 ---
@@ -12,215 +12,180 @@
 | --- | --- |
 | Base URL | `http://localhost:8080`，前缀 `/api/v1` |
 | 鉴权 | `Authorization: Bearer <jwt>`；用户身份从 token 取，**禁止客户端传 `userId`** |
-| 对外标识 | 一律 `publicId`（UUID 字符串），不暴露数据库 Long id |
+| 对外标识 | 一律 `publicId`（UUID 字符串）。**例外（未修）**：`GET /risk/snapshots` 响应里的 `id`、`GET /positions/ledger` 行里的 `positionId` 当前暴露数据库 Long id |
 | 数值 | **所有价格、数量、金额、比例均序列化为十进制字符串**（如 `"1900.0"`），避免浮点误差 |
-| 错误体 | `{"code":"ZONE_NOT_FOUND","message":"..."}`，HTTP 状态与 `code` 同时表达语义 |
+| 错误体 | `{"code":"VALIDATION_ERROR","message":"..."}`，HTTP 状态与 `code` 同时表达语义 |
 | 分页 | `?page=0&size=50`，响应 `{items:[], page, size, total}`；默认 `size=50`，上限 200 |
-| 幂等 | 写操作支持 `Idempotency-Key` 请求头；执行下单另需 `orderToken`（预检签发，5 分钟有效，一次有效） |
+| 幂等 | **通用 `Idempotency-Key` 请求头未实现**。计划执行天然幂等：`clientOrderId = plan-<publicId>`；预检签发的 `orderToken` 一次有效 |
 | 时间 | 请求/响应统一 ISO-8601 UTC（`2026-11-27T04:00:00Z`） |
 
 ## 1. 仓位计划
 
-### 1.0 止损模式与风险口径
+### 1.0 止损模式与风险口径（实现状态）
 
-| `stopMode` | 止损来源 | 风险计量 | 关键约束 |
-| --- | --- | --- | --- |
-| `PRICE` | 请求显式 `stop` | 止损距离 × 数量 | 常规校验 |
-| `ZONE` | 区域推导（`zone.bottom/top ∓ buffer`） | 止损距离 × 数量 | 入场容差 30% 区域高度 |
-| `WITH_STOP` | 接针单 + 随单止损 | 止损距离 × 数量 ≤ **1%** 权益 | 名义 ≤ 卫星额度 / 2 |
-| `NO_STOP` | 接针单不挂止损 | **保证金** ≤ **2%** 权益 | 杠杆 ≤ 2x、watchdog 80%、`expiresAt=+48h` |
+| `stopMode` | 实现状态 | 行为 |
+| --- | --- | --- |
+| `PRICE` | ✅ 已实现 | 请求显式 `stop`；缺 `stop` 返回 400 `VALIDATION_ERROR` |
+| `ZONE` | ✅ 已实现 | 必须给 `zoneTop` 与 `zoneBottom`（**不是** `zonePublicId`——该字段在请求 DTO 中存在但被忽略）；`stop = 边沿 ∓ max(0.25×ATR, 10%×高度, 2×tick)` |
+| `WITH_STOP` | ⚠️ 被当作普通 `PRICE` 处理 | 接针约束（1% 风险、名义 ≤ 卫星额度/2）未实现 |
+| `NO_STOP` | ❌ 返回 400 | 未实现 |
 
-风险预算 `r` 按周期档取 `SCALP 1.0% / INTRADAY 2.0% / SWING 3.0% / POSITION 4.0%`，再与风险等级上限取更严。
+风险预算 `r` 按周期档取 `SCALP 1.0% / INTRADAY 2.0% / SWING 3.0% / POSITION 4.0%`，再与生效风险等级上限取更严（等级口径见 §5）。
 
 ### 1.1 计算（不落库）
 
 `POST /api/v1/position-plans/calculate`
 
+实际请求字段（2026-12-04 与实现对齐）：`accountPublicId`、`instrumentId`、`equity`、`leverage`、`side`、`stopMode`、`entry`、`stop`、`zoneTop`、`zoneBottom`、`atr`、`tickSize`、`target`、`period`、`riskLevel`、`feeRate`、`minQty`、`qtyStep`、`minNotional`、`existingInstrumentNotional`、`correlatedNotional`。
+
+未实现的原契约字段：`zonePublicId`（DTO 中存在但忽略）、`stopTriggerMode`、`slippageBufferPct`。可选校验入参 `minQty`/`qtyStep`/`minNotional`/`existingInstrumentNotional`/`correlatedNotional` 不传时对应检查（`MIN_QTY`/`MIN_NOTIONAL`/`CONCENTRATION`/`CORRELATION`）跳过——这四项是**本计算接口**（`PositionChecks`）的检查码，预检（§5）没有这些入参、不执行它们。
+
+示例（可跑通的 ZONE 请求，对应冒烟用例）：
+
 ```json
 {
-  "accountPublicId": "acc_...",
-  "instrumentId": "ETH-USDT",
+  "instrumentId": "BINANCE:SPOT:ETHUSDT",
+  "equity": "10000",
   "leverage": 2,
   "side": "LONG",
   "stopMode": "ZONE",
-  "stopTriggerMode": "FULL_CLOSE",
-  "slippageBufferPct": "0.003",
-  "zonePublicId": "8f21c0de-...",
-  "entry": "1895.0",
-  "target": "1960.0",
-  "period": "INTRADAY",
-  "riskLevel": "MEDIUM",
-  "equity": "10000",
-  "feeRate": "0.0005"
+  "zoneTop": "1900",
+  "zoneBottom": "1820",
+  "atr": "30",
+  "tickSize": "0.01",
+  "entry": "1895",
+  "target": "2100",
+  "period": "INTRADAY"
 }
 ```
 
-`stopMode=PRICE` 时用 `stop` 字段；`stopMode=ZONE` 时用 `zonePublicId`（服务端推导止损与 buffer）；接针单用 `stopMode=NO_STOP`（按保证金限额，服务端强制 `leverage ≤ 2`、`watchdog=80%`、`expiresAt=+48h`）。`stopTriggerMode` 取 `FULL_CLOSE|HALF_CLOSE|TRAIL_TO_BREAKEVEN`；`slippageBufferPct` 为限价止损的滑点缓冲（0.002–0.005）。`riskLevel` 可省略，由服务端按 §5 计算后回填。
-
-响应：
+响应（节选）：
 
 ```json
 {
   "input": { "...": "回填后的完整输入" },
   "computed": {
-    "riskBudget": "200", "stopDistance": "23.0", "stopPct": "1.21",
-    "qty": "4.22", "notional": "7996.9", "margin": "3998.45",
-    "marginUsage": "39.98", "exposureMultiple": "0.80",
-    "rr": "2.83", "expectedProfit": "266.3", "expectedLoss": "105.06",
-    "fees": "8.0", "converged": true, "convergeReason": "MARGIN_CAP",
-    "theoreticalQty": "8.7", "actualRiskPct": "0.97"
+    "riskBudget": "200", "stopDistance": "83.0", "stopPct": "4.38",
+    "qty": "2.4096", "notional": "4566.27", "margin": "2283.13",
+    "marginUsagePct": "22.83", "exposureMultiple": "0.46",
+    "rr": "2.47", "expectedProfit": "...", "expectedLoss": "...",
+    "fees": "...", "converged": false, "convergeReason": null
   },
   "verdict": {
     "allowed": true,
     "checks": [
-      {"code": "RISK_TIER_MATCH", "pass": true, "detail": "中风险：敞口 0.80x ≤ 1.0x，风险 0.97% ≤ 3%"},
-      {"code": "MARGIN_CAP",      "pass": true, "detail": "理论 8.70 ETH 需 82.5% 占用，已按 40% 上限收敛到 4.22 ETH"},
-      {"code": "LIQ_BUFFER",      "pass": true, "detail": "止损幅度 1.21% < 强平缓冲 30%"},
-      {"code": "RR_MIN",          "pass": true, "detail": "R:R 2.83 ≥ 2.0"},
-      {"code": "ENTRY_OUTSIDE_ZONE","pass": true,"detail": "入场 1895 在区域 [1880,1900] 内"}
+      {"code": "STOP_DISTANCE_DEVIATION", "pass": false, "blocking": false,
+       "detail": "止损 4.38% 偏离 INTRADAY 基准 1.58–2.37%"}
     ],
-    "suggestions": ["若想用满 2% 风险预算，可降到 1x 杠杆"]
+    "suggestions": ["..."]
   }
 }
 ```
 
-### 1.2 保存 / 查询 / 审批 / 执行
+（数值来自实施计划 §13 的冒烟记录；`expectedProfit`/`expectedLoss`/`fees` 未在该记录中留档，此处不臆写。`STOP_DISTANCE_DEVIATION` 的 detail 按 `PositionChecks` 实际格式与基准（INTRADAY = 1.0–1.5 × ATR / entry，此处 30/1895 → 1.58%–2.37%）计算，4.38% 在基准外故 `pass=false`、`blocking=false`（仅警告）。）
+
+### 1.2 保存 / 查询 / 审批 / 执行 / 自动执行
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | `POST` | `/position-plans` | 保存为 `DRAFT`（请求体同 1.1，另可带 `note`） |
 | `GET` | `/position-plans?status=DRAFT&page=0&size=50` | 列表（倒序） |
 | `GET` | `/position-plans/{publicId}` | 详情（含计算快照与 checks） |
-| `POST` | `/position-plans/{publicId}/approve` | `DRAFT → APPROVED`，记录审批人与时间 |
+| `POST` | `/position-plans/{publicId}/approve` | `DRAFT → APPROVED`；计划结论 `allowed` 不为 true 时返回 **409 `CONFLICT`**；**无审批人字段**（未实现记录审批人） |
 | `POST` | `/position-plans/{publicId}/execute` | `APPROVED → EXECUTED`；需 `orderToken`；返回 `orderPublicId` |
 | `POST` | `/position-plans/{publicId}/reject` | `DRAFT → REJECTED`，需 `reason` |
 | `DELETE` | `/position-plans/{publicId}` | 仅 `DRAFT/REJECTED/EXPIRED` 可删 |
+| `POST` | `/position-plans/{publicId}/auto-execute` | **已实现，原契约未写**。按当前执行模式自动执行：模式为 `MANUAL` → 422 `AUTO_NOT_ALLOWED`；周期档为 `POSITION` → 422 `AUTO_NOT_ALLOWED_FOR_PERIOD`；额度（`AUTO_LIMITED` 上限）或内部预检不通过 → 422 `RISK_LIMIT_BREACH` |
 
-执行请求：
-
-```json
-{"orderToken": "ot_...", "mode": "MANUAL", "clientRequestId": "req-..."}
-```
-
-执行响应：
+执行请求（实际字段只有 `orderToken`；原契约的 `mode`、`clientRequestId` 未实现）：
 
 ```json
-{"planPublicId": "...", "orderPublicId": "...", "status": "EXECUTED",
- "protectionStatus": "ATTACHED", "warnings": []}
+{"orderToken": "ot_..."}
 ```
 
-`protectionStatus`：`ATTACHED`（止损/止盈已确认）/`PENDING_ATTACH`（成交后补挂中）/`FAILED`（已按兜底处理）。`fallback` 取值 `FULL_CLOSE`（默认，立即市价平仓）/`ALERT_ONLY`（仅 CRITICAL 告警），并附 `fallbackReason`。
+**令牌绑定与执行复核（2026-12-04）**：预检签发的 `orderToken` 绑定标的、方向、数量、入场价；执行时逐项核对，不一致返回 400 `ORDER_TOKEN_INVALID`。令牌 5 分钟有效、原子消费、一次有效。执行时重新读取风控状态：熔断或冷静期内返回 422 `RISK_LIMIT_BREACH`；计划保存的结论 `allowed` 不为 true 时执行/自动执行返回 422 `RISK_LIMIT_BREACH`。
+
+`protectionStatus` / `fallback`（裸仓兜底）**未实现**（M6 范围），执行响应不含这两个字段。另注意：订单创建（状态 NEW）后计划即置 `EXECUTED`，之后被撮合拒绝**不回退**状态。
 
 ## 2. 分仓与最大安全仓位
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | `GET` | `/positions/allocation?accountPublicId=` | 当前各层额度、已用、剩余、是否锁仓 |
-| `PUT` | `/positions/allocation` | 配置比例（`core/satellite/reserve` 之和 = 100，底仓 ≥50、卫星 ≤40） |
-| `GET` | `/positions/ledger?layer=CORE&page=` | 分仓账本（持仓 + 标签 + 盈亏归因） |
+| `PUT` | `/positions/allocation` | 配置比例（`core/satellite/reserve` 之和 = 100，底仓 ≥50、卫星 ≤40）；另接受 `leverage`（1–10，默认 2）与 `riskTier`（`LOW/MEDIUM/HIGH`，默认 `MEDIUM`）——`riskTier` 是**生效等级的账户上限**（见 §5），`leverage` 参与成交后保证金占用的计算 |
+| `GET` | `/positions/ledger?layer=CORE&page=` | 分仓账本（持仓 + 标签 + 盈亏归因）。**已知局限**：持仓按账户 × 标的聚合，同一标的上的底仓与卫星合并为一个持仓、一个标签；行内 `positionId` 暴露 Long id |
 | `GET` | `/positions/capacity?accountPublicId=&leverage=2` | 最大安全仓位核算（`u_cap`、`X_cap`、各层名义上限） |
+| `POST` | `/positions/add-on-check` | **已实现，原契约未写**。加仓规则检查（只校验、不下单）：① 浮盈 ≥ 1R；② 最多加仓 2 次；③ 本次加仓量 ≤ 前次的 1/2；④ 加仓后止损须上移至保本及以上；⑤ 加仓后名义 ≤ 2 × 权益；⑥ 不超过等级敞口上限。不满足返回 `allowed=false` 与逐条 checks |
 
-`GET /positions/allocation` 响应：
+## 3. 区域（Zones）——未实现（M5）
 
-```json
-{
-  "accountPublicId": "...",
-  "equity": "10000",
-  "leverage": 2,
-  "caps": {"uCap": "40.00", "exposureCap": "0.80", "absoluteCap": "2.00"},
-  "layers": {
-    "CORE":      {"pct": "60", "notionalCap": "4800", "usedNotional": "3000", "remaining": "1800"},
-    "SATELLITE": {"pct": "30", "notionalCap": "2400", "usedNotional": "1200", "remaining": "1200"},
-    "RESERVE":   {"pct": "10", "notionalCap": "800",  "usedNotional": "0",    "remaining": "800"}
-  },
-  "locked": false,
-  "lockedReason": null
-}
-```
+`POST/GET/PATCH/DELETE /zones` 与区域状态机**未实现**：`zones` 表未建、控制器不存在。相应错误码 `ZONE_NOT_FOUND` / `ZONE_STATE_INVALID` / `ZONE_NOT_EDITABLE` 已在 `ErrorCode` 中定义但无接口使用。
 
-## 3. 区域（Zones）
+## 4. 入场权限——未实现（M5）
 
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `POST` | `/zones` | 新建（手工框选/Agent）；`status` 初始 `ACTIVE` |
-| `GET` | `/zones?instrumentId=&interval=&status=ACTIVE&page=` | 列表 |
-| `GET` | `/zones/{publicId}` | 详情（含状态迁移时间线） |
-| `PATCH` | `/zones/{publicId}` | 调整上下沿/强度/状态（状态机校验） |
-| `DELETE` | `/zones/{publicId}` | 仅 `source=MANUAL` 可删 |
-
-创建请求：
-
-```json
-{"instrumentId": "ETH-USDT", "interval": "1h", "type": "ORDER_BLOCK", "side": "BULLISH",
- "top": "1900.0", "bottom": "1880.0", "startTime": "2026-11-27T04:00:00Z",
- "endTime": null, "strength": "0.8", "source": "MANUAL"}
-```
-
-状态迁移约束：`ACTIVE → MITIGATED → BROKEN` 单调；`BROKEN` 不可回退（需新建区域）；`INDICATOR` 来源的区域不可手工改状态。
-
-错误：`ZONE_STATE_INVALID`（非法迁移）、`ZONE_NOT_FOUND`、`ZONE_NOT_EDITABLE`（非本人或指标来源）。
-
-## 4. 入场权限
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `GET` | `/permissions/{instrumentId}` | 当前权限状态与依据（趋势/结构输入、命中规则） |
-| `GET` | `/permissions/{instrumentId}/history?from=&to=` | 状态迁移历史 |
-
-响应：
-
-```json
-{
-  "instrumentId": "ETH-USDT",
-  "state": "VETO_LONG",
-  "reason": "HTF 看跌订单块生效（zone 8f21c0de）",
-  "inputs": {"trendRegime": "BULL", "trendStrength": "0.62",
-             "htfStructureBias": "BEARISH", "atStructurePoint": "BEARISH_POINT"},
-  "allowed": {"long": false, "short": true},
-  "since": "2026-11-29T06:12:00Z",
-  "updatedAt": "2026-11-29T06:12:00Z"
-}
-```
+`GET /permissions/{instrumentId}` 与历史接口**未实现**：`permission_states` 表未建。
 
 ## 5. 风控
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `GET` | `/risk/level?accountPublicId=` | 当前风险等级与计算输入 |
-| `GET` | `/risk/limits?accountPublicId=` | 生效限额（账户覆盖 > 用户 > 系统） |
-| `PUT` | `/risk/limits` | 用户级覆盖（只能更严，不能放宽系统上限） |
+| `GET` | `/risk/level?accountPublicId=` | 当前风险等级与计算输入（见下） |
+| `GET` | `/risk/limits?accountPublicId=` | 生效限额（账户覆盖 > 用户 > 系统默认） |
+| `PUT` | `/risk/limits` | 用户级覆盖（**只能更严**，见下） |
 | `POST` | `/risk/precheck` | 预检；通过返回 `orderToken`，失败返回 checks |
-| `GET` | `/risk/snapshots?accountPublicId=&page=` | 历史风控快照 |
-| `POST` | `/risk/kill-switch` | `{"action":"TRIGGER|RESET","reason":"..."}` |
+| `GET` | `/risk/snapshots?accountPublicId=&page=` | 历史风控快照（响应 `id` 为数据库 Long id，未修） |
+| `POST` | `/risk/kill-switch` | `{"action":"TRIGGER\|RESET","reason":"..."}`；**只有这两个 action** |
 | `GET` | `/risk/gates?instrumentId=` | 当前时段/流动性闸门状态 |
+| `PUT` | `/risk/gates/{instrumentId}` | **已实现，原契约未写**。写入标的闸门配置（UTC `HH:mm-HH:mm` 逗号列表等）；仅时段窗口有代码读取 |
 
-预检请求（可复用于任意下单前）：
+**生效等级规则（2026-12-04）**：等级按「本单成交后」的账户状态计算——成交后敞口 =（已用名义 + 本单名义）/ 权益；成交后保证金占用 =（已用名义 / 账户分仓配置杠杆 + 本单保证金）/ 权益；本单风险占比（未提供 `stop` 时视为不构成约束）。生效等级 = 计算等级、请求 `riskLevel`、账户配置 `riskTier` 三者取最严，所有限额按生效等级取值。请求 `riskLevel` 可省略；给了就必须不比计算等级更宽，否则 400 `VALIDATION_ERROR`。
+
+`GET /risk/level` 响应：
+
+```json
+{"riskTier": "LOW", "equity": "10000", "marginUsagePct": "22.83",
+ "exposureMultiple": "0.46", "computedTier": "LOW"}
+```
+
+（`computedTier` 为按成交后口径计算出的等级；`riskTier` 为生效等级 = 计算等级与账户配置 `riskTier` 上限取严（示例账户上限 MEDIUM、计算等级 LOW，生效 LOW）。）
+
+预检请求（实际字段；**无** `zonePublicId`）：
 
 ```json
 {"accountPublicId": "...", "instrumentId": "ETH-USDT", "side": "LONG",
- "qty": "5.0", "entry": "1895.0", "leverage": 2, "zonePublicId": "..."}
+ "qty": "2.4096", "entry": "1895", "stop": "1812",
+ "leverage": 2, "riskLevel": "LOW", "period": "INTRADAY"}
 ```
+
+缺省行为：`riskLevel` 不传时为计算等级与账户上限取严（传了就必须不比计算等级更宽，否则 400——本例计算等级 LOW，传 `MEDIUM` 会被拒）；`period` 不传按卫星层（SATELLITE）；`stop` 不传跳过单笔风险校验；`leverage` 必须是 1–10 的整数，否则 400。预检请求新增可选字段 `period`：`POSITION` → 底仓（CORE），其余 → 卫星，未传按卫星；分层额度不足时 `POSITION_CAP` 不通过（detail 含 `LAYER_CAP_EXCEEDED`）。
+
+预检检查码（实际全集）：`KILL_SWITCH`、`COOLDOWN`、`RISK_LIMIT_BREACH`、`EXPOSURE_LIMIT`、`INSTRUMENT_EXPOSURE_LIMIT`（2026-12-04 新增）、`TOTAL_EXPOSURE_LIMIT`（2026-12-04 新增）、`POSITION_CAP`、`ORDERS_PER_DAY`、`LIQUIDITY_GATE`。全部为阻断；**预检不执行 `MIN_QTY` / `MIN_NOTIONAL` / `CONCENTRATION` / `CORRELATION`**——这四项是计算接口（§1.1）的检查码，依赖其可选入参，预检请求没有这些入参。
 
 预检响应：
 
 ```json
-{"allowed": false, "orderToken": null,
- "checks": [{"code":"ABSOLUTE_CAP_EXCEEDED","pass":false,
-             "detail":"新单名义 9,475 + 已用 12,000 = 21,475 > 20,000"}],
- "suggestions": ["减仓 ETH 至 2 ETH 后重试"]}
+{"allowed": true, "orderToken": "ot_...", "riskTier": "LOW", "equity": "10000",
+ "notional": "4566.27", "margin": "2283.13", "marginUsagePct": "22.83",
+ "exposureMultiple": "0.46", "riskPct": "2.00",
+ "checks": [{"code":"RISK_LIMIT_BREACH","pass":true,"blocking":true,"detail":"..."}],
+ "suggestions": []}
 ```
+
+`PUT /risk/limits`（2026-12-04 收紧）：覆盖只能比上级更严——USER 的上级是系统默认，ACCOUNT 的上级是「系统默认 ← 用户覆盖」合并结果；三档值都不得大于上级同档，`low ≤ medium ≤ high` 且为正数，action 必须与上级相同，未知键拒绝；违反返回 422 `RISK_LIMIT_BREACH`（message 写明键、档位、给定值、上级上限）。整体替换语义不变。
 
 ## 6. 提醒
 
-### 6.1 渠道
+### 6.1 渠道（类型以代码为准）
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `GET` | `/alert-channels` | 列表（配置脱敏，仅返回是否已配置） |
-| `POST` | `/alert-channels` | 新建（`FEISHU_APP`/`FEISHU_WEBHOOK`/`WECOM_GROUP`/`EMAIL`/`SMS`） |
+| `GET` | `/alert-channels` | 列表（配置脱敏） |
+| `POST` | `/alert-channels` | 新建；`kind` 仅支持 `FEISHU_WEBHOOK` / `FEISHU_APP` / `WECOM_GROUP` / `EMAIL` / `SMS`（`AlertConfigService.normalizeKind`；无 `WECHAT_MP` 等）。其中 EMAIL / SMS 无投递实现（`AlertDispatcher` 只投递前三类） |
 | `PATCH` | `/alert-channels/{publicId}` | 修改配置/启停 |
 | `DELETE` | `/alert-channels/{publicId}` | 删除 |
-| `POST` | `/alert-channels/{publicId}/test` | 测试发送（返回 `delivered`/`errorCode`） |
+| `POST` | `/alert-channels/{publicId}/test` | 测试发送 |
+
+**配置加密（2026-12-04 修订，已完成并验收）**：渠道 `config` 入库时用 `SecretCrypto`（AES-GCM）加密，存储格式带 `enc:v1:` 前缀标记（`AlertChannelCrypto`）；只在投递与渠道客户端使用时解密；接口脱敏基于解密后内容（解密失败显示「***（配置无法解密）」）；存量明文行在应用启动后一次性幂等加密（`AlertChannelConfigMigrator`）；密钥不写日志。
 
 创建（飞书自建应用）：
 
@@ -237,29 +202,30 @@
 | `GET` | `/alert-rules` | 当前规则 |
 | `PUT` | `/alert-rules` | 批量替换 |
 
-```json
-{"rules": [
-  {"eventType": "SIGNAL_CREATED",   "level": "INFO",  "channelPublicIds": ["..."], "silenceSeconds": 300, "aggregateSeconds": 600},
-  {"eventType": "RISK_LIMIT_BREACH","level": "CRITICAL","channelPublicIds": ["..."], "silenceSeconds": 0,   "aggregateSeconds": 0}
-]}
-```
-
 ### 6.3 事件（站内信）
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | `GET` | `/alert-events?level=&unread=true&page=` | 列表 |
+| `GET` | `/alert-events/unread-count` | 未读角标 |
 | `POST` | `/alert-events/{publicId}/read` | 标记已读 |
 | `POST` | `/alert-events/read-all` | 全部已读 |
-| `GET` | `/alert-events/{publicId}` | 详情（含送达明细与图表快照 URL） |
+| `GET` | `/alert-events/{publicId}` | 详情 |
 
-事件类型首批：`SIGNAL_CREATED`、`ORDER_SUBMITTED`、`ORDER_FILLED`、`ORDER_REJECTED`、`SL_TP_TRIGGERED`、`RISK_LEVEL_CHANGED`、`RISK_LIMIT_BREACH`、`DRAWDOWN_ALERT`、`POSITION_CAP_REACHED`、`PERMISSION_CHANGED`、`DIRECTION_VETOED`、`REVERSAL_WATCH`、`LIQUIDITY_GATE_TRIGGERED`、`DAILY_REPORT`。
+事件类型（2026-12-04 与产生点对齐）：
+
+| 已实现（有产生点） | 未实现（无产生点） |
+| --- | --- |
+| `SIGNAL_CREATED`、`ORDER_FILLED`、`ORDER_REJECTED`、`RISK_LIMIT_BREACH`（熔断触发时） | `ORDER_SUBMITTED`、`SL_TP_TRIGGERED`、`RISK_LEVEL_CHANGED`、`POSITION_CAP_REACHED`、`PERMISSION_CHANGED`、`DIRECTION_VETOED`、`REVERSAL_WATCH`、`DRAWDOWN_ALERT`、`LIQUIDITY_GATE_TRIGGERED`、`DAILY_REPORT` |
+
+**告警快照图（路径更正）**：实际为 `GET /api/v1/chart-snapshots?instrumentId=&interval=&bars=&entry=&stop=&target=`（服务端渲染，返回 `image/png`）；原契约的 `GET /alert-events/{publicId}/snapshot.png` 不存在。
 
 ## 7. 执行模式
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | `GET` | `/execution-modes?accountPublicId=` | 当前各维度配置 |
+| `GET` | `/execution-modes/list` | **已实现，原契约未写**。账户的模式列表 |
 | `PUT` | `/execution-modes` | 切换（`MANUAL/AUTO/AUTO_LIMITED`） |
 
 ```json
@@ -268,42 +234,37 @@
  "acknowledgedRisk": true}
 ```
 
-约束：切到 `AUTO*` 需 `acknowledgedRisk=true` 且写审计；熔断期间强制 `MANUAL`；长线档（`POSITION`）切 `AUTO` 返回 `AUTO_NOT_ALLOWED_FOR_PERIOD`。
+约束（实现状态）：切到 `AUTO*` 需 `acknowledgedRisk=true` 且写审计；**长线档（`POSITION`）的限制在自动执行时生效**（`POST /position-plans/{publicId}/auto-execute` 返回 422 `AUTO_NOT_ALLOWED_FOR_PERIOD`），切换本身不拒绝。「熔断期间强制 `MANUAL`」与「连续被拒自动降级」**未实现**。`strategyPublicId` 维度未被使用（计划不关联策略或信号）。
 
 ## 8. 事件总线与推送
 
-- 内部通道（`pg_notify`）：`alert_event_created`、`permission_changed`、`risk_limit_breach`。
-- 前端先用轮询（30s）读 `/alert-events?unread=true`；后续可加 `/ws/alerts`（本阶段不实现）。
-- 告警快照图：`GET /alert-events/{publicId}/snapshot.png`（服务端渲染，鉴权后返回 PNG）。
+- 事件来源：**数据库轮询**（`SignalAlertPoller` / `OrderAlertPoller`，默认 30 秒一轮，游标持久化在 `alert_cursors`）。原设计的 `pg_notify` 内部通道**未实现**。
+- 前端轮询（30s）读 `/alert-events?unread=true`；`/ws/alerts` 未实现。
+- 时延说明：30 秒轮询达不到需求 §3.5 的 P95 ≤ 5 秒。
 
-## 9. 错误码
+## 9. 错误码（以 `ErrorCode.java` 为准）
 
-| code | HTTP | 含义 |
+| code | HTTP | 状态 |
 | --- | --- | --- |
-| `ZONE_NOT_FOUND` | 404 | 区域不存在 |
-| `ZONE_STATE_INVALID` | 409 | 区域状态迁移非法 |
-| `ZONE_NOT_EDITABLE` | 403 | 指标来源或非本人区域不可改 |
-| `ENTRY_OUTSIDE_ZONE` | 200（警告） | 入场价偏离区域，`verdict.warnings` 返回 |
-| `STOP_DISTANCE_DEVIATION` | 200（警告） | 止损距离偏离周期档基准，需二次确认 |
-| `CONCENTRATION` | 200（警告） | 单标的/单策略敞口接近上限 |
-| `CORRELATION` | 200（警告） | 与现有持仓相关性过高 |
-| `MARGIN_CAP` | 200（已收敛） | 保证金超 `u_cap`，已收敛并回填 `converged=true` |
-| `CASH_SUFFICIENT` | 422 | 保证金 > 可用余额 |
-| `MIN_NOTIONAL` / `MIN_QTY` | 422 | 低于交易所最小名义/数量 |
-| `LIMIT_LIVE_NOT_ENABLED` | 400 | LIVE 限价单未开放（M6 解除） |
-| `PLAN_NOT_APPROVED` | 409 | 未审批即执行 |
-| `ORDER_TOKEN_INVALID` | 400 | 预检令牌失效/已用/过期 |
-| `RISK_LIMIT_BREACH` | 422 | 预检不通过 |
-| `ABSOLUTE_CAP_EXCEEDED` | 422 | 突破 2 × 权益硬顶 |
-| `POSITION_CAP_REACHED` | 422 | 已达最大安全仓位 |
-| `DIRECTION_VETOED` | 422 | 权限闸门否决该方向 |
-| `LIQUIDITY_GATE_BLOCKED` | 422 | 时段/流动性闸门拒绝开仓 |
-| `AUTO_NOT_ALLOWED_FOR_PERIOD` | 422 | 长线档不允许 AUTO |
-| `PROTECTION_FAILED` | 502 | 止损未挂上且兜底失败（已告警） |
-| `CHANNEL_TEST_FAILED` | 502 | 渠道测试发送失败（附上游错误码） |
+| `VALIDATION_ERROR` | 400 | 使用中（参数校验、`NO_STOP`、`riskLevel` 过宽、`leverage` 非法等） |
+| `ZONE_NOT_FOUND` / `ZONE_STATE_INVALID` / `ZONE_NOT_EDITABLE` | — | **已定义、无接口使用**（zones 未实现） |
+| `ORDER_TOKEN_INVALID` | 400 | 使用中（令牌失效/已用/过期/与计划不匹配/绑定项不一致） |
+| `POSITION_CAP_REACHED` | 422 | 已定义；预检内部检查码 `POSITION_CAP` 阻断时以 `RISK_LIMIT_BREACH` 返回 |
+| `ABSOLUTE_CAP_EXCEEDED` | 422 | 已定义（锁仓单测路径） |
+| `RISK_LIMIT_BREACH` | 422 | 使用中（预检不通过、执行复核、限额覆盖违规） |
+| `DIRECTION_VETOED` | — | **已定义、无接口使用**（权限闸门未实现） |
+| `LIQUIDITY_GATE_BLOCKED` | 422 | 已定义；预检 `LIQUIDITY_GATE` 阻断实际以 `RISK_LIMIT_BREACH` 语义返回 |
+| `AUTO_NOT_ALLOWED` | 422 | 使用中（`MANUAL` 模式下 auto-execute） |
+| `AUTO_NOT_ALLOWED_FOR_PERIOD` | 422 | 使用中（`POSITION` 档 auto-execute） |
+| `PROTECTION_FAILED` | — | **已定义、无接口使用**（裸仓兜底未实现，M6） |
+| `CHANNEL_TEST_FAILED` | 502 | 使用中（渠道测试发送失败） |
+| `CONFLICT` | 409 | 使用中（非审批状态执行、结论不允许时审批） |
+
+注：`ENTRY_OUTSIDE_ZONE`、`STOP_DISTANCE_DEVIATION`、`CONCENTRATION`、`CORRELATION`、`MARGIN_CAP`、`CASH_SUFFICIENT`、`MIN_QTY`、`MIN_NOTIONAL` 是校验**检查码**（出现在 checks 里），不是错误码，不在 `ErrorCode` 枚举中。`LIMIT_LIVE_NOT_ENABLED` 在 Java 侧（`PaperService.createOrder`，LIVE 限价单）使用——以 400 `VALIDATION_ERROR` 的 message 形式返回，不是独立错误码。
 
 ## 10. 兼容与迁移
 
-- 新增接口不改变现有 `/api/v1/signals`、`/orders`、`/paper`、`/risk-rules` 的语义；`risk_rules` 四个字段保留，扩表后作为"子集视图"。
-- 纸面盘（PAPER）与 LIVE 走同一套预检与限额；仅执行通道不同。
-- 图表分支的 `chart-studies` 接口不变；区域自动落库（M5）通过内部端口送入 `zones`，不改既有 API。
+- 新增接口不改变现有 `/api/v1/signals`、`/orders`、`/paper`、`/risk-rules` 的语义；**`risk_rules` 未扩展**——旧四字段限额在 LIVE 提交阶段继续生效，与本轮限额矩阵两套并存。
+- PAPER 与 LIVE **只在计划执行链路**走同一套预检；直接下单与 Python 信号链路仅覆盖熔断与冷静期（2026-12-04）。
+- 图表分支的 `chart-studies` 接口不变；区域自动落库（M5）未实现，`zones` 表未建。
+- 数据库迁移实际为 V30–V36（见设计 §10）。

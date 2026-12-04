@@ -1,7 +1,7 @@
 # 策略提醒与仓位风控设计
 
-**状态**：草案（待评审）
-**日期**：2026-11-29
+**状态**：已实现至 M4（部分），2026-12-04 评审修订
+**日期**：2026-12-04（原稿 2026-11-29）
 **范围**：策略提醒（多渠道告警）、仓位管理（区域止损 + 分仓）、风控管理（等级/限额/熔断）、执行模式（人工/自动）、深币实盘下单与保护止损
 
 **相关文档**：[API 契约](../api/2026-11-29-strategy-alert-position-risk-api.md) · [实施计划](../plans/2026-11-29-strategy-alert-position-risk.md) · [指标与信号策略上图设计](2026-11-27-indicator-strategy-chart-design.md)
@@ -29,7 +29,7 @@
 3. **风控闭环**：风险等级（由状态计算，不由用户自填）→ 限额矩阵 → 下单前预检 → 持仓中监控 → 熔断/冷静期。
 4. **分仓硬顶**：底仓/卫星/储备三层额度，合计名义永不超 `2 × 权益`（2 倍满仓）。
 5. **执行可切换**：`MANUAL` / `AUTO` / `AUTO_LIMITED` 按账户+策略+标的维度切换，带熔断降级与额度阶梯。
-6. **实盘可原子**：深币下单随单带止盈止损；无法确认时走裸仓兜底，绝不裸奔过夜。
+6. **实盘可原子**：深币下单随单带止盈止损；无法确认时走裸仓兜底，绝不裸奔过夜。（2026-12-04 更正：官方下单接口无随单 TP/SL 参数，目标改为「开仓后立即设置持仓止盈止损 + 裸仓兜底」，见 §9。）
 
 ### 2.2 非目标（本期）
 
@@ -55,7 +55,7 @@
 | D11 | 最大安全仓位 | `safety_factor = 0.8`，`D_safe = 50%`，绝对硬顶 `2.0x` |
 | D12 | 接针 | 允许无止损（`NO_STOP`），按保证金计量风险，watchdog 80% 强平 |
 | D13 | 止盈止损类型 | 限价单 + 滑点缓冲 + watchdog 兜底 |
-| D14 | 交易通道 | **深币下实盘**，币安仅行情；深币支持随单 TP/SL 但不支持 OCO |
+| D14 | 交易通道 | **深币下实盘**，币安仅行情；深币支持随单 TP/SL 但不支持 OCO（2026-12-04 更正：官方下单接口无随单 TP/SL 参数，见 §9） |
 | D15 | 锁仓时信号 | 只记录入库、不生成建议单 |
 
 ## 4. 领域模型
@@ -98,7 +98,11 @@
 
 ### 4.5 风险限额 `RiskLimits`
 
-等级（低/中/高）→ 限额矩阵 → 预检结果。限额来源优先级：账户级配置 > 用户级 > 系统默认。等级由状态计算（保证金占用、敞口、单笔风险、止损距离），用户只能选"更严"的等级。
+等级（低/中/高）→ 限额矩阵 → 预检结果。限额来源优先级：账户级配置 > 用户级 > 系统默认。
+
+**实现的等级口径（2026-12-04 修订）**：等级按「本单成交后」的账户状态计算——成交后敞口 =（已用名义 + 本单名义）/ 权益；成交后保证金占用 =（已用名义 / 账户分仓配置杠杆 + 本单保证金）/ 权益；本单风险占比（未提供 `stop` 时视为不构成约束）。生效等级 = 计算等级、请求 `riskLevel`、账户分仓配置 `riskTier`（上限）三者取最严，所有限额按生效等级取值。请求 `riskLevel` 可省略；给了就必须不比计算等级更宽，否则 400。
+
+**覆盖只能更严（2026-12-04 修订）**：`PUT /risk/limits` 的 USER 覆盖以上级为系统默认、ACCOUNT 覆盖以上级为「系统默认 ← 用户覆盖」合并结果；三档值都不得大于上级同档，`low ≤ medium ≤ high` 且为正数，action 必须与上级相同，未知键拒绝；违反返回 422 `RISK_LIMIT_BREACH`。整体替换语义不变。
 
 ### 4.6 告警 `AlertChannel / AlertRule / AlertEvent`
 
@@ -161,7 +165,7 @@ X_abs   = 2.0            # 绝对硬顶：Σ名义 ≤ 2 × 权益
 
 加仓：浮盈 ≥ 1R 且结构再确认，最多 2 次，量递减 1/2，止损整体上移保本。
 
-杠杆对止损幅度的隐含上限：`L=2` 时约 30%、`L=5` 约 10%、`L=10` 约 4.5%（超过即 `LIQ_BUFFER` 硬拦截）。
+杠杆对止损幅度的隐含上限（2026-12-04 更正）：实现里维持保证金率固定取 **0.5%**（`SizingInput.DEFAULT_MAINTENANCE_MARGIN_RATE`，无分档配置，待按交易所分档表核实的假设），`LIQ_BUFFER` 上限 =（1/L − 0.5%）× 0.6，即 `L=2` → **29.7%**、`L=5` → **11.7%**、`L=10` → **5.7%**（超过即硬拦截）。原稿的「约 30% / 10% / 4.5%」后两个不准。
 
 分层纪律：卫星层连续亏损 N 笔暂停 **4 小时**（不影响底仓）；若 **100 笔**后卫星层 EV < 0，直接砍掉卫星层——"以长线为主"要用账本数据验证。
 
@@ -208,26 +212,40 @@ watchdog：浮亏 ≥ 保证金 × 80% → 市价强平
 
 波动率类 `CRYPTO_MAJOR ×1.0 / CRYPTO_ALT ×0.6 / TOKENIZED_EQUITY ×0.7 / CN_STOCK ×1.0`，与周期档取更严。最终风险预算 `r_final = min(r_period, r_tier) × volMultiplier`。
 
+**实现状态（2026-12-04）**：`volMultiplier` 未实现——代码里没有波动率乘数的对应入参，风险预算实际为 `r_final = min(r_period, r_tier)`。R:R 下限按周期档已实现（SCALP 2.5 / INTRADAY 2.0 / SWING 1.5 / POSITION 1.5），上表 `AUTO` 列与实现一致：仅长线档（POSITION）禁止自动执行，**波段档允许**。
+
 ## 6. 风控矩阵与联动
 
-限额矩阵（默认值，可按账户覆盖）：
+限额矩阵（默认值，可按账户覆盖；「执行点」为 2026-12-04 实现状态）：
 
-| 限额 | 低 | 中 | 高 | 超限 |
-| --- | --- | --- | --- | --- |
-| 单笔风险 % | 2 | 3 | 5 | 拒绝 |
-| 单笔名义/权益 | 0.5x | 1.0x | 2.0x | 拒绝 |
-| 单标的敞口/权益 | 0.5x | 1.0x | 2.0x | 警告→拒绝 |
-| 总敞口/权益 | 1.0x | 2.0x | 4.0x | 拒绝 |
-| 日亏损 | 2% | 4% | 8% | 熔断 |
-| 最大回撤 | 10% | 20% | 30% | 熔断 + 只平仓 |
-| 单日下单次数 | 5 | 20 | 50 | 拒绝 |
-| 连亏次数 | 2 | 3 | 5 | 冷静期 4h |
+| 限额 | 低 | 中 | 高 | 超限 | 执行点 |
+| --- | --- | --- | --- | --- | --- |
+| 单笔风险 % | 2 | 3 | 5 | 拒绝 | 预检 |
+| 单笔名义/权益 | 0.5x | 1.0x | 2.0x | 拒绝 | 预检 |
+| 单标的敞口/权益 | 0.5x | 1.0x | 2.0x | 警告→拒绝 | 预检（2026-12-04 新增 `INSTRUMENT_EXPOSURE_LIMIT`） |
+| 总敞口/权益 | 1.0x | 2.0x | 4.0x | 拒绝 | 预检（2026-12-04 新增 `TOTAL_EXPOSURE_LIMIT`） |
+| 日亏损 | 2% | 4% | 8% | 熔断 | 未实现（无执行点、无监控） |
+| 最大回撤 | 10% | 20% | 30% | 熔断 + 只平仓 | 未实现（无执行点、无监控） |
+| 单日下单次数 | 5 | 20 | 50 | 拒绝 | 预检 |
+| 连亏次数 | 2 | 3 | 5 | 冷静期 4h | 未实现（冷静期状态可存可查，但无自动触发途径） |
 
-联动：仓位计算 → 预检（模拟成交后的账户状态）→ 通过发 `orderToken` → 下单；预检失败给出逐条原因与建议值。熔断后只允许减仓，`AUTO` 自动降级为 `MANUAL`。
+联动（实现状态，2026-12-04）：仓位计算 → 预检（按「本单成交后」口径模拟账户状态，等级与限额按生效等级取值）→ 通过发 `orderToken`（绑定标的、方向、数量、入场价；5 分钟、原子消费、一次有效）→ 计划执行时重新读取风控状态并逐项核对令牌绑定项；计划保存的结论 `allowed` 不为 true 时审批 409、执行/自动执行 422。预检失败给出逐条原因与建议值。**熔断自动降级为 `MANUAL` 未实现**；熔断与冷静期在计划执行链路阻断（422），并由直接下单闸门与信号链路闸门（均 2026-12-04 修订）覆盖直接下单与信号链路（见 §6.1）。
+
+#### 6.1 熔断/冷静期的三条执行链路覆盖（2026-12-04）
+
+| 链路 | 覆盖 | 行为 |
+| --- | --- | --- |
+| 计划执行（审批/执行/自动执行） | 完整预检 | 已实现的 5 项限额检查 + 分仓硬顶 + 时段闸门 + 熔断/冷静期阻断（422 `RISK_LIMIT_BREACH`） |
+| 直接下单（`POST /api/v1/paper/orders` 及所有经 `PaperService.createOrder` 的路径，2026-12-04 修订） | 仅熔断/冷静期 | 增加持仓的订单被拒（422），减少持仓放行；同一 `clientOrderId` 幂等重放返回已有订单 |
+| 信号链路（Python `signal_flow`，普通信号与 book 信号，2026-12-04 修订） | 仅熔断/冷静期 | 被熔断/冷静期账户不生成订单，记 info 日志，信号记录不变；PAPER 与 LIVE 都适用；`risk_states` 表缺失视为未熔断并告警一次 |
+
+**不生效的部分（必须知道）**：限额矩阵、分仓硬顶（`POSITION_CAP`/`ABSOLUTE_CAP`）、时段闸门在直接下单与信号链路上**均不生效**——这两条链路不做预检，只有计划执行链路有完整校验。
 
 流动性/时段闸门（代币化股票 5×23，每周 5 天 × 每天 23 小时，剩 1 小时结算/维护窗口）：时段外与维护窗口内禁止开新仓（只许减仓）；成交额 < 20 日均值 30%、价差 > 3× 中位、盘口 1% 深度 < 3× 单笔名义 → 拒绝开仓；1 分钟涨跌 > 3σ → 冷却 **15 分钟**。开盘/收盘前后 **15 分钟**敞口上限降到 **25%**，收盘前 **5 分钟**强平高杠杆仓位。数据缺失时按最严（拒绝开仓，只允许 PAPER）。
 
-**校验规则全集**（含未通过时的建议）：
+**实现状态（2026-12-04）**：只实现了 UTC 时段窗口（`instrument_gates.trading_windows`，`LIQUIDITY_GATE` 预检阻断）。成交额/价差/深度三列（`min_turnover_ratio`/`max_spread_ratio`/`min_depth_multiple`）已建但无任何代码读取；无星期或日历字段，表达不了「每周 5 天」；3σ 冷却与开收盘降敞口未实现。
+
+**校验规则全集**（含未通过时的建议；实现为 2026-12-04 状态）：
 
 | 规则码 | 判定 | 不通过 |
 | --- | --- | --- |
@@ -238,9 +256,11 @@ watchdog：浮亏 ≥ 保证金 × 80% → 市价强平
 | `CASH_SUFFICIENT` | 保证金 ≤ 可用余额 | 提示减仓 |
 | `CONCENTRATION` | 单标的/单策略敞口 ≤ 上限 | 提示分散 |
 | `CORRELATION` | 与现有持仓相关性过高（BTC/ETH 视为高相关；代币化股票按"正股板块 + 加密大盘"双维度） | 警告 |
-| `STOP_DISTANCE_DEVIATION` | 止损距离偏离周期档基准（如短线档放 8%） | 警告并要求确认 |
+| `STOP_DISTANCE_DEVIATION` | 止损距离偏离周期档基准（如短线档放 8%） | 警告并要求确认（实现只产警告，二次确认机制未实现） |
 | `ENTRY_OUTSIDE_ZONE` | 入场价偏离区域 > 30% 区域高度 | 警告（追价提示） |
 | `MARGIN_CAP` | 收敛后占用率 ≤ `u_cap` | 已收敛，回填 `converged` |
+
+> 实现备注（2026-12-04）：RR_MIN、MIN_QTY、MIN_NOTIONAL、CASH_SUFFICIENT、RISK_TIER_MATCH、LIQ_BUFFER 为阻断；其中 MIN_QTY / MIN_NOTIONAL 只有请求传了 `minQty`/`minNotional` 才检查，CONCENTRATION / CORRELATION 只有请求传了 `existingInstrumentNotional`/`correlatedNotional` 才评估——前端页面不传这些字段，故这几项在实际页面流程不生效。
 
 ## 7. 入场权限闸门
 
@@ -266,17 +286,19 @@ watchdog：浮亏 ≥ 保证金 × 80% → 市价强平
 
 ```
 signals / orders / risk / permission
-        │  (pg_notify 或轮询)
+        │  （实现：数据库轮询，30 秒一轮，非 pg_notify）
         ▼
   AlertEventService ──去重(event_key)──► alert_events
         │                                     │
         │ 规则匹配(alert_rules)               │ 站内信(必发)
         ▼                                     ▼
   OutboundDispatcher ──令牌桶──► FeishuAdapter / WeComAdapter / ...
-        │  失败退避 1s/3s/9s，最多 5 次
+        │  失败退避 1s/3s，最多 3 次（实现值；原设计 1s/3s/9s 共 5 次）
         ▼
   死信 + 站内信兜底
 ```
+
+**实现状态（2026-12-04）**：事件来源为数据库轮询（`SignalAlertPoller`/`OrderAlertPoller`，默认 30 秒），**达不到需求 §3.5 的 P95 ≤ 5 秒**。实际产生的事件类型只有 `SIGNAL_CREATED`、`ORDER_FILLED`、`ORDER_REJECTED`、`RISK_LIMIT_BREACH`（熔断触发时）；`ORDER_SUBMITTED`、`SL_TP_TRIGGERED`、`RISK_LEVEL_CHANGED`、`POSITION_CAP_REACHED`、`PERMISSION_CHANGED`、`DIRECTION_VETOED`、`REVERSAL_WATCH`、`DRAWDOWN_ALERT`、`DAILY_REPORT`、`LIQUIDITY_GATE_TRIGGERED` 无产生点。渠道配置密钥自 2026-12-04 起用 `SecretCrypto`（AES-GCM）加密入库，仅在投递与渠道客户端使用时解密（需求 §3.5「全天候加密存储」落实）。
 
 - 级别：`INFO`（可静默）/`WARN`（关注）/`CRITICAL`（立即行动，多渠道 + 升级）。
 - 限流：飞书 100 条/分钟、5 条/秒（双桶）；超限排队，CRITICAL 走紧急通道。
@@ -296,61 +318,60 @@ signals / orders / risk / permission
 
 切换按 账户 × 策略 × 标的；熔断期间强制 `MANUAL`；连续 3 次被风控拒绝自动降级。
 
-**原子下单**：深币支持下单随带 TP/SL，因此主路径为一次请求完成；但不支持 OCO（止盈止损是两笔独立条件单），必须：
+**实现状态（2026-12-04）**：「熔断期间强制 `MANUAL`」与「连续 3 次被拒自动降级」**未实现**——熔断/冷静期只在执行时阻断（422），模式本身不自动切换，也不产生降级事件。长线档（POSITION）的限制在**自动执行时生效**（422 `AUTO_NOT_ALLOWED_FOR_PERIOD`），而不是切换时拒绝。「策略」维度（`strategyPublicId`）未被使用：`AUTO` 不是信号驱动，只是页面上的自动执行按钮。
 
-1. 校验 `reduceOnly`/`closePosition` 语义，防止另一腿变成反向开仓；
-2. 一腿成交后立即撤另一腿；
-3. 提交后核对 `positionAmt` 与两腿是否存在；
-4. `protectionStatus != ATTACHED` → 重试 3 次 → 仍失败则 `FULL_CLOSE`（默认）或 `ALERT_ONLY`；
-5. 全程写 `risk_snapshot` 与审计。
+**原子下单（按深币官方文档改写，2026-12-04，依据官方「下单」页，未实测）**：官方下单接口 `POST /deepcoin/trade/order` 的请求参数（`instId`、`tdMode`、`clOrdId`、`side`、`posSide`、`ordType`、`sz`、`px` 等）**没有随开仓单附加止盈止损的参数**；止盈止损通过侧栏的独立接口设置（条件单下单/撤单/修改、设置/修改/取消持仓止盈止损等）。因此 M6 主路径不按「一次请求原子完成」设计，改为：
 
-接针单（`NO_STOP`）不依赖止损单，但必须开 watchdog（§5.4）。
+1. 开仓 → 立即调用「设置持仓止盈止损」→ 失败则裸仓兜底（重试 3 次 → `FULL_CLOSE`/`ALERT_ONLY`）；
+2. `reduceOnly` 存在，但官方注明仅适用于币币杠杆以及买卖模式下的交割/永续、仅适用于单币种与跨币种保证金模式——平台账户是买卖模式还是开平仓模式**待确认**，这决定它是否可用；无 `closePosition` 参数；
+3. 触发价类型有最新价 / 指数价 / 标记价三种（`tpTriggerPxType`/`slTriggerPxType`），不是固定标记价；默认值与能否在下单时指定待确认；
+4. OCO：侧栏无对应接口，按「不支持」设计（两腿互斥由平台管理），待实测确认；
+5. `clOrdId` 要求 1–20 位字母数字；平台当前用 `plan-<publicId>`（41 位、含连字符）作 `clientOrderId`，接深币时不能直接用，需另建不超过 20 位的映射。
+
+接针单（`NO_STOP`）不依赖止损单，但必须开 watchdog（§5.4）。（未实现：当前 `NO_STOP` 直接返回 400，`WITH_STOP` 被当作普通 `PRICE` 处理，watchdog 无代码。）
 
 ## 10. 与现有系统的集成
 
-**复用**：`signals`（提醒源）、`orders/positions/accounts`（账本）、`risk_rules`（限额子集，扩字段）、`strategies/strategy_subscriptions`（角色与时周期绑定）、`chart_artifacts`（区域来源之一的编译产物）、`pg_notify` 总线、`SecretCrypto`（渠道密钥加密）。
+**复用**：`signals`（提醒源）、`orders/positions/accounts`（账本）、`strategies/strategy_subscriptions`（角色与周期绑定）、`SecretCrypto`（自 2026-12-04 起用于告警渠道密钥加密）。**`risk_rules` 未扩展**——旧的四个字段限额在 LIVE 提交阶段继续生效，与本轮新增的限额矩阵是两套并存（Python 信号链路与 `execution_modes` 表也无关联）。
 
-**新增表**（Flyway V30 起）：
+**新增表**（Flyway V30–V36，实际落地）：
 
-| 表 | 关键字段 |
-| --- | --- |
-| `zones` | `public_id`、`user_id`、`instrument_id`、`interval`、`type`、`side`、`top`、`bottom`、`start_time`、`end_time`、`status`、`strength`、`source`、`indicator_public_id` |
-| `position_plans` | `public_id`、`user_id`、`account_id`、`stop_mode`、`zone_id`、输入/结果 JSONB、`verdict`、`status`、`order_token`、`expires_at` |
-| `position_tags` | `position_id`、`layer`、`strategy_role`、`period`、`zone_id`、`permission_state`、`risk_amount`、`risk_pct` |
-| `position_allocations` | `account_id`、`core_pct`、`satellite_pct`、`reserve_pct`、`used_core`、`used_satellite`、`locked_at` |
-| `permission_states` | `instrument_id`、`htf_interval`、`state`、`reason`、`zone_id`、`since`、`updated_at` |
-| `regime_snapshots` | `instrument_id`、`interval`、`trend_regime`、`trend_strength`、`structure_bias`、`at_structure_point`、`ts` |
-| `risk_limits` | `scope`（SYSTEM/USER/ACCOUNT）、`owner_id`、限额类型、低/中/高阈值、动作 |
-| `risk_snapshots` | `order_id`/`position_id`、权益、保证金占用、敞口、等级、`zone_id`、`ts` |
-| `alert_channels` | `user_id`、`kind`（FEISHU_APP/FEISHU_WEBHOOK/WECOM/EMAIL/SMS）、加密配置、启用 |
-| `alert_rules` | 事件类型、级别、渠道、静默窗口、聚合窗口、启停 |
-| `alert_events` | `event_key`、载荷、级别、状态、重试次数、送达明细、`read_at` |
+| 迁移 | 表 | 说明 |
+| --- | --- | --- |
+| V30 | `position_allocations`、`position_tags`、`position_plans` | 分仓配置、持仓标签、仓位计划 |
+| V31 | `risk_limits`、`risk_limit_items`、`risk_states`、`risk_snapshots` | 限额矩阵（SYSTEM/USER/ACCOUNT）、熔断/冷静期状态、风控快照 |
+| V32 | `alert_channels`、`alert_rules`、`alert_events`、`alert_cursors` | 提醒渠道（V36 补飞书自建应用列）、规则、事件、轮询游标 |
+| V33 | `position_plans.order_public_id` | 计划 → 订单关联 |
+| V34 | `instrument_gates` | 标的时段与流动性闸门配置（仅时段窗口有代码读取） |
+| V35 | `execution_modes`、`execution_audits` | 执行模式与审计 |
+| 未建 | `zones`、`permission_states`、`regime_snapshots` | **未实现**（M5 范围） |
 
-**新增后端包**：`com.tradepulse.position`（计算/计划/分仓）、`com.tradepulse.risk`（等级/限额/预检/熔断）、`com.tradepulse.alert`（事件/渠道/渲染）、`com.tradepulse.execution.deepcoin`（下单适配器）、`com.tradepulse.permission`（闸门）。
+**后端包（实际）**：`com.tradepulse.position`（计算/计划/分仓/等级/限额/预检/熔断/闸门/执行模式，含 `RiskLevelEvaluator`、`RiskPrecheckService`、`ExecutionModeService` 等）、`com.tradepulse.alert`（事件/渠道/渲染/轮询）。原设计的 `com.tradepulse.risk`、`com.tradepulse.execution.deepcoin`、`com.tradepulse.permission` 包未创建。
 
-**前端**：`apps/web/src/features/position`（计算器 + 分仓面板）、`features/alerts`（站内信中心 + 渠道配置）、`features/risk`（等级与限额）。
+**前端（实际）**：`apps/web/src/features/position`（计算器 + 计划 + 分仓 + 限额 + 执行模式面板）、`features/alerts`（站内信 + 渠道配置）。`features/risk` 未创建。
 
 ## 11. 里程碑与验收
 
-| 里程碑 | 内容 | 验收 |
-| --- | --- | --- |
-| M1 | 仓位计算（PRICE/ZONE 两模式）+ 规则校验 + 前端表单 | 8 组用例与手算一致；`LIQ_BUFFER` 拦截；窄/宽区域收敛与拒绝 |
-| M1.5 | 最大安全仓位、三层额度、锁仓、加仓 | 到顶拒绝并提示差额；卫星不抢底仓；合计不破 2.0x |
-| M2 | 风险等级、限额矩阵、预检、熔断、流动性/时段闸门 | 超限拒单；时段外/低流动性拒绝开仓；熔断只许减仓 |
-| M2.5 | 额度阶梯 L1/L2/L3 升降级 | 连亏自动降级；达标晋升 |
-| M3 | 站内信 + 飞书自定义机器人（文字） | 三类事件 5 分钟内到达；限流不丢消息 |
-| M3.5 | 服务端图表快照 + 飞书自建应用发图 | 图与页面同源；单图 ≤500 KB |
-| M4 | 联动闭环 + MANUAL/AUTO 切换 | 端到端演练：开仓→越级→熔断→平仓→日报 |
-| M5 | 区域自动落库（SMC → zones）、权限闸门 `MTF_PERMISSION` | 区域状态机可重放；否决规则生效 |
-| M6 | 深币下单适配器 + 随单 TP/SL + 裸仓兜底 | 小额实盘：带止损下单→部分成交→撤余→止损触发→对账 |
+| 里程碑 | 内容 | 验收 | 状态（2026-12-04，与实施计划 §14 一致） |
+| --- | --- | --- | --- |
+| M1 | 仓位计算（PRICE/ZONE 两模式）+ 规则校验 + 前端表单 | 8 组用例与手算一致；`LIQ_BUFFER` 拦截；窄/宽区域收敛与拒绝 | 完成（手算对照表未入库；4 项校验依赖前端未传的可选入参） |
+| M1.5 | 最大安全仓位、三层额度、锁仓、加仓 | 到顶拒绝并提示差额；卫星不抢底仓；合计不破 2.0x | 部分完成（分层额度自 2026-12-04 起才在预检生效；账本只冒烟空仓，同一标的两层不可区分） |
+| M2 | 风险等级、限额矩阵、预检、熔断、流动性/时段闸门 | 超限拒单；时段外/低流动性拒绝开仓；熔断只许减仓 | 部分完成（限额 8 行中 5 行有执行点；日亏损/回撤/连亏未执行；冷静期无自动触发；闸门只有时段；预检只在计划执行链路） |
+| M2.5 | 额度阶梯 L1/L2/L3 升降级 | 连亏自动降级；达标晋升 | 未做 |
+| M3 | 站内信 + 飞书自定义机器人（文字） | 三类事件 5 分钟内到达；限流不丢消息 | 代码完成，未按退出条件验收（30 秒轮询达不到 P95 ≤ 5 秒；重试 3 次；真实飞书只验证失败路径） |
+| M3.5 | 服务端图表快照 + 飞书自建应用发图 | 图与页面同源；单图 ≤500 KB | 代码完成（真实飞书应用发图未验证） |
+| M4 | 联动闭环 + MANUAL/AUTO 切换 | 端到端演练：开仓→越级→熔断→平仓→日报 | 部分完成（熔断降级、连拒降级、日报未做；端到端脚本不存在） |
+| M5 | 区域自动落库（SMC → zones）、权限闸门 `MTF_PERMISSION` | 区域状态机可重放；否决规则生效 | 未开始 |
+| M6 | 深币下单适配器 + 随单 TP/SL + 裸仓兜底 | 小额实盘：带止损下单→部分成交→撤余→止损触发→对账 | 未开始（外部前置结论已按官方文档更新，见 §9/§12） |
 
 ## 12. 风险与开放问题
 
 | 风险 | 影响 | 缓解 |
 | --- | --- | --- |
-| 深币不支持 `reduceOnly` | 两腿互斥失败可能导致反向开仓 | M6 前置核实；无该语义则改为严格数量平仓 + 成交核对 |
-| 深币用标记价触发 | 止损点与币安图表价格有基差 | 文档与提醒中明示；必要时改用平台侧触发 |
-| 无 testnet | 实盘验证有真实资金风险 | 小额（≤100 U）+ 只读模式先跑通 |
+| 深币 `reduceOnly` 仅适用于买卖模式 | 平仓单可能变成反向开仓 | 官方文档（2026-12-04，未实测）已确认参数存在但适用面有限；平台账户模式待确认；无该语义则改为严格数量平仓 + 成交核对 |
+| 深币触发价类型（最新/指数/标记）默认值未知 | 止损点与币安图表价格有基差 | M6 前置实测确认；文档与提醒中明示；必要时改用平台侧触发 |
+| 深币 `clOrdId` 限 1–20 位字母数字 | 现有 `plan-<publicId>`（41 位、含连字符）不可直接用 | 接深币时另建 ≤20 位映射 |
+| 无 testnet（是否存在未知） | 实盘验证有真实资金风险 | 小额（≤100 U）+ 只读模式先跑通 |
 | 区域自动落库未实现 | M1 需手工输入 | 先手工/Agent，M5 补自动 |
 | 飞书自建应用需管理员 | 发图能力延后 | M3 先自定义机器人，M3.5 升级 |
 | 代币化股票时段数据 | 流动性闸门无法量化 | 无数据时按最严（拒绝开仓） |
@@ -362,7 +383,7 @@ signals / orders / risk / permission
 
 | 术语 | 含义 |
 | --- | --- |
-| 纸面盘（PAPER） | 虚拟资金、真实行情、系统内撮合，不向交易所下真单 |
+| 纸面盘（PAPER） | 虚拟资金、真实行情、系统内撮合，不向交易所下真单。2026-12-04 更正其口径局限：撮合为**现货口径**——买入须全额现金、卖出须有持仓（不能做空）、手续费为 0；市价单按订单自带价格成交（不取行情）、限价单按最新 K 线收盘价触发并成交；撮合由独立的 execution-engine 进程异步认领 |
 | 有效敞口 X | `名义 / 权益`，真正衡量风险敞口的量 |
 | 单笔风险 r | 止损触发时损失占权益比例 |
 | R 倍数 | 以止损距离为 1 单位，止盈距离的相对倍数 |
@@ -371,3 +392,20 @@ signals / orders / risk / permission
 | 熔断 | 触发后禁开新仓、只允许减仓，需人工恢复 |
 | watchdog | 平台侧浮亏监控，达阈值强制市价平仓（软件止损兜底） |
 | 裸仓 | 已成交但止损未确认挂上的仓位 |
+
+## 14. 与实现的已知差距（2026-12-04）
+
+以下为本文档设计与当前实现的主要差距（全表见实施计划 §15.2）：
+
+1. **风控覆盖链路**：完整预检（限额矩阵、分仓硬顶、时段闸门）只在计划执行链路生效；直接下单与 Python 信号链路仅覆盖熔断与冷静期（见 §6.1），限额矩阵其余行（日亏损、最大回撤、连亏）无任何执行点，冷静期无自动触发途径。
+2. **接针（§5.4）整体未实现**：`NO_STOP` 返回 400，`WITH_STOP` 按普通 `PRICE` 处理，watchdog、48 小时有效期、同区域 1 笔、额度预占均无代码。
+3. **PAPER 引擎现货口径**（§13「纸面盘」条目）：不能验证带杠杆仓位表现、做空策略、滑点与手续费；市价单按订单自带价格成交。
+4. **告警时延与重试**：30 秒数据库轮询达不到需求 P95 ≤ 5 秒；重试 3 次（1s/3s）；10 类事件无产生点（§8）。
+5. **执行模式**：熔断强制 `MANUAL`、连拒降级、日报未实现；`AUTO` 非信号驱动；`execution_modes` 的「策略」维度未使用；策略/订阅的 `execution_json.mode`（OFF/PAPER/LIVE）与 book 的 `execution_mode`（PAPER/LIVE）——两者与 `execution_modes` 表同名异义。
+6. **计划生命周期**：订单 NEW 即置 EXECUTED、被撮合拒绝不回退；`EXPIRED`/`expires_at` 无代码使用；无审批人字段。
+7. **分仓账本粒度**：`position_tags` 按 `position_id` 唯一、持仓按账户 × 标的聚合，同一标的上底仓与卫星合并为一个持仓一个标签；储备层从未被分配；对账器每轮只扫前 200 条持仓。
+8. **等级口径与数字**：等级按成交后口径计算（§4.5）；单笔风险上限 2%/3%/5%、保证金占用 25%/50%/100%、敞口 0.5x/1.0x/2.0x；维持保证金率固定 0.5%；R:R 按周期档 SCALP 2.5 / INTRADAY 2.0 / SWING 1.5 / POSITION 1.5；`volMultiplier` 未实现；波段档允许 AUTO。
+9. **波动率/流动性闸门**：§5.5 波动率类乘数与 §6 流动性/3σ/开收盘规则未实现；`instrument_gates` 三列流动性阈值无代码读取；无星期/日历字段。
+10. **深币（§9）**：官方下单接口无随单 TP/SL 参数，M6 改为「开仓 → 独立接口设置持仓止盈止损 → 失败裸仓兜底」；`reduceOnly` 适用性取决于账户模式（待确认）；`clOrdId` 1–20 位与现有 `plan-<publicId>`（41 位）不兼容。
+11. **API 契约**：`zones`、`permissions` 两组接口未实现；`Idempotency-Key` 未实现；风控快照响应的 `id` 与账本行的 `positionId` 暴露数据库 Long id；已实现但原契约未写的接口见 API 文档 §1.2/§2/§5/§7。
+12. **四项可选校验**：MIN_QTY / MIN_NOTIONAL / CONCENTRATION / CORRELATION 依赖前端未传的可选入参，实际页面流程不生效。
