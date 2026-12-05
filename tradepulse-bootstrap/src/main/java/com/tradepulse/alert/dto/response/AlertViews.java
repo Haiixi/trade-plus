@@ -41,6 +41,6 @@ public final class AlertViews {
             String createdAt) {
     }
 
-    public record EventList(List<Event> items, long unreadCount) {
+    public record EventList(List<Event> items, long unreadCount, long total) {
     }
 }

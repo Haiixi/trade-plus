@@ -16,4 +16,5 @@ public interface SignalRepository extends JpaRepository<Signal, Long> {
     List<Signal> findByIdGreaterThanOrderByIdAsc(Long id, Pageable pageable);
 
     long countByStrategyId(Long strategyId);
+    void deleteByStrategyId(Long strategyId);
 }

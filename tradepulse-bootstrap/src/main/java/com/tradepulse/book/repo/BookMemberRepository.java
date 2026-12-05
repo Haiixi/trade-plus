@@ -14,4 +14,5 @@ public interface BookMemberRepository extends JpaRepository<BookMember, Long> {
     List<BookMember> findByBookIdInOrderBySortOrderAscIdAsc(Collection<Long> bookIds);
 
     void deleteByBookId(Long bookId);
+    void deleteByStrategyId(Long strategyId);
 }

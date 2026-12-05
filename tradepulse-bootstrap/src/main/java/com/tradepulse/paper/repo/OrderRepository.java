@@ -6,6 +6,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.tradepulse.paper.domain.Order;
 
@@ -50,4 +53,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     void deleteByAccountId(Long accountId);
 
     java.util.List<Order> findByIdGreaterThanOrderByIdAsc(Long id, org.springframework.data.domain.Pageable pageable);
+
+    /** 解除订单与交易所连接的绑定，便于删除连接（LIVE 订单保留，connection_id 置空）。 */
+    @Modifying
+    @Query("update Order o set o.connectionId = null where o.connectionId = :connectionId")
+    int clearConnection(@Param("connectionId") Long connectionId);
 }

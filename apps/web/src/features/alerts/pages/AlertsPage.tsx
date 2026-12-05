@@ -101,6 +101,9 @@ export function AlertsPage() {
   const [events, setEvents] = useState<AlertEvent[]>([]);
   const [unread, setUnread] = useState(0);
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(20);
+  const [total, setTotal] = useState(0);
   const [channels, setChannels] = useState<AlertChannel[]>([]);
   const [ruleDraft, setRuleDraft] = useState<Record<string, { level: AlertLevel; silence: string }>>(
     {},
@@ -118,12 +121,13 @@ export function AlertsPage() {
   const load = useCallback(async () => {
     try {
       const [eventList, channelList, ruleList] = await Promise.all([
-        fetchAlertEvents(unreadOnly),
+        fetchAlertEvents(unreadOnly, page, pageSize),
         fetchAlertChannels(),
         fetchAlertRules(),
       ]);
       setEvents(eventList.items);
       setUnread(eventList.unreadCount);
+      setTotal(eventList.total ?? eventList.items.length);
       setChannels(channelList);
       const draft: Record<string, { level: AlertLevel; silence: string }> = {};
       for (const type of EVENT_TYPES) {
@@ -137,7 +141,7 @@ export function AlertsPage() {
     } catch (err) {
       setError(errorText(err));
     }
-  }, [unreadOnly]);
+  }, [unreadOnly, page, pageSize]);
 
   useEffect(() => {
     void load();
@@ -274,7 +278,10 @@ export function AlertsPage() {
             <input
               type="checkbox"
               checked={unreadOnly}
-              onChange={(event) => setUnreadOnly(event.target.checked)}
+              onChange={(event) => {
+                setUnreadOnly(event.target.checked);
+                setPage(0);
+              }}
             />
             只看未读
           </label>
@@ -334,6 +341,46 @@ export function AlertsPage() {
               </tbody>
             </table>
           )}
+          <div
+            className="pagination"
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, padding: '8px 0' }}
+          >
+            <span style={{ fontSize: 12, opacity: 0.75 }}>
+              共 {total} 条 · 第 {total === 0 ? 0 : page + 1} /{' '}
+              {Math.max(1, Math.ceil(total / pageSize))} 页
+            </span>
+            <select
+              value={pageSize}
+              onChange={(event) => {
+                setPageSize(Number(event.target.value));
+                setPage(0);
+              }}
+              style={inputStyle}
+              aria-label="每页条数"
+            >
+              {[20, 50, 100].map((n) => (
+                <option key={n} value={n}>
+                  每页 {n} 条
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={page === 0}
+              onClick={() => setPage((prev) => Math.max(0, prev - 1))}
+            >
+              上一页
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={(page + 1) * pageSize >= total}
+              onClick={() => setPage((prev) => prev + 1)}
+            >
+              下一页
+            </button>
+          </div>
         </section>
 
         <section style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>

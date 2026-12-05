@@ -1,8 +1,17 @@
 import { apiFetch } from '../../shared/http';
 import type { AlertChannel, AlertEventList, AlertRule, ChannelKind } from './types';
 
-export async function fetchAlertEvents(unreadOnly = false): Promise<AlertEventList> {
-  return apiFetch(`/api/v1/alert-events?unread=${unreadOnly ? 'true' : 'false'}&size=50`);
+export async function fetchAlertEvents(
+  unreadOnly = false,
+  page = 0,
+  size = 20,
+): Promise<AlertEventList> {
+  const qs = new URLSearchParams({
+    unread: unreadOnly ? 'true' : 'false',
+    page: String(page),
+    size: String(size),
+  });
+  return apiFetch(`/api/v1/alert-events?${qs.toString()}`);
 }
 
 export async function markEventRead(publicId: string): Promise<void> {

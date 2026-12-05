@@ -15,6 +15,7 @@ import {
   fetchStrategies,
   fetchStrategy,
   fetchStrategyLadder,
+  deleteStrategy,
   pauseStrategy,
   resumeStrategy,
 } from '../api';
@@ -438,6 +439,31 @@ export function StrategiesPage() {
     }
   }
 
+  /** 删除策略：级联清理版本/订阅/回测/组合成员/阶梯/信号，不可恢复。 */
+  async function onDelete() {
+    if (!selectedId) return;
+    if (
+      !window.confirm(
+        '确定删除该策略？版本、订阅、回测、组合成员与信号记录都会一并清除，且不可恢复。',
+      )
+    ) {
+      return;
+    }
+    setPending(true);
+    setActionError(null);
+    try {
+      await deleteStrategy(selectedId);
+      setSelectedId(null);
+      setDetail(null);
+      await loadList();
+    } catch (err) {
+      if (err instanceof ApiError) setActionError(err.message);
+      else setActionError('删除失败');
+    } finally {
+      setPending(false);
+    }
+  }
+
   /** 人工确认风险进入 L1：成功后刷新阶梯、详情（头部徽标）与列表。 */
   async function onConfirmLadder() {
     if (!selectedId) return;
@@ -837,6 +863,14 @@ export function StrategiesPage() {
                     >
                       {t('resume')}
                     </button>
+      <button
+        type="button"
+        className="btn btn-sm btn-danger"
+        disabled={pending}
+        onClick={() => void onDelete()}
+      >
+        删除
+      </button>
                   </div>
                 </div>
 

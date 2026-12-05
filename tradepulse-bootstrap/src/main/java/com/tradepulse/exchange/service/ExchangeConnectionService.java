@@ -28,13 +28,15 @@ import com.tradepulse.exchange.repo.SecretRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
+import com.tradepulse.paper.repo.OrderRepository;
+
 import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
 public class ExchangeConnectionService {
 
-    private static final Set<String> VENUES = Set.of("BINANCE", "OKX", "OKX_DEMO");
+    private static final Set<String> VENUES = Set.of("BINANCE", "OKX", "OKX_DEMO", "DEEPCOIN");
     private static final Set<String> NETWORKS = Set.of("TESTNET", "MAINNET");
     private static final String STATUS_PENDING = "PENDING";
     private static final String STATUS_ACTIVE = "ACTIVE";
@@ -42,6 +44,7 @@ public class ExchangeConnectionService {
 
     private final ConnectionRepository connectionRepository;
     private final SecretRepository secretRepository;
+    private final OrderRepository orderRepository;
     private final SecretCrypto secretCrypto;
     private final OkxVerifyClient okxVerifyClient;
 
@@ -107,6 +110,7 @@ public class ExchangeConnectionService {
     @Transactional
     public void delete(AuthUserPrincipal principal, String publicId) {
         Connection connection = requireAccessible(principal, publicId);
+        orderRepository.clearConnection(connection.getId());
         secretRepository.deleteByConnectionId(connection.getId());
         connectionRepository.delete(connection);
     }

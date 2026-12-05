@@ -25,6 +25,10 @@ import com.tradepulse.strategy.dto.response.SignalResponse;
 import com.tradepulse.strategy.dto.response.StrategyDetailResponse;
 import com.tradepulse.strategy.dto.response.StrategyListResponse;
 import com.tradepulse.strategy.dto.response.StrategySummaryResponse;
+import com.tradepulse.backtest.repo.BacktestJobRepository;
+import com.tradepulse.book.repo.BookMemberRepository;
+import com.tradepulse.strategy.ladder.StrategyLadderEventRepository;
+import com.tradepulse.strategy.ladder.StrategyLadderStateRepository;
 import com.tradepulse.strategy.repo.SignalRepository;
 import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.strategy.repo.StrategyVersionRepository;
@@ -63,6 +67,10 @@ public class StrategyService {
     private final StrategyNotifyPublisher strategyNotifyPublisher;
     private final TransactionTemplate transactionTemplate;
     private final StrategyLadderStateService ladderStateService;
+    private final BookMemberRepository bookMemberRepository;
+    private final BacktestJobRepository backtestJobRepository;
+    private final StrategyLadderStateRepository ladderStateRepository;
+    private final StrategyLadderEventRepository ladderEventRepository;
 
     public StrategyDetailResponse create(
             AuthUserPrincipal principal, CreateStrategyRequest request) {
@@ -156,6 +164,36 @@ public class StrategyService {
         Strategy strategy = requireAccessibleStrategy(principal.getUserId(), publicId);
         StrategyVersion latest = requireLatestVersion(strategy.getId());
         return toDetail(strategy, latest);
+    }
+
+    /**
+     * 删除策略（含平台内置策略）：级联清理版本、订阅、回测、组合成员、阶梯记录与信号。
+     *
+     * <p>平台内置策略也允许删除——它们是按库初始化的种子数据，不是全局只读资源；
+     * 删掉后如需恢复，可重建库或重新初始化。
+     */
+    @Transactional
+    public void delete(AuthUserPrincipal principal, String publicId) {
+        UUID pid = parsePublicId(publicId);
+        Strategy strategy =
+                strategyRepository
+                        .findByPublicId(pid)
+                        .filter(s -> s.isPlatform() || principal.getUserId().equals(s.getUserId()))
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.NOT_FOUND,
+                                                HttpStatus.NOT_FOUND,
+                                                "Strategy not found"));
+        Long id = strategy.getId();
+        subscriptionRepository.deleteByStrategyId(id);
+        backtestJobRepository.deleteByStrategyId(id);
+        bookMemberRepository.deleteByStrategyId(id);
+        ladderEventRepository.deleteByStrategyId(id);
+        ladderStateRepository.deleteByStrategyId(id);
+        signalRepository.deleteByStrategyId(id);
+        strategyVersionRepository.deleteByStrategyId(id);
+        strategyRepository.delete(strategy);
     }
 
     @Transactional

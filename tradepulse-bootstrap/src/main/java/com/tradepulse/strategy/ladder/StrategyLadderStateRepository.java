@@ -18,4 +18,5 @@ public interface StrategyLadderStateRepository extends JpaRepository<StrategyLad
     /** 当前处于指定等级集合的状态（定时评估遍历 L1–L3）。 */
     @Query("select s from StrategyLadderState s where s.level in :levels")
     List<StrategyLadderState> findByLevelIn(@Param("levels") Collection<String> levels);
+    void deleteByStrategyId(Long strategyId);
 }

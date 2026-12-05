@@ -21,4 +21,5 @@ public interface StrategySubscriptionRepository extends JpaRepository<StrategySu
 
     boolean existsByStrategyIdAndInstrumentIdAndBarInterval(
             Long strategyId, String instrumentId, String barInterval);
+    void deleteByStrategyId(Long strategyId);
 }

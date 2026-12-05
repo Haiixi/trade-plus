@@ -26,4 +26,5 @@ public interface AlertEventRepository extends JpaRepository<AlertEvent, Long> {
     long countByUserIdAndReadAtIsNull(Long userId);
 
     long countByUserId(Long userId);
+    long countByUserIdAndLevel(Long userId, String level);
 }

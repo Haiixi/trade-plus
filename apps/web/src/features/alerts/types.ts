@@ -38,4 +38,5 @@ export type AlertEvent = {
 export type AlertEventList = {
   items: AlertEvent[];
   unreadCount: number;
+  total: number;
 };

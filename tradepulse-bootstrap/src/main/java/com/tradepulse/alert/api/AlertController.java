@@ -113,7 +113,8 @@ public class AlertController {
         List<AlertEvent> list = eventService.list(principal.getUserId(), unread, level, page, size);
         return ResponseEntity.ok(new AlertViews.EventList(
                 list.stream().map(AlertController::toView).toList(),
-                eventService.unreadCount(principal.getUserId())));
+                eventService.unreadCount(principal.getUserId()),
+                eventService.total(principal.getUserId(), unread, level)));
     }
 
     @GetMapping("/alert-events/unread-count")

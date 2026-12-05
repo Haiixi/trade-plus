@@ -22,4 +22,5 @@ public interface StrategyVersionRepository extends JpaRepository<StrategyVersion
 
     /** 固定版本读取（图表只读源引用用）：策略 + 版本号唯一。 */
     Optional<StrategyVersion> findByStrategyIdAndVersionNo(Long strategyId, int versionNo);
+    void deleteByStrategyId(Long strategyId);
 }

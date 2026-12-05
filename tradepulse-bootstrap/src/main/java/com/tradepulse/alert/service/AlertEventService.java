@@ -94,6 +94,18 @@ public class AlertEventService {
         return eventRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
     }
 
+    /** 与 list 相同过滤条件下的总数，用于前端分页。 */
+    @Transactional(readOnly = true)
+    public long total(Long userId, boolean unreadOnly, String level) {
+        if (unreadOnly) {
+            return eventRepository.countByUserIdAndReadAtIsNull(userId);
+        }
+        if (level != null && !level.isBlank()) {
+            return eventRepository.countByUserIdAndLevel(userId, level.trim().toUpperCase());
+        }
+        return eventRepository.countByUserId(userId);
+    }
+
     @Transactional(readOnly = true)
     public long unreadCount(Long userId) {
         return eventRepository.countByUserIdAndReadAtIsNull(userId);
