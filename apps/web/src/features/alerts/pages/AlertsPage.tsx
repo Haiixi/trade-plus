@@ -25,7 +25,29 @@ const EVENT_TYPES = [
   'ORDER_FILLED',
   'ORDER_REJECTED',
   'RISK_LIMIT_BREACH',
+  'DRAWDOWN_ALERT',
+  'RISK_LEVEL_CHANGED',
+  'SL_TP_TRIGGERED',
+  'DAILY_REPORT',
+  'LIQUIDITY_GATE_TRIGGERED',
 ] as const;
+
+// 事件类型中文名；不在映射里的类型显示英文原名
+const EVENT_TYPE_LABEL: Record<string, string> = {
+  SIGNAL_CREATED: '信号创建',
+  ORDER_FILLED: '订单成交',
+  ORDER_REJECTED: '订单被拒',
+  RISK_LIMIT_BREACH: '风控限额触发',
+  DRAWDOWN_ALERT: '日亏损/回撤告警',
+  RISK_LEVEL_CHANGED: '风险等级变化',
+  SL_TP_TRIGGERED: '止损/止盈触发',
+  DAILY_REPORT: '每日报告',
+  LIQUIDITY_GATE_TRIGGERED: '流动性闸门触发',
+};
+
+function eventTypeLabel(eventType: string): string {
+  return EVENT_TYPE_LABEL[eventType] ?? eventType;
+}
 
 const LEVELS: AlertLevel[] = ['INFO', 'WARN', 'CRITICAL'];
 
@@ -291,7 +313,7 @@ export function AlertsPage() {
                         <span style={{ opacity: 0.7 }}> ×{event.aggregatedCount}</span>
                       )}
                     </td>
-                    <td style={{ opacity: 0.8 }}>{event.eventType}</td>
+                    <td style={{ opacity: 0.8 }}>{eventTypeLabel(event.eventType)}</td>
                     <td style={{ opacity: 0.8 }}>{event.status}</td>
                     <td align="right" style={{ opacity: 0.75 }}>
                       {event.createdAt?.replace('T', ' ').slice(5, 16)}
@@ -418,7 +440,9 @@ export function AlertsPage() {
               <tbody>
                 {EVENT_TYPES.map((type) => (
                   <tr key={type} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-                    <td style={{ padding: '4px 0' }}>{type}</td>
+                    <td style={{ padding: '4px 0' }} title={type}>
+                      {eventTypeLabel(type)}
+                    </td>
                     <td>
                       <select
                         value={ruleDraft[type]?.level ?? 'WARN'}

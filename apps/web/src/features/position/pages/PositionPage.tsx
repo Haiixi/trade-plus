@@ -641,10 +641,27 @@ export function PositionPage() {
                   <tbody>
                     {plans.map((plan) => {
                       const computed = JSON.parse(plan.computed) as { qty?: string };
+                      const approvedAt = plan.approvedAt ? new Date(plan.approvedAt).toLocaleString() : '';
                       return (
                         <tr key={plan.publicId} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
                           <td style={{ padding: '6px 0' }}>{plan.instrumentId}</td>
-                          <td>{STATUS_LABEL[plan.status] ?? plan.status}</td>
+                          <td>
+                            {STATUS_LABEL[plan.status] ?? plan.status}
+                            {plan.status === 'APPROVED' && plan.expiresAt && (
+                              <div style={{ fontSize: 11, opacity: 0.7 }}>
+                                有效至 {new Date(plan.expiresAt).toLocaleString()}
+                              </div>
+                            )}
+                            {plan.approvedBy != null && (
+                              <div style={{ fontSize: 11, opacity: 0.7 }}>
+                                审批人 #{plan.approvedBy}
+                                {approvedAt ? ` · ${approvedAt}` : ''}
+                              </div>
+                            )}
+                            {plan.executionNote && (
+                              <div style={{ fontSize: 11, color: '#ffd98a' }}>{plan.executionNote}</div>
+                            )}
+                          </td>
                           <td align="right">{computed.qty ?? '—'}</td>
                           <td align="right">
                             {plan.status === 'DRAFT' && mode !== 'MANUAL' && (

@@ -88,6 +88,10 @@ export type Plan = {
   verdict: string;
   orderPublicId: string | null;
   note: string | null;
+  expiresAt: string | null;
+  approvedBy: number | null;
+  approvedAt: string | null;
+  executionNote: string | null;
   createdAt: string;
   updatedAt: string;
 };
