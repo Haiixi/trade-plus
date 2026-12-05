@@ -1,6 +1,6 @@
 # 策略提醒与仓位风控 API
 
-**状态**：已实现部分接口，2026-12-04 评审修订；2026-12-05 同步批次 A（熔断动作、信号拦截告警、内部评估请求扩展）与批次 B（计划生命周期、监控 / 日报事件）（以实现为准；未实现项逐节标注）
+**状态**：已实现部分接口，2026-12-04 评审修订；2026-12-05 同步批次 A（熔断动作、信号拦截告警、内部评估请求扩展）、批次 B（计划生命周期、监控 / 日报事件）与批次 C（策略额度阶梯，§5.4）（以实现为准；未实现项逐节标注）
 **日期**：2026-12-05（2026-12-04 评审修订；原稿 2026-11-29）
 **相关**：[设计](../specs/2026-11-29-strategy-alert-position-risk-design.md) · [实施计划](../plans/2026-11-29-strategy-alert-position-risk.md) · [P0 全局约定](2026-08-01-p0-engineering-skeleton-api.md)
 
@@ -212,7 +212,7 @@ EXPOSURE_LIMIT 单笔敞口 250.0x > 上限 1.0x（MEDIUM）; INSTRUMENT_EXPOSUR
 
 `POST /internal/v1/risk/evaluate`（`InternalRiskController`）：`SecurityConfig` permitAll，控制器校验请求头 `X-Internal-Token`，与配置 `tradepulse.internal-token`（环境变量 `TRADEPULSE_INTERNAL_TOKEN`）常量时间比较。服务端未配置令牌 → 404；头缺失或不符 → 401；参数非法 → 400 `VALIDATION_ERROR`；账户不存在 → 404；权益不为正 → 422。
 
-请求体（`accountId` 为 `accounts.id` 数字；`source` 缺省 `DIRECT`，取 `SIGNAL|DIRECT|PLAN`。2026-12-05 批次 A 起新增可选扩展字段 `clientOrderId`（信号订单幂等键，≤64 字符，超出截断）、`strategyId`（数字）、`mode`、`interval`——后端已接收：`clientOrderId` 与 `interval` 用于被拦告警（下文）与告警 payload；`strategyId` 与 `mode` 本批原样接收、暂不参与评估）：
+请求体（`accountId` 为 `accounts.id` 数字；`source` 缺省 `DIRECT`，取 `SIGNAL|DIRECT|PLAN`。2026-12-05 批次 A 起新增可选扩展字段 `clientOrderId`（信号订单幂等键，≤64 字符，超出截断）、`strategyId`（数字）、`mode`、`interval`——后端已接收：`clientOrderId` 与 `interval` 用于被拦告警（下文）与告警 payload；`strategyId` 与 `mode` 自批次 C 起参与评估：仅 `source = SIGNAL` 且 `mode = LIVE` 时触发策略额度阶梯检查（五个 `LADDER_*` 检查码，§5.4），其它组合原样透传、不参与）：
 
 ```json
 {"accountId": 1, "instrumentId": "ETH-USDT", "side": "BUY", "qty": "0.5",
@@ -231,7 +231,7 @@ EXPOSURE_LIMIT 单笔敞口 250.0x > 上限 1.0x（MEDIUM）; INSTRUMENT_EXPOSUR
  "suggestions": []}
 ```
 
-无止损时 `riskPct` 为 null；减仓单 `allowed=true`、`reducing=true`、`checks=[]`、指标可为 null；`source = SIGNAL` 不写快照。信号链路缺省口径同 §5.1：无止损价跳过单笔风险、归卫星层。
+无止损时 `riskPct` 为 null；减仓单 `allowed=true`、`reducing=true`、`checks=[]`、指标可为 null；`source = SIGNAL` 不写快照。信号链路缺省口径同 §5.1：无止损价跳过单笔风险、归卫星层；`mode = LIVE` 时另有策略额度阶梯检查（§5.4）。
 
 **信号订单被拦告警（2026-12-05 批次 A）**：`source = SIGNAL` 的评估被拒（存在阻断失败项）时发一条告警事件——失败项含 `LIQUIDITY_GATE` → `LIQUIDITY_GATE_TRIGGERED`（WARN），否则 `RISK_LIMIT_BREACH`（WARN）。eventKey 为 `risk-block:{accountId}:{clientOrderId；为空时 instrumentId@UTC分钟}:{失败项指纹}`（失败项 `code:detail` 拼接取 SHA-256 前 16 位十六进制），同一 eventKey 60 分钟内（进程内节流）只发一次；失败项变化（指纹不同）视为新告警。payload：`accountId`、`instrumentId`、`interval`（请求带了才有）、`side`、`qty`、`price`、`failedChecks`（`[{code, detail}]`）。直接下单 / 计划单被拒不发事件（调用方当场拿到 422）。
 
@@ -242,6 +242,50 @@ EXPOSURE_LIMIT 单笔敞口 250.0x > 上限 1.0x（MEDIUM）; INSTRUMENT_EXPOSUR
 - 日亏损 / 最大回撤**严格超过**上限（等于不触发）→ 自动熔断（只允许减仓，需人工 RESET），检查不通过 message 形如「日亏损 8.12% 超过上限 4%（MEDIUM），已触发熔断」；统一发 `DRAWDOWN_ALERT`（CRITICAL），只在熔断新触发时发一次（见 §6.3）。
 - 连亏笔数 **≥** 上限（FIFO 已实现盈亏口径，`ClosedTradeCalculator`；只统计 `streak_reset_at` 之后的平仓）→ 自动触发冷静期至「最近一笔亏损时间 + `tradepulse.risk.cooldown-minutes`（默认 240）」，冷静期内开新仓被 `COOLDOWN` 检查拦截。
 - 权益水位（峰值 / 当日基线 / 连亏起点）存 `risk_states`（迁移 V38），UTC 新的一天把当日基线重置为当前权益；人工 RESET 把峰值、当日基线对齐当前权益并把连亏起点置为当前时间。
+
+### 5.4 策略额度阶梯（2026-12-05 批次 C）
+
+**下单检查码**（内部评估接口在 `source = SIGNAL` 且 `mode = LIVE` 时追加于 `LIQUIDITY_GATE` 之后，全部 blocking；直接下单 / 计划单 / 预检 / PAPER 信号不做阶梯检查、不写阶梯状态）：
+
+| 检查码 | 判定 | 典型不通过 detail |
+| --- | --- | --- |
+| `LADDER_LIVE_GATE` | 组合信号（无 `strategyId`）：`tradepulse.ladder.allow-book-live=true` 放行，默认失败；策略不存在失败；等级 L0 / HALTED 失败（HALTED 附 `note` 暂停原因）；L1–L3 通过 | 「策略阶梯 L0（纸面）：新建策略默认禁止实盘下单，请在策略页确认风险后进入 L1」 |
+| `LADDER_NOTIONAL` | 本单名义 / 权益 × 100 ≤ 阶段上限（等于通过） | 「本单名义 … USDT 占权益 …% > 上限 …%（L1 孵化）」 |
+| `LADDER_ORDERS_PER_DAY` | 今日（UTC）该策略 LIVE 订单数（`status <> REJECTED`）< 阶段上限 | 「今日该策略已下实盘单 3 笔，上限 3 笔（L1 孵化）」 |
+| `LADDER_EXPOSURE` | 本账户内该策略 LIVE 成交订单按标的净数量（ΣBUY − ΣSELL）的绝对值 × 价格（标记价，取不到用最近成交价）汇总 / 权益 ≤ 上限；L3 直接通过（敞口按账户风险等级限额） | 「策略实盘净敞口 … USDT 占权益 …% > 上限 …%」 |
+| `LADDER_DAILY_LOSS` | 该策略今日（UTC，按平仓时间）LIVE 已实现盈亏（按账户分别 FIFO 后汇总）亏损 % ≤ 上限 | 「该策略今日实盘已实现盈亏 … USDT（亏损 …% > 上限 …%）」 |
+
+任一限额失败时响应 `suggestions` 附建议（如「策略处于 L1 孵化期：单笔名义 ≤ 1% 权益、每日 ≤ 3 笔；可在策略页查看阶梯进度」）；对 L1–L3 记评估计数（`attempts` / `blocks`，供拒绝率与「连续被拦降级」，REQUIRES_NEW、失败只记日志）。限额档位（全部按下单账户权益的百分比）：L1 单笔 ≤ 1%、日 3 笔、敞口 ≤ 1%、日亏 ≤ 1%；L2 = 5% / 10 / 5% / 2%；L3 = 20% / 20 / 按账户风险等级（不设策略级敞口上限）/ 4%。
+
+**阶梯接口**（属主限定：非属主 / 平台内置策略 / 不存在一律 404）：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/strategies/{publicId}/ladder` | 当前阶梯状态；无状态行按 L0 惰性创建 |
+| `POST` | `/strategies/{publicId}/ladder/confirm` | 人工确认进入 L1（请求体 `{"acknowledgedRisk": true}`）；成功返回与 GET 相同结构 |
+
+GET / confirm 成功响应（`level` 为 `L0|L1|L2|L3|HALTED`；数值字段为 JSON 数字、时间字段为 ISO-8601 UTC 字符串；示例为人工确认后立即查询 L1 的真实形态）：
+
+```json
+{"level": "L1", "enteredAt": "2026-12-05T10:00:00Z",
+ "attempts": 0, "blocks": 0, "consecutiveDemotions": 0,
+ "confirmedBy": 2, "confirmedAt": "2026-12-05T10:00:00Z", "note": "人工确认进入 L1",
+ "limits": {"orderNotionalPct": 1, "ordersPerDay": 3, "exposurePct": 1, "dailyLossPct": 1},
+ "progress": {"closedTrades": 0, "requiredTrades": 60, "stageDays": 0, "requiredDays": 28,
+              "meanReturnPct": 0, "tStat": 0, "sharpe": 0, "drawdownPct": null,
+              "rejectionRate": 0, "consecutiveLosses": 0, "todayRealizedPnl": 0,
+              "promotable": false,
+              "unmet": ["实盘平仓样本 0/60 笔不足", "当前阶段 0/28 天不足",
+                        "期望值需 > 0 且 t > 1.96（当前均值 0%，t=0）", "权益数据缺失，无法核实回撤"]},
+ "events": [{"fromLevel": "L0", "toLevel": "L1", "reason": "人工确认进入 L1",
+             "createdAt": "2026-12-05T10:00:00Z"}]}
+```
+
+字段口径：`limits.exposurePct` 为 null 表示该阶段不设策略级敞口上限（L3）；L3 的 `progress.requiredTrades` / `requiredDays` 为 null（无下一级）；L0 / HALTED 的 `requiredTrades` / `requiredDays` 按「进入 L1 后」的 L1 → L2 要求填、`promotable` 恒为 false；`drawdownPct` 可为 null（主账户缺失，无法核实回撤）；`rejectionRate` 为百分数 `blocks / attempts × 100`（无评估时 0）；`unmet` 为空列表表示自动晋级条件全部满足（与定时评估同一判据）；`events` 为最近 20 条迁移事件（id 降序），自动晋级 / 降级与人工确认都落事件。
+
+错误：confirm 未勾选 → 400 `VALIDATION_ERROR`「进入 L1 前必须勾选风险确认（acknowledgedRisk=true）」；当前不是 L0 / HALTED → 409 `CONFLICT`「策略已在阶梯中（当前 L1）」（message 带当前等级）。连续降级计数在人工确认时**不清零**（只有自动晋升清零）。
+
+**策略列表 / 详情**：`GET /api/v1/strategies` 与 `GET /api/v1/strategies/{publicId}` 响应新增 `ladderLevel` 字符串字段（无状态行 / 平台策略为 `"L0"`）。
 
 ## 6. 提醒
 
@@ -288,9 +332,9 @@ EXPOSURE_LIMIT 单笔敞口 250.0x > 上限 1.0x（MEDIUM）; INSTRUMENT_EXPOSUR
 
 | 已实现（有产生点） | 未实现（无产生点） |
 | --- | --- |
-| `SIGNAL_CREATED`、`ORDER_FILLED`、`ORDER_REJECTED`、`RISK_LIMIT_BREACH`（熔断触发时；2026-12-05 起也用于距强平缓冲）、`SL_TP_TRIGGERED`、`RISK_LEVEL_CHANGED`、`DRAWDOWN_ALERT`、`DAILY_REPORT`、`LIQUIDITY_GATE_TRIGGERED`（信号被拦时） | `ORDER_SUBMITTED`、`POSITION_CAP_REACHED`、`PERMISSION_CHANGED`、`DIRECTION_VETOED`、`REVERSAL_WATCH` |
+| `SIGNAL_CREATED`、`ORDER_FILLED`、`ORDER_REJECTED`、`RISK_LIMIT_BREACH`（熔断触发时；2026-12-05 起也用于距强平缓冲）、`SL_TP_TRIGGERED`、`RISK_LEVEL_CHANGED`、`DRAWDOWN_ALERT`、`DAILY_REPORT`、`LIQUIDITY_GATE_TRIGGERED`（信号被拦时）、`LADDER_PROMOTED`、`LADDER_DEMOTED`（策略阶梯晋级 / 降级） | `ORDER_SUBMITTED`、`POSITION_CAP_REACHED`、`PERMISSION_CHANGED`、`DIRECTION_VETOED`、`REVERSAL_WATCH` |
 
-**2026-12-05 批次 A / 批次 B 新增事件的级别、eventKey 与 payload**（事件层按 eventKey + 规则静默窗口去重聚合；止损止盈 / 距强平另有监控进程内的事件级去重，见产生点列。中文名映射见告警页：日亏损/回撤告警、风险等级变化、止损/止盈触发、每日报告、流动性闸门触发）：
+**2026-12-05 批次 A / 批次 B / 批次 C 新增事件的级别、eventKey 与 payload**（事件层按 eventKey + 规则静默窗口去重聚合；止损止盈 / 距强平另有监控进程内的事件级去重，见产生点列。中文名映射见告警页：日亏损/回撤告警、风险等级变化、止损/止盈触发、每日报告、流动性闸门触发、策略阶梯晋级、策略阶梯降级）：
 
 | 事件 | 级别 | eventKey | payload | 产生点 |
 | --- | --- | --- | --- | --- |
@@ -300,6 +344,8 @@ EXPOSURE_LIMIT 单笔敞口 250.0x > 上限 1.0x（MEDIUM）; INSTRUMENT_EXPOSUR
 | `DAILY_REPORT` | INFO | `daily-report:{accountId}:{yyyy-MM-dd}`（UTC 日期） | `accountId`、`date`、`closedTrades`、`wins`、`realizedPnl`、`orderCount`、`openPositions` | 每日 00:10 UTC（`tradepulse.position.daily-report-cron`）对昨日创建过订单的账户各发一条；无订单不发 |
 | `LIQUIDITY_GATE_TRIGGERED` | WARN | `risk-block:{accountId}:{clientOrderId；为空时 instrumentId@UTC分钟}:{失败项指纹}` | `accountId`、`instrumentId`、`interval`、`side`、`qty`、`price`、`failedChecks` | 内部评估接口（source = SIGNAL）被拒且失败项含 `LIQUIDITY_GATE`（§5.2；失败项不含时发 `RISK_LIMIT_BREACH` WARN，eventKey 相同规则），60 分钟节流 |
 | `RISK_LIMIT_BREACH`（距强平缓冲） | CRITICAL | `liq-buffer:{accountId}:{instrumentId}` | `accountId`、`instrumentId`、`interval`（`1h`） | 持仓中监控：仅 LIVE 且杠杆 > 1，不利变动 ≥ 80% ×（1/杠杆 − 0.5%）；事件级去重，缓冲恢复后清除 |
+| `LADDER_PROMOTED` | INFO | `ladder:{strategyId}:{toLevel}:{yyyyMMdd'T'HHmm}`（UTC 分钟） | `strategyId`、`fromLevel`、`toLevel` | 阶梯定时评估满足全部晋级条件（样本 ≥ 60/120、阶段 ≥ 28 天、EV > 0 且 t > 1.96、回撤 ≤ 6%/10%、夏普 ≥ 1.0 仅 L2→L3、拒绝率 < 5%，§5.4）；发给策略属主，正文带原因与晋级后限额 |
+| `LADDER_DEMOTED` | WARN（目标为 HALTED 时 CRITICAL） | `ladder:{strategyId}:{toLevel}:{yyyyMMdd'T'HHmm}`（UTC 分钟） | `strategyId`、`fromLevel`、`toLevel` | 定时评估先判降级：连亏 ≥ 3/4/5、今日亏损 % 超上限、回撤 > 6%（L2）/ > 15%（L3）、连续被拦 ≥ 3 次，任一命中降一档；连续两次降级 → HALTED 并归零计数；正文带原因与降级后限额 |
 
 **告警快照图（路径更正）**：实际为 `GET /api/v1/chart-snapshots?instrumentId=&interval=&bars=&entry=&stop=&target=`（服务端渲染，返回 `image/png`）；原契约的 `GET /alert-events/{publicId}/snapshot.png` 不存在。
 
@@ -351,4 +397,4 @@ EXPOSURE_LIMIT 单笔敞口 250.0x > 上限 1.0x（MEDIUM）; INSTRUMENT_EXPOSUR
 - 新增接口不改变现有 `/api/v1/signals`、`/orders`、`/paper`、`/risk-rules` 的语义；**`risk_rules` 未扩展**——旧四字段限额在 LIVE 提交阶段继续生效，与本轮限额矩阵两套并存。
 - PAPER 与 LIVE 对限额矩阵走同一检查实现：2026-12-04 起计划预检、直接下单（开仓单）与信号链路（经内部评估接口，见 §5.2）共用 `OrderRiskEvaluator`；直接下单与信号链路无 `orderToken`。`risk_rules` 旧四字段限额在 LIVE 提交阶段继续生效（见上条）。
 - 图表分支的 `chart-studies` 接口不变；区域自动落库（M5）未实现，`zones` 表未建。
-- 数据库迁移实际为 V30–V39（V38 `risk_states` 跟踪列、V39 `position_plans` 生命周期列，见设计 §10）。
+- 数据库迁移实际为 V30–V40（V38 `risk_states` 跟踪列、V39 `position_plans` 生命周期列、V40 `strategy_ladder_states` / `strategy_ladder_events`（§5.4），见设计 §10）。
