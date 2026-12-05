@@ -737,6 +737,14 @@ def test_handle_signal_calls_risk_evaluate_with_contract_params(mock_risk):
         assert kwargs["qty"] == Decimal("0.5")
         assert kwargs["price"] == Decimal("42000")
         assert kwargs["source"] == "SIGNAL"
+        # Context fields for the backend's alert dedup / snapshot rendering.
+        assert kwargs["client_order_id"] == client_order_id(
+            UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+            datetime(2026, 8, 10, 12, 0, 0, tzinfo=timezone.utc),
+        )
+        assert kwargs["strategy_id"] == 10
+        assert kwargs["mode"] == "PAPER"
+        assert kwargs["interval"] == "1h"
 
 
 def test_handle_signal_evaluate_side_is_uppercased(mock_risk):
@@ -1088,6 +1096,8 @@ def test_handle_signal_live_blocked_by_limits_does_not_insert(
 
 def test_handle_book_signal_calls_risk_evaluate_with_qty_1(mock_risk):
     conn = MagicMock()
+    book_pub = UUID("dddddddd-dddd-dddd-dddd-dddddddddddd")
+    bar = datetime(2026, 8, 10, 12, 0, 0, tzinfo=timezone.utc)
     with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
         _paper_book_env(mock_db)
 
@@ -1100,6 +1110,11 @@ def test_handle_book_signal_calls_risk_evaluate_with_qty_1(mock_risk):
         assert kwargs["price"] == Decimal("42000")
         assert kwargs["side"] == "BUY"
         assert kwargs["source"] == "SIGNAL"
+        # Book signals carry no strategy_id; the rest is context passthrough.
+        assert kwargs["client_order_id"] == client_order_id(book_pub, bar)
+        assert kwargs["strategy_id"] is None
+        assert kwargs["mode"] == "PAPER"
+        assert kwargs["interval"] == "1h"
 
 
 def test_handle_book_signal_blocked_by_limits_does_not_insert(mock_risk, caplog):

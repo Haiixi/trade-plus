@@ -21,6 +21,12 @@ Configuration (environment variables):
     (read once when the shared httpx.Client is lazily created; later env
     changes need ``reset_client()`` to take effect)
 
+Besides the order itself the request carries optional context fields used by
+the backend for blocked-signal alert dedup and snapshot rendering:
+``clientOrderId`` / ``strategyId`` / ``mode`` / ``interval`` (all nullable;
+``strategyId`` is a JSON integer, ``mode`` is uppercased, the others are sent
+as-is). They are context only: the verdict always comes from the backend.
+
 The token is only ever sent in the ``X-Internal-Token`` request header; it is
 never logged and never included in exception messages.
 """
@@ -117,12 +123,25 @@ def evaluate_order(
     qty: Any,
     price: Any,
     source: str = "SIGNAL",
+    client_order_id: str | None = None,
+    strategy_id: int | None = None,
+    mode: str | None = None,
+    interval: str | None = None,
 ) -> dict[str, Any]:
     """
     Ask the Java backend whether an order may be created. Returns the parsed
     200-response dict (with a boolean ``allowed`` field); a 422 refusal is
     normalized into an equivalent ``allowed=false`` verdict whose failing
     check carries the refusal message.
+
+    ``client_order_id`` / ``strategy_id`` / ``mode`` / ``interval`` are
+    optional context fields sent as ``clientOrderId`` / ``strategyId`` /
+    ``mode`` / ``interval``: the backend uses ``clientOrderId`` as the
+    dedup key for blocked-signal alerts and ``interval`` to render the
+    snapshot chart; ``strategyId`` and ``mode`` are received but never
+    influence the verdict. ``strategy_id`` is sent as a JSON integer (null
+    when not given), ``mode`` is uppercased, ``client_order_id`` and
+    ``interval`` are sent as-is (null when not given).
 
     Raises :class:`RiskApiUnavailable` on any failure; callers must treat
     "unavailable" as "not allowed" (fail closed).
@@ -145,6 +164,10 @@ def evaluate_order(
             "leverage": None,
             "period": None,
             "source": str(source),
+            "clientOrderId": client_order_id,
+            "strategyId": None if strategy_id is None else int(strategy_id),
+            "mode": None if mode is None else str(mode).upper(),
+            "interval": interval,
         }
     except (InvalidOperation, ValueError, AttributeError, TypeError) as ex:
         raise _unavailable(f"invalid request value: {type(ex).__name__}") from ex

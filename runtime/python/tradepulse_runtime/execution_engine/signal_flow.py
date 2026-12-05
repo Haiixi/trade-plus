@@ -111,9 +111,16 @@ def _risk_gate(
     qty: Decimal,
     price: Decimal,
     coid: str,
+    strategy_id: int | None = None,
+    mode: str | None = None,
+    interval: str | None = None,
 ) -> bool:
     """
     Risk-limit gate before order creation: True iff the order may be created.
+
+    ``strategy_id`` / ``mode`` / ``interval`` are passed through to the risk
+    API as context fields (client_order_id comes from ``coid``); they never
+    change the gate's verdict or control flow.
 
     Fail-closed: an "allowed=false" verdict or any evaluation failure (missing
     token, transport error, timeout, bad response) blocks the order and leaves
@@ -147,6 +154,10 @@ def _risk_gate(
                 qty=qty,
                 price=price,
                 source="SIGNAL",
+                client_order_id=coid,
+                strategy_id=strategy_id,
+                mode=mode,
+                interval=interval,
             )
         except risk_api.RiskApiUnavailable as ex:
             reason = str(ex) or type(ex).__name__
@@ -449,6 +460,9 @@ def handle_signal(conn: Any, signal_row: dict[str, Any]) -> None:
         qty=qty,
         price=close,
         coid=coid,
+        strategy_id=strategy["id"],
+        mode=mode,
+        interval=interval,
     ):
         return
     inserted = db.insert_signal_order(
@@ -632,6 +646,9 @@ def handle_book_signal(conn: Any, signal_row: dict[str, Any]) -> None:
         qty=BOOK_ORDER_QTY,
         price=close,
         coid=coid,
+        strategy_id=None,
+        mode=mode,
+        interval=interval,
     ):
         return
     inserted = db.insert_signal_order(

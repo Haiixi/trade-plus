@@ -96,6 +96,10 @@ def test_evaluate_order_sends_contract_request_and_parses_response(monkeypatch):
         "leverage": None,
         "period": None,
         "source": "SIGNAL",
+        "clientOrderId": None,
+        "strategyId": None,
+        "mode": None,
+        "interval": None,
     }
 
 
@@ -107,6 +111,29 @@ def test_evaluate_order_account_id_is_json_integer(monkeypatch):
 
     assert captured["body"]["accountId"] == 99
     assert isinstance(captured["body"]["accountId"], int)
+
+
+def test_evaluate_order_sends_context_fields_when_given(monkeypatch):
+    # clientOrderId/strategyId/mode/interval are context fields for the
+    # backend's blocked-signal alert dedup and snapshot rendering.
+    captured, handler = _capture_handler(httpx.Response(200, json=ALLOWED_TRUE))
+    _use_transport(monkeypatch, handler)
+
+    _evaluate(
+        client_order_id="sig:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee:2026-08-10T12:00:00Z",
+        strategy_id=10,
+        mode="paper",
+        interval="1h",
+    )
+
+    body = captured["body"]
+    assert body["clientOrderId"] == (
+        "sig:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee:2026-08-10T12:00:00Z"
+    )
+    assert body["strategyId"] == 10
+    assert isinstance(body["strategyId"], int)  # JSON integer, not a string
+    assert body["mode"] == "PAPER"  # normalized to uppercase
+    assert body["interval"] == "1h"
 
 
 @pytest.mark.parametrize(
