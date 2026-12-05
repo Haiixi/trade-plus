@@ -28,7 +28,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 实盘信号下单的策略阶梯校验（需求 §6.2）：仅 source = SIGNAL 且 mode = LIVE 时调用
- * （判定在 {@link com.tradepulse.paper.support.OrderRiskEvaluationRequest#ladderApplies()}）。
+ * （判定在 {@code OrderRiskEvaluator.evaluateCore}，由它在 LIQUIDITY_GATE 之后调用并追加检查项）。
  * 直接下单 / 计划单 / precheck / PAPER 信号一律不进入本类，也不写阶梯状态。
  *
  * <p>检查项（全部 blocking，追加在 LIQUIDITY_GATE 之后）：
