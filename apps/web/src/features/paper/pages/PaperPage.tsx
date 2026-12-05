@@ -1103,6 +1103,11 @@ export function PaperPage() {
                             <tr key={o.publicId}>
                               <td className="mono" data-label="标的">
                                 {o.instrumentId}
+                                {o.autoExecuted ? (
+                                  <span className="badge" style={{ marginLeft: 8 }} title="由 AUTO / AUTO_LIMITED 自动执行">
+                                    自动执行
+                                  </span>
+                                ) : null}
                               </td>
                               <td className="mono" data-label="策略">
                                 {o.strategyPublicId ?? '—'}

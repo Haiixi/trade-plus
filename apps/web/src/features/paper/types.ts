@@ -72,6 +72,8 @@ export type Order = {
   limitPrice?: string | null;
   status: OrderStatus;
   mode: OrderMode;
+  /** 需求 §6.1 第 4 条：TRUE = 由 auto-execute（AUTO / AUTO_LIMITED）自动下单。 */
+  autoExecuted: boolean;
   clientOrderId: string;
   rejectReason: string | null;
   strategyPublicId: string | null;
