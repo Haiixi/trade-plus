@@ -56,6 +56,9 @@ tradepulse:
     cron: "0 0 16 * * MON-FRI"
   secrets:
     aes-key: "${TRADEPULSE_SECRETS_AES_KEY:tradepulse-dev-aes-key-32bytes!!}"
+  risk:
+    # 连亏触发的强制冷静时长（分钟）；冷静期从最近一笔亏损的成交时间起算
+    cooldown-minutes: ${TRADEPULSE_RISK_COOLDOWN_MINUTES:240}
   exchange:
     live-verify: true
     allow-mainnet: false

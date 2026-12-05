@@ -53,8 +53,8 @@ class AlertDispatcherUnsupportedKindTest {
 
         AlertDispatcher.Result result = dispatcher.dispatch(event, List.of(legacy, supported));
 
-        // 支持渠道耗尽 MAX_ATTEMPTS=3 次重试，存量渠道不消耗任何 attempts
-        assertThat(result.attempts()).isEqualTo(3);
+        // 支持渠道耗尽 MAX_ATTEMPTS=5 次重试（需求 §3.4 A7），存量渠道不消耗任何 attempts
+        assertThat(result.attempts()).isEqualTo(5);
         assertThat(result.status()).isEqualTo("FAILED");
         assertThat(result.note()).contains("旧短信渠道").contains("暂无投递实现");
     }

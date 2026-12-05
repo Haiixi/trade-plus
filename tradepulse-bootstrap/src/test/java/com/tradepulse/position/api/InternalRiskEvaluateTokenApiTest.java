@@ -5,11 +5,17 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -21,11 +27,14 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import com.tradepulse.alert.domain.AlertEvent;
+import com.tradepulse.alert.repo.AlertEventRepository;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
@@ -33,6 +42,7 @@ import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.position.repo.RiskSnapshotRepository;
+import com.tradepulse.position.service.SignalBlockAlertService;
 
 /** 内部风控评估（配置令牌后）：鉴权、共享检查结果、SIGNAL 不写快照与减仓放行（设计 §6）。 */
 @SpringBootTest(properties = "tradepulse.internal-token=internal-evaluate-test-token")
@@ -58,6 +68,9 @@ class InternalRiskEvaluateTokenApiTest {
 
     @Autowired
     private RiskSnapshotRepository riskSnapshotRepository;
+
+    @Autowired
+    private AlertEventRepository alertEventRepository;
 
     @BeforeEach
     void ensureInstrument() {
@@ -184,6 +197,156 @@ class InternalRiskEvaluateTokenApiTest {
                 Arguments.of("LONG", "1", "10", null, "side 非 BUY/SELL"),
                 Arguments.of("BUY", "0", "10", null, "qty 非正数"),
                 Arguments.of("BUY", "1", "10", 11, "leverage 超出 1–10"));
+    }
+
+    /** SIGNAL 被拦：发一条 RISK_LIMIT_BREACH / WARN 告警（eventKey risk-block:账户:clientOrderId:指纹，payload 带 instrumentId）；同一 clientOrderId 重复请求被 60 分钟节流，不再新增。 */
+    @Test
+    void evaluate_signalBlockedByLimits_publishesRiskLimitAlertOnce() throws Exception {
+        String jwt = loginAccessToken();
+        Long accountId = createAccountInternalId(jwt);
+        Long userId = accountRepository.findById(accountId).orElseThrow().getUserId();
+        // 账户级覆盖：单笔名义上限 MEDIUM 0.1 → BUY 600×10 = 0.6x 被拒（确定性失败项 EXPOSURE_LIMIT）
+        String accountPublicId =
+                accountRepository.findById(accountId).orElseThrow().getPublicId().toString();
+        updateAccountLimit(jwt, accountPublicId, "maxOrderNotionalMultiple", "0.05", "0.1", "0.2");
+        String body = """
+                {"accountId":%d,"instrumentId":"%s",
+                 "side":"BUY","qty":"600","price":"10",
+                 "stop":null,"leverage":null,"period":null,"source":"SIGNAL",
+                 "clientOrderId":"sig-block-1","strategyId":5,"mode":"PAPER","interval":"1h"}
+                """
+                .formatted(accountId, INSTRUMENT_ID);
+
+        mockMvc.perform(
+                        post("/internal/v1/risk/evaluate")
+                                .header(InternalRiskController.TOKEN_HEADER, TOKEN)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.allowed").value(false));
+
+        List<AlertEvent> blocked = riskBlockEvents(userId, accountId);
+        assertThat(blocked).hasSize(1);
+        AlertEvent event = blocked.get(0);
+        assertThat(event.getEventType()).isEqualTo(SignalBlockAlertService.TYPE_RISK_LIMIT_BREACH);
+        assertThat(event.getLevel()).isEqualTo("WARN");
+        assertThat(event.getEventKey()).startsWith("risk-block:" + accountId + ":sig-block-1:");
+        assertThat(event.getPayload()).contains("\"instrumentId\":\"" + INSTRUMENT_ID + "\"");
+        assertThat(event.getPayload()).contains("\"interval\":\"1h\"");
+        assertThat(event.getPayload()).contains("\"side\":\"BUY\"");
+        assertThat(event.getBody()).contains("不会生成订单");
+
+        // 同一 clientOrderId 重复请求：同一 eventKey 在 60 分钟内只发一次
+        mockMvc.perform(
+                        post("/internal/v1/risk/evaluate")
+                                .header(InternalRiskController.TOKEN_HEADER, TOKEN)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.allowed").value(false));
+        assertThat(riskBlockEvents(userId, accountId)).hasSize(1);
+    }
+
+    /** SIGNAL 被 LIQUIDITY_GATE 拦截：告警类型为 LIQUIDITY_GATE_TRIGGERED / WARN。 */
+    @Test
+    void evaluate_signalBlockedByLiquidityGate_publishesLiquidityGateAlert() throws Exception {
+        String jwt = loginAccessToken();
+        Long accountId = createAccountInternalId(jwt);
+        Long userId = accountRepository.findById(accountId).orElseThrow().getUserId();
+        String window = tradingWindowOutsideNow();
+        try {
+            mockMvc.perform(
+                            put("/api/v1/risk/gates/" + INSTRUMENT_ID)
+                                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"tradingWindows\":\"%s\",\"liquidityEnforced\":false}"
+                                            .formatted(window)))
+                    .andExpect(status().isOk());
+
+            mockMvc.perform(
+                            post("/internal/v1/risk/evaluate")
+                                    .header(InternalRiskController.TOKEN_HEADER, TOKEN)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("""
+                                            {"accountId":%d,"instrumentId":"%s",
+                                             "side":"BUY","qty":"1","price":"10",
+                                             "stop":null,"leverage":null,"period":null,"source":"SIGNAL",
+                                             "clientOrderId":"sig-gate-1"}
+                                            """
+                                                    .formatted(accountId, INSTRUMENT_ID)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.allowed").value(false));
+
+            List<AlertEvent> blocked = riskBlockEvents(userId, accountId);
+            assertThat(blocked).hasSize(1);
+            assertThat(blocked.get(0).getEventType())
+                    .isEqualTo(SignalBlockAlertService.TYPE_LIQUIDITY_GATE);
+            assertThat(blocked.get(0).getLevel()).isEqualTo("WARN");
+        } finally {
+            // 恢复配置，避免影响同库其他用例（清空时段窗口即全天放行）
+            mockMvc.perform(
+                            put("/api/v1/risk/gates/" + INSTRUMENT_ID)
+                                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"tradingWindows\":null,\"liquidityEnforced\":false}"))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    /** allowed=true 不发告警；带 strategyId / mode 的新字段正常接受、参与评估不受影响。 */
+    @Test
+    void evaluate_allowedWithNewFields_doesNotPublishAlert() throws Exception {
+        String jwt = loginAccessToken();
+        Long accountId = createAccountInternalId(jwt);
+        Long userId = accountRepository.findById(accountId).orElseThrow().getUserId();
+
+        mockMvc.perform(
+                        post("/internal/v1/risk/evaluate")
+                                .header(InternalRiskController.TOKEN_HEADER, TOKEN)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {"accountId":%d,"instrumentId":"%s",
+                                         "side":"BUY","qty":"1","price":"10",
+                                         "stop":null,"leverage":null,"period":null,"source":"SIGNAL",
+                                         "clientOrderId":"sig-ok-1","strategyId":7,"mode":"PAPER"}
+                                        """
+                                                .formatted(accountId, INSTRUMENT_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.allowed").value(true));
+
+        assertThat(riskBlockEvents(userId, accountId)).isEmpty();
+    }
+
+    /** 按账户过滤 risk-block 前缀事件：同类各用例共用种子用户，用账户 id 隔离断言范围。 */
+    private List<AlertEvent> riskBlockEvents(Long userId, Long accountId) {
+        return alertEventRepository
+                .findByUserIdOrderByCreatedAtDesc(userId, PageRequest.of(0, 200)).stream()
+                .filter(event -> event.getEventKey().startsWith("risk-block:" + accountId + ":"))
+                .toList();
+    }
+
+    /** 通过 PUT /api/v1/risk/limits 给账户（ACCOUNT scope）写一个限额覆盖。 */
+    private void updateAccountLimit(
+            String jwt, String accountId, String key, String low, String medium, String high)
+            throws Exception {
+        mockMvc.perform(
+                        put("/api/v1/risk/limits")
+                                .param("accountPublicId", accountId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"scope":"ACCOUNT","limits":{"%s":{"low":"%s","medium":"%s","high":"%s","action":"REJECT"}}}
+                                        """
+                                                .formatted(key, low, medium, high)))
+                .andExpect(status().isOk());
+    }
+
+    /** 当前 UTC 时刻 +2h 至 +3h 的窗口（保证不含现在）。 */
+    private static String tradingWindowOutsideNow() {
+        DateTimeFormatter format = DateTimeFormatter.ofPattern("HH:mm");
+        LocalTime start = LocalTime.now(ZoneOffset.UTC).plusHours(2).truncatedTo(ChronoUnit.MINUTES);
+        return start.format(format) + "-" + start.plusHours(1).format(format);
     }
 
     private static String validBody(Long accountId, String side, String qty, String price, String source) {

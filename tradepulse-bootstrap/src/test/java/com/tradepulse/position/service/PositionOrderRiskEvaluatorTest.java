@@ -18,12 +18,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 
 import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.domain.Order;
 import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
@@ -57,6 +59,10 @@ class PositionOrderRiskEvaluatorTest {
     private final OrderRepository orderRepository = mock(OrderRepository.class);
     private final InstrumentGateService gateService = mock(InstrumentGateService.class);
     private final RiskSnapshotWriter snapshotWriter = mock(RiskSnapshotWriter.class);
+    private final AccountRiskTracker riskTracker = mock(AccountRiskTracker.class);
+    // 真实检测器（与评估器共享 orderRepository / stateService 打桩），连亏、日亏损用例才有意义
+    private final RiskBreachDetector breachDetector =
+            new RiskBreachDetector(orderRepository, stateService, 240);
 
     private final OrderRiskEvaluator evaluator = new OrderRiskEvaluator(
             accountRepository,
@@ -67,7 +73,9 @@ class PositionOrderRiskEvaluatorTest {
             stateService,
             orderRepository,
             gateService,
-            snapshotWriter);
+            snapshotWriter,
+            riskTracker,
+            breachDetector);
 
     private Account stubAccount(
             String equity, Map<Layer, BigDecimal> usedByLayer, Map<String, BigDecimal> usedByInstrument) {
@@ -87,6 +95,14 @@ class PositionOrderRiskEvaluatorTest {
         when(stateService.stateOf(ACCOUNT_ID)).thenReturn(RiskState.initial(ACCOUNT_ID));
         when(orderRepository.countByAccountIdAndCreatedAtAfter(eq(ACCOUNT_ID), any(Instant.class)))
                 .thenReturn(0L);
+        // 默认无平仓历史；权益跟踪回传「基线 = 峰值 = 当前权益」（无亏损、无回撤）
+        when(orderRepository.findByAccountIdAndStatusOrderByIdAsc(eq(ACCOUNT_ID), any()))
+                .thenReturn(List.of());
+        when(riskTracker.observe(eq(account), any(BigDecimal.class), any()))
+                .thenAnswer(invocation -> new AccountRiskTracker.Observation(
+                        invocation.getArgument(1),
+                        invocation.getArgument(1),
+                        Instant.now()));
         when(gateService.evaluate(INSTRUMENT))
                 .thenReturn(new GateEvaluator.Result(true, "未配置闸门，按放行处理"));
     }
@@ -125,7 +141,7 @@ class PositionOrderRiskEvaluatorTest {
 
         assertThat(evaluation.allowed()).isTrue();
         assertThat(evaluation.reducing()).isFalse();
-        assertThat(evaluation.checks()).hasSize(9);
+        assertThat(evaluation.checks()).hasSize(12);
         verify(limitService).effective(USER_ID, ACCOUNT_ID);
         verify(stateService).stateOf(ACCOUNT_ID);
     }
@@ -149,7 +165,7 @@ class PositionOrderRiskEvaluatorTest {
             assertThat(evaluation.notional()).isEqualTo("3000.0");
         }
         verifyNoInteractions(allocationService, limitService, stateService, orderRepository, gateService);
-        verifyNoInteractions(valuation, snapshotWriter);
+        verifyNoInteractions(valuation, snapshotWriter, riskTracker);
     }
 
     /** 权益为 0：开仓被 422 明确拒绝，不写快照（避免除零 500）。 */
@@ -192,7 +208,7 @@ class PositionOrderRiskEvaluatorTest {
         OrderRiskEvaluation evaluation = evaluate("SELL", "150", "50", null, null, null, "SIGNAL");
 
         assertThat(evaluation.reducing()).isFalse();
-        assertThat(evaluation.checks()).hasSize(9);
+        assertThat(evaluation.checks()).hasSize(12);
         verify(limitService).effective(USER_ID, ACCOUNT_ID);
     }
 
@@ -207,7 +223,7 @@ class PositionOrderRiskEvaluatorTest {
         OrderRiskEvaluation evaluation = evaluate("SELL", "10", "50", null, null, null, "SIGNAL");
 
         assertThat(evaluation.reducing()).isFalse();
-        assertThat(evaluation.checks()).hasSize(9);
+        assertThat(evaluation.checks()).hasSize(12);
     }
 
     /** 计划上下文（stop / leverage）透传共享逻辑：保证金按给定杠杆、单笔风险按给定止损。 */
@@ -287,5 +303,72 @@ class PositionOrderRiskEvaluatorTest {
 
         assertThat(evaluation.allowed()).isFalse();
         assertThat(evaluation.blockedMessage()).startsWith("EXPOSURE_LIMIT ");
+    }
+
+    /** 连亏达到上限：自动调用 cooldown，CONSECUTIVE_LOSSES 拦截本单，不触发熔断。 */
+    @Test
+    void consecutiveLossesTriggersCooldownAndBlocksOpening() {
+        Account account = stubAccount("10000", Map.of(), Map.of());
+        stubEnvironment(account, AllocationConfig.defaults(2, RiskTier.MEDIUM), RiskLimits.defaults());
+        Instant now = Instant.now();
+        // 两笔亏损的往返成交（FIFO）：各亏 5 / 10 → 连亏 2 笔达到 LOW 上限
+        when(orderRepository.findByAccountIdAndStatusOrderByIdAsc(eq(ACCOUNT_ID), eq("FILLED")))
+                .thenReturn(List.of(
+                        filledOrder(1, "BUY", "1", "100", now.minusSeconds(120)),
+                        filledOrder(2, "SELL", "1", "95", now.minusSeconds(90)),
+                        filledOrder(3, "BUY", "1", "100", now.minusSeconds(60)),
+                        filledOrder(4, "SELL", "1", "90", now.minusSeconds(30))));
+
+        OrderRiskEvaluation evaluation = evaluate("BUY", "1", "100", null, null, null, "DIRECT");
+
+        OrderRiskEvaluation.Check streak = check(evaluation, "CONSECUTIVE_LOSSES");
+        assertThat(streak.pass()).isFalse();
+        assertThat(streak.detail()).contains("连亏 2 笔").contains("已触发冷静期至");
+        assertThat(evaluation.allowed()).isFalse();
+        ArgumentCaptor<Instant> until = ArgumentCaptor.forClass(Instant.class);
+        verify(stateService).cooldown(eq(ACCOUNT_ID), until.capture(), any());
+        assertThat(until.getValue()).isAfter(Instant.now());
+        verify(stateService, never()).trigger(any(), any());
+    }
+
+    /** 日亏损超过上限：自动调用 trigger，DAILY_LOSS_LIMIT 拦截本单。 */
+    @Test
+    void dailyLossOverLimitTriggersKillSwitch() {
+        Account account = stubAccount("9500", Map.of(), Map.of());
+        stubEnvironment(account, AllocationConfig.defaults(2, RiskTier.MEDIUM), RiskLimits.defaults());
+        // 当日基线 10000、当前 9500 → 日亏损 5% > 低档 2%（小单计算等级 LOW，生效上限取 LOW 档）
+        when(riskTracker.observe(eq(account), any(BigDecimal.class), any()))
+                .thenAnswer(invocation -> new AccountRiskTracker.Observation(
+                        new BigDecimal("10000"), new BigDecimal("10050"), Instant.now()));
+
+        OrderRiskEvaluation evaluation = evaluate("BUY", "1", "100", null, null, null, "SIGNAL");
+
+        OrderRiskEvaluation.Check daily = check(evaluation, "DAILY_LOSS_LIMIT");
+        assertThat(daily.pass()).isFalse();
+        assertThat(daily.detail()).contains("日亏损 5.0% 超过上限 2.0%").contains("已触发熔断");
+        verify(stateService).trigger(eq(ACCOUNT_ID), any());
+        assertThat(evaluation.allowed()).isFalse();
+    }
+
+    private static OrderRiskEvaluation.Check check(OrderRiskEvaluation evaluation, String code) {
+        return evaluation.checks().stream()
+                .filter(c -> c.code().equals(code))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("缺少校验项 " + code));
+    }
+
+    private static Order filledOrder(long seq, String side, String qty, String price, Instant filledAt) {
+        return new Order(
+                UUID.randomUUID(),
+                ACCOUNT_ID,
+                INSTRUMENT,
+                side,
+                new BigDecimal(qty),
+                new BigDecimal(price),
+                "FILLED",
+                "PAPER",
+                "test-" + seq,
+                filledAt.minusSeconds(10),
+                filledAt);
     }
 }

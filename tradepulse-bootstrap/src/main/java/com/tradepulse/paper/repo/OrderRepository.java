@@ -19,6 +19,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     List<Order> findByAccountIdAndStatusOrderByCreatedAtAscIdAsc(Long accountId, String status);
 
+    /** 按账户取某状态的订单，id 升序：平仓记录计算器（FIFO）要求输入严格按 id 排序。 */
+    List<Order> findByAccountIdAndStatusOrderByIdAsc(Long accountId, String status);
+
     boolean existsByAccountIdAndStatus(Long accountId, String status);
 
     long countByAccountIdAndCreatedAtAfter(Long accountId, Instant createdAt);

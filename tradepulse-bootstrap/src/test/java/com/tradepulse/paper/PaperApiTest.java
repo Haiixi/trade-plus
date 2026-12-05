@@ -583,7 +583,8 @@ class PaperApiTest {
                         new BigDecimal("100"),
                         new BigDecimal("10.5"),
                         null));
-        // 直接落库构造「未熔断、冷静期中」的状态（kill-switch API 不单独设置冷静期）
+        // 直接落库构造「未熔断、冷静期中」的状态（也可经 kill-switch 的 COOLDOWN 动作设置，见
+        // killSwitchCooldownAction 用例；这里直接落库以覆盖「无 kill 记录、只有冷静期」的形态）
         com.tradepulse.position.domain.RiskState cooldown =
                 com.tradepulse.position.domain.RiskState.initial(internalId);
         cooldown.setCooldownUntil(Instant.now().plusSeconds(3600));
@@ -625,6 +626,167 @@ class PaperApiTest {
                                                 .formatted(accountId, INSTRUMENT_ID)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.side").value("SELL"));
+    }
+
+    /** 连亏限额自动触发：两笔亏损的往返成交后，BUY 被 CONSECUTIVE_LOSSES 拦截并自动写入冷静期；RESET 后放行。 */
+    @Test
+    void consecutiveLosses_autoCooldown_blocksBuy_resetRestores() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createAccount(token);
+        Long internalId = internalAccountId(accountId);
+        // createdAt 放在昨天（不影响「今日已下单」计数），updatedAt 为成交时刻（Python 落库成交时更新）
+        Instant createdAt = Instant.now().minusSeconds(24 * 3600);
+        Instant filledAt = Instant.now().minusSeconds(60);
+        orderRepository.save(filledOrder(internalId, "BUY", "1", "10", "cl-1-" + UUID.randomUUID(), createdAt, filledAt.minusSeconds(30)));
+        orderRepository.save(filledOrder(internalId, "SELL", "1", "9", "cl-2-" + UUID.randomUUID(), createdAt, filledAt));
+        orderRepository.save(filledOrder(internalId, "BUY", "1", "10", "cl-3-" + UUID.randomUUID(), createdAt, filledAt.minusSeconds(20)));
+        orderRepository.save(filledOrder(internalId, "SELL", "1", "9", "cl-4-" + UUID.randomUUID(), createdAt, filledAt.minusSeconds(10)));
+
+        // 第一次 BUY：连亏 2 笔达到 LOW 上限 → 自动冷静期 + CONSECUTIVE_LOSSES 拦截
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(orderBody(accountId)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message", containsString("CONSECUTIVE_LOSSES")))
+                .andExpect(jsonPath("$.message", containsString("已触发冷静期至")));
+        assertThat(riskStateRepository.findById(internalId).orElseThrow().getCooldownUntil())
+                .isNotNull();
+
+        // 清空状态列后再 BUY：检测器重新触发冷静期并再次拦截（不是只靠状态列）
+        com.tradepulse.position.domain.RiskState state =
+                riskStateRepository.findById(internalId).orElseThrow();
+        state.setCooldownUntil(null);
+        riskStateRepository.save(state);
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(orderBody(accountId)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message", containsString("CONSECUTIVE_LOSSES")));
+        assertThat(riskStateRepository.findById(internalId).orElseThrow().getCooldownUntil())
+                .isNotNull();
+
+        // RESET（确认恢复）：清状态并对齐跟踪水位 → 放行
+        mockMvc.perform(
+                        post("/api/v1/risk/kill-switch")
+                                .param("accountPublicId", accountId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {"action":"RESET"}
+                                        """))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(orderBody(accountId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("NEW"));
+    }
+
+    /** kill-switch 新增 COOLDOWN：人工冷静期内 BUY 被拦、减仓放行；minutes 非法 → 400；RESET 恢复。 */
+    @Test
+    void killSwitchCooldownAction_blocksBuy_allowsReducingSell_andValidatesMinutes() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createAccount(token);
+        Long internalId = internalAccountId(accountId);
+        // 持仓与 BUY 规模控制在分仓卫星额度内，保证 RESET 后的开仓不会被 POSITION_CAP 拦截
+        positionRepository.save(
+                new Position(internalId, INSTRUMENT_ID, new BigDecimal("50"), new BigDecimal("10.5"), null));
+        String buyBody = """
+                {"accountPublicId":"%s",
+                 "instrumentId":"%s",
+                 "side":"BUY",
+                 "quantity":"50",
+                 "price":"10.5"}
+                """
+                .formatted(accountId, INSTRUMENT_ID);
+
+        mockMvc.perform(
+                        post("/api/v1/risk/kill-switch")
+                                .param("accountPublicId", accountId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {"action":"COOLDOWN","minutes":60,"reason":"人工冷静期演练"}
+                                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.killed").value(false))
+                .andExpect(jsonPath("$.cooldownUntil").isNotEmpty());
+        // Postgres TIMESTAMPTZ 微秒截断：期望值以落库后的读回值为准
+        java.time.Instant persistedUntil =
+                riskStateRepository.findById(internalId).orElseThrow().getCooldownUntil();
+
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(buyBody))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value(
+                        "账户处于冷静期至 " + persistedUntil + "，禁止开新仓"));
+
+        // 减仓放行
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"accountPublicId":"%s",
+                                         "instrumentId":"%s",
+                                         "side":"SELL",
+                                         "quantity":"30",
+                                         "price":"10.5"}
+                                        """
+                                                .formatted(accountId, INSTRUMENT_ID)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.side").value("SELL"));
+
+        // minutes 非法 → 400
+        mockMvc.perform(
+                        post("/api/v1/risk/kill-switch")
+                                .param("accountPublicId", accountId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {"action":"COOLDOWN","minutes":0}
+                                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message", containsString("minutes")));
+        mockMvc.perform(
+                        post("/api/v1/risk/kill-switch")
+                                .param("accountPublicId", accountId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {"action":"COOLDOWN","minutes":10081}
+                                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        // RESET 恢复
+        mockMvc.perform(
+                        post("/api/v1/risk/kill-switch")
+                                .param("accountPublicId", accountId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {"action":"RESET"}
+                                        """))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        post("/api/v1/paper/orders")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(buyBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("NEW"));
     }
 
     /** 直接开仓超过单笔名义上限 → 422、不产生订单，且拒绝快照仍落库（独立事务留痕）。 */
@@ -863,6 +1025,35 @@ class PaperApiTest {
                 .findByPublicId(UUID.fromString(accountPublicId))
                 .orElseThrow()
                 .getId();
+    }
+
+    private static String orderBody(String accountId) {
+        return """
+                {"accountPublicId":"%s",
+                 "instrumentId":"%s",
+                 "side":"BUY",
+                 "quantity":"100",
+                 "price":"10.5"}
+                """
+                .formatted(accountId, INSTRUMENT_ID);
+    }
+
+    /** 直接落库的 FILLED 订单：updatedAt 为成交时刻（与 Python 执行引擎落库行为一致）。 */
+    private static com.tradepulse.paper.domain.Order filledOrder(
+            Long accountId, String side, String qty, String price, String clientOrderId,
+            Instant createdAt, Instant filledAt) {
+        return new com.tradepulse.paper.domain.Order(
+                UUID.randomUUID(),
+                accountId,
+                INSTRUMENT_ID,
+                side,
+                new BigDecimal(qty),
+                new BigDecimal(price),
+                "FILLED",
+                "PAPER",
+                clientOrderId,
+                createdAt,
+                filledAt);
     }
 
     /** 通过 PUT /api/v1/risk/limits 给账户（ACCOUNT scope）写一个限额覆盖。 */

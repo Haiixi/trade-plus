@@ -19,7 +19,8 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class AlertDispatcher {
 
-    private static final int MAX_ATTEMPTS = 3;
+    /** 单渠道最多尝试次数（需求 §3.4 A7）；退避 1s / 3s / 9s，之后维持 9s 上限。 */
+    private static final int MAX_ATTEMPTS = 5;
 
     private final FeishuWebhookClient feishuClient;
     private final WecomWebhookClient wecomClient;

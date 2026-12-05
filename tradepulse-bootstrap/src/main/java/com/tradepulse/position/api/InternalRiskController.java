@@ -19,6 +19,7 @@ import com.tradepulse.paper.support.OrderRiskEvaluation;
 import com.tradepulse.paper.support.OrderRiskEvaluationRequest;
 import com.tradepulse.paper.support.OrderRiskGate;
 import com.tradepulse.position.dto.request.InternalRiskEvaluateRequest;
+import com.tradepulse.position.service.SignalBlockAlertService;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -30,6 +31,9 @@ import lombok.RequiredArgsConstructor;
  * <p>路径 /internal/v1/risk/evaluate 在 SecurityConfig 中 permitAll，由控制器自行校验令牌：
  * 服务端未配置 {@code tradepulse.internal-token} → 404；请求头缺失或不符 → 401（常量时间比较）。
  * 通过则按 source 执行与直接下单完全相同的评估（减仓放行；SIGNAL 不写快照）。
+ *
+ * <p>SIGNAL 评估被拒时发一条告警事件（见 {@link SignalBlockAlertService}，60 分钟节流）；
+ * 直接下单 / 计划单被拒不发——调用方当场拿到 422。
  */
 @RestController
 @RequiredArgsConstructor
@@ -39,6 +43,7 @@ public class InternalRiskController {
 
     private final AccountRepository accountRepository;
     private final OrderRiskGate orderRiskGate;
+    private final SignalBlockAlertService signalBlockAlertService;
 
     @Value("${tradepulse.internal-token:}")
     private String internalToken;
@@ -81,6 +86,9 @@ public class InternalRiskController {
                 request.leverage(),
                 request.period(),
                 source));
+        if (OrderRiskEvaluationRequest.SOURCE_SIGNAL.equals(source)) {
+            signalBlockAlertService.publishIfBlocked(account, request, evaluation);
+        }
         return ResponseEntity.ok(evaluation);
     }
 

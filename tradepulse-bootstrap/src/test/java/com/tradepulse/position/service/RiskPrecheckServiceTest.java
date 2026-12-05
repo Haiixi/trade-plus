@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -53,6 +54,7 @@ class RiskPrecheckServiceTest {
             mock(com.tradepulse.paper.repo.PositionRepository.class);
     private final InstrumentGateService gateService = mock(InstrumentGateService.class);
     private final RiskSnapshotWriter snapshotWriter = mock(RiskSnapshotWriter.class);
+    private final AccountRiskTracker riskTracker = mock(AccountRiskTracker.class);
     private final OrderTokenStore tokenStore = new OrderTokenStore();
 
     private final OrderRiskEvaluator evaluator = new OrderRiskEvaluator(
@@ -64,7 +66,9 @@ class RiskPrecheckServiceTest {
             stateService,
             orderRepository,
             gateService,
-            snapshotWriter);
+            snapshotWriter,
+            riskTracker,
+            new RiskBreachDetector(orderRepository, stateService, 240));
 
     private final RiskPrecheckService service =
             new RiskPrecheckService(accountRepository, tokenStore, evaluator);
@@ -94,6 +98,14 @@ class RiskPrecheckServiceTest {
         when(stateService.stateOf(ACCOUNT_ID)).thenReturn(RiskState.initial(ACCOUNT_ID));
         when(orderRepository.countByAccountIdAndCreatedAtAfter(eq(ACCOUNT_ID), any(Instant.class)))
                 .thenReturn(0L);
+        // 默认无平仓历史；权益跟踪回传「基线 = 峰值 = 当前权益」
+        when(orderRepository.findByAccountIdAndStatusOrderByIdAsc(eq(ACCOUNT_ID), any()))
+                .thenReturn(List.of());
+        when(riskTracker.observe(eq(account), any(BigDecimal.class), any()))
+                .thenAnswer(invocation -> new AccountRiskTracker.Observation(
+                        invocation.getArgument(1),
+                        invocation.getArgument(1),
+                        Instant.now()));
         when(gateService.evaluate(INSTRUMENT))
                 .thenReturn(new GateEvaluator.Result(true, "未配置闸门，按放行处理"));
     }

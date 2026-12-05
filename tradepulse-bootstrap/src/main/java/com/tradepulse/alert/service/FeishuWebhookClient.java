@@ -92,7 +92,7 @@ public class FeishuWebhookClient {
         return sb.toString();
     }
 
-    /** 指数退避序列：1s / 3s / 9s。 */
+    /** 指数退避序列：1s / 3s / 9s，之后维持 9s 上限（配合 MAX_ATTEMPTS=5）。 */
     public static Duration backoff(int attempt) {
         long millis = (long) (1000 * Math.pow(3, Math.max(0, attempt - 1)));
         return Duration.ofMillis(Math.min(millis, 9_000));

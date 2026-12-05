@@ -66,6 +66,8 @@ public class OrderRiskEvaluator implements OrderRiskGate {
     private final OrderRepository orderRepository;
     private final InstrumentGateService gateService;
     private final RiskSnapshotWriter snapshotWriter;
+    private final AccountRiskTracker riskTracker;
+    private final RiskBreachDetector breachDetector;
 
     /** 非计划订单入口：减仓放行；开仓跑完整检查；只有跑了评估才写快照（SIGNAL 不写）。 */
     @Override
@@ -96,6 +98,9 @@ public class OrderRiskEvaluator implements OrderRiskGate {
 
     /**
      * 共享检查序列（唯一事实来源）：precheck 与 evaluate 都从这里走。
+     * KILL_SWITCH → COOLDOWN → RISK_LIMIT_BREACH → EXPOSURE_LIMIT → INSTRUMENT_EXPOSURE_LIMIT
+     * → TOTAL_EXPOSURE_LIMIT → POSITION_CAP → ORDERS_PER_DAY → DAILY_LOSS_LIMIT / DRAWDOWN_LIMIT
+     * / CONSECUTIVE_LOSSES（自动触发熔断 / 冷静期）→ LIQUIDITY_GATE。
      *
      * <p>上下文缺省口径：stop 为空 → 跳过单笔风险；leverage 为空 → 账户分仓配置杠杆；
      * period 为空 → SATELLITE；snapshotSource 为 null 表示 precheck（payload 不带 source 字段）。
@@ -240,6 +245,11 @@ public class OrderRiskEvaluator implements OrderRiskGate {
                 ordersOk,
                 true,
                 "今日已下单 " + todayOrders + " 笔，上限 " + maxOrders.intValue() + " 笔（" + tier + "）"));
+
+        // 账户级三项限额（日亏损 / 最大回撤 / 连亏）：先更新权益跟踪水位（独立事务），
+        // 再检测违规并自动触发熔断 / 冷静期（同样独立事务，评估被拒回滚也不影响风控动作）
+        AccountRiskTracker.Observation observation = riskTracker.observe(account, equity, tier);
+        checks.addAll(breachDetector.detect(account, equity, tier, limits, observation, state));
 
         GateEvaluator.Result gate = gateService.evaluate(instrumentId);
         checks.add(new CheckResult(

@@ -1,6 +1,7 @@
 package com.tradepulse.position.api;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -184,7 +185,10 @@ public class RiskController {
         return gate(instrumentId);
     }
 
-    /** 熔断开关：TRIGGER 禁止开新仓；RESET 恢复。 */
+    /**
+     * 熔断开关：TRIGGER 禁止开新仓；RESET 确认恢复（同时把权益峰值 / 当日基线 / 连亏起点
+     * 对齐当前权益）；COOLDOWN 人工设置冷静期（minutes：1–10080，缺省 240）。
+     */
     @PostMapping("/kill-switch")
     public ResponseEntity<RiskViews.KillSwitch> killSwitch(
             @AuthenticationPrincipal AuthUserPrincipal principal,
@@ -194,11 +198,34 @@ public class RiskController {
         String action = request.action() == null ? "" : request.action().trim().toUpperCase();
         RiskState state = switch (action) {
             case "TRIGGER" -> stateService.trigger(account.getId(), request.reason());
-            case "RESET" -> stateService.reset(account.getId());
+            case "RESET" -> stateService.reset(account.getId(), valuation.equityOf(account));
+            case "COOLDOWN" -> stateService.cooldown(
+                    account.getId(), Instant.now().plusSeconds(cooldownMinutes(request) * 60L), reasonOf(request));
             default -> throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "action 仅支持 TRIGGER 或 RESET");
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "action 仅支持 TRIGGER / RESET / COOLDOWN");
         };
         return ResponseEntity.ok(toView(state));
+    }
+
+    /** 冷静时长：minutes 取值 1–10080，缺省 240；非法取值 → 400。 */
+    private static int cooldownMinutes(KillSwitchRequest request) {
+        Integer minutes = request.minutes();
+        if (minutes == null) {
+            return 240;
+        }
+        if (minutes < 1 || minutes > 10080) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "minutes 必须在 1–10080 之间（缺省 240）");
+        }
+        return minutes;
+    }
+
+    private static String reasonOf(KillSwitchRequest request) {
+        return request.reason() == null || request.reason().isBlank() ? "人工设置冷静期" : request.reason();
     }
 
     /** 风控快照（预检/下单留痕）。 */
