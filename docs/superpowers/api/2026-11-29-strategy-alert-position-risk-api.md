@@ -92,7 +92,7 @@
 | `GET` | `/position-plans?status=DRAFT&page=0&size=50` | 列表（倒序） |
 | `GET` | `/position-plans/{publicId}` | 详情（含计算快照与 checks） |
 | `POST` | `/position-plans/{publicId}/approve` | `DRAFT → APPROVED`；计划结论 `allowed` 不为 true 时返回 **409 `CONFLICT`**；**无审批人字段**（未实现记录审批人） |
-| `POST` | `/position-plans/{publicId}/execute` | `APPROVED → EXECUTED`；需 `orderToken`；返回 `orderPublicId` |
+| `POST` | `/position-plans/{publicId}/execute` | `APPROVED → EXECUTED`；需 `orderToken`；返回 `orderPublicId`；执行时带计划的 stop / leverage / period 再评估一次（source = PLAN） |
 | `POST` | `/position-plans/{publicId}/reject` | `DRAFT → REJECTED`，需 `reason` |
 | `DELETE` | `/position-plans/{publicId}` | 仅 `DRAFT/REJECTED/EXPIRED` 可删 |
 | `POST` | `/position-plans/{publicId}/auto-execute` | **已实现，原契约未写**。按当前执行模式自动执行：模式为 `MANUAL` → 422 `AUTO_NOT_ALLOWED`；周期档为 `POSITION` → 422 `AUTO_NOT_ALLOWED_FOR_PERIOD`；额度（`AUTO_LIMITED` 上限）或内部预检不通过 → 422 `RISK_LIMIT_BREACH` |
@@ -173,17 +173,57 @@
 
 `PUT /risk/limits`（2026-12-04 收紧）：覆盖只能比上级更严——USER 的上级是系统默认，ACCOUNT 的上级是「系统默认 ← 用户覆盖」合并结果；三档值都不得大于上级同档，`low ≤ medium ≤ high` 且为正数，action 必须与上级相同，未知键拒绝；违反返回 422 `RISK_LIMIT_BREACH`（message 写明键、档位、给定值、上级上限）。整体替换语义不变。
 
+### 5.1 直接下单的风控行为（2026-12-04 新增）
+
+`PaperService.createOrder`（覆盖 `POST /api/v1/paper/orders` 与 Agent 建单工具）的风控顺序：幂等命中先于一切风控；熔断/冷静期闸门保持原样（消息不变）；其后对**开仓单**执行完整限额评估——与预检同一检查实现（`OrderRiskEvaluator`，source = DIRECT）；**减仓单不评估、直接放行**。PAPER 与 LIVE 都适用；LIVE 原有的 legacy `risk_rules` 检查保留。
+
+上下文缺省口径（直接下单不带计划的计算上下文）：无止损价 → 跳过单笔风险校验；杠杆取账户分仓配置；周期档缺省 → 卫星层（SATELLITE）。权益不为正（0 或负）→ 422「账户权益不为正，禁止开仓」。
+
+不通过返回 422 `RISK_LIMIT_BREACH`，message 为各失败项 `code detail` 用「; 」连接。实测样例：
+
+```
+EXPOSURE_LIMIT 单笔敞口 250.0x > 上限 1.0x（MEDIUM）; INSTRUMENT_EXPOSURE_LIMIT 标的敞口 250.0x > 上限 1.0x（MEDIUM）; TOTAL_EXPOSURE_LIMIT 总敞口 250.0x > 上限 2.0x（MEDIUM）; POSITION_CAP 分仓硬顶拦截：ABSOLUTE_CAP_EXCEEDED（已用 0.0 / 上限 8000.0）
+```
+
+快照：只有跑了评估才写 `risk_snapshots`（减仓不写）；直接下单被拒时快照以独立事务落库（`allowed=false` 留痕在 422 之后仍在）；payload 带 `source`（PLAN / DIRECT）。
+
+### 5.2 内部评估接口（2026-12-04 新增，供执行引擎用）
+
+`POST /internal/v1/risk/evaluate`（`InternalRiskController`）：`SecurityConfig` permitAll，控制器校验请求头 `X-Internal-Token`，与配置 `tradepulse.internal-token`（环境变量 `TRADEPULSE_INTERNAL_TOKEN`）常量时间比较。服务端未配置令牌 → 404；头缺失或不符 → 401；参数非法 → 400 `VALIDATION_ERROR`；账户不存在 → 404；权益不为正 → 422。
+
+请求体（`accountId` 为 `accounts.id` 数字；`source` 缺省 `DIRECT`，取 `SIGNAL|DIRECT|PLAN`）：
+
+```json
+{"accountId": 1, "instrumentId": "ETH-USDT", "side": "BUY", "qty": "0.5",
+ "price": "1895.2", "stop": null, "leverage": null, "period": null,
+ "source": "SIGNAL"}
+```
+
+响应 200（字段：`allowed`、`reducing`、`riskTier`、`equity`、`notional`、`margin`、`marginUsagePct`、`exposureMultiple`、`riskPct`、`checks`、`suggestions`；数值为字符串）：
+
+```json
+{"allowed": true, "reducing": false, "riskTier": "MEDIUM", "equity": "...",
+ "notional": "...", "margin": "...", "marginUsagePct": "...",
+ "exposureMultiple": "...", "riskPct": null,
+ "checks": [{"code": "...", "pass": true, "blocking": true, "detail": "..."}],
+ "suggestions": []}
+```
+
+无止损时 `riskPct` 为 null；减仓单 `allowed=true`、`reducing=true`、`checks=[]`、指标可为 null；`source = SIGNAL` 不写快照。信号链路缺省口径同 §5.1：无止损价跳过单笔风险、归卫星层。
+
 ## 6. 提醒
 
 ### 6.1 渠道（类型以代码为准）
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `GET` | `/alert-channels` | 列表（配置脱敏） |
-| `POST` | `/alert-channels` | 新建；`kind` 仅支持 `FEISHU_WEBHOOK` / `FEISHU_APP` / `WECOM_GROUP` / `EMAIL` / `SMS`（`AlertConfigService.normalizeKind`；无 `WECHAT_MP` 等）。其中 EMAIL / SMS 无投递实现（`AlertDispatcher` 只投递前三类） |
-| `PATCH` | `/alert-channels/{publicId}` | 修改配置/启停 |
+| `GET` | `/alert-channels` | 列表（配置脱敏）；行内带 `supported` 字段（当前三类为 `true`；存量 EMAIL / SMS 行 kind 原样、`supported=false`） |
+| `POST` | `/alert-channels` | 新建；`kind` 仅支持 `FEISHU_WEBHOOK` / `FEISHU_APP` / `WECOM_GROUP`（`AlertChannelKinds` 为类型单一事实来源；无 `WECHAT_MP` 等）。EMAIL / SMS 已停止新增：kind 为 EMAIL / SMS → 400 `VALIDATION_ERROR`，message「渠道类型仅支持 FEISHU_WEBHOOK / FEISHU_APP / WECOM_GROUP（EMAIL / SMS 暂无投递实现，已停止新增）」；创建成功返回 200 |
+| `PATCH` | `/alert-channels/{publicId}` | 修改配置/启停；带非空且不支持的 `kind` → 400；支持的 `kind` 行为不变（不修改渠道类型） |
 | `DELETE` | `/alert-channels/{publicId}` | 删除 |
-| `POST` | `/alert-channels/{publicId}/test` | 测试发送 |
+| `POST` | `/alert-channels/{publicId}/test` | 测试发送；不支持的存量类型（EMAIL / SMS）兜底失败（见下） |
+
+**渠道类型收敛（2026-12-04）**：`AlertChannelKinds` 是类型单一事实来源，只有 FEISHU_WEBHOOK / FEISHU_APP / WECOM_GROUP 有投递实现；EMAIL / SMS **已停止新增**；存量行可读（kind 原样、`supported=false`）但投递与测试发送都会失败，note 为「渠道类型 <kind> 暂无投递实现，请改用飞书或企业微信渠道」。数据库 CHECK 约束保持五类、未加迁移（收窄约束时 PostgreSQL 会校验存量行，库里已有 EMAIL / SMS 记录会让迁移失败）。
 
 **配置加密（2026-12-04 修订，已完成并验收）**：渠道 `config` 入库时用 `SecretCrypto`（AES-GCM）加密，存储格式带 `enc:v1:` 前缀标记（`AlertChannelCrypto`）；只在投递与渠道客户端使用时解密；接口脱敏基于解密后内容（解密失败显示「***（配置无法解密）」）；存量明文行在应用启动后一次性幂等加密（`AlertChannelConfigMigrator`）；密钥不写日志。
 
@@ -265,6 +305,6 @@
 ## 10. 兼容与迁移
 
 - 新增接口不改变现有 `/api/v1/signals`、`/orders`、`/paper`、`/risk-rules` 的语义；**`risk_rules` 未扩展**——旧四字段限额在 LIVE 提交阶段继续生效，与本轮限额矩阵两套并存。
-- PAPER 与 LIVE **只在计划执行链路**走同一套预检；直接下单与 Python 信号链路仅覆盖熔断与冷静期（2026-12-04）。
+- PAPER 与 LIVE 对限额矩阵走同一检查实现：2026-12-04 起计划预检、直接下单（开仓单）与信号链路（经内部评估接口，见 §5.2）共用 `OrderRiskEvaluator`；直接下单与信号链路无 `orderToken`。`risk_rules` 旧四字段限额在 LIVE 提交阶段继续生效（见上条）。
 - 图表分支的 `chart-studies` 接口不变；区域自动落库（M5）未实现，`zones` 表未建。
 - 数据库迁移实际为 V30–V36（见设计 §10）。
