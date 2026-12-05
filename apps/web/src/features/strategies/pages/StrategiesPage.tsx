@@ -8,11 +8,13 @@ import { ChartParamPanel } from '../../markets/components/ChartParamPanel';
 import { fetchChartArtifacts } from '../../markets/chartStudiesApi';
 import { formatPlatformDisplayName } from '../../markets/paramDisplay';
 import {
+  confirmStrategyLadder,
   createStrategy,
   createStrategyVersion,
   fetchSignals,
   fetchStrategies,
   fetchStrategy,
+  fetchStrategyLadder,
   pauseStrategy,
   resumeStrategy,
 } from '../api';
@@ -24,6 +26,8 @@ import { SAMPLE_ON_BAR_SOURCE, sampleSourceForDialect } from '../sampleSource';
 import type {
   AssetClass,
   CreateStrategyBody,
+  LadderLevel,
+  LadderState,
   Signal,
   StrategyDetail,
   StrategyDialect,
@@ -41,7 +45,7 @@ const SUPERTREND_BUILTIN_KEY = 'SUPERTREND_SPECIAL_PATTERNS';
 
 type PlatformTab = 'about' | 'code';
 
-type WorkspaceTab = 'about' | 'code' | 'signals' | 'backtest' | 'screening';
+type WorkspaceTab = 'about' | 'code' | 'signals' | 'backtest' | 'screening' | 'ladder';
 type Mode = 'browse' | 'create';
 
 function statusBadgeClass(status: StrategyStatus): string {
@@ -49,6 +53,16 @@ function statusBadgeClass(status: StrategyStatus): string {
   if (status === 'PAUSED') return 'badge badge-warn';
   if (status === 'ERROR') return 'badge badge-danger';
   return 'badge';
+}
+
+/** 阶梯徽标文案与配色（需求 §6.2）：L0 纸面 / L1 孵化 / L2 试运行 / L3 生产 / 已暂停。 */
+function ladderBadge(level: LadderLevel | string | null | undefined): { label: string; className: string } {
+  const text = level ?? 'L0';
+  if (text === 'L1') return { label: 'L1 孵化', className: 'badge badge-warn' };
+  if (text === 'L2') return { label: 'L2 试运行', className: 'badge badge-warn' };
+  if (text === 'L3') return { label: 'L3 生产', className: 'badge badge-success' };
+  if (text === 'HALTED') return { label: '已暂停', className: 'badge badge-danger' };
+  return { label: 'L0 纸面', className: 'badge' };
 }
 
 function payloadReason(payload: Record<string, unknown> | null): string {
@@ -151,6 +165,12 @@ export function StrategiesPage() {
   const [draftSource, setDraftSource] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [mobilePane, setMobilePane] = useState<'list' | 'detail'>(queryId ? 'detail' : 'list');
+  // ---- 策略阶梯（需求 §6.2）----
+  const [ladder, setLadder] = useState<LadderState | null>(null);
+  const [loadingLadder, setLoadingLadder] = useState(false);
+  const [ladderConfirmOpen, setLadderConfirmOpen] = useState(false);
+  const [ladderAck, setLadderAck] = useState(false);
+  const [ladderConfirming, setLadderConfirming] = useState(false);
 
   const selected = useMemo(
     () => items.find((s) => s.publicId === selectedId) ?? null,
@@ -264,6 +284,32 @@ export function StrategiesPage() {
       })
       .finally(() => {
         if (!cancelled) setLoadingSignals(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, tab, mode]);
+
+  useEffect(() => {
+    if (mode !== 'browse' || !selectedId || tab !== 'ladder') {
+      return;
+    }
+    let cancelled = false;
+    // 先清掉上一个策略的阶梯数据：失败或切换策略时不能残留旧等级与「进入 L1」按钮
+    setLadder(null);
+    setLoadingLadder(true);
+    setActionError(null);
+    fetchStrategyLadder(selectedId)
+      .then((state) => {
+        if (!cancelled) setLadder(state);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof ApiError) setActionError(`${err.code}: ${err.message}`);
+        else setActionError('加载策略阶梯失败');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingLadder(false);
       });
     return () => {
       cancelled = true;
@@ -389,6 +435,28 @@ export function StrategiesPage() {
       else setActionError('恢复失败');
     } finally {
       setPending(false);
+    }
+  }
+
+  /** 人工确认风险进入 L1：成功后刷新阶梯、详情（头部徽标）与列表。 */
+  async function onConfirmLadder() {
+    if (!selectedId) return;
+    setLadderConfirming(true);
+    setActionError(null);
+    try {
+      const state = await confirmStrategyLadder(selectedId);
+      setLadder(state);
+      setLadderConfirmOpen(false);
+      setLadderAck(false);
+      fetchStrategy(selectedId)
+        .then((d) => setDetail(d))
+        .catch(() => undefined);
+      await loadList();
+    } catch (err) {
+      if (err instanceof ApiError) setActionError(err.message);
+      else setActionError('确认失败');
+    } finally {
+      setLadderConfirming(false);
     }
   }
 
@@ -604,6 +672,9 @@ export function StrategiesPage() {
                   <strong>{s.name}</strong>
                   <span className="small muted">
                     {s.status} · {s.assetClass}
+                  </span>{' '}
+                  <span className={ladderBadge(s.ladderLevel).className}>
+                    {ladderBadge(s.ladderLevel).label}
                   </span>
                 </button>
               ))}
@@ -738,6 +809,11 @@ export function StrategiesPage() {
                     <h2 className="panel-title">{detail?.name ?? selected?.name ?? '…'}</h2>
                     <div className="small muted">
                       {status && <span className={statusBadgeClass(status)}>{status}</span>}{' '}
+                      <span
+                        className={ladderBadge(detail?.ladderLevel ?? selected?.ladderLevel).className}
+                      >
+                        {ladderBadge(detail?.ladderLevel ?? selected?.ladderLevel).label}
+                      </span>{' '}
                       {detail?.assetClass ?? selected?.assetClass}
                       {detail?.subscriptions && detail.subscriptions.length > 0
                         ? ` · ${detail.subscriptions.length} ${t('subscriptions_count')}`
@@ -772,6 +848,7 @@ export function StrategiesPage() {
                       ['signals', t('tab_signals')],
                       ['backtest', t('tab_backtest')],
                       ['screening', t('tab_screening')],
+                      ['ladder', lang === 'zh' ? '策略阶梯' : 'Ladder'],
                     ] as const
                   ).map(([key, label]) => (
                     <button
@@ -1007,11 +1084,262 @@ export function StrategiesPage() {
                 )}
 
                 {tab === 'screening' && <ScreeningPanel onPick={onPickInstrument} />}
+
+                {tab === 'ladder' && (
+                  <div className="tab-panel is-active">
+                    {loadingLadder && <p className="muted">{t('loading_general')}</p>}
+                    {!loadingLadder && !ladder && (
+                      <p className="muted">{lang === 'zh' ? '暂无阶梯数据' : 'No ladder data'}</p>
+                    )}
+                    {!loadingLadder && ladder && (
+                      <>
+                        <div className="grid-2">
+                          <div className="panel panel-flat">
+                            <div className="panel-head">
+                              <h3 className="panel-title">{lang === 'zh' ? '当前等级与限额' : 'Level and limits'}</h3>
+                            </div>
+                            <div className="panel-body">
+                              <div className="snapshot-list">
+                                <div className="snapshot-row">
+                                  <span>{lang === 'zh' ? '等级' : 'Level'}</span>
+                                  <span>
+                                    <span className={ladderBadge(ladder.level).className}>
+                                      {ladderBadge(ladder.level).label}
+                                    </span>
+                                  </span>
+                                </div>
+                                <div className="snapshot-row">
+                                  <span>{lang === 'zh' ? '进入时间' : 'Entered at'}</span>
+                                  <span className="mono small">{ladder.enteredAt}</span>
+                                </div>
+                                <div className="snapshot-row">
+                                  <span>{lang === 'zh' ? '单笔名义上限' : 'Notional per order'}</span>
+                                  <span>
+                                    {ladder.limits.orderNotionalPct != null
+                                      ? `≤ ${ladder.limits.orderNotionalPct}% ${lang === 'zh' ? '权益' : 'equity'}`
+                                      : '—'}
+                                  </span>
+                                </div>
+                                <div className="snapshot-row">
+                                  <span>{lang === 'zh' ? '每日笔数' : 'Orders per day'}</span>
+                                  <span>
+                                    {ladder.limits.ordersPerDay != null
+                                      ? `≤ ${ladder.limits.ordersPerDay} ${lang === 'zh' ? '笔' : ''}`
+                                      : '—'}
+                                  </span>
+                                </div>
+                                <div className="snapshot-row">
+                                  <span>{lang === 'zh' ? '单策略敞口' : 'Strategy exposure'}</span>
+                                  <span>
+                                    {ladder.limits.exposurePct != null
+                                      ? `≤ ${ladder.limits.exposurePct}% ${lang === 'zh' ? '权益' : 'equity'}`
+                                      : lang === 'zh' ? '按账户风险等级' : 'By account risk tier'}
+                                  </span>
+                                </div>
+                                <div className="snapshot-row">
+                                  <span>{lang === 'zh' ? '日亏损上限' : 'Daily loss cap'}</span>
+                                  <span>
+                                    {ladder.limits.dailyLossPct != null
+                                      ? `≤ ${ladder.limits.dailyLossPct}% ${lang === 'zh' ? '权益' : 'equity'}`
+                                      : '—'}
+                                  </span>
+                                </div>
+                                <div className="snapshot-row">
+                                  <span>{lang === 'zh' ? '实盘评估 / 被拦' : 'Attempts / blocked'}</span>
+                                  <span>
+                                    {ladder.attempts} / {ladder.blocks}
+                                  </span>
+                                </div>
+                                {ladder.note && (
+                                  <div className="snapshot-row">
+                                    <span>{lang === 'zh' ? '最近迁移原因' : 'Last transition'}</span>
+                                    <span className="small">{ladder.note}</span>
+                                  </div>
+                                )}
+                              </div>
+                              {(ladder.level === 'L0' || ladder.level === 'HALTED') && (
+                                <div style={{ marginTop: 12 }}>
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary"
+                                    onClick={() => {
+                                      setLadderAck(false);
+                                      setLadderConfirmOpen(true);
+                                    }}
+                                  >
+                                    {lang === 'zh' ? '确认风险，进入 L1' : 'Acknowledge risk and enter L1'}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <div className="panel panel-flat">
+                            <div className="panel-head">
+                              <h3 className="panel-title">
+                                {ladder.level === 'L1' && (lang === 'zh' ? '距 L2 试运行' : 'Towards L2')}
+                                {ladder.level === 'L2' && (lang === 'zh' ? '距 L3 生产' : 'Towards L3')}
+                                {ladder.level === 'L3' && (lang === 'zh' ? '已是最高等级' : 'Top level reached')}
+                                {(ladder.level === 'L0' || ladder.level === 'HALTED')
+                                  && (lang === 'zh' ? '进入 L1 后的晋级目标' : 'Promotion targets after entering L1')}
+                              </h3>
+                            </div>
+                            <div className="panel-body">
+                              <div className="snapshot-list">
+                                <div className="snapshot-row">
+                                  <span>{lang === 'zh' ? '实盘平仓笔数' : 'Closed trades'}</span>
+                                  <span>
+                                    {ladder.progress.closedTrades}
+                                    {ladder.progress.requiredTrades != null
+                                      ? ` / ${ladder.progress.requiredTrades}`
+                                      : ''}
+                                  </span>
+                                </div>
+                                <div className="snapshot-row">
+                                  <span>{lang === 'zh' ? '阶段天数' : 'Stage days'}</span>
+                                  <span>
+                                    {ladder.progress.stageDays}
+                                    {ladder.progress.requiredDays != null
+                                      ? ` / ${ladder.progress.requiredDays}`
+                                      : ''}
+                                  </span>
+                                </div>
+                                <div className="snapshot-row">
+                                  <span>{lang === 'zh' ? '平均收益' : 'Mean return'}</span>
+                                  <span>{ladder.progress.meanReturnPct}%</span>
+                                </div>
+                                <div className="snapshot-row">
+                                  <span>t {lang === 'zh' ? '值' : 'stat'}</span>
+                                  <span>{ladder.progress.tStat}</span>
+                                </div>
+                                <div className="snapshot-row">
+                                  <span>{lang === 'zh' ? '年化夏普' : 'Annualized Sharpe'}</span>
+                                  <span>{ladder.progress.sharpe}</span>
+                                </div>
+                                <div className="snapshot-row">
+                                  <span>{lang === 'zh' ? '最大回撤' : 'Max drawdown'}</span>
+                                  <span>
+                                    {ladder.progress.drawdownPct != null
+                                      ? `${ladder.progress.drawdownPct}%`
+                                      : '—'}
+                                  </span>
+                                </div>
+                                <div className="snapshot-row">
+                                  <span>{lang === 'zh' ? '风控拒绝率' : 'Rejection rate'}</span>
+                                  <span>{ladder.progress.rejectionRate}%</span>
+                                </div>
+                                <div className="snapshot-row">
+                                  <span>{lang === 'zh' ? '当前连亏' : 'Consecutive losses'}</span>
+                                  <span>{ladder.progress.consecutiveLosses}</span>
+                                </div>
+                                <div className="snapshot-row">
+                                  <span>{lang === 'zh' ? '今日已实现盈亏' : 'Today realized PnL'}</span>
+                                  <span>{ladder.progress.todayRealizedPnl}</span>
+                                </div>
+                              </div>
+                              {ladder.progress.unmet.length > 0 && (
+                                <div style={{ marginTop: 12 }}>
+                                  <div className="eyebrow">{lang === 'zh' ? '未满足项' : 'Unmet conditions'}</div>
+                                  <ul className="small muted" style={{ marginTop: 8, paddingLeft: 20 }}>
+                                    {ladder.progress.unmet.map((u) => (
+                                      <li key={u}>{u}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                              {ladder.progress.promotable && (
+                                <p className="small" style={{ marginTop: 12 }}>
+                                  {lang === 'zh'
+                                    ? '已满足全部自动晋级条件，等待定时评估晋升。'
+                                    : 'All promotion conditions met; awaiting scheduled evaluation.'}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="eyebrow" style={{ marginTop: 24 }}>
+                          {lang === 'zh' ? '最近迁移事件' : 'Recent ladder events'}
+                        </div>
+                        {ladder.events.length === 0 ? (
+                          <p className="small muted" style={{ marginTop: 8 }}>
+                            {lang === 'zh' ? '暂无迁移记录' : 'No transitions yet'}
+                          </p>
+                        ) : (
+                          <div className="table-wrap" style={{ marginTop: 8 }}>
+                            <table className="data-table responsive-cards">
+                              <thead>
+                                <tr>
+                                  <th>{lang === 'zh' ? '时间' : 'Time'}</th>
+                                  <th>{lang === 'zh' ? '迁移' : 'Transition'}</th>
+                                  <th>{lang === 'zh' ? '原因' : 'Reason'}</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {ladder.events.map((ev, idx) => (
+                                  <tr key={`${ev.createdAt}-${idx}`}>
+                                    <td className="mono small" data-label="时间">{ev.createdAt}</td>
+                                    <td data-label="迁移">
+                                      {ev.fromLevel} → {ev.toLevel}
+                                    </td>
+                                    <td className="small" data-label="原因">{ev.reason}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
               </>
             )}
           </section>
         </div>
       </div>
+
+      {ladderConfirmOpen && (
+        <div className="modal-backdrop is-open" role="presentation">
+          <div className="modal" role="dialog" aria-modal="true">
+            <div className="eyebrow">{lang === 'zh' ? '策略阶梯' : 'Strategy ladder'}</div>
+            <h2>{lang === 'zh' ? '确认风险，进入 L1' : 'Acknowledge risk and enter L1'}</h2>
+            <p className="muted small">
+              {lang === 'zh'
+                ? '进入 L1 后实盘下单将受限额约束——单笔名义 ≤ 1% 权益、每日 ≤ 3 笔、单策略敞口 ≤ 1% 权益、日亏损 ≤ 1%；连亏 3 笔或日亏超限会自动降级；连续两次降级将暂停实盘。'
+                : 'In L1, live orders are limited to notional ≤ 1% equity, ≤ 3 orders/day, strategy exposure ≤ 1% equity and daily loss ≤ 1%. Three consecutive losses or a daily-loss breach triggers automatic demotion; two demotions in a row suspend live trading.'}
+            </p>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 12 }}>
+              <input
+                type="checkbox"
+                checked={ladderAck}
+                onChange={(e) => setLadderAck(e.target.checked)}
+              />
+              <span className="small">
+                {lang === 'zh' ? '我已了解上述限额与自动降级规则' : 'I understand the limits and demotion rules'}
+              </span>
+            </label>
+            <div className="modal-actions">
+              <button
+                className="btn"
+                type="button"
+                onClick={() => {
+                  setLadderConfirmOpen(false);
+                  setLadderAck(false);
+                }}
+              >
+                {t('cancel')}
+              </button>
+              <button
+                className="btn btn-primary"
+                type="button"
+                disabled={!ladderAck || ladderConfirming}
+                onClick={() => void onConfirmLadder()}
+              >
+                {ladderConfirming ? (lang === 'zh' ? '提交中…' : 'Confirming…') : t('confirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }

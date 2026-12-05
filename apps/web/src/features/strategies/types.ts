@@ -36,6 +36,58 @@ export type StrategySummary = {
   isPlatform?: boolean;
   /** 平台内置脚本的稳定键（如 `SUPERTREND_SPECIAL_PATTERNS`）；用户自建为空。 */
   builtinKey?: string | null;
+  /** 策略额度阶梯等级（需求 §6.2）；后端对无状态行 / 平台策略返回 L0。 */
+  ladderLevel?: LadderLevel | string;
+};
+
+/** 策略额度阶梯等级：L0 纸面 / L1 孵化 / L2 试运行 / L3 生产 / HALTED 暂停实盘。 */
+export type LadderLevel = 'L0' | 'L1' | 'L2' | 'L3' | 'HALTED';
+
+/** 当前阶段限额（下单账户权益的百分比）；exposurePct 为 null 表示按账户风险等级（L3）。 */
+export type LadderLimits = {
+  orderNotionalPct: number | null;
+  ordersPerDay: number | null;
+  exposurePct: number | null;
+  dailyLossPct: number | null;
+};
+
+/** 距下一级进度；requiredTrades / requiredDays 为 null 表示已是最高级（L3）。 */
+export type LadderProgress = {
+  closedTrades: number;
+  requiredTrades: number | null;
+  stageDays: number;
+  requiredDays: number | null;
+  meanReturnPct: number;
+  tStat: number;
+  sharpe: number;
+  drawdownPct: number | null;
+  rejectionRate: number;
+  consecutiveLosses: number;
+  todayRealizedPnl: number;
+  promotable: boolean;
+  unmet: string[];
+};
+
+export type LadderEvent = {
+  fromLevel: string;
+  toLevel: string;
+  reason: string;
+  createdAt: string;
+};
+
+/** GET /api/v1/strategies/{publicId}/ladder 响应。 */
+export type LadderState = {
+  level: LadderLevel | string;
+  enteredAt: string;
+  attempts: number;
+  blocks: number;
+  consecutiveDemotions: number;
+  confirmedBy: number | null;
+  confirmedAt: string | null;
+  note: string | null;
+  limits: LadderLimits;
+  progress: LadderProgress;
+  events: LadderEvent[];
 };
 
 export type ExecutionMode = 'OFF' | 'PAPER' | 'LIVE';

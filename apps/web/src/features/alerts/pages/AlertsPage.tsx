@@ -30,6 +30,8 @@ const EVENT_TYPES = [
   'SL_TP_TRIGGERED',
   'DAILY_REPORT',
   'LIQUIDITY_GATE_TRIGGERED',
+  'LADDER_PROMOTED',
+  'LADDER_DEMOTED',
 ] as const;
 
 // 事件类型中文名；不在映射里的类型显示英文原名
@@ -43,6 +45,8 @@ const EVENT_TYPE_LABEL: Record<string, string> = {
   SL_TP_TRIGGERED: '止损/止盈触发',
   DAILY_REPORT: '每日报告',
   LIQUIDITY_GATE_TRIGGERED: '流动性闸门触发',
+  LADDER_PROMOTED: '策略阶梯晋级',
+  LADDER_DEMOTED: '策略阶梯降级',
 };
 
 function eventTypeLabel(eventType: string): string {

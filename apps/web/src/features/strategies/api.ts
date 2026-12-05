@@ -1,5 +1,11 @@
 import { apiFetch } from '../../shared/http';
-import type { CreateStrategyBody, Signal, StrategyDetail, StrategySummary } from './types';
+import type {
+  CreateStrategyBody,
+  LadderState,
+  Signal,
+  StrategyDetail,
+  StrategySummary,
+} from './types';
 
 export async function fetchStrategies(): Promise<StrategySummary[]> {
   const res = await apiFetch<{ items: StrategySummary[] }>('/api/v1/strategies');
@@ -36,6 +42,18 @@ export async function pauseStrategy(publicId: string): Promise<StrategyDetail> {
 export async function resumeStrategy(publicId: string): Promise<StrategyDetail> {
   return apiFetch(`/api/v1/strategies/${encodeURIComponent(publicId)}/resume`, {
     method: 'POST',
+  });
+}
+
+export async function fetchStrategyLadder(publicId: string): Promise<LadderState> {
+  return apiFetch(`/api/v1/strategies/${encodeURIComponent(publicId)}/ladder`);
+}
+
+/** 人工确认风险进入 L1；必须 acknowledgedRisk=true，否则后端 400。 */
+export async function confirmStrategyLadder(publicId: string): Promise<LadderState> {
+  return apiFetch(`/api/v1/strategies/${encodeURIComponent(publicId)}/ladder/confirm`, {
+    method: 'POST',
+    body: JSON.stringify({ acknowledgedRisk: true }),
   });
 }
 
