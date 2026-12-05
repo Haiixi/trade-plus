@@ -21,6 +21,8 @@ import org.springframework.http.HttpStatus;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
+import com.tradepulse.paper.support.OrderRiskEvaluation;
+import com.tradepulse.paper.support.OrderRiskEvaluationRequest;
 import com.tradepulse.position.domain.AllocationConfig;
 import com.tradepulse.position.domain.GateEvaluator;
 import com.tradepulse.position.domain.Layer;
@@ -30,7 +32,6 @@ import com.tradepulse.position.domain.RiskTier;
 import com.tradepulse.position.domain.TieredLimit;
 import com.tradepulse.position.dto.request.PrecheckRequest;
 import com.tradepulse.position.dto.response.PrecheckResponse;
-import com.tradepulse.position.repo.RiskSnapshotRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -48,20 +49,25 @@ class RiskPrecheckServiceTest {
     private final RiskLimitService limitService = mock(RiskLimitService.class);
     private final RiskStateService stateService = mock(RiskStateService.class);
     private final OrderRepository orderRepository = mock(OrderRepository.class);
-    private final RiskSnapshotRepository snapshotRepository = mock(RiskSnapshotRepository.class);
+    private final com.tradepulse.paper.repo.PositionRepository positionRepository =
+            mock(com.tradepulse.paper.repo.PositionRepository.class);
     private final InstrumentGateService gateService = mock(InstrumentGateService.class);
+    private final RiskSnapshotWriter snapshotWriter = mock(RiskSnapshotWriter.class);
     private final OrderTokenStore tokenStore = new OrderTokenStore();
 
-    private final RiskPrecheckService service = new RiskPrecheckService(
+    private final OrderRiskEvaluator evaluator = new OrderRiskEvaluator(
             accountRepository,
+            positionRepository,
             valuation,
             allocationService,
             limitService,
             stateService,
             orderRepository,
-            snapshotRepository,
-            tokenStore,
-            gateService);
+            gateService,
+            snapshotWriter);
+
+    private final RiskPrecheckService service =
+            new RiskPrecheckService(accountRepository, tokenStore, evaluator);
 
     private static PrecheckRequest request(
             String qty, String entry, String stop, Integer leverage, String riskLevel, String period) {
@@ -73,6 +79,7 @@ class RiskPrecheckServiceTest {
             String equity, Map<Layer, BigDecimal> usedByLayer, Map<String, BigDecimal> usedByInstrument) {
         Account account = mock(Account.class);
         when(account.getId()).thenReturn(ACCOUNT_ID);
+        when(account.getUserId()).thenReturn(USER_ID);
         when(accountRepository.findByPublicIdAndUserId(UUID.fromString(ACCOUNT_PUBLIC_ID), USER_ID))
                 .thenReturn(Optional.of(account));
         when(valuation.equityOf(account)).thenReturn(new BigDecimal(equity));
@@ -233,5 +240,22 @@ class RiskPrecheckServiceTest {
         assertThat(token.qty()).isEqualByComparingTo("1");
         assertThat(token.entry()).isEqualByComparingTo("100");
         assertThat(token.accountId()).isEqualTo(ACCOUNT_ID);
+    }
+
+    /** 评估入口（直接下单 / 内部接口路径）复用同一检查序列，但从不签发 orderToken。 */
+    @Test
+    void evaluationEntryDoesNotIssueToken() {
+        Account account = stubAccount("10000", Map.of(), Map.of());
+        stubEnvironment(account, AllocationConfig.defaults(2, RiskTier.MEDIUM), RiskLimits.defaults());
+        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
+        when(positionRepository.findByAccountIdAndInstrumentId(ACCOUNT_ID, INSTRUMENT))
+                .thenReturn(Optional.empty());
+
+        OrderRiskEvaluation evaluation = evaluator.evaluate(new OrderRiskEvaluationRequest(
+                ACCOUNT_ID, INSTRUMENT, "BUY", "1", "100", null, null, null, "DIRECT"));
+
+        assertThat(evaluation.allowed()).isTrue();
+        assertThat(evaluation.reducing()).isFalse();
+        assertThat(tokenStore.size()).isZero();
     }
 }

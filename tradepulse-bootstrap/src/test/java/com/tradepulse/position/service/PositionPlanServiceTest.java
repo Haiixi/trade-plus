@@ -174,7 +174,12 @@ class PositionPlanServiceTest {
         when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
         when(account.getPublicId()).thenReturn(UUID.randomUUID());
         // 下单处抛 IllegalStateException 标记「复核全部通过」边界；若被风控拒绝会是 ApiException
-        when(paperService.createOrder(eq(principal), any(com.tradepulse.paper.dto.request.CreateOrderRequest.class)))
+        when(paperService.createOrder(
+                        eq(principal),
+                        any(com.tradepulse.paper.dto.request.CreateOrderRequest.class),
+                        any(),
+                        any(),
+                        any()))
                 .thenThrow(new IllegalStateException("reached-order"));
 
         assertThatThrownBy(() -> service.execute(principal, plan.getPublicId().toString(), token))
@@ -222,5 +227,43 @@ class PositionPlanServiceTest {
         assertThat(sent.qty()).isEqualTo("2.00000000");
         assertThat(sent.entry()).isEqualTo("100");
         assertThat(sent.leverage()).isEqualTo(2);
+    }
+
+    /** execute 调 createOrder 时带上计划的 stop / leverage / period（source = PLAN，避免被缺省口径误拒）。 */
+    @Test
+    void executePassesPlanContextToCreateOrder() {
+        PositionPlan plan = plan(verdict(true));
+        plan.moveTo(PositionPlan.Status.APPROVED);
+        stubPlan(plan);
+        when(riskStateService.stateOf(ACCOUNT_ID)).thenReturn(RiskState.initial(ACCOUNT_ID));
+        AuthUserPrincipal principal = principal();
+        String token = matchingToken();
+        Account account = mock(Account.class);
+        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
+        when(account.getPublicId()).thenReturn(UUID.randomUUID());
+        when(paperService.createOrder(
+                        eq(principal),
+                        any(com.tradepulse.paper.dto.request.CreateOrderRequest.class),
+                        any(),
+                        any(),
+                        any()))
+                .thenReturn(new com.tradepulse.paper.dto.response.OrderResponse(
+                        UUID.randomUUID(), null, null, null, null, null, null, null, null, null,
+                        null, null, null, null, null, null, null));
+
+        service.execute(principal, plan.getPublicId().toString(), token);
+
+        ArgumentCaptor<BigDecimal> stopCaptor = ArgumentCaptor.forClass(BigDecimal.class);
+        ArgumentCaptor<Integer> leverageCaptor = ArgumentCaptor.forClass(Integer.class);
+        ArgumentCaptor<String> periodCaptor = ArgumentCaptor.forClass(String.class);
+        verify(paperService).createOrder(
+                eq(principal),
+                any(com.tradepulse.paper.dto.request.CreateOrderRequest.class),
+                stopCaptor.capture(),
+                leverageCaptor.capture(),
+                periodCaptor.capture());
+        assertThat(stopCaptor.getValue()).isEqualByComparingTo("90");
+        assertThat(leverageCaptor.getValue()).isEqualTo(2);
+        assertThat(periodCaptor.getValue()).isEqualTo("INTRADAY");
     }
 }

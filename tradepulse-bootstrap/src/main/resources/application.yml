@@ -27,6 +27,7 @@ management:
 
 tradepulse:
   contract-version: "1"
+  internal-token: "${TRADEPULSE_INTERNAL_TOKEN:}"
   python-runtime:
     base-url: http://localhost:8091
   jwt:

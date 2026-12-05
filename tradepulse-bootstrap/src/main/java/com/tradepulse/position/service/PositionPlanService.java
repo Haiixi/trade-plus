@@ -190,6 +190,8 @@ public class PositionPlanService {
         String qty = String.valueOf(computed.get("qty"));
         String price = String.valueOf(input.get("entry"));
 
+        // 计划单带计划上下文（stop / leverage / period，source = PLAN）下单，
+        // 避免被缺省口径（无止损、缺省杠杆与分仓层级）误拒
         OrderResponse order = paperService.createOrder(principal, new CreateOrderRequest(
                 account.getPublicId().toString(),
                 plan.getInstrumentId(),
@@ -200,7 +202,12 @@ public class PositionPlanService {
                 null,
                 "plan-" + plan.getPublicId(),
                 null,
-                null));
+                null),
+                decimalOf(input.get("stop")),
+                input.get("leverage") == null
+                        ? null
+                        : Integer.valueOf(String.valueOf(input.get("leverage"))),
+                input.get("period") == null ? null : String.valueOf(input.get("period")));
         plan.setOrderPublicId(order.publicId());
         plan.moveTo(PositionPlan.Status.EXECUTED);
         planRepository.save(plan);

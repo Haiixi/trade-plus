@@ -44,6 +44,9 @@ import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.paper.repo.RiskRuleRepository;
 import com.tradepulse.paper.support.OrderOpeningGate;
+import com.tradepulse.paper.support.OrderRiskEvaluation;
+import com.tradepulse.paper.support.OrderRiskEvaluationRequest;
+import com.tradepulse.paper.support.OrderRiskGate;
 import com.tradepulse.paper.support.PaperNotifyPublisher;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.repo.StrategyRepository;
@@ -79,6 +82,7 @@ public class PaperService {
     private final RiskRuleRepository riskRuleRepository;
     private final PaperNotifyPublisher notifyPublisher;
     private final OrderOpeningGate orderOpeningGate;
+    private final OrderRiskGate orderRiskGate;
 
     @Value("${tradepulse.exchange.allow-mainnet:false}")
     private boolean allowMainnet;
@@ -164,6 +168,33 @@ public class PaperService {
 
     @Transactional
     public OrderResponse createOrder(AuthUserPrincipal principal, CreateOrderRequest request) {
+        return doCreateOrder(
+                principal, request, null, null, null, OrderRiskEvaluationRequest.SOURCE_DIRECT);
+    }
+
+    /**
+     * 计划执行入口（source = PLAN）：把计划的 stop / leverage / period 作为风控上下文传入，
+     * 避免计划单被缺省口径误拒；对外 API 请求结构不变。
+     */
+    @Transactional
+    public OrderResponse createOrder(
+            AuthUserPrincipal principal,
+            CreateOrderRequest request,
+            BigDecimal planStop,
+            Integer planLeverage,
+            String planPeriod) {
+        return doCreateOrder(
+                principal, request, planStop, planLeverage, planPeriod,
+                OrderRiskEvaluationRequest.SOURCE_PLAN);
+    }
+
+    private OrderResponse doCreateOrder(
+            AuthUserPrincipal principal,
+            CreateOrderRequest request,
+            BigDecimal planStop,
+            Integer planLeverage,
+            String planPeriod,
+            String riskSource) {
         UUID accountPublicId = parseUuid(request.accountPublicId(), "accountPublicId");
         Account account =
                 accountRepository
@@ -242,6 +273,26 @@ public class PaperService {
         if (blockReason != null) {
             throw new ApiException(
                     ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY, blockReason);
+        }
+
+        // 限额矩阵（与 /api/v1/risk/precheck 同一检查实现）：仅开仓单评估，减仓放行；
+        // 被拒时评估入口已用独立事务写入 allowed=false 快照，本事务回滚不影响留痕。
+        // PAPER 与 LIVE 都适用；LIVE 分支原有的 legacy enforceRiskLimits 保留不变。
+        OrderRiskEvaluation evaluation = orderRiskGate.evaluate(new OrderRiskEvaluationRequest(
+                account.getId(),
+                instrument.getInstrumentId(),
+                side,
+                quantity.toPlainString(),
+                price.toPlainString(),
+                planStop == null ? null : planStop.toPlainString(),
+                planLeverage,
+                planPeriod,
+                riskSource));
+        if (!evaluation.allowed()) {
+            throw new ApiException(
+                    ErrorCode.RISK_LIMIT_BREACH,
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    evaluation.blockedMessage());
         }
 
         Connection liveConnection = null;
