@@ -56,6 +56,13 @@ public class Order {
     @Column(nullable = false, length = 16)
     private String mode;
 
+    /**
+     * 需求 §6.1 第 4 条：TRUE = 由 auto-execute（AUTO / AUTO_LIMITED）自动下单，
+     * 便于事后追责与复盘；人工确认执行与直接下单为 FALSE。
+     */
+    @Column(name = "auto_executed", nullable = false)
+    private boolean autoExecuted = false;
+
     @Column(name = "strategy_id")
     private Long strategyId;
 

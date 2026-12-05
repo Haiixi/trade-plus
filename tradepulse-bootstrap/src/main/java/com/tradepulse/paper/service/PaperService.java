@@ -166,7 +166,7 @@ public class PaperService {
     @Transactional
     public OrderResponse createOrder(AuthUserPrincipal principal, CreateOrderRequest request) {
         return doCreateOrder(
-                principal, request, null, null, null, OrderRiskEvaluationRequest.SOURCE_DIRECT);
+                principal, request, null, null, null, OrderRiskEvaluationRequest.SOURCE_DIRECT, false);
     }
 
     /**
@@ -180,9 +180,24 @@ public class PaperService {
             BigDecimal planStop,
             Integer planLeverage,
             String planPeriod) {
+        return createOrder(principal, request, planStop, planLeverage, planPeriod, false);
+    }
+
+    /**
+     * 计划执行入口（带自动执行标记，需求 §6.1 第 4 条）：只有 auto-execute（AUTO / AUTO_LIMITED）
+     * 链路传 {@code autoExecuted = true}；人工确认执行沿用两参重载，保持 FALSE。
+     */
+    @Transactional
+    public OrderResponse createOrder(
+            AuthUserPrincipal principal,
+            CreateOrderRequest request,
+            BigDecimal planStop,
+            Integer planLeverage,
+            String planPeriod,
+            boolean autoExecuted) {
         return doCreateOrder(
                 principal, request, planStop, planLeverage, planPeriod,
-                OrderRiskEvaluationRequest.SOURCE_PLAN);
+                OrderRiskEvaluationRequest.SOURCE_PLAN, autoExecuted);
     }
 
     private OrderResponse doCreateOrder(
@@ -191,7 +206,8 @@ public class PaperService {
             BigDecimal planStop,
             Integer planLeverage,
             String planPeriod,
-            String riskSource) {
+            String riskSource,
+            boolean autoExecuted) {
         UUID accountPublicId = parseUuid(request.accountPublicId(), "accountPublicId");
         Account account =
                 accountRepository
@@ -315,6 +331,7 @@ public class PaperService {
                         now);
         order.setOrderType(orderType);
         order.setLimitPrice(limitPrice);
+        order.setAutoExecuted(autoExecuted);
         if (liveConnection != null) {
             order.setConnectionId(liveConnection.getId());
             order.setVenue(normalizeLiveVenue(liveConnection.getVenue()));
@@ -606,6 +623,7 @@ public class PaperService {
                 decimalString(order.getLimitPrice()),
                 order.getStatus(),
                 order.getMode(),
+                order.isAutoExecuted(),
                 order.getClientOrderId(),
                 order.getRejectReason(),
                 strategyPublicId,

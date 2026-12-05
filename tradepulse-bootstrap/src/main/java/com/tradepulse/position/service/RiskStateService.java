@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,7 @@ public class RiskStateService {
     private final RiskStateRepository repository;
     private final AccountRepository accountRepository;
     private final AlertEventService alertEventService;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * 取或建风控状态行。独立事务（REQUIRES_NEW）：评估入口在外层事务里先取状态，
@@ -53,6 +55,9 @@ public class RiskStateService {
     /**
      * 触发熔断；{@code notify = false} 时不发 {@code RISK_LIMIT_BREACH} 事件
      * （监控链路统一发 {@code DRAWDOWN_ALERT}，由调用方自行发布，避免同一次超限双告警）。
+     *
+     * <p>首次触发（fresh）时发布 {@link KillSwitchTriggeredEvent}：提交后由监听器把该账户
+     * 执行模式强制降级为 MANUAL（需求 §6.1 第 5 条）；已熔断账户重复 TRIGGER 不发布。
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public TriggerOutcome trigger(Long accountId, String reason, boolean notify) {
@@ -64,6 +69,10 @@ public class RiskStateService {
         }
         state.setUpdatedAt(Instant.now());
         RiskState saved = repository.save(state);
+        if (fresh) {
+            eventPublisher.publishEvent(new KillSwitchTriggeredEvent(
+                    accountId, saved.getKillReason(), saved.getKillTriggeredAt()));
+        }
         if (fresh && notify) {
             publishKill(saved);
         }

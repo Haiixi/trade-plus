@@ -16,6 +16,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 
 import com.tradepulse.alert.domain.AlertLevel;
 import com.tradepulse.alert.service.AlertEventService;
@@ -33,13 +34,14 @@ class RiskStateServiceCooldownTest {
     private final RiskStateRepository repository = mock(RiskStateRepository.class);
     private final AccountRepository accountRepository = mock(AccountRepository.class);
     private final AlertEventService alertEventService = mock(AlertEventService.class);
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private final Account account = mock(Account.class);
 
     private RiskStateService service;
 
     @BeforeEach
     void setUp() {
-        service = new RiskStateService(repository, accountRepository, alertEventService);
+        service = new RiskStateService(repository, accountRepository, alertEventService, eventPublisher);
         when(account.getId()).thenReturn(ACCOUNT_ID);
         when(account.getUserId()).thenReturn(USER_ID);
         when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
@@ -123,5 +125,34 @@ class RiskStateServiceCooldownTest {
         assertThat(saved.getStreakResetAt()).isAfterOrEqualTo(before);
         assertThat(saved.getEquityDay()).isNotNull();
         verify(alertEventService, never()).publish(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    /** 首次熔断（fresh）发布 KillSwitchTriggeredEvent，供监听器把执行模式强制降级为 MANUAL。 */
+    @Test
+    void triggerPublishesKillSwitchEventOnFreshTrigger() {
+        stubExisting(RiskState.initial(ACCOUNT_ID));
+
+        service.trigger(ACCOUNT_ID, "日亏损超限", false);
+
+        ArgumentCaptor<KillSwitchTriggeredEvent> eventCaptor =
+                ArgumentCaptor.forClass(KillSwitchTriggeredEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        KillSwitchTriggeredEvent event = eventCaptor.getValue();
+        assertThat(event.accountId()).isEqualTo(ACCOUNT_ID);
+        assertThat(event.reason()).isEqualTo("日亏损超限");
+        assertThat(event.triggeredAt()).isNotNull();
+    }
+
+    /** 已熔断账户重复 TRIGGER（fresh = false）不再发布事件；notify=false 也不影响事件发布。 */
+    @Test
+    void triggerDoesNotRepublishEventWhenAlreadyKilled() {
+        RiskState killed = RiskState.initial(ACCOUNT_ID);
+        killed.setKillTriggeredAt(Instant.now());
+        killed.setKillReason("手动熔断");
+        stubExisting(killed);
+
+        service.trigger(ACCOUNT_ID, "再次熔断", false);
+
+        verify(eventPublisher, never()).publishEvent(any(KillSwitchTriggeredEvent.class));
     }
 }

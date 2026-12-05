@@ -59,6 +59,9 @@ tradepulse:
   risk:
     # 连亏触发的强制冷静时长（分钟）；冷静期从最近一笔亏损的成交时间起算
     cooldown-minutes: ${TRADEPULSE_RISK_COOLDOWN_MINUTES:240}
+  execution:
+    # 需求 §6.1 第 6 条：连续 N 次自动单被风控拒绝后自动降级为 MANUAL 的阈值
+    auto-max-consecutive-rejections: ${TRADEPULSE_EXECUTION_AUTO_MAX_CONSECUTIVE_REJECTIONS:3}
   exchange:
     live-verify: true
     allow-mainnet: false

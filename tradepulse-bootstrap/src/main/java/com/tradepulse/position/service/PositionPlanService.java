@@ -69,6 +69,8 @@ public class PositionPlanService {
     private final RiskPrecheckService riskPrecheckService;
     private final RiskStateService riskStateService;
     private final PositionPlanReconciler planReconciler;
+    private final AutoExecuteRejectionTracker rejectionTracker;
+    private final ExecutionModeGuard executionModeGuard;
 
     /**
      * 审批有效期（小时）：审批时写入 {@code expires_at}，过期后不能执行、扫描置为 EXPIRED。
@@ -76,6 +78,13 @@ public class PositionPlanService {
      */
     @Value("${tradepulse.position.plan-ttl-hours:24}")
     private long planTtlHours = 24;
+
+    /**
+     * 需求 §6.1 第 6 条：连续 N 次自动单被风控拒绝后自动降级为 MANUAL 的阈值。
+     * 字段注入（非构造参数）：单元测试直连构造时沿用默认 3。
+     */
+    @Value("${tradepulse.execution.auto-max-consecutive-rejections:3}")
+    private int autoMaxConsecutiveRejections = 3;
 
     public PositionPlanCalculationResponse calculate(CalculatePositionPlanRequest request) {
         return toResponse(compute(request));
@@ -170,6 +179,15 @@ public class PositionPlanService {
     /** 执行：过期校验 → 消费预检令牌 → 复核参数与风控状态 → PAPER 下单 → 打分仓标签 → 置为 EXECUTED。 */
     @Transactional
     public PlanViews.Plan execute(AuthUserPrincipal principal, String publicId, String orderToken) {
+        return doExecute(principal, publicId, orderToken, false);
+    }
+
+    /**
+     * 执行主体：{@code autoExecuted} 区分自动执行与人工确认执行（需求 §6.1 第 4 条）——
+     * 只有 auto-execute（AUTO / AUTO_LIMITED）链路下单带 {@code autoExecuted=true} 标记。
+     */
+    private PlanViews.Plan doExecute(
+            AuthUserPrincipal principal, String publicId, String orderToken, boolean autoExecuted) {
         PositionPlan plan = require(principal.getUserId(), publicId);
         if (plan.statusEnum() != PositionPlan.Status.APPROVED) {
             throw conflict("计划未审批，当前 " + plan.getStatus());
@@ -235,7 +253,8 @@ public class PositionPlanService {
                 input.get("leverage") == null
                         ? null
                         : Integer.valueOf(String.valueOf(input.get("leverage"))),
-                input.get("period") == null ? null : String.valueOf(input.get("period")));
+                input.get("period") == null ? null : String.valueOf(input.get("period")),
+                autoExecuted);
         plan.setOrderPublicId(order.publicId());
         plan.moveTo(PositionPlan.Status.EXECUTED);
         planRepository.save(plan);
@@ -248,6 +267,13 @@ public class PositionPlanService {
      * 自动执行：按执行模式判定 → 内部预检 → 自动审批 → 下单（设计 §9）。
      *
      * <p>AUTO_LIMITED 额外受「单笔名义上限」与「当日自动笔数」约束；长线档禁止自动执行。
+     *
+     * <p>需求 §6.1 第 6 条：模式检查通过（确为 AUTO / AUTO_LIMITED）之后，凡被风控拒绝
+     * （{@code RISK_LIMIT_BREACH}：额度超限、预检不通过、执行时熔断 / 冷静期拦截）都记一次
+     * 连续拒绝；连续达到 {@code tradepulse.execution.auto-max-consecutive-rejections}
+     * （默认 3）次时把执行模式强制降级为 MANUAL 并告警，随后照常向外抛出原异常
+     * （接口对调用方的响应不变）。计划不存在、令牌无效、409 过期、AUTO_NOT_ALLOWED 等
+     * 非风控异常不计数；计划结论不允许的拒绝发生在模式检查之前，也不计数。
      */
     @Transactional
     public PlanViews.Plan autoExecute(AuthUserPrincipal principal, String publicId) {
@@ -269,62 +295,84 @@ public class PositionPlanService {
                     "当前为 MANUAL 模式，请走审批后执行");
         }
 
-        Map<?, ?> input = readJson(plan.getInput());
-        Map<?, ?> computed = readJson(plan.getComputed());
-        if ("POSITION".equalsIgnoreCase(String.valueOf(input.get("period")))) {
-            throw new ApiException(ErrorCode.AUTO_NOT_ALLOWED_FOR_PERIOD,
-                    HttpStatus.UNPROCESSABLE_ENTITY, "长线档不允许自动执行，请人工审批");
-        }
-
-        BigDecimal notional = new BigDecimal(String.valueOf(computed.get("notional")));
-        if (mode.modeEnum() == ExecutionMode.Mode.AUTO_LIMITED) {
-            if (mode.getMaxNotionalPerOrder() != null
-                    && notional.compareTo(mode.getMaxNotionalPerOrder()) > 0) {
-                throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
-                        "超出 AUTO_LIMITED 单笔名义上限 " + mode.getMaxNotionalPerOrder());
+        try {
+            Map<?, ?> input = readJson(plan.getInput());
+            Map<?, ?> computed = readJson(plan.getComputed());
+            if ("POSITION".equalsIgnoreCase(String.valueOf(input.get("period")))) {
+                throw new ApiException(ErrorCode.AUTO_NOT_ALLOWED_FOR_PERIOD,
+                        HttpStatus.UNPROCESSABLE_ENTITY, "长线档不允许自动执行，请人工审批");
             }
-            long today = executionModeService.autoExecutionsToday(account.getId());
-            if (today >= mode.getMaxAutoOrdersPerDay()) {
-                throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
-                        "已达当日自动执行笔数上限 " + mode.getMaxAutoOrdersPerDay());
-            }
-        }
 
-        // 自动执行的预检不带 riskLevel：等级由成交后口径与账户上限决定；period 用计划保存的值定分仓层级
-        PrecheckResponse precheck = riskPrecheckService.precheck(
-                principal.getUserId(),
-                new PrecheckRequest(
-                        account.getPublicId().toString(),
-                        plan.getInstrumentId(),
-                        String.valueOf(input.get("side")),
-                        String.valueOf(computed.get("qty")),
-                        String.valueOf(input.get("entry")),
-                        input.get("stop") == null ? null : String.valueOf(input.get("stop")),
-                        input.get("leverage") == null
-                                ? null
-                                : Integer.valueOf(String.valueOf(input.get("leverage"))),
-                        null,
-                        input.get("period") == null ? null : String.valueOf(input.get("period"))));
-        if (!precheck.allowed() || precheck.orderToken() == null) {
-            String detail = precheck.checks().stream()
-                    .filter(check -> !check.pass() && check.blocking())
-                    .map(check -> check.code() + " " + check.detail())
-                    .reduce((a, b) -> a + "; " + b)
-                    .orElse("预检未通过");
-            throw new ApiException(ErrorCode.RISK_LIMIT_BREACH,
-                    HttpStatus.UNPROCESSABLE_ENTITY, detail);
+            BigDecimal notional = new BigDecimal(String.valueOf(computed.get("notional")));
+            if (mode.modeEnum() == ExecutionMode.Mode.AUTO_LIMITED) {
+                if (mode.getMaxNotionalPerOrder() != null
+                        && notional.compareTo(mode.getMaxNotionalPerOrder()) > 0) {
+                    throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
+                            "超出 AUTO_LIMITED 单笔名义上限 " + mode.getMaxNotionalPerOrder());
+                }
+                long today = executionModeService.autoExecutionsToday(account.getId());
+                if (today >= mode.getMaxAutoOrdersPerDay()) {
+                    throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
+                            "已达当日自动执行笔数上限 " + mode.getMaxAutoOrdersPerDay());
+                }
+            }
+
+            // 自动执行的预检不带 riskLevel：等级由成交后口径与账户上限决定；period 用计划保存的值定分仓层级
+            PrecheckResponse precheck = riskPrecheckService.precheck(
+                    principal.getUserId(),
+                    new PrecheckRequest(
+                            account.getPublicId().toString(),
+                            plan.getInstrumentId(),
+                            String.valueOf(input.get("side")),
+                            String.valueOf(computed.get("qty")),
+                            String.valueOf(input.get("entry")),
+                            input.get("stop") == null ? null : String.valueOf(input.get("stop")),
+                            input.get("leverage") == null
+                                    ? null
+                                    : Integer.valueOf(String.valueOf(input.get("leverage"))),
+                            null,
+                            input.get("period") == null ? null : String.valueOf(input.get("period"))));
+            if (!precheck.allowed() || precheck.orderToken() == null) {
+                String detail = precheck.checks().stream()
+                        .filter(check -> !check.pass() && check.blocking())
+                        .map(check -> check.code() + " " + check.detail())
+                        .reduce((a, b) -> a + "; " + b)
+                        .orElse("预检未通过");
+                throw new ApiException(ErrorCode.RISK_LIMIT_BREACH,
+                        HttpStatus.UNPROCESSABLE_ENTITY, detail);
+            }
+            if (plan.statusEnum() == PositionPlan.Status.DRAFT) {
+                plan.moveTo(PositionPlan.Status.APPROVED);
+                markApproved(plan, principal.getUserId());
+                planRepository.save(plan);
+            }
+            PlanViews.Plan executed = doExecute(principal, publicId, precheck.orderToken(), true);
+            executionModeService.auditAutoExecute(
+                    account.getId(),
+                    plan.getId(),
+                    "mode=" + mode.modeEnum() + ";notional=" + notional.toPlainString()
+                            + ";autoExecuted=true");
+            rejectionTracker.recordSuccess(account.getId(), plan.getInstrumentId());
+            return executed;
+        } catch (ApiException ex) {
+            if (ex.getCode() == ErrorCode.RISK_LIMIT_BREACH) {
+                recordAutoRejection(account.getId(), plan.getInstrumentId(), ex.getMessage());
+            }
+            throw ex;
         }
-        if (plan.statusEnum() == PositionPlan.Status.DRAFT) {
-            plan.moveTo(PositionPlan.Status.APPROVED);
-            markApproved(plan, principal.getUserId());
-            planRepository.save(plan);
+    }
+
+    /**
+     * 记一次「自动单被风控拒绝」；连续次数达到阈值时把执行模式强制降级为 MANUAL 并告警
+     * （{@link ExecutionModeGuard} 内部为 REQUIRES_NEW：外层事务随后回滚，降级与告警必须保留），
+     * 之后由调用方照常抛出原异常。
+     */
+    private void recordAutoRejection(Long accountId, String instrumentId, String reason) {
+        int consecutive = rejectionTracker.recordRejection(accountId, instrumentId, reason);
+        if (autoMaxConsecutiveRejections > 0 && consecutive >= autoMaxConsecutiveRejections) {
+            executionModeGuard.forceManualForScope(
+                    accountId, instrumentId, reason, consecutive, autoMaxConsecutiveRejections);
         }
-        PlanViews.Plan executed = execute(principal, publicId, precheck.orderToken());
-        executionModeService.auditAutoExecute(
-                account.getId(),
-                plan.getId(),
-                "mode=" + mode.modeEnum() + ";notional=" + notional.toPlainString());
-        return executed;
     }
 
     private void tagPosition(Account account, PositionPlan plan, Map<?, ?> computed) {

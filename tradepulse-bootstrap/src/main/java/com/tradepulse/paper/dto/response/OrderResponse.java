@@ -14,6 +14,7 @@ public record OrderResponse(
         String limitPrice,
         String status,
         String mode,
+        boolean autoExecuted,
         String clientOrderId,
         String rejectReason,
         UUID strategyPublicId,

@@ -3,6 +3,7 @@ package com.tradepulse.position.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -61,6 +62,8 @@ class PositionPlanServiceTest {
 
     private final OrderTokenStore tokenStore = new OrderTokenStore();
     private final PositionPlanReconciler planReconciler = mock(PositionPlanReconciler.class);
+    private final AutoExecuteRejectionTracker rejectionTracker = new AutoExecuteRejectionTracker();
+    private final ExecutionModeGuard executionModeGuard = mock(ExecutionModeGuard.class);
     private final PositionPlanService service = new PositionPlanService(
             planRepository,
             accountRepository,
@@ -72,7 +75,9 @@ class PositionPlanServiceTest {
             executionModeService,
             riskPrecheckService,
             riskStateService,
-            planReconciler);
+            planReconciler,
+            rejectionTracker,
+            executionModeGuard);
 
     private static AuthUserPrincipal principal() {
         return new AuthUserPrincipal(UUID.randomUUID(), USER_ID, UserRole.USER, 0);
@@ -221,7 +226,8 @@ class PositionPlanServiceTest {
                         any(com.tradepulse.paper.dto.request.CreateOrderRequest.class),
                         any(),
                         any(),
-                        any()))
+                        any(),
+                        anyBoolean()))
                 .thenThrow(new IllegalStateException("reached-order"));
 
         assertThatThrownBy(() -> service.execute(principal, plan.getPublicId().toString(), token))
@@ -288,24 +294,29 @@ class PositionPlanServiceTest {
                         any(com.tradepulse.paper.dto.request.CreateOrderRequest.class),
                         any(),
                         any(),
-                        any()))
+                        any(),
+                        anyBoolean()))
                 .thenReturn(new com.tradepulse.paper.dto.response.OrderResponse(
                         UUID.randomUUID(), null, null, null, null, null, null, null, null, null,
-                        null, null, null, null, null, null, null));
+                        false, null, null, null, null, null, null, null));
 
         service.execute(principal, plan.getPublicId().toString(), token);
 
         ArgumentCaptor<BigDecimal> stopCaptor = ArgumentCaptor.forClass(BigDecimal.class);
         ArgumentCaptor<Integer> leverageCaptor = ArgumentCaptor.forClass(Integer.class);
         ArgumentCaptor<String> periodCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Boolean> autoExecutedCaptor = ArgumentCaptor.forClass(Boolean.class);
         verify(paperService).createOrder(
                 eq(principal),
                 any(com.tradepulse.paper.dto.request.CreateOrderRequest.class),
                 stopCaptor.capture(),
                 leverageCaptor.capture(),
-                periodCaptor.capture());
+                periodCaptor.capture(),
+                autoExecutedCaptor.capture());
         assertThat(stopCaptor.getValue()).isEqualByComparingTo("90");
         assertThat(leverageCaptor.getValue()).isEqualTo(2);
         assertThat(periodCaptor.getValue()).isEqualTo("INTRADAY");
+        // 人工确认执行不带自动执行标记（需求 §6.1 第 4 条）
+        assertThat(autoExecutedCaptor.getValue()).isFalse();
     }
 }
