@@ -1,12 +1,14 @@
 package com.tradepulse.position.service;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -66,6 +68,14 @@ public class PositionPlanService {
     private final ExecutionModeService executionModeService;
     private final RiskPrecheckService riskPrecheckService;
     private final RiskStateService riskStateService;
+    private final PositionPlanReconciler planReconciler;
+
+    /**
+     * 审批有效期（小时）：审批时写入 {@code expires_at}，过期后不能执行、扫描置为 EXPIRED。
+     * 字段注入（非构造参数）：单元测试直连构造时沿用默认 24。
+     */
+    @Value("${tradepulse.position.plan-ttl-hours:24}")
+    private long planTtlHours = 24;
 
     public PositionPlanCalculationResponse calculate(CalculatePositionPlanRequest request) {
         return toResponse(compute(request));
@@ -120,7 +130,20 @@ public class PositionPlanService {
             throw conflict("计划存在拦截项，不能审批");
         }
         plan.moveTo(PositionPlan.Status.APPROVED);
+        markApproved(plan, userId);
         return toView(planRepository.save(plan));
+    }
+
+    /** 记录审批人与审批时间，并按 {@code tradepulse.position.plan-ttl-hours}（默认 24）写入过期时间。 */
+    private void markApproved(PositionPlan plan, Long userId) {
+        Instant now = Instant.now();
+        plan.setApprovedBy(userId);
+        plan.setApprovedAt(now);
+        plan.setExpiresAt(now.plusSeconds(ttlHours() * 3600));
+    }
+
+    private long ttlHours() {
+        return planTtlHours > 0 ? planTtlHours : 24;
     }
 
     @Transactional
@@ -144,12 +167,17 @@ public class PositionPlanService {
         planRepository.delete(plan);
     }
 
-    /** 执行：消费预检令牌 → 复核参数与风控状态 → PAPER 下单 → 打分仓标签 → 置为 EXECUTED。 */
+    /** 执行：过期校验 → 消费预检令牌 → 复核参数与风控状态 → PAPER 下单 → 打分仓标签 → 置为 EXECUTED。 */
     @Transactional
     public PlanViews.Plan execute(AuthUserPrincipal principal, String publicId, String orderToken) {
         PositionPlan plan = require(principal.getUserId(), publicId);
         if (plan.statusEnum() != PositionPlan.Status.APPROVED) {
             throw conflict("计划未审批，当前 " + plan.getStatus());
+        }
+        if (isExpired(plan)) {
+            // 独立事务先落 EXPIRED：外层事务因 409 回滚，状态变更必须保留
+            planReconciler.expireImmediately(plan.getId());
+            throw conflict("计划已过期（审批后 " + ttlHours() + " 小时内有效），请重新计算并审批");
         }
         OrderTokenStore.Token token = tokenStore.consume(orderToken, principal.getUserId());
         if (token == null) {
@@ -288,6 +316,7 @@ public class PositionPlanService {
         }
         if (plan.statusEnum() == PositionPlan.Status.DRAFT) {
             plan.moveTo(PositionPlan.Status.APPROVED);
+            markApproved(plan, principal.getUserId());
             planRepository.save(plan);
         }
         PlanViews.Plan executed = execute(principal, publicId, precheck.orderToken());
@@ -488,8 +517,17 @@ public class PositionPlanService {
                 plan.getVerdict(),
                 plan.getOrderPublicId() == null ? null : plan.getOrderPublicId().toString(),
                 plan.getNote(),
+                plan.getExpiresAt() == null ? null : plan.getExpiresAt().toString(),
+                plan.getApprovedBy(),
+                plan.getApprovedAt() == null ? null : plan.getApprovedAt().toString(),
+                plan.getExecutionNote(),
                 plan.getCreatedAt() == null ? null : plan.getCreatedAt().toString(),
                 plan.getUpdatedAt() == null ? null : plan.getUpdatedAt().toString());
+    }
+
+    /** 计划是否已过审批有效期：expiresAt 缺失（存量计划）视为不过期。 */
+    private static boolean isExpired(PositionPlan plan) {
+        return plan.getExpiresAt() != null && plan.getExpiresAt().isBefore(Instant.now());
     }
 
     private PositionPlan require(Long userId, String publicId) {

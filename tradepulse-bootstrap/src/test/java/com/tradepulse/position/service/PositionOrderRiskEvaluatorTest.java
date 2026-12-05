@@ -60,9 +60,11 @@ class PositionOrderRiskEvaluatorTest {
     private final InstrumentGateService gateService = mock(InstrumentGateService.class);
     private final RiskSnapshotWriter snapshotWriter = mock(RiskSnapshotWriter.class);
     private final AccountRiskTracker riskTracker = mock(AccountRiskTracker.class);
+    private final com.tradepulse.alert.service.AlertEventService alertEventService =
+            mock(com.tradepulse.alert.service.AlertEventService.class);
     // 真实检测器（与评估器共享 orderRepository / stateService 打桩），连亏、日亏损用例才有意义
     private final RiskBreachDetector breachDetector =
-            new RiskBreachDetector(orderRepository, stateService, 240);
+            new RiskBreachDetector(orderRepository, stateService, alertEventService, 240);
 
     private final OrderRiskEvaluator evaluator = new OrderRiskEvaluator(
             accountRepository,
@@ -328,7 +330,7 @@ class PositionOrderRiskEvaluatorTest {
         ArgumentCaptor<Instant> until = ArgumentCaptor.forClass(Instant.class);
         verify(stateService).cooldown(eq(ACCOUNT_ID), until.capture(), any());
         assertThat(until.getValue()).isAfter(Instant.now());
-        verify(stateService, never()).trigger(any(), any());
+        verify(stateService, never()).trigger(any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
     }
 
     /** 日亏损超过上限：自动调用 trigger，DAILY_LOSS_LIMIT 拦截本单。 */
@@ -340,13 +342,20 @@ class PositionOrderRiskEvaluatorTest {
         when(riskTracker.observe(eq(account), any(BigDecimal.class), any()))
                 .thenAnswer(invocation -> new AccountRiskTracker.Observation(
                         new BigDecimal("10000"), new BigDecimal("10050"), Instant.now()));
+        // mock trigger 首次触发（fresh），检测器据此发 DRAWDOWN_ALERT
+        when(stateService.trigger(eq(ACCOUNT_ID), any(), eq(false)))
+                .thenReturn(new RiskStateService.TriggerOutcome(RiskState.initial(ACCOUNT_ID), true));
 
         OrderRiskEvaluation evaluation = evaluate("BUY", "1", "100", null, null, null, "SIGNAL");
 
         OrderRiskEvaluation.Check daily = check(evaluation, "DAILY_LOSS_LIMIT");
         assertThat(daily.pass()).isFalse();
         assertThat(daily.detail()).contains("日亏损 5.0% 超过上限 2.0%").contains("已触发熔断");
-        verify(stateService).trigger(eq(ACCOUNT_ID), any());
+        // 熔断动作照常触发但不再由 trigger 发事件；统一发 DRAWDOWN_ALERT
+        verify(stateService).trigger(eq(ACCOUNT_ID), any(), eq(false));
+        ArgumentCaptor<String> eventType = ArgumentCaptor.forClass(String.class);
+        verify(alertEventService).publish(eq(USER_ID), eventType.capture(), any(), any(), any(), any(), any());
+        assertThat(eventType.getValue()).isEqualTo("DRAWDOWN_ALERT");
         assertThat(evaluation.allowed()).isFalse();
     }
 

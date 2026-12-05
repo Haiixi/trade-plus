@@ -83,6 +83,18 @@ public class PositionPlan {
     @Column(length = 500)
     private String note;
 
+    /** 审批人用户 id；autoExecute 升级审批时为触发用户。 */
+    @Column(name = "approved_by")
+    private Long approvedBy;
+
+    /** 审批时间：TTL 过期由此起算。 */
+    @Column(name = "approved_at")
+    private Instant approvedAt;
+
+    /** 执行备注：订单被拒 / 取消回退为待执行时的原因记录。 */
+    @Column(name = "execution_note", length = 500)
+    private String executionNote;
+
     @Column(name = "expires_at")
     private Instant expiresAt;
 

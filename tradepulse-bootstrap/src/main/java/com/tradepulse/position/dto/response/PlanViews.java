@@ -20,6 +20,10 @@ public final class PlanViews {
             String verdict,
             String orderPublicId,
             String note,
+            String expiresAt,
+            Long approvedBy,
+            String approvedAt,
+            String executionNote,
             String createdAt,
             String updatedAt) {
     }

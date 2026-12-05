@@ -13,6 +13,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     Optional<Order> findByPublicId(UUID publicId);
 
+    List<Order> findByPublicIdIn(java.util.Collection<UUID> publicIds);
+
     Optional<Order> findByClientOrderId(String clientOrderId);
 
     List<Order> findByAccountIdOrderByCreatedAtDesc(Long accountId);
@@ -25,6 +27,14 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     boolean existsByAccountIdAndStatus(Long accountId, String status);
 
     long countByAccountIdAndCreatedAtAfter(Long accountId, Instant createdAt);
+
+    /** 昨日（UTC）创建过订单的账户 id（去重），供每日报告遍历。 */
+    @org.springframework.data.jpa.repository.Query(
+            "select distinct o.accountId from Order o where o.createdAt >= ?1 and o.createdAt < ?2")
+    List<Long> findAccountIdsWithOrdersBetween(Instant from, Instant to);
+
+    long countByAccountIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+            Long accountId, Instant from, Instant to);
 
     void deleteByAccountId(Long accountId);
 

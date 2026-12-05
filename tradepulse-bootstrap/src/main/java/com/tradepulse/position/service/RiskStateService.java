@@ -43,6 +43,19 @@ public class RiskStateService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public RiskState trigger(Long accountId, String reason) {
+        return trigger(accountId, reason, true).state();
+    }
+
+    /** 触发结果：落库后的状态 + 本次是否「从无到有」首次触发（供告警只在新触发时发送）。 */
+    public record TriggerOutcome(RiskState state, boolean fresh) {
+    }
+
+    /**
+     * 触发熔断；{@code notify = false} 时不发 {@code RISK_LIMIT_BREACH} 事件
+     * （监控链路统一发 {@code DRAWDOWN_ALERT}，由调用方自行发布，避免同一次超限双告警）。
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public TriggerOutcome trigger(Long accountId, String reason, boolean notify) {
         RiskState state = stateOf(accountId);
         boolean fresh = !state.killed();
         if (fresh) {
@@ -51,10 +64,10 @@ public class RiskStateService {
         }
         state.setUpdatedAt(Instant.now());
         RiskState saved = repository.save(state);
-        if (fresh) {
+        if (fresh && notify) {
             publishKill(saved);
         }
-        return saved;
+        return new TriggerOutcome(saved, fresh);
     }
 
     /**

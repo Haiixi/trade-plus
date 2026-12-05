@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import com.tradepulse.alert.domain.AlertLevel;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Order;
 import com.tradepulse.paper.repo.OrderRepository;
@@ -30,10 +31,13 @@ import com.tradepulse.position.domain.RiskTier;
 class RiskBreachDetectorTest {
 
     private static final long ACCOUNT_ID = 7L;
+    private static final long USER_ID = 9L;
     private static final RiskTier TIER = RiskTier.LOW;
 
     private final OrderRepository orderRepository = mock(OrderRepository.class);
     private final RiskStateService stateService = mock(RiskStateService.class);
+    private final com.tradepulse.alert.service.AlertEventService alertEventService =
+            mock(com.tradepulse.alert.service.AlertEventService.class);
     private final Account account = mock(Account.class);
     private final RiskState state = RiskState.initial(ACCOUNT_ID);
 
@@ -41,10 +45,17 @@ class RiskBreachDetectorTest {
 
     @BeforeEach
     void setUp() {
-        detector = new RiskBreachDetector(orderRepository, stateService, 240);
+        detector = new RiskBreachDetector(orderRepository, stateService, alertEventService, 240);
         when(account.getId()).thenReturn(ACCOUNT_ID);
+        when(account.getUserId()).thenReturn(USER_ID);
         when(orderRepository.findByAccountIdAndStatusOrderByIdAsc(ACCOUNT_ID, "FILLED"))
                 .thenReturn(List.of());
+    }
+
+    /** 让 mock 的 trigger 表现出「本次从无到有首次触发」。 */
+    private void triggerReturnsFresh(boolean fresh) {
+        when(stateService.trigger(eq(ACCOUNT_ID), any(), eq(false)))
+                .thenReturn(new RiskStateService.TriggerOutcome(RiskState.initial(ACCOUNT_ID), fresh));
     }
 
     private List<CheckResult> detect(
@@ -117,6 +128,7 @@ class RiskBreachDetectorTest {
 
     @Test
     void dailyLoss_overLimit_triggersKillSwitch() {
+        triggerReturnsFresh(true);
         List<CheckResult> checks = detect(
                 new BigDecimal("9700"),
                 observation("10000", "10000"),
@@ -125,7 +137,34 @@ class RiskBreachDetectorTest {
         CheckResult daily = check(checks, RiskBreachDetector.DAILY_LOSS_LIMIT);
         assertThat(daily.pass()).isFalse();
         assertThat(daily.detail()).isEqualTo("日亏损 3.0% 超过上限 2.0%（LOW），已触发熔断");
-        verify(stateService).trigger(eq(ACCOUNT_ID), eq("日亏损 3.0% 超过上限 2.0%（LOW）"));
+        // 熔断动作照常触发但不再由 trigger 发 RISK_LIMIT_BREACH；统一发 DRAWDOWN_ALERT
+        verify(stateService).trigger(eq(ACCOUNT_ID), eq("日亏损 3.0% 超过上限 2.0%（LOW）"), eq(false));
+        ArgumentCaptor<String> type = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<AlertLevel> level = ArgumentCaptor.forClass(AlertLevel.class);
+        ArgumentCaptor<String> eventKey = ArgumentCaptor.forClass(String.class);
+        verify(alertEventService).publish(
+                eq(USER_ID), type.capture(), level.capture(), any(), any(), any(), eventKey.capture());
+        assertThat(type.getValue()).isEqualTo(RiskBreachDetector.DRAWDOWN_ALERT);
+        assertThat(level.getValue()).isEqualTo(AlertLevel.CRITICAL);
+        assertThat(eventKey.getValue()).startsWith("drawdown:" + ACCOUNT_ID + ":DAILY_LOSS_LIMIT:");
+    }
+
+    /** 账户已处于熔断状态、日亏损仍超限：检查结果仍然 fail（拦截不变），但不再发事件。 */
+    @Test
+    void dailyLoss_whileAlreadyKilled_doesNotPublish() {
+        triggerReturnsFresh(false);
+        RiskState killed = RiskState.initial(ACCOUNT_ID);
+        killed.setKillTriggeredAt(Instant.now());
+        killed.setKillReason("日亏损超限");
+
+        List<CheckResult> checks = detect(
+                new BigDecimal("9700"),
+                observation("10000", "10000"),
+                killed);
+
+        assertThat(check(checks, RiskBreachDetector.DAILY_LOSS_LIMIT).pass()).isFalse();
+        verify(stateService).trigger(eq(ACCOUNT_ID), any(), eq(false));
+        verifyNoInteractions(alertEventService);
     }
 
     // —— 最大回撤 ——
@@ -156,6 +195,7 @@ class RiskBreachDetectorTest {
 
     @Test
     void drawdown_overLimit_triggersKillSwitch() {
+        triggerReturnsFresh(true);
         List<CheckResult> checks = detect(
                 new BigDecimal("8800"),
                 observation("8800", "10000"),
@@ -164,7 +204,33 @@ class RiskBreachDetectorTest {
         CheckResult drawdown = check(checks, RiskBreachDetector.DRAWDOWN_LIMIT);
         assertThat(drawdown.pass()).isFalse();
         assertThat(drawdown.detail()).contains("自权益峰值回撤 12.0% 超过上限 10.0%（LOW），已触发熔断");
-        verify(stateService).trigger(eq(ACCOUNT_ID), eq("自权益峰值回撤 12.0% 超过上限 10.0%（LOW）"));
+        verify(stateService).trigger(eq(ACCOUNT_ID), eq("自权益峰值回撤 12.0% 超过上限 10.0%（LOW）"), eq(false));
+        ArgumentCaptor<String> type = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> eventKey = ArgumentCaptor.forClass(String.class);
+        verify(alertEventService).publish(
+                eq(USER_ID), type.capture(), any(), any(), any(), any(), eventKey.capture());
+        assertThat(type.getValue()).isEqualTo(RiskBreachDetector.DRAWDOWN_ALERT);
+        assertThat(eventKey.getValue()).startsWith("drawdown:" + ACCOUNT_ID + ":DRAWDOWN_LIMIT:");
+        // 不再另发 RISK_LIMIT_BREACH 事件
+        verify(alertEventService, never()).publish(
+                eq(USER_ID), eq("RISK_LIMIT_BREACH"), any(), any(), any(), any(), any());
+    }
+
+    /** 熔断已存在（人工 RESET 前超限持续）：回撤检查仍 fail，但不再重复告警。 */
+    @Test
+    void drawdown_whileAlreadyKilled_doesNotPublish() {
+        triggerReturnsFresh(false);
+        RiskState killed = RiskState.initial(ACCOUNT_ID);
+        killed.setKillTriggeredAt(Instant.now());
+        killed.setKillReason("自权益峰值回撤超限");
+
+        List<CheckResult> checks = detect(
+                new BigDecimal("8800"),
+                observation("8800", "10000"),
+                killed);
+
+        assertThat(check(checks, RiskBreachDetector.DRAWDOWN_LIMIT).pass()).isFalse();
+        verifyNoInteractions(alertEventService);
     }
 
     // —— 连亏 ——

@@ -3,12 +3,16 @@ package com.tradepulse.position.service;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import com.tradepulse.alert.domain.AlertLevel;
+import com.tradepulse.alert.service.AlertEventService;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.position.domain.CheckResult;
@@ -26,7 +30,9 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p>动作语义：
  * <ul>
- *   <li>日亏损 / 回撤：<b>严格超过</b>上限（等于不触发）→ {@link RiskStateService#trigger}；</li>
+ *   <li>日亏损 / 回撤：<b>严格超过</b>上限（等于不触发）→
+ *   {@link RiskStateService#trigger(Long, String, boolean)}（不发事件），统一发
+ *   {@code DRAWDOWN_ALERT}（CRITICAL，eventKey 按账户 + 检查码 + UTC 小时桶）；</li>
  *   <li>连亏：笔数 ≥ 上限，且最近一笔亏损 + 冷静时长晚于当前时间、当前冷静期没覆盖到那么晚
  *   → {@link RiskStateService#cooldown}。冷静期从最近一笔亏损起算而不是当前时间：
  *   若那笔亏损发生在几小时前、冷静期实际已过，就不再补罚。</li>
@@ -41,17 +47,24 @@ public class RiskBreachDetector {
     public static final String DAILY_LOSS_LIMIT = "DAILY_LOSS_LIMIT";
     public static final String DRAWDOWN_LIMIT = "DRAWDOWN_LIMIT";
     public static final String CONSECUTIVE_LOSSES = "CONSECUTIVE_LOSSES";
+    public static final String DRAWDOWN_ALERT = "DRAWDOWN_ALERT";
+
+    private static final DateTimeFormatter HOUR_FORMAT =
+            DateTimeFormatter.ofPattern("yyyyMMddHH").withZone(ZoneOffset.UTC);
 
     private final OrderRepository orderRepository;
     private final RiskStateService stateService;
+    private final AlertEventService alertEventService;
     private final long cooldownMinutes;
 
     public RiskBreachDetector(
             OrderRepository orderRepository,
             RiskStateService stateService,
+            AlertEventService alertEventService,
             @Value("${tradepulse.risk.cooldown-minutes:240}") long cooldownMinutes) {
         this.orderRepository = orderRepository;
         this.stateService = stateService;
+        this.alertEventService = alertEventService;
         this.cooldownMinutes = cooldownMinutes;
     }
 
@@ -113,7 +126,12 @@ public class RiskBreachDetector {
         }
         String reason = "日亏损 " + Decimals.pct(lossPct) + "% 超过上限 "
                 + Decimals.pct(limit) + "%（" + tier + "）";
-        stateService.trigger(account.getId(), reason);
+        RiskStateService.TriggerOutcome outcome = stateService.trigger(account.getId(), reason, false);
+        // 只在本次调用使熔断「从无到有」时告警：熔断已存在时超限持续，不再重复发送
+        if (outcome.fresh()) {
+            publishDrawdownAlert(account, DAILY_LOSS_LIMIT, "日亏损超限",
+                    reason + "；已触发熔断，只允许减仓（需人工 RESET）");
+        }
         log.warn("账户 {} 触发日亏损熔断：{}", account.getId(), reason);
         return CheckResult.fail(DAILY_LOSS_LIMIT, true, reason + "，已触发熔断");
     }
@@ -131,9 +149,36 @@ public class RiskBreachDetector {
         }
         String reason = "自权益峰值回撤 " + Decimals.pct(drawdownPct) + "% 超过上限 "
                 + Decimals.pct(limit) + "%（" + tier + "）";
-        stateService.trigger(account.getId(), reason);
+        RiskStateService.TriggerOutcome outcome = stateService.trigger(account.getId(), reason, false);
+        // 只在首次触发（人工 RESET 之前的第一次）时告警，避免超限持续期间反复重发
+        if (outcome.fresh()) {
+            publishDrawdownAlert(account, DRAWDOWN_LIMIT, "最大回撤超限",
+                    reason + "；已触发熔断（只允许平仓，需人工 RESET）");
+        }
         log.warn("账户 {} 触发回撤熔断：{}", account.getId(), reason);
         return CheckResult.fail(DRAWDOWN_LIMIT, true, reason + "，已触发熔断（只允许平仓）");
+    }
+
+    /**
+     * 日亏损 / 回撤告警统一为 {@code DRAWDOWN_ALERT}（CRITICAL）：
+     * eventKey {@code drawdown:{accountId}:{检查码}:{yyyyMMddHH}}（UTC 小时桶），
+     * 由 {@link RiskStateService.TriggerOutcome#fresh()} 保证只在熔断首次触发时发送。
+     * 发送失败只记日志，不影响熔断动作与检测流程。
+     */
+    private void publishDrawdownAlert(Account account, String code, String title, String body) {
+        try {
+            String hour = HOUR_FORMAT.format(Instant.now());
+            alertEventService.publish(
+                    account.getUserId(),
+                    DRAWDOWN_ALERT,
+                    AlertLevel.CRITICAL,
+                    title,
+                    body,
+                    "{\"accountId\":" + account.getId() + "}",
+                    "drawdown:" + account.getId() + ":" + code + ":" + hour);
+        } catch (RuntimeException ex) {
+            log.warn("账户 {} 风控限额告警发送失败：{}", account.getId(), ex.getMessage());
+        }
     }
 
     private CheckResult streakCheck(

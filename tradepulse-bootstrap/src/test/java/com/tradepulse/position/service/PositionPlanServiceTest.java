@@ -27,6 +27,7 @@ import com.tradepulse.position.domain.ExecutionMode;
 import com.tradepulse.position.domain.PositionPlan;
 import com.tradepulse.position.domain.RiskState;
 import com.tradepulse.position.dto.request.PrecheckRequest;
+import com.tradepulse.position.dto.response.PlanViews;
 import com.tradepulse.position.dto.response.PrecheckResponse;
 import com.tradepulse.position.repo.PositionPlanRepository;
 import com.tradepulse.position.repo.PositionTagRepository;
@@ -59,6 +60,7 @@ class PositionPlanServiceTest {
     private final RiskStateService riskStateService = mock(RiskStateService.class);
 
     private final OrderTokenStore tokenStore = new OrderTokenStore();
+    private final PositionPlanReconciler planReconciler = mock(PositionPlanReconciler.class);
     private final PositionPlanService service = new PositionPlanService(
             planRepository,
             accountRepository,
@@ -69,7 +71,8 @@ class PositionPlanServiceTest {
             JsonMapper.builder().build(),
             executionModeService,
             riskPrecheckService,
-            riskStateService);
+            riskStateService,
+            planReconciler);
 
     private static AuthUserPrincipal principal() {
         return new AuthUserPrincipal(UUID.randomUUID(), USER_ID, UserRole.USER, 0);
@@ -108,6 +111,25 @@ class PositionPlanServiceTest {
                 });
     }
 
+    /** approve 记录审批人与审批时间，并按默认 TTL（24 小时）写入过期时间。 */
+    @Test
+    void approveRecordsApproverAndExpiry() {
+        PositionPlan plan = plan(verdict(true));
+        stubPlan(plan);
+        when(planRepository.save(any(PositionPlan.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Instant before = Instant.now();
+        PlanViews.Plan view = service.approve(USER_ID, plan.getPublicId().toString());
+        Instant after = Instant.now();
+
+        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.APPROVED.name());
+        assertThat(plan.getApprovedBy()).isEqualTo(USER_ID);
+        assertThat(plan.getApprovedAt()).isBetween(before, after);
+        assertThat(plan.getExpiresAt()).isBetween(before.plusSeconds(24 * 3600 - 5), after.plusSeconds(24 * 3600 + 5));
+        assertThat(view.approvedBy()).isEqualTo(USER_ID);
+        assertThat(view.expiresAt()).isNotNull();
+    }
+
     @Test
     void executeRejectsTokenParamMismatch() {
         PositionPlan plan = plan(verdict(true));
@@ -123,6 +145,26 @@ class PositionPlanServiceTest {
                     assertThat(ex.getCode()).isEqualTo(ErrorCode.ORDER_TOKEN_INVALID);
                     assertThat(ex.getMessage()).contains("令牌与计划订单参数不匹配");
                 });
+    }
+
+    /** 审批有效期已过的计划不能执行：置为 EXPIRED（独立事务）并返回 409。 */
+    @Test
+    void executeRejectsExpiredPlanAndMarksExpired() {
+        PositionPlan plan = plan(verdict(true));
+        plan.moveTo(PositionPlan.Status.APPROVED);
+        plan.setApprovedAt(Instant.now().minusSeconds(25 * 3600));
+        plan.setExpiresAt(Instant.now().minusSeconds(3600));
+        stubPlan(plan);
+
+        assertThatThrownBy(
+                () -> service.execute(principal(), plan.getPublicId().toString(), matchingToken()))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(ErrorCode.CONFLICT);
+                    assertThat(ex.getHttpStatus())
+                            .isEqualTo(org.springframework.http.HttpStatus.CONFLICT);
+                    assertThat(ex.getMessage()).contains("计划已过期").contains("24");
+                });
+        verify(planReconciler).expireImmediately(plan.getId());
     }
 
     @Test

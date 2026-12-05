@@ -1,0 +1,419 @@
+package com.tradepulse.position.service;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+import org.springframework.data.domain.PageRequest;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import com.tradepulse.alert.domain.AlertLevel;
+import com.tradepulse.alert.service.AlertEventService;
+import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.domain.Position;
+import com.tradepulse.paper.repo.AccountRepository;
+import com.tradepulse.paper.repo.PositionRepository;
+import com.tradepulse.position.domain.AllocationConfig;
+import com.tradepulse.position.domain.CheckResult;
+import com.tradepulse.position.domain.Decimals;
+import com.tradepulse.position.domain.PositionPlan;
+import com.tradepulse.position.domain.RiskLevelEvaluator;
+import com.tradepulse.position.domain.RiskLimits;
+import com.tradepulse.position.domain.RiskState;
+import com.tradepulse.position.domain.RiskTier;
+import com.tradepulse.position.domain.SizingInput;
+import com.tradepulse.position.repo.PositionPlanRepository;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 持仓中监控（需求 §3.3）：定时遍历有持仓的账户，与下单评估共用同一套水位与限额逻辑。
+ *
+ * <ul>
+ *   <li>当前风险等级（与账户上限取严）与上次观察值比较，变化时发 {@code RISK_LEVEL_CHANGED}；</li>
+ *   <li>日亏损 / 回撤 / 连亏三项限额走 {@link RiskBreachDetector}（日亏损 / 回撤统一发
+ *   {@code DRAWDOWN_ALERT}，只在熔断首次触发时发送，不再另发 {@code RISK_LIMIT_BREACH}）；</li>
+ *   <li>止损 / 止盈触发：与最近一次 EXECUTED 计划的 stop / target 比较，
+ *   发 {@code SL_TP_TRIGGERED}——<b>只告警，不自动平仓</b>；</li>
+ *   <li>距强平缓冲 ≥ 80%：仅 LIVE 账户且分仓杠杆 &gt; 1，发 {@code RISK_LIMIT_BREACH}（CRITICAL）。</li>
+ * </ul>
+ *
+ * <p>止损止盈与强平告警做事件级去重（进程内缓存，按结构化键 {@link DedupKey} 成组）：
+ * 同一持仓同一类型在条件持续期间只报一次，条件消失或换计划、持仓清零后重新计数——
+ * <ul>
+ *   <li>止损止盈键绑定最近一次 EXECUTED 计划 publicId（scope），换计划即重新计数；</li>
+ *   <li>强平键 scope 固定；</li>
+ *   <li>每轮处理账户前，把「本账户已无持仓」的标的整组删除（持仓平掉、重挂仓可再次告警），
+ *   缓存有界、不存在无限增长路径。</li>
+ * </ul>
+ * 单个账户 / 单个持仓出错只记日志，不影响其它账户。
+ */
+@Component
+@RequiredArgsConstructor
+@Slf4j
+public class PositionRiskMonitor {
+
+    public static final String TYPE_SL_TP = "SL_TP_TRIGGERED";
+    public static final String TYPE_RISK_LEVEL_CHANGED = "RISK_LEVEL_CHANGED";
+    public static final String TYPE_RISK_LIMIT_BREACH = "RISK_LIMIT_BREACH";
+
+    /** 止损 / 止盈去重的类型段。 */
+    static final String KEY_STOP_LOSS = "STOP_LOSS";
+    static final String KEY_TAKE_PROFIT = "TAKE_PROFIT";
+
+    /** 距强平告警缓冲：不利变动达到强平变动的 80% 即告警。 */
+    static final BigDecimal LIQUIDATION_BUFFER_RATIO = new BigDecimal("0.8");
+
+    private static final DateTimeFormatter DAY_FORMAT =
+            DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneOffset.UTC);
+
+    private final AccountRepository accountRepository;
+    private final PositionRepository positionRepository;
+    private final PositionPlanRepository planRepository;
+    private final AccountValuationService valuation;
+    private final PositionAllocationService allocationService;
+    private final RiskLimitService limitService;
+    private final RiskStateService stateService;
+    private final AccountRiskTracker riskTracker;
+    private final RiskBreachDetector breachDetector;
+    private final AlertEventService alertEventService;
+    private final JsonMapper jsonMapper;
+
+    /** 事件级去重缓存：键成组（账户 + 标的），条件激活期间持有，条件消失 / 换计划 / 清仓后移除。 */
+    private final ConcurrentHashMap<DedupKey, Boolean> activeAlerts = new ConcurrentHashMap<>();
+
+    /**
+     * 事件级去重键（结构化）：标的 id 本身含冒号（如 {@code BINANCE:SPOT:BTCUSDT}），
+     * 不能用拼接字符串再按位置拆分——record 的 equals / hashCode 即缓存键。
+     * {@code scope}：止损止盈绑定的 EXECUTED 计划 publicId（换计划重新计数）、强平用固定值。
+     */
+    private record DedupKey(long accountId, String instrumentId, String scope, String kind) {
+        static DedupKey stopTakeProfit(Long accountId, String instrumentId, UUID planPublicId, String kind) {
+            return new DedupKey(accountId, instrumentId, "plan:" + planPublicId, kind);
+        }
+
+        static DedupKey liquidation(Long accountId, String instrumentId) {
+            return new DedupKey(accountId, instrumentId, "liquidation", "BUFFER");
+        }
+    }
+
+    @Scheduled(fixedDelayString = "${tradepulse.position.monitor-millis:30000}")
+    public void monitor() {
+        for (Long accountId : positionRepository.findAccountIdsWithOpenPosition()) {
+            try {
+                Optional<Account> account = accountRepository.findById(accountId);
+                if (account.isPresent()) {
+                    monitorAccount(account.get());
+                }
+            } catch (RuntimeException ex) {
+                log.warn("账户 {} 持仓监控失败：{}", accountId, ex.getMessage());
+            }
+        }
+    }
+
+    /** 单账户监控：等级 → 水位 → 三项限额 → 等级变化 → 止损止盈 → 强平缓冲。 */
+    public void monitorAccount(Account account) {
+        BigDecimal equity = valuation.equityOf(account);
+        if (equity == null || equity.signum() <= 0) {
+            return;
+        }
+        AllocationConfig config = allocationService.configFor(account);
+        int leverage = config.leverage();
+        Map<String, BigDecimal> usedByInstrument = valuation.usedByInstrument(account);
+        BigDecimal usedTotal = usedByInstrument.values().stream()
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        RiskLimits limits = limitService.effective(account.getUserId(), account.getId());
+        RiskTier computed = RiskLevelEvaluator.evaluatePostTrade(
+                null, usedTotal, BigDecimal.ZERO, equity, leverage, leverage);
+        RiskTier tier = RiskTier.effective(computed, config.riskTier(), null);
+
+        RiskState state = stateService.stateOf(account.getId());
+        String previousTier = state.getLastRiskTier();
+        AccountRiskTracker.Observation observation = riskTracker.observe(account, equity, tier);
+
+        publishRiskLevelChange(account, previousTier, tier, equity, usedTotal, leverage);
+        List<CheckResult> checks = breachDetector.detect(account, equity, tier, limits, observation, state);
+        logBreaches(account, checks);
+
+        List<Position> positions = positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId());
+        // 已无持仓的标的整组删除去重状态：平仓后重挂仓可重新告警，缓存有界
+        cleanupDedupState(account.getId(), positions);
+
+        // 距强平缓冲只对 LIVE 且杠杆 > 1 的账户启用：强平变动 = 1/杠杆 − 维持保证金率
+        BigDecimal liquidationMove = null;
+        if ("LIVE".equalsIgnoreCase(account.getMode()) && leverage > 1) {
+            liquidationMove = BigDecimal.ONE
+                    .divide(BigDecimal.valueOf(leverage), Decimals.MC)
+                    .subtract(SizingInput.DEFAULT_MAINTENANCE_MARGIN_RATE);
+            if (liquidationMove.signum() <= 0) {
+                liquidationMove = null;
+            }
+        }
+        for (Position position : positions) {
+            if (position.getQuantity() == null || position.getQuantity().signum() == 0) {
+                continue;
+            }
+            String instrumentId = position.getInstrumentId();
+            Optional<BigDecimal> mark;
+            try {
+                mark = valuation.markPrice(instrumentId);
+            } catch (RuntimeException ex) {
+                log.warn("账户 {} 持仓 {} 取标记价失败：{}", account.getId(), instrumentId, ex.getMessage());
+                continue;
+            }
+            try {
+                checkStopTakeProfit(account, position, mark);
+            } catch (RuntimeException ex) {
+                log.warn("账户 {} 持仓 {} 止损止盈检查失败：{}",
+                        account.getId(), instrumentId, ex.getMessage());
+            }
+            try {
+                checkLiquidationBuffer(account, position, mark, liquidationMove, leverage);
+            } catch (RuntimeException ex) {
+                log.warn("账户 {} 持仓 {} 强平缓冲检查失败：{}",
+                        account.getId(), instrumentId, ex.getMessage());
+            }
+        }
+    }
+
+    private void logBreaches(Account account, List<CheckResult> checks) {
+        for (CheckResult check : checks) {
+            if (!check.pass()) {
+                log.warn("账户 {} 监控发现限额违规：{}", account.getId(), check.detail());
+            }
+        }
+    }
+
+    /** 等级变化告警：升到 HIGH 用 CRITICAL，其余 WARN；首次观察（无上次值）不算变化。 */
+    private void publishRiskLevelChange(
+            Account account,
+            String previousTier,
+            RiskTier currentTier,
+            BigDecimal equity,
+            BigDecimal usedTotal,
+            int leverage) {
+        if (previousTier == null || previousTier.equals(currentTier.name())) {
+            return;
+        }
+        try {
+            String day = DAY_FORMAT.format(Instant.now());
+            BigDecimal exposure = usedTotal.divide(equity, Decimals.MC);
+            BigDecimal marginUsagePct = usedTotal
+                    .divide(BigDecimal.valueOf(leverage), Decimals.MC)
+                    .divide(equity, Decimals.MC)
+                    .multiply(Decimals.HUNDRED);
+            AlertLevel level = currentTier == RiskTier.HIGH ? AlertLevel.CRITICAL : AlertLevel.WARN;
+            alertEventService.publish(
+                    account.getUserId(),
+                    TYPE_RISK_LEVEL_CHANGED,
+                    level,
+                    "风险等级变化：" + previousTier + " → " + currentTier.name(),
+                    "账户风险等级由 " + previousTier + " 变为 " + currentTier.name()
+                            + "；当前敞口 " + Decimals.multiple(exposure) + "x，保证金占用 "
+                            + Decimals.pct(marginUsagePct) + "%",
+                    "{\"accountId\":" + account.getId() + "}",
+                    "risk-level:" + account.getId() + ":" + previousTier + ":"
+                            + currentTier.name() + ":" + day);
+        } catch (RuntimeException ex) {
+            log.warn("账户 {} 风险等级变化告警发送失败：{}", account.getId(), ex.getMessage());
+        }
+    }
+
+    // —— 去重缓存管理 ——
+
+    /** 把「本账户已无持仓」的标的的去重状态整组删除（按结构化键的字段比较，标的 id 含冒号也正确）。 */
+    private void cleanupDedupState(Long accountId, List<Position> positions) {
+        Set<String> openInstruments = positions.stream()
+                .filter(position -> position.getQuantity() != null && position.getQuantity().signum() != 0)
+                .map(Position::getInstrumentId)
+                .collect(java.util.stream.Collectors.toSet());
+        activeAlerts.keySet().removeIf(
+                key -> key.accountId() == accountId && !openInstruments.contains(key.instrumentId()));
+    }
+
+    /** 测试观察用：该账户当前持有的去重键数量。 */
+    int activeAlertCount(Long accountId) {
+        return (int) activeAlerts.keySet().stream().filter(key -> key.accountId() == accountId).count();
+    }
+
+    // —— 止损 / 止盈 ——
+
+    private void checkStopTakeProfit(Account account, Position position, Optional<BigDecimal> mark) {
+        if (mark.isEmpty()) {
+            return;
+        }
+        String instrumentId = position.getInstrumentId();
+        List<PositionPlan> plans = planRepository
+                .findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
+                        account.getId(), instrumentId,
+                        PositionPlan.Status.EXECUTED.name(), PageRequest.of(0, 1));
+        if (plans.isEmpty()) {
+            return;
+        }
+        PositionPlan plan = plans.get(0);
+        Map<?, ?> input = jsonMapper.readValue(plan.getInput(), Map.class);
+        BigDecimal price = mark.get();
+        boolean isLong = isLong(position, input);
+        BigDecimal stop = decimalOf(input.get("stop"));
+        BigDecimal target = decimalOf(input.get("target"));
+
+        // 去重键绑定本次 EXECUTED 计划：换计划重新计数；同账户同标的其它计划的键即刻清除（缓存有界）。
+        // 只清 plan: 范围的键——强平键 scope 固定，只由它自己的条件消失或清仓（cleanupDedupState）清除
+        String planScope = "plan:" + plan.getPublicId();
+        activeAlerts.keySet().removeIf(key -> key.accountId() == account.getId()
+                && key.instrumentId().equals(instrumentId)
+                && key.scope().startsWith("plan:")
+                && !planScope.equals(key.scope()));
+
+        // 多头：现价 ≤ 止损 → 触发止损，现价 ≥ 止盈 → 触发止盈；空头对称
+        boolean stopHit = stop != null
+                && (isLong ? price.compareTo(stop) <= 0 : price.compareTo(stop) >= 0);
+        boolean targetHit = target != null
+                && (isLong ? price.compareTo(target) >= 0 : price.compareTo(target) <= 0);
+        if (stopHit) {
+            publishStopTakeProfit(account, instrumentId, plan, price, stop,
+                    DedupKey.stopTakeProfit(account.getId(), instrumentId, plan.getPublicId(), KEY_STOP_LOSS),
+                    isLong ? "多头" : "空头", "止损价", "跌破", KEY_STOP_LOSS);
+        } else if (targetHit) {
+            publishStopTakeProfit(account, instrumentId, plan, price, target,
+                    DedupKey.stopTakeProfit(account.getId(), instrumentId, plan.getPublicId(), KEY_TAKE_PROFIT),
+                    isLong ? "多头" : "空头", "止盈价", "触及", KEY_TAKE_PROFIT);
+        } else {
+            // 条件消失：清除该计划的两类键，下次触发重新计数
+            activeAlerts.keySet().removeIf(key -> key.accountId() == account.getId()
+                    && key.instrumentId().equals(instrumentId)
+                    && planScope.equals(key.scope()));
+        }
+    }
+
+    private void publishStopTakeProfit(
+            Account account,
+            String instrumentId,
+            PositionPlan plan,
+            BigDecimal price,
+            BigDecimal trigger,
+            DedupKey dedupKey,
+            String sideLabel,
+            String triggerLabel,
+            String verb,
+            String kind) {
+        if (activeAlerts.putIfAbsent(dedupKey, Boolean.TRUE) != null) {
+            return;
+        }
+        try {
+            String interval = intervalFor(plan);
+            alertEventService.publish(
+                    account.getUserId(),
+                    TYPE_SL_TP,
+                    AlertLevel.WARN,
+                    ("止损价".equals(triggerLabel) ? "触发止损" : "触发止盈") + "：" + instrumentId,
+                    "标的 " + instrumentId + "（" + sideLabel + "）当前价 " + Decimals.price(price)
+                            + "，已" + verb + "计划 " + plan.getPublicId() + " 的" + triggerLabel + " "
+                            + Decimals.price(trigger) + "；本系统不会自动平仓，请及时处理",
+                    "{\"accountId\":" + account.getId()
+                            + ",\"instrumentId\":\"" + instrumentId + "\""
+                            + ",\"interval\":\"" + interval + "\""
+                            + ",\"planPublicId\":\"" + plan.getPublicId() + "\""
+                            + ",\"kind\":\"" + kind + "\"}",
+                    "sl-tp:" + account.getId() + ":" + instrumentId + ":" + kind);
+        } catch (RuntimeException ex) {
+            // 发送失败时移除去重键，下一轮可重试
+            activeAlerts.remove(dedupKey);
+            log.warn("账户 {} 止损止盈告警发送失败：{}", account.getId(), ex.getMessage());
+        }
+    }
+
+    // —— 距强平缓冲 ——
+
+    private void checkLiquidationBuffer(
+            Account account,
+            Position position,
+            Optional<BigDecimal> mark,
+            BigDecimal liquidationMove,
+            int leverage) {
+        if (liquidationMove == null || mark.isEmpty()) {
+            return;
+        }
+        BigDecimal avgPrice = position.getAvgPrice();
+        if (avgPrice == null || avgPrice.signum() <= 0) {
+            return;
+        }
+        String instrumentId = position.getInstrumentId();
+        DedupKey dedupKey = DedupKey.liquidation(account.getId(), instrumentId);
+        BigDecimal price = mark.get();
+        boolean isLong = position.getQuantity().signum() > 0;
+        BigDecimal adverse = isLong
+                ? avgPrice.subtract(price).divide(avgPrice, Decimals.MC)
+                : price.subtract(avgPrice).divide(avgPrice, Decimals.MC);
+        BigDecimal threshold = liquidationMove.multiply(LIQUIDATION_BUFFER_RATIO);
+        if (adverse.signum() < 0 || adverse.compareTo(threshold) < 0) {
+            activeAlerts.remove(dedupKey);
+            return;
+        }
+        if (activeAlerts.putIfAbsent(dedupKey, Boolean.TRUE) != null) {
+            return;
+        }
+        try {
+            alertEventService.publish(
+                    account.getUserId(),
+                    TYPE_RISK_LIMIT_BREACH,
+                    AlertLevel.CRITICAL,
+                    "逼近强平缓冲：" + instrumentId,
+                    "标的 " + instrumentId + " 当前价 " + Decimals.price(price)
+                            + "，不利变动 " + Decimals.pct(adverse.multiply(Decimals.HUNDRED))
+                            + "%，已达强平变动（杠杆 " + leverage + "x）的 80% 阈值 "
+                            + Decimals.pct(threshold.multiply(Decimals.HUNDRED))
+                            + "%；请减仓或追加保证金",
+                    "{\"accountId\":" + account.getId()
+                            + ",\"instrumentId\":\"" + instrumentId + "\""
+                            + ",\"interval\":\"1h\"}",
+                    "liq-buffer:" + account.getId() + ":" + instrumentId);
+        } catch (RuntimeException ex) {
+            activeAlerts.remove(dedupKey);
+            log.warn("账户 {} 强平缓冲告警发送失败：{}", account.getId(), ex.getMessage());
+        }
+    }
+
+    // —— 小工具 ——
+
+    /** 持仓方向：计划 input 的 side 优先，缺失时退回数量符号（正 = 多）。 */
+    private static boolean isLong(Position position, Map<?, ?> input) {
+        Object side = input.get("side");
+        if (side != null && !String.valueOf(side).isBlank()) {
+            return "LONG".equalsIgnoreCase(String.valueOf(side));
+        }
+        return position.getQuantity().signum() > 0;
+    }
+
+    /** 计划周期对应的 K 线周期：SCALP→5m、INTRADAY→1h、SWING→4h、POSITION→1d，其余 1h。 */
+    static String intervalFor(PositionPlan plan) {
+        String period = PositionTagReconciler.periodOf(plan);
+        return switch (period == null ? "" : period.toUpperCase()) {
+            case "SCALP" -> "5m";
+            case "SWING" -> "4h";
+            case "POSITION" -> "1d";
+            default -> "1h";
+        };
+    }
+
+    private static BigDecimal decimalOf(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            return new BigDecimal(String.valueOf(raw).trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+}

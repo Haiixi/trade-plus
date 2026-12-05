@@ -68,7 +68,8 @@ class RiskPrecheckServiceTest {
             gateService,
             snapshotWriter,
             riskTracker,
-            new RiskBreachDetector(orderRepository, stateService, 240));
+            new RiskBreachDetector(orderRepository, stateService,
+                    mock(com.tradepulse.alert.service.AlertEventService.class), 240));
 
     private final RiskPrecheckService service =
             new RiskPrecheckService(accountRepository, tokenStore, evaluator);

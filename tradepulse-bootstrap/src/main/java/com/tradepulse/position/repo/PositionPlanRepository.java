@@ -19,4 +19,11 @@ public interface PositionPlanRepository extends JpaRepository<PositionPlan, Long
 
     List<PositionPlan> findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
             Long accountId, String instrumentId, String status, Pageable pageable);
+
+    /** 已过期（expires_at 早于给定时间）的指定状态计划，供过期扫描分批处理。 */
+    List<PositionPlan> findByStatusAndExpiresAtBefore(String status, java.time.Instant before, Pageable pageable);
+
+    /** 最近一段时间内落库、id 大于游标的指定状态计划（id 升序），供订单回退核对键集分页。 */
+    List<PositionPlan> findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
+            String status, java.time.Instant after, Long idGreaterThan, Pageable pageable);
 }
