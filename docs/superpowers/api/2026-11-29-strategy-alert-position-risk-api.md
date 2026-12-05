@@ -1,7 +1,7 @@
 # 策略提醒与仓位风控 API
 
-**状态**：已实现部分接口，2026-12-04 评审修订（以实现为准；未实现项逐节标注）
-**日期**：2026-12-04（原稿 2026-11-29）
+**状态**：已实现部分接口，2026-12-04 评审修订；2026-12-05 同步批次 A（熔断动作、信号拦截告警、内部评估请求扩展）与批次 B（计划生命周期、监控 / 日报事件）（以实现为准；未实现项逐节标注）
+**日期**：2026-12-05（2026-12-04 评审修订；原稿 2026-11-29）
 **相关**：[设计](../specs/2026-11-29-strategy-alert-position-risk-design.md) · [实施计划](../plans/2026-11-29-strategy-alert-position-risk.md) · [P0 全局约定](2026-08-01-p0-engineering-skeleton-api.md)
 
 ---
@@ -91,11 +91,11 @@
 | `POST` | `/position-plans` | 保存为 `DRAFT`（请求体同 1.1，另可带 `note`） |
 | `GET` | `/position-plans?status=DRAFT&page=0&size=50` | 列表（倒序） |
 | `GET` | `/position-plans/{publicId}` | 详情（含计算快照与 checks） |
-| `POST` | `/position-plans/{publicId}/approve` | `DRAFT → APPROVED`；计划结论 `allowed` 不为 true 时返回 **409 `CONFLICT`**；**无审批人字段**（未实现记录审批人） |
-| `POST` | `/position-plans/{publicId}/execute` | `APPROVED → EXECUTED`；需 `orderToken`；返回 `orderPublicId`；执行时带计划的 stop / leverage / period 再评估一次（source = PLAN） |
+| `POST` | `/position-plans/{publicId}/approve` | `DRAFT → APPROVED`；计划结论 `allowed` 不为 true 时返回 **409 `CONFLICT`**；2026-12-05 起记录审批人（`approvedBy` = 当前用户 id）、审批时间（`approvedAt`）并写 `expiresAt`（见下） |
+| `POST` | `/position-plans/{publicId}/execute` | `APPROVED → EXECUTED`；需 `orderToken`；返回 `orderPublicId`；执行时带计划的 stop / leverage / period 再评估一次（source = PLAN）。**计划已过期**（`expiresAt` 早于当前时间）→ 先置 EXPIRED 再返回 **409 `CONFLICT`**（见下） |
 | `POST` | `/position-plans/{publicId}/reject` | `DRAFT → REJECTED`，需 `reason` |
 | `DELETE` | `/position-plans/{publicId}` | 仅 `DRAFT/REJECTED/EXPIRED` 可删 |
-| `POST` | `/position-plans/{publicId}/auto-execute` | **已实现，原契约未写**。按当前执行模式自动执行：模式为 `MANUAL` → 422 `AUTO_NOT_ALLOWED`；周期档为 `POSITION` → 422 `AUTO_NOT_ALLOWED_FOR_PERIOD`；额度（`AUTO_LIMITED` 上限）或内部预检不通过 → 422 `RISK_LIMIT_BREACH` |
+| `POST` | `/position-plans/{publicId}/auto-execute` | **已实现，原契约未写**。按当前执行模式自动执行：模式为 `MANUAL` → 422 `AUTO_NOT_ALLOWED`；周期档为 `POSITION` → 422 `AUTO_NOT_ALLOWED_FOR_PERIOD`；额度（`AUTO_LIMITED` 上限）或内部预检不通过 → 422 `RISK_LIMIT_BREACH`；计划为 DRAFT 时先升 APPROVED，同样记录审批人与 `expiresAt`；计划已过期同样 409 `CONFLICT` |
 
 执行请求（实际字段只有 `orderToken`；原契约的 `mode`、`clientRequestId` 未实现）：
 
@@ -105,7 +105,26 @@
 
 **令牌绑定与执行复核（2026-12-04）**：预检签发的 `orderToken` 绑定标的、方向、数量、入场价；执行时逐项核对，不一致返回 400 `ORDER_TOKEN_INVALID`。令牌 5 分钟有效、原子消费、一次有效。执行时重新读取风控状态：熔断或冷静期内返回 422 `RISK_LIMIT_BREACH`；计划保存的结论 `allowed` 不为 true 时执行/自动执行返回 422 `RISK_LIMIT_BREACH`。
 
-`protectionStatus` / `fallback`（裸仓兜底）**未实现**（M6 范围），执行响应不含这两个字段。另注意：订单创建（状态 NEW）后计划即置 `EXECUTED`，之后被撮合拒绝**不回退**状态。
+**审批有效期与过期（2026-12-05 批次 B，迁移 V39）**：`approve` / `auto-execute` 把 DRAFT 升为 APPROVED 时写 `expiresAt = 审批时间 + tradepulse.position.plan-ttl-hours`（默认 24 小时）；存量计划 `expiresAt` 为空视为不过期。`execute` 遇到已过期的 APPROVED 计划：状态先以独立事务置为 `EXPIRED`（409 回滚也不丢），再返回 409 `CONFLICT`；响应体形如：
+
+```json
+{"code": "CONFLICT", "message": "计划已过期（审批后 24 小时内有效），请重新计算并审批"}
+```
+
+（message 中的小时数随配置 `tradepulse.position.plan-ttl-hours` 变化。）后台配套两个定时任务：过期扫描把已过期的 APPROVED 置为 EXPIRED（`tradepulse.position.plan-expire-scan-millis` 默认 300000，每批 200）；订单回退核对（`tradepulse.position.plan-order-reconcile-millis` 默认 30000）扫最近 7 天的 EXECUTED 计划，订单 REJECTED / CANCELLED → 写 `executionNote`「订单被拒：<原因>；已回退为待执行，需重新预检」并把状态回退为 APPROVED（已过期则 EXPIRED）。
+
+**计划响应新增字段（2026-12-05）**：`approve` / `auto-execute` / `execute` / 列表 / 详情的响应（`PlanViews.Plan`）新增 `expiresAt`、`approvedBy`、`approvedAt`、`executionNote`（均可为 null；时间字段为 ISO-8601 字符串，`approvedBy` 为用户 id 数字）。示例（节选）：
+
+```json
+{"publicId": "...", "status": "APPROVED",
+ "expiresAt": "2026-12-06T10:30:00Z", "approvedBy": 2,
+ "approvedAt": "2026-12-05T10:30:00Z", "executionNote": null,
+ "...": "其余字段同既有契约"}
+```
+
+前端（`/position` 计划列表）：已审批行显示「有效至」与审批人 / 审批时间，`executionNote` 非空时显示在状态下方。告警页新增事件类型中文名映射，规则配置补 `DRAWDOWN_ALERT / RISK_LEVEL_CHANGED / SL_TP_TRIGGERED / DAILY_REPORT / LIQUIDITY_GATE_TRIGGERED`（§6.3）。
+
+`protectionStatus` / `fallback`（裸仓兜底）**未实现**（M6 范围），执行响应不含这两个字段。订单创建（状态 NEW）后计划即置 `EXECUTED`；之后被撮合拒绝 / 取消时由上述回退核对任务把计划退回待执行并记录 `executionNote`（2026-12-05 起，此前不回退）。
 
 ## 2. 分仓与最大安全仓位
 
@@ -134,7 +153,7 @@
 | `PUT` | `/risk/limits` | 用户级覆盖（**只能更严**，见下） |
 | `POST` | `/risk/precheck` | 预检；通过返回 `orderToken`，失败返回 checks |
 | `GET` | `/risk/snapshots?accountPublicId=&page=` | 历史风控快照（响应 `id` 为数据库 Long id，未修） |
-| `POST` | `/risk/kill-switch` | `{"action":"TRIGGER\|RESET","reason":"..."}`；**只有这两个 action** |
+| `POST` | `/risk/kill-switch` | `{"action":"TRIGGER\|RESET\|COOLDOWN","reason":"..."}`（2026-12-05 新增 `COOLDOWN`，见下） |
 | `GET` | `/risk/gates?instrumentId=` | 当前时段/流动性闸门状态 |
 | `PUT` | `/risk/gates/{instrumentId}` | **已实现，原契约未写**。写入标的闸门配置（UTC `HH:mm-HH:mm` 逗号列表等）；仅时段窗口有代码读取 |
 
@@ -159,7 +178,9 @@
 
 缺省行为：`riskLevel` 不传时为计算等级与账户上限取严（传了就必须不比计算等级更宽，否则 400——本例计算等级 LOW，传 `MEDIUM` 会被拒）；`period` 不传按卫星层（SATELLITE）；`stop` 不传跳过单笔风险校验；`leverage` 必须是 1–10 的整数，否则 400。预检请求新增可选字段 `period`：`POSITION` → 底仓（CORE），其余 → 卫星，未传按卫星；分层额度不足时 `POSITION_CAP` 不通过（detail 含 `LAYER_CAP_EXCEEDED`）。
 
-预检检查码（实际全集）：`KILL_SWITCH`、`COOLDOWN`、`RISK_LIMIT_BREACH`、`EXPOSURE_LIMIT`、`INSTRUMENT_EXPOSURE_LIMIT`（2026-12-04 新增）、`TOTAL_EXPOSURE_LIMIT`（2026-12-04 新增）、`POSITION_CAP`、`ORDERS_PER_DAY`、`LIQUIDITY_GATE`。全部为阻断；**预检不执行 `MIN_QTY` / `MIN_NOTIONAL` / `CONCENTRATION` / `CORRELATION`**——这四项是计算接口（§1.1）的检查码，依赖其可选入参，预检请求没有这些入参。
+预检检查码（实际全集）：`KILL_SWITCH`、`COOLDOWN`、`RISK_LIMIT_BREACH`、`EXPOSURE_LIMIT`、`INSTRUMENT_EXPOSURE_LIMIT`（2026-12-04 新增）、`TOTAL_EXPOSURE_LIMIT`（2026-12-04 新增）、`POSITION_CAP`、`ORDERS_PER_DAY`、`DAILY_LOSS_LIMIT` / `DRAWDOWN_LIMIT` / `CONSECUTIVE_LOSSES`（2026-12-05 新增，账户级三项限额，详见 §5.3）、`LIQUIDITY_GATE`。全部为阻断；**预检不执行 `MIN_QTY` / `MIN_NOTIONAL` / `CONCENTRATION` / `CORRELATION`**——这四项是计算接口（§1.1）的检查码，依赖其可选入参，预检请求没有这些入参。
+
+**熔断接口 `/risk/kill-switch`（2026-12-05 批次 A）**：三个动作——`TRIGGER`（人工触发熔断，禁止开新仓）；`RESET`（确认恢复；除解除熔断外，同时把权益峰值、当日基线对齐当前权益、连亏起点置为当前时间，避免恢复后下一次评估立刻复触）；`COOLDOWN`（人工设置冷静期，请求体可选 `minutes`：1–10080，缺省 240，非法取值 400 `VALIDATION_ERROR`）。响应为 `{"killed": bool, "reason": "...", "triggeredAt": "...", "cooldownUntil": "..."}` 形式（时间字段可为 null）。除人工调用外，日亏损 / 最大回撤严格超上限会**自动触发熔断**（TRIGGER 语义，只允许减仓、需人工 RESET），连亏达到上限自动触发冷静期（§5.3）。
 
 预检响应：
 
@@ -191,12 +212,13 @@ EXPOSURE_LIMIT 单笔敞口 250.0x > 上限 1.0x（MEDIUM）; INSTRUMENT_EXPOSUR
 
 `POST /internal/v1/risk/evaluate`（`InternalRiskController`）：`SecurityConfig` permitAll，控制器校验请求头 `X-Internal-Token`，与配置 `tradepulse.internal-token`（环境变量 `TRADEPULSE_INTERNAL_TOKEN`）常量时间比较。服务端未配置令牌 → 404；头缺失或不符 → 401；参数非法 → 400 `VALIDATION_ERROR`；账户不存在 → 404；权益不为正 → 422。
 
-请求体（`accountId` 为 `accounts.id` 数字；`source` 缺省 `DIRECT`，取 `SIGNAL|DIRECT|PLAN`）：
+请求体（`accountId` 为 `accounts.id` 数字；`source` 缺省 `DIRECT`，取 `SIGNAL|DIRECT|PLAN`。2026-12-05 批次 A 起新增可选扩展字段 `clientOrderId`（信号订单幂等键，≤64 字符，超出截断）、`strategyId`（数字）、`mode`、`interval`——后端已接收：`clientOrderId` 与 `interval` 用于被拦告警（下文）与告警 payload；`strategyId` 与 `mode` 本批原样接收、暂不参与评估）：
 
 ```json
 {"accountId": 1, "instrumentId": "ETH-USDT", "side": "BUY", "qty": "0.5",
  "price": "1895.2", "stop": null, "leverage": null, "period": null,
- "source": "SIGNAL"}
+ "source": "SIGNAL", "clientOrderId": "sig-20261205-000123",
+ "strategyId": 7, "mode": "PAPER", "interval": "1h"}
 ```
 
 响应 200（字段：`allowed`、`reducing`、`riskTier`、`equity`、`notional`、`margin`、`marginUsagePct`、`exposureMultiple`、`riskPct`、`checks`、`suggestions`；数值为字符串）：
@@ -210,6 +232,16 @@ EXPOSURE_LIMIT 单笔敞口 250.0x > 上限 1.0x（MEDIUM）; INSTRUMENT_EXPOSUR
 ```
 
 无止损时 `riskPct` 为 null；减仓单 `allowed=true`、`reducing=true`、`checks=[]`、指标可为 null；`source = SIGNAL` 不写快照。信号链路缺省口径同 §5.1：无止损价跳过单笔风险、归卫星层。
+
+**信号订单被拦告警（2026-12-05 批次 A）**：`source = SIGNAL` 的评估被拒（存在阻断失败项）时发一条告警事件——失败项含 `LIQUIDITY_GATE` → `LIQUIDITY_GATE_TRIGGERED`（WARN），否则 `RISK_LIMIT_BREACH`（WARN）。eventKey 为 `risk-block:{accountId}:{clientOrderId；为空时 instrumentId@UTC分钟}:{失败项指纹}`（失败项 `code:detail` 拼接取 SHA-256 前 16 位十六进制），同一 eventKey 60 分钟内（进程内节流）只发一次；失败项变化（指纹不同）视为新告警。payload：`accountId`、`instrumentId`、`interval`（请求带了才有）、`side`、`qty`、`price`、`failedChecks`（`[{code, detail}]`）。直接下单 / 计划单被拒不发事件（调用方当场拿到 422）。
+
+### 5.3 账户级三项限额（2026-12-05 批次 A）
+
+`dailyLossPct`（2%/4%/8%）、`maxDrawdownPct`（10%/20%/30%）、`maxConsecutiveLosses`（2/3/5 笔）三行限额自 2026-12-05 起在下单评估（预检 / 直接下单 / 内部评估接口共用 `OrderRiskEvaluator.evaluateCore`，在 `ORDERS_PER_DAY` 之后）与持仓中监控（`PositionRiskMonitor`）生效，检查码分别为 `DAILY_LOSS_LIMIT`、`DRAWDOWN_LIMIT`、`CONSECUTIVE_LOSSES`：
+
+- 日亏损 / 最大回撤**严格超过**上限（等于不触发）→ 自动熔断（只允许减仓，需人工 RESET），检查不通过 message 形如「日亏损 8.12% 超过上限 4%（MEDIUM），已触发熔断」；统一发 `DRAWDOWN_ALERT`（CRITICAL），只在熔断新触发时发一次（见 §6.3）。
+- 连亏笔数 **≥** 上限（FIFO 已实现盈亏口径，`ClosedTradeCalculator`；只统计 `streak_reset_at` 之后的平仓）→ 自动触发冷静期至「最近一笔亏损时间 + `tradepulse.risk.cooldown-minutes`（默认 240）」，冷静期内开新仓被 `COOLDOWN` 检查拦截。
+- 权益水位（峰值 / 当日基线 / 连亏起点）存 `risk_states`（迁移 V38），UTC 新的一天把当日基线重置为当前权益；人工 RESET 把峰值、当日基线对齐当前权益并把连亏起点置为当前时间。
 
 ## 6. 提醒
 
@@ -252,11 +284,22 @@ EXPOSURE_LIMIT 单笔敞口 250.0x > 上限 1.0x（MEDIUM）; INSTRUMENT_EXPOSUR
 | `POST` | `/alert-events/read-all` | 全部已读 |
 | `GET` | `/alert-events/{publicId}` | 详情 |
 
-事件类型（2026-12-04 与产生点对齐）：
+事件类型（2026-12-05 与产生点对齐）：
 
 | 已实现（有产生点） | 未实现（无产生点） |
 | --- | --- |
-| `SIGNAL_CREATED`、`ORDER_FILLED`、`ORDER_REJECTED`、`RISK_LIMIT_BREACH`（熔断触发时） | `ORDER_SUBMITTED`、`SL_TP_TRIGGERED`、`RISK_LEVEL_CHANGED`、`POSITION_CAP_REACHED`、`PERMISSION_CHANGED`、`DIRECTION_VETOED`、`REVERSAL_WATCH`、`DRAWDOWN_ALERT`、`LIQUIDITY_GATE_TRIGGERED`、`DAILY_REPORT` |
+| `SIGNAL_CREATED`、`ORDER_FILLED`、`ORDER_REJECTED`、`RISK_LIMIT_BREACH`（熔断触发时；2026-12-05 起也用于距强平缓冲）、`SL_TP_TRIGGERED`、`RISK_LEVEL_CHANGED`、`DRAWDOWN_ALERT`、`DAILY_REPORT`、`LIQUIDITY_GATE_TRIGGERED`（信号被拦时） | `ORDER_SUBMITTED`、`POSITION_CAP_REACHED`、`PERMISSION_CHANGED`、`DIRECTION_VETOED`、`REVERSAL_WATCH` |
+
+**2026-12-05 批次 A / 批次 B 新增事件的级别、eventKey 与 payload**（事件层按 eventKey + 规则静默窗口去重聚合；止损止盈 / 距强平另有监控进程内的事件级去重，见产生点列。中文名映射见告警页：日亏损/回撤告警、风险等级变化、止损/止盈触发、每日报告、流动性闸门触发）：
+
+| 事件 | 级别 | eventKey | payload | 产生点 |
+| --- | --- | --- | --- | --- |
+| `DRAWDOWN_ALERT` | CRITICAL | `drawdown:{accountId}:{检查码}:{yyyyMMddHH}`（UTC 小时桶；检查码 `DAILY_LOSS_LIMIT` / `DRAWDOWN_LIMIT`） | `accountId` | 日亏损 / 最大回撤严格超上限且熔断**新触发**时发一次（§5.3）；熔断已存在时超限持续不重发 |
+| `RISK_LEVEL_CHANGED` | 升到 HIGH 为 CRITICAL，其余 WARN | `risk-level:{accountId}:{from}:{to}:{yyyyMMdd}`（UTC） | `accountId` | 持仓中监控发现生效风险等级与上次观察值不同（首次观察不算） |
+| `SL_TP_TRIGGERED` | WARN | `sl-tp:{accountId}:{instrumentId}:{kind}`（`STOP_LOSS` / `TAKE_PROFIT`） | `accountId`、`instrumentId`、`interval`（SCALP→5m、INTRADAY→1h、SWING→4h、POSITION→1d，取不到按 1h）、`planPublicId`、`kind` | 持仓中监控发现标记价越过最近一次 EXECUTED 计划的止损 / 止盈价；**只告警不自动平仓**；事件级去重：条件持续期间同计划同类型只报一次 |
+| `DAILY_REPORT` | INFO | `daily-report:{accountId}:{yyyy-MM-dd}`（UTC 日期） | `accountId`、`date`、`closedTrades`、`wins`、`realizedPnl`、`orderCount`、`openPositions` | 每日 00:10 UTC（`tradepulse.position.daily-report-cron`）对昨日创建过订单的账户各发一条；无订单不发 |
+| `LIQUIDITY_GATE_TRIGGERED` | WARN | `risk-block:{accountId}:{clientOrderId；为空时 instrumentId@UTC分钟}:{失败项指纹}` | `accountId`、`instrumentId`、`interval`、`side`、`qty`、`price`、`failedChecks` | 内部评估接口（source = SIGNAL）被拒且失败项含 `LIQUIDITY_GATE`（§5.2；失败项不含时发 `RISK_LIMIT_BREACH` WARN，eventKey 相同规则），60 分钟节流 |
+| `RISK_LIMIT_BREACH`（距强平缓冲） | CRITICAL | `liq-buffer:{accountId}:{instrumentId}` | `accountId`、`instrumentId`、`interval`（`1h`） | 持仓中监控：仅 LIVE 且杠杆 > 1，不利变动 ≥ 80% ×（1/杠杆 − 0.5%）；事件级去重，缓冲恢复后清除 |
 
 **告警快照图（路径更正）**：实际为 `GET /api/v1/chart-snapshots?instrumentId=&interval=&bars=&entry=&stop=&target=`（服务端渲染，返回 `image/png`）；原契约的 `GET /alert-events/{publicId}/snapshot.png` 不存在。
 
@@ -278,7 +321,8 @@ EXPOSURE_LIMIT 单笔敞口 250.0x > 上限 1.0x（MEDIUM）; INSTRUMENT_EXPOSUR
 
 ## 8. 事件总线与推送
 
-- 事件来源：**数据库轮询**（`SignalAlertPoller` / `OrderAlertPoller`，默认 30 秒一轮，游标持久化在 `alert_cursors`）。原设计的 `pg_notify` 内部通道**未实现**。
+- 事件来源：**数据库轮询**（`SignalAlertPoller` / `OrderAlertPoller`，默认 30 秒一轮，游标持久化在 `alert_cursors`；`OrderAlertPoller` 每个订单只观察一次，之后的状态变化不再触发订单告警）。原设计的 `pg_notify` 内部通道**未实现**。
+- 外部渠道投递：失败重试**最多 5 次**（2026-12-05 起与需求 A7 对齐，`AlertDispatcher.MAX_ATTEMPTS=5`，退避 1s/3s/9s、9s 封顶）。
 - 前端轮询（30s）读 `/alert-events?unread=true`；`/ws/alerts` 未实现。
 - 时延说明：30 秒轮询达不到需求 §3.5 的 P95 ≤ 5 秒。
 
@@ -298,7 +342,7 @@ EXPOSURE_LIMIT 单笔敞口 250.0x > 上限 1.0x（MEDIUM）; INSTRUMENT_EXPOSUR
 | `AUTO_NOT_ALLOWED_FOR_PERIOD` | 422 | 使用中（`POSITION` 档 auto-execute） |
 | `PROTECTION_FAILED` | — | **已定义、无接口使用**（裸仓兜底未实现，M6） |
 | `CHANNEL_TEST_FAILED` | 502 | 使用中（渠道测试发送失败） |
-| `CONFLICT` | 409 | 使用中（非审批状态执行、结论不允许时审批） |
+| `CONFLICT` | 409 | 使用中（非审批状态执行、结论不允许时审批、**计划已过期**——2026-12-05 起 `execute` / `auto-execute` 遇过期 APPROVED 计划先置 EXPIRED 再返回，见 §1.2） |
 
 注：`ENTRY_OUTSIDE_ZONE`、`STOP_DISTANCE_DEVIATION`、`CONCENTRATION`、`CORRELATION`、`MARGIN_CAP`、`CASH_SUFFICIENT`、`MIN_QTY`、`MIN_NOTIONAL` 是校验**检查码**（出现在 checks 里），不是错误码，不在 `ErrorCode` 枚举中。`LIMIT_LIVE_NOT_ENABLED` 在 Java 侧（`PaperService.createOrder`，LIVE 限价单）使用——以 400 `VALIDATION_ERROR` 的 message 形式返回，不是独立错误码。
 
@@ -307,4 +351,4 @@ EXPOSURE_LIMIT 单笔敞口 250.0x > 上限 1.0x（MEDIUM）; INSTRUMENT_EXPOSUR
 - 新增接口不改变现有 `/api/v1/signals`、`/orders`、`/paper`、`/risk-rules` 的语义；**`risk_rules` 未扩展**——旧四字段限额在 LIVE 提交阶段继续生效，与本轮限额矩阵两套并存。
 - PAPER 与 LIVE 对限额矩阵走同一检查实现：2026-12-04 起计划预检、直接下单（开仓单）与信号链路（经内部评估接口，见 §5.2）共用 `OrderRiskEvaluator`；直接下单与信号链路无 `orderToken`。`risk_rules` 旧四字段限额在 LIVE 提交阶段继续生效（见上条）。
 - 图表分支的 `chart-studies` 接口不变；区域自动落库（M5）未实现，`zones` 表未建。
-- 数据库迁移实际为 V30–V36（见设计 §10）。
+- 数据库迁移实际为 V30–V39（V38 `risk_states` 跟踪列、V39 `position_plans` 生命周期列，见设计 §10）。

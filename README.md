@@ -283,7 +283,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 
 - 文档：[设计](docs/superpowers/specs/2026-08-10-p3-paper-signal-design.md) · [API](docs/superpowers/api/2026-08-10-p3-paper-signal-api.md) · [计划](docs/superpowers/plans/2026-08-10-p3-paper-signal.md)
 - Flyway **V11** `execution_json`（策略行遗留）；**V22** 起执行配置写在 `strategy_subscriptions.execution_json`。execution_engine **短轮询 sweep** 未消费信号写单（本刀 MVP 不用 LISTEN；runner 仍 `NOTIFY signal_created` 供后续）
-- **风控前置（2026-12-04）**：信号下单前经后端内部风控评估（`POST /internal/v1/risk/evaluate`），不通过或评估不可用都不下单；需要 `TRADEPULSE_INTERNAL_TOKEN`（后端与执行引擎同值，未配置时执行引擎报错并暂停信号下单），可选 `TRADEPULSE_RISK_API_BASE_URL`（默认 `http://127.0.0.1:8080`）；信号订单受限额矩阵约束（缺省口径：无止损价、归卫星层）
+- **风控前置（2026-12-05）**：信号下单前经后端内部风控评估（`POST /internal/v1/risk/evaluate`），不通过或评估不可用都不下单；需要 `TRADEPULSE_INTERNAL_TOKEN`（后端与执行引擎同值，未配置时执行引擎报错并暂停信号下单），可选 `TRADEPULSE_RISK_API_BASE_URL`（默认 `http://127.0.0.1:8080`）；信号订单受限额矩阵约束（缺省口径：无止损价、归卫星层；日亏损 / 最大回撤 / 连亏超限自动熔断与冷静期），评估请求带 `clientOrderId` / `strategyId` / `mode` / `interval`，被拦信号发告警事件（60 分钟节流）
 - **Ops：** 升级后重跑 [`create_runtime_executor_role.sql`](tradepulse-bootstrap/scripts/create_runtime_executor_role.sql)（见 Runtime §DSN）
 - 冒烟（Java `:8080` + candles）：
 

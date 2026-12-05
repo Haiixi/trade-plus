@@ -407,6 +407,7 @@ cd apps/web && npx tsc -b && npm run lint
 **P2 信号链路接入限额矩阵（2026-12-04 完成并验收；Python 执行引擎）**
 
 新模块 `execution_engine/risk_api.py`。环境变量：`TRADEPULSE_INTERNAL_TOKEN`（必填，空视为未配置）、`TRADEPULSE_RISK_API_BASE_URL`（默认 `http://127.0.0.1:8080`）、`TRADEPULSE_RISK_API_TIMEOUT_SEC`（默认 3.0）、`TRADEPULSE_RISK_RECHECK_SEC`（节流窗口，默认 60）。`signal_flow.py` 普通信号与 book 信号在生成订单前（数据库熔断/冷静期闸门之后）调用内部评估接口：不通过，或评估不可用（未配置、连接失败、超时、401/404/5xx、响应不合法）→ 不生成订单、信号记录不变、不向外抛异常——**失败即不下单**；接口返回 422 按「明确拒绝」处理。PAPER 与 LIVE 都适用。节流与日志：待处理信号的选取条件是「一小时内没有对应订单」，被拦的信号每轮都会被重新选取，所以按 client_order_id 缓存被拦结论 60 秒；限额拦截 → 每信号每窗口一条 warning；未配置或不可用 → 全局每窗口一条 error；熔断/冷静期的跳过日志同样改为每信号每窗口一条 info。信号订单没有止损价和周期档，按缺省口径评估（跳过单笔风险、归卫星层）：默认分仓配置下卫星层额度约相当于权益 24% 的名义值，信号订单规模受此约束；被风控拦下的信号目前没有告警事件，只有执行引擎日志。冒烟脚本 `smoke_p3_paper_signal.py` 的账户现金配比由 2 倍改为 10 倍（否则订单占权益 50%，必然被卫星层额度拦下），它与 `smoke_p2_signal.py` 的说明都补了令牌要求。Python 新增 53 个测试，全量 596 通过 5 跳过。**部署前提**：后端与执行引擎配置同一个 `TRADEPULSE_INTERNAL_TOKEN`；执行引擎未配置时报错并暂停信号下单。**端到端验证**（临时环境：本地临时数据库 + 真实后端 + 执行引擎真实代码）覆盖三种场景：直接下单（小单 201、大单 422 且快照落库）、内部接口（401 / 放行 / 拒绝 / 权益为零拒绝）、信号链路（未配令牌、后端不可达、正常）。
+**2026-12-05 批次 A 更新（提交 `f9cb606`、`b275942`）**：本段「被风控拦下的信号目前没有告警事件」已补齐——内部评估接口 source = SIGNAL 被拒时发告警事件（`SignalBlockAlertService`，失败项含 `LIQUIDITY_GATE` → `LIQUIDITY_GATE_TRIGGERED`，否则 `RISK_LIMIT_BREACH`，均 WARN，60 分钟节流）；风控评估请求新增 `clientOrderId` / `strategyId` / `mode` / `interval`（后端接收：`clientOrderId` 用于告警节流、`interval` 随告警 payload 下发）；Python 全量更新为 597 通过 / 5 跳过。详见 §16。
 
 **J5 EMAIL / SMS 停止新增（2026-12-04 完成并验收；Java + 前端）**
 
@@ -422,34 +423,32 @@ cd apps/web && npx tsc -b && npm run lint
 - 全量回归（主会话复跑，单 JVM）：`mvn -pl tradepulse-bootstrap -DargLine="-Dspring.test.context.cache.maxSize=8" test`——**433 个测试全部通过**（96 个测试类，0 失败、0 报错、0 跳过）。
 - 全量回归的前提：本机的测试库是 Testcontainers 临时容器，`max_connections` 为默认 100；52 个 `@SpringBootTest` 类对应多个不同的 Spring 上下文（24 个带类级 `properties`），每个上下文一个默认 10 连接的连接池，直接跑全量会在中途报 `FATAL: sorry, too many clients already`（仓库既有记录：`pir/2026-11-27-001-indicator-strategy-chart/evidence/environment.md` 第 44 行，开发者本机把上限调到 300）。`cache.maxSize=8` 让旧上下文及时关闭释放连接（实测连接数 86），不改任何仓库文件。本轮没有新增独立的 Spring 上下文。
 - 含 J4 / P2 / J5 的最终复跑（2026-12-05，主会话）：后端全量 **475 个测试全部通过**（103 个测试类，0 失败、0 报错、0 跳过；在 433 的基础上 J4 新增 28、J5 新增 14）；Python 全量 **596 通过、5 跳过**（在 543 的基础上 P2 新增 53）；`npx tsc -b` 通过，`npm run lint` 0 error / 13 条既有 warning。信号冒烟脚本 `smoke_p3_paper_signal.py` 在临时环境（本地临时数据库 + 真实后端）完整跑到 `SMOKE OK FILLED`。
+- 批次 A / 批次 B 之后（2026-12-05，提交与验证明细见 §16）：后端全量 507 通过（批次 A）→ **552 通过**（批次 B，0 失败 / 0 错误 / 0 跳过）；Python 597 通过 / 5 跳过（批次 A）；`npx tsc -b` 0 错误、`npm run lint` 0 错误（13 条既有警告）。
 
 ### 15.2 与设计不符、本轮未修
 
-以下事实以代码为准（2026-12-04 评审核实），本轮未改，逐条列出：
+以下事实以代码为准（2026-12-04 评审核实；2026-12-05 批次 A / 批次 B 更新）。原 #2「计划状态不过期、不回退」、#3「无审批人字段」、#20「被拦信号无告警事件」已修复并移出本表（见 §16）；原 #4 的「日报」、#14 的事件缺口、#15 的重试次数已（部分）完成，行内更新；其余条目编号相应前移：
 
 | # | 差距 | 说明 |
 | --- | --- | --- |
 | 1 | PAPER 引擎现货口径 | 买入要全额现金、卖出必须有持仓（不能做空）、手续费 0（`runtime/python/.../execution_engine/matching.py`）；市价单按订单自带价格成交、不取行情（`engine.py`，计划执行传计划入场价）；限价单按最新 K 线收盘价触发并按收盘价成交 |
-| 2 | 计划状态不过期、不回退 | 订单刚创建（NEW）计划即置 EXECUTED，之后被撮合拒绝不回退；`EXPIRED` 状态与 `expires_at` 列存在但无代码使用 |
-| 3 | 无审批人字段 | `approve` 不记录审批人 |
-| 4 | 无降级、无日报 | 「熔断自动降级 MANUAL」「连续被拒自动降级」「日报」均未实现 |
-| 5 | AUTO 非信号驱动 | 只是页面上的自动执行按钮，计划不关联策略或信号；`execution_modes` 的「策略」维度未被使用 |
-| 6 | execution_mode 同名异义 | 策略/订阅的 `execution_json.mode`（OFF/PAPER/LIVE，驱动信号自动下单）与 book 的 `execution_mode`（PAPER/LIVE）——两者与 `execution_modes` 表（MANUAL/AUTO/AUTO_LIMITED）同名异义，文档此前未提及前者 |
-| 7 | 前端不传的可选校验入参 | MIN_QTY / MIN_NOTIONAL 仅在请求带 `minQty`/`minNotional` 才检查；CONCENTRATION / CORRELATION 仅在请求带 `existingInstrumentNotional`/`correlatedNotional` 才评估；前端页面这些字段都不传，实际页面流程不生效 |
-| 8 | 暴露数据库 Long id | 风控快照响应里的 `id`、账本行里的 `positionId` |
-| 9 | Idempotency-Key 未实现 | 计划执行用 `clientOrderId = plan-<publicId>` 天然幂等；通用写操作幂等头未实现 |
-| 10 | STOP_DISTANCE_DEVIATION 无二次确认 | 只产警告，没有二次确认机制 |
-| 11 | 止损模式与接针 | PRICE、ZONE 已实现（ZONE 必须给 `zoneTop`/`zoneBottom`，不是 `zonePublicId`）；WITH_STOP 被当成普通 PRICE 处理、无接针约束；NO_STOP 直接 400；§4.12 接针整节未实现 |
-| 12 | 维持保证金率固定 | `SizingInput.DEFAULT_MAINTENANCE_MARGIN_RATE = 0.5%`，无分档；止损幅度上限 L=2 → 29.7%、L=5 → 11.7%、L=10 → 5.7% |
-| 13 | 闸门只有时段 | 仅 UTC 时段窗口生效；`instrument_gates` 的 `min_turnover_ratio`/`max_spread_ratio`/`min_depth_multiple` 三列无任何代码读取；无星期或日历字段，表达不了「每周 5 天」 |
-| 14 | 事件类型缺口 | 实际只产生 SIGNAL_CREATED、ORDER_FILLED、ORDER_REJECTED、RISK_LIMIT_BREACH；ORDER_SUBMITTED、SL_TP_TRIGGERED、RISK_LEVEL_CHANGED、POSITION_CAP_REACHED、PERMISSION_CHANGED、DIRECTION_VETOED、REVERSAL_WATCH、DRAWDOWN_ALERT、DAILY_REPORT、LIQUIDITY_GATE_TRIGGERED 无产生点 |
-| 15 | 告警时延与重试 | 事件来源是数据库轮询（30 秒），不是 pg_notify；重试 3 次（1s/3s），达不到需求 5 次；P95 ≤ 5 秒未达 |
-| 16 | 告警渠道类型 | 已于 2026-12-04 收敛（见 §15.1 J5）：可配置类型收窄为三类 FEISHU_WEBHOOK / FEISHU_APP / WECOM_GROUP（`AlertChannelKinds`）；EMAIL / SMS 停止新增（创建 400），存量行可读（`supported=false`）但投递与测试发送兜底失败；CHECK 约束仍五类、未加迁移 |
-| 17 | zones / permissions 未实现 | `zones`、`permission_states`、`regime_snapshots` 表未建，两组接口不存在；`risk_rules` 未扩展，新旧两套并存 |
-| 18 | 对账器扫描上限 | `PositionTagReconciler` 每轮只扫前 200 条持仓 |
-| 19 | 信号订单按缺省口径评估 | 信号订单没有止损价与周期档——跳过单笔风险校验、归卫星层（SATELLITE），默认配置下卫星层额度约相当于权益 24% 的名义值（2026-12-04 接入限额矩阵时引入的已知口径，见 §15.1 P2） |
-| 20 | 被拦信号无告警事件 | 被限额矩阵拦下的信号只有执行引擎日志（每信号每窗口一条 warning），不产生告警事件 |
-| 21 | 风控服务不可用时信号下单暂停 | 执行引擎未配置 `TRADEPULSE_INTERNAL_TOKEN` 或内部评估接口不可用（连接失败/超时/401/404/5xx/响应不合法）时不生成订单——失败即不下单 |
+| 2 | 无降级 | 「熔断自动降级 MANUAL」「连续被拒自动降级」「`autoExecuted=true` 标记」均未实现（2026-12-05 复核，批次 A / B 也未涉及）；「日报」已于 2026-12-05 实现（§16） |
+| 3 | AUTO 非信号驱动 | 只是页面上的自动执行按钮，计划不关联策略或信号；`execution_modes` 的「策略」维度未被使用 |
+| 4 | execution_mode 同名异义 | 策略/订阅的 `execution_json.mode`（OFF/PAPER/LIVE，驱动信号自动下单）与 book 的 `execution_mode`（PAPER/LIVE）——两者与 `execution_modes` 表（MANUAL/AUTO/AUTO_LIMITED）同名异义，文档此前未提及前者 |
+| 5 | 前端不传的可选校验入参 | MIN_QTY / MIN_NOTIONAL 仅在请求带 `minQty`/`minNotional` 才检查；CONCENTRATION / CORRELATION 仅在请求带 `existingInstrumentNotional`/`correlatedNotional` 才评估；前端页面这些字段都不传，实际页面流程不生效 |
+| 6 | 暴露数据库 Long id | 风控快照响应里的 `id`、账本行里的 `positionId` |
+| 7 | Idempotency-Key 未实现 | 计划执行用 `clientOrderId = plan-<publicId>` 天然幂等；通用写操作幂等头未实现 |
+| 8 | STOP_DISTANCE_DEVIATION 无二次确认 | 只产警告，没有二次确认机制 |
+| 9 | 止损模式与接针 | PRICE、ZONE 已实现（ZONE 必须给 `zoneTop`/`zoneBottom`，不是 `zonePublicId`）；WITH_STOP 被当成普通 PRICE 处理、无接针约束；NO_STOP 直接 400；§4.12 接针整节未实现 |
+| 10 | 维持保证金率固定 | `SizingInput.DEFAULT_MAINTENANCE_MARGIN_RATE = 0.5%`，无分档；止损幅度上限 L=2 → 29.7%、L=5 → 11.7%、L=10 → 5.7% |
+| 11 | 闸门只有时段 | 仅 UTC 时段窗口生效；`instrument_gates` 的 `min_turnover_ratio`/`max_spread_ratio`/`min_depth_multiple` 三列无任何代码读取；无星期或日历字段，表达不了「每周 5 天」 |
+| 12 | 事件类型缺口（2026-12-05 更新） | 已有产生点：SIGNAL_CREATED、ORDER_FILLED、ORDER_REJECTED、RISK_LIMIT_BREACH（熔断触发与距强平缓冲）、SL_TP_TRIGGERED、RISK_LEVEL_CHANGED、DRAWDOWN_ALERT、DAILY_REPORT、LIQUIDITY_GATE_TRIGGERED（信号被拦时，见 §16）；仍无产生点：ORDER_SUBMITTED、POSITION_CAP_REACHED、PERMISSION_CHANGED、DIRECTION_VETOED、REVERSAL_WATCH |
+| 13 | 告警时延（2026-12-05 更新） | 事件来源是数据库轮询（30 秒），不是 pg_notify，P95 ≤ 5 秒未达；重试已于 2026-12-05 改为 5 次（1s/3s/9s 封顶，与需求 A7 对齐）；`OrderAlertPoller` 每个订单只观察一次，之后的状态变化不再触发订单告警 |
+| 14 | 告警渠道类型 | 已于 2026-12-04 收敛（见 §15.1 J5）：可配置类型收窄为三类 FEISHU_WEBHOOK / FEISHU_APP / WECOM_GROUP（`AlertChannelKinds`）；EMAIL / SMS 停止新增（创建 400），存量行可读（`supported=false`）但投递与测试发送兜底失败；CHECK 约束仍五类、未加迁移 |
+| 15 | zones / permissions 未实现 | `zones`、`permission_states`、`regime_snapshots` 表未建，两组接口不存在；`risk_rules` 未扩展，新旧两套并存 |
+| 16 | 对账器扫描上限 | `PositionTagReconciler` 每轮只扫前 200 条持仓 |
+| 17 | 信号订单按缺省口径评估 | 信号订单没有止损价与周期档——跳过单笔风险校验、归卫星层（SATELLITE），默认配置下卫星层额度约相当于权益 24% 的名义值（2026-12-04 接入限额矩阵时引入的已知口径，见 §15.1 P2） |
+| 18 | 风控服务不可用时信号下单暂停 | 执行引擎未配置 `TRADEPULSE_INTERNAL_TOKEN` 或内部评估接口不可用（连接失败/超时/401/404/5xx/响应不合法）时不生成订单——失败即不下单 |
 
 ### 15.3 需求章节 → 计划任务追溯（未排期项）
 
@@ -459,7 +458,7 @@ cd apps/web && npx tsc -b && npm run lint
 | §4.12.5 watchdog（无止损单的平台侧强平兜底） | 无 | 未排期：没有浮亏监控任务 |
 | §4.9.4–4.9.8 失效判定、触发动作、分批止盈、多区域冲突 | 无 | 未排期：区域状态机与 `zones` 表未建，无从谈起 |
 | §4.11.6 反向单额度与卫星连亏暂停 | 无 | 未排期：账本区分不了同一标的两层，反向单与连亏统计无落点 |
-| §5.4 日亏损 / 最大回撤 / 连亏的自动熔断与冷静期 | 无 | 未排期：限额矩阵对应三行无执行点，冷静期无触发途径，kill-switch 只有 TRIGGER/RESET |
+| §5.4 日亏损 / 最大回撤 / 连亏的自动熔断与冷静期 | §16 批次 A | 已实现（2026-12-05，提交 `f9cb606`）：`RiskBreachDetector` / `AccountRiskTracker` / `ClosedTradeCalculator` 自动触发熔断与冷静期；kill-switch 新增 COOLDOWN，RESET 对齐水位 |
 | §5.6 波动率分级（volMultiplier 等） | 无 | 未排期：设计 §5.5 的 `volMultiplier` 在代码里没有对应入参 |
 | §5.7 成交额 / 价差 / 深度 / 3σ 冷却 / 开收盘降敞口 | 无 | 未排期：V34 已建三列流动性阈值但无代码读取，也无星期/日历字段 |
 
@@ -468,3 +467,47 @@ cd apps/web && npx tsc -b && npm run lint
 - **额度阶梯准入**：用户确认采纳默认建议——L0→L1 人工确认进入，不以 PAPER 笔数为门槛；L1 起为小额实盘，L1→L2、L2→L3 的晋升样本只认实盘成交。M2.5 的前置阻塞解除，实现未开始。需求 §6.3、§10 第 11 条与设计 §5.3.1 已同步。
 - **限额矩阵接入直接下单与信号链路**：用户确认执行（2026-12-04）。直接下单对开仓单、信号链路经内部评估接口接入同一检查实现 `OrderRiskEvaluator`；信号订单按缺省口径评估（无止损、归卫星层）、失败即不下单。结果见 §15.1 J4 / P2。
 - **EMAIL / SMS 渠道**：用户确认执行（2026-12-04），采用「从可配置类型里去掉」而不是补投递实现（后者需要先确定短信服务商与邮件服务器等配置）。结果见 §15.1 J5。
+
+---
+
+## 16. 2026-12-05 实施：批次 A / 批次 B
+
+**批次 A · 后端（提交 `f9cb606`）与执行引擎（提交 `b275942`）**
+
+1. 三项账户级限额生效：下单评估唯一入口 `OrderRiskEvaluator.evaluateCore` 在 `ORDERS_PER_DAY` 之后先 `AccountRiskTracker.observe` 更新 `risk_states` 水位（权益峰值 / 当日基线 / `last_risk_tier`；迁移 V38；UTC 新的一天把当日基线重置为当前权益），再 `RiskBreachDetector.detect`：日亏损（按等级 2% / 4% / 8%）与最大回撤（10% / 20% / 30%）**严格超过**上限自动触发熔断（只允许减仓、需人工 RESET）；连亏笔数 ≥ 上限（2 / 3 / 5 笔，只统计 `streak_reset_at` 之后的平仓，FIFO 口径 `ClosedTradeCalculator`）自动强制冷静期至「最近一笔亏损 + `tradepulse.risk.cooldown-minutes`（默认 240）」。亏损只用**已实现盈亏**（FIFO 平仓记录；PAPER 手续费为 0、`fills` 表没有已实现盈亏字段），不含浮动亏损。
+2. 熔断接口 `RiskController` 动作为 `TRIGGER` / `RESET` / `COOLDOWN`（`COOLDOWN` 带 `minutes`，1–10080，缺省 240）；`RESET` 同时把峰值、当日基线对齐当前权益并把连亏起点置为当前时间（否则 RESET 后下一次评估会立刻复触）。风控状态的读取与写入改为独立事务（REQUIRES_NEW）：下单因被拒回滚时，触发的熔断 / 冷静期与水位不丢。
+3. 信号订单被拦告警 `SignalBlockAlertService`：内部评估接口（source = SIGNAL）被拒时发一条告警事件——失败项含 `LIQUIDITY_GATE` → `LIQUIDITY_GATE_TRIGGERED`（WARN），否则 `RISK_LIMIT_BREACH`（WARN）；eventKey `risk-block:{accountId}:{clientOrderId；为空时 instrumentId@分钟}:{失败项指纹}`（SHA-256 前 16 位十六进制），60 分钟进程内节流；直接下单 / 计划单被拒不发事件（调用方当场拿到 422）。
+4. 告警投递重试 `AlertDispatcher.MAX_ATTEMPTS` 3 → 5（对齐需求 A7，退避 1s/3s/9s、9s 封顶）。
+5. 执行引擎：风控评估请求带上 `clientOrderId` / `strategyId` / `mode` / `interval`（后端接收：`clientOrderId` 用于告警节流、`interval` 随告警 payload；`strategyId` 与 `mode` 本批只接收、不参与评估）。
+
+**批次 B · 后端（提交 `9aca82f`）与前端（提交 `30f5cf1`）**
+
+1. 持仓中监控 `PositionRiskMonitor`（`@Scheduled`，`tradepulse.position.monitor-millis` 默认 30000）：遍历有持仓的账户，单个账户出错不影响其它账户。当前风险等级按成交后口径（已用名义、本单名义 0）与账户等级上限取严，与上次观察值（`last_risk_tier`）不同 → `RISK_LEVEL_CHANGED`（升到 HIGH 为 CRITICAL，其余 WARN；首次观察不算变化）；三项限额走同一个 `RiskBreachDetector`（评估链路与监控链路行为一致），日亏损 / 回撤超限统一发 `DRAWDOWN_ALERT`（CRITICAL）且**只在熔断新触发时发一次**；连亏 → 冷静期（沿用 `RiskStateService` 的 WARN 事件）；止损 / 止盈取该账户该标的最近一次 EXECUTED 计划 `input` 的 `stop` / `target` / `side` 与标记价比较（多头：现价 ≤ 止损 / ≥ 止盈，空头对称）→ `SL_TP_TRIGGERED`（WARN，正文明确「本系统不会自动平仓，请及时处理」；payload 带 `instrumentId`、`interval`（SCALP→5m、INTRADAY→1h、SWING→4h、POSITION→1d，取不到按 1h）、`planPublicId`、`kind`）；距强平缓冲仅 LIVE 账户且分仓杠杆 > 1，不利变动 ≥ 80% ×（1/杠杆 − 0.5%）→ `RISK_LIMIT_BREACH`（CRITICAL）。事件级去重用结构化键（账户、标的、范围、类型）：条件持续期间同一类型只报一次，条件消失 / 换计划 / 持仓清空后清除。
+2. 每日报告 `DailyReportJob`（cron `tradepulse.position.daily-report-cron` 默认 `0 10 0 * * *`，时区 UTC）：对昨日（UTC）创建过订单的账户各发一条 `DAILY_REPORT`（INFO；eventKey `daily-report:{accountId}:{yyyy-MM-dd}`）：昨日平仓笔数 / 胜 / 负 / 已实现盈亏（FIFO，按 closedAt 落在昨日）、昨日订单数、当前权益、当前持仓数；没有订单的账户不发。
+3. 计划生命周期（迁移 V39）：`position_plans` 新增 `approved_by`、`approved_at`、`execution_note`；`approve` 与 `auto-execute` 把 DRAFT 升为 APPROVED 时记录审批人与审批时间，并写 `expires_at = 审批时间 + tradepulse.position.plan-ttl-hours`（默认 24；存量计划 `expires_at` 为空视为不过期）；`execute` 遇到已过期的 APPROVED 计划：状态置为 EXPIRED（独立事务），返回 409 `CONFLICT`「计划已过期（审批后 24 小时内有效），请重新计算并审批」；过期扫描 `PositionPlanReconciler.expirePlans`（`tradepulse.position.plan-expire-scan-millis` 默认 300000，每批 200）；订单回退核对 `reconcileOrders`（`tradepulse.position.plan-order-reconcile-millis` 默认 30000，最近 7 天的 EXECUTED 计划，键集分页 + 订单批量查询）：订单 REJECTED / CANCELLED → 写 `execution_note`「订单被拒：<原因>；已回退为待执行，需重新预检」，状态回退为 APPROVED（已过期则 EXPIRED），离开 EXECUTED 后不再命中。`PlanViews.Plan` 新增 `expiresAt`、`approvedBy`、`approvedAt`、`executionNote`。
+4. 前端：计划列表对已审批行显示「有效至」、审批人与审批时间，`executionNote` 非空时显示在状态下方；告警页新增事件类型中文名映射，规则配置补 `DRAWDOWN_ALERT / RISK_LEVEL_CHANGED / SL_TP_TRIGGERED / DAILY_REPORT / LIQUIDITY_GATE_TRIGGERED`。
+
+**追溯（实现类 → 测试类）**
+
+| 功能 | 实现类 | 测试类 |
+| --- | --- | --- |
+| 三项限额与自动触发（批次 A） | `position/service/RiskBreachDetector`、`position/service/AccountRiskTracker`、`position/domain/ClosedTradeCalculator`、`position/service/RiskStateService` | `RiskBreachDetectorTest`、`RiskStateServiceCooldownTest`、`domain/ClosedTradeCalculatorTest`、`PositionOrderRiskEvaluatorTest`、`PaperApiTest`、`InternalRiskEvaluateTokenApiTest` |
+| 信号被拦告警（批次 A） | `position/service/SignalBlockAlertService` | `InternalRiskEvaluateTokenApiTest` |
+| 持仓中监控（批次 B） | `position/service/PositionRiskMonitor` | `PositionRiskMonitorTest` |
+| 每日报告（批次 B） | `position/service/DailyReportJob` | `DailyReportJobTest` |
+| 计划生命周期（批次 B） | `position/service/PositionPlanService`、`position/service/PositionPlanReconciler`、`position/dto/response/PlanViews` | `PositionPlanLifecycleApiTest`、`PositionPlanReconcilerTest`、`PositionPlanServiceTest` |
+
+**验证（主会话复跑）**
+
+- 后端全量：批次 A 后 507 个测试通过（新增 32 个）；批次 B 后 **552 个测试全部通过**（0 失败 / 0 错误 / 0 跳过）。
+- Python：批次 A 后 **597 通过 / 5 跳过**（新增 1 个）。
+- 前端：`npx tsc -b` 0 错误；`npm run lint` 0 错误（13 条既有警告，无新增）。
+
+**已知缺口（如实记录）**
+
+- 止损止盈**只告警不自动平仓**；只有「由计划执行建出的持仓」才有止损 / 止盈可监控（持仓表没有止损字段；信号建仓且没有 EXECUTED 计划的持仓不在监控范围）。
+- 日亏损 / 回撤基于已实现盈亏 + 当前标记价权益，标记价取 K 线最新收盘（1d → 1h），监控周期 30 秒，存在检测延迟；没有权益历史表。
+- 没有手续费 / 滑点数据，盈亏口径不含费用。
+- 定时任务（监控 / 日报 / 过期扫描 / 回退核对）按单实例设计（没有分布式锁），不要多实例部署。
+- 执行模式第 4 / 5 / 6 条（`autoExecuted=true` 标记、熔断强制降级为 MANUAL、连拒降级）仍未实现。
+- 批次 C（策略阶梯 L0–L3）另行同步，本节不含阶梯内容。
