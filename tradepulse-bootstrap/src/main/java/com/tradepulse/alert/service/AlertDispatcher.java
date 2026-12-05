@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 
 import com.tradepulse.alert.domain.AlertChannel;
 import com.tradepulse.alert.domain.AlertEvent;
+import com.tradepulse.alert.support.AlertChannelKinds;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -45,12 +46,14 @@ public class AlertDispatcher {
                 continue;
             }
             String kind = channel.getKind();
-            boolean wecom = "WECOM_GROUP".equals(kind);
-            boolean feishuApp = "FEISHU_APP".equals(kind);
-            if (!"FEISHU_WEBHOOK".equals(kind) && !wecom && !feishuApp) {
-                failures.add(channel.getName() + ": 渠道类型未实现");
+            // 兜底：EMAIL / SMS 等存量行仍可能被规则选中或被测试发送，这里明确失败而不是抛错
+            if (!AlertChannelKinds.isSupported(kind)) {
+                failures.add(channel.getName() + ": 渠道类型 " + kind + " "
+                        + AlertChannelKinds.DELIVERY_UNSUPPORTED_MESSAGE);
                 continue;
             }
+            boolean wecom = "WECOM_GROUP".equals(kind);
+            boolean feishuApp = "FEISHU_APP".equals(kind);
             anyAttempt = true;
             // 库里存的是密文（或兼容期的存量明文），投递前解密；解密失败按渠道失败处理
             String config;

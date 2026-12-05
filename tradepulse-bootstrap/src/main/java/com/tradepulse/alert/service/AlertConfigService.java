@@ -14,6 +14,7 @@ import com.tradepulse.alert.dto.request.ChannelRequest;
 import com.tradepulse.alert.dto.request.RulesRequest;
 import com.tradepulse.alert.repo.AlertChannelRepository;
 import com.tradepulse.alert.repo.AlertRuleRepository;
+import com.tradepulse.alert.support.AlertChannelKinds;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -54,6 +55,10 @@ public class AlertConfigService {
     @Transactional
     public AlertChannel updateChannel(Long userId, String publicId, ChannelRequest request) {
         AlertChannel channel = requireChannel(userId, publicId);
+        // kind 不支持修改；带了非空值时仍校验，拒绝把渠道改成无投递实现的类型（EMAIL / SMS 等）
+        if (request.kind() != null && !request.kind().isBlank()) {
+            normalizeKind(request.kind());
+        }
         if (request.name() != null && !request.name().isBlank()) {
             channel.setName(request.name().trim());
         }
@@ -126,10 +131,10 @@ public class AlertConfigService {
 
     private static String normalizeKind(String kind) {
         String value = kind == null ? "" : kind.trim().toUpperCase();
-        return switch (value) {
-            case "FEISHU_WEBHOOK", "FEISHU_APP", "WECOM_GROUP", "EMAIL", "SMS" -> value;
-            default -> throw bad("渠道类型仅支持 FEISHU_WEBHOOK / FEISHU_APP / WECOM_GROUP / EMAIL / SMS");
-        };
+        if (!AlertChannelKinds.isSupported(value)) {
+            throw bad(AlertChannelKinds.UNSUPPORTED_KIND_MESSAGE);
+        }
+        return value;
     }
 
     private static ApiException bad(String message) {

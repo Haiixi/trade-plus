@@ -1,0 +1,232 @@
+package com.tradepulse.alert.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import com.tradepulse.alert.domain.AlertChannel;
+import com.tradepulse.alert.repo.AlertChannelRepository;
+import com.tradepulse.auth.domain.User;
+import com.tradepulse.auth.repo.UserRepository;
+
+/**
+ * 渠道类型收窄端到端：EMAIL / SMS 拒绝新增与 PATCH；存量 EMAIL 行仍可读
+ * （kind 原样、supported=false），被规则选中或测试发送时明确失败（设计 §8）。
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+class AlertChannelKindApiTest {
+
+    private static final String PASSWORD = "123456";
+    private static final JsonMapper MAPPER = JsonMapper.builder().build();
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private AlertChannelRepository channelRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    /** 每个用例注册独立用户，避免与种子用户或其它用例的渠道/规则互相影响。 */
+    private record TestUser(String token, long userId) {
+    }
+
+    /** POST：EMAIL / SMS 一律 400（message 含「暂无投递实现」），FEISHU_WEBHOOK → 200。 */
+    @Test
+    void createChannel_rejectsLegacyKinds_acceptsFeishuWebhook() throws Exception {
+        TestUser user = newUser();
+
+        for (String kind : new String[] {"EMAIL", "SMS"}) {
+            MvcResult result = mockMvc.perform(
+                            post("/api/v1/alert-channels")
+                                    .header(HttpHeaders.AUTHORIZATION, bearer(user.token()))
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"kind\":\"" + kind + "\",\"name\":\"旧类型渠道\","
+                                            + "\"config\":\"smtp://legacy.example\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andReturn();
+            JsonNode body = readJson(result);
+            assertThat(body.path("code").asString()).isEqualTo("VALIDATION_ERROR");
+            assertThat(body.path("message").asString()).contains("暂无投递实现");
+        }
+
+        MvcResult created = mockMvc.perform(
+                        post("/api/v1/alert-channels")
+                                .header(HttpHeaders.AUTHORIZATION, bearer(user.token()))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"kind\":\"FEISHU_WEBHOOK\",\"name\":\"飞书机器人\","
+                                        + "\"config\":\"https://open.feishu.cn/open-apis/bot/v2/hook/abc123\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode view = readJson(created);
+        assertThat(view.path("kind").asString()).isEqualTo("FEISHU_WEBHOOK");
+        assertThat(view.path("supported").asBoolean()).isTrue();
+    }
+
+    /** PATCH：kind=SMS → 400 且渠道不被改动；不带 kind 时改名、启停与现状一致。 */
+    @Test
+    void patchChannel_smsKindRejected_withoutKindStillWorks() throws Exception {
+        TestUser user = newUser();
+        String publicId = createChannel(user.token(), "FEISHU_WEBHOOK", "原名");
+
+        mockMvc.perform(
+                        patch("/api/v1/alert-channels/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, bearer(user.token()))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"kind\":\"SMS\",\"name\":\"想改成短信\"}"))
+                .andExpect(status().isBadRequest());
+        AlertChannel untouched = byPublicId(publicId);
+        assertThat(untouched.getName()).isEqualTo("原名");
+        assertThat(untouched.getKind()).isEqualTo("FEISHU_WEBHOOK");
+        assertThat(untouched.isEnabled()).isTrue();
+
+        MvcResult updated = mockMvc.perform(
+                        patch("/api/v1/alert-channels/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, bearer(user.token()))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"新名字\",\"enabled\":false}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode view = readJson(updated);
+        assertThat(view.path("name").asString()).isEqualTo("新名字");
+        assertThat(view.path("kind").asString()).isEqualTo("FEISHU_WEBHOOK");
+        assertThat(view.path("enabled").asBoolean()).isFalse();
+
+        // 带支持的类型也不修改 kind（kind 本就不可改），不报错
+        MvcResult withSupportedKind = mockMvc.perform(
+                        patch("/api/v1/alert-channels/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, bearer(user.token()))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"kind\":\"FEISHU_APP\",\"name\":\"新名字\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(readJson(withSupportedKind).path("kind").asString()).isEqualTo("FEISHU_WEBHOOK");
+    }
+
+    /** 存量行：repository 直接插入 kind=EMAIL，列表可读且 supported=false。 */
+    @Test
+    void legacyEmailRow_listedRead_withSupportedFalse() throws Exception {
+        TestUser user = newUser();
+        AlertChannel legacy = channelRepository.save(
+                AlertChannel.of(user.userId(), "EMAIL", "存量邮件渠道", "smtp://legacy.example"));
+
+        MvcResult result = mockMvc.perform(
+                        get("/api/v1/alert-channels")
+                                .header(HttpHeaders.AUTHORIZATION, bearer(user.token())))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode row = null;
+        for (JsonNode item : readJson(result)) {
+            if (item.path("publicId").asString().equals(legacy.getPublicId().toString())) {
+                row = item;
+            }
+        }
+        assertThat(row).as("列表应包含存量 EMAIL 渠道").isNotNull();
+        assertThat(row.path("kind").asString()).isEqualTo("EMAIL");
+        assertThat(row.path("name").asString()).isEqualTo("存量邮件渠道");
+        assertThat(row.path("supported").asBoolean()).isFalse();
+    }
+
+    /**
+     * 投递兜底：规则只选中存量 EMAIL 渠道时，发布事件 → FAILED 且 note 含「暂无投递实现」、
+     * attempts 为 0；对该渠道测试发送同样返回 FAILED。
+     */
+    @Test
+    void emailOnlyChannel_publishFails_andTestSendFails() throws Exception {
+        TestUser user = newUser();
+        AlertChannel legacy = channelRepository.save(
+                AlertChannel.of(user.userId(), "EMAIL", "存量邮件渠道", "smtp://legacy.example"));
+
+        mockMvc.perform(
+                        put("/api/v1/alert-rules")
+                                .header(HttpHeaders.AUTHORIZATION, bearer(user.token()))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"rules\":[{\"eventType\":\"SIGNAL_CREATED\","
+                                        + "\"level\":\"WARN\",\"channelPublicIds\":[\""
+                                        + legacy.getPublicId()
+                                        + "\"],\"silenceSeconds\":0,\"aggregateSeconds\":0,"
+                                        + "\"enabled\":true}]}"))
+                .andExpect(status().isOk());
+
+        MvcResult published = mockMvc.perform(
+                        post("/api/v1/alert-events/test-publish")
+                                .header(HttpHeaders.AUTHORIZATION, bearer(user.token()))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"eventType\":\"SIGNAL_CREATED\",\"title\":\"投递兜底测试\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode event = readJson(published);
+        assertThat(event.path("status").asString()).isEqualTo("FAILED");
+        assertThat(event.path("attempts").asInt()).isZero();
+        assertThat(event.path("deliveryNote").asString()).contains("暂无投递实现");
+
+        MvcResult test = mockMvc.perform(
+                        post("/api/v1/alert-channels/" + legacy.getPublicId() + "/test")
+                                .header(HttpHeaders.AUTHORIZATION, bearer(user.token()))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"text\":\"渠道测试\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(readJson(test).path("status").asString()).isEqualTo("FAILED");
+    }
+
+    private TestUser newUser() throws Exception {
+        String email = "kind-" + UUID.randomUUID() + "@tradepulse.local";
+        MvcResult result = mockMvc.perform(
+                        post("/api/v1/auth/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String token = readJson(result).path("accessToken").asString();
+        User user = userRepository.findByEmailIgnoreCase(email).orElseThrow();
+        return new TestUser(token, user.getId());
+    }
+
+    private String createChannel(String token, String kind, String name) throws Exception {
+        MvcResult result = mockMvc.perform(
+                        post("/api/v1/alert-channels")
+                                .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"kind\":\"" + kind + "\",\"name\":\"" + name + "\","
+                                        + "\"config\":\"https://open.feishu.cn/open-apis/bot/v2/hook/abc123\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        return readJson(result).path("publicId").asString();
+    }
+
+    private AlertChannel byPublicId(String publicId) {
+        return channelRepository.findAll().stream()
+                .filter(c -> c.getPublicId().toString().equals(publicId))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static String bearer(String token) {
+        return "Bearer " + token;
+    }
+
+    private static JsonNode readJson(MvcResult result) throws java.io.UnsupportedEncodingException {
+        return MAPPER.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+    }
+}

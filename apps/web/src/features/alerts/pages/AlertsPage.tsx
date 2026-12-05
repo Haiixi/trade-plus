@@ -35,6 +35,20 @@ const LEVEL_COLOR: Record<string, string> = {
   CRITICAL: '#ff9d9d',
 };
 
+// 列表里展示的中文类型名；EMAIL / SMS 等存量类型不在其中，显示为「<kind>（暂无投递实现）」
+const KIND_LABEL: Record<string, string> = {
+  FEISHU_WEBHOOK: '飞书自定义机器人',
+  FEISHU_APP: '飞书自建应用',
+  WECOM_GROUP: '企业微信机器人',
+};
+
+function channelKindLabel(channel: AlertChannel): string {
+  if (channel.supported === false) {
+    return `${channel.kind}（暂无投递实现）`;
+  }
+  return KIND_LABEL[channel.kind] ?? channel.kind;
+}
+
 const inputStyle: React.CSSProperties = {
   padding: '6px 8px',
   borderRadius: 6,
@@ -366,12 +380,17 @@ export function AlertsPage() {
                 {channels.map((channel) => (
                   <tr key={channel.publicId} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
                     <td style={{ padding: '4px 0' }}>{channel.name}</td>
-                    <td style={{ opacity: 0.75 }}>{channel.kind}</td>
+                    <td style={{ opacity: 0.75 }}>{channelKindLabel(channel)}</td>
                     <td style={{ opacity: 0.6 }}>{channel.configMasked}</td>
                     <td align="right">
                       <button
                         onClick={() => void onTestChannel(channel)}
-                        disabled={busy}
+                        disabled={busy || channel.supported === false}
+                        title={
+                          channel.supported === false
+                            ? '该渠道类型暂无投递实现，无法测试发送'
+                            : undefined
+                        }
                         style={{ marginRight: 6 }}
                       >
                         测试

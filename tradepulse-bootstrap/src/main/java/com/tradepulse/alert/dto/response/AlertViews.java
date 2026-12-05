@@ -13,7 +13,8 @@ public final class AlertViews {
             String kind,
             String name,
             boolean enabled,
-            String configMasked) {
+            String configMasked,
+            boolean supported) {
     }
 
     public record Rule(

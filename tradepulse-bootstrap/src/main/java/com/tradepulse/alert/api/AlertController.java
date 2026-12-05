@@ -25,6 +25,7 @@ import com.tradepulse.alert.dto.response.AlertViews;
 import com.tradepulse.alert.service.AlertChannelCrypto;
 import com.tradepulse.alert.service.AlertConfigService;
 import com.tradepulse.alert.service.AlertEventService;
+import com.tradepulse.alert.support.AlertChannelKinds;
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.exchange.crypto.SecretCrypto;
 
@@ -163,7 +164,8 @@ public class AlertController {
                 channel.getKind(),
                 channel.getName(),
                 channel.isEnabled(),
-                masked);
+                masked,
+                AlertChannelKinds.isSupported(channel.getKind()));
     }
 
     private static AlertViews.Rule toView(com.tradepulse.alert.domain.AlertRule rule) {
