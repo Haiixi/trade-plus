@@ -61,8 +61,11 @@ def test_runtime_sandbox_role_or_skip():
             except Exception as exc:  # noqa: BLE001
                 conn.rollback()
                 pytest.skip(f"SET ROLE runtime_sandbox not permitted: {exc}")
+            # 预期失败的语句会让事务进入中止状态：用保存点包住，回滚到保存点后才能继续
+            cur.execute("SAVEPOINT perm_probe")
             with pytest.raises(Exception):
                 cur.execute("SELECT 1 FROM users LIMIT 1")
+            cur.execute("ROLLBACK TO SAVEPOINT perm_probe")
             cur.execute(
                 """
                 INSERT INTO signals (
