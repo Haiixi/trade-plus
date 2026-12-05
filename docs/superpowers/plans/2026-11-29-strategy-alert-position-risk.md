@@ -307,7 +307,7 @@ cd apps/web && npx tsc -b && npm run lint
 | M2.5 额度阶梯 | 完成（2026-12-05 批次 C，§17） | 后端全量 598 个测试通过；升降级判定有单测（`StrategyLadderEvaluatorTest` / `StrategyLadderCheckServiceTest` / `StrategyLadderStateServiceTest` / `StrategyLadderApiTest`） | L0–L3 / HALTED 状态机（V40）、下单校验（仅 SIGNAL + LIVE）、定时先降后升、两个策略阶梯接口与策略页阶梯页签；滑点 / 手续费类条件未执行，近似与缺口见 §17 |
 | M3 提醒 MVP | 代码完成，未按退出条件验收 | 退出条件「飞书群 5 分钟内收到三类消息」**未验证**——真实飞书只验证了假 webhook 的失败路径；「限流下不丢消息」未压测；实现是 30 秒数据库轮询，达不到需求 §3.5 的 P95 ≤ 5 秒；重试 3 次（退避 1s/3s），未达需求的 5 次 | 站内信、飞书 webhook、去重聚合、限流重试、熔断联动；单测 4 项、冒烟 7 例 |
 | M3.5 图表快照 | 代码完成 | 渲染有单测与接口证据（PNG 200）；「告警卡片带图」未验证——真实飞书应用发图未测，只走了假凭据的错误/降级路径 | 服务端渲染 + 上传链路代码；接口实测 HTTP 200 image/png |
-| M4 执行模式与自动执行 | 部分完成 | 验收项「降级事件可查」**无证据**——熔断自动降 `MANUAL`、连续 3 次被拒降级未实现；「日报」未实现；「端到端脚本跑通开仓→越级→熔断→平仓」**无证据**——脚本不存在（§10 已标注） | `execution_modes` + 审计 + auto-execute + 标签对账器；单测 5 项、冒烟 7 例。`AUTO` 非信号驱动，只是页面自动执行按钮 |
+| M4 执行模式与自动执行 | 大部分完成 | 熔断强制降 `MANUAL`、连续 3 次被拒降级、`autoExecuted` 标记已实现（2026-12-05 批次 D，§18；后端全量 618 个测试通过）；验收项「降级事件可查」仍**无证据**——`FORCE_MANUAL` 审计只落库、无查询接口与页面展示；「日报」已于批次 B 实现（§16）；「端到端脚本跑通开仓→越级→熔断→平仓」**无证据**——脚本不存在（§10 已标注） | `execution_modes` + 审计 + auto-execute + 标签对账器 + 执行模式联动（V41）；单测 5 项、冒烟 7 例。`AUTO` 非信号驱动，只是页面自动执行按钮 |
 | M5 区域自动落库与权限闸门 | 未开始 | 无任务与证据 | 依赖 SMC 分支 |
 | M6 深币实盘与保护止损 | 未开始 | 无任务与证据 | 外部前置结论已更新，见 §12 |
 
@@ -432,7 +432,7 @@ cd apps/web && npx tsc -b && npm run lint
 | # | 差距 | 说明 |
 | --- | --- | --- |
 | 1 | PAPER 引擎现货口径 | 买入要全额现金、卖出必须有持仓（不能做空）、手续费 0（`runtime/python/.../execution_engine/matching.py`）；市价单按订单自带价格成交、不取行情（`engine.py`，计划执行传计划入场价）；限价单按最新 K 线收盘价触发并按收盘价成交 |
-| 2 | 无降级 | 「熔断自动降级 MANUAL」「连续被拒自动降级」「`autoExecuted=true` 标记」均未实现（2026-12-05 复核，批次 A / B 也未涉及）；「日报」已于 2026-12-05 实现（§16） |
+| 2 | 执行模式联动的残余缺口 | 「熔断自动降级 MANUAL」「连续被拒自动降级」「`autoExecuted=true` 标记」已于 2026-12-05 批次 D 实现（§18）；仍存——强制降级覆盖用户配置的 AUTO / AUTO_LIMITED 且 RESET 后不恢复、连拒计数只在进程内存（重启清零、多实例各算各的）、`FORCE_MANUAL` 审计无查询接口与展示；「日报」已于 2026-12-05 实现（§16） |
 | 3 | AUTO 非信号驱动 | 只是页面上的自动执行按钮，计划不关联策略或信号；`execution_modes` 的「策略」维度未被使用 |
 | 4 | execution_mode 同名异义 | 策略/订阅的 `execution_json.mode`（OFF/PAPER/LIVE，驱动信号自动下单）与 book 的 `execution_mode`（PAPER/LIVE）——两者与 `execution_modes` 表（MANUAL/AUTO/AUTO_LIMITED）同名异义，文档此前未提及前者；需求 §6.2 表中「L1（`AUTO_LIMITED` 默认档）」与执行模式表同样没有联动（2026-12-05 批次 C 复核，见 §17） |
 | 5 | 前端不传的可选校验入参 | MIN_QTY / MIN_NOTIONAL 仅在请求带 `minQty`/`minNotional` 才检查；CONCENTRATION / CORRELATION 仅在请求带 `existingInstrumentNotional`/`correlatedNotional` 才评估；前端页面这些字段都不传，实际页面流程不生效 |
@@ -460,6 +460,7 @@ cd apps/web && npx tsc -b && npm run lint
 | §4.11.6 反向单额度与卫星连亏暂停 | 无 | 未排期：账本区分不了同一标的两层，反向单与连亏统计无落点 |
 | §5.4 日亏损 / 最大回撤 / 连亏的自动熔断与冷静期 | §16 批次 A | 已实现（2026-12-05，提交 `f9cb606`）：`RiskBreachDetector` / `AccountRiskTracker` / `ClosedTradeCalculator` 自动触发熔断与冷静期；kill-switch 新增 COOLDOWN，RESET 对齐水位 |
 | §6.2 新策略额度阶梯（L0–L3 / HALTED 状态机、下单校验与升降级判定） | §17 批次 C | 已实现（2026-12-05，提交待做）：`strategy/ladder` 包 + `StrategyLadderController`；滑点 / 手续费类条件未执行，近似口径见 §17 |
+| §6.1 第 4 条 `autoExecuted=true` 标记 / 第 5 条熔断强制降级 / 第 6 条连拒降级 | §18 批次 D | 已实现（2026-12-05，提交待做，迁移 V41）：`PaperService` / `PositionPlanService` / `RiskStateService` / `ExecutionModeGuard` / `KillSwitchExecutionModeListener` / `AutoExecuteRejectionTracker` |
 | §5.6 波动率分级（volMultiplier 等） | 无 | 未排期：设计 §5.5 的 `volMultiplier` 在代码里没有对应入参 |
 | §5.7 成交额 / 价差 / 深度 / 3σ 冷却 / 开收盘降敞口 | 无 | 未排期：V34 已建三列流动性阈值但无代码读取，也无星期/日历字段 |
 
@@ -510,7 +511,7 @@ cd apps/web && npx tsc -b && npm run lint
 - 日亏损 / 回撤基于已实现盈亏 + 当前标记价权益，标记价取 K 线最新收盘（1d → 1h），监控周期 30 秒，存在检测延迟；没有权益历史表。
 - 没有手续费 / 滑点数据，盈亏口径不含费用。
 - 定时任务（监控 / 日报 / 过期扫描 / 回退核对）按单实例设计（没有分布式锁），不要多实例部署。
-- 执行模式第 4 / 5 / 6 条（`autoExecuted=true` 标记、熔断强制降级为 MANUAL、连拒降级）仍未实现。
+- 执行模式第 4 / 5 / 6 条（`autoExecuted=true` 标记、熔断强制降级为 MANUAL、连拒降级）已于同日批次 D 实施并验收，见 §18。
 - 批次 C（策略阶梯 L0–L3）已于同日另行实施并验收，见 §17。
 
 ---
@@ -548,7 +549,35 @@ cd apps/web && npx tsc -b && npm run lint
 - `LADDER_DAILY_LOSS` 用该策略跨账户的今日盈亏总和除以本单账户权益。
 - `attempts` / `blocks` 按评估调用次数计：执行引擎对同一个被拦信号会按重查间隔重复评估，计数与拒绝率被放大，连续 3 次被拦的降级也可能由同一信号的重复评估触发。
 - 超限订单是被拦截而不是裁剪到限额（执行引擎没有改量重提的机制）。
-- 需求「L1（`AUTO_LIMITED` 默认档）」与执行模式表（MANUAL / AUTO / AUTO_LIMITED）没有联动（同名异义，见需求 §6.1 实现状态）；执行模式第 4 / 5 / 6 条仍未实现。
+- 需求「L1（`AUTO_LIMITED` 默认档）」与执行模式表（MANUAL / AUTO / AUTO_LIMITED）没有联动（同名异义，见需求 §6.1 实现状态）；执行模式第 4 / 5 / 6 条已于同日批次 D 实现（§18），与阶梯仍无联动。
 - 滑点 / 手续费相关条件（条件⑤、滑点 > 0.3% 降级）未执行：没有数据来源。
 - 定时任务单实例设计（无分布式锁）。
 
+## 18. 2026-12-05 实施：批次 D 执行模式联动
+
+**范围**：需求 §6.1 第 4 / 5 / 6 条（提交待做；批次 A / 批次 B 见 §16，批次 C 见 §17）。验收：后端全量 618 个测试通过，前端 `npx tsc -b` 0 错误、`npm run lint` 0 错误（13 条既有警告，无新增）。
+
+**做了什么**
+
+1. 迁移 `V41__orders_auto_executed.sql`：`orders` 加 `auto_executed BOOLEAN NOT NULL DEFAULT FALSE`。
+2. 第 4 条 · `autoExecuted` 标记：`paper/domain/Order` 新增 `autoExecuted`；`PaperService.createOrder` 新增带 `autoExecuted` 的重载（既有重载传 false）；`PositionPlanService.execute` 委托私有 `doExecute(..., autoExecuted=false)`、`autoExecute` 走 `doExecute(..., true)`——只有计划 auto-execute 链路（AUTO / AUTO_LIMITED）为 true，人工确认执行与直接下单为 false；`OrderResponse` 新增 `autoExecuted`（boolean），前端订单列表（`apps/web/src/features/paper/pages/PaperPage.tsx`）对自动执行订单显示「自动执行」标记。预检快照沿用既有流程（预检一条、执行时按 source = PLAN 再评估一条）；`AUTO_EXECUTE` 审计明细追加 `;autoExecuted=true`。
+3. 第 5 条 · 熔断强制降级：`RiskStateService.trigger` 在熔断「从无到有」（fresh）时发布 `KillSwitchTriggeredEvent`（人工 TRIGGER 与日亏损 / 回撤自动触发都经过这里；冷静期走独立的 `cooldown` 方法不触发；已熔断账户重复 TRIGGER 不再发布）；`KillSwitchExecutionModeListener`（`@TransactionalEventListener(AFTER_COMMIT)`）在熔断状态事务提交后调 `ExecutionModeGuard.forceManualForAccount`（REQUIRES_NEW）：该账户所有 `mode <> MANUAL` 的 `execution_modes` 行改 MANUAL（更新 `updated_at`），每行写一条 `FORCE_MANUAL` 审计（detail 形如 `reason=<原因>;from=<原 mode>;strategy=<id 或 ->;instrument=<id 或 ->`），没有需要改的行不写审计。人工 RESET **不恢复**原模式（安全方向，用户需自行重新开启）；降级失败只记 ERROR 日志，不影响熔断本身；「只允许减仓」由熔断闸门保证。
+4. 第 6 条 · 连拒降级：`AutoExecuteRejectionTracker`（进程内，键 = 账户 + 标的；条目 24 小时过期、缓存有界——超 1 万条先清过期、再丢最旧一半；**进程重启后计数从零开始**）。`PositionPlanService.autoExecute` 在模式检查通过（确为 AUTO / AUTO_LIMITED）后，凡 `RISK_LIMIT_BREACH` 拒绝（AUTO_LIMITED 额度超限、预检不通过、执行时熔断 / 冷静期拦截）记一次；「计划结论不允许」的检查发生在模式检查之前不计数；计划不存在、令牌无效、409 过期、`AUTO_NOT_ALLOWED` 等不计。连续 ≥ `tradepulse.execution.auto-max-consecutive-rejections`（默认 3，已写入 `application.yml`，环境变量 `TRADEPULSE_EXECUTION_AUTO_MAX_CONSECUTIVE_REJECTIONS`）次调 `ExecutionModeGuard.forceManualForScope`（REQUIRES_NEW，外层事务随后回滚也不影响；优先「账户 + 标的」行、否则账户默认行；都已是 MANUAL 或不存在则不做任何事；每行写 `FORCE_MANUAL` 审计），之后**照常向外抛出原 422**（接口对调用方的响应不变）；一次成功的自动下单清零该（账户, 标的）计数。告警 `RISK_LIMIT_BREACH`（WARN）：标题「自动执行已降级为 MANUAL：{instrumentId}」，正文含连续次数、阈值与最近一次原因；payload `{"accountId":…,"instrumentId":"…","consecutiveRejections":N,"lastReason":"…"}`；eventKey `auto-exec-manual:{accountId}:{instrumentId}:{yyyyMMdd'T'HHmm}`（UTC）；告警发布在自己的 REQUIRES_NEW 独立事务里（`TransactionTemplate`），失败只回滚告警本身、不影响降级与审计。
+
+**追溯（实现类 → 测试类）**
+
+| 功能 | 实现类 | 测试类 |
+| --- | --- | --- |
+| `autoExecuted` 标记 | `paper/domain/Order`、`paper/service/PaperService`、`paper/dto/response/OrderResponse`、`position/service/PositionPlanService`（`doExecute`）、前端 `PaperPage.tsx` | `position/api/ExecutionModeLinkageApiTest`（`autoExecutedMarkerOnlyOnAutoExecutedOrders`）、`PositionPlanServiceTest`（修改） |
+| 熔断强制降级 | `position/service/RiskStateService`（发事件）、`KillSwitchTriggeredEvent`、`KillSwitchExecutionModeListener`、`ExecutionModeGuard.forceManualForAccount` | `KillSwitchExecutionModeListenerTest`、`ExecutionModeGuardTest`、`RiskStateServiceCooldownTest`（修改）、`ExecutionModeLinkageApiTest` |
+| 连拒计数与降级 | `position/service/AutoExecuteRejectionTracker`、`PositionPlanService.autoExecute`（`recordAutoRejection`）、`ExecutionModeGuard.forceManualForScope` | `AutoExecuteRejectionTrackerTest`、`ExecutionModeGuardTest`（含「告警发布失败不影响降级」）、`ExecutionModeLinkageApiTest` |
+| 真实库集成 | `position/api` 全链路 | `ExecutionModeLinkageApiTest`：人工触发熔断后全部降为 MANUAL 且审计 2 条、重复触发不新增；外层事务回滚后降级与审计仍在；连续 3 次被拒降级 + 审计 + 告警、第 4 次 `AUTO_NOT_ALLOWED`；中间成功一次则不降级；`autoExecuted` 标记只在自动执行的订单上 |
+
+**验证**：后端全量 618 个测试通过（批次 C 后 598 → 本批新增 `AutoExecuteRejectionTrackerTest`、`ExecutionModeGuardTest`、`KillSwitchExecutionModeListenerTest`、`position/api/ExecutionModeLinkageApiTest` 4 个测试类，并修改 `PositionPlanServiceTest`、`RiskStateServiceCooldownTest`）；前端 `npx tsc -b` 0 错误、`npm run lint` 0 错误（13 条既有警告，无新增）。
+
+**已知口径与缺口（如实记录）**
+
+- 强制降为 MANUAL 会**覆盖用户配置的 AUTO / AUTO_LIMITED**，RESET 后不恢复——这是需求原文的要求（第 3 条「切回 MANUAL 立即生效」的安全方向），但对用户是可感知的行为变化。
+- 连续被拒计数只在进程内存里，重启清零；多实例部署会各算各的（定时任务本来就按单实例设计）。
+- `FORCE_MANUAL` 审计只落库，没有查询接口与页面展示（§14 验收项「降级事件可查」仍无落点）。
+- 执行模式与策略额度阶梯（§17）仍无联动：阶梯只管实盘信号单，执行模式只管计划 auto-execute。

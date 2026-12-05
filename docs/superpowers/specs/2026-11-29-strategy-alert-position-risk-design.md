@@ -293,6 +293,7 @@ watchdog：浮亏 ≥ 保证金 × 80% → 市价强平
 | `tradepulse.ladder.allow-book-live` | false | `TRADEPULSE_LADDER_ALLOW_BOOK_LIVE` | 组合（book）信号实盘下单放行开关 |
 | `tradepulse.ladder.max-consecutive-blocks` | 3 | `TRADEPULSE_LADDER_MAX_CONSECUTIVE_BLOCKS` | 连续被阶梯限额拦截多少次自动降级 |
 | `tradepulse.ladder.min-stage-days` | 28 | `TRADEPULSE_LADDER_MIN_STAGE_DAYS` | 晋级所需最短阶段自然日数 |
+| `tradepulse.execution.auto-max-consecutive-rejections` | 3 | `TRADEPULSE_EXECUTION_AUTO_MAX_CONSECUTIVE_REJECTIONS`（已写入 `application.yml`） | 连续多少次自动单被风控拒绝后自动降级为 MANUAL（§6.7 第 6 条） |
 
 **已知局限（2026-12-05 批次 A / 批次 B 后仍存在，汇总见 §14）**：止损止盈只告警不自动平仓，且只有「由计划执行建出的持仓」才有止损 / 止盈可监控（持仓表没有止损字段；信号建仓且没有 EXECUTED 计划的持仓不在监控范围）；日亏损 / 回撤基于已实现盈亏 + 当前标记价权益，标记价取 K 线收盘、监控周期 30 秒，存在检测延迟，没有权益历史表；没有手续费 / 滑点数据，盈亏口径不含费用；定时任务按单实例设计（没有分布式锁），不要多实例部署。
 
@@ -311,6 +312,18 @@ watchdog：浮亏 ≥ 保证金 × 80% → 市价强平
 **接口**（`GET /api/v1/strategies/{publicId}/ladder`、`POST /api/v1/strategies/{publicId}/ladder/confirm`；属主限定，非属主 / 平台策略 / 不存在一律 404）：GET 在状态行缺失时按 L0 惰性创建；返回当前状态、该阶段限额与 `progress`（`StrategyLadderConditions` 与定时评估共用同一晋级判据与文案，`promotable` / `unmet` 口径一致）与最近 20 条迁移事件（契约示例见 API 文档 §5.4）。confirm 请求体 `{"acknowledgedRisk": true}`：未勾选 → 400 `VALIDATION_ERROR`「进入 L1 前必须勾选风险确认（acknowledgedRisk=true）」；当前不是 L0 / HALTED → 409 `CONFLICT`「策略已在阶梯中（当前 Lx）」；成功进入 L1（写一条迁移事件，原因「人工确认进入 L1」）并返回与 GET 相同结构。策略列表与详情响应新增 `ladderLevel`（无状态行 / 平台策略为 `"L0"`）。前端策略页列表行与详情头部显示阶梯徽标（L0 纸面 / L1 孵化 / L2 试运行 / L3 生产 / 已暂停），详情新增「策略阶梯」页签（当前等级与限额、距下一级进度、未满足项、最近迁移事件；L0 / HALTED 显示「确认风险，进入 L1」，弹窗内必须勾选风险说明才能确认）。
 
 **近似口径与缺口**（汇总见 §14 第 16 条）：没有权益历史——回撤 % 与日亏损 % 的分母取「评估时主账户权益」（最近一笔实盘平仓所在账户的当前权益），主账户缺失时 `drawdownPct = null`，回撤 / 日亏类降级跳过、晋级记为未满足；多账户时累计盈亏曲线按平仓时间合并。`LADDER_DAILY_LOSS` 用该策略跨账户的今日盈亏总和除以本单账户权益。`attempts` / `blocks` 按评估调用次数计：执行引擎对同一被拦信号按重查间隔重复评估，计数与拒绝率被放大，「连续 3 次被拦降级」也可能由同一信号的重复评估触发。条件⑤（滑点 / 手续费占毛利 < 30%）与「滑点 > 0.3% 降级」未执行（无滑点与手续费数据来源）。定时任务单实例设计。
+
+#### 6.7 执行模式联动（2026-12-05 批次 D，迁移 V41）
+
+需求 §6.1 第 4 / 5 / 6 条落地（验收：后端全量 618 个测试通过，前端 tsc 0 错误、lint 0 错误 / 13 条既有警告）。涉及代码：`paper/domain/Order`（`autoExecuted`）、`paper/service/PaperService`（`createOrder` 新增带 `autoExecuted` 的重载，既有重载传 false）、`position/service/PositionPlanService`（`execute` 委托私有 `doExecute(..., autoExecuted=false)`，`autoExecute` 走 `doExecute(..., true)`）、`position/service/RiskStateService`（发布触发事件）、`position/service/KillSwitchTriggeredEvent` + `KillSwitchExecutionModeListener`（事件与提交后监听）、`position/service/ExecutionModeGuard`（强制降级 + 告警）、`position/service/AutoExecuteRejectionTracker`（连拒计数）。
+
+**第 4 条 · `autoExecuted` 标记**：迁移 `V41__orders_auto_executed.sql` 给 `orders` 加 `auto_executed BOOLEAN NOT NULL DEFAULT FALSE`（列注释：TRUE = 由 auto-execute（AUTO / AUTO_LIMITED）自动下单）。只有计划 auto-execute 链路写 TRUE，人工确认执行与直接下单为 FALSE；`OrderResponse` 新增 `autoExecuted`（boolean），前端订单列表（`PaperPage.tsx`）对自动执行的订单显示「自动执行」标记。预检快照沿用既有流程（预检一条、执行时按 source = PLAN 再评估一条）；`AUTO_EXECUTE` 审计明细追加 `;autoExecuted=true`。Python 信号链路的 `execution_json.mode` 与执行模式表同名异义（需求 §1.1 / §6.1 已说明），不在本条范围。
+
+**第 5 条 · 熔断强制降级为 MANUAL**：`RiskStateService.trigger` 在熔断「从无到有」（fresh）时发布 `KillSwitchTriggeredEvent(accountId, reason, triggeredAt)`——人工 TRIGGER（`RiskController`）与日亏损 / 回撤自动触发（`RiskBreachDetector`）都经过这里；冷静期走独立的 `cooldown` 方法，不触发；已熔断账户重复 TRIGGER 不再发布。`KillSwitchExecutionModeListener` 以 `@TransactionalEventListener(AFTER_COMMIT)` 在熔断状态事务提交后调用 `ExecutionModeGuard.forceManualForAccount`（REQUIRES_NEW）：把该账户下所有 `mode <> MANUAL` 的 `execution_modes` 行改为 MANUAL（更新 `updated_at`），每改一行写一条 `FORCE_MANUAL` 审计，detail 形如 `reason=<原因>;from=<原 mode>;strategy=<id 或 ->;instrument=<id 或 ->`；没有需要改的行不写审计，已是熔断状态时重复 TRIGGER 不再降级、不新增审计。人工 RESET **不恢复**原来的模式（安全方向，用户需自行重新开启）；降级失败只记 ERROR 日志，不影响熔断本身；「只允许减仓」由熔断闸门保证（§6.1）。
+
+**第 6 条 · 连续被拒降级**：`AutoExecuteRejectionTracker` 为进程内计数（结构化键 = 账户 + 标的，计划无策略号），记录连续被拒次数与最近失败时间 / 原因；条目 24 小时过期，缓存有界（超过 1 万条先清过期、再丢最旧一半）；**进程重启后计数从零开始**，多实例部署各算各的。`PositionPlanService.autoExecute` 在模式检查通过（确为 AUTO / AUTO_LIMITED）之后，凡 `ErrorCode.RISK_LIMIT_BREACH` 的拒绝——AUTO_LIMITED 额度超限（单笔名义上限 / 当日笔数上限）、预检不通过、执行时被熔断 / 冷静期拦截——记一次；「计划结论不允许」的检查发生在模式检查之前，不计数；计划不存在、令牌无效、409 过期、`AUTO_NOT_ALLOWED` 等不计。连续次数 ≥ `tradepulse.execution.auto-max-consecutive-rejections`（默认 3，已写入 `application.yml`）时调用 `ExecutionModeGuard.forceManualForScope`（REQUIRES_NEW，外层事务随后回滚也不影响降级与审计），之后**照常向外抛出原 422**（接口对调用方的响应不变）。降级范围：优先「账户 + 标的」行（存在且非 MANUAL），否则账户默认行（存在且非 MANUAL）；都已是 MANUAL 或都不存在则不做任何事；每改一行写一条 `FORCE_MANUAL` 审计。一次成功的自动下单清零该（账户, 标的）的计数。告警 `RISK_LIMIT_BREACH`（WARN）发给账户属主：标题「自动执行已降级为 MANUAL：{instrumentId}」，正文含连续次数、阈值与最近一次原因；payload `{"accountId":…,"instrumentId":"…","consecutiveRejections":N,"lastReason":"…"}`；eventKey `auto-exec-manual:{accountId}:{instrumentId}:{yyyyMMdd'T'HHmm}`（UTC）。告警发布在自己的独立事务里（`TransactionTemplate` REQUIRES_NEW）——`AlertEventService.publish` 是 REQUIRED，直接在被拒的外层事务里发布失败会把事务标记 rollback-only、连累降级与审计并顶掉原 422；独立事务下告警失败只回滚告警本身，降级与审计保留。
+
+**已知口径与缺口**（汇总见 §14 第 5 条）：强制降为 MANUAL 会**覆盖用户配置的 AUTO / AUTO_LIMITED**，RESET 后不恢复——这是需求原文的要求（第 3 条「切回 MANUAL 立即生效」的安全方向），但对用户是可感知的行为变化；连拒计数只在进程内存，重启清零、多实例各算各的；`FORCE_MANUAL` 审计只落库，没有查询接口，前端不展示；执行模式与策略额度阶梯（§6.6）仍无联动——阶梯只管实盘信号单，执行模式只管计划 auto-execute。
 
 流动性/时段闸门（代币化股票 5×23，每周 5 天 × 每天 23 小时，剩 1 小时结算/维护窗口）：时段外与维护窗口内禁止开新仓（只许减仓）；成交额 < 20 日均值 30%、价差 > 3× 中位、盘口 1% 深度 < 3× 单笔名义 → 拒绝开仓；1 分钟涨跌 > 3σ → 冷却 **15 分钟**。开盘/收盘前后 **15 分钟**敞口上限降到 **25%**，收盘前 **5 分钟**强平高杠杆仓位。数据缺失时按最严（拒绝开仓，只允许 PAPER）。
 
@@ -389,7 +402,7 @@ signals / orders / risk / permission
 
 切换按 账户 × 策略 × 标的；熔断期间强制 `MANUAL`；连续 3 次被风控拒绝自动降级。
 
-**实现状态（2026-12-04）**：「熔断期间强制 `MANUAL`」与「连续 3 次被拒自动降级」**未实现**——熔断/冷静期只在执行时阻断（422），模式本身不自动切换，也不产生降级事件。长线档（POSITION）的限制在**自动执行时生效**（422 `AUTO_NOT_ALLOWED_FOR_PERIOD`），而不是切换时拒绝。「策略」维度（`strategyPublicId`）未被使用：`AUTO` 不是信号驱动，只是页面上的自动执行按钮。
+**实现状态（2026-12-05 批次 D 更新）**：「熔断期间强制 `MANUAL`」与「连续 3 次被拒自动降级」已实现（事件 → 提交后监听 → 独立事务降级 + 审计 + 告警，详见 §6.7）；熔断 / 冷静期在执行时阻断（422）保持不变。长线档（POSITION）的限制在**自动执行时生效**（422 `AUTO_NOT_ALLOWED_FOR_PERIOD`），而不是切换时拒绝。「策略」维度（`strategyPublicId`）未被使用：`AUTO` 不是信号驱动，只是页面上的自动执行按钮。
 
 **原子下单（按深币官方文档改写，2026-12-04，依据官方「下单」页，未实测）**：官方下单接口 `POST /deepcoin/trade/order` 的请求参数（`instId`、`tdMode`、`clOrdId`、`side`、`posSide`、`ordType`、`sz`、`px` 等）**没有随开仓单附加止盈止损的参数**；止盈止损通过侧栏的独立接口设置（条件单下单/撤单/修改、设置/修改/取消持仓止盈止损等）。因此 M6 主路径不按「一次请求原子完成」设计，改为：
 
@@ -405,7 +418,7 @@ signals / orders / risk / permission
 
 **复用**：`signals`（提醒源）、`orders/positions/accounts`（账本）、`strategies/strategy_subscriptions`（角色与周期绑定）、`SecretCrypto`（自 2026-12-04 起用于告警渠道密钥加密）。**`risk_rules` 未扩展**——旧的四个字段限额在 LIVE 提交阶段继续生效，与本轮新增的限额矩阵是两套并存（Python 信号链路与 `execution_modes` 表也无关联）。
 
-**新增表**（Flyway V30–V40，实际落地）：
+**新增表**（Flyway V30–V41，实际落地）：
 
 | 迁移 | 表 | 说明 |
 | --- | --- | --- |
@@ -418,6 +431,7 @@ signals / orders / risk / permission
 | V38 | `risk_states` 跟踪列 | 权益峰值 `peak_equity`/`peak_at`、当日基线 `day_start_equity`/`equity_day`、连亏起点 `streak_reset_at`、`last_risk_tier`（2026-12-05 批次 A，§6.5） |
 | V39 | `position_plans` 生命周期列 | `approved_by`、`approved_at`、`execution_note`（2026-12-05 批次 B，§6.4） |
 | V40 | `strategy_ladder_states`、`strategy_ladder_events` | 策略额度阶梯当前状态（一行一策略）与迁移历史；另建 `idx_orders_strategy_mode_created` 索引（2026-12-05 批次 C，§6.6） |
+| V41 | `orders.auto_executed` | 订单自动执行标记：`BOOLEAN NOT NULL DEFAULT FALSE`，仅计划 auto-execute 链路为 TRUE（2026-12-05 批次 D，§6.7） |
 | 未建 | `zones`、`permission_states`、`regime_snapshots` | **未实现**（M5 范围） |
 
 **后端包（实际）**：`com.tradepulse.position`（计算/计划/分仓/等级/限额/预检/熔断/闸门/执行模式，含 `RiskLevelEvaluator`、`RiskPrecheckService`、`ExecutionModeService` 等）、`com.tradepulse.alert`（事件/渠道/渲染/轮询）。原设计的 `com.tradepulse.risk`、`com.tradepulse.execution.deepcoin`、`com.tradepulse.permission` 包未创建。
@@ -434,7 +448,7 @@ signals / orders / risk / permission
 | M2.5 | 额度阶梯 L1/L2/L3 升降级 | 连亏自动降级；达标晋升 | 完成（2026-12-05 批次 C，§6.6；滑点 / 手续费类条件未执行，近似口径见 §14） |
 | M3 | 站内信 + 飞书自定义机器人（文字） | 三类事件 5 分钟内到达；限流不丢消息 | 代码完成，未按退出条件验收（30 秒轮询达不到 P95 ≤ 5 秒；重试 2026-12-05 起为 5 次；真实飞书只验证失败路径） |
 | M3.5 | 服务端图表快照 + 飞书自建应用发图 | 图与页面同源；单图 ≤500 KB | 代码完成（真实飞书应用发图未验证） |
-| M4 | 联动闭环 + MANUAL/AUTO 切换 | 端到端演练：开仓→越级→熔断→平仓→日报 | 大部分完成（2026-12-05 批次 B 补齐持仓中监控、止损止盈告警、日报与计划生命周期；熔断强制降级、连拒降级仍未做；端到端脚本不存在） |
+| M4 | 联动闭环 + MANUAL/AUTO 切换 | 端到端演练：开仓→越级→熔断→平仓→日报 | 大部分完成（2026-12-05 批次 B 补齐持仓中监控、止损止盈告警、日报与计划生命周期；批次 D 补齐熔断强制降级、连拒降级与 `autoExecuted` 标记，§6.7；端到端脚本不存在） |
 | M5 | 区域自动落库（SMC → zones）、权限闸门 `MTF_PERMISSION` | 区域状态机可重放；否决规则生效 | 未开始 |
 | M6 | 深币下单适配器 + 随单 TP/SL + 裸仓兜底 | 小额实盘：带止损下单→部分成交→撤余→止损触发→对账 | 未开始（外部前置结论已按官方文档更新，见 §9/§12） |
 
@@ -475,7 +489,7 @@ signals / orders / risk / permission
 2. **接针（§5.4）整体未实现**：`NO_STOP` 返回 400，`WITH_STOP` 按普通 `PRICE` 处理，watchdog、48 小时有效期、同区域 1 笔、额度预占均无代码。
 3. **PAPER 引擎现货口径**（§13「纸面盘」条目）：不能验证带杠杆仓位表现、做空策略、滑点与手续费；市价单按订单自带价格成交。
 4. **告警时延与重试**：30 秒数据库轮询达不到需求 P95 ≤ 5 秒；重试 2026-12-05 起为 5 次（1s/3s/9s 封顶，已对齐需求）；`ORDER_SUBMITTED`、`POSITION_CAP_REACHED`、`PERMISSION_CHANGED`、`DIRECTION_VETOED`、`REVERSAL_WATCH` 无产生点（§8）。
-5. **执行模式**：熔断强制 `MANUAL`、连拒降级未实现（`autoExecuted=true` 标记同样未实现）；`AUTO` 非信号驱动；`execution_modes` 的「策略」维度未使用；策略/订阅的 `execution_json.mode`（OFF/PAPER/LIVE）与 book 的 `execution_mode`（PAPER/LIVE）——两者与 `execution_modes` 表同名异义。
+5. **执行模式**：熔断强制 `MANUAL`、连拒降级、`autoExecuted=true` 标记已于 2026-12-05 批次 D 实现（§6.7）；仍存缺口——强制降级覆盖用户配置且 RESET 后不恢复、连拒计数进程内存（重启清零、多实例各算各的）、`FORCE_MANUAL` 审计无查询接口与展示；`AUTO` 非信号驱动；`execution_modes` 的「策略」维度未使用；策略/订阅的 `execution_json.mode`（OFF/PAPER/LIVE）与 book 的 `execution_mode`（PAPER/LIVE）——两者与 `execution_modes` 表同名异义。
 6. **持仓监控与盈亏口径的局限**：止损止盈只告警不自动平仓，且只有「由计划执行建出的持仓」才有止损 / 止盈可监控（持仓表没有止损字段；信号建仓且没有 EXECUTED 计划的持仓不在监控范围）；日亏损 / 回撤基于已实现盈亏 + 当前标记价权益，标记价取 K 线最新收盘（1d → 1h），监控周期 30 秒，存在检测延迟；没有权益历史表；没有手续费 / 滑点数据，盈亏口径不含费用（PAPER 手续费为 0、`fills` 表没有已实现盈亏字段，亏损只用 FIFO 已实现盈亏、不含浮动亏损）。
 7. **分仓账本粒度**：`position_tags` 按 `position_id` 唯一、持仓按账户 × 标的聚合，同一标的上底仓与卫星合并为一个持仓一个标签；储备层从未被分配；对账器每轮只扫前 200 条持仓。
 8. **等级口径与数字**：等级按成交后口径计算（§4.5）；单笔风险上限 2%/3%/5%、保证金占用 25%/50%/100%、敞口 0.5x/1.0x/2.0x；维持保证金率固定 0.5%；R:R 按周期档 SCALP 2.5 / INTRADAY 2.0 / SWING 1.5 / POSITION 1.5；`volMultiplier` 未实现；波段档允许 AUTO。
@@ -486,4 +500,4 @@ signals / orders / risk / permission
 13. **信号订单按缺省口径评估**：信号订单没有止损价与周期档——跳过单笔风险校验、归卫星层（SATELLITE），默认配置下卫星层额度约相当于权益 24% 的名义值。
 14. **定时任务单实例设计**：`PositionRiskMonitor` / `DailyReportJob` / `PositionPlanReconciler` / `StrategyLadderEvaluator` 均无分布式锁，多实例部署会重复触发，按单实例部署。
 15. **风控服务不可用时信号下单暂停**：执行引擎未配置 `TRADEPULSE_INTERNAL_TOKEN` 或内部评估接口不可用（连接失败/超时/401/404/5xx/响应不合法）时不生成订单——失败即不下单。
-16. **策略额度阶梯（§6.6）的近似与缺口**：没有权益历史——回撤 % 与日亏损 % 的分母取「评估时主账户权益」（最近一笔实盘平仓所在账户的当前权益），主账户缺失时 `drawdownPct = null`、回撤 / 日亏类降级跳过、晋级记为未满足；`LADDER_DAILY_LOSS` 用该策略跨账户的今日盈亏总和除以本单账户权益；`attempts` / `blocks` 按评估调用次数计（执行引擎按重查间隔重复评估同一被拦信号，计数与拒绝率被放大、连拦降级可由同一信号重复触发）；超限订单被拦截而非裁剪；条件⑤（滑点 / 手续费占毛利 < 30%）与「滑点 > 0.3% 降级」未执行（无滑点与手续费数据来源）；阶梯的「L1」与执行模式 `AUTO_LIMITED` 同名异义、没有联动（§6.1 实现状态；执行模式第 4 / 5 / 6 条仍未实现）。
+16. **策略额度阶梯（§6.6）的近似与缺口**：没有权益历史——回撤 % 与日亏损 % 的分母取「评估时主账户权益」（最近一笔实盘平仓所在账户的当前权益），主账户缺失时 `drawdownPct = null`、回撤 / 日亏类降级跳过、晋级记为未满足；`LADDER_DAILY_LOSS` 用该策略跨账户的今日盈亏总和除以本单账户权益；`attempts` / `blocks` 按评估调用次数计（执行引擎按重查间隔重复评估同一被拦信号，计数与拒绝率被放大、连拦降级可由同一信号重复触发）；超限订单被拦截而非裁剪；条件⑤（滑点 / 手续费占毛利 < 30%）与「滑点 > 0.3% 降级」未执行（无滑点与手续费数据来源）；阶梯的「L1」与执行模式 `AUTO_LIMITED` 同名异义、没有联动（§6.1 实现状态；执行模式第 4 / 5 / 6 条已于批次 D 实现，仍无联动，见 §6.7）。

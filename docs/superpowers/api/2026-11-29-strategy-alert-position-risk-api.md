@@ -95,7 +95,7 @@
 | `POST` | `/position-plans/{publicId}/execute` | `APPROVED → EXECUTED`；需 `orderToken`；返回 `orderPublicId`；执行时带计划的 stop / leverage / period 再评估一次（source = PLAN）。**计划已过期**（`expiresAt` 早于当前时间）→ 先置 EXPIRED 再返回 **409 `CONFLICT`**（见下） |
 | `POST` | `/position-plans/{publicId}/reject` | `DRAFT → REJECTED`，需 `reason` |
 | `DELETE` | `/position-plans/{publicId}` | 仅 `DRAFT/REJECTED/EXPIRED` 可删 |
-| `POST` | `/position-plans/{publicId}/auto-execute` | **已实现，原契约未写**。按当前执行模式自动执行：模式为 `MANUAL` → 422 `AUTO_NOT_ALLOWED`；周期档为 `POSITION` → 422 `AUTO_NOT_ALLOWED_FOR_PERIOD`；额度（`AUTO_LIMITED` 上限）或内部预检不通过 → 422 `RISK_LIMIT_BREACH`；计划为 DRAFT 时先升 APPROVED，同样记录审批人与 `expiresAt`；计划已过期同样 409 `CONFLICT` |
+| `POST` | `/position-plans/{publicId}/auto-execute` | **已实现，原契约未写**。按当前执行模式自动执行：模式为 `MANUAL` → 422 `AUTO_NOT_ALLOWED`；周期档为 `POSITION` → 422 `AUTO_NOT_ALLOWED_FOR_PERIOD`；额度（`AUTO_LIMITED` 上限）或内部预检不通过 → 422 `RISK_LIMIT_BREACH`；计划为 DRAFT 时先升 APPROVED，同样记录审批人与 `expiresAt`；计划已过期同样 409 `CONFLICT`。**2026-12-05 批次 D（连拒降级）**：模式检查通过后凡 `RISK_LIMIT_BREACH` 拒绝（额度超限、预检不通过、执行时熔断 / 冷静期拦截）按「账户 + 标的」记一次连续拒绝（进程内计数，24 小时过期、重启清零，成功自动下单清零；「计划结论不允许」发生在模式检查之前不计数；`AUTO_NOT_ALLOWED`、令牌无效、409 过期等不计），连续 ≥ `tradepulse.execution.auto-max-consecutive-rejections`（默认 3）次时该执行模式被**强制改为 MANUAL**（优先「账户 + 标的」行、否则账户默认行）并发 WARN 告警，**响应仍是原 422 `RISK_LIMIT_BREACH`**；已降为 MANUAL 后再调用返回 422 `AUTO_NOT_ALLOWED`。自动执行成功的订单带 `autoExecuted=true`（见 §5.1 订单响应新增字段） |
 
 执行请求（实际字段只有 `orderToken`；原契约的 `mode`、`clientRequestId` 未实现）：
 
@@ -180,7 +180,7 @@
 
 预检检查码（实际全集）：`KILL_SWITCH`、`COOLDOWN`、`RISK_LIMIT_BREACH`、`EXPOSURE_LIMIT`、`INSTRUMENT_EXPOSURE_LIMIT`（2026-12-04 新增）、`TOTAL_EXPOSURE_LIMIT`（2026-12-04 新增）、`POSITION_CAP`、`ORDERS_PER_DAY`、`DAILY_LOSS_LIMIT` / `DRAWDOWN_LIMIT` / `CONSECUTIVE_LOSSES`（2026-12-05 新增，账户级三项限额，详见 §5.3）、`LIQUIDITY_GATE`。全部为阻断；**预检不执行 `MIN_QTY` / `MIN_NOTIONAL` / `CONCENTRATION` / `CORRELATION`**——这四项是计算接口（§1.1）的检查码，依赖其可选入参，预检请求没有这些入参。
 
-**熔断接口 `/risk/kill-switch`（2026-12-05 批次 A）**：三个动作——`TRIGGER`（人工触发熔断，禁止开新仓）；`RESET`（确认恢复；除解除熔断外，同时把权益峰值、当日基线对齐当前权益、连亏起点置为当前时间，避免恢复后下一次评估立刻复触）；`COOLDOWN`（人工设置冷静期，请求体可选 `minutes`：1–10080，缺省 240，非法取值 400 `VALIDATION_ERROR`）。响应为 `{"killed": bool, "reason": "...", "triggeredAt": "...", "cooldownUntil": "..."}` 形式（时间字段可为 null）。除人工调用外，日亏损 / 最大回撤严格超上限会**自动触发熔断**（TRIGGER 语义，只允许减仓、需人工 RESET），连亏达到上限自动触发冷静期（§5.3）。
+**熔断接口 `/risk/kill-switch`（2026-12-05 批次 A）**：三个动作——`TRIGGER`（人工触发熔断，禁止开新仓）；`RESET`（确认恢复；除解除熔断外，同时把权益峰值、当日基线对齐当前权益、连亏起点置为当前时间，避免恢复后下一次评估立刻复触）；`COOLDOWN`（人工设置冷静期，请求体可选 `minutes`：1–10080，缺省 240，非法取值 400 `VALIDATION_ERROR`）。响应为 `{"killed": bool, "reason": "...", "triggeredAt": "...", "cooldownUntil": "..."}` 形式（时间字段可为 null）。除人工调用外，日亏损 / 最大回撤严格超上限会**自动触发熔断**（TRIGGER 语义，只允许减仓、需人工 RESET），连亏达到上限自动触发冷静期（§5.3）。**2026-12-05 批次 D 起 TRIGGER 另有执行模式副作用**：熔断「从无到有」触发（人工 TRIGGER 或日亏损 / 回撤自动触发；冷静期不触发、已熔断状态重复 TRIGGER 不重复执行）后，该账户下所有 `AUTO` / `AUTO_LIMITED` 执行模式被**强制改为 MANUAL**，每改一行写一条 `FORCE_MANUAL` 审计（action = `FORCE_MANUAL`，detail 含 reason / from / strategy / instrument）；`RESET` **不恢复**这些模式（安全方向），用户需自行重新开启（见设计 §6.7）。
 
 预检响应：
 
@@ -207,6 +207,8 @@ EXPOSURE_LIMIT 单笔敞口 250.0x > 上限 1.0x（MEDIUM）; INSTRUMENT_EXPOSUR
 ```
 
 快照：只有跑了评估才写 `risk_snapshots`（减仓不写）；直接下单被拒时快照以独立事务落库（`allowed=false` 留痕在 422 之后仍在）；payload 带 `source`（PLAN / DIRECT）。
+
+**订单响应新增字段（2026-12-05 批次 D，迁移 V41）**：订单创建响应（`OrderResponse`，`POST /api/v1/paper/orders` 及经同一 `PaperService.createOrder` 的计划执行链路）与订单列表新增 `autoExecuted`（boolean）——仅计划 auto-execute 链路（执行模式 AUTO / AUTO_LIMITED 的自动执行）为 `true`，人工确认执行与直接下单为 `false`；落库为 `orders.auto_executed`（`BOOLEAN NOT NULL DEFAULT FALSE`）。前端订单列表对自动执行的订单显示「自动执行」标记。
 
 ### 5.2 内部评估接口（2026-12-04 新增，供执行引擎用）
 
@@ -363,7 +365,7 @@ GET / confirm 成功响应（`level` 为 `L0|L1|L2|L3|HALTED`；数值字段为 
  "acknowledgedRisk": true}
 ```
 
-约束（实现状态）：切到 `AUTO*` 需 `acknowledgedRisk=true` 且写审计；**长线档（`POSITION`）的限制在自动执行时生效**（`POST /position-plans/{publicId}/auto-execute` 返回 422 `AUTO_NOT_ALLOWED_FOR_PERIOD`），切换本身不拒绝。「熔断期间强制 `MANUAL`」与「连续被拒自动降级」**未实现**。`strategyPublicId` 维度未被使用（计划不关联策略或信号）。
+约束（实现状态）：切到 `AUTO*` 需 `acknowledgedRisk=true` 且写审计；**长线档（`POSITION`）的限制在自动执行时生效**（`POST /position-plans/{publicId}/auto-execute` 返回 422 `AUTO_NOT_ALLOWED_FOR_PERIOD`），切换本身不拒绝。2026-12-05 批次 D 起「熔断期间强制 `MANUAL`」与「连续被拒自动降级」**已实现**（见设计 §6.7）：熔断触发（冷静期除外）把该账户所有 `AUTO*` 行强制改为 MANUAL（RESET 不恢复）；连续 ≥ `tradepulse.execution.auto-max-consecutive-rejections`（默认 3）次自动单被风控拒绝把「账户 + 标的」行（无则账户默认行）强制改为 MANUAL 并发 WARN 告警。`strategyPublicId` 维度未被使用（计划不关联策略或信号）。
 
 ## 8. 事件总线与推送
 
@@ -397,4 +399,4 @@ GET / confirm 成功响应（`level` 为 `L0|L1|L2|L3|HALTED`；数值字段为 
 - 新增接口不改变现有 `/api/v1/signals`、`/orders`、`/paper`、`/risk-rules` 的语义；**`risk_rules` 未扩展**——旧四字段限额在 LIVE 提交阶段继续生效，与本轮限额矩阵两套并存。
 - PAPER 与 LIVE 对限额矩阵走同一检查实现：2026-12-04 起计划预检、直接下单（开仓单）与信号链路（经内部评估接口，见 §5.2）共用 `OrderRiskEvaluator`；直接下单与信号链路无 `orderToken`。`risk_rules` 旧四字段限额在 LIVE 提交阶段继续生效（见上条）。
 - 图表分支的 `chart-studies` 接口不变；区域自动落库（M5）未实现，`zones` 表未建。
-- 数据库迁移实际为 V30–V40（V38 `risk_states` 跟踪列、V39 `position_plans` 生命周期列、V40 `strategy_ladder_states` / `strategy_ladder_events`（§5.4），见设计 §10）。
+- 数据库迁移实际为 V30–V41（V38 `risk_states` 跟踪列、V39 `position_plans` 生命周期列、V40 `strategy_ladder_states` / `strategy_ladder_events`（§5.4）、V41 `orders.auto_executed`（§5.1 订单响应新增字段），见设计 §10）。
