@@ -34,10 +34,13 @@ import com.tradepulse.position.domain.RiskLimits;
 import com.tradepulse.position.domain.RiskSnapshot;
 import com.tradepulse.position.domain.RiskState;
 import com.tradepulse.position.domain.RiskTier;
+import com.tradepulse.strategy.ladder.StrategyLadderCheckService;
+import com.tradepulse.strategy.ladder.StrategyLadderStateService;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * 下单风控评估的唯一实现（设计 §6）：熔断、冷静期与全部限额矩阵。
@@ -55,6 +58,7 @@ import lombok.RequiredArgsConstructor;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class OrderRiskEvaluator implements OrderRiskGate {
 
     private final AccountRepository accountRepository;
@@ -68,6 +72,8 @@ public class OrderRiskEvaluator implements OrderRiskGate {
     private final RiskSnapshotWriter snapshotWriter;
     private final AccountRiskTracker riskTracker;
     private final RiskBreachDetector breachDetector;
+    private final StrategyLadderCheckService ladderCheckService;
+    private final StrategyLadderStateService ladderStateService;
 
     /** 非计划订单入口：减仓放行；开仓跑完整检查；只有跑了评估才写快照（SIGNAL 不写）。 */
     @Override
@@ -93,17 +99,21 @@ public class OrderRiskEvaluator implements OrderRiskGate {
                 request.period(),
                 // 请求 riskLevel 视为不传：计算等级与账户上限取严
                 null,
-                request.source()));
+                request.source(),
+                request.strategyId(),
+                request.mode()));
     }
 
     /**
      * 共享检查序列（唯一事实来源）：precheck 与 evaluate 都从这里走。
      * KILL_SWITCH → COOLDOWN → RISK_LIMIT_BREACH → EXPOSURE_LIMIT → INSTRUMENT_EXPOSURE_LIMIT
      * → TOTAL_EXPOSURE_LIMIT → POSITION_CAP → ORDERS_PER_DAY → DAILY_LOSS_LIMIT / DRAWDOWN_LIMIT
-     * / CONSECUTIVE_LOSSES（自动触发熔断 / 冷静期）→ LIQUIDITY_GATE。
+     * / CONSECUTIVE_LOSSES（自动触发熔断 / 冷静期）→ LIQUIDITY_GATE
+     * → LADDER_*（仅 SIGNAL + LIVE，需求 §6.2 策略额度阶梯）。
      *
      * <p>上下文缺省口径：stop 为空 → 跳过单笔风险；leverage 为空 → 账户分仓配置杠杆；
-     * period 为空 → SATELLITE；snapshotSource 为 null 表示 precheck（payload 不带 source 字段）。
+     * period 为空 → SATELLITE；snapshotSource 为 null 表示 precheck（payload 不带 source 字段）；
+     * strategyId / mode 仅 SIGNAL + LIVE 时触发阶梯校验，precheck 与直接下单传 null。
      */
     public EvaluationResult evaluateCore(
             Account account,
@@ -114,7 +124,9 @@ public class OrderRiskEvaluator implements OrderRiskGate {
             Integer leverageInput,
             String periodRaw,
             String riskLevelRaw,
-            String snapshotSource) {
+            String snapshotSource,
+            Long strategyId,
+            String mode) {
         BigDecimal equity = valuation.equityOf(account);
         // 权益非正（0 或负，如初始现金为 0 / 资不抵债）时占比无意义：直接禁止开仓，
         // 避免除零 500 或负数占比让全部限额检查失真放行
@@ -261,6 +273,13 @@ public class OrderRiskEvaluator implements OrderRiskGate {
             suggestions.add("当前不在允许交易的时段或流动性不足，稍后重试");
         }
 
+        // 策略额度阶梯（需求 §6.2）：仅实盘信号（SIGNAL + LIVE）评估；直接下单 / 计划单 /
+        // precheck / PAPER 信号不做阶梯检查、不写阶梯状态。检查项全部 blocking。
+        if (OrderRiskEvaluationRequest.SOURCE_SIGNAL.equals(snapshotSource)
+                && OrderRiskEvaluationRequest.MODE_LIVE.equalsIgnoreCase(mode)) {
+            appendLadderChecks(checks, suggestions, account, instrumentId, notional, equity, strategyId);
+        }
+
         boolean allowed = checks.stream().noneMatch(c -> !c.pass() && c.blocking());
         writeSnapshot(account, snapshotSource, equity, notional, margin, usagePct, exposure, riskPct, tier, allowed);
         return new EvaluationResult(
@@ -282,6 +301,41 @@ public class OrderRiskEvaluator implements OrderRiskGate {
             BigDecimal entry,
             List<CheckResult> checks,
             List<String> suggestions) {
+    }
+
+    /**
+     * 追加阶梯检查（需求 §6.2）：LADDER_LIVE_GATE 闸门 + L1–L3 的四项限额，全部 blocking；
+     * 闸门失败或组合信号放行时不做限额检查。对 L1–L3 记评估计数（REQUIRES_NEW，
+     * 失败只记日志，不得影响评估结果）。
+     */
+    private void appendLadderChecks(
+            List<CheckResult> checks,
+            List<String> suggestions,
+            Account account,
+            String instrumentId,
+            BigDecimal notional,
+            BigDecimal equity,
+            Long strategyId) {
+        StrategyLadderCheckService.LadderCheckOutcome outcome =
+                ladderCheckService.check(strategyId, account.getId(), instrumentId, notional, equity);
+        for (StrategyLadderCheckService.LadderCheck check : outcome.checks()) {
+            checks.add(new CheckResult(check.code(), check.pass(), true, check.detail()));
+        }
+        if (outcome.limitsFailed()) {
+            String suggestion = outcome.suggestion();
+            if (suggestion != null) {
+                suggestions.add(suggestion);
+            }
+        }
+        // 计数只对 L1–L3：闸门失败（L0 / HALTED / 组合信号）不进限额检查，也无从计 blocks
+        if (outcome.level() != null) {
+            try {
+                ladderStateService.recordEvaluation(strategyId, outcome.limitsFailed());
+            } catch (RuntimeException ex) {
+                log.warn("阶梯评估计数写入失败（不影响评估结果）：strategyId={} {}",
+                        strategyId, ex.getMessage());
+            }
+        }
     }
 
     private boolean isReducing(Long accountId, String instrumentId, String side, BigDecimal qty) {

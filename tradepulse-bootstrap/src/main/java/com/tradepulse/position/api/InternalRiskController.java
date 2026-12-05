@@ -85,7 +85,9 @@ public class InternalRiskController {
                 request.stop(),
                 request.leverage(),
                 request.period(),
-                source));
+                source,
+                request.strategyId(),
+                request.mode()));
         if (OrderRiskEvaluationRequest.SOURCE_SIGNAL.equals(source)) {
             signalBlockAlertService.publishIfBlocked(account, request, evaluation);
         }

@@ -28,6 +28,7 @@ import com.tradepulse.strategy.dto.response.StrategySummaryResponse;
 import com.tradepulse.strategy.repo.SignalRepository;
 import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.strategy.repo.StrategyVersionRepository;
+import com.tradepulse.strategy.ladder.StrategyLadderStateService;
 import com.tradepulse.strategy.service.DialectTranspileClient.TranspileOutcome;
 import com.tradepulse.strategy.support.ExecutionConfigFactory;
 import com.tradepulse.strategy.support.StrategyNotifyPublisher;
@@ -61,6 +62,7 @@ public class StrategyService {
     private final DialectTranspileClient dialectTranspileClient;
     private final StrategyNotifyPublisher strategyNotifyPublisher;
     private final TransactionTemplate transactionTemplate;
+    private final StrategyLadderStateService ladderStateService;
 
     public StrategyDetailResponse create(
             AuthUserPrincipal principal, CreateStrategyRequest request) {
@@ -122,10 +124,14 @@ public class StrategyService {
     @Transactional(readOnly = true)
     public StrategyListResponse list(AuthUserPrincipal principal) {
         // 用户策略在前（新→旧），平台内置策略在后
+        List<Strategy> strategies =
+                strategyRepository.findByUserIdOrPlatformTrueOrderByPlatformAscUpdatedAtDesc(
+                        principal.getUserId());
+        // 阶梯等级批量查一次（无状态行 / 平台策略 → L0）
+        Map<Long, String> ladderLevels = ladderStateService.levelsOf(
+                strategies.stream().map(Strategy::getId).toList());
         List<StrategySummaryResponse> items =
-                strategyRepository
-                        .findByUserIdOrPlatformTrueOrderByPlatformAscUpdatedAtDesc(principal.getUserId())
-                        .stream()
+                strategies.stream()
                         .map(
                                 strategy -> {
                                     StrategyVersion latest =
@@ -138,7 +144,8 @@ public class StrategyService {
                                                                             ErrorCode.NOT_FOUND,
                                                                             HttpStatus.NOT_FOUND,
                                                                             "Strategy version not found"));
-                                    return StrategySummaryResponse.from(strategy, latest);
+                                    return StrategySummaryResponse.from(
+                                            strategy, latest, ladderLevels.get(strategy.getId()));
                                 })
                         .toList();
         return new StrategyListResponse(items);
@@ -360,7 +367,11 @@ public class StrategyService {
                 strategy.isPlatform()
                         ? PlatformStrategySeeder.paramsFor(strategy.getBuiltinKey())
                         : List.of();
-        return StrategyDetailResponse.from(strategy, latest, subscriptions, params);
+        // 阶梯等级：无状态行 / 平台策略 → L0
+        String ladderLevel = ladderStateService
+                .levelsOf(List.of(strategy.getId()))
+                .get(strategy.getId());
+        return StrategyDetailResponse.from(strategy, latest, subscriptions, params, ladderLevel);
     }
 
     private static int normalizeLimit(Integer limit) {

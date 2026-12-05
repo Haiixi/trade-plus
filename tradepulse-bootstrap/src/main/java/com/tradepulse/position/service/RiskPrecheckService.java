@@ -41,6 +41,9 @@ public class RiskPrecheckService {
                 request.leverage(),
                 request.period(),
                 request.riskLevel(),
+                null,
+                // precheck 无策略上下文：不做阶梯检查、不写阶梯状态
+                null,
                 null);
         String token = null;
         if (result.allowed()) {

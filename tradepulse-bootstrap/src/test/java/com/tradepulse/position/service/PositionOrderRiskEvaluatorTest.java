@@ -66,6 +66,11 @@ class PositionOrderRiskEvaluatorTest {
     private final RiskBreachDetector breachDetector =
             new RiskBreachDetector(orderRepository, stateService, alertEventService, 240);
 
+    private final com.tradepulse.strategy.ladder.StrategyLadderCheckService ladderCheckService =
+            mock(com.tradepulse.strategy.ladder.StrategyLadderCheckService.class);
+    private final com.tradepulse.strategy.ladder.StrategyLadderStateService ladderStateService =
+            mock(com.tradepulse.strategy.ladder.StrategyLadderStateService.class);
+
     private final OrderRiskEvaluator evaluator = new OrderRiskEvaluator(
             accountRepository,
             positionRepository,
@@ -77,7 +82,10 @@ class PositionOrderRiskEvaluatorTest {
             gateService,
             snapshotWriter,
             riskTracker,
-            breachDetector);
+            breachDetector,
+            // 既有用例均无 SIGNAL + LIVE 上下文，阶梯校验不触发
+            ladderCheckService,
+            ladderStateService);
 
     private Account stubAccount(
             String equity, Map<Layer, BigDecimal> usedByLayer, Map<String, BigDecimal> usedByInstrument) {

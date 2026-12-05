@@ -25,7 +25,9 @@ public record StrategyDetailResponse(
         Instant updatedAt,
         boolean isPlatform,
         String builtinKey,
-        List<Map<String, Object>> params) {
+        List<Map<String, Object>> params,
+        /** 策略额度阶梯等级（L0/L1/L2/L3/HALTED）；无状态行或平台策略为 L0（需求 §6.2）。 */
+        String ladderLevel) {
 
     public static StrategyDetailResponse from(Strategy strategy, StrategyVersion latestVersion) {
         return from(strategy, latestVersion, List.of());
@@ -35,23 +37,7 @@ public record StrategyDetailResponse(
             Strategy strategy,
             StrategyVersion latestVersion,
             List<SubscriptionSummaryResponse> subscriptions) {
-        return new StrategyDetailResponse(
-                strategy.getPublicId(),
-                strategy.getName(),
-                strategy.getAssetClass(),
-                strategy.getInstrumentId(),
-                strategy.getBarInterval(),
-                strategy.getStatus(),
-                strategy.getErrorCount(),
-                strategy.getLastError(),
-                StrategyVersionDetailResponse.from(latestVersion),
-                ExecutionConfigResponse.fromJson(strategy.getExecutionJson()),
-                subscriptions == null ? List.of() : List.copyOf(subscriptions),
-                strategy.getCreatedAt(),
-                strategy.getUpdatedAt(),
-                strategy.isPlatform(),
-                strategy.getBuiltinKey(),
-                List.of());
+        return from(strategy, latestVersion, subscriptions, List.of());
     }
 
     public static StrategyDetailResponse from(
@@ -59,6 +45,15 @@ public record StrategyDetailResponse(
             StrategyVersion latestVersion,
             List<SubscriptionSummaryResponse> subscriptions,
             List<Map<String, Object>> params) {
+        return from(strategy, latestVersion, subscriptions, params, null);
+    }
+
+    public static StrategyDetailResponse from(
+            Strategy strategy,
+            StrategyVersion latestVersion,
+            List<SubscriptionSummaryResponse> subscriptions,
+            List<Map<String, Object>> params,
+            String ladderLevel) {
         return new StrategyDetailResponse(
                 strategy.getPublicId(),
                 strategy.getName(),
@@ -75,6 +70,7 @@ public record StrategyDetailResponse(
                 strategy.getUpdatedAt(),
                 strategy.isPlatform(),
                 strategy.getBuiltinKey(),
-                params == null ? List.of() : List.copyOf(params));
+                params == null ? List.of() : List.copyOf(params),
+                ladderLevel == null ? "L0" : ladderLevel);
     }
 }

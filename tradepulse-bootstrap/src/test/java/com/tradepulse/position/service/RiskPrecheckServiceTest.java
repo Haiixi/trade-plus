@@ -69,7 +69,10 @@ class RiskPrecheckServiceTest {
             snapshotWriter,
             riskTracker,
             new RiskBreachDetector(orderRepository, stateService,
-                    mock(com.tradepulse.alert.service.AlertEventService.class), 240));
+                    mock(com.tradepulse.alert.service.AlertEventService.class), 240),
+            // precheck 无策略上下文：阶梯校验不触发，直接用 mock
+            mock(com.tradepulse.strategy.ladder.StrategyLadderCheckService.class),
+            mock(com.tradepulse.strategy.ladder.StrategyLadderStateService.class));
 
     private final RiskPrecheckService service =
             new RiskPrecheckService(accountRepository, tokenStore, evaluator);

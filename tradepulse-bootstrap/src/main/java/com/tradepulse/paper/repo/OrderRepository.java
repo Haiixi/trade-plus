@@ -36,6 +36,17 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     long countByAccountIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
             Long accountId, Instant from, Instant to);
 
+    /** 策略今日（UTC）LIVE 订单数（status <> REJECTED），阶梯「每日笔数」限额用。 */
+    long countByStrategyIdAndModeAndStatusNotAndCreatedAtAfter(
+            Long strategyId, String mode, String status, Instant createdAtAfter);
+
+    /** 策略全部 LIVE FILLED 订单（跨账户），id 升序：FIFO 平仓口径要求严格按 id 排序。 */
+    List<Order> findByStrategyIdAndModeAndStatusOrderByIdAsc(Long strategyId, String mode, String status);
+
+    /** 本账户内该策略的 LIVE FILLED 订单，id 升序：阶梯「单策略敞口」按账户计算。 */
+    List<Order> findByAccountIdAndStrategyIdAndModeAndStatusOrderByIdAsc(
+            Long accountId, Long strategyId, String mode, String status);
+
     void deleteByAccountId(Long accountId);
 
     java.util.List<Order> findByIdGreaterThanOrderByIdAsc(Long id, org.springframework.data.domain.Pageable pageable);

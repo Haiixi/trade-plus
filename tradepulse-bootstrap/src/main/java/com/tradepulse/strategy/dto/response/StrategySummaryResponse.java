@@ -19,9 +19,16 @@ public record StrategySummaryResponse(
         Instant createdAt,
         Instant updatedAt,
         boolean isPlatform,
-        String builtinKey) {
+        String builtinKey,
+        /** 策略额度阶梯等级（L0/L1/L2/L3/HALTED）；无状态行或平台策略为 L0（需求 §6.2）。 */
+        String ladderLevel) {
 
     public static StrategySummaryResponse from(Strategy strategy, StrategyVersion latestVersion) {
+        return from(strategy, latestVersion, null);
+    }
+
+    public static StrategySummaryResponse from(
+            Strategy strategy, StrategyVersion latestVersion, String ladderLevel) {
         return new StrategySummaryResponse(
                 strategy.getPublicId(),
                 strategy.getName(),
@@ -35,6 +42,7 @@ public record StrategySummaryResponse(
                 strategy.getCreatedAt(),
                 strategy.getUpdatedAt(),
                 strategy.isPlatform(),
-                strategy.getBuiltinKey());
+                strategy.getBuiltinKey(),
+                ladderLevel == null ? "L0" : ladderLevel);
     }
 }
