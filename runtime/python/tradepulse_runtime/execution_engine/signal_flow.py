@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID
 
-from tradepulse_runtime.execution_engine import db
+from tradepulse_runtime.execution_engine import db, risk_api
 from tradepulse_runtime.execution_engine.db import RiskStatesUnavailable
 
 logger = logging.getLogger(__name__)
@@ -19,6 +20,164 @@ BOOK_ORDER_QTY = Decimal("1")
 
 # Warn once when the risk_states table is missing (V31 migration not applied)
 _RISK_TABLE_WARNED = False
+
+# --- Risk-limit evaluation gate -------------------------------------------
+# Signals without a matching order are re-swept every poll (~2s) for a full
+# hour, so every blocked/unavailable verdict must be cached per client_order_id
+# to avoid hammering the risk API thousands of times per signal.
+_RISK_RECHECK_DEFAULT_SEC = 60.0
+# client_order_id -> (monotonic time of the verdict, short reason)
+_RISK_SKIP_CACHE: dict[str, tuple[float, str]] = {}
+# category ("not_configured" / "unavailable") -> last error-log monotonic time;
+# keeps the loud logger.error to one per recheck window, globally.
+_RISK_ERROR_LOGGED: dict[str, float] = {}
+# client_order_id -> monotonic time of the last kill-switch/cooldown info log.
+# LOG THROTTLING ONLY: the risk-state DB check itself still runs on every
+# sweep and the signal is still skipped every time, so a RESET recovers order
+# placement on the very next round (blocked signals leave no order row and
+# would otherwise re-log ~every poll for a full hour).
+_RISK_BLOCK_LOGGED: dict[str, float] = {}
+_RISK_CACHE_LIMIT = 4096
+
+
+def _now() -> float:
+    return time.monotonic()
+
+
+def _risk_recheck_sec() -> float:
+    raw = os.environ.get("TRADEPULSE_RISK_RECHECK_SEC", "").strip()
+    if not raw:
+        return _RISK_RECHECK_DEFAULT_SEC
+    try:
+        value = float(raw)
+    except ValueError:
+        return _RISK_RECHECK_DEFAULT_SEC
+    return value if value >= 0 else _RISK_RECHECK_DEFAULT_SEC
+
+
+def _failed_checks_summary(result: dict[str, Any]) -> str:
+    """Failed checks as "code detail" strings, joined with "；"."""
+    parts: list[str] = []
+    for check in result.get("checks") or []:
+        if isinstance(check, dict) and check.get("pass") is False:
+            parts.append(f"{check.get('code')} {check.get('detail') or ''}".strip())
+    return "；".join(parts)
+
+
+def _not_configured_message() -> str:
+    message = (
+        "risk evaluation not configured: signal order placement is paused — "
+        f"set {risk_api.TOKEN_ENV_VAR}"
+    )
+    current_base = risk_api.base_url()
+    if current_base.rstrip("/") != risk_api.DEFAULT_BASE_URL.rstrip("/"):
+        message += f" and {risk_api.BASE_URL_ENV_VAR} (current: {current_base})"
+    return message
+
+
+def _log_unavailable_once(category: str, message: str) -> None:
+    """logger.error at most once per recheck window per category; else debug."""
+    now = _now()
+    last = _RISK_ERROR_LOGGED.get(category)
+    if last is not None and (now - last) < _risk_recheck_sec():
+        logger.debug("%s", message)
+        return
+    _RISK_ERROR_LOGGED[category] = now
+    logger.error("%s", message)
+
+
+def _log_risk_block_once(key: str, message: str) -> None:
+    """Kill-switch/cooldown skip log: one info per signal per recheck window.
+
+    Pure log throttling — the caller still performs the risk-state DB check on
+    every sweep and skips identically; later sweeps within the window log
+    debug instead of info.
+    """
+    now = _now()
+    last = _RISK_BLOCK_LOGGED.get(key)
+    if last is not None and (now - last) < _risk_recheck_sec():
+        logger.debug("%s", message)
+        return
+    _RISK_BLOCK_LOGGED[key] = now
+    logger.info("%s", message)
+
+
+def _risk_gate(
+    *,
+    signal_id: Any,
+    account_id: int,
+    instrument_id: str,
+    side: str,
+    qty: Decimal,
+    price: Decimal,
+    coid: str,
+) -> bool:
+    """
+    Risk-limit gate before order creation: True iff the order may be created.
+
+    Fail-closed: an "allowed=false" verdict or any evaluation failure (missing
+    token, transport error, timeout, bad response) blocks the order and leaves
+    the signal untouched. Never raises — the drain loop must neither roll back
+    nor retry early. Verdicts are cached per client_order_id for
+    TRADEPULSE_RISK_RECHECK_SEC so a blocked signal costs at most one API call
+    per window (the signal is re-swept every poll for an hour).
+    """
+    try:
+        now = _now()
+        if len(_RISK_SKIP_CACHE) > _RISK_CACHE_LIMIT:
+            cutoff = now - _risk_recheck_sec()
+            stale = [k for k, (t, _reason) in _RISK_SKIP_CACHE.items() if t < cutoff]
+            for key in stale:
+                del _RISK_SKIP_CACHE[key]
+        cached = _RISK_SKIP_CACHE.get(coid)
+        if cached is not None and (now - cached[0]) < _risk_recheck_sec():
+            logger.debug(
+                "skip signal id=%s: risk gate throttled client_order_id=%s (%s)",
+                signal_id,
+                coid,
+                cached[1],
+            )
+            return False
+
+        try:
+            result = risk_api.evaluate_order(
+                account_id=account_id,
+                instrument_id=instrument_id,
+                side=side,
+                qty=qty,
+                price=price,
+                source="SIGNAL",
+            )
+        except risk_api.RiskApiUnavailable as ex:
+            reason = str(ex) or type(ex).__name__
+            _RISK_SKIP_CACHE[coid] = (now, reason)
+            if getattr(ex, "not_configured", False):
+                _log_unavailable_once("not_configured", _not_configured_message())
+            else:
+                _log_unavailable_once(
+                    "unavailable",
+                    "risk evaluation unavailable (%s); signal order placement is "
+                    "paused (risk API: %s)"
+                    % (reason, risk_api.base_url()),
+                )
+            return False
+
+        if result.get("allowed") is True:
+            _RISK_SKIP_CACHE.pop(coid, None)
+            return True
+
+        summary = _failed_checks_summary(result) or "allowed=false"
+        _RISK_SKIP_CACHE[coid] = (now, summary)
+        logger.warning(
+            "skip signal id=%s: blocked by risk limits client_order_id=%s: %s",
+            signal_id,
+            coid,
+            summary,
+        )
+        return False
+    except Exception:  # noqa: BLE001 — the gate itself must never break the flow
+        logger.exception("risk gate crashed; blocking signal id=%s", signal_id)
+        return False
 
 
 def _risk_block_reason(conn: Any, account_id: int) -> str | None:
@@ -203,13 +362,27 @@ def handle_signal(conn: Any, signal_row: dict[str, Any]) -> None:
         )
         return
 
+    # client_order_id only depends on the strategy/subscription publicId and
+    # bar_time (both available here), so compute it before the risk gates:
+    # the kill-switch skip log is throttled per client_order_id below.
+    bar_time = signal_row["bar_time"]
+    coid_key = (
+        subscription["public_id"]
+        if subscription is not None
+        else strategy["public_id"]
+    )
+    coid = (
+        make_client_order_id(coid_key, bar_time)
+        if isinstance(bar_time, datetime)
+        else None
+    )
+
     reason = _risk_block_reason(conn, int(account["id"]))
     if reason is not None:
-        logger.info(
-            "skip signal id=%s: account %s risk-blocked (%s)",
-            signal_row.get("id"),
-            account["id"],
-            reason,
+        _log_risk_block_once(
+            coid or f"{coid_key}",
+            "skip signal id=%s: account %s risk-blocked (%s)"
+            % (signal_row.get("id"), account["id"], reason),
         )
         return
 
@@ -268,12 +441,16 @@ def handle_signal(conn: Any, signal_row: dict[str, Any]) -> None:
         logger.info("skip signal id=%s: unsupported side=%s", signal_row.get("id"), side)
         return
 
-    coid_key = (
-        subscription["public_id"]
-        if subscription is not None
-        else strategy["public_id"]
-    )
-    coid = make_client_order_id(coid_key, bar_time)
+    if not _risk_gate(
+        signal_id=signal_row.get("id"),
+        account_id=int(account["id"]),
+        instrument_id=instrument_id,
+        side=side,
+        qty=qty,
+        price=close,
+        coid=coid,
+    ):
+        return
     inserted = db.insert_signal_order(
         conn,
         account_id=int(account["id"]),
@@ -379,13 +556,22 @@ def handle_book_signal(conn: Any, signal_row: dict[str, Any]) -> None:
         )
         return
 
+    # client_order_id only depends on the book publicId and bar_time (both
+    # available here), so compute it before the risk gates: the kill-switch
+    # skip log is throttled per client_order_id below.
+    bar_time = signal_row["bar_time"]
+    coid = (
+        make_client_order_id(book["public_id"], bar_time)
+        if isinstance(bar_time, datetime)
+        else None
+    )
+
     reason = _risk_block_reason(conn, int(account["id"]))
     if reason is not None:
-        logger.info(
-            "skip book signal id=%s: account %s risk-blocked (%s)",
-            signal_row.get("id"),
-            account["id"],
-            reason,
+        _log_risk_block_once(
+            coid or f"{book['public_id']}",
+            "skip book signal id=%s: account %s risk-blocked (%s)"
+            % (signal_row.get("id"), account["id"], reason),
         )
         return
 
@@ -438,7 +624,16 @@ def handle_book_signal(conn: Any, signal_row: dict[str, Any]) -> None:
         logger.info("skip book signal id=%s: unsupported side=%s", signal_row.get("id"), side)
         return
 
-    coid = make_client_order_id(book["public_id"], bar_time)
+    if not _risk_gate(
+        signal_id=signal_row.get("id"),
+        account_id=int(account["id"]),
+        instrument_id=instrument_id,
+        side=side,
+        qty=BOOK_ORDER_QTY,
+        price=close,
+        coid=coid,
+    ):
+        return
     inserted = db.insert_signal_order(
         conn,
         account_id=int(account["id"]),

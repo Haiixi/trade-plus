@@ -20,6 +20,13 @@ Modes (--mode):
 Long-lived runner (separate terminal; LISTEN + sweep):
 
   PG_DSN=… RUNNER_ID=local-1 python -m tradepulse_runtime.strategy_runner.main
+
+Risk-limit gate: before placing an order the execution engine asks the Java
+backend's internal risk API, so the Java process AND this smoke script's
+environment must share the same TRADEPULSE_INTERNAL_TOKEN (set
+TRADEPULSE_RISK_API_BASE_URL too when the Java address is not the default
+http://127.0.0.1:8080). Without the token the gate fails closed and no
+signal order is created.
 """
 
 from __future__ import annotations

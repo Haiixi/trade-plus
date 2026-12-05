@@ -8,8 +8,9 @@ from uuid import UUID
 
 import pytest
 
-from tradepulse_runtime.execution_engine import db, signal_flow
+from tradepulse_runtime.execution_engine import db, risk_api, signal_flow
 from tradepulse_runtime.execution_engine.db import RiskStatesUnavailable
+from tradepulse_runtime.execution_engine.risk_api import RiskApiUnavailable
 from tradepulse_runtime.execution_engine.signal_flow import (
     BOOK_ORDER_QTY,
     client_order_id,
@@ -22,6 +23,31 @@ from tradepulse_runtime.execution_engine.signal_flow import (
     parse_execution_json,
     parse_qty,
 )
+
+_SIGNAL_FLOW_LOG = "tradepulse_runtime.execution_engine.signal_flow"
+
+
+@pytest.fixture(autouse=True)
+def mock_risk():
+    """
+    Default risk-evaluation environment for every test in this module.
+
+    Patches ``signal_flow.risk_api`` with a client that answers
+    ``allowed=true`` (tests needing a block override ``evaluate_order``), and
+    clears the module-level throttle/log caches around each test so verdicts
+    never leak between cases.
+    """
+    signal_flow._RISK_SKIP_CACHE.clear()
+    signal_flow._RISK_ERROR_LOGGED.clear()
+    signal_flow._RISK_BLOCK_LOGGED.clear()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.risk_api") as mock:
+        mock.RiskApiUnavailable = RiskApiUnavailable
+        mock.base_url.return_value = risk_api.DEFAULT_BASE_URL
+        mock.evaluate_order.return_value = {"allowed": True, "checks": []}
+        yield mock
+    signal_flow._RISK_SKIP_CACHE.clear()
+    signal_flow._RISK_ERROR_LOGGED.clear()
+    signal_flow._RISK_BLOCK_LOGGED.clear()
 
 
 def test_iso_z_utc_seconds():
@@ -323,6 +349,52 @@ def _paper_book_env(mock_db):
     mock_db.load_candle_close.return_value = Decimal("42000")
     mock_db.load_risk_block.return_value = None
     mock_db.insert_signal_order.return_value = True
+
+
+def _live_signal_env(mock_db):
+    """PAPER env upgraded to a LIVE strategy with an ACTIVE connection."""
+    _paper_signal_env(mock_db)
+    mock_db.load_strategy.return_value = {
+        **mock_db.load_strategy.return_value,
+        "execution_json": {
+            "mode": "LIVE",
+            "accountPublicId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+            "qty": "0.5",
+            "connectionPublicId": "cccccccc-cccc-cccc-cccc-cccccccccccc",
+        },
+    }
+    mock_db.load_connection_by_public_id.return_value = {
+        "id": 55,
+        "public_id": UUID("cccccccc-cccc-cccc-cccc-cccccccccccc"),
+        "user_id": 7,
+        "status": "ACTIVE",
+    }
+
+
+def _blocked_verdict(**overrides):
+    """A 200 verdict refusing the order, shaped like the Java contract."""
+    verdict = {
+        "allowed": False,
+        "reducing": False,
+        "riskTier": "LOW",
+        "checks": [
+            {
+                "code": "ORDERS_PER_DAY",
+                "pass": False,
+                "blocking": True,
+                "detail": "daily cap reached",
+            }
+        ],
+        "suggestions": [],
+    }
+    verdict.update(overrides)
+    return verdict
+
+
+def _not_configured_error():
+    err = RiskApiUnavailable("not configured: TRADEPULSE_INTERNAL_TOKEN is empty")
+    err.not_configured = True
+    return err
 
 
 def test_handle_signal_skips_when_kill_switch_active():
@@ -639,3 +711,447 @@ def test_drain_book_signals_handles_pending():
         ) as mock_handle:
             assert drain_book_signals(conn) == 1
             mock_handle.assert_called_once_with(conn, pending[0])
+
+
+# ---------------------------------------------------------------------------
+# Risk-limit evaluation gate (evaluated after price fetch, before insert)
+
+
+def test_handle_signal_calls_risk_evaluate_with_contract_params(mock_risk):
+    # The gate passes the raw Decimals through; qty/price decimal-STRING
+    # formatting is risk_api.decimal_str's job and is pinned in
+    # test_execution_risk_api.py against the MockTransport-captured body.
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_signal_env(mock_db)
+
+        handle_signal(conn, _signal())
+
+        mock_db.insert_signal_order.assert_called_once()
+        mock_risk.evaluate_order.assert_called_once()
+        kwargs = mock_risk.evaluate_order.call_args.kwargs
+        assert isinstance(kwargs["account_id"], int)
+        assert kwargs["account_id"] == 99
+        assert kwargs["instrument_id"] == "BTCUSDT"
+        assert kwargs["side"] == "BUY"
+        assert kwargs["qty"] == Decimal("0.5")
+        assert kwargs["price"] == Decimal("42000")
+        assert kwargs["source"] == "SIGNAL"
+
+
+def test_handle_signal_evaluate_side_is_uppercased(mock_risk):
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_signal_env(mock_db)
+
+        handle_signal(conn, _signal(side="sell"))
+
+        assert mock_risk.evaluate_order.call_args.kwargs["side"] == "SELL"
+
+
+def test_handle_signal_blocked_by_limits_skips_order_and_logs_check_codes(
+    mock_risk, caplog
+):
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_signal_env(mock_db)
+        mock_risk.evaluate_order.return_value = _blocked_verdict(
+            checks=[
+                {"code": "ORDERS_PER_DAY", "pass": False, "blocking": True,
+                 "detail": "daily cap reached"},
+                {"code": "MAX_NOTIONAL", "pass": False, "blocking": True,
+                 "detail": "notional 947.6 over 500"},
+            ]
+        )
+
+        with caplog.at_level(logging.WARNING, logger=_SIGNAL_FLOW_LOG):
+            handle_signal(conn, _signal())
+
+        mock_db.insert_signal_order.assert_not_called()
+        warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+        assert len(warnings) == 1
+        message = warnings[0].getMessage()
+        assert "ORDERS_PER_DAY" in message
+        assert "daily cap reached" in message
+        assert "MAX_NOTIONAL" in message
+
+
+def test_handle_signal_blocked_when_evaluation_unavailable(mock_risk, caplog):
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_signal_env(mock_db)
+        mock_risk.evaluate_order.side_effect = RiskApiUnavailable(
+            "evaluate rejected: HTTP 401"
+        )
+
+        with caplog.at_level(logging.ERROR, logger=_SIGNAL_FLOW_LOG):
+            handle_signal(conn, _signal())
+
+        mock_db.insert_signal_order.assert_not_called()
+        assert any(r.levelno == logging.ERROR for r in caplog.records)
+
+
+def test_handle_signal_risk_422_refusal_blocks_with_warning_not_error(
+    mock_risk, caplog
+):
+    # Java answers 422 RISK_LIMIT_BREACH for a definitive refusal (risk_api
+    # normalizes it into this allowed=false verdict): the gate must treat it
+    # as a normal limit block (one warning per window with the reason), not
+    # as an evaluation failure.
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_signal_env(mock_db)
+        mock_risk.evaluate_order.return_value = {
+            "allowed": False,
+            "checks": [
+                {
+                    "code": "RISK_LIMIT_BREACH",
+                    "pass": False,
+                    "blocking": True,
+                    "detail": "account equity not positive",
+                }
+            ],
+            "suggestions": [],
+        }
+
+        with caplog.at_level(logging.DEBUG, logger=_SIGNAL_FLOW_LOG):
+            handle_signal(conn, _signal())
+
+        mock_db.insert_signal_order.assert_not_called()
+        warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+        assert len(warnings) == 1
+        message = warnings[0].getMessage()
+        assert "RISK_LIMIT_BREACH" in message
+        assert "account equity not positive" in message
+        assert not any(r.levelno >= logging.ERROR for r in caplog.records)
+
+
+@pytest.mark.parametrize(
+    "side_effect",
+    [
+        RiskApiUnavailable("request failed: ConnectError"),
+        RiskApiUnavailable("request failed: ReadTimeout"),
+        RiskApiUnavailable("evaluate rejected: HTTP 404"),
+        RiskApiUnavailable("evaluate rejected: HTTP 500"),
+        RiskApiUnavailable("bad response: invalid JSON"),
+        RuntimeError("boom"),  # any unexpected gate error must fail closed too
+    ],
+    ids=["connect", "timeout", "404", "500", "bad-json", "unexpected"],
+)
+def test_handle_signal_fails_closed_without_raising(mock_risk, side_effect, caplog):
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_signal_env(mock_db)
+        mock_risk.evaluate_order.side_effect = side_effect
+
+        with caplog.at_level(logging.DEBUG, logger=_SIGNAL_FLOW_LOG):
+            handle_signal(conn, _signal())  # must not raise
+
+        mock_db.insert_signal_order.assert_not_called()
+        conn.rollback.assert_not_called()
+        assert any(r.levelno >= logging.ERROR for r in caplog.records)
+
+
+def test_handle_signal_without_token_fails_closed_logs_env_names(
+    monkeypatch, caplog
+):
+    monkeypatch.delenv("TRADEPULSE_INTERNAL_TOKEN", raising=False)
+    monkeypatch.setenv("TRADEPULSE_RISK_API_BASE_URL", "http://risk.internal:9090")
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_signal_env(mock_db)
+        # Swap the fixture's mock back for the real client module.
+        with patch(
+            "tradepulse_runtime.execution_engine.signal_flow.risk_api", risk_api
+        ):
+            with patch.object(risk_api, "client") as mock_client_factory:
+                with caplog.at_level(logging.DEBUG, logger=_SIGNAL_FLOW_LOG):
+                    handle_signal(conn, _signal())
+                    handle_signal(conn, _signal())
+
+                # Fail-closed without ever touching the HTTP client.
+                mock_client_factory.assert_not_called()
+                mock_db.insert_signal_order.assert_not_called()
+
+        errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+        assert len(errors) == 1  # one global error per recheck window
+        message = errors[0].getMessage()
+        assert "TRADEPULSE_INTERNAL_TOKEN" in message
+        assert "TRADEPULSE_RISK_API_BASE_URL" in message
+        assert "paused" in message
+
+
+def test_handle_signal_throttles_evaluation_within_window(
+    mock_risk, monkeypatch, caplog
+):
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(signal_flow, "_now", lambda: clock["t"])
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_signal_env(mock_db)
+        mock_risk.evaluate_order.return_value = _blocked_verdict()
+
+        with caplog.at_level(logging.DEBUG, logger=_SIGNAL_FLOW_LOG):
+            handle_signal(conn, _signal())
+            handle_signal(conn, _signal())  # same client_order_id → throttled
+
+        assert mock_risk.evaluate_order.call_count == 1
+        mock_db.insert_signal_order.assert_not_called()
+        warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+        assert len(warnings) == 1  # second hit logs debug only
+
+
+def test_handle_signal_reevaluates_after_recheck_window(
+    mock_risk, monkeypatch, caplog
+):
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(signal_flow, "_now", lambda: clock["t"])
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_signal_env(mock_db)
+        mock_risk.evaluate_order.return_value = _blocked_verdict()
+
+        with caplog.at_level(logging.DEBUG, logger=_SIGNAL_FLOW_LOG):
+            handle_signal(conn, _signal())
+            clock["t"] += 61  # TRADEPULSE_RISK_RECHECK_SEC default expired
+            handle_signal(conn, _signal())
+
+        assert mock_risk.evaluate_order.call_count == 2
+        warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+        assert len(warnings) == 2
+
+
+def test_handle_signal_recovers_after_block_when_window_expires(
+    mock_risk, monkeypatch
+):
+    # The signal is re-swept for a full hour; once the recheck window expires
+    # and the verdict flips to allowed, the order must go through.
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(signal_flow, "_now", lambda: clock["t"])
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_signal_env(mock_db)
+        mock_risk.evaluate_order.side_effect = [
+            _blocked_verdict(),
+            {"allowed": True, "checks": []},
+        ]
+        handle_signal(conn, _signal())  # blocked
+        mock_db.insert_signal_order.assert_not_called()
+        assert signal_flow._RISK_SKIP_CACHE  # block verdict cached
+
+        clock["t"] += 61  # TRADEPULSE_RISK_RECHECK_SEC default expired
+        handle_signal(conn, _signal())  # quota released → recover
+
+        assert mock_db.insert_signal_order.call_count == 1
+        assert not signal_flow._RISK_SKIP_CACHE  # stale entry cleared on allow
+
+
+def test_handle_signal_kill_switch_preempts_risk_evaluation(mock_risk):
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_signal_env(mock_db)
+        mock_db.load_risk_block.return_value = _tripped_risk_state(
+            kill_triggered_at=datetime(2026, 8, 10, 11, 0, 0, tzinfo=timezone.utc)
+        )
+
+        handle_signal(conn, _signal())
+
+        mock_risk.evaluate_order.assert_not_called()
+        mock_db.insert_signal_order.assert_not_called()
+
+
+def test_handle_book_signal_kill_switch_preempts_risk_evaluation(mock_risk):
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_book_env(mock_db)
+        mock_db.load_risk_block.return_value = _tripped_risk_state(
+            cooldown_until=datetime(2026, 8, 10, 13, 0, 0, tzinfo=timezone.utc)
+        )
+
+        handle_book_signal(conn, _book_signal())
+
+        mock_risk.evaluate_order.assert_not_called()
+        mock_db.insert_signal_order.assert_not_called()
+
+
+def test_handle_signal_risk_blocked_info_logged_once_per_window(
+    mock_risk, monkeypatch, caplog
+):
+    # The signal is re-swept every poll (~2s) for a full hour, so the
+    # kill-switch skip must log info once per recheck window per signal,
+    # then debug. Log throttling ONLY: the risk-state DB check still runs on
+    # every sweep (a RESET recovers on the next round), and no order is made.
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(signal_flow, "_now", lambda: clock["t"])
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_signal_env(mock_db)
+        mock_db.load_risk_block.return_value = _tripped_risk_state(
+            kill_triggered_at=datetime(2026, 8, 10, 11, 0, 0, tzinfo=timezone.utc)
+        )
+
+        with caplog.at_level(logging.DEBUG, logger=_SIGNAL_FLOW_LOG):
+            handle_signal(conn, _signal())
+            handle_signal(conn, _signal())  # same signal, next ~2s sweep
+
+            assert mock_db.load_risk_block.call_count == 2  # checked every sweep
+            mock_db.insert_signal_order.assert_not_called()
+            infos = [
+                r
+                for r in caplog.records
+                if r.levelno == logging.INFO and "risk-blocked" in r.getMessage()
+            ]
+            assert len(infos) == 1
+
+            clock["t"] += 61  # TRADEPULSE_RISK_RECHECK_SEC default expired
+            handle_signal(conn, _signal())
+
+        assert mock_db.load_risk_block.call_count == 3
+        mock_db.insert_signal_order.assert_not_called()
+        infos = [
+            r
+            for r in caplog.records
+            if r.levelno == logging.INFO and "risk-blocked" in r.getMessage()
+        ]
+        assert len(infos) == 2
+
+
+def test_handle_book_signal_risk_blocked_info_logged_once_per_window(
+    mock_risk, monkeypatch, caplog
+):
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(signal_flow, "_now", lambda: clock["t"])
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_book_env(mock_db)
+        mock_db.load_risk_block.return_value = _tripped_risk_state(
+            cooldown_until=datetime(2026, 8, 10, 13, 0, 0, tzinfo=timezone.utc)
+        )
+
+        with caplog.at_level(logging.DEBUG, logger=_SIGNAL_FLOW_LOG):
+            handle_book_signal(conn, _book_signal())
+            handle_book_signal(conn, _book_signal())  # same signal, next sweep
+
+            assert mock_db.load_risk_block.call_count == 2  # checked every sweep
+            mock_db.insert_signal_order.assert_not_called()
+            infos = [
+                r
+                for r in caplog.records
+                if r.levelno == logging.INFO and "risk-blocked" in r.getMessage()
+            ]
+            assert len(infos) == 1
+
+            clock["t"] += 61  # TRADEPULSE_RISK_RECHECK_SEC default expired
+            handle_book_signal(conn, _book_signal())
+
+        assert mock_db.load_risk_block.call_count == 3
+        mock_db.insert_signal_order.assert_not_called()
+        infos = [
+            r
+            for r in caplog.records
+            if r.levelno == logging.INFO and "risk-blocked" in r.getMessage()
+        ]
+        assert len(infos) == 2
+
+
+def test_handle_signal_live_allowed_inserts_live_order(mock_risk, monkeypatch):
+    monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _live_signal_env(mock_db)
+
+        handle_signal(conn, _signal())
+
+        mock_db.insert_signal_order.assert_called_once()
+        kwargs = mock_db.insert_signal_order.call_args.kwargs
+        assert kwargs["mode"] == "LIVE"
+        assert kwargs["connection_id"] == 55
+        evaluate_kwargs = mock_risk.evaluate_order.call_args.kwargs
+        assert evaluate_kwargs["account_id"] == 99
+        assert evaluate_kwargs["qty"] == Decimal("0.5")
+
+
+def test_handle_signal_live_blocked_by_limits_does_not_insert(
+    mock_risk, monkeypatch
+):
+    monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "1")
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _live_signal_env(mock_db)
+        mock_risk.evaluate_order.return_value = _blocked_verdict()
+
+        handle_signal(conn, _signal())
+
+        mock_risk.evaluate_order.assert_called_once()
+        mock_db.insert_signal_order.assert_not_called()
+
+
+def test_handle_book_signal_calls_risk_evaluate_with_qty_1(mock_risk):
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_book_env(mock_db)
+
+        handle_book_signal(conn, _book_signal())
+
+        mock_db.insert_signal_order.assert_called_once()
+        kwargs = mock_risk.evaluate_order.call_args.kwargs
+        assert kwargs["account_id"] == 99
+        assert kwargs["qty"] == BOOK_ORDER_QTY
+        assert kwargs["price"] == Decimal("42000")
+        assert kwargs["side"] == "BUY"
+        assert kwargs["source"] == "SIGNAL"
+
+
+def test_handle_book_signal_blocked_by_limits_does_not_insert(mock_risk, caplog):
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_book_env(mock_db)
+        mock_risk.evaluate_order.return_value = _blocked_verdict()
+
+        with caplog.at_level(logging.WARNING, logger=_SIGNAL_FLOW_LOG):
+            handle_book_signal(conn, _book_signal())
+
+        mock_db.insert_signal_order.assert_not_called()
+        warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+        assert len(warnings) == 1
+        assert "ORDERS_PER_DAY" in warnings[0].getMessage()
+
+
+def test_handle_book_signal_unavailable_fails_closed(mock_risk):
+    conn = MagicMock()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_book_env(mock_db)
+        mock_risk.evaluate_order.side_effect = RiskApiUnavailable(
+            "request failed: ReadTimeout"
+        )
+
+        handle_book_signal(conn, _book_signal())  # must not raise
+
+        mock_db.insert_signal_order.assert_not_called()
+        conn.rollback.assert_not_called()
+
+
+def test_drain_signals_blocked_signal_does_not_rollback_batch(mock_risk):
+    conn = MagicMock()
+    bar1 = datetime(2026, 8, 10, 12, 0, 0, tzinfo=timezone.utc)
+    bar2 = datetime(2026, 8, 10, 13, 0, 0, tzinfo=timezone.utc)
+    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+        _paper_signal_env(mock_db)
+        mock_db.list_recent_unprocessed_signals.return_value = [
+            _signal(id=1, bar_time=bar1),
+            _signal(id=2, bar_time=bar2),
+        ]
+        mock_risk.evaluate_order.side_effect = [
+            _blocked_verdict(),
+            {"allowed": True, "checks": []},
+        ]
+
+        assert drain_signals(conn) == 2
+
+        conn.rollback.assert_not_called()
+        assert mock_risk.evaluate_order.call_count == 2
+        assert mock_db.insert_signal_order.call_count == 1
+        inserted = mock_db.insert_signal_order.call_args.kwargs
+        assert inserted["client_order_id"] == client_order_id(
+            UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"), bar2
+        )

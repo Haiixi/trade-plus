@@ -10,6 +10,7 @@ control proves the probes can observe the controlled trading path.
 from __future__ import annotations
 
 import ast
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -19,6 +20,8 @@ from uuid import UUID
 import tradepulse_runtime.chart_compute as chart_compute_module
 from tradepulse_runtime.chart_compute import run_isolated
 from tradepulse_runtime.chart_scripts import load_source
+from tradepulse_runtime.execution_engine import risk_api, signal_flow
+from tradepulse_runtime.execution_engine.risk_api import RiskApiUnavailable
 from tradepulse_runtime.execution_engine.signal_flow import client_order_id, handle_signal
 
 from chart_testkit import cached_dataset, run_reference, run_reference_incremental
@@ -224,6 +227,28 @@ def _paper_signal():
     }, bar
 
 
+@contextmanager
+def _risk_allowed():
+    """Patch the signal-flow risk gate to an allowed verdict.
+
+    handle_signal now consults the Java risk-limit service before inserting an
+    order (fail-closed). The positive controls only prove that the probes
+    observe the controlled trading path, so the client is mocked to allowed and
+    the module-level throttle cache is isolated around each test.
+    """
+    signal_flow._RISK_SKIP_CACHE.clear()
+    signal_flow._RISK_BLOCK_LOGGED.clear()
+    with patch("tradepulse_runtime.execution_engine.signal_flow.risk_api") as mock_risk:
+        mock_risk.RiskApiUnavailable = RiskApiUnavailable
+        mock_risk.base_url.return_value = risk_api.DEFAULT_BASE_URL
+        mock_risk.evaluate_order.return_value = {"allowed": True, "checks": []}
+        try:
+            yield mock_risk
+        finally:
+            signal_flow._RISK_SKIP_CACHE.clear()
+            signal_flow._RISK_BLOCK_LOGGED.clear()
+
+
 def test_positive_control_module_probe_sees_insert_signal_order():
     # The module-level probe used above replaces a whole module; this proves
     # the SAME probe type observes a write that only touches an attribute of
@@ -232,7 +257,9 @@ def test_positive_control_module_probe_sees_insert_signal_order():
     pub = UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
     acct = UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
     signal, _bar = _paper_signal()
-    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as flow_db:
+    with _risk_allowed(), patch(
+        "tradepulse_runtime.execution_engine.signal_flow.db"
+    ) as flow_db:
         flow_db.load_strategy.return_value = {
             "id": 10,
             "public_id": pub,
@@ -266,7 +293,9 @@ def test_positive_control_paper_path_inserts_signal_order():
     pub = UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
     acct = UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
     signal, bar = _paper_signal()
-    with patch("tradepulse_runtime.execution_engine.signal_flow.db") as mock_db:
+    with _risk_allowed(), patch(
+        "tradepulse_runtime.execution_engine.signal_flow.db"
+    ) as mock_db:
         mock_db.load_strategy.return_value = {
             "id": 10,
             "public_id": pub,
