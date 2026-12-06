@@ -71,7 +71,8 @@ public class SinaCnKlineAdapter {
             throw new ApiException(
                     ErrorCode.UPSTREAM_ERROR,
                     HttpStatus.BAD_GATEWAY,
-                    "Sina K-line request failed: " + ex.getMessage());
+                    "Sina K-line request failed: " + ex.getMessage())
+                    .withMessageZh("新浪 K 线请求失败：" + ex.getMessage());
         }
         if (body == null || body.isBlank()) {
             return List.of();
@@ -85,7 +86,8 @@ public class SinaCnKlineAdapter {
             throw new ApiException(
                     ErrorCode.UPSTREAM_ERROR,
                     HttpStatus.BAD_GATEWAY,
-                    "unexpected Sina K-line response");
+                    "unexpected Sina K-line response")
+                    .withMessageZh("新浪 K 线响应格式异常");
         }
         JsonNode array;
         try {
@@ -94,7 +96,8 @@ public class SinaCnKlineAdapter {
             throw new ApiException(
                     ErrorCode.UPSTREAM_ERROR,
                     HttpStatus.BAD_GATEWAY,
-                    "Sina K-line JSON parse failed");
+                    "Sina K-line JSON parse failed")
+                    .withMessageZh("新浪 K 线数据解析失败");
         }
         if (!array.isArray()) {
             return List.of();

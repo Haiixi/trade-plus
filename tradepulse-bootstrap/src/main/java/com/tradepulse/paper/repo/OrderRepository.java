@@ -58,4 +58,14 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Modifying
     @Query("update Order o set o.connectionId = null where o.connectionId = :connectionId")
     int clearConnection(@Param("connectionId") Long connectionId);
+
+    /** 解除订单与策略的绑定，便于删除策略（orders.strategy_id 无外键，交易记录保留，置空不留悬空 id）。 */
+    @Modifying
+    @Query("update Order o set o.strategyId = null where o.strategyId = :strategyId")
+    int clearStrategy(@Param("strategyId") Long strategyId);
+
+    /** 解除订单与组合的绑定，便于删除组合（orders.book_id 无外键，交易记录保留，置空不留悬空 id）。 */
+    @Modifying
+    @Query("update Order o set o.bookId = null where o.bookId = :bookId")
+    int clearBook(@Param("bookId") Long bookId);
 }

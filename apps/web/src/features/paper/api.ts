@@ -1,6 +1,7 @@
 import { apiFetch } from '../../shared/http';
 import type {
   AccountDetail,
+  AccountRisk,
   AccountStats,
   AccountSummary,
   CreateAccountBody,
@@ -43,7 +44,7 @@ export async function updateAccount(
 export async function updateAccountRisk(
   publicId: string,
   body: UpdateRiskBody,
-): Promise<NonNullable<AccountDetail['risk']>> {
+): Promise<AccountRisk> {
   return apiFetch(`/api/v1/paper/accounts/${encodeURIComponent(publicId)}/risk`, {
     method: 'PUT',
     body: JSON.stringify(body),

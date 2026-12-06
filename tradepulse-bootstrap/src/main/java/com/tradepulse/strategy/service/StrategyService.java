@@ -12,9 +12,12 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.chart.service.ChartSessionRegistry;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.domain.StrategyVersion;
@@ -26,6 +29,7 @@ import com.tradepulse.strategy.dto.response.StrategyDetailResponse;
 import com.tradepulse.strategy.dto.response.StrategyListResponse;
 import com.tradepulse.strategy.dto.response.StrategySummaryResponse;
 import com.tradepulse.backtest.repo.BacktestJobRepository;
+import com.tradepulse.backtest.repo.BacktestResultRepository;
 import com.tradepulse.book.repo.BookMemberRepository;
 import com.tradepulse.strategy.ladder.StrategyLadderEventRepository;
 import com.tradepulse.strategy.ladder.StrategyLadderStateRepository;
@@ -40,11 +44,15 @@ import com.tradepulse.subscription.dto.response.SubscriptionSummaryResponse;
 import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
+import com.tradepulse.paper.repo.OrderRepository;
+import com.tradepulse.paper.repo.PositionRepository;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class StrategyService {
 
     private static final String DIALECT_PYTHON = "PYTHON";
@@ -69,8 +77,12 @@ public class StrategyService {
     private final StrategyLadderStateService ladderStateService;
     private final BookMemberRepository bookMemberRepository;
     private final BacktestJobRepository backtestJobRepository;
+    private final BacktestResultRepository backtestResultRepository;
     private final StrategyLadderStateRepository ladderStateRepository;
     private final StrategyLadderEventRepository ladderEventRepository;
+    private final OrderRepository orderRepository;
+    private final PositionRepository positionRepository;
+    private final ChartSessionRegistry chartSessionRegistry;
 
     public StrategyDetailResponse create(
             AuthUserPrincipal principal, CreateStrategyRequest request) {
@@ -138,23 +150,32 @@ public class StrategyService {
         // 阶梯等级批量查一次（无状态行 / 平台策略 → L0）
         Map<Long, String> ladderLevels = ladderStateService.levelsOf(
                 strategies.stream().map(Strategy::getId).toList());
+        // 没有任何版本行的策略（脏数据 / 手工修库 / 写入半途失败）只跳过本条并告警，
+        // 不让整个列表 404；详情 / 保存路径（requireLatestVersion）仍严格校验
         List<StrategySummaryResponse> items =
                 strategies.stream()
-                        .map(
-                                strategy -> {
-                                    StrategyVersion latest =
-                                            strategyVersionRepository
-                                                    .findTopByStrategyIdOrderByVersionNoDesc(
-                                                            strategy.getId())
-                                                    .orElseThrow(
-                                                            () ->
-                                                                    new ApiException(
-                                                                            ErrorCode.NOT_FOUND,
-                                                                            HttpStatus.NOT_FOUND,
-                                                                            "Strategy version not found"));
-                                    return StrategySummaryResponse.from(
-                                            strategy, latest, ladderLevels.get(strategy.getId()));
-                                })
+                        .flatMap(
+                                strategy ->
+                                        strategyVersionRepository
+                                                .findTopByStrategyIdOrderByVersionNoDesc(
+                                                        strategy.getId())
+                                                .map(
+                                                        latest ->
+                                                                java.util.stream.Stream.of(
+                                                                        StrategySummaryResponse.from(
+                                                                                strategy,
+                                                                                latest,
+                                                                                ladderLevels.get(
+                                                                                        strategy.getId()))))
+                                                .orElseGet(
+                                                        () -> {
+                                                            log.warn(
+                                                                    "策略缺少版本行，列表跳过该条：id={}, publicId={}",
+                                                                    strategy.getId(),
+                                                                    strategy.getPublicId());
+                                                            return java.util.stream.Stream
+                                                                    .<StrategySummaryResponse>empty();
+                                                        }))
                         .toList();
         return new StrategyListResponse(items);
     }
@@ -167,7 +188,8 @@ public class StrategyService {
     }
 
     /**
-     * 删除策略（含平台内置策略）：级联清理版本、订阅、回测、组合成员、阶梯记录与信号。
+     * 删除策略（含平台内置策略）：级联清理版本、订阅、回测、组合成员、阶梯记录与信号，
+     * 并解绑订单/持仓、撤销把该策略当来源的图表会话。
      *
      * <p>平台内置策略也允许删除——它们是按库初始化的种子数据，不是全局只读资源；
      * 删掉后如需恢复，可重建库或重新初始化。
@@ -184,8 +206,14 @@ public class StrategyService {
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
-                                                "Strategy not found"));
+                                                "Strategy not found")
+                                                .withMessageZh("策略不存在"));
         Long id = strategy.getId();
+        // backtest_results.job_id 无 ON DELETE，必须先于任务删除（净值点由库级 CASCADE 处理）
+        backtestResultRepository.deleteByStrategyId(id);
+        // orders/positions 是交易记录：行保留，仅解绑 strategy_id（无外键，不留悬空 id）
+        orderRepository.clearStrategy(id);
+        positionRepository.clearStrategy(id);
         subscriptionRepository.deleteByStrategyId(id);
         backtestJobRepository.deleteByStrategyId(id);
         bookMemberRepository.deleteByStrategyId(id);
@@ -194,6 +222,19 @@ public class StrategyService {
         signalRepository.deleteByStrategyId(id);
         strategyVersionRepository.deleteByStrategyId(id);
         strategyRepository.delete(strategy);
+        // 撤销把该策略当来源的图表会话（平台策略可被任意用户挂载，按全量扫描）。
+        // 会话登记表是进程内状态、不参与事务，必须在提交后撤销，避免回滚后策略仍在而会话已没了。
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            UUID revokedPublicId = strategy.getPublicId();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    chartSessionRegistry.revokeAllReferencingStrategy(revokedPublicId);
+                }
+            });
+        } else {
+            chartSessionRegistry.revokeAllReferencingStrategy(strategy.getPublicId());
+        }
     }
 
     @Transactional
@@ -203,7 +244,8 @@ public class StrategyService {
             throw new ApiException(
                     ErrorCode.CONFLICT,
                     HttpStatus.CONFLICT,
-                    "Strategy can only be paused when ACTIVE");
+                    "Strategy can only be paused when ACTIVE")
+                    .withMessageZh("仅 ACTIVE 状态的策略可以暂停");
         }
         strategy.setStatus(STATUS_PAUSED);
         strategy.setUpdatedAt(Instant.now());
@@ -220,14 +262,16 @@ public class StrategyService {
             throw new ApiException(
                     ErrorCode.CONFLICT,
                     HttpStatus.CONFLICT,
-                    "Strategy can only be resumed when PAUSED or ERROR");
+                    "Strategy can only be resumed when PAUSED or ERROR")
+                    .withMessageZh("仅 PAUSED 或 ERROR 状态的策略可以恢复");
         }
         StrategyVersion latest = requireLatestVersion(strategy.getId());
         if (!TRANSPILE_OK.equals(latest.getTranspileStatus())) {
             throw new ApiException(
                     ErrorCode.CONFLICT,
                     HttpStatus.CONFLICT,
-                    "Only strategies with transpileStatus=OK can be resumed");
+                    "Only strategies with transpileStatus=OK can be resumed")
+                    .withMessageZh("仅 transpileStatus=OK 的策略可以恢复");
         }
         strategy.setStatus(STATUS_ACTIVE);
         strategy.setErrorCount(0);
@@ -287,7 +331,8 @@ public class StrategyService {
         throw new ApiException(
                 ErrorCode.VALIDATION_ERROR,
                 HttpStatus.BAD_REQUEST,
-                "Use PUT /api/v1/strategy-subscriptions/{publicId}/execution");
+                "Use PUT /api/v1/strategy-subscriptions/{publicId}/execution")
+                .withMessageZh("请使用 PUT /api/v1/strategy-subscriptions/{publicId}/execution");
     }
 
     @Transactional(readOnly = true)
@@ -326,7 +371,8 @@ public class StrategyService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "dialect must be PYTHON|PINE_LIKE|PINE_SCRIPT|AISCRIPT");
+                    "dialect must be PYTHON|PINE_LIKE|PINE_SCRIPT|AISCRIPT")
+                    .withMessageZh("dialect 必须是 PYTHON|PINE_LIKE|PINE_SCRIPT|AISCRIPT");
         }
         return d;
     }
@@ -344,12 +390,14 @@ public class StrategyService {
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
-                                                "Strategy not found"));
+                                                "Strategy not found")
+                                                .withMessageZh("策略不存在"));
         if (strategy.isPlatform() || strategy.getUserId().equals(userId)) {
             return strategy;
         }
         throw new ApiException(
-                ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Strategy access denied");
+                ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Strategy access denied")
+                .withMessageZh("无权访问该策略");
     }
 
     /** 写路径（pause/resume/addVersion/updateExecution）：平台内置策略只读，明确 403。 */
@@ -359,7 +407,8 @@ public class StrategyService {
             throw new ApiException(
                     ErrorCode.FORBIDDEN,
                     HttpStatus.FORBIDDEN,
-                    "Platform built-in strategy is read-only; copy it to your own strategies first");
+                    "Platform built-in strategy is read-only; copy it to your own strategies first")
+                    .withMessageZh("平台内置策略只读，请先复制到自己的策略");
         }
         return strategy;
     }
@@ -372,7 +421,8 @@ public class StrategyService {
                                 new ApiException(
                                         ErrorCode.NOT_FOUND,
                                         HttpStatus.NOT_FOUND,
-                                        "Strategy version not found"));
+                                        "Strategy version not found")
+                                        .withMessageZh("策略版本不存在"));
     }
 
     private static UUID parsePublicId(String publicId) {
@@ -380,7 +430,8 @@ public class StrategyService {
             return UUID.fromString(publicId);
         } catch (IllegalArgumentException ex) {
             throw new ApiException(
-                    ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Strategy not found");
+                    ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Strategy not found")
+                    .withMessageZh("策略不存在");
         }
     }
 
@@ -391,7 +442,8 @@ public class StrategyService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "assetClass must be CN_STOCK or CRYPTO");
+                    "assetClass must be CN_STOCK or CRYPTO")
+                    .withMessageZh("assetClass 必须是 CN_STOCK 或 CRYPTO");
         }
     }
 
@@ -418,7 +470,8 @@ public class StrategyService {
         }
         if (limit < 1) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "limit must be >= 1");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "limit must be >= 1")
+                    .withMessageZh("limit 必须 >= 1");
         }
         return Math.min(limit, MAX_SIGNAL_LIMIT);
     }

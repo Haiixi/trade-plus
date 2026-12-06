@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
+import { apiErrorText } from '../../../shared/http/errors';
+import {
+  ASSET_CLASS_LABELS,
+  ASSET_CLASS_OPTION_LABELS,
+  enumLabel,
+  EXEC_ENV_LABELS,
+  ORDER_STATUS_LABELS,
+  SIDE_LABELS,
+} from '../../../shared/enumLabels';
+import { useI18n } from '../../../shared/i18n';
+import type { UiLang } from '../../../shared/i18n';
 import { fetchInstruments } from '../../markets/api';
 import type { Instrument } from '../../markets/types';
 import { AppShell } from '../../shell/AppShell';
@@ -17,7 +28,6 @@ import {
   fetchAccounts,
   fetchOrders,
   updateAccount,
-  updateAccountRisk,
 } from '../api';
 import type {
   AccountDetail,
@@ -32,8 +42,8 @@ import type {
 
 const POLL_MS = 2000;
 
-function formatAssetClass(ac: AssetClass): string {
-  return ac === 'CN_STOCK' ? 'A 股' : '加密货币';
+function formatAssetClass(ac: AssetClass, lang: UiLang): string {
+  return enumLabel(ASSET_CLASS_LABELS, ac, lang);
 }
 
 function parseAcParam(raw: string | null): AssetClass {
@@ -44,10 +54,10 @@ function marketIdFromAssetClass(ac: AssetClass): string {
   return ac === 'CRYPTO' ? 'crypto' : 'cn-stock';
 }
 
-function accountLabel(a: Pick<AccountSummary, 'name' | 'assetClass' | 'cash'>): string {
+function accountLabel(a: Pick<AccountSummary, 'name' | 'assetClass' | 'cash'>, lang: UiLang): string {
   const trimmed = a.name?.trim();
   if (trimmed) return trimmed;
-  return `${formatAssetClass(a.assetClass)} · ${a.cash}`;
+  return `${formatAssetClass(a.assetClass, lang)} · ${a.cash}`;
 }
 
 function shortId(publicId: string): string {
@@ -78,6 +88,7 @@ function emptyOrderForm() {
 }
 
 export function PaperPage() {
+  const { lang } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const filterAc = parseAcParam(searchParams.get('ac'));
   const pageTab = searchParams.get('tab') === 'subscriptions' ? 'subscriptions' : 'accounts';
@@ -115,13 +126,6 @@ export function PaperPage() {
 
   const [renameValue, setRenameValue] = useState('');
   const [renaming, setRenaming] = useState(false);
-  const [editingRisk, setEditingRisk] = useState(false);
-  const [riskForm, setRiskForm] = useState({
-    maxOrderValue: '10000',
-    maxPositionValuePerInstrument: '',
-    maxTotalPositionValue: '',
-    maxOrdersPerMinute: '10',
-  });
   const [connections, setConnections] = useState<Connection[]>([]);
   const [mobilePane, setMobilePane] = useState<'list' | 'detail'>('list');
 
@@ -142,12 +146,12 @@ export function PaperPage() {
       const list = await fetchAccounts();
       setAccounts(list);
     } catch (err) {
-      if (err instanceof ApiError) setListError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setListError(apiErrorText(err, lang));
       else setListError('加载账户失败');
     } finally {
       setLoadingList(false);
     }
-  }, []);
+  }, [lang]);
 
   const refreshDetail = useCallback(async (accountId: string) => {
     try {
@@ -161,10 +165,10 @@ export function PaperPage() {
       setStats(st);
       setDetailError(null);
     } catch (err) {
-      if (err instanceof ApiError) setDetailError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setDetailError(apiErrorText(err, lang));
       else setDetailError('加载账户详情失败');
     }
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
     void loadAccounts();
@@ -265,7 +269,7 @@ export function PaperPage() {
         })
         .catch((err) => {
           if (cancelled) return;
-          if (err instanceof ApiError) setInstError(`${err.code}: ${err.message}`);
+          if (err instanceof ApiError) setInstError(apiErrorText(err, lang));
           else setInstError('搜索标的失败');
           setInstHits([]);
         })
@@ -283,6 +287,7 @@ export function PaperPage() {
     orderForm.instrumentLabel,
     selectedId,
     detail,
+    lang,
   ]);
 
   function setFilterAc(ac: AssetClass) {
@@ -316,7 +321,7 @@ export function PaperPage() {
       setSelectedId(acct.publicId);
       setMobilePane('detail');
     } catch (err) {
-      if (err instanceof ApiError) setCreateError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setCreateError(apiErrorText(err, lang));
       else setCreateError('创建失败');
     } finally {
       setPending(false);
@@ -334,47 +339,8 @@ export function PaperPage() {
       setRenaming(false);
       await loadAccounts();
     } catch (err) {
-      if (err instanceof ApiError) setDetailError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setDetailError(apiErrorText(err, lang));
       else setDetailError('改名失败');
-    } finally {
-      setPending(false);
-    }
-  }
-
-  function openRiskEditor() {
-    const r = detail?.risk;
-    setRiskForm({
-      maxOrderValue: r?.maxOrderValue ?? '10000',
-      maxPositionValuePerInstrument: r?.maxPositionValuePerInstrument ?? '',
-      maxTotalPositionValue: r?.maxTotalPositionValue ?? '',
-      maxOrdersPerMinute: String(r?.maxOrdersPerMinute ?? 10),
-    });
-    setEditingRisk((v) => !v);
-    setRenaming(false);
-  }
-
-  async function onSaveRisk(e: FormEvent) {
-    e.preventDefault();
-    if (!selectedId) return;
-    const perMin = Number(riskForm.maxOrdersPerMinute);
-    if (!Number.isInteger(perMin) || perMin < 1 || perMin > 1000) {
-      setDetailError('每分钟笔数须为 1–1000 的整数');
-      return;
-    }
-    setPending(true);
-    setDetailError(null);
-    try {
-      const risk = await updateAccountRisk(selectedId, {
-        maxOrderValue: riskForm.maxOrderValue.trim() || null,
-        maxPositionValuePerInstrument: riskForm.maxPositionValuePerInstrument.trim() || null,
-        maxTotalPositionValue: riskForm.maxTotalPositionValue.trim() || null,
-        maxOrdersPerMinute: perMin,
-      });
-      setDetail((prev) => (prev ? { ...prev, risk } : prev));
-      setEditingRisk(false);
-    } catch (err) {
-      if (err instanceof ApiError) setDetailError(`${err.code}: ${err.message}`);
-      else setDetailError('保存风控失败');
     } finally {
       setPending(false);
     }
@@ -382,7 +348,7 @@ export function PaperPage() {
 
   async function onDeleteAccount() {
     if (!selectedId) return;
-    const label = detail ? accountLabel(detail) : selectedId;
+    const label = detail ? accountLabel(detail, lang) : selectedId;
     if (!window.confirm(`确定删除账户「${label}」？此操作不可恢复。`)) return;
     setPending(true);
     setDetailError(null);
@@ -394,7 +360,7 @@ export function PaperPage() {
       setMobilePane('list');
       await loadAccounts();
     } catch (err) {
-      if (err instanceof ApiError) setDetailError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setDetailError(apiErrorText(err, lang));
       else setDetailError('删除失败');
     } finally {
       setPending(false);
@@ -460,7 +426,7 @@ export function PaperPage() {
       setOrderForm((f) => ({ ...f, quantity: '', price: '', limitPrice: '' }));
       await refreshDetail(selectedId);
     } catch (err) {
-      if (err instanceof ApiError) setOrderError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setOrderError(apiErrorText(err, lang));
       else setOrderError('下单失败');
     } finally {
       setPending(false);
@@ -474,7 +440,7 @@ export function PaperPage() {
       await cancelOrder(publicId);
       await refreshDetail(selectedId);
     } catch (err) {
-      if (err instanceof ApiError) setDetailError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setDetailError(apiErrorText(err, lang));
       else setDetailError('撤单失败');
     }
   }
@@ -580,7 +546,7 @@ export function PaperPage() {
                     setMobilePane('detail');
                   }}
                 >
-                  <strong>{accountLabel(a)}</strong>
+                  <strong>{accountLabel(a, lang)}</strong>
                   <span className="small muted">
                     {shortId(a.publicId)} · {formatDate(a.createdAt)} · {a.currency}
                   </span>
@@ -606,38 +572,36 @@ export function PaperPage() {
                 <div className="panel-head">
                   <div>
                     <h2 className="panel-title">
-                      {detail ? accountLabel(detail) : accountLabel(selected)}
+                      {detail ? accountLabel(detail, lang) : accountLabel(selected, lang)}
                     </h2>
                     <div className="small muted">
-                      {formatAssetClass(selected.assetClass)} · {selected.currency} ·{' '}
+                      {formatAssetClass(selected.assetClass, lang)} · {selected.currency} ·{' '}
                       {shortId(selected.publicId)}
                     </div>
                   </div>
                   <div className="panel-actions">
                     <span className="badge">现金 {detail?.cash ?? selected.cash}</span>
                     {detail?.risk ? (
-                      <span className="badge" title="LIVE 风控">
+                      <span
+                        className="badge"
+                        title="账户限额：在「仓位风控 → 账户限额」设置；仅对实盘（LIVE）单生效"
+                      >
                         单笔≤{detail.risk.maxOrderValue ?? '∞'} · {detail.risk.maxOrdersPerMinute}/分
                       </span>
                     ) : null}
+                    <Link
+                      className="btn btn-sm"
+                      to={`/position?account=${encodeURIComponent(selected.publicId)}`}
+                    >
+                      去设置
+                    </Link>
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={() => {
-                        setRenaming((v) => !v);
-                        setEditingRisk(false);
-                      }}
+                      onClick={() => setRenaming((v) => !v)}
                       disabled={pending}
                     >
                       改名
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => openRiskEditor()}
-                      disabled={pending}
-                    >
-                      风控
                     </button>
                     <button
                       type="button"
@@ -726,93 +690,6 @@ export function PaperPage() {
                             setRenaming(false);
                             setRenameValue(detail?.name ?? '');
                           }}
-                          disabled={pending}
-                        >
-                          取消
-                        </button>
-                      </div>
-                    </div>
-                  </form>
-                ) : null}
-
-                {editingRisk ? (
-                  <form
-                    className="panel-body"
-                    style={{ paddingBottom: 0 }}
-                    onSubmit={(e) => void onSaveRisk(e)}
-                  >
-                    <p className="small muted" style={{ marginTop: 0 }}>
-                      LIVE 下单风控（空表示该维度不限制；Java API 与 execution 引擎双侧校验）
-                    </p>
-                    <div className="toolbar">
-                      <div className="toolbar-group" style={{ flex: 1, flexWrap: 'wrap' }}>
-                        <label className="small muted">
-                          单笔名义
-                          <input
-                            className="input"
-                            style={{ width: 110, marginLeft: 6 }}
-                            value={riskForm.maxOrderValue}
-                            onChange={(e) =>
-                              setRiskForm((f) => ({ ...f, maxOrderValue: e.target.value }))
-                            }
-                            placeholder="不限"
-                            aria-label="单笔名义上限"
-                          />
-                        </label>
-                        <label className="small muted">
-                          单标的仓位
-                          <input
-                            className="input"
-                            style={{ width: 110, marginLeft: 6 }}
-                            value={riskForm.maxPositionValuePerInstrument}
-                            onChange={(e) =>
-                              setRiskForm((f) => ({
-                                ...f,
-                                maxPositionValuePerInstrument: e.target.value,
-                              }))
-                            }
-                            placeholder="不限"
-                            aria-label="单标的仓位上限"
-                          />
-                        </label>
-                        <label className="small muted">
-                          总仓位
-                          <input
-                            className="input"
-                            style={{ width: 110, marginLeft: 6 }}
-                            value={riskForm.maxTotalPositionValue}
-                            onChange={(e) =>
-                              setRiskForm((f) => ({
-                                ...f,
-                                maxTotalPositionValue: e.target.value,
-                              }))
-                            }
-                            placeholder="不限"
-                            aria-label="总仓位上限"
-                          />
-                        </label>
-                        <label className="small muted">
-                          每分钟笔数
-                          <input
-                            className="input"
-                            style={{ width: 72, marginLeft: 6 }}
-                            value={riskForm.maxOrdersPerMinute}
-                            onChange={(e) =>
-                              setRiskForm((f) => ({
-                                ...f,
-                                maxOrdersPerMinute: e.target.value,
-                              }))
-                            }
-                            aria-label="每分钟最大下单数"
-                          />
-                        </label>
-                        <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>
-                          保存风控
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => setEditingRisk(false)}
                           disabled={pending}
                         >
                           取消
@@ -936,7 +813,7 @@ export function PaperPage() {
                     {detail?.assetClass === 'CRYPTO' ? (
                       <>
                         <div className="field">
-                          <label htmlFor="paper-mode">模式</label>
+                          <label htmlFor="paper-mode">下单环境</label>
                           <select
                             id="paper-mode"
                             className="select"
@@ -952,16 +829,16 @@ export function PaperPage() {
                               }))
                             }
                           >
-                            <option value="PAPER">PAPER</option>
-                            <option value="LIVE">LIVE</option>
+                            <option value="PAPER">{enumLabel(EXEC_ENV_LABELS, 'PAPER', lang)}</option>
+                            <option value="LIVE">{enumLabel(EXEC_ENV_LABELS, 'LIVE', lang)}</option>
                           </select>
                         </div>
                         {orderForm.mode === 'LIVE' ? (
                           <>
                             <p className="small muted" style={{ margin: '0 0 8px' }}>
                               LIVE 仅支持加密 <strong>SPOT 市价</strong>（BINANCE/OKX:SPOT:…）；合约
-                              SWAP / LIMIT / A 股实盘未开放。账户风控见详情徽章（单笔上限 /
-                              每分钟笔数）；execution 侧同样校验。
+                              SWAP / LIMIT / A 股实盘未开放。账户限额（单笔名义 / 单标的 / 总仓位 /
+                              每分钟笔数）在「仓位风控 → 账户限额」设置，仅对实盘单生效。
                             </p>
                             <div className="field">
                               <label htmlFor="paper-connection">交易所连接</label>
@@ -1016,8 +893,8 @@ export function PaperPage() {
                           setOrderForm((f) => ({ ...f, side: e.target.value as OrderSide }))
                         }
                       >
-                        <option value="BUY">BUY</option>
-                        <option value="SELL">SELL</option>
+                        <option value="BUY">{enumLabel(SIDE_LABELS, 'BUY', lang)}</option>
+                        <option value="SELL">{enumLabel(SIDE_LABELS, 'SELL', lang)}</option>
                       </select>
                     </div>
                     <div className="field">
@@ -1093,7 +970,7 @@ export function PaperPage() {
                             <th>数量</th>
                             <th>类型</th>
                             <th>价格</th>
-                            <th>模式</th>
+                            <th>下单环境</th>
                             <th>状态</th>
                             <th>操作</th>
                           </tr>
@@ -1112,7 +989,7 @@ export function PaperPage() {
                               <td className="mono" data-label="策略">
                                 {o.strategyPublicId ?? '—'}
                               </td>
-                              <td data-label="方向">{o.side}</td>
+                              <td data-label="方向">{enumLabel(SIDE_LABELS, o.side, lang)}</td>
                               <td className="mono" data-label="数量">
                                 {o.quantity}
                               </td>
@@ -1122,9 +999,9 @@ export function PaperPage() {
                                   ? o.limitPrice
                                   : o.price}
                               </td>
-                              <td data-label="模式">{o.mode}</td>
+                              <td data-label="下单环境">{enumLabel(EXEC_ENV_LABELS, o.mode, lang)}</td>
                               <td data-label="状态">
-                                {o.status}
+                                {enumLabel(ORDER_STATUS_LABELS, o.status, lang)}
                                 {o.rejectReason ? (
                                   <span className="small muted"> · {o.rejectReason}</span>
                                 ) : null}
@@ -1194,8 +1071,8 @@ export function PaperPage() {
                         }))
                       }
                     >
-                      <option value="CN_STOCK">CN_STOCK（A 股）</option>
-                      <option value="CRYPTO">CRYPTO（加密）</option>
+                      <option value="CN_STOCK">{enumLabel(ASSET_CLASS_OPTION_LABELS, 'CN_STOCK', lang)}</option>
+                      <option value="CRYPTO">{enumLabel(ASSET_CLASS_OPTION_LABELS, 'CRYPTO', lang)}</option>
                     </select>
                   </div>
                   <div className="field">

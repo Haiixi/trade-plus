@@ -28,8 +28,9 @@ import com.tradepulse.auth.domain.User;
 import com.tradepulse.auth.repo.UserRepository;
 
 /**
- * 渠道类型收窄端到端：EMAIL / SMS 拒绝新增与 PATCH；存量 EMAIL 行仍可读
- * （kind 原样、supported=false），被规则选中或测试发送时明确失败（设计 §8）。
+ * 渠道类型收窄端到端：EMAIL / SMS 拒绝新增与 PATCH；WECOM_GROUP 已下线——新增/修改 400、
+ * 测试发送 400，存量行列表 supported=false、被规则选中时安全忽略（INBOX_ONLY，不是 FAILED）；
+ * 存量 EMAIL 行被规则选中或测试发送时明确失败（设计 §8）。
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -188,6 +189,91 @@ class AlertChannelKindApiTest {
                 .andExpect(status().isOk())
                 .andReturn();
         assertThat(readJson(test).path("status").asString()).isEqualTo("FAILED");
+    }
+
+    /** 企业微信已下线：POST / PATCH 均 400 且 message 含「企业微信已下线」。 */
+    @Test
+    void wecomKind_createAndPatch_rejected() throws Exception {
+        TestUser user = newUser();
+
+        MvcResult created = mockMvc.perform(
+                        post("/api/v1/alert-channels")
+                                .header(HttpHeaders.AUTHORIZATION, bearer(user.token()))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"kind\":\"WECOM_GROUP\",\"name\":\"企微群\","
+                                        + "\"config\":\"https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=abc\"}"))
+                .andExpect(status().isBadRequest())
+                .andReturn();
+        JsonNode body = readJson(created);
+        assertThat(body.path("code").asString()).isEqualTo("VALIDATION_ERROR");
+        assertThat(body.path("message").asString()).contains("企业微信已下线");
+
+        String publicId = createChannel(user.token(), "FEISHU_WEBHOOK", "原名");
+        mockMvc.perform(
+                        patch("/api/v1/alert-channels/" + publicId)
+                                .header(HttpHeaders.AUTHORIZATION, bearer(user.token()))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"kind\":\"WECOM_GROUP\",\"name\":\"想改成企微\"}"))
+                .andExpect(status().isBadRequest());
+        AlertChannel untouched = byPublicId(publicId);
+        assertThat(untouched.getKind()).isEqualTo("FEISHU_WEBHOOK");
+        assertThat(untouched.getName()).isEqualTo("原名");
+    }
+
+    /**
+     * 存量 WECOM 行：列表 supported=false；测试发送 400（不下发）；
+     * 规则只选中它时发布事件 → INBOX_ONLY（不是 FAILED / PARTIAL）、attempts 为 0、note 含「已下线」。
+     */
+    @Test
+    void legacyWecomRow_ignoredOnDelivery_andTestSendRejected() throws Exception {
+        TestUser user = newUser();
+        AlertChannel retired = channelRepository.save(
+                AlertChannel.of(user.userId(), "WECOM_GROUP", "存量企微渠道", "legacy-wecom-config"));
+
+        MvcResult listed = mockMvc.perform(
+                        get("/api/v1/alert-channels")
+                                .header(HttpHeaders.AUTHORIZATION, bearer(user.token())))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode row = null;
+        for (JsonNode item : readJson(listed)) {
+            if (item.path("publicId").asString().equals(retired.getPublicId().toString())) {
+                row = item;
+            }
+        }
+        assertThat(row).as("列表应包含存量 WECOM_GROUP 渠道").isNotNull();
+        assertThat(row.path("kind").asString()).isEqualTo("WECOM_GROUP");
+        assertThat(row.path("supported").asBoolean()).isFalse();
+
+        mockMvc.perform(
+                        post("/api/v1/alert-channels/" + retired.getPublicId() + "/test")
+                                .header(HttpHeaders.AUTHORIZATION, bearer(user.token()))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"text\":\"渠道测试\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(
+                        put("/api/v1/alert-rules")
+                                .header(HttpHeaders.AUTHORIZATION, bearer(user.token()))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"rules\":[{\"eventType\":\"SIGNAL_CREATED\","
+                                        + "\"level\":\"WARN\",\"channelPublicIds\":[\""
+                                        + retired.getPublicId()
+                                        + "\"],\"silenceSeconds\":0,\"aggregateSeconds\":0,"
+                                        + "\"enabled\":true}]}"))
+                .andExpect(status().isOk());
+
+        MvcResult published = mockMvc.perform(
+                        post("/api/v1/alert-events/test-publish")
+                                .header(HttpHeaders.AUTHORIZATION, bearer(user.token()))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"eventType\":\"SIGNAL_CREATED\",\"title\":\"企微下线投递测试\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode event = readJson(published);
+        assertThat(event.path("status").asString()).isEqualTo("INBOX_ONLY");
+        assertThat(event.path("attempts").asInt()).isZero();
+        assertThat(event.path("deliveryNote").asString()).contains("已下线");
     }
 
     private TestUser newUser() throws Exception {

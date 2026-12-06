@@ -131,6 +131,10 @@ public class AlertConfigService {
 
     private static String normalizeKind(String kind) {
         String value = kind == null ? "" : kind.trim().toUpperCase();
+        // 已下线类型（企业微信）单独拒绝并给出迁移提示；EMAIL / SMS 走通用兜底
+        if (AlertChannelKinds.isRetired(value)) {
+            throw bad(AlertChannelKinds.WECOM_RETIRED_MESSAGE);
+        }
         if (!AlertChannelKinds.isSupported(value)) {
             throw bad(AlertChannelKinds.UNSUPPORTED_KIND_MESSAGE);
         }
@@ -138,6 +142,8 @@ public class AlertConfigService {
     }
 
     private static ApiException bad(String message) {
-        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message);
+        // 调用点传入的 message 均为中文文案，直接透传为中文消息
+        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message)
+                .withMessageZh(message);
     }
 }

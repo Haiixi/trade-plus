@@ -23,6 +23,9 @@ public class ChartApiException extends RuntimeException {
     private final List<Map<String, Object>> diagnostics;
     private final boolean retryable;
 
+    /** 中文消息（可空）：中文模式下前端优先展示。 */
+    private String messageZh;
+
     public ChartApiException(String code, HttpStatus status, String message) {
         this(code, status, message, null, null, false);
     }
@@ -56,6 +59,12 @@ public class ChartApiException extends RuntimeException {
         this.missingCapabilities = missingCapabilities;
         this.diagnostics = diagnostics;
         this.retryable = retryable;
+    }
+
+    /** 链式设置中文消息。 */
+    public ChartApiException withMessageZh(String messageZh) {
+        this.messageZh = messageZh;
+        return this;
     }
 
     /** 编译诊断条目：{code, severity, message, line, column}。 */

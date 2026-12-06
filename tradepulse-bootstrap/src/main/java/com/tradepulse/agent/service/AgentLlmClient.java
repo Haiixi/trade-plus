@@ -59,7 +59,7 @@ public class AgentLlmClient {
                         List.of(LlmMessage.system(SYSTEM_PROMPT), LlmMessage.user(userText == null ? "" : userText)),
                         null);
         if (result.content() == null || result.content().isBlank()) {
-            throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid");
+            throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid", "LLM 响应不合法");
         }
         return result.content();
     }
@@ -78,13 +78,16 @@ public class AgentLlmClient {
                     .retrieve()
                     .body(String.class);
         } catch (RestClientResponseException ex) {
-            throw upstream(HttpStatus.BAD_GATEWAY, summarizeUpstream(ex));
+            throw upstream(
+                    HttpStatus.BAD_GATEWAY,
+                    summarizeUpstream(ex),
+                    summarizeUpstreamZh(ex));
         } catch (RestClientException ex) {
-            throw upstream(HttpStatus.SERVICE_UNAVAILABLE, "LLM request timed out");
+            throw upstream(HttpStatus.SERVICE_UNAVAILABLE, "LLM request timed out", "LLM 请求超时");
         } catch (ApiException ex) {
             throw ex;
         } catch (RuntimeException ex) {
-            throw upstream(HttpStatus.BAD_GATEWAY, "LLM request failed");
+            throw upstream(HttpStatus.BAD_GATEWAY, "LLM request failed", "LLM 请求失败");
         }
         return parseCompletion(body);
     }
@@ -126,18 +129,24 @@ public class AgentLlmClient {
                                 + ")"
                                 + (errBody.isBlank()
                                         ? ""
-                                        : ": " + truncate(redactSecrets(errBody.trim()), 280)));
+                                        : ": " + truncate(redactSecrets(errBody.trim()), 280)),
+                        "LLM 请求失败（HTTP "
+                                + response.statusCode()
+                                + "）"
+                                + (errBody.isBlank()
+                                        ? ""
+                                        : "：" + truncate(redactSecrets(errBody.trim()), 280)));
             }
             return parseStreamingCompletion(response.body(), onContentDelta);
         } catch (ApiException ex) {
             throw ex;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            throw upstream(HttpStatus.SERVICE_UNAVAILABLE, "LLM request timed out");
+            throw upstream(HttpStatus.SERVICE_UNAVAILABLE, "LLM request timed out", "LLM 请求超时");
         } catch (java.net.http.HttpTimeoutException ex) {
-            throw upstream(HttpStatus.SERVICE_UNAVAILABLE, "LLM request timed out");
+            throw upstream(HttpStatus.SERVICE_UNAVAILABLE, "LLM request timed out", "LLM 请求超时");
         } catch (Exception ex) {
-            throw upstream(HttpStatus.BAD_GATEWAY, "LLM request failed");
+            throw upstream(HttpStatus.BAD_GATEWAY, "LLM request failed", "LLM 请求失败");
         }
     }
 
@@ -181,11 +190,11 @@ public class AgentLlmClient {
         } catch (ApiException ex) {
             throw ex;
         } catch (Exception ex) {
-            throw upstream(HttpStatus.BAD_GATEWAY, "LLM stream invalid");
+            throw upstream(HttpStatus.BAD_GATEWAY, "LLM stream invalid", "LLM 流式响应不合法");
         }
         String text = content.toString();
         if (text.isBlank()) {
-            throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid");
+            throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid", "LLM 响应不合法");
         }
         return new LlmCompletion(text, List.of());
     }
@@ -241,12 +250,12 @@ public class AgentLlmClient {
 
     private static LlmCompletion parseCompletion(String body) {
         if (body == null || body.isBlank()) {
-            throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid");
+            throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid", "LLM 响应不合法");
         }
         try {
             JsonNode message = MAPPER.readTree(body).path("choices").path(0).path("message");
             if (message.isMissingNode() || message.isNull()) {
-                throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid");
+                throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid", "LLM 响应不合法");
             }
             String content = textOrNull(message.path("content"));
             List<LlmToolCall> toolCalls = parseToolCalls(message.path("tool_calls"));
@@ -260,13 +269,13 @@ public class AgentLlmClient {
                 }
             }
             if ((content == null || content.isBlank()) && toolCalls.isEmpty()) {
-                throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid");
+                throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid", "LLM 响应不合法");
             }
             return new LlmCompletion(content, toolCalls);
         } catch (ApiException ex) {
             throw ex;
         } catch (RuntimeException ex) {
-            throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid");
+            throw upstream(HttpStatus.BAD_GATEWAY, "LLM response invalid", "LLM 响应不合法");
         }
     }
 
@@ -319,8 +328,9 @@ public class AgentLlmClient {
         return value == null ? "" : value;
     }
 
-    private static ApiException upstream(HttpStatus status, String message) {
-        return new ApiException(ErrorCode.UPSTREAM_ERROR, status, message);
+    private static ApiException upstream(HttpStatus status, String message, String messageZh) {
+        return new ApiException(ErrorCode.UPSTREAM_ERROR, status, message)
+                .withMessageZh(messageZh);
     }
 
     /** Prefer a short upstream message so misconfigured model/path is actionable. */
@@ -332,6 +342,17 @@ public class AgentLlmClient {
         }
         int code = ex.getStatusCode().value();
         return "LLM request failed (HTTP " + code + ")";
+    }
+
+    /** {@link #summarizeUpstream} 的中文版本：结构与英文版一致，供 messageZh 使用。 */
+    private static String summarizeUpstreamZh(RestClientResponseException ex) {
+        String body = ex.getResponseBodyAsString();
+        String detail = extractUpstreamMessage(body);
+        if (detail != null && !detail.isBlank()) {
+            return "LLM 请求失败：" + redactSecrets(truncate(detail, 280));
+        }
+        int code = ex.getStatusCode().value();
+        return "LLM 请求失败（HTTP " + code + "）";
     }
 
     private static String redactSecrets(String value) {

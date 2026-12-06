@@ -152,11 +152,13 @@ public class CustomIndicatorService {
             throw new ApiException(
                     ErrorCode.CONFLICT,
                     HttpStatus.CONFLICT,
-                    "indicator is in ERROR state: " + entity.getLastError());
+                    "indicator is in ERROR state: " + entity.getLastError())
+                    .withMessageZh("指标处于 ERROR 状态：" + entity.getLastError());
         }
         Intervals.requireSupported(interval);
         if (!instrumentRepository.existsByInstrumentId(instrumentId)) {
-            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Instrument not found");
+            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Instrument not found")
+                    .withMessageZh("标的不存在");
         }
 
         int safeLimit = limit == null ? DEFAULT_LIMIT : Math.min(Math.max(limit, 1), MAX_LIMIT);
@@ -206,10 +208,12 @@ public class CustomIndicatorService {
                 throw new ApiException(
                         ErrorCode.UPSTREAM_ERROR,
                         HttpStatus.BAD_GATEWAY,
-                        outcome.error());
+                        outcome.error())
+                        .withMessageZh("指标计算服务出错：" + outcome.error());
             }
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, outcome.error());
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, outcome.error())
+                    .withMessageZh("指标计算出错：" + outcome.error());
         }
 
         Instant asOf =
@@ -266,16 +270,16 @@ public class CustomIndicatorService {
             String type = String.valueOf(spec.getOrDefault("type", "float"));
             double value = toParamValue(spec, overrides.get(key));
             if (!Double.isFinite(value)) {
-                throw paramError(key, overrides.get(key), "is not a finite number");
+                throw paramError(key, overrides.get(key), "is not a finite number", "不是有限数值");
             }
             if ("int".equals(type) && value != Math.floor(value)) {
-                throw paramError(key, overrides.get(key), "must be an integer");
+                throw paramError(key, overrides.get(key), "must be an integer", "必须是整数");
             }
             if (spec.get("min") instanceof Number min && value < min.doubleValue()) {
-                throw paramError(key, value, "below min " + min);
+                throw paramError(key, value, "below min " + min, "小于最小值 " + min);
             }
             if (spec.get("max") instanceof Number max && value > max.doubleValue()) {
-                throw paramError(key, value, "above max " + max);
+                throw paramError(key, value, "above max " + max, "大于最大值 " + max);
             }
             params.put(key, "int".equals(type) ? (long) value : value);
         }
@@ -289,15 +293,17 @@ public class CustomIndicatorService {
         try {
             return Double.parseDouble(raw.trim());
         } catch (NumberFormatException ex) {
-            throw paramError(spec.get("key"), raw, "is not a number");
+            throw paramError(spec.get("key"), raw, "is not a number", "不是数字");
         }
     }
 
-    private static ApiException paramError(Object key, Object value, String reason) {
+    private static ApiException paramError(
+            Object key, Object value, String reason, String reasonZh) {
         return new ApiException(
                 ErrorCode.VALIDATION_ERROR,
                 HttpStatus.BAD_REQUEST,
-                "invalid indicator param " + key + "=" + value + " (" + reason + ")");
+                "invalid indicator param " + key + "=" + value + " (" + reason + ")")
+                .withMessageZh("无效的指标参数 " + key + "=" + value + "（" + reasonZh + "）");
     }
 
     private static List<Map<String, String>> toBars(List<Candle> candles) {
@@ -324,7 +330,8 @@ public class CustomIndicatorService {
                         () ->
                                 new ApiException(
                                         ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND,
-                                        "Indicator not found"));
+                                        "Indicator not found")
+                                        .withMessageZh("指标不存在"));
     }
 
     /** 写路径（update/delete）：平台内置指标只读，明确 403。 */
@@ -338,15 +345,18 @@ public class CustomIndicatorService {
             throw new ApiException(
                     ErrorCode.FORBIDDEN,
                     HttpStatus.FORBIDDEN,
-                    "Platform built-in indicator is read-only");
+                    "Platform built-in indicator is read-only")
+                    .withMessageZh("平台内置指标只读");
         }
-        throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Indicator not found");
+        throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Indicator not found")
+                .withMessageZh("指标不存在");
     }
 
     private static String requireName(String raw) {
         if (raw == null || raw.isBlank()) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "name must not be blank");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "name must not be blank")
+                    .withMessageZh("name 不能为空");
         }
         return raw.trim();
     }
@@ -356,13 +366,15 @@ public class CustomIndicatorService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "sourceText must not be blank");
+                    "sourceText must not be blank")
+                    .withMessageZh("必须提供 sourceText");
         }
         if (raw.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_SOURCE_BYTES) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "sourceText exceeds 256KB limit");
+                    "sourceText exceeds 256KB limit")
+                    .withMessageZh("sourceText 超过 256KB 上限");
         }
         // Pine 误贴守卫：先于 Python 校验拦截（Python 侧只会给出生涩的语法报错）
         PineScriptGuard.requireNotPine(raw);

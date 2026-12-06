@@ -867,6 +867,13 @@ export const CHART_DEFAULT_RIGHT_OFFSET = 16;
 /** 图表顶部 OHLC + 右上控制按钮的避让高度（px）。 */
 export const CHART_LABEL_TOP_SAFE_Y = 46;
 
+/** 对象标签字号：tiny / small / normal → 像素（与 TV 的 tiny/small/normal 对齐）。 */
+export function labelFontPx(size: 'tiny' | 'small' | 'normal' | undefined): number {
+  if (size === 'tiny') return 8;
+  if (size === 'normal') return 11;
+  return 9;
+}
+
 /**
  * 首次加载或复位视图时的初始逻辑视口（类 TradingView 体验）：
  * - K 线超过 visibleBars（默认 160）根时，展示最新 visibleBars 根 + 右侧 rightOffset 根空白；

@@ -84,13 +84,15 @@ public class IndicatorService {
             String paramsJson) {
         Intervals.requireSupported(interval);
         if (!instrumentRepository.existsByInstrumentId(instrumentId)) {
-            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Instrument not found");
+            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Instrument not found")
+                    .withMessageZh("品种不存在");
         }
         if (indicators == null || indicators.isEmpty()) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "indicators must not be empty");
+                    "indicators must not be empty")
+                    .withMessageZh("indicators 不能为空");
         }
 
         Map<IndicatorType, Map<String, Object>> effectiveParams = parseParams(paramsJson);
@@ -135,13 +137,15 @@ public class IndicatorService {
     public void recompute(String instrumentId, String interval, Set<IndicatorType> indicators) {
         Intervals.requireSupported(interval);
         if (!instrumentRepository.existsByInstrumentId(instrumentId)) {
-            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Instrument not found");
+            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Instrument not found")
+                    .withMessageZh("品种不存在");
         }
         if (indicators == null || indicators.isEmpty()) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "indicators must not be empty");
+                    "indicators must not be empty")
+                    .withMessageZh("indicators 不能为空");
         }
         for (IndicatorType type : indicators) {
             recomputeSeries(instrumentId, interval, type, IndicatorParams.paramsHash(type));
@@ -337,16 +341,20 @@ public class IndicatorService {
             raw = parsed;
         } catch (Exception ex) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "params is not valid JSON");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "params is not valid JSON")
+                    .withMessageZh("params 不是合法的 JSON");
         }
         Map<IndicatorType, Map<String, Object>> out = new LinkedHashMap<>();
         for (Map.Entry<String, Object> entry : raw.entrySet()) {
             IndicatorType type = resolveIndicatorToken(entry.getKey());
             if (type == null) {
-                throw paramError("indicator " + entry.getKey(), "must be one of MA,EMA,BOLL,MACD,KDJ,RSI");
+                throw paramError(
+                        "indicator " + entry.getKey(),
+                        "must be one of MA,EMA,BOLL,MACD,KDJ,RSI",
+                        " 必须是 MA,EMA,BOLL,MACD,KDJ,RSI 之一");
             }
             if (!(entry.getValue() instanceof Map<?, ?> providedRaw) || providedRaw.isEmpty()) {
-                throw paramError(entry.getKey(), "must be a non-empty object of param values");
+                throw paramError(entry.getKey(), "must be a non-empty object of param values", " 必须是非空的参数对象");
             }
             Map<String, Object> effective = effectiveParams(type, providedRaw);
             validateRanges(type, effective);
@@ -379,7 +387,7 @@ public class IndicatorService {
         for (Map.Entry<?, ?> entry : provided.entrySet()) {
             String key = String.valueOf(entry.getKey());
             if (!defaults.containsKey(key)) {
-                throw paramError(key, "is not a declared param of " + type.name());
+                throw paramError(key, "is not a declared param of " + type.name(), " 不是 " + type.name() + " 的已声明参数");
             }
             effective.put(key, numericValue(key, entry.getValue()));
         }
@@ -402,7 +410,7 @@ public class IndicatorService {
                 requireIntRange(params, "slow", 1, P_MAX);
                 requireIntRange(params, "signal", 1, P_MAX);
                 if (intParam(params, "fast") >= intParam(params, "slow")) {
-                    throw paramError("fast", "must be < slow");
+                    throw paramError("fast", "must be < slow", " 必须小于 slow");
                 }
             }
             case KDJ -> {
@@ -445,7 +453,7 @@ public class IndicatorService {
         if (raw instanceof Number number) {
             double value = number.doubleValue();
             if (!Double.isFinite(value)) {
-                throw paramError(key, "is not a finite number");
+                throw paramError(key, "is not a finite number", " 不是有限数值");
             }
             return value;
         }
@@ -453,26 +461,26 @@ public class IndicatorService {
             try {
                 return Double.parseDouble(text.trim());
             } catch (NumberFormatException ex) {
-                throw paramError(key, "is not a number");
+                throw paramError(key, "is not a number", " 不是数字");
             }
         }
-        throw paramError(key, "must be a number");
+        throw paramError(key, "must be a number", " 必须是数字");
     }
 
     private static void requireIntRange(Map<String, Object> params, String key, int min, int max) {
         double value = doubleParam(params, key);
         if (value != Math.floor(value)) {
-            throw paramError(key, "must be an integer");
+            throw paramError(key, "must be an integer", " 必须是整数");
         }
         if (value < min || value > max) {
-            throw paramError(key, "must be within " + min + ".." + max);
+            throw paramError(key, "must be within " + min + ".." + max, " 必须在 " + min + ".." + max + " 范围内");
         }
     }
 
     private static void requireDoubleRange(Map<String, Object> params, String key, double min, double max) {
         double value = doubleParam(params, key);
         if (value < min || value > max) {
-            throw paramError(key, "must be within " + min + ".." + max);
+            throw paramError(key, "must be within " + min + ".." + max, " 必须在 " + min + ".." + max + " 范围内");
         }
     }
 
@@ -491,11 +499,12 @@ public class IndicatorService {
         throw new IllegalStateException("missing numeric param: " + key);
     }
 
-    private static ApiException paramError(String key, String reason) {
+    private static ApiException paramError(String key, String reason, String reasonZh) {
         return new ApiException(
                 ErrorCode.VALIDATION_ERROR,
                 HttpStatus.BAD_REQUEST,
-                "invalid params: " + key + " " + reason);
+                "invalid params: " + key + " " + reason)
+                .withMessageZh("参数不合法：" + key + reasonZh);
     }
 
     public static Set<IndicatorType> parseIndicators(String csv) {
@@ -503,7 +512,8 @@ public class IndicatorService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "indicators must not be empty");
+                    "indicators must not be empty")
+                    .withMessageZh("indicators 不能为空");
         }
         Set<IndicatorType> types = EnumSet.noneOf(IndicatorType.class);
         for (String part : csv.split(",")) {
@@ -519,7 +529,12 @@ public class IndicatorService {
                         "Unknown indicator: "
                                 + token
                                 + " (supported: MA,EMA,BOLL,MACD,KDJ,RSI; aliases SMA/MA5→MA,"
-                                + " BB/BOLLINGER→BOLL)");
+                                + " BB/BOLLINGER→BOLL)")
+                        .withMessageZh(
+                                "未知指标："
+                                        + token
+                                        + "（支持 MA,EMA,BOLL,MACD,KDJ,RSI；别名 SMA/MA5→MA，"
+                                        + "BB/BOLLINGER→BOLL）");
             }
             types.add(resolved);
         }
@@ -527,7 +542,8 @@ public class IndicatorService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "indicators must not be empty");
+                    "indicators must not be empty")
+                    .withMessageZh("indicators 不能为空");
         }
         return types;
     }

@@ -23,7 +23,6 @@ public class AlertDispatcher {
     private static final int MAX_ATTEMPTS = 5;
 
     private final FeishuWebhookClient feishuClient;
-    private final WecomWebhookClient wecomClient;
     private final FeishuAppClient feishuAppClient;
     private final ChartSnapshotService chartSnapshotService;
     private final OutboundRateLimiter rateLimiter;
@@ -38,6 +37,7 @@ public class AlertDispatcher {
         }
         String text = "【" + event.getLevel() + "】" + event.getTitle() + "\n" + event.getBody();
         List<String> failures = new ArrayList<>();
+        List<String> skippedRetired = new ArrayList<>();
         int attempts = 0;
         boolean anyOk = false;
         boolean anyAttempt = false;
@@ -47,13 +47,17 @@ public class AlertDispatcher {
                 continue;
             }
             String kind = channel.getKind();
+            // 已下线渠道（企业微信）：安全忽略，不计失败、不消耗 attempts，避免存量行把事件拖成 FAILED / PARTIAL
+            if (AlertChannelKinds.isRetired(kind)) {
+                skippedRetired.add(channel.getName());
+                continue;
+            }
             // 兜底：EMAIL / SMS 等存量行仍可能被规则选中或被测试发送，这里明确失败而不是抛错
             if (!AlertChannelKinds.isSupported(kind)) {
                 failures.add(channel.getName() + ": 渠道类型 " + kind + " "
                         + AlertChannelKinds.DELIVERY_UNSUPPORTED_MESSAGE);
                 continue;
             }
-            boolean wecom = "WECOM_GROUP".equals(kind);
             boolean feishuApp = "FEISHU_APP".equals(kind);
             anyAttempt = true;
             // 库里存的是密文（或兼容期的存量明文），投递前解密；解密失败按渠道失败处理
@@ -72,8 +76,6 @@ public class AlertDispatcher {
                 if (feishuApp) {
                     String imageKey = snapshotKey(config, event.getPayload());
                     error = feishuAppClient.sendCard(config, text, imageKey);
-                } else if (wecom) {
-                    error = wecomClient.sendText(config, text);
                 } else {
                     error = feishuClient.sendText(config, text);
                 }
@@ -88,16 +90,30 @@ public class AlertDispatcher {
             }
         }
 
+        String retiredNote = retiredNote(skippedRetired);
         if (!anyAttempt && failures.isEmpty()) {
-            return new Result("INBOX_ONLY", 0, "无启用的外部渠道");
+            return new Result("INBOX_ONLY", 0, retiredNote.isEmpty()
+                    ? "无启用的外部渠道"
+                    : "无启用的外部渠道；" + retiredNote);
         }
         if (anyOk && failures.isEmpty()) {
-            return new Result("SENT", attempts, "已送达");
+            return new Result("SENT", attempts, retiredNote.isEmpty()
+                    ? "已送达"
+                    : "已送达；" + retiredNote);
         }
         if (anyOk) {
             return new Result("PARTIAL", attempts, String.join("; ", failures));
         }
         return new Result("FAILED", attempts, String.join("; ", failures));
+    }
+
+    /** 被忽略的已下线渠道汇总（仅 INBOX_ONLY / SENT 的 note 使用；超长截断，避免超出 delivery_note 500 上限）。 */
+    private static String retiredNote(List<String> skippedRetired) {
+        if (skippedRetired.isEmpty()) {
+            return "";
+        }
+        String joined = "已忽略已下线渠道：" + String.join("、", skippedRetired);
+        return joined.length() <= 200 ? joined : joined.substring(0, 200) + "…";
     }
 
     /** 从事件载荷里找 instrumentId，渲染并上传快照；失败返回 null（退化为纯文本卡片）。 */

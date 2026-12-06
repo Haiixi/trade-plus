@@ -26,4 +26,15 @@ public interface PositionPlanRepository extends JpaRepository<PositionPlan, Long
     /** 最近一段时间内落库、id 大于游标的指定状态计划（id 升序），供订单回退核对键集分页。 */
     List<PositionPlan> findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
             String status, java.time.Instant after, Long idGreaterThan, Pageable pageable);
+
+    /** 同一信号只允许一份计划（V43 partial unique）；轮询器幂等预检用。 */
+    boolean existsBySignalId(Long signalId);
+
+    /** 计划补派发扫描（D6）：未尝试过自动执行、创建晚于给定时间的 DRAFT 计划，不区分来源。 */
+    List<PositionPlan> findByStatusAndAutoAttemptedAtIsNullAndCreatedAtAfterOrderByIdAsc(
+            String status, java.time.Instant after, Pageable pageable);
+
+    /** 信号计划 DRAFT TTL 扫描：创建早于给定时间的 SIGNAL DRAFT 计划。 */
+    List<PositionPlan> findByOriginAndStatusAndCreatedAtBefore(
+            String origin, String status, java.time.Instant before, Pageable pageable);
 }

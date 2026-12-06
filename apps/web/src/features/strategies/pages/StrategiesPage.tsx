@@ -1,8 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
+import { apiErrorText } from '../../../shared/http/errors';
 import { AppShell } from '../../shell/AppShell';
 import { useI18n } from '../../../shared/i18n';
+import type { UiLang } from '../../../shared/i18n';
+import {
+  ASSET_CLASS_LABELS,
+  ASSET_CLASS_OPTION_LABELS,
+  DIALECT_LABELS,
+  enumLabel,
+  EXEC_ENV_LABELS,
+  formatLocaleDateTime,
+  LADDER_LEVEL_LABELS,
+  SIDE_LABELS,
+  STRATEGY_STATUS_LABELS,
+  SUBSCRIPTION_STATUS_LABELS,
+  TRANSPILE_STATUS_LABELS,
+} from '../../../shared/enumLabels';
 import { lastMarket, listRecent } from '../../markets/recentInstruments';
 import { ChartParamPanel } from '../../markets/components/ChartParamPanel';
 import { fetchChartArtifacts } from '../../markets/chartStudiesApi';
@@ -56,14 +71,19 @@ function statusBadgeClass(status: StrategyStatus): string {
   return 'badge';
 }
 
-/** 阶梯徽标文案与配色（需求 §6.2）：L0 纸面 / L1 孵化 / L2 试运行 / L3 生产 / 已暂停。 */
-function ladderBadge(level: LadderLevel | string | null | undefined): { label: string; className: string } {
+/**
+ * 阶梯徽标文案与配色（需求 §6.2）：L0 纸面 / L1 孵化 / L2 试运行 / L3 生产 / 已暂停。
+ * 文案与后端 LadderLevel.label() 口径一致，走 shared/enumLabels 双语表。
+ */
+function ladderBadge(
+  level: LadderLevel | string | null | undefined,
+  lang: UiLang,
+): { label: string; className: string } {
   const text = level ?? 'L0';
-  if (text === 'L1') return { label: 'L1 孵化', className: 'badge badge-warn' };
-  if (text === 'L2') return { label: 'L2 试运行', className: 'badge badge-warn' };
-  if (text === 'L3') return { label: 'L3 生产', className: 'badge badge-success' };
-  if (text === 'HALTED') return { label: '已暂停', className: 'badge badge-danger' };
-  return { label: 'L0 纸面', className: 'badge' };
+  if (text === 'L3') return { label: enumLabel(LADDER_LEVEL_LABELS, text, lang), className: 'badge badge-success' };
+  if (text === 'HALTED') return { label: enumLabel(LADDER_LEVEL_LABELS, text, lang), className: 'badge badge-danger' };
+  if (text === 'L1' || text === 'L2') return { label: enumLabel(LADDER_LEVEL_LABELS, text, lang), className: 'badge badge-warn' };
+  return { label: enumLabel(LADDER_LEVEL_LABELS, 'L0', lang), className: 'badge' };
 }
 
 function payloadReason(payload: Record<string, unknown> | null): string {
@@ -117,10 +137,16 @@ export function StrategiesPage() {
     setPlatformMessage(null);
     try {
       const artifacts = await fetchChartArtifacts();
+      // 回退顺序（验收 D）：先按平台内置 builtinKey 精确匹配；再在平台产物里按名称匹配，
+      // 且名称命中必须是唯一候选；最后才允许用户手动导入的同名副本，同样要求唯一，避免误选副本。
+      const platformByName = artifacts.filter(
+        (a) => a.isPlatform && a.name.includes('超级趋势'),
+      );
+      const anyByName = artifacts.filter((a) => a.name.includes('超级趋势'));
       const artifact =
         artifacts.find((a) => a.isPlatform && a.builtinKey === SUPERTREND_BUILTIN_KEY) ??
-        artifacts.find((a) => a.isPlatform && a.name.includes('超级趋势')) ??
-        artifacts.find((a) => a.name.includes('超级趋势'));
+        (platformByName.length === 1 ? platformByName[0] : undefined) ??
+        (anyByName.length === 1 ? anyByName[0] : undefined);
       if (!artifact) {
         setPlatformMessage({ ok: false, text: t('platform_artifact_not_ready') });
         return;
@@ -140,7 +166,7 @@ export function StrategiesPage() {
     } catch (err) {
       setPlatformMessage({
         ok: false,
-        text: err instanceof ApiError ? `${err.code}: ${err.message}` : lang === 'zh' ? '读取平台产物失败' : 'Failed to load platform artifacts',
+        text: err instanceof ApiError ? apiErrorText(err, lang) : t('platform_artifact_load_failed'),
       });
     } finally {
       setPlatformBusy(null);
@@ -186,13 +212,12 @@ export function StrategiesPage() {
       setItems(list);
       return list;
     } catch (err) {
-      if (err instanceof ApiError) setListError(`${err.code}: ${err.message}`);
-      else setListError('加载策略列表失败');
+      setListError(err instanceof ApiError ? apiErrorText(err, lang) : '加载策略列表失败');
       return [] as StrategySummary[];
     } finally {
       setLoadingList(false);
     }
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
     let cancelled = false;
@@ -257,7 +282,7 @@ export function StrategiesPage() {
         if (cancelled) return;
         if (err instanceof ApiError) {
           if (err.status === 404) setDetailError('策略不存在或无权访问');
-          else setDetailError(`${err.code}: ${err.message}`);
+          else setDetailError(apiErrorText(err, lang));
         } else setDetailError('加载策略详情失败');
       })
       .finally(() => {
@@ -266,7 +291,7 @@ export function StrategiesPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedId, mode]);
+  }, [selectedId, mode, lang]);
 
   useEffect(() => {
     if (mode === 'create' || !selectedId || tab !== 'signals') {
@@ -280,7 +305,7 @@ export function StrategiesPage() {
       })
       .catch((err) => {
         if (cancelled) return;
-        if (err instanceof ApiError) setActionError(`${err.code}: ${err.message}`);
+        if (err instanceof ApiError) setActionError(apiErrorText(err, lang));
         else setActionError('加载信号失败');
       })
       .finally(() => {
@@ -289,7 +314,7 @@ export function StrategiesPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedId, tab, mode]);
+  }, [selectedId, tab, mode, lang]);
 
   useEffect(() => {
     if (mode !== 'browse' || !selectedId || tab !== 'ladder') {
@@ -306,7 +331,7 @@ export function StrategiesPage() {
       })
       .catch((err) => {
         if (cancelled) return;
-        if (err instanceof ApiError) setActionError(`${err.code}: ${err.message}`);
+        if (err instanceof ApiError) setActionError(apiErrorText(err, lang));
         else setActionError('加载策略阶梯失败');
       })
       .finally(() => {
@@ -315,7 +340,7 @@ export function StrategiesPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedId, tab, mode]);
+  }, [selectedId, tab, mode, lang]);
 
   useEffect(() => {
     if (mode !== 'browse' || !selectedId || tab !== 'code') return;
@@ -349,7 +374,8 @@ export function StrategiesPage() {
     setFormError(null);
     setForm({
       ...emptyCreateForm(),
-      name: from ? `${from.name}-copy` : '',
+      // 复制后缀按语言：zh「xxx副本」、en「xxx-copy」
+      name: from ? `${from.name}${t('name_copy_suffix')}` : '',
       assetClass: from?.assetClass ?? 'CRYPTO',
       dialect: (from?.latestVersion?.dialect as StrategyDialect) || 'PYTHON',
       sourceText: from?.latestVersion?.sourceText ?? SAMPLE_ON_BAR_SOURCE,
@@ -396,11 +422,11 @@ export function StrategiesPage() {
         setActionError(
           created.lastError ||
             created.latestVersion?.transpileError ||
-            '策略已创建但处于 ERROR',
+            t('create_error_fallback'),
         );
       }
     } catch (err) {
-      if (err instanceof ApiError) setFormError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setFormError(apiErrorText(err, lang));
       else setFormError('创建失败');
     } finally {
       setPending(false);
@@ -416,7 +442,7 @@ export function StrategiesPage() {
       setDetail(updated);
       await loadList();
     } catch (err) {
-      if (err instanceof ApiError) setActionError(err.message);
+      if (err instanceof ApiError) setActionError(apiErrorText(err, lang));
       else setActionError('暂停失败');
     } finally {
       setPending(false);
@@ -432,7 +458,7 @@ export function StrategiesPage() {
       setDetail(updated);
       await loadList();
     } catch (err) {
-      if (err instanceof ApiError) setActionError(err.message);
+      if (err instanceof ApiError) setActionError(apiErrorText(err, lang));
       else setActionError('恢复失败');
     } finally {
       setPending(false);
@@ -457,7 +483,7 @@ export function StrategiesPage() {
       setDetail(null);
       await loadList();
     } catch (err) {
-      if (err instanceof ApiError) setActionError(err.message);
+      if (err instanceof ApiError) setActionError(apiErrorText(err, lang));
       else setActionError('删除失败');
     } finally {
       setPending(false);
@@ -479,7 +505,7 @@ export function StrategiesPage() {
         .catch(() => undefined);
       await loadList();
     } catch (err) {
-      if (err instanceof ApiError) setActionError(err.message);
+      if (err instanceof ApiError) setActionError(apiErrorText(err, lang));
       else setActionError('确认失败');
     } finally {
       setLadderConfirming(false);
@@ -503,11 +529,11 @@ export function StrategiesPage() {
         setSaveError(
           updated.lastError ||
             updated.latestVersion?.transpileError ||
-            '保存后策略处于 ERROR',
+            t('save_error_fallback'),
         );
       }
     } catch (err) {
-      if (err instanceof ApiError) setSaveError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setSaveError(apiErrorText(err, lang));
       else setSaveError('保存失败');
     } finally {
       setPending(false);
@@ -602,7 +628,7 @@ export function StrategiesPage() {
                     </p>
                   ) : (
                     <ChartParamPanel
-                      name={lang === 'zh' ? '策略参数' : 'Strategy params'}
+                      name={t('strategy_params_title')}
                       params={platformDetail?.params ?? []}
                       values={platformValues}
                       onChange={() => {
@@ -676,14 +702,12 @@ export function StrategiesPage() {
           <aside className="panel panel-flat master-pane">
             <div className="panel-head">
               <h2 className="panel-title">{t('strategy_list')}</h2>
-              <span className="badge">{loadingList ? '…' : `${myStrategies.length} ${lang === 'zh' ? '个' : ''}`}</span>
+              <span className="badge">{loadingList ? '…' : `${myStrategies.length} ${t('count_unit')}`}</span>
             </div>
             <div className="strategy-list">
               {!loadingList && myStrategies.length === 0 && (
                 <p className="small muted" style={{ padding: 12 }}>
-                  {lang === 'zh'
-                    ? '暂无策略。点击「新建策略」，或检查后端与登录态。'
-                    : 'No strategies yet. Click "New strategy", or check the backend and login state.'}
+                  {t('strategies_empty')}
                 </p>
               )}
               {myStrategies.map((s) => (
@@ -697,10 +721,11 @@ export function StrategiesPage() {
                 >
                   <strong>{s.name}</strong>
                   <span className="small muted">
-                    {s.status} · {s.assetClass}
+                    {enumLabel(STRATEGY_STATUS_LABELS, s.status, lang)} ·{' '}
+                    {enumLabel(ASSET_CLASS_LABELS, s.assetClass, lang)}
                   </span>{' '}
-                  <span className={ladderBadge(s.ladderLevel).className}>
-                    {ladderBadge(s.ladderLevel).label}
+                  <span className={ladderBadge(s.ladderLevel, lang).className}>
+                    {ladderBadge(s.ladderLevel, lang).label}
                   </span>
                 </button>
               ))}
@@ -728,11 +753,7 @@ export function StrategiesPage() {
                 <div className="panel-head">
                   <div>
                     <h2 className="panel-title">{t('new_strategy')}</h2>
-                    <div className="small muted">
-                      {lang === 'zh'
-                        ? '提交后语法校验 / 方言转译；失败仍会落库为 ERROR。'
-                        : 'Syntax check / dialect transpile on submit; failures still persist as ERROR.'}
-                    </div>
+                    <div className="small muted">{t('strategies_create_hint')}</div>
                   </div>
                 </div>
                 <form className="tab-panel is-active" onSubmit={(e) => void onCreate(e)}>
@@ -758,8 +779,8 @@ export function StrategiesPage() {
                           setForm((f) => ({ ...f, assetClass: e.target.value as AssetClass }))
                         }
                       >
-                        <option value="CRYPTO">CRYPTO</option>
-                        <option value="CN_STOCK">CN_STOCK</option>
+                        <option value="CRYPTO">{enumLabel(ASSET_CLASS_OPTION_LABELS, 'CRYPTO', lang)}</option>
+                        <option value="CN_STOCK">{enumLabel(ASSET_CLASS_OPTION_LABELS, 'CN_STOCK', lang)}</option>
                       </select>
                     </div>
                     <div className="field">
@@ -777,10 +798,10 @@ export function StrategiesPage() {
                           }));
                         }}
                       >
-                        <option value="PYTHON">PYTHON</option>
-                        <option value="PINE_SCRIPT">PINE_SCRIPT（{lang === 'zh' ? '子集转译' : 'subset transpile'}）</option>
-                        <option value="PINE_LIKE">PINE_LIKE（{lang === 'zh' ? '同 Pine 子集' : 'Pine subset'}）</option>
-                        <option value="AISCRIPT">AISCRIPT（JSON IR）</option>
+                        <option value="PYTHON">{enumLabel(DIALECT_LABELS, 'PYTHON', lang)}</option>
+                        <option value="PINE_SCRIPT">{enumLabel(DIALECT_LABELS, 'PINE_SCRIPT', lang)}</option>
+                        <option value="PINE_LIKE">{enumLabel(DIALECT_LABELS, 'PINE_LIKE', lang)}</option>
+                        <option value="AISCRIPT">{enumLabel(DIALECT_LABELS, 'AISCRIPT', lang)}</option>
                       </select>
                     </div>
                   </div>
@@ -798,7 +819,7 @@ export function StrategiesPage() {
                   )}
                   <div className="toolbar" style={{ marginTop: 16 }}>
                     <button type="submit" className="btn btn-primary" disabled={pending}>
-                      {pending ? (lang === 'zh' ? '提交中…' : 'Submitting…') : t('create')}
+                      {pending ? t('submitting') : t('create')}
                     </button>
                     <button
                       type="button"
@@ -834,13 +855,17 @@ export function StrategiesPage() {
                   <div>
                     <h2 className="panel-title">{detail?.name ?? selected?.name ?? '…'}</h2>
                     <div className="small muted">
-                      {status && <span className={statusBadgeClass(status)}>{status}</span>}{' '}
+                      {status && (
+                        <span className={statusBadgeClass(status)}>
+                          {enumLabel(STRATEGY_STATUS_LABELS, status, lang)}
+                        </span>
+                      )}{' '}
                       <span
-                        className={ladderBadge(detail?.ladderLevel ?? selected?.ladderLevel).className}
+                        className={ladderBadge(detail?.ladderLevel ?? selected?.ladderLevel, lang).className}
                       >
-                        {ladderBadge(detail?.ladderLevel ?? selected?.ladderLevel).label}
+                        {ladderBadge(detail?.ladderLevel ?? selected?.ladderLevel, lang).label}
                       </span>{' '}
-                      {detail?.assetClass ?? selected?.assetClass}
+                      {enumLabel(ASSET_CLASS_LABELS, detail?.assetClass ?? selected?.assetClass, lang)}
                       {detail?.subscriptions && detail.subscriptions.length > 0
                         ? ` · ${detail.subscriptions.length} ${t('subscriptions_count')}`
                         : ''}
@@ -867,9 +892,9 @@ export function StrategiesPage() {
         type="button"
         className="btn btn-sm btn-danger"
         disabled={pending}
-        onClick={() => void onDelete()}
+                      onClick={() => void onDelete()}
       >
-        删除
+        {t('delete')}
       </button>
                   </div>
                 </div>
@@ -882,7 +907,7 @@ export function StrategiesPage() {
                       ['signals', t('tab_signals')],
                       ['backtest', t('tab_backtest')],
                       ['screening', t('tab_screening')],
-                      ['ladder', lang === 'zh' ? '策略阶梯' : 'Ladder'],
+                      ['ladder', t('ladder_tab')],
                     ] as const
                   ).map(([key, label]) => (
                     <button
@@ -921,25 +946,25 @@ export function StrategiesPage() {
                           <div className="eyebrow">{t('strategy_metadata')}</div>
                           <div className="snapshot-list" style={{ marginTop: 12 }}>
                             <div className="snapshot-row">
-                              <span>publicId</span>
+                              <span>{t('meta_public_id')}</span>
                               <span className="mono small">{detail.publicId}</span>
                             </div>
                             <div className="snapshot-row">
-                              <span>assetClass</span>
-                              <span>{detail.assetClass}</span>
+                              <span>{t('asset_class')}</span>
+                              <span>{enumLabel(ASSET_CLASS_LABELS, detail.assetClass, lang)}</span>
                             </div>
                             <div className="snapshot-row">
-                              <span>errorCount</span>
+                              <span>{t('meta_error_count')}</span>
                               <span>{detail.errorCount}</span>
                             </div>
                             <div className="snapshot-row">
-                              <span>updatedAt</span>
-                              <span className="mono small">{detail.updatedAt}</span>
+                              <span>{t('meta_updated_at')}</span>
+                              <span className="mono small">{formatLocaleDateTime(detail.updatedAt, lang)}</span>
                             </div>
                           </div>
                           {detail.lastError && (
                             <p className="muted" style={{ marginTop: 12 }}>
-                              lastError: {detail.lastError}
+                              {t('meta_last_error')}: {detail.lastError}
                             </p>
                           )}
 
@@ -965,7 +990,8 @@ export function StrategiesPage() {
                                     {sub.instrumentId} · {sub.interval}
                                   </span>
                                   <span>
-                                    {sub.status} · {sub.execution.mode}
+                                    {enumLabel(SUBSCRIPTION_STATUS_LABELS, sub.status, lang)} ·{' '}
+                                    {enumLabel(EXEC_ENV_LABELS, sub.execution.mode, lang)}
                                   </span>
                                 </div>
                               ))}
@@ -980,21 +1006,24 @@ export function StrategiesPage() {
                             {detail.latestVersion ? (
                               <div className="snapshot-list">
                                 <div className="snapshot-row">
-                                  <span>versionNo</span>
+                                  <span>{t('ver_version_no')}</span>
                                   <span>{detail.latestVersion.versionNo}</span>
                                 </div>
                                 <div className="snapshot-row">
-                                  <span>dialect</span>
-                                  <span>{detail.latestVersion.dialect}</span>
+                                  <span>{t('dialect')}</span>
+                                  <span>{enumLabel(DIALECT_LABELS, detail.latestVersion.dialect, lang)}</span>
                                 </div>
                                 <div className="snapshot-row">
-                                  <span>transpile</span>
-                                  <span>{detail.latestVersion.transpileStatus}</span>
+                                  <span>{t('transpile')}</span>
+                                  <span>{enumLabel(TRANSPILE_STATUS_LABELS, detail.latestVersion.transpileStatus, lang)}</span>
                                 </div>
                                 {detail.latestVersion.transpileError && (
                                   <div className="snapshot-row">
-                                    <span>transpileError</span>
-                                    <span className="small">{detail.latestVersion.transpileError}</span>
+                                    <span>{t('ver_transpile_error')}</span>
+                                    <span className="small">
+                                      {t('transpile_error_prefix')}
+                                      {detail.latestVersion.transpileError}
+                                    </span>
                                   </div>
                                 )}
                               </div>
@@ -1046,26 +1075,15 @@ export function StrategiesPage() {
 
                 {tab === 'signals' && (
                   <div className="tab-panel is-active">
-                    {loadingSignals && <p className="muted">{lang === 'zh' ? '加载信号…' : 'Loading signals…'}</p>}
+                    {loadingSignals && <p className="muted">{t('loading_signals')}</p>}
                     {!loadingSignals && signals.length === 0 && (
                       <p className="muted">
-                        {lang === 'zh' ? (
-                          <>
-                            暂无信号。请确认策略 ACTIVE、已挂模拟盘订阅，且{' '}
-                            <code className="mono">strategy_runner</code> 在跑。{' '}
-                            <Link to="/paper">去模拟盘订阅</Link>
-                            {' · '}
-                            <Link to="/tasks">看任务中心</Link>
-                          </>
-                        ) : (
-                          <>
-                            No signals yet. Confirm the strategy is ACTIVE with a paper subscription and{' '}
-                            <code className="mono">strategy_runner</code> running.{' '}
-                            <Link to="/paper">Go to Paper</Link>
-                            {' · '}
-                            <Link to="/tasks">Task center</Link>
-                          </>
-                        )}
+                        {t('signals_empty_head')}{' '}
+                        <code className="mono">strategy_runner</code>{' '}
+                        {t('signals_empty_tail')}{' '}
+                        <Link to="/paper">{t('goto_paper')}</Link>
+                        {' · '}
+                        <Link to="/tasks">{t('goto_tasks')}</Link>
                       </p>
                     )}
                     {signals.length > 0 && (
@@ -1073,19 +1091,19 @@ export function StrategiesPage() {
                         <table className="data-table responsive-cards">
                           <thead>
                             <tr>
-                              <th>barTime</th>
-                              <th>side</th>
-                              <th>strength</th>
-                              <th>reason</th>
+                              <th>{t('sig_col_time')}</th>
+                              <th>{t('sig_col_side')}</th>
+                              <th>{t('sig_col_strength')}</th>
+                              <th>{t('sig_col_reason')}</th>
                             </tr>
                           </thead>
                           <tbody>
                             {signals.map((sig) => (
                               <tr key={`${sig.barTime}-${sig.side}`}>
                                 <td className="mono small" data-label="时间">
-                                  {sig.barTime}
+                                  {formatLocaleDateTime(sig.barTime, lang)}
                                 </td>
-                                <td data-label="方向">{sig.side}</td>
+                                <td data-label="方向">{enumLabel(SIDE_LABELS, sig.side, lang)}</td>
                                 <td className="mono" data-label="强度">
                                   {sig.strength}
                                 </td>
@@ -1111,7 +1129,7 @@ export function StrategiesPage() {
                     {!loadingDetail && detail && <BacktestPanel strategy={detail} />}
                     {!loadingDetail && !detail && (
                       <div className="tab-panel is-active">
-                        <p className="muted">{lang === 'zh' ? '无法加载策略详情' : 'Failed to load strategy detail'}</p>
+                        <p className="muted">{t('strategy_detail_load_failed')}</p>
                       </div>
                     )}
                   </>
@@ -1123,70 +1141,70 @@ export function StrategiesPage() {
                   <div className="tab-panel is-active">
                     {loadingLadder && <p className="muted">{t('loading_general')}</p>}
                     {!loadingLadder && !ladder && (
-                      <p className="muted">{lang === 'zh' ? '暂无阶梯数据' : 'No ladder data'}</p>
+                      <p className="muted">{t('ladder_empty')}</p>
                     )}
                     {!loadingLadder && ladder && (
                       <>
                         <div className="grid-2">
                           <div className="panel panel-flat">
                             <div className="panel-head">
-                              <h3 className="panel-title">{lang === 'zh' ? '当前等级与限额' : 'Level and limits'}</h3>
+                              <h3 className="panel-title">{t('ladder_level_limits')}</h3>
                             </div>
                             <div className="panel-body">
                               <div className="snapshot-list">
                                 <div className="snapshot-row">
-                                  <span>{lang === 'zh' ? '等级' : 'Level'}</span>
+                                  <span>{t('ladder_level')}</span>
                                   <span>
-                                    <span className={ladderBadge(ladder.level).className}>
-                                      {ladderBadge(ladder.level).label}
+                                    <span className={ladderBadge(ladder.level, lang).className}>
+                                      {ladderBadge(ladder.level, lang).label}
                                     </span>
                                   </span>
                                 </div>
                                 <div className="snapshot-row">
-                                  <span>{lang === 'zh' ? '进入时间' : 'Entered at'}</span>
-                                  <span className="mono small">{ladder.enteredAt}</span>
+                                  <span>{t('ladder_entered_at')}</span>
+                                  <span className="mono small">{formatLocaleDateTime(ladder.enteredAt, lang)}</span>
                                 </div>
                                 <div className="snapshot-row">
-                                  <span>{lang === 'zh' ? '单笔名义上限' : 'Notional per order'}</span>
+                                  <span>{t('ladder_notional_cap')}</span>
                                   <span>
                                     {ladder.limits.orderNotionalPct != null
-                                      ? `≤ ${ladder.limits.orderNotionalPct}% ${lang === 'zh' ? '权益' : 'equity'}`
+                                      ? `≤ ${ladder.limits.orderNotionalPct}% ${t('equity_unit')}`
                                       : '—'}
                                   </span>
                                 </div>
                                 <div className="snapshot-row">
-                                  <span>{lang === 'zh' ? '每日笔数' : 'Orders per day'}</span>
+                                  <span>{t('ladder_orders_per_day')}</span>
                                   <span>
                                     {ladder.limits.ordersPerDay != null
-                                      ? `≤ ${ladder.limits.ordersPerDay} ${lang === 'zh' ? '笔' : ''}`
+                                      ? `≤ ${ladder.limits.ordersPerDay} ${t('unit_orders')}`
                                       : '—'}
                                   </span>
                                 </div>
                                 <div className="snapshot-row">
-                                  <span>{lang === 'zh' ? '单策略敞口' : 'Strategy exposure'}</span>
+                                  <span>{t('ladder_exposure')}</span>
                                   <span>
                                     {ladder.limits.exposurePct != null
-                                      ? `≤ ${ladder.limits.exposurePct}% ${lang === 'zh' ? '权益' : 'equity'}`
-                                      : lang === 'zh' ? '按账户风险等级' : 'By account risk tier'}
+                                      ? `≤ ${ladder.limits.exposurePct}% ${t('equity_unit')}`
+                                      : t('ladder_by_risk_tier')}
                                   </span>
                                 </div>
                                 <div className="snapshot-row">
-                                  <span>{lang === 'zh' ? '日亏损上限' : 'Daily loss cap'}</span>
+                                  <span>{t('ladder_daily_loss_cap')}</span>
                                   <span>
                                     {ladder.limits.dailyLossPct != null
-                                      ? `≤ ${ladder.limits.dailyLossPct}% ${lang === 'zh' ? '权益' : 'equity'}`
+                                      ? `≤ ${ladder.limits.dailyLossPct}% ${t('equity_unit')}`
                                       : '—'}
                                   </span>
                                 </div>
                                 <div className="snapshot-row">
-                                  <span>{lang === 'zh' ? '实盘评估 / 被拦' : 'Attempts / blocked'}</span>
+                                  <span>{t('ladder_attempts_blocked')}</span>
                                   <span>
                                     {ladder.attempts} / {ladder.blocks}
                                   </span>
                                 </div>
                                 {ladder.note && (
                                   <div className="snapshot-row">
-                                    <span>{lang === 'zh' ? '最近迁移原因' : 'Last transition'}</span>
+                                    <span>{t('ladder_last_transition')}</span>
                                     <span className="small">{ladder.note}</span>
                                   </div>
                                 )}
@@ -1201,7 +1219,7 @@ export function StrategiesPage() {
                                       setLadderConfirmOpen(true);
                                     }}
                                   >
-                                    {lang === 'zh' ? '确认风险，进入 L1' : 'Acknowledge risk and enter L1'}
+                                    {t('ladder_confirm_enter_l1')}
                                   </button>
                                 </div>
                               )}
@@ -1210,17 +1228,17 @@ export function StrategiesPage() {
                           <div className="panel panel-flat">
                             <div className="panel-head">
                               <h3 className="panel-title">
-                                {ladder.level === 'L1' && (lang === 'zh' ? '距 L2 试运行' : 'Towards L2')}
-                                {ladder.level === 'L2' && (lang === 'zh' ? '距 L3 生产' : 'Towards L3')}
-                                {ladder.level === 'L3' && (lang === 'zh' ? '已是最高等级' : 'Top level reached')}
+                                {ladder.level === 'L1' && t('ladder_towards_l2')}
+                                {ladder.level === 'L2' && t('ladder_towards_l3')}
+                                {ladder.level === 'L3' && t('ladder_top_level')}
                                 {(ladder.level === 'L0' || ladder.level === 'HALTED')
-                                  && (lang === 'zh' ? '进入 L1 后的晋级目标' : 'Promotion targets after entering L1')}
+                                  && t('ladder_promotion_targets')}
                               </h3>
                             </div>
                             <div className="panel-body">
                               <div className="snapshot-list">
                                 <div className="snapshot-row">
-                                  <span>{lang === 'zh' ? '实盘平仓笔数' : 'Closed trades'}</span>
+                                  <span>{t('ladder_closed_trades')}</span>
                                   <span>
                                     {ladder.progress.closedTrades}
                                     {ladder.progress.requiredTrades != null
@@ -1229,7 +1247,7 @@ export function StrategiesPage() {
                                   </span>
                                 </div>
                                 <div className="snapshot-row">
-                                  <span>{lang === 'zh' ? '阶段天数' : 'Stage days'}</span>
+                                  <span>{t('ladder_stage_days')}</span>
                                   <span>
                                     {ladder.progress.stageDays}
                                     {ladder.progress.requiredDays != null
@@ -1238,19 +1256,19 @@ export function StrategiesPage() {
                                   </span>
                                 </div>
                                 <div className="snapshot-row">
-                                  <span>{lang === 'zh' ? '平均收益' : 'Mean return'}</span>
+                                  <span>{t('ladder_mean_return')}</span>
                                   <span>{ladder.progress.meanReturnPct}%</span>
                                 </div>
                                 <div className="snapshot-row">
-                                  <span>t {lang === 'zh' ? '值' : 'stat'}</span>
+                                  <span>{t('ladder_t_stat')}</span>
                                   <span>{ladder.progress.tStat}</span>
                                 </div>
                                 <div className="snapshot-row">
-                                  <span>{lang === 'zh' ? '年化夏普' : 'Annualized Sharpe'}</span>
+                                  <span>{t('ladder_sharpe')}</span>
                                   <span>{ladder.progress.sharpe}</span>
                                 </div>
                                 <div className="snapshot-row">
-                                  <span>{lang === 'zh' ? '最大回撤' : 'Max drawdown'}</span>
+                                  <span>{t('ladder_max_drawdown')}</span>
                                   <span>
                                     {ladder.progress.drawdownPct != null
                                       ? `${ladder.progress.drawdownPct}%`
@@ -1258,21 +1276,21 @@ export function StrategiesPage() {
                                   </span>
                                 </div>
                                 <div className="snapshot-row">
-                                  <span>{lang === 'zh' ? '风控拒绝率' : 'Rejection rate'}</span>
+                                  <span>{t('ladder_rejection_rate')}</span>
                                   <span>{ladder.progress.rejectionRate}%</span>
                                 </div>
                                 <div className="snapshot-row">
-                                  <span>{lang === 'zh' ? '当前连亏' : 'Consecutive losses'}</span>
+                                  <span>{t('ladder_consecutive_losses')}</span>
                                   <span>{ladder.progress.consecutiveLosses}</span>
                                 </div>
                                 <div className="snapshot-row">
-                                  <span>{lang === 'zh' ? '今日已实现盈亏' : 'Today realized PnL'}</span>
+                                  <span>{t('ladder_today_pnl')}</span>
                                   <span>{ladder.progress.todayRealizedPnl}</span>
                                 </div>
                               </div>
                               {ladder.progress.unmet.length > 0 && (
                                 <div style={{ marginTop: 12 }}>
-                                  <div className="eyebrow">{lang === 'zh' ? '未满足项' : 'Unmet conditions'}</div>
+                                  <div className="eyebrow">{t('ladder_unmet')}</div>
                                   <ul className="small muted" style={{ marginTop: 8, paddingLeft: 20 }}>
                                     {ladder.progress.unmet.map((u) => (
                                       <li key={u}>{u}</li>
@@ -1282,37 +1300,38 @@ export function StrategiesPage() {
                               )}
                               {ladder.progress.promotable && (
                                 <p className="small" style={{ marginTop: 12 }}>
-                                  {lang === 'zh'
-                                    ? '已满足全部自动晋级条件，等待定时评估晋升。'
-                                    : 'All promotion conditions met; awaiting scheduled evaluation.'}
+                                  {t('ladder_promotable_hint')}
                                 </p>
                               )}
                             </div>
                           </div>
                         </div>
                         <div className="eyebrow" style={{ marginTop: 24 }}>
-                          {lang === 'zh' ? '最近迁移事件' : 'Recent ladder events'}
+                          {t('ladder_events')}
                         </div>
                         {ladder.events.length === 0 ? (
                           <p className="small muted" style={{ marginTop: 8 }}>
-                            {lang === 'zh' ? '暂无迁移记录' : 'No transitions yet'}
+                            {t('ladder_no_events')}
                           </p>
                         ) : (
                           <div className="table-wrap" style={{ marginTop: 8 }}>
                             <table className="data-table responsive-cards">
                               <thead>
                                 <tr>
-                                  <th>{lang === 'zh' ? '时间' : 'Time'}</th>
-                                  <th>{lang === 'zh' ? '迁移' : 'Transition'}</th>
-                                  <th>{lang === 'zh' ? '原因' : 'Reason'}</th>
+                                  <th>{t('col_time')}</th>
+                                  <th>{t('col_transition')}</th>
+                                  <th>{t('col_reason')}</th>
                                 </tr>
                               </thead>
                               <tbody>
                                 {ladder.events.map((ev, idx) => (
                                   <tr key={`${ev.createdAt}-${idx}`}>
-                                    <td className="mono small" data-label="时间">{ev.createdAt}</td>
+                                    <td className="mono small" data-label="时间">
+                                      {formatLocaleDateTime(ev.createdAt, lang)}
+                                    </td>
                                     <td data-label="迁移">
-                                      {ev.fromLevel} → {ev.toLevel}
+                                      {enumLabel(LADDER_LEVEL_LABELS, ev.fromLevel, lang)} →{' '}
+                                      {enumLabel(LADDER_LEVEL_LABELS, ev.toLevel, lang)}
                                     </td>
                                     <td className="small" data-label="原因">{ev.reason}</td>
                                   </tr>
@@ -1334,22 +1353,16 @@ export function StrategiesPage() {
       {ladderConfirmOpen && (
         <div className="modal-backdrop is-open" role="presentation">
           <div className="modal" role="dialog" aria-modal="true">
-            <div className="eyebrow">{lang === 'zh' ? '策略阶梯' : 'Strategy ladder'}</div>
-            <h2>{lang === 'zh' ? '确认风险，进入 L1' : 'Acknowledge risk and enter L1'}</h2>
-            <p className="muted small">
-              {lang === 'zh'
-                ? '进入 L1 后实盘下单将受限额约束——单笔名义 ≤ 1% 权益、每日 ≤ 3 笔、单策略敞口 ≤ 1% 权益、日亏损 ≤ 1%；连亏 3 笔或日亏超限会自动降级；连续两次降级将暂停实盘。'
-                : 'In L1, live orders are limited to notional ≤ 1% equity, ≤ 3 orders/day, strategy exposure ≤ 1% equity and daily loss ≤ 1%. Three consecutive losses or a daily-loss breach triggers automatic demotion; two demotions in a row suspend live trading.'}
-            </p>
+            <div className="eyebrow">{t('ladder_title')}</div>
+            <h2>{t('ladder_confirm_enter_l1')}</h2>
+            <p className="muted small">{t('ladder_modal_body')}</p>
             <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 12 }}>
               <input
                 type="checkbox"
                 checked={ladderAck}
                 onChange={(e) => setLadderAck(e.target.checked)}
               />
-              <span className="small">
-                {lang === 'zh' ? '我已了解上述限额与自动降级规则' : 'I understand the limits and demotion rules'}
-              </span>
+              <span className="small">{t('ladder_ack_label')}</span>
             </label>
             <div className="modal-actions">
               <button
@@ -1368,7 +1381,7 @@ export function StrategiesPage() {
                 disabled={!ladderAck || ladderConfirming}
                 onClick={() => void onConfirmLadder()}
               >
-                {ladderConfirming ? (lang === 'zh' ? '提交中…' : 'Confirming…') : t('confirm')}
+                {ladderConfirming ? t('confirming') : t('confirm')}
               </button>
             </div>
           </div>

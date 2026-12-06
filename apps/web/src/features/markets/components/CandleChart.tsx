@@ -26,6 +26,7 @@ import { chartPalette as P } from '../chartTheme';
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useI18n } from '../../../shared/i18n';
 import { formatPrice } from '../marketId';
+import { formatStudySeriesTitle } from '../paramDisplay';
 import type {
   Candle,
   CustomIndicatorPoint,
@@ -35,6 +36,12 @@ import type {
   SubIndicatorKind,
 } from '../types';
 import type { ChartStudyEvent } from '../chartStudiesApi';
+import type { PositionZoneOverlay } from '../positionZone';
+import {
+  makePositionZonePrimitive,
+  type PositionZonePrimitive,
+  type PositionZonePrimitiveState,
+} from '../positionZonePrimitive';
 import type {
   ChartSizeMode,
   ChartStudiesView,
@@ -55,6 +62,7 @@ import {
   formatBasicIndicatorTitle,
   isInsideMainPlotArea,
   isIntradayCandles,
+  labelFontPx,
   lineDashPattern,
   resolveNormalChartHeight,
   resolveObjectHorizontalSpan,
@@ -103,6 +111,14 @@ type CandleChartProps = {
   customSubSeries?: CustomChartSeries | null;
   /** 图表会话研究层（线/填充/标记 + 事件），未挂载会话时为 undefined。 */
   studies?: ChartStudiesView;
+  /**
+   * 「策略仓位」区（需求 §15.2 P0）：独立于研究图层的入场线 + 止损/止盈区域。
+   * 不进 studies.objects——渲染预算降级会隐藏对象标签与填充，不该连累仓位区。
+   */
+  positionZone?: PositionZoneOverlay;
+  /** P2 拖拽回调：活动区水平线拖动中（实时价格）与松手（夹取后的最终价格）。 */
+  onZoneDrag?: (field: 'entry' | 'stop' | 'target', price: number) => void;
+  onZoneDragEnd?: (field: 'entry' | 'stop' | 'target', price: number) => void;
   /**
    * 基础指标配置（需求 #8）：MA/EMA/BOLL/MACD/KDJ/RSI 的参数 / 序列样式 / 可见范围。
    * 实时驱动主图与副图序列显隐、颜色、线宽、线型及动态图例参数文案。
@@ -761,13 +777,6 @@ function formatTickMark(time: Time, tickMarkType: TickMarkType): string {
   }
 }
 
-/** 对象标签字号：tiny / small / normal → 像素（与 TV 的 tiny/small/normal 对齐）。 */
-function labelFontPx(size: 'tiny' | 'small' | 'normal' | undefined): number {
-  if (size === 'tiny') return 8;
-  if (size === 'normal') return 11;
-  return 9;
-}
-
 function formatCrosshairTime(time: Time): string {
   const sec = typeof time === 'number' ? time : null;
   if (sec == null) return '';
@@ -973,6 +982,9 @@ export function CandleChart({
   customMainSeries,
   customSubSeries,
   studies,
+  positionZone,
+  onZoneDrag,
+  onZoneDragEnd,
   basicIndicatorConfig,
   fullscreenHeader,
   resetKey = '',
@@ -1052,6 +1064,18 @@ export function CandleChart({
   const studyOwnerRef = useRef<IChartApi | null>(null);
   const studiesRef = useRef<ChartStudiesView | undefined>(undefined);
   studiesRef.current = studies;
+  // ---- 「策略仓位」区图元（§15.2 P0）：与研究对象同挂蜡烛序列，但独立于渲染预算 ----
+  const positionZonePrimitive = useRef<{
+    primitive: PositionZonePrimitive;
+    state: { current: PositionZonePrimitiveState };
+    sig: string;
+  } | null>(null);
+  const positionZoneOwnerRef = useRef<IChartApi | null>(null);
+  /** P2 叠加层图元（index → 图元 + 状态 + 内容签名）。 */
+  const positionZoneOverlayPrimitives = useRef<Map<number, { primitive: ReturnType<typeof makePositionZonePrimitive>; state: { current: PositionZonePrimitiveState }; sig: string }>>(new Map());
+  /** 拖拽回调经 ref 转发，图元 state 里的包装保持稳定、不随渲染重建。 */
+  const zoneDragRef = useRef<{ onDrag?: typeof onZoneDrag; onDragEnd?: typeof onZoneDragEnd }>({});
+  zoneDragRef.current = { onDrag: onZoneDrag, onDragEnd: onZoneDragEnd };
 
   const activeMainHeight =
     isFullscreen && fullscreenHeights
@@ -2529,6 +2553,140 @@ export function CandleChart({
     candleTimesVersion,
   ]);
 
+  // ---- 策略仓位区（§15.2 P0 + P2 叠加）：活动图元可拖拽，叠加图元只读弱化 ----
+  // 区域来自面板「按当前策略生成」（usePositionZone），周期/标的切换时页面清空 prop 即整体卸载。
+  useEffect(() => {
+    const main = mainChart.current;
+    const mb = mainBundle.current;
+    const host = mainRef.current;
+    if (!main || !mb) return;
+    if (positionZoneOwnerRef.current !== main) {
+      // 图表实例已重建：旧实例上的图元随旧图销毁，只需丢弃引用
+      positionZoneOwnerRef.current = main;
+      positionZonePrimitive.current = null;
+      for (const entry of positionZoneOverlayPrimitives.current.values()) {
+        try {
+          mb.candles.detachPrimitive(entry.primitive);
+        } catch {
+          /* disposed */
+        }
+      }
+      positionZoneOverlayPrimitives.current.clear();
+    }
+    const model = positionZone?.model ?? null;
+    const anchorSec = positionZone?.anchorSec ?? null;
+    const colors = positionZone?.colors ?? null;
+    const sig = model
+      ? `${model.direction}|${model.entry}|${model.stop}|${model.target}|${model.stopLabel}|${model.targetLabel}|${model.rrLabel}|${anchorSec ?? ''}|${
+          colors ? `${colors.up ?? ''}|${colors.down ?? ''}|${colors.entry ?? ''}` : ''
+        }`
+      : '';
+    const existing = positionZonePrimitive.current;
+    if (!model) {
+      if (existing) {
+        try {
+          mb.candles.detachPrimitive(existing.primitive);
+        } catch {
+          /* disposed */
+        }
+        positionZonePrimitive.current = null;
+      }
+    } else if (!existing) {
+      const stateBox = {
+        current: {
+          model,
+          anchorSec,
+          colors,
+          onDrag: (field: 'entry' | 'stop' | 'target', price: number) => zoneDragRef.current.onDrag?.(field, price),
+          onDragEnd: (field: 'entry' | 'stop' | 'target', price: number) => zoneDragRef.current.onDragEnd?.(field, price),
+        },
+      };
+      const primitive = makePositionZonePrimitive(main, mb.candles, stateBox, host);
+      try {
+        mb.candles.attachPrimitive(primitive);
+        positionZonePrimitive.current = { primitive, state: stateBox, sig };
+      } catch {
+        /* disposed */
+      }
+    } else if (existing.sig !== sig) {
+      existing.sig = sig;
+      existing.state.current = {
+        model,
+        anchorSec,
+        colors,
+        onDrag: (field: 'entry' | 'stop' | 'target', price: number) => zoneDragRef.current.onDrag?.(field, price),
+        onDragEnd: (field: 'entry' | 'stop' | 'target', price: number) => zoneDragRef.current.onDragEnd?.(field, price),
+      };
+      try {
+        existing.primitive.requestRepaint();
+      } catch {
+        /* disposed */
+      }
+    }
+
+    // ---- P2 叠加层：每个 ghost 一个图元，sig 一致则复用 ----
+    const overlays = positionZone?.overlays ?? [];
+    const wanted = new Map<number, { overlay: PositionZoneOverlay; sig: string }>();
+    overlays.forEach((overlay, index) => {
+      wanted.set(index, {
+        overlay,
+        sig: `${overlay.label ?? ''}|${overlay.model.direction}|${overlay.model.entry}|${overlay.model.stop}|${overlay.model.target}|${overlay.anchorSec ?? ''}`,
+      });
+    });
+    const store = positionZoneOverlayPrimitives.current;
+    for (const [index, entry] of [...store.entries()]) {
+      if (!wanted.has(index)) {
+        try {
+          mb.candles.detachPrimitive(entry.primitive);
+        } catch {
+          /* disposed */
+        }
+        store.delete(index);
+      }
+    }
+    for (const [index, item] of wanted) {
+      const existingOverlay = store.get(index);
+      if (!existingOverlay) {
+        const stateBox = { current: { model: item.overlay.model, anchorSec: item.overlay.anchorSec ?? null, colors: null, ghost: true, label: item.overlay.label } };
+        const primitive = makePositionZonePrimitive(main, mb.candles, stateBox, null);
+        try {
+          mb.candles.attachPrimitive(primitive);
+          store.set(index, { primitive, state: stateBox, sig: item.sig });
+        } catch {
+          /* disposed */
+        }
+      } else if (existingOverlay.sig !== item.sig) {
+        existingOverlay.sig = item.sig;
+        existingOverlay.state.current = {
+          ...existingOverlay.state.current,
+          model: item.overlay.model,
+          anchorSec: item.overlay.anchorSec ?? null,
+          label: item.overlay.label,
+        };
+        try {
+          existingOverlay.primitive.requestRepaint();
+        } catch {
+          /* disposed */
+        }
+      }
+    }
+
+    // P2 取证钩子（仅 DEV 构建暴露）：CDP 驱动脚本用它定位入场线像素、换算价格与读取可视区
+    if (import.meta.env.DEV) {
+      (globalThis as unknown as { __pzDebug?: unknown }).__pzDebug = {
+        hostRect: () => mainRef.current?.getBoundingClientRect() ?? null,
+        paneSize: () => main.paneSize(),
+        lineY: (field: 'entry' | 'stop' | 'target') => {
+          const m = positionZone?.model ?? null;
+          if (!m) return null;
+          return mb.candles.priceToCoordinate(m[field]);
+        },
+        priceAt: (y: number) => mb.candles.coordinateToPrice(y),
+        visibleRange: () => main.timeScale().getVisibleLogicalRange(),
+      };
+    }
+  }, [positionZone]);
+
   const sorted = sortedCandles(candles);
   const shown = hover?.candle ?? sorted[sorted.length - 1] ?? null;
   const shownTs = hover?.ts ?? (sorted.length > 0 ? toTs(sorted[sorted.length - 1].openTime) : null);
@@ -2735,7 +2893,7 @@ export function CandleChart({
                     style={{ color: s.color ?? '#7a6ff0' }}
                   >
                     <span className="legend-line" />
-                    {c.name}:{s.key}
+                    {`${c.name}:${formatStudySeriesTitle(s.key, lang)}`}
                   </span>
                 )),
             )}
@@ -2759,6 +2917,20 @@ export function CandleChart({
                   {`${t('chart_signal_prefix')}：${eventKindLabel(ev, lang)} · ${t('chart_signal_trigger')} ${formatCrosshairTime(toTs(ev.anchorTime)).slice(5)} · ${t('chart_signal_confirm')} ${confirmTimeLabel(ev)}`}
                 </span>
               ))}
+            </div>
+          ) : null}
+          {positionZone?.model ? (
+            // canvas 上的标签文字读不到：镜像一份给 E2E / 无头验证（文案与画布完全一致）
+            <div className="sr-only" data-testid="chart-position-zone-labels">
+              <span data-testid="chart-position-zone-stop">{positionZone.model.stopLabel}</span>
+              <span data-testid="chart-position-zone-target">{positionZone.model.targetLabel}</span>
+              <span data-testid="chart-position-zone-rr">{positionZone.model.rrLabel}</span>
+              {(positionZone.overlays ?? []).map((overlay, index) => (
+                <span key={`${overlay.label ?? 'ghost'}:${index}`} data-testid={`chart-position-zone-overlay-${index}`}>
+                  {`${overlay.label ?? ''} · ${overlay.model.rrLabel}`}
+                </span>
+              ))}
+              <span data-testid="chart-position-zone-overlays-count">{(positionZone.overlays ?? []).length}</span>
             </div>
           ) : null}
           <div

@@ -24,14 +24,17 @@ export type AccountSummary = {
   createdAt: string;
 };
 
+/** 账户级硬上限，仅对实盘（LIVE）单生效；金额字段 null = 不限制。 */
+export type AccountRisk = {
+  maxOrderValue: string | null;
+  maxPositionValuePerInstrument: string | null;
+  maxTotalPositionValue: string | null;
+  maxOrdersPerMinute: number;
+};
+
 export type AccountDetail = AccountSummary & {
   positions: Position[];
-  risk?: {
-    maxOrderValue: string | null;
-    maxPositionValuePerInstrument: string | null;
-    maxTotalPositionValue: string | null;
-    maxOrdersPerMinute: number;
-  } | null;
+  risk?: AccountRisk | null;
 };
 
 /** 模拟盘战绩：FILLED 订单 FIFO 配对（每笔产生平仓的 SELL 计一笔）。 */

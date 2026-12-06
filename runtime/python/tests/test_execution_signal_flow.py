@@ -28,6 +28,20 @@ _SIGNAL_FLOW_LOG = "tradepulse_runtime.execution_engine.signal_flow"
 
 
 @pytest.fixture(autouse=True)
+def legacy_signal_route(monkeypatch):
+    """
+    Pin TRADEPULSE_SIGNAL_EXECUTION_ROUTE=legacy for every test here.
+
+    The legacy signal ordering path (handle_signal / handle_book_signal /
+    drain_signals) is gated by TRADEPULSE_SIGNAL_EXECUTION_ROUTE; the default
+    "plan" route returns before touching the DB because ordering now lives in
+    the backend plan chain (需求 §15.3 / D7). This module verifies the legacy
+    ordering behavior itself, so the route is pinned to "legacy".
+    """
+    monkeypatch.setenv("TRADEPULSE_SIGNAL_EXECUTION_ROUTE", "legacy")
+
+
+@pytest.fixture(autouse=True)
 def mock_risk():
     """
     Default risk-evaluation environment for every test in this module.

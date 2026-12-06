@@ -94,9 +94,72 @@ export type Plan = {
   executionNote: string | null;
   createdAt: string;
   updatedAt: string;
+  /** V43：计划来源 MANUAL（手动创建）/ SIGNAL（信号自动生成）；后端未升级时缺省。 */
+  origin?: 'MANUAL' | 'SIGNAL' | string;
+  /** V43：生成时的执行上下文 PAPER / LIVE。 */
+  executionMode?: 'PAPER' | 'LIVE' | string;
+  /** V43：来源策略 id（融合信号为 null）。 */
+  strategyId?: number | null;
 };
 
 export type PlanList = { items: Plan[]; page: number; size: number };
+
+// ---- 影子订单（需求 §15.3 Q7：假设成交的模拟仓位，只做记录与假设盈亏统计） ----
+
+export type ShadowOrderReason =
+  | 'MANUAL'
+  | 'LIVE_NOT_SUPPORTED'
+  | 'AUTO_REJECTED'
+  | 'POSITION_PERIOD'
+  | 'PLAN_REJECTED';
+
+export type ShadowOrderStatus = 'OPEN' | 'CLOSED' | 'REPLACED';
+
+export type ShadowOrderCloseReason = 'STOP' | 'TARGET' | 'MAX_HOLDING' | 'PLAN_EXECUTED';
+
+export type ShadowOrder = {
+  publicId: string;
+  signalId: number | null;
+  planId: number | null;
+  instrumentId: string;
+  barInterval: string;
+  period: string;
+  side: 'LONG' | 'SHORT' | string;
+  entryPrice: string;
+  stopPrice: string;
+  targetPrice: string;
+  quantity: string | null;
+  notional: string | null;
+  reason: ShadowOrderReason | string;
+  reasonDetail: string | null;
+  status: ShadowOrderStatus | string;
+  openedAt: string;
+  closePrice: string | null;
+  closedAt: string | null;
+  closeReason: ShadowOrderCloseReason | null | string;
+  pnl: string | null;
+  returnPct: string | null;
+};
+
+export type ShadowOrderSummary = {
+  open: number;
+  closed: number;
+  wins: number;
+  losses: number;
+  /** 0–1 小数字符串或 null。 */
+  winRate: string | null;
+  totalPnl: string | null;
+  /** 百分数（如 "5" 表示 +5%）。 */
+  avgReturnPct: string | null;
+};
+
+export type ShadowOrderList = {
+  items: ShadowOrder[];
+  page: number;
+  size: number;
+  total: number;
+  summary: ShadowOrderSummary;
+};
 
 export type LayerView = {
   layer: string;

@@ -26,7 +26,8 @@ type AppShellProps = {
 type NavItem = {
   key: NavKey;
   to: string;
-  label: Bilingual;
+  /** 已是 `t('nav_*')` 取好的单语文案；桌面侧栏与抽屉共用。 */
+  label: string;
   icon: string;
   section?: 'research' | 'run';
 };
@@ -52,15 +53,16 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
       : `/markets/${target}`;
 
   const navItems: NavItem[] = [
-    { key: 'market', to: `/markets/${effectiveMarket}`, label: { zh: '行情', en: 'Markets' }, icon: '⌁', section: 'research' },
-    { key: 'watchlists', to: '/watchlists', label: { zh: '自选', en: 'Watchlists' }, icon: '☆', section: 'research' },
-    { key: 'indicator', to: '/indicators', label: { zh: '指标', en: 'Indicators' }, icon: '∿', section: 'research' },
-    { key: 'strategy', to: '/strategies', label: { zh: '策略', en: 'Strategies' }, icon: 'ƒ', section: 'research' },
-    { key: 'books', to: '/books', label: { zh: '策略组合', en: 'Portfolios' }, icon: '∑', section: 'research' },
-    { key: 'paper', to: `/paper?ac=${paperAc}`, label: { zh: '模拟盘', en: 'Paper' }, icon: '◈', section: 'run' },
-    { key: 'position', to: '/position', label: { zh: '仓位风控', en: 'Risk' }, icon: '▤', section: 'run' },
-    { key: 'alerts', to: '/alerts', label: { zh: '提醒', en: 'Alerts' }, icon: '✉', section: 'run' },
-    { key: 'account', to: '/account', label: { zh: '账户', en: 'Account' }, icon: '◎', section: 'run' },
+    { key: 'market', to: `/markets/${effectiveMarket}`, label: t('nav_market'), icon: '⌁', section: 'research' },
+    { key: 'watchlists', to: '/watchlists', label: t('nav_watchlists'), icon: '☆', section: 'research' },
+    { key: 'indicator', to: '/indicators', label: t('nav_indicators'), icon: '∿', section: 'research' },
+    { key: 'strategy', to: '/strategies', label: t('nav_strategies'), icon: 'ƒ', section: 'research' },
+    { key: 'books', to: '/books', label: t('nav_books'), icon: '∑', section: 'research' },
+    { key: 'paper', to: `/paper?ac=${paperAc}`, label: t('nav_paper'), icon: '◈', section: 'run' },
+    { key: 'position', to: '/position', label: t('nav_position'), icon: '▤', section: 'run' },
+    { key: 'alerts', to: '/alerts', label: t('nav_alerts'), icon: '✉', section: 'run' },
+    { key: 'tasks', to: '/tasks', label: t('nav_tasks'), icon: '◷', section: 'run' },
+    { key: 'account', to: '/account', label: t('nav_account'), icon: '◎', section: 'run' },
   ];
 
   useEffect(() => {
@@ -93,7 +95,7 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
         onClick={onNavigate}
       >
         <span className="nav-icon">{item.icon}</span>
-        <span>{item.label[lang]}</span>
+        <span>{item.label}</span>
       </NavLink>
     ));
 

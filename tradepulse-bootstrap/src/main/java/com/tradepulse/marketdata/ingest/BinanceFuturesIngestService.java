@@ -72,7 +72,9 @@ public class BinanceFuturesIngestService {
     public BinanceFuturesIngestResponse ingest(BinanceFuturesCandleBatchRequest request) {
         List<BinanceFuturesCandleInput> candles = request == null ? null : request.candles();
         if (candles == null || candles.isEmpty() || candles.size() > MAX_BATCH_SIZE) {
-            throw validation("candles must contain between 1 and " + MAX_BATCH_SIZE + " items");
+            throw validation(
+                    "candles must contain between 1 and " + MAX_BATCH_SIZE + " items",
+                    "candles 数量必须在 1 到 " + MAX_BATCH_SIZE + " 之间");
         }
 
         Instant now = Instant.now();
@@ -82,7 +84,9 @@ public class BinanceFuturesIngestService {
             ValidatedCandle candle = validate(candles.get(index), now, index);
             String key = candle.contract().apiSymbol() + "|" + candle.input().openTime();
             if (!uniqueKeys.add(key)) {
-                throw validation("candles contains duplicate symbol/openTime: " + key);
+                throw validation(
+                        "candles contains duplicate symbol/openTime: " + key,
+                        "candles 存在重复的 symbol/openTime：" + key);
             }
             validated.add(candle);
         }
@@ -110,22 +114,23 @@ public class BinanceFuturesIngestService {
 
     private ValidatedCandle validate(BinanceFuturesCandleInput input, Instant now, int index) {
         if (input == null) {
-            throw validation("candles[" + index + "] is required");
+            throw validation("candles[" + index + "] is required", "candles[" + index + "] 不能为空");
         }
         String symbol = input.symbol() == null ? "" : input.symbol().trim().toUpperCase(Locale.ROOT);
         ContractSpec contract = CONTRACTS.get(symbol);
         if (contract == null) {
-            throw validation("candles[" + index + "].symbol is not allowed");
+            throw validation("candles[" + index + "].symbol is not allowed", "candles[" + index + "].symbol 不在支持列表中");
         }
         if (!INTERVAL.equals(input.interval())) {
-            throw validation("candles[" + index + "].interval must be 5m");
+            throw validation("candles[" + index + "].interval must be 5m", "candles[" + index + "].interval 必须为 5m");
         }
         if (input.openTime() == null || input.openTime().getEpochSecond() % 300 != 0) {
             throw validation(
-                    "candles[" + index + "].openTime must be aligned to a UTC 5-minute boundary");
+                    "candles[" + index + "].openTime must be aligned to a UTC 5-minute boundary",
+                    "candles[" + index + "].openTime 必须对齐 UTC 5 分钟边界");
         }
         if (input.openTime().plus(5, ChronoUnit.MINUTES).isAfter(now.plusSeconds(5))) {
-            throw validation("candles[" + index + "] is not a closed 5m candle");
+            throw validation("candles[" + index + "] is not a closed 5m candle", "candles[" + index + "] 不是已收盘的 5m K 线");
         }
 
         requireDecimal(input.open(), "open", index, true);
@@ -137,14 +142,14 @@ public class BinanceFuturesIngestService {
         BigDecimal minBody = input.open().min(input.close());
         if (input.high().compareTo(maxBody) < 0 || input.low().compareTo(minBody) > 0
                 || input.high().compareTo(input.low()) < 0) {
-            throw validation("candles[" + index + "] has inconsistent OHLC values");
+            throw validation("candles[" + index + "] has inconsistent OHLC values", "candles[" + index + "] 的 OHLC 值不一致");
         }
 
         String transport = input.transport() == null
                 ? ""
                 : input.transport().trim().toUpperCase(Locale.ROOT);
         if (!Set.of("REST", "WS").contains(transport)) {
-            throw validation("candles[" + index + "].transport must be REST or WS");
+            throw validation("candles[" + index + "].transport must be REST or WS", "candles[" + index + "].transport 必须为 REST 或 WS");
         }
         return new ValidatedCandle(input, contract, "BINANCE_FUTURES_" + transport);
     }
@@ -155,7 +160,9 @@ public class BinanceFuturesIngestService {
                 || (strictlyPositive ? value.signum() <= 0 : value.signum() < 0)
                 || value.scale() > 18
                 || value.precision() - value.scale() > 18) {
-            throw validation("candles[" + index + "]." + field + " is invalid");
+            throw validation(
+                    "candles[" + index + "]." + field + " is invalid",
+                    "candles[" + index + "]." + field + " 取值非法");
         }
     }
 
@@ -168,7 +175,8 @@ public class BinanceFuturesIngestService {
                 throw new ApiException(
                         ErrorCode.CONFLICT,
                         HttpStatus.CONFLICT,
-                        "Existing instrument is incompatible: " + contract.instrumentId());
+                        "Existing instrument is incompatible: " + contract.instrumentId())
+                        .withMessageZh("已有品种定义与之冲突：" + contract.instrumentId());
             }
             return;
         }
@@ -235,8 +243,9 @@ public class BinanceFuturesIngestService {
         return Map.copyOf(contracts);
     }
 
-    private static ApiException validation(String message) {
-        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message);
+    private static ApiException validation(String message, String messageZh) {
+        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message)
+                .withMessageZh(messageZh);
     }
 
     private record ContractSpec(

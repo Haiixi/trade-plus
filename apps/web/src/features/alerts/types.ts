@@ -1,9 +1,12 @@
 export type AlertLevel = 'INFO' | 'WARN' | 'CRITICAL';
-export type ChannelKind = 'FEISHU_WEBHOOK' | 'FEISHU_APP' | 'WECOM_GROUP';
+/** 可新增的渠道类型（企业微信已下线，仅剩两类飞书渠道）。 */
+export type ChannelKind = 'FEISHU_WEBHOOK' | 'FEISHU_APP';
+/** 存量类型：后端列表仍可能返回（WECOM_GROUP 已下线、EMAIL / SMS 暂无投递实现）。 */
+export type LegacyChannelKind = 'WECOM_GROUP' | 'EMAIL' | 'SMS';
 
 export type AlertChannel = {
   publicId: string;
-  kind: ChannelKind;
+  kind: ChannelKind | LegacyChannelKind;
   name: string;
   enabled: boolean;
   configMasked: string;

@@ -71,7 +71,7 @@ public class AgentSettingsService {
         String model = resolveModelField(body.model(), settings.getModel(), baseUrl);
         String path = resolveOptional(body.path(), settings.getPath(), DEFAULT_PATH, 256, "path");
         if (baseUrl != null && baseUrl.length() > 512) {
-            throw validation("baseUrl must be <= 512 characters");
+            throw validation("baseUrl must be <= 512 characters", "baseUrl 长度不能超过 512 个字符");
         }
 
         String apiKeyEnc = settings.getApiKeyEnc();
@@ -82,10 +82,10 @@ public class AgentSettingsService {
 
         if (body.enabled()) {
             if (baseUrl == null) {
-                throw validation("baseUrl is required when enabled");
+                throw validation("baseUrl is required when enabled", "启用后必须填写 baseUrl");
             }
             if (apiKeyEnc == null || apiKeyEnc.isBlank()) {
-                throw validation("apiKey is required when enabled");
+                throw validation("apiKey is required when enabled", "启用后必须填写 apiKey");
             }
         }
 
@@ -178,7 +178,7 @@ public class AgentSettingsService {
         }
         String model = AgentLlmClient.resolveModel(baseUrl, candidate);
         if (model.length() > 128) {
-            throw validation("model must be <= 128 characters");
+            throw validation("model must be <= 128 characters", "model 长度不能超过 128 个字符");
         }
         return model;
     }
@@ -194,7 +194,9 @@ public class AgentSettingsService {
             value = incoming.trim();
         }
         if (value.length() > maxLen) {
-            throw validation(field + " must be <= " + maxLen + " characters");
+            throw validation(
+                    field + " must be <= " + maxLen + " characters",
+                    field + " 长度不能超过 " + maxLen + " 个字符");
         }
         return value;
     }
@@ -215,7 +217,8 @@ public class AgentSettingsService {
         return value == null || value.isBlank();
     }
 
-    private static ApiException validation(String message) {
-        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message);
+    private static ApiException validation(String message, String messageZh) {
+        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message)
+                .withMessageZh(messageZh);
     }
 }

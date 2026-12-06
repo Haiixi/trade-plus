@@ -41,7 +41,9 @@ public class PyramidService {
                             : RiskTier.valueOf(request.riskLevel().toUpperCase()),
                     request.leverage() == null ? 2 : request.leverage());
         } catch (IllegalArgumentException ex) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, ex.getMessage());
+            // 底层校验消息本身是中文（字段必填/十进制校验），中文透传
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, ex.getMessage())
+                    .withMessageZh(ex.getMessage());
         }
         PyramidRules.Verdict verdict = PyramidRules.evaluate(input);
         return new Result(

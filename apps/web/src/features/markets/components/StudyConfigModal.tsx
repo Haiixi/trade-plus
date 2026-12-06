@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { ChartParamSpec } from '../chartStudiesApi';
 import {
+  nameWithCode,
   paramDisplayName,
   paramGroupLabel,
   paramTooltip,
@@ -159,7 +160,7 @@ export function ParamSections({
                     className={`tv-row${isBool ? ' is-switch' : ''}`}
                     key={spec.key}
                     data-testid={`${testIdPrefix}-row-${spec.key}`}
-                    title={spec.key}
+                    title={nameWithCode(label, spec.key, lang)}
                   >
                     <label className="tv-row-label">
                       {isBool ? (
@@ -196,12 +197,14 @@ export function ParamSections({
               const label = paramDisplayName(first, lang);
               const tip = paramTooltip(first, lang);
               const firstIsBool = first.type === 'bool';
+              const rowKeys = run.map((s) => s.key).join('~');
+              const rowNames = run.map((s) => paramDisplayName(s, lang)).join('~');
               return (
                 <div
                   className="tv-row is-inline"
-                  key={run.map((s) => s.key).join('~')}
-                  data-testid={`${testIdPrefix}-row-${run.map((s) => s.key).join('~')}`}
-                  title={run.map((s) => s.key).join(', ')}
+                  key={rowKeys}
+                  data-testid={`${testIdPrefix}-row-${rowKeys}`}
+                  title={nameWithCode(rowNames, rowKeys, lang)}
                 >
                   <label className="tv-row-label">
                     {firstIsBool ? (
@@ -256,6 +259,10 @@ export function ParamSections({
 export type ObjectStyleRow = {
   key: string;
   label: string;
+  /** 当前生效颜色（覆盖色或默认色）；仅 colorOnly 行（策略仓位区）显示颜色列。 */
+  color?: string;
+  /** 仅颜色行（「策略仓位」区专用：线型/线宽/字号对它无意义）。既有对象行保持原四列。 */
+  colorOnly?: boolean;
   lineStyle: ObjectStyleOverride['lineStyle'];
   lineWidth: number;
   labelSize: ObjectStyleOverride['labelSize'];
@@ -270,55 +277,93 @@ export function ObjectStyleSection({
 }) {
   const { t, lang } = useI18n();
   if (rows.length === 0) return null;
+  // 颜色列只出现在 colorOnly 行（策略仓位区）；既有对象样式行保持原四列布局
+  const hasColorColumn = rows.some((row) => row.colorOnly);
   return (
-    <div className="tv-style-table" data-testid="tv-style-objects">
+    <div
+      className={`tv-style-table${hasColorColumn ? ' is-color-only' : ''}`}
+      data-testid="tv-style-objects"
+    >
       <div className="tv-style-head">
         <span />
-        <span>{t('line_style')}</span>
-        <span>{t('line_width')}</span>
-        <span>{t('label_size')}</span>
+        {hasColorColumn ? (
+          <span>{t('style_color')}</span>
+        ) : (
+          <>
+            <span>{t('line_style')}</span>
+            <span>{t('line_width')}</span>
+            <span>{t('label_size')}</span>
+          </>
+        )}
       </div>
-      {rows.map((row) => (
-        <div className="tv-style-row" key={row.key} data-testid={`tv-style-row-${row.key}`}>
-          <span className="tv-style-name" title={row.label}>
-            {row.label}
-          </span>
-          <select
-            className="input"
-            data-testid={`tv-style-${row.key}-line`}
-            value={row.lineStyle}
-            onChange={(e) =>
-              onChange(row.key, { lineStyle: e.target.value as ObjectStyleOverride['lineStyle'] })
-            }
-          >
-            <option value="solid">{t('style_solid')}</option>
-            <option value="dashed">{t('style_dashed')}</option>
-            <option value="dotted">{t('style_dotted')}</option>
-          </select>
-          <select
-            className="input"
-            data-testid={`tv-style-${row.key}-width`}
-            value={String(row.lineWidth)}
-            onChange={(e) => onChange(row.key, { lineWidth: Number(e.target.value) })}
-          >
-            <option value="1">1px</option>
-            <option value="2">2px</option>
-            <option value="3">3px</option>
-          </select>
-          <select
-            className="input"
-            data-testid={`tv-style-${row.key}-size`}
-            value={row.labelSize}
-            onChange={(e) =>
-              onChange(row.key, { labelSize: e.target.value as ObjectStyleOverride['labelSize'] })
-            }
-          >
-            <option value="tiny">{t('size_tiny')}</option>
-            <option value="small">{t('size_small')}</option>
-            <option value="normal">{t('size_normal')}</option>
-          </select>
-        </div>
-      ))}
+      {rows.map((row) =>
+        row.colorOnly ? (
+          <div className="tv-style-row" key={row.key} data-testid={`tv-style-row-${row.key}`}>
+            <span className="tv-style-name" title={row.label}>
+              {row.label}
+            </span>
+            <span className="tv-color-line">
+              <span className="color-swatch">
+                <input
+                  type="color"
+                  data-testid={`tv-style-${row.key}-color`}
+                  value={row.color ?? '#7a6ff0'}
+                  onChange={(e) => onChange(row.key, { color: e.target.value.toUpperCase() })}
+                />
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                data-testid={`tv-style-${row.key}-color-reset`}
+                title={t('zone_style_default_color')}
+                onClick={() => onChange(row.key, { color: undefined })}
+              >
+                {t('zone_style_default_color')}
+              </button>
+            </span>
+          </div>
+        ) : (
+          <div className="tv-style-row" key={row.key} data-testid={`tv-style-row-${row.key}`}>
+            <span className="tv-style-name" title={row.label}>
+              {row.label}
+            </span>
+            <select
+              className="input"
+              data-testid={`tv-style-${row.key}-line`}
+              value={row.lineStyle}
+              onChange={(e) =>
+                onChange(row.key, { lineStyle: e.target.value as ObjectStyleOverride['lineStyle'] })
+              }
+            >
+              <option value="solid">{t('style_solid')}</option>
+              <option value="dashed">{t('style_dashed')}</option>
+              <option value="dotted">{t('style_dotted')}</option>
+            </select>
+            <select
+              className="input"
+              data-testid={`tv-style-${row.key}-width`}
+              value={String(row.lineWidth)}
+              onChange={(e) => onChange(row.key, { lineWidth: Number(e.target.value) })}
+            >
+              <option value="1">1px</option>
+              <option value="2">2px</option>
+              <option value="3">3px</option>
+            </select>
+            <select
+              className="input"
+              data-testid={`tv-style-${row.key}-size`}
+              value={row.labelSize}
+              onChange={(e) =>
+                onChange(row.key, { labelSize: e.target.value as ObjectStyleOverride['labelSize'] })
+              }
+            >
+              <option value="tiny">{t('size_tiny')}</option>
+              <option value="small">{t('size_small')}</option>
+              <option value="normal">{t('size_normal')}</option>
+            </select>
+          </div>
+        ),
+      )}
       <span className="sr-only">{lang}</span>
     </div>
   );
@@ -504,6 +549,8 @@ export type StudyConfigModalProps = {
   onReset: () => void;
   onClose: () => void;
   testIdPrefix: string;
+  /** 初始页签（如「策略仓位」直接打开样式页签）；缺省 inputs。 */
+  initialTab?: StudyConfigTab;
   /** 图表研究对象类别的样式行（「样式」页签）。 */
   objectStyleRows?: ObjectStyleRow[];
   onObjectStyleChange?: (key: string, patch: ObjectStyleOverride) => void;
@@ -521,7 +568,7 @@ export type StudyConfigModalProps = {
 /** 弹窗壳：头部（名称 + 中英快速切换 + 关闭）/ 三页签 / 底部（重置默认 · 取消 · 确认）。 */
 export function StudyConfigModal(props: StudyConfigModalProps) {
   const { t, lang, setLang } = useI18n();
-  const [tab, setTab] = useState<StudyConfigTab>('inputs');
+  const [tab, setTab] = useState<StudyConfigTab>(props.initialTab ?? 'inputs');
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

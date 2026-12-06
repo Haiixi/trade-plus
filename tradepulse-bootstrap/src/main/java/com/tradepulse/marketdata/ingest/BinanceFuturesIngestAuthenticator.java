@@ -107,6 +107,7 @@ public class BinanceFuturesIngestAuthenticator {
 
     private static ApiException unauthorized() {
         return new ApiException(
-                ErrorCode.UNAUTHORIZED, HttpStatus.UNAUTHORIZED, "Invalid ingest credentials");
+                ErrorCode.UNAUTHORIZED, HttpStatus.UNAUTHORIZED, "Invalid ingest credentials")
+                .withMessageZh("数据接入凭证无效");
     }
 }

@@ -52,7 +52,8 @@ public class ExecutionConfigFactory {
         throw new ApiException(
                 ErrorCode.VALIDATION_ERROR,
                 HttpStatus.BAD_REQUEST,
-                "mode must be OFF, PAPER, or LIVE");
+                "mode must be OFF, PAPER, or LIVE")
+                .withMessageZh("mode 必须是 OFF、PAPER 或 LIVE");
     }
 
     public static Map<String, Object> defaultOff() {
@@ -64,7 +65,8 @@ public class ExecutionConfigFactory {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "interval must be one of 1d, 1w, 1M, 1y, 1h");
+                    "interval must be one of 1d, 1w, 1M, 1y, 1h")
+                    .withMessageZh("interval 必须是 1d、1w、1M、1y、1h 之一");
         }
         return interval;
     }
@@ -75,7 +77,8 @@ public class ExecutionConfigFactory {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "accountPublicId is required for PAPER mode");
+                    "accountPublicId is required for PAPER mode")
+                    .withMessageZh("PAPER 下单环境必须提供 accountPublicId");
         }
         UUID accountPublicId = parseAccountPublicId(request.accountPublicId());
         Account account =
@@ -86,21 +89,30 @@ public class ExecutionConfigFactory {
                                         new ApiException(
                                                 ErrorCode.VALIDATION_ERROR,
                                                 HttpStatus.BAD_REQUEST,
-                                                "Account not found or access denied"));
+                                                "Account not found or access denied")
+                                                .withMessageZh("账户不存在或无权访问"));
         if (!account.getAssetClass().equals(assetClass)) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "Account assetClass must match strategy");
+                    "Account assetClass must match strategy")
+                    .withMessageZh("账户的 assetClass 必须与策略一致");
         }
 
-        BigDecimal qty = parsePositiveQty(request.qty());
-        validateQtyForAssetClass(assetClass, qty);
+        // qty 可选（§15.3：仓位计算接管手数，固定数量仅在显式提供时生效）；
+        // 缺省时 execution_json 不写 qty 键，LIVE 分支复用本方法自然继承
+        BigDecimal qty = null;
+        if (request.qty() != null && !request.qty().isBlank()) {
+            qty = parsePositiveQty(request.qty());
+            validateQtyForAssetClass(assetClass, qty);
+        }
 
         Map<String, Object> execution = new LinkedHashMap<>();
         execution.put("mode", MODE_PAPER);
         execution.put("accountPublicId", account.getPublicId().toString());
-        execution.put("qty", qty.stripTrailingZeros().toPlainString());
+        if (qty != null) {
+            execution.put("qty", qty.stripTrailingZeros().toPlainString());
+        }
         return execution;
     }
 
@@ -111,7 +123,8 @@ public class ExecutionConfigFactory {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "connectionPublicId is required for LIVE mode");
+                    "connectionPublicId is required for LIVE mode")
+                    .withMessageZh("LIVE 下单环境必须提供 connectionPublicId");
         }
         UUID connectionPublicId;
         try {
@@ -120,7 +133,8 @@ public class ExecutionConfigFactory {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "connectionPublicId must be a UUID");
+                    "connectionPublicId must be a UUID")
+                    .withMessageZh("connectionPublicId 必须是 UUID");
         }
         Connection connection =
                 connectionRepository
@@ -130,16 +144,19 @@ public class ExecutionConfigFactory {
                                         new ApiException(
                                                 ErrorCode.CONFLICT,
                                                 HttpStatus.CONFLICT,
-                                                "Exchange connection not found"));
+                                                "Exchange connection not found")
+                                                .withMessageZh("交易所连接不存在"));
         if (!connection.getUserId().equals(principal.getUserId())) {
             throw new ApiException(
-                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Exchange connection access denied");
+                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Exchange connection access denied")
+                    .withMessageZh("无权访问该交易所连接");
         }
         if (!"ACTIVE".equalsIgnoreCase(connection.getStatus())) {
             throw new ApiException(
                     ErrorCode.CONFLICT,
                     HttpStatus.CONFLICT,
-                    "Exchange connection must be ACTIVE (verify first)");
+                    "Exchange connection must be ACTIVE (verify first)")
+                    .withMessageZh("交易所连接必须为 ACTIVE（请先完成验证）");
         }
         Map<String, Object> execution = new LinkedHashMap<>(base);
         execution.put("mode", MODE_LIVE);
@@ -154,7 +171,8 @@ public class ExecutionConfigFactory {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "accountPublicId must be a UUID");
+                    "accountPublicId must be a UUID")
+                    .withMessageZh("accountPublicId 必须是 UUID");
         }
     }
 
@@ -163,20 +181,23 @@ public class ExecutionConfigFactory {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "qty is required for PAPER mode");
+                    "qty is required for PAPER mode")
+                    .withMessageZh("PAPER 下单环境必须提供 qty");
         }
         try {
             BigDecimal value = new BigDecimal(raw.trim());
             if (value.compareTo(BigDecimal.ZERO) <= 0) {
                 throw new ApiException(
-                        ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "qty must be > 0");
+                        ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "qty must be > 0")
+                        .withMessageZh("qty 必须 > 0");
             }
             return value;
         } catch (NumberFormatException ex) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "qty must be a decimal string");
+                    "qty must be a decimal string")
+                    .withMessageZh("qty 必须是十进制数字字符串");
         }
     }
 
@@ -188,14 +209,16 @@ public class ExecutionConfigFactory {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "CN_STOCK qty must be a whole number of shares");
+                    "CN_STOCK qty must be a whole number of shares")
+                    .withMessageZh("CN_STOCK 的 qty 必须是整数股");
         }
         BigDecimal lot = new BigDecimal(CN_STOCK_LOT);
         if (qty.remainder(lot).compareTo(BigDecimal.ZERO) != 0) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "CN_STOCK qty must be a multiple of 100");
+                    "CN_STOCK qty must be a multiple of 100")
+                    .withMessageZh("CN_STOCK 的 qty 必须是 100 的整数倍");
         }
     }
 }

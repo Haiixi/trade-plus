@@ -57,6 +57,10 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
     List<Candle> findByInstrumentIdAndBarIntervalAndOpenTimeBeforeOrderByOpenTimeDesc(
             String instrumentId, String barInterval, Instant beforeOpenTime, Pageable pageable);
 
+    /** Oldest-first bars strictly after {@code afterOpenTime}，供影子订单按入场后的 K 线结算。 */
+    List<Candle> findByInstrumentIdAndBarIntervalAndOpenTimeAfterOrderByOpenTimeAsc(
+            String instrumentId, String barInterval, Instant afterOpenTime, Pageable pageable);
+
     boolean existsByInstrumentIdAndBarInterval(String instrumentId, String barInterval);
 
     /**

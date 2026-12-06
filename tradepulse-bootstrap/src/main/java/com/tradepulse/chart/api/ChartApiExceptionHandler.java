@@ -22,6 +22,9 @@ public class ChartApiExceptionHandler {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("code", ex.getCode());
         body.put("message", ex.getMessage());
+        if (ex.getMessageZh() != null) {
+            body.put("messageZh", ex.getMessageZh());
+        }
         if (ex.getInstanceId() != null) {
             body.put("instanceId", ex.getInstanceId());
         }
@@ -41,6 +44,7 @@ public class ChartApiExceptionHandler {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("code", "VALIDATION_ERROR");
         body.put("message", "malformed JSON request body");
+        body.put("messageZh", "请求体不是合法的 JSON");
         body.put("retryable", false);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }

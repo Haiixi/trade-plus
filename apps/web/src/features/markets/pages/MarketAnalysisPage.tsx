@@ -1,8 +1,9 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
+import { apiErrorText } from '../../../shared/http/errors';
 import { AppShell } from '../../shell/AppShell';
-import { useI18n, type DictKey } from '../../../shared/i18n';
+import { useI18n, readStoredLang, type DictKey } from '../../../shared/i18n';
 import { ChartParamPanel } from '../components/ChartParamPanel';
 import {
   StudyConfigModal,
@@ -71,6 +72,10 @@ import { IntradayTrendChart } from '../components/IntradayTrendChart';
 import { formatPlatformDisplayName } from '../paramDisplay';
 import { MainIndicatorPicker, SubIndicatorPicker } from '../components/IndicatorPicker';
 import { ChartStudyPicker, type ChartStudyImportResult } from '../components/ChartStudyPicker';
+import { PositionZonePicker } from '../components/PositionZonePicker';
+import { derivePositionZoneSeeds, type PositionZoneSeed } from '../positionZone';
+import { usePositionZone } from '../usePositionZone';
+import { chartPalette as P } from '../chartTheme';
 import { ChartStudyLayers, OBJECT_GROUP_EN } from '../components/ChartStudyLayers';
 import {
   formatAsOf,
@@ -127,7 +132,9 @@ type ConfigTarget =
   | { kind: 'basic'; id: BasicIndicatorKey }
   | { kind: 'custom'; id: string }
   | { kind: 'chart'; id: string }
-  | { kind: 'instance'; id: string };
+  | { kind: 'instance'; id: string }
+  /** 「策略仓位」区的样式目标（owner = position-zone，只有颜色行）。 */
+  | { kind: 'position-zone' };
 
 /** StudyConfigModal 的归一化数据模型（四种目标统一成一个形状）。 */
 type ModalModel = {
@@ -173,14 +180,23 @@ function isCandleInterval(period: ChartPeriod): period is CandleInterval {
   return period !== 'trend';
 }
 
-/** 图表产物参数的本地校验（与自定义指标同规则）：非法/越界不发请求。 */
+/** 图表产物参数的本地校验（与自定义指标同规则）：非法/越界不发请求；报错文案走 t()。 */
 function validateChartParams(
   artifact: ChartArtifact,
   raw: Record<string, string>,
+  t: (key: DictKey) => string,
 ): { ok: true; values: Record<string, ChartParamValue> } | { ok: false; message: string } {
+  // 词典消息带 {name}/{key}/{value}/{min}/{max}/{options} 占位符（lib 为 ES2020，用 split/join 全量替换）
+  const tf = (key: DictKey, vars: Record<string, string>): string =>
+    Object.entries(vars).reduce(
+      (acc, [name, value]) => acc.split(`{${name}}`).join(value),
+      t(key),
+    );
+  const vName = artifact.name;
   const values: Record<string, ChartParamValue> = {};
   for (const spec of artifact.params) {
     const v = raw[spec.key];
+    const keyVars = () => ({ name: vName, key: spec.key, value: v ?? '' });
     // Switch / enum / color arrive as strings from the panel and are validated by kind.
     if (spec.type === 'bool') {
       if (v === undefined || v === '') {
@@ -195,7 +211,10 @@ function validateChartParams(
       if (v === undefined || v === '') {
         values[spec.key] = String(spec.default);
       } else if (!options.includes(v)) {
-        return { ok: false, message: `${artifact.name}: ${spec.key}=${v} is not one of ${options.join('/')}` };
+        return {
+          ok: false,
+          message: tf('param_err_enum', { ...keyVars(), options: options.join('/') }),
+        };
       } else {
         values[spec.key] = v;
       }
@@ -206,7 +225,7 @@ function validateChartParams(
       if (v === undefined || v === '') {
         values[spec.key] = fallback;
       } else if (!/^(?:\d{1,4}[mhHdDwW]|[1-9]\d{0,3}|[DWM])$/.test(v)) {
-        return { ok: false, message: `${artifact.name}: ${spec.key}=${v} must be a timeframe like 15m or 1D` };
+        return { ok: false, message: tf('param_err_timeframe', keyVars()) };
       } else {
         values[spec.key] = v;
       }
@@ -217,7 +236,7 @@ function validateChartParams(
       if (v === undefined || v === '') {
         values[spec.key] = fallback;
       } else if (!/^#[0-9A-Fa-f]{6}$/.test(v)) {
-        return { ok: false, message: `${artifact.name}: ${spec.key}=${v} must be #RRGGBB` };
+        return { ok: false, message: tf('param_err_color', keyVars()) };
       } else {
         values[spec.key] = v.toUpperCase();
       }
@@ -230,16 +249,16 @@ function validateChartParams(
     }
     const n = Number(v);
     if (!Number.isFinite(n)) {
-      return { ok: false, message: `${artifact.name}: ${spec.key}=${v} is not a number` };
+      return { ok: false, message: tf('param_err_number', keyVars()) };
     }
     if (spec.type === 'int' && !Number.isInteger(n)) {
-      return { ok: false, message: `${artifact.name}: ${spec.key} must be an integer` };
+      return { ok: false, message: tf('param_err_int', keyVars()) };
     }
     if (spec.min !== undefined && n < spec.min) {
-      return { ok: false, message: `${artifact.name}: ${spec.key}=${v} below min ${spec.min}` };
+      return { ok: false, message: tf('param_err_min', { ...keyVars(), min: String(spec.min) }) };
     }
     if (spec.max !== undefined && n > spec.max) {
-      return { ok: false, message: `${artifact.name}: ${spec.key}=${v} above max ${spec.max}` };
+      return { ok: false, message: tf('param_err_max', { ...keyVars(), max: String(spec.max) }) };
     }
     values[spec.key] = n;
   }
@@ -363,7 +382,7 @@ export function MarketAnalysisPage() {
       })
       .catch((err) => {
         if (cancelled) return;
-        if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+        if (err instanceof ApiError) setError(apiErrorText(err, readStoredLang()));
       });
     return () => {
       cancelled = true;
@@ -441,7 +460,7 @@ export function MarketAnalysisPage() {
         else await loadCandles();
       } catch (err) {
         if (cancelled) return;
-        if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+        if (err instanceof ApiError) setError(apiErrorText(err, readStoredLang()));
         else setError(isTrend ? '加载分时失败' : '加载 K 线失败');
       } finally {
         if (!cancelled) setLoading(false);
@@ -473,7 +492,7 @@ export function MarketAnalysisPage() {
       })
       .catch((err) => {
         if (cancelled) return;
-        if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+        if (err instanceof ApiError) setError(apiErrorText(err, readStoredLang()));
       });
     return () => {
       cancelled = true;
@@ -674,7 +693,7 @@ export function MarketAnalysisPage() {
       // 同一屏向左翻页时，图表研究层也要补更早的点与事件（只补旧数据，实时侧不被覆盖）
       void studyHistoryRef.current?.(PAGE_SIZE).catch(() => {});
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, readStoredLang()));
     } finally {
       loadingOlderRef.current = false;
     }
@@ -709,7 +728,7 @@ export function MarketAnalysisPage() {
         }
       }
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, readStoredLang()));
       else setError(isTrend ? '加载分时失败' : '加载 K 线失败');
     } finally {
       setLoading(false);
@@ -799,7 +818,7 @@ export function MarketAnalysisPage() {
       } catch (err) {
         setImportResult({
           ok: false,
-          text: err instanceof ApiError ? `${err.code}: ${err.message}` : '编译请求失败',
+          text: err instanceof ApiError ? apiErrorText(err, readStoredLang()) : '编译请求失败',
         });
       } finally {
         setImporting(false);
@@ -810,6 +829,8 @@ export function MarketAnalysisPage() {
 
   const onDeleteChartArtifact = useCallback(
     async (artifactId: string) => {
+      // 验收 C.2：删除手动导入副本前必须二次确认，取消则不发请求
+      if (!window.confirm(t('chart_artifact_delete_confirm'))) return;
       setDeletingArtifactId(artifactId);
       setError(null);
       try {
@@ -820,7 +841,7 @@ export function MarketAnalysisPage() {
         );
         refreshChartArtifacts();
       } catch (err) {
-        if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+        if (err instanceof ApiError) setError(apiErrorText(err, readStoredLang()));
         else setError(t('delete_artifact_failed'));
       } finally {
         setDeletingArtifactId((prev) => (prev === artifactId ? null : prev));
@@ -844,7 +865,7 @@ export function MarketAnalysisPage() {
     for (const artifactId of chartStudyIds) {
       const art = chartArtifacts.find((a) => a.artifactId === artifactId);
       if (!art) continue;
-      const check = validateChartParams(art, chartParams[artifactId] ?? {});
+      const check = validateChartParams(art, chartParams[artifactId] ?? {}, t);
       if (!check.ok) return check.message;
     }
     for (const publicId of customMainIds) {
@@ -855,7 +876,7 @@ export function MarketAnalysisPage() {
     }
     return null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chartSessionActive, chartStudyIds, chartArtifacts, chartParams, customMainIds, customIndicators]);
+  }, [chartSessionActive, chartStudyIds, chartArtifacts, chartParams, customMainIds, customIndicators, t]);
 
   const studySelections = useMemo(() => {
     if (!chartSessionActive) return [] as ChartStudySelection[];
@@ -865,7 +886,7 @@ export function MarketAnalysisPage() {
       if (!art) return;
       // 「可见范围」：当前周期被隐藏的图层不参与会话（不挂载也就不消耗计算）
       if (isLayerHiddenOn(`a:${artifactId}`, String(period), hiddenIntervals)) return;
-      const check = validateChartParams(art, chartParams[artifactId] ?? {});
+      const check = validateChartParams(art, chartParams[artifactId] ?? {}, t);
       if (!check.ok) return;
       list.push({
         instanceId: `s${i}`,
@@ -891,7 +912,7 @@ export function MarketAnalysisPage() {
     });
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chartSessionActive, chartStudyIds, chartArtifacts, chartParams, customMainIds, customIndicators]);
+  }, [chartSessionActive, chartStudyIds, chartArtifacts, chartParams, customMainIds, customIndicators, t, period, hiddenIntervals]);
 
   // 图层开关持久化：键基于稳定的来源标识（产物/指标），切换图层/实例集合后设置保留。
   // 写入失败（隐私模式等）静默；键数超上限时丢弃最早写入的键，防止无限增长。
@@ -1015,7 +1036,7 @@ export function MarketAnalysisPage() {
         setStarred(true);
       }
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, readStoredLang()));
     }
   }
 
@@ -1069,7 +1090,7 @@ export function MarketAnalysisPage() {
       }
       await reloadSeries();
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, readStoredLang()));
       else setError('同步失败');
     } finally {
       setSyncing(false);
@@ -1084,6 +1105,80 @@ export function MarketAnalysisPage() {
     isTrend ||
     (assetClass === 'CRYPTO' && CRYPTO_SYNCABLE.has(candleInterval)) ||
     (assetClass === 'CN_STOCK' && CN_INTRADAY.has(candleInterval));
+
+  // ---- 策略仓位区（需求 §15.2 P0 + §15.5 P1）：信号推导默认值 → 面板生成 → 图上画区 ----
+  // seed 推导要带上策略显示名（保存计划的 note 用），把 studyNames 并进 studies 形状
+  const zoneSeedStudies = useMemo(() => {
+    const studies = chartStudies.state?.studies;
+    if (!studies) return null;
+    const out: Record<string, typeof studies[string] & { name?: string | null }> = {};
+    for (const [instanceId, inst] of Object.entries(studies)) {
+      out[instanceId] = { ...inst, name: studyNames[instanceId] ?? null };
+    }
+    return out;
+  }, [chartStudies.state, studyNames]);
+  // P2 多策略：每个有开仓事件的研究实例各推导一个 seed（升序，最后一个 = 最新信号）
+  const zoneSeeds = useMemo<PositionZoneSeed[]>(
+    () =>
+      isTrend
+        ? []
+        : derivePositionZoneSeeds({
+            studies: zoneSeedStudies,
+            candles,
+            interval: candleInterval,
+          }),
+    [isTrend, zoneSeedStudies, candles, candleInterval],
+  );
+  const zone = usePositionZone({
+    instrumentId,
+    interval: candleInterval,
+    enabled: !isTrend,
+    seeds: zoneSeeds,
+  });
+  // 样式覆盖（需求 §15.5 P1）：owner = position-zone，分组 止损区/止盈区/入场线 →
+  // 颜色经 positionZone.colors 注入；缺省回落图表主题 up / down / 中性文字色
+  const zoneColors = useMemo(() => {
+    const layer = objectStyles['position-zone'];
+    return {
+      down: layer?.stopZone?.color,
+      up: layer?.targetZone?.color,
+      entry: layer?.entryLine?.color,
+    };
+  }, [objectStyles]);
+  const zoneOverlay = useMemo(
+    () => (zone.overlay ? { ...zone.overlay, colors: zoneColors } : null),
+    [zone.overlay, zoneColors],
+  );
+  // 工具栏与全屏头共用同一元素：两处下拉读同一份 hook 状态
+  const positionZonePicker = isTrend ? null : (
+    <PositionZonePicker
+      form={zone.form}
+      patchForm={zone.patchForm}
+      accounts={zone.accounts}
+      calc={zone.calc}
+      calcError={zone.calcError}
+      generating={zone.generating}
+      overlay={zone.overlay}
+      onGenerate={() => void zone.generate()}
+      onClear={zone.clear}
+      autoFollow={zone.autoFollow}
+      onAutoFollowChange={zone.setAutoFollow}
+      staleSignal={zone.staleSignal}
+      onApplyStaleSignal={zone.applyStaleSignal}
+      onOpenStyle={() => setConfigTarget({ kind: 'position-zone' })}
+      canSave={zone.canSave}
+      saveDisabledReason={zone.saveDisabledReason}
+      saveBusy={zone.saveBusy}
+      savedPlanId={zone.savedPlanId}
+      saveError={zone.saveError}
+      onSavePlan={() => void zone.saveAsPlan()}
+      seeds={zone.seeds}
+      activeSeed={zone.activeSeed}
+      onSelectSeed={zone.selectSeed}
+      showOverlays={zone.showOverlays}
+      onShowOverlaysChange={zone.setShowOverlays}
+    />
+  );
 
   // ---- 统一 TV 配置弹窗（Active Studies Bar ⚙ / 图层 ⚙ 打开） ----
 
@@ -1202,6 +1297,34 @@ export function MarketAnalysisPage() {
         objectStyleRows: [],
         visibilityIntervals: null,
         visibleIntervals: null,
+      };
+    }
+    // position-zone：「策略仓位」区只有颜色行（线型/线宽/字号对它无意义）
+    if (configTarget.kind === 'position-zone') {
+      const layer = objectStyles['position-zone'];
+      const colorRow = (key: 'stopZone' | 'targetZone' | 'entryLine', labelKey: DictKey, fallback: string): ObjectStyleRow => ({
+        key,
+        label: t(labelKey),
+        color: layer?.[key]?.color ?? fallback,
+        colorOnly: true,
+        lineStyle: 'dashed',
+        lineWidth: 1,
+        labelSize: 'small',
+      });
+      return {
+        testIdPrefix: 'position-zone-config',
+        name: t('pane_position'),
+        params: [],
+        values: {},
+        seriesStyleRows: [],
+        objectStyleRows: [
+          colorRow('stopZone', 'zone_style_stop', P.down),
+          colorRow('targetZone', 'zone_style_target', P.up),
+          colorRow('entryLine', 'zone_style_entry', P.text),
+        ],
+        visibilityIntervals: null,
+        visibleIntervals: null,
+        owner: 'position-zone',
       };
     }
     // chart / instance：产物参数 + 对象样式 + 可见范围（隐藏列表语义取反）
@@ -1368,6 +1491,7 @@ export function MarketAnalysisPage() {
                 onDeleteArtifact={(artifactId) => void onDeleteChartArtifact(artifactId)}
               />
             )}
+            {positionZonePicker}
             <SubIndicatorPicker
               value={subIndicator}
               onChange={setSubIndicator}
@@ -1550,6 +1674,7 @@ export function MarketAnalysisPage() {
                     deletingArtifactId={deletingArtifactId}
                     onDeleteArtifact={(artifactId) => void onDeleteChartArtifact(artifactId)}
                   />
+                  {positionZonePicker}
                   <SubIndicatorPicker
                     value={subIndicator}
                     onChange={setSubIndicator}
@@ -1596,6 +1721,9 @@ export function MarketAnalysisPage() {
               points: customSeries[c.publicId]?.points,
             }))}
             studies={chartStudiesView ?? undefined}
+            positionZone={zoneOverlay ?? undefined}
+            onZoneDrag={zone.onZoneDrag}
+            onZoneDragEnd={zone.onZoneDragEnd}
             customSubSeries={
               customSub
                 ? {
@@ -1619,9 +1747,17 @@ export function MarketAnalysisPage() {
           params={modalModel.params}
           values={modalModel.values}
           testIdPrefix={modalModel.testIdPrefix}
+          initialTab={configTarget.kind === 'position-zone' ? 'style' : undefined}
           onClose={() => setConfigTarget(null)}
           onReset={() => {
-            if (configTarget.kind === 'basic') {
+            if (configTarget.kind === 'position-zone') {
+              // 恢复默认：清掉策略仓位区的全部颜色覆盖
+              setObjectStyles((prev) => {
+                const next = { ...prev };
+                delete next['position-zone'];
+                return next;
+              });
+            } else if (configTarget.kind === 'basic') {
               setBasicConfigs((prev) => resetBasicIndicatorConfig(prev, configTarget.id));
             } else if (configTarget.kind === 'custom') {
               const item = customIndicators.find((c) => c.publicId === configTarget.id);
@@ -1674,7 +1810,7 @@ export function MarketAnalysisPage() {
               setParamValue(configTarget.id, key, next);
             } else if (configTarget.kind === 'chart') {
               setChartParamValue(configTarget.id, key, next);
-            } else {
+            } else if (configTarget.kind === 'instance') {
               const inst = chartStudies.state?.studies[configTarget.id];
               const ref = inst?.sourceRef;
               if (ref && ref.kind === 'artifact') {

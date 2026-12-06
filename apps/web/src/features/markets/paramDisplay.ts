@@ -42,6 +42,11 @@ export function paramTooltip(spec: ChartParamSpec, lang: 'zh' | 'en' = uiLanguag
   return spec.tooltip?.[lang] ?? spec.tooltip?.zh ?? '';
 }
 
+/** 「显示名 + 代码」拼接：中文用全角括号、英文用半角括号（参数行 title 等处共用）。 */
+export function nameWithCode(name: string, code: string, lang: 'zh' | 'en' = uiLanguage()): string {
+  return lang === 'en' ? `${name} (${code})` : `${name}（${code}）`;
+}
+
 /** Bilingual TV group title (falls back to the raw group key uppercased, or ''). */
 export function paramGroupLabel(spec: ChartParamSpec, lang: 'zh' | 'en' = uiLanguage()): string {
   const labels = spec.groupLabels;
@@ -52,17 +57,23 @@ export function paramGroupLabel(spec: ChartParamSpec, lang: 'zh' | 'en' = uiLang
 
 /**
  * 平台内置指标/策略展示名双语格式化：
- * - 中文模式保留后端下发的原始中文名；
- * - 英文模式下对已知平台内置键（SMC / SUPERTREND_SPECIAL_PATTERNS）输出规范英文名。
+ * - META 双语名（「中文 · English」）：中文模式只显示中文段（如 `SMC 结构`），
+ *   消除中英混排；无该分隔符的名称原样返回；
+ * - 英文模式下对已知平台内置键（SMC / SUPERTREND_SPECIAL_PATTERNS）输出规范英文名
+ *   （SMC 是技术缩写，保留缩写）；其它平台产物名称不变。
  */
 export function formatPlatformDisplayName(
   item: { name: string; builtinKey?: string | null; isPlatform?: boolean },
   lang: 'zh' | 'en' = uiLanguage(),
 ): string {
-  if (lang !== 'en') return item.name;
+  const segments = item.name.split(' · ');
+  const isBilingual = item.isPlatform === true && segments.length > 1;
+  if (lang !== 'en') {
+    return isBilingual ? segments[0] : item.name;
+  }
   const key = (item.builtinKey ?? '').trim().toUpperCase();
   if (key === 'SMC' || (!key && item.isPlatform && /SMC|聪明钱/i.test(item.name))) {
-    return 'Smart Money Concepts (SMC)';
+    return 'SMC Structure';
   }
   if (
     key === 'SUPERTREND_SPECIAL_PATTERNS' ||
@@ -70,7 +81,7 @@ export function formatPlatformDisplayName(
   ) {
     return 'SuperTrend Special Patterns';
   }
-  return item.name;
+  return isBilingual ? segments.slice(1).join(' · ') : item.name;
 }
 
 const KNOWN_SERIES_EN: Record<string, string> = {

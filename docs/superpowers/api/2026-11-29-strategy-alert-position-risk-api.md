@@ -1,6 +1,6 @@
 # 策略提醒与仓位风控 API
 
-**状态**：已实现部分接口，2026-12-04 评审修订；2026-12-05 同步批次 A（熔断动作、信号拦截告警、内部评估请求扩展）、批次 B（计划生命周期、监控 / 日报事件）与批次 C（策略额度阶梯，§5.4）（以实现为准；未实现项逐节标注）
+**状态**：已实现部分接口，2026-12-04 评审修订；2026-12-05 同步批次 A（熔断动作、信号拦截告警、内部评估请求扩展）、批次 B（计划生命周期、监控 / 日报事件）与批次 C（策略额度阶梯，§5.4）；2026-12-05 第十轮同步（§15）：信号计划与后台调度（§1.3）、影子订单（§1.4）、报错双语 `messageZh`（§0）、企微渠道下线（§6.1）、组合成员移除（§11）、DEEPCOIN 校验修正（§12）（以实现为准；未实现项逐节标注）
 **日期**：2026-12-05（2026-12-04 评审修订；原稿 2026-11-29）
 **相关**：[设计](../specs/2026-11-29-strategy-alert-position-risk-design.md) · [实施计划](../plans/2026-11-29-strategy-alert-position-risk.md) · [P0 全局约定](2026-08-01-p0-engineering-skeleton-api.md)
 
@@ -14,7 +14,7 @@
 | 鉴权 | `Authorization: Bearer <jwt>`；用户身份从 token 取，**禁止客户端传 `userId`** |
 | 对外标识 | 一律 `publicId`（UUID 字符串）。**例外（未修）**：`GET /risk/snapshots` 响应里的 `id`、`GET /positions/ledger` 行里的 `positionId` 当前暴露数据库 Long id |
 | 数值 | **所有价格、数量、金额、比例均序列化为十进制字符串**（如 `"1900.0"`），避免浮点误差 |
-| 错误体 | `{"code":"VALIDATION_ERROR","message":"..."}`，HTTP 状态与 `code` 同时表达语义 |
+| 错误体 | `{"code":"VALIDATION_ERROR","message":"...","messageZh":"..."}`，HTTP 状态与 `code` 同时表达语义。`messageZh` 为可选中文文案（2026-12-05 新增）：`ApiException` / `ChartApiException` 经 `withMessageZh(String)` 携带，为空时响应体**不输出该字段**（与旧行为一致）；`message` 保持英文不变，前端中文模式优先显示 `messageZh`、否则回退 `message`，不再拼 `CODE: message`。`@Valid` 校验错误的 `messageZh` 形如「参数「name」不能为空」；畸形 JSON 请求体 → 400 `VALIDATION_ERROR`「请求体不是合法的 JSON」；查询参数类型不匹配 → 400。覆盖范围：全部包已完成（`web/ExceptionMessageBilingualGuardTest` 守护，零暂缓零白名单）。仓位风控（position）与提醒（alert）包原本就是中文 message 的接口不改 `message`、暂无英文（英文模式下仍显示中文）。 |
 | 分页 | `?page=0&size=50`，响应 `{items:[], page, size, total}`；默认 `size=50`，上限 200 |
 | 幂等 | **通用 `Idempotency-Key` 请求头未实现**。计划执行天然幂等：`clientOrderId = plan-<publicId>`；预检签发的 `orderToken` 一次有效 |
 | 时间 | 请求/响应统一 ISO-8601 UTC（`2026-11-27T04:00:00Z`） |
@@ -113,18 +113,66 @@
 
 （message 中的小时数随配置 `tradepulse.position.plan-ttl-hours` 变化。）后台配套两个定时任务：过期扫描把已过期的 APPROVED 置为 EXPIRED（`tradepulse.position.plan-expire-scan-millis` 默认 300000，每批 200）；订单回退核对（`tradepulse.position.plan-order-reconcile-millis` 默认 30000）扫最近 7 天的 EXECUTED 计划，订单 REJECTED / CANCELLED → 写 `executionNote`「订单被拒：<原因>；已回退为待执行，需重新预检」并把状态回退为 APPROVED（已过期则 EXPIRED）。
 
-**计划响应新增字段（2026-12-05）**：`approve` / `auto-execute` / `execute` / 列表 / 详情的响应（`PlanViews.Plan`）新增 `expiresAt`、`approvedBy`、`approvedAt`、`executionNote`（均可为 null；时间字段为 ISO-8601 字符串，`approvedBy` 为用户 id 数字）。示例（节选）：
+**计划响应新增字段（2026-12-05）**：`approve` / `auto-execute` / `execute` / 列表 / 详情的响应（`PlanViews.Plan`）新增 `expiresAt`、`approvedBy`、`approvedAt`、`executionNote`（均可为 null；时间字段为 ISO-8601 字符串，`approvedBy` 为用户 id 数字）。同日起在原字段之后新增三个字段（均可为 null；手动创建的计划 `origin` 为 `MANUAL`、三个字段为 null）：`origin`（`MANUAL` / `SIGNAL`，计划来源）、`executionMode`（`PAPER` / `LIVE`，计划执行环境）、`strategyId`（数字，来源策略 / 订阅的策略 id）。手动创建计划的接口与请求体不变。示例（节选）：
 
 ```json
 {"publicId": "...", "status": "APPROVED",
  "expiresAt": "2026-12-06T10:30:00Z", "approvedBy": 2,
  "approvedAt": "2026-12-05T10:30:00Z", "executionNote": null,
+ "origin": "SIGNAL", "executionMode": "PAPER", "strategyId": 7,
  "...": "其余字段同既有契约"}
 ```
 
 前端（`/position` 计划列表）：已审批行显示「有效至」与审批人 / 审批时间，`executionNote` 非空时显示在状态下方。告警页新增事件类型中文名映射，规则配置补 `DRAWDOWN_ALERT / RISK_LEVEL_CHANGED / SL_TP_TRIGGERED / DAILY_REPORT / LIQUIDITY_GATE_TRIGGERED`（§6.3）。
 
 `protectionStatus` / `fallback`（裸仓兜底）**未实现**（M6 范围），执行响应不含这两个字段。订单创建（状态 NEW）后计划即置 `EXECUTED`；之后被撮合拒绝 / 取消时由上述回退核对任务把计划退回待执行并记录 `executionNote`（2026-12-05 起，此前不回退）。
+
+### 1.3 信号计划与后台调度（2026-12-05 新增）
+
+后端轮询器 `position/service/SignalPlanPoller` 把「信号 → 仓位计算 → 计划 → 执行」链路接通（PAPER）：按 id 游标增量扫描 `signals` 表，为可执行的信号计算并保存 DRAFT 计划，再按「自动执行方式」派发。Python 执行引擎侧的信号下单路由由环境变量 `TRADEPULSE_SIGNAL_EXECUTION_ROUTE` 控制，默认 `plan`——引擎不再按订阅固定数量为信号直接建单；设为 `legacy` 恢复旧链路（仅用于回滚，两条链路并存会对同一信号重复下单）；非法值按 `plan` 处理并告警一次。Python 与后端必须一同升级。
+
+**配置项**（`tradepulse.execution.*`）：
+
+| 配置键 | 环境变量 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `signal-plan-enabled` | `TRADEPULSE_SIGNAL_PLAN_ENABLED` | `true` | 关闭后不再自动生成信号计划（影子订单与结算一并停止） |
+| `signal-plan-poll-millis` | — | `5000` | 轮询间隔（毫秒） |
+| `signal-plan-max-age-seconds` | — | `300` | 信号最大回看年龄（秒）；更旧的信号只推进游标、跳过不执行 |
+| `signal-plan-ttl-minutes` | — | `1440` | 信号来源 DRAFT 计划保留时长（分钟）；超时未确认置为 `EXPIRED`（手动计划不受影响） |
+| `shadow-max-bars` | — | `200` | 影子订单最大持有 K 线数，超过后按最后一根收盘价结算 |
+| `shadow-settle-interval-millis` | — | `60000` | OPEN 影子订单按行情结算的扫描周期下限（毫秒） |
+
+**行为规则**：
+
+- **游标**：游标行不存在时初始化为当前最大信号 id——上线首轮**不回放历史信号**；游标持久化在 `execution_task_cursors`（迁移 V43）。超过 `signal-plan-max-age-seconds`（300 秒）的信号跳过。
+- **执行上下文解析**：融合信号看策略组合（须启用执行且绑定账户）；策略信号先看 `signals.subscription_id` 对应的启用订阅，找不到再按「策略 + 标的 + 周期」找启用订阅，仍没有则回退遗留 `strategies.execution_json`。下单环境 OFF、上下文缺失、方向非 BUY-SELL → 跳过。
+- **PAPER 上下文**：计算并保存 DRAFT 计划（`origin=SIGNAL`，带 `signal_id` / `strategy_id` / `subscription_id` / `book_id`；同一信号最多一份计划），然后按「自动执行方式」（`execution_modes`，账户 × 策略 × 标的 逐级回退）派发：`MANUAL` → 停在草稿等人工确认；`AUTO` / `AUTO_LIMITED` → 先落 `auto_attempted_at` 再独立事务调用自动执行，**每个计划只尝试一次**；长线档（`POSITION`）不自动执行。被拒原因写入计划 `executionNote`（「自动执行被拒：…」）。
+- **LIVE 上下文**（或账户本身不是 PAPER 模式）：**不建计划、不下单，只记影子订单**（原因 `LIVE_NOT_SUPPORTED`）。实盘经计划链路自动下单未接通。
+- **止损 / 止盈推导**：止损依次取信号 `payload.stop`（须在亏损侧）→ `payload.zoneTop`/`zoneBottom` 区间沿 → ATR(14) × 周期档 ATR 区间中值；止盈取 `payload.target`，缺省按「止损距离 × 周期档最小 R:R」。计划计算失败或无法确定止损 → 记影子订单 `PLAN_REJECTED`。
+- **补派发**：每轮扫描**全部来源**中「DRAFT、未尝试过自动执行、最近 300 秒内创建」的计划并按自动执行方式重判——手动保存的草稿计划在 AUTO / AUTO_LIMITED 账户下也会被自动执行；历史草稿不动。
+- **TTL**：信号来源的 DRAFT 计划超过 `signal-plan-ttl-minutes`（1440 分钟）未确认 → `EXPIRED`（手动计划不受影响）。
+
+### 1.4 影子订单（2026-12-05 新增）
+
+未接通自动执行（LIVE 上下文、计划被拒等）时的假设仓位记录与假设盈亏统计。影子订单**只做记录与统计，不写订单 / 持仓 / 账户数据**（独立表 `shadow_orders`，迁移 V43）。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/shadow-orders?status=&page=0&size=20` | 只返回当前用户的影子订单；`status` 可选 `OPEN` / `CLOSED` / `REPLACED`；`size` 上限 100 |
+
+响应：`{ items, page, size, total, summary }`。
+
+**`summary` 不受 `status` 过滤影响**，字段：`open`、`closed`、`wins`、`losses`、`winRate`（0–1 小数字符串或 null）、`totalPnl`、`avgReturnPct`。胜负按 `returnPct` 符号统计，`REPLACED` 不计入。
+
+条目（`ShadowOrderItem`）字段：`publicId, signalId, planId, instrumentId, barInterval, period, side, entryPrice, stopPrice, targetPrice, quantity, notional, reason, reasonDetail, status, openedAt, closePrice, closedAt, closeReason, pnl, returnPct`（数值均为十进制字符串，id / 时间可为 null）。
+
+枚举：
+
+- `status`：`OPEN` / `CLOSED` / `REPLACED`；
+- `reason`：`MANUAL` / `LIVE_NOT_SUPPORTED` / `AUTO_REJECTED` / `POSITION_PERIOD` / `PLAN_REJECTED`；
+- `closeReason`：`STOP` / `TARGET` / `MAX_HOLDING` / `PLAN_EXECUTED`。
+
+**结算口径**：按入场后的 K 线推进；触及止损 / 止盈按触发价结算，同一根 K 线两者都触发时保守按止损结算；持有满 `shadow-max-bars`（200）根按收盘价结算；关联计划被执行 → `REPLACED`（不再按行情结算）；计划未执行（含过期）的影子照常按行情结算。
 
 ## 2. 分仓与最大安全仓位
 
@@ -295,13 +343,13 @@ GET / confirm 成功响应（`level` 为 `L0|L1|L2|L3|HALTED`；数值字段为 
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `GET` | `/alert-channels` | 列表（配置脱敏）；行内带 `supported` 字段（当前三类为 `true`；存量 EMAIL / SMS 行 kind 原样、`supported=false`） |
-| `POST` | `/alert-channels` | 新建；`kind` 仅支持 `FEISHU_WEBHOOK` / `FEISHU_APP` / `WECOM_GROUP`（`AlertChannelKinds` 为类型单一事实来源；无 `WECHAT_MP` 等）。EMAIL / SMS 已停止新增：kind 为 EMAIL / SMS → 400 `VALIDATION_ERROR`，message「渠道类型仅支持 FEISHU_WEBHOOK / FEISHU_APP / WECOM_GROUP（EMAIL / SMS 暂无投递实现，已停止新增）」；创建成功返回 200 |
-| `PATCH` | `/alert-channels/{publicId}` | 修改配置/启停；带非空且不支持的 `kind` → 400；支持的 `kind` 行为不变（不修改渠道类型） |
+| `GET` | `/alert-channels` | 列表（配置脱敏）；行内带 `supported` 字段（当前仅飞书两类为 `true`；存量 `WECOM_GROUP` / EMAIL / SMS 行 kind 原样、`supported=false`） |
+| `POST` | `/alert-channels` | 新建；`kind` 仅支持 `FEISHU_WEBHOOK` / `FEISHU_APP`（`AlertChannelKinds` 为类型单一事实来源；无 `WECHAT_MP` 等）。`WECOM_GROUP` → 400 `VALIDATION_ERROR`，message「企业微信已下线，请改用飞书自定义机器人或飞书自建应用」；EMAIL / SMS → 400，message「渠道类型仅支持 FEISHU_WEBHOOK / FEISHU_APP（EMAIL / SMS 暂无投递实现，已停止新增；企业微信已下线）」；创建成功返回 200 |
+| `PATCH` | `/alert-channels/{publicId}` | 修改配置/启停；带非空且不支持的 `kind`（`WECOM_GROUP` / EMAIL / SMS）→ 400（文案同上）；支持的 `kind` 行为不变（不修改渠道类型） |
 | `DELETE` | `/alert-channels/{publicId}` | 删除 |
-| `POST` | `/alert-channels/{publicId}/test` | 测试发送；不支持的存量类型（EMAIL / SMS）兜底失败（见下） |
+| `POST` | `/alert-channels/{publicId}/test` | 测试发送；已下线 / 不支持的存量类型（`WECOM_GROUP` / EMAIL / SMS）→ 400 |
 
-**渠道类型收敛（2026-12-04）**：`AlertChannelKinds` 是类型单一事实来源，只有 FEISHU_WEBHOOK / FEISHU_APP / WECOM_GROUP 有投递实现；EMAIL / SMS **已停止新增**；存量行可读（kind 原样、`supported=false`）但投递与测试发送都会失败，note 为「渠道类型 <kind> 暂无投递实现，请改用飞书或企业微信渠道」。数据库 CHECK 约束保持五类、未加迁移（收窄约束时 PostgreSQL 会校验存量行，库里已有 EMAIL / SMS 记录会让迁移失败）。
+**渠道类型收敛（2026-12-05 企微下线）**：`AlertChannelKinds` 是类型单一事实来源，只有 FEISHU_WEBHOOK / FEISHU_APP 有投递实现；`WecomWebhookClient` 已删除。存量 `WECOM_GROUP` 渠道投递时**安全跳过**（不记失败、不产生发送记录，提醒日志备注「已忽略已下线渠道：…」）；告警规则里引用已下线渠道的 id 被安全忽略（不清空——清空会变成「发给全部启用渠道」）。迁移 `V42__alert_wecom_retired.sql` 把存量 `WECOM_GROUP` 行置为停用（`enabled=false`，幂等）；物理删除由运维脚本 `tradepulse-bootstrap/scripts/retire_wecom_alert_channels.sh` 执行：先把 WECOM 渠道全字段导出 CSV，完整性检查通过后在单事务里删除，可重复执行。数据库 CHECK 约束保持五类不变（收窄约束时 PostgreSQL 会校验存量行，库里已有 EMAIL / SMS / WECOM_GROUP 记录会让迁移失败），停用后的历史行仍合法存在。
 
 **配置加密（2026-12-04 修订，已完成并验收）**：渠道 `config` 入库时用 `SecretCrypto`（AES-GCM）加密，存储格式带 `enc:v1:` 前缀标记（`AlertChannelCrypto`）；只在投递与渠道客户端使用时解密；接口脱敏基于解密后内容（解密失败显示「***（配置无法解密）」）；存量明文行在应用启动后一次性幂等加密（`AlertChannelConfigMigrator`）；密钥不写日志。
 
@@ -365,7 +413,9 @@ GET / confirm 成功响应（`level` 为 `L0|L1|L2|L3|HALTED`；数值字段为 
  "acknowledgedRisk": true}
 ```
 
-约束（实现状态）：切到 `AUTO*` 需 `acknowledgedRisk=true` 且写审计；**长线档（`POSITION`）的限制在自动执行时生效**（`POST /position-plans/{publicId}/auto-execute` 返回 422 `AUTO_NOT_ALLOWED_FOR_PERIOD`），切换本身不拒绝。2026-12-05 批次 D 起「熔断期间强制 `MANUAL`」与「连续被拒自动降级」**已实现**（见设计 §6.7）：熔断触发（冷静期除外）把该账户所有 `AUTO*` 行强制改为 MANUAL（RESET 不恢复）；连续 ≥ `tradepulse.execution.auto-max-consecutive-rejections`（默认 3）次自动单被风控拒绝把「账户 + 标的」行（无则账户默认行）强制改为 MANUAL 并发 WARN 告警。`strategyPublicId` 维度未被使用（计划不关联策略或信号）。
+约束（实现状态）：切到 `AUTO*` 需 `acknowledgedRisk=true` 且写审计；**长线档（`POSITION`）的限制在自动执行时生效**（`POST /position-plans/{publicId}/auto-execute` 返回 422 `AUTO_NOT_ALLOWED_FOR_PERIOD`），切换本身不拒绝。2026-12-05 批次 D 起「熔断期间强制 `MANUAL`」与「连续被拒自动降级」**已实现**（见设计 §6.7）：熔断触发（冷静期除外）把该账户所有 `AUTO*` 行强制改为 MANUAL（RESET 不恢复）；连续 ≥ `tradepulse.execution.auto-max-consecutive-rejections`（默认 3）次自动单被风控拒绝把「账户 + 标的」行（无则账户默认行）强制改为 MANUAL 并发 WARN 告警。`strategyPublicId` 维度自 2026-12-05 信号计划（§1.3）起被使用：信号计划的派发按「账户 × 策略 × 标的」逐级回退选择本表的执行模式行。
+
+**订阅执行配置 `qty` 可选（2026-12-05）**：`PATCH /api/v1/strategy-subscriptions/{id}` 与执行配置接口里，执行配置的固定数量 `qty` 改为**可选**——不传或空白时 `execution_json` 不写 `qty` 键；传了则校验规则不变（正数、按资产类别校验等）。信号计划链路（§1.3）的手数由仓位计算按风险预算得出，不读 `qty`；显式 `qty` 只被 Python `legacy` 路由（仅回滚用）按旧语义使用，`legacy` 路由下 `qty` 缺省的订阅会跳过不下单。
 
 ## 8. 事件总线与推送
 
@@ -378,7 +428,7 @@ GET / confirm 成功响应（`level` 为 `L0|L1|L2|L3|HALTED`；数值字段为 
 
 | code | HTTP | 状态 |
 | --- | --- | --- |
-| `VALIDATION_ERROR` | 400 | 使用中（参数校验、`NO_STOP`、`riskLevel` 过宽、`leverage` 非法等） |
+| `VALIDATION_ERROR` | 400 | 使用中（参数校验、`NO_STOP`、`riskLevel` 过宽、`leverage` 非法等；2026-12-05 起含渠道已下线类型与 EMAIL / SMS 拒绝（§6.1）、DEEPCOIN verify 拒绝（§12）、畸形 JSON 请求体「请求体不是合法的 JSON」） |
 | `ZONE_NOT_FOUND` / `ZONE_STATE_INVALID` / `ZONE_NOT_EDITABLE` | — | **已定义、无接口使用**（zones 未实现） |
 | `ORDER_TOKEN_INVALID` | 400 | 使用中（令牌失效/已用/过期/与计划不匹配/绑定项不一致） |
 | `POSITION_CAP_REACHED` | 422 | 已定义；预检内部检查码 `POSITION_CAP` 阻断时以 `RISK_LIMIT_BREACH` 返回 |
@@ -399,4 +449,20 @@ GET / confirm 成功响应（`level` 为 `L0|L1|L2|L3|HALTED`；数值字段为 
 - 新增接口不改变现有 `/api/v1/signals`、`/orders`、`/paper`、`/risk-rules` 的语义；**`risk_rules` 未扩展**——旧四字段限额在 LIVE 提交阶段继续生效，与本轮限额矩阵两套并存。
 - PAPER 与 LIVE 对限额矩阵走同一检查实现：2026-12-04 起计划预检、直接下单（开仓单）与信号链路（经内部评估接口，见 §5.2）共用 `OrderRiskEvaluator`；直接下单与信号链路无 `orderToken`。`risk_rules` 旧四字段限额在 LIVE 提交阶段继续生效（见上条）。
 - 图表分支的 `chart-studies` 接口不变；区域自动落库（M5）未实现，`zones` 表未建。
-- 数据库迁移实际为 V30–V41（V38 `risk_states` 跟踪列、V39 `position_plans` 生命周期列、V40 `strategy_ladder_states` / `strategy_ladder_events`（§5.4）、V41 `orders.auto_executed`（§5.1 订单响应新增字段），见设计 §10）。
+- 数据库迁移实际为 V30–V44（V38 `risk_states` 跟踪列、V39 `position_plans` 生命周期列、V40 `strategy_ladder_states` / `strategy_ladder_events`（§5.4）、V41 `orders.auto_executed`（§5.1 订单响应新增字段）、V42 存量企微渠道停用（§6.1）、V43 `position_plans` 信号来源列 + `execution_task_cursors` / `shadow_orders` 两表（§1.3 / §1.4）、V44 深币误标 ACTIVE 连接回退 PENDING（§12），见设计 §10）。
+- **运维脚本（2026-12-05，`tradepulse-bootstrap/scripts/`）**：`cleanup_test_data.sh` + `cleanup_test_data.sql`（测试数据清理：前缀识别、默认 dry-run、`--apply` 需确认、`TEST_DATA_PREFIXES` 可覆盖前缀）；`check_orphans.sql`（11 项软引用孤儿只读巡检，可定期执行）；`retire_wecom_alert_channels.sh`（存量企微渠道导出 CSV 后单事务物理删除）。
+- **信号执行路由环境变量**：Python 引擎 `TRADEPULSE_SIGNAL_EXECUTION_ROUTE`（默认 `plan`，`legacy` 仅回滚，§1.3）；后端 `TRADEPULSE_SIGNAL_PLAN_ENABLED`（默认 `true`，关闭后停止生成信号计划，§1.3）。部署时后端与 Python 必须一同升级。
+
+## 11. 策略组合成员移除（2026-12-05 新增）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `DELETE` | `/api/v1/strategy-books/{publicId}/members/{strategyPublicId}` | 从组合移除单个成员策略，成功返回 **204**；组合不存在或该策略不在组合中 → **404**；非本人组合 → **403**；UUID 非法 → **400**；允许移除到最后一个成员。既有「整表替换成员」接口（`PUT` 成员列表）不变 |
+
+前端策略组合页成员旁提供「× 移除」按钮，删除前二次确认。
+
+## 12. 交易所连接 DEEPCOIN 校验（2026-12-05 修正）
+
+- `venue=DEEPCOIN` 可创建连接（`POST /api/v1/exchange/connections`），但 `POST /api/v1/exchange/connections/{publicId}/verify` 对 DEEPCOIN **直接返回 400 `VALIDATION_ERROR`**，message「深币（DEEPCOIN）暂不支持连通性校验：适配器待 M6 接入，连接保持待校验」——不发网络请求、不改连接状态。此前的通用 ping 会把 DEEPCOIN 误当 OKX 地址并误标 `ACTIVE`。
+- 迁移 `V44__deepcoin_connections_unverified.sql` 把被误标的存量行（`venue='DEEPCOIN' AND status='ACTIVE'`）改回 `PENDING` 并写 `last_error`（其它 venue 不受影响）。
+- 深币实盘下单适配器**未实现**（D8 / M6 范围）；前端对 DEEPCOIN 连接禁用「校验」按钮并显示说明。

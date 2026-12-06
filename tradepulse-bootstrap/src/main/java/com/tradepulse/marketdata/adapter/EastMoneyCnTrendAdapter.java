@@ -69,7 +69,8 @@ public class EastMoneyCnTrendAdapter {
             throw new ApiException(
                     ErrorCode.UPSTREAM_ERROR,
                     HttpStatus.BAD_GATEWAY,
-                    "East Money trend request failed: " + ex.getMessage());
+                    "East Money trend request failed: " + ex.getMessage())
+                    .withMessageZh("东方财富分时请求失败：" + ex.getMessage());
         }
         if (body == null || body.isBlank()) {
             return FetchedTrend.empty();
@@ -85,13 +86,15 @@ public class EastMoneyCnTrendAdapter {
             throw new ApiException(
                     ErrorCode.UPSTREAM_ERROR,
                     HttpStatus.BAD_GATEWAY,
-                    "East Money trend JSON parse failed");
+                    "East Money trend JSON parse failed")
+                    .withMessageZh("东方财富分时数据解析失败");
         }
         if (root.path("rc").asInt(-1) != 0) {
             throw new ApiException(
                     ErrorCode.UPSTREAM_ERROR,
                     HttpStatus.BAD_GATEWAY,
-                    "East Money trend rc=" + root.path("rc").asString());
+                    "East Money trend rc=" + root.path("rc").asString())
+                    .withMessageZh("东方财富分时接口返回错误码 rc=" + root.path("rc").asString());
         }
         JsonNode data = root.path("data");
         BigDecimal preClose = decimal(data.path("preClose").asString(null));

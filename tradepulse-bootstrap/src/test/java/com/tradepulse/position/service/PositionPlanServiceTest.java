@@ -64,6 +64,8 @@ class PositionPlanServiceTest {
     private final PositionPlanReconciler planReconciler = mock(PositionPlanReconciler.class);
     private final AutoExecuteRejectionTracker rejectionTracker = new AutoExecuteRejectionTracker();
     private final ExecutionModeGuard executionModeGuard = mock(ExecutionModeGuard.class);
+    private final com.tradepulse.auth.repo.UserRepository userRepository =
+            mock(com.tradepulse.auth.repo.UserRepository.class);
     private final PositionPlanService service = new PositionPlanService(
             planRepository,
             accountRepository,
@@ -77,7 +79,8 @@ class PositionPlanServiceTest {
             riskStateService,
             planReconciler,
             rejectionTracker,
-            executionModeGuard);
+            executionModeGuard,
+            userRepository);
 
     private static AuthUserPrincipal principal() {
         return new AuthUserPrincipal(UUID.randomUUID(), USER_ID, UserRole.USER, 0);
@@ -227,6 +230,7 @@ class PositionPlanServiceTest {
                         any(),
                         any(),
                         any(),
+                        any(), // planStrategyId（V43）：手动计划为 null
                         anyBoolean()))
                 .thenThrow(new IllegalStateException("reached-order"));
 
@@ -295,6 +299,7 @@ class PositionPlanServiceTest {
                         any(),
                         any(),
                         any(),
+                        any(), // planStrategyId（V43）
                         anyBoolean()))
                 .thenReturn(new com.tradepulse.paper.dto.response.OrderResponse(
                         UUID.randomUUID(), null, null, null, null, null, null, null, null, null,
@@ -305,6 +310,7 @@ class PositionPlanServiceTest {
         ArgumentCaptor<BigDecimal> stopCaptor = ArgumentCaptor.forClass(BigDecimal.class);
         ArgumentCaptor<Integer> leverageCaptor = ArgumentCaptor.forClass(Integer.class);
         ArgumentCaptor<String> periodCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Long> strategyIdCaptor = ArgumentCaptor.forClass(Long.class);
         ArgumentCaptor<Boolean> autoExecutedCaptor = ArgumentCaptor.forClass(Boolean.class);
         verify(paperService).createOrder(
                 eq(principal),
@@ -312,10 +318,13 @@ class PositionPlanServiceTest {
                 stopCaptor.capture(),
                 leverageCaptor.capture(),
                 periodCaptor.capture(),
+                strategyIdCaptor.capture(),
                 autoExecutedCaptor.capture());
         assertThat(stopCaptor.getValue()).isEqualByComparingTo("90");
         assertThat(leverageCaptor.getValue()).isEqualTo(2);
         assertThat(periodCaptor.getValue()).isEqualTo("INTRADAY");
+        // 手动计划的 strategyId 为 NULL：订单不带策略归因，与直下单口径一致
+        assertThat(strategyIdCaptor.getValue()).isNull();
         // 人工确认执行不带自动执行标记（需求 §6.1 第 4 条）
         assertThat(autoExecutedCaptor.getValue()).isFalse();
     }

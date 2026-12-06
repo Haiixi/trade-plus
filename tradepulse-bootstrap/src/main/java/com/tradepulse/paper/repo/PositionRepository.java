@@ -18,4 +18,10 @@ public interface PositionRepository extends JpaRepository<Position, Long> {
     @org.springframework.data.jpa.repository.Query(
             "select distinct p.accountId from Position p where p.quantity <> 0")
     java.util.List<Long> findAccountIdsWithOpenPosition();
+
+    /** 解除持仓与策略的绑定，便于删除策略（positions.strategy_id 无外键，行保留，置空不留悬空 id）。 */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query(
+            "update Position p set p.strategyId = null where p.strategyId = :strategyId")
+    int clearStrategy(@org.springframework.data.repository.query.Param("strategyId") Long strategyId);
 }

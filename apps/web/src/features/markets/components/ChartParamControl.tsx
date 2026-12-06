@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ChartParamSpec } from '../chartStudiesApi';
 import { optionDisplayName, paramDisplayName, paramValueText } from '../paramDisplay';
-import type { UiLang } from '../../../shared/i18n';
+import { useI18n, type UiLang } from '../../../shared/i18n';
 import { readStoredLang } from '../../../shared/i18n';
 
 /**
@@ -103,6 +103,7 @@ export function ChartParamControl({
 }) {
   const value = paramValueText(spec, raw);
   const activeLang = lang ?? readStoredLang();
+  const { t } = useI18n();
   const name = paramDisplayName(spec, activeLang);
   const cls = bare ? 'input mono param-control bare' : 'input mono param-control';
 
@@ -156,7 +157,7 @@ export function ChartParamControl({
       >
         {list.map((option) => (
           <option key={option || '__chart'} value={option}>
-            {option === '' ? (activeLang === 'en' ? 'Chart' : '图表') : option}
+            {option === '' ? t('chart_timeframe') : option}
           </option>
         ))}
       </select>

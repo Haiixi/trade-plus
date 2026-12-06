@@ -450,11 +450,26 @@ test('computeInitialLogicalRange and computePrependedLogicalRange prevent off-ri
 test('formatPlatformDisplayName and formatStudySeriesTitle provide clean English labels', () => {
   assert.equal(
     formatPlatformDisplayName({ name: 'SMC 结构', builtinKey: 'SMC', isPlatform: true }, 'en'),
-    'Smart Money Concepts (SMC)',
+    'SMC Structure',
   );
   assert.equal(
     formatPlatformDisplayName({ name: 'SMC 结构', builtinKey: 'SMC', isPlatform: true }, 'zh'),
     'SMC 结构',
+  );
+  // META 双语名（「中文 · English」）：中文只取中文段，消除中英混排
+  assert.equal(
+    formatPlatformDisplayName(
+      { name: 'SMC 结构 · Smart Money Concepts', builtinKey: 'SMC', isPlatform: true },
+      'zh',
+    ),
+    'SMC 结构',
+  );
+  assert.equal(
+    formatPlatformDisplayName(
+      { name: 'SMC 结构 · Smart Money Concepts', builtinKey: 'SMC', isPlatform: true },
+      'en',
+    ),
+    'SMC Structure',
   );
   assert.equal(
     formatPlatformDisplayName(
@@ -463,6 +478,9 @@ test('formatPlatformDisplayName and formatStudySeriesTitle provide clean English
     ),
     'SuperTrend Special Patterns',
   );
+  // 非平台产物 / 无双语名的名称原样返回
+  assert.equal(formatPlatformDisplayName({ name: '我的 SMA' }, 'zh'), '我的 SMA');
+  assert.equal(formatPlatformDisplayName({ name: '我的 SMA' }, 'en'), '我的 SMA');
   assert.equal(formatStudySeriesTitle('摆动高点 Swing High', 'en'), 'Swing High');
   assert.equal(formatStudySeriesTitle('摆动高点 Swing High', 'zh'), '摆动高点');
   assert.equal(formatStudySeriesTitle('Swing Low 摆动低点', 'en'), 'Swing Low');

@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.tradepulse.auth.repo.UserRepository;
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Position;
@@ -71,6 +72,7 @@ public class PositionPlanService {
     private final PositionPlanReconciler planReconciler;
     private final AutoExecuteRejectionTracker rejectionTracker;
     private final ExecutionModeGuard executionModeGuard;
+    private final UserRepository userRepository;
 
     /**
      * 审批有效期（小时）：审批时写入 {@code expires_at}，过期后不能执行、扫描置为 EXPIRED。
@@ -237,7 +239,8 @@ public class PositionPlanService {
         String price = String.valueOf(input.get("entry"));
 
         // 计划单带计划上下文（stop / leverage / period，source = PLAN）下单，
-        // 避免被缺省口径（无止损、缺省杠杆与分仓层级）误拒
+        // 避免被缺省口径（无止损、缺省杠杆与分仓层级）误拒；
+        // 信号计划把 plan.strategyId 带到 orders.strategy_id（阶梯统计归因），手动计划为 NULL 不影响直下单
         OrderResponse order = paperService.createOrder(principal, new CreateOrderRequest(
                 account.getPublicId().toString(),
                 plan.getInstrumentId(),
@@ -254,6 +257,7 @@ public class PositionPlanService {
                         ? null
                         : Integer.valueOf(String.valueOf(input.get("leverage"))),
                 input.get("period") == null ? null : String.valueOf(input.get("period")),
+                plan.getStrategyId(),
                 autoExecuted);
         plan.setOrderPublicId(order.publicId());
         plan.moveTo(PositionPlan.Status.EXECUTED);
@@ -261,6 +265,24 @@ public class PositionPlanService {
 
         tagPosition(account, plan, computed);
         return toView(plan);
+    }
+
+    /**
+     * 自动执行（按 userId）：供信号计划轮询器等无 HTTP 上下文的后台链路调用——
+     * {@link #autoExecute(AuthUserPrincipal, String)} 内部只用到 {@code principal.getUserId()}，
+     * 这里按 userId 从用户表构造等价 principal。
+     */
+    @Transactional
+    public PlanViews.Plan autoExecute(Long userId, String publicId) {
+        return autoExecute(principalOf(userId), publicId);
+    }
+
+    /** 按用户 id 构造鉴权主体（后台链路用；角色与令牌版本取自用户表，不参与授权外逻辑）。 */
+    private AuthUserPrincipal principalOf(Long userId) {
+        var user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(
+                        ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "用户不存在"));
+        return new AuthUserPrincipal(user.getPublicId(), user.getId(), user.getRole(), user.getTokenVersion());
     }
 
     /**
@@ -289,7 +311,10 @@ public class PositionPlanService {
         Account account = accountRepository.findById(plan.getAccountId())
                 .orElseThrow(() -> new ApiException(
                         ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
-        ExecutionMode mode = executionModeService.resolve(account.getId(), null, plan.getInstrumentId());
+        // 信号计划带 strategyId：策略级执行模式行（账户+策略 / 账户+策略+标的）对其生效；
+        // 手动计划 strategyId 为 NULL，回退顺序与原先一致
+        ExecutionMode mode = executionModeService.resolve(
+                account.getId(), plan.getStrategyId(), plan.getInstrumentId());
         if (mode.modeEnum() == ExecutionMode.Mode.MANUAL) {
             throw new ApiException(ErrorCode.AUTO_NOT_ALLOWED, HttpStatus.UNPROCESSABLE_ENTITY,
                     "当前为 MANUAL 模式，请走审批后执行");
@@ -339,7 +364,8 @@ public class PositionPlanService {
                         .reduce((a, b) -> a + "; " + b)
                         .orElse("预检未通过");
                 throw new ApiException(ErrorCode.RISK_LIMIT_BREACH,
-                        HttpStatus.UNPROCESSABLE_ENTITY, detail);
+                        HttpStatus.UNPROCESSABLE_ENTITY, detail)
+                        .withMessageZh(detail);
             }
             if (plan.statusEnum() == PositionPlan.Status.DRAFT) {
                 plan.moveTo(PositionPlan.Status.APPROVED);
@@ -570,7 +596,10 @@ public class PositionPlanService {
                 plan.getApprovedAt() == null ? null : plan.getApprovedAt().toString(),
                 plan.getExecutionNote(),
                 plan.getCreatedAt() == null ? null : plan.getCreatedAt().toString(),
-                plan.getUpdatedAt() == null ? null : plan.getUpdatedAt().toString());
+                plan.getUpdatedAt() == null ? null : plan.getUpdatedAt().toString(),
+                plan.getOrigin(),
+                plan.getExecutionMode(),
+                plan.getStrategyId());
     }
 
     /** 计划是否已过审批有效期：expiresAt 缺失（存量计划）视为不过期。 */
@@ -659,10 +688,14 @@ public class PositionPlanService {
     }
 
     private static ApiException bad(String message) {
-        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message);
+        // 调用点传入的 message 均为中文文案（含中文透传的底层消息），直接透传
+        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message)
+                .withMessageZh(message);
     }
 
     private static ApiException conflict(String message) {
-        return new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, message);
+        // 调用点传入的 message 均为中文文案，直接透传为中文消息
+        return new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, message)
+                .withMessageZh(message);
     }
 }

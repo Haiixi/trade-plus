@@ -14,19 +14,19 @@ public final class CnSymbolCodes {
 
     public static Parsed parse(String symbol) {
         if (symbol == null || symbol.length() < 8) {
-            throw validation("unsupported CN symbol");
+            throw validation("unsupported CN symbol", "不支持的 A 股代码格式（示例：600000.SH）");
         }
         int dot = symbol.indexOf('.');
         if (dot != 6) {
-            throw validation("unsupported CN symbol");
+            throw validation("unsupported CN symbol", "不支持的 A 股代码格式（示例：600000.SH）");
         }
         String code = symbol.substring(0, 6);
         String market = symbol.substring(dot + 1).toUpperCase();
         if (!code.chars().allMatch(Character::isDigit)) {
-            throw validation("unsupported CN symbol");
+            throw validation("unsupported CN symbol", "不支持的 A 股代码格式（示例：600000.SH）");
         }
         if (!market.equals("SH") && !market.equals("SZ") && !market.equals("BJ")) {
-            throw validation("unsupported CN market");
+            throw validation("unsupported CN market", "不支持的 A 股市场（仅支持 SH / SZ / BJ）");
         }
         return new Parsed(code, market);
     }
@@ -38,7 +38,7 @@ public final class CnSymbolCodes {
             case "SH" -> "sh" + p.code();
             case "SZ" -> "sz" + p.code();
             case "BJ" -> "bj" + p.code();
-            default -> throw validation("unsupported CN market");
+            default -> throw validation("unsupported CN market", "不支持的 A 股市场（仅支持 SH / SZ / BJ）");
         };
     }
 
@@ -49,7 +49,8 @@ public final class CnSymbolCodes {
         return prefix + p.code();
     }
 
-    private static ApiException validation(String message) {
-        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message);
+    private static ApiException validation(String message, String messageZh) {
+        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message)
+                .withMessageZh(messageZh);
     }
 }

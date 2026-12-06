@@ -59,6 +59,36 @@ public class Signal {
     @Column(name = "runner_id", length = 64)
     private String runnerId;
 
+    /** 产生该信号的订阅；旧行可为 NULL（V22）。 */
+    @Column(name = "subscription_id")
+    private Long subscriptionId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    /** 测试 / 信号消费方构造（写入方仍是 Python runner，不经此路径）。 */
+    public Signal(
+            Long strategyId,
+            Long bookId,
+            Long subscriptionId,
+            String instrumentId,
+            String barInterval,
+            String side,
+            BigDecimal strength,
+            Instant barTime,
+            Map<String, Object> payload,
+            String runnerId,
+            Instant createdAt) {
+        this.strategyId = strategyId;
+        this.bookId = bookId;
+        this.subscriptionId = subscriptionId;
+        this.instrumentId = instrumentId;
+        this.barInterval = barInterval;
+        this.side = side;
+        this.strength = strength;
+        this.barTime = barTime;
+        this.payload = payload;
+        this.runnerId = runnerId;
+        this.createdAt = createdAt;
+    }
 }

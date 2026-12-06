@@ -138,7 +138,7 @@ class AlertChannelCryptoTest {
         when(partialCrypto.seal(goodConfig)).thenReturn(AlertChannelCrypto.PREFIX + "sealed-good");
         AlertChannelConfigMigrator migrator = new AlertChannelConfigMigrator(channelRepository, partialCrypto);
         AlertChannel failing = AlertChannel.of(1L, "FEISHU_WEBHOOK", "坏的", PLAIN_CONFIG);
-        AlertChannel good = AlertChannel.of(2L, "WECOM_GROUP", "好的", goodConfig);
+        AlertChannel good = AlertChannel.of(2L, "FEISHU_WEBHOOK", "好的", goodConfig);
         when(channelRepository.findAll()).thenReturn(List.of(failing, good));
 
         migrator.encryptPlaintextConfigs();

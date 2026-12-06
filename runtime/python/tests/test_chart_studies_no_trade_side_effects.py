@@ -15,6 +15,8 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+
+import pytest
 from uuid import UUID
 
 import tradepulse_runtime.chart_compute as chart_compute_module
@@ -37,6 +39,20 @@ FORBIDDEN_MODULES = (
     "strategy_runner",
     "execution_engine",
 )
+
+
+@pytest.fixture(autouse=True)
+def legacy_signal_route(monkeypatch):
+    """
+    Pin TRADEPULSE_SIGNAL_EXECUTION_ROUTE=legacy for every test here.
+
+    Only the positive controls call handle_signal, but under the default
+    "plan" route it returns before touching the DB (ordering now lives in
+    the backend plan chain, 需求 §15.3 / D7), so the route is pinned to
+    "legacy" for the whole module. The static / env-hygiene tests above are
+    unaffected: they assert TRADEPULSE_* names are dropped, not enumerated.
+    """
+    monkeypatch.setenv("TRADEPULSE_SIGNAL_EXECUTION_ROUTE", "legacy")
 
 
 # ---------------------------------------------------------------------------

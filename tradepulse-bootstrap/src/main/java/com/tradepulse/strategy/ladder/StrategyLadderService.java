@@ -142,16 +142,19 @@ public class StrategyLadderService {
         try {
             publicId = UUID.fromString(publicIdRaw);
         } catch (IllegalArgumentException ex) {
-            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Strategy not found");
+            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Strategy not found")
+                    .withMessageZh("策略不存在");
         }
         Strategy strategy = strategyRepository
                 .findByPublicId(publicId)
                 .orElseThrow(
                         () -> new ApiException(
-                                ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Strategy not found"));
+                                ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Strategy not found")
+                                .withMessageZh("策略不存在"));
         if (strategy.isPlatform() || strategy.getUserId() == null
                 || !strategy.getUserId().equals(userId)) {
-            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Strategy not found");
+            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Strategy not found")
+                    .withMessageZh("策略不存在");
         }
         return strategy;
     }

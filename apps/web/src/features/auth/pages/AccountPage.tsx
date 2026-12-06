@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
+import { apiErrorText } from '../../../shared/http/errors';
+import { enumLabel, NETWORK_LABELS, optionWithCode } from '../../../shared/enumLabels';
+import { useI18n } from '../../../shared/i18n';
 import { getSettings, putSettings, type AgentSettings } from '../../agent/api';
 import {
   createConnection,
@@ -8,6 +11,7 @@ import {
   fetchConnections,
   verifyConnection,
 } from '../../exchange/api';
+import { isTestConnectionLabel } from '../../exchange/testConnections';
 import type { Connection, Network, Venue } from '../../exchange/types';
 import {
   fetchRecomputeJob,
@@ -18,7 +22,15 @@ import type { AssetClass, CandleInterval, RecomputeJob } from '../../markets/typ
 import { AppShell } from '../../shell/AppShell';
 import { useAuth } from '../AuthContext';
 
+/** 把词典文案里的 {key} 占位符替换成实际值（未提供的键原样保留）。 */
+function fillTemplate(template: string, vars: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
+    key in vars ? String(vars[key]) : match,
+  );
+}
+
 export function AccountPage() {
+  const { lang, t } = useI18n();
   const { user, refreshMe, logout, logoutAll, changePassword } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +52,7 @@ export function AccountPage() {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [connMsg, setConnMsg] = useState<string | null>(null);
   const [connPending, setConnPending] = useState(false);
+  const [cleanupPending, setCleanupPending] = useState(false);
   const [showConnModal, setShowConnModal] = useState(false);
   const [showAllConns, setShowAllConns] = useState(false);
   const [connForm, setConnForm] = useState({
@@ -67,10 +80,10 @@ export function AccountPage() {
     try {
       setConnections(await fetchConnections());
     } catch (err) {
-      if (err instanceof ApiError) setConnMsg(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setConnMsg(apiErrorText(err, lang));
       else setConnMsg('加载交易所连接失败');
     }
-  }, []);
+  }, [lang]);
 
   const loadAgentSettings = useCallback(async () => {
     try {
@@ -84,20 +97,20 @@ export function AccountPage() {
         path: next.path || '/v1/chat/completions',
       });
     } catch (err) {
-      if (err instanceof ApiError) setAgentLlmMsg(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setAgentLlmMsg(apiErrorText(err, lang));
       else setAgentLlmMsg('加载 Agent LLM 配置失败');
     }
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
     refreshMe().catch((err) => {
       if (err instanceof ApiError) {
-        setError(`${err.code}: ${err.message}`);
+        setError(apiErrorText(err, lang));
       }
     });
     void loadConnections();
     void loadAgentSettings();
-  }, [refreshMe, loadConnections, loadAgentSettings]);
+  }, [refreshMe, loadConnections, loadAgentSettings, lang]);
 
   useEffect(() => {
     if (window.location.hash === '#agent-llm') {
@@ -153,7 +166,7 @@ export function AccountPage() {
       });
       setAgentLlmMsg('已保存 Agent LLM 配置');
     } catch (err) {
-      if (err instanceof ApiError) setAgentLlmMsg(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setAgentLlmMsg(apiErrorText(err, lang));
       else setAgentLlmMsg('保存失败');
     } finally {
       setAgentLlmPending(false);
@@ -169,7 +182,7 @@ export function AccountPage() {
       navigate('/login', { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
-        setError(`${err.code}: ${err.message}`);
+        setError(apiErrorText(err, lang));
       } else {
         setError('改密失败');
       }
@@ -199,7 +212,7 @@ export function AccountPage() {
       setShowConnModal(false);
       await loadConnections();
     } catch (err) {
-      if (err instanceof ApiError) setConnMsg(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setConnMsg(apiErrorText(err, lang));
       else setConnMsg('添加连接失败');
     } finally {
       setConnPending(false);
@@ -214,7 +227,7 @@ export function AccountPage() {
       setConnections((prev) => prev.map((c) => (c.publicId === publicId ? next : c)));
       setConnMsg(next.status === 'ACTIVE' ? '校验通过' : next.lastError ?? '校验未通过');
     } catch (err) {
-      if (err instanceof ApiError) setConnMsg(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setConnMsg(apiErrorText(err, lang));
       else setConnMsg('校验失败');
     } finally {
       setConnPending(false);
@@ -231,11 +244,58 @@ export function AccountPage() {
       setConnections((prev) => prev.filter((c) => c.publicId !== connection.publicId));
       setConnMsg('已删除连接');
     } catch (err) {
-      if (err instanceof ApiError) setConnMsg(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setConnMsg(apiErrorText(err, lang));
       else setConnMsg('删除失败');
     } finally {
       setConnPending(false);
     }
+  }
+
+  /** R7 批量清理：确认后逐条删除测试连接，全部结束统一刷新并写结果消息（失败项如实列出）。 */
+  async function onCleanupTestConnections() {
+    const targets = connections.filter((c) => isTestConnectionLabel(c.label));
+    if (targets.length === 0) return;
+    const connName = (c: Connection) => c.label?.trim() || `${c.venue} ${c.network}`;
+    const sep = lang === 'zh' ? '、' : ', ';
+    const names = targets.map(connName);
+    // 确认文案最多列 5 个名称，超出部分用「等 N 个」收尾。
+    let namesText = names.slice(0, 5).join(sep);
+    if (names.length > 5) {
+      namesText += fillTemplate(t('conn_cleanup_confirm_more'), { count: names.length });
+    }
+    if (
+      !window.confirm(
+        fillTemplate(t('conn_cleanup_confirm'), {
+          count: names.length,
+          names: namesText,
+        }),
+      )
+    ) {
+      return; // 取消确认：不发任何请求。
+    }
+    setConnMsg(null);
+    setCleanupPending(true);
+    let deleted = 0;
+    const failed: string[] = [];
+    for (const target of targets) {
+      try {
+        await deleteConnection(target.publicId);
+        deleted += 1;
+      } catch {
+        failed.push(connName(target));
+      }
+    }
+    await loadConnections();
+    setCleanupPending(false);
+    setConnMsg(
+      failed.length === 0
+        ? fillTemplate(t('conn_cleanup_done'), { count: deleted })
+        : fillTemplate(t('conn_cleanup_partial'), {
+            ok: deleted,
+            fail: failed.length,
+            names: failed.join(sep),
+          }),
+    );
   }
 
   async function onImport(e: FormEvent) {
@@ -259,7 +319,7 @@ export function AccountPage() {
       setInstrumentsFile(null);
       setCandlesFile(null);
     } catch (err) {
-      if (err instanceof ApiError) setImportMsg(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setImportMsg(apiErrorText(err, lang));
       else setImportMsg('导入失败');
     } finally {
       setImporting(false);
@@ -289,7 +349,7 @@ export function AccountPage() {
           }
         }
       } catch (err) {
-        if (err instanceof ApiError) setRecomputeMsg(`${err.code}: ${err.message}`);
+        if (err instanceof ApiError) setRecomputeMsg(apiErrorText(err, lang));
         if (pollRef.current != null) {
           window.clearInterval(pollRef.current);
           pollRef.current = null;
@@ -316,10 +376,13 @@ export function AccountPage() {
       setRecomputeMsg(`已创建任务 ${jobId}`);
       startPolling(jobId);
     } catch (err) {
-      if (err instanceof ApiError) setRecomputeMsg(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setRecomputeMsg(apiErrorText(err, lang));
       else setRecomputeMsg('提交失败');
     }
   }
+
+  // R7：列表中的测试连接（名称以测试前缀开头），决定「清理测试连接」按钮是否出现。
+  const testConns = connections.filter((c) => isTestConnectionLabel(c.label));
 
   return (
     <AppShell activeNav="account">
@@ -469,15 +532,30 @@ export function AccountPage() {
             }}
           >
             <h2 style={{ margin: 0 }}>交易所连接</h2>
-            <button
-              className="btn btn-sm btn-primary"
-              type="button"
-              onClick={() => setShowConnModal(true)}
-            >
-              新增连接
-            </button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {testConns.length > 0 ? (
+                <button
+                  className="btn btn-sm btn-danger"
+                  type="button"
+                  data-testid="conn-cleanup-button"
+                  disabled={cleanupPending || connPending}
+                  onClick={() => void onCleanupTestConnections()}
+                >
+                  {cleanupPending
+                    ? t('conn_cleanup_running')
+                    : t('conn_cleanup_button')}
+                </button>
+              ) : null}
+              <button
+                className="btn btn-sm btn-primary"
+                type="button"
+                onClick={() => setShowConnModal(true)}
+              >
+                新增连接
+              </button>
+            </div>
           </div>
-          <p className="small muted">绑定 Binance / OKX 密钥（AES-GCM 加密落库）。响应永不回显密钥。</p>
+          <p className="small muted">绑定 Binance / OKX / 深币密钥（AES-GCM 加密落库）。响应永不回显密钥。</p>
           {connMsg ? <p className="small">{connMsg}</p> : null}
           {connections.length === 0 ? (
             <p className="small muted">尚无连接，点「新增连接」添加。</p>
@@ -495,9 +573,24 @@ export function AccountPage() {
                 >
                   <div>
                     <strong>
-                      {c.venue} · {c.network}
+                      {c.venue} · {enumLabel(NETWORK_LABELS, c.network, lang)}
                     </strong>
                     {c.label ? ` · ${c.label}` : ''}
+                    {isTestConnectionLabel(c.label) ? (
+                      <span
+                        data-testid="conn-test-badge"
+                        title={t('conn_test_badge_title')}
+                        style={{
+                          marginLeft: 6,
+                          padding: '1px 6px',
+                          border: '1px solid var(--border-soft)',
+                          borderRadius: 4,
+                          fontSize: 12,
+                        }}
+                      >
+                        {t('conn_test_badge')}
+                      </span>
+                    ) : null}
                   </div>
                   <p className="small muted" style={{ margin: 0 }}>
                     {c.permissions} · {c.status}
@@ -507,7 +600,10 @@ export function AccountPage() {
                     <button
                       className="btn btn-sm"
                       type="button"
-                      disabled={connPending}
+                      disabled={connPending || c.venue === 'DEEPCOIN'}
+                      title={
+                        c.venue === 'DEEPCOIN' ? t('conn_deepcoin_hint') : undefined
+                      }
                       onClick={() => void onVerifyConnection(c.publicId)}
                     >
                       校验
@@ -569,7 +665,13 @@ export function AccountPage() {
                     <option value="BINANCE">BINANCE</option>
                     <option value="OKX">OKX</option>
                     <option value="OKX_DEMO">OKX DEMO</option>
+                    <option value="DEEPCOIN">{t('conn_deepcoin_option')}</option>
                   </select>
+                  {connForm.venue === 'DEEPCOIN' ? (
+                    <p className="small muted" style={{ margin: '8px 0 0' }}>
+                      {t('conn_deepcoin_hint')}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="field">
                   <label htmlFor="ex-network">network</label>
@@ -581,8 +683,8 @@ export function AccountPage() {
                       setConnForm((f) => ({ ...f, network: e.target.value as Network }))
                     }
                   >
-                    <option value="TESTNET">TESTNET</option>
-                    <option value="MAINNET">MAINNET</option>
+                    <option value="TESTNET">{optionWithCode(NETWORK_LABELS, 'TESTNET', lang)}</option>
+                    <option value="MAINNET">{optionWithCode(NETWORK_LABELS, 'MAINNET', lang)}</option>
                   </select>
                 </div>
                 <div className="field">

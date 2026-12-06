@@ -3,6 +3,7 @@ package com.tradepulse.chart.service;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -128,6 +129,25 @@ public class ChartSessionRegistry {
         tombstones.put(
                 ownerKey(userId, sessionId), new Tombstone(userId, Instant.now().plusSeconds(tombstoneTtlSeconds)));
         return true;
+    }
+
+    /**
+     * 删除策略后撤销所有把该策略当来源的会话（平台策略可被任意用户挂载，需全量扫描而非按属主）。
+     * 每个会话带 {@link #RESET_ARTIFACT_REVOKED} 原因通知 WS 订阅者（chart.reset）后移除，
+     * 返回撤销的会话数。
+     */
+    public int revokeAllReferencingStrategy(UUID strategyPublicId) {
+        String pid = String.valueOf(strategyPublicId);
+        int revoked = 0;
+        for (ChartSession session : sessions.values()) {
+            if (!session.referencesStrategy(pid)) {
+                continue;
+            }
+            if (revoke(session.userId(), session.sessionId(), RESET_ARTIFACT_REVOKED)) {
+                revoked++;
+            }
+        }
+        return revoked;
     }
 
     public boolean putIdempotencyIfAbsent(Long userId, String key, String bodyDigest, String sessionId) {

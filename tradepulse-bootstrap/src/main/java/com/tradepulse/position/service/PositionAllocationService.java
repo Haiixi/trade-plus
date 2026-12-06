@@ -66,7 +66,9 @@ public class PositionAllocationService {
                     request.leverage() == null ? 2 : request.leverage(),
                     parseTier(request.riskTier()));
         } catch (IllegalArgumentException ex) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, ex.getMessage());
+            // 底层消息本身是中文，中文透传
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, ex.getMessage())
+                    .withMessageZh(ex.getMessage());
         }
         PositionAllocation entity = allocationRepository.findByAccountId(account.getId())
                 .orElseGet(() -> PositionAllocation.defaults(account.getId(), config));

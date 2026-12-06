@@ -142,7 +142,9 @@ public class RiskController {
         try {
             limitService.update(scope, ownerId, overrides);
         } catch (IllegalArgumentException ex) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, ex.getMessage());
+            // 底层消息本身是中文，中文透传
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, ex.getMessage())
+                    .withMessageZh(ex.getMessage());
         }
         return ResponseEntity.ok(toView(limitService.effective(principal.getUserId(), account.getId())));
     }

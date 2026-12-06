@@ -24,7 +24,8 @@ public final class CryptoSyncIntervals {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "interval 1y is not supported for crypto sync; use 5m, 15m, 1h, 4h, 1d, 1w, or 1M");
+                    "interval 1y is not supported for crypto sync; use 5m, 15m, 1h, 4h, 1d, 1w, or 1M")
+                    .withMessageZh("加密货币同步不支持 interval 1y；请使用 5m、15m、1h、4h、1d、1w 或 1M");
         }
         return interval;
     }
@@ -46,7 +47,8 @@ public final class CryptoSyncIntervals {
             default -> throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "interval must be one of 5m, 15m, 1h, 4h, 1d, 1w, 1M for crypto sync");
+                    "interval must be one of 5m, 15m, 1h, 4h, 1d, 1w, 1M for crypto sync")
+                    .withMessageZh("加密货币同步的 interval 仅支持 5m、15m、1h、4h、1d、1w、1M");
         };
     }
 }

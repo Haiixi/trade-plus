@@ -73,3 +73,51 @@ test('visibility hidden intervals round-trip and are filtered by known intervals
     assert.equal(isLayerHiddenOn('a:x', '15m', loaded), false);
   });
 });
+
+test('color override round-trips through storage and wins over the script color', () => {
+  withStorage(() => {
+    // P1：颜色覆盖持久化（策略仓位区 owner 的三个分组共用这套数据）
+    saveStyleOverrides({
+      'position-zone': { stopZone: { color: '#7b3ff2' } },
+      'a:artifact': { orderBlock: { color: '#E08A00', lineStyle: 'dotted' } },
+    });
+    const loaded = loadStyleOverrides();
+    // 小写颜色在加载时归一为大写
+    assert.equal(loaded['position-zone']?.stopZone?.color, '#7B3FF2');
+    assert.equal(loaded['a:artifact']?.orderBlock?.color, '#E08A00');
+
+    // 覆盖色优先于脚本/主题默认色；没有覆盖时回落 base.color（既有行为不变）
+    const overridden = resolveObjectStyle('orderBlock', { color: '#00B883' }, loaded['a:artifact']);
+    assert.equal(overridden.color, '#E08A00');
+    assert.equal(overridden.lineStyle, 'dotted');
+    const untouched = resolveObjectStyle('orderBlock', { color: '#00B883' }, loaded['position-zone']);
+    assert.equal(untouched.color, '#00B883');
+    // 清除覆盖（color: undefined）后同样回落
+    const cleared = resolveObjectStyle('orderBlock', { color: '#00B883' }, { orderBlock: { color: undefined } });
+    assert.equal(cleared.color, '#00B883');
+  });
+});
+
+test('invalid color values are dropped when loading; legacy entries keep loading', () => {
+  withStorage(() => {
+    localStorage.setItem(
+      'tradepulse.chartObjectStyle',
+      JSON.stringify({
+        'a:x': {
+          structure: { color: 'red', lineStyle: 'solid' },
+          orderBlock: { color: '#12345' },
+          fvg: { color: '#GGHHII' },
+          swing: { lineWidth: 2 },
+        },
+      }),
+    );
+    const loaded = loadStyleOverrides();
+    // 非法颜色被丢弃，同组的其它合法字段与不含颜色的旧数据全部保留
+    assert.deepEqual(loaded, {
+      'a:x': {
+        structure: { lineStyle: 'solid' },
+        swing: { lineWidth: 2 },
+      },
+    });
+  });
+});

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ApiError } from '../../../shared/http';
+import { apiErrorText } from '../../../shared/http/errors';
+import {
+  ALERT_EVENT_TYPE_LABELS,
+  ALERT_LEVEL_LABELS,
+  enumLabel,
+} from '../../../shared/enumLabels';
+import { useI18n } from '../../../shared/i18n';
 import { AppShell } from '../../shell/AppShell';
 import {
   createAlertChannel,
@@ -34,25 +40,6 @@ const EVENT_TYPES = [
   'LADDER_DEMOTED',
 ] as const;
 
-// 事件类型中文名；不在映射里的类型显示英文原名
-const EVENT_TYPE_LABEL: Record<string, string> = {
-  SIGNAL_CREATED: '信号创建',
-  ORDER_FILLED: '订单成交',
-  ORDER_REJECTED: '订单被拒',
-  RISK_LIMIT_BREACH: '风控限额触发',
-  DRAWDOWN_ALERT: '日亏损/回撤告警',
-  RISK_LEVEL_CHANGED: '风险等级变化',
-  SL_TP_TRIGGERED: '止损/止盈触发',
-  DAILY_REPORT: '每日报告',
-  LIQUIDITY_GATE_TRIGGERED: '流动性闸门触发',
-  LADDER_PROMOTED: '策略阶梯晋级',
-  LADDER_DEMOTED: '策略阶梯降级',
-};
-
-function eventTypeLabel(eventType: string): string {
-  return EVENT_TYPE_LABEL[eventType] ?? eventType;
-}
-
 const LEVELS: AlertLevel[] = ['INFO', 'WARN', 'CRITICAL'];
 
 const LEVEL_COLOR: Record<string, string> = {
@@ -65,10 +52,15 @@ const LEVEL_COLOR: Record<string, string> = {
 const KIND_LABEL: Record<string, string> = {
   FEISHU_WEBHOOK: '飞书自定义机器人',
   FEISHU_APP: '飞书自建应用',
-  WECOM_GROUP: '企业微信机器人',
 };
 
+// 企业微信渠道已下线：仅存量行可见，标注「已下线」
+const WECOM_RETIRED_LABEL = '企业微信机器人（已下线）';
+
 function channelKindLabel(channel: AlertChannel): string {
+  if (channel.kind === 'WECOM_GROUP') {
+    return WECOM_RETIRED_LABEL;
+  }
   if (channel.supported === false) {
     return `${channel.kind}（暂无投递实现）`;
   }
@@ -83,11 +75,6 @@ const inputStyle: React.CSSProperties = {
   color: 'inherit',
 };
 
-function errorText(err: unknown): string {
-  if (err instanceof ApiError) return err.message;
-  return err instanceof Error ? err.message : String(err);
-}
-
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
@@ -98,6 +85,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 export function AlertsPage() {
+  const { lang } = useI18n();
   const [events, setEvents] = useState<AlertEvent[]>([]);
   const [unread, setUnread] = useState(0);
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -139,9 +127,9 @@ export function AlertsPage() {
       }
       setRuleDraft(draft);
     } catch (err) {
-      setError(errorText(err));
+      setError(apiErrorText(err, lang));
     }
-  }, [unreadOnly, page, pageSize]);
+  }, [unreadOnly, page, pageSize, lang]);
 
   useEffect(() => {
     void load();
@@ -158,7 +146,7 @@ export function AlertsPage() {
       await markEventRead(event.publicId);
       await load();
     } catch (err) {
-      setError(errorText(err));
+      setError(apiErrorText(err, lang));
     }
   }
 
@@ -168,7 +156,7 @@ export function AlertsPage() {
       setMessage(`已标记 ${updated} 条为已读`);
       await load();
     } catch (err) {
-      setError(errorText(err));
+      setError(apiErrorText(err, lang));
     }
   }
 
@@ -197,7 +185,7 @@ export function AlertsPage() {
       setMessage('渠道已创建');
       await load();
     } catch (err) {
-      setError(errorText(err));
+      setError(apiErrorText(err, lang));
     } finally {
       setBusy(false);
     }
@@ -211,19 +199,20 @@ export function AlertsPage() {
       const status = await testAlertChannel(channel.publicId);
       setMessage(`测试发送：${status}`);
     } catch (err) {
-      setError(errorText(err));
+      setError(apiErrorText(err, lang));
     } finally {
       setBusy(false);
     }
   }
 
   async function onDeleteChannel(channel: AlertChannel) {
+    if (!window.confirm(`确定删除提醒渠道「${channel.name}」？渠道配置删除后不可恢复。`)) return;
     setBusy(true);
     try {
       await deleteAlertChannel(channel.publicId);
       await load();
     } catch (err) {
-      setError(errorText(err));
+      setError(apiErrorText(err, lang));
     } finally {
       setBusy(false);
     }
@@ -246,7 +235,7 @@ export function AlertsPage() {
       setMessage('规则已保存');
       await load();
     } catch (err) {
-      setError(errorText(err));
+      setError(apiErrorText(err, lang));
     } finally {
       setBusy(false);
     }
@@ -316,7 +305,7 @@ export function AlertsPage() {
                     }}
                   >
                     <td style={{ padding: '6px 0', color: LEVEL_COLOR[event.level] }}>
-                      {event.level}
+                      {enumLabel(ALERT_LEVEL_LABELS, event.level, lang)}
                     </td>
                     <td>
                       {event.title}
@@ -324,7 +313,7 @@ export function AlertsPage() {
                         <span style={{ opacity: 0.7 }}> ×{event.aggregatedCount}</span>
                       )}
                     </td>
-                    <td style={{ opacity: 0.8 }}>{eventTypeLabel(event.eventType)}</td>
+                    <td style={{ opacity: 0.8 }}>{enumLabel(ALERT_EVENT_TYPE_LABELS, event.eventType, lang)}</td>
                     <td style={{ opacity: 0.8 }}>{event.status}</td>
                     <td align="right" style={{ opacity: 0.75 }}>
                       {event.createdAt?.replace('T', ' ').slice(5, 16)}
@@ -395,7 +384,6 @@ export function AlertsPage() {
                 >
                   <option value="FEISHU_WEBHOOK">飞书自定义机器人</option>
                   <option value="FEISHU_APP">飞书自建应用（可发图）</option>
-                  <option value="WECOM_GROUP">企业微信机器人（可选）</option>
                 </select>
               </Field>
               <Field label="名称">
@@ -460,9 +448,11 @@ export function AlertsPage() {
                         onClick={() => void onTestChannel(channel)}
                         disabled={busy || channel.supported === false}
                         title={
-                          channel.supported === false
-                            ? '该渠道类型暂无投递实现，无法测试发送'
-                            : undefined
+                          channel.kind === 'WECOM_GROUP'
+                            ? '企业微信渠道已下线，无法测试发送'
+                            : channel.supported === false
+                              ? '该渠道类型暂无投递实现，无法测试发送'
+                              : undefined
                         }
                         style={{ marginRight: 6 }}
                       >
@@ -492,7 +482,7 @@ export function AlertsPage() {
                 {EVENT_TYPES.map((type) => (
                   <tr key={type} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
                     <td style={{ padding: '4px 0' }} title={type}>
-                      {eventTypeLabel(type)}
+                      {enumLabel(ALERT_EVENT_TYPE_LABELS, type, lang)}
                     </td>
                     <td>
                       <select
@@ -510,7 +500,7 @@ export function AlertsPage() {
                       >
                         {LEVELS.map((level) => (
                           <option key={level} value={level}>
-                            {level}
+                            {enumLabel(ALERT_LEVEL_LABELS, level, lang)}
                           </option>
                         ))}
                       </select>

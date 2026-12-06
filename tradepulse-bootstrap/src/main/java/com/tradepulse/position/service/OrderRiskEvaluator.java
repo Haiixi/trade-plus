@@ -434,7 +434,9 @@ public class OrderRiskEvaluator implements OrderRiskGate {
         try {
             return RiskTier.parseRequested(raw, computedTier);
         } catch (IllegalArgumentException ex) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, ex.getMessage());
+            // 底层消息本身是中文，中文透传
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, ex.getMessage())
+                    .withMessageZh(ex.getMessage());
         }
     }
 

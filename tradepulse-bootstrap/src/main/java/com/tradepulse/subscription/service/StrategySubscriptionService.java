@@ -55,12 +55,14 @@ public class StrategySubscriptionService {
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
-                                                "Instrument not found"));
+                                                "Instrument not found")
+                                                .withMessageZh("标的不存在"));
         if (!instrument.getAssetClass().name().equals(strategy.getAssetClass())) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "instrument assetClass must match strategy");
+                    "instrument assetClass must match strategy")
+                    .withMessageZh("标的的 assetClass 必须与策略一致");
         }
         String interval = ExecutionConfigFactory.requireInterval(request.interval());
         if (subscriptionRepository.existsByStrategyIdAndInstrumentIdAndBarInterval(
@@ -68,7 +70,8 @@ public class StrategySubscriptionService {
             throw new ApiException(
                     ErrorCode.CONFLICT,
                     HttpStatus.CONFLICT,
-                    "Subscription already exists for this strategy, instrument, and interval");
+                    "Subscription already exists for this strategy, instrument, and interval")
+                    .withMessageZh("该策略、标的与周期下的订阅已存在");
         }
 
         Instant now = Instant.now();
@@ -89,7 +92,8 @@ public class StrategySubscriptionService {
             throw new ApiException(
                     ErrorCode.CONFLICT,
                     HttpStatus.CONFLICT,
-                    "Subscription already exists for this strategy, instrument, and interval");
+                    "Subscription already exists for this strategy, instrument, and interval")
+                    .withMessageZh("该策略、标的与周期下的订阅已存在");
         }
         strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
         return SubscriptionResponse.from(subscription, strategy);
@@ -118,7 +122,8 @@ public class StrategySubscriptionService {
                                                                     new ApiException(
                                                                             ErrorCode.NOT_FOUND,
                                                                             HttpStatus.NOT_FOUND,
-                                                                            "Strategy not found"));
+                                                                            "Strategy not found")
+                                                                            .withMessageZh("策略不存在"));
                                     return SubscriptionResponse.from(sub, strategy);
                                 })
                         .toList();
@@ -137,7 +142,8 @@ public class StrategySubscriptionService {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
-                        "status must be ACTIVE or PAUSED");
+                        "status must be ACTIVE or PAUSED")
+                        .withMessageZh("status 必须是 ACTIVE 或 PAUSED");
             }
             subscription.setStatus(status);
             changed = true;
@@ -158,7 +164,8 @@ public class StrategySubscriptionService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "status or execution mode is required");
+                    "status or execution mode is required")
+                    .withMessageZh("status 与执行配置至少提供一项");
         }
         subscription.setUpdatedAt(Instant.now());
         strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
@@ -188,7 +195,7 @@ public class StrategySubscriptionService {
     }
 
     private StrategySubscription requireOwned(Long userId, String publicIdRaw) {
-        UUID publicId = parsePublicId(publicIdRaw, "Subscription not found");
+        UUID publicId = parsePublicId(publicIdRaw, "Subscription not found", "订阅不存在");
         StrategySubscription subscription =
                 subscriptionRepository
                         .findByPublicId(publicId)
@@ -197,16 +204,18 @@ public class StrategySubscriptionService {
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
-                                                "Subscription not found"));
+                                                "Subscription not found")
+                                                .withMessageZh("订阅不存在"));
         if (!subscription.getUserId().equals(userId)) {
             throw new ApiException(
-                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Subscription access denied");
+                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Subscription access denied")
+                    .withMessageZh("无权访问该订阅");
         }
         return subscription;
     }
 
     private Strategy requireOwnedStrategy(Long userId, String publicIdRaw) {
-        UUID publicId = parsePublicId(publicIdRaw, "Strategy not found");
+        UUID publicId = parsePublicId(publicIdRaw, "Strategy not found", "策略不存在");
         Strategy strategy =
                 strategyRepository
                         .findByPublicId(publicId)
@@ -215,10 +224,12 @@ public class StrategySubscriptionService {
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
-                                                "Strategy not found"));
+                                                "Strategy not found")
+                                                .withMessageZh("策略不存在"));
         if (!strategy.getUserId().equals(userId)) {
             throw new ApiException(
-                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Strategy access denied");
+                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Strategy access denied")
+                    .withMessageZh("无权访问该策略");
         }
         return strategy;
     }
@@ -231,14 +242,17 @@ public class StrategySubscriptionService {
                                 new ApiException(
                                         ErrorCode.NOT_FOUND,
                                         HttpStatus.NOT_FOUND,
-                                        "Strategy not found"));
+                                        "Strategy not found")
+                                        .withMessageZh("策略不存在"));
     }
 
-    private static UUID parsePublicId(String publicId, String notFoundMessage) {
+    private static UUID parsePublicId(
+            String publicId, String notFoundMessage, String notFoundMessageZh) {
         try {
             return UUID.fromString(publicId);
         } catch (IllegalArgumentException ex) {
-            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, notFoundMessage);
+            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, notFoundMessage)
+                    .withMessageZh(notFoundMessageZh);
         }
     }
 }

@@ -3,6 +3,7 @@ package com.tradepulse.alert.api;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -28,6 +29,8 @@ import com.tradepulse.alert.service.AlertEventService;
 import com.tradepulse.alert.support.AlertChannelKinds;
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.exchange.crypto.SecretCrypto;
+import com.tradepulse.web.ApiException;
+import com.tradepulse.web.ErrorCode;
 
 import lombok.RequiredArgsConstructor;
 
@@ -82,6 +85,14 @@ public class AlertController {
             @PathVariable String publicId,
             @RequestBody(required = false) Map<String, String> body) {
         AlertChannel channel = configService.requireChannel(principal.getUserId(), publicId);
+        // 已下线渠道（企业微信）不下发、不返回结果，直接 400 提示迁移
+        if (AlertChannelKinds.isRetired(channel.getKind())) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    AlertChannelKinds.WECOM_RETIRED_MESSAGE)
+                    .withMessageZh(AlertChannelKinds.WECOM_RETIRED_MESSAGE);
+        }
         String status = eventService.testChannel(channel, body == null ? null : body.get("text"));
         return ResponseEntity.ok(Map.of("status", status));
     }

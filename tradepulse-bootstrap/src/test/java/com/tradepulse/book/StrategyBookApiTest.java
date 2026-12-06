@@ -1,5 +1,6 @@
 package com.tradepulse.book;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -10,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -20,14 +22,20 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import com.tradepulse.book.repo.BookRepository;
 import com.tradepulse.exchange.okx.OkxVerifyClient;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
+import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.domain.Order;
+import com.tradepulse.paper.repo.AccountRepository;
+import com.tradepulse.paper.repo.OrderRepository;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -43,6 +51,18 @@ class StrategyBookApiTest {
 
     @Autowired
     private InstrumentRepository instrumentRepository;
+
+    @Autowired
+    private BookRepository bookRepository;
+
+    @Autowired
+    private AccountRepository accountRepository;
+
+    @Autowired
+    private OrderRepository orderRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @MockitoBean
     private OkxVerifyClient okxVerifyClient;
@@ -387,6 +407,134 @@ class StrategyBookApiTest {
                 .andExpect(jsonPath("$.accountPublicId").value(accountId));
     }
 
+    // ------------------------------------------------------------------
+    // 单独移除组合成员（需求 Q2 / R6 / D2）与删除组合的订单解绑（D11）
+
+    @Test
+    void removeMember_fromTwoMemberBook_leavesOne() throws Exception {
+        String token = loginAccessToken();
+        String first = createStrategy(token, "mem-a-" + suffix(), "CN_STOCK", CN_INSTRUMENT_ID);
+        String second = createStrategy(token, "mem-b-" + suffix(), "CN_STOCK", CN_INSTRUMENT_ID);
+        String bookPid = createBookWithMembers(token, first, second);
+
+        mockMvc.perform(
+                        delete("/api/v1/strategy-books/" + bookPid + "/members/" + first)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(
+                        get("/api/v1/strategy-books/" + bookPid)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members", hasSize(1)))
+                .andExpect(jsonPath("$.members[0].strategyPublicId").value(second));
+    }
+
+    /** replaceMembers 允许空成员列表（resolveMembers 对 null/empty 返回空集）→ 允许移除最后一个成员。 */
+    @Test
+    void removeMember_lastMember_allowed() throws Exception {
+        String token = loginAccessToken();
+        String only = createStrategy(token, "mem-only-" + suffix(), "CN_STOCK", CN_INSTRUMENT_ID);
+        String bookPid = createBookWithMembers(token, only);
+
+        mockMvc.perform(
+                        delete("/api/v1/strategy-books/" + bookPid + "/members/" + only)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(
+                        get("/api/v1/strategy-books/" + bookPid)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members", hasSize(0)));
+    }
+
+    @Test
+    void removeMember_unknownMember_returns404_andRepeatReturns404() throws Exception {
+        String token = loginAccessToken();
+        String member = createStrategy(token, "mem-c-" + suffix(), "CN_STOCK", CN_INSTRUMENT_ID);
+        String outsider = createStrategy(token, "mem-d-" + suffix(), "CN_STOCK", CN_INSTRUMENT_ID);
+        String bookPid = createBookWithMembers(token, member);
+
+        // 不在组合里的成员 → 404 而非 500
+        mockMvc.perform(
+                        delete("/api/v1/strategy-books/" + bookPid + "/members/" + outsider)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNotFound());
+        // 移除成功后重复移除 → 404
+        mockMvc.perform(
+                        delete("/api/v1/strategy-books/" + bookPid + "/members/" + member)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(
+                        delete("/api/v1/strategy-books/" + bookPid + "/members/" + member)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void removeMember_otherUsersBook_returns403_invalidUuid_returns400() throws Exception {
+        String ownerToken = loginAccessToken();
+        String otherToken = registerAccessToken();
+        String member = createStrategy(ownerToken, "mem-e-" + suffix(), "CN_STOCK", CN_INSTRUMENT_ID);
+        String bookPid = createBookWithMembers(ownerToken, member);
+
+        mockMvc.perform(
+                        delete("/api/v1/strategy-books/" + bookPid + "/members/" + member)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        mockMvc.perform(
+                        delete("/api/v1/strategy-books/" + bookPid + "/members/not-a-uuid")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isBadRequest());
+    }
+
+    /** 删除组合：订单行保留且 book_id 解绑（无外键软引用），融合信号随外键级联消失。 */
+    @Test
+    void deleteBook_unbindsOrdersAndCascadeSignals() throws Exception {
+        String token = loginAccessToken();
+        String bookPid = createBook(token, "CN_STOCK", "PRIORITY");
+        var book = bookRepository.findByPublicId(UUID.fromString(bookPid)).orElseThrow();
+
+        jdbcTemplate.update(
+                "INSERT INTO signals (book_id, instrument_id, \"interval\", side, strength, bar_time, "
+                        + "runner_id, created_at) VALUES (?, 'CN:SPOT:000001.SZ', '1d', 'BUY', 0.5, ?, "
+                        + "'book-delete-test', NOW())",
+                book.getId(),
+                java.sql.Timestamp.from(Instant.now().minusSeconds(30)));
+
+        String accountPid = createAccount(token, "CN_STOCK");
+        Account account = accountRepository.findByPublicId(UUID.fromString(accountPid)).orElseThrow();
+        Order order =
+                new Order(
+                        UUID.randomUUID(),
+                        account.getId(),
+                        CN_INSTRUMENT_ID,
+                        "BUY",
+                        new BigDecimal("100"),
+                        new BigDecimal("9.99"),
+                        "FILLED",
+                        "PAPER",
+                        "book-ord-" + System.nanoTime(),
+                        Instant.now(),
+                        Instant.now());
+        order.setBookId(book.getId());
+        orderRepository.save(order);
+
+        mockMvc.perform(
+                        delete("/api/v1/strategy-books/" + bookPid)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        Order reloaded = orderRepository.findByPublicId(order.getPublicId()).orElseThrow();
+        assertThat(reloaded.getBookId()).as("订单行保留且 book_id 必须解绑为 NULL").isNull();
+        Integer signals = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM signals WHERE book_id = ?", Integer.class, book.getId());
+        assertThat(signals).as("融合信号应随外键级联消失").isZero();
+    }
+
     @Test
     void get_otherUsersBook_returns403() throws Exception {
         String ownerToken = loginAccessToken();
@@ -424,6 +572,36 @@ class StrategyBookApiTest {
                                                 """
                                                         .formatted(suffix(), assetClass, fusionPolicy)))
                         .andExpect(status().isCreated())
+                        .andReturn();
+        return jsonField(created, "publicId");
+    }
+
+    /** 建带成员的组合（成员须为当前用户同名资产线的策略）。 */
+    private String createBookWithMembers(String token, String... strategyPublicIds) throws Exception {
+        StringBuilder members = new StringBuilder();
+        for (int i = 0; i < strategyPublicIds.length; i++) {
+            if (i > 0) {
+                members.append(',');
+            }
+            members.append("{\"strategyPublicId\":\"").append(strategyPublicIds[i]).append('"');
+            if (i > 0) {
+                members.append(",\"sortOrder\":").append(i);
+            }
+            members.append('}');
+        }
+        MvcResult created =
+                mockMvc.perform(
+                                post("/api/v1/strategy-books")
+                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"name":"book-mem-%s","assetClass":"CN_STOCK",
+                                                 "fusionPolicy":"PRIORITY","members":[%s]}
+                                                """
+                                                        .formatted(suffix(), members)))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.members", hasSize(strategyPublicIds.length)))
                         .andReturn();
         return jsonField(created, "publicId");
     }

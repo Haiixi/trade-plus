@@ -75,7 +75,8 @@ public class EastMoneyCnKlineAdapter {
             throw new ApiException(
                     ErrorCode.UPSTREAM_ERROR,
                     HttpStatus.BAD_GATEWAY,
-                    "East Money K-line request failed: " + ex.getMessage());
+                    "East Money K-line request failed: " + ex.getMessage())
+                    .withMessageZh("东方财富 K 线请求失败：" + ex.getMessage());
         }
         if (body == null || body.isBlank()) {
             return List.of();
@@ -91,13 +92,15 @@ public class EastMoneyCnKlineAdapter {
             throw new ApiException(
                     ErrorCode.UPSTREAM_ERROR,
                     HttpStatus.BAD_GATEWAY,
-                    "East Money K-line JSON parse failed");
+                    "East Money K-line JSON parse failed")
+                    .withMessageZh("东方财富 K 线数据解析失败");
         }
         if (root.path("rc").asInt(-1) != 0) {
             throw new ApiException(
                     ErrorCode.UPSTREAM_ERROR,
                     HttpStatus.BAD_GATEWAY,
-                    "East Money K-line rc=" + root.path("rc").asString());
+                    "East Money K-line rc=" + root.path("rc").asString())
+                    .withMessageZh("东方财富 K 线接口返回错误码 rc=" + root.path("rc").asString());
         }
         JsonNode klines = root.path("data").path("klines");
         if (!klines.isArray()) {
