@@ -2530,3 +2530,79 @@ select.param-control,
 .active-studies-bar > * { flex: 0 0 auto; }
 .study-chip { white-space: nowrap; }
 
+/* ===== 图表研究图层条：每个 study 一张卡，开关做成 chip ===== */
+[data-testid="chart-study-layers"] {
+  display: block;
+  margin-top: 10px;
+}
+[data-testid="chart-study-layers"] > .toolbar-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+}
+.layer-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.layer-card > .small:first-child {
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: .01em;
+}
+.layer-card .badge { font-size: 10.5px; }
+.layer-card .legend-item {
+  padding: 4px 9px;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 12px;
+  line-height: 1.2;
+  transition: background .15s ease, border-color .15s ease;
+}
+.layer-card .legend-item:hover { border-color: var(--border); background: var(--surface); }
+.layer-card input[type="checkbox"] {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.layer-card .legend-line { width: 14px; height: 3px; border-radius: 999px; }
+.layer-more { margin-left: auto; }
+.layer-extra {
+  flex-basis: 100%;
+  width: 100%;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-soft);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 16px;
+}
+.layer-extra[hidden] { display: none !important; }
+.layer-styles, .layer-visible {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.layer-style-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.layer-block-title { color: var(--muted); margin-right: 2px; }
+
