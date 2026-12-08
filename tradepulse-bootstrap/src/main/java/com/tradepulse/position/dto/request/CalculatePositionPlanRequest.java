@@ -27,5 +27,6 @@ public record CalculatePositionPlanRequest(
         String qtyStep,
         String minNotional,
         String existingInstrumentNotional,
-        String correlatedNotional) {
+        String correlatedNotional,
+        String riskPct) {
 }

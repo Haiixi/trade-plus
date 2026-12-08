@@ -25,6 +25,8 @@ import com.tradepulse.position.domain.AllocationConfig;
 import com.tradepulse.position.domain.Decimals;
 import com.tradepulse.position.domain.ExecutionTaskCursor;
 import com.tradepulse.position.domain.Period;
+import com.tradepulse.position.domain.RiskLimits;
+import com.tradepulse.position.domain.RiskTier;
 import com.tradepulse.position.domain.PositionPlan;
 import com.tradepulse.position.domain.Side;
 import com.tradepulse.position.domain.ShadowOrder;
@@ -82,6 +84,7 @@ public class SignalPlanPoller {
     private final AccountRepository accountRepository;
     private final AccountValuationService valuationService;
     private final PositionAllocationService allocationService;
+    private final RiskLimitService riskLimitService;
     private final PositionPlanService planService;
     private final PositionPlanRepository planRepository;
     private final ExecutionModeService executionModeService;
@@ -492,6 +495,11 @@ public class SignalPlanPoller {
         AllocationConfig config = allocationService.configFor(account);
 
         BigDecimal equity = valuationService.equityOf(account);
+        RiskLimits limits = riskLimitService.effective(account.getUserId(), account.getId());
+        // 计划风险取「周期档风险」与「账户生效单笔风险上限」的较小值：避免新账户
+        // （默认 LOW 限额 1%）所有 INTRADAY 信号被 AUTO 预检永久拒绝。
+        BigDecimal riskCap = limits.value(RiskLimits.MAX_RISK_PCT, RiskTier.LOW);
+        BigDecimal planRisk = period.riskPct().min(riskCap);
         return new CalculatePositionPlanRequest(
                 ctx.accountPublicId().toString(),
                 signal.getInstrumentId(),
@@ -514,7 +522,8 @@ public class SignalPlanPoller {
                 null,
                 null,
                 null,
-                null);
+                null,
+                  planRisk.stripTrailingZeros().toPlainString());
     }
 
     // —— 派发（计划事务提交后） ——

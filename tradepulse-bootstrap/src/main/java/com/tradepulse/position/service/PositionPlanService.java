@@ -491,6 +491,7 @@ public class PositionPlanService {
                 .minNotional(dec(r.minNotional(), "minNotional"))
                 .existingInstrumentNotional(dec(r.existingInstrumentNotional(), "existingInstrumentNotional"))
                 .correlatedNotional(dec(r.correlatedNotional(), "correlatedNotional"))
+                  .riskPctOverride(dec(r.riskPct(), "riskPct"))
                 .build();
     }
 
