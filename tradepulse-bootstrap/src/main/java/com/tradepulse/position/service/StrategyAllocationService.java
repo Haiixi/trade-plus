@@ -300,7 +300,7 @@ public class StrategyAllocationService {
     private void requireNoExposure(StrategyAllocation allocation, String message) {
         if (positionRepository.countOpenByAllocation(allocation.getId()) > 0
                 || planRepository.countActiveByAllocation(allocation.getId()) > 0) {
-            throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, message);
+            throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, message).withMessageZh(message);
         }
     }
 
