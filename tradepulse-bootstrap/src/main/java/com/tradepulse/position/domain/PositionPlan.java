@@ -120,6 +120,9 @@ public class PositionPlan {
     @Column(name = "book_id")
     private Long bookId;
 
+    @jakarta.persistence.Column(name = "allocation_id")
+    private Long allocationId;
+
     /** 计划来源：MANUAL / SIGNAL。 */
     @Column(nullable = false, length = 16)
     private String origin = Origin.MANUAL.name();

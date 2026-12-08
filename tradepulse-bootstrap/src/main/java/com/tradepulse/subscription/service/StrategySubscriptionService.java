@@ -153,11 +153,12 @@ public class StrategySubscriptionService {
                     executionConfigFactory.fromRequest(
                             principal,
                             strategy.getAssetClass(),
+                            strategy.getId(),
                             new UpdateExecutionRequest(
                                     request.mode(),
                                     request.accountPublicId(),
                                     request.qty(),
-                                    request.connectionPublicId())));
+                                    request.connectionPublicId(), null)));
             changed = true;
         }
         if (!changed) {
@@ -179,7 +180,7 @@ public class StrategySubscriptionService {
         Strategy strategy = requireStrategy(subscription.getStrategyId());
         Map<String, Object> executionJson =
                 executionConfigFactory.fromRequest(
-                        principal, strategy.getAssetClass(), request);
+                        principal, strategy.getAssetClass(), strategy.getId(), request);
         subscription.setExecutionJson(executionJson);
         subscription.setUpdatedAt(Instant.now());
         strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());

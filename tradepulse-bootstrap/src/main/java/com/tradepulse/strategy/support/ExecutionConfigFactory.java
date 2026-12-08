@@ -15,6 +15,8 @@ import com.tradepulse.exchange.domain.Connection;
 import com.tradepulse.exchange.repo.ConnectionRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.repo.AccountRepository;
+import com.tradepulse.position.domain.StrategyAllocation;
+import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.strategy.dto.request.UpdateExecutionRequest;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
@@ -36,18 +38,19 @@ public class ExecutionConfigFactory {
 
     private final AccountRepository accountRepository;
     private final ConnectionRepository connectionRepository;
+    private final StrategyAllocationRepository allocationRepository;
 
     public Map<String, Object> fromRequest(
-            AuthUserPrincipal principal, String assetClass, UpdateExecutionRequest request) {
+            AuthUserPrincipal principal, String assetClass, Long strategyId, UpdateExecutionRequest request) {
         String mode = request.mode().trim().toUpperCase(Locale.ROOT);
         if (MODE_OFF.equals(mode)) {
             return defaultOff();
         }
         if (MODE_PAPER.equals(mode)) {
-            return buildPaper(principal, assetClass, request);
+            return buildPaper(principal, assetClass, strategyId, request);
         }
         if (MODE_LIVE.equals(mode)) {
-            return buildLive(principal, assetClass, request);
+            return buildLive(principal, assetClass, strategyId, request);
         }
         throw new ApiException(
                 ErrorCode.VALIDATION_ERROR,
@@ -72,7 +75,7 @@ public class ExecutionConfigFactory {
     }
 
     private Map<String, Object> buildPaper(
-            AuthUserPrincipal principal, String assetClass, UpdateExecutionRequest request) {
+            AuthUserPrincipal principal, String assetClass, Long strategyId, UpdateExecutionRequest request) {
         if (request.accountPublicId() == null || request.accountPublicId().isBlank()) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
@@ -113,12 +116,34 @@ public class ExecutionConfigFactory {
         if (qty != null) {
             execution.put("qty", qty.stripTrailingZeros().toPlainString());
         }
+        String allocationRaw = request.allocationPublicId();
+        if (allocationRaw != null && !allocationRaw.isBlank()) {
+            UUID allocationId = parseUuid(allocationRaw, "allocationPublicId");
+            StrategyAllocation allocation = allocationRepository
+                    .findByPublicIdAndUserId(allocationId, principal.getUserId())
+                    .orElseThrow(() -> new ApiException(
+                            ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Allocation not found")
+                            .withMessageZh("资金桶不存在"));
+            if (!allocation.getAccountId().equals(account.getId())) {
+                throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST,
+                        "allocation account mismatch").withMessageZh("资金桶与所选账户不一致");
+            }
+            if (strategyId != null && !allocation.getStrategyId().equals(strategyId)) {
+                throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST,
+                        "allocation strategy mismatch").withMessageZh("资金桶属于其它策略");
+            }
+            if (!allocation.active()) {
+                throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST,
+                        "allocation is not active").withMessageZh("资金桶已停用");
+            }
+            execution.put("allocationPublicId", allocationId.toString());
+        }
         return execution;
     }
 
     private Map<String, Object> buildLive(
-            AuthUserPrincipal principal, String assetClass, UpdateExecutionRequest request) {
-        Map<String, Object> base = buildPaper(principal, assetClass, request);
+            AuthUserPrincipal principal, String assetClass, Long strategyId, UpdateExecutionRequest request) {
+        Map<String, Object> base = buildPaper(principal, assetClass, strategyId, request);
         if (request.connectionPublicId() == null || request.connectionPublicId().isBlank()) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
@@ -162,6 +187,15 @@ public class ExecutionConfigFactory {
         execution.put("mode", MODE_LIVE);
         execution.put("connectionPublicId", connection.getPublicId().toString());
         return execution;
+    }
+
+    private static UUID parseUuid(String raw, String field) {
+        try {
+            return UUID.fromString(raw.trim());
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST,
+                    field + " must be a UUID").withMessageZh(field + " 必须是 UUID");
+        }
     }
 
     private static UUID parseAccountPublicId(String raw) {

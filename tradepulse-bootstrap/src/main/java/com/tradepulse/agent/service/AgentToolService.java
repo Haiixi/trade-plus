@@ -210,7 +210,8 @@ public class AgentToolService {
                                     requireString(body, "mode"),
                                     optString(body, "accountPublicId"),
                                     optString(body, "qty"),
-                                    optString(body, "connectionPublicId")));
+                                    optString(body, "connectionPublicId"),
+                                    null));
 
             case LIST_BACKTESTS -> limitBacktests(backtestService.list(principal, optString(body, "status")));
             case GET_BACKTEST -> backtestService.get(principal, requireString(body, "publicId"));

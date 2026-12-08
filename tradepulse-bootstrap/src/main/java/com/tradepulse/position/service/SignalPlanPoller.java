@@ -37,7 +37,9 @@ import com.tradepulse.position.dto.request.CalculatePositionPlanRequest;
 import com.tradepulse.position.dto.request.SavePlanRequest;
 import com.tradepulse.position.dto.response.PlanViews;
 import com.tradepulse.position.repo.ExecutionTaskCursorRepository;
+import com.tradepulse.position.domain.StrategyAllocation;
 import com.tradepulse.position.repo.PositionPlanRepository;
+import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.repo.ShadowOrderRepository;
 import com.tradepulse.strategy.domain.Signal;
 import com.tradepulse.strategy.domain.Strategy;
@@ -88,6 +90,7 @@ public class SignalPlanPoller {
     private final PositionAllocationService allocationService;
     private final RiskLimitService riskLimitService;
     private final AlertEventService alertEventService;
+    private final StrategyAllocationRepository allocationRepository;
     private final PositionPlanService planService;
     private final PositionPlanRepository planRepository;
     private final ExecutionModeService executionModeService;
@@ -375,6 +378,35 @@ public class SignalPlanPoller {
      * 计算输入不合法（含无法确定止损）抛 {@link PlanCalculationRejected}；
      * planService.save 的异常原样上抛——两者都由 handleSignal 落 PLAN_REJECTED 影子。
      */
+    /** 从订阅执行配置解析策略资金桶；未绑定/不可用时返回 null（回退账户级，兼容旧数据）。 */
+    private StrategyAllocation resolveAllocation(Signal signal, ExecutionContext ctx, Account account) {
+        if (signal.getSubscriptionId() == null) {
+            return null;
+        }
+        var subscription = subscriptionRepository.findById(signal.getSubscriptionId()).orElse(null);
+        if (subscription == null || subscription.getExecutionJson() == null) {
+            return null;
+        }
+        Object raw = subscription.getExecutionJson().get("allocationPublicId");
+        if (raw == null || String.valueOf(raw).isBlank()) {
+            return null;
+        }
+        try {
+            var allocation = allocationRepository
+                    .findByPublicIdAndUserId(java.util.UUID.fromString(String.valueOf(raw).trim()), ctx.userId())
+                    .orElse(null);
+            if (allocation == null
+                    || !allocation.active()
+                    || !allocation.getAccountId().equals(account.getId())
+                    || (ctx.strategyId() != null && !allocation.getStrategyId().equals(ctx.strategyId()))) {
+                return null;
+            }
+            return allocation;
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
     private CreatedPlan createPlanForSignal(Signal signal, ExecutionContext ctx, Side side, Candle entryCandle) {
         Account account = accountRepository.findById(ctx.accountId()).orElse(null);
         if (account == null) {
@@ -384,7 +416,9 @@ public class SignalPlanPoller {
         if (derived == null) {
             throw new PlanCalculationRejected("无法确定止损价：信号未带止损且 K 线不足");
         }
-        CalculatePositionPlanRequest request = buildPlanRequest(signal, ctx, side, entryCandle, account, derived);
+        StrategyAllocation allocation = resolveAllocation(signal, ctx, account);
+        CalculatePositionPlanRequest request = buildPlanRequest(signal, ctx, side, entryCandle, account, derived,
+                allocation == null ? null : allocation.getAllocatedAmount());
         String note = signal.getBookId() != null
                 ? "信号自动生成：组合 #" + signal.getBookId() + " @" + signal.getBarTime()
                 : "信号自动生成：策略 #" + signal.getStrategyId() + " @" + signal.getBarTime();
@@ -397,6 +431,9 @@ public class SignalPlanPoller {
         plan.setStrategyId(ctx.strategyId());
         plan.setSubscriptionId(ctx.subscriptionId());
         plan.setBookId(ctx.bookId());
+        if (allocation != null) {
+            plan.setAllocationId(allocation.getId());
+        }
         plan.setExecutionMode("PAPER");
         plan.touch();
         planRepository.save(plan);
@@ -492,12 +529,13 @@ public class SignalPlanPoller {
     /** 计划计算输入：权益取账户估值，杠杆 / 风险等级取分仓配置默认；止损 / 止盈用 deriveStopTarget 的结果。 */
     private CalculatePositionPlanRequest buildPlanRequest(
             Signal signal, ExecutionContext ctx, Side side, Candle entryCandle,
-            Account account, StopTarget derived) {
+            Account account, StopTarget derived, BigDecimal equityOverride) {
         BigDecimal entry = entryCandle.getClose();
         Period period = periodForInterval(signal.getBarInterval());
         AllocationConfig config = allocationService.configFor(account);
 
-        BigDecimal equity = valuationService.equityOf(account);
+        // 绑定了策略资金桶时，按「桶预算」而不是账户总权益计算风险
+        BigDecimal equity = equityOverride != null ? equityOverride : valuationService.equityOf(account);
         RiskLimits limits = riskLimitService.effective(account.getUserId(), account.getId());
         // 计划风险取「周期档风险」与「账户生效单笔风险上限」的较小值：避免新账户
         // （默认 LOW 限额 1%）所有 INTRADAY 信号被 AUTO 预检永久拒绝。
