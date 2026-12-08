@@ -2631,3 +2631,58 @@ select.param-control,
 .layer-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .layer-more { margin-left: 0; }
 
+/* ===== 研究图层：默认收起的细条 ===== */
+.study-layers {
+  margin-top: 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.study-layers-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 4px 10px;
+}
+.study-layers-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.study-layers-toggle:hover { background: var(--surface-2); }
+.study-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.study-dot.live { background: var(--success); }
+.study-dot.loading { background: var(--warn); }
+.study-dot.error { background: var(--danger); }
+.study-layers-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: center;
+}
+.study-layers-caret { color: var(--muted); font-size: 10px; }
+.study-layers-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.study-layers-body {
+  display: grid;
+  gap: 8px;
+  padding: 0 10px 10px;
+  max-height: 320px;
+  overflow: auto;
+}
+@media (min-width: 1200px) {
+  .study-layers-body { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+

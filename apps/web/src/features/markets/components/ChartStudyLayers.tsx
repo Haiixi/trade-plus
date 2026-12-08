@@ -116,29 +116,65 @@ export function ChartStudyLayers({
   const { t, lang } = useI18n();
   // 「样式 / 可见范围」默认收起，只留标题行；按实例记住展开状态。
   const [extrasOpen, setExtrasOpen] = useState<Record<string, boolean>>({});
+  // 图层条默认收起，把图表空间让出来；展开状态记忆在本地。
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('tp_chart_layers_collapsed') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('tp_chart_layers_collapsed', next ? '1' : '0');
+      } catch {
+        /* 忽略 */
+      }
+      return next;
+    });
+  };
 
   if (!state) return null;
   const counts = eventCounts(state);
   const objCounts = objectGroupCounts(state);
   return (
-    <div className="toolbar" style={{ marginTop: 8 }} data-testid="chart-study-layers">
-      <div className="toolbar-group" style={{ alignItems: 'flex-start' }}>
-        <span className="badge mono" data-testid="chart-study-status">
+    <div className="study-layers" data-testid="chart-study-layers">
+      <div className="study-layers-head">
+        <button
+          type="button"
+          className="study-layers-toggle"
+          aria-expanded={!collapsed}
+          onClick={toggleCollapsed}
+          data-testid="chart-study-layers-toggle"
+        >
+          <span className={`study-dot ${status}`} />
+          <span className="study-layers-label">{lang === 'zh' ? '研究图层' : 'Study layers'}</span>
+          <span className="study-layers-count">{Object.keys(state.studies).length}</span>
+          <span className="study-layers-caret">{collapsed ? '▸' : '▾'}</span>
+        </button>
+        <span className="small muted" data-testid="chart-study-status">
           {t(STATUS_KEYS[status])}
         </span>
-        {hasMoreHistory && onLoadOlder ? (
-          <button
-            type="button"
-            className="btn btn-ghost small"
-            data-testid="chart-studies-load-older"
-            disabled={loadingOlder}
-            onClick={onLoadOlder}
-            title={lang === 'zh' ? '加载更早的图层数据（点/事件/对象）' : 'Load older layer data (points/events/objects)'}
-          >
-            {loadingOlder ? t('loading_ellipsis') : t('load_older')}
-          </button>
-        ) : null}
-        {error ? <span className="field-error small">{error}</span> : null}
+        <div className="study-layers-actions">
+          {error ? <span className="field-error small">{error}</span> : null}
+          {hasMoreHistory && onLoadOlder ? (
+            <button
+              type="button"
+              className="btn btn-ghost small"
+              data-testid="chart-studies-load-older"
+              disabled={loadingOlder}
+              onClick={onLoadOlder}
+              title={lang === 'zh' ? '加载更早的图层数据（点/事件/对象）' : 'Load older layer data (points/events/objects)'}
+            >
+              {loadingOlder ? t('loading_ellipsis') : t('load_older')}
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {!collapsed ? (
+      <div className="study-layers-body">
         {Object.values(state.studies).map((inst) => {
           const instCounts = counts[inst.instanceId];
           const instObjCounts = objCounts[inst.instanceId] ?? {};
@@ -421,6 +457,7 @@ export function ChartStudyLayers({
           );
         })}
       </div>
+      ) : null}
     </div>
   );
 }
