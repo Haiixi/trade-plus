@@ -287,7 +287,7 @@ export function MarketAnalysisPage() {
   const [period, setPeriod] = useState<ChartPeriod>(
     () => parseIntervalParam(intervalParam, allowedIntervals) ?? (assetClass === 'CN_STOCK' ? 'trend' : '1d'),
   );
-  const [mainIndicators, setMainIndicators] = useState<MainIndicatorKind[]>(['MA']);
+  const [mainIndicators, setMainIndicators] = useState<MainIndicatorKind[]>([]);
   const [subIndicator, setSubIndicator] = useState<SubIndicatorKind>('MACD');
   // ---- 基础指标可配置（需求 #8）：参数 / 样式 / 可见范围，localStorage 持久化 ----
   const [basicConfigs, setBasicConfigs] = useState<BasicIndicatorConfigs>(loadBasicIndicatorConfigs);
