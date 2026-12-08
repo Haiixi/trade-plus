@@ -35,6 +35,7 @@ import {
   resumeStrategy,
 } from '../api';
 import type { Instrument } from '../../markets/types';
+import { StrategyExecutionPanel } from '../components/StrategyExecutionPanel';
 import { BacktestPanel } from '../components/BacktestPanel';
 import { ScreeningPanel } from '../components/ScreeningPanel';
 import { StrategyEditor } from '../components/StrategyEditor';
@@ -967,6 +968,16 @@ export function StrategiesPage() {
                               {t('meta_last_error')}: {detail.lastError}
                             </p>
                           )}
+
+                          <StrategyExecutionPanel
+                            assetClass={detail.assetClass}
+                            subscriptions={detail.subscriptions ?? []}
+                            onSaved={() => {
+                              fetchStrategy(detail.publicId)
+                                .then((d) => setDetail(d))
+                                .catch(() => undefined);
+                            }}
+                          />
 
                           <div className="eyebrow" style={{ marginTop: 28 }}>
                             {t('strategy_runtime_mount')}
