@@ -231,7 +231,7 @@ public class PositionPlanService {
         }
         if (!verdictAllowed(plan)) {
             throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
-                    "计划存在拦截项，不能执行");
+                      "计划存在拦截项，不能执行" + (blockedSummary(plan) == null ? "" : "：" + blockedSummary(plan)));
         }
         Account account = accountRepository.findById(plan.getAccountId())
                 .orElseThrow(() -> new ApiException(
@@ -309,7 +309,7 @@ public class PositionPlanService {
         }
         if (!verdictAllowed(plan)) {
             throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
-                    "计划存在拦截项，不能执行");
+                      "计划存在拦截项，不能执行" + (blockedSummary(plan) == null ? "" : "：" + blockedSummary(plan)));
         }
         Account account = accountRepository.findById(plan.getAccountId())
                 .orElseThrow(() -> new ApiException(
@@ -685,6 +685,33 @@ public class PositionPlanService {
             return Boolean.TRUE.equals(readJson(plan.getVerdict()).get("allowed"));
         } catch (RuntimeException ex) {
             return false;
+        }
+    }
+
+    /** 计划结论被拦截时的可读摘要（中文检查名 + 明细），用于拒绝提示与告警。 */
+    private String blockedSummary(PositionPlan plan) {
+        try {
+            Map<?, ?> verdict = readJson(plan.getVerdict());
+            Object checks = verdict.get("checks");
+            if (!(checks instanceof java.util.List<?> list)) {
+                return null;
+            }
+            java.util.List<String> parts = new java.util.ArrayList<>();
+            for (Object raw : list) {
+                if (!(raw instanceof Map<?, ?> check)) {
+                    continue;
+                }
+                if (!Boolean.FALSE.equals(check.get("pass")) || !Boolean.TRUE.equals(check.get("blocking"))) {
+                    continue;
+                }
+                String code = String.valueOf(check.get("code"));
+                String nameZh = com.tradepulse.paper.support.OrderRiskEvaluation.checkNameZh(code);
+                String detail = String.valueOf(check.get("detail"));
+                parts.add((nameZh == null ? code : nameZh) + (detail == null ? "" : " " + detail));
+            }
+            return parts.isEmpty() ? null : String.join("；", parts);
+        } catch (RuntimeException ex) {
+            return null;
         }
     }
 
