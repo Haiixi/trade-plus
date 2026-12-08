@@ -2606,3 +2606,28 @@ select.param-control,
 }
 .layer-block-title { color: var(--muted); margin-right: 2px; }
 
+/* 图层卡片：头部信息 + 分组开关 */
+.layer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--border-soft);
+}
+.layer-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.layer-name { font-weight: 600; font-size: 13px; letter-spacing: .01em; }
+.layer-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.layer-body { display: flex; flex-direction: column; gap: 8px; width: 100%; padding-top: 2px; }
+.layer-section { display: flex; align-items: flex-start; gap: 10px; }
+.layer-section-title {
+  flex: 0 0 40px;
+  padding-top: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: .06em;
+}
+.layer-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.layer-more { margin-left: 0; }
+
