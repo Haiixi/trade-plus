@@ -18,6 +18,7 @@ import {
   importCsv,
   startRecompute,
 } from '../../markets/api';
+import { AccountStrategyLinks } from '../../paper/components/AccountStrategyLinks';
 import type { AssetClass, CandleInterval, RecomputeJob } from '../../markets/types';
 import { AppShell } from '../../shell/AppShell';
 import { useAuth } from '../AuthContext';
@@ -841,6 +842,8 @@ export function AccountPage() {
           </form>
         </details>
       </div>
+      <AccountStrategyLinks assetClass="CRYPTO" />
+
     </AppShell>
   );
 }
