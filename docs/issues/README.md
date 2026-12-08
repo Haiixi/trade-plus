@@ -14,3 +14,11 @@
 2. 每条问题标注编号（P-YYYYMMDD-NN）、状态（待讨论/已确认/已排期/不处理）；
 3. 讨论有结论后，同步到需求文档或拆成开发任务，并在本目录更新状态；
 4. 涉及界面的问题必须附截图并标注时间与关键读数。
+## Backlog（未排期）
+
+| 项 | 说明 | 状态 |
+| --- | --- | --- |
+| 深币（DeepCoin）交易适配器 | 文档已确认接入方式：API `https://api.deepcoin.com`，头部 `DC-ACCESS-KEY/SIGN/TIMESTAMP/PASSPHRASE`，签名 `Base64(HMAC_SHA256(secret, timestamp+method+requestPath+body))`；需实现下单/撤单/持仓/余额/杠杆与 reduceOnly 语义 | 待办（2026-12-09 用户确认先放待办） |
+| 桶级浮动盈亏改用实时标记价 | 当前用最新收盘价 | 待办 |
+| 按交易所/账户配置手续费率 | 当前固定 0.05%/边 | 待办 |
+| 自动再平衡 | 仅手动调整 | 待办 |
