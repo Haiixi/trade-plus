@@ -598,10 +598,10 @@ export function PaperPage() {
       <div className="page">
         <header className="page-header">
           <div>
-            <div className="eyebrow">模拟盘</div>
-            <h1 className="page-title">模拟账户工作台</h1>
+            <div className="eyebrow">账户</div>
+            <h1 className="page-title">账户工作台</h1>
             <p className="page-subtitle">
-              按市场查看账户、改名或删除；搜索标的下单。策略通过「策略订阅」挂载到标的。
+              管理资金分配、持仓与策略订阅；同一策略的多个周期共享一个资金桶。
             </p>
           </div>
           <div className="page-actions">
