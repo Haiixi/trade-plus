@@ -24,6 +24,8 @@ import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.position.domain.AllocationConfig;
 import com.tradepulse.position.domain.Decimals;
 import com.tradepulse.position.domain.ExecutionTaskCursor;
+import com.tradepulse.alert.domain.AlertLevel;
+import com.tradepulse.alert.service.AlertEventService;
 import com.tradepulse.position.domain.Period;
 import com.tradepulse.position.domain.RiskLimits;
 import com.tradepulse.position.domain.RiskTier;
@@ -85,6 +87,7 @@ public class SignalPlanPoller {
     private final AccountValuationService valuationService;
     private final PositionAllocationService allocationService;
     private final RiskLimitService riskLimitService;
+    private final AlertEventService alertEventService;
     private final PositionPlanService planService;
     private final PositionPlanRepository planRepository;
     private final ExecutionModeService executionModeService;
@@ -560,6 +563,19 @@ public class SignalPlanPoller {
                     log.info("计划 {} 自动执行被拒：{}", created.planPublicId(), ex.getMessage());
                     markExecutionNote(created.planId(), "自动执行被拒：" + abbreviate(ex.getMessage(), 200));
                     saveShadowForPlan(plan, ShadowOrder.Reason.AUTO_REJECTED, abbreviate(ex.getMessage(), 255));
+                    // 让用户能在提醒中心看到「为什么没下单」（告警失败不影响计划状态）。
+                    try {
+                        alertEventService.publish(
+                                created.userId(),
+                                "ORDER_REJECTED",
+                                AlertLevel.WARN,
+                                "自动执行被拒",
+                                "计划 " + created.planPublicId() + "：" + abbreviate(ex.getMessage(), 200),
+                                null,
+                                "plan:" + created.planPublicId());
+                    } catch (RuntimeException alertEx) {
+                        log.warn("计划 {} 的拒绝告警发布失败：{}", created.planPublicId(), alertEx.getMessage());
+                    }
                 }
             }
         }
