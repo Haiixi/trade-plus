@@ -51,6 +51,11 @@ export function recordRecent(input: { instrumentId: string; marketId: string; na
   write(items);
 }
 
+export function removeRecent(instrumentId: string): void {
+  if (!instrumentId) return;
+  write(read().filter((item) => item.instrumentId !== instrumentId));
+}
+
 export function clearRecent(): void {
   write([]);
 }

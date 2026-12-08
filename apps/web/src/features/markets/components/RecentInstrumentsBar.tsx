@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useI18n } from '../../../shared/i18n';
 import { analysisPath } from '../marketId';
-import { clearRecent, listRecent, type RecentInstrument } from '../recentInstruments';
+import { clearRecent, listRecent, removeRecent, type RecentInstrument } from '../recentInstruments';
 
 type Props = {
   currentMarketId?: string;
@@ -50,16 +50,26 @@ export function RecentInstrumentsBar({ currentMarketId, currentInstrumentId }: P
             .filter(Boolean)
             .join(' ');
           return (
-            <Link
-              key={item.instrumentId}
-              to={analysisPath(item.marketId, item.instrumentId)}
-              className={className}
-              aria-current={isActive ? 'page' : undefined}
-              title={item.instrumentId}
-            >
-              {isActive && <span className="recent-pin" aria-hidden="true">●</span>}
-              {item.name}
-            </Link>
+            <span className="recent-chip-wrap" key={item.instrumentId}>
+              <Link
+                to={analysisPath(item.marketId, item.instrumentId)}
+                className={className}
+                aria-current={isActive ? 'page' : undefined}
+                title={item.instrumentId}
+              >
+                {isActive && <span className="recent-pin" aria-hidden="true">●</span>}
+                {item.name}
+              </Link>
+              <button
+                type="button"
+                className="recent-remove"
+                aria-label={`移除 ${item.name}`}
+                title="移除"
+                onClick={() => removeRecent(item.instrumentId)}
+              >
+                ×
+              </button>
+            </span>
           );
         })}
       </div>

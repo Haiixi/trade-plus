@@ -2431,3 +2431,51 @@ select.param-control,
   .exec-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 
+/* ===== 设置页：统一卡片与栅格 ===== */
+.settings-page { max-width: 1080px; }
+.settings-page .placeholder-panel,
+.settings-page form.login-fields {
+  max-width: none !important;
+  margin: 18px 0 0 !important;
+  padding: 20px 22px;
+  background: var(--surface, #f9fbf8);
+  border: 1px solid var(--border-soft, #e2eae4);
+  border-radius: 16px;
+  box-shadow: var(--elev-raised);
+}
+.settings-page .placeholder-panel h2,
+.settings-page form.login-fields h2 { margin: 0 0 14px; font-size: 16px; letter-spacing: .01em; }
+.settings-page .placeholder-panel h3 { margin: 18px 0 8px; font-size: 14px; }
+.settings-page .account-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.settings-page .account-actions .btn { min-width: 120px; }
+.settings-page .login-fields .field { margin-bottom: 10px; }
+.settings-page details.placeholder-panel { padding: 14px 18px; }
+
+/* ===== 分段切换 / 最近标签删除 / 面板头动作 ===== */
+.segmented {
+  display: inline-flex; gap: 2px; padding: 3px;
+  border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border-soft);
+}
+.segmented-item {
+  border: 0; background: transparent; padding: 6px 14px; border-radius: 999px;
+  font-size: 12.5px; color: var(--muted); cursor: pointer;
+  transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+}
+.segmented-item:hover { color: var(--fg); }
+.segmented-item.is-active {
+  background: var(--surface); color: var(--accent);
+  box-shadow: 0 1px 2px rgba(16, 24, 20, .08); font-weight: 600;
+}
+.panel-head-actions { display: inline-flex; align-items: center; gap: 8px; }
+
+.recent-chip-wrap { position: relative; display: inline-flex; align-items: center; }
+.recent-remove {
+  border: 0; background: transparent; color: var(--muted); font-size: 12px; line-height: 1;
+  padding: 2px 5px; border-radius: 999px; cursor: pointer;
+  opacity: 0; transition: opacity .15s ease, color .15s ease, background .15s ease;
+}
+.recent-chip-wrap:hover .recent-remove,
+.recent-remove:focus-visible { opacity: 1; }
+.recent-remove:hover { color: var(--danger); background: color-mix(in oklab, var(--danger) 10%, transparent); }
+@media (hover: none) { .recent-remove { opacity: 1; } }
+
