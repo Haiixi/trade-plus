@@ -171,220 +171,253 @@ export function ChartStudyLayers({
           }
           return (
             <div key={inst.instanceId} className="layer-card">
-              <span className="small">{names[inst.instanceId] ?? inst.instanceId}</span>
-              <span className={`badge ${inst.studyStatus === 'ready' ? '' : 'mono'}`}>
-                {inst.studyStatus === 'ready' ? t('ready') : t('warming_up')}
-              </span>
-              {onConfigure ? (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-ghost layer-gear"
-                  data-testid={`chart-layer-config-${inst.instanceId}`}
-                  title={t('settings')}
-                  onClick={() => onConfigure(inst.instanceId)}
-                >
-                  ⚙ {t('settings')}
-                </button>
-              ) : null}
-              {Object.values(inst.series)
-                .filter((s) => s.decl.visible)
-                .map((s) => {
-                  const key = seriesDisplayKey(owner, s.decl.id);
-                  const on = toggles[key] ?? true;
-                  const color = s.decl.style?.color ?? '#7a6ff0';
-                  return (
-                    <label
-                      key={s.decl.id}
-                      className="legend-item"
-                      style={{ cursor: 'pointer', color: on ? color : 'var(--muted)', opacity: on ? 1 : 0.55 }}
-                      data-testid={`chart-layer-series-${inst.instanceId}-${s.decl.id}`}
-                      title={on ? (lang === 'zh' ? '隐藏该图层' : 'Hide layer') : lang === 'zh' ? '显示该图层' : 'Show layer'}
-                    >
-                      <input type="checkbox" checked={on} onChange={() => onToggle({ [key]: !on })} />
-                      <span className="legend-line" style={{ background: color }} />
-                      {formatStudySeriesTitle(s.decl.title ?? s.decl.id, lang)}
-                    </label>
-                  );
-                })}
-              {objectToggles.map((group) => {
-                // 一个类别开关同时控制该类别下所有 type：全部可见才算打开，
-                // 点击时对该类别每个 type 的键写入同一个新值（显隐语义仍按 type 存键）。
-                const on = group.keys.every((k) => (toggles[k] ?? true) === true);
-                return (
-                  <label
-                    key={group.key}
-                    className="legend-item"
-                    style={{ cursor: 'pointer', color: on ? 'var(--fg-2)' : 'var(--muted)', opacity: on ? 1 : 0.55 }}
-                    data-testid={`chart-layer-object-${inst.instanceId}-${group.key}`}
-                    title={on ? (lang === 'zh' ? '隐藏该类别对象' : 'Hide object group') : lang === 'zh' ? '显示该类别对象' : 'Show object group'}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={on}
-                      onChange={() => onToggle(Object.fromEntries(group.keys.map((k) => [k, !on])))}
-                    />
-                    {group.title}
-                    <span className="badge mono">{group.total}</span>
-                  </label>
-                );
-              })}
-              {onObjectStyleChange || onHiddenIntervalsChange ? (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-ghost layer-more"
-                    data-testid={`chart-layer-more-${inst.instanceId}`}
-                    aria-expanded={!!extrasOpen[inst.instanceId]}
-                    title={t('style_and_visibility')}
-                    onClick={() =>
-                      setExtrasOpen((prev) => ({ ...prev, [inst.instanceId]: !prev[inst.instanceId] }))
-                    }
-                  >
-                    {t('style_and_visibility')}
-                    {extrasOpen[inst.instanceId] ? ' ▴' : ' ▾'}
-                  </button>
-                  <div className="layer-extra" hidden={!extrasOpen[inst.instanceId]}>
-              {onObjectStyleChange ? (
-                <span className="layer-styles" data-testid={`chart-layer-style-${inst.instanceId}`}>
-                  <span className="mono small layer-block-title">
-                    {t('tab_style')}
-                  </span>
-                  {objectToggles.map((group) => {
-                    const layer: LayerStyleOverrides = objectStyles[owner] ?? {};
-                    const entry = layer[group.key] ?? {};
-                    const update = (patch: Record<string, unknown>) => {
-                      const nextLayer: LayerStyleOverrides = {
-                        ...layer,
-                        [group.key]: { ...entry, ...patch },
-                      };
-                      onObjectStyleChange({ ...objectStyles, [owner]: nextLayer });
-                    };
-                    return (
-                      <span key={group.key} className="layer-style-item" title={group.title}>
-                        <span className="small layer-style-name">{group.title}</span>
-                        <select
-                          className="input small"
-                          data-testid={`chart-style-${inst.instanceId}-${group.key}-line`}
-                          value={entry.lineStyle ?? 'dashed'}
-                          onChange={(e) => update({ lineStyle: e.target.value })}
-                        >
-                          {STYLE_LINE_STYLES.map((style) => (
-                            <option key={style} value={style}>
-                              {style === 'solid'
-                                ? t('style_solid')
-                                : style === 'dashed'
-                                  ? t('style_dashed')
-                                  : t('style_dotted')}
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          className="input small"
-                          data-testid={`chart-style-${inst.instanceId}-${group.key}-width`}
-                          value={String(entry.lineWidth ?? 1)}
-                          onChange={(e) => update({ lineWidth: Number(e.target.value) })}
-                        >
-                          {STYLE_LINE_WIDTHS.map((width) => (
-                            <option key={width} value={width}>
-                              {width}px
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          className="input small"
-                          data-testid={`chart-style-${inst.instanceId}-${group.key}-size`}
-                          value={entry.labelSize ?? 'small'}
-                          onChange={(e) => update({ labelSize: e.target.value })}
-                        >
-                          {STYLE_LABEL_SIZES.map((size) => (
-                            <option key={size} value={size}>
-                              {size === 'tiny' ? t('size_tiny') : size === 'small' ? t('size_small') : t('size_normal')}
-                            </option>
-                          ))}
-                        </select>
-                      </span>
-                    );
-                  })}
-                </span>
-              ) : null}
-              {onHiddenIntervalsChange ? (
-                <span className="layer-visible" data-testid={`chart-layer-visibility-${inst.instanceId}`}>
-                  <span className="mono small layer-block-title">
-                    {t('tab_visibility')}
-                  </span>
-                  {VISIBILITY_INTERVALS.map((interval) => {
-                    const hidden = (hiddenIntervals[owner] ?? []).includes(interval);
-                    const active = currentInterval === interval;
-                    return (
-                      <label
-                        key={interval}
-                        className="legend-item"
-                        style={{ opacity: active ? 1 : 0.75 }}
-                        title={hidden ? `${lang === 'zh' ? '在' : 'Hidden on '}${interval}${lang === 'zh' ? ' 上隐藏' : ''}` : `${lang === 'zh' ? '在' : 'Shown on '}${interval}${lang === 'zh' ? ' 上显示' : ''}`}
-                      >
-                        <input
-                          type="checkbox"
-                          data-testid={`chart-visible-${inst.instanceId}-${interval}`}
-                          checked={!hidden}
-                          onChange={(e) => {
-                            const list = new Set(hiddenIntervals[owner] ?? []);
-                            if (e.target.checked) list.delete(interval);
-                            else list.add(interval);
-                            const nextList = VISIBILITY_INTERVALS.filter((iv) => list.has(iv));
-                            onHiddenIntervalsChange({ ...hiddenIntervals, [owner]: nextList });
-                          }}
-                        />
-                        {interval}
-                      </label>
-                    );
-                  })}
-                </span>
-              ) : null}
+                <div className="layer-head">
+                  <div className="layer-title">
+                    <span className="layer-name">{names[inst.instanceId] ?? inst.instanceId}</span>
+                    <span className={`badge ${inst.studyStatus === 'ready' ? '' : 'mono'}`}>
+                      {inst.studyStatus === 'ready' ? t('ready') : t('warming_up')}
+                    </span>
                   </div>
-                </>
-              ) : null}
-              {inst.fills.map((f) => {
-                const fillId = f.id ?? `${f.a}~${f.b}`;
-                const key = fillDisplayKey(owner, fillId);
-                const on = toggles[key] ?? true;
-                const color = f.style?.color ?? '#7a6ff0';
-                return (
-                  <label
-                    key={fillId}
-                    className="legend-item"
-                    style={{ cursor: 'pointer', color: on ? color : 'var(--muted)', opacity: on ? 1 : 0.55 }}
-                    data-testid={`chart-layer-fill-${inst.instanceId}-${fillId}`}
-                    title={`${t('layer_fill')} ${f.a} ↔ ${f.b}`}
-                  >
-                    <input type="checkbox" checked={on} onChange={() => onToggle({ [key]: !on })} />
-                    <span
-                      className="legend-line"
-                      style={{
-                        background: `linear-gradient(to top, ${color}, transparent)`,
-                      }}
-                    />
-                    {t('layer_fill')}
-                  </label>
-                );
-              })}
-              {EVENT_GROUP_ORDER.filter((g) => (instCounts?.[g] ?? 0) > 0).map((g) => {
-                const key = eventsDisplayKey(owner, g);
-                const on = eventGroupVisible(toggles, key, g);
-                return (
-                  <label
-                    key={g}
-                    className="legend-item"
-                    style={{ cursor: 'pointer', color: on ? 'var(--fg-2)' : 'var(--muted)', opacity: on ? 1 : 0.55 }}
-                    data-testid={`chart-layer-events-${inst.instanceId}-${g}`}
-                    title={on ? (lang === 'zh' ? '隐藏该组标记' : 'Hide markers') : lang === 'zh' ? '显示该组标记' : 'Show markers'}
-                  >
-                    <input type="checkbox" checked={on} onChange={() => onToggle({ [key]: !on })} />
-                    {lang === 'zh' ? EVENT_GROUP_LABELS[g] : EVENT_GROUP_EN[g] ?? EVENT_GROUP_LABELS[g]}
-                    <span className="badge mono">{instCounts?.[g] ?? 0}</span>
-                  </label>
-                );
-              })}
-            </div>
+                  <div className="layer-head-actions">
+                    {onConfigure ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost layer-gear"
+                        data-testid={`chart-layer-config-${inst.instanceId}`}
+                        title={t('settings')}
+                        onClick={() => onConfigure(inst.instanceId)}
+                      >
+                        ⚙ {t('settings')}
+                      </button>
+                    ) : null}
+                    {onObjectStyleChange || onHiddenIntervalsChange ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost layer-more"
+                        data-testid={`chart-layer-more-${inst.instanceId}`}
+                        aria-expanded={!!extrasOpen[inst.instanceId]}
+                        title={t('style_and_visibility')}
+                        onClick={() =>
+                          setExtrasOpen((prev) => ({ ...prev, [inst.instanceId]: !prev[inst.instanceId] }))
+                        }
+                      >
+                        {t('style_and_visibility')}
+                        {extrasOpen[inst.instanceId] ? ' ▴' : ' ▾'}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="layer-body">
+                  {Object.values(inst.series).some((x) => x.decl.visible) ? (
+                    <div className="layer-section">
+                      <span className="layer-section-title">{lang === 'zh' ? '序列' : 'Series'}</span>
+                      <div className="layer-chips">
+                        {Object.values(inst.series)
+                          .filter((x) => x.decl.visible)
+                          .map((x) => {
+                            const key = seriesDisplayKey(owner, x.decl.id);
+                            const on = toggles[key] ?? true;
+                            const color = x.decl.style?.color ?? '#7a6ff0';
+                            return (
+                              <label
+                                key={x.decl.id}
+                                className="legend-item"
+                                style={{ cursor: 'pointer', color: on ? color : 'var(--muted)', opacity: on ? 1 : 0.55 }}
+                                data-testid={`chart-layer-series-${inst.instanceId}-${x.decl.id}`}
+                                title={on ? (lang === 'zh' ? '隐藏该图层' : 'Hide layer') : lang === 'zh' ? '显示该图层' : 'Show layer'}
+                              >
+                                <input type="checkbox" checked={on} onChange={() => onToggle({ [key]: !on })} />
+                                <span className="legend-line" style={{ background: color }} />
+                                {formatStudySeriesTitle(x.decl.title ?? x.decl.id, lang)}
+                              </label>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {objectToggles.length > 0 ? (
+                    <div className="layer-section">
+                      <span className="layer-section-title">{lang === 'zh' ? '对象' : 'Objects'}</span>
+                      <div className="layer-chips">
+                        {objectToggles.map((group) => {
+                          const on = group.keys.every((k) => (toggles[k] ?? true) === true);
+                          return (
+                            <label
+                              key={group.key}
+                              className="legend-item"
+                              style={{ cursor: 'pointer', color: on ? 'var(--fg-2)' : 'var(--muted)', opacity: on ? 1 : 0.55 }}
+                              data-testid={`chart-layer-object-${inst.instanceId}-${group.key}`}
+                              title={on ? (lang === 'zh' ? '隐藏该类别对象' : 'Hide object group') : lang === 'zh' ? '显示该类别对象' : 'Show object group'}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={on}
+                                onChange={() => onToggle(Object.fromEntries(group.keys.map((k) => [k, !on])))}
+                              />
+                              {group.title}
+                              <span className="badge mono">{group.total}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {inst.fills.length > 0 ? (
+                    <div className="layer-section">
+                      <span className="layer-section-title">{lang === 'zh' ? '填充' : 'Fill'}</span>
+                      <div className="layer-chips">
+                        {inst.fills.map((f) => {
+                          const fillId = f.id ?? `${f.a}~${f.b}`;
+                          const key = fillDisplayKey(owner, fillId);
+                          const on = toggles[key] ?? true;
+                          const color = f.style?.color ?? '#7a6ff0';
+                          return (
+                            <label
+                              key={fillId}
+                              className="legend-item"
+                              style={{ cursor: 'pointer', color: on ? color : 'var(--muted)', opacity: on ? 1 : 0.55 }}
+                              data-testid={`chart-layer-fill-${inst.instanceId}-${fillId}`}
+                              title={`${t('layer_fill')} ${f.a} ↔ ${f.b}`}
+                            >
+                              <input type="checkbox" checked={on} onChange={() => onToggle({ [key]: !on })} />
+                              <span
+                                className="legend-line"
+                                style={{ background: `linear-gradient(to top, ${color}, transparent)` }}
+                              />
+                              {t('layer_fill')}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {EVENT_GROUP_ORDER.filter((g) => (instCounts?.[g] ?? 0) > 0).length > 0 ? (
+                    <div className="layer-section">
+                      <span className="layer-section-title">{lang === 'zh' ? '事件' : 'Events'}</span>
+                      <div className="layer-chips">
+                        {EVENT_GROUP_ORDER.filter((g) => (instCounts?.[g] ?? 0) > 0).map((g) => {
+                          const key = eventsDisplayKey(owner, g);
+                          const on = eventGroupVisible(toggles, key, g);
+                          return (
+                            <label
+                              key={g}
+                              className="legend-item"
+                              style={{ cursor: 'pointer', color: on ? 'var(--fg-2)' : 'var(--muted)', opacity: on ? 1 : 0.55 }}
+                              data-testid={`chart-layer-events-${inst.instanceId}-${g}`}
+                              title={on ? (lang === 'zh' ? '隐藏该组标记' : 'Hide markers') : lang === 'zh' ? '显示该组标记' : 'Show markers'}
+                            >
+                              <input type="checkbox" checked={on} onChange={() => onToggle({ [key]: !on })} />
+                              {lang === 'zh' ? EVENT_GROUP_LABELS[g] : EVENT_GROUP_EN[g] ?? EVENT_GROUP_LABELS[g]}
+                              <span className="badge mono">{instCounts?.[g] ?? 0}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                {onObjectStyleChange || onHiddenIntervalsChange ? (
+                  <div className="layer-extra" hidden={!extrasOpen[inst.instanceId]}>
+                    {onObjectStyleChange ? (
+                      <span className="layer-styles" data-testid={`chart-layer-style-${inst.instanceId}`}>
+                        <span className="mono small layer-block-title">{t('tab_style')}</span>
+                        {objectToggles.map((group) => {
+                          const layer: LayerStyleOverrides = objectStyles[owner] ?? {};
+                          const entry = layer[group.key] ?? {};
+                          const update = (patch: Record<string, unknown>) => {
+                            const nextLayer: LayerStyleOverrides = {
+                              ...layer,
+                              [group.key]: { ...entry, ...patch },
+                            };
+                            onObjectStyleChange({ ...objectStyles, [owner]: nextLayer });
+                          };
+                          return (
+                            <span key={group.key} className="layer-style-item" title={group.title}>
+                              <span className="small layer-style-name">{group.title}</span>
+                              <select
+                                className="input small"
+                                data-testid={`chart-style-${inst.instanceId}-${group.key}-line`}
+                                value={entry.lineStyle ?? 'dashed'}
+                                onChange={(e) => update({ lineStyle: e.target.value })}
+                              >
+                                {STYLE_LINE_STYLES.map((style) => (
+                                  <option key={style} value={style}>
+                                    {style === 'solid'
+                                      ? t('style_solid')
+                                      : style === 'dashed'
+                                        ? t('style_dashed')
+                                        : t('style_dotted')}
+                                  </option>
+                                ))}
+                              </select>
+                              <select
+                                className="input small"
+                                data-testid={`chart-style-${inst.instanceId}-${group.key}-width`}
+                                value={String(entry.lineWidth ?? 1)}
+                                onChange={(e) => update({ lineWidth: Number(e.target.value) })}
+                              >
+                                {STYLE_LINE_WIDTHS.map((width) => (
+                                  <option key={width} value={width}>
+                                    {width}px
+                                  </option>
+                                ))}
+                              </select>
+                              <select
+                                className="input small"
+                                data-testid={`chart-style-${inst.instanceId}-${group.key}-size`}
+                                value={entry.labelSize ?? 'small'}
+                                onChange={(e) => update({ labelSize: e.target.value })}
+                              >
+                                {STYLE_LABEL_SIZES.map((size) => (
+                                  <option key={size} value={size}>
+                                    {size === 'tiny' ? t('size_tiny') : size === 'small' ? t('size_small') : t('size_normal')}
+                                  </option>
+                                ))}
+                              </select>
+                            </span>
+                          );
+                        })}
+                      </span>
+                    ) : null}
+                    {onHiddenIntervalsChange ? (
+                      <span className="layer-visible" data-testid={`chart-layer-visibility-${inst.instanceId}`}>
+                        <span className="mono small layer-block-title">{t('tab_visibility')}</span>
+                        {VISIBILITY_INTERVALS.map((interval) => {
+                          const hidden = (hiddenIntervals[owner] ?? []).includes(interval);
+                          const active = currentInterval === interval;
+                          return (
+                            <label
+                              key={interval}
+                              className="legend-item"
+                              style={{ opacity: active ? 1 : 0.75 }}
+                              title={hidden ? `${lang === 'zh' ? '在' : 'Hidden on '}${interval}${lang === 'zh' ? ' 上隐藏' : ''}` : `${lang === 'zh' ? '在' : 'Shown on '}${interval}${lang === 'zh' ? ' 上显示' : ''}`}
+                            >
+                              <input
+                                type="checkbox"
+                                data-testid={`chart-visible-${inst.instanceId}-${interval}`}
+                                checked={!hidden}
+                                onChange={(e) => {
+                                  const list = new Set(hiddenIntervals[owner] ?? []);
+                                  if (e.target.checked) list.delete(interval);
+                                  else list.add(interval);
+                                  const nextList = VISIBILITY_INTERVALS.filter((iv) => list.has(iv));
+                                  onHiddenIntervalsChange({ ...hiddenIntervals, [owner]: nextList });
+                                }}
+                              />
+                              {interval}
+                            </label>
+                          );
+                        })}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
           );
         })}
       </div>
