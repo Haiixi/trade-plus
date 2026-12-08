@@ -646,7 +646,7 @@ export function StrategiesPage() {
                           disabled={!platformDetail}
                           onClick={() => startCreate(platformDetail)}
                         >
-                          {t('copy_as_my_strategy')}
+                          {t('copy_and_bind_account')}
                         </button>
                       }
                     />
@@ -662,7 +662,7 @@ export function StrategiesPage() {
                       disabled={!platformDetail}
                       onClick={() => startCreate(platformDetail)}
                     >
-                      {t('copy_as_my_strategy')}
+                      {t('copy_and_bind_account')}
                     </button>
                     <button
                       type="button"
