@@ -20,6 +20,7 @@ import { AppShell } from '../../shell/AppShell';
 import { fetchConnections } from '../../exchange/api';
 import type { Connection } from '../../exchange/types';
 import { LivePositionsPanel } from '../components/LivePositionsPanel';
+import { AccountAllocationCard } from '../components/AccountAllocationCard';
 import { PaperSubscriptions } from '../components/PaperSubscriptions';
 import {
   cancelOrder,
@@ -879,6 +880,12 @@ export function PaperPage() {
                 ) : null}
 
                 {detailError ? <p className="field-error">{detailError}</p> : null}
+
+                <AccountAllocationCard
+                  accountPublicId={selected.publicId}
+                  accountCash={selected.cash}
+                  assetClass={selected.assetClass}
+                />
 
                 <div className="panel-body">
                   <h3 className="panel-subtitle">持仓</h3>
