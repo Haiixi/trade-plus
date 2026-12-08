@@ -144,7 +144,7 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
           </p>
         </div>
         <Link className="btn btn-sm btn-ghost" to={`/paper?ac=${encodeURIComponent(assetClass)}&tab=subscriptions`}>
-          {zh ? '新建 / 管理订阅' : 'New / manage subscriptions'}
+          {zh ? '管理订阅' : 'Manage subscriptions'}
         </Link>
       </div>
 
