@@ -36,7 +36,9 @@ public class ChartSnapshotController {
             byte[] png = service.render(instrumentId, interval, bars, entry, stop, target);
             return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(png);
         } catch (IllegalStateException ex) {
-            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, ex.getMessage());
+            // 底层消息本身是中文（如「无 K 线数据：…」），中文透传
+            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, ex.getMessage())
+                    .withMessageZh(ex.getMessage());
         }
     }
 }

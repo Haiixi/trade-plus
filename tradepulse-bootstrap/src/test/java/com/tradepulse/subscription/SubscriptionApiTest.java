@@ -1,5 +1,6 @@
 package com.tradepulse.subscription;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -39,6 +40,9 @@ class SubscriptionApiTest {
 
     @Autowired
     private InstrumentRepository instrumentRepository;
+
+    @Autowired
+    private com.tradepulse.subscription.repo.StrategySubscriptionRepository subscriptionRepository;
 
     @BeforeEach
     void ensureInstrument() {
@@ -224,6 +228,68 @@ class SubscriptionApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.message").value(containsString("100")));
+    }
+
+    // —— B2：订阅执行配置 qty 可选（仓位计算接管手数；显式提供时行为不变） ——
+
+    @Test
+    void updateExecution_paper_withoutQty_omitsQtyKey() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createPaperAccount(token);
+        String publicId = createSubscription(token, createPythonActive(token, "sub-noqty"));
+
+        mockMvc.perform(
+                        put("/api/v1/strategy-subscriptions/" + publicId + "/execution")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"mode":"PAPER","accountPublicId":"%s"}
+                                        """
+                                                .formatted(accountId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.execution.mode").value("PAPER"))
+                .andExpect(jsonPath("$.execution.accountPublicId").value(accountId))
+                .andExpect(jsonPath("$.execution.qty").doesNotExist());
+
+        var subscription =
+                subscriptionRepository.findByPublicId(UUID.fromString(publicId)).orElseThrow();
+        assertThat(subscription.getExecutionJson().get("mode")).isEqualTo("PAPER");
+        assertThat(subscription.getExecutionJson())
+                .as("不带 qty 时 execution_json 不应包含 qty 键")
+                .doesNotContainKey("qty");
+    }
+
+    @Test
+    void updateExecution_paper_withQty_behavesUnchanged() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createPaperAccount(token);
+        String publicId = createSubscription(token, createPythonActive(token, "sub-qty"));
+
+        mockMvc.perform(
+                        put("/api/v1/strategy-subscriptions/" + publicId + "/execution")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"mode":"PAPER","accountPublicId":"%s","qty":"100"}
+                                        """
+                                                .formatted(accountId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.execution.mode").value("PAPER"))
+                .andExpect(jsonPath("$.execution.qty").value("100"));
+
+        mockMvc.perform(
+                        put("/api/v1/strategy-subscriptions/" + publicId + "/execution")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"mode":"PAPER","accountPublicId":"%s","qty":"0"}
+                                        """
+                                                .formatted(accountId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
 
     @Test

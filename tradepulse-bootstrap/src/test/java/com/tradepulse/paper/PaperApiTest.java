@@ -649,7 +649,7 @@ class PaperApiTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(orderBody(accountId)))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.message", containsString("CONSECUTIVE_LOSSES")))
+                .andExpect(jsonPath("$.message", containsString("连亏上限")))
                 .andExpect(jsonPath("$.message", containsString("已触发冷静期至")));
         assertThat(riskStateRepository.findById(internalId).orElseThrow().getCooldownUntil())
                 .isNotNull();
@@ -665,7 +665,7 @@ class PaperApiTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(orderBody(accountId)))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.message", containsString("CONSECUTIVE_LOSSES")));
+                .andExpect(jsonPath("$.message", containsString("连亏上限")));
         assertThat(riskStateRepository.findById(internalId).orElseThrow().getCooldownUntil())
                 .isNotNull();
 
@@ -814,7 +814,7 @@ class PaperApiTest {
                                                 .formatted(accountId, INSTRUMENT_ID)))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("RISK_LIMIT_BREACH"))
-                .andExpect(jsonPath("$.message").value(containsString("EXPOSURE_LIMIT")));
+                .andExpect(jsonPath("$.message").value(containsString("单笔敞口")));
 
         assertThat(orderRepository.findByAccountIdOrderByCreatedAtDesc(internalId)).isEmpty();
         assertThat(riskSnapshotRepository.countByAccountId(internalId)).isEqualTo(snapshotsBefore + 1);
@@ -875,7 +875,7 @@ class PaperApiTest {
                                         """
                                                 .formatted(accountId, INSTRUMENT_ID)))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.message").value(containsString("EXPOSURE_LIMIT")));
+                .andExpect(jsonPath("$.message").value(containsString("单笔敞口")));
 
         // 减仓 SELL：不跑限额检查，直接放行
         mockMvc.perform(
@@ -963,7 +963,7 @@ class PaperApiTest {
                                         """
                                                 .formatted(accountId, INSTRUMENT_ID, UUID.randomUUID())))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.message").value(containsString("ORDERS_PER_DAY")));
+                .andExpect(jsonPath("$.message").value(containsString("每日下单次数")));
 
         assertThat(orderRepository.findByAccountIdOrderByCreatedAtDesc(internalId)).hasSize(1);
     }
@@ -999,7 +999,7 @@ class PaperApiTest {
                                             """
                                                     .formatted(accountId, INSTRUMENT_ID)))
                     .andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.message").value(containsString("LIQUIDITY_GATE")));
+                    .andExpect(jsonPath("$.message").value(containsString("流动性闸门")));
 
             assertThat(orderRepository.findByAccountIdOrderByCreatedAtDesc(internalId)).isEmpty();
         } finally {

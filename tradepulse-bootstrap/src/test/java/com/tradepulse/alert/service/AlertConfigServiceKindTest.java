@@ -20,7 +20,7 @@ import com.tradepulse.alert.support.AlertChannelKinds;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
-/** 渠道类型校验：仅三类可新增/携带；EMAIL / SMS / 未知类型一律 400；大小写与空格归一化。 */
+/** 渠道类型校验：仅两类飞书可新增/携带；WECOM_GROUP 提示已下线；EMAIL / SMS / 未知类型一律 400；大小写与空格归一化。 */
 class AlertConfigServiceKindTest {
 
     private final AlertChannelRepository channelRepository = mock(AlertChannelRepository.class);
@@ -28,13 +28,28 @@ class AlertConfigServiceKindTest {
             channelRepository, mock(AlertRuleRepository.class), mock(AlertChannelCrypto.class));
 
     @Test
-    void createChannel_acceptsThreeKinds_andNormalizes() {
+    void createChannel_acceptsFeishuKinds_andNormalizes() {
         when(channelRepository.save(any(AlertChannel.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        for (String raw : new String[] {"FEISHU_WEBHOOK", " feishu_app ", " Wecom_Group"}) {
+        for (String raw : new String[] {"FEISHU_WEBHOOK", " feishu_app "}) {
             AlertChannel saved = service.createChannel(1L, new ChannelRequest(raw, "渠道", "{}", null));
             assertThat(saved.getKind()).isEqualTo(raw.trim().toUpperCase());
+        }
+    }
+
+    /** 企业微信已下线：新增（含大小写/空格变体）直接 400 且文案含「企业微信已下线」。 */
+    @Test
+    void createChannel_rejectsRetiredWecomKinds() {
+        for (String raw : new String[] {"WECOM_GROUP", " wecom_group ", " Wecom_Group"}) {
+            assertThatThrownBy(() ->
+                    service.createChannel(1L, new ChannelRequest(raw, "渠道", "{}", null)))
+                    .isInstanceOfSatisfying(ApiException.class, ex -> {
+                        assertThat(ex.getCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+                        assertThat(ex.getHttpStatus().value()).isEqualTo(400);
+                        assertThat(ex.getMessage()).isEqualTo(AlertChannelKinds.WECOM_RETIRED_MESSAGE);
+                        assertThat(ex.getMessage()).contains("企业微信已下线");
+                    });
         }
     }
 
@@ -50,6 +65,24 @@ class AlertConfigServiceKindTest {
                                 .isEqualTo(AlertChannelKinds.UNSUPPORTED_KIND_MESSAGE);
                     });
         }
+    }
+
+    /** PATCH 带已下线的 kind（企业微信）直接 400，渠道不被改动。 */
+    @Test
+    void updateChannel_withRetiredKind_rejected() {
+        AlertChannel existing =
+                AlertChannel.of(1L, "FEISHU_WEBHOOK", "原名称", "config");
+        when(channelRepository.findByPublicIdAndUserId(existing.getPublicId(), 1L))
+                .thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> service.updateChannel(1L, existing.getPublicId().toString(),
+                new ChannelRequest("WECOM_GROUP", "新名称", null, null)))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+                    assertThat(ex.getMessage()).isEqualTo(AlertChannelKinds.WECOM_RETIRED_MESSAGE);
+                });
+        assertThat(existing.getName()).isEqualTo("原名称");
+        Mockito.verify(channelRepository, Mockito.never()).save(any(AlertChannel.class));
     }
 
     /** PATCH 带不支持的 kind 直接 400，渠道不被改动。 */

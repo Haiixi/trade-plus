@@ -23,6 +23,7 @@ public record SizingInput(
         BigDecimal target,
         Period period,
         RiskTier riskTier,
+        BigDecimal riskPctOverride,
         BigDecimal feeRate,
         BigDecimal minQty,
         BigDecimal qtyStep,
@@ -66,6 +67,7 @@ public record SizingInput(
         private BigDecimal target;
         private Period period = Period.INTRADAY;
         private RiskTier riskTier;
+        private BigDecimal riskPctOverride;
         private BigDecimal feeRate;
         private BigDecimal minQty;
         private BigDecimal qtyStep;
@@ -141,6 +143,11 @@ public record SizingInput(
             return this;
         }
 
+        public Builder riskPctOverride(BigDecimal v) {
+            this.riskPctOverride = v;
+            return this;
+        }
+
         public Builder feeRate(BigDecimal v) {
             this.feeRate = v;
             return this;
@@ -197,6 +204,7 @@ public record SizingInput(
                     target,
                     period,
                     riskTier,
+                    riskPctOverride,
                     feeRate,
                     minQty,
                     qtyStep,

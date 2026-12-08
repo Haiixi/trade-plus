@@ -1,16 +1,28 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ApiError } from '../../../shared/http';
-import { fetchAccounts } from '../../paper/api';
-import type { AccountSummary } from '../../paper/types';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { apiErrorText } from '../../../shared/http/errors';
+import {
+  AUTO_EXEC_MODE_LABELS,
+  enumLabel,
+  PLAN_STATUS_LABELS,
+  RISK_CHECK_LABELS,
+} from '../../../shared/enumLabels';
+import { useI18n } from '../../../shared/i18n';
+import { LivePositionsPanel } from '../../paper/components/LivePositionsPanel';
+import { fetchAccount, fetchAccounts, updateAccountRisk } from '../../paper/api';
+import { pickAccountPublicId } from '../../paper/positionMath';
+import type { AccountRisk, AccountSummary } from '../../paper/types';
 import { AppShell } from '../../shell/AppShell';
 import {
   approvePlan,
   autoExecutePlan,
   calculatePosition,
+  deletePlan,
   executePlan,
   fetchAllocation,
   fetchExecutionMode,
   fetchPlans,
+  fetchShadowOrders,
   precheck,
   rejectPlan,
   savePlan,
@@ -23,9 +35,11 @@ import type {
   Plan,
   Period,
   RiskLevel,
+  ShadowOrderList,
   Side,
   StopMode,
 } from '../types';
+import { ShadowOrdersPanel, type ShadowFilter } from '../components/ShadowOrdersPanel';
 
 const PERIODS: { value: Period; label: string }[] = [
   { value: 'SCALP', label: '剥头皮（1m/5m）' },
@@ -40,19 +54,27 @@ const LEVELS: { value: RiskLevel; label: string }[] = [
   { value: 'HIGH', label: '高风险' },
 ];
 
-const STATUS_LABEL: Record<string, string> = {
-  DRAFT: '草稿',
-  APPROVED: '已审批',
-  EXECUTED: '已执行',
-  EXPIRED: '已过期',
-  REJECTED: '已拒绝',
+/** 账户限额表单：三个金额字段留空 = 不限制（后端收到空串清成 NULL）；每分钟笔数必填 1–1000。 */
+type RiskFormState = {
+  maxOrderValue: string;
+  maxPositionValuePerInstrument: string;
+  maxTotalPositionValue: string;
+  maxOrdersPerMinute: string;
 };
 
-function errorText(err: unknown): string {
-  if (err instanceof ApiError) {
-    return err.message;
-  }
-  return err instanceof Error ? err.message : String(err);
+const RISK_CLEARABLE_FIELDS: { key: 'maxOrderValue' | 'maxPositionValuePerInstrument' | 'maxTotalPositionValue'; label: string }[] = [
+  { key: 'maxOrderValue', label: '单笔名义' },
+  { key: 'maxPositionValuePerInstrument', label: '单标的仓位' },
+  { key: 'maxTotalPositionValue', label: '总仓位' },
+];
+
+function riskFormFrom(risk: AccountRisk | null): RiskFormState {
+  return {
+    maxOrderValue: risk?.maxOrderValue ?? '',
+    maxPositionValuePerInstrument: risk?.maxPositionValuePerInstrument ?? '',
+    maxTotalPositionValue: risk?.maxTotalPositionValue ?? '',
+    maxOrdersPerMinute: risk ? String(risk.maxOrdersPerMinute) : '',
+  };
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -72,7 +94,58 @@ const inputStyle: React.CSSProperties = {
   color: 'inherit',
 };
 
+/**
+ * 影子订单接线层（需求 §15.3 Q7）：负责拉数据与分页状态，展示交给纯组件 ShadowOrdersPanel。
+ * 进入页面拉一次；切换过滤 / 翻页 / 点刷新时重新拉取。
+ */
+function ShadowOrdersSection() {
+  const { lang } = useI18n();
+  const [filter, setFilter] = useState<ShadowFilter>('ALL');
+  const [page, setPage] = useState(0);
+  const [data, setData] = useState<ShadowOrderList | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    fetchShadowOrders(filter === 'ALL' ? undefined : filter, page)
+      .then((res) => {
+        if (cancelled) return;
+        setData(res);
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(apiErrorText(err, lang));
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [filter, page, reloadTick, lang]);
+
+  return (
+    <ShadowOrdersPanel
+      data={data}
+      loading={loading}
+      error={error}
+      filter={filter}
+      page={page}
+      onFilterChange={(next) => {
+        setFilter(next);
+        setPage(0);
+      }}
+      onPageChange={setPage}
+      onRefresh={() => setReloadTick((tick) => tick + 1)}
+    />
+  );
+}
+
 export function PositionPage() {
+  const { lang, t } = useI18n();
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [accountId, setAccountId] = useState('');
   const [instrumentId, setInstrumentId] = useState('BINANCE:SPOT:ETHUSDT');
@@ -101,39 +174,64 @@ export function PositionPage() {
   const [modeAck, setModeAck] = useState(false);
   const [modeSaving, setModeSaving] = useState(false);
 
-  const loadBase = useCallback(async () => {
-    try {
-      const list = await fetchAccounts();
-      setAccounts(list);
-      if (!accountId && list.length > 0 && list[0]) {
-        setAccountId(list[0].publicId);
-      }
-    } catch (err) {
-      setError(errorText(err));
-    }
-  }, [accountId]);
+  const [risk, setRisk] = useState<AccountRisk | null>(null);
+  const [riskForm, setRiskForm] = useState<RiskFormState>(() =>
+    riskFormFrom(null),
+  );
+  const [riskLoading, setRiskLoading] = useState(false);
+  const [riskSaving, setRiskSaving] = useState(false);
+  const [riskError, setRiskError] = useState<string | null>(null);
+
+  // 「当前持仓」卡片的刷新令牌：计划执行成功后 +1，让面板进入快速轮询（需求 §16.4）。
+  const [positionsToken, setPositionsToken] = useState(0);
+
+  const [searchParams] = useSearchParams();
+  const limitsCardRef = useRef<HTMLDivElement | null>(null);
+  // 深链 /position?account=<publicId>（走查 X1）：URL 指定的账户优先。
+  const wantedAccount = searchParams.get('account');
+  const scrolledWantedRef = useRef<string | null>(null);
+
+  // 账户加载与选中（走查 X1）：由单一 effect 拥有选中决策，消除竞态。
+  // 旧实现的两个问题：loadBase 依赖 accountId（选中变化 → 重新请求），
+  // 其过期响应带着 accountId='' 的旧闭包返回，把深链选中的账户覆盖回第一个；
+  // 深链 effect 又用 appliedDeepLink ref 只应用一次，无法自愈。
+  // 现在：请求只在 [lang, wantedAccount] 变化时发出；过期响应经 cleanup 丢弃
+  // （StrictMode 双挂载的两个在途请求只留后到的那个）；选中用函数式 setState
+  // 读最新值，按「URL 指定 > 当前已选 > 第一个」决策（pickAccountPublicId）。
+  useEffect(() => {
+    let cancelled = false;
+    fetchAccounts()
+      .then((list) => {
+        if (cancelled) return;
+        setAccounts(list);
+        // accountId state 不可为 null：空列表时保持现状（?? prev）
+        setAccountId((prev) => pickAccountPublicId(list.map((a) => a.publicId), wantedAccount, prev) ?? prev);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(apiErrorText(err, lang));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [lang, wantedAccount]);
 
   const loadPlans = useCallback(async () => {
     try {
       const list = await fetchPlans();
       setPlans(list.items);
     } catch (err) {
-      setError(errorText(err));
+      setError(apiErrorText(err, lang));
     }
-  }, []);
+  }, [lang]);
 
   const loadAllocation = useCallback(async () => {
     if (!accountId) return;
     try {
       setAllocation(await fetchAllocation(accountId, Number(leverage) || 2));
     } catch (err) {
-      setError(errorText(err));
+      setError(apiErrorText(err, lang));
     }
-  }, [accountId, leverage]);
-
-  useEffect(() => {
-    void loadBase();
-  }, [loadBase]);
+  }, [accountId, leverage, lang]);
 
   useEffect(() => {
     void loadPlans();
@@ -156,6 +254,43 @@ export function PositionPage() {
       cancelled = true;
     };
   }, [accountId, instrumentId]);
+
+  useEffect(() => {
+    if (!accountId) return;
+    let cancelled = false;
+    setRiskLoading(true);
+    setRiskError(null);
+    fetchAccount(accountId)
+      .then((detail) => {
+        if (cancelled) return;
+        const saved = detail.risk ?? null;
+        setRisk(saved);
+        setRiskForm(riskFormFrom(saved));
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setRiskError(apiErrorText(err, lang));
+      })
+      .finally(() => {
+        if (!cancelled) setRiskLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId, lang]);
+
+  // 深链账户存在时滚动到「账户限额」卡片；选中已由上面的加载 effect 负责（走查 X1）。
+  // 每个 wanted 值只滚一次，URL 参数变化时重新应用。
+  useEffect(() => {
+    if (!wantedAccount || accounts.length === 0) return;
+    if (!accounts.some((a) => a.publicId === wantedAccount)) return;
+    if (scrolledWantedRef.current === wantedAccount) return;
+    scrolledWantedRef.current = wantedAccount;
+    const timer = window.setTimeout(() => {
+      limitsCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [accounts, wantedAccount]);
 
   const body = useMemo(() => {
     const base = {
@@ -199,7 +334,7 @@ export function PositionPage() {
     try {
       setResult(await calculatePosition(body));
     } catch (err) {
-      setError(errorText(err));
+      setError(apiErrorText(err, lang));
     } finally {
       setBusy(false);
     }
@@ -213,7 +348,7 @@ export function PositionPage() {
       setMessage(`已保存计划 ${plan.publicId.slice(0, 8)}…`);
       await loadPlans();
     } catch (err) {
-      setError(errorText(err));
+      setError(apiErrorText(err, lang));
     } finally {
       setBusy(false);
     }
@@ -226,7 +361,7 @@ export function PositionPage() {
       await approvePlan(plan.publicId);
       await loadPlans();
     } catch (err) {
-      setError(errorText(err));
+      setError(apiErrorText(err, lang));
     } finally {
       setBusy(false);
     }
@@ -239,7 +374,7 @@ export function PositionPage() {
       await rejectPlan(plan.publicId, '前端拒绝');
       await loadPlans();
     } catch (err) {
-      setError(errorText(err));
+      setError(apiErrorText(err, lang));
     } finally {
       setBusy(false);
     }
@@ -259,11 +394,67 @@ export function PositionPage() {
         acknowledgedRisk: modeAck,
       });
       setMode(saved.mode);
-      setMessage(`执行模式已切到 ${saved.mode}`);
+      setMessage(`自动执行方式已切到 ${enumLabel(AUTO_EXEC_MODE_LABELS, saved.mode, lang)}`);
     } catch (err) {
-      setError(errorText(err));
+      setError(apiErrorText(err, lang));
     } finally {
       setModeSaving(false);
+    }
+  }
+
+  async function onSaveRisk() {
+    if (!accountId) return;
+    const perMinRaw = riskForm.maxOrdersPerMinute.trim();
+    const perMin = Number(perMinRaw);
+    if (!perMinRaw || !Number.isInteger(perMin) || perMin < 1 || perMin > 1000) {
+      setRiskError('每分钟笔数须为 1–1000 的整数');
+      return;
+    }
+    for (const field of RISK_CLEARABLE_FIELDS) {
+      const raw = riskForm[field.key].trim();
+      if (raw && !(Number(raw) > 0)) {
+        setRiskError(`${field.label}留空 = 不限制；填写时须为大于 0 的数值`);
+        return;
+      }
+    }
+    setRiskSaving(true);
+    setRiskError(null);
+    try {
+      // 金额字段留空时提交空串：后端把空串清成 NULL（不限制）；传 null 反而等于「不修改」。
+      const saved = await updateAccountRisk(accountId, {
+        maxOrderValue: riskForm.maxOrderValue.trim() || '',
+        maxPositionValuePerInstrument: riskForm.maxPositionValuePerInstrument.trim() || '',
+        maxTotalPositionValue: riskForm.maxTotalPositionValue.trim() || '',
+        maxOrdersPerMinute: perMin,
+      });
+      setRisk(saved);
+      setRiskForm(riskFormFrom(saved));
+      setMessage('账户限额已保存（仅对实盘 LIVE 单生效）');
+    } catch (err) {
+      setRiskError(apiErrorText(err, lang));
+    } finally {
+      setRiskSaving(false);
+    }
+  }
+
+  function onResetRisk() {
+    setRiskForm(riskFormFrom(risk));
+    setRiskError(null);
+  }
+
+  async function onDeletePlan(plan: Plan) {
+    const label = `${plan.instrumentId} · ${plan.publicId.slice(0, 8)}`;
+    if (!window.confirm(`确定删除计划「${label}」？删除后不可恢复。`)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await deletePlan(plan.publicId);
+      setMessage(`已删除计划 ${label}`);
+      await loadPlans();
+    } catch (err) {
+      setError(apiErrorText(err, lang));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -275,8 +466,9 @@ export function PositionPage() {
       setMessage(`自动执行完成，订单 ${executed.orderPublicId?.slice(0, 8) ?? '已提交'}…`);
       await loadPlans();
       await loadAllocation();
+      setPositionsToken((n) => n + 1);
     } catch (err) {
-      setError(errorText(err));
+      setError(apiErrorText(err, lang));
     } finally {
       setBusy(false);
     }
@@ -309,7 +501,7 @@ export function PositionPage() {
         setError(
           `预检未通过：${check.checks
             .filter((item) => !item.pass && item.blocking)
-            .map((item) => `${item.code} ${item.detail}`)
+            .map((item) => `${enumLabel(RISK_CHECK_LABELS, item.code, lang)} ${item.detail}`)
             .join('；')}`,
         );
         return;
@@ -318,8 +510,9 @@ export function PositionPage() {
       setMessage(`已执行，订单 ${executed.orderPublicId?.slice(0, 8) ?? '已提交'}…`);
       await loadPlans();
       await loadAllocation();
+      setPositionsToken((n) => n + 1);
     } catch (err) {
-      setError(errorText(err));
+      setError(apiErrorText(err, lang));
     } finally {
       setBusy(false);
     }
@@ -507,20 +700,35 @@ export function PositionPage() {
               </div>
             )}
 
+            {/* 需求 §16.4 / §16.6：所选账户的实时持仓，可直接平仓 */}
             <div style={{ border: '1px solid var(--border, #333)', borderRadius: 8, padding: 12 }}>
               <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
-                执行模式（账户 × 标的）
+                {t('live_pos_card_title')}
+              </div>
+              <LivePositionsPanel
+                accountPublicId={accountId}
+                refreshToken={positionsToken}
+                testAccount={
+                  accounts.find((a) => a.publicId === accountId)?.testAccount === true
+                }
+                currency={accounts.find((a) => a.publicId === accountId)?.currency}
+              />
+            </div>
+
+            <div style={{ border: '1px solid var(--border, #333)', borderRadius: 8, padding: 12 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
+                自动执行方式（账户 × 标的）
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
-                <Field label="模式">
+                <Field label="自动执行方式">
                   <select
                     value={mode}
                     onChange={(event) => setMode(event.target.value as ExecutionModeKind)}
                     style={inputStyle}
                   >
-                    <option value="MANUAL">手动 MANUAL</option>
-                    <option value="AUTO_LIMITED">限额自动 AUTO_LIMITED</option>
-                    <option value="AUTO">全自动 AUTO</option>
+                    <option value="MANUAL">{enumLabel(AUTO_EXEC_MODE_LABELS, 'MANUAL', lang)}</option>
+                    <option value="AUTO_LIMITED">{enumLabel(AUTO_EXEC_MODE_LABELS, 'AUTO_LIMITED', lang)}</option>
+                    <option value="AUTO">{enumLabel(AUTO_EXEC_MODE_LABELS, 'AUTO', lang)}</option>
                   </select>
                 </Field>
                 <Field label="单笔名义上限">
@@ -542,8 +750,12 @@ export function PositionPage() {
                   disabled={modeSaving || !accountId}
                   style={{ padding: '6px 12px' }}
                 >
-                  保存模式
+                  保存
                 </button>
+              </div>
+              {/* 自动执行扫单说明：限额自动 / 全自动会自动执行新信号与最近 5 分钟内保存的草稿计划。 */}
+              <div style={{ fontSize: 12, opacity: 0.7, marginTop: 6 }}>
+                {t('mode_auto_sweep_hint')}
               </div>
               {mode !== 'MANUAL' && (
                 <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8, fontSize: 12 }}>
@@ -554,6 +766,106 @@ export function PositionPage() {
                   />
                   我已了解自动执行风险（切换自动必须勾选；长线档不允许自动执行）
                 </label>
+              )}
+            </div>
+
+            <div
+              ref={limitsCardRef}
+              data-testid="account-limits-card"
+              style={{ border: '1px solid var(--border, #333)', borderRadius: 8, padding: 12 }}
+            >
+              <div
+                style={{
+                  fontSize: 13,
+                  fontWeight: 600,
+                  marginBottom: 8,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                }}
+              >
+                账户限额
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 400,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    background: 'rgba(255,255,255,0.06)',
+                  }}
+                >
+                  仅对实盘（LIVE）单生效
+                </span>
+              </div>
+              <div style={{ fontSize: 12, opacity: 0.7, marginBottom: 8 }}>
+                单笔名义 / 单标的仓位 / 总仓位：留空 = 不限制；每分钟笔数须为 1–1000 的整数。模拟（PAPER）下单不受此限额约束。
+              </div>
+              {riskLoading ? (
+                <div style={{ fontSize: 12, opacity: 0.7 }}>限额加载中…</div>
+              ) : (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
+                  <Field label="单笔名义">
+                    <input
+                      value={riskForm.maxOrderValue}
+                      onChange={(event) =>
+                        setRiskForm((f) => ({ ...f, maxOrderValue: event.target.value }))
+                      }
+                      style={{ ...inputStyle, width: 110 }}
+                      placeholder="不限"
+                    />
+                  </Field>
+                  <Field label="单标的仓位">
+                    <input
+                      value={riskForm.maxPositionValuePerInstrument}
+                      onChange={(event) =>
+                        setRiskForm((f) => ({
+                          ...f,
+                          maxPositionValuePerInstrument: event.target.value,
+                        }))
+                      }
+                      style={{ ...inputStyle, width: 110 }}
+                      placeholder="不限"
+                    />
+                  </Field>
+                  <Field label="总仓位">
+                    <input
+                      value={riskForm.maxTotalPositionValue}
+                      onChange={(event) =>
+                        setRiskForm((f) => ({ ...f, maxTotalPositionValue: event.target.value }))
+                      }
+                      style={{ ...inputStyle, width: 110 }}
+                      placeholder="不限"
+                    />
+                  </Field>
+                  <Field label="每分钟笔数">
+                    <input
+                      value={riskForm.maxOrdersPerMinute}
+                      onChange={(event) =>
+                        setRiskForm((f) => ({ ...f, maxOrdersPerMinute: event.target.value }))
+                      }
+                      style={{ ...inputStyle, width: 80 }}
+                      inputMode="numeric"
+                    />
+                  </Field>
+                  <button
+                    onClick={() => void onSaveRisk()}
+                    disabled={riskSaving || !accountId}
+                    style={{ padding: '6px 12px' }}
+                  >
+                    {riskSaving ? '保存中…' : '保存限额'}
+                  </button>
+                  <button
+                    onClick={onResetRisk}
+                    disabled={riskSaving || !accountId}
+                    style={{ padding: '6px 12px' }}
+                  >
+                    重置
+                  </button>
+                </div>
+              )}
+              {riskError && (
+                <div style={{ marginTop: 8, fontSize: 12, color: '#ffb4b4' }}>{riskError}</div>
               )}
             </div>
           </div>
@@ -603,7 +915,7 @@ export function PositionPage() {
                     {result.verdict.checks.map((check) => (
                       <tr key={check.code}>
                         <td style={{ padding: '3px 0', color: check.pass ? '#8fe0a6' : check.blocking ? '#ff9d9d' : '#ffd98a' }}>
-                          {check.pass ? '✓' : '✗'} {check.code}
+                          {check.pass ? '✓' : '✗'} {enumLabel(RISK_CHECK_LABELS, check.code, lang)}
                         </td>
                         <td style={{ padding: '3px 0', opacity: 0.8 }}>{check.detail}</td>
                       </tr>
@@ -644,9 +956,27 @@ export function PositionPage() {
                       const approvedAt = plan.approvedAt ? new Date(plan.approvedAt).toLocaleString() : '';
                       return (
                         <tr key={plan.publicId} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-                          <td style={{ padding: '6px 0' }}>{plan.instrumentId}</td>
+                          <td style={{ padding: '6px 0' }}>
+                            {plan.instrumentId}
+                            {plan.origin === 'SIGNAL' && (
+                              <span
+                                data-testid="plan-origin-signal"
+                                title={t('plan_origin_signal_title')}
+                                style={{
+                                  marginLeft: 6,
+                                  fontSize: 11,
+                                  padding: '1px 8px',
+                                  borderRadius: 999,
+                                  background: 'rgba(255,255,255,0.06)',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {t('plan_origin_signal')}
+                              </span>
+                            )}
+                          </td>
                           <td>
-                            {STATUS_LABEL[plan.status] ?? plan.status}
+                            {enumLabel(PLAN_STATUS_LABELS, plan.status, lang)}
                             {plan.status === 'APPROVED' && plan.expiresAt && (
                               <div style={{ fontSize: 11, opacity: 0.7 }}>
                                 有效至 {new Date(plan.expiresAt).toLocaleString()}
@@ -683,6 +1013,17 @@ export function PositionPage() {
                                 </button>
                               </>
                             )}
+                            {(plan.status === 'DRAFT' ||
+                              plan.status === 'EXPIRED' ||
+                              plan.status === 'REJECTED') && (
+                              <button
+                                onClick={() => void onDeletePlan(plan)}
+                                disabled={busy}
+                                style={{ marginLeft: 6 }}
+                              >
+                                删除
+                              </button>
+                            )}
                             {plan.status === 'APPROVED' && (
                               <button onClick={() => void onExecute(plan)} disabled={busy}>
                                 执行
@@ -701,6 +1042,8 @@ export function PositionPage() {
                 </table>
               )}
             </div>
+
+            <ShadowOrdersSection />
           </div>
         </section>
       </div>

@@ -37,7 +37,7 @@ import com.tradepulse.web.ErrorCode;
 
 import tools.jackson.databind.json.JsonMapper;
 
-/** 计划生命周期风控：verdict 拦截、令牌参数绑定、熔断复核（设计 §6 / API §1）。 */
+/** 计划生命周期风控：verdict 拦截、令牌参数绑定、熔断复核（设计 §6 / API §1）；A 股默认整手。 */
 class PositionPlanServiceTest {
 
     private static final String INPUT_JSON = "{\"instrumentId\":\"ETH-USDT\",\"equity\":\"10000\","
@@ -64,20 +64,25 @@ class PositionPlanServiceTest {
     private final PositionPlanReconciler planReconciler = mock(PositionPlanReconciler.class);
     private final AutoExecuteRejectionTracker rejectionTracker = new AutoExecuteRejectionTracker();
     private final ExecutionModeGuard executionModeGuard = mock(ExecutionModeGuard.class);
+    private final com.tradepulse.auth.repo.UserRepository userRepository =
+            mock(com.tradepulse.auth.repo.UserRepository.class);
     private final PositionPlanService service = new PositionPlanService(
             planRepository,
+            mock(com.tradepulse.position.repo.StrategyAllocationRepository.class),
             accountRepository,
             positionRepository,
             positionTagRepository,
             tokenStore,
             paperService,
+            mock(com.tradepulse.paper.repo.OrderRepository.class),
             JsonMapper.builder().build(),
             executionModeService,
             riskPrecheckService,
             riskStateService,
             planReconciler,
             rejectionTracker,
-            executionModeGuard);
+            executionModeGuard,
+            userRepository);
 
     private static AuthUserPrincipal principal() {
         return new AuthUserPrincipal(UUID.randomUUID(), USER_ID, UserRole.USER, 0);
@@ -227,7 +232,8 @@ class PositionPlanServiceTest {
                         any(),
                         any(),
                         any(),
-                        anyBoolean()))
+                        any(), // planStrategyId（V43）：手动计划为 null
+                        anyBoolean(), any()))
                 .thenThrow(new IllegalStateException("reached-order"));
 
         assertThatThrownBy(() -> service.execute(principal, plan.getPublicId().toString(), token))
@@ -295,7 +301,8 @@ class PositionPlanServiceTest {
                         any(),
                         any(),
                         any(),
-                        anyBoolean()))
+                        any(), // planStrategyId（V43）
+                        anyBoolean(), any()))
                 .thenReturn(new com.tradepulse.paper.dto.response.OrderResponse(
                         UUID.randomUUID(), null, null, null, null, null, null, null, null, null,
                         false, null, null, null, null, null, null, null));
@@ -305,6 +312,7 @@ class PositionPlanServiceTest {
         ArgumentCaptor<BigDecimal> stopCaptor = ArgumentCaptor.forClass(BigDecimal.class);
         ArgumentCaptor<Integer> leverageCaptor = ArgumentCaptor.forClass(Integer.class);
         ArgumentCaptor<String> periodCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Long> strategyIdCaptor = ArgumentCaptor.forClass(Long.class);
         ArgumentCaptor<Boolean> autoExecutedCaptor = ArgumentCaptor.forClass(Boolean.class);
         verify(paperService).createOrder(
                 eq(principal),
@@ -312,11 +320,129 @@ class PositionPlanServiceTest {
                 stopCaptor.capture(),
                 leverageCaptor.capture(),
                 periodCaptor.capture(),
-                autoExecutedCaptor.capture());
+                strategyIdCaptor.capture(),
+                autoExecutedCaptor.capture(),
+                any());
         assertThat(stopCaptor.getValue()).isEqualByComparingTo("90");
         assertThat(leverageCaptor.getValue()).isEqualTo(2);
         assertThat(periodCaptor.getValue()).isEqualTo("INTRADAY");
+        // 手动计划的 strategyId 为 NULL：订单不带策略归因，与直下单口径一致
+        assertThat(strategyIdCaptor.getValue()).isNull();
         // 人工确认执行不带自动执行标记（需求 §6.1 第 4 条）
         assertThat(autoExecutedCaptor.getValue()).isFalse();
+    }
+
+    /** 自动执行预检被拒：拒绝消息用检查中文名，不输出英文检查码（需求 §16.0）。 */
+    @Test
+    void autoExecutePrecheckRejectionUsesChineseCheckNames() {
+        PositionPlan plan = plan(verdict(true));
+        stubPlan(plan);
+        ExecutionMode auto = ExecutionMode.of(ACCOUNT_ID, null, "ETH-USDT");
+        auto.setMode("AUTO");
+        when(executionModeService.resolve(ACCOUNT_ID, null, "ETH-USDT")).thenReturn(auto);
+        Account account = mock(Account.class);
+        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
+        when(account.getId()).thenReturn(ACCOUNT_ID);
+        when(account.getPublicId()).thenReturn(UUID.randomUUID());
+        when(riskPrecheckService.precheck(eq(USER_ID), any(PrecheckRequest.class)))
+                .thenReturn(new PrecheckResponse(
+                        false, null, "MEDIUM", "10000", "200", "100", "1", "0.02", null,
+                        List.of(new PrecheckResponse.CheckView("ORDERS_PER_DAY", false, true,
+                                "今日已下单 7 笔，上限 5 笔（低风险）")),
+                        List.of()));
+
+        assertThatThrownBy(() -> service.autoExecute(principal(), plan.getPublicId().toString()))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(ErrorCode.RISK_LIMIT_BREACH);
+                    assertThat(ex.getMessage())
+                            .contains("每日下单次数")
+                            .doesNotContain("ORDERS_PER_DAY");
+                });
+    }
+
+    // —— A 股默认整手与最小下单量（需求 §16.5） ——
+
+    /** 计算请求：equity 10000 / INTRADAY（单笔风险预算 2% = 200）。 */
+    private static com.tradepulse.position.dto.request.CalculatePositionPlanRequest calcRequest(
+            String accountPublicId, String entry, String stop, String minQty, String qtyStep) {
+        return new com.tradepulse.position.dto.request.CalculatePositionPlanRequest(
+                accountPublicId, "CN:SPOT:000001.SZ", "10000", 2, "LONG", "PRICE",
+                entry, stop, null, null, null, null, null, null, "INTRADAY", "MEDIUM",
+                null, minQty, qtyStep, null, null, null);
+    }
+
+    private UUID stubAccount(String assetClass) {
+        UUID accountPid = UUID.randomUUID();
+        Account account = mock(Account.class);
+        when(account.getAssetClass()).thenReturn(assetClass);
+        when(accountRepository.findByPublicId(accountPid)).thenReturn(java.util.Optional.of(account));
+        return accountPid;
+    }
+
+    /** A 股账户 + 风险预算算出 20 股（不足一手）→ 按 100 股整手向下取整为 0 → MIN_QTY 不通过。 */
+    @Test
+    void calculateAppliesCnStockLotDefaultsAndBlocksUnderLot() {        UUID accountPid = stubAccount("CN_STOCK");
+
+        var response = service.calculate(calcRequest(accountPid.toString(), "100", "90", null, null));
+
+        assertThat(response.verdict().allowed()).isFalse();
+        assertThat(response.verdict().checks())
+                .anyMatch(c -> "MIN_QTY".equals(c.code()) && !c.pass() && c.blocking());
+        // 理论仓位 20 股不足一手：整手取整后为 0，由 MIN_QTY 拦下（与需求 §16.5 的 67.62 股例子同口径）
+        assertThat(new BigDecimal(response.computed().theoreticalQty())).isEqualByComparingTo("20");
+        assertThat(new BigDecimal(response.computed().qty())).isEqualByComparingTo("0");
+        // 说明句解释 0 是怎么来的（需求 §16.3：每个数字可解释）；句子里的数量用 qtyText 显示
+        assertThat(response.verdict().checks())
+                .filteredOn(c -> "MIN_QTY".equals(c.code()))
+                .first()
+                .extracting(com.tradepulse.position.dto.response.PositionPlanCalculationResponse.CheckView::detail)
+                .asString()
+                .contains("算出来的数量 20").contains("取整后 0").contains("最小下单量 100");
+    }
+
+    /** A 股账户算出 166.67 股 → 按 100 股整手取整到 100，MIN_QTY 通过。 */
+    @Test
+    void calculateRoundsCnStockQtyDownToLot() {
+        UUID accountPid = stubAccount("CN_STOCK");
+
+        var response = service.calculate(calcRequest(accountPid.toString(), "10", "8.8", null, null));
+
+        assertThat(new BigDecimal(response.computed().qty())).isEqualByComparingTo("100");
+        assertThat(response.verdict().allowed()).isTrue();
+    }
+
+    /** 显式传 qtyStep=1：以请求为准，不被 A 股默认整手覆盖；minQty 未传 → 不检查最小下单量。 */
+    @Test
+    void calculateKeepsExplicitQtyStepOnCnStock() {
+        UUID accountPid = stubAccount("CN_STOCK");
+
+        var response = service.calculate(calcRequest(accountPid.toString(), "10", "8.8", null, "1"));
+
+        assertThat(new BigDecimal(response.computed().qty())).isEqualByComparingTo("166");
+        assertThat(response.verdict().checks()).noneMatch(c -> "MIN_QTY".equals(c.code()));
+    }
+
+    /** 非 A 股账户不套默认值：数量保持碎股，也不触发 MIN_QTY。 */
+    @Test
+    void calculateLeavesNonCnStockAccountUntouched() {
+        UUID accountPid = stubAccount("CRYPTO");
+
+        var response = service.calculate(calcRequest(accountPid.toString(), "10", "8.8", null, null));
+
+        assertThat(new BigDecimal(response.computed().qty())).isEqualByComparingTo("166.66666666");
+        assertThat(response.verdict().checks()).noneMatch(c -> "MIN_QTY".equals(c.code()));
+    }
+
+    /** 账户查不到（accountPublicId 非法 / 不存在）不抛异常、不套默认值，保持宽松行为。 */
+    @Test
+    void calculateSkipsLotDefaultsWhenAccountMissing() {
+        when(accountRepository.findByPublicId(org.mockito.ArgumentMatchers.any(UUID.class)))
+                .thenReturn(java.util.Optional.empty());
+
+        var response = service.calculate(
+                calcRequest(UUID.randomUUID().toString(), "10", "8.8", null, null));
+
+        assertThat(new BigDecimal(response.computed().qty())).isEqualByComparingTo("166.66666666");
+        assertThat(response.verdict().checks()).noneMatch(c -> "MIN_QTY".equals(c.code()));
     }
 }

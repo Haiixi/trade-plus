@@ -25,7 +25,13 @@ public final class PlanViews {
             String approvedAt,
             String executionNote,
             String createdAt,
-            String updatedAt) {
+            String updatedAt,
+            /** V43：计划来源 MANUAL / SIGNAL。 */
+            String origin,
+            /** V43：生成时的执行上下文 PAPER / LIVE。 */
+            String executionMode,
+            /** V43：来源策略 id（融合信号为 NULL）。 */
+            Long strategyId) {
     }
 
     public record PlanList(List<Plan> items, int page, int size) {

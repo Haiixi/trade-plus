@@ -17,14 +17,16 @@ export function bindHttpAuth(bindings: HttpAuthBindings): void {
 async function parseError(res: Response): Promise<ApiError> {
   let code = 'HTTP_ERROR';
   let message = res.statusText || `HTTP ${res.status}`;
+  let messageZh: string | null = null;
   try {
     const body = (await res.json()) as ApiErrorBody;
     if (body.code) code = body.code;
     if (body.message) message = body.message;
+    if (body.messageZh) messageZh = body.messageZh;
   } catch {
     // keep defaults
   }
-  return new ApiError(res.status, code, message);
+  return new ApiError(res.status, code, message, messageZh);
 }
 
 export type ApiFetchOptions = RequestInit & {

@@ -25,6 +25,7 @@ _ORDER_COLUMNS = """
     o.status,
     o.mode,
     o.strategy_id,
+      o.allocation_id,
     o.client_order_id,
     o.connection_id,
     o.venue_order_id,
@@ -105,9 +106,12 @@ def claim_public_id(conn: psycopg.Connection, public_id: str) -> dict[str, Any] 
 
 
 def load_account_position(
-    conn: psycopg.Connection, account_id: int, instrument_id: str
+    conn: psycopg.Connection,
+    account_id: int,
+    instrument_id: str,
+    allocation_id: int | None = None,
 ) -> tuple[Decimal, Decimal, Decimal]:
-    """Lock account and optional position; return (cash, qty, avg_price)."""
+    """Lock account and optional bucket position; return (cash, qty, avg_price)."""
     with conn.cursor() as cur:
         cur.execute(
             "SELECT cash FROM accounts WHERE id = %s FOR UPDATE",
@@ -122,10 +126,13 @@ def load_account_position(
             """
             SELECT quantity, avg_price
             FROM positions
-            WHERE account_id = %s AND instrument_id = %s
+            WHERE account_id = %s
+              AND instrument_id = %s
+              AND (allocation_id = %s::bigint
+                   OR (%s::bigint IS NULL AND allocation_id IS NULL))
             FOR UPDATE
             """,
-            (account_id, instrument_id),
+            (account_id, instrument_id, allocation_id, allocation_id),
         )
         pos = cur.fetchone()
         if pos is None:
@@ -273,6 +280,7 @@ def apply_fill(
     position_qty: Decimal,
     position_avg: Decimal,
     strategy_id: int | None = None,
+    allocation_id: int | None = None,
     venue_order_id: str | None = None,
     venue: str | None = None,
 ) -> None:
@@ -282,27 +290,58 @@ def apply_fill(
             (cash, account_id),
         )
         if position_qty > 0:
-            cur.execute(
-                """
-                INSERT INTO positions (
-                    account_id, instrument_id, quantity, avg_price, strategy_id
+            if allocation_id is not None:
+                cur.execute(
+                    """
+                    UPDATE positions
+                    SET quantity = %s, avg_price = %s, strategy_id = %s
+                    WHERE allocation_id = %s AND instrument_id = %s
+                    """,
+                    (position_qty, position_avg, strategy_id, allocation_id, instrument_id),
                 )
-                VALUES (%s, %s, %s, %s, %s)
-                ON CONFLICT (account_id, instrument_id) DO UPDATE SET
-                    quantity = EXCLUDED.quantity,
-                    avg_price = EXCLUDED.avg_price,
-                    strategy_id = EXCLUDED.strategy_id
-                """,
-                (account_id, instrument_id, position_qty, position_avg, strategy_id),
-            )
+                if cur.rowcount == 0:
+                    cur.execute(
+                        """
+                        INSERT INTO positions (
+                            account_id, instrument_id, allocation_id, quantity, avg_price, strategy_id
+                        )
+                        VALUES (%s, %s, %s, %s, %s, %s)
+                        """,
+                        (account_id, instrument_id, allocation_id, position_qty, position_avg, strategy_id),
+                    )
+            else:
+                cur.execute(
+                    """
+                    UPDATE positions
+                    SET quantity = %s, avg_price = %s, strategy_id = %s
+                    WHERE account_id = %s AND instrument_id = %s AND allocation_id IS NULL
+                    """,
+                    (position_qty, position_avg, strategy_id, account_id, instrument_id),
+                )
+                if cur.rowcount == 0:
+                    cur.execute(
+                        """
+                        INSERT INTO positions (
+                            account_id, instrument_id, quantity, avg_price, strategy_id
+                        )
+                        VALUES (%s, %s, %s, %s, %s)
+                        """,
+                        (account_id, instrument_id, position_qty, position_avg, strategy_id),
+                    )
         else:
-            cur.execute(
-                """
-                DELETE FROM positions
-                WHERE account_id = %s AND instrument_id = %s
-                """,
-                (account_id, instrument_id),
-            )
+            if allocation_id is not None:
+                cur.execute(
+                    "DELETE FROM positions WHERE allocation_id = %s AND instrument_id = %s",
+                    (allocation_id, instrument_id),
+                )
+            else:
+                cur.execute(
+                    """
+                    DELETE FROM positions
+                    WHERE account_id = %s AND instrument_id = %s
+                    """,
+                    (account_id, instrument_id),
+                )
         cur.execute(
             """
             UPDATE orders

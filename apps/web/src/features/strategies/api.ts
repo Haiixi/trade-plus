@@ -64,3 +64,8 @@ export async function fetchSignals(publicId: string, limit = 100): Promise<Signa
   );
   return res.items;
 }
+
+/** 删除策略（级联清理版本/订阅/回测/组合成员/阶梯/信号）。 */
+export async function deleteStrategy(publicId: string): Promise<void> {
+  await apiFetch(`/api/v1/strategies/${encodeURIComponent(publicId)}`, { method: 'DELETE' });
+}

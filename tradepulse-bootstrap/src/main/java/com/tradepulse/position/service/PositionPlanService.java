@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.tradepulse.auth.repo.UserRepository;
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Position;
@@ -46,6 +47,7 @@ import com.tradepulse.position.dto.response.PositionPlanCalculationResponse.Comp
 import com.tradepulse.position.dto.response.PositionPlanCalculationResponse.InputEcho;
 import com.tradepulse.position.dto.response.PositionPlanCalculationResponse.VerdictView;
 import com.tradepulse.position.repo.PositionPlanRepository;
+import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.repo.PositionTagRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
@@ -58,12 +60,17 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class PositionPlanService {
 
+    /** A 股一手股数：数量必须是 100 的整数倍（与执行引擎撮合规则一致，需求 §16.5）。 */
+    private static final BigDecimal CN_LOT_SIZE = BigDecimal.valueOf(100);
+
     private final PositionPlanRepository planRepository;
+    private final StrategyAllocationRepository allocationRepository;
     private final AccountRepository accountRepository;
     private final PositionRepository positionRepository;
     private final PositionTagRepository positionTagRepository;
     private final OrderTokenStore tokenStore;
     private final PaperService paperService;
+    private final com.tradepulse.paper.repo.OrderRepository orderRepository;
     private final JsonMapper jsonMapper;
     private final ExecutionModeService executionModeService;
     private final RiskPrecheckService riskPrecheckService;
@@ -71,6 +78,7 @@ public class PositionPlanService {
     private final PositionPlanReconciler planReconciler;
     private final AutoExecuteRejectionTracker rejectionTracker;
     private final ExecutionModeGuard executionModeGuard;
+    private final UserRepository userRepository;
 
     /**
      * 审批有效期（小时）：审批时写入 {@code expires_at}，过期后不能执行、扫描置为 EXPIRED。
@@ -226,7 +234,7 @@ public class PositionPlanService {
         }
         if (!verdictAllowed(plan)) {
             throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
-                    "计划存在拦截项，不能执行");
+                      "计划存在拦截项，不能执行" + (blockedSummary(plan) == null ? "" : "：" + blockedSummary(plan)));
         }
         Account account = accountRepository.findById(plan.getAccountId())
                 .orElseThrow(() -> new ApiException(
@@ -237,7 +245,8 @@ public class PositionPlanService {
         String price = String.valueOf(input.get("entry"));
 
         // 计划单带计划上下文（stop / leverage / period，source = PLAN）下单，
-        // 避免被缺省口径（无止损、缺省杠杆与分仓层级）误拒
+        // 避免被缺省口径（无止损、缺省杠杆与分仓层级）误拒；
+        // 信号计划把 plan.strategyId 带到 orders.strategy_id（阶梯统计归因），手动计划为 NULL 不影响直下单
         OrderResponse order = paperService.createOrder(principal, new CreateOrderRequest(
                 account.getPublicId().toString(),
                 plan.getInstrumentId(),
@@ -254,13 +263,39 @@ public class PositionPlanService {
                         ? null
                         : Integer.valueOf(String.valueOf(input.get("leverage"))),
                 input.get("period") == null ? null : String.valueOf(input.get("period")),
-                autoExecuted);
+                plan.getStrategyId(),
+                autoExecuted,
+                plan.getAllocationId());
+        if (plan.getAllocationId() != null) {
+            orderRepository.findByPublicId(order.publicId()).ifPresent(o -> {
+                o.setAllocationId(plan.getAllocationId());
+                orderRepository.save(o);
+            });
+        }
         plan.setOrderPublicId(order.publicId());
         plan.moveTo(PositionPlan.Status.EXECUTED);
         planRepository.save(plan);
 
         tagPosition(account, plan, computed);
         return toView(plan);
+    }
+
+    /**
+     * 自动执行（按 userId）：供信号计划轮询器等无 HTTP 上下文的后台链路调用——
+     * {@link #autoExecute(AuthUserPrincipal, String)} 内部只用到 {@code principal.getUserId()}，
+     * 这里按 userId 从用户表构造等价 principal。
+     */
+    @Transactional
+    public PlanViews.Plan autoExecute(Long userId, String publicId) {
+        return autoExecute(principalOf(userId), publicId);
+    }
+
+    /** 按用户 id 构造鉴权主体（后台链路用；角色与令牌版本取自用户表，不参与授权外逻辑）。 */
+    private AuthUserPrincipal principalOf(Long userId) {
+        var user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(
+                        ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "用户不存在"));
+        return new AuthUserPrincipal(user.getPublicId(), user.getId(), user.getRole(), user.getTokenVersion());
     }
 
     /**
@@ -284,12 +319,15 @@ public class PositionPlanService {
         }
         if (!verdictAllowed(plan)) {
             throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
-                    "计划存在拦截项，不能执行");
+                      "计划存在拦截项，不能执行" + (blockedSummary(plan) == null ? "" : "：" + blockedSummary(plan)));
         }
         Account account = accountRepository.findById(plan.getAccountId())
                 .orElseThrow(() -> new ApiException(
                         ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
-        ExecutionMode mode = executionModeService.resolve(account.getId(), null, plan.getInstrumentId());
+        // 信号计划带 strategyId：策略级执行模式行（账户+策略 / 账户+策略+标的）对其生效；
+        // 手动计划 strategyId 为 NULL，回退顺序与原先一致
+        ExecutionMode mode = executionModeService.resolve(
+                account.getId(), plan.getStrategyId(), plan.getInstrumentId());
         if (mode.modeEnum() == ExecutionMode.Mode.MANUAL) {
             throw new ApiException(ErrorCode.AUTO_NOT_ALLOWED, HttpStatus.UNPROCESSABLE_ENTITY,
                     "当前为 MANUAL 模式，请走审批后执行");
@@ -318,6 +356,9 @@ public class PositionPlanService {
             }
 
             // 自动执行的预检不带 riskLevel：等级由成交后口径与账户上限决定；period 用计划保存的值定分仓层级
+            String allocationPublicId = plan.getAllocationId() == null ? null
+                    : allocationRepository.findById(plan.getAllocationId())
+                            .map(a -> a.getPublicId().toString()).orElse(null);
             PrecheckResponse precheck = riskPrecheckService.precheck(
                     principal.getUserId(),
                     new PrecheckRequest(
@@ -331,15 +372,22 @@ public class PositionPlanService {
                                     ? null
                                     : Integer.valueOf(String.valueOf(input.get("leverage"))),
                             null,
-                            input.get("period") == null ? null : String.valueOf(input.get("period"))));
+                            input.get("period") == null ? null : String.valueOf(input.get("period")),
+                            allocationPublicId));
             if (!precheck.allowed() || precheck.orderToken() == null) {
+                // 拒绝消息与 blockedMessage 同一口径：检查中文名 + detail，不输出英文检查码（需求 §16.0）
                 String detail = precheck.checks().stream()
                         .filter(check -> !check.pass() && check.blocking())
-                        .map(check -> check.code() + " " + check.detail())
+                        .map(check -> {
+                            String nameZh =
+                                    com.tradepulse.paper.support.OrderRiskEvaluation.checkNameZh(check.code());
+                            return nameZh == null ? check.detail() : nameZh + " " + check.detail();
+                        })
                         .reduce((a, b) -> a + "; " + b)
                         .orElse("预检未通过");
                 throw new ApiException(ErrorCode.RISK_LIMIT_BREACH,
-                        HttpStatus.UNPROCESSABLE_ENTITY, detail);
+                        HttpStatus.UNPROCESSABLE_ENTITY, detail)
+                        .withMessageZh(detail);
             }
             if (plan.statusEnum() == PositionPlan.Status.DRAFT) {
                 plan.moveTo(PositionPlan.Status.APPROVED);
@@ -427,6 +475,16 @@ public class PositionPlanService {
             throw bad("NO_STOP 接针请在 M1.5 使用专用接口（需保证金口径与 watchdog）");
         }
 
+        BigDecimal minQty = dec(r.minQty(), "minQty");
+        BigDecimal qtyStep = dec(r.qtyStep(), "qtyStep");
+        if (minQty == null && qtyStep == null && isCnStockAccount(r.accountPublicId())) {
+            // A 股默认按整手取整并检查最小下单量（需求 §16.5）：执行引擎要求数量是
+            // 100 股的正整数倍（runtime/execution_engine/matching.py）。显式传了
+            // qtyStep / minQty 就以请求为准；账户查不到保持宽松行为，不套默认值。
+            minQty = CN_LOT_SIZE;
+            qtyStep = CN_LOT_SIZE;
+        }
+
         return SizingInput.builder()
                 .instrumentId(r.instrumentId())
                 .equity(dec(r.equity(), "equity"))
@@ -442,12 +500,30 @@ public class PositionPlanService {
                 .period(period)
                 .riskTier(tier)
                 .feeRate(dec(r.feeRate(), "feeRate"))
-                .minQty(dec(r.minQty(), "minQty"))
-                .qtyStep(dec(r.qtyStep(), "qtyStep"))
+                .minQty(minQty)
+                .qtyStep(qtyStep)
                 .minNotional(dec(r.minNotional(), "minNotional"))
                 .existingInstrumentNotional(dec(r.existingInstrumentNotional(), "existingInstrumentNotional"))
                 .correlatedNotional(dec(r.correlatedNotional(), "correlatedNotional"))
+                  .riskPctOverride(dec(r.riskPct(), "riskPct"))
                 .build();
+    }
+
+    /**
+     * 计划所属账户是否为 A 股账户（assetClass = CN_STOCK）：
+     * 查不到账户 / accountPublicId 缺省或非法时返回 false（不套默认值，不抛异常）。
+     */
+    private boolean isCnStockAccount(String accountPublicId) {
+        if (isBlank(accountPublicId)) {
+            return false;
+        }
+        try {
+            return accountRepository.findByPublicId(UUID.fromString(accountPublicId.trim()))
+                    .map(account -> "CN_STOCK".equals(account.getAssetClass()))
+                    .orElse(false);
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     private PositionPlanCalculationResponse toResponse(Calculation c) {
@@ -496,7 +572,10 @@ public class PositionPlanService {
                 verdict.checks().stream()
                         .map(ch -> new CheckView(ch.code(), ch.pass(), ch.blocking(), ch.detail()))
                         .toList(),
-                verdict.suggestions());
+                verdict.suggestions(),
+                verdict.adjustments().stream()
+                        .map(a -> new PositionPlanCalculationResponse.AdjustmentView(a.kind(), a.check(), a.value()))
+                        .toList());
 
         return new PositionPlanCalculationResponse(echo, computed, view);
     }
@@ -546,6 +625,16 @@ public class PositionPlanService {
         }
         map.put("checks", checks);
         map.put("suggestions", c.verdict().suggestions());
+        // 2026-12-07 追加：结构化调整建议（键只追加、不改既有键）
+        List<Map<String, Object>> adjustments = new ArrayList<>();
+        for (var adjustment : c.verdict().adjustments()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("kind", adjustment.kind());
+            item.put("check", adjustment.check());
+            item.put("value", adjustment.value());
+            adjustments.add(item);
+        }
+        map.put("adjustments", adjustments);
         return map;
     }
 
@@ -570,7 +659,10 @@ public class PositionPlanService {
                 plan.getApprovedAt() == null ? null : plan.getApprovedAt().toString(),
                 plan.getExecutionNote(),
                 plan.getCreatedAt() == null ? null : plan.getCreatedAt().toString(),
-                plan.getUpdatedAt() == null ? null : plan.getUpdatedAt().toString());
+                plan.getUpdatedAt() == null ? null : plan.getUpdatedAt().toString(),
+                plan.getOrigin(),
+                plan.getExecutionMode(),
+                plan.getStrategyId());
     }
 
     /** 计划是否已过审批有效期：expiresAt 缺失（存量计划）视为不过期。 */
@@ -607,6 +699,37 @@ public class PositionPlanService {
             return Boolean.TRUE.equals(readJson(plan.getVerdict()).get("allowed"));
         } catch (RuntimeException ex) {
             return false;
+        }
+    }
+
+    /** 计划结论被拦截时的可读摘要（中文检查名 + 明细），用于拒绝提示与告警。 */
+    private String blockedSummary(PositionPlan plan) {
+        try {
+            Map<?, ?> verdict = readJson(plan.getVerdict());
+            Object checks = verdict.get("checks");
+            if (!(checks instanceof java.util.List<?> list)) {
+                return null;
+            }
+            java.util.List<String> parts = new java.util.ArrayList<>();
+            for (Object raw : list) {
+                if (!(raw instanceof Map<?, ?> check)) {
+                    continue;
+                }
+                if (!Boolean.FALSE.equals(check.get("pass")) || !Boolean.TRUE.equals(check.get("blocking"))) {
+                    continue;
+                }
+                String code = String.valueOf(check.get("code"));
+                String nameZh = com.tradepulse.paper.support.OrderRiskEvaluation.checkNameZh(code);
+                String detail = String.valueOf(check.get("detail"));
+                if (detail != null && nameZh != null && detail.startsWith(nameZh)) {
+                    parts.add(detail);
+                } else {
+                    parts.add((nameZh == null ? code : nameZh) + (detail == null ? "" : " " + detail));
+                }
+            }
+            return parts.isEmpty() ? null : String.join("；", parts);
+        } catch (RuntimeException ex) {
+            return null;
         }
     }
 
@@ -659,10 +782,14 @@ public class PositionPlanService {
     }
 
     private static ApiException bad(String message) {
-        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message);
+        // 调用点传入的 message 均为中文文案（含中文透传的底层消息），直接透传
+        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message)
+                .withMessageZh(message);
     }
 
     private static ApiException conflict(String message) {
-        return new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, message);
+        // 调用点传入的 message 均为中文文案，直接透传为中文消息
+        return new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, message)
+                .withMessageZh(message);
     }
 }

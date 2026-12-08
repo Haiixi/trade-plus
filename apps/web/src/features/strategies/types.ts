@@ -97,11 +97,13 @@ export type StrategyExecution = {
   accountPublicId: string | null;
   qty: string | null;
   connectionPublicId?: string | null;
+  allocationPublicId?: string | null;
 };
 
 export type UpdateStrategyExecutionBody = {
   mode: ExecutionMode;
   accountPublicId?: string | null;
+  allocationPublicId?: string | null;
   qty?: string | null;
   connectionPublicId?: string | null;
 };

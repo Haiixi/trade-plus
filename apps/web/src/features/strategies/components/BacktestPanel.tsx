@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiError } from '../../../shared/http';
+import { apiErrorText } from '../../../shared/http/errors';
+import { enumLabel, STRATEGY_STATUS_LABELS } from '../../../shared/enumLabels';
+import { useI18n } from '../../../shared/i18n';
 import {
   cancelBacktest,
   createBacktest,
@@ -39,6 +42,7 @@ function defaultRange(): { start: string; end: string } {
 }
 
 export function BacktestPanel({ strategy }: BacktestPanelProps) {
+  const { lang, t } = useI18n();
   const defaults = defaultRange();
   const [startLocal, setStartLocal] = useState(defaults.start);
   const [endLocal, setEndLocal] = useState(defaults.end);
@@ -73,10 +77,10 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
       setHistoryLoaded(true);
       setHistoryError(null);
     } catch (err) {
-      if (err instanceof ApiError) setHistoryError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setHistoryError(apiErrorText(err, lang));
       else setHistoryError('加载回测历史失败');
     }
-  }, [strategy.publicId]);
+  }, [strategy.publicId, lang]);
 
   useEffect(() => {
     void loadHistory();
@@ -96,7 +100,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
           if (err instanceof ApiError && err.status === 404) {
             // historical still replaying
           } else if (err instanceof ApiError) {
-            setError(`${err.code}: ${err.message}`);
+            setError(apiErrorText(err, lang));
           }
         }
       } else if (status !== 'RUNNING') {
@@ -104,7 +108,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
         setEquity([]);
       }
     },
-    [],
+    [lang],
   );
 
   useEffect(() => {
@@ -123,7 +127,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
         }
       } catch (err) {
         if (cancelled) return;
-        if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+        if (err instanceof ApiError) setError(apiErrorText(err, lang));
       }
     };
     const id = window.setInterval(() => void tick(), 2000);
@@ -131,7 +135,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [job, loadOutcome, loadHistory]);
+  }, [job, loadOutcome, loadHistory, lang]);
 
   async function selectJob(j: BacktestJob) {
     setError(null);
@@ -147,7 +151,9 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
     e.preventDefault();
     setError(null);
     if (!canRun) {
-      setError(`仅 ACTIVE 可创建回测；当前：${strategy.status}`);
+      setError(
+        `${t('backtest_requires_active')}${enumLabel(STRATEGY_STATUS_LABELS, strategy.status, lang)}`,
+      );
       return;
     }
     if (!instrumentId.trim()) {
@@ -175,7 +181,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
       setEquity([]);
       void loadHistory();
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, lang));
       else setError('创建回测失败');
     } finally {
       setPending(false);
@@ -191,7 +197,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
       setJob(updated);
       void loadHistory();
     } catch (err) {
-      if (err instanceof ApiError) setError(err.message);
+      if (err instanceof ApiError) setError(apiErrorText(err, lang));
       else setError('取消失败');
     } finally {
       setPending(false);
@@ -212,13 +218,14 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
 
       {!canRun && (
         <p className="muted" role="status">
-          仅 ACTIVE 可创建回测；当前：{strategy.status}
+          {t('backtest_requires_active')}
+          {enumLabel(STRATEGY_STATUS_LABELS, strategy.status, lang)}
         </p>
       )}
 
       <form className="form-grid" onSubmit={(e) => void onSubmit(e)}>
         <div className="field">
-          <label htmlFor="bt-inst">instrumentId</label>
+          <label htmlFor="bt-inst">{t('bt_label_instrument')}</label>
           <input
             id="bt-inst"
             className="input mono"
@@ -331,8 +338,8 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
               onClick={() => void selectJob(h)}
             >
               <strong>
-                {formatJobStatus(h.status, h.followLive)} · {h.startTime.slice(0, 10)} →{' '}
-                {h.endTime.slice(0, 10)} · {h.barCount ?? '—'} bars
+                {formatJobStatus(h.status, h.followLive, lang)} · {h.startTime.slice(0, 10)} →{' '}
+                {h.endTime.slice(0, 10)} · {h.barCount ?? '—'} {t('unit_bars')}
               </strong>
               <span className="small muted mono">{shortPublicId(h.publicId)}</span>
             </button>
@@ -347,7 +354,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
         <div className="snapshot-list">
           <div className="snapshot-row">
             <span>状态</span>
-            <span className="badge">{formatJobStatus(job.status, job.followLive)}</span>
+            <span className="badge">{formatJobStatus(job.status, job.followLive, lang)}</span>
           </div>
           <div className="snapshot-row">
             <span>增量跟踪</span>
@@ -374,6 +381,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
       )}
       {job?.status === 'FAILED' && job.errorMessage && (
         <p className="field-error" role="alert" style={{ marginTop: 12 }}>
+          {t('backtest_error_prefix')}
           {job.errorMessage}
         </p>
       )}

@@ -96,7 +96,8 @@ public class CsvImportService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "at least one of instruments, candles, categories, memberships is required");
+                    "at least one of instruments, candles, categories, memberships is required")
+                    .withMessageZh("至少上传 instruments、candles、categories、memberships 中的一个文件");
         }
 
         int instrumentsUpserted = 0;
@@ -129,7 +130,8 @@ public class CsvImportService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    label + ": failed to read CSV (" + ex.getMessage() + ")");
+                    label + ": failed to read CSV (" + ex.getMessage() + ")")
+                    .withMessageZh(label + "：CSV 读取失败（" + ex.getMessage() + "）");
         }
     }
 
@@ -189,7 +191,11 @@ public class CsvImportService {
             try {
                 Intervals.requireSupported(interval);
             } catch (ApiException ex) {
-                throw validation(csv.fileLabel(), row.lineNumber(), ex.getMessage());
+                throw validation(
+                        csv.fileLabel(),
+                        row.lineNumber(),
+                        ex.getMessage(),
+                        ex.getMessageZh() != null ? ex.getMessageZh() : ex.getMessage());
             }
 
             Instant openTime = parseInstant(row, "open_time", csv.fileLabel());
@@ -205,7 +211,8 @@ public class CsvImportService {
                 throw validation(
                         csv.fileLabel(),
                         row.lineNumber(),
-                        "instrument not found: " + instrumentId);
+                        "instrument not found: " + instrumentId,
+                        "品种不存在：" + instrumentId);
             }
 
             Candle candle =
@@ -251,7 +258,8 @@ public class CsvImportService {
                 throw validation(
                         csv.fileLabel(),
                         row.lineNumber(),
-                        "P1 CSV import only supports SYSTEM categories");
+                        "P1 CSV import only supports SYSTEM categories",
+                        "CSV 导入暂只支持 SYSTEM 类别");
             }
             AssetClass assetClass = parseAssetClass(row, csv.fileLabel());
             String name = row.require("name", csv.fileLabel());
@@ -305,7 +313,8 @@ public class CsvImportService {
                                             validation(
                                                     csv.fileLabel(),
                                                     row.lineNumber(),
-                                                    "category not found: " + categoryId));
+                                                    "category not found: " + categoryId,
+                                                    "类别不存在：" + categoryId));
             Instrument instrument =
                     instrumentRepository
                             .findByInstrumentId(instrumentId)
@@ -314,12 +323,14 @@ public class CsvImportService {
                                             validation(
                                                     csv.fileLabel(),
                                                     row.lineNumber(),
-                                                    "instrument not found: " + instrumentId));
+                                                    "instrument not found: " + instrumentId,
+                                                    "品种不存在：" + instrumentId));
             if (category.getAssetClass() != instrument.getAssetClass()) {
                 throw validation(
                         csv.fileLabel(),
                         row.lineNumber(),
-                        "assetClass mismatch between category and instrument");
+                        "assetClass mismatch between category and instrument",
+                        "类别与品种的资产类别不一致");
             }
 
             InstrumentCategory membership =
@@ -349,7 +360,7 @@ public class CsvImportService {
         try {
             return AssetClass.valueOf(raw);
         } catch (IllegalArgumentException ex) {
-            throw validation(fileLabel, row.lineNumber(), "invalid asset_class: " + raw);
+            throw validation(fileLabel, row.lineNumber(), "invalid asset_class: " + raw, "asset_class 取值非法：" + raw);
         }
     }
 
@@ -358,7 +369,7 @@ public class CsvImportService {
         try {
             return CategoryScope.valueOf(raw);
         } catch (IllegalArgumentException ex) {
-            throw validation(fileLabel, row.lineNumber(), "invalid scope: " + raw);
+            throw validation(fileLabel, row.lineNumber(), "invalid scope: " + raw, "scope 取值非法：" + raw);
         }
     }
 
@@ -367,7 +378,7 @@ public class CsvImportService {
         try {
             return Instant.parse(raw);
         } catch (Exception ex) {
-            throw validation(fileLabel, row.lineNumber(), "invalid " + column + ": " + raw);
+            throw validation(fileLabel, row.lineNumber(), "invalid " + column + ": " + raw, column + " 取值非法：" + raw);
         }
     }
 
@@ -376,7 +387,7 @@ public class CsvImportService {
         try {
             return new BigDecimal(raw);
         } catch (NumberFormatException ex) {
-            throw validation(fileLabel, row.lineNumber(), "invalid " + column + ": " + raw);
+            throw validation(fileLabel, row.lineNumber(), "invalid " + column + ": " + raw, column + " 取值非法：" + raw);
         }
     }
 
@@ -388,14 +399,16 @@ public class CsvImportService {
         try {
             return Integer.parseInt(raw);
         } catch (NumberFormatException ex) {
-            throw validation(fileLabel, row.lineNumber(), "invalid " + column + ": " + raw);
+            throw validation(fileLabel, row.lineNumber(), "invalid " + column + ": " + raw, column + " 取值非法：" + raw);
         }
     }
 
-    private static ApiException validation(String fileLabel, int lineNumber, String reason) {
+    private static ApiException validation(
+            String fileLabel, int lineNumber, String reason, String reasonZh) {
         return new ApiException(
                 ErrorCode.VALIDATION_ERROR,
                 HttpStatus.BAD_REQUEST,
-                fileLabel + " line " + lineNumber + ": " + reason);
+                fileLabel + " line " + lineNumber + ": " + reason)
+                .withMessageZh(fileLabel + " 第 " + lineNumber + " 行：" + reasonZh);
     }
 }

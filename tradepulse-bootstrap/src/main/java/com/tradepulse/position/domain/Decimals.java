@@ -47,6 +47,19 @@ public final class Decimals {
         return text(value, SCALE_QTY);
     }
 
+    /**
+     * 用户可见句子里的数量：最多 4 位小数（HALF_UP）、去尾零、整数不带「.0」——
+     * {@code 54.54545455 → 54.5455}、{@code 0.0 → 0}、{@code 100.0 → 100}、{@code 0.00000001 → 0}。
+     * 只用于校验说明句等展示文本；程序消费的数值字段（computed 的 qty / theoreticalQty 等）
+     * 保持 {@link #qty} 的格式不变。
+     */
+    public static String qtyText(BigDecimal value) {
+        if (value == null) {
+            return null;
+        }
+        return value.setScale(4, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+    }
+
     public static String money(BigDecimal value) {
         return text(value, SCALE_MONEY);
     }

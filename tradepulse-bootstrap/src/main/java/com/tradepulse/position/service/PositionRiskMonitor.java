@@ -213,19 +213,33 @@ public class PositionRiskMonitor {
                     .divide(equity, Decimals.MC)
                     .multiply(Decimals.HUNDRED);
             AlertLevel level = currentTier == RiskTier.HIGH ? AlertLevel.CRITICAL : AlertLevel.WARN;
+            // 需求 §16.0：标题 / 正文说人话——等级用中文标签、倍数用「倍」；
+            // eventKey 是去重 / 追溯用的结构化键，保留原码
             alertEventService.publish(
                     account.getUserId(),
                     TYPE_RISK_LEVEL_CHANGED,
                     level,
-                    "风险等级变化：" + previousTier + " → " + currentTier.name(),
-                    "账户风险等级由 " + previousTier + " 变为 " + currentTier.name()
-                            + "；当前敞口 " + Decimals.multiple(exposure) + "x，保证金占用 "
+                    "风险等级变化：" + tierLabelZh(previousTier) + " → " + currentTier.labelZh(),
+                    "账户风险等级由 " + tierLabelZh(previousTier) + " 变为 " + currentTier.labelZh()
+                            + "；当前敞口 " + Decimals.multiple(exposure) + " 倍，保证金占用 "
                             + Decimals.pct(marginUsagePct) + "%",
                     "{\"accountId\":" + account.getId() + "}",
                     "risk-level:" + account.getId() + ":" + previousTier + ":"
                             + currentTier.name() + ":" + day);
         } catch (RuntimeException ex) {
             log.warn("账户 {} 风险等级变化告警发送失败：{}", account.getId(), ex.getMessage());
+        }
+    }
+
+    /** 等级码 → 中文标签（state 里存的历史码均为 LOW/MEDIUM/HIGH；未知码原样返回）。 */
+    private static String tierLabelZh(String tierCode) {
+        if (tierCode == null || tierCode.isBlank()) {
+            return String.valueOf(tierCode);
+        }
+        try {
+            return RiskTier.valueOf(tierCode.trim().toUpperCase()).labelZh();
+        } catch (IllegalArgumentException ex) {
+            return tierCode;
         }
     }
 
@@ -371,7 +385,7 @@ public class PositionRiskMonitor {
                     "逼近强平缓冲：" + instrumentId,
                     "标的 " + instrumentId + " 当前价 " + Decimals.price(price)
                             + "，不利变动 " + Decimals.pct(adverse.multiply(Decimals.HUNDRED))
-                            + "%，已达强平变动（杠杆 " + leverage + "x）的 80% 阈值 "
+                            + "%，已达强平变动（杠杆 " + leverage + " 倍）的 80% 阈值 "
                             + Decimals.pct(threshold.multiply(Decimals.HUNDRED))
                             + "%；请减仓或追加保证金",
                     "{\"accountId\":" + account.getId()

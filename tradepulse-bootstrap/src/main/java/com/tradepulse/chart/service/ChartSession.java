@@ -319,6 +319,28 @@ public final class ChartSession {
         return false;
     }
 
+    /**
+     * 该会话是否引用了给定策略（删除策略时定位要终止的会话，登记表据此全量撤销）。
+     *
+     * <p>strategy study 的 sourceRef 是解析时固定的回声：
+     * {@code {"kind":"strategy","publicId":"<uuid>","versionNo":n}}。
+     */
+    public boolean referencesStrategy(String strategyPublicId) {
+        if (strategyPublicId == null) {
+            return false;
+        }
+        for (ChartStudy study : studies) {
+            Map<String, Object> ref = study.sourceRef();
+            if (ref == null || !"strategy".equals(String.valueOf(ref.get("kind")))) {
+                continue;
+            }
+            if (strategyPublicId.equals(String.valueOf(ref.get("publicId")))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ------------------------------------------------------------------
     // Nested state types
 

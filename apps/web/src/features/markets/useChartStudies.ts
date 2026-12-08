@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../../shared/http';
+import { apiErrorText } from '../../shared/http/errors';
+import { readStoredLang } from '../../shared/i18n';
 import {
   RENDERER_CAPABILITIES,
   createChartSession,
@@ -81,7 +83,8 @@ export type UseChartStudiesResult = {
 };
 
 function errorMessage(err: unknown): string {
-  if (err instanceof ApiError) return `${err.code}: ${err.message}`;
+  // 界面统一报错取词：不拼 CODE 前缀（语言读存储偏好，hook 内无 lang）
+  if (err instanceof ApiError) return apiErrorText(err, readStoredLang());
   if (err instanceof Error) return err.message;
   return '创建图表会话失败';
 }
@@ -437,7 +440,7 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
       } catch (err) {
         if (err instanceof ApiError && err.status === 410) {
           // token 过期：按契约重新拉快照（不静默丢历史）
-          setError(`${err.code}: 快照已过期，正在重新同步`);
+          setError('快照已过期，正在重新同步');
           resyncSnapshot('history-expired');
         }
         return { loaded: 0, hasMore: false };

@@ -15,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.book.domain.Book;
+import com.tradepulse.book.repo.BookRepository;
 import com.tradepulse.exchange.crypto.SecretCrypto;
 import com.tradepulse.exchange.crypto.SecretCrypto.CryptoException;
 import com.tradepulse.exchange.domain.Connection;
@@ -25,8 +27,15 @@ import com.tradepulse.exchange.dto.response.ConnectionResponse;
 import com.tradepulse.exchange.okx.OkxVerifyClient;
 import com.tradepulse.exchange.repo.ConnectionRepository;
 import com.tradepulse.exchange.repo.SecretRepository;
+import com.tradepulse.strategy.domain.Strategy;
+import com.tradepulse.strategy.repo.StrategyRepository;
+import com.tradepulse.strategy.support.ExecutionConfigFactory;
+import com.tradepulse.subscription.domain.StrategySubscription;
+import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
+
+import com.tradepulse.paper.repo.OrderRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -34,7 +43,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ExchangeConnectionService {
 
-    private static final Set<String> VENUES = Set.of("BINANCE", "OKX", "OKX_DEMO");
+    private static final Set<String> VENUES = Set.of("BINANCE", "OKX", "OKX_DEMO", "DEEPCOIN");
     private static final Set<String> NETWORKS = Set.of("TESTNET", "MAINNET");
     private static final String STATUS_PENDING = "PENDING";
     private static final String STATUS_ACTIVE = "ACTIVE";
@@ -42,6 +51,10 @@ public class ExchangeConnectionService {
 
     private final ConnectionRepository connectionRepository;
     private final SecretRepository secretRepository;
+    private final OrderRepository orderRepository;
+    private final BookRepository bookRepository;
+    private final StrategySubscriptionRepository subscriptionRepository;
+    private final StrategyRepository strategyRepository;
     private final SecretCrypto secretCrypto;
     private final OkxVerifyClient okxVerifyClient;
 
@@ -50,8 +63,14 @@ public class ExchangeConnectionService {
 
     @Transactional
     public ConnectionResponse create(AuthUserPrincipal principal, CreateConnectionRequest request) {
-        String venue = parseEnum(request.venue(), VENUES, "venue", "venue must be BINANCE, OKX, or OKX_DEMO");
-        String network = parseEnum(request.network(), NETWORKS, "network", "network must be TESTNET or MAINNET");
+        String venue = parseEnum(
+                request.venue(), VENUES, "venue",
+                "venue must be BINANCE, OKX, OKX_DEMO, or DEEPCOIN",
+                "venue 必须是 BINANCE、OKX、OKX_DEMO 或 DEEPCOIN");
+        String network = parseEnum(
+                request.network(), NETWORKS, "network",
+                "network must be TESTNET or MAINNET",
+                "network 必须是 TESTNET 或 MAINNET");
         String permissions = requirePermissions(request.permissions());
         rejectForbiddenPermissions(permissions);
         String apiKey = requireText(request.apiKey(), "apiKey");
@@ -62,7 +81,8 @@ public class ExchangeConnectionService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "passphrase is required for OKX");
+                    "passphrase is required for OKX")
+                    .withMessageZh("OKX 必须提供 passphrase");
         }
 
         Instant now = Instant.now();
@@ -104,9 +124,39 @@ public class ExchangeConnectionService {
         return toResponse(requireAccessible(principal, publicId));
     }
 
+    /**
+     * 删除交易所连接：先停用绑定该连接的组合执行、把引用该连接的订阅与遗留策略执行配置重置为
+     * OFF、解绑订单，再删密钥与连接本体（订单是交易记录，行保留、connection_id 置空）。
+     */
     @Transactional
     public void delete(AuthUserPrincipal principal, String publicId) {
         Connection connection = requireAccessible(principal, publicId);
+        // 组合：库级 SET NULL 会触发 chk_strategy_books_execution_live
+        // （enabled+LIVE 要求 connection 非空）违例导致删除 500，删除前先停用执行
+        List<Book> boundBooks = bookRepository.findByConnectionId(connection.getId());
+        for (Book book : boundBooks) {
+            book.setExecutionEnabled(false);
+            book.setUpdatedAt(Instant.now());
+        }
+        // 订阅/遗留策略 execution_json 的 LIVE 连接软引用：重置为 OFF，不静默失效、不留悬空引用
+        String connectionPublicId = connection.getPublicId().toString();
+        for (Long subscriptionId : subscriptionRepository.findIdsByExecutionConnectionPublicId(connectionPublicId)) {
+            StrategySubscription subscription = subscriptionRepository.findById(subscriptionId).orElse(null);
+            if (subscription == null) {
+                continue;
+            }
+            subscription.setExecutionJson(ExecutionConfigFactory.defaultOff());
+            subscription.setUpdatedAt(Instant.now());
+        }
+        for (Long strategyId : strategyRepository.findIdsByLegacyExecutionConnectionPublicId(connectionPublicId)) {
+            Strategy strategy = strategyRepository.findById(strategyId).orElse(null);
+            if (strategy == null) {
+                continue;
+            }
+            strategy.setExecutionJson(ExecutionConfigFactory.defaultOff());
+            strategy.setUpdatedAt(Instant.now());
+        }
+        orderRepository.clearConnection(connection.getId());
         secretRepository.deleteByConnectionId(connection.getId());
         connectionRepository.delete(connection);
     }
@@ -114,6 +164,14 @@ public class ExchangeConnectionService {
     @Transactional
     public ConnectionResponse verify(AuthUserPrincipal principal, String publicId) {
         Connection connection = requireAccessible(principal, publicId);
+        // 深币暂无适配器：此前的通用 ping 会把 DEEPCOIN 误判成 OKX 地址并误标 ACTIVE，
+        // 这里直接拒绝——不发任何网络请求、不改连接状态（保持 PENDING），待 M6 适配器接入
+        if ("DEEPCOIN".equalsIgnoreCase(connection.getVenue())) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "深币（DEEPCOIN）暂不支持连通性校验：适配器待 M6 接入，连接保持待校验");
+        }
         if (containsForbiddenPermission(connection.getPermissions())) {
             return markInvalid(connection, "permissions must not include withdraw or transfer");
         }
@@ -173,10 +231,12 @@ public class ExchangeConnectionService {
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
-                                                "Connection not found"));
+                                                "Connection not found")
+                                                .withMessageZh("交易所连接不存在"));
         if (!connection.getUserId().equals(principal.getUserId())) {
             throw new ApiException(
-                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Connection access denied");
+                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Connection access denied")
+                    .withMessageZh("无权访问该交易所连接");
         }
         return connection;
     }
@@ -222,7 +282,8 @@ public class ExchangeConnectionService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "permissions must not include withdraw or transfer");
+                    "permissions must not include withdraw or transfer")
+                    .withMessageZh("permissions 不能包含 withdraw 或 transfer");
         }
     }
 
@@ -252,15 +313,18 @@ public class ExchangeConnectionService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "permissions must be <= 128 characters");
+                    "permissions must be <= 128 characters")
+                    .withMessageZh("permissions 长度不能超过 128 个字符");
         }
         return permissions;
     }
 
-    private static String parseEnum(String raw, Set<String> allowed, String field, String message) {
+    private static String parseEnum(
+            String raw, Set<String> allowed, String field, String message, String messageZh) {
         String value = requireText(raw, field).toUpperCase(Locale.ROOT);
         if (!allowed.contains(value)) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message);
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message)
+                    .withMessageZh(messageZh);
         }
         return value;
     }
@@ -268,7 +332,8 @@ public class ExchangeConnectionService {
     private static String requireText(String raw, String field) {
         if (raw == null || raw.isBlank()) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, field + " is required");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, field + " is required")
+                    .withMessageZh("必须提供 " + field);
         }
         return raw.trim();
     }
@@ -282,7 +347,8 @@ public class ExchangeConnectionService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "label must be <= 128 characters");
+                    "label must be <= 128 characters")
+                    .withMessageZh("label 长度不能超过 128 个字符");
         }
         return label;
     }
@@ -299,7 +365,8 @@ public class ExchangeConnectionService {
             return UUID.fromString(raw.trim());
         } catch (Exception ex) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "publicId must be a UUID");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "publicId must be a UUID")
+                    .withMessageZh("publicId 必须是 UUID");
         }
     }
 }

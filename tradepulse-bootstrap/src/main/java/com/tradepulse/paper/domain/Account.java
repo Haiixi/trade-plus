@@ -47,6 +47,10 @@ public class Account {
     @Column(nullable = false, length = 64)
     private String name = "";
 
+    /** 需求 §16.6：测试账户标记——为 TRUE 时允许强制删除持仓、连同持仓删除账户。 */
+    @Column(name = "test_account", nullable = false)
+    private boolean testAccount = false;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

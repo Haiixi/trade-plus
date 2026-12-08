@@ -13,6 +13,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.book.domain.Book;
+import com.tradepulse.book.repo.BookRepository;
 import com.tradepulse.exchange.domain.Connection;
 import com.tradepulse.exchange.repo.ConnectionRepository;
 import com.tradepulse.marketdata.domain.AssetClass;
@@ -20,6 +22,7 @@ import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Order;
+import com.tradepulse.paper.domain.PaperAudit;
 import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.domain.RiskRule;
 import com.tradepulse.paper.dto.request.CreateAccountRequest;
@@ -47,6 +50,9 @@ import com.tradepulse.paper.support.PaperNotifyPublisher;
 import com.tradepulse.position.domain.ClosedTradeCalculator;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.repo.StrategyRepository;
+import com.tradepulse.strategy.support.ExecutionConfigFactory;
+import com.tradepulse.subscription.domain.StrategySubscription;
+import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -77,9 +83,13 @@ public class PaperService {
     private final StrategyRepository strategyRepository;
     private final ConnectionRepository connectionRepository;
     private final RiskRuleRepository riskRuleRepository;
+    private final BookRepository bookRepository;
+    private final StrategySubscriptionRepository subscriptionRepository;
     private final PaperNotifyPublisher notifyPublisher;
     private final OrderOpeningGate orderOpeningGate;
     private final OrderRiskGate orderRiskGate;
+    private final PaperPositionViewService positionViewService;
+    private final PaperAuditService auditService;
 
     @Value("${tradepulse.exchange.allow-mainnet:false}")
     private boolean allowMainnet;
@@ -113,27 +123,84 @@ public class PaperService {
             AuthUserPrincipal principal, String publicId, UpdateAccountRequest request) {
         Account account = requireOwnedAccount(principal, publicId);
         account.setName(normalizeName(request.name()));
-        List<PositionResponse> positions =
-                positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId()).stream()
-                        .map(this::toPositionResponse)
-                        .toList();
+        List<PositionResponse> positions = positionViewService.enhancedPositions(account);
         return toDetailResponse(account, positions);
     }
 
+    /** 兼容旧签名：不带 force 的删除（有持仓时 409）。 */
     @Transactional
     public void deleteAccount(AuthUserPrincipal principal, String publicId) {
+        deleteAccount(principal, publicId, false);
+    }
+
+    /**
+     * 删除模拟账户：先停用绑定该账户的组合执行、把引用该账户的订阅与遗留策略执行配置重置为
+     * OFF，再走现有删除流程（订单/成交行删除，持仓由库级 CASCADE 处理）。
+     *
+     * <p>需求 §16.6：force = true 时跳过「仍有持仓」检查、连同持仓删除账户——仅测试账户可用，
+     * 且对每条持仓写 POSITION_FORCE_DELETE 审计、再写一条 ACCOUNT_FORCE_DELETE 审计
+     * （审计独立于账户存活，删除后仍可回溯）；NEW 订单检查不跳过。不结算现金。
+     */
+    @Transactional
+    public void deleteAccount(AuthUserPrincipal principal, String publicId, boolean force) {
         Account account = requireOwnedAccount(principal, publicId);
-        if (positionRepository.existsByAccountIdAndQuantityNot(account.getId(), BigDecimal.ZERO)) {
+        boolean hasOpenPositions =
+                positionRepository.existsByAccountIdAndQuantityNot(account.getId(), BigDecimal.ZERO);
+        if (hasOpenPositions && !force) {
+            long openCount = positionRepository.countByAccountIdAndQuantityNot(account.getId(), BigDecimal.ZERO);
             throw new ApiException(
                     ErrorCode.CONFLICT,
                     HttpStatus.CONFLICT,
-                    "Account has open positions");
+                    "Account has open positions; close them first")
+                    .withMessageZh("账户仍有持仓（" + openCount
+                            + " 条）：请在持仓列表逐个「平仓」后再删除；测试账户可以勾选「连同持仓一起删除」");
+        }
+        if (force && !account.isTestAccount()) {
+            throw new ApiException(
+                    ErrorCode.FORBIDDEN,
+                    HttpStatus.FORBIDDEN,
+                    "Only test accounts can force delete account with positions")
+                    .withMessageZh("只有测试账户可以连同持仓一起删除账户。请先把账户标记为测试账户，或先逐个「平仓」");
         }
         if (orderRepository.existsByAccountIdAndStatus(account.getId(), STATUS_NEW)) {
             throw new ApiException(
                     ErrorCode.CONFLICT,
                     HttpStatus.CONFLICT,
-                    "Account has NEW orders; cancel them first");
+                    "Account has NEW orders; cancel them first")
+                    .withMessageZh("账户有 NEW 状态的订单，请先取消");
+        }
+        if (force) {
+            List<Position> positions =
+                    positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId());
+            for (Position position : positions) {
+                auditService.recordPositionForceDelete(account, position);
+            }
+            auditService.recordAccountForceDelete(
+                    account, positions.size(), orderRepository.countByAccountId(account.getId()));
+        }
+        // 组合：库级 SET NULL 会触发 chk_strategy_books_execution_account
+        // （enabled 要求 account 非空）违例导致删除 500，删除前先停用执行
+        for (Book book : bookRepository.findByAccountId(account.getId())) {
+            book.setExecutionEnabled(false);
+            book.setUpdatedAt(Instant.now());
+        }
+        // 订阅/遗留策略 execution_json 的 PAPER 账户软引用：重置为 OFF，不静默失效、不留悬空引用
+        String accountPublicId = account.getPublicId().toString();
+        for (Long subscriptionId : subscriptionRepository.findIdsByExecutionAccountPublicId(accountPublicId)) {
+            StrategySubscription subscription = subscriptionRepository.findById(subscriptionId).orElse(null);
+            if (subscription == null) {
+                continue;
+            }
+            subscription.setExecutionJson(ExecutionConfigFactory.defaultOff());
+            subscription.setUpdatedAt(Instant.now());
+        }
+        for (Long strategyId : strategyRepository.findIdsByLegacyExecutionAccountPublicId(accountPublicId)) {
+            Strategy legacyStrategy = strategyRepository.findById(strategyId).orElse(null);
+            if (legacyStrategy == null) {
+                continue;
+            }
+            legacyStrategy.setExecutionJson(ExecutionConfigFactory.defaultOff());
+            legacyStrategy.setUpdatedAt(Instant.now());
         }
         List<Order> orders = orderRepository.findByAccountIdOrderByCreatedAtDesc(account.getId());
         if (!orders.isEmpty()) {
@@ -156,17 +223,34 @@ public class PaperService {
     @Transactional(readOnly = true)
     public AccountDetailResponse getAccount(AuthUserPrincipal principal, String publicId) {
         Account account = requireOwnedAccount(principal, publicId);
-        List<PositionResponse> positions =
-                positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId()).stream()
-                        .map(this::toPositionResponse)
-                        .toList();
+        List<PositionResponse> positions = positionViewService.enhancedPositions(account);
+        return toDetailResponse(account, positions);
+    }
+
+    /**
+     * 标记 / 取消测试账户（需求 §16.6）：非本人 403；写审计 TEST_ACCOUNT_MARK /
+     * TEST_ACCOUNT_UNMARK；返回增强后的账户详情。
+     */
+    @Transactional
+    public AccountDetailResponse markTestAccount(
+            AuthUserPrincipal principal, String publicId, boolean testAccount) {
+        Account account = requireOwnedAccountStrict(principal, publicId);
+        account.setTestAccount(testAccount);
+        auditService.record(
+                account,
+                testAccount
+                        ? PaperAudit.ACTION_TEST_ACCOUNT_MARK
+                        : PaperAudit.ACTION_TEST_ACCOUNT_UNMARK,
+                testAccount ? "标记为测试账户" : "取消测试账户标记");
+        List<PositionResponse> positions = positionViewService.enhancedPositions(account);
         return toDetailResponse(account, positions);
     }
 
     @Transactional
     public OrderResponse createOrder(AuthUserPrincipal principal, CreateOrderRequest request) {
         return doCreateOrder(
-                principal, request, null, null, null, OrderRiskEvaluationRequest.SOURCE_DIRECT, false);
+                principal, request, null, null, null, null,
+                OrderRiskEvaluationRequest.SOURCE_DIRECT, false, null);
     }
 
     /**
@@ -195,9 +279,40 @@ public class PaperService {
             Integer planLeverage,
             String planPeriod,
             boolean autoExecuted) {
+        return createOrder(principal, request, planStop, planLeverage, planPeriod, null, autoExecuted);
+    }
+
+    /**
+     * 计划执行入口（带策略归因，V43）：信号计划把 {@code planStrategyId} 落到
+     * {@code orders.strategy_id}，供策略额度阶梯统计归因；手动计划传 NULL，直接下单不受影响。
+     */
+    @Transactional
+    public OrderResponse createOrder(
+            AuthUserPrincipal principal,
+            CreateOrderRequest request,
+            BigDecimal planStop,
+            Integer planLeverage,
+            String planPeriod,
+            Long planStrategyId,
+            boolean autoExecuted) {
+        return createOrder(principal, request, planStop, planLeverage, planPeriod, planStrategyId,
+                autoExecuted, null);
+    }
+
+    /** 计划执行入口（带资金桶）：预检与下单按桶权益/桶额度评估。 */
+    @Transactional
+    public OrderResponse createOrder(
+            AuthUserPrincipal principal,
+            CreateOrderRequest request,
+            BigDecimal planStop,
+            Integer planLeverage,
+            String planPeriod,
+            Long planStrategyId,
+            boolean autoExecuted,
+            Long allocationId) {
         return doCreateOrder(
-                principal, request, planStop, planLeverage, planPeriod,
-                OrderRiskEvaluationRequest.SOURCE_PLAN, autoExecuted);
+                principal, request, planStop, planLeverage, planPeriod, planStrategyId,
+                OrderRiskEvaluationRequest.SOURCE_PLAN, autoExecuted, allocationId);
     }
 
     private OrderResponse doCreateOrder(
@@ -206,8 +321,10 @@ public class PaperService {
             BigDecimal planStop,
             Integer planLeverage,
             String planPeriod,
+            Long planStrategyId,
             String riskSource,
-            boolean autoExecuted) {
+            boolean autoExecuted,
+            Long allocationId) {
         UUID accountPublicId = parseUuid(request.accountPublicId(), "accountPublicId");
         Account account =
                 accountRepository
@@ -217,11 +334,13 @@ public class PaperService {
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
-                                                "Account not found"));
+                                                "Account not found")
+                                                .withMessageZh("账户不存在"));
 
         if (!account.getUserId().equals(principal.getUserId())) {
             throw new ApiException(
-                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Account access denied");
+                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Account access denied")
+                    .withMessageZh("无权访问该账户");
         }
 
         String clientOrderId =
@@ -236,7 +355,8 @@ public class PaperService {
                 throw new ApiException(
                         ErrorCode.CONFLICT,
                         HttpStatus.CONFLICT,
-                        "clientOrderId already used");
+                        "clientOrderId already used")
+                        .withMessageZh("clientOrderId 已被使用");
             }
             return toOrderResponse(order, account.getPublicId());
         }
@@ -249,13 +369,15 @@ public class PaperService {
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
-                                                "Instrument not found"));
+                                                "Instrument not found")
+                                                .withMessageZh("标的不存在"));
 
         if (!instrument.getAssetClass().name().equals(account.getAssetClass())) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "instrument assetClass must match account");
+                    "instrument assetClass must match account")
+                    .withMessageZh("标的的 assetClass 必须与账户一致");
         }
 
         String side = parseSide(request.side());
@@ -269,7 +391,8 @@ public class PaperService {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
-                        "LIMIT_LIVE_NOT_ENABLED");
+                        "LIMIT_LIVE_NOT_ENABLED")
+                        .withMessageZh("暂不支持 LIVE 限价单");
             }
             limitPrice = parsePositiveDecimal(request.limitPrice(), "limitPrice");
             price =
@@ -284,8 +407,10 @@ public class PaperService {
                 orderOpeningGate.blockReason(
                         account.getId(), instrument.getInstrumentId(), side, quantity);
         if (blockReason != null) {
+            // blockReason 由 KillSwitchOrderOpeningGate 产生，内容本身就是中文
             throw new ApiException(
-                    ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY, blockReason);
+                    ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY, blockReason)
+                    .withMessageZh(blockReason);
         }
 
         // 限额矩阵（与 /api/v1/risk/precheck 同一检查实现）：仅开仓单评估，减仓放行；
@@ -300,12 +425,15 @@ public class PaperService {
                 planStop == null ? null : planStop.toPlainString(),
                 planLeverage,
                 planPeriod,
-                riskSource));
+                riskSource,
+                allocationId));
         if (!evaluation.allowed()) {
+            // blockedMessage 已是「检查中文名 + detail」的中文文案（需求 §16.0：不输出英文检查码），加前缀透传
             throw new ApiException(
                     ErrorCode.RISK_LIMIT_BREACH,
                     HttpStatus.UNPROCESSABLE_ENTITY,
-                    evaluation.blockedMessage());
+                    evaluation.blockedMessage())
+                    .withMessageZh("风控校验未通过：" + evaluation.blockedMessage());
         }
 
         Connection liveConnection = null;
@@ -332,6 +460,8 @@ public class PaperService {
         order.setOrderType(orderType);
         order.setLimitPrice(limitPrice);
         order.setAutoExecuted(autoExecuted);
+        // V43：信号计划单的策略归因（手动计划 / 直接下单为 NULL，行为不变）
+        order.setStrategyId(planStrategyId);
         if (liveConnection != null) {
             order.setConnectionId(liveConnection.getId());
             order.setVenue(normalizeLiveVenue(liveConnection.getVenue()));
@@ -347,7 +477,8 @@ public class PaperService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "accountPublicId is required");
+                    "accountPublicId is required")
+                    .withMessageZh("必须提供 accountPublicId");
         }
         Account account = requireOwnedAccount(principal, accountPublicId);
         List<OrderResponse> items =
@@ -405,7 +536,8 @@ public class PaperService {
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
-                                                "Order not found"));
+                                                "Order not found")
+                                                .withMessageZh("订单不存在"));
 
         Account account =
                 accountRepository
@@ -415,18 +547,21 @@ public class PaperService {
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
-                                                "Account not found"));
+                                                "Account not found")
+                                                .withMessageZh("账户不存在"));
 
         if (!account.getUserId().equals(principal.getUserId())) {
             throw new ApiException(
-                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Order access denied");
+                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Order access denied")
+                    .withMessageZh("无权访问该订单");
         }
 
         if (!STATUS_NEW.equals(order.getStatus())) {
             throw new ApiException(
                     ErrorCode.CONFLICT,
                     HttpStatus.CONFLICT,
-                    "Only NEW orders can be cancelled");
+                    "Only NEW orders can be cancelled")
+                    .withMessageZh("只有 NEW 状态的订单可以取消");
         }
 
         order.setStatus(STATUS_CANCELLED);
@@ -443,7 +578,29 @@ public class PaperService {
                                 new ApiException(
                                         ErrorCode.NOT_FOUND,
                                         HttpStatus.NOT_FOUND,
-                                        "Account not found"));
+                                        "Account not found")
+                                        .withMessageZh("账户不存在"));
+    }
+
+    /** 新增接口用：账户不存在 404；非本人 403「无权访问该账户」（与下单同口径）。 */
+    private Account requireOwnedAccountStrict(AuthUserPrincipal principal, String publicId) {
+        UUID id = parseUuid(publicId, "publicId");
+        Account account =
+                accountRepository
+                        .findByPublicId(id)
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.NOT_FOUND,
+                                                HttpStatus.NOT_FOUND,
+                                                "Account not found")
+                                                .withMessageZh("账户不存在"));
+        if (!account.getUserId().equals(principal.getUserId())) {
+            throw new ApiException(
+                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Account access denied")
+                    .withMessageZh("无权访问该账户");
+        }
+        return account;
     }
 
     private AccountSummaryResponse toSummaryResponse(Account account) {
@@ -454,6 +611,7 @@ public class PaperService {
                 account.getAssetClass(),
                 account.getCurrency(),
                 decimalString(account.getCash()),
+                account.isTestAccount(),
                 account.getCreatedAt());
     }
 
@@ -484,7 +642,8 @@ public class PaperService {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
-                        "maxOrdersPerMinute must be 1..1000");
+                        "maxOrdersPerMinute must be 1..1000")
+                        .withMessageZh("maxOrdersPerMinute 必须在 1..1000 之间");
             }
             rule.setMaxOrdersPerMinute(request.maxOrdersPerMinute());
         }
@@ -508,7 +667,8 @@ public class PaperService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "RISK_MAX_ORDER_VALUE");
+                    "RISK_MAX_ORDER_VALUE")
+                    .withMessageZh("超出单笔下单金额限额");
         }
         int maxPerMin =
                 rule.getMaxOrdersPerMinute() == null ? 10 : rule.getMaxOrdersPerMinute();
@@ -519,7 +679,8 @@ public class PaperService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "RISK_MAX_ORDERS_PER_MINUTE");
+                    "RISK_MAX_ORDERS_PER_MINUTE")
+                    .withMessageZh("超出每分钟下单笔数限额");
         }
         if (rule.getMaxPositionValuePerInstrument() != null && SIDE_BUY.equals(side)) {
             BigDecimal posQty =
@@ -532,7 +693,8 @@ public class PaperService {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
-                        "RISK_MAX_POSITION_VALUE_PER_INSTRUMENT");
+                        "RISK_MAX_POSITION_VALUE_PER_INSTRUMENT")
+                        .withMessageZh("超出单个标的的持仓金额限额");
             }
         }
         if (rule.getMaxTotalPositionValue() != null && SIDE_BUY.equals(side)) {
@@ -552,7 +714,8 @@ public class PaperService {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
-                        "RISK_MAX_TOTAL_POSITION_VALUE");
+                        "RISK_MAX_TOTAL_POSITION_VALUE")
+                        .withMessageZh("超出总持仓金额限额");
             }
         }
     }
@@ -577,6 +740,7 @@ public class PaperService {
                 account.getAssetClass(),
                 account.getCurrency(),
                 decimalString(account.getCash()),
+                account.isTestAccount(),
                 positions,
                 account.getCreatedAt(),
                 toRiskResponse(rule));
@@ -588,13 +752,6 @@ public class PaperService {
                 decimalString(rule.getMaxPositionValuePerInstrument()),
                 decimalString(rule.getMaxTotalPositionValue()),
                 rule.getMaxOrdersPerMinute() == null ? 10 : rule.getMaxOrdersPerMinute());
-    }
-
-    private PositionResponse toPositionResponse(Position position) {
-        return new PositionResponse(
-                position.getInstrumentId(),
-                decimalString(position.getQuantity()),
-                decimalString(position.getAvgPrice()));
     }
 
     private OrderResponse toOrderResponse(Order order, UUID accountPublicId) {
@@ -639,14 +796,16 @@ public class PaperService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "LIVE_SPOT_ONLY");
+                    "LIVE_SPOT_ONLY")
+                    .withMessageZh("LIVE 下单仅支持现货标的");
         }
         String[] parts = instrumentId.trim().split(":");
         if (parts.length != 3 || !"SPOT".equalsIgnoreCase(parts[1])) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "LIVE_SPOT_ONLY: instrument must be VENUE:SPOT:SYMBOL");
+                    "LIVE_SPOT_ONLY: instrument must be VENUE:SPOT:SYMBOL")
+                    .withMessageZh("LIVE 下单仅支持现货：标的必须是 VENUE:SPOT:SYMBOL 格式");
         }
     }
 
@@ -656,13 +815,15 @@ public class PaperService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "LIVE orders require a CRYPTO account");
+                    "LIVE orders require a CRYPTO account")
+                    .withMessageZh("LIVE 下单需要 CRYPTO 账户");
         }
         if (connectionPublicIdRaw == null || connectionPublicIdRaw.isBlank()) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "connectionPublicId is required for LIVE mode");
+                    "connectionPublicId is required for LIVE mode")
+                    .withMessageZh("LIVE 下单环境必须提供 connectionPublicId");
         }
         UUID connectionPublicId = parseUuid(connectionPublicIdRaw, "connectionPublicId");
         Connection connection =
@@ -673,38 +834,44 @@ public class PaperService {
                                         new ApiException(
                                                 ErrorCode.VALIDATION_ERROR,
                                                 HttpStatus.BAD_REQUEST,
-                                                "Exchange connection not found"));
+                                                "Exchange connection not found")
+                                                .withMessageZh("交易所连接不存在"));
         if (!connection.getUserId().equals(principal.getUserId())) {
             throw new ApiException(
                     ErrorCode.FORBIDDEN,
                     HttpStatus.FORBIDDEN,
-                    "Exchange connection access denied");
+                    "Exchange connection access denied")
+                    .withMessageZh("无权访问该交易所连接");
         }
         if (!CONNECTION_ACTIVE.equalsIgnoreCase(connection.getStatus())) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "Exchange connection must be ACTIVE");
+                    "Exchange connection must be ACTIVE")
+                    .withMessageZh("交易所连接必须为 ACTIVE");
         }
         if (!isLiveCryptoVenue(connection.getVenue())) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "LIVE currently supports BINANCE or OKX");
+                    "LIVE currently supports BINANCE or OKX")
+                    .withMessageZh("LIVE 目前仅支持 BINANCE 或 OKX");
         }
         String network = connection.getNetwork() == null ? "" : connection.getNetwork().toUpperCase(Locale.ROOT);
         if (NETWORK_MAINNET.equals(network) && !allowMainnet) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "MAINNET is not allowed");
+                    "MAINNET is not allowed")
+                    .withMessageZh("不允许使用 MAINNET");
         }
         if (!NETWORK_TESTNET.equals(network)
                 && !(NETWORK_MAINNET.equals(network) && allowMainnet)) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "LIVE connection network must be TESTNET");
+                    "LIVE connection network must be TESTNET")
+                    .withMessageZh("LIVE 连接的网络必须为 TESTNET");
         }
         return connection;
     }
@@ -733,7 +900,8 @@ public class PaperService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "name must be <= 64 characters");
+                    "name must be <= 64 characters")
+                    .withMessageZh("name 长度不能超过 64 个字符");
         }
         return name;
     }
@@ -743,7 +911,8 @@ public class PaperService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "assetClass is required");
+                    "assetClass is required")
+                    .withMessageZh("必须提供 assetClass");
         }
         try {
             return AssetClass.valueOf(raw.trim().toUpperCase(Locale.ROOT));
@@ -751,7 +920,8 @@ public class PaperService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "assetClass must be CN_STOCK or CRYPTO");
+                    "assetClass must be CN_STOCK or CRYPTO")
+                    .withMessageZh("assetClass 必须是 CN_STOCK 或 CRYPTO");
         }
     }
 
@@ -764,7 +934,8 @@ public class PaperService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "orderType must be MARKET or LIMIT");
+                    "orderType must be MARKET or LIMIT")
+                    .withMessageZh("orderType 必须是 MARKET 或 LIMIT");
         }
         return orderType;
     }
@@ -778,7 +949,8 @@ public class PaperService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "mode must be PAPER or LIVE");
+                    "mode must be PAPER or LIVE")
+                    .withMessageZh("mode 必须是 PAPER 或 LIVE");
         }
         return mode;
     }
@@ -786,14 +958,16 @@ public class PaperService {
     private static String parseSide(String raw) {
         if (raw == null || raw.isBlank()) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "side is required");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "side is required")
+                    .withMessageZh("必须提供 side");
         }
         String side = raw.trim().toUpperCase(Locale.ROOT);
         if (!SIDE_BUY.equals(side) && !SIDE_SELL.equals(side)) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "side must be BUY or SELL");
+                    "side must be BUY or SELL")
+                    .withMessageZh("side 必须是 BUY 或 SELL");
         }
         return side;
     }
@@ -803,7 +977,8 @@ public class PaperService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    field + " is required");
+                    field + " is required")
+                    .withMessageZh("必须提供 " + field);
         }
         try {
             BigDecimal value = new BigDecimal(raw.trim());
@@ -811,14 +986,16 @@ public class PaperService {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
-                        field + " must be > 0");
+                        field + " must be > 0")
+                        .withMessageZh(field + " 必须 > 0");
             }
             return value;
         } catch (NumberFormatException ex) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    field + " must be a decimal string");
+                    field + " must be a decimal string")
+                    .withMessageZh(field + " 必须是十进制数字字符串");
         }
     }
 
@@ -829,7 +1006,8 @@ public class PaperService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    field + " must be a UUID");
+                    field + " must be a UUID")
+                    .withMessageZh(field + " 必须是 UUID");
         }
     }
 

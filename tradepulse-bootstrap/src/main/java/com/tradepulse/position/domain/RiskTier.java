@@ -36,6 +36,15 @@ public enum RiskTier {
         return maxExposureMultiple;
     }
 
+    /** 中文标签（与前端 apps/web/src/shared/enumLabels.ts 的 RISK_LEVEL_LABELS zh 一致）。 */
+    public String labelZh() {
+        return switch (this) {
+            case LOW -> "低风险";
+            case MEDIUM -> "中风险";
+            case HIGH -> "高风险";
+        };
+    }
+
     /** 按严重程度取更严者（LOW < MEDIUM < HIGH）；任一为 null 时返回另一个。 */
     public static RiskTier stricter(RiskTier a, RiskTier b) {
         if (a == null) {

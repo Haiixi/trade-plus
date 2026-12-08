@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
+import { apiErrorText } from '../../../shared/http/errors';
+import { readStoredLang } from '../../../shared/i18n';
 import { AppShell } from '../../shell/AppShell';
 import {
   addGroupItem,
@@ -77,7 +79,7 @@ export function MarketOverviewPage() {
       setTotal(res.total);
     } catch (err) {
       if (err instanceof ApiError) {
-        setError(`${err.code}: ${err.message}`);
+        setError(apiErrorText(err, readStoredLang()));
       } else {
         setError('加载标的失败');
       }
@@ -126,7 +128,7 @@ export function MarketOverviewPage() {
       }
     } catch (err) {
       if (err instanceof ApiError) {
-        setError(`${err.code}: ${err.message}`);
+        setError(apiErrorText(err, readStoredLang()));
       } else {
         setError(wasStarred ? '取消自选失败' : '加入自选失败');
       }

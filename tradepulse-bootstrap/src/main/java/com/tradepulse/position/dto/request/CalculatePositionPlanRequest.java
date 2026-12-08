@@ -27,5 +27,35 @@ public record CalculatePositionPlanRequest(
         String qtyStep,
         String minNotional,
         String existingInstrumentNotional,
-        String correlatedNotional) {
+        String correlatedNotional,
+        String riskPct) {
+
+    /** 兼容构造：不指定风险覆盖（riskPct=null）。 */
+    public CalculatePositionPlanRequest(
+            String accountPublicId,
+            String instrumentId,
+            String equity,
+            Integer leverage,
+            String side,
+            String stopMode,
+            String entry,
+            String stop,
+            String zonePublicId,
+            String zoneTop,
+            String zoneBottom,
+            String atr,
+            String tickSize,
+            String target,
+            String period,
+            String riskLevel,
+            String feeRate,
+            String minQty,
+            String qtyStep,
+            String minNotional,
+            String existingInstrumentNotional,
+            String correlatedNotional) {
+        this(accountPublicId, instrumentId, equity, leverage, side, stopMode, entry, stop, zonePublicId,
+                zoneTop, zoneBottom, atr, tickSize, target, period, riskLevel, feeRate, minQty, qtyStep,
+                minNotional, existingInstrumentNotional, correlatedNotional, null);
+    }
 }

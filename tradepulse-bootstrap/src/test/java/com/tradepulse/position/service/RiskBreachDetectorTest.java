@@ -110,7 +110,7 @@ class RiskBreachDetectorTest {
         CheckResult daily = check(checks, RiskBreachDetector.DAILY_LOSS_LIMIT);
         assertThat(daily.pass()).isTrue();
         assertThat(daily.blocking()).isTrue();
-        assertThat(daily.detail()).contains("当日亏损 1.0% ≤ 上限 2.0%（LOW）");
+        assertThat(daily.detail()).contains("当日亏损 1.0% ≤ 上限 2.0%（低风险）");
         verifyNoInteractions(stateService);
     }
 
@@ -136,9 +136,9 @@ class RiskBreachDetectorTest {
 
         CheckResult daily = check(checks, RiskBreachDetector.DAILY_LOSS_LIMIT);
         assertThat(daily.pass()).isFalse();
-        assertThat(daily.detail()).isEqualTo("日亏损 3.0% 超过上限 2.0%（LOW），已触发熔断");
+        assertThat(daily.detail()).isEqualTo("日亏损 3.0% 超过上限 2.0%（低风险），已触发熔断");
         // 熔断动作照常触发但不再由 trigger 发 RISK_LIMIT_BREACH；统一发 DRAWDOWN_ALERT
-        verify(stateService).trigger(eq(ACCOUNT_ID), eq("日亏损 3.0% 超过上限 2.0%（LOW）"), eq(false));
+        verify(stateService).trigger(eq(ACCOUNT_ID), eq("日亏损 3.0% 超过上限 2.0%（低风险）"), eq(false));
         ArgumentCaptor<String> type = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<AlertLevel> level = ArgumentCaptor.forClass(AlertLevel.class);
         ArgumentCaptor<String> eventKey = ArgumentCaptor.forClass(String.class);
@@ -203,8 +203,8 @@ class RiskBreachDetectorTest {
 
         CheckResult drawdown = check(checks, RiskBreachDetector.DRAWDOWN_LIMIT);
         assertThat(drawdown.pass()).isFalse();
-        assertThat(drawdown.detail()).contains("自权益峰值回撤 12.0% 超过上限 10.0%（LOW），已触发熔断");
-        verify(stateService).trigger(eq(ACCOUNT_ID), eq("自权益峰值回撤 12.0% 超过上限 10.0%（LOW）"), eq(false));
+        assertThat(drawdown.detail()).contains("自权益峰值回撤 12.0% 超过上限 10.0%（低风险），已触发熔断");
+        verify(stateService).trigger(eq(ACCOUNT_ID), eq("自权益峰值回撤 12.0% 超过上限 10.0%（低风险）"), eq(false));
         ArgumentCaptor<String> type = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> eventKey = ArgumentCaptor.forClass(String.class);
         verify(alertEventService).publish(
@@ -249,7 +249,7 @@ class RiskBreachDetectorTest {
 
         CheckResult streak = check(checks, RiskBreachDetector.CONSECUTIVE_LOSSES);
         assertThat(streak.pass()).isTrue();
-        assertThat(streak.detail()).isEqualTo("连亏 1 笔，上限 2 笔（LOW）");
+        assertThat(streak.detail()).isEqualTo("连亏 1 笔，上限 2 笔（低风险）");
         verifyNoInteractions(stateService);
     }
 
@@ -270,7 +270,7 @@ class RiskBreachDetectorTest {
 
         CheckResult streak = check(checks, RiskBreachDetector.CONSECUTIVE_LOSSES);
         assertThat(streak.pass()).isFalse();
-        assertThat(streak.detail()).startsWith("连亏 2 笔，达到上限 2 笔（LOW），已触发冷静期至 ");
+        assertThat(streak.detail()).startsWith("连亏 2 笔，达到上限 2 笔（低风险），已触发冷静期至 ");
         // 冷静期从最近一笔亏损起算（+240 分钟），不是从当前时间
         ArgumentCaptor<Instant> until = ArgumentCaptor.forClass(Instant.class);
         verify(stateService).cooldown(eq(ACCOUNT_ID), until.capture(), any());
@@ -316,7 +316,7 @@ class RiskBreachDetectorTest {
                 reset);
 
         assertThat(check(checks, RiskBreachDetector.CONSECUTIVE_LOSSES).detail())
-                .isEqualTo("连亏 1 笔，上限 2 笔（LOW）");
+                .isEqualTo("连亏 1 笔，上限 2 笔（低风险）");
         verifyNoInteractions(stateService);
     }
 
@@ -336,7 +336,7 @@ class RiskBreachDetectorTest {
 
         // 亏损之后一笔 0 盈亏打断 → 连亏 0
         assertThat(check(checks, RiskBreachDetector.CONSECUTIVE_LOSSES).detail())
-                .isEqualTo("连亏 0 笔，上限 2 笔（LOW）");
+                .isEqualTo("连亏 0 笔，上限 2 笔（低风险）");
         verifyNoInteractions(stateService);
     }
 

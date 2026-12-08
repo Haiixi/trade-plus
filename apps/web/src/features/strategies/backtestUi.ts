@@ -1,10 +1,12 @@
-export function formatJobStatus(status: string, followLive: boolean): string {
-  if (status === 'PENDING') return '排队中';
-  if (status === 'RUNNING') return followLive ? '增量跟踪中' : '运行中';
-  if (status === 'SUCCEEDED') return '已完成';
-  if (status === 'FAILED') return '失败';
-  if (status === 'CANCELLED') return '已取消';
-  return status;
+import { enumLabel, TASK_STATUS_LABELS } from '../../shared/enumLabels';
+import type { UiLang } from '../../shared/i18n';
+
+/** 任务状态双语标签；RUNNING 且跟随新 bar 时显示「增量跟踪中 / Following live」。 */
+export function formatJobStatus(status: string, followLive: boolean, lang: UiLang): string {
+  if (status === 'RUNNING' && followLive) {
+    return lang === 'zh' ? '增量跟踪中' : 'Following live';
+  }
+  return enumLabel(TASK_STATUS_LABELS, status, lang);
 }
 
 /** API maxDrawdown 为比例小数，如 "0.12" → "12.0%" */

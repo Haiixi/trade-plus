@@ -284,8 +284,9 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - 文档：[设计](docs/superpowers/specs/2026-08-10-p3-paper-signal-design.md) · [API](docs/superpowers/api/2026-08-10-p3-paper-signal-api.md) · [计划](docs/superpowers/plans/2026-08-10-p3-paper-signal.md)
 - Flyway **V11** `execution_json`（策略行遗留）；**V22** 起执行配置写在 `strategy_subscriptions.execution_json`。execution_engine **短轮询 sweep** 未消费信号写单（本刀 MVP 不用 LISTEN；runner 仍 `NOTIFY signal_created` 供后续）
 - **风控前置（2026-12-05）**：信号下单前经后端内部风控评估（`POST /internal/v1/risk/evaluate`），不通过或评估不可用都不下单；需要 `TRADEPULSE_INTERNAL_TOKEN`（后端与执行引擎同值，未配置时执行引擎报错并暂停信号下单），可选 `TRADEPULSE_RISK_API_BASE_URL`（默认 `http://127.0.0.1:8080`）；信号订单受限额矩阵约束（缺省口径：无止损价、归卫星层；日亏损 / 最大回撤 / 连亏超限自动熔断与冷静期），评估请求带 `clientOrderId` / `strategyId` / `mode` / `interval`，被拦信号发告警事件（60 分钟节流）；实盘（LIVE）信号单按策略额度阶梯校验（L0–L3 / HALTED，超限拦截并附限额建议），新策略默认 L0 禁止实盘，需在策略页确认风险后进入 L1；账户触发熔断时，自动执行模式会被强制改为 MANUAL（恢复后需重新开启）
+- **信号计划链路（2026-12-05）**：信号下单默认改走后端「信号 → 仓位计算 → 计划 → 执行」链路（`TRADEPULSE_SIGNAL_EXECUTION_ROUTE` 默认 `plan`，引擎不再按订阅固定数量直接建单）；旧固定数量链路需设 `TRADEPULSE_SIGNAL_EXECUTION_ROUTE=legacy`（仅用于回滚，两条链路并存会对同一信号重复下单）；**Python 与后端必须一同升级**。后端侧行为与配置见 [策略提醒与仓位风控 API §1.3](docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md)
 - **Ops：** 升级后重跑 [`create_runtime_executor_role.sql`](tradepulse-bootstrap/scripts/create_runtime_executor_role.sql)（见 Runtime §DSN）
-- 冒烟（Java `:8080` + candles）：
+- 冒烟（Java `:8080` + candles；验证旧 `legacy` 链路时先 `export TRADEPULSE_SIGNAL_EXECUTION_ROUTE=legacy`）：
 
   ```bash
   cd runtime/python
@@ -389,6 +390,14 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - 默认关闭。同时设置 `TRADEPULSE_LIVE_TRADING=1` 与 `TRADEPULSE_OKX_PRIVATE_WS=1` 后，execution worker 对**有 SUBMITTED LIVE OKX/OKX_DEMO 单**的连接：私有 WS login（`GET /users/self/verify` 签名）后订阅 `orders`（SPOT），走与 reconcile 相同的 FILLED / REJECTED 簿记
 - 默认 `wss://ws.okx.com:8443/ws/v5/private`，可用 `TRADEPULSE_OKX_WS_URL` 覆盖。DEMO 用同一 URL + demo 账户密钥（REST 的 `x-simulated-trading` 不用于该 WS）。60s REST reconcile **仍运行**
 - MAINNET 仅 `venue=OKX`（非 DEMO）受 `TRADEPULSE_ALLOW_MAINNET=1`
+
+### 2026-12-05 第十轮：清理与自动下单收尾
+
+生产站体验问题清理 + 信号计划自动执行（PAPER）落地：删除级联与孤儿巡检补齐、界面双语化（报错 `messageZh`）、企微提醒渠道下线、影子订单记录假设盈亏。详见 [需求 §15](docs/references/requirements/2026-11-29-strategy-alert-position-risk-requirements.md) 与 [策略提醒与仓位风控 API](docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md)；新增迁移 V42（停用存量企微渠道）/ V43（信号计划与影子订单表）/ V44（深币误标连接回退待校验）。本轮新增运维脚本（`tradepulse-bootstrap/scripts/`）：
+
+- [`cleanup_test_data.sh`](tradepulse-bootstrap/scripts/cleanup_test_data.sh)（配 [`cleanup_test_data.sql`](tradepulse-bootstrap/scripts/cleanup_test_data.sql)）：按名称前缀识别并清理 E2E / 冒烟等测试数据，默认 dry-run、`--apply` 需确认，`TEST_DATA_PREFIXES` 可覆盖前缀；
+- [`check_orphans.sql`](tradepulse-bootstrap/scripts/check_orphans.sql)：删除类接口的 11 项软引用孤儿只读巡检，供定期任务或人工执行；
+- [`retire_wecom_alert_channels.sh`](tradepulse-bootstrap/scripts/retire_wecom_alert_channels.sh)：存量企微提醒渠道先导出 CSV 再单事务物理删除，可重复执行。
 
 ---
 

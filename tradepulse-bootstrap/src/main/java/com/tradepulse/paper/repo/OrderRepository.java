@@ -6,6 +6,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.tradepulse.paper.domain.Order;
 
@@ -25,6 +28,12 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Order> findByAccountIdAndStatusOrderByIdAsc(Long accountId, String status);
 
     boolean existsByAccountIdAndStatus(Long accountId, String status);
+
+    /** 同账户同标的同方向某状态订单是否已存在：平仓前防重复挂单（需求 §16.6）。 */
+    boolean existsByAccountIdAndInstrumentIdAndSideAndStatus(
+            Long accountId, String instrumentId, String side, String status);
+
+    long countByAccountId(Long accountId);
 
     long countByAccountIdAndCreatedAtAfter(Long accountId, Instant createdAt);
 
@@ -50,4 +59,23 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     void deleteByAccountId(Long accountId);
 
     java.util.List<Order> findByIdGreaterThanOrderByIdAsc(Long id, org.springframework.data.domain.Pageable pageable);
+
+    /** 解除订单与交易所连接的绑定，便于删除连接（LIVE 订单保留，connection_id 置空）。 */
+    @Modifying
+    @Query("update Order o set o.connectionId = null where o.connectionId = :connectionId")
+    int clearConnection(@Param("connectionId") Long connectionId);
+
+    /** 解除订单与策略的绑定，便于删除策略（orders.strategy_id 无外键，交易记录保留，置空不留悬空 id）。 */
+    @Modifying
+    @Query("update Order o set o.strategyId = null where o.strategyId = :strategyId")
+    int clearStrategy(@Param("strategyId") Long strategyId);
+
+    /** 解除订单与组合的绑定，便于删除组合（orders.book_id 无外键，交易记录保留，置空不留悬空 id）。 */
+    @Modifying
+    @Query("update Order o set o.bookId = null where o.bookId = :bookId")
+    int clearBook(@Param("bookId") Long bookId);
+
+    @org.springframework.data.jpa.repository.Query(value = "select count(*) from orders where allocation_id = :allocationId", nativeQuery = true)
+    long countByAllocation(@org.springframework.data.repository.query.Param("allocationId") Long allocationId);
+    java.util.List<com.tradepulse.paper.domain.Order> findByAllocationIdOrderByCreatedAtAsc(Long allocationId);
 }

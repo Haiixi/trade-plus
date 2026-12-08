@@ -69,7 +69,7 @@ public final class PyramidRules {
                 "ADD_ON_SIZE",
                 sizeOk,
                 true,
-                "本次 " + Decimals.qty(input.addQty()) + " ≤ 前次一半 " + Decimals.qty(maxAdd)));
+                "本次 " + Decimals.qtyText(input.addQty()) + " ≤ 前次一半 " + Decimals.qtyText(maxAdd)));
 
         boolean stopOk = input.side() == Side.LONG
                 ? input.stopAfter().compareTo(input.initialEntry()) >= 0
@@ -99,8 +99,8 @@ public final class PyramidRules {
                 "ADD_ON_EXPOSURE",
                 exposureOk,
                 true,
-                "加仓后敞口 " + Decimals.multiple(exposure) + "x " + (exposureOk ? "≤" : ">")
-                        + " 上限 " + Decimals.multiple(tier.maxExposureMultiple()) + "x（" + tier + "）"));
+                "加仓后敞口 " + Decimals.multiple(exposure) + " 倍 " + (exposureOk ? "≤" : ">")
+                        + " 上限 " + Decimals.multiple(tier.maxExposureMultiple()) + " 倍（" + tier.labelZh() + "）"));
 
         boolean allowed = checks.stream().noneMatch(c -> !c.pass() && c.blocking());
         return new Verdict(allowed, checks);

@@ -57,12 +57,14 @@ public class CnSyncService {
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
-                                                "Instrument not found"));
+                                                "Instrument not found")
+                                                .withMessageZh("品种不存在"));
         if (instrument.getAssetClass() != AssetClass.CN_STOCK || !VENUE.equals(instrument.getVenue())) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "instrumentId must be a CN A-share instrument");
+                    "instrumentId must be a CN A-share instrument")
+                    .withMessageZh("instrumentId 必须是 A 股品种");
         }
 
         FetchedBatch batch = fetchWithFallback(instrument.getSymbol(), syncInterval, safeLimit);
@@ -111,14 +113,25 @@ public class CnSyncService {
                             + (eastMoneyError == null ? "empty" : eastMoneyError.getMessage())
                             + "; Sina: "
                             + sinaError.getMessage()
-                            + ")");
+                            + ")")
+                    .withMessageZh(
+                            "A股盘中同步失败（东方财富："
+                                    + (eastMoneyError == null ? "无数据" : eastMoneyError.getMessage())
+                                    + "；新浪："
+                                    + sinaError.getMessage()
+                                    + "）");
         }
 
         throw new ApiException(
                 ErrorCode.UPSTREAM_ERROR,
                 HttpStatus.BAD_GATEWAY,
                 "CN intraday sync returned no bars"
-                        + (eastMoneyError == null ? "" : " (East Money: " + eastMoneyError.getMessage() + ")"));
+                        + (eastMoneyError == null ? "" : " (East Money: " + eastMoneyError.getMessage() + ")"))
+                .withMessageZh(
+                        "A股盘中同步未返回任何 K 线"
+                                + (eastMoneyError == null
+                                        ? ""
+                                        : "（东方财富：" + eastMoneyError.getMessage() + "）"));
     }
 
     private Candle upsertCandle(

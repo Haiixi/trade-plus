@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.tradepulse.alert.domain.AlertCursor;
 import com.tradepulse.alert.domain.AlertLevel;
 import com.tradepulse.alert.repo.AlertCursorRepository;
+import com.tradepulse.alert.support.AlertTexts;
 import com.tradepulse.paper.domain.Order;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
@@ -61,8 +62,10 @@ public class OrderAlertPoller {
                         userId,
                         "ORDER_FILLED",
                         AlertLevel.INFO,
-                        "已成交 " + side + " " + order.getInstrumentId(),
-                        "数量 " + qty + " @ " + order.getPrice(),
+                        // 需求 §16.7：标题全中文（方向中文、标的用短码，不暴露内部编码）
+                        "已成交 " + AlertTexts.sideZh(side) + " " + AlertTexts.shortSymbol(order.getInstrumentId()),
+                        // 需求 §16.7：正文数字去尾零，不出现 36 位小数
+                        "数量 " + AlertTexts.number(qty) + " @ " + AlertTexts.number(order.getPrice()),
                         "{\"orderId\":" + order.getId() + "}",
                         "order:" + order.getId() + ":FILLED");
             } else if ("REJECTED".equalsIgnoreCase(order.getStatus())
@@ -71,8 +74,9 @@ public class OrderAlertPoller {
                         userId,
                         "ORDER_REJECTED",
                         AlertLevel.WARN,
-                        "订单被拒 " + side + " " + order.getInstrumentId(),
-                        "原因：" + order.getRejectReason(),
+                        "订单被拒 " + AlertTexts.sideZh(side) + " " + AlertTexts.shortSymbol(order.getInstrumentId()),
+                        // 需求 §16.7：已知英文拒绝原因映射为中文
+                        "原因：" + AlertTexts.reasonZh(order.getRejectReason()),
                         "{\"orderId\":" + order.getId() + "}",
                         "order:" + order.getId() + ":REJECTED");
             }

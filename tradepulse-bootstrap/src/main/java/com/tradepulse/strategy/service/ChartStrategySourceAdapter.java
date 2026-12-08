@@ -37,17 +37,20 @@ public class ChartStrategySourceAdapter implements ChartStrategySourcePort {
                 .findByPublicIdAndUserId(strategyPublicId, userId)
                 .or(() -> strategyRepository.findByPublicIdAndPlatformTrue(strategyPublicId))
                 .orElseThrow(() -> new ChartApiException(
-                        "NOT_FOUND", HttpStatus.NOT_FOUND, "Strategy not found"));
+                        "NOT_FOUND", HttpStatus.NOT_FOUND, "Strategy not found")
+                        .withMessageZh("策略不存在"));
         StrategyVersion version = strategyVersionRepository
                 .findByStrategyIdAndVersionNo(strategy.getId(), versionNo)
                 .orElseThrow(() -> new ChartApiException(
-                        "NOT_FOUND", HttpStatus.NOT_FOUND, "Strategy version " + versionNo + " not found"));
+                        "NOT_FOUND", HttpStatus.NOT_FOUND, "Strategy version " + versionNo + " not found")
+                        .withMessageZh("策略版本 " + versionNo + " 不存在"));
         String source = version.getSourceText();
         if (source == null || source.isBlank()) {
             throw new ChartApiException(
                     "ARTIFACT_UNAVAILABLE",
                     HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Strategy version " + versionNo + " has no source text");
+                    "Strategy version " + versionNo + " has no source text")
+                    .withMessageZh("策略版本 " + versionNo + " 没有策略源文本");
         }
         return new StrategySource(strategy.getPublicId(), version.getVersionNo(), source);
     }

@@ -24,4 +24,23 @@ public interface StrategyRepository extends JpaRepository<Strategy, Long> {
 
     /** 策略列表：用户策略在前（新→旧），平台内置策略在后。 */
     List<Strategy> findByUserIdOrPlatformTrueOrderByPlatformAscUpdatedAtDesc(Long userId);
+
+    /**
+     * 遗留 execution_json 里指向指定连接的策略 id（Python 回退读取的 JSONB 软引用；
+     * 连接删除时重置为 OFF。jsonb_exists 函数形式避免与 JDBC 参数占位符 ？ 冲突）。
+     */
+    @org.springframework.data.jpa.repository.Query(
+            value = "SELECT id FROM strategies WHERE jsonb_exists(execution_json, 'connectionPublicId') "
+                    + "AND execution_json ->> 'connectionPublicId' = :connectionPublicId",
+            nativeQuery = true)
+    List<Long> findIdsByLegacyExecutionConnectionPublicId(
+            @org.springframework.data.repository.query.Param("connectionPublicId") String connectionPublicId);
+
+    /** 遗留 execution_json 里指向指定模拟账户的策略 id（PAPER 软引用；账户删除时重置为 OFF）。 */
+    @org.springframework.data.jpa.repository.Query(
+            value = "SELECT id FROM strategies WHERE jsonb_exists(execution_json, 'accountPublicId') "
+                    + "AND execution_json ->> 'accountPublicId' = :accountPublicId",
+            nativeQuery = true)
+    List<Long> findIdsByLegacyExecutionAccountPublicId(
+            @org.springframework.data.repository.query.Param("accountPublicId") String accountPublicId);
 }

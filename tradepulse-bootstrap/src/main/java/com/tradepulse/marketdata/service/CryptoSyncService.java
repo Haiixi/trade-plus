@@ -51,13 +51,15 @@ public class CryptoSyncService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "productType must be SPOT or SWAP");
+                    "productType must be SPOT or SWAP")
+                    .withMessageZh("productType 仅支持 SPOT 或 SWAP");
         }
 
         String canonicalSymbol = canonicalSymbol(venue, productType, symbol);
         if (canonicalSymbol == null || canonicalSymbol.isBlank()) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "symbol is required");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "symbol is required")
+                    .withMessageZh("symbol 不能为空");
         }
 
         String instrumentId = venue.name() + ":" + productType + ":" + canonicalSymbol;

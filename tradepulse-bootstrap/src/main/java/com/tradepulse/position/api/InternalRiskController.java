@@ -87,7 +87,8 @@ public class InternalRiskController {
                 request.period(),
                 source,
                 request.strategyId(),
-                request.mode()));
+                request.mode(),
+                null));
         if (OrderRiskEvaluationRequest.SOURCE_SIGNAL.equals(source)) {
             signalBlockAlertService.publishIfBlocked(account, request, evaluation);
         }
@@ -131,6 +132,8 @@ public class InternalRiskController {
     }
 
     private static ApiException badRequest(String message) {
-        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message);
+        // 调用点传入的 message 均为中文文案，直接透传为中文消息
+        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message)
+                .withMessageZh(message);
     }
 }

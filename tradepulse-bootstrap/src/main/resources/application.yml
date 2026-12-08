@@ -62,6 +62,18 @@ tradepulse:
   execution:
     # 需求 §6.1 第 6 条：连续 N 次自动单被风控拒绝后自动降级为 MANUAL 的阈值
     auto-max-consecutive-rejections: ${TRADEPULSE_EXECUTION_AUTO_MAX_CONSECUTIVE_REJECTIONS:3}
+    # 需求 §15.3 D6：信号 → 计划轮询器开关；关闭后不再自动生成计划（影子/结算一并停止）
+    signal-plan-enabled: ${TRADEPULSE_SIGNAL_PLAN_ENABLED:true}
+    # 信号计划轮询间隔（毫秒）
+    signal-plan-poll-millis: 5000
+    # 信号最大回看年龄（秒）：更旧的信号只推进游标，避免按过期价格下单
+    signal-plan-max-age-seconds: 300
+    # 信号计划 DRAFT 保留时长（分钟）：超时未确认自动置为 EXPIRED（不影响手动计划）
+    signal-plan-ttl-minutes: 1440
+    # 影子订单最大持有 K 线数：超过后按最后一根收盘价结算假设盈亏
+    shadow-max-bars: 200
+    # 影子订单结算节流间隔（毫秒）：OPEN 影子按行情结算的扫描周期下限（单实例内存时间戳）
+    shadow-settle-interval-millis: 60000
   exchange:
     live-verify: true
     allow-mainnet: false

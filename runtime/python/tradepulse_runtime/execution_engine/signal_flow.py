@@ -13,6 +13,10 @@ from uuid import UUID
 
 from tradepulse_runtime.execution_engine import db, risk_api
 from tradepulse_runtime.execution_engine.db import RiskStatesUnavailable
+from tradepulse_runtime.execution_engine.signal_route import (
+    ROUTE_LEGACY,
+    signal_execution_route,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -274,6 +278,19 @@ def handle_signal(conn: Any, signal_row: dict[str, Any]) -> None:
 
     Idempotent via ``client_order_id`` UNIQUE + ON CONFLICT DO NOTHING.
     """
+    if signal_execution_route() != ROUTE_LEGACY:
+        # 需求 §15.3 / D7：默认路由 plan 下，「信号 → 仓位计算 → 计划 → 自动执行」
+        # 的下单链路在 Java 后端实现（按信号游标轮询，复用仓位计算器与 autoExecute）。
+        # 这里在任何数据库读取之前直接返回：不建单、不调风控 API，避免同一信号在
+        # 旧链路（sig: 固定数量单）与新链路（plan- 计算数量单）各出一笔单。
+        # legacy 仅为回滚 / 兼容旧行为保留。
+        logger.info(
+            "skip signal id=%s: signal execution route=plan "
+            "(ordering handled by backend plan chain)",
+            signal_row.get("id"),
+        )
+        return
+
     strategy_id = signal_row.get("strategy_id")
     if strategy_id is None:
         logger.info("skip signal id=%s: no strategy_id", signal_row.get("id"))
@@ -500,6 +517,17 @@ def handle_book_signal(conn: Any, signal_row: dict[str, Any]) -> None:
 
     Idempotent via ``client_order_id`` UNIQUE + ON CONFLICT DO NOTHING.
     """
+    if signal_execution_route() != ROUTE_LEGACY:
+        # 需求 §15.3 / D7：默认路由 plan 下，融合（book）信号的下单同样由后端
+        # 计划链路处理；在任何数据库读取之前直接返回，避免与旧链路重复建单。
+        # legacy 仅为回滚 / 兼容旧行为保留。
+        logger.info(
+            "skip book signal id=%s: signal execution route=plan "
+            "(ordering handled by backend plan chain)",
+            signal_row.get("id"),
+        )
+        return
+
     book_id = signal_row.get("book_id")
     if book_id is None:
         logger.info("skip book signal id=%s: no book_id", signal_row.get("id"))
@@ -683,6 +711,10 @@ def handle_book_signal(conn: Any, signal_row: dict[str, Any]) -> None:
 
 def drain_book_signals(conn: Any, *, lookback: str = "1 hour") -> int:
     """Sweep recent fusion signals for subscribed books; return handled count."""
+    if signal_execution_route() != ROUTE_LEGACY:
+        # plan 路由下融合信号下单由后端计划链路处理：handle_book_signal 全部
+        # 短路，这里也不再每轮空扫「未处理融合信号」。
+        return 0
     pending = db.list_recent_unprocessed_book_signals(conn, lookback=lookback)
     for sig in pending:
         try:
@@ -699,6 +731,10 @@ def _live_trading_enabled() -> bool:
 
 def drain_signals(conn: Any, *, lookback: str = "1 hour") -> int:
     """Sweep recent signals without a matching order; return handled count."""
+    if signal_execution_route() != ROUTE_LEGACY:
+        # plan 路由下信号下单由后端计划链路处理：handle_signal 全部短路，
+        # 这里也不再每轮空扫「未处理信号」（OFF 的信号同样会被反复扫到）。
+        return 0
     pending = db.list_recent_unprocessed_signals(conn, lookback=lookback)
     for sig in pending:
         try:

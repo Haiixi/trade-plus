@@ -142,6 +142,9 @@ export function AgentChat() {
   }
 
   async function onDeleteSession(publicId: string) {
+    const target = sessions.find((s) => s.publicId === publicId);
+    const label = target?.title || publicId.slice(0, 8);
+    if (!window.confirm(`确定删除会话「${label}」？会话消息会一并删除，此操作不可恢复。`)) return;
     setAgentMsg(null);
     try {
       await deleteSession(publicId);

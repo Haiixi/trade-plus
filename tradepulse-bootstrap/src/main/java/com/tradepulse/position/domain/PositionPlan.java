@@ -33,6 +33,12 @@ public class PositionPlan {
         REJECTED
     }
 
+    /** 计划来源：MANUAL 用户手动创建 / SIGNAL 信号自动生成（V43）。 */
+    public enum Origin {
+        MANUAL,
+        SIGNAL
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -98,6 +104,37 @@ public class PositionPlan {
     @Column(name = "expires_at")
     private Instant expiresAt;
 
+    /** 来源信号 id；同一信号只允许一份计划（partial unique，V43）。 */
+    @Column(name = "signal_id")
+    private Long signalId;
+
+    /** 来源策略 id（融合信号为 NULL）；执行模式解析与订单归因用。 */
+    @Column(name = "strategy_id")
+    private Long strategyId;
+
+    /** 来源订阅 id（融合信号为 NULL）。 */
+    @Column(name = "subscription_id")
+    private Long subscriptionId;
+
+    /** 来源融合组合 id（策略信号为 NULL）。 */
+    @Column(name = "book_id")
+    private Long bookId;
+
+    @jakarta.persistence.Column(name = "allocation_id")
+    private Long allocationId;
+
+    /** 计划来源：MANUAL / SIGNAL。 */
+    @Column(nullable = false, length = 16)
+    private String origin = Origin.MANUAL.name();
+
+    /** 生成时的执行上下文：PAPER / LIVE。 */
+    @Column(name = "execution_mode", nullable = false, length = 16)
+    private String executionMode = "PAPER";
+
+    /** 自动执行已尝试时间；非空 = 不再重试（每个计划只尝试一次）。 */
+    @Column(name = "auto_attempted_at")
+    private Instant autoAttemptedAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -129,6 +166,10 @@ public class PositionPlan {
 
     public Status statusEnum() {
         return Status.valueOf(status);
+    }
+
+    public Origin originEnum() {
+        return Origin.valueOf(origin);
     }
 
     public void moveTo(Status next) {

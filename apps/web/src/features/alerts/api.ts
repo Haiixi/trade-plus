@@ -1,8 +1,29 @@
-import { apiFetch } from '../../shared/http';
-import type { AlertChannel, AlertEventList, AlertRule, ChannelKind } from './types';
+import { apiFetch, type ApiFetchOptions } from '../../shared/http';
+import type {
+  AlertChannel,
+  AlertEventList,
+  AlertEventQuery,
+  AlertRule,
+  ChannelKind,
+} from './types';
 
-export async function fetchAlertEvents(unreadOnly = false): Promise<AlertEventList> {
-  return apiFetch(`/api/v1/alert-events?unread=${unreadOnly ? 'true' : 'false'}&size=50`);
+/** 事件列表：查询参数对象序列化为 query string（空值不传），支持中断请求。 */
+export async function fetchAlertEvents(
+  query: AlertEventQuery = {},
+  options: ApiFetchOptions = {},
+): Promise<AlertEventList> {
+  const qs = new URLSearchParams();
+  if (query.unread) qs.set('unread', 'true');
+  if (query.level) qs.set('level', query.level);
+  if (query.eventType) qs.set('eventType', query.eventType);
+  if (query.market) qs.set('market', query.market);
+  if (query.instrumentId) qs.set('instrumentId', query.instrumentId);
+  if (query.from) qs.set('from', query.from);
+  if (query.to) qs.set('to', query.to);
+  if (query.q) qs.set('q', query.q);
+  if (query.page != null) qs.set('page', String(query.page));
+  if (query.size != null) qs.set('size', String(query.size));
+  return apiFetch(`/api/v1/alert-events?${qs.toString()}`, options);
 }
 
 export async function markEventRead(publicId: string): Promise<void> {

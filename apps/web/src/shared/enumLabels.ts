@@ -1,0 +1,289 @@
+import type { Bilingual, UiLang } from './i18n';
+
+/**
+ * 双语枚举标签统一出口（需求 §15.7 D3/Q3、验收 C.4、术语去重 R8）：
+ * - `BilingualLabels`：key 为后端枚举原码，值必须同时给 zh / en；
+ * - `enumLabel(map, value, lang)`：未知值回退原码（技术标识兜底）；
+ * - `optionWithCode(map, value, lang)`：下拉选项用「中文（CODE）」/「CODE (English)」；
+ * - `formatLocaleDateTime(iso, lang)`：ISO 时间按语言本地化（zh-CN / en-US）。
+ *
+ * 界面通用文案统一放在 shared/i18n.tsx 的 DICT（useI18n().t 取值），
+ * 本文件只保留枚举标签表。
+ *
+ * 技术标识保留原码：周期（5m/1h）、payload.reason、品牌名（Binance / OKX / 飞书）、UUID。
+ */
+
+export type BilingualLabels = Record<string, Bilingual>;
+
+/** 未知值原样返回；命中时按语言取值。 */
+export function enumLabel(
+  map: BilingualLabels,
+  value: string | null | undefined,
+  lang: UiLang,
+): string {
+  if (value == null || value === '') return value ?? '';
+  const entry = map[value];
+  if (!entry) return value;
+  return entry[lang] || value;
+}
+
+/** 下拉选项：中文「中文（CODE）」、英文「CODE (English)」，代码始终可见。 */
+export function optionWithCode(
+  map: BilingualLabels,
+  value: string,
+  lang: UiLang,
+): string {
+  const label = enumLabel(map, value, lang);
+  return lang === 'zh' ? `${label}（${value}）` : `${value} (${label})`;
+}
+
+/** ISO 时间按语言本地化；解析失败回退原文，空值回退「—」。 */
+export function formatLocaleDateTime(iso: string | null | undefined, lang: UiLang): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US');
+}
+
+// ---- 策略状态（features/strategies/types.ts StrategyStatus） ----
+export const STRATEGY_STATUS_LABELS: BilingualLabels = {
+  DRAFT: { zh: '草稿', en: 'Draft' },
+  ACTIVE: { zh: '运行中', en: 'Active' },
+  PAUSED: { zh: '已暂停', en: 'Paused' },
+  ERROR: { zh: '错误', en: 'Error' },
+};
+
+// ---- 策略阶梯等级（与后端 LadderLevel.label() 口径一致：纸面/孵化/试运行/生产/已暂停） ----
+export const LADDER_LEVEL_LABELS: BilingualLabels = {
+  L0: { zh: 'L0 纸面', en: 'L0 Paper' },
+  L1: { zh: 'L1 孵化', en: 'L1 Incubation' },
+  L2: { zh: 'L2 试运行', en: 'L2 Trial' },
+  L3: { zh: 'L3 生产', en: 'L3 Production' },
+  HALTED: { zh: '已暂停', en: 'Halted' },
+};
+
+// ---- 转译状态（StrategyVersion.transpileStatus） ----
+export const TRANSPILE_STATUS_LABELS: BilingualLabels = {
+  OK: { zh: '成功', en: 'OK' },
+  FAILED: { zh: '失败', en: 'Failed' },
+  PENDING: { zh: '待转译', en: 'Pending' },
+};
+
+// ---- 策略订阅状态（SubscriptionSummary.status） ----
+export const SUBSCRIPTION_STATUS_LABELS: BilingualLabels = {
+  ACTIVE: { zh: '启用', en: 'Active' },
+  PAUSED: { zh: '暂停', en: 'Paused' },
+};
+
+// ---- 执行配置 / 下单环境（OFF / PAPER / LIVE；R8：PAPER/LIVE 统一叫「模拟 / 实盘」） ----
+export const EXEC_ENV_LABELS: BilingualLabels = {
+  OFF: { zh: '关闭', en: 'Off' },
+  PAPER: { zh: '模拟', en: 'Paper' },
+  LIVE: { zh: '实盘', en: 'Live' },
+};
+
+// ---- 计划自动执行方式（PositionPage ExecutionModeKind；R8：不再叫「模式」） ----
+export const AUTO_EXEC_MODE_LABELS: BilingualLabels = {
+  MANUAL: { zh: '人工确认', en: 'Manual' },
+  AUTO_LIMITED: { zh: '限额自动', en: 'Auto (capped)' },
+  AUTO: { zh: '全自动', en: 'Fully auto' },
+};
+
+// ---- 仓位计划状态（position/types.ts PlanStatus） ----
+export const PLAN_STATUS_LABELS: BilingualLabels = {
+  DRAFT: { zh: '草稿', en: 'Draft' },
+  APPROVED: { zh: '已批准', en: 'Approved' },
+  EXECUTED: { zh: '已执行', en: 'Executed' },
+  EXPIRED: { zh: '已过期', en: 'Expired' },
+  REJECTED: { zh: '已拒绝', en: 'Rejected' },
+};
+
+// ---- 信号 / 订单方向（BUY / SELL） ----
+export const SIDE_LABELS: BilingualLabels = {
+  BUY: { zh: '买入', en: 'Buy' },
+  SELL: { zh: '卖出', en: 'Sell' },
+};
+
+// ---- 订单状态（paper/types.ts OrderStatus） ----
+export const ORDER_STATUS_LABELS: BilingualLabels = {
+  NEW: { zh: '已创建', en: 'New' },
+  SUBMITTED: { zh: '已提交', en: 'Submitted' },
+  FILLED: { zh: '已成交', en: 'Filled' },
+  REJECTED: { zh: '已拒绝', en: 'Rejected' },
+  CANCELLED: { zh: '已撤销', en: 'Cancelled' },
+};
+
+// ---- 资产类别（行内展示用短名） ----
+export const ASSET_CLASS_LABELS: BilingualLabels = {
+  CN_STOCK: { zh: 'A 股', en: 'A-Share' },
+  CRYPTO: { zh: '加密货币', en: 'Crypto' },
+};
+
+// ---- 资产类别（下拉选项用，代码可见） ----
+export const ASSET_CLASS_OPTION_LABELS: BilingualLabels = {
+  CN_STOCK: { zh: 'CN_STOCK（A 股）', en: 'CN_STOCK (A-Share)' },
+  CRYPTO: { zh: 'CRYPTO（加密货币）', en: 'CRYPTO (Crypto)' },
+};
+
+// ---- 任务状态（回测 / 指标重算等 job 通用） ----
+export const TASK_STATUS_LABELS: BilingualLabels = {
+  PENDING: { zh: '排队中', en: 'Queued' },
+  RUNNING: { zh: '运行中', en: 'Running' },
+  SUCCEEDED: { zh: '已完成', en: 'Succeeded' },
+  FAILED: { zh: '失败', en: 'Failed' },
+  CANCELLED: { zh: '已取消', en: 'Cancelled' },
+};
+
+// ---- 告警等级 ----
+export const ALERT_LEVEL_LABELS: BilingualLabels = {
+  INFO: { zh: '提示', en: 'Info' },
+  WARN: { zh: '警告', en: 'Warn' },
+  CRITICAL: { zh: '严重', en: 'Critical' },
+};
+
+// ---- 告警事件类型（AlertsPage 原中文映射的双语化） ----
+export const ALERT_EVENT_TYPE_LABELS: BilingualLabels = {
+  SIGNAL_CREATED: { zh: '信号创建', en: 'Signal created' },
+  ORDER_FILLED: { zh: '订单成交', en: 'Order filled' },
+  ORDER_REJECTED: { zh: '订单被拒', en: 'Order rejected' },
+  RISK_LIMIT_BREACH: { zh: '风控限额触发', en: 'Risk limit breach' },
+  DRAWDOWN_ALERT: { zh: '日亏损/回撤告警', en: 'Drawdown alert' },
+  RISK_LEVEL_CHANGED: { zh: '风险等级变化', en: 'Risk level changed' },
+  SL_TP_TRIGGERED: { zh: '止损/止盈触发', en: 'SL/TP triggered' },
+  DAILY_REPORT: { zh: '每日报告', en: 'Daily report' },
+  LIQUIDITY_GATE_TRIGGERED: { zh: '流动性闸门触发', en: 'Liquidity gate triggered' },
+  LADDER_PROMOTED: { zh: '策略阶梯晋级', en: 'Ladder promoted' },
+  LADDER_DEMOTED: { zh: '策略阶梯降级', en: 'Ladder demoted' },
+};
+
+// ---- 交易所网络（AccountPage 连接行 / 下拉） ----
+export const NETWORK_LABELS: BilingualLabels = {
+  MAINNET: { zh: '主网', en: 'Mainnet' },
+  TESTNET: { zh: '测试网', en: 'Testnet' },
+};
+
+// ---- 组合融合策略（中文在前、代码在括号里） ----
+export const FUSION_POLICY_LABELS: BilingualLabels = {
+  PRIORITY: { zh: '优先级（PRIORITY）', en: 'Priority (PRIORITY)' },
+  WEIGHT: { zh: '加权（WEIGHT）', en: 'Weight (WEIGHT)' },
+  VOTE: { zh: '投票（VOTE）', en: 'Vote (VOTE)' },
+  SAME_DIRECTION_SUM: { zh: '同向共振（SAME_DIRECTION_SUM）', en: 'Same-direction sum (SAME_DIRECTION_SUM)' },
+  CONFLICT_DROP: { zh: '冲突丢弃（CONFLICT_DROP）', en: 'Conflict drop (CONFLICT_DROP)' },
+};
+
+// ---- 策略方言（代码 + 已知说明） ----
+export const DIALECT_LABELS: BilingualLabels = {
+  PYTHON: { zh: 'PYTHON', en: 'PYTHON' },
+  PINE_SCRIPT: { zh: 'PINE_SCRIPT（Pine 子集转译）', en: 'PINE_SCRIPT (Pine subset transpile)' },
+  PINE_LIKE: { zh: 'PINE_LIKE（同 Pine 子集）', en: 'PINE_LIKE (Pine subset)' },
+  AISCRIPT: { zh: 'AISCRIPT（JSON IR）', en: 'AISCRIPT (JSON IR)' },
+};
+
+// ---- 仓位风控检查项（中文名 + 代码；与后端 PositionChecks 的 11 项一一对应） ----
+export const RISK_CHECK_LABELS: BilingualLabels = {
+  LIQ_BUFFER: { zh: '强平缓冲（LIQ_BUFFER）', en: 'Liquidation buffer (LIQ_BUFFER)' },
+  RISK_TIER_MATCH: { zh: '风险等级匹配（RISK_TIER_MATCH）', en: 'Risk tier match (RISK_TIER_MATCH)' },
+  RR_MIN: { zh: '盈亏比下限（RR_MIN）', en: 'Min R:R (RR_MIN)' },
+  MIN_QTY: { zh: '最小手数（MIN_QTY）', en: 'Min qty (MIN_QTY)' },
+  MIN_NOTIONAL: { zh: '最小名义（MIN_NOTIONAL）', en: 'Min notional (MIN_NOTIONAL)' },
+  CASH_SUFFICIENT: { zh: '现金充足（CASH_SUFFICIENT）', en: 'Cash sufficient (CASH_SUFFICIENT)' },
+  MARGIN_CAP: { zh: '保证金上限（MARGIN_CAP）', en: 'Margin cap (MARGIN_CAP)' },
+  ENTRY_OUTSIDE_ZONE: { zh: '入场偏离区域（ENTRY_OUTSIDE_ZONE）', en: 'Entry outside zone (ENTRY_OUTSIDE_ZONE)' },
+  STOP_DISTANCE_DEVIATION: { zh: '止损距离偏离（STOP_DISTANCE_DEVIATION）', en: 'Stop distance deviation (STOP_DISTANCE_DEVIATION)' },
+  CONCENTRATION: { zh: '单标的集中度（CONCENTRATION）', en: 'Concentration (CONCENTRATION)' },
+  CORRELATION: { zh: '相关性（CORRELATION）', en: 'Correlation (CORRELATION)' },
+};
+
+// ---- 风险等级（features/position/types.ts RiskLevel；文案与 PositionPage 表单一致） ----
+export const RISK_LEVEL_LABELS: BilingualLabels = {
+  LOW: { zh: '低风险', en: 'Low risk' },
+  MEDIUM: { zh: '中风险', en: 'Medium risk' },
+  HIGH: { zh: '高风险', en: 'High risk' },
+};
+
+// ---- 周期档（features/position/types.ts Period；文案与 i18n 的 zone_tier_* 一致） ----
+export const PERIOD_TIER_LABELS: BilingualLabels = {
+  SCALP: { zh: '剥头皮', en: 'Scalp' },
+  INTRADAY: { zh: '短线', en: 'Intraday' },
+  SWING: { zh: '波段', en: 'Swing' },
+  POSITION: { zh: '长线', en: 'Position' },
+};
+
+// ---- 持仓方向（paper Position.side；与下单方向 BUY/SELL 区分） ----
+export const POSITION_SIDE_LABELS: BilingualLabels = {
+  LONG: { zh: '做多', en: 'Long' },
+  SHORT: { zh: '做空', en: 'Short' },
+};
+
+// ---- 持仓来源（需求 §16.6：页面上能查到持仓来源） ----
+export const POSITION_SOURCE_LABELS: BilingualLabels = {
+  FILLS: { zh: '成交累积', en: 'Fills' },
+  LEGACY: { zh: '历史数据', en: 'History' },
+};
+
+// ---- 现价来源（CANDLE = 最新收盘；AVG_PRICE = 回退均价） ----
+export const MARK_PRICE_SOURCE_LABELS: BilingualLabels = {
+  CANDLE: { zh: '最新收盘', en: 'Latest close' },
+  AVG_PRICE: { zh: '均价代填', en: 'Avg price' },
+};
+
+/**
+ * 订单拒绝原因（需求 §16.6 B6：界面不直接显示英文拒绝原因）。
+ * 已知值收集自 runtime/python/tradepulse_runtime/execution_engine/
+ * （matching.py / engine.py / risk.py / reconcile.py 的 VENUE_ 前缀）；
+ * 未知值由 enumLabel 回退原码，码值放 title 悬浮。
+ */
+export const ORDER_REJECT_REASON_LABELS: BilingualLabels = {
+  'insufficient cash': { zh: '现金不足', en: 'Insufficient cash' },
+  'insufficient position': { zh: '持仓不足', en: 'Insufficient position' },
+  'quantity must be positive': { zh: '数量必须大于 0', en: 'Quantity must be positive' },
+  'price must be positive': { zh: '价格必须大于 0', en: 'Price must be positive' },
+  'limit_price is required': { zh: '限价单缺少限价', en: 'Limit price is required' },
+  LIMIT_LIVE_NOT_ENABLED: { zh: '实盘限额交易未启用', en: 'Live limit trading not enabled' },
+  LIVE_TRADING_DISABLED: { zh: '实盘交易未开启', en: 'Live trading disabled' },
+  LIVE_SPOT_ONLY: { zh: '实盘仅支持现货', en: 'Live supports spot only' },
+  'missing connection_id': { zh: '缺少交易所连接', en: 'Missing connection id' },
+  'connection secrets not found': { zh: '找不到交易所连接密钥', en: 'Connection secrets not found' },
+  OKX_PASSPHRASE_MISSING: { zh: '缺少 OKX 口令（passphrase）', en: 'OKX passphrase missing' },
+  MAINNET_NOT_ALLOWED: { zh: '不允许连接主网', en: 'Mainnet not allowed' },
+  RISK_MAX_ORDER_VALUE: { zh: '超过单笔名义限额', en: 'Max order value exceeded' },
+  RISK_MAX_ORDERS_PER_MINUTE: { zh: '超过每分钟下单笔数限额', en: 'Max orders per minute exceeded' },
+  RISK_MAX_POSITION_VALUE_PER_INSTRUMENT: {
+    zh: '超过单标的仓位限额',
+    en: 'Max position value per instrument exceeded',
+  },
+  RISK_MAX_TOTAL_POSITION_VALUE: { zh: '超过总仓位限额', en: 'Max total position value exceeded' },
+};
+
+// ---- 模拟盘操作审计（需求 §16.6 B5：action 的中英文标签） ----
+export const PAPER_AUDIT_ACTION_LABELS: BilingualLabels = {
+  POSITION_FORCE_DELETE: { zh: '强制删除持仓', en: 'Position force-deleted' },
+  ACCOUNT_FORCE_DELETE: { zh: '连同持仓删除账户', en: 'Account deleted with positions' },
+  TEST_ACCOUNT_MARK: { zh: '标记为测试账户', en: 'Marked as test account' },
+  TEST_ACCOUNT_UNMARK: { zh: '取消测试标记', en: 'Test mark removed' },
+};
+
+// ---- 提醒状态（需求 §16.7：状态中文化，原码只放 title 悬停提示） ----
+export const ALERT_STATUS_LABELS: BilingualLabels = {
+  PENDING: { zh: '待发送', en: 'Pending' },
+  SENT: { zh: '已发送', en: 'Sent' },
+  PARTIAL: { zh: '部分发送', en: 'Partially sent' },
+  FAILED: { zh: '发送失败', en: 'Send failed' },
+  INBOX_ONLY: { zh: '仅站内', en: 'Inbox only' },
+  SILENCED: { zh: '已静默', en: 'Silenced' },
+};
+
+// ---- 提醒渠道类型（需求 §16.7：渠道中文化；WECOM_GROUP 已下线，EMAIL / SMS 暂无投递实现） ----
+export const ALERT_CHANNEL_KIND_LABELS: BilingualLabels = {
+  FEISHU_WEBHOOK: { zh: '飞书自定义机器人', en: 'Feishu webhook bot' },
+  FEISHU_APP: { zh: '飞书自建应用', en: 'Feishu custom app' },
+  WECOM_GROUP: { zh: '企业微信机器人（已下线）', en: 'WeCom bot (retired)' },
+  EMAIL: { zh: '邮件（暂无投递实现）', en: 'Email (no delivery yet)' },
+  SMS: { zh: '短信（暂无投递实现）', en: 'SMS (no delivery yet)' },
+};
+
+// ---- 提醒市场筛选（CN_STOCK / CRYPTO；与 ASSET_CLASS_LABELS 口径一致） ----
+export const ALERT_MARKET_LABELS: BilingualLabels = {
+  CN_STOCK: { zh: 'A 股', en: 'A-Share' },
+  CRYPTO: { zh: '加密货币', en: 'Crypto' },
+};

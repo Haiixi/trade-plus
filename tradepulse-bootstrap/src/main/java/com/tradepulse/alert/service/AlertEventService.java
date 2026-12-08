@@ -37,6 +37,7 @@ public class AlertEventService {
     private final AlertRuleRepository ruleRepository;
     private final AlertChannelRepository channelRepository;
     private final AlertDispatcher dispatcher;
+    private final AlertEventEnricher enricher;
 
     @Transactional
     public AlertEvent publish(
@@ -70,6 +71,8 @@ public class AlertEventService {
                 title,
                 body,
                 payload);
+        // 需求 §16.7：所有生产者共用这一落库入口，集中补全标的 / 市场两列（失败不影响写入）
+        enricher.enrich(event);
         event = eventRepository.save(event);
 
         AlertDispatcher.Result result = dispatcher.dispatch(event, channelsFor(userId, rule));
@@ -92,6 +95,18 @@ public class AlertEventService {
                     userId, level.trim().toUpperCase(), pageable);
         }
         return eventRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
+    }
+
+    /** 与 list 相同过滤条件下的总数，用于前端分页。 */
+    @Transactional(readOnly = true)
+    public long total(Long userId, boolean unreadOnly, String level) {
+        if (unreadOnly) {
+            return eventRepository.countByUserIdAndReadAtIsNull(userId);
+        }
+        if (level != null && !level.isBlank()) {
+            return eventRepository.countByUserIdAndLevel(userId, level.trim().toUpperCase());
+        }
+        return eventRepository.countByUserId(userId);
     }
 
     @Transactional(readOnly = true)

@@ -18,6 +18,10 @@ from tradepulse_runtime.execution_engine import db
 from tradepulse_runtime.execution_engine.engine import process_order
 from tradepulse_runtime.execution_engine.reconcile import reconcile_submitted_live_orders
 from tradepulse_runtime.execution_engine.signal_flow import drain_book_signals, drain_signals
+from tradepulse_runtime.execution_engine.signal_route import (
+    ROUTE_LEGACY,
+    signal_execution_route,
+)
 from tradepulse_runtime.execution_engine.okx_user_stream import (
     maybe_start_okx_user_stream_thread,
 )
@@ -67,6 +71,16 @@ def main() -> None:
         runner_id,
         reconcile_sec,
     )
+    if signal_execution_route() == ROUTE_LEGACY:
+        logger.warning(
+            "signal execution route=legacy: 旧行为（按订阅固定数量为信号直接建单）已启用，"
+            "可能与后端计划链路对同一信号重复下单，仅应用于回滚"
+        )
+    else:
+        logger.info(
+            "signal execution route=plan: 信号下单由后端计划链路处理，"
+            "本引擎只负责订单撮合与直接下单"
+        )
     maybe_start_user_stream_thread()
     maybe_start_okx_user_stream_thread()
 

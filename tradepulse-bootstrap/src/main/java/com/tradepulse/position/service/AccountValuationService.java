@@ -11,6 +11,7 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
+import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Position;
@@ -24,6 +25,15 @@ import lombok.RequiredArgsConstructor;
 /**
  * 账户估值：权益 = 现金 + Σ(数量 × 标记价)，并按分仓标签归层。
  * 标记价回退顺序：1d → 1h → 建仓均价。
+ *
+ * <p>两种取价口径（2026-12-08 起，需求 §16.4）：
+ * <ul>
+ *   <li>{@link #markPrice}：<b>估值口径</b>（权益、风控敞口、仓位上限、信号计划权益）——
+ *       有日线取日线、否则取 1 小时；改口径会连带影响仓位上限与风控计算，勿与展示口径混用；</li>
+ *   <li>{@link #latestClose}：<b>展示口径</b>（持仓现价 / 浮动盈亏、平仓缺省价）——
+ *       在 5m / 15m / 1h / 4h / 1d 里取 open_time 最新的一根收盘价（同一 open_time 取周期更细的），
+ *       盘中最新价不再被日线忽略。</li>
+ * </ul>
  */
 @Service
 @RequiredArgsConstructor
@@ -77,6 +87,10 @@ public class AccountValuationService {
         return used;
     }
 
+    /**
+     * 估值口径的标记价（权益 / 风控 / 仓位上限）：有日线取日线收盘、否则取 1 小时收盘。
+     * 展示与平仓缺省价不要用本方法——用 {@link #latestClose}（盘中最新价）。
+     */
     public Optional<BigDecimal> markPrice(String instrumentId) {
         for (String interval : MARK_INTERVALS) {
             var candle = candleRepository
@@ -86,5 +100,16 @@ public class AccountValuationService {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * 展示口径的「最新价」（持仓现价 / 浮动盈亏 / 平仓缺省价，需求 §16.4 随行情刷新）：
+     * 5m / 15m / 1h / 4h / 1d 里 open_time 最新的一根 K 线收盘价（同一 open_time 取周期更细的）；
+     * 每个周期各取最新一根（走索引）后合并挑选（持仓接口前端每 3 秒轮询一次）。都没有时返回空。
+     */
+    public Optional<BigDecimal> latestClose(String instrumentId) {
+        return candleRepository
+                .findLatestCloseByInstrumentIdAndBarIntervalIn(instrumentId)
+                .map(Candle::getClose);
     }
 }

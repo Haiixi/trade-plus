@@ -70,7 +70,8 @@ public class BinanceFuturesIngestController {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "Invalid candle batch JSON");
+                    "Invalid candle batch JSON")
+                    .withMessageZh("K 线批次 JSON 不合法");
         }
     }
 }

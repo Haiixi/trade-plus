@@ -139,12 +139,14 @@ public class ChartStudyService {
     public CompileResult compile(Long userId, CompileChartStudyRequest request) {
         if (request.schemaVersion() == null || request.schemaVersion() != 2) {
             throw new ChartApiException(
-                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "schemaVersion must be 2");
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "schemaVersion must be 2")
+                    .withMessageZh("schemaVersion 必须为 2");
         }
         String studyKind = normalizeStudyKind(request.studyKind());
         String language = request.language();
         if (language == null || language.isBlank()) {
-            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "language is required");
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "language is required")
+                    .withMessageZh("language 不能为空");
         }
         boolean pine = "pine".equalsIgnoreCase(language);
         if (!pine && !"python".equalsIgnoreCase(language)) {
@@ -171,7 +173,10 @@ public class ChartStudyService {
                     HttpStatus.TOO_MANY_REQUESTS,
                     "chart artifact limit of " + maxArtifactsPerUser
                             + " reached; delete unused artifacts first",
-                    true);
+                    true)
+                    .withMessageZh(
+                            "图表产物数量已达上限 " + maxArtifactsPerUser
+                                    + "，请先删除不再使用的产物");
         }
 
         String executableSource = sourceText;
@@ -182,7 +187,8 @@ public class ChartStudyService {
         ChartPythonClient.ValidateOutcome outcome = pythonClient.validate(executableSource);
         if (outcome.isUnavailable()) {
             throw new ChartApiException(
-                    "UPSTREAM_ERROR", HttpStatus.BAD_GATEWAY, outcome.message(), true);
+                    "UPSTREAM_ERROR", HttpStatus.BAD_GATEWAY, outcome.message(), true)
+                    .withMessageZh("图表编译服务暂不可用：" + outcome.message());
         }
         if (outcome.isFailed()) {
             String message = outcome.message();
@@ -193,7 +199,8 @@ public class ChartStudyService {
                     null,
                     null,
                     List.of(ChartApiException.diagnostic("VALIDATION_FAILED", "error", message, extractLine(message))),
-                    false);
+                    false)
+                    .withMessageZh("脚本校验未通过：" + message);
         }
         JsonNode meta = outcome.meta();
         if (pine) {
@@ -223,7 +230,8 @@ public class ChartStudyService {
     private String transpilePineStrategy(String sourceText) {
         IndicatorRuntimeClient.ChartTranspileOutcome outcome = runtimeClient.transpileChartStrategy(sourceText);
         if (outcome.upstream()) {
-            throw new ChartApiException("UPSTREAM_ERROR", HttpStatus.BAD_GATEWAY, outcome.error(), true);
+            throw new ChartApiException("UPSTREAM_ERROR", HttpStatus.BAD_GATEWAY, outcome.error(), true)
+                    .withMessageZh("Pine 转译服务暂不可用：" + outcome.error());
         }
         if (!outcome.ok()) {
             throw new ChartApiException(
@@ -233,14 +241,16 @@ public class ChartStudyService {
                     null,
                     null,
                     List.of(ChartApiException.diagnostic("VALIDATION_FAILED", "error", outcome.error(), extractLine(outcome.error()))),
-                    false);
+                    false)
+                    .withMessageZh("Pine 脚本转译失败：" + outcome.error());
         }
         return outcome.sourceText();
     }
 
     private static String normalizeStudyKind(String studyKind) {
         if (studyKind == null) {
-            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "studyKind is required");
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "studyKind is required")
+                    .withMessageZh("studyKind 不能为空");
         }
         if ("indicator".equalsIgnoreCase(studyKind)) {
             return "indicator";
@@ -249,7 +259,8 @@ public class ChartStudyService {
             return "strategy";
         }
         throw new ChartApiException(
-                "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "studyKind must be indicator or strategy");
+                "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "studyKind must be indicator or strategy")
+                .withMessageZh("studyKind 仅支持 indicator 或 strategy");
     }
 
     private static ChartApiException compilerUnavailable() {
@@ -261,17 +272,20 @@ public class ChartStudyService {
                 null,
                 List.of(ChartApiException.diagnostic(
                         "COMPILER_UNAVAILABLE", "error", "only language=python is supported in this build", null)),
-                false);
+                false)
+                .withMessageZh("当前构建仅支持 language=python");
     }
 
     private static String requireSource(String raw) {
         if (raw == null || raw.isBlank()) {
             throw new ChartApiException(
-                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "sourceText must not be blank");
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "sourceText must not be blank")
+                    .withMessageZh("sourceText 不能为空");
         }
         if (raw.getBytes(StandardCharsets.UTF_8).length > MAX_SOURCE_BYTES) {
             throw new ChartApiException(
-                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "sourceText exceeds 256KB limit");
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "sourceText exceeds 256KB limit")
+                    .withMessageZh("sourceText 超过 256KB 上限");
         }
         return raw;
     }
@@ -344,7 +358,8 @@ public class ChartStudyService {
 
     public CreationResult createSession(Long userId, byte[] rawBody, String idempotencyKey) {
         if (rawBody == null || rawBody.length == 0) {
-            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "request body is required");
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "request body is required")
+                    .withMessageZh("请求体不能为空");
         }
         String body = new String(rawBody, StandardCharsets.UTF_8);
         String bodyDigest = sha256Hex(body);
@@ -355,7 +370,8 @@ public class ChartStudyService {
                 throw new ChartApiException(
                         "CONFLICT",
                         HttpStatus.CONFLICT,
-                        "Idempotency-Key was already used with a different request body");
+                        "Idempotency-Key was already used with a different request body")
+                        .withMessageZh("Idempotency-Key 已被不同的请求体使用过");
             }
             if (!replay.isMiss()) {
                 replay.session().touch();
@@ -367,7 +383,8 @@ public class ChartStudyService {
             request = jsonMapper.readValue(body, CreateChartSessionRequest.class);
         } catch (Exception ex) {
             throw new ChartApiException(
-                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "malformed JSON request body");
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "malformed JSON request body")
+                    .withMessageZh("请求体不是合法 JSON");
         }
         ChartSession session = buildSession(userId, request);
         if (!registry.register(session)) {
@@ -375,7 +392,8 @@ public class ChartStudyService {
                     "RATE_LIMITED",
                     HttpStatus.TOO_MANY_REQUESTS,
                     "chart session limit of " + ChartSessionRegistry.MAX_SESSIONS_PER_USER + " reached",
-                    true);
+                    true)
+                    .withMessageZh("图表会话数量已达上限 " + ChartSessionRegistry.MAX_SESSIONS_PER_USER);
         }
         if (keyed) {
             registry.putIdempotencyIfAbsent(userId, idempotencyKey, bodyDigest, session.sessionId());
@@ -386,7 +404,8 @@ public class ChartStudyService {
     public Map<String, Object> snapshot(Long userId, String sessionId) {
         ChartSession session = registry.findOwned(userId, sessionId);
         if (session == null) {
-            throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart session not found");
+            throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart session not found")
+                    .withMessageZh("图表会话不存在");
         }
         session.touch();
         return snapshotWithHistoryFlag(session);
@@ -414,29 +433,35 @@ public class ChartStudyService {
     public Map<String, Object> history(Long userId, String sessionId, byte[] rawBody) {
         ChartSession session = registry.findOwned(userId, sessionId);
         if (session == null) {
-            throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart session not found");
+            throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart session not found")
+                    .withMessageZh("图表会话不存在");
         }
         if (rawBody == null || rawBody.length == 0) {
-            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "request body is required");
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "request body is required")
+                    .withMessageZh("请求体不能为空");
         }
         ChartHistoryRequest request;
         try {
             request = jsonMapper.readValue(new String(rawBody, StandardCharsets.UTF_8), ChartHistoryRequest.class);
         } catch (Exception ex) {
             throw new ChartApiException(
-                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "malformed JSON request body");
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "malformed JSON request body")
+                    .withMessageZh("请求体不是合法 JSON");
         }
         if (request.schemaVersion() != null && request.schemaVersion() != 2) {
-            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "schemaVersion must be 2");
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "schemaVersion must be 2")
+                    .withMessageZh("schemaVersion 必须为 2");
         }
         String token = request.snapshotToken();
         if (token == null || token.isBlank()) {
-            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "snapshotToken is required");
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "snapshotToken is required")
+                    .withMessageZh("snapshotToken 不能为空");
         }
         int limit = request.limit() == null ? DEFAULT_LIMIT : request.limit();
         if (limit < 1 || limit > MAX_LIMIT) {
             throw new ChartApiException(
-                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "limit must be within 1..2000");
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "limit must be within 1..2000")
+                    .withMessageZh("limit 必须在 1..2000 范围内");
         }
         boolean hasCursor = request.cursor() != null && !request.cursor().isBlank();
         boolean hasBoundary = request.beforeExclusive() != null && !request.beforeExclusive().isBlank();
@@ -444,11 +469,13 @@ public class ChartStudyService {
             throw new ChartApiException(
                     "VALIDATION_ERROR",
                     HttpStatus.BAD_REQUEST,
-                    "cursor and beforeExclusive are mutually exclusive");
+                    "cursor and beforeExclusive are mutually exclusive")
+                    .withMessageZh("cursor 与 beforeExclusive 不能同时使用");
         }
         if (!hasCursor && !hasBoundary) {
             throw new ChartApiException(
-                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "beforeExclusive or cursor is required");
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "beforeExclusive or cursor is required")
+                    .withMessageZh("必须提供 beforeExclusive 或 cursor");
         }
 
         synchronized (session.lock()) {
@@ -460,7 +487,8 @@ public class ChartStudyService {
                         "snapshotToken no longer matches the session; reload the snapshot",
                         null,
                         null,
-                        true);
+                        true)
+                        .withMessageZh("snapshotToken 已与会话不匹配，请重新加载快照");
             }
             Instant before = hasCursor
                     ? decodeHistoryCursor(request.cursor())
@@ -664,7 +692,8 @@ public class ChartStudyService {
             return ChartBarClock.parse(text);
         } catch (Exception ex) {
             throw new ChartApiException(
-                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "beforeExclusive is not a valid instant");
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "beforeExclusive is not a valid instant")
+                    .withMessageZh("beforeExclusive 不是合法的时间格式");
         }
     }
 
@@ -677,7 +706,8 @@ public class ChartStudyService {
 
     static Instant decodeHistoryCursor(String cursor) {
         if (cursor == null || !cursor.startsWith("cur_")) {
-            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "cursor is not valid");
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "cursor is not valid")
+                    .withMessageZh("cursor 不合法");
         }
         try {
             String decoded =
@@ -685,7 +715,8 @@ public class ChartStudyService {
                             Base64.getUrlDecoder().decode(cursor.substring(4)), StandardCharsets.UTF_8);
             return ChartBarClock.parse(decoded);
         } catch (Exception ex) {
-            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "cursor is not valid");
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "cursor is not valid")
+                    .withMessageZh("cursor 不合法");
         }
     }
 
@@ -701,24 +732,28 @@ public class ChartStudyService {
     public Map<String, Object> previewSession(Long userId, String sessionId, JsonNode previewBar) {
         ChartSession session = registry.findOwned(userId, sessionId);
         if (session == null) {
-            throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart session not found");
+            throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart session not found")
+                    .withMessageZh("图表会话不存在");
         }
         if (!session.currentBarPreview() || !currentBarPreviewEnabled()) {
             throw new ChartApiException(
                     "PREVIEW_UNSUPPORTED",
                     HttpStatus.CONFLICT,
-                    "current-bar preview is not offered by this deployment (close-only market)");
+                    "current-bar preview is not offered by this deployment (close-only market)")
+                    .withMessageZh("当前部署不提供未收盘 bar 预览（仅收盘行情）");
         }
         if (session.historical()) {
             throw new ChartApiException(
-                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "historical sessions do not support preview");
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "historical sessions do not support preview")
+                    .withMessageZh("历史会话不支持预览");
         }
         Map<String, String> bar = new LinkedHashMap<>();
         for (String field : List.of("openTime", "closeTime", "open", "high", "low", "close", "volume")) {
             String value = previewBar.path(field).asString(null);
             if (value == null || value.isBlank()) {
                 throw new ChartApiException(
-                        "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "preview bar needs " + field);
+                        "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "preview bar needs " + field)
+                        .withMessageZh("预览 bar 缺少字段 " + field);
             }
             bar.put(field, value);
         }
@@ -780,7 +815,8 @@ public class ChartStudyService {
     }
     public void deleteSession(Long userId, String sessionId) {
         if (!registry.delete(userId, sessionId)) {
-            throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart session not found");
+            throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart session not found")
+                    .withMessageZh("图表会话不存在");
         }
     }
 
@@ -797,7 +833,8 @@ public class ChartStudyService {
             publicId = UUID.fromString(artifactId);
         } catch (IllegalArgumentException ex) {
             throw new ChartApiException(
-                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "artifactId is not a valid UUID");
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "artifactId is not a valid UUID")
+                    .withMessageZh("artifactId 不是合法的 UUID");
         }
         ChartArtifact artifact = artifactRepository.findByUserIdAndPublicId(userId, publicId)
                 .orElse(null);
@@ -807,9 +844,11 @@ public class ChartStudyService {
                 throw new ChartApiException(
                         "FORBIDDEN",
                         HttpStatus.FORBIDDEN,
-                        "Platform built-in artifact is read-only and cannot be deleted");
+                        "Platform built-in artifact is read-only and cannot be deleted")
+                        .withMessageZh("平台内置产物只读，不能删除");
             }
-            throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart artifact not found");
+            throw new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Chart artifact not found")
+                    .withMessageZh("图表产物不存在");
         }
         List<String> revoked = new ArrayList<>();
         for (ChartSession session : registry.ownedSessions(userId)) {
@@ -937,19 +976,23 @@ public class ChartStudyService {
                                                     "ARTIFACT_UNAVAILABLE",
                                                     HttpStatus.UNPROCESSABLE_ENTITY,
                                                     "indicator " + existing.instanceId()
-                                                            + " is no longer available"));
+                                                            + " is no longer available")
+                                                    .withMessageZh(
+                                                            "指标 " + existing.instanceId() + " 已不可用"));
             if (!"ACTIVE".equals(indicator.getStatus())) {
                 throw new ChartApiException(
                         "ARTIFACT_UNAVAILABLE",
                         HttpStatus.UNPROCESSABLE_ENTITY,
-                        "indicator " + existing.instanceId() + " is not ACTIVE");
+                        "indicator " + existing.instanceId() + " is not ACTIVE")
+                        .withMessageZh("指标 " + existing.instanceId() + " 不是 ACTIVE 状态");
             }
             resolved = ResolvedStudy.ofIndicator(study, indicator);
         } else {
             throw new ChartApiException(
                     "VALIDATION_ERROR",
                     HttpStatus.BAD_REQUEST,
-                    "unsupported sourceRef.kind on existing study: " + kind);
+                    "unsupported sourceRef.kind on existing study: " + kind)
+                    .withMessageZh("已有 study 的 sourceRef.kind 不支持：" + kind);
         }
         resolved.effectiveParams = existing.params();
         return resolved;
@@ -977,27 +1020,32 @@ public class ChartStudyService {
     private ChartSession buildSession(Long userId, CreateChartSessionRequest request) {
         if (request.schemaVersion() == null || request.schemaVersion() != 2) {
             throw new ChartApiException(
-                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "schemaVersion must be 2");
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "schemaVersion must be 2")
+                    .withMessageZh("schemaVersion 必须为 2");
         }
         String instrumentId = request.instrumentId();
         if (instrumentId == null || instrumentId.isBlank()) {
-            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "instrumentId is required");
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "instrumentId is required")
+                    .withMessageZh("instrumentId 不能为空");
         }
         Intervals.requireSupported(request.interval());
         Instrument instrument =
                 instrumentRepository.findByInstrumentId(instrumentId).orElseThrow(
-                        () -> new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Instrument not found"));
+                        () -> new ChartApiException("NOT_FOUND", HttpStatus.NOT_FOUND, "Instrument not found")
+                                .withMessageZh("品种不存在"));
         String mode = request.mode() == null || request.mode().isBlank() ? "confirmed" : request.mode();
         if (!"confirmed".equals(mode)) {
             throw new ChartApiException(
                     "MODE_UNAVAILABLE",
                     HttpStatus.UNPROCESSABLE_ENTITY,
-                    "only mode=confirmed is available in this build");
+                    "only mode=confirmed is available in this build")
+                    .withMessageZh("当前构建仅支持 mode=confirmed");
         }
         int limit = request.limit() == null ? DEFAULT_LIMIT : request.limit();
         if (limit < 1 || limit > MAX_LIMIT) {
             throw new ChartApiException(
-                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "limit must be within 1..2000");
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "limit must be within 1..2000")
+                    .withMessageZh("limit 必须在 1..2000 范围内");
         }
         Instant asOf = null;
         if (request.asOf() != null && !request.asOf().isBlank()) {
@@ -1005,21 +1053,25 @@ public class ChartStudyService {
                 asOf = ChartBarClock.parse(request.asOf());
             } catch (Exception ex) {
                 throw new ChartApiException(
-                        "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "asOf is not a valid instant");
+                        "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "asOf is not a valid instant")
+                        .withMessageZh("asOf 不是合法的时间格式");
             }
             if (asOf.isAfter(Instant.now())) {
                 throw new ChartApiException(
-                        "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "asOf must not be in the future");
+                        "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "asOf must not be in the future")
+                        .withMessageZh("asOf 不能是未来时间");
             }
         }
 
         List<CreateChartSessionRequest.Study> studies = request.studies();
         if (studies == null || studies.isEmpty()) {
-            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "at least one study is required");
+            throw new ChartApiException("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "at least one study is required")
+                    .withMessageZh("至少需要一个 study");
         }
         if (studies.size() > MAX_STUDIES) {
             throw new ChartApiException(
-                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "at most " + MAX_STUDIES + " studies per session");
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "at most " + MAX_STUDIES + " studies per session")
+                    .withMessageZh("每个会话最多 " + MAX_STUDIES + " 个 study");
         }
         Set<String> instanceIds = new HashSet<>();
         for (CreateChartSessionRequest.Study study : studies) {
@@ -1028,11 +1080,13 @@ public class ChartStudyService {
                 throw new ChartApiException(
                         "VALIDATION_ERROR",
                         HttpStatus.BAD_REQUEST,
-                        "instanceId must match ^[A-Za-z][A-Za-z0-9_-]{0,31}$");
+                        "instanceId must match ^[A-Za-z][A-Za-z0-9_-]{0,31}$")
+                        .withMessageZh("instanceId 必须匹配 ^[A-Za-z][A-Za-z0-9_-]{0,31}$");
             }
             if (!instanceIds.add(instanceId)) {
                 throw new ChartApiException(
-                        "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "duplicate instanceId: " + instanceId);
+                        "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "duplicate instanceId: " + instanceId)
+                        .withMessageZh("instanceId 重复：" + instanceId);
             }
             String paneId = study.paneId() == null || study.paneId().isBlank() ? "main" : study.paneId();
             if (!"main".equals(paneId)) {
@@ -1043,7 +1097,10 @@ public class ChartStudyService {
                                 + " (only main is supported in this build)",
                         instanceId,
                         null,
-                        false);
+                        false)
+                        .withMessageZh(
+                                "instance " + instanceId + " 请求了 pane " + paneId
+                                        + "（当前构建仅支持 main）");
             }
         }
 
@@ -1156,7 +1213,8 @@ public class ChartStudyService {
             start = ChartBarClock.parse(historyStart);
         } catch (Exception ex) {
             throw new ChartApiException(
-                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "historyStart is not a valid instant");
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "historyStart is not a valid instant")
+                    .withMessageZh("historyStart 不是合法的时间格式");
         }
         List<ChartBar> read =
                 toChartBars(candleService.loadBarsForCompute(instrumentId, interval, start, asOf, maxComputedBars + 1), interval);
@@ -1166,13 +1224,18 @@ public class ChartStudyService {
                 // 与旧口径对齐：整段行情没有任何 bar 收盘于 asOf → HISTORICAL_VERSION_UNAVAILABLE；
                 // 否则 historyStart 的 bar 不在（closeTime ≤ asOf）前缀里 → 按 historyStart 不存在处理
                 if (!anyBarClosesAtOrBefore(instrumentId, interval, asOf)) {
-                    throw historicalVersionUnavailable("no bar closes at or before asOf " + requestAsOfText(asOf));
+                    throw historicalVersionUnavailable(
+                            "no bar closes at or before asOf " + requestAsOfText(asOf),
+                            "没有 bar 收盘于 asOf " + requestAsOfText(asOf) + " 之前");
                 }
                 throw historicalVersionUnavailable(
-                        "historyStart " + historyStart + " is not an existing bar openTime");
+                        "historyStart " + historyStart + " is not an existing bar openTime",
+                        "historyStart " + historyStart + " 不是已存在的 bar openTime");
             }
         } else if (read.isEmpty()) {
-            throw historicalVersionUnavailable("no bars available for this instrument/interval");
+            throw historicalVersionUnavailable(
+                    "no bars available for this instrument/interval",
+                    "该品种 / 周期没有可用的 bar 数据");
         }
         int startIdx = -1;
         for (int i = 0; i < read.size(); i++) {
@@ -1193,10 +1256,14 @@ public class ChartStudyService {
                         "COMPUTATION_TOO_LARGE",
                         HttpStatus.UNPROCESSABLE_ENTITY,
                         "computed window exceeds the " + maxComputedBars
-                                + "-bar budget; pin historyStart to a later bar");
+                                + "-bar budget; pin historyStart to a later bar")
+                        .withMessageZh(
+                                "计算窗口超出 " + maxComputedBars
+                                        + " 根预算，请把 historyStart 钉到更晚的一根 bar");
             }
             throw historicalVersionUnavailable(
-                    "historyStart " + historyStart + " is not an existing bar openTime");
+                    "historyStart " + historyStart + " is not an existing bar openTime",
+                    "historyStart " + historyStart + " 不是已存在的 bar openTime");
         }
         List<ChartBar> window = read.subList(startIdx, read.size());
         if (window.size() > maxComputedBars) {
@@ -1204,7 +1271,10 @@ public class ChartStudyService {
                     "COMPUTATION_TOO_LARGE",
                     HttpStatus.UNPROCESSABLE_ENTITY,
                     "computed window of " + window.size() + " bars exceeds the "
-                            + maxComputedBars + "-bar budget; pin historyStart to a later bar");
+                            + maxComputedBars + "-bar budget; pin historyStart to a later bar")
+                    .withMessageZh(
+                            "计算窗口 " + window.size() + " 根超出 " + maxComputedBars
+                                    + " 根预算，请把 historyStart 钉到更晚的一根 bar");
         }
         return window;
     }
@@ -1212,7 +1282,9 @@ public class ChartStudyService {
     /** 旧口径的最终空窗口校验（保持既有错误文案）。 */
     private static List<ChartBar> requireNonEmpty(List<ChartBar> bars) {
         if (bars.isEmpty()) {
-            throw historicalVersionUnavailable("no bars available for this instrument/interval");
+            throw historicalVersionUnavailable(
+                    "no bars available for this instrument/interval",
+                    "该品种 / 周期没有可用的 bar 数据");
         }
         return bars;
     }
@@ -1255,21 +1327,24 @@ public class ChartStudyService {
                                 new ChartApiException(
                                         "NOT_FOUND",
                                         HttpStatus.NOT_FOUND,
-                                        "Chart artifact not found"));
+                                        "Chart artifact not found")
+                                        .withMessageZh("图表产物不存在"));
     }
 
     private ResolvedStudy resolveStudy(Long userId, CreateChartSessionRequest.Study study) {
         CreateChartSessionRequest.SourceRef ref = study.sourceRef();
         if (ref == null || ref.kind() == null || ref.kind().isBlank()) {
             throw new ChartApiException(
-                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "sourceRef.kind is required");
+                    "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "sourceRef.kind is required")
+                    .withMessageZh("sourceRef.kind 不能为空");
         }
         String instanceId = study.instanceId();
         return switch (ref.kind()) {
             case "artifact" -> {
                 if (ref.artifactId() == null) {
                     throw new ChartApiException(
-                            "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "sourceRef.artifactId is required");
+                            "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "sourceRef.artifactId is required")
+                            .withMessageZh("sourceRef.artifactId 不能为空");
                 }
                 ChartArtifact artifact = findOwnedOrPlatformArtifact(userId, ref.artifactId());
                 yield ResolvedStudy.ofArtifact(study, artifact);
@@ -1277,7 +1352,8 @@ public class ChartStudyService {
             case "indicator" -> {
                 if (ref.publicId() == null) {
                     throw new ChartApiException(
-                            "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "sourceRef.publicId is required");
+                            "VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "sourceRef.publicId is required")
+                            .withMessageZh("sourceRef.publicId 不能为空");
                 }
                 CustomIndicator indicator =
                         indicatorRepository
@@ -1285,7 +1361,8 @@ public class ChartStudyService {
                                 .orElseThrow(
                                         () ->
                                                 new ChartApiException(
-                                                        "NOT_FOUND", HttpStatus.NOT_FOUND, "Indicator not found"));
+                                                        "NOT_FOUND", HttpStatus.NOT_FOUND, "Indicator not found")
+                                                        .withMessageZh("指标不存在"));
                 if (!"ACTIVE".equals(indicator.getStatus())) {
                     throw new ChartApiException(
                             "ARTIFACT_UNAVAILABLE",
@@ -1293,7 +1370,8 @@ public class ChartStudyService {
                             "indicator is not ACTIVE (status " + indicator.getStatus() + ")",
                             instanceId,
                             null,
-                            false);
+                            false)
+                            .withMessageZh("指标不是 ACTIVE 状态（当前 " + indicator.getStatus() + "）");
                 }
                 yield ResolvedStudy.ofIndicator(study, indicator);
             }
@@ -1302,7 +1380,8 @@ public class ChartStudyService {
                     throw new ChartApiException(
                             "VALIDATION_ERROR",
                             HttpStatus.BAD_REQUEST,
-                            "sourceRef.publicId and sourceRef.versionNo are required for strategy sources");
+                            "sourceRef.publicId and sourceRef.versionNo are required for strategy sources")
+                            .withMessageZh("策略来源必须提供 sourceRef.publicId 与 sourceRef.versionNo");
                 }
                 yield ResolvedStudy.ofStrategy(
                         study, strategySourcePort.readSource(userId, ref.publicId(), ref.versionNo()));
@@ -1310,7 +1389,8 @@ public class ChartStudyService {
             default -> throw new ChartApiException(
                     "VALIDATION_ERROR",
                     HttpStatus.BAD_REQUEST,
-                    "unsupported sourceRef.kind: " + ref.kind());
+                    "unsupported sourceRef.kind: " + ref.kind())
+                    .withMessageZh("不支持的 sourceRef.kind：" + ref.kind());
         };
     }
 
@@ -1329,7 +1409,8 @@ public class ChartStudyService {
                         "renderer is missing required capabilities for instance " + r.study.instanceId(),
                         r.study.instanceId(),
                         missing.stream().sorted().toList(),
-                        false);
+                        false)
+                        .withMessageZh("渲染器缺少 instance " + r.study.instanceId() + " 所需的能力");
             }
         }
     }
@@ -1347,12 +1428,12 @@ public class ChartStudyService {
             if (provided instanceof Number number && (number.intValue() == 0 || number.intValue() == 1)) {
                 return number.intValue() == 1;
             }
-            throw paramError(spec.key(), instanceId, provided, "must be a boolean");
+            throw paramError(spec.key(), instanceId, provided, "must be a boolean", " 必须是布尔值");
         }
         if ("color".equals(spec.type())) {
             String text = provided == null ? spec.defaultText() : String.valueOf(provided);
             if (text == null || !text.matches("^#[0-9A-Fa-f]{6}$")) {
-                throw paramError(spec.key(), instanceId, provided, "must match #RRGGBB");
+                throw paramError(spec.key(), instanceId, provided, "must match #RRGGBB", " 必须匹配 #RRGGBB 格式");
             }
             return text.toUpperCase();
         }
@@ -1362,13 +1443,13 @@ public class ChartStudyService {
                 text = "";
             }
             if (!text.isEmpty() && !TIMEFRAME_PATTERN.matcher(text).matches()) {
-                throw paramError(spec.key(), instanceId, provided, "must be a timeframe like 15m or 1D");
+                throw paramError(spec.key(), instanceId, provided, "must be a timeframe like 15m or 1D", " 必须是 15m、1D 这类周期格式");
             }
             return text;
         }
         String text = provided == null ? spec.defaultText() : String.valueOf(provided);
         if (text == null || !spec.options().contains(text)) {
-            throw paramError(spec.key(), instanceId, provided, "must be one of " + spec.options());
+            throw paramError(spec.key(), instanceId, provided, "must be one of " + spec.options(), " 必须是 " + spec.options() + " 之一");
         }
         return text;
     }
@@ -1389,16 +1470,16 @@ public class ChartStudyService {
             } else {
                 double number = toNumber(spec.key(), r.study.instanceId(), provided);
                 if (!Double.isFinite(number)) {
-                    throw paramError(spec.key(), r.study.instanceId(), provided, "is not a finite number");
+                    throw paramError(spec.key(), r.study.instanceId(), provided, "is not a finite number", " 不是有限数值");
                 }
                 if ("int".equals(spec.type()) && number != Math.floor(number)) {
-                    throw paramError(spec.key(), r.study.instanceId(), provided, "must be an integer");
+                    throw paramError(spec.key(), r.study.instanceId(), provided, "must be an integer", " 必须是整数");
                 }
                 if (spec.min() != null && number < spec.min()) {
-                    throw paramError(spec.key(), r.study.instanceId(), provided, "below min " + spec.min());
+                    throw paramError(spec.key(), r.study.instanceId(), provided, "below min " + spec.min(), " 不能小于最小值 " + spec.min());
                 }
                 if (spec.max() != null && number > spec.max()) {
-                    throw paramError(spec.key(), r.study.instanceId(), provided, "above max " + spec.max());
+                    throw paramError(spec.key(), r.study.instanceId(), provided, "above max " + spec.max(), " 不能大于最大值 " + spec.max());
                 }
                 value = "int".equals(spec.type()) ? (long) number : (Double) number;
             }
@@ -1410,7 +1491,8 @@ public class ChartStudyService {
                     throw new ChartApiException(
                             "VALIDATION_ERROR",
                             HttpStatus.BAD_REQUEST,
-                            "unknown param " + key + " for instance " + r.study.instanceId());
+                            "unknown param " + key + " for instance " + r.study.instanceId())
+                            .withMessageZh("instance " + r.study.instanceId() + " 不支持参数 " + key);
                 }
             }
         }
@@ -1425,22 +1507,25 @@ public class ChartStudyService {
             try {
                 return Double.parseDouble(text.trim());
             } catch (NumberFormatException ex) {
-                throw paramError(key, instanceId, raw, "is not a number");
+                throw paramError(key, instanceId, raw, "is not a number", " 不是数字");
             }
         }
-        throw paramError(key, instanceId, raw, "is not a number");
+        throw paramError(key, instanceId, raw, "is not a number", " 不是数字");
     }
 
-    private static ChartApiException paramError(String key, String instanceId, Object value, String reason) {
+    private static ChartApiException paramError(
+            String key, String instanceId, Object value, String reason, String reasonZh) {
         return new ChartApiException(
                 "VALIDATION_ERROR",
                 HttpStatus.BAD_REQUEST,
-                "invalid param " + key + "=" + value + " for instance " + instanceId + " (" + reason + ")");
+                "invalid param " + key + "=" + value + " for instance " + instanceId + " (" + reason + ")")
+                .withMessageZh("参数不合法：instance " + instanceId + " 的 " + key + "=" + value + reasonZh);
     }
 
-    private static ChartApiException historicalVersionUnavailable(String message) {
+    private static ChartApiException historicalVersionUnavailable(String message, String messageZh) {
         return new ChartApiException(
-                "HISTORICAL_VERSION_UNAVAILABLE", HttpStatus.UNPROCESSABLE_ENTITY, message);
+                "HISTORICAL_VERSION_UNAVAILABLE", HttpStatus.UNPROCESSABLE_ENTITY, message)
+                .withMessageZh(messageZh);
     }
 
     private static String requestAsOfText(Instant asOf) {
@@ -1501,7 +1586,8 @@ public class ChartStudyService {
                     null,
                     null,
                     null,
-                    outcome.upstream());
+                    outcome.upstream())
+                    .withMessageZh("study " + r.study.instanceId() + " 计算失败：" + outcome.error());
         }
         Map<String, Integer> indexByTime = new LinkedHashMap<>();
         for (int i = 0; i < computed.size(); i++) {
@@ -1612,11 +1698,13 @@ public class ChartStudyService {
             throw new ChartApiException(
                     "VALIDATION_ERROR",
                     HttpStatus.BAD_REQUEST,
-                    "study " + r.study.instanceId() + " failed: " + outcome.message());
+                    "study " + r.study.instanceId() + " failed: " + outcome.message())
+                    .withMessageZh("study " + r.study.instanceId() + " 计算失败：" + outcome.message());
         }
         if (outcome.isUnavailable()) {
             throw new ChartApiException(
-                    "UPSTREAM_ERROR", HttpStatus.BAD_GATEWAY, outcome.message(), true);
+                    "UPSTREAM_ERROR", HttpStatus.BAD_GATEWAY, outcome.message(), true)
+                    .withMessageZh("图表计算服务暂不可用：" + outcome.message());
         }
         int warmup = r.warmup;
         // 每个 series：过滤出发布窗口内 compute index ≥ warmup 的点
@@ -1722,12 +1810,14 @@ public class ChartStudyService {
         if (outcome.error() != null) {
             if (outcome.upstream()) {
                 throw new ChartApiException(
-                        "UPSTREAM_ERROR", HttpStatus.BAD_GATEWAY, outcome.error(), true);
+                        "UPSTREAM_ERROR", HttpStatus.BAD_GATEWAY, outcome.error(), true)
+                        .withMessageZh("指标计算服务暂不可用：" + outcome.error());
             }
             throw new ChartApiException(
                     "VALIDATION_ERROR",
                     HttpStatus.BAD_REQUEST,
-                    "study " + r.study.instanceId() + " failed: " + outcome.error());
+                    "study " + r.study.instanceId() + " failed: " + outcome.error())
+                    .withMessageZh("study " + r.study.instanceId() + " 计算失败：" + outcome.error());
         }
         Map<String, Object> studyFragment = buildV1Fragment(r, outcome.points(), computed, firstPublishedIndex);
         return new ChartSession.ChartStudy(

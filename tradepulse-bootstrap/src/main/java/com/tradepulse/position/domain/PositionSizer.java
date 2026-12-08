@@ -31,7 +31,8 @@ public final class PositionSizer {
         Period period = input.period() == null ? Period.INTRADAY : input.period();
         BigDecimal leverage = BigDecimal.valueOf(input.leverage());
 
-        BigDecimal riskPct = period.riskPct().min(tier.maxRiskPct());
+        BigDecimal riskPct = (input.riskPctOverride() == null ? period.riskPct() : input.riskPctOverride())
+                    .min(tier.maxRiskPct());
         BigDecimal riskBudget = equity.multiply(riskPct).divide(Decimals.HUNDRED, Decimals.MC);
 
         BigDecimal distance = resolved.distance();

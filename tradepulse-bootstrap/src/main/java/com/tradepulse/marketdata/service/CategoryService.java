@@ -75,7 +75,8 @@ public class CategoryService {
                         request.scope(), request.assetClass(), request.slug(), principal.getUserId());
         if (categoryRepository.existsByCategoryId(categoryId)) {
             throw new ApiException(
-                    ErrorCode.CONFLICT, HttpStatus.CONFLICT, "Category already exists");
+                    ErrorCode.CONFLICT, HttpStatus.CONFLICT, "Category already exists")
+                    .withMessageZh("类别已存在");
         }
 
         Instant now = Instant.now();
@@ -142,12 +143,14 @@ public class CategoryService {
                                             new ApiException(
                                                     ErrorCode.NOT_FOUND,
                                                     HttpStatus.NOT_FOUND,
-                                                    "Instrument not found"));
+                                                    "Instrument not found")
+                                                    .withMessageZh("品种不存在"));
             if (instrument.getAssetClass() != category.getAssetClass()) {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
-                        "Instrument asset class does not match category");
+                        "Instrument asset class does not match category")
+                        .withMessageZh("品种的资产类别与类别不匹配");
             }
             if (!instrumentCategoryRepository.existsByCategoryIdAndInstrumentId(
                     categoryId, instrumentId)) {
@@ -164,7 +167,8 @@ public class CategoryService {
         if (!instrumentCategoryRepository.existsByCategoryIdAndInstrumentId(
                 categoryId, instrumentId)) {
             throw new ApiException(
-                    ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Membership not found");
+                    ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Membership not found")
+                    .withMessageZh("成员关系不存在");
         }
         instrumentCategoryRepository.deleteByCategoryIdAndInstrumentId(categoryId, instrumentId);
     }
@@ -183,11 +187,13 @@ public class CategoryService {
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
-                                                "Category not found"));
+                                                "Category not found")
+                                                .withMessageZh("类别不存在"));
         if (category.getScope() == CategoryScope.USER
                 && !Objects.equals(category.getOwnerUserId(), userId)) {
             throw new ApiException(
-                    ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Category not found");
+                    ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Category not found")
+                    .withMessageZh("类别不存在");
         }
         return category;
     }
@@ -216,7 +222,8 @@ public class CategoryService {
         }
         if (taken) {
             throw new ApiException(
-                    ErrorCode.CONFLICT, HttpStatus.CONFLICT, "Category slug already exists");
+                    ErrorCode.CONFLICT, HttpStatus.CONFLICT, "Category slug already exists")
+                    .withMessageZh("类别 slug 已存在");
         }
     }
 

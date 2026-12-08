@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../../../shared/http';
+import { apiErrorText } from '../../../shared/http/errors';
+import { ASSET_CLASS_OPTION_LABELS, enumLabel } from '../../../shared/enumLabels';
+import { useI18n } from '../../../shared/i18n';
 import { fetchInstruments } from '../../markets/api';
 import type { AssetClass, Instrument } from '../../markets/types';
 
@@ -8,6 +11,7 @@ type ScreeningPanelProps = {
 };
 
 export function ScreeningPanel({ onPick }: ScreeningPanelProps) {
+  const { lang } = useI18n();
   const [assetClass, setAssetClass] = useState<AssetClass>('CN_STOCK');
   const [q, setQ] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
@@ -40,14 +44,14 @@ export function ScreeningPanel({ onPick }: ScreeningPanelProps) {
       setItems(res.items);
       setTotal(res.total);
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, lang));
       else setError('搜索标的失败');
       setItems([]);
       setTotal(0);
     } finally {
       setLoading(false);
     }
-  }, [assetClass, debouncedQ]);
+  }, [assetClass, debouncedQ, lang]);
 
   useEffect(() => {
     void search();
@@ -68,8 +72,8 @@ export function ScreeningPanel({ onPick }: ScreeningPanelProps) {
             onChange={(e) => setAssetClass(e.target.value as AssetClass)}
             aria-label="资产类别"
           >
-            <option value="CN_STOCK">CN_STOCK</option>
-            <option value="CRYPTO">CRYPTO</option>
+            <option value="CN_STOCK">{enumLabel(ASSET_CLASS_OPTION_LABELS, 'CN_STOCK', lang)}</option>
+            <option value="CRYPTO">{enumLabel(ASSET_CLASS_OPTION_LABELS, 'CRYPTO', lang)}</option>
           </select>
           <input
             className="input"

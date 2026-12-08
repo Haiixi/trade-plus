@@ -9,6 +9,8 @@ import type {
   PlanList,
   PlanStatus,
   PrecheckResult,
+  ShadowOrderList,
+  ShadowOrderStatus,
 } from './types';
 
 export async function calculatePosition(body: CalculateBody): Promise<CalculationResult> {
@@ -47,6 +49,22 @@ export async function deletePlan(publicId: string): Promise<void> {
   return apiFetch(`/api/v1/position-plans/${encodeURIComponent(publicId)}`, {
     method: 'DELETE',
   });
+}
+
+/**
+ * 影子订单列表（需求 §15.3 Q7）：只返回当前用户；status 为空 = 全部；
+ * summary 是该用户全量口径，不受 status 过滤影响。
+ */
+export async function fetchShadowOrders(
+  status?: ShadowOrderStatus,
+  page = 0,
+  size = 20,
+): Promise<ShadowOrderList> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (status) {
+    params.set('status', status);
+  }
+  return apiFetch(`/api/v1/shadow-orders?${params.toString()}`);
 }
 
 export async function fetchAllocation(

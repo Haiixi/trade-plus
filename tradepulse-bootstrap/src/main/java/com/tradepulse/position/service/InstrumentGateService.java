@@ -41,7 +41,9 @@ public class InstrumentGateService {
         try {
             windows = GateEvaluator.parseWindows(tradingWindows);
         } catch (IllegalArgumentException ex) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, ex.getMessage());
+            // 底层消息本身是中文，中文透传
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, ex.getMessage())
+                    .withMessageZh(ex.getMessage());
         }
         InstrumentGate gate = repository.findById(instrumentId.trim())
                 .orElseGet(() -> InstrumentGate.of(instrumentId.trim()));

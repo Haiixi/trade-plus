@@ -82,7 +82,8 @@ public class SinaCnTrendAdapter {
             throw new ApiException(
                     ErrorCode.UPSTREAM_ERROR,
                     HttpStatus.BAD_GATEWAY,
-                    "Sina trend request failed: " + ex.getMessage());
+                    "Sina trend request failed: " + ex.getMessage())
+                    .withMessageZh("新浪分时请求失败：" + ex.getMessage());
         }
     }
 
@@ -171,7 +172,8 @@ public class SinaCnTrendAdapter {
             throw new ApiException(
                     ErrorCode.UPSTREAM_ERROR,
                     HttpStatus.BAD_GATEWAY,
-                    "unexpected Sina trend response");
+                    "unexpected Sina trend response")
+                    .withMessageZh("新浪分时响应格式异常");
         }
         JsonNode array;
         try {
@@ -180,7 +182,8 @@ public class SinaCnTrendAdapter {
             throw new ApiException(
                     ErrorCode.UPSTREAM_ERROR,
                     HttpStatus.BAD_GATEWAY,
-                    "Sina trend JSON parse failed");
+                    "Sina trend JSON parse failed")
+                    .withMessageZh("新浪分时数据解析失败");
         }
         if (!array.isArray()) {
             return List.of();

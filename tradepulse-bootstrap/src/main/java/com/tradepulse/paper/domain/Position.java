@@ -39,6 +39,9 @@ public class Position {
     @Column(name = "strategy_id")
     private Long strategyId;
 
+    @jakarta.persistence.Column(name = "allocation_id")
+    private Long allocationId;
+
     public Position(
             Long accountId,
             String instrumentId,

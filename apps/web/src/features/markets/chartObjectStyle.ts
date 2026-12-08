@@ -1,7 +1,9 @@
 import { objectGroupOf } from './chartStudyState.ts';
 
-/** 单类对象的样式覆盖（对应 TV 「样式」页签里逐元素的线型 / 线宽 / 字号）。 */
+/** 单类对象的样式覆盖（对应 TV 「样式」页签里逐元素的颜色 / 线型 / 线宽 / 字号）。 */
 export type ObjectStyleOverride = {
+  /** 覆盖颜色（#RRGGBB）；缺省回落到脚本/主题默认色。 */
+  color?: string;
   lineStyle?: 'solid' | 'dashed' | 'dotted';
   lineWidth?: number;
   labelSize?: 'tiny' | 'small' | 'normal';
@@ -16,6 +18,13 @@ export type ObjectStyleOverrides = Record<string, LayerStyleOverrides>;
 export const STYLE_LINE_STYLES = ['solid', 'dashed', 'dotted'] as const;
 export const STYLE_LABEL_SIZES = ['tiny', 'small', 'normal'] as const;
 export const STYLE_LINE_WIDTHS = [1, 2, 3] as const;
+
+/** 颜色覆盖的合法形状：#RRGGBB（加载时校验，非法值丢弃）。 */
+const COLOR_HEX_RE = /^#[0-9A-Fa-f]{6}$/;
+
+export function isValidStyleColor(value: unknown): value is string {
+  return typeof value === 'string' && COLOR_HEX_RE.test(value);
+}
 
 /** 可见范围：这些周期上隐藏该图层。与行情页周期按钮完全一致（无 1m）。 */
 export const VISIBILITY_INTERVALS = ['5m', '15m', '1h', '4h', '1d', '1w', '1M', '1y'] as const;
@@ -67,6 +76,9 @@ export function loadStyleOverrides(): ObjectStyleOverrides {
     for (const [group, value] of Object.entries(groups)) {
       if (!isPlainObject(value)) continue;
       const entry: ObjectStyleOverride = {};
+      if (isValidStyleColor(value.color)) {
+        entry.color = value.color.toUpperCase();
+      }
       if ((STYLE_LINE_STYLES as readonly unknown[]).includes(value.lineStyle)) {
         entry.lineStyle = value.lineStyle as ObjectStyleOverride['lineStyle'];
       }
@@ -96,7 +108,7 @@ export function resolveObjectStyle(
   const group = objectGroupOf(objectType);
   const override = overrides?.[group] ?? {};
   return {
-    color: base.color,
+    color: override.color ?? base.color,
     opacity: base.opacity,
     lineStyle: override.lineStyle ?? base.lineStyle ?? 'dashed',
     lineWidth: override.lineWidth ?? 1,

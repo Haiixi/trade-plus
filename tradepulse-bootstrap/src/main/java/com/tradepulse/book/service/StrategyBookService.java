@@ -37,6 +37,7 @@ import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.support.MoneyFormats;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.repo.AccountRepository;
+import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.repo.SignalRepository;
 import com.tradepulse.strategy.repo.StrategyRepository;
@@ -66,6 +67,7 @@ public class StrategyBookService {
     private final AccountRepository accountRepository;
     private final ConnectionRepository connectionRepository;
     private final SignalRepository signalRepository;
+    private final OrderRepository orderRepository;
 
     @Value("${tradepulse.exchange.allow-mainnet:false}")
     private boolean allowMainnet;
@@ -165,10 +167,42 @@ public class StrategyBookService {
         return toDetail(book, members);
     }
 
+    /** 删除组合：先解绑引用它的订单（orders.book_id 无外键，行保留不留悬空 id），融合信号随外键级联消失。 */
     @Transactional
     public void delete(AuthUserPrincipal principal, String publicId) {
         Book book = requireAccessible(principal, publicId);
+        orderRepository.clearBook(book.getId());
         bookRepository.delete(book);
+    }
+
+    /**
+     * 单独移除一个组合成员（需求 Q2 / R6 / D2）：属主判定与 delete/replaceMembers 同口径
+     * （未知组合 404、他人组合 403、非法 UUID 400）；成员不在组合里 → 404。
+     * 与 replaceMembers 一致允许移除最后一个成员（组合可空）。
+     */
+    @Transactional
+    public void removeMember(
+            AuthUserPrincipal principal, String bookPublicId, String strategyPublicIdRaw) {
+        Book book = requireAccessible(principal, bookPublicId);
+        UUID strategyPublicId = parseUuid(strategyPublicIdRaw);
+        Strategy strategy =
+                strategyRepository
+                        .findByPublicId(strategyPublicId)
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.NOT_FOUND,
+                                                HttpStatus.NOT_FOUND,
+                                                "Member not found")
+                                                .withMessageZh("成员不存在"));
+        int removed =
+                bookMemberRepository.deleteByBookIdAndStrategyId(book.getId(), strategy.getId());
+        if (removed == 0) {
+            throw new ApiException(
+                    ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Member not found")
+                    .withMessageZh("成员不存在");
+        }
+        book.setUpdatedAt(Instant.now());
     }
 
     private Book requireAccessible(AuthUserPrincipal principal, String publicIdRaw) {
@@ -179,9 +213,11 @@ public class StrategyBookService {
                         .orElseThrow(
                                 () ->
                                         new ApiException(
-                                                ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Book not found"));
+                                                ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Book not found")
+                                                .withMessageZh("组合不存在"));
         if (!book.getUserId().equals(principal.getUserId())) {
-            throw new ApiException(ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Book access denied");
+            throw new ApiException(ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Book access denied")
+                    .withMessageZh("无权访问该组合");
         }
         return book;
     }
@@ -200,7 +236,8 @@ public class StrategyBookService {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
-                        "duplicate strategyPublicId in members");
+                        "duplicate strategyPublicId in members")
+                        .withMessageZh("members 中存在重复的 strategyPublicId");
             }
             Strategy strategy =
                     strategyRepository
@@ -210,16 +247,19 @@ public class StrategyBookService {
                                             new ApiException(
                                                     ErrorCode.VALIDATION_ERROR,
                                                     HttpStatus.BAD_REQUEST,
-                                                    "Strategy not found"));
+                                                    "Strategy not found")
+                                                    .withMessageZh("策略不存在"));
             if (!strategy.getUserId().equals(userId)) {
                 throw new ApiException(
-                        ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Strategy access denied");
+                        ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Strategy access denied")
+                        .withMessageZh("无权访问该策略");
             }
             if (!bookAssetClass.equals(strategy.getAssetClass())) {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
-                        "member assetClass must match book");
+                        "member assetClass must match book")
+                        .withMessageZh("成员的 assetClass 必须与组合一致");
             }
             int sortOrder = item.sortOrder() != null ? item.sortOrder() : i;
             resolved.add(new ResolvedMember(strategy, sortOrder, parseWeight(item.weight())));
@@ -348,7 +388,8 @@ public class StrategyBookService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "accountPublicId is required when execution is enabled");
+                    "accountPublicId is required when execution is enabled")
+                    .withMessageZh("启用自动执行时必须提供 accountPublicId");
         }
         Account account =
                 accountRepository
@@ -358,25 +399,29 @@ public class StrategyBookService {
                                         new ApiException(
                                                 ErrorCode.VALIDATION_ERROR,
                                                 HttpStatus.BAD_REQUEST,
-                                                "Account not found or access denied"));
+                                                "Account not found or access denied")
+                                                .withMessageZh("账户不存在或无权访问"));
         if (!account.getUserId().equals(principal.getUserId())) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "Account not found or access denied");
+                    "Account not found or access denied")
+                    .withMessageZh("账户不存在或无权访问");
         }
         if (!book.getAssetClass().equals(account.getAssetClass())) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "Account assetClass must match book");
+                    "Account assetClass must match book")
+                    .withMessageZh("账户的 assetClass 必须与组合一致");
         }
         if (MODE_LIVE.equals(book.getExecutionMode())) {
             if (book.getConnectionId() == null) {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
-                        "connectionPublicId is required for LIVE mode");
+                        "connectionPublicId is required for LIVE mode")
+                        .withMessageZh("LIVE 下单环境必须提供 connectionPublicId");
             }
             Connection connection =
                     connectionRepository
@@ -386,7 +431,8 @@ public class StrategyBookService {
                                             new ApiException(
                                                     ErrorCode.VALIDATION_ERROR,
                                                     HttpStatus.BAD_REQUEST,
-                                                    "Exchange connection not found"));
+                                                    "Exchange connection not found")
+                                                    .withMessageZh("交易所连接不存在"));
             assertLiveConnection(principal, account, connection);
         }
     }
@@ -402,12 +448,14 @@ public class StrategyBookService {
                                         new ApiException(
                                                 ErrorCode.VALIDATION_ERROR,
                                                 HttpStatus.BAD_REQUEST,
-                                                "Account not found or access denied"));
+                                                "Account not found or access denied")
+                                                .withMessageZh("账户不存在或无权访问"));
         if (!book.getAssetClass().equals(account.getAssetClass())) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "Account assetClass must match book");
+                    "Account assetClass must match book")
+                    .withMessageZh("账户的 assetClass 必须与组合一致");
         }
         return account;
     }
@@ -422,7 +470,8 @@ public class StrategyBookService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "accountPublicId is required for LIVE mode");
+                    "accountPublicId is required for LIVE mode")
+                    .withMessageZh("LIVE 下单环境必须提供 accountPublicId");
         }
         UUID connectionPublicId = parseUuid(connectionPublicIdRaw);
         Connection connection =
@@ -433,7 +482,8 @@ public class StrategyBookService {
                                         new ApiException(
                                                 ErrorCode.VALIDATION_ERROR,
                                                 HttpStatus.BAD_REQUEST,
-                                                "Exchange connection not found"));
+                                                "Exchange connection not found")
+                                                .withMessageZh("交易所连接不存在"));
         assertLiveConnection(principal, account, connection);
         return connection;
     }
@@ -444,38 +494,44 @@ public class StrategyBookService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "LIVE orders require a CRYPTO account");
+                    "LIVE orders require a CRYPTO account")
+                    .withMessageZh("LIVE 下单需要 CRYPTO 账户");
         }
         if (!connection.getUserId().equals(principal.getUserId())) {
             throw new ApiException(
                     ErrorCode.FORBIDDEN,
                     HttpStatus.FORBIDDEN,
-                    "Exchange connection access denied");
+                    "Exchange connection access denied")
+                    .withMessageZh("无权访问该交易所连接");
         }
         if (!CONNECTION_ACTIVE.equalsIgnoreCase(connection.getStatus())) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "Exchange connection must be ACTIVE");
+                    "Exchange connection must be ACTIVE")
+                    .withMessageZh("交易所连接必须为 ACTIVE");
         }
         if (!isLiveCryptoVenue(connection.getVenue())) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "LIVE currently supports BINANCE or OKX");
+                    "LIVE currently supports BINANCE or OKX")
+                    .withMessageZh("LIVE 目前仅支持 BINANCE 或 OKX");
         }
         String network =
                 connection.getNetwork() == null ? "" : connection.getNetwork().toUpperCase(Locale.ROOT);
         if (NETWORK_MAINNET.equals(network) && !allowMainnet) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "MAINNET is not allowed");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "MAINNET is not allowed")
+                    .withMessageZh("不允许使用 MAINNET");
         }
         if (!NETWORK_TESTNET.equals(network)
                 && !(NETWORK_MAINNET.equals(network) && allowMainnet)) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "LIVE connection network must be TESTNET");
+                    "LIVE connection network must be TESTNET")
+                    .withMessageZh("LIVE 连接的网络必须为 TESTNET");
         }
     }
 
@@ -496,7 +552,8 @@ public class StrategyBookService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "executionMode must be PAPER or LIVE");
+                    "executionMode must be PAPER or LIVE")
+                    .withMessageZh("executionMode 必须是 PAPER 或 LIVE");
         }
         return mode;
     }
@@ -504,12 +561,14 @@ public class StrategyBookService {
     private static String requireName(String raw) {
         if (raw == null || raw.isBlank()) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "name is required");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "name is required")
+                    .withMessageZh("必须提供 name");
         }
         String name = raw.trim();
         if (name.length() > 128) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "name must be <= 128 characters");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "name must be <= 128 characters")
+                    .withMessageZh("name 长度不能超过 128 个字符");
         }
         return name;
     }
@@ -517,7 +576,8 @@ public class StrategyBookService {
     private static String parseAssetClass(String raw) {
         if (raw == null || raw.isBlank()) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "assetClass is required");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "assetClass is required")
+                    .withMessageZh("必须提供 assetClass");
         }
         try {
             return AssetClass.valueOf(raw.trim().toUpperCase(Locale.ROOT)).name();
@@ -525,21 +585,24 @@ public class StrategyBookService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "assetClass must be CN_STOCK or CRYPTO");
+                    "assetClass must be CN_STOCK or CRYPTO")
+                    .withMessageZh("assetClass 必须是 CN_STOCK 或 CRYPTO");
         }
     }
 
     private static String parseFusionPolicy(String raw) {
         if (raw == null || raw.isBlank()) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "fusionPolicy is required");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "fusionPolicy is required")
+                    .withMessageZh("必须提供 fusionPolicy");
         }
         String policy = raw.trim().toUpperCase(Locale.ROOT);
         if (!FUSION_POLICIES.contains(policy)) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "fusionPolicy must be WEIGHT|PRIORITY|VOTE|SAME_DIRECTION_SUM|CONFLICT_DROP");
+                    "fusionPolicy must be WEIGHT|PRIORITY|VOTE|SAME_DIRECTION_SUM|CONFLICT_DROP")
+                    .withMessageZh("fusionPolicy 必须是 WEIGHT|PRIORITY|VOTE|SAME_DIRECTION_SUM|CONFLICT_DROP");
         }
         return policy;
     }
@@ -552,12 +615,14 @@ public class StrategyBookService {
             BigDecimal weight = new BigDecimal(raw.trim());
             if (weight.signum() <= 0) {
                 throw new ApiException(
-                        ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "weight must be > 0");
+                        ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "weight must be > 0")
+                        .withMessageZh("weight 必须 > 0");
             }
             return weight;
         } catch (NumberFormatException ex) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "weight must be a number");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "weight must be a number")
+                    .withMessageZh("weight 必须是数字");
         }
     }
 
@@ -566,7 +631,8 @@ public class StrategyBookService {
             return UUID.fromString(raw.trim());
         } catch (Exception ex) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "publicId must be a UUID");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "publicId must be a UUID")
+                    .withMessageZh("publicId 必须是 UUID");
         }
     }
 

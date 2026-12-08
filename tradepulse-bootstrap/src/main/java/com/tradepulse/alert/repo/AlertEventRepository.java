@@ -7,10 +7,11 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 import com.tradepulse.alert.domain.AlertEvent;
 
-public interface AlertEventRepository extends JpaRepository<AlertEvent, Long> {
+public interface AlertEventRepository extends JpaRepository<AlertEvent, Long>, JpaSpecificationExecutor<AlertEvent> {
 
     List<AlertEvent> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
@@ -26,4 +27,5 @@ public interface AlertEventRepository extends JpaRepository<AlertEvent, Long> {
     long countByUserIdAndReadAtIsNull(Long userId);
 
     long countByUserId(Long userId);
+    long countByUserIdAndLevel(Long userId, String level);
 }

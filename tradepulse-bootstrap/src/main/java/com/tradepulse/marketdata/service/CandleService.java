@@ -185,7 +185,8 @@ public class CandleService {
 
     private void requireInstrument(String instrumentId) {
         if (!instrumentRepository.existsByInstrumentId(instrumentId)) {
-            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Instrument not found");
+            throw new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Instrument not found")
+                    .withMessageZh("品种不存在");
         }
     }
 }

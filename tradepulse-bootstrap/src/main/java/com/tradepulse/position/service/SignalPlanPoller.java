@@ -1,0 +1,917 @@
+package com.tradepulse.position.service;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.tradepulse.book.domain.Book;
+import com.tradepulse.book.repo.BookRepository;
+import com.tradepulse.marketdata.domain.Candle;
+import com.tradepulse.marketdata.repo.CandleRepository;
+import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.repo.AccountRepository;
+import com.tradepulse.position.domain.AllocationConfig;
+import com.tradepulse.position.domain.Decimals;
+import com.tradepulse.position.domain.ExecutionTaskCursor;
+import com.tradepulse.alert.domain.AlertLevel;
+import com.tradepulse.alert.service.AlertEventService;
+import com.tradepulse.position.domain.Period;
+import com.tradepulse.position.domain.RiskLimits;
+import com.tradepulse.position.domain.RiskTier;
+import com.tradepulse.position.domain.PositionPlan;
+import com.tradepulse.position.domain.Side;
+import com.tradepulse.position.domain.ShadowOrder;
+import com.tradepulse.position.domain.ShadowSettlement;
+import com.tradepulse.position.dto.request.CalculatePositionPlanRequest;
+import com.tradepulse.position.dto.request.SavePlanRequest;
+import com.tradepulse.position.dto.response.PlanViews;
+import com.tradepulse.position.repo.ExecutionTaskCursorRepository;
+import com.tradepulse.position.domain.StrategyAllocation;
+import com.tradepulse.position.repo.PositionPlanRepository;
+import com.tradepulse.position.repo.StrategyAllocationRepository;
+import com.tradepulse.position.repo.ShadowOrderRepository;
+import com.tradepulse.strategy.domain.Signal;
+import com.tradepulse.strategy.domain.Strategy;
+import com.tradepulse.strategy.repo.SignalRepository;
+import com.tradepulse.strategy.repo.StrategyRepository;
+import com.tradepulse.subscription.domain.StrategySubscription;
+import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 信号计划轮询器（需求 §15.3 D6/D7/Q7）：按 id 游标增量扫描 {@code signals}，
+ * 对可执行的信号生成仓位计划（DRAFT）并按执行模式派发：
+ *
+ * <ul>
+ *   <li>执行上下文为 PAPER（订阅 execution_json / 融合组合）→ 建计划（风险预算 / 分仓 / 限额），
+ *   随后按执行模式派发：AUTO / AUTO_LIMITED → 预检自动下单（每个计划只尝试一次）；
+ *   MANUAL → 计划停在 DRAFT 等人工确认，并记一条影子订单（假设仓位统计）；</li>
+ *   <li>执行上下文为 LIVE → 本批不建计划（计划链路只能下 PAPER 单），只记影子订单；</li>
+ *   <li>OFF / 上下文缺失 / 非 BUY-SELL / 信号过旧 → 跳过，只推进游标。</li>
+ * </ul>
+ *
+ * <p>安全关键：游标行不存在时初始化为<b>当前最大信号 id</b>——上线首轮绝不回放历史信号。
+ * 每个信号独立事务，单个失败只记日志；影子订单只做记录与假设盈亏统计，
+ * 不写任何 orders / positions / accounts 数据。
+ */
+@Component
+@RequiredArgsConstructor
+@Slf4j
+public class SignalPlanPoller {
+
+    static final String CURSOR_NAME = "signals_plan.last_id";
+    private static final int BATCH = 100;
+    private static final int SWEEP_BATCH = 100;
+    /** ATR(14) 至少需要 15 根 K 线；回看窗口上限。 */
+    private static final int ATR_WINDOW = 60;
+    private static final int ATR_MIN_BARS = 15;
+    private static final int ATR_LENGTH = 14;
+
+    private final SignalRepository signalRepository;
+    private final StrategyRepository strategyRepository;
+    private final StrategySubscriptionRepository subscriptionRepository;
+    private final BookRepository bookRepository;
+    private final AccountRepository accountRepository;
+    private final AccountValuationService valuationService;
+    private final PositionAllocationService allocationService;
+    private final RiskLimitService riskLimitService;
+    private final AlertEventService alertEventService;
+    private final StrategyAllocationRepository allocationRepository;
+    private final PositionPlanService planService;
+    private final PositionPlanRepository planRepository;
+    private final ExecutionModeService executionModeService;
+    private final CandleRepository candleRepository;
+    private final ShadowOrderRepository shadowOrderRepository;
+    private final ExecutionTaskCursorRepository cursorRepository;
+    private final TransactionTemplate transactionTemplate;
+    private final JsonMapper jsonMapper;
+
+    /** 开关（主配置默认 true；测试上下文关闭，需要时直接调用 {@link #pollOnce()}）。 */
+    @Value("${tradepulse.execution.signal-plan-enabled:true}")
+    private boolean enabled = true;
+
+    /** 信号最大回看年龄（秒）：更旧的信号按过期价格下单没有意义，只推进游标。 */
+    @Value("${tradepulse.execution.signal-plan-max-age-seconds:300}")
+    private long maxAgeSeconds = 300;
+
+    /** 信号计划 DRAFT 保留时长（分钟）：超时未确认自动置为 EXPIRED（只作用于 SIGNAL 来源）。 */
+    @Value("${tradepulse.execution.signal-plan-ttl-minutes:1440}")
+    private long ttlMinutes = 1440;
+
+    /** 影子订单最大持有 K 线数：超过后按最后一根收盘价结算。 */
+    @Value("${tradepulse.execution.shadow-max-bars:200}")
+    private int shadowMaxBars = 200;
+
+    /** 影子结算节流间隔（毫秒）：OPEN 影子按行情结算的扫描周期下限（0 = 每轮都结算，测试用）。 */
+    @Value("${tradepulse.execution.shadow-settle-interval-millis:60000}")
+    private long shadowSettleIntervalMillis = 60000;
+
+    /** 上次结算时间戳（内存态，单实例部署；进程重启后首轮会补一次结算）。 */
+    private volatile long lastSettleAtMillis = 0L;
+
+    @Scheduled(fixedDelayString = "${tradepulse.execution.signal-plan-poll-millis:5000}")
+    public void poll() {
+        if (!enabled) {
+            return;
+        }
+        try {
+            pollOnce();
+        } catch (RuntimeException ex) {
+            log.warn("信号计划轮询失败：{}", ex.getMessage());
+        }
+    }
+
+    /** 单轮处理：游标 → 信号 → 补派发 → TTL 过期 → 影子结算。公开供测试直接调用。 */
+    public void pollOnce() {
+        initCursorIfNeeded();
+        long lastId = currentCursorId();
+        List<Signal> signals = signalRepository.findByIdGreaterThanOrderByIdAsc(
+                lastId, PageRequest.of(0, BATCH));
+        long newest = lastId;
+        Instant now = Instant.now();
+        for (Signal signal : signals) {
+            try {
+                CreatedPlan created = handleSignal(signal, now);
+                if (created != null) {
+                    dispatch(created);
+                }
+            } catch (DataIntegrityViolationException dup) {
+                // 同一信号已有计划 / 影子（多实例并发或重跑）：唯一索引兜底，视为已处理
+                log.debug("信号 #{} 已有计划或影子，跳过：{}", signal.getId(), dup.getMessage());
+            } catch (RuntimeException ex) {
+                log.warn("信号 #{} 生成计划失败：{}", signal.getId(), ex.getMessage());
+            }
+            newest = Math.max(newest, signal.getId());
+        }
+        if (!signals.isEmpty()) {
+            advanceCursor(newest);
+        }
+        dispatchPendingPlans(now);
+        expireStaleSignalDrafts(now);
+        settleAndReplaceShadowOrders();
+    }
+
+    // —— 游标（独立事务） ——
+
+    /** 游标行不存在时初始化为当前最大信号 id：上线首轮绝不回放历史信号。 */
+    private void initCursorIfNeeded() {
+        transactionTemplate.executeWithoutResult(status -> {
+            if (cursorRepository.findById(CURSOR_NAME).isEmpty()) {
+                long maxId = signalRepository.findFirstByOrderByIdDesc()
+                        .map(Signal::getId)
+                        .orElse(0L);
+                cursorRepository.save(ExecutionTaskCursor.of(CURSOR_NAME, maxId));
+            }
+        });
+    }
+
+    private long currentCursorId() {
+        return cursorRepository.findById(CURSOR_NAME)
+                .map(ExecutionTaskCursor::getLastId)
+                .orElse(0L);
+    }
+
+    private void advanceCursor(long id) {
+        transactionTemplate.executeWithoutResult(status -> {
+            cursorRepository.findById(CURSOR_NAME).ifPresent(cursor -> {
+                cursor.advance(id);
+                cursorRepository.save(cursor);
+            });
+        });
+    }
+
+    // —— 单个信号 → 计划（独立事务） ——
+
+    /** 建好的计划摘要：计划事务提交后用于派发。 */
+    record CreatedPlan(
+            Long planId, String planPublicId, Long userId, Long accountId,
+            Long strategyId, String instrumentId, Long signalId) {
+    }
+
+    /**
+     * 单个信号处理：幂等预检 → 年龄 → 方向 → 执行上下文 → 入场 K 线 →
+     * LIVE 记影子（独立事务）/ PAPER 建计划（独立事务，失败回滚后另起独立事务记 PLAN_REJECTED 影子）。
+     * 返回待派发的计划；null = 本信号按规则跳过（游标照常推进）。
+     * {@link DataIntegrityViolationException}（并发重复）原样上抛，由 pollOnce 视为已处理。
+     */
+    private CreatedPlan handleSignal(Signal signal, Instant now) {
+        if (planRepository.existsBySignalId(signal.getId())
+                || shadowOrderRepository.findBySignalId(signal.getId()).isPresent()) {
+            return null;
+        }
+        if (signal.getCreatedAt().isBefore(now.minusSeconds(maxAgeSeconds))) {
+            return null;
+        }
+        Side side = parseSide(signal.getSide());
+        if (side == null) {
+            return null;
+        }
+        ExecutionContext ctx = resolveContext(signal);
+        if (ctx == null) {
+            return null;
+        }
+        Candle entryCandle = candleAt(signal.getInstrumentId(), signal.getBarInterval(), signal.getBarTime());
+        if (entryCandle == null) {
+            log.debug("信号 #{} 缺少入场 K 线（{} @{}），跳过",
+                    signal.getId(), signal.getInstrumentId(), signal.getBarTime());
+            return null;
+        }
+        BigDecimal entry = entryCandle.getClose();
+        if (ctx.mode() == ExecutionChannel.LIVE) {
+            // LIVE：与 PAPER 同一套规则推导止损 / 止盈（quantity / notional 仍为空，本批不建计划）；
+            // 推导不出止损（无 payload 且 K 线不足）时留空，靠 MAX_HOLDING 到期结算
+            StopTarget derived = deriveStopTarget(signal, side, entry);
+            BigDecimal stop = derived == null ? null : derived.stop();
+            BigDecimal target = derived == null ? null : derived.target();
+            transactionTemplate.executeWithoutResult(status ->
+                    shadowOrderRepository.save(ShadowOrder.open(
+                            ctx.userId(), ctx.accountId(), ctx.strategyId(), ctx.bookId(),
+                            signal.getId(), null, signal.getInstrumentId(), signal.getBarInterval(),
+                            periodForInterval(signal.getBarInterval()).name(), side, entry,
+                            stop, target, null, null,
+                            ShadowOrder.Reason.LIVE_NOT_SUPPORTED, null)));
+            return null;
+        }
+        try {
+            return transactionTemplate.execute(status -> createPlanForSignal(signal, ctx, side, entryCandle));
+        } catch (PlanCalculationRejected rejected) {
+            log.info("信号 #{} 计划计算未通过：{}", signal.getId(), rejected.getMessage());
+            savePlanRejectedShadow(signal, ctx, side, entry, rejected.getMessage());
+            return null;
+        } catch (DataIntegrityViolationException dup) {
+            // 并发重复：唯一索引兜底，交由 pollOnce 视为已处理，不记 PLAN_REJECTED
+            throw dup;
+        } catch (RuntimeException ex) {
+            log.warn("信号 #{} 生成计划失败：{}", signal.getId(), ex.getMessage());
+            savePlanRejectedShadow(signal, ctx, side, entry, ex.getMessage());
+            return null;
+        }
+    }
+
+    /** 计划计算未通过（保存异常 / 无法确定止损）的信号级异常：携带可展示的原因。 */
+    private static final class PlanCalculationRejected extends RuntimeException {
+        private PlanCalculationRejected(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * 计划计算未通过 → 记 PLAN_REJECTED 影子。必须在建计划的事务回滚<b>之后</b>用独立事务写：
+     * planService.save 的异常已把外层事务标为 rollback-only，复用同一事务会被连带回滚。
+     */
+    private void savePlanRejectedShadow(Signal signal, ExecutionContext ctx, Side side,
+                                        BigDecimal entry, String reason) {
+        transactionTemplate.executeWithoutResult(status -> {
+            StopTarget derived = deriveStopTarget(signal, side, entry);
+            shadowOrderRepository.save(ShadowOrder.open(
+                    ctx.userId(), ctx.accountId(), ctx.strategyId(), ctx.bookId(),
+                    signal.getId(), null, signal.getInstrumentId(), signal.getBarInterval(),
+                    periodForInterval(signal.getBarInterval()).name(), side, entry,
+                    derived == null ? null : derived.stop(),
+                    derived == null ? null : derived.target(),
+                    null, null,
+                    ShadowOrder.Reason.PLAN_REJECTED,
+                    abbreviate(reason, 255)));
+        });
+    }
+
+    /** 执行上下文档位：OFF 已在解析阶段过滤，这里只剩 PAPER / LIVE。 */
+    enum ExecutionChannel {
+        PAPER, LIVE
+    }
+
+    /** 信号 → 执行上下文：融合组合（bookId）优先，其次订阅 / 遗留策略 execution_json。 */
+    record ExecutionContext(
+            Long userId, Long accountId, UUID accountPublicId,
+            ExecutionChannel mode, Long strategyId, Long subscriptionId, Long bookId) {
+    }
+
+    private ExecutionContext resolveContext(Signal signal) {
+        if (signal.getBookId() != null) {
+            Book book = bookRepository.findById(signal.getBookId()).orElse(null);
+            if (book == null || !book.isExecutionEnabled() || book.getAccountId() == null) {
+                return null;
+            }
+            Account account = accountRepository.findById(book.getAccountId()).orElse(null);
+            if (account == null) {
+                return null;
+            }
+            return new ExecutionContext(
+                    book.getUserId(), account.getId(), account.getPublicId(),
+                    channelOf(account, "LIVE".equalsIgnoreCase(book.getExecutionMode())
+                            ? ExecutionChannel.LIVE
+                            : ExecutionChannel.PAPER),
+                    null, null, book.getId());
+        }
+        if (signal.getStrategyId() == null) {
+            return null;
+        }
+        StrategySubscription subscription = null;
+        if (signal.getSubscriptionId() != null) {
+            subscription = subscriptionRepository.findById(signal.getSubscriptionId())
+                    .filter(sub -> "ACTIVE".equalsIgnoreCase(sub.getStatus()))
+                    .orElse(null);
+        }
+        if (subscription == null) {
+            subscription = subscriptionRepository
+                    .findFirstByStrategyIdAndInstrumentIdAndBarInterval(
+                            signal.getStrategyId(), signal.getInstrumentId(), signal.getBarInterval())
+                    .filter(sub -> "ACTIVE".equalsIgnoreCase(sub.getStatus()))
+                    .orElse(null);
+        }
+        if (subscription != null) {
+            return fromExecutionJson(
+                    subscription.getExecutionJson(), subscription.getUserId(),
+                    signal.getStrategyId(), subscription.getId(), null);
+        }
+        // 无订阅时回退遗留 strategies.execution_json（Python 旧链路同口径）
+        Strategy strategy = strategyRepository.findById(signal.getStrategyId()).orElse(null);
+        if (strategy == null || strategy.getUserId() == null) {
+            return null;
+        }
+        return fromExecutionJson(strategy.getExecutionJson(), strategy.getUserId(),
+                signal.getStrategyId(), null, null);
+    }
+
+    /** 账户不是 PAPER 模式时一律按 LIVE 通道处理（只记影子，不建计划），与 execution_json 声明无关。 */
+    private static ExecutionChannel channelOf(Account account, ExecutionChannel declared) {
+        return "PAPER".equalsIgnoreCase(account.getMode()) ? declared : ExecutionChannel.LIVE;
+    }
+
+    private ExecutionContext fromExecutionJson(
+            Map<String, Object> execution, Long userId, Long strategyId,
+            Long subscriptionId, Long bookId) {
+        String mode = text(execution == null ? null : execution.get("mode"), "OFF").toUpperCase();
+        if ("OFF".equals(mode)) {
+            return null;
+        }
+        UUID accountPublicId = parseUuid(text(execution.get("accountPublicId"), null));
+        if (accountPublicId == null) {
+            return null;
+        }
+        Account account = accountRepository.findByPublicIdAndUserId(accountPublicId, userId).orElse(null);
+        if (account == null) {
+            return null;
+        }
+        return new ExecutionContext(
+                userId, account.getId(), accountPublicId,
+                channelOf(account, "LIVE".equals(mode) ? ExecutionChannel.LIVE : ExecutionChannel.PAPER),
+                strategyId, subscriptionId, bookId);
+    }
+
+    /**
+     * PAPER 上下文 → 计算 + 保存 DRAFT 计划 + 信号归因回填（同一事务）。
+     * 计算输入不合法（含无法确定止损）抛 {@link PlanCalculationRejected}；
+     * planService.save 的异常原样上抛——两者都由 handleSignal 落 PLAN_REJECTED 影子。
+     */
+    /** 从订阅执行配置解析策略资金桶；未绑定/不可用时返回 null（回退账户级，兼容旧数据）。 */
+    private StrategyAllocation resolveAllocation(Signal signal, ExecutionContext ctx, Account account) {
+        if (signal.getSubscriptionId() == null) {
+            return null;
+        }
+        var subscription = subscriptionRepository.findById(signal.getSubscriptionId()).orElse(null);
+        if (subscription == null || subscription.getExecutionJson() == null) {
+            return null;
+        }
+        Object raw = subscription.getExecutionJson().get("allocationPublicId");
+        if (raw == null || String.valueOf(raw).isBlank()) {
+            return null;
+        }
+        try {
+            var allocation = allocationRepository
+                    .findByPublicIdAndUserId(java.util.UUID.fromString(String.valueOf(raw).trim()), ctx.userId())
+                    .orElse(null);
+            if (allocation == null
+                    || !allocation.active()
+                    || !allocation.getAccountId().equals(account.getId())
+                    || (ctx.strategyId() != null && !allocation.getStrategyId().equals(ctx.strategyId()))) {
+                return null;
+            }
+            return allocation;
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private CreatedPlan createPlanForSignal(Signal signal, ExecutionContext ctx, Side side, Candle entryCandle) {
+        Account account = accountRepository.findById(ctx.accountId()).orElse(null);
+        if (account == null) {
+            return null;
+        }
+        StopTarget derived = deriveStopTarget(signal, side, entryCandle.getClose());
+        if (derived == null) {
+            throw new PlanCalculationRejected("无法确定止损价：信号未带止损且 K 线不足");
+        }
+        StrategyAllocation allocation = resolveAllocation(signal, ctx, account);
+        CalculatePositionPlanRequest request = buildPlanRequest(signal, ctx, side, entryCandle, account, derived,
+                allocation == null ? null : allocation.getAllocatedAmount());
+        String note = signal.getBookId() != null
+                ? "信号自动生成：组合 #" + signal.getBookId() + " @" + signal.getBarTime()
+                : "信号自动生成：策略 #" + signal.getStrategyId() + " @" + signal.getBarTime();
+        PlanViews.Plan saved = planService.save(ctx.userId(), new SavePlanRequest(request, note));
+        PositionPlan plan = planRepository
+                .findByPublicIdAndUserId(UUID.fromString(saved.publicId()), ctx.userId())
+                .orElseThrow();
+        plan.setOrigin(PositionPlan.Origin.SIGNAL.name());
+        plan.setSignalId(signal.getId());
+        plan.setStrategyId(ctx.strategyId());
+        plan.setSubscriptionId(ctx.subscriptionId());
+        plan.setBookId(ctx.bookId());
+        if (allocation != null) {
+            plan.setAllocationId(allocation.getId());
+        }
+        plan.setExecutionMode("PAPER");
+        plan.touch();
+        planRepository.save(plan);
+        return new CreatedPlan(
+                plan.getId(), plan.getPublicId().toString(), ctx.userId(), ctx.accountId(),
+                ctx.strategyId(), plan.getInstrumentId(), signal.getId());
+    }
+
+    /** 止损 / 止盈推导结果：atr 仅在 ATR 回退被采用时非空（一并带入计划输入）。 */
+    record StopTarget(BigDecimal stop, BigDecimal target, BigDecimal atr) {
+    }
+
+    /**
+     * 止损 / 止盈推导（PAPER 建计划与 LIVE 影子共用，避免规则漂移）：
+     * 止损优先级 payload.stop（须在亏损一侧）→ payload 区间沿（LONG 下沿 / SHORT 上沿）→
+     * ATR(14) × 周期档 ATR 区间中值回退；止盈：payload.target（盈利一侧）→ 止损距离 × 周期最小盈亏比。
+     * 返回 null = 无法确定止损（信号未带止损 / 区间沿且 K 线不足 ATR 窗口）。
+     *
+     * <p>价格口径（2026-12-07）：先把入场价、止损价取整到 8 位小数，再从取整后的两者推止盈，
+     * 且推导出的止盈按<b>远离入场价</b>的方向取整（做多向上 / 做空向下）——否则取整后重新计算的
+     * 盈亏比有一半概率略低于周期下限、被 RR_MIN 拦截，信号计划被当成「计算被拒」记成影子单
+     * （端到端自动下单时灵时不灵）。payload 自带且在盈利一侧的止盈保持原样（按四舍五入到 8 位）：
+     * 它低于下限是信号本身的问题，照旧由 RR_MIN 拦截。ATR 只在需要回退时才查库（惰性求值）。
+     */
+    private StopTarget deriveStopTarget(Signal signal, Side side, BigDecimal entry) {
+        Map<String, Object> payload = signal.getPayload() == null ? Map.of() : signal.getPayload();
+        return deriveStopTargetPure(
+                side,
+                entry,
+                decimalOf(payload.get("stop")),
+                decimalOf(payload.get("zoneTop")),
+                decimalOf(payload.get("zoneBottom")),
+                decimalOf(payload.get("target")),
+                periodForInterval(signal.getBarInterval()),
+                () -> atrAt(signal.getInstrumentId(), signal.getBarInterval(), signal.getBarTime()));
+    }
+
+    /**
+     * 止损 / 止盈推导的纯计算（无 IO、包内可见便于单测）：ATR 通过 {@code atrProvider} 惰性提供
+     * （只有 payload 止损与区间沿都不可用时才调用），确定性测试传固定值即可。
+     * 返回 null = 无法确定止损（payload 止损 / 区间沿不可用且 ATR 为 null）。
+     */
+    static StopTarget deriveStopTargetPure(
+            Side side,
+            BigDecimal entryRaw,
+            BigDecimal stopRaw,
+            BigDecimal zoneTop,
+            BigDecimal zoneBottom,
+            BigDecimal targetRaw,
+            Period period,
+            java.util.function.Supplier<BigDecimal> atrProvider) {
+        // 1) 入场价先取整到 8 位小数：后续校验（RR_MIN 等）都按取整后的价格判定
+        BigDecimal entry = Decimals.of(entryRaw, Decimals.SCALE_PRICE);
+        if (entry == null || entry.signum() <= 0) {
+            return null;
+        }
+
+        BigDecimal atr = null;
+        BigDecimal stop = stopRaw;
+        if (stop == null || !onLossSide(side, entry, stop)) {
+            stop = zoneStop(zoneTop, zoneBottom, side, entry);
+        }
+        if (stop == null) {
+            atr = atrProvider.get();
+            if (atr == null) {
+                return null;
+            }
+            BigDecimal midMultiple = period.minAtrMultiple().add(period.maxAtrMultiple())
+                    .divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
+            stop = side == Side.LONG
+                    ? entry.subtract(atr.multiply(midMultiple))
+                    : entry.add(atr.multiply(midMultiple));
+        }
+        // 2) 止损价取整到 8 位小数
+        stop = Decimals.of(stop, Decimals.SCALE_PRICE);
+
+        BigDecimal target = targetRaw;
+        if (target == null || !onProfitSide(side, entry, target)) {
+            // 3) 从取整后的入场价与止损价推止盈，并按远离入场价的方向取整到 8 位小数：
+            //    盈利距离只增不减，保证取整后盈亏比 ≥ 周期最小盈亏比
+            BigDecimal stopDistance = side == Side.LONG
+                    ? entry.subtract(stop)
+                    : stop.subtract(entry);
+            BigDecimal minRr = period.minRewardRisk();
+            target = side == Side.LONG
+                    ? entry.add(stopDistance.multiply(minRr)).setScale(Decimals.SCALE_PRICE, RoundingMode.UP)
+                    : entry.subtract(stopDistance.multiply(minRr)).setScale(Decimals.SCALE_PRICE, RoundingMode.DOWN);
+        }
+        return new StopTarget(stop, target, atr);
+    }
+
+
+    /** 计划计算输入：权益取账户估值，杠杆 / 风险等级取分仓配置默认；止损 / 止盈用 deriveStopTarget 的结果。 */
+    private CalculatePositionPlanRequest buildPlanRequest(
+            Signal signal, ExecutionContext ctx, Side side, Candle entryCandle,
+            Account account, StopTarget derived, BigDecimal equityOverride) {
+        BigDecimal entry = entryCandle.getClose();
+        Period period = periodForInterval(signal.getBarInterval());
+        AllocationConfig config = allocationService.configFor(account);
+
+        // 绑定了策略资金桶时，按「桶预算」而不是账户总权益计算风险
+        BigDecimal equity = equityOverride != null ? equityOverride : valuationService.equityOf(account);
+        RiskLimits limits = riskLimitService.effective(account.getUserId(), account.getId());
+        // 计划风险取「周期档风险」与「账户生效单笔风险上限」的较小值：避免新账户
+        // （默认 LOW 限额 1%）所有 INTRADAY 信号被 AUTO 预检永久拒绝。
+        BigDecimal riskCap = limits.value(RiskLimits.MAX_RISK_PCT, RiskTier.LOW);
+        BigDecimal planRisk = period.riskPct().min(riskCap);
+        return new CalculatePositionPlanRequest(
+                ctx.accountPublicId().toString(),
+                signal.getInstrumentId(),
+                Decimals.money(equity),
+                config.leverage(),
+                side.name(),
+                "PRICE",
+                Decimals.price(entry),
+                Decimals.price(derived.stop()),
+                null,
+                null,
+                null,
+                derived.atr() == null ? null : Decimals.price(derived.atr()),
+                null,
+                Decimals.price(derived.target()),
+                period.name(),
+                config.riskTier().name(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                  planRisk.stripTrailingZeros().toPlainString());
+    }
+
+    // —— 派发（计划事务提交后） ——
+
+    /**
+     * 按执行模式派发：MANUAL → 信号计划记影子（计划停 DRAFT；手动计划无信号可关联，不动）；
+     * POSITION 档 → 在调用 autoExecute 之前直接判断（避免消耗 autoExecute 内部的连续被拒计数），
+     * 信号计划记影子、手动计划写 execution_note；AUTO / AUTO_LIMITED → 先落 auto_attempted_at
+     * （独立事务提交），再独立事务调用 autoExecute——每个计划只尝试一次；被拒时把原因写上计划的
+     * execution_note（A8，计划保持 DRAFT 可人工处理），信号计划另记 AUTO_REJECTED 影子。
+     */
+    private void dispatch(CreatedPlan created) {
+        PositionPlan plan = planRepository.findById(created.planId()).orElse(null);
+        if (plan == null || plan.statusEnum() != PositionPlan.Status.DRAFT) {
+            return;
+        }
+        var mode = executionModeService.resolve(
+                created.accountId(), created.strategyId(), created.instrumentId());
+        switch (mode.modeEnum()) {
+            case MANUAL -> saveShadowForPlan(plan, ShadowOrder.Reason.MANUAL, null);
+            case AUTO, AUTO_LIMITED -> {
+                if (!allowsAuto(text(jsonMap(plan.getInput()).get("period"), "INTRADAY"))) {
+                    if (plan.getSignalId() != null) {
+                        saveShadowForPlan(plan, ShadowOrder.Reason.POSITION_PERIOD, null);
+                    } else {
+                        markExecutionNote(created.planId(), "长线档计划不自动执行，请人工确认");
+                    }
+                    return;
+                }
+                markAutoAttempted(plan);
+                try {
+                    planService.autoExecute(created.userId(), created.planPublicId());
+                } catch (RuntimeException ex) {
+                    log.info("计划 {} 自动执行被拒：{}", created.planPublicId(), ex.getMessage());
+                    markExecutionNote(created.planId(), "自动执行被拒：" + abbreviate(ex.getMessage(), 200));
+                    saveShadowForPlan(plan, ShadowOrder.Reason.AUTO_REJECTED, abbreviate(ex.getMessage(), 255));
+                    // 让用户能在提醒中心看到「为什么没下单」（告警失败不影响计划状态）。
+                    try {
+                        alertEventService.publish(
+                                created.userId(),
+                                "ORDER_REJECTED",
+                                AlertLevel.WARN,
+                                "自动执行被拒",
+                                "计划 " + created.planPublicId() + "：" + abbreviate(ex.getMessage(), 200),
+                                null,
+                                "plan:" + created.planPublicId());
+                    } catch (RuntimeException alertEx) {
+                        log.warn("计划 {} 的拒绝告警发布失败：{}", created.planPublicId(), alertEx.getMessage());
+                    }
+                }
+            }
+        }
+    }
+
+    /** 独立事务把说明写上计划的 execution_note（拒绝原因 / 长线档提示；计划保持 DRAFT）。 */
+    private void markExecutionNote(Long planId, String note) {
+        transactionTemplate.executeWithoutResult(status -> {
+            PositionPlan fresh = planRepository.findById(planId).orElse(null);
+            if (fresh != null) {
+                fresh.setExecutionNote(note);
+                fresh.touch();
+                planRepository.save(fresh);
+            }
+        });
+    }
+
+    /** 把 auto_attempted_at 置为当前时间并单独提交（先于 autoExecute，保证只尝试一次）。 */
+    private void markAutoAttempted(PositionPlan plan) {
+        transactionTemplate.executeWithoutResult(status -> {
+            PositionPlan fresh = planRepository.findById(plan.getId()).orElse(null);
+            if (fresh != null) {
+                fresh.setAutoAttemptedAt(Instant.now());
+                fresh.touch();
+                planRepository.save(fresh);
+            }
+        });
+    }
+
+    /**
+     * 补派发（D6「定时扫描 AUTO / AUTO_LIMITED 账户计划并执行」）：扫描<b>全部来源</b>的
+     * DRAFT 且未尝试过自动执行的计划，每轮重判执行模式：
+     * <ul>
+     *   <li>只看最近 max-age 内创建的计划——上线时库里已有的历史 DRAFT 计划一律不动（安全线）；</li>
+     *   <li>已记过影子的信号计划（MANUAL / LIVE / 被拒等）不再重复派发；</li>
+     *   <li>MANUAL 模式不动作（等人工审批；手动计划无信号，不记影子）；</li>
+     *   <li>AUTO / AUTO_LIMITED 与信号计划同规则，只尝试一次。</li>
+     * </ul>
+     */
+    private void dispatchPendingPlans(Instant now) {
+        // 年龄过滤下沉到查询：最近 max-age 内创建的 DRAFT 计划，翻页结果集有界（历史行不占页）
+        List<PositionPlan> pending = planRepository
+                .findByStatusAndAutoAttemptedAtIsNullAndCreatedAtAfterOrderByIdAsc(
+                        PositionPlan.Status.DRAFT.name(), now.minusSeconds(maxAgeSeconds),
+                        PageRequest.of(0, SWEEP_BATCH));
+        for (PositionPlan plan : pending) {
+            if (plan.getSignalId() != null
+                    && shadowOrderRepository.findBySignalId(plan.getSignalId()).isPresent()) {
+                continue;
+            }
+            try {
+                dispatch(new CreatedPlan(
+                        plan.getId(), plan.getPublicId().toString(), plan.getUserId(),
+                        plan.getAccountId(), plan.getStrategyId(), plan.getInstrumentId(),
+                        plan.getSignalId()));
+            } catch (RuntimeException ex) {
+                log.warn("计划 {} 补派发失败：{}", plan.getPublicId(), ex.getMessage());
+            }
+        }
+    }
+
+    /** 信号计划 DRAFT TTL：超过保留时长未确认 → EXPIRED（手动计划不受影响）。 */
+    private void expireStaleSignalDrafts(Instant now) {
+        Instant cutoff = now.minusSeconds(ttlMinutes * 60);
+        List<PositionPlan> stale = planRepository.findByOriginAndStatusAndCreatedAtBefore(
+                PositionPlan.Origin.SIGNAL.name(), PositionPlan.Status.DRAFT.name(),
+                cutoff, PageRequest.of(0, SWEEP_BATCH));
+        if (stale.isEmpty()) {
+            return;
+        }
+        transactionTemplate.executeWithoutResult(status -> {
+            for (PositionPlan plan : stale) {
+                plan.setExecutionNote("信号计划超时未确认，已自动过期");
+                plan.moveTo(PositionPlan.Status.EXPIRED);
+                planRepository.save(plan);
+            }
+        });
+        log.info("信号计划 TTL 过期：{} 个 DRAFT 计划已置为 EXPIRED", stale.size());
+    }
+
+    // —— 影子订单（替换与结算） ——
+
+    /** 影子替换 + 结算：受 shadow-settle-interval-millis 节流（0 = 每轮都跑；单实例内存时间戳）。 */
+    private void settleAndReplaceShadowOrders() {
+        long nowMillis = System.currentTimeMillis();
+        if (shadowSettleIntervalMillis > 0
+                && nowMillis - lastSettleAtMillis < shadowSettleIntervalMillis) {
+            return;
+        }
+        lastSettleAtMillis = nowMillis;
+        List<ShadowOrder> open = shadowOrderRepository.findByStatus(ShadowOrder.Status.OPEN.name());
+        for (ShadowOrder shadow : open) {
+            try {
+                transactionTemplate.executeWithoutResult(status -> settleOrReplace(shadow.getId()));
+            } catch (RuntimeException ex) {
+                log.warn("影子订单 {} 结算失败：{}", shadow.getPublicId(), ex.getMessage());
+            }
+        }
+    }
+
+    /**
+     * 单条影子（独立事务）：关联计划已执行 → REPLACED（真实仓位取代假设仓位，不计盈亏）；
+     * 计划未执行（DRAFT / EXPIRED / REJECTED）或无计划 → 一律按入场后 K 线继续结算假设仓位。
+     */
+    private void settleOrReplace(Long shadowId) {
+        ShadowOrder shadow = shadowOrderRepository.findById(shadowId).orElse(null);
+        if (shadow == null || shadow.statusEnum() != ShadowOrder.Status.OPEN) {
+            return;
+        }
+        if (shadow.getPlanId() != null && planRepository.findById(shadow.getPlanId())
+                .map(plan -> plan.statusEnum() == PositionPlan.Status.EXECUTED)
+                .orElse(false)) {
+            shadow.setStatus(ShadowOrder.Status.REPLACED.name());
+            shadow.setCloseReason(ShadowOrder.CloseReason.PLAN_EXECUTED.name());
+            shadow.setClosedAt(Instant.now());
+            shadowOrderRepository.save(shadow);
+            return;
+        }
+        Signal signal = signalRepository.findById(shadow.getSignalId()).orElse(null);
+        if (signal == null) {
+            return;
+        }
+        List<Candle> bars = candleRepository
+                .findByInstrumentIdAndBarIntervalAndOpenTimeAfterOrderByOpenTimeAsc(
+                        shadow.getInstrumentId(), shadow.getBarInterval(), signal.getBarTime(),
+                        PageRequest.of(0, Math.max(shadowMaxBars, 1)));
+        Side side = shadow.sideEnum();
+        int held = 0;
+        for (Candle bar : bars) {
+            ShadowSettlement.Outcome outcome = ShadowSettlement.applyBar(
+                    side, shadow.getEntryPrice(), shadow.getStopPrice(), shadow.getTargetPrice(),
+                    shadow.getQuantity(), held, shadowMaxBars,
+                    new ShadowSettlement.Bar(bar.getHigh(), bar.getLow(), bar.getClose()));
+            if (outcome == null) {
+                held++;
+                continue;
+            }
+            shadow.setStatus(ShadowOrder.Status.CLOSED.name());
+            shadow.setCloseReason(outcome.closeReason());
+            shadow.setClosePrice(outcome.closePrice());
+            shadow.setPnl(outcome.pnl());
+            shadow.setReturnPct(outcome.returnPct());
+            // 结算时点取触发 K 线的开盘时间（近似该根内成交；K 线无收盘时刻字段）
+            shadow.setClosedAt(bar.getOpenTime());
+            shadowOrderRepository.save(shadow);
+            return;
+        }
+    }
+
+    /** 计划上下文的影子：数量 / 名义取自计划 computed，价格取自计划 input；同一信号只记一条。 */
+    private void saveShadowForPlan(PositionPlan plan, ShadowOrder.Reason reason, String detail) {
+        if (plan.getSignalId() == null
+                || shadowOrderRepository.findBySignalId(plan.getSignalId()).isPresent()) {
+            return;
+        }
+        String barInterval = signalRepository.findById(plan.getSignalId())
+                .map(Signal::getBarInterval)
+                .orElse(null);
+        if (barInterval == null || barInterval.isBlank()) {
+            log.warn("信号计划 {} 缺少信号周期，无法记录影子订单", plan.getPublicId());
+            return;
+        }
+        Map<?, ?> input = jsonMap(plan.getInput());
+        Map<?, ?> computed = jsonMap(plan.getComputed());
+        Side side = "SHORT".equalsIgnoreCase(text(input.get("side"), "LONG")) ? Side.SHORT : Side.LONG;
+        shadowOrderRepository.save(ShadowOrder.open(
+                plan.getUserId(), plan.getAccountId(), plan.getStrategyId(), plan.getBookId(),
+                plan.getSignalId(), plan.getId(), plan.getInstrumentId(), barInterval,
+                text(input.get("period"), Period.INTRADAY.name()),
+                side,
+                decimalOf(input.get("entry")),
+                decimalOf(input.get("stop")),
+                decimalOf(input.get("target")),
+                decimalOf(computed.get("qty")),
+                decimalOf(computed.get("notional")),
+                reason,
+                detail));
+    }
+
+    // —— 工具 ——
+
+    /** barInterval → 周期档；与前端 apps/web/src/features/markets/positionZone.ts 的
+     * periodForInterval 保持一致（1m/5m/15m → SCALP；30m/1h → INTRADAY；4h/1d → SWING；其余 POSITION）。 */
+    static Period periodForInterval(String barInterval) {
+        return switch (barInterval == null ? "" : barInterval) {
+            case "1m", "5m", "15m" -> Period.SCALP;
+            case "30m", "1h" -> Period.INTRADAY;
+            case "4h", "1d" -> Period.SWING;
+            default -> Period.POSITION;
+        };
+    }
+
+    /** 入场那根 K 线（按 open_time 精确匹配；多 venue 时任取一行——影子为统计口径）。 */
+    private Candle candleAt(String instrumentId, String barInterval, Instant barTime) {
+        List<Candle> candles = candleRepository
+                .findByInstrumentIdAndBarIntervalAndOpenTimeBetweenOrderByOpenTimeAsc(
+                        instrumentId, barInterval, barTime, barTime);
+        return candles.isEmpty() ? null : candles.get(0);
+    }
+
+    /** 截至信号 K 线（含）往前 ATR_WINDOW 根的 ATR(14)（窗口内最后 ATR_LENGTH 根真实波幅均值）。 */
+    private BigDecimal atrAt(String instrumentId, String barInterval, Instant barTime) {
+        List<Candle> bars = candleRepository
+                .findByInstrumentIdAndBarIntervalAndOpenTimeBeforeOrderByOpenTimeDesc(
+                        instrumentId, barInterval, barTime.plusMillis(1), PageRequest.of(0, ATR_WINDOW));
+        if (bars.size() < ATR_MIN_BARS) {
+            return null;
+        }
+        Collections.reverse(bars);
+        BigDecimal sum = BigDecimal.ZERO;
+        int count = 0;
+        for (int i = bars.size() - ATR_LENGTH + 1; i < bars.size(); i++) {
+            Candle bar = bars.get(i);
+            Candle prev = bars.get(i - 1);
+            BigDecimal tr = bar.getHigh().subtract(bar.getLow())
+                    .max(bar.getHigh().subtract(prev.getClose()).abs())
+                    .max(bar.getLow().subtract(prev.getClose()).abs());
+            sum = sum.add(tr);
+            count++;
+        }
+        return count == 0 ? null : sum.divide(BigDecimal.valueOf(count), 8, RoundingMode.HALF_UP);
+    }
+
+    /** 区间沿止损：LONG 取下沿、SHORT 取上沿（须在亏损一侧）。 */
+    private static BigDecimal zoneStop(BigDecimal zoneTop, BigDecimal zoneBottom, Side side, BigDecimal entry) {
+        if (zoneTop == null || zoneBottom == null) {
+            return null;
+        }
+        BigDecimal candidate = side == Side.LONG ? zoneBottom : zoneTop;
+        return onLossSide(side, entry, candidate) ? candidate : null;
+    }
+
+    private static boolean onLossSide(Side side, BigDecimal entry, BigDecimal stop) {
+        return side == Side.LONG ? stop.compareTo(entry) < 0 : stop.compareTo(entry) > 0;
+    }
+
+    private static boolean onProfitSide(Side side, BigDecimal entry, BigDecimal target) {
+        return side == Side.LONG ? target.compareTo(entry) > 0 : target.compareTo(entry) < 0;
+    }
+
+    private static boolean allowsAuto(String period) {
+        try {
+            return Period.valueOf(period).allowsAuto();
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+    private static Side parseSide(String raw) {
+        if ("BUY".equalsIgnoreCase(raw)) {
+            return Side.LONG;
+        }
+        if ("SELL".equalsIgnoreCase(raw)) {
+            return Side.SHORT;
+        }
+        return null;
+    }
+
+    private Map<?, ?> jsonMap(String json) {
+        try {
+            return jsonMapper.readValue(json, Map.class);
+        } catch (RuntimeException ex) {
+            return Map.of();
+        }
+    }
+
+    private static BigDecimal decimalOf(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            return new BigDecimal(String.valueOf(raw).trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private static String text(Object raw, String fallback) {
+        return raw == null || String.valueOf(raw).isBlank() ? fallback : String.valueOf(raw).trim();
+    }
+
+    private static UUID parseUuid(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(raw);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    /** 压平空白并截断到 maxChars（影子 reason_detail 255 / 计划 execution_note 200）。 */
+    private static String abbreviate(String raw, int maxChars) {
+        if (raw == null) {
+            return null;
+        }
+        String flat = raw.replaceAll("\\s+", " ").trim();
+        return flat.length() <= maxChars ? flat : flat.substring(0, maxChars);
+    }
+}

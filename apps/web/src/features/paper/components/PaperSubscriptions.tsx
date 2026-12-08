@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ApiError } from '../../../shared/http';
+import { apiErrorText } from '../../../shared/http/errors';
+import { enumLabel, EXEC_ENV_LABELS, STRATEGY_STATUS_LABELS, SUBSCRIPTION_STATUS_LABELS } from '../../../shared/enumLabels';
+import { useI18n } from '../../../shared/i18n';
 import { fetchInstruments } from '../../markets/api';
 import type { Instrument } from '../../markets/types';
 import { fetchConnections } from '../../exchange/api';
 import type { Connection } from '../../exchange/types';
+import { fetchBooks } from '../../books/api';
+import { collectExecutingBookStrategyIds } from '../../position/shadowFormat';
 import { fetchStrategies } from '../../strategies/api';
 import type {
   AssetClass,
@@ -33,10 +38,15 @@ export function PaperSubscriptions({
   assetClass,
   prefillInstrumentId,
 }: PaperSubscriptionsProps) {
+  const { lang, t } = useI18n();
   const [items, setItems] = useState<StrategySubscription[]>([]);
   const [strategies, setStrategies] = useState<StrategySummary[]>([]);
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [connections, setConnections] = useState<Connection[]>([]);
+  /** 已启用执行组合里的策略 publicId 集合（R2 反向冲突提示）；组合加载失败时保持为空 = 不显示徽标。 */
+  const [bookConflictIds, setBookConflictIds] = useState<ReadonlySet<string>>(
+    () => new Set<string>(),
+  );
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
@@ -89,12 +99,12 @@ export function PaperSubscriptions({
       setStrategies(strats);
       setAccounts(accts);
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, lang));
       else setError('加载策略订阅失败');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
     void load();
@@ -123,6 +133,22 @@ export function PaperSubscriptions({
       cancelled = true;
     };
   }, [assetClass]);
+
+  // R2 反向冲突提示：算出「已启用执行的组合里的策略集合」；组合拉取失败时静默（不显示徽标、不报错）。
+  useEffect(() => {
+    let cancelled = false;
+    void fetchBooks()
+      .then((books) => {
+        if (!cancelled) setBookConflictIds(collectExecutingBookStrategyIds(books));
+      })
+      .catch(() => {
+        // 静默降级：拿不到组合信息就不显示 ⚠ 徽标
+        if (!cancelled) setBookConflictIds(new Set<string>());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const q = searchQ.trim();
@@ -190,7 +216,7 @@ export function PaperSubscriptions({
       setShowCreate(false);
       await load();
     } catch (err) {
-      if (err instanceof ApiError) setCreateError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setCreateError(apiErrorText(err, lang));
       else setCreateError('挂载失败');
     } finally {
       setPending(false);
@@ -206,7 +232,7 @@ export function PaperSubscriptions({
       });
       await load();
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, lang));
       else setError('更新订阅状态失败');
     } finally {
       setPending(false);
@@ -222,7 +248,7 @@ export function PaperSubscriptions({
       if (execId === sub.publicId) setExecId(null);
       await load();
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, lang));
       else setError('删除订阅失败');
     } finally {
       setPending(false);
@@ -251,10 +277,6 @@ export function PaperSubscriptions({
         setExecError('请选择账户');
         return;
       }
-      if (!execQty.trim()) {
-        setExecError('请输入固定下单数量');
-        return;
-      }
     }
     if (execMode === 'LIVE' && !execConnectionId) {
       setExecError('LIVE 须选择已校验 ACTIVE 的交易所连接');
@@ -269,14 +291,15 @@ export function PaperSubscriptions({
           : {
               mode: execMode,
               accountPublicId: execAccountId,
-              qty: execQty.trim(),
+              // 空值传 undefined：后端把 qty 改为可选，缺省走风险预算自动算手数
+              qty: execQty.trim() || undefined,
               ...(execMode === 'LIVE' ? { connectionPublicId: execConnectionId } : {}),
             },
       );
       await load();
     } catch (err) {
-      if (err instanceof ApiError) setExecError(`${err.code}: ${err.message}`);
-      else setExecError('保存执行配置失败');
+      if (err instanceof ApiError) setExecError(apiErrorText(err, lang));
+      else setExecError('保存下单环境失败');
     } finally {
       setExecSaving(false);
     }
@@ -296,6 +319,15 @@ export function PaperSubscriptions({
         </button>
       </div>
       <div className="panel-body">
+        {/* R2：订阅执行与组合执行的分工说明（与 BooksPage 的「分工说明」面板同一视觉风格） */}
+        <details className="placeholder-panel" style={{ marginBottom: 16 }}>
+          <summary className="small" style={{ cursor: 'pointer', padding: '12px 16px' }}>
+            {t('subs_r2_title')}
+          </summary>
+          <div className="panel-body" style={{ paddingTop: 0 }}>
+            <p style={{ margin: '0 0 8px' }}>{t('subs_r2_body')}</p>
+          </div>
+        </details>
         {error ? <p className="field-error">{error}</p> : null}
         {loading ? <p className="muted">加载中…</p> : null}
         {!loading && filtered.length === 0 ? (
@@ -317,13 +349,26 @@ export function PaperSubscriptions({
               <tbody>
                 {filtered.map((sub) => (
                   <tr key={sub.publicId}>
-                    <td data-label="策略">{sub.strategyName}</td>
+                    <td data-label="策略">
+                      {sub.strategyName}
+                      {bookConflictIds.has(sub.strategyPublicId) ? (
+                        <span
+                          className="badge badge-warn"
+                          data-testid="subscription-book-conflict"
+                          title={t('subs_conflict_title')}
+                          aria-label={t('subs_conflict_title')}
+                          style={{ marginLeft: 6 }}
+                        >
+                          ⚠
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="mono small" data-label="标的">
                       {sub.instrumentId}
                     </td>
                     <td data-label="周期">{sub.interval}</td>
-                    <td data-label="状态">{sub.status}</td>
-                    <td data-label="执行">{sub.execution.mode}</td>
+                    <td data-label="状态">{enumLabel(SUBSCRIPTION_STATUS_LABELS, sub.status, lang)}</td>
+                    <td data-label="执行">{enumLabel(EXEC_ENV_LABELS, sub.execution.mode, lang)}</td>
                     <td data-label="" className="card-actions">
                       <button
                         type="button"
@@ -359,22 +404,24 @@ export function PaperSubscriptions({
         {selectedExec ? (
           <form className="form-grid" style={{ marginTop: 16 }} onSubmit={(e) => void onSaveExecution(e)}>
             <div className="field field-span-2">
-              <div className="eyebrow">执行配置 · {selectedExec.strategyName}</div>
+              <div className="eyebrow">
+                {t('order_env')} · {selectedExec.strategyName}
+              </div>
               <p className="small muted mono">
                 {selectedExec.instrumentId} · {selectedExec.interval}
               </p>
             </div>
             <div className="field">
-              <label htmlFor="sub-exec-mode">mode</label>
+              <label htmlFor="sub-exec-mode">{t('order_env')}</label>
               <select
                 id="sub-exec-mode"
                 className="select"
                 value={execMode}
                 onChange={(e) => setExecMode(e.target.value as ExecutionMode)}
               >
-                <option value="OFF">OFF</option>
-                <option value="PAPER">PAPER</option>
-                <option value="LIVE">LIVE</option>
+                <option value="OFF">{enumLabel(EXEC_ENV_LABELS, 'OFF', lang)}</option>
+                <option value="PAPER">{enumLabel(EXEC_ENV_LABELS, 'PAPER', lang)}</option>
+                <option value="LIVE">{enumLabel(EXEC_ENV_LABELS, 'LIVE', lang)}</option>
               </select>
             </div>
             {(execMode === 'PAPER' || execMode === 'LIVE') && (
@@ -397,15 +444,17 @@ export function PaperSubscriptions({
                   </select>
                 </div>
                 <div className="field">
-                  <label htmlFor="sub-exec-qty">固定数量 qty</label>
+                  <label htmlFor="sub-exec-qty">{t('subs_qty_label')}</label>
                   <input
                     id="sub-exec-qty"
                     className="input mono"
                     value={execQty}
                     onChange={(e) => setExecQty(e.target.value)}
                     placeholder={assetClass === 'CN_STOCK' ? '100' : '0.01'}
-                    required
                   />
+                  <p className="small muted" style={{ margin: '4px 0 0' }}>
+                    {t('subs_qty_hint')}
+                  </p>
                 </div>
               </>
             )}
@@ -435,7 +484,7 @@ export function PaperSubscriptions({
             ) : null}
             <div className="field field-span-2">
               <button type="submit" className="btn btn-sm btn-primary" disabled={execSaving || pending}>
-                {execSaving ? '保存中…' : '保存执行配置'}
+                {execSaving ? '保存中…' : t('save_order_env')}
               </button>
             </div>
           </form>
@@ -473,7 +522,7 @@ export function PaperSubscriptions({
                     <option value="">选择同市场策略</option>
                     {strategiesForClass.map((s) => (
                       <option key={s.publicId} value={s.publicId}>
-                        {s.name} · {s.status}
+                        {s.name} · {enumLabel(STRATEGY_STATUS_LABELS, s.status, lang)}
                       </option>
                     ))}
                   </select>
