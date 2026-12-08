@@ -605,10 +605,12 @@ export function PaperPage() {
             </p>
           </div>
           <div className="page-actions">
-            <div className="toolbar-group">
+            <div className="segmented" role="tablist" aria-label="账户视图">
               <button
                 type="button"
-                className={`btn btn-sm${pageTab === 'accounts' ? ' btn-primary' : ''}`}
+                role="tab"
+                aria-selected={pageTab === 'accounts'}
+                className={`segmented-item${pageTab === 'accounts' ? ' is-active' : ''}`}
                 onClick={() => {
                   const next = new URLSearchParams(searchParams);
                   next.delete('tab');
@@ -619,7 +621,9 @@ export function PaperPage() {
               </button>
               <button
                 type="button"
-                className={`btn btn-sm${pageTab === 'subscriptions' ? ' btn-primary' : ''}`}
+                role="tab"
+                aria-selected={pageTab === 'subscriptions'}
+                className={`segmented-item${pageTab === 'subscriptions' ? ' is-active' : ''}`}
                 onClick={() => {
                   const next = new URLSearchParams(searchParams);
                   next.set('tab', 'subscriptions');
@@ -629,19 +633,6 @@ export function PaperPage() {
                 策略订阅
               </button>
             </div>
-            {pageTab === 'accounts' ? (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  setCreateForm({ assetClass: filterAc, cash: '10000', name: '' });
-                  setCreateError('');
-                  setShowCreate(true);
-                }}
-              >
-                新建账户
-              </button>
-            ) : null}
           </div>
         </header>
 
@@ -654,9 +645,20 @@ export function PaperPage() {
           <aside className="panel panel-flat master-pane">
             <div className="panel-head">
               <h2 className="panel-title">账户</h2>
-              <span className="badge">
-                {loadingList ? '…' : `${filteredAccounts.length} 个`}
-              </span>
+              <div className="panel-head-actions">
+                <span className="badge">{loadingList ? '…' : `${filteredAccounts.length} 个`}</span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => {
+                    setCreateForm({ assetClass: filterAc, cash: '10000', name: '' });
+                    setCreateError('');
+                    setShowCreate(true);
+                  }}
+                >
+                  新建账户
+                </button>
+              </div>
             </div>
             <div className="toolbar" style={{ padding: '0 12px 8px' }}>
               <div className="toolbar-group">

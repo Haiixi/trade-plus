@@ -1,23 +1,23 @@
 :root {
   /* —— 护眼淡绿主题 —— */
-  --bg: #f2f5f3;
-  --bg-glow: #e9efec;
-  --surface: #ffffff;
-  --surface-2: #f7faf8;
-  --surface-warm: #eef3f0;
-  --fg: #17211c;
-  --fg-2: #33443b;
-  --muted: #67796f;
-  --meta: #0f766e;
-  --border: #dbe5df;
-  --border-soft: #e8efeb;
-  --accent: #0f766e;
+  --bg: #e9eeea;
+  --bg-glow: #e2e9e4;
+  --surface: #f9fbf8;
+  --surface-2: #f1f5f0;
+  --surface-warm: #edf2ec;
+  --fg: #1f2b25;
+  --fg-2: #34443b;
+  --muted: #5d7166;
+  --meta: #2f6f5f;
+  --border: #d4dfd8;
+  --border-soft: #e2eae4;
+  --accent: #2f6f5f;
   --accent-on: #ffffff;
-  --accent-hover: #0d5f59;
-  --accent-active: #0b4f4a;
-  --accent-soft: rgba(15, 118, 110, 0.12);
-  --success: #0f8a5f;
-  --warn: #b45309;
+  --accent-hover: #286153;
+  --accent-active: #235549;
+  --accent-soft: rgba(47, 111, 95, 0.12);
+  --success: #2e7d5b;
+  --warn: #a16207;
   --danger: #b42318;
 
   --font-display: "IBM Plex Sans", "PingFang SC", "Noto Sans SC", sans-serif;
@@ -53,7 +53,7 @@
   --elev-flat: none;
   --elev-ring: 0 0 0 1px var(--border);
   --elev-raised: 0 1px 2px rgba(16, 24, 20, 0.04), 0 12px 30px rgba(16, 24, 20, 0.06);
-  --focus-ring: 0 0 0 3px rgba(15, 118, 110, 0.22);
+  --focus-ring: 0 0 0 3px rgba(47, 111, 95, 0.20);
   --motion-fast: 140ms;
   --motion-base: 220ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);

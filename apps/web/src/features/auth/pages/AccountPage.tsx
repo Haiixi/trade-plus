@@ -387,12 +387,12 @@ export function AccountPage() {
 
   return (
     <AppShell activeNav="account">
-      <div className="page">
+      <div className="page settings-page">
         <header className="page-header">
           <div>
-            <div className="eyebrow">账户</div>
-            <h1 className="page-title">会话与安全</h1>
-            <p className="page-subtitle">查看当前用户，并管理登录会话。</p>
+            <div className="eyebrow">设置</div>
+            <h1 className="page-title">账户设置</h1>
+            <p className="page-subtitle">账号安全、模型与交易所连接、数据工具。</p>
           </div>
         </header>
 
@@ -841,8 +841,8 @@ export function AccountPage() {
             </button>
           </form>
         </details>
+        <AccountStrategyLinks assetClass="CRYPTO" />
       </div>
-      <AccountStrategyLinks assetClass="CRYPTO" />
 
     </AppShell>
   );
