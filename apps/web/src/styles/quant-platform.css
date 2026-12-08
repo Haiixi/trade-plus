@@ -2503,15 +2503,3 @@ select.param-control,
   .strategy-layout > .master-pane { position: static; max-height: none; overflow: visible; }
   .strategy-side { position: static; }
 }
-
-/* 左侧「研究 / 运行」导航在整页滚动时固定 */
-.sidebar {
-  position: fixed;
-  top: 64px;
-  left: 0;
-  bottom: auto;
-  height: calc(100vh - 64px);
-  z-index: 20;
-  overscroll-behavior: contain;
-}
-
