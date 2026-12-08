@@ -9,6 +9,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.position.domain.Decimals;
+import com.tradepulse.position.domain.StrategyAllocation;
+import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.dto.request.PrecheckRequest;
 import com.tradepulse.position.dto.response.PrecheckResponse;
 import com.tradepulse.position.dto.response.PrecheckResponse.CheckView;
@@ -28,10 +30,22 @@ public class RiskPrecheckService {
     private final AccountRepository accountRepository;
     private final OrderTokenStore tokenStore;
     private final OrderRiskEvaluator evaluator;
+    private final StrategyAllocationRepository allocationRepository;
 
     @Transactional
     public PrecheckResponse precheck(Long userId, PrecheckRequest request) {
         Account account = requireAccount(userId, request.accountPublicId());
+        Long allocationId = null;
+        if (request.allocationPublicId() != null && !request.allocationPublicId().isBlank()) {
+            StrategyAllocation allocation = allocationRepository
+                    .findByPublicIdAndUserId(java.util.UUID.fromString(request.allocationPublicId().trim()), userId)
+                    .orElseThrow(() -> new ApiException(
+                            ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "资金桶不存在"));
+            if (!allocation.getAccountId().equals(account.getId())) {
+                throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "资金桶与账户不一致");
+            }
+            allocationId = allocation.getId();
+        }
         OrderRiskEvaluator.EvaluationResult result = evaluator.evaluateCore(
                 account,
                 request.instrumentId(),
@@ -44,7 +58,8 @@ public class RiskPrecheckService {
                 null,
                 // precheck 无策略上下文：不做阶梯检查、不写阶梯状态
                 null,
-                null);
+                null,
+                allocationId);
         String token = null;
         if (result.allowed()) {
             token = tokenStore.issue(

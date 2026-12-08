@@ -250,7 +250,7 @@ public class PaperService {
     public OrderResponse createOrder(AuthUserPrincipal principal, CreateOrderRequest request) {
         return doCreateOrder(
                 principal, request, null, null, null, null,
-                OrderRiskEvaluationRequest.SOURCE_DIRECT, false);
+                OrderRiskEvaluationRequest.SOURCE_DIRECT, false, null);
     }
 
     /**
@@ -295,9 +295,24 @@ public class PaperService {
             String planPeriod,
             Long planStrategyId,
             boolean autoExecuted) {
+        return createOrder(principal, request, planStop, planLeverage, planPeriod, planStrategyId,
+                autoExecuted, null);
+    }
+
+    /** 计划执行入口（带资金桶）：预检与下单按桶权益/桶额度评估。 */
+    @Transactional
+    public OrderResponse createOrder(
+            AuthUserPrincipal principal,
+            CreateOrderRequest request,
+            BigDecimal planStop,
+            Integer planLeverage,
+            String planPeriod,
+            Long planStrategyId,
+            boolean autoExecuted,
+            Long allocationId) {
         return doCreateOrder(
                 principal, request, planStop, planLeverage, planPeriod, planStrategyId,
-                OrderRiskEvaluationRequest.SOURCE_PLAN, autoExecuted);
+                OrderRiskEvaluationRequest.SOURCE_PLAN, autoExecuted, allocationId);
     }
 
     private OrderResponse doCreateOrder(
@@ -308,7 +323,8 @@ public class PaperService {
             String planPeriod,
             Long planStrategyId,
             String riskSource,
-            boolean autoExecuted) {
+            boolean autoExecuted,
+            Long allocationId) {
         UUID accountPublicId = parseUuid(request.accountPublicId(), "accountPublicId");
         Account account =
                 accountRepository
@@ -409,7 +425,8 @@ public class PaperService {
                 planStop == null ? null : planStop.toPlainString(),
                 planLeverage,
                 planPeriod,
-                riskSource));
+                riskSource,
+                allocationId));
         if (!evaluation.allowed()) {
             // blockedMessage 已是「检查中文名 + detail」的中文文案（需求 §16.0：不输出英文检查码），加前缀透传
             throw new ApiException(

@@ -16,6 +16,8 @@ import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
+import com.tradepulse.position.domain.StrategyAllocation;
+import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.paper.support.OrderRiskEvaluation;
 import com.tradepulse.paper.support.OrderRiskEvaluationRequest;
@@ -67,6 +69,7 @@ public class OrderRiskEvaluator implements OrderRiskGate {
     private final PositionAllocationService allocationService;
     private final RiskLimitService limitService;
     private final RiskStateService stateService;
+    private final StrategyAllocationRepository allocationRepository;
     private final OrderRepository orderRepository;
     private final InstrumentGateService gateService;
     private final RiskSnapshotWriter snapshotWriter;
@@ -101,7 +104,8 @@ public class OrderRiskEvaluator implements OrderRiskGate {
                 null,
                 request.source(),
                 request.strategyId(),
-                request.mode()));
+                request.mode(),
+                request.allocationId()));
     }
 
     /**
@@ -126,8 +130,15 @@ public class OrderRiskEvaluator implements OrderRiskGate {
             String riskLevelRaw,
             String snapshotSource,
             Long strategyId,
-            String mode) {
+            String mode,
+            Long allocationId) {
         BigDecimal equity = valuation.equityOf(account);
+        StrategyAllocation allocation = allocationId == null
+                ? null
+                : allocationRepository.findById(allocationId).orElse(null);
+        if (allocation != null) {
+            equity = allocation.getAllocatedAmount();
+        }
         // 权益非正（0 或负，如初始现金为 0 / 资不抵债）时占比无意义：直接禁止开仓，
         // 避免除零 500 或负数占比让全部限额检查失真放行
         if (equity == null || equity.signum() <= 0) {
@@ -161,6 +172,14 @@ public class OrderRiskEvaluator implements OrderRiskGate {
 
         // 等级按「本单成交后」的账户状态计算，再与账户上限、请求等级取严（设计 §6）
         Map<Layer, BigDecimal> used = valuation.usedByLayer(account);
+        if (allocation != null) {
+            java.util.Map<Layer, BigDecimal> scoped = new java.util.EnumMap<>(Layer.class);
+            Period parsedPeriod = parsePeriod(periodRaw);
+            Layer usedLayer = parsedPeriod == null ? Layer.SATELLITE : parsedPeriod.layer();
+            BigDecimal bucketUsed = positionRepository.usedNotionalByAllocation(allocationId);
+            scoped.put(usedLayer, bucketUsed == null ? BigDecimal.ZERO : bucketUsed);
+            used = scoped;
+        }
         BigDecimal usedTotal = used.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         RiskTier computedTier = RiskLevelEvaluator.evaluatePostTrade(
                 riskPct, usedTotal, notional, equity, accountLeverage, leverage);
@@ -170,6 +189,13 @@ public class OrderRiskEvaluator implements OrderRiskGate {
         RiskLimits limits = limitService.effective(account.getUserId(), account.getId());
         RiskState state = stateService.stateOf(account.getId());
         Map<String, BigDecimal> instrumentUsed = valuation.usedByInstrument(account);
+        if (allocation != null) {
+            BigDecimal bucketInstrument = positionRepository
+                    .usedNotionalByAllocationAndInstrument(allocationId, instrumentId);
+            java.util.Map<String, BigDecimal> scopedI = new java.util.HashMap<>();
+            scopedI.put(instrumentId, bucketInstrument == null ? BigDecimal.ZERO : bucketInstrument);
+            instrumentUsed = scopedI;
+        }
         AllocationSnapshot snapshot = AllocationCalculator.snapshot(equity, effectiveConfig, used);
 
         List<CheckResult> checks = new ArrayList<>();

@@ -14,5 +14,6 @@ public record PrecheckRequest(
         String stop,
         Integer leverage,
         String riskLevel,
-        String period) {
+        String period,
+        String allocationPublicId) {
 }

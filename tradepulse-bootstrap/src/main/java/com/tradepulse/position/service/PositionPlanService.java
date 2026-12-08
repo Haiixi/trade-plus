@@ -47,6 +47,7 @@ import com.tradepulse.position.dto.response.PositionPlanCalculationResponse.Comp
 import com.tradepulse.position.dto.response.PositionPlanCalculationResponse.InputEcho;
 import com.tradepulse.position.dto.response.PositionPlanCalculationResponse.VerdictView;
 import com.tradepulse.position.repo.PositionPlanRepository;
+import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.repo.PositionTagRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
@@ -63,6 +64,7 @@ public class PositionPlanService {
     private static final BigDecimal CN_LOT_SIZE = BigDecimal.valueOf(100);
 
     private final PositionPlanRepository planRepository;
+    private final StrategyAllocationRepository allocationRepository;
     private final AccountRepository accountRepository;
     private final PositionRepository positionRepository;
     private final PositionTagRepository positionTagRepository;
@@ -262,7 +264,8 @@ public class PositionPlanService {
                         : Integer.valueOf(String.valueOf(input.get("leverage"))),
                 input.get("period") == null ? null : String.valueOf(input.get("period")),
                 plan.getStrategyId(),
-                autoExecuted);
+                autoExecuted,
+                plan.getAllocationId());
         if (plan.getAllocationId() != null) {
             orderRepository.findByPublicId(order.publicId()).ifPresent(o -> {
                 o.setAllocationId(plan.getAllocationId());
@@ -353,6 +356,9 @@ public class PositionPlanService {
             }
 
             // 自动执行的预检不带 riskLevel：等级由成交后口径与账户上限决定；period 用计划保存的值定分仓层级
+            String allocationPublicId = plan.getAllocationId() == null ? null
+                    : allocationRepository.findById(plan.getAllocationId())
+                            .map(a -> a.getPublicId().toString()).orElse(null);
             PrecheckResponse precheck = riskPrecheckService.precheck(
                     principal.getUserId(),
                     new PrecheckRequest(
@@ -366,7 +372,8 @@ public class PositionPlanService {
                                     ? null
                                     : Integer.valueOf(String.valueOf(input.get("leverage"))),
                             null,
-                            input.get("period") == null ? null : String.valueOf(input.get("period"))));
+                            input.get("period") == null ? null : String.valueOf(input.get("period")),
+                            allocationPublicId));
             if (!precheck.allowed() || precheck.orderToken() == null) {
                 // 拒绝消息与 blockedMessage 同一口径：检查中文名 + detail，不输出英文检查码（需求 §16.0）
                 String detail = precheck.checks().stream()

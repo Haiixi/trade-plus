@@ -22,7 +22,8 @@ public record OrderRiskEvaluationRequest(
         String period,
         String source,
         Long strategyId,
-        String mode) {
+        String mode,
+        Long allocationId) {
 
     public static final String SOURCE_PLAN = "PLAN";
     public static final String SOURCE_DIRECT = "DIRECT";
@@ -42,6 +43,21 @@ public record OrderRiskEvaluationRequest(
             Integer leverage,
             String period,
             String source) {
-        this(accountId, instrumentId, side, qty, price, stop, leverage, period, source, null, null);
+        this(accountId, instrumentId, side, qty, price, stop, leverage, period, source, null, null, null);
+    }
+
+    /** 兼容构造：无信号上下文 + 资金桶（计划单）。 */
+    public OrderRiskEvaluationRequest(
+            Long accountId,
+            String instrumentId,
+            String side,
+            String qty,
+            String price,
+            String stop,
+            Integer leverage,
+            String period,
+            String source,
+            Long allocationId) {
+        this(accountId, instrumentId, side, qty, price, stop, leverage, period, source, null, null, allocationId);
     }
 }

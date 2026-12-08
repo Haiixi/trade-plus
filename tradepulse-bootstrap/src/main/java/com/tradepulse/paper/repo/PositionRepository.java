@@ -33,4 +33,6 @@ public interface PositionRepository extends JpaRepository<Position, Long> {
 
     @org.springframework.data.jpa.repository.Query(value = "select count(*) from positions where allocation_id = :allocationId and quantity <> 0", nativeQuery = true)
     long countOpenByAllocation(@org.springframework.data.repository.query.Param("allocationId") Long allocationId);
+    @org.springframework.data.jpa.repository.Query(value = "select coalesce(sum(quantity * avg_price), 0) from positions where allocation_id = :allocationId and instrument_id = :instrumentId", nativeQuery = true)
+    java.math.BigDecimal usedNotionalByAllocationAndInstrument(@org.springframework.data.repository.query.Param("allocationId") Long allocationId, @org.springframework.data.repository.query.Param("instrumentId") String instrumentId);
 }
