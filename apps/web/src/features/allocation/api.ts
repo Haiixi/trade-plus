@@ -8,7 +8,12 @@ export type AllocationItem = {
   usedAmount: string;
   availableAmount: string;
   realizedPnl: string;
+  unrealizedPnl: string;
+  fees: string;
   equity: string;
+  closedTrades: number;
+  winCount: number;
+  winRate: string | null;
   riskPct: string | null;
   maxPositionNotional: string | null;
   status: 'ACTIVE' | 'PAUSED' | 'CLOSED' | string;
@@ -22,6 +27,9 @@ export type AccountAllocations = {
   accountCash: string;
   totalAllocated: string;
   unallocated: string;
+  totalRealizedPnl: string;
+  totalUnrealizedPnl: string;
+  totalFees: string;
   items: AllocationItem[];
 };
 

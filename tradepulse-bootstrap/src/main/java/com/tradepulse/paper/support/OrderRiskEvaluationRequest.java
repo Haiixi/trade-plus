@@ -60,4 +60,20 @@ public record OrderRiskEvaluationRequest(
             Long allocationId) {
         this(accountId, instrumentId, side, qty, price, stop, leverage, period, source, null, null, allocationId);
     }
+
+    /** 兼容构造：信号上下文（strategyId / mode），无资金桶。 */
+    public OrderRiskEvaluationRequest(
+            Long accountId,
+            String instrumentId,
+            String side,
+            String qty,
+            String price,
+            String stop,
+            Integer leverage,
+            String period,
+            String source,
+            Long strategyId,
+            String mode) {
+        this(accountId, instrumentId, side, qty, price, stop, leverage, period, source, strategyId, mode, null);
+    }
 }

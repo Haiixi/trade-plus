@@ -16,4 +16,18 @@ public record PrecheckRequest(
         String riskLevel,
         String period,
         String allocationPublicId) {
+
+    /** 兼容构造：未绑定资金桶。 */
+    public PrecheckRequest(
+            String accountPublicId,
+            String instrumentId,
+            String side,
+            String qty,
+            String entry,
+            String stop,
+            Integer leverage,
+            String riskLevel,
+            String period) {
+        this(accountPublicId, instrumentId, side, qty, entry, stop, leverage, riskLevel, period, null);
+    }
 }

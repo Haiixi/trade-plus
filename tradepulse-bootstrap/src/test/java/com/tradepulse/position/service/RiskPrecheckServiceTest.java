@@ -64,6 +64,7 @@ class RiskPrecheckServiceTest {
             allocationService,
             limitService,
             stateService,
+            mock(com.tradepulse.position.repo.StrategyAllocationRepository.class),
             orderRepository,
             gateService,
             snapshotWriter,
@@ -75,7 +76,7 @@ class RiskPrecheckServiceTest {
             mock(com.tradepulse.strategy.ladder.StrategyLadderStateService.class));
 
     private final RiskPrecheckService service =
-            new RiskPrecheckService(accountRepository, tokenStore, evaluator);
+            new RiskPrecheckService(accountRepository, tokenStore, evaluator, mock(com.tradepulse.position.repo.StrategyAllocationRepository.class));
 
     private static PrecheckRequest request(
             String qty, String entry, String stop, Integer leverage, String riskLevel, String period) {

@@ -68,11 +68,13 @@ class PositionPlanServiceTest {
             mock(com.tradepulse.auth.repo.UserRepository.class);
     private final PositionPlanService service = new PositionPlanService(
             planRepository,
+            mock(com.tradepulse.position.repo.StrategyAllocationRepository.class),
             accountRepository,
             positionRepository,
             positionTagRepository,
             tokenStore,
             paperService,
+            mock(com.tradepulse.paper.repo.OrderRepository.class),
             JsonMapper.builder().build(),
             executionModeService,
             riskPrecheckService,
@@ -231,7 +233,7 @@ class PositionPlanServiceTest {
                         any(),
                         any(),
                         any(), // planStrategyId（V43）：手动计划为 null
-                        anyBoolean()))
+                        anyBoolean(), any()))
                 .thenThrow(new IllegalStateException("reached-order"));
 
         assertThatThrownBy(() -> service.execute(principal, plan.getPublicId().toString(), token))
@@ -300,7 +302,7 @@ class PositionPlanServiceTest {
                         any(),
                         any(),
                         any(), // planStrategyId（V43）
-                        anyBoolean()))
+                        anyBoolean(), any()))
                 .thenReturn(new com.tradepulse.paper.dto.response.OrderResponse(
                         UUID.randomUUID(), null, null, null, null, null, null, null, null, null,
                         false, null, null, null, null, null, null, null));
@@ -319,7 +321,8 @@ class PositionPlanServiceTest {
                 leverageCaptor.capture(),
                 periodCaptor.capture(),
                 strategyIdCaptor.capture(),
-                autoExecutedCaptor.capture());
+                autoExecutedCaptor.capture(),
+                any());
         assertThat(stopCaptor.getValue()).isEqualByComparingTo("90");
         assertThat(leverageCaptor.getValue()).isEqualTo(2);
         assertThat(periodCaptor.getValue()).isEqualTo("INTRADAY");

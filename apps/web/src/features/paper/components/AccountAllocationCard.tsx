@@ -110,6 +110,18 @@ export function AccountAllocationCard({ accountPublicId, accountCash, assetClass
                 <span>{zh ? '未分配（可再分配）' : 'unallocated'}</span>
                 <span className="mono">{fmt(data.unallocated)}</span>
               </div>
+              <div className="snapshot-row">
+                <span>{zh ? '已实现（扣手续费）' : 'realized (net)'}</span>
+                <span className="mono">{fmt(data.totalRealizedPnl)}</span>
+              </div>
+              <div className="snapshot-row">
+                <span>{zh ? '浮动盈亏' : 'unrealized'}</span>
+                <span className="mono">{fmt(data.totalUnrealizedPnl)}</span>
+              </div>
+              <div className="snapshot-row">
+                <span>{zh ? '手续费合计' : 'fees'}</span>
+                <span className="mono">{fmt(data.totalFees)}</span>
+              </div>
             </div>
 
             {data.items.length === 0 ? (
@@ -151,6 +163,18 @@ export function AccountAllocationCard({ accountPublicId, accountCash, assetClass
                           {zh ? '已实现' : 'realized'}{' '}
                           <span className="mono" style={{ color: num(item.realizedPnl) >= 0 ? 'var(--accent, #2c8150)' : 'var(--danger, #b03a2e)' }}>
                             {fmt(item.realizedPnl)}
+                          </span>
+                        </span>
+                        <span>
+                          {zh ? '浮动' : 'unrealized'}{' '}
+                          <span className="mono" style={{ color: num(item.unrealizedPnl) >= 0 ? 'var(--accent, #2c8150)' : 'var(--danger, #b03a2e)' }}>
+                            {fmt(item.unrealizedPnl)}
+                          </span>
+                        </span>
+                        <span>
+                          {zh ? '胜率' : 'win rate'}{' '}
+                          <span className="mono">
+                            {item.winRate == null ? '—' : `${(num(item.winRate) * 100).toFixed(1)}%`}
                           </span>
                         </span>
                         {over ? <span className="small">⚠ {zh ? '分配额低于已用，请调高' : 'allocated < used'}</span> : null}

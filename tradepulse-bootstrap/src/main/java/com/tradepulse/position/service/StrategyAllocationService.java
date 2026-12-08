@@ -42,6 +42,8 @@ public class StrategyAllocationService {
     private static final BigDecimal MAX_RISK_PCT = new BigDecimal("10");
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     private static final int SCALE = 8;
+    /** 与 PositionSizer.DEFAULT_FEE_RATE 一致（0.05%/边）。 */
+    private static final BigDecimal FEE_RATE = new BigDecimal("0.0005");
 
     private final StrategyAllocationRepository allocationRepository;
     private final AccountRepository accountRepository;
@@ -60,7 +62,16 @@ public class StrategyAllocationService {
             items.add(view(allocation));
         }
         BigDecimal unallocated = cash.subtract(allocated).max(ZERO);
-        return new AccountAllocationsResponse(account.getPublicId(), cash, allocated, unallocated, items);
+        BigDecimal totalRealized = ZERO;
+        BigDecimal totalUnrealized = ZERO;
+        BigDecimal totalFees = ZERO;
+        for (AllocationView item : items) {
+            totalRealized = totalRealized.add(item.realizedPnl());
+            totalUnrealized = totalUnrealized.add(item.unrealizedPnl());
+            totalFees = totalFees.add(item.fees());
+        }
+        return new AccountAllocationsResponse(account.getPublicId(), cash, allocated, unallocated,
+                totalRealized, totalUnrealized, totalFees, items);
     }
 
     @Transactional
@@ -159,8 +170,8 @@ public class StrategyAllocationService {
                 allocated.subtract(used).max(ZERO),
                 allocated,
                 pnl.realized(),
-                ZERO,
-                ZERO,
+                pnl.unrealized(),
+                pnl.fees(),
                 pnl.closedTrades(),
                 pnl.winCount(),
                 pnl.winRate(),
@@ -188,7 +199,12 @@ public class StrategyAllocationService {
                 used,
                 allocated.subtract(used).max(ZERO),
                 pnl.realized(),
-                allocated.add(pnl.realized()),
+                pnl.unrealized(),
+                pnl.fees(),
+                allocated.add(pnl.realized()).add(pnl.unrealized()),
+                pnl.closedTrades(),
+                pnl.winCount(),
+                pnl.winRate(),
                 allocation.getRiskPct(),
                 allocation.getMaxPositionNotional(),
                 allocation.getStatus(),
@@ -197,13 +213,14 @@ public class StrategyAllocationService {
                 allocation.getUpdatedAt());
     }
 
-    /** 桶级 FIFO 已实现盈亏（P0：不含手续费；未平仓按成本计 0 浮动）。 */
+    /** 桶级盈亏：已实现（FIFO，扣手续费）+ 浮动（最新收盘价）+ 手续费合计。 */
     private Pnl realizedFor(Long allocationId) {
         if (allocationId == null) {
-            return new Pnl(ZERO, 0, 0, null);
+            return new Pnl(ZERO, ZERO, ZERO, 0, 0, null);
         }
         java.util.ArrayDeque<BigDecimal[]> lots = new java.util.ArrayDeque<>();
-        BigDecimal realized = ZERO;
+        BigDecimal gross = ZERO;
+        BigDecimal fees = ZERO;
         int closed = 0;
         int wins = 0;
         for (com.tradepulse.paper.domain.Order order : orderRepository
@@ -217,6 +234,7 @@ public class StrategyAllocationService {
             if (qty == null || price == null || qty.signum() <= 0) {
                 continue;
             }
+            fees = fees.add(qty.multiply(price).multiply(FEE_RATE));
             if ("BUY".equals(side)) {
                 lots.addLast(new BigDecimal[] {qty, price});
                 continue;
@@ -230,7 +248,7 @@ public class StrategyAllocationService {
                 BigDecimal[] lot = lots.peekFirst();
                 BigDecimal take = lot[0].min(remaining);
                 BigDecimal diff = price.subtract(lot[1]).multiply(take);
-                realized = realized.add(diff);
+                gross = gross.add(diff);
                 if (diff.signum() > 0) {
                     won = true;
                 }
@@ -245,13 +263,34 @@ public class StrategyAllocationService {
                 wins++;
             }
         }
+        BigDecimal realized = scale(gross.subtract(fees));
+        BigDecimal unrealized = unrealizedFor(allocationId);
         BigDecimal winRate = closed == 0
                 ? null
                 : BigDecimal.valueOf(wins).divide(BigDecimal.valueOf(closed), 4, RoundingMode.HALF_UP);
-        return new Pnl(scale(realized), closed, wins, winRate);
+        return new Pnl(realized, scale(unrealized), scale(fees), closed, wins, winRate);
     }
 
-    private record Pnl(BigDecimal realized, int closedTrades, int winCount, BigDecimal winRate) {
+    /** 桶内浮动盈亏：Σ 数量 ×（最新收盘价 − 开仓均价）。 */
+    private BigDecimal unrealizedFor(Long allocationId) {
+        BigDecimal total = ZERO;
+        for (com.tradepulse.paper.domain.Position position : positionRepository.findByAllocationId(allocationId)) {
+            BigDecimal qty = position.getQuantity();
+            BigDecimal avg = position.getAvgPrice();
+            if (qty == null || avg == null || qty.signum() <= 0) {
+                continue;
+            }
+            BigDecimal mark = positionRepository.latestClose(position.getInstrumentId());
+            if (mark == null) {
+                mark = avg;
+            }
+            total = total.add(mark.subtract(avg).multiply(qty));
+        }
+        return total;
+    }
+
+    private record Pnl(BigDecimal realized, BigDecimal unrealized, BigDecimal fees,
+                       int closedTrades, int winCount, BigDecimal winRate) {
     }
 
     private BigDecimal usedOf(Long allocationId) {

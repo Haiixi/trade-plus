@@ -83,6 +83,7 @@ class StrategyLadderCheckServiceTest {
             allocationService,
             limitService,
             stateService,
+            mock(com.tradepulse.position.repo.StrategyAllocationRepository.class),
             orderRepository,
             gateService,
             snapshotWriter,

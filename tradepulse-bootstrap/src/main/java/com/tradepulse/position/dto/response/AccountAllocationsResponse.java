@@ -10,5 +10,8 @@ public record AccountAllocationsResponse(
         BigDecimal accountCash,
         BigDecimal totalAllocated,
         BigDecimal unallocated,
+        BigDecimal totalRealizedPnl,
+        BigDecimal totalUnrealizedPnl,
+        BigDecimal totalFees,
         List<AllocationView> items) {
 }

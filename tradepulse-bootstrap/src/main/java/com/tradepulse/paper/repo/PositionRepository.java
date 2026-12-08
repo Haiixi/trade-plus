@@ -35,4 +35,8 @@ public interface PositionRepository extends JpaRepository<Position, Long> {
     long countOpenByAllocation(@org.springframework.data.repository.query.Param("allocationId") Long allocationId);
     @org.springframework.data.jpa.repository.Query(value = "select coalesce(sum(quantity * avg_price), 0) from positions where allocation_id = :allocationId and instrument_id = :instrumentId", nativeQuery = true)
     java.math.BigDecimal usedNotionalByAllocationAndInstrument(@org.springframework.data.repository.query.Param("allocationId") Long allocationId, @org.springframework.data.repository.query.Param("instrumentId") String instrumentId);
+    java.util.List<com.tradepulse.paper.domain.Position> findByAllocationId(Long allocationId);
+
+    @org.springframework.data.jpa.repository.Query(value = "select close from candles where instrument_id = :instrumentId order by open_time desc limit 1", nativeQuery = true)
+    java.math.BigDecimal latestClose(@org.springframework.data.repository.query.Param("instrumentId") String instrumentId);
 }
