@@ -2479,3 +2479,14 @@ select.param-control,
 .recent-remove:hover { color: var(--danger); background: color-mix(in oklab, var(--danger) 10%, transparent); }
 @media (hover: none) { .recent-remove { opacity: 1; } }
 
+/* 最近标签删除按钮默认可见（低对比，悬停增强） */
+.recent-remove { opacity: .55; }
+.recent-chip-wrap:hover .recent-remove { opacity: 1; }
+
+/* 设置页「账户→策略绑定」与其它卡片统一底色 */
+.settings-page [data-testid="account-strategy-links"] {
+  background: var(--surface, #f9fbf8) !important;
+  border: 1px solid var(--border-soft, #e2eae4) !important;
+  box-shadow: var(--elev-raised);
+}
+
