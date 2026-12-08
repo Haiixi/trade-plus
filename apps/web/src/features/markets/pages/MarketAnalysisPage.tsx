@@ -120,7 +120,7 @@ const CN_PERIODS: { key: ChartPeriod; labelKey: string }[] = [
 ];
 const CRYPTO_PERIODS: { key: ChartPeriod; labelKey: string }[] = PERIODS;
 const CN_INTRADAY = new Set<CandleInterval>(['5m', '15m', '1h']);
-const CRYPTO_SYNCABLE = new Set<CandleInterval>(['5m', '15m', '1h', '4h', '1d', '1w', '1M']);
+const CRYPTO_SYNCABLE = new Set<CandleInterval>(['1m', '5m', '15m', '1h', '4h', '1d', '1w', '1M']);
 
 const PAGE_SIZE = 300;
 const CUSTOM_PARAMS_STORAGE_KEY = 'tradepulse.customIndicatorParams';

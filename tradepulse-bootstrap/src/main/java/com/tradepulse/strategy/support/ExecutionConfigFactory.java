@@ -28,7 +28,7 @@ import lombok.RequiredArgsConstructor;
 public class ExecutionConfigFactory {
 
     public static final Set<String> SUPPORTED_INTERVALS =
-            Set.of("1d", "1w", "1M", "1y", "1h");
+            Set.of("1m", "5m", "15m", "1h", "4h", "1d", "1w", "1M", "1y");
 
     private static final String MODE_OFF = "OFF";
     private static final String MODE_PAPER = "PAPER";
@@ -68,8 +68,8 @@ public class ExecutionConfigFactory {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "interval must be one of 1d, 1w, 1M, 1y, 1h")
-                    .withMessageZh("interval 必须是 1d、1w、1M、1y、1h 之一");
+                    "interval must be one of 1m, 5m, 15m, 1h, 4h, 1d, 1w, 1M, 1y")
+                    .withMessageZh("interval 必须是 1m、5m、15m、1h、4h、1d、1w、1M、1y 之一");
         }
         return interval;
     }

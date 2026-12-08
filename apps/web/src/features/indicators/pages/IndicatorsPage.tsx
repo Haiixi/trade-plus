@@ -1030,4 +1030,4 @@ export function IndicatorsPage() {
 }
 
 /** 基础指标可见范围页签的固定周期集合（与图表周期按钮一致）。 */
-const BASIC_VISIBLE_INTERVALS = ['5m', '15m', '1h', '4h', '1d', '1w', '1M', '1y'] as const;
+const BASIC_VISIBLE_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d', '1w', '1M', '1y'] as const;

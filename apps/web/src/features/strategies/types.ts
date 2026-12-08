@@ -2,7 +2,7 @@ import type { ChartParamSpec } from '../markets/chartStudiesApi';
 
 export type AssetClass = 'CN_STOCK' | 'CRYPTO';
 
-export type StrategyInterval = '1d' | '1w' | '1M' | '1y' | '1h';
+export type StrategyInterval = '1m' | '5m' | '15m' | '1h' | '4h' | '1d' | '1w' | '1M' | '1y';
 
 export type StrategyDialect = 'PYTHON' | 'PINE_LIKE' | 'PINE_SCRIPT' | 'AISCRIPT';
 

@@ -8,7 +8,7 @@ import java.time.format.DateTimeFormatter;
 import com.tradepulse.marketdata.domain.AssetClass;
 
 /**
- * 图表 bar 时钟：closeTime = openTime + 周期。5m/15m/1h/4h/1d 为固定时长，
+ * 图表 bar 时钟：closeTime = openTime + 周期。1m/5m/15m/1h/4h/1d 为固定时长，
  * 1w 固定 7 天，1M/1y 用 UTC 日历推算（plusMonths/plusYears）。
  * 所有对外时间为整秒 UTC 字符串 {@code yyyy-MM-dd'T'HH:mm:ss'Z'}；
  * 价格/成交量/序列值一律保持十进制字符串原样。
@@ -26,6 +26,7 @@ public final class ChartBarClock {
     /** openTime + 周期 = closeTime（1M/1y 走 UTC 日历推算）。 */
     public static Instant closeTime(Instant openTime, String interval) {
         return switch (interval) {
+            case "1m" -> openTime.plus(Duration.ofMinutes(1));
             case "5m" -> openTime.plus(Duration.ofMinutes(5));
             case "15m" -> openTime.plus(Duration.ofMinutes(15));
             case "1h" -> openTime.plus(Duration.ofHours(1));
