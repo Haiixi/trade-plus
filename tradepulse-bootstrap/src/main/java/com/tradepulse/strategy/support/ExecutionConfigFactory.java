@@ -116,6 +116,11 @@ public class ExecutionConfigFactory {
         if (qty != null) {
             execution.put("qty", qty.stripTrailingZeros().toPlainString());
         }
+        String maxNotionalRaw = request.maxNotional();
+        if (maxNotionalRaw != null && !maxNotionalRaw.isBlank()) {
+            BigDecimal maxNotional = parsePositiveDecimal(maxNotionalRaw, "maxNotional");
+            execution.put("maxNotional", maxNotional.stripTrailingZeros().toPlainString());
+        }
         String allocationRaw = request.allocationPublicId();
         if (allocationRaw != null && !allocationRaw.isBlank()) {
             UUID allocationId = parseUuid(allocationRaw, "allocationPublicId");
@@ -208,6 +213,23 @@ public class ExecutionConfigFactory {
                     "accountPublicId must be a UUID")
                     .withMessageZh("accountPublicId 必须是 UUID");
         }
+    }
+
+    private static BigDecimal parsePositiveDecimal(String raw, String field) {
+        BigDecimal value;
+        try {
+            value = new BigDecimal(raw.trim());
+        } catch (NumberFormatException ex) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, field + " must be a decimal string")
+                    .withMessageZh(field + " 必须是十进制数字字符串");
+        }
+        if (value.signum() <= 0) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, field + " must be > 0")
+                    .withMessageZh(field + " 必须 > 0");
+        }
+        return value;
     }
 
     private static BigDecimal parsePositiveQty(String raw) {

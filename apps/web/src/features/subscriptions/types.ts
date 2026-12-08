@@ -33,6 +33,7 @@ export type UpdateSubscriptionExecutionBody = {
   mode: ExecutionMode;
   accountPublicId?: string | null;
   allocationPublicId?: string | null;
+  maxNotional?: string | null;
   qty?: string | null;
   connectionPublicId?: string | null;
 };

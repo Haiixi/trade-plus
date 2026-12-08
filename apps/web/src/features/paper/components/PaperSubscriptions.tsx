@@ -368,7 +368,19 @@ export function PaperSubscriptions({
                     </td>
                     <td data-label="周期">{sub.interval}</td>
                     <td data-label="状态">{enumLabel(SUBSCRIPTION_STATUS_LABELS, sub.status, lang)}</td>
-                    <td data-label="执行">{enumLabel(EXEC_ENV_LABELS, sub.execution.mode, lang)}</td>
+                    <td data-label="执行">
+                    <div className="sub-exec-cell">
+                      <span>{enumLabel(EXEC_ENV_LABELS, sub.execution.mode, lang)}</span>
+                      {sub.execution.allocationPublicId ? (
+                        <span className="chip chip-ok">资金桶</span>
+                      ) : (
+                        <span className="chip chip-warn">未绑桶</span>
+                      )}
+                      {sub.execution.maxNotional ? (
+                        <span className="muted small">子额度 {sub.execution.maxNotional}</span>
+                      ) : null}
+                    </div>
+                  </td>
                     <td data-label="" className="card-actions">
                       <button
                         type="button"

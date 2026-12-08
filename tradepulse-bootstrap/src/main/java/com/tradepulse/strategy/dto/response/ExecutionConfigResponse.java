@@ -4,7 +4,8 @@ import java.util.Map;
 import java.util.UUID;
 
 public record ExecutionConfigResponse(
-        String mode, UUID accountPublicId, String qty, UUID connectionPublicId, UUID allocationPublicId) {
+        String mode, UUID accountPublicId, String qty, UUID connectionPublicId, UUID allocationPublicId,
+        String maxNotional) {
 
     private static final String MODE_OFF = "OFF";
 
@@ -37,11 +38,16 @@ public record ExecutionConfigResponse(
         if (allocRaw != null && !allocRaw.toString().isBlank()) {
             allocationPublicId = UUID.fromString(allocRaw.toString());
         }
+        String maxNotional = null;
+        Object maxRaw = json.get("maxNotional");
+        if (maxRaw != null && !maxRaw.toString().isBlank()) {
+            maxNotional = maxRaw.toString();
+        }
         return new ExecutionConfigResponse(
-                mode.toUpperCase(), accountPublicId, qty, connectionPublicId, allocationPublicId);
+                mode.toUpperCase(), accountPublicId, qty, connectionPublicId, allocationPublicId, maxNotional);
     }
 
     public static ExecutionConfigResponse off() {
-        return new ExecutionConfigResponse(MODE_OFF, null, null, null, null);
+        return new ExecutionConfigResponse(MODE_OFF, null, null, null, null, null);
     }
 }
