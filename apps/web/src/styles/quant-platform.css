@@ -2490,16 +2490,19 @@ select.param-control,
   box-shadow: var(--elev-raised);
 }
 
-/* 左右分栏：左侧列表/信息在页面滚动时定住 */
-.strategy-layout > .master-pane {
-  position: sticky;
-  top: 84px;
-  align-self: start;
-  max-height: calc(100vh - 100px);
-  overflow-y: auto;
-}
+/* 策略详情左侧元数据在滚动时定住（账户/策略列表不固定） */
 .strategy-side { position: sticky; top: 84px; align-self: start; }
 @media (max-width: 860px) {
-  .strategy-layout > .master-pane { position: static; max-height: none; overflow: visible; }
   .strategy-side { position: static; }
+}
+
+/* 左侧「研究 / 运行」导航在整页滚动时固定 */
+.sidebar {
+  position: fixed;
+  top: 64px;
+  left: 0;
+  bottom: auto;
+  height: calc(100vh - 64px);
+  z-index: 20;
+  overscroll-behavior: contain;
 }
