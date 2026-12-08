@@ -2423,3 +2423,11 @@ select.param-control,
   .exec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* 执行卡片：保存与第二行字段对齐，资金桶更宽 */
+.exec-grid { grid-template-columns: minmax(120px, 1fr) minmax(150px, 1.1fr) minmax(190px, 1.3fr); }
+.exec-actions { grid-column: auto; justify-content: flex-start; padding-top: 0; align-items: end; }
+.exec-actions .btn { min-height: 36px; }
+@media (max-width: 1100px) {
+  .exec-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
