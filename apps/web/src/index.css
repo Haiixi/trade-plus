@@ -1,16 +1,16 @@
 :root {
   /* —— 护眼淡绿主题 —— */
-  --bg: #e9eeea;
-  --bg-glow: #e2e9e4;
-  --surface: #f9fbf8;
-  --surface-2: #f1f5f0;
-  --surface-warm: #edf2ec;
-  --fg: #1f2b25;
+  --bg: #dfe7e0;
+  --bg-glow: #d7e1d8;
+  --surface: #f4f8f3;
+  --surface-2: #e9f0e9;
+  --surface-warm: #e4ece5;
+  --fg: #1c2822;
   --fg-2: #34443b;
-  --muted: #5d7166;
+  --muted: #566b60;
   --meta: #2f6f5f;
-  --border: #d4dfd8;
-  --border-soft: #e2eae4;
+  --border: #c9d8cd;
+  --border-soft: #dbe6dd;
   --accent: #2f6f5f;
   --accent-on: #ffffff;
   --accent-hover: #286153;
