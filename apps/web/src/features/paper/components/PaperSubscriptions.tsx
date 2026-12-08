@@ -27,7 +27,7 @@ import type { StrategySubscription } from '../../subscriptions/types';
 import { fetchAccounts } from '../api';
 import type { AccountSummary } from '../types';
 
-const INTERVALS: StrategyInterval[] = ['1d', '1w', '1M', '1y', '1h'];
+const INTERVALS: StrategyInterval[] = ['1m', '5m', '15m', '1h', '4h', '1d', '1w', '1M', '1y'];
 
 type PaperSubscriptionsProps = {
   assetClass: AssetClass;

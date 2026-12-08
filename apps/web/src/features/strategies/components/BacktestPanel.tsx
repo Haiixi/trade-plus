@@ -16,7 +16,7 @@ import type { BacktestJob, BacktestResult, EquityPoint } from '../backtestTypes'
 import type { StrategyDetail, StrategyInterval } from '../types';
 import { EquityChart } from './EquityChart';
 
-const INTERVALS: StrategyInterval[] = ['1d', '1w', '1M', '1y', '1h'];
+const INTERVALS: StrategyInterval[] = ['1m', '5m', '15m', '1h', '4h', '1d', '1w', '1M', '1y'];
 
 type BacktestPanelProps = {
   strategy: StrategyDetail;

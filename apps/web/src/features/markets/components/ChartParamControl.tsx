@@ -11,7 +11,7 @@ import { readStoredLang } from '../../../shared/i18n';
  * `lang` 响应全局中英切换；`bare` 用于 inline 行内组合（隐藏自身的文字标签/外框）。
  */
 
-const TIMEFRAME_OPTIONS = ['', '5m', '15m', '1h', '4h', '1D', '1W', '1M'] as const;
+const TIMEFRAME_OPTIONS = ['', '1m', '5m', '15m', '1h', '4h', '1D', '1W', '1M'] as const;
 
 function NumberParamInput({
   spec,
