@@ -2506,3 +2506,27 @@ select.param-control,
   z-index: 20;
   overscroll-behavior: contain;
 }
+
+/* ===== 图表头部：实时 OHLC 与图例分层，避免重叠 ===== */
+.chart-ohlc {
+  right: auto;
+  max-width: calc(100% - 120px);
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--surface) 88%, transparent);
+  backdrop-filter: blur(2px);
+}
+.chart-legend { top: calc(var(--space-3) + 26px); left: var(--space-4); }
+.chart-legend-secondary { top: calc(var(--space-3) + 48px); }
+
+/* ===== Active Studies Bar：单行、可横向滚动，不再换行挤压 ===== */
+.active-studies-bar {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  padding: 5px 10px;
+  scrollbar-width: thin;
+}
+.active-studies-bar > * { flex: 0 0 auto; }
+.study-chip { white-space: nowrap; }
+
