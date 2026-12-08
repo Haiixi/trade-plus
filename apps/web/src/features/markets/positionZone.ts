@@ -77,8 +77,8 @@ export type BuildPositionZoneInput = {
   rr?: number | null;
   /** 账户币种（金额后缀，如 USDT / CNY）；缺省 → 不带金额也就不带后缀。 */
   currency?: string | null;
-  /** 标签前缀（跟随界面语言）；缺省中文。 */
-  prefixes?: { stop?: string; target?: string };
+  /** 标签前缀（跟随界面语言）；缺省中文。rr 缺省「盈亏比」（M3b：不再用 R:R 缩写）。 */
+  prefixes?: { stop?: string; target?: string; rr?: string };
 };
 
 /**
@@ -115,7 +115,7 @@ export function buildPositionZone(input: BuildPositionZoneInput): PositionZoneMo
       currency: input.currency ?? null,
       prefix: input.prefixes?.target,
     }),
-    rrLabel: formatRrLabel(rr),
+    rrLabel: formatRrLabel(rr, input.prefixes?.rr),
   };
 }
 
@@ -159,9 +159,24 @@ export function formatZoneLabel(
   return label;
 }
 
-/** R:R 标签：`R:R 2.40`；rr 不可用时显示 `R:R -`。 */
-export function formatRrLabel(rr: number | null): string {
-  return rr != null && Number.isFinite(rr) && rr > 0 ? `R:R ${rr.toFixed(2)}` : 'R:R -';
+/**
+ * 盈亏比等比值的显示口径（修复 M9b）：4 位小数再去尾零，与后端返回一致
+ * （2.5035 / 2.5 / 2）；空值 / 非有限值返回空串（调用方决定兜底文案）。
+ * 供 formatRrLabel（画布标签）与 positionZoneExplain.formatRatio（面板 / 横幅 /
+ * 详情 / 标题栏）共用，避免同一数值出现两种精度。放本模块是因为
+ * positionZoneExplain 已单向依赖本模块，反向会造成循环依赖。
+ */
+export function trimRatio(value: number | string | null | undefined): string {
+  if (value == null || value === '') return '';
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '';
+  return String(Number(n.toFixed(4)));
+}
+
+/** 区域右缘的盈亏比标签（修复 M3b：不再用英文缩写 R:R）；en 界面经 prefixes.rr 注入 'R:R'。 */
+export function formatRrLabel(rr: number | null, prefix = '盈亏比'): string {
+  if (rr == null || !Number.isFinite(rr) || rr <= 0) return `${prefix} -`;
+  return `${prefix} ${trimRatio(rr)}`;
 }
 
 // ---- 周期档（镜像后端 Period） ----
@@ -201,7 +216,174 @@ export function periodForInterval(interval: string): ZonePeriod {
   }
 }
 
-/** 按「最小 R:R」从入场/止损推默认止盈：LONG 向上、SHORT 向下。 */
+/**
+ * 表单数值取整：10 位有效数字去浮点尾差（100.20000000000001 → '100.2'）。
+ * 推导与表单两侧共用同一精度（需求 §16.2 修复 H1：推导值必须以「表单取整后」的
+ * 口径参与盈亏比校验，否则策略自己给的止盈会被自己的最小盈亏比规则拦下）。
+ */
+export function roundField(v: number): string {
+  if (!Number.isFinite(v)) return '';
+  return String(Number(v.toPrecision(10)));
+}
+
+/**
+ * 数字 → 普通十进制串（修复 N1b）：String() 在 |x| < 1e-6 时给出指数记法（1.2e-7），
+ * 界面不允许；先按 6 位有效数字所需的小数位展开为定点，再去掉小数尾零。
+ */
+export function toPlainDecimal(n: number): string {
+  let text = String(n);
+  if (text.includes('e') || text.includes('E')) {
+    const magnitude = n === 0 ? 0 : Math.floor(Math.log10(Math.abs(n)));
+    text = n.toFixed(Math.max(0, 6 - 1 - magnitude));
+  }
+  if (text.includes('.')) text = text.replace(/0+$/, '').replace(/\.$/, '');
+  return text === '' || text === '-' ? '0' : text;
+}
+
+/**
+ * seed 与表单当前值是否有差异（修复 Q1）：比较「当初写进表单的值」（roundField 之后
+ * 的 10 位有效数字），不是与 seed 的原始浮点比——表单由 seed 自动回填时（用户没动过）
+ * 两者不应有差异，否则会误显示「你手动改过点位」。表单值非数字（被清空）按改过处理。
+ */
+export function seedDiffersFromForm(
+  seed: Pick<PositionZoneSeed, 'entry' | 'stop' | 'target'>,
+  form: { entry: string; stop: string; target: string },
+): boolean {
+  const differs = (seedValue: number, formValue: string): boolean => {
+    const formN = Number(formValue);
+    if (!Number.isFinite(formN)) return true;
+    return formN !== Number(roundField(seedValue));
+  };
+  return (
+    differs(seed.entry, form.entry) ||
+    differs(seed.stop, form.stop) ||
+    differs(seed.target, form.target)
+  );
+}
+
+/** 是否手动点位（修复 N5b）：只认 manualFormSeed 设置的显式标记；
+ *  默认 seed（无信号回退，id 本来就是 null）不是手动点位，仍走公式解释。 */
+export function isManualSeed(seed: PositionZoneSeed): boolean {
+  return seed.manual === true;
+}
+
+/**
+ * 数量展示（修复 N1）：最多 6 位有效数字、去尾零，与面板 toDisplayQty / 详情共用同一函数，
+ * 保证两处永远是同一个数（0.0035 → '0.0035'、123456.789 → '123,457'、0 → '0'）；
+ * 整数部分 4 位及以上保留千分位（维持 A 股「1,400 股」观感）。非数字 / 空值 → null（面板显示 —）。
+ */
+export function formatQtyDisplay(value: string | null | undefined): string | null {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return value;
+  if (n === 0) return '0';
+  if (n < 0) return value;
+  const text = toPlainDecimal(Number(n.toPrecision(6)));
+  const [int, frac] = text.split('.');
+  if (int.length >= 4) {
+    const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return `${grouped}${frac ? `.${frac}` : ''}`;
+  }
+  return text;
+}
+
+/**
+ * 哪些生成触发要记录「生成时基线」（§16.2 / 修复 N2）：仅「明确生成」记录——
+ * 按钮生成、自动跟随、应用新信号、切换来源；拖拽松手、一键调整、重置同属
+ * 「改参数后的重生成」，不记录（否则重置失效）。
+ */
+export type ZoneGenerateTrigger =
+  | 'button'
+  | 'autofollow'
+  | 'stale-update'
+  | 'select-source'
+  | 'drag-end'
+  | 'adjust'
+  | 'reset';
+
+export function recordsBaseline(trigger: ZoneGenerateTrigger): boolean {
+  return trigger === 'button' || trigger === 'autofollow' || trigger === 'stale-update' || trigger === 'select-source';
+}
+
+/**
+ * 无信号时的「手动点位」seed（修复 N5）：三个价格取表单当前值（10 位有效数字），
+ * 不带任何信号归属（signalId / studyId / anchorTime 均为 null）；价格缺失或非法 → null。
+ * derivation 仅满足类型（详情视图对手动 seed 渲染「手动填写」说明，不出公式）。
+ */
+export function manualFormSeed(args: {
+  direction: ZoneDirection;
+  entry: string;
+  stop: string;
+  target: string;
+  minRr: number;
+}): PositionZoneSeed | null {
+  const entry = Number(args.entry);
+  const stop = Number(args.stop);
+  const target = Number(args.target);
+  if (![entry, stop, target].every((v) => Number.isFinite(v) && v > 0)) return null;
+  return {
+    direction: args.direction,
+    entry,
+    stop,
+    target,
+    anchorTime: null,
+    signalId: null,
+    signalName: null,
+    studyId: null,
+    derivation: {
+      entry: { kind: 'lastClose' },
+      stop: { kind: 'percent', pct: 0.02 },
+      target: { kind: 'minRr', minRr: args.minRr },
+    },
+    manual: true,
+  };
+}
+
+/**
+ * 权益输入 → 计算请求串（修复走查期间的 400）：去掉首尾空白与千分位逗号——
+ * 权益框可能被粘成显示格式「9,994.99」，原样发给后端会被 Decimal 解析以 400 拒绝。
+ * 空值原样返回（由调用方回落账户 cash）。
+ */
+export function normalizeEquityField(raw: string): string {
+  return raw.trim().replace(/,/g, '');
+}
+
+/** 方向切换时的点位镜像（体验修复 H8）：止损 / 止盈沿入场价翻到另一侧——
+ *  新止损 = 入场 + (入场 − 原止损)、新止盈 = 入场 − (原止盈 − 入场)，
+ *  止损距离与盈亏比保持不变，用户仍可再手改。
+ *  任一价格缺失 / 非正 / 非数字时返回 null（调用方不改表单，只切方向）。 */
+export function mirrorZoneSides(args: {
+  entry: string;
+  stop: string;
+  target: string;
+}): { stop: string; target: string } | null {
+  const entry = Number(args.entry);
+  const stop = Number(args.stop);
+  const target = Number(args.target);
+  if (![entry, stop, target].every((v) => Number.isFinite(v) && v > 0)) return null;
+  return {
+    stop: roundField(entry + (entry - stop)),
+    target: roundField(entry - (target - entry)),
+  };
+}
+
+/**
+ * 盈亏比达标判断（修复 M3a）：两边先四舍五入到 4 位小数再比较——
+ * 与后端「按显示精度比较」的口径一致（后端返回的盈亏比本来就是 4 位小数），
+ * 否则会出现「界面显示盈亏比 2.5 达标、发出去却被 2.49999995 拦下」的自相矛盾。
+ */
+export function meetsMinRr(rr: number, minRr: number): boolean {
+  const round4 = (v: number): number => Math.round(v * 10000) / 10000;
+  return round4(rr) >= round4(minRr);
+}
+
+/**
+ * 按「最小 R:R」从入场/止损推默认止盈：LONG 向上、SHORT 向下。
+ * 判断一律用「取整后的字符串」反算的数字（Number(roundField(...))，即表单里
+ * 实际呈现的值），达标口径走 meetsMinRr（4 位小数，与后端一致，修复 M3a）；
+ * 不达标时沿有利方向（做多向上、做空向下）按第 10 位有效数字的 1 个单位
+ * 逐步外移，上限 20 次（止损字符串取整的误差可达外移一步的数倍，5 次不够）。
+ */
 export function defaultTarget(
   direction: ZoneDirection,
   entry: number,
@@ -209,7 +391,20 @@ export function defaultTarget(
   minRr: number,
 ): number {
   const risk = Math.abs(entry - stop);
-  return direction === 'LONG' ? entry + risk * minRr : entry - risk * minRr;
+  const raw = direction === 'LONG' ? entry + risk * minRr : entry - risk * minRr;
+  // 表单呈现口径：入场 / 止损 / 止盈都取整到 10 位有效数字
+  const formEntry = Number(roundField(entry));
+  const formStop = Number(roundField(stop));
+  let target = Number(roundField(raw));
+  if (Number.isFinite(target) && target > 0) {
+    for (let i = 0; i < 20; i += 1) {
+      const rr = localRr(formEntry, formStop, target);
+      if (rr != null && meetsMinRr(rr, minRr)) break;
+      const step = Math.pow(10, Math.floor(Math.log10(Math.abs(target))) - 9);
+      target = Number(roundField(direction === 'LONG' ? target + step : target - step));
+    }
+  }
+  return target;
 }
 
 // ---- K 线派生 ----
@@ -244,7 +439,27 @@ export function atrFromCandles(
   return Number.isFinite(atr) && atr > 0 ? atr : null;
 }
 
-/** 由「策略仓位」推导出的面板默认值（方向 / 入场 / 止损 / 止盈 / 信号锚点）。 */
+/**
+ * 止损的推导依据（需求 §16.3「每个数字可解释」）：
+ * - orderBlock：同向未失效订单块；scope own = 本实例自带、other = 借用其它实例、
+ *   any = 默认 seed（无信号，不存在「本实例」语义）借用图上任意实例的块；
+ * - atr：ATR(14) 回退；percent：入场 ±2% 兜底。
+ */
+export type ZoneStopDerivation =
+  | { kind: 'orderBlock'; scope: 'own' | 'other' | 'any'; top: number; bottom: number }
+  | { kind: 'atr'; atr: number }
+  | { kind: 'percent'; pct: number };
+
+/** 一个 seed 的完整推导信息（入场 / 止损 / 止盈各自「怎么定的」）。 */
+export type ZoneSeedDerivation = {
+  /** signalClose = 锚点 K 线收盘；lastClose = 对不上锚点或无信号取最新收盘。 */
+  entry: { kind: 'signalClose' } | { kind: 'lastClose' };
+  stop: ZoneStopDerivation;
+  /** 止盈 = 入场 ± 止损距离 × 周期档最小 R:R。 */
+  target: { kind: 'minRr'; minRr: number };
+};
+
+/** 由「策略仓位」推导出的面板默认值（方向 / 入场 / 止损 / 止盈 / 信号锚点 / 推导信息）。 */
 export type PositionZoneSeed = {
   direction: ZoneDirection;
   entry: number;
@@ -258,7 +473,16 @@ export type PositionZoneSeed = {
   signalName: string | null;
   /** 来源研究实例 id（P2 多策略叠加用）；默认 seed（无信号回退）→ null。 */
   studyId?: string | null;
+  /** 入场 / 止损 / 止盈的推导依据（详情面板逐条解释用）。 */
+  derivation: ZoneSeedDerivation;
+  /** 手动点位标记（修复 N5b）：仅 manualFormSeed 构造的 seed 为 true；默认 seed 不设，仍走公式解释。 */
+  manual?: boolean;
 };
+
+/** 来源行的稳定 key（来源列表 / 详情按钮 data-testid、详情懒加载判同一点位用）。 */
+export function positionZoneSeedKey(seed: PositionZoneSeed): string {
+  return seed.studyId ?? seed.signalId ?? seed.anchorTime ?? 'default';
+}
 
 /** useChartStudies 会话里单个 study 参与推导所需的最小形状。 */
 export type ZoneSeedStudy = {
@@ -404,77 +628,84 @@ export function derivePositionZoneSeeds(args: {
   // 全部实例无开仓事件 → 恰好一个默认 seed（现行为：LONG、最新收盘、无锚点；
   // 止损仍可来自任何实例的订单块——无信号的 SMC 指标同样产出订单块对象）
   if (signals.length === 0) {
-    const blocks: ChartStudyObject[] = [];
+    const blocks: Array<{ block: ChartStudyObject; scope: 'own' | 'other' | 'any' }> = [];
     for (const study of Object.values(args.studies ?? {})) {
       for (const obj of Object.values(study.objects ?? {})) {
         if (obj.type !== 'orderBlock' || obj.status === 'deleted' || obj.status === 'invalidated') continue;
         if (!('top' in (obj.price ?? {}))) continue;
-        blocks.push(obj);
+        // 默认 seed 不属于任何实例，订单块一概记为 any（无「本实例」语义）
+        blocks.push({ block: obj, scope: 'any' });
       }
     }
-    const stop = deriveStopForEntry('LONG', lastClose, blocks, candles);
+    const stopInfo = deriveStopWithDerivation('LONG', lastClose, blocks, candles);
+    const minRr = periodMinRr(periodForInterval(args.interval));
     return [
       {
         direction: 'LONG',
         entry: lastClose,
-        stop,
-        target: defaultTarget('LONG', lastClose, stop, periodMinRr(periodForInterval(args.interval))),
+        stop: stopInfo.stop,
+        target: defaultTarget('LONG', lastClose, stopInfo.stop, minRr),
         anchorTime: null,
         signalId: null,
         signalName: null,
         studyId: null,
+        derivation: {
+          entry: { kind: 'lastClose' },
+          stop: stopInfo.derivation,
+          target: { kind: 'minRr', minRr },
+        },
       },
     ];
   }
 
   // 止损候选：同向且未失效的订单块，实例自己的优先，其次任意实例；块新者优先
-  const blockCandidates = (studies: Record<string, ZoneSeedStudy>, wantBullish: boolean, ownStudyId: string): ChartStudyObject[] => {
-    const own: ChartStudyObject[] = [];
-    const others: ChartStudyObject[] = [];
+  const blockCandidates = (
+    studies: Record<string, ZoneSeedStudy>,
+    wantBullish: boolean,
+    ownStudyId: string,
+  ): Array<{ block: ChartStudyObject; scope: 'own' | 'other' }> => {
+    const own: Array<{ block: ChartStudyObject; scope: 'own' | 'other' }> = [];
+    const others: Array<{ block: ChartStudyObject; scope: 'own' | 'other' }> = [];
     for (const [studyId, study] of Object.entries(studies)) {
       for (const obj of Object.values(study.objects ?? {})) {
         if (obj.type !== 'orderBlock' || obj.status === 'deleted' || obj.status === 'invalidated') continue;
         if (!('top' in (obj.price ?? {}))) continue;
         if ((obj.direction === 'bullish') !== wantBullish) continue;
-        (studyId === ownStudyId ? own : others).push(obj);
+        (studyId === ownStudyId ? own : others).push({ block: obj, scope: studyId === ownStudyId ? 'own' : 'other' });
       }
     }
-    const byNewest = (a: ChartStudyObject, b: ChartStudyObject) =>
-      (a.anchorTime ?? '') < (b.anchorTime ?? '') ? 1 : -1;
+    const byNewest = (a: { block: ChartStudyObject }, b: { block: ChartStudyObject }) =>
+      (a.block.anchorTime ?? '') < (b.block.anchorTime ?? '') ? 1 : -1;
     return [...own.sort(byNewest), ...others.sort(byNewest)];
   };
 
+  const minRr = periodMinRr(periodForInterval(args.interval));
   const seeds: Array<PositionZoneSeed | null> = signals.map((signal) => {
     const anchorCandle = candles.find((c) => c.openTime === signal.anchorTime) ?? null;
     const entry = Number((anchorCandle ?? lastCandle).close);
     if (!Number.isFinite(entry) || entry <= 0) return null;
     const wantBullish = signal.direction === 'LONG';
-    let stop = Number.NaN;
-    for (const block of blockCandidates(args.studies ?? {}, wantBullish, signal.studyId)) {
-      const price = block.price as { top: number; bottom: number };
-      const candidate = wantBullish ? Number(price.bottom) : Number(price.top);
-      if (!Number.isFinite(candidate) || candidate <= 0) continue;
-      // 订单块必须在止损一侧：LONG 块底 < 入场，SHORT 块顶 > 入场
-      if (wantBullish ? candidate < entry : candidate > entry) {
-        stop = candidate;
-        break;
-      }
-    }
-    if (!Number.isFinite(stop)) {
-      const atr = atrFromCandles(candles);
-      stop = atr != null
-        ? wantBullish ? entry - atr : entry + atr
-        : wantBullish ? entry * 0.98 : entry * 1.02;
-    }
+    const stopInfo = deriveStopWithDerivation(
+      signal.direction,
+      entry,
+      blockCandidates(args.studies ?? {}, wantBullish, signal.studyId),
+      candles,
+    );
+    const stop = stopInfo.stop;
     return {
       direction: signal.direction,
       entry,
       stop,
-      target: defaultTarget(signal.direction, entry, stop, periodMinRr(periodForInterval(args.interval))),
+      target: defaultTarget(signal.direction, entry, stop, minRr),
       anchorTime: signal.anchorTime,
       signalId: signal.id,
       signalName: signal.name,
       studyId: signal.studyId,
+      derivation: {
+        entry: anchorCandle ? { kind: 'signalClose' } : { kind: 'lastClose' },
+        stop: stopInfo.derivation,
+        target: { kind: 'minRr', minRr },
+      },
     };
   });
   const valid: PositionZoneSeed[] = [];
@@ -495,25 +726,144 @@ export function derivePositionZoneSeed(args: {
   return seeds.length > 0 ? seeds[seeds.length - 1] : null;
 }
 
-/** 单实例止损兜底链（订单块 → ATR(14) → ±2%）的取值；供默认 seed 使用。 */
-function deriveStopForEntry(
+/**
+ * 止损兜底链（同向未失效订单块 → ATR(14) → 入场 ±2%）的取值 + 推导依据。
+ * 订单块必须在止损一侧：LONG 块底 < 入场，SHORT 块顶 > 入场。
+ */
+function deriveStopWithDerivation(
   direction: ZoneDirection,
   entry: number,
-  blocks: ChartStudyObject[],
+  blocks: ReadonlyArray<{ block: ChartStudyObject; scope: 'own' | 'other' | 'any' }>,
   candles: ReadonlyArray<ZoneSeedCandle>,
-): number {
+): { stop: number; derivation: ZoneStopDerivation } {
   const wantBullish = direction === 'LONG';
-  for (const block of blocks) {
+  for (const { block, scope } of blocks) {
     if ((block.direction === 'bullish') !== wantBullish) continue;
     if (!('top' in (block.price ?? {}))) continue;
     const price = block.price as { top: number; bottom: number };
-    const candidate = wantBullish ? Number(price.bottom) : Number(price.top);
+    const top = Number(price.top);
+    const bottom = Number(price.bottom);
+    const candidate = wantBullish ? bottom : top;
     if (!Number.isFinite(candidate) || candidate <= 0) continue;
-    if (wantBullish ? candidate < entry : candidate > entry) return candidate;
+    if (wantBullish ? candidate < entry : candidate > entry) {
+      return {
+        stop: candidate,
+        derivation: { kind: 'orderBlock', scope, top, bottom },
+      };
+    }
   }
   const atr = atrFromCandles(candles);
-  if (atr != null) return wantBullish ? entry - atr : entry + atr;
-  return wantBullish ? entry * 0.98 : entry * 1.02;
+  if (atr != null) {
+    return { stop: wantBullish ? entry - atr : entry + atr, derivation: { kind: 'atr', atr } };
+  }
+  const pct = 0.02;
+  return {
+    stop: wantBullish ? entry * (1 - pct) : entry * (1 + pct),
+    derivation: { kind: 'percent', pct },
+  };
+}
+
+// ---- 重置（需求 §16.2） ----
+
+/** 「生成时基线」：只在明确生成（按钮 / 自动跟随 / 更新 / 切来源）时记录；拖拽重生成与手改不覆盖。 */
+export type ZoneGeneratedBaseline = {
+  direction: ZoneDirection;
+  entry: string;
+  stop: string;
+  target: string;
+  leverage: string;
+  /** 记录基线那一刻用户是否手改过表单（重置后恢复同样的自动跟随语义）。 */
+  dirty: boolean;
+};
+
+/** 重置的目标表单值（方向 / 入场 / 止损 / 止盈 / 杠杆；周期档与账户不动）。 */
+export type ZoneResetValues = {
+  direction: ZoneDirection;
+  entry: string;
+  stop: string;
+  target: string;
+  leverage: string;
+};
+
+export type ZoneResetPlan = {
+  /** 恢复到的表单值。 */
+  target: ZoneResetValues;
+  /** generated = 生成时基线；default = 无基线时的默认值。 */
+  source: 'generated' | 'default';
+  /** 表单与目标是否不一致（不一致才有必要重置，按钮据此禁用）。 */
+  changed: boolean;
+};
+
+/** 推导数值 → 表单串：10 位有效数字去浮点尾差（100.20000000000001 → 100.2）。 */
+function toFieldString(v: number): string {
+  if (!Number.isFinite(v)) return '';
+  return String(Number(v.toPrecision(10)));
+}
+
+/** 价格 / 杠杆按数值比较（'100' 与 '100.0' 视为一致；非有限值按字符串比较）。 */
+export function sameZoneValues(a: ZoneResetValues, b: ZoneResetValues): boolean {
+  const numSame = (x: string, y: string): boolean => {
+    const nx = Number(x);
+    const ny = Number(y);
+    if (!Number.isFinite(nx) || !Number.isFinite(ny)) return x === y;
+    return nx === ny;
+  };
+  return (
+    a.direction === b.direction &&
+    numSame(a.entry, b.entry) &&
+    numSame(a.stop, b.stop) &&
+    numSame(a.target, b.target) &&
+    numSame(a.leverage, b.leverage)
+  );
+}
+
+/**
+ * 重置后「用户手改过」语义的决策（纯函数，需求 §16.2 修复 F1）：
+ * - 基线记录时用户本来就手改过 → 保持 dirty（自动跟随维持关闭）；
+ * - 存在待处理的「有新信号」提示条 → 保持 dirty：用户还没接纳新信号，
+ *   提示条继续有效，点「更新」后才恢复自动跟随（避免「没手改却有未处理新信号」的矛盾态）。
+ */
+export function resolveDirtyAfterReset(args: {
+  baselineDirty: boolean;
+  hasStale: boolean;
+}): boolean {
+  return args.baselineDirty || args.hasStale;
+}
+
+/**
+ * 「重置」目标解析（纯函数，需求 §16.2）：
+ * - 有基线 → 生成时的 direction/entry/stop/target/leverage；
+ * - 无基线有活动 seed → seed 的方向与价格 + 默认杠杆 '2'；
+ * - 无基线无 seed → 只恢复默认杠杆，其余保持表单现状。
+ */
+export function resolveResetTarget(args: {
+  form: ZoneResetValues;
+  baseline: ZoneGeneratedBaseline | null;
+  seed: Pick<PositionZoneSeed, 'direction' | 'entry' | 'stop' | 'target'> | null;
+}): ZoneResetPlan {
+  const { form, baseline, seed } = args;
+  if (baseline) {
+    const target: ZoneResetValues = {
+      direction: baseline.direction,
+      entry: baseline.entry,
+      stop: baseline.stop,
+      target: baseline.target,
+      leverage: baseline.leverage,
+    };
+    return { target, source: 'generated', changed: !sameZoneValues(form, target) };
+  }
+  if (seed) {
+    const target: ZoneResetValues = {
+      direction: seed.direction,
+      entry: toFieldString(seed.entry),
+      stop: toFieldString(seed.stop),
+      target: toFieldString(seed.target),
+      leverage: '2',
+    };
+    return { target, source: 'default', changed: !sameZoneValues(form, target) };
+  }
+  const target: ZoneResetValues = { ...form, leverage: '2' };
+  return { target, source: 'default', changed: !sameZoneValues(form, target) };
 }
 
 // ---- 像素几何 ----

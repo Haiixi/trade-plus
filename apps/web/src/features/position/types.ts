@@ -33,6 +33,17 @@ export type CheckView = {
   detail: string;
 };
 
+/**
+ * 后端结构化调整建议（需求 §16.5）：针对某个未通过检查给出可一键应用的新参数值。
+ * `value` 是对应表单字段（leverage / stop / target）的建议新值（数字字符串）。
+ * 后端未升级时该字段缺省——前端按可选处理并降级为 suggestions 文本。
+ */
+export type VerdictAdjustment = {
+  kind: 'LEVERAGE' | 'STOP' | 'TARGET' | string;
+  check: string;
+  value: string;
+};
+
 export type CalculationResult = {
   input: {
     instrumentId: string;
@@ -73,6 +84,8 @@ export type CalculationResult = {
     allowed: boolean;
     checks: CheckView[];
     suggestions: string[];
+    /** 结构化调整建议（可选：后端未升级时缺省，前端降级用 suggestions）。 */
+    adjustments?: VerdictAdjustment[];
   };
 };
 

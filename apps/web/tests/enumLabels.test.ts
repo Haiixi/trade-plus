@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  ALERT_CHANNEL_KIND_LABELS,
   ALERT_EVENT_TYPE_LABELS,
   ALERT_LEVEL_LABELS,
+  ALERT_MARKET_LABELS,
+  ALERT_STATUS_LABELS,
   ASSET_CLASS_LABELS,
   ASSET_CLASS_OPTION_LABELS,
   AUTO_EXEC_MODE_LABELS,
@@ -23,6 +26,11 @@ import {
   SUBSCRIPTION_STATUS_LABELS,
   TASK_STATUS_LABELS,
   TRANSPILE_STATUS_LABELS,
+  MARK_PRICE_SOURCE_LABELS,
+  ORDER_REJECT_REASON_LABELS,
+  PAPER_AUDIT_ACTION_LABELS,
+  POSITION_SIDE_LABELS,
+  POSITION_SOURCE_LABELS,
   type BilingualLabels,
 } from '../src/shared/enumLabels.ts';
 
@@ -52,10 +60,18 @@ const ALL_MAPS: Record<string, BilingualLabels> = {
   TASK_STATUS_LABELS,
   ALERT_LEVEL_LABELS,
   ALERT_EVENT_TYPE_LABELS,
+  ALERT_STATUS_LABELS,
+  ALERT_CHANNEL_KIND_LABELS,
+  ALERT_MARKET_LABELS,
   NETWORK_LABELS,
   FUSION_POLICY_LABELS,
   DIALECT_LABELS,
   RISK_CHECK_LABELS,
+  POSITION_SIDE_LABELS,
+  POSITION_SOURCE_LABELS,
+  MARK_PRICE_SOURCE_LABELS,
+  ORDER_REJECT_REASON_LABELS,
+  PAPER_AUDIT_ACTION_LABELS,
 };
 
 for (const [name, map] of Object.entries(ALL_MAPS)) {
@@ -125,6 +141,14 @@ test('risk check labels cover the 11 backend PositionChecks codes and keep the c
   }
 });
 
+test('paper audit action labels cover the 4 backend actions (需求 §16.6)', () => {
+  const actions = ['POSITION_FORCE_DELETE', 'ACCOUNT_FORCE_DELETE', 'TEST_ACCOUNT_MARK', 'TEST_ACCOUNT_UNMARK'];
+  for (const action of actions) {
+    assert.ok(PAPER_AUDIT_ACTION_LABELS[action], `missing audit label for ${action}`);
+  }
+  assert.equal(enumLabel(PAPER_AUDIT_ACTION_LABELS, 'POSITION_FORCE_DELETE', 'zh'), '强制删除持仓');
+});
+
 test('optionWithCode keeps the raw code visible in both languages', () => {
   assert.equal(optionWithCode(NETWORK_LABELS, 'MAINNET', 'zh'), '主网（MAINNET）');
   assert.equal(optionWithCode(NETWORK_LABELS, 'MAINNET', 'en'), 'MAINNET (Mainnet)');
@@ -140,4 +164,19 @@ test('formatLocaleDateTime localizes ISO strings and falls back to the raw text'
   assert.equal(formatLocaleDateTime('not-a-date', 'zh'), 'not-a-date');
   assert.equal(formatLocaleDateTime(null, 'zh'), '—');
   assert.equal(formatLocaleDateTime(undefined, 'en'), '—');
+});
+
+test('alert status / channel / market labels are Chinese-first (需求 §16.7)', () => {
+  // 状态：INBOX_ONLY 不再显示英文原码
+  assert.equal(enumLabel(ALERT_STATUS_LABELS, 'INBOX_ONLY', 'zh'), '仅站内');
+  assert.equal(enumLabel(ALERT_STATUS_LABELS, 'SENT', 'zh'), '已发送');
+  assert.equal(enumLabel(ALERT_STATUS_LABELS, 'FAILED', 'en'), 'Send failed');
+  // 渠道：覆盖存量五类，WECOM_GROUP 标注已下线
+  for (const code of ['FEISHU_WEBHOOK', 'FEISHU_APP', 'WECOM_GROUP', 'EMAIL', 'SMS']) {
+    assert.ok(ALERT_CHANNEL_KIND_LABELS[code], `missing channel label for ${code}`);
+  }
+  assert.ok(ALERT_CHANNEL_KIND_LABELS.WECOM_GROUP.zh.includes('已下线'));
+  // 市场：中文模式下不出现 CN_STOCK / CRYPTO 原码
+  assert.equal(enumLabel(ALERT_MARKET_LABELS, 'CN_STOCK', 'zh'), 'A 股');
+  assert.equal(enumLabel(ALERT_MARKET_LABELS, 'CRYPTO', 'zh'), '加密货币');
 });

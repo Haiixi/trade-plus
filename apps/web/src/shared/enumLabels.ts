@@ -193,3 +193,97 @@ export const RISK_CHECK_LABELS: BilingualLabels = {
   CONCENTRATION: { zh: '单标的集中度（CONCENTRATION）', en: 'Concentration (CONCENTRATION)' },
   CORRELATION: { zh: '相关性（CORRELATION）', en: 'Correlation (CORRELATION)' },
 };
+
+// ---- 风险等级（features/position/types.ts RiskLevel；文案与 PositionPage 表单一致） ----
+export const RISK_LEVEL_LABELS: BilingualLabels = {
+  LOW: { zh: '低风险', en: 'Low risk' },
+  MEDIUM: { zh: '中风险', en: 'Medium risk' },
+  HIGH: { zh: '高风险', en: 'High risk' },
+};
+
+// ---- 周期档（features/position/types.ts Period；文案与 i18n 的 zone_tier_* 一致） ----
+export const PERIOD_TIER_LABELS: BilingualLabels = {
+  SCALP: { zh: '剥头皮', en: 'Scalp' },
+  INTRADAY: { zh: '短线', en: 'Intraday' },
+  SWING: { zh: '波段', en: 'Swing' },
+  POSITION: { zh: '长线', en: 'Position' },
+};
+
+// ---- 持仓方向（paper Position.side；与下单方向 BUY/SELL 区分） ----
+export const POSITION_SIDE_LABELS: BilingualLabels = {
+  LONG: { zh: '做多', en: 'Long' },
+  SHORT: { zh: '做空', en: 'Short' },
+};
+
+// ---- 持仓来源（需求 §16.6：页面上能查到持仓来源） ----
+export const POSITION_SOURCE_LABELS: BilingualLabels = {
+  FILLS: { zh: '成交累积', en: 'Fills' },
+  LEGACY: { zh: '历史数据', en: 'History' },
+};
+
+// ---- 现价来源（CANDLE = 最新收盘；AVG_PRICE = 回退均价） ----
+export const MARK_PRICE_SOURCE_LABELS: BilingualLabels = {
+  CANDLE: { zh: '最新收盘', en: 'Latest close' },
+  AVG_PRICE: { zh: '均价代填', en: 'Avg price' },
+};
+
+/**
+ * 订单拒绝原因（需求 §16.6 B6：界面不直接显示英文拒绝原因）。
+ * 已知值收集自 runtime/python/tradepulse_runtime/execution_engine/
+ * （matching.py / engine.py / risk.py / reconcile.py 的 VENUE_ 前缀）；
+ * 未知值由 enumLabel 回退原码，码值放 title 悬浮。
+ */
+export const ORDER_REJECT_REASON_LABELS: BilingualLabels = {
+  'insufficient cash': { zh: '现金不足', en: 'Insufficient cash' },
+  'insufficient position': { zh: '持仓不足', en: 'Insufficient position' },
+  'quantity must be positive': { zh: '数量必须大于 0', en: 'Quantity must be positive' },
+  'price must be positive': { zh: '价格必须大于 0', en: 'Price must be positive' },
+  'limit_price is required': { zh: '限价单缺少限价', en: 'Limit price is required' },
+  LIMIT_LIVE_NOT_ENABLED: { zh: '实盘限额交易未启用', en: 'Live limit trading not enabled' },
+  LIVE_TRADING_DISABLED: { zh: '实盘交易未开启', en: 'Live trading disabled' },
+  LIVE_SPOT_ONLY: { zh: '实盘仅支持现货', en: 'Live supports spot only' },
+  'missing connection_id': { zh: '缺少交易所连接', en: 'Missing connection id' },
+  'connection secrets not found': { zh: '找不到交易所连接密钥', en: 'Connection secrets not found' },
+  OKX_PASSPHRASE_MISSING: { zh: '缺少 OKX 口令（passphrase）', en: 'OKX passphrase missing' },
+  MAINNET_NOT_ALLOWED: { zh: '不允许连接主网', en: 'Mainnet not allowed' },
+  RISK_MAX_ORDER_VALUE: { zh: '超过单笔名义限额', en: 'Max order value exceeded' },
+  RISK_MAX_ORDERS_PER_MINUTE: { zh: '超过每分钟下单笔数限额', en: 'Max orders per minute exceeded' },
+  RISK_MAX_POSITION_VALUE_PER_INSTRUMENT: {
+    zh: '超过单标的仓位限额',
+    en: 'Max position value per instrument exceeded',
+  },
+  RISK_MAX_TOTAL_POSITION_VALUE: { zh: '超过总仓位限额', en: 'Max total position value exceeded' },
+};
+
+// ---- 模拟盘操作审计（需求 §16.6 B5：action 的中英文标签） ----
+export const PAPER_AUDIT_ACTION_LABELS: BilingualLabels = {
+  POSITION_FORCE_DELETE: { zh: '强制删除持仓', en: 'Position force-deleted' },
+  ACCOUNT_FORCE_DELETE: { zh: '连同持仓删除账户', en: 'Account deleted with positions' },
+  TEST_ACCOUNT_MARK: { zh: '标记为测试账户', en: 'Marked as test account' },
+  TEST_ACCOUNT_UNMARK: { zh: '取消测试标记', en: 'Test mark removed' },
+};
+
+// ---- 提醒状态（需求 §16.7：状态中文化，原码只放 title 悬停提示） ----
+export const ALERT_STATUS_LABELS: BilingualLabels = {
+  PENDING: { zh: '待发送', en: 'Pending' },
+  SENT: { zh: '已发送', en: 'Sent' },
+  PARTIAL: { zh: '部分发送', en: 'Partially sent' },
+  FAILED: { zh: '发送失败', en: 'Send failed' },
+  INBOX_ONLY: { zh: '仅站内', en: 'Inbox only' },
+  SILENCED: { zh: '已静默', en: 'Silenced' },
+};
+
+// ---- 提醒渠道类型（需求 §16.7：渠道中文化；WECOM_GROUP 已下线，EMAIL / SMS 暂无投递实现） ----
+export const ALERT_CHANNEL_KIND_LABELS: BilingualLabels = {
+  FEISHU_WEBHOOK: { zh: '飞书自定义机器人', en: 'Feishu webhook bot' },
+  FEISHU_APP: { zh: '飞书自建应用', en: 'Feishu custom app' },
+  WECOM_GROUP: { zh: '企业微信机器人（已下线）', en: 'WeCom bot (retired)' },
+  EMAIL: { zh: '邮件（暂无投递实现）', en: 'Email (no delivery yet)' },
+  SMS: { zh: '短信（暂无投递实现）', en: 'SMS (no delivery yet)' },
+};
+
+// ---- 提醒市场筛选（CN_STOCK / CRYPTO；与 ASSET_CLASS_LABELS 口径一致） ----
+export const ALERT_MARKET_LABELS: BilingualLabels = {
+  CN_STOCK: { zh: 'A 股', en: 'A-Share' },
+  CRYPTO: { zh: '加密货币', en: 'Crypto' },
+};

@@ -718,6 +718,13 @@ body.tp-chart-fullscreen .main {
   border-top: 1px solid var(--border-soft);
   font-size: var(--text-xs);
 }
+/* 标签与数值之间留出可见间距（修复 H7）：宽度够时同行，窄窗口换行但不粘在标签上 */
+.zone-result > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+}
 .zone-result .mono { font-family: var(--font-mono); }
 .zone-checks { display: grid; gap: 2px; }
 .zone-checks p { margin: 0; }
@@ -750,6 +757,144 @@ body.tp-chart-fullscreen .main {
 .zone-source.is-active { border-color: var(--border); background: var(--surface-warm); }
 .zone-source-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
 .zone-source-meta { font-size: var(--text-xs); color: var(--fg-2); white-space: nowrap; }
+
+/* ---- 「策略仓位」独立浮窗（需求 §16.1）：portal 挂 body、fixed、无遮罩； ----
+   z-index 1250 高于全屏图表(1200)、低于设置弹窗遮罩(1400)。默认停靠视口右上，
+   拖动后的 left/top 内联覆盖默认位置；窄屏退化为底部抽屉（不拖动）。 */
+.zone-window {
+  position: fixed;
+  top: 72px;
+  right: 16px;
+  z-index: 1250;
+  width: 380px;
+  max-width: calc(100vw - 16px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--elev-raised);
+}
+.zone-window.is-translucent { opacity: 0.4; }
+.zone-window-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-2);
+  border-bottom: 1px solid var(--border-soft);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: var(--surface);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.zone-window.is-dragging .zone-window-head { cursor: grabbing; }
+.zone-window-title { font-weight: 600; font-size: var(--text-sm); color: var(--fg); white-space: nowrap; }
+.zone-window-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--fg-2);
+}
+.zone-window-btn {
+  flex-shrink: 0;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.zone-window-btn:hover { background: var(--surface-warm); color: var(--fg); }
+.zone-window-btn[aria-pressed="true"] { background: var(--fg); color: var(--surface); border-color: var(--fg); }
+.zone-window-body {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  overflow-y: auto;
+  max-height: calc(100dvh - 120px);
+}
+.zone-window-capsule {
+  position: fixed;
+  top: 72px;
+  right: 16px;
+  z-index: 1250;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: calc(100vw - 24px);
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--elev-raised);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.zone-window-capsule:hover { background: var(--surface-warm); }
+@media (max-width: 639px) {
+  .zone-window {
+    left: 8px !important;
+    right: 8px !important;
+    top: auto !important;
+    bottom: 8px;
+    width: auto;
+    max-height: 70dvh;
+  }
+  .zone-window-body { max-height: calc(70dvh - 44px); }
+  .zone-window-capsule { top: auto; bottom: 8px; }
+}
+/* 来源行：选择按钮 + 「详情」并排（嵌套按钮非法，拆成行容器） */
+.zone-source-line { display: flex; align-items: stretch; gap: var(--space-1); }
+.zone-source-line .zone-source { flex: 1; min-width: 0; }
+.zone-source-detail { flex-shrink: 0; align-self: center; }
+.zone-sources:focus { outline: 2px solid var(--border); outline-offset: 2px; }
+.zone-result-detail { justify-self: start; }
+/* ---- §16.5 结果解释：结论横幅 + 「为什么？」+ 调整按钮 ---- */
+.zone-explanation {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+.zone-explanation.is-pass, .zone-explanation.is-local { border-color: color-mix(in oklab, var(--success), var(--border) 60%); }
+.zone-explanation.is-warned { border-color: color-mix(in oklab, var(--warn), var(--border) 60%); }
+.zone-explanation.is-blocked { border-color: color-mix(in oklab, var(--danger), var(--border) 60%); }
+.zone-explanation-headline { margin: 0; font-weight: 600; }
+.zone-explanation.is-pass .zone-explanation-headline, .zone-explanation.is-local .zone-explanation-headline { color: var(--success); }
+.zone-explanation.is-warned .zone-explanation-headline { color: var(--warn); }
+.zone-explanation.is-blocked .zone-explanation-headline { color: var(--danger); }
+/* 参数已改：整体降透明度（结论与数字是修改前的）+ 顶部警示行 */
+.zone-explanation.is-stale { opacity: 0.6; }
+.zone-explanation-stale { margin: 0; }
+.zone-explain-why summary { cursor: pointer; color: var(--fg-2); }
+.zone-explain-list { display: grid; gap: 4px; margin: var(--space-1) 0 0; padding-left: 1.2em; }
+.zone-explain-list li { margin: 0; }
+.zone-cond-ok { color: var(--fg-2); }
+.zone-cond-warn { color: var(--warn); }
+.zone-cond-bad { color: var(--danger); }
+.zone-adjustments { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.zone-suggestions { display: grid; gap: 2px; }
+.zone-suggestions .picker-section { padding-left: 0; }
+.zone-suggestion { margin: 0; color: var(--fg-2); }
+/* ---- §16.3 详情子视图 ---- */
+.zone-detail { display: grid; gap: var(--space-2); }
+.zone-detail-section h4 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--fg-2);
+}
+.zone-detail-manual { margin: var(--space-1) 0 0; }
+.zone-window:focus { outline: none; }
 
 .watch-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--space-4); }
 .group-list { padding: var(--space-2); }
@@ -1816,4 +1961,315 @@ select.param-control,
   .study-modal-overlay { padding: 0; }
   .study-modal { width: 100%; max-height: 100dvh; height: 100dvh; border-radius: 0; }
   .tv-style-table { grid-template-columns: minmax(80px, 1fr) repeat(3, minmax(72px, auto)); }
+}
+
+/* ---- 实时持仓面板（需求 §16.4 / §16.6） ---- */
+.pnl-pos { color: var(--success); }
+.pnl-neg { color: var(--danger); }
+.live-pos-totals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-top: var(--space-2);
+}
+.paper-collapsible {
+  margin-top: var(--space-4);
+  border-top: 1px solid var(--border-soft);
+  padding-top: var(--space-3);
+}
+.paper-collapsible summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.paper-collapsible[open] summary { margin-bottom: var(--space-2); }
+.paper-help-body { white-space: pre-line; }
+
+/* ---- 提醒中心（需求 §16.7：分类查询 + 全中文 + 理由详情） ---- */
+.alerts-events {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+}
+.alerts-events-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.alerts-events-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.alerts-filterbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border-soft);
+}
+.alerts-legacy-notice {
+  padding: 6px 10px;
+  border: 1px solid color-mix(in oklab, var(--warn), transparent 55%);
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, var(--warn), transparent 88%);
+  color: var(--warn);
+  font-size: var(--text-xs);
+}
+.alerts-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.alerts-filter-name {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  flex-shrink: 0;
+}
+.alerts-level-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.alerts-facet-count {
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--surface-2), transparent 20%);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+.alerts-filter-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.alerts-filter-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+}
+.alerts-filter-item .select,
+.alerts-filter-item .input {
+  max-width: 260px;
+}
+.alerts-filter-item span {
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.alerts-filter-q {
+  min-width: 180px;
+}
+.alerts-result-summary {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.alerts-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.alerts-error {
+  color: var(--danger);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+}
+.alerts-event-row {
+  cursor: pointer;
+}
+.alerts-event-row .btn {
+  cursor: pointer;
+}
+.alerts-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.alerts-level-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.alerts-event-title {
+  font-weight: 500;
+}
+.alerts-aggregated {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.alerts-instrument-link {
+  font-size: var(--text-xs);
+  color: var(--accent);
+  text-decoration: none;
+}
+.alerts-instrument-link:hover {
+  text-decoration: underline;
+}
+/* 理由 / 详情展开区：在表格里横向铺满 */
+.alerts-detail-row > td {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.alerts-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 var(--space-2);
+  padding: var(--space-3);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, var(--surface-2), transparent 55%);
+}
+.alerts-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+.alerts-detail-label {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  margin-bottom: 2px;
+}
+.alerts-detail-item {
+  font-size: var(--text-sm);
+  min-width: 0;
+}
+.alerts-facts {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+}
+.alerts-facts td {
+  padding: 1px 12px 1px 0;
+  vertical-align: top;
+}
+.alerts-facts td:first-child {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.alerts-detail-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.alerts-detail-links a {
+  text-decoration: none;
+}
+.alerts-detail-missing {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.alerts-detail-raw {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.alerts-page-info {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  margin-right: auto;
+}
+@media (max-width: 900px) {
+  .alerts-filter-item .select,
+  .alerts-filter-item .input {
+    max-width: none;
+    flex: 1 1 160px;
+  }
+  .alerts-filter-q {
+    flex: 1 1 100%;
+  }
+}
+
+/* ---- 走查修复 F3 / X6：表格列宽与折行 ----
+   .data-table 默认 table-layout: fixed，6 列均分导致「内容 / 标的」列被挤扁、
+   其它列大片留白。桌面端改为 auto 布局：内容列拿剩余宽度，
+   级别 / 类型 / 状态 / 时间按内容收缩且不折行。
+   X6：操作列（第 6 列）不参与 1% 收缩且按钮不折行——
+   否则「标为已读」会被压成一个字一行。
+   ≤820px 走 responsive-cards 卡片布局（td 白空格已被重置为 normal），故用 min-width 隔离。 */
+@media (min-width: 821px) {
+  .alerts-events .data-table,
+  .live-positions .data-table,
+  .paper-orders {
+    table-layout: auto;
+  }
+  /* 窄列提示：width 1% 让 auto 布局按内容收缩；提醒表第 6 列（操作）除外 */
+  .alerts-events .data-table th:not(:nth-child(2)):not(:nth-child(6)),
+  .live-positions .data-table th:not(:nth-child(1)),
+  .paper-orders th:not(:nth-child(1)) {
+    width: 1%;
+  }
+  /* 这些列不折行 */
+  .alerts-events .data-table td:nth-child(3),
+  .alerts-events .data-table td:nth-child(4),
+  .alerts-events .data-table td:nth-child(5),
+  .alerts-events .data-table td:nth-child(6),
+  .live-positions .data-table td:nth-child(n + 2),
+  .paper-orders td:nth-child(n + 2) {
+    white-space: nowrap;
+  }
+  .alerts-events .data-table td:nth-child(6) .btn {
+    white-space: nowrap;
+  }
+}
+
+/* 走查 X6：内容列的「标的链接 + 理由」并排在一行 */
+.alerts-content-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+.alerts-content-meta .alerts-reason-btn {
+  margin-top: 0;
+}
+
+/* 走查 X5：操作记录移到页面层级后的间距 */
+.paper-audits {
+  margin-top: var(--space-2);
+}
+
+/* 走查 P1：审计分页脚（总数 + 加载更多） */
+.paper-audits-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+}
+
+/* 走查修复 F3：分页行——信息与按钮各自不折行，整行排开；窄屏整体换行。
+   每页条数下拉全局 .select 宽 100%，这里收回固有宽度。 */
+.alerts-page-info {
+  white-space: nowrap;
+}
+.alerts-pagination .select {
+  width: auto;
+  flex: 0 0 auto;
+}
+.alerts-pagination .btn {
+  white-space: nowrap;
+}
+@media (max-width: 820px) {
+  .alerts-pagination {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
 }

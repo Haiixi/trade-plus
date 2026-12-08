@@ -130,6 +130,8 @@ export const DICT = {
     en: 'No account yet — create one in Paper. You can still draw the zone from manual prices (qty and margin stay empty).',
   },
   zone_qty: { zh: '手数', en: 'Qty' },
+  // A 股的 qty 是股数：界面写「手数」会差 100 倍，切到「数量（股）」（M2）
+  zone_qty_cn: { zh: '数量（股）', en: 'Qty' },
   zone_notional: { zh: '名义', en: 'Notional' },
   zone_margin: { zh: '保证金占用', en: 'Margin' },
   zone_rr: { zh: '盈亏比', en: 'R:R' },
@@ -211,6 +213,305 @@ export const DICT = {
   },
   zone_side_long: { zh: '做多', en: 'Long' },
   zone_side_short: { zh: '做空', en: 'Short' },
+  // ---- §16.1 独立浮窗 ----
+  zone_window_translucent: { zh: '半透明', en: 'Translucent' },
+  zone_window_collapse: { zh: '收起', en: 'Collapse' },
+  zone_window_expand: { zh: '展开策略仓位', en: 'Expand position panel' },
+  zone_window_close: { zh: '关闭', en: 'Close' },
+  // ---- §16.2 重置 ----
+  zone_reset: { zh: '重置', en: 'Reset' },
+  zone_reset_confirm: {
+    zh: '确定恢复到最近一次生成的点位吗？未重新生成的修改将被丢弃。',
+    en: 'Restore the last generated levels? Changes made after it will be dropped.',
+  },
+  zone_reset_title_generated: {
+    zh: '恢复到最近一次「按当前策略生成」的入场 / 止损 / 止盈 / 杠杆',
+    en: 'Restore entry / stop / target / leverage from the last generation',
+  },
+  zone_reset_title_default: {
+    zh: '还没有生成记录，将恢复默认值',
+    en: 'Nothing generated yet — this restores the defaults',
+  },
+  zone_reset_disabled_title: {
+    zh: '当前已是最近一次生成的点位',
+    en: 'Already at the last generated levels',
+  },
+  // ---- §16.3 计算详情 ----
+  zone_detail: { zh: '计算详情', en: 'How it is calculated' },
+  zone_detail_seed: { zh: '详情', en: 'Details' },
+  zone_detail_back: { zh: '返回', en: 'Back' },
+  zone_detail_origin: { zh: '这个点位怎么来的', en: 'Where the levels come from' },
+  zone_detail_sizing: { zh: '仓位和手数怎么算的', en: 'How the size is calculated' },
+  // A 股：数量单位是股（M2，en 沿用 Qty 不区分）
+  zone_detail_sizing_cn: { zh: '仓位和数量怎么算的', en: 'How the size is calculated' },
+  zone_detail_rules: { zh: '被哪条规则拦下', en: 'Which rule blocked it' },
+  zone_detail_rules_none: { zh: '没有规则拦下这笔交易。', en: 'No rule blocked this trade.' },
+  zone_detail_loading: { zh: '正在计算…', en: 'Calculating…' },
+  zone_detail_failed: { zh: '计算失败，请稍后重试。', en: 'Calculation failed — please retry.' },
+  zone_detail_no_account: {
+    zh: '还没有账户，算不出仓位。',
+    en: 'No account yet, so the size cannot be calculated.',
+  },
+  zone_detail_goto_paper: { zh: '去模拟盘创建账户', en: 'Create a paper account' },
+  zone_detail_manual_levels: {
+    zh: '三个价格都是手动填写的：入场 {entry} / 止损 {stop} / 止盈 {target}。',
+    en: 'All three levels are entered manually: entry {entry} / stop {stop} / target {target}.',
+  },
+  zone_detail_manual_edit: {
+    zh: '你手动改过点位，下面的手数按改后的值计算：入场 {entry} / 止损 {stop} / 止盈 {target}。',
+    en: 'You changed the levels manually — the size below is calculated from the edited values: entry {entry} / stop {stop} / target {target}.',
+  },
+  // A 股：单位是股（M7，en 沿用）
+  zone_detail_manual_edit_cn: {
+    zh: '你手动改过点位，下面的数量按改后的值计算：入场 {entry} / 止损 {stop} / 止盈 {target}。',
+    en: 'You changed the levels manually — the size below is calculated from the edited values: entry {entry} / stop {stop} / target {target}.',
+  },
+  zone_explain_entry_signal: {
+    zh: '入场取信号出现那根 K 线（{time}）的收盘价 {price}。',
+    en: 'Entry = the close {price} of the signal candle ({time}).',
+  },
+  zone_explain_entry_last: {
+    zh: '没有可用信号，入场取最新收盘价 {price}。',
+    en: 'No signal available — entry = the latest close {price}.',
+  },
+  zone_explain_stop_ob_own_long: {
+    zh: '止损放在做多订单块的下沿 {price} —— 这是策略自己给出的结构位，跌破它说明看涨的理由失效了。',
+    en: 'Stop at the bottom {price} of the bullish order block from this strategy — losing this structure invalidates the long setup.',
+  },
+  zone_explain_stop_ob_own_short: {
+    zh: '止损放在做空订单块的上沿 {price} —— 这是策略自己给出的结构位，突破它说明看跌的理由失效了。',
+    en: 'Stop at the top {price} of the bearish order block from this strategy — losing this structure invalidates the short setup.',
+  },
+  zone_explain_stop_ob_other_long: {
+    zh: '这个策略实例没有可用的订单块，借用其它策略的做多订单块，止损放在其下沿 {price}。',
+    en: 'No usable block in this strategy instance — the stop borrows a bullish block from another strategy, at its bottom {price}.',
+  },
+  zone_explain_stop_ob_other_short: {
+    zh: '这个策略实例没有可用的订单块，借用其它策略的做空订单块，止损放在其上沿 {price}。',
+    en: 'No usable block in this strategy instance — the stop borrows a bearish block from another strategy, at its top {price}.',
+  },
+  zone_explain_stop_ob_any_long: {
+    zh: '图表上有一个看涨订单块，止损放在它的下沿 {price}。',
+    en: 'A bullish order block exists on the chart — the stop sits at its bottom {price}.',
+  },
+  zone_explain_stop_ob_any_short: {
+    zh: '图表上有一个看跌订单块，止损放在它的上沿 {price}。',
+    en: 'A bearish order block exists on the chart — the stop sits at its top {price}.',
+  },
+  zone_explain_stop_atr_long: {
+    zh: '没找到可用的订单块，按最近 14 根 K 线的平均波动推算：入场价 {entry} − 波动 {atr}，止损定在 {stop}。',
+    en: 'No usable order block — estimated from the average range of the last 14 candles: entry {entry} − range {atr}, stop at {stop}.',
+  },
+  zone_explain_stop_atr_short: {
+    zh: '没找到可用的订单块，按最近 14 根 K 线的平均波动推算：入场价 {entry} + 波动 {atr}，止损定在 {stop}。',
+    en: 'No usable order block — estimated from the average range of the last 14 candles: entry {entry} + range {atr}, stop at {stop}.',
+  },
+  zone_explain_stop_pct: {
+    zh: '图表上没有任何结构信号，按入场价 {entry} 预留 {pct} 兜底，止损定在 {stop}。',
+    en: 'No structure signal on the chart at all — a fallback of {pct} around entry {entry}, stop at {stop}.',
+  },
+  zone_explain_target_minrr_long: {
+    zh: '止盈 = 入场价 {entry} + 止损距离 {risk} × {minRr}（「{tier}」周期的最小盈亏比）= {target}。',
+    en: 'Target = entry {entry} + stop distance {risk} × {minRr} (the {tier} minimum reward-to-risk) = {target}.',
+  },
+  zone_explain_target_minrr_short: {
+    zh: '止盈 = 入场价 {entry} − 止损距离 {risk} × {minRr}（「{tier}」周期的最小盈亏比）= {target}。',
+    en: 'Target = entry {entry} − stop distance {risk} × {minRr} (the {tier} minimum reward-to-risk) = {target}.',
+  },
+  zone_explain_target_minrr_plain_long: {
+    zh: '止盈 = 入场价 {entry} + 止损距离 {risk} × {minRr}（该周期档的最小盈亏比）= {target}。',
+    en: 'Target = entry {entry} + stop distance {risk} × {minRr} (the minimum reward-to-risk for this period) = {target}.',
+  },
+  zone_explain_target_minrr_plain_short: {
+    zh: '止盈 = 入场价 {entry} − 止损距离 {risk} × {minRr}（该周期档的最小盈亏比）= {target}。',
+    en: 'Target = entry {entry} − stop distance {risk} × {minRr} (the minimum reward-to-risk for this period) = {target}.',
+  },
+  zone_explain_budget: {
+    zh: '这笔最多亏 {budget}：账户权益 {equity} × 单笔风险 {riskPct}。',
+    en: 'Max loss for this trade {budget} = equity {equity} × risk per trade {riskPct}.',
+  },
+  zone_explain_per_unit_long: {
+    zh: '每一份的亏损 = 入场价 {entry} − 止损价 {stop} = {distance}（止损幅度 {stopPct}）。',
+    en: 'Loss per unit = entry {entry} − stop {stop} = {distance} ({stopPct} away).',
+  },
+  // A 股：单位是股，措辞整体切「数量 / 每股」（M2，en 沿用不区分）
+  zone_explain_per_unit_long_cn: {
+    zh: '每一股的亏损 = 入场价 {entry} − 止损价 {stop} = {distance}（止损幅度 {stopPct}）。',
+    en: 'Loss per unit = entry {entry} − stop {stop} = {distance} ({stopPct} away).',
+  },
+  zone_explain_per_unit_short: {
+    zh: '每一份的亏损 = 止损价 {stop} − 入场价 {entry} = {distance}（止损幅度 {stopPct}）。',
+    en: 'Loss per unit = stop {stop} − entry {entry} = {distance} ({stopPct} away).',
+  },
+  zone_explain_per_unit_short_cn: {
+    zh: '每一股的亏损 = 止损价 {stop} − 入场价 {entry} = {distance}（止损幅度 {stopPct}）。',
+    en: 'Loss per unit = stop {stop} − entry {entry} = {distance} ({stopPct} away).',
+  },
+  zone_explain_qty_single: {
+    zh: '可开仓手数 = 最多亏 {budget} ÷ 每份亏损 {distance} = {qty}。',
+    en: 'Qty = max loss {budget} ÷ loss per unit {distance} = {qty}.',
+  },
+  zone_explain_qty_single_cn: {
+    zh: '可开仓数量 = 最多亏 {budget} ÷ 每股亏损 {distance} = {qty} 股。',
+    en: 'Qty = max loss {budget} ÷ loss per unit {distance} = {qty}.',
+  },
+  // 整手取整把数量压成 0（M4）：不再说「实际按 0 股执行」，直接说明无法开仓
+  zone_explain_qty_zero_cn: {
+    zh: '可开仓数量 = 最多亏 {budget} ÷ 每股亏损 {distance} = {theoretical} 股，但不足最小下单量（A 股一手 100 股），取整后为 0，无法开仓。',
+    en: 'Qty = max loss {budget} ÷ loss per unit {distance} = {theoretical}, but below the minimum order size — it rounds down to 0.',
+  },
+  zone_explain_qty_zero: {
+    zh: '可开仓手数 = 最多亏 {budget} ÷ 每份亏损 {distance} = {theoretical}，但不足最小下单量，取整后为 0，无法开仓。',
+    en: 'Qty = max loss {budget} ÷ loss per unit {distance} = {theoretical}, but below the minimum order size — it rounds down to 0.',
+  },
+  zone_explain_qty: {
+    zh: '可开仓手数 = 最多亏 {budget} ÷ 每份亏损 {distance} = {theoretical}（理论手数），实际按 {qty} 执行。',
+    en: 'Qty = max loss {budget} ÷ loss per unit {distance} = {theoretical} (theoretical), executed as {qty}.',
+  },
+  zone_explain_qty_cn: {
+    zh: '可开仓数量 = 最多亏 {budget} ÷ 每股亏损 {distance} = {theoretical} 股（理论数量），实际按 {qty} 股执行。',
+    en: 'Qty = max loss {budget} ÷ loss per unit {distance} = {theoretical} (theoretical), executed as {qty}.',
+  },
+  zone_explain_converged: {
+    zh: '这样算出来的保证金会超过占用上限 {cap}，已自动把手数降到 {qty}。',
+    en: 'This margin would exceed the {cap} usage cap — the qty was reduced to {qty}.',
+  },
+  zone_explain_converged_cn: {
+    zh: '这样算出来的保证金会超过占用上限 {cap}，已自动把数量降到 {qty} 股。',
+    en: 'This margin would exceed the {cap} usage cap — the qty was reduced to {qty}.',
+  },
+  zone_explain_converged_generic: {
+    zh: '已按账户约束自动把手数调整到 {qty}。',
+    en: 'The qty was auto-adjusted to {qty} to fit account limits.',
+  },
+  zone_explain_converged_generic_cn: {
+    zh: '已按账户约束自动把数量调整到 {qty} 股。',
+    en: 'The qty was auto-adjusted to {qty} to fit account limits.',
+  },
+  zone_explain_notional: {
+    zh: '名义价值 = 手数 {qty} × 入场价 {entry} = {notional}。',
+    en: 'Notional = qty {qty} × entry {entry} = {notional}.',
+  },
+  zone_explain_notional_cn: {
+    zh: '名义价值 = 数量 {qty} 股 × 入场价 {entry} = {notional}。',
+    en: 'Notional = qty {qty} × entry {entry} = {notional}.',
+  },
+  zone_explain_margin: {
+    zh: '保证金占用 = 名义价值 {notional} ÷ 杠杆 {leverage} 倍 = {margin}，占权益 {usage}（上限 {cap}）。',
+    en: 'Margin = notional {notional} ÷ {leverage}× leverage = {margin}, {usage} of equity (cap {cap}).',
+  },
+  zone_explain_rr_calc_long: {
+    zh: '盈亏比 =（止盈 {target} − 入场 {entry}）÷（入场 {entry} − 止损 {stop}）= {rr}。',
+    en: 'Reward-to-risk = (target {target} − entry {entry}) ÷ (entry {entry} − stop {stop}) = {rr}.',
+  },
+  zone_explain_rr_calc_short: {
+    zh: '盈亏比 =（入场 {entry} − 止盈 {target}）÷（止损 {stop} − 入场 {entry}）= {rr}。',
+    en: 'Reward-to-risk = (entry {entry} − target {target}) ÷ (stop {stop} − entry {entry}) = {rr}.',
+  },
+  zone_explain_pnl: {
+    zh: '到止盈约赚 {profit}，到止损约亏 {loss}（都已扣掉来回手续费 {fees}）。',
+    en: 'About +{profit} at the target, −{loss} at the stop (round-trip fees of {fees} already included).',
+  },
+  zone_explain_fees: {
+    zh: '其中来回手续费约 {fees}（按买入和卖出两边的成交额估算）。',
+    en: 'Round-trip fees are about {fees} (estimated from both the buy and the sell notional).',
+  },
+  // ---- §16.5 生成结果解释 ----
+  zone_explanation_stale: {
+    zh: '参数已修改，下面的结论和数字是修改前的；请重新点「按当前策略生成」。',
+    en: 'Parameters changed — the verdict and numbers below are from before your edit; press "Generate from strategy" again.',
+  },
+  zone_result_why: { zh: '为什么？', en: 'Why?' },
+  zone_result_pass: { zh: '可以按这个方案开仓。', en: 'You can open this position as planned.' },
+  zone_result_warned: {
+    zh: '可以开仓，但有 {count} 点需要注意。',
+    en: 'You can trade, but {count} point(s) need attention.',
+  },
+  zone_result_blocked: { zh: '暂时不能开仓：{reason}', en: 'Cannot trade yet: {reason}' },
+  zone_result_local: {
+    zh: '已按当前策略画出交易区域；还没选账户，暂时算不出手数。',
+    en: 'Zone drawn from the strategy; pick an account to calculate the size.',
+  },
+  zone_result_local_rr_ok: {
+    zh: '本地方案的盈亏比 {rr}，不低于该周期档要求的 {min}。',
+    en: 'Local reward-to-risk {rr} meets the {min} minimum for this period.',
+  },
+  zone_result_local_rr_low: {
+    zh: '本地方案的盈亏比 {rr}，低于该周期档要求的 {min}，建议把止盈再放远一些。',
+    en: 'Local reward-to-risk {rr} is below the {min} minimum — consider a farther target.',
+  },
+  zone_result_cond_strategy_long: {
+    zh: '策略「{name}」在 {time} 给出做多信号，方向与点位跟随这条信号。',
+    en: 'Strategy "{name}" signaled long at {time}; the side and levels follow this signal.',
+  },
+  zone_result_cond_strategy_short: {
+    zh: '策略「{name}」在 {time} 给出做空信号，方向与点位跟随这条信号。',
+    en: 'Strategy "{name}" signaled short at {time}; the side and levels follow this signal.',
+  },
+  zone_result_cond_manual_side: {
+    zh: '方向是你手动选择的（不来自策略信号）。',
+    en: 'The side was chosen manually (not from a strategy signal).',
+  },
+  zone_result_cond_risk: {
+    zh: '这笔最多亏 {loss}（约权益的 {riskPct}）。',
+    en: 'Max loss {loss} (about {riskPct} of equity).',
+  },
+  zone_result_cond_stop_pct: { zh: '止损幅度 {stopPct}。', en: 'Stop distance {stopPct}.' },
+  zone_result_cond_rr: {
+    zh: '盈亏比 {rr}，达到最低要求 {min}。',
+    en: 'Reward-to-risk {rr} meets the {min} minimum.',
+  },
+  zone_result_cond_margin: {
+    zh: '保证金占用 {usage}，在上限 {cap} 以内。',
+    en: 'Margin usage {usage} stays within the {cap} cap.',
+  },
+  zone_result_cond_cash: {
+    zh: '保证金 {margin} 不超过权益 {equity}。',
+    en: 'Margin {margin} fits within equity {equity}.',
+  },
+  zone_check_liq_buffer: {
+    zh: '止损放得太远：价格会先到强平价再到止损价，止损形同虚设。',
+    en: 'The stop is too far: price would hit the liquidation price before the stop, making it useless.',
+  },
+  zone_check_risk_tier_match: {
+    zh: '这笔的风险或仓位超过了当前风险等级允许的上限。',
+    en: 'The risk or size exceeds what the current risk tier allows.',
+  },
+  zone_check_rr_min: {
+    zh: '赚得太少：盈亏比低于最低要求，亏一次要赚很多次才能回本。',
+    en: 'Reward too small: reward-to-risk is below the minimum — one loss takes many wins to recover.',
+  },
+  zone_check_min_qty: {
+    zh: '按单笔风险算出来的仓位小于最小下单量（止损太远，能买的数量太少）。',
+    en: 'The size from your risk budget is below the minimum order quantity (the stop is too far).',
+  },
+  zone_check_min_notional: {
+    zh: '仓位金额太小，达不到最小下单金额。',
+    en: 'The order value is below the minimum notional.',
+  },
+  zone_check_cash_sufficient: {
+    zh: '需要的保证金超过了账户权益。',
+    en: 'The margin needed exceeds the account equity.',
+  },
+  zone_check_margin_cap: {
+    zh: '保证金占用超过了账户允许的上限。',
+    en: 'Margin usage exceeds the account cap.',
+  },
+  zone_check_entry_outside_zone: { zh: '入场偏离区域', en: 'Entry outside zone' },
+  zone_check_stop_distance_deviation: { zh: '止损距离偏离', en: 'Stop distance deviation' },
+  zone_check_concentration: { zh: '单标的集中度', en: 'Concentration' },
+  zone_check_correlation: { zh: '相关性', en: 'Correlation' },
+  zone_check_unknown: {
+    zh: '有一项账户规则检查没有通过。',
+    en: 'One of the account rule checks failed.',
+  },
+  zone_result_adjust: { zh: '可以这样调整', en: 'Possible adjustments' },
+  zone_adjust_leverage: { zh: '把杠杆改成 {value} 倍', en: 'Change leverage to {value}×' },
+  zone_adjust_stop: { zh: '把止损收近到 {value}', en: 'Tighten the stop to {value}' },
+  zone_adjust_target: { zh: '把止盈移到 {value}', en: 'Move the target to {value}' },
+  zone_adjust_switch: { zh: '换一个入场点', en: 'Try another entry' },
+  zone_adjust_give_up: { zh: '放弃这个方案', en: 'Discard this plan' },
+  zone_adjust_apply: { zh: '应用', en: 'Apply' },
   none: { zh: '无', en: 'None' },
   off: { zh: '关闭', en: 'Off' },
   custom: { zh: '自定义', en: 'Custom' },
@@ -635,6 +936,225 @@ export const DICT = {
     zh: '已清理 {ok} 条，{fail} 条失败：{names}',
     en: 'Cleaned up {ok}, {fail} failed: {names}',
   },
+
+  // ---- §16.4 实时持仓面板 ----
+  live_pos_card_title: { zh: '当前持仓', en: 'Current positions' },
+  live_pos_no_account: {
+    zh: '先选择一个账户，这里会显示它的实时持仓。',
+    en: 'Pick an account first — its live positions will show up here.',
+  },
+  live_pos_empty: {
+    zh: '当前没有持仓。下单成交后会在这里实时显示。',
+    en: 'No positions yet. They will appear here in real time once an order is filled.',
+  },
+  live_pos_loading: { zh: '持仓加载中…', en: 'Loading positions…' },
+  live_pos_load_failed: { zh: '持仓加载失败', en: 'Failed to load positions' },
+  live_pos_retry: { zh: '重试', en: 'Retry' },
+  live_pos_col_instrument: { zh: '标的', en: 'Instrument' },
+  live_pos_col_side: { zh: '方向', en: 'Side' },
+  live_pos_col_qty: { zh: '数量', en: 'Qty' },
+  live_pos_col_avg_price: { zh: '开仓均价', en: 'Avg entry' },
+  live_pos_col_mark_price: { zh: '现价', en: 'Last price' },
+  live_pos_col_pnl: { zh: '浮动盈亏', en: 'Unrealized PnL' },
+  live_pos_col_sl_tp: { zh: '止损 / 止盈', en: 'Stop / Target' },
+  live_pos_col_source: { zh: '来源', en: 'Source' },
+  live_pos_col_actions: { zh: '操作', en: 'Actions' },
+  live_pos_sl_tp_none_title: {
+    zh: '由已执行的计划带入；这里没有值表示这笔持仓不带止损 / 止盈。',
+    en: 'Brought in by the executed plan; empty means this position has no stop / target.',
+  },
+  live_pos_mark_candle_title: {
+    zh: '现价取最新收盘价，随行情刷新。',
+    en: 'Last price = the latest close, refreshed with the market.',
+  },
+  live_pos_mark_avg_title: {
+    zh: '暂时取不到最新收盘价，现价用开仓均价代填（带 * 号），盈亏暂时为 0。',
+    en: 'Latest close unavailable — the avg entry price (marked *) is used for now, so PnL shows 0.',
+  },
+  live_pos_mark_na_title: {
+    zh: '暂时取不到现价：当前后端版本没有这个字段，升级后可显示现价与浮盈。',
+    en: 'Last price unavailable: this backend version does not provide it yet — it will show after the backend upgrade.',
+  },
+  live_pos_source_fills_title: {
+    zh: '由成交累积（{count} 笔成交，最近 {date}）。',
+    en: 'Accumulated from fills ({count} fills, last on {date}).',
+  },
+  live_pos_source_legacy_title: {
+    zh: '历史数据（没有成交记录），多为此前测试或导入留下。',
+    en: 'Historical data (no fill records), usually left by earlier tests or imports.',
+  },
+  live_pos_close: { zh: '平仓', en: 'Close' },
+  live_pos_force_delete: { zh: '强制删除', en: 'Force delete' },
+  live_pos_total_market_value: { zh: '持仓市值', en: 'Position value' },
+  live_pos_total_pnl: { zh: '浮动盈亏合计', en: 'Total unrealized PnL' },
+
+  // ---- §16.4 / §16.6 平仓弹窗 ----
+  paper_close_title: { zh: '平仓', en: 'Close position' },
+  paper_close_qty_label: { zh: '平仓数量', en: 'Qty to close' },
+  paper_close_qty_hint: {
+    zh: '已按全部持仓填好，可改成部分平仓。',
+    en: 'Pre-filled with the whole position — edit to close partially.',
+  },
+  paper_close_qty_cn_lots: {
+    zh: 'A 股须为 100 股整数倍，且不超过持仓数量。',
+    en: 'Must be a multiple of 100 shares and no more than the position.',
+  },
+  paper_close_price_label: { zh: '成交价', en: 'Fill price' },
+  paper_close_price_hint: {
+    zh: '模拟盘按这个价格成交；留空按现价。',
+    en: 'The paper engine fills at exactly this price; leave empty for the last price.',
+  },
+  paper_close_proceeds: { zh: '预计回收金额', en: 'Estimated proceeds' },
+  paper_close_pnl: { zh: '本次盈亏', en: 'PnL of this close' },
+  paper_close_qty_not_positive: {
+    zh: '平仓数量须大于 0。',
+    en: 'Qty to close must be greater than 0.',
+  },
+  paper_close_qty_over: {
+    zh: '平仓数量不能超过持仓数量。',
+    en: 'Qty to close cannot exceed the position size.',
+  },
+  paper_close_price_not_positive: {
+    zh: '成交价须大于 0。',
+    en: 'Fill price must be greater than 0.',
+  },
+  paper_close_submit: { zh: '提交平仓单', en: 'Submit close order' },
+  paper_close_submitting: { zh: '提交中…', en: 'Submitting…' },
+  paper_close_ok: {
+    zh: '平仓单已提交，等待成交；成交后持仓会立刻消失。',
+    en: 'Close order submitted — the position will disappear as soon as it fills.',
+  },
+
+  // ---- §16.6 测试账户与清理入口 ----
+  paper_test_badge: { zh: '测试账户', en: 'Test account' },
+  paper_test_badge_title: {
+    zh: '测试账户可以「强制删除」单条持仓，删除账户时可以「连同持仓删除」。',
+    en: 'Test accounts can force-delete individual positions and delete the account together with its positions.',
+  },
+  paper_test_mark: { zh: '标记为测试账户', en: 'Mark as test account' },
+  paper_test_unmark: { zh: '取消测试标记', en: 'Unmark test account' },
+  paper_test_mark_confirm: {
+    zh: '确定把这个账户标记为测试账户？标记后可以强制删除单条持仓、删除账户时可以连同持仓一起删除。',
+    en: 'Mark this account as a test account? Test accounts can force-delete positions and delete the account together with its positions.',
+  },
+  paper_test_unmark_confirm: {
+    zh: '确定取消测试标记？取消后不再提供「强制删除持仓」「连同持仓删除账户」入口。',
+    en: 'Remove the test mark? The force-delete entries will disappear afterwards.',
+  },
+  paper_test_mark_ok: { zh: '已标记为测试账户。', en: 'Marked as test account.' },
+  paper_test_unmark_ok: { zh: '已取消测试标记。', en: 'Test mark removed.' },
+  paper_force_delete_pos_confirm: {
+    zh: '确定强制删除持仓「{instrument}」？只删除这条持仓记录、不结算现金，请确认它是测试数据。',
+    en: 'Force-delete the position "{instrument}"? This removes the position record only — no cash settlement. Make sure it is test data.',
+  },
+  paper_force_delete_ok: { zh: '已强制删除该持仓。', en: 'Position deleted.' },
+  paper_delete_force_btn: { zh: '连同持仓删除', en: 'Delete with positions' },
+  paper_delete_force_confirm: {
+    zh: '确定删除账户「{name}」？将同时删除 {count} 条持仓和全部订单记录，且不可恢复。',
+    en: 'Delete account "{name}"? This also removes {count} position(s) and all order records. This cannot be undone.',
+  },
+  paper_delete_force_prompt: {
+    zh: '请输入账户名「{name}」以确认删除（输入错误或不填则不会删除）。',
+    en: 'Type the account name "{name}" to confirm deletion (anything else cancels it).',
+  },
+  paper_delete_force_ok: {
+    zh: '已删除账户及其持仓。',
+    en: 'Account and its positions deleted.',
+  },
+
+  // ---- §16.6 操作记录（审计） ----
+  paper_audit_title: { zh: '操作记录', en: 'Activity log' },
+  paper_audit_col_action: { zh: '操作', en: 'Action' },
+  paper_audit_col_detail: { zh: '详情', en: 'Detail' },
+  paper_audit_empty: { zh: '暂无记录。', en: 'No entries yet.' },
+  paper_audit_load_failed: { zh: '操作记录加载失败。', en: 'Failed to load the activity log.' },
+
+  // ---- §16.6 持仓来源说明 ----
+  paper_help_summary: {
+    zh: '持仓从哪里来？删不掉怎么办？',
+    en: 'Where do positions come from? What if one cannot be removed?',
+  },
+  paper_help_body: {
+    zh: '持仓记录保存在模拟盘的持仓表里：页面顶部选中的账户就是归属账户，下方表格逐条列出它的持仓，每条都能看到来源（成交累积 / 历史数据）。\n持仓由买入成交逐笔累积、卖出成交逐笔抵扣，数量归零后这条记录才消失。所以「删不掉」通常只是因为还有剩余数量。\n清理方式一「平仓」：所有账户都可以用。填数量提交平仓单（A 股须为 100 股整数倍），撮合成交后持仓消失。\n清理方式二：先点「标记为测试账户」，然后可以「强制删除」单条持仓，或删除账户时选择「连同持仓删除」。\n历史留下的账户（名称以 e2e- / chart-ref- / test / smoke- / pytest- 开头、含「测试」、名为 agent-paper 或未命名）会被自动标记为测试账户。',
+    en: 'Position records live in the paper position table: the account selected at the top is the owning account, and the table below lists its positions one by one, each with its source (fills / history).\nPositions grow with every buy fill and shrink with every sell fill; a record disappears only when the quantity reaches zero. "Cannot delete" usually just means there is quantity left.\nCleanup option 1 — Close: available to every account. Submit a close order with a quantity (A-Share must be a multiple of 100 shares); the position disappears once the order fills.\nCleanup option 2 — mark the account as a test account, then force-delete individual positions, or delete the account "with its positions".\nLegacy accounts (names starting with e2e- / chart-ref- / test / smoke- / pytest-, names containing 测试, or named agent-paper / unnamed) are marked as test accounts automatically.',
+  },
+  live_pos_stale_error: {
+    zh: '刷新失败，显示的是上一次的数据：{reason}',
+    en: 'Refresh failed — showing the last known data: {reason}',
+  },
+
+  // ---- §16.7 提醒中心：分类查询 + 全中文 + 理由详情 ----
+  alerts_events_title: { zh: '事件', en: 'Events' },
+  alerts_unread_only: { zh: '只看未读', en: 'Unread only' },
+  alerts_mark_all_read: { zh: '全部标记已读', en: 'Mark all as read' },
+  alerts_mark_all_ok: { zh: '已标记 {n} 条为已读。', en: 'Marked {n} alerts as read.' },
+  alerts_filter_level: { zh: '级别', en: 'Level' },
+  alerts_filter_level_all: { zh: '全部', en: 'All' },
+  alerts_filter_market: { zh: '市场', en: 'Market' },
+  alerts_filter_market_all: { zh: '全部市场', en: 'All markets' },
+  alerts_filter_instrument: { zh: '标的', en: 'Instrument' },
+  alerts_filter_instrument_all: { zh: '全部标的', en: 'All instruments' },
+  alerts_filter_type: { zh: '类型', en: 'Type' },
+  alerts_filter_type_all: { zh: '全部类型', en: 'All types' },
+  alerts_filter_range: { zh: '时间', en: 'Time' },
+  alerts_range_all: { zh: '全部时间', en: 'All time' },
+  alerts_range_today: { zh: '今天', en: 'Today' },
+  alerts_range_7d: { zh: '近 7 天', en: 'Last 7 days' },
+  alerts_range_30d: { zh: '近 30 天', en: 'Last 30 days' },
+  alerts_range_custom: { zh: '自定义', en: 'Custom' },
+  alerts_filter_from: { zh: '开始时间', en: 'From' },
+  alerts_filter_to: { zh: '结束时间', en: 'To' },
+  alerts_range_error: {
+    zh: '自定义时间没有生效：开始和结束都要填写，且开始要早于结束。请补全两边时间后重新选择「自定义」。',
+    en: 'Custom range not applied: both the start and end are required, and the start must be earlier than the end. Fill in both and pick Custom again.',
+  },
+  alerts_q_placeholder: { zh: '搜索标题或内容', en: 'Search title or body' },
+  alerts_filter_clear: { zh: '清除筛选', en: 'Clear filters' },
+  alerts_legacy_notice: {
+    zh: '分类筛选需要后端升级到最新版本后生效，当前只能用「级别」和「只看未读」。',
+    en: 'Category filters need the backend upgraded to the latest version. Only Level and Unread-only work for now.',
+  },
+  alerts_result_summary: { zh: '共 {total} 条 · 未读 {unread} 条', en: '{total} alerts · {unread} unread' },
+  alerts_loading: { zh: '加载中…', en: 'Loading…' },
+  alerts_load_failed: {
+    zh: '提醒没有加载出来：可能是网络中断或服务暂时不可用。请稍后点「重试」再试一次。',
+    en: 'The alerts did not load — the network may have dropped or the service is temporarily unavailable. Wait a moment and try Retry.',
+  },
+  alerts_retry: { zh: '重试', en: 'Retry' },
+  alerts_empty: { zh: '暂无提醒', en: 'No alerts yet' },
+  alerts_empty_filtered: { zh: '没有符合条件的提醒', en: 'No alerts match the filters' },
+  alerts_col_level: { zh: '级别', en: 'Level' },
+  alerts_col_content: { zh: '内容', en: 'Content' },
+  alerts_col_type: { zh: '类型', en: 'Type' },
+  alerts_col_status: { zh: '状态', en: 'Status' },
+  alerts_col_time: { zh: '时间', en: 'Time' },
+  alerts_col_actions: { zh: '操作', en: 'Actions' },
+  alerts_reason_btn: { zh: '理由', en: 'Why' },
+  alerts_detail_trigger: { zh: '触发条件', en: 'Trigger' },
+  alerts_detail_facts: { zh: '关键数值', en: 'Key numbers' },
+  alerts_detail_source: { zh: '来源', en: 'Source' },
+  alerts_detail_action: { zh: '建议动作', en: 'Suggested action' },
+  alerts_detail_raw: { zh: '原文', en: 'Raw text' },
+  alerts_detail_missing: {
+    zh: '这条提醒没有结构化详情，下方显示原始内容。',
+    en: 'This alert has no structured details — the raw text is shown below.',
+  },
+  alerts_open_link: { zh: '打开', en: 'Open' },
+  alerts_mark_read: { zh: '标为已读', en: 'Mark as read' },
+  alerts_page_size_aria: { zh: '每页条数', en: 'Page size' },
+  alerts_per_page: { zh: '每页 {n} 条', en: '{n} per page' },
+  alerts_page_info: { zh: '共 {total} 条 · 第 {page} / {pages} 页', en: '{total} alerts · page {page} of {pages}' },
+  alerts_prev_page: { zh: '上一页', en: 'Previous' },
+  alerts_next_page: { zh: '下一页', en: 'Next' },
+  // 走查 X3：总数为 0 时不显示页码
+  alerts_page_info_empty: { zh: '共 0 条', en: '0 alerts' },
+  // 走查 X5：操作记录改为全部账户，新增「账户」列与未命名兜底
+  paper_audit_col_account: { zh: '账户', en: 'Account' },
+  paper_audit_account_unnamed: { zh: '未命名账户', en: 'Unnamed account' },
+  // 走查 P1：审计列表分页
+  paper_audit_load_more: { zh: '加载更多', en: 'Load more' },
+  paper_audit_total: { zh: '共 {total} 条记录', en: '{total} records' },
+  paper_audit_retry: { zh: '重试', en: 'Retry' },
 } as const;
 
 export type DictKey = keyof typeof DICT;

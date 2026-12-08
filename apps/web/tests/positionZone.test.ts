@@ -11,14 +11,29 @@ import {
   formatRrLabel,
   formatZoneLabel,
   localRr,
+  meetsMinRr,
+  formatQtyDisplay,
+  isManualSeed,
+  manualFormSeed,
+  seedDiffersFromForm,
+  mirrorZoneSides,
+  normalizeEquityField,
+  recordsBaseline,
+  toPlainDecimal,
   periodForInterval,
   periodMinRr,
   pickZoneLine,
+  roundField,
   resolveAutoRefresh,
+  resolveDirtyAfterReset,
+  resolveResetTarget,
+  sameZoneValues,
   signalDirection,
   zoneGeometry,
+  type ZoneDirection,
   type ZoneDragField,
 } from '../src/features/markets/positionZone.ts';
+import { clampWindowPos } from '../src/features/markets/positionZoneWindow.ts';
 
 test('signalDirection maps only explicit entry events', () => {
   assert.equal(signalDirection('openLong'), 'LONG');
@@ -80,7 +95,7 @@ test('buildPositionZone lays LONG zones stop-below / target-above', () => {
   assert.equal(zone.stopLabel, '止损 -2.0%（-120.00 USDT）');
   assert.equal(zone.targetLabel, '止盈 +5.0%（+300.00 USDT）');
   // 未给 rr 时本地计算 = 5/2 = 2.5
-  assert.equal(zone.rrLabel, 'R:R 2.50');
+  assert.equal(zone.rrLabel, '盈亏比 2.5');
 });
 
 test('buildPositionZone flips zones for SHORT', () => {
@@ -143,8 +158,12 @@ test('formatZoneLabel uses 1-decimal pct and 2-decimal amount with currency suff
 test('formatRrLabel and localRr round-trip', () => {
   assert.equal(localRr(100, 98, 105), 2.5);
   assert.equal(localRr(100, 100, 105), null);
-  assert.equal(formatRrLabel(1.5), 'R:R 1.50');
-  assert.equal(formatRrLabel(null), 'R:R -');
+  // M3b + M9b：画布标签中文「盈亏比」，精度与面板一致（4 位小数去尾零）；
+  // 英文界面经 prefixes.rr 注入 'R:R'
+  assert.equal(formatRrLabel(1.5), '盈亏比 1.5');
+  assert.equal(formatRrLabel(null), '盈亏比 -');
+  assert.equal(formatRrLabel(2.5035), '盈亏比 2.5035');
+  assert.equal(formatRrLabel(2, 'R:R'), 'R:R 2');
 });
 
 test('defaultTarget extends the stop distance by minRr in the trade direction', () => {
@@ -512,4 +531,429 @@ test('auto-refresh decision works across multiple seeds', () => {
   assert.equal(resolveAutoRefresh({ autoFollow: true, dirty: true, latestSignalId: latest.signalId, appliedSignalId: 'a1' }), 'mark-stale');
   // 已应用的信号不重复触发
   assert.equal(resolveAutoRefresh({ autoFollow: true, dirty: false, latestSignalId: latest.signalId, appliedSignalId: latest.signalId }), 'none');
+});
+
+// ---- §16.3 seed 推导信息（derivation） ----
+
+test('derivePositionZoneSeeds records orderBlock scope own for the signal instance', () => {
+  const candles = seedCandles(40, 5);
+  const studies = {
+    s0: {
+      name: '超级趋势特殊形态策略',
+      events: { a1: entryEvent('a1', candles[30].openTime, 'openLong') },
+      objects: {
+        ob: { id: 'ob', type: 'orderBlock', direction: 'bullish', price: { top: 95, bottom: 92 }, anchorTime: candles[10].openTime, status: 'active' },
+      },
+    },
+  };
+  const seeds = derivePositionZoneSeeds({ studies, candles, interval: '5m' });
+  assert.equal(seeds.length, 1);
+  const d = seeds[0].derivation;
+  // 入场 = 锚点 K 线收盘
+  assert.equal(d.entry.kind, 'signalClose');
+  // 止损 = 本实例做多订单块的下沿
+  assert.equal(d.stop.kind, 'orderBlock');
+  assert.equal(seeds[0].stop, 92);
+  assert.deepEqual(
+    { scope: (d.stop as { scope: string }).scope, top: (d.stop as { top: number }).top, bottom: (d.stop as { bottom: number }).bottom },
+    { scope: 'own', top: 95, bottom: 92 },
+  );
+  // 止盈 = 最小 R:R（5m → SCALP 2.5）
+  assert.equal(d.target.kind, 'minRr');
+  assert.equal((d.target as { minRr: number }).minRr, periodMinRr('SCALP'));
+});
+
+test('derivePositionZoneSeeds marks borrowed blocks as scope other', () => {
+  const candles = seedCandles(40, 5);
+  const studies = {
+    s0: {
+      name: '超级趋势特殊形态策略',
+      events: { a1: entryEvent('a1', candles[30].openTime, 'openLong') },
+    },
+    s1: {
+      objects: {
+        ob: { id: 'ob', type: 'orderBlock', direction: 'bullish', price: { top: 95, bottom: 92 }, anchorTime: candles[10].openTime, status: 'active' },
+      },
+    },
+  };
+  const seeds = derivePositionZoneSeeds({ studies, candles, interval: '5m' });
+  assert.equal(seeds.length, 1);
+  const d = seeds[0].derivation;
+  assert.equal(d.stop.kind, 'orderBlock');
+  assert.equal((d.stop as { scope: string }).scope, 'other');
+  assert.equal(seeds[0].stop, 92);
+});
+
+test('derivePositionZoneSeeds falls back to atr with the atr value recorded', () => {
+  const flat = Array.from({ length: 20 }, (_, i) => ({
+    openTime: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+    high: '101',
+    low: '99',
+    close: '100',
+  }));
+  const seed = derivePositionZoneSeed({ studies: null, candles: flat, interval: '1h' });
+  assert.ok(seed);
+  assert.equal(seed.entry, 100);
+  assert.equal(seed.stop, 98);
+  const d = seed.derivation;
+  assert.equal(d.entry.kind, 'lastClose');
+  assert.equal(d.stop.kind, 'atr');
+  assert.equal((d.stop as { atr: number }).atr, 2);
+});
+
+test('derivePositionZoneSeeds falls back to a 2% band when nothing else applies', () => {
+  const flat = Array.from({ length: 10 }, (_, i) => ({
+    openTime: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+    high: '101',
+    low: '99',
+    close: '100',
+  }));
+  const seed = derivePositionZoneSeed({ studies: null, candles: flat, interval: '1h' });
+  assert.ok(seed);
+  assert.equal(seed.stop, 98);
+  const d = seed.derivation;
+  assert.equal(d.stop.kind, 'percent');
+  assert.equal((d.stop as { pct: number }).pct, 0.02);
+});
+
+test('derivePositionZoneSeeds marks entry lastClose when the anchor candle is missing', () => {
+  const candles = seedCandles(30, 5);
+  const studies = {
+    s0: { events: { a1: entryEvent('a1', '1999-01-01T00:00:00Z', 'openLong') } },
+  };
+  const seeds = derivePositionZoneSeeds({ studies, candles, interval: '5m' });
+  assert.equal(seeds.length, 1);
+  const d = seeds[0].derivation;
+  assert.equal(d.entry.kind, 'lastClose');
+  // 入场对不上锚点 → 最新收盘（candles[29].close = 129）
+  assert.equal(seeds[0].entry, 129);
+});
+
+test('derivePositionZoneSeeds tags default-seed blocks as scope any', () => {
+  const candles = seedCandles(20, 5);
+  const studies = {
+    s0: {
+      objects: {
+        ob: { id: 'ob', type: 'orderBlock', direction: 'bullish', price: { top: 98, bottom: 95 }, anchorTime: candles[5].openTime, status: 'active' },
+      },
+    },
+  };
+  const seeds = derivePositionZoneSeeds({ studies, candles, interval: '5m' });
+  assert.equal(seeds.length, 1);
+  assert.equal(seeds[0].signalId, null);
+  const d = seeds[0].derivation;
+  assert.equal(d.entry.kind, 'lastClose');
+  assert.equal(d.stop.kind, 'orderBlock');
+  assert.equal((d.stop as { scope: string }).scope, 'any');
+  assert.equal(seeds[0].stop, 95);
+});
+
+// ---- §16.2 重置目标解析 ----
+
+test('resolveResetTarget prefers the generated baseline and compares numerically', () => {
+  const baseline = { direction: 'LONG' as ZoneDirection, entry: '100', stop: '98', target: '105', leverage: '2', dirty: false };
+  const drifted = resolveResetTarget({
+    form: { direction: 'SHORT' as ZoneDirection, entry: '101', stop: '103.5', target: '97', leverage: '3' },
+    baseline,
+    seed: null,
+  });
+  assert.equal(drifted.source, 'generated');
+  assert.equal(drifted.changed, true);
+  assert.deepEqual(drifted.target, { direction: 'LONG', entry: '100', stop: '98', target: '105', leverage: '2' });
+  // 表单与基线数值一致（写法不同）→ 无需重置
+  const same = resolveResetTarget({
+    form: { direction: 'LONG' as ZoneDirection, entry: '100.0', stop: '98.000', target: '105.00', leverage: '2.0' },
+    baseline,
+    seed: null,
+  });
+  assert.equal(same.source, 'generated');
+  assert.equal(same.changed, false);
+});
+
+test('resolveResetTarget falls back to the active seed defaults with leverage 2', () => {
+  const seed = { direction: 'SHORT' as ZoneDirection, entry: 90.25, stop: 92.5, target: 85.75 };
+  const plan = resolveResetTarget({
+    form: { direction: 'LONG' as ZoneDirection, entry: '100', stop: '98', target: '105', leverage: '5' },
+    baseline: null,
+    seed,
+  });
+  assert.equal(plan.source, 'default');
+  assert.equal(plan.changed, true);
+  assert.equal(plan.target.direction, 'SHORT');
+  assert.equal(Number(plan.target.entry), 90.25);
+  assert.equal(Number(plan.target.stop), 92.5);
+  assert.equal(Number(plan.target.target), 85.75);
+  assert.equal(plan.target.leverage, '2');
+});
+
+test('resolveResetTarget without a seed only restores the default leverage', () => {
+  const form = { direction: 'LONG' as ZoneDirection, entry: '100', stop: '98', target: '105', leverage: '5' };
+  const plan = resolveResetTarget({ form, baseline: null, seed: null });
+  assert.equal(plan.source, 'default');
+  assert.equal(plan.changed, true);
+  assert.equal(plan.target.direction, 'LONG');
+  assert.equal(plan.target.entry, '100');
+  assert.equal(plan.target.leverage, '2');
+  // 杠杆已是默认 → 无变化（按钮禁用）
+  assert.equal(
+    resolveResetTarget({ form: { ...form, leverage: '2' }, baseline: null, seed: null }).changed,
+    false,
+  );
+});
+
+test('sameZoneValues compares direction / prices / leverage numerically', () => {
+  const base = { direction: 'LONG' as ZoneDirection, entry: '100', stop: '98', target: '105', leverage: '2' };
+  assert.equal(sameZoneValues(base, { ...base, entry: '100.0', stop: '98.000', target: '105.00', leverage: '2.0' }), true);
+  assert.equal(sameZoneValues(base, { ...base, direction: 'SHORT' }), false);
+  assert.equal(sameZoneValues(base, { ...base, stop: '98.5' }), false);
+  assert.equal(sameZoneValues(base, { ...base, leverage: '3' }), false);
+});
+
+// ---- §16.1 浮窗位置夹取 ----
+
+test('clampWindowPos keeps the title bar reachable inside the viewport', () => {
+  // 正常视口：拖出左边界 → 夹回（右缘至少留 120px 可见）
+  const clamped = clampWindowPos({ x: -2000, y: 100 }, 1440, 900, 380);
+  assert.equal(clamped.x, 120 - 380);
+  // 拖出右边界 → 右缘留 120px
+  assert.equal(clampWindowPos({ x: 5000, y: 100 }, 1440, 900, 380).x, 1440 - 120);
+  // 拖到视口下方 → 标题栏仍可见（bottom 留 56px）
+  assert.equal(clampWindowPos({ x: 100, y: 5000 }, 1440, 900, 380).y, 900 - 56);
+  // 顶边不越界
+  assert.equal(clampWindowPos({ x: 100, y: -50 }, 1440, 900, 380).y, 0);
+  // 极窄视口：仍保证右缘 120px 可见（区间未倒挂时按边界夹取）
+  assert.equal(clampWindowPos({ x: 50, y: 50 }, 100, 100, 380).x, 100 - 120);
+  // 视口小到区间倒挂（maxX < minX）→ 兜底 8
+  assert.equal(clampWindowPos({ x: 50, y: 50 }, 30, 100, 200).x, 8);
+});
+
+// ---- §16.2 修复 F1：重置后的「用户手改过」语义 ----
+
+test('resolveDirtyAfterReset keeps dirty when a stale signal is pending', () => {
+  // 基线记录时未手改，但有待处理提示条 → 保持 dirty（提示条继续有效）
+  assert.equal(resolveDirtyAfterReset({ baselineDirty: false, hasStale: true }), true);
+  // 无基线手改、无提示条 → 恢复自动跟随
+  assert.equal(resolveDirtyAfterReset({ baselineDirty: false, hasStale: false }), false);
+});
+
+test('resolveDirtyAfterReset keeps baseline dirty regardless of stale state', () => {
+  assert.equal(resolveDirtyAfterReset({ baselineDirty: true, hasStale: false }), true);
+  assert.equal(resolveDirtyAfterReset({ baselineDirty: true, hasStale: true }), true);
+});
+
+// ---- 修复 H1：推导止盈取整后仍满足最小盈亏比 ----
+
+test('defaultTarget keeps the rounded target above the min R:R (measured regressions)', () => {
+  // 首例为走查实测（5 分钟图做空）：止盈浮点值经表单 10 位有效数字取整后
+  // 精确盈亏比 2.49999995；M3a 起达标判断按显示精度（4 位小数）与后端同口径
+  const cases: Array<[ZoneDirection, number, number, number]> = [
+    ['SHORT', 103.5276913, 106.4854899, 2.5],
+    ['LONG', 311.475349426, 296.78152263, 2.5],
+    ['SHORT', 472.067547798, 504.265198485, 2.5],
+    ['LONG', 133.930696011, 132.164971594, 2.0],
+    ['SHORT', 470.896256924, 477.674572541, 2.0],
+    ['LONG', 41.5567884445, 39.2760223935, 1.5],
+    ['SHORT', 61.1444840431, 61.6384973279, 1.5],
+  ];
+  for (const [dir, entry, stop, minRr] of cases) {
+    const target = defaultTarget(dir, entry, stop, minRr);
+    const rr = localRr(Number(roundField(entry)), Number(roundField(stop)), target);
+    assert.ok(rr != null && meetsMinRr(rr, minRr), `${dir} minRr=${minRr}: rr=${rr}`);
+  }
+  // 实测案例：自然取整值在 4 位小数口径下即达标，不再外移
+  assert.equal(defaultTarget('SHORT', 103.5276913, 106.4854899, 2.5), 96.1331948);
+});
+
+test('defaultTarget leaves exact values untouched (no over-nudging)', () => {
+  assert.equal(defaultTarget('LONG', 100, 98, 2.5), 105);
+  assert.equal(defaultTarget('SHORT', 100, 102, 2.5), 95);
+  assert.equal(defaultTarget('LONG', 100, 95, 1.5), 107.5);
+});
+
+test('defaultTarget property: rounded R:R never falls below minRr (2400 random cases)', () => {
+  // 确定性 LCG：做多 / 做空 × 三档最小盈亏比，随机入场 / 止损
+  let seed = 20261207;
+  const rand = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  const minRrs = [2.5, 2.0, 1.5];
+  for (let i = 0; i < 2400; i += 1) {
+    const dir: ZoneDirection = i % 2 === 0 ? 'LONG' : 'SHORT';
+    const entry = 0.5 + rand() * 1000;
+    const span = 0.0005 + rand() * 0.08;
+    const stop = dir === 'LONG' ? entry * (1 - span) : entry * (1 + span);
+    const minRr = minRrs[i % 3];
+    const target = defaultTarget(dir, entry, stop, minRr);
+    const rr = localRr(Number(roundField(entry)), Number(roundField(stop)), target);
+    assert.ok(rr != null && meetsMinRr(rr, minRr), `#${i} ${dir} minRr=${minRr} rr=${rr}`);
+  }
+});
+
+// ---- 修复 H8：切方向时止损 / 止盈沿入场价镜像 ----
+
+test('mirrorZoneSides flips stop/target across the entry keeping distances', () => {
+  // 做多 → 做空：止损翻到入场上方、止盈翻到入场下方
+  assert.deepEqual(mirrorZoneSides({ entry: '100', stop: '98', target: '105' }), { stop: '102', target: '95' });
+  // 做空 → 做多
+  assert.deepEqual(mirrorZoneSides({ entry: '100', stop: '102.5', target: '95' }), { stop: '97.5', target: '105' });
+  // 镜像后盈亏比不变
+  const m = mirrorZoneSides({ entry: '103.5276913', stop: '100.5698924', target: '110.9221886' });
+  assert.ok(m);
+  const rrBefore = localRr(103.5276913, 100.5698924, 110.9221886);
+  const rrAfter = localRr(103.5276913, Number(m.stop), Number(m.target));
+  assert.ok(rrBefore != null && rrAfter != null);
+  assert.ok(Math.abs(rrBefore - rrAfter) < 1e-6, `rrBefore=${rrBefore} rrAfter=${rrAfter}`);
+});
+
+test('mirrorZoneSides returns null on missing or invalid prices', () => {
+  assert.equal(mirrorZoneSides({ entry: '', stop: '98', target: '105' }), null);
+  assert.equal(mirrorZoneSides({ entry: '100', stop: 'abc', target: '105' }), null);
+  assert.equal(mirrorZoneSides({ entry: '100', stop: '98', target: '0' }), null);
+  assert.equal(mirrorZoneSides({ entry: 'NaN-ish', stop: '98', target: '105' }), null);
+});
+
+// ---- 修复 M3a：盈亏比达标判断按显示精度（4 位小数） ----
+
+test('meetsMinRr compares at display precision (4 decimals)', () => {
+  // 走查实测：精确盈亏比 2.49999995，4 位小数四舍五入后 = 2.5 → 达标
+  assert.equal(meetsMinRr(2.49999995, 2.5), true);
+  assert.equal(meetsMinRr(2.5, 2.5), true);
+  assert.equal(meetsMinRr(2.50004, 2.5), true);
+  // 2.4999 舍入后仍是 2.4999 → 不达标
+  assert.equal(meetsMinRr(2.4999, 2.5), false);
+  assert.equal(meetsMinRr(1.4999, 1.5), false);
+  // 下限本身也先舍入（后端若返回 2.499999 的下限，等价 2.5）
+  assert.equal(meetsMinRr(2.5, 2.4999999), true);
+});
+
+test('measured case: precise string-math R:R of the produced target meets 2.5 at 4dp (M3a)', () => {
+  // 走查实测的三个表单字符串（后端精确计算 = 2.49999995）：
+  // 入场 103.5276913、止损 106.4854899、止盈取 defaultTarget 产出的字符串。
+  // 用整数（BigInt）运算做精确比较，不依赖浮点：rr ≥ 2.49995 即 4 位小数舍入后 ≥ 2.5
+  const entry = '103.5276913';
+  const stop = '106.4854899';
+  const target = roundField(defaultTarget('SHORT', Number(entry), Number(stop), 2.5));
+  const scale = (v: string): bigint => {
+    const [int, frac = ''] = v.split('.');
+    return BigInt(int + (frac + '0000000000').slice(0, 10));
+  };
+  const reward = scale(entry) - scale(target); // 做空：入场 > 止盈
+  const risk = scale(stop) - scale(entry);
+  assert.ok(reward > 0n && risk > 0n, 'reward / risk positive');
+  // rr = reward / risk；rr ≥ 2.49995 ⟺ reward × 100000 ≥ 249995 × risk
+  assert.ok(reward * 100000n >= 249995n * risk, `precise rr ${Number(reward) / Number(risk)} below 2.49995`);
+  // 目标字符串仍是表单口径（10 位有效数字）
+  assert.equal(target, roundField(Number(target)));
+});
+
+// ---- 修复走查 400：权益输入去掉千分位逗号与首尾空白 ----
+
+test('normalizeEquityField strips thousand separators and whitespace', () => {
+  // 权益框被粘成显示格式「9,994.99」时，原样发送会被后端 Decimal 以 400 拒绝
+  assert.equal(normalizeEquityField('9,994.99'), '9994.99');
+  assert.equal(normalizeEquityField(' 10000 '), '10000');
+  assert.equal(normalizeEquityField('1,000,000.5'), '1000000.5');
+  // 空值原样返回（调用方回落账户 cash）
+  assert.equal(normalizeEquityField(''), '');
+  assert.equal(normalizeEquityField('   '), '');
+  assert.equal(normalizeEquityField(',,,'), '');
+});
+
+// ---- 修复 N1：数量展示 6 位有效数字（面板 / 详情共用同一函数） ----
+
+test('formatQtyDisplay keeps small quantities and groups 4+ digit integers', () => {
+  assert.equal(formatQtyDisplay('0.0035'), '0.0035');
+  assert.equal(formatQtyDisplay('0.000123456'), '0.000123456');
+  assert.equal(formatQtyDisplay('123456.789'), '123,457');
+  assert.equal(formatQtyDisplay('1400'), '1,400');
+  assert.equal(formatQtyDisplay('33.8089'), '33.8089');
+  // 整手取整成 0 显示 '0'（不再原样透出 '0.00000000'）
+  assert.equal(formatQtyDisplay('0.00000000'), '0');
+  assert.equal(formatQtyDisplay(null), null);
+  assert.equal(formatQtyDisplay(''), null);
+  // 非数字原样透出
+  assert.equal(formatQtyDisplay('abc'), 'abc');
+});
+
+// ---- 修复 N2：基线记录策略收敛为一张触发表 ----
+
+test('recordsBaseline records only explicit generations (N2)', () => {
+  // 明确生成：按钮 / 自动跟随 / 应用新信号 / 切换来源
+  assert.equal(recordsBaseline('button'), true);
+  assert.equal(recordsBaseline('autofollow'), true);
+  assert.equal(recordsBaseline('stale-update'), true);
+  assert.equal(recordsBaseline('select-source'), true);
+  // 改参数后的重生成：拖拽松手 / 一键调整 / 重置
+  assert.equal(recordsBaseline('drag-end'), false);
+  assert.equal(recordsBaseline('adjust'), false);
+  assert.equal(recordsBaseline('reset'), false);
+});
+
+// ---- 修复 N5：手动点位 seed 构造 ----
+
+test('manualFormSeed builds a no-signal seed from form values (N5)', () => {
+  const seed = manualFormSeed({ direction: 'LONG', entry: '100.2842453', stop: '98.8', target: '104', minRr: 2.5 });
+  assert.ok(seed);
+  assert.equal(seed.direction, 'LONG');
+  assert.equal(seed.entry, 100.2842453);
+  assert.equal(seed.anchorTime, null);
+  assert.equal(seed.signalId, null);
+  assert.equal(seed.studyId, null);
+  // 价格非法（空 / 非数字 / 非正）→ 构造不出
+  assert.equal(manualFormSeed({ direction: 'LONG', entry: '', stop: '98.8', target: '104', minRr: 2.5 }), null);
+  assert.equal(manualFormSeed({ direction: 'LONG', entry: 'abc', stop: '98.8', target: '104', minRr: 2.5 }), null);
+  assert.equal(manualFormSeed({ direction: 'LONG', entry: '0', stop: '98.8', target: '104', minRr: 2.5 }), null);
+});
+
+// ---- 修复 N1b：极小数量不走指数记法 ----
+
+test('formatQtyDisplay renders tiny quantities in plain decimal (N1b)', () => {
+  // String(Number(x)) 在 |x| < 1e-6 时会给出 1.2e-7 这类指数记法，界面不允许
+  assert.equal(formatQtyDisplay('0.00000012'), '0.00000012');
+  assert.equal(formatQtyDisplay('0.0000009'), '0.0000009');
+  assert.equal(formatQtyDisplay('0.000000123456'), '0.000000123456');
+  assert.equal(toPlainDecimal(1.2e-7), '0.00000012');
+  assert.equal(toPlainDecimal(0.000123456), '0.000123456');
+  // 整数千分位不受影响
+  assert.equal(toPlainDecimal(1200), '1200');
+});
+
+// ---- 修复 N5b：默认 seed 不是手动点位 ----
+
+test('isManualSeed only recognises the explicit manual marker (N5b)', () => {
+  const manual = manualFormSeed({ direction: 'LONG', entry: '100', stop: '98', target: '104', minRr: 2.5 });
+  assert.ok(manual);
+  assert.equal(manual.manual, true);
+  assert.equal(isManualSeed(manual), true);
+  // 默认 seed（无信号回退）：signalId / studyId 本来就是 null，但不是手动点位，
+  // 详情第一段必须保留「点位怎么定」的公式解释
+  const candles = Array.from({ length: 20 }, (_, i) => ({
+    openTime: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+    high: '101',
+    low: '99',
+    close: '100',
+  }));
+  const defaultSeed = derivePositionZoneSeeds({ studies: null, candles, interval: '5m' })[0];
+  assert.equal(defaultSeed.signalId, null);
+  assert.equal(defaultSeed.studyId, null);
+  assert.equal(defaultSeed.manual, undefined);
+  assert.equal(isManualSeed(defaultSeed), false);
+  // 未设标记的普通 seed 同样不是手动点位
+  assert.equal(isManualSeed({ ...defaultSeed, signalId: 'e1', studyId: 's0' }), false);
+});
+
+// ---- 修复 Q1：seed 与表单比较用「当初写进表单的值」口径 ----
+
+test('seedDiffersFromForm compares against the rounded form values (Q1)', () => {
+  // 走查实测：最新收盘 100.28424526507673 回填表单为 '100.2842453'（10 位有效数字）——
+  // 旧实现拿表单值与原始浮点比，未手改也会被判成「手动改过点位」
+  const seed = { entry: 100.28424526507673, stop: 98.8, target: 104 };
+  assert.equal(seedDiffersFromForm(seed, { entry: '100.2842453', stop: '98.8', target: '104' }), false);
+  // 用户真的改过（任一字段）→ 有差异
+  assert.equal(seedDiffersFromForm(seed, { entry: '101', stop: '98.8', target: '104' }), true);
+  assert.equal(seedDiffersFromForm(seed, { entry: '100.2842453', stop: '98.9', target: '104' }), true);
+  assert.equal(seedDiffersFromForm(seed, { entry: '100.2842453', stop: '98.8', target: '103.9' }), true);
+  // 表单被清空 / 非数字：按改过处理
+  assert.equal(seedDiffersFromForm(seed, { entry: '', stop: '98.8', target: '104' }), true);
 });

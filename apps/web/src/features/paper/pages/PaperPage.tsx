@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { apiErrorText } from '../../../shared/http/errors';
@@ -7,7 +7,9 @@ import {
   ASSET_CLASS_OPTION_LABELS,
   enumLabel,
   EXEC_ENV_LABELS,
+  formatLocaleDateTime,
   ORDER_STATUS_LABELS,
+  PAPER_AUDIT_ACTION_LABELS,
   SIDE_LABELS,
 } from '../../../shared/enumLabels';
 import { useI18n } from '../../../shared/i18n';
@@ -17,6 +19,7 @@ import type { Instrument } from '../../markets/types';
 import { AppShell } from '../../shell/AppShell';
 import { fetchConnections } from '../../exchange/api';
 import type { Connection } from '../../exchange/types';
+import { LivePositionsPanel } from '../components/LivePositionsPanel';
 import { PaperSubscriptions } from '../components/PaperSubscriptions';
 import {
   cancelOrder,
@@ -27,8 +30,18 @@ import {
   fetchAccountStats,
   fetchAccounts,
   fetchOrders,
+  fetchPaperAudits,
+  setTestAccount,
   updateAccount,
 } from '../api';
+import {
+  AUDITS_PAGE_SIZE,
+  auditsHasMore,
+  instrumentDisplayParts,
+  mergeAuditItems,
+  nextAuditsPage,
+  rejectReasonText,
+} from '../positionMath';
 import type {
   AccountDetail,
   AccountStats,
@@ -38,6 +51,7 @@ import type {
   OrderMode,
   OrderSide,
   OrderType,
+  PaperAuditItem,
 } from '../types';
 
 const POLL_MS = 2000;
@@ -88,11 +102,13 @@ function emptyOrderForm() {
 }
 
 export function PaperPage() {
-  const { lang } = useI18n();
+  const { lang, t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const filterAc = parseAcParam(searchParams.get('ac'));
   const pageTab = searchParams.get('tab') === 'subscriptions' ? 'subscriptions' : 'accounts';
   const prefillInstrumentId = searchParams.get('instrumentId');
+  // 提醒中心深链（P2）：/paper?ac=…&account=<publicId>，按账户直接选中
+  const accountParam = searchParams.get('account');
   const marketId = marketIdFromAssetClass(filterAc);
 
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
@@ -128,6 +144,18 @@ export function PaperPage() {
   const [renaming, setRenaming] = useState(false);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [mobilePane, setMobilePane] = useState<'list' | 'detail'>('list');
+  // 成功提示（需求 §16.0：状态齐全），如「已删除账户及其持仓」。
+  const [notice, setNotice] = useState<string | null>(null);
+  // 实时持仓面板的刷新令牌：下单 / 撤单成功后 +1，触发快速轮询。
+  const [positionsToken, setPositionsToken] = useState(0);
+  const [audits, setAudits] = useState<PaperAuditItem[] | null>(null);
+  // 走查 P1：审计分页——总数与「加载更多」追加模式；后续页失败不清空已加载记录
+  const [auditsTotal, setAuditsTotal] = useState<number | null>(null);
+  const [auditsLoading, setAuditsLoading] = useState(false);
+  const [auditsMoreLoading, setAuditsMoreLoading] = useState(false);
+  const [auditError, setAuditError] = useState<string | null>(null);
+  // 操作记录 <details> 是否展开：操作成功后据此决定是立即重拉还是等下次展开（验收 G3）。
+  const auditsOpenRef = useRef(false);
 
   const filteredAccounts = useMemo(
     () => accounts.filter((a) => a.assetClass === filterAc),
@@ -174,12 +202,31 @@ export function PaperPage() {
     void loadAccounts();
   }, [loadAccounts]);
 
+  // 深链 account 参数（P2）：账户列表加载后按参数选中；参数变化时重新生效，
+  // 之后的用户手动切换不经过本 effect，不会被覆盖。
   useEffect(() => {
+    if (!accountParam) return;
+    const linked = accounts.find((a) => a.publicId === accountParam);
+    if (!linked) return;
+    setSelectedId(accountParam);
+    // 链接没带 ac 或 ac 与账户市场不符时，把 ac 过滤对齐到账户所属市场，
+    // 否则账户不在 filteredAccounts 里，详情区会显示空态（P2）。
+    if (linked.assetClass !== filterAc) {
+      const next = new URLSearchParams(searchParams);
+      next.set('ac', linked.assetClass);
+      setSearchParams(next, { replace: true });
+    }
+  }, [accountParam, accounts, filterAc, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    // 深链账户优先：account 参数指向的账户哪怕不在当前 ac 过滤结果里，
+    // 也不要回退到「选第一个」，避免跳到别的账户（P2）。
+    if (accountParam && accounts.some((a) => a.publicId === accountParam)) return;
     setSelectedId((prev) => {
       if (prev && filteredAccounts.some((a) => a.publicId === prev)) return prev;
       return filteredAccounts[0]?.publicId ?? null;
     });
-  }, [filteredAccounts]);
+  }, [filteredAccounts, accountParam, accounts]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -187,6 +234,8 @@ export function PaperPage() {
       setOrders([]);
       setRenameValue('');
       setMobilePane('list');
+      setAudits(null);
+      setAuditError(null);
       return;
     }
     let cancelled = false;
@@ -195,6 +244,8 @@ export function PaperPage() {
     setOrderError('');
     setInstHits([]);
     setInstError(null);
+    setAudits(null);
+    setAuditError(null);
     refreshDetail(selectedId).finally(() => {
       if (!cancelled) setLoadingDetail(false);
     });
@@ -202,6 +253,51 @@ export function PaperPage() {
       cancelled = true;
     };
   }, [selectedId, refreshDetail]);
+
+  // 换账户 / 下单 / 撤单后让实时持仓面板立即刷新一次并进入快速轮询。
+  const bumpPositions = useCallback(() => setPositionsToken((n) => n + 1), []);
+
+  // 操作记录（审计）懒加载：展开 <details> 时才请求。
+  // 走查 X5：改为当前用户全部账户（不按选中账户过滤），已删除账户的记录仍可见。
+  // 走查 P1：分页加载——首屏第 0 页，之后「加载更多」整页追加。
+  const loadAudits = useCallback(async () => {
+    setAuditsLoading(true);
+    setAuditError(null);
+    try {
+      const res = await fetchPaperAudits(undefined, 0, AUDITS_PAGE_SIZE);
+      setAudits(res.items);
+      setAuditsTotal(res.total ?? res.items.length);
+    } catch (err) {
+      setAuditError(apiErrorText(err, lang));
+    } finally {
+      setAuditsLoading(false);
+    }
+  }, [lang]);
+
+  // 加载更多（下一页）：失败时只提示，不清空已加载的记录；重试即再点一次。
+  const loadMoreAudits = useCallback(async () => {
+    const loaded = audits?.length ?? 0;
+    setAuditsMoreLoading(true);
+    setAuditError(null);
+    try {
+      const res = await fetchPaperAudits(undefined, nextAuditsPage(loaded, AUDITS_PAGE_SIZE), AUDITS_PAGE_SIZE);
+      setAudits((prev) => mergeAuditItems(prev ?? [], res.items));
+      setAuditsTotal(res.total ?? null);
+    } catch (err) {
+      setAuditError(apiErrorText(err, lang));
+    } finally {
+      setAuditsMoreLoading(false);
+    }
+  }, [audits, lang]);
+
+  // 标记测试账户 / 强删持仓 / 连同删除账户等操作成功后刷新审计（验收 G3）：
+  // 展开状态下立即重拉（回到第 0 页）；收起状态置空，下次展开时由 onToggle 重拉。
+  const refreshAudits = useCallback(() => {
+    setAudits(null);
+    setAuditsTotal(null);
+    setAuditError(null);
+    if (auditsOpenRef.current) void loadAudits();
+  }, [loadAudits]);
 
   useEffect(() => {
     if (detail) setRenameValue(detail.name ?? '');
@@ -293,6 +389,8 @@ export function PaperPage() {
   function setFilterAc(ac: AssetClass) {
     const next = new URLSearchParams(searchParams);
     next.set('ac', ac);
+    // 市场切换后深链账户不再适用（可能属于另一类市场），消费掉 account 参数（P2）
+    next.delete('account');
     setSearchParams(next, { replace: true });
   }
 
@@ -346,22 +444,63 @@ export function PaperPage() {
     }
   }
 
-  async function onDeleteAccount() {
+  async function onDeleteAccount(force: boolean) {
     if (!selectedId) return;
     const label = detail ? accountLabel(detail, lang) : selectedId;
-    if (!window.confirm(`确定删除账户「${label}」？此操作不可恢复。`)) return;
+    if (force) {
+      // 两次确认（需求 §16.6）：第一次说明后果，第二次要求输入账户名。
+      const posCount = detail?.positions.length ?? 0;
+      const confirmName = detail?.name?.trim() || label;
+      const first = window.confirm(
+        t('paper_delete_force_confirm')
+          .replace('{name}', confirmName)
+          .replace('{count}', String(posCount)),
+      );
+      if (!first) return;
+      const expected = detail?.name?.trim() || t('delete');
+      const typed = window.prompt(t('paper_delete_force_prompt').replace('{name}', expected));
+      if (typed == null || typed.trim() !== expected) return;
+    } else {
+      if (!window.confirm(`确定删除账户「${label}」？此操作不可恢复。`)) return;
+    }
     setPending(true);
     setDetailError(null);
     try {
-      await deleteAccount(selectedId);
+      await deleteAccount(selectedId, force ? { force: true } : {});
       setSelectedId(null);
       setDetail(null);
       setOrders([]);
       setMobilePane('list');
+      if (force) setNotice(t('paper_delete_force_ok'));
       await loadAccounts();
+      // 走查 X5：连同删除的审计不依赖选中账户，删除后刷新即可见
+      refreshAudits();
     } catch (err) {
       if (err instanceof ApiError) setDetailError(apiErrorText(err, lang));
       else setDetailError('删除失败');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  /** 标记 / 取消测试账户标记（需求 §16.6），成功后同步详情与列表。 */
+  async function onToggleTestAccount() {
+    if (!selectedId || !detail) return;
+    const next = !detail.testAccount;
+    if (!window.confirm(next ? t('paper_test_mark_confirm') : t('paper_test_unmark_confirm'))) {
+      return;
+    }
+    setPending(true);
+    setDetailError(null);
+    try {
+      const acct = await setTestAccount(selectedId, next);
+      setDetail(acct);
+      setNotice(next ? t('paper_test_mark_ok') : t('paper_test_unmark_ok'));
+      await loadAccounts();
+      refreshAudits();
+    } catch (err) {
+      if (err instanceof ApiError) setDetailError(apiErrorText(err, lang));
+      else setDetailError('操作失败');
     } finally {
       setPending(false);
     }
@@ -425,6 +564,8 @@ export function PaperPage() {
       });
       setOrderForm((f) => ({ ...f, quantity: '', price: '', limitPrice: '' }));
       await refreshDetail(selectedId);
+      // 下单成功 → 持仓面板立即刷新并进入快速轮询，成交后持仓立刻出现。
+      bumpPositions();
     } catch (err) {
       if (err instanceof ApiError) setOrderError(apiErrorText(err, lang));
       else setOrderError('下单失败');
@@ -439,6 +580,8 @@ export function PaperPage() {
     try {
       await cancelOrder(publicId);
       await refreshDetail(selectedId);
+      // 撤单成功 → 同步刷新持仓面板。
+      bumpPositions();
     } catch (err) {
       if (err instanceof ApiError) setDetailError(apiErrorText(err, lang));
       else setDetailError('撤单失败');
@@ -455,7 +598,7 @@ export function PaperPage() {
         <header className="page-header">
           <div>
             <div className="eyebrow">模拟盘</div>
-            <h1 className="page-title">PAPER 账户工作台</h1>
+            <h1 className="page-title">模拟账户工作台</h1>
             <p className="page-subtitle">
               按市场查看账户、改名或删除；搜索标的下单。策略通过「策略订阅」挂载到标的。
             </p>
@@ -501,9 +644,11 @@ export function PaperPage() {
           </div>
         </header>
 
+        {notice ? <p className="small success">{notice}</p> : null}
         {listError ? <p className="field-error">{listError}</p> : null}
 
         {pageTab === 'accounts' ? (
+        <>
         <div className={`strategy-layout ${mobilePane === 'detail' ? 'mobile-detail' : 'mobile-list'}`}>
           <aside className="panel panel-flat master-pane">
             <div className="panel-head">
@@ -543,10 +688,21 @@ export function PaperPage() {
                   className={`strategy-item${selectedId === a.publicId ? ' is-active' : ''}`}
                   onClick={() => {
                     setSelectedId(a.publicId);
+                    // 手动选中即消费深链 account 参数，避免账户列表刷新后被再次回选（P2）
+                    if (accountParam) {
+                      const next = new URLSearchParams(searchParams);
+                      next.delete('account');
+                      setSearchParams(next, { replace: true });
+                    }
                     setMobilePane('detail');
                   }}
                 >
                   <strong>{accountLabel(a, lang)}</strong>
+                  {a.testAccount ? (
+                    <span className="badge badge-warn" title={t('paper_test_badge_title')}>
+                      {t('paper_test_badge')}
+                    </span>
+                  ) : null}
                   <span className="small muted">
                     {shortId(a.publicId)} · {formatDate(a.createdAt)} · {a.currency}
                   </span>
@@ -580,6 +736,11 @@ export function PaperPage() {
                     </div>
                   </div>
                   <div className="panel-actions">
+                    {detail?.testAccount ? (
+                      <span className="badge badge-warn" title={t('paper_test_badge_title')}>
+                        {t('paper_test_badge')}
+                      </span>
+                    ) : null}
                     <span className="badge">现金 {detail?.cash ?? selected.cash}</span>
                     {detail?.risk ? (
                       <span
@@ -606,11 +767,29 @@ export function PaperPage() {
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={() => void onDeleteAccount()}
+                      onClick={() => void onToggleTestAccount()}
+                      disabled={pending}
+                    >
+                      {detail?.testAccount ? t('paper_test_unmark') : t('paper_test_mark')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => void onDeleteAccount(false)}
                       disabled={pending}
                     >
                       删除
                     </button>
+                    {detail?.testAccount ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        onClick={() => void onDeleteAccount(true)}
+                        disabled={pending}
+                      >
+                        {t('paper_delete_force_btn')}
+                      </button>
+                    ) : null}
                   </div>
                 </div>
 
@@ -703,36 +882,25 @@ export function PaperPage() {
 
                 <div className="panel-body">
                   <h3 className="panel-subtitle">持仓</h3>
-                  {detail && detail.positions.length > 0 ? (
-                    <div className="table-wrap">
-                      <table className="data-table responsive-cards">
-                        <thead>
-                          <tr>
-                            <th>标的</th>
-                            <th>数量</th>
-                            <th>均价</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {detail.positions.map((p) => (
-                            <tr key={p.instrumentId}>
-                              <td className="mono" data-label="标的">
-                                {p.instrumentId}
-                              </td>
-                              <td className="mono" data-label="数量">
-                                {p.quantity}
-                              </td>
-                              <td className="mono" data-label="均价">
-                                {p.avgPrice}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <p className="small muted">暂无持仓。</p>
-                  )}
+                  <LivePositionsPanel
+                    accountPublicId={selected.publicId}
+                    refreshToken={positionsToken}
+                    testAccount={Boolean(detail?.testAccount)}
+                    currency={selected.currency}
+                    onChanged={() => {
+                      if (selectedId) {
+                        void refreshDetail(selectedId);
+                        // 强制删除持仓会在后端留审计，同步刷新操作记录（验收 G3）
+                        refreshAudits();
+                      }
+                    }}
+                  />
+
+                  {/* 需求 §16.6：用大白话解释持仓来源与清理方式 */}
+                  <details className="paper-collapsible" style={{ marginTop: 16 }}>
+                    <summary>{t('paper_help_summary')}</summary>
+                    <p className="small muted paper-help-body">{t('paper_help_body')}</p>
+                  </details>
 
                   <h3 className="panel-subtitle" style={{ marginTop: 24 }}>
                     下单
@@ -961,7 +1129,8 @@ export function PaperPage() {
                   </h3>
                   {orders.length > 0 ? (
                     <div className="table-wrap">
-                      <table className="data-table responsive-cards">
+                      {/* 走查 X7：paper-orders 表走与持仓表相同的列宽规则 */}
+                      <table className="data-table responsive-cards paper-orders">
                         <thead>
                           <tr>
                             <th>标的</th>
@@ -979,9 +1148,11 @@ export function PaperPage() {
                           {orders.map((o) => (
                             <tr key={o.publicId}>
                               <td className="mono" data-label="标的">
-                                {o.instrumentId}
+                                {/* 与持仓表同一显示规则：名称 + 完整编码，不重复、不省略号 */}
+                                {instrumentDisplayParts(o.instrumentId, o.instrumentName).primary}
                                 {o.autoExecuted ? (
-                                  <span className="badge" style={{ marginLeft: 8 }} title="由 AUTO / AUTO_LIMITED 自动执行">
+                                  // §16.0：悬停提示不放枚举原码，用中文方式名
+                                  <span className="badge" style={{ marginLeft: 8 }} title="由自动执行方式下单：限额自动 / 全自动">
                                     自动执行
                                   </span>
                                 ) : null}
@@ -1003,7 +1174,14 @@ export function PaperPage() {
                               <td data-label="状态">
                                 {enumLabel(ORDER_STATUS_LABELS, o.status, lang)}
                                 {o.rejectReason ? (
-                                  <span className="small muted"> · {o.rejectReason}</span>
+                                  // 走查 P2：悬停提示不放原始原因（§16.0），原文只进调试用 data 属性
+                                  <span
+                                    className="small muted"
+                                    data-reject-reason={o.rejectReason ?? undefined}
+                                  >
+                                    {' '}
+                                    · {rejectReasonText(o.rejectReason, lang)}
+                                  </span>
                                 ) : null}
                               </td>
                               <td data-label="" className="card-actions">
@@ -1032,6 +1210,91 @@ export function PaperPage() {
             )}
           </section>
         </div>
+
+        {/* 需求 §16.6 / 走查 X5：危险清理操作的操作记录（审计）。
+            改为当前用户全部账户（含已删除账户），放在不依赖选中账户的位置；展开时才拉取。 */}
+        <details
+          className="paper-collapsible paper-audits"
+          onToggle={(e) => {
+            const open = (e.target as HTMLDetailsElement).open;
+            auditsOpenRef.current = open;
+            if (open && audits == null && !auditsLoading) {
+              void loadAudits();
+            }
+          }}
+        >
+          <summary>{t('paper_audit_title')}</summary>
+          {auditsLoading ? <p className="small muted">{t('loading_general')}</p> : null}
+          {auditError ? (
+            // 走查 P1：加载失败有提示且可重试——没有已加载记录时整页重拉，有则重试当前页
+            <p className="field-error">
+              {auditError}{' '}
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={auditsLoading || auditsMoreLoading}
+                onClick={() => (audits != null && audits.length > 0 ? void loadMoreAudits() : void loadAudits())}
+              >
+                {t('paper_audit_retry')}
+              </button>
+            </p>
+          ) : null}
+          {audits != null && audits.length === 0 ? (
+            <p className="small muted">{t('paper_audit_empty')}</p>
+          ) : null}
+          {audits != null && audits.length > 0 ? (
+            <div className="table-wrap">
+              <table className="data-table responsive-cards table-auto">
+                <thead>
+                  <tr>
+                    <th>{t('col_time')}</th>
+                    <th>{t('paper_audit_col_account')}</th>
+                    <th>{t('paper_audit_col_action')}</th>
+                    <th>{t('paper_audit_col_detail')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {audits.map((a) => (
+                    <tr key={a.id}>
+                      <td data-label={t('col_time')}>
+                        {formatLocaleDateTime(a.createdAt, lang)}
+                      </td>
+                      <td data-label={t('paper_audit_col_account')}>
+                        {/* 后端带 accountName 快照；为空（历史未命名）显示兜底文案 */}
+                        {a.accountName?.trim() || t('paper_audit_account_unnamed')}
+                      </td>
+                      <td data-label={t('paper_audit_col_action')}>
+                        {enumLabel(PAPER_AUDIT_ACTION_LABELS, a.action, lang)}
+                      </td>
+                      <td data-label={t('paper_audit_col_detail')}>
+                        {a.detail ?? '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {audits != null && audits.length > 0 ? (
+            // 走查 P1：总数 + 「加载更多」追加下一页；后续页失败时已加载记录保留在上表
+            <div className="paper-audits-foot">
+              <span className="small muted">
+                {t('paper_audit_total').replace('{total}', String(auditsTotal ?? audits.length))}
+              </span>
+              {auditsHasMore(audits.length, auditsTotal) ? (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={auditsMoreLoading || auditsLoading}
+                  onClick={() => void loadMoreAudits()}
+                >
+                  {t('paper_audit_load_more')}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </details>
+        </>
         ) : (
           <PaperSubscriptions
             assetClass={filterAc}

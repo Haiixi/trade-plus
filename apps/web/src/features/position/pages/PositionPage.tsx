@@ -8,7 +8,9 @@ import {
   RISK_CHECK_LABELS,
 } from '../../../shared/enumLabels';
 import { useI18n } from '../../../shared/i18n';
+import { LivePositionsPanel } from '../../paper/components/LivePositionsPanel';
 import { fetchAccount, fetchAccounts, updateAccountRisk } from '../../paper/api';
+import { pickAccountPublicId } from '../../paper/positionMath';
 import type { AccountRisk, AccountSummary } from '../../paper/types';
 import { AppShell } from '../../shell/AppShell';
 import {
@@ -180,21 +182,38 @@ export function PositionPage() {
   const [riskSaving, setRiskSaving] = useState(false);
   const [riskError, setRiskError] = useState<string | null>(null);
 
+  // 「当前持仓」卡片的刷新令牌：计划执行成功后 +1，让面板进入快速轮询（需求 §16.4）。
+  const [positionsToken, setPositionsToken] = useState(0);
+
   const [searchParams] = useSearchParams();
   const limitsCardRef = useRef<HTMLDivElement | null>(null);
-  const appliedDeepLink = useRef<string | null>(null);
+  // 深链 /position?account=<publicId>（走查 X1）：URL 指定的账户优先。
+  const wantedAccount = searchParams.get('account');
+  const scrolledWantedRef = useRef<string | null>(null);
 
-  const loadBase = useCallback(async () => {
-    try {
-      const list = await fetchAccounts();
-      setAccounts(list);
-      if (!accountId && list.length > 0 && list[0]) {
-        setAccountId(list[0].publicId);
-      }
-    } catch (err) {
-      setError(apiErrorText(err, lang));
-    }
-  }, [accountId, lang]);
+  // 账户加载与选中（走查 X1）：由单一 effect 拥有选中决策，消除竞态。
+  // 旧实现的两个问题：loadBase 依赖 accountId（选中变化 → 重新请求），
+  // 其过期响应带着 accountId='' 的旧闭包返回，把深链选中的账户覆盖回第一个；
+  // 深链 effect 又用 appliedDeepLink ref 只应用一次，无法自愈。
+  // 现在：请求只在 [lang, wantedAccount] 变化时发出；过期响应经 cleanup 丢弃
+  // （StrictMode 双挂载的两个在途请求只留后到的那个）；选中用函数式 setState
+  // 读最新值，按「URL 指定 > 当前已选 > 第一个」决策（pickAccountPublicId）。
+  useEffect(() => {
+    let cancelled = false;
+    fetchAccounts()
+      .then((list) => {
+        if (cancelled) return;
+        setAccounts(list);
+        // accountId state 不可为 null：空列表时保持现状（?? prev）
+        setAccountId((prev) => pickAccountPublicId(list.map((a) => a.publicId), wantedAccount, prev) ?? prev);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(apiErrorText(err, lang));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [lang, wantedAccount]);
 
   const loadPlans = useCallback(async () => {
     try {
@@ -213,10 +232,6 @@ export function PositionPage() {
       setError(apiErrorText(err, lang));
     }
   }, [accountId, leverage, lang]);
-
-  useEffect(() => {
-    void loadBase();
-  }, [loadBase]);
 
   useEffect(() => {
     void loadPlans();
@@ -264,18 +279,18 @@ export function PositionPage() {
     };
   }, [accountId, lang]);
 
-  // 深链 /position?account=<publicId>：账户在列表中时选中并滚动到「账户限额」卡片，仅一次。
+  // 深链账户存在时滚动到「账户限额」卡片；选中已由上面的加载 effect 负责（走查 X1）。
+  // 每个 wanted 值只滚一次，URL 参数变化时重新应用。
   useEffect(() => {
-    const wanted = searchParams.get('account');
-    if (!wanted || accounts.length === 0) return;
-    if (appliedDeepLink.current === wanted) return;
-    if (!accounts.some((a) => a.publicId === wanted)) return;
-    appliedDeepLink.current = wanted;
-    setAccountId(wanted);
-    window.setTimeout(() => {
+    if (!wantedAccount || accounts.length === 0) return;
+    if (!accounts.some((a) => a.publicId === wantedAccount)) return;
+    if (scrolledWantedRef.current === wantedAccount) return;
+    scrolledWantedRef.current = wantedAccount;
+    const timer = window.setTimeout(() => {
       limitsCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 0);
-  }, [accounts, searchParams]);
+    return () => window.clearTimeout(timer);
+  }, [accounts, wantedAccount]);
 
   const body = useMemo(() => {
     const base = {
@@ -451,6 +466,7 @@ export function PositionPage() {
       setMessage(`自动执行完成，订单 ${executed.orderPublicId?.slice(0, 8) ?? '已提交'}…`);
       await loadPlans();
       await loadAllocation();
+      setPositionsToken((n) => n + 1);
     } catch (err) {
       setError(apiErrorText(err, lang));
     } finally {
@@ -494,6 +510,7 @@ export function PositionPage() {
       setMessage(`已执行，订单 ${executed.orderPublicId?.slice(0, 8) ?? '已提交'}…`);
       await loadPlans();
       await loadAllocation();
+      setPositionsToken((n) => n + 1);
     } catch (err) {
       setError(apiErrorText(err, lang));
     } finally {
@@ -682,6 +699,21 @@ export function PositionPage() {
                 )}
               </div>
             )}
+
+            {/* 需求 §16.4 / §16.6：所选账户的实时持仓，可直接平仓 */}
+            <div style={{ border: '1px solid var(--border, #333)', borderRadius: 8, padding: 12 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
+                {t('live_pos_card_title')}
+              </div>
+              <LivePositionsPanel
+                accountPublicId={accountId}
+                refreshToken={positionsToken}
+                testAccount={
+                  accounts.find((a) => a.publicId === accountId)?.testAccount === true
+                }
+                currency={accounts.find((a) => a.publicId === accountId)?.currency}
+              />
+            </div>
 
             <div style={{ border: '1px solid var(--border, #333)', borderRadius: 8, padding: 12 }}>
               <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>

@@ -5,17 +5,26 @@ import { useI18n, readStoredLang } from '../../shared/i18n';
 import { fetchAccounts } from '../paper/api';
 import type { AccountSummary } from '../paper/types';
 import { calculatePosition, savePlan } from '../position/api';
-import type { CalculateBody, CheckView, Plan } from '../position/types';
+import type { CalculateBody, CalculationResult, CheckView, Plan } from '../position/types';
 import {
   anchorToSec,
   buildPositionZone,
+  formatQtyDisplay,
+  isManualSeed,
   localRr,
+  normalizeEquityField,
   periodForInterval,
+  roundField,
+  recordsBaseline,
   resolveAutoRefresh,
+  resolveDirtyAfterReset,
+  resolveResetTarget,
   type PositionZoneOverlay,
   type PositionZoneSeed,
   type ZoneDirection,
   type ZoneDragField,
+  type ZoneGenerateTrigger,
+  type ZoneGeneratedBaseline,
   type ZonePeriod,
 } from './positionZone.ts';
 
@@ -67,6 +76,14 @@ export type ZoneStaleSignal = {
   direction: ZoneDirection;
 };
 
+/** 详情子视图（需求 §16.3）的懒加载状态：活动点位复用上次结果，非活动点位现算。 */
+export type ZoneSeedDetailState = {
+  seed: PositionZoneSeed;
+  status: 'loading' | 'error' | 'no-account' | 'done';
+  result: CalculationResult | null;
+  error: string | null;
+};
+
 /** 无头验证用的假接口注入（生产恒为 undefined）。 */
 export type PositionZoneApiOverrides = {
   calculatePosition?: (body: CalculateBody) => Promise<import('../position/types').CalculationResult>;
@@ -75,24 +92,10 @@ export type PositionZoneApiOverrides = {
   accounts?: AccountSummary[];
 };
 
-/** 推导数值 → 表单串：10 位有效数字去浮点尾差（100.20000000000001 → 100.2）。 */
-function toFieldNumber(v: number): string {
-  if (!Number.isFinite(v)) return '';
-  return String(Number(v.toPrecision(10)));
-}
-
 function toNum(v: string | null | undefined): number | null {
   if (v == null || v === '') return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
-}
-
-/** 手数显示串：≤6 位有效数字、去尾零（71.42857142 → 71.4286；原值保留在 qty）。 */
-function toDisplayQty(v: string | null): string | null {
-  if (v == null || v === '') return null;
-  const n = Number(v);
-  if (!Number.isFinite(n) || n <= 0) return v;
-  return String(Number(n.toPrecision(6)));
 }
 
 function readRememberedAccount(): string {
@@ -177,6 +180,8 @@ export function usePositionZone(args: {
   applyStaleSignal: () => void;
   canSave: boolean;
   saveDisabledReason: string | null;
+  /** 生成后表单被手改过：结论横幅与一键调整据此标记「数字是修改前的」（§16.5 F2）。 */
+  paramsChangedAfterGenerate: boolean;
   saveBusy: boolean;
   savedPlanId: string | null;
   saveError: string | null;
@@ -192,6 +197,18 @@ export function usePositionZone(args: {
   /** P2 拖拽联动（CandleChart 回调）。 */
   onZoneDrag: (field: ZoneDragField, price: number) => void;
   onZoneDragEnd: (field: ZoneDragField, price: number) => void;
+  /** §16.2 生成时基线（重置目标解析用；页面还需自行 resolveResetTarget 出按钮禁用态）。 */
+  generatedBaseline: ZoneGeneratedBaseline | null;
+  /** §16.2 重置到最近一次生成的点位（二次确认在内部做）。 */
+  resetToGenerated: () => Promise<void>;
+  /** §16.5 调整建议一键应用：写回表单并立即按新值生成。 */
+  applyAdjustment: (patch: Partial<Pick<PositionZoneForm, 'leverage' | 'stop' | 'target'>>) => void;
+  /** §16.3/16.5 最近一次计算的完整结果（活动点位的详情与结果解释直接复用）。 */
+  calcResult: CalculationResult | null;
+  /** §16.3 详情子视图数据（非活动点位懒加载）。 */
+  seedDetail: ZoneSeedDetailState | null;
+  loadSeedDetail: (seed: PositionZoneSeed) => Promise<void>;
+  closeSeedDetail: () => void;
 } {
   const { instrumentId, interval, enabled } = args;
   const { t } = useI18n();
@@ -208,6 +225,8 @@ export function usePositionZone(args: {
   });
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [calc, setCalc] = useState<ZoneCalcView | null>(null);
+  /** 最近一次计算的完整结果：结果解释与活动点位详情复用（ZoneCalcView 只留了展示字段）。 */
+  const [calcResult, setCalcResult] = useState<CalculationResult | null>(null);
   const [calcError, setCalcError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [overlay, setOverlay] = useState<PositionZoneOverlay | null>(null);
@@ -219,6 +238,10 @@ export function usePositionZone(args: {
   const [saveBusy, setSaveBusy] = useState(false);
   const [savedPlanId, setSavedPlanId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  /** §16.2 生成时基线：只在明确生成（按钮 / 自动跟随 / 更新 / 切来源）时记录。 */
+  const [generatedBaseline, setGeneratedBaseline] = useState<ZoneGeneratedBaseline | null>(null);
+  /** §16.3 详情子视图的懒加载状态（非活动点位现算；活动点位复用 calcResult）。 */
+  const [seedDetail, setSeedDetail] = useState<ZoneSeedDetailState | null>(null);
 
   // ---- P2 信号来源：seeds（升序）→ 活动 seed = 最新信号；其余做 ghost 叠加 ----
   const allSeeds: ReadonlyArray<PositionZoneSeed> = useMemo(
@@ -246,8 +269,15 @@ export function usePositionZone(args: {
   accountsRef.current = accounts;
   const formRef = useRef(form);
   formRef.current = form;
+  const activeSeedRef = useRef<PositionZoneSeed | null>(activeSeed);
+  activeSeedRef.current = activeSeed;
+  const calcResultRef = useRef<CalculationResult | null>(calcResult);
+  calcResultRef.current = calcResult;
   /** 用户改过方向/价格/账户等之后不再自动跟随（新信号只出提示条）。 */
   const dirtyRef = useRef(false);
+  /** 「有新信号」提示条的 ref 镜像（低频回调里读最新值，不读闭包旧值）。 */
+  const staleSignalRef = useRef<ZoneStaleSignal | null>(staleSignal);
+  staleSignalRef.current = staleSignal;
   /** 最近一次入账的信号 id（INIT 哨兵语义见上方注释）。 */
   const appliedSignalRef = useRef<string | null>(APPLIED_SIGNAL_INIT);
   /** 用户改过权益后不再跟随所选账户的 cash（换账户时重置）。 */
@@ -320,11 +350,14 @@ export function usePositionZone(args: {
   useEffect(() => {
     setOverlay(null);
     setCalc(null);
+    setCalcResult(null);
     setCalcError(null);
     setStaleSignal(null);
     setLastPlanDraft(null);
     setSavedPlanId(null);
     setSaveError(null);
+    setGeneratedBaseline(null);
+    setSeedDetail(null);
     dirtyRef.current = false;
     appliedSignalRef.current = APPLIED_SIGNAL_INIT;
     setSelectedSeedKey(null);
@@ -337,9 +370,9 @@ export function usePositionZone(args: {
     setForm((prev) => ({
       ...prev,
       direction: seed.direction,
-      entry: toFieldNumber(seed.entry),
-      stop: toFieldNumber(seed.stop),
-      target: toFieldNumber(seed.target),
+      entry: roundField(seed.entry),
+      stop: roundField(seed.stop),
+      target: roundField(seed.target),
     }));
   }, []);
   useEffect(() => {
@@ -362,23 +395,29 @@ export function usePositionZone(args: {
   const clear = useCallback(() => {
     setOverlay(null);
     setCalc(null);
+    setCalcResult(null);
     setCalcError(null);
     setLastPlanDraft(null);
     setSavedPlanId(null);
   }, []);
 
   // ---- 生成：按钮流（读表单）与自动流（读 seed）共用同一套请求体构建 ----
+  // recordBaseline（§16.2）：仅在「明确生成」时置 true——按钮 / 自动跟随 / 更新 / 切来源；
+  // 拖拽松手与重置的重生成不记录，避免覆盖「生成时点位」。
   const runGenerate = useCallback(
-    async (input: {
-      direction: ZoneDirection;
-      entry: number;
-      stop: number;
-      target: number;
-      tier: ZonePeriod;
-      leverage: number;
-      equity: string;
-      accountId: string;
-    }) => {
+    async (
+      input: {
+        direction: ZoneDirection;
+        entry: number;
+        stop: number;
+        target: number;
+        tier: ZonePeriod;
+        leverage: number;
+        equity: string;
+        accountId: string;
+      },
+      trigger: ZoneGenerateTrigger = 'button',
+    ) => {
       const { direction, entry, stop, target } = input;
       const valid = [entry, stop, target].every((v) => Number.isFinite(v) && v > 0);
       // 先做本地顺序校验（LONG: stop < entry < target，SHORT 相反），非法直接提示且不画
@@ -388,12 +427,13 @@ export function usePositionZone(args: {
             entry,
             stop,
             target,
-            prefixes: { stop: t('zone_stop_prefix'), target: t('zone_target_prefix') },
+            prefixes: { stop: t('zone_stop_prefix'), target: t('zone_target_prefix'), rr: t('zone_rr') },
           })
         : null;
       if (!preModel) {
         setCalcError(t('zone_invalid_prices'));
         setCalc(null);
+        setCalcResult(null);
         setOverlay(null);
         setLastPlanDraft(null);
         return;
@@ -404,12 +444,26 @@ export function usePositionZone(args: {
       setGenerating(true);
       setSaveError(null);
       setSavedPlanId(null);
+      // 生成成功后的统一收尾：留存完整结果（详情/结果解释复用）+ 按触发类型记录「生成时基线」
+      const recordSuccess = (res: CalculationResult | null) => {
+        setCalcResult(res);
+        if (recordsBaseline(trigger)) {
+          setGeneratedBaseline({
+            direction,
+            entry: roundField(entry),
+            stop: roundField(stop),
+            target: roundField(target),
+            leverage: roundField(input.leverage),
+            dirty: dirtyRef.current,
+          });
+        }
+      };
       try {
         if (account) {
           const body: CalculateBody = {
             accountPublicId: account.publicId,
             instrumentId,
-            equity: input.equity.trim() || account.cash,
+            equity: normalizeEquityField(input.equity) || account.cash,
             leverage: input.leverage > 0 ? input.leverage : 2,
             side: direction,
             stopMode: 'PRICE',
@@ -429,40 +483,44 @@ export function usePositionZone(args: {
             expectedProfit: toNum(res.computed.expectedProfit),
             rr: toNum(res.computed.rr),
             currency: account.currency,
-            prefixes: { stop: t('zone_stop_prefix'), target: t('zone_target_prefix') },
+            prefixes: { stop: t('zone_stop_prefix'), target: t('zone_target_prefix'), rr: t('zone_rr') },
           });
           if (!model) {
             setCalcError(t('zone_invalid_prices'));
             setOverlay(null);
             setCalc(null);
+            setCalcResult(null);
             setLastPlanDraft(null);
             return;
           }
           setCalc({
             qty: res.computed.qty,
-            qtyDisplay: toDisplayQty(res.computed.qty),
+            qtyDisplay: formatQtyDisplay(res.computed.qty),
             notional: res.computed.notional,
             margin: res.computed.margin,
             rr: res.computed.rr,
             allowed: res.verdict.allowed,
             failedChecks: res.verdict.checks.filter((c) => !c.pass),
           });
+          recordSuccess(res);
           setOverlay({ model, anchorSec });
           // 保存为计划必须与 calculate 同请求体：这里原样留存
           setLastPlanDraft({ body, note });
           // 刚刚生成的请求体与面板一致，解除「参数已修改」禁用
           setParamsChangedAfterGenerate(false);
         } else {
-          // 无账户：本地 R:R 画区；手数与占用显示为空，也没有可保存的请求体
+          // 无账户：本地盈亏比画区；手数与占用显示为空，也没有可保存的请求体。
+          // rr 只放数值串（面板已有「盈亏比」标签，rrLabel 会重复前缀）
           setCalc({
             qty: null,
             qtyDisplay: null,
             notional: null,
             margin: null,
-            rr: preModel.rrLabel,
+            rr: localRr(entry, stop, target)?.toFixed(2) ?? null,
             allowed: null,
             failedChecks: [],
           });
+          recordSuccess(null);
           setOverlay({ model: preModel, anchorSec });
           setLastPlanDraft(null);
           setParamsChangedAfterGenerate(false);
@@ -478,16 +536,19 @@ export function usePositionZone(args: {
 
   const generate = useCallback(async () => {
     const current = formRef.current;
-    await runGenerate({
-      direction: current.direction,
-      entry: Number(current.entry),
-      stop: Number(current.stop),
-      target: Number(current.target),
-      tier: current.tier,
-      leverage: Number(current.leverage) || 2,
-      equity: current.equity,
-      accountId: current.accountId,
-    });
+    await runGenerate(
+      {
+        direction: current.direction,
+        entry: Number(current.entry),
+        stop: Number(current.stop),
+        target: Number(current.target),
+        tier: current.tier,
+        leverage: Number(current.leverage) || 2,
+        equity: current.equity,
+        accountId: current.accountId,
+      },
+      'button',
+    );
   }, [runGenerate]);
 
   // ---- P1 自动刷新：决策收敛在 resolveAutoRefresh（纯函数），effect 只执行结果 ----
@@ -514,16 +575,19 @@ export function usePositionZone(args: {
     setSelectedSeedKey(latest);
     setStaleSignal(null);
     if (seed) applySeedFields(seed);
-    void runGenerate({
-      direction: seed?.direction ?? 'LONG',
-      entry: seed?.entry ?? Number.NaN,
-      stop: seed?.stop ?? Number.NaN,
-      target: seed?.target ?? Number.NaN,
-      tier: formRef.current.tier,
-      leverage: Number(formRef.current.leverage) || 2,
-      equity: formRef.current.equity,
-      accountId: formRef.current.accountId,
-    });
+    void runGenerate(
+      {
+        direction: seed?.direction ?? 'LONG',
+        entry: seed?.entry ?? Number.NaN,
+        stop: seed?.stop ?? Number.NaN,
+        target: seed?.target ?? Number.NaN,
+        tier: formRef.current.tier,
+        leverage: Number(formRef.current.leverage) || 2,
+        equity: formRef.current.equity,
+        accountId: formRef.current.accountId,
+      },
+      'autofollow',
+    );
   }, [seedSignalId, autoFollow, enabled, applySeedFields, runGenerate]);
 
   // 提示条上的「更新」：用当前 seed 覆盖手改值并生成
@@ -536,16 +600,19 @@ export function usePositionZone(args: {
     setSelectedSeedKey(stale.id);
     setStaleSignal(null);
     applySeedFields(seed);
-    void runGenerate({
-      direction: seed.direction,
-      entry: seed.entry,
-      stop: seed.stop,
-      target: seed.target,
-      tier: formRef.current.tier,
-      leverage: Number(formRef.current.leverage) || 2,
-      equity: formRef.current.equity,
-      accountId: formRef.current.accountId,
-    });
+    void runGenerate(
+      {
+        direction: seed.direction,
+        entry: seed.entry,
+        stop: seed.stop,
+        target: seed.target,
+        tier: formRef.current.tier,
+        leverage: Number(formRef.current.leverage) || 2,
+        equity: formRef.current.equity,
+        accountId: formRef.current.accountId,
+      },
+      'stale-update',
+    );
   }, [staleSignal, applySeedFields, runGenerate]);
 
   // ---- P1 保存为计划：与 calculate 完全相同的请求体（DRAFT） ----
@@ -586,7 +653,7 @@ export function usePositionZone(args: {
         stop: seed.stop,
         target: seed.target,
         rr: localRr(seed.entry, seed.stop, seed.target),
-        prefixes: { stop: t('zone_stop_prefix'), target: t('zone_target_prefix') },
+        prefixes: { stop: t('zone_stop_prefix'), target: t('zone_target_prefix'), rr: t('zone_rr') },
       });
       if (!model) continue;
       const source = seed.signalName ?? seed.studyId ?? t('zone_note_manual');
@@ -621,16 +688,19 @@ export function usePositionZone(args: {
       setSelectedSeedKey(seed.signalId ?? seed.studyId ?? null);
       setStaleSignal(null);
       applySeedFields(seed);
-      void runGenerate({
-        direction: seed.direction,
-        entry: seed.entry,
-        stop: seed.stop,
-        target: seed.target,
-        tier: formRef.current.tier,
-        leverage: Number(formRef.current.leverage) || 2,
-        equity: formRef.current.equity,
-        accountId: formRef.current.accountId,
-      });
+      void runGenerate(
+        {
+          direction: seed.direction,
+          entry: seed.entry,
+          stop: seed.stop,
+          target: seed.target,
+          tier: formRef.current.tier,
+          leverage: Number(formRef.current.leverage) || 2,
+          equity: formRef.current.equity,
+          accountId: formRef.current.accountId,
+        },
+        'select-source',
+      );
     },
     [applySeedFields, runGenerate],
   );
@@ -638,32 +708,162 @@ export function usePositionZone(args: {
   // ---- P2 拖拽联动：拖动中同步输入框（视为手改）；松手用拖后值直接生成 ----
   const onZoneDrag = useCallback(
     (field: ZoneDragField, price: number) => {
-      patchForm({ [field]: toFieldNumber(price) } as Partial<PositionZoneForm>);
+      patchForm({ [field]: roundField(price) } as Partial<PositionZoneForm>);
     },
     [patchForm],
   );
   const onZoneDragEnd = useCallback(
     (field: ZoneDragField, price: number) => {
-      patchForm({ [field]: toFieldNumber(price) } as Partial<PositionZoneForm>);
+      patchForm({ [field]: roundField(price) } as Partial<PositionZoneForm>);
       const base = overlayRef.current?.model;
       if (!base) return;
       const nextEntry = field === 'entry' ? price : base.entry;
       const nextStop = field === 'stop' ? price : base.stop;
       const nextTarget = field === 'target' ? price : base.target;
       const current = formRef.current;
-      void runGenerate({
-        direction: base.direction,
-        entry: nextEntry,
-        stop: nextStop,
-        target: nextTarget,
-        tier: current.tier,
-        leverage: Number(current.leverage) || 2,
-        equity: current.equity,
-        accountId: current.accountId,
-      });
+      void runGenerate(
+        {
+          direction: base.direction,
+          entry: nextEntry,
+          stop: nextStop,
+          target: nextTarget,
+          tier: current.tier,
+          leverage: Number(current.leverage) || 2,
+          equity: current.equity,
+          accountId: current.accountId,
+        },
+        'drag-end',
+      );
     },
     [patchForm, runGenerate],
   );
+
+  // ---- §16.2 重置：恢复到最近一次生成的点位（无基线 → 活动 seed 默认值） ----
+  const resetToGenerated = useCallback(async () => {
+    const current = formRef.current;
+    const plan = resolveResetTarget({ form: current, baseline: generatedBaseline, seed: activeSeedRef.current });
+    if (!plan.changed) return;
+    // 二次确认（全站惯例 window.confirm）；取消不产生任何改变
+    if (!window.confirm(t('zone_reset_confirm'))) return;
+    if (plan.source === 'generated' && generatedBaseline) {
+      // 写回表单并按生成时数值重新生成（图上区域与校验结果同步恢复）；不覆盖基线
+      const merged: PositionZoneForm = {
+        ...current,
+        direction: plan.target.direction,
+        entry: plan.target.entry,
+        stop: plan.target.stop,
+        target: plan.target.target,
+        leverage: plan.target.leverage,
+      };
+      formRef.current = merged;
+      setForm(merged);
+      await runGenerate(
+        {
+          direction: merged.direction,
+          entry: Number(merged.entry),
+          stop: Number(merged.stop),
+          target: Number(merged.target),
+          tier: merged.tier,
+          leverage: Number(merged.leverage) || 2,
+          equity: merged.equity,
+          accountId: merged.accountId,
+        },
+        'reset',
+      );
+      // 恢复基线记录的「用户手改过」语义；若还有待处理的新信号提示条，保持 dirty——
+      // 用户还没接纳新信号，提示条继续有效（点「更新」后才恢复自动跟随）
+      dirtyRef.current = resolveDirtyAfterReset({
+        baselineDirty: generatedBaseline.dirty,
+        hasStale: staleSignalRef.current != null,
+      });
+    } else {
+      // 无基线：只恢复表单默认值（方向 / 价格取活动 seed，杠杆默认 2），不触发生成。
+      // 表单与活动 seed 一致 = 已接纳该信号：清掉提示条、记为已入账，避免矛盾态
+      setForm((prev) => ({
+        ...prev,
+        direction: plan.target.direction,
+        entry: plan.target.entry,
+        stop: plan.target.stop,
+        target: plan.target.target,
+        leverage: plan.target.leverage,
+      }));
+      const seed = activeSeedRef.current;
+      if (seed?.signalId) appliedSignalRef.current = seed.signalId;
+      setStaleSignal(null);
+      dirtyRef.current = false;
+    }
+  }, [generatedBaseline, t, runGenerate]);
+
+  // ---- §16.5 调整建议一键应用：写回表单并立即按新值生成（同步 ref 避免读到旧表单） ----
+  const applyAdjustment = useCallback(
+    (patch: Partial<Pick<PositionZoneForm, 'leverage' | 'stop' | 'target'>>) => {
+      const merged = { ...formRef.current, ...patch };
+      formRef.current = merged;
+      setForm(merged);
+      void runGenerate(
+        {
+          direction: merged.direction,
+          entry: Number(merged.entry),
+          stop: Number(merged.stop),
+          target: Number(merged.target),
+          tier: merged.tier,
+          leverage: Number(merged.leverage) || 2,
+          equity: merged.equity,
+          accountId: merged.accountId,
+        },
+        'adjust',
+      );
+    },
+    [runGenerate],
+  );
+
+  // ---- §16.3 详情懒加载：活动点位复用最近一次计算结果，非活动点位按 seed 现算 ----
+  const detailReqRef = useRef(0);
+  const loadSeedDetail = useCallback(
+    async (seed: PositionZoneSeed) => {
+      const req = ++detailReqRef.current;
+      // 活动点位：直接复用最近一次生成的计算结果（同参数，无需再请求）；
+      // 手动点位（manualFormSeed 构造，修复 N5）同样复用，不额外发请求
+      if ((seed === activeSeedRef.current || isManualSeed(seed)) && calcResultRef.current) {
+        setSeedDetail({ seed, status: 'done', result: calcResultRef.current, error: null });
+        return;
+      }
+      const account = accountsRef.current.find((a) => a.publicId === formRef.current.accountId) ?? null;
+      if (!account) {
+        setSeedDetail({ seed, status: 'no-account', result: null, error: null });
+        return;
+      }
+      setSeedDetail({ seed, status: 'loading', result: null, error: null });
+      const current = formRef.current;
+      const body: CalculateBody = {
+        accountPublicId: account.publicId,
+        instrumentId,
+        equity: normalizeEquityField(current.equity) || account.cash,
+        leverage: Number(current.leverage) || 2,
+        side: seed.direction,
+        stopMode: 'PRICE',
+        entry: String(seed.entry),
+        stop: String(seed.stop),
+        target: String(seed.target),
+        period: current.tier,
+      };
+      try {
+        const res = await (args.overrides?.calculatePosition ?? calculatePosition)(body);
+        if (detailReqRef.current !== req) return;
+        setSeedDetail({ seed, status: 'done', result: res, error: null });
+      } catch (err) {
+        if (detailReqRef.current !== req) return;
+        setSeedDetail({
+          seed,
+          status: 'error',
+          result: null,
+          error: err instanceof ApiError ? apiErrorText(err, readStoredLang()) : t('zone_calc_failed'),
+        });
+      }
+    },
+    [instrumentId, t, args.overrides?.calculatePosition],
+  );
+  const closeSeedDetail = useCallback(() => setSeedDetail(null), []);
 
   return {
     form,
@@ -681,6 +881,7 @@ export function usePositionZone(args: {
     applyStaleSignal,
     canSave,
     saveDisabledReason,
+    paramsChangedAfterGenerate,
     saveBusy,
     savedPlanId,
     saveError,
@@ -692,5 +893,12 @@ export function usePositionZone(args: {
     selectSeed,
     onZoneDrag,
     onZoneDragEnd,
+    generatedBaseline,
+    resetToGenerated,
+    applyAdjustment,
+    calcResult,
+    seedDetail,
+    loadSeedDetail,
+    closeSeedDetail,
   };
 }

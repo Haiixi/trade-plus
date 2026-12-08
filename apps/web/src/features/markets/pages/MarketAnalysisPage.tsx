@@ -1,5 +1,5 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { apiErrorText } from '../../../shared/http/errors';
 import { AppShell } from '../../shell/AppShell';
@@ -72,8 +72,10 @@ import { IntradayTrendChart } from '../components/IntradayTrendChart';
 import { formatPlatformDisplayName } from '../paramDisplay';
 import { MainIndicatorPicker, SubIndicatorPicker } from '../components/IndicatorPicker';
 import { ChartStudyPicker, type ChartStudyImportResult } from '../components/ChartStudyPicker';
-import { PositionZonePicker } from '../components/PositionZonePicker';
-import { derivePositionZoneSeeds, type PositionZoneSeed } from '../positionZone';
+import { PositionZoneToggle } from '../components/PositionZoneToggle';
+import { PositionZoneWindow, type ZoneWindowUiState } from '../components/PositionZoneWindow';
+import { zoneTitleRr } from '../positionZoneExplain';
+import { derivePositionZoneSeeds, resolveResetTarget, type PositionZoneSeed } from '../positionZone';
 import { usePositionZone } from '../usePositionZone';
 import { chartPalette as P } from '../chartTheme';
 import { ChartStudyLayers, OBJECT_GROUP_EN } from '../components/ChartStudyLayers';
@@ -83,6 +85,7 @@ import {
   formatPrice,
   toAssetClass,
 } from '../marketId';
+import { allowedCandleIntervals, parseIntervalParam } from '../intervalParam';
 import { recordRecent } from '../recentInstruments';
 import type {
   Candle,
@@ -269,13 +272,21 @@ export function MarketAnalysisPage() {
   const { marketId = 'cn-stock', instrumentId: rawId = '' } = useParams();
   const instrumentId = decodeURIComponent(rawId);
   const assetClass = toAssetClass(marketId);
+  // 「查看行情」深链的初始周期参数（M1）：提醒中心带 ?interval=<周期> 打开时优先生效；
+  // 非法 / 不在该市场允许列表的值解析为 null，走现有默认逻辑
+  const [searchParams] = useSearchParams();
+  const intervalParam = searchParams.get('interval');
+  const allowedIntervals = useMemo(() => allowedCandleIntervals(assetClass), [assetClass]);
 
   const [instrument, setInstrument] = useState<Instrument | null>(null);
   useEffect(() => {
     if (!instrumentId) return;
     recordRecent({ instrumentId, marketId, name: instrument?.name });
   }, [instrumentId, marketId, instrument?.name]);
-  const [period, setPeriod] = useState<ChartPeriod>(assetClass === 'CN_STOCK' ? 'trend' : '1d');
+  // 首次进入：带合法 interval 参数时直接以该周期起图，避免「先默认周期再跳一次」的闪烁
+  const [period, setPeriod] = useState<ChartPeriod>(
+    () => parseIntervalParam(intervalParam, allowedIntervals) ?? (assetClass === 'CN_STOCK' ? 'trend' : '1d'),
+  );
   const [mainIndicators, setMainIndicators] = useState<MainIndicatorKind[]>(['MA']);
   const [subIndicator, setSubIndicator] = useState<SubIndicatorKind>('MACD');
   // ---- 基础指标可配置（需求 #8）：参数 / 样式 / 可见范围，localStorage 持久化 ----
@@ -366,8 +377,10 @@ export function MarketAnalysisPage() {
   );
 
   useEffect(() => {
-    setPeriod(assetClass === 'CN_STOCK' ? 'trend' : '1d');
-  }, [assetClass, instrumentId]);
+    // 切标的 / 市场，或深链 interval 参数值变化时恢复周期：合法参数优先，否则走原默认（M1）。
+    // 用户平时手动切换周期不经过这里（依赖不变），不会被参数改回去。
+    setPeriod(parseIntervalParam(intervalParam, allowedIntervals) ?? (assetClass === 'CN_STOCK' ? 'trend' : '1d'));
+  }, [assetClass, instrumentId, intervalParam, allowedIntervals]);
 
   // 分时模式只支持 MACD 副图：KDJ/RSI/custom:* 统一回落，避免残留选项导致副图空白
   useEffect(() => {
@@ -1149,9 +1162,36 @@ export function MarketAnalysisPage() {
     () => (zone.overlay ? { ...zone.overlay, colors: zoneColors } : null),
     [zone.overlay, zoneColors],
   );
-  // 工具栏与全屏头共用同一元素：两处下拉读同一份 hook 状态
-  const positionZonePicker = isTrend ? null : (
-    <PositionZonePicker
+  // ---- §16.1 独立浮窗：工具栏 / 全屏头各一个开关按钮 + 页面级唯一浮窗 ----
+  // 关闭 / 收起只改这里的 UI 状态，usePositionZone 的草稿参数（表单 / 来源 / 自动跟随）原样保留。
+  const [zoneWindowState, setZoneWindowState] = useState<ZoneWindowUiState>('closed');
+  const zoneWindowId = useId();
+  // 标题栏盈亏比（修复 M8）：有计算结果用后端 rr（与面板同一个数）；本地区域用表单当前三价本地计算
+  const zoneSummary = zone.overlay
+    ? `${zone.overlay.model.direction} · ${t('zone_rr')} ${zoneTitleRr(zone.calc?.rr ?? null, zone.form.entry, zone.form.stop, zone.form.target)}`
+    : t('none');
+  // §16.2 重置目标：表单与「生成时基线」一致时按钮禁用
+  const zoneReset = resolveResetTarget({ form: zone.form, baseline: zone.generatedBaseline, seed: zone.activeSeed });
+  const zoneResetTitle = !zoneReset.changed
+    ? t('zone_reset_disabled_title')
+    : zoneReset.source === 'generated'
+      ? t('zone_reset_title_generated')
+      : t('zone_reset_title_default');
+  const positionZoneToggle = isTrend ? null : (
+    <PositionZoneToggle
+      summary={zoneSummary}
+      open={zoneWindowState === 'open'}
+      windowId={zoneWindowId}
+      onToggle={() => setZoneWindowState((v) => (v === 'open' ? 'closed' : 'open'))}
+    />
+  );
+  const positionZoneWindow = isTrend ? null : (
+    <PositionZoneWindow
+      state={zoneWindowState}
+      onStateChange={setZoneWindowState}
+      windowId={zoneWindowId}
+      summary={zoneSummary}
+      instrumentId={instrumentId}
       form={zone.form}
       patchForm={zone.patchForm}
       accounts={zone.accounts}
@@ -1177,6 +1217,15 @@ export function MarketAnalysisPage() {
       onSelectSeed={zone.selectSeed}
       showOverlays={zone.showOverlays}
       onShowOverlaysChange={zone.setShowOverlays}
+      onReset={() => void zone.resetToGenerated()}
+      resetChanged={zoneReset.changed}
+      resetTitle={zoneResetTitle}
+      onAdjust={zone.applyAdjustment}
+      calcResult={zone.calcResult}
+      paramsChanged={zone.paramsChangedAfterGenerate}
+      seedDetail={zone.seedDetail}
+      loadSeedDetail={zone.loadSeedDetail}
+      closeSeedDetail={zone.closeSeedDetail}
     />
   );
 
@@ -1491,7 +1540,7 @@ export function MarketAnalysisPage() {
                 onDeleteArtifact={(artifactId) => void onDeleteChartArtifact(artifactId)}
               />
             )}
-            {positionZonePicker}
+            {positionZoneToggle}
             <SubIndicatorPicker
               value={subIndicator}
               onChange={setSubIndicator}
@@ -1674,7 +1723,7 @@ export function MarketAnalysisPage() {
                     deletingArtifactId={deletingArtifactId}
                     onDeleteArtifact={(artifactId) => void onDeleteChartArtifact(artifactId)}
                   />
-                  {positionZonePicker}
+                  {positionZoneToggle}
                   <SubIndicatorPicker
                     value={subIndicator}
                     onChange={setSubIndicator}
@@ -1740,6 +1789,9 @@ export function MarketAnalysisPage() {
           </ChartErrorBoundary>
         )}
       </div>
+
+      {/* §16.1 策略仓位独立浮窗：portal 挂 body，工具栏 / 全屏头共用这一份（分时视图不渲染） */}
+      {positionZoneWindow}
 
       {modalModel && configTarget ? (
         <StudyConfigModal
