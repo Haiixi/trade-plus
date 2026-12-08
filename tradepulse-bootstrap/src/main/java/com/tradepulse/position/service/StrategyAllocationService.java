@@ -150,6 +150,7 @@ public class StrategyAllocationService {
         StrategyAllocation allocation = requireOwned(userId, publicId);
         BigDecimal allocated = scale(allocation.getAllocatedAmount());
         BigDecimal used = usedOf(allocation.getId());
+        Pnl pnl = realizedFor(allocation.getId());
         long orders = orderRepository.countByAllocation(allocation.getId());
         return new AllocationStats(
                 allocation.getPublicId(),
@@ -157,12 +158,12 @@ public class StrategyAllocationService {
                 used,
                 allocated.subtract(used).max(ZERO),
                 allocated,
+                pnl.realized(),
                 ZERO,
                 ZERO,
-                ZERO,
-                0,
-                0,
-                null,
+                pnl.closedTrades(),
+                pnl.winCount(),
+                pnl.winRate(),
                 ZERO,
                 orders);
     }
@@ -172,6 +173,7 @@ public class StrategyAllocationService {
     private AllocationView view(StrategyAllocation allocation) {
         BigDecimal allocated = scale(allocation.getAllocatedAmount());
         BigDecimal used = usedOf(allocation.getId());
+        Pnl pnl = realizedFor(allocation.getId());
         String strategyName = strategyRepository.findById(allocation.getStrategyId())
                 .map(Strategy::getName)
                 .orElse(null);
@@ -185,14 +187,71 @@ public class StrategyAllocationService {
                 allocated,
                 used,
                 allocated.subtract(used).max(ZERO),
-                ZERO,
-                allocated,
+                pnl.realized(),
+                allocated.add(pnl.realized()),
                 allocation.getRiskPct(),
                 allocation.getMaxPositionNotional(),
                 allocation.getStatus(),
                 allocation.getOrigin(),
                 allocation.getCreatedAt(),
                 allocation.getUpdatedAt());
+    }
+
+    /** 桶级 FIFO 已实现盈亏（P0：不含手续费；未平仓按成本计 0 浮动）。 */
+    private Pnl realizedFor(Long allocationId) {
+        if (allocationId == null) {
+            return new Pnl(ZERO, 0, 0, null);
+        }
+        java.util.ArrayDeque<BigDecimal[]> lots = new java.util.ArrayDeque<>();
+        BigDecimal realized = ZERO;
+        int closed = 0;
+        int wins = 0;
+        for (com.tradepulse.paper.domain.Order order : orderRepository
+                .findByAllocationIdOrderByCreatedAtAsc(allocationId)) {
+            if (!"FILLED".equalsIgnoreCase(order.getStatus())) {
+                continue;
+            }
+            String side = order.getSide() == null ? "" : order.getSide().trim().toUpperCase();
+            BigDecimal qty = order.getQuantity();
+            BigDecimal price = order.getPrice();
+            if (qty == null || price == null || qty.signum() <= 0) {
+                continue;
+            }
+            if ("BUY".equals(side)) {
+                lots.addLast(new BigDecimal[] {qty, price});
+                continue;
+            }
+            if (!"SELL".equals(side)) {
+                continue;
+            }
+            BigDecimal remaining = qty;
+            boolean won = false;
+            while (remaining.signum() > 0 && !lots.isEmpty()) {
+                BigDecimal[] lot = lots.peekFirst();
+                BigDecimal take = lot[0].min(remaining);
+                BigDecimal diff = price.subtract(lot[1]).multiply(take);
+                realized = realized.add(diff);
+                if (diff.signum() > 0) {
+                    won = true;
+                }
+                lot[0] = lot[0].subtract(take);
+                remaining = remaining.subtract(take);
+                if (lot[0].signum() <= 0) {
+                    lots.removeFirst();
+                }
+            }
+            closed++;
+            if (won) {
+                wins++;
+            }
+        }
+        BigDecimal winRate = closed == 0
+                ? null
+                : BigDecimal.valueOf(wins).divide(BigDecimal.valueOf(closed), 4, RoundingMode.HALF_UP);
+        return new Pnl(scale(realized), closed, wins, winRate);
+    }
+
+    private record Pnl(BigDecimal realized, int closedTrades, int winCount, BigDecimal winRate) {
     }
 
     private BigDecimal usedOf(Long allocationId) {

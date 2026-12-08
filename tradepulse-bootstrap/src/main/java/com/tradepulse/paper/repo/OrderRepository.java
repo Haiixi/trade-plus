@@ -77,4 +77,5 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     @org.springframework.data.jpa.repository.Query(value = "select count(*) from orders where allocation_id = :allocationId", nativeQuery = true)
     long countByAllocation(@org.springframework.data.repository.query.Param("allocationId") Long allocationId);
+    java.util.List<com.tradepulse.paper.domain.Order> findByAllocationIdOrderByCreatedAtAsc(Long allocationId);
 }

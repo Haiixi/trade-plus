@@ -147,6 +147,12 @@ export function AccountAllocationCard({ accountPublicId, accountCash, assetClass
                         <span style={{ color: over ? 'var(--danger, #b03a2e)' : undefined }}>
                           {zh ? '可用' : 'free'} <span className="mono">{fmt(item.availableAmount)}</span>
                         </span>
+                        <span>
+                          {zh ? '已实现' : 'realized'}{' '}
+                          <span className="mono" style={{ color: num(item.realizedPnl) >= 0 ? 'var(--accent, #2c8150)' : 'var(--danger, #b03a2e)' }}>
+                            {fmt(item.realizedPnl)}
+                          </span>
+                        </span>
                         {over ? <span className="small">⚠ {zh ? '分配额低于已用，请调高' : 'allocated < used'}</span> : null}
                       </div>
                       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>

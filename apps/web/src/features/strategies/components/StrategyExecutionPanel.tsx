@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { apiErrorText } from '../../../shared/http/errors';
 import { useI18n } from '../../../shared/i18n';
+import { fetchAllocations, type AllocationItem } from '../../allocation/api';
 import { fetchAccounts } from '../../paper/api';
 import type { AccountSummary } from '../../paper/types';
 import { updateSubscriptionExecution } from '../../subscriptions/api';
@@ -17,12 +18,13 @@ type Props = {
   onSaved?: () => void;
 };
 
-type RowDraft = { mode: ExecMode; accountId: string; qty: string };
+type RowDraft = { mode: ExecMode; accountId: string; allocationId: string; qty: string };
 
 function draftOf(sub: SubscriptionSummary): RowDraft {
   return {
     mode: (sub.execution?.mode as ExecMode) || 'OFF',
     accountId: sub.execution?.accountPublicId ?? '',
+    allocationId: sub.execution?.allocationPublicId ?? '',
     qty: sub.execution?.qty ?? '',
   };
 }
@@ -39,6 +41,7 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
   const zh = lang === 'zh';
 
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
+  const [allocationsByAccount, setAllocationsByAccount] = useState<Record<string, AllocationItem[]>>({});
   const [loading, setLoading] = useState(true);
   const [drafts, setDrafts] = useState<Record<string, RowDraft>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -59,7 +62,19 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
     setLoading(true);
     try {
       const list = await fetchAccounts();
-      setAccounts(list.filter((a) => !assetClass || a.assetClass === assetClass));
+      const filtered = list.filter((a) => !assetClass || a.assetClass === assetClass);
+      setAccounts(filtered);
+      const pairs = await Promise.all(
+        filtered.map(async (a) => {
+          try {
+            const data = await fetchAllocations(a.publicId);
+            return [a.publicId, data.items] as const;
+          } catch {
+            return [a.publicId, []] as const;
+          }
+        }),
+      );
+      setAllocationsByAccount(Object.fromEntries(pairs));
     } catch {
       setAccounts([]);
     } finally {
@@ -72,7 +87,7 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
   }, [load]);
 
   function patch(id: string, next: Partial<RowDraft>) {
-    setDrafts((prev) => ({ ...prev, [id]: { ...(prev[id] ?? { mode: 'OFF', accountId: '', qty: '' }), ...next } }));
+    setDrafts((prev) => ({ ...prev, [id]: { ...(prev[id] ?? { mode: 'OFF', accountId: '', allocationId: '', qty: '' }), ...next } }));
     setErrors((prev) => ({ ...prev, [id]: '' }));
     setOkId(null);
   }
@@ -91,6 +106,7 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
       await updateSubscriptionExecution(sub.publicId, {
         mode: draft.mode,
         accountPublicId: draft.accountId || null,
+        allocationPublicId: draft.allocationId || null,
         qty: draft.qty.trim() || null,
       });
       setOkId(sub.publicId);
@@ -179,6 +195,23 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
                       {accounts.map((a) => (
                         <option key={a.publicId} value={a.publicId}>
                           {a.name} · {a.cash} {a.currency}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="field">
+                    <span className="field-label">{zh ? '资金桶' : 'Bucket'}</span>
+                    <select
+                      className="input"
+                      value={draft.allocationId}
+                      disabled={draft.mode === 'OFF' || !draft.accountId}
+                      onChange={(e) => patch(sub.publicId, { allocationId: e.target.value })}
+                    >
+                      <option value="">{zh ? '不绑定（按账户级）' : 'none (account level)'}</option>
+                      {(allocationsByAccount[draft.accountId] ?? []).map((a) => (
+                        <option key={a.publicId} value={a.publicId}>
+                          {a.strategyName ?? a.publicId.slice(0, 8)} · {a.allocatedAmount}
                         </option>
                       ))}
                     </select>
