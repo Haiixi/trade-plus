@@ -56,6 +56,7 @@ def _process_paper_order(conn: Any, order: dict[str, Any]) -> None:
     asset_class = str(
         order.get("instrument_asset_class") or order.get("account_asset_class")
     )
+    allocation_id = order.get("allocation_id")
 
     try:
         if order_type == "LIMIT":
@@ -82,7 +83,7 @@ def _process_paper_order(conn: Any, order: dict[str, Any]) -> None:
             price = Decimal(str(order["price"]))
 
         cash, pos_qty, pos_avg = db.load_account_position(
-            conn, account_id, instrument_id
+            conn, account_id, instrument_id, allocation_id
         )
         new_state, reason = _match_side(
             side, cash, pos_qty, pos_avg, qty, price, asset_class
@@ -107,6 +108,7 @@ def _process_paper_order(conn: Any, order: dict[str, Any]) -> None:
             new_state.position.quantity,
             new_state.position.avg_price,
             strategy_id=fill_strategy_id,
+              allocation_id=order.get("allocation_id"),
         )
         conn.commit()
         logger.info(
@@ -136,7 +138,7 @@ def apply_live_fill(
     asset_class = str(
         order.get("instrument_asset_class") or order.get("account_asset_class") or "CRYPTO"
     )
-    cash, pos_qty, pos_avg = db.load_account_position(conn, account_id, instrument_id)
+    cash, pos_qty, pos_avg = db.load_account_position(conn, account_id, instrument_id, allocation_id)
     new_state, reason = _match_side(
         side, cash, pos_qty, pos_avg, fill.fill_qty, fill.fill_price, asset_class
     )
@@ -176,6 +178,7 @@ def apply_live_fill(
         new_state.position.quantity,
         new_state.position.avg_price,
         strategy_id=fill_strategy_id,
+              allocation_id=order.get("allocation_id"),
         venue_order_id=fill.venue_order_id,
         venue=venue,
     )

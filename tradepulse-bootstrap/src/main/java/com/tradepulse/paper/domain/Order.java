@@ -75,6 +75,9 @@ public class Order {
     @Column(name = "connection_id")
     private Long connectionId;
 
+    @jakarta.persistence.Column(name = "allocation_id")
+    private Long allocationId;
+
     @Column(name = "venue_order_id", length = 64)
     private String venueOrderId;
 

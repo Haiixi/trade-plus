@@ -68,6 +68,7 @@ public class PositionPlanService {
     private final PositionTagRepository positionTagRepository;
     private final OrderTokenStore tokenStore;
     private final PaperService paperService;
+    private final com.tradepulse.paper.repo.OrderRepository orderRepository;
     private final JsonMapper jsonMapper;
     private final ExecutionModeService executionModeService;
     private final RiskPrecheckService riskPrecheckService;
@@ -262,6 +263,12 @@ public class PositionPlanService {
                 input.get("period") == null ? null : String.valueOf(input.get("period")),
                 plan.getStrategyId(),
                 autoExecuted);
+        if (plan.getAllocationId() != null) {
+            orderRepository.findByPublicId(order.publicId()).ifPresent(o -> {
+                o.setAllocationId(plan.getAllocationId());
+                orderRepository.save(o);
+            });
+        }
         plan.setOrderPublicId(order.publicId());
         plan.moveTo(PositionPlan.Status.EXECUTED);
         planRepository.save(plan);
