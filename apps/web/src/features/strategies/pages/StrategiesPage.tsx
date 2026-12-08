@@ -10,13 +10,10 @@ import {
   ASSET_CLASS_OPTION_LABELS,
   DIALECT_LABELS,
   enumLabel,
-  EXEC_ENV_LABELS,
   formatLocaleDateTime,
   LADDER_LEVEL_LABELS,
   SIDE_LABELS,
   STRATEGY_STATUS_LABELS,
-  SUBSCRIPTION_STATUS_LABELS,
-  TRANSPILE_STATUS_LABELS,
 } from '../../../shared/enumLabels';
 import { lastMarket, listRecent } from '../../markets/recentInstruments';
 import { ChartParamPanel } from '../../markets/components/ChartParamPanel';
@@ -39,7 +36,7 @@ import { StrategyExecutionPanel } from '../components/StrategyExecutionPanel';
 import { BacktestPanel } from '../components/BacktestPanel';
 import { ScreeningPanel } from '../components/ScreeningPanel';
 import { StrategyEditor } from '../components/StrategyEditor';
-import { SAMPLE_ON_BAR_SOURCE, sampleSourceForDialect } from '../sampleSource';
+import { PLATFORM_TREND_TEMPLATE, SAMPLE_ON_BAR_SOURCE, sampleSourceForDialect } from '../sampleSource';
 import type {
   AssetClass,
   CreateStrategyBody,
@@ -379,7 +376,9 @@ export function StrategiesPage() {
       name: from ? `${from.name}${t('name_copy_suffix')}` : '',
       assetClass: from?.assetClass ?? 'CRYPTO',
       dialect: (from?.latestVersion?.dialect as StrategyDialect) || 'PYTHON',
-      sourceText: from?.latestVersion?.sourceText ?? SAMPLE_ON_BAR_SOURCE,
+      sourceText: from?.isPlatform
+        ? PLATFORM_TREND_TEMPLATE
+        : from?.latestVersion?.sourceText ?? SAMPLE_ON_BAR_SOURCE,
     });
     navigate('/strategies', { replace: true });
   }
@@ -636,7 +635,6 @@ export function StrategiesPage() {
                         /* 平台策略只读：概览参数仅预览，不回写 */
                       }}
                       testIdPrefix="platform-strategy-param"
-                      defaultOpen
                       note={t('source_readonly_hint')}
                       headerExtra={
                         <button
@@ -942,10 +940,10 @@ export function StrategiesPage() {
                   <div className="tab-panel is-active">
                     {loadingDetail && <p className="muted">{t('loading_general')}</p>}
                     {detail && (
-                      <div className="grid-2">
+                      <div className="strategy-about">
                         <div>
                           <div className="eyebrow">{t('strategy_metadata')}</div>
-                          <div className="snapshot-list" style={{ marginTop: 12 }}>
+                          <div className="snapshot-list strategy-meta-card" style={{ marginTop: 12 }}>
                             <div className="snapshot-row">
                               <span>{t('meta_public_id')}</span>
                               <span className="mono small">{detail.publicId}</span>
@@ -953,6 +951,14 @@ export function StrategiesPage() {
                             <div className="snapshot-row">
                               <span>{t('asset_class')}</span>
                               <span>{enumLabel(ASSET_CLASS_LABELS, detail.assetClass, lang)}</span>
+                            </div>
+                            <div className="snapshot-row">
+                              <span>{t('dialect')}</span>
+                              <span>{detail.latestVersion ? enumLabel(DIALECT_LABELS, detail.latestVersion.dialect, lang) : '—'}</span>
+                            </div>
+                            <div className="snapshot-row">
+                              <span>{t('ver_version_no')}</span>
+                              <span>{detail.latestVersion?.versionNo ?? '—'}</span>
                             </div>
                             <div className="snapshot-row">
                               <span>{t('meta_error_count')}</span>
@@ -964,9 +970,13 @@ export function StrategiesPage() {
                             </div>
                           </div>
                           {detail.lastError && (
-                            <p className="muted" style={{ marginTop: 12 }}>
-                              {t('meta_last_error')}: {detail.lastError}
-                            </p>
+                            <div className="strategy-error" role="alert">
+                              <strong>{t('meta_last_error')}</strong>
+                              <span>{detail.lastError}</span>
+                              <em>{detail.latestVersion && detail.latestVersion.dialect === 'PYTHON'
+                                ? '当前语言：Python。策略运行器要求脚本定义 on_bar(ctx)；图表脚本（init/step）不能直接作为策略运行。'
+                                : '检查脚本入口与语言设置。'}</em>
+                            </div>
                           )}
 
                           <StrategyExecutionPanel
@@ -979,70 +989,8 @@ export function StrategiesPage() {
                             }}
                           />
 
-                          <div className="eyebrow" style={{ marginTop: 28 }}>
-                            {t('strategy_runtime_mount')}
-                          </div>
-                          <p className="small muted" style={{ marginTop: 12 }}>
-                            {t('strategy_mount_hint')}
-                          </p>
-                          <p style={{ marginTop: 8 }}>
-                            <Link
-                              className="btn btn-sm btn-primary"
-                              to={`/paper?ac=${encodeURIComponent(detail.assetClass)}&tab=subscriptions`}
-                            >
-                              {t('mount_in_paper')}
-                            </Link>
-                          </p>
-                          {detail.subscriptions && detail.subscriptions.length > 0 ? (
-                            <div className="snapshot-list" style={{ marginTop: 12 }}>
-                              {detail.subscriptions.map((sub) => (
-                                <div className="snapshot-row" key={sub.publicId}>
-                                  <span className="mono small">
-                                    {sub.instrumentId} · {sub.interval}
-                                  </span>
-                                  <span>
-                                    {enumLabel(SUBSCRIPTION_STATUS_LABELS, sub.status, lang)} ·{' '}
-                                    {enumLabel(EXEC_ENV_LABELS, sub.execution.mode, lang)}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          ) : null}
                         </div>
-                        <div className="panel panel-flat">
-                          <div className="panel-head">
-                            <h3 className="panel-title">{t('latest_version')}</h3>
-                          </div>
-                          <div className="panel-body">
-                            {detail.latestVersion ? (
-                              <div className="snapshot-list">
-                                <div className="snapshot-row">
-                                  <span>{t('ver_version_no')}</span>
-                                  <span>{detail.latestVersion.versionNo}</span>
-                                </div>
-                                <div className="snapshot-row">
-                                  <span>{t('dialect')}</span>
-                                  <span>{enumLabel(DIALECT_LABELS, detail.latestVersion.dialect, lang)}</span>
-                                </div>
-                                <div className="snapshot-row">
-                                  <span>{t('transpile')}</span>
-                                  <span>{enumLabel(TRANSPILE_STATUS_LABELS, detail.latestVersion.transpileStatus, lang)}</span>
-                                </div>
-                                {detail.latestVersion.transpileError && (
-                                  <div className="snapshot-row">
-                                    <span>{t('ver_transpile_error')}</span>
-                                    <span className="small">
-                                      {t('transpile_error_prefix')}
-                                      {detail.latestVersion.transpileError}
-                                    </span>
-                                  </div>
-                                )}
-                              </div>
-                            ) : (
-                              <p className="muted">{t('no_version_info')}</p>
-                            )}
-                          </div>
-                        </div>
+
                       </div>
                     )}
                   </div>

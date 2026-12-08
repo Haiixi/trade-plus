@@ -2368,3 +2368,25 @@ select.param-control,
 .exec-error { margin: 8px 0 0; font-size: 11.5px; color: var(--danger, #b03a2e); }
 .exec-ok { margin: 8px 0 0; font-size: 11.5px; color: var(--success, #2c8150); }
 .sub-exec-cell { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+
+/* ===== 策略详情页（更聚焦的排版） ===== */
+.strategy-about { display: flex; flex-direction: column; gap: 20px; }
+.strategy-meta-card {
+  padding: 6px 16px;
+  border: 1px solid color-mix(in oklab, var(--line, #d8e2cf) 80%, transparent);
+  border-radius: 14px;
+  background: var(--panel, #fff);
+}
+.strategy-error {
+  display: flex; flex-direction: column; gap: 4px;
+  margin-top: 12px; padding: 10px 14px;
+  border-left: 3px solid var(--danger, #b03a2e);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--danger, #b03a2e) 7%, transparent);
+}
+.strategy-error strong { font-size: 12px; color: var(--danger, #b03a2e); }
+.strategy-error span { font-size: 12px; line-height: 1.5; word-break: break-word; }
+.strategy-error em { font-style: normal; font-size: 11.5px; color: var(--muted, #6b7280); }
+
+/* 参数面板更安静 */
+.chart-param-panel { margin-top: 4px; }
