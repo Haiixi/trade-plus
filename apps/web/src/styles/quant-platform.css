@@ -2370,7 +2370,7 @@ select.param-control,
 .sub-exec-cell { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 
 /* ===== 策略详情页（更聚焦的排版） ===== */
-.strategy-about { display: flex; flex-direction: column; gap: 20px; }
+.strategy-about { display: grid; grid-template-columns: minmax(250px, 300px) minmax(0, 1fr); gap: 22px; align-items: start; }
 .strategy-meta-card {
   padding: 6px 16px;
   border: 1px solid color-mix(in oklab, var(--line, #d8e2cf) 80%, transparent);
@@ -2390,3 +2390,27 @@ select.param-control,
 
 /* 参数面板更安静 */
 .chart-param-panel { margin-top: 4px; }
+
+.strategy-side { position: sticky; top: 84px; }
+.side-card {
+  background: var(--surface, #fff);
+  border: 1px solid var(--border-soft, #e8efeb);
+  border-radius: 16px;
+  padding: 16px 18px;
+  box-shadow: var(--elev-raised);
+}
+.side-card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.side-meta { margin: 0; display: flex; flex-direction: column; }
+.side-meta > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px dashed var(--border-soft, #e8efeb); }
+.side-meta > div:last-child { border-bottom: 0; }
+.side-meta dt { color: var(--muted, #67796f); font-size: 12px; white-space: nowrap; }
+.side-meta dd { margin: 0; font-size: 12.5px; text-align: right; word-break: break-all; }
+.strategy-main { min-width: 0; }
+.strategy-main .exec-panel { border-top: 0; padding-top: 0; margin-top: 0; }
+.strategy-main .exec-card { box-shadow: var(--elev-raised); border-color: var(--border-soft, #e8efeb); }
+
+@media (max-width: 980px) {
+  .strategy-about { grid-template-columns: 1fr; }
+  .strategy-side { position: static; }
+}
+
