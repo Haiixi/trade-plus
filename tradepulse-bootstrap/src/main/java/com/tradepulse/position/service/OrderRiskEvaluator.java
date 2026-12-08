@@ -132,7 +132,8 @@ public class OrderRiskEvaluator implements OrderRiskGate {
             Long strategyId,
             String mode,
             Long allocationId) {
-        BigDecimal equity = valuation.equityOf(account);
+        BigDecimal accountEquity = valuation.equityOf(account);
+        BigDecimal equity = accountEquity;
         StrategyAllocation allocation = allocationId == null
                 ? null
                 : allocationRepository.findById(allocationId).orElse(null);
@@ -287,7 +288,8 @@ public class OrderRiskEvaluator implements OrderRiskGate {
         // 账户级三项限额（日亏损 / 最大回撤 / 连亏）：先更新权益跟踪水位（独立事务），
         // 再检测违规并自动触发熔断 / 冷静期（同样独立事务，评估被拒回滚也不影响风控动作）
         AccountRiskTracker.Observation observation = riskTracker.observe(account, equity, tier);
-        checks.addAll(breachDetector.detect(account, equity, tier, limits, observation, state));
+        // 日亏损/回撤是「账户级」口径：桶内下单也必须用账户总权益比较
+        checks.addAll(breachDetector.detect(account, accountEquity, tier, limits, observation, state));
 
         GateEvaluator.Result gate = gateService.evaluate(instrumentId);
         checks.add(new CheckResult(
