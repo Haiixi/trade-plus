@@ -14,6 +14,9 @@ public interface PositionRepository extends JpaRepository<Position, Long> {
 
     boolean existsByAccountIdAndQuantityNot(Long accountId, java.math.BigDecimal quantity);
 
+    /** 有持仓（数量 ≠ 0）的条数：删除账户 409 文案需展示持仓数量（需求 §16.6）。 */
+    long countByAccountIdAndQuantityNot(Long accountId, java.math.BigDecimal quantity);
+
     /** 有持仓（数量 ≠ 0）的账户 id，供持仓中监控遍历。 */
     @org.springframework.data.jpa.repository.Query(
             "select distinct p.accountId from Position p where p.quantity <> 0")

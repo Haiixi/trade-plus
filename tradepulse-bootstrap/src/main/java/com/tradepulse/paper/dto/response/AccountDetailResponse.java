@@ -11,6 +11,7 @@ public record AccountDetailResponse(
         String assetClass,
         String currency,
         String cash,
+        boolean testAccount,
         List<PositionResponse> positions,
         Instant createdAt,
         RiskRuleResponse risk) {}

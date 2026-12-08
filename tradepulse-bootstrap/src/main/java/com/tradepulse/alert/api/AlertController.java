@@ -1,5 +1,6 @@
 package com.tradepulse.alert.api;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -25,8 +26,11 @@ import com.tradepulse.alert.dto.request.RulesRequest;
 import com.tradepulse.alert.dto.response.AlertViews;
 import com.tradepulse.alert.service.AlertChannelCrypto;
 import com.tradepulse.alert.service.AlertConfigService;
+import com.tradepulse.alert.service.AlertEventDetailService;
+import com.tradepulse.alert.service.AlertEventQueryService;
 import com.tradepulse.alert.service.AlertEventService;
 import com.tradepulse.alert.support.AlertChannelKinds;
+import com.tradepulse.alert.support.AlertTexts;
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.exchange.crypto.SecretCrypto;
 import com.tradepulse.web.ApiException;
@@ -45,6 +49,8 @@ public class AlertController {
 
     private final AlertConfigService configService;
     private final AlertEventService eventService;
+    private final AlertEventQueryService queryService;
+    private final AlertEventDetailService detailService;
     private final AlertChannelCrypto channelCrypto;
 
     @GetMapping("/alert-channels")
@@ -114,18 +120,45 @@ public class AlertController {
                 .toList());
     }
 
+    /** 提醒事件列表（需求 §16.7）：组合筛选 + 分页 + total / unreadCount / 分面 + 理由详情（API §14）。 */
     @GetMapping("/alert-events")
     public ResponseEntity<AlertViews.EventList> events(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @RequestParam(defaultValue = "false") boolean unread,
             @RequestParam(required = false) String level,
+            @RequestParam(required = false) String eventType,
+            @RequestParam(required = false) String market,
+            @RequestParam(required = false) String instrumentId,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        List<AlertEvent> list = eventService.list(principal.getUserId(), unread, level, page, size);
+        AlertEventQueryService.Filter filter = AlertEventQueryService.parse(
+                principal.getUserId(),
+                unread,
+                level,
+                eventType,
+                market,
+                instrumentId,
+                from,
+                to,
+                q,
+                page,
+                size);
+        AlertEventQueryService.ResultPage result = queryService.search(filter);
+        List<AlertViews.Detail> details = detailService.details(result.items());
+        List<AlertViews.Event> items = new ArrayList<>(result.items().size());
+        for (int i = 0; i < result.items().size(); i++) {
+            items.add(toView(result.items().get(i), details.get(i)));
+        }
         return ResponseEntity.ok(new AlertViews.EventList(
-                list.stream().map(AlertController::toView).toList(),
-                eventService.unreadCount(principal.getUserId()),
-                eventService.total(principal.getUserId(), unread, level)));
+                items,
+                result.page(),
+                result.size(),
+                result.total(),
+                result.unreadCount(),
+                result.facets()));
     }
 
     @GetMapping("/alert-events/unread-count")
@@ -192,18 +225,32 @@ public class AlertController {
     }
 
     private static AlertViews.Event toView(AlertEvent event) {
+        return toView(event, null);
+    }
+
+    /**
+     * 列表项带理由详情；详情读取时组装、不落库（API §14.2）。
+     * 标题是落库文本，历史行不改——读取时按已知的历史格式改写为中文（需求 §16.7），其余原样。
+     * 2026-12-08 再套一层 {@link AlertTexts#humanizeCodes}：历史标题 / 正文里残留的原始记号
+     * （LOW/MEDIUM/HIGH、周期档、{@code R:R}、{@code 1.5x}）一并人话化——只改读取视图，
+     * 落库文本不动。
+     */
+    private static AlertViews.Event toView(AlertEvent event, AlertViews.Detail detail) {
         return new AlertViews.Event(
                 event.getPublicId().toString(),
                 event.getEventType(),
                 event.getLevel(),
-                event.getTitle(),
-                event.getBody(),
+                AlertTexts.humanizeCodes(AlertTexts.humanizeTitle(event.getTitle())),
+                AlertTexts.humanizeCodes(event.getBody()),
                 event.getStatus(),
                 event.getAttempts(),
                 event.getDeliveryNote(),
                 event.getAggregatedCount(),
                 event.getReadAt() == null ? null : event.getReadAt().toString(),
-                event.getCreatedAt() == null ? null : event.getCreatedAt().toString());
+                event.getCreatedAt() == null ? null : event.getCreatedAt().toString(),
+                event.getInstrumentId(),
+                event.getAssetClass(),
+                detail);
     }
 
     private static String mask(String config) {

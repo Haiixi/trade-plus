@@ -29,6 +29,12 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     boolean existsByAccountIdAndStatus(Long accountId, String status);
 
+    /** 同账户同标的同方向某状态订单是否已存在：平仓前防重复挂单（需求 §16.6）。 */
+    boolean existsByAccountIdAndInstrumentIdAndSideAndStatus(
+            Long accountId, String instrumentId, String side, String status);
+
+    long countByAccountId(Long accountId);
+
     long countByAccountIdAndCreatedAtAfter(Long accountId, Instant createdAt);
 
     /** 昨日（UTC）创建过订单的账户 id（去重），供每日报告遍历。 */

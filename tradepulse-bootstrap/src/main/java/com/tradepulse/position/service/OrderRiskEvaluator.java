@@ -203,7 +203,7 @@ public class OrderRiskEvaluator implements OrderRiskGate {
                 riskPct == null
                         ? "未提供止损价，跳过单笔风险校验"
                         : "单笔风险 " + Decimals.pct(riskPct) + "% " + (riskOk ? "≤" : ">")
-                                + " 上限 " + Decimals.pct(maxRisk) + "%（" + tier + "）"));
+                                + " 上限 " + Decimals.pct(maxRisk) + "%（" + tier.labelZh() + "）"));
 
         BigDecimal maxOrderExposure = limits.value(RiskLimits.MAX_ORDER_NOTIONAL_MULTIPLE, tier);
         boolean orderExposureOk = exposure.compareTo(maxOrderExposure) <= 0;
@@ -211,8 +211,8 @@ public class OrderRiskEvaluator implements OrderRiskGate {
                 "EXPOSURE_LIMIT",
                 orderExposureOk,
                 true,
-                "单笔敞口 " + Decimals.multiple(exposure) + "x " + (orderExposureOk ? "≤" : ">")
-                        + " 上限 " + Decimals.multiple(maxOrderExposure) + "x（" + tier + "）"));
+                "单笔敞口 " + Decimals.multiple(exposure) + " 倍 " + (orderExposureOk ? "≤" : ">")
+                        + " 上限 " + Decimals.multiple(maxOrderExposure) + " 倍（" + tier.labelZh() + "）"));
 
         BigDecimal maxInstrumentExposure = limits.value(RiskLimits.MAX_INSTRUMENT_EXPOSURE, tier);
         BigDecimal instrumentExposure = postRatio(
@@ -222,8 +222,8 @@ public class OrderRiskEvaluator implements OrderRiskGate {
                 "INSTRUMENT_EXPOSURE_LIMIT",
                 instrumentOk,
                 true,
-                "标的敞口 " + Decimals.multiple(instrumentExposure) + "x " + (instrumentOk ? "≤" : ">")
-                        + " 上限 " + Decimals.multiple(maxInstrumentExposure) + "x（" + tier + "）"));
+                "标的敞口 " + Decimals.multiple(instrumentExposure) + " 倍 " + (instrumentOk ? "≤" : ">")
+                        + " 上限 " + Decimals.multiple(maxInstrumentExposure) + " 倍（" + tier.labelZh() + "）"));
 
         BigDecimal maxTotalExposure = limits.value(RiskLimits.MAX_TOTAL_EXPOSURE, tier);
         BigDecimal totalExposure = postRatio(usedTotal, notional, equity);
@@ -232,8 +232,8 @@ public class OrderRiskEvaluator implements OrderRiskGate {
                 "TOTAL_EXPOSURE_LIMIT",
                 totalOk,
                 true,
-                "总敞口 " + Decimals.multiple(totalExposure) + "x " + (totalOk ? "≤" : ">")
-                        + " 上限 " + Decimals.multiple(maxTotalExposure) + "x（" + tier + "）"));
+                "总敞口 " + Decimals.multiple(totalExposure) + " 倍 " + (totalOk ? "≤" : ">")
+                        + " 上限 " + Decimals.multiple(maxTotalExposure) + " 倍（" + tier.labelZh() + "）"));
 
         Period period = parsePeriod(periodRaw);
         Layer layer = period == null ? Layer.SATELLITE : period.layer();
@@ -256,7 +256,7 @@ public class OrderRiskEvaluator implements OrderRiskGate {
                 "ORDERS_PER_DAY",
                 ordersOk,
                 true,
-                "今日已下单 " + todayOrders + " 笔，上限 " + maxOrders.intValue() + " 笔（" + tier + "）"));
+                "今日已下单 " + todayOrders + " 笔，上限 " + maxOrders.intValue() + " 笔（" + tier.labelZh() + "）"));
 
         // 账户级三项限额（日亏损 / 最大回撤 / 连亏）：先更新权益跟踪水位（独立事务），
         // 再检测违规并自动触发熔断 / 冷静期（同样独立事务，评估被拒回滚也不影响风控动作）

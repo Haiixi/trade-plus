@@ -235,6 +235,8 @@ class InternalRiskEvaluateTokenApiTest {
         assertThat(event.getPayload()).contains("\"interval\":\"1h\"");
         assertThat(event.getPayload()).contains("\"side\":\"BUY\"");
         assertThat(event.getBody()).contains("不会生成订单");
+        // 正文用检查中文名（需求 §16.0：不输出英文检查码；码值只在 payload 里供内部追溯）
+        assertThat(event.getBody()).contains("单笔敞口").doesNotContain("EXPOSURE_LIMIT");
 
         // 同一 clientOrderId 重复请求：同一 eventKey 在 60 分钟内只发一次
         mockMvc.perform(

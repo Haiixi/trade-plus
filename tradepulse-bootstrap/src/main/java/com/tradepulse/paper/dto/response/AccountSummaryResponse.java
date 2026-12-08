@@ -10,4 +10,5 @@ public record AccountSummaryResponse(
         String assetClass,
         String currency,
         String cash,
+        boolean testAccount,
         Instant createdAt) {}

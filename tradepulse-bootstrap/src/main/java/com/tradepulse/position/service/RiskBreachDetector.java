@@ -122,10 +122,10 @@ public class RiskBreachDetector {
         boolean breached = lossPct.compareTo(limit) > 0;
         if (!breached) {
             return CheckResult.ok(DAILY_LOSS_LIMIT,
-                    "当日亏损 " + Decimals.pct(lossPct) + "% ≤ 上限 " + Decimals.pct(limit) + "%（" + tier + "）");
+                    "当日亏损 " + Decimals.pct(lossPct) + "% ≤ 上限 " + Decimals.pct(limit) + "%（" + tier.labelZh() + "）");
         }
         String reason = "日亏损 " + Decimals.pct(lossPct) + "% 超过上限 "
-                + Decimals.pct(limit) + "%（" + tier + "）";
+                + Decimals.pct(limit) + "%（" + tier.labelZh() + "）";
         RiskStateService.TriggerOutcome outcome = stateService.trigger(account.getId(), reason, false);
         // 只在本次调用使熔断「从无到有」时告警：熔断已存在时超限持续，不再重复发送
         if (outcome.fresh()) {
@@ -145,10 +145,10 @@ public class RiskBreachDetector {
         if (!breached) {
             return CheckResult.ok(DRAWDOWN_LIMIT,
                     "自权益峰值回撤 " + Decimals.pct(drawdownPct) + "% ≤ 上限 "
-                            + Decimals.pct(limit) + "%（" + tier + "）");
+                            + Decimals.pct(limit) + "%（" + tier.labelZh() + "）");
         }
         String reason = "自权益峰值回撤 " + Decimals.pct(drawdownPct) + "% 超过上限 "
-                + Decimals.pct(limit) + "%（" + tier + "）";
+                + Decimals.pct(limit) + "%（" + tier.labelZh() + "）";
         RiskStateService.TriggerOutcome outcome = stateService.trigger(account.getId(), reason, false);
         // 只在首次触发（人工 RESET 之前的第一次）时告警，避免超限持续期间反复重发
         if (outcome.fresh()) {
@@ -188,10 +188,10 @@ public class RiskBreachDetector {
         }
         if (streak.count() < limit) {
             return CheckResult.ok(CONSECUTIVE_LOSSES,
-                    "连亏 " + streak.count() + " 笔，上限 " + limit + " 笔（" + tier + "）");
+                    "连亏 " + streak.count() + " 笔，上限 " + limit + " 笔（" + tier.labelZh() + "）");
         }
         Instant cooldownEnd = streak.lastLossAt().plus(cooldownDuration());
-        String reached = "连亏 " + streak.count() + " 笔，达到上限 " + limit + " 笔（" + tier + "）";
+        String reached = "连亏 " + streak.count() + " 笔，达到上限 " + limit + " 笔（" + tier.labelZh() + "）";
         Instant current = state == null ? null : state.getCooldownUntil();
         if (!now.isBefore(cooldownEnd)) {
             // 最近一笔亏损的冷静期实际已过：不再补罚，由后续亏损重新起算

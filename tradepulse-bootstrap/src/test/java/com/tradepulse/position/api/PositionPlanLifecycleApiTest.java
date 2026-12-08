@@ -127,6 +127,28 @@ class PositionPlanLifecycleApiTest {
         return planRepository.findByPublicIdAndUserId(planPublicId, userId).orElseThrow();
     }
 
+    /** 计算接口返回结构化调整建议（需求 §16.5）：LIQ_BUFFER 拦截 → 调杠杆建议 kind/check/value。 */
+    @Test
+    void calculateReturnsStructuredAdjustments() throws Exception {
+        String token = loginAccessToken();
+
+        // 杠杆 10 + 6% 止损幅度：LIQ_BUFFER 拦截 → LEVERAGE 建议降到 9（维持保证金率 0.005 时 10 过不了）
+        mockMvc.perform(
+                        post("/api/v1/position-plans/calculate")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"instrumentId\":\"ETH-USDT\",\"equity\":\"10000\",\"leverage\":10,"
+                                        + "\"side\":\"LONG\",\"stopMode\":\"PRICE\",\"entry\":\"100\",\"stop\":\"94\","
+                                        + "\"period\":\"INTRADAY\",\"riskLevel\":\"MEDIUM\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verdict.allowed").value(false))
+                .andExpect(jsonPath("$.verdict.adjustments[0].kind").value("LEVERAGE"))
+                .andExpect(jsonPath("$.verdict.adjustments[0].check").value("LIQ_BUFFER"))
+                .andExpect(jsonPath("$.verdict.adjustments[0].value").value("9"))
+                // LIQ_BUFFER 已拿到结构化建议：不再给文字建议（二选一约定），其余检查全部通过
+                .andExpect(jsonPath("$.verdict.suggestions").isEmpty());
+    }
+
     @Test
     void approveReturnsApproverAndExpiry() throws Exception {
         String token = loginAccessToken();

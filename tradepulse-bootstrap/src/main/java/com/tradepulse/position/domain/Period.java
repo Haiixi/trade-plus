@@ -48,6 +48,16 @@ public enum Period {
         return maxAtrMultiple;
     }
 
+    /** 中文标签（与前端 apps/web/src/shared/enumLabels.ts 的 PERIOD_TIER_LABELS zh 一致）。 */
+    public String labelZh() {
+        return switch (this) {
+            case SCALP -> "剥头皮";
+            case INTRADAY -> "短线";
+            case SWING -> "波段";
+            case POSITION -> "长线";
+        };
+    }
+
     /** 长线档默认不允许自动执行（设计 D6）。 */
     public boolean allowsAuto() {
         return this != POSITION;

@@ -170,7 +170,11 @@ class PositionRiskMonitorTest {
         assertThat(published.type()).isEqualTo("RISK_LEVEL_CHANGED");
         assertThat(published.level()).isEqualTo(AlertLevel.CRITICAL);
         assertThat(published.eventKey()).startsWith("risk-level:" + ACCOUNT_ID + ":LOW:HIGH:");
-        assertThat(published.body()).contains("LOW").contains("HIGH").contains("保证金占用");
+        // 标题 / 正文说人话：等级用中文标签（eventKey 是结构化键，保留原码）
+        assertThat(published.title()).isEqualTo("风险等级变化：低风险 → 高风险");
+        assertThat(published.body())
+                .contains("低风险").contains("高风险").contains("保证金占用")
+                .doesNotContain("LOW").doesNotContain("HIGH").doesNotContain("5x");
     }
 
     @Test

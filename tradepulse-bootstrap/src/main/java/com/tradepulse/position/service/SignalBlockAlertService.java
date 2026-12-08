@@ -69,11 +69,9 @@ public class SignalBlockAlertService {
             String eventType = liquidity ? TYPE_LIQUIDITY_GATE : TYPE_RISK_LIMIT_BREACH;
             String side = request.side() == null ? "" : request.side();
             String title = "信号订单被风控拦截：" + request.instrumentId() + " " + side + " " + request.qty();
-            String joined = failed.stream()
-                    .map(check -> check.code() + " " + check.detail())
-                    .reduce((a, b) -> a + "; " + b)
-                    .orElse("风控校验未通过");
-            String body = joined + "；不会生成订单；调整限额或下单数量后下一轮自动重试";
+            // 正文与 blockedMessage 同一口径：检查中文名 + detail，不输出英文检查码（需求 §16.0）
+            String body = evaluation.blockedMessage()
+                    + "；不会生成订单；调整限额或下单数量后下一轮自动重试";
             alertEventService.publish(
                     account.getUserId(),
                     eventType,

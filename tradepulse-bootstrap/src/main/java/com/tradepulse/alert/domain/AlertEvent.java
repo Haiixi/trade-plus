@@ -49,6 +49,14 @@ public class AlertEvent {
 
     private String payload;
 
+    /** 事件关联的标的（需求 §16.7）：payload 的 instrumentId，或订单类事件经 orders 关联；历史行可为 null。 */
+    @Column(name = "instrument_id", length = 64)
+    private String instrumentId;
+
+    /** 资产类别：CN_STOCK | CRYPTO（按标的关联 instruments，关联不到经 accounts 补）；历史行可为 null。 */
+    @Column(name = "asset_class", length = 32)
+    private String assetClass;
+
     @Column(nullable = false, length = 16)
     private String status;
 

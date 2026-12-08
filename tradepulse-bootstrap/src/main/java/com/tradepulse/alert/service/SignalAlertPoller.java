@@ -11,7 +11,9 @@ import com.tradepulse.alert.domain.AlertCursor;
 import com.tradepulse.alert.domain.AlertEvent;
 import com.tradepulse.alert.domain.AlertLevel;
 import com.tradepulse.alert.repo.AlertCursorRepository;
+import com.tradepulse.alert.support.AlertTexts;
 import com.tradepulse.strategy.domain.Signal;
+import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.repo.SignalRepository;
 import com.tradepulse.strategy.repo.StrategyRepository;
 
@@ -49,16 +51,21 @@ public class SignalAlertPoller {
         }
         for (Signal signal : signals) {
             cursor.advance(signal.getId());
-            Long userId = ownerOf(signal);
-            if (userId == null) {
+            Strategy strategy = ownerOf(signal);
+            if (strategy == null || strategy.getUserId() == null) {
                 continue;
             }
-            String title = signal.getSide() + " · " + signal.getInstrumentId()
+            // 需求 §16.7：标题全中文——方向中文、标的用短码，不暴露内部编码
+            String title = AlertTexts.sideZh(signal.getSide()) + " · " + AlertTexts.shortSymbol(signal.getInstrumentId())
                     + " " + signal.getBarInterval();
-            String body = "策略 #" + signal.getStrategyId()
-                    + " 在 " + signal.getBarTime() + " 发出 " + signal.getSide() + " 信号";
+            // 需求 §16.7：正文给人话——策略名（无名兜底「未命名策略」）+ 中文方向
+            String strategyName = strategy.getName() == null || strategy.getName().isBlank()
+                    ? "未命名策略"
+                    : strategy.getName();
+            String body = "策略「" + strategyName + "」在 " + signal.getBarTime()
+                    + " 发出 " + AlertTexts.sideZh(signal.getSide()) + "信号";
             AlertEvent event = eventService.publish(
-                    userId,
+                    strategy.getUserId(),
                     "SIGNAL_CREATED",
                     AlertLevel.INFO,
                     title,
@@ -73,12 +80,10 @@ public class SignalAlertPoller {
         cursorRepository.save(cursor);
     }
 
-    private Long ownerOf(Signal signal) {
+    private Strategy ownerOf(Signal signal) {
         if (signal.getStrategyId() == null) {
             return null;
         }
-        return strategyRepository.findById(signal.getStrategyId())
-                .map(strategy -> strategy.getUserId())
-                .orElse(null);
+        return strategyRepository.findById(signal.getStrategyId()).orElse(null);
     }
 }

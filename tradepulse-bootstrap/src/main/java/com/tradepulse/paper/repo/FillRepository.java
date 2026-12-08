@@ -1,5 +1,6 @@
 package com.tradepulse.paper.repo;
 
+import java.time.Instant;
 import java.util.Collection;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,4 +15,29 @@ public interface FillRepository extends JpaRepository<Fill, Long> {
     @Modifying(clearAutomatically = true)
     @Query("delete from Fill f where f.orderId in :orderIds")
     void deleteByOrderIdIn(@Param("orderIds") Collection<Long> orderIds);
+
+    /**
+     * 某账户某标的的成交统计（需求 §16.4 持仓增强：来源与成交时间）。
+     * fills 经 orders 关联到账户与标的；无成交时返回单行 count=0、时间为 null。
+     */
+    @Query(
+            """
+            select count(f) as fillCount, min(f.createdAt) as firstAt, max(f.createdAt) as lastAt
+            from Fill f
+            where f.orderId in (
+                select o.id from Order o
+                where o.accountId = :accountId and o.instrumentId = :instrumentId)
+            """)
+    FillSummary summarizeByAccountAndInstrument(
+            @Param("accountId") Long accountId, @Param("instrumentId") String instrumentId);
+
+    /** 聚合投影：成交条数与首末成交时间。 */
+    interface FillSummary {
+
+        long getFillCount();
+
+        Instant getFirstAt();
+
+        Instant getLastAt();
+    }
 }

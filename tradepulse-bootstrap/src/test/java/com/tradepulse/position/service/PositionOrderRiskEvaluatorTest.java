@@ -300,7 +300,7 @@ class PositionOrderRiskEvaluatorTest {
         assertThat(snapshots.get(0).getEquity()).isEqualByComparingTo("10000");
     }
 
-    /** 单独收紧 MAX_ORDER_NOTIONAL_MULTIPLE 时开仓被拒，blockedMessage 以「code detail; …」拼接。 */
+    /** 单独收紧 MAX_ORDER_NOTIONAL_MULTIPLE 时开仓被拒，blockedMessage 以「中文名 detail; …」拼接。 */
     @Test
     void blockedOpeningProducesJoinedMessage() {
         Account account = stubAccount("10000", Map.of(), Map.of());
@@ -312,7 +312,60 @@ class PositionOrderRiskEvaluatorTest {
         OrderRiskEvaluation evaluation = evaluate("BUY", "10", "100", null, null, null, "DIRECT");
 
         assertThat(evaluation.allowed()).isFalse();
-        assertThat(evaluation.blockedMessage()).startsWith("EXPOSURE_LIMIT ");
+        // 需求 §16.0：被拒消息不出现英文检查码
+        assertThat(evaluation.blockedMessage())
+                .startsWith("单笔敞口 ")
+                .doesNotContain("EXPOSURE_LIMIT")
+                .doesNotContainPattern("\\b[A-Z]{2,}(_[A-Z]+)+\\b");
+    }
+
+    /**
+     * blockedMessage：已知检查码映射中文名（detail 已以同名开头时不重复前缀）、
+     * 未知码只输出 detail；不出现 ABC_DEF 形态的码。
+     */
+    @Test
+    void blockedMessageMapsKnownCodesAndKeepsUnknownDetailOnly() {
+        OrderRiskEvaluation evaluation = new OrderRiskEvaluation(
+                false,
+                false,
+                "LOW",
+                "10000", "6000", "3000", "30", "0.6", "1",
+                List.of(
+                        new OrderRiskEvaluation.Check("ORDERS_PER_DAY", false, true,
+                                "今日已下单 7 笔，上限 5 笔（低风险）"),
+                        new OrderRiskEvaluation.Check("EXPOSURE_LIMIT", false, true,
+                                "单笔敞口 0.6 倍 > 上限 0.05 倍（低风险）"),
+                        new OrderRiskEvaluation.Check("SOME_FUTURE_CODE", false, true, "未知检查的说明")),
+                List.of());
+
+        assertThat(evaluation.blockedMessage())
+                .isEqualTo("每日下单次数 今日已下单 7 笔，上限 5 笔（低风险）; "
+                        + "单笔敞口 0.6 倍 > 上限 0.05 倍（低风险）; 未知检查的说明")
+                .doesNotContainPattern("\\b[A-Z]{2,}(_[A-Z]+)+\\b");
+    }
+
+    /** checkNameZh：覆盖主要检查码；未知码返回 null（调用方只输出 detail）。 */
+    @Test
+    void checkNameZhCoversProducedCodes() {
+        assertThat(OrderRiskEvaluation.checkNameZh("KILL_SWITCH")).isEqualTo("熔断状态");
+        assertThat(OrderRiskEvaluation.checkNameZh("COOLDOWN")).isEqualTo("冷静期");
+        assertThat(OrderRiskEvaluation.checkNameZh("RISK_LIMIT_BREACH")).isEqualTo("单笔风险");
+        assertThat(OrderRiskEvaluation.checkNameZh("EXPOSURE_LIMIT")).isEqualTo("单笔敞口");
+        assertThat(OrderRiskEvaluation.checkNameZh("INSTRUMENT_EXPOSURE_LIMIT")).isEqualTo("标的敞口");
+        assertThat(OrderRiskEvaluation.checkNameZh("TOTAL_EXPOSURE_LIMIT")).isEqualTo("总敞口");
+        assertThat(OrderRiskEvaluation.checkNameZh("POSITION_CAP")).isEqualTo("分仓额度");
+        assertThat(OrderRiskEvaluation.checkNameZh("ORDERS_PER_DAY")).isEqualTo("每日下单次数");
+        assertThat(OrderRiskEvaluation.checkNameZh("DAILY_LOSS_LIMIT")).isEqualTo("日亏损上限");
+        assertThat(OrderRiskEvaluation.checkNameZh("DRAWDOWN_LIMIT")).isEqualTo("最大回撤上限");
+        assertThat(OrderRiskEvaluation.checkNameZh("CONSECUTIVE_LOSSES")).isEqualTo("连亏上限");
+        assertThat(OrderRiskEvaluation.checkNameZh("LIQUIDITY_GATE")).isEqualTo("流动性闸门");
+        assertThat(OrderRiskEvaluation.checkNameZh("LADDER_LIVE_GATE")).isEqualTo("策略额度闸门");
+        assertThat(OrderRiskEvaluation.checkNameZh("LADDER_NOTIONAL")).isEqualTo("策略单笔名义限额");
+        assertThat(OrderRiskEvaluation.checkNameZh("LADDER_ORDERS_PER_DAY")).isEqualTo("策略每日下单次数");
+        assertThat(OrderRiskEvaluation.checkNameZh("LADDER_EXPOSURE")).isEqualTo("策略敞口限额");
+        assertThat(OrderRiskEvaluation.checkNameZh("LADDER_DAILY_LOSS")).isEqualTo("策略日亏损限额");
+        assertThat(OrderRiskEvaluation.checkNameZh("SOME_FUTURE_CODE")).isNull();
+        assertThat(OrderRiskEvaluation.checkNameZh(null)).isNull();
     }
 
     /** 连亏达到上限：自动调用 cooldown，CONSECUTIVE_LOSSES 拦截本单，不触发熔断。 */

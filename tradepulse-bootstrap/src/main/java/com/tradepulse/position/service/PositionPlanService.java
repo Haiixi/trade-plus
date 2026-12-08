@@ -59,6 +59,9 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class PositionPlanService {
 
+    /** A 股一手股数：数量必须是 100 的整数倍（与执行引擎撮合规则一致，需求 §16.5）。 */
+    private static final BigDecimal CN_LOT_SIZE = BigDecimal.valueOf(100);
+
     private final PositionPlanRepository planRepository;
     private final AccountRepository accountRepository;
     private final PositionRepository positionRepository;
@@ -358,9 +361,14 @@ public class PositionPlanService {
                             null,
                             input.get("period") == null ? null : String.valueOf(input.get("period"))));
             if (!precheck.allowed() || precheck.orderToken() == null) {
+                // 拒绝消息与 blockedMessage 同一口径：检查中文名 + detail，不输出英文检查码（需求 §16.0）
                 String detail = precheck.checks().stream()
                         .filter(check -> !check.pass() && check.blocking())
-                        .map(check -> check.code() + " " + check.detail())
+                        .map(check -> {
+                            String nameZh =
+                                    com.tradepulse.paper.support.OrderRiskEvaluation.checkNameZh(check.code());
+                            return nameZh == null ? check.detail() : nameZh + " " + check.detail();
+                        })
                         .reduce((a, b) -> a + "; " + b)
                         .orElse("预检未通过");
                 throw new ApiException(ErrorCode.RISK_LIMIT_BREACH,
@@ -453,6 +461,16 @@ public class PositionPlanService {
             throw bad("NO_STOP 接针请在 M1.5 使用专用接口（需保证金口径与 watchdog）");
         }
 
+        BigDecimal minQty = dec(r.minQty(), "minQty");
+        BigDecimal qtyStep = dec(r.qtyStep(), "qtyStep");
+        if (minQty == null && qtyStep == null && isCnStockAccount(r.accountPublicId())) {
+            // A 股默认按整手取整并检查最小下单量（需求 §16.5）：执行引擎要求数量是
+            // 100 股的正整数倍（runtime/execution_engine/matching.py）。显式传了
+            // qtyStep / minQty 就以请求为准；账户查不到保持宽松行为，不套默认值。
+            minQty = CN_LOT_SIZE;
+            qtyStep = CN_LOT_SIZE;
+        }
+
         return SizingInput.builder()
                 .instrumentId(r.instrumentId())
                 .equity(dec(r.equity(), "equity"))
@@ -468,12 +486,29 @@ public class PositionPlanService {
                 .period(period)
                 .riskTier(tier)
                 .feeRate(dec(r.feeRate(), "feeRate"))
-                .minQty(dec(r.minQty(), "minQty"))
-                .qtyStep(dec(r.qtyStep(), "qtyStep"))
+                .minQty(minQty)
+                .qtyStep(qtyStep)
                 .minNotional(dec(r.minNotional(), "minNotional"))
                 .existingInstrumentNotional(dec(r.existingInstrumentNotional(), "existingInstrumentNotional"))
                 .correlatedNotional(dec(r.correlatedNotional(), "correlatedNotional"))
                 .build();
+    }
+
+    /**
+     * 计划所属账户是否为 A 股账户（assetClass = CN_STOCK）：
+     * 查不到账户 / accountPublicId 缺省或非法时返回 false（不套默认值，不抛异常）。
+     */
+    private boolean isCnStockAccount(String accountPublicId) {
+        if (isBlank(accountPublicId)) {
+            return false;
+        }
+        try {
+            return accountRepository.findByPublicId(UUID.fromString(accountPublicId.trim()))
+                    .map(account -> "CN_STOCK".equals(account.getAssetClass()))
+                    .orElse(false);
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     private PositionPlanCalculationResponse toResponse(Calculation c) {
@@ -522,7 +557,10 @@ public class PositionPlanService {
                 verdict.checks().stream()
                         .map(ch -> new CheckView(ch.code(), ch.pass(), ch.blocking(), ch.detail()))
                         .toList(),
-                verdict.suggestions());
+                verdict.suggestions(),
+                verdict.adjustments().stream()
+                        .map(a -> new PositionPlanCalculationResponse.AdjustmentView(a.kind(), a.check(), a.value()))
+                        .toList());
 
         return new PositionPlanCalculationResponse(echo, computed, view);
     }
@@ -572,6 +610,16 @@ public class PositionPlanService {
         }
         map.put("checks", checks);
         map.put("suggestions", c.verdict().suggestions());
+        // 2026-12-07 追加：结构化调整建议（键只追加、不改既有键）
+        List<Map<String, Object>> adjustments = new ArrayList<>();
+        for (var adjustment : c.verdict().adjustments()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("kind", adjustment.kind());
+            item.put("check", adjustment.check());
+            item.put("value", adjustment.value());
+            adjustments.add(item);
+        }
+        map.put("adjustments", adjustments);
         return map;
     }
 

@@ -22,6 +22,7 @@ import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Order;
+import com.tradepulse.paper.domain.PaperAudit;
 import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.domain.RiskRule;
 import com.tradepulse.paper.dto.request.CreateAccountRequest;
@@ -87,6 +88,8 @@ public class PaperService {
     private final PaperNotifyPublisher notifyPublisher;
     private final OrderOpeningGate orderOpeningGate;
     private final OrderRiskGate orderRiskGate;
+    private final PaperPositionViewService positionViewService;
+    private final PaperAuditService auditService;
 
     @Value("${tradepulse.exchange.allow-mainnet:false}")
     private boolean allowMainnet;
@@ -120,26 +123,44 @@ public class PaperService {
             AuthUserPrincipal principal, String publicId, UpdateAccountRequest request) {
         Account account = requireOwnedAccount(principal, publicId);
         account.setName(normalizeName(request.name()));
-        List<PositionResponse> positions =
-                positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId()).stream()
-                        .map(this::toPositionResponse)
-                        .toList();
+        List<PositionResponse> positions = positionViewService.enhancedPositions(account);
         return toDetailResponse(account, positions);
+    }
+
+    /** 兼容旧签名：不带 force 的删除（有持仓时 409）。 */
+    @Transactional
+    public void deleteAccount(AuthUserPrincipal principal, String publicId) {
+        deleteAccount(principal, publicId, false);
     }
 
     /**
      * 删除模拟账户：先停用绑定该账户的组合执行、把引用该账户的订阅与遗留策略执行配置重置为
      * OFF，再走现有删除流程（订单/成交行删除，持仓由库级 CASCADE 处理）。
+     *
+     * <p>需求 §16.6：force = true 时跳过「仍有持仓」检查、连同持仓删除账户——仅测试账户可用，
+     * 且对每条持仓写 POSITION_FORCE_DELETE 审计、再写一条 ACCOUNT_FORCE_DELETE 审计
+     * （审计独立于账户存活，删除后仍可回溯）；NEW 订单检查不跳过。不结算现金。
      */
     @Transactional
-    public void deleteAccount(AuthUserPrincipal principal, String publicId) {
+    public void deleteAccount(AuthUserPrincipal principal, String publicId, boolean force) {
         Account account = requireOwnedAccount(principal, publicId);
-        if (positionRepository.existsByAccountIdAndQuantityNot(account.getId(), BigDecimal.ZERO)) {
+        boolean hasOpenPositions =
+                positionRepository.existsByAccountIdAndQuantityNot(account.getId(), BigDecimal.ZERO);
+        if (hasOpenPositions && !force) {
+            long openCount = positionRepository.countByAccountIdAndQuantityNot(account.getId(), BigDecimal.ZERO);
             throw new ApiException(
                     ErrorCode.CONFLICT,
                     HttpStatus.CONFLICT,
-                    "Account has open positions")
-                    .withMessageZh("账户仍有持仓");
+                    "Account has open positions; close them first")
+                    .withMessageZh("账户仍有持仓（" + openCount
+                            + " 条）：请在持仓列表逐个「平仓」后再删除；测试账户可以勾选「连同持仓一起删除」");
+        }
+        if (force && !account.isTestAccount()) {
+            throw new ApiException(
+                    ErrorCode.FORBIDDEN,
+                    HttpStatus.FORBIDDEN,
+                    "Only test accounts can force delete account with positions")
+                    .withMessageZh("只有测试账户可以连同持仓一起删除账户。请先把账户标记为测试账户，或先逐个「平仓」");
         }
         if (orderRepository.existsByAccountIdAndStatus(account.getId(), STATUS_NEW)) {
             throw new ApiException(
@@ -147,6 +168,15 @@ public class PaperService {
                     HttpStatus.CONFLICT,
                     "Account has NEW orders; cancel them first")
                     .withMessageZh("账户有 NEW 状态的订单，请先取消");
+        }
+        if (force) {
+            List<Position> positions =
+                    positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId());
+            for (Position position : positions) {
+                auditService.recordPositionForceDelete(account, position);
+            }
+            auditService.recordAccountForceDelete(
+                    account, positions.size(), orderRepository.countByAccountId(account.getId()));
         }
         // 组合：库级 SET NULL 会触发 chk_strategy_books_execution_account
         // （enabled 要求 account 非空）违例导致删除 500，删除前先停用执行
@@ -193,10 +223,26 @@ public class PaperService {
     @Transactional(readOnly = true)
     public AccountDetailResponse getAccount(AuthUserPrincipal principal, String publicId) {
         Account account = requireOwnedAccount(principal, publicId);
-        List<PositionResponse> positions =
-                positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId()).stream()
-                        .map(this::toPositionResponse)
-                        .toList();
+        List<PositionResponse> positions = positionViewService.enhancedPositions(account);
+        return toDetailResponse(account, positions);
+    }
+
+    /**
+     * 标记 / 取消测试账户（需求 §16.6）：非本人 403；写审计 TEST_ACCOUNT_MARK /
+     * TEST_ACCOUNT_UNMARK；返回增强后的账户详情。
+     */
+    @Transactional
+    public AccountDetailResponse markTestAccount(
+            AuthUserPrincipal principal, String publicId, boolean testAccount) {
+        Account account = requireOwnedAccountStrict(principal, publicId);
+        account.setTestAccount(testAccount);
+        auditService.record(
+                account,
+                testAccount
+                        ? PaperAudit.ACTION_TEST_ACCOUNT_MARK
+                        : PaperAudit.ACTION_TEST_ACCOUNT_UNMARK,
+                testAccount ? "标记为测试账户" : "取消测试账户标记");
+        List<PositionResponse> positions = positionViewService.enhancedPositions(account);
         return toDetailResponse(account, positions);
     }
 
@@ -365,7 +411,7 @@ public class PaperService {
                 planPeriod,
                 riskSource));
         if (!evaluation.allowed()) {
-            // blockedMessage 是「失败项 code + detail」拼接的技术文本，中文加前缀透传
+            // blockedMessage 已是「检查中文名 + detail」的中文文案（需求 §16.0：不输出英文检查码），加前缀透传
             throw new ApiException(
                     ErrorCode.RISK_LIMIT_BREACH,
                     HttpStatus.UNPROCESSABLE_ENTITY,
@@ -519,6 +565,27 @@ public class PaperService {
                                         .withMessageZh("账户不存在"));
     }
 
+    /** 新增接口用：账户不存在 404；非本人 403「无权访问该账户」（与下单同口径）。 */
+    private Account requireOwnedAccountStrict(AuthUserPrincipal principal, String publicId) {
+        UUID id = parseUuid(publicId, "publicId");
+        Account account =
+                accountRepository
+                        .findByPublicId(id)
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                ErrorCode.NOT_FOUND,
+                                                HttpStatus.NOT_FOUND,
+                                                "Account not found")
+                                                .withMessageZh("账户不存在"));
+        if (!account.getUserId().equals(principal.getUserId())) {
+            throw new ApiException(
+                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Account access denied")
+                    .withMessageZh("无权访问该账户");
+        }
+        return account;
+    }
+
     private AccountSummaryResponse toSummaryResponse(Account account) {
         return new AccountSummaryResponse(
                 account.getPublicId(),
@@ -527,6 +594,7 @@ public class PaperService {
                 account.getAssetClass(),
                 account.getCurrency(),
                 decimalString(account.getCash()),
+                account.isTestAccount(),
                 account.getCreatedAt());
     }
 
@@ -655,6 +723,7 @@ public class PaperService {
                 account.getAssetClass(),
                 account.getCurrency(),
                 decimalString(account.getCash()),
+                account.isTestAccount(),
                 positions,
                 account.getCreatedAt(),
                 toRiskResponse(rule));
@@ -666,13 +735,6 @@ public class PaperService {
                 decimalString(rule.getMaxPositionValuePerInstrument()),
                 decimalString(rule.getMaxTotalPositionValue()),
                 rule.getMaxOrdersPerMinute() == null ? 10 : rule.getMaxOrdersPerMinute());
-    }
-
-    private PositionResponse toPositionResponse(Position position) {
-        return new PositionResponse(
-                position.getInstrumentId(),
-                decimalString(position.getQuantity()),
-                decimalString(position.getAvgPrice()));
     }
 
     private OrderResponse toOrderResponse(Order order, UUID accountPublicId) {

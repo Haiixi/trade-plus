@@ -406,20 +406,55 @@ public class SignalPlanPoller {
     /**
      * 止损 / 止盈推导（PAPER 建计划与 LIVE 影子共用，避免规则漂移）：
      * 止损优先级 payload.stop（须在亏损一侧）→ payload 区间沿（LONG 下沿 / SHORT 上沿）→
-     * ATR(14) × 周期档 ATR 区间中值回退；止盈：payload.target（盈利一侧）→ 止损距离 × 周期最小 R:R。
+     * ATR(14) × 周期档 ATR 区间中值回退；止盈：payload.target（盈利一侧）→ 止损距离 × 周期最小盈亏比。
      * 返回 null = 无法确定止损（信号未带止损 / 区间沿且 K 线不足 ATR 窗口）。
+     *
+     * <p>价格口径（2026-12-07）：先把入场价、止损价取整到 8 位小数，再从取整后的两者推止盈，
+     * 且推导出的止盈按<b>远离入场价</b>的方向取整（做多向上 / 做空向下）——否则取整后重新计算的
+     * 盈亏比有一半概率略低于周期下限、被 RR_MIN 拦截，信号计划被当成「计算被拒」记成影子单
+     * （端到端自动下单时灵时不灵）。payload 自带且在盈利一侧的止盈保持原样（按四舍五入到 8 位）：
+     * 它低于下限是信号本身的问题，照旧由 RR_MIN 拦截。ATR 只在需要回退时才查库（惰性求值）。
      */
     private StopTarget deriveStopTarget(Signal signal, Side side, BigDecimal entry) {
-        Period period = periodForInterval(signal.getBarInterval());
         Map<String, Object> payload = signal.getPayload() == null ? Map.of() : signal.getPayload();
+        return deriveStopTargetPure(
+                side,
+                entry,
+                decimalOf(payload.get("stop")),
+                decimalOf(payload.get("zoneTop")),
+                decimalOf(payload.get("zoneBottom")),
+                decimalOf(payload.get("target")),
+                periodForInterval(signal.getBarInterval()),
+                () -> atrAt(signal.getInstrumentId(), signal.getBarInterval(), signal.getBarTime()));
+    }
+
+    /**
+     * 止损 / 止盈推导的纯计算（无 IO、包内可见便于单测）：ATR 通过 {@code atrProvider} 惰性提供
+     * （只有 payload 止损与区间沿都不可用时才调用），确定性测试传固定值即可。
+     * 返回 null = 无法确定止损（payload 止损 / 区间沿不可用且 ATR 为 null）。
+     */
+    static StopTarget deriveStopTargetPure(
+            Side side,
+            BigDecimal entryRaw,
+            BigDecimal stopRaw,
+            BigDecimal zoneTop,
+            BigDecimal zoneBottom,
+            BigDecimal targetRaw,
+            Period period,
+            java.util.function.Supplier<BigDecimal> atrProvider) {
+        // 1) 入场价先取整到 8 位小数：后续校验（RR_MIN 等）都按取整后的价格判定
+        BigDecimal entry = Decimals.of(entryRaw, Decimals.SCALE_PRICE);
+        if (entry == null || entry.signum() <= 0) {
+            return null;
+        }
 
         BigDecimal atr = null;
-        BigDecimal stop = decimalOf(payload.get("stop"));
+        BigDecimal stop = stopRaw;
         if (stop == null || !onLossSide(side, entry, stop)) {
-            stop = zoneStop(payload, side, entry);
+            stop = zoneStop(zoneTop, zoneBottom, side, entry);
         }
         if (stop == null) {
-            atr = atrAt(signal.getInstrumentId(), signal.getBarInterval(), signal.getBarTime());
+            atr = atrProvider.get();
             if (atr == null) {
                 return null;
             }
@@ -429,16 +464,20 @@ public class SignalPlanPoller {
                     ? entry.subtract(atr.multiply(midMultiple))
                     : entry.add(atr.multiply(midMultiple));
         }
+        // 2) 止损价取整到 8 位小数
+        stop = Decimals.of(stop, Decimals.SCALE_PRICE);
 
-        BigDecimal target = decimalOf(payload.get("target"));
+        BigDecimal target = targetRaw;
         if (target == null || !onProfitSide(side, entry, target)) {
+            // 3) 从取整后的入场价与止损价推止盈，并按远离入场价的方向取整到 8 位小数：
+            //    盈利距离只增不减，保证取整后盈亏比 ≥ 周期最小盈亏比
             BigDecimal stopDistance = side == Side.LONG
                     ? entry.subtract(stop)
                     : stop.subtract(entry);
             BigDecimal minRr = period.minRewardRisk();
             target = side == Side.LONG
-                    ? entry.add(stopDistance.multiply(minRr))
-                    : entry.subtract(stopDistance.multiply(minRr));
+                    ? entry.add(stopDistance.multiply(minRr)).setScale(Decimals.SCALE_PRICE, RoundingMode.UP)
+                    : entry.subtract(stopDistance.multiply(minRr)).setScale(Decimals.SCALE_PRICE, RoundingMode.DOWN);
         }
         return new StopTarget(stop, target, atr);
     }
@@ -735,10 +774,8 @@ public class SignalPlanPoller {
         return count == 0 ? null : sum.divide(BigDecimal.valueOf(count), 8, RoundingMode.HALF_UP);
     }
 
-    /** payload 区间沿止损：LONG 取下沿、SHORT 取上沿（须在亏损一侧）。 */
-    private static BigDecimal zoneStop(Map<String, Object> payload, Side side, BigDecimal entry) {
-        BigDecimal zoneTop = decimalOf(payload.get("zoneTop"));
-        BigDecimal zoneBottom = decimalOf(payload.get("zoneBottom"));
+    /** 区间沿止损：LONG 取下沿、SHORT 取上沿（须在亏损一侧）。 */
+    private static BigDecimal zoneStop(BigDecimal zoneTop, BigDecimal zoneBottom, Side side, BigDecimal entry) {
         if (zoneTop == null || zoneBottom == null) {
             return null;
         }
