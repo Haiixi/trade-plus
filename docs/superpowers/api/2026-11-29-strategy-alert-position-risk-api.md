@@ -248,11 +248,21 @@
 
 上下文缺省口径（直接下单不带计划的计算上下文）：无止损价 → 跳过单笔风险校验；杠杆取账户分仓配置；周期档缺省 → 卫星层（SATELLITE）。权益不为正（0 或负）→ 422「账户权益不为正，禁止开仓」。
 
-不通过返回 422 `RISK_LIMIT_BREACH`，message 为各失败项 `code detail` 用「; 」连接。实测样例：
+不通过返回 422 `RISK_LIMIT_BREACH`，message 为各失败项「检查中文名 + detail」用「; 」连接
+（2026-12-08 起，需求 §16.0：不向用户暴露英文检查码；`OrderRiskEvaluation.checkNameZh` 覆盖
+`KILL_SWITCH` 熔断状态、`COOLDOWN` 冷静期、`RISK_LIMIT_BREACH` 单笔风险、`EXPOSURE_LIMIT`
+单笔敞口、`INSTRUMENT_EXPOSURE_LIMIT` 标的敞口、`TOTAL_EXPOSURE_LIMIT` 总敞口、
+`POSITION_CAP` 分仓额度、`ORDERS_PER_DAY` 每日下单次数、`DAILY_LOSS_LIMIT` 日亏损上限、
+`DRAWDOWN_LIMIT` 最大回撤上限、`CONSECUTIVE_LOSSES` 连亏上限、`LIQUIDITY_GATE` 流动性闸门与
+五个 `LADDER_*` 策略额度检查；未知的码只输出 detail）。实测样例：
 
 ```
-EXPOSURE_LIMIT 单笔敞口 250.0x > 上限 1.0x（MEDIUM）; INSTRUMENT_EXPOSURE_LIMIT 标的敞口 250.0x > 上限 1.0x（MEDIUM）; TOTAL_EXPOSURE_LIMIT 总敞口 250.0x > 上限 2.0x（MEDIUM）; POSITION_CAP 分仓硬顶拦截：ABSOLUTE_CAP_EXCEEDED（已用 0.0 / 上限 8000.0）
+单笔敞口 250 倍 > 上限 1 倍（中风险）; 标的敞口 250 倍 > 上限 1 倍（中风险）; 总敞口 250 倍 > 上限 2 倍（中风险）; 分仓额度 分仓硬顶拦截：ABSOLUTE_CAP_EXCEEDED（已用 0.0 / 上限 8000.0）
 ```
+
+同一口径覆盖三处拼接点：直接下单被拒消息（`PaperService`）、计划自动执行预检被拒消息
+（`PositionPlanService.autoExecute`）、信号订单被拦告警正文（`SignalBlockAlertService`，
+正文 = blockedMessage + 固定后缀；payload 的 `failedChecks` 仍带原码供内部追溯）。
 
 快照：只有跑了评估才写 `risk_snapshots`（减仓不写）；直接下单被拒时快照以独立事务落库（`allowed=false` 留痕在 422 之后仍在）；payload 带 `source`（PLAN / DIRECT）。
 
@@ -466,3 +476,381 @@ GET / confirm 成功响应（`level` 为 `L0|L1|L2|L3|HALTED`；数值字段为 
 - `venue=DEEPCOIN` 可创建连接（`POST /api/v1/exchange/connections`），但 `POST /api/v1/exchange/connections/{publicId}/verify` 对 DEEPCOIN **直接返回 400 `VALIDATION_ERROR`**，message「深币（DEEPCOIN）暂不支持连通性校验：适配器待 M6 接入，连接保持待校验」——不发网络请求、不改连接状态。此前的通用 ping 会把 DEEPCOIN 误当 OKX 地址并误标 `ACTIVE`。
 - 迁移 `V44__deepcoin_connections_unverified.sql` 把被误标的存量行（`venue='DEEPCOIN' AND status='ACTIVE'`）改回 `PENDING` 并写 `last_error`（其它 venue 不受影响）。
 - 深币实盘下单适配器**未实现**（D8 / M6 范围）；前端对 DEEPCOIN 连接禁用「校验」按钮并显示说明。
+
+## 13. 模拟盘持仓实时视图与清理（2026-12-07 新增，需求 §16.4 / §16.6）
+
+持仓数据仍由 Python 执行引擎在成交时写入 `positions` 表（现货口径：卖出须有持仓、数量回零删行）；
+本节在其上提供只读的实时持仓视图（现价 / 市值 / 浮动盈亏 / 止损止盈 / 成交来源）、
+以「减仓卖单」实现的平仓，以及仅限测试账户的强制删除入口，全部动作写审计。
+
+### 13.0 迁移 V45 与测试账户回填
+
+`V45__paper_positions_live_and_cleanup.sql`：
+
+- `accounts` 新增 `test_account BOOLEAN NOT NULL DEFAULT FALSE`。为 TRUE 的模拟账户允许
+  「强制删除持仓」「连同持仓删除账户」（需求 §16.6；系统没有管理员角色，故用显式标记代替）。
+- **存量回填（有意为之，让 8 月接口测试遗留的测试账户能在界面上直接清理）**：`mode='PAPER'`
+  且名称命中测试前缀（`^(e2e-|chart-ref-|test|smoke-|pytest-)`，忽略大小写）/ 含「测试」/
+  名为 `agent-paper` / 空串的账户置 `test_account = TRUE`；真实账户不受影响。
+- 新表 `paper_audits(user_id, account_public_id, account_name, action, detail, created_at)`，
+  两个索引 `(user_id, created_at DESC)`、`(account_public_id)`。**不用 `execution_audits`**：
+  它对账户 `ON DELETE CASCADE`，账户删除后无法回溯；本表以 public_id 快照引用账户、无外键，
+  账户删除后行保留。
+
+### 13.1 持仓增强（`GET` / `PATCH /api/v1/paper/accounts/{publicId}` 的 `positions[]`，字段只增不改）
+
+```json
+{
+  "instrumentId": "CN:SPOT:000019.SZ",
+  "quantity": "1400",
+  "avgPrice": "6.357142857142857143",
+  "instrumentName": "深粮控股",
+  "side": "LONG",
+  "markPrice": "6.35",
+  "markPriceSource": "CANDLE",
+  "marketValue": "8890",
+  "unrealizedPnl": "-10.0000000000000002",
+  "unrealizedPnlPct": "-0.1124",
+  "currency": "CNY",
+  "stopPrice": null,
+  "targetPrice": null,
+  "sourceFillCount": 7,
+  "firstFillAt": "2026-09-23T08:11:06Z",
+  "lastFillAt": "2026-11-05T08:12:04Z",
+  "source": "FILLS"
+}
+```
+
+- `markPrice`：**最新价口径**（2026-12-08 起，需求 §16.4 随行情刷新）——在该标的的
+  5m / 15m / 1h / 4h / 1d 五个周期里取 **open_time 最新**的一根 K 线收盘价（open_time 相同取
+  周期更细的）。查询实现为「每个周期各取最新一根（各自走
+  `(instrument_id, interval, open_time DESC)` 索引），再在返回的几行里取其中最新」——
+  不能写成跨周期 `IN + ORDER BY open_time DESC`：那会丢弃索引有序性、把命中周期的全部
+  K 线取出来排序（生产实测单标的 8517 行 / 119 ms；改写后 0.315 ms）。持仓接口前端每
+  3 秒轮询一次。盘中新 K 线到来即刷新，
+  不再是「有日线取日线」的旧口径。取不到「最新价」时回退**估值口径** markPrice
+  （1d → 1h，供权益 / 风控 / 仓位上限，两口径分离），再取不到回退 `avgPrice` 且
+  `markPriceSource = "AVG_PRICE"`（有 K 线时为 `"CANDLE"`，来源标记不新增枚举值，
+  两种口径的差异由前端在悬停说明里解释）。
+- `marketValue = quantity × markPrice`；`unrealizedPnl = (markPrice − avgPrice) × quantity`；
+  `unrealizedPnlPct = unrealizedPnl × 100 ÷ (avgPrice × quantity)`，保留 4 位小数（HALF_UP），
+  除数为 0 时为 `"0"`。金额 / 价格沿用 `stripTrailingZeros` 的字符串口径。
+- `instrumentName`：标的库名称，标的不存在时 null；`side`：`LONG`（数量 ≥ 0）/ `SHORT`；
+  `currency`：账户币种。
+- `stopPrice` / `targetPrice`：同账户同标的**最近一次 EXECUTED 计划** `input` 的 `stop` / `target`
+  （与持仓中监控同源）；没有计划或字段缺失为 null。
+- `sourceFillCount` / `firstFillAt` / `lastFillAt`：该账户该标的的成交统计（fills 经 orders 关联）；
+  无成交记录为 `0` / null / null，且 `source = "LEGACY"`（历史或导入数据）；有成交为 `"FILLS"`。
+- 增强只作用于账户详情类接口（`GET` / `PATCH` 账户、`PUT` test-account）；
+  **`GET /accounts`（列表）不做增强**（行情图账户下拉频繁调用），但同样新增 `testAccount` 字段。
+- `AccountSummaryResponse` 与 `AccountDetailResponse` 均新增 `testAccount: boolean`。
+
+### 13.2 标记测试账户
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `PUT` | `/api/v1/paper/accounts/{publicId}/test-account` | 请求体 `{"testAccount": true}`（`@NotNull`），返回 200 与 `AccountDetailResponse` |
+
+- 非本人账户 → **403** `messageZh「无权访问该账户」`；账户不存在 → **404**；body 缺字段 → 400。
+- 写审计 `TEST_ACCOUNT_MARK` / `TEST_ACCOUNT_UNMARK`。
+
+### 13.3 平仓（创建减仓卖单）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `POST` | `/api/v1/paper/accounts/{publicId}/positions/{instrumentId}/close` | 请求体 `{"price": "6.35", "quantity": "1400"}`（两字段都可省略），返回 **201** 与 `OrderResponse` |
+
+- `quantity` 缺省为全部持仓；`price` 缺省为现价（与持仓现价同一「最新价」口径，见 §13.1；
+  取不到再退估值口径 1d → 1h），仍取不到则 **400**
+  `messageZh「无法获取现价，请指定平仓价格」`。
+- 行为：走既有 `POST /api/v1/paper/orders` 流程创建一笔 `SELL` 订单（`mode=PAPER`、
+  `orderType=MARKET`、`autoExecuted=false`），由执行引擎撮合成交后持仓自动消失（模拟盘市价单
+  按订单自带价格成交，故必须带 price）。熔断 / 冷静期与限额矩阵对减仓（SELL 且有持仓）放行，
+  平仓不受账户熔断影响。
+- 错误（错误体含 `messageZh`）：
+  - 非本人账户 → **403**「无权访问该账户」；账户 / 持仓不存在 → **404**「该账户没有这个标的的持仓」；
+  - 数量超过持仓 → **400**「平仓数量不能超过持仓数量」；
+  - A 股（CN_STOCK）数量不是 100 的整数倍 → **400**「A 股平仓数量必须是 100 股的整数倍」；
+  - 价格非正数 → **400**（如「price 必须 > 0」）；
+  - 同标的已有一笔 NEW 状态的平仓单 → **409**「已有一笔平仓单在等待成交，请稍候」。
+- 校验顺序：账户 → 持仓 → 数量上限 → A 股手数 → 价格 → 重复平仓 → 下单。
+- `instrumentId` 含冒号（如 `CN:SPOT:000019.SZ`），前端做 URL 编码，后端 `@PathVariable` 接收。
+
+### 13.4 强制删除持仓（仅测试账户）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `DELETE` | `/api/v1/paper/accounts/{publicId}/positions/{instrumentId}` | 成功返回 **204** |
+
+- 非测试账户 → **403** `messageZh「只有测试账户可以强制删除持仓。请先把账户标记为测试账户，或改用「平仓」」`；
+  持仓不存在 → **404**「该账户没有这个标的的持仓」；非本人 → **403**「无权访问该账户」。
+- 直接删除 `positions` 行，**不调整 cash**（不结算盈亏）；写审计 `POSITION_FORCE_DELETE`
+  （detail 含标的、数量、均价、删除前现金）。
+
+### 13.5 删除账户（含 force）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `DELETE` | `/api/v1/paper/accounts/{publicId}?force=true` | `force` 缺省或 false 时行为同既有删除；`force=true` 连同持仓删除账户，**仅测试账户** |
+
+- 既有行为不变的 409 文案更新：仍有持仓时
+  `messageZh「账户仍有持仓（N 条）：请在持仓列表逐个「平仓」后再删除；测试账户可以勾选「连同持仓一起删除」」`；
+  NEW 订单 409 文案不变。
+- `force=true`：非测试账户 → **403**
+  `messageZh「只有测试账户可以连同持仓一起删除账户。请先把账户标记为测试账户，或先逐个「平仓」」`；
+  测试账户 → 204，对每条持仓写审计 `POSITION_FORCE_DELETE`，再写一条 `ACCOUNT_FORCE_DELETE`
+  （detail 含账户名、现金、持仓条数、订单条数），然后走既有删除流程（组合 / 订阅 / 遗留策略软引用
+  清理、订单与成交删除、账户删除）。**跳过「仍有持仓」检查，不跳过 NEW 订单检查**；不结算现金。
+
+### 13.6 审计查询
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/v1/paper/audits?accountPublicId=&page=0&size=20` | 返回 `{items, page, size, total}` |
+
+- 只返回当前用户自己的审计（系统无管理员角色），按 `created_at` 倒序（`id` 为稳定次序）；
+  `accountPublicId` 可省略（返回该用户全部）；`size` 缺省 20、上限 100、下限 1；`page` 从 0 起。
+- `items[]` 字段：`id`、`accountPublicId`、`accountName`（操作时的账户名快照）、`action`
+  （`TEST_ACCOUNT_MARK` / `TEST_ACCOUNT_UNMARK` / `POSITION_FORCE_DELETE` / `ACCOUNT_FORCE_DELETE`）、
+  `detail`、`createdAt`。
+
+### 13.7 后端实现落点（2026-12-07）
+
+- `paper/service/PaperPositionViewService`：持仓增强视图（现价 / 盈亏 / 止损止盈 / 成交来源）；
+- `paper/service/PaperPositionService`：平仓与强制删除持仓；
+- `paper/service/PaperAuditService` + `paper/domain/PaperAudit` + `paper/repo/PaperAuditRepository`：
+  审计写入与分页查询；
+- `paper/service/PaperService`：`getAccount` / `updateAccount` 产出增强持仓、
+  `deleteAccount(principal, publicId, force)`、`markTestAccount`；
+- 既有公共方法签名不变（`deleteAccount` 两参重载保留转发）。
+
+## 14. 提醒事件筛选、分面与理由详情（2026-12-07 新增，需求 §16.7）
+
+### 14.1 列表接口 `GET /api/v1/alert-events`
+
+既有端点扩展查询参数（全部可选、可任意组合；既有 `unread` / `level` / `page` / `size` 语义不变）：
+
+| 参数 | 说明 |
+| --- | --- |
+| `unread` | boolean，缺省 false；为 true 时只返回未读 |
+| `level` | `INFO` / `WARN` / `CRITICAL`；非法 → **400**（messageZh「提醒级别不合法：…，只支持 INFO / WARN / CRITICAL」） |
+| `eventType` | 事件类型码，精确匹配（如 `SIGNAL_CREATED`） |
+| `market` | 资产类别 `CN_STOCK` / `CRYPTO`；非法 → **400**（messageZh「市场类型不合法：…，只支持 CN_STOCK / CRYPTO」） |
+| `instrumentId` | 标的代码，精确匹配（如 `CN:SPOT:000019.SZ`，注意 URL 编码冒号） |
+| `from` / `to` | ISO-8601 时间点（如 `2026-12-01T00:00:00Z`）；`from` 含、`to` 不含（`created_at >= from AND created_at < to`）；非法 → **400**（messageZh「时间格式不合法：…，请使用 ISO-8601 格式」） |
+| `q` | 搜索词，对 `title` / `body` 不区分大小写模糊匹配；去首尾空白后为空视为不过滤；超过 100 字符截断到 100 |
+| `page` | 缺省 0；负数 → **400** |
+| `size` | 缺省 20、上限 200；负数 → **400** |
+
+参数非法一律 400 `VALIDATION_ERROR`，错误体含中文 `messageZh`。
+
+响应：
+
+```json
+{
+  "items": [ { "publicId": "…", "eventType": "ORDER_FILLED", "level": "INFO",
+               "title": "已成交 买入 000019.SZ", "body": "数量 200 @ 6.17",
+               "status": "SENT", "attempts": 0, "deliveryNote": null, "aggregatedCount": 1,
+               "readAt": null, "createdAt": "2026-12-07T03:20:11Z",
+               "instrumentId": "CN:SPOT:000019.SZ", "assetClass": "CN_STOCK",
+               "detail": { "trigger": "订单全部成交",
+                           "facts": [ { "label": "成交数量", "value": "200", "time": null },
+                                      { "label": "成交价", "value": "6.17 CNY", "time": null },
+                                      { "label": "信号时间", "value": null, "time": "2026-12-06T08:30:00Z" } ],
+                           "source": "账户「主账户」· A 股模拟",
+                           "suggestedAction": "到模拟盘查看持仓",
+                           "links": [ { "kind": "paper", "label": "查看持仓", "accountPublicId": "…" } ] } } ],
+  "page": 0, "size": 20, "total": 57, "unreadCount": 12,
+  "facets": {
+    "levels":      [ { "value": "INFO", "count": 10 } ],
+    "eventTypes":  [ { "value": "SIGNAL_CREATED", "count": 40 } ],
+    "markets":     [ { "value": "CRYPTO", "count": 30 } ],
+    "instruments": [ { "value": "CN:SPOT:000019.SZ", "label": "深粮控股", "count": 12 } ]
+  }
+}
+```
+
+- `Event` 视图在既有字段基础上**追加** `instrumentId`、`assetClass`（可为 null）、
+  `detail`（可为 null）；既有字段与含义不变（历史事件两列可为 null）。
+- `title` 读取时按已知的历史格式改写为中文（标题是落库文本，历史行不改；见 §14.4）。
+- `total` = 与列表分页**完全同口径**（全部筛选条件、**含 `unread`**、不含分页）下的条数
+  ——`unread=true` 时 `total` 即未读条数，前端按它算总页数；`unreadCount` = 除 `unread`
+  外其它筛选条件都生效时的未读条数（不受 `unread` 参数影响）。
+- `facets` 分面语义（标准分面）：每个维度的计数 = **除该维度自身的筛选外**、其余筛选条件
+  都生效时的分组计数。例如带 `level=CRITICAL` 查询时，`levels` 分面仍给出全部级别的计数
+  （供筛选器显示每个级别各多少条），而 `eventTypes` / `markets` / `instruments` 只统计
+  CRITICAL 事件。`instruments` 按计数倒序取前 50，`label` 取 `instruments.name`
+  （查不到用代码本身）；某维度没有数据时给空数组。分面计数与 `total` / `unreadCount`
+  一并先按当前用户过滤，越权不可见。
+
+### 14.2 `detail` 理由详情
+
+读取列表时按 payload + 关联实体（订单 / 账户 / 信号 / 策略 / 标的）现算，**不落库、不改历史事件**；
+页内对同一 id 的关联实体查询做缓存。结构：
+
+| 字段 | 说明 |
+| --- | --- |
+| `trigger` | 触发条件，一句人话 |
+| `facts` | 关键数值数组 `{label, value, time}`；`label` 中文、`value` 已格式化（数字去尾零：`200.000000000000000000` → `200`；金额带币种；倍数用「倍」不用 `x`），`time` 为 ISO-8601 时刻字符串（可空）——有 `time` 的条目 `value` 为 null，前端按浏览器本地时区格式化（目前只有「信号时间」） |
+| `source` | 来源：策略 / 规则 / 账户 / 订单；兜底为事件类型的中文名（11 种事件的叫法与前端 `ALERT_EVENT_TYPE_LABELS` 的 zh 一致），未知类型「系统提醒」，不输出事件码 |
+| `suggestedAction` | 建议动作，一句 |
+| `links` | 语义化深链数组；**后端不拼前端路由**，元素 `{kind: "market" \| "paper" \| "position" \| "strategy", label, instrumentId?, interval?, accountPublicId?, strategyPublicId?}`，前端自行拼路由 |
+
+各类型组装规则：
+
+- **`SIGNAL_CREATED`**（payload `{signalId, instrumentId, interval}`）：查信号得到策略名与方向。
+  trigger「策略在 K 线收盘后给出交易信号」；facts：策略、标的、周期、方向（买入 / 卖出）、
+  信号时间（`time` 字段，前端本地时区格式化）；source「策略「X」」；suggestedAction「到行情图
+  查看信号位置，或用「策略仓位」按它生成方案」；links：`market`（instrumentId + interval）。
+  信号 / 策略查不到走兜底（source 显示事件中文名「信号创建」，不输出 `signalId` 等内部 ID）。
+- **`ORDER_FILLED` / `ORDER_REJECTED`**（payload `{orderId}`）：查订单与账户。
+  trigger「订单全部成交」/「订单被拒绝」；facts：账户、标的、方向、成交数量、成交价（FILLED）/
+  委托价（REJECTED）、金额（数量 × 价格，带币种）、是否自动执行（是 / 否）、
+  拒绝原因（仅 REJECTED；已知英文原因映射中文：`insufficient cash` → 现金不足、
+  `insufficient position` → 持仓不足、`quantity must be positive` → 数量必须为正数、
+  `CN_STOCK quantity must be a positive multiple of 100` → A 股数量必须是 100 股的整数倍、
+  `RISK_MAX_ORDER_VALUE` → 单笔订单金额超限、`RISK_MAX_ORDERS_PER_MINUTE` → 每分钟下单次数超限、
+  `RISK_MAX_POSITION_VALUE_PER_INSTRUMENT` → 单标的持仓金额超限、
+  `RISK_MAX_TOTAL_POSITION_VALUE` → 总持仓金额超限；未知值原样返回）；
+  source「账户「X」· A 股模拟 / 加密货币模拟」；suggestedAction「到模拟盘查看持仓」/
+  「检查现金与持仓后重试；仍失败请查看账户限额」；links：`paper`（accountPublicId）。
+  订单查不到走兜底。
+- **风控类**（`RISK_LIMIT_BREACH` / `DRAWDOWN_ALERT` / `RISK_LEVEL_CHANGED` / `SL_TP_TRIGGERED` /
+  `LIQUIDITY_GATE_TRIGGERED` / `LADDER_PROMOTED` / `LADDER_DEMOTED` / `DAILY_REPORT`）：
+  payload 的键用一张「键 → 中文标签」字典渲染 facts；未知键直接跳过（不把英文字段名输出给用户）；
+  `planPublicId` / `signalId` 这类对用户无意义的内部 ID 也不输出（账户入口由 `accountId` 的
+  深链提供）。字典收录（按各产生点实际 payload）：`accountId` → 账户（解析出账户名）、
+  `instrumentId` → 标的、`interval` → 周期、`strategyId` → 策略（解析出策略名）、
+  `side` → 方向、`qty` → 数量、`price` → 价格、`ruleCode` → 触发规则、`failedChecks` → 触发规则、
+  `checks` → 触发规则、`usagePct` → 保证金占用、`exposure` → 敞口（单位「倍」）、`riskPct` → 单笔风险、
+  `drawdownPct` → 回撤、`lossPct` → 日亏损、`consecutiveRejections` → 连续被拒次数、
+  `consecutiveLosses` → 连续亏损笔数、`lastReason` → 最近原因（已知英文映射中文）、
+  `fromLevel` → 变化前等级、`toLevel` → 变化后等级（`LOW/MEDIUM/HIGH` → 低 / 中 / 高）、
+  `kind` → 类型（`STOP_LOSS` → 止损 / `TAKE_PROFIT` → 止盈）、`date` → 日期、
+  `closedTrades` → 平仓笔数、`wins` → 盈利笔数、`realizedPnl` → 已实现盈亏、
+  `orderCount` → 订单数、`openPositions` → 持仓数。
+  `failedChecks` / `checks` 的 detail 句子里残留的原始记号一并人话化（规则与前端
+  `humanizeDetail` 一致）：`LOW/MEDIUM/HIGH` → 低风险 / 中风险 / 高风险、
+  `SCALP/INTRADAY/SWING/POSITION` → 剥头皮 / 短线 / 波段 / 长线、`R:R` → 盈亏比、
+  `1.5x` → `1.5 倍`。
+  trigger 取事件标题，读取时与列表标题同一套人话化（先按已知历史格式改写、再把残留记号
+  `MEDIUM` / `1.5x` / `R:R` 转中文，2026-12-08 起——落库文本不改，与列表口径一致）；
+  suggestedAction 按类型：
+  限额触发 →「检查持仓与限额，必要时减仓」；日亏损 / 回撤 →「当日交易已被暂停，请评估是否继续」；
+  止损止盈 →「价格已触及止损 / 止盈位，请确认持仓」；流动性闸门 →「该标的当前流动性不足或不在
+  交易时段，信号未执行」；阶梯 →「到策略页查看额度变化」；日报 →「查看当日交易汇总」。
+  links：`position`（有 accountId 时，label「查看持仓」）。
+- **其它 / 兜底**（类型未知或关联数据查不到）：trigger = 事件标题（读取时同样人话化）；
+  facts 用同一张字典渲染
+  payload；source = 事件类型中文名（未知类型「系统提醒」，不输出事件码）；
+  suggestedAction「查看相关页面了解详情」；links 空。
+
+### 14.3 迁移 V46 与回填规则
+
+`V46__alert_events_filters.sql`（幂等，可重复执行）：
+
+- `alert_events` 新增 `instrument_id VARCHAR(64)`、`asset_class VARCHAR(32)`；
+- 回填（对非法 JSON 安全，不做无保护的 `::jsonb` 强转，用正则从文本取值）：
+  1. `instrument_id` ← payload 里的 `"instrumentId":"…"`；
+  2. 订单类事件 `instrument_id` ← `orders.instrument_id`（payload 里 `"orderId"` 为数字或字符串；
+     提取串先校验 `^[0-9]{1,18}$` 再经 CASE 转 bigint——超长纯数字串 / 非数字串安全跳过，
+     不会让启动迁移报错）；
+  3. `asset_class` ← `instruments.asset_class`（按 `instrument_id` 关联；关联不到且 payload 有
+     `accountId` 时经 `accounts.asset_class` 补，同样带 1–18 位数字校验的 CASE 防护）；
+- 索引：`(user_id, instrument_id, created_at DESC)`、`(user_id, event_type, created_at DESC)`。
+
+### 14.4 事件写入补全与文案
+
+- 事件落库的唯一公共入口 `AlertEventService.publish` 统一补全 `instrument_id` / `asset_class`
+  （payload 带 `instrumentId` 直接取；只有 `orderId` 查订单取标的；`asset_class` 优先按标的查
+  `instruments`，取不到经 payload `accountId` 取 `accounts.asset_class`；解析失败不影响写入）。
+- **新事件标题全中文**（需求 §16.7）：`OrderAlertPoller` →「已成交 买入 000019.SZ」/
+  「订单被拒 卖出 ETH-USDT」；`SignalAlertPoller` →「买入 · 000768.SZ 1d」。方向用中文、
+  标的用**短码**（按冒号分段 ≥ 3 段时取最后一段，如 `CN:SPOT:000019.SZ` → `000019.SZ`；
+  其余原样）；信号正文策略名为空时兜底「未命名策略」；正文数字去尾零（不再出现 36 位小数）、
+  拒绝原因映射中文。既有历史行（标题是落库文本）不改。
+- **历史标题读取时改写**：`title` 在读取侧按两种已知的历史格式改写，其余原样——
+  `BUY · CN:SPOT:000768.SZ 1d` → `买入 · 000768.SZ 1d`（方向不分大小写，标的取短码）；
+  `订单被拒 BUY CN:SPOT:000019.SZ` → `订单被拒 买入 000019.SZ`。新格式的中文标题不匹配
+  这两种格式，原样返回。
+
+## 15. 仓位计算：结构化调整建议与校验口径（2026-12-07 新增，需求 §16.0 / §16.3 / §16.5）
+
+`POST /api/v1/position-plans/calculate` 的 `verdict` 在既有 `allowed` / `checks` / `suggestions`
+之外**追加** `adjustments`（可选调整建议）；既有键与含义不变，计划落库的 verdict JSON 同样追加
+`adjustments` 键（`POST /position-plans` 保存的快照）。
+
+### 15.1 `verdict.adjustments` 结构与「每条检查二选一」约定
+
+```json
+{"kind": "LEVERAGE", "check": "LIQ_BUFFER", "value": "9"}
+```
+
+- `kind`：`LEVERAGE` / `STOP` / `TARGET`。`LEVERAGE` 的 `value` 是 1–10 的整数字符串（前端直接
+  替换杠杆输入）；`STOP` / `TARGET` 的 `value` 是价格字符串，按 8 位小数输出（前端直接替换
+  止损 / 止盈输入框）。
+- `check`：产生该建议的检查码（如 `LIQ_BUFFER` / `RISK_TIER_MATCH` / `RR_MIN` / `CASH_SUFFICIENT`）。
+- **每种 kind 至多一条**（前端只取第一条）：多条检查产出同一种 kind 时，按「套回建议后剩余
+  阻断条数最少、其次与当前值差最小」保留一条。
+- **每条未通过的阻断检查二选一**：要么有一条结构化建议（其 `check` 即该检查码），要么在
+  `suggestions` 里有一条文字建议——同一条检查不会两者都给；全部通过时 `adjustments` 为空表。
+- 每个候选都经过**模拟验证**：把修改后的参数套回整条计算链（止损推导 → 仓位 → 全部检查项），
+  只有当「未通过的阻断检查条数」比原来**严格减少**时才输出；候选参数导致计算抛异常的直接丢弃。
+  没有可行候选时不给结构化建议，由 `suggestions` 的文字兜底。
+
+### 15.2 各检查的取值规则
+
+| 检查码 | kind | 取值规则 |
+| --- | --- | --- |
+| `LIQ_BUFFER` | `LEVERAGE` | 在 1–10 里穷举（不含当前值），取「使本检查通过」且按 15.1 择优的一个；没有则不给 |
+| `LIQ_BUFFER` | `STOP` | 仅限非区域止损模式（区域止损的止损价由区域边界推导，前端没有可直接替换的输入）：`新止损幅度 = 强平缓冲上限 × 0.98`，按当前杠杆换算成价格并向入场价方向取整到 8 位小数；模拟不过依次用 0.95、0.90 重试，仍不过不给 |
+| `RISK_TIER_MATCH` | `LEVERAGE` | 只有「敞口超过等级上限」这一半失败时给（穷举规则同上，目标本检查通过）；「单笔风险超过上限」的一半不给结构化建议，只给文字（降杠杆救不了止损距离） |
+| `RR_MIN` | `TARGET` | `入场价 ± \|入场价 − 实际止损\| × 周期最小盈亏比`（做多向上、做空向下——远离入场价的方向取整到 8 位小数）；实际止损对区域止损模式取推导出的止损价 |
+| `CASH_SUFFICIENT` | `LEVERAGE` | 在当前杠杆 +1 到 10 里穷举，规则同上 |
+| `MIN_QTY` / `MIN_NOTIONAL` | — | 只给文字建议（最小下单量 / 最小名义卡点无法用杠杆或换价解开）。`MIN_QTY` 不通过时说明句为「算出来的数量 X，取整后 Y，小于最小下单量 Z」——把理论数量与整手取整后的数量都摆出来（A 股默认整手会把不足一手的数量——如 67.62 股——向下取整成 0，只显示「数量 0 < 最小下单量 100」用户无法理解卡点，2026-12-08 起按 §16.3「每个数字可解释」展开）；通过时保持「数量 X ≥ 最小下单量 Y」。说明句里的数量按显示格式输出（`Decimals.qtyText`，2026-12-08 起）：最多 4 位小数、去尾零、整数不带 `.0`——如「算出来的数量 54.5455，取整后 0，小于最小下单量 100」；接口 `computed` 的 `qty` / `theoreticalQty` 仍是 8 位程序格式，不受影响 |
+
+文字建议（`suggestions`）全部说人话：不出现枚举原码（`LOW/MEDIUM/HIGH`、`SCALP/…`）、
+不出现 `x` 与 `R:R` 记号（倍数写「倍」，`R:R` 写「盈亏比」）。
+
+### 15.3 盈亏比按 4 位小数显示精度比较（口径调整）
+
+后端返回的盈亏比本来就是 4 位小数（`computed.rr` 走 `Decimals.multiple`），但校验此前用
+全精度比较——界面把入场 / 止损 / 止盈取整到 10 位有效数字显示后，出现「显示 2.5 与 2.5 一致
+却被按 2.49999995 < 2.5 拦截」的走查实测问题。2026-12-07 起：盈亏比**四舍五入到 4 位小数
+（HALF_UP）后 ≥ 周期下限（同样取 4 位小数）**即通过，`checks` 的说明句显示的就是这两个取整值，
+不会出现「X < X」。与前端本地判断同一口径（`apps/web/src/features/markets/positionZone.ts`
+的 `meetsMinRr`）。
+
+### 15.4 A 股默认整手与最小下单量
+
+执行引擎对 A 股要求数量是 100 股的正整数倍。计算接口此前只有请求显式传 `qtyStep` / `minQty`
+才按手取整与检查最小数量，前端仓位区与信号计划都不传，算出的 67.62 股、140 股会通过全部校验、
+下单时才被引擎拒绝。2026-12-07 起：请求**未显式传 `qtyStep` / `minQty`** 且计划所属账户是
+A 股账户（`assetClass = CN_STOCK`，按请求的 `accountPublicId` 查账户）时，默认
+`qtyStep = 100`、`minQty = 100`——67.62 股被 `MIN_QTY` 拦下、167.62 股被取整成 100 股。
+显式传了就以请求为准；账户查不到（含 `accountPublicId` 缺省 / 非法 / 不存在）不抛异常、
+不套默认值，保持计算接口原有宽松行为。信号计划走同一入口，自动受益。
+
+### 15.5 信号计划的止盈取整方向
+
+信号计划轮询器（§1.3）的止损 / 止盈推导调整口径：先把入场价、止损价各自取整到 8 位小数，
+再从**取整后的**两者推止盈；推导出的止盈按**远离入场价**的方向取整（做多向上 `UP`、
+做空向下 `DOWN`，8 位小数），保证取整后「盈利距离 ÷ 止损距离 ≥ 周期最小盈亏比」恒成立。
+此前推导用未取整的止损距离算止盈、再各自四舍五入到 8 位，取整后的盈亏比有一半概率略低于
+周期下限，计划被 `RR_MIN` 拦截记成影子单（端到端自动下单时灵时不灵）。payload 自带且在盈利
+一侧的止盈保持现状（四舍五入到 8 位）——它低于下限是信号本身的问题，照旧由 `RR_MIN` 拦截。
+`LIVE` 影子单的推导随之变成「取整后的值」（与计划链路同一函数，规则不漂移）。
+
+### 15.6 校验文案口径（需求 §16.0）
+
+`checks[].detail` 与 `suggestions[]` 面向普通用户：风险等级与周期档一律中文标签
+（低风险 / 中风险 / 高风险；剥头皮 / 短线 / 波段 / 长线，与前端 `RISK_LEVEL_LABELS` /
+`PERIOD_TIER_LABELS` 一致），倍数统一写「倍」，`R:R` 写「盈亏比」，`MIN_QTY` 说明句见 §15.2
+（不通过时「算出来的数量 X，取整后 Y，小于最小下单量 Z」，2026-12-08 起），`MARGIN_CAP`
+收敛说明句统一用「数量」不说「手」（如「理论数量 X 需 …% 占用，已按上限收敛到 Y」）。
+风控预检 / 下单风控（§5）、加仓检查与持仓监控产生的提醒（等级变化标题 / 正文用
+`RiskTier.labelZh()` 与「倍」；强平缓冲正文「杠杆 N 倍」）同批改齐。
+历史事件落库文本不改：提醒列表 / 详情读取时对标题与正文再套一层记号人话化——标题先
+`humanizeTitle`（两种已知历史格式）再 `humanizeCodes`，正文直接 `humanizeCodes`，理由详情的
+「触发条件」取人话化后的标题（与列表标题同一口径，2026-12-08 起，§14.2）——历史行里
+残留的 `MEDIUM` / `1.5x` / `R:R` 按同一套规则转中文；`eventKey` 等结构化键保留原码。
