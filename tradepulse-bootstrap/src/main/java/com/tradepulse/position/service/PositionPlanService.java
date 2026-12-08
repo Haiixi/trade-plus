@@ -707,7 +707,11 @@ public class PositionPlanService {
                 String code = String.valueOf(check.get("code"));
                 String nameZh = com.tradepulse.paper.support.OrderRiskEvaluation.checkNameZh(code);
                 String detail = String.valueOf(check.get("detail"));
-                parts.add((nameZh == null ? code : nameZh) + (detail == null ? "" : " " + detail));
+                if (detail != null && nameZh != null && detail.startsWith(nameZh)) {
+                    parts.add(detail);
+                } else {
+                    parts.add((nameZh == null ? code : nameZh) + (detail == null ? "" : " " + detail));
+                }
             }
             return parts.isEmpty() ? null : String.join("；", parts);
         } catch (RuntimeException ex) {

@@ -47,7 +47,15 @@ public record OrderRiskEvaluation(
             Map.entry("LADDER_NOTIONAL", "策略单笔名义限额"),
             Map.entry("LADDER_ORDERS_PER_DAY", "策略每日下单次数"),
             Map.entry("LADDER_EXPOSURE", "策略敞口限额"),
-            Map.entry("LADDER_DAILY_LOSS", "策略日亏损限额"));
+            Map.entry("LADDER_DAILY_LOSS", "策略日亏损限额"),
+              Map.entry("RR_MIN", "盈亏比"),
+              Map.entry("RISK_TIER_MATCH", "风险等级匹配"),
+              Map.entry("LIQ_BUFFER", "强平缓冲"),
+              Map.entry("MARGIN_CAP", "保证金占用"),
+              Map.entry("CASH_SUFFICIENT", "可用现金"),
+              Map.entry("STOP_DISTANCE_DEVIATION", "止损距离偏差"),
+              Map.entry("ZONE_TOO_NARROW", "区域过窄"),
+              Map.entry("ZONE_TOO_WIDE", "区域过宽"));
 
     /** 检查码的中文名；未知码返回 null（调用方只输出 detail，不输出码）。 */
     public static String checkNameZh(String code) {
