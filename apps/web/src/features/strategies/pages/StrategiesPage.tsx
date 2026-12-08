@@ -941,44 +941,50 @@ export function StrategiesPage() {
                     {loadingDetail && <p className="muted">{t('loading_general')}</p>}
                     {detail && (
                       <div className="strategy-about">
-                        <div>
-                          <div className="eyebrow">{t('strategy_metadata')}</div>
-                          <div className="snapshot-list strategy-meta-card" style={{ marginTop: 12 }}>
-                            <div className="snapshot-row">
-                              <span>{t('meta_public_id')}</span>
-                              <span className="mono small">{detail.publicId}</span>
-                            </div>
-                            <div className="snapshot-row">
-                              <span>{t('asset_class')}</span>
-                              <span>{enumLabel(ASSET_CLASS_LABELS, detail.assetClass, lang)}</span>
-                            </div>
-                            <div className="snapshot-row">
-                              <span>{t('dialect')}</span>
-                              <span>{detail.latestVersion ? enumLabel(DIALECT_LABELS, detail.latestVersion.dialect, lang) : '—'}</span>
-                            </div>
-                            <div className="snapshot-row">
-                              <span>{t('ver_version_no')}</span>
-                              <span>{detail.latestVersion?.versionNo ?? '—'}</span>
-                            </div>
-                            <div className="snapshot-row">
-                              <span>{t('meta_error_count')}</span>
-                              <span>{detail.errorCount}</span>
-                            </div>
-                            <div className="snapshot-row">
-                              <span>{t('meta_updated_at')}</span>
-                              <span className="mono small">{formatLocaleDateTime(detail.updatedAt, lang)}</span>
-                            </div>
-                          </div>
-                          {detail.lastError && (
-                            <div className="strategy-error" role="alert">
-                              <strong>{t('meta_last_error')}</strong>
-                              <span>{detail.lastError}</span>
-                              <em>{detail.latestVersion && detail.latestVersion.dialect === 'PYTHON'
-                                ? '当前语言：Python。策略运行器要求脚本定义 on_bar(ctx)；图表脚本（init/step）不能直接作为策略运行。'
-                                : '检查脚本入口与语言设置。'}</em>
-                            </div>
-                          )}
+                        <aside className="strategy-side">
+                          <section className="side-card">
+                            <header className="side-card-head">
+                              <span className="eyebrow">{t('strategy_metadata')}</span>
+                            </header>
+                            <dl className="side-meta">
+                              <div>
+                                <dt>{t('meta_public_id')}</dt>
+                                <dd className="mono">{detail.publicId}</dd>
+                              </div>
+                              <div>
+                                <dt>{t('asset_class')}</dt>
+                                <dd>{enumLabel(ASSET_CLASS_LABELS, detail.assetClass, lang)}</dd>
+                              </div>
+                              <div>
+                                <dt>{t('dialect')}</dt>
+                                <dd>{detail.latestVersion ? enumLabel(DIALECT_LABELS, detail.latestVersion.dialect, lang) : '—'}</dd>
+                              </div>
+                              <div>
+                                <dt>{t('ver_version_no')}</dt>
+                                <dd>{detail.latestVersion?.versionNo ?? '—'}</dd>
+                              </div>
+                              <div>
+                                <dt>{t('meta_error_count')}</dt>
+                                <dd className={detail.errorCount > 0 ? 'is-down' : ''}>{detail.errorCount}</dd>
+                              </div>
+                              <div>
+                                <dt>{t('meta_updated_at')}</dt>
+                                <dd className="mono">{formatLocaleDateTime(detail.updatedAt, lang)}</dd>
+                              </div>
+                            </dl>
+                            {detail.lastError && (
+                              <div className="strategy-error" role="alert">
+                                <strong>{t('meta_last_error')}</strong>
+                                <span>{detail.lastError}</span>
+                                <em>{detail.latestVersion && detail.latestVersion.dialect === 'PYTHON'
+                                  ? '当前语言：Python。策略运行器要求脚本定义 on_bar(ctx)；图表脚本（init/step）不能直接作为策略运行。'
+                                  : '检查脚本入口与语言设置。'}</em>
+                              </div>
+                            )}
+                          </section>
+                        </aside>
 
+                        <div className="strategy-main">
                           <StrategyExecutionPanel
                             assetClass={detail.assetClass}
                             subscriptions={detail.subscriptions ?? []}
@@ -988,9 +994,7 @@ export function StrategiesPage() {
                                 .catch(() => undefined);
                             }}
                           />
-
                         </div>
-
                       </div>
                     )}
                   </div>
