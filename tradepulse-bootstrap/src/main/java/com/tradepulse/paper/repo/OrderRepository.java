@@ -74,4 +74,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Modifying
     @Query("update Order o set o.bookId = null where o.bookId = :bookId")
     int clearBook(@Param("bookId") Long bookId);
+
+    @org.springframework.data.jpa.repository.Query(value = "select count(*) from orders where allocation_id = :allocationId", nativeQuery = true)
+    long countByAllocation(@org.springframework.data.repository.query.Param("allocationId") Long allocationId);
 }

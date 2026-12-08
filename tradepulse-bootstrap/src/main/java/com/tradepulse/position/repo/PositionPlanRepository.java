@@ -37,4 +37,7 @@ public interface PositionPlanRepository extends JpaRepository<PositionPlan, Long
     /** 信号计划 DRAFT TTL 扫描：创建早于给定时间的 SIGNAL DRAFT 计划。 */
     List<PositionPlan> findByOriginAndStatusAndCreatedAtBefore(
             String origin, String status, java.time.Instant before, Pageable pageable);
+
+    @org.springframework.data.jpa.repository.Query(value = "select count(*) from position_plans where allocation_id = :allocationId and status in ('DRAFT', 'APPROVED')", nativeQuery = true)
+    long countActiveByAllocation(@org.springframework.data.repository.query.Param("allocationId") Long allocationId);
 }
