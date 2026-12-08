@@ -378,6 +378,26 @@ public class SignalPlanPoller {
      * 计算输入不合法（含无法确定止损）抛 {@link PlanCalculationRejected}；
      * planService.save 的异常原样上抛——两者都由 handleSignal 落 PLAN_REJECTED 影子。
      */
+    /** 订阅执行配置里的「子额度」（USDT 名义上限）；未配置返回 null。 */
+    private BigDecimal resolveMaxNotional(Signal signal) {
+        if (signal.getSubscriptionId() == null) {
+            return null;
+        }
+        var subscription = subscriptionRepository.findById(signal.getSubscriptionId()).orElse(null);
+        if (subscription == null || subscription.getExecutionJson() == null) {
+            return null;
+        }
+        Object raw = subscription.getExecutionJson().get("maxNotional");
+        if (raw == null || String.valueOf(raw).isBlank()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(String.valueOf(raw).trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
     /** 从订阅执行配置解析策略资金桶；未绑定/不可用时返回 null（回退账户级，兼容旧数据）。 */
     private StrategyAllocation resolveAllocation(Signal signal, ExecutionContext ctx, Account account) {
         if (signal.getSubscriptionId() == null) {
@@ -418,7 +438,7 @@ public class SignalPlanPoller {
         }
         StrategyAllocation allocation = resolveAllocation(signal, ctx, account);
         CalculatePositionPlanRequest request = buildPlanRequest(signal, ctx, side, entryCandle, account, derived,
-                allocation == null ? null : allocation.getAllocatedAmount());
+                allocation == null ? null : allocation.getAllocatedAmount(), resolveMaxNotional(signal));
         String note = signal.getBookId() != null
                 ? "信号自动生成：组合 #" + signal.getBookId() + " @" + signal.getBarTime()
                 : "信号自动生成：策略 #" + signal.getStrategyId() + " @" + signal.getBarTime();
@@ -529,7 +549,7 @@ public class SignalPlanPoller {
     /** 计划计算输入：权益取账户估值，杠杆 / 风险等级取分仓配置默认；止损 / 止盈用 deriveStopTarget 的结果。 */
     private CalculatePositionPlanRequest buildPlanRequest(
             Signal signal, ExecutionContext ctx, Side side, Candle entryCandle,
-            Account account, StopTarget derived, BigDecimal equityOverride) {
+            Account account, StopTarget derived, BigDecimal equityOverride, BigDecimal maxNotional) {
         BigDecimal entry = entryCandle.getClose();
         Period period = periodForInterval(signal.getBarInterval());
         AllocationConfig config = allocationService.configFor(account);
@@ -541,6 +561,20 @@ public class SignalPlanPoller {
         // （默认 LOW 限额 1%）所有 INTRADAY 信号被 AUTO 预检永久拒绝。
         BigDecimal riskCap = limits.value(RiskLimits.MAX_RISK_PCT, RiskTier.LOW);
         BigDecimal planRisk = period.riskPct().min(riskCap);
+        // 订阅级子额度：把「名义上限」折算成风险百分比，与周期风险取较小值，
+        // 保证同一策略桶内不同周期各自不超配，同时桶总量仍受分配额度约束。
+        if (maxNotional != null && maxNotional.signum() > 0 && derived.stop() != null && entry.signum() > 0) {
+            BigDecimal stopPct = entry.subtract(derived.stop()).abs()
+                    .divide(entry, 8, java.math.RoundingMode.HALF_UP);
+            if (stopPct.signum() > 0) {
+                BigDecimal capped = maxNotional.multiply(stopPct)
+                        .divide(equity, 8, java.math.RoundingMode.HALF_UP)
+                        .multiply(java.math.BigDecimal.valueOf(100));
+                if (capped.compareTo(planRisk) < 0) {
+                    planRisk = capped;
+                }
+            }
+        }
         return new CalculatePositionPlanRequest(
                 ctx.accountPublicId().toString(),
                 signal.getInstrumentId(),

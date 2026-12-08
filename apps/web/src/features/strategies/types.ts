@@ -98,6 +98,7 @@ export type StrategyExecution = {
   qty: string | null;
   connectionPublicId?: string | null;
   allocationPublicId?: string | null;
+  maxNotional?: string | null;
 };
 
 export type UpdateStrategyExecutionBody = {
@@ -105,6 +106,7 @@ export type UpdateStrategyExecutionBody = {
   accountPublicId?: string | null;
   allocationPublicId?: string | null;
   qty?: string | null;
+  maxNotional?: string | null;
   connectionPublicId?: string | null;
 };
 

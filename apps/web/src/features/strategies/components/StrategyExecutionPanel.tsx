@@ -18,7 +18,15 @@ type Props = {
   onSaved?: () => void;
 };
 
-type RowDraft = { mode: ExecMode; accountId: string; allocationId: string; qty: string };
+type RowDraft = {
+  mode: ExecMode;
+  accountId: string;
+  allocationId: string;
+  qty: string;
+  maxNotional: string;
+};
+
+const EMPTY_DRAFT: RowDraft = { mode: 'OFF', accountId: '', allocationId: '', qty: '', maxNotional: '' };
 
 function draftOf(sub: SubscriptionSummary): RowDraft {
   return {
@@ -26,15 +34,15 @@ function draftOf(sub: SubscriptionSummary): RowDraft {
     accountId: sub.execution?.accountPublicId ?? '',
     allocationId: sub.execution?.allocationPublicId ?? '',
     qty: sub.execution?.qty ?? '',
+    maxNotional: sub.execution?.maxNotional ?? '',
   };
 }
 
 /**
  * 策略执行绑定面板（账户 ↔ 策略 ↔ 标的/周期）。
  *
- * <p>后端的执行配置挂在「订阅」上（PUT /strategy-subscriptions/{id}/execution），
- * 不是策略本身；这里把策略下每个订阅列出来，逐行绑定账户，避免
- * 「mode=PAPER 但 accountPublicId 为空 → 信号来了不下单」。
+ * <p>执行配置挂在「订阅」上（PUT /strategy-subscriptions/{id}/execution）：同一策略的
+ * 不同周期共享同一个资金桶，但可以用「子额度」限制每个订阅最多占用的名义金额。
  */
 export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: Props) {
   const { lang } = useI18n();
@@ -87,7 +95,7 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
   }, [load]);
 
   function patch(id: string, next: Partial<RowDraft>) {
-    setDrafts((prev) => ({ ...prev, [id]: { ...(prev[id] ?? { mode: 'OFF', accountId: '', allocationId: '', qty: '' }), ...next } }));
+    setDrafts((prev) => ({ ...prev, [id]: { ...(prev[id] ?? EMPTY_DRAFT), ...next } }));
     setErrors((prev) => ({ ...prev, [id]: '' }));
     setOkId(null);
   }
@@ -97,7 +105,7 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
     if (draft.mode !== 'OFF' && !draft.accountId) {
       setErrors((prev) => ({
         ...prev,
-        [sub.publicId]: zh ? '选择执行账户后才能启用 PAPER / LIVE' : 'Pick an account before enabling PAPER / LIVE',
+        [sub.publicId]: zh ? '选择执行账户后才能启用模拟/实盘' : 'Pick an account before enabling paper/live',
       }));
       return;
     }
@@ -108,6 +116,7 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
         accountPublicId: draft.accountId || null,
         allocationPublicId: draft.allocationId || null,
         qty: draft.qty.trim() || null,
+        maxNotional: draft.maxNotional.trim() || null,
       });
       setOkId(sub.publicId);
       onSaved?.();
@@ -124,53 +133,60 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
   const accountName = (id: string) => accounts.find((a) => a.publicId === id)?.name ?? id.slice(0, 8);
 
   return (
-    <div className="strategy-execution" data-testid="strategy-execution-panel" style={{ marginTop: 24, borderTop: '1px solid var(--line, #d8e2cf)', paddingTop: 16 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <h3 className="panel-title" style={{ margin: 0 }}>{zh ? '执行账户（按标的绑定）' : 'Execution accounts (per instrument)'}</h3>
+    <section className="exec-panel" data-testid="strategy-execution-panel">
+      <div className="exec-panel-head">
+        <div>
+          <h3 className="exec-panel-title">{zh ? '执行账户' : 'Execution'}</h3>
+          <p className="exec-panel-sub">
+            {zh
+              ? '每个标的/周期单独绑定账户与资金桶；子额度是它在该桶里的名义上限。'
+              : 'Each instrument/interval binds an account and a capital bucket; the sub-limit caps its notional in that bucket.'}
+          </p>
+        </div>
         <Link className="btn btn-sm btn-ghost" to={`/paper?ac=${encodeURIComponent(assetClass)}&tab=subscriptions`}>
           {zh ? '新建 / 管理订阅' : 'New / manage subscriptions'}
         </Link>
       </div>
 
-      <p className="small muted" style={{ marginTop: 8 }}>
-        {zh
-          ? '执行配置挂在「订阅」上：同一策略的不同标的/周期可以绑定不同账户；未绑定账户的订阅不会下单。'
-          : 'Execution is configured per subscription; unbound subscriptions never place orders.'}
-      </p>
-
       {loading ? (
         <p className="muted small">{zh ? '加载账户…' : 'Loading accounts…'}</p>
       ) : accounts.length === 0 ? (
-        <p className="small" style={{ margin: '8px 0' }}>
-          {zh ? '还没有可用账户。' : 'No account yet.'}{' '}
+        <div className="exec-empty">
+          <span>{zh ? '还没有可用账户。' : 'No account yet.'}</span>
           <Link className="btn btn-sm btn-primary" to={`/paper?ac=${encodeURIComponent(assetClass)}&tab=accounts`}>
             {zh ? '去创建账户' : 'Create account'}
           </Link>
-        </p>
+        </div>
       ) : rows.length === 0 ? (
-        <p className="small muted" style={{ margin: '8px 0' }}>
-          {zh ? '该策略还没有订阅（订阅 = 策略 + 标的 + 周期 + 账户）。' : 'No subscription yet (strategy + instrument + interval + account).'}
-        </p>
+        <div className="exec-empty">
+          <span>{zh ? '该策略还没有订阅（订阅 = 策略 + 标的 + 周期）。' : 'No subscription yet.'}</span>
+          <Link className="btn btn-sm btn-primary" to={`/paper?ac=${encodeURIComponent(assetClass)}&tab=subscriptions`}>
+            {zh ? '去挂载订阅' : 'Add subscription'}
+          </Link>
+        </div>
       ) : (
-        <div className="snapshot-list" style={{ marginTop: 8 }}>
+        <div className="exec-list">
           {rows.map((sub) => {
             const draft = drafts[sub.publicId] ?? draftOf(sub);
             const bound = draft.accountId ? accountName(draft.accountId) : null;
-            const badge =
+            const status =
               draft.mode === 'OFF'
-                ? { cls: 'badge', text: zh ? '未启用' : 'off' }
+                ? { cls: 'chip chip-muted', text: zh ? '未启用' : 'off' }
                 : bound
-                  ? { cls: 'badge badge-ok', text: zh ? `已绑定 ${bound}` : `bound ${bound}` }
-                  : { cls: 'badge badge-warn', text: zh ? '未绑定账户' : 'no account' };
+                  ? { cls: 'chip chip-ok', text: zh ? `已绑定 · ${bound}` : `bound · ${bound}` }
+                  : { cls: 'chip chip-warn', text: zh ? '未绑定账户' : 'no account' };
+            const bucketMissing = draft.mode !== 'OFF' && draft.accountId && !draft.allocationId;
             return (
-              <div key={sub.publicId} style={{ borderTop: '1px dashed var(--line, #d8e2cf)', padding: '10px 0' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                  <span className="mono small">
-                    {sub.instrumentId} · {sub.interval}
-                  </span>
-                  <span className={badge.cls}>{badge.text}</span>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginTop: 8 }}>
+              <article className="exec-card" key={sub.publicId}>
+                <header className="exec-card-head">
+                  <div className="exec-card-title">
+                    <span className="exec-instrument">{sub.instrumentId}</span>
+                    <span className="exec-interval">{sub.interval}</span>
+                  </div>
+                  <span className={status.cls}>{status.text}</span>
+                </header>
+
+                <div className="exec-grid">
                   <label className="field">
                     <span className="field-label">{zh ? '模式' : 'Mode'}</span>
                     <select
@@ -183,13 +199,14 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
                       <option value="LIVE">{zh ? '实盘' : 'LIVE'}</option>
                     </select>
                   </label>
+
                   <label className="field">
                     <span className="field-label">{zh ? '账户' : 'Account'}</span>
                     <select
                       className="input"
                       value={draft.accountId}
                       disabled={draft.mode === 'OFF'}
-                      onChange={(e) => patch(sub.publicId, { accountId: e.target.value })}
+                      onChange={(e) => patch(sub.publicId, { accountId: e.target.value, allocationId: '' })}
                     >
                       <option value="">{zh ? '未选择' : 'none'}</option>
                       {accounts.map((a) => (
@@ -208,7 +225,7 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
                       disabled={draft.mode === 'OFF' || !draft.accountId}
                       onChange={(e) => patch(sub.publicId, { allocationId: e.target.value })}
                     >
-                      <option value="">{zh ? '不绑定（按账户级）' : 'none (account level)'}</option>
+                      <option value="">{zh ? '账户级（不推荐）' : 'account level'}</option>
                       {(allocationsByAccount[draft.accountId] ?? []).map((a) => (
                         <option key={a.publicId} value={a.publicId}>
                           {a.strategyName ?? a.publicId.slice(0, 8)} · {a.allocatedAmount}
@@ -216,42 +233,62 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
                       ))}
                     </select>
                   </label>
+
                   <label className="field">
-                    <span className="field-label">{zh ? '每次数量' : 'Qty'}</span>
+                    <span className="field-label">{zh ? '子额度（USDT）' : 'Sub-limit (USDT)'}</span>
+                    <input
+                      className="input"
+                      value={draft.maxNotional}
+                      disabled={draft.mode === 'OFF'}
+                      inputMode="decimal"
+                      placeholder={zh ? '留空 = 不限制' : 'blank = no cap'}
+                      onChange={(e) => patch(sub.publicId, { maxNotional: e.target.value })}
+                    />
+                  </label>
+
+                  <label className="field">
+                    <span className="field-label">{zh ? '固定数量（可选）' : 'Fixed qty (optional)'}</span>
                     <input
                       className="input"
                       value={draft.qty}
                       disabled={draft.mode === 'OFF'}
-                      placeholder={zh ? '留空 = 1' : 'blank = 1'}
+                      placeholder={zh ? '留空 = 仓位计算' : 'blank = auto size'}
                       onChange={(e) => patch(sub.publicId, { qty: e.target.value })}
                     />
                   </label>
-                  <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+
+                  <div className="exec-actions">
                     <button
                       type="button"
                       className="btn btn-sm btn-primary"
                       disabled={savingId === sub.publicId}
                       onClick={() => void save(sub)}
                     >
-                      {savingId === sub.publicId ? (zh ? '保存中…' : 'Saving…') : zh ? '保存绑定' : 'Save'}
+                      {savingId === sub.publicId ? (zh ? '保存中…' : 'Saving…') : zh ? '保存' : 'Save'}
                     </button>
                   </div>
                 </div>
+
+                {bucketMissing && (
+                  <p className="exec-hint">
+                    {zh ? '未选资金桶：将退回账户级风控，建议绑定到对应策略桶。' : 'No bucket: falls back to account-level risk.'}
+                  </p>
+                )}
                 {errors[sub.publicId] && (
-                  <p className="small" style={{ color: 'var(--danger, #b03a2e)', marginTop: 6 }} role="alert">
+                  <p className="exec-error" role="alert">
                     {errors[sub.publicId]}
                   </p>
                 )}
                 {okId === sub.publicId && (
-                  <p className="small" style={{ color: 'var(--accent, #2c8150)', marginTop: 6 }} role="status">
-                    {zh ? '已保存，信号触发时会按该账户下单' : 'Saved — orders will use this account'}
+                  <p className="exec-ok" role="status">
+                    {zh ? '已保存' : 'Saved'}
                   </p>
                 )}
-              </div>
+              </article>
             );
           })}
         </div>
       )}
-    </div>
+    </section>
   );
 }
