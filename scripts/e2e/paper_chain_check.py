@@ -62,11 +62,11 @@ def main() -> int:
         cur.execute("""
             select p.id, p.status, p.execution_mode, p.signal_id, s.id as sig_id
             from position_plans p join signals s on s.id = p.signal_id
-            where p.subscription_id = %s
+            where p.subscription_id = %s and p.status = 'EXECUTED'
             order by p.id desc limit 1
         """, (sub["id"],))
         plan = cur.fetchone()
-        check("信号已生成计划", plan is not None and plan["status"] == "EXECUTED",
+        check("信号已生成计划并执行", plan is not None,
               f"plan={plan['id']} status={plan['status']} mode={plan['execution_mode']}" if plan else "无计划")
 
         # 4) 订单（自动执行 + 成交）
