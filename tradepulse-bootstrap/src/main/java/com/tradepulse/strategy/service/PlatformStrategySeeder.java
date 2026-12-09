@@ -142,6 +142,14 @@ public class PlatformStrategySeeder implements ApplicationRunner {
                     SUPERTREND_BUILTIN_KEY,
                     ex.getMessage());
         }
+        try {
+            seedTrendSmc();
+        } catch (Exception ex) {
+            log.warn(
+                    "platform strategy seed skipped: builtinKey={} reason={}",
+                    TREND_SMC_BUILTIN_KEY,
+                    ex.getMessage());
+        }
     }
 
     private void seed() throws Exception {
