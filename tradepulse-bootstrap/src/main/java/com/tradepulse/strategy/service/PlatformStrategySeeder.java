@@ -53,7 +53,7 @@ public class PlatformStrategySeeder implements ApplicationRunner {
                     "Supertrend 的 ATR 周期", "ATR period of Supertrend"),
             param("atrMultiplier", 3.0, 1.0, 10.0, "ATR 倍数", "ATR multiplier", "trend", "趋势", "TREND",
                     "Supertrend 通道宽度", "Supertrend band multiplier"),
-            param("riskReward", 2.0, 1.0, 5.0, "盈亏比", "Risk/Reward", "risk", "风险", "RISK",
+            param("riskReward", 2.5, 1.0, 5.0, "盈亏比", "Risk/Reward", "risk", "风险", "RISK",
                     "止盈 = 盈亏比 × 止损距离", "Take-profit as R multiple"),
             param("cooldownBars", 8, 1, 48, "冷却 K 线数", "Cooldown bars", "risk", "风险", "RISK",
                     "两次信号之间至少间隔的 K 线数", "Minimum bars between signals"));
