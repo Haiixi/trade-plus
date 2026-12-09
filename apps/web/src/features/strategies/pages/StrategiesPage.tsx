@@ -377,7 +377,9 @@ export function StrategiesPage() {
       assetClass: from?.assetClass ?? 'CRYPTO',
       dialect: (from?.latestVersion?.dialect as StrategyDialect) || 'PYTHON',
       sourceText: from?.isPlatform
-        ? PLATFORM_TREND_TEMPLATE
+        ? (from?.latestVersion?.sourceText && /def\s+on_bar\s*\(/.test(from.latestVersion.sourceText)
+            ? from.latestVersion.sourceText
+            : PLATFORM_TREND_TEMPLATE)
         : from?.latestVersion?.sourceText ?? SAMPLE_ON_BAR_SOURCE,
     });
     navigate('/strategies', { replace: true });

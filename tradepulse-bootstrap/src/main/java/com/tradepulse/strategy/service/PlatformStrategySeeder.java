@@ -42,6 +42,22 @@ public class PlatformStrategySeeder implements ApplicationRunner {
     static final String SUPERTREND_NAME = "超级趋势特殊形态策略";
     static final String SUPERTREND_ASSET_CLASS = "CRYPTO";
 
+    /** 趋势 + SMC 联动策略：可执行的 on_bar 源码（P0）。 */
+    public static final String TREND_SMC_BUILTIN_KEY = "TREND_SMC_COMBO";
+    static final String TREND_SMC_SCRIPT = "trend_smc_combo.py";
+    static final String TREND_SMC_NAME = "趋势 + SMC 联动策略";
+    static final String TREND_SMC_ASSET_CLASS = "CRYPTO";
+
+    private static final List<Map<String, Object>> TREND_SMC_PARAMS = List.of(
+            param("atrPeriod", 14, 5, 100, "ATR 周期", "ATR period", "trend", "趋势", "TREND",
+                    "Supertrend 的 ATR 周期", "ATR period of Supertrend"),
+            param("atrMultiplier", 3.0, 1.0, 10.0, "ATR 倍数", "ATR multiplier", "trend", "趋势", "TREND",
+                    "Supertrend 通道宽度", "Supertrend band multiplier"),
+            param("riskReward", 2.0, 1.0, 5.0, "盈亏比", "Risk/Reward", "risk", "风险", "RISK",
+                    "止盈 = 盈亏比 × 止损距离", "Take-profit as R multiple"),
+            param("cooldownBars", 8, 1, 48, "冷却 K 线数", "Cooldown bars", "risk", "风险", "RISK",
+                    "两次信号之间至少间隔的 K 线数", "Minimum bars between signals"));
+
     /** 超级趋势策略的 5 个参数元数据（与脚本 META.params 同源，策略详情透出给策略页概览）。 */
     private static final List<Map<String, Object>> SUPERTREND_PARAMS = List.of(
             param("factor", 6.0, 0.1, 100.0,
@@ -110,6 +126,9 @@ public class PlatformStrategySeeder implements ApplicationRunner {
         if (SUPERTREND_BUILTIN_KEY.equals(builtinKey)) {
             return SUPERTREND_PARAMS;
         }
+        if (TREND_SMC_BUILTIN_KEY.equals(builtinKey)) {
+            return TREND_SMC_PARAMS;
+        }
         return List.of();
     }
 
@@ -166,6 +185,50 @@ public class PlatformStrategySeeder implements ApplicationRunner {
                 version.setTranspileError(null);
                 strategyVersionRepository.save(version);
                 log.info("platform strategy version updated: builtinKey={}", SUPERTREND_BUILTIN_KEY);
+            }
+            strategy.setStatus("ACTIVE");
+            strategy.setUpdatedAt(now);
+            strategyRepository.save(strategy);
+        });
+    }
+
+    /** 幂等 seed「趋势 + SMC 联动策略」：可执行 on_bar 源码，复制后可直接挂订阅。 */
+    private void seedTrendSmc() throws Exception {
+        String source = scriptLoader.load(TREND_SMC_SCRIPT);
+        transactionTemplate.executeWithoutResult(ignored -> {
+            Strategy strategy = strategyRepository.findByBuiltinKey(TREND_SMC_BUILTIN_KEY).orElse(null);
+            Instant now = Instant.now();
+            if (strategy == null) {
+                strategy = new Strategy(
+                        java.util.UUID.randomUUID(),
+                        TREND_SMC_BUILTIN_KEY,
+                        TREND_SMC_NAME,
+                        TREND_SMC_ASSET_CLASS,
+                        "ACTIVE",
+                        now,
+                        now);
+                strategy.setExecutionJson(ExecutionConfigFactory.defaultOff());
+                strategyRepository.save(strategy);
+                strategyVersionRepository.save(
+                        new StrategyVersion(strategy, 1, "PYTHON", source, source, "OK", null, now));
+                log.info("platform strategy created: builtinKey={}", TREND_SMC_BUILTIN_KEY);
+                return;
+            }
+            StrategyVersion version = strategyVersionRepository
+                    .findTopByStrategyIdOrderByVersionNoDesc(strategy.getId())
+                    .orElse(null);
+            if (version == null) {
+                strategyVersionRepository.save(
+                        new StrategyVersion(strategy, 1, "PYTHON", source, source, "OK", null, now));
+            } else if (!source.equals(version.getSourceText())
+                    || !source.equals(version.getExecutableSource())
+                    || !"OK".equals(version.getTranspileStatus())) {
+                version.setSourceText(source);
+                version.setExecutableSource(source);
+                version.setTranspileStatus("OK");
+                version.setTranspileError(null);
+                strategyVersionRepository.save(version);
+                log.info("platform strategy version updated: builtinKey={}", TREND_SMC_BUILTIN_KEY);
             }
             strategy.setStatus("ACTIVE");
             strategy.setUpdatedAt(now);
