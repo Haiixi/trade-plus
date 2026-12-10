@@ -11,6 +11,7 @@ import {
   periodTierOf,
   pnlText,
   pnlToneClass,
+  profitFactorText,
   tradeAmountDisplay,
   tradeStatusBadgeClass,
   tradeStatusTone,
@@ -74,6 +75,16 @@ test('netPnlText subtracts fees', () => {
   assert.equal(netPnlText('10', '2', '0.5'), '+11.5');
   assert.equal(netPnlText('10', '0', '12'), '-2');
   assert.equal(netPnlText(null, null, null), '0.00');
+});
+
+test('profitFactorText handles ratios, infinity and missing values', () => {
+  assert.equal(profitFactorText('2.5'), '2.50');
+  assert.equal(profitFactorText('0.5'), '0.50');
+  assert.equal(profitFactorText('INF'), '∞');
+  assert.equal(profitFactorText('inf'), '∞');
+  assert.equal(profitFactorText(null), '—');
+  assert.equal(profitFactorText(''), '—');
+  assert.equal(profitFactorText('abc'), '—');
 });
 
 test('pnlText / pnlToneClass format and color summary values', () => {

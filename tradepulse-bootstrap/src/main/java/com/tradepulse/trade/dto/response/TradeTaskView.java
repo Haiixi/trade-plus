@@ -86,6 +86,10 @@ public record TradeTaskView(
         String maxDrawdown,
         /** 被风控 / 规则拦截的未执行次数（AUTO_REJECTED / PLAN_REJECTED / POSITION_PERIOD）。 */
         long blockedCount,
+        /** 盈亏比 = 盈利总额 ÷ 亏损总额；无亏损为 INF，无平仓为 null。 */
+        String profitFactor,
+        /** 单笔期望 = 已实现盈亏 ÷ 平仓笔数；无平仓为 null。 */
+        String expectancy,
         String notes,
         Instant createdAt,
         Instant updatedAt) {

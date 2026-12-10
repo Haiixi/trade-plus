@@ -1695,6 +1695,16 @@ export const DICT = {
     zh: '被风控 / 规则拦下且未执行的次数，详见运行日志',
     en: 'Risk/rule-blocked attempts; see the logs tab',
   },
+  trades_summary_profit_factor: { zh: '盈亏比', en: 'Profit factor' },
+  trades_summary_profit_factor_hint: {
+    zh: '盈利总额 ÷ 亏损总额；无亏损时显示 ∞',
+    en: 'Gross profit ÷ gross loss; ∞ when there are no losing trades',
+  },
+  trades_summary_expectancy: { zh: '单笔期望', en: 'Expectancy' },
+  trades_summary_expectancy_hint: {
+    zh: '已实现盈亏 ÷ 平仓笔数，衡量每笔交易的平均贡献',
+    en: 'Realized P&L ÷ closed trades — average contribution per trade',
+  },
   trades_diagnosis_title: { zh: '运行诊断', en: 'Diagnosis' },
   trades_diagnosis_status_healthy: { zh: '正常', en: 'Healthy' },
   trades_diagnosis_status_warning: { zh: '有风险', en: 'Warning' },

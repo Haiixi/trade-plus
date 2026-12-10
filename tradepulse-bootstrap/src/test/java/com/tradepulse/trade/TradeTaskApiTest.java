@@ -1368,7 +1368,9 @@ class TradeTaskApiTest {
                 .andExpect(jsonPath("$.closedTrades").value(2))
                 .andExpect(jsonPath("$.winCount").value(1))
                 .andExpect(jsonPath("$.maxDrawdown").value("20"))
-                .andExpect(jsonPath("$.blockedCount").value(2));
+                .andExpect(jsonPath("$.blockedCount").value(2))
+                .andExpect(jsonPath("$.profitFactor").value("0.5"))
+                .andExpect(jsonPath("$.expectancy").value("-5"));
     }
 
     /**

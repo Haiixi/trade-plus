@@ -111,6 +111,18 @@ export function tradeWinRateText(winCount: number | null | undefined, closedTrad
   return formatWinRate(String((winCount ?? 0) / closed));
 }
 
+/**
+ * 盈亏比 = 盈利总额 ÷ 亏损总额。后端无亏损时给 "INF"，这里显示 ∞；无平仓为 —。
+ * 展示保留 2 位小数，不做四舍五入以外的修饰。
+ */
+export function profitFactorText(raw: string | number | null | undefined): string {
+  if (raw == null || raw === '') return '—';
+  if (typeof raw === 'string' && raw.trim().toUpperCase() === 'INF') return '∞';
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(n)) return '—';
+  return n.toFixed(2);
+}
+
 /** 状态 → 徽标色调：OFF 中性、RUNNING 绿、PAUSED 橙、SHADOW 专用紫（醒目标识）。 */
 export type TradeStatusTone = 'neutral' | 'success' | 'warn' | 'shadow';
 

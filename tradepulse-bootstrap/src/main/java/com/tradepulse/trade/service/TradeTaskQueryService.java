@@ -188,6 +188,7 @@ public class TradeTaskQueryService {
         int winCount;
         long blockedCount = shadowOrderRepository
                 .countByTradeTaskIdAndReasonIn(task.getId(), BLOCKED_REASONS);
+        List<BigDecimal> closedPnls;
         if (shadow) {
             // 影子运行：没有真实订单，统计来自影子订单（CLOSED 的 pnl 合计计入已实现盈亏）
             List<ShadowOrder> shadows = shadowOrderRepository.findByTradeTaskId(task.getId());
@@ -225,6 +226,14 @@ public class TradeTaskQueryService {
                             .thenComparing(ShadowOrder::getId))
                     .map(s -> s.getPnl() == null ? ZERO : s.getPnl())
                     .toList());
+            closedPnls = shadows.stream()
+                    .filter(s -> ShadowOrder.Status.CLOSED.name().equals(s.getStatus()))
+                    .sorted(Comparator.comparing(
+                                    ShadowOrder::getClosedAt,
+                                    Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparing(ShadowOrder::getId))
+                    .map(s -> s.getPnl() == null ? ZERO : s.getPnl())
+                    .toList();
             fees = ZERO;
         } else {
             List<Order> filledAsc = orderRepository
@@ -245,6 +254,7 @@ public class TradeTaskQueryService {
             }
             maxDrawdown = maxDrawdownOf(
                     trades.stream().map(ClosedTradeCalculator.ClosedTrade::pnl).toList());
+            closedPnls = trades.stream().map(ClosedTradeCalculator.ClosedTrade::pnl).toList();
             closedTrades = trades.size();
             winCount = (int) trades.stream().filter(t -> t.pnl().signum() > 0).count();
             fees = feesOf(task.getId());
@@ -297,6 +307,8 @@ public class TradeTaskQueryService {
                 winCount,
                 scale(maxDrawdown).stripTrailingZeros().toPlainString(),
                 blockedCount,
+                profitFactorOf(closedPnls),
+                expectancyOf(realized, closedTrades),
                 task.getNotes(),
                 task.getCreatedAt(),
                 task.getUpdatedAt());
@@ -781,6 +793,41 @@ public class TradeTaskQueryService {
             }
         }
         return max;
+    }
+
+    /**
+     * 盈亏比 = 盈利总额 ÷ 亏损总额（绝对值）。无平仓为 null；有盈利无亏损为 INF；
+     * 全为 0 为 "0"。后端给字符串，前端负责显示 ∞。
+     */
+    private static String profitFactorOf(List<BigDecimal> pnls) {
+        if (pnls.isEmpty()) {
+            return null;
+        }
+        BigDecimal grossProfit = ZERO;
+        BigDecimal grossLoss = ZERO;
+        for (BigDecimal pnl : pnls) {
+            if (pnl.signum() > 0) {
+                grossProfit = grossProfit.add(pnl);
+            } else if (pnl.signum() < 0) {
+                grossLoss = grossLoss.add(pnl.abs());
+            }
+        }
+        if (grossLoss.signum() == 0) {
+            return grossProfit.signum() > 0 ? "INF" : "0";
+        }
+        return grossProfit.divide(grossLoss, 4, RoundingMode.HALF_UP)
+                .stripTrailingZeros()
+                .toPlainString();
+    }
+
+    /** 单笔期望 = 已实现盈亏 ÷ 平仓笔数；无平仓为 null。 */
+    private static String expectancyOf(BigDecimal realized, int closedTrades) {
+        if (closedTrades <= 0) {
+            return null;
+        }
+        return realized.divide(BigDecimal.valueOf(closedTrades), 8, RoundingMode.HALF_UP)
+                .stripTrailingZeros()
+                .toPlainString();
     }
 
     private static String upper(String raw) {

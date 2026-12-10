@@ -81,6 +81,10 @@ export type TradeTaskView = {
   maxDrawdown?: string;
   /** 被风控 / 规则拦截的未执行次数（旧后端不返回）。 */
   blockedCount?: number;
+  /** 盈亏比 = 盈利总额 ÷ 亏损总额；无亏损为 "INF"，无平仓为 null（旧后端不返回）。 */
+  profitFactor?: string | null;
+  /** 单笔期望 = 已实现盈亏 ÷ 平仓笔数（旧后端不返回）。 */
+  expectancy?: string | null;
   notes: string | null;
   createdAt: string;
   updatedAt: string;

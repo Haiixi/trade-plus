@@ -29,7 +29,7 @@ import {
   fetchTradeDetailPage,
   fetchTradeTask,
 } from '../api';
-import { intervalWithTier, netPnlText, tradeAmountDisplay, tradeWinRateText } from '../tradeFormat';
+import { intervalWithTier, netPnlText, pnlText, profitFactorText, tradeAmountDisplay, tradeWinRateText } from '../tradeFormat';
 import type {
   TradeDetailTab,
   TradeDiagnosis,
@@ -385,6 +385,16 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
           <div className="metric" title={t('trades_summary_blocked_hint')}>
             <div className="small muted">{t('trades_summary_blocked')}</div>
             <div className="mono">{view.blockedCount ?? 0}</div>
+          </div>
+          <div className="metric" title={t('trades_summary_profit_factor_hint')}>
+            <div className="small muted">{t('trades_summary_profit_factor')}</div>
+            <div className="mono">{profitFactorText(view.profitFactor)}</div>
+          </div>
+          <div className="metric" title={t('trades_summary_expectancy_hint')}>
+            <div className="small muted">{t('trades_summary_expectancy')}</div>
+            <div className="mono">
+              {view.closedTrades > 0 ? pnlText(view.expectancy ?? '0') : '—'}
+            </div>
           </div>
         </div>
 
