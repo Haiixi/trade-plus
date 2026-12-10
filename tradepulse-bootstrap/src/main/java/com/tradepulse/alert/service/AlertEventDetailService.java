@@ -24,6 +24,8 @@ import com.tradepulse.strategy.domain.Signal;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.repo.SignalRepository;
 import com.tradepulse.strategy.repo.StrategyRepository;
+import com.tradepulse.trade.domain.TradeTask;
+import com.tradepulse.trade.repo.TradeTaskRepository;
 
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.json.JsonMapper;
@@ -66,6 +68,7 @@ public class AlertEventDetailService {
     private final InstrumentRepository instrumentRepository;
     private final SignalRepository signalRepository;
     private final StrategyRepository strategyRepository;
+    private final TradeTaskRepository tradeTaskRepository;
     private final JsonMapper jsonMapper;
 
     /** 一页事件的详情：共享页内缓存，避免同 id 重复查询。 */
@@ -83,6 +86,20 @@ public class AlertEventDetailService {
 
     private AlertViews.Detail detail(AlertEvent event, Cache cache) {
         Map<String, Object> payload = parsePayload(event.getPayload());
+        AlertViews.Detail base = baseDetail(event, payload, cache);
+        AlertViews.Link tradeLink = tradeLink(payload, cache);
+        if (tradeLink == null
+                || base.links().stream().anyMatch(link -> "trade".equals(link.kind()))) {
+            return base;
+        }
+        List<AlertViews.Link> links = new ArrayList<>(base.links());
+        links.add(tradeLink);
+        return new AlertViews.Detail(
+                base.trigger(), base.facts(), base.source(), base.suggestedAction(), links);
+    }
+
+    private AlertViews.Detail baseDetail(
+            AlertEvent event, Map<String, Object> payload, Cache cache) {
         String type = event.getEventType() == null ? "" : event.getEventType();
         if ("SIGNAL_CREATED".equals(type)) {
             return signalDetail(event, payload, cache);
@@ -94,6 +111,21 @@ public class AlertEventDetailService {
             return riskDetail(event, payload, cache);
         }
         return fallbackDetail(event, payload, cache);
+    }
+
+    /** 交易深链（需求 §5.8 / 提醒带交易深链）：payload 里的交易 publicId 或内部 id。 */
+    private AlertViews.Link tradeLink(Map<String, Object> payload, Cache cache) {
+        if (payload == null) {
+            return null;
+        }
+        String publicId = textOf(payload, "tradeTaskPublicId");
+        if (publicId == null) {
+            TradeTask task = cache.task(longOf(payload.get("tradeTaskId")));
+            publicId = task == null ? null : task.getPublicId().toString();
+        }
+        return publicId == null
+                ? null
+                : new AlertViews.Link("trade", "查看交易", null, null, null, null, publicId);
     }
 
     // —— SIGNAL_CREATED ——
@@ -128,7 +160,8 @@ public class AlertEventDetailService {
                 "到行情图查看信号位置，或用「策略仓位」按它生成方案",
                 instrumentId == null
                         ? List.of()
-                        : List.of(new AlertViews.Link("market", "查看行情", instrumentId, interval, null, null)));
+                        : List.of(new AlertViews.Link(
+                                "market", "查看行情", instrumentId, interval, null, null, null)));
     }
 
     // —— ORDER_FILLED / ORDER_REJECTED ——
@@ -162,10 +195,23 @@ public class AlertEventDetailService {
                 facts,
                 AlertTexts.accountSource(account),
                 filled ? "到模拟盘查看持仓" : "检查现金与持仓后重试；仍失败请查看账户限额",
-                account == null
-                        ? List.of()
-                        : List.of(new AlertViews.Link(
-                                "paper", "查看持仓", null, null, account.getPublicId().toString(), null)));
+                orderLinks(order, account));
+    }
+
+    /** 订单相关深链：模拟盘持仓 + 所属交易（有交易归因时）。 */
+    private List<AlertViews.Link> orderLinks(Order order, Account account) {
+        List<AlertViews.Link> links = new ArrayList<>();
+        if (account != null) {
+            links.add(new AlertViews.Link(
+                    "paper", "查看持仓", null, null, account.getPublicId().toString(), null, null));
+        }
+        if (order.getTradeTaskId() != null) {
+            tradeTaskRepository.findById(order.getTradeTaskId())
+                    .ifPresent(task -> links.add(new AlertViews.Link(
+                            "trade", "查看交易", null, null, null, null,
+                            task.getPublicId().toString())));
+        }
+        return links;
     }
 
     // —— 风控类：payload 键 → 中文标签字典 ——
@@ -182,7 +228,8 @@ public class AlertEventDetailService {
                 account == null
                         ? List.of()
                         : List.of(new AlertViews.Link(
-                                "position", "查看持仓", null, null, account.getPublicId().toString(), null)));
+                                "position", "查看持仓", null, null,
+                                account.getPublicId().toString(), null, null)));
     }
 
     // —— 兜底：类型未知或数据查不到 ——
@@ -382,6 +429,7 @@ public class AlertEventDetailService {
         private final Map<Long, Optional<Order>> orders = new HashMap<>();
         private final Map<Long, Optional<Signal>> signals = new HashMap<>();
         private final Map<Long, Optional<Strategy>> strategies = new HashMap<>();
+        private final Map<Long, Optional<TradeTask>> tasks = new HashMap<>();
         private final Map<String, Optional<Instrument>> instruments = new HashMap<>();
 
         Account account(Long id) {
@@ -413,6 +461,14 @@ public class AlertEventDetailService {
                 return null;
             }
             return strategies.computeIfAbsent(id, key -> strategyRepository.findById(key))
+                    .orElse(null);
+        }
+
+        TradeTask task(Long id) {
+            if (id == null) {
+                return null;
+            }
+            return tasks.computeIfAbsent(id, key -> tradeTaskRepository.findById(key))
                     .orElse(null);
         }
 

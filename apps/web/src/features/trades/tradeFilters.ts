@@ -13,6 +13,9 @@ export type TradeFilterMode = '' | 'PAPER' | 'LIVE';
 export type TradeFilterOrigin = '' | 'MANUAL' | 'IMPORTED';
 /** archived：缺省 false 只看未归档；true 只看已归档；all 全部（与后端一致）。 */
 export type TradeFilterArchived = 'false' | 'true' | 'all';
+/** 列表排序键：空串 = 后端默认（创建时间倒序）；其余下推 from/to/sort/dir。 */
+export type TradeSortKey = '' | 'createdAt' | 'totalPnl' | 'todayPnl' | 'winRate' | 'name';
+export type TradeSortDir = 'asc' | 'desc';
 
 /** 筛选状态（分页 page / size 另存，见 readTradePagination）。q = 名称关键字。 */
 export type TradeFilters = {
@@ -25,6 +28,11 @@ export type TradeFilters = {
   origin: TradeFilterOrigin;
   archived: TradeFilterArchived;
   q: string;
+  /** 创建日期范围（yyyy-MM-dd，含首尾）；空串 = 不限。 */
+  from: string;
+  to: string;
+  sort: TradeSortKey;
+  dir: TradeSortDir;
 };
 
 export type TradePagination = { page: number; size: number };
@@ -42,12 +50,24 @@ export const DEFAULT_TRADE_FILTERS: TradeFilters = {
   origin: '',
   archived: 'false',
   q: '',
+  from: '',
+  to: '',
+  sort: '',
+  dir: 'desc',
 };
 
 const STATUS_VALUES: readonly TradeFilterStatus[] = ['', 'OFF', 'RUNNING', 'PAUSED', 'SHADOW'];
 const MODE_VALUES: readonly TradeFilterMode[] = ['', 'PAPER', 'LIVE'];
 const ORIGIN_VALUES: readonly TradeFilterOrigin[] = ['', 'MANUAL', 'IMPORTED'];
 const ARCHIVED_VALUES: readonly TradeFilterArchived[] = ['false', 'true', 'all'];
+const SORT_VALUES: readonly TradeSortKey[] = [
+  '',
+  'createdAt',
+  'totalPnl',
+  'todayPnl',
+  'winRate',
+  'name',
+];
 /** 周期白名单（与后端 ExecutionConfigFactory.SUPPORTED_INTERVALS 一致）。 */
 export const TRADE_INTERVALS: readonly string[] = [
   '1m',
@@ -66,8 +86,21 @@ function pick<T extends string>(raw: string | null, allowed: readonly T[], fallb
   return raw !== null && (allowed as readonly string[]).includes(raw) ? (raw as T) : fallback;
 }
 
+/** yyyy-MM-dd 且真实存在（拒绝 2026-02-31）；否则空串。 */
+export function readDateParam(raw: string | null): string {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return '';
+  const [y, m, d] = raw.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y &&
+    date.getUTCMonth() === m - 1 &&
+    date.getUTCDate() === d
+    ? raw
+    : '';
+}
+
 /** URL → 筛选状态；缺省键取默认值（与 tradeFiltersToSearchParams 往返一致）。 */
 export function readTradeFilters(searchParams: URLSearchParams): TradeFilters {
+  const sort = pick(searchParams.get('sort'), SORT_VALUES, '');
   return {
     status: pick(searchParams.get('status'), STATUS_VALUES, ''),
     accountPublicId: searchParams.get('accountPublicId') ?? '',
@@ -78,6 +111,11 @@ export function readTradeFilters(searchParams: URLSearchParams): TradeFilters {
     origin: pick(searchParams.get('origin'), ORIGIN_VALUES, ''),
     archived: pick(searchParams.get('archived'), ARCHIVED_VALUES, 'false'),
     q: searchParams.get('q') ?? '',
+    from: readDateParam(searchParams.get('from')),
+    to: readDateParam(searchParams.get('to')),
+    sort,
+    // 没有排序键时方向没有意义，统一回落 desc，保证 URL 往返一致
+    dir: sort && searchParams.get('dir') === 'asc' ? 'asc' : 'desc',
   };
 }
 
@@ -109,6 +147,10 @@ export function tradeFiltersToSearchParams(
   if (filters.origin) params.set('origin', filters.origin);
   if (filters.archived !== 'false') params.set('archived', filters.archived);
   if (filters.q) params.set('q', filters.q);
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
+  if (filters.sort) params.set('sort', filters.sort);
+  if (filters.sort && filters.dir === 'asc') params.set('dir', 'asc');
   if (page > 0) params.set('page', String(page));
   if (size !== DEFAULT_TRADE_PAGE_SIZE) params.set('size', String(size));
   return params;
@@ -134,6 +176,9 @@ export function buildTradeQuery(
     ...(filters.origin ? { origin: filters.origin } : {}),
     ...(filters.archived !== 'false' ? { archived: filters.archived } : {}),
     ...(q ? { q } : {}),
+    ...(filters.from ? { from: filters.from } : {}),
+    ...(filters.to ? { to: filters.to } : {}),
+    ...(filters.sort ? { sort: filters.sort, dir: filters.dir } : {}),
     ...(page > 0 ? { page } : {}),
     ...(size !== DEFAULT_TRADE_PAGE_SIZE ? { size } : {}),
   };
@@ -150,6 +195,9 @@ export function hasActiveTradeFilters(filters: TradeFilters): boolean {
       filters.mode ||
       filters.origin ||
       filters.q.trim() ||
-      filters.archived !== 'false',
+      filters.archived !== 'false' ||
+      filters.from ||
+      filters.to ||
+      filters.sort,
   );
 }

@@ -35,11 +35,15 @@ import {
   TRADE_INTERVALS,
   TRADE_PAGE_SIZES,
   type TradeFilters,
+  type TradeSortDir,
+  type TradeSortKey,
 } from '../tradeFilters';
 import {
   fillTemplate,
   grossPnlText,
   intervalWithTier,
+  pnlText,
+  pnlToneClass,
   tradeAmountDisplay,
   tradeWinRateText,
   TRADE_STATUS_FILTER_OPTIONS,
@@ -60,6 +64,16 @@ import '../trades.css';
 
 const MODE_OPTIONS = ['', 'PAPER', 'LIVE'] as const;
 const ORIGIN_OPTIONS = ['', 'MANUAL', 'IMPORTED'] as const;
+
+/** 排序下拉：value 为「sort:dir」，空串 = 后端默认（创建时间倒序）。 */
+const SORT_OPTIONS = [
+  { value: '', labelKey: 'trades_sort_created' },
+  { value: 'totalPnl:desc', labelKey: 'trades_sort_total_pnl_desc' },
+  { value: 'totalPnl:asc', labelKey: 'trades_sort_total_pnl_asc' },
+  { value: 'todayPnl:desc', labelKey: 'trades_sort_today_pnl_desc' },
+  { value: 'winRate:desc', labelKey: 'trades_sort_win_rate_desc' },
+  { value: 'name:asc', labelKey: 'trades_sort_name_asc' },
+] as const;
 
 /** fetch 被取消（组件卸载 / 筛选变化）不算失败。 */
 function isAbortError(err: unknown): boolean {
@@ -192,6 +206,19 @@ export function TradesPage({ marketId }: Props) {
       syncedQRef.current = value;
       patchFilters({ q: value });
     }, 300);
+  }
+
+  // 排序下拉是「sort:dir」复合值；清空回到后端默认创建时间倒序。
+  function onSortChange(value: string) {
+    if (!value) {
+      patchFilters({ sort: '', dir: 'desc' });
+      return;
+    }
+    const [sort, dir] = value.split(':');
+    patchFilters({
+      sort: sort as TradeSortKey,
+      dir: (dir === 'asc' ? 'asc' : 'desc') as TradeSortDir,
+    });
   }
 
   // ---- 探测就绪后拉筛选数据源 ----
@@ -331,11 +358,11 @@ export function TradesPage({ marketId }: Props) {
     void runEnable(task, false);
   }
 
-  async function runDisable(task: TradeTaskView) {
+  async function runDisable(task: TradeTaskView, closePositions = false) {
     setToggleBusyId(task.publicId);
     setDisableTask(null);
     try {
-      await disableTradeTask(task.publicId);
+      await disableTradeTask(task.publicId, closePositions);
       setNotice(t('trades_disable_ok'));
       refreshAll();
     } catch (err) {
@@ -465,6 +492,37 @@ export function TradesPage({ marketId }: Props) {
                 <div className="small muted">{t('trades_summary_today_orders')}</div>
                 <div className="mono">{summary.todayOrders}</div>
               </div>
+              <div className="metric">
+                <div className="small muted">{t('trades_summary_today_pnl')}</div>
+                <div className={`mono ${pnlToneClass(summary.todayPnl)}`}>
+                  {pnlText(summary.todayPnl)}
+                </div>
+              </div>
+              <div className="metric">
+                <div className="small muted">{t('trades_summary_total_pnl')}</div>
+                <div className={`mono ${pnlToneClass(summary.totalPnl)}`}>
+                  {pnlText(summary.totalPnl)}
+                </div>
+                <div className="metric-context">
+                  {fillTemplate(t('trades_summary_pnl_breakdown'), {
+                    realized: pnlText(summary.realizedPnl),
+                    unrealized: pnlText(summary.unrealizedPnl),
+                    fees: pnlText(summary.fees),
+                  })}
+                </div>
+              </div>
+              <div className="metric">
+                <div className="small muted">{t('trades_summary_win_rate')}</div>
+                <div className="mono">
+                  {tradeWinRateText(summary.winCount, summary.closedTrades)}
+                </div>
+                <div className="metric-context">
+                  {fillTemplate(t('trades_summary_win_rate_context'), {
+                    closed: summary.closedTrades,
+                    wins: summary.winCount,
+                  })}
+                </div>
+              </div>
             </div>
           ) : null}
 
@@ -501,6 +559,40 @@ export function TradesPage({ marketId }: Props) {
                     aria-label={t('trades_filter_search_placeholder')}
                     onChange={(e) => onQInput(e.target.value)}
                   />
+                  <label className="check-label trade-date-filter">
+                    <span className="small muted">{t('trades_filter_from')}</span>
+                    <input
+                      type="date"
+                      className="input trade-date-input"
+                      value={filters.from}
+                      max={filters.to || undefined}
+                      aria-label={t('trades_filter_from')}
+                      onChange={(e) => patchFilters({ from: e.target.value })}
+                    />
+                  </label>
+                  <label className="check-label trade-date-filter">
+                    <span className="small muted">{t('trades_filter_to')}</span>
+                    <input
+                      type="date"
+                      className="input trade-date-input"
+                      value={filters.to}
+                      min={filters.from || undefined}
+                      aria-label={t('trades_filter_to')}
+                      onChange={(e) => patchFilters({ to: e.target.value })}
+                    />
+                  </label>
+                  <select
+                    className="select"
+                    value={filters.sort ? `${filters.sort}:${filters.dir}` : ''}
+                    aria-label={t('trades_filter_sort')}
+                    onChange={(e) => onSortChange(e.target.value)}
+                  >
+                    {SORT_OPTIONS.map((option) => (
+                      <option key={option.value || 'created'} value={option.value}>
+                        {t(option.labelKey)}
+                      </option>
+                    ))}
+                  </select>
                   <select
                     className="select"
                     value={filters.status}
@@ -907,7 +999,7 @@ export function TradesPage({ marketId }: Props) {
           task={disableTask}
           pending={toggleBusyId === disableTask.publicId}
           onClose={() => setDisableTask(null)}
-          onConfirm={(task) => void runDisable(task)}
+          onConfirm={(task, closePositions) => void runDisable(task, closePositions)}
         />
       ) : null}
 

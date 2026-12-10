@@ -177,6 +177,12 @@ test('buildAlertLink: position / paper / strategy paths', () => {
     buildAlertLink({ kind: 'position', accountPublicId: 'acc/1&2' }),
     '/position?account=acc%2F1%262',
   );
+  // trade 深链：打开交易管理并定位到该交易明细
+  assert.equal(
+    buildAlertLink({ kind: 'trade', tradeTaskPublicId: 't/1&2' }),
+    '/trades?task=t%2F1%262',
+  );
+  assert.equal(buildAlertLink({ kind: 'trade' }), null);
   // paper：账户拿不到资产类别，用事件上的 assetClass 兜底
   assert.equal(
     buildAlertLink({ kind: 'paper', accountPublicId: 'a1' }, { instrumentId: null, assetClass: 'CRYPTO' }),

@@ -305,7 +305,7 @@ class PositionPlanServiceTest {
                         anyBoolean(), any()))
                 .thenReturn(new com.tradepulse.paper.dto.response.OrderResponse(
                         UUID.randomUUID(), null, null, null, null, null, null, null, null, null,
-                        false, null, null, null, null, null, null, null));
+                        false, null, null, null, null, null, null, null, null));
 
         service.execute(principal, plan.getPublicId().toString(), token);
 

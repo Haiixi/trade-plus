@@ -75,6 +75,21 @@ export function grossPnlText(realized: string | null | undefined, unrealized: st
   return formatPnl(decimalToNumber(realized) + decimalToNumber(unrealized));
 }
 
+/** 单个后端金额（或数字）→ 带符号 2 位小数文本；缺失 / 非法按 0。 */
+export function pnlText(raw: string | number | null | undefined): string {
+  if (typeof raw === 'number') {
+    return formatPnl(Number.isFinite(raw) ? raw : 0);
+  }
+  return formatPnl(decimalToNumber(raw));
+}
+
+/** 盈亏色调 class：正 success、负 danger、0 / 缺失空串（用于汇总卡片和数值列）。 */
+export function pnlToneClass(raw: string | number | null | undefined): string {
+  const n = typeof raw === 'number' ? raw : decimalToNumber(raw);
+  if (!Number.isFinite(n) || n === 0) return '';
+  return n > 0 ? 'success' : 'danger';
+}
+
 /**
  * 净盈亏（需求 §5.8 汇总「净盈亏」）：realized + unrealized − fees。
  */

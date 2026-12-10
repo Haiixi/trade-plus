@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.trade.dto.request.CreateTradeTaskRequest;
+import com.tradepulse.trade.dto.request.DisableTradeTaskRequest;
 import com.tradepulse.trade.dto.request.EnableTradeTaskRequest;
 import com.tradepulse.trade.dto.request.ResumeByReasonRequest;
 import com.tradepulse.trade.dto.response.EnableTradeTaskResponse;
@@ -63,12 +64,16 @@ public class TradeTaskController {
             @RequestParam(required = false) String origin,
             @RequestParam(required = false, defaultValue = "false") String archived,
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String dir,
             @RequestParam(required = false, defaultValue = "0") int page,
             @RequestParam(required = false, defaultValue = "20") int size) {
         tradeTaskService.importExistingSafely(principal);
         return ResponseEntity.ok(tradeTaskQueryService.list(
                 principal.getUserId(), status, accountPublicId, strategyPublicId,
-                interval, instrumentId, mode, origin, archived, q, page, size));
+                interval, instrumentId, mode, origin, archived, q, from, to, sort, dir, page, size));
     }
 
     /** 新建交易：201，默认未开启，不产生任何下单。 */
@@ -116,12 +121,15 @@ public class TradeTaskController {
                 .body(response);
     }
 
-    /** 关闭（需求 §5.4）：订阅停用、执行模式复位、NEW 模拟挂单撤销；已有持仓不动。 */
+    /** 关闭（需求 §5.4）：可传 closePositions 同时平仓（T10）；缺省只停自动交易。 */
     @PostMapping("/{publicId}/disable")
     public ResponseEntity<TradeTaskView> disable(
             @AuthenticationPrincipal AuthUserPrincipal principal,
-            @PathVariable String publicId) {
-        return ResponseEntity.ok(tradeTaskService.disable(principal, publicId));
+            @PathVariable String publicId,
+            @RequestBody(required = false) Map<String, Object> body) {
+        Boolean raw = body != null && body.get("closePositions") instanceof Boolean b ? b : null;
+        return ResponseEntity.ok(tradeTaskService.disable(
+                principal, publicId, DisableTradeTaskRequest.of(raw).closePositions()));
     }
 
     /** 归档：开启中的要先关闭。 */

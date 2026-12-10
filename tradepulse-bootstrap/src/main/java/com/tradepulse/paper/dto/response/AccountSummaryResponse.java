@@ -28,4 +28,8 @@ public record AccountSummaryResponse(
         String authStatus,
         Instant authVerifiedAt,
         String authError,
-        Instant updatedAt) {}
+        Instant updatedAt,
+        /** 权益 = 现金 + 持仓标记市值（AccountValuationService 口径）。 */
+        String equity,
+        /** 可用（未分配）= 现金 − 已分配资金桶，最小 0。 */
+        String available) {}

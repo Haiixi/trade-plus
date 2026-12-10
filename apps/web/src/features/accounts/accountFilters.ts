@@ -11,6 +11,9 @@ import type { AccountCategory, AccountMode, AccountOptions, AccountStatus, Venue
 export type AccountFilterCategory = '' | AccountCategory;
 export type AccountFilterMode = '' | AccountMode;
 export type AccountFilterStatus = '' | AccountStatus;
+/** 排序键：创建时间（默认）/ 权益；权益缺失的账户始终排最后。 */
+export type AccountSortKey = 'createdAt' | 'equity';
+export type AccountSortDir = 'asc' | 'desc';
 
 /** 筛选状态（分页 page / size 另存，见 readAccountPagination）。q = 名称关键字。 */
 export type AccountFilters = {
@@ -18,6 +21,8 @@ export type AccountFilters = {
   category: AccountFilterCategory;
   mode: AccountFilterMode;
   status: AccountFilterStatus;
+  sort: AccountSortKey;
+  dir: AccountSortDir;
 };
 
 export type AccountPagination = { page: number; size: number };
@@ -30,11 +35,14 @@ export const DEFAULT_ACCOUNT_FILTERS: AccountFilters = {
   category: '',
   mode: '',
   status: '',
+  sort: 'createdAt',
+  dir: 'desc',
 };
 
 const CATEGORY_VALUES: readonly AccountFilterCategory[] = ['', 'OWN', 'CRYPTO', 'A_SHARE'];
 const MODE_VALUES: readonly AccountFilterMode[] = ['', 'PAPER', 'LIVE'];
 const STATUS_VALUES: readonly AccountFilterStatus[] = ['', 'ACTIVE', 'FROZEN'];
+const SORT_VALUES: readonly AccountSortKey[] = ['createdAt', 'equity'];
 
 /** URL 里只接受白名单内的枚举值，非法值回退默认。 */
 function pick<T extends string>(raw: string | null, allowed: readonly T[], fallback: T): T {
@@ -43,11 +51,15 @@ function pick<T extends string>(raw: string | null, allowed: readonly T[], fallb
 
 /** URL → 筛选状态；缺省键取默认值（与 accountFiltersToSearchParams 往返一致）。 */
 export function readAccountFilters(searchParams: URLSearchParams): AccountFilters {
+  const sort = pick(searchParams.get('sort'), SORT_VALUES, 'createdAt');
   return {
     q: searchParams.get('q') ?? '',
     category: pick(searchParams.get('category'), CATEGORY_VALUES, ''),
     mode: pick(searchParams.get('mode'), MODE_VALUES, ''),
     status: pick(searchParams.get('status'), STATUS_VALUES, ''),
+    sort,
+    // 创建时间只提供默认倒序；权益支持高→低 / 低→高
+    dir: sort === 'equity' && searchParams.get('dir') === 'asc' ? 'asc' : 'desc',
   };
 }
 
@@ -74,6 +86,10 @@ export function accountFiltersToSearchParams(
   if (filters.category) params.set('category', filters.category);
   if (filters.mode) params.set('mode', filters.mode);
   if (filters.status) params.set('status', filters.status);
+  if (filters.sort === 'equity') {
+    params.set('sort', 'equity');
+    if (filters.dir === 'asc') params.set('dir', 'asc');
+  }
   if (page > 0) params.set('page', String(page));
   if (size !== DEFAULT_ACCOUNT_PAGE_SIZE) params.set('size', String(size));
   return params;
@@ -128,20 +144,53 @@ export function filterAccounts<T extends FilterableAccount>(
   return list.filter((a) => matchesOne(a, filters));
 }
 
+/** 参与排序的账户形状：创建时间 + 权益（旧后端没有 equity，按缺失处理）。 */
+export type SortableAccount = {
+  createdAt?: string | null;
+  equity?: string | null;
+};
+
 /**
- * 排序：创建时间倒序为默认；createdAt 缺失或非法的条目排在最后，其余保持原有顺序。
- * equity（权益）排序留待后端提供该字段后再启用，本期只用创建时间。
+ * 排序：
+ * - createdAt（默认，倒序）：缺失或非法的条目始终排最后；
+ * - equity：按数值排序，缺失 / 非法始终排最后（升序降序都一样），同值保持原顺序。
  */
-export function sortAccounts<T extends { createdAt?: string | null }>(list: readonly T[]): T[] {
-  const time = (iso: string | null | undefined): number => {
-    if (!iso) return Number.NEGATIVE_INFINITY;
+export function sortAccounts<T extends SortableAccount>(
+  list: readonly T[],
+  sort: AccountSortKey = 'createdAt',
+  dir: AccountSortDir = 'desc',
+): T[] {
+  const time = (iso: string | null | undefined): number | null => {
+    if (!iso) return null;
     const t = new Date(iso).getTime();
-    return Number.isNaN(t) ? Number.NEGATIVE_INFINITY : t;
+    return Number.isNaN(t) ? null : t;
   };
-  return list
-    .map((item, index) => ({ item, index, key: time(item.createdAt) }))
-    .sort((a, b) => b.key - a.key || a.index - b.index)
-    .map((entry) => entry.item);
+  const equity = (raw: string | null | undefined): number | null => {
+    if (raw == null || raw === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  };
+  const entries = list.map((item, index) => ({
+    item,
+    index,
+    createdAt: time(item.createdAt),
+    equity: equity(item.equity),
+  }));
+  entries.sort((a, b) => {
+    if (sort === 'equity') {
+      if (a.equity == null || b.equity == null) {
+        if (a.equity == null && b.equity == null) return a.index - b.index;
+        return a.equity == null ? 1 : -1;
+      }
+      return (dir === 'asc' ? a.equity - b.equity : b.equity - a.equity) || a.index - b.index;
+    }
+    if (a.createdAt == null || b.createdAt == null) {
+      if (a.createdAt == null && b.createdAt == null) return a.index - b.index;
+      return a.createdAt == null ? 1 : -1;
+    }
+    return (dir === 'asc' ? a.createdAt - b.createdAt : b.createdAt - a.createdAt) || a.index - b.index;
+  });
+  return entries.map((entry) => entry.item);
 }
 
 export type AccountPageResult<T> = {

@@ -39,6 +39,7 @@ import java.util.UUID;
  * @param ordersCount         本交易订单数（影子运行计影子订单数）
  * @param realizedPnl         已实现盈亏（影子运行取 CLOSED 影子 pnl 合计）
  * @param unrealizedPnl       浮动盈亏
+ * @param todayRealizedPnl    今日已实现盈亏（按平仓时间落在今日统计）
  * @param fees                成交手续费合计
  * @param closedTrades        平仓次数（FIFO）
  * @param winCount            盈利平仓次数
@@ -77,9 +78,14 @@ public record TradeTaskView(
         long ordersCount,
         String realizedPnl,
         String unrealizedPnl,
+        String todayRealizedPnl,
         String fees,
         int closedTrades,
         int winCount,
+        /** 按已实现盈亏（平仓顺序）峰值回撤的最大值，非负金额。 */
+        String maxDrawdown,
+        /** 被风控 / 规则拦截的未执行次数（AUTO_REJECTED / PLAN_REJECTED / POSITION_PERIOD）。 */
+        long blockedCount,
         String notes,
         Instant createdAt,
         Instant updatedAt) {

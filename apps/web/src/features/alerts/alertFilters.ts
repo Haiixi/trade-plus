@@ -231,6 +231,10 @@ export function buildAlertLink(
       return link.strategyPublicId
         ? `/strategies?id=${encodeURIComponent(link.strategyPublicId)}`
         : '/strategies';
+    case 'trade':
+      return link.tradeTaskPublicId
+        ? `/trades?task=${encodeURIComponent(link.tradeTaskPublicId)}`
+        : null;
     default:
       return null;
   }

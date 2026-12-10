@@ -67,6 +67,10 @@ export type AccountSummary = {
   authVerifiedAt?: string | null;
   authError?: string | null;
   updatedAt?: string | null;
+  /** 权益 = 现金 + 持仓标记市值；旧后端不返回。 */
+  equity?: string | null;
+  /** 可用（未分配）= 现金 − 已分配桶；旧后端不返回。 */
+  available?: string | null;
 };
 
 /** 账户级硬上限，仅对实盘（LIVE）单生效；金额字段 null = 不限制。 */

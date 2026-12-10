@@ -23,9 +23,12 @@ import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Order;
+import com.tradepulse.paper.dto.request.ClosePositionRequest;
+import com.tradepulse.paper.dto.response.OrderResponse;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
+import com.tradepulse.paper.service.PaperPositionService;
 import com.tradepulse.position.domain.ExecutionMode;
 import com.tradepulse.position.domain.RiskState;
 import com.tradepulse.position.domain.StrategyAllocation;
@@ -33,6 +36,7 @@ import com.tradepulse.position.repo.PositionPlanRepository;
 import com.tradepulse.position.repo.RiskStateRepository;
 import com.tradepulse.position.repo.ShadowOrderRepository;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
+import com.tradepulse.position.service.AccountValuationService;
 import com.tradepulse.position.service.ExecutionModeService;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.dto.request.UpdateExecutionRequest;
@@ -101,6 +105,8 @@ public class TradeTaskService {
     private final CandleRepository candleRepository;
     private final ExecutionConfigFactory executionConfigFactory;
     private final ExecutionModeService executionModeService;
+    private final AccountValuationService valuationService;
+    private final PaperPositionService paperPositionService;
     private final StrategyNotifyPublisher strategyNotifyPublisher;
     private final TransactionTemplate transactionTemplate;
 
@@ -478,13 +484,29 @@ public class TradeTaskService {
 
     // —— 关闭（需求 §5.4） ——
 
-    /** 关闭：订阅复位 OFF/PAUSED、执行模式复位 MANUAL、NEW 模拟挂单撤销；已有持仓不动。 */
+    /** 关闭：订阅复位 OFF/PAUSED、执行模式复位 MANUAL、NEW 模拟挂单撤销；可选同时平仓（§5.4 T10）。 */
     @Transactional
-    public TradeTaskView disable(AuthUserPrincipal principal, String publicId) {
+    public TradeTaskView disable(AuthUserPrincipal principal, String publicId, boolean closePositions) {
         Long userId = principal.getUserId();
         TradeTask task = queryService.requireOwned(userId, publicId);
         Account account = accountRepository.findById(task.getAccountId()).orElseThrow(() -> notFound("账户不存在"));
         Strategy strategy = strategyRepository.findById(task.getStrategyId()).orElseThrow(() -> notFound("策略不存在"));
+
+        boolean paperAccount = MODE_PAPER.equals(account.getMode());
+        boolean hasPosition = positionRepository
+                .findByAccountIdOrderByInstrumentIdAsc(account.getId()).stream()
+                .anyMatch(p -> task.getInstrumentId().equals(p.getInstrumentId()));
+        boolean willClosePosition = closePositions && paperAccount && hasPosition;
+        if (willClosePosition) {
+            // 平仓价格取最新收盘；先校验，避免「已停交易但平仓失败」的半程状态
+            if (valuationService.latestClose(task.getInstrumentId()).isEmpty()) {
+                throw new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.BAD_REQUEST,
+                        "No market price available to close the position")
+                        .withMessageZh("取不到最新行情，无法同时平仓；请稍后重试或取消勾选后再关闭");
+            }
+        }
 
         StrategySubscription subscription = subscriptionRepository.findById(task.getSubscriptionId())
                 .orElseThrow(() -> notFound("订阅不存在"));
@@ -525,9 +547,27 @@ public class TradeTaskService {
         task.setEnabled(false);
         task.setSuspendedReason(null);
         task.touch();
+
+        // 同时平仓（§5.4 T10）：模拟账户按现价生成一笔 SELL 单，归因到本交易
+        int closedPositions = 0;
+        if (willClosePosition) {
+            OrderResponse closeOrder = paperPositionService.closePosition(
+                    principal,
+                    account.getPublicId().toString(),
+                    task.getInstrumentId(),
+                    new ClosePositionRequest(null, null));
+            orderRepository.findByPublicId(closeOrder.publicId()).ifPresent(closing -> {
+                closing.setTradeTaskId(task.getId());
+                closing.setAllocationId(task.getAllocationId());
+                orderRepository.save(closing);
+            });
+            closedPositions = 1;
+        }
+
         logRepository.save(TradeTaskLog.of(
                 task.getId(), userId, TradeTaskLog.EVENT_DISABLED,
-                "关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 " + cancelled + " 笔"));
+                "关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 " + cancelled + " 笔"
+                        + (closedPositions > 0 ? "，同时平仓 1 笔" : "")));
         return queryService.viewOf(task);
     }
 

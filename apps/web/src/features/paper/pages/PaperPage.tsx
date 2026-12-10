@@ -226,7 +226,7 @@ export function PaperPage() {
     [accounts, filterAc],
   );
   const filteredAccounts = useMemo(
-    () => sortAccounts(filterAccounts(marketAccounts, acctFilters)),
+    () => sortAccounts(filterAccounts(marketAccounts, acctFilters), acctFilters.sort, acctFilters.dir),
     [marketAccounts, acctFilters],
   );
   const accountsPage = useMemo(
@@ -910,6 +910,22 @@ export function PaperPage() {
                   <option value="ACTIVE">{enumLabel(ACCOUNT_STATUS_LABELS, 'ACTIVE', lang)}</option>
                   <option value="FROZEN">{enumLabel(ACCOUNT_STATUS_LABELS, 'FROZEN', lang)}</option>
                 </select>
+                <select
+                  className="select"
+                  value={`${acctFilters.sort}:${acctFilters.dir}`}
+                  aria-label={t('accounts_sort_label')}
+                  onChange={(e) => {
+                    const [sort, dir] = e.target.value.split(':');
+                    patchAcctFilters({
+                      sort: sort as AccountFilters['sort'],
+                      dir: dir === 'asc' ? 'asc' : 'desc',
+                    });
+                  }}
+                >
+                  <option value="createdAt:desc">{t('accounts_sort_created')}</option>
+                  <option value="equity:desc">{t('accounts_sort_equity_desc')}</option>
+                  <option value="equity:asc">{t('accounts_sort_equity_asc')}</option>
+                </select>
                 {hasActiveAccountFilters(acctFilters) ? (
                   <button type="button" className="btn btn-sm" onClick={clearAcctFilters}>
                     {t('alerts_filter_clear')}
@@ -975,6 +991,12 @@ export function PaperPage() {
                   <span className="small muted">
                     {shortId(a.publicId)} · {formatDate(a.createdAt)} · {a.currency}
                   </span>
+                  {a.equity != null || a.available != null ? (
+                    <span className="small muted">
+                      {t('accounts_row_equity')} {a.equity ?? '—'} · {t('accounts_row_available')}{' '}
+                      {a.available ?? '—'}
+                    </span>
+                  ) : null}
                 </button>
               ))}
             </div>

@@ -52,7 +52,7 @@ export type AlertFact = { label: string; value?: string | null; time?: string | 
 
 /** 理由详情里的语义化深链；路由由前端按 kind 拼接。 */
 export type AlertDetailLink = {
-  kind: 'market' | 'paper' | 'position' | 'strategy';
+  kind: 'market' | 'paper' | 'position' | 'strategy' | 'trade';
   /** 后端给出的中文按钮文案。 */
   label?: string;
   /** market：标的与图表周期。 */
@@ -62,6 +62,8 @@ export type AlertDetailLink = {
   accountPublicId?: string;
   /** strategy：策略 id。 */
   strategyPublicId?: string;
+  /** trade：交易 publicId（跳交易管理并打开明细）。 */
+  tradeTaskPublicId?: string;
 };
 
 /** 提醒的结构化理由（触发条件 / 关键数值 / 来源 / 建议动作 / 深链）；旧数据可能为 null。 */

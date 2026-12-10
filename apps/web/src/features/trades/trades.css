@@ -143,6 +143,25 @@
   min-width: 0;
 }
 
+.trade-date-filter {
+  gap: 4px;
+}
+
+.trade-date-input {
+  width: 132px;
+}
+
+@media (max-width: 520px) {
+  .trade-date-filter {
+    width: 100%;
+  }
+
+  .trade-date-input {
+    flex: 1;
+    width: auto;
+  }
+}
+
 .trade-filter-row {
   display: flex;
   flex-wrap: wrap;

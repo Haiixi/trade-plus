@@ -91,6 +91,7 @@ public final class AlertViews {
             String instrumentId,
             String interval,
             String accountPublicId,
-            String strategyPublicId) {
+            String strategyPublicId,
+            String tradeTaskPublicId) {
     }
 }

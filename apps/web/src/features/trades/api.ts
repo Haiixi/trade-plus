@@ -123,10 +123,14 @@ export async function enableTradeTask(
   return { kind: 'error', status: res.status };
 }
 
-/** POST /{publicId}/disable：订阅停用、执行模式复位、撤销未成交模拟挂单；已有持仓保留。 */
-export async function disableTradeTask(publicId: string): Promise<TradeTaskView> {
+/** POST /{publicId}/disable：关闭并停用。closePositions=true 时同时平掉模拟持仓（§5.4 T10）。 */
+export async function disableTradeTask(
+  publicId: string,
+  closePositions = false,
+): Promise<TradeTaskView> {
   return apiFetch<TradeTaskView>(`${BASE}/${encodeURIComponent(publicId)}/disable`, {
     method: 'POST',
+    body: JSON.stringify({ closePositions }),
   });
 }
 

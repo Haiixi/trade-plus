@@ -44,7 +44,11 @@ import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PaperAuditRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.position.domain.PositionPlan;
+import com.tradepulse.position.domain.StrategyAllocation;
 import com.tradepulse.position.repo.PositionPlanRepository;
+import com.tradepulse.position.repo.StrategyAllocationRepository;
+import com.tradepulse.strategy.domain.Strategy;
+import com.tradepulse.strategy.repo.StrategyRepository;
 
 /**
  * 模拟盘持仓实时视图与清理（需求 §16.4 / §16.6，API 文档 §13）：
@@ -100,6 +104,12 @@ class PaperPositionCleanupApiTest {
 
     @Autowired
     private PositionPlanRepository positionPlanRepository;
+
+    @Autowired
+    private StrategyRepository strategyRepository;
+
+    @Autowired
+    private StrategyAllocationRepository strategyAllocationRepository;
 
     @Autowired
     private tools.jackson.databind.json.JsonMapper jsonMapper;
@@ -745,18 +755,63 @@ class PaperPositionCleanupApiTest {
         String token = loginAccessToken();
         String accountPid = createAccount(token);
 
-        assertThat(listAccountFlag(token, accountPid))
+        assertThat((Boolean) listAccountItem(token, accountPid).get("testAccount"))
                 .as("新建账户默认不是测试账户")
                 .isEqualTo(false);
 
         markTestAccount(token, accountPid, true);
-        assertThat(listAccountFlag(token, accountPid))
+        assertThat((Boolean) listAccountItem(token, accountPid).get("testAccount"))
                 .as("标记后 listAccounts 返回 testAccount=true")
                 .isEqualTo(true);
     }
 
+    /**
+     * 权益 = 现金 + 持仓 × 标记价；可用 = 现金 − 未关闭资金桶分配额。
+     * 需求 §4.5：账户列表返回权益与可用金额，供列表展示与按权益排序。
+     */
+    @Test
+    void listAccounts_returnsEquityAndAvailable() throws Exception {
+        String token = loginAccessToken();
+        String accountPid = createAccount(token);
+        Long accountId = internalId(accountPid);
+        Account account = accountRepository.findById(accountId).orElseThrow();
+
+        // 无持仓、无分配：权益 = 可用 = 现金
+        var item = listAccountItem(token, accountPid);
+        assertThat(item.get("equity")).isEqualTo("10000");
+        assertThat(item.get("available")).isEqualTo("10000");
+
+        // 持仓 1000 @ 6.3，标记价（1d 收盘）6.35 → 权益 = 10000 + 6350 = 16350
+        savePosition(accountId, INSTRUMENT_CANDLE, "1000", new BigDecimal("6.3"));
+        ensureCandle(INSTRUMENT_CANDLE, new BigDecimal("6.35"));
+
+        Strategy strategy = strategyRepository.save(new Strategy(
+                UUID.randomUUID(),
+                account.getUserId(),
+                "账户列表权益测试策略",
+                "CN_STOCK",
+                INSTRUMENT_CANDLE,
+                "1d",
+                "ACTIVE",
+                0,
+                null,
+                Instant.now(),
+                Instant.now()));
+        strategyAllocationRepository.save(StrategyAllocation.of(
+                account.getUserId(),
+                accountId,
+                strategy.getId(),
+                new BigDecimal("4000"),
+                StrategyAllocation.ORIGIN_MANUAL));
+
+        item = listAccountItem(token, accountPid);
+        assertThat(item.get("equity")).isEqualTo("16350");
+        assertThat(item.get("available")).isEqualTo("6000");
+    }
+
     @SuppressWarnings("unchecked")
-    private Boolean listAccountFlag(String token, String accountPid) throws Exception {
+    private java.util.Map<String, Object> listAccountItem(String token, String accountPid)
+            throws Exception {
         MvcResult result =
                 mockMvc.perform(
                                 get("/api/v1/paper/accounts")
@@ -769,7 +824,6 @@ class PaperPositionCleanupApiTest {
         return items.stream()
                 .filter(item -> accountPid.equals(String.valueOf(item.get("publicId"))))
                 .findFirst()
-                .map(item -> (Boolean) item.get("testAccount"))
                 .orElseThrow();
     }
 

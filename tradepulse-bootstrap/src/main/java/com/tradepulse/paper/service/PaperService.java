@@ -50,6 +50,8 @@ import com.tradepulse.paper.support.OrderRiskEvaluationRequest;
 import com.tradepulse.paper.support.OrderRiskGate;
 import com.tradepulse.paper.support.PaperNotifyPublisher;
 import com.tradepulse.position.domain.ClosedTradeCalculator;
+import com.tradepulse.position.repo.StrategyAllocationRepository;
+import com.tradepulse.position.service.AccountValuationService;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.strategy.support.ExecutionConfigFactory;
@@ -93,6 +95,8 @@ public class PaperService {
     private final PaperPositionViewService positionViewService;
     private final PaperAuditService auditService;
     private final ExchangeConnectionService exchangeConnectionService;
+    private final AccountValuationService valuationService;
+    private final StrategyAllocationRepository allocationRepository;
     private final com.tradepulse.trade.repo.TradeTaskRepository tradeTaskRepository;
 
     @Value("${tradepulse.exchange.allow-mainnet:false}")
@@ -649,6 +653,11 @@ public class PaperService {
         Connection boundConnection = AccountAuthStatus.isLiveCrypto(account)
                 ? connectionRepository.findByAccountId(account.getId()).orElse(null)
                 : null;
+        BigDecimal equity = valuationService.equityOf(account);
+        BigDecimal allocated = allocationRepository.sumAllocatedByAccount(account.getId());
+        BigDecimal available = account.getCash()
+                .subtract(allocated == null ? BigDecimal.ZERO : allocated)
+                .max(BigDecimal.ZERO);
         return new AccountSummaryResponse(
                 account.getPublicId(),
                 account.getName() == null ? "" : account.getName(),
@@ -668,7 +677,9 @@ public class PaperService {
                 AccountAuthStatus.statusOf(account, boundConnection),
                 boundConnection == null ? null : boundConnection.getLastVerifiedAt(),
                 boundConnection == null ? null : boundConnection.getLastError(),
-                account.getUpdatedAt());
+                account.getUpdatedAt(),
+                decimalString(equity),
+                decimalString(available));
     }
 
     @Transactional
@@ -857,7 +868,8 @@ public class PaperService {
                 order.getCreatedAt(),
                 order.getUpdatedAt(),
                 order.getVenueOrderId(),
-                connectionPublicId);
+                connectionPublicId,
+                null);
     }
 
     /** LIVE broker is spot MARKET only (BINANCE:SPOT:… / OKX:SPOT:…). */

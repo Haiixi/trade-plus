@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -36,10 +37,14 @@ import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Order;
+import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
+import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.position.domain.ExecutionMode;
 import com.tradepulse.position.domain.ExecutionTaskCursor;
+import com.tradepulse.position.domain.ShadowOrder;
+import com.tradepulse.position.domain.Side;
 import com.tradepulse.position.domain.StrategyAllocation;
 import com.tradepulse.position.repo.ExecutionModeRepository;
 import com.tradepulse.position.repo.ExecutionTaskCursorRepository;
@@ -110,6 +115,9 @@ class TradeTaskApiTest {
 
     @Autowired
     private OrderRepository orderRepository;
+
+    @Autowired
+    private PositionRepository positionRepository;
 
     @Autowired
     private PositionPlanRepository planRepository;
@@ -938,6 +946,60 @@ class TradeTaskApiTest {
                 .anySatisfy(logRow -> assertThat(logRow.getEvent()).isEqualTo("DISABLED"));
     }
 
+    /** 关闭时可选同时平仓（§5.4 T10）：生成一笔归到本交易的 SELL 模拟单。 */
+    @Test
+    void disable_withClosePositionsCreatesSellOrder() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("TD2");
+        String strategyId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "平仓账户", "10000");
+        seedCandle(instrumentId, "1d", 100);
+        String taskPublicId = createTask(ctx.token(), accountPublicId, strategyId, instrumentId, "1d", "500");
+        enableTask(ctx.token(), taskPublicId);
+        TradeTask task = taskByPublicId(taskPublicId);
+
+        positionRepository.save(new Position(
+                task.getAccountId(), instrumentId, new BigDecimal("100"), new BigDecimal("90"), null));
+
+        mockMvc.perform(post("/api/v1/trade-tasks/" + taskPublicId + "/disable")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"closePositions\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(false));
+
+        List<Order> orders = orderRepository.findByTradeTaskId(task.getId());
+        assertThat(orders).hasSize(1);
+        Order closing = orders.get(0);
+        assertThat(closing.getSide()).isEqualTo("SELL");
+        assertThat(closing.getStatus()).isEqualTo("NEW");
+        assertThat(closing.getQuantity()).isEqualByComparingTo("100");
+        assertThat(closing.getAllocationId()).isEqualTo(task.getAllocationId());
+    }
+
+    /** 不勾选同时平仓时保持旧行为：不动持仓。 */
+    @Test
+    void disable_withoutClosePositionsKeepsPosition() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("TD3");
+        String strategyId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "保留持仓账户", "10000");
+        seedCandle(instrumentId, "1d", 100);
+        String taskPublicId = createTask(ctx.token(), accountPublicId, strategyId, instrumentId, "1d", "500");
+        enableTask(ctx.token(), taskPublicId);
+        TradeTask task = taskByPublicId(taskPublicId);
+        positionRepository.save(new Position(
+                task.getAccountId(), instrumentId, new BigDecimal("100"), new BigDecimal("90"), null));
+
+        mockMvc.perform(post("/api/v1/trade-tasks/" + taskPublicId + "/disable")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(status().isOk());
+
+        assertThat(orderRepository.findByTradeTaskId(task.getId())).isEmpty();
+        assertThat(positionRepository.findByAccountIdOrderByInstrumentIdAsc(task.getAccountId()))
+                .anyMatch(p -> instrumentId.equals(p.getInstrumentId()));
+    }
+
     // ------------------------------------------------------------------
     // 5. 冻结联动批量恢复
 
@@ -1240,7 +1302,10 @@ class TradeTaskApiTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.items[0].autoExecuted").value(true));
+                .andExpect(jsonPath("$.items[0].autoExecuted").value(true))
+                // 订单页签关联信号（需求 §5.8）
+                .andExpect(jsonPath("$.items[0].signal.id").value(signal.getId()))
+                .andExpect(jsonPath("$.items[0].signal.side").value("BUY"));
         mockMvc.perform(get("/api/v1/trade-tasks/" + taskPublicId + "/signals")
                         .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
                 .andExpect(status().isOk())
@@ -1260,7 +1325,67 @@ class TradeTaskApiTest {
                 .andExpect(jsonPath("$.lastOrderAt").isNotEmpty())
                 .andExpect(jsonPath("$.lastSignalAt").isNotEmpty())
                 .andExpect(jsonPath("$.usedAmount").isNotEmpty())
+                .andExpect(jsonPath("$.blockedCount").value(0))
+                .andExpect(jsonPath("$.maxDrawdown").value("0"))
                 .andExpect(jsonPath("$.status").value("RUNNING"));
+    }
+
+    /**
+     * 明细汇总补齐（需求 §5.8）：最大回撤按平仓顺序的已实现盈亏峰值回撤，
+     * 拦截次数只统计 AUTO_REJECTED / PLAN_REJECTED（MANUAL 等不算）。
+     */
+    @Test
+    void detail_maxDrawdownAndBlockedCount() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("TDD1");
+        String strategyId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "回撤账户", "20000");
+        seedCandle(instrumentId, "1d", 100);
+        String taskPublicId = createTask(ctx.token(), accountPublicId, strategyId, instrumentId, "1d", "5000");
+        TradeTask task = taskByPublicId(taskPublicId);
+
+        // 第一笔 +10（100 → 110），第二笔 -20（100 → 80）：峰值 10 回落到 -10，回撤 20
+        Instant t0 = Instant.parse("2026-12-01T01:00:00Z");
+        saveFilled(task, instrumentId, "BUY", "1", "100", t0);
+        saveFilled(task, instrumentId, "SELL", "1", "110", t0.plusSeconds(60));
+        saveFilled(task, instrumentId, "BUY", "1", "100", t0.plusSeconds(120));
+        saveFilled(task, instrumentId, "SELL", "1", "80", t0.plusSeconds(180));
+
+        // 拦截：两条风控 / 计划拒绝 + 一条 MANUAL（不计入）
+        shadowOrderRepository.save(shadowFor(task, instrumentId, ShadowOrder.Reason.AUTO_REJECTED, t0));
+        shadowOrderRepository.save(shadowFor(task, instrumentId, ShadowOrder.Reason.PLAN_REJECTED, t0));
+        shadowOrderRepository.save(shadowFor(task, instrumentId, ShadowOrder.Reason.MANUAL, t0));
+
+        mockMvc.perform(get("/api/v1/trade-tasks/" + taskPublicId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.realizedPnl").value("-10"))
+                .andExpect(jsonPath("$.closedTrades").value(2))
+                .andExpect(jsonPath("$.winCount").value(1))
+                .andExpect(jsonPath("$.maxDrawdown").value("20"))
+                .andExpect(jsonPath("$.blockedCount").value(2));
+    }
+
+    private void saveFilled(
+            TradeTask task, String instrumentId, String side, String qty, String price, Instant at) {
+        Order order = orderRepository.save(new Order(
+                UUID.randomUUID(), task.getAccountId(), instrumentId, side,
+                new BigDecimal(qty), new BigDecimal(price), "FILLED", "PAPER",
+                "trade-dd-" + UUID.randomUUID(), at, at));
+        order.setTradeTaskId(task.getId());
+        orderRepository.save(order);
+    }
+
+    private ShadowOrder shadowFor(
+            TradeTask task, String instrumentId, ShadowOrder.Reason reason, Instant at) {
+        ShadowOrder shadow = ShadowOrder.open(
+                task.getUserId(), task.getAccountId(), task.getStrategyId(), null,
+                0L, null, instrumentId, task.getBarInterval(), "INTRADAY",
+                Side.LONG, new BigDecimal("100"), null, null,
+                null, null, reason, "测试拦截");
+        shadow.setTradeTaskId(task.getId());
+        shadow.setOpenedAt(at);
+        return shadow;
     }
 
     /** 交易未开启 / 已暂停时：计划的派发被交易守卫拦截，不自动执行。 */
@@ -1362,6 +1487,52 @@ class TradeTaskApiTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
                 .andExpect(jsonPath("$.items.length()").value(1))
                 .andExpect(jsonPath("$.total").value(2));
+
+        // 给运行中的交易补一笔完整平仓：BUY 1@100 → SELL 1@110，今日已实现 +10
+        TradeTask runningTask = taskByPublicId(running);
+        Instant now = Instant.now();
+        Order buy = orderRepository.save(new Order(
+                UUID.randomUUID(), runningTask.getAccountId(), instrumentA, "BUY",
+                new BigDecimal("1"), new BigDecimal("100"), "FILLED", "PAPER",
+                "trade-pnl-buy-" + UUID.randomUUID(), now.minusSeconds(120), now.minusSeconds(120)));
+        buy.setTradeTaskId(runningTask.getId());
+        orderRepository.save(buy);
+        Order sell = orderRepository.save(new Order(
+                UUID.randomUUID(), runningTask.getAccountId(), instrumentA, "SELL",
+                new BigDecimal("1"), new BigDecimal("110"), "FILLED", "PAPER",
+                "trade-pnl-sell-" + UUID.randomUUID(), now.minusSeconds(60), now.minusSeconds(60)));
+        sell.setTradeTaskId(runningTask.getId());
+        orderRepository.save(sell);
+
+        // 汇总：已实现 / 今日 / 累计 / 手续费 / 平仓数 / 胜率
+        mockMvc.perform(get("/api/v1/trade-tasks?sort=totalPnl&dir=desc")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(jsonPath("$.summary.realizedPnl").value("10"))
+                .andExpect(jsonPath("$.summary.todayPnl").value("10"))
+                .andExpect(jsonPath("$.summary.totalPnl").value("10"))
+                .andExpect(jsonPath("$.summary.fees").value("0"))
+                .andExpect(jsonPath("$.summary.closedTrades").value(1))
+                .andExpect(jsonPath("$.summary.winCount").value(1))
+                .andExpect(jsonPath("$.summary.winRate").value("1"))
+                .andExpect(jsonPath("$.items[0].publicId").value(running));
+
+        // 盈亏升序：无盈亏的 off 交易排前面
+        mockMvc.perform(get("/api/v1/trade-tasks?sort=totalPnl&dir=asc")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(jsonPath("$.items[0].publicId").value(off));
+
+        // 创建日期范围（含首尾）；非法日期忽略
+        String today = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString();
+        String tomorrow = java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(1).toString();
+        mockMvc.perform(get("/api/v1/trade-tasks?from=" + today + "&to=" + today)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(jsonPath("$.summary.total").value(2));
+        mockMvc.perform(get("/api/v1/trade-tasks?from=" + tomorrow)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(jsonPath("$.summary.total").value(0));
+        mockMvc.perform(get("/api/v1/trade-tasks?from=2026-99-99")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(jsonPath("$.summary.total").value(2));
     }
 
     // ------------------------------------------------------------------

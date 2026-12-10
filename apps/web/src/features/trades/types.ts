@@ -72,15 +72,21 @@ export type TradeTaskView = {
   ordersCount: number;
   realizedPnl: string;
   unrealizedPnl: string;
+  /** 今日已实现盈亏（按平仓时间落在今日统计），由后端 2026-12 新增。 */
+  todayRealizedPnl: string;
   fees: string;
   closedTrades: number;
   winCount: number;
+  /** 按已实现盈亏（平仓顺序）峰值回撤的最大值，非负金额（旧后端不返回）。 */
+  maxDrawdown?: string;
+  /** 被风控 / 规则拦截的未执行次数（旧后端不返回）。 */
+  blockedCount?: number;
   notes: string | null;
   createdAt: string;
   updatedAt: string;
 };
 
-/** GET 列表的顶部汇总（按过滤后的未归档集合统计）。 */
+/** GET 列表的顶部汇总（按过滤后的集合统计）。 */
 export type TradeTaskSummary = {
   total: number;
   running: number;
@@ -88,6 +94,20 @@ export type TradeTaskSummary = {
   shadow: number;
   off: number;
   todayOrders: number;
+  /** 已实现盈亏合计（字符串金额）。 */
+  realizedPnl: string;
+  /** 浮动盈亏合计。 */
+  unrealizedPnl: string;
+  /** 累计盈亏 = realized + unrealized。 */
+  totalPnl: string;
+  /** 今日已实现盈亏。 */
+  todayPnl: string;
+  /** 手续费合计。 */
+  fees: string;
+  closedTrades: number;
+  winCount: number;
+  /** winCount / closedTrades（0–1 的小数）；没有平仓为 null。 */
+  winRate: string | null;
 };
 
 /** GET /api/v1/trade-tasks 列表响应。 */
@@ -218,6 +238,14 @@ export type TradeOrderItem = {
   updatedAt: string;
   venueOrderId: string | null;
   connectionPublicId: string | null;
+  /** 订单关联信号；手工单或无计划来源为 null（旧后端不返回）。 */
+  signal?: {
+    id: number;
+    side: string;
+    strength: string | null;
+    barTime: string | null;
+    createdAt: string | null;
+  } | null;
 };
 
 /** 成交页签（TradeTaskFillItem.java）。 */

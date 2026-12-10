@@ -1,5 +1,6 @@
 package com.tradepulse.position.repo;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,6 +47,9 @@ public interface PositionPlanRepository extends JpaRepository<PositionPlan, Long
     /** 交易明细 · 计划页签：时间倒序分页。 */
     org.springframework.data.domain.Page<PositionPlan> findByTradeTaskId(
             Long tradeTaskId, org.springframework.data.domain.Pageable pageable);
+
+    /** 交易明细「订单」页签：按订单 publicId 批量取计划，用于关联信号。 */
+    List<PositionPlan> findByOrderPublicIdIn(Collection<UUID> orderPublicIds);
 
     /** 删除交易前的运行记录守卫（计划按订阅 / 交易归因都算）。 */
     boolean existsBySubscriptionId(Long subscriptionId);

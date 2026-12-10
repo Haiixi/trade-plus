@@ -312,6 +312,16 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
             <div className="small muted">{t('trades_summary_orders')}</div>
             <div className="mono">{view.ordersCount}</div>
           </div>
+          <div className="metric" title={t('trades_summary_max_drawdown_hint')}>
+            <div className="small muted">{t('trades_summary_max_drawdown')}</div>
+            <div className="mono">
+              {view.closedTrades > 0 ? formatAmount(view.maxDrawdown ?? '0') ?? '0' : '—'}
+            </div>
+          </div>
+          <div className="metric" title={t('trades_summary_blocked_hint')}>
+            <div className="small muted">{t('trades_summary_blocked')}</div>
+            <div className="mono">{view.blockedCount ?? 0}</div>
+          </div>
         </div>
 
         <div className="trade-tabs" role="tablist">
@@ -479,6 +489,7 @@ function OrderTable({ items }: { items: TradeOrderItem[] }) {
             <th>{t('trades_order_col_status')}</th>
             <th>{t('trades_order_col_source')}</th>
             <th>{t('trades_order_col_reject')}</th>
+            <th>{t('trades_order_col_signal')}</th>
           </tr>
         </thead>
         <tbody>
@@ -498,6 +509,18 @@ function OrderTable({ items }: { items: TradeOrderItem[] }) {
               </td>
               <td data-label={t('trades_order_col_reject')}>
                 {item.rejectReason ? enumLabel(ORDER_REJECT_REASON_LABELS, item.rejectReason, lang) : '—'}
+              </td>
+              <td data-label={t('trades_order_col_signal')}>
+                {item.signal ? (
+                  <span
+                    className="mono"
+                    title={formatLocaleDateTime(item.signal.barTime ?? item.signal.createdAt, lang)}
+                  >
+                    #{item.signal.id} · {enumLabel(SIDE_LABELS, item.signal.side, lang)}
+                  </span>
+                ) : (
+                  '—'
+                )}
               </td>
             </tr>
           ))}

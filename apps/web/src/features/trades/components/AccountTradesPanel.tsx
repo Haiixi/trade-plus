@@ -112,11 +112,11 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
     }
   }
 
-  async function runDisable(task: TradeTaskView) {
+  async function runDisable(task: TradeTaskView, closePositions = false) {
     setBusyId(task.publicId);
     setDisableTask(null);
     try {
-      await disableTradeTask(task.publicId);
+      await disableTradeTask(task.publicId, closePositions);
       setNotice(t('trades_disable_ok'));
       setReloadToken((n) => n + 1);
     } catch (err) {
@@ -249,7 +249,7 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
           task={disableTask}
           pending={busyId === disableTask.publicId}
           onClose={() => setDisableTask(null)}
-          onConfirm={(task) => void runDisable(task)}
+          onConfirm={(task, closePositions) => void runDisable(task, closePositions)}
         />
       ) : null}
       {failureState ? (

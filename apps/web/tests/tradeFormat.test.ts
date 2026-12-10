@@ -9,6 +9,8 @@ import {
   netPnlText,
   parseArchivedFilter,
   periodTierOf,
+  pnlText,
+  pnlToneClass,
   tradeAmountDisplay,
   tradeStatusBadgeClass,
   tradeStatusTone,
@@ -72,6 +74,19 @@ test('netPnlText subtracts fees', () => {
   assert.equal(netPnlText('10', '2', '0.5'), '+11.5');
   assert.equal(netPnlText('10', '0', '12'), '-2');
   assert.equal(netPnlText(null, null, null), '0.00');
+});
+
+test('pnlText / pnlToneClass format and color summary values', () => {
+  assert.equal(pnlText('12.5'), '+12.5');
+  assert.equal(pnlText('-3'), '-3');
+  assert.equal(pnlText('0'), '0.00');
+  assert.equal(pnlText(null), '0.00');
+  assert.equal(pnlText(4.2), '+4.2');
+  assert.equal(pnlText('abc'), '0.00');
+  assert.equal(pnlToneClass('1'), 'success');
+  assert.equal(pnlToneClass(-1), 'danger');
+  assert.equal(pnlToneClass('0'), '');
+  assert.equal(pnlToneClass(null), '');
 });
 
 test('tradeWinRateText divides winCount by closedTrades', () => {

@@ -52,6 +52,16 @@ test('URL round trip: filters and pagination map back to the same values', () =>
   const params = accountFiltersToSearchParams(filters, 3, 50);
   assert.deepEqual(readAccountFilters(params), filters);
   assert.deepEqual(readAccountPagination(params), { page: 3, size: 50 });
+
+  // 权益排序（高→低 / 低→高）也要能往返
+  const equityDesc = filled({ sort: 'equity', dir: 'desc' });
+  const descParams = accountFiltersToSearchParams(equityDesc, 0, 20);
+  assert.equal(descParams.get('sort'), 'equity');
+  assert.equal(descParams.get('dir'), null);
+  assert.deepEqual(readAccountFilters(descParams), equityDesc);
+
+  const equityAsc = filled({ sort: 'equity', dir: 'asc' });
+  assert.deepEqual(readAccountFilters(accountFiltersToSearchParams(equityAsc, 0, 20)), equityAsc);
 });
 
 test('defaults are not written into the URL', () => {
@@ -62,7 +72,9 @@ test('defaults are not written into the URL', () => {
 });
 
 test('URL values outside the whitelist fall back to defaults', () => {
-  const params = new URLSearchParams('category=BONUS&mode=SIM&status=GONE&page=-2&size=7');
+  const params = new URLSearchParams(
+    'category=BONUS&mode=SIM&status=GONE&page=-2&size=7&sort=profit&dir=up',
+  );
   assert.deepEqual(readAccountFilters(params), DEFAULT_ACCOUNT_FILTERS);
   assert.deepEqual(readAccountPagination(params), { page: 0, size: DEFAULT_ACCOUNT_PAGE_SIZE });
 });
@@ -125,6 +137,24 @@ test('sorting is createdAt desc by default, bad timestamps sink to the end', () 
     { publicId: 'b', createdAt: '2026-01-01T00:00:00Z' },
   ]);
   assert.deepEqual(same.map((r) => r.publicId), ['a', 'b']);
+});
+
+test('sorting by equity supports both directions and sinks missing values', () => {
+  const rows = [
+    { publicId: 'mid', equity: '500' },
+    { publicId: 'missing' },
+    { publicId: 'high', equity: '1200.5' },
+    { publicId: 'bad', equity: 'abc' },
+    { publicId: 'low', equity: '0' },
+  ];
+  assert.deepEqual(
+    sortAccounts(rows, 'equity', 'desc').map((r) => r.publicId),
+    ['high', 'mid', 'low', 'missing', 'bad'],
+  );
+  assert.deepEqual(
+    sortAccounts(rows, 'equity', 'asc').map((r) => r.publicId),
+    ['low', 'mid', 'high', 'missing', 'bad'],
+  );
 });
 
 test('hasActiveAccountFilters ignores pagination and whitespace-only keywords', () => {

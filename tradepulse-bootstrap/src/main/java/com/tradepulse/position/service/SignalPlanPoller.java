@@ -693,13 +693,18 @@ public class SignalPlanPoller {
                     saveShadowForPlan(plan, ShadowOrder.Reason.AUTO_REJECTED, abbreviate(ex.getMessage(), 255));
                     // 让用户能在提醒中心看到「为什么没下单」（告警失败不影响计划状态）。
                     try {
+                        Map<String, Object> alertPayload = new java.util.LinkedHashMap<>();
+                        alertPayload.put("planPublicId", created.planPublicId());
+                        if (plan.getTradeTaskId() != null) {
+                            alertPayload.put("tradeTaskId", plan.getTradeTaskId());
+                        }
                         alertEventService.publish(
                                 created.userId(),
                                 "ORDER_REJECTED",
                                 AlertLevel.WARN,
                                 "自动执行被拒",
                                 "计划 " + created.planPublicId() + "：" + abbreviate(ex.getMessage(), 200),
-                                null,
+                                jsonMapper.writeValueAsString(alertPayload),
                                 "plan:" + created.planPublicId());
                     } catch (RuntimeException alertEx) {
                         log.warn("计划 {} 的拒绝告警发布失败：{}", created.planPublicId(), alertEx.getMessage());

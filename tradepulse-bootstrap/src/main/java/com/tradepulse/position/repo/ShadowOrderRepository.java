@@ -1,5 +1,6 @@
 package com.tradepulse.position.repo;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,6 +39,9 @@ public interface ShadowOrderRepository extends JpaRepository<ShadowOrder, Long> 
     List<ShadowOrder> findByTradeTaskIdAndStatus(Long tradeTaskId, String status);
 
     List<ShadowOrder> findByTradeTaskId(Long tradeTaskId);
+
+    /** 明细汇总：被风控 / 规则拦截的未执行次数。 */
+    long countByTradeTaskIdAndReasonIn(Long tradeTaskId, Collection<String> reasons);
 
     /** 删除交易前的运行记录守卫。 */
     boolean existsByTradeTaskId(Long tradeTaskId);

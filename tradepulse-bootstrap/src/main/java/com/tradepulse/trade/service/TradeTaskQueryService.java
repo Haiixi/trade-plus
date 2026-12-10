@@ -1,15 +1,18 @@
 package com.tradepulse.trade.service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -37,6 +40,7 @@ import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.paper.service.PaperPositionViewService;
 import com.tradepulse.paper.service.PaperService;
 import com.tradepulse.position.domain.ClosedTradeCalculator;
+import com.tradepulse.position.domain.PositionPlan;
 import com.tradepulse.position.domain.ShadowOrder;
 import com.tradepulse.position.domain.StrategyAllocation;
 import com.tradepulse.position.repo.PositionPlanRepository;
@@ -86,6 +90,10 @@ public class TradeTaskQueryService {
 
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     private static final String ORDER_STATUS_FILLED = "FILLED";
+    /** 明细汇总的「拦截」口径：自动执行被风控拒绝 / 计划计算未通过（MANUAL、长线档不算）。 */
+    private static final Set<String> BLOCKED_REASONS = Set.of(
+            ShadowOrder.Reason.AUTO_REJECTED.name(),
+            ShadowOrder.Reason.PLAN_REJECTED.name());
 
     private final TradeTaskRepository taskRepository;
     private final TradeTaskLogRepository logRepository;
@@ -167,14 +175,19 @@ public class TradeTaskQueryService {
                 : scale(positionRepository.usedNotionalByAllocationAndInstrument(
                         allocationId, task.getInstrumentId()));
         BigDecimal unrealized = unrealizedOf(allocationId, task.getInstrumentId());
+        Instant todayStart = LocalDate.now(ZoneOffset.UTC).atStartOfDay().toInstant(ZoneOffset.UTC);
+        BigDecimal todayRealized = ZERO;
 
         boolean shadow = TradeTaskStatusResolver.STATUS_SHADOW.equals(resolved.status());
         long ordersCount;
         Instant lastOrderAt;
         BigDecimal realized;
         BigDecimal fees;
+        BigDecimal maxDrawdown;
         int closedTrades;
         int winCount;
+        long blockedCount = shadowOrderRepository
+                .countByTradeTaskIdAndReasonIn(task.getId(), BLOCKED_REASONS);
         if (shadow) {
             // 影子运行：没有真实订单，统计来自影子订单（CLOSED 的 pnl 合计计入已实现盈亏）
             List<ShadowOrder> shadows = shadowOrderRepository.findByTradeTaskId(task.getId());
@@ -198,8 +211,20 @@ public class TradeTaskQueryService {
                     if (pnl.signum() > 0) {
                         winCount++;
                     }
+                    Instant closedAt = shadowOrder.getClosedAt();
+                    if (closedAt != null && !closedAt.isBefore(todayStart)) {
+                        todayRealized = todayRealized.add(pnl);
+                    }
                 }
             }
+            maxDrawdown = maxDrawdownOf(shadows.stream()
+                    .filter(s -> ShadowOrder.Status.CLOSED.name().equals(s.getStatus()))
+                    .sorted(Comparator.comparing(
+                                    ShadowOrder::getClosedAt,
+                                    Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparing(ShadowOrder::getId))
+                    .map(s -> s.getPnl() == null ? ZERO : s.getPnl())
+                    .toList());
             fees = ZERO;
         } else {
             List<Order> filledAsc = orderRepository
@@ -214,7 +239,12 @@ public class TradeTaskQueryService {
             realized = ZERO;
             for (ClosedTradeCalculator.ClosedTrade trade : trades) {
                 realized = realized.add(trade.pnl());
+                if (trade.closedAt() != null && !trade.closedAt().isBefore(todayStart)) {
+                    todayRealized = todayRealized.add(trade.pnl());
+                }
             }
+            maxDrawdown = maxDrawdownOf(
+                    trades.stream().map(ClosedTradeCalculator.ClosedTrade::pnl).toList());
             closedTrades = trades.size();
             winCount = (int) trades.stream().filter(t -> t.pnl().signum() > 0).count();
             fees = feesOf(task.getId());
@@ -261,9 +291,12 @@ public class TradeTaskQueryService {
                 ordersCount,
                 scale(realized).stripTrailingZeros().toPlainString(),
                 scale(unrealized).stripTrailingZeros().toPlainString(),
+                scale(todayRealized).stripTrailingZeros().toPlainString(),
                 scale(fees).stripTrailingZeros().toPlainString(),
                 closedTrades,
                 winCount,
+                scale(maxDrawdown).stripTrailingZeros().toPlainString(),
+                blockedCount,
                 task.getNotes(),
                 task.getCreatedAt(),
                 task.getUpdatedAt());
@@ -272,8 +305,12 @@ public class TradeTaskQueryService {
     // —— 列表 ——
 
     /**
-     * 列表（需求 §5.7）：内存过滤 + 分页；summary 按过滤后的集合统计。
+     * 列表（需求 §5.7）：内存过滤 + 时间范围 + 排序 + 分页；summary 按过滤后的集合统计。
      * archived 缺省只看未归档；"true" 只看已归档；"all" 全部。
+     *
+     * <p>2026-12-11 补齐：from / to 按创建日期过滤（含首尾，格式 yyyy-MM-dd）；
+     * sort 支持 createdAt（缺省）/ realizedPnl / unrealizedPnl / totalPnl / todayPnl /
+     * winRate / name，dir 为 asc / desc（缺省 desc）。排序在内存完成，交易规模上来后再下推数据库。
      */
     @Transactional(readOnly = true)
     public TradeTaskListResponse list(
@@ -287,6 +324,10 @@ public class TradeTaskQueryService {
             String origin,
             String archived,
             String q,
+            String from,
+            String to,
+            String sort,
+            String dir,
             int page,
             int size) {
         List<TradeTask> tasks = taskRepository.findByUserIdOrderByCreatedAtDesc(userId);
@@ -302,6 +343,8 @@ public class TradeTaskQueryService {
         String keyword = q == null || q.isBlank() ? null : q.trim().toLowerCase(Locale.ROOT);
         boolean includeArchived = "all".equalsIgnoreCase(archived == null ? "" : archived.trim());
         boolean archivedOnly = archived != null && "true".equalsIgnoreCase(archived.trim());
+        Instant fromInstant = parseDateStart(from);
+        Instant toInstant = parseDateEndExclusive(to);
 
         List<TradeTaskView> filtered = all.stream()
                 .filter(v -> archivedOnly ? v.archived() : (includeArchived || !v.archived()))
@@ -315,14 +358,20 @@ public class TradeTaskQueryService {
                 .filter(v -> originFilter == null || originFilter.equals(v.origin()))
                 .filter(v -> keyword == null
                         || (v.name() != null && v.name().toLowerCase(Locale.ROOT).contains(keyword)))
+                .filter(v -> fromInstant == null
+                        || (v.createdAt() != null && !v.createdAt().isBefore(fromInstant)))
+                .filter(v -> toInstant == null
+                        || (v.createdAt() != null && v.createdAt().isBefore(toInstant)))
                 .toList();
 
-        long running = filtered.stream().filter(v -> TradeTaskStatusResolver.STATUS_RUNNING.equals(v.status())).count();
-        long paused = filtered.stream().filter(v -> TradeTaskStatusResolver.STATUS_PAUSED.equals(v.status())).count();
-        long shadow = filtered.stream().filter(v -> TradeTaskStatusResolver.STATUS_SHADOW.equals(v.status())).count();
-        long off = filtered.stream().filter(v -> TradeTaskStatusResolver.STATUS_OFF.equals(v.status())).count();
+        List<TradeTaskView> sorted = sortTasks(filtered, sort, dir);
+
+        long running = sorted.stream().filter(v -> TradeTaskStatusResolver.STATUS_RUNNING.equals(v.status())).count();
+        long paused = sorted.stream().filter(v -> TradeTaskStatusResolver.STATUS_PAUSED.equals(v.status())).count();
+        long shadow = sorted.stream().filter(v -> TradeTaskStatusResolver.STATUS_SHADOW.equals(v.status())).count();
+        long off = sorted.stream().filter(v -> TradeTaskStatusResolver.STATUS_OFF.equals(v.status())).count();
         Instant todayStart = LocalDate.now(ZoneOffset.UTC).atStartOfDay().toInstant(ZoneOffset.UTC);
-        List<Long> filteredTaskIds = filtered.stream()
+        List<Long> filteredTaskIds = sorted.stream()
                 .map(v -> taskIdByPublicId.get(v.publicId()))
                 .filter(Objects::nonNull)
                 .toList();
@@ -331,9 +380,16 @@ public class TradeTaskQueryService {
                 : orderRepository.countByTradeTaskIdInAndCreatedAtGreaterThanEqual(
                         filteredTaskIds, todayStart);
 
+        BigDecimal realizedSum = sumPnl(sorted, TradeTaskView::realizedPnl);
+        BigDecimal unrealizedSum = sumPnl(sorted, TradeTaskView::unrealizedPnl);
+        BigDecimal todaySum = sumPnl(sorted, TradeTaskView::todayRealizedPnl);
+        BigDecimal feesSum = sumPnl(sorted, TradeTaskView::fees);
+        int closedTrades = sorted.stream().mapToInt(TradeTaskView::closedTrades).sum();
+        int winCount = sorted.stream().mapToInt(TradeTaskView::winCount).sum();
+
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), 100);
-        List<TradeTaskView> items = filtered.stream()
+        List<TradeTaskView> items = sorted.stream()
                 .skip((long) safePage * safeSize)
                 .limit(safeSize)
                 .toList();
@@ -341,9 +397,22 @@ public class TradeTaskQueryService {
                 items,
                 safePage,
                 safeSize,
-                filtered.size(),
+                sorted.size(),
                 new TradeTaskListResponse.Summary(
-                        filtered.size(), running, paused, shadow, off, todayOrders));
+                        sorted.size(),
+                        running,
+                        paused,
+                        shadow,
+                        off,
+                        todayOrders,
+                        pnlText(realizedSum),
+                        pnlText(unrealizedSum),
+                        pnlText(realizedSum.add(unrealizedSum)),
+                        pnlText(todaySum),
+                        pnlText(feesSum),
+                        closedTrades,
+                        winCount,
+                        winRateString(winCount, closedTrades)));
     }
 
     /** 详情头部（需求 §5.8）：五要素 + 状态 + 统计。 */
@@ -423,8 +492,41 @@ public class TradeTaskQueryService {
         UUID accountPublicId = accountRepository.findById(task.getAccountId())
                 .map(Account::getPublicId)
                 .orElse(null);
+        List<UUID> orderPublicIds = result.getContent().stream().map(Order::getPublicId).toList();
+        Map<UUID, PositionPlan> planByOrderPublicId = orderPublicIds.isEmpty()
+                ? Map.of()
+                : planRepository.findByOrderPublicIdIn(orderPublicIds).stream()
+                        .filter(plan -> plan.getOrderPublicId() != null)
+                        .collect(Collectors.toMap(
+                                PositionPlan::getOrderPublicId, Function.identity(), (a, b) -> a));
+        List<Long> signalIds = planByOrderPublicId.values().stream()
+                .map(PositionPlan::getSignalId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, Signal> signalById = signalIds.isEmpty()
+                ? Map.of()
+                : signalRepository.findAllById(signalIds).stream()
+                        .collect(Collectors.toMap(Signal::getId, Function.identity()));
         List<OrderResponse> items = result.getContent().stream()
-                .map(order -> paperService.orderResponseOf(order, accountPublicId))
+                .map(order -> {
+                    OrderResponse response = paperService.orderResponseOf(order, accountPublicId);
+                    PositionPlan plan = planByOrderPublicId.get(order.getPublicId());
+                    Signal signal = plan == null || plan.getSignalId() == null
+                            ? null
+                            : signalById.get(plan.getSignalId());
+                    if (signal == null) {
+                        return response;
+                    }
+                    return response.withSignal(new OrderResponse.SignalLink(
+                            signal.getId(),
+                            signal.getSide(),
+                            signal.getStrength() == null
+                                    ? null
+                                    : signal.getStrength().stripTrailingZeros().toPlainString(),
+                            signal.getBarTime(),
+                            signal.getCreatedAt()));
+                })
                 .toList();
         return new TradeTaskDetailPageResponse(items, paging[0], paging[1], result.getTotalElements());
     }
@@ -660,8 +762,146 @@ public class TradeTaskQueryService {
         return value == null ? ZERO : value.setScale(8, java.math.RoundingMode.HALF_UP);
     }
 
+    /**
+     * 最大回撤：按平仓顺序累计已实现盈亏，记录「峰值 − 当前值」的最大值；初始峰值按 0 计，
+     * 因此第一笔就亏损也会计入回撤。返回非负金额。
+     */
+    private static BigDecimal maxDrawdownOf(List<BigDecimal> pnls) {
+        BigDecimal cumulative = ZERO;
+        BigDecimal peak = ZERO;
+        BigDecimal max = ZERO;
+        for (BigDecimal pnl : pnls) {
+            cumulative = cumulative.add(pnl == null ? ZERO : pnl);
+            if (cumulative.compareTo(peak) > 0) {
+                peak = cumulative;
+            }
+            BigDecimal drawdown = peak.subtract(cumulative);
+            if (drawdown.compareTo(max) > 0) {
+                max = drawdown;
+            }
+        }
+        return max;
+    }
+
     private static String upper(String raw) {
         return raw == null || raw.isBlank() ? null : raw.trim().toUpperCase(Locale.ROOT);
+    }
+
+    // —— 列表排序 / 汇总（2026-12-11 补齐 §5.7） ——
+
+    /** 按 sort 键排序；未知键保持仓储默认顺序（创建时间倒序）。 */
+    private static List<TradeTaskView> sortTasks(List<TradeTaskView> views, String sort, String dir) {
+        String key = sort == null ? "" : sort.trim();
+        if (key.isEmpty()) {
+            return views;
+        }
+        boolean asc = "asc".equalsIgnoreCase(dir);
+        Comparator<TradeTaskView> primary = switch (key) {
+            case "createdAt" -> Comparator.comparing(
+                    TradeTaskView::createdAt,
+                    Comparator.nullsLast(
+                            asc
+                                    ? Comparator.<Instant>naturalOrder()
+                                    : Comparator.<Instant>reverseOrder()));
+            case "realizedPnl" -> pnlComparator(asc, v -> decimalOf(v.realizedPnl()));
+            case "unrealizedPnl" -> pnlComparator(asc, v -> decimalOf(v.unrealizedPnl()));
+            case "todayPnl" -> pnlComparator(asc, v -> decimalOf(v.todayRealizedPnl()));
+            case "totalPnl" -> pnlComparator(
+                    asc, v -> decimalOf(v.realizedPnl()).add(decimalOf(v.unrealizedPnl())));
+            case "winRate" -> {
+                Comparator<TradeTaskView> rate = Comparator.comparingDouble(
+                        (TradeTaskView v) -> winRateValue(v.winCount(), v.closedTrades()));
+                if (!asc) {
+                    rate = rate.reversed();
+                }
+                // 没有平仓记录的排最后，升序 / 降序都一样
+                yield Comparator.comparingInt((TradeTaskView v) -> v.closedTrades() > 0 ? 0 : 1)
+                        .thenComparing(rate);
+            }
+            case "name" -> {
+                Comparator<TradeTaskView> byName = Comparator.comparing(
+                        (TradeTaskView v) -> v.name() == null
+                                ? ""
+                                : v.name().toLowerCase(Locale.ROOT));
+                yield asc ? byName : byName.reversed();
+            }
+            default -> null;
+        };
+        if (primary == null) {
+            return views;
+        }
+        Comparator<TradeTaskView> tie = Comparator.comparing(
+                TradeTaskView::createdAt,
+                Comparator.nullsLast(Comparator.reverseOrder()));
+        return views.stream().sorted(primary.thenComparing(tie)).toList();
+    }
+
+    /** 金额排序：缺项按 0 计，方向在比较器内处理。 */
+    private static Comparator<TradeTaskView> pnlComparator(
+            boolean asc, Function<TradeTaskView, BigDecimal> getter) {
+        Comparator<TradeTaskView> comparator = Comparator.comparing(getter);
+        return asc ? comparator : comparator.reversed();
+    }
+
+    private static BigDecimal sumPnl(List<TradeTaskView> views, Function<TradeTaskView, String> getter) {
+        BigDecimal sum = ZERO;
+        for (TradeTaskView view : views) {
+            sum = sum.add(decimalOf(getter.apply(view)));
+        }
+        return sum;
+    }
+
+    private static BigDecimal decimalOf(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return ZERO;
+        }
+        try {
+            return new BigDecimal(raw.trim());
+        } catch (NumberFormatException ex) {
+            return ZERO;
+        }
+    }
+
+    /** 胜率排序值：没有平仓记 -1，升序时排最后、降序时也排最后。 */
+    private static double winRateValue(int winCount, int closedTrades) {
+        return closedTrades <= 0 ? -1.0 : (double) winCount / closedTrades;
+    }
+
+    private static String winRateString(int winCount, int closedTrades) {
+        if (closedTrades <= 0) {
+            return null;
+        }
+        return BigDecimal.valueOf(winCount)
+                .divide(BigDecimal.valueOf(closedTrades), 4, RoundingMode.HALF_UP)
+                .stripTrailingZeros()
+                .toPlainString();
+    }
+
+    private static String pnlText(BigDecimal value) {
+        return scale(value).stripTrailingZeros().toPlainString();
+    }
+
+    /** from / to 只接受 yyyy-MM-dd；非法值忽略，不影响其它筛选。 */
+    private static Instant parseDateStart(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(raw.trim()).atStartOfDay().toInstant(ZoneOffset.UTC);
+        } catch (DateTimeParseException ex) {
+            return null;
+        }
+    }
+
+    private static Instant parseDateEndExclusive(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(raw.trim()).plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC);
+        } catch (DateTimeParseException ex) {
+            return null;
+        }
     }
 
     private static UUID parseUuidOrNull(String raw) {
