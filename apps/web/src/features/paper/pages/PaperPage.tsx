@@ -233,6 +233,12 @@ export function PaperPage() {
     () => paginateAccounts(filteredAccounts, acctPagination.page, acctPagination.size),
     [filteredAccounts, acctPagination],
   );
+  // 另一个市场是否还有账户：当前市场为空时给出切换入口，避免误以为没有账户。
+  const otherAc = filterAc === 'CRYPTO' ? 'CN_STOCK' : 'CRYPTO';
+  const otherMarketCount = useMemo(
+    () => accounts.filter((a) => a.assetClass === otherAc).length,
+    [accounts, otherAc],
+  );
 
   const hasOpenOrders = orders.some((o) => o.status === 'NEW' || o.status === 'SUBMITTED');
   const activeConnections = useMemo(
@@ -913,11 +919,28 @@ export function PaperPage() {
             </div>
             <div className="strategy-list">
               {!loadingList && accountsPage.total === 0 && (
-                <p className="small muted" style={{ padding: 12 }}>
-                  {accounts.length > 0
-                    ? t('accounts_empty_filtered')
-                    : '当前市场暂无模拟账户。点击「新建账户」开始。'}
-                </p>
+                <div className="small muted" style={{ padding: 12 }}>
+                  <p style={{ margin: 0 }}>
+                    {hasActiveAccountFilters(acctFilters)
+                      ? t('accounts_empty_filtered')
+                      : '当前市场暂无账户。点击「新建账户」开始。'}
+                  </p>
+                  {otherMarketCount > 0 ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ marginTop: 8 }}
+                      onClick={() => {
+                        clearAcctFilters();
+                        setFilterAc(otherAc);
+                      }}
+                    >
+                      {t('accounts_other_market_hint')
+                        .replace('{count}', String(otherMarketCount))
+                        .replace('{market}', otherAc === 'CRYPTO' ? '加密' : 'A 股')}
+                    </button>
+                  ) : null}
+                </div>
               )}
               {accountsPage.items.map((a) => (
                 <button
@@ -1024,7 +1047,6 @@ export function PaperPage() {
                         {t('paper_test_badge')}
                       </span>
                     ) : null}
-                    <span className="badge">现金 {detail?.cash ?? selected.cash}</span>
                     {detail?.risk ? (
                       <span
                         className="badge"

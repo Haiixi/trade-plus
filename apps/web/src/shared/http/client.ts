@@ -31,6 +31,8 @@ async function parseError(res: Response): Promise<ApiError> {
 
 export type ApiFetchOptions = RequestInit & {
   skipAuth?: boolean;
+  /** GET 请求合并：同一路径的并发请求共享一次网络往返（默认开启）。 */
+  dedupe?: boolean;
 };
 
 async function requestWithAuth(
@@ -112,7 +114,7 @@ export async function apiFetchRaw<T>(
   return { ok: res.ok, status: res.status, body };
 }
 
-export async function apiFetch<T>(
+async function executeApiFetch<T>(
   path: string,
   options: ApiFetchOptions = {},
 ): Promise<T> {
@@ -133,4 +135,31 @@ export async function apiFetch<T>(
   const text = await res.text();
   if (!text) return undefined as T;
   return JSON.parse(text) as T;
+}
+
+/**
+ * 并发 GET 去重：多个组件/页面同时请求同一路径时只发一次网络请求。
+ * 只合并「仍在飞行中」的请求，不缓存已完成的响应，因此不会读到过期数据；
+ * 写操作、带 body 的请求（POST/PUT/PATCH/DELETE）永不合并。
+ */
+const inflightGets = new Map<string, Promise<unknown>>();
+
+export function apiFetch<T>(
+  path: string,
+  options: ApiFetchOptions = {},
+): Promise<T> {
+  const { dedupe = true, ...init } = options;
+  const method = (init.method ?? 'GET').toString().toUpperCase();
+  if (!dedupe || method !== 'GET' || init.body != null) {
+    return executeApiFetch<T>(path, init);
+  }
+  const running = inflightGets.get(path);
+  if (running) return running as Promise<T>;
+  const pending = executeApiFetch<T>(path, init);
+  inflightGets.set(path, pending);
+  const settle = () => {
+    if (inflightGets.get(path) === pending) inflightGets.delete(path);
+  };
+  void pending.then(settle, settle);
+  return pending;
 }

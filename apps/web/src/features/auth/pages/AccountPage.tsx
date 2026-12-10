@@ -2,7 +2,12 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { apiErrorText } from '../../../shared/http/errors';
-import { enumLabel, NETWORK_LABELS, optionWithCode } from '../../../shared/enumLabels';
+import {
+  enumLabel,
+  CONNECTION_STATUS_LABELS,
+  NETWORK_LABELS,
+  optionWithCode,
+} from '../../../shared/enumLabels';
 import { useI18n } from '../../../shared/i18n';
 import { loadAccountOptions } from '../../accounts/api';
 import { getSettings, putSettings, type AgentSettings } from '../../agent/api';
@@ -412,23 +417,26 @@ export function AccountPage() {
       <div className="page settings-page">
         <header className="page-header">
           <div>
-            <div className="eyebrow">设置</div>
             <h1 className="page-title">账户设置</h1>
-            <p className="page-subtitle">账号安全、模型与交易所连接、数据工具。</p>
+            <p className="page-subtitle">账号安全、AI 模型、交易所连接与数据工具。</p>
           </div>
         </header>
 
         {user ? (
           <section className="placeholder-panel">
-            <p>
+            <p style={{ marginTop: 0 }}>
               <strong>邮箱</strong> {user.email}
             </p>
-            <p>
-              <strong>publicId</strong> <span className="mono">{user.publicId}</span>
-            </p>
-            <p>
-              <strong>角色</strong> {user.role} · <strong>状态</strong> {user.status}
-            </p>
+            <details className="small muted">
+              <summary style={{ cursor: 'pointer' }}>账户信息</summary>
+              <p>
+                <strong>账户 ID</strong> <span className="mono">{user.publicId}</span>
+              </p>
+              <p>
+                <strong>角色</strong> {user.role === 'USER' ? '普通用户' : user.role} ·{' '}
+                <strong>状态</strong> {user.status === 'ACTIVE' ? '正常' : user.status}
+              </p>
+            </details>
           </section>
         ) : (
           <p>加载用户…</p>
@@ -477,12 +485,11 @@ export function AccountPage() {
         </form>
 
         <section id="agent-llm" className="placeholder-panel" style={{ marginTop: 40, maxWidth: 560 }}>
-          <h2 style={{ margin: '0 0 8px' }}>Agent LLM</h2>
+          <h2 style={{ margin: '0 0 8px' }}>AI 模型</h2>
           <p className="small muted">
-            仅当前账号生效。未启用或缺 baseUrl / API Key 时，AI 工作台不可对话（不再走关键词假路由）。密钥加密落库，响应永不回显。
-            DeepSeek：baseUrl <code>https://api.deepseek.com</code>，model 填你要用的（如{' '}
-            <code>deepseek-v4-flash</code> / <code>deepseek-chat</code>），path{' '}
-            <code>/v1/chat/completions</code>；勿留空成默认 gpt-4o-mini。
+            仅当前账号生效，密钥加密保存且不会回显。DeepSeek 示例：接口地址{' '}
+            <code>https://api.deepseek.com</code>，模型 <code>deepseek-chat</code>，路径{' '}
+            <code>/v1/chat/completions</code>。
           </p>
           {agentLlmMsg ? <p className="small">{agentLlmMsg}</p> : null}
           <form className="login-fields" style={{ marginTop: 16 }} onSubmit={onSaveAgentLlm}>
@@ -492,10 +499,10 @@ export function AccountPage() {
                 checked={agentLlmForm.enabled}
                 onChange={(e) => setAgentLlmForm((f) => ({ ...f, enabled: e.target.checked }))}
               />
-              启用 LLM
+              启用 AI 对话
             </label>
             <div className="field">
-              <label htmlFor="agent-llm-base-url">baseUrl</label>
+              <label htmlFor="agent-llm-base-url">接口地址</label>
               <input
                 className="input"
                 id="agent-llm-base-url"
@@ -518,7 +525,7 @@ export function AccountPage() {
               />
             </div>
             <div className="field">
-              <label htmlFor="agent-llm-model">model</label>
+              <label htmlFor="agent-llm-model">模型</label>
               <input
                 className="input"
                 id="agent-llm-model"
@@ -529,7 +536,7 @@ export function AccountPage() {
               />
             </div>
             <div className="field">
-              <label htmlFor="agent-llm-path">path</label>
+              <label htmlFor="agent-llm-path">请求路径</label>
               <input
                 className="input"
                 id="agent-llm-path"
@@ -592,7 +599,9 @@ export function AccountPage() {
           {connOptionsState === 'loading' && !connReadOnly ? (
             <p className="small muted">{t('loading_general')}</p>
           ) : null}
-          <p className="small muted">绑定 Binance / OKX / 深币密钥（AES-GCM 加密落库）。响应永不回显密钥。</p>
+          {!connReadOnly ? (
+            <p className="small muted">绑定 Binance / OKX / 深币密钥（AES-GCM 加密落库）。响应永不回显密钥。</p>
+          ) : null}
           {connMsg && connActionsVisible ? <p className="small">{connMsg}</p> : null}
           {connections.length === 0 ? (
             <p className="small muted">
@@ -612,7 +621,8 @@ export function AccountPage() {
                 >
                   <div>
                     <strong>
-                      {c.venue} · {enumLabel(NETWORK_LABELS, c.network, lang)}
+                      {c.venue === 'DEEPCOIN' ? t('conn_deepcoin_option') : c.venue} ·{' '}
+                      {enumLabel(NETWORK_LABELS, c.network, lang)}
                     </strong>
                     {c.label ? ` · ${c.label}` : ''}
                     {isTestConnectionLabel(c.label) ? (
@@ -632,22 +642,26 @@ export function AccountPage() {
                     ) : null}
                   </div>
                   <p className="small muted" style={{ margin: 0 }}>
-                    {c.permissions} · {c.status}
+                    {c.permissions} · {enumLabel(CONNECTION_STATUS_LABELS, c.status, lang)}
                     {c.lastError ? ` · ${c.lastError}` : ''}
                   </p>
+                  {c.venue === 'DEEPCOIN' ? (
+                    <p className="small muted" style={{ margin: 0 }} data-testid="conn-deepcoin-pending-note">
+                      {t('conn_deepcoin_hint')}
+                    </p>
+                  ) : null}
                   {connActionsVisible ? (
                     <div className="account-actions" style={{ marginTop: 0, maxWidth: 'none' }}>
-                      <button
-                        className="btn btn-sm"
-                        type="button"
-                        disabled={connPending || c.venue === 'DEEPCOIN'}
-                        title={
-                          c.venue === 'DEEPCOIN' ? t('conn_deepcoin_hint') : undefined
-                        }
-                        onClick={() => void onVerifyConnection(c.publicId)}
-                      >
-                        校验
-                      </button>
+                      {c.venue !== 'DEEPCOIN' ? (
+                        <button
+                          className="btn btn-sm"
+                          type="button"
+                          disabled={connPending}
+                          onClick={() => void onVerifyConnection(c.publicId)}
+                        >
+                          校验
+                        </button>
+                      ) : null}
                       <button
                         className="btn btn-sm btn-danger"
                         type="button"
@@ -803,10 +817,6 @@ export function AccountPage() {
             </div>
           ) : null}
         </section>
-
-        <p className="small muted" style={{ marginTop: 40 }}>
-          AI 助手已移至右下角悬浮窗，任意页面点「AI」即可对话。
-        </p>
 
         <details className="placeholder-panel" style={{ marginTop: 40, maxWidth: 560 }}>
           <summary className="small muted" style={{ cursor: 'pointer' }}>

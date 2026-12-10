@@ -485,7 +485,12 @@ export function AlertsPage() {
         <section className="alerts-events">
           <div className="alerts-events-head">
             <div className="alerts-events-title">{t('alerts_events_title')}</div>
-            <button type="button" className="btn btn-sm" onClick={() => void onMarkAll()} disabled={busy}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => void onMarkAll()}
+              disabled={busy || unreadCount === 0}
+            >
               {t('alerts_mark_all_read')}
             </button>
           </div>
@@ -705,11 +710,13 @@ export function AlertsPage() {
             {rangeInvalid && <div className="field-error">{t('alerts_range_error')}</div>}
           </div>
 
-          <div className="alerts-result-summary" data-testid="alerts-result-summary">
-            {t('alerts_result_summary')
-              .replace('{total}', String(total))
-              .replace('{unread}', String(unreadCount))}
-          </div>
+          {total > 0 ? (
+            <div className="alerts-result-summary" data-testid="alerts-result-summary">
+              {t('alerts_result_summary')
+                .replace('{total}', String(total))
+                .replace('{unread}', String(unreadCount))}
+            </div>
+          ) : null}
 
           {eventsError ? (
             <div className="alerts-state">
@@ -913,48 +920,47 @@ export function AlertsPage() {
             </table>
           )}
 
-          <div className="pagination alerts-pagination">
-            <span className="alerts-page-info">
-              {/* 走查 X3：总数为 0 时不显示页码，只显示「共 0 条」 */}
-              {total === 0
-                ? t('alerts_page_info_empty')
-                : t('alerts_page_info')
-                    .replace('{total}', String(total))
-                    .replace('{page}', String(page + 1))
-                    .replace('{pages}', String(Math.max(1, Math.ceil(total / size))))}
-            </span>
-            <select
-              className="select"
-              value={size}
-              aria-label={t('alerts_page_size_aria')}
-              onChange={(e) => setSizeParam(Number(e.target.value))}
-            >
-              {ALERT_PAGE_SIZES.map((n) => (
-                <option key={n} value={n}>
-                  {t('alerts_per_page').replace('{n}', String(n))}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={page === 0}
-              onClick={() => setPageParam(Math.max(0, page - 1))}
-            >
-              {t('alerts_prev_page')}
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={(page + 1) * size >= total}
-              onClick={() => setPageParam(page + 1)}
-            >
-              {t('alerts_next_page')}
-            </button>
-          </div>
+          {total > 0 ? (
+            <div className="pagination alerts-pagination">
+              <span className="alerts-page-info">
+                {t('alerts_page_info')
+                  .replace('{total}', String(total))
+                  .replace('{page}', String(page + 1))
+                  .replace('{pages}', String(Math.max(1, Math.ceil(total / size))))}
+              </span>
+              <select
+                className="select"
+                value={size}
+                aria-label={t('alerts_page_size_aria')}
+                onChange={(e) => setSizeParam(Number(e.target.value))}
+              >
+                {ALERT_PAGE_SIZES.map((n) => (
+                  <option key={n} value={n}>
+                    {t('alerts_per_page').replace('{n}', String(n))}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={page === 0}
+                onClick={() => setPageParam(Math.max(0, page - 1))}
+              >
+                {t('alerts_prev_page')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={(page + 1) * size >= total}
+                onClick={() => setPageParam(page + 1)}
+              >
+                {t('alerts_next_page')}
+              </button>
+            </div>
+          ) : null}
         </section>
 
-        <section style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+        <section className="alerts-settings-grid">
           <div style={{ border: '1px solid var(--border, #333)', borderRadius: 8, padding: 12 }}>
             <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>渠道</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
@@ -1053,8 +1059,12 @@ export function AlertsPage() {
             </table>
           </div>
 
-          <div style={{ border: '1px solid var(--border, #333)', borderRadius: 8, padding: 12 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>规则</div>
+          <details
+            style={{ border: '1px solid var(--border, #333)', borderRadius: 8, padding: 12 }}
+          >
+            <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
+              通知规则（高级，默认级别即可直接用）
+            </summary>
             <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ opacity: 0.7 }}>
@@ -1119,7 +1129,7 @@ export function AlertsPage() {
             <div style={{ marginTop: 8, fontSize: 11, opacity: 0.65 }}>
               渠道为空表示发送到所有启用渠道；规则保存后立即生效。
             </div>
-          </div>
+          </details>
         </section>
       </div>
     </AppShell>

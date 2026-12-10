@@ -111,6 +111,11 @@ export function TradesPage({ marketId }: Props) {
 
   // ---- 弹窗与动作状态 ----
   const [createOpen, setCreateOpen] = useState(false);
+  // 移动端筛选默认收起，桌面端展开；避免首屏被 9 个筛选控件占满。
+  const [filtersOpen, setFiltersOpen] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    return window.matchMedia('(min-width: 821px)').matches;
+  });
   const [editTask, setEditTask] = useState<TradeTaskView | null>(null);
   // 实盘确认（failures=null）与校验失败弹窗共用 TradeEnableDialog
   const [enableConfirmTask, setEnableConfirmTask] = useState<TradeTaskView | null>(null);
@@ -474,8 +479,21 @@ export function TradesPage({ marketId }: Props) {
             />
           ) : (
             <>
-              <div className="toolbar trade-toolbar" style={{ marginBottom: 12 }}>
-                <div className="toolbar-group">
+              <div className={`trade-filters${filtersOpen ? '' : ' is-collapsed'}`}>
+                <button
+                  type="button"
+                  className="trade-filters-toggle"
+                  aria-expanded={filtersOpen}
+                  onClick={() => setFiltersOpen((v) => !v)}
+                >
+                  <span>
+                    {filtersOpen ? t('trades_filters_hide') : t('trades_filters_toggle')}
+                    {hasFilters ? ` · ${t('trades_filters_active')}` : ''}
+                  </span>
+                  <span aria-hidden="true">{filtersOpen ? '▴' : '▾'}</span>
+                </button>
+                <div className="toolbar trade-toolbar" style={{ marginBottom: 12 }}>
+                  <div className="toolbar-group">
                   <input
                     className="input"
                     value={qInput}
@@ -583,6 +601,7 @@ export function TradesPage({ marketId }: Props) {
                       {t('trades_clear_filters')}
                     </button>
                   ) : null}
+                  </div>
                 </div>
               </div>
 
@@ -593,7 +612,26 @@ export function TradesPage({ marketId }: Props) {
                 </p>
               ) : null}
               {!listLoading && !listError && list && list.items.length === 0 ? (
-                <p className="small muted">{t('trades_empty')}</p>
+                <div className="placeholder-panel" style={{ marginTop: 16 }}>
+                  <p className="small muted" style={{ marginTop: 0 }}>
+                    {t('trades_empty')}
+                    {hasFilters ? '，可清除筛选后重试。' : '。'}
+                  </p>
+                  <div className="toolbar-group">
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => setCreateOpen(true)}
+                    >
+                      {t('trades_create_btn')}
+                    </button>
+                    {hasFilters ? (
+                      <button type="button" className="btn" onClick={clearFilters}>
+                        {t('trades_clear_filters')}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
               ) : null}
 
               {!listLoading && list && list.items.length > 0 ? (

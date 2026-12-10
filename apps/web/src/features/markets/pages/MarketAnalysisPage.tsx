@@ -1475,13 +1475,13 @@ export function MarketAnalysisPage() {
           </div>
           <div className="page-actions">
             <button
-              className={`btn star-btn${starred ? ' is-active' : ''}`}
+              className={`btn${starred ? '' : ' btn-primary'}`}
               type="button"
               aria-pressed={starred}
               style={{ width: 'auto', padding: '0 16px' }}
               onClick={() => void onToggleStar()}
             >
-              {starred ? t('remove_star') : t('add_star')}
+              ★ {starred ? t('remove_star') : t('add_star')}
             </button>
             {canSync ? (
               <button
@@ -1493,7 +1493,7 @@ export function MarketAnalysisPage() {
                 {syncing ? t('fetching') : isTrend ? t('refresh_trend') : t('fetch_data')}
               </button>
             ) : null}
-            <Link className="btn btn-primary" to={`/markets/${marketId}`}>
+            <Link className="btn btn-ghost" to={`/markets/${marketId}`}>
               {t('back_to_list')}
             </Link>
           </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { apiErrorText } from '../../../shared/http/errors';
@@ -63,6 +63,18 @@ export function MarketOverviewPage() {
       cancelled = true;
     };
   }, [assetClass]);
+
+  // 后端可能残留重复/测试分类（同名多行），下拉里按「名称 + 归属」去重，
+  // 避免用户看到三个一模一样的选项。
+  const uniqueCategories = useMemo(() => {
+    const seen = new Set<string>();
+    return categories.filter((c) => {
+      const key = `${c.scope}:${c.name.trim()}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [categories]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -138,6 +150,7 @@ export function MarketOverviewPage() {
   }
 
   const totalPages = Math.max(1, Math.ceil(total / size));
+  const hasFilters = Boolean(debouncedQ || categoryId);
 
   return (
     <AppShell activeNav="market" marketId={marketId}>
@@ -147,7 +160,7 @@ export function MarketOverviewPage() {
             <div className="eyebrow">行情研究</div>
             <h1 className="page-title">{marketLabel(marketId)}</h1>
             <p className="page-subtitle">
-              {loading ? '加载中…' : `${total} 个标的`} · 分类筛选与星标写入默认自选
+              {total > 0 ? `${total} 个标的 · ` : ''}星标同步默认自选
             </p>
           </div>
           <div className="page-actions">
@@ -182,7 +195,7 @@ export function MarketOverviewPage() {
               aria-label="分类筛选"
             >
               <option value="">全部分类</option>
-              {categories.map((c) => (
+              {uniqueCategories.map((c) => (
                 <option key={c.categoryId} value={c.categoryId}>
                   {c.name}
                   {c.scope === 'USER' ? ' · 我的' : ''}
@@ -202,32 +215,57 @@ export function MarketOverviewPage() {
               清除筛选
             </button>
           </div>
-          <div className="data-note">数据来自后端 marketdata</div>
         </div>
 
         {error ? <p className="field-error">{error}</p> : null}
 
         <div className="market-layout">
-          <section className="panel">
+          <section className="panel" aria-busy={loading}>
             <div className="table-wrap">
-              <table className="data-table responsive-cards">
+              <table className="data-table responsive-cards market-table">
                 <thead>
                   <tr>
                     <th style={{ width: 52 }}>自选</th>
-                    <th style={{ width: 190 }}>标的</th>
+                    <th style={{ width: 220 }}>标的</th>
                     <th className="num">最新价</th>
                     <th className="num">涨跌幅</th>
                     <th className="num">成交量</th>
                     <th className="num">更新时间</th>
-                    <th style={{ width: 84 }}>操作</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {items.length === 0 && !loading ? (
+                  {loading && items.length === 0 ? (
                     <tr>
-                      <td colSpan={7}>
-                        <span className="muted">暂无标的。</span>{' '}
-                        <Link to="/account">去账户导入 CSV / 同步</Link>
+                      <td colSpan={6}>
+                        <span className="muted">正在加载标的…</span>
+                      </td>
+                    </tr>
+                  ) : null}
+                  {!loading && items.length === 0 ? (
+                    <tr>
+                      <td colSpan={6}>
+                        {hasFilters ? (
+                          <>
+                            <span className="muted">没有匹配的标的。</span>{' '}
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-ghost"
+                              onClick={() => {
+                                setQ('');
+                                setDebouncedQ('');
+                                setCategoryId('');
+                                setPage(0);
+                              }}
+                            >
+                              清除筛选
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <span className="muted">暂无标的。</span>{' '}
+                            <Link to="/account">去账户导入 CSV / 同步</Link>
+                          </>
+                        )}
                       </td>
                     </tr>
                   ) : null}
@@ -249,10 +287,10 @@ export function MarketOverviewPage() {
                           </button>
                         </td>
                         <td data-label="标的">
-                          <div className="symbol-cell">
+                          <Link className="symbol-cell" to={analysisPath(marketId, row.instrumentId)}>
                             <span className="symbol-name">{row.name}</span>
                             <span className="symbol-code mono">{row.symbol}</span>
-                          </div>
+                          </Link>
                         </td>
                         <td className="num mono" data-label="最新价">
                           {formatPrice(row.lastPrice)}
@@ -266,11 +304,6 @@ export function MarketOverviewPage() {
                         <td className="num mono" data-label="更新时间">
                           {formatAsOf(row.asOf)}
                         </td>
-                        <td data-label="操作" className="card-actions">
-                          <Link className="btn btn-sm" to={analysisPath(marketId, row.instrumentId)}>
-                            分析
-                          </Link>
-                        </td>
                       </tr>
                     );
                   })}
@@ -279,7 +312,9 @@ export function MarketOverviewPage() {
             </div>
             <div className="pagination">
               <span className="muted small">
-                第 {page + 1} / {totalPages} 页 · 共 {total} 条
+                {loading
+                  ? '加载中…'
+                  : `第 ${page + 1} / ${totalPages} 页 · 共 ${total} 条`}
               </span>
               <div className="toolbar-group">
                 <button
@@ -311,21 +346,11 @@ export function MarketOverviewPage() {
               <div className="snapshot-list">
                 <div className="snapshot-row">
                   <span className="muted">标的数</span>
-                  <strong className="mono">{total}</strong>
+                  <strong className="mono">{loading ? '—' : total}</strong>
                 </div>
                 <div className="snapshot-row">
                   <span className="muted">分类数</span>
-                  <strong className="mono">{categories.length}</strong>
-                </div>
-                <div className="snapshot-row">
-                  <span className="muted">当前筛选</span>
-                  <strong>{categoryId ? categories.find((c) => c.categoryId === categoryId)?.name ?? '—' : '全部'}</strong>
-                </div>
-              </div>
-              <div className="sidebar-foot">
-                <strong>数据说明</strong>
-                <div className="small muted">
-                  最新价/涨跌来自最近 1d K 线；缺数据时显示「—」。星标写入「默认」自选组。
+                  <strong className="mono">{uniqueCategories.length}</strong>
                 </div>
               </div>
             </div>

@@ -919,8 +919,8 @@ export const DICT = {
   // 账户页交易所连接（需求 §15.7 R7 测试连接标识/批量清理、§15.1 Q6 深币）
   conn_deepcoin_option: { zh: '深币（DEEPCOIN）', en: 'DEEPCOIN' },
   conn_deepcoin_hint: {
-    zh: '深币适配器尚未接入（计划 M6）：可先保存连接信息，但暂不支持连通性校验与实盘下单。',
-    en: 'The Deepcoin adapter is not available yet (planned for M6): you can save the connection, but connectivity check and live trading are not supported.',
+    zh: '深币交易接口尚未接入：可先保存连接信息，但暂不支持连通性校验与实盘下单。',
+    en: 'The Deepcoin trading API is not available yet: you can save the connection, but connectivity checks and live trading are not supported.',
   },
   conn_test_badge: { zh: '测试', en: 'Test' },
   conn_test_badge_title: {
@@ -1170,6 +1170,10 @@ export const DICT = {
   accounts_filter_status: { zh: '状态', en: 'Status' },
   accounts_filter_all: { zh: '全部', en: 'All' },
   accounts_empty_filtered: { zh: '没有符合条件的账户', en: 'No accounts match the filters' },
+  accounts_other_market_hint: {
+    zh: '{market}市场还有 {count} 个账户，切换查看',
+    en: '{count} more account(s) in {market}; switch to view',
+  },
   accounts_page_prev: { zh: '上一页', en: 'Previous' },
   accounts_page_next: { zh: '下一页', en: 'Next' },
   accounts_page_info: {
@@ -1402,8 +1406,12 @@ export const DICT = {
   accounts_auth_test_btn: { zh: '测试连接', en: 'Test connection' },
   accounts_auth_test_ok: { zh: '校验通过。', en: 'Verification passed.' },
   accounts_auth_test_unsupported: {
-    zh: '该交易所暂不支持校验。',
-    en: 'This exchange does not support verification yet.',
+    zh: '该交易所暂不支持连通性校验：密钥可先保存，校验与实盘下单将在接口接入后开放。',
+    en: 'Connectivity checks are not supported for this exchange yet: you can save keys now, and verification plus live trading will unlock once the integration ships.',
+  },
+  accounts_auth_adapter_pending: {
+    zh: '接口未接入',
+    en: 'Integration pending',
   },
 
   // ---- 实盘账户下单限制 / 备注编辑 ----
@@ -1437,8 +1445,8 @@ export const DICT = {
 
   // ---- 设置页：交易所连接只读 + 跳转（Q-9） ----
   settings_conn_readonly_note: {
-    zh: '交易所连接在这里只读展示；新增、授权与校验已移到「账户」页，在实盘账户上完成。',
-    en: 'Connections are read-only here; create, authorize and verify them on the Accounts page from a live account.',
+    zh: '此处只读展示；新增、授权与校验请到「账户」页的实盘账户操作。',
+    en: 'Read-only here; create, authorize and verify connections from a live account on the Accounts page.',
   },
   settings_conn_goto_accounts: { zh: '前往「账户」页', en: 'Go to Accounts' },
 
@@ -1475,6 +1483,9 @@ export const DICT = {
   trades_archived_all: { zh: '全部', en: 'All' },
   trades_filter_search_placeholder: { zh: '名称关键字', en: 'Name keyword' },
   trades_clear_filters: { zh: '清除筛选', en: 'Clear filters' },
+  trades_filters_toggle: { zh: '筛选条件', en: 'Filters' },
+  trades_filters_hide: { zh: '收起筛选', en: 'Hide filters' },
+  trades_filters_active: { zh: '已筛选', en: 'Active' },
   trades_col_name: { zh: '名称', en: 'Name' },
   trades_col_strategy: { zh: '策略', en: 'Strategy' },
   trades_col_instrument: { zh: '标的', en: 'Instrument' },

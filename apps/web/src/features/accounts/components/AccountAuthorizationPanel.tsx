@@ -132,9 +132,13 @@ export function AccountAuthorizationPanel({ account, options, onChanged }: Props
         <dl className="acct-meta-item">
           <dt>{t('accounts_filter_status')}</dt>
           <dd>
-            <span className={authBadgeClass}>
-              {enumLabel(ACCOUNT_AUTH_STATUS_LABELS, authStatus, lang)}
-            </span>
+            {!verifySupported && authStatus === 'PENDING' ? (
+              <span className="badge">{t('accounts_auth_adapter_pending')}</span>
+            ) : (
+              <span className={authBadgeClass}>
+                {enumLabel(ACCOUNT_AUTH_STATUS_LABELS, authStatus, lang)}
+              </span>
+            )}
           </dd>
         </dl>
         <dl className="acct-meta-item">
@@ -155,7 +159,9 @@ export function AccountAuthorizationPanel({ account, options, onChanged }: Props
       ) : null}
       {authStatus === 'PENDING' ? (
         <p className="small" style={{ color: 'var(--warn)', margin: 0 }}>
-          {t('accounts_auth_pending_notice')}
+          {verifySupported
+            ? t('accounts_auth_pending_notice')
+            : t('accounts_auth_test_unsupported')}
         </p>
       ) : null}
       {authStatus === 'UNCONFIGURED' ? (
@@ -216,15 +222,16 @@ export function AccountAuthorizationPanel({ account, options, onChanged }: Props
             >
               {t('accounts_auth_submit')}
             </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={pending || !verifySupported}
-              title={verifySupported ? undefined : t('accounts_auth_test_unsupported')}
-              onClick={() => void onVerify()}
-            >
-              {t('accounts_auth_test_btn')}
-            </button>
+            {verifySupported ? (
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={pending}
+                onClick={() => void onVerify()}
+              >
+                {t('accounts_auth_test_btn')}
+              </button>
+            ) : null}
           </div>
           {!verifySupported ? (
             <p className="small muted" style={{ margin: 0 }}>

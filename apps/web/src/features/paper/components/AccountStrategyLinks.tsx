@@ -61,11 +61,11 @@ export function AccountStrategyLinks({ assetClass }: Props) {
 
   return (
     <section className="placeholder-panel" style={{ marginTop: 40, maxWidth: 900 }} data-testid="account-strategy-links">
-      <h3 style={{ marginTop: 0 }}>{zh ? '账户 ↔ 策略绑定' : 'Accounts ↔ strategies'}</h3>
+      <h3 style={{ marginTop: 0 }}>{zh ? '账户与策略' : 'Accounts and strategies'}</h3>
       <p className="muted small" style={{ marginTop: 4 }}>
         {zh
-          ? '执行配置挂在策略订阅上：这里从账户视角列出它被哪些策略/标的绑定，便于核对「账户到底接了哪些策略」。'
-          : 'Execution is bound on subscriptions; this lists which strategies/instruments each account serves.'}
+          ? '从账户视角查看每个账户绑定了哪些策略和标的。'
+          : 'See which strategies and instruments each account is bound to.'}
       </p>
 
       {loading ? (
