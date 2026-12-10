@@ -22,9 +22,11 @@ import com.tradepulse.trade.dto.request.EnableTradeTaskRequest;
 import com.tradepulse.trade.dto.request.ResumeByReasonRequest;
 import com.tradepulse.trade.dto.response.EnableTradeTaskResponse;
 import com.tradepulse.trade.dto.response.TradeTaskDetailPageResponse;
+import com.tradepulse.trade.dto.response.TradeTaskDiagnosisResponse;
 import com.tradepulse.trade.dto.response.TradeTaskListResponse;
 import com.tradepulse.trade.dto.response.TradeTaskOptionsResponse;
 import com.tradepulse.trade.dto.response.TradeTaskView;
+import com.tradepulse.trade.service.TradeTaskDiagnosisService;
 import com.tradepulse.trade.service.TradeTaskQueryService;
 import com.tradepulse.trade.service.TradeTaskService;
 
@@ -41,6 +43,7 @@ public class TradeTaskController {
 
     private final TradeTaskService tradeTaskService;
     private final TradeTaskQueryService tradeTaskQueryService;
+    private final TradeTaskDiagnosisService tradeTaskDiagnosisService;
 
     /** 新建交易表单选项。 */
     @GetMapping("/options")
@@ -91,6 +94,15 @@ public class TradeTaskController {
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @PathVariable String publicId) {
         return ResponseEntity.ok(tradeTaskQueryService.get(principal.getUserId(), publicId));
+    }
+
+    /** 运行诊断（需求 §5.8 / T9）：解释「为什么没下单」。 */
+    @GetMapping("/{publicId}/diagnosis")
+    public ResponseEntity<TradeTaskDiagnosisResponse> diagnosis(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String publicId) {
+        return ResponseEntity.ok(
+                tradeTaskDiagnosisService.diagnose(principal.getUserId(), publicId));
     }
 
     /**

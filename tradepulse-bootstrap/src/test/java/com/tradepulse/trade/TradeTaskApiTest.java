@@ -1366,6 +1366,80 @@ class TradeTaskApiTest {
                 .andExpect(jsonPath("$.blockedCount").value(2));
     }
 
+    /**
+     * 运行诊断（需求 §5.8 / T9）：未开启 → BLOCKED；开启但没信号 → WARNING；
+     * 有信号且无异常 → HEALTHY；最近一次自动执行被拒 → WARNING 并给出原因。
+     */
+    @Test
+    void diagnosis_explainsWhyNoOrders() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("TDG1");
+        String strategyId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "诊断账户", "10000");
+        seedCandle(instrumentId, "1d", 100);
+        String taskPublicId = createTask(ctx.token(), accountPublicId, strategyId, instrumentId, "1d", "500");
+        TradeTask task = taskByPublicId(taskPublicId);
+
+        JsonNode body = diagnosisBody(ctx.token(), taskPublicId);
+        assertThat(body.get("status").asString()).isEqualTo("BLOCKED");
+        assertThat(checkLevel(body, "ENABLED")).isEqualTo("BLOCK");
+
+        enableTask(ctx.token(), taskPublicId);
+        body = diagnosisBody(ctx.token(), taskPublicId);
+        assertThat(body.get("status").asString()).isEqualTo("WARNING");
+        assertThat(checkLevel(body, "ENABLED")).isEqualTo("OK");
+        assertThat(checkLevel(body, "SIGNAL")).isEqualTo("WARN");
+
+        // 有信号 → 只保留 INFO，整体 HEALTHY
+        signalRepository.save(new Signal(
+                task.getStrategyId(), null, task.getSubscriptionId(), instrumentId, "1d", "BUY",
+                new BigDecimal("1"), Instant.now().minusSeconds(60),
+                Map.of("stop", "90", "target", "120"), "diagnosis-test", Instant.now()));
+        body = diagnosisBody(ctx.token(), taskPublicId);
+        assertThat(body.get("status").asString()).isEqualTo("HEALTHY");
+        assertThat(checkLevel(body, "SIGNAL")).isEqualTo("INFO");
+
+        // 最近一次自动执行被拒 → WARNING，文案带拒绝原因
+        ShadowOrder rejected = ShadowOrder.open(
+                task.getUserId(), task.getAccountId(), task.getStrategyId(), null,
+                0L, null, instrumentId, task.getBarInterval(), "INTRADAY",
+                Side.LONG, new BigDecimal("100"), null, null,
+                null, null, ShadowOrder.Reason.AUTO_REJECTED, "单笔名义超过上限");
+        rejected.setTradeTaskId(task.getId());
+        shadowOrderRepository.save(rejected);
+
+        body = diagnosisBody(ctx.token(), taskPublicId);
+        assertThat(body.get("status").asString()).isEqualTo("WARNING");
+        assertThat(checkLevel(body, "LAST_REJECTION")).isEqualTo("WARN");
+        assertThat(checkMessage(body, "LAST_REJECTION")).contains("单笔名义超过上限");
+    }
+
+    private JsonNode diagnosisBody(String token, String taskPublicId) throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/v1/trade-tasks/" + taskPublicId + "/diagnosis")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isOk())
+                .andReturn();
+        return jsonNodeBody(result);
+    }
+
+    private String checkLevel(JsonNode body, String code) {
+        for (JsonNode check : body.get("checks")) {
+            if (code.equals(check.get("code").asString())) {
+                return check.get("level").asString();
+            }
+        }
+        throw new AssertionError("diagnosis check not found: " + code);
+    }
+
+    private String checkMessage(JsonNode body, String code) {
+        for (JsonNode check : body.get("checks")) {
+            if (code.equals(check.get("code").asString())) {
+                return check.get("message").asString();
+            }
+        }
+        throw new AssertionError("diagnosis check not found: " + code);
+    }
+
     private void saveFilled(
             TradeTask task, String instrumentId, String side, String qty, String price, Instant at) {
         Order order = orderRepository.save(new Order(

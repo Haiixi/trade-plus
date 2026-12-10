@@ -353,3 +353,72 @@
   color: var(--muted);
   font-family: var(--font-mono, monospace);
 }
+
+/* ---- 运行诊断（需求 §5.8 / T9） ---- */
+.trade-diagnosis {
+  margin-bottom: var(--space-4, 16px);
+  border: 1px solid var(--border-soft);
+  border-left: 3px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: 12px 14px;
+}
+
+.trade-diagnosis.is-healthy { border-left-color: var(--success); }
+.trade-diagnosis.is-warning { border-left-color: var(--warn); }
+.trade-diagnosis.is-blocked { border-left-color: var(--danger); }
+
+.trade-diagnosis-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: 8px;
+}
+
+.trade-diagnosis-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+}
+
+.trade-diagnosis-status {
+  font-size: var(--text-xs);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+}
+
+.trade-diagnosis-status.is-healthy { color: var(--success); }
+.trade-diagnosis-status.is-warning { color: var(--warn); }
+.trade-diagnosis-status.is-blocked { color: var(--danger); }
+
+.trade-diagnosis-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trade-diagnosis-item {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 10px;
+  align-items: start;
+  font-size: var(--text-sm);
+}
+
+.trade-diagnosis-level {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  padding-top: 2px;
+}
+
+.trade-diagnosis-item.is-ok .trade-diagnosis-level { color: var(--success); }
+.trade-diagnosis-item.is-info .trade-diagnosis-level { color: var(--accent); }
+.trade-diagnosis-item.is-warn .trade-diagnosis-level { color: var(--warn); }
+.trade-diagnosis-item.is-block .trade-diagnosis-level { color: var(--danger); }
+
+.trade-diagnosis-time { font-family: var(--font-mono, monospace); }

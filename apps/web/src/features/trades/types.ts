@@ -296,12 +296,30 @@ export type TradeLogItem = {
   createdAt: string;
 };
 
-/** 明细页签的通用分页结构。 */
+/** 交易明细页签的通用分页结构。 */
 export type TradeDetailPage<T> = {
   items: T[];
   page: number;
   size: number;
   total: number;
+};
+
+/** 运行诊断（GET /{publicId}/diagnosis，需求 §5.8 / T9）。 */
+export type TradeDiagnosisLevel = 'OK' | 'INFO' | 'WARN' | 'BLOCK';
+
+export type TradeDiagnosisCheck = {
+  code: string;
+  level: TradeDiagnosisLevel | string;
+  message: string;
+  hint: string | null;
+  at: string | null;
+};
+
+export type TradeDiagnosis = {
+  /** HEALTHY / WARNING / BLOCKED。 */
+  status: 'HEALTHY' | 'WARNING' | 'BLOCKED' | string;
+  checkedAt: string;
+  checks: TradeDiagnosisCheck[];
 };
 
 /** 明细页签标识（shadow-orders 仅实盘账户的交易显示入口）。 */

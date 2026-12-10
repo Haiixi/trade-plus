@@ -22,10 +22,11 @@ import {
   SHADOW_STATUS_LABELS,
 } from '../../position/shadowLabels';
 import { TradeStatusBadge } from './TradeStatusBadge';
-import { fetchTradeDetailPage, fetchTradeTask } from '../api';
+import { fetchTradeDiagnosis, fetchTradeDetailPage, fetchTradeTask } from '../api';
 import { intervalWithTier, netPnlText, tradeAmountDisplay, tradeWinRateText } from '../tradeFormat';
 import type {
   TradeDetailTab,
+  TradeDiagnosis,
   TradeFillItem,
   TradeLogItem,
   TradeOrderItem,
@@ -91,6 +92,8 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
   const [view, setView] = useState<TradeTaskView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
+  const [diagnosis, setDiagnosis] = useState<TradeDiagnosis | null>(null);
+  const [diagnosisToken, setDiagnosisToken] = useState(0);
 
   const [activeTab, setActiveTab] = useState<TradeDetailTab>('signals');
   const [tabPage, setTabPage] = useState(0);
@@ -116,6 +119,21 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
       cancelled = true;
     };
   }, [publicId, refreshToken]);
+
+  // 运行诊断：旧后端没有该接口（404/405）时静默隐藏，不影响明细其它部分。
+  useEffect(() => {
+    let cancelled = false;
+    fetchTradeDiagnosis(publicId)
+      .then((data) => {
+        if (!cancelled) setDiagnosis(data);
+      })
+      .catch(() => {
+        if (!cancelled) setDiagnosis(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [publicId, refreshToken, diagnosisToken]);
 
   useEffect(() => {
     if (tabCache[cacheKey]) return;
@@ -323,6 +341,62 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
             <div className="mono">{view.blockedCount ?? 0}</div>
           </div>
         </div>
+
+        {diagnosis ? (
+          <section
+            className={`trade-diagnosis is-${diagnosis.status.toLowerCase()}`}
+            data-testid="trade-diagnosis"
+          >
+            <div className="trade-diagnosis-head">
+              <div className="trade-diagnosis-title">
+                <strong>{t('trades_diagnosis_title')}</strong>
+                <span className={`trade-diagnosis-status is-${diagnosis.status.toLowerCase()}`}>
+                  {t(
+                    diagnosis.status === 'HEALTHY'
+                      ? 'trades_diagnosis_status_healthy'
+                      : diagnosis.status === 'BLOCKED'
+                        ? 'trades_diagnosis_status_blocked'
+                        : 'trades_diagnosis_status_warning',
+                  )}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => setDiagnosisToken((n) => n + 1)}
+              >
+                {t('trades_refresh')}
+              </button>
+            </div>
+            <ul className="trade-diagnosis-list">
+              {diagnosis.checks.map((check) => {
+                const level = check.level.toLowerCase();
+                const levelKey =
+                  check.level === 'OK'
+                    ? 'trades_diagnosis_level_ok'
+                    : check.level === 'WARN'
+                      ? 'trades_diagnosis_level_warn'
+                      : check.level === 'BLOCK'
+                        ? 'trades_diagnosis_level_block'
+                        : 'trades_diagnosis_level_info';
+                return (
+                  <li key={check.code} className={`trade-diagnosis-item is-${level}`}>
+                    <span className="trade-diagnosis-level">{t(levelKey)}</span>
+                    <div>
+                      <div>{check.message}</div>
+                      {check.hint ? <div className="small muted">{check.hint}</div> : null}
+                      {check.at ? (
+                        <div className="small muted trade-diagnosis-time">
+                          {formatLocaleDateTime(check.at, lang)}
+                        </div>
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
 
         <div className="trade-tabs" role="tablist">
           {visibleTabs.map((tab) => (

@@ -8,6 +8,7 @@ import type {
   ResumeByReasonResponse,
   TradeDetailPage,
   TradeDetailTab,
+  TradeDiagnosis,
   TradeFillItem,
   TradeLogItem,
   TradeOptions,
@@ -71,6 +72,11 @@ export async function fetchTradeTasks(
 /** GET /api/v1/trade-tasks/{publicId}。 */
 export async function fetchTradeTask(publicId: string): Promise<TradeTaskView> {
   return apiFetch<TradeTaskView>(`${BASE}/${encodeURIComponent(publicId)}`);
+}
+
+/** GET /{publicId}/diagnosis：运行诊断（需求 §5.8 / T9）。 */
+export async function fetchTradeDiagnosis(publicId: string): Promise<TradeDiagnosis> {
+  return apiFetch<TradeDiagnosis>(`${BASE}/${encodeURIComponent(publicId)}/diagnosis`);
 }
 
 /** POST /api/v1/trade-tasks：201 返回视图；默认未开启，不产生任何下单。 */
