@@ -38,6 +38,11 @@ type Props = {
   task?: TradeTaskView | null;
   /** 深链 /trades?new=1&accountPublicId=… 预选账户。 */
   defaultAccountPublicId?: string;
+  /** 回测结果深链：预填策略 / 标的 / 周期 / 金额（用户仍需选择账户）。 */
+  defaultStrategyPublicId?: string;
+  defaultInstrumentId?: string;
+  defaultInterval?: string;
+  defaultAmount?: string;
   onClose: () => void;
   /** created=true 表示新建（提示「已创建，默认未开启」）。 */
   onSaved: (view: TradeTaskView, created: boolean) => void;
@@ -71,6 +76,10 @@ export function TradeCreateModal({
   strategies,
   task = null,
   defaultAccountPublicId,
+  defaultStrategyPublicId,
+  defaultInstrumentId,
+  defaultInterval,
+  defaultAmount,
   onClose,
   onSaved,
 }: Props) {
@@ -81,9 +90,13 @@ export function TradeCreateModal({
   const [accountId, setAccountId] = useState(
     task?.accountPublicId ?? defaultAccountPublicId ?? '',
   );
-  const [strategyId, setStrategyId] = useState(task?.strategyPublicId ?? '');
-  const [interval, setInterval] = useState(task?.interval ?? '1d');
-  const [amount, setAmount] = useState(task?.amount ?? '');
+  const [strategyId, setStrategyId] = useState(
+    task?.strategyPublicId ?? defaultStrategyPublicId ?? '',
+  );
+  const [interval, setInterval] = useState(
+    task?.interval ?? (defaultInterval || '1d'),
+  );
+  const [amount, setAmount] = useState(task?.amount ?? defaultAmount ?? '');
   const [executionMode, setExecutionMode] = useState<string>(task?.executionMode ?? 'AUTO');
   const [riskPct, setRiskPct] = useState(task?.riskPct ?? '');
   const [maxNotional, setMaxNotional] = useState(task?.maxNotionalPerOrder ?? '');
@@ -100,9 +113,13 @@ export function TradeCreateModal({
   const [unallocatedFailed, setUnallocatedFailed] = useState(false);
 
   // 标的搜索（与 PaperSubscriptions 同一交互：300ms 防抖 + 下拉选择）
-  const [searchQ, setSearchQ] = useState(task?.instrumentId ?? '');
-  const [instrumentId, setInstrumentId] = useState(task?.instrumentId ?? '');
-  const [instrumentLabel, setInstrumentLabel] = useState('');
+  const [searchQ, setSearchQ] = useState(
+    task?.instrumentId ?? defaultInstrumentId ?? '',
+  );
+  const [instrumentId, setInstrumentId] = useState(
+    task?.instrumentId ?? defaultInstrumentId ?? '',
+  );
+  const [instrumentLabel, setInstrumentLabel] = useState(defaultInstrumentId ?? '');
   const [instHits, setInstHits] = useState<Instrument[]>([]);
   const [instLoading, setInstLoading] = useState(false);
 

@@ -105,9 +105,14 @@ export function TradesPage({ marketId }: Props) {
     };
   }, []);
 
-  // ---- 深链：?task=<publicId> 明细；?new=1&accountPublicId=<id> 新建预选账户 ----
+  // ---- 深链：?task=<publicId> 明细；?new=1&accountPublicId=<id> 新建预选账户；
+  //      ?new=1&strategyPublicId=...&instrumentId=...&interval=...&amount=... 由回测结果预填 ----
   const taskParam = searchParams.get('task');
   const newParam = searchParams.get('new') === '1';
+  const prefillStrategyId = searchParams.get('strategyPublicId') ?? '';
+  const prefillInstrumentId = searchParams.get('instrumentId') ?? '';
+  const prefillInterval = searchParams.get('interval') ?? '';
+  const prefillAmount = searchParams.get('amount') ?? '';
 
   // ---- 筛选与分页：唯一事实来源是 URL（同账户 / 提醒页做法） ----
   const filters = useMemo(() => readTradeFilters(searchParams), [searchParams]);
@@ -944,6 +949,10 @@ export function TradesPage({ marketId }: Props) {
           accounts={accounts}
           strategies={strategies}
           defaultAccountPublicId={filters.accountPublicId}
+          defaultStrategyPublicId={prefillStrategyId}
+          defaultInstrumentId={prefillInstrumentId}
+          defaultInterval={prefillInterval}
+          defaultAmount={prefillAmount}
           onClose={closeCreate}
           onSaved={(_view, created) => {
             closeCreate();

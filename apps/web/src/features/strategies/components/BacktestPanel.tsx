@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { apiErrorText } from '../../../shared/http/errors';
 import { enumLabel, STRATEGY_STATUS_LABELS } from '../../../shared/enumLabels';
@@ -43,6 +44,7 @@ function defaultRange(): { start: string; end: string } {
 
 export function BacktestPanel({ strategy }: BacktestPanelProps) {
   const { lang, t } = useI18n();
+  const navigate = useNavigate();
   const defaults = defaultRange();
   const [startLocal, setStartLocal] = useState(defaults.start);
   const [endLocal, setEndLocal] = useState(defaults.end);
@@ -417,6 +419,30 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
             <div className="metric-label">交易次数</div>
             <div className="metric-value">{result.tradeCount}</div>
           </div>
+        </div>
+      )}
+
+      {result && job && (
+        <div className="toolbar" style={{ marginTop: 16 }}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              const q = new URLSearchParams({
+                new: '1',
+                strategyPublicId: strategy.publicId,
+                instrumentId: job.instrumentId,
+                interval: job.interval,
+                amount: job.initialCash,
+              });
+              navigate(`/trades?${q.toString()}`);
+            }}
+          >
+            用此参数建交易
+          </button>
+          <span className="small muted">
+            交易金额默认取回测初始资金，可在新建弹窗中调整并选择账户
+          </span>
         </div>
       )}
 
