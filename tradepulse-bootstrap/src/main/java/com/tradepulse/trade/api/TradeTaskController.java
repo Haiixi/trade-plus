@@ -17,10 +17,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.backtest.dto.response.BacktestJobResponse;
+import com.tradepulse.trade.dto.request.BatchDisableTradeTasksRequest;
 import com.tradepulse.trade.dto.request.CreateTradeTaskRequest;
 import com.tradepulse.trade.dto.request.DisableTradeTaskRequest;
 import com.tradepulse.trade.dto.request.EnableTradeTaskRequest;
 import com.tradepulse.trade.dto.request.ResumeByReasonRequest;
+import com.tradepulse.trade.dto.response.BatchDisableTradeTasksResponse;
 import com.tradepulse.trade.dto.response.EnableTradeTaskResponse;
 import com.tradepulse.trade.dto.response.TradeTaskDetailPageResponse;
 import com.tradepulse.trade.dto.response.TradeTaskDiagnosisResponse;
@@ -28,6 +30,7 @@ import com.tradepulse.trade.dto.response.TradeTaskListResponse;
 import com.tradepulse.trade.dto.response.TradeTaskOptionsResponse;
 import com.tradepulse.trade.dto.response.TradeTaskView;
 import com.tradepulse.trade.service.TradeTaskBacktestService;
+import com.tradepulse.trade.service.TradeTaskBatchService;
 import com.tradepulse.trade.service.TradeTaskDiagnosisService;
 import com.tradepulse.trade.service.TradeTaskQueryService;
 import com.tradepulse.trade.service.TradeTaskService;
@@ -47,6 +50,7 @@ public class TradeTaskController {
     private final TradeTaskQueryService tradeTaskQueryService;
     private final TradeTaskDiagnosisService tradeTaskDiagnosisService;
     private final TradeTaskBacktestService tradeTaskBacktestService;
+    private final TradeTaskBatchService tradeTaskBatchService;
 
     /** 新建交易表单选项。 */
     @GetMapping("/options")
@@ -106,6 +110,14 @@ public class TradeTaskController {
             @PathVariable String publicId) {
         return ResponseEntity.ok(
                 tradeTaskDiagnosisService.diagnose(principal.getUserId(), publicId));
+    }
+
+    /** 批量关闭（需求 §5.4 / T10）：逐条执行，返回成功数与失败原因。 */
+    @PostMapping("/disable-batch")
+    public ResponseEntity<BatchDisableTradeTasksResponse> disableBatch(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestBody BatchDisableTradeTasksRequest request) {
+        return ResponseEntity.ok(tradeTaskBatchService.disableBatch(principal, request));
     }
 
     /** 用交易参数创建回测（需求 §5.6 / T12）：策略、标的、周期、金额取自交易。 */

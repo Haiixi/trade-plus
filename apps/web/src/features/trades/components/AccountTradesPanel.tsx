@@ -3,15 +3,17 @@ import { Link, useNavigate } from 'react-router-dom';
 import { apiErrorText } from '../../../shared/http/errors';
 import { useI18n } from '../../../shared/i18n';
 import { TradeDisableDialog } from './TradeDisableDialog';
+import { TradeBatchDisableDialog } from './TradeBatchDisableDialog';
 import { TradeEnableDialog } from './TradeEnableDialog';
 import { TradeStatusBadge } from './TradeStatusBadge';
 import {
   disableTradeTask,
+  disableTradeTasksBatch,
   enableTradeTask,
   fetchTradeTasks,
   loadTradeOptions,
 } from '../api';
-import { intervalWithTier, tradeAmountDisplay } from '../tradeFormat';
+import { fillTemplate, intervalWithTier, tradeAmountDisplay } from '../tradeFormat';
 import type { TradeEnableFailure, TradeTaskView } from '../types';
 import '../trades.css';
 
@@ -47,6 +49,12 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
   } | null>(null);
   // 关闭确认弹窗（任务 FE-2：与交易管理页同一文案、同一组件）
   const [disableTask, setDisableTask] = useState<TradeTaskView | null>(null);
+  // 批量关闭（T10）：关闭该账户全部开启中的交易
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchFailures, setBatchFailures] = useState<
+    { publicId: string; messageZh: string | null }[]
+  >([]);
   const [notice, setNotice] = useState<string | null>(null);
 
   // 探测：旧后端（options 404 / 405）整块不渲染，页面与升级前完全一致
@@ -126,6 +134,37 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
     }
   }
 
+  /** 批量关闭该账户全部开启中的交易；关闭失败的保持原状态并逐条提示。 */
+  async function runBatchDisable(closePositions: boolean) {
+    const ids = items.filter((task) => task.enabled).map((task) => task.publicId);
+    if (ids.length === 0) return;
+    setBatchOpen(false);
+    setBatchBusy(true);
+    setNotice(null);
+    setError(null);
+    setBatchFailures([]);
+    try {
+      const result = await disableTradeTasksBatch(ids, closePositions);
+      setNotice(
+        result.failed.length > 0
+          ? fillTemplate(t('trades_batch_disable_partial'), {
+              ok: String(result.disabled),
+              total: String(result.requested),
+              failed: String(result.failed.length),
+            })
+          : fillTemplate(t('trades_batch_disable_ok'), {
+              count: String(result.disabled),
+            }),
+      );
+      setBatchFailures(result.failed);
+      setReloadToken((n) => n + 1);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBatchBusy(false);
+    }
+  }
+
   function onToggle(task: TradeTaskView) {
     if (busyId) return;
     // 运行中 / 影子运行 → 关闭（先确认，文案同交易管理页）；未开启 → 开启（实盘先确认）；
@@ -142,6 +181,7 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
   }
 
   const accountQuery = `accountPublicId=${encodeURIComponent(accountPublicId)}`;
+  const enabledCount = items.filter((task) => task.enabled).length;
 
   return (
     <div data-testid="account-trades-panel">
@@ -158,6 +198,16 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
           {t('trades_panel_title')}
         </h3>
         <div style={{ display: 'flex', gap: 8 }}>
+          {enabledCount > 0 ? (
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              disabled={batchBusy}
+              onClick={() => setBatchOpen(true)}
+            >
+              {fillTemplate(t('trades_batch_disable_btn'), { count: String(enabledCount) })}
+            </button>
+          ) : null}
           <Link className="btn btn-sm btn-ghost" to={`/trades?${accountQuery}`}>
             {t('trades_panel_view_all')}
           </Link>
@@ -175,6 +225,15 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
         <p className="field-error" role="alert">
           {apiErrorText(error, lang)}
         </p>
+      ) : null}
+      {batchFailures.length > 0 ? (
+        <ul className="small field-error" role="alert" style={{ margin: '4px 0 8px 18px' }}>
+          {batchFailures.map((failure) => (
+            <li key={failure.publicId}>
+              {failure.publicId.slice(0, 8)}：{failure.messageZh ?? '关闭失败'}
+            </li>
+          ))}
+        </ul>
       ) : null}
       {loading ? <p className="muted small">{t('trades_loading')}</p> : null}
       {!loading && items.length === 0 && !error ? (
@@ -218,7 +277,7 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
               <button
                 type="button"
                 className={`trade-switch${task.enabled ? ' is-on' : ''}`}
-                disabled={busyId === task.publicId}
+                disabled={batchBusy || busyId === task.publicId}
                 onClick={() => onToggle(task)}
               >
                 <span className="trade-switch-knob" />
@@ -250,6 +309,14 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
           pending={busyId === disableTask.publicId}
           onClose={() => setDisableTask(null)}
           onConfirm={(task, closePositions) => void runDisable(task, closePositions)}
+        />
+      ) : null}
+      {batchOpen ? (
+        <TradeBatchDisableDialog
+          count={enabledCount}
+          pending={batchBusy}
+          onClose={() => setBatchOpen(false)}
+          onConfirm={(closePositions) => void runBatchDisable(closePositions)}
         />
       ) : null}
       {failureState ? (

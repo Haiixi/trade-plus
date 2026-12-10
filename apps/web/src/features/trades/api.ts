@@ -1,5 +1,6 @@
 import { apiFetch, apiFetchRaw, ApiError } from '../../shared/http';
 import type {
+  BatchDisableTradeTasksResult,
   CreateTradeTaskBody,
   EnableTradeTaskBody,
   EnableTradeTaskResult,
@@ -86,6 +87,17 @@ export async function createTradeBacktest(publicId: string): Promise<{
   status: string;
 }> {
   return apiFetch(`${BASE}/${encodeURIComponent(publicId)}/backtest`, { method: 'POST' });
+}
+
+/** POST /disable-batch：批量关闭（逐条执行，失败不影响其它）。 */
+export async function disableTradeTasksBatch(
+  publicIds: string[],
+  closePositions = false,
+): Promise<BatchDisableTradeTasksResult> {
+  return apiFetch<BatchDisableTradeTasksResult>(`${BASE}/disable-batch`, {
+    method: 'POST',
+    body: JSON.stringify({ publicIds, closePositions }),
+  });
 }
 
 /** POST /api/v1/trade-tasks：201 返回视图；默认未开启，不产生任何下单。 */

@@ -1584,6 +1584,18 @@ export const DICT = {
     zh: '仅模拟账户有效；实盘持仓请在账户页处理。取不到最新行情时会提示稍后重试。',
     en: 'Paper accounts only; live positions are closed from the account page. Needs a latest candle.',
   },
+  trades_batch_disable_btn: { zh: '关闭全部（{count}）', en: 'Disable all ({count})' },
+  trades_batch_disable_title: { zh: '关闭全部交易', en: 'Disable all trades' },
+  trades_batch_disable_body: {
+    zh: '将关闭该账户 {count} 个开启中的交易：停止自动下单并撤销未成交挂单，已有持仓默认保留。',
+    en: 'Disable {count} enabled trades on this account: stop automation and cancel unfilled orders; positions are kept by default.',
+  },
+  trades_batch_disable_confirm: { zh: '全部关闭', en: 'Disable all' },
+  trades_batch_disable_ok: { zh: '已关闭 {count} 个交易', en: 'Disabled {count} trades' },
+  trades_batch_disable_partial: {
+    zh: '已关闭 {ok} / {total} 个，失败 {failed} 个（失败的交易保持原状态）',
+    en: 'Disabled {ok} of {total}; {failed} failed and kept their state',
+  },
   trades_enable_failed_title: { zh: '开启校验未通过', en: 'Enable checks failed' },
   trades_enable_hint_prefix: { zh: '改法', en: 'How to fix' },
   trades_enable_fix_account: { zh: '前往账户处理', en: 'Fix it in Accounts' },

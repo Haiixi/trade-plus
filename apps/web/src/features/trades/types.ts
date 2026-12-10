@@ -308,6 +308,13 @@ export type TradeDetailPage<T> = {
   total: number;
 };
 
+/** 批量关闭结果（POST /disable-batch，需求 §5.4 / T10）。 */
+export type BatchDisableTradeTasksResult = {
+  requested: number;
+  disabled: number;
+  failed: { publicId: string; messageZh: string | null }[];
+};
+
 /** 运行诊断（GET /{publicId}/diagnosis，需求 §5.8 / T9）。 */
 export type TradeDiagnosisLevel = 'OK' | 'INFO' | 'WARN' | 'BLOCK';
 

@@ -1450,6 +1450,35 @@ class TradeTaskApiTest {
                 .andExpect(jsonPath("$.paramsHash").isNotEmpty());
     }
 
+    /** 批量关闭（T10）：逐条执行；不存在的交易记失败，不影响其它交易。 */
+    @Test
+    void disableBatch_reportsPartialSuccess() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentA = seedInstrument("TBA1");
+        String instrumentB = seedInstrument("TBA2");
+        String strategyA = seedStrategy(ctx.userId(), instrumentA);
+        String strategyB = seedStrategy(ctx.userId(), instrumentB);
+        String accountPublicId = createAccount(ctx.token(), "批量关闭账户", "10000");
+        seedCandle(instrumentA, "1d", 100);
+        seedCandle(instrumentB, "1d", 100);
+        String taskA = createTask(ctx.token(), accountPublicId, strategyA, instrumentA, "1d", "500");
+        String taskB = createTask(ctx.token(), accountPublicId, strategyB, instrumentB, "1d", "500");
+
+        mockMvc.perform(post("/api/v1/trade-tasks/disable-batch")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"publicIds\":[\"" + taskA + "\",\"" + taskB
+                                + "\",\"00000000-0000-0000-0000-000000000000\"],"
+                                + "\"closePositions\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requested").value(3))
+                .andExpect(jsonPath("$.disabled").value(2))
+                .andExpect(jsonPath("$.failed.length()").value(1));
+
+        assertThat(taskByPublicId(taskA).isEnabled()).isFalse();
+        assertThat(taskByPublicId(taskB).isEnabled()).isFalse();
+    }
+
     private JsonNode diagnosisBody(String token, String taskPublicId) throws Exception {        MvcResult result = mockMvc.perform(get("/api/v1/trade-tasks/" + taskPublicId + "/diagnosis")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isOk())
