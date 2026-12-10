@@ -1727,7 +1727,7 @@ export const DICT = {
   },
   trades_goto_trades: { zh: '去交易管理开启/关闭', en: 'Enable/disable in Trading' },
   trades_legacy_mode_chip: { zh: '执行配置', en: 'Execution' },
-  trades_position_readonly_title: { zh: '自动执行方式（账户 × 标的）', en: 'Auto-execution (account × instrument)' },
+  trades_position_readonly_title: { zh: '自动执行方式', en: 'Auto-execution' },
   trades_position_readonly_note: {
     zh: '自动执行方式已统一移到「交易管理」，这里只读展示当前配置。',
     en: 'Auto-execution moved to Trading — the current setting is shown read-only here.',

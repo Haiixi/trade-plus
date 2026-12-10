@@ -225,7 +225,7 @@ export function StrategiesPage() {
       const next =
         queryId && list.some((s) => s.publicId === queryId)
           ? queryId
-          : (list.find((s) => !s.isPlatform)?.publicId ?? list[0]?.publicId ?? null);
+          : list.find((s) => !s.isPlatform)?.publicId ?? null;
       setSelectedId(next);
     })();
     return () => {
@@ -831,7 +831,7 @@ export function StrategiesPage() {
                         setMode('browse');
                         setFormError(null);
                         void loadList().then((list) => {
-                          const id = list[0]?.publicId ?? null;
+                          const id = list.find((s) => !s.isPlatform)?.publicId ?? null;
                           setSelectedId(id);
                           if (id) {
                             navigate(`/strategies?id=${encodeURIComponent(id)}`, {
