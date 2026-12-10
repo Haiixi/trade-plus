@@ -79,6 +79,15 @@ export async function fetchTradeDiagnosis(publicId: string): Promise<TradeDiagno
   return apiFetch<TradeDiagnosis>(`${BASE}/${encodeURIComponent(publicId)}/diagnosis`);
 }
 
+/** POST /{publicId}/backtest：用交易参数创建回测（需求 §5.6 / T12）。 */
+export async function createTradeBacktest(publicId: string): Promise<{
+  publicId: string;
+  strategyPublicId: string | null;
+  status: string;
+}> {
+  return apiFetch(`${BASE}/${encodeURIComponent(publicId)}/backtest`, { method: 'POST' });
+}
+
 /** POST /api/v1/trade-tasks：201 返回视图；默认未开启，不产生任何下单。 */
 export async function createTradeTask(body: CreateTradeTaskBody): Promise<TradeTaskView> {
   return apiFetch<TradeTaskView>(BASE, { method: 'POST', body: JSON.stringify(body) });

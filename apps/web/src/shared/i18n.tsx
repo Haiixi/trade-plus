@@ -1703,6 +1703,15 @@ export const DICT = {
   trades_diagnosis_level_info: { zh: '说明', en: 'Info' },
   trades_diagnosis_level_warn: { zh: '注意', en: 'Warn' },
   trades_diagnosis_level_block: { zh: '阻断', en: 'Block' },
+  trades_backtest_btn: { zh: '回测该交易', en: 'Backtest this trade' },
+  trades_backtest_hint: {
+    zh: '用当前交易的策略 / 标的 / 周期 / 金额创建回测（最近 180 天）',
+    en: 'Backtest with this trade\'s strategy, instrument, interval and amount (last 180 days)',
+  },
+  trades_backtest_disabled_hint: {
+    zh: '策略当前不是 ACTIVE，修复后再回测',
+    en: 'The strategy is not ACTIVE; fix it before backtesting',
+  },
   trades_tab_signals: { zh: '信号', en: 'Signals' },
   trades_tab_plans: { zh: '计划', en: 'Plans' },
   trades_tab_orders: { zh: '订单', en: 'Orders' },

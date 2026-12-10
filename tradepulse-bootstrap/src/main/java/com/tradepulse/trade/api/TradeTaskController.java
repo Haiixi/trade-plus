@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.backtest.dto.response.BacktestJobResponse;
 import com.tradepulse.trade.dto.request.CreateTradeTaskRequest;
 import com.tradepulse.trade.dto.request.DisableTradeTaskRequest;
 import com.tradepulse.trade.dto.request.EnableTradeTaskRequest;
@@ -26,6 +27,7 @@ import com.tradepulse.trade.dto.response.TradeTaskDiagnosisResponse;
 import com.tradepulse.trade.dto.response.TradeTaskListResponse;
 import com.tradepulse.trade.dto.response.TradeTaskOptionsResponse;
 import com.tradepulse.trade.dto.response.TradeTaskView;
+import com.tradepulse.trade.service.TradeTaskBacktestService;
 import com.tradepulse.trade.service.TradeTaskDiagnosisService;
 import com.tradepulse.trade.service.TradeTaskQueryService;
 import com.tradepulse.trade.service.TradeTaskService;
@@ -44,6 +46,7 @@ public class TradeTaskController {
     private final TradeTaskService tradeTaskService;
     private final TradeTaskQueryService tradeTaskQueryService;
     private final TradeTaskDiagnosisService tradeTaskDiagnosisService;
+    private final TradeTaskBacktestService tradeTaskBacktestService;
 
     /** 新建交易表单选项。 */
     @GetMapping("/options")
@@ -103,6 +106,15 @@ public class TradeTaskController {
             @PathVariable String publicId) {
         return ResponseEntity.ok(
                 tradeTaskDiagnosisService.diagnose(principal.getUserId(), publicId));
+    }
+
+    /** 用交易参数创建回测（需求 §5.6 / T12）：策略、标的、周期、金额取自交易。 */
+    @PostMapping("/{publicId}/backtest")
+    public ResponseEntity<BacktestJobResponse> backtest(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String publicId) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(tradeTaskBacktestService.createForTrade(principal, publicId));
     }
 
     /**

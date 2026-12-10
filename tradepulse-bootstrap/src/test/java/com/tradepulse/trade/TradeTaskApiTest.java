@@ -54,8 +54,10 @@ import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.service.SignalPlanPoller;
 import com.tradepulse.strategy.domain.Signal;
 import com.tradepulse.strategy.domain.Strategy;
+import com.tradepulse.strategy.domain.StrategyVersion;
 import com.tradepulse.strategy.repo.SignalRepository;
 import com.tradepulse.strategy.repo.StrategyRepository;
+import com.tradepulse.strategy.repo.StrategyVersionRepository;
 import com.tradepulse.subscription.domain.StrategySubscription;
 import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
 import com.tradepulse.trade.domain.TradeTask;
@@ -97,6 +99,9 @@ class TradeTaskApiTest {
 
     @Autowired
     private StrategyRepository strategyRepository;
+
+    @Autowired
+    private StrategyVersionRepository strategyVersionRepository;
 
     @Autowired
     private StrategySubscriptionRepository subscriptionRepository;
@@ -1414,8 +1419,36 @@ class TradeTaskApiTest {
         assertThat(checkMessage(body, "LAST_REJECTION")).contains("单笔名义超过上限");
     }
 
-    private JsonNode diagnosisBody(String token, String taskPublicId) throws Exception {
-        MvcResult result = mockMvc.perform(get("/api/v1/trade-tasks/" + taskPublicId + "/diagnosis")
+    /** T12：用交易参数创建回测（策略 / 标的 / 周期 / 金额取自交易）。 */
+    @Test
+    void backtest_createsJobFromTradeParameters() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("TBT1");
+        String strategyId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "回测账户", "10000");
+        seedCandle(instrumentId, "1d", 100);
+        String taskPublicId = createTask(ctx.token(), accountPublicId, strategyId, instrumentId, "1d", "500");
+        TradeTask task = taskByPublicId(taskPublicId);
+
+        var strategy = strategyRepository.findById(task.getStrategyId()).orElseThrow();
+        strategyVersionRepository.save(new StrategyVersion(
+                strategy, 1, "PYTHON",
+                "def on_bar(ctx):\n    pass\n",
+                "def on_bar(ctx):\n    pass\n",
+                "OK", null, Instant.now()));
+
+        mockMvc.perform(post("/api/v1/trade-tasks/" + taskPublicId + "/backtest")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.strategyPublicId").value(strategyId))
+                .andExpect(jsonPath("$.instrumentId").value(instrumentId))
+                .andExpect(jsonPath("$.interval").value("1d"))
+                .andExpect(jsonPath("$.initialCash").value("500"))
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.paramsHash").isNotEmpty());
+    }
+
+    private JsonNode diagnosisBody(String token, String taskPublicId) throws Exception {        MvcResult result = mockMvc.perform(get("/api/v1/trade-tasks/" + taskPublicId + "/diagnosis")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isOk())
                 .andReturn();

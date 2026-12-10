@@ -62,6 +62,22 @@ type PlatformTab = 'about' | 'code';
 type WorkspaceTab = 'about' | 'code' | 'signals' | 'backtest' | 'screening' | 'ladder';
 type Mode = 'browse' | 'create';
 
+const WORKSPACE_TABS: readonly WorkspaceTab[] = [
+  'about',
+  'code',
+  'signals',
+  'backtest',
+  'screening',
+  'ladder',
+];
+
+/** URL 的 tab 参数（交易页「回测该交易」会带 tab=backtest 跳过来）；非法值回退 about。 */
+function readWorkspaceTab(raw: string | null): WorkspaceTab {
+  return raw !== null && (WORKSPACE_TABS as readonly string[]).includes(raw)
+    ? (raw as WorkspaceTab)
+    : 'about';
+}
+
 function statusBadgeClass(status: StrategyStatus): string {
   if (status === 'ACTIVE') return 'badge badge-success';
   if (status === 'PAUSED') return 'badge badge-warn';
@@ -175,7 +191,7 @@ export function StrategiesPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<StrategyDetail | null>(null);
   const [signals, setSignals] = useState<Signal[]>([]);
-  const [tab, setTab] = useState<WorkspaceTab>('about');
+  const [tab, setTab] = useState<WorkspaceTab>(() => readWorkspaceTab(searchParams.get('tab')));
   const [mode, setMode] = useState<Mode>('browse');
   const creatingRef = useRef(false);
   const [form, setForm] = useState<CreateStrategyBody>(emptyCreateForm);

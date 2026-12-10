@@ -30,7 +30,6 @@ import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.trade.domain.TradeTask;
 import com.tradepulse.trade.dto.response.TradeTaskDiagnosisResponse;
 import com.tradepulse.trade.dto.response.TradeTaskDiagnosisResponse.Check;
-import com.tradepulse.trade.dto.response.TradeTaskView;
 import com.tradepulse.trade.repo.TradeTaskRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -63,7 +62,6 @@ public class TradeTaskDiagnosisService {
     @Transactional(readOnly = true)
     public TradeTaskDiagnosisResponse diagnose(Long userId, String publicId) {
         TradeTask task = queryService.requireOwned(userId, publicId);
-        TradeTaskView view = queryService.viewOf(task);
         Account account = accountRepository.findById(task.getAccountId()).orElse(null);
         Strategy strategy = strategyRepository.findById(task.getStrategyId()).orElse(null);
         List<Check> checks = new ArrayList<>();
@@ -189,10 +187,6 @@ public class TradeTaskDiagnosisService {
                     "实盘自动下单尚未开放，当前按影子运行记录假设订单",
                     "影子订单可在明细的「影子订单」页签查看；不会动用真实资金",
                     null));
-        } else if (view.status() != null && TradeTaskStatusResolver.STATUS_SHADOW.equals(view.status())) {
-            checks.add(new Check(
-                    "SHADOW", TradeTaskDiagnosisResponse.LEVEL_INFO,
-                    "交易处于影子运行", "只记录假设订单与盈亏", null));
         }
 
         return new TradeTaskDiagnosisResponse(overall(checks), now, List.copyOf(checks));

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { apiErrorText } from '../../../shared/http/errors';
 import {
   ACCOUNT_CATEGORY_LABELS,
@@ -22,7 +23,12 @@ import {
   SHADOW_STATUS_LABELS,
 } from '../../position/shadowLabels';
 import { TradeStatusBadge } from './TradeStatusBadge';
-import { fetchTradeDiagnosis, fetchTradeDetailPage, fetchTradeTask } from '../api';
+import {
+  createTradeBacktest,
+  fetchTradeDiagnosis,
+  fetchTradeDetailPage,
+  fetchTradeTask,
+} from '../api';
 import { intervalWithTier, netPnlText, tradeAmountDisplay, tradeWinRateText } from '../tradeFormat';
 import type {
   TradeDetailTab,
@@ -89,11 +95,14 @@ function pctText(raw: string | number | null | undefined): string {
  */
 export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, toggleBusyId }: Props) {
   const { lang, t } = useI18n();
+  const navigate = useNavigate();
   const [view, setView] = useState<TradeTaskView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [diagnosis, setDiagnosis] = useState<TradeDiagnosis | null>(null);
   const [diagnosisToken, setDiagnosisToken] = useState(0);
+  const [backtestBusy, setBacktestBusy] = useState(false);
+  const [backtestError, setBacktestError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<TradeDetailTab>('signals');
   const [tabPage, setTabPage] = useState(0);
@@ -169,6 +178,23 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
   function pickTab(tab: TradeDetailTab) {
     setActiveTab(tab);
     setTabPage(0);
+  }
+
+  /** 用当前交易参数创建回测，成功后跳到策略详情的「回测」页签查看进度。 */
+  async function runBacktest() {
+    if (!view?.strategyPublicId || backtestBusy) return;
+    setBacktestBusy(true);
+    setBacktestError(null);
+    try {
+      await createTradeBacktest(view.publicId);
+      navigate(
+        `/strategies?id=${encodeURIComponent(view.strategyPublicId)}&tab=backtest`,
+      );
+    } catch (err) {
+      setBacktestError(apiErrorText(err, lang));
+    } finally {
+      setBacktestBusy(false);
+    }
   }
 
   const visibleTabs = useMemo(
@@ -290,6 +316,20 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
         <div className="panel-head-actions" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button
             type="button"
+            className="btn btn-sm"
+            data-testid="trade-backtest-btn"
+            disabled={backtestBusy || view.strategyStatus !== 'ACTIVE'}
+            title={
+              view.strategyStatus !== 'ACTIVE'
+                ? t('trades_backtest_disabled_hint')
+                : t('trades_backtest_hint')
+            }
+            onClick={() => void runBacktest()}
+          >
+            {backtestBusy ? t('trades_loading') : t('trades_backtest_btn')}
+          </button>
+          <button
+            type="button"
             className={`trade-switch${view.enabled ? ' is-on' : ''}`}
             data-testid="trade-detail-switch"
             disabled={toggleBusyId === view.publicId}
@@ -303,6 +343,12 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
           </button>
         </div>
       </div>
+
+      {backtestError ? (
+        <p className="field-error small" role="alert" style={{ padding: '0 16px' }}>
+          {backtestError}
+        </p>
+      ) : null}
 
       <div className="panel-body">
         <div className="metric-strip" data-testid="trade-detail-summary">
