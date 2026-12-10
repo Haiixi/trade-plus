@@ -110,15 +110,19 @@ def main() -> int:
         """, (task["account_id"], task["strategy_id"], task["instrument_id"]))
         mode = cur.fetchone()
         expected_auto = task["execution_mode"] == "AUTO"
-        mode_ok = bool(mode) and (
-            (expected_auto and mode["mode"] in ("AUTO", "AUTO_LIMITED") and mode["acknowledged_risk"])
-            or (not expected_auto and mode["mode"] == "MANUAL")
+        # 人工确认的交易在精确作用域没有行时沿用系统默认（人工），同样算一致；
+        # 存量导入的交易就是这种情况：导入只读取执行模式，不写行
+        mode_ok = (
+            expected_auto and bool(mode)
+            and mode["mode"] in ("AUTO", "AUTO_LIMITED") and mode["acknowledged_risk"]
+        ) or (
+            not expected_auto and (mode is None or mode["mode"] == "MANUAL")
         )
         check(
             "执行模式与交易执行方式一致",
             mode_ok,
-            f"mode={mode['mode'] if mode else '无行'} expected={'AUTO/AUTO_LIMITED' if expected_auto else 'MANUAL'}"
-            if mode else "execution_modes 无该作用域的行",
+            f"mode={mode['mode'] if mode else '无行（沿用默认）'} "
+            f"expected={'AUTO/AUTO_LIMITED' if expected_auto else 'MANUAL'}",
         )
 
         # 4) 信号窗口只看「交易创建之后」产生的信号：存量导入的交易，部署前产生的信号
