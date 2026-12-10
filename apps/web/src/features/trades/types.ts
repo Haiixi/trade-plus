@@ -318,9 +318,17 @@ export type TradeDetailPage<T> = {
   total: number;
 };
 
+/** 复制交易结果（POST /{publicId}/copy，需求 T11）。 */
+export type CopyTradeTaskResult = {
+  items: {
+    instrumentId: string;
+    task: TradeTaskView | null;
+    errorZh: string | null;
+  }[];
+};
+
 /** 批量开启结果（POST /enable-batch，需求 §5.4 / T10）。 */
-export type BatchEnableTradeTasksResult = {
-  requested: number;
+export type BatchEnableTradeTasksResult = {  requested: number;
   enabled: number;
   failed: { publicId: string; failures: TradeEnableFailure[] }[];
 };

@@ -56,6 +56,7 @@ import type {
   TradeTaskView,
 } from '../types';
 import { TradeCreateModal } from '../components/TradeCreateModal';
+import { TradeCopyDialog } from '../components/TradeCopyDialog';
 import { TradeDetail } from '../components/TradeDetail';
 import { TradeDisableDialog } from '../components/TradeDisableDialog';
 import { TradeEnableDialog } from '../components/TradeEnableDialog';
@@ -144,6 +145,7 @@ export function TradesPage({ marketId }: Props) {
   } | null>(null);
   const [disableTask, setDisableTask] = useState<TradeTaskView | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TradeTaskView | null>(null);
+  const [copyTask, setCopyTask] = useState<TradeTaskView | null>(null);
   const [resumeOpen, setResumeOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -859,6 +861,13 @@ export function TradesPage({ marketId }: Props) {
                                 {t('trades_action_more')}
                               </summary>
                               <div className="trade-more-menu">
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => setCopyTask(task)}
+                                >
+                                  {t('trades_action_copy')}
+                                </button>
                                 {task.enabled ? null : (
                                   <>
                                     <button
@@ -1013,6 +1022,16 @@ export function TradesPage({ marketId }: Props) {
       ) : null}
 
       {/* 删除确认：默认不勾「同时释放资金额度」 */}
+      {copyTask ? (
+        <TradeCopyDialog
+          task={copyTask}
+          onClose={() => setCopyTask(null)}
+          onCopied={(count) => {
+            setNotice(fillTemplate(t('trades_copy_ok'), { count: String(count) }));
+            refreshAll();
+          }}
+        />
+      ) : null}
       {deleteTarget ? (
         <TradeDeleteDialog
           task={deleteTarget}

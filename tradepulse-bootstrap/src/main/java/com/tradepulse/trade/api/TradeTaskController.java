@@ -21,12 +21,14 @@ import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.backtest.dto.response.BacktestJobResponse;
 import com.tradepulse.trade.dto.request.BatchDisableTradeTasksRequest;
 import com.tradepulse.trade.dto.request.BatchEnableTradeTasksRequest;
+import com.tradepulse.trade.dto.request.CopyTradeTaskRequest;
 import com.tradepulse.trade.dto.request.CreateTradeTaskRequest;
 import com.tradepulse.trade.dto.request.DisableTradeTaskRequest;
 import com.tradepulse.trade.dto.request.EnableTradeTaskRequest;
 import com.tradepulse.trade.dto.request.ResumeByReasonRequest;
 import com.tradepulse.trade.dto.response.BatchDisableTradeTasksResponse;
 import com.tradepulse.trade.dto.response.BatchEnableTradeTasksResponse;
+import com.tradepulse.trade.dto.response.CopyTradeTaskResponse;
 import com.tradepulse.trade.dto.response.EnableTradeTaskResponse;
 import com.tradepulse.trade.dto.response.TradeTaskDetailPageResponse;
 import com.tradepulse.trade.dto.response.TradeTaskDiagnosisResponse;
@@ -35,6 +37,7 @@ import com.tradepulse.trade.dto.response.TradeTaskOptionsResponse;
 import com.tradepulse.trade.dto.response.TradeTaskView;
 import com.tradepulse.trade.service.TradeTaskBacktestService;
 import com.tradepulse.trade.service.TradeTaskBatchService;
+import com.tradepulse.trade.service.TradeTaskCopyService;
 import com.tradepulse.trade.service.TradeTaskDiagnosisService;
 import com.tradepulse.trade.service.TradeTaskExportService;
 import com.tradepulse.trade.service.TradeTaskQueryService;
@@ -56,6 +59,7 @@ public class TradeTaskController {
     private final TradeTaskDiagnosisService tradeTaskDiagnosisService;
     private final TradeTaskBacktestService tradeTaskBacktestService;
     private final TradeTaskBatchService tradeTaskBatchService;
+    private final TradeTaskCopyService tradeTaskCopyService;
     private final TradeTaskExportService tradeTaskExportService;
 
     /** 新建交易表单选项。 */
@@ -142,6 +146,15 @@ public class TradeTaskController {
             @PathVariable String publicId) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(tradeTaskBacktestService.createForTrade(principal, publicId));
+    }
+
+    /** 复制交易（T11）：源交易的账户 / 策略 / 执行方式 / 金额复制到多个标的。 */
+    @PostMapping("/{publicId}/copy")
+    public ResponseEntity<CopyTradeTaskResponse> copy(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String publicId,
+            @RequestBody CopyTradeTaskRequest request) {
+        return ResponseEntity.ok(tradeTaskCopyService.copy(principal, publicId, request));
     }
 
     /** 明细导出（T14）：订单 / 成交 / 运行日志 CSV（UTF-8 BOM）。 */

@@ -2,6 +2,7 @@ import { apiFetch, apiFetchRaw, apiFetchResponse, ApiError } from '../../shared/
 import type {
   BatchDisableTradeTasksResult,
   BatchEnableTradeTasksResult,
+  CopyTradeTaskResult,
   CreateTradeTaskBody,
   EnableTradeTaskBody,
   EnableTradeTaskResult,
@@ -122,6 +123,17 @@ export async function exportTradeCsv(
     `${BASE}/${encodeURIComponent(publicId)}/export?${q}`,
   );
   return res.blob();
+}
+
+/** POST /{publicId}/copy：复制到多个标的（T11）。 */
+export async function copyTradeTask(
+  publicId: string,
+  body: { instrumentIds: string[]; interval?: string; amount?: string; namePrefix?: string },
+): Promise<CopyTradeTaskResult> {
+  return apiFetch<CopyTradeTaskResult>(`${BASE}/${encodeURIComponent(publicId)}/copy`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 }
 
 /** POST /api/v1/trade-tasks：201 返回视图；默认未开启，不产生任何下单。 */
