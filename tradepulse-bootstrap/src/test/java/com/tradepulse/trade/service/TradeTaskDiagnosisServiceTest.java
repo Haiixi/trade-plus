@@ -22,6 +22,7 @@ import com.tradepulse.position.domain.StrategyAllocation;
 import com.tradepulse.position.repo.RiskStateRepository;
 import com.tradepulse.position.repo.ShadowOrderRepository;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
+import com.tradepulse.position.repo.PositionPlanRepository;
 import com.tradepulse.strategy.domain.Signal;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.repo.SignalRepository;
@@ -41,6 +42,7 @@ class TradeTaskDiagnosisServiceTest {
     private final CandleRepository candleRepository = mock(CandleRepository.class);
     private final SignalRepository signalRepository = mock(SignalRepository.class);
     private final ShadowOrderRepository shadowOrderRepository = mock(ShadowOrderRepository.class);
+    private final PositionPlanRepository planRepository = mock(PositionPlanRepository.class);
     private final StrategyAllocationRepository allocationRepository =
             mock(StrategyAllocationRepository.class);
     private final OrderRepository orderRepository = mock(OrderRepository.class);
@@ -48,7 +50,7 @@ class TradeTaskDiagnosisServiceTest {
     private final TradeTaskDiagnosisService service = new TradeTaskDiagnosisService(
             queryService, taskRepository, accountRepository, strategyRepository,
             riskStateRepository, candleRepository, signalRepository, shadowOrderRepository,
-            allocationRepository, orderRepository);
+            planRepository, allocationRepository, orderRepository);
 
     @Test
     void disabledTradeIsBlockedAndExplainsMissingSignal() {
@@ -87,6 +89,8 @@ class TradeTaskDiagnosisServiceTest {
                 .isEqualTo(TradeTaskDiagnosisResponse.LEVEL_OK);
         assertThat(check(response, "SIGNAL").level())
                 .isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(response.recentFlow()).isNotNull();
+        assertThat(response.recentFlow().signal()).isNotNull();
     }
 
     @Test
@@ -143,6 +147,8 @@ class TradeTaskDiagnosisServiceTest {
         when(signalRepository.findFirstBySubscriptionIdOrderByCreatedAtDesc(2L))
                 .thenReturn(Optional.empty());
         when(shadowOrderRepository.findByTradeTaskId(9L)).thenReturn(List.of());
+        when(planRepository.findFirstByTradeTaskIdOrderByCreatedAtDescIdDesc(9L))
+                .thenReturn(Optional.empty());
         when(orderRepository.findByTradeTaskId(9L)).thenReturn(List.of());
     }
 

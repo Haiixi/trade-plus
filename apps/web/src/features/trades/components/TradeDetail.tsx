@@ -19,6 +19,7 @@ import { useI18n } from '../../../shared/i18n';
 import { formatAmount, formatPnl, formatPrice, formatQty, toNumber } from '../../paper/positionMath';
 import {
   SHADOW_CLOSE_REASON_LABELS,
+  SHADOW_REASON_LABELS,
   SHADOW_SIDE_LABELS,
   SHADOW_STATUS_LABELS,
 } from '../../position/shadowLabels';
@@ -243,6 +244,7 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
       : view.enabled
         ? t('trades_switch_disable')
         : t('trades_switch_enable');
+  const recentFlow = diagnosis?.recentFlow ?? null;
 
   return (
     <section className="panel" data-testid="trade-detail">
@@ -451,6 +453,107 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
                 );
               })}
             </ul>
+            {recentFlow ? (
+              <div className="trade-diagnosis-flow">
+                <div className="eyebrow">{t('trades_diagnosis_flow_title')}</div>
+                <ol className="trade-diagnosis-flow-list">
+                  {recentFlow.signal ? (
+                    <li>
+                      <span className="trade-diagnosis-flow-label">
+                        {t('trades_diagnosis_flow_signal')}
+                      </span>
+                      <div>
+                        <div>
+                          {recentFlow.signal.id != null ? `#${recentFlow.signal.id} · ` : ''}
+                          {recentFlow.signal.side
+                            ? enumLabel(SIDE_LABELS, recentFlow.signal.side, lang)
+                            : '—'}
+                        </div>
+                        {recentFlow.signal.barTime || recentFlow.signal.createdAt ? (
+                          <div className="small muted">
+                            {formatLocaleDateTime(
+                              recentFlow.signal.barTime ?? recentFlow.signal.createdAt,
+                              lang,
+                            )}
+                          </div>
+                        ) : null}
+                      </div>
+                    </li>
+                  ) : null}
+                  {recentFlow.plan ? (
+                    <li>
+                      <span className="trade-diagnosis-flow-label">
+                        {t('trades_diagnosis_flow_plan')}
+                      </span>
+                      <div>
+                        <div>
+                          {enumLabel(PLAN_STATUS_LABELS, recentFlow.plan.status, lang)}
+                        </div>
+                        {recentFlow.plan.executionNote ? (
+                          <div className="small muted">{recentFlow.plan.executionNote}</div>
+                        ) : null}
+                        {recentFlow.plan.createdAt ? (
+                          <div className="small muted">
+                            {formatLocaleDateTime(recentFlow.plan.createdAt, lang)}
+                          </div>
+                        ) : null}
+                      </div>
+                    </li>
+                  ) : null}
+                  {recentFlow.order ? (
+                    <li>
+                      <span className="trade-diagnosis-flow-label">
+                        {t('trades_diagnosis_flow_order')}
+                      </span>
+                      <div>
+                        <div>
+                          {enumLabel(ORDER_STATUS_LABELS, recentFlow.order.status, lang)}
+                          {' · '}
+                          {enumLabel(SIDE_LABELS, recentFlow.order.side, lang)}{' '}
+                          {recentFlow.order.quantity ?? '—'} @ {recentFlow.order.price ?? '—'}
+                        </div>
+                        {recentFlow.order.rejectReason ? (
+                          <div className="small field-error">
+                            {enumLabel(
+                              ORDER_REJECT_REASON_LABELS,
+                              recentFlow.order.rejectReason,
+                              lang,
+                            )}
+                          </div>
+                        ) : null}
+                        {recentFlow.order.createdAt ? (
+                          <div className="small muted">
+                            {formatLocaleDateTime(recentFlow.order.createdAt, lang)}
+                          </div>
+                        ) : null}
+                      </div>
+                    </li>
+                  ) : null}
+                  {recentFlow.lastShadow ? (
+                    <li>
+                      <span className="trade-diagnosis-flow-label">
+                        {t('trades_diagnosis_flow_shadow')}
+                      </span>
+                      <div>
+                        <div>
+                          {enumLabel(SHADOW_REASON_LABELS, recentFlow.lastShadow.reason, lang)}
+                        </div>
+                        {recentFlow.lastShadow.reasonDetail ? (
+                          <div className="small muted">
+                            {recentFlow.lastShadow.reasonDetail}
+                          </div>
+                        ) : null}
+                        {recentFlow.lastShadow.openedAt ? (
+                          <div className="small muted">
+                            {formatLocaleDateTime(recentFlow.lastShadow.openedAt, lang)}
+                          </div>
+                        ) : null}
+                      </div>
+                    </li>
+                  ) : null}
+                </ol>
+              </div>
+            ) : null}
           </section>
         ) : null}
 

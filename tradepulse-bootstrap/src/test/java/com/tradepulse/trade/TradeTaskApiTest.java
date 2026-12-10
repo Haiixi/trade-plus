@@ -1405,6 +1405,7 @@ class TradeTaskApiTest {
         body = diagnosisBody(ctx.token(), taskPublicId);
         assertThat(body.get("status").asString()).isEqualTo("HEALTHY");
         assertThat(checkLevel(body, "SIGNAL")).isEqualTo("INFO");
+        assertThat(body.get("recentFlow").get("signal").isNull()).isFalse();
 
         // 最近一次自动执行被拒 → WARNING，文案带拒绝原因
         ShadowOrder rejected = ShadowOrder.open(
@@ -1419,6 +1420,8 @@ class TradeTaskApiTest {
         assertThat(body.get("status").asString()).isEqualTo("WARNING");
         assertThat(checkLevel(body, "LAST_REJECTION")).isEqualTo("WARN");
         assertThat(checkMessage(body, "LAST_REJECTION")).contains("单笔名义超过上限");
+        assertThat(body.get("recentFlow").get("lastShadow").get("reason").asString())
+                .isEqualTo("AUTO_REJECTED");
     }
 
     /** T12：用交易参数创建回测（策略 / 标的 / 周期 / 金额取自交易）。 */

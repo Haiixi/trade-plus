@@ -48,6 +48,9 @@ public interface PositionPlanRepository extends JpaRepository<PositionPlan, Long
     org.springframework.data.domain.Page<PositionPlan> findByTradeTaskId(
             Long tradeTaskId, org.springframework.data.domain.Pageable pageable);
 
+    /** 运行诊断：最近一份计划。 */
+    Optional<PositionPlan> findFirstByTradeTaskIdOrderByCreatedAtDescIdDesc(Long tradeTaskId);
+
     /** 交易明细「订单」页签：按订单 publicId 批量取计划，用于关联信号。 */
     List<PositionPlan> findByOrderPublicIdIn(Collection<UUID> orderPublicIds);
 

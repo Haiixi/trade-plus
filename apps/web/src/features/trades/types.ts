@@ -338,6 +338,47 @@ export type TradeDiagnosis = {
   status: 'HEALTHY' | 'WARNING' | 'BLOCKED' | string;
   checkedAt: string;
   checks: TradeDiagnosisCheck[];
+  /** 最近一次执行链路（信号 → 计划 → 订单 → 最近拦截）；旧后端不返回。 */
+  recentFlow?: TradeDiagnosisRecentFlow | null;
+};
+
+export type TradeDiagnosisSignalStep = {
+  id: number | null;
+  side: string | null;
+  barTime: string | null;
+  createdAt: string | null;
+};
+
+export type TradeDiagnosisPlanStep = {
+  publicId: string | null;
+  status: string | null;
+  origin: string | null;
+  executionNote: string | null;
+  orderPublicId: string | null;
+  createdAt: string | null;
+};
+
+export type TradeDiagnosisOrderStep = {
+  publicId: string | null;
+  status: string | null;
+  side: string | null;
+  quantity: string | null;
+  price: string | null;
+  rejectReason: string | null;
+  createdAt: string | null;
+};
+
+export type TradeDiagnosisShadowStep = {
+  reason: string | null;
+  reasonDetail: string | null;
+  openedAt: string | null;
+};
+
+export type TradeDiagnosisRecentFlow = {
+  signal: TradeDiagnosisSignalStep | null;
+  plan: TradeDiagnosisPlanStep | null;
+  order: TradeDiagnosisOrderStep | null;
+  lastShadow: TradeDiagnosisShadowStep | null;
 };
 
 /** 明细页签标识（shadow-orders 仅实盘账户的交易显示入口）。 */

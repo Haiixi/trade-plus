@@ -1741,6 +1741,11 @@ export const DICT = {
   trades_diagnosis_level_info: { zh: '说明', en: 'Info' },
   trades_diagnosis_level_warn: { zh: '注意', en: 'Warn' },
   trades_diagnosis_level_block: { zh: '阻断', en: 'Block' },
+  trades_diagnosis_flow_title: { zh: '最近一次执行链路', en: 'Latest execution chain' },
+  trades_diagnosis_flow_signal: { zh: '信号', en: 'Signal' },
+  trades_diagnosis_flow_plan: { zh: '计划', en: 'Plan' },
+  trades_diagnosis_flow_order: { zh: '订单', en: 'Order' },
+  trades_diagnosis_flow_shadow: { zh: '最近拦截', en: 'Latest block' },
   trades_backtest_btn: { zh: '回测该交易', en: 'Backtest this trade' },
   trades_backtest_hint: {
     zh: '用当前交易的策略 / 标的 / 周期 / 金额创建回测（最近 180 天）',

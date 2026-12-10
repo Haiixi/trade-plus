@@ -30,7 +30,10 @@ import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.trade.domain.TradeTask;
 import com.tradepulse.trade.dto.response.TradeTaskDiagnosisResponse;
 import com.tradepulse.trade.dto.response.TradeTaskDiagnosisResponse.Check;
+import com.tradepulse.trade.dto.response.TradeTaskDiagnosisResponse.RecentFlow;
 import com.tradepulse.trade.repo.TradeTaskRepository;
+import com.tradepulse.position.domain.PositionPlan;
+import com.tradepulse.position.repo.PositionPlanRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -56,6 +59,7 @@ public class TradeTaskDiagnosisService {
     private final CandleRepository candleRepository;
     private final SignalRepository signalRepository;
     private final ShadowOrderRepository shadowOrderRepository;
+    private final PositionPlanRepository planRepository;
     private final StrategyAllocationRepository allocationRepository;
     private final OrderRepository orderRepository;
 
@@ -135,10 +139,10 @@ public class TradeTaskDiagnosisService {
         }
 
         // 6) 最近信号
-        Instant lastSignalAt = signalRepository
+        Signal latestSignal = signalRepository
                 .findFirstBySubscriptionIdOrderByCreatedAtDesc(task.getSubscriptionId())
-                .map(Signal::getCreatedAt)
                 .orElse(null);
+        Instant lastSignalAt = latestSignal == null ? null : latestSignal.getCreatedAt();
         if (lastSignalAt == null) {
             checks.add(warn(
                     "SIGNAL",
@@ -151,7 +155,8 @@ public class TradeTaskDiagnosisService {
         }
 
         // 7) 最近一次「没执行」的原因（影子记录）
-        Check lastRejection = lastRejection(task, now);
+        List<ShadowOrder> shadows = shadowOrderRepository.findByTradeTaskId(task.getId());
+        Check lastRejection = lastRejection(shadows, now);
         if (lastRejection != null) {
             checks.add(lastRejection);
         }
@@ -160,7 +165,8 @@ public class TradeTaskDiagnosisService {
         checks.add(bucketCheck(task));
 
         // 9) 今日订单与自动下单上限
-        long todayOrders = orderRepository.findByTradeTaskId(task.getId()).stream()
+        List<Order> orders = orderRepository.findByTradeTaskId(task.getId());
+        long todayOrders = orders.stream()
                 .map(Order::getCreatedAt)
                 .filter(createdAt -> createdAt != null && !createdAt.isBefore(todayStart()))
                 .count();
@@ -189,13 +195,64 @@ public class TradeTaskDiagnosisService {
                     null));
         }
 
-        return new TradeTaskDiagnosisResponse(overall(checks), now, List.copyOf(checks));
+        // 11) 最近一次执行链路：信号 → 计划 → 订单 → 最近拦截，供前端画时间线
+        Order latestOrder = orders.stream()
+                .filter(order -> order.getCreatedAt() != null)
+                .max(Comparator.comparing(Order::getCreatedAt)
+                        .thenComparing(Order::getId))
+                .orElse(null);
+        PositionPlan latestPlan = planRepository
+                .findFirstByTradeTaskIdOrderByCreatedAtDescIdDesc(task.getId())
+                .orElse(null);
+        ShadowOrder latestShadow = shadows.stream()
+                .filter(shadow -> shadow.getOpenedAt() != null)
+                .max(Comparator.comparing(ShadowOrder::getOpenedAt)
+                        .thenComparing(ShadowOrder::getId))
+                .orElse(null);
+        RecentFlow flow = recentFlow(latestSignal, latestPlan, latestOrder, latestShadow);
+
+        return new TradeTaskDiagnosisResponse(
+                overall(checks), now, List.copyOf(checks), flow);
+    }
+
+    private static RecentFlow recentFlow(
+            Signal signal, PositionPlan plan, Order order, ShadowOrder shadow) {
+        if (signal == null && plan == null && order == null && shadow == null) {
+            return null;
+        }
+        return new RecentFlow(
+                signal == null ? null : new TradeTaskDiagnosisResponse.SignalStep(
+                        signal.getId(),
+                        signal.getSide(),
+                        signal.getBarTime(),
+                        signal.getCreatedAt()),
+                plan == null ? null : new TradeTaskDiagnosisResponse.PlanStep(
+                        plan.getPublicId() == null ? null : plan.getPublicId().toString(),
+                        plan.getStatus(),
+                        plan.getOrigin(),
+                        plan.getExecutionNote(),
+                        plan.getOrderPublicId() == null ? null : plan.getOrderPublicId().toString(),
+                        plan.getCreatedAt()),
+                order == null ? null : new TradeTaskDiagnosisResponse.OrderStep(
+                        order.getPublicId() == null ? null : order.getPublicId().toString(),
+                        order.getStatus(),
+                        order.getSide(),
+                        order.getQuantity() == null
+                                ? null : order.getQuantity().stripTrailingZeros().toPlainString(),
+                        order.getPrice() == null
+                                ? null : order.getPrice().stripTrailingZeros().toPlainString(),
+                        order.getRejectReason(),
+                        order.getCreatedAt()),
+                shadow == null ? null : new TradeTaskDiagnosisResponse.ShadowStep(
+                        shadow.getReason(),
+                        shadow.getReasonDetail(),
+                        shadow.getOpenedAt()));
     }
 
     /** 最近 7 天内最新一条影子记录的未执行原因。 */
-    private Check lastRejection(TradeTask task, Instant now) {
+    private Check lastRejection(List<ShadowOrder> shadows, Instant now) {
         Instant since = now.minus(RECENT_WINDOW);
-        ShadowOrder latest = shadowOrderRepository.findByTradeTaskId(task.getId()).stream()
+        ShadowOrder latest = shadows.stream()
                 .filter(shadow -> shadow.getOpenedAt() != null && shadow.getOpenedAt().isAfter(since))
                 .filter(shadow -> shadow.getReason() != null)
                 .max(Comparator.comparing(ShadowOrder::getOpenedAt))
