@@ -36,6 +36,8 @@ public class TradeTaskLog {
     public static final String EVENT_ARCHIVED = "ARCHIVED";
     public static final String EVENT_UNARCHIVED = "UNARCHIVED";
     public static final String EVENT_IMPORTED = "IMPORTED";
+    public static final String EVENT_SCHEDULED_START = "SCHEDULED_START";
+    public static final String EVENT_SCHEDULED_EXPIRED = "SCHEDULED_EXPIRED";
 
     public static final String LEVEL_INFO = "INFO";
     public static final String LEVEL_WARN = "WARN";

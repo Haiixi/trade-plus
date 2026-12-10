@@ -115,8 +115,7 @@ public class TradeTaskDiagnosisService {
         }
 
         // 4) 策略
-        if (strategy == null) {
-            checks.add(block("STRATEGY", "交易关联的策略不存在", "重新创建交易并选择有效策略"));
+        if (strategy == null) {            checks.add(block("STRATEGY", "交易关联的策略不存在", "重新创建交易并选择有效策略"));
         } else if (!"ACTIVE".equals(strategy.getStatus())) {
             checks.add(block(
                     "STRATEGY",
@@ -124,6 +123,31 @@ public class TradeTaskDiagnosisService {
                     "到策略页处理报错或重新启用策略"));
         } else {
             checks.add(ok("STRATEGY", "策略运行中", null));
+        }
+
+        // 4.5) 定时开启 / 有效期
+        if (task.getExpiresAt() != null && !task.getExpiresAt().isAfter(now)) {
+            checks.add(warn(
+                    "SCHEDULE",
+                    "已过有效期，交易应已自动关闭",
+                    "刷新查看状态；若仍在运行，请手动关闭"));
+        } else if (task.getScheduledStartAt() != null && !task.isEnabled()) {
+            if (task.getScheduledStartAt().isAfter(now)) {
+                checks.add(new Check(
+                        "SCHEDULE", TradeTaskDiagnosisResponse.LEVEL_INFO,
+                        "已设置定时开启，到点后自动开启（仅模拟账户）",
+                        "实盘账户需要手动开启", task.getScheduledStartAt()));
+            } else if (task.getAutoStartAttemptedAt() != null) {
+                checks.add(warn(
+                        "SCHEDULE",
+                        "定时开启未成功，交易仍未开启",
+                        "查看运行日志中的定时开启原因，或手动开启"));
+            } else {
+                checks.add(warn(
+                        "SCHEDULE",
+                        "已到定时开启时间，等待调度执行",
+                        "调度周期约 1 分钟；实盘需手动开启"));
+            }
         }
 
         // 5) 行情数据

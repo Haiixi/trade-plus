@@ -340,6 +340,9 @@ public class TradeTaskQueryService {
                 profitFactorOf(closedPnls),
                 expectancyOf(realized, closedTrades),
                 task.getNotes(),
+                task.getScheduledStartAt(),
+                task.getExpiresAt(),
+                task.getAutoStartAttemptedAt(),
                 task.getCreatedAt(),
                 task.getUpdatedAt());
     }

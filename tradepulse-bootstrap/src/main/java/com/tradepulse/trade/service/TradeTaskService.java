@@ -2,6 +2,7 @@ package com.tradepulse.trade.service;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,6 +49,7 @@ import com.tradepulse.subscription.domain.StrategySubscription;
 import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
 import com.tradepulse.trade.domain.TradeTask;
 import com.tradepulse.trade.domain.TradeTaskLog;
+import com.tradepulse.trade.domain.TradeTaskSchedule;
 import com.tradepulse.trade.dto.request.CreateTradeTaskRequest;
 import com.tradepulse.trade.dto.request.EnableTradeTaskRequest;
 import com.tradepulse.trade.dto.request.ResumeByReasonRequest;
@@ -143,6 +145,9 @@ public class TradeTaskService {
                 : Math.max(0, request.maxAutoOrdersPerDay());
         String name = resolveName(request.name(), strategy, instrument.getInstrumentId(), interval);
         String notes = validateNotes(request.notes());
+        Instant scheduledStartAt = parseOptionalInstant(request.scheduledStartAt(), "scheduledStartAt");
+        Instant expiresAt = parseOptionalInstant(request.expiresAt(), "expiresAt");
+        TradeTaskSchedule.validate(scheduledStartAt, expiresAt, Instant.now());
 
         StrategySubscription subscription = acquireSubscription(userId, strategy, instrument.getInstrumentId(), interval);
 
@@ -153,6 +158,8 @@ public class TradeTaskService {
         task.setMaxNotionalPerOrder(maxNotionalPerOrder);
         task.setMaxAutoOrdersPerDay(maxAutoOrdersPerDay);
         task.setNotes(notes);
+        task.setScheduledStartAt(scheduledStartAt);
+        task.setExpiresAt(expiresAt);
         try {
             taskRepository.saveAndFlush(task);
         } catch (org.springframework.dao.DataIntegrityViolationException ex) {
@@ -290,6 +297,20 @@ public class TradeTaskService {
         }
         if (body.containsKey("notes")) {
             task.setNotes(validateNotes(text(body.get("notes"))));
+        }
+        boolean scheduleChanged = false;
+        if (body.containsKey("scheduledStartAt")) {
+            task.setScheduledStartAt(parseOptionalInstant(text(body.get("scheduledStartAt")), "scheduledStartAt"));
+            scheduleChanged = true;
+        }
+        if (body.containsKey("expiresAt")) {
+            task.setExpiresAt(parseOptionalInstant(text(body.get("expiresAt")), "expiresAt"));
+            scheduleChanged = true;
+        }
+        if (scheduleChanged) {
+            TradeTaskSchedule.validate(task.getScheduledStartAt(), task.getExpiresAt(), Instant.now());
+            // 用户改了计划时间，允许重新尝试定时开启
+            task.setAutoStartAttemptedAt(null);
         }
         task.touch();
 
@@ -1024,6 +1045,18 @@ public class TradeTaskService {
 
     private static String text(Object raw) {
         return raw instanceof String s ? s : (raw == null ? null : String.valueOf(raw));
+    }
+
+    /** 可选 ISO-8601 时间；空白 / null 表示清空。 */
+    private static Instant parseOptionalInstant(String raw, String field) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return Instant.parse(raw.trim());
+        } catch (DateTimeParseException ex) {
+            throw validation(field + " 必须是 ISO-8601 时间");
+        }
     }
 
     private static UUID parseUuid(String raw, String field) {

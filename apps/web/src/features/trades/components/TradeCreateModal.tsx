@@ -63,6 +63,22 @@ function sameDecimal(a: string | null | undefined, b: string | null | undefined)
   return na === nb;
 }
 
+/** ISO 时间 → datetime-local 输入值（本地时区，分钟精度）。 */
+function toLocalInput(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** datetime-local 输入值 → ISO；空值返回 null。 */
+function toIso(value: string): string | null {
+  if (!value.trim()) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 /**
  * 新建 / 编辑交易（需求 §5.3 / §5.6）：
  * - 选中账户后顶部显示只读账户信息卡（含可用 = 未分配金额）；
@@ -104,6 +120,8 @@ export function TradeCreateModal({
     task?.maxAutoOrdersPerDay != null ? String(task.maxAutoOrdersPerDay) : '',
   );
   const [notes, setNotes] = useState(task?.notes ?? '');
+  const [scheduledStart, setScheduledStart] = useState(toLocalInput(task?.scheduledStartAt));
+  const [expiresAtInput, setExpiresAtInput] = useState(toLocalInput(task?.expiresAt));
   const [name, setName] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -240,6 +258,14 @@ export function TradeCreateModal({
     const raw = amount.trim();
     if (!raw) return t('trades_amount_required');
     if (!AMOUNT_RE.test(raw) || Number(raw) <= 0) return t('trades_amount_invalid');
+    const startIso = toIso(scheduledStart);
+    const expiresIso = toIso(expiresAtInput);
+    if (startIso && expiresIso && new Date(expiresIso) <= new Date(startIso)) {
+      return t('trades_schedule_invalid_order');
+    }
+    if (expiresIso && new Date(expiresIso) <= new Date()) {
+      return t('trades_schedule_expires_past');
+    }
     return '';
   }
 
@@ -286,6 +312,10 @@ export function TradeCreateModal({
         }
         if (trimmedName && trimmedName !== task.name) patch.name = trimmedName;
         if (trimmedNotes !== (task.notes ?? '')) patch.notes = trimmedNotes || null;
+        const startIso = toIso(scheduledStart);
+        if (startIso !== (task.scheduledStartAt ?? null)) patch.scheduledStartAt = startIso;
+        const expiresIso = toIso(expiresAtInput);
+        if (expiresIso !== (task.expiresAt ?? null)) patch.expiresAt = expiresIso;
         if (Object.keys(patch).length === 0) {
           onClose();
           return;
@@ -312,6 +342,10 @@ export function TradeCreateModal({
         }
         if (trimmedName) body.name = trimmedName;
         if (trimmedNotes) body.notes = trimmedNotes;
+        const startIso = toIso(scheduledStart);
+        if (startIso) body.scheduledStartAt = startIso;
+        const expiresIso = toIso(expiresAtInput);
+        if (expiresIso) body.expiresAt = expiresIso;
         const view = await createTradeTask(body);
         onSaved(view, true);
       }
@@ -575,6 +609,28 @@ export function TradeCreateModal({
                   placeholder={String(options.defaultMaxAutoOrdersPerDay || 3)}
                   onChange={(e) => setMaxPerDay(e.target.value)}
                 />
+              </div>
+              <div className="field">
+                <label htmlFor="trade-scheduled-start">{t('trades_field_scheduled_start')}</label>
+                <input
+                  id="trade-scheduled-start"
+                  className="input"
+                  type="datetime-local"
+                  value={scheduledStart}
+                  onChange={(e) => setScheduledStart(e.target.value)}
+                />
+                <span className="small muted">{t('trades_field_scheduled_start_hint')}</span>
+              </div>
+              <div className="field">
+                <label htmlFor="trade-expires-at">{t('trades_field_expires_at')}</label>
+                <input
+                  id="trade-expires-at"
+                  className="input"
+                  type="datetime-local"
+                  value={expiresAtInput}
+                  onChange={(e) => setExpiresAtInput(e.target.value)}
+                />
+                <span className="small muted">{t('trades_field_expires_at_hint')}</span>
               </div>
               <div className="field field-span-2">
                 <label htmlFor="trade-notes">{t('trades_field_notes')}</label>

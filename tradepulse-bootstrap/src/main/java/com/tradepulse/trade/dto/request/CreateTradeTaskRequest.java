@@ -17,5 +17,7 @@ public record CreateTradeTaskRequest(
         String maxNotionalPerOrder,
         Integer maxAutoOrdersPerDay,
         String name,
-        String notes) {
+        String notes,
+        String scheduledStartAt,
+        String expiresAt) {
 }

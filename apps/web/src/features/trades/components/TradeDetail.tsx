@@ -339,6 +339,18 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
                 <dt>{t('trades_detail_last_signal')}</dt>
                 <dd>{formatLocaleDateTime(view.lastSignalAt, lang)}</dd>
               </div>
+              {view.scheduledStartAt ? (
+                <div>
+                  <dt>{t('trades_detail_scheduled_start')}</dt>
+                  <dd>{formatLocaleDateTime(view.scheduledStartAt, lang)}</dd>
+                </div>
+              ) : null}
+              {view.expiresAt ? (
+                <div>
+                  <dt>{t('trades_detail_expires_at')}</dt>
+                  <dd>{formatLocaleDateTime(view.expiresAt, lang)}</dd>
+                </div>
+              ) : null}
             </dl>
           </div>
         </div>

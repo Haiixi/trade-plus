@@ -91,6 +91,9 @@ public record TradeTaskView(
         /** 单笔期望 = 已实现盈亏 ÷ 平仓笔数；无平仓为 null。 */
         String expectancy,
         String notes,
+        Instant scheduledStartAt,
+        Instant expiresAt,
+        Instant autoStartAttemptedAt,
         Instant createdAt,
         Instant updatedAt) {
 }

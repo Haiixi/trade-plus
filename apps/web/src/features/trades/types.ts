@@ -85,6 +85,12 @@ export type TradeTaskView = {
   profitFactor?: string | null;
   /** 单笔期望 = 已实现盈亏 ÷ 平仓笔数（旧后端不返回）。 */
   expectancy?: string | null;
+  /** 定时开启时间（仅模拟账户自动执行）。 */
+  scheduledStartAt?: string | null;
+  /** 有效期结束时间，到点自动关闭。 */
+  expiresAt?: string | null;
+  /** 定时开启尝试时间；空表示尚未尝试。 */
+  autoStartAttemptedAt?: string | null;
   notes: string | null;
   createdAt: string;
   updatedAt: string;
@@ -136,6 +142,8 @@ export type CreateTradeTaskBody = {
   maxAutoOrdersPerDay?: number | null;
   name?: string;
   notes?: string;
+  scheduledStartAt?: string | null;
+  expiresAt?: string | null;
 };
 
 /**
@@ -154,6 +162,8 @@ export type PatchTradeTaskBody = {
   maxAutoOrdersPerDay?: number | null;
   name?: string | null;
   notes?: string | null;
+  scheduledStartAt?: string | null;
+  expiresAt?: string | null;
 };
 
 /** 开启校验失败项：code 供程序判断，messageZh / hintZh 供展示（后端直接给文案）。 */

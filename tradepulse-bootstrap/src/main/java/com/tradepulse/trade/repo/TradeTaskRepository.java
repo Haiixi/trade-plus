@@ -31,4 +31,12 @@ public interface TradeTaskRepository extends JpaRepository<TradeTask, Long> {
     List<TradeTask> findByAllocationIdAndArchivedFalse(Long allocationId);
 
     long countByAllocationId(Long allocationId);
+
+    /** 定时开启扫描：未开启、未归档、到达计划时间且尚未尝试过。 */
+    List<TradeTask> findByEnabledFalseAndArchivedFalseAndScheduledStartAtLessThanEqualAndAutoStartAttemptedAtIsNull(
+            java.time.Instant now);
+
+    /** 到期扫描：开启中、未归档、到达有效期。 */
+    List<TradeTask> findByEnabledTrueAndArchivedFalseAndExpiresAtLessThanEqual(
+            java.time.Instant now);
 }

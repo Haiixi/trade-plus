@@ -1683,6 +1683,24 @@ export const DICT = {
   trades_field_risk_pct: { zh: '单笔风险比例（%）', en: 'Risk per trade (%)' },
   trades_field_max_notional: { zh: '单笔名义上限', en: 'Max notional per order' },
   trades_field_max_orders_per_day: { zh: '每日自动下单笔数上限', en: 'Max auto orders per day' },
+  trades_field_scheduled_start: { zh: '定时开启', en: 'Scheduled start' },
+  trades_field_scheduled_start_hint: {
+    zh: '到点自动开启；仅模拟账户执行，实盘仍需手动开启',
+    en: 'Auto-start at this time for paper accounts; live accounts still need manual enable',
+  },
+  trades_field_expires_at: { zh: '有效期至', en: 'Expires at' },
+  trades_field_expires_at_hint: {
+    zh: '到点自动关闭并撤销未成交挂单，持仓保留',
+    en: 'Auto-disable at this time and cancel unfilled orders; positions are kept',
+  },
+  trades_schedule_invalid_order: {
+    zh: '有效期必须晚于定时开启时间',
+    en: 'Expiry must be after the scheduled start',
+  },
+  trades_schedule_expires_past: {
+    zh: '有效期必须晚于当前时间',
+    en: 'Expiry must be in the future',
+  },
   trades_field_notes: { zh: '备注', en: 'Notes' },
   trades_notes_placeholder: { zh: '记录这笔交易的意图', en: 'Why this trade exists' },
   trades_field_name: { zh: '名称（选填）', en: 'Name (optional)' },
@@ -1707,6 +1725,8 @@ export const DICT = {
   trades_detail_not_found: { zh: '交易不存在', en: 'Trade not found' },
   trades_detail_created: { zh: '创建时间', en: 'Created' },
   trades_detail_last_signal: { zh: '最近信号时间', en: 'Last signal' },
+  trades_detail_scheduled_start: { zh: '定时开启', en: 'Scheduled start' },
+  trades_detail_expires_at: { zh: '有效期至', en: 'Expires at' },
   trades_summary_realized: { zh: '已实现盈亏', en: 'Realized P&L' },
   trades_summary_unrealized: { zh: '浮动盈亏', en: 'Unrealized P&L' },
   trades_summary_fees: { zh: '手续费', en: 'Fees' },

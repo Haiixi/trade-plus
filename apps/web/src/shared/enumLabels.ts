@@ -160,6 +160,8 @@ export const TRADE_LOG_EVENT_LABELS: BilingualLabels = {
   ARCHIVED: { zh: '归档', en: 'Archived' },
   UNARCHIVED: { zh: '取消归档', en: 'Unarchived' },
   IMPORTED: { zh: '存量导入', en: 'Imported' },
+  SCHEDULED_START: { zh: '定时开启', en: 'Scheduled start' },
+  SCHEDULED_EXPIRED: { zh: '到期关闭', en: 'Expired' },
 };
 
 // ---- 交易运行日志等级 ----

@@ -100,6 +100,18 @@ public class TradeTask {
     @Column(name = "max_auto_orders_per_day")
     private Integer maxAutoOrdersPerDay;
 
+    /** 计划自动开启时间（仅模拟账户执行；实盘需手动开启）。 */
+    @Column(name = "scheduled_start_at")
+    private Instant scheduledStartAt;
+
+    /** 有效期结束时间；到点自动关闭。 */
+    @Column(name = "expires_at")
+    private Instant expiresAt;
+
+    /** 定时开启尝试时间，防止重复执行；修改计划时间时清空。 */
+    @Column(name = "auto_start_attempted_at")
+    private Instant autoStartAttemptedAt;
+
     @Column(nullable = false)
     private boolean enabled;
 
