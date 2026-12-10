@@ -188,7 +188,7 @@ export function StrategiesPage() {
   }
 
   const [items, setItems] = useState<StrategySummary[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(queryId);
   const [detail, setDetail] = useState<StrategyDetail | null>(null);
   const [signals, setSignals] = useState<Signal[]>([]);
   const [tab, setTab] = useState<WorkspaceTab>(() => readWorkspaceTab(searchParams.get('tab')));
