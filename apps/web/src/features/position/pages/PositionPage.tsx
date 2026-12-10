@@ -6,6 +6,7 @@ import {
   enumLabel,
   PLAN_STATUS_LABELS,
   RISK_CHECK_LABELS,
+  RISK_LEVEL_LABELS,
 } from '../../../shared/enumLabels';
 import { useI18n } from '../../../shared/i18n';
 import { LivePositionsPanel } from '../../paper/components/LivePositionsPanel';
@@ -682,7 +683,8 @@ export function PositionPage() {
             {allocation && (
               <div style={{ border: '1px solid var(--border, #333)', borderRadius: 8, padding: 12 }}>
                 <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
-                  分仓额度（权益 {allocation.equity} · {allocation.leverage}x · {allocation.riskTier}）
+                  分仓额度（权益 {allocation.equity} · {allocation.leverage}x ·{' '}
+                  {enumLabel(RISK_LEVEL_LABELS, allocation.riskTier, lang)}）
                 </div>
                 <div style={{ fontSize: 12, opacity: 0.8 }}>
                   上限：占用 {allocation.capacity.uCapPct}% · 敞口 {allocation.capacity.exposureCap}x · 总名义{' '}
@@ -737,7 +739,7 @@ export function PositionPage() {
               <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
                 {tradeBackend === 'ready'
                   ? t('trades_position_readonly_title')
-                  : '自动执行方式（账户 × 标的）'}
+                  : '自动执行方式'}
               </div>
               {tradeBackend === 'loading' ? (
                 // Q-13：探测中先显示加载态，避免「保存」按钮闪烁

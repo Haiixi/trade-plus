@@ -287,34 +287,36 @@ export function ShadowOrdersPanel({
         </div>
       )}
 
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          flexWrap: 'wrap',
-          marginTop: 10,
-          fontSize: 12,
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => onPageChange(page - 1)}
-          disabled={loading || page <= 0}
-          style={{ padding: '4px 10px', fontSize: 12 }}
+      {total > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            flexWrap: 'wrap',
+            marginTop: 10,
+            fontSize: 12,
+          }}
         >
-          {t('shadow_prev_page')}
-        </button>
-        <button
-          type="button"
-          onClick={() => onPageChange(page + 1)}
-          disabled={loading || page >= totalPages - 1}
-          style={{ padding: '4px 10px', fontSize: 12 }}
-        >
-          {t('shadow_next_page')}
-        </button>
-        <span data-testid="shadow-page-info">{pageInfo}</span>
-      </div>
+          <button
+            type="button"
+            onClick={() => onPageChange(page - 1)}
+            disabled={loading || page <= 0}
+            style={{ padding: '4px 10px', fontSize: 12 }}
+          >
+            {t('shadow_prev_page')}
+          </button>
+          <button
+            type="button"
+            onClick={() => onPageChange(page + 1)}
+            disabled={loading || page >= totalPages - 1}
+            style={{ padding: '4px 10px', fontSize: 12 }}
+          >
+            {t('shadow_next_page')}
+          </button>
+          <span data-testid="shadow-page-info">{pageInfo}</span>
+        </div>
+      )}
     </section>
   );
 }

@@ -704,8 +704,8 @@ export const DICT = {
   strategies_eyebrow: { zh: '策略实验室', en: 'Strategy Lab' },
   strategies_title: { zh: '策略工作区', en: 'Strategy Workspace' },
   strategies_subtitle: {
-    zh: '策略是可版本化的 on_bar 基建库。挂载标的与执行配置在模拟盘的「策略订阅」。',
-    en: 'Strategies are versioned on_bar building blocks. Instruments and execution live in Paper → strategy subscriptions.',
+    zh: '编写、回测与订阅自动化交易策略。挂载标的与执行配置在模拟盘的「策略订阅」。',
+    en: 'Write, backtest and subscribe trading strategies. Instruments and execution live in Paper → Strategy subscriptions.',
   },
   new_strategy: { zh: '新建策略', en: 'New strategy' },
   strategy_list: { zh: '策略列表', en: 'Strategies' },
@@ -836,12 +836,12 @@ export const DICT = {
   strategy_params_title: { zh: '策略参数', en: 'Strategy params' },
   platform_artifact_load_failed: { zh: '读取平台产物失败', en: 'Failed to load platform artifacts' },
   strategies_empty: {
-    zh: '暂无策略。点击「新建策略」，或检查后端与登录态。',
-    en: 'No strategies yet. Click "New strategy", or check the backend and login state.',
+    zh: '暂无策略。点击右上角「新建策略」创建第一个策略。',
+    en: 'No strategies yet. Click "New strategy" in the top right to create your first one.',
   },
   strategies_create_hint: {
-    zh: '提交后语法校验 / 方言转译；失败仍会落库为 ERROR。',
-    en: 'Syntax check / dialect transpile on submit; failures still persist as ERROR.',
+    zh: '提交后会立即校验；若语法有误，策略会保存为「错误」状态，可修改后重试。',
+    en: 'The strategy is checked on submit; syntax errors save it in ERROR state so you can fix and retry.',
   },
   create_error_fallback: { zh: '策略已创建，但状态为「错误」', en: 'Strategy created but in ERROR state' },
   save_error_fallback: { zh: '保存后策略处于「错误」状态', en: 'Strategy is in ERROR state after save' },

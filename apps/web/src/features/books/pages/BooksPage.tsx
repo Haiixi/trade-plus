@@ -273,7 +273,6 @@ export function BooksPage() {
       <div className="page">
         <header className="page-header">
           <div>
-            <div className="eyebrow">研究</div>
             <h1 className="page-title">策略组合</h1>
             <p className="page-subtitle">
               同资产线多策略编组与融合。勾选执行后，融合信号会在绑定账户下自动 NEW 单。
@@ -341,14 +340,14 @@ export function BooksPage() {
 
         <section className="panel">
           <div className="panel-head">
-            <h2 className="panel-title">我的 Book</h2>
+            <h2 className="panel-title">我的组合</h2>
             <span className="badge">{books.length}</span>
           </div>
           <div className="panel-body">
             {loading ? (
               <p className="muted">加载中…</p>
             ) : books.length === 0 ? (
-              <p className="muted">还没有策略组合。创建一个 Book，并勾选同资产线策略。</p>
+              <p className="muted">还没有策略组合。点击「新建组合」，并勾选同资产线的策略。</p>
             ) : (
               <div className="table-wrap">
                 <table className="data-table table-auto responsive-cards">
@@ -543,7 +542,7 @@ export function BooksPage() {
                 <p className="muted">加载中…</p>
               ) : signals.length === 0 ? (
                 <p className="muted">
-                  暂无融合信号。请确认 fusion_engine 在跑，且成员策略已有信号。
+                  暂无融合信号。开启组合执行后，成员策略的融合信号会显示在这里。
                 </p>
               ) : (
                 <div className="table-wrap">
@@ -595,8 +594,8 @@ export function BooksPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="eyebrow">策略组合</div>
-            <h2>新建 Book</h2>
-            <p className="muted">成员必须属于当前账号，且与 Book 资产类别一致。</p>
+            <h2>新建组合</h2>
+            <p className="muted">成员须与组合的资产类别一致。</p>
             <form onSubmit={(e) => void onCreate(e)}>
               <div className="field">
                 <label htmlFor="book-name">名称</label>

@@ -889,14 +889,14 @@ export function StrategiesPage() {
                     >
                       {t('resume')}
                     </button>
-      <button
-        type="button"
-        className="btn btn-sm btn-danger"
-        disabled={pending}
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger"
+                      disabled={pending}
                       onClick={() => void onDelete()}
-      >
-        {t('delete')}
-      </button>
+                    >
+                      {t('delete')}
+                    </button>
                   </div>
                 </div>
 
