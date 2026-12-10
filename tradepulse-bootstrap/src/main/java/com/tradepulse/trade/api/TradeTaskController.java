@@ -2,7 +2,9 @@ package com.tradepulse.trade.api;
 
 import java.util.Map;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -34,6 +36,7 @@ import com.tradepulse.trade.dto.response.TradeTaskView;
 import com.tradepulse.trade.service.TradeTaskBacktestService;
 import com.tradepulse.trade.service.TradeTaskBatchService;
 import com.tradepulse.trade.service.TradeTaskDiagnosisService;
+import com.tradepulse.trade.service.TradeTaskExportService;
 import com.tradepulse.trade.service.TradeTaskQueryService;
 import com.tradepulse.trade.service.TradeTaskService;
 
@@ -53,6 +56,7 @@ public class TradeTaskController {
     private final TradeTaskDiagnosisService tradeTaskDiagnosisService;
     private final TradeTaskBacktestService tradeTaskBacktestService;
     private final TradeTaskBatchService tradeTaskBatchService;
+    private final TradeTaskExportService tradeTaskExportService;
 
     /** 新建交易表单选项。 */
     @GetMapping("/options")
@@ -138,6 +142,21 @@ public class TradeTaskController {
             @PathVariable String publicId) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(tradeTaskBacktestService.createForTrade(principal, publicId));
+    }
+
+    /** 明细导出（T14）：订单 / 成交 / 运行日志 CSV（UTF-8 BOM）。 */
+    @GetMapping("/{publicId}/export")
+    public ResponseEntity<byte[]> export(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String publicId,
+            @RequestParam(name = "type", defaultValue = "orders") String type) {
+        TradeTaskExportService.ExportFile file =
+                tradeTaskExportService.export(principal.getUserId(), publicId, type);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + file.filename() + "\"")
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(file.content());
     }
 
     /**

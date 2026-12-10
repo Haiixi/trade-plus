@@ -26,6 +26,7 @@ import {
 import { TradeStatusBadge } from './TradeStatusBadge';
 import {
   createTradeBacktest,
+  exportTradeCsv,
   fetchTradeDiagnosis,
   fetchTradeDetailPage,
   fetchTradeTask,
@@ -104,6 +105,8 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
   const [diagnosisToken, setDiagnosisToken] = useState(0);
   const [backtestBusy, setBacktestBusy] = useState(false);
   const [backtestError, setBacktestError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<TradeDetailTab>('signals');
   const [tabPage, setTabPage] = useState(0);
@@ -198,12 +201,36 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
     }
   }
 
+  /** 导出当前页签的 CSV（订单 / 成交 / 运行日志）。 */
+  async function runExport(type: 'orders' | 'fills' | 'logs') {
+    if (!view || exporting) return;
+    setExporting(true);
+    setExportError(null);
+    try {
+      const blob = await exportTradeCsv(view.publicId, type);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `trade-${view.publicId.slice(0, 8)}-${type}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setExportError(apiErrorText(err, lang));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   const visibleTabs = useMemo(
     () => TABS.filter((tab) => !tab.liveOnly || view?.accountMode === 'LIVE'),
     [view],
   );
   const current = tabCache[cacheKey];
   const totalPages = current && current.size > 0 ? Math.max(1, Math.ceil(current.total / current.size)) : 1;
+  const exportType =
+    activeTab === 'orders' || activeTab === 'fills' || activeTab === 'logs'
+      ? activeTab
+      : null;
 
   if (loading) {
     return (
@@ -577,10 +604,27 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
             <span className="small muted">
               {current ? String(current.total) : ''}
             </span>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={refreshTab}>
-              {t('trades_refresh')}
-            </button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {exportType ? (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  disabled={exporting}
+                  onClick={() => void runExport(exportType)}
+                >
+                  {exporting ? t('trades_loading') : t('trades_export_csv')}
+                </button>
+              ) : null}
+              <button type="button" className="btn btn-sm btn-ghost" onClick={refreshTab}>
+                {t('trades_refresh')}
+              </button>
+            </div>
           </div>
+          {exportError ? (
+            <p className="field-error small" role="alert">
+              {exportError}
+            </p>
+          ) : null}
           {!current ? (
             <p className="muted small">{t('trades_loading')}</p>
           ) : current.error ? (

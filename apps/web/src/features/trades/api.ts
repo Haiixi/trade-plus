@@ -1,4 +1,4 @@
-import { apiFetch, apiFetchRaw, ApiError } from '../../shared/http';
+import { apiFetch, apiFetchRaw, apiFetchResponse, ApiError } from '../../shared/http';
 import type {
   BatchDisableTradeTasksResult,
   BatchEnableTradeTasksResult,
@@ -110,6 +110,18 @@ export async function enableTradeTasksBatch(
     method: 'POST',
     body: JSON.stringify({ publicIds, acknowledgedRisk }),
   });
+}
+
+/** GET /{publicId}/export?type=orders|fills|logs：明细 CSV（UTF-8 BOM）。 */
+export async function exportTradeCsv(
+  publicId: string,
+  type: 'orders' | 'fills' | 'logs',
+): Promise<Blob> {
+  const q = new URLSearchParams({ type });
+  const res = await apiFetchResponse(
+    `${BASE}/${encodeURIComponent(publicId)}/export?${q}`,
+  );
+  return res.blob();
 }
 
 /** POST /api/v1/trade-tasks：201 返回视图；默认未开启，不产生任何下单。 */

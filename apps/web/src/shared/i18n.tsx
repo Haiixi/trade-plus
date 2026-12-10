@@ -1746,6 +1746,7 @@ export const DICT = {
   trades_diagnosis_flow_plan: { zh: '计划', en: 'Plan' },
   trades_diagnosis_flow_order: { zh: '订单', en: 'Order' },
   trades_diagnosis_flow_shadow: { zh: '最近拦截', en: 'Latest block' },
+  trades_export_csv: { zh: '导出 CSV', en: 'Export CSV' },
   trades_backtest_btn: { zh: '回测该交易', en: 'Backtest this trade' },
   trades_backtest_hint: {
     zh: '用当前交易的策略 / 标的 / 周期 / 金额创建回测（最近 180 天）',
