@@ -308,6 +308,13 @@ export type TradeDetailPage<T> = {
   total: number;
 };
 
+/** 批量开启结果（POST /enable-batch，需求 §5.4 / T10）。 */
+export type BatchEnableTradeTasksResult = {
+  requested: number;
+  enabled: number;
+  failed: { publicId: string; failures: TradeEnableFailure[] }[];
+};
+
 /** 批量关闭结果（POST /disable-batch，需求 §5.4 / T10）。 */
 export type BatchDisableTradeTasksResult = {
   requested: number;

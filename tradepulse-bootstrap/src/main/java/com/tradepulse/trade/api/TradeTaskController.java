@@ -18,11 +18,13 @@ import org.springframework.web.bind.annotation.RestController;
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.backtest.dto.response.BacktestJobResponse;
 import com.tradepulse.trade.dto.request.BatchDisableTradeTasksRequest;
+import com.tradepulse.trade.dto.request.BatchEnableTradeTasksRequest;
 import com.tradepulse.trade.dto.request.CreateTradeTaskRequest;
 import com.tradepulse.trade.dto.request.DisableTradeTaskRequest;
 import com.tradepulse.trade.dto.request.EnableTradeTaskRequest;
 import com.tradepulse.trade.dto.request.ResumeByReasonRequest;
 import com.tradepulse.trade.dto.response.BatchDisableTradeTasksResponse;
+import com.tradepulse.trade.dto.response.BatchEnableTradeTasksResponse;
 import com.tradepulse.trade.dto.response.EnableTradeTaskResponse;
 import com.tradepulse.trade.dto.response.TradeTaskDetailPageResponse;
 import com.tradepulse.trade.dto.response.TradeTaskDiagnosisResponse;
@@ -110,6 +112,15 @@ public class TradeTaskController {
             @PathVariable String publicId) {
         return ResponseEntity.ok(
                 tradeTaskDiagnosisService.diagnose(principal.getUserId(), publicId));
+    }
+
+    /** 批量开启（需求 §5.4 / T10）：逐条校验并开启，返回成功数与失败原因。 */
+    @PostMapping("/enable-batch")
+    public ResponseEntity<BatchEnableTradeTasksResponse> enableBatch(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @RequestBody(required = false) Map<String, Object> body) {
+        return ResponseEntity.ok(tradeTaskBatchService.enableBatch(
+                principal, BatchEnableTradeTasksRequest.from(body)));
     }
 
     /** 批量关闭（需求 §5.4 / T10）：逐条执行，返回成功数与失败原因。 */

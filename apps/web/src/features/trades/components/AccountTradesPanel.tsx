@@ -4,12 +4,14 @@ import { apiErrorText } from '../../../shared/http/errors';
 import { useI18n } from '../../../shared/i18n';
 import { TradeDisableDialog } from './TradeDisableDialog';
 import { TradeBatchDisableDialog } from './TradeBatchDisableDialog';
+import { TradeBatchEnableDialog } from './TradeBatchEnableDialog';
 import { TradeEnableDialog } from './TradeEnableDialog';
 import { TradeStatusBadge } from './TradeStatusBadge';
 import {
   disableTradeTask,
   disableTradeTasksBatch,
   enableTradeTask,
+  enableTradeTasksBatch,
   fetchTradeTasks,
   loadTradeOptions,
 } from '../api';
@@ -54,6 +56,12 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchFailures, setBatchFailures] = useState<
     { publicId: string; messageZh: string | null }[]
+  >([]);
+  // 批量开启（T10）：开启该账户全部未开启的交易
+  const [batchEnableOpen, setBatchEnableOpen] = useState(false);
+  const [batchEnableBusy, setBatchEnableBusy] = useState(false);
+  const [batchEnableFailures, setBatchEnableFailures] = useState<
+    { publicId: string; reason: string }[]
   >([]);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -165,6 +173,46 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
     }
   }
 
+  /** 批量开启该账户全部未开启的交易；校验未通过的保持原状态并逐条提示。 */
+  async function runBatchEnable(acknowledgedRisk: boolean) {
+    const ids = items.filter((task) => !task.enabled).map((task) => task.publicId);
+    if (ids.length === 0) return;
+    setBatchEnableOpen(false);
+    setBatchEnableBusy(true);
+    setNotice(null);
+    setError(null);
+    setBatchEnableFailures([]);
+    try {
+      const result = await enableTradeTasksBatch(ids, acknowledgedRisk);
+      setNotice(
+        result.failed.length > 0
+          ? fillTemplate(t('trades_batch_enable_partial'), {
+              ok: String(result.enabled),
+              total: String(result.requested),
+              failed: String(result.failed.length),
+            })
+          : fillTemplate(t('trades_batch_enable_ok'), {
+              count: String(result.enabled),
+            }),
+      );
+      setBatchEnableFailures(
+        result.failed.map((item) => ({
+          publicId: item.publicId,
+          reason:
+            item.failures
+              .map((failure) => failure.messageZh)
+              .filter((text): text is string => Boolean(text))
+              .join('；') || t('trades_enable_error_generic'),
+        })),
+      );
+      setReloadToken((n) => n + 1);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBatchEnableBusy(false);
+    }
+  }
+
   function onToggle(task: TradeTaskView) {
     if (busyId) return;
     // 运行中 / 影子运行 → 关闭（先确认，文案同交易管理页）；未开启 → 开启（实盘先确认）；
@@ -182,6 +230,9 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
 
   const accountQuery = `accountPublicId=${encodeURIComponent(accountPublicId)}`;
   const enabledCount = items.filter((task) => task.enabled).length;
+  const disabledTasks = items.filter((task) => !task.enabled);
+  const disabledCount = disabledTasks.length;
+  const liveDisabledCount = disabledTasks.filter((task) => task.accountMode === 'LIVE').length;
 
   return (
     <div data-testid="account-trades-panel">
@@ -198,6 +249,16 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
           {t('trades_panel_title')}
         </h3>
         <div style={{ display: 'flex', gap: 8 }}>
+          {disabledCount > 0 ? (
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={batchEnableBusy}
+              onClick={() => setBatchEnableOpen(true)}
+            >
+              {fillTemplate(t('trades_batch_enable_btn'), { count: String(disabledCount) })}
+            </button>
+          ) : null}
           {enabledCount > 0 ? (
             <button
               type="button"
@@ -225,6 +286,15 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
         <p className="field-error" role="alert">
           {apiErrorText(error, lang)}
         </p>
+      ) : null}
+      {batchEnableFailures.length > 0 ? (
+        <ul className="small field-error" role="alert" style={{ margin: '4px 0 8px 18px' }}>
+          {batchEnableFailures.map((failure) => (
+            <li key={failure.publicId}>
+              {failure.publicId.slice(0, 8)}：{failure.reason}
+            </li>
+          ))}
+        </ul>
       ) : null}
       {batchFailures.length > 0 ? (
         <ul className="small field-error" role="alert" style={{ margin: '4px 0 8px 18px' }}>
@@ -277,7 +347,7 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
               <button
                 type="button"
                 className={`trade-switch${task.enabled ? ' is-on' : ''}`}
-                disabled={batchBusy || busyId === task.publicId}
+                disabled={batchBusy || batchEnableBusy || busyId === task.publicId}
                 onClick={() => onToggle(task)}
               >
                 <span className="trade-switch-knob" />
@@ -309,6 +379,15 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
           pending={busyId === disableTask.publicId}
           onClose={() => setDisableTask(null)}
           onConfirm={(task, closePositions) => void runDisable(task, closePositions)}
+        />
+      ) : null}
+      {batchEnableOpen ? (
+        <TradeBatchEnableDialog
+          count={disabledCount}
+          liveCount={liveDisabledCount}
+          pending={batchEnableBusy}
+          onClose={() => setBatchEnableOpen(false)}
+          onConfirm={(acknowledgedRisk) => void runBatchEnable(acknowledgedRisk)}
         />
       ) : null}
       {batchOpen ? (

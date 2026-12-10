@@ -1596,6 +1596,22 @@ export const DICT = {
     zh: '已关闭 {ok} / {total} 个，失败 {failed} 个（失败的交易保持原状态）',
     en: 'Disabled {ok} of {total}; {failed} failed and kept their state',
   },
+  trades_batch_enable_btn: { zh: '全部开启（{count}）', en: 'Enable all ({count})' },
+  trades_batch_enable_title: { zh: '全部开启交易', en: 'Enable all trades' },
+  trades_batch_enable_body: {
+    zh: '将逐条校验并开启该账户 {count} 个未开启的交易；校验未通过的保持原状态。',
+    en: 'Validate and enable {count} disabled trades on this account one by one; failed ones keep their state.',
+  },
+  trades_batch_enable_live_hint: {
+    zh: '其中 {count} 个实盘交易，必须勾选风险声明；实盘自动下单未就绪时按影子运行',
+    en: '{count} live trade(s) require the risk acknowledgement; live automation runs in shadow mode until ready',
+  },
+  trades_batch_enable_confirm: { zh: '全部开启', en: 'Enable all' },
+  trades_batch_enable_ok: { zh: '已开启 {count} 个交易', en: 'Enabled {count} trades' },
+  trades_batch_enable_partial: {
+    zh: '已开启 {ok} / {total} 个，失败 {failed} 个（失败的交易保持原状态）',
+    en: 'Enabled {ok} of {total}; {failed} failed and kept their state',
+  },
   trades_enable_failed_title: { zh: '开启校验未通过', en: 'Enable checks failed' },
   trades_enable_hint_prefix: { zh: '改法', en: 'How to fix' },
   trades_enable_fix_account: { zh: '前往账户处理', en: 'Fix it in Accounts' },
