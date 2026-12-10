@@ -113,6 +113,75 @@ export const ORDER_STATUS_LABELS: BilingualLabels = {
   CANCELLED: { zh: '已撤销', en: 'Cancelled' },
 };
 
+// ---- 订单类型（paper OrderType；交易明细订单页签用） ----
+export const ORDER_TYPE_LABELS: BilingualLabels = {
+  MARKET: { zh: '市价', en: 'Market' },
+  LIMIT: { zh: '限价', en: 'Limit' },
+};
+
+// ---- 交易状态（TradeTaskView.status；开关 × 运行状况合成的界面标签） ----
+export const TRADE_STATUS_LABELS: BilingualLabels = {
+  OFF: { zh: '未开启', en: 'Off' },
+  RUNNING: { zh: '运行中', en: 'Running' },
+  PAUSED: { zh: '已暂停', en: 'Paused' },
+  SHADOW: { zh: '影子运行', en: 'Shadow' },
+};
+
+// ---- 交易暂停原因（TradeTaskView.pauseReason，仅 PAUSED） ----
+export const TRADE_PAUSE_REASON_LABELS: BilingualLabels = {
+  ACCOUNT_FROZEN: { zh: '账户冻结', en: 'Account frozen' },
+  STRATEGY_PAUSED: { zh: '策略已暂停', en: 'Strategy paused' },
+  STRATEGY_ERROR: { zh: '策略出错', en: 'Strategy error' },
+  AUTH_INVALID: { zh: '授权失效', en: 'Authorization invalid' },
+  EXECUTION_OFF: { zh: '执行配置已关闭', en: 'Execution off' },
+  EXECUTION_MODE_OFF: { zh: '自动执行已关闭', en: 'Auto-execution off' },
+};
+
+// ---- 交易来源（TradeTaskView.origin；存量懒迁移标记「导入」） ----
+export const TRADE_ORIGIN_LABELS: BilingualLabels = {
+  MANUAL: { zh: '手动创建', en: 'Manual' },
+  IMPORTED: { zh: '存量导入', en: 'Imported' },
+};
+
+// ---- 交易执行方式（TradeTaskView.executionMode） ----
+export const TRADE_EXECUTION_MODE_LABELS: BilingualLabels = {
+  AUTO: { zh: '自动执行', en: 'Auto' },
+  MANUAL: { zh: '人工确认', en: 'Manual confirm' },
+};
+
+// ---- 交易运行日志事件（TradeTaskLogItem.event） ----
+export const TRADE_LOG_EVENT_LABELS: BilingualLabels = {
+  CREATED: { zh: '创建', en: 'Created' },
+  ENABLED: { zh: '开启', en: 'Enabled' },
+  DISABLED: { zh: '关闭', en: 'Disabled' },
+  RESUMED: { zh: '恢复', en: 'Resumed' },
+  SUSPENDED: { zh: '暂停', en: 'Suspended' },
+  UPDATED: { zh: '编辑', en: 'Updated' },
+  ARCHIVED: { zh: '归档', en: 'Archived' },
+  UNARCHIVED: { zh: '取消归档', en: 'Unarchived' },
+  IMPORTED: { zh: '存量导入', en: 'Imported' },
+};
+
+// ---- 交易运行日志等级 ----
+export const TRADE_LOG_LEVEL_LABELS: BilingualLabels = {
+  INFO: { zh: '提示', en: 'Info' },
+  WARN: { zh: '警告', en: 'Warn' },
+};
+
+// ---- 开启校验失败项（EnableTradeTaskResponse.Failure.code）的短标题 ----
+export const TRADE_ENABLE_FAILURE_LABELS: BilingualLabels = {
+  ACCOUNT_FROZEN: { zh: '账户已冻结', en: 'Account frozen' },
+  ACCOUNT_CIRCUIT_BREAKER: { zh: '账户熔断中', en: 'Circuit breaker active' },
+  AUTH_REQUIRED: { zh: '缺少授权', en: 'Authorization missing' },
+  AUTH_INVALID: { zh: '授权已失效', en: 'Authorization invalid' },
+  STRATEGY_UNAVAILABLE: { zh: '策略不可用', en: 'Strategy unavailable' },
+  ASSET_CLASS_MISMATCH: { zh: '市场不匹配', en: 'Market mismatch' },
+  NO_CANDLE_DATA: { zh: '缺少 K 线数据', en: 'No candle data' },
+  AMOUNT_EXCEEDS_BUCKET: { zh: '金额超出资金桶', en: 'Amount exceeds bucket' },
+  ALLOCATION_OVER_BUDGET: { zh: '分配超出可用金额', en: 'Allocation over budget' },
+  RISK_ACK_REQUIRED: { zh: '需要勾选风险声明', en: 'Risk acknowledgment required' },
+};
+
 // ---- 资产类别（行内展示用短名） ----
 export const ASSET_CLASS_LABELS: BilingualLabels = {
   CN_STOCK: { zh: 'A 股', en: 'A-Share' },
@@ -160,6 +229,14 @@ export const ALERT_EVENT_TYPE_LABELS: BilingualLabels = {
 export const NETWORK_LABELS: BilingualLabels = {
   MAINNET: { zh: '主网', en: 'Mainnet' },
   TESTNET: { zh: '测试网', en: 'Testnet' },
+};
+
+// ---- 交易所连接状态（features/exchange/types.ts ConnectionStatus；新建账户「复用已有连接」列表也用它） ----
+export const CONNECTION_STATUS_LABELS: BilingualLabels = {
+  PENDING: { zh: '待校验', en: 'Pending' },
+  ACTIVE: { zh: '有效', en: 'Active' },
+  INVALID: { zh: '已失效', en: 'Invalid' },
+  REVOKED: { zh: '已吊销', en: 'Revoked' },
 };
 
 // ---- 组合融合策略（中文在前、代码在括号里） ----
@@ -255,12 +332,56 @@ export const ORDER_REJECT_REASON_LABELS: BilingualLabels = {
   RISK_MAX_TOTAL_POSITION_VALUE: { zh: '超过总仓位限额', en: 'Max total position value exceeded' },
 };
 
-// ---- 模拟盘操作审计（需求 §16.6 B5：action 的中英文标签） ----
+// ---- 模拟盘操作审计（需求 §16.6 B5：action 的中英文标签；账户管理新动作见下方追加） ----
 export const PAPER_AUDIT_ACTION_LABELS: BilingualLabels = {
   POSITION_FORCE_DELETE: { zh: '强制删除持仓', en: 'Position force-deleted' },
   ACCOUNT_FORCE_DELETE: { zh: '连同持仓删除账户', en: 'Account deleted with positions' },
   TEST_ACCOUNT_MARK: { zh: '标记为测试账户', en: 'Marked as test account' },
   TEST_ACCOUNT_UNMARK: { zh: '取消测试标记', en: 'Test mark removed' },
+  // 账户管理（阶段一）新增动作；未知动作由 enumLabel 回退原值
+  FREEZE: { zh: '冻结账户', en: 'Account frozen' },
+  UNFREEZE: { zh: '解冻账户', en: 'Account unfrozen' },
+  CASH_DEPOSIT: { zh: '入金', en: 'Deposit' },
+  CASH_WITHDRAW: { zh: '出金', en: 'Withdrawal' },
+  CASH_RESET: { zh: '余额重置', en: 'Balance reset' },
+  AUTH_UPDATE: { zh: '更新授权', en: 'Authorization updated' },
+};
+
+// ---- 账户类别（账户管理阶段一：自有 / 币圈 / A 股） ----
+export const ACCOUNT_CATEGORY_LABELS: BilingualLabels = {
+  OWN: { zh: '自有账户', en: 'Own account' },
+  CRYPTO: { zh: '币圈账户', en: 'Exchange account' },
+  A_SHARE: { zh: 'A 股账户', en: 'A-Share account' },
+};
+
+// ---- 账户状态（正常 / 冻结） ----
+export const ACCOUNT_STATUS_LABELS: BilingualLabels = {
+  ACTIVE: { zh: '正常', en: 'Active' },
+  FROZEN: { zh: '已冻结', en: 'Frozen' },
+};
+
+// ---- 实盘账户授权状态（沿用连接状态值 PENDING / ACTIVE / INVALID） ----
+export const ACCOUNT_AUTH_STATUS_LABELS: BilingualLabels = {
+  UNCONFIGURED: { zh: '未配置', en: 'Not set up' },
+  PENDING: { zh: '待校验', en: 'Pending' },
+  ACTIVE: { zh: '有效', en: 'Active' },
+  INVALID: { zh: '已失效', en: 'Invalid' },
+};
+
+// ---- 账户余额来源（实盘余额以交易所为准，取不到时手动录入） ----
+export const ACCOUNT_BALANCE_SOURCE_LABELS: BilingualLabels = {
+  SYSTEM: { zh: '系统', en: 'System' },
+  MANUAL: { zh: '手动录入', en: 'Manual' },
+  EXCHANGE: { zh: '交易所', en: 'Exchange' },
+};
+
+// ---- 资金流水类型（OPENING = 期初，INITIAL = 初始资金） ----
+export const CASH_LEDGER_TYPE_LABELS: BilingualLabels = {
+  OPENING: { zh: '期初', en: 'Opening' },
+  INITIAL: { zh: '初始资金', en: 'Initial' },
+  DEPOSIT: { zh: '入金', en: 'Deposit' },
+  WITHDRAW: { zh: '出金', en: 'Withdrawal' },
+  RESET: { zh: '重置', en: 'Reset' },
 };
 
 // ---- 提醒状态（需求 §16.7：状态中文化，原码只放 title 悬停提示） ----

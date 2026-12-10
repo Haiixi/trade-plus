@@ -40,4 +40,9 @@ public interface FillRepository extends JpaRepository<Fill, Long> {
 
         Instant getLastAt();
     }
+
+    // —— 交易管理归因（V51）：成交经订单归到交易 ——
+
+    /** 交易明细 · 成交页签：取该交易订单的成交（数量小，内存过滤分页）。 */
+    java.util.List<Fill> findByOrderIdIn(java.util.Collection<Long> orderIds);
 }

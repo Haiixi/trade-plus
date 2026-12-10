@@ -4,6 +4,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * 旧账户详情响应。V50 起在末尾追加了账户管理新字段（含义与
+ * {@link AccountSummaryResponse} 相同），旧字段顺序与含义不变。
+ */
 public record AccountDetailResponse(
         UUID publicId,
         String name,
@@ -14,4 +18,15 @@ public record AccountDetailResponse(
         boolean testAccount,
         List<PositionResponse> positions,
         Instant createdAt,
-        RiskRuleResponse risk) {}
+        RiskRuleResponse risk,
+        String category,
+        String status,
+        String venue,
+        String balanceSource,
+        String notes,
+        Instant frozenAt,
+        String frozenReason,
+        String authStatus,
+        Instant authVerifiedAt,
+        String authError,
+        Instant updatedAt) {}

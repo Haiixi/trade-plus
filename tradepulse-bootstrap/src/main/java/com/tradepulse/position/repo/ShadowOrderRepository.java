@@ -28,4 +28,17 @@ public interface ShadowOrderRepository extends JpaRepository<ShadowOrder, Long> 
     long countByUserIdAndStatus(Long userId, String status);
 
     List<ShadowOrder> findByUserIdAndStatus(Long userId, String status);
+
+    // —— 交易管理归因（V51）：影子订单按 trade_task_id 归到交易 ——
+
+    /** 交易明细 · 影子订单页签：时间倒序分页。 */
+    Page<ShadowOrder> findByTradeTaskId(Long tradeTaskId, Pageable pageable);
+
+    /** 影子运行的统计口径：CLOSED 影子 pnl 合计计入已实现盈亏。 */
+    List<ShadowOrder> findByTradeTaskIdAndStatus(Long tradeTaskId, String status);
+
+    List<ShadowOrder> findByTradeTaskId(Long tradeTaskId);
+
+    /** 删除交易前的运行记录守卫。 */
+    boolean existsByTradeTaskId(Long tradeTaskId);
 }

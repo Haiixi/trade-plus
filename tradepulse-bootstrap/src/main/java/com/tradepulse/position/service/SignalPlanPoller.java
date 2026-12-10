@@ -97,6 +97,7 @@ public class SignalPlanPoller {
     private final CandleRepository candleRepository;
     private final ShadowOrderRepository shadowOrderRepository;
     private final ExecutionTaskCursorRepository cursorRepository;
+    private final com.tradepulse.trade.repo.TradeTaskRepository tradeTaskRepository;
     private final TransactionTemplate transactionTemplate;
     private final JsonMapper jsonMapper;
 
@@ -237,13 +238,16 @@ public class SignalPlanPoller {
             StopTarget derived = deriveStopTarget(signal, side, entry);
             BigDecimal stop = derived == null ? null : derived.stop();
             BigDecimal target = derived == null ? null : derived.target();
-            transactionTemplate.executeWithoutResult(status ->
-                    shadowOrderRepository.save(ShadowOrder.open(
-                            ctx.userId(), ctx.accountId(), ctx.strategyId(), ctx.bookId(),
-                            signal.getId(), null, signal.getInstrumentId(), signal.getBarInterval(),
-                            periodForInterval(signal.getBarInterval()).name(), side, entry,
-                            stop, target, null, null,
-                            ShadowOrder.Reason.LIVE_NOT_SUPPORTED, null)));
+            transactionTemplate.executeWithoutResult(status -> {
+                ShadowOrder shadow = ShadowOrder.open(
+                        ctx.userId(), ctx.accountId(), ctx.strategyId(), ctx.bookId(),
+                        signal.getId(), null, signal.getInstrumentId(), signal.getBarInterval(),
+                        periodForInterval(signal.getBarInterval()).name(), side, entry,
+                        stop, target, null, null,
+                        ShadowOrder.Reason.LIVE_NOT_SUPPORTED, null);
+                shadow.setTradeTaskId(ctx.tradeTaskId());
+                shadowOrderRepository.save(shadow);
+            });
             return null;
         }
         try {
@@ -277,7 +281,7 @@ public class SignalPlanPoller {
                                         BigDecimal entry, String reason) {
         transactionTemplate.executeWithoutResult(status -> {
             StopTarget derived = deriveStopTarget(signal, side, entry);
-            shadowOrderRepository.save(ShadowOrder.open(
+            ShadowOrder shadow = ShadowOrder.open(
                     ctx.userId(), ctx.accountId(), ctx.strategyId(), ctx.bookId(),
                     signal.getId(), null, signal.getInstrumentId(), signal.getBarInterval(),
                     periodForInterval(signal.getBarInterval()).name(), side, entry,
@@ -285,7 +289,9 @@ public class SignalPlanPoller {
                     derived == null ? null : derived.target(),
                     null, null,
                     ShadowOrder.Reason.PLAN_REJECTED,
-                    abbreviate(reason, 255)));
+                    abbreviate(reason, 255));
+            shadow.setTradeTaskId(ctx.tradeTaskId());
+            shadowOrderRepository.save(shadow);
         });
     }
 
@@ -297,7 +303,15 @@ public class SignalPlanPoller {
     /** 信号 → 执行上下文：融合组合（bookId）优先，其次订阅 / 遗留策略 execution_json。 */
     record ExecutionContext(
             Long userId, Long accountId, UUID accountPublicId,
-            ExecutionChannel mode, Long strategyId, Long subscriptionId, Long bookId) {
+            ExecutionChannel mode, Long strategyId, Long subscriptionId, Long bookId,
+            Long tradeTaskId) {
+
+        /** 兼容构造：无交易归因（融合组合 / 遗留策略路径）。 */
+        ExecutionContext(
+                Long userId, Long accountId, UUID accountPublicId,
+                ExecutionChannel mode, Long strategyId, Long subscriptionId, Long bookId) {
+            this(userId, accountId, accountPublicId, mode, strategyId, subscriptionId, bookId, null);
+        }
     }
 
     private ExecutionContext resolveContext(Signal signal) {
@@ -334,9 +348,21 @@ public class SignalPlanPoller {
                     .orElse(null);
         }
         if (subscription != null) {
-            return fromExecutionJson(
+            ExecutionContext ctx = fromExecutionJson(
                     subscription.getExecutionJson(), subscription.getUserId(),
                     signal.getStrategyId(), subscription.getId(), null);
+            // 交易归因（V51）：订阅 ↔ 交易一一对应，能确定交易时带上 tradeTaskId；
+            // 交易未开启 / 已暂停由 dispatch 的交易守卫拦截（不自动执行）
+            if (ctx != null) {
+                Long tradeTaskId = tradeTaskRepository.findBySubscriptionId(subscription.getId())
+                        .map(com.tradepulse.trade.domain.TradeTask::getId)
+                        .orElse(null);
+                return new ExecutionContext(
+                        ctx.userId(), ctx.accountId(), ctx.accountPublicId(),
+                        ctx.mode(), ctx.strategyId(), ctx.subscriptionId(), ctx.bookId(),
+                        tradeTaskId);
+            }
+            return null;
         }
         // 无订阅时回退遗留 strategies.execution_json（Python 旧链路同口径）
         Strategy strategy = strategyRepository.findById(signal.getStrategyId()).orElse(null);
@@ -437,8 +463,14 @@ public class SignalPlanPoller {
             throw new PlanCalculationRejected("无法确定止损价：信号未带止损且 K 线不足");
         }
         StrategyAllocation allocation = resolveAllocation(signal, ctx, account);
+        // 交易设了单笔风险比例（risk_pct）时，planRisk 再与它取较小值（V51）
+        com.tradepulse.trade.domain.TradeTask tradeTask = ctx.tradeTaskId() == null
+                ? null
+                : tradeTaskRepository.findById(ctx.tradeTaskId()).orElse(null);
+        BigDecimal tradeRiskCap = tradeTask == null ? null : tradeTask.getRiskPct();
         CalculatePositionPlanRequest request = buildPlanRequest(signal, ctx, side, entryCandle, account, derived,
-                allocation == null ? null : allocation.getAllocatedAmount(), resolveMaxNotional(signal));
+                allocation == null ? null : allocation.getAllocatedAmount(), resolveMaxNotional(signal),
+                tradeRiskCap);
         String note = signal.getBookId() != null
                 ? "信号自动生成：组合 #" + signal.getBookId() + " @" + signal.getBarTime()
                 : "信号自动生成：策略 #" + signal.getStrategyId() + " @" + signal.getBarTime();
@@ -451,6 +483,7 @@ public class SignalPlanPoller {
         plan.setStrategyId(ctx.strategyId());
         plan.setSubscriptionId(ctx.subscriptionId());
         plan.setBookId(ctx.bookId());
+        plan.setTradeTaskId(ctx.tradeTaskId());
         if (allocation != null) {
             plan.setAllocationId(allocation.getId());
         }
@@ -549,7 +582,8 @@ public class SignalPlanPoller {
     /** 计划计算输入：权益取账户估值，杠杆 / 风险等级取分仓配置默认；止损 / 止盈用 deriveStopTarget 的结果。 */
     private CalculatePositionPlanRequest buildPlanRequest(
             Signal signal, ExecutionContext ctx, Side side, Candle entryCandle,
-            Account account, StopTarget derived, BigDecimal equityOverride, BigDecimal maxNotional) {
+            Account account, StopTarget derived, BigDecimal equityOverride, BigDecimal maxNotional,
+            BigDecimal tradeRiskCap) {
         BigDecimal entry = entryCandle.getClose();
         Period period = periodForInterval(signal.getBarInterval());
         AllocationConfig config = allocationService.configFor(account);
@@ -561,6 +595,10 @@ public class SignalPlanPoller {
         // （默认 LOW 限额 1%）所有 INTRADAY 信号被 AUTO 预检永久拒绝。
         BigDecimal riskCap = limits.value(RiskLimits.MAX_RISK_PCT, RiskTier.LOW);
         BigDecimal planRisk = period.riskPct().min(riskCap);
+        // 交易显式设置的单笔风险比例（trade_tasks.risk_pct）：再取较小值（V51）
+        if (tradeRiskCap != null && tradeRiskCap.signum() > 0) {
+            planRisk = planRisk.min(tradeRiskCap);
+        }
         // 订阅级子额度：把「名义上限」折算成风险百分比，与周期风险取较小值，
         // 保证同一策略桶内不同周期各自不超配，同时桶总量仍受分配额度约束。
         if (maxNotional != null && maxNotional.signum() > 0 && derived.stop() != null && entry.signum() > 0) {
@@ -614,6 +652,24 @@ public class SignalPlanPoller {
         PositionPlan plan = planRepository.findById(created.planId()).orElse(null);
         if (plan == null || plan.statusEnum() != PositionPlan.Status.DRAFT) {
             return;
+        }
+        // 需求 §4.3：账户冻结 = 停止该账户的一切新开仓与自动交易——放在解析执行模式
+        // 之前，不自动执行；计划保持 DRAFT 留人工处理，信号计划另记 MANUAL 影子
+        Account account = accountRepository.findById(created.accountId()).orElse(null);
+        if (account != null && Account.STATUS_FROZEN.equals(account.getStatus())) {
+            markExecutionNote(created.planId(), "账户已冻结，未自动执行");
+            saveShadowForPlan(plan, ShadowOrder.Reason.MANUAL, "账户已冻结，未自动执行");
+            return;
+        }
+        // 交易守卫（V51）：计划带交易归因但交易不存在、未开启或已暂停时不自动执行；
+        // 计划保持 DRAFT 留人工处理，信号计划另记 MANUAL 影子
+        if (plan.getTradeTaskId() != null) {
+            var tradeTask = tradeTaskRepository.findById(plan.getTradeTaskId()).orElse(null);
+            if (tradeTask == null || !tradeTask.isEnabled() || tradeTask.getSuspendedReason() != null) {
+                markExecutionNote(created.planId(), "交易未开启或已暂停，未自动执行");
+                saveShadowForPlan(plan, ShadowOrder.Reason.MANUAL, "交易未开启或已暂停，未自动执行");
+                return;
+            }
         }
         var mode = executionModeService.resolve(
                 created.accountId(), created.strategyId(), created.instrumentId());
@@ -813,7 +869,7 @@ public class SignalPlanPoller {
         Map<?, ?> input = jsonMap(plan.getInput());
         Map<?, ?> computed = jsonMap(plan.getComputed());
         Side side = "SHORT".equalsIgnoreCase(text(input.get("side"), "LONG")) ? Side.SHORT : Side.LONG;
-        shadowOrderRepository.save(ShadowOrder.open(
+        ShadowOrder shadow = ShadowOrder.open(
                 plan.getUserId(), plan.getAccountId(), plan.getStrategyId(), plan.getBookId(),
                 plan.getSignalId(), plan.getId(), plan.getInstrumentId(), barInterval,
                 text(input.get("period"), Period.INTRADAY.name()),
@@ -824,7 +880,9 @@ public class SignalPlanPoller {
                 decimalOf(computed.get("qty")),
                 decimalOf(computed.get("notional")),
                 reason,
-                detail));
+                detail);
+        shadow.setTradeTaskId(plan.getTradeTaskId());
+        shadowOrderRepository.save(shadow);
     }
 
     // —— 工具 ——

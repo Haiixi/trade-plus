@@ -40,4 +40,16 @@ public interface PositionPlanRepository extends JpaRepository<PositionPlan, Long
 
     @org.springframework.data.jpa.repository.Query(value = "select count(*) from position_plans where allocation_id = :allocationId and status in ('DRAFT', 'APPROVED')", nativeQuery = true)
     long countActiveByAllocation(@org.springframework.data.repository.query.Param("allocationId") Long allocationId);
+
+    // —— 交易管理归因（V51）：计划按 trade_task_id 归到交易 ——
+
+    /** 交易明细 · 计划页签：时间倒序分页。 */
+    org.springframework.data.domain.Page<PositionPlan> findByTradeTaskId(
+            Long tradeTaskId, org.springframework.data.domain.Pageable pageable);
+
+    /** 删除交易前的运行记录守卫（计划按订阅 / 交易归因都算）。 */
+    boolean existsBySubscriptionId(Long subscriptionId);
+
+    /** 删除交易前的运行记录守卫。 */
+    boolean existsByTradeTaskId(Long tradeTaskId);
 }

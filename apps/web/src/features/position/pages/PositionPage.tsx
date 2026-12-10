@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiErrorText } from '../../../shared/http/errors';
 import {
   AUTO_EXEC_MODE_LABELS,
@@ -40,6 +40,7 @@ import type {
   StopMode,
 } from '../types';
 import { ShadowOrdersPanel, type ShadowFilter } from '../components/ShadowOrdersPanel';
+import { loadTradeOptions } from '../../trades/api';
 
 const PERIODS: { value: Period; label: string }[] = [
   { value: 'SCALP', label: '剥头皮（1m/5m）' },
@@ -173,6 +174,23 @@ export function PositionPage() {
   const [modeMaxPerDay, setModeMaxPerDay] = useState('3');
   const [modeAck, setModeAck] = useState(false);
   const [modeSaving, setModeSaving] = useState(false);
+
+  // Q-13 旧入口收敛：交易管理就绪后「自动执行方式」卡片只读 + 跳转；
+  // 旧后端（options 404 / 405）行为与升级前完全一致；探测中先显示加载态避免按钮闪烁。
+  const [tradeBackend, setTradeBackend] = useState<'loading' | 'ready' | 'legacy'>('loading');
+  useEffect(() => {
+    let cancelled = false;
+    loadTradeOptions()
+      .then(() => {
+        if (!cancelled) setTradeBackend('ready');
+      })
+      .catch(() => {
+        if (!cancelled) setTradeBackend('legacy');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [risk, setRisk] = useState<AccountRisk | null>(null);
   const [riskForm, setRiskForm] = useState<RiskFormState>(() =>
@@ -717,8 +735,35 @@ export function PositionPage() {
 
             <div style={{ border: '1px solid var(--border, #333)', borderRadius: 8, padding: 12 }}>
               <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
-                自动执行方式（账户 × 标的）
+                {tradeBackend === 'ready'
+                  ? t('trades_position_readonly_title')
+                  : '自动执行方式（账户 × 标的）'}
               </div>
+              {tradeBackend === 'loading' ? (
+                // Q-13：探测中先显示加载态，避免「保存」按钮闪烁
+                <p className="muted small" data-testid="execution-mode-probe-loading">
+                  加载中…
+                </p>
+              ) : tradeBackend === 'ready' ? (
+                // Q-13：自动执行方式只在交易管理改，这里只读展示当前配置 + 跳转
+                <div data-testid="execution-mode-readonly">
+                  <p className="small muted">{t('trades_position_readonly_note')}</p>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 18px', fontSize: 13 }}>
+                    <span>
+                      自动执行方式：
+                      {enumLabel(AUTO_EXEC_MODE_LABELS, mode, lang)}
+                    </span>
+                    <span>单笔名义上限：{modeMaxNotional || '—'}</span>
+                    <span>每日自动笔数：{modeMaxPerDay || '—'}</span>
+                  </div>
+                  <div style={{ marginTop: 8 }}>
+                    <Link className="btn btn-sm btn-primary" to="/trades">
+                      {t('trades_goto_trades_short')}
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
                 <Field label="自动执行方式">
                   <select
@@ -766,6 +811,8 @@ export function PositionPage() {
                   />
                   我已了解自动执行风险（切换自动必须勾选；长线档不允许自动执行）
                 </label>
+              )}
+                </>
               )}
             </div>
 

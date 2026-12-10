@@ -10,6 +10,7 @@ import { IndicatorsPage } from '../features/indicators/pages/IndicatorsPage';
 import { StrategiesPage } from '../features/strategies/pages/StrategiesPage';
 import { BooksPage } from '../features/books/pages/BooksPage';
 import { PaperPage } from '../features/paper/pages/PaperPage';
+import { TradesPage } from '../features/trades/pages/TradesPage';
 import { PositionPage } from '../features/position/pages/PositionPage';
 import { AlertsPage } from '../features/alerts/pages/AlertsPage';
 import { lastMarket } from '../features/markets/recentInstruments';
@@ -92,6 +93,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <PaperPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/trades"
+            element={
+              <ProtectedRoute>
+                <TradesPage />
               </ProtectedRoute>
             }
           />

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { apiErrorText } from '../../../shared/http/errors';
 import { enumLabel, NETWORK_LABELS, optionWithCode } from '../../../shared/enumLabels';
 import { useI18n } from '../../../shared/i18n';
+import { loadAccountOptions } from '../../accounts/api';
 import { getSettings, putSettings, type AgentSettings } from '../../agent/api';
 import {
   createConnection,
@@ -56,6 +57,9 @@ export function AccountPage() {
   const [cleanupPending, setCleanupPending] = useState(false);
   const [showConnModal, setShowConnModal] = useState(false);
   const [showAllConns, setShowAllConns] = useState(false);
+  // Q-9：新后端下连接区块只读（新增 / 校验 / 删除 / 清理移到「账户」页的实盘账户）。
+  // 探测 /api/v1/accounts/options：404 = 旧后端，保持原有全部入口可用。
+  const [connOptionsState, setConnOptionsState] = useState<'loading' | 'new' | 'legacy'>('loading');
   const [connForm, setConnForm] = useState({
     venue: 'BINANCE' as Venue,
     network: 'TESTNET' as Network,
@@ -112,6 +116,21 @@ export function AccountPage() {
     void loadConnections();
     void loadAgentSettings();
   }, [refreshMe, loadConnections, loadAgentSettings, lang]);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadAccountOptions()
+      .then(() => {
+        if (!cancelled) setConnOptionsState('new');
+      })
+      .catch(() => {
+        // 404（旧后端）或探测失败：保持原有交互不变
+        if (!cancelled) setConnOptionsState('legacy');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (window.location.hash === '#agent-llm') {
@@ -384,6 +403,9 @@ export function AccountPage() {
 
   // R7：列表中的测试连接（名称以测试前缀开头），决定「清理测试连接」按钮是否出现。
   const testConns = connections.filter((c) => isTestConnectionLabel(c.label));
+  // Q-9：新后端下本区块只读；旧后端（404）保持原有全部操作
+  const connReadOnly = connOptionsState === 'new';
+  const connActionsVisible = connOptionsState === 'legacy';
 
   return (
     <AppShell activeNav="account">
@@ -533,33 +555,49 @@ export function AccountPage() {
             }}
           >
             <h2 style={{ margin: 0 }}>交易所连接</h2>
-            <div style={{ display: 'flex', gap: 8 }}>
-              {testConns.length > 0 ? (
+            {connActionsVisible ? (
+              <div style={{ display: 'flex', gap: 8 }}>
+                {testConns.length > 0 ? (
+                  <button
+                    className="btn btn-sm btn-danger"
+                    type="button"
+                    data-testid="conn-cleanup-button"
+                    disabled={cleanupPending || connPending}
+                    onClick={() => void onCleanupTestConnections()}
+                  >
+                    {cleanupPending
+                      ? t('conn_cleanup_running')
+                      : t('conn_cleanup_button')}
+                  </button>
+                ) : null}
                 <button
-                  className="btn btn-sm btn-danger"
+                  className="btn btn-sm btn-primary"
                   type="button"
-                  data-testid="conn-cleanup-button"
-                  disabled={cleanupPending || connPending}
-                  onClick={() => void onCleanupTestConnections()}
+                  onClick={() => setShowConnModal(true)}
                 >
-                  {cleanupPending
-                    ? t('conn_cleanup_running')
-                    : t('conn_cleanup_button')}
+                  新增连接
                 </button>
-              ) : null}
-              <button
-                className="btn btn-sm btn-primary"
-                type="button"
-                onClick={() => setShowConnModal(true)}
-              >
-                新增连接
-              </button>
-            </div>
+              </div>
+            ) : null}
           </div>
+          {connReadOnly ? (
+            // Q-9：只读说明 + 跳转「账户」页（新账户的授权在账户页完成）
+            <p className="small muted" data-testid="conn-readonly-note" style={{ marginTop: 0 }}>
+              {t('settings_conn_readonly_note')}{' '}
+              <Link className="btn btn-sm" to="/paper?ac=CRYPTO">
+                {t('settings_conn_goto_accounts')}
+              </Link>
+            </p>
+          ) : null}
+          {connOptionsState === 'loading' && !connReadOnly ? (
+            <p className="small muted">{t('loading_general')}</p>
+          ) : null}
           <p className="small muted">绑定 Binance / OKX / 深币密钥（AES-GCM 加密落库）。响应永不回显密钥。</p>
-          {connMsg ? <p className="small">{connMsg}</p> : null}
+          {connMsg && connActionsVisible ? <p className="small">{connMsg}</p> : null}
           {connections.length === 0 ? (
-            <p className="small muted">尚无连接，点「新增连接」添加。</p>
+            <p className="small muted">
+              {connActionsVisible ? '尚无连接，点「新增连接」添加。' : t('none')}
+            </p>
           ) : (
             <ul style={{ listStyle: 'none', padding: 0, margin: '16px 0 0' }}>
               {(showAllConns ? connections : connections.slice(0, 1)).map((c) => (
@@ -597,27 +635,29 @@ export function AccountPage() {
                     {c.permissions} · {c.status}
                     {c.lastError ? ` · ${c.lastError}` : ''}
                   </p>
-                  <div className="account-actions" style={{ marginTop: 0, maxWidth: 'none' }}>
-                    <button
-                      className="btn btn-sm"
-                      type="button"
-                      disabled={connPending || c.venue === 'DEEPCOIN'}
-                      title={
-                        c.venue === 'DEEPCOIN' ? t('conn_deepcoin_hint') : undefined
-                      }
-                      onClick={() => void onVerifyConnection(c.publicId)}
-                    >
-                      校验
-                    </button>
-                    <button
-                      className="btn btn-sm btn-danger"
-                      type="button"
-                      disabled={connPending}
-                      onClick={() => void onDeleteConnection(c)}
-                    >
-                      删除
-                    </button>
-                  </div>
+                  {connActionsVisible ? (
+                    <div className="account-actions" style={{ marginTop: 0, maxWidth: 'none' }}>
+                      <button
+                        className="btn btn-sm"
+                        type="button"
+                        disabled={connPending || c.venue === 'DEEPCOIN'}
+                        title={
+                          c.venue === 'DEEPCOIN' ? t('conn_deepcoin_hint') : undefined
+                        }
+                        onClick={() => void onVerifyConnection(c.publicId)}
+                      >
+                        校验
+                      </button>
+                      <button
+                        className="btn btn-sm btn-danger"
+                        type="button"
+                        disabled={connPending}
+                        onClick={() => void onDeleteConnection(c)}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -634,7 +674,7 @@ export function AccountPage() {
             </button>
           ) : null}
 
-          {showConnModal ? (
+          {showConnModal && connActionsVisible ? (
             <div
               className="modal-backdrop is-open"
               role="presentation"

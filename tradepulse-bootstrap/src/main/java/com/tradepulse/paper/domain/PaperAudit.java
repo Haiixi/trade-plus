@@ -32,6 +32,14 @@ public class PaperAudit {
     public static final String ACTION_POSITION_FORCE_DELETE = "POSITION_FORCE_DELETE";
     public static final String ACTION_ACCOUNT_FORCE_DELETE = "ACCOUNT_FORCE_DELETE";
 
+    /** 账户管理动作（需求 §4）：冻结 / 解冻 / 金额变动 / 交易所授权更新。 */
+    public static final String ACTION_FREEZE = "FREEZE";
+    public static final String ACTION_UNFREEZE = "UNFREEZE";
+    public static final String ACTION_CASH_DEPOSIT = "CASH_DEPOSIT";
+    public static final String ACTION_CASH_WITHDRAW = "CASH_WITHDRAW";
+    public static final String ACTION_CASH_RESET = "CASH_RESET";
+    public static final String ACTION_AUTH_UPDATE = "AUTH_UPDATE";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

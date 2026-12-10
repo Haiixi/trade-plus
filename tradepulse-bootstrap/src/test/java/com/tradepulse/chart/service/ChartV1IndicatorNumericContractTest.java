@@ -65,7 +65,7 @@ class ChartV1IndicatorNumericContractTest {
 
         // 隔离后：生产 IndicatorRuntimeClient（HTTP 关闭 → 本地子进程，白名单环境）
         TradePulseProperties props = new TradePulseProperties(
-                null, new TradePulseProperties.PythonRuntime(null), null, null, null, null, null);
+                null, new TradePulseProperties.PythonRuntime(null), null, null, null, null, null, null);
         ComputeOutcome isolated =
                 new IndicatorRuntimeClient(props, 30).compute(SMA_SOURCE, bars, PARAMS, SERIES_KEYS, LIMIT);
         assertThat(isolated.error()).as("隔离后的本地计算必须成功").isNull();

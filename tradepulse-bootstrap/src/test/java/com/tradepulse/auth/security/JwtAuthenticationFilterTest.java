@@ -36,6 +36,7 @@ class JwtAuthenticationFilterTest {
                 new TradePulseProperties.Cors(List.of("http://localhost:5173")),
                 new TradePulseProperties.Marketdata(null, null, null, null, null),
                 new TradePulseProperties.CnPostMarket(false, null),
+                null,
                 null);
         JwtService jwtService = new JwtService(properties);
         UserRepository userRepository = null; // not reached when JWT parse fails

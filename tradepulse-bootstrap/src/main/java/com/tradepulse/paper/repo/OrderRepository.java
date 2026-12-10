@@ -22,6 +22,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     List<Order> findByAccountIdOrderByCreatedAtDesc(Long accountId);
 
+    List<Order> findByAccountIdAndStatus(Long accountId, String status);
+
     List<Order> findByAccountIdAndStatusOrderByCreatedAtAscIdAsc(Long accountId, String status);
 
     /** 按账户取某状态的订单，id 升序：平仓记录计算器（FIFO）要求输入严格按 id 排序。 */
@@ -78,4 +80,34 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @org.springframework.data.jpa.repository.Query(value = "select count(*) from orders where allocation_id = :allocationId", nativeQuery = true)
     long countByAllocation(@org.springframework.data.repository.query.Param("allocationId") Long allocationId);
     java.util.List<com.tradepulse.paper.domain.Order> findByAllocationIdOrderByCreatedAtAsc(Long allocationId);
+
+    // —— 交易管理归因（V51）：订单按 trade_task_id 归到交易 ——
+
+    /** 交易明细 · 订单页签：时间倒序分页。 */
+    org.springframework.data.domain.Page<com.tradepulse.paper.domain.Order> findByTradeTaskId(
+            Long tradeTaskId, org.springframework.data.domain.Pageable pageable);
+
+    java.util.List<com.tradepulse.paper.domain.Order> findByTradeTaskId(Long tradeTaskId);
+
+    /** 交易盈亏统计（FIFO）：状态 FILLED，按 created_at、id 升序。 */
+    java.util.List<com.tradepulse.paper.domain.Order> findByTradeTaskIdAndStatusOrderByCreatedAtAscIdAsc(
+            Long tradeTaskId, String status);
+
+    /** 交易的最新订单时间。 */
+    java.util.Optional<com.tradepulse.paper.domain.Order> findFirstByTradeTaskIdOrderByCreatedAtDescIdDesc(
+            Long tradeTaskId);
+
+    /** 关闭交易：该交易名下 NEW 模拟挂单撤销。 */
+    java.util.List<com.tradepulse.paper.domain.Order> findByTradeTaskIdAndStatusAndMode(
+            Long tradeTaskId, String status, String mode);
+
+    /** 交易订单数（不含影子）。 */
+    long countByTradeTaskId(Long tradeTaskId);
+
+    /** 删除交易前的运行记录守卫。 */
+    boolean existsByTradeTaskId(Long tradeTaskId);
+
+    /** 列表顶部汇总：今日订单数。 */
+    long countByTradeTaskIdInAndCreatedAtGreaterThanEqual(
+            java.util.Collection<Long> tradeTaskIds, java.time.Instant createdAtAfter);
 }

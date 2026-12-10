@@ -74,6 +74,9 @@ tradepulse:
     shadow-max-bars: 200
     # 影子订单结算节流间隔（毫秒）：OPEN 影子按行情结算的扫描周期下限（单实例内存时间戳）
     shadow-settle-interval-millis: 60000
+  account:
+    # 平台出口 IP（逗号分隔，需求 §3.6）：展示给用户，供交易所 API 绑定 IP 时复制
+    egress-ips: ${TRADEPULSE_EGRESS_IPS:}
   exchange:
     live-verify: true
     allow-mainnet: false

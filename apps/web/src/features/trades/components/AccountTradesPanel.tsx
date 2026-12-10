@@ -1,0 +1,269 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { apiErrorText } from '../../../shared/http/errors';
+import { useI18n } from '../../../shared/i18n';
+import { TradeDisableDialog } from './TradeDisableDialog';
+import { TradeEnableDialog } from './TradeEnableDialog';
+import { TradeStatusBadge } from './TradeStatusBadge';
+import {
+  disableTradeTask,
+  enableTradeTask,
+  fetchTradeTasks,
+  loadTradeOptions,
+} from '../api';
+import { intervalWithTier, tradeAmountDisplay } from '../tradeFormat';
+import type { TradeEnableFailure, TradeTaskView } from '../types';
+import '../trades.css';
+
+type ProbeState = 'loading' | 'ready' | 'legacy';
+
+type Props = {
+  accountPublicId: string;
+  /** 账户详情刷新后同步刷新关联交易（父组件传一个会变的令牌）。 */
+  refreshToken?: number;
+};
+
+/**
+ * 账户详情「关联交易」区块（任务 I.4，需求 §4.5 / Q-13）：
+ * - 仅在后端已升级时渲染（旧后端整块不出现，页面与升级前完全一致）；
+ * - 每行：名称、策略 · 标的 · 周期、状态徽标、已用 / 额度、开启 / 关闭开关；
+ * - 「查看全部」→ /trades?accountPublicId=…，「新建交易」→ /trades?new=1&accountPublicId=…。
+ */
+export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props) {
+  const { lang, t } = useI18n();
+  const navigate = useNavigate();
+  const [probe, setProbe] = useState<ProbeState>('loading');
+  const [items, setItems] = useState<TradeTaskView[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [reloadToken, setReloadToken] = useState(0);
+
+  const [busyId, setBusyId] = useState<string | null>(null);
+  // 实盘确认 / 校验失败弹窗
+  const [confirmTask, setConfirmTask] = useState<TradeTaskView | null>(null);
+  const [failureState, setFailureState] = useState<{
+    task: TradeTaskView;
+    failures: TradeEnableFailure[];
+  } | null>(null);
+  // 关闭确认弹窗（任务 FE-2：与交易管理页同一文案、同一组件）
+  const [disableTask, setDisableTask] = useState<TradeTaskView | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // 探测：旧后端（options 404 / 405）整块不渲染，页面与升级前完全一致
+  useEffect(() => {
+    let cancelled = false;
+    loadTradeOptions()
+      .then(() => {
+        if (!cancelled) setProbe('ready');
+      })
+      .catch(() => {
+        if (!cancelled) setProbe('legacy');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchTradeTasks({ accountPublicId, size: 20 });
+      setItems(res.items);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [accountPublicId]);
+
+  useEffect(() => {
+    if (probe !== 'ready') return;
+    void load();
+  }, [probe, load, reloadToken, refreshToken]);
+
+  if (probe !== 'ready') return null;
+
+  async function runEnable(task: TradeTaskView, acknowledgedRisk: boolean) {
+    setBusyId(task.publicId);
+    try {
+      const result = await enableTradeTask(
+        task.publicId,
+        acknowledgedRisk ? { acknowledgedRisk: true } : {},
+      );
+      if (result.kind === 'enabled') {
+        setConfirmTask(null);
+        setFailureState(null);
+        setNotice(
+          result.noticeZh ? `${t('trades_enable_ok')}：${result.noticeZh}` : t('trades_enable_ok'),
+        );
+        setReloadToken((n) => n + 1);
+      } else if (result.kind === 'validation') {
+        setConfirmTask(null);
+        setFailureState({ task: result.task ?? task, failures: result.failures });
+      } else {
+        setError(new Error(t('trades_enable_error_generic')));
+      }
+    } catch (err) {
+      // 网络失败 / 请求中断：apiFetchRaw 只在传输层抛错，这里接住给界面提示（任务 FE-1）
+      setError(apiErrorText(err, lang));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function runDisable(task: TradeTaskView) {
+    setBusyId(task.publicId);
+    setDisableTask(null);
+    try {
+      await disableTradeTask(task.publicId);
+      setNotice(t('trades_disable_ok'));
+      setReloadToken((n) => n + 1);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function onToggle(task: TradeTaskView) {
+    if (busyId) return;
+    // 运行中 / 影子运行 → 关闭（先确认，文案同交易管理页）；未开启 → 开启（实盘先确认）；
+    // 已暂停 → 恢复（开启接口）
+    if (task.enabled && task.status !== 'PAUSED') {
+      setDisableTask(task);
+      return;
+    }
+    if (task.accountMode === 'LIVE') {
+      setConfirmTask(task);
+      return;
+    }
+    void runEnable(task, false);
+  }
+
+  const accountQuery = `accountPublicId=${encodeURIComponent(accountPublicId)}`;
+
+  return (
+    <div data-testid="account-trades-panel">
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 8,
+        }}
+      >
+        <h3 className="panel-subtitle" style={{ margin: 0 }}>
+          {t('trades_panel_title')}
+        </h3>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Link className="btn btn-sm btn-ghost" to={`/trades?${accountQuery}`}>
+            {t('trades_panel_view_all')}
+          </Link>
+          <Link className="btn btn-sm btn-primary" to={`/trades?new=1&${accountQuery}`}>
+            {t('trades_panel_create')}
+          </Link>
+        </div>
+      </div>
+      {notice ? (
+        <p className="small success" role="status">
+          {notice}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="field-error" role="alert">
+          {apiErrorText(error, lang)}
+        </p>
+      ) : null}
+      {loading ? <p className="muted small">{t('trades_loading')}</p> : null}
+      {!loading && items.length === 0 && !error ? (
+        <p className="small muted">{t('trades_panel_empty')}</p>
+      ) : null}
+      {items.length > 0 ? (
+        <div className="trade-mini-list" style={{ marginTop: 8 }}>
+          {items.map((task) => (
+            <div className="trade-mini-item" key={task.publicId}>
+              <div style={{ display: 'grid', gap: 2, flex: '1 1 240px', minWidth: 0 }}>
+                <Link
+                  className="trade-mini-name"
+                  to={`/trades?task=${encodeURIComponent(task.publicId)}`}
+                >
+                  {task.name || task.publicId.slice(0, 8)}
+                </Link>
+                <span className="trade-mini-meta">
+                  {task.strategyName ?? '—'} · {task.instrumentId} ·{' '}
+                  {intervalWithTier(task.interval, lang)}
+                </span>
+              </div>
+              <TradeStatusBadge task={task} withShadowNote />
+              <span className="trade-mini-amount">
+                {tradeAmountDisplay(
+                  task.usedAmount,
+                  task.allocatedAmount,
+                  task.sharedBucket,
+                  t('trades_bucket_shared_tag'),
+                  '—',
+                )}
+              </span>
+              {task.sharedBucket ? (
+                <span
+                  className="badge"
+                  title={t('trades_bucket_shared')}
+                  aria-label={t('trades_bucket_shared')}
+                >
+                  {t('trades_bucket_shared_tag')}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                className={`trade-switch${task.enabled ? ' is-on' : ''}`}
+                disabled={busyId === task.publicId}
+                onClick={() => onToggle(task)}
+              >
+                <span className="trade-switch-knob" />
+                {busyId === task.publicId
+                  ? t('trades_switch_busy')
+                  : task.status === 'PAUSED' && task.enabled
+                    ? t('trades_switch_resume')
+                    : task.enabled
+                      ? t('trades_switch_disable')
+                      : t('trades_switch_enable')}
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {confirmTask ? (
+        <TradeEnableDialog
+          task={confirmTask}
+          failures={null}
+          onClose={() => setConfirmTask(null)}
+          onConfirm={(ack) => void runEnable(confirmTask, ack)}
+          onOpenEdit={() => setConfirmTask(null)}
+        />
+      ) : null}
+      {disableTask ? (
+        <TradeDisableDialog
+          task={disableTask}
+          pending={busyId === disableTask.publicId}
+          onClose={() => setDisableTask(null)}
+          onConfirm={(task) => void runDisable(task)}
+        />
+      ) : null}
+      {failureState ? (
+        <TradeEnableDialog
+          task={failureState.task}
+          failures={failureState.failures}
+          onClose={() => setFailureState(null)}
+          onConfirm={() => undefined}
+          onOpenEdit={(task) => {
+            setFailureState(null);
+            void navigate(`/trades?task=${encodeURIComponent(task.publicId)}`);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}

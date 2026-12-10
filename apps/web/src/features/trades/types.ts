@@ -1,0 +1,287 @@
+import type { Position } from '../paper/types';
+
+/**
+ * 交易管理（阶段二）契约类型。
+ * 来源：docs/references/requirements/2026-12-09-account-trade-management-requirements.md
+ * §5（交易管理）/ §6（联动）与 tradepulse-bootstrap 的
+ * trade/api/TradeTaskController.java、trade/dto/**（以磁盘上的后端代码为准）。
+ * 约定：金额与时间都是字符串，时间为 ISO 8601。
+ */
+
+export type TradeStatus = 'OFF' | 'RUNNING' | 'PAUSED' | 'SHADOW';
+
+export type TradePauseReason =
+  | 'ACCOUNT_FROZEN'
+  | 'STRATEGY_PAUSED'
+  | 'STRATEGY_ERROR'
+  | 'AUTH_INVALID'
+  | 'EXECUTION_OFF'
+  | 'EXECUTION_MODE_OFF';
+
+export type TradeOrigin = 'MANUAL' | 'IMPORTED';
+
+export type TradeExecutionMode = 'AUTO' | 'MANUAL';
+
+/** GET /api/v1/trade-tasks/options；404 / 405 = 后端未升级（前端降级）。 */
+export type TradeOptions = {
+  intervals: string[];
+  defaultMaxAutoOrdersPerDay: number;
+  liveTradingReady: boolean;
+};
+
+/** 交易视图（GET 列表 / 详情、POST / PATCH / enable / disable / archive 的返回体）。 */
+export type TradeTaskView = {
+  publicId: string;
+  name: string;
+  origin: TradeOrigin | string;
+  archived: boolean;
+  accountPublicId: string | null;
+  accountName: string | null;
+  /** OWN 自有 / CRYPTO 币圈 / A_SHARE（后端 Account.category）。 */
+  accountCategory: string | null;
+  /** PAPER 模拟 / LIVE 实盘。 */
+  accountMode: string | null;
+  /** ACTIVE / FROZEN。 */
+  accountStatus: string | null;
+  strategyPublicId: string | null;
+  strategyName: string | null;
+  strategyStatus: string | null;
+  instrumentId: string;
+  interval: string;
+  executionMode: TradeExecutionMode | string;
+  amount: string;
+  usedAmount: string;
+  /** 所在资金桶金额；未建桶为 null。 */
+  allocatedAmount: string | null;
+  /**
+   * true = 整桶型：不占独立子额度，上限就是整个资金桶（allocatedAmount）。
+   * 缺省 false = 子额度型：占用 amount 的子额度。旧响应没有该字段时按 false 处理。
+   */
+  sharedBucket?: boolean;
+  allocationPublicId: string | null;
+  riskPct: string | null;
+  maxNotionalPerOrder: string | null;
+  maxAutoOrdersPerDay: number | null;
+  enabled: boolean;
+  status: TradeStatus | string;
+  pauseReason: TradePauseReason | string | null;
+  /** 实盘账户的连接状态；其余 null。 */
+  authStatus: string | null;
+  lastSignalAt: string | null;
+  lastOrderAt: string | null;
+  ordersCount: number;
+  realizedPnl: string;
+  unrealizedPnl: string;
+  fees: string;
+  closedTrades: number;
+  winCount: number;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** GET 列表的顶部汇总（按过滤后的未归档集合统计）。 */
+export type TradeTaskSummary = {
+  total: number;
+  running: number;
+  paused: number;
+  shadow: number;
+  off: number;
+  todayOrders: number;
+};
+
+/** GET /api/v1/trade-tasks 列表响应。 */
+export type TradeTaskListResponse = {
+  items: TradeTaskView[];
+  page: number;
+  size: number;
+  total: number;
+  summary: TradeTaskSummary;
+};
+
+/** POST / 新建交易请求体（金额字符串；执行方式缺省 AUTO）。 */
+export type CreateTradeTaskBody = {
+  accountPublicId: string;
+  strategyPublicId: string;
+  instrumentId: string;
+  interval: string;
+  amount: string;
+  executionMode?: TradeExecutionMode | string;
+  riskPct?: string | null;
+  maxNotionalPerOrder?: string | null;
+  maxAutoOrdersPerDay?: number | null;
+  name?: string;
+  notes?: string;
+};
+
+/**
+ * PATCH /{publicId} 请求体：只发改动的字段（后端用 Map 区分「未出现」与「显式 null」）。
+ * 账户 / 策略 / 标的 / 周期仅未开启时可改（开启中后端拒绝）。
+ */
+export type PatchTradeTaskBody = {
+  accountPublicId?: string;
+  strategyPublicId?: string;
+  instrumentId?: string;
+  interval?: string;
+  amount?: string;
+  executionMode?: TradeExecutionMode | string;
+  riskPct?: string | null;
+  maxNotionalPerOrder?: string | null;
+  maxAutoOrdersPerDay?: number | null;
+  name?: string | null;
+  notes?: string | null;
+};
+
+/** 开启校验失败项：code 供程序判断，messageZh / hintZh 供展示（后端直接给文案）。 */
+export type TradeEnableFailure = {
+  code: string;
+  messageZh: string | null;
+  hintZh: string | null;
+};
+
+/**
+ * 开启交易的三种结果（api.ts 的 enableTradeTask 返回判别联合）：
+ * - enabled：200，ok=true，noticeZh 为后端附言（如「真实自动下单未就绪，进入影子运行」）；
+ * - validation：422，ok=false，failures 逐条列出原因与改法；
+ * - error：其它非 2xx（网络 / 5xx / 404 等），交由 apiErrorText 统一展示。
+ */
+export type EnableTradeTaskResult =
+  | { kind: 'enabled'; task: TradeTaskView | null; noticeZh: string | null }
+  | { kind: 'validation'; task: TradeTaskView | null; failures: TradeEnableFailure[] }
+  | { kind: 'error'; status: number };
+
+export type EnableTradeTaskBody = {
+  acknowledgedRisk?: boolean;
+};
+
+/** POST /resume-by-reason 响应（Q-7 批量恢复因冻结暂停的交易）。 */
+export type ResumeByReasonResponse = {
+  resumed: number;
+  failed: { publicId: string; failures: TradeEnableFailure[] }[];
+};
+
+export type ResumeByReasonBody = {
+  accountPublicId: string;
+  reason: string;
+};
+
+// —— 明细页签条目（TradeTaskDetailPageResponse { items, page, size, total }） ——
+
+/** 信号页签（trade/dto/response/TradeTaskSignalItem.java）。 */
+export type TradeSignalItem = {
+  id: number;
+  instrumentId: string;
+  interval: string;
+  side: string;
+  strength: string | null;
+  barTime: string | null;
+  stop: string | null;
+  target: string | null;
+  reason: string | null;
+  createdAt: string;
+};
+
+/** 计划页签（TradeTaskPlanItem.java；字段取自计划 input / computed JSON）。 */
+export type TradePlanItem = {
+  publicId: string;
+  instrumentId: string;
+  side: string | null;
+  status: string | null;
+  origin: string | null;
+  executionMode: string | null;
+  entry: string | null;
+  stop: string | null;
+  target: string | null;
+  qty: string | null;
+  executionNote: string | null;
+  orderPublicId: string | null;
+  createdAt: string;
+};
+
+/** 订单页签（后端沿用 paper OrderResponse 字段）。 */
+export type TradeOrderItem = {
+  publicId: string;
+  accountPublicId: string | null;
+  instrumentId: string;
+  side: string;
+  quantity: string;
+  price: string;
+  orderType: string | null;
+  limitPrice: string | null;
+  status: string;
+  mode: string | null;
+  autoExecuted: boolean;
+  clientOrderId: string | null;
+  rejectReason: string | null;
+  strategyPublicId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  venueOrderId: string | null;
+  connectionPublicId: string | null;
+};
+
+/** 成交页签（TradeTaskFillItem.java）。 */
+export type TradeFillItem = {
+  id: number;
+  orderPublicId: string | null;
+  instrumentId: string | null;
+  side: string | null;
+  quantity: string;
+  price: string;
+  fee: string;
+  createdAt: string;
+};
+
+/** 持仓页签（后端沿用 paper PositionResponse 字段；复用 paper/types.ts 的 Position）。 */
+export type TradePositionItem = Position;
+
+/** 影子订单页签（TradeTaskShadowItem.java）。 */
+export type TradeShadowItem = {
+  publicId: string;
+  instrumentId: string;
+  interval: string | null;
+  side: string | null;
+  entryPrice: string | null;
+  stopPrice: string | null;
+  targetPrice: string | null;
+  quantity: string | null;
+  notional: string | null;
+  reason: string | null;
+  reasonDetail: string | null;
+  status: string | null;
+  /** 后端 BigDecimal 可能序列化为 JSON number。 */
+  pnl: string | number | null;
+  returnPct: string | number | null;
+  openedAt: string | null;
+  closedAt: string | null;
+  closeReason: string | null;
+};
+
+/** 运行日志页签（TradeTaskLogItem.java；影子记录 refType = SHADOW_ORDER）。 */
+export type TradeLogItem = {
+  id: number;
+  event: string;
+  level: string;
+  message: string | null;
+  refType: string | null;
+  refPublicId: string | null;
+  createdAt: string;
+};
+
+/** 明细页签的通用分页结构。 */
+export type TradeDetailPage<T> = {
+  items: T[];
+  page: number;
+  size: number;
+  total: number;
+};
+
+/** 明细页签标识（shadow-orders 仅实盘账户的交易显示入口）。 */
+export type TradeDetailTab =
+  | 'signals'
+  | 'plans'
+  | 'orders'
+  | 'fills'
+  | 'positions'
+  | 'shadow-orders'
+  | 'logs';

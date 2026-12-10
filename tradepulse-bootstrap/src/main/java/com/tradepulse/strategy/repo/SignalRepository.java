@@ -3,6 +3,7 @@ package com.tradepulse.strategy.repo;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -21,4 +22,15 @@ public interface SignalRepository extends JpaRepository<Signal, Long> {
 
     long countByStrategyId(Long strategyId);
     void deleteByStrategyId(Long strategyId);
+
+    // —— 交易管理归因（V51）：信号按订阅归到交易 ——
+
+    /** 交易的最新信号时间。 */
+    Optional<Signal> findFirstBySubscriptionIdOrderByCreatedAtDesc(Long subscriptionId);
+
+    /** 删除交易前的运行记录守卫。 */
+    boolean existsBySubscriptionId(Long subscriptionId);
+
+    /** 交易明细 · 信号页签：按订阅归因，时间倒序。 */
+    Page<Signal> findBySubscriptionId(Long subscriptionId, Pageable pageable);
 }

@@ -272,6 +272,13 @@ public class PositionPlanService {
                 orderRepository.save(o);
             });
         }
+        // 交易归因回写（V51，需求 §5.8）：订单按计划的 trade_task_id 归到交易
+        if (plan.getTradeTaskId() != null) {
+            orderRepository.findByPublicId(order.publicId()).ifPresent(o -> {
+                o.setTradeTaskId(plan.getTradeTaskId());
+                orderRepository.save(o);
+            });
+        }
         plan.setOrderPublicId(order.publicId());
         plan.moveTo(PositionPlan.Status.EXECUTED);
         planRepository.save(plan);

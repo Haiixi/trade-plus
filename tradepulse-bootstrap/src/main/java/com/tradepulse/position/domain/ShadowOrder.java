@@ -86,6 +86,10 @@ public class ShadowOrder {
     @Column(name = "plan_id")
     private Long planId;
 
+    /** 归属交易 id（交易管理归因，V51；交易删除时置空，不建关联映射）。 */
+    @Column(name = "trade_task_id")
+    private Long tradeTaskId;
+
     @Column(name = "instrument_id", nullable = false, length = 64)
     private String instrumentId;
 

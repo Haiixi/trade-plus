@@ -12,6 +12,7 @@ type NavKey =
   | 'indicator'
   | 'books'
   | 'paper'
+  | 'trades'
   | 'position'
   | 'alerts'
   | 'tasks'
@@ -59,6 +60,8 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
     { key: 'strategy', to: '/strategies', label: t('nav_strategies'), icon: 'ƒ', section: 'research' },
     { key: 'books', to: '/books', label: t('nav_books'), icon: '∑', section: 'research' },
     { key: 'paper', to: `/paper?ac=${paperAc}`, label: t('nav_paper'), icon: '◈', section: 'run' },
+    // 需求 §5.1（Q-10）：交易管理放「运行」分组、「账户」之后
+    { key: 'trades', to: '/trades', label: t('nav_trades'), icon: '⇄', section: 'run' },
     { key: 'position', to: '/position', label: t('nav_position'), icon: '▤', section: 'run' },
     { key: 'alerts', to: '/alerts', label: t('nav_alerts'), icon: '✉', section: 'run' },
     { key: 'tasks', to: '/tasks', label: t('nav_tasks'), icon: '◷', section: 'run' },
@@ -198,8 +201,10 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
             { ...navItems.find((i) => i.key === 'market')!, short: { zh: '行情', en: 'Markets' } },
             { ...navItems.find((i) => i.key === 'watchlists')!, short: { zh: '自选', en: 'Lists' } },
             { ...navItems.find((i) => i.key === 'strategy')!, short: { zh: '策略', en: 'Strat' } },
-            { ...navItems.find((i) => i.key === 'paper')!, short: { zh: '模拟', en: 'Paper' } },
-            { ...navItems.find((i) => i.key === 'account')!, short: { zh: '账户', en: 'Account' } },
+            // 需求 §4.5：移动端标签统一为「账户」（与 i18n tab_paper 同步）
+            { ...navItems.find((i) => i.key === 'paper')!, short: { zh: '账户', en: 'Accounts' } },
+            // 设置页短标签让出「账户」二字，避免底部两个同名标签
+            { ...navItems.find((i) => i.key === 'account')!, short: { zh: '设置', en: 'Settings' } },
           ] as (NavItem & { short: Bilingual })[]
         ).map((item) => (
           <NavLink

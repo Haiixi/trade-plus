@@ -12,11 +12,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.tradepulse.account.support.AccountAuthStatus;
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.book.domain.Book;
 import com.tradepulse.book.repo.BookRepository;
 import com.tradepulse.exchange.domain.Connection;
 import com.tradepulse.exchange.repo.ConnectionRepository;
+import com.tradepulse.exchange.service.ExchangeConnectionService;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
@@ -90,6 +92,8 @@ public class PaperService {
     private final OrderRiskGate orderRiskGate;
     private final PaperPositionViewService positionViewService;
     private final PaperAuditService auditService;
+    private final ExchangeConnectionService exchangeConnectionService;
+    private final com.tradepulse.trade.repo.TradeTaskRepository tradeTaskRepository;
 
     @Value("${tradepulse.exchange.allow-mainnet:false}")
     private boolean allowMainnet;
@@ -144,6 +148,23 @@ public class PaperService {
     @Transactional
     public void deleteAccount(AuthUserPrincipal principal, String publicId, boolean force) {
         Account account = requireOwnedAccount(principal, publicId);
+        // 需求 §4.6：冻结中的账户不能删除
+        if (Account.STATUS_FROZEN.equals(account.getStatus())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Account is frozen; unfreeze it before deleting")
+                    .withMessageZh("账户已冻结，请先解冻后再删除");
+        }
+        // 交易管理（V51）：账户下有开启中的交易时不能删除——开启中的交易被静默级联删除不可接受；
+        // force（测试账户强制删除）保持现状，随账户删除的归档交易由级联处理
+        if (!force && !tradeTaskRepository.findByAccountIdAndEnabledTrue(account.getId()).isEmpty()) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Account has enabled trade tasks; close them first")
+                    .withMessageZh("该账户下还有开启中的交易，请先在交易管理中关闭后再删除");
+        }
         boolean hasOpenPositions =
                 positionRepository.existsByAccountIdAndQuantityNot(account.getId(), BigDecimal.ZERO);
         if (hasOpenPositions && !force) {
@@ -208,6 +229,11 @@ public class PaperService {
             fillRepository.deleteByOrderIdIn(orderIds);
             orderRepository.deleteByAccountId(account.getId());
         }
+        // 实盘账户绑定的交易所连接一并清理（V50，需求 §4.2「绑定的授权一并清除」）：
+        // 停用引用该连接的组合执行、复位订阅/遗留策略 execution_json、清订单
+        // connection_id、删密文与连接本体（复用连接删除的主体逻辑）
+        connectionRepository.findByAccountId(account.getId())
+                .ifPresent(exchangeConnectionService::deleteConnection);
         accountRepository.delete(account);
     }
 
@@ -384,6 +410,14 @@ public class PaperService {
         BigDecimal quantity = parsePositiveDecimal(request.quantity(), "quantity");
         String orderType = parseOrderType(request.orderType());
         String mode = parseMode(request.mode());
+        // 需求 §4.3：实盘账户只能下实盘单，模拟交易请用模拟账户（模拟/自有账户行为不变）
+        if (MODE_LIVE.equals(account.getMode()) && MODE_PAPER.equals(mode)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "LIVE account accepts LIVE orders only")
+                    .withMessageZh("实盘账户只能下实盘单；模拟交易请使用模拟账户");
+        }
         BigDecimal limitPrice = null;
         BigDecimal price;
         if (ORDER_TYPE_LIMIT.equals(orderType)) {
@@ -486,6 +520,14 @@ public class PaperService {
                         .map(o -> toOrderResponse(o, account.getPublicId()))
                         .toList();
         return new OrderListResponse(items);
+    }
+
+    /**
+     * 订单 → 响应视图的公开转换（交易管理明细页复用，需求 §5.8）：策略 / 连接的
+     * publicId 反查与私有 {@link #toOrderResponse} 同口径。
+     */
+    public OrderResponse orderResponseOf(Order order, UUID accountPublicId) {
+        return toOrderResponse(order, accountPublicId);
     }
 
     @Transactional(readOnly = true)
@@ -604,6 +646,9 @@ public class PaperService {
     }
 
     private AccountSummaryResponse toSummaryResponse(Account account) {
+        Connection boundConnection = AccountAuthStatus.isLiveCrypto(account)
+                ? connectionRepository.findByAccountId(account.getId()).orElse(null)
+                : null;
         return new AccountSummaryResponse(
                 account.getPublicId(),
                 account.getName() == null ? "" : account.getName(),
@@ -612,7 +657,18 @@ public class PaperService {
                 account.getCurrency(),
                 decimalString(account.getCash()),
                 account.isTestAccount(),
-                account.getCreatedAt());
+                account.getCreatedAt(),
+                account.getCategory(),
+                account.getStatus(),
+                account.getVenue(),
+                account.getBalanceSource(),
+                account.getNotes(),
+                account.getFrozenAt(),
+                account.getFrozenReason(),
+                AccountAuthStatus.statusOf(account, boundConnection),
+                boundConnection == null ? null : boundConnection.getLastVerifiedAt(),
+                boundConnection == null ? null : boundConnection.getLastError(),
+                account.getUpdatedAt());
     }
 
     @Transactional
@@ -733,6 +789,9 @@ public class PaperService {
                 riskRuleRepository
                         .findByAccountId(account.getId())
                         .orElseGet(() -> new RiskRule(account.getId(), Instant.now()));
+        Connection boundConnection = AccountAuthStatus.isLiveCrypto(account)
+                ? connectionRepository.findByAccountId(account.getId()).orElse(null)
+                : null;
         return new AccountDetailResponse(
                 account.getPublicId(),
                 account.getName() == null ? "" : account.getName(),
@@ -743,7 +802,18 @@ public class PaperService {
                 account.isTestAccount(),
                 positions,
                 account.getCreatedAt(),
-                toRiskResponse(rule));
+                toRiskResponse(rule),
+                account.getCategory(),
+                account.getStatus(),
+                account.getVenue(),
+                account.getBalanceSource(),
+                account.getNotes(),
+                account.getFrozenAt(),
+                account.getFrozenReason(),
+                AccountAuthStatus.statusOf(account, boundConnection),
+                boundConnection == null ? null : boundConnection.getLastVerifiedAt(),
+                boundConnection == null ? null : boundConnection.getLastError(),
+                account.getUpdatedAt());
     }
 
     private static RiskRuleResponse toRiskResponse(RiskRule rule) {

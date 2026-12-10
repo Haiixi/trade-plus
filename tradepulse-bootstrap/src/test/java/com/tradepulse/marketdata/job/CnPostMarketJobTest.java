@@ -24,6 +24,7 @@ class CnPostMarketJobTest {
                         new TradePulseProperties.Cors(List.of("http://localhost:5173")),
                         new TradePulseProperties.Marketdata(null, null, null, null, null),
                         new TradePulseProperties.CnPostMarket(true, null),
+                        null,
                         null);
 
         CnPostMarketJob job = new CnPostMarketJob(properties);
@@ -43,6 +44,7 @@ class CnPostMarketJobTest {
                         new TradePulseProperties.Cors(List.of("http://localhost:5173")),
                         null,
                         new TradePulseProperties.CnPostMarket(false, null),
+                        null,
                         null);
 
         CnPostMarketJob job = new CnPostMarketJob(properties);

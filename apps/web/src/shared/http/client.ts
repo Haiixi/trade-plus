@@ -81,6 +81,37 @@ export async function apiFetchResponse(
   return res;
 }
 
+/** apiFetchRaw 的返回：非 2xx 不抛错，body 尽力解析（解析不出为 null）。 */
+export type ApiFetchRawResult<T> = {
+  ok: boolean;
+  status: number;
+  body: T | null;
+};
+
+/**
+ * 与 apiFetch 同一套鉴权 / 401 刷新逻辑（内部 requestWithAuth），但非 2xx **不抛错**：
+ * 返回 { ok, status, body }，body 尽力按 JSON 解析（解析失败为 null）。
+ * 用途：后端把校验失败当普通响应体返回的接口（如交易管理开启 422，
+ * 响应体不是全局错误体，apiFetch 拿不到它）。
+ */
+export async function apiFetchRaw<T>(
+  path: string,
+  options: ApiFetchOptions = {},
+): Promise<ApiFetchRawResult<T>> {
+  const res = await requestWithAuth(path, options);
+  if (res.status === 204) {
+    return { ok: res.ok, status: res.status, body: null };
+  }
+  let body: T | null = null;
+  try {
+    const text = await res.text();
+    if (text) body = JSON.parse(text) as T;
+  } catch {
+    body = null;
+  }
+  return { ok: res.ok, status: res.status, body };
+}
+
 export async function apiFetch<T>(
   path: string,
   options: ApiFetchOptions = {},

@@ -1,0 +1,646 @@
+import { useEffect, useMemo, useState } from 'react';
+import { apiErrorText } from '../../../shared/http/errors';
+import {
+  ACCOUNT_CATEGORY_LABELS,
+  enumLabel,
+  EXEC_ENV_LABELS,
+  formatLocaleDateTime,
+  ORDER_REJECT_REASON_LABELS,
+  ORDER_STATUS_LABELS,
+  ORDER_TYPE_LABELS,
+  PLAN_STATUS_LABELS,
+  POSITION_SIDE_LABELS,
+  SIDE_LABELS,
+  TRADE_LOG_EVENT_LABELS,
+  TRADE_LOG_LEVEL_LABELS,
+} from '../../../shared/enumLabels';
+import { useI18n } from '../../../shared/i18n';
+import { formatAmount, formatPnl, formatPrice, formatQty, toNumber } from '../../paper/positionMath';
+import {
+  SHADOW_CLOSE_REASON_LABELS,
+  SHADOW_SIDE_LABELS,
+  SHADOW_STATUS_LABELS,
+} from '../../position/shadowLabels';
+import { TradeStatusBadge } from './TradeStatusBadge';
+import { fetchTradeDetailPage, fetchTradeTask } from '../api';
+import { intervalWithTier, netPnlText, tradeAmountDisplay, tradeWinRateText } from '../tradeFormat';
+import type {
+  TradeDetailTab,
+  TradeFillItem,
+  TradeLogItem,
+  TradeOrderItem,
+  TradePlanItem,
+  TradePositionItem,
+  TradeShadowItem,
+  TradeSignalItem,
+  TradeTaskView,
+} from '../types';
+import '../trades.css';
+
+type Props = {
+  publicId: string;
+  /** 页面级开关成功后 +1，触发明细重新拉取头部统计。 */
+  refreshToken: number;
+  onBack: () => void;
+  /** 开关复用页面级流程（模拟直接调用；实盘先弹确认）。 */
+  onToggleTask: (task: TradeTaskView) => void;
+  /** 页面级开关请求进行中（避免重复点击）。 */
+  toggleBusyId: string | null;
+};
+
+type TabPageState = {
+  items: unknown[];
+  total: number;
+  page: number;
+  size: number;
+  error: boolean;
+};
+
+const TAB_PAGE_SIZE = 20;
+
+const TABS: { key: TradeDetailTab; labelKey: 'trades_tab_signals' | 'trades_tab_plans' | 'trades_tab_orders' | 'trades_tab_fills' | 'trades_tab_positions' | 'trades_tab_shadow_orders' | 'trades_tab_logs'; liveOnly?: boolean }[] = [
+  { key: 'signals', labelKey: 'trades_tab_signals' },
+  { key: 'plans', labelKey: 'trades_tab_plans' },
+  { key: 'orders', labelKey: 'trades_tab_orders' },
+  { key: 'fills', labelKey: 'trades_tab_fills' },
+  { key: 'positions', labelKey: 'trades_tab_positions' },
+  { key: 'shadow-orders', labelKey: 'trades_tab_shadow_orders', liveOnly: true },
+  { key: 'logs', labelKey: 'trades_tab_logs' },
+];
+
+function shortId(id: string | null | undefined): string {
+  if (!id) return '—';
+  return id.length > 8 ? id.slice(0, 8) : id;
+}
+
+/** BigDecimal 序列化成的 number / 字符串 → 百分比文本（正数带 + 号）。 */
+function pctText(raw: string | number | null | undefined): string {
+  if (raw == null || raw === '') return '—';
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(n)) return '—';
+  return `${n > 0 ? '+' : ''}${n}%`;
+}
+
+/**
+ * 交易明细（需求 §5.8）：头部五要素 + 状态 + 开关；已实现 / 浮动 / 手续费 / 净盈亏 /
+ * 胜率 / 订单数汇总；信号、计划、订单、成交、持仓、影子订单（仅实盘账户）、运行日志
+ * 七个页签——首次切到才加载，分页 20，每页签有刷新按钮。
+ */
+export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, toggleBusyId }: Props) {
+  const { lang, t } = useI18n();
+  const [view, setView] = useState<TradeTaskView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<unknown>(null);
+
+  const [activeTab, setActiveTab] = useState<TradeDetailTab>('signals');
+  const [tabPage, setTabPage] = useState(0);
+  // 页签数据缓存：key = refreshToken:tab:page；刷新按钮删掉当前页的缓存触发重拉
+  const [tabCache, setTabCache] = useState<Record<string, TabPageState>>({});
+  const cacheKey = `${refreshToken}:${activeTab}:${tabPage}`;
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    fetchTradeTask(publicId)
+      .then((data) => {
+        if (!cancelled) setView(data);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [publicId, refreshToken]);
+
+  useEffect(() => {
+    if (tabCache[cacheKey]) return;
+    let cancelled = false;
+    fetchTradeDetailPage<unknown>(publicId, activeTab, tabPage, TAB_PAGE_SIZE)
+      .then((res) => {
+        if (cancelled) return;
+        setTabCache((prev) => ({
+          ...prev,
+          [cacheKey]: { items: res.items, total: res.total, page: res.page, size: res.size, error: false },
+        }));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setTabCache((prev) => ({
+          ...prev,
+          [cacheKey]: { items: [], total: 0, page: tabPage, size: TAB_PAGE_SIZE, error: true },
+        }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cacheKey, tabCache, publicId, activeTab, tabPage]);
+
+  function refreshTab() {
+    setTabCache((prev) => {
+      const next = { ...prev };
+      delete next[cacheKey];
+      return next;
+    });
+  }
+
+  function pickTab(tab: TradeDetailTab) {
+    setActiveTab(tab);
+    setTabPage(0);
+  }
+
+  const visibleTabs = useMemo(
+    () => TABS.filter((tab) => !tab.liveOnly || view?.accountMode === 'LIVE'),
+    [view],
+  );
+  const current = tabCache[cacheKey];
+  const totalPages = current && current.size > 0 ? Math.max(1, Math.ceil(current.total / current.size)) : 1;
+
+  if (loading) {
+    return (
+      <section className="panel" data-testid="trade-detail">
+        <div className="panel-head">
+          <h2 className="panel-title">{t('trades_detail_title')}</h2>
+        </div>
+        <div className="panel-body">
+          <p className="muted">{t('trades_loading')}</p>
+        </div>
+      </section>
+    );
+  }
+
+  if (error || !view) {
+    return (
+      <section className="panel" data-testid="trade-detail">
+        <div className="panel-head">
+          <h2 className="panel-title">{t('trades_detail_title')}</h2>
+        </div>
+        <div className="panel-body">
+          <p className="field-error" role="alert">
+            {error
+              ? apiErrorText(error, lang)
+              : t('trades_detail_not_found')}
+          </p>
+          <button type="button" className="btn btn-sm" onClick={onBack}>
+            {t('trades_detail_back')}
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  const switchLabel =
+    view.status === 'PAUSED' && view.enabled
+      ? t('trades_switch_resume')
+      : view.enabled
+        ? t('trades_switch_disable')
+        : t('trades_switch_enable');
+
+  return (
+    <section className="panel" data-testid="trade-detail">
+      <div className="panel-head">
+        <div>
+          <h2 className="panel-title">{view.name || shortId(view.publicId)}</h2>
+          <div className="trade-detail-head" style={{ marginTop: 8 }}>
+            <TradeStatusBadge task={view} withShadowNote />
+            <dl className="trade-detail-elements">
+              <div>
+                <dt>{t('trades_field_account')}</dt>
+                <dd>
+                  {view.accountName ?? '—'}{' '}
+                  <span className="trade-account-badges">
+                    {view.accountCategory ? (
+                      <span className="badge">
+                        {enumLabel(ACCOUNT_CATEGORY_LABELS, view.accountCategory, lang)}
+                      </span>
+                    ) : null}
+                    <span className={`badge${view.accountMode === 'LIVE' ? ' badge-warn' : ''}`}>
+                      {enumLabel(EXEC_ENV_LABELS, view.accountMode === 'LIVE' ? 'LIVE' : 'PAPER', lang)}
+                    </span>
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt>{t('trades_filter_strategy')}</dt>
+                <dd>{view.strategyName ?? '—'}</dd>
+              </div>
+              <div>
+                <dt>{t('trades_filter_instrument')}</dt>
+                <dd className="mono">{view.instrumentId}</dd>
+              </div>
+              <div>
+                <dt>{t('trades_field_interval')}</dt>
+                <dd>{intervalWithTier(view.interval, lang)}</dd>
+              </div>
+              <div>
+                <dt>{t('trades_field_amount')}</dt>
+                <dd className="mono">
+                  {tradeAmountDisplay(
+                    view.amount,
+                    view.allocatedAmount,
+                    view.sharedBucket,
+                    t('trades_bucket_shared_tag'),
+                    t('trades_no_bucket'),
+                  )}
+                  {view.sharedBucket ? (
+                    <span
+                      className="badge"
+                      title={t('trades_bucket_shared')}
+                      aria-label={t('trades_bucket_shared')}
+                      style={{ marginLeft: 6 }}
+                    >
+                      {t('trades_bucket_shared_tag')}
+                    </span>
+                  ) : null}
+                </dd>
+              </div>
+              <div>
+                <dt>{t('trades_detail_created')}</dt>
+                <dd>{formatLocaleDateTime(view.createdAt, lang)}</dd>
+              </div>
+              <div>
+                <dt>{t('trades_detail_last_signal')}</dt>
+                <dd>{formatLocaleDateTime(view.lastSignalAt, lang)}</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+        <div className="panel-head-actions" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button
+            type="button"
+            className={`trade-switch${view.enabled ? ' is-on' : ''}`}
+            data-testid="trade-detail-switch"
+            disabled={toggleBusyId === view.publicId}
+            onClick={() => onToggleTask(view)}
+          >
+            <span className="trade-switch-knob" />
+            {toggleBusyId === view.publicId ? t('trades_switch_busy') : switchLabel}
+          </button>
+          <button type="button" className="btn btn-sm" onClick={onBack}>
+            {t('trades_detail_back')}
+          </button>
+        </div>
+      </div>
+
+      <div className="panel-body">
+        <div className="metric-strip" data-testid="trade-detail-summary">
+          <div className="metric">
+            <div className="small muted">{t('trades_summary_realized')}</div>
+            <div className="mono">{formatPnl(toNumber(view.realizedPnl))}</div>
+          </div>
+          <div className="metric">
+            <div className="small muted">{t('trades_summary_unrealized')}</div>
+            <div className="mono">{formatPnl(toNumber(view.unrealizedPnl))}</div>
+          </div>
+          <div className="metric">
+            <div className="small muted">{t('trades_summary_fees')}</div>
+            <div className="mono">{formatAmount(view.fees) ?? '—'}</div>
+          </div>
+          <div className="metric">
+            <div className="small muted">{t('trades_summary_net')}</div>
+            <div className="mono">{netPnlText(view.realizedPnl, view.unrealizedPnl, view.fees)}</div>
+          </div>
+          <div className="metric">
+            <div className="small muted">{t('trades_summary_win_rate')}</div>
+            <div className="mono">{tradeWinRateText(view.winCount, view.closedTrades)}</div>
+          </div>
+          <div className="metric">
+            <div className="small muted">{t('trades_summary_orders')}</div>
+            <div className="mono">{view.ordersCount}</div>
+          </div>
+        </div>
+
+        <div className="trade-tabs" role="tablist">
+          {visibleTabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.key}
+              className={`trade-tab${activeTab === tab.key ? ' is-active' : ''}`}
+              onClick={() => pickTab(tab.key)}
+            >
+              {t(tab.labelKey)}
+            </button>
+          ))}
+        </div>
+
+        <div className="trade-tab-panel" data-testid={`trade-tab-${activeTab}`}>
+          <div className="trade-tab-toolbar">
+            <span className="small muted">
+              {current ? String(current.total) : ''}
+            </span>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={refreshTab}>
+              {t('trades_refresh')}
+            </button>
+          </div>
+          {!current ? (
+            <p className="muted small">{t('trades_loading')}</p>
+          ) : current.error ? (
+            <p className="field-error" role="alert">
+              {t('trades_tab_load_failed')}
+            </p>
+          ) : current.items.length === 0 ? (
+            <p className="small muted">{t('trades_tab_empty')}</p>
+          ) : activeTab === 'signals' ? (
+            <SignalTable items={current.items as TradeSignalItem[]} />
+          ) : activeTab === 'plans' ? (
+            <PlanTable items={current.items as TradePlanItem[]} />
+          ) : activeTab === 'orders' ? (
+            <OrderTable items={current.items as TradeOrderItem[]} />
+          ) : activeTab === 'fills' ? (
+            <FillTable items={current.items as TradeFillItem[]} />
+          ) : activeTab === 'positions' ? (
+            <PositionTable items={current.items as TradePositionItem[]} />
+          ) : activeTab === 'shadow-orders' ? (
+            <ShadowTable items={current.items as TradeShadowItem[]} />
+          ) : (
+            <LogTable items={current.items as TradeLogItem[]} />
+          )}
+
+          {current && current.total > current.size ? (
+            <div className="trade-tab-pager">
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                disabled={tabPage <= 0}
+                onClick={() => setTabPage((p) => Math.max(0, p - 1))}
+              >
+                {t('trades_page_prev')}
+              </button>
+              <span>
+                {t('trades_page_of')
+                  .replace('{page}', String(tabPage + 1))
+                  .replace('{pages}', String(totalPages))}
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                disabled={tabPage + 1 >= totalPages}
+                onClick={() => setTabPage((p) => p + 1)}
+              >
+                {t('trades_page_next')}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// —— 各页签表格（纯展示） ——
+
+function SignalTable({ items }: { items: TradeSignalItem[] }) {
+  const { lang, t } = useI18n();
+  return (
+    <div className="table-wrap">
+      <table className="data-table responsive-cards">
+        <thead>
+          <tr>
+            <th>{t('trades_sig_col_time')}</th>
+            <th>{t('trades_sig_col_side')}</th>
+            <th>{t('trades_sig_col_strength')}</th>
+            <th>{t('trades_sig_col_reason')}</th>
+            <th>{t('trades_sig_col_stop')}</th>
+            <th>{t('trades_sig_col_target')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={item.id}>
+              <td data-label={t('trades_sig_col_time')}>{formatLocaleDateTime(item.createdAt, lang)}</td>
+              <td data-label={t('trades_sig_col_side')}>{enumLabel(SIDE_LABELS, item.side, lang)}</td>
+              <td data-label={t('trades_sig_col_strength')} className="mono">{item.strength ?? '—'}</td>
+              <td data-label={t('trades_sig_col_reason')}>{item.reason ?? '—'}</td>
+              <td data-label={t('trades_sig_col_stop')} className="mono">{formatPrice(item.stop) ?? '—'}</td>
+              <td data-label={t('trades_sig_col_target')} className="mono">{formatPrice(item.target) ?? '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function PlanTable({ items }: { items: TradePlanItem[] }) {
+  const { lang, t } = useI18n();
+  return (
+    <div className="table-wrap">
+      <table className="data-table responsive-cards">
+        <thead>
+          <tr>
+            <th>{t('trades_plan_col_time')}</th>
+            <th>{t('trades_plan_col_side')}</th>
+            <th>{t('trades_plan_col_entry')}</th>
+            <th>{t('trades_plan_col_stop')}</th>
+            <th>{t('trades_plan_col_target')}</th>
+            <th>{t('trades_plan_col_qty')}</th>
+            <th>{t('trades_plan_col_status')}</th>
+            <th>{t('trades_plan_col_note')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={item.publicId}>
+              <td data-label={t('trades_plan_col_time')}>{formatLocaleDateTime(item.createdAt, lang)}</td>
+              <td data-label={t('trades_plan_col_side')}>{enumLabel(SIDE_LABELS, item.side, lang)}</td>
+              <td data-label={t('trades_plan_col_entry')} className="mono">{formatPrice(item.entry) ?? '—'}</td>
+              <td data-label={t('trades_plan_col_stop')} className="mono">{formatPrice(item.stop) ?? '—'}</td>
+              <td data-label={t('trades_plan_col_target')} className="mono">{formatPrice(item.target) ?? '—'}</td>
+              <td data-label={t('trades_plan_col_qty')} className="mono">{formatQty(item.qty) ?? '—'}</td>
+              <td data-label={t('trades_plan_col_status')}>{enumLabel(PLAN_STATUS_LABELS, item.status, lang)}</td>
+              <td data-label={t('trades_plan_col_note')}>{item.executionNote ?? '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function OrderTable({ items }: { items: TradeOrderItem[] }) {
+  const { lang, t } = useI18n();
+  return (
+    <div className="table-wrap">
+      <table className="data-table responsive-cards">
+        <thead>
+          <tr>
+            <th>{t('trades_order_col_time')}</th>
+            <th>{t('trades_order_col_instrument')}</th>
+            <th>{t('trades_order_col_side')}</th>
+            <th>{t('trades_order_col_type')}</th>
+            <th>{t('trades_order_col_price')}</th>
+            <th>{t('trades_order_col_qty')}</th>
+            <th>{t('trades_order_col_status')}</th>
+            <th>{t('trades_order_col_source')}</th>
+            <th>{t('trades_order_col_reject')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={item.publicId}>
+              <td data-label={t('trades_order_col_time')}>{formatLocaleDateTime(item.createdAt, lang)}</td>
+              <td data-label={t('trades_order_col_instrument')} className="mono">{item.instrumentId}</td>
+              <td data-label={t('trades_order_col_side')}>{enumLabel(SIDE_LABELS, item.side, lang)}</td>
+              <td data-label={t('trades_order_col_type')}>{enumLabel(ORDER_TYPE_LABELS, item.orderType, lang)}</td>
+              <td data-label={t('trades_order_col_price')} className="mono">
+                {item.orderType === 'LIMIT' ? formatPrice(item.limitPrice) ?? '—' : formatPrice(item.price) ?? '—'}
+              </td>
+              <td data-label={t('trades_order_col_qty')} className="mono">{formatQty(item.quantity) ?? '—'}</td>
+              <td data-label={t('trades_order_col_status')}>{enumLabel(ORDER_STATUS_LABELS, item.status, lang)}</td>
+              <td data-label={t('trades_order_col_source')}>
+                {item.autoExecuted ? t('trades_order_source_auto') : t('trades_order_source_manual')}
+              </td>
+              <td data-label={t('trades_order_col_reject')}>
+                {item.rejectReason ? enumLabel(ORDER_REJECT_REASON_LABELS, item.rejectReason, lang) : '—'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function FillTable({ items }: { items: TradeFillItem[] }) {
+  const { lang, t } = useI18n();
+  return (
+    <div className="table-wrap">
+      <table className="data-table responsive-cards">
+        <thead>
+          <tr>
+            <th>{t('trades_fill_col_time')}</th>
+            <th>{t('trades_fill_col_order')}</th>
+            <th>{t('trades_fill_col_side')}</th>
+            <th>{t('trades_fill_col_price')}</th>
+            <th>{t('trades_fill_col_qty')}</th>
+            <th>{t('trades_fill_col_fee')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={item.id}>
+              <td data-label={t('trades_fill_col_time')}>{formatLocaleDateTime(item.createdAt, lang)}</td>
+              <td data-label={t('trades_fill_col_order')} className="mono">{shortId(item.orderPublicId)}</td>
+              <td data-label={t('trades_fill_col_side')}>{enumLabel(SIDE_LABELS, item.side, lang)}</td>
+              <td data-label={t('trades_fill_col_price')} className="mono">{formatPrice(item.price) ?? '—'}</td>
+              <td data-label={t('trades_fill_col_qty')} className="mono">{formatQty(item.quantity) ?? '—'}</td>
+              <td data-label={t('trades_fill_col_fee')} className="mono">{formatQty(item.fee) ?? '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function PositionTable({ items }: { items: TradePositionItem[] }) {
+  const { lang, t } = useI18n();
+  return (
+    <div className="table-wrap">
+      <table className="data-table responsive-cards">
+        <thead>
+          <tr>
+            <th>{t('trades_pos_col_instrument')}</th>
+            <th>{t('trades_pos_col_side')}</th>
+            <th>{t('trades_pos_col_qty')}</th>
+            <th>{t('trades_pos_col_avg')}</th>
+            <th>{t('trades_pos_col_mark')}</th>
+            <th>{t('trades_pos_col_pnl')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={item.instrumentId}>
+              <td data-label={t('trades_pos_col_instrument')} className="mono">{item.instrumentId}</td>
+              <td data-label={t('trades_pos_col_side')}>{enumLabel(POSITION_SIDE_LABELS, item.side, lang)}</td>
+              <td data-label={t('trades_pos_col_qty')} className="mono">{formatQty(item.quantity) ?? '—'}</td>
+              <td data-label={t('trades_pos_col_avg')} className="mono">{formatPrice(item.avgPrice) ?? '—'}</td>
+              <td data-label={t('trades_pos_col_mark')} className="mono">{formatPrice(item.markPrice) ?? '—'}</td>
+              <td data-label={t('trades_pos_col_pnl')} className="mono">{formatPnl(toNumber(item.unrealizedPnl))}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ShadowTable({ items }: { items: TradeShadowItem[] }) {
+  const { lang, t } = useI18n();
+  return (
+    <div className="table-wrap">
+      <table className="data-table responsive-cards">
+        <thead>
+          <tr>
+            <th>{t('trades_shadow_col_opened')}</th>
+            <th>{t('trades_shadow_col_side')}</th>
+            <th>{t('trades_shadow_col_entry')}</th>
+            <th>{t('trades_shadow_col_stop')}</th>
+            <th>{t('trades_shadow_col_target')}</th>
+            <th>{t('trades_shadow_col_qty')}</th>
+            <th>{t('trades_shadow_col_status')}</th>
+            <th>{t('trades_shadow_col_pnl')}</th>
+            <th>{t('trades_shadow_col_ret')}</th>
+            <th>{t('trades_shadow_col_close_reason')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={item.publicId}>
+              <td data-label={t('trades_shadow_col_opened')}>{formatLocaleDateTime(item.openedAt, lang)}</td>
+              <td data-label={t('trades_shadow_col_side')}>{enumLabel(SHADOW_SIDE_LABELS, item.side, lang)}</td>
+              <td data-label={t('trades_shadow_col_entry')} className="mono">{formatPrice(item.entryPrice) ?? '—'}</td>
+              <td data-label={t('trades_shadow_col_stop')} className="mono">{formatPrice(item.stopPrice) ?? '—'}</td>
+              <td data-label={t('trades_shadow_col_target')} className="mono">{formatPrice(item.targetPrice) ?? '—'}</td>
+              <td data-label={t('trades_shadow_col_qty')} className="mono">{formatQty(item.quantity) ?? '—'}</td>
+              <td data-label={t('trades_shadow_col_status')}>{enumLabel(SHADOW_STATUS_LABELS, item.status, lang)}</td>
+              <td data-label={t('trades_shadow_col_pnl')} className="mono">{formatPnl(toNumber(item.pnl))}</td>
+              <td data-label={t('trades_shadow_col_ret')} className="mono">{pctText(item.returnPct)}</td>
+              <td data-label={t('trades_shadow_col_close_reason')}>
+                {item.closeReason ? enumLabel(SHADOW_CLOSE_REASON_LABELS, item.closeReason, lang) : '—'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function LogTable({ items }: { items: TradeLogItem[] }) {
+  const { lang, t } = useI18n();
+  return (
+    <div className="table-wrap">
+      <table className="data-table responsive-cards">
+        <thead>
+          <tr>
+            <th>{t('trades_log_col_time')}</th>
+            <th>{t('trades_log_col_event')}</th>
+            <th>{t('trades_log_col_level')}</th>
+            <th>{t('trades_log_col_message')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={item.id}>
+              <td data-label={t('trades_log_col_time')}>{formatLocaleDateTime(item.createdAt, lang)}</td>
+              <td data-label={t('trades_log_col_event')}>{enumLabel(TRADE_LOG_EVENT_LABELS, item.event, lang)}</td>
+              <td data-label={t('trades_log_col_level')}>
+                <span className={`badge${item.level === 'WARN' ? ' badge-warn' : ''}`}>
+                  {enumLabel(TRADE_LOG_LEVEL_LABELS, item.level, lang)}
+                </span>
+              </td>
+              <td data-label={t('trades_log_col_message')}>{item.message ?? '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

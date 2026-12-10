@@ -1,3 +1,11 @@
+import type {
+  AccountAuthStatus,
+  AccountBalanceSource,
+  AccountCategory,
+  AccountMode,
+  AccountStatus,
+} from '../accounts/types';
+
 export type AssetClass = 'CN_STOCK' | 'CRYPTO';
 
 export type OrderSide = 'BUY' | 'SELL';
@@ -35,13 +43,30 @@ export type Position = {
 export type AccountSummary = {
   publicId: string;
   name: string;
-  mode: 'PAPER';
+  /** 账户管理阶段一起有实盘账户；旧后端恒为 PAPER。 */
+  mode: AccountMode;
   assetClass: AssetClass;
   currency: string;
   cash: string;
   createdAt: string;
-  /** 测试账户：可强制删除持仓、连同持仓删除账户（需求 §16.6）。 */
+  /** 测试账户：可强制删除持仓、连同删除账户（需求 §16.6）。 */
   testAccount?: boolean;
+  /**
+   * 账户管理（阶段一）追加字段：旧接口响应在末尾追加这些键，
+   * 旧后端（未升级）不返回——全部可选，缺省值见
+   * features/accounts/accountFilters.ts（category 默认 OWN、status 默认 ACTIVE）。
+   */
+  category?: AccountCategory;
+  status?: AccountStatus;
+  venue?: string | null;
+  balanceSource?: AccountBalanceSource;
+  notes?: string | null;
+  frozenAt?: string | null;
+  frozenReason?: string | null;
+  authStatus?: AccountAuthStatus | null;
+  authVerifiedAt?: string | null;
+  authError?: string | null;
+  updatedAt?: string | null;
 };
 
 /** 账户级硬上限，仅对实盘（LIVE）单生效；金额字段 null = 不限制。 */

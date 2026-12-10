@@ -78,6 +78,10 @@ public class Order {
     @jakarta.persistence.Column(name = "allocation_id")
     private Long allocationId;
 
+    /** 归属交易 id（交易管理归因，V51；交易删除时置空，不建关联映射）。 */
+    @jakarta.persistence.Column(name = "trade_task_id")
+    private Long tradeTaskId;
+
     @Column(name = "venue_order_id", length = 64)
     private String venueOrderId;
 

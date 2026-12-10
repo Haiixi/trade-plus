@@ -496,9 +496,15 @@ class SignalPlanPollerTest {
     }
 
     private Account newAccount(Long userId, String mode, String cash) {
-        return accountRepository.save(new Account(
+        // V50 一致性约束：实盘账户必须是币圈账户且已选交易所
+        Account account = new Account(
                 UUID.randomUUID(), userId, mode, "CRYPTO", "USDT",
-                new BigDecimal(cash), "signal-plan-it-" + UUID.randomUUID(), Instant.now()));
+                new BigDecimal(cash), "signal-plan-it-" + UUID.randomUUID(), Instant.now());
+        if ("LIVE".equals(mode)) {
+            account.setCategory(Account.CATEGORY_CRYPTO);
+            account.setVenue("BINANCE");
+        }
+        return accountRepository.save(account);
     }
 
     private String ensureCryptoInstrument(String prefix) {

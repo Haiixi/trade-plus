@@ -1,0 +1,34 @@
+package com.tradepulse.trade.repo;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import com.tradepulse.trade.domain.TradeTask;
+
+public interface TradeTaskRepository extends JpaRepository<TradeTask, Long> {
+
+    Optional<TradeTask> findByPublicId(UUID publicId);
+
+    List<TradeTask> findByUserIdOrderByCreatedAtDesc(Long userId);
+
+    Optional<TradeTask> findBySubscriptionId(Long subscriptionId);
+
+    boolean existsBySubscriptionId(Long subscriptionId);
+
+    List<TradeTask> findByAccountId(Long accountId);
+
+    List<TradeTask> findByAccountIdAndEnabledTrue(Long accountId);
+
+    List<TradeTask> findByUserIdAndArchivedFalse(Long userId);
+
+    /** 列表 / summary 用：一次取出当前用户全部交易（数量小，状态与过滤在内存推导）。 */
+    List<TradeTask> findByUserId(Long userId);
+
+    /** 桶剩余额度与删除释放判断：同桶其它未归档交易。 */
+    List<TradeTask> findByAllocationIdAndArchivedFalse(Long allocationId);
+
+    long countByAllocationId(Long allocationId);
+}

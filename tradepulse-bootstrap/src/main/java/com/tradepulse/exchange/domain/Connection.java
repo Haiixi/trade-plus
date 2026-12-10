@@ -55,6 +55,10 @@ public class Connection {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /** 绑定的账户 id（V50，Q-8 一对一）：NULL = 未绑定账户的用户级连接（设置页）。 */
+    @Column(name = "account_id")
+    private Long accountId;
+
     public Connection(
             UUID publicId,
             Long userId,

@@ -42,6 +42,7 @@ public class StrategySubscriptionService {
     private final InstrumentRepository instrumentRepository;
     private final ExecutionConfigFactory executionConfigFactory;
     private final StrategyNotifyPublisher strategyNotifyPublisher;
+    private final com.tradepulse.trade.repo.TradeTaskRepository tradeTaskRepository;
 
     @Transactional
     public SubscriptionResponse create(
@@ -191,6 +192,14 @@ public class StrategySubscriptionService {
     public void delete(AuthUserPrincipal principal, String publicId) {
         StrategySubscription subscription = requireOwned(principal.getUserId(), publicId);
         Strategy strategy = requireStrategy(subscription.getStrategyId());
+        // 交易管理（V51）：订阅已被交易引用时不能直接删——订阅 ↔ 交易一一对应
+        if (tradeTaskRepository.existsBySubscriptionId(subscription.getId())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Subscription is used by a trade task")
+                    .withMessageZh("该订阅已被交易使用，请在交易管理中处理");
+        }
         subscriptionRepository.delete(subscription);
         strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
     }

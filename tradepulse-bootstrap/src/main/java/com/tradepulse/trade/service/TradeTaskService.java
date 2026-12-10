@@ -1,0 +1,1016 @@
+package com.tradepulse.trade.service;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.tradepulse.account.support.AccountAuthStatus;
+import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.exchange.domain.Connection;
+import com.tradepulse.exchange.repo.ConnectionRepository;
+import com.tradepulse.marketdata.domain.Instrument;
+import com.tradepulse.marketdata.repo.CandleRepository;
+import com.tradepulse.marketdata.repo.InstrumentRepository;
+import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.domain.Order;
+import com.tradepulse.paper.repo.AccountRepository;
+import com.tradepulse.paper.repo.OrderRepository;
+import com.tradepulse.paper.repo.PositionRepository;
+import com.tradepulse.position.domain.ExecutionMode;
+import com.tradepulse.position.domain.RiskState;
+import com.tradepulse.position.domain.StrategyAllocation;
+import com.tradepulse.position.repo.PositionPlanRepository;
+import com.tradepulse.position.repo.RiskStateRepository;
+import com.tradepulse.position.repo.ShadowOrderRepository;
+import com.tradepulse.position.repo.StrategyAllocationRepository;
+import com.tradepulse.position.service.ExecutionModeService;
+import com.tradepulse.strategy.domain.Strategy;
+import com.tradepulse.strategy.dto.request.UpdateExecutionRequest;
+import com.tradepulse.strategy.repo.SignalRepository;
+import com.tradepulse.strategy.repo.StrategyRepository;
+import com.tradepulse.strategy.support.ExecutionConfigFactory;
+import com.tradepulse.strategy.support.StrategyNotifyPublisher;
+import com.tradepulse.subscription.domain.StrategySubscription;
+import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
+import com.tradepulse.trade.domain.TradeTask;
+import com.tradepulse.trade.domain.TradeTaskLog;
+import com.tradepulse.trade.dto.request.CreateTradeTaskRequest;
+import com.tradepulse.trade.dto.request.EnableTradeTaskRequest;
+import com.tradepulse.trade.dto.request.ResumeByReasonRequest;
+import com.tradepulse.trade.dto.response.EnableTradeTaskResponse;
+import com.tradepulse.trade.dto.response.ResumeByReasonResponse;
+import com.tradepulse.trade.dto.response.TradeTaskView;
+import com.tradepulse.trade.repo.TradeTaskLogRepository;
+import com.tradepulse.trade.repo.TradeTaskRepository;
+import com.tradepulse.web.ApiException;
+import com.tradepulse.web.ErrorCode;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * 交易编排（需求 §5）：保存（默认未开启、不产生任何下单）、开启（一次写好订阅执行配置 /
+ * 资金桶 / 执行模式）、关闭（复位 + 撤销 NEW 模拟挂单）、归档删除、冻结联动与存量懒迁移。
+ *
+ * <p>不新造执行引擎、不改信号 → 计划 → 订单链路的核心逻辑；实盘账户开启后由轮询器的
+ * 现成机制进入影子运行（只记假设订单，不下真单）。
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class TradeTaskService {
+
+    /** 实盘自动下单未就绪：开启实盘账户交易的固定提示（Q-11 影子运行）。 */
+    static final String LIVE_SHADOW_NOTICE_ZH =
+            "实盘自动下单尚未开放：本交易将影子运行，只记录假设订单与盈亏，不真实下单";
+
+    private static final int MAX_AMOUNT_SCALE = 8;
+    private static final BigDecimal MAX_RISK_PCT = new BigDecimal("10");
+    private static final String MODE_PAPER = "PAPER";
+    private static final String MODE_LIVE = "LIVE";
+    private static final String ORDER_STATUS_NEW = "NEW";
+    private static final String ORDER_STATUS_CANCELLED = "CANCELLED";
+    private static final String SUBSCRIPTION_STATUS_ACTIVE = "ACTIVE";
+    private static final String SUBSCRIPTION_STATUS_PAUSED = "PAUSED";
+
+    private final TradeTaskRepository taskRepository;
+    private final TradeTaskLogRepository logRepository;
+    private final TradeTaskQueryService queryService;
+    private final AccountRepository accountRepository;
+    private final StrategyRepository strategyRepository;
+    private final InstrumentRepository instrumentRepository;
+    private final StrategySubscriptionRepository subscriptionRepository;
+    private final StrategyAllocationRepository allocationRepository;
+    private final ConnectionRepository connectionRepository;
+    private final SignalRepository signalRepository;
+    private final OrderRepository orderRepository;
+    private final PositionPlanRepository planRepository;
+    private final ShadowOrderRepository shadowOrderRepository;
+    private final PositionRepository positionRepository;
+    private final RiskStateRepository riskStateRepository;
+    private final CandleRepository candleRepository;
+    private final ExecutionConfigFactory executionConfigFactory;
+    private final ExecutionModeService executionModeService;
+    private final StrategyNotifyPublisher strategyNotifyPublisher;
+    private final TransactionTemplate transactionTemplate;
+
+    // —— 保存（需求 §5.3 / §5.6） ——
+
+    /**
+     * 新建交易：默认未开启；复用同键订阅（已被其他交易占用 409），不存在则新建（PAUSED / OFF）。
+     * 不建桶、不改执行模式——这些在开启时才写。
+     */
+    @Transactional
+    public TradeTaskView create(AuthUserPrincipal principal, CreateTradeTaskRequest request) {
+        Long userId = principal.getUserId();
+        Account account = accountRepository
+                .findByPublicIdAndUserId(parseUuid(request.accountPublicId(), "accountPublicId"), userId)
+                .orElseThrow(() -> notFound("账户不存在"));
+        Strategy strategy = requireOwnedStrategy(userId, request.strategyPublicId());
+        Instrument instrument = instrumentRepository
+                .findByInstrumentId(request.instrumentId() == null ? "" : request.instrumentId().trim())
+                .orElseThrow(() -> notFound("标的不存在"));
+        String assetClass = instrument.getAssetClass().name();
+        if (!assetClass.equals(strategy.getAssetClass())) {
+            throw validation("标的的市场（" + assetClass + "）与策略（" + strategy.getAssetClass() + "）不一致");
+        }
+        if (!assetClass.equals(account.getAssetClass())) {
+            throw validation("标的的市场（" + assetClass + "）与账户（" + account.getAssetClass() + "）不一致");
+        }
+        String interval = ExecutionConfigFactory.requireInterval(request.interval());
+        BigDecimal amount = parseAmount(request.amount());
+        String executionMode = parseExecutionMode(request.executionMode());
+        BigDecimal riskPct = parseOptionalPct(request.riskPct());
+        BigDecimal maxNotionalPerOrder = parseOptionalPositive(request.maxNotionalPerOrder(), "maxNotionalPerOrder");
+        Integer maxAutoOrdersPerDay = request.maxAutoOrdersPerDay() == null
+                ? null
+                : Math.max(0, request.maxAutoOrdersPerDay());
+        String name = resolveName(request.name(), strategy, instrument.getInstrumentId(), interval);
+        String notes = validateNotes(request.notes());
+
+        StrategySubscription subscription = acquireSubscription(userId, strategy, instrument.getInstrumentId(), interval);
+
+        TradeTask task = TradeTask.of(
+                UUID.randomUUID(), userId, name, account.getId(), strategy.getId(), subscription.getId(),
+                instrument.getInstrumentId(), interval, amount, executionMode, TradeTask.ORIGIN_MANUAL);
+        task.setRiskPct(riskPct);
+        task.setMaxNotionalPerOrder(maxNotionalPerOrder);
+        task.setMaxAutoOrdersPerDay(maxAutoOrdersPerDay);
+        task.setNotes(notes);
+        try {
+            taskRepository.saveAndFlush(task);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            // uq_trade_tasks_subscription：并发下同键订阅被另一个交易占用
+            throw conflict("该策略、标的与周期已被另一个交易使用");
+        }
+        logRepository.save(TradeTaskLog.of(
+                task.getId(), userId, TradeTaskLog.EVENT_CREATED,
+                "创建交易：" + name + "（金额 " + amount.stripTrailingZeros().toPlainString() + "）"));
+        return queryService.viewOf(task);
+    }
+
+    // —— 编辑（需求 §5.6） ——
+
+    /**
+     * 编辑：账户 / 策略 / 标的 / 周期只允许在未开启时修改；名称、备注、金额、执行方式与
+     * 风险参数开启中也可改，金额调整仍受桶剩余额度约束。用 Map 接收以区分「未出现」。
+     */
+    @Transactional
+    public TradeTaskView patch(AuthUserPrincipal principal, String publicId, Map<String, Object> body) {
+        Long userId = principal.getUserId();
+        TradeTask task = queryService.requireOwned(userId, publicId);
+        Strategy strategy = strategyRepository.findById(task.getStrategyId()).orElseThrow(() -> notFound("策略不存在"));
+        Account account = accountRepository.findById(task.getAccountId()).orElseThrow(() -> notFound("账户不存在"));
+
+        boolean identityChange = body.containsKey("accountPublicId")
+                || body.containsKey("strategyPublicId")
+                || body.containsKey("instrumentId")
+                || body.containsKey("interval");
+        if (identityChange && task.isEnabled()) {
+            throw validation("账户、策略、标的与周期要先关闭交易再修改");
+        }
+
+        // 1) 身份字段（未开启才走到这里）
+        Long newStrategyId = strategy.getId();
+        String newInstrumentId = task.getInstrumentId();
+        String newInterval = task.getBarInterval();
+        Account targetAccount = account;
+        if (body.containsKey("strategyPublicId")) {
+            Strategy newStrategy = requireOwnedStrategy(userId, text(body.get("strategyPublicId")));
+            newStrategyId = newStrategy.getId();
+            strategy = newStrategy;
+        }
+        if (body.containsKey("instrumentId")) {
+            Instrument instrument = instrumentRepository
+                    .findByInstrumentId(text(body.get("instrumentId")))
+                    .orElseThrow(() -> notFound("标的不存在"));
+            if (!instrument.getAssetClass().name().equals(strategy.getAssetClass())) {
+                throw validation("标的的市场与策略不一致");
+            }
+            newInstrumentId = instrument.getInstrumentId();
+        }
+        if (body.containsKey("interval")) {
+            newInterval = ExecutionConfigFactory.requireInterval(text(body.get("interval")));
+        }
+        if (body.containsKey("accountPublicId")) {
+            targetAccount = accountRepository
+                    .findByPublicIdAndUserId(parseUuid(text(body.get("accountPublicId")), "accountPublicId"), userId)
+                    .orElseThrow(() -> notFound("账户不存在"));
+            if (!targetAccount.getAssetClass().equals(strategy.getAssetClass())) {
+                throw validation("账户的市场与策略不一致");
+            }
+        }
+
+        // 2) 金额（开启中可改，仍受桶剩余额度约束；显式改金额会把整桶型转为子额度型）
+        boolean amountChanged = body.containsKey("amount");
+        BigDecimal newAmount = task.getAmount();
+        if (amountChanged) {
+            newAmount = parseAmount(text(body.get("amount")));
+        }
+
+        // 3) 身份变化 → 换订阅（同键复用 / 新建，被占用 409）
+        Long originalStrategyId = task.getStrategyId();
+        boolean identityActuallyChanged = !newStrategyId.equals(originalStrategyId)
+                || !newInstrumentId.equals(task.getInstrumentId())
+                || !newInterval.equals(task.getBarInterval())
+                || !targetAccount.getId().equals(task.getAccountId());
+        Long newSubscriptionId = task.getSubscriptionId();
+        if (identityActuallyChanged) {
+            StrategySubscription subscription =
+                    acquireSubscription(userId, strategy, newInstrumentId, newInterval);
+            newSubscriptionId = subscription.getId();
+        }
+
+        // 4) 桶剩余额度约束：引用的桶已被删除/释放时清空 allocationId 并跳过校验（下次开启重新判定）；
+        //    显式改金额（含整桶型转子额度型）才按子额度型校验
+        if (task.getAllocationId() != null) {
+            StrategyAllocation bucket = allocationRepository.findById(task.getAllocationId()).orElse(null);
+            if (bucket == null) {
+                task.setAllocationId(null);
+            } else if (amountChanged) {
+                BigDecimal remaining = bucketRemaining(bucket.getId(), task.getId());
+                if (newAmount.compareTo(remaining) > 0) {
+                    throw validation("金额超过所在资金桶的剩余额度（剩余 "
+                            + remaining.stripTrailingZeros().toPlainString() + "）：调低金额，"
+                            + "或到账户详情的资金分配里调高该策略的额度");
+                }
+            }
+        }
+
+        // 5) 应用其余字段
+        if (identityActuallyChanged) {
+            task.setAccountId(targetAccount.getId());
+            task.setStrategyId(newStrategyId);
+            task.setInstrumentId(newInstrumentId);
+            task.setBarInterval(newInterval);
+            task.setSubscriptionId(newSubscriptionId);
+            // 桶是账户 × 策略，换账户或换策略后清空，下次开启按有无桶重新判定占额方式
+            if (!newStrategyId.equals(originalStrategyId)
+                    || !targetAccount.getId().equals(account.getId())) {
+                task.setAllocationId(null);
+            }
+        }
+        if (amountChanged && task.isSharedBucket()) {
+            // 整桶型交易一旦被显式设置金额即转为子额度型（校验已在第 4 步完成）
+            task.setSharedBucket(false);
+        }
+        task.setAmount(newAmount);
+        if (body.containsKey("executionMode")) {
+            task.setExecutionMode(parseExecutionMode(text(body.get("executionMode"))));
+        }
+        if (body.containsKey("riskPct")) {
+            task.setRiskPct(parseOptionalPct(text(body.get("riskPct"))));
+        }
+        if (body.containsKey("maxNotionalPerOrder")) {
+            task.setMaxNotionalPerOrder(parseOptionalPositive(text(body.get("maxNotionalPerOrder")),
+                    "maxNotionalPerOrder"));
+        }
+        if (body.containsKey("maxAutoOrdersPerDay")) {
+            Object raw = body.get("maxAutoOrdersPerDay");
+            task.setMaxAutoOrdersPerDay(raw instanceof Integer i ? Math.max(0, i) : null);
+        }
+        if (body.containsKey("name")) {
+            task.setName(resolveName(text(body.get("name")), strategy, task.getInstrumentId(), task.getBarInterval()));
+        }
+        if (body.containsKey("notes")) {
+            task.setNotes(validateNotes(text(body.get("notes"))));
+        }
+        task.touch();
+
+        // 6) 开启中同步：执行模式行（AUTO ↔ MANUAL、限额参数）与订阅执行配置（整桶型不写 maxNotional）
+        if (task.isEnabled()) {
+            syncExecutionModeWhileEnabled(task);
+            if (amountChanged && task.getAllocationId() != null) {
+                StrategyAllocation bucket = allocationRepository.findById(task.getAllocationId()).orElse(null);
+                StrategySubscription subscription = subscriptionRepository.findById(task.getSubscriptionId())
+                        .orElse(null);
+                if (bucket != null && subscription != null) {
+                    subscription.setExecutionJson(buildExecutionJson(
+                            principal, account, strategy, bucket,
+                            task.isSharedBucket() ? null : task.getAmount().stripTrailingZeros().toPlainString()));
+                    subscription.setUpdatedAt(Instant.now());
+                    subscriptionRepository.save(subscription);
+                    strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
+                }
+            }
+        }
+        logRepository.save(TradeTaskLog.of(task.getId(), userId, TradeTaskLog.EVENT_UPDATED, "修改交易配置"));
+        return queryService.viewOf(task);
+    }
+
+    // —— 开启（需求 §5.4 / §5.5，任务说明 §3.4） ——
+
+    /**
+     * 开启：逐项前置校验并一次返回全部失败项（不抛异常，Controller 直接构造 422 响应体）；
+     * 通过后同一事务里完成订阅启用、资金桶、执行模式与交易开关。
+     * 「已开启且被暂停」的交易调本方法即恢复（日志记 RESUMED）。
+     */
+    @Transactional
+    public EnableTradeTaskResponse enable(
+            AuthUserPrincipal principal, String publicId, EnableTradeTaskRequest request) {
+        return doEnable(principal, publicId, request == null ? null : request.acknowledgedRisk());
+    }
+
+    /** 开启逻辑本体：校验 + 变更。供 @Transactional enable 与 resumeByReason 的事务模板共用。 */
+    EnableTradeTaskResponse doEnable(AuthUserPrincipal principal, String publicId, Boolean acknowledgedRisk) {
+        Long userId = principal.getUserId();
+        TradeTask task = queryService.requireOwned(userId, publicId);
+        Account account = accountRepository.findById(task.getAccountId()).orElseThrow(() -> notFound("账户不存在"));
+        Strategy strategy = strategyRepository.findById(task.getStrategyId()).orElseThrow(() -> notFound("策略不存在"));
+
+        List<EnableTradeTaskResponse.Failure> failures = new ArrayList<>();
+        // 1) 账户冻结
+        if (Account.STATUS_FROZEN.equals(account.getStatus())) {
+            failures.add(failure("ACCOUNT_FROZEN", "账户已冻结", "先解冻账户"));
+        }
+        // 2) 熔断 / 冷静期
+        RiskState riskState = riskStateRepository.findById(account.getId()).orElse(null);
+        Instant now = Instant.now();
+        if (riskState != null
+                && (riskState.killed()
+                        || (riskState.getCooldownUntil() != null && riskState.getCooldownUntil().isAfter(now)))) {
+            failures.add(failure("ACCOUNT_CIRCUIT_BREAKER", "账户处于熔断或冷静期", "到仓位风控处理"));
+        }
+        // 3) / 4) 实盘授权
+        boolean live = AccountAuthStatus.isLiveCrypto(account);
+        Connection connection = null;
+        if (live) {
+            connection = connectionRepository.findByAccountId(account.getId()).orElse(null);
+            if (connection == null) {
+                failures.add(failure("AUTH_REQUIRED", "实盘账户尚未绑定交易所授权", "在账户页完成交易所授权"));
+            } else if ("INVALID".equalsIgnoreCase(connection.getStatus())) {
+                failures.add(failure("AUTH_INVALID", "交易所授权已失效", "重新授权或测试连接"));
+            }
+        }
+        // 5) 策略可用
+        if (strategy.isPlatform()
+                || !userId.equals(strategy.getUserId())
+                || !"ACTIVE".equals(strategy.getStatus())) {
+            failures.add(failure("STRATEGY_UNAVAILABLE", "策略不可用（不存在、平台只读或未启用）", "去策略页处理"));
+        }
+        // 6) 市场一致
+        if (!account.getAssetClass().equals(strategy.getAssetClass())) {
+            failures.add(failure("ASSET_CLASS_MISMATCH",
+                    "策略的市场（" + strategy.getAssetClass() + "）与账户（" + account.getAssetClass() + "）不一致",
+                    "换账户或换策略"));
+        }
+        // 7) K 线数据
+        if (!candleRepository.existsByInstrumentIdAndBarInterval(task.getInstrumentId(), task.getBarInterval())) {
+            failures.add(failure("NO_CANDLE_DATA",
+                    "该标的在 " + task.getBarInterval() + " 周期没有 K 线数据", "换周期或换标的"));
+        }
+        // 8) 资金桶（需求 §5.3 占额模型）：无桶 → 建桶（整桶型）；已有桶 → 本交易若是
+        //    挂在该桶上的整桶型只查桶未 CLOSED，否则按子额度型校验剩余额度（桶不自动变大）
+        StrategyAllocation bucket = allocationRepository
+                .findByAccountIdAndStrategyId(account.getId(), strategy.getId())
+                .orElse(null);
+        if (bucket != null && StrategyAllocation.STATUS_CLOSED.equals(bucket.getStatus())) {
+            failures.add(failure("ALLOCATION_OVER_BUDGET",
+                    "该账户该策略的资金桶已关闭", "先在账户详情的资金页恢复资金分配"));
+        } else if (bucket == null) {
+            BigDecimal allocated = allocationRepository.sumAllocatedByAccount(account.getId());
+            if (allocated == null) {
+                allocated = BigDecimal.ZERO;
+            }
+            if (allocated.add(task.getAmount()).compareTo(
+                    account.getCash() == null ? BigDecimal.ZERO : account.getCash()) > 0) {
+                failures.add(failure("ALLOCATION_OVER_BUDGET",
+                        "已分配合计 " + allocated.stripTrailingZeros().toPlainString() + " 加本交易金额超过账户现金",
+                        "调低金额或先入金"));
+            }
+        } else if (!task.isSharedBucket() || !bucket.getId().equals(task.getAllocationId())) {
+            BigDecimal remaining = bucketRemaining(bucket.getId(), task.getId());
+            if (task.getAmount().compareTo(remaining) > 0) {
+                failures.add(failure("AMOUNT_EXCEEDS_BUCKET",
+                        "金额超过所在资金桶的剩余额度（剩余 " + remaining.stripTrailingZeros().toPlainString() + "）",
+                        "调低金额，或到账户详情的资金分配里调高该策略的额度"));
+            }
+        }
+        // 10) 实盘 + AUTO 需要风险声明
+        if (live && TradeTask.MODE_AUTO.equals(task.getExecutionMode())
+                && !Boolean.TRUE.equals(acknowledgedRisk)) {
+            failures.add(failure("RISK_ACK_REQUIRED",
+                    "实盘账户自动执行需要勾选风险声明", "勾选风险声明"));
+        }
+
+        if (!failures.isEmpty()) {
+            return EnableTradeTaskResponse.failure(queryService.viewOf(task), failures);
+        }
+
+        // —— 通过后：同一事务里完成四步 ——
+        // 1) 资金桶：不存在 → 用本交易金额建桶（整桶型）；存在 → 复用（PAUSED 重新激活）：
+        //    本来就挂在该桶上的整桶型保持整桶型，否则按子额度型落库（校验见第 8 步）
+        boolean attachedSharedBucket = bucket != null
+                && task.isSharedBucket()
+                && bucket.getId().equals(task.getAllocationId());
+        if (bucket == null) {
+            bucket = StrategyAllocation.of(
+                    userId, account.getId(), strategy.getId(),
+                    task.getAmount().setScale(MAX_AMOUNT_SCALE, java.math.RoundingMode.HALF_UP),
+                    StrategyAllocation.ORIGIN_MANUAL);
+            bucket = allocationRepository.save(bucket);
+            task.setSharedBucket(true);
+        } else {
+            if (StrategyAllocation.STATUS_PAUSED.equals(bucket.getStatus())) {
+                bucket.setStatus(StrategyAllocation.STATUS_ACTIVE);
+            }
+            bucket.touch();
+            bucket = allocationRepository.save(bucket);
+            task.setSharedBucket(attachedSharedBucket);
+        }
+        task.setAllocationId(bucket.getId());
+
+        // 2) 订阅执行配置：整桶型不写 maxNotional（存量订阅恢复后不新增名义上限）；
+        //    子额度型写 maxNotional=amount。模拟账户走工厂复用其校验；实盘账户直接构造
+        //    （不带 connectionPublicId，不要求连接 ACTIVE，也不让旧链路拿它下真单——
+        //    轮询器对实盘账户只记影子订单）
+        Map<String, Object> executionJson = buildExecutionJson(
+                principal, account, strategy, bucket,
+                task.isSharedBucket() ? null : task.getAmount().stripTrailingZeros().toPlainString());
+        StrategySubscription subscription = subscriptionRepository.findById(task.getSubscriptionId())
+                .orElseThrow(() -> notFound("订阅不存在"));
+        subscription.setExecutionJson(executionJson);
+        subscription.setStatus(SUBSCRIPTION_STATUS_ACTIVE);
+        subscription.setUpdatedAt(now);
+        subscriptionRepository.save(subscription);
+        strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
+
+        // 3) 执行模式：AUTO（无限额）→ AUTO；任一限额 → AUTO_LIMITED；MANUAL → MANUAL
+        String resolvedMode = TradeTask.MODE_AUTO.equals(task.getExecutionMode())
+                ? (task.getMaxNotionalPerOrder() == null && task.getMaxAutoOrdersPerDay() == null
+                        ? ExecutionMode.Mode.AUTO.name()
+                        : ExecutionMode.Mode.AUTO_LIMITED.name())
+                : ExecutionMode.Mode.MANUAL.name();
+        executionModeService.upsert(
+                account,
+                strategy.getId(),
+                task.getInstrumentId(),
+                resolvedMode,
+                task.getMaxNotionalPerOrder() == null
+                        ? null
+                        : task.getMaxNotionalPerOrder().stripTrailingZeros().toPlainString(),
+                task.getMaxAutoOrdersPerDay(),
+                true);
+
+        // 4) 交易开关：置开、清暂停原因；恢复场景记 RESUMED
+        boolean resumed = task.isEnabled() && task.getSuspendedReason() != null;
+        task.setEnabled(true);
+        task.setSuspendedReason(null);
+        task.touch();
+        logRepository.save(TradeTaskLog.of(
+                task.getId(), userId,
+                resumed ? TradeTaskLog.EVENT_RESUMED : TradeTaskLog.EVENT_ENABLED,
+                resumed ? "恢复交易运行" : "开启交易：订阅已启用并绑定资金桶"));
+
+        String noticeZh = MODE_LIVE.equals(account.getMode()) ? LIVE_SHADOW_NOTICE_ZH : null;
+        return EnableTradeTaskResponse.success(queryService.viewOf(task), noticeZh);
+    }
+
+    // —— 关闭（需求 §5.4） ——
+
+    /** 关闭：订阅复位 OFF/PAUSED、执行模式复位 MANUAL、NEW 模拟挂单撤销；已有持仓不动。 */
+    @Transactional
+    public TradeTaskView disable(AuthUserPrincipal principal, String publicId) {
+        Long userId = principal.getUserId();
+        TradeTask task = queryService.requireOwned(userId, publicId);
+        Account account = accountRepository.findById(task.getAccountId()).orElseThrow(() -> notFound("账户不存在"));
+        Strategy strategy = strategyRepository.findById(task.getStrategyId()).orElseThrow(() -> notFound("策略不存在"));
+
+        StrategySubscription subscription = subscriptionRepository.findById(task.getSubscriptionId())
+                .orElseThrow(() -> notFound("订阅不存在"));
+        subscription.setExecutionJson(ExecutionConfigFactory.defaultOff());
+        subscription.setStatus(SUBSCRIPTION_STATUS_PAUSED);
+        subscription.setUpdatedAt(Instant.now());
+        subscriptionRepository.save(subscription);
+        strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
+
+        // 执行模式复位到该交易的精确作用域（账户 × 策略 × 标的）
+        executionModeService.upsert(account, strategy.getId(), task.getInstrumentId(),
+                ExecutionMode.Mode.MANUAL.name(), null, null, true);
+
+        // 该交易名下 NEW 模拟挂单撤销（含升级前由同一订阅产生、trade_task_id 为空的存量挂单：
+        // 账户 × 策略 × 标的 与本交易一致的 NEW 模拟单一并撤销，需求 §5.4「关闭后不应再有成交」）；
+        // 已有持仓与 FILLED 订单不动，别的策略 / 标的的挂单不受影响
+        Instant now = Instant.now();
+        int cancelled = 0;
+        for (Order order : orderRepository.findByTradeTaskIdAndStatusAndMode(
+                task.getId(), ORDER_STATUS_NEW, MODE_PAPER)) {
+            order.setStatus(ORDER_STATUS_CANCELLED);
+            order.setUpdatedAt(now);
+            orderRepository.save(order);
+            cancelled++;
+        }
+        for (Order order : orderRepository.findByAccountIdAndStatus(account.getId(), ORDER_STATUS_NEW)) {
+            if (order.getTradeTaskId() == null
+                    && MODE_PAPER.equals(order.getMode())
+                    && strategy.getId().equals(order.getStrategyId())
+                    && task.getInstrumentId().equals(order.getInstrumentId())) {
+                order.setStatus(ORDER_STATUS_CANCELLED);
+                order.setUpdatedAt(now);
+                orderRepository.save(order);
+                cancelled++;
+            }
+        }
+
+        task.setEnabled(false);
+        task.setSuspendedReason(null);
+        task.touch();
+        logRepository.save(TradeTaskLog.of(
+                task.getId(), userId, TradeTaskLog.EVENT_DISABLED,
+                "关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 " + cancelled + " 笔"));
+        return queryService.viewOf(task);
+    }
+
+    // —— 归档 / 删除（需求 §5.6） ——
+
+    /** 归档：有开启中的交易不行，要先关闭。 */
+    @Transactional
+    public TradeTaskView archive(AuthUserPrincipal principal, String publicId) {
+        TradeTask task = queryService.requireOwned(principal.getUserId(), publicId);
+        if (task.isEnabled()) {
+            throw conflict("开启中的交易要先关闭再归档");
+        }
+        task.setArchived(true);
+        task.touch();
+        logRepository.save(TradeTaskLog.of(task.getId(), task.getUserId(), TradeTaskLog.EVENT_ARCHIVED, "归档交易"));
+        return queryService.viewOf(task);
+    }
+
+    @Transactional
+    public TradeTaskView unarchive(AuthUserPrincipal principal, String publicId) {
+        TradeTask task = queryService.requireOwned(principal.getUserId(), publicId);
+        task.setArchived(false);
+        task.touch();
+        logRepository.save(TradeTaskLog.of(task.getId(), task.getUserId(), TradeTaskLog.EVENT_UNARCHIVED, "取消归档"));
+        return queryService.viewOf(task);
+    }
+
+    /**
+     * 删除：开启中的交易要先关闭（接口层兜底，前端已隐藏入口）；有信号 / 计划 / 订单 / 影子记录
+     * 409（只能归档）。releaseAllocation=true 且该桶不被其它交易使用、无持仓与在途计划时一并删除
+     * 资金桶，否则保留。订阅复位 OFF 并保留。
+     */
+    @Transactional
+    public void delete(AuthUserPrincipal principal, String publicId, boolean releaseAllocation) {
+        Long userId = principal.getUserId();
+        TradeTask task = queryService.requireOwned(userId, publicId);
+        // 开启中的交易不能直接删：与「归档要先关闭」一致；直接删会留下
+        // 仍显示「自动」的执行模式残留（删除不走 disable 的复位流程）
+        if (task.isEnabled()) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Enabled trade task must be closed before deleting")
+                    .withMessageZh("开启中的交易要先关闭再删除");
+        }
+        if (signalRepository.existsBySubscriptionId(task.getSubscriptionId())
+                || planRepository.existsBySubscriptionId(task.getSubscriptionId())
+                || planRepository.existsByTradeTaskId(task.getId())
+                || orderRepository.existsByTradeTaskId(task.getId())
+                || shadowOrderRepository.existsByTradeTaskId(task.getId())) {
+            throw conflict("该交易已有运行记录，只能归档，不能删除");
+        }
+
+        StrategySubscription subscription = subscriptionRepository.findById(task.getSubscriptionId())
+                .orElseThrow(() -> notFound("订阅不存在"));
+        subscription.setExecutionJson(ExecutionConfigFactory.defaultOff());
+        subscription.setStatus(SUBSCRIPTION_STATUS_PAUSED);
+        subscription.setUpdatedAt(Instant.now());
+        subscriptionRepository.save(subscription);
+        Strategy strategy = strategyRepository.findById(task.getStrategyId()).orElse(null);
+        if (strategy != null) {
+            strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
+        }
+
+        StrategyAllocation allocation = task.getAllocationId() == null
+                ? null
+                : allocationRepository.findById(task.getAllocationId()).orElse(null);
+        taskRepository.delete(task);
+        taskRepository.flush();
+
+        // 交易删除后该桶不再被任何交易引用、无持仓与在途计划时一并删除
+        if (releaseAllocation && allocation != null
+                && taskRepository.countByAllocationId(allocation.getId()) == 0
+                && positionRepository.countOpenByAllocation(allocation.getId()) == 0
+                && planRepository.countActiveByAllocation(allocation.getId()) == 0) {
+            allocationRepository.delete(allocation);
+        }
+    }
+
+    // —— 批量恢复（需求 §6 Q-7） ——
+
+    /**
+     * 按原因批量恢复某账户下暂停的交易：每个交易独立事务，单个失败不影响其它。
+     * 目前 reason 只支持 ACCOUNT_FROZEN（解冻不自动恢复，由用户显式触发）。
+     */
+    public ResumeByReasonResponse resumeByReason(AuthUserPrincipal principal, ResumeByReasonRequest request) {
+        if (!TradeTask.REASON_ACCOUNT_FROZEN.equals(request.reason())) {
+            throw validation("reason 目前只支持 ACCOUNT_FROZEN");
+        }
+        Account account = accountRepository
+                .findByPublicIdAndUserId(parseUuid(request.accountPublicId(), "accountPublicId"),
+                        principal.getUserId())
+                .orElseThrow(() -> notFound("账户不存在"));
+        List<TradeTask> suspended = taskRepository
+                .findByAccountIdAndEnabledTrue(account.getId()).stream()
+                .filter(t -> request.reason().equals(t.getSuspendedReason()))
+                .toList();
+        int resumed = 0;
+        List<ResumeByReasonResponse.FailedTask> failed = new ArrayList<>();
+        for (TradeTask task : suspended) {
+            try {
+                EnableTradeTaskResponse result = transactionTemplate.execute(status ->
+                        doEnable(principal, task.getPublicId().toString(), null));
+                if (result != null && result.ok()) {
+                    resumed++;
+                } else if (result != null) {
+                    failed.add(new ResumeByReasonResponse.FailedTask(task.getPublicId(), result.failures()));
+                }
+            } catch (RuntimeException ex) {
+                log.warn("交易 {} 批量恢复失败：{}", task.getPublicId(), ex.getMessage());
+                failed.add(new ResumeByReasonResponse.FailedTask(task.getPublicId(), List.of(
+                        failure("RESUME_FAILED", "恢复失败：" + ex.getMessage(), "请检查账户与策略状态后重试"))));
+            }
+        }
+        return new ResumeByReasonResponse(resumed, failed);
+    }
+
+    // —— 存量懒迁移（需求 §5.9 T7） ——
+
+    /**
+     * 幂等导入：对当前用户每个「ACTIVE 且 execution_json.mode ∈ {PAPER, LIVE} 且绑定账户、
+     * 且没有对应交易」的订阅生成 IMPORTED 交易。独立事务逐条执行，失败只记日志不阻断查询。
+     */
+    public void importExistingSafely(AuthUserPrincipal principal) {
+        Long userId = principal.getUserId();
+        for (StrategySubscription subscription : subscriptionRepository.findByUserIdOrderByUpdatedAtDesc(userId)) {
+            try {
+                Boolean created = transactionTemplate.execute(status ->
+                        importSubscription(userId, subscription.getId()));
+                if (Boolean.TRUE.equals(created)) {
+                    log.info("订阅 {} 已懒迁移为 IMPORTED 交易", subscription.getPublicId());
+                }
+            } catch (RuntimeException ex) {
+                log.warn("订阅 {} 懒迁移失败（不阻断查询）：{}", subscription.getPublicId(), ex.getMessage());
+            }
+        }
+    }
+
+    /** 单个订阅的导入（独立事务内执行）：返回是否创建。 */
+    private boolean importSubscription(Long userId, Long subscriptionId) {
+        if (taskRepository.existsBySubscriptionId(subscriptionId)) {
+            return false;
+        }
+        StrategySubscription subscription = subscriptionRepository.findById(subscriptionId).orElse(null);
+        if (subscription == null || !userId.equals(subscription.getUserId())) {
+            return false;
+        }
+        Map<String, Object> execution = subscription.getExecutionJson();
+        String mode = execution == null ? "OFF" : String.valueOf(execution.getOrDefault("mode", "OFF"))
+                .toUpperCase(Locale.ROOT);
+        if (!"ACTIVE".equals(subscription.getStatus()) || !"PAPER".equals(mode) && !"LIVE".equals(mode)) {
+            return false;
+        }
+        String accountPublicIdRaw = execution == null
+                ? null
+                : String.valueOf(execution.get("accountPublicId"));
+        if (accountPublicIdRaw == null || accountPublicIdRaw.isBlank()) {
+            return false;
+        }
+        UUID accountPublicId;
+        try {
+            accountPublicId = UUID.fromString(accountPublicIdRaw.trim());
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+        Account account = accountRepository.findByPublicIdAndUserId(accountPublicId, userId).orElse(null);
+        if (account == null) {
+            return false; // 账户已不存在：跳过
+        }
+
+        // 金额与占额方式（需求 §5.3）：execution_json 有 maxNotional → 子额度型、amount=maxNotional；
+        // 没有 → 整桶型（不占子额度、恢复后不新增名义上限），金额回退：桶金额 →（现金 − 已分配合计，
+        // 大于 0 时）→ 现金 → 1
+        StrategyAllocation allocation = resolveImportAllocation(execution, userId, account, subscription);
+        boolean sharedBucket;
+        BigDecimal amount;
+        BigDecimal maxNotional = parseDecimalOr(
+                execution == null ? null : execution.get("maxNotional"), null);
+        if (maxNotional != null && maxNotional.signum() > 0) {
+            sharedBucket = false;
+            amount = maxNotional;
+        } else {
+            sharedBucket = true;
+            if (allocation != null
+                    && allocation.getAllocatedAmount() != null
+                    && allocation.getAllocatedAmount().signum() > 0) {
+                amount = allocation.getAllocatedAmount();
+            } else {
+                BigDecimal cash = account.getCash() == null ? BigDecimal.ZERO : account.getCash();
+                BigDecimal allocatedSum = allocationRepository.sumAllocatedByAccount(account.getId());
+                if (allocatedSum == null) {
+                    allocatedSum = BigDecimal.ZERO;
+                }
+                BigDecimal unallocated = cash.subtract(allocatedSum);
+                if (unallocated.signum() > 0) {
+                    amount = unallocated;
+                } else if (cash.signum() > 0) {
+                    amount = cash;
+                } else {
+                    amount = BigDecimal.ONE;
+                }
+            }
+        }
+
+        // 执行方式：解析出的执行模式 AUTO / AUTO_LIMITED → AUTO，否则 MANUAL
+        String resolved = executionModeService
+                .resolve(account.getId(), subscription.getStrategyId(), subscription.getInstrumentId())
+                .getMode();
+        String executionMode = "AUTO".equals(resolved) || "AUTO_LIMITED".equals(resolved)
+                ? TradeTask.MODE_AUTO
+                : TradeTask.MODE_MANUAL;
+
+        Strategy strategy = strategyRepository.findById(subscription.getStrategyId()).orElse(null);
+        String name = defaultName(
+                strategy == null ? "导入交易" : strategy.getName(),
+                subscription.getInstrumentId(),
+                subscription.getBarInterval());
+        TradeTask task = TradeTask.of(
+                UUID.randomUUID(), userId, name, account.getId(), subscription.getStrategyId(),
+                subscription.getId(), subscription.getInstrumentId(), subscription.getBarInterval(),
+                amount.signum() > 0 ? amount : BigDecimal.ONE, executionMode, TradeTask.ORIGIN_IMPORTED);
+        task.setEnabled(true);
+        task.setAllocationId(allocation == null ? null : allocation.getId());
+        task.setSharedBucket(sharedBucket);
+        taskRepository.saveAndFlush(task);
+        logRepository.save(TradeTaskLog.of(
+                task.getId(), userId, TradeTaskLog.EVENT_IMPORTED,
+                "由已有的订阅执行配置导入（策略 × 标的 × 周期 " + subscription.getInstrumentId()
+                        + " @" + subscription.getBarInterval() + "）"));
+        return true;
+    }
+
+    private StrategyAllocation resolveImportAllocation(
+            Map<String, Object> execution, Long userId, Account account, StrategySubscription subscription) {
+        Object allocationRawObj = execution == null ? null : execution.get("allocationPublicId");
+        if (allocationRawObj != null && !String.valueOf(allocationRawObj).isBlank()) {
+            try {
+                StrategyAllocation byPublicId = allocationRepository
+                        .findByPublicIdAndUserId(UUID.fromString(String.valueOf(allocationRawObj).trim()), userId)
+                        .orElse(null);
+                if (byPublicId != null) {
+                    return byPublicId;
+                }
+            } catch (IllegalArgumentException ex) {
+                // allocationPublicId 非法：回退按账户 × 策略找桶
+            }
+        }
+        return allocationRepository
+                .findByAccountIdAndStrategyId(account.getId(), subscription.getStrategyId())
+                .orElse(null);
+    }
+
+    // —— 内部工具 ——
+
+    /**
+     * 订阅执行配置（开启与「开启中的 patch 改金额」共用）：mode + accountPublicId +
+     * allocationPublicId +（子额度型时）maxNotional。模拟账户走工厂复用其校验；
+     * 实盘账户直接构造，不带 connectionPublicId（不要求连接 ACTIVE，也不让旧链路拿它下真单）。
+     * {@code maxNotional} 传 null = 整桶型，不写名义上限。
+     */
+    private Map<String, Object> buildExecutionJson(
+            AuthUserPrincipal principal,
+            Account account,
+            Strategy strategy,
+            StrategyAllocation bucket,
+            String maxNotional) {
+        if (MODE_LIVE.equals(account.getMode())) {
+            Map<String, Object> executionJson = new LinkedHashMap<>();
+            executionJson.put("mode", MODE_LIVE);
+            executionJson.put("accountPublicId", account.getPublicId().toString());
+            executionJson.put("allocationPublicId", bucket.getPublicId().toString());
+            if (maxNotional != null) {
+                executionJson.put("maxNotional", maxNotional);
+            }
+            return executionJson;
+        }
+        return executionConfigFactory.fromRequest(
+                principal,
+                strategy.getAssetClass(),
+                strategy.getId(),
+                new UpdateExecutionRequest(
+                        MODE_PAPER,
+                        account.getPublicId().toString(),
+                        null,
+                        null,
+                        bucket.getPublicId().toString(),
+                        maxNotional));
+    }
+
+    /** 同键订阅：已存在则复用（被其它交易占用 409），不存在则新建（PAUSED / OFF）。 */
+    private StrategySubscription acquireSubscription(
+            Long userId, Strategy strategy, String instrumentId, String interval) {
+        StrategySubscription existing = subscriptionRepository
+                .findFirstByStrategyIdAndInstrumentIdAndBarInterval(strategy.getId(), instrumentId, interval)
+                .orElse(null);
+        if (existing != null) {
+            if (taskRepository.existsBySubscriptionId(existing.getId())) {
+                throw conflict("该策略、标的与周期已被另一个交易使用");
+            }
+            return existing;
+        }
+        Instant now = Instant.now();
+        StrategySubscription subscription = new StrategySubscription(
+                UUID.randomUUID(), strategy.getId(), userId, instrumentId, interval,
+                SUBSCRIPTION_STATUS_PAUSED, ExecutionConfigFactory.defaultOff(), now, now);
+        return subscriptionRepository.saveAndFlush(subscription);
+    }
+
+    /**
+     * 桶剩余额度（需求 §5.3）：桶金额 − Σ 同桶其它未归档的<b>子额度型</b>交易金额（排除本交易）。
+     * 整桶型交易不占子额度，不计入。
+     */
+    private BigDecimal bucketRemaining(Long allocationId, Long selfId) {
+        StrategyAllocation allocation = allocationRepository.findById(allocationId).orElse(null);
+        if (allocation == null) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal others = BigDecimal.ZERO;
+        for (TradeTask other : taskRepository.findByAllocationIdAndArchivedFalse(allocationId)) {
+            if (!other.getId().equals(selfId) && !other.isSharedBucket() && other.getAmount() != null) {
+                others = others.add(other.getAmount());
+            }
+        }
+        return allocation.getAllocatedAmount().subtract(others).max(BigDecimal.ZERO);
+    }
+
+    /** 开启中修改执行方式 / 限额参数后同步执行模式行。 */
+    private void syncExecutionModeWhileEnabled(TradeTask task) {
+        Account account = accountRepository.findById(task.getAccountId()).orElse(null);
+        if (account == null) {
+            return;
+        }
+        String resolvedMode = TradeTask.MODE_AUTO.equals(task.getExecutionMode())
+                ? (task.getMaxNotionalPerOrder() == null && task.getMaxAutoOrdersPerDay() == null
+                        ? ExecutionMode.Mode.AUTO.name()
+                        : ExecutionMode.Mode.AUTO_LIMITED.name())
+                : ExecutionMode.Mode.MANUAL.name();
+        executionModeService.upsert(
+                account,
+                task.getStrategyId(),
+                task.getInstrumentId(),
+                resolvedMode,
+                task.getMaxNotionalPerOrder() == null
+                        ? null
+                        : task.getMaxNotionalPerOrder().stripTrailingZeros().toPlainString(),
+                task.getMaxAutoOrdersPerDay(),
+                true);
+    }
+
+    private Strategy requireOwnedStrategy(Long userId, String strategyPublicIdRaw) {
+        Strategy strategy = strategyRepository
+                .findByPublicIdAndUserId(parseUuid(strategyPublicIdRaw, "strategyPublicId"), userId)
+                .orElseThrow(() -> notFound("策略不存在"));
+        if (strategy.isPlatform()) {
+            throw validation("平台内置策略只读，请先复制为我的策略");
+        }
+        return strategy;
+    }
+
+    private static String resolveName(String raw, Strategy strategy, String instrumentId, String interval) {
+        if (raw != null && !raw.isBlank()) {
+            String name = raw.trim();
+            return name.length() > 64 ? name.substring(0, 64) : name;
+        }
+        return defaultName(strategy == null ? "交易" : strategy.getName(), instrumentId, interval);
+    }
+
+    /** 缺省名称「策略名 · 标的 · 周期」，截断到 64 字。 */
+    private static String defaultName(String strategyName, String instrumentId, String interval) {
+        String name = strategyName + " · " + instrumentId + " · " + interval;
+        return name.length() > 64 ? name.substring(0, 64) : name;
+    }
+
+    private static BigDecimal parseAmount(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw validation("必须提供 amount（大于 0，最多 8 位小数）");
+        }
+        BigDecimal value;
+        try {
+            value = new BigDecimal(raw.trim());
+        } catch (NumberFormatException ex) {
+            throw validation("amount 必须是十进制数字字符串");
+        }
+        if (value.signum() <= 0) {
+            throw validation("amount 必须 > 0");
+        }
+        if (value.stripTrailingZeros().scale() > MAX_AMOUNT_SCALE) {
+            throw validation("amount 最多 8 位小数");
+        }
+        return value;
+    }
+
+    private static String parseExecutionMode(String raw) {
+        String mode = raw == null || raw.isBlank() ? TradeTask.MODE_AUTO : raw.trim().toUpperCase(Locale.ROOT);
+        if (!TradeTask.MODE_AUTO.equals(mode) && !TradeTask.MODE_MANUAL.equals(mode)) {
+            throw validation("executionMode 必须是 AUTO 或 MANUAL");
+        }
+        return mode;
+    }
+
+    private static BigDecimal parseOptionalPct(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        BigDecimal value;
+        try {
+            value = new BigDecimal(raw.trim());
+        } catch (NumberFormatException ex) {
+            throw validation("riskPct 必须是十进制数字字符串");
+        }
+        if (value.signum() <= 0 || value.compareTo(MAX_RISK_PCT) > 0) {
+            throw validation("riskPct 必须在 0–10 之间");
+        }
+        return value.setScale(4, java.math.RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal parseOptionalPositive(String raw, String field) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        BigDecimal value;
+        try {
+            value = new BigDecimal(raw.trim());
+        } catch (NumberFormatException ex) {
+            throw validation(field + " 必须是十进制数字字符串");
+        }
+        if (value.signum() <= 0) {
+            throw validation(field + " 必须 > 0");
+        }
+        return value;
+    }
+
+    private static String validateNotes(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String notes = raw.trim();
+        if (notes.length() > 500) {
+            throw validation("notes 长度不能超过 500 个字符");
+        }
+        return notes;
+    }
+
+    private static BigDecimal parseDecimalOr(Object raw, BigDecimal fallback) {
+        if (raw == null || String.valueOf(raw).isBlank()) {
+            return fallback;
+        }
+        try {
+            return new BigDecimal(String.valueOf(raw).trim());
+        } catch (NumberFormatException ex) {
+            return fallback;
+        }
+    }
+
+    private static String text(Object raw) {
+        return raw instanceof String s ? s : (raw == null ? null : String.valueOf(raw));
+    }
+
+    private static UUID parseUuid(String raw, String field) {
+        if (raw == null || raw.isBlank()) {
+            throw validation(field + " 不能为空");
+        }
+        try {
+            return UUID.fromString(raw.trim());
+        } catch (IllegalArgumentException ex) {
+            throw validation(field + " 必须是 UUID");
+        }
+    }
+
+    private static EnableTradeTaskResponse.Failure failure(String code, String messageZh, String hintZh) {
+        return new EnableTradeTaskResponse.Failure(code, messageZh, hintZh);
+    }
+
+    private static ApiException validation(String messageZh) {
+        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, messageZh)
+                .withMessageZh(messageZh);
+    }
+
+    private static ApiException conflict(String messageZh) {
+        return new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, messageZh).withMessageZh(messageZh);
+    }
+
+    private static ApiException notFound(String messageZh) {
+        return new ApiException(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, messageZh).withMessageZh(messageZh);
+    }
+}

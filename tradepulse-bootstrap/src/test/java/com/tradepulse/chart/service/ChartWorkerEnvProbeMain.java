@@ -161,7 +161,7 @@ final class ChartWorkerEnvProbeMain {
         TradePulseProperties props = new TradePulseProperties(
                 null,
                 new TradePulseProperties.PythonRuntime("http://127.0.0.1:" + port),
-                null, null, null, null, null);
+                null, null, null, null, null, null);
         IndicatorRuntimeClient client = new IndicatorRuntimeClient(props, 30);
 
         // 1) HTTP 通道：成功响应
@@ -239,7 +239,7 @@ final class ChartWorkerEnvProbeMain {
     private static IndicatorRuntimeClient localClient(long processTimeoutSeconds) {
         // baseUrl=null → HTTP 通道关闭，强制本地子进程分支
         TradePulseProperties props = new TradePulseProperties(
-                null, new TradePulseProperties.PythonRuntime(null), null, null, null, null, null);
+                null, new TradePulseProperties.PythonRuntime(null), null, null, null, null, null, null);
         return new IndicatorRuntimeClient(props, processTimeoutSeconds);
     }
 

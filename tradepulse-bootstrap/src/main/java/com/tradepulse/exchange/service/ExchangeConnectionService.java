@@ -125,12 +125,32 @@ public class ExchangeConnectionService {
     }
 
     /**
-     * 删除交易所连接：先停用绑定该连接的组合执行、把引用该连接的订阅与遗留策略执行配置重置为
-     * OFF、解绑订单，再删密钥与连接本体（订单是交易记录，行保留、connection_id 置空）。
+     * 删除交易所连接：绑定账户的连接（V50）不允许从设置页删除——请在账户中重新授权，
+     * 或删除账户（账户删除会连同清理授权）。
      */
     @Transactional
     public void delete(AuthUserPrincipal principal, String publicId) {
         Connection connection = requireAccessible(principal, publicId);
+        if (connection.getAccountId() != null) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Connection is bound to an account; re-authorize in the account or delete the account")
+                    .withMessageZh("该交易所连接已绑定账户，请在账户中重新授权，或删除账户");
+        }
+        deleteConnection(connection);
+    }
+
+    /**
+     * 删除连接的主体逻辑（供设置页删除与账户删除共用）：先停用绑定该连接的组合执行、
+     * 把引用该连接的订阅与遗留策略执行配置重置为 OFF、解绑订单，再删密钥与连接本体
+     * （订单是交易记录，行保留、connection_id 置空）。
+     *
+     * <p>public 供 {@code PaperService.deleteAccount} 在同一事务内调用，清理账户绑定的
+     * 授权（需求 §4.2「绑定的授权一并清除」）。
+     */
+    @Transactional
+    public void deleteConnection(Connection connection) {
         // 组合：库级 SET NULL 会触发 chk_strategy_books_execution_live
         // （enabled+LIVE 要求 connection 非空）违例导致删除 500，删除前先停用执行
         List<Book> boundBooks = bookRepository.findByConnectionId(connection.getId());
@@ -164,6 +184,15 @@ public class ExchangeConnectionService {
     @Transactional
     public ConnectionResponse verify(AuthUserPrincipal principal, String publicId) {
         Connection connection = requireAccessible(principal, publicId);
+        return verifyConnection(connection);
+    }
+
+    /**
+     * 校验连接的主体逻辑（供设置页校验与账户授权校验共用）：按交易所适配器做连通性
+     * 校验，成功置 ACTIVE、失败置 INVALID 并记录原因。
+     */
+    @Transactional
+    public ConnectionResponse verifyConnection(Connection connection) {
         // 深币暂无适配器：此前的通用 ping 会把 DEEPCOIN 误判成 OKX 地址并误标 ACTIVE，
         // 这里直接拒绝——不发任何网络请求、不改连接状态（保持 PENDING），待 M6 适配器接入
         if ("DEEPCOIN".equalsIgnoreCase(connection.getVenue())) {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { apiErrorText } from '../../../shared/http/errors';
 import { enumLabel, EXEC_ENV_LABELS, STRATEGY_STATUS_LABELS, SUBSCRIPTION_STATUS_LABELS } from '../../../shared/enumLabels';
@@ -9,6 +10,7 @@ import { fetchConnections } from '../../exchange/api';
 import type { Connection } from '../../exchange/types';
 import { fetchBooks } from '../../books/api';
 import { collectExecutingBookStrategyIds } from '../../position/shadowFormat';
+import { loadTradeOptions } from '../../trades/api';
 import { fetchStrategies } from '../../strategies/api';
 import type {
   AssetClass,
@@ -50,6 +52,24 @@ export function PaperSubscriptions({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
+
+  // Q-13 旧入口收敛：探测交易管理后端——就绪后本面板只读（开关与执行配置在交易管理完成），
+  // 旧后端（options 404 / 405）行为与升级前完全一致；探测中先显示加载态避免按钮闪烁。
+  const [tradeBackend, setTradeBackend] = useState<'loading' | 'ready' | 'legacy'>('loading');
+  useEffect(() => {
+    let cancelled = false;
+    loadTradeOptions()
+      .then(() => {
+        if (!cancelled) setTradeBackend('ready');
+      })
+      .catch(() => {
+        if (!cancelled) setTradeBackend('legacy');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const readOnly = tradeBackend === 'ready';
 
   const [showCreate, setShowCreate] = useState(Boolean(prefillInstrumentId));
   const [createStrategyId, setCreateStrategyId] = useState('');
@@ -307,6 +327,17 @@ export function PaperSubscriptions({
 
   const selectedExec = filtered.find((s) => s.publicId === execId) ?? null;
 
+  // Q-13：交易管理后端探测中先显示加载态，避免「暂停 / 执行」按钮先闪现再消失
+  if (tradeBackend === 'loading') {
+    return (
+      <section className="panel" data-testid="subscriptions-probe-loading">
+        <div className="panel-body">
+          <p className="muted">{t('trades_loading')}</p>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="panel">
       <div className="panel-head">
@@ -329,6 +360,17 @@ export function PaperSubscriptions({
           </div>
         </details>
         {error ? <p className="field-error">{error}</p> : null}
+        {readOnly ? (
+          // Q-13：开启 / 关闭与执行配置只在交易管理完成，这里只读 + 跳转
+          <div style={{ marginBottom: 16 }}>
+            <p className="small muted" data-testid="subscriptions-readonly-note">
+              {t('trades_legacy_readonly_note')}
+            </p>
+            <Link className="btn btn-sm btn-primary" to="/trades" data-testid="subscriptions-goto-trades">
+              {t('trades_goto_trades')}
+            </Link>
+          </div>
+        ) : null}
         {loading ? <p className="muted">加载中…</p> : null}
         {!loading && filtered.length === 0 ? (
           <p className="small muted">当前市场暂无订阅。先在策略页创建策略，再在此挂载。</p>
@@ -382,21 +424,26 @@ export function PaperSubscriptions({
                     </div>
                   </td>
                     <td data-label="" className="card-actions">
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        disabled={pending}
-                        onClick={() => void onToggle(sub)}
-                      >
-                        {sub.status === 'ACTIVE' ? '暂停' : '恢复'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => openExec(sub)}
-                      >
-                        执行
-                      </button>
+                      {/* Q-13：旧后端保留暂停 / 恢复与执行配置；交易管理就绪后只读，开关去交易管理 */}
+                      {!readOnly ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            disabled={pending}
+                            onClick={() => void onToggle(sub)}
+                          >
+                            {sub.status === 'ACTIVE' ? '暂停' : '恢复'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => openExec(sub)}
+                          >
+                            执行
+                          </button>
+                        </>
+                      ) : null}
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
@@ -413,7 +460,7 @@ export function PaperSubscriptions({
           </div>
         ) : null}
 
-        {selectedExec ? (
+        {!readOnly && selectedExec ? (
           <form className="form-grid" style={{ marginTop: 16 }} onSubmit={(e) => void onSaveExecution(e)}>
             <div className="field field-span-2">
               <div className="eyebrow">

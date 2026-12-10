@@ -8,6 +8,8 @@ import {
   enumLabel,
   EXEC_ENV_LABELS,
   formatLocaleDateTime,
+  ACCOUNT_CATEGORY_LABELS,
+  ACCOUNT_STATUS_LABELS,
   ORDER_STATUS_LABELS,
   PAPER_AUDIT_ACTION_LABELS,
   SIDE_LABELS,
@@ -19,9 +21,38 @@ import type { Instrument } from '../../markets/types';
 import { AppShell } from '../../shell/AppShell';
 import { fetchConnections } from '../../exchange/api';
 import type { Connection } from '../../exchange/types';
+import {
+  isBackendNotUpgraded,
+  loadAccountOptions,
+  patchAccountView,
+} from '../../accounts/api';
+import {
+  accountCategoryOf,
+  accountFiltersToSearchParams,
+  accountModeOf,
+  accountStatusOf,
+  filterAccounts,
+  hasActiveAccountFilters,
+  matchesAccountFilters,
+  paginateAccounts,
+  readAccountFilters,
+  readAccountPagination,
+  sortAccounts,
+  type AccountFilterCategory,
+  type AccountFilterMode,
+  type AccountFilterStatus,
+  type AccountFilters,
+} from '../../accounts/accountFilters';
+import { AccountCreateModal } from '../../accounts/components/AccountCreateModal';
+import { AccountFreezeDialog } from '../../accounts/components/AccountFreezeDialog';
+import { AccountStatusBadge } from '../../accounts/components/AccountStatusBadge';
+import { AccountCashPanel } from '../../accounts/components/AccountCashPanel';
+import { AccountAuthorizationPanel } from '../../accounts/components/AccountAuthorizationPanel';
+import type { AccountOptions, AccountView } from '../../accounts/types';
 import { LivePositionsPanel } from '../components/LivePositionsPanel';
 import { AccountAllocationCard } from '../components/AccountAllocationCard';
 import { PaperSubscriptions } from '../components/PaperSubscriptions';
+import { AccountTradesPanel } from '../../trades/components/AccountTradesPanel';
 import {
   cancelOrder,
   createAccount,
@@ -158,9 +189,49 @@ export function PaperPage() {
   // 操作记录 <details> 是否展开：操作成功后据此决定是立即重拉还是等下次展开（验收 G3）。
   const auditsOpenRef = useRef(false);
 
-  const filteredAccounts = useMemo(
+  // ---- 账户管理（阶段一）----
+  // 新接口探测：options 404 = 后端未升级 → 降级为原有功能（列表 / 详情 / 下单 / 持仓 /
+  // 资金分配 / 策略订阅 / 操作记录全部照旧），并提示「新功能需要后端升级后可用」。
+  const [optionsState, setOptionsState] = useState<'loading' | 'ready' | 'legacy'>('loading');
+  const [accountOptions, setAccountOptions] = useState<AccountOptions | null>(null);
+  const [upgradeRequired, setUpgradeRequired] = useState(false);
+  const [freezeDialog, setFreezeDialog] = useState<'freeze' | 'unfreeze' | null>(null);
+  const [notesValue, setNotesValue] = useState('');
+
+  const newBackend = optionsState === 'ready' && accountOptions != null;
+
+  useEffect(() => {
+    let cancelled = false;
+    loadAccountOptions()
+      .then((opts) => {
+        if (cancelled) return;
+        setAccountOptions(opts);
+        setOptionsState('ready');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setOptionsState('legacy');
+        if (isBackendNotUpgraded(err)) setUpgradeRequired(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // 市场分段（?ac=，沿用既有交互）→ 账户筛选（q/category/mode/status，存 URL）→ 分页
+  const acctFilters = useMemo(() => readAccountFilters(searchParams), [searchParams]);
+  const acctPagination = useMemo(() => readAccountPagination(searchParams), [searchParams]);
+  const marketAccounts = useMemo(
     () => accounts.filter((a) => a.assetClass === filterAc),
     [accounts, filterAc],
+  );
+  const filteredAccounts = useMemo(
+    () => sortAccounts(filterAccounts(marketAccounts, acctFilters)),
+    [marketAccounts, acctFilters],
+  );
+  const accountsPage = useMemo(
+    () => paginateAccounts(filteredAccounts, acctPagination.page, acctPagination.size),
+    [filteredAccounts, acctPagination],
   );
 
   const hasOpenOrders = orders.some((o) => o.status === 'NEW' || o.status === 'SUBMITTED');
@@ -216,8 +287,13 @@ export function PaperPage() {
       const next = new URLSearchParams(searchParams);
       next.set('ac', linked.assetClass);
       setSearchParams(next, { replace: true });
+    } else if (!matchesAccountFilters(linked, acctFilters)) {
+      // 阶段一筛选（q/category/mode/status）把深链账户挡住时清掉筛选，保证详情可见
+      const next = new URLSearchParams(searchParams);
+      for (const key of ['q', 'category', 'mode', 'status', 'page']) next.delete(key);
+      setSearchParams(next, { replace: true });
     }
-  }, [accountParam, accounts, filterAc, searchParams, setSearchParams]);
+  }, [accountParam, accounts, filterAc, searchParams, setSearchParams, acctFilters]);
 
   useEffect(() => {
     // 深链账户优先：account 参数指向的账户哪怕不在当前 ac 过滤结果里，
@@ -301,7 +377,10 @@ export function PaperPage() {
   }, [loadAudits]);
 
   useEffect(() => {
-    if (detail) setRenameValue(detail.name ?? '');
+    if (detail) {
+      setRenameValue(detail.name ?? '');
+      setNotesValue(detail.notes ?? '');
+    }
   }, [detail]);
 
   useEffect(() => {
@@ -329,6 +408,34 @@ export function PaperPage() {
       cancelled = true;
     };
   }, [detail?.assetClass, selectedId]);
+
+  // ---- 实盘账户下单限制（账户管理阶段一）----
+  const liveAccount = detail ? accountModeOf(detail) === 'LIVE' : false;
+  const frozenAccount = detail ? accountStatusOf(detail) === 'FROZEN' : false;
+  const authBlocked = liveAccount && (detail?.authStatus ?? 'UNCONFIGURED') !== 'ACTIVE';
+  // 实盘账户锁定使用账户绑定的连接：按账户 venue 过滤 ACTIVE 连接（旧后端无 venue，保持原样）
+  const accountConnections = useMemo(
+    () =>
+      liveAccount && detail?.venue
+        ? activeConnections.filter((c) => c.venue === detail.venue)
+        : activeConnections,
+    [activeConnections, liveAccount, detail?.venue],
+  );
+
+  useEffect(() => {
+    // 实盘账户不能下模拟单：锁定实盘模式
+    if (liveAccount) {
+      setOrderForm((f) => (f.mode === 'LIVE' ? f : { ...f, mode: 'LIVE' }));
+    }
+  }, [liveAccount]);
+
+  useEffect(() => {
+    // 自动选中账户绑定的连接：当前选择不在候选里时选第一个
+    if (!liveAccount || accountConnections.length === 0) return;
+    if (accountConnections.some((c) => c.publicId === orderForm.connectionPublicId)) return;
+    const first = accountConnections[0];
+    if (first) setOrderForm((f) => ({ ...f, connectionPublicId: first.publicId }));
+  }, [liveAccount, accountConnections, orderForm.connectionPublicId]);
 
   useEffect(() => {
     const q = orderForm.searchQ.trim();
@@ -395,6 +502,31 @@ export function PaperPage() {
     setSearchParams(next, { replace: true });
   }
 
+  /** 翻页：页码写 URL（0 = 不写，保持 URL 短小）。 */
+  function setAccountsPage(next: number) {
+    const merged = new URLSearchParams(searchParams);
+    if (next > 0) merged.set('page', String(next));
+    else merged.delete('page');
+    setSearchParams(merged, { replace: true });
+  }
+
+  /** 改筛选：写 URL 并回到第 0 页；默认值对应的键从 URL 移除。 */
+  function patchAcctFilters(patch: Partial<AccountFilters>) {
+    const mergedFilters: AccountFilters = { ...acctFilters, ...patch };
+    const filterParams = accountFiltersToSearchParams(mergedFilters, 0, acctPagination.size);
+    const merged = new URLSearchParams(searchParams);
+    for (const key of ['q', 'category', 'mode', 'status', 'page']) merged.delete(key);
+    for (const [key, value] of filterParams) merged.set(key, value);
+    setSearchParams(merged, { replace: true });
+  }
+
+  /** 清除全部账户筛选（保留 ac / account / tab 等既有参数）。 */
+  function clearAcctFilters() {
+    const merged = new URLSearchParams(searchParams);
+    for (const key of ['q', 'category', 'mode', 'status', 'page']) merged.delete(key);
+    setSearchParams(merged, { replace: true });
+  }
+
   async function onCreateAccount(e: FormEvent) {
     e.preventDefault();
     setCreateError('');
@@ -433,16 +565,44 @@ export function PaperPage() {
     setPending(true);
     setDetailError(null);
     try {
-      const acct = await updateAccount(selectedId, { name: renameValue.trim() });
-      setDetail(acct);
+      if (newBackend) {
+        // 新后端：PATCH /api/v1/accounts/{id}（名称 + 备注，冻结中也可用）
+        const acct = await patchAccountView(selectedId, {
+          name: renameValue.trim(),
+          notes: notesValue.trim(),
+        });
+        setDetail((prev) =>
+          prev && prev.publicId === acct.publicId ? { ...prev, name: acct.name, notes: acct.notes } : prev,
+        );
+        setNotice(t('accounts_rename_saved'));
+      } else {
+        await updateAccount(selectedId, { name: renameValue.trim() });
+      }
       setRenaming(false);
       await loadAccounts();
     } catch (err) {
       if (err instanceof ApiError) setDetailError(apiErrorText(err, lang));
-      else setDetailError('改名失败');
+      else setDetailError(t('accounts_rename_failed'));
     } finally {
       setPending(false);
     }
+  }
+
+  /** 新建 / 冻结 / 解冻 / 金额变动后统一刷新：详情 + 列表 + 操作记录。 */
+  const refreshAfterAccountAction = useCallback(async () => {
+    if (selectedId) await refreshDetail(selectedId);
+    await loadAccounts();
+    refreshAudits();
+  }, [selectedId, refreshDetail, loadAccounts, refreshAudits]);
+
+  /** 三步弹窗创建成功：刷新列表、对齐市场分段并选中新账户。 */
+  async function onAccountCreatedV2(account: AccountView) {
+    await loadAccounts();
+    if (account.assetClass !== filterAc) {
+      setFilterAc(account.assetClass);
+    }
+    setSelectedId(account.publicId);
+    setMobilePane('detail');
   }
 
   async function onDeleteAccount(force: boolean) {
@@ -463,6 +623,13 @@ export function PaperPage() {
       if (typed == null || typed.trim() !== expected) return;
     } else {
       if (!window.confirm(`确定删除账户「${label}」？此操作不可恢复。`)) return;
+      // R3（需求 §4.2 / §9.2）：删除实盘账户要输入账户名确认；绑定的授权一并清除。
+      // 账户没有名称时以 publicId 为准（详情头部显示的也是它）。
+      if (detail && accountModeOf(detail) === 'LIVE') {
+        const expected = detail.name?.trim() || selectedId;
+        const typed = window.prompt(t('accounts_delete_live_prompt').replace('{name}', expected));
+        if (typed == null || typed.trim() !== expected) return;
+      }
     }
     setPending(true);
     setDetailError(null);
@@ -511,6 +678,15 @@ export function PaperPage() {
     e.preventDefault();
     if (!selectedId || !detail) return;
     setOrderError('');
+    // 授权未生效时前端直接拦下；冻结账户照常提交（R2：减仓/平仓放行、开仓由后端判定并给出可读原因）
+    if (authBlocked) {
+      setOrderError(t('accounts_order_auth_required'));
+      return;
+    }
+    if (liveAccount && orderForm.mode !== 'LIVE') {
+      setOrderError(t('accounts_order_live_locked'));
+      return;
+    }
     const { instrumentId, side, quantity, price, orderType, limitPrice } = orderForm;
     if (!instrumentId.trim()) {
       setOrderError('请搜索并选择标的');
@@ -589,7 +765,8 @@ export function PaperPage() {
     }
   }
 
-  const selected = filteredAccounts.find((a) => a.publicId === selectedId) ?? null;
+  // 详情选中账户不再依赖列表筛选结果：筛选把账户挡住时详情区保持可见（列表仅是入口）
+  const selected = accounts.find((a) => a.publicId === selectedId) ?? null;
   const orderPlaceholder =
     detail?.assetClass === 'CN_STOCK' ? 'CN:SPOT:000001.SZ' : 'BINANCE:SPOT:BTC-USDT';
 
@@ -638,6 +815,12 @@ export function PaperPage() {
 
         {notice ? <p className="small success">{notice}</p> : null}
         {listError ? <p className="field-error">{listError}</p> : null}
+        {upgradeRequired ? (
+          // 旧后端降级提示：新功能不可用，原有功能照常
+          <p className="small muted" data-testid="accounts-upgrade-notice">
+            {t('accounts_upgrade_notice')}
+          </p>
+        ) : null}
 
         {pageTab === 'accounts' ? (
         <>
@@ -646,7 +829,7 @@ export function PaperPage() {
             <div className="panel-head">
               <h2 className="panel-title">账户</h2>
               <div className="panel-head-actions">
-                <span className="badge">{loadingList ? '…' : `${filteredAccounts.length} 个`}</span>
+                <span className="badge">{loadingList ? '…' : `${accountsPage.total} 个`}</span>
                 <button
                   type="button"
                   className="btn btn-sm btn-primary"
@@ -678,13 +861,65 @@ export function PaperPage() {
                 </button>
               </div>
             </div>
+            {/* 阶段一筛选：关键字 + 类别 / 模式 / 状态，条件写入 URL（与提醒页同做法） */}
+            <div className="acct-toolbar">
+              <div className="acct-filter-row">
+                <input
+                  className="input"
+                  value={acctFilters.q}
+                  placeholder={t('accounts_search_placeholder')}
+                  aria-label={t('accounts_search_placeholder')}
+                  onChange={(e) => patchAcctFilters({ q: e.target.value })}
+                />
+              </div>
+              <div className="acct-filter-row">
+                <select
+                  className="select"
+                  value={acctFilters.category}
+                  aria-label={t('accounts_filter_category')}
+                  onChange={(e) => patchAcctFilters({ category: e.target.value as AccountFilterCategory })}
+                >
+                  <option value="">{`${t('accounts_filter_category')} · ${t('accounts_filter_all')}`}</option>
+                  <option value="OWN">{enumLabel(ACCOUNT_CATEGORY_LABELS, 'OWN', lang)}</option>
+                  <option value="CRYPTO">{enumLabel(ACCOUNT_CATEGORY_LABELS, 'CRYPTO', lang)}</option>
+                  <option value="A_SHARE">{enumLabel(ACCOUNT_CATEGORY_LABELS, 'A_SHARE', lang)}</option>
+                </select>
+                <select
+                  className="select"
+                  value={acctFilters.mode}
+                  aria-label={t('accounts_filter_mode')}
+                  onChange={(e) => patchAcctFilters({ mode: e.target.value as AccountFilterMode })}
+                >
+                  <option value="">{`${t('accounts_filter_mode')} · ${t('accounts_filter_all')}`}</option>
+                  <option value="PAPER">{enumLabel(EXEC_ENV_LABELS, 'PAPER', lang)}</option>
+                  <option value="LIVE">{enumLabel(EXEC_ENV_LABELS, 'LIVE', lang)}</option>
+                </select>
+                <select
+                  className="select"
+                  value={acctFilters.status}
+                  aria-label={t('accounts_filter_status')}
+                  onChange={(e) => patchAcctFilters({ status: e.target.value as AccountFilterStatus })}
+                >
+                  <option value="">{`${t('accounts_filter_status')} · ${t('accounts_filter_all')}`}</option>
+                  <option value="ACTIVE">{enumLabel(ACCOUNT_STATUS_LABELS, 'ACTIVE', lang)}</option>
+                  <option value="FROZEN">{enumLabel(ACCOUNT_STATUS_LABELS, 'FROZEN', lang)}</option>
+                </select>
+                {hasActiveAccountFilters(acctFilters) ? (
+                  <button type="button" className="btn btn-sm" onClick={clearAcctFilters}>
+                    {t('alerts_filter_clear')}
+                  </button>
+                ) : null}
+              </div>
+            </div>
             <div className="strategy-list">
-              {!loadingList && filteredAccounts.length === 0 && (
+              {!loadingList && accountsPage.total === 0 && (
                 <p className="small muted" style={{ padding: 12 }}>
-                  当前市场暂无模拟账户。点击「新建账户」开始。
+                  {accounts.length > 0
+                    ? t('accounts_empty_filtered')
+                    : '当前市场暂无模拟账户。点击「新建账户」开始。'}
                 </p>
               )}
-              {filteredAccounts.map((a) => (
+              {accountsPage.items.map((a) => (
                 <button
                   key={a.publicId}
                   type="button"
@@ -706,12 +941,48 @@ export function PaperPage() {
                       {t('paper_test_badge')}
                     </span>
                   ) : null}
+                  {/* 阶段一：行内状态标签（类别 + 实盘 + 状态 + 实盘时的授权状态，旧后端缺字段按默认值显示） */}
+                  <AccountStatusBadge
+                    compact
+                    category={accountCategoryOf(a)}
+                    mode={accountModeOf(a)}
+                    status={accountStatusOf(a)}
+                    authStatus={a.authStatus ?? null}
+                  />
                   <span className="small muted">
                     {shortId(a.publicId)} · {formatDate(a.createdAt)} · {a.currency}
                   </span>
                 </button>
               ))}
             </div>
+            {accountsPage.pages > 1 ? (
+              <div className="paper-audits-foot" style={{ padding: '8px 12px' }}>
+                <span className="small muted">
+                  {t('accounts_page_info')
+                    .replace('{total}', String(accountsPage.total))
+                    .replace('{page}', String(accountsPage.page + 1))
+                    .replace('{pages}', String(accountsPage.pages))}
+                </span>
+                <div className="acct-actions-row">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={accountsPage.page <= 0}
+                    onClick={() => setAccountsPage(accountsPage.page - 1)}
+                  >
+                    {t('accounts_page_prev')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={accountsPage.page >= accountsPage.pages - 1}
+                    onClick={() => setAccountsPage(accountsPage.page + 1)}
+                  >
+                    {t('accounts_page_next')}
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </aside>
 
           <section className="panel detail-pane">
@@ -739,6 +1010,15 @@ export function PaperPage() {
                     </div>
                   </div>
                   <div className="panel-actions">
+                    {newBackend && detail ? (
+                      // 阶段一：类别 / 模式 / 状态 / 授权状态标签
+                      <AccountStatusBadge
+                        category={accountCategoryOf(detail)}
+                        mode={accountModeOf(detail)}
+                        status={accountStatusOf(detail)}
+                        authStatus={detail.authStatus ?? null}
+                      />
+                    ) : null}
                     {detail?.testAccount ? (
                       <span className="badge badge-warn" title={t('paper_test_badge_title')}>
                         {t('paper_test_badge')}
@@ -767,6 +1047,21 @@ export function PaperPage() {
                     >
                       改名
                     </button>
+                    {newBackend && detail ? (
+                      // 冻结 / 解冻（阶段一）：结果提示里说明撤单与在途挂单
+                      <button
+                        type="button"
+                        className={`btn btn-sm${accountStatusOf(detail) === 'FROZEN' ? ' btn-primary' : ''}`}
+                        onClick={() =>
+                          setFreezeDialog(accountStatusOf(detail) === 'FROZEN' ? 'unfreeze' : 'freeze')
+                        }
+                        disabled={pending}
+                      >
+                        {accountStatusOf(detail) === 'FROZEN'
+                          ? t('accounts_unfreeze_btn')
+                          : t('accounts_freeze_btn')}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="btn btn-sm"
@@ -795,6 +1090,25 @@ export function PaperPage() {
                     ) : null}
                   </div>
                 </div>
+
+                {newBackend && detail && accountStatusOf(detail) === 'FROZEN' ? (
+                  // 冻结横幅：原因 + 时间 + 冻结期间的行为说明（需求 §4.3）
+                  <p className="acct-frozen-banner">
+                    {t('accounts_frozen_banner')}
+                    {detail.frozenReason ? (
+                      <>
+                        {' '}
+                        · {t('accounts_frozen_reason')}：{detail.frozenReason}
+                      </>
+                    ) : null}
+                    {detail.frozenAt ? (
+                      <>
+                        {' '}
+                        · {t('accounts_frozen_at')}：{formatLocaleDateTime(detail.frozenAt, lang)}
+                      </>
+                    ) : null}
+                  </p>
+                ) : null}
 
                 {stats ? (
                   <div className="metric-strip" style={{ margin: 12 }}>
@@ -852,7 +1166,7 @@ export function PaperPage() {
                     onSubmit={(e) => void onRename(e)}
                   >
                     <div className="toolbar">
-                      <div className="toolbar-group" style={{ flex: 1 }}>
+                      <div className="toolbar-group" style={{ flex: 1, flexWrap: 'wrap' }}>
                         <input
                           className="input"
                           style={{ flex: '1 1 140px', minWidth: 0, maxWidth: '100%' }}
@@ -862,6 +1176,18 @@ export function PaperPage() {
                           placeholder="账户名称（可空）"
                           aria-label="账户名称"
                         />
+                        {newBackend ? (
+                          // 阶段一：名称 + 备注一起 PATCH（冻结中也可改）
+                          <input
+                            className="input"
+                            style={{ flex: '1 1 180px', minWidth: 0, maxWidth: '100%' }}
+                            value={notesValue}
+                            onChange={(e) => setNotesValue(e.target.value)}
+                            maxLength={500}
+                            placeholder={t('accounts_notes_placeholder')}
+                            aria-label={t('accounts_notes_label')}
+                          />
+                        ) : null}
                         <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>
                           保存
                         </button>
@@ -888,6 +1214,41 @@ export function PaperPage() {
                   accountCash={selected.cash}
                   assetClass={selected.assetClass}
                 />
+
+                {/* 阶段一「资金」区：入金 / 出金 / 重置 + 流水（仅新后端；分配卡片照旧保留） */}
+                {newBackend ? (
+                  <div className="panel-body">
+                    <AccountCashPanel
+                      account={detail ?? selected}
+                      onChanged={() => void refreshAfterAccountAction()}
+                    />
+                  </div>
+                ) : null}
+
+                {/* 阶段一「授权」区：仅实盘币圈账户（仅新后端） */}
+                {newBackend && accountOptions && detail
+                  ? accountModeOf(detail) === 'LIVE' &&
+                    accountCategoryOf(detail) === 'CRYPTO' && (
+                      <div className="panel-body">
+                        <AccountAuthorizationPanel
+                          account={detail}
+                          options={accountOptions}
+                          onChanged={() => void refreshAfterAccountAction()}
+                        />
+                      </div>
+                    )
+                  : null}
+
+                {/* 阶段二「关联交易」区块（任务 I.4 / 需求 §4.5）：交易管理后端就绪才渲染，
+                    旧后端整块不出现（面板内部自探测，options 404 / 405 时返回 null）。 */}
+                {selected ? (
+                  <div className="panel-body">
+                    <AccountTradesPanel
+                      accountPublicId={selected.publicId}
+                      refreshToken={positionsToken}
+                    />
+                  </div>
+                ) : null}
 
                 <div className="panel-body">
                   <h3 className="panel-subtitle">持仓</h3>
@@ -1006,9 +1367,17 @@ export function PaperPage() {
                               }))
                             }
                           >
-                            <option value="PAPER">{enumLabel(EXEC_ENV_LABELS, 'PAPER', lang)}</option>
+                            {/* 实盘账户不能下模拟单：禁用模拟选项并锁定实盘 */}
+                            <option value="PAPER" disabled={liveAccount}>
+                              {enumLabel(EXEC_ENV_LABELS, 'PAPER', lang)}
+                            </option>
                             <option value="LIVE">{enumLabel(EXEC_ENV_LABELS, 'LIVE', lang)}</option>
                           </select>
+                          {liveAccount ? (
+                            <p className="small muted" style={{ margin: '4px 0 0' }}>
+                              {t('accounts_order_live_locked')}
+                            </p>
+                          ) : null}
                         </div>
                         {orderForm.mode === 'LIVE' ? (
                           <>
@@ -1031,12 +1400,18 @@ export function PaperPage() {
                                 }
                               >
                                 <option value="">选择 ACTIVE 连接</option>
-                                {activeConnections.map((c) => (
+                                {/* 实盘账户：只列账户绑定交易所的连接；模拟/旧账户：全部 ACTIVE 连接 */}
+                                {accountConnections.map((c) => (
                                   <option key={c.publicId} value={c.publicId}>
                                     {(c.label || c.venue) + ` · ${c.network}`}
                                   </option>
                                 ))}
                               </select>
+                              {liveAccount && detail?.venue ? (
+                                <p className="small muted" style={{ margin: '4px 0 0' }}>
+                                  {t('accounts_order_connection_bound')} · {detail.venue}
+                                </p>
+                              ) : null}
                             </div>
                           </>
                         ) : null}
@@ -1121,8 +1496,15 @@ export function PaperPage() {
                       </div>
                     )}
                     <div className="field field-span-2">
+                      {/* 冻结说明（R2：提示不拦截，减仓/平仓照常提交，开仓由后端拒绝并给出原因）；授权未生效仍禁用 */}
+                      {frozenAccount ? <p className="small muted">{t('accounts_order_frozen_hint')}</p> : null}
+                      {authBlocked ? <p className="field-error">{t('accounts_order_auth_required')}</p> : null}
                       {orderError ? <p className="field-error">{orderError}</p> : null}
-                      <button type="submit" className="btn btn-primary" disabled={pending}>
+                      <button
+                        type="submit"
+                        className="btn btn-primary"
+                        disabled={pending || authBlocked}
+                      >
                         提交订单
                       </button>
                     </div>
@@ -1311,7 +1693,19 @@ export function PaperPage() {
           />
         )}
 
-        {showCreate ? (
+        {/* 阶段一三步新建（新后端）：选类别 → 选模式 → 填信息；旧后端降级为原简单表单 */}
+        {showCreate && newBackend && accountOptions ? (
+          <AccountCreateModal
+            options={accountOptions}
+            defaultAssetClass={filterAc}
+            onClose={() => setShowCreate(false)}
+            onCreated={(account) => {
+              setShowCreate(false);
+              void onAccountCreatedV2(account);
+            }}
+          />
+        ) : null}
+        {showCreate && !newBackend ? (
           <div
             className="modal-backdrop is-open"
             role="presentation"
@@ -1388,6 +1782,20 @@ export function PaperPage() {
               </form>
             </div>
           </div>
+        ) : null}
+
+        {/* 冻结 / 解冻弹窗（阶段一，仅新后端）：结果提示说明撤单数与在途挂单 */}
+        {freezeDialog && detail ? (
+          <AccountFreezeDialog
+            action={freezeDialog}
+            account={detail}
+            onClose={() => setFreezeDialog(null)}
+            onDone={(message) => {
+              setFreezeDialog(null);
+              setNotice(message);
+              void refreshAfterAccountAction();
+            }}
+          />
         ) : null}
       </div>
     </AppShell>

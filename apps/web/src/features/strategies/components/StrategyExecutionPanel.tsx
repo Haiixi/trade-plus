@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
 import { apiErrorText } from '../../../shared/http/errors';
+import { enumLabel, EXEC_ENV_LABELS } from '../../../shared/enumLabels';
 import { useI18n } from '../../../shared/i18n';
 import { fetchAllocations, type AllocationItem } from '../../allocation/api';
 import { fetchAccounts } from '../../paper/api';
 import type { AccountSummary } from '../../paper/types';
+import { loadTradeOptions } from '../../trades/api';
 import { updateSubscriptionExecution } from '../../subscriptions/api';
 import type { SubscriptionSummary } from '../types';
 
@@ -45,7 +47,7 @@ function draftOf(sub: SubscriptionSummary): RowDraft {
  * 不同周期共享同一个资金桶，但可以用「子额度」限制每个订阅最多占用的名义金额。
  */
 export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: Props) {
-  const { lang } = useI18n();
+  const { lang, t } = useI18n();
   const zh = lang === 'zh';
 
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
@@ -55,6 +57,24 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
   const [savingId, setSavingId] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [okId, setOkId] = useState<string | null>(null);
+
+  // Q-13 旧入口收敛：交易管理就绪后本面板只读 + 跳转；旧后端行为与升级前完全一致；
+  // 探测中先显示加载态避免「保存」按钮闪烁。
+  const [tradeBackend, setTradeBackend] = useState<'loading' | 'ready' | 'legacy'>('loading');
+  useEffect(() => {
+    let cancelled = false;
+    loadTradeOptions()
+      .then(() => {
+        if (!cancelled) setTradeBackend('ready');
+      })
+      .catch(() => {
+        if (!cancelled) setTradeBackend('legacy');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const readOnly = tradeBackend === 'ready';
 
   const rows = useMemo(() => subscriptions ?? [], [subscriptions]);
 
@@ -132,15 +152,28 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
 
   const accountName = (id: string) => accounts.find((a) => a.publicId === id)?.name ?? id.slice(0, 8);
 
+  // Q-13：探测中先显示加载态，避免「保存」按钮闪烁
+  if (tradeBackend === 'loading') {
+    return (
+      <section className="exec-panel" data-testid="strategy-execution-panel">
+        <p className="muted small" data-testid="execution-probe-loading">
+          {t('trades_loading')}
+        </p>
+      </section>
+    );
+  }
+
   return (
     <section className="exec-panel" data-testid="strategy-execution-panel">
       <div className="exec-panel-head">
         <div>
           <h3 className="exec-panel-title">{zh ? '执行账户' : 'Execution'}</h3>
           <p className="exec-panel-sub">
-            {zh
-              ? '每个标的/周期单独绑定账户与资金桶；子额度是它在该桶里的名义上限。'
-              : 'Each instrument/interval binds an account and a capital bucket; the sub-limit caps its notional in that bucket.'}
+            {readOnly
+              ? t('trades_legacy_readonly_note')
+              : zh
+                ? '每个标的/周期单独绑定账户与资金桶；子额度是它在该桶里的名义上限。'
+                : 'Each instrument/interval binds an account and a capital bucket; the sub-limit caps its notional in that bucket.'}
           </p>
         </div>
         <Link className="btn btn-sm btn-ghost" to={`/paper?ac=${encodeURIComponent(assetClass)}&tab=subscriptions`}>
@@ -176,6 +209,9 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
                   ? { cls: 'chip chip-ok', text: zh ? `已绑定 · ${bound}` : `bound · ${bound}` }
                   : { cls: 'chip chip-warn', text: zh ? '未绑定账户' : 'no account' };
             const bucketMissing = draft.mode !== 'OFF' && draft.accountId && !draft.allocationId;
+            const allocation = (allocationsByAccount[draft.accountId] ?? []).find(
+              (a) => a.publicId === draft.allocationId,
+            );
             return (
               <article className="exec-card" key={sub.publicId}>
                 <header className="exec-card-head">
@@ -186,6 +222,45 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
                   <span className={status.cls}>{status.text}</span>
                 </header>
 
+                {readOnly ? (
+                  // Q-13：交易管理就绪后只读展示执行绑定 + 跳转，保存入口去掉
+                  <div className="exec-grid" data-testid="execution-readonly">
+                    <div>
+                      <span className="field-label">{zh ? '模式' : 'Mode'}</span>
+                      <div>{enumLabel(EXEC_ENV_LABELS, draft.mode, lang)}</div>
+                    </div>
+                    <div>
+                      <span className="field-label">{zh ? '账户' : 'Account'}</span>
+                      <div>{bound ?? (zh ? '未选择' : 'none')}</div>
+                    </div>
+                    <div>
+                      <span className="field-label">{zh ? '资金桶' : 'Bucket'}</span>
+                      <div>
+                        {allocation
+                          ? `${allocation.strategyName ?? allocation.publicId.slice(0, 8)} · ${allocation.allocatedAmount}`
+                          : draft.allocationId
+                            ? draft.allocationId.slice(0, 8)
+                            : zh
+                              ? '账户级'
+                              : 'account level'}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="field-label">{zh ? '子额度' : 'Sub-limit'}</span>
+                      <div>{draft.maxNotional || (zh ? '不限制' : 'no cap')}</div>
+                    </div>
+                    <div>
+                      <span className="field-label">{zh ? '固定数量' : 'Fixed qty'}</span>
+                      <div>{draft.qty || (zh ? '自动算手数' : 'auto size')}</div>
+                    </div>
+                    <div className="exec-actions">
+                      <Link className="btn btn-sm btn-primary" to="/trades" data-testid="execution-goto-trades">
+                        {t('trades_goto_trades')}
+                      </Link>
+                    </div>
+                  </div>
+                ) : (
+                  <>
                 <div className="exec-grid">
                   <label className="field">
                     <span className="field-label">{zh ? '模式' : 'Mode'}</span>
@@ -283,6 +358,8 @@ export function StrategyExecutionPanel({ assetClass, subscriptions, onSaved }: P
                   <p className="exec-ok" role="status">
                     {zh ? '已保存' : 'Saved'}
                   </p>
+                )}
+                  </>
                 )}
               </article>
             );
