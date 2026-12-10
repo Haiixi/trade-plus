@@ -40,6 +40,9 @@ public interface ShadowOrderRepository extends JpaRepository<ShadowOrder, Long> 
 
     List<ShadowOrder> findByTradeTaskId(Long tradeTaskId);
 
+    /** 列表批量取影子订单，避免逐条交易查询。 */
+    List<ShadowOrder> findByTradeTaskIdIn(Collection<Long> tradeTaskIds);
+
     /** 明细汇总：被风控 / 规则拦截的未执行次数。 */
     long countByTradeTaskIdAndReasonIn(Long tradeTaskId, Collection<String> reasons);
 

@@ -89,6 +89,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     java.util.List<com.tradepulse.paper.domain.Order> findByTradeTaskId(Long tradeTaskId);
 
+    /** 列表批量取订单，避免逐条交易查询。 */
+    java.util.List<com.tradepulse.paper.domain.Order> findByTradeTaskIdIn(
+            java.util.Collection<Long> tradeTaskIds);
+
     /** 交易盈亏统计（FIFO）：状态 FILLED，按 created_at、id 升序。 */
     java.util.List<com.tradepulse.paper.domain.Order> findByTradeTaskIdAndStatusOrderByCreatedAtAscIdAsc(
             Long tradeTaskId, String status);

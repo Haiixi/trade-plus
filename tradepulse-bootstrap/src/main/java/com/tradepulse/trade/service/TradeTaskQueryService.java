@@ -8,10 +8,12 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -149,32 +151,55 @@ public class TradeTaskQueryService {
     /** 单个交易视图：状态推导 + 统计（口径见类注释）。 */
     @Transactional(readOnly = true)
     public TradeTaskView viewOf(TradeTask task) {
-        Account account = accountRepository.findById(task.getAccountId()).orElse(null);
-        Strategy strategy = strategyRepository.findById(task.getStrategyId()).orElse(null);
-        StrategySubscription subscription = subscriptionRepository.findById(task.getSubscriptionId()).orElse(null);
-        StrategyAllocation allocation = task.getAllocationId() == null
-                ? null
-                : allocationRepository.findById(task.getAllocationId()).orElse(null);
-        String authStatus = authStatusOf(account);
+        return viewOf(task, new ViewCache());
+    }
+
+    /**
+     * 视图构建的请求内缓存：列表页会为同一批交易逐条构建视图，账户、策略、订阅、资金桶、
+     * 执行模式、连接状态、最近信号在同一请求内不会变，按 id 复用即可，避免 N 倍重复查询。
+     */
+    private static final class ViewCache {
+        private final Map<Long, Optional<Account>> accounts = new HashMap<>();
+        private final Map<Long, Optional<Strategy>> strategies = new HashMap<>();
+        private final Map<Long, Optional<StrategySubscription>> subscriptions = new HashMap<>();
+        private final Map<Long, Optional<StrategyAllocation>> allocations = new HashMap<>();
+        private final Map<Long, Optional<Connection>> connections = new HashMap<>();
+        private final Map<String, String> executionModes = new HashMap<>();
+        private final Map<String, BigDecimal> usedAmounts = new HashMap<>();
+        private final Map<String, BigDecimal> unrealized = new HashMap<>();
+        private final Map<Long, Optional<Signal>> lastSignals = new HashMap<>();
+        private final Map<Long, List<ShadowOrder>> shadowOrders = new HashMap<>();
+        private final Map<Long, List<Order>> orders = new HashMap<>();
+        private final Map<Long, List<Fill>> fillsByOrder = new HashMap<>();
+        private boolean fillsPreloaded;
+    }
+
+    private TradeTaskView viewOf(TradeTask task, ViewCache cache) {
+        Account account = accountOf(task.getAccountId(), cache);
+        Strategy strategy = strategyOf(task.getStrategyId(), cache);
+        StrategySubscription subscription = subscriptionOf(task.getSubscriptionId(), cache);
+        StrategyAllocation allocation = allocationOf(task.getAllocationId(), cache);
+        String authStatus = authStatusOf(account, cache);
         String executionJsonMode = subscription == null || subscription.getExecutionJson() == null
                 ? null
                 : String.valueOf(subscription.getExecutionJson().getOrDefault("mode", "OFF"));
         String resolvedExecutionMode = account == null
                 ? "MANUAL"
-                : executionModeService
-                        .resolve(account.getId(), task.getStrategyId(), task.getInstrumentId())
-                        .getMode();
+                : executionModeOf(account, task, cache);
         TradeTaskStatusResolver.Resolved resolved = statusResolver.resolve(
                 TradeTaskStatusResolver.StatusInput.of(
                         task, account, strategy, subscription, authStatus,
                         executionJsonMode, resolvedExecutionMode));
 
         Long allocationId = task.getAllocationId();
+        String scopeKey = allocationId + ":" + task.getInstrumentId();
         BigDecimal usedAmount = allocationId == null
                 ? ZERO
-                : scale(positionRepository.usedNotionalByAllocationAndInstrument(
-                        allocationId, task.getInstrumentId()));
-        BigDecimal unrealized = unrealizedOf(allocationId, task.getInstrumentId());
+                : scale(cache.usedAmounts.computeIfAbsent(
+                        scopeKey,
+                        key -> positionRepository.usedNotionalByAllocationAndInstrument(
+                                allocationId, task.getInstrumentId())));
+        BigDecimal unrealized = unrealizedOf(allocationId, task.getInstrumentId(), cache);
         Instant todayStart = LocalDate.now(ZoneOffset.UTC).atStartOfDay().toInstant(ZoneOffset.UTC);
         BigDecimal todayRealized = ZERO;
 
@@ -186,12 +211,14 @@ public class TradeTaskQueryService {
         BigDecimal maxDrawdown;
         int closedTrades;
         int winCount;
-        long blockedCount = shadowOrderRepository
-                .countByTradeTaskIdAndReasonIn(task.getId(), BLOCKED_REASONS);
+        long blockedCount = shadowsOf(task.getId(), cache).stream()
+                .filter(shadowOrder -> shadowOrder.getReason() != null
+                        && BLOCKED_REASONS.contains(shadowOrder.getReason()))
+                .count();
         List<BigDecimal> closedPnls;
         if (shadow) {
             // 影子运行：没有真实订单，统计来自影子订单（CLOSED 的 pnl 合计计入已实现盈亏）
-            List<ShadowOrder> shadows = shadowOrderRepository.findByTradeTaskId(task.getId());
+            List<ShadowOrder> shadows = shadowsOf(task.getId(), cache);
             ordersCount = shadows.size();
             lastOrderAt = shadows.stream()
                     .map(ShadowOrder::getOpenedAt)
@@ -236,14 +263,20 @@ public class TradeTaskQueryService {
                     .toList();
             fees = ZERO;
         } else {
-            List<Order> filledAsc = orderRepository
-                    .findByTradeTaskIdAndStatusOrderByCreatedAtAscIdAsc(
-                            task.getId(), ORDER_STATUS_FILLED);
+            List<Order> allOrders = ordersOf(task.getId(), cache);
+            List<Order> filledAsc = allOrders.stream()
+                    .filter(order -> ORDER_STATUS_FILLED.equals(order.getStatus()))
+                    .sorted(Comparator.comparing(Order::getCreatedAt,
+                                    Comparator.nullsFirst(Comparator.naturalOrder()))
+                            .thenComparing(Order::getId,
+                                    Comparator.nullsFirst(Comparator.naturalOrder())))
+                    .toList();
             List<ClosedTradeCalculator.ClosedTrade> trades = ClosedTradeCalculator.calculate(filledAsc);
-            ordersCount = orderRepository.countByTradeTaskId(task.getId());
-            lastOrderAt = orderRepository
-                    .findFirstByTradeTaskIdOrderByCreatedAtDescIdDesc(task.getId())
+            ordersCount = allOrders.size();
+            lastOrderAt = allOrders.stream()
                     .map(Order::getCreatedAt)
+                    .filter(Objects::nonNull)
+                    .max(Instant::compareTo)
                     .orElse(null);
             realized = ZERO;
             for (ClosedTradeCalculator.ClosedTrade trade : trades) {
@@ -257,13 +290,10 @@ public class TradeTaskQueryService {
             closedPnls = trades.stream().map(ClosedTradeCalculator.ClosedTrade::pnl).toList();
             closedTrades = trades.size();
             winCount = (int) trades.stream().filter(t -> t.pnl().signum() > 0).count();
-            fees = feesOf(task.getId());
+            fees = feesOf(allOrders, cache);
         }
 
-        Instant lastSignalAt = signalRepository
-                .findFirstBySubscriptionIdOrderByCreatedAtDesc(task.getSubscriptionId())
-                .map(Signal::getCreatedAt)
-                .orElse(null);
+        Instant lastSignalAt = lastSignalOf(task.getSubscriptionId(), cache);
 
         return new TradeTaskView(
                 task.getPublicId(),
@@ -345,7 +375,6 @@ public class TradeTaskQueryService {
         List<TradeTask> tasks = taskRepository.findByUserIdOrderByCreatedAtDesc(userId);
         Map<UUID, Long> taskIdByPublicId = tasks.stream()
                 .collect(Collectors.toMap(TradeTask::getPublicId, TradeTask::getId));
-        List<TradeTaskView> all = tasks.stream().map(this::viewOf).toList();
 
         String statusFilter = upper(status);
         String modeFilter = upper(mode);
@@ -358,22 +387,33 @@ public class TradeTaskQueryService {
         Instant fromInstant = parseDateStart(from);
         Instant toInstant = parseDateEndExclusive(to);
 
+        // 先用交易实体字段做廉价过滤，再构建视图：按账户 / 策略 / 日期等筛选时不必为
+        // 不相关的交易查询订单、持仓、信号。状态过滤依赖推导结果，放到视图之后。
+        ViewCache cache = new ViewCache();
+        List<TradeTask> candidates = tasks.stream()
+                .filter(task -> archivedOnly ? task.isArchived() : (includeArchived || !task.isArchived()))
+                .filter(task -> accountId == null || accountId.equals(accountPublicIdOf(task, cache)))
+                .filter(task -> strategyId == null || strategyId.equals(strategyPublicIdOf(task, cache)))
+                .filter(task -> interval == null || interval.isBlank()
+                        || interval.equals(task.getBarInterval()))
+                .filter(task -> instrumentId == null || instrumentId.isBlank()
+                        || instrumentId.equals(task.getInstrumentId()))
+                .filter(task -> modeFilter == null
+                        || modeFilter.equals(accountModeOf(task, cache)))
+                .filter(task -> originFilter == null || originFilter.equals(task.getOrigin()))
+                .filter(task -> keyword == null
+                        || (task.getName() != null
+                                && task.getName().toLowerCase(Locale.ROOT).contains(keyword)))
+                .filter(task -> fromInstant == null
+                        || (task.getCreatedAt() != null && !task.getCreatedAt().isBefore(fromInstant)))
+                .filter(task -> toInstant == null
+                        || (task.getCreatedAt() != null && task.getCreatedAt().isBefore(toInstant)))
+                .toList();
+        preloadRelations(candidates, cache);
+        List<TradeTaskView> all = candidates.stream().map(task -> viewOf(task, cache)).toList();
+
         List<TradeTaskView> filtered = all.stream()
-                .filter(v -> archivedOnly ? v.archived() : (includeArchived || !v.archived()))
                 .filter(v -> statusFilter == null || statusFilter.equals(v.status()))
-                .filter(v -> accountId == null || accountId.equals(v.accountPublicId()))
-                .filter(v -> strategyId == null || strategyId.equals(v.strategyPublicId()))
-                .filter(v -> interval == null || interval.isBlank() || interval.equals(v.interval()))
-                .filter(v -> instrumentId == null || instrumentId.isBlank()
-                        || instrumentId.equals(v.instrumentId()))
-                .filter(v -> modeFilter == null || modeFilter.equals(v.accountMode()))
-                .filter(v -> originFilter == null || originFilter.equals(v.origin()))
-                .filter(v -> keyword == null
-                        || (v.name() != null && v.name().toLowerCase(Locale.ROOT).contains(keyword)))
-                .filter(v -> fromInstant == null
-                        || (v.createdAt() != null && !v.createdAt().isBefore(fromInstant)))
-                .filter(v -> toInstant == null
-                        || (v.createdAt() != null && v.createdAt().isBefore(toInstant)))
                 .toList();
 
         List<TradeTaskView> sorted = sortTasks(filtered, sort, dir);
@@ -697,47 +737,168 @@ public class TradeTaskQueryService {
 
     // —— 内部 ——
 
+    private UUID accountPublicIdOf(TradeTask task, ViewCache cache) {
+        Account account = accountOf(task.getAccountId(), cache);
+        return account == null ? null : account.getPublicId();
+    }
+
+    private UUID strategyPublicIdOf(TradeTask task, ViewCache cache) {
+        Strategy strategy = strategyOf(task.getStrategyId(), cache);
+        return strategy == null ? null : strategy.getPublicId();
+    }
+
+    private String accountModeOf(TradeTask task, ViewCache cache) {
+        Account account = accountOf(task.getAccountId(), cache);
+        return account == null ? null : account.getMode();
+    }
+
+    private Account accountOf(Long id, ViewCache cache) {
+        return id == null ? null : cache.accounts
+                .computeIfAbsent(id, key -> accountRepository.findById(key))
+                .orElse(null);
+    }
+
+    private Strategy strategyOf(Long id, ViewCache cache) {
+        return id == null ? null : cache.strategies
+                .computeIfAbsent(id, key -> strategyRepository.findById(key))
+                .orElse(null);
+    }
+
+    private StrategySubscription subscriptionOf(Long id, ViewCache cache) {
+        return id == null ? null : cache.subscriptions
+                .computeIfAbsent(id, key -> subscriptionRepository.findById(key))
+                .orElse(null);
+    }
+
+    private StrategyAllocation allocationOf(Long id, ViewCache cache) {
+        return id == null ? null : cache.allocations
+                .computeIfAbsent(id, key -> allocationRepository.findById(key))
+                .orElse(null);
+    }
+
+    private String executionModeOf(Account account, TradeTask task, ViewCache cache) {
+        String key = account.getId() + ":" + task.getStrategyId() + ":" + task.getInstrumentId();
+        return cache.executionModes.computeIfAbsent(key, ignored -> executionModeService
+                .resolve(account.getId(), task.getStrategyId(), task.getInstrumentId())
+                .getMode());
+    }
+
+    private Instant lastSignalOf(Long subscriptionId, ViewCache cache) {
+        if (subscriptionId == null) {
+            return null;
+        }
+        return cache.lastSignals
+                .computeIfAbsent(
+                        subscriptionId,
+                        key -> signalRepository.findFirstBySubscriptionIdOrderByCreatedAtDesc(key))
+                .map(Signal::getCreatedAt)
+                .orElse(null);
+    }
+
     /** 实盘币圈账户的授权状态；其余账户 null。 */
-    private String authStatusOf(Account account) {
+    private String authStatusOf(Account account, ViewCache cache) {
         if (account == null || !AccountAuthStatus.isLiveCrypto(account)) {
             return null;
         }
-        return connectionRepository.findByAccountId(account.getId())
+        return cache.connections
+                .computeIfAbsent(account.getId(), key -> connectionRepository.findByAccountId(key))
                 .map(Connection::getStatus)
                 .orElse(AccountAuthStatus.UNCONFIGURED);
     }
 
     /** 桶 × 标的的浮动盈亏：Σ 数量 ×（最新收盘价 − 开仓均价），取不到现价回退均价。 */
-    private BigDecimal unrealizedOf(Long allocationId, String instrumentId) {
+    private BigDecimal unrealizedOf(Long allocationId, String instrumentId, ViewCache cache) {
         if (allocationId == null) {
             return ZERO;
         }
-        BigDecimal total = ZERO;
-        for (Position position : positionRepository.findByAllocationId(allocationId)) {
-            if (!instrumentId.equals(position.getInstrumentId())) {
-                continue;
+        String key = allocationId + ":" + instrumentId;
+        return cache.unrealized.computeIfAbsent(key, ignored -> {
+            BigDecimal total = ZERO;
+            for (Position position : positionRepository.findByAllocationId(allocationId)) {
+                if (!instrumentId.equals(position.getInstrumentId())) {
+                    continue;
+                }
+                BigDecimal qty = position.getQuantity();
+                BigDecimal avg = position.getAvgPrice();
+                if (qty == null || qty.signum() == 0) {
+                    continue;
+                }
+                BigDecimal mark = valuationService.latestClose(position.getInstrumentId()).orElse(avg);
+                total = total.add(mark.subtract(avg).multiply(qty));
             }
-            BigDecimal qty = position.getQuantity();
-            BigDecimal avg = position.getAvgPrice();
-            if (qty == null || qty.signum() == 0) {
-                continue;
-            }
-            BigDecimal mark = valuationService.latestClose(position.getInstrumentId()).orElse(avg);
-            total = total.add(mark.subtract(avg).multiply(qty));
-        }
-        return scale(total);
+            return scale(total);
+        });
     }
 
-    /** 本交易 FILLED 订单的成交手续费合计（fills 表实际值，不做费率近似）。 */
-    private BigDecimal feesOf(Long tradeTaskId) {
-        List<Long> orderIds = orderRepository.findByTradeTaskId(tradeTaskId).stream()
+    /** 批量预取列表用到的订单 / 影子订单 / 成交，避免逐条交易查询。 */
+    private void preloadRelations(List<TradeTask> tasks, ViewCache cache) {
+        List<Long> taskIds = tasks.stream()
+                .map(TradeTask::getId)
+                .filter(Objects::nonNull)
+                .toList();
+        if (taskIds.isEmpty()) {
+            cache.fillsPreloaded = true;
+            return;
+        }
+        for (Long id : taskIds) {
+            cache.shadowOrders.put(id, new ArrayList<>());
+            cache.orders.put(id, new ArrayList<>());
+        }
+        for (ShadowOrder shadow : shadowOrderRepository.findByTradeTaskIdIn(taskIds)) {
+            if (shadow.getTradeTaskId() != null) {
+                cache.shadowOrders.computeIfAbsent(shadow.getTradeTaskId(), k -> new ArrayList<>())
+                        .add(shadow);
+            }
+        }
+        for (Order order : orderRepository.findByTradeTaskIdIn(taskIds)) {
+            if (order.getTradeTaskId() != null) {
+                cache.orders.computeIfAbsent(order.getTradeTaskId(), k -> new ArrayList<>())
+                        .add(order);
+            }
+        }
+        List<Long> orderIds = cache.orders.values().stream()
+                .flatMap(List::stream)
                 .map(Order::getId)
+                .filter(Objects::nonNull)
+                .toList();
+        if (!orderIds.isEmpty()) {
+            for (Fill fill : fillRepository.findByOrderIdIn(orderIds)) {
+                cache.fillsByOrder.computeIfAbsent(fill.getOrderId(), k -> new ArrayList<>())
+                        .add(fill);
+            }
+        }
+        cache.fillsPreloaded = true;
+    }
+
+    private List<ShadowOrder> shadowsOf(Long taskId, ViewCache cache) {
+        return cache.shadowOrders.computeIfAbsent(
+                taskId, ignored -> shadowOrderRepository.findByTradeTaskId(taskId));
+    }
+
+    private List<Order> ordersOf(Long taskId, ViewCache cache) {
+        return cache.orders.computeIfAbsent(
+                taskId, ignored -> orderRepository.findByTradeTaskId(taskId));
+    }
+
+    /** 本交易订单的成交手续费合计（fills 表实际值，不做费率近似）。 */
+    private BigDecimal feesOf(List<Order> orders, ViewCache cache) {
+        List<Long> orderIds = orders.stream()
+                .map(Order::getId)
+                .filter(Objects::nonNull)
                 .toList();
         if (orderIds.isEmpty()) {
             return ZERO;
         }
+        List<Fill> fills;
+        if (cache.fillsPreloaded) {
+            fills = orderIds.stream()
+                    .flatMap(id -> cache.fillsByOrder.getOrDefault(id, List.of()).stream())
+                    .toList();
+        } else {
+            fills = fillRepository.findByOrderIdIn(orderIds);
+        }
         BigDecimal total = ZERO;
-        for (Fill fill : fillRepository.findByOrderIdIn(orderIds)) {
+        for (Fill fill : fills) {
             total = total.add(fill.getFee() == null ? ZERO : fill.getFee());
         }
         return total;
