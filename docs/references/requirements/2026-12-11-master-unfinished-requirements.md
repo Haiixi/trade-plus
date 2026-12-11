@@ -53,7 +53,7 @@
 | B11 | 区域失效判定：收盘跌破/突破、影线穿透 buffer×2 豁免 | ✅ | `_zone_replay` 收盘越界或影线穿透 2×buffer 失效；touch 转 MITIGATED |
 | B12 | 多区域选择：离入场价最近且在入场价后方；同优先级取锚点最新 | ✅ | `core_select_zone` 距离→优先级→锚点；`core_resolve_stop_zone` 策略已接入 |
 | B13 | 重叠区域取最外沿；止损区与目标区重叠拒绝；方向冲突拒绝 | ✅ | 重叠区域并集取最外沿；反向区域重叠、目标落入止损区均拒绝 |
-| B14 | 区域缓冲：`max(0.25×ATR, 10%×区域高度, 2×tickSize)` | ◐ | 共享纯函数与 Java `ZoneStopResolver` 同式；`ctx.tick_size` 通道已预留，行情源 tickSize 尚未接入 |
+| B14 | 区域缓冲：`max(0.25×ATR, 10%×区域高度, 2×tickSize)` | ✅ | 共享纯函数与 Java 同式；交易规则同步从 Binance `PRICE_FILTER.tickSize` / OKX `tickSz` 回填 `instruments.tick_size` |
 | B15 | 止损距离超过可接受上限则放弃信号 | ✅ | 计划侧读取 `payload.max_stop_pct`（缺省 8%），超限拒单 `STOP_TOO_WIDE` |
 | B16 | 区域状态可回放：同一段 K 线重跑 zones/signals 完全一致 | ✅ | 确定性重放测试覆盖区域几何/状态/信号；runner UUIDv5 幂等 |
 
@@ -64,9 +64,9 @@
 | B17 | 信号字段：`zone_id`、`thesis`、`trend_state`、触发结构锚点 | ✅ | 策略输出 thesis/trend_state/trigger；runner 注入 `zone_id`（UUIDv5，与 zones 表一致） |
 | B18 | 计划固化 `entry/stop/target/qty/zone_id` | ✅ | 计划输入/视图含 zonePublicId、zoneTop/zoneBottom；entry/stop/target/qty 已固化 |
 | B19 | 计划记录 `stop_source ∈ {ZONE, MANUAL, ATR}`、`zone_id`、`risk_pct` | ✅ | V54 `position_plans.stop_source`；zone_public_id/risk_pct 落库并在 PlanViews 暴露 |
-| B20 | 订单/成交/提醒可追溯 signal_id → plan_id → order_id | ◐ | signal_id/plan/order 链路已有；计划已带 zone，订单/提醒尚未冗余 zone 维度 |
+| B20 | 订单/成交/提醒可追溯 signal_id → plan_id → order_id | ✅ | 提醒详情按 `plan-<publicId>` 回查计划，展示计划/信号/区域；订单深链保留持仓/交易 |
 | B21 | 结构化拒单原因：`MTF_CONFLICT` / `ZONE_INVALIDATED` / `SIZE_TOO_SMALL` / `LAYER_CAP_EXCEEDED` | ✅ | 计划拒绝写 `PLAN_REJECTED` 影子，`reason_detail` 带 `ZONE_INVALIDATED` / `MTF_CONFLICT`；`MIN_NOTIONAL`、`LAYER_CAP_EXCEEDED` 已存在于计算/风控检查 |
-| B22 | 反向信号先平后开（P0 默认只平不开，需人工确认） | ◐ | PAPER 多头反向信号先平旧仓，新计划标记 `auto_attempted_at` 停在 DRAFT 等人工确认；空头老仓暂不支持自动平 |
+| B22 | 反向信号先平后开（P0 默认只平不开，需人工确认） | ✅ | PAPER 多/空反向均先平旧仓，新计划标记 `auto_attempted_at` 停在 DRAFT 等人工确认 |
 | B23 | 单订阅每日信号上限 3 条，超限只记 shadow | ✅ | `SignalPlanPoller` 按订阅统计当日计划，第 4 条起只记 `DAILY_SIGNAL_LIMIT` 影子 |
 | B24 | 同一订阅同一根 K 线只允许一个信号 | ✅ | `uq_signals_strategy` 唯一索引 + `ON CONFLICT DO NOTHING`；按策略维度更严格 |
 | B25 | 止损离场后冷却 3 根；冷却期内不反向开仓 | ✅ | `SignalPlanPoller` 读最近 STOP 影子，按 K 线根数拒反向单 `COOLDOWN_3_BARS` |
@@ -76,9 +76,9 @@
 
 | ID | 需求 | 状态 | 验收要点 |
 | --- | --- | --- | --- |
-| B27 | 输入：`trendRegime`、`trendStrength`、`htfStructureBias`、`atHtfStructurePoint`、`mtfZone`、`ltfTrigger` | ◐ | Track A `permission_core.py` 已完成纯函数；B 侧按 payload `permission` 消费 |
-| B28 | 权限矩阵 R1–R8（含 VETO_LONG/VETO_SHORT/OBSERVE/RANGE_BOUND/BOTH_REDUCED） | ◐ | 纯函数已实现；B 侧权限闸门/状态机已接入，待合并 Track A 后跑真实信号 |
-| B29 | 大级别结构点精确定义与优先级裁决 | ◐ | Track A 纯函数已实现 HTF 供需区/拒绝/CHoCH/结构点优先级 |
+| B27 | 输入：`trendRegime`、`trendStrength`、`htfStructureBias`、`atHtfStructurePoint`、`mtfZone`、`ltfTrigger` | ✅ | Track A `permission_core.py` 纯函数已合并；B 侧按 payload `permission` 持久化/闸门 |
+| B28 | 权限矩阵 R1–R8（含 VETO_LONG/VETO_SHORT/OBSERVE/RANGE_BOUND/BOTH_REDUCED） | ✅ | `test_permission_core.py` 全覆盖；B 侧 `PermissionGate`/状态机消费 |
+| B29 | 大级别结构点精确定义与优先级裁决 | ✅ | Track A `core_htf_structure_point` 覆盖 HTF 供需区/拒绝/CHoCH/结构点优先级 |
 | B30 | `permission_states` 表 + 状态机 + 可观测 | ✅ | V60 表 + 迁移次数/上一状态；`/api/v1/permission-states` 与图表权限条可观测 |
 | B31 | `MTF_PERMISSION` 权限闸门接入预检/执行 | ✅ | 信号计划预检 + 人工/自动执行前复核最新权限；旧信号 `permission==null` 放行 |
 | B32 | 权限状态影响仓位：半仓、拒绝、区间边缘 | ✅ | `sizeMultiplier=0` 拒单、0.5 半仓乘到 `planRisk`；计划落权限快照 |

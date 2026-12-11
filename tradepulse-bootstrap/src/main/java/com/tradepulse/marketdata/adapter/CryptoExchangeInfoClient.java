@@ -29,7 +29,15 @@ public class CryptoExchangeInfoClient {
             String instrumentId,
             BigDecimal minQty,
             BigDecimal qtyStep,
-            BigDecimal minNotional) {}
+            BigDecimal minNotional,
+            /** 最小价格变动单位（Binance PRICE_FILTER.tickSize / OKX tickSz）。 */
+            BigDecimal priceTick) {
+
+        public FetchedTradingFilter(
+                String instrumentId, BigDecimal minQty, BigDecimal qtyStep, BigDecimal minNotional) {
+            this(instrumentId, minQty, qtyStep, minNotional, null);
+        }
+    }
 
     private final RestClient binanceRestClient;
     private final RestClient okxRestClient;
@@ -91,6 +99,7 @@ public class CryptoExchangeInfoClient {
             BigDecimal minQty = null;
             BigDecimal qtyStep = null;
             BigDecimal minNotional = null;
+            BigDecimal priceTick = null;
             JsonNode filters = symbolNode.path("filters");
             if (filters.isArray()) {
                 for (JsonNode filter : filters) {
@@ -98,6 +107,8 @@ public class CryptoExchangeInfoClient {
                     if ("LOT_SIZE".equals(type)) {
                         minQty = decimalOrNull(filter.path("minQty"));
                         qtyStep = decimalOrNull(filter.path("stepSize"));
+                    } else if ("PRICE_FILTER".equals(type)) {
+                        priceTick = decimalOrNull(filter.path("tickSize"));
                     } else if ("NOTIONAL".equals(type)) {
                         if (filter.path("applyMinToMarket").asBoolean(false)) {
                             BigDecimal value = decimalOrNull(filter.path("minNotional"));
@@ -121,7 +132,8 @@ public class CryptoExchangeInfoClient {
                     "BINANCE:SPOT:" + symbol.toUpperCase(java.util.Locale.ROOT),
                     minQty,
                     qtyStep,
-                    minNotional));
+                    minNotional,
+                    priceTick));
         }
         return rules;
     }
@@ -150,11 +162,13 @@ public class CryptoExchangeInfoClient {
             }
             BigDecimal minQty = decimalOrNull(instrument.path("minSz"));
             BigDecimal qtyStep = decimalOrNull(instrument.path("lotSz"));
+            BigDecimal priceTick = decimalOrNull(instrument.path("tickSz"));
             if (minQty == null || qtyStep == null || minQty.signum() <= 0 || qtyStep.signum() <= 0) {
                 continue;
             }
             rules.add(new FetchedTradingFilter(
-                    "OKX:SPOT:" + instId.toUpperCase(java.util.Locale.ROOT), minQty, qtyStep, null));
+                    "OKX:SPOT:" + instId.toUpperCase(java.util.Locale.ROOT),
+                    minQty, qtyStep, null, priceTick));
         }
         return rules;
     }

@@ -176,24 +176,29 @@ public class InstrumentTradingFilterService {
 
         Integer count = requiresNewTx.execute(status -> {
             // 只处理库里「加密货币 + 现货 + 该交易所」的标的：缺规则的标的不写行
-            List<String> matched = instrumentRepository.findByAssetClassOrderBySymbolAsc(AssetClass.CRYPTO)
+            List<Instrument> matched = instrumentRepository.findByAssetClassOrderBySymbolAsc(AssetClass.CRYPTO)
                     .stream()
                     .filter(instrument -> venue.equalsIgnoreCase(instrument.getVenue()))
                     .filter(instrument -> PRODUCT_TYPE_SPOT.equalsIgnoreCase(instrument.getProductType()))
-                    .map(Instrument::getInstrumentId)
-                    .filter(byInstrumentId::containsKey)
+                    .filter(instrument -> byInstrumentId.containsKey(instrument.getInstrumentId()))
                     .toList();
             Instant now = Instant.now();
             int written = 0;
-            for (String instrumentId : matched) {
-                FetchedTradingFilter rule = byInstrumentId.get(instrumentId);
+            for (Instrument instrument : matched) {
+                FetchedTradingFilter rule = byInstrumentId.get(instrument.getInstrumentId());
                 filterRepository.upsert(
-                        instrumentId,
+                        instrument.getInstrumentId(),
                         rule.minQty(),
                         rule.qtyStep(),
                         rule.minNotional(),
                         source,
                         now);
+                // B14：同一份交易所元数据顺手回填 tick_size，区域缓冲/计划取价可用。
+                if (rule.priceTick() != null && rule.priceTick().signum() > 0) {
+                    instrument.setTickSize(rule.priceTick());
+                    instrument.setUpdatedAt(now);
+                    instrumentRepository.save(instrument);
+                }
                 written++;
             }
             return written;

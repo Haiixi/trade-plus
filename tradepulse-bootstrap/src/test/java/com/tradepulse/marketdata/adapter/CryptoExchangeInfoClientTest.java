@@ -29,6 +29,7 @@ class CryptoExchangeInfoClientTest {
                   "symbol": "BTCUSDT",
                   "filters": [
                     {"filterType": "LOT_SIZE", "minQty": "0.00001000", "stepSize": "0.00001000"},
+                    {"filterType": "PRICE_FILTER", "tickSize": "0.01000000"},
                     {"filterType": "NOTIONAL", "minNotional": "5.00000000", "applyMinToMarket": true}
                   ]
                 },
@@ -68,6 +69,7 @@ class CryptoExchangeInfoClientTest {
         CryptoExchangeInfoClient.FetchedTradingFilter btc = byId(rules, "BINANCE:SPOT:BTCUSDT");
         assertThat(btc.minQty()).isEqualByComparingTo("0.00001");
         assertThat(btc.qtyStep()).isEqualByComparingTo("0.00001");
+        assertThat(btc.priceTick()).isEqualByComparingTo("0.01");
         // NOTIONAL + applyMinToMarket=true
         assertThat(btc.minNotional()).isEqualByComparingTo("5");
 
@@ -102,6 +104,7 @@ class CryptoExchangeInfoClientTest {
         CryptoExchangeInfoClient.FetchedTradingFilter btc = byId(rules, "OKX:SPOT:BTC-USDT");
         assertThat(btc.minQty()).isEqualByComparingTo("0.00001");
         assertThat(btc.qtyStep()).isEqualByComparingTo("0.00000001");
+        assertThat(btc.priceTick()).isEqualByComparingTo("0.1");
         // OKX public instruments 不提供最小名义
         assertThat(btc.minNotional()).isNull();
     }
