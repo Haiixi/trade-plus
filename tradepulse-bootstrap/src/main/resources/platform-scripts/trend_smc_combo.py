@@ -32,6 +32,7 @@ LOOKBACK = 240
 MAX_ZONES = 200
 COOLDOWN_BARS = 8
 DEFAULT_INTERVAL_SECONDS = 900
+STRATEGY_ROLE = "TREND_STRUCTURE"
 
 _last_bar_time = None
 _last_signal_at = None
@@ -108,6 +109,51 @@ def _structure_profile(pivots, eq_pairs, entry):
     }
 
 
+def _permission_analysis(
+    bars, htf_bars, htf_interval, event, profile, entry, atr, tick_size
+):
+    """B27-B29：权限输入 + R1-R8 输出；执行闸门由平台 Java 侧负责。"""
+    trend = core_trend_regime(bars, ATR_PERIOD, ST_MULT)
+    htf_bias = core_htf_structure_bias(htf_bars, PIVOT_SIZE)
+    htf_atr = core_atr(htf_bars, HTF_ATR_PERIOD)
+    htf_zones = core_build_zones(
+        htf_bars, htf_interval, PIVOT_SIZE, HTF_ATR_PERIOD, MAX_ZONES,
+        tick_size=tick_size,
+    )
+    point = core_htf_structure_point(
+        htf_bars, htf_zones, entry, htf_atr, PIVOT_SIZE
+    )
+    trigger = core_ltf_trigger([event], bars, max_age=0)
+    inputs = {
+        "trendRegime": trend["regime"],
+        "trendStrength": "%.8f" % trend["strength"],
+        "htfStructureBias": htf_bias,
+        "atHtfStructurePoint": point["bias"] != "NONE",
+        "atHtfBearPoint": point["atBear"],
+        "atHtfBullPoint": point["atBull"],
+        "htfStructureReasons": point["reasons"],
+        "mtfZone": core_mtf_zone(htf_bars, 100),
+        "ltfTrigger": trigger["type"],
+        "ltfDirection": trigger["direction"],
+        "price": _round(entry),
+        "rangeLow": _round_optional(profile["strongLow"]),
+        "rangeHigh": _round_optional(profile["strongHigh"]),
+        "rangeTolerance": _round(max(atr * 0.25, entry * 0.0005)),
+    }
+    permission = core_permission_state(inputs)
+    permission["inputs"] = inputs
+    return permission
+
+
+def _strategy_timeframes(ctx, interval, htf_interval):
+    mtf_interval = ctx.get("mtf_interval") or ctx.get("mtfInterval")
+    return {
+        "execution": interval,
+        "mtf": mtf_interval,
+        "htf": htf_interval,
+    }
+
+
 def on_bar(ctx):
     global _last_bar_time, _last_signal_at
 
@@ -173,7 +219,10 @@ def on_bar(ctx):
     if stop <= 0:
         return {"side": "FLAT"}
     risk = entry - stop if trend_exec > 0 else stop - entry
-    if risk <= 0 or risk / entry > MAX_STOP_PCT or risk < 0.0005 * entry:
+    max_stop_pct = _f((ctx.get("params") or {}).get("max_stop_pct", MAX_STOP_PCT))
+    if max_stop_pct <= 0:
+        max_stop_pct = MAX_STOP_PCT
+    if risk <= 0 or risk / entry > max_stop_pct or risk < 0.0005 * entry:
         return {"side": "FLAT"}
 
     target = entry + RR * risk if trend_exec > 0 else entry - RR * risk
@@ -184,6 +233,9 @@ def on_bar(ctx):
     pivots = core_confirmed_pivots(bars, PIVOT_SIZE)
     eq_pairs = core_equal_highs_lows(pivots, tolerance_pct=0.05)
     profile = _structure_profile(pivots, eq_pairs, entry)
+    permission = _permission_analysis(
+        bars, htf_bars, htf_interval, event, profile, entry, atr, tick_size
+    )
 
     # B03：强/弱高低与等高/等低检查——入场前方至少要有 0.5 ATR 或 1R 的空间，
     # 避免刚突破就撞上未消化的阻力/支撑。
@@ -286,6 +338,11 @@ def on_bar(ctx):
             "eql": [_round_optional(value) for value in profile["eql"]],
         },
         "fvg": {"count": len(fvg_zones), "confluence": fvg_confluence},
+        "permission": {
+            "state": permission["state"],
+            "sizeMultiplier": permission["sizeMultiplier"],
+            "reason": permission["reason"],
+        },
     }
     return {
         "side": "BUY" if trend_exec > 0 else "SELL",
@@ -294,6 +351,12 @@ def on_bar(ctx):
         "stop": _round(stop),
         "target": _round(target),
         "stop_source": "ZONE",
+        "stop_pct": _round(risk / entry),
+        "max_stop_pct": _round(max_stop_pct),
+        "size_multiplier": permission["sizeMultiplier"],
+        "strategy_role": STRATEGY_ROLE,
+        "timeframes": _strategy_timeframes(ctx, interval, htf_interval),
+        "permission": permission,
         "zone_type": zone_type,
         "zone_top": _round(zone_top),
         "zone_bottom": _round(zone_bottom),

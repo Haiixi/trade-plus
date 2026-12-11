@@ -88,6 +88,21 @@ def fetch_bars(
     return [_bar_from_row(r) for r in reversed(unique_desc)]
 
 
+def fetch_instrument_tick_size(
+    conn: psycopg.Connection, instrument_id: str
+) -> Any:
+    """标的 tickSize（B14）；列不存在/未回填时返回 None，策略缓冲忽略该项。"""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT tick_size FROM instruments WHERE instrument_id = %s",
+            (instrument_id,),
+        )
+        row = cur.fetchone()
+    if not row:
+        return None
+    return row["tick_size"] if isinstance(row, dict) else row[0]
+
+
 def fetch_active_strategies(
     conn: psycopg.Connection,
     instrument_id: str,

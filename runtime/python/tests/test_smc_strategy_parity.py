@@ -176,6 +176,35 @@ def test_strategy_emits_zone_stop_and_real_htf_bias() -> None:
         assert float(signal["stop"]) > float(signal["target"])
     assert signal["thesis"]["trigger"]["type"] in ("BOS", "CHOCH")
     assert signal["trigger"]["level"] == signal["thesis"]["trigger"]["level"]
+    permission = signal["permission"]
+    assert permission["state"] in (
+        "VETO_LONG",
+        "VETO_SHORT",
+        "LONG_ONLY",
+        "SHORT_ONLY",
+        "OBSERVE",
+        "BOTH_REDUCED",
+        "RANGE_BOUND",
+    )
+    assert 0.0 <= permission["sizeMultiplier"] <= 1.0
+    assert permission["inputs"]["trendRegime"] in ("BULL", "BEAR", "RANGE")
+    assert permission["inputs"]["htfStructureBias"] in (
+        "BULLISH",
+        "BEARISH",
+        "NEUTRAL",
+    )
+    assert permission["inputs"]["mtfZone"] in (
+        "PREMIUM",
+        "DISCOUNT",
+        "EQUILIBRIUM",
+    )
+    assert permission["inputs"]["ltfTrigger"] in ("BOS", "CHOCH")
+    assert signal["strategy_role"] == "TREND_STRUCTURE"
+    assert signal["timeframes"]["execution"] == "5m"
+    assert signal["timeframes"]["htf"] == "15m"
+    assert signal["size_multiplier"] == permission["sizeMultiplier"]
+    assert signal["thesis"]["permission"]["state"] == permission["state"]
+    assert 0.0 < float(signal["stop_pct"]) <= float(signal["max_stop_pct"]) <= 0.08
 
 
 def _run_strategy(bars: list[dict[str, str]]) -> list[dict]:
