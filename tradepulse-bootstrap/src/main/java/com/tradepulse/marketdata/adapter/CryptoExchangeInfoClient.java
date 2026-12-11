@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -44,6 +45,7 @@ public class CryptoExchangeInfoClient {
     private final RestClient okxRestClient;
     private final JsonMapper jsonMapper;
 
+    @Autowired
     public CryptoExchangeInfoClient(
             @Qualifier("binanceRestClient") RestClient binanceRestClient,
             @Qualifier("binanceFuturesRestClient") RestClient binanceFuturesRestClient,
