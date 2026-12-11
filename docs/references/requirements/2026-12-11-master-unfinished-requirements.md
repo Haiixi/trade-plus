@@ -35,11 +35,11 @@
 
 | ID | 需求 | 状态 | 验收要点 |
 | --- | --- | --- | --- |
-| B01 | 趋势/SMC 只保留一份服务端纯函数，图表与策略共用 | ❌ | 图表 `smc_structure.py` 与策略 `trend_smc_combo.py` 当前是两套实现；必须抽共享模块，同一段 K 线两边输出一致 |
-| B02 | 趋势引擎：执行周期 Supertrend + 真正 HTF bias | ◐ | 快 Supertrend(14,3) 已有；HTF 用同周期慢 Supertrend(56) 代理，不是 4 倍周期真实 HTF |
-| B03 | SMC 引擎：摆动/内部结构、BOS、CHoCH、强/弱高低、OB、FVG、EQH/EQL、溢价/折价 | ◐ | 策略只用 3+3 摆动 + BOS + OB 止损；CHoCH、强/弱、FVG、EQ、溢价折价未进入策略 |
-| B04 | 只使用已确认对象：摆动右侧 N 根确认、OB 至少一次位移确认 | ◐ | 策略有 3+3 确认；OB 位移确认规则未完整实现 |
-| B05 | 数据缺口检测：缺 K 线/缺数据不出信号 | ❌ | 当前无显式缺口闸门 |
+| B01 | 趋势/SMC 只保留一份服务端纯函数，图表与策略共用 | ✅ | `analysis/trend_core.py` + `analysis/smc_core.py` 由图表/策略沙箱共享注入；`test_smc_strategy_parity.py` 证明同段 K 线 BOS/CHoCH 一致 |
+| B02 | 趋势引擎：执行周期 Supertrend + 真正 HTF bias | ✅ | HTF 用已收盘 4× 周期真实 K 线重采样（5m→15m、15m→1h、1h→4h、4h→1d）；runner/preview/backtest 均提供 `htf_bars` |
+| B03 | SMC 引擎：摆动/内部结构、BOS、CHoCH、强/弱高低、OB、FVG、EQH/EQL、溢价/折价 | ◐ | 共享核心已覆盖 CHoCH/OB/FVG/EQH/EQL/溢价折价；策略已用 CHoCH+OB，溢价折价仅写入 thesis，FVG/EQ 过滤与强/弱高低尚未进入策略 |
+| B04 | 只使用已确认对象：摆动右侧 N 根确认、OB 至少一次位移确认 | ✅ | 摆动右侧 3 根确认；OB 要求突破 K 线实体 ≥0.5×ATR 的位移确认 |
+| B05 | 数据缺口检测：缺 K 线/缺数据不出信号 | ✅ | 策略入口 `core_has_gap` 缺口闸门；缺口窗口内只返回 FLAT |
 
 ### B2. 区域（Zone）模型与持久化
 
