@@ -1,10 +1,11 @@
 """Shared analysis core injected into chart / strategy sandboxes.
 
-``trend_core.py`` and ``smc_core.py`` are plain, import-free modules so the
-same source can be executed inside the restricted namespaces used by the chart
-and indicator workers. The host prepends ``core_prelude()`` before executing a
-user chart study or strategy, which makes the ``core_*`` functions available
-without granting the sandbox an ``import`` statement.
+``trend_core.py``, ``smc_core.py`` and ``permission_core.py`` are plain,
+import-free modules so the same source can be executed inside the restricted
+namespaces used by the chart and indicator workers. The host prepends
+``core_prelude()`` before executing a user chart study or strategy, which makes
+the ``core_*`` functions available without granting the sandbox an ``import``
+statement.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-CORE_FILES = ("trend_core.py", "smc_core.py")
+CORE_FILES = ("trend_core.py", "smc_core.py", "permission_core.py")
 CORE_NAMES = (
     "core_interval_seconds",
     "core_htf_interval",
@@ -41,6 +42,13 @@ CORE_NAMES = (
     "core_build_zones",
     "core_zone_is_usable",
     "core_resolve_stop_zone",
+    "core_trend_regime",
+    "core_trend_strength",
+    "core_htf_structure_bias",
+    "core_htf_structure_point",
+    "core_mtf_zone",
+    "core_ltf_trigger",
+    "core_permission_state",
 )
 
 

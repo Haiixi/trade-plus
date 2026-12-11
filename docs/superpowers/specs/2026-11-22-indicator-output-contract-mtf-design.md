@@ -31,6 +31,8 @@
 | 摆动高低点 | `for` 块不支持 |
 | 跨周期日线 | `request.security` 不支持 |
 
+> 2026-12-11 更新：`ta.vwap` 已由 `indicator_transpile` 实现并有测试覆盖（见 `runtime/python/tests/test_indicator_transpile*`）；本表保留 2026-11-22 的实测快照，其余项状态以最新转译器测试为准。
+
 **用户提供的两个真实脚本**：
 
 | 脚本 | 规模 | 转译器 | 开源运行时（Pyne 0.7.3） |

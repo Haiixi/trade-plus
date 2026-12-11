@@ -699,6 +699,123 @@ def _macd(a, fast, slow, signal):
         hist[idx] = dif[idx] - dea_series[i]
     return dif, dea, hist
 ''')
+_helper("_supertrend", '''
+def _supertrend(h, l, c, factor, period):
+    period = int(period)
+    factor = float(factor)
+    tr = [None] * len(c)
+    for i in range(len(c)):
+        if i == 0:
+            tr[i] = h[i] - l[i]
+        else:
+            tr[i] = max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1]))
+    atr = _rma(tr, period)
+    upper = [None] * len(c)
+    lower = [None] * len(c)
+    st = [None] * len(c)
+    direction = [None] * len(c)
+    prev_upper = None
+    prev_lower = None
+    prev_dir = 1
+    for i in range(len(c)):
+        if atr[i] is None:
+            continue
+        hl2 = (h[i] + l[i]) / 2.0
+        basic_upper = hl2 + factor * atr[i]
+        basic_lower = hl2 - factor * atr[i]
+        if prev_upper is None:
+            final_upper = basic_upper
+            final_lower = basic_lower
+            d = -1 if c[i] > final_upper else 1
+        else:
+            final_upper = basic_upper if (basic_upper < prev_upper or c[i - 1] > prev_upper) else prev_upper
+            final_lower = basic_lower if (basic_lower > prev_lower or c[i - 1] < prev_lower) else prev_lower
+            if prev_dir == 1:
+                d = -1 if c[i] > final_upper else 1
+            else:
+                d = 1 if c[i] < final_lower else -1
+        upper[i] = final_upper
+        lower[i] = final_lower
+        st[i] = final_lower if d == -1 else final_upper
+        direction[i] = d
+        prev_upper = final_upper
+        prev_lower = final_lower
+        prev_dir = d
+    return st, direction
+''')
+_helper("_heikin_ashi_open", '''
+def _heikin_ashi_open(o, h, l, c):
+    out = [None] * len(c)
+    prev_open = None
+    prev_close = None
+    for i in range(len(c)):
+        if o[i] is None or h[i] is None or l[i] is None or c[i] is None:
+            out[i] = None
+            continue
+        ha_close = (o[i] + h[i] + l[i] + c[i]) / 4.0
+        ha_open = ha_close if prev_open is None else (prev_open + prev_close) / 2.0
+        out[i] = ha_open
+        prev_open = ha_open
+        prev_close = ha_close
+    return out
+''')
+_helper("_swing_flags", '''
+def _swing_flags(h, l, left, right):
+    left = int(left)
+    right = int(right)
+    ph = [False] * len(h)
+    pl = [False] * len(l)
+    if left < 0 or right < 0:
+        return ph, pl
+    for i in range(len(h)):
+        lo = i - left
+        hi = i + right
+        if lo < 0 or hi >= len(h):
+            continue
+        wh = h[lo:hi + 1]
+        wl = l[lo:hi + 1]
+        if any(v is None for v in wh + wl):
+            continue
+        ph[i] = h[i] >= max(wh)
+        pl[i] = l[i] <= min(wl)
+    return ph, pl
+''')
+_helper("_security_close", '''
+def _security_close(bars, src, tf):
+    tf = str(tf).upper().replace(" ", "")
+    daily = tf in ("D", "1D")
+    minutes = 0
+    if not daily:
+        if tf.endswith("H") and tf[:-1].isdigit():
+            minutes = int(tf[:-1]) * 60
+        elif tf.isdigit():
+            minutes = int(tf)
+        if minutes <= 0:
+            raise ValueError("request.security supports D or minute/hour timeframes in the v1 subset")
+    out = [None] * len(src)
+    current_key = None
+    running = None
+    previous_close = None
+    for i, bar in enumerate(bars):
+        open_time = str(bar.get("openTime") or bar.get("open_time") or "")
+        if len(open_time) < 16:
+            raise ValueError("request.security requires ISO openTime bars")
+        if daily:
+            key = open_time[:10]
+        else:
+            hour = int(open_time[11:13])
+            minute = int(open_time[14:16])
+            key = (open_time[:10], (hour * 60 + minute) // minutes)
+        if key != current_key:
+            if current_key is not None:
+                previous_close = running
+            current_key = key
+            running = src[i]
+        elif src[i] is not None:
+            running = src[i]
+        out[i] = previous_close
+    return out
+''')
 _helper("_stoch", '''
 def _stoch(c, h, l, n):
     n = int(n)
@@ -985,6 +1102,38 @@ class _CodeGen:
             for length_arg in args[1:]:
                 self._note_period(length_arg)
             return f"_macd({', '.join(self.emit_expr(a, line) for a in args)})"
+        if name == "ta.supertrend":
+            if len(args) != 2:
+                raise TranspileError("ta.supertrend(factor, atrPeriod) requires 2 arguments", line)
+            if args[0][0] == "call" and args[0][1] == "ta.atr":
+                raise TranspileError(
+                    "ta.supertrend(factor, atrPeriod) does not accept an ATR series as factor; "
+                    "ta.supertrend(ta.atr(...), ...) is outside the v1 subset",
+                    line,
+                )
+            self.helper("_supertrend")
+            self.base_series.update(("high", "low", "close"))
+            self._note_period(args[1])
+            return (
+                f"_supertrend(high, low, close, "
+                f"{self.emit_expr(args[0], line)}, {self.emit_expr(args[1], line)})"
+            )
+        if name == "_heikin_ashi_open":
+            self.helper("_heikin_ashi_open")
+            self.base_series.update(("open", "high", "low", "close"))
+            return (
+                "_heikin_ashi_open("
+                + ", ".join(self.emit_expr(arg, line) for arg in args)
+                + ")"
+            )
+        if name == "_swing_flags":
+            self.helper("_swing_flags")
+            self.base_series.update(("high", "low"))
+            return (
+                "_swing_flags("
+                + ", ".join(self.emit_expr(arg, line) for arg in args)
+                + ")"
+            )
         if name == "ta.vwap":
             if len(args) != 1:
                 raise TranspileError("ta.vwap(source) requires one argument", line)
@@ -1010,6 +1159,31 @@ class _CodeGen:
             self.helper("_wsum")
             self._note_period(args[1])
             return f"_wsum({self.emit_expr(args[0], line)}, {self.emit_expr(args[1], line)})"
+        if name == "request.security":
+            column = None
+            for index, (_, token_value) in enumerate(self.tokens or []):
+                if token_value in ("request", name):
+                    if index < len(self.positions or []):
+                        column = self.positions[index][1]
+                    break
+            if len(args) != 3:
+                raise TranspileError(
+                    "request.security(symbol, timeframe, source) requires 3 arguments",
+                    line,
+                    column,
+                )
+            if args[1][0] == "str" and not _security_tf_ok(args[1][1]):
+                raise TranspileError(
+                    "request.security supports daily or minute/hour timeframes in the v1 subset",
+                    line,
+                    column,
+                )
+            self.helper("_security_close")
+            self.base_series.add("close")
+            return (
+                f"_security_close(bars, {self.emit_expr(args[2], line)}, "
+                f"{self.emit_expr(args[1], line)})"
+            )
         if name.startswith(("request.", "strategy.", "label.", "table.", "box.", "array.", "matrix.")):
             raise self.fail(f"{name} is outside the v1 subset", name)
         raise self.fail(f"unsupported function {name}", name)
@@ -1099,8 +1273,18 @@ _HELPER_DEPS: dict[str, tuple[str, ...]] = {
     "_atr": ("_rma", "_tr"),
     "_rsi": ("_rma",),
     "_macd": ("_ema",),
+    "_supertrend": ("_rma",),
     "_m_pow": ("_ew2",),
 }
+
+
+def _security_tf_ok(raw: Any) -> bool:
+    tf = str(raw).upper().replace(" ", "")
+    if tf in ("D", "1D"):
+        return True
+    if tf.endswith("H") and tf[:-1].isdigit():
+        return int(tf[:-1]) > 0
+    return tf.isdigit() and int(tf) > 0
 
 
 def transpile(source: str, dialect: str = "AUTO") -> dict[str, Any]:
@@ -1127,6 +1311,79 @@ def detect_dialect(source: str) -> str:
     return "UNKNOWN"
 
 
+_HA_OPEN_DECL = re.compile(r"^\s*var\s+(?:float\s+)?haOpen\s*=")
+_HA_OPEN_REASSIGN = re.compile(r"^\s*haOpen\s*:=")
+_SWING_PH_INIT = re.compile(r"^\s*ph\s*=\s*true\s*$")
+_SWING_PL_INIT = re.compile(r"^\s*pl\s*=\s*true\s*$")
+_SWING_FOR = re.compile(r"^\s*for\s+i\s*=\s*0\s+to\s+right\s*$")
+_SWING_ASSIGN = re.compile(r"^\s*(ph|pl)\s*:=")
+
+
+def _rewrite_heikin_ashi(source: str) -> tuple[str, bool]:
+    """把标准 Heikin Ashi ``var haOpen`` + ``haOpen :=`` 模式降为共享 helper。
+
+    通用 ``:=`` 仍不在 v1 子集；本函数只处理 HA 的递归开盘价写法。
+    """
+    lines = source.splitlines(keepends=True)
+    if not any(_HA_OPEN_DECL.match(line) for line in lines):
+        return source, False
+    if not any(_HA_OPEN_REASSIGN.match(line) for line in lines):
+        return source, False
+    rewritten = []
+    inserted = False
+    for line in lines:
+        if _HA_OPEN_DECL.match(line):
+            rewritten.append("haOpen = _heikin_ashi_open(open, high, low, close)\n")
+            inserted = True
+            continue
+        if _HA_OPEN_REASSIGN.match(line):
+            continue
+        rewritten.append(line)
+    return "".join(rewritten), inserted
+
+
+def _rewrite_swing_points(source: str) -> tuple[str, bool]:
+    """把 Swing Points 的 ``ph/pl = true`` + ``for i = 0 to right`` 模式降为 helper。
+
+    通用 ``for``/``:=`` 仍不在 v1 子集；本函数只处理摆动高低点确认写法。
+    """
+    lines = source.splitlines(keepends=True)
+    for_idx = None
+    for index, line in enumerate(lines):
+        if _SWING_FOR.match(line):
+            for_idx = index
+            break
+    if for_idx is None:
+        return source, False
+    block_end = for_idx + 1
+    seen_assign = False
+    while block_end < len(lines):
+        line = lines[block_end]
+        if not line.strip():
+            block_end += 1
+            continue
+        if not line[:1].isspace():
+            break
+        if _SWING_ASSIGN.match(line):
+            seen_assign = True
+            block_end += 1
+            continue
+        break
+    if not seen_assign:
+        return source, False
+    rewritten = []
+    for index, line in enumerate(lines):
+        if index == for_idx:
+            rewritten.append("[ph, pl] = _swing_flags(high, low, left, right)\n")
+            continue
+        if for_idx < index < block_end:
+            continue
+        if _SWING_PH_INIT.match(line) or _SWING_PL_INIT.match(line):
+            continue
+        rewritten.append(line)
+    return "".join(rewritten), True
+
+
 def _transpile(source: str, dialect: str) -> dict[str, Any]:
     if not source or not source.strip():
         raise TranspileError("sourceText must not be empty")
@@ -1144,7 +1401,13 @@ def _transpile(source: str, dialect: str) -> dict[str, Any]:
     if version_match and version_match.group(1) != "5":
         raise TranspileError(f"仅支持 Pine Script v5（检测到 v{version_match.group(1)}）")
 
+    source, ha_rewrite = _rewrite_heikin_ashi(source)
+    source, swing_rewrite = _rewrite_swing_points(source)
     gen = _CodeGen()
+    if ha_rewrite:
+        gen.helper("_heikin_ashi_open")
+    if swing_rewrite:
+        gen.helper("_swing_flags")
     for lineno, tokens, positions in _statements(source):
         _emit_statement(gen, lineno, tokens, positions)
 

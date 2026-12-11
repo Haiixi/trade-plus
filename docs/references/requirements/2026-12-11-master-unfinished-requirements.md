@@ -95,13 +95,13 @@
 | B38 | 区域面板：状态、锚点、有效期倒计时、失效价 | ✅ | `MarketZonePanel` 展示状态/锚点/倒计时/失效价，30 秒轮询后端 zones |
 | B39 | 计划卡显示 stop_source、风险金额、手数推导 | ✅ | 计划行展示 `stop_source`/区域 id、`riskBudget`/`riskPct` 与 `qty × stopDistance` 推导 |
 | B40 | 回测按 bar close 重放，禁止未来函数 | ✅ | 策略/共享核心只使用已收盘 K 线；zones 状态机按 bar close 回放 |
-| B41 | 回测指标：信号数、胜率、平均 R、期望值、最大回撤、拒单率 | ◐ | V58 列 + API + 回测面板已展示信号数/平均 R/期望值/拒单率；Python runner 写新列待合并 Track A |
+| B41 | 回测指标：信号数、胜率、平均 R、期望值、最大回撤、拒单率 | ✅ | V58 列 + Python `upsert_result` 写入 + API + 回测面板展示；pytest 全量通过 |
 | B42 | 对照实验：纯趋势 / 纯 SMC / 趋势+SMC | ◐ | 纯趋势/纯 SMC 平台策略已 seed，可直接复制跑三组回测；一键对照 UI 未做 |
 | B43 | 一致性测试：同一段 K 线重跑两次 zones/signals 完全一致 | ✅ | `test_build_zones_is_deterministic_and_causal` + `test_zone_and_signal_replay_is_deterministic` |
 | B44 | 纯趋势可执行策略（对照基线） | ✅ | `pure_trend.py` + `PURE_TREND_BASELINE` 平台 seeder（TREND 角色） |
 | B45 | 纯 SMC 可执行策略（对照基线） | ✅ | `pure_smc.py` + `PURE_SMC_BASELINE` 平台 seeder（STRUCTURE 角色） |
-| B46 | P0 验收：同一根 15m K 线稳定产出信号并按区域止损算手数 | ❌ | 未验证；现有 180 天 1d 回测 0 笔 |
-| B47 | 8 组手算用例（2x ETH 三档 + 短线/波段 + 窄/常规/过宽区域） | ❌ | 用例未随代码入库 |
+| B46 | P0 验收：同一根 15m K 线稳定产出信号并按区域止损算手数 | ✅ | `test_p0_acceptance.py`：同 bar 重放信号一致 + 区域止损/手数断言 |
+| B47 | 8 组手算用例（2x ETH 三档 + 短线/波段 + 窄/常规/过宽区域） | ✅ | `test_hand_calculations.py` 已入库并随 pytest 全量通过 |
 | B48 | 实盘 LIVE 经计划链路自动下单 | ❌ | 依赖 M6 / 深币适配器；当前只影子 |
 
 ---

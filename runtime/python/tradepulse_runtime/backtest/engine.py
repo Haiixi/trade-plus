@@ -54,7 +54,8 @@ def _process_bar(
     }
     sig = run_on_bar(source, ctx, strategy_id=strategy_id)
     if sig is not None:
-        state.apply_signal(sig["side"], Decimal(slim["close"]))
+        payload = sig.get("payload") or {}
+        state.apply_signal(sig["side"], Decimal(slim["close"]), payload.get("stop"))
     state.mark(Decimal(slim["close"]))
 
 
@@ -134,6 +135,15 @@ def _follow_live_loop(
             win_count=state.win_count,
             closed_trades=state.closed_trades,
             gaps=gaps,
+            signal_count=state.signal_count,
+            skipped_signals=state.skipped_signals,
+            rejection_count=state.skipped_signals,
+            rejection_rate=state.rejection_rate,
+            average_r=state.average_r,
+            expectancy=state.expectancy,
+            total_r=state.total_r,
+            profit_factor=state.profit_factor,
+            closed_pnls=state.closed_pnls,
         )
         status = db.advance_cursor(
             conn,
@@ -225,6 +235,15 @@ def run_job(conn: Any, job: dict[str, Any], *, runner_id: str) -> None:
         win_count=state.win_count,
         closed_trades=state.closed_trades,
         gaps=gaps_out,
+        signal_count=state.signal_count,
+        skipped_signals=state.skipped_signals,
+        rejection_count=state.skipped_signals,
+        rejection_rate=state.rejection_rate,
+        average_r=state.average_r,
+        expectancy=state.expectancy,
+        total_r=state.total_r,
+        profit_factor=state.profit_factor,
+        closed_pnls=state.closed_pnls,
     )
 
     if follow_live:

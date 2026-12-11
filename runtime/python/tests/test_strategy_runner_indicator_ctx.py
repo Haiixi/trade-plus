@@ -72,6 +72,7 @@ def recorder():
 def _patch_db(monkeypatch, recorder, strategies, indicators_by_user, bars):
     """Patch every db.* call handle_candle makes; conn is a dummy object."""
     monkeypatch.setattr(db, "fetch_bars", lambda conn, *a, **k: bars)
+    monkeypatch.setattr(db, "fetch_instrument_tick_size", lambda conn, *a, **k: None)
     monkeypatch.setattr(
         db,
         "fetch_active_strategies",
