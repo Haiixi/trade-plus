@@ -19,6 +19,7 @@ import {
   resolveAutoRefresh,
   resolveDirtyAfterReset,
   resolveResetTarget,
+  seedDiffersFromForm,
   type PositionZoneOverlay,
   type PositionZoneSeed,
   type ZoneDirection,
@@ -460,9 +461,21 @@ export function usePositionZone(args: {
       };
       try {
         if (account) {
-          const activeStop = seedRef.current?.derivation.stop;
-          // 用户拖动/手改价格后不再用区域重算，避免把人工点位覆盖回区域缓冲止损。
-          const zoneStop = !dirtyRef.current && activeStop?.kind === 'orderBlock' ? activeStop : null;
+          const activeSeed = activeSeedRef.current;
+          const activeStop = activeSeed?.derivation.stop;
+          // 只有当前表单就是策略 seed 原始点位时才走 ZONE，由后端 ZoneStopResolver 统一加 buffer。
+          // 用户拖动/手改，或 seed 已更新但表单还是旧点位时，一律走 PRICE，避免后端悄悄改掉止损。
+          const zoneStop =
+            !dirtyRef.current &&
+            activeStop?.kind === 'orderBlock' &&
+            activeSeed != null &&
+            !seedDiffersFromForm(activeSeed, {
+              entry: String(entry),
+              stop: String(stop),
+              target: String(target),
+            })
+              ? activeStop
+              : null;
           const body: CalculateBody = {
             accountPublicId: account.publicId,
             instrumentId,
