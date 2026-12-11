@@ -47,10 +47,24 @@
 
 - Java `test-compile`：通过。
 - 前端 `tsc -b`：通过。
-- 前端单测：`389` 个，`388 passed, 1 skipped`。
+- 前端单测：`438` 个，`437 passed, 1 skipped`（合并另一人 B 后）。
 - Python：`662 passed, 6 skipped`。
-- 另一人全量后端测试：914 个用例通过（其服务器环境，合并前）。
-- 合并后 Flyway 在 Testcontainers 中验证 62 个迁移（V1-V62）全部通过；合并后全量后端测试在服务器上执行中。
+- 合并后定向后端测试：`PositionPlanServiceTest`、`SignalPlanPollerTest`、`RiskStateConcurrencyTest`、`UserSignalsApiTest`、`PaperOrderSemanticsApiTest`、`PaperPositionDirectionApiTest` 共 86 个用例通过。
+- Flyway 在 Testcontainers 中验证 62 个迁移（V1-V62）全部通过。
+
+## 生产测试部署（2026-12-12）
+
+- 合并分支 `features/261211-track-b-platform-local`（`9069a54`）部署到 `117.72.111.152`。
+- Flyway 从 V54 顺序执行到 V62，8 个迁移全部成功；`/actuator/health` 返回 `UP`。
+- 平台策略 seed 已生效：`PURE_TREND_BASELINE`=TREND、`PURE_SMC_BASELINE`=STRUCTURE、`TREND_SMC_COMBO`=TREND_STRUCTURE。
+- 浏览器实测：
+  - 入场权限条显示 `趋势 + SMC 联动策略副本 · 多空半仓 · 仓位 x0.5`；
+  - 区域面板显示订单块状态/区间/锚点/倒计时/失效价；
+  - 图表显示后端 BUY 箭头，悬停显示 thesis（执行/HTF 趋势、触发结构、区域类型/状态）；
+  - 计划卡显示「止损来源: 区域」、风险金额 200.0 (0.95%)、`4.22163588 × 22.5 (1.19%)`。
+- 回测 API 实测新指标：`signalCount=1`、`skippedSignals=1`、`rejectionRate=1`、`averageR/expectancy/totalR/profitFactor/closedPnls` 均返回。
+- 验证用 zone/signal/permission/plan/backtest 数据已清理。
+- 因服务器原工作树仍有另一人未提交的 A12 修改，部署使用独立克隆 `/root/workspace/projects/trade-pulse-deploy`；`tradepulse-web-merged.service` 与原 Python 服务的 deploy-clone drop-in 指向该克隆，原工作树未被覆盖。
 
 ## 未完成 / 阻塞
 
