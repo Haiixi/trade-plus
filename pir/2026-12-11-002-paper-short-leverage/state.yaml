@@ -1,0 +1,122 @@
+task_id: "2026-12-11-002-paper-short-leverage"
+bundle: "pir/2026-12-11-002-paper-short-leverage"
+phase: PLANNING
+status: BLOCKED
+iteration: 1
+planning_source: PIR
+acp_source: null
+pir_version: "2.3.0"
+objective: "模拟盘（PAPER）真正支持做空和杠杆：加密货币账户可以开多、开空、平多、平空并设置杠杆，按保证金占用资金，触及强平价自动平仓；空头策略计划不再被拒或误卖多头；不带杠杆的做多行为保持不变"
+workspace:
+  root: "."
+  base_revision: "5eef0b7284258f4f2e90dd054814785f577da555"
+  baseline_dirty_files:
+    - ".zcode/"
+    - "gui-test-screenshots/"
+    - "gui-test-screenshots-r2/"
+    - "gui-test-screenshots-r11/"
+  current_revision: "5eef0b7284258f4f2e90dd054814785f577da555"
+  current_dirty_files:
+    - ".zcode/"
+    - "gui-test-screenshots/"
+    - "gui-test-screenshots-r2/"
+    - "gui-test-screenshots-r11/"
+    - "pir/2026-12-11-001-track-b-round1/"
+    - "pir/2026-12-11-002-paper-short-leverage/"
+allowed_paths:
+  - "tradepulse-bootstrap/src"
+  - "runtime/python/tradepulse_runtime/execution_engine"
+  - "runtime/python/tests/test_execution_*.py"
+  - "apps/web/src"
+  - "apps/web/tests"
+  - "scripts"
+  - "docs"
+  - "README.md"
+  - "pir/2026-12-11-002-paper-short-leverage"
+excluded_paths:
+  - "runtime/python/tradepulse_runtime/analysis"
+  - "runtime/python/tradepulse_runtime/strategy_runner"
+  - "runtime/python/tradepulse_runtime/backtest"
+  - "runtime/python/tradepulse_runtime/chart_scripts"
+  - "runtime/python/tradepulse_runtime/transpile"
+  - "runtime/python/tradepulse_runtime/strategy_signals.py"
+  - "runtime/python/tradepulse_runtime/chart_strategy_transpile.py"
+  - "runtime/python/tradepulse_runtime/indicator_transpile.py"
+  - "tradepulse-bootstrap/src/main/resources/platform-scripts"
+  - "tradepulse-bootstrap/src/main/resources/db/migration/V55__instrument_tick_size.sql"
+  - "docs/references/requirements/2026-12-11-master-unfinished-requirements.md"
+  - "docs/references/requirements/2026-12-11-parallel-workstreams.md"
+  - "docs/references/requirements/progress-track-a.md"
+  - "ui"
+  - "deploy"
+constraints:
+  - "遵守并行工作流零冲突规则（docs/references/requirements/2026-12-11-parallel-workstreams.md 第 4 节）：不修改 A 线独占目录与平台策略脚本；需求总文档和并行工作流文档不直接改，进度写入 docs/references/requirements/progress-track-b.md"
+  - "迁移编号从 V58 起（V56、V57 留给批次 2026-12-11-001 的 A02 与 A08），不超过 V69；不得先于 A 线的 V55 进入任何数据库；V55 落地前带迁移的改动只用 Testcontainers 验证"
+  - "接口变更先写 docs/superpowers/specs 下的 design，再写同 slug 的 api；plans 用中文"
+  - "Java 遵守 .cursor/rules/superpowers-docs.mdc 的分包与 Lombok 规则；所有 ApiException 带中文文案（ExceptionMessageBilingualGuardTest）"
+  - "前端文案走 shared/i18n.tsx 的 DICT（zh 与 en 都要有）；改动 CRLF 文件后必须保持原有行尾"
+  - "撮合引擎保持为成交、持仓、现金的唯一写入方；Java 与引擎必须一起升级"
+  - "不提交、不推送、不做会改变工作区文件的 git 操作，除非用户另行授权"
+  - "本机服务直接从本工作区运行，实施期间不重启任何服务"
+  - "每批写入源码前后核对已跟踪文件中没有来历不明的改动；发现后立即停止并报告"
+  - "不向本地数据库写入测试数据"
+  - "后端测试需要 Docker，命令带 -DargLine 限制堆并设置测试上下文缓存上限（本机可用内存约 6G、无交换分区）"
+  - "本批次与批次 2026-12-11-001 在同一工作区串行执行，两者不同时实施"
+acceptance_criteria:
+  - id: AC-1
+    criterion: "迁移为订单增加 direction、position_effect、leverage、margin，为持仓增加 direction、leverage、margin、liquidation_price，为成交增加 direction、position_effect；存量行回填为多头、1 倍、保证金等于持仓成本"
+    verification: "迁移测试与 SQL 断言"
+  - id: AC-2
+    criterion: "1 倍做多的开仓、加仓、部分平仓、全部平仓，现金与持仓的逐笔变化与改动前相同；现有引擎测试的断言不变并全部通过"
+    verification: "runtime/python/tests/test_execution_*.py"
+  - id: AC-3
+    criterion: "加密货币账户以 L 倍开多时，现金只扣名义除以 L，持仓记录方向、杠杆、保证金与强平价；可用现金小于保证金时拒单，返回结构化原因并有中文标签"
+    verification: "引擎单测与接口测试"
+  - id: AC-4
+    criterion: "开空扣保证金并建立空头持仓；平空按开仓价减平仓价乘数量结算盈亏并退回保证金；浮盈按方向计算"
+    verification: "引擎单测与持仓接口测试"
+  - id: AC-5
+    criterion: "多头在最新 K 线最低价不高于强平价、空头在最高价不低于强平价时，引擎自动生成强平订单与成交、了结持仓、退回剩余保证金，并产生强平提醒；1 倍多头不被强平"
+    verification: "引擎测试与提醒测试"
+  - id: AC-6
+    criterion: "订单带方向与开平标记；减仓判定只依据开平标记；平仓单始终通过熔断与冷静期闸门，开仓单照常被拦截"
+    verification: "PaperApiTest 与闸门测试的新用例"
+  - id: AC-7
+    criterion: "空头计划开出空头持仓，不再生成卖出单；同一桶同一标的已有反向持仓时只平仓不开仓，并在计划上留下说明"
+    verification: "计划生命周期测试的新用例"
+  - id: AC-8
+    criterion: "权益、已用名义、敞口对多头、空头与杠杆持仓计算正确；现金充足性检查用可用现金判断；名义合计不超过 2 倍权益仍然生效"
+    verification: "估值与仓位计算的 Java 测试"
+  - id: AC-9
+    criterion: "战绩、连亏检测、资金桶盈亏、交易任务对空头与杠杆持仓给出正确的已实现与浮动盈亏"
+    verification: "对应服务的 Java 测试"
+  - id: AC-10
+    criterion: "平仓接口可以指定方向与资金桶；平仓、风控减仓判定、两个闸门、计划打标处的持仓查询按桶与方向定位，多桶同标的不再取错或报错"
+    verification: "PaperPositionCleanupApiTest 与多桶测试的新用例"
+  - id: AC-11
+    criterion: "下单表单可以选开多、平多、开空、平空并设置杠杆；持仓面板显示方向、杠杆、保证金、强平价与按保证金的收益率；可以平空；强平提醒可读"
+    verification: "前端单测、构建与浏览器脚本"
+  - id: AC-12
+    criterion: "A 股账户开空或使用大于 1 的杠杆时，接口在下单前拒绝并返回中文提示；引擎同样只接受 A 股 1 倍做多"
+    verification: "PaperApiTest 与引擎测试的新用例"
+  - id: AC-13
+    criterion: "后端相关测试、引擎测试、前端单测与构建通过；design、api、plan 三份文档、README 入口与 progress-track-b.md 与实现一致"
+    verification: "各验证命令与文档核对"
+artifacts:
+  plan: plan.md
+  acp_plan: null
+  implementation_prompt: null
+  repair_prompt: null
+  implementation_report: null
+  review_report: null
+history: []
+next_action: "等用户确认四项产品口径（保证金模式、多空并存、强平规则、适用范围）。确认后 A 修订方案里对应的待确认项、重新核对基线、生成第 1 轮实施提示词并转 READY_FOR_IMPLEMENTATION。本批次在批次 2026-12-11-001-track-b-round1 的派工结束或暂停后启动"
+open_questions:
+  - "保证金模式：规划假设为逐仓；备选全仓或两种都支持。2026-12-11 已提问，用户未作答"
+  - "多空并存：规划假设为同一资金桶同一标的多空可并存，策略计划的反向信号按 B22 只平不开；备选单向持仓。2026-12-11 已提问，用户未作答"
+  - "强平规则：规划假设为按强平价成交、不收强平费、剩余保证金退回；备选收强平费或只告警不强平。2026-12-11 已提问，用户未作答"
+  - "适用范围：规划假设为仅加密货币账户可开空和用杠杆，A 股账户保持现货；备选 A 股也开放。2026-12-11 已提问，用户未作答"
+  - "费用：规划假设 PAPER 不收手续费、资金费率、借币费（与 A02 口径一致），用户未单独确认"
+  - "执行顺序：规划假设本批次在批次 001 之后串行启动，用户未指定优先级"
+  - "本批改动的提交与推送尚未获得授权"
+blocker: "四项产品口径（保证金模式、多空并存、强平规则、适用范围）尚未由用户确认。2026-12-11 已通过提问交给用户，未获作答。方案按建议取值写成假设，未确认前不得派工；解除条件是用户对四项作出选择"

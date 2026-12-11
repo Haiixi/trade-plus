@@ -1333,6 +1333,8 @@ ATR% = ATR(14) / close
 
 ### 6.3 PAPER 的定位与局限（2026-12-04 新增）
 
+> **2026-12-11 变更说明**：用户决定模拟盘真正支持做空和杠杆，推翻 2026-12-08 的产品结论。本节描述的是变更前的状态；新口径见 `docs/superpowers/specs/2026-12-11-paper-margin-short-leverage-design.md`。其中保证金模式、多空并存、强平规则、适用范围四项在用户确认前均为规划假设。
+
 PAPER 引擎的撮合是**现货口径**（`runtime/python/tradepulse_runtime/execution_engine/matching.py`）：买入要全额现金，卖出必须有持仓（**不能做空**），手续费为 0。市价单按订单自带的价格成交、不取行情（计划执行传的是计划里的入场价）；限价单按最新 K 线收盘价触发并按收盘价成交。撮合由独立的 execution-engine 进程异步认领——进程不在跑时订单停留在 `NEW`。
 
 | 能 | 不能 |
