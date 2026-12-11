@@ -54,6 +54,10 @@ public class Instrument {
     @Column(nullable = false, length = 32)
     private String status;
 
+    /** B14：最小价格变动单位（V55），由行情同步/内部接口回填。 */
+    @Column(name = "tick_size", precision = 28, scale = 10)
+    private java.math.BigDecimal tickSize;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

@@ -97,6 +97,8 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers("/internal/v1/marketdata/crypto/**")
                         .permitAll()
+                        .requestMatchers("/internal/v1/marketdata/instruments/**")
+                        .permitAll()
                         .requestMatchers("/internal/v1/risk/evaluate")
                         .permitAll()
                         .requestMatchers("/internal/v1/zones/**")

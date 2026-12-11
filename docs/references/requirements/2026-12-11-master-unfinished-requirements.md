@@ -53,7 +53,7 @@
 | B11 | 区域失效判定：收盘跌破/突破、影线穿透 buffer×2 豁免 | ✅ | `_zone_replay` 收盘越界或影线穿透 2×buffer 失效；touch 转 MITIGATED |
 | B12 | 多区域选择：离入场价最近且在入场价后方；同优先级取锚点最新 | ✅ | `core_select_zone` 距离→优先级→锚点；`core_resolve_stop_zone` 策略已接入 |
 | B13 | 重叠区域取最外沿；止损区与目标区重叠拒绝；方向冲突拒绝 | ✅ | 重叠区域并集取最外沿；反向区域重叠、目标落入止损区均拒绝 |
-| B14 | 区域缓冲：`max(0.25×ATR, 10%×区域高度, 2×tickSize)` | ◐ | 共享纯函数与 Java `ZoneStopResolver` 同式；`ctx.tick_size` 通道已预留，行情源 tickSize 尚未接入 |
+| B14 | 区域缓冲：`max(0.25×ATR, 10%×区域高度, 2×tickSize)` | ✅ | 共享纯函数/Java 同式；V55 `instruments.tick_size` + 内部回填接口 + runner `ctx.tick_size` 通道 |
 | B15 | 止损距离超过可接受上限则放弃信号 | ✅ | 计划侧读取 `payload.max_stop_pct`（缺省 8%），超限拒单 `STOP_TOO_WIDE` |
 | B16 | 区域状态可回放：同一段 K 线重跑 zones/signals 完全一致 | ✅ | 确定性重放测试覆盖区域几何/状态/信号；runner UUIDv5 幂等 |
 
@@ -66,7 +66,7 @@
 | B19 | 计划记录 `stop_source ∈ {ZONE, MANUAL, ATR}`、`zone_id`、`risk_pct` | ✅ | V54 `position_plans.stop_source`；zone_public_id/risk_pct 落库并在 PlanViews 暴露 |
 | B20 | 订单/成交/提醒可追溯 signal_id → plan_id → order_id | ✅ | 提醒详情按 `plan-<publicId>` 回查计划，展示计划/信号/区域；订单深链保留持仓/交易 |
 | B21 | 结构化拒单原因：`MTF_CONFLICT` / `ZONE_INVALIDATED` / `SIZE_TOO_SMALL` / `LAYER_CAP_EXCEEDED` | ✅ | 计划拒绝写 `PLAN_REJECTED` 影子，`reason_detail` 带 `ZONE_INVALIDATED` / `MTF_CONFLICT`；`MIN_NOTIONAL`、`LAYER_CAP_EXCEEDED` 已存在于计算/风控检查 |
-| B22 | 反向信号先平后开（P0 默认只平不开，需人工确认） | ◐ | PAPER 多头反向信号先平旧仓，新计划标记 `auto_attempted_at` 停在 DRAFT 等人工确认；空头老仓暂不支持自动平 |
+| B22 | 反向信号先平后开（P0 默认只平不开，需人工确认） | ✅ | PAPER 为多头现货口径，反向 SELL 先平旧仓；新计划标记 `auto_attempted_at` 停在 DRAFT 等人工确认 |
 | B23 | 单订阅每日信号上限 3 条，超限只记 shadow | ✅ | `SignalPlanPoller` 按订阅统计当日计划，第 4 条起只记 `DAILY_SIGNAL_LIMIT` 影子 |
 | B24 | 同一订阅同一根 K 线只允许一个信号 | ✅ | `uq_signals_strategy` 唯一索引 + `ON CONFLICT DO NOTHING`；按策略维度更严格 |
 | B25 | 止损离场后冷却 3 根；冷却期内不反向开仓 | ✅ | `SignalPlanPoller` 读最近 STOP 影子，按 K 线根数拒反向单 `COOLDOWN_3_BARS` |
