@@ -99,8 +99,14 @@ class PositionRiskMonitorTest {
     }
 
     private void givenPosition(String instrument, String qty, String avgPrice) {
+        // 需求 A12：方向以持仓 direction 列为准；负数数量的旧夹具按空头落库
+        Position position = new Position(
+                ACCOUNT_ID, instrument, new BigDecimal(qty), new BigDecimal(avgPrice), null);
+        if (new BigDecimal(qty).signum() < 0) {
+            position.setDirection("SHORT");
+        }
         when(positionRepository.findByAccountIdOrderByInstrumentIdAsc(ACCOUNT_ID))
-                .thenReturn(List.of(new Position(ACCOUNT_ID, instrument, new BigDecimal(qty), new BigDecimal(avgPrice), null)));
+                .thenReturn(List.of(position));
     }
 
     private void givenExecutedPlan(String side, String stop, String target) {

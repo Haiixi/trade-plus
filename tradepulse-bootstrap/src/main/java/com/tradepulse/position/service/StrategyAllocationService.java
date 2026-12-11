@@ -212,12 +212,18 @@ public class StrategyAllocationService {
                 allocation.getUpdatedAt());
     }
 
-    /** 桶级盈亏：已实现（FIFO，扣手续费）+ 浮动（最新收盘价）+ 手续费合计。 */
+    /**
+     * 桶级盈亏：已实现（FIFO，扣手续费）+ 浮动（最新收盘价）+ 手续费合计。
+     *
+     * <p>需求 A12：按「标的 + 方向」分别配对手数；开仓（显式 OPEN，或旧订单买入）入队，
+     * 平仓（显式 CLOSE，或旧订单卖出）只与同「标的 + 方向」的手数配对；多头盈亏
+     * (平仓价 − 手数价) × 数量，空头 (手数价 − 平仓价) × 数量。
+     */
     private Pnl realizedFor(Long allocationId, BigDecimal feeRate) {
         if (allocationId == null) {
             return new Pnl(ZERO, ZERO, ZERO, 0, 0, null);
         }
-        java.util.ArrayDeque<BigDecimal[]> lots = new java.util.ArrayDeque<>();
+        java.util.Map<String, java.util.ArrayDeque<BigDecimal[]>> lotsByKey = new java.util.HashMap<>();
         BigDecimal gross = ZERO;
         BigDecimal fees = ZERO;
         int closed = 0;
@@ -227,18 +233,20 @@ public class StrategyAllocationService {
             if (!"FILLED".equalsIgnoreCase(order.getStatus())) {
                 continue;
             }
-            String side = order.getSide() == null ? "" : order.getSide().trim().toUpperCase();
+            String direction = com.tradepulse.position.domain.ClosedTradeCalculator.directionOf(order);
+            String positionEffect = com.tradepulse.position.domain.ClosedTradeCalculator
+                    .positionEffectOf(order, direction);
             BigDecimal qty = order.getQuantity();
             BigDecimal price = order.getPrice();
             if (qty == null || price == null || qty.signum() <= 0) {
                 continue;
             }
             fees = fees.add(qty.multiply(price).multiply(feeRate));
-            if ("BUY".equals(side)) {
+            String key = order.getInstrumentId() + "|" + direction;
+            java.util.ArrayDeque<BigDecimal[]> lots =
+                    lotsByKey.computeIfAbsent(key, k -> new java.util.ArrayDeque<>());
+            if ("OPEN".equals(positionEffect)) {
                 lots.addLast(new BigDecimal[] {qty, price});
-                continue;
-            }
-            if (!"SELL".equals(side)) {
                 continue;
             }
             BigDecimal remaining = qty;
@@ -246,7 +254,9 @@ public class StrategyAllocationService {
             while (remaining.signum() > 0 && !lots.isEmpty()) {
                 BigDecimal[] lot = lots.peekFirst();
                 BigDecimal take = lot[0].min(remaining);
-                BigDecimal diff = price.subtract(lot[1]).multiply(take);
+                BigDecimal diff = "LONG".equals(direction)
+                        ? price.subtract(lot[1]).multiply(take)
+                        : lot[1].subtract(price).multiply(take);
                 gross = gross.add(diff);
                 if (diff.signum() > 0) {
                     won = true;
@@ -270,7 +280,7 @@ public class StrategyAllocationService {
         return new Pnl(realized, scale(unrealized), scale(fees), closed, wins, winRate);
     }
 
-    /** 桶内浮动盈亏：Σ 数量 ×（最新收盘价 − 开仓均价）。 */
+    /** 桶内浮动盈亏（需求 A12）：多头 Σ 数量 ×（最新收盘价 − 开仓均价），空头取反。 */
     private BigDecimal unrealizedFor(Long allocationId) {
         BigDecimal total = ZERO;
         for (com.tradepulse.paper.domain.Position position : positionRepository.findByAllocationId(allocationId)) {
@@ -283,7 +293,10 @@ public class StrategyAllocationService {
             if (mark == null) {
                 mark = avg;
             }
-            total = total.add(mark.subtract(avg).multiply(qty));
+            boolean isShort = "SHORT".equalsIgnoreCase(position.getDirection());
+            total = total.add(isShort
+                    ? avg.subtract(mark).multiply(qty)
+                    : mark.subtract(avg).multiply(qty));
         }
         return total;
     }
