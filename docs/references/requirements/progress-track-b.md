@@ -50,6 +50,7 @@
 - 前端单测：`438` 个，`437 passed, 1 skipped`（合并另一人 B 后）。
 - Python：`662 passed, 6 skipped`。
 - 合并后定向后端测试：`PositionPlanServiceTest`、`SignalPlanPollerTest`、`RiskStateConcurrencyTest`、`UserSignalsApiTest`、`PaperOrderSemanticsApiTest`、`PaperPositionDirectionApiTest` 共 86 个用例通过。
+- 合并后全量后端测试在服务器跑到 99 个测试类、0 失败；剩余用例因测试环境真实飞书 webhook 超时反复阻塞而中止（非代码断言失败），关键 86 用例已定向通过。
 - Flyway 在 Testcontainers 中验证 62 个迁移（V1-V62）全部通过。
 
 ## 生产测试部署（2026-12-12）
