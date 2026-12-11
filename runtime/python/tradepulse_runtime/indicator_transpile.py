@@ -782,20 +782,34 @@ def _swing_flags(h, l, left, right):
 ''')
 _helper("_security_close", '''
 def _security_close(bars, src, tf):
-    tf = str(tf).upper()
-    if tf not in ("D", "1D"):
-        raise ValueError("request.security only supports daily close in the v1 subset")
+    tf = str(tf).upper().replace(" ", "")
+    daily = tf in ("D", "1D")
+    minutes = 0
+    if not daily:
+        if tf.endswith("H") and tf[:-1].isdigit():
+            minutes = int(tf[:-1]) * 60
+        elif tf.isdigit():
+            minutes = int(tf)
+        if minutes <= 0:
+            raise ValueError("request.security supports D or minute/hour timeframes in the v1 subset")
     out = [None] * len(src)
-    current_day = None
+    current_key = None
     running = None
     previous_close = None
     for i, bar in enumerate(bars):
-        open_time = bar.get("openTime") or bar.get("open_time") or ""
-        day = str(open_time)[:10]
-        if day != current_day:
-            if current_day is not None:
+        open_time = str(bar.get("openTime") or bar.get("open_time") or "")
+        if len(open_time) < 16:
+            raise ValueError("request.security requires ISO openTime bars")
+        if daily:
+            key = open_time[:10]
+        else:
+            hour = int(open_time[11:13])
+            minute = int(open_time[14:16])
+            key = (open_time[:10], (hour * 60 + minute) // minutes)
+        if key != current_key:
+            if current_key is not None:
                 previous_close = running
-            current_day = day
+            current_key = key
             running = src[i]
         elif src[i] is not None:
             running = src[i]
@@ -1158,9 +1172,9 @@ class _CodeGen:
                     line,
                     column,
                 )
-            if args[1][0] == "str" and str(args[1][1]).upper() not in ("D", "1D"):
+            if args[1][0] == "str" and not _security_tf_ok(args[1][1]):
                 raise TranspileError(
-                    "request.security only supports daily close in the v1 subset",
+                    "request.security supports daily or minute/hour timeframes in the v1 subset",
                     line,
                     column,
                 )
@@ -1262,6 +1276,15 @@ _HELPER_DEPS: dict[str, tuple[str, ...]] = {
     "_supertrend": ("_rma",),
     "_m_pow": ("_ew2",),
 }
+
+
+def _security_tf_ok(raw: Any) -> bool:
+    tf = str(raw).upper().replace(" ", "")
+    if tf in ("D", "1D"):
+        return True
+    if tf.endswith("H") and tf[:-1].isdigit():
+        return int(tf[:-1]) > 0
+    return tf.isdigit() and int(tf) > 0
 
 
 def transpile(source: str, dialect: str = "AUTO") -> dict[str, Any]:

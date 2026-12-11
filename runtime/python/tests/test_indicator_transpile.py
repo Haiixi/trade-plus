@@ -95,6 +95,14 @@ plot(dClose, "Daily Close", color=color.blue, linewidth=2)
 plot(close, "Current Close", color=color.gray)
 """
 
+MTF_HOURLY_SCRIPT = """//@version=5
+indicator("MTF 4H Close", overlay=true)
+tf = input.timeframe("4H", "Timeframe")
+hClose = request.security(syminfo.tickerid, tf, close)
+plot(hClose, "4H Close", color=color.blue)
+plot(close, "Current Close", color=color.gray)
+"""
+
 
 def _bars(count: int, seed: int = 7) -> list[dict[str, str]]:
     import random
@@ -244,6 +252,32 @@ def test_transpile_request_security_daily_close() -> None:
     assert values[4] is not None  # 第二根日线开始使用前一日收盘
 
 
+def test_transpile_request_security_intraday_close() -> None:
+    result = transpile(MTF_HOURLY_SCRIPT)
+    assert result["status"] == "OK", result
+    assert [s["key"] for s in result["meta"]["series"]] == ["p_4h_close", "current_close"]
+    bars = []
+    for day in (1, 2):
+        for hour in range(0, 12, 2):
+            bars.append(
+                {
+                    "openTime": f"2026-01-0{day}T{hour:02d}:00:00Z",
+                    "open": "100",
+                    "high": "101",
+                    "low": "99",
+                    "close": str(100 + day + hour),
+                    "volume": "10",
+                }
+            )
+    rows = compute_series(
+        result["sourceText"], bars, {}, None, {"p_4h_close", "current_close"}
+    )
+    assert rows
+    values = [row["values"].get("p_4h_close") for row in rows]
+    assert values[0] is None
+    assert values[2] is not None  # 第二个 4H 桶开始使用前一个 4H 收盘
+
+
 
 def test_transpile_history_index_and_ternary() -> None:
     script = """//@version=5
@@ -320,7 +354,7 @@ def test_semantic_rsi_transpiled_close_to_wilder() -> None:
         ("//@version=5\nif close > 100\n    plot(close)", "blocks"),
         ("//@version=5\nx = 1\nx := 2\nplot(close)", ":="),
         ("//@version=5\nf(a) => a + 1\nplot(f(close))", "=>"),
-        ("//@version=5\nplot(request.security(syminfo.tickerid, \"1\", close))", "request.security only supports daily close"),
+        ("//@version=5\nplot(request.security(syminfo.tickerid, \"W\", close))", "request.security supports daily or minute/hour"),
         ("//@version=4\nindicator(\"X\")\nplot(close)", "v5"),
         ("x = 1 + 2", "识别方言"),
     ],

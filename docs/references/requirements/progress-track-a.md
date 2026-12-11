@@ -21,7 +21,7 @@
 | D01 | ✅ | `ta.supertrend(factor, atrPeriod)` 元组转译 + `_supertrend` helper；非标准 `ta.supertrend(ta.atr(...), factor)` 仍作为已知缺口报清晰错误 |
 | D02 | ✅ | Heikin Ashi `var haOpen` + `haOpen :=` 递归模式降为 `_heikin_ashi_open` helper；通用 `:=` 仍不在 v1 子集 |
 | D03 | ✅ | Swing Points `for i = 0 to right` + `ph/pl :=` 模式降为 `_swing_flags` helper；通用 `for` 仍不在 v1 子集 |
-| D04 | ✅ | `request.security(sym, "D"/"1D", close)` 支持日线收盘（前一日已收盘、无未来函数）；其他周期明确拒绝 |
+| D04 | ✅ | `request.security(sym, "D"/"1D"/"60"/"4H"..., close)` 支持日线及分钟/小时周期，严格使用已完成的上一桶收盘（无未来函数）；不支持的周期明确拒绝 |
 | D05 | ◐ | 后端 `preview_bar` + revision/varip 测试已存在并全绿；预览层默认开关/前端入口由 B 控制 |
 | D10 | ✅ | 真实 BTC-USDT 1d/4h fixture 回放护栏已运行；本地 Postgres 807 根 ETH 对齐用例在无 DB 时按设计 skip |
 | D15 | ✅ | VWAP 文档已补 2026-12-11 实现说明 |
@@ -80,9 +80,9 @@
   - B34/B35 DB tag/三周期绑定
   - B14 tick_size 数值回填（B 标的同步）
   - B15 单笔风险预算联动（B 计划侧）
-- 可选增强：通用 `:=`/`for`、`ta.supertrend(ta.atr(...), factor)` 旧式写法、`request.security` 非日线周期。
+- 可选增强：通用 `:=`/`for`、`ta.supertrend(ta.atr(...), factor)` 旧式写法、`request.security` 周/月周期。
 
 ## 验证
 
-- Python 全量：`662 passed, 5 skipped`（本批次完成时）。
+- Python 全量：`663 passed, 5 skipped`（本批次完成时）。
 - 新增测试：`test_permission_core.py`、`test_baseline_strategies.py`、`test_hand_calculations.py`、`test_p0_acceptance.py`、`test_backtest_compare.py`。
