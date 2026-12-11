@@ -50,7 +50,7 @@
 - 前端单测：`389` 个，`388 passed, 1 skipped`。
 - Python：`662 passed, 6 skipped`。
 - 另一人全量后端测试：914 个用例通过（其服务器环境，合并前）。
-- 合并后全量后端测试待在有 Docker 的环境执行；本机无 Docker。
+- 合并后 Flyway 在 Testcontainers 中验证 62 个迁移（V1-V62）全部通过；合并后全量后端测试在服务器上执行中。
 
 ## 未完成 / 阻塞
 
