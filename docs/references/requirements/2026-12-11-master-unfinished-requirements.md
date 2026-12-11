@@ -53,7 +53,7 @@
 | B11 | 区域失效判定：收盘跌破/突破、影线穿透 buffer×2 豁免 | ✅ | `_zone_replay` 收盘越界或影线穿透 2×buffer 失效；touch 转 MITIGATED |
 | B12 | 多区域选择：离入场价最近且在入场价后方；同优先级取锚点最新 | ✅ | `core_select_zone` 距离→优先级→锚点；`core_resolve_stop_zone` 策略已接入 |
 | B13 | 重叠区域取最外沿；止损区与目标区重叠拒绝；方向冲突拒绝 | ✅ | 重叠区域并集取最外沿；反向区域重叠、目标落入止损区均拒绝 |
-| B14 | 区域缓冲：`max(0.25×ATR, 10%×区域高度, 2×tickSize)` | ✅ | 共享纯函数与 Java 同式；交易规则同步从 Binance `PRICE_FILTER.tickSize` / OKX `tickSz` 回填 `instruments.tick_size` |
+| B14 | 区域缓冲：`max(0.25×ATR, 10%×区域高度, 2×tickSize)` | ✅ | 共享纯函数与 Java 同式；交易规则同步现货+永续 tickSize 回填 `instruments.tick_size`（生产直连受限时需代理） |
 | B15 | 止损距离超过可接受上限则放弃信号 | ✅ | 计划侧读取 `payload.max_stop_pct`（缺省 8%），超限拒单 `STOP_TOO_WIDE` |
 | B16 | 区域状态可回放：同一段 K 线重跑 zones/signals 完全一致 | ✅ | 确定性重放测试覆盖区域几何/状态/信号；runner UUIDv5 幂等 |
 

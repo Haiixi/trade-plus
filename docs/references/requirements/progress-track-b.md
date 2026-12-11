@@ -38,6 +38,10 @@
 | B41 | 回测指标：信号数、平均 R、期望值、拒单率、利润因子 | V62、`backtest/db.py`、回测面板 |
 | B42 | 三组对照：平台 seed + `POST /api/v1/backtests/compare` + 回测面板对照表 | `PlatformStrategySeeder`、`BacktestService.createComparison`、`BacktestPanel` |
 | B15 | 止损距离超过 `max_stop_pct` 放弃信号 | `SignalPlanPoller` → `STOP_TOO_WIDE` |
+| B14 | tickSize 交易所回填 | `CryptoExchangeInfoClient` 解析 Binance/OKX 现货+永续 `tickSize`，`InstrumentTradingFilterService` 回填 |
+| B20 | 订单/提醒追溯计划/信号/区域 | `AlertEventDetailService` 按 `plan-<publicId>` 回查 |
+| B35 | 三周期组三槽完整 | 平台 `TREND_SMC` 15m/1h/4h，`/api/v1/strategy-groups` 可观测 |
+| B42 | 三组对照 | `/api/v1/backtests/compare` + 回测面板对照表；生产三组任务均成功 |
 | B44/B45 | `pure_trend.py` / `pure_smc.py` 可执行基线 | `platform-scripts/` |
 | B46/B47 | P0 同 bar 重放 + 8 组手算用例 | `test_p0_acceptance.py`、`test_hand_calculations.py` |
 | C33/A09 | `risk_states` 并发初始化统一使用 `ON CONFLICT` | `RiskStateRepository`、`RiskStateConcurrencyTest` |
@@ -65,6 +69,9 @@
   - 图表显示后端 BUY 箭头，悬停显示 thesis（执行/HTF 趋势、触发结构、区域类型/状态）；
   - 计划卡显示「止损来源: 区域」、风险金额 200.0 (0.95%)、`4.22163588 × 22.5 (1.19%)`。
 - 回测 API 实测新指标：`signalCount=1`、`skippedSignals=1`、`rejectionRate=1`、`averageR/expectancy/totalR/profitFactor/closedPnls` 均返回。
+- B42 生产实测：`POST /api/v1/backtests/compare` 创建三组任务，纯趋势/纯 SMC/趋势+SMC 均 `SUCCEEDED` 并返回完整指标。
+- B35 生产实测：`TREND_SMC` 组 `complete=true`，执行/MTF/HTF 三槽分别为 15m/1h/4h。
+- B14：Binance/OKX 直连在当前服务器被重置，BTC/ETH SWAP 的 `tick_size` 已按交易所已知值临时回填；代码路径已支持现货+永续自动同步，配置代理后可自动覆盖。
 - 验证用 zone/signal/permission/plan/backtest 数据已清理。
 - 因服务器原工作树仍有另一人未提交的 A12 修改，部署使用独立克隆 `/root/workspace/projects/trade-pulse-deploy`；`tradepulse-web-merged.service` 与原 Python 服务的 deploy-clone drop-in 指向该克隆，原工作树未被覆盖。
 
@@ -74,7 +81,7 @@
 | --- | --- | --- |
 | B35 三周期联合调度 | ◐ | 数据模型与唯一校验已落库；运行侧尚未按组自动调度 EXECUTION/MTF/HTF |
 | A12 后续 | ◐ | 撮合/迁移/引擎已合入；Java 订单语义、前端、强平提醒仍需收口 |
-| B48 / C25 / C28 / C29 LIVE | ❌ | 缺深币 API 凭据 / 测试网；LIVE 仍只记影子 |
+| B48 / C25 / C28 / C29 LIVE | ❌ | 缺深币 API 凭据 / 测试网；LIVE 仍只记影子（B 段唯一未完成项） |
 | A01 实盘开启前置阶梯校验 | 按文档延后 | 需产品确认 |
 | C02-C08 流动性/时段闸门 | ❌ | 缺成交额/价差/深度/交易日历数据源 |
 | F03 备份/扩容 | ❌ | DB 约 56 GB，磁盘剩约 7.3 GB |
