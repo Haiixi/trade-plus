@@ -94,10 +94,10 @@
 | B37 | 图上显示后端 signal 箭头，hover 展示 thesis | ❌ | 当前只有图表脚本自己的 marker |
 | B38 | 区域面板：状态、锚点、有效期倒计时、失效价 | ❌ | 未实现 |
 | B39 | 计划卡显示 stop_source、风险金额、手数推导 | ◐ | 计划卡有手数/风险；无 stop_source |
-| B40 | 回测按 bar close 重放，禁止未来函数 | ◐ | 策略只用收盘 K 线；zones 回放未实现 |
+| B40 | 回测按 bar close 重放，禁止未来函数 | ✅ | 策略/共享核心只使用已收盘 K 线；zones 状态机按 bar close 回放 |
 | B41 | 回测指标：信号数、胜率、平均 R、期望值、最大回撤、拒单率 | ◐ | 回测有基础指标；平均 R/拒单率等未完整 |
 | B42 | 对照实验：纯趋势 / 纯 SMC / 趋势+SMC | ❌ | 无纯趋势、纯 SMC 可执行策略 |
-| B43 | 一致性测试：同一段 K 线重跑两次 zones/signals 完全一致 | ❌ | 未实现 |
+| B43 | 一致性测试：同一段 K 线重跑两次 zones/signals 完全一致 | ✅ | `test_build_zones_is_deterministic_and_causal` + `test_zone_and_signal_replay_is_deterministic` |
 | B44 | 纯趋势可执行策略（对照基线） | ❌ | 平台「超级趋势特殊形态」是图表模板，无 on_bar |
 | B45 | 纯 SMC 可执行策略（对照基线） | ❌ | 未实现 |
 | B46 | P0 验收：同一根 15m K 线稳定产出信号并按区域止损算手数 | ❌ | 未验证；现有 180 天 1d 回测 0 笔 |

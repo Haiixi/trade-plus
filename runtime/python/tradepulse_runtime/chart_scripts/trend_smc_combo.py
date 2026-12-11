@@ -308,4 +308,6 @@ def on_bar(ctx):
         "trigger": trigger,
         "thesis": thesis,
         "atr": _round(atr),
+        "tick_size": _round_optional(tick_size),
+        "tickSize": _round_optional(tick_size),
     }
