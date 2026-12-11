@@ -2988,7 +2988,7 @@ export function CandleChart({
                     className="legend-line"
                     style={{ background: ev.marker?.color ?? 'currentColor' }}
                   />
-                  {`${t('chart_signal_prefix')}：${eventKindLabel(ev, lang)}${ev.title ? ` · ${ev.title}` : ''} · ${t('chart_signal_trigger')} ${formatCrosshairTime(toTs(ev.anchorTime)).slice(5)} · ${t('chart_signal_confirm')} ${confirmTimeLabel(ev)}`}
+                  {`${t('chart_signal_prefix')}：${eventKindLabel(ev, lang)} · ${t('chart_signal_trigger')} ${formatCrosshairTime(toTs(ev.anchorTime)).slice(5)} · ${t('chart_signal_confirm')} ${confirmTimeLabel(ev)}`}
                 </span>
               ))}
             </div>
