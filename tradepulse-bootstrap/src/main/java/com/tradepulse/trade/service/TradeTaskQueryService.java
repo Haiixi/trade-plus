@@ -809,7 +809,10 @@ public class TradeTaskQueryService {
                 .orElse(AccountAuthStatus.UNCONFIGURED);
     }
 
-    /** 桶 × 标的的浮动盈亏：Σ 数量 ×（最新收盘价 − 开仓均价），取不到现价回退均价。 */
+    /**
+     * 桶 × 标的的浮动盈亏（需求 A12）：多头 Σ 数量 ×（最新收盘价 − 开仓均价），空头取反；
+     * 取不到现价回退均价。
+     */
     private BigDecimal unrealizedOf(Long allocationId, String instrumentId, ViewCache cache) {
         if (allocationId == null) {
             return ZERO;
@@ -827,7 +830,10 @@ public class TradeTaskQueryService {
                     continue;
                 }
                 BigDecimal mark = valuationService.latestClose(position.getInstrumentId()).orElse(avg);
-                total = total.add(mark.subtract(avg).multiply(qty));
+                boolean isShort = "SHORT".equalsIgnoreCase(position.getDirection());
+                total = total.add(isShort
+                        ? avg.subtract(mark).multiply(qty)
+                        : mark.subtract(avg).multiply(qty));
             }
             return scale(total);
         });

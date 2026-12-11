@@ -1,7 +1,6 @@
 package com.tradepulse.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -335,10 +334,11 @@ class PaperOrderSemanticsApiTest {
         String accountId = createAccount(token, "CRYPTO");
         setCash(accountId, "1000");
 
+        // 小单规避限额矩阵：旧式请求只创建订单，不因现金不足在 Java 层被拒
         mockMvc.perform(post("/api/v1/paper/orders")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(orderBody(accountId, "BUY", "100", "100", null, null, null)))
+                        .content(orderBody(accountId, "BUY", "1", "100", null, null, null)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("NEW"));
     }

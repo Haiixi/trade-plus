@@ -235,21 +235,37 @@ public class PositionPlanService {
         String blocked = state.killed()
                 ? "账户已熔断：" + state.getKillReason()
                 : riskStateService.inCooldown(state) ? "冷静期至 " + state.getCooldownUntil() : null;
-        if (blocked != null) {
-            throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
-                    blocked + "，不能执行计划");
-        }
         if (!verdictAllowed(plan)) {
             throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
                       "计划存在拦截项，不能执行" + (blockedSummary(plan) == null ? "" : "：" + blockedSummary(plan)));
         }
+
+        // 需求 A12 / B22：同资金桶、同标的已有反向持仓时「只平不开」。反向持仓的方向与计划方向
+        // 相反；这种只平仓的执行不受熔断 / 冷静期拦截（熔断与冷静期只拦开仓），所以先算反向持仓，
+        // 再决定是否应用 blocked 拦截。
         Account account = accountRepository.findById(plan.getAccountId())
                 .orElseThrow(() -> new ApiException(
                         ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
+        String planDirection = "SHORT".equalsIgnoreCase(planSide) ? "SHORT" : "LONG";
+        String oppositeDirection = "SHORT".equals(planDirection) ? "LONG" : "SHORT";
+        Position opposite = positionOfBucket(plan, oppositeDirection);
+        if (opposite != null && opposite.getQuantity() != null && opposite.getQuantity().signum() > 0) {
+            // B22：只平不开——以「计划数量与反向持仓数量取小」创建平仓单，计划仍置 EXECUTED
+            return executeReverseSignalCloseOnly(
+                    principal, plan, account, opposite, planQty, input, autoExecuted);
+        }
+
+        if (blocked != null) {
+            throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
+                    blocked + "，不能执行计划");
+        }
 
         String side = "LONG".equalsIgnoreCase(planSide) ? "BUY" : "SELL";
         String qty = String.valueOf(computed.get("qty"));
         String price = String.valueOf(input.get("entry"));
+        // 需求 A12：计划方向 LONG → 开多（BUY + LONG + OPEN），SHORT → 开空（SELL + SHORT + OPEN）；
+        // 杠杆取计划 input.leverage（缺失按 2），A 股账户强制 1；订单来源由 riskSource = PLAN 落到 PLAN。
+        int planLeverage = planLeverage(input, account);
 
         // 计划单带计划上下文（stop / leverage / period，source = PLAN）下单，
         // 避免被缺省口径（无止损、缺省杠杆与分仓层级）误拒；
@@ -264,7 +280,10 @@ public class PositionPlanService {
                 null,
                 "plan-" + plan.getPublicId(),
                 null,
-                null),
+                null,
+                planDirection,
+                "OPEN",
+                planLeverage),
                 decimalOf(input.get("stop")),
                 input.get("leverage") == null
                         ? null

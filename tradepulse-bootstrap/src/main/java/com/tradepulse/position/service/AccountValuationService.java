@@ -45,13 +45,33 @@ public class AccountValuationService {
     private final PositionTagRepository positionTagRepository;
     private final CandleRepository candleRepository;
 
+    /**
+     * 权益 = 现金 + Σ（有效保证金 + 浮动盈亏）（需求 A12，逐仓保证金模型）。
+     *
+     * <p>浮动盈亏多头 (标记价 − 均价) × 数量、空头 (均价 − 标记价) × 数量；有效保证金
+     * 取持仓 margin（大于 0 时），否则取数量 × 均价（旧引擎建的存量 1 倍多头）。1 倍多头
+     * 退化为「现金 + 数量 × 标记价」，与改动前数值一致。
+     */
     public BigDecimal equityOf(Account account) {
         BigDecimal equity = account.getCash();
         for (Position position : positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId())) {
             BigDecimal mark = markPrice(position.getInstrumentId()).orElse(position.getAvgPrice());
-            equity = equity.add(position.getQuantity().multiply(mark));
+            BigDecimal margin = effectiveMargin(position);
+            boolean isLong = !"SHORT".equalsIgnoreCase(position.getDirection());
+            BigDecimal unrealized = isLong
+                    ? mark.subtract(position.getAvgPrice()).multiply(position.getQuantity())
+                    : position.getAvgPrice().subtract(mark).multiply(position.getQuantity());
+            equity = equity.add(margin).add(unrealized);
         }
         return equity;
+    }
+
+    /** 有效保证金：持仓 margin 大于 0 取它，否则取数量 × 均价（存量 1 倍多头 margin = 0）。 */
+    static BigDecimal effectiveMargin(Position position) {
+        if (position.getMargin() != null && position.getMargin().signum() > 0) {
+            return position.getMargin();
+        }
+        return position.getQuantity().multiply(position.getAvgPrice());
     }
 
     public Map<Layer, BigDecimal> usedByLayer(Account account) {
