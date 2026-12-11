@@ -92,6 +92,13 @@ public class Account {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /**
+     * 账户手续费率（每边，A02）：NULL = 未设置，估算回退默认 0.0005；
+     * 只用于仓位 / 资金桶的估算，不真实扣现金、不回填历史成交。
+     */
+    @Column(name = "fee_rate", precision = 12, scale = 8)
+    private BigDecimal feeRate;
+
     public Account(
             UUID publicId,
             Long userId,

@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import {
   AUDITS_PAGE_SIZE,
   derivePositionView,
+  DEFAULT_LEVERAGE,
+  estimateMargin,
   formatAmount,
   formatIsoDate,
   formatNumberHuman,
@@ -16,11 +18,16 @@ import {
   instrumentDisplayParts,
   isCnInstrument,
   isCryptoInstrument,
+  LEVERAGE_OPTIONS,
   marketValue,
   mergeAuditItems,
   nextAuditsPage,
+  orderFieldsForAction,
   pickAccountPublicId,
+  positionDirection,
+  positionRowKey,
   rejectReasonText,
+  sideFactor,
   sumPresent,
   toNumber,
   unrealizedPnl,
@@ -317,4 +324,114 @@ test('mergeAuditItems: appends new pages and dedupes by id to absorb page overla
   // 不改入参
   assert.equal(page1.length, 2);
   assert.equal(page2.length, 2);
+});
+
+// ---- 模拟盘做空与杠杆：方向、下单映射、保证金估算 ----
+
+test('sideFactor: SHORT flips the sign, LONG / missing stays long', () => {
+  assert.equal(sideFactor('LONG'), 1);
+  assert.equal(sideFactor('SHORT'), -1);
+  assert.equal(sideFactor(null), 1);
+  assert.equal(sideFactor(undefined), 1);
+});
+
+test('unrealizedPnl honours the position direction (short profits when price falls)', () => {
+  // 多头：现价 9 < 均价 10 → 亏 100
+  assert.ok(Math.abs((unrealizedPnl(10, 9, 100, 'LONG') ?? 0) + 100) < 1e-9);
+  // 空头：现价 9 < 均价 10 → 盈 100
+  assert.ok(Math.abs((unrealizedPnl(10, 9, 100, 'SHORT') ?? 0) - 100) < 1e-9);
+  // 空头：现价 11 > 均价 10 → 亏 100
+  assert.ok(Math.abs((unrealizedPnl(10, 11, 100, 'SHORT') ?? 0) + 100) < 1e-9);
+  // 不传 side 保持旧口径（按多头）
+  assert.ok(Math.abs((unrealizedPnl(10, 9, 100) ?? 0) + 100) < 1e-9);
+  // 缺失输入仍然 null
+  assert.equal(unrealizedPnl(10, 9, null, 'SHORT'), null);
+});
+
+test('unrealizedPnlPct honours the position direction and guards divide-by-zero', () => {
+  assert.ok(Math.abs((unrealizedPnlPct(100, 99, 'LONG') ?? 0) + 1) < 1e-9);
+  assert.ok(Math.abs((unrealizedPnlPct(100, 99, 'SHORT') ?? 0) - 1) < 1e-9);
+  assert.equal(unrealizedPnlPct(0, 10, 'SHORT'), null);
+  assert.equal(unrealizedPnlPct(null, 10, 'SHORT'), null);
+});
+
+test('derivePositionView recomputes a short position with the live price', () => {
+  const short = pos({
+    instrumentId: 'BINANCE:SPOT:BTC-USDT',
+    side: 'SHORT',
+    quantity: '2',
+    avgPrice: '60000',
+  });
+  const view = derivePositionView(short, 58000);
+  assert.equal(view.live, true);
+  // 空头 × 价格下跌：(58000 − 60000) × 2 × −1 = +4000
+  assert.ok(Math.abs((view.unrealizedPnl ?? 0) - 4000) < 1e-6);
+  assert.ok(Math.abs((view.unrealizedPnlPct ?? 0) - 3.3333333333333335) < 1e-6);
+  // 价格上涨 → 空头亏损
+  const up = derivePositionView(short, 62000);
+  assert.ok(Math.abs((up.unrealizedPnl ?? 0) + 4000) < 1e-6);
+});
+
+test('orderFieldsForAction maps actions to side/direction/effect and rejects bad leverage', () => {
+  assert.deepEqual(orderFieldsForAction('OPEN_LONG', 1), {
+    side: 'BUY',
+    direction: 'LONG',
+    positionEffect: 'OPEN',
+    leverage: 1,
+  });
+  assert.deepEqual(orderFieldsForAction('OPEN_SHORT', 3), {
+    side: 'SELL',
+    direction: 'SHORT',
+    positionEffect: 'OPEN',
+    leverage: 3,
+  });
+  // 非法杠杆：0 / 11 / 2.5 / NaN 都返回 null（调用方提示而不是发请求）
+  assert.equal(orderFieldsForAction('OPEN_LONG', 0), null);
+  assert.equal(orderFieldsForAction('OPEN_LONG', 11), null);
+  assert.equal(orderFieldsForAction('OPEN_SHORT', 2.5), null);
+  assert.equal(orderFieldsForAction('OPEN_SHORT', Number.NaN), null);
+  // 非法动作（类型层面之外的运行时防御）
+  assert.equal(orderFieldsForAction('CLOSE' as unknown as 'OPEN_LONG', 2), null);
+  // 杠杆选项与默认值
+  assert.deepEqual([...LEVERAGE_OPTIONS], [1, 2, 3, 5, 10]);
+  assert.equal(DEFAULT_LEVERAGE, 1);
+});
+
+test('estimateMargin divides notional by leverage and degrades on incomplete input', () => {
+  assert.equal(estimateMargin(2, 60000, 2), 60000);
+  assert.equal(estimateMargin(1, 100, 1), 100);
+  assert.equal(estimateMargin(3, 100, 3), 100);
+  // 输入不完整 / 非正 → null（界面显示「—」）
+  assert.equal(estimateMargin(null, 100, 2), null);
+  assert.equal(estimateMargin(1, null, 2), null);
+  assert.equal(estimateMargin(0, 100, 2), null);
+  assert.equal(estimateMargin(-1, 100, 2), null);
+  assert.equal(estimateMargin(1, 0, 2), null);
+  assert.equal(estimateMargin(Number.NaN, 100, 2), null);
+  // 杠杆缺失 / 非法时按 1 倍兜底
+  assert.equal(estimateMargin(2, 100, null), 200);
+  assert.equal(estimateMargin(2, 100, 0), 200);
+});
+
+test('positionDirection / positionRowKey distinguish long and short rows of one instrument', () => {
+  assert.equal(positionDirection('SHORT'), 'SHORT');
+  assert.equal(positionDirection('LONG'), 'LONG');
+  assert.equal(positionDirection(null), 'LONG'); // 旧后端无 side 按多头
+  const id = 'BINANCE:SPOT:BTC-USDT';
+  assert.equal(positionRowKey({ instrumentId: id, side: 'LONG' }), `${id}-LONG`);
+  assert.equal(positionRowKey({ instrumentId: id, side: 'SHORT' }), `${id}-SHORT`);
+  assert.notEqual(
+    positionRowKey({ instrumentId: id, side: 'LONG' }),
+    positionRowKey({ instrumentId: id, side: 'SHORT' }),
+  );
+});
+
+test('reject reasons cover the 5 margin-trading codes', () => {
+  assert.equal(rejectReasonText('insufficient margin', 'zh'), '保证金不足');
+  assert.equal(rejectReasonText('position leverage mismatch', 'zh'), '持仓杠杆不一致');
+  assert.equal(rejectReasonText('short not supported', 'zh'), '不支持做空');
+  assert.equal(rejectReasonText('invalid leverage', 'zh'), '杠杆无效');
+  assert.equal(rejectReasonText('side does not match direction', 'zh'), '方向与买卖方向不一致');
+  assert.equal(rejectReasonText('insufficient margin', 'en'), 'Insufficient margin');
+  assert.equal(hasRejectReasonLabel('invalid leverage'), true);
 });

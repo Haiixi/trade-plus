@@ -182,6 +182,24 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 
 **CORS：** 已允许 `http://localhost:5173`（及 `127.0.0.1:5173`），供 `apps/web` 本地联调。
 
+### 统一检查脚本（`scripts/ci.sh`）
+
+一次跑齐后端、前端、Python 三段检查（也可只跑一段）；每段在子 shell 内切到自己的目录执行，不改变调用者当前目录，任一段失败立即非零退出。
+
+```bash
+./scripts/ci.sh            # 等同 all：按 backend → frontend → python 顺序跑
+./scripts/ci.sh backend    # 只跑后端
+./scripts/ci.sh frontend   # 只跑前端
+./scripts/ci.sh python     # 只跑 Python
+./scripts/ci.sh --help     # 用法
+```
+
+| 段 | 执行内容 | 前置条件 |
+| --- | --- | --- |
+| `backend` | `mvn -pl tradepulse-bootstrap test`（仓库根） | Docker（Testcontainers 起 PostgreSQL）、足够内存；测试上下文缓存上限已在 `tradepulse-bootstrap/src/test/resources/spring.properties` 固化为 8，无需再传 `-DargLine` |
+| `frontend` | `npm run lint`、`npm run build`、`node --experimental-strip-types --test tests/*.test.ts`（`apps/web`） | Node 22；已 `npm install` |
+| `python` | `python -m pytest -q`（`runtime/python`） | Python 3.12 与 pytest；脚本优先使用仓库内的 `runtime/python/.venv`（存在时），否则用 PATH 上的 `python`，也可用环境变量 `CI_PYTHON` 指定 |
+
 ### 行情（P1）
 
 - Flyway：`V3__marketdata` / `V4__watchlist` / `V5__indicator_recompute_jobs`；**V24** recompute 心跳列 `heartbeat_at`
@@ -446,6 +464,11 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [指标输出契约扩展与多周期取数设计](docs/superpowers/specs/2026-11-22-indicator-output-contract-mtf-design.md)（草案 / Pine 路线决策）
 - [指标与信号策略上图设计](docs/superpowers/specs/2026-11-27-indicator-strategy-chart-design.md)（定稿）
 - [策略提醒与仓位风控设计](docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md)（2026-12-04 评审修订）
+- [行情后端区域与区域面板设计](docs/superpowers/specs/2026-12-11-market-zones-chart-design.md)（第 1 轮实施稿）
+- [行情信号上图设计](docs/superpowers/specs/2026-12-11-market-signals-chart-design.md)（已实现）
+- [账户手续费率设计](docs/superpowers/specs/2026-12-11-account-fee-rate-design.md)（已实现）
+- [加密现货下单量元数据设计](docs/superpowers/specs/2026-12-11-instrument-trading-filters-design.md)（已实现）
+- [模拟盘保证金、做空与杠杆设计](docs/superpowers/specs/2026-12-11-paper-margin-short-leverage-design.md)（规划稿，四项产品口径待确认）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
 
@@ -488,6 +511,11 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [本地 API 冒烟 API](docs/superpowers/api/2026-08-15-ops-smoke-api-api.md)
 - [指标输出契约扩展与多周期取数 API](docs/superpowers/api/2026-11-22-indicator-output-contract-mtf-api.md)
 - [指标与信号策略图表 API 草案](docs/superpowers/api/2026-11-27-indicator-strategy-chart-api.md)
+- [行情后端区域与区域面板 API](docs/superpowers/api/2026-12-11-market-zones-chart-api.md)
+- [行情信号上图 API](docs/superpowers/api/2026-12-11-market-signals-chart-api.md)（已实现）
+- [账户手续费率 API](docs/superpowers/api/2026-12-11-account-fee-rate-api.md)（已实现）
+- [加密现货下单量元数据 API](docs/superpowers/api/2026-12-11-instrument-trading-filters-api.md)（已实现）
+- [模拟盘保证金、做空与杠杆 API](docs/superpowers/api/2026-12-11-paper-margin-short-leverage-api.md)（待实现）
 
 **计划（plans，中文优先）**
 
@@ -514,6 +542,11 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [指标与信号策略主图实施计划](docs/superpowers/plans/2026-11-27-indicator-strategy-chart.md)
 - [指标策略后续完整实施计划](docs/superpowers/plans/2026-11-28-indicator-strategy-chart.md) · [接手说明](docs/handoff/indicator-strategy-chart/handoff.md)
 - [策略提醒与仓位风控实施计划](docs/superpowers/plans/2026-11-29-strategy-alert-position-risk.md)
+- [行情后端区域与区域面板实施计划](docs/superpowers/plans/2026-12-11-market-zones-chart.md)
+- [行情信号上图实施计划](docs/superpowers/plans/2026-12-11-market-signals-chart.md)（已实现）
+- [账户手续费率实施计划](docs/superpowers/plans/2026-12-11-account-fee-rate.md)（已实现）
+- [加密现货下单量元数据实施计划](docs/superpowers/plans/2026-12-11-instrument-trading-filters.md)（已实现）
+- [模拟盘保证金、做空与杠杆实施计划](docs/superpowers/plans/2026-12-11-paper-margin-short-leverage.md)（待排期）
 
 **顺序：P0 → P0.5 Auth → Web Shell → P1 → …**。前一计划验收完成前不要开始下一计划。
 

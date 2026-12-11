@@ -29,4 +29,8 @@ public record AccountDetailResponse(
         String authStatus,
         Instant authVerifiedAt,
         String authError,
-        Instant updatedAt) {}
+        Instant updatedAt,
+        /** 账户每边手续费率（A02，十进制字符串）；NULL = 未设置，估算回退默认 0.0005。 */
+        String feeRate,
+        /** 是否展示方向与杠杆控件（需求 A12）：PAPER + CRYPTO 为 true，其余 false。 */
+        boolean marginTrading) {}

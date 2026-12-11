@@ -63,6 +63,29 @@ public class Order {
     @Column(name = "auto_executed", nullable = false)
     private boolean autoExecuted = false;
 
+    /**
+     * 需求 A12：LONG | SHORT。按设计文档的规划假设，旧订单与未传新字段的调用方
+     * 一律视为多头；数据库默认值同为 LONG。
+     */
+    @Column(nullable = false, length = 8)
+    private String direction = "LONG";
+
+    /** 需求 A12：OPEN | CLOSE；NULL = 旧订单/未传，由引擎按买卖方向推断。 */
+    @Column(name = "position_effect", length = 8)
+    private String positionEffect;
+
+    /** 需求 A12：杠杆 1..10；旧订单默认 1。 */
+    @Column(nullable = false)
+    private Integer leverage = 1;
+
+    /** 需求 A12：开仓成交占用的保证金；NULL = 未成交或平仓单。 */
+    @Column(precision = 36, scale = 18)
+    private BigDecimal margin;
+
+    /** 需求 A12：MANUAL | PLAN | LIQUIDATION；数据库默认 MANUAL。 */
+    @Column(name = "order_source", nullable = false, length = 16)
+    private String orderSource = "MANUAL";
+
     @Column(name = "strategy_id")
     private Long strategyId;
 

@@ -10,6 +10,15 @@ export type AssetClass = 'CN_STOCK' | 'CRYPTO';
 
 export type OrderSide = 'BUY' | 'SELL';
 
+/** 持仓 / 订单方向（模拟盘做空与杠杆，仅加密货币模拟盘）。 */
+export type TradeDirection = 'LONG' | 'SHORT';
+
+/** 开仓 / 平仓（订单是否建立新持仓）。 */
+export type PositionEffect = 'OPEN' | 'CLOSE';
+
+/** 订单来源（手动 / 计划 / 强平）。 */
+export type OrderSource = 'MANUAL' | 'PLAN' | 'LIQUIDATION';
+
 export type OrderStatus = 'NEW' | 'SUBMITTED' | 'FILLED' | 'CANCELLED' | 'REJECTED';
 
 export type OrderMode = 'PAPER' | 'LIVE';
@@ -38,6 +47,16 @@ export type Position = {
   lastFillAt?: string | null;
   /** FILLS = 由成交累积；LEGACY = 历史 / 导入数据（无成交记录）。 */
   source?: 'FILLS' | 'LEGACY' | null;
+  /** 模拟盘做空与杠杆：杠杆倍数（1 倍即无杠杆）；旧后端不返回。 */
+  leverage?: number | null;
+  /** 占用保证金（金额字符串）；旧后端不返回。 */
+  margin?: string | null;
+  /** 强平价；1 倍多头等不适用时为 null。 */
+  liquidationPrice?: string | null;
+  /** 按保证金计算的浮动收益率（百分数数值，如 -12.34 表示 -12.34%）。 */
+  marginReturnPct?: string | null;
+  /** 持仓所属资金桶（同标的可多空并存时用于区分）；缺失 = 默认桶。 */
+  allocationPublicId?: string | null;
 };
 
 export type AccountSummary = {
@@ -71,6 +90,8 @@ export type AccountSummary = {
   equity?: string | null;
   /** 可用（未分配）= 现金 − 已分配桶；旧后端不返回。 */
   available?: string | null;
+  /** 账户级每边手续费率（小数字符串）；null/缺失 = 默认 0.0005。仅用于估算。 */
+  feeRate?: string | null;
 };
 
 /** 账户级硬上限，仅对实盘（LIVE）单生效；金额字段 null = 不限制。 */
@@ -84,6 +105,11 @@ export type AccountRisk = {
 export type AccountDetail = AccountSummary & {
   positions: Position[];
   risk?: AccountRisk | null;
+  /**
+   * true = 该模拟盘账户支持做空与杠杆（加密货币账户）。
+   * 旧后端不返回该字段 → 界面保持现货（买入 / 卖出）形态。
+   */
+  marginTrading?: boolean | null;
 };
 
 /** 模拟盘战绩：FILLED 订单 FIFO 配对（每笔产生平仓的 SELL 计一笔）。 */
@@ -135,6 +161,12 @@ export type Order = {
   updatedAt: string;
   venueOrderId?: string | null;
   connectionPublicId?: string | null;
+  /** 模拟盘做空与杠杆：方向 / 开平 / 杠杆 / 保证金 / 来源；旧后端不返回。 */
+  direction?: TradeDirection | null;
+  positionEffect?: PositionEffect | null;
+  leverage?: number | null;
+  margin?: string | null;
+  orderSource?: OrderSource | null;
 };
 
 export type CreateOrderBody = {
@@ -148,12 +180,20 @@ export type CreateOrderBody = {
   clientOrderId?: string;
   mode?: OrderMode;
   connectionPublicId?: string;
+  /** 做空与杠杆：不传时后端按旧规则推断（买入开多、卖出平多）。 */
+  direction?: TradeDirection;
+  positionEffect?: PositionEffect;
+  leverage?: number;
 };
 
 /** 平仓单请求：quantity / price 均可省略（默认全部持仓 / 现价）。 */
 export type ClosePositionBody = {
   price?: string;
   quantity?: string;
+  /** 持仓方向（缺省 LONG，与后端契约一致）。 */
+  direction?: TradeDirection;
+  /** 持仓所属资金桶（同标的多空并存时用于定位到具体持仓）。 */
+  allocationPublicId?: string;
 };
 
 /** 模拟盘操作审计（需求 §16.6：危险清理操作留痕）。 */

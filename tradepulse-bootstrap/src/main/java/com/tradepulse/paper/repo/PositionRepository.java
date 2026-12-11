@@ -6,11 +6,26 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.tradepulse.paper.domain.Position;
 
+/**
+ * 持仓仓储（需求 A12）：逻辑键是「账户、标的、资金桶（可空）、方向」，同账户同标的
+ * 可以有多行（不同资金桶、不同方向），因此不再提供只按账户 + 标的取单条的方法。
+ */
 public interface PositionRepository extends JpaRepository<Position, Long> {
 
     List<Position> findByAccountIdOrderByInstrumentIdAsc(Long accountId);
 
-    java.util.Optional<Position> findByAccountIdAndInstrumentId(Long accountId, String instrumentId);
+    /** 该账户该标的的全部持仓行（多桶 / 多方向）；旧式减仓判定取多头数量合计用。 */
+    List<Position> findAllByAccountIdAndInstrumentId(Long accountId, String instrumentId);
+
+    List<Position> findByAccountIdAndInstrumentIdAndDirection(Long accountId, String instrumentId, String direction);
+
+    /** 默认桶（allocation_id 为空）的指定方向持仓。 */
+    java.util.Optional<Position> findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+            Long accountId, String instrumentId, String direction);
+
+    /** 指定资金桶的指定方向持仓。 */
+    java.util.Optional<Position> findByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
+            Long accountId, String instrumentId, Long allocationId, String direction);
 
     boolean existsByAccountIdAndQuantityNot(Long accountId, java.math.BigDecimal quantity);
 

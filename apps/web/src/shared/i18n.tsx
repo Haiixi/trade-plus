@@ -110,6 +110,55 @@ export const DICT = {
   pane_main: { zh: '主图', en: 'Main' },
   pane_sub: { zh: '副图', en: 'Sub' },
   pane_studies: { zh: '信号策略', en: 'Strategies' },
+  // ---- 后端区域面板（需求 B10 / B36 / B38） ----
+  market_zone_title: { zh: '区域', en: 'Zones' },
+  market_zone_source_backend: { zh: '后端区域', en: 'Backend zones' },
+  market_zone_source_loading: { zh: '区域加载中', en: 'Loading zones' },
+  market_zone_source_empty: { zh: '后端无区域', en: 'No backend zones' },
+  market_zone_source_error: { zh: '后端不可用', en: 'Backend unavailable' },
+  market_zone_show: { zh: '显示后端区域', en: 'Show backend zones' },
+  market_zone_local_preview: { zh: '本地预览', en: 'Local preview' },
+  market_zone_local_preview_hint: {
+    zh: '把本地研究层的订单块、缺口、摆动点与突破线以预览样式叠加；本地与后端不是同一算法。',
+    en: 'Overlay local order blocks, FVGs, swings and structure lines in preview style; local and backend are not the same algorithm.',
+  },
+  market_zone_retry: { zh: '重试', en: 'Retry' },
+  market_zone_col_type: { zh: '类型', en: 'Type' },
+  market_zone_col_direction: { zh: '方向', en: 'Direction' },
+  market_zone_col_status: { zh: '状态', en: 'Status' },
+  market_zone_col_range: { zh: '价格区间', en: 'Price range' },
+  market_zone_col_anchor: { zh: '锚点时间', en: 'Anchor time' },
+  market_zone_col_countdown: { zh: '有效期', en: 'Expires in' },
+  market_zone_col_invalidation: { zh: '失效价', en: 'Invalidation' },
+  market_zone_no_expiry: { zh: '无有效期', en: 'No expiry' },
+  market_zone_expired: { zh: '已过期', en: 'Expired' },
+  market_zone_invalidation_hint: {
+    zh: '失效价显示区域沿：看涨取区域下沿、看跌取区域上沿。真实的收盘失效价还要叠加缓冲，缓冲未落库，因此这里只是近似值。',
+    en: 'Invalidation shows the zone edge: bottom for bullish, top for bearish. The real close-based invalidation adds a buffer that is not persisted, so this is an approximation.',
+  },
+  market_zone_partial_notice: {
+    zh: '仅显示最近 {shown} 条，共 {total} 条。',
+    en: 'Showing the latest {shown} of {total} zones.',
+  },
+  market_zone_local_algorithm_notice: {
+    zh: '显示的是本地研究层计算结果，与后端区域不是同一算法。',
+    en: 'Showing local study-layer output — not the same algorithm as backend zones.',
+  },
+  market_zone_fallback_notice: {
+    zh: '后端区域不可用，已回退到本地研究层。',
+    en: 'Backend zones unavailable — fell back to the local study layer.',
+  },
+  market_zone_countdown_days: { zh: '{n} 天', en: '{n}d' },
+  market_zone_countdown_hours: { zh: '{n} 小时', en: '{n}h' },
+  market_zone_countdown_minutes: { zh: '{n} 分', en: '{n}m' },
+  market_zone_countdown_seconds: { zh: '{n} 秒', en: '{n}s' },
+  market_zone_empty: {
+    zh: '后端还没有该标的与周期的区域。',
+    en: 'The backend has no zones for this instrument and interval yet.',
+  },
+  market_zone_count_label: { zh: '{n} 条', en: '{n}' },
+  market_zone_expand: { zh: '展开区域面板', en: 'Expand zone panel' },
+  market_zone_collapse: { zh: '折叠区域面板', en: 'Collapse zone panel' },
   // ---- 策略仓位区（需求 §15.2 P0） ----
   pane_position: { zh: '策略仓位', en: 'Position' },
   zone_direction: { zh: '方向', en: 'Side' },
@@ -587,6 +636,17 @@ export const DICT = {
   chart_signal_trigger: { zh: '触发', en: 'Trigger' },
   chart_signal_confirm: { zh: '收盘确认', en: 'Confirmed' },
   chart_signal_unconfirmed: { zh: '未确认', en: 'Unconfirmed' },
+  // ---- 后端信号（需求 B37：信号箭头与 thesis 图例） ----
+  market_signal_thesis_trend_exec: { zh: '执行周期趋势', en: 'Exec trend' },
+  market_signal_thesis_trend_htf: { zh: '高周期趋势', en: 'HTF trend' },
+  market_signal_thesis_trigger: { zh: '触发结构', en: 'Trigger' },
+  market_signal_thesis_zone_type: { zh: '区域类型', en: 'Zone type' },
+  market_signal_thesis_zone_status: { zh: '区域状态', en: 'Zone status' },
+  market_signal_source_unknown: { zh: '未知来源', en: 'Unknown source' },
+  market_signal_trend_bull: { zh: '看涨', en: 'Bullish' },
+  market_signal_trend_bear: { zh: '看跌', en: 'Bearish' },
+  market_signal_trigger_bos: { zh: '突破', en: 'BOS' },
+  market_signal_trigger_choch: { zh: '结构反转', en: 'CHoCH' },
   chart_budget_closed: {
     zh: '研究图层已因同屏对象过多关闭',
     en: 'Study layer hidden due to too many on-screen objects',
@@ -990,6 +1050,26 @@ export const DICT = {
   live_pos_force_delete: { zh: '强制删除', en: 'Force delete' },
   live_pos_total_market_value: { zh: '持仓市值', en: 'Position value' },
   live_pos_total_pnl: { zh: '浮动盈亏合计', en: 'Total unrealized PnL' },
+  live_pos_col_leverage: { zh: '杠杆', en: 'Leverage' },
+  live_pos_col_margin: { zh: '保证金', en: 'Margin' },
+  live_pos_col_liquidation: { zh: '强平价', en: 'Liquidation' },
+  live_pos_col_margin_return: { zh: '保证金收益率', en: 'Margin return' },
+
+  // ---- 模拟盘做空与杠杆（下单表单；仅 marginTrading 账户出现） ----
+  paper_order_direction: { zh: '开仓方向', en: 'Open direction' },
+  paper_order_action_long: { zh: '做多', en: 'Long' },
+  paper_order_action_short: { zh: '开空', en: 'Short' },
+  paper_order_leverage: { zh: '杠杆', en: 'Leverage' },
+  paper_order_leverage_option: { zh: '{value} 倍', en: '{value}×' },
+  paper_order_margin_estimate: { zh: '预计占用保证金', en: 'Estimated margin' },
+  paper_order_margin_hint: {
+    zh: '保证金 = 数量 × 价格 ÷ 杠杆；逐仓，多空可并存。',
+    en: 'Margin = qty × price ÷ leverage. Isolated margin; long and short positions may coexist.',
+  },
+  paper_order_leverage_invalid: {
+    zh: '杠杆须为 1 到 10 之间的整数。',
+    en: 'Leverage must be an integer between 1 and 10.',
+  },
 
   // ---- §16.4 / §16.6 平仓弹窗 ----
   paper_close_title: { zh: '平仓', en: 'Close position' },
@@ -1444,6 +1524,26 @@ export const DICT = {
   },
   accounts_rename_saved: { zh: '已保存。', en: 'Saved.' },
   accounts_rename_failed: { zh: '保存失败', en: 'Failed to save' },
+
+  // ---- 账户级每边手续费率（A02，仅用于估算） ----
+  account_fee_rate_label: { zh: '每边手续费率（%）', en: 'Fee rate per side (%)' },
+  account_fee_rate_placeholder: { zh: '默认 0.05%', en: 'Default 0.05%' },
+  account_fee_rate_hint: {
+    zh: '留空使用默认费率；只用于仓位计算与盈亏估算，不会实际扣费。',
+    en: 'Leave empty to use the default rate; it only feeds position sizing and P&L estimates — no real fee is charged.',
+  },
+  account_fee_rate_invalid: { zh: '不是数字', en: 'Not a number' },
+  account_fee_rate_range: {
+    zh: '超出范围：须大于等于 0 且小于 100%',
+    en: 'Out of range: must be ≥ 0 and < 100%',
+  },
+  account_fee_rate_precision: {
+    zh: '小数位过多：最多 4 位小数',
+    en: 'Too many decimals: at most 4 decimal places',
+  },
+  account_fee_rate_default: { zh: '默认费率', en: 'Default rate' },
+  account_fee_rate_row_label: { zh: '费率', en: 'Fee' },
+
   accounts_delete_live_prompt: {
     zh: '该账户是实盘账户：删除后，绑定的交易所授权会一并清除。请输入账户名「{name}」以确认删除（输入错误或不填则不会删除）。',
     en: 'This is a live account: deleting it also removes the bound exchange authorization. Type the account name "{name}" to confirm (anything else cancels).',
@@ -1874,7 +1974,6 @@ export const DICT = {
   // ---- 后端区域 / 图表信号（B36-B39） ----
   market_zone_panel_title: { zh: '后端区域', en: 'Backend zones' },
   market_zone_loading: { zh: '区域加载中…', en: 'Loading zones…' },
-  market_zone_empty: { zh: '当前周期暂无后端区域', en: 'No backend zones for this interval' },
   market_zone_error: { zh: '区域读取失败', en: 'Failed to load zones' },
   market_zone_status_provisional: { zh: '候选', en: 'Provisional' },
   market_zone_status_active: { zh: '有效', en: 'Active' },
@@ -1889,7 +1988,6 @@ export const DICT = {
   market_zone_supply: { zh: '供给', en: 'Supply' },
   market_zone_anchor: { zh: '锚点', en: 'Anchor' },
   market_zone_expires_in: { zh: '剩余', en: 'Expires in' },
-  market_zone_no_expiry: { zh: '无期限', en: 'No expiry' },
   market_zone_invalidation: { zh: '失效价', en: 'Invalidation' },
   market_zone_source: { zh: '来源', en: 'Source' },
   market_zone_count: { zh: '个区域', en: 'zones' },

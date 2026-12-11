@@ -1,216 +1,288 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useI18n, type DictKey } from '../../../shared/i18n';
 import {
-  formatCountdown,
+  ZONE_DIRECTION_LABELS,
+  ZONE_STATUS_LABELS,
+  ZONE_TYPE_LABELS,
+  enumLabel,
+  formatLocaleDateTime,
+} from '../../../shared/enumLabels';
+import { formatPrice } from '../marketId';
+import {
+  MARKET_ZONE_STORAGE_KEYS,
+  effectiveZoneStatus,
+  readStoredZoneFlag,
+  resolveZoneSource,
+  sortZonesForPanel,
+  splitCountdown,
+  writeStoredZoneFlag,
+  zoneCountdown,
   zoneInvalidationPrice,
-  zoneRemainingMs,
-} from '../backendOverlays';
-import type { PermissionStateView } from '../permissionsApi';
-import type { ZoneView } from '../zonesApi';
+  type MarketZonesStatus,
+  type ZoneSource,
+} from '../marketZoneModel';
+import type { MarketZone } from '../marketZonesApi';
+import '../marketZones.css';
 
 /**
- * 区域面板（B38）：展示后端 zones 的状态、锚点、有效期倒计时与失效价。
- * 数据与图表 band 同源（/api/v1/zones），本地研究层只负责预览，不参与面板判定。
+ * 区域面板（B36 / B38）：图表旁的折叠面板。
+ *
+ * - 头部常驻：标题、数量、数据来源徽标、展开/折叠；
+ * - 展开后：显示开关、本地预览开关（仅来源为后端）、失败重试、区域列表；
+ * - 每行显示类型、方向、状态、价格区间、锚点时间、有效期倒计时与失效价；
+ * - 倒计时每秒刷新，只在展开且存在未过期区域时启动；
+ * - 开关与展开状态持久化到 localStorage（键名见 MARKET_ZONE_STORAGE_KEYS）。
  */
 
-const STATUS_RANK: Record<string, number> = {
-  ACTIVE: 0,
-  PROVISIONAL: 1,
-  MITIGATED: 2,
-  EXPIRED: 3,
-  INVALIDATED: 4,
+const SOURCE_KEYS: Record<ZoneSource, DictKey> = {
+  backend: 'market_zone_source_backend',
+  'local-loading': 'market_zone_source_loading',
+  'local-empty': 'market_zone_source_empty',
+  'local-error': 'market_zone_source_error',
 };
 
-const STATUS_KEY: Record<string, DictKey> = {
-  PROVISIONAL: 'market_zone_status_provisional',
-  ACTIVE: 'market_zone_status_active',
-  MITIGATED: 'market_zone_status_mitigated',
-  INVALIDATED: 'market_zone_status_invalidated',
-  EXPIRED: 'market_zone_status_expired',
+type ZoneCountdownText = {
+  kind: 'none' | 'active' | 'expired';
+  text: string;
 };
 
-const TYPE_KEY: Record<string, DictKey> = {
-  ORDER_BLOCK: 'market_zone_type_order_block',
-  FVG: 'market_zone_type_fvg',
-  SWING: 'market_zone_type_swing',
-  STRUCTURE: 'market_zone_type_structure',
-};
-
-const PERMISSION_KEY: Record<string, DictKey> = {
-  LONG_ONLY: 'permission_state_long_only',
-  SHORT_ONLY: 'permission_state_short_only',
-  OBSERVE: 'permission_state_observe',
-  BOTH_REDUCED: 'permission_state_both_reduced',
-  RANGE_BOUND: 'permission_state_range_bound',
-  VETO_LONG: 'permission_state_veto_long',
-  VETO_SHORT: 'permission_state_veto_short',
-};
-
-function permissionTone(state: string): string {
-  if (state === 'VETO_LONG' || state === 'VETO_SHORT' || state === 'OBSERVE') return 'is-blocked';
-  if (state === 'BOTH_REDUCED' || state === 'RANGE_BOUND') return 'is-reduced';
-  if (state === 'SHORT_ONLY') return 'is-short';
-  return 'is-long';
-}
-
-function statusColor(status: string): string {
-  switch (status) {
-    case 'ACTIVE':
-      return '#26a69a';
-    case 'PROVISIONAL':
-      return '#f0b90b';
-    case 'MITIGATED':
-      return '#9aa0aa';
-    case 'INVALIDATED':
-      return '#ef5350';
-    default:
-      return '#787b86';
+/** 倒计时文案：按天/时/分/秒组合；空有效期 → 无有效期，已到期 → 已过期。 */
+function countdownText(
+  zone: MarketZone,
+  nowMs: number,
+  t: (key: DictKey) => string,
+): ZoneCountdownText {
+  const countdown = zoneCountdown(zone.expiresAt, nowMs);
+  if (countdown.kind === 'none') return { kind: 'none', text: t('market_zone_no_expiry') };
+  if (countdown.kind === 'expired') return { kind: 'expired', text: t('market_zone_expired') };
+  const parts = splitCountdown(countdown.ms);
+  const fmt = (key: DictKey, n: number) => t(key).replace('{n}', String(n));
+  const segments: string[] = [];
+  if (parts.days > 0) {
+    segments.push(fmt('market_zone_countdown_days', parts.days));
+    segments.push(fmt('market_zone_countdown_hours', parts.hours));
+    segments.push(fmt('market_zone_countdown_minutes', parts.minutes));
+  } else if (parts.hours > 0) {
+    segments.push(fmt('market_zone_countdown_hours', parts.hours));
+    segments.push(fmt('market_zone_countdown_minutes', parts.minutes));
+    segments.push(fmt('market_zone_countdown_seconds', parts.seconds));
+  } else if (parts.minutes > 0) {
+    segments.push(fmt('market_zone_countdown_minutes', parts.minutes));
+    segments.push(fmt('market_zone_countdown_seconds', parts.seconds));
+  } else {
+    segments.push(fmt('market_zone_countdown_seconds', parts.seconds));
   }
+  return { kind: 'active', text: segments.join(' ') };
 }
-
-function formatPrice(value: string): string {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return value;
-  return n.toLocaleString(undefined, { maximumFractionDigits: 8 });
-}
-
-function formatTime(iso: string | null, lang: 'zh' | 'en'): string {
-  if (!iso) return '—';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-type Props = {
-  zones: ZoneView[];
-  permissions?: PermissionStateView[];
-  loading?: boolean;
-  error?: string | null;
-};
 
 export function MarketZonePanel({
+  status,
   zones,
-  permissions = [],
-  loading = false,
-  error = null,
-}: Props) {
+  total,
+  showZones,
+  localPreview,
+  nowMs: pageNowMs,
+  onShowZonesChange,
+  onLocalPreviewChange,
+  onRetry,
+}: {
+  status: MarketZonesStatus;
+  zones: MarketZone[];
+  total: number;
+  showZones: boolean;
+  localPreview: boolean;
+  /** 页面时钟：面板折叠时内部 tick 不跑，过期判断取 tick 与页面时钟中较新的一个。 */
+  nowMs: number;
+  onShowZonesChange: (value: boolean) => void;
+  onLocalPreviewChange: (value: boolean) => void;
+  onRetry: () => void;
+}) {
   const { t, lang } = useI18n();
-  const [now, setNow] = useState(() => Date.now());
+  const [expanded, setExpanded] = useState<boolean>(() =>
+    readStoredZoneFlag(MARKET_ZONE_STORAGE_KEYS.expanded, false),
+  );
+  /** 每秒递增：倒计时只在展开时依赖它刷新。 */
+  const [tickMs, setTickMs] = useState(() => Date.now());
+
+  // 折叠时 tick 不跑：来源、排序与倒计时都以「内部 tick / 页面时钟」里较新的为准。
+  const nowMs = Math.max(tickMs, pageNowMs);
+  const source = resolveZoneSource(status, zones, nowMs);
+  const rows = useMemo(() => sortZonesForPanel(zones, nowMs), [zones, nowMs]);
+  const hasCountingZone = useMemo(
+    () => rows.some((zone) => zoneCountdown(zone.expiresAt, nowMs).kind === 'active'),
+    [rows, nowMs],
+  );
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    if (!expanded || !hasCountingZone) return;
+    const timer = window.setInterval(() => setTickMs(() => Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [expanded, hasCountingZone]);
 
-  const ordered = useMemo(
-    () =>
-      zones.slice().sort((a, b) => {
-        const rank = (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9);
-        if (rank !== 0) return rank;
-        const at = Date.parse(a.confirmedAt ?? a.anchorTime);
-        const bt = Date.parse(b.confirmedAt ?? b.anchorTime);
-        return (Number.isFinite(bt) ? bt : 0) - (Number.isFinite(at) ? at : 0);
-      }),
-    [zones],
-  );
+  const toggleExpanded = () => {
+    const next = !expanded;
+    setExpanded(next);
+    writeStoredZoneFlag(MARKET_ZONE_STORAGE_KEYS.expanded, next);
+    if (next) setTickMs(Date.now());
+  };
+
+  const empty = status === 'ready' && rows.length === 0;
 
   return (
     <section className="market-zone-panel" data-testid="market-zone-panel">
       <div className="market-zone-head">
-        <span className="market-zone-title">{t('market_zone_panel_title')}</span>
-        <span className="badge mono">
-          {ordered.length} {t('market_zone_count')}
+        <button
+          type="button"
+          className="market-zone-toggle"
+          data-testid="market-zone-toggle"
+          aria-expanded={expanded}
+          onClick={toggleExpanded}
+          title={expanded ? t('market_zone_collapse') : t('market_zone_expand')}
+        >
+          <span className="market-zone-caret">{expanded ? '▾' : '▸'}</span>
+          <span className="market-zone-title">{t('market_zone_title')}</span>
+          <span className="market-zone-count">{t('market_zone_count_label').replace('{n}', String(rows.length))}</span>
+        </button>
+        <span
+          className={`market-zone-source is-${source}`}
+          data-testid="market-zone-source"
+          data-source={source}
+        >
+          {t(SOURCE_KEYS[source])}
         </span>
-        {loading ? <span className="muted small">{t('market_zone_loading')}</span> : null}
-        {error ? <span className="field-error">{`${t('market_zone_error')}: ${error}`}</span> : null}
       </div>
-      {permissions.length > 0 ? (
-        <div className="market-permission-bar" data-testid="market-permission-bar">
-          <span className="market-zone-title">{t('permission_title')}</span>
-          {permissions.map((permission) => {
-            const stateKey = PERMISSION_KEY[permission.state];
-            return (
-              <span
-                key={`${permission.ownerKey}:${permission.instrumentId}:${permission.interval}`}
-                className={`market-permission-chip ${permissionTone(permission.state)}`}
-                title={permission.reason ?? undefined}
-                data-testid={`market-permission-${permission.ownerKey}`}
+
+      {expanded ? (
+        <div className="market-zone-body">
+          <div className="market-zone-switches">
+            <label className="market-zone-switch" data-testid="market-zone-show">
+              <input
+                type="checkbox"
+                checked={showZones}
+                onChange={(event) => onShowZonesChange(event.target.checked)}
+              />
+              <span>{t('market_zone_show')}</span>
+            </label>
+            {source === 'backend' ? (
+              <label className="market-zone-switch" data-testid="market-zone-local-preview">
+                <input
+                  type="checkbox"
+                  checked={localPreview}
+                  onChange={(event) => onLocalPreviewChange(event.target.checked)}
+                />
+                <span>{t('market_zone_local_preview')}</span>
+              </label>
+            ) : null}
+            {status === 'error' ? (
+              <button
+                type="button"
+                className="btn btn-sm market-zone-retry"
+                data-testid="market-zone-retry"
+                onClick={onRetry}
               >
-                {permission.strategyName ?? permission.ownerKey}
-                {' · '}
-                {stateKey ? t(stateKey) : permission.state}
-                {' · '}
-                {t('permission_size')} x{permission.sizeMultiplier}
-              </span>
-            );
-          })}
-        </div>
-      ) : null}
-      {!loading && !error && ordered.length === 0 ? (
-        <div className="market-zone-empty">{t('market_zone_empty')}</div>
-      ) : null}
-      {ordered.length > 0 ? (
-        <div className="market-zone-list">
-          {ordered.map((zone) => {
-            const bullish = zone.direction !== 'BEAR';
-            const remaining = zoneRemainingMs(zone, now);
-            const expired = remaining === 0 || zone.status === 'EXPIRED' || zone.status === 'INVALIDATED';
-            const invalidation = zoneInvalidationPrice(zone);
-            const typeKey = TYPE_KEY[zone.zoneType];
-            const statusKey = STATUS_KEY[zone.status];
-            return (
-              <article
-                key={zone.publicId}
-                className={`market-zone-card${bullish ? ' is-bull' : ' is-bear'}${expired ? ' is-dead' : ''}`}
-                data-testid={`market-zone-${zone.publicId}`}
-              >
-                <div className="market-zone-card-head">
-                  <span className={`market-zone-direction ${bullish ? 'is-bull' : 'is-bear'}`}>
-                    {bullish ? t('market_zone_demand') : t('market_zone_supply')}
-                  </span>
-                  <span className="market-zone-type">
-                    {typeKey ? t(typeKey) : zone.zoneType}
-                  </span>
-                  <span
-                    className="market-zone-status"
-                    style={{ color: statusColor(zone.status), borderColor: statusColor(zone.status) }}
-                  >
-                    {statusKey ? t(statusKey) : zone.status}
-                  </span>
+                {t('market_zone_retry')}
+              </button>
+            ) : null}
+          </div>
+
+          {source === 'backend' && localPreview ? (
+            <p className="market-zone-note muted small">{t('market_zone_local_preview_hint')}</p>
+          ) : null}
+          {source === 'local-empty' ? (
+            <p className="market-zone-note muted small">{t('market_zone_local_algorithm_notice')}</p>
+          ) : null}
+          {source === 'local-error' ? (
+            <p className="market-zone-note field-error small">{t('market_zone_fallback_notice')}</p>
+          ) : null}
+
+          {status === 'ready' && total > rows.length ? (
+            <p className="market-zone-note muted small">
+              {t('market_zone_partial_notice')
+                .replace('{shown}', String(rows.length))
+                .replace('{total}', String(total))}
+            </p>
+          ) : null}
+
+          {empty ? (
+            <p className="market-zone-empty muted small" data-testid="market-zone-empty">
+              {t('market_zone_empty')}
+            </p>
+          ) : null}
+
+          {rows.length > 0 ? (
+            <>
+              <div className="market-zone-table" role="table">
+                <div className="market-zone-row market-zone-header" role="row">
+                  <span role="columnheader">{t('market_zone_col_type')}</span>
+                  <span role="columnheader">{t('market_zone_col_direction')}</span>
+                  <span role="columnheader">{t('market_zone_col_status')}</span>
+                  <span role="columnheader">{t('market_zone_col_range')}</span>
+                  <span role="columnheader">{t('market_zone_col_anchor')}</span>
+                  <span role="columnheader">{t('market_zone_col_countdown')}</span>
+                  <span role="columnheader">{t('market_zone_col_invalidation')}</span>
                 </div>
-                <div className="market-zone-price mono">
-                  {formatPrice(zone.bottom)} – {formatPrice(zone.top)}
-                </div>
-                <dl className="market-zone-meta">
-                  <div>
-                    <dt>{t('market_zone_anchor')}</dt>
-                    <dd className="mono">{formatTime(zone.anchorTime, lang)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('market_zone_expires_in')}</dt>
-                    <dd className="mono" data-testid={`market-zone-countdown-${zone.publicId}`}>
-                      {zone.expiresAt ? formatCountdown(remaining) : t('market_zone_no_expiry')}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('market_zone_invalidation')}</dt>
-                    <dd className="mono">
-                      {invalidation == null ? '—' : formatPrice(String(invalidation))}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('market_zone_source')}</dt>
-                    <dd>{zone.source ?? '—'}</dd>
-                  </div>
-                </dl>
-              </article>
-            );
-          })}
+                {rows.map((zone) => {
+                  const statusKey = effectiveZoneStatus(zone, nowMs);
+                  const countdown = countdownText(zone, nowMs, t);
+                  const invalidation = zoneInvalidationPrice(zone);
+                  const top = Number(zone.top);
+                  const bottom = Number(zone.bottom);
+                  return (
+                    <div
+                      className="market-zone-row"
+                      role="row"
+                      key={zone.publicId}
+                      data-testid="market-zone-row"
+                      data-zone-id={zone.publicId}
+                    >
+                      <span role="cell" data-label={t('market_zone_col_type')}>
+                        <span data-testid="market-zone-type">
+                          {enumLabel(ZONE_TYPE_LABELS, zone.zoneType, lang)}
+                        </span>
+                      </span>
+                      <span role="cell" data-label={t('market_zone_col_direction')}>
+                        <span data-testid="market-zone-direction">
+                          {enumLabel(ZONE_DIRECTION_LABELS, zone.direction, lang)}
+                        </span>
+                      </span>
+                      <span role="cell" data-label={t('market_zone_col_status')}>
+                        <span className={`market-zone-status is-${statusKey.toLowerCase()}`} data-testid="market-zone-status">
+                          {enumLabel(ZONE_STATUS_LABELS, statusKey, lang)}
+                        </span>
+                      </span>
+                      <span role="cell" data-label={t('market_zone_col_range')}>
+                        <span className="mono" data-testid="market-zone-range">
+                          {Number.isFinite(bottom) ? formatPrice(String(bottom)) : zone.bottom}
+                          {' – '}
+                          {Number.isFinite(top) ? formatPrice(String(top)) : zone.top}
+                        </span>
+                      </span>
+                      <span role="cell" data-label={t('market_zone_col_anchor')}>
+                        <span className="mono" data-testid="market-zone-anchor">
+                          {formatLocaleDateTime(zone.anchorTime, lang)}
+                        </span>
+                      </span>
+                      <span role="cell" data-label={t('market_zone_col_countdown')}>
+                        <span className={`mono market-zone-countdown is-${countdown.kind}`} data-testid="market-zone-countdown">
+                          {countdown.text}
+                        </span>
+                      </span>
+                      <span role="cell" data-label={t('market_zone_col_invalidation')}>
+                        <span
+                          className="mono"
+                          data-testid="market-zone-invalidation"
+                          title={t('market_zone_invalidation_hint')}
+                        >
+                          {invalidation != null ? formatPrice(String(invalidation)) : '—'}
+                        </span>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="market-zone-note muted small">{t('market_zone_invalidation_hint')}</p>
+            </>
+          ) : null}
         </div>
       ) : null}
     </section>

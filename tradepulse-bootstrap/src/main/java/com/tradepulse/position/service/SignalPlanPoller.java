@@ -344,29 +344,38 @@ public class SignalPlanPoller {
      * 反向信号到达时先按市价平掉旧仓；新仓计划由调用方标记为人工确认。
      */
     private ReversalOutcome closeOppositeLong(ExecutionContext ctx, Signal signal, Side side) {
-        if (side != Side.SHORT) {
-            return ReversalOutcome.NONE;
-        }
-        Position position = positionRepository
-                .findByAccountIdAndInstrumentId(ctx.accountId(), signal.getInstrumentId())
-                .orElse(null);
-        if (position == null || position.getQuantity() == null
-                || position.getQuantity().signum() <= 0) {
+        List<Position> positions = positionRepository
+                .findAllByAccountIdAndInstrumentId(ctx.accountId(), signal.getInstrumentId());
+        String targetDirection = side == Side.SHORT ? "LONG" : "SHORT";
+        List<Position> opposite = positions.stream()
+                .filter(position -> targetDirection.equalsIgnoreCase(position.getDirection()))
+                .filter(position -> position.getQuantity() != null && position.getQuantity().signum() > 0)
+                .toList();
+        if (opposite.isEmpty()) {
             return ReversalOutcome.NONE;
         }
         User user = userRepository.findById(ctx.userId()).orElse(null);
         if (user == null) {
             return ReversalOutcome.FAILED;
         }
+        AuthUserPrincipal principal = new AuthUserPrincipal(
+                user.getPublicId(), user.getId(), user.getRole(), user.getTokenVersion());
         try {
-            AuthUserPrincipal principal = new AuthUserPrincipal(
-                    user.getPublicId(), user.getId(), user.getRole(), user.getTokenVersion());
-            paperPositionService.closePosition(
-                    principal,
-                    ctx.accountPublicId().toString(),
-                    signal.getInstrumentId(),
-                    new ClosePositionRequest(null, null));
-            log.info("信号 #{} 反向：已平掉 {} 的多头持仓", signal.getId(), signal.getInstrumentId());
+            for (Position position : opposite) {
+                String allocationPublicId = position.getAllocationId() == null
+                        ? null
+                        : allocationRepository.findById(position.getAllocationId())
+                                .map(allocation -> allocation.getPublicId().toString())
+                                .orElse(null);
+                paperPositionService.closePosition(
+                        principal,
+                        ctx.accountPublicId().toString(),
+                        signal.getInstrumentId(),
+                        new ClosePositionRequest(
+                                null, null, position.getDirection(), allocationPublicId));
+            }
+            log.info("信号 #{} 反向：已平掉 {} 的 {} 持仓",
+                    signal.getId(), signal.getInstrumentId(), targetDirection);
             return ReversalOutcome.CLOSED;
         } catch (RuntimeException ex) {
             log.warn("信号 #{} 反向平仓失败：{}", signal.getId(), ex.getMessage());

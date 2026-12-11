@@ -64,14 +64,12 @@ import {
   buildChartStudiesView,
   type ChartStudiesDisplayToggles,
 } from '../chartStudyRender';
-import { mergeBackendOverlays } from '../backendOverlays';
-import { fetchZones, type ZoneView } from '../zonesApi';
-import { fetchChartSignals, type ChartSignal } from '../signalsApi';
 import { fetchPermissionStates, type PermissionStateView } from '../permissionsApi';
-import { MarketZonePanel } from '../components/MarketZonePanel';
 import type { ChartStudySelection } from '../useChartStudies';
 import { useChartStudies } from '../useChartStudies';
 import { CandleChart } from '../components/CandleChart';
+import { MarketZonePanel } from '../components/MarketZonePanel';
+import { MarketPermissionBar } from '../components/MarketPermissionBar';
 import { ChartErrorBoundary } from '../components/ChartErrorBoundary';
 import { IntradayTrendChart } from '../components/IntradayTrendChart';
 import { formatPlatformDisplayName } from '../paramDisplay';
@@ -84,6 +82,17 @@ import { derivePositionZoneSeeds, resolveResetTarget, type PositionZoneSeed } fr
 import { usePositionZone } from '../usePositionZone';
 import { chartPalette as P } from '../chartTheme';
 import { ChartStudyLayers, OBJECT_GROUP_EN } from '../components/ChartStudyLayers';
+import {
+  MARKET_ZONE_STORAGE_KEYS,
+  lastClosedCandleOpenTime,
+  mergeMarketZones,
+  nextZoneExpiryMs,
+  readStoredZoneFlag,
+  writeStoredZoneFlag,
+} from '../marketZoneModel';
+import { useMarketZones } from '../useMarketZones';
+import { useMarketSignals } from '../useMarketSignals';
+import { groupSignalsByTime, signalToMarker } from '../marketSignalModel';
 import {
   formatAsOf,
   formatPct,
@@ -318,6 +327,13 @@ export function MarketAnalysisPage() {
   const [chartStudyIds, setChartStudyIds] = useState<string[]>([]);
   const [chartParams, setChartParams] = useState<Record<string, Record<string, string>>>({});
   const [layerToggles, setLayerToggles] = useState<ChartStudiesDisplayToggles>(loadLayerToggles);
+  /** 后端区域面板（B36/B38）：显示开关与本地预览开关持久化到 localStorage。 */
+  const [zoneShow, setZoneShow] = useState<boolean>(() =>
+    readStoredZoneFlag(MARKET_ZONE_STORAGE_KEYS.show, true),
+  );
+  const [zoneLocalPreview, setZoneLocalPreview] = useState<boolean>(() =>
+    readStoredZoneFlag(MARKET_ZONE_STORAGE_KEYS.localPreview, false),
+  );
   /** 「样式」页签：逐图层的逐元素线型/线宽/字号覆盖（本地持久化）。 */
   const [objectStyles, setObjectStyles] = useState<ObjectStyleOverrides>(loadStyleOverrides);
   /** 「可见范围」页签：图层在哪些周期上隐藏。 */
@@ -326,11 +342,7 @@ export function MarketAnalysisPage() {
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ChartStudyImportResult | null>(null);
   const [deletingArtifactId, setDeletingArtifactId] = useState<string | null>(null);
-  /** 后端区域与信号（B36/B37）：图表优先使用后端数据，本地研究层只做预览。 */
-  const [zones, setZones] = useState<ZoneView[]>([]);
-  const [zonesLoading, setZonesLoading] = useState(false);
-  const [zonesError, setZonesError] = useState<string | null>(null);
-  const [chartSignals, setChartSignals] = useState<ChartSignal[]>([]);
+  /** 入场权限可观测（B30）：图表页顶部的权限条。 */
   const [permissionStates, setPermissionStates] = useState<PermissionStateView[]>([]);
   const [asOf, setAsOf] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -362,40 +374,23 @@ export function MarketAnalysisPage() {
   /** 图表会话是否激活：至少选中一个图表产物（分时视图不激活）。 */
   const chartSessionActive = !isTrend && chartStudyIds.length > 0;
 
-  // 后端区域 / 信号（B36/B37）：按标的 + 周期读取，30 秒轮询一次；分时视图不请求。
+  // 入场权限状态（B30）：按标的 + 周期读取，30 秒轮询一次；分时视图不请求。
   useEffect(() => {
     if (isTrend) {
-      setZones([]);
-      setChartSignals([]);
       setPermissionStates([]);
-      setZonesError(null);
-      setZonesLoading(false);
       return;
     }
     let cancelled = false;
-    const load = async (showLoading: boolean) => {
-      if (showLoading) setZonesLoading(true);
+    const load = async () => {
       try {
-        const [zoneList, signalList, permissionList] = await Promise.all([
-          fetchZones({ instrumentId, interval: candleInterval }),
-          fetchChartSignals(instrumentId, candleInterval),
-          fetchPermissionStates(instrumentId, candleInterval),
-        ]);
-        if (cancelled) return;
-        setZones(zoneList);
-        setChartSignals(signalList);
-        setPermissionStates(permissionList);
-        setZonesError(null);
-      } catch (err) {
-        if (!cancelled) {
-          setZonesError(err instanceof ApiError ? apiErrorText(err, readStoredLang()) : String(err));
-        }
-      } finally {
-        if (!cancelled) setZonesLoading(false);
+        const permissionList = await fetchPermissionStates(instrumentId, candleInterval);
+        if (!cancelled) setPermissionStates(permissionList);
+      } catch {
+        if (!cancelled) setPermissionStates([]);
       }
     };
-    void load(true);
-    const timer = window.setInterval(() => void load(false), 30_000);
+    void load();
+    const timer = window.setInterval(() => void load(), 30_000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
@@ -1065,14 +1060,71 @@ export function MarketAnalysisPage() {
   studyHistoryRef.current = chartStudies.loadHistory;
 
   const chartStudiesView = useMemo(
-    () =>
-      mergeBackendOverlays(
-        buildChartStudiesView(chartStudies.state, layerToggles, chartStudies.preview, objectStyles),
-        isTrend ? [] : zones,
-        isTrend ? [] : chartSignals,
-      ),
-    [chartStudies.state, layerToggles, chartStudies.preview, objectStyles, zones, chartSignals, isTrend],
+    () => buildChartStudiesView(chartStudies.state, layerToggles, chartStudies.preview, objectStyles),
+    [chartStudies.state, layerToggles, chartStudies.preview, objectStyles],
   );
+
+  // ---- 后端区域（B10/B36/B38）：优先读后端区域，本地四类对象降为可选的预览层 ----
+  /** 刷新键 = 最新一根已收盘 K 线的开盘时间（无 K 线或分时下为 null）。 */
+  const zoneRefreshKey = useMemo(() => {
+    if (isTrend) return null;
+    const ordered = [...candles].sort(
+      (a, b) => new Date(a.openTime).getTime() - new Date(b.openTime).getTime(),
+    );
+    return lastClosedCandleOpenTime(ordered, candleInterval, Date.now());
+  }, [candles, candleInterval, isTrend]);
+  const marketZones = useMarketZones({
+    instrumentId,
+    interval: candleInterval,
+    enabled: !isTrend,
+    refreshKey: zoneRefreshKey,
+  });
+  /** 区域有效性判定用的当前时间：首次加载、刷新键变化、区域数据到达时刷新。 */
+  const [zoneNowMs, setZoneNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    setZoneNowMs(Date.now());
+  }, [zoneRefreshKey, marketZones.zones]);
+  /**
+   * 区域在两根 K 线之间到期时也要及时停止绘制：按最近一个未来到期时间设一次性定时器。
+   * 等待超过一天时按一天分段重设，避免超过定时器上限；区域变化或卸载时清理。
+   */
+  useEffect(() => {
+    const now = Date.now();
+    const expiry = nextZoneExpiryMs(marketZones.zones, now);
+    if (expiry == null) return;
+    const delay = Math.min(expiry - now, 24 * 60 * 60 * 1000);
+    const timer = window.setTimeout(() => setZoneNowMs(Date.now()), Math.max(0, delay));
+    return () => window.clearTimeout(timer);
+  }, [marketZones.zones, zoneNowMs]);
+  /**
+   * 只有传给 CandleChart 的视图合并后端区域；ChartStudyLayers 等其它使用处仍用
+   * chartStudiesView。接口加载中 / 空 / 全无效 / 失败时 mergeMarketZones 原样返回，
+   * 图表显示与改动前一致。
+   */
+  const chartStudiesViewWithZones = useMemo(
+    () =>
+      mergeMarketZones(chartStudiesView, marketZones.zones, {
+        showZones: zoneShow,
+        localPreview: zoneLocalPreview,
+        nowMs: zoneNowMs,
+      }),
+    [chartStudiesView, marketZones.zones, zoneShow, zoneLocalPreview, zoneNowMs],
+  );
+
+  // ---- 后端信号（B37）：当前用户策略/策略组合在该标的与周期的信号箭头 + thesis ----
+  const marketSignals = useMarketSignals({
+    instrumentId,
+    interval: candleInterval,
+    enabled: !isTrend,
+    refreshKey: zoneRefreshKey,
+  });
+  const marketSignalOverlay = useMemo(() => {
+    if (marketSignals.signals.length === 0) return undefined;
+    return {
+      markers: marketSignals.signals.map(signalToMarker),
+      signalsByTime: groupSignalsByTime(marketSignals.signals),
+    };
+  }, [marketSignals.signals]);
 
   const studyNames = useMemo(() => {
     const names: Record<string, string> = {};
@@ -1716,12 +1768,26 @@ export function MarketAnalysisPage() {
         ) : null}
 
         {!isTrend ? (
-          <MarketZonePanel
-            zones={zones}
-            permissions={permissionStates}
-            loading={zonesLoading}
-            error={zonesError}
-          />
+          <>
+            <MarketPermissionBar permissions={permissionStates} />
+            <MarketZonePanel
+              status={marketZones.status}
+              zones={marketZones.zones}
+              total={marketZones.total}
+              showZones={zoneShow}
+              localPreview={zoneLocalPreview}
+              nowMs={zoneNowMs}
+              onShowZonesChange={(value) => {
+                setZoneShow(value);
+                writeStoredZoneFlag(MARKET_ZONE_STORAGE_KEYS.show, value);
+              }}
+              onLocalPreviewChange={(value) => {
+                setZoneLocalPreview(value);
+                writeStoredZoneFlag(MARKET_ZONE_STORAGE_KEYS.localPreview, value);
+              }}
+              onRetry={marketZones.reload}
+            />
+          </>
         ) : null}
 
         {isTrend ? (
@@ -1834,7 +1900,8 @@ export function MarketAnalysisPage() {
               specs: c.series,
               points: customSeries[c.publicId]?.points,
             }))}
-            studies={chartStudiesView ?? undefined}
+            studies={chartStudiesViewWithZones ?? undefined}
+            marketSignals={marketSignalOverlay}
             positionZone={zoneOverlay ?? undefined}
             onZoneDrag={zone.onZoneDrag}
             onZoneDragEnd={zone.onZoneDragEnd}

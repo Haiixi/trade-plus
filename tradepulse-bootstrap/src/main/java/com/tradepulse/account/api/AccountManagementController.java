@@ -64,7 +64,8 @@ public class AccountManagementController {
     }
 
     /**
-     * 改名称 / 备注。请求体 {@code {name?, notes?}}：至少一项；notes 显式传 null 清空。
+     * 改名称 / 备注 / 手续费率。请求体 {@code {name?, notes?, feeRate?}}：至少一项；
+     * notes 与 feeRate 显式传 null 清空（feeRate 也允许空串清空）。
      * 用 Map 接收以区分「字段未出现」与「显式 null」。
      */
     @PatchMapping("/{publicId}")
@@ -74,11 +75,18 @@ public class AccountManagementController {
             @RequestBody Map<String, Object> body) {
         String name = body.get("name") instanceof String s ? s : null;
         String notes = body.get("notes") instanceof String s ? s : null;
+        Object rawFeeRate = body.get("feeRate");
+        // 字符串按原样校验；数字等其它类型转成文本后再走十进制校验（非法类型会得到 400）
+        String feeRate = rawFeeRate == null
+                ? null
+                : rawFeeRate instanceof String s ? s : String.valueOf(rawFeeRate);
         UpdateAccountMetaCommand command = new UpdateAccountMetaCommand(
                 name,
                 body.containsKey("name"),
                 notes,
-                body.containsKey("notes"));
+                body.containsKey("notes"),
+                feeRate,
+                body.containsKey("feeRate"));
         return ResponseEntity.ok(accountManagementService.patch(principal, publicId, command));
     }
 

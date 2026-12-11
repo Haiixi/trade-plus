@@ -1,0 +1,527 @@
+{
+  "task": "2026-12-11-001-track-b-round1 / market-zones-e2e",
+  "generatedAt": "2026-12-11T10:00:22.621Z",
+  "base": "http://127.0.0.1:5173",
+  "instrumentId": "BINANCE:SWAP:BTC-USDT",
+  "interval": "15m",
+  "browser": "Chrome/158.0.8127.88",
+  "phases": [
+    {
+      "name": "phase0-login",
+      "startedAt": "2026-12-11T10:00:04.900Z",
+      "screenshots": [
+        "phase0-login.png"
+      ],
+      "assertions": [
+        {
+          "name": "info: account input: focus: click attempt 1/3",
+          "pass": true,
+          "observed": {
+            "attempt": 1,
+            "maxAttempts": 3,
+            "stable": true,
+            "samples": 3,
+            "waitedMs": 404,
+            "rect": {
+              "x": 924,
+              "y": 375.59,
+              "w": 420,
+              "h": 42
+            },
+            "point": {
+              "x": 1134,
+              "y": 397
+            },
+            "passed": true,
+            "observed": {
+              "ok": true,
+              "focused": "account"
+            }
+          }
+        },
+        {
+          "name": "info: password input: focus: click attempt 1/3",
+          "pass": true,
+          "observed": {
+            "attempt": 1,
+            "maxAttempts": 3,
+            "stable": true,
+            "samples": 3,
+            "waitedMs": 405,
+            "rect": {
+              "x": 924,
+              "y": 486.19,
+              "w": 350.45,
+              "h": 42
+            },
+            "point": {
+              "x": 1099,
+              "y": 507
+            },
+            "passed": true,
+            "observed": {
+              "ok": true,
+              "focused": "password"
+            }
+          }
+        },
+        {
+          "name": "info: login submit: click attempt 1/3",
+          "pass": true,
+          "observed": {
+            "attempt": 1,
+            "maxAttempts": 3,
+            "stable": true,
+            "samples": 3,
+            "waitedMs": 404,
+            "rect": {
+              "x": 924,
+              "y": 607.11,
+              "w": 420,
+              "h": 42
+            },
+            "point": {
+              "x": 1134,
+              "y": 628
+            },
+            "passed": true,
+            "observed": {
+              "ok": true,
+              "path": "/markets/cn-stock",
+              "form": false
+            }
+          }
+        },
+        {
+          "name": "UI login redirects into the app",
+          "pass": true,
+          "observed": "/markets/cn-stock",
+          "expected": "login form submitted -> /markets..."
+        }
+      ]
+    },
+    {
+      "name": "phase1-real-api",
+      "startedAt": "2026-12-11T10:00:07.986Z",
+      "screenshots": [
+        "phase1-real-api.png"
+      ],
+      "assertions": [
+        {
+          "name": "info: zone panel toggle: click attempt 1/3",
+          "pass": true,
+          "observed": {
+            "attempt": 1,
+            "maxAttempts": 3,
+            "stable": true,
+            "samples": 4,
+            "waitedMs": 654,
+            "rect": {
+              "x": 255,
+              "y": 400.52,
+              "w": 85.5,
+              "h": 25.38
+            },
+            "point": {
+              "x": 298,
+              "y": 413
+            },
+            "passed": true,
+            "observed": {
+              "ok": true,
+              "aria": "true",
+              "stored": "1"
+            }
+          }
+        },
+        {
+          "name": "info: zone panel expanded",
+          "pass": true,
+          "observed": {
+            "clicks": 1
+          }
+        },
+        {
+          "name": "real API request returned HTTP 200",
+          "pass": true,
+          "observed": 200,
+          "expected": 200
+        },
+        {
+          "name": "real zone response body is readable",
+          "pass": true,
+          "observed": "0 items",
+          "expected": "JSON with items[]"
+        },
+        {
+          "name": "zone panel exists",
+          "pass": true,
+          "observed": true,
+          "expected": true
+        },
+        {
+          "name": "zone panel is expanded",
+          "pass": true,
+          "observed": true,
+          "expected": true
+        },
+        {
+          "name": "zone row count equals real response items",
+          "pass": true,
+          "observed": 0,
+          "expected": 0
+        },
+        {
+          "name": "source badge matches real response",
+          "pass": true,
+          "observed": "local-empty",
+          "expected": "local-empty"
+        },
+        {
+          "name": "source badge text matches the source",
+          "pass": true,
+          "observed": "后端无区域",
+          "expected": "后端无区域"
+        },
+        {
+          "name": "info: fixture prices are anchored to the latest candle",
+          "pass": true,
+          "observed": {
+            "base": 46585.5,
+            "anchorTimes": [
+              "2026-12-10T23:30:00Z",
+              "2026-12-11T02:00:00Z",
+              "2026-12-11T04:30:00Z",
+              "2026-12-11T07:00:00Z"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "phase2-fixtures",
+      "startedAt": "2026-12-11T10:00:09.533Z",
+      "screenshots": [
+        "phase2-fixtures.png",
+        "phase2-fixtures-zones-on.png"
+      ],
+      "assertions": [
+        {
+          "name": "info: zone panel already expanded (0 clicks)",
+          "pass": true,
+          "observed": {
+            "aria": "true"
+          }
+        },
+        {
+          "name": "source badge is backend",
+          "pass": true,
+          "observed": "backend",
+          "expected": "backend"
+        },
+        {
+          "name": "source badge text is 后端区域",
+          "pass": true,
+          "observed": "后端区域",
+          "expected": "后端区域"
+        },
+        {
+          "name": "row count is 4",
+          "pass": true,
+          "observed": 4,
+          "expected": 4
+        },
+        {
+          "name": "bullish order block row rendered",
+          "pass": true,
+          "observed": true,
+          "expected": true
+        },
+        {
+          "name": "bearish FVG row rendered",
+          "pass": true,
+          "observed": true,
+          "expected": true
+        },
+        {
+          "name": "active swing row rendered",
+          "pass": true,
+          "observed": true,
+          "expected": true
+        },
+        {
+          "name": "invalidated zone row rendered",
+          "pass": true,
+          "observed": true,
+          "expected": true
+        },
+        {
+          "name": "order block type label",
+          "pass": true,
+          "observed": "订单块",
+          "expected": "订单块"
+        },
+        {
+          "name": "order block direction label",
+          "pass": true,
+          "observed": "看涨",
+          "expected": "看涨"
+        },
+        {
+          "name": "order block status label",
+          "pass": true,
+          "observed": "有效",
+          "expected": "有效"
+        },
+        {
+          "name": "FVG type label",
+          "pass": true,
+          "observed": "缺口",
+          "expected": "缺口"
+        },
+        {
+          "name": "FVG direction label",
+          "pass": true,
+          "observed": "看跌",
+          "expected": "看跌"
+        },
+        {
+          "name": "invalidated status label",
+          "pass": true,
+          "observed": "已失效",
+          "expected": "已失效"
+        },
+        {
+          "name": "bullish order block invalidation equals bottom",
+          "pass": true,
+          "observed": "46,538.9",
+          "expected": "46,538.9"
+        },
+        {
+          "name": "bearish FVG invalidation equals top",
+          "pass": true,
+          "observed": "46,748.5",
+          "expected": "46,748.5"
+        },
+        {
+          "name": "order block price range text",
+          "pass": true,
+          "observed": "46,538.9 – 46,632.1",
+          "expected": "46,538.9 – 46,632.1"
+        },
+        {
+          "name": "order block shows a remaining countdown (not 无有效期)",
+          "pass": true,
+          "observed": "59 分 59 秒",
+          "expected": "digits with time units"
+        },
+        {
+          "name": "order block anchor time rendered",
+          "pass": true,
+          "observed": "2026/12/11 07:30:00",
+          "expected": "localized datetime"
+        },
+        {
+          "name": "swing with empty expiresAt shows 无有效期",
+          "pass": true,
+          "observed": "无有效期",
+          "expected": "无有效期"
+        },
+        {
+          "name": "local preview switch appears for backend source",
+          "pass": true,
+          "observed": true,
+          "expected": true
+        },
+        {
+          "name": "info: chart canvases captured with zones on",
+          "pass": true,
+          "observed": {
+            "ink": 595920,
+            "scanned": 1189600,
+            "canvases": 7
+          }
+        },
+        {
+          "name": "info: show zones switch off: click attempt 1/3",
+          "pass": true,
+          "observed": {
+            "attempt": 1,
+            "maxAttempts": 3,
+            "stable": true,
+            "samples": 3,
+            "waitedMs": 404,
+            "rect": {
+              "x": 255,
+              "y": 426.2,
+              "w": 111,
+              "h": 24.39
+            },
+            "point": {
+              "x": 311,
+              "y": 438
+            },
+            "passed": true,
+            "observed": {
+              "ok": true,
+              "checked": false
+            }
+          }
+        },
+        {
+          "name": "info: canvas bitmap diff between zones-on and zones-off",
+          "pass": true,
+          "observed": {
+            "diff": 4467,
+            "scanned": 1048944,
+            "canvases": 2
+          }
+        },
+        {
+          "name": "hiding backend zones changes chart canvas pixels",
+          "pass": true,
+          "observed": {
+            "diff": 4467,
+            "scanned": 1048944,
+            "canvases": 2
+          },
+          "expected": "diff > 0"
+        },
+        {
+          "name": "info: show zones switch on: click attempt 1/3",
+          "pass": true,
+          "observed": {
+            "attempt": 1,
+            "maxAttempts": 3,
+            "stable": true,
+            "samples": 3,
+            "waitedMs": 411,
+            "rect": {
+              "x": 255,
+              "y": 426.2,
+              "w": 111,
+              "h": 24.39
+            },
+            "point": {
+              "x": 311,
+              "y": 438
+            },
+            "passed": true,
+            "observed": {
+              "ok": true,
+              "checked": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "phase3-error",
+      "startedAt": "2026-12-11T10:00:20.631Z",
+      "screenshots": [
+        "phase3-error.png"
+      ],
+      "assertions": [
+        {
+          "name": "info: zone panel already expanded (0 clicks)",
+          "pass": true,
+          "observed": {
+            "aria": "true"
+          }
+        },
+        {
+          "name": "source badge is backend unavailable",
+          "pass": true,
+          "observed": "local-error",
+          "expected": "local-error"
+        },
+        {
+          "name": "source badge text is 后端不可用",
+          "pass": true,
+          "observed": "后端不可用",
+          "expected": "后端不可用"
+        },
+        {
+          "name": "retry button appears",
+          "pass": true,
+          "observed": true,
+          "expected": true
+        },
+        {
+          "name": "chart canvas still has content",
+          "pass": true,
+          "observed": 595920,
+          "expected": "> 1000 inked pixels"
+        }
+      ]
+    },
+    {
+      "name": "phase4-empty",
+      "startedAt": "2026-12-11T10:00:21.730Z",
+      "screenshots": [
+        "phase4-empty.png"
+      ],
+      "assertions": [
+        {
+          "name": "info: zone panel already expanded (0 clicks)",
+          "pass": true,
+          "observed": {
+            "aria": "true"
+          }
+        },
+        {
+          "name": "source badge is backend no zones",
+          "pass": true,
+          "observed": "local-empty",
+          "expected": "local-empty"
+        },
+        {
+          "name": "source badge text is 后端无区域",
+          "pass": true,
+          "observed": "后端无区域",
+          "expected": "后端无区域"
+        },
+        {
+          "name": "empty state appears",
+          "pass": true,
+          "observed": true,
+          "expected": true
+        },
+        {
+          "name": "empty state text is non-empty",
+          "pass": true,
+          "observed": "后端还没有该标的与周期的区域。",
+          "expected": "non-empty text"
+        },
+        {
+          "name": "no zone rows in the empty state",
+          "pass": true,
+          "observed": 0,
+          "expected": 0
+        }
+      ]
+    }
+  ],
+  "zonesRequests": [
+    {
+      "path": "/api/v1/zones?instrumentId=BINANCE%3ASWAP%3ABTC-USDT&interval=15m&page=0&size=200"
+    },
+    {
+      "path": "/api/v1/zones?instrumentId=BINANCE%3ASWAP%3ABTC-USDT&interval=15m&page=0&size=200"
+    },
+    {
+      "path": "/api/v1/zones?instrumentId=BINANCE%3ASWAP%3ABTC-USDT&interval=15m&page=0&size=200"
+    },
+    {
+      "path": "/api/v1/zones?instrumentId=BINANCE%3ASWAP%3ABTC-USDT&interval=15m&page=0&size=200"
+    },
+    {
+      "path": "/api/v1/zones?instrumentId=BINANCE%3ASWAP%3ABTC-USDT&interval=15m&page=0&size=200"
+    }
+  ],
+  "summary": {
+    "total": 51,
+    "passed": 51,
+    "failed": 0
+  }
+}

@@ -24,9 +24,16 @@ public class CompositeOrderOpeningGate implements OrderOpeningGate {
     }
 
     @Override
-    public String blockReason(Long accountId, String instrumentId, String side, BigDecimal quantity) {
+    public String blockReason(
+            Long accountId,
+            String instrumentId,
+            String side,
+            BigDecimal quantity,
+            String positionEffect,
+            String direction) {
         for (OrderOpeningGate gate : gates) {
-            String reason = gate.blockReason(accountId, instrumentId, side, quantity);
+            String reason = gate.blockReason(
+                    accountId, instrumentId, side, quantity, positionEffect, direction);
             if (reason != null) {
                 return reason;
             }

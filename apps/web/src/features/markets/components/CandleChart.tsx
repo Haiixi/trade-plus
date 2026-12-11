@@ -24,7 +24,14 @@ import {
 } from 'lightweight-charts';
 import { chartPalette as P } from '../chartTheme';
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { useI18n } from '../../../shared/i18n';
+import { useI18n, type DictKey } from '../../../shared/i18n';
+import {
+  enumLabel,
+  SIDE_LABELS,
+  ZONE_STATUS_LABELS,
+  ZONE_TYPE_LABELS,
+} from '../../../shared/enumLabels';
+import { signalThesisLines, type SignalThesisLine } from '../marketSignalModel';
 import { formatPrice } from '../marketId';
 import { formatStudySeriesTitle } from '../paramDisplay';
 import type {
@@ -36,6 +43,7 @@ import type {
   SubIndicatorKind,
 } from '../types';
 import type { ChartStudyEvent } from '../chartStudiesApi';
+import type { MarketSignal } from '../marketSignalsApi';
 import type { PositionZoneOverlay } from '../positionZone';
 import {
   makePositionZonePrimitive,
@@ -43,6 +51,7 @@ import {
   type PositionZonePrimitiveState,
 } from '../positionZonePrimitive';
 import type {
+  ChartRenderMarker,
   ChartSizeMode,
   ChartStudiesView,
   ChartStudyFillView,
@@ -111,6 +120,14 @@ type CandleChartProps = {
   customSubSeries?: CustomChartSeries | null;
   /** 图表会话研究层（线/填充/标记 + 事件），未挂载会话时为 undefined。 */
   studies?: ChartStudiesView;
+  /**
+   * 后端信号（B37）：`markers` 是不受渲染预算降级影响的信号箭头，
+   * `signalsByTime` 供悬停时在信号图例里展示 thesis。未加载时为 undefined。
+   */
+  marketSignals?: {
+    markers: ChartRenderMarker[];
+    signalsByTime: Map<number, MarketSignal[]>;
+  };
   /**
    * 「策略仓位」区（需求 §15.2 P0）：独立于研究图层的入场线 + 止损/止盈区域。
    * 不进 studies.objects——渲染预算降级会隐藏对象标签与填充，不该连累仓位区。
@@ -681,6 +698,15 @@ function eventKindLabel(ev: ChartStudyEvent, lang: 'zh' | 'en'): string {
   return EVENT_KIND_LABELS[ev.kind]?.[lang] ?? (markerText || ev.kind);
 }
 
+/** 后端信号 thesis 行 → 图例左侧标签（B37）。 */
+const SIGNAL_THESIS_LABEL_KEYS: Record<string, DictKey> = {
+  'trend.exec': 'market_signal_thesis_trend_exec',
+  'trend.htf': 'market_signal_thesis_trend_htf',
+  'trigger.type': 'market_signal_thesis_trigger',
+  'zone.type': 'market_signal_thesis_zone_type',
+  'zone.status': 'market_signal_thesis_zone_status',
+};
+
 /** ISO 时间串 → 秒时间戳；同一批 bar 的 openTime 在每次更新中重复出现，缓存后 O(1)。 */
 const TS_CACHE = new Map<string, number>();
 
@@ -982,6 +1008,7 @@ export function CandleChart({
   customMainSeries,
   customSubSeries,
   studies,
+  marketSignals,
   positionZone,
   onZoneDrag,
   onZoneDragEnd,
@@ -2479,7 +2506,14 @@ export function CandleChart({
         showLabels ? view?.markers ?? [] : [],
         candleTimeSetRef.current,
       );
-      markersApiRef.current.setMarkers(markers as SeriesMarker<Time>[]);
+      // 后端信号箭头独立于渲染预算（B37）：预算降级只隐藏本地研究层标记，信号仍然显示，
+      // 同样过滤到已加载的 K 线上；库按时间顺序摆放标记，合并后统一排序。
+      const signalMarkers = filterMarkersToBars(
+        marketSignals?.markers ?? [],
+        candleTimeSetRef.current,
+      );
+      const merged = [...markers, ...signalMarkers].sort((a, b) => a.time - b.time);
+      markersApiRef.current.setMarkers(merged as SeriesMarker<Time>[]);
     } catch {
       /* disposed */
     }
@@ -2545,6 +2579,7 @@ export function CandleChart({
     }
   }, [
     studies,
+    marketSignals,
     policy.showLabels,
     policy.showFills,
     objectPolicy.showLabels,
@@ -2724,6 +2759,45 @@ export function CandleChart({
       : shownTs != null
         ? (studies?.eventsByTime.get(shownTs) ?? [])
         : [];
+  // 悬停 bar（或最后一根）上的后端信号 → thesis legend；没挂信号时两者都为空。
+  const shownSignals =
+    marketSignals != null && shownTs != null
+      ? (marketSignals.signalsByTime.get(shownTs) ?? [])
+      : [];
+  /** sr-only 镜像：图上实际绘制的信号箭头（只列已加载 K 线上的）。 */
+  const drawnSignalRows: { id: string; side: string; position: string; sec: number }[] = [];
+  if (marketSignals) {
+    for (const [sec, list] of marketSignals.signalsByTime) {
+      if (!candleTimeSetRef.current.has(sec)) continue;
+      for (const sig of list) {
+        const buy = sig.side === 'BUY';
+        drawnSignalRows.push({
+          id: `ms:${sig.id}`,
+          side: sig.side,
+          position: buy ? 'belowBar' : 'aboveBar',
+          sec,
+        });
+      }
+    }
+    drawnSignalRows.sort((a, b) => a.sec - b.sec);
+  }
+  /** thesis 原始值 → 展示文本：趋势/触发结构有文案就本地化，没有就原值。 */
+  const thesisValue = (line: SignalThesisLine): string => {
+    if (line.key === 'trend.exec' || line.key === 'trend.htf') {
+      if (line.value === 'BULL') return t('market_signal_trend_bull');
+      if (line.value === 'BEAR') return t('market_signal_trend_bear');
+      return line.value;
+    }
+    if (line.key === 'trigger.type') {
+      const kind = line.value.toLowerCase();
+      if (kind === 'bos') return t('market_signal_trigger_bos');
+      if (kind === 'choch') return t('market_signal_trigger_choch');
+      return line.value;
+    }
+    if (line.key === 'zone.type') return enumLabel(ZONE_TYPE_LABELS, line.value, lang);
+    if (line.key === 'zone.status') return enumLabel(ZONE_STATUS_LABELS, line.value, lang);
+    return line.value;
+  };
   const confirmTimeLabel = (ev: ChartStudyEvent): string => {
     if (!ev.confirmedAt) return t('chart_signal_unconfirmed');
     const confirmed = toTs(ev.confirmedAt);
@@ -2915,6 +2989,54 @@ export function CandleChart({
                     style={{ background: ev.marker?.color ?? 'currentColor' }}
                   />
                   {`${t('chart_signal_prefix')}：${eventKindLabel(ev, lang)}${ev.title ? ` · ${ev.title}` : ''} · ${t('chart_signal_trigger')} ${formatCrosshairTime(toTs(ev.anchorTime)).slice(5)} · ${t('chart_signal_confirm')} ${confirmTimeLabel(ev)}`}
+                </span>
+              ))}
+            </div>
+          ) : null}
+          {shownSignals.length > 0 ? (
+            // 后端信号（B37）：与本地研究层信号共用图例区域，逐条展示方向、来源与 thesis。
+            <div
+              className="chart-legend"
+              style={{ top: shownEvents.length > 0 ? 'calc(var(--space-3) + 68px)' : 'calc(var(--space-3) + 44px)' }}
+              data-testid="chart-signal-thesis"
+            >
+              {shownSignals.map((sig) => {
+                const buy = sig.side === 'BUY';
+                const thesisLines = signalThesisLines(sig);
+                return (
+                  <span
+                    key={`ms:${sig.id}`}
+                    className="legend-item"
+                    data-signal-id={`ms:${sig.id}`}
+                    data-side={sig.side}
+                    style={{ color: buy ? P.up : P.down, display: 'block' }}
+                  >
+                    <span
+                      className="legend-line"
+                      style={{ background: buy ? P.up : P.down }}
+                    />
+                    {`${enumLabel(SIDE_LABELS, sig.side, lang)} · ${sig.sourceName || t('market_signal_source_unknown')}`}
+                    {thesisLines.map((line) => (
+                      <span
+                        key={line.key}
+                        data-testid="chart-signal-thesis-line"
+                        data-key={line.key}
+                        style={{ marginLeft: 8 }}
+                      >
+                        {`${t(SIGNAL_THESIS_LABEL_KEYS[line.key])} ${thesisValue(line)}`}
+                      </span>
+                    ))}
+                  </span>
+                );
+              })}
+            </div>
+          ) : null}
+          {drawnSignalRows.length > 0 ? (
+            // 画布上的箭头读不到：镜像一份给 E2E / 无头验证。
+            <div className="sr-only" data-testid="chart-signal-markers">
+              {drawnSignalRows.map((row) => (
+                <span key={row.id} data-signal-id={row.id}>
+                  {`${row.id}|${row.side}|${row.position}|${row.sec}`}
                 </span>
               ))}
             </div>

@@ -400,8 +400,12 @@ public class PositionRiskMonitor {
 
     // —— 小工具 ——
 
-    /** 持仓方向：计划 input 的 side 优先，缺失时退回数量符号（正 = 多）。 */
+    /** 持仓方向：优先用持仓的 direction 列（需求 A12），为空再退回计划 input.side，最后按数量符号。 */
     private static boolean isLong(Position position, Map<?, ?> input) {
+        String direction = position.getDirection();
+        if (direction != null && !direction.isBlank()) {
+            return "LONG".equalsIgnoreCase(direction.trim());
+        }
         Object side = input.get("side");
         if (side != null && !String.valueOf(side).isBlank()) {
             return "LONG".equalsIgnoreCase(String.valueOf(side));

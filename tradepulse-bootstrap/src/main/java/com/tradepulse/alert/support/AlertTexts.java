@@ -205,7 +205,12 @@ public final class AlertTexts {
         String key = reason.trim().toLowerCase();
         return switch (key) {
             case "insufficient cash" -> "现金不足";
+            case "insufficient margin" -> "保证金不足";
             case "insufficient position" -> "持仓不足";
+            case "position leverage mismatch" -> "持仓杠杆不一致";
+            case "short not supported" -> "不支持做空";
+            case "invalid leverage" -> "杠杆无效";
+            case "side does not match direction" -> "方向与买卖方向不一致";
             case "quantity must be positive" -> "数量必须为正数";
             case "cn_stock quantity must be a positive multiple of 100" -> "A 股数量必须是 100 股的整数倍";
             case "risk_max_order_value" -> "单笔订单金额超限";

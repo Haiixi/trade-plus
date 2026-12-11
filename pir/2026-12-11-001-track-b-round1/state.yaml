@@ -1,0 +1,127 @@
+task_id: "2026-12-11-001-track-b-round1"
+bundle: "pir/2026-12-11-001-track-b-round1"
+phase: READY_FOR_REVIEW
+status: IMPLEMENTING
+iteration: 1
+planning_source: PIR
+acp_source: null
+pir_version: "2.3.0"
+objective: "落实工作流 B（平台产品线）第一轮：行情图表改读后端 zones 并提供区域面板、后端信号上图；补齐风控状态并发创建、账户手续费率、加密现货最小下单量元数据，以及可执行的 CI 入口与测试连接池修复。模拟盘做空与杠杆（A12）已按用户 2026-12-11 的决定移出本批次，另立批次"
+workspace:
+  root: "."
+  base_revision: "5eef0b7284258f4f2e90dd054814785f577da555"
+  baseline_dirty_files:
+    - ".zcode/"
+    - "gui-test-screenshots/"
+    - "gui-test-screenshots-r2/"
+    - "gui-test-screenshots-r11/"
+  current_revision: "5eef0b7284258f4f2e90dd054814785f577da555"
+  current_dirty_files:
+    - ".zcode/"
+    - "gui-test-screenshots/"
+    - "gui-test-screenshots-r2/"
+    - "gui-test-screenshots-r11/"
+    - "README.md"
+    - "apps/web/src/features/markets/marketZonesApi.ts"
+    - "apps/web/src/features/markets/marketZoneModel.ts"
+    - "apps/web/src/features/markets/useMarketZones.ts"
+    - "apps/web/src/features/markets/components/MarketZonePanel.tsx"
+    - "apps/web/src/features/markets/marketZones.css"
+    - "apps/web/src/features/markets/pages/MarketAnalysisPage.tsx"
+    - "apps/web/src/shared/i18n.tsx"
+    - "apps/web/src/shared/enumLabels.ts"
+    - "apps/web/tests/enumLabels.test.ts"
+    - "apps/web/tests/marketZoneModel.test.ts"
+    - "apps/web/tests/browser/market-zones.e2e.mjs"
+    - "docs/superpowers/specs/2026-12-11-market-zones-chart-design.md"
+    - "docs/superpowers/api/2026-12-11-market-zones-chart-api.md"
+    - "docs/superpowers/plans/2026-12-11-market-zones-chart.md"
+    - "docs/references/requirements/progress-track-b.md"
+    - "pir/2026-12-11-001-track-b-round1/"
+    - "pir/2026-12-11-002-paper-short-leverage/"
+allowed_paths:
+  - "apps/web/src"
+  - "apps/web/tests"
+  - "tradepulse-bootstrap/src"
+  - "runtime/python/tradepulse_runtime/execution_engine"
+  - "runtime/python/tests/test_execution_*.py"
+  - "scripts"
+  - "docs"
+  - "README.md"
+  - "pir/2026-12-11-001-track-b-round1"
+excluded_paths:
+  - "runtime/python/tradepulse_runtime/analysis"
+  - "runtime/python/tradepulse_runtime/strategy_runner"
+  - "runtime/python/tradepulse_runtime/backtest"
+  - "runtime/python/tradepulse_runtime/chart_scripts"
+  - "runtime/python/tradepulse_runtime/transpile"
+  - "runtime/python/tradepulse_runtime/strategy_signals.py"
+  - "runtime/python/tradepulse_runtime/chart_strategy_transpile.py"
+  - "runtime/python/tradepulse_runtime/indicator_transpile.py"
+  - "tradepulse-bootstrap/src/main/resources/platform-scripts"
+  - "tradepulse-bootstrap/src/main/resources/db/migration/V55__instrument_tick_size.sql"
+  - "docs/references/requirements/2026-12-11-master-unfinished-requirements.md"
+  - "docs/references/requirements/2026-12-11-parallel-workstreams.md"
+  - "docs/references/requirements/progress-track-a.md"
+  - "ui"
+  - "deploy"
+constraints:
+  - "遵守并行工作流零冲突规则（docs/references/requirements/2026-12-11-parallel-workstreams.md 第 4 节）：不修改 A 线独占目录与平台策略脚本；需求总文档和并行工作流文档不直接改，进度写入 docs/references/requirements/progress-track-b.md"
+  - "迁移编号只用 V56 到 V69；V56 及以后的迁移不得先于 A 线的 V55 进入任何数据库（Flyway 未开启乱序执行），在 V55 落地前不得用本机运行实例验证带迁移的改动"
+  - "接口变更先写 docs/superpowers/specs 下的 design，再写同 slug 的 api；plans 用中文"
+  - "Java 遵守 .cursor/rules/superpowers-docs.mdc 的分包与 Lombok 规则；所有 ApiException 带中文文案（ExceptionMessageBilingualGuardTest）"
+  - "前端文案走 shared/i18n.tsx 的 DICT（zh 与 en 都要有）；MarketAnalysisPage.tsx、chartStudyRender.ts、ChartStudyLayers.tsx 使用 CRLF（最后一个为混合行尾），编辑后必须保持原有行尾"
+  - "不提交、不推送、不做会改变工作区文件的 git 操作，除非用户另行授权"
+  - "本机服务直接从本工作区运行，前端改动会被开发服务器即时加载；实施期间不重启任何服务，除非该轮验收明确需要且用户已授权"
+  - "每批写入源码前后核对已跟踪文件中没有来历不明的改动；发现后立即停止并报告"
+  - "不向本地数据库写入测试数据；需要后端数据的前端验证一律用浏览器脚本拦截接口返回夹具"
+  - "后端测试需要 Docker，命令带 -DargLine 限制堆并设置测试上下文缓存上限（本机可用内存约 6G、无交换分区）"
+  - "用户 2026-12-11 确认的口径：A02 只做账户级单一每边费率且只用于估算（不真实扣现金、不回填历史）；A08 只对加密现货检查，缺元数据时跳过，沿用 MIN_QTY 与 MIN_NOTIONAL；CI 只做仓库内脚本，不接待管流水线；A12（模拟盘真正支持做空和杠杆）不在本批次，另立批次"
+acceptance_criteria:
+  - id: AC-1
+    criterion: "区域接口对当前标的与周期返回至少一条有效区域时，K 线图把这些区域画成价格带（锚点取 anchorTime，起点不早于 confirmedAt），本地研究层的订单块、缺口、摆动点、突破线四类对象默认不再绘制；打开本地预览后这四类以预览样式叠加，其余本地对象不受影响"
+    verification: "apps/web/tests/marketZoneModel.test.ts 的合并用例；apps/web/tests/browser/market-zones.e2e.mjs 的后端有区域阶段"
+  - id: AC-2
+    criterion: "区域接口加载中、返回空或请求失败时，图表绘制与改动前一致，本地研究层不被隐藏或改样式；区域面板显示数据来源（加载中、后端无区域、后端不可用），失败时提供重试"
+    verification: "同上单测的来源判定与合并用例；浏览器脚本的空数据阶段与失败阶段"
+  - id: AC-3
+    criterion: "区域面板对每条区域显示类型、方向、状态、价格区间、锚点时间、有效期倒计时与失效价；expiresAt 为空显示无有效期，已过有效期显示已过期；失效价看涨取下沿、看跌取上沿"
+    verification: "单测 zoneCountdown、zoneInvalidationPrice、sortZonesForPanel；浏览器脚本对行内文本的断言"
+  - id: AC-4
+    criterion: "图上以箭头标出当前用户自己的策略与策略组合在该标的与周期产生的后端信号（买入在 K 线下方、卖出在上方）；鼠标停在信号所在 K 线时展示 thesis（趋势方向、触发结构、区域类型与状态）"
+    verification: "前端单测 signalToMarker 与 thesis 文案；浏览器脚本的后端有信号阶段"
+  - id: AC-5
+    criterion: "GET /api/v1/signals 按 instrumentId、interval 与可选时间范围返回当前用户拥有的策略或策略组合的信号（含 payload），不返回其他用户的信号；limit 上限 200；未认证返回 401"
+    verification: "新增 Java API 测试（自己可见、他人不可见、过滤、上限、401）"
+  - id: AC-6
+    criterion: "两个线程同时首次为同一账户取风控状态时都成功返回且不抛异常，risk_states 中该账户只有一行"
+    verification: "RiskStateConcurrencyTest（Testcontainers PostgreSQL，多线程并发取状态）"
+  - id: AC-8
+    criterion: "可为账户设置每边手续费率（可选，0 小于等于费率小于 1，非法值返回 400）；未设置时仓位计算沿用 0.0005；设置后仓位计算的预期盈亏与该账户资金桶的盈亏估算使用该费率"
+    verification: "账户管理 API 测试与仓位计算测试的新用例"
+  - id: AC-9
+    criterion: "加密现货标的同步时把最小下单量、数量步长、最小名义金额落库（迁移号不小于 V56）；计划计算在请求未显式传参时用该元数据做数量取整与 MIN_QTY、MIN_NOTIONAL 检查；标的无元数据时行为与现状一致"
+    verification: "同步服务测试与仓位计划服务测试的新用例"
+  - id: AC-10
+    criterion: "在仓库根执行 mvn -pl tradepulse-bootstrap test（不带 -DargLine）可以跑完全量后端测试且无失败；测试上下文缓存上限固化在仓库内"
+    verification: "该命令的退出码与 Tests run 汇总行"
+  - id: AC-11
+    criterion: "scripts/ci.sh 存在，backend、frontend、python 三段可分别执行，任一段失败时脚本以非零退出；README 写明用法"
+    verification: "分别执行三段并检查退出码"
+  - id: AC-12
+    criterion: "docs/references/requirements/progress-track-b.md 记录第一轮各项状态与本批次路径；需求总文档和并行工作流文档未被修改"
+    verification: "文件存在且内容与各轮结果一致；git diff --stat 对两份文档为空"
+artifacts:
+  plan: plan.md
+  acp_plan: null
+  implementation_prompt: implementation-prompt.md
+  repair_prompt: null
+  implementation_report: implementation-report.md
+  review_report: null
+history: []
+next_action: "第 1 轮实施完成，全部必达项有 PASS 证据。交由独立评审者（代理 A）核验：读 implementation-report.md 与 evidence/，写 review-report.md 并给出正式结论，再据此归档或派发第 2 轮（B37）"
+open_questions:
+  - "A12 另立批次的设计口径（保证金模式、杠杆上限、强平规则）待用户确认；不影响本批次"
+  - "工作目录：用户未就 B 是否改用独立 worktree 作答，本批按 B 在主工作区规划；若有其他会话在此并行实施 A 线需调整"
+  - "本批改动的提交与推送尚未获得授权"
+blocker: null

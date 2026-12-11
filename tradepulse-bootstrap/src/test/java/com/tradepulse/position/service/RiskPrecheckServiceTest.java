@@ -265,8 +265,8 @@ class RiskPrecheckServiceTest {
         Account account = stubAccount("10000", Map.of(), Map.of());
         stubEnvironment(account, AllocationConfig.defaults(2, RiskTier.MEDIUM), RiskLimits.defaults());
         when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
-        when(positionRepository.findByAccountIdAndInstrumentId(ACCOUNT_ID, INSTRUMENT))
-                .thenReturn(Optional.empty());
+        when(positionRepository.findAllByAccountIdAndInstrumentId(ACCOUNT_ID, INSTRUMENT))
+                .thenReturn(java.util.List.of());
 
         OrderRiskEvaluation evaluation = evaluator.evaluate(new OrderRiskEvaluationRequest(
                 ACCOUNT_ID, INSTRUMENT, "BUY", "1", "100", null, null, null, "DIRECT"));

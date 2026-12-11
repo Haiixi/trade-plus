@@ -12,6 +12,61 @@ from uuid import uuid4
 import psycopg
 from psycopg.rows import dict_row
 
+from tradepulse_runtime.execution_engine import matching
+
+_MARGIN_SCHEMA_COLUMNS = {
+    ("orders", "direction"),
+    ("orders", "position_effect"),
+    ("orders", "leverage"),
+    ("orders", "margin"),
+    ("orders", "order_source"),
+    ("positions", "direction"),
+    ("positions", "leverage"),
+    ("positions", "margin"),
+    ("positions", "liquidation_price"),
+    ("fills", "direction"),
+}
+
+
+def margin_schema_ready(conn: psycopg.Connection) -> bool:
+    """True when every V58/V59 margin column exists.
+
+    Callers cache the result (the engine re-probes every 60s while not ready),
+    so the query only runs while the worker is starting before the migration.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT table_name, column_name
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name IN ('orders', 'positions', 'fills')
+            """
+        )
+        present = {(row["table_name"], row["column_name"]) for row in cur.fetchall()}
+    return _MARGIN_SCHEMA_COLUMNS.issubset(present)
+
+
+def load_margin_fields(conn: psycopg.Connection, order_id: int) -> dict[str, Any]:
+    """Read the V58 order columns separately from _ORDER_COLUMNS.
+
+    Only valid after ``margin_schema_ready`` returns True; keeping these out of
+    the shared column list lets ``claim_one`` run against pre-migration schemas.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT direction, position_effect, leverage, margin, order_source
+            FROM orders
+            WHERE id = %s
+            """,
+            (order_id,),
+        )
+        row = cur.fetchone()
+        if row is None:
+            raise RuntimeError(f"order id={order_id} not found")
+        return dict(row)
+
 _ORDER_COLUMNS = """
     o.id,
     o.public_id,
@@ -144,6 +199,54 @@ def load_account_position(
         )
 
 
+def load_margin_position(
+    conn: psycopg.Connection,
+    account_id: int,
+    instrument_id: str,
+    allocation_id: int | None,
+    direction: str,
+) -> tuple[Decimal, matching.PositionState]:
+    """Lock account and matching-direction position; return (cash, position).
+
+    The position key is (account, instrument, bucket-or-NULL, direction);
+    a missing row yields a zero position (quantity 0, margin 0).
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT cash FROM accounts WHERE id = %s FOR UPDATE",
+            (account_id,),
+        )
+        acct = cur.fetchone()
+        if acct is None:
+            raise RuntimeError(f"account id={account_id} not found")
+        cash = Decimal(str(acct["cash"]))
+
+        cur.execute(
+            """
+            SELECT quantity, avg_price, direction, leverage, margin
+            FROM positions
+            WHERE account_id = %s
+              AND instrument_id = %s
+              AND allocation_id IS NOT DISTINCT FROM %s::bigint
+              AND direction = %s
+            FOR UPDATE
+            """,
+            (account_id, instrument_id, allocation_id, direction),
+        )
+        pos = cur.fetchone()
+        if pos is None:
+            return cash, matching.PositionState(
+                Decimal("0"), Decimal("0"), direction=direction, leverage=1
+            )
+        return cash, matching.PositionState(
+            Decimal(str(pos["quantity"])),
+            Decimal(str(pos["avg_price"])),
+            direction=str(pos["direction"]),
+            leverage=int(pos["leverage"]),
+            margin=Decimal(str(pos["margin"])),
+        )
+
+
 def reject_order(conn: psycopg.Connection, order_id: int, reason: str) -> None:
     with conn.cursor() as cur:
         cur.execute(
@@ -255,6 +358,166 @@ def load_latest_candle_close(
         return Decimal(str(row["close"]))
 
 
+def list_liquidation_candidates(conn: psycopg.Connection) -> list[dict[str, Any]]:
+    """PAPER positions eligible for forced liquidation.
+
+    按设计文档的规划假设（用户尚未确认）：逐仓；只有杠杆大于 1 或方向为
+    SHORT 的持仓参与扫描；实盘账户的真实持仓不归本引擎强平。1 倍多头即使
+    存量行带有 liquidation_price 也不参与。
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                p.id AS position_id,
+                p.account_id,
+                p.instrument_id,
+                p.allocation_id,
+                p.direction,
+                p.quantity,
+                p.leverage,
+                p.liquidation_price,
+                p.strategy_id,
+                a.mode AS account_mode,
+                a.asset_class AS account_asset_class,
+                i.asset_class AS instrument_asset_class
+            FROM positions p
+            JOIN accounts a ON a.id = p.account_id
+            LEFT JOIN instruments i ON i.instrument_id = p.instrument_id
+            WHERE a.mode = 'PAPER'
+              AND (p.leverage > 1 OR p.direction = 'SHORT')
+              AND p.liquidation_price IS NOT NULL
+              AND p.quantity > 0
+            ORDER BY p.id
+            """
+        )
+        return [dict(row) for row in cur.fetchall()]
+
+
+def load_latest_candle_high_low(
+    conn: psycopg.Connection, instrument_id: str
+) -> dict[str, Any] | None:
+    """Latest candle's open_time/high/low for liquidation triggers.
+
+    Same ordering as ``load_latest_candle_close`` (open_time DESC, as_of DESC)
+    so limit-order triggers and liquidation share one price source. Returns None
+    when the instrument has no candle yet.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT open_time, high, low
+            FROM candles
+            WHERE instrument_id = %s
+            ORDER BY open_time DESC, as_of DESC
+            LIMIT 1
+            """,
+            (instrument_id,),
+        )
+        row = cur.fetchone()
+        if row is None:
+            return None
+        return {
+            "open_time": row["open_time"],
+            "high": None if row["high"] is None else Decimal(str(row["high"])),
+            "low": None if row["low"] is None else Decimal(str(row["low"])),
+        }
+
+
+def insert_liquidation_order(
+    conn: psycopg.Connection,
+    *,
+    public_id: str,
+    account_id: int,
+    instrument_id: str,
+    side: str,
+    quantity: Decimal,
+    price: Decimal,
+    direction: str,
+    position_effect: str,
+    leverage: int,
+    order_source: str,
+    client_order_id: str,
+    status: str = "NEW",
+    mode: str = "PAPER",
+    auto_executed: bool = False,
+    strategy_id: int | None = None,
+    allocation_id: int | None = None,
+) -> int | None:
+    """Insert a forced-liquidation order; None when its idempotency key exists.
+
+    The returned row is left in ``NEW`` for ``apply_margin_fill`` to flip to
+    ``FILLED`` in the same transaction.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO orders (
+                public_id,
+                account_id,
+                instrument_id,
+                side,
+                quantity,
+                price,
+                status,
+                mode,
+                auto_executed,
+                strategy_id,
+                allocation_id,
+                direction,
+                position_effect,
+                leverage,
+                order_source,
+                client_order_id,
+                created_at,
+                updated_at
+            ) VALUES (
+                %s::uuid, %s, %s, %s, %s, %s,
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                NOW(), NOW()
+            )
+            ON CONFLICT (client_order_id) DO NOTHING
+            RETURNING id
+            """,
+            (
+                public_id,
+                account_id,
+                instrument_id,
+                side,
+                quantity,
+                price,
+                status,
+                mode,
+                auto_executed,
+                strategy_id,
+                allocation_id,
+                direction,
+                position_effect,
+                leverage,
+                order_source,
+                client_order_id,
+            ),
+        )
+        row = cur.fetchone()
+        return int(row["id"]) if row is not None else None
+
+
+def set_order_margin(
+    conn: psycopg.Connection, order_id: int, margin: Decimal
+) -> None:
+    """Write an order's margin column (liquidation orders store refunded cash)."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE orders
+            SET margin = %s,
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (margin, order_id),
+        )
+
+
 def mark_submitted(conn: psycopg.Connection, order_id: int) -> bool:
     with conn.cursor() as cur:
         cur.execute(
@@ -335,10 +598,14 @@ def apply_fill(
                     (allocation_id, instrument_id),
                 )
             else:
+                # Scope the delete to the bucket-less row: V49 allows one row
+                # per (account, instrument, allocation), so deleting by just
+                # account+instrument would wipe other buckets' positions.
                 cur.execute(
                     """
                     DELETE FROM positions
                     WHERE account_id = %s AND instrument_id = %s
+                      AND allocation_id IS NULL
                     """,
                     (account_id, instrument_id),
                 )
@@ -360,6 +627,143 @@ def apply_fill(
             VALUES (%s, %s, %s, 0)
             """,
             (order_id, fill_qty, fill_price),
+        )
+
+
+def apply_margin_fill(
+    conn: psycopg.Connection,
+    order_id: int,
+    account_id: int,
+    instrument_id: str,
+    fill_qty: Decimal,
+    fill_price: Decimal,
+    cash: Decimal,
+    position: matching.PositionState,
+    *,
+    direction: str,
+    position_effect: str,
+    leverage: int,
+    order_margin: Decimal | None = None,
+    strategy_id: int | None = None,
+    allocation_id: int | None = None,
+    venue_order_id: str | None = None,
+    venue: str | None = None,
+) -> None:
+    """Persist one margin fill (cash, position row, order, fill record).
+
+    The position key is (account, instrument, bucket-or-NULL, direction), so
+    longs and shorts of the same instrument/bucket stay independent rows.
+    ``order_margin`` is written only for opening fills; closing fills keep the
+    order's existing value (which stays NULL for a close-only order).
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE accounts SET cash = %s WHERE id = %s",
+            (cash, account_id),
+        )
+        if position.quantity > 0:
+            cur.execute(
+                """
+                UPDATE positions
+                SET quantity = %s,
+                    avg_price = %s,
+                    strategy_id = %s,
+                    direction = %s,
+                    leverage = %s,
+                    margin = %s,
+                    liquidation_price = %s
+                WHERE account_id = %s
+                  AND instrument_id = %s
+                  AND allocation_id IS NOT DISTINCT FROM %s::bigint
+                  AND direction = %s
+                """,
+                (
+                    position.quantity,
+                    position.avg_price,
+                    strategy_id,
+                    position.direction,
+                    position.leverage,
+                    position.margin,
+                    matching.liquidation_price(
+                        position.avg_price, position.direction, position.leverage
+                    ),
+                    account_id,
+                    instrument_id,
+                    allocation_id,
+                    position.direction,
+                ),
+            )
+            if cur.rowcount == 0:
+                cur.execute(
+                    """
+                    INSERT INTO positions (
+                        account_id,
+                        instrument_id,
+                        allocation_id,
+                        quantity,
+                        avg_price,
+                        strategy_id,
+                        direction,
+                        leverage,
+                        margin,
+                        liquidation_price
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        account_id,
+                        instrument_id,
+                        allocation_id,
+                        position.quantity,
+                        position.avg_price,
+                        strategy_id,
+                        position.direction,
+                        position.leverage,
+                        position.margin,
+                        matching.liquidation_price(
+                            position.avg_price, position.direction, position.leverage
+                        ),
+                    ),
+                )
+        else:
+            cur.execute(
+                """
+                DELETE FROM positions
+                WHERE account_id = %s
+                  AND instrument_id = %s
+                  AND allocation_id IS NOT DISTINCT FROM %s::bigint
+                  AND direction = %s
+                """,
+                (account_id, instrument_id, allocation_id, position.direction),
+            )
+
+        cur.execute(
+            """
+            UPDATE orders
+            SET status = 'FILLED',
+                reject_reason = NULL,
+                position_effect = COALESCE(position_effect, %s),
+                margin = CASE WHEN %s THEN %s ELSE margin END,
+                venue_order_id = COALESCE(%s, venue_order_id),
+                venue = COALESCE(%s, venue),
+                updated_at = NOW()
+            WHERE id = %s AND status IN ('NEW', 'SUBMITTED')
+            """,
+            (
+                position_effect,
+                position_effect == "OPEN",
+                order_margin,
+                venue_order_id,
+                venue,
+                order_id,
+            ),
+        )
+        cur.execute(
+            """
+            INSERT INTO fills (order_id, quantity, price, fee, direction, position_effect, leverage)
+            VALUES (%s, %s, %s, 0, %s, %s, %s)
+            """,
+            (order_id, fill_qty, fill_price, direction, position_effect, leverage),
         )
 
 

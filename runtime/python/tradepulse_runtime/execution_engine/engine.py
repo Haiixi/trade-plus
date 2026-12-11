@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from decimal import Decimal
 from typing import Any
 
@@ -10,6 +11,58 @@ from tradepulse_runtime.execution_engine import db, live_broker, matching, secre
 from tradepulse_runtime.execution_engine import risk as risk_mod
 
 logger = logging.getLogger(__name__)
+
+# V58/V59 保证金表结构的进程内缓存：确认就绪后一直有效；未就绪时每 60 秒
+# 重新探测一次，这样后端跑完迁移后引擎无需重启即可切到保证金路径。
+_SCHEMA_READY_TTL_SEC = 60.0
+_schema_cache: dict[str, Any] = {
+    "known": False,
+    "ready": False,
+    "checked_at": 0.0,
+}
+
+
+def _reset_margin_schema_cache() -> None:
+    """Drop the cached probe result (tests only)."""
+    _schema_cache["known"] = False
+    _schema_cache["ready"] = False
+    _schema_cache["checked_at"] = 0.0
+
+
+def _margin_schema_ready(conn: Any) -> bool:
+    if _schema_cache["known"] and _schema_cache["ready"]:
+        return True
+    now = time.monotonic()
+    if (
+        _schema_cache["known"]
+        and not _schema_cache["ready"]
+        and now - _schema_cache["checked_at"] < _SCHEMA_READY_TTL_SEC
+    ):
+        return False
+
+    ready = db.margin_schema_ready(conn)
+    previous = _schema_cache["ready"] if _schema_cache["known"] else None
+    _schema_cache.update(known=True, ready=ready, checked_at=now)
+    if ready and previous is not True:
+        logger.info("margin schema ready: switching PAPER matching to margin path")
+    elif not ready and previous is not False:
+        logger.info(
+            "margin schema not ready: PAPER matching stays on spot path (re-probe in %ss)",
+            int(_SCHEMA_READY_TTL_SEC),
+        )
+    return ready
+
+
+def _probe_margin_schema(conn: Any) -> bool:
+    """Probe with the cache; probe errors mean "not ready" (spot path)."""
+    try:
+        return _margin_schema_ready(conn)
+    except Exception:  # noqa: BLE001
+        # A probe we cannot run must not break the pre-migration spot path;
+        # the result is cached as not-ready and re-probed after the TTL.
+        logger.warning("margin schema probe failed; treating schema as not ready", exc_info=True)
+        _schema_cache.update(known=True, ready=False, checked_at=time.monotonic())
+        return False
 
 
 def process_order(conn: Any, order: dict[str, Any]) -> None:
@@ -44,6 +97,145 @@ def _match_side(
             cash, pos_qty, pos_avg, qty, price, asset_class=asset_class
         )
     return None, f"unsupported side: {side}"
+
+
+def _execute_spot_paper_fill(
+    conn: Any,
+    order: dict[str, Any],
+    *,
+    order_id: int,
+    account_id: int,
+    instrument_id: str,
+    side: str,
+    qty: Decimal,
+    price: Decimal,
+    asset_class: str,
+    allocation_id: int | None,
+) -> None:
+    """Pre-V58 compatibility path: unchanged spot bookkeeping.
+
+    The position delete scope bug (unqualified account+instrument delete) is
+    fixed inside ``db.apply_fill``; everything else matches the old flow.
+    """
+    cash, pos_qty, pos_avg = db.load_account_position(
+        conn, account_id, instrument_id, allocation_id
+    )
+    new_state, reason = _match_side(
+        side, cash, pos_qty, pos_avg, qty, price, asset_class
+    )
+    if reason:
+        db.reject_order(conn, order_id, reason)
+        conn.commit()
+        logger.info("order %s REJECTED: %s", order_id, reason)
+        return
+
+    assert new_state is not None
+    raw_strategy_id = order.get("strategy_id")
+    fill_strategy_id = int(raw_strategy_id) if raw_strategy_id is not None else None
+    db.apply_fill(
+        conn,
+        order_id,
+        account_id,
+        instrument_id,
+        qty,
+        price,
+        new_state.cash,
+        new_state.position.quantity,
+        new_state.position.avg_price,
+        strategy_id=fill_strategy_id,
+        allocation_id=allocation_id,
+    )
+    conn.commit()
+    logger.info(
+        "order %s FILLED %s %s @ %s cash=%s",
+        order_id,
+        side,
+        qty,
+        price,
+        new_state.cash,
+    )
+
+
+def _execute_margin_paper_fill(
+    conn: Any,
+    order: dict[str, Any],
+    *,
+    order_id: int,
+    account_id: int,
+    instrument_id: str,
+    side: str,
+    qty: Decimal,
+    price: Decimal,
+    asset_class: str,
+    allocation_id: int | None,
+) -> None:
+    """V58/V59 margin path: direction/effect semantics + isolated margin."""
+    fields = db.load_margin_fields(conn, order_id)
+    intent, reason = matching.resolve_intent(
+        side,
+        fields.get("direction"),
+        fields.get("position_effect"),
+        fields.get("leverage"),
+        asset_class,
+    )
+    if reason or intent is None:
+        db.reject_order(conn, order_id, reason or "side does not match direction")
+        conn.commit()
+        logger.info("order %s REJECTED: %s", order_id, reason)
+        return
+
+    _, direction, position_effect, leverage = intent
+    cash, position = db.load_margin_position(
+        conn, account_id, instrument_id, allocation_id, direction
+    )
+    if position_effect == "OPEN":
+        new_state, reason = matching.apply_open(
+            cash, position, direction, leverage, qty, price, asset_class=asset_class
+        )
+    else:
+        new_state, reason = matching.apply_close(
+            cash, position, direction, qty, price, asset_class=asset_class
+        )
+    if reason:
+        db.reject_order(conn, order_id, reason)
+        conn.commit()
+        logger.info("order %s REJECTED: %s", order_id, reason)
+        return
+
+    assert new_state is not None
+    order_margin: Decimal | None = None
+    if position_effect == "OPEN":
+        order_margin = new_state.position.margin - matching.position_margin(position)
+    raw_strategy_id = order.get("strategy_id")
+    fill_strategy_id = int(raw_strategy_id) if raw_strategy_id is not None else None
+    db.apply_margin_fill(
+        conn,
+        order_id,
+        account_id,
+        instrument_id,
+        qty,
+        price,
+        new_state.cash,
+        new_state.position,
+        direction=direction,
+        position_effect=position_effect,
+        leverage=leverage,
+        order_margin=order_margin,
+        strategy_id=fill_strategy_id,
+        allocation_id=allocation_id,
+    )
+    conn.commit()
+    logger.info(
+        "order %s FILLED %s %s %s @ %s leverage=%s margin=%s cash=%s",
+        order_id,
+        position_effect,
+        direction,
+        qty,
+        price,
+        leverage,
+        new_state.position.margin,
+        new_state.cash,
+    )
 
 
 def _process_paper_order(conn: Any, order: dict[str, Any]) -> None:
@@ -82,43 +274,32 @@ def _process_paper_order(conn: Any, order: dict[str, Any]) -> None:
         else:
             price = Decimal(str(order["price"]))
 
-        cash, pos_qty, pos_avg = db.load_account_position(
-            conn, account_id, instrument_id, allocation_id
-        )
-        new_state, reason = _match_side(
-            side, cash, pos_qty, pos_avg, qty, price, asset_class
-        )
-        if reason:
-            db.reject_order(conn, order_id, reason)
-            conn.commit()
-            logger.info("order %s REJECTED: %s", order_id, reason)
-            return
-
-        assert new_state is not None
-        raw_strategy_id = order.get("strategy_id")
-        fill_strategy_id = int(raw_strategy_id) if raw_strategy_id is not None else None
-        db.apply_fill(
-            conn,
-            order_id,
-            account_id,
-            instrument_id,
-            qty,
-            price,
-            new_state.cash,
-            new_state.position.quantity,
-            new_state.position.avg_price,
-            strategy_id=fill_strategy_id,
-              allocation_id=order.get("allocation_id"),
-        )
-        conn.commit()
-        logger.info(
-            "order %s FILLED %s %s @ %s cash=%s",
-            order_id,
-            side,
-            qty,
-            price,
-            new_state.cash,
-        )
+        if _probe_margin_schema(conn):
+            _execute_margin_paper_fill(
+                conn,
+                order,
+                order_id=order_id,
+                account_id=account_id,
+                instrument_id=instrument_id,
+                side=side,
+                qty=qty,
+                price=price,
+                asset_class=asset_class,
+                allocation_id=allocation_id,
+            )
+        else:
+            _execute_spot_paper_fill(
+                conn,
+                order,
+                order_id=order_id,
+                account_id=account_id,
+                instrument_id=instrument_id,
+                side=side,
+                qty=qty,
+                price=price,
+                asset_class=asset_class,
+                allocation_id=allocation_id,
+            )
     except Exception:
         conn.rollback()
         raise

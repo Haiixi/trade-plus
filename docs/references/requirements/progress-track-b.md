@@ -1,53 +1,77 @@
-# Track B 平台侧进度（2026-12-11）
+# 工作流 B 进度（平台产品线）
 
-分支：`features/261211-track-b-platform-local`（从 `5eef0b7` 创建）
-集成：已合并 `origin/features/261211-track-a-python-quant`（共享分析核心、权限矩阵、纯趋势/SMC、回测指标）
+> 合并记录：2026-12-11 将另一人 Track B 工作树（`wip/other-track-b-20261211`）与本分支合并。
+>
+> 分支：`features/261211-track-b-platform-local`（基于 `5eef0b7`，已合并 Track A）
+>
+> 范围来源：`docs/references/requirements/2026-12-11-parallel-workstreams.md` 第 1.2、5 节；需求条目见 `docs/references/requirements/2026-12-11-master-unfinished-requirements.md`
 
-## 已完成
+## 另一人 B 已完成（原批次）
 
-| 任务 | 结果 | 证据 |
+| 需求 | 内容 | 状态 |
 | --- | --- | --- |
-| B36 图表读后端 zones | `/api/v1/zones` 按标的+周期读取，合并进图表对象层 | `backendOverlays.ts`、`MarketAnalysisPage.tsx` |
-| B37 后端 signal 箭头 + thesis | 新增 `/api/v1/signals` 跨策略查询；箭头 + 悬停 legend 展示 `payload.thesis` | `ChartSignalController`、`CandleChart.tsx` |
-| B38 区域面板 | 状态、锚点、有效期倒计时、失效价，30 秒轮询 | `MarketZonePanel.tsx` |
-| B39 计划卡止损来源 | `stop_source`、区域 id、风险金额、`qty × stopDistance` 推导 | `PositionPage.tsx`、`PlanViews` |
-| B30 权限状态机 | V56 `permission_states`（当前/上一状态、迁移次数、仓位乘数） | `PermissionState`、`PermissionStateService` |
-| B31 MTF_PERMISSION 闸门 | 预检 + 人工/自动执行前复核；旧信号 `permission==null` 放行 | `PermissionGate`、`SignalPlanPoller`、`PositionPlanService` |
-| B32 权限影响仓位 | `sizeMultiplier=0` 拒单，0.5 半仓乘到 `planRisk`；计划保存权限快照 | `SignalPlanPoller.buildPlanRequest` |
-| B33 权限提醒 | `PERMISSION_CHANGED` / `DIRECTION_VETOED` / `REVERSAL_WATCH` | `PermissionStateService` |
-| B34 策略角色 | V57 `strategy_role`；纯趋势/纯 SMC/融合 seed + API/UI 标签 | `Strategy`、`PlatformStrategySeeder`、`StrategiesPage` |
-| B35 多周期绑定 | V57 `strategy_group` + `timeframe_role`，同组同角色唯一校验 | `StrategyService`、`StrategyRepository` |
-| B22 反向信号 | PAPER 多头反向先平旧仓，新计划停在 DRAFT 等人工确认 | `SignalPlanPoller.closeOppositeLong` |
-| B25 止损冷却 | 最近 STOP 影子后 3 根内拒绝反向开仓 | `SignalPlanPoller.reversalCooldownRejection` |
-| B26 MTF 冲突提醒 | 拒单 `MTF_CONFLICT` + 提醒事件 | `SignalPlanPoller.publishMtfConflict` |
-| B41 回测指标 | V58 列 + Python 写入 + API + 面板（信号数/平均 R/期望值/拒单率/利润因子） | `V58__backtest_metrics.sql`、`backtest/db.py` |
-| B42 对照基线 | 平台 seed 纯趋势 / 纯 SMC / 融合；三组报告已合并 | `PlatformStrategySeeder`、`docs/references/backtest/2026-12-11-track-a-three-way.md` |
-| B44/B45 | `pure_trend.py` / `pure_smc.py` 可执行平台策略 | `platform-scripts/` |
+| B10 | 区域 API + 图表读取后端 zones | 已实现并验收 |
+| B36 | 图表优先读后端 zones，本地研究层仅预览 | 已实现并验收 |
+| B38 | 区域面板：状态、锚点、有效期倒计时、失效价 | 已实现并验收 |
+| B37 | 图上显示后端 signal 箭头，hover 展示 thesis | 已实现并验收 |
+| A09 | `risk_states_pkey` 并发创建冲突 | 已修复并验收 |
+| A02 | 账户手续费率（仅用于估算） | 前后端已实现并验收 |
+| A08 | 加密货币最小下单量 / 步长元数据 | 已实现并验收 |
+| F01 | CI（后端 / 前端 / Python） | 已实现 |
+| F02 | Docker / Testcontainers 集成测试 | 全量后端 914 用例通过 |
+| A12 | 模拟盘做空 / 杠杆 | 第一轮已合入：V58/V59、撮合引擎保证金与空头记账；Java/前端后续项在进行 |
+
+## 本分支新增（合并后）
+
+| 需求 | 内容 | 证据 |
+| --- | --- | --- |
+| B39 | 计划卡显示 stop_source、区域 id、风险金额、手数推导 | `PositionPage.tsx`、`PlanViews` |
+| B30 | `permission_states` 状态机 + 可观测 | V60、`PermissionStateService`、`/api/v1/permission-states` |
+| B31 | `MTF_PERMISSION` 权限闸门（预检 + 人工/自动执行复核） | `PermissionGate`、`SignalPlanPoller`、`PositionPlanService` |
+| B32 | 权限影响仓位：0 拒单、0.5 半仓、计划权限快照 | `SignalPlanPoller.buildPlanRequest` |
+| B33 | `PERMISSION_CHANGED` / `DIRECTION_VETOED` / `REVERSAL_WATCH` 提醒 | `PermissionStateService` |
+| B22 | 反向信号 PAPER 先平旧仓，新计划停 DRAFT 等人工确认 | `SignalPlanPoller.closeOppositeLong` |
+| B25 | 止损后 3 根冷却，禁止反向开仓 | `SignalPlanPoller.reversalCooldownRejection` |
+| B26 | MTF 冲突拒单 + `MTF_CONFLICT` 提醒 | `SignalPlanPoller.publishMtfConflict` |
+| B34 | 策略角色 TREND / STRUCTURE / TREND_STRUCTURE | V61、`PlatformStrategySeeder`、策略 UI |
+| B35 | 策略组 + EXECUTION/MTF/HTF 周期绑定与唯一校验 | V61、`StrategyService` |
+| B41 | 回测指标：信号数、平均 R、期望值、拒单率、利润因子 | V62、`backtest/db.py`、回测面板 |
+| B42 | 纯趋势 / 纯 SMC / 融合平台 seed 与三组报告 | `PlatformStrategySeeder`、`docs/references/backtest/2026-12-11-track-a-three-way.md` |
+| B44/B45 | `pure_trend.py` / `pure_smc.py` 可执行基线 | `platform-scripts/` |
 | B46/B47 | P0 同 bar 重放 + 8 组手算用例 | `test_p0_acceptance.py`、`test_hand_calculations.py` |
-| CI | Java / Web / Python 三端流水线 | `.github/workflows/ci.yml` |
+| C33/A09 | `risk_states` 并发初始化统一使用 `ON CONFLICT` | `RiskStateRepository`、`RiskStateConcurrencyTest` |
+| F01 | GitHub Actions 三端流水线（保留另一人的 `scripts/ci.sh`） | `.github/workflows/ci.yml`、`scripts/ci.sh` |
+| F11 | 信号计划指标 `tradepulse.signal.plan{outcome,reason}` + metrics 端点 | `SignalPlanPoller`、`application.yml` |
 
 ## 验证
 
 - Java `test-compile`：通过。
 - 前端 `tsc -b`：通过。
 - 前端单测：`389` 个，`388 passed, 1 skipped`。
-- Python：`662 passed, 6 skipped`（`pytest -q`）。
-- 本机无 Docker，Spring/Testcontainers 集成测试未实际执行；CI 配置可在有 Docker 的 runner 执行。
+- Python：`662 passed, 6 skipped`。
+- 另一人全量后端测试：914 个用例通过（其服务器环境，合并前）。
+- 合并后全量后端测试待在有 Docker 的环境执行；本机无 Docker。
 
 ## 未完成 / 阻塞
 
 | 项 | 状态 | 原因 |
 | --- | --- | --- |
 | B35 三周期联合调度 | ◐ | 数据模型与唯一校验已落库；运行侧尚未按组自动调度 EXECUTION/MTF/HTF |
+| A12 后续 | ◐ | 撮合/迁移/引擎已合入；Java 订单语义、前端、强平提醒仍需收口 |
 | B48 / C25 / C28 / C29 LIVE | ❌ | 缺深币 API 凭据 / 测试网；LIVE 仍只记影子 |
 | A01 实盘开启前置阶梯校验 | 按文档延后 | 需产品确认 |
 | C02-C08 流动性/时段闸门 | ❌ | 缺成交额/价差/深度/交易日历数据源 |
-| F02 集成测试 | ❌ | 本机无 Docker |
 | F03 备份/扩容 | ❌ | DB 约 56 GB，磁盘剩约 7.3 GB |
-| 生产部署 | 阻塞 | 服务器 `117.72.111.152` 仅开放 publickey/password，本机无可用密钥/密码 |
 
-## 生产部署前置
+## 迁移顺序（合并后）
 
-1. 确认 Track A 的 V55（`instruments.tick_size`）与 Track B 的 V56/V57/V58 顺序执行。
-2. 重点验证：V56 建表、V57 加列/约束、V58 加列；均无数据回填。
-3. 部署后验证：图表 zones/信号、权限条、计划 stop_source、回测新指标、平台纯趋势/纯 SMC seed。
+1. V55 `instruments.tick_size`（Track A）
+2. V56 `account_fee_rate`
+3. V57 `instrument_trading_filters`
+4. V58 `orders_direction_margin`
+5. V59 `positions_margin`
+6. V60 `permission_states`
+7. V61 `strategy_roles`
+8. V62 `backtest_metrics`
+
+V56-V59 来自另一人 B 工作树，V60-V62 是本分支从 V56-V58 顺序后移，避免 Flyway 版本冲突。

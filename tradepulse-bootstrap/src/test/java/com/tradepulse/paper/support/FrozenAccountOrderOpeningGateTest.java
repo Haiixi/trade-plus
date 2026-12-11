@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -46,8 +47,8 @@ class FrozenAccountOrderOpeningGateTest {
     }
 
     private void givenHolding(String quantity) {
-        when(positionRepository.findByAccountIdAndInstrumentId(ACCOUNT_ID, INSTRUMENT_ID))
-                .thenReturn(Optional.of(
+        when(positionRepository.findAllByAccountIdAndInstrumentId(ACCOUNT_ID, INSTRUMENT_ID))
+                .thenReturn(List.of(
                         new Position(ACCOUNT_ID, INSTRUMENT_ID, new BigDecimal(quantity), new BigDecimal("10.5"), null)));
     }
 
@@ -55,22 +56,22 @@ class FrozenAccountOrderOpeningGateTest {
     void activeAccount_allowsAnyOrder() {
         givenAccount(activeAccount());
 
-        assertThat(gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "BUY", new BigDecimal("100"))).isNull();
-        assertThat(gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "SELL", new BigDecimal("9999"))).isNull();
+        assertThat(gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "BUY", new BigDecimal("100"), null, null)).isNull();
+        assertThat(gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "SELL", new BigDecimal("9999"), null, null)).isNull();
     }
 
     @Test
     void missingAccount_allowsAnyOrder() {
         when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.empty());
 
-        assertThat(gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "BUY", new BigDecimal("100"))).isNull();
+        assertThat(gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "BUY", new BigDecimal("100"), null, null)).isNull();
     }
 
     @Test
     void frozen_blocksBuy_withReason() {
         givenAccount(frozenAccount("暂停观察"));
 
-        String reason = gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "BUY", new BigDecimal("100"));
+        String reason = gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "BUY", new BigDecimal("100"), null, null);
 
         assertThat(reason).contains("账户已冻结").contains("暂停观察").contains("只允许减仓").contains("请先解冻");
     }
@@ -79,7 +80,7 @@ class FrozenAccountOrderOpeningGateTest {
     void frozen_blankReason_usesPlaceholder() {
         givenAccount(frozenAccount("  "));
 
-        String reason = gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "BUY", new BigDecimal("100"));
+        String reason = gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "BUY", new BigDecimal("100"), null, null);
 
         assertThat(reason).contains("账户已冻结").contains("未记录");
     }
@@ -89,8 +90,8 @@ class FrozenAccountOrderOpeningGateTest {
         givenAccount(frozenAccount("暂停观察"));
         givenHolding("100");
 
-        assertThat(gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "SELL", new BigDecimal("100"))).isNull();
-        assertThat(gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "SELL", new BigDecimal("50"))).isNull();
+        assertThat(gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "SELL", new BigDecimal("100"), null, null)).isNull();
+        assertThat(gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "SELL", new BigDecimal("50"), null, null)).isNull();
     }
 
     @Test
@@ -98,7 +99,7 @@ class FrozenAccountOrderOpeningGateTest {
         givenAccount(frozenAccount("暂停观察"));
         givenHolding("100");
 
-        String reason = gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "SELL", new BigDecimal("150"));
+        String reason = gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "SELL", new BigDecimal("150"), null, null);
 
         assertThat(reason).contains("账户已冻结").contains("只允许减仓");
     }
@@ -106,11 +107,24 @@ class FrozenAccountOrderOpeningGateTest {
     @Test
     void frozen_blocksSellWithoutPosition() {
         givenAccount(frozenAccount("暂停观察"));
-        when(positionRepository.findByAccountIdAndInstrumentId(ACCOUNT_ID, INSTRUMENT_ID))
-                .thenReturn(Optional.empty());
+        when(positionRepository.findAllByAccountIdAndInstrumentId(ACCOUNT_ID, INSTRUMENT_ID))
+                .thenReturn(List.of());
 
-        String reason = gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "SELL", new BigDecimal("1"));
+        String reason = gate.blockReason(ACCOUNT_ID, INSTRUMENT_ID, "SELL", new BigDecimal("1"), null, null);
 
         assertThat(reason).contains("账户已冻结").contains("只允许减仓");
+    }
+
+    /** 显式 CLOSE 放行（含买入平空）；显式 OPEN 的卖出即使数量小于持有量也被拦截（需求 A12）。 */
+    @Test
+    void frozen_usesPositionEffectOverHolding() {
+        givenAccount(frozenAccount("暂停观察"));
+        givenHolding("100");
+
+        assertThat(gate.blockReason(
+                ACCOUNT_ID, INSTRUMENT_ID, "BUY", new BigDecimal("500"), "CLOSE", "SHORT")).isNull();
+        assertThat(gate.blockReason(
+                ACCOUNT_ID, INSTRUMENT_ID, "SELL", new BigDecimal("10"), "OPEN", "SHORT"))
+                .contains("账户已冻结");
     }
 }

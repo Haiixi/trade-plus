@@ -91,9 +91,13 @@ export function ClosePositionModal({
     setError('');
     setPending(true);
     try {
+      // 空头 / 同标的多空并存：方向与资金桶必须传，后端据此定位具体持仓。
+      // 旧后端（持仓没有 side）不传方向，保持请求体与改动前完全一致（契约缺省 LONG）。
       const order = await closePosition(accountPublicId, p.instrumentId, {
         quantity: qty.trim(),
         ...(price.trim() !== '' ? { price: price.trim() } : {}),
+        ...(p.side ? { direction: p.side } : {}),
+        ...(p.allocationPublicId ? { allocationPublicId: p.allocationPublicId } : {}),
       });
       onSubmitted(order);
     } catch (err) {
@@ -205,7 +209,12 @@ export function ClosePositionModal({
               <p className="field-error field-span-2">{error}</p>
             ) : null}
             <div className="field field-span-2" style={{ display: 'flex', gap: 8 }}>
-              <button type="submit" className="btn btn-primary" disabled={pending}>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={pending}
+                data-testid="close-position-submit"
+              >
                 {pending ? t('paper_close_submitting') : t('paper_close_submit')}
               </button>
               <button type="button" className="btn" onClick={onClose} disabled={pending}>

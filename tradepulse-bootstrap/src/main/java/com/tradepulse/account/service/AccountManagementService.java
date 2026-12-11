@@ -69,6 +69,10 @@ public class AccountManagementService {
     private static final String CONNECTION_PERMISSIONS = "SPOT_READ,SPOT_TRADE";
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_CASH_SCALE = 8;
+    /** 手续费率最多 8 位小数（与 accounts.fee_rate NUMERIC(12,8) 一致）。 */
+    private static final int MAX_FEE_RATE_SCALE = 8;
+    private static final BigDecimal MIN_FEE_RATE = BigDecimal.ZERO;
+    private static final BigDecimal MAX_FEE_RATE_EXCLUSIVE = BigDecimal.ONE;
     private static final Set<String> CATEGORIES = Set.of(
             Account.CATEGORY_OWN, Account.CATEGORY_CRYPTO, Account.CATEGORY_A_SHARE);
     private static final Set<String> MODES = Set.of(MODE_PAPER, MODE_LIVE);
@@ -147,6 +151,7 @@ public class AccountManagementService {
         String name = requireName(request.name());
         BigDecimal cash = parseCash(request.cash());
         String notes = validateNotes(request.notes());
+        BigDecimal feeRate = parseOptionalFeeRate(request.feeRate());
 
         String venue = null;
         if (Account.CATEGORY_CRYPTO.equals(category)) {
@@ -202,6 +207,7 @@ public class AccountManagementService {
         account.setCategory(category);
         account.setVenue(venue);
         account.setNotes(notes);
+        account.setFeeRate(feeRate);
         account.setBalanceSource(live ? Account.BALANCE_SOURCE_MANUAL : Account.BALANCE_SOURCE_SYSTEM);
         account.setUpdatedAt(now);
         accountRepository.save(account);
@@ -287,15 +293,15 @@ public class AccountManagementService {
     }
 
     /**
-     * 改名称 / 备注（需求 §4.2）：至少一项；冻结中允许。notes 显式传 null 清空，
-     * 字段是否存在由 Controller 判定后传入命令。
+     * 改名称 / 备注 / 手续费率（需求 §4.2）：至少一项；冻结中允许。notes 与 feeRate 显式传
+     * null（feeRate 也可传空串）清空，字段是否存在由 Controller 判定后传入命令。
      */
     @Transactional
     public AccountView patch(
             AuthUserPrincipal principal, String publicId, UpdateAccountMetaCommand command) {
         Account account = requireOwnedAccountStrict(principal, publicId);
-        if (!command.changeName() && !command.changeNotes()) {
-            throw validation("NOTHING_TO_UPDATE", "至少提供 name 或 notes 一项");
+        if (!command.changeName() && !command.changeNotes() && !command.changeFeeRate()) {
+            throw validation("NOTHING_TO_UPDATE", "至少提供 name、notes 或 feeRate 一项");
         }
         if (command.changeName()) {
             String name = command.name();
@@ -313,6 +319,10 @@ public class AccountManagementService {
                 throw validation("NOTES_TOO_LONG", "notes 长度不能超过 500 个字符");
             }
             account.setNotes(notes == null || notes.isBlank() ? null : notes.trim());
+        }
+        if (command.changeFeeRate()) {
+            // null / 空串 = 清除（回到默认 0.0005）；否则按十进制校验
+            account.setFeeRate(parseOptionalFeeRate(command.feeRate()));
         }
         account.setUpdatedAt(Instant.now());
         return toView(account);
@@ -633,7 +643,8 @@ public class AccountManagementService {
                 connection == null ? null : connection.getLastError(),
                 decimalString(allocatedOf(account)),
                 account.getCreatedAt(),
-                account.getUpdatedAt());
+                account.getUpdatedAt(),
+                decimalString(account.getFeeRate()));
     }
 
     /** 与 PaperService.requireOwnedAccountStrict 同口径：不存在 404、非本人 403。 */
@@ -708,6 +719,32 @@ public class AccountManagementService {
         }
         if (value.stripTrailingZeros().scale() > MAX_CASH_SCALE) {
             throw validation("CASH_TOO_MANY_DECIMALS", "cash 最多 8 位小数");
+        }
+        return value;
+    }
+
+    /**
+     * 账户手续费率（A02）：null / 空串 = 未设置（清除）；否则必须是十进制字符串，
+     * 0 ≤ feeRate &lt; 1 且最多 8 位小数。全部失败都返回 400 并带中文文案。
+     */
+    private static BigDecimal parseOptionalFeeRate(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        BigDecimal value;
+        try {
+            value = new BigDecimal(raw.trim());
+        } catch (NumberFormatException ex) {
+            throw validation("FEE_RATE_INVALID", "feeRate 必须是十进制数字字符串");
+        }
+        if (value.compareTo(MIN_FEE_RATE) < 0) {
+            throw validation("FEE_RATE_INVALID", "feeRate 必须大于等于 0");
+        }
+        if (value.compareTo(MAX_FEE_RATE_EXCLUSIVE) >= 0) {
+            throw validation("FEE_RATE_INVALID", "feeRate 必须小于 1");
+        }
+        if (value.stripTrailingZeros().scale() > MAX_FEE_RATE_SCALE) {
+            throw validation("FEE_RATE_TOO_MANY_DECIMALS", "feeRate 最多 8 位小数");
         }
         return value;
     }

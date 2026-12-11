@@ -16,6 +16,7 @@ import psycopg
 
 from tradepulse_runtime.execution_engine import db
 from tradepulse_runtime.execution_engine.engine import process_order
+from tradepulse_runtime.execution_engine.liquidation import run_liquidation_scan
 from tradepulse_runtime.execution_engine.reconcile import reconcile_submitted_live_orders
 from tradepulse_runtime.execution_engine.signal_flow import drain_book_signals, drain_signals
 from tradepulse_runtime.execution_engine.signal_route import (
@@ -39,6 +40,45 @@ def _env_float(name: str, default: float) -> float:
     if raw is None or raw == "":
         return default
     return float(raw)
+
+
+_LIQUIDATION_SCAN_SEC_DEFAULT = 5.0
+
+
+def _liquidation_scan_interval() -> float:
+    """Liquidation cadence; ``LIQUIDATION_SCAN_SEC`` overrides the 5s default."""
+    try:
+        return _env_float("LIQUIDATION_SCAN_SEC", _LIQUIDATION_SCAN_SEC_DEFAULT)
+    except ValueError:
+        logger.warning(
+            "invalid LIQUIDATION_SCAN_SEC=%r; using %ss",
+            os.environ.get("LIQUIDATION_SCAN_SEC"),
+            _LIQUIDATION_SCAN_SEC_DEFAULT,
+        )
+        return _LIQUIDATION_SCAN_SEC_DEFAULT
+
+
+def _maybe_run_liquidation_scan(
+    conn: psycopg.Connection,
+    now: float,
+    last_scan: float,
+    interval: float,
+) -> float:
+    """Run the liquidation scan when due; never raises.
+
+    Returns the updated last-scan monotonic time. Any scan failure is logged
+    and rolled back so the worker keeps processing orders.
+    """
+    if now - last_scan < interval:
+        return last_scan
+    try:
+        n = run_liquidation_scan(conn)
+        if n:
+            logger.info("liquidated %s position(s)", n)
+    except Exception:  # noqa: BLE001
+        logger.exception("liquidation scan failed")
+        conn.rollback()
+    return now
 
 
 def _drain_and_claim(conn: psycopg.Connection, runner_id: str) -> dict | None:
@@ -66,6 +106,7 @@ def main() -> None:
     poll = _env_float("CLAIM_POLL_SEC", 2.0)
     reconcile_sec = _env_float("LIVE_RECONCILE_SEC", 60.0)
     last_reconcile = 0.0
+    last_liquidation = 0.0
     logger.info(
         "execution worker starting runner_id=%s live_reconcile_sec=%s listen=signal_created",
         runner_id,
@@ -117,6 +158,15 @@ def main() -> None:
                     except Exception:  # noqa: BLE001
                         logger.exception("order %s crashed", order["id"])
                     order = db.claim_one(conn, runner_id)
+
+                # 强平扫描：订单处理完之后、等待通知之前。用 LIQUIDATION_SCAN_SEC
+                # 节流（缺省 5 秒）。任何异常只记日志并回滚，worker 不退出。
+                last_liquidation = _maybe_run_liquidation_scan(
+                    conn,
+                    time.monotonic(),
+                    last_liquidation,
+                    _liquidation_scan_interval(),
+                )
 
             # Wait for NOTIFY or poll timeout (fallback).
             # psycopg 3：notifies() 是生成器，超时前持续产出通知；超时仍无通知则正常返回，

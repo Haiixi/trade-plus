@@ -1,6 +1,5 @@
 package com.tradepulse.strategy.repo;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -13,13 +12,6 @@ import com.tradepulse.strategy.domain.Signal;
 public interface SignalRepository extends JpaRepository<Signal, Long> {
 
     List<Signal> findByStrategyIdOrderByBarTimeDesc(Long strategyId, Pageable pageable);
-
-    /** 图表信号（B37）：当前用户可见策略集合内，按标的 + 周期取最近信号。 */
-    List<Signal> findByStrategyIdInAndInstrumentIdAndBarIntervalOrderByBarTimeDesc(
-            Collection<Long> strategyIds,
-            String instrumentId,
-            String barInterval,
-            Pageable pageable);
 
     List<Signal> findByBookIdOrderByBarTimeDesc(Long bookId, Pageable pageable);
 

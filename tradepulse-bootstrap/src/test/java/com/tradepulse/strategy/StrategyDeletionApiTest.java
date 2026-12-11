@@ -198,7 +198,8 @@ class StrategyDeletionApiTest {
         Order reloadedOrder = orderRepository.findByPublicId(order.getPublicId()).orElseThrow();
         assertThat(reloadedOrder.getStrategyId()).isNull();
         Position reloadedPosition =
-                positionRepository.findByAccountIdAndInstrumentId(account.getId(), INSTRUMENT_ID).orElseThrow();
+                positionRepository.findAllByAccountIdAndInstrumentId(account.getId(), INSTRUMENT_ID)
+                        .stream().findFirst().orElseThrow();
         assertThat(reloadedPosition.getStrategyId()).isNull();
     }
 

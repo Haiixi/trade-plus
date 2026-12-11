@@ -1,6 +1,7 @@
 package com.tradepulse.paper.service;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -10,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.domain.Order;
 import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.dto.request.ClosePositionRequest;
 import com.tradepulse.paper.dto.request.CreateOrderRequest;
@@ -17,6 +19,7 @@ import com.tradepulse.paper.dto.response.OrderResponse;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
+import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.service.AccountValuationService;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
@@ -27,10 +30,14 @@ import lombok.RequiredArgsConstructor;
  * 模拟盘持仓清理（需求 §16.6）：
  *
  * <ul>
- *   <li><b>平仓</b>：创建一笔减仓 SELL 订单（走既有下单流程，PAPER + MARKET + autoExecuted=false），
- *       由执行引擎撮合成交后持仓自动消失；熔断 / 冷静期与限额矩阵对减仓放行，故平仓不受影响；</li>
+ *   <li><b>平仓</b>：创建一笔平仓订单（走既有下单流程，PAPER + MARKET + autoExecuted=false），
+ *       多头 SELL、空头 BUY，由执行引擎撮合成交后持仓自动消失；熔断 / 冷静期与限额矩阵对减仓放行，
+ *       故平仓不受影响；</li>
  *   <li><b>强制删除持仓</b>：仅测试账户——直接删 positions 行，不调整现金（不结算盈亏），写审计。</li>
  * </ul>
+ *
+ * <p>持仓定位（需求 A12）：逻辑键是「账户、标的、资金桶（可空）、方向」，平仓与强删都按
+ * 方向 + 可选资金桶定位；命中多条时 409 要求指定资金桶，不再按「账户加标的」取单条。
  *
  * <p>依赖方向：paper.controller → 本类 → PaperService（下单）+ PaperAuditService（审计）；
  * PaperService 不反向依赖本类（持仓增强在 {@link PaperPositionViewService}），无 Bean 循环。
@@ -40,6 +47,10 @@ import lombok.RequiredArgsConstructor;
 public class PaperPositionService {
 
     private static final String SIDE_SELL = "SELL";
+    private static final String SIDE_BUY = "BUY";
+    private static final String DIRECTION_LONG = "LONG";
+    private static final String DIRECTION_SHORT = "SHORT";
+    private static final String EFFECT_CLOSE = "CLOSE";
     private static final String STATUS_NEW = "NEW";
     private static final String ASSET_CLASS_CN_STOCK = "CN_STOCK";
     /** A 股一手股数：数量必须是 100 的整数倍（与执行引擎撮合规则一致）。 */
@@ -48,19 +59,30 @@ public class PaperPositionService {
     private final AccountRepository accountRepository;
     private final PositionRepository positionRepository;
     private final OrderRepository orderRepository;
+    private final StrategyAllocationRepository allocationRepository;
     private final AccountValuationService valuationService;
     private final PaperService paperService;
     private final PaperAuditService auditService;
 
     /**
      * 平仓：quantity 缺省为全部持仓；price 缺省为现价（candles 最新收盘，取不到则 400）。
-     * 返回 201 与创建的 SELL 订单（NEW，等执行引擎成交）。
+     * 返回 201 与创建的平仓订单（NEW，等执行引擎成交）。
      */
     @Transactional
     public OrderResponse closePosition(
             AuthUserPrincipal principal, String publicId, String instrumentId, ClosePositionRequest request) {
         Account account = requireAccessibleAccount(principal, publicId);
-        Position position = requirePosition(account, instrumentId);
+        String direction = parseDirection(request == null ? null : request.direction());
+        // 按设计文档的规划假设：A 股保持现货，只能平多
+        if (ASSET_CLASS_CN_STOCK.equals(account.getAssetClass()) && DIRECTION_SHORT.equals(direction)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "CN_STOCK accounts do not support shorting")
+                    .withMessageZh("A 股账户不支持做空");
+        }
+        Long allocationId = resolveAllocationId(account, request == null ? null : request.allocationPublicId());
+        Position position = requirePosition(account, instrumentId, direction, allocationId);
 
         BigDecimal held = position.getQuantity();
         BigDecimal quantity = resolveQuantity(request, held);
@@ -83,8 +105,7 @@ public class PaperPositionService {
                     .withMessageZh("A 股平仓数量必须是 100 股的整数倍");
         }
         BigDecimal price = resolvePrice(request, instrumentId);
-        if (orderRepository.existsByAccountIdAndInstrumentIdAndSideAndStatus(
-                account.getId(), instrumentId, SIDE_SELL, STATUS_NEW)) {
+        if (hasPendingCloseOrder(account, instrumentId, direction, allocationId)) {
             throw new ApiException(
                     ErrorCode.CONFLICT,
                     HttpStatus.CONFLICT,
@@ -92,18 +113,23 @@ public class PaperPositionService {
                     .withMessageZh("已有一笔平仓单在等待成交，请稍候");
         }
 
-        // 走既有下单流程：PAPER + MARKET + autoExecuted=false；熔断与限额矩阵对减仓（SELL 且有持仓）放行
+        // 走既有下单流程：PAPER + MARKET + autoExecuted=false；熔断与限额矩阵对显式 CLOSE 放行。
+        // 多头平仓 SELL、空头平仓 BUY；方向 / 开平 / 杠杆显式传给下单链路。
+        String side = DIRECTION_SHORT.equals(direction) ? SIDE_BUY : SIDE_SELL;
         return paperService.createOrder(principal, new CreateOrderRequest(
                 account.getPublicId().toString(),
                 instrumentId,
-                SIDE_SELL,
+                side,
                 decimalString(quantity),
                 decimalString(price),
                 "MARKET",
                 null,
                 null,
                 "PAPER",
-                null));
+                null,
+                direction,
+                EFFECT_CLOSE,
+                position.getLeverage()));
     }
 
     /**
@@ -111,10 +137,16 @@ public class PaperPositionService {
      */
     @Transactional
     public void forceDeletePosition(
-            AuthUserPrincipal principal, String publicId, String instrumentId) {
+            AuthUserPrincipal principal,
+            String publicId,
+            String instrumentId,
+            String directionRaw,
+            String allocationPublicId) {
         Account account = requireAccessibleAccount(principal, publicId);
         requireTestAccount(account);
-        Position position = requirePosition(account, instrumentId);
+        String direction = parseDirection(directionRaw);
+        Long allocationId = resolveAllocationId(account, allocationPublicId);
+        Position position = requirePosition(account, instrumentId, direction, allocationId);
         auditService.recordPositionForceDelete(account, position);
         positionRepository.delete(position);
     }
@@ -152,18 +184,95 @@ public class PaperPositionService {
         }
     }
 
-    private Position requirePosition(Account account, String instrumentId) {
-        Position position = positionRepository
-                .findByAccountIdAndInstrumentId(account.getId(), instrumentId)
-                .orElse(null);
-        if (position == null || position.getQuantity() == null || position.getQuantity().signum() <= 0) {
+    /**
+     * 按「账户、标的、方向、资金桶」定位持仓（需求 A12）：没有命中 404、命中多条 409。
+     *
+     * @param allocationId null = 不限资金桶（多桶都有持仓时要求指定）
+     */
+    private Position requirePosition(
+            Account account, String instrumentId, String direction, Long allocationId) {
+        List<Position> candidates = positionRepository
+                .findByAccountIdAndInstrumentIdAndDirection(account.getId(), instrumentId, direction)
+                .stream()
+                .filter(p -> p.getQuantity() != null && p.getQuantity().signum() > 0)
+                .filter(p -> allocationId == null || allocationId.equals(p.getAllocationId()))
+                .toList();
+        if (candidates.isEmpty()) {
             throw new ApiException(
                     ErrorCode.NOT_FOUND,
                     HttpStatus.NOT_FOUND,
                     "Position not found for this account and instrument")
                     .withMessageZh("该账户没有这个标的的持仓");
         }
-        return position;
+        if (candidates.size() > 1) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Multiple positions for this instrument and direction; specify allocationPublicId")
+                    .withMessageZh("该标的该方向存在多条持仓，请指定资金桶");
+        }
+        return candidates.get(0);
+    }
+
+    /** 资金桶定位：缺省返回 null（不限桶）；publicId 非法 400、不存在或不属于该账户 404。 */
+    private Long resolveAllocationId(Account account, String allocationPublicId) {
+        if (allocationPublicId == null || allocationPublicId.isBlank()) {
+            return null;
+        }
+        UUID publicId = parseUuid(allocationPublicId);
+        var allocation = allocationRepository.findByPublicIdAndUserId(publicId, account.getUserId())
+                .orElseThrow(() -> new ApiException(
+                        ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Allocation not found")
+                        .withMessageZh("资金桶不存在"));
+        if (!allocation.getAccountId().equals(account.getId())) {
+            throw new ApiException(
+                    ErrorCode.NOT_FOUND,
+                    HttpStatus.NOT_FOUND,
+                    "Allocation does not belong to this account")
+                    .withMessageZh("资金桶不存在");
+        }
+        return allocation.getId();
+    }
+
+    /**
+     * 是否已有等待成交的平仓单（需求 A12）：同账户、同标的、同方向、同桶，状态 NEW 且开平为
+     * CLOSE；旧订单 position_effect 为空且 side = SELL 也算平多单。不再只按 side 判断，
+     * 否则一笔待成交的买入开多单会挡住空头平仓。
+     */
+    private boolean hasPendingCloseOrder(
+            Account account, String instrumentId, String direction, Long allocationId) {
+        List<Order> news = orderRepository.findByAccountIdAndInstrumentIdAndDirectionAndStatus(
+                account.getId(), instrumentId, direction, STATUS_NEW);
+        for (Order order : news) {
+            if (allocationId != null && !allocationId.equals(order.getAllocationId())) {
+                continue;
+            }
+            String effect = order.getPositionEffect();
+            boolean closing = effect != null && !effect.isBlank()
+                    ? EFFECT_CLOSE.equalsIgnoreCase(effect.trim())
+                    // 旧订单：position_effect 为空且 side = SELL（多头平仓）才算平仓单
+                    : SIDE_SELL.equals(order.getSide());
+            if (closing) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 平仓方向：缺省 LONG；非法取值 400。 */
+    private static String parseDirection(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return DIRECTION_LONG;
+        }
+        String direction = raw.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!DIRECTION_LONG.equals(direction) && !DIRECTION_SHORT.equals(direction)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "direction must be LONG or SHORT")
+                    .withMessageZh("持仓方向必须是 LONG 或 SHORT");
+        }
+        return direction;
     }
 
     /** 平仓数量：缺省为全部持仓；显式传入必须为正数且不超过持仓。 */

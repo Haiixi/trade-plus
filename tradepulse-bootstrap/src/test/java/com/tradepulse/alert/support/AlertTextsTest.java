@@ -100,6 +100,22 @@ class AlertTextsTest {
         assertThat(AlertTexts.humanizeCodes(null)).isNull();
     }
 
+    // —— reasonZh（执行引擎拒单原因中文映射，需求 A12） ——
+
+    @Test
+    void reasonZh_mapsNewMarginShortLeverageReasons() {
+        assertThat(AlertTexts.reasonZh("insufficient margin")).isEqualTo("保证金不足");
+        assertThat(AlertTexts.reasonZh("position leverage mismatch")).isEqualTo("持仓杠杆不一致");
+        assertThat(AlertTexts.reasonZh("short not supported")).isEqualTo("不支持做空");
+        assertThat(AlertTexts.reasonZh("invalid leverage")).isEqualTo("杠杆无效");
+        assertThat(AlertTexts.reasonZh("side does not match direction")).isEqualTo("方向与买卖方向不一致");
+        // 既有映射不变；未知原因原样返回
+        assertThat(AlertTexts.reasonZh("insufficient cash")).isEqualTo("现金不足");
+        assertThat(AlertTexts.reasonZh("insufficient position")).isEqualTo("持仓不足");
+        assertThat(AlertTexts.reasonZh("SOME_FUTURE_REASON")).isEqualTo("SOME_FUTURE_REASON");
+        assertThat(AlertTexts.reasonZh(null)).isEqualTo("未记录原因");
+    }
+
     // —— multiple（单位统一「倍」） ——
 
     @Test

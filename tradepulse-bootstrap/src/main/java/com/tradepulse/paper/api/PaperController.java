@@ -108,7 +108,7 @@ public class PaperController {
         return ResponseEntity.noContent().build();
     }
 
-    /** 平仓（需求 §16.6）：创建一笔减仓 SELL 订单，由执行引擎撮合成交后持仓消失。 */
+    /** 平仓（需求 §16.6 / A12）：创建一笔平仓订单（多头 SELL、空头 BUY），由执行引擎撮合成交后持仓消失。 */
     @PostMapping("/accounts/{publicId}/positions/{instrumentId}/close")
     public ResponseEntity<OrderResponse> closePosition(
             @AuthenticationPrincipal AuthUserPrincipal principal,
@@ -119,13 +119,16 @@ public class PaperController {
                 .body(paperPositionService.closePosition(principal, publicId, instrumentId, request));
     }
 
-    /** 强制删除持仓（仅测试账户，需求 §16.6）：直接删行、不调整现金、写审计。 */
+    /** 强制删除持仓（仅测试账户，需求 §16.6 / A12）：按方向 + 可选资金桶定位，直接删行、不调整现金、写审计。 */
     @DeleteMapping("/accounts/{publicId}/positions/{instrumentId}")
     public ResponseEntity<Void> forceDeletePosition(
             @AuthenticationPrincipal AuthUserPrincipal principal,
             @PathVariable String publicId,
-            @PathVariable String instrumentId) {
-        paperPositionService.forceDeletePosition(principal, publicId, instrumentId);
+            @PathVariable String instrumentId,
+            @RequestParam(name = "direction", required = false) String direction,
+            @RequestParam(name = "allocationPublicId", required = false) String allocationPublicId) {
+        paperPositionService.forceDeletePosition(
+                principal, publicId, instrumentId, direction, allocationPublicId);
         return ResponseEntity.noContent().build();
     }
 

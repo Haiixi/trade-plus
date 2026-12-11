@@ -79,12 +79,12 @@
 | B27 | 输入：`trendRegime`、`trendStrength`、`htfStructureBias`、`atHtfStructurePoint`、`mtfZone`、`ltfTrigger` | ◐ | Track A `permission_core.py` 已完成纯函数；B 侧按 payload `permission` 消费 |
 | B28 | 权限矩阵 R1–R8（含 VETO_LONG/VETO_SHORT/OBSERVE/RANGE_BOUND/BOTH_REDUCED） | ◐ | 纯函数已实现；B 侧权限闸门/状态机已接入，待合并 Track A 后跑真实信号 |
 | B29 | 大级别结构点精确定义与优先级裁决 | ◐ | Track A 纯函数已实现 HTF 供需区/拒绝/CHoCH/结构点优先级 |
-| B30 | `permission_states` 表 + 状态机 + 可观测 | ✅ | V56 表 + 迁移次数/上一状态；`/api/v1/permission-states` 与图表权限条可观测 |
+| B30 | `permission_states` 表 + 状态机 + 可观测 | ✅ | V60 表 + 迁移次数/上一状态；`/api/v1/permission-states` 与图表权限条可观测 |
 | B31 | `MTF_PERMISSION` 权限闸门接入预检/执行 | ✅ | 信号计划预检 + 人工/自动执行前复核最新权限；旧信号 `permission==null` 放行 |
 | B32 | 权限状态影响仓位：半仓、拒绝、区间边缘 | ✅ | `sizeMultiplier=0` 拒单、0.5 半仓乘到 `planRisk`；计划落权限快照 |
 | B33 | 权限变化提醒：`PERMISSION_CHANGED` / `DIRECTION_VETOED` / `REVERSAL_WATCH` | ✅ | 状态迁移/方向反转/信号被方向拦截分别发提醒，按信号或状态时间去重 |
-| B34 | 策略角色 `TREND` / `STRUCTURE` 或 tag | ✅ | V57 `strategy_role`；纯趋势/纯 SMC/融合策略 seed 与 API/UI 均带角色 |
-| B35 | 多周期绑定：同一策略组挂执行/MTF/HTF 三个周期 | ◐ | V57 `strategy_group` + `timeframe_role`（EXECUTION/MTF/HTF）与创建校验已落库；三周期联合调度仍待策略运行侧消费 |
+| B34 | 策略角色 `TREND` / `STRUCTURE` 或 tag | ✅ | V61 `strategy_role`；纯趋势/纯 SMC/融合策略 seed 与 API/UI 均带角色 |
+| B35 | 多周期绑定：同一策略组挂执行/MTF/HTF 三个周期 | ◐ | V61 `strategy_group` + `timeframe_role`（EXECUTION/MTF/HTF）与创建校验已落库；三周期联合调度仍待策略运行侧消费 |
 
 ### B5. 前端与回测
 
@@ -95,7 +95,7 @@
 | B38 | 区域面板：状态、锚点、有效期倒计时、失效价 | ✅ | `MarketZonePanel` 展示状态/锚点/倒计时/失效价，30 秒轮询后端 zones |
 | B39 | 计划卡显示 stop_source、风险金额、手数推导 | ✅ | 计划行展示 `stop_source`/区域 id、`riskBudget`/`riskPct` 与 `qty × stopDistance` 推导 |
 | B40 | 回测按 bar close 重放，禁止未来函数 | ✅ | 策略/共享核心只使用已收盘 K 线；zones 状态机按 bar close 回放 |
-| B41 | 回测指标：信号数、胜率、平均 R、期望值、最大回撤、拒单率 | ✅ | V58 列 + Python `upsert_result` 写入 + API + 回测面板展示；pytest 全量通过 |
+| B41 | 回测指标：信号数、胜率、平均 R、期望值、最大回撤、拒单率 | ✅ | V62 列 + Python `upsert_result` 写入 + API + 回测面板展示；pytest 全量通过 |
 | B42 | 对照实验：纯趋势 / 纯 SMC / 趋势+SMC | ◐ | 纯趋势/纯 SMC 平台策略已 seed，可直接复制跑三组回测；一键对照 UI 未做 |
 | B43 | 一致性测试：同一段 K 线重跑两次 zones/signals 完全一致 | ✅ | `test_build_zones_is_deterministic_and_causal` + `test_zone_and_signal_replay_is_deterministic` |
 | B44 | 纯趋势可执行策略（对照基线） | ✅ | `pure_trend.py` + `PURE_TREND_BASELINE` 平台 seeder（TREND 角色） |
@@ -133,7 +133,7 @@
 | C21 | 滑点 / 手续费占比条件⑤与滑点降级 | 风控需求 §6.2 | ❌ | 无数据来源 |
 | C22 | M3 真实飞书端到端验收 | 风控需求 §9 M3 | ❌ | 只验证假 webhook 失败路径 |
 | C23 | M4 端到端演练脚本 | 风控需求 §9 M4 | ❌ | 脚本不存在 |
-| C24 | M5 zones / permission_states / regime_snapshots | 风控需求 §8.2/§9 | ◐ | zones（V54）与 permission_states（V56）已落库；regime_snapshots 未做 |
+| C24 | M5 zones / permission_states / regime_snapshots | 风控需求 §8.2/§9 | ◐ | zones（V54）与 permission_states（V60）已落库；regime_snapshots 未做 |
 | C25 | M6 深币实盘与保护止损 | 风控需求 §9 M6 | ❌ | 未开始；缺 API 凭据/测试网 |
 | C26 | LIVE 限价单 | 风控需求 §4.12 | ❌ | 当前直接 400 |
 | C27 | LIVE 带止损下单 / 随单 TP/SL | 风控需求 §4.12 | ❌ | 官方无随单参数；需开仓后独立设置 + 裸仓兜底 |
@@ -194,7 +194,7 @@
 | F05 | 单实例假设 | ⏸ | 轮询/监控/日报按单实例设计 |
 | F06 | 前端 12 个 ESLint warning | ◐ | 0 error，12 个既有 warning |
 | F07 | 生产测试数据清理 | ◐ | 保留策略副本/测试交易/回测任务 |
-| F08 | zones 分支与当前 V52 迁移冲突 | ✅ | zones 已进入主线 V54；Track B 新增 V56/V57/V58 顺序衔接 |
+| F08 | zones 分支与当前 V52 迁移冲突 | ✅ | zones 已进入主线 V54；Track B 新增 V56-V62 顺序衔接 |
 | F09 | 源码授权 / 合规 | ⏸ | SMC、Supertrend 原始来源授权未闭环 |
 | F10 | 管理员角色 / 清理入口 | ❌ | 系统无管理员角色 |
 | F11 | 监控 / 可观测性 | ◐ | 新增 `tradepulse.signal.plan{outcome,reason}` 指标并开放 `/actuator/metrics`；缺统一告警面板 |

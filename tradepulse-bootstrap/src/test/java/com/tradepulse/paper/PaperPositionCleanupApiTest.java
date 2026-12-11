@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -785,7 +786,7 @@ class PaperPositionCleanupApiTest {
         savePosition(accountId, INSTRUMENT_CANDLE, "1000", new BigDecimal("6.3"));
         ensureCandle(INSTRUMENT_CANDLE, new BigDecimal("6.35"));
 
-        Strategy strategy = strategyRepository.save(new Strategy(
+        Strategy strategy = new Strategy(
                 UUID.randomUUID(),
                 account.getUserId(),
                 "账户列表权益测试策略",
@@ -796,7 +797,10 @@ class PaperPositionCleanupApiTest {
                 0,
                 null,
                 Instant.now(),
-                Instant.now()));
+                Instant.now());
+        // execution_json 非空（V11）：权益只用到策略名称，执行配置给「关闭」
+        strategy.setExecutionJson(Map.of("mode", "OFF"));
+        strategy = strategyRepository.save(strategy);
         strategyAllocationRepository.save(StrategyAllocation.of(
                 account.getUserId(),
                 accountId,

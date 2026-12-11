@@ -14,6 +14,7 @@ import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
+import com.tradepulse.position.domain.SizingInput;
 import com.tradepulse.position.domain.StrategyAllocation;
 import com.tradepulse.position.dto.request.CreateStrategyAllocationRequest;
 import com.tradepulse.position.dto.request.UpdateStrategyAllocationRequest;
@@ -42,8 +43,6 @@ public class StrategyAllocationService {
     private static final BigDecimal MAX_RISK_PCT = new BigDecimal("10");
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     private static final int SCALE = 8;
-    /** 与 PositionSizer.DEFAULT_FEE_RATE 一致（0.05%/边）。 */
-    private static final BigDecimal FEE_RATE = new BigDecimal("0.0005");
 
     private final StrategyAllocationRepository allocationRepository;
     private final AccountRepository accountRepository;
@@ -59,7 +58,7 @@ public class StrategyAllocationService {
         BigDecimal allocated = scale(allocationRepository.sumAllocatedByAccount(account.getId()));
         List<AllocationView> items = new ArrayList<>();
         for (StrategyAllocation allocation : allocationRepository.findByAccountIdOrderByCreatedAtAsc(account.getId())) {
-            items.add(view(allocation));
+            items.add(view(allocation, account));
         }
         BigDecimal unallocated = cash.subtract(allocated).max(ZERO);
         BigDecimal totalRealized = ZERO;
@@ -105,7 +104,7 @@ public class StrategyAllocationService {
                 userId, account.getId(), strategy.getId(), scale(amount), StrategyAllocation.ORIGIN_MANUAL);
         allocation.setRiskPct(riskPct);
         allocation.setMaxPositionNotional(maxNotional == null ? null : scale(maxNotional));
-        return view(allocationRepository.save(allocation));
+        return view(allocationRepository.save(allocation), account);
     }
 
     @Transactional
@@ -146,7 +145,7 @@ public class StrategyAllocationService {
             allocation.setStatus(status);
         }
         allocation.touch();
-        return view(allocationRepository.save(allocation));
+        return view(allocationRepository.save(allocation), account);
     }
 
     @Transactional
@@ -161,7 +160,7 @@ public class StrategyAllocationService {
         StrategyAllocation allocation = requireOwned(userId, publicId);
         BigDecimal allocated = scale(allocation.getAllocatedAmount());
         BigDecimal used = usedOf(allocation.getId());
-        Pnl pnl = realizedFor(allocation.getId());
+        Pnl pnl = realizedFor(allocation.getId(), feeRateOf(allocation.getAccountId()));
         long orders = orderRepository.countByAllocation(allocation.getId());
         return new AllocationStats(
                 allocation.getPublicId(),
@@ -181,10 +180,10 @@ public class StrategyAllocationService {
 
     // ---- helpers ----
 
-    private AllocationView view(StrategyAllocation allocation) {
+    private AllocationView view(StrategyAllocation allocation, Account account) {
         BigDecimal allocated = scale(allocation.getAllocatedAmount());
         BigDecimal used = usedOf(allocation.getId());
-        Pnl pnl = realizedFor(allocation.getId());
+        Pnl pnl = realizedFor(allocation.getId(), feeRateOf(account));
         String strategyName = strategyRepository.findById(allocation.getStrategyId())
                 .map(Strategy::getName)
                 .orElse(null);
@@ -214,7 +213,7 @@ public class StrategyAllocationService {
     }
 
     /** 桶级盈亏：已实现（FIFO，扣手续费）+ 浮动（最新收盘价）+ 手续费合计。 */
-    private Pnl realizedFor(Long allocationId) {
+    private Pnl realizedFor(Long allocationId, BigDecimal feeRate) {
         if (allocationId == null) {
             return new Pnl(ZERO, ZERO, ZERO, 0, 0, null);
         }
@@ -234,7 +233,7 @@ public class StrategyAllocationService {
             if (qty == null || price == null || qty.signum() <= 0) {
                 continue;
             }
-            fees = fees.add(qty.multiply(price).multiply(FEE_RATE));
+            fees = fees.add(qty.multiply(price).multiply(feeRate));
             if ("BUY".equals(side)) {
                 lots.addLast(new BigDecimal[] {qty, price});
                 continue;
@@ -291,6 +290,22 @@ public class StrategyAllocationService {
 
     private record Pnl(BigDecimal realized, BigDecimal unrealized, BigDecimal fees,
                        int closedTrades, int winCount, BigDecimal winRate) {
+    }
+
+    /** 桶所属账户的费率；账户查不到或未设置费率时回退 DEFAULT_FEE_RATE（A02）。 */
+    private BigDecimal feeRateOf(Long accountId) {
+        if (accountId == null) {
+            return SizingInput.DEFAULT_FEE_RATE;
+        }
+        return accountRepository.findById(accountId)
+                .map(this::feeRateOf)
+                .orElse(SizingInput.DEFAULT_FEE_RATE);
+    }
+
+    private BigDecimal feeRateOf(Account account) {
+        return account == null || account.getFeeRate() == null
+                ? SizingInput.DEFAULT_FEE_RATE
+                : account.getFeeRate();
     }
 
     private BigDecimal usedOf(Long allocationId) {
