@@ -54,7 +54,7 @@
 | B12 | 多区域选择：离入场价最近且在入场价后方；同优先级取锚点最新 | ✅ | `core_select_zone` 距离→优先级→锚点；`core_resolve_stop_zone` 策略已接入 |
 | B13 | 重叠区域取最外沿；止损区与目标区重叠拒绝；方向冲突拒绝 | ✅ | 重叠区域并集取最外沿；反向区域重叠、目标落入止损区均拒绝 |
 | B14 | 区域缓冲：`max(0.25×ATR, 10%×区域高度, 2×tickSize)` | ◐ | 共享纯函数与 Java `ZoneStopResolver` 同式；`ctx.tick_size` 通道已预留，行情源 tickSize 尚未接入 |
-| B15 | 止损距离超过可接受上限则放弃信号 | ◐ | 策略有 8% 上限；尚未与单笔风险预算联动 |
+| B15 | 止损距离超过可接受上限则放弃信号 | ✅ | 计划侧读取 `payload.max_stop_pct`（缺省 8%），超限拒单 `STOP_TOO_WIDE` |
 | B16 | 区域状态可回放：同一段 K 线重跑 zones/signals 完全一致 | ✅ | 确定性重放测试覆盖区域几何/状态/信号；runner UUIDv5 幂等 |
 
 ### B3. 信号、计划与执行链路
@@ -96,7 +96,7 @@
 | B39 | 计划卡显示 stop_source、风险金额、手数推导 | ✅ | 计划行展示 `stop_source`/区域 id、`riskBudget`/`riskPct` 与 `qty × stopDistance` 推导 |
 | B40 | 回测按 bar close 重放，禁止未来函数 | ✅ | 策略/共享核心只使用已收盘 K 线；zones 状态机按 bar close 回放 |
 | B41 | 回测指标：信号数、胜率、平均 R、期望值、最大回撤、拒单率 | ✅ | V62 列 + Python `upsert_result` 写入 + API + 回测面板展示；pytest 全量通过 |
-| B42 | 对照实验：纯趋势 / 纯 SMC / 趋势+SMC | ◐ | 纯趋势/纯 SMC 平台策略已 seed，可直接复制跑三组回测；一键对照 UI 未做 |
+| B42 | 对照实验：纯趋势 / 纯 SMC / 趋势+SMC | ✅ | `POST /api/v1/backtests/compare` 一次创建三组平台基线回测；回测面板增加三组对照表 |
 | B43 | 一致性测试：同一段 K 线重跑两次 zones/signals 完全一致 | ✅ | `test_build_zones_is_deterministic_and_causal` + `test_zone_and_signal_replay_is_deterministic` |
 | B44 | 纯趋势可执行策略（对照基线） | ✅ | `pure_trend.py` + `PURE_TREND_BASELINE` 平台 seeder（TREND 角色） |
 | B45 | 纯 SMC 可执行策略（对照基线） | ✅ | `pure_smc.py` + `PURE_SMC_BASELINE` 平台 seeder（STRUCTURE 角色） |
