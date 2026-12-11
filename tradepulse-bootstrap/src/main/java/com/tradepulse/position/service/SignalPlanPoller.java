@@ -692,6 +692,20 @@ public class SignalPlanPoller {
         if (derived == null) {
             throw new PlanCalculationRejected("无法确定止损价：信号未带止损且 K 线不足");
         }
+        // B15：止损距离超过策略可接受上限时放弃信号（payload.max_stop_pct，缺省 8%）。
+        Map<String, Object> payload = signal.getPayload() == null ? Map.of() : signal.getPayload();
+        BigDecimal maxStopPct = decimalOf(payload.get("max_stop_pct"));
+        if (maxStopPct == null || maxStopPct.signum() <= 0) {
+            maxStopPct = new BigDecimal("0.08");
+        }
+        BigDecimal entry = entryCandle.getClose();
+        BigDecimal stopPct = entry.subtract(derived.stop()).abs()
+                .divide(entry, 8, java.math.RoundingMode.HALF_UP);
+        if (stopPct.compareTo(maxStopPct) > 0) {
+            throw new PlanCalculationRejected(
+                    "STOP_TOO_WIDE: 止损距离 " + stopPct.stripTrailingZeros().toPlainString()
+                            + " > 上限 " + maxStopPct.stripTrailingZeros().toPlainString());
+        }
         StrategyAllocation allocation = resolveAllocation(signal, ctx, account);
         // 交易设了单笔风险比例（risk_pct）时，planRisk 再与它取较小值（V51）
         com.tradepulse.trade.domain.TradeTask tradeTask = ctx.tradeTaskId() == null

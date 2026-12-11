@@ -63,3 +63,15 @@ export type EquityPoint = {
   ts: string;
   equity: string;
 };
+
+/** B42 三组对照：纯趋势 / 纯 SMC / 趋势+SMC。 */
+export type CompareBacktestBody = {
+  instrumentId: string;
+  interval: string;
+  startTime: string;
+  endTime: string;
+  initialCash?: string;
+  allowGaps?: boolean;
+};
+
+export type BacktestComparison = { items: BacktestJob[] };
