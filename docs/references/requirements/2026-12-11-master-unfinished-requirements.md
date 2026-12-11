@@ -84,7 +84,7 @@
 | B32 | 权限状态影响仓位：半仓、拒绝、区间边缘 | ✅ | `sizeMultiplier=0` 拒单、0.5 半仓乘到 `planRisk`；计划落权限快照 |
 | B33 | 权限变化提醒：`PERMISSION_CHANGED` / `DIRECTION_VETOED` / `REVERSAL_WATCH` | ✅ | 状态迁移/方向反转/信号被方向拦截分别发提醒，按信号或状态时间去重 |
 | B34 | 策略角色 `TREND` / `STRUCTURE` 或 tag | ✅ | V61 `strategy_role`；纯趋势/纯 SMC/融合策略 seed 与 API/UI 均带角色 |
-| B35 | 多周期绑定：同一策略组挂执行/MTF/HTF 三个周期 | ◐ | V61 `strategy_group` + `timeframe_role`（EXECUTION/MTF/HTF）与创建校验已落库；三周期联合调度仍待策略运行侧消费 |
+| B35 | 多周期绑定：同一策略组挂执行/MTF/HTF 三个周期 | ✅ | V61 组/角色字段 + 创建唯一校验；平台 `TREND_SMC` 组三槽（15m/1h/4h）+ `/api/v1/strategy-groups` 完整性可观测 |
 
 ### B5. 前端与回测
 

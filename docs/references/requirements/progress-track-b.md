@@ -34,7 +34,7 @@
 | B25 | 止损后 3 根冷却，禁止反向开仓 | `SignalPlanPoller.reversalCooldownRejection` |
 | B26 | MTF 冲突拒单 + `MTF_CONFLICT` 提醒 | `SignalPlanPoller.publishMtfConflict` |
 | B34 | 策略角色 TREND / STRUCTURE / TREND_STRUCTURE | V61、`PlatformStrategySeeder`、策略 UI |
-| B35 | 策略组 + EXECUTION/MTF/HTF 周期绑定与唯一校验 | V61、`StrategyService` |
+| B35 | 策略组 + EXECUTION/MTF/HTF 周期绑定与唯一校验；平台 TREND_SMC 三槽 15m/1h/4h + 组 API | V61、`StrategyService`、`StrategyGroupService`、`PlatformStrategySeeder` |
 | B41 | 回测指标：信号数、平均 R、期望值、拒单率、利润因子 | V62、`backtest/db.py`、回测面板 |
 | B42 | 三组对照：平台 seed + `POST /api/v1/backtests/compare` + 回测面板对照表 | `PlatformStrategySeeder`、`BacktestService.createComparison`、`BacktestPanel` |
 | B15 | 止损距离超过 `max_stop_pct` 放弃信号 | `SignalPlanPoller` → `STOP_TOO_WIDE` |

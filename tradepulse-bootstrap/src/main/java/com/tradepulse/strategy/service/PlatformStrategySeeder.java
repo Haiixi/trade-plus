@@ -58,6 +58,10 @@ public class PlatformStrategySeeder implements ApplicationRunner {
     static final String PURE_SMC_SCRIPT = "pure_smc.py";
     static final String PURE_SMC_NAME = "纯 SMC 对照基线（结构 + 区域）";
 
+    /** B35：趋势 + SMC 策略组的 MTF / HTF 槽位模板（同一源码，不同周期角色）。 */
+    public static final String TREND_SMC_MTF_BUILTIN_KEY = "TREND_SMC_MTF";
+    public static final String TREND_SMC_HTF_BUILTIN_KEY = "TREND_SMC_HTF";
+
     private static final List<Map<String, Object>> TREND_SMC_PARAMS = List.of(
             param("atrPeriod", 14, 5, 100, "ATR 周期", "ATR period", "trend", "趋势", "TREND",
                     "Supertrend 的 ATR 周期", "ATR period of Supertrend"),
@@ -160,12 +164,27 @@ public class PlatformStrategySeeder implements ApplicationRunner {
                     TREND_SMC_BUILTIN_KEY,
                     ex.getMessage());
         }
-        seedPure(PURE_TREND_BUILTIN_KEY, PURE_TREND_SCRIPT, PURE_TREND_NAME, "TREND", null);
-        seedPure(PURE_SMC_BUILTIN_KEY, PURE_SMC_SCRIPT, PURE_SMC_NAME, "STRUCTURE", null);
+        seedPure(PURE_TREND_BUILTIN_KEY, PURE_TREND_SCRIPT, PURE_TREND_NAME, "TREND", null, "EXECUTION");
+        seedPure(PURE_SMC_BUILTIN_KEY, PURE_SMC_SCRIPT, PURE_SMC_NAME, "STRUCTURE", null, "EXECUTION");
+        seedPure(TREND_SMC_MTF_BUILTIN_KEY, TREND_SMC_SCRIPT,
+                "趋势 + SMC 联动策略（MTF）", "TREND_STRUCTURE", "TREND_SMC", "MTF");
+        seedPure(TREND_SMC_HTF_BUILTIN_KEY, TREND_SMC_SCRIPT,
+                "趋势 + SMC 联动策略（HTF）", "TREND_STRUCTURE", "TREND_SMC", "HTF");
     }
 
-    /** B44/B45：seed 纯趋势 / 纯 SMC 平台只读策略，用户复制后即可跑对照回测。 */
-    private void seedPure(String key, String script, String name, String role, String group) {
+    /** B44/B45（及 B35 组模板）：seed 平台只读策略，用户复制后即可跑回测/订阅。 */
+    /** B35：组内周期角色 → 展示用默认周期。 */
+    private static String defaultInterval(String timeframeRole) {
+        return switch (timeframeRole) {
+            case "MTF" -> "1h";
+            case "HTF" -> "4h";
+            default -> "15m";
+        };
+    }
+
+    private void seedPure(
+            String key, String script, String name, String role,
+            String group, String timeframeRole) {
         try {
             String source = scriptLoader.load(script);
             transactionTemplate.executeWithoutResult(ignored -> {
@@ -178,7 +197,10 @@ public class PlatformStrategySeeder implements ApplicationRunner {
                     strategy.setExecutionJson(ExecutionConfigFactory.defaultOff());
                     strategy.setStrategyRole(role);
                     strategy.setStrategyGroup(group);
-                    strategy.setTimeframeRole("EXECUTION");
+                    strategy.setTimeframeRole(timeframeRole);
+                    if (group != null) {
+                        strategy.setBarInterval(defaultInterval(timeframeRole));
+                    }
                     strategyRepository.save(strategy);
                     strategyVersionRepository.save(
                             new StrategyVersion(strategy, 1, "PYTHON", source, source, "OK", null, now));
@@ -188,7 +210,10 @@ public class PlatformStrategySeeder implements ApplicationRunner {
                 strategy.setStatus("ACTIVE");
                 strategy.setStrategyRole(role);
                 strategy.setStrategyGroup(group);
-                strategy.setTimeframeRole("EXECUTION");
+                strategy.setTimeframeRole(timeframeRole);
+                if (group != null) {
+                    strategy.setBarInterval(defaultInterval(timeframeRole));
+                }
                 strategy.setUpdatedAt(now);
                 strategyRepository.save(strategy);
                 StrategyVersion version = strategyVersionRepository
@@ -280,6 +305,7 @@ public class PlatformStrategySeeder implements ApplicationRunner {
                 strategy.setStrategyRole("TREND_STRUCTURE");
                 strategy.setStrategyGroup("TREND_SMC");
                 strategy.setTimeframeRole("EXECUTION");
+                strategy.setBarInterval("15m");
                 strategyRepository.save(strategy);
                 strategyVersionRepository.save(
                         new StrategyVersion(strategy, 1, "PYTHON", source, source, "OK", null, now));
@@ -306,6 +332,7 @@ public class PlatformStrategySeeder implements ApplicationRunner {
             strategy.setStrategyRole("TREND_STRUCTURE");
             strategy.setStrategyGroup("TREND_SMC");
             strategy.setTimeframeRole("EXECUTION");
+            strategy.setBarInterval("15m");
             strategy.setUpdatedAt(now);
             strategyRepository.save(strategy);
         });
