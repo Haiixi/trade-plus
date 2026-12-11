@@ -160,8 +160,8 @@ public class PlatformStrategySeeder implements ApplicationRunner {
                     TREND_SMC_BUILTIN_KEY,
                     ex.getMessage());
         }
-        seedPure(PURE_TREND_BUILTIN_KEY, PURE_TREND_SCRIPT, PURE_TREND_NAME, "TREND", "BASELINE");
-        seedPure(PURE_SMC_BUILTIN_KEY, PURE_SMC_SCRIPT, PURE_SMC_NAME, "STRUCTURE", "BASELINE");
+        seedPure(PURE_TREND_BUILTIN_KEY, PURE_TREND_SCRIPT, PURE_TREND_NAME, "TREND", null);
+        seedPure(PURE_SMC_BUILTIN_KEY, PURE_SMC_SCRIPT, PURE_SMC_NAME, "STRUCTURE", null);
     }
 
     /** B44/B45：seed 纯趋势 / 纯 SMC 平台只读策略，用户复制后即可跑对照回测。 */
