@@ -22,6 +22,8 @@
 | D02 | ✅ | Heikin Ashi `var haOpen` + `haOpen :=` 递归模式降为 `_heikin_ashi_open` helper；通用 `:=` 仍不在 v1 子集 |
 | D03 | ✅ | Swing Points `for i = 0 to right` + `ph/pl :=` 模式降为 `_swing_flags` helper；通用 `for` 仍不在 v1 子集 |
 | D04 | ✅ | `request.security(sym, "D"/"1D", close)` 支持日线收盘（前一日已收盘、无未来函数）；其他周期明确拒绝 |
+| D05 | ◐ | 后端 `preview_bar` + revision/varip 测试已存在并全绿；预览层默认开关/前端入口由 B 控制 |
+| D10 | ✅ | 真实 BTC-USDT 1d/4h fixture 回放护栏已运行；本地 Postgres 807 根 ETH 对齐用例在无 DB 时按设计 skip |
 | D15 | ✅ | VWAP 文档已补 2026-12-11 实现说明 |
 
 ## 对外契约（已冻结）
@@ -70,12 +72,14 @@
 
 ## 待办（A 继续）
 
-- D05：当前 bar 预览（AC-10 PARTIAL，预览层默认关闭）。
-- D10：SMC 真实数据回放（本地无 DB 时 skip）。
-- B34/B35：如 B 需要 DB 字段/接口，A 只提供 payload；不在 A 分支改 Java。
-- B41：等 B 增加 `backtest_results` 列后，`backtest/db.py` 透传 `average_r/expectancy/rejection_rate`。
-- B42：三组对照报告（依赖 B 的 seeder 注册 B44/B45）。
-- D01/D02/D03：当前是模式化支持（HA/Swing/标准 supertrend）；通用 `:=`/`for`/ATR-series supertrend 仍作为后续扩展。
+- A 侧代码任务已清空；剩余均为 B 接线或可选增强：
+  - D05 前端默认开关/入口（B）
+  - B41 `backtest_results` 列与透传（B 加列后 A 提交 `backtest/db.py`）
+  - B42 平台 seeder/UI（B）
+  - B34/B35 DB tag/三周期绑定（B）
+  - B14 tick_size 数值回填（B 标的同步）
+  - B15 单笔风险预算联动（B 计划侧）
+- 可选增强：通用 `:=`/`for`、`ta.supertrend(ta.atr(...), factor)` 旧式写法、`request.security` 非日线周期。
 
 ## 验证
 
