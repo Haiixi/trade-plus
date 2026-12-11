@@ -1047,10 +1047,9 @@ def step(ctx, state):
                     max_right = row[1]
                 if row[2] < min_right:
                     min_right = row[2]
-            if candidate[1] > max_right:
-                cur_leg = 0
-            elif candidate[2] < min_right:
-                cur_leg = 1
+            cur_leg = core_leg_transition(
+                candidate[1], candidate[2], max_right, min_right, cur_leg
+            )
         change = 0 if prev_leg is None else (cur_leg - prev_leg)
         leg_state["leg"] = cur_leg
         leg_state["prevLeg"] = cur_leg
@@ -1269,9 +1268,7 @@ def step(ctx, state):
         ops.append({"op": "event", "kind": "obCreated"})
 
     def handle_break(structure, direction, level, scope):
-        kind = "choch" if (direction > 0 and structure["trend"] < 0) or (
-            direction < 0 and structure["trend"] > 0
-        ) else "bos"
+        kind = core_break_kind(direction, structure["trend"])
         level["crossed"] = True
         structure["trend"] = direction
 
@@ -1367,13 +1364,13 @@ def step(ctx, state):
         swing_low_piv = s["swing"]["low"]
 
         level_h = structure["high"]
-        if (
-            level_h is not None
-            and prev_close is not None
-            and close > level_h["price"]
-            and prev_close <= level_h["price"]
-            and not level_h["crossed"]
-        ):
+        if level_h is not None and not level_h["crossed"] and prev_close is not None:
+            break_direction = core_break_direction(
+                prev_close, close, level_h["price"]
+            )
+        else:
+            break_direction = 0
+        if break_direction > 0:
             extra_ok = True
             if is_internal:
                 if swing_high_piv is not None and level_h["price"] == swing_high_piv["price"]:
@@ -1384,13 +1381,13 @@ def step(ctx, state):
                 handle_break(structure, 1, level_h, scope)
 
         level_l = structure["low"]
-        if (
-            level_l is not None
-            and prev_close is not None
-            and close < level_l["price"]
-            and prev_close >= level_l["price"]
-            and not level_l["crossed"]
-        ):
+        if level_l is not None and not level_l["crossed"] and prev_close is not None:
+            break_direction = core_break_direction(
+                prev_close, close, level_l["price"]
+            )
+        else:
+            break_direction = 0
+        if break_direction < 0:
             extra_ok = True
             if is_internal:
                 if swing_low_piv is not None and level_l["price"] == swing_low_piv["price"]:

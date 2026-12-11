@@ -16,6 +16,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from tradepulse_runtime.analysis import core_prelude
+from tradepulse_runtime.analysis.trend_core import (
+    core_htf_interval,
+    core_infer_interval,
+    core_resample_bars,
+)
 from tradepulse_runtime.indicator_compute import (
     DEFAULT_TIMEOUT,
     IndicatorError,
@@ -27,6 +33,7 @@ from tradepulse_runtime.indicator_compute import (
 
 SIDE_VALUES = {"LONG": 1, "SHORT": -1, "FLAT": 0}
 MAX_BARS = 5000
+_CORE_PRELUDE = core_prelude()
 
 
 def _normalize_side(raw: Any, index: int) -> int | None:
@@ -49,19 +56,26 @@ def _normalize_side(raw: Any, index: int) -> int | None:
 
 
 def _exec_and_run(source: str, namespace: dict[str, Any], bars: list[dict[str, str]],
-                  params: dict[str, Any], warmup: int) -> list[tuple[str, int | None]]:
+                  params: dict[str, Any], warmup: int, interval: str | None) -> list[tuple[str, int | None]]:
+    exec(_CORE_PRELUDE, namespace)  # noqa: S102 — trusted import-free shared core
     exec(source, namespace)  # noqa: S102 — intentional sandbox eval of a read-only strategy source
     on_bar = namespace.get("on_bar")
     if not callable(on_bar):
         raise IndicatorError("strategy source must define on_bar(ctx)")
+    resolved_interval = (interval or core_infer_interval(bars) or "15m").strip()
+    htf_interval = core_htf_interval(resolved_interval)
     out: list[tuple[str, int | None]] = []
     for index, bar in enumerate(bars):
+        window = bars[max(0, index - warmup): index + 1]
         ctx = {
             "bar": bar,
-            "bars": bars[max(0, index - warmup): index + 1],
+            "bars": window,
             "index": index,
             "params": dict(params),
             "phase": "confirmed",
+            "interval": resolved_interval,
+            "htf_interval": htf_interval,
+            "htf_bars": core_resample_bars(window, resolved_interval, htf_interval),
         }
         side = _normalize_side(on_bar(ctx), index)
         out.append((bar["openTime"], side))
@@ -75,6 +89,7 @@ def compute_strategy_signals(
     *,
     warmup: int = 0,
     timeout: float = DEFAULT_TIMEOUT,
+    interval: str | None = None,
 ) -> dict[str, Any]:
     """执行只读策略源码，返回逐 bar 的 side 序列与方向变化事件。"""
     _parse_and_guard(source)
@@ -86,7 +101,8 @@ def compute_strategy_signals(
     namespace = _restricted_namespace()
     try:
         rows = _run_with_timeout(
-            _exec_and_run, source, namespace, bars, dict(params or {}), warmup, timeout=timeout
+            _exec_and_run, source, namespace, bars, dict(params or {}), warmup, interval,
+            timeout=timeout,
         )
     except IndicatorError:
         raise

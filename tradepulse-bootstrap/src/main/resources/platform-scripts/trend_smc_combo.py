@@ -4,32 +4,31 @@
 
 规则（只使用已收盘 K 线，禁止未来函数）：
 1. 执行周期 Supertrend(ATR 14, 3.0) 给出方向；
-2. 用慢速 Supertrend(ATR 56, 3.0) 作为高周期偏置的代理（P0 不额外拉 HTF K 线）；
-3. SMC 结构：3+3 根确认的摆动高低点；收盘突破摆动高点 = bullish BOS，
-   突破摆动低点 = bearish BOS；
-4. 三者同向才出信号；
-5. 止损取最近有效订单块外沿（没有订单块则用最近摆动点），
+2. 高周期取执行周期的 4 倍周期真实 K 线（5m→15m、15m→1h、1h→4h、4h→1d），
+   在 HTF 已收盘 K 线上跑 Supertrend(ATR 14, 3.0) 得到真正的 HTF bias；
+3. SMC 结构：右侧 3 根确认的交替摆动高低点；收盘突破摆动高点 = bullish BOS/CHoCH，
+   突破摆动低点 = bearish BOS/CHoCH；触发必须发生在当前收盘 bar；
+4. 趋势执行周期、HTF、结构触发三者同向才出信号；
+5. 止损优先取触发前最后一根反向订单块外沿，没有合格订单块则回退最近摆动点，
    缓冲 = max(0.25×ATR, 10%×区域高度, 0.02%×价格)；
-6. 止盈 = 2R；止损距离超过 8% 放弃（避免区域太远导致手数过小）。
+6. 止盈 = 2.5R；止损距离超过 8% 放弃；溢价/折价写入 thesis 供权限矩阵与前端使用；
+7. 数据缺口（缺 K 线）时不出信号（B05）。
 
-payload 额外字段：stop / target / zone_type / zone_top / zone_bottom / trend_exec /
-trend_htf / atr，供计划与「以损定仓」直接使用。
+payload 额外字段：stop / target / zone_type / zone_top / zone_bottom / zoneTop /
+zoneBottom / trend_exec / trend_htf / trend_state / trigger / thesis / atr，
+供计划、图表与「以损定仓」直接使用。
 """
-
-from __future__ import annotations
-
-from datetime import datetime
 
 ATR_PERIOD = 14
 ST_MULT = 3.0
-SLOW_ATR_PERIOD = 56
-SLOW_MULT = 3.0
-PIVOT_LEFT = 3
-PIVOT_RIGHT = 3
+HTF_ATR_PERIOD = 14
+HTF_MULT = 3.0
+PIVOT_SIZE = 3
 MAX_STOP_PCT = 0.08
 RR = 2.5
 LOOKBACK = 240
 COOLDOWN_BARS = 8
+DEFAULT_INTERVAL_SECONDS = 900
 
 _last_bar_time = None
 _last_signal_at = None
@@ -42,207 +41,170 @@ def _f(value):
         return 0.0
 
 
-def _true_ranges(bars):
-    out = []
-    for i in range(1, len(bars)):
-        high = _f(bars[i].get("high"))
-        low = _f(bars[i].get("low"))
-        prev_close = _f(bars[i - 1].get("close"))
-        out.append(max(high - low, abs(high - prev_close), abs(low - prev_close)))
-    return out
-
-
-def _atr(bars, period):
-    trs = _true_ranges(bars)
-    if len(trs) < period or period <= 0:
-        return None
-    value = sum(trs[:period]) / period
-    for tr in trs[period:]:
-        value = (value * (period - 1) + tr) / period
-    return value
-
-
-def _supertrend_direction(bars, atr_period, multiplier):
-    """返回最后一根 bar 的方向：1=多头，-1=空头；数据不足返回 0。"""
-    if len(bars) < atr_period + 2:
-        return 0
-    trs = _true_ranges(bars)
-    atr = sum(trs[:atr_period]) / atr_period
-    final_upper = None
-    final_lower = None
-    direction = 1
-    for i in range(atr_period, len(bars)):
-        if i > atr_period:
-            atr = (atr * (atr_period - 1) + trs[i - 1]) / atr_period
-        high = _f(bars[i].get("high"))
-        low = _f(bars[i].get("low"))
-        close = _f(bars[i].get("close"))
-        hl2 = (high + low) / 2.0
-        upper = hl2 + multiplier * atr
-        lower = hl2 - multiplier * atr
-        prev_close = _f(bars[i - 1].get("close"))
-        if final_upper is None or upper < final_upper or prev_close > final_upper:
-            final_upper = upper
-        if final_lower is None or lower > final_lower or prev_close < final_lower:
-            final_lower = lower
-        if direction > 0 and close < final_lower:
-            direction = -1
-        elif direction < 0 and close > final_upper:
-            direction = 1
-    return direction
-
-
-def _pivots(bars):
-    """3+3 确认的摆动点，返回 [(index, 'HIGH'|'LOW', price)]。"""
-    pivots = []
-    start = PIVOT_LEFT
-    end = len(bars) - PIVOT_RIGHT
-    for i in range(start, end):
-        high = _f(bars[i].get("high"))
-        low = _f(bars[i].get("low"))
-        is_high = all(high >= _f(bars[j].get("high")) for j in range(i - PIVOT_LEFT, i + PIVOT_RIGHT + 1) if j != i)
-        is_low = all(low <= _f(bars[j].get("low")) for j in range(i - PIVOT_LEFT, i + PIVOT_RIGHT + 1) if j != i)
-        if is_high:
-            pivots.append((i, "HIGH", high))
-        elif is_low:
-            pivots.append((i, "LOW", low))
-    return pivots
-
-
-def _recent_swing(pivots, kind, before_index):
-    for index, pivot_kind, price in reversed(pivots):
-        if index < before_index and pivot_kind == kind:
-            return price
-    return None
-
-
-def _order_block(bars, break_index, direction):
-    """突破前最后一根反向 K 线作为订单块，返回 (top, bottom) 或 None。"""
-    start = max(0, break_index - 20)
-    for i in range(break_index - 1, start - 1, -1):
-        open_price = _f(bars[i].get("open"))
-        close = _f(bars[i].get("close"))
-        if direction > 0 and close < open_price:
-            return _f(bars[i].get("high")), _f(bars[i].get("low"))
-        if direction < 0 and close > open_price:
-            return _f(bars[i].get("high")), _f(bars[i].get("low"))
-    return None
-
-
-def _break_direction(bars, pivots):
-    """最后一根收盘是否突破最近摆动点：1 / -1 / 0。"""
-    if len(bars) < 2:
-        return 0
-    last = len(bars) - 1
-    close = _f(bars[last].get("close"))
-    prev_close = _f(bars[last - 1].get("close"))
-    swing_high = _recent_swing(pivots, "HIGH", last)
-    swing_low = _recent_swing(pivots, "LOW", last)
-    if swing_high is not None and prev_close <= swing_high < close:
-        return 1
-    if swing_low is not None and prev_close >= swing_low > close:
-        return -1
-    return 0
-
-
 def _round(value):
-    return f"{value:.8f}"
+    return "%.8f" % float(value)
 
 
-def _parse_time(value):
-    try:
-        return datetime.fromisoformat(str(value))
-    except (TypeError, ValueError):
-        return None
+def _interval(ctx):
+    interval = ctx.get("interval") or ""
+    if not interval:
+        interval = core_infer_interval(ctx.get("bars") or [])
+    return interval or ""
+
+
+def _htf_bars(ctx, bars, interval):
+    # 必须在截断后的 bars 上重采样：runner 的 ctx.htf_bars 来自完整窗口（300 根），
+    # 而本策略只用最近 LOOKBACK 根；混用会让图表预览与执行链路的 HTF bias 不一致。
+    htf_interval = ctx.get("htf_interval") or core_htf_interval(interval)
+    return core_resample_bars(bars, interval, htf_interval), htf_interval
 
 
 def _cooldown_seconds(interval):
-    table = {
-        "1m": 60,
-        "5m": 300,
-        "15m": 900,
-        "1h": 3600,
-        "4h": 14400,
-        "1d": 86400,
-    }
-    return table.get(str(interval), 900) * COOLDOWN_BARS
+    span = core_interval_seconds(interval)
+    if span <= 0:
+        span = DEFAULT_INTERVAL_SECONDS
+    return span * COOLDOWN_BARS
+
+
+def _recent_swing(pivots, kind, before_index):
+    for pivot in reversed(pivots):
+        if pivot["index"] < before_index and pivot["kind"] == kind:
+            return pivot
+    return None
 
 
 def on_bar(ctx):
-    global _last_bar_time
+    global _last_bar_time, _last_signal_at
 
     bars = ctx.get("bars") or []
-    if len(bars) < LOOKBACK:
-        bars = bars[-LOOKBACK:]
-    if len(bars) < SLOW_ATR_PERIOD + 10:
+    bars = bars[-LOOKBACK:]
+    if len(bars) < HTF_ATR_PERIOD + 8:
         return {"side": "FLAT"}
 
     bar_time = ctx.get("bar", {}).get("open_time")
+    if bar_time is None:
+        bar_time = ctx.get("bar", {}).get("openTime")
     if bar_time is not None and bar_time == _last_bar_time:
         return {"side": "FLAT"}
     _last_bar_time = bar_time
 
-    trend_exec = _supertrend_direction(bars, ATR_PERIOD, ST_MULT)
-    trend_htf = _supertrend_direction(bars, SLOW_ATR_PERIOD, SLOW_MULT)
-    if trend_exec == 0 or trend_exec != trend_htf:
+    interval = _interval(ctx)
+    if core_has_gap(bars, interval):
         return {"side": "FLAT"}
 
-    pivots = _pivots(bars)
-    break_dir = _break_direction(bars, pivots)
-    if break_dir == 0 or break_dir != trend_exec:
+    trend_exec = core_supertrend_direction(bars, ATR_PERIOD, ST_MULT)
+    if trend_exec == 0:
         return {"side": "FLAT"}
 
-    global _last_signal_at
-    current_at = _parse_time(bars[-1].get("open_time"))
-    if current_at is not None and _last_signal_at is not None:
-        if (current_at - _last_signal_at).total_seconds() < _cooldown_seconds(ctx.get("interval")):
-            return {"side": "FLAT"}
+    htf_bars, htf_interval = _htf_bars(ctx, bars, interval)
+    if len(htf_bars) < HTF_ATR_PERIOD + 2:
+        return {"side": "FLAT"}
+    trend_htf = core_supertrend_direction(htf_bars, HTF_ATR_PERIOD, HTF_MULT)
+    if trend_htf == 0 or trend_exec != trend_htf:
+        return {"side": "FLAT"}
+
+    events = core_structure_events(bars, PIVOT_SIZE)
+    event = core_latest_event(events, bars, 0)
+    if event is None:
+        return {"side": "FLAT"}
+    event_direction = 1 if event["direction"] == "BULL" else -1
+    if event_direction != trend_exec:
+        return {"side": "FLAT"}
 
     last = len(bars) - 1
     entry = _f(bars[last].get("close"))
-    atr = _atr(bars, ATR_PERIOD)
+    atr = core_atr(bars, ATR_PERIOD)
     if atr is None or entry <= 0:
         return {"side": "FLAT"}
 
-    zone = _order_block(bars, last, break_dir)
+    zone = core_order_block_for_event(
+        bars, event, atr=atr, lookback=20, displacement_atr=0.5
+    )
     zone_type = "ORDER_BLOCK"
     if zone is None:
-        swing = _recent_swing(pivots, "LOW" if break_dir > 0 else "HIGH", last)
+        pivots = core_confirmed_pivots(bars, PIVOT_SIZE)
+        swing = _recent_swing(
+            pivots, "LOW" if trend_exec > 0 else "HIGH", event["index"]
+        )
         if swing is None:
             return {"side": "FLAT"}
-        zone = (swing, swing)
+        zone = {
+            "type": "SWING",
+            "direction": "BULL" if trend_exec > 0 else "BEAR",
+            "top": swing["price"],
+            "bottom": swing["price"],
+            "anchor_index": swing["index"],
+            "anchor_time": swing["time"],
+        }
         zone_type = "SWING"
 
-    zone_top, zone_bottom = zone
-    if break_dir > 0:
-        if zone_bottom >= entry:
-            return {"side": "FLAT"}
-        buffer = max(0.25 * atr, 0.10 * (zone_top - zone_bottom), entry * 0.0002)
-        stop = zone_bottom - buffer
-        risk = entry - stop
-    else:
-        if zone_top <= entry:
-            return {"side": "FLAT"}
-        buffer = max(0.25 * atr, 0.10 * (zone_top - zone_bottom), entry * 0.0002)
-        stop = zone_top + buffer
-        risk = stop - entry
-
+    zone_top = _f(zone.get("top"))
+    zone_bottom = _f(zone.get("bottom"))
+    resolved = core_stop_for_zone(
+        entry, zone_top, zone_bottom, trend_exec, atr=atr
+    )
+    if resolved is None:
+        return {"side": "FLAT"}
+    stop, _buffer = resolved
+    risk = entry - stop if trend_exec > 0 else stop - entry
     if risk <= 0 or risk / entry > MAX_STOP_PCT or risk < 0.0005 * entry:
         return {"side": "FLAT"}
 
-    target = entry + RR * risk if break_dir > 0 else entry - RR * risk
+    premium_discount = core_premium_discount(bars, 100)
+
+    current_at = core_epoch(bar_time)
+    if current_at is not None and _last_signal_at is not None:
+        if current_at - _last_signal_at < _cooldown_seconds(interval):
+            return {"side": "FLAT"}
+
+    target = entry + RR * risk if trend_exec > 0 else entry - RR * risk
     if current_at is not None:
         _last_signal_at = current_at
+
+    trend_name = "BULL" if trend_exec > 0 else "BEAR"
+    event_kind = str(event.get("kind", "bos")).upper()
+    trend_state = {
+        "exec": trend_name,
+        "htf": "BULL" if trend_htf > 0 else "BEAR",
+        "htfInterval": htf_interval,
+    }
+    trigger = {
+        "type": event_kind,
+        "anchorTime": event.get("anchor_time"),
+        "level": _round(event.get("level", 0)),
+    }
+    thesis = {
+        "trend": {"exec": trend_state["exec"], "htf": trend_state["htf"]},
+        "trigger": {
+            "type": event_kind,
+            "anchor": event.get("anchor_time"),
+            "level": _round(event.get("level", 0)),
+        },
+        "zone": {
+            "type": zone_type,
+            "top": _round(zone_top),
+            "bottom": _round(zone_bottom),
+            "status": "ACTIVE",
+            "anchorTime": zone.get("anchor_time"),
+        },
+        "premiumDiscount": premium_discount["zone"] if premium_discount else None,
+    }
     return {
-        "side": "BUY" if break_dir > 0 else "SELL",
+        "side": "BUY" if trend_exec > 0 else "SELL",
         "strength": "0.8",
-        "reason": "trend_smc_bos",
+        "reason": "trend_%s+smc_%s" % (trend_name.lower(), event_kind.lower()),
         "stop": _round(stop),
         "target": _round(target),
+        "stop_source": "ZONE",
         "zone_type": zone_type,
         "zone_top": _round(zone_top),
         "zone_bottom": _round(zone_bottom),
-        "trend_exec": "BULL" if trend_exec > 0 else "BEAR",
-        "trend_htf": "BULL" if trend_htf > 0 else "BEAR",
+        "zoneTop": _round(zone_top),
+        "zoneBottom": _round(zone_bottom),
+        "trend_exec": trend_state["exec"],
+        "trend_htf": trend_state["htf"],
+        "trend_state": trend_state,
+        "trigger": trigger,
+        "thesis": thesis,
         "atr": _round(atr),
     }

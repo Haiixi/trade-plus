@@ -1576,8 +1576,11 @@ public class ChartStudyService {
         for (ChartBar bar : computed) {
             bars.add(v1Bar(bar));
         }
+        // 策略预览需要足够的历史窗口做 Supertrend/结构确认；固定版本策略的
+        // study warmup 是发布裁剪窗口（可能为 0），不能直接当 on_bar 的 bars 窗口。
+        int strategyContextBars = Math.max(warmup, 300);
         IndicatorRuntimeClient.StrategySignalsOutcome outcome = runtimeClient.computeStrategySignals(
-                r.strategyVersion.sourceText(), bars, Map.of(), warmup);
+                r.strategyVersion.sourceText(), bars, Map.of(), strategyContextBars);
         if (outcome.error() != null) {
             throw new ChartApiException(
                     outcome.upstream() ? "UPSTREAM_ERROR" : "VALIDATION_ERROR",

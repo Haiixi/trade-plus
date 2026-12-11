@@ -9,6 +9,7 @@ from typing import Any
 
 import psycopg
 
+from tradepulse_runtime.analysis.trend_core import core_htf_interval, core_resample_bars
 from tradepulse_runtime.indicator_compute import compute_series
 from tradepulse_runtime.strategy_runner import db
 from tradepulse_runtime.strategy_runner.executor import run_on_bar
@@ -104,6 +105,8 @@ def isolate_ctx(ctx: dict[str, Any]) -> dict[str, Any]:
         "bar": dict(ctx["bar"]),
         "bars": [dict(b) for b in ctx["bars"]],
         "params": dict(ctx.get("params") or {}),
+        "htf_interval": ctx.get("htf_interval"),
+        "htf_bars": [dict(b) for b in ctx.get("htf_bars") or []],
     }
 
 
@@ -175,12 +178,15 @@ def handle_candle(
         uid: make_indicator_fn(rows, bars) for uid, rows in indicator_rows_by_user.items()
     }
 
+    htf_interval = core_htf_interval(interval)
     base_ctx: dict[str, Any] = {
         "instrument_id": instrument_id,
         "interval": interval,
         "bar": current,
         "bars": bars,
         "params": {},
+        "htf_interval": htf_interval,
+        "htf_bars": core_resample_bars(bars, interval, htf_interval),
     }
 
     signal_rows: list[dict[str, Any]] = []

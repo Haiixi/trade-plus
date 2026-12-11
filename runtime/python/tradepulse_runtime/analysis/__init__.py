@@ -1,0 +1,58 @@
+"""Shared analysis core injected into chart / strategy sandboxes.
+
+``trend_core.py`` and ``smc_core.py`` are plain, import-free modules so the
+same source can be executed inside the restricted namespaces used by the chart
+and indicator workers. The host prepends ``core_prelude()`` before executing a
+user chart study or strategy, which makes the ``core_*`` functions available
+without granting the sandbox an ``import`` statement.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+CORE_FILES = ("trend_core.py", "smc_core.py")
+CORE_NAMES = (
+    "core_interval_seconds",
+    "core_htf_interval",
+    "core_infer_interval",
+    "core_interval_label",
+    "core_epoch",
+    "core_format_time",
+    "core_resample_bars",
+    "core_has_gap",
+    "core_atr",
+    "core_supertrend_directions",
+    "core_supertrend_direction",
+    "core_confirmed_pivots",
+    "core_leg_transition",
+    "core_structure_events",
+    "core_latest_event",
+    "core_order_block_for_event",
+    "core_fair_value_gaps",
+    "core_equal_highs_lows",
+    "core_premium_discount",
+    "core_zone_buffer",
+    "core_stop_for_zone",
+    "core_select_zone",
+)
+
+
+@lru_cache(maxsize=1)
+def core_prelude() -> str:
+    """Return the source text of the shared analysis core (import-free)."""
+    package_dir = Path(__file__).resolve().parent
+    parts = []
+    for name in CORE_FILES:
+        text = (package_dir / name).read_text(encoding="utf-8")
+        lines = [
+            line
+            for line in text.splitlines()
+            if not line.startswith("from __future__ import")
+        ]
+        parts.append("\n".join(lines).strip())
+    header = (
+        "# --- TradePulse shared analysis core (auto-injected; do not edit here) ---\n"
+    )
+    return header + "\n\n".join(parts) + "\n"

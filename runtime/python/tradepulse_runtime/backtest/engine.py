@@ -9,6 +9,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from tradepulse_runtime.analysis.trend_core import core_htf_interval, core_resample_bars
 from tradepulse_runtime.backtest import coverage, db
 from tradepulse_runtime.backtest.state import BacktestState
 from tradepulse_runtime.strategy_runner.executor import clear_module_cache, run_on_bar
@@ -48,6 +49,8 @@ def _process_bar(
         "instrument_id": instrument_id,
         "interval": interval,
         "params": {},
+        "htf_interval": core_htf_interval(interval),
+        "htf_bars": core_resample_bars(window, interval),
     }
     sig = run_on_bar(source, ctx, strategy_id=strategy_id)
     if sig is not None:

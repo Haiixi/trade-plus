@@ -63,7 +63,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from tradepulse_runtime.analysis import core_prelude
+
 DEFAULT_TIMEOUT = float(os.environ.get("CHART_EXEC_TIMEOUT", "10"))
+_CORE_PRELUDE = core_prelude()
 MAX_WARMUP = 5000
 MAX_PARAMS = 96
 MAX_SERIES = 8
@@ -1130,7 +1133,7 @@ def _prepared_study(source: str) -> tuple[Any, dict[str, Any]]:
     fresh namespace concurrently.
     """
     meta = _require_meta(source)
-    code = compile(source, "<chart_study>", "exec")
+    code = compile(_CORE_PRELUDE + "\n" + source, "<chart_study>", "exec")
     return code, meta
 
 

@@ -9,9 +9,16 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeoutError
 from typing import Any
 
+from tradepulse_runtime.analysis import core_prelude
 from tradepulse_runtime.strategy_runner.sdk import normalize_signal
 
 _DEFAULT_TIMEOUT = float(os.environ.get("EXEC_TIMEOUT", "2"))
+_CORE_PRELUDE = core_prelude()
+
+
+def _executable_source(source: str) -> str:
+    """User strategy source plus the shared, import-free analysis core."""
+    return _CORE_PRELUDE + "\n" + source
 
 # (strategy_id, source_hash) → module namespace (keeps module-level state across bars)
 _cache_lock = threading.Lock()
@@ -46,6 +53,7 @@ def _store_cached(strategy_id: int | None, digest: str, namespace: dict[str, Any
 
 
 def _exec_and_call(source: str, namespace: dict[str, Any], ctx: dict[str, Any]) -> Any:
+    exec(_CORE_PRELUDE, namespace)  # noqa: S102 — trusted import-free shared core
     exec(source, namespace)  # noqa: S102 — intentional sandbox eval of user strategy
     on_bar = namespace.get("on_bar")
     if not callable(on_bar):
@@ -80,7 +88,7 @@ def run_on_bar(
         Exception: any exception raised by user code (propagated).
     """
     timeout_s = _DEFAULT_TIMEOUT if timeout is None else float(timeout)
-    digest = source_hash(source)
+    digest = source_hash(_executable_source(source))
     cached = _get_cached(strategy_id, digest)
 
     pool = ThreadPoolExecutor(max_workers=1)
