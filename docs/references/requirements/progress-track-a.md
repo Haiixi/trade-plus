@@ -1,0 +1,76 @@
+# Track A 进度：Python 量化线
+
+> 分支：`features/261211-track-a-python-quant`
+> 基线：`5eef0b7`；本文件只由 Track A 更新。
+
+## 已完成
+
+| ID | 状态 | 说明 |
+| --- | --- | --- |
+| B14 | ◐ | `V55` 增加 `instruments.tick_size`；runner 读取并注入 `ctx.tick_size`/`tickSize`，区域缓冲与计划 payload 已消费。待行情/标的同步回填数值 |
+| B15 | ◐ | 策略 8% 上限改为 `params.max_stop_pct` 可配；payload 输出 `stop_pct`/`max_stop_pct`；与单笔风险预算联动仍由 B 的计划侧完成 |
+| B27 | ✅ | `permission_core.py`：`core_trend_regime`、`core_trend_strength`、`core_htf_structure_bias`、`core_htf_structure_point`、`core_mtf_zone`、`core_ltf_trigger` |
+| B28 | ✅ | R1–R8 矩阵 `core_permission_state`，输出 `state/allowLong/allowShort/sizeMultiplier/reason/checks` |
+| B29 | ✅ | HTF 供需区、前高/前低拒绝、HTF CHoCH、LH+LL/HH+HL 结构点，优先级 R1/R2 > R3/R4 > R5/R6 > R7 > R8 |
+| B41 | ◐ | `BacktestState` 增加 `signal_count`、`skipped_signals`、`closed_pnls`、`r_multiples`、`average_r`、`expectancy`、`rejection_rate`；DB 列由 B 持久化 |
+| B44 | ◐ | 新增 `platform-scripts/pure_trend.py`，ATR 止损、2R 止盈；平台 seeder 注册由 B 完成 |
+| B45 | ◐ | 新增 `platform-scripts/pure_smc.py`，结构事件 + 区域止损；平台 seeder 注册由 B 完成 |
+| B46 | ✅ | `test_p0_acceptance.py`：15m 重放一致性 + 区域止损反推手数 |
+| B47 | ✅ | `test_hand_calculations.py`：8 组 ETH 2x/短线波段/窄常规宽区域手算 |
+| D15 | ✅ | VWAP 文档已补 2026-12-11 实现说明 |
+
+## 对外契约（已冻结）
+
+策略 payload 新增：
+
+```json
+{
+  "permission": {
+    "state": "LONG_ONLY|SHORT_ONLY|OBSERVE|BOTH_REDUCED|RANGE_BOUND|VETO_LONG|VETO_SHORT",
+    "allowLong": true,
+    "allowShort": false,
+    "sizeMultiplier": 0.5,
+    "reason": "R3...",
+    "inputs": {
+      "trendRegime": "BULL",
+      "trendStrength": "0.72",
+      "htfStructureBias": "BULLISH",
+      "atHtfStructurePoint": false,
+      "atHtfBearPoint": false,
+      "atHtfBullPoint": false,
+      "htfStructureReasons": {"BEAR": [], "BULL": []},
+      "mtfZone": "DISCOUNT",
+      "ltfTrigger": "BOS",
+      "ltfDirection": "BULL",
+      "price": "2000",
+      "rangeLow": "1900",
+      "rangeHigh": "2100",
+      "rangeTolerance": "5"
+    }
+  },
+  "size_multiplier": 0.5,
+  "strategy_role": "TREND_STRUCTURE",
+  "timeframes": {"execution": "15m", "mtf": null, "htf": "1h"},
+  "stop_pct": "0.0325",
+  "max_stop_pct": "0.08",
+  "tick_size": "0.01",
+  "tickSize": "0.01"
+}
+```
+
+- 旧信号可能没有 `permission`；B 侧必须按 `permission == null` 放行（兼容路径）。
+- `sizeMultiplier` 只表示建议仓位比例；B 的计划侧负责乘到 `riskPct`/手数。
+- `strategy_role` 为 Python 侧角色；B 如需 DB tag，由 B 自行映射。
+- `timeframes.mtf` 目前可能为 null；B35 的三周期绑定由 B 的 Java/配置侧完成。
+
+## 待办（A 继续）
+
+- D01–D05/D10：Pine 转译/预览/真实数据回放。
+- B34/B35：如 B 需要 DB 字段/接口，A 只提供 payload；不在 A 分支改 Java。
+- B41：等 B 增加 `backtest_results` 列后，`backtest/db.py` 透传 `average_r/expectancy/rejection_rate`。
+- B42：三组对照报告（依赖 B 的 seeder 注册 B44/B45）。
+
+## 验证
+
+- Python 全量：`651 passed, 5 skipped`（本批次完成时）。
+- 新增测试：`test_permission_core.py`、`test_baseline_strategies.py`、`test_hand_calculations.py`、`test_p0_acceptance.py`。
