@@ -1358,8 +1358,8 @@ class TradeTaskApiTest {
 
         // 拦截：两条风控 / 计划拒绝 + 一条 MANUAL（不计入）
         shadowOrderRepository.save(shadowFor(task, instrumentId, ShadowOrder.Reason.AUTO_REJECTED, t0));
-        shadowOrderRepository.save(shadowFor(task, instrumentId, ShadowOrder.Reason.PLAN_REJECTED, t0));
-        shadowOrderRepository.save(shadowFor(task, instrumentId, ShadowOrder.Reason.MANUAL, t0));
+        shadowOrderRepository.save(shadowFor(task, instrumentId, ShadowOrder.Reason.PLAN_REJECTED, t0.plusSeconds(1)));
+        shadowOrderRepository.save(shadowFor(task, instrumentId, ShadowOrder.Reason.MANUAL, t0.plusSeconds(2)));
 
         mockMvc.perform(get("/api/v1/trade-tasks/" + taskPublicId)
                         .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
@@ -1398,7 +1398,7 @@ class TradeTaskApiTest {
         assertThat(checkLevel(body, "SIGNAL")).isEqualTo("WARN");
 
         // 有信号 → 只保留 INFO，整体 HEALTHY
-        signalRepository.save(new Signal(
+        Signal diagnosisSignal = signalRepository.save(new Signal(
                 task.getStrategyId(), null, task.getSubscriptionId(), instrumentId, "1d", "BUY",
                 new BigDecimal("1"), Instant.now().minusSeconds(60),
                 Map.of("stop", "90", "target", "120"), "diagnosis-test", Instant.now()));
@@ -1410,7 +1410,7 @@ class TradeTaskApiTest {
         // 最近一次自动执行被拒 → WARNING，文案带拒绝原因
         ShadowOrder rejected = ShadowOrder.open(
                 task.getUserId(), task.getAccountId(), task.getStrategyId(), null,
-                0L, null, instrumentId, task.getBarInterval(), "INTRADAY",
+                diagnosisSignal.getId(), null, instrumentId, task.getBarInterval(), "INTRADAY",
                 Side.LONG, new BigDecimal("100"), null, null,
                 null, null, ShadowOrder.Reason.AUTO_REJECTED, "单笔名义超过上限");
         rejected.setTradeTaskId(task.getId());
@@ -1519,9 +1519,14 @@ class TradeTaskApiTest {
 
     private ShadowOrder shadowFor(
             TradeTask task, String instrumentId, ShadowOrder.Reason reason, Instant at) {
+        // 影子订单对 signals(id) 有外键：先造一条真实信号，不能再用 0 占位。
+        Signal source = signalRepository.save(new Signal(
+                task.getStrategyId(), null, task.getSubscriptionId(), instrumentId,
+                task.getBarInterval(), "BUY", BigDecimal.ONE, at, Map.of(),
+                "trade-task-shadow", Instant.now()));
         ShadowOrder shadow = ShadowOrder.open(
                 task.getUserId(), task.getAccountId(), task.getStrategyId(), null,
-                0L, null, instrumentId, task.getBarInterval(), "INTRADAY",
+                source.getId(), null, instrumentId, task.getBarInterval(), "INTRADAY",
                 Side.LONG, new BigDecimal("100"), null, null,
                 null, null, reason, "测试拦截");
         shadow.setTradeTaskId(task.getId());

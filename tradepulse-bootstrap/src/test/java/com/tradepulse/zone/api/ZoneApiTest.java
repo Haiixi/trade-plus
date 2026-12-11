@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -21,11 +22,11 @@ import org.springframework.test.web.servlet.MvcResult;
 import com.tradepulse.zone.repo.ZoneRepository;
 
 /** B10：内部区域落库（令牌/幂等/单调状态）+ 查询 API。 */
-@SpringBootTest(properties = "tradepulse.internal-token=zone-ingest-test-token")
+@SpringBootTest(properties = "tradepulse.internal-token=internal-evaluate-test-token")
 @AutoConfigureMockMvc
 class ZoneApiTest {
 
-    private static final String TOKEN = "zone-ingest-test-token";
+    private static final String TOKEN = "internal-evaluate-test-token";
     private static final String SEED_EMAIL = "guojiawei@tradepulse.local";
     private static final String SEED_PASSWORD = "123456";
     private static final String INSTRUMENT_ID = "BINANCE:SPOT:BTCUSDT";
@@ -42,7 +43,9 @@ class ZoneApiTest {
 
     @AfterEach
     void cleanUp() {
-        zoneRepository.deleteAll();
+        zoneRepository.deleteAll(zoneRepository
+                .search(INSTRUMENT_ID, INTERVAL, null, null, null, PageRequest.of(0, 200))
+                .getContent());
     }
 
     @Test
@@ -66,9 +69,10 @@ class ZoneApiTest {
                 .andExpect(jsonPath("$.created").value(1))
                 .andExpect(jsonPath("$.updated").value(0));
 
-        assertThat(zoneRepository.count()).isEqualTo(1);
-        UUID publicId = zoneRepository.findAll().get(0).getPublicId();
-        assertThat(publicId).isEqualTo(UUID.fromString(EXPECTED_PUBLIC_ID));
+        var stored = zoneRepository
+                .findByPublicId(UUID.fromString(EXPECTED_PUBLIC_ID))
+                .orElseThrow();
+        assertThat(stored.getPublicId()).isEqualTo(UUID.fromString(EXPECTED_PUBLIC_ID));
 
         // 同一自然键再次落库：不新建，public_id 稳定。
         mockMvc.perform(
@@ -79,8 +83,8 @@ class ZoneApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.created").value(0))
                 .andExpect(jsonPath("$.updated").value(1));
-        assertThat(zoneRepository.count()).isEqualTo(1);
-        assertThat(zoneRepository.findAll().get(0).getStatus()).isEqualTo("MITIGATED");
+        assertThat(zoneRepository.findByPublicId(UUID.fromString(EXPECTED_PUBLIC_ID))
+                .orElseThrow().getStatus()).isEqualTo("MITIGATED");
 
         // 状态只能前进：重放旧快照 ACTIVE 不得把 MITIGATED 打回。
         mockMvc.perform(
@@ -90,7 +94,8 @@ class ZoneApiTest {
                                 .content(body("ACTIVE")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.updated").value(1));
-        assertThat(zoneRepository.findAll().get(0).getStatus()).isEqualTo("MITIGATED");
+        assertThat(zoneRepository.findByPublicId(UUID.fromString(EXPECTED_PUBLIC_ID))
+                .orElseThrow().getStatus()).isEqualTo("MITIGATED");
 
         String token = loginAccessToken();
         mockMvc.perform(
@@ -125,7 +130,7 @@ class ZoneApiTest {
                                 .content(body("ACTIVE").replace("\"top\": \"105.5\"", "\"top\": \"99\"")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
-        assertThat(zoneRepository.count()).isZero();
+        assertThat(zoneRepository.findByPublicId(UUID.fromString(EXPECTED_PUBLIC_ID))).isEmpty();
     }
 
     private String loginAccessToken() throws Exception {
