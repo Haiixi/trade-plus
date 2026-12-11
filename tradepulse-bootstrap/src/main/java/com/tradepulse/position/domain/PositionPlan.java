@@ -1,5 +1,6 @@
 package com.tradepulse.position.domain;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -67,6 +68,14 @@ public class PositionPlan {
     /** 止损来源：ZONE | MANUAL | ATR（V54 / B19）。 */
     @Column(name = "stop_source", length = 16)
     private String stopSource;
+
+    /** 生成计划时的权限状态快照（V56 / B32）。 */
+    @Column(name = "permission_state", length = 24)
+    private String permissionState;
+
+    /** 生成计划时的权限仓位乘数快照（V56 / B32）。 */
+    @Column(name = "permission_size_multiplier", precision = 9, scale = 4)
+    private BigDecimal permissionSizeMultiplier;
 
     /** 输入/计算/校验快照（JSONB）。 */
     @JdbcTypeCode(SqlTypes.JSON)

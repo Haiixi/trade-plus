@@ -48,6 +48,16 @@ public class PlatformStrategySeeder implements ApplicationRunner {
     static final String TREND_SMC_NAME = "趋势 + SMC 联动策略";
     static final String TREND_SMC_ASSET_CLASS = "CRYPTO";
 
+    /** B44 纯趋势基线（可执行 on_bar，供 B42 对照回测）。 */
+    public static final String PURE_TREND_BUILTIN_KEY = "PURE_TREND_BASELINE";
+    static final String PURE_TREND_SCRIPT = "pure_trend.py";
+    static final String PURE_TREND_NAME = "纯趋势对照基线（Supertrend）";
+
+    /** B45 纯 SMC 基线（结构 BOS/CHoCH + 区域止损）。 */
+    public static final String PURE_SMC_BUILTIN_KEY = "PURE_SMC_BASELINE";
+    static final String PURE_SMC_SCRIPT = "pure_smc.py";
+    static final String PURE_SMC_NAME = "纯 SMC 对照基线（结构 + 区域）";
+
     private static final List<Map<String, Object>> TREND_SMC_PARAMS = List.of(
             param("atrPeriod", 14, 5, 100, "ATR 周期", "ATR period", "trend", "趋势", "TREND",
                     "Supertrend 的 ATR 周期", "ATR period of Supertrend"),
@@ -150,6 +160,57 @@ public class PlatformStrategySeeder implements ApplicationRunner {
                     TREND_SMC_BUILTIN_KEY,
                     ex.getMessage());
         }
+        seedPure(PURE_TREND_BUILTIN_KEY, PURE_TREND_SCRIPT, PURE_TREND_NAME, "TREND", "BASELINE");
+        seedPure(PURE_SMC_BUILTIN_KEY, PURE_SMC_SCRIPT, PURE_SMC_NAME, "STRUCTURE", "BASELINE");
+    }
+
+    /** B44/B45：seed 纯趋势 / 纯 SMC 平台只读策略，用户复制后即可跑对照回测。 */
+    private void seedPure(String key, String script, String name, String role, String group) {
+        try {
+            String source = scriptLoader.load(script);
+            transactionTemplate.executeWithoutResult(ignored -> {
+                Instant now = Instant.now();
+                Strategy strategy = strategyRepository.findByBuiltinKey(key).orElse(null);
+                if (strategy == null) {
+                    strategy = new Strategy(
+                            java.util.UUID.randomUUID(), key, name, "CRYPTO",
+                            "ACTIVE", now, now);
+                    strategy.setExecutionJson(ExecutionConfigFactory.defaultOff());
+                    strategy.setStrategyRole(role);
+                    strategy.setStrategyGroup(group);
+                    strategy.setTimeframeRole("EXECUTION");
+                    strategyRepository.save(strategy);
+                    strategyVersionRepository.save(
+                            new StrategyVersion(strategy, 1, "PYTHON", source, source, "OK", null, now));
+                    log.info("platform strategy created: builtinKey={}", key);
+                    return;
+                }
+                strategy.setStatus("ACTIVE");
+                strategy.setStrategyRole(role);
+                strategy.setStrategyGroup(group);
+                strategy.setTimeframeRole("EXECUTION");
+                strategy.setUpdatedAt(now);
+                strategyRepository.save(strategy);
+                StrategyVersion version = strategyVersionRepository
+                        .findTopByStrategyIdOrderByVersionNoDesc(strategy.getId())
+                        .orElse(null);
+                if (version == null) {
+                    strategyVersionRepository.save(
+                            new StrategyVersion(strategy, 1, "PYTHON", source, source, "OK", null, now));
+                } else if (!source.equals(version.getSourceText())
+                        || !source.equals(version.getExecutableSource())
+                        || !"OK".equals(version.getTranspileStatus())) {
+                    version.setSourceText(source);
+                    version.setExecutableSource(source);
+                    version.setTranspileStatus("OK");
+                    version.setTranspileError(null);
+                    strategyVersionRepository.save(version);
+                    log.info("platform strategy version updated: builtinKey={}", key);
+                }
+            });
+        } catch (Exception ex) {
+            log.warn("platform strategy seed skipped: builtinKey={} reason={}", key, ex.getMessage());
+        }
     }
 
     private void seed() throws Exception {
@@ -216,6 +277,9 @@ public class PlatformStrategySeeder implements ApplicationRunner {
                         now,
                         now);
                 strategy.setExecutionJson(ExecutionConfigFactory.defaultOff());
+                strategy.setStrategyRole("TREND_STRUCTURE");
+                strategy.setStrategyGroup("TREND_SMC");
+                strategy.setTimeframeRole("EXECUTION");
                 strategyRepository.save(strategy);
                 strategyVersionRepository.save(
                         new StrategyVersion(strategy, 1, "PYTHON", source, source, "OK", null, now));
@@ -239,6 +303,9 @@ public class PlatformStrategySeeder implements ApplicationRunner {
                 log.info("platform strategy version updated: builtinKey={}", TREND_SMC_BUILTIN_KEY);
             }
             strategy.setStatus("ACTIVE");
+            strategy.setStrategyRole("TREND_STRUCTURE");
+            strategy.setStrategyGroup("TREND_SMC");
+            strategy.setTimeframeRole("EXECUTION");
             strategy.setUpdatedAt(now);
             strategyRepository.save(strategy);
         });

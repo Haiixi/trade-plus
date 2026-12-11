@@ -1901,6 +1901,22 @@ export const DICT = {
   plan_risk_budget: { zh: '风险金额', en: 'Risk amount' },
   plan_size_derivation: { zh: '手数推导', en: 'Size derivation' },
   plan_risk_pct: { zh: '风险占比', en: 'Risk %' },
+  permission_title: { zh: '入场权限', en: 'Entry permission' },
+  permission_state_long_only: { zh: '仅多', en: 'Long only' },
+  permission_state_short_only: { zh: '仅空', en: 'Short only' },
+  permission_state_observe: { zh: '只观察', en: 'Observe' },
+  permission_state_both_reduced: { zh: '多空半仓', en: 'Both reduced' },
+  permission_state_range_bound: { zh: '区间边缘', en: 'Range edge' },
+  permission_state_veto_long: { zh: '禁止做多', en: 'Long veto' },
+  permission_state_veto_short: { zh: '禁止做空', en: 'Short veto' },
+  permission_size: { zh: '仓位', en: 'Size' },
+  permission_no_state: { zh: '暂无权限状态', en: 'No permission state yet' },
+  strategy_role_trend: { zh: '趋势', en: 'Trend' },
+  strategy_role_structure: { zh: '结构', en: 'Structure' },
+  strategy_role_trend_structure: { zh: '趋势+结构', en: 'Trend + structure' },
+  strategy_timeframe_execution: { zh: '执行周期', en: 'Execution' },
+  strategy_timeframe_mtf: { zh: '中周期', en: 'MTF' },
+  strategy_timeframe_htf: { zh: '大周期', en: 'HTF' },
 } as const;
 
 export type DictKey = keyof typeof DICT;

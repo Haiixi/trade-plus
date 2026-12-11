@@ -15,12 +15,22 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.tradepulse.auth.domain.User;
+import com.tradepulse.auth.repo.UserRepository;
+import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.book.domain.Book;
 import com.tradepulse.book.repo.BookRepository;
 import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.domain.Position;
+import com.tradepulse.paper.dto.request.ClosePositionRequest;
 import com.tradepulse.paper.repo.AccountRepository;
+import com.tradepulse.paper.repo.PositionRepository;
+import com.tradepulse.paper.service.PaperPositionService;
+import com.tradepulse.permission.domain.PermissionPayload;
+import com.tradepulse.permission.service.PermissionGate;
+import com.tradepulse.permission.service.PermissionStateService;
 import com.tradepulse.position.domain.AllocationConfig;
 import com.tradepulse.position.domain.Decimals;
 import com.tradepulse.position.domain.ExecutionTaskCursor;
@@ -100,6 +110,11 @@ public class SignalPlanPoller {
     private final ShadowOrderRepository shadowOrderRepository;
     private final ExecutionTaskCursorRepository cursorRepository;
     private final ZoneRepository zoneRepository;
+    private final PermissionStateService permissionStateService;
+    private final PermissionGate permissionGate;
+    private final PositionRepository positionRepository;
+    private final PaperPositionService paperPositionService;
+    private final UserRepository userRepository;
     private final com.tradepulse.trade.repo.TradeTaskRepository tradeTaskRepository;
     private final TransactionTemplate transactionTemplate;
     private final JsonMapper jsonMapper;
@@ -224,9 +239,14 @@ public class SignalPlanPoller {
         if (side == null) {
             return null;
         }
+        PermissionPayload permission = PermissionPayload.from(signal.getPayload());
         ExecutionContext ctx = resolveContext(signal);
         if (ctx == null) {
             return null;
+        }
+        // B30：先落权限状态（含变化提醒），即使后续因缺少 K 线跳过也能观测
+        if (permission != null) {
+            permissionStateService.observe(ctx.userId(), signal, permission);
         }
         Candle entryCandle = candleAt(signal.getInstrumentId(), signal.getBarInterval(), signal.getBarTime());
         if (entryCandle == null) {
@@ -235,10 +255,28 @@ public class SignalPlanPoller {
             return null;
         }
         BigDecimal entry = entryCandle.getClose();
+        // B31：MTF_PERMISSION 权限闸门（旧信号 permission == null 放行）
+        PermissionGate.Decision permissionDecision = permissionGate.evaluate(permission, side);
+        if (!permissionDecision.allowed()) {
+            String reason = permissionDecision.code() + ": " + permissionDecision.reason();
+            log.info("信号 #{} 权限拦截：{}", signal.getId(), reason);
+            permissionStateService.publishDirectionVetoed(ctx.userId(), signal, reason);
+            savePlanRejectedShadow(signal, ctx, side, entry, reason);
+            return null;
+        }
         String structuredRejection = structuredRejection(signal, side);
         if (structuredRejection != null) {
             log.info("信号 #{} 结构化拒单：{}", signal.getId(), structuredRejection);
+            if (structuredRejection.startsWith("MTF_CONFLICT")) {
+                publishMtfConflict(ctx.userId(), signal, structuredRejection);
+            }
             savePlanRejectedShadow(signal, ctx, side, entry, structuredRejection);
+            return null;
+        }
+        String cooldownRejection = reversalCooldownRejection(signal, ctx, side);
+        if (cooldownRejection != null) {
+            log.info("信号 #{} 冷却期拒单：{}", signal.getId(), cooldownRejection);
+            savePlanRejectedShadow(signal, ctx, side, entry, cooldownRejection);
             return null;
         }
         String capRejection = dailySignalCapRejection(signal, ctx);
@@ -265,8 +303,21 @@ public class SignalPlanPoller {
             });
             return null;
         }
+        // B22：反向信号 P0 默认「只平不开」——先平掉反向旧仓，新仓计划停在 DRAFT 等人工确认。
+        ReversalOutcome reversal = ReversalOutcome.NONE;
+        if (ctx.mode() == ExecutionChannel.PAPER) {
+            reversal = closeOppositeLong(ctx, signal, side);
+            if (reversal == ReversalOutcome.FAILED) {
+                String reason = "REVERSAL_CLOSE_FAILED: 反向旧仓平仓失败，已跳过开新仓";
+                savePlanRejectedShadow(signal, ctx, side, entry, reason);
+                return null;
+            }
+        }
+        boolean reversalManual = reversal == ReversalOutcome.CLOSED;
         try {
-            return transactionTemplate.execute(status -> createPlanForSignal(signal, ctx, side, entryCandle));
+            return transactionTemplate.execute(
+                    status -> createPlanForSignal(
+                            signal, ctx, side, entryCandle, permission, reversalManual));
         } catch (PlanCalculationRejected rejected) {
             log.info("信号 #{} 计划计算未通过：{}", signal.getId(), rejected.getMessage());
             savePlanRejectedShadow(signal, ctx, side, entry, rejected.getMessage());
@@ -278,6 +329,46 @@ public class SignalPlanPoller {
             log.warn("信号 #{} 生成计划失败：{}", signal.getId(), ex.getMessage());
             savePlanRejectedShadow(signal, ctx, side, entry, ex.getMessage());
             return null;
+        }
+    }
+
+    /** B22 反向处理结果：没有反向仓 / 已平旧仓 / 平仓失败。 */
+    enum ReversalOutcome {
+        NONE, CLOSED, FAILED
+    }
+
+    /**
+     * B22：检测同账户同标的的反向旧仓（PAPER 只支持多头持仓）。
+     * 反向信号到达时先按市价平掉旧仓；新仓计划由调用方标记为人工确认。
+     */
+    private ReversalOutcome closeOppositeLong(ExecutionContext ctx, Signal signal, Side side) {
+        if (side != Side.SHORT) {
+            return ReversalOutcome.NONE;
+        }
+        Position position = positionRepository
+                .findByAccountIdAndInstrumentId(ctx.accountId(), signal.getInstrumentId())
+                .orElse(null);
+        if (position == null || position.getQuantity() == null
+                || position.getQuantity().signum() <= 0) {
+            return ReversalOutcome.NONE;
+        }
+        User user = userRepository.findById(ctx.userId()).orElse(null);
+        if (user == null) {
+            return ReversalOutcome.FAILED;
+        }
+        try {
+            AuthUserPrincipal principal = new AuthUserPrincipal(
+                    user.getPublicId(), user.getId(), user.getRole(), user.getTokenVersion());
+            paperPositionService.closePosition(
+                    principal,
+                    ctx.accountPublicId().toString(),
+                    signal.getInstrumentId(),
+                    new ClosePositionRequest(null, null));
+            log.info("信号 #{} 反向：已平掉 {} 的多头持仓", signal.getId(), signal.getInstrumentId());
+            return ReversalOutcome.CLOSED;
+        } catch (RuntimeException ex) {
+            log.warn("信号 #{} 反向平仓失败：{}", signal.getId(), ex.getMessage());
+            return ReversalOutcome.FAILED;
         }
     }
 
@@ -308,6 +399,56 @@ public class SignalPlanPoller {
             return "DAILY_SIGNAL_LIMIT: " + count + "/3";
         }
         return null;
+    }
+
+    /**
+     * B25 执行层冷却：止损离场后 3 根 K 线内不反向开仓。
+     * 用影子单的 STOP 结算时刻与信号 bar 时间之间的 K 线根数判断（不依赖持仓是否真实存在）。
+     */
+    private String reversalCooldownRejection(Signal signal, ExecutionContext ctx, Side side) {
+        ShadowOrder lastStop = shadowOrderRepository
+                .findFirstByAccountIdAndInstrumentIdAndCloseReasonOrderByClosedAtDesc(
+                        ctx.accountId(), signal.getInstrumentId(), ShadowOrder.CloseReason.STOP.name())
+                .orElse(null);
+        if (lastStop == null || lastStop.getClosedAt() == null || lastStop.sideEnum() == side) {
+            return null;
+        }
+        List<Candle> bars = candleRepository
+                .findByInstrumentIdAndBarIntervalAndOpenTimeAfterOrderByOpenTimeAsc(
+                        signal.getInstrumentId(), signal.getBarInterval(), lastStop.getClosedAt(),
+                        PageRequest.of(0, 3));
+        long completed = bars.stream()
+                .filter(bar -> bar.getOpenTime().isBefore(signal.getBarTime()))
+                .count();
+        if (completed < 3) {
+            return "COOLDOWN_3_BARS: 止损后仅 " + completed + "/3 根，暂停反向开仓";
+        }
+        return null;
+    }
+
+    /** B26：MTF 冲突默认不交易，同时发提醒（API 侧已有拒单影子，缺的是提醒）。 */
+    private void publishMtfConflict(Long userId, Signal signal, String reason) {
+        if (userId == null) {
+            return;
+        }
+        try {
+            Map<String, Object> payload = new java.util.LinkedHashMap<>();
+            payload.put("signalId", signal.getId());
+            payload.put("strategyId", signal.getStrategyId());
+            payload.put("instrumentId", signal.getInstrumentId());
+            payload.put("interval", signal.getBarInterval());
+            payload.put("reason", reason);
+            alertEventService.publish(
+                    userId,
+                    "MTF_CONFLICT",
+                    AlertLevel.WARN,
+                    "多周期冲突",
+                    "信号 #" + signal.getId() + " 未交易：" + reason,
+                    jsonMapper.writeValueAsString(payload),
+                    "mtf-conflict:" + signal.getId());
+        } catch (RuntimeException ex) {
+            log.warn("信号 #{} 的 MTF 冲突提醒发布失败：{}", signal.getId(), ex.getMessage());
+        }
     }
 
     /**
@@ -533,7 +674,9 @@ public class SignalPlanPoller {
         }
     }
 
-    private CreatedPlan createPlanForSignal(Signal signal, ExecutionContext ctx, Side side, Candle entryCandle) {
+    private CreatedPlan createPlanForSignal(
+            Signal signal, ExecutionContext ctx, Side side, Candle entryCandle,
+            PermissionPayload permission, boolean reversalManual) {
         Account account = accountRepository.findById(ctx.accountId()).orElse(null);
         if (account == null) {
             return null;
@@ -550,7 +693,7 @@ public class SignalPlanPoller {
         BigDecimal tradeRiskCap = tradeTask == null ? null : tradeTask.getRiskPct();
         CalculatePositionPlanRequest request = buildPlanRequest(signal, ctx, side, entryCandle, account, derived,
                 allocation == null ? null : allocation.getAllocatedAmount(), resolveMaxNotional(signal),
-                tradeRiskCap);
+                tradeRiskCap, permission);
         String note = signal.getBookId() != null
                 ? "信号自动生成：组合 #" + signal.getBookId() + " @" + signal.getBarTime()
                 : "信号自动生成：策略 #" + signal.getStrategyId() + " @" + signal.getBarTime();
@@ -568,6 +711,13 @@ public class SignalPlanPoller {
             plan.setAllocationId(allocation.getId());
         }
         plan.setExecutionMode("PAPER");
+        plan.setPermissionState(permission == null ? null : permission.state());
+        plan.setPermissionSizeMultiplier(permission == null ? null : permission.sizeMultiplier());
+        if (reversalManual) {
+            // P0 只平不开：计划已生成但不自动执行，等人工确认后再开新仓。
+            plan.setAutoAttemptedAt(Instant.now());
+            plan.setExecutionNote("反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）");
+        }
         plan.touch();
         planRepository.save(plan);
         return new CreatedPlan(
@@ -665,7 +815,7 @@ public class SignalPlanPoller {
     private CalculatePositionPlanRequest buildPlanRequest(
             Signal signal, ExecutionContext ctx, Side side, Candle entryCandle,
             Account account, StopTarget derived, BigDecimal equityOverride, BigDecimal maxNotional,
-            BigDecimal tradeRiskCap) {
+            BigDecimal tradeRiskCap, PermissionPayload permission) {
         BigDecimal entry = entryCandle.getClose();
         Period period = periodForInterval(signal.getBarInterval());
         AllocationConfig config = allocationService.configFor(account);
@@ -694,6 +844,11 @@ public class SignalPlanPoller {
                     planRisk = capped;
                 }
             }
+        }
+        // B32：权限建议仓位乘数（0.5 半仓 / 1 正常）；0 已在闸门拒绝，这里只处理 0..1。
+        BigDecimal sizeMultiplier = permission == null ? BigDecimal.ONE : permission.sizeMultiplier();
+        if (sizeMultiplier.signum() > 0 && sizeMultiplier.compareTo(BigDecimal.ONE) < 0) {
+            planRisk = planRisk.multiply(sizeMultiplier);
         }
         Map<String, Object> payload = signal.getPayload() == null ? Map.of() : signal.getPayload();
         String zonePublicId = text(payload.get("zone_id"), null);
@@ -744,6 +899,10 @@ public class SignalPlanPoller {
     private void dispatch(CreatedPlan created) {
         PositionPlan plan = planRepository.findById(created.planId()).orElse(null);
         if (plan == null || plan.statusEnum() != PositionPlan.Status.DRAFT) {
+            return;
+        }
+        // B22：反向信号计划已标记 auto_attempted_at，必须人工确认，不再自动派发。
+        if (plan.getAutoAttemptedAt() != null) {
             return;
         }
         // 需求 §4.3：账户冻结 = 停止该账户的一切新开仓与自动交易——放在解析执行模式

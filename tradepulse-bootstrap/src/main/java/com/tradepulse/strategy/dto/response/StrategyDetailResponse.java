@@ -27,7 +27,13 @@ public record StrategyDetailResponse(
         String builtinKey,
         List<Map<String, Object>> params,
         /** 策略额度阶梯等级（L0/L1/L2/L3/HALTED）；无状态行或平台策略为 L0（需求 §6.2）。 */
-        String ladderLevel) {
+        String ladderLevel,
+        /** B34：策略角色。 */
+        String strategyRole,
+        /** B35：多周期策略组。 */
+        String strategyGroup,
+        /** B35：组内周期角色。 */
+        String timeframeRole) {
 
     public static StrategyDetailResponse from(Strategy strategy, StrategyVersion latestVersion) {
         return from(strategy, latestVersion, List.of());
@@ -71,6 +77,9 @@ public record StrategyDetailResponse(
                 strategy.isPlatform(),
                 strategy.getBuiltinKey(),
                 params == null ? List.of() : List.copyOf(params),
-                ladderLevel == null ? "L0" : ladderLevel);
+                ladderLevel == null ? "L0" : ladderLevel,
+                strategy.getStrategyRole(),
+                strategy.getStrategyGroup(),
+                strategy.getTimeframeRole());
     }
 }

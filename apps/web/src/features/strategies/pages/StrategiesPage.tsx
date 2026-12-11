@@ -743,7 +743,12 @@ export function StrategiesPage() {
                   </span>{' '}
                   <span className={ladderBadge(s.ladderLevel, lang).className}>
                     {ladderBadge(s.ladderLevel, lang).label}
-                  </span>
+                  </span>{' '}
+                  {s.strategyRole ? (
+                    <span className="badge" title={s.strategyGroup ?? undefined}>
+                      {s.strategyRole}
+                    </span>
+                  ) : null}
                 </button>
               ))}
             </div>
@@ -882,6 +887,17 @@ export function StrategiesPage() {
                       >
                         {ladderBadge(detail?.ladderLevel ?? selected?.ladderLevel, lang).label}
                       </span>{' '}
+                      {(detail?.strategyRole ?? selected?.strategyRole) ? (
+                        <span
+                          className="badge"
+                          title={(detail?.strategyGroup ?? selected?.strategyGroup) ?? undefined}
+                        >
+                          {detail?.strategyRole ?? selected?.strategyRole}
+                          {detail?.timeframeRole ?? selected?.timeframeRole
+                            ? ` · ${detail?.timeframeRole ?? selected?.timeframeRole}`
+                            : ''}
+                        </span>
+                      ) : null}{' '}
                       {enumLabel(ASSET_CLASS_LABELS, detail?.assetClass ?? selected?.assetClass, lang)}
                       {detail?.subscriptions && detail.subscriptions.length > 0
                         ? ` · ${detail.subscriptions.length} ${t('subscriptions_count')}`

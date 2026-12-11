@@ -31,6 +31,10 @@ public final class AlertTexts {
             case "LIQUIDITY_GATE_TRIGGERED" -> "流动性闸门触发";
             case "LADDER_PROMOTED" -> "策略阶梯晋级";
             case "LADDER_DEMOTED" -> "策略阶梯降级";
+            case "PERMISSION_CHANGED" -> "入场权限变化";
+            case "DIRECTION_VETOED" -> "方向被权限拦截";
+            case "REVERSAL_WATCH" -> "权限转向观察";
+            case "MTF_CONFLICT" -> "多周期冲突";
             default -> "系统提醒";
         };
     }

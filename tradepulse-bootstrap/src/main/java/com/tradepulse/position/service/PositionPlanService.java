@@ -23,6 +23,9 @@ import com.tradepulse.paper.dto.response.OrderResponse;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.paper.service.PaperService;
+import com.tradepulse.permission.domain.PermissionPayload;
+import com.tradepulse.permission.service.PermissionGate;
+import com.tradepulse.permission.service.PermissionStateService;
 import com.tradepulse.position.domain.Calculation;
 import com.tradepulse.position.domain.ExecutionMode;
 import com.tradepulse.position.domain.Decimals;
@@ -49,6 +52,8 @@ import com.tradepulse.position.dto.response.PositionPlanCalculationResponse.Verd
 import com.tradepulse.position.repo.PositionPlanRepository;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.repo.PositionTagRepository;
+import com.tradepulse.strategy.domain.Signal;
+import com.tradepulse.strategy.repo.SignalRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -79,6 +84,9 @@ public class PositionPlanService {
     private final AutoExecuteRejectionTracker rejectionTracker;
     private final ExecutionModeGuard executionModeGuard;
     private final UserRepository userRepository;
+    private final SignalRepository signalRepository;
+    private final PermissionStateService permissionStateService;
+    private final PermissionGate permissionGate;
 
     /**
      * 审批有效期（小时）：审批时写入 {@code expires_at}，过期后不能执行、扫描置为 EXPIRED。
@@ -209,6 +217,7 @@ public class PositionPlanService {
             planReconciler.expireImmediately(plan.getId());
             throw conflict("计划已过期（审批后 " + ttlHours() + " 小时内有效），请重新计算并审批");
         }
+        ensurePermissionAllows(plan);
         OrderTokenStore.Token token = tokenStore.consume(orderToken, principal.getUserId());
         if (token == null) {
             throw new ApiException(ErrorCode.ORDER_TOKEN_INVALID, HttpStatus.BAD_REQUEST,
@@ -654,6 +663,39 @@ public class PositionPlanService {
         return map;
     }
 
+    /**
+     * B31：执行前用最新权限状态复核（人工确认与自动执行同一条路径）。
+     * 优先读 permission_states 当前行；没有行时回退信号 payload 快照；两者都没有按旧信号放行。
+     */
+    private void ensurePermissionAllows(PositionPlan plan) {
+        if (plan.getSignalId() == null) {
+            return;
+        }
+        Signal signal = signalRepository.findById(plan.getSignalId()).orElse(null);
+        if (signal == null) {
+            return;
+        }
+        PermissionPayload permission = permissionStateService.latest(signal);
+        if (permission == null) {
+            permission = PermissionPayload.from(signal.getPayload());
+        }
+        if (permission == null) {
+            return;
+        }
+        Map<?, ?> input = readJson(plan.getInput());
+        Side side = "SHORT".equalsIgnoreCase(String.valueOf(input.get("side")))
+                ? Side.SHORT
+                : Side.LONG;
+        PermissionGate.Decision decision = permissionGate.evaluate(permission, side);
+        if (!decision.allowed()) {
+            throw new ApiException(
+                            ErrorCode.RISK_LIMIT_BREACH,
+                            HttpStatus.UNPROCESSABLE_ENTITY,
+                            decision.code() + ": " + decision.reason())
+                    .withMessageZh("入场权限拦截：" + decision.reason());
+        }
+    }
+
     private PlanViews.Plan toView(PositionPlan plan) {
         String accountPublicId = accountRepository.findById(plan.getAccountId())
                 .map(account -> account.getPublicId().toString())
@@ -680,7 +722,11 @@ public class PositionPlanService {
                 plan.getExecutionMode(),
                 plan.getStrategyId(),
                 plan.getZonePublicId() == null ? null : plan.getZonePublicId().toString(),
-                plan.getStopSource());
+                plan.getStopSource(),
+                plan.getPermissionState(),
+                plan.getPermissionSizeMultiplier() == null
+                        ? null
+                        : plan.getPermissionSizeMultiplier().stripTrailingZeros().toPlainString());
     }
 
     /** 计划是否已过审批有效期：expiresAt 缺失（存量计划）视为不过期。 */

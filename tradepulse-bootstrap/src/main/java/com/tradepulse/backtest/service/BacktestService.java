@@ -230,7 +230,16 @@ public class BacktestService {
                 result.getClosedTrades(),
                 winRate(result.getWinCount(), result.getClosedTrades()),
                 result.getGaps(),
-                result.getUpdatedAt());
+                result.getUpdatedAt(),
+                result.getSignalCount(),
+                result.getSkippedSignals(),
+                result.getRejectionCount(),
+                decimalString(result.getRejectionRate()),
+                decimalString(result.getAverageR()),
+                decimalString(result.getExpectancy()),
+                decimalString(result.getTotalR()),
+                decimalString(result.getProfitFactor()),
+                result.getClosedPnls());
     }
 
     private static String winRate(int winCount, int closedTrades) {

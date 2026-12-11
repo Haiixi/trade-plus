@@ -225,6 +225,10 @@ export const ALERT_EVENT_TYPE_LABELS: BilingualLabels = {
   LIQUIDITY_GATE_TRIGGERED: { zh: '流动性闸门触发', en: 'Liquidity gate triggered' },
   LADDER_PROMOTED: { zh: '策略阶梯晋级', en: 'Ladder promoted' },
   LADDER_DEMOTED: { zh: '策略阶梯降级', en: 'Ladder demoted' },
+  PERMISSION_CHANGED: { zh: '入场权限变化', en: 'Permission changed' },
+  DIRECTION_VETOED: { zh: '方向被权限拦截', en: 'Direction vetoed' },
+  REVERSAL_WATCH: { zh: '权限转向观察', en: 'Reversal watch' },
+  MTF_CONFLICT: { zh: '多周期冲突', en: 'MTF conflict' },
 };
 
 // ---- 交易所网络（AccountPage 连接行 / 下拉） ----

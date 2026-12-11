@@ -66,25 +66,25 @@
 | B19 | 计划记录 `stop_source ∈ {ZONE, MANUAL, ATR}`、`zone_id`、`risk_pct` | ✅ | V54 `position_plans.stop_source`；zone_public_id/risk_pct 落库并在 PlanViews 暴露 |
 | B20 | 订单/成交/提醒可追溯 signal_id → plan_id → order_id | ◐ | signal_id/plan/order 链路已有；计划已带 zone，订单/提醒尚未冗余 zone 维度 |
 | B21 | 结构化拒单原因：`MTF_CONFLICT` / `ZONE_INVALIDATED` / `SIZE_TOO_SMALL` / `LAYER_CAP_EXCEEDED` | ✅ | 计划拒绝写 `PLAN_REJECTED` 影子，`reason_detail` 带 `ZONE_INVALIDATED` / `MTF_CONFLICT`；`MIN_NOTIONAL`、`LAYER_CAP_EXCEEDED` 已存在于计算/风控检查 |
-| B22 | 反向信号先平后开（P0 默认只平不开，需人工确认） | ❌ | 未实现 |
+| B22 | 反向信号先平后开（P0 默认只平不开，需人工确认） | ◐ | PAPER 多头反向信号先平旧仓，新计划标记 `auto_attempted_at` 停在 DRAFT 等人工确认；空头老仓暂不支持自动平 |
 | B23 | 单订阅每日信号上限 3 条，超限只记 shadow | ✅ | `SignalPlanPoller` 按订阅统计当日计划，第 4 条起只记 `DAILY_SIGNAL_LIMIT` 影子 |
 | B24 | 同一订阅同一根 K 线只允许一个信号 | ✅ | `uq_signals_strategy` 唯一索引 + `ON CONFLICT DO NOTHING`；按策略维度更严格 |
-| B25 | 止损离场后冷却 3 根；冷却期内不反向开仓 | ◐ | 策略有冷却 8 根，语义不同；执行层冷却未实现 |
-| B26 | 多周期冲突默认不交易并提醒 `MTF_CONFLICT` | ◐ | 策略在 exec/HTF 冲突时只返回 FLAT；计划侧有 `MTF_CONFLICT` 拒单码，提醒事件尚未接入 |
+| B25 | 止损离场后冷却 3 根；冷却期内不反向开仓 | ✅ | `SignalPlanPoller` 读最近 STOP 影子，按 K 线根数拒反向单 `COOLDOWN_3_BARS` |
+| B26 | 多周期冲突默认不交易并提醒 `MTF_CONFLICT` | ✅ | 计划侧 `MTF_CONFLICT` 拒单 + 新增 `MTF_CONFLICT` 提醒事件（信号去重） |
 
 ### B4. 入场权限（趋势 × 结构 × 多周期）
 
 | ID | 需求 | 状态 | 验收要点 |
 | --- | --- | --- | --- |
-| B27 | 输入：`trendRegime`、`trendStrength`、`htfStructureBias`、`atHtfStructurePoint`、`mtfZone`、`ltfTrigger` | ❌ | 未实现 |
-| B28 | 权限矩阵 R1–R8（含 VETO_LONG/VETO_SHORT/OBSERVE/RANGE_BOUND/BOTH_REDUCED） | ❌ | 完全未实现 |
-| B29 | 大级别结构点精确定义与优先级裁决 | ❌ | 未实现 |
-| B30 | `permission_states` 表 + 状态机 + 可观测 | ❌ | 未实现 |
-| B31 | `MTF_PERMISSION` 权限闸门接入预检/执行 | ❌ | 未实现 |
-| B32 | 权限状态影响仓位：半仓、拒绝、区间边缘 | ❌ | 未实现 |
-| B33 | 权限变化提醒：`PERMISSION_CHANGED` / `DIRECTION_VETOED` / `REVERSAL_WATCH` | ❌ | 未实现 |
-| B34 | 策略角色 `TREND` / `STRUCTURE` 或 tag | ❌ | 未实现 |
-| B35 | 多周期绑定：同一策略组挂执行/MTF/HTF 三个周期 | ❌ | 未实现 |
+| B27 | 输入：`trendRegime`、`trendStrength`、`htfStructureBias`、`atHtfStructurePoint`、`mtfZone`、`ltfTrigger` | ◐ | Track A `permission_core.py` 已完成纯函数；B 侧按 payload `permission` 消费 |
+| B28 | 权限矩阵 R1–R8（含 VETO_LONG/VETO_SHORT/OBSERVE/RANGE_BOUND/BOTH_REDUCED） | ◐ | 纯函数已实现；B 侧权限闸门/状态机已接入，待合并 Track A 后跑真实信号 |
+| B29 | 大级别结构点精确定义与优先级裁决 | ◐ | Track A 纯函数已实现 HTF 供需区/拒绝/CHoCH/结构点优先级 |
+| B30 | `permission_states` 表 + 状态机 + 可观测 | ✅ | V56 表 + 迁移次数/上一状态；`/api/v1/permission-states` 与图表权限条可观测 |
+| B31 | `MTF_PERMISSION` 权限闸门接入预检/执行 | ✅ | 信号计划预检 + 人工/自动执行前复核最新权限；旧信号 `permission==null` 放行 |
+| B32 | 权限状态影响仓位：半仓、拒绝、区间边缘 | ✅ | `sizeMultiplier=0` 拒单、0.5 半仓乘到 `planRisk`；计划落权限快照 |
+| B33 | 权限变化提醒：`PERMISSION_CHANGED` / `DIRECTION_VETOED` / `REVERSAL_WATCH` | ✅ | 状态迁移/方向反转/信号被方向拦截分别发提醒，按信号或状态时间去重 |
+| B34 | 策略角色 `TREND` / `STRUCTURE` 或 tag | ✅ | V57 `strategy_role`；纯趋势/纯 SMC/融合策略 seed 与 API/UI 均带角色 |
+| B35 | 多周期绑定：同一策略组挂执行/MTF/HTF 三个周期 | ◐ | V57 `strategy_group` + `timeframe_role`（EXECUTION/MTF/HTF）与创建校验已落库；三周期联合调度仍待策略运行侧消费 |
 
 ### B5. 前端与回测
 
@@ -95,11 +95,11 @@
 | B38 | 区域面板：状态、锚点、有效期倒计时、失效价 | ✅ | `MarketZonePanel` 展示状态/锚点/倒计时/失效价，30 秒轮询后端 zones |
 | B39 | 计划卡显示 stop_source、风险金额、手数推导 | ✅ | 计划行展示 `stop_source`/区域 id、`riskBudget`/`riskPct` 与 `qty × stopDistance` 推导 |
 | B40 | 回测按 bar close 重放，禁止未来函数 | ✅ | 策略/共享核心只使用已收盘 K 线；zones 状态机按 bar close 回放 |
-| B41 | 回测指标：信号数、胜率、平均 R、期望值、最大回撤、拒单率 | ◐ | 回测有基础指标；平均 R/拒单率等未完整 |
-| B42 | 对照实验：纯趋势 / 纯 SMC / 趋势+SMC | ❌ | 无纯趋势、纯 SMC 可执行策略 |
+| B41 | 回测指标：信号数、胜率、平均 R、期望值、最大回撤、拒单率 | ◐ | V58 列 + API + 回测面板已展示信号数/平均 R/期望值/拒单率；Python runner 写新列待合并 Track A |
+| B42 | 对照实验：纯趋势 / 纯 SMC / 趋势+SMC | ◐ | 纯趋势/纯 SMC 平台策略已 seed，可直接复制跑三组回测；一键对照 UI 未做 |
 | B43 | 一致性测试：同一段 K 线重跑两次 zones/signals 完全一致 | ✅ | `test_build_zones_is_deterministic_and_causal` + `test_zone_and_signal_replay_is_deterministic` |
-| B44 | 纯趋势可执行策略（对照基线） | ❌ | 平台「超级趋势特殊形态」是图表模板，无 on_bar |
-| B45 | 纯 SMC 可执行策略（对照基线） | ❌ | 未实现 |
+| B44 | 纯趋势可执行策略（对照基线） | ✅ | `pure_trend.py` + `PURE_TREND_BASELINE` 平台 seeder（TREND 角色） |
+| B45 | 纯 SMC 可执行策略（对照基线） | ✅ | `pure_smc.py` + `PURE_SMC_BASELINE` 平台 seeder（STRUCTURE 角色） |
 | B46 | P0 验收：同一根 15m K 线稳定产出信号并按区域止损算手数 | ❌ | 未验证；现有 180 天 1d 回测 0 笔 |
 | B47 | 8 组手算用例（2x ETH 三档 + 短线/波段 + 窄/常规/过宽区域） | ❌ | 用例未随代码入库 |
 | B48 | 实盘 LIVE 经计划链路自动下单 | ❌ | 依赖 M6 / 深币适配器；当前只影子 |

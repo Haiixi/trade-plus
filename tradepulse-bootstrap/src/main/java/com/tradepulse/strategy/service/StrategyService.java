@@ -61,6 +61,10 @@ public class StrategyService {
     private static final String DIALECT_PYTHON = "PYTHON";
     private static final Set<String> DIALECTS =
             Set.of("PYTHON", "PINE_LIKE", "PINE_SCRIPT", "AISCRIPT");
+    private static final Set<String> STRATEGY_ROLES =
+            Set.of("TREND", "STRUCTURE", "TREND_STRUCTURE");
+    private static final Set<String> TIMEFRAME_ROLES =
+            Set.of("EXECUTION", "MTF", "HTF");
     private static final String STATUS_ACTIVE = "ACTIVE";
     private static final String STATUS_PAUSED = "PAUSED";
     private static final String STATUS_ERROR = "ERROR";
@@ -124,6 +128,18 @@ public class StrategyService {
                                     now,
                                     now);
                     strategy.setExecutionJson(ExecutionConfigFactory.defaultOff());
+                    String strategyGroup = normalizeGroup(request.strategyGroup());
+                    String timeframeRole = normalizeTimeframeRole(request.timeframeRole());
+                    if ((strategyGroup == null) != (timeframeRole == null)) {
+                        throw new ApiException(
+                                        ErrorCode.VALIDATION_ERROR,
+                                        HttpStatus.BAD_REQUEST,
+                                        "strategyGroup and timeframeRole must be set together")
+                                .withMessageZh("strategyGroup 与 timeframeRole 必须同时设置");
+                    }
+                    strategy.setStrategyRole(normalizeRole(request.strategyRole()));
+                    strategy.setStrategyGroup(strategyGroup);
+                    strategy.setTimeframeRole(timeframeRole);
                     strategyRepository.save(strategy);
 
                     StrategyVersion version =
@@ -406,6 +422,43 @@ public class StrategyService {
             return new PreparedVersion(STATUS_ACTIVE, TRANSPILE_OK, outcome.executableSource(), null);
         }
         return new PreparedVersion(STATUS_ERROR, TRANSPILE_FAILED, null, outcome.error());
+    }
+
+    private static String normalizeRole(String role) {
+        if (role == null || role.isBlank()) {
+            return null;
+        }
+        String value = role.trim().toUpperCase(Locale.ROOT);
+        if (!STRATEGY_ROLES.contains(value)) {
+            throw new ApiException(
+                            ErrorCode.VALIDATION_ERROR,
+                            HttpStatus.BAD_REQUEST,
+                            "strategyRole must be TREND / STRUCTURE / TREND_STRUCTURE")
+                    .withMessageZh("strategyRole 只能是 TREND / STRUCTURE / TREND_STRUCTURE");
+        }
+        return value;
+    }
+
+    private static String normalizeGroup(String group) {
+        if (group == null || group.isBlank()) {
+            return null;
+        }
+        return group.trim();
+    }
+
+    private static String normalizeTimeframeRole(String role) {
+        if (role == null || role.isBlank()) {
+            return null;
+        }
+        String value = role.trim().toUpperCase(Locale.ROOT);
+        if (!TIMEFRAME_ROLES.contains(value)) {
+            throw new ApiException(
+                            ErrorCode.VALIDATION_ERROR,
+                            HttpStatus.BAD_REQUEST,
+                            "timeframeRole must be EXECUTION / MTF / HTF")
+                    .withMessageZh("timeframeRole 只能是 EXECUTION / MTF / HTF");
+        }
+        return value;
     }
 
     private static String normalizeDialect(String dialect) {

@@ -67,6 +67,7 @@ import {
 import { mergeBackendOverlays } from '../backendOverlays';
 import { fetchZones, type ZoneView } from '../zonesApi';
 import { fetchChartSignals, type ChartSignal } from '../signalsApi';
+import { fetchPermissionStates, type PermissionStateView } from '../permissionsApi';
 import { MarketZonePanel } from '../components/MarketZonePanel';
 import type { ChartStudySelection } from '../useChartStudies';
 import { useChartStudies } from '../useChartStudies';
@@ -330,6 +331,7 @@ export function MarketAnalysisPage() {
   const [zonesLoading, setZonesLoading] = useState(false);
   const [zonesError, setZonesError] = useState<string | null>(null);
   const [chartSignals, setChartSignals] = useState<ChartSignal[]>([]);
+  const [permissionStates, setPermissionStates] = useState<PermissionStateView[]>([]);
   const [asOf, setAsOf] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -365,6 +367,7 @@ export function MarketAnalysisPage() {
     if (isTrend) {
       setZones([]);
       setChartSignals([]);
+      setPermissionStates([]);
       setZonesError(null);
       setZonesLoading(false);
       return;
@@ -373,13 +376,15 @@ export function MarketAnalysisPage() {
     const load = async (showLoading: boolean) => {
       if (showLoading) setZonesLoading(true);
       try {
-        const [zoneList, signalList] = await Promise.all([
+        const [zoneList, signalList, permissionList] = await Promise.all([
           fetchZones({ instrumentId, interval: candleInterval }),
           fetchChartSignals(instrumentId, candleInterval),
+          fetchPermissionStates(instrumentId, candleInterval),
         ]);
         if (cancelled) return;
         setZones(zoneList);
         setChartSignals(signalList);
+        setPermissionStates(permissionList);
         setZonesError(null);
       } catch (err) {
         if (!cancelled) {
@@ -1711,7 +1716,12 @@ export function MarketAnalysisPage() {
         ) : null}
 
         {!isTrend ? (
-          <MarketZonePanel zones={zones} loading={zonesLoading} error={zonesError} />
+          <MarketZonePanel
+            zones={zones}
+            permissions={permissionStates}
+            loading={zonesLoading}
+            error={zonesError}
+          />
         ) : null}
 
         {isTrend ? (

@@ -1046,6 +1046,12 @@ export function PositionPage() {
                               {plan.zonePublicId
                                 ? ` · ${t('plan_zone')} ${plan.zonePublicId.slice(0, 8)}`
                                 : ''}
+                              {plan.permissionState
+                                ? ` · ${t('permission_title')} ${plan.permissionState}`
+                                : ''}
+                              {plan.permissionSizeMultiplier
+                                ? ` x${plan.permissionSizeMultiplier}`
+                                : ''}
                             </div>
                           </td>
                           <td>

@@ -5,6 +5,7 @@ import {
   zoneInvalidationPrice,
   zoneRemainingMs,
 } from '../backendOverlays';
+import type { PermissionStateView } from '../permissionsApi';
 import type { ZoneView } from '../zonesApi';
 
 /**
@@ -34,6 +35,23 @@ const TYPE_KEY: Record<string, DictKey> = {
   SWING: 'market_zone_type_swing',
   STRUCTURE: 'market_zone_type_structure',
 };
+
+const PERMISSION_KEY: Record<string, DictKey> = {
+  LONG_ONLY: 'permission_state_long_only',
+  SHORT_ONLY: 'permission_state_short_only',
+  OBSERVE: 'permission_state_observe',
+  BOTH_REDUCED: 'permission_state_both_reduced',
+  RANGE_BOUND: 'permission_state_range_bound',
+  VETO_LONG: 'permission_state_veto_long',
+  VETO_SHORT: 'permission_state_veto_short',
+};
+
+function permissionTone(state: string): string {
+  if (state === 'VETO_LONG' || state === 'VETO_SHORT' || state === 'OBSERVE') return 'is-blocked';
+  if (state === 'BOTH_REDUCED' || state === 'RANGE_BOUND') return 'is-reduced';
+  if (state === 'SHORT_ONLY') return 'is-short';
+  return 'is-long';
+}
 
 function statusColor(status: string): string {
   switch (status) {
@@ -70,11 +88,17 @@ function formatTime(iso: string | null, lang: 'zh' | 'en'): string {
 
 type Props = {
   zones: ZoneView[];
+  permissions?: PermissionStateView[];
   loading?: boolean;
   error?: string | null;
 };
 
-export function MarketZonePanel({ zones, loading = false, error = null }: Props) {
+export function MarketZonePanel({
+  zones,
+  permissions = [],
+  loading = false,
+  error = null,
+}: Props) {
   const { t, lang } = useI18n();
   const [now, setNow] = useState(() => Date.now());
 
@@ -105,6 +129,28 @@ export function MarketZonePanel({ zones, loading = false, error = null }: Props)
         {loading ? <span className="muted small">{t('market_zone_loading')}</span> : null}
         {error ? <span className="field-error">{`${t('market_zone_error')}: ${error}`}</span> : null}
       </div>
+      {permissions.length > 0 ? (
+        <div className="market-permission-bar" data-testid="market-permission-bar">
+          <span className="market-zone-title">{t('permission_title')}</span>
+          {permissions.map((permission) => {
+            const stateKey = PERMISSION_KEY[permission.state];
+            return (
+              <span
+                key={`${permission.ownerKey}:${permission.instrumentId}:${permission.interval}`}
+                className={`market-permission-chip ${permissionTone(permission.state)}`}
+                title={permission.reason ?? undefined}
+                data-testid={`market-permission-${permission.ownerKey}`}
+              >
+                {permission.strategyName ?? permission.ownerKey}
+                {' · '}
+                {stateKey ? t(stateKey) : permission.state}
+                {' · '}
+                {t('permission_size')} x{permission.sizeMultiplier}
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
       {!loading && !error && ordered.length === 0 ? (
         <div className="market-zone-empty">{t('market_zone_empty')}</div>
       ) : null}

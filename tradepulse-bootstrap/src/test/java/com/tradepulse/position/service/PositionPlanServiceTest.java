@@ -66,6 +66,12 @@ class PositionPlanServiceTest {
     private final ExecutionModeGuard executionModeGuard = mock(ExecutionModeGuard.class);
     private final com.tradepulse.auth.repo.UserRepository userRepository =
             mock(com.tradepulse.auth.repo.UserRepository.class);
+    private final com.tradepulse.strategy.repo.SignalRepository signalRepository =
+            mock(com.tradepulse.strategy.repo.SignalRepository.class);
+    private final com.tradepulse.permission.service.PermissionStateService permissionStateService =
+            mock(com.tradepulse.permission.service.PermissionStateService.class);
+    private final com.tradepulse.permission.service.PermissionGate permissionGate =
+            new com.tradepulse.permission.service.PermissionGate();
     private final PositionPlanService service = new PositionPlanService(
             planRepository,
             mock(com.tradepulse.position.repo.StrategyAllocationRepository.class),
@@ -82,7 +88,10 @@ class PositionPlanServiceTest {
             planReconciler,
             rejectionTracker,
             executionModeGuard,
-            userRepository);
+            userRepository,
+            signalRepository,
+            permissionStateService,
+            permissionGate);
 
     private static AuthUserPrincipal principal() {
         return new AuthUserPrincipal(UUID.randomUUID(), USER_ID, UserRole.USER, 0);

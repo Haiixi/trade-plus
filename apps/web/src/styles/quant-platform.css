@@ -1983,6 +1983,27 @@ select.param-control,
   font-size: var(--text-xs);
 }
 
+.market-permission-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.market-permission-chip {
+  font-size: 11px;
+  padding: 1px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  white-space: nowrap;
+}
+.market-permission-chip.is-long { color: #26a69a; border-color: rgba(38, 166, 154, 0.45); }
+.market-permission-chip.is-short { color: #ef5350; border-color: rgba(239, 83, 80, 0.45); }
+.market-permission-chip.is-reduced { color: #f0b90b; border-color: rgba(240, 185, 11, 0.45); }
+.market-permission-chip.is-blocked { color: #9aa0aa; border-color: rgba(154, 160, 170, 0.45); }
+
 .market-zone-list {
   display: flex;
   gap: var(--space-2);

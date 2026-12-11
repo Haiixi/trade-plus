@@ -34,6 +34,12 @@ export type StrategySummary = {
   updatedAt: string;
   /** 平台内置策略（如超级趋势特殊形态策略）：只读，代码/参数来自平台库。 */
   isPlatform?: boolean;
+  /** B34：策略角色 TREND / STRUCTURE / TREND_STRUCTURE。 */
+  strategyRole?: string | null;
+  /** B35：多周期策略组。 */
+  strategyGroup?: string | null;
+  /** B35：组内周期角色 EXECUTION / MTF / HTF。 */
+  timeframeRole?: string | null;
   /** 平台内置脚本的稳定键（如 `SUPERTREND_SPECIAL_PATTERNS`）；用户自建为空。 */
   builtinKey?: string | null;
   /** 策略额度阶梯等级（需求 §6.2）；后端对无状态行 / 平台策略返回 L0。 */
@@ -131,6 +137,10 @@ export type CreateStrategyBody = {
   assetClass: AssetClass;
   dialect: StrategyDialect;
   sourceText: string;
+  /** B34/B35：可选角色与多周期绑定。 */
+  strategyRole?: 'TREND' | 'STRUCTURE' | 'TREND_STRUCTURE';
+  strategyGroup?: string;
+  timeframeRole?: 'EXECUTION' | 'MTF' | 'HTF';
 };
 
 export type SignalSide = 'BUY' | 'SELL';

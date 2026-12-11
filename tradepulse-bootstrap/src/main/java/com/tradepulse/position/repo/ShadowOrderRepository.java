@@ -17,6 +17,10 @@ public interface ShadowOrderRepository extends JpaRepository<ShadowOrder, Long> 
 
     Optional<ShadowOrder> findBySignalId(Long signalId);
 
+    /** B25：止损离场冷却——最近一次以 STOP 关闭的影子单。 */
+    Optional<ShadowOrder> findFirstByAccountIdAndInstrumentIdAndCloseReasonOrderByClosedAtDesc(
+            Long accountId, String instrumentId, String closeReason);
+
     /** 用户维度分页：status 为空时查全部。 */
     Page<ShadowOrder> findByUserIdOrderByOpenedAtDesc(Long userId, Pageable pageable);
 

@@ -117,6 +117,10 @@ export type Plan = {
   stopSource?: 'ZONE' | 'MANUAL' | 'ATR' | string | null;
   /** V54：区域止损对应的区域 public_id；非区域止损为 null。 */
   zonePublicId?: string | null;
+  /** V56：生成计划时的入场权限状态快照。 */
+  permissionState?: string | null;
+  /** V56：生成计划时的权限仓位乘数快照。 */
+  permissionSizeMultiplier?: string | null;
 };
 
 export type PlanList = { items: Plan[]; page: number; size: number };

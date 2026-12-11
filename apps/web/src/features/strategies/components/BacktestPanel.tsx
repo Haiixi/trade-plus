@@ -419,6 +419,33 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
             <div className="metric-label">交易次数</div>
             <div className="metric-value">{result.tradeCount}</div>
           </div>
+          <div className="metric">
+            <div className="metric-label">信号数</div>
+            <div className="metric-value">{result.signalCount ?? 0}</div>
+            <div className="metric-context">
+              跳过 {result.skippedSignals ?? 0} · 拒单 {result.rejectionCount ?? 0}
+            </div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">平均 R</div>
+            <div className="metric-value mono">{result.averageR ?? '—'}</div>
+            <div className="metric-context">总 R {result.totalR ?? '—'}</div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">期望值</div>
+            <div className="metric-value mono">{result.expectancy ?? '—'}</div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">拒单率</div>
+            <div className="metric-value mono">
+              {result.rejectionRate != null
+                ? `${(Number(result.rejectionRate) * 100).toFixed(1)}%`
+                : '—'}
+            </div>
+            <div className="metric-context">
+              利润因子 {result.profitFactor ?? '—'}
+            </div>
+          </div>
         </div>
       )}
 

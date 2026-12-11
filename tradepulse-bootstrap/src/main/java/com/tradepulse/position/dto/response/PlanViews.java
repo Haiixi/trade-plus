@@ -35,7 +35,11 @@ public final class PlanViews {
             /** V54：区域 public_id（无区域为 NULL）。 */
             String zonePublicId,
             /** V54：止损来源 ZONE / MANUAL / ATR。 */
-            String stopSource) {
+            String stopSource,
+            /** V56：生成计划时的权限状态快照（B32）。 */
+            String permissionState,
+            /** V56：生成计划时的权限仓位乘数快照（B32）。 */
+            String permissionSizeMultiplier) {
     }
 
     public record PlanList(List<Plan> items, int page, int size) {

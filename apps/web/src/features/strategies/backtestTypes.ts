@@ -47,6 +47,16 @@ export type BacktestResult = {
   winRate: string | null;
   gaps: string[] | null;
   updatedAt: string;
+  /** B41：验收指标（旧后端缺省）。 */
+  signalCount?: number;
+  skippedSignals?: number;
+  rejectionCount?: number;
+  rejectionRate?: string | null;
+  averageR?: string | null;
+  expectancy?: string | null;
+  totalR?: string | null;
+  profitFactor?: string | null;
+  closedPnls?: string[] | null;
 };
 
 export type EquityPoint = {

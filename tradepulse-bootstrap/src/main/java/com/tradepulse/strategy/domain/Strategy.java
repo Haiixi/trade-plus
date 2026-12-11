@@ -57,6 +57,18 @@ public class Strategy {
     @Column(name = "interval", length = 16)
     private String barInterval;
 
+    /** 策略角色（V57 / B34）：TREND / STRUCTURE / TREND_STRUCTURE。 */
+    @Column(name = "strategy_role", length = 24)
+    private String strategyRole;
+
+    /** 多周期策略组（V57 / B35）。 */
+    @Column(name = "strategy_group", length = 64)
+    private String strategyGroup;
+
+    /** 组内周期角色（V57 / B35）：EXECUTION / MTF / HTF。 */
+    @Column(name = "timeframe_role", length = 16)
+    private String timeframeRole;
+
     /** DRAFT | ACTIVE | PAUSED | ERROR */
     @Column(nullable = false, length = 32)
     private String status;
