@@ -264,6 +264,21 @@ export function seedDiffersFromForm(
   );
 }
 
+/**
+ * 只比较入场 / 止损是否仍是策略 seed 的原始点位。
+ * 止盈被用户按建议调整时，止损仍然来自区域，计划仍应按 ZONE 记录 stop_source。
+ */
+export function seedLevelsMatchForm(
+  seed: Pick<PositionZoneSeed, 'entry' | 'stop'>,
+  form: { entry: string; stop: string },
+): boolean {
+  const same = (seedValue: number, formValue: string): boolean => {
+    const formN = Number(formValue);
+    return Number.isFinite(formN) && formN === Number(roundField(seedValue));
+  };
+  return same(seed.entry, form.entry) && same(seed.stop, form.stop);
+}
+
 /** 是否手动点位（修复 N5b）：只认 manualFormSeed 设置的显式标记；
  *  默认 seed（无信号回退，id 本来就是 null）不是手动点位，仍走公式解释。 */
 export function isManualSeed(seed: PositionZoneSeed): boolean {

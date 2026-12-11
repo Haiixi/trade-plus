@@ -19,7 +19,7 @@ import {
   resolveAutoRefresh,
   resolveDirtyAfterReset,
   resolveResetTarget,
-  seedDiffersFromForm,
+  seedLevelsMatchForm,
   type PositionZoneOverlay,
   type PositionZoneSeed,
   type ZoneDirection,
@@ -469,10 +469,9 @@ export function usePositionZone(args: {
             !dirtyRef.current &&
             activeStop?.kind === 'orderBlock' &&
             activeSeed != null &&
-            !seedDiffersFromForm(activeSeed, {
+            seedLevelsMatchForm(activeSeed, {
               entry: String(entry),
               stop: String(stop),
-              target: String(target),
             })
               ? activeStop
               : null;

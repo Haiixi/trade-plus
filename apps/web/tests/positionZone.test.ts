@@ -16,6 +16,7 @@ import {
   isManualSeed,
   manualFormSeed,
   seedDiffersFromForm,
+  seedLevelsMatchForm,
   mirrorZoneSides,
   normalizeEquityField,
   recordsBaseline,
@@ -957,4 +958,14 @@ test('seedDiffersFromForm compares against the rounded form values (Q1)', () => 
   assert.equal(seedDiffersFromForm(seed, { entry: '100.2842453', stop: '98.8', target: '103.9' }), true);
   // 表单被清空 / 非数字：按改过处理
   assert.equal(seedDiffersFromForm(seed, { entry: '', stop: '98.8', target: '104' }), true);
+});
+
+test('seedLevelsMatchForm keeps ZONE when only the target is adjusted', () => {
+  const seed = { entry: 100, stop: 98, target: 105 };
+  assert.equal(seedLevelsMatchForm(seed, { entry: '100', stop: '98' }), true);
+  // 止盈被按建议调整，但入场/止损仍是区域原始点位 → 止损仍应按 ZONE 记录
+  assert.equal(seedDiffersFromForm(seed, { entry: '100', stop: '98', target: '110' }), true);
+  assert.equal(seedLevelsMatchForm(seed, { entry: '100', stop: '98' }), true);
+  assert.equal(seedLevelsMatchForm(seed, { entry: '101', stop: '98' }), false);
+  assert.equal(seedLevelsMatchForm(seed, { entry: '100', stop: '97.5' }), false);
 });
