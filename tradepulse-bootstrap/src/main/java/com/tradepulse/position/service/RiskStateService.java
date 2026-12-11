@@ -37,10 +37,25 @@ public class RiskStateService {
      * 取或建风控状态行。独立事务（REQUIRES_NEW）：评估入口在外层事务里先取状态，
      * 随后的权益跟踪 / 自动触发都是 REQUIRES_NEW 写同一行——建行必须先行提交，
      * 否则新账户首次评估会因「外层未提交的插入对新事务不可见」触发主键冲突。
+     *
+     * <p>并发建行（A09）：持仓监控与下单链路可能同时为新账户建行，改用
+     * {@code INSERT ... ON CONFLICT (account_id) DO NOTHING} 后重新读取，
+     * 不再依赖「先查再插」的竞态窗口。
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public RiskState stateOf(Long accountId) {
-        return repository.findById(accountId).orElseGet(() -> repository.save(RiskState.initial(accountId)));
+        return repository
+                .findById(accountId)
+                .orElseGet(
+                        () -> {
+                            repository.insertIfAbsent(accountId);
+                            return repository
+                                    .findById(accountId)
+                                    .orElseThrow(
+                                            () ->
+                                                    new IllegalStateException(
+                                                            "风控状态行创建失败：accountId=" + accountId));
+                        });
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

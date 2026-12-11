@@ -41,12 +41,25 @@ public class AccountRiskTracker {
      *   <li>写 {@code last_risk_tier}（只写不读，供后续监控使用）。</li>
      * </ul>
      * 连亏起点 {@code streak_reset_at} 只由人工 RESET 维护，这里不改动。
+     *
+     * <p>并发建行（A09）：持仓监控可能在下单链路已提交建行之前也走到这里，改用
+     * {@code INSERT ... ON CONFLICT (account_id) DO NOTHING} 后重新读取，避免主键冲突。
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Observation observe(Account account, BigDecimal equity, RiskTier tier) {
         RiskState state = repository
                 .findById(account.getId())
-                .orElseGet(() -> repository.save(RiskState.initial(account.getId())));
+                .orElseGet(
+                        () -> {
+                            repository.insertIfAbsent(account.getId());
+                            return repository
+                                    .findById(account.getId())
+                                    .orElseThrow(
+                                            () ->
+                                                    new IllegalStateException(
+                                                            "风控状态行创建失败：accountId="
+                                                                    + account.getId()));
+                        });
         Instant now = Instant.now();
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
 
