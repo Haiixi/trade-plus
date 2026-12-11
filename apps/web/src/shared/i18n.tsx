@@ -299,6 +299,14 @@ export const DICT = {
     zh: '图表上有一个看跌订单块，止损放在它的上沿 {price}。',
     en: 'A bearish order block exists on the chart — the stop sits at its top {price}.',
   },
+  zone_explain_stop_ob_buffered_long: {
+    zh: '止损 = 做多订单块下沿 {edge} + 区域缓冲 {buffer} = {stop}。缓冲取 ATR、区域高度与 tick 三项最大值，避免价格刚碰区域边缘就误触发。',
+    en: 'Stop = bullish order block bottom {edge} + zone buffer {buffer} = {stop}. The buffer uses the larger of ATR, zone height and tick size so a touch of the edge does not stop out prematurely.',
+  },
+  zone_explain_stop_ob_buffered_short: {
+    zh: '止损 = 做空订单块上沿 {edge} + 区域缓冲 {buffer} = {stop}。缓冲取 ATR、区域高度与 tick 三项最大值，避免价格刚碰区域边缘就误触发。',
+    en: 'Stop = bearish order block top {edge} + zone buffer {buffer} = {stop}. The buffer uses the larger of ATR, zone height and tick size so a touch of the edge does not stop out prematurely.',
+  },
   zone_explain_stop_atr_long: {
     zh: '没找到可用的订单块，按最近 14 根 K 线的平均波动推算：入场价 {entry} − 波动 {atr}，止损定在 {stop}。',
     en: 'No usable order block — estimated from the average range of the last 14 candles: entry {entry} − range {atr}, stop at {stop}.',

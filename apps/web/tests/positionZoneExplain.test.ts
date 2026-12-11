@@ -625,8 +625,8 @@ test('explanation derives from real derived seeds end to end', () => {
   const pricing = explainSeedPricing(seed, LABELS);
   const text = [pricing.entry, pricing.stop, pricing.target].map(zh).join('\n');
   assert.match(text, /信号出现那根 K 线（12-06 01:40）的收盘价 120/);
-  assert.match(text, /做多订单块的下沿 115/);
-  assert.match(text, /止盈 = 入场价 120 \+ 止损距离 5 × 2.5（「剥头皮」周期的最小盈亏比）= 132.5/);
+  assert.match(text, /做多订单块下沿 115 \+ 区域缓冲 0.5 = 114.5/);
+  assert.match(text, /止盈 = 入场价 120 \+ 止损距离 5.5 × 2.5（「剥头皮」周期的最小盈亏比）= 133.75/);
   assertClean(text, 'end-to-end');
 });
 

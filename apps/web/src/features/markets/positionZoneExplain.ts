@@ -167,11 +167,24 @@ export function explainSeedPricing(
   const d = seed.derivation.stop;
   let stop: ExplainItem;
   if (d.kind === 'orderBlock') {
-    const suffix = long ? 'long' : 'short';
-    stop = {
-      key: `zone_explain_stop_ob_${d.scope}_${suffix}`,
-      params: { price: price(long ? d.bottom : d.top) },
-    };
+    const edge = long ? d.bottom : d.top;
+    const buffer = d.buffer ?? Math.max(0, Math.abs(edge - seed.stop));
+    if (buffer > 0) {
+      stop = {
+        key: long ? 'zone_explain_stop_ob_buffered_long' : 'zone_explain_stop_ob_buffered_short',
+        params: {
+          edge: price(edge),
+          buffer: price(buffer),
+          stop: price(seed.stop),
+        },
+      };
+    } else {
+      const suffix = long ? 'long' : 'short';
+      stop = {
+        key: `zone_explain_stop_ob_${d.scope}_${suffix}`,
+        params: { price: price(edge) },
+      };
+    }
   } else if (d.kind === 'atr') {
     // 方向分开表述：做多「入场价 − 波动」、做空「入场价 + 波动」（修复 F3）
     stop = {
