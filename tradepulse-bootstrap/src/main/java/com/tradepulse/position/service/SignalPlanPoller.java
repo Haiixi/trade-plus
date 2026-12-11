@@ -60,6 +60,7 @@ import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
 import com.tradepulse.zone.domain.Zone;
 import com.tradepulse.zone.repo.ZoneRepository;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.json.JsonMapper;
@@ -118,6 +119,7 @@ public class SignalPlanPoller {
     private final com.tradepulse.trade.repo.TradeTaskRepository tradeTaskRepository;
     private final TransactionTemplate transactionTemplate;
     private final JsonMapper jsonMapper;
+    private final MeterRegistry meterRegistry;
 
     /** 开关（主配置默认 true；测试上下文关闭，需要时直接调用 {@link #pollOnce()}）。 */
     @Value("${tradepulse.execution.signal-plan-enabled:true}")
@@ -500,6 +502,11 @@ public class SignalPlanPoller {
      */
     private void savePlanRejectedShadow(Signal signal, ExecutionContext ctx, Side side,
                                         BigDecimal entry, String reason) {
+        meterRegistry.counter(
+                        "tradepulse.signal.plan",
+                        "outcome", "rejected",
+                        "reason", reasonCode(reason))
+                .increment();
         transactionTemplate.executeWithoutResult(status -> {
             StopTarget derived = deriveStopTarget(signal, side, entry);
             ShadowOrder shadow = ShadowOrder.open(
@@ -720,6 +727,7 @@ public class SignalPlanPoller {
         }
         plan.touch();
         planRepository.save(plan);
+        meterRegistry.counter("tradepulse.signal.plan", "outcome", "created").increment();
         return new CreatedPlan(
                 plan.getId(), plan.getPublicId().toString(), ctx.userId(), ctx.accountId(),
                 ctx.strategyId(), plan.getInstrumentId(), signal.getId());
@@ -1256,6 +1264,16 @@ public class SignalPlanPoller {
     }
 
     /** 压平空白并截断到 maxChars（影子 reason_detail 255 / 计划 execution_note 200）。 */
+    /** 拒单原因 → 低基数指标标签（只取冒号前的结构码）。 */
+    private static String reasonCode(String reason) {
+        if (reason == null || reason.isBlank()) {
+            return "UNKNOWN";
+        }
+        int colon = reason.indexOf(':');
+        String code = colon > 0 ? reason.substring(0, colon) : reason;
+        return code.length() > 64 ? code.substring(0, 64) : code;
+    }
+
     private static String abbreviate(String raw, int maxChars) {
         if (raw == null) {
             return null;

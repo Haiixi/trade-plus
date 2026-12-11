@@ -71,7 +71,10 @@ public class PaperPositionService {
                     "close quantity exceeds position quantity")
                     .withMessageZh("平仓数量不能超过持仓数量");
         }
+        // A07：A 股零股允许「一次全平」——只有部分平仓才要求整手。
+        boolean fullClose = quantity.compareTo(held) == 0;
         if (ASSET_CLASS_CN_STOCK.equals(account.getAssetClass())
+                && !fullClose
                 && quantity.remainder(CN_LOT_SIZE).signum() != 0) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
