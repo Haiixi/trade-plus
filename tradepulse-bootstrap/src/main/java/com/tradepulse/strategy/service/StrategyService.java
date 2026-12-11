@@ -137,6 +137,15 @@ public class StrategyService {
                                         "strategyGroup and timeframeRole must be set together")
                                 .withMessageZh("strategyGroup 与 timeframeRole 必须同时设置");
                     }
+                    if (strategyGroup != null
+                            && strategyRepository.existsByUserIdAndStrategyGroupAndTimeframeRole(
+                                    principal.getUserId(), strategyGroup, timeframeRole)) {
+                        throw new ApiException(
+                                        ErrorCode.CONFLICT,
+                                        HttpStatus.CONFLICT,
+                                        "This timeframe role is already bound in the strategy group")
+                                .withMessageZh("该策略组的 " + timeframeRole + " 周期已绑定策略");
+                    }
                     strategy.setStrategyRole(normalizeRole(request.strategyRole()));
                     strategy.setStrategyGroup(strategyGroup);
                     strategy.setTimeframeRole(timeframeRole);

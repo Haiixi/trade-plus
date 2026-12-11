@@ -16,6 +16,13 @@ public interface StrategyRepository extends JpaRepository<Strategy, Long> {
 
     List<Strategy> findByUserIdOrderByUpdatedAtDesc(Long userId);
 
+    /** B35：同一用户的策略组内，一个周期角色只能绑定一个策略。 */
+    boolean existsByUserIdAndStrategyGroupAndTimeframeRole(
+            Long userId, String strategyGroup, String timeframeRole);
+
+    List<Strategy> findByUserIdAndStrategyGroupOrderByTimeframeRoleAsc(
+            Long userId, String strategyGroup);
+
     /** 平台内置策略按稳定键查询（幂等 seed 与只读守卫用）。 */
     Optional<Strategy> findByBuiltinKey(String builtinKey);
 
