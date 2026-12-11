@@ -699,6 +699,50 @@ def _macd(a, fast, slow, signal):
         hist[idx] = dif[idx] - dea_series[i]
     return dif, dea, hist
 ''')
+_helper("_supertrend", '''
+def _supertrend(h, l, c, factor, period):
+    period = int(period)
+    factor = float(factor)
+    tr = [None] * len(c)
+    for i in range(len(c)):
+        if i == 0:
+            tr[i] = h[i] - l[i]
+        else:
+            tr[i] = max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1]))
+    atr = _rma(tr, period)
+    upper = [None] * len(c)
+    lower = [None] * len(c)
+    st = [None] * len(c)
+    direction = [None] * len(c)
+    prev_upper = None
+    prev_lower = None
+    prev_dir = 1
+    for i in range(len(c)):
+        if atr[i] is None:
+            continue
+        hl2 = (h[i] + l[i]) / 2.0
+        basic_upper = hl2 + factor * atr[i]
+        basic_lower = hl2 - factor * atr[i]
+        if prev_upper is None:
+            final_upper = basic_upper
+            final_lower = basic_lower
+            d = -1 if c[i] > final_upper else 1
+        else:
+            final_upper = basic_upper if (basic_upper < prev_upper or c[i - 1] > prev_upper) else prev_upper
+            final_lower = basic_lower if (basic_lower > prev_lower or c[i - 1] < prev_lower) else prev_lower
+            if prev_dir == 1:
+                d = -1 if c[i] > final_upper else 1
+            else:
+                d = 1 if c[i] < final_lower else -1
+        upper[i] = final_upper
+        lower[i] = final_lower
+        st[i] = final_lower if d == -1 else final_upper
+        direction[i] = d
+        prev_upper = final_upper
+        prev_lower = final_lower
+        prev_dir = d
+    return st, direction
+''')
 _helper("_stoch", '''
 def _stoch(c, h, l, n):
     n = int(n)
@@ -985,6 +1029,22 @@ class _CodeGen:
             for length_arg in args[1:]:
                 self._note_period(length_arg)
             return f"_macd({', '.join(self.emit_expr(a, line) for a in args)})"
+        if name == "ta.supertrend":
+            if len(args) != 2:
+                raise TranspileError("ta.supertrend(factor, atrPeriod) requires 2 arguments", line)
+            if args[0][0] == "call" and args[0][1] == "ta.atr":
+                raise TranspileError(
+                    "ta.supertrend(factor, atrPeriod) does not accept an ATR series as factor; "
+                    "ta.supertrend(ta.atr(...), ...) is outside the v1 subset",
+                    line,
+                )
+            self.helper("_supertrend")
+            self.base_series.update(("high", "low", "close"))
+            self._note_period(args[1])
+            return (
+                f"_supertrend(high, low, close, "
+                f"{self.emit_expr(args[0], line)}, {self.emit_expr(args[1], line)})"
+            )
         if name == "ta.vwap":
             if len(args) != 1:
                 raise TranspileError("ta.vwap(source) requires one argument", line)
@@ -1099,6 +1159,7 @@ _HELPER_DEPS: dict[str, tuple[str, ...]] = {
     "_atr": ("_rma", "_tr"),
     "_rsi": ("_rma",),
     "_macd": ("_ema",),
+    "_supertrend": ("_rma",),
     "_m_pow": ("_ew2",),
 }
 

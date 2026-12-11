@@ -17,6 +17,7 @@
 | B45 | ◐ | 新增 `platform-scripts/pure_smc.py`，结构事件 + 区域止损；平台 seeder 注册由 B 完成 |
 | B46 | ✅ | `test_p0_acceptance.py`：15m 重放一致性 + 区域止损反推手数 |
 | B47 | ✅ | `test_hand_calculations.py`：8 组 ETH 2x/短线波段/窄常规宽区域手算 |
+| D01 | ✅ | `ta.supertrend(factor, atrPeriod)` 元组转译 + `_supertrend` helper；非标准 `ta.supertrend(ta.atr(...), factor)` 仍作为已知缺口报清晰错误 |
 | D15 | ✅ | VWAP 文档已补 2026-12-11 实现说明 |
 
 ## 对外契约（已冻结）
@@ -65,10 +66,11 @@
 
 ## 待办（A 继续）
 
-- D01–D05/D10：Pine 转译/预览/真实数据回放。
+- D02–D05/D10：HA `:=`、Swing Points、`request.security`、当前 bar 预览、真实数据回放。
 - B34/B35：如 B 需要 DB 字段/接口，A 只提供 payload；不在 A 分支改 Java。
 - B41：等 B 增加 `backtest_results` 列后，`backtest/db.py` 透传 `average_r/expectancy/rejection_rate`。
 - B42：三组对照报告（依赖 B 的 seeder 注册 B44/B45）。
+- D01 跟进：如产品要求支持 `ta.supertrend(ta.atr(...), factor)` 旧式写法，再扩展 `_supertrend_from_atr`。
 
 ## 验证
 

@@ -51,6 +51,15 @@ plot(basis + rng * factor, "Up")
 plot(basis - rng * factor, "Down")
 """
 
+SUPERTREND_SCRIPT = """//@version=5
+indicator("Supertrend", overlay=true)
+factor = input.float(3.0, minval=0.1)
+atrLen = input.int(14, minval=1)
+[st, dir] = ta.supertrend(factor, atrLen)
+plot(st, "ST")
+plot(dir, "Dir", style=plot.style_histogram)
+"""
+
 
 def _bars(count: int, seed: int = 7) -> list[dict[str, str]]:
     import random
@@ -109,6 +118,29 @@ def test_transpile_bollinger_overlay() -> None:
 def test_transpile_atr_with_expression_arg() -> None:
     result = transpile(ATR_SCRIPT)
     assert result["status"] == "OK", result
+
+
+def test_transpile_supertrend_tuple() -> None:
+    result = transpile(SUPERTREND_SCRIPT)
+    assert result["status"] == "OK", result
+    meta = result["meta"]
+    assert [s["key"] for s in meta["series"]] == ["st", "dir"]
+    assert [p["key"] for p in meta["params"]] == ["factor", "atrlen"]
+    bars = _bars(120)
+    rows = compute_series(
+        result["sourceText"],
+        bars,
+        {"factor": 3.0, "atrlen": 14},
+        None,
+        {"st", "dir"},
+    )
+    assert rows
+    for row in rows:
+        values = row["values"]
+        if "st" in values:
+            assert float(values["st"]) > 0
+        if "dir" in values:
+            assert float(values["dir"]) in (-1, 1)
 
 
 def test_transpile_history_index_and_ternary() -> None:
