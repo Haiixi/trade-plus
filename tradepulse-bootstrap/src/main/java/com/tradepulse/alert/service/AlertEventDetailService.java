@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +21,7 @@ import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Order;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
+import com.tradepulse.position.repo.PositionPlanRepository;
 import com.tradepulse.strategy.domain.Signal;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.repo.SignalRepository;
@@ -69,6 +71,7 @@ public class AlertEventDetailService {
     private final SignalRepository signalRepository;
     private final StrategyRepository strategyRepository;
     private final TradeTaskRepository tradeTaskRepository;
+    private final PositionPlanRepository planRepository;
     private final JsonMapper jsonMapper;
 
     /** 一页事件的详情：共享页内缓存，避免同 id 重复查询。 */
@@ -189,6 +192,25 @@ public class AlertEventDetailService {
         if (!filled) {
             addFact(facts, "拒绝原因", AlertTexts.reasonZh(order.getRejectReason()));
         }
+        // B20：订单 → 计划 → 信号 / 区域，提醒详情可完整追溯。
+        String planPublicId = planPublicId(order);
+        if (planPublicId != null) {
+            addFact(facts, "计划", shortId(planPublicId));
+            try {
+                planRepository
+                        .findByPublicIdAndUserId(UUID.fromString(planPublicId), event.getUserId())
+                        .ifPresent(plan -> {
+                            if (plan.getSignalId() != null) {
+                                addFact(facts, "信号", "#" + plan.getSignalId());
+                            }
+                            if (plan.getZonePublicId() != null) {
+                                addFact(facts, "区域", shortId(plan.getZonePublicId().toString()));
+                            }
+                        });
+            } catch (IllegalArgumentException ignored) {
+                // clientOrderId 不是合法计划 UUID 时只展示原始短 id
+            }
+        }
 
         return new AlertViews.Detail(
                 filled ? "订单全部成交" : "订单被拒绝",
@@ -196,6 +218,19 @@ public class AlertEventDetailService {
                 AlertTexts.accountSource(account),
                 filled ? "到模拟盘查看持仓" : "检查现金与持仓后重试；仍失败请查看账户限额",
                 orderLinks(order, account));
+    }
+
+    private static String planPublicId(Order order) {
+        String clientOrderId = order.getClientOrderId();
+        if (clientOrderId == null || !clientOrderId.startsWith("plan-")) {
+            return null;
+        }
+        String value = clientOrderId.substring("plan-".length()).trim();
+        return value.isEmpty() ? null : value;
+    }
+
+    private static String shortId(String value) {
+        return value.length() <= 8 ? value : value.substring(0, 8);
     }
 
     /** 订单相关深链：模拟盘持仓 + 所属交易（有交易归因时）。 */
