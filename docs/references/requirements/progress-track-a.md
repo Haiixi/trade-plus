@@ -19,6 +19,9 @@
 | B46 | ✅ | `test_p0_acceptance.py`：15m 重放一致性 + 区域止损反推手数 |
 | B47 | ✅ | `test_hand_calculations.py`：8 组 ETH 2x/短线波段/窄常规宽区域手算 |
 | D01 | ✅ | `ta.supertrend(factor, atrPeriod)` 元组转译 + `_supertrend` helper；非标准 `ta.supertrend(ta.atr(...), factor)` 仍作为已知缺口报清晰错误 |
+| D02 | ✅ | Heikin Ashi `var haOpen` + `haOpen :=` 递归模式降为 `_heikin_ashi_open` helper；通用 `:=` 仍不在 v1 子集 |
+| D03 | ✅ | Swing Points `for i = 0 to right` + `ph/pl :=` 模式降为 `_swing_flags` helper；通用 `for` 仍不在 v1 子集 |
+| D04 | ✅ | `request.security(sym, "D"/"1D", close)` 支持日线收盘（前一日已收盘、无未来函数）；其他周期明确拒绝 |
 | D15 | ✅ | VWAP 文档已补 2026-12-11 实现说明 |
 
 ## 对外契约（已冻结）
@@ -67,13 +70,14 @@
 
 ## 待办（A 继续）
 
-- D02–D05/D10：HA `:=`、Swing Points、`request.security`、当前 bar 预览、真实数据回放。
+- D05：当前 bar 预览（AC-10 PARTIAL，预览层默认关闭）。
+- D10：SMC 真实数据回放（本地无 DB 时 skip）。
 - B34/B35：如 B 需要 DB 字段/接口，A 只提供 payload；不在 A 分支改 Java。
 - B41：等 B 增加 `backtest_results` 列后，`backtest/db.py` 透传 `average_r/expectancy/rejection_rate`。
 - B42：三组对照报告（依赖 B 的 seeder 注册 B44/B45）。
-- D01 跟进：如产品要求支持 `ta.supertrend(ta.atr(...), factor)` 旧式写法，再扩展 `_supertrend_from_atr`。
+- D01/D02/D03：当前是模式化支持（HA/Swing/标准 supertrend）；通用 `:=`/`for`/ATR-series supertrend 仍作为后续扩展。
 
 ## 验证
 
-- Python 全量：`659 passed, 5 skipped`（本批次完成时）。
+- Python 全量：`662 passed, 5 skipped`（本批次完成时）。
 - 新增测试：`test_permission_core.py`、`test_baseline_strategies.py`、`test_hand_calculations.py`、`test_p0_acceptance.py`、`test_backtest_compare.py`。

@@ -163,7 +163,7 @@ def test_conditional_branch_is_emitted_not_folded() -> None:
         (
             '//@version=5\nindicator("t")\nx = ta.sma(close, 14)\n'
             'q = request.security("B", "1", close)\nplot(x)\n',
-            "request.security is outside the v1 subset",
+            "request.security only supports daily close",
             4,
             5,
         ),

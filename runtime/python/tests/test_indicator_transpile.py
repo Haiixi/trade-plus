@@ -60,6 +60,41 @@ plot(st, "ST")
 plot(dir, "Dir", style=plot.style_histogram)
 """
 
+HEIKIN_ASHI_SCRIPT = """//@version=5
+indicator("Heikin Ashi", overlay=true)
+var float haOpen = 0.0
+haClose = (open + high + low + close) / 4
+haOpen := haOpen == 0.0 ? haClose : (haOpen[1] + haClose[1]) / 2
+haHigh = math.max(high, haOpen, haClose)
+haLow = math.min(low, haOpen, haClose)
+plot(haOpen, "HA Open")
+plot(haClose, "HA Close")
+plot(haHigh, "HA High")
+plot(haLow, "HA Low")
+"""
+
+SWING_POINTS_SCRIPT = """//@version=5
+indicator("Swing Points", overlay=true)
+left = input.int(5, "Left Bars", minval=1)
+right = input.int(5, "Right Bars", minval=1)
+ph = true
+pl = true
+for i = 0 to right
+    ph := ph and high[i] <= high
+    pl := pl and low[i] >= low
+plot(ph ? high : na, "Swing High", style=plot.style_circles, color=color.green)
+plot(pl ? low : na, "Swing Low", style=plot.style_circles, color=color.red)
+plot(close, "Close", color=color.gray)
+"""
+
+MTF_DAILY_SCRIPT = """//@version=5
+indicator("MTF Daily Close", overlay=true)
+tf = input.timeframe("D", "Timeframe")
+dClose = request.security(syminfo.tickerid, tf, close)
+plot(dClose, "Daily Close", color=color.blue, linewidth=2)
+plot(close, "Current Close", color=color.gray)
+"""
+
 
 def _bars(count: int, seed: int = 7) -> list[dict[str, str]]:
     import random
@@ -143,6 +178,73 @@ def test_transpile_supertrend_tuple() -> None:
             assert float(values["dir"]) in (-1, 1)
 
 
+def test_transpile_heikin_ashi_reassignment() -> None:
+    result = transpile(HEIKIN_ASHI_SCRIPT)
+    assert result["status"] == "OK", result
+    assert [s["key"] for s in result["meta"]["series"]] == [
+        "ha_open",
+        "ha_close",
+        "ha_high",
+        "ha_low",
+    ]
+    rows = compute_series(
+        result["sourceText"], _bars(60), {}, None,
+        {"ha_open", "ha_close", "ha_high", "ha_low"},
+    )
+    assert rows
+    first = rows[0]["values"]
+    assert first["ha_open"] == first["ha_close"]
+
+
+def test_transpile_swing_points_loop() -> None:
+    result = transpile(SWING_POINTS_SCRIPT)
+    assert result["status"] == "OK", result
+    meta = result["meta"]
+    assert [p["key"] for p in meta["params"]] == ["left", "right"]
+    assert [s["key"] for s in meta["series"]] == [
+        "swing_high",
+        "swing_low",
+        "close",
+    ]
+    rows = compute_series(
+        result["sourceText"], _bars(60), {"left": 5, "right": 5}, None,
+        {"swing_high", "swing_low", "close"},
+    )
+    assert rows
+    assert any("swing_high" in row["values"] for row in rows)
+    assert any("swing_low" in row["values"] for row in rows)
+
+
+def test_transpile_request_security_daily_close() -> None:
+    result = transpile(MTF_DAILY_SCRIPT)
+    assert result["status"] == "OK", result
+    assert [s["key"] for s in result["meta"]["series"]] == [
+        "daily_close",
+        "current_close",
+    ]
+    bars = []
+    for day in (1, 2, 3):
+        for hour in range(4):
+            bars.append(
+                {
+                    "openTime": f"2026-01-0{day}T{hour:02d}:00:00Z",
+                    "open": "100",
+                    "high": "101",
+                    "low": "99",
+                    "close": str(100 + day + hour),
+                    "volume": "10",
+                }
+            )
+    rows = compute_series(
+        result["sourceText"], bars, {}, None, {"daily_close", "current_close"}
+    )
+    assert rows
+    values = [row["values"].get("daily_close") for row in rows]
+    assert values[0] is None
+    assert values[4] is not None  # 第二根日线开始使用前一日收盘
+
+
+
 def test_transpile_history_index_and_ternary() -> None:
     script = """//@version=5
 indicator("Mom")
@@ -218,7 +320,7 @@ def test_semantic_rsi_transpiled_close_to_wilder() -> None:
         ("//@version=5\nif close > 100\n    plot(close)", "blocks"),
         ("//@version=5\nx = 1\nx := 2\nplot(close)", ":="),
         ("//@version=5\nf(a) => a + 1\nplot(f(close))", "=>"),
-        ("//@version=5\nplot(request.security(syminfo.tickerid, \"1D\", close))", "v1 subset"),
+        ("//@version=5\nplot(request.security(syminfo.tickerid, \"1\", close))", "request.security only supports daily close"),
         ("//@version=4\nindicator(\"X\")\nplot(close)", "v5"),
         ("x = 1 + 2", "识别方言"),
     ],
