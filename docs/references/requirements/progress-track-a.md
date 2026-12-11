@@ -13,6 +13,7 @@
 | B28 | ✅ | R1–R8 矩阵 `core_permission_state`，输出 `state/allowLong/allowShort/sizeMultiplier/reason/checks` |
 | B29 | ✅ | HTF 供需区、前高/前低拒绝、HTF CHoCH、LH+LL/HH+HL 结构点，优先级 R1/R2 > R3/R4 > R5/R6 > R7 > R8 |
 | B41 | ◐ | `BacktestState` 增加 `signal_count`、`skipped_signals`、`closed_pnls`、`r_multiples`、`average_r`、`expectancy`、`rejection_rate`；DB 列由 B 持久化 |
+| B42 | ◐ | `backtest/compare.py` 可在同一段 K 线直接跑纯趋势/纯 SMC/趋势+SMC 三组并输出指标；平台 seeder/UI 接入由 B 完成 |
 | B44 | ◐ | 新增 `platform-scripts/pure_trend.py`，ATR 止损、2R 止盈；平台 seeder 注册由 B 完成 |
 | B45 | ◐ | 新增 `platform-scripts/pure_smc.py`，结构事件 + 区域止损；平台 seeder 注册由 B 完成 |
 | B46 | ✅ | `test_p0_acceptance.py`：15m 重放一致性 + 区域止损反推手数 |
@@ -74,5 +75,5 @@
 
 ## 验证
 
-- Python 全量：`651 passed, 5 skipped`（本批次完成时）。
-- 新增测试：`test_permission_core.py`、`test_baseline_strategies.py`、`test_hand_calculations.py`、`test_p0_acceptance.py`。
+- Python 全量：`659 passed, 5 skipped`（本批次完成时）。
+- 新增测试：`test_permission_core.py`、`test_baseline_strategies.py`、`test_hand_calculations.py`、`test_p0_acceptance.py`、`test_backtest_compare.py`。
