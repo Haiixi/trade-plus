@@ -233,9 +233,10 @@ export function PositionZoneWindow({
     setView('detail');
   };
   const openCalcDetail = () => {
-    // 无活动点位时用表单当前三价构造手动点位（修复 N5）；
-    // loadSeedDetail 对手动点位直接复用最近一次计算结果，不额外发请求
-    const seed = activeSeed ?? manualFormSeed({
+    // 只有表单与策略 seed 完全一致时才看 seed 的定价解释；
+    // 否则用表单当前三价构造手动点位，保证“计算详情”算的就是屏幕上的价格。
+    const seedForForm = activeSeed && !seedDiffersFromForm(activeSeed, form) ? activeSeed : null;
+    const seed = seedForForm ?? manualFormSeed({
       direction: form.direction,
       entry: form.entry,
       stop: form.stop,
