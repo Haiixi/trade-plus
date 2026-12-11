@@ -5,7 +5,6 @@ import java.math.BigDecimal;
 import org.springframework.stereotype.Component;
 
 import com.tradepulse.paper.domain.Account;
-import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.position.domain.OrderDirection;
@@ -18,7 +17,8 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>与熔断闸门（{@link com.tradepulse.position.service.KillSwitchOrderOpeningGate}）相互独立：
  * 解冻不清除熔断，复位也不解冻。实现只做只读判断，不产生副作用；开仓 / 减仓判定
- * 复用 {@link OrderDirection#reducing}，口径与熔断闸门一致。
+ * 复用 {@link OrderDirection#reducing}（显式开平标记优先，旧式请求按多头数量合计），
+ * 口径与熔断闸门一致。
  */
 @Component
 @RequiredArgsConstructor
@@ -28,16 +28,23 @@ public class FrozenAccountOrderOpeningGate implements OrderOpeningGate {
     private final PositionRepository positionRepository;
 
     @Override
-    public String blockReason(Long accountId, String instrumentId, String side, BigDecimal quantity) {
+    public String blockReason(
+            Long accountId,
+            String instrumentId,
+            String side,
+            BigDecimal quantity,
+            String positionEffect,
+            String direction) {
         Account account = accountId == null ? null : accountRepository.findById(accountId).orElse(null);
         if (account == null || !Account.STATUS_FROZEN.equals(account.getStatus())) {
             return null;
         }
-        BigDecimal held = positionRepository
-                .findByAccountIdAndInstrumentId(accountId, instrumentId)
-                .map(Position::getQuantity)
-                .orElse(BigDecimal.ZERO);
-        if (OrderDirection.reducing(side, quantity, held)) {
+        // 显式 CLOSE 直接放行，不查持仓；旧式请求才需要持有量（所有资金桶多头之和）
+        BigDecimal held = positionEffect == null || positionEffect.isBlank()
+                ? OrderDirection.heldLongQuantity(
+                        positionRepository.findAllByAccountIdAndInstrumentId(accountId, instrumentId))
+                : BigDecimal.ZERO;
+        if (OrderDirection.reducing(side, positionEffect, quantity, held)) {
             return null;
         }
         String reason = account.getFrozenReason() == null || account.getFrozenReason().isBlank()

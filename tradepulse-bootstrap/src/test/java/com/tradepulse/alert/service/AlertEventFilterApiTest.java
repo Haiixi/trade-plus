@@ -472,6 +472,67 @@ class AlertEventFilterApiTest {
     }
 
     @Test
+    void detail_positionLiquidated_showsDirectionLeverageAndReturnedMargin() throws Exception {
+        TestUser user = newUser();
+        String instr = seedInstrument("BINANCE:SPOT:TFPL", AssetClass.CRYPTO, "强平标的");
+        Account account = accountRepository.save(new Account(
+                UUID.randomUUID(), user.userId(), "PAPER", "CRYPTO", "USDT",
+                new BigDecimal("1000"), "强平户", Instant.now()));
+        String payload = "{\"orderId\":1,\"accountId\":" + account.getId()
+                + ",\"instrumentId\":\"" + instr + "\""
+                + ",\"direction\":\"SHORT\",\"leverage\":3"
+                + ",\"liquidationPrice\":\"150.5\",\"fillPrice\":\"150.5\""
+                + ",\"quantity\":\"2\",\"returnedMargin\":\"25.5\"}";
+        AlertEvent event = eventRepository.save(seedRawEvent(user.userId(), "POSITION_LIQUIDATED", "CRITICAL",
+                "已强平 " + instr, "做空，杠杆 3 倍，强平价 150.5，数量 2，退回保证金 25.5",
+                payload, instr, "CRYPTO", Instant.now(), null));
+
+        JsonNode detail = detailOf(user, event);
+        assertThat(detail.path("trigger").asString()).isEqualTo("已强平 " + instr);
+        Map<String, String> facts = facts(detail);
+        assertThat(facts.get("账户")).isEqualTo("强平户");
+        assertThat(facts.get("标的")).contains("TFPL").contains("强平标的");
+        assertThat(facts.get("方向")).isEqualTo("做空");
+        assertThat(facts.get("杠杆")).isEqualTo("3 倍");
+        assertThat(facts.get("强平价")).isEqualTo("150.5");
+        assertThat(facts.get("成交价")).isEqualTo("150.5");
+        assertThat(facts.get("数量")).isEqualTo("2");
+        assertThat(facts.get("退回保证金")).isEqualTo("25.5 USDT");
+        assertThat(detail.path("suggestedAction").asString()).contains("强平").contains("模拟盘");
+        assertThat(detail.path("links").get(0).path("kind").asString()).isEqualTo("position");
+    }
+
+    @Test
+    void detail_marginWarning_showsBufferFactsAndSuggestsReduceOrAddMargin() throws Exception {
+        TestUser user = newUser();
+        String instr = seedInstrument("BINANCE:SPOT:TFMW", AssetClass.CRYPTO, "预警标的");
+        Account account = accountRepository.save(new Account(
+                UUID.randomUUID(), user.userId(), "PAPER", "CRYPTO", "USDT",
+                new BigDecimal("1000"), "预警户", Instant.now()));
+        String payload = "{\"accountId\":" + account.getId()
+                + ",\"instrumentId\":\"" + instr + "\""
+                + ",\"direction\":\"LONG\",\"leverage\":2"
+                + ",\"markPrice\":\"60.4\",\"liquidationPrice\":\"50.5\""
+                + ",\"adversePct\":39.6,\"thresholdPct\":39.6}";
+        AlertEvent event = eventRepository.save(seedRawEvent(user.userId(), "MARGIN_WARNING", "WARN",
+                "逼近强平：" + instr,
+                "标的 " + instr + "（做多，杠杆 2 倍）现价 60.4，强平价 50.5，剩余缓冲 20.0%，请减仓或追加保证金",
+                payload, instr, "CRYPTO", Instant.now(), null));
+
+        JsonNode detail = detailOf(user, event);
+        assertThat(detail.path("trigger").asString()).isEqualTo("逼近强平：" + instr);
+        Map<String, String> facts = facts(detail);
+        assertThat(facts.get("方向")).isEqualTo("做多");
+        assertThat(facts.get("杠杆")).isEqualTo("2 倍");
+        assertThat(facts.get("现价")).isEqualTo("60.4");
+        assertThat(facts.get("强平价")).isEqualTo("50.5");
+        assertThat(facts.get("不利变动")).isEqualTo("39.6%");
+        assertThat(facts.get("告警阈值")).isEqualTo("39.6%");
+        assertThat(detail.path("suggestedAction").asString()).contains("减仓").contains("追加保证金");
+        assertThat(detail.path("links").get(0).path("kind").asString()).isEqualTo("position");
+    }
+
+    @Test
     void detail_riskType_knownKeysChinese_unknownKeysSkipped() throws Exception {
         TestUser user = newUser();
         Account account = accountRepository.save(new Account(

@@ -7,12 +7,22 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
+import com.tradepulse.auth.domain.User;
+import com.tradepulse.auth.domain.UserRole;
+import com.tradepulse.auth.domain.UserStatus;
+import com.tradepulse.auth.repo.UserRepository;
 import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.repo.CandleRepository;
+import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.domain.Position;
+import com.tradepulse.paper.repo.AccountRepository;
+import com.tradepulse.paper.repo.PositionRepository;
 
 /**
  * 账户估值两种取价口径（需求 §16.4）：
@@ -23,11 +33,55 @@ import com.tradepulse.marketdata.repo.CandleRepository;
 @SpringBootTest
 class AccountValuationServiceTest {
 
+    private static final String CLASS_EMAIL = "valuation-margin@test.local";
+
     @Autowired
     private AccountValuationService valuationService;
 
     @Autowired
     private CandleRepository candleRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private AccountRepository accountRepository;
+
+    @Autowired
+    private PositionRepository positionRepository;
+
+    @Autowired
+    private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
+
+    private Long userId;
+
+    @BeforeEach
+    void setUp() {
+        cleanup();
+        Instant now = Instant.now();
+        User user = userRepository.save(new User(
+                UUID.randomUUID(), CLASS_EMAIL,
+                "$2a$10$valuationmarginfixturehash00000000000000000000",
+                UserRole.USER, UserStatus.ACTIVE, 0, now, now));
+        userId = user.getId();
+    }
+
+    @AfterEach
+    void tearDown() {
+        cleanup();
+    }
+
+    private void cleanup() {
+        transactionTemplate.executeWithoutResult(status ->
+                userRepository.findByEmailIgnoreCase(CLASS_EMAIL).ifPresent(user -> {
+                    for (Account account : accountRepository.findByUserIdOrderByCreatedAtDesc(user.getId())) {
+                        positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId())
+                                .forEach(positionRepository::delete);
+                        accountRepository.delete(account);
+                    }
+                    userRepository.delete(user);
+                }));
+    }
 
     private static Candle candle(
             String instrumentId, String interval, Instant openTime, String close) {
@@ -89,5 +143,62 @@ class AccountValuationServiceTest {
                 instrumentId, "5m", Instant.now().minus(5, ChronoUnit.MINUTES), "102.5"));
 
         assertThat(valuationService.markPrice(instrumentId)).isEmpty();
+    }
+
+    // —— 需求 A12：保证金持仓的权益口径 ——
+
+    private Account newAccount(String cash) {
+        return accountRepository.save(new Account(
+                UUID.randomUUID(), userId, "PAPER", "CRYPTO", "USDT",
+                new BigDecimal(cash), "估值测试", Instant.now()));
+    }
+
+    private void savePosition(
+            Account account, String instrumentId, String qty, String avg, String direction,
+            int leverage, String margin) {
+        Position position = new Position(
+                account.getId(), instrumentId, new BigDecimal(qty), new BigDecimal(avg), null);
+        position.setDirection(direction);
+        position.setLeverage(leverage);
+        position.setMargin(new BigDecimal(margin));
+        positionRepository.save(position);
+    }
+
+    private String candleInstrument(String close) {
+        String instrumentId = "TEST:EQ:" + UUID.randomUUID().toString().substring(0, 8);
+        candleRepository.save(candle(
+                instrumentId, "1d", Instant.now().minus(1, ChronoUnit.DAYS), close));
+        return instrumentId;
+    }
+
+    /** 2 倍多头：现金 950 + 保证金 50 + 浮盈 10（标记价 110、均价 100、数量 1）= 1010。 */
+    @Test
+    void equityOf_twoXLongIsCashPlusMarginPlusUnrealized() {
+        String instrumentId = candleInstrument("110");
+        Account account = newAccount("950");
+        savePosition(account, instrumentId, "1", "100", "LONG", 2, "50");
+
+        assertThat(valuationService.equityOf(account)).isEqualByComparingTo("1010");
+    }
+
+    /** 空头：现金 950 + 保证金 50 + 浮盈 10（均价 100、标记价 90、数量 1）= 1010。 */
+    @Test
+    void equityOf_shortUsesReversedUnrealized() {
+        String instrumentId = candleInstrument("90");
+        Account account = newAccount("950");
+        savePosition(account, instrumentId, "1", "100", "SHORT", 2, "50");
+
+        assertThat(valuationService.equityOf(account)).isEqualByComparingTo("1010");
+    }
+
+    /** 存量行 margin = 0 的 1 倍多头：与旧公式「现金 + 数量 × 标记价」一致。 */
+    @Test
+    void equityOf_legacyLongWithoutMarginMatchesOldFormula() {
+        String instrumentId = candleInstrument("105");
+        Account account = newAccount("0");
+        savePosition(account, instrumentId, "2", "100", "LONG", 1, "0");
+
+        // 旧公式：0 + 2 × 105 = 210
+        assertThat(valuationService.equityOf(account)).isEqualByComparingTo("210");
     }
 }

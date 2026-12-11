@@ -20,6 +20,7 @@ import com.tradepulse.paper.repo.FillRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.position.domain.PositionPlan;
 import com.tradepulse.position.repo.PositionPlanRepository;
+import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.service.AccountValuationService;
 
 import lombok.RequiredArgsConstructor;
@@ -36,9 +37,9 @@ import tools.jackson.databind.json.JsonMapper;
  *       取不到再退估值口径 markPrice（1d → 1h），仍取不到回退建仓均价并标记
  *       markPriceSource = AVG_PRICE。来源标记只有 CANDLE / AVG_PRICE 两档，
  *       取价规则由前端在悬停说明里解释；</li>
- *   <li>止损 / 止盈：与持仓监控同源——同账户同标的最近一次 EXECUTED 计划 input 的
- *       stop / target，没有计划或字段缺失为 null；</li>
- *   <li>来源：该账户该标的存在成交记录为 FILLS，否则 LEGACY（历史或导入数据）。</li>
+ *   <li>止损 / 止盈（需求 A12）：同账户同标的、<b>方向一致</b>、最近一次 EXECUTED 计划 input 的
+ *       stop / target；计划方向取计划 input 的 side；找不到为 null；</li>
+ *   <li>来源：该账户该标的存在同方向成交记录为 FILLS，否则 LEGACY（历史或导入数据）。</li>
  * </ul>
  *
  * <p>只读视图，不落库；只用于 getAccount / updateAccount / 标记测试账户等账户详情接口
@@ -54,6 +55,8 @@ public class PaperPositionViewService {
     static final String MARK_SOURCE_AVG_PRICE = "AVG_PRICE";
     static final String SOURCE_FILLS = "FILLS";
     static final String SOURCE_LEGACY = "LEGACY";
+    static final String DIRECTION_LONG = "LONG";
+    static final String DIRECTION_SHORT = "SHORT";
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     /** 浮动盈亏百分比的小数位（百分点，4 位小数）。 */
@@ -63,6 +66,7 @@ public class PaperPositionViewService {
     private final InstrumentRepository instrumentRepository;
     private final FillRepository fillRepository;
     private final PositionPlanRepository planRepository;
+    private final StrategyAllocationRepository allocationRepository;
     private final AccountValuationService valuationService;
     private final JsonMapper jsonMapper;
 
@@ -87,35 +91,53 @@ public class PaperPositionViewService {
         String markPriceSource = mark.isPresent() ? MARK_SOURCE_CANDLE : MARK_SOURCE_AVG_PRICE;
 
         BigDecimal quantity = position.getQuantity();
+        String direction = directionOf(position);
+        boolean isLong = DIRECTION_LONG.equals(direction);
         BigDecimal marketValue = quantity.multiply(markPrice);
-        BigDecimal unrealizedPnl = markPrice.subtract(position.getAvgPrice()).multiply(quantity);
+        // 需求 A12：多头 (现价 − 均价) × 数量；空头 (均价 − 现价) × 数量
+        BigDecimal unrealizedPnl = isLong
+                ? markPrice.subtract(position.getAvgPrice()).multiply(quantity)
+                : position.getAvgPrice().subtract(markPrice).multiply(quantity);
         BigDecimal cost = position.getAvgPrice().multiply(quantity);
         String unrealizedPnlPct = cost.signum() == 0
                 ? "0"
                 : unrealizedPnl.multiply(HUNDRED).divide(cost, PCT_SCALE, RoundingMode.HALF_UP)
                         .stripTrailingZeros().toPlainString();
 
-        // 止损 / 止盈：同账户同标的最近一次 EXECUTED 计划的 input.stop / input.target
+        // 有效保证金：持仓 margin 大于 0 取它，否则取数量 × 均价（旧引擎建的存量行 margin = 0）
+        BigDecimal effectiveMargin = position.getMargin() != null && position.getMargin().signum() > 0
+                ? position.getMargin()
+                : quantity.multiply(position.getAvgPrice());
+        String marginReturnPct = effectiveMargin.signum() == 0
+                ? null
+                : unrealizedPnl.multiply(HUNDRED)
+                        .divide(effectiveMargin, PCT_SCALE, RoundingMode.HALF_UP)
+                        .stripTrailingZeros().toPlainString();
+
+        // 止损 / 止盈：同账户同标的、方向一致、最近一次 EXECUTED 计划的 input.stop / input.target
         BigDecimal stopPrice = null;
         BigDecimal targetPrice = null;
-        List<PositionPlan> plans = planRepository
-                .findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
-                        account.getId(),
-                        position.getInstrumentId(),
-                        PositionPlan.Status.EXECUTED.name(),
-                        PageRequest.of(0, 1));
-        if (!plans.isEmpty()) {
-            BigDecimal[] stopTarget = parseStopTarget(plans.get(0));
+        PositionPlan plan = latestExecutedPlanOfDirection(
+                account.getId(), position.getInstrumentId(), direction);
+        if (plan != null) {
+            BigDecimal[] stopTarget = parseStopTarget(plan);
             stopPrice = stopTarget[0];
             targetPrice = stopTarget[1];
         }
 
-        // 成交来源统计：fills 经 orders 关联账户与标的
+        // 成交来源统计：fills 经 orders 关联；只统计同方向的成交（orders.direction 缺省 LONG）
         FillRepository.FillSummary fills = fillRepository
-                .summarizeByAccountAndInstrument(account.getId(), position.getInstrumentId());
+                .summarizeByAccountAndInstrumentAndDirection(
+                        account.getId(), position.getInstrumentId(), direction);
         long fillCount = fills == null ? 0 : fills.getFillCount();
         Instant firstFillAt = fills == null ? null : fills.getFirstAt();
         Instant lastFillAt = fills == null ? null : fills.getLastAt();
+
+        String allocationPublicId = position.getAllocationId() == null
+                ? null
+                : allocationRepository.findById(position.getAllocationId())
+                        .map(allocation -> allocation.getPublicId().toString())
+                        .orElse(null);
 
         return new PositionResponse(
                 position.getInstrumentId(),
@@ -124,7 +146,7 @@ public class PaperPositionViewService {
                 instrumentRepository.findByInstrumentId(position.getInstrumentId())
                         .map(instrument -> instrument.getName())
                         .orElse(null),
-                quantity.signum() < 0 ? "SHORT" : "LONG",
+                direction,
                 decimalString(markPrice),
                 markPriceSource,
                 decimalString(marketValue),
@@ -136,7 +158,60 @@ public class PaperPositionViewService {
                 fillCount,
                 firstFillAt,
                 lastFillAt,
-                fillCount > 0 ? SOURCE_FILLS : SOURCE_LEGACY);
+                fillCount > 0 ? SOURCE_FILLS : SOURCE_LEGACY,
+                position.getLeverage() == null ? 1 : position.getLeverage(),
+                decimalString(position.getMargin()),
+                // 1 倍多头不参与强平：不展示强平价
+                isLong && intValue(position.getLeverage()) == 1
+                        ? null
+                        : decimalString(position.getLiquidationPrice()),
+                marginReturnPct,
+                allocationPublicId);
+    }
+
+    /** 持仓方向：取自 direction 列；为空按 LONG（旧持仓）。 */
+    private static String directionOf(Position position) {
+        String direction = position.getDirection();
+        return direction == null || direction.isBlank() || DIRECTION_LONG.equalsIgnoreCase(direction.trim())
+                ? DIRECTION_LONG
+                : DIRECTION_SHORT;
+    }
+
+    private static int intValue(Integer leverage) {
+        return leverage == null ? 1 : leverage;
+    }
+
+    /**
+     * 同账户同标的、方向一致、最近一次 EXECUTED 的计划：先在最近若干条里找方向匹配的，
+     * 找不到再扩大范围；最多扫描 20 条，避免逐条无限查询。
+     */
+    private PositionPlan latestExecutedPlanOfDirection(
+            Long accountId, String instrumentId, String direction) {
+        List<PositionPlan> plans = planRepository
+                .findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
+                        accountId, instrumentId, PositionPlan.Status.EXECUTED.name(), PageRequest.of(0, 20));
+        for (PositionPlan plan : plans) {
+            String planDirection = planDirectionOf(plan);
+            if (planDirection != null && planDirection.equalsIgnoreCase(direction)) {
+                return plan;
+            }
+        }
+        return null;
+    }
+
+    /** 计划 input.side（LONG / SHORT）；缺失按 LONG（旧计划都是多头），解析失败返回 null（跳过该计划）。 */
+    private String planDirectionOf(PositionPlan plan) {
+        try {
+            Map<?, ?> input = jsonMapper.readValue(plan.getInput(), Map.class);
+            Object side = input == null ? null : input.get("side");
+            if (side == null || String.valueOf(side).isBlank()) {
+                return DIRECTION_LONG;
+            }
+            return String.valueOf(side).trim().toUpperCase(java.util.Locale.ROOT);
+        } catch (RuntimeException ex) {
+            log.warn("计划 {} 的 input 解析失败，跳过方向匹配：{}", plan.getPublicId(), ex.getMessage());
+            return null;
+        }
     }
 
     /** 计划 input JSON 的 stop / target；JSON 非法或字段缺失 / 非数字时为 null（不阻断视图）。 */

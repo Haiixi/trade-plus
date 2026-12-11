@@ -337,6 +337,129 @@ class AccountManagementApiTest {
     }
 
     // ------------------------------------------------------------------
+    // 2b. 账户手续费率（A02）
+
+    @Test
+    void createAccount_withFeeRateEchoesIt() throws Exception {
+        String token = loginAccessToken();
+
+        MvcResult created = mockMvc.perform(
+                        post("/api/v1/accounts").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"category\":\"CRYPTO\",\"venue\":\"BINANCE\","
+                                        + "\"name\":\"费率账户\",\"cash\":\"10000\","
+                                        + "\"feeRate\":\"0.001\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.feeRate").value("0.001"))
+                .andReturn();
+        String publicId = jsonField(created, "publicId");
+
+        mockMvc.perform(get("/api/v1/accounts/" + publicId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.feeRate").value("0.001"));
+
+        // 未设置时响应为 null
+        mockMvc.perform(
+                        post("/api/v1/accounts").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"category\":\"CRYPTO\",\"venue\":\"BINANCE\","
+                                        + "\"name\":\"无费率账户\",\"cash\":\"10000\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.feeRate").value(nullValue()));
+    }
+
+    @Test
+    void createAccount_invalidFeeRate_rejectedWithChineseMessage() throws Exception {
+        String token = loginAccessToken();
+
+        for (String invalid : new String[] {"abc", "-0.1", "1", "1.5", "0.123456789"}) {
+            mockMvc.perform(post("/api/v1/accounts").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"category\":\"CRYPTO\",\"venue\":\"BINANCE\","
+                                    + "\"name\":\"非法费率\",\"cash\":\"10000\","
+                                    + "\"feeRate\":\"" + invalid + "\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.messageZh").isNotEmpty())
+                    .andExpect(jsonPath("$.messageZh").value(containsString("feeRate")));
+        }
+    }
+
+    @Test
+    void patch_feeRate_setClearAndOmitSemantics() throws Exception {
+        String token = loginAccessToken();
+        String accountPublicId = createCryptoPaperAccount(token, "费率修改账户");
+
+        // 设置
+        mockMvc.perform(patch("/api/v1/accounts/" + accountPublicId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"feeRate\":\"0.0012\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.feeRate").value("0.0012"));
+
+        // 只改 notes：feeRate 不出现 → 保持
+        mockMvc.perform(patch("/api/v1/accounts/" + accountPublicId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"notes\":\"不动费率\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.feeRate").value("0.0012"));
+
+        // 显式 null 清除
+        mockMvc.perform(patch("/api/v1/accounts/" + accountPublicId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"feeRate\":null}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.feeRate").value(nullValue()));
+
+        // 再次设置后用空串清除
+        mockMvc.perform(patch("/api/v1/accounts/" + accountPublicId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"feeRate\":\"0.0007\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.feeRate").value("0.0007"));
+        mockMvc.perform(patch("/api/v1/accounts/" + accountPublicId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"feeRate\":\"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.feeRate").value(nullValue()));
+
+        // 非法值 → 400 且中文
+        mockMvc.perform(patch("/api/v1/accounts/" + accountPublicId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"feeRate\":\"abc\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.messageZh").value(containsString("feeRate")));
+        mockMvc.perform(patch("/api/v1/accounts/" + accountPublicId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"feeRate\":\"1\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.messageZh").value(containsString("小于 1")));
+        mockMvc.perform(patch("/api/v1/accounts/" + accountPublicId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"feeRate\":\"0.123456789\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.messageZh").value(containsString("8 位小数")));
+
+        // 8 位小数允许
+        mockMvc.perform(patch("/api/v1/accounts/" + accountPublicId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"feeRate\":\"0.12345678\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.feeRate").value("0.12345678"));
+    }
+
+    @Test
+    void patch_feeRate_byOtherUser_forbidden() throws Exception {
+        String token = loginAccessToken();
+        String otherToken = registerAndLogin();
+        String accountPublicId = createCryptoPaperAccount(token, "费率跨用户账户");
+
+        mockMvc.perform(patch("/api/v1/accounts/" + accountPublicId).header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"feeRate\":\"0.001\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    // ------------------------------------------------------------------
     // 3. 创建校验
 
     @Test
@@ -426,7 +549,24 @@ class AccountManagementApiTest {
         mockMvc.perform(get("/api/v1/paper/accounts/" + publicId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.category").value("OWN"))
-                .andExpect(jsonPath("$.balanceSource").value("SYSTEM"));
+                .andExpect(jsonPath("$.balanceSource").value("SYSTEM"))
+                .andExpect(jsonPath("$.feeRate").value(nullValue()));
+    }
+
+    /** 旧接口的列表与详情带出 feeRate（前端列表走旧接口）。 */
+    @Test
+    void oldPaperEndpoints_carryFeeRate() throws Exception {
+        String token = loginAccessToken();
+        String accountPublicId = createCryptoPaperAccountWithFeeRate(token, "旧接口费率账户", "0.0009");
+
+        mockMvc.perform(get("/api/v1/paper/accounts").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.publicId=='" + accountPublicId + "')].feeRate",
+                        org.hamcrest.Matchers.hasItem("0.0009")));
+
+        mockMvc.perform(get("/api/v1/paper/accounts/" + accountPublicId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.feeRate").value("0.0009"));
     }
 
     // ------------------------------------------------------------------
@@ -921,6 +1061,18 @@ class AccountManagementApiTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"category\":\"CRYPTO\",\"venue\":\"BINANCE\",\"name\":\""
                                         + name + "\",\"cash\":\"10000\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return jsonField(result, "publicId");
+    }
+
+    private String createCryptoPaperAccountWithFeeRate(String token, String name, String feeRate)
+            throws Exception {
+        MvcResult result = mockMvc.perform(
+                        post("/api/v1/accounts").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"category\":\"CRYPTO\",\"venue\":\"BINANCE\",\"name\":\""
+                                        + name + "\",\"cash\":\"10000\",\"feeRate\":\"" + feeRate + "\"}"))
                 .andExpect(status().isCreated())
                 .andReturn();
         return jsonField(result, "publicId");

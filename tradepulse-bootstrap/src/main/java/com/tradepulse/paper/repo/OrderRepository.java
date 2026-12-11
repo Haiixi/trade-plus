@@ -35,6 +35,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     boolean existsByAccountIdAndInstrumentIdAndSideAndStatus(
             Long accountId, String instrumentId, String side, String status);
 
+    /** 同账户同标的同方向某状态订单（需求 A12）：平仓前按「方向 + 开平」判重。 */
+    List<Order> findByAccountIdAndInstrumentIdAndDirectionAndStatus(
+            Long accountId, String instrumentId, String direction, String status);
+
     long countByAccountId(Long accountId);
 
     long countByAccountIdAndCreatedAtAfter(Long accountId, Instant createdAt);

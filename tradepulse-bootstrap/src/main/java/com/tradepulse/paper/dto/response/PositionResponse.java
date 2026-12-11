@@ -7,6 +7,8 @@ import java.time.Instant;
  *
  * <p>{@code markPriceSource}：CANDLE（K 线现价）/ AVG_PRICE（取不到现价时回退均价）。
  * {@code source}：FILLS（由成交累积）/ LEGACY（历史或导入数据，无成交记录）。
+ *
+ * <p>需求 A12 末尾追加：杠杆、保证金、强平价、按保证金计算的收益率、资金桶 publicId。
  */
 public record PositionResponse(
         String instrumentId,
@@ -25,4 +27,14 @@ public record PositionResponse(
         long sourceFillCount,
         Instant firstFillAt,
         Instant lastFillAt,
-        String source) {}
+        String source,
+        /** 持仓杠杆 1..10（需求 A12）；存量回填为 1。 */
+        Integer leverage,
+        /** 当前占用保证金（十进制字符串）。 */
+        String margin,
+        /** 强平价；1 倍多头为 null（不参与强平、不展示）。 */
+        String liquidationPrice,
+        /** 浮动盈亏 ÷ 有效保证金 × 100；有效保证金为 0 时为 null。 */
+        String marginReturnPct,
+        /** 资金桶 publicId；账户级持仓（无桶）为 null。 */
+        String allocationPublicId) {}

@@ -65,6 +65,9 @@ const EVENT_TYPES = [
   'LIQUIDITY_GATE_TRIGGERED',
   'LADDER_PROMOTED',
   'LADDER_DEMOTED',
+  // 模拟盘做空与杠杆：强平 / 逼近强平（后端下一轮才产生事件，规则表先列出）
+  'POSITION_LIQUIDATED',
+  'MARGIN_WARNING',
 ] as const;
 
 const LEVELS: AlertLevel[] = ['INFO', 'WARN', 'CRITICAL'];

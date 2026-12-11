@@ -72,9 +72,22 @@ class AlertTextsTest {
         assertThat(AlertTexts.eventTypeZh("LIQUIDITY_GATE_TRIGGERED")).isEqualTo("流动性闸门触发");
         assertThat(AlertTexts.eventTypeZh("LADDER_PROMOTED")).isEqualTo("策略阶梯晋级");
         assertThat(AlertTexts.eventTypeZh("LADDER_DEMOTED")).isEqualTo("策略阶梯降级");
+        assertThat(AlertTexts.eventTypeZh("POSITION_LIQUIDATED")).isEqualTo("已强平");
+        assertThat(AlertTexts.eventTypeZh("MARGIN_WARNING")).isEqualTo("逼近强平");
         assertThat(AlertTexts.eventTypeZh("TOTALLY_UNKNOWN")).isEqualTo("系统提醒");
         assertThat(AlertTexts.eventTypeZh(null)).isEqualTo("系统提醒");
         assertThat(AlertTexts.eventTypeZh("  ")).isEqualTo("系统提醒");
+    }
+
+    // —— directionZh（持仓方向中文，需求 A12） ——
+
+    @Test
+    void directionZh_mapsLongShortAndKeepsUnknown() {
+        assertThat(AlertTexts.directionZh("LONG")).isEqualTo("做多");
+        assertThat(AlertTexts.directionZh("short")).isEqualTo("做空");
+        assertThat(AlertTexts.directionZh(" SHORT ")).isEqualTo("做空");
+        assertThat(AlertTexts.directionZh(null)).isEmpty();
+        assertThat(AlertTexts.directionZh("SIDEWAYS")).isEqualTo("SIDEWAYS");
     }
 
     // —— humanizeCodes（中文句子里的原始记号 → 中文标签） ——
@@ -98,6 +111,22 @@ class AlertTextsTest {
         // 无记号的中文原样
         assertThat(AlertTexts.humanizeCodes("现金不足")).isEqualTo("现金不足");
         assertThat(AlertTexts.humanizeCodes(null)).isNull();
+    }
+
+    // —— reasonZh（执行引擎拒单原因中文映射，需求 A12） ——
+
+    @Test
+    void reasonZh_mapsNewMarginShortLeverageReasons() {
+        assertThat(AlertTexts.reasonZh("insufficient margin")).isEqualTo("保证金不足");
+        assertThat(AlertTexts.reasonZh("position leverage mismatch")).isEqualTo("持仓杠杆不一致");
+        assertThat(AlertTexts.reasonZh("short not supported")).isEqualTo("不支持做空");
+        assertThat(AlertTexts.reasonZh("invalid leverage")).isEqualTo("杠杆无效");
+        assertThat(AlertTexts.reasonZh("side does not match direction")).isEqualTo("方向与买卖方向不一致");
+        // 既有映射不变；未知原因原样返回
+        assertThat(AlertTexts.reasonZh("insufficient cash")).isEqualTo("现金不足");
+        assertThat(AlertTexts.reasonZh("insufficient position")).isEqualTo("持仓不足");
+        assertThat(AlertTexts.reasonZh("SOME_FUTURE_REASON")).isEqualTo("SOME_FUTURE_REASON");
+        assertThat(AlertTexts.reasonZh(null)).isEqualTo("未记录原因");
     }
 
     // —— multiple（单位统一「倍」） ——

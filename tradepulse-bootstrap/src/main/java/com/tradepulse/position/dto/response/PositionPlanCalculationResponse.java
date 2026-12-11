@@ -18,7 +18,9 @@ public record PositionPlanCalculationResponse(InputEcho input, Computed computed
             String target,
             String zoneTop,
             String zoneBottom,
-            String buffer) {
+            String buffer,
+            /** 实际使用的每边手续费率（请求显式值 → 账户费率 → 默认 0.0005），A02。 */
+            String feeRate) {
     }
 
     public record Computed(

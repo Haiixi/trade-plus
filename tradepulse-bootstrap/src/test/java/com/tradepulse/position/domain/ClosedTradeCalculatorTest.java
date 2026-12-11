@@ -136,4 +136,63 @@ class ClosedTradeCalculatorTest {
         assertThat(trades).hasSize(1);
         assertThat(trades.get(0).closedAt()).isEqualTo(BASE.plusSeconds(30));
     }
+
+    // —— 需求 A12：方向感知 FIFO ——
+
+    /** 显式方向的空头往返：开空 1@100、平空 1@90 → 空头盈亏 (100−90)×1 = 10。 */
+    @Test
+    void shortRoundTrip_pnlIsReversed() {
+        Order openShort = filled(1, "A", "SELL", "1", "100", BASE);
+        openShort.setDirection("SHORT");
+        openShort.setPositionEffect("OPEN");
+        Order closeShort = filled(2, "A", "BUY", "1", "90", BASE.plusSeconds(60));
+        closeShort.setDirection("SHORT");
+        closeShort.setPositionEffect("CLOSE");
+
+        List<ClosedTradeCalculator.ClosedTrade> trades =
+                ClosedTradeCalculator.calculate(List.of(openShort, closeShort));
+
+        assertThat(trades).hasSize(1);
+        assertThat(trades.get(0).pnl()).isEqualByComparingTo("10");
+        assertThat(trades.get(0).quantity()).isEqualByComparingTo("1");
+    }
+
+    /** 多空并存互不配对：多头平仓单不消耗空头手数、空头平仓单不消耗多头手数。 */
+    @Test
+    void longAndShortLotsArePairedIndependently() {
+        Order longOpen = filled(1, "A", "BUY", "1", "100", BASE);
+        longOpen.setDirection("LONG");
+        longOpen.setPositionEffect("OPEN");
+        Order shortOpen = filled(2, "A", "SELL", "2", "100", BASE.plusSeconds(30));
+        shortOpen.setDirection("SHORT");
+        shortOpen.setPositionEffect("OPEN");
+        Order longClose = filled(3, "A", "SELL", "1", "110", BASE.plusSeconds(60));
+        longClose.setDirection("LONG");
+        longClose.setPositionEffect("CLOSE");
+        Order shortClose = filled(4, "A", "BUY", "1", "95", BASE.plusSeconds(90));
+        shortClose.setDirection("SHORT");
+        shortClose.setPositionEffect("CLOSE");
+
+        List<ClosedTradeCalculator.ClosedTrade> trades = ClosedTradeCalculator.calculate(
+                List.of(longOpen, shortOpen, longClose, shortClose));
+
+        assertThat(trades).hasSize(2);
+        assertThat(trades.get(0).pnl()).isEqualByComparingTo("10");
+        assertThat(trades.get(1).pnl()).isEqualByComparingTo("5");
+    }
+
+    /** 旧订单（开平为空）等价于改动前：买入开多、卖出平多，方向缺省 LONG。 */
+    @Test
+    void legacyOrdersWithoutEffectKeepOldLongPairing() {
+        List<ClosedTradeCalculator.ClosedTrade> trades = ClosedTradeCalculator.calculate(List.of(
+                filled(1, "A", "BUY", "2", "100", BASE),
+                filled(2, "A", "SELL", "1", "120", BASE.plusSeconds(60)),
+                filled(3, "A", "BUY", "1", "120", BASE.plusSeconds(120)),
+                filled(4, "A", "SELL", "1", "110", BASE.plusSeconds(180))));
+
+        // 与改动前一致：FIFO 2@100，第一笔平 1@120 → 20；第二笔平剩余 1@100 → 10
+        assertThat(trades).hasSize(2);
+        assertThat(trades.get(0).pnl()).isEqualByComparingTo("20");
+        assertThat(trades.get(1).pnl()).isEqualByComparingTo("10");
+    }
 }

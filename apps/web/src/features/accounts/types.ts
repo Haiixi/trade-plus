@@ -43,6 +43,8 @@ export type AccountView = {
   authVerifiedAt: string | null;
   authError: string | null;
   allocatedAmount: string;
+  /** 账户级每边手续费率（小数字符串，如 "0.0008"）；null = 使用默认 0.0005。仅用于估算。 */
+  feeRate?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -85,12 +87,16 @@ export type CreateAccountBody = {
   network?: AccountNetwork;
   authorization?: AccountAuthorizationInput;
   connectionPublicId?: string;
+  /** 可选：每边手续费率（小数字符串，0 ≤ feeRate < 1）；省略 = 使用默认。 */
+  feeRate?: string;
 };
 
 /** PATCH /api/v1/accounts/{publicId}；冻结中也可用。 */
 export type PatchAccountBody = {
   name?: string;
   notes?: string;
+  /** 字符串 = 设置；null = 清除回默认；不出现 = 不修改。 */
+  feeRate?: string | null;
 };
 
 export type FreezeAccountBody = {

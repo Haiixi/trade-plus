@@ -31,6 +31,8 @@ public final class AlertTexts {
             case "LIQUIDITY_GATE_TRIGGERED" -> "流动性闸门触发";
             case "LADDER_PROMOTED" -> "策略阶梯晋级";
             case "LADDER_DEMOTED" -> "策略阶梯降级";
+            case "POSITION_LIQUIDATED" -> "已强平";
+            case "MARGIN_WARNING" -> "逼近强平";
             default -> "系统提醒";
         };
     }
@@ -156,6 +158,19 @@ public final class AlertTexts {
         };
     }
 
+    /** 持仓方向中文（需求 A12）：LONG → 做多、SHORT → 做空，其余原样。 */
+    public static String directionZh(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String direction = raw.trim();
+        return switch (direction.toUpperCase()) {
+            case "LONG" -> "做多";
+            case "SHORT" -> "做空";
+            default -> direction;
+        };
+    }
+
     /** 方向：BUY → 买入、SELL → 卖出，其余原样。 */
     public static String sideZh(Object raw) {
         if (raw == null) {
@@ -201,7 +216,12 @@ public final class AlertTexts {
         String key = reason.trim().toLowerCase();
         return switch (key) {
             case "insufficient cash" -> "现金不足";
+            case "insufficient margin" -> "保证金不足";
             case "insufficient position" -> "持仓不足";
+            case "position leverage mismatch" -> "持仓杠杆不一致";
+            case "short not supported" -> "不支持做空";
+            case "invalid leverage" -> "杠杆无效";
+            case "side does not match direction" -> "方向与买卖方向不一致";
             case "quantity must be positive" -> "数量必须为正数";
             case "cn_stock quantity must be a positive multiple of 100" -> "A 股数量必须是 100 股的整数倍";
             case "risk_max_order_value" -> "单笔订单金额超限";

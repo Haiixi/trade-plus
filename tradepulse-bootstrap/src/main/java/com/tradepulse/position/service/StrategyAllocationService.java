@@ -14,6 +14,7 @@ import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
+import com.tradepulse.position.domain.SizingInput;
 import com.tradepulse.position.domain.StrategyAllocation;
 import com.tradepulse.position.dto.request.CreateStrategyAllocationRequest;
 import com.tradepulse.position.dto.request.UpdateStrategyAllocationRequest;
@@ -42,8 +43,6 @@ public class StrategyAllocationService {
     private static final BigDecimal MAX_RISK_PCT = new BigDecimal("10");
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     private static final int SCALE = 8;
-    /** 与 PositionSizer.DEFAULT_FEE_RATE 一致（0.05%/边）。 */
-    private static final BigDecimal FEE_RATE = new BigDecimal("0.0005");
 
     private final StrategyAllocationRepository allocationRepository;
     private final AccountRepository accountRepository;
@@ -59,7 +58,7 @@ public class StrategyAllocationService {
         BigDecimal allocated = scale(allocationRepository.sumAllocatedByAccount(account.getId()));
         List<AllocationView> items = new ArrayList<>();
         for (StrategyAllocation allocation : allocationRepository.findByAccountIdOrderByCreatedAtAsc(account.getId())) {
-            items.add(view(allocation));
+            items.add(view(allocation, account));
         }
         BigDecimal unallocated = cash.subtract(allocated).max(ZERO);
         BigDecimal totalRealized = ZERO;
@@ -105,7 +104,7 @@ public class StrategyAllocationService {
                 userId, account.getId(), strategy.getId(), scale(amount), StrategyAllocation.ORIGIN_MANUAL);
         allocation.setRiskPct(riskPct);
         allocation.setMaxPositionNotional(maxNotional == null ? null : scale(maxNotional));
-        return view(allocationRepository.save(allocation));
+        return view(allocationRepository.save(allocation), account);
     }
 
     @Transactional
@@ -146,7 +145,7 @@ public class StrategyAllocationService {
             allocation.setStatus(status);
         }
         allocation.touch();
-        return view(allocationRepository.save(allocation));
+        return view(allocationRepository.save(allocation), account);
     }
 
     @Transactional
@@ -161,7 +160,7 @@ public class StrategyAllocationService {
         StrategyAllocation allocation = requireOwned(userId, publicId);
         BigDecimal allocated = scale(allocation.getAllocatedAmount());
         BigDecimal used = usedOf(allocation.getId());
-        Pnl pnl = realizedFor(allocation.getId());
+        Pnl pnl = realizedFor(allocation.getId(), feeRateOf(allocation.getAccountId()));
         long orders = orderRepository.countByAllocation(allocation.getId());
         return new AllocationStats(
                 allocation.getPublicId(),
@@ -181,10 +180,10 @@ public class StrategyAllocationService {
 
     // ---- helpers ----
 
-    private AllocationView view(StrategyAllocation allocation) {
+    private AllocationView view(StrategyAllocation allocation, Account account) {
         BigDecimal allocated = scale(allocation.getAllocatedAmount());
         BigDecimal used = usedOf(allocation.getId());
-        Pnl pnl = realizedFor(allocation.getId());
+        Pnl pnl = realizedFor(allocation.getId(), feeRateOf(account));
         String strategyName = strategyRepository.findById(allocation.getStrategyId())
                 .map(Strategy::getName)
                 .orElse(null);
@@ -213,12 +212,18 @@ public class StrategyAllocationService {
                 allocation.getUpdatedAt());
     }
 
-    /** 桶级盈亏：已实现（FIFO，扣手续费）+ 浮动（最新收盘价）+ 手续费合计。 */
-    private Pnl realizedFor(Long allocationId) {
+    /**
+     * 桶级盈亏：已实现（FIFO，扣手续费）+ 浮动（最新收盘价）+ 手续费合计。
+     *
+     * <p>需求 A12：按「标的 + 方向」分别配对手数；开仓（显式 OPEN，或旧订单买入）入队，
+     * 平仓（显式 CLOSE，或旧订单卖出）只与同「标的 + 方向」的手数配对；多头盈亏
+     * (平仓价 − 手数价) × 数量，空头 (手数价 − 平仓价) × 数量。
+     */
+    private Pnl realizedFor(Long allocationId, BigDecimal feeRate) {
         if (allocationId == null) {
             return new Pnl(ZERO, ZERO, ZERO, 0, 0, null);
         }
-        java.util.ArrayDeque<BigDecimal[]> lots = new java.util.ArrayDeque<>();
+        java.util.Map<String, java.util.ArrayDeque<BigDecimal[]>> lotsByKey = new java.util.HashMap<>();
         BigDecimal gross = ZERO;
         BigDecimal fees = ZERO;
         int closed = 0;
@@ -228,18 +233,20 @@ public class StrategyAllocationService {
             if (!"FILLED".equalsIgnoreCase(order.getStatus())) {
                 continue;
             }
-            String side = order.getSide() == null ? "" : order.getSide().trim().toUpperCase();
+            String direction = com.tradepulse.position.domain.ClosedTradeCalculator.directionOf(order);
+            String positionEffect = com.tradepulse.position.domain.ClosedTradeCalculator
+                    .positionEffectOf(order, direction);
             BigDecimal qty = order.getQuantity();
             BigDecimal price = order.getPrice();
             if (qty == null || price == null || qty.signum() <= 0) {
                 continue;
             }
-            fees = fees.add(qty.multiply(price).multiply(FEE_RATE));
-            if ("BUY".equals(side)) {
+            fees = fees.add(qty.multiply(price).multiply(feeRate));
+            String key = order.getInstrumentId() + "|" + direction;
+            java.util.ArrayDeque<BigDecimal[]> lots =
+                    lotsByKey.computeIfAbsent(key, k -> new java.util.ArrayDeque<>());
+            if ("OPEN".equals(positionEffect)) {
                 lots.addLast(new BigDecimal[] {qty, price});
-                continue;
-            }
-            if (!"SELL".equals(side)) {
                 continue;
             }
             BigDecimal remaining = qty;
@@ -247,7 +254,9 @@ public class StrategyAllocationService {
             while (remaining.signum() > 0 && !lots.isEmpty()) {
                 BigDecimal[] lot = lots.peekFirst();
                 BigDecimal take = lot[0].min(remaining);
-                BigDecimal diff = price.subtract(lot[1]).multiply(take);
+                BigDecimal diff = "LONG".equals(direction)
+                        ? price.subtract(lot[1]).multiply(take)
+                        : lot[1].subtract(price).multiply(take);
                 gross = gross.add(diff);
                 if (diff.signum() > 0) {
                     won = true;
@@ -271,7 +280,7 @@ public class StrategyAllocationService {
         return new Pnl(realized, scale(unrealized), scale(fees), closed, wins, winRate);
     }
 
-    /** 桶内浮动盈亏：Σ 数量 ×（最新收盘价 − 开仓均价）。 */
+    /** 桶内浮动盈亏（需求 A12）：多头 Σ 数量 ×（最新收盘价 − 开仓均价），空头取反。 */
     private BigDecimal unrealizedFor(Long allocationId) {
         BigDecimal total = ZERO;
         for (com.tradepulse.paper.domain.Position position : positionRepository.findByAllocationId(allocationId)) {
@@ -284,13 +293,32 @@ public class StrategyAllocationService {
             if (mark == null) {
                 mark = avg;
             }
-            total = total.add(mark.subtract(avg).multiply(qty));
+            boolean isShort = "SHORT".equalsIgnoreCase(position.getDirection());
+            total = total.add(isShort
+                    ? avg.subtract(mark).multiply(qty)
+                    : mark.subtract(avg).multiply(qty));
         }
         return total;
     }
 
     private record Pnl(BigDecimal realized, BigDecimal unrealized, BigDecimal fees,
                        int closedTrades, int winCount, BigDecimal winRate) {
+    }
+
+    /** 桶所属账户的费率；账户查不到或未设置费率时回退 DEFAULT_FEE_RATE（A02）。 */
+    private BigDecimal feeRateOf(Long accountId) {
+        if (accountId == null) {
+            return SizingInput.DEFAULT_FEE_RATE;
+        }
+        return accountRepository.findById(accountId)
+                .map(this::feeRateOf)
+                .orElse(SizingInput.DEFAULT_FEE_RATE);
+    }
+
+    private BigDecimal feeRateOf(Account account) {
+        return account == null || account.getFeeRate() == null
+                ? SizingInput.DEFAULT_FEE_RATE
+                : account.getFeeRate();
     }
 
     private BigDecimal usedOf(Long allocationId) {

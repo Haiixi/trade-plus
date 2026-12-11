@@ -15,7 +15,10 @@ import {
   formatPrice,
   formatQty,
   instrumentDisplayParts,
+  positionDirection,
+  positionRowKey,
   sumPresent,
+  toNumber,
 } from '../positionMath';
 import type { LivePositionView } from '../positionMath';
 import { useLivePositions } from '../useLivePositions';
@@ -74,7 +77,11 @@ export function LivePositionsPanel({
     setActing(true);
     setActionError(null);
     try {
-      await forceDeletePosition(accountPublicId, p.instrumentId);
+      // 同标的多空并存：带方向与资金桶定位具体持仓；旧后端没有 side 时不带参数（请求与改动前一致）。
+      await forceDeletePosition(accountPublicId, p.instrumentId, {
+        ...(p.side ? { direction: positionDirection(p.side) } : {}),
+        allocationPublicId: p.allocationPublicId ?? null,
+      });
       setNotice(t('paper_force_delete_ok'));
       reload();
       onChanged?.();
@@ -103,6 +110,16 @@ export function LivePositionsPanel({
 
   const totalMarketValue = sumPresent(rows.map((r) => r.marketValue));
   const totalPnl = sumPresent(rows.map((r) => r.unrealizedPnl));
+  // 做空与杠杆增强字段：任一持仓带新字段才显示这几列，旧后端布局完全不变。
+  const showMarginColumns = rows.some((r) => {
+    const p = r.position;
+    return (
+      p.leverage != null ||
+      p.margin != null ||
+      p.liquidationPrice != null ||
+      p.marginReturnPct != null
+    );
+  });
 
   return (
     <div className="live-positions" data-testid="live-positions">
@@ -128,6 +145,14 @@ export function LivePositionsPanel({
                   <th>{t('live_pos_col_qty')}</th>
                   <th>{t('live_pos_col_avg_price')}</th>
                   <th>{t('live_pos_col_mark_price')}</th>
+                  {showMarginColumns ? (
+                    <>
+                      <th>{t('live_pos_col_leverage')}</th>
+                      <th>{t('live_pos_col_margin')}</th>
+                      <th>{t('live_pos_col_liquidation')}</th>
+                      <th>{t('live_pos_col_margin_return')}</th>
+                    </>
+                  ) : null}
                   <th>{t('live_pos_col_pnl')}</th>
                   <th>{t('live_pos_col_sl_tp')}</th>
                   <th>{t('live_pos_col_source')}</th>
@@ -137,6 +162,8 @@ export function LivePositionsPanel({
               <tbody>
                 {rows.map((view) => {
                   const p = view.position;
+                  // 同一标的可能多空并存：行 key / testid 带方向
+                  const rowKey = positionRowKey(p);
                   // 名称缺失或与编码相同时只显示编码一次（走查 F2）
                   const instrumentDisplay = instrumentDisplayParts(p.instrumentId, p.instrumentName);
                   const pnl = view.unrealizedPnl;
@@ -169,7 +196,7 @@ export function LivePositionsPanel({
                           ? t('live_pos_mark_candle_title')
                           : undefined;
                   return (
-                    <tr key={p.instrumentId} data-testid={`live-position-${p.instrumentId}`}>
+                    <tr key={rowKey} data-testid={`live-position-${rowKey}`}>
                       <td data-label={t('live_pos_col_instrument')}>
                         <div>{instrumentDisplay.primary}</div>
                         {instrumentDisplay.secondary ? (
@@ -189,9 +216,51 @@ export function LivePositionsPanel({
                           {view.markPriceSource === 'AVG_PRICE' ? ' *' : ''}
                         </span>
                       </td>
+                      {showMarginColumns ? (
+                        <>
+                          <td
+                            className="mono"
+                            data-label={t('live_pos_col_leverage')}
+                            data-testid={`live-position-leverage-${rowKey}`}
+                          >
+                            {p.leverage != null ? `${p.leverage}×` : '—'}
+                          </td>
+                          <td
+                            className="mono"
+                            data-label={t('live_pos_col_margin')}
+                            data-testid={`live-position-margin-${rowKey}`}
+                          >
+                            {formatAmount(p.margin) ?? '—'}
+                          </td>
+                          <td
+                            className="mono"
+                            data-label={t('live_pos_col_liquidation')}
+                            data-testid={`live-position-liquidation-${rowKey}`}
+                          >
+                            {p.liquidationPrice != null && p.liquidationPrice !== ''
+                              ? (formatPrice(p.liquidationPrice) ?? '—')
+                              : '—'}
+                          </td>
+                          <td
+                            className={`mono ${
+                              toNumber(p.marginReturnPct) != null
+                                ? (toNumber(p.marginReturnPct) as number) > 0
+                                  ? 'pnl-pos'
+                                  : (toNumber(p.marginReturnPct) as number) < 0
+                                    ? 'pnl-neg'
+                                    : ''
+                                : ''
+                            }`}
+                            data-label={t('live_pos_col_margin_return')}
+                            data-testid={`live-position-margin-return-${rowKey}`}
+                          >
+                            {formatPnlPct(toNumber(p.marginReturnPct))}
+                          </td>
+                        </>
+                      ) : null}
                       <td
                         data-label={t('live_pos_col_pnl')}
-                        data-testid={`live-position-pnl-${p.instrumentId}`}
+                        data-testid={`live-position-pnl-${rowKey}`}
                       >
                         <span className={`mono ${pnlTone ?? ''}`}>{formatPnl(pnl)}</span>
                         <div className={`small mono ${pnlTone ?? 'muted'}`}>
@@ -219,7 +288,7 @@ export function LivePositionsPanel({
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
-                          data-testid={`position-close-${p.instrumentId}`}
+                          data-testid={`position-close-${rowKey}`}
                           onClick={() => {
                             setNotice(null);
                             setActionError(null);
@@ -232,7 +301,7 @@ export function LivePositionsPanel({
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm btn-danger"
-                            data-testid={`position-force-delete-${p.instrumentId}`}
+                            data-testid={`position-force-delete-${rowKey}`}
                             disabled={acting}
                             onClick={() => void onForceDelete(view)}
                           >

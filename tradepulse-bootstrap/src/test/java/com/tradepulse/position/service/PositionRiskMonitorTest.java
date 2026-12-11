@@ -38,7 +38,7 @@ import com.tradepulse.position.repo.PositionPlanRepository;
 
 import tools.jackson.databind.json.JsonMapper;
 
-/** 持仓中监控：等级变化、止损止盈（多/空）、强平缓冲（LIVE 且杠杆 > 1）与事件级去重。 */
+/** 持仓中监控：等级变化、止损止盈（多/空）、强平缓冲（LIVE 且杠杆 > 1）、逼近强平（PAPER）与事件级去重。 */
 class PositionRiskMonitorTest {
 
     private static final long USER_ID = 9L;
@@ -99,8 +99,41 @@ class PositionRiskMonitorTest {
     }
 
     private void givenPosition(String instrument, String qty, String avgPrice) {
+        // 需求 A12：方向以持仓 direction 列为准；负数数量的旧夹具按空头落库
+        Position position = new Position(
+                ACCOUNT_ID, instrument, new BigDecimal(qty), new BigDecimal(avgPrice), null);
+        if (new BigDecimal(qty).signum() < 0) {
+            position.setDirection("SHORT");
+        }
         when(positionRepository.findByAccountIdOrderByInstrumentIdAsc(ACCOUNT_ID))
-                .thenReturn(List.of(new Position(ACCOUNT_ID, instrument, new BigDecimal(qty), new BigDecimal(avgPrice), null)));
+                .thenReturn(List.of(position));
+    }
+
+    /** 保证金持仓夹具：方向 / 杠杆 / 强平价按参数落库（需求 A12）。 */
+    private Position leveragedPosition(
+            String instrument, String qty, String avgPrice, int leverage, String direction,
+            String liquidationPrice) {
+        Position position = new Position(
+                ACCOUNT_ID, instrument, new BigDecimal(qty), new BigDecimal(avgPrice), null);
+        position.setDirection(direction);
+        position.setLeverage(leverage);
+        if (liquidationPrice != null) {
+            position.setLiquidationPrice(new BigDecimal(liquidationPrice));
+        }
+        return position;
+    }
+
+    private void givenPositions(Position... positions) {
+        when(positionRepository.findByAccountIdOrderByInstrumentIdAsc(ACCOUNT_ID))
+                .thenReturn(List.of(positions));
+    }
+
+    private void givenLatestClose(String price) {
+        givenLatestClose(INSTRUMENT, price);
+    }
+
+    private void givenLatestClose(String instrument, String price) {
+        when(valuation.latestClose(instrument)).thenReturn(Optional.of(new BigDecimal(price)));
     }
 
     private void givenExecutedPlan(String side, String stop, String target) {
@@ -446,6 +479,171 @@ class PositionRiskMonitorTest {
         monitor.monitorAccount(account);
 
         verifyNoInteractions(alertEventService);
+    }
+
+    // —— 逼近强平（PAPER 杠杆 / 空头持仓，需求 A12） ——
+
+    /** 2 倍多头：强平变动 = 1/2 − 0.5% = 49.5%，80% 阈值 39.6%；均价 100 时现价 60.4 恰好达到。 */
+    @Test
+    void paperLongLeveragedPositionNearLiquidationPublishesMarginWarning() throws Exception {
+        givenPositions(leveragedPosition(INSTRUMENT, "2", "100", 2, "LONG", "50.5"));
+        givenLatestClose("60.4");
+
+        monitor.monitorAccount(account);
+
+        Published published = publish(0);
+        assertThat(published.type()).isEqualTo("MARGIN_WARNING");
+        assertThat(published.level()).isEqualTo(AlertLevel.WARN);
+        assertThat(published.title()).isEqualTo("逼近强平：ETH-USDT");
+        assertThat(published.body())
+                .contains("做多").contains("杠杆 2 倍").contains("现价 60.4")
+                .contains("强平价 50.5").contains("剩余缓冲 20.0%").contains("请减仓或追加保证金");
+        assertThat(published.eventKey())
+                .isEqualTo("margin-warning:" + ACCOUNT_ID + ":" + INSTRUMENT + ":LONG");
+
+        Map<String, Object> payload = JsonMapper.builder().build()
+                .readValue(published.payload(), Map.class);
+        assertThat(((Number) payload.get("accountId")).longValue()).isEqualTo(ACCOUNT_ID);
+        assertThat(payload).containsEntry("instrumentId", INSTRUMENT)
+                .containsEntry("direction", "LONG")
+                .containsEntry("leverage", 2)
+                .containsEntry("markPrice", "60.4")
+                .containsEntry("liquidationPrice", "50.5");
+        assertThat(new BigDecimal(String.valueOf(payload.get("adversePct"))))
+                .isEqualByComparingTo("39.6");
+        assertThat(new BigDecimal(String.valueOf(payload.get("thresholdPct"))))
+                .isEqualByComparingTo("39.6");
+    }
+
+    @Test
+    void paperLongBelowThresholdPublishesNothing() {
+        givenPositions(leveragedPosition(INSTRUMENT, "2", "100", 2, "LONG", "50.5"));
+        givenLatestClose("60.5"); // 不利变动 39.5% < 39.6%
+
+        monitor.monitorAccount(account);
+
+        verifyNoInteractions(alertEventService);
+    }
+
+    @Test
+    void marginWarningDeduplicatedWhileConditionPersistsAndRepublishedAfterRecovery() {
+        givenPositions(leveragedPosition(INSTRUMENT, "2", "100", 2, "LONG", "50.5"));
+
+        givenLatestClose("60.4");
+        monitor.monitorAccount(account);
+        // 条件持续：第二轮不再发布
+        givenLatestClose("60");
+        monitor.monitorAccount(account);
+        verify(alertEventService, times(1)).publish(any(), any(), any(), any(), any(), any(), any());
+
+        // 条件消失：清除去重键
+        givenLatestClose("61");
+        monitor.monitorAccount(account);
+
+        // 再次达到阈值：重新告警
+        givenLatestClose("60.4");
+        monitor.monitorAccount(account);
+        verify(alertEventService, times(2)).publish(
+                eq(USER_ID), eq("MARGIN_WARNING"), eq(AlertLevel.WARN), any(), any(), any(),
+                eq("margin-warning:" + ACCOUNT_ID + ":" + INSTRUMENT + ":LONG"));
+    }
+
+    @Test
+    void paperLeverageOneLongNeverPublishesMarginWarning() {
+        givenPositions(leveragedPosition(INSTRUMENT, "1", "100", 1, "LONG", null));
+        givenLatestClose("1"); // 不利变动 99% 也不告警（1 倍多头不参与强平）
+
+        monitor.monitorAccount(account);
+
+        verifyNoInteractions(alertEventService);
+    }
+
+    /** 1 倍空头会发：强平变动 = 1 − 0.5% = 99.5%，80% 阈值 79.6%；均价 100 时现价 180 达到。 */
+    @Test
+    void paperLeverageOneShortPublishesMarginWarning() {
+        givenPositions(leveragedPosition(INSTRUMENT, "1", "100", 1, "SHORT", "199.5"));
+        givenLatestClose("180");
+
+        monitor.monitorAccount(account);
+
+        Published published = publish(0);
+        assertThat(published.type()).isEqualTo("MARGIN_WARNING");
+        assertThat(published.level()).isEqualTo(AlertLevel.WARN);
+        assertThat(published.body()).contains("做空").contains("杠杆 1 倍").contains("强平价 199.5");
+        assertThat(published.eventKey())
+                .isEqualTo("margin-warning:" + ACCOUNT_ID + ":" + INSTRUMENT + ":SHORT");
+    }
+
+    @Test
+    void paperShortTriggersWhenPriceRises() {
+        givenPositions(leveragedPosition(INSTRUMENT, "2", "100", 2, "SHORT", "149.5"));
+        givenLatestClose("140"); // 空头不利变动 40% ≥ 39.6%
+
+        monitor.monitorAccount(account);
+
+        Published published = publish(0);
+        assertThat(published.type()).isEqualTo("MARGIN_WARNING");
+        assertThat(published.body()).contains("做空").contains("现价 140");
+    }
+
+    /** LIVE 账户不发 MARGIN_WARNING；原有 RISK_LIMIT_BREACH 强平缓冲行为不变。 */
+    @Test
+    void liveAccountNeverPublishesMarginWarningAndKeepsLiquidationBufferAlert() {
+        when(account.getMode()).thenReturn("LIVE");
+        when(allocationService.configFor(account)).thenReturn(AllocationConfig.defaults(3, RiskTier.MEDIUM));
+        givenPositions(leveragedPosition(INSTRUMENT, "1", "100", 3, "LONG", "66.8"));
+        givenMark("73"); // RISK_LIMIT_BREACH：不利变动 27% ≥ 80% × (1/3 − 0.5%)
+        givenLatestClose("73");
+
+        monitor.monitorAccount(account);
+
+        Published published = publish(0);
+        assertThat(published.type()).isEqualTo("RISK_LIMIT_BREACH");
+        assertThat(published.level()).isEqualTo(AlertLevel.CRITICAL);
+        verify(alertEventService, times(1)).publish(
+                any(), eq("RISK_LIMIT_BREACH"), any(), any(), any(), any(), any());
+        verify(alertEventService, never()).publish(
+                any(), eq("MARGIN_WARNING"), any(), any(), any(), any(), any());
+    }
+
+    /** 多头平掉、空头还在：多头的 margin-warning 去重键要被清除（按标的 + 方向判断）。 */
+    @Test
+    void closingLongWhileShortRemainsClearsLongMarginWarningDedup() {
+        Position longPosition = leveragedPosition(INSTRUMENT, "2", "100", 2, "LONG", "50.5");
+        Position shortPosition = leveragedPosition(INSTRUMENT, "2", "100", 2, "SHORT", "149.5");
+        givenPositions(longPosition, shortPosition);
+        givenLatestClose("60.4"); // 只触发多头告警
+        monitor.monitorAccount(account);
+        assertThat(monitor.activeAlertCount(ACCOUNT_ID)).isEqualTo(1);
+
+        // 多头平掉、空头仍在：多头键清除（空头在此价格下不触发）
+        givenPositions(shortPosition);
+        monitor.monitorAccount(account);
+        assertThat(monitor.activeAlertCount(ACCOUNT_ID)).isZero();
+
+        // 多头重新建仓、价格再次达到阈值：重新告警
+        givenPositions(longPosition, shortPosition);
+        givenLatestClose("60.4");
+        monitor.monitorAccount(account);
+        verify(alertEventService, times(2)).publish(
+                eq(USER_ID), eq("MARGIN_WARNING"), eq(AlertLevel.WARN), any(), any(), any(),
+                eq("margin-warning:" + ACCOUNT_ID + ":" + INSTRUMENT + ":LONG"));
+    }
+
+    /** 强平价为空时按公式算：多头 100 × (1 − 1/2 + 0.005) = 50.5。 */
+    @Test
+    void missingLiquidationPriceIsComputedFromFormula() {
+        givenPositions(leveragedPosition(INSTRUMENT, "2", "100", 2, "LONG", null));
+        givenLatestClose("60.4");
+
+        monitor.monitorAccount(account);
+
+        Published published = publish(0);
+        Map<String, Object> payload = JsonMapper.builder().build()
+                .readValue(published.payload(), Map.class);
+        assertThat(new BigDecimal(String.valueOf(payload.get("liquidationPrice"))))
+                .isEqualByComparingTo("50.5");
+        assertThat(published.body()).contains("强平价 50.5");
     }
 
     // —— 日亏损超限：统一 DRAWDOWN_ALERT，不再发 RISK_LIMIT_BREACH ——
