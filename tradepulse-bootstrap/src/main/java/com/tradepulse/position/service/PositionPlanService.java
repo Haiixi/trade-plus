@@ -223,7 +223,6 @@ public class PositionPlanService {
             planReconciler.expireImmediately(plan.getId());
             throw conflict("计划已过期（审批后 " + ttlHours() + " 小时内有效），请重新计算并审批");
         }
-        ensurePermissionAllows(plan);
         OrderTokenStore.Token token = tokenStore.consume(orderToken, principal.getUserId());
         if (token == null) {
             throw new ApiException(ErrorCode.ORDER_TOKEN_INVALID, HttpStatus.BAD_REQUEST,
@@ -271,6 +270,8 @@ public class PositionPlanService {
             throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
                     blocked + "，不能执行计划");
         }
+        // B31：仅开新仓受权限闸门约束；上面的反向只平仓不受影响。
+        ensurePermissionAllows(plan);
 
         String side = "LONG".equalsIgnoreCase(planSide) ? "BUY" : "SELL";
         String qty = String.valueOf(computed.get("qty"));
