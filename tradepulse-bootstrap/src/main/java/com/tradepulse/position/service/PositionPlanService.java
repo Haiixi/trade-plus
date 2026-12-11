@@ -20,10 +20,12 @@ import com.tradepulse.marketdata.domain.InstrumentTradingFilter;
 import com.tradepulse.marketdata.repo.InstrumentTradingFilterRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Position;
+import com.tradepulse.paper.dto.request.ClosePositionRequest;
 import com.tradepulse.paper.dto.request.CreateOrderRequest;
 import com.tradepulse.paper.dto.response.OrderResponse;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.PositionRepository;
+import com.tradepulse.paper.service.PaperPositionService;
 import com.tradepulse.paper.service.PaperService;
 import com.tradepulse.permission.domain.PermissionPayload;
 import com.tradepulse.permission.service.PermissionGate;
@@ -77,6 +79,7 @@ public class PositionPlanService {
     private final PositionTagRepository positionTagRepository;
     private final OrderTokenStore tokenStore;
     private final PaperService paperService;
+    private final PaperPositionService paperPositionService;
     private final com.tradepulse.paper.repo.OrderRepository orderRepository;
     private final JsonMapper jsonMapper;
     private final ExecutionModeService executionModeService;
@@ -735,6 +738,76 @@ public class PositionPlanService {
         }
         map.put("adjustments", adjustments);
         return map;
+    }
+
+    /** B22：取计划所属资金桶（默认桶或分配桶）中指定方向的反向持仓。 */
+    private Position positionOfBucket(PositionPlan plan, String direction) {
+        if (plan.getAllocationId() == null) {
+            return positionRepository
+                    .findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+                            plan.getAccountId(), plan.getInstrumentId(), direction)
+                    .orElse(null);
+        }
+        return positionRepository
+                .findByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
+                        plan.getAccountId(), plan.getInstrumentId(), plan.getAllocationId(), direction)
+                .orElse(null);
+    }
+
+    /** A12：计划杠杆；A 股强制 1，其余缺省 2，夹在 1..10。 */
+    private static int planLeverage(Map<?, ?> input, Account account) {
+        if ("CN_STOCK".equalsIgnoreCase(account.getAssetClass())) {
+            return 1;
+        }
+        Object raw = input.get("leverage");
+        if (raw == null) {
+            return 2;
+        }
+        try {
+            int value = Integer.parseInt(String.valueOf(raw).trim());
+            return Math.max(1, Math.min(value, 10));
+        } catch (NumberFormatException ex) {
+            return 2;
+        }
+    }
+
+    /**
+     * B22 反向信号「只平不开」：按计划数量与反向持仓数量取小创建平仓单，
+     * 计划记 EXECUTED（实际动作是平旧仓，不会开反向新仓）。
+     */
+    private PlanViews.Plan executeReverseSignalCloseOnly(
+            AuthUserPrincipal principal,
+            PositionPlan plan,
+            Account account,
+            Position opposite,
+            BigDecimal planQty,
+            Map<?, ?> input,
+            boolean autoExecuted) {
+        BigDecimal closeQty = opposite.getQuantity();
+        if (planQty != null && planQty.signum() > 0) {
+            closeQty = closeQty.min(planQty);
+        }
+        String allocationPublicId = opposite.getAllocationId() == null
+                ? null
+                : allocationRepository.findById(opposite.getAllocationId())
+                        .map(allocation -> allocation.getPublicId().toString())
+                        .orElse(null);
+        OrderResponse order = paperPositionService.closePosition(
+                principal,
+                account.getPublicId().toString(),
+                plan.getInstrumentId(),
+                new ClosePositionRequest(
+                        null,
+                        closeQty.stripTrailingZeros().toPlainString(),
+                        opposite.getDirection(),
+                        allocationPublicId));
+        plan.setOrderPublicId(order.publicId());
+        plan.setExecutionNote("反向信号只平不开：已平 " + closeQty.stripTrailingZeros().toPlainString()
+                + "，未开反向新仓");
+        plan.moveTo(PositionPlan.Status.EXECUTED);
+        plan.touch();
+        planRepository.save(plan);
+        return toView(plan);
     }
 
     /**

@@ -82,6 +82,7 @@ class PositionPlanServiceTest {
             positionTagRepository,
             tokenStore,
             paperService,
+            mock(com.tradepulse.paper.service.PaperPositionService.class),
             mock(com.tradepulse.paper.repo.OrderRepository.class),
             JsonMapper.builder().build(),
             executionModeService,
