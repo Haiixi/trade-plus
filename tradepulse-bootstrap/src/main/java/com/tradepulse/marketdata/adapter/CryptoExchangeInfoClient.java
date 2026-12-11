@@ -40,16 +40,25 @@ public class CryptoExchangeInfoClient {
     }
 
     private final RestClient binanceRestClient;
+    private final RestClient binanceFuturesRestClient;
     private final RestClient okxRestClient;
     private final JsonMapper jsonMapper;
 
     public CryptoExchangeInfoClient(
             @Qualifier("binanceRestClient") RestClient binanceRestClient,
+            @Qualifier("binanceFuturesRestClient") RestClient binanceFuturesRestClient,
             @Qualifier("okxRestClient") RestClient okxRestClient,
             JsonMapper jsonMapper) {
         this.binanceRestClient = withTimeout(binanceRestClient);
+        this.binanceFuturesRestClient = withTimeout(binanceFuturesRestClient);
         this.okxRestClient = withTimeout(okxRestClient);
         this.jsonMapper = jsonMapper;
+    }
+
+    /** 兼容旧调用方（单测只测解析时不需要 futures client）。 */
+    public CryptoExchangeInfoClient(
+            RestClient binanceRestClient, RestClient okxRestClient, JsonMapper jsonMapper) {
+        this(binanceRestClient, binanceRestClient, okxRestClient, jsonMapper);
     }
 
     /** 拉取 Binance 全部现货交易规则（一次 exchangeInfo）。 */
@@ -60,6 +69,29 @@ public class CryptoExchangeInfoClient {
                 .retrieve()
                 .body(String.class);
         return parseBinanceExchangeInfo(body);
+    }
+
+    /** 拉取 Binance 全部永续合约交易规则（一次 fapi exchangeInfo）。 */
+    public List<FetchedTradingFilter> fetchBinanceFuturesFilters() {
+        String body = binanceFuturesRestClient
+                .get()
+                .uri(uriBuilder -> uriBuilder.path("/fapi/v1/exchangeInfo").build())
+                .retrieve()
+                .body(String.class);
+        return parseBinanceExchangeInfo(body, "BINANCE:SWAP:", true);
+    }
+
+    /** 拉取 OKX 全部永续合约规则（public/instruments?instType=SWAP）。 */
+    public List<FetchedTradingFilter> fetchOkxSwapFilters() {
+        String body = okxRestClient
+                .get()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/api/v5/public/instruments")
+                        .queryParam("instType", "SWAP")
+                        .build())
+                .retrieve()
+                .body(String.class);
+        return parseOkxInstruments(body, "OKX:SWAP:");
     }
 
     /** 拉取 OKX 全部现货交易规则（一次 public/instruments?instType=SPOT）。 */
@@ -82,6 +114,11 @@ public class CryptoExchangeInfoClient {
      * 缺 LOT_SIZE 或 minQty / stepSize 非正数的标的不产出规则行。
      */
     public List<FetchedTradingFilter> parseBinanceExchangeInfo(String payload) {
+        return parseBinanceExchangeInfo(payload, "BINANCE:SPOT:", false);
+    }
+
+    public List<FetchedTradingFilter> parseBinanceExchangeInfo(
+            String payload, String instrumentPrefix, boolean perpetualOnly) {
         if (payload == null || payload.isBlank()) {
             return List.of();
         }
@@ -95,6 +132,12 @@ public class CryptoExchangeInfoClient {
             String symbol = symbolNode.path("symbol").asString("").trim();
             if (symbol.isEmpty()) {
                 continue;
+            }
+            if (perpetualOnly) {
+                String contractType = symbolNode.path("contractType").asString("").trim();
+                if (!"PERPETUAL".equalsIgnoreCase(contractType)) {
+                    continue;
+                }
             }
             BigDecimal minQty = null;
             BigDecimal qtyStep = null;
@@ -129,7 +172,7 @@ public class CryptoExchangeInfoClient {
                 continue;
             }
             rules.add(new FetchedTradingFilter(
-                    "BINANCE:SPOT:" + symbol.toUpperCase(java.util.Locale.ROOT),
+                    instrumentPrefix + symbol.toUpperCase(java.util.Locale.ROOT),
                     minQty,
                     qtyStep,
                     minNotional,
@@ -143,6 +186,10 @@ public class CryptoExchangeInfoClient {
      * 该接口不提供最小名义，minNotional 恒为 null（对应检查自动跳过）。
      */
     public List<FetchedTradingFilter> parseOkxInstruments(String payload) {
+        return parseOkxInstruments(payload, "OKX:SPOT:");
+    }
+
+    public List<FetchedTradingFilter> parseOkxInstruments(String payload, String instrumentPrefix) {
         if (payload == null || payload.isBlank()) {
             return List.of();
         }
@@ -167,7 +214,7 @@ public class CryptoExchangeInfoClient {
                 continue;
             }
             rules.add(new FetchedTradingFilter(
-                    "OKX:SPOT:" + instId.toUpperCase(java.util.Locale.ROOT),
+                    instrumentPrefix + instId.toUpperCase(java.util.Locale.ROOT),
                     minQty, qtyStep, null, priceTick));
         }
         return rules;

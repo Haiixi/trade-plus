@@ -2,6 +2,7 @@ package com.tradepulse.marketdata.service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -161,12 +162,21 @@ public class InstrumentTradingFilterService {
     // ---- 内部 ----
 
     private int refreshVenueInternal(String venue) {
-        List<FetchedTradingFilter> fetched = switch (venue) {
-            case "BINANCE" -> exchangeInfoClient.fetchBinanceSpotFilters();
-            case "OKX" -> exchangeInfoClient.fetchOkxSpotFilters();
-            default -> List.of();
-        };
-        if (fetched == null || fetched.isEmpty()) {
+        List<FetchedTradingFilter> fetched = new ArrayList<>();
+        switch (venue) {
+            case "BINANCE" -> {
+                fetched.addAll(exchangeInfoClient.fetchBinanceSpotFilters());
+                fetched.addAll(exchangeInfoClient.fetchBinanceFuturesFilters());
+            }
+            case "OKX" -> {
+                fetched.addAll(exchangeInfoClient.fetchOkxSpotFilters());
+                fetched.addAll(exchangeInfoClient.fetchOkxSwapFilters());
+            }
+            default -> {
+                return 0;
+            }
+        }
+        if (fetched.isEmpty()) {
             return 0;
         }
         Map<String, FetchedTradingFilter> byInstrumentId = fetched.stream()
@@ -179,7 +189,6 @@ public class InstrumentTradingFilterService {
             List<Instrument> matched = instrumentRepository.findByAssetClassOrderBySymbolAsc(AssetClass.CRYPTO)
                     .stream()
                     .filter(instrument -> venue.equalsIgnoreCase(instrument.getVenue()))
-                    .filter(instrument -> PRODUCT_TYPE_SPOT.equalsIgnoreCase(instrument.getProductType()))
                     .filter(instrument -> byInstrumentId.containsKey(instrument.getInstrumentId()))
                     .toList();
             Instant now = Instant.now();
