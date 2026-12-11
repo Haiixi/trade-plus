@@ -460,25 +460,40 @@ export function usePositionZone(args: {
       };
       try {
         if (account) {
+          const activeStop = seedRef.current?.derivation.stop;
+          // 用户拖动/手改价格后不再用区域重算，避免把人工点位覆盖回区域缓冲止损。
+          const zoneStop = !dirtyRef.current && activeStop?.kind === 'orderBlock' ? activeStop : null;
           const body: CalculateBody = {
             accountPublicId: account.publicId,
             instrumentId,
             equity: normalizeEquityField(input.equity) || account.cash,
             leverage: input.leverage > 0 ? input.leverage : 2,
             side: direction,
-            stopMode: 'PRICE',
+            // 区域止损必须走 ZONE，由后端 ZoneStopResolver 统一加 buffer；
+            // 手动/拖动后没有区域来源时才走 PRICE。
+            stopMode: zoneStop ? 'ZONE' : 'PRICE',
             entry: String(entry),
             stop: String(stop),
+            ...(zoneStop
+              ? {
+                  zoneTop: String(zoneStop.top),
+                  zoneBottom: String(zoneStop.bottom),
+                  ...(zoneStop.atr != null ? { atr: String(zoneStop.atr) } : {}),
+                }
+              : {}),
             target: String(target),
             period: input.tier,
           };
           const res = await (args.overrides?.calculatePosition ?? calculatePosition)(body);
-          // 数值必须与接口同参数结果一致：qty / margin / rr 逐字透出，金额与币种进标签
+          // 数值必须与接口同参数结果一致：qty / margin / rr 逐字透出，金额与币种进标签。
+          // 区域止损以后端返回的 input.stop 为准（包含 tickSize/ATR/高度 buffer）。
+          const resolvedStop = toNum(res.input.stop) ?? stop;
+          const resolvedTarget = toNum(res.input.target) ?? target;
           const model = buildPositionZone({
             direction,
             entry,
-            stop,
-            target,
+            stop: resolvedStop,
+            target: resolvedTarget,
             expectedLoss: toNum(res.computed.expectedLoss),
             expectedProfit: toNum(res.computed.expectedProfit),
             rr: toNum(res.computed.rr),

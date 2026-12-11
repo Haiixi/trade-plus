@@ -187,6 +187,9 @@ export function formatRrLabel(rr: number | null, prefix = '盈亏比'): string {
  * 的 minRewardRisk（SCALP 2.5 / INTRADAY 2.0 / SWING 1.5 / POSITION 1.5），
  * 后端调整时同步此处。
  */
+/** 趋势 + SMC 策略固定盈亏比（与 trend_smc_combo.py 的 RR 保持一致）。 */
+const SIGNAL_RR = 2.5;
+
 const PERIOD_MIN_RR: Record<ZonePeriod, number> = {
   SCALP: 2.5,
   INTRADAY: 2.0,
@@ -446,7 +449,16 @@ export function atrFromCandles(
  * - atr：ATR(14) 回退；percent：入场 ±2% 兜底。
  */
 export type ZoneStopDerivation =
-  | { kind: 'orderBlock'; scope: 'own' | 'other' | 'any'; top: number; bottom: number }
+  | {
+      kind: 'orderBlock';
+      scope: 'own' | 'other' | 'any';
+      top: number;
+      bottom: number;
+      /** 区域缓冲：max(0.25×ATR, 10%×区域高度)。 */
+      buffer?: number;
+      /** 计算缓冲用的 ATR(14)；K 线不足时为 null。 */
+      atr?: number | null;
+    }
   | { kind: 'atr'; atr: number }
   | { kind: 'percent'; pct: number };
 
@@ -455,7 +467,7 @@ export type ZoneSeedDerivation = {
   /** signalClose = 锚点 K 线收盘；lastClose = 对不上锚点或无信号取最新收盘。 */
   entry: { kind: 'signalClose' } | { kind: 'lastClose' };
   stop: ZoneStopDerivation;
-  /** 止盈 = 入场 ± 止损距离 × 周期档最小 R:R。 */
+  /** 止盈 = 入场 ± 止损距离 × R:R；趋势+SMC 信号固定 2.5，默认 seed 用周期档。 */
   target: { kind: 'minRr'; minRr: number };
 };
 
@@ -679,7 +691,7 @@ export function derivePositionZoneSeeds(args: {
     return [...own.sort(byNewest), ...others.sort(byNewest)];
   };
 
-  const minRr = periodMinRr(periodForInterval(args.interval));
+  const minRr = SIGNAL_RR;
   const seeds: Array<PositionZoneSeed | null> = signals.map((signal) => {
     const anchorCandle = candles.find((c) => c.openTime === signal.anchorTime) ?? null;
     const entry = Number((anchorCandle ?? lastCandle).close);
@@ -737,24 +749,34 @@ function deriveStopWithDerivation(
   candles: ReadonlyArray<ZoneSeedCandle>,
 ): { stop: number; derivation: ZoneStopDerivation } {
   const wantBullish = direction === 'LONG';
+  const atr = atrFromCandles(candles);
   for (const { block, scope } of blocks) {
     if ((block.direction === 'bullish') !== wantBullish) continue;
     if (!('top' in (block.price ?? {}))) continue;
     const price = block.price as { top: number; bottom: number };
     const top = Number(price.top);
     const bottom = Number(price.bottom);
-    const candidate = wantBullish ? bottom : top;
+    if (!Number.isFinite(top) || !Number.isFinite(bottom) || top <= bottom || bottom <= 0) continue;
+    // 设计 §6.3：区域止损必须加缓冲，不能直接拿区域边缘。
+    // 前端没有 tickSize 时至少使用 ATR/区域高度两项；tick 项由计划侧 ZoneStopResolver 补齐。
+    const height = top - bottom;
+    const buffer = Math.max(atr != null ? atr * 0.25 : 0, height * 0.1);
+    const candidate = wantBullish ? bottom - buffer : top + buffer;
     if (!Number.isFinite(candidate) || candidate <= 0) continue;
     if (wantBullish ? candidate < entry : candidate > entry) {
       return {
         stop: candidate,
-        derivation: { kind: 'orderBlock', scope, top, bottom },
+        derivation: { kind: 'orderBlock', scope, top, bottom, buffer, atr },
       };
     }
   }
-  const atr = atrFromCandles(candles);
   if (atr != null) {
-    return { stop: wantBullish ? entry - atr : entry + atr, derivation: { kind: 'atr', atr } };
+    // 设计 §7.1：无区域时按 1.5×ATR(14) 回退。
+    const distance = atr * 1.5;
+    return {
+      stop: wantBullish ? entry - distance : entry + distance,
+      derivation: { kind: 'atr', atr },
+    };
   }
   const pct = 0.02;
   return {
