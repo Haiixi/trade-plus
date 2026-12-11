@@ -64,6 +64,10 @@ import {
   buildChartStudiesView,
   type ChartStudiesDisplayToggles,
 } from '../chartStudyRender';
+import { mergeBackendOverlays } from '../backendOverlays';
+import { fetchZones, type ZoneView } from '../zonesApi';
+import { fetchChartSignals, type ChartSignal } from '../signalsApi';
+import { MarketZonePanel } from '../components/MarketZonePanel';
 import type { ChartStudySelection } from '../useChartStudies';
 import { useChartStudies } from '../useChartStudies';
 import { CandleChart } from '../components/CandleChart';
@@ -321,6 +325,11 @@ export function MarketAnalysisPage() {
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ChartStudyImportResult | null>(null);
   const [deletingArtifactId, setDeletingArtifactId] = useState<string | null>(null);
+  /** 后端区域与信号（B36/B37）：图表优先使用后端数据，本地研究层只做预览。 */
+  const [zones, setZones] = useState<ZoneView[]>([]);
+  const [zonesLoading, setZonesLoading] = useState(false);
+  const [zonesError, setZonesError] = useState<string | null>(null);
+  const [chartSignals, setChartSignals] = useState<ChartSignal[]>([]);
   const [asOf, setAsOf] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -350,6 +359,43 @@ export function MarketAnalysisPage() {
   }, [candles]);
   /** 图表会话是否激活：至少选中一个图表产物（分时视图不激活）。 */
   const chartSessionActive = !isTrend && chartStudyIds.length > 0;
+
+  // 后端区域 / 信号（B36/B37）：按标的 + 周期读取，30 秒轮询一次；分时视图不请求。
+  useEffect(() => {
+    if (isTrend) {
+      setZones([]);
+      setChartSignals([]);
+      setZonesError(null);
+      setZonesLoading(false);
+      return;
+    }
+    let cancelled = false;
+    const load = async (showLoading: boolean) => {
+      if (showLoading) setZonesLoading(true);
+      try {
+        const [zoneList, signalList] = await Promise.all([
+          fetchZones({ instrumentId, interval: candleInterval }),
+          fetchChartSignals(instrumentId, candleInterval),
+        ]);
+        if (cancelled) return;
+        setZones(zoneList);
+        setChartSignals(signalList);
+        setZonesError(null);
+      } catch (err) {
+        if (!cancelled) {
+          setZonesError(err instanceof ApiError ? apiErrorText(err, readStoredLang()) : String(err));
+        }
+      } finally {
+        if (!cancelled) setZonesLoading(false);
+      }
+    };
+    void load(true);
+    const timer = window.setInterval(() => void load(false), 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [instrumentId, candleInterval, isTrend]);
 
   /**
    * 当前周期下仍可见的基础指标（可见范围页签隐藏的不取数也不绘制）。
@@ -1014,8 +1060,13 @@ export function MarketAnalysisPage() {
   studyHistoryRef.current = chartStudies.loadHistory;
 
   const chartStudiesView = useMemo(
-    () => buildChartStudiesView(chartStudies.state, layerToggles, chartStudies.preview, objectStyles),
-    [chartStudies.state, layerToggles, chartStudies.preview, objectStyles],
+    () =>
+      mergeBackendOverlays(
+        buildChartStudiesView(chartStudies.state, layerToggles, chartStudies.preview, objectStyles),
+        isTrend ? [] : zones,
+        isTrend ? [] : chartSignals,
+      ),
+    [chartStudies.state, layerToggles, chartStudies.preview, objectStyles, zones, chartSignals, isTrend],
   );
 
   const studyNames = useMemo(() => {
@@ -1657,6 +1708,10 @@ export function MarketAnalysisPage() {
               if (chartStudies.state) void chartStudies.loadHistory(PAGE_SIZE, chartStudies.state);
             }}
           />
+        ) : null}
+
+        {!isTrend ? (
+          <MarketZonePanel zones={zones} loading={zonesLoading} error={zonesError} />
         ) : null}
 
         {isTrend ? (

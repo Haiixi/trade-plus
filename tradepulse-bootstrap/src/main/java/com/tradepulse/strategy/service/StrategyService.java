@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -23,6 +24,8 @@ import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.domain.StrategyVersion;
 import com.tradepulse.strategy.dto.request.CreateStrategyRequest;
 import com.tradepulse.strategy.dto.request.CreateStrategyVersionRequest;
+import com.tradepulse.strategy.dto.response.ChartSignalListResponse;
+import com.tradepulse.strategy.dto.response.ChartSignalResponse;
 import com.tradepulse.strategy.dto.response.SignalListResponse;
 import com.tradepulse.strategy.dto.response.SignalResponse;
 import com.tradepulse.strategy.dto.response.StrategyDetailResponse;
@@ -348,6 +351,46 @@ public class StrategyService {
                         .map(signal -> SignalResponse.from(signal, strategy.getPublicId()))
                         .toList();
         return new SignalListResponse(items);
+    }
+
+    /**
+     * 图表信号（B37）：跨策略读取当前用户可见（自有 + 平台）的标的/周期信号。
+     * 只按策略归属过滤，不读取其他用户的策略；payload 原样返回供图表展示 thesis。
+     */
+    @Transactional(readOnly = true)
+    public ChartSignalListResponse listChartSignals(
+            AuthUserPrincipal principal, String instrumentId, String interval, Integer limit) {
+        String instrument = instrumentId == null ? "" : instrumentId.trim();
+        String barInterval = interval == null ? "" : interval.trim();
+        if (instrument.isEmpty() || barInterval.isEmpty()) {
+            throw new ApiException(
+                            ErrorCode.VALIDATION_ERROR,
+                            HttpStatus.BAD_REQUEST,
+                            "instrumentId and interval are required")
+                    .withMessageZh("instrumentId 与 interval 不能为空");
+        }
+        List<Strategy> strategies =
+                strategyRepository.findByUserIdOrPlatformTrueOrderByPlatformAscUpdatedAtDesc(
+                        principal.getUserId());
+        if (strategies.isEmpty()) {
+            return new ChartSignalListResponse(List.of());
+        }
+        Map<Long, UUID> strategyPublicIds =
+                strategies.stream()
+                        .collect(Collectors.toMap(Strategy::getId, Strategy::getPublicId));
+        int pageSize = normalizeLimit(limit);
+        List<ChartSignalResponse> items =
+                signalRepository
+                        .findByStrategyIdInAndInstrumentIdAndBarIntervalOrderByBarTimeDesc(
+                                strategyPublicIds.keySet(),
+                                instrument,
+                                barInterval,
+                                PageRequest.of(0, pageSize))
+                        .stream()
+                        .map(signal -> ChartSignalResponse.from(
+                                signal, strategyPublicIds.get(signal.getStrategyId())))
+                        .toList();
+        return new ChartSignalListResponse(items);
     }
 
     private PreparedVersion prepareVersion(String dialect, String sourceText) {

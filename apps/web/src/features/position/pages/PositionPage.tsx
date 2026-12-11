@@ -1001,7 +1001,21 @@ export function PositionPage() {
                   </thead>
                   <tbody>
                     {plans.map((plan) => {
-                      const computed = JSON.parse(plan.computed) as { qty?: string };
+                      const computed = JSON.parse(plan.computed) as {
+                        qty?: string;
+                        riskBudget?: string;
+                        riskPct?: string;
+                        stopDistance?: string;
+                        stopPct?: string;
+                      };
+                      const stopSourceLabel =
+                        plan.stopSource === 'ZONE'
+                          ? t('plan_stop_source_zone')
+                          : plan.stopSource === 'ATR'
+                            ? t('plan_stop_source_atr')
+                            : plan.stopSource === 'MANUAL'
+                              ? t('plan_stop_source_manual')
+                              : plan.stopSource ?? '—';
                       const approvedAt = plan.approvedAt ? new Date(plan.approvedAt).toLocaleString() : '';
                       return (
                         <tr key={plan.publicId} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
@@ -1023,6 +1037,16 @@ export function PositionPage() {
                                 {t('plan_origin_signal')}
                               </span>
                             )}
+                            <div
+                              data-testid="plan-stop-source"
+                              title={plan.zonePublicId ?? undefined}
+                              style={{ fontSize: 11, opacity: 0.75, marginTop: 2 }}
+                            >
+                              {t('plan_stop_source')}: {stopSourceLabel}
+                              {plan.zonePublicId
+                                ? ` · ${t('plan_zone')} ${plan.zonePublicId.slice(0, 8)}`
+                                : ''}
+                            </div>
                           </td>
                           <td>
                             {enumLabel(PLAN_STATUS_LABELS, plan.status, lang)}
@@ -1041,7 +1065,29 @@ export function PositionPage() {
                               <div style={{ fontSize: 11, color: '#ffd98a' }}>{plan.executionNote}</div>
                             )}
                           </td>
-                          <td align="right">{computed.qty ?? '—'}</td>
+                          <td align="right" style={{ verticalAlign: 'top' }}>
+                            {computed.qty ?? '—'}
+                            {computed.riskBudget ? (
+                              <div
+                                data-testid="plan-risk-budget"
+                                title={t('plan_risk_budget')}
+                                style={{ fontSize: 11, opacity: 0.72 }}
+                              >
+                                {t('plan_risk_budget')} {computed.riskBudget}
+                                {computed.riskPct ? ` (${computed.riskPct}%)` : ''}
+                              </div>
+                            ) : null}
+                            {computed.qty && computed.stopDistance ? (
+                              <div
+                                data-testid="plan-size-derivation"
+                                title={t('plan_size_derivation')}
+                                style={{ fontSize: 10, opacity: 0.6 }}
+                              >
+                                {computed.qty} × {computed.stopDistance}
+                                {computed.stopPct ? ` (${computed.stopPct}%)` : ''}
+                              </div>
+                            ) : null}
+                          </td>
                           <td align="right">
                             {plan.status === 'DRAFT' && mode !== 'MANUAL' && (
                               <button

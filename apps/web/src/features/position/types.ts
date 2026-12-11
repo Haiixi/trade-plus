@@ -113,6 +113,10 @@ export type Plan = {
   executionMode?: 'PAPER' | 'LIVE' | string;
   /** V43：来源策略 id（融合信号为 null）。 */
   strategyId?: number | null;
+  /** V54：止损来源 ZONE / MANUAL / ATR；旧后端缺省。 */
+  stopSource?: 'ZONE' | 'MANUAL' | 'ATR' | string | null;
+  /** V54：区域止损对应的区域 public_id；非区域止损为 null。 */
+  zonePublicId?: string | null;
 };
 
 export type PlanList = { items: Plan[]; page: number; size: number };

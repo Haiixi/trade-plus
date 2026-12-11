@@ -90,10 +90,10 @@
 
 | ID | 需求 | 状态 | 验收要点 |
 | --- | --- | --- | --- |
-| B36 | 图表优先读取后端 zones，本地研究层仅预览 | ❌ | 当前图表完全本地计算 |
-| B37 | 图上显示后端 signal 箭头，hover 展示 thesis | ❌ | 当前只有图表脚本自己的 marker |
-| B38 | 区域面板：状态、锚点、有效期倒计时、失效价 | ❌ | 未实现 |
-| B39 | 计划卡显示 stop_source、风险金额、手数推导 | ◐ | 计划卡有手数/风险；无 stop_source |
+| B36 | 图表优先读取后端 zones，本地研究层仅预览 | ✅ | `/api/v1/zones` 按标的+周期读取并合并进图表对象层；本地研究层保留为叠加预览 |
+| B37 | 图上显示后端 signal 箭头，hover 展示 thesis | ✅ | 新增 `/api/v1/signals` 跨策略查询；图表箭头 + 悬停 legend 展示 `payload.thesis` |
+| B38 | 区域面板：状态、锚点、有效期倒计时、失效价 | ✅ | `MarketZonePanel` 展示状态/锚点/倒计时/失效价，30 秒轮询后端 zones |
+| B39 | 计划卡显示 stop_source、风险金额、手数推导 | ✅ | 计划行展示 `stop_source`/区域 id、`riskBudget`/`riskPct` 与 `qty × stopDistance` 推导 |
 | B40 | 回测按 bar close 重放，禁止未来函数 | ✅ | 策略/共享核心只使用已收盘 K 线；zones 状态机按 bar close 回放 |
 | B41 | 回测指标：信号数、胜率、平均 R、期望值、最大回撤、拒单率 | ◐ | 回测有基础指标；平均 R/拒单率等未完整 |
 | B42 | 对照实验：纯趋势 / 纯 SMC / 趋势+SMC | ❌ | 无纯趋势、纯 SMC 可执行策略 |

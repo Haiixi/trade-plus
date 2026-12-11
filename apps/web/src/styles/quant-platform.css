@@ -1954,6 +1954,114 @@ select.param-control,
   tab-size: 4;
 }
 
+/* —— 后端区域面板（B38：状态 / 锚点 / 有效期倒计时 / 失效价） —— */
+.market-zone-panel {
+  margin-top: var(--space-3);
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, var(--surface-2), transparent 35%);
+}
+
+.market-zone-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.market-zone-title {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--fg-2);
+}
+
+.market-zone-empty {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.market-zone-list {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: 8px;
+  padding-bottom: 2px;
+  overflow-x: auto;
+}
+
+.market-zone-card {
+  flex: 0 0 238px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-left: 3px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.market-zone-card.is-bull { border-left-color: #26a69a; }
+.market-zone-card.is-bear { border-left-color: #ef5350; }
+.market-zone-card.is-dead { opacity: 0.62; }
+
+.market-zone-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.market-zone-direction {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+}
+.market-zone-direction.is-bull { color: #26a69a; background: rgba(38, 166, 154, 0.12); }
+.market-zone-direction.is-bear { color: #ef5350; background: rgba(239, 83, 80, 0.12); }
+
+.market-zone-type {
+  font-size: 11px;
+  color: var(--fg-2);
+}
+
+.market-zone-status {
+  margin-left: auto;
+  font-size: 10px;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  opacity: 0.9;
+  white-space: nowrap;
+}
+
+.market-zone-price {
+  margin-top: 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.market-zone-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+  margin: 6px 0 0;
+}
+
+.market-zone-meta div { min-width: 0; }
+.market-zone-meta dt {
+  color: var(--muted);
+  font-size: 10px;
+}
+.market-zone-meta dd {
+  margin: 0;
+  font-size: 11px;
+  color: var(--fg-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* —— Active Studies Bar（统一配置条） —— */
 .active-studies-bar {
   display: flex;
