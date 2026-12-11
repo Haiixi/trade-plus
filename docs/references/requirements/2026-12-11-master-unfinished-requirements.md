@@ -133,8 +133,8 @@
 | C21 | 滑点 / 手续费占比条件⑤与滑点降级 | 风控需求 §6.2 | ❌ | 无数据来源 |
 | C22 | M3 真实飞书端到端验收 | 风控需求 §9 M3 | ❌ | 只验证假 webhook 失败路径 |
 | C23 | M4 端到端演练脚本 | 风控需求 §9 M4 | ❌ | 脚本不存在 |
-| C24 | M5 zones / permission_states / regime_snapshots | 风控需求 §8.2/§9 | ❌ | 与 B06/B30 重叠 |
-| C25 | M6 深币实盘与保护止损 | 风控需求 §9 M6 | ❌ | 未开始 |
+| C24 | M5 zones / permission_states / regime_snapshots | 风控需求 §8.2/§9 | ◐ | zones（V54）与 permission_states（V56）已落库；regime_snapshots 未做 |
+| C25 | M6 深币实盘与保护止损 | 风控需求 §9 M6 | ❌ | 未开始；缺 API 凭据/测试网 |
 | C26 | LIVE 限价单 | 风控需求 §4.12 | ❌ | 当前直接 400 |
 | C27 | LIVE 带止损下单 / 随单 TP/SL | 风控需求 §4.12 | ❌ | 官方无随单参数；需开仓后独立设置 + 裸仓兜底 |
 | C28 | 实盘自动下单（LIVE 上下文） | 风控需求 §15.3 | ❌ | 只记影子订单 |
@@ -158,9 +158,9 @@
 | D04 | `request.security` 多周期转译 | ❌ | corpus 已知缺口 |
 | D05 | 当前 bar 预览（未收盘） | ◐ | AC-10 PARTIAL；预览层默认关闭 |
 | D06 | 预渲染标签、矩形/价格标签/价格线段对象层 | ❌ | 性能/对象层未落地 |
-| D07 | 图表读取后端 zones | ❌ | 与 B10/B36 重叠 |
-| D08 | 图表显示后端 signal marker | ❌ | 与 B37 重叠 |
-| D09 | 区域面板 / 有效期倒计时 / 失效价 | ❌ | 与 B38 重叠 |
+| D07 | 图表读取后端 zones | ✅ | 与 B36 同一实现：`/api/v1/zones` 合并到图表对象层 |
+| D08 | 图表显示后端 signal marker | ✅ | 与 B37 同一实现：箭头 + 悬停 thesis |
+| D09 | 区域面板 / 有效期倒计时 / 失效价 | ✅ | 与 B38 同一实现：`MarketZonePanel` |
 | D10 | SMC 真实数据回放测试 | ◐ | 本地无 DB 时 skip |
 | D11 | SMC 源码授权（CC BY-NC-SA 4.0） | ⏸ | 商用/分发需授权确认 |
 | D12 | Supertrend 原始策略源码授权 | ⏸ | AC-12 PARTIAL |
@@ -187,14 +187,14 @@
 
 | ID | 事项 | 状态 | 说明 |
 | --- | --- | --- | --- |
-| F01 | CI（后端/前端/Python） | ❌ | 无 CI 配置 |
+| F01 | CI（后端/前端/Python） | ✅ | `.github/workflows/ci.yml`：Maven test、前端单测/构建/ESLint、pytest |
 | F02 | Docker/Testcontainers 集成测试实际执行 | ❌ | 本机无 Docker，只编译 |
 | F03 | 数据库全量备份 / 磁盘扩容 | ❌ | DB 56GB，磁盘剩 7.3GB |
-| F04 | 默认远端数据库 / 开发默认密钥 | ❌ | `application.yml` 默认指向远端库 |
+| F04 | 默认远端数据库 / 开发默认密钥 | ◐ | 默认数据库已改回 localhost；开发默认 JWT/AES 密钥仍需在部署时强制覆盖 |
 | F05 | 单实例假设 | ⏸ | 轮询/监控/日报按单实例设计 |
 | F06 | 前端 12 个 ESLint warning | ◐ | 0 error，12 个既有 warning |
 | F07 | 生产测试数据清理 | ◐ | 保留策略副本/测试交易/回测任务 |
-| F08 | zones 分支与当前 V52 迁移冲突 | ⏸ | 分支未合并；合并需重排迁移 |
+| F08 | zones 分支与当前 V52 迁移冲突 | ✅ | zones 已进入主线 V54；Track B 新增 V56/V57/V58 顺序衔接 |
 | F09 | 源码授权 / 合规 | ⏸ | SMC、Supertrend 原始来源授权未闭环 |
 | F10 | 管理员角色 / 清理入口 | ❌ | 系统无管理员角色 |
 | F11 | 监控 / 可观测性 | ◐ | 有日志与轮询，缺统一指标/告警面板 |
