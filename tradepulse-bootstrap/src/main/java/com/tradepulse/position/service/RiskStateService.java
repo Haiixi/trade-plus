@@ -40,7 +40,11 @@ public class RiskStateService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public RiskState stateOf(Long accountId) {
-        return repository.findById(accountId).orElseGet(() -> repository.save(RiskState.initial(accountId)));
+        return repository.findById(accountId).orElseGet(() -> {
+            repository.insertIfAbsent(accountId);
+            return repository.findById(accountId)
+                    .orElseGet(() -> repository.save(RiskState.initial(accountId)));
+        });
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

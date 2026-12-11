@@ -19,7 +19,7 @@
 | A06 | 策略仓位区「深币实盘预览」 | 风控需求 §15.2 | ❌ | P2 剩余项，依赖 M6 |
 | A07 | A 股零股持仓一次全平 | 风控需求 §16.10 | ❌ | 平仓接口与撮合引擎都要求整手 |
 | A08 | 加密货币最小下单量 / 步长元数据 | 风控需求 §16.10 | ❌ | 当前无标的元数据来源，依赖调用方显式传参 |
-| A09 | `risk_states_pkey` 并发创建冲突 | 风控需求 §16.10 | ❌ | 已知隐患：监控任务与下单同时创建状态行 |
+| A09 | `risk_states_pkey` 并发创建冲突 | 风控需求 §16.10 | ✅ | `INSERT ... ON CONFLICT DO NOTHING` 初始化状态行 |
 | A10 | 「剥头皮」周期档命名 | 风控需求 §16.10 | ⏸ | 待产品确认 |
 | A11 | 待讨论问题 docx 的 7 条 | 风控需求 §16.10 | ⏸ | 未处理 |
 | A12 | PAPER 不支持做空 / 杠杆 | 风控需求 §6.3 | ◐ | 模拟撮合为现货口径，限制仍在 |
@@ -49,7 +49,7 @@
 | B07 | 区域类型与优先级：OB > FVG > SWING > STRUCTURE；溢价/折价只过滤不止损 | ✅ | `core_build_zones` 生成四类区域；`ZONE_PRIORITY` 选择；溢价/折价不进入止损区域 |
 | B08 | 区域状态机：PROVISIONAL→ACTIVE→MITIGATED/INVALIDATED/EXPIRED | ✅ | `_zone_replay` 按已收盘 K 线回放；DB upsert 状态单调前进 |
 | B09 | 区域有效期按周期（5m=144、15m=96、1h=72 根，可配） | ✅ | `ZONE_TTL_BARS` / `core_zone_ttl`；策略与 runner 共用 interval，支持 `ttl_bars` 覆盖 |
-| B10 | 区域 API：GET 列表/详情、内部 ingest；图表读取后端 zones | ◐ | `/api/v1/zones`、`/api/v1/zones/{publicId}`、`/internal/v1/zones/ingest` 已完成；图表仍本地计算，待前端接入 |
+| B10 | 区域 API：GET 列表/详情、内部 ingest；图表读取后端 zones | ✅ | `/api/v1/zones`、`/api/v1/zones/{publicId}`、`/internal/v1/zones/ingest` + 前端 B36 已接入 |
 | B11 | 区域失效判定：收盘跌破/突破、影线穿透 buffer×2 豁免 | ✅ | `_zone_replay` 收盘越界或影线穿透 2×buffer 失效；touch 转 MITIGATED |
 | B12 | 多区域选择：离入场价最近且在入场价后方；同优先级取锚点最新 | ✅ | `core_select_zone` 距离→优先级→锚点；`core_resolve_stop_zone` 策略已接入 |
 | B13 | 重叠区域取最外沿；止损区与目标区重叠拒绝；方向冲突拒绝 | ✅ | 重叠区域并集取最外沿；反向区域重叠、目标落入止损区均拒绝 |
@@ -142,7 +142,7 @@
 | C30 | A 股零股一次全平 | 风控需求 §16.10 | ❌ | 与 A07 重叠 |
 | C31 | 加密最小下单量 / 步长 | 风控需求 §16.10 | ❌ | 与 A08 重叠 |
 | C32 | 估值标记价与展示最新价两套口径 | 风控需求 §16.10 | ⏸ | 已知取舍，未统一 |
-| C33 | `risk_states_pkey` 并发冲突 | 风控需求 §16.10 | ❌ | 与 A09 重叠 |
+| C33 | `risk_states_pkey` 并发冲突 | 风控需求 §16.10 | ✅ | `INSERT ... ON CONFLICT (account_id) DO NOTHING` 初始化，避免首次并发主键冲突 |
 | C34 | 多渠道路由 / Kelly / MAE/MFE 复盘 | 风控需求 §9 | ⏸ | 未排期 |
 | C35 | 企微 / 公众号 / 短信 / 邮件 | 风控需求 §3.1 | ⏸ | 产品决策不做或停止新增 |
 
@@ -152,10 +152,10 @@
 
 | ID | 需求 | 状态 | 说明 |
 | --- | --- | --- | --- |
-| D01 | Pine `ta.supertrend` 转译 | ❌ | 缺元组赋值 `[st, dir] = ...` 与函数实现；内置 Supertrend 策略不受影响 |
-| D02 | Heikin Ashi `:=` 赋值转译 | ❌ | corpus 已知缺口 |
-| D03 | Swing Points 转译 | ❌ | corpus 已知缺口 |
-| D04 | `request.security` 多周期转译 | ❌ | corpus 已知缺口 |
+| D01 | Pine `ta.supertrend` 转译 | ◐ | 元组赋值 + `_supertrend` helper；标准 `ta.supertrend(ta.atr(...), factor)` 仍为已知缺口 |
+| D02 | Heikin Ashi `:=` 赋值转译 | ✅ | `_heikin_ashi_open` helper + 测试 |
+| D03 | Swing Points 转译 | ✅ | `_swing_flags` helper + 测试 |
+| D04 | `request.security` 多周期转译 | ✅ | 日线/小时线周期支持，严格使用已收盘上一桶；不支持周期明确拒绝 |
 | D05 | 当前 bar 预览（未收盘） | ◐ | AC-10 PARTIAL；预览层默认关闭 |
 | D06 | 预渲染标签、矩形/价格标签/价格线段对象层 | ❌ | 性能/对象层未落地 |
 | D07 | 图表读取后端 zones | ✅ | 与 B36 同一实现：`/api/v1/zones` 合并到图表对象层 |
@@ -166,7 +166,7 @@
 | D12 | Supertrend 原始策略源码授权 | ⏸ | AC-12 PARTIAL |
 | D13 | 图表对象超过约 900 个的抽稀与 TV 一致性 | ◐ | 长历史密集 SMC 可能“自动消失” |
 | D14 | 真实飞书图表快照发图 | ❌ | 与 C13 重叠 |
-| D15 | VWAP 文档同步 | ✅/⏸ | 代码已实现，文档仍写“未实现”，需同步 |
+| D15 | VWAP 文档同步 | ✅ | 2026-12-11 已同步文档 |
 
 > 说明：SMC 图表指标的主要 parity 项（默认值、强/弱高低、OB 过滤/缓解、EQ 确认、FVG、溢价折价、日/周/月高低）已有实现与测试；剩余主要是授权、后端区域联动、当前 bar 预览与性能边界。
 
