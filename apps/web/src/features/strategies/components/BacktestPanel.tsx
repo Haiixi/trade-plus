@@ -7,6 +7,7 @@ import { useI18n } from '../../../shared/i18n';
 import {
   cancelBacktest,
   createBacktest,
+  createBacktestComparison,
   fetchBacktest,
   fetchBacktestEquity,
   fetchBacktestResult,
@@ -65,6 +66,11 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
   const [equity, setEquity] = useState<EquityPoint[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [comparison, setComparison] = useState<
+    { label: string; job: BacktestJob; result: BacktestResult | null }[]
+  >([]);
+  const [comparisonBusy, setComparisonBusy] = useState(false);
+  const [comparisonError, setComparisonError] = useState<string | null>(null);
 
   const canRun = strategy.status === 'ACTIVE';
 
@@ -206,6 +212,63 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
     }
   }
 
+  const runComparison = async () => {
+    setComparisonBusy(true);
+    setComparisonError(null);
+    try {
+      const created = await createBacktestComparison({
+        instrumentId,
+        interval,
+        startTime: localInputToIso(startLocal),
+        endTime: localInputToIso(endLocal),
+        initialCash,
+        allowGaps,
+      });
+      const labels = ['纯趋势', '纯 SMC', '趋势 + SMC'];
+      setComparison(
+        (created.items ?? []).slice(0, 3).map((item, index) => ({
+          label: labels[index] ?? `对照 ${index + 1}`,
+          job: item,
+          result: null,
+        })),
+      );
+    } catch (err) {
+      setComparisonError(
+        err instanceof ApiError ? apiErrorText(err, lang) : '三组对照创建失败',
+      );
+    } finally {
+      setComparisonBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (comparison.length === 0) return;
+    if (comparison.every((row) => TERMINAL.has(row.job.status))) return;
+    let cancelled = false;
+    const tick = async () => {
+      const next = await Promise.all(
+        comparison.map(async (row) => {
+          try {
+            const nextJob = await fetchBacktest(row.job.publicId);
+            let nextResult = row.result;
+            if (nextJob.status === 'SUCCEEDED') {
+              nextResult = await fetchBacktestResult(nextJob.publicId).catch(() => null);
+            }
+            return { ...row, job: nextJob, result: nextResult };
+          } catch {
+            return row;
+          }
+        }),
+      );
+      if (!cancelled) setComparison(next);
+    };
+    const id = window.setInterval(() => void tick(), 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [comparison]);
+
   const waitingWorker =
     job != null &&
     (job.status === 'PENDING' || job.status === 'RUNNING') &&
@@ -320,6 +383,75 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
           {error}
         </p>
       )}
+
+      <div
+        style={{
+          marginTop: 20,
+          padding: 12,
+          border: '1px dashed var(--border)',
+          borderRadius: 8,
+        }}
+        data-testid="backtest-comparison"
+      >
+        <div className="toolbar" style={{ marginBottom: 8 }}>
+          <strong style={{ fontSize: 13 }}>三组对照（B42）</strong>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={comparisonBusy}
+            onClick={() => void runComparison()}
+            data-testid="backtest-comparison-run"
+          >
+            {comparisonBusy ? '创建中…' : '运行三组对照'}
+          </button>
+        </div>
+        <p className="small muted" style={{ marginTop: 0 }}>
+          用当前标的、周期、区间和初始资金，分别跑纯趋势、纯 SMC、趋势 + SMC 三个平台基线。
+        </p>
+        {comparisonError ? (
+          <p className="field-error small" role="alert">
+            {comparisonError}
+          </p>
+        ) : null}
+        {comparison.length > 0 ? (
+          <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+            <thead>
+              <tr style={{ opacity: 0.7 }}>
+                <th align="left">基线</th>
+                <th align="left">状态</th>
+                <th align="right">信号</th>
+                <th align="right">胜率</th>
+                <th align="right">平均 R</th>
+                <th align="right">期望值</th>
+                <th align="right">拒单率</th>
+                <th align="right">交易</th>
+              </tr>
+            </thead>
+            <tbody>
+              {comparison.map((row) => (
+                <tr key={row.job.publicId} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                  <td>{row.label}</td>
+                  <td>{formatJobStatus(row.job.status, row.job.followLive, lang)}</td>
+                  <td align="right">{row.result?.signalCount ?? '—'}</td>
+                  <td align="right">
+                    {row.result?.winRate != null
+                      ? `${(Number(row.result.winRate) * 100).toFixed(1)}%`
+                      : '—'}
+                  </td>
+                  <td align="right">{row.result?.averageR ?? '—'}</td>
+                  <td align="right">{row.result?.expectancy ?? '—'}</td>
+                  <td align="right">
+                    {row.result?.rejectionRate != null
+                      ? `${(Number(row.result.rejectionRate) * 100).toFixed(1)}%`
+                      : '—'}
+                  </td>
+                  <td align="right">{row.result?.tradeCount ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+      </div>
 
       <h3 className="panel-subtitle" style={{ marginTop: 24 }}>
         最近任务

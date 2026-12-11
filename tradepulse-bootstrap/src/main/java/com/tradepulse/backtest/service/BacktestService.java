@@ -20,7 +20,9 @@ import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.backtest.domain.BacktestEquityPoint;
 import com.tradepulse.backtest.domain.BacktestJob;
 import com.tradepulse.backtest.domain.BacktestResult;
+import com.tradepulse.backtest.dto.request.CompareBacktestsRequest;
 import com.tradepulse.backtest.dto.request.CreateBacktestRequest;
+import com.tradepulse.backtest.dto.response.BacktestComparisonResponse;
 import com.tradepulse.backtest.dto.response.BacktestJobListResponse;
 import com.tradepulse.backtest.dto.response.BacktestJobResponse;
 import com.tradepulse.backtest.dto.response.BacktestResultResponse;
@@ -36,6 +38,7 @@ import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.domain.StrategyVersion;
 import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.strategy.repo.StrategyVersionRepository;
+import com.tradepulse.strategy.service.PlatformStrategySeeder;
 import com.tradepulse.strategy.support.ExecutionConfigFactory;
 import com.tradepulse.subscription.domain.StrategySubscription;
 import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
@@ -71,7 +74,9 @@ public class BacktestService {
         UUID strategyPublicId = parseUuid(request.strategyPublicId(), "strategyPublicId");
         Strategy strategy =
                 strategyRepository
-                        .findByPublicIdAndUserId(strategyPublicId, principal.getUserId())
+                        .findByPublicId(strategyPublicId)
+                        .filter(item -> item.isPlatform()
+                                || principal.getUserId().equals(item.getUserId()))
                         .orElseThrow(
                                 () ->
                                         new ApiException(
@@ -150,6 +155,40 @@ public class BacktestService {
         jobRepository.save(job);
         notifyPublisher.publishCreated(job.getPublicId());
         return toResponse(job, strategy.getPublicId());
+    }
+
+    /**
+     * B42：同一标的/周期/区间一次创建三组对照回测（纯趋势 / 纯 SMC / 趋势+SMC）。
+     * 平台基线是只读策略，回测只读执行，不产生交易。
+     */
+    @Transactional
+    public BacktestComparisonResponse createComparison(
+            AuthUserPrincipal principal, CompareBacktestsRequest request) {
+        List<String> keys = List.of(
+                PlatformStrategySeeder.PURE_TREND_BUILTIN_KEY,
+                PlatformStrategySeeder.PURE_SMC_BUILTIN_KEY,
+                PlatformStrategySeeder.TREND_SMC_BUILTIN_KEY);
+        List<BacktestJobResponse> jobs = new java.util.ArrayList<>();
+        for (String key : keys) {
+            Strategy strategy = strategyRepository
+                    .findByBuiltinKey(key)
+                    .orElseThrow(() -> new ApiException(
+                            ErrorCode.CONFLICT,
+                            HttpStatus.CONFLICT,
+                            "Platform baseline missing: " + key)
+                            .withMessageZh("平台基线策略未 seed：" + key));
+            jobs.add(create(principal, new CreateBacktestRequest(
+                    strategy.getPublicId().toString(),
+                    request.startTime(),
+                    request.endTime(),
+                    request.initialCash(),
+                    request.allowGaps(),
+                    false,
+                    request.instrumentId(),
+                    request.interval(),
+                    null)));
+        }
+        return new BacktestComparisonResponse(jobs);
     }
 
     @Transactional(readOnly = true)
