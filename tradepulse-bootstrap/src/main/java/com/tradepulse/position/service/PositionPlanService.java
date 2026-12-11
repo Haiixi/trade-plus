@@ -314,6 +314,108 @@ public class PositionPlanService {
     }
 
     /**
+     * B22「反向信号只平不开」的执行：以「计划数量与反向持仓数量取小」创建一笔平仓单，
+     * 方向取现有持仓方向、杠杆取持仓杠杆，计划置 EXECUTED 并在 executionNote 写说明。
+     *
+     * <p>按设计文档的规划假设（逐仓、多空各一行互不抵消）：同一资金桶（为空即默认桶）、
+     * 同一标的已有反向持仓时，不新开仓、不自动反手。只平仓不经过熔断 / 冷静期拦截
+     * （这两类闸门只拦开仓），由 PaperService 的显式 CLOSE 分支放行。
+     */
+    private PlanViews.Plan executeReverseSignalCloseOnly(
+            AuthUserPrincipal principal,
+            PositionPlan plan,
+            Account account,
+            Position opposite,
+            BigDecimal planQty,
+            Map<?, ?> input,
+            boolean autoExecuted) {
+        BigDecimal closeQty = planQty.min(opposite.getQuantity());
+        String direction = "SHORT".equalsIgnoreCase(opposite.getDirection()) ? "SHORT" : "LONG";
+        String side = "SHORT".equals(direction) ? "BUY" : "SELL";
+        String price = String.valueOf(input.get("entry"));
+        int leverage = opposite.getLeverage() == null ? 1 : opposite.getLeverage();
+        OrderResponse order = paperService.createOrder(principal, new CreateOrderRequest(
+                account.getPublicId().toString(),
+                plan.getInstrumentId(),
+                side,
+                closeQty.toPlainString(),
+                price,
+                "MARKET",
+                null,
+                "plan-" + plan.getPublicId(),
+                null,
+                null,
+                direction,
+                "CLOSE",
+                leverage),
+                decimalOf(input.get("stop")),
+                input.get("leverage") == null
+                        ? null
+                        : Integer.valueOf(String.valueOf(input.get("leverage"))),
+                input.get("period") == null ? null : String.valueOf(input.get("period")),
+                plan.getStrategyId(),
+                autoExecuted,
+                plan.getAllocationId());
+        if (plan.getAllocationId() != null) {
+            orderRepository.findByPublicId(order.publicId()).ifPresent(o -> {
+                o.setAllocationId(plan.getAllocationId());
+                orderRepository.save(o);
+            });
+        }
+        if (plan.getTradeTaskId() != null) {
+            orderRepository.findByPublicId(order.publicId()).ifPresent(o -> {
+                o.setTradeTaskId(plan.getTradeTaskId());
+                orderRepository.save(o);
+            });
+        }
+        plan.setOrderPublicId(order.publicId());
+        plan.setExecutionNote("反向信号：仅平仓 " + closeQty.stripTrailingZeros().toPlainString() + "，不开新仓");
+        plan.moveTo(PositionPlan.Status.EXECUTED);
+        planRepository.save(plan);
+        tagPosition(account, plan, readJson(plan.getComputed()));
+        return toView(plan);
+    }
+
+    /** 计划所在桶（为空即默认桶）是否有与计划方向相反的持仓（B22）。 */
+    private boolean hasOppositePosition(PositionPlan plan) {
+        String planSide = String.valueOf(readJson(plan.getInput()).get("side"));
+        String oppositeDirection = "SHORT".equalsIgnoreCase(planSide) ? "LONG" : "SHORT";
+        Position opposite = positionOfBucket(plan, oppositeDirection);
+        return opposite != null && opposite.getQuantity() != null && opposite.getQuantity().signum() > 0;
+    }
+
+    /** 计划所在资金桶（为空即默认桶）中指定方向的持仓；找不到返回 null。 */
+    private Position positionOfBucket(PositionPlan plan, String direction) {
+        if (plan.getInstrumentId() == null) {
+            return null;
+        }
+        return plan.getAllocationId() == null
+                ? positionRepository
+                        .findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+                                plan.getAccountId(), plan.getInstrumentId(), direction)
+                        .orElse(null)
+                : positionRepository
+                        .findByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
+                                plan.getAccountId(), plan.getInstrumentId(),
+                                plan.getAllocationId(), direction)
+                        .orElse(null);
+    }
+
+    /**
+     * 计划下单杠杆：input.leverage（缺失按 2，与仓位计算的默认一致）；A 股账户强制 1
+     * （按设计文档的规划假设：A 股保持现货，只能做多、1 倍）。
+     */
+    private static int planLeverage(Map<?, ?> input, Account account) {
+        int leverage = input.get("leverage") == null
+                ? 2
+                : Integer.parseInt(String.valueOf(input.get("leverage")));
+        if ("CN_STOCK".equals(account.getAssetClass())) {
+            return 1;
+        }
+        return leverage;
+    }
+
+    /**
      * 自动执行（按 userId）：供信号计划轮询器等无 HTTP 上下文的后台链路调用——
      * {@link #autoExecute(AuthUserPrincipal, String)} 内部只用到 {@code principal.getUserId()}，
      * 这里按 userId 从用户表构造等价 principal。
@@ -386,6 +488,31 @@ public class PositionPlanService {
                     throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
                             "已达当日自动执行笔数上限 " + mode.getMaxAutoOrdersPerDay());
                 }
+            }
+
+            // B22（需求 A12）：同桶已有反向持仓时只平不开——这是减仓动作，预检与熔断 / 冷静期
+            // 都只拦开仓，不应挡住；直接按计划参数签发令牌后走 doExecute 的只平仓分支。
+            if (hasOppositePosition(plan)) {
+                String reverseToken = tokenStore.issue(
+                        principal.getUserId(),
+                        account.getId(),
+                        plan.getInstrumentId(),
+                        String.valueOf(input.get("side")),
+                        new BigDecimal(String.valueOf(computed.get("qty"))),
+                        new BigDecimal(String.valueOf(input.get("entry"))));
+                if (plan.statusEnum() == PositionPlan.Status.DRAFT) {
+                    plan.moveTo(PositionPlan.Status.APPROVED);
+                    markApproved(plan, principal.getUserId());
+                    planRepository.save(plan);
+                }
+                PlanViews.Plan executed = doExecute(principal, publicId, reverseToken, true);
+                executionModeService.auditAutoExecute(
+                        account.getId(),
+                        plan.getId(),
+                        "mode=" + mode.modeEnum() + ";notional=" + notional.toPlainString()
+                                + ";autoExecuted=true;reverseCloseOnly=true");
+                rejectionTracker.recordSuccess(account.getId(), plan.getInstrumentId());
+                return executed;
             }
 
             // 自动执行的预检不带 riskLevel：等级由成交后口径与账户上限决定；period 用计划保存的值定分仓层级
