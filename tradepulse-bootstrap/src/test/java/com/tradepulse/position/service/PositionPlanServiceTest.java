@@ -66,6 +66,8 @@ class PositionPlanServiceTest {
     private final ExecutionModeGuard executionModeGuard = mock(ExecutionModeGuard.class);
     private final com.tradepulse.auth.repo.UserRepository userRepository =
             mock(com.tradepulse.auth.repo.UserRepository.class);
+    private final com.tradepulse.marketdata.repo.InstrumentTradingFilterRepository tradingFilterRepository =
+            mock(com.tradepulse.marketdata.repo.InstrumentTradingFilterRepository.class);
     private final PositionPlanService service = new PositionPlanService(
             planRepository,
             mock(com.tradepulse.position.repo.StrategyAllocationRepository.class),
@@ -82,7 +84,8 @@ class PositionPlanServiceTest {
             planReconciler,
             rejectionTracker,
             executionModeGuard,
-            userRepository);
+            userRepository,
+            tradingFilterRepository);
 
     private static AuthUserPrincipal principal() {
         return new AuthUserPrincipal(UUID.randomUUID(), USER_ID, UserRole.USER, 0);
@@ -305,7 +308,8 @@ class PositionPlanServiceTest {
                         anyBoolean(), any()))
                 .thenReturn(new com.tradepulse.paper.dto.response.OrderResponse(
                         UUID.randomUUID(), null, null, null, null, null, null, null, null, null,
-                        false, null, null, null, null, null, null, null, null));
+                        false, null, null, null, null, null, null, null, null,
+                        null, null, null, null, null));
 
         service.execute(principal, plan.getPublicId().toString(), token);
 
@@ -444,5 +448,137 @@ class PositionPlanServiceTest {
 
         assertThat(new BigDecimal(response.computed().qty())).isEqualByComparingTo("166.66666666");
         assertThat(response.verdict().checks()).noneMatch(c -> "MIN_QTY".equals(c.code()));
+    }
+
+    // —— A02 账户手续费率 ——
+
+    private UUID stubCryptoAccountWithFeeRate(String feeRate) {
+        UUID accountPid = UUID.randomUUID();
+        Account account = mock(Account.class);
+        when(account.getAssetClass()).thenReturn("CRYPTO");
+        when(account.getFeeRate()).thenReturn(feeRate == null ? null : new BigDecimal(feeRate));
+        when(accountRepository.findByPublicId(accountPid)).thenReturn(java.util.Optional.of(account));
+        return accountPid;
+    }
+
+    private com.tradepulse.position.dto.request.CalculatePositionPlanRequest calcRequestWithFeeRate(
+            String accountPublicId, String feeRate) {
+        return new com.tradepulse.position.dto.request.CalculatePositionPlanRequest(
+                accountPublicId, "BINANCE:SPOT:BTCUSDT", "10000", 2, "LONG", "PRICE",
+                "100", "90", null, null, null, null, null, null, "INTRADAY", "MEDIUM",
+                feeRate, null, null, null, null, null);
+    }
+
+    /** 账户费率 0.001：fees = 名义 × 0.001 × 2（无 target 时双边），且 input 回显实际费率。 */
+    @Test
+    void calculateUsesAccountFeeRate() {
+        UUID accountPid = stubCryptoAccountWithFeeRate("0.001");
+
+        var response = service.calculate(calcRequestWithFeeRate(accountPid.toString(), null));
+
+        // 风险预算 200 / 止损距离 10 → 数量 20；名义 20 × 100 = 2000；双边 2000 × 0.001 × 2 = 4
+        assertThat(new BigDecimal(response.computed().fees())).isEqualByComparingTo("4.00");
+        assertThat(response.input().feeRate()).isEqualTo("0.001");
+    }
+
+    /** 请求显式费率优先于账户费率。 */
+    @Test
+    void calculatePrefersExplicitFeeRateOverAccount() {
+        UUID accountPid = stubCryptoAccountWithFeeRate("0.001");
+
+        var response = service.calculate(calcRequestWithFeeRate(accountPid.toString(), "0.002"));
+
+        assertThat(new BigDecimal(response.computed().fees())).isEqualByComparingTo("8.00");
+        assertThat(response.input().feeRate()).isEqualTo("0.002");
+    }
+
+    /** 账户未设置费率：回退 DEFAULT_FEE_RATE 0.0005 并在 input 回显。 */
+    @Test
+    void calculateFallsBackToDefaultFeeRate() {
+        UUID accountPid = stubCryptoAccountWithFeeRate(null);
+
+        var response = service.calculate(calcRequestWithFeeRate(accountPid.toString(), null));
+
+        assertThat(new BigDecimal(response.computed().fees())).isEqualByComparingTo("2.00");
+        assertThat(response.input().feeRate()).isEqualTo("0.0005");
+    }
+
+    // —— A08 交易所规则补齐（最小下单量 / 步长 / 最小名义） ——
+
+    private void stubTradingFilter(
+            String instrumentId, String minQty, String qtyStep, String minNotional) {
+        when(tradingFilterRepository.findByInstrumentId(instrumentId))
+                .thenReturn(java.util.Optional.of(new com.tradepulse.marketdata.domain.InstrumentTradingFilter(
+                        instrumentId,
+                        new BigDecimal(minQty),
+                        new BigDecimal(qtyStep),
+                        minNotional == null ? null : new BigDecimal(minNotional),
+                        "BINANCE_EXCHANGE_INFO",
+                        java.time.Instant.now())));
+    }
+
+    private com.tradepulse.position.dto.request.CalculatePositionPlanRequest cryptoCalcRequest(
+            String accountPublicId, String instrumentId, String entry, String stop,
+            String minQty, String qtyStep, String minNotional) {
+        return new com.tradepulse.position.dto.request.CalculatePositionPlanRequest(
+                accountPublicId, instrumentId, "10000", 2, "LONG", "PRICE",
+                entry, stop, null, null, null, null, null, null, "INTRADAY", "MEDIUM",
+                null, minQty, qtyStep, minNotional, null, null);
+    }
+
+    /** 有规则行且请求未传参数：数量按步长向下取整，MIN_QTY / MIN_NOTIONAL 生效。 */
+    @Test
+    void calculateAppliesTradingFilterWhenRequestOmitsParams() {
+        UUID accountPid = stubCryptoAccountWithFeeRate(null);
+        String instrumentId = "BINANCE:SPOT:FILTER" + UUID.randomUUID().toString().substring(0, 6);
+        stubTradingFilter(instrumentId, "1", "1", "1500");
+
+        var response = service.calculate(
+                cryptoCalcRequest(accountPid.toString(), instrumentId, "10", "8.8", null, null, null));
+
+        // 风险预算 200 / 止损距离 1.2 = 166.66666666 → 步长 1 向下取整 166
+        assertThat(new BigDecimal(response.computed().qty())).isEqualByComparingTo("166");
+        // 名义 166 × 10 = 1660 ≥ 1500：两项检查都通过
+        assertThat(response.verdict().checks())
+                .filteredOn(c -> "MIN_QTY".equals(c.code()))
+                .singleElement()
+                .matches(c -> c.pass());
+        assertThat(response.verdict().checks())
+                .filteredOn(c -> "MIN_NOTIONAL".equals(c.code()))
+                .singleElement()
+                .matches(c -> c.pass());
+    }
+
+    /** 规则行存在但请求显式传参：请求优先。 */
+    @Test
+    void calculatePrefersExplicitParamsOverTradingFilter() {
+        UUID accountPid = stubCryptoAccountWithFeeRate(null);
+        String instrumentId = "BINANCE:SPOT:FILTER" + UUID.randomUUID().toString().substring(0, 6);
+        stubTradingFilter(instrumentId, "100", "100", "999999");
+
+        var response = service.calculate(
+                cryptoCalcRequest(accountPid.toString(), instrumentId, "10", "8.8", "1", "1", "100"));
+
+        // 请求步长 1 → 166；minNotional 请求值 100 覆盖规则行的 999999 → 通过
+        assertThat(new BigDecimal(response.computed().qty())).isEqualByComparingTo("166");
+        assertThat(response.verdict().checks())
+                .filteredOn(c -> "MIN_NOTIONAL".equals(c.code()))
+                .singleElement()
+                .matches(c -> c.pass());
+    }
+
+    /** 没有规则行：行为与现状一致（数量不取整、无 MIN_QTY / MIN_NOTIONAL 检查）。 */
+    @Test
+    void calculateWithoutTradingFilterKeepsCurrentBehavior() {
+        UUID accountPid = stubCryptoAccountWithFeeRate(null);
+        String instrumentId = "BINANCE:SPOT:NORULE" + UUID.randomUUID().toString().substring(0, 6);
+        when(tradingFilterRepository.findByInstrumentId(instrumentId)).thenReturn(java.util.Optional.empty());
+
+        var response = service.calculate(
+                cryptoCalcRequest(accountPid.toString(), instrumentId, "10", "8.8", null, null, null));
+
+        assertThat(new BigDecimal(response.computed().qty())).isEqualByComparingTo("166.66666666");
+        assertThat(response.verdict().checks()).noneMatch(c -> "MIN_QTY".equals(c.code()));
+        assertThat(response.verdict().checks()).noneMatch(c -> "MIN_NOTIONAL".equals(c.code()));
     }
 }

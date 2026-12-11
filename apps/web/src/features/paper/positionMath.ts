@@ -1,7 +1,7 @@
 import { enumLabel, ORDER_REJECT_REASON_LABELS } from '../../shared/enumLabels.ts';
 import type { UiLang } from '../../shared/i18n';
 import { parseInstrumentId } from '../markets/marketId.ts';
-import type { PaperAuditItem, Position } from './types';
+import type { PaperAuditItem, Position, OrderSide, PositionEffect, TradeDirection } from './types';
 
 /**
  * 持仓的纯计算与格式化（需求 §16.4 / §16.6）：
@@ -90,23 +90,39 @@ export function formatIsoDate(iso: string | null | undefined): string {
 
 // ---- 盈亏 / 市值 / 合计 ----
 
-/** 浮动盈亏 =（现价 − 均价）× 数量；任一输入缺失返回 null。 */
+/** 持仓方向（与后端 Position.side / 订单 direction 一致）。 */
+export type PositionDirection = TradeDirection;
+
+/** 方向因子：SHORT 为 -1；LONG / 缺失为 +1（旧后端没有 side 时按多头）。 */
+export function sideFactor(side: PositionDirection | null | undefined): 1 | -1 {
+  return side === 'SHORT' ? -1 : 1;
+}
+
+/**
+ * 浮动盈亏 =（现价 − 均价）× 数量 × 方向因子；任一输入缺失返回 null。
+ * 不给 side 时按多头（兼容旧调用）；空头传入 'SHORT' 后符号翻转。
+ */
 export function unrealizedPnl(
   avgPrice: number | null,
   markPrice: number | null,
   quantity: number | null,
+  side: PositionDirection | null | undefined = 'LONG',
 ): number | null {
   if (avgPrice == null || markPrice == null || quantity == null) return null;
-  return noNegZero((markPrice - avgPrice) * quantity);
+  return noNegZero((markPrice - avgPrice) * quantity * sideFactor(side));
 }
 
-/** 盈亏百分比（百分数数值）：（现价 − 均价）÷ 均价 × 100；均价为 0 时返回 null。 */
+/**
+ * 盈亏百分比（百分数数值）：（现价 − 均价）÷ 均价 × 100 × 方向因子；
+ * 均价为 0 时返回 null；不给 side 时按多头。
+ */
 export function unrealizedPnlPct(
   avgPrice: number | null,
   markPrice: number | null,
+  side: PositionDirection | null | undefined = 'LONG',
 ): number | null {
   if (avgPrice == null || markPrice == null || avgPrice === 0) return null;
-  return noNegZero(((markPrice - avgPrice) / avgPrice) * 100);
+  return noNegZero(((markPrice - avgPrice) / avgPrice) * 100 * sideFactor(side));
 }
 
 /** 持仓市值 = 现价 × 数量；任一输入缺失返回 null。 */
@@ -149,7 +165,7 @@ export type LivePositionView = {
 
 /**
  * 合并一条持仓的后端快照与实时价：
- * - 有实时价 → 本地重算盈亏 / 市值（后端未升级也有实时浮盈）；
+ * - 有实时价 → 本地按持仓方向（side）重算盈亏 / 市值（空头符号翻转）；
  * - 没有实时价 → 透传后端 markPrice 等；全都没有 → null（界面显示「—」）。
  */
 export function derivePositionView(
@@ -158,6 +174,7 @@ export function derivePositionView(
 ): LivePositionView {
   const qty = toNumber(position.quantity);
   const avg = toNumber(position.avgPrice);
+  const side: PositionDirection = position.side === 'SHORT' ? 'SHORT' : 'LONG';
   const hasLive = livePrice != null && Number.isFinite(livePrice);
   const mark = hasLive ? (livePrice as number) : toNumber(position.markPrice);
   const markSource: LiveMarkSource = hasLive
@@ -165,14 +182,14 @@ export function derivePositionView(
     : mark != null
       ? (position.markPriceSource ?? 'CANDLE')
       : null;
-  const localPnl = unrealizedPnl(avg, mark, qty);
+  const localPnl = unrealizedPnl(avg, mark, qty, side);
   return {
     position,
     markPrice: mark,
     markPriceSource: markSource,
     marketValue: marketValue(mark, qty) ?? toNumber(position.marketValue),
     unrealizedPnl: localPnl ?? toNumber(position.unrealizedPnl),
-    unrealizedPnlPct: unrealizedPnlPct(avg, mark) ?? toNumber(position.unrealizedPnlPct),
+    unrealizedPnlPct: unrealizedPnlPct(avg, mark, side) ?? toNumber(position.unrealizedPnlPct),
     live: hasLive,
   };
 }
@@ -190,6 +207,65 @@ export function isCryptoInstrument(instrumentId: string): boolean {
 /** A 股（平仓数量须 100 股整数倍）。 */
 export function isCnInstrument(instrumentId: string): boolean {
   return instrumentId.startsWith('CN:');
+}
+
+// ---- 模拟盘做空与杠杆（下单表单） ----
+
+/** 手工下单的杠杆档位（接口接受 1–10 的任意整数；下拉只给常用档）。 */
+export const LEVERAGE_OPTIONS: readonly number[] = [1, 2, 3, 5, 10];
+
+/** 默认 1 倍（不带杠杆），避免用户以为开的是现货却实际用了杠杆。 */
+export const DEFAULT_LEVERAGE = 1;
+
+/** 下单动作：做多 / 开空（模拟盘只允许开仓；平仓走独立的平仓接口）。 */
+export type OrderAction = 'OPEN_LONG' | 'OPEN_SHORT';
+
+/**
+ * 动作 + 杠杆 → 下单字段：
+ * - 做多 = BUY + LONG + OPEN；开空 = SELL + SHORT + OPEN；
+ * - 杠杆非法（非 1–10 的整数）返回 null，由调用方提示而不是发出会被拒的请求。
+ */
+export function orderFieldsForAction(
+  action: OrderAction,
+  leverage: number,
+): { side: OrderSide; direction: TradeDirection; positionEffect: PositionEffect; leverage: number } | null {
+  if (!Number.isInteger(leverage) || leverage < 1 || leverage > 10) return null;
+  if (action === 'OPEN_LONG') {
+    return { side: 'BUY', direction: 'LONG', positionEffect: 'OPEN', leverage };
+  }
+  if (action === 'OPEN_SHORT') {
+    return { side: 'SELL', direction: 'SHORT', positionEffect: 'OPEN', leverage };
+  }
+  return null;
+}
+
+/**
+ * 预计占用保证金 = 数量 × 价格 ÷ 杠杆。
+ * 数量 / 价格缺失、非法或非正数返回 null（界面显示「—」）；杠杆非法时按 1 倍兜底。
+ */
+export function estimateMargin(
+  quantity: number | null,
+  price: number | null,
+  leverage: number | null,
+): number | null {
+  if (quantity == null || price == null) return null;
+  if (!Number.isFinite(quantity) || !Number.isFinite(price)) return null;
+  if (quantity <= 0 || price <= 0) return null;
+  const lev =
+    leverage != null && Number.isInteger(leverage) && leverage >= 1 && leverage <= 10 ? leverage : 1;
+  return noNegZero((quantity * price) / lev);
+}
+
+/**
+ * 持仓行 / 平仓请求用的方向：后端 side 缺失（旧后端）按 LONG（与平仓接口缺省一致）。
+ */
+export function positionDirection(side: string | null | undefined): TradeDirection {
+  return side === 'SHORT' ? 'SHORT' : 'LONG';
+}
+
+/** 持仓行的稳定 key / data-testid 后缀：同标的可多空并存，必须带方向。 */
+export function positionRowKey(p: Pick<Position, 'instrumentId' | 'side'>): string {
+  return `${p.instrumentId}-${positionDirection(p.side)}`;
 }
 
 // ---- 账户选中决策（走查 X1：仓位风控页深链 ?account= 偶发选中错误账户） ----

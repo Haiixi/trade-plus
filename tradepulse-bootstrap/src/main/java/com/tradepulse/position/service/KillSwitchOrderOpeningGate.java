@@ -5,7 +5,6 @@ import java.time.Instant;
 
 import org.springframework.stereotype.Component;
 
-import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.paper.support.OrderOpeningGate;
 import com.tradepulse.position.domain.OrderDirection;
@@ -17,8 +16,9 @@ import lombok.RequiredArgsConstructor;
 /**
  * 熔断 / 冷静期开仓闸门（设计 §6）：只读查询风控状态与持仓，不产生副作用。
  *
- * <p>开仓 / 减仓判定共用 {@link OrderDirection}：BUY 一律视为开仓；SELL 在数量不超过该账户
- * 该标的持有量时视为减仓，否则视为开仓。账户未熔断且不在冷静期直接放行，不查持仓。
+ * <p>开仓 / 减仓判定共用 {@link OrderDirection}（需求 A12）：显式 {@code positionEffect}
+ * 优先（CLOSE 放行、OPEN 拦截）；旧式请求保持「BUY 开仓、SELL 且数量不超过该账户该标的
+ * 多头持有量合计时减仓」。账户未熔断且不在冷静期直接放行，不查持仓。
  * 只依赖仓储而不依赖 RiskStateService（stateOf 会建行）与 PaperService，避免 Bean 循环依赖。
  */
 @Component
@@ -29,16 +29,23 @@ public class KillSwitchOrderOpeningGate implements OrderOpeningGate {
     private final PositionRepository positionRepository;
 
     @Override
-    public String blockReason(Long accountId, String instrumentId, String side, BigDecimal quantity) {
+    public String blockReason(
+            Long accountId,
+            String instrumentId,
+            String side,
+            BigDecimal quantity,
+            String positionEffect,
+            String direction) {
         RiskState state = accountId == null ? null : riskStateRepository.findById(accountId).orElse(null);
         if (state == null || (!state.killed() && !inCooldown(state))) {
             return null;
         }
-        BigDecimal held = positionRepository
-                .findByAccountIdAndInstrumentId(accountId, instrumentId)
-                .map(Position::getQuantity)
-                .orElse(BigDecimal.ZERO);
-        if (OrderDirection.reducing(side, quantity, held)) {
+        // 显式 CLOSE 直接放行，不查持仓；旧式请求才需要持有量（所有资金桶多头之和）
+        BigDecimal held = positionEffect == null || positionEffect.isBlank()
+                ? OrderDirection.heldLongQuantity(
+                        positionRepository.findAllByAccountIdAndInstrumentId(accountId, instrumentId))
+                : BigDecimal.ZERO;
+        if (OrderDirection.reducing(side, positionEffect, quantity, held)) {
             return null;
         }
         if (state.killed()) {

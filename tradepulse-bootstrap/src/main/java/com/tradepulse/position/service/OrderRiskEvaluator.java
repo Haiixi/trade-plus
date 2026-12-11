@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.tradepulse.paper.domain.Account;
-import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.position.domain.StrategyAllocation;
@@ -89,7 +88,12 @@ public class OrderRiskEvaluator implements OrderRiskGate {
                                 new ApiException(
                                         ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
         BigDecimal qty = dec(request.qty(), "qty");
-        if (isReducing(account.getId(), request.instrumentId(), request.side(), qty)) {
+        if (isReducing(
+                account.getId(),
+                request.instrumentId(),
+                request.side(),
+                request.positionEffect(),
+                qty)) {
             return reducingEvaluation(qty, request.price());
         }
         return toEvaluation(evaluateCore(
@@ -366,12 +370,17 @@ public class OrderRiskEvaluator implements OrderRiskGate {
         }
     }
 
-    private boolean isReducing(Long accountId, String instrumentId, String side, BigDecimal qty) {
-        BigDecimal held = positionRepository
-                .findByAccountIdAndInstrumentId(accountId, instrumentId)
-                .map(Position::getQuantity)
-                .orElse(BigDecimal.ZERO);
-        return OrderDirection.reducing(side, qty, held);
+    /**
+     * 减仓判定（需求 A12）：显式 positionEffect 优先；旧式请求取该账户该标的全部持仓行
+     * 的多头数量合计（多桶 / 多空并存时不再按账户加标的取单条）。
+     */
+    private boolean isReducing(
+            Long accountId, String instrumentId, String side, String positionEffect, BigDecimal qty) {
+        BigDecimal held = positionEffect == null || positionEffect.isBlank()
+                ? OrderDirection.heldLongQuantity(
+                        positionRepository.findAllByAccountIdAndInstrumentId(accountId, instrumentId))
+                : BigDecimal.ZERO;
+        return OrderDirection.reducing(side, positionEffect, qty, held);
     }
 
     /** 减仓放行：不跑任何检查、不写快照、不取权益；只回口径可控的 notional。 */

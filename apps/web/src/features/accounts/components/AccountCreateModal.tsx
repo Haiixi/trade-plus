@@ -17,6 +17,7 @@ import { fetchConnections } from '../../exchange/api';
 import type { Connection } from '../../exchange/types';
 import { reusableConnections, venueOptionOf, venueRequiresPassphrase } from '../accountFilters';
 import { createAccountV2 } from '../api';
+import { feeRateErrorKey, percentInputToRate } from '../feeRate';
 import '../accounts.css';
 import { EgressIps } from './EgressIps';
 import type { AccountCategory, AccountMode, AccountOptions, AccountView } from '../types';
@@ -56,6 +57,8 @@ export function AccountCreateModal({ options, defaultAssetClass, onCreated, onCl
   const [venue, setVenue] = useState('');
   const [network, setNetwork] = useState<'MAINNET' | 'TESTNET'>('MAINNET');
   const [notes, setNotes] = useState('');
+  // 每边手续费率（百分数文本；空 = 使用后端默认，不写进请求体）
+  const [feeRateValue, setFeeRateValue] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [apiSecret, setApiSecret] = useState('');
   const [passphrase, setPassphrase] = useState('');
@@ -74,6 +77,9 @@ export function AccountCreateModal({ options, defaultAssetClass, onCreated, onCl
   const guideKey = venue ? guideKeyForVenue(venue) : null;
   // 该交易所可复用的连接（Q-8）；列表加载失败不阻断新建——回退「新录 API Key」
   const reusable = venue ? reusableConnections(connections, venue) : [];
+  // 费率即时校验：填了才进请求体；非法时禁止提交。
+  const feeRateParsed = percentInputToRate(feeRateValue);
+  const feeRateError = feeRateParsed.ok ? null : feeRateErrorKey(feeRateParsed.reason);
 
   useEffect(() => {
     if (!(category === 'CRYPTO' && mode === 'LIVE' && step === 3)) return;
@@ -119,6 +125,7 @@ export function AccountCreateModal({ options, defaultAssetClass, onCreated, onCl
     if (!cash.trim() || !Number.isFinite(cashNumber) || cashNumber <= 0) {
       return t('accounts_cash_invalid');
     }
+    if (!feeRateParsed.ok) return t(feeRateErrorKey(feeRateParsed.reason));
     if (category === 'CRYPTO') {
       if (!venue) return t('accounts_venue_required');
       if (mode === 'LIVE') {
@@ -146,6 +153,9 @@ export function AccountCreateModal({ options, defaultAssetClass, onCreated, onCl
     setPending(true);
     try {
       const trimmedNotes = notes.trim();
+      // 费率：填了才带（清除 / 空串不出现 = 后端默认）
+      const feeRateField =
+        feeRateParsed.ok && feeRateParsed.rate != null ? { feeRate: feeRateParsed.rate } : {};
       const body =
         category === 'OWN'
           ? {
@@ -154,6 +164,7 @@ export function AccountCreateModal({ options, defaultAssetClass, onCreated, onCl
               name: name.trim(),
               cash: cash.trim(),
               ...(trimmedNotes ? { notes: trimmedNotes } : {}),
+              ...feeRateField,
             }
           : mode === 'PAPER'
             ? {
@@ -163,6 +174,7 @@ export function AccountCreateModal({ options, defaultAssetClass, onCreated, onCl
                 cash: cash.trim(),
                 venue,
                 ...(trimmedNotes ? { notes: trimmedNotes } : {}),
+                ...feeRateField,
               }
             : authSource === 'existing'
               ? {
@@ -174,6 +186,7 @@ export function AccountCreateModal({ options, defaultAssetClass, onCreated, onCl
                   venue,
                   connectionPublicId: selectedConnectionId,
                   ...(trimmedNotes ? { notes: trimmedNotes } : {}),
+                  ...feeRateField,
                 }
               : {
                   category: 'CRYPTO' as const,
@@ -188,6 +201,7 @@ export function AccountCreateModal({ options, defaultAssetClass, onCreated, onCl
                     ...(needsPassphrase && passphrase.trim() ? { passphrase: passphrase.trim() } : {}),
                   },
                   ...(trimmedNotes ? { notes: trimmedNotes } : {}),
+                  ...feeRateField,
                 };
       const account = await createAccountV2(body);
       // 提交后清空密钥输入框（成功后弹窗关闭，失败后留在表单重填）。
@@ -521,6 +535,28 @@ export function AccountCreateModal({ options, defaultAssetClass, onCreated, onCl
             ) : null}
 
             <div className="field field-span-2">
+              <label htmlFor="acct-create-fee-rate">{t('account_fee_rate_label')}</label>
+              <input
+                id="acct-create-fee-rate"
+                className="input mono"
+                style={{ maxWidth: 220 }}
+                value={feeRateValue}
+                inputMode="decimal"
+                placeholder={t('account_fee_rate_placeholder')}
+                aria-invalid={feeRateError != null}
+                onChange={(e) => setFeeRateValue(e.target.value)}
+              />
+              <p className="small muted" style={{ margin: 0 }}>
+                {t('account_fee_rate_hint')}
+              </p>
+              {feeRateError ? (
+                <p className="field-error" role="alert" data-testid="acct-create-fee-rate-error">
+                  {t(feeRateError)}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="field field-span-2">
               <label htmlFor="acct-create-notes">{t('accounts_field_notes')}</label>
               <input
                 id="acct-create-notes"
@@ -548,7 +584,7 @@ export function AccountCreateModal({ options, defaultAssetClass, onCreated, onCl
               >
                 {t('accounts_create_back')}
               </button>
-              <button type="submit" className="btn btn-primary" disabled={pending}>
+              <button type="submit" className="btn btn-primary" disabled={pending || feeRateError != null}>
                 {t('accounts_create_submit')}
               </button>
               <button type="button" className="btn btn-ghost" onClick={onClose} disabled={pending}>

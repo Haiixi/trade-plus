@@ -225,6 +225,9 @@ export const ALERT_EVENT_TYPE_LABELS: BilingualLabels = {
   LIQUIDITY_GATE_TRIGGERED: { zh: '流动性闸门触发', en: 'Liquidity gate triggered' },
   LADDER_PROMOTED: { zh: '策略阶梯晋级', en: 'Ladder promoted' },
   LADDER_DEMOTED: { zh: '策略阶梯降级', en: 'Ladder demoted' },
+  // 模拟盘做空与杠杆（后端下一轮才产生事件，标签先就绪）
+  POSITION_LIQUIDATED: { zh: '已强平', en: 'Liquidated' },
+  MARGIN_WARNING: { zh: '逼近强平', en: 'Margin warning' },
 };
 
 // ---- 交易所网络（AccountPage 连接行 / 下拉） ----
@@ -294,6 +297,17 @@ export const POSITION_SIDE_LABELS: BilingualLabels = {
   SHORT: { zh: '做空', en: 'Short' },
 };
 
+/**
+ * 订单方向 × 开平（模拟盘做空与杠杆：订单列表「方向」列）。
+ * 键为 `${direction}:${positionEffect}`；新后端两项都有值时才显示这四种组合。
+ */
+export const ORDER_DIRECTION_LABELS: BilingualLabels = {
+  'LONG:OPEN': { zh: '开多', en: 'Open long' },
+  'LONG:CLOSE': { zh: '平多', en: 'Close long' },
+  'SHORT:OPEN': { zh: '开空', en: 'Open short' },
+  'SHORT:CLOSE': { zh: '平空', en: 'Close short' },
+};
+
 // ---- 持仓来源（需求 §16.6：页面上能查到持仓来源） ----
 export const POSITION_SOURCE_LABELS: BilingualLabels = {
   FILLS: { zh: '成交累积', en: 'Fills' },
@@ -332,6 +346,12 @@ export const ORDER_REJECT_REASON_LABELS: BilingualLabels = {
     en: 'Max position value per instrument exceeded',
   },
   RISK_MAX_TOTAL_POSITION_VALUE: { zh: '超过总仓位限额', en: 'Max total position value exceeded' },
+  // 模拟盘做空与杠杆（接口按原文返回这些原因）
+  'insufficient margin': { zh: '保证金不足', en: 'Insufficient margin' },
+  'position leverage mismatch': { zh: '持仓杠杆不一致', en: 'Position leverage mismatch' },
+  'short not supported': { zh: '不支持做空', en: 'Short not supported' },
+  'invalid leverage': { zh: '杠杆无效', en: 'Invalid leverage' },
+  'side does not match direction': { zh: '方向与买卖方向不一致', en: 'Side does not match direction' },
 };
 
 // ---- 模拟盘操作审计（需求 §16.6 B5：action 的中英文标签；账户管理新动作见下方追加） ----
@@ -409,4 +429,27 @@ export const ALERT_CHANNEL_KIND_LABELS: BilingualLabels = {
 export const ALERT_MARKET_LABELS: BilingualLabels = {
   CN_STOCK: { zh: 'A 股', en: 'A-Share' },
   CRYPTO: { zh: '加密货币', en: 'Crypto' },
+};
+
+// ---- 后端区域状态（ZoneService.STATUSES；面板逐行展示） ----
+export const ZONE_STATUS_LABELS: BilingualLabels = {
+  PROVISIONAL: { zh: '待确认', en: 'Provisional' },
+  ACTIVE: { zh: '有效', en: 'Active' },
+  MITIGATED: { zh: '已回踩', en: 'Mitigated' },
+  INVALIDATED: { zh: '已失效', en: 'Invalidated' },
+  EXPIRED: { zh: '已过期', en: 'Expired' },
+};
+
+// ---- 后端区域类型（ZoneService.ZONE_TYPES） ----
+export const ZONE_TYPE_LABELS: BilingualLabels = {
+  ORDER_BLOCK: { zh: '订单块', en: 'Order block' },
+  FVG: { zh: '缺口', en: 'FVG' },
+  SWING: { zh: '摆动点', en: 'Swing' },
+  STRUCTURE: { zh: '结构', en: 'Structure' },
+};
+
+// ---- 后端区域方向（ZoneService.DIRECTIONS） ----
+export const ZONE_DIRECTION_LABELS: BilingualLabels = {
+  BULL: { zh: '看涨', en: 'Bullish' },
+  BEAR: { zh: '看跌', en: 'Bearish' },
 };

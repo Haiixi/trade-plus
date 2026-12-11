@@ -136,10 +136,97 @@ class PositionOrderRiskEvaluatorTest {
                 ACCOUNT_ID, INSTRUMENT, side, qty, price, stop, leverage, period, source));
     }
 
+    private OrderRiskEvaluation evaluate(
+            String side,
+            String qty,
+            String price,
+            String stop,
+            Integer leverage,
+            String period,
+            String source,
+            String positionEffect,
+            String direction) {
+        return evaluator.evaluate(new OrderRiskEvaluationRequest(
+                ACCOUNT_ID, INSTRUMENT, side, qty, price, stop, leverage, period, source,
+                null, null, null, positionEffect, direction));
+    }
+
     private void givenHolding(String quantity) {
-        when(positionRepository.findByAccountIdAndInstrumentId(ACCOUNT_ID, INSTRUMENT))
-                .thenReturn(Optional.of(
+        when(positionRepository.findAllByAccountIdAndInstrumentId(ACCOUNT_ID, INSTRUMENT))
+                .thenReturn(List.of(
                         new Position(ACCOUNT_ID, INSTRUMENT, new BigDecimal(quantity), new BigDecimal("50"), null)));
+    }
+
+    private void givenPosition(String quantity, String avgPrice, String direction) {
+        Position position = new Position(ACCOUNT_ID, INSTRUMENT, new BigDecimal(quantity),
+                new BigDecimal(avgPrice), null);
+        position.setDirection(direction);
+        when(positionRepository.findAllByAccountIdAndInstrumentId(ACCOUNT_ID, INSTRUMENT))
+                .thenReturn(List.of(position));
+    }
+
+    /** 显式 CLOSE：买入平空也放行，不跑任何检查（需求 A12）。 */
+    @Test
+    void explicitCloseIsReducingEvenForBuyShort() {
+        stubAccount("10000", Map.of(), Map.of());
+        givenPosition("100", "50", "SHORT");
+
+        OrderRiskEvaluation evaluation = evaluate(
+                "BUY", "60", "50", null, null, null, "DIRECT", "CLOSE", "SHORT");
+
+        assertThat(evaluation.allowed()).isTrue();
+        assertThat(evaluation.reducing()).isTrue();
+        assertThat(evaluation.checks()).isEmpty();
+        verifyNoInteractions(allocationService, limitService, stateService, orderRepository, gateService);
+        verifyNoInteractions(valuation, snapshotWriter, riskTracker);
+    }
+
+    /** 显式 OPEN 的卖出不因持有多头被当成减仓：空头开仓跑完整检查（需求 A12）。 */
+    @Test
+    void explicitOpenSellRunsChecksEvenWithLongHolding() {
+        Account account = stubAccount("10000", Map.of(), Map.of());
+        stubEnvironment(account, AllocationConfig.defaults(2, RiskTier.MEDIUM), RiskLimits.defaults());
+        givenPosition("100", "50", "LONG");
+
+        OrderRiskEvaluation evaluation = evaluate(
+                "SELL", "10", "50", null, null, null, "DIRECT", "OPEN", "SHORT");
+
+        assertThat(evaluation.reducing()).isFalse();
+        assertThat(evaluation.checks()).hasSize(12);
+        verify(limitService).effective(USER_ID, ACCOUNT_ID);
+    }
+
+    /** 旧式请求（无开平标记）保持旧规则：卖出且数量 ≤ 多头持有量合计 → 减仓。 */
+    @Test
+    void legacySellStaysReducingAcrossBuckets() {
+        stubAccount("10000", Map.of(), Map.of());
+        // 两个桶各 100 多头：旧规则按合计 200 判断
+        Position bucketA = new Position(ACCOUNT_ID, INSTRUMENT, new BigDecimal("100"), new BigDecimal("50"), null);
+        Position bucketB = new Position(ACCOUNT_ID, INSTRUMENT, new BigDecimal("100"), new BigDecimal("50"), null);
+        when(positionRepository.findAllByAccountIdAndInstrumentId(ACCOUNT_ID, INSTRUMENT))
+                .thenReturn(List.of(bucketA, bucketB));
+
+        OrderRiskEvaluation evaluation = evaluate("SELL", "150", "50", null, null, null, "DIRECT", null, null);
+
+        assertThat(evaluation.reducing()).isTrue();
+        assertThat(evaluation.checks()).isEmpty();
+    }
+
+    /** 旧式请求的空头持仓数量不计入多头合计：卖出超过多头数量时按开仓处理。 */
+    @Test
+    void legacySellIgnoresShortQuantityWhenSummingHeld() {
+        Account account = stubAccount("10000", Map.of(), Map.of());
+        stubEnvironment(account, AllocationConfig.defaults(2, RiskTier.MEDIUM), RiskLimits.defaults());
+        Position longRow = new Position(ACCOUNT_ID, INSTRUMENT, new BigDecimal("50"), new BigDecimal("50"), null);
+        Position shortRow = new Position(ACCOUNT_ID, INSTRUMENT, new BigDecimal("500"), new BigDecimal("50"), null);
+        shortRow.setDirection("SHORT");
+        when(positionRepository.findAllByAccountIdAndInstrumentId(ACCOUNT_ID, INSTRUMENT))
+                .thenReturn(List.of(longRow, shortRow));
+
+        OrderRiskEvaluation evaluation = evaluate("SELL", "60", "50", null, null, null, "DIRECT", null, null);
+
+        assertThat(evaluation.reducing()).isFalse();
+        assertThat(evaluation.checks()).hasSize(12);
     }
 
     /** 开仓/减仓判定 ①：BUY 一律开仓，跑全部限额检查。 */
@@ -228,8 +315,8 @@ class PositionOrderRiskEvaluatorTest {
     void sellWithoutHoldingIsOpening() {
         Account account = stubAccount("10000", Map.of(), Map.of());
         stubEnvironment(account, AllocationConfig.defaults(2, RiskTier.MEDIUM), RiskLimits.defaults());
-        when(positionRepository.findByAccountIdAndInstrumentId(ACCOUNT_ID, INSTRUMENT))
-                .thenReturn(Optional.empty());
+        when(positionRepository.findAllByAccountIdAndInstrumentId(ACCOUNT_ID, INSTRUMENT))
+                .thenReturn(List.of());
 
         OrderRiskEvaluation evaluation = evaluate("SELL", "10", "50", null, null, null, "SIGNAL");
 

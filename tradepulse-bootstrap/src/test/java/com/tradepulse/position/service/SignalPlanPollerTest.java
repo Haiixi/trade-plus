@@ -116,6 +116,12 @@ class SignalPlanPollerTest {
     @Autowired
     private ZoneRepository zoneRepository;
 
+    @Autowired
+    private com.tradepulse.marketdata.repo.InstrumentTradingFilterRepository tradingFilterRepository;
+
+    @Autowired
+    private tools.jackson.databind.json.JsonMapper jsonMapper;
+
     // —— 场景 1：PAPER 订阅 + 账户无模式行（MANUAL）→ 一份 DRAFT 计划 + 一条 MANUAL 影子；幂等 ——
 
     @Test
@@ -551,7 +557,65 @@ class SignalPlanPollerTest {
                 .isEqualTo(plan.getAutoAttemptedAt());
     }
 
+    // —— A02：自动建单的计划费用按账户费率（PAPER，MANUAL 计划也落库计算） ——
+
+    @Test
+    void signalPlanFeesUseAccountFeeRate() {
+        Long userId = seedUserId();
+        Account account = newAccountWithFeeRate(userId, "0.001");
+        String instrumentId = ensureCryptoInstrument("SPF");
+        Strategy strategy = newStrategy(userId, instrumentId, "1d");
+        StrategySubscription subscription = newSubscription(
+                strategy, userId, instrumentId, "1d", paperExecution(account));
+        Candle bar = seedBar(instrumentId, "1d", 100);
+        freshCursorAtHead();
+        Signal signal = newSignal(strategy.getId(), subscription.getId(), instrumentId, "1d",
+                "BUY", bar.getOpenTime(), Map.of("stop", "90", "target", "130"));
+
+        poller.pollOnce();
+
+        PositionPlan plan = plansOfSignal(signal.getId()).get(0);
+        // 输入 JSON 回显实际使用的费率；computed 的费用按该费率计算：
+        // 风险 2% = 200 / 止损距离 10 = 20 手；有止盈时 fees =(入场名义 2000 + 离场名义 2600) × 0.001 = 4.6
+        assertThat(plan.getInput()).contains("\"feeRate\": \"0.001\"");
+        Map<?, ?> computed = jsonMap(plan.getComputed());
+        assertThat(new BigDecimal(String.valueOf(computed.get("fees")))).isEqualByComparingTo("4.6");
+    }
+
+    // —— A08：自动建单的计划数量按规则行步长取整 ——
+
+    @Test
+    void signalPlanQtyRoundsByTradingFilterStep() {
+        Long userId = seedUserId();
+        Account account = newAccount(userId);
+        String instrumentId = ensureCryptoInstrument("SFT");
+        tradingFilterRepository.save(new com.tradepulse.marketdata.domain.InstrumentTradingFilter(
+                instrumentId, new BigDecimal("1"), new BigDecimal("1"), null,
+                "BINANCE_EXCHANGE_INFO", Instant.now()));
+        Strategy strategy = newStrategy(userId, instrumentId, "1d");
+        StrategySubscription subscription = newSubscription(
+                strategy, userId, instrumentId, "1d", paperExecution(account));
+        Candle bar = seedBar(instrumentId, "1d", 100);
+        freshCursorAtHead();
+        // 自动建单的单笔风险取「SWING 3%」与账户生效上限（LOW 档 2%）的较小值：
+        // 200 / 止损距离 30 = 6.66666666，规则行步长 1 → 向下取整 6
+        Signal signal = newSignal(strategy.getId(), subscription.getId(), instrumentId, "1d",
+                "BUY", bar.getOpenTime(), Map.of("stop", "70", "target", "160"));
+
+        poller.pollOnce();
+
+        PositionPlan plan = plansOfSignal(signal.getId()).get(0);
+        Map<?, ?> computed = jsonMap(plan.getComputed());
+        assertThat(new BigDecimal(String.valueOf(computed.get("qty")))).isEqualByComparingTo("6");
+        // 规则行 minQty 1 生效：检查存在且通过
+        assertThat(plan.getVerdict()).contains("MIN_QTY");
+    }
+
     // —— 辅助 ——
+
+    private Map<?, ?> jsonMap(String json) {
+        return jsonMapper.readValue(json, Map.class);
+    }
 
     @BeforeAll
     void setUpClassUser() {
@@ -641,6 +705,13 @@ class SignalPlanPollerTest {
             account.setCategory(Account.CATEGORY_CRYPTO);
             account.setVenue("BINANCE");
         }
+        return accountRepository.save(account);
+    }
+
+    /** 带账户手续费率的模拟账户（A02）。 */
+    private Account newAccountWithFeeRate(Long userId, String feeRate) {
+        Account account = newAccount(userId);
+        account.setFeeRate(new BigDecimal(feeRate));
         return accountRepository.save(account);
     }
 

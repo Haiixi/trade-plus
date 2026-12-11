@@ -42,6 +42,22 @@ public class Position {
     @jakarta.persistence.Column(name = "allocation_id")
     private Long allocationId;
 
+    /** 需求 A12：LONG | SHORT。按设计文档的规划假设，旧持仓一律视为多头。 */
+    @Column(nullable = false, length = 8)
+    private String direction = "LONG";
+
+    /** 需求 A12：杠杆 1..10；旧持仓默认 1。 */
+    @Column(nullable = false)
+    private Integer leverage = 1;
+
+    /** 需求 A12：该持仓占用的保证金；旧持仓回填为数量×均价。 */
+    @Column(nullable = false, precision = 36, scale = 18)
+    private BigDecimal margin = BigDecimal.ZERO;
+
+    /** 需求 A12：强平价；NULL = 尚未计算。 */
+    @Column(name = "liquidation_price", precision = 36, scale = 18)
+    private BigDecimal liquidationPrice;
+
     public Position(
             Long accountId,
             String instrumentId,

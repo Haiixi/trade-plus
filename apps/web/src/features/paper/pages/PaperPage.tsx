@@ -12,6 +12,7 @@ import {
   ACCOUNT_STATUS_LABELS,
   ORDER_STATUS_LABELS,
   PAPER_AUDIT_ACTION_LABELS,
+  ORDER_DIRECTION_LABELS,
   SIDE_LABELS,
 } from '../../../shared/enumLabels';
 import { useI18n } from '../../../shared/i18n';
@@ -48,6 +49,13 @@ import { AccountFreezeDialog } from '../../accounts/components/AccountFreezeDial
 import { AccountStatusBadge } from '../../accounts/components/AccountStatusBadge';
 import { AccountCashPanel } from '../../accounts/components/AccountCashPanel';
 import { AccountAuthorizationPanel } from '../../accounts/components/AccountAuthorizationPanel';
+import {
+  feeRateErrorKey,
+  formatFeeRate,
+  normalizeFeeRate,
+  percentInputToRate,
+  rateToPercentInput,
+} from '../../accounts/feeRate';
 import type { AccountOptions, AccountView } from '../../accounts/types';
 import { LivePositionsPanel } from '../components/LivePositionsPanel';
 import { AccountAllocationCard } from '../components/AccountAllocationCard';
@@ -69,10 +77,17 @@ import {
 import {
   AUDITS_PAGE_SIZE,
   auditsHasMore,
+  DEFAULT_LEVERAGE,
+  estimateMargin,
+  formatAmount,
   instrumentDisplayParts,
+  LEVERAGE_OPTIONS,
   mergeAuditItems,
   nextAuditsPage,
+  orderFieldsForAction,
   rejectReasonText,
+  toNumber,
+  type OrderAction,
 } from '../positionMath';
 import type {
   AccountDetail,
@@ -130,6 +145,9 @@ function emptyOrderForm() {
     searchQ: '',
     mode: 'PAPER' as OrderMode,
     connectionPublicId: '',
+    // 模拟盘做空与杠杆：默认做多、1 倍（不带方向 / 杠杆的旧后端不会读到这些字段）
+    action: 'OPEN_LONG' as OrderAction,
+    leverage: DEFAULT_LEVERAGE,
   };
 }
 
@@ -174,6 +192,11 @@ export function PaperPage() {
 
   const [renameValue, setRenameValue] = useState('');
   const [renaming, setRenaming] = useState(false);
+  // 每边手续费率输入（百分数文本；空 = 使用默认 / 清除）
+  const [feeRateValue, setFeeRateValue] = useState('');
+  // 表单打开时的原始费率文本：后端允许 8 位小数，换算成百分数可能超过输入框的 4 位上限；
+  // 字段未被用户改动时不做精度拦截，避免「只改名称」被历史高精度费率挡住。
+  const [feeRateInitialValue, setFeeRateInitialValue] = useState('');
   const [connections, setConnections] = useState<Connection[]>([]);
   const [mobilePane, setMobilePane] = useState<'list' | 'detail'>('list');
   // 成功提示（需求 §16.0：状态齐全），如「已删除账户及其持仓」。
@@ -233,6 +256,18 @@ export function PaperPage() {
     () => paginateAccounts(filteredAccounts, acctPagination.page, acctPagination.size),
     [filteredAccounts, acctPagination],
   );
+  // 详情选中账户不再依赖列表筛选结果：筛选把账户挡住时详情区保持可见（列表仅是入口）
+  const selected = accounts.find((a) => a.publicId === selectedId) ?? null;
+  // 费率来源：详情接口（新后端带 feeRate）优先；旧后端 / 未带字段时回退列表行。
+  // 只有「明确缺省」才回退，显式 null（清除）按默认费率处理。
+  const effectiveFeeRate =
+    detail && detail.feeRate !== undefined ? detail.feeRate : selected?.feeRate ?? null;
+  // 编辑表单里的费率即时校验：非法时禁止保存，原因显示在输入框旁。
+  // 初始值原样未改（且本身超出输入精度）时不拦截——保存时该字段不会进请求体。
+  const feeRateParsed = percentInputToRate(feeRateValue);
+  const feeRateTouched = feeRateValue !== feeRateInitialValue;
+  const feeRateError =
+    feeRateParsed.ok || !feeRateTouched ? null : feeRateErrorKey(feeRateParsed.reason);
   // 另一个市场是否还有账户：当前市场为空时给出切换入口，避免误以为没有账户。
   const otherAc = filterAc === 'CRYPTO' ? 'CN_STOCK' : 'CRYPTO';
   const otherMarketCount = useMemo(
@@ -386,7 +421,14 @@ export function PaperPage() {
     if (detail) {
       setRenameValue(detail.name ?? '');
       setNotesValue(detail.notes ?? '');
+      const initialFeeRate = rateToPercentInput(
+        detail.feeRate !== undefined ? detail.feeRate : selected?.feeRate,
+      );
+      setFeeRateValue(initialFeeRate);
+      setFeeRateInitialValue(initialFeeRate);
     }
+    // 仅在详情变化时同步表单初值（列表刷新不覆盖用户正在编辑的内容）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail]);
 
   useEffect(() => {
@@ -419,6 +461,22 @@ export function PaperPage() {
   const liveAccount = detail ? accountModeOf(detail) === 'LIVE' : false;
   const frozenAccount = detail ? accountStatusOf(detail) === 'FROZEN' : false;
   const authBlocked = liveAccount && (detail?.authStatus ?? 'UNCONFIGURED') !== 'ACTIVE';
+  /**
+   * 做空与杠杆表单：仅当账户详情明确返回 marginTrading === true 且下单环境是模拟（PAPER）。
+   * 旧后端没有该字段 / A 股账户 / 实盘环境 → 表单与现在完全一致（买入 / 卖出 + 无杠杆）。
+   */
+  const marginForm =
+    detail?.marginTrading === true && detail.assetClass === 'CRYPTO' && orderForm.mode === 'PAPER';
+  // 预计占用保证金 = 数量 × 价格 ÷ 杠杆（限价单取限价）；输入不完整时 null。
+  const marginEstimate = marginForm
+    ? estimateMargin(
+        toNumber(orderForm.quantity),
+        toNumber(
+          orderForm.orderType === 'LIMIT' ? orderForm.limitPrice : orderForm.price,
+        ),
+        orderForm.leverage,
+      )
+    : null;
   // 实盘账户锁定使用账户绑定的连接：按账户 venue 过滤 ACTIVE 连接（旧后端无 venue，保持原样）
   const accountConnections = useMemo(
     () =>
@@ -568,17 +626,38 @@ export function PaperPage() {
   async function onRename(e: FormEvent) {
     e.preventDefault();
     if (!selectedId) return;
+    // 费率在提交前先校验：非法输入不保存（错误显示在输入框旁）。
+    const parsedFeeRate = newBackend ? percentInputToRate(feeRateValue) : { ok: true as const, rate: null };
+    // 未改动且原值超出输入精度时，按「不修改」处理（不校验、不进请求体）。
+    const feeRateUntouched = feeRateValue === feeRateInitialValue;
+    if (!parsedFeeRate.ok && !feeRateUntouched) {
+      setDetailError(t(feeRateErrorKey(parsedFeeRate.reason)));
+      return;
+    }
     setPending(true);
     setDetailError(null);
     try {
       if (newBackend) {
-        // 新后端：PATCH /api/v1/accounts/{id}（名称 + 备注，冻结中也可用）
+        // 新后端：PATCH /api/v1/accounts/{id}（名称 + 备注 + 费率，冻结中也可用）。
+        // 费率只有被改动才出现在请求体里：清除传 null，未改不传。
+        const originalFeeRate = normalizeFeeRate(detail?.feeRate !== undefined ? detail.feeRate : selected?.feeRate);
+        const nextFeeRate = parsedFeeRate.ok ? parsedFeeRate.rate : null;
+        const feeRateChanged = parsedFeeRate.ok && !feeRateUntouched && originalFeeRate !== nextFeeRate;
         const acct = await patchAccountView(selectedId, {
           name: renameValue.trim(),
           notes: notesValue.trim(),
+          ...(feeRateChanged ? { feeRate: nextFeeRate } : {}),
         });
         setDetail((prev) =>
-          prev && prev.publicId === acct.publicId ? { ...prev, name: acct.name, notes: acct.notes } : prev,
+          prev && prev.publicId === acct.publicId
+            ? {
+                ...prev,
+                name: acct.name,
+                notes: acct.notes,
+                // 旧后端可能不回显 feeRate：以本次提交值兜底
+                feeRate: acct.feeRate !== undefined ? acct.feeRate : feeRateChanged ? nextFeeRate : prev.feeRate,
+              }
+            : prev,
         );
         setNotice(t('accounts_rename_saved'));
       } else {
@@ -726,12 +805,20 @@ export function PaperPage() {
       setOrderError('LIVE 须选择 ACTIVE 交易所连接');
       return;
     }
+    // 做空与杠杆：只有 marginTrading 账户的模拟单才带方向 / 开平 / 杠杆字段。
+    const marginFields = marginForm
+      ? orderFieldsForAction(orderForm.action, orderForm.leverage)
+      : null;
+    if (marginForm && !marginFields) {
+      setOrderError(t('paper_order_leverage_invalid'));
+      return;
+    }
     setPending(true);
     try {
       await createOrder({
         accountPublicId: selectedId,
         instrumentId: instrumentId.trim(),
-        side,
+        side: marginFields ? marginFields.side : side,
         quantity: quantity.trim(),
         price: orderType === 'LIMIT' ? limitPrice.trim() : price.trim(),
         orderType,
@@ -742,6 +829,13 @@ export function PaperPage() {
               ...(orderForm.mode === 'LIVE'
                 ? { connectionPublicId: orderForm.connectionPublicId }
                 : {}),
+            }
+          : {}),
+        ...(marginFields
+          ? {
+              direction: marginFields.direction,
+              positionEffect: marginFields.positionEffect,
+              leverage: marginFields.leverage,
             }
           : {}),
       });
@@ -771,8 +865,7 @@ export function PaperPage() {
     }
   }
 
-  // 详情选中账户不再依赖列表筛选结果：筛选把账户挡住时详情区保持可见（列表仅是入口）
-  const selected = accounts.find((a) => a.publicId === selectedId) ?? null;
+  // 详情选中账户的 selected 在 hooks 区提前声明（费率初值 effect 要读列表行的 feeRate）。
   const orderPlaceholder =
     detail?.assetClass === 'CN_STOCK' ? 'CN:SPOT:000001.SZ' : 'BINANCE:SPOT:BTC-USDT';
 
@@ -997,6 +1090,10 @@ export function PaperPage() {
                       {a.available ?? '—'}
                     </span>
                   ) : null}
+                  <span className="small muted" data-testid="account-fee-rate-row">
+                    {t('account_fee_rate_row_label')}{' '}
+                    {formatFeeRate(a.feeRate, t('account_fee_rate_default'))}
+                  </span>
                 </button>
               ))}
             </div>
@@ -1053,6 +1150,10 @@ export function PaperPage() {
                       {formatAssetClass(selected.assetClass, lang)} · {selected.currency} ·{' '}
                       {shortId(selected.publicId)}
                     </div>
+                    <div className="small muted" data-testid="account-fee-rate-detail">
+                      {t('account_fee_rate_row_label')}{' '}
+                      {formatFeeRate(effectiveFeeRate, t('account_fee_rate_default'))}
+                    </div>
                   </div>
                   <div className="panel-actions">
                     {newBackend && detail ? (
@@ -1088,6 +1189,7 @@ export function PaperPage() {
                       className="btn btn-sm"
                       onClick={() => setRenaming((v) => !v)}
                       disabled={pending}
+                      data-testid="account-rename-open"
                     >
                       改名
                     </button>
@@ -1208,6 +1310,7 @@ export function PaperPage() {
                     className="panel-body"
                     style={{ paddingBottom: 0 }}
                     onSubmit={(e) => void onRename(e)}
+                    data-testid="account-rename-form"
                   >
                     <div className="toolbar">
                       <div className="toolbar-group" style={{ flex: 1, flexWrap: 'wrap' }}>
@@ -1219,6 +1322,7 @@ export function PaperPage() {
                           maxLength={64}
                           placeholder="账户名称（可空）"
                           aria-label="账户名称"
+                          data-testid="account-rename-name"
                         />
                         {newBackend ? (
                           // 阶段一：名称 + 备注一起 PATCH（冻结中也可改）
@@ -1232,7 +1336,12 @@ export function PaperPage() {
                             aria-label={t('accounts_notes_label')}
                           />
                         ) : null}
-                        <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>
+                        <button
+                          type="submit"
+                          className="btn btn-primary btn-sm"
+                          disabled={pending || feeRateError != null}
+                          data-testid="account-rename-save"
+                        >
                           保存
                         </button>
                         <button
@@ -1241,6 +1350,12 @@ export function PaperPage() {
                           onClick={() => {
                             setRenaming(false);
                             setRenameValue(detail?.name ?? '');
+                            setNotesValue(detail?.notes ?? '');
+                            setFeeRateValue(
+                              rateToPercentInput(
+                                detail?.feeRate !== undefined ? detail.feeRate : selected?.feeRate,
+                              ),
+                            );
                           }}
                           disabled={pending}
                         >
@@ -1248,10 +1363,39 @@ export function PaperPage() {
                         </button>
                       </div>
                     </div>
+                    {newBackend ? (
+                      <div className="field" style={{ marginTop: 8 }}>
+                        <label htmlFor="account-fee-rate-input">{t('account_fee_rate_label')}</label>
+                        <input
+                          id="account-fee-rate-input"
+                          className="input mono"
+                          style={{ maxWidth: 220 }}
+                          value={feeRateValue}
+                          inputMode="decimal"
+                          placeholder={t('account_fee_rate_placeholder')}
+                          aria-label={t('account_fee_rate_label')}
+                          aria-invalid={feeRateError != null}
+                          onChange={(e) => setFeeRateValue(e.target.value)}
+                          data-testid="account-fee-rate-input"
+                        />
+                        <p className="small muted" style={{ margin: 0 }}>
+                          {t('account_fee_rate_hint')}
+                        </p>
+                        {feeRateError ? (
+                          <p className="field-error" role="alert" data-testid="account-fee-rate-error">
+                            {t(feeRateError)}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </form>
                 ) : null}
 
-                {detailError ? <p className="field-error">{detailError}</p> : null}
+                {detailError ? (
+                  <p className="field-error" data-testid="paper-detail-error">
+                    {detailError}
+                  </p>
+                ) : null}
 
                 <AccountAllocationCard
                   accountPublicId={selected.publicId}
@@ -1479,20 +1623,64 @@ export function PaperPage() {
                         <option value="LIMIT">LIMIT</option>
                       </select>
                     </div>
-                    <div className="field">
-                      <label htmlFor="paper-side">方向</label>
-                      <select
-                        id="paper-side"
-                        className="select"
-                        value={orderForm.side}
-                        onChange={(e) =>
-                          setOrderForm((f) => ({ ...f, side: e.target.value as OrderSide }))
-                        }
-                      >
-                        <option value="BUY">{enumLabel(SIDE_LABELS, 'BUY', lang)}</option>
-                        <option value="SELL">{enumLabel(SIDE_LABELS, 'SELL', lang)}</option>
-                      </select>
-                    </div>
+                    {marginForm ? (
+                      <>
+                        <div className="field">
+                          <label htmlFor="paper-direction">{t('paper_order_direction')}</label>
+                          <select
+                            id="paper-direction"
+                            className="select"
+                            value={orderForm.action}
+                            data-testid="paper-direction"
+                            onChange={(e) =>
+                              setOrderForm((f) => ({
+                                ...f,
+                                action: e.target.value as OrderAction,
+                              }))
+                            }
+                          >
+                            <option value="OPEN_LONG">{t('paper_order_action_long')}</option>
+                            <option value="OPEN_SHORT">{t('paper_order_action_short')}</option>
+                          </select>
+                        </div>
+                        <div className="field">
+                          <label htmlFor="paper-leverage">{t('paper_order_leverage')}</label>
+                          <select
+                            id="paper-leverage"
+                            className="select"
+                            value={orderForm.leverage}
+                            data-testid="paper-leverage"
+                            onChange={(e) =>
+                              setOrderForm((f) => ({
+                                ...f,
+                                leverage: Number(e.target.value) || DEFAULT_LEVERAGE,
+                              }))
+                            }
+                          >
+                            {LEVERAGE_OPTIONS.map((lev) => (
+                              <option key={lev} value={lev}>
+                                {t('paper_order_leverage_option').replace('{value}', String(lev))}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="field">
+                        <label htmlFor="paper-side">方向</label>
+                        <select
+                          id="paper-side"
+                          className="select"
+                          value={orderForm.side}
+                          onChange={(e) =>
+                            setOrderForm((f) => ({ ...f, side: e.target.value as OrderSide }))
+                          }
+                        >
+                          <option value="BUY">{enumLabel(SIDE_LABELS, 'BUY', lang)}</option>
+                          <option value="SELL">{enumLabel(SIDE_LABELS, 'SELL', lang)}</option>
+                        </select>
+                      </div>
+                    )}
                     <div className="field">
                       <label htmlFor="paper-qty">数量</label>
                       <input
@@ -1539,6 +1727,25 @@ export function PaperPage() {
                         />
                       </div>
                     )}
+                    {marginForm ? (
+                      <div className="field field-span-2">
+                        <p className="small muted" style={{ margin: 0 }}>
+                          {t('paper_order_margin_estimate')}
+                          <span
+                            className="mono"
+                            style={{ marginLeft: 8 }}
+                            data-testid="paper-margin-estimate"
+                          >
+                            {marginEstimate != null
+                              ? `${formatAmount(marginEstimate) ?? '—'}${detail?.currency ? ` ${detail.currency}` : ''}`
+                              : '—'}
+                          </span>
+                        </p>
+                        <p className="small muted" style={{ margin: '4px 0 0' }}>
+                          {t('paper_order_margin_hint')}
+                        </p>
+                      </div>
+                    ) : null}
                     <div className="field field-span-2">
                       {/* 冻结说明（R2：提示不拦截，减仓/平仓照常提交，开仓由后端拒绝并给出原因）；授权未生效仍禁用 */}
                       {frozenAccount ? <p className="small muted">{t('accounts_order_frozen_hint')}</p> : null}
@@ -1548,6 +1755,7 @@ export function PaperPage() {
                         type="submit"
                         className="btn btn-primary"
                         disabled={pending || authBlocked}
+                        data-testid="paper-order-submit"
                       >
                         提交订单
                       </button>
@@ -1595,7 +1803,15 @@ export function PaperPage() {
                               <td className="mono" data-label="策略">
                                 {o.strategyPublicId ?? '—'}
                               </td>
-                              <td data-label="方向">{enumLabel(SIDE_LABELS, o.side, lang)}</td>
+                              <td data-label="方向" data-testid="paper-order-direction">
+                                {o.direction && o.positionEffect
+                                  ? enumLabel(
+                                      ORDER_DIRECTION_LABELS,
+                                      `${o.direction}:${o.positionEffect}`,
+                                      lang,
+                                    )
+                                  : enumLabel(SIDE_LABELS, o.side, lang)}
+                              </td>
                               <td className="mono" data-label="数量">
                                 {o.quantity}
                               </td>

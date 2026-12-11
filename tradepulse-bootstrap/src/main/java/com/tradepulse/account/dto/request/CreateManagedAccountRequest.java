@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Size;
  *   <li>venue：CRYPTO 必填（BINANCE / OKX / OKX_DEMO / DEEPCOIN）；其它类别必须为空</li>
  *   <li>network：仅实盘，缺省 MAINNET</li>
  *   <li>authorization / connectionPublicId：实盘必填其一（新录密钥或复用已有连接）</li>
+ *   <li>feeRate：可选，账户每边手续费率（十进制字符串，0 ≤ feeRate &lt; 1，最多 8 位小数）</li>
  * </ul>
  */
 public record CreateManagedAccountRequest(
@@ -24,7 +25,8 @@ public record CreateManagedAccountRequest(
         @Size(max = 500) String notes,
         String network,
         AuthorizationKeys authorization,
-        String connectionPublicId) {
+        String connectionPublicId,
+        String feeRate) {
 
     /** 交易所授权三项（AES-GCM 加密存储，永不回显）。 */
     public record AuthorizationKeys(String apiKey, String apiSecret, String passphrase) {}

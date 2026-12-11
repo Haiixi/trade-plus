@@ -92,12 +92,23 @@ export async function closePosition(
   );
 }
 
-/** 强制删除单条持仓记录（仅测试账户，不结算现金）。 */
-export async function forceDeletePosition(publicId: string, instrumentId: string): Promise<void> {
+/**
+ * 强制删除单条持仓记录（仅测试账户，不结算现金）。
+ * 同一标的可多空并存：direction / allocationPublicId 有值时作为查询参数传给后端定位具体持仓。
+ */
+export async function forceDeletePosition(
+  publicId: string,
+  instrumentId: string,
+  opts: { direction?: string; allocationPublicId?: string | null } = {},
+): Promise<void> {
+  const q = new URLSearchParams();
+  if (opts.direction) q.set('direction', opts.direction);
+  if (opts.allocationPublicId) q.set('allocationPublicId', opts.allocationPublicId);
+  const suffix = q.size > 0 ? `?${q}` : '';
   await apiFetch(
     `/api/v1/paper/accounts/${encodeURIComponent(publicId)}/positions/${encodeURIComponent(
       instrumentId,
-    )}`,
+    )}${suffix}`,
     { method: 'DELETE' },
   );
 }

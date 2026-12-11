@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.tradepulse.auth.repo.UserRepository;
 import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.marketdata.domain.InstrumentTradingFilter;
+import com.tradepulse.marketdata.repo.InstrumentTradingFilterRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.dto.request.CreateOrderRequest;
@@ -79,6 +81,7 @@ public class PositionPlanService {
     private final AutoExecuteRejectionTracker rejectionTracker;
     private final ExecutionModeGuard executionModeGuard;
     private final UserRepository userRepository;
+    private final InstrumentTradingFilterRepository tradingFilterRepository;
 
     /**
      * 审批有效期（小时）：审批时写入 {@code expires_at}，过期后不能执行、扫描置为 EXPIRED。
@@ -95,7 +98,7 @@ public class PositionPlanService {
     private int autoMaxConsecutiveRejections = 3;
 
     public PositionPlanCalculationResponse calculate(CalculatePositionPlanRequest request) {
-        return toResponse(compute(request));
+        return toResponse(compute(request, null));
     }
 
     @Transactional
@@ -105,7 +108,7 @@ public class PositionPlanService {
         }
         CalculatePositionPlanRequest calc = request.plan();
         Account account = requireAccount(userId, calc.accountPublicId());
-        Calculation calculation = compute(calc);
+        Calculation calculation = compute(calc, account);
         UUID zonePublicId = optionalUuid(calc.zonePublicId());
         String stopSource = stopSource(calc, zonePublicId);
         String inputJson = writeJson(inputMap(calculation, zonePublicId, stopSource));
@@ -434,10 +437,23 @@ public class PositionPlanService {
         }
     }
 
+    /**
+     * 打仓位标签（需求 A12）：按「账户、标的、计划的资金桶、计划方向」定位持仓行，
+     * 不再按账户 + 标的取单条（多桶 / 多空并存时会命中多行或取错行）。
+     */
     private void tagPosition(Account account, PositionPlan plan, Map<?, ?> computed) {
-        Position position = positionRepository
-                .findByAccountIdAndInstrumentId(account.getId(), plan.getInstrumentId())
-                .orElse(null);
+        String direction = "SHORT".equalsIgnoreCase(String.valueOf(readJson(plan.getInput()).get("side")))
+                ? "SHORT"
+                : "LONG";
+        Position position = plan.getAllocationId() == null
+                ? positionRepository
+                        .findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+                                account.getId(), plan.getInstrumentId(), direction)
+                        .orElse(null)
+                : positionRepository
+                        .findByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
+                                account.getId(), plan.getInstrumentId(), plan.getAllocationId(), direction)
+                        .orElse(null);
         if (position == null) {
             return;
         }
@@ -459,8 +475,8 @@ public class PositionPlanService {
         positionTagRepository.save(tag);
     }
 
-    private Calculation compute(CalculatePositionPlanRequest request) {
-        SizingInput input = toInput(request);
+    private Calculation compute(CalculatePositionPlanRequest request, Account knownAccount) {
+        SizingInput input = toInput(request, knownAccount);
         try {
             return PositionCalculator.calculate(input);
         } catch (IllegalArgumentException ex) {
@@ -468,7 +484,7 @@ public class PositionPlanService {
         }
     }
 
-    private SizingInput toInput(CalculatePositionPlanRequest r) {
+    private SizingInput toInput(CalculatePositionPlanRequest r, Account knownAccount) {
         StopMode stopMode = parseEnum(StopMode.class, r.stopMode(), StopMode.ZONE, "stopMode");
         Side side = parseEnum(Side.class, r.side(), null, "side");
         Period period = parseEnum(Period.class, r.period(), Period.INTRADAY, "period");
@@ -486,15 +502,44 @@ public class PositionPlanService {
             throw bad("NO_STOP 接针请在 M1.5 使用专用接口（需保证金口径与 watchdog）");
         }
 
+        // 账户只查一次：同时供 A 股默认整手判断与账户手续费率使用（A02）。
+        // 查不到 / publicId 非法时返回 null：保持宽松行为（不套 A 股默认值、费率回退默认）。
+        Account account = knownAccount != null ? knownAccount : findAccountOrNull(r.accountPublicId());
         BigDecimal minQty = dec(r.minQty(), "minQty");
         BigDecimal qtyStep = dec(r.qtyStep(), "qtyStep");
-        if (minQty == null && qtyStep == null && isCnStockAccount(r.accountPublicId())) {
+        if (minQty == null && qtyStep == null && isCnStockAccount(account)) {
             // A 股默认按整手取整并检查最小下单量（需求 §16.5）：执行引擎要求数量是
             // 100 股的正整数倍（runtime/execution_engine/matching.py）。显式传了
             // qtyStep / minQty 就以请求为准；账户查不到保持宽松行为，不套默认值。
             minQty = CN_LOT_SIZE;
             qtyStep = CN_LOT_SIZE;
         }
+
+        BigDecimal minNotional = dec(r.minNotional(), "minNotional");
+        // A08：加密现货标的的交易所规则补缺（请求显式传参优先；规则行只存在于
+        // 加密现货标的上，无规则行时行为与现状一致——三项都不生效）。
+        if ((minQty == null || qtyStep == null || minNotional == null) && !isBlank(r.instrumentId())) {
+            InstrumentTradingFilter rule = tradingFilterRepository.findByInstrumentId(r.instrumentId())
+                    .orElse(null);
+            if (rule != null) {
+                if (minQty == null) {
+                    minQty = rule.getMinQty();
+                }
+                if (qtyStep == null) {
+                    qtyStep = rule.getQtyStep();
+                }
+                if (minNotional == null) {
+                    minNotional = rule.getMinNotional();
+                }
+            }
+        }
+
+        // 费率解析（A02）：请求显式传了就用请求的；否则用账户费率；账户未设置则留 null，
+        // 由 SizingInput.feeRateOr() 回退 DEFAULT_FEE_RATE。
+        BigDecimal requestFeeRate = dec(r.feeRate(), "feeRate");
+        BigDecimal feeRate = requestFeeRate != null
+                ? requestFeeRate
+                : (account == null ? null : account.getFeeRate());
 
         return SizingInput.builder()
                 .instrumentId(r.instrumentId())
@@ -510,10 +555,10 @@ public class PositionPlanService {
                 .target(dec(r.target(), "target"))
                 .period(period)
                 .riskTier(tier)
-                .feeRate(dec(r.feeRate(), "feeRate"))
+                .feeRate(feeRate)
                 .minQty(minQty)
                 .qtyStep(qtyStep)
-                .minNotional(dec(r.minNotional(), "minNotional"))
+                .minNotional(minNotional)
                 .existingInstrumentNotional(dec(r.existingInstrumentNotional(), "existingInstrumentNotional"))
                 .correlatedNotional(dec(r.correlatedNotional(), "correlatedNotional"))
                   .riskPctOverride(dec(r.riskPct(), "riskPct"))
@@ -521,20 +566,24 @@ public class PositionPlanService {
     }
 
     /**
-     * 计划所属账户是否为 A 股账户（assetClass = CN_STOCK）：
-     * 查不到账户 / accountPublicId 缺省或非法时返回 false（不套默认值，不抛异常）。
+     * 按 publicId 查账户（A 股判断与账户费率共用）：publicId 缺省 / 非法 / 查不到都返回 null，
+     * 不抛异常（与既有 A 股默认整手的宽松口径一致）。
      */
-    private boolean isCnStockAccount(String accountPublicId) {
+    private Account findAccountOrNull(String accountPublicId) {
         if (isBlank(accountPublicId)) {
-            return false;
+            return null;
         }
         try {
             return accountRepository.findByPublicId(UUID.fromString(accountPublicId.trim()))
-                    .map(account -> "CN_STOCK".equals(account.getAssetClass()))
-                    .orElse(false);
+                    .orElse(null);
         } catch (IllegalArgumentException ex) {
-            return false;
+            return null;
         }
+    }
+
+    /** 计划所属账户是否为 A 股账户（assetClass = CN_STOCK）；账户为 null 时返回 false。 */
+    private static boolean isCnStockAccount(Account account) {
+        return account != null && "CN_STOCK".equals(account.getAssetClass());
     }
 
     private PositionPlanCalculationResponse toResponse(Calculation c) {
@@ -556,7 +605,9 @@ public class PositionPlanService {
                 in.target() == null ? null : Decimals.price(in.target()),
                 in.zoneTop() == null ? null : Decimals.price(in.zoneTop()),
                 in.zoneBottom() == null ? null : Decimals.price(in.zoneBottom()),
-                Decimals.price(stop.buffer()));
+                Decimals.price(stop.buffer()),
+                // A02：回显实际使用的费率（请求 → 账户 → 默认 0.0005），不是请求原值
+                in.feeRateOr().stripTrailingZeros().toPlainString());
 
         Computed computed = new Computed(
                 Decimals.money(res.riskBudget()),
@@ -608,6 +659,8 @@ public class PositionPlanService {
         map.put("zoneTop", c.input().zoneTop() == null ? null : Decimals.price(c.input().zoneTop()));
         map.put("zoneBottom", c.input().zoneBottom() == null ? null : Decimals.price(c.input().zoneBottom()));
         map.put("stopSource", stopSource);
+        // A02：计划输入回显实际使用的费率（请求 → 账户 → 默认），只追加键
+        map.put("feeRate", c.input().feeRateOr().stripTrailingZeros().toPlainString());
         return map;
     }
 
@@ -623,6 +676,8 @@ public class PositionPlanService {
         map.put("marginUsagePct", Decimals.pct(c.result().marginUsagePct()));
         map.put("exposureMultiple", Decimals.multiple(c.result().exposureMultiple()));
         map.put("rr", c.result().rr() == null ? null : Decimals.multiple(c.result().rr()));
+        // 2026-12-11 追加（A02）：按实际使用费率估算的费用；只追加键，不改既有键
+        map.put("fees", Decimals.money(c.result().fees()));
         map.put("converged", c.result().converged());
         return map;
     }

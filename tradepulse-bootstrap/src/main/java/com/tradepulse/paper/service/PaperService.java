@@ -72,6 +72,14 @@ public class PaperService {
     private static final String STATUS_CANCELLED = "CANCELLED";
     private static final String SIDE_BUY = "BUY";
     private static final String SIDE_SELL = "SELL";
+    private static final String DIRECTION_LONG = "LONG";
+    private static final String DIRECTION_SHORT = "SHORT";
+    private static final String EFFECT_OPEN = "OPEN";
+    private static final String EFFECT_CLOSE = "CLOSE";
+    private static final String ORDER_SOURCE_MANUAL = "MANUAL";
+    private static final String ORDER_SOURCE_PLAN = "PLAN";
+    /** 保证金预检的中间精度（与引擎一致：18 位小数、向下取整）。 */
+    private static final int MARGIN_SCALE = 18;
     private static final String ORDER_TYPE_MARKET = "MARKET";
     private static final String ORDER_TYPE_LIMIT = "LIMIT";
     private static final String VENUE_BINANCE = "BINANCE";
@@ -440,15 +448,31 @@ public class PaperService {
         } else {
             price = parsePositiveDecimal(request.price(), "price");
         }
+        // 订单语义（需求 A12）：方向 / 开平 / 杠杆三元组在 Java 层补齐后落库
+        OrderIntent intent = resolveOrderIntent(
+                request, side, account, mode, instrument.getInstrumentId(), allocationId);
         // 熔断 / 冷静期闸门：PAPER 与 LIVE 都要过；开仓被拦时拒绝下单
         String blockReason =
                 orderOpeningGate.blockReason(
-                        account.getId(), instrument.getInstrumentId(), side, quantity);
+                        account.getId(),
+                        instrument.getInstrumentId(),
+                        side,
+                        quantity,
+                        intent.positionEffect(),
+                        intent.direction());
         if (blockReason != null) {
             // blockReason 由 KillSwitchOrderOpeningGate 产生，内容本身就是中文
             throw new ApiException(
                     ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY, blockReason)
                     .withMessageZh(blockReason);
+        }
+
+        // 保证金预检（需求 A12）：只对直接下单且显式带新字段的开仓单做；旧式请求与计划单
+        // 沿用引擎拒单流程。所需保证金 = 数量 × 价格 ÷ 杠杆（18 位小数、向下取整，与引擎一致）。
+        if (intent.explicit()
+                && EFFECT_OPEN.equals(intent.positionEffect())
+                && !OrderRiskEvaluationRequest.SOURCE_PLAN.equals(riskSource)) {
+            requireSufficientMargin(account, quantity, price, intent.leverage());
         }
 
         // 限额矩阵（与 /api/v1/risk/precheck 同一检查实现）：仅开仓单评估，减仓放行；
@@ -464,7 +488,11 @@ public class PaperService {
                 planLeverage,
                 planPeriod,
                 riskSource,
-                allocationId));
+                null,
+                null,
+                allocationId,
+                intent.positionEffect(),
+                intent.direction()));
         if (!evaluation.allowed()) {
             // blockedMessage 已是「检查中文名 + detail」的中文文案（需求 §16.0：不输出英文检查码），加前缀透传
             throw new ApiException(
@@ -500,6 +528,14 @@ public class PaperService {
         order.setAutoExecuted(autoExecuted);
         // V43：信号计划单的策略归因（手动计划 / 直接下单为 NULL，行为不变）
         order.setStrategyId(planStrategyId);
+        // 需求 A12：完整三元组落库（新订单不再留空 positionEffect），来源区分手工 / 计划
+        order.setDirection(intent.direction());
+        order.setPositionEffect(intent.positionEffect());
+        order.setLeverage(intent.leverage());
+        order.setOrderSource(
+                OrderRiskEvaluationRequest.SOURCE_PLAN.equals(riskSource)
+                        ? ORDER_SOURCE_PLAN
+                        : ORDER_SOURCE_MANUAL);
         if (liveConnection != null) {
             order.setConnectionId(liveConnection.getId());
             order.setVenue(normalizeLiveVenue(liveConnection.getVenue()));
@@ -679,7 +715,8 @@ public class PaperService {
                 boundConnection == null ? null : boundConnection.getLastError(),
                 account.getUpdatedAt(),
                 decimalString(equity),
-                decimalString(available));
+                decimalString(available),
+                decimalString(account.getFeeRate()));
     }
 
     @Transactional
@@ -750,9 +787,11 @@ public class PaperService {
                     .withMessageZh("超出每分钟下单笔数限额");
         }
         if (rule.getMaxPositionValuePerInstrument() != null && SIDE_BUY.equals(side)) {
+            // LIVE 仅现货多头：按默认桶的多头持仓换算（同账户同标的多行时不再取单条）
             BigDecimal posQty =
                     positionRepository
-                            .findByAccountIdAndInstrumentId(account.getId(), instrumentId)
+                            .findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+                                    account.getId(), instrumentId, DIRECTION_LONG)
                             .map(Position::getQuantity)
                             .orElse(BigDecimal.ZERO);
             BigDecimal projected = posQty.add(quantity).multiply(price).abs();
@@ -824,7 +863,11 @@ public class PaperService {
                 AccountAuthStatus.statusOf(account, boundConnection),
                 boundConnection == null ? null : boundConnection.getLastVerifiedAt(),
                 boundConnection == null ? null : boundConnection.getLastError(),
-                account.getUpdatedAt());
+                account.getUpdatedAt(),
+                decimalString(account.getFeeRate()),
+                // 需求 A12：前端只在 marginTrading = true 时显示方向与杠杆控件
+                MODE_PAPER.equals(account.getMode())
+                        && AssetClass.CRYPTO.name().equals(account.getAssetClass()));
     }
 
     private static RiskRuleResponse toRiskResponse(RiskRule rule) {
@@ -869,7 +912,12 @@ public class PaperService {
                 order.getUpdatedAt(),
                 order.getVenueOrderId(),
                 connectionPublicId,
-                null);
+                null,
+                order.getDirection() == null ? DIRECTION_LONG : order.getDirection(),
+                order.getPositionEffect(),
+                order.getLeverage() == null ? 1 : order.getLeverage(),
+                decimalString(order.getMargin()),
+                order.getOrderSource() == null ? ORDER_SOURCE_MANUAL : order.getOrderSource());
     }
 
     /** LIVE broker is spot MARKET only (BINANCE:SPOT:… / OKX:SPOT:…). */
@@ -1052,6 +1100,177 @@ public class PaperService {
                     .withMessageZh("side 必须是 BUY 或 SELL");
         }
         return side;
+    }
+
+    /**
+     * 订单语义三元组（需求 A12）：方向 / 开平 / 杠杆。
+     *
+     * @param explicit 请求是否显式带了任一新字段（决定是否做保证金预检）
+     */
+    private record OrderIntent(
+            String direction, String positionEffect, Integer leverage, boolean explicit) {
+    }
+
+    /**
+     * 推断并校验订单方向 / 开平 / 杠杆（需求 A12，按设计文档的规划假设）：
+     *
+     * <ul>
+     *   <li>都不传：BUY → LONG + OPEN，SELL → LONG + CLOSE（不会隐式开空）；</li>
+     *   <li>只传 direction：side 是该方向的开仓方向 → OPEN，否则 CLOSE；</li>
+     *   <li>只传 positionEffect：由 side 与开平唯一确定方向；</li>
+     *   <li>都传：必须匹配合法组合（开多 / 平多 / 开空 / 平空）。</li>
+     * </ul>
+     */
+    private OrderIntent resolveOrderIntent(
+            CreateOrderRequest request,
+            String side,
+            Account account,
+            String mode,
+            String instrumentId,
+            Long allocationId) {
+        String rawDirection = request.direction();
+        String rawEffect = request.positionEffect();
+        boolean hasDirection = rawDirection != null && !rawDirection.isBlank();
+        boolean hasEffect = rawEffect != null && !rawEffect.isBlank();
+        boolean explicit = hasDirection || hasEffect || request.leverage() != null;
+        int leverage = parseLeverage(request.leverage());
+
+        String direction;
+        String positionEffect;
+        if (!hasDirection && !hasEffect) {
+            direction = DIRECTION_LONG;
+            positionEffect = SIDE_BUY.equals(side) ? EFFECT_OPEN : EFFECT_CLOSE;
+        } else if (hasDirection && !hasEffect) {
+            direction = parseDirection(rawDirection);
+            positionEffect = opensFor(direction, side) ? EFFECT_OPEN : EFFECT_CLOSE;
+        } else if (!hasDirection) {
+            positionEffect = parsePositionEffect(rawEffect);
+            direction = directionFor(positionEffect, side);
+        } else {
+            direction = parseDirection(rawDirection);
+            positionEffect = parsePositionEffect(rawEffect);
+            if (!sideMatchesIntent(side, direction, positionEffect)) {
+                throw new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.BAD_REQUEST,
+                        "side does not match direction")
+                        .withMessageZh("方向与买卖方向不一致");
+            }
+        }
+
+        // CLOSE 落库杠杆取持仓杠杆（同账户、标的、桶、方向）；定位不到时用请求值（缺省 1）
+        if (EFFECT_CLOSE.equals(positionEffect)) {
+            Position held = allocationId == null
+                    ? positionRepository
+                            .findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+                                    account.getId(), instrumentId, direction)
+                            .orElse(null)
+                    : positionRepository
+                            .findByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
+                                    account.getId(), instrumentId, allocationId, direction)
+                            .orElse(null);
+            if (held != null && held.getLeverage() != null) {
+                leverage = held.getLeverage();
+            }
+        }
+
+        // 按设计文档的规划假设：仅加密货币账户可开空与用杠杆，A 股保持现货（只能做多、1 倍）
+        if ("CN_STOCK".equals(account.getAssetClass())
+                && (DIRECTION_SHORT.equals(direction) || leverage > 1)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "CN_STOCK accounts do not support shorting and leverage must be 1")
+                    .withMessageZh("A 股账户不支持做空，杠杆只能为 1");
+        }
+        // 实盘暂不支持做空与杠杆（本轮只做 PAPER）
+        if (MODE_LIVE.equals(mode) && (DIRECTION_SHORT.equals(direction) || leverage > 1)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "LIVE orders do not support shorting or leverage yet")
+                    .withMessageZh("实盘暂不支持做空与杠杆");
+        }
+        return new OrderIntent(direction, positionEffect, leverage, explicit);
+    }
+
+    /** 保证金预检（需求 A12）：所需保证金 = 数量 × 价格 ÷ 杠杆，18 位小数向下取整（与引擎一致）。 */
+    private static void requireSufficientMargin(
+            Account account, BigDecimal quantity, BigDecimal price, int leverage) {
+        BigDecimal notional = quantity.multiply(price);
+        BigDecimal required = leverage == 1
+                ? notional
+                : notional.divide(BigDecimal.valueOf(leverage), MARGIN_SCALE, RoundingMode.DOWN);
+        if (account.getCash().compareTo(required) < 0) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "insufficient margin for opening order")
+                    .withMessageZh("可用保证金不足");
+        }
+    }
+
+    private static String parseDirection(String raw) {
+        String direction = raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT);
+        if (!DIRECTION_LONG.equals(direction) && !DIRECTION_SHORT.equals(direction)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "direction must be LONG or SHORT")
+                    .withMessageZh("持仓方向必须是 LONG 或 SHORT");
+        }
+        return direction;
+    }
+
+    private static String parsePositionEffect(String raw) {
+        String effect = raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT);
+        if (!EFFECT_OPEN.equals(effect) && !EFFECT_CLOSE.equals(effect)) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "positionEffect must be OPEN or CLOSE")
+                    .withMessageZh("开平必须是 OPEN 或 CLOSE");
+        }
+        return effect;
+    }
+
+    private static int parseLeverage(Integer leverage) {
+        if (leverage == null) {
+            return 1;
+        }
+        if (leverage < 1 || leverage > 10) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "leverage must be an integer between 1 and 10")
+                    .withMessageZh("杠杆必须是 1 到 10 的整数");
+        }
+        return leverage;
+    }
+
+    /** side 是否是该方向的开仓方向：LONG + BUY、SHORT + SELL。 */
+    private static boolean opensFor(String direction, String side) {
+        return (DIRECTION_LONG.equals(direction) && SIDE_BUY.equals(side))
+                || (DIRECTION_SHORT.equals(direction) && SIDE_SELL.equals(side));
+    }
+
+    /** 只传 positionEffect 时由 side 与开平唯一确定方向。 */
+    private static String directionFor(String positionEffect, String side) {
+        boolean open = EFFECT_OPEN.equals(positionEffect);
+        if (SIDE_BUY.equals(side)) {
+            return open ? DIRECTION_LONG : DIRECTION_SHORT;
+        }
+        return open ? DIRECTION_SHORT : DIRECTION_LONG;
+    }
+
+    /** 四组合法组合：开多 BUY/LONG/OPEN、平多 SELL/LONG/CLOSE、开空 SELL/SHORT/OPEN、平空 BUY/SHORT/CLOSE。 */
+    private static boolean sideMatchesIntent(
+            String side, String direction, String positionEffect) {
+        if (EFFECT_OPEN.equals(positionEffect)) {
+            return opensFor(direction, side);
+        }
+        return (DIRECTION_LONG.equals(direction) && SIDE_SELL.equals(side))
+                || (DIRECTION_SHORT.equals(direction) && SIDE_BUY.equals(side));
     }
 
     private static BigDecimal parsePositiveDecimal(String raw, String field) {

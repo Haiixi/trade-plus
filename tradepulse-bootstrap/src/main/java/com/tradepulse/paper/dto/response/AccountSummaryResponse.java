@@ -32,4 +32,6 @@ public record AccountSummaryResponse(
         /** 权益 = 现金 + 持仓标记市值（AccountValuationService 口径）。 */
         String equity,
         /** 可用（未分配）= 现金 − 已分配资金桶，最小 0。 */
-        String available) {}
+        String available,
+        /** 账户每边手续费率（A02，十进制字符串）；NULL = 未设置，估算回退默认 0.0005。 */
+        String feeRate) {}

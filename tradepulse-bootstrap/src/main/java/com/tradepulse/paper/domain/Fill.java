@@ -40,6 +40,18 @@ public class Fill {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /** 需求 A12：成交方向 LONG | SHORT；历史成交为 NULL。 */
+    @Column(length = 8)
+    private String direction;
+
+    /** 需求 A12：成交开平 OPEN | CLOSE；历史成交为 NULL。 */
+    @Column(name = "position_effect", length = 8)
+    private String positionEffect;
+
+    /** 需求 A12：成交杠杆 1..10；历史成交为 NULL。 */
+    @Column
+    private Integer leverage;
+
     public Fill(
             Long orderId,
             BigDecimal quantity,

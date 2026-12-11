@@ -1,0 +1,68 @@
+{
+  "task": "2026-12-11-001-track-b-round1 / market-zones-e2e",
+  "generatedAt": "2026-12-11T09:45:35.105Z",
+  "base": "http://127.0.0.1:5173",
+  "instrumentId": "BINANCE:SWAP:BTC-USDT",
+  "interval": "15m",
+  "browser": null,
+  "phases": [
+    {
+      "name": "phase0-login",
+      "startedAt": "2026-12-11T09:45:26.881Z",
+      "screenshots": [
+        "phase0-login.png"
+      ],
+      "assertions": [
+        {
+          "name": "UI login redirects into the app",
+          "pass": true,
+          "observed": "/markets/cn-stock",
+          "expected": "login form submitted -> /markets..."
+        }
+      ]
+    },
+    {
+      "name": "phase1-real-api",
+      "startedAt": "2026-12-11T09:45:28.888Z",
+      "screenshots": [],
+      "assertions": [
+        {
+          "name": "info: zone toggle hit test",
+          "pass": true,
+          "observed": {
+            "x": 298,
+            "y": 439,
+            "w": 85.5,
+            "h": 25.375,
+            "topTag": "BUTTON",
+            "topTestId": "market-zone-toggle",
+            "topClass": "market-zone-toggle"
+          }
+        },
+        {
+          "name": "info: zone toggle click failure",
+          "pass": true,
+          "observed": "timeout after 5000ms waiting for zone panel expanded; last={\"aria\":\"false\",\"stored\":null} lastError=null"
+        },
+        {
+          "name": "__fatal__",
+          "pass": false,
+          "observed": "zone panel did not expand: timeout after 5000ms waiting for zone panel expanded; last={\"aria\":\"false\",\"stored\":null} lastError=null"
+        }
+      ]
+    }
+  ],
+  "zonesRequests": [
+    {
+      "path": "/api/v1/zones?instrumentId=BINANCE%3ASWAP%3ABTC-USDT&interval=15m&page=0&size=200"
+    },
+    {
+      "path": "/api/v1/zones?instrumentId=BINANCE%3ASWAP%3ABTC-USDT&interval=15m&page=0&size=200"
+    }
+  ],
+  "summary": {
+    "total": 4,
+    "passed": 3,
+    "failed": 1
+  }
+}
