@@ -254,22 +254,25 @@ public class PositionPlanService {
         // 需求 A12 / B22：同资金桶、同标的已有反向持仓时「只平不开」。反向持仓的方向与计划方向
         // 相反；这种只平仓的执行不受熔断 / 冷静期拦截（熔断与冷静期只拦开仓），所以先算反向持仓，
         // 再决定是否应用 blocked 拦截。
-        Account account = accountRepository.findById(plan.getAccountId())
-                .orElseThrow(() -> new ApiException(
-                        ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
         String planDirection = "SHORT".equalsIgnoreCase(planSide) ? "SHORT" : "LONG";
-        String oppositeDirection = "SHORT".equals(planDirection) ? "LONG" : "SHORT";
+        String oppositeDirection = "SHORT".equalsIgnoreCase(planDirection) ? "LONG" : "SHORT";
         Position opposite = positionOfBucket(plan, oppositeDirection);
         if (opposite != null && opposite.getQuantity() != null && opposite.getQuantity().signum() > 0) {
-            // B22：只平不开——以「计划数量与反向持仓数量取小」创建平仓单，计划仍置 EXECUTED
+            // B22：只平不开——先平旧仓，不受熔断 / 冷静期阻断；计划仍置 EXECUTED
+            Account closeAccount = accountRepository.findById(plan.getAccountId())
+                    .orElseThrow(() -> new ApiException(
+                            ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
             return executeReverseSignalCloseOnly(
-                    principal, plan, account, opposite, planQty, input, autoExecuted);
+                    principal, plan, closeAccount, opposite, planQty, input, autoExecuted);
         }
 
         if (blocked != null) {
             throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
                     blocked + "，不能执行计划");
         }
+        Account account = accountRepository.findById(plan.getAccountId())
+                .orElseThrow(() -> new ApiException(
+                        ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
         // B31：仅开新仓受权限闸门约束；上面的反向只平仓不受影响。
         ensurePermissionAllows(plan);
 
