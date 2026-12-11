@@ -98,6 +98,9 @@ def _patch_db(monkeypatch, recorder, strategies, indicators_by_user, bars):
     )
     monkeypatch.setattr(db, "notify_signal_created", lambda conn, payloads: None)
     monkeypatch.setattr(db, "clear_error", lambda conn, sid: None)
+    # 区域快照落库（B06-B16）不在本测试范围内；dummy conn 不支持 cursor。
+    monkeypatch.setattr(db, "upsert_zones", lambda conn, rows: len(rows))
+    monkeypatch.setattr(db, "expire_stale_zones", lambda conn, *a, **k: 0)
 
     def fake_bump_error(conn, sid, message):
         recorder.errors[sid] = message

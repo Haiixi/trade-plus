@@ -282,6 +282,23 @@ def core_atr(bars, period):
     return value
 
 
+def core_atr_series(bars, period):
+    """逐 bar Wilder ATR（与 ``core_atr(bars[:i+1], period)`` 同值，预热段为 None）。"""
+    period = int(period)
+    out = [None] * len(bars)
+    if period <= 0 or len(bars) < period + 1:
+        return out
+    trs = core_true_ranges(bars)
+    if len(trs) < period:
+        return out
+    value = sum(trs[:period]) / period
+    out[period] = value
+    for index in range(period + 1, len(bars)):
+        value = (value * (period - 1) + trs[index - 1]) / period
+        out[index] = value
+    return out
+
+
 def core_supertrend_directions(bars, atr_period=14, multiplier=3.0):
     """逐 bar Supertrend 方向：1=多头、-1=空头；warmup 不足为 0。"""
     atr_period = int(atr_period)

@@ -274,9 +274,11 @@ def insert_signals(conn: psycopg.Connection, rows: Sequence[dict[str, Any]]) -> 
                 """
                 INSERT INTO signals (
                     strategy_id, book_id, instrument_id, interval,
-                    side, strength, bar_time, payload, runner_id, subscription_id
+                    side, strength, bar_time, payload, runner_id, subscription_id,
+                    zone_id
                 ) VALUES (
-                    %s, NULL, %s, %s, %s, %s, %s, %s, %s, %s
+                    %s, NULL, %s, %s, %s, %s, %s, %s, %s, %s,
+                    (SELECT id FROM zones WHERE public_id = %s)
                 )
                 ON CONFLICT (strategy_id, instrument_id, interval, bar_time)
                     WHERE strategy_id IS NOT NULL
@@ -292,10 +294,120 @@ def insert_signals(conn: psycopg.Connection, rows: Sequence[dict[str, Any]]) -> 
                     Json(row.get("payload") or {}),
                     row.get("runner_id"),
                     row.get("subscription_id"),
+                    row.get("zone_public_id"),
                 ),
             )
     conn.commit()
     return len(rows)
+
+
+def upsert_zones(conn: psycopg.Connection, rows: Sequence[dict[str, Any]]) -> int:
+    """按 (instrument, interval, zone_type, anchor_time, source) 幂等落库区域快照。
+
+    同一段 K 线重跑时几何/状态/有效期被覆盖，``public_id`` 保持稳定（确定性 UUIDv5）。
+    """
+    if not rows:
+        return 0
+    with conn.cursor() as cur:
+        for row in rows:
+            cur.execute(
+                """
+                INSERT INTO zones (
+                    public_id, instrument_id, interval, zone_type, direction,
+                    top, bottom, anchor_time, confirmed_at, status, source,
+                    strength, meta, anchor_index, confirm_index,
+                    expires_at, invalidated_at
+                ) VALUES (
+                    %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s,
+                    %s, %s
+                )
+                ON CONFLICT (instrument_id, interval, zone_type, anchor_time, source)
+                DO UPDATE SET
+                    direction = EXCLUDED.direction,
+                    top = EXCLUDED.top,
+                    bottom = EXCLUDED.bottom,
+                    confirmed_at = EXCLUDED.confirmed_at,
+                    -- 状态只能前进：回放旧窗口不得把 INVALIDATED/EXPIRED 打回 ACTIVE。
+                    status = CASE
+                        WHEN (CASE EXCLUDED.status
+                                  WHEN 'PROVISIONAL' THEN 0
+                                  WHEN 'ACTIVE' THEN 1
+                                  WHEN 'MITIGATED' THEN 2
+                                  WHEN 'EXPIRED' THEN 3
+                                  WHEN 'INVALIDATED' THEN 4
+                                  ELSE 0 END)
+                             >= (CASE zones.status
+                                  WHEN 'PROVISIONAL' THEN 0
+                                  WHEN 'ACTIVE' THEN 1
+                                  WHEN 'MITIGATED' THEN 2
+                                  WHEN 'EXPIRED' THEN 3
+                                  WHEN 'INVALIDATED' THEN 4
+                                  ELSE 0 END)
+                        THEN EXCLUDED.status
+                        ELSE zones.status
+                    END,
+                    strength = EXCLUDED.strength,
+                    meta = EXCLUDED.meta,
+                    anchor_index = EXCLUDED.anchor_index,
+                    confirm_index = EXCLUDED.confirm_index,
+                    expires_at = EXCLUDED.expires_at,
+                    invalidated_at = CASE
+                        WHEN zones.status = 'INVALIDATED'
+                             AND EXCLUDED.status <> 'INVALIDATED'
+                        THEN zones.invalidated_at
+                        ELSE EXCLUDED.invalidated_at
+                    END,
+                    updated_at = NOW()
+                """,
+                (
+                    row["public_id"],
+                    row["instrument_id"],
+                    row["interval"],
+                    row["zone_type"],
+                    row["direction"],
+                    row["top"],
+                    row["bottom"],
+                    row["anchor_time"],
+                    row["confirmed_at"],
+                    row["status"],
+                    row["source"],
+                    row.get("strength"),
+                    Json(row.get("meta") or {}),
+                    row.get("anchor_index"),
+                    row.get("confirm_index"),
+                    row.get("expires_at"),
+                    row.get("invalidated_at"),
+                ),
+            )
+    conn.commit()
+    return len(rows)
+
+
+def expire_stale_zones(
+    conn: psycopg.Connection,
+    instrument_id: str,
+    interval: str,
+    as_of: datetime,
+) -> int:
+    """把有效期已过但未被最新快照覆盖的区域标记为 EXPIRED（按事件 bar 时间，不按墙钟）。"""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE zones
+            SET status = 'EXPIRED', updated_at = NOW()
+            WHERE instrument_id = %s
+              AND interval = %s
+              AND status IN ('PROVISIONAL', 'ACTIVE', 'MITIGATED')
+              AND expires_at IS NOT NULL
+              AND expires_at < %s
+            """,
+            (instrument_id, interval, as_of),
+        )
+        count = cur.rowcount or 0
+    conn.commit()
+    return count
 
 
 def notify_signal_created(

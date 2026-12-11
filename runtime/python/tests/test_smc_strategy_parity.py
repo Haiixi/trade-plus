@@ -157,10 +157,51 @@ def test_strategy_emits_zone_stop_and_real_htf_bias() -> None:
         "htfInterval": "15m",
     }
     assert signal["stop_source"] == "ZONE"
-    assert signal["zone_type"] in ("ORDER_BLOCK", "SWING")
+    assert signal["zone_type"] in ("ORDER_BLOCK", "FVG", "SWING", "STRUCTURE")
+    assert signal["zone_key"]
+    assert signal["zone_anchor_time"]
+    assert signal["zone_status"] in ("ACTIVE", "MITIGATED")
+    assert signal["thesis"]["zone"]["zoneKey"] == signal["zone_key"]
+    assert "structure" in signal["thesis"]
+    assert "fvg" in signal["thesis"]
+    assert signal["thesis"]["premiumDiscount"] in (
+        "PREMIUM",
+        "DISCOUNT",
+        "EQUILIBRIUM",
+        None,
+    )
     if signal["side"] == "BUY":
         assert float(signal["stop"]) < float(signal["target"])
     else:
         assert float(signal["stop"]) > float(signal["target"])
     assert signal["thesis"]["trigger"]["type"] in ("BOS", "CHOCH")
     assert signal["trigger"]["level"] == signal["thesis"]["trigger"]["level"]
+
+
+def _run_strategy(bars: list[dict[str, str]]) -> list[dict]:
+    namespace: dict = {}
+    exec(core_prelude(), namespace)  # noqa: S102 — trusted import-free core
+    exec(STRATEGY_SOURCE, namespace)  # noqa: S102 — test harness for the strategy source
+    signals = []
+    for index in range(100, len(bars)):
+        window = bars[max(0, index - 240): index + 1]
+        ctx = {
+            "bar": bars[index],
+            "bars": window,
+            "interval": "5m",
+            "htf_interval": "15m",
+            "htf_bars": core_resample_bars(window, "5m", "15m"),
+            "params": {},
+        }
+        out = namespace["on_bar"](ctx)
+        if out.get("side") in ("BUY", "SELL"):
+            signals.append(out)
+    return signals
+
+
+def test_zone_and_signal_replay_is_deterministic() -> None:
+    bars = _trending_bars()
+    first = _run_strategy(bars)
+    second = _run_strategy(bars)
+    assert first
+    assert first == second

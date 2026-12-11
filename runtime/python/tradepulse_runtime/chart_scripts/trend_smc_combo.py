@@ -9,14 +9,16 @@
 3. SMC 结构：右侧 3 根确认的交替摆动高低点；收盘突破摆动高点 = bullish BOS/CHoCH，
    突破摆动低点 = bearish BOS/CHoCH；触发必须发生在当前收盘 bar；
 4. 趋势执行周期、HTF、结构触发三者同向才出信号；
-5. 止损优先取触发前最后一根反向订单块外沿，没有合格订单块则回退最近摆动点，
-   缓冲 = max(0.25×ATR, 10%×区域高度, 0.02%×价格)；
-6. 止盈 = 2.5R；止损距离超过 8% 放弃；溢价/折价写入 thesis 供权限矩阵与前端使用；
-7. 数据缺口（缺 K 线）时不出信号（B05）。
+5. 区域（B06-B16）：共享 `core_build_zones` 生成 OB/FVG/SWING/STRUCTURE，按
+   「离入场最近且在入场后方 → 优先级 → 锚点最新」选择；重叠区域取最外沿，
+   方向冲突或目标落入止损区则放弃；止损 = 区域外沿 ∓ 缓冲（B14）；
+6. 溢价/折价用于过滤逆势 CHoCH（溢价不追多、折价不追空），BOS 顺势不受影响；
+   强/弱高低与 EQH/EQL 用于检查入场前方是否还有足够空间；
+7. 止盈 = 2.5R；止损距离超过 8% 放弃；数据缺口（缺 K 线）时不出信号（B05）。
 
 payload 额外字段：stop / target / zone_type / zone_top / zone_bottom / zoneTop /
-zoneBottom / trend_exec / trend_htf / trend_state / trigger / thesis / atr，
-供计划、图表与「以损定仓」直接使用。
+zoneBottom / zone_key / zone_anchor_time / stop_source / trend_exec / trend_htf /
+trend_state / trigger / thesis / atr，供计划、图表与「以损定仓」直接使用。
 """
 
 ATR_PERIOD = 14
@@ -27,6 +29,7 @@ PIVOT_SIZE = 3
 MAX_STOP_PCT = 0.08
 RR = 2.5
 LOOKBACK = 240
+MAX_ZONES = 200
 COOLDOWN_BARS = 8
 DEFAULT_INTERVAL_SECONDS = 900
 
@@ -66,11 +69,43 @@ def _cooldown_seconds(interval):
     return span * COOLDOWN_BARS
 
 
-def _recent_swing(pivots, kind, before_index):
-    for pivot in reversed(pivots):
-        if pivot["index"] < before_index and pivot["kind"] == kind:
-            return pivot
-    return None
+def _round_optional(value):
+    return None if value is None else _round(value)
+
+
+def _zone_type(zone):
+    return str(zone.get("zone_type") or zone.get("type") or "SWING").upper()
+
+
+def _nearest_above(values, price):
+    candidates = [float(v) for v in values if v is not None and float(v) > price]
+    return min(candidates) if candidates else None
+
+
+def _nearest_below(values, price):
+    candidates = [float(v) for v in values if v is not None and float(v) < price]
+    return max(candidates) if candidates else None
+
+
+def _structure_profile(pivots, eq_pairs, entry):
+    highs = [p["price"] for p in pivots if p["kind"] == "HIGH"]
+    lows = [p["price"] for p in pivots if p["kind"] == "LOW"]
+    eqh_levels = [pair["second"]["price"] for pair in eq_pairs if pair["kind"] == "EQH"]
+    eql_levels = [pair["second"]["price"] for pair in eq_pairs if pair["kind"] == "EQL"]
+    strong_high = _nearest_above(highs, entry)
+    strong_low = _nearest_below(lows, entry)
+    weak_high = _nearest_below(highs, entry)
+    weak_low = _nearest_above(lows, entry)
+    return {
+        "strongHigh": strong_high,
+        "strongLow": strong_low,
+        "weakHigh": weak_high,
+        "weakLow": weak_low,
+        "nearestEqh": _nearest_above(eqh_levels, entry),
+        "nearestEql": _nearest_below(eql_levels, entry),
+        "eqh": eqh_levels[-3:],
+        "eql": eql_levels[-3:],
+    }
 
 
 def on_bar(ctx):
@@ -117,52 +152,94 @@ def on_bar(ctx):
     if atr is None or entry <= 0:
         return {"side": "FLAT"}
 
-    zone = core_order_block_for_event(
-        bars, event, atr=atr, lookback=20, displacement_atr=0.5
-    )
-    zone_type = "ORDER_BLOCK"
-    if zone is None:
-        pivots = core_confirmed_pivots(bars, PIVOT_SIZE)
-        swing = _recent_swing(
-            pivots, "LOW" if trend_exec > 0 else "HIGH", event["index"]
-        )
-        if swing is None:
-            return {"side": "FLAT"}
-        zone = {
-            "type": "SWING",
-            "direction": "BULL" if trend_exec > 0 else "BEAR",
-            "top": swing["price"],
-            "bottom": swing["price"],
-            "anchor_index": swing["index"],
-            "anchor_time": swing["time"],
-        }
-        zone_type = "SWING"
+    tick_size = ctx.get("tick_size")
+    if tick_size is None:
+        tick_size = ctx.get("tickSize")
 
-    zone_top = _f(zone.get("top"))
-    zone_bottom = _f(zone.get("bottom"))
-    resolved = core_stop_for_zone(
-        entry, zone_top, zone_bottom, trend_exec, atr=atr
+    zones = core_build_zones(
+        bars, interval, PIVOT_SIZE, ATR_PERIOD, MAX_ZONES, tick_size=tick_size
+    )
+    resolved = core_resolve_stop_zone(
+        zones, entry, None, trend_exec, atr=atr, tick_size=tick_size
     )
     if resolved is None:
         return {"side": "FLAT"}
-    stop, _buffer = resolved
+    zone = resolved["zone"]
+    primary = resolved["primary"]
+    zone_top = _f(zone.get("top"))
+    zone_bottom = _f(zone.get("bottom"))
+    zone_type = _zone_type(primary)
+    stop = _f(resolved.get("stop"))
+    if stop <= 0:
+        return {"side": "FLAT"}
     risk = entry - stop if trend_exec > 0 else stop - entry
     if risk <= 0 or risk / entry > MAX_STOP_PCT or risk < 0.0005 * entry:
         return {"side": "FLAT"}
 
+    target = entry + RR * risk if trend_exec > 0 else entry - RR * risk
+    # B13：目标落在止损区域内说明风险收益结构冲突，放弃。
+    if zone_bottom <= target <= zone_top:
+        return {"side": "FLAT"}
+
+    pivots = core_confirmed_pivots(bars, PIVOT_SIZE)
+    eq_pairs = core_equal_highs_lows(pivots, tolerance_pct=0.05)
+    profile = _structure_profile(pivots, eq_pairs, entry)
+
+    # B03：强/弱高低与等高/等低检查——入场前方至少要有 0.5 ATR 或 1R 的空间，
+    # 避免刚突破就撞上未消化的阻力/支撑。
+    required_room = max(atr * 0.5, risk)
+    if trend_exec > 0:
+        if profile["strongHigh"] is not None and profile["strongHigh"] - entry < required_room:
+            return {"side": "FLAT"}
+        if profile["nearestEqh"] is not None and profile["nearestEqh"] - entry < required_room:
+            return {"side": "FLAT"}
+    else:
+        if profile["strongLow"] is not None and entry - profile["strongLow"] < required_room:
+            return {"side": "FLAT"}
+        if profile["nearestEql"] is not None and entry - profile["nearestEql"] < required_room:
+            return {"side": "FLAT"}
+
     premium_discount = core_premium_discount(bars, 100)
+    event_kind = str(event.get("kind", "bos")).upper()
+    # B03：溢价不追多、折价不追空；只约束逆势 CHoCH，顺势 BOS 不受影响。
+    if event_kind == "CHOCH" and premium_discount:
+        pd_zone = premium_discount["zone"]
+        if trend_exec > 0 and pd_zone == "PREMIUM":
+            return {"side": "FLAT"}
+        if trend_exec < 0 and pd_zone == "DISCOUNT":
+            return {"side": "FLAT"}
+
+    fvg_zones = [
+        item
+        for item in zones
+        if _zone_type(item) == "FVG" and core_zone_is_usable(item, trend_exec)
+    ]
+    fvg_confluence = False
+    for item in fvg_zones:
+        item_top = _f(item.get("top"))
+        item_bottom = _f(item.get("bottom"))
+        if trend_exec > 0 and item_top >= stop and item_bottom <= entry:
+            fvg_confluence = True
+            break
+        if trend_exec < 0 and item_top >= entry and item_bottom <= stop:
+            fvg_confluence = True
+            break
 
     current_at = core_epoch(bar_time)
     if current_at is not None and _last_signal_at is not None:
         if current_at - _last_signal_at < _cooldown_seconds(interval):
             return {"side": "FLAT"}
-
-    target = entry + RR * risk if trend_exec > 0 else entry - RR * risk
     if current_at is not None:
         _last_signal_at = current_at
 
     trend_name = "BULL" if trend_exec > 0 else "BEAR"
-    event_kind = str(event.get("kind", "bos")).upper()
+    anchor_time = primary.get("anchor_time") or zone.get("anchor_time")
+    zone_key = "%s|%s|%s|%s" % (
+        ctx.get("instrument_id") or "",
+        interval,
+        zone_type,
+        anchor_time or "",
+    )
     trend_state = {
         "exec": trend_name,
         "htf": "BULL" if trend_htf > 0 else "BEAR",
@@ -173,6 +250,7 @@ def on_bar(ctx):
         "anchorTime": event.get("anchor_time"),
         "level": _round(event.get("level", 0)),
     }
+    zone_status = zone.get("status") or primary.get("status") or "ACTIVE"
     thesis = {
         "trend": {"exec": trend_state["exec"], "htf": trend_state["htf"]},
         "trigger": {
@@ -184,14 +262,34 @@ def on_bar(ctx):
             "type": zone_type,
             "top": _round(zone_top),
             "bottom": _round(zone_bottom),
-            "status": "ACTIVE",
-            "anchorTime": zone.get("anchor_time"),
+            "status": zone_status,
+            "anchorTime": anchor_time,
+            "overlapCount": int(resolved.get("overlap_count") or 1),
+            "zoneKey": zone_key,
         },
         "premiumDiscount": premium_discount["zone"] if premium_discount else None,
+        "premiumDiscountRange": (
+            {
+                "premiumStart": _round(premium_discount["premiumStart"]),
+                "discountEnd": _round(premium_discount["discountEnd"]),
+                "equilibrium": _round(premium_discount["equilibrium"]),
+            }
+            if premium_discount
+            else None
+        ),
+        "structure": {
+            "strongHigh": _round_optional(profile["strongHigh"]),
+            "strongLow": _round_optional(profile["strongLow"]),
+            "weakHigh": _round_optional(profile["weakHigh"]),
+            "weakLow": _round_optional(profile["weakLow"]),
+            "eqh": [_round_optional(value) for value in profile["eqh"]],
+            "eql": [_round_optional(value) for value in profile["eql"]],
+        },
+        "fvg": {"count": len(fvg_zones), "confluence": fvg_confluence},
     }
     return {
         "side": "BUY" if trend_exec > 0 else "SELL",
-        "strength": "0.8",
+        "strength": "0.9" if fvg_confluence else "0.8",
         "reason": "trend_%s+smc_%s" % (trend_name.lower(), event_kind.lower()),
         "stop": _round(stop),
         "target": _round(target),
@@ -201,6 +299,9 @@ def on_bar(ctx):
         "zone_bottom": _round(zone_bottom),
         "zoneTop": _round(zone_top),
         "zoneBottom": _round(zone_bottom),
+        "zone_key": zone_key,
+        "zone_anchor_time": anchor_time,
+        "zone_status": zone_status,
         "trend_exec": trend_state["exec"],
         "trend_htf": trend_state["htf"],
         "trend_state": trend_state,

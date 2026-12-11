@@ -48,6 +48,8 @@ import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.strategy.support.ExecutionConfigFactory;
 import com.tradepulse.subscription.domain.StrategySubscription;
 import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
+import com.tradepulse.zone.domain.Zone;
+import com.tradepulse.zone.repo.ZoneRepository;
 
 /**
  * 信号 → 计划 → 执行模式派发（需求 §15.3 D6/D7/Q7）。
@@ -111,6 +113,9 @@ class SignalPlanPollerTest {
     @Autowired
     private ExecutionTaskCursorRepository cursorRepository;
 
+    @Autowired
+    private ZoneRepository zoneRepository;
+
     // —— 场景 1：PAPER 订阅 + 账户无模式行（MANUAL）→ 一份 DRAFT 计划 + 一条 MANUAL 影子；幂等 ——
 
     @Test
@@ -156,6 +161,138 @@ class SignalPlanPollerTest {
         poller.pollOnce();
         assertThat(plansOfSignal(signal.getId())).hasSize(1);
         assertThat(shadowsOfSignal(signal.getId())).hasSize(1);
+    }
+
+    // —— 场景 1b：信号引用区域 → 计划落库 zone_id / stop_source=ZONE，止损取区域外沿 ——
+
+    @Test
+    void zoneSignalPlanKeepsZoneReferenceAndZoneStopSource() {
+        Long userId = seedUserId();
+        Account account = newAccount(userId);
+        String instrumentId = ensureCryptoInstrument("SPZ");
+        Strategy strategy = newStrategy(userId, instrumentId, "1d");
+        StrategySubscription subscription = newSubscription(
+                strategy, userId, instrumentId, "1d", paperExecution(account));
+        Candle bar = seedBar(instrumentId, "1d", 100);
+        freshCursorAtHead();
+        UUID zonePublicId = UUID.randomUUID();
+        newZone(zonePublicId, instrumentId, "1d", "BULL", "ACTIVE");
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("stop", "94.5");
+        payload.put("target", "113.75");
+        payload.put("zone_id", zonePublicId.toString());
+        payload.put("zoneTop", "98");
+        payload.put("zoneBottom", "95");
+        payload.put("atr", "2");
+        Signal signal = newSignal(strategy.getId(), subscription.getId(), instrumentId, "1d",
+                "BUY", bar.getOpenTime(), payload);
+
+        poller.pollOnce();
+
+        List<PositionPlan> plans = plansOfSignal(signal.getId());
+        assertThat(plans).hasSize(1);
+        PositionPlan plan = plans.get(0);
+        assertThat(plan.getStopMode()).isEqualTo("ZONE");
+        assertThat(plan.getStopSource()).isEqualTo("ZONE");
+        assertThat(plan.getZonePublicId()).isEqualTo(zonePublicId);
+        assertThat(plan.getInput()).contains("\"zoneTop\": \"98.0\"");
+        assertThat(plan.getInput()).contains("\"zoneBottom\": \"95.0\"");
+        assertThat(plan.getInput()).contains("\"stopSource\": \"ZONE\"");
+        // ATR 2 / 区域高 3 → buffer=max(0.5,0.3)=0.5；LONG 止损 = 95 - 0.5。
+        assertThat(plan.getInput()).contains("\"stop\": \"94.5\"");
+    }
+
+    // —— 场景 1c：区域已失效 → PLAN_REJECTED 影子，原因码 ZONE_INVALIDATED ——
+
+    @Test
+    void invalidatedZoneSignalRecordsStructuredRejection() {
+        Long userId = seedUserId();
+        Account account = newAccount(userId);
+        String instrumentId = ensureCryptoInstrument("SSZ");
+        Strategy strategy = newStrategy(userId, instrumentId, "1d");
+        StrategySubscription subscription = newSubscription(
+                strategy, userId, instrumentId, "1d", paperExecution(account));
+        Candle bar = seedBar(instrumentId, "1d", 100);
+        freshCursorAtHead();
+        UUID zonePublicId = UUID.randomUUID();
+        newZone(zonePublicId, instrumentId, "1d", "BULL", "INVALIDATED");
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("stop", "94.5");
+        payload.put("target", "113.75");
+        payload.put("zone_id", zonePublicId.toString());
+        payload.put("zoneTop", "98");
+        payload.put("zoneBottom", "95");
+        Signal signal = newSignal(strategy.getId(), subscription.getId(), instrumentId, "1d",
+                "BUY", bar.getOpenTime(), payload);
+
+        poller.pollOnce();
+
+        assertThat(plansOfSignal(signal.getId())).isEmpty();
+        List<ShadowOrder> shadows = shadowsOfSignal(signal.getId());
+        assertThat(shadows).hasSize(1);
+        assertThat(shadows.get(0).getReason()).isEqualTo(ShadowOrder.Reason.PLAN_REJECTED.name());
+        assertThat(shadows.get(0).getReasonDetail()).contains("ZONE_INVALIDATED");
+    }
+
+    // —— 场景 1d：MTF 冲突 → PLAN_REJECTED 影子，原因码 MTF_CONFLICT ——
+
+    @Test
+    void mtfConflictSignalRecordsStructuredRejection() {
+        Long userId = seedUserId();
+        Account account = newAccount(userId);
+        String instrumentId = ensureCryptoInstrument("SSM");
+        Strategy strategy = newStrategy(userId, instrumentId, "1d");
+        StrategySubscription subscription = newSubscription(
+                strategy, userId, instrumentId, "1d", paperExecution(account));
+        Candle bar = seedBar(instrumentId, "1d", 100);
+        freshCursorAtHead();
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("stop", "90");
+        payload.put("target", "130");
+        payload.put("trend_state", Map.of("exec", "BULL", "htf", "BEAR"));
+        Signal signal = newSignal(strategy.getId(), subscription.getId(), instrumentId, "1d",
+                "BUY", bar.getOpenTime(), payload);
+
+        poller.pollOnce();
+
+        assertThat(plansOfSignal(signal.getId())).isEmpty();
+        List<ShadowOrder> shadows = shadowsOfSignal(signal.getId());
+        assertThat(shadows).hasSize(1);
+        assertThat(shadows.get(0).getReason()).isEqualTo(ShadowOrder.Reason.PLAN_REJECTED.name());
+        assertThat(shadows.get(0).getReasonDetail()).contains("MTF_CONFLICT");
+    }
+
+    // —— 场景 1e：单订阅每日 3 条上限 → 第 4 条只记 PLAN_REJECTED 影子 ——
+
+    @Test
+    void dailySignalCapRejectsFourthSignalWithShadow() {
+        Long userId = seedUserId();
+        Account account = newAccount(userId);
+        String instrumentId = ensureCryptoInstrument("DS1");
+        Strategy strategy = newStrategy(userId, instrumentId, "1m");
+        StrategySubscription subscription = newSubscription(
+                strategy, userId, instrumentId, "1m", paperExecution(account));
+        Instant base = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.DAYS);
+        freshCursorAtHead();
+        List<Signal> signals = new java.util.ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            Instant barTime = base.plusSeconds(60L * i);
+            seedBarAt(instrumentId, "1m", 100, barTime);
+            signals.add(newSignal(strategy.getId(), subscription.getId(), instrumentId, "1m",
+                    "BUY", barTime, Map.of("stop", "90", "target", "130")));
+        }
+
+        poller.pollOnce();
+
+        long plans = planRepository.findAll().stream()
+                .filter(plan -> subscription.getId().equals(plan.getSubscriptionId()))
+                .count();
+        assertThat(plans).isEqualTo(3);
+        assertThat(plansOfSignal(signals.get(3).getId())).isEmpty();
+        List<ShadowOrder> shadows = shadowsOfSignal(signals.get(3).getId());
+        assertThat(shadows).hasSize(1);
+        assertThat(shadows.get(0).getReason()).isEqualTo(ShadowOrder.Reason.PLAN_REJECTED.name());
+        assertThat(shadows.get(0).getReasonDetail()).contains("DAILY_SIGNAL_LIMIT");
     }
 
     // —— 场景 2：账户模式 AUTO → 计划 EXECUTED；订单 auto_executed + strategy_id；无影子 ——
@@ -552,8 +689,12 @@ class SignalPlanPollerTest {
 
     /** 入场 K 线：openTime 取整点前一小时的整分，避免毫秒尾数导致匹配失败。 */
     private Candle seedBar(String instrumentId, String interval, long close) {
-        BigDecimal closePrice = BigDecimal.valueOf(close);
         Instant barTime = Instant.now().minusSeconds(3600).truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        return seedBarAt(instrumentId, interval, close, barTime);
+    }
+
+    private Candle seedBarAt(String instrumentId, String interval, long close, Instant barTime) {
+        BigDecimal closePrice = BigDecimal.valueOf(close);
         return candleRepository.save(new Candle(
                 instrumentId, "BINANCE", interval, barTime,
                 closePrice, closePrice.add(BigDecimal.ONE), closePrice.subtract(BigDecimal.ONE), closePrice,
@@ -566,6 +707,22 @@ class SignalPlanPollerTest {
                 strategyId, null, subscriptionId, instrumentId, interval, side,
                 new BigDecimal("1"), barTime, new LinkedHashMap<>(payload), "signal-plan-test",
                 Instant.now()));
+    }
+
+    private Zone newZone(UUID publicId, String instrumentId, String interval,
+                         String direction, String status) {
+        Zone zone = Zone.create(publicId, instrumentId, interval);
+        zone.setZoneType("ORDER_BLOCK");
+        zone.setDirection(direction);
+        zone.setTop(new BigDecimal("98"));
+        zone.setBottom(new BigDecimal("95"));
+        Instant anchor = Instant.now().minusSeconds(7200).truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        zone.setAnchorTime(anchor);
+        zone.setConfirmedAt(anchor.plusSeconds(3600));
+        zone.setStatus(status);
+        zone.setSource("SMC");
+        zone.setStrength(new BigDecimal("0.8"));
+        return zoneRepository.save(zone);
     }
 
     private Signal newSignal(Long strategyId, String instrumentId, String interval, String side,

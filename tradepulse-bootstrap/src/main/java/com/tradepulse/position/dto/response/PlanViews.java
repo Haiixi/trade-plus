@@ -31,7 +31,11 @@ public final class PlanViews {
             /** V43：生成时的执行上下文 PAPER / LIVE。 */
             String executionMode,
             /** V43：来源策略 id（融合信号为 NULL）。 */
-            Long strategyId) {
+            Long strategyId,
+            /** V54：区域 public_id（无区域为 NULL）。 */
+            String zonePublicId,
+            /** V54：止损来源 ZONE / MANUAL / ATR。 */
+            String stopSource) {
     }
 
     public record PlanList(List<Plan> items, int page, int size) {

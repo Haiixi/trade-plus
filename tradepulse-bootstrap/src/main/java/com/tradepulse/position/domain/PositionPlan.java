@@ -64,6 +64,10 @@ public class PositionPlan {
     @Column(name = "zone_public_id")
     private UUID zonePublicId;
 
+    /** 止损来源：ZONE | MANUAL | ATR（V54 / B19）。 */
+    @Column(name = "stop_source", length = 16)
+    private String stopSource;
+
     /** 输入/计算/校验快照（JSONB）。 */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")

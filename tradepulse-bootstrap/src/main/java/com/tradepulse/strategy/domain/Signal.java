@@ -63,6 +63,10 @@ public class Signal {
     @Column(name = "subscription_id")
     private Long subscriptionId;
 
+    /** 产生信号时引用的区域（V54）；payload.zone_id 为区域 public_id。 */
+    @Column(name = "zone_id")
+    private Long zoneId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

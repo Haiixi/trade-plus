@@ -28,9 +28,11 @@ public record CalculatePositionPlanRequest(
         String minNotional,
         String existingInstrumentNotional,
         String correlatedNotional,
-        String riskPct) {
+        String riskPct,
+        /** 止损来源（可选）：ZONE / MANUAL / ATR；缺省时服务端按止损字段推导。 */
+        String stopSource) {
 
-    /** 兼容构造：不指定风险覆盖（riskPct=null）。 */
+    /** 兼容构造：不指定风险覆盖与止损来源。 */
     public CalculatePositionPlanRequest(
             String accountPublicId,
             String instrumentId,
@@ -56,6 +58,36 @@ public record CalculatePositionPlanRequest(
             String correlatedNotional) {
         this(accountPublicId, instrumentId, equity, leverage, side, stopMode, entry, stop, zonePublicId,
                 zoneTop, zoneBottom, atr, tickSize, target, period, riskLevel, feeRate, minQty, qtyStep,
-                minNotional, existingInstrumentNotional, correlatedNotional, null);
+                minNotional, existingInstrumentNotional, correlatedNotional, null, null);
+    }
+
+    /** 兼容构造：指定风险覆盖但不指定止损来源。 */
+    public CalculatePositionPlanRequest(
+            String accountPublicId,
+            String instrumentId,
+            String equity,
+            Integer leverage,
+            String side,
+            String stopMode,
+            String entry,
+            String stop,
+            String zonePublicId,
+            String zoneTop,
+            String zoneBottom,
+            String atr,
+            String tickSize,
+            String target,
+            String period,
+            String riskLevel,
+            String feeRate,
+            String minQty,
+            String qtyStep,
+            String minNotional,
+            String existingInstrumentNotional,
+            String correlatedNotional,
+            String riskPct) {
+        this(accountPublicId, instrumentId, equity, leverage, side, stopMode, entry, stop, zonePublicId,
+                zoneTop, zoneBottom, atr, tickSize, target, period, riskLevel, feeRate, minQty, qtyStep,
+                minNotional, existingInstrumentNotional, correlatedNotional, riskPct, null);
     }
 }

@@ -106,7 +106,9 @@ public class PositionPlanService {
         CalculatePositionPlanRequest calc = request.plan();
         Account account = requireAccount(userId, calc.accountPublicId());
         Calculation calculation = compute(calc);
-        String inputJson = writeJson(inputMap(calculation));
+        UUID zonePublicId = optionalUuid(calc.zonePublicId());
+        String stopSource = stopSource(calc, zonePublicId);
+        String inputJson = writeJson(inputMap(calculation, zonePublicId, stopSource));
         String computedJson = writeJson(computedMap(calculation));
         String verdictJson = writeJson(verdictMap(calculation));
         PositionPlan plan = PositionPlan.draft(
@@ -118,6 +120,8 @@ public class PositionPlanService {
                 computedJson,
                 verdictJson);
         plan.setNote(request.note());
+        plan.setZonePublicId(zonePublicId);
+        plan.setStopSource(stopSource);
         return toView(planRepository.save(plan));
     }
 
@@ -587,7 +591,8 @@ public class PositionPlanService {
         return new PositionPlanCalculationResponse(echo, computed, view);
     }
 
-    private Map<String, Object> inputMap(Calculation c) {
+    private Map<String, Object> inputMap(
+            Calculation c, UUID zonePublicId, String stopSource) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("instrumentId", c.input().instrumentId());
         map.put("equity", Decimals.money(c.input().equity()));
@@ -599,6 +604,10 @@ public class PositionPlanService {
         map.put("target", c.input().target() == null ? null : Decimals.price(c.input().target()));
         map.put("period", c.input().period().name());
         map.put("riskLevel", c.input().riskTier() == null ? null : c.input().riskTier().name());
+        map.put("zonePublicId", zonePublicId == null ? null : zonePublicId.toString());
+        map.put("zoneTop", c.input().zoneTop() == null ? null : Decimals.price(c.input().zoneTop()));
+        map.put("zoneBottom", c.input().zoneBottom() == null ? null : Decimals.price(c.input().zoneBottom()));
+        map.put("stopSource", stopSource);
         return map;
     }
 
@@ -669,7 +678,9 @@ public class PositionPlanService {
                 plan.getUpdatedAt() == null ? null : plan.getUpdatedAt().toString(),
                 plan.getOrigin(),
                 plan.getExecutionMode(),
-                plan.getStrategyId());
+                plan.getStrategyId(),
+                plan.getZonePublicId() == null ? null : plan.getZonePublicId().toString(),
+                plan.getStopSource());
     }
 
     /** 计划是否已过审批有效期：expiresAt 缺失（存量计划）视为不过期。 */
@@ -782,6 +793,31 @@ public class PositionPlanService {
         } catch (IllegalArgumentException | NullPointerException ex) {
             throw bad("publicId 非法");
         }
+    }
+
+    private static UUID optionalUuid(String raw) {
+        if (isBlank(raw)) {
+            return null;
+        }
+        return parseUuid(raw.trim());
+    }
+
+    /** 计划止损来源：显式值优先；区域引用 → ZONE；显式止损价 → MANUAL；否则 ATR。 */
+    private static String stopSource(CalculatePositionPlanRequest calc, UUID zonePublicId) {
+        if (!isBlank(calc.stopSource())) {
+            String explicit = calc.stopSource().trim().toUpperCase(java.util.Locale.ROOT);
+            if (!explicit.equals("ZONE") && !explicit.equals("MANUAL") && !explicit.equals("ATR")) {
+                throw bad("stopSource 取值非法：" + calc.stopSource());
+            }
+            return explicit;
+        }
+        if (zonePublicId != null || "ZONE".equalsIgnoreCase(calc.stopMode())) {
+            return "ZONE";
+        }
+        if (!isBlank(calc.stop())) {
+            return "MANUAL";
+        }
+        return "ATR";
     }
 
     private static boolean isBlank(String value) {

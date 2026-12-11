@@ -37,7 +37,7 @@
 | --- | --- | --- | --- |
 | B01 | 趋势/SMC 只保留一份服务端纯函数，图表与策略共用 | ✅ | `analysis/trend_core.py` + `analysis/smc_core.py` 由图表/策略沙箱共享注入；`test_smc_strategy_parity.py` 证明同段 K 线 BOS/CHoCH 一致 |
 | B02 | 趋势引擎：执行周期 Supertrend + 真正 HTF bias | ✅ | HTF 用已收盘 4× 周期真实 K 线重采样（5m→15m、15m→1h、1h→4h、4h→1d）；runner/preview/backtest 均提供 `htf_bars` |
-| B03 | SMC 引擎：摆动/内部结构、BOS、CHoCH、强/弱高低、OB、FVG、EQH/EQL、溢价/折价 | ◐ | 共享核心已覆盖 CHoCH/OB/FVG/EQH/EQL/溢价折价；策略已用 CHoCH+OB，溢价折价仅写入 thesis，FVG/EQ 过滤与强/弱高低尚未进入策略 |
+| B03 | SMC 引擎：摆动/内部结构、BOS、CHoCH、强/弱高低、OB、FVG、EQH/EQL、溢价/折价 | ✅ | 共享核心覆盖 CHoCH/OB/FVG/EQH/EQL/溢价折价；策略用溢价/折价过滤逆势 CHoCH，用 FVG 增强、强/弱高低与 EQH/EQL 检查入场前方空间 |
 | B04 | 只使用已确认对象：摆动右侧 N 根确认、OB 至少一次位移确认 | ✅ | 摆动右侧 3 根确认；OB 要求突破 K 线实体 ≥0.5×ATR 的位移确认 |
 | B05 | 数据缺口检测：缺 K 线/缺数据不出信号 | ✅ | 策略入口 `core_has_gap` 缺口闸门；缺口窗口内只返回 FLAT |
 
@@ -45,32 +45,32 @@
 
 | ID | 需求 | 状态 | 验收要点 |
 | --- | --- | --- | --- |
-| B06 | `zones` 表：类型/方向/top/bottom/anchor/confirmed/status/source/strength/meta | ❌ | 当前主线无 zones 表 |
-| B07 | 区域类型与优先级：OB > FVG > SWING > STRUCTURE；溢价/折价只过滤不止损 | ❌ | 策略只有 OB/SWING 两类临时几何 |
-| B08 | 区域状态机：PROVISIONAL→ACTIVE→MITIGATED/INVALIDATED/EXPIRED | ❌ | 无状态机 |
-| B09 | 区域有效期按周期（5m=144、15m=96、1h=72 根，可配） | ❌ | 未实现 |
-| B10 | 区域 API：GET 列表/详情、内部 ingest；图表读取后端 zones | ❌ | 无 `/api/v1/zones`，图表仍本地计算 |
-| B11 | 区域失效判定：收盘跌破/突破、影线穿透 buffer×2 豁免 | ❌ | 未实现 |
-| B12 | 多区域选择：离入场价最近且在入场价后方；同优先级取锚点最新 | ◐ | 策略只取最近一个 OB/摆动点 |
-| B13 | 重叠区域取最外沿；止损区与目标区重叠拒绝；方向冲突拒绝 | ❌ | 未实现 |
-| B14 | 区域缓冲：`max(0.25×ATR, 10%×区域高度, 2×tickSize)` | ◐ | 策略有 buffer，但 tickSize 未接入 |
-| B15 | 止损距离超过可接受上限则放弃信号 | ◐ | 策略有 8% 上限；未与单笔风险预算联动 |
-| B16 | 区域状态可回放：同一段 K 线重跑 zones/signals 完全一致 | ❌ | 未实现 |
+| B06 | `zones` 表：类型/方向/top/bottom/anchor/confirmed/status/source/strength/meta | ✅ | V54 `zones` 表 + Python 共享纯函数幂等 upsert；`Zone` 实体/仓库/服务已接入 |
+| B07 | 区域类型与优先级：OB > FVG > SWING > STRUCTURE；溢价/折价只过滤不止损 | ✅ | `core_build_zones` 生成四类区域；`ZONE_PRIORITY` 选择；溢价/折价不进入止损区域 |
+| B08 | 区域状态机：PROVISIONAL→ACTIVE→MITIGATED/INVALIDATED/EXPIRED | ✅ | `_zone_replay` 按已收盘 K 线回放；DB upsert 状态单调前进 |
+| B09 | 区域有效期按周期（5m=144、15m=96、1h=72 根，可配） | ✅ | `ZONE_TTL_BARS` / `core_zone_ttl`；策略与 runner 共用 interval，支持 `ttl_bars` 覆盖 |
+| B10 | 区域 API：GET 列表/详情、内部 ingest；图表读取后端 zones | ◐ | `/api/v1/zones`、`/api/v1/zones/{publicId}`、`/internal/v1/zones/ingest` 已完成；图表仍本地计算，待前端接入 |
+| B11 | 区域失效判定：收盘跌破/突破、影线穿透 buffer×2 豁免 | ✅ | `_zone_replay` 收盘越界或影线穿透 2×buffer 失效；touch 转 MITIGATED |
+| B12 | 多区域选择：离入场价最近且在入场价后方；同优先级取锚点最新 | ✅ | `core_select_zone` 距离→优先级→锚点；`core_resolve_stop_zone` 策略已接入 |
+| B13 | 重叠区域取最外沿；止损区与目标区重叠拒绝；方向冲突拒绝 | ✅ | 重叠区域并集取最外沿；反向区域重叠、目标落入止损区均拒绝 |
+| B14 | 区域缓冲：`max(0.25×ATR, 10%×区域高度, 2×tickSize)` | ◐ | 共享纯函数与 Java `ZoneStopResolver` 同式；`ctx.tick_size` 通道已预留，行情源 tickSize 尚未接入 |
+| B15 | 止损距离超过可接受上限则放弃信号 | ◐ | 策略有 8% 上限；尚未与单笔风险预算联动 |
+| B16 | 区域状态可回放：同一段 K 线重跑 zones/signals 完全一致 | ✅ | 确定性重放测试覆盖区域几何/状态/信号；runner UUIDv5 幂等 |
 
 ### B3. 信号、计划与执行链路
 
 | ID | 需求 | 状态 | 验收要点 |
 | --- | --- | --- | --- |
-| B17 | 信号字段：`zone_id`、`thesis`、`trend_state`、触发结构锚点 | ❌ | payload 只有 stop/target/zone_type/top/bottom/trend_exec/trend_htf/atr |
-| B18 | 计划固化 `entry/stop/target/qty/zone_id` | ◐ | 计划有 entry/stop/target/qty；无 zone_id |
-| B19 | 计划记录 `stop_source ∈ {ZONE, MANUAL, ATR}`、`zone_id`、`risk_pct` | ❌ | 当前主线 `position_plans` 无 stop_source/zone_id |
-| B20 | 订单/成交/提醒可追溯 signal_id → plan_id → order_id | ◐ | signal_id/plan/order 链路已有；zone 维度缺失 |
-| B21 | 结构化拒单原因：`MTF_CONFLICT` / `ZONE_INVALIDATED` / `SIZE_TOO_SMALL` / `LAYER_CAP_EXCEEDED` | ◐ | 已有部分检查码；MTF/ZONE 原因缺失 |
+| B17 | 信号字段：`zone_id`、`thesis`、`trend_state`、触发结构锚点 | ✅ | 策略输出 thesis/trend_state/trigger；runner 注入 `zone_id`（UUIDv5，与 zones 表一致） |
+| B18 | 计划固化 `entry/stop/target/qty/zone_id` | ✅ | 计划输入/视图含 zonePublicId、zoneTop/zoneBottom；entry/stop/target/qty 已固化 |
+| B19 | 计划记录 `stop_source ∈ {ZONE, MANUAL, ATR}`、`zone_id`、`risk_pct` | ✅ | V54 `position_plans.stop_source`；zone_public_id/risk_pct 落库并在 PlanViews 暴露 |
+| B20 | 订单/成交/提醒可追溯 signal_id → plan_id → order_id | ◐ | signal_id/plan/order 链路已有；计划已带 zone，订单/提醒尚未冗余 zone 维度 |
+| B21 | 结构化拒单原因：`MTF_CONFLICT` / `ZONE_INVALIDATED` / `SIZE_TOO_SMALL` / `LAYER_CAP_EXCEEDED` | ✅ | 计划拒绝写 `PLAN_REJECTED` 影子，`reason_detail` 带 `ZONE_INVALIDATED` / `MTF_CONFLICT`；`MIN_NOTIONAL`、`LAYER_CAP_EXCEEDED` 已存在于计算/风控检查 |
 | B22 | 反向信号先平后开（P0 默认只平不开，需人工确认） | ❌ | 未实现 |
-| B23 | 单订阅每日信号上限 3 条，超限只记 shadow | ❌ | 未实现 |
-| B24 | 同一订阅同一根 K 线只允许一个信号 | ◐ | 需确认唯一键与幂等 |
-| B25 | 止损离场后冷却 3 根；冷却期内不反向开仓 | ◐ | 策略有冷却 8 根，语义不同 |
-| B26 | 多周期冲突默认不交易并提醒 `MTF_CONFLICT` | ❌ | 未实现 |
+| B23 | 单订阅每日信号上限 3 条，超限只记 shadow | ✅ | `SignalPlanPoller` 按订阅统计当日计划，第 4 条起只记 `DAILY_SIGNAL_LIMIT` 影子 |
+| B24 | 同一订阅同一根 K 线只允许一个信号 | ✅ | `uq_signals_strategy` 唯一索引 + `ON CONFLICT DO NOTHING`；按策略维度更严格 |
+| B25 | 止损离场后冷却 3 根；冷却期内不反向开仓 | ◐ | 策略有冷却 8 根，语义不同；执行层冷却未实现 |
+| B26 | 多周期冲突默认不交易并提醒 `MTF_CONFLICT` | ◐ | 策略在 exec/HTF 冲突时只返回 FLAT；计划侧有 `MTF_CONFLICT` 拒单码，提醒事件尚未接入 |
 
 ### B4. 入场权限（趋势 × 结构 × 多周期）
 

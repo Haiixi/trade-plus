@@ -1,5 +1,6 @@
 package com.tradepulse.position.repo;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -30,6 +31,9 @@ public interface PositionPlanRepository extends JpaRepository<PositionPlan, Long
 
     /** 同一信号只允许一份计划（V43 partial unique）；轮询器幂等预检用。 */
     boolean existsBySignalId(Long signalId);
+
+    /** 单订阅每日计划数（B23：每日最多 3 条，超限只记影子）。 */
+    long countBySubscriptionIdAndCreatedAtBetween(Long subscriptionId, Instant from, Instant to);
 
     /** 计划补派发扫描（D6）：未尝试过自动执行、创建晚于给定时间的 DRAFT 计划，不区分来源。 */
     List<PositionPlan> findByStatusAndAutoAttemptedAtIsNullAndCreatedAtAfterOrderByIdAsc(

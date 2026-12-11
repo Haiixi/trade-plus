@@ -263,12 +263,16 @@ def core_order_block_for_event(bars, event, atr=None, lookback=20, displacement_
     return None
 
 
-def core_fair_value_gaps(bars, lookback=100):
-    """未回补 FVG（三根 K 线缺口），返回按确认 bar 升序的列表。"""
+def core_fair_value_gaps(bars, lookback=None, include_filled=False):
+    """三根 K 线 FVG，返回按确认 bar 升序的列表。
+
+    默认只返回尚未回补的缺口（保持原有策略过滤）；``include_filled=True`` 时
+    同时返回已回补缺口并带上 ``filled_index``，供区域状态机回放使用。
+    """
     out = []
     if len(bars) < 3:
         return out
-    start = max(2, len(bars) - int(lookback))
+    start = 2 if lookback is None else max(2, len(bars) - int(lookback))
     for index in range(start, len(bars)):
         first_high = _sc_high(bars[index - 2])
         first_low = _sc_low(bars[index - 2])
@@ -298,14 +302,17 @@ def core_fair_value_gaps(bars, lookback=100):
             }
         else:
             continue
+        gap["filled_index"] = None
         for later in range(index + 1, len(bars)):
             if gap["direction"] == "BULL" and _sc_low(bars[later]) <= gap["bottom"]:
                 gap["filled"] = True
+                gap["filled_index"] = later
                 break
             if gap["direction"] == "BEAR" and _sc_high(bars[later]) >= gap["top"]:
                 gap["filled"] = True
+                gap["filled_index"] = later
                 break
-        if not gap["filled"]:
+        if include_filled or not gap["filled"]:
             out.append(gap)
     return out
 
@@ -368,12 +375,12 @@ def core_premium_discount(bars, lookback=100):
 
 
 def core_zone_buffer(entry, zone_top, zone_bottom, atr=None, tick_size=None):
-    """区域缓冲：max(0.25×ATR, 10%×区域高度, 2×tickSize, 0.02%×价格)。"""
+    """区域缓冲（B14）：max(0.25×ATR, 10%×区域高度, 2×tickSize)。"""
     entry = float(entry)
     top = float(zone_top)
     bottom = float(zone_bottom)
     height = top - bottom
-    candidates = [abs(entry) * 0.0002]
+    candidates = []
     try:
         atr_value = float(atr) if atr is not None else 0.0
     except (TypeError, ValueError):
@@ -388,7 +395,7 @@ def core_zone_buffer(entry, zone_top, zone_bottom, atr=None, tick_size=None):
         tick_value = 0.0
     if tick_value > 0:
         candidates.append(tick_value * 2.0)
-    return max(candidates)
+    return max(candidates) if candidates else 0.0
 
 
 def core_stop_for_zone(entry, zone_top, zone_bottom, direction, atr=None, tick_size=None):
@@ -416,7 +423,11 @@ def core_stop_for_zone(entry, zone_top, zone_bottom, direction, atr=None, tick_s
 
 
 def core_select_zone(zones, entry, direction):
-    """多区域选择（B12/B13）：离入场最近且在入场后方；同距离取优先级高、锚点新者。"""
+    """多区域选择（B12/B13）：离入场最近且在入场后方；同距离取优先级高、锚点新者。
+
+    只接受 ``ACTIVE`` / ``MITIGATED``（缺少 status 的旧数据视为可用），并过滤方向
+    冲突与只做过滤的 ``PREMIUM_DISCOUNT``。
+    """
     entry = float(entry)
     priority = {"ORDER_BLOCK": 1, "FVG": 2, "SWING": 3, "STRUCTURE": 4}
     candidates = []
@@ -424,6 +435,15 @@ def core_select_zone(zones, entry, direction):
         zone_type = str(zone.get("type", "SWING")).upper()
         if zone_type == "PREMIUM_DISCOUNT":
             continue
+        status = str(zone.get("status", "ACTIVE")).upper()
+        if status not in ("ACTIVE", "MITIGATED"):
+            continue
+        zone_direction = str(zone.get("direction", "")).upper()
+        if zone_direction in ("BULL", "BEAR"):
+            if (direction > 0 and zone_direction != "BULL") or (
+                direction < 0 and zone_direction != "BEAR"
+            ):
+                continue
         top = float(zone.get("top", 0))
         bottom = float(zone.get("bottom", 0))
         if top <= 0 or bottom <= 0 or top < bottom:
@@ -448,3 +468,393 @@ def core_select_zone(zones, entry, direction):
         return None
     candidates.sort(key=lambda item: (item[0], item[1], item[2]))
     return candidates[0][3]
+
+
+# ---------------------------------------------------------------------------
+# 区域（Zone）引擎：类型、状态机、有效期、缓冲、多区域选择与止损（B06-B16）
+# ---------------------------------------------------------------------------
+
+ZONE_PRIORITY = {"ORDER_BLOCK": 1, "FVG": 2, "SWING": 3, "STRUCTURE": 4}
+ZONE_TTL_BARS = {
+    "1m": 288,
+    "3m": 192,
+    "5m": 144,
+    "15m": 96,
+    "30m": 96,
+    "1h": 72,
+    "2h": 72,
+    "4h": 48,
+    "6h": 48,
+    "12h": 36,
+    "1d": 30,
+    "1w": 24,
+}
+
+
+def core_zone_ttl(interval):
+    """区域有效期（按执行周期，根数；B09）。"""
+    raw = str(interval or "").strip()
+    if raw in ZONE_TTL_BARS:
+        return ZONE_TTL_BARS[raw]
+    span = core_interval_seconds(raw)
+    if span <= 0:
+        return 96
+    if span <= 300:
+        return 144
+    if span <= 900:
+        return 96
+    if span <= 3600:
+        return 72
+    if span <= 14400:
+        return 48
+    return 30
+
+
+def _zone_new(
+    zone_type,
+    direction,
+    top,
+    bottom,
+    anchor_index,
+    anchor_time,
+    confirm_index,
+    confirm_time,
+    strength,
+    meta,
+):
+    top = float(top)
+    bottom = float(bottom)
+    if top < bottom:
+        top, bottom = bottom, top
+    if top <= 0 or bottom <= 0 or top <= bottom:
+        return None
+    return {
+        "zone_type": zone_type,
+        "type": zone_type,
+        "direction": direction,
+        "top": top,
+        "bottom": bottom,
+        "anchor_index": int(anchor_index),
+        "anchor_time": anchor_time,
+        "confirm_index": int(confirm_index),
+        "confirmed_at": confirm_time,
+        "status": "PROVISIONAL",
+        "status_index": int(confirm_index),
+        "expires_index": None,
+        "expires_at": None,
+        "touches": 0,
+        "last_touch_index": None,
+        "invalidated_index": None,
+        "invalidated_at": None,
+        "strength": float(strength),
+        "source": "SMC",
+        "meta": meta or {},
+    }
+
+
+def _zone_replay(zone, bars, interval, ttl, atr_series, tick_size):
+    """按已收盘 bar 逐根回放 PROVISIONAL → ACTIVE → MITIGATED/INVALIDATED/EXPIRED。"""
+    confirm_index = int(zone["confirm_index"])
+    ttl = int(ttl)
+    zone["expires_index"] = confirm_index + ttl
+    span = core_interval_seconds(interval)
+    confirm_epoch = core_epoch(zone.get("confirmed_at"))
+    if confirm_epoch is not None and span > 0:
+        zone["expires_at"] = core_format_time(confirm_epoch + ttl * span)
+
+    status = "PROVISIONAL"
+    status_index = confirm_index
+    direction = str(zone["direction"]).upper()
+    top = float(zone["top"])
+    bottom = float(zone["bottom"])
+    mid = (top + bottom) / 2.0
+    for index in range(confirm_index + 1, len(bars)):
+        if index - confirm_index > ttl:
+            status = "EXPIRED"
+            status_index = index
+            break
+        if status == "PROVISIONAL":
+            status = "ACTIVE"
+            status_index = index
+        bar = bars[index]
+        atr = atr_series[index] if index < len(atr_series) else None
+        if atr is None:
+            atr = atr_series[confirm_index] if confirm_index < len(atr_series) else None
+        buffer = core_zone_buffer(mid, top, bottom, atr=atr, tick_size=tick_size)
+        close = _sc_close(bar)
+        high = _sc_high(bar)
+        low = _sc_low(bar)
+        if direction == "BULL":
+            if close < bottom - buffer or low < bottom - 2.0 * buffer:
+                status = "INVALIDATED"
+                status_index = index
+                zone["invalidated_index"] = index
+                zone["invalidated_at"] = _sc_time(bar)
+                break
+            if low <= top and high >= bottom:
+                zone["touches"] = int(zone.get("touches") or 0) + 1
+                zone["last_touch_index"] = index
+                if status == "ACTIVE":
+                    status = "MITIGATED"
+                    status_index = index
+        else:
+            if close > top + buffer or high > top + 2.0 * buffer:
+                status = "INVALIDATED"
+                status_index = index
+                zone["invalidated_index"] = index
+                zone["invalidated_at"] = _sc_time(bar)
+                break
+            if high >= bottom and low <= top:
+                zone["touches"] = int(zone.get("touches") or 0) + 1
+                zone["last_touch_index"] = index
+                if status == "ACTIVE":
+                    status = "MITIGATED"
+                    status_index = index
+    zone["status"] = status
+    zone["status_index"] = status_index
+    return zone
+
+
+def core_build_zones(
+    bars,
+    interval="",
+    pivot_size=3,
+    atr_period=14,
+    max_zones=200,
+    ttl_bars=None,
+    tick_size=None,
+):
+    """从已收盘 K 线构建区域快照（OB/FVG/SWING/STRUCTURE）。
+
+    纯函数、确定性：同一段 K 线得到完全相同的区域几何与状态（B16）；状态机
+    按 bar close 回放，不使用未来数据。返回按确认顺序升序的区域列表。
+    """
+    if not bars or len(bars) < 3:
+        return []
+    size = int(pivot_size)
+    if size <= 0:
+        return []
+    n = len(bars)
+    ttl = int(ttl_bars) if ttl_bars is not None else core_zone_ttl(interval)
+    atr_series = core_atr_series(bars, atr_period)
+    zones = []
+
+    events = core_structure_events(bars, size)
+    for event in events:
+        event_index = int(event["index"])
+        event_atr = atr_series[event_index] if event_index < len(atr_series) else None
+        if event_atr is None and len(atr_series) > 0:
+            event_atr = atr_series[-1]
+        event_atr = event_atr or 0.0
+        block = core_order_block_for_event(
+            bars, event, atr=event_atr, lookback=20, displacement_atr=0.5
+        )
+        if block is not None:
+            break_bar = bars[event_index]
+            body = abs(_sc_close(break_bar) - _sc_open(break_bar))
+            strength = 1.0 if event_atr <= 0 else min(1.0, body / (event_atr * 2.0))
+            zone = _zone_new(
+                "ORDER_BLOCK",
+                event["direction"],
+                block["top"],
+                block["bottom"],
+                block["anchor_index"],
+                block["anchor_time"],
+                event_index,
+                event["time"],
+                strength,
+                {
+                    "eventKind": event["kind"],
+                    "eventDirection": event["direction"],
+                    "eventLevel": float(event["level"]),
+                    "anchorIndex": int(block["anchor_index"]),
+                },
+            )
+            if zone is not None:
+                zones.append(zone)
+
+        level = float(event["level"])
+        pad = max(event_atr * 0.10, level * 0.0005)
+        if str(event["direction"]).upper() == "BULL":
+            zone_top = level
+            zone_bottom = level - pad
+        else:
+            zone_top = level + pad
+            zone_bottom = level
+        zone = _zone_new(
+            "STRUCTURE",
+            event["direction"],
+            zone_top,
+            zone_bottom,
+            event["anchor_index"],
+            event["anchor_time"],
+            event_index,
+            event["time"],
+            0.9,
+            {
+                "eventKind": event["kind"],
+                "eventDirection": event["direction"],
+                "eventLevel": level,
+            },
+        )
+        if zone is not None:
+            zones.append(zone)
+
+    pivots = core_confirmed_pivots(bars, size)
+    for pivot in pivots:
+        pivot_bar = bars[int(pivot["index"])]
+        zone = _zone_new(
+            "SWING",
+            "BULL" if pivot["kind"] == "LOW" else "BEAR",
+            _sc_high(pivot_bar),
+            _sc_low(pivot_bar),
+            pivot["index"],
+            pivot["time"],
+            pivot["confirm_index"],
+            _sc_time(bars[int(pivot["confirm_index"])]),
+            0.8,
+            {"pivotKind": pivot["kind"], "pivotPrice": float(pivot["price"])},
+        )
+        if zone is not None:
+            zones.append(zone)
+
+    for gap in core_fair_value_gaps(bars, lookback=None, include_filled=True):
+        confirm_index = int(gap["confirm_index"])
+        confirm_atr = atr_series[confirm_index] if confirm_index < len(atr_series) else None
+        confirm_atr = confirm_atr or 0.0
+        height = float(gap["top"]) - float(gap["bottom"])
+        strength = 1.0 if confirm_atr <= 0 else min(1.0, height / confirm_atr)
+        zone = _zone_new(
+            "FVG",
+            gap["direction"],
+            gap["top"],
+            gap["bottom"],
+            gap["anchor_index"],
+            gap["anchor_time"],
+            confirm_index,
+            _sc_time(bars[confirm_index]),
+            strength,
+            {
+                "gapDirection": gap["direction"],
+                "filledIndex": gap.get("filled_index"),
+            },
+        )
+        if zone is not None:
+            zones.append(zone)
+
+    for zone in zones:
+        _zone_replay(zone, bars, interval, ttl, atr_series, tick_size)
+
+    zones.sort(
+        key=lambda item: (
+            item["confirm_index"],
+            item["anchor_index"],
+            ZONE_PRIORITY.get(item["zone_type"], 9),
+            item["bottom"],
+        )
+    )
+    limit = int(max_zones)
+    if limit > 0 and len(zones) > limit:
+        zones = zones[-limit:]
+    return zones
+
+
+def core_zone_is_usable(zone, direction):
+    """区域是否可作为该方向的止损依据（B07/B08）。"""
+    if not zone:
+        return False
+    status = str(zone.get("status", "ACTIVE")).upper()
+    if status not in ("ACTIVE", "MITIGATED"):
+        return False
+    zone_direction = str(zone.get("direction", "")).upper()
+    if zone_direction not in ("BULL", "BEAR"):
+        return True
+    return (direction > 0 and zone_direction == "BULL") or (
+        direction < 0 and zone_direction == "BEAR"
+    )
+
+
+def core_resolve_stop_zone(zones, entry, target, direction, atr=None, tick_size=None):
+    """多区域止损解析（B12/B13）：重叠区域取最外沿，方向冲突/目标重叠拒绝。
+
+    ``target=None`` 时跳过目标重叠检查（策略先算止损再推目标，随后自行复查）。
+    返回 ``{zone, primary, stop, buffer, overlap_count}``；``zone`` 是合并后的
+    几何（top/bottom 取重叠区域并集），``primary`` 是最近/优先级最高的区域。
+    """
+    entry = float(entry)
+    direction = int(direction)
+    primary = core_select_zone(zones, entry, direction)
+    if primary is None:
+        return None
+
+    merged = [primary]
+    top = float(primary.get("top", 0))
+    bottom = float(primary.get("bottom", 0))
+    changed = True
+    while changed:
+        changed = False
+        for zone in zones or []:
+            if zone in merged or not core_zone_is_usable(zone, direction):
+                continue
+            zone_type = str(zone.get("type", "")).upper()
+            if zone_type == "PREMIUM_DISCOUNT":
+                continue
+            zone_top = float(zone.get("top", 0))
+            zone_bottom = float(zone.get("bottom", 0))
+            if zone_top <= 0 or zone_bottom <= 0 or zone_top < zone_bottom:
+                continue
+            if zone_bottom <= top and zone_top >= bottom:
+                top = max(top, zone_top)
+                bottom = min(bottom, zone_bottom)
+                merged.append(zone)
+                changed = True
+
+    # 同方向止损区与反方向区域重叠 = 方向冲突（B13）。
+    for zone in zones or []:
+        zone_direction = str(zone.get("direction", "")).upper()
+        if direction > 0 and zone_direction != "BEAR":
+            continue
+        if direction < 0 and zone_direction != "BULL":
+            continue
+        status = str(zone.get("status", "ACTIVE")).upper()
+        if status not in ("ACTIVE", "MITIGATED"):
+            continue
+        zone_top = float(zone.get("top", 0))
+        zone_bottom = float(zone.get("bottom", 0))
+        if zone_top <= 0 or zone_bottom <= 0 or zone_top < zone_bottom:
+            continue
+        if zone_bottom <= top and zone_top >= bottom:
+            return None
+
+    if target is not None:
+        target = float(target)
+        if bottom <= target <= top:
+            return None
+
+    buffer = core_zone_buffer(entry, top, bottom, atr=atr, tick_size=tick_size)
+    if direction > 0:
+        stop = bottom - buffer
+    else:
+        stop = top + buffer
+    if stop <= 0:
+        return None
+    if direction > 0 and stop >= entry:
+        return None
+    if direction < 0 and stop <= entry:
+        return None
+
+    merged_zone = dict(primary)
+    merged_zone["top"] = top
+    merged_zone["bottom"] = bottom
+    merged_zone["meta"] = dict(primary.get("meta") or {})
+    merged_zone["meta"]["overlapCount"] = len(merged)
+    merged_zone["meta"]["overlapZoneIds"] = [
+        zone.get("public_id") or zone.get("id") for zone in merged if zone.get("public_id") or zone.get("id")
+    ]
+    return {
+        "zone": merged_zone,
+        "primary": primary,
+        "stop": stop,
+        "buffer": buffer,
+        "overlap_count": len(merged),
+    }

@@ -23,6 +23,7 @@ CORE_NAMES = (
     "core_resample_bars",
     "core_has_gap",
     "core_atr",
+    "core_atr_series",
     "core_supertrend_directions",
     "core_supertrend_direction",
     "core_confirmed_pivots",
@@ -36,6 +37,10 @@ CORE_NAMES = (
     "core_zone_buffer",
     "core_stop_for_zone",
     "core_select_zone",
+    "core_zone_ttl",
+    "core_build_zones",
+    "core_zone_is_usable",
+    "core_resolve_stop_zone",
 )
 
 
@@ -56,3 +61,15 @@ def core_prelude() -> str:
         "# --- TradePulse shared analysis core (auto-injected; do not edit here) ---\n"
     )
     return header + "\n\n".join(parts) + "\n"
+
+
+def core_namespace() -> dict:
+    """Execute the prelude into a fresh namespace.
+
+    Mirrors the sandbox layout where ``trend_core`` and ``smc_core`` share one
+    namespace (SMC zone helpers call trend helpers such as ``core_atr_series``).
+    Used by unit tests that need the combined namespace without a sandbox.
+    """
+    namespace: dict = {}
+    exec(compile(core_prelude(), "<analysis-core>", "exec"), namespace)
+    return namespace

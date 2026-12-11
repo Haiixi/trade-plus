@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import logging
 import os
+import uuid
 from datetime import datetime, timezone
 from typing import Any
 
 import psycopg
 
+from tradepulse_runtime.analysis import core_namespace
 from tradepulse_runtime.analysis.trend_core import core_htf_interval, core_resample_bars
 from tradepulse_runtime.indicator_compute import compute_series
 from tradepulse_runtime.strategy_runner import db
@@ -16,6 +18,92 @@ from tradepulse_runtime.strategy_runner.executor import run_on_bar
 from tradepulse_runtime.strategy_runner.registry import ActiveStrategy, StrategyRegistry
 
 logger = logging.getLogger(__name__)
+
+# 区域快照与平台趋势+SMC策略使用同一窗口/参数，保证持久化区域与信号引用的区域一致。
+ZONE_LOOKBACK = 240
+ZONE_PIVOT_SIZE = 3
+ZONE_ATR_PERIOD = 14
+ZONE_MAX = 200
+ZONE_SOURCE = "SMC"
+_ZONE_CORE = core_namespace()
+
+
+def _zone_public_id(instrument_id: str, interval: str, zone: dict[str, Any]) -> str:
+    anchor = zone.get("anchor_time") or zone.get("anchorTime") or ""
+    key = "%s|%s|%s|%s|%s" % (
+        instrument_id,
+        interval,
+        zone.get("zone_type") or zone.get("type") or "SWING",
+        anchor,
+        ZONE_SOURCE,
+    )
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, "tradepulse:zone:" + key))
+
+
+def _zone_row(
+    instrument_id: str, interval: str, zone: dict[str, Any]
+) -> dict[str, Any]:
+    public_id = _zone_public_id(instrument_id, interval, zone)
+    meta = dict(zone.get("meta") or {})
+    meta["zoneKey"] = public_id
+    meta["expiresIndex"] = zone.get("expires_index")
+    return {
+        "public_id": public_id,
+        "instrument_id": instrument_id,
+        "interval": interval,
+        "zone_type": str(zone.get("zone_type") or zone.get("type") or "SWING").upper(),
+        "direction": str(zone.get("direction") or "").upper(),
+        "top": float(zone.get("top") or 0),
+        "bottom": float(zone.get("bottom") or 0),
+        "anchor_time": zone.get("anchor_time") or zone.get("anchorTime"),
+        "confirmed_at": zone.get("confirmed_at") or zone.get("confirmedAt"),
+        "status": str(zone.get("status") or "PROVISIONAL").upper(),
+        "source": str(zone.get("source") or ZONE_SOURCE),
+        "strength": float(zone.get("strength") or 0),
+        "meta": meta,
+        "anchor_index": zone.get("anchor_index"),
+        "confirm_index": zone.get("confirm_index"),
+        "expires_at": zone.get("expires_at"),
+        "invalidated_at": zone.get("invalidated_at"),
+    }
+
+
+def _signal_zone_id(
+    payload: dict[str, Any],
+    zone_ids: dict[tuple[str, str], str],
+    instrument_id: str,
+    interval: str,
+) -> str | None:
+    zone_type = str(payload.get("zone_type") or "").upper()
+    anchor = payload.get("zone_anchor_time") or payload.get("zoneAnchorTime")
+    if not zone_type or not anchor:
+        return None
+    found = zone_ids.get((zone_type, str(anchor)))
+    if found is not None:
+        return found
+    return _zone_public_id(
+        instrument_id,
+        interval,
+        {"zone_type": zone_type, "anchor_time": anchor},
+    )
+
+
+def _attach_zone_payload(
+    payload: dict[str, Any], zone_public_id: str | None
+) -> dict[str, Any]:
+    """把持久化区域 UUID 注入信号 payload（B17）：zone_id / zone_key / thesis.zone.zoneKey。"""
+    if zone_public_id is None:
+        return payload
+    payload["zone_id"] = zone_public_id
+    # 图表/前端统一用持久化 UUID 关联 zones；策略侧自然键保留在 zone_natural_key。
+    payload.setdefault("zone_natural_key", payload.get("zone_key"))
+    payload["zone_key"] = zone_public_id
+    thesis = payload.get("thesis")
+    if isinstance(thesis, dict):
+        thesis_zone = thesis.get("zone")
+        if isinstance(thesis_zone, dict):
+            thesis_zone["zoneKey"] = zone_public_id
+    return payload
 
 
 def _to_indicator_bars(bars: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -168,6 +256,21 @@ def handle_candle(
         for row in db_rows
     ]
 
+    # 区域快照（B06-B16）：与平台策略同窗口/同参数；同一段 K 线重跑幂等。
+    zone_ids: dict[tuple[str, str], str] = {}
+    if strategies:
+        zone_bars = bars[-ZONE_LOOKBACK:]
+        zones = _ZONE_CORE["core_build_zones"](
+            zone_bars, interval, ZONE_PIVOT_SIZE, ZONE_ATR_PERIOD, ZONE_MAX
+        )
+        zone_rows = []
+        for zone in zones:
+            row = _zone_row(instrument_id, interval, zone)
+            zone_rows.append(row)
+            zone_ids[(row["zone_type"], str(row["anchor_time"]))] = row["public_id"]
+        db.upsert_zones(conn, zone_rows)
+        db.expire_stale_zones(conn, instrument_id, interval, event_ot)
+
     # 每个属主加载一次 ACTIVE 自定义指标；resolver 也按属主建一次，事件内共享 memo
     # （跨用户互不可见）
     indicator_rows_by_user: dict[int, list[dict[str, Any]]] = {
@@ -226,6 +329,9 @@ def handle_candle(
             continue
 
         bar_time = _parse_open_time(current["open_time"])
+        payload = dict(out["payload"])
+        zone_public_id = _signal_zone_id(payload, zone_ids, instrument_id, interval)
+        payload = _attach_zone_payload(payload, zone_public_id)
         signal_rows.append(
             {
                 "strategy_id": strat.strategy_id,
@@ -234,9 +340,10 @@ def handle_candle(
                 "side": out["side"],
                 "strength": out["strength"],
                 "bar_time": bar_time,
-                "payload": out["payload"],
+                "payload": payload,
                 "runner_id": runner,
                 "subscription_id": strat.subscription_id,
+                "zone_public_id": zone_public_id,
             }
         )
         notify_payloads.append(

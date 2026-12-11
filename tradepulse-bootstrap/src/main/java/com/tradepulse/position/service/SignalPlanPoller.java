@@ -47,6 +47,8 @@ import com.tradepulse.strategy.repo.SignalRepository;
 import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.subscription.domain.StrategySubscription;
 import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
+import com.tradepulse.zone.domain.Zone;
+import com.tradepulse.zone.repo.ZoneRepository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -97,6 +99,7 @@ public class SignalPlanPoller {
     private final CandleRepository candleRepository;
     private final ShadowOrderRepository shadowOrderRepository;
     private final ExecutionTaskCursorRepository cursorRepository;
+    private final ZoneRepository zoneRepository;
     private final com.tradepulse.trade.repo.TradeTaskRepository tradeTaskRepository;
     private final TransactionTemplate transactionTemplate;
     private final JsonMapper jsonMapper;
@@ -232,6 +235,18 @@ public class SignalPlanPoller {
             return null;
         }
         BigDecimal entry = entryCandle.getClose();
+        String structuredRejection = structuredRejection(signal, side);
+        if (structuredRejection != null) {
+            log.info("信号 #{} 结构化拒单：{}", signal.getId(), structuredRejection);
+            savePlanRejectedShadow(signal, ctx, side, entry, structuredRejection);
+            return null;
+        }
+        String capRejection = dailySignalCapRejection(signal, ctx);
+        if (capRejection != null) {
+            log.info("信号 #{} 超每日上限：{}", signal.getId(), capRejection);
+            savePlanRejectedShadow(signal, ctx, side, entry, capRejection);
+            return null;
+        }
         if (ctx.mode() == ExecutionChannel.LIVE) {
             // LIVE：与 PAPER 同一套规则推导止损 / 止盈（quantity / notional 仍为空，本批不建计划）；
             // 推导不出止损（无 payload 且 K 线不足）时留空，靠 MAX_HOLDING 到期结算
@@ -271,6 +286,71 @@ public class SignalPlanPoller {
         private PlanCalculationRejected(String message) {
             super(message);
         }
+    }
+
+    /**
+     * B23：单订阅每日计划上限 3 条。第 4 条起只记 PLAN_REJECTED 影子（不建计划、不下单）。
+     * 用计划创建时间归属自然日，轮询器近实时处理，等价于信号日。
+     */
+    private String dailySignalCapRejection(Signal signal, ExecutionContext ctx) {
+        if (ctx.subscriptionId() == null) {
+            return null;
+        }
+        java.time.Instant from = signal.getBarTime()
+                .atZone(java.time.ZoneOffset.UTC)
+                .toLocalDate()
+                .atStartOfDay(java.time.ZoneOffset.UTC)
+                .toInstant();
+        java.time.Instant to = from.plus(1, java.time.temporal.ChronoUnit.DAYS);
+        long count = planRepository.countBySubscriptionIdAndCreatedAtBetween(
+                ctx.subscriptionId(), from, to);
+        if (count >= 3) {
+            return "DAILY_SIGNAL_LIMIT: " + count + "/3";
+        }
+        return null;
+    }
+
+    /**
+     * B21 结构化拒单：先校验区域引用是否仍可用，再校验 MTF 一致性。
+     * 返回 null = 通过；否则返回带原因码的 detail（写入 PLAN_REJECTED 影子）。
+     */
+    private String structuredRejection(Signal signal, Side side) {
+        Map<String, Object> payload = signal.getPayload() == null ? Map.of() : signal.getPayload();
+        String zoneId = text(payload.get("zone_id"), null);
+        if (zoneId != null) {
+            UUID publicId;
+            try {
+                publicId = UUID.fromString(zoneId);
+            } catch (IllegalArgumentException ex) {
+                return "ZONE_INVALIDATED: zone_id 非法";
+            }
+            Zone zone = zoneRepository.findByPublicId(publicId).orElse(null);
+            if (zone == null) {
+                return "ZONE_INVALIDATED: 区域不存在";
+            }
+            if (!"ACTIVE".equals(zone.getStatus()) && !"MITIGATED".equals(zone.getStatus())) {
+                return "ZONE_INVALIDATED: 状态 " + zone.getStatus();
+            }
+            String expectedDirection = side == Side.LONG ? "BULL" : "BEAR";
+            if (!expectedDirection.equals(zone.getDirection())) {
+                return "ZONE_INVALIDATED: 方向 " + zone.getDirection();
+            }
+        }
+        Object trendState = payload.get("trend_state");
+        if (trendState instanceof Map<?, ?> state) {
+            Object exec = state.get("exec");
+            Object htf = state.get("htf");
+            if (exec != null && htf != null
+                    && !String.valueOf(exec).equalsIgnoreCase(String.valueOf(htf))) {
+                return "MTF_CONFLICT: exec=" + exec + " htf=" + htf;
+            }
+        }
+        String trendExec = text(payload.get("trend_exec"), null);
+        String trendHtf = text(payload.get("trend_htf"), null);
+        if (trendExec != null && trendHtf != null && !trendExec.equalsIgnoreCase(trendHtf)) {
+            return "MTF_CONFLICT: exec=" + trendExec + " htf=" + trendHtf;
+        }
+        return null;
     }
 
     /**
@@ -513,12 +593,14 @@ public class SignalPlanPoller {
      */
     private StopTarget deriveStopTarget(Signal signal, Side side, BigDecimal entry) {
         Map<String, Object> payload = signal.getPayload() == null ? Map.of() : signal.getPayload();
+        Object zoneTop = payload.get("zoneTop") != null ? payload.get("zoneTop") : payload.get("zone_top");
+        Object zoneBottom = payload.get("zoneBottom") != null ? payload.get("zoneBottom") : payload.get("zone_bottom");
         return deriveStopTargetPure(
                 side,
                 entry,
                 decimalOf(payload.get("stop")),
-                decimalOf(payload.get("zoneTop")),
-                decimalOf(payload.get("zoneBottom")),
+                decimalOf(zoneTop),
+                decimalOf(zoneBottom),
                 decimalOf(payload.get("target")),
                 periodForInterval(signal.getBarInterval()),
                 () -> atrAt(signal.getInstrumentId(), signal.getBarInterval(), signal.getBarTime()));
@@ -613,20 +695,30 @@ public class SignalPlanPoller {
                 }
             }
         }
+        Map<String, Object> payload = signal.getPayload() == null ? Map.of() : signal.getPayload();
+        String zonePublicId = text(payload.get("zone_id"), null);
+        String zoneTop = text(payload.get("zoneTop"), text(payload.get("zone_top"), null));
+        String zoneBottom = text(payload.get("zoneBottom"), text(payload.get("zone_bottom"), null));
+        boolean zoneStop = zoneTop != null && zoneBottom != null;
+        // 区域计划必须复用信号自身的 ATR：payload.stop 有效时 deriveStopTarget 不会惰性查 ATR，
+        // 若计划侧 ATR 为空会退化成 10% 区域高度，导致计划止损与信号止损不一致。
+        BigDecimal planAtr = derived.atr() == null ? decimalOf(payload.get("atr")) : derived.atr();
+        String tickSize = text(payload.get("tickSize"), text(payload.get("tick_size"), null));
+        String stopSource = zoneStop ? "ZONE" : (derived.atr() == null ? "MANUAL" : "ATR");
         return new CalculatePositionPlanRequest(
                 ctx.accountPublicId().toString(),
                 signal.getInstrumentId(),
                 Decimals.money(equity),
                 config.leverage(),
                 side.name(),
-                "PRICE",
+                zoneStop ? "ZONE" : "PRICE",
                 Decimals.price(entry),
                 Decimals.price(derived.stop()),
-                null,
-                null,
-                null,
-                derived.atr() == null ? null : Decimals.price(derived.atr()),
-                null,
+                zonePublicId,
+                zoneTop,
+                zoneBottom,
+                planAtr == null ? null : Decimals.price(planAtr),
+                tickSize,
                 Decimals.price(derived.target()),
                 period.name(),
                 config.riskTier().name(),
@@ -636,7 +728,8 @@ public class SignalPlanPoller {
                 null,
                 null,
                 null,
-                  planRisk.stripTrailingZeros().toPlainString());
+                  planRisk.stripTrailingZeros().toPlainString(),
+                stopSource);
     }
 
     // —— 派发（计划事务提交后） ——

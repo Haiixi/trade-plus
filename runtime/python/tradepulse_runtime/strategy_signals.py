@@ -31,7 +31,13 @@ from tradepulse_runtime.indicator_compute import (
     _format_error,
 )
 
-SIDE_VALUES = {"LONG": 1, "SHORT": -1, "FLAT": 0}
+SIDE_VALUES = {
+    "LONG": 1,
+    "BUY": 1,
+    "SHORT": -1,
+    "SELL": -1,
+    "FLAT": 0,
+}
 MAX_BARS = 5000
 _CORE_PRELUDE = core_prelude()
 
@@ -50,7 +56,8 @@ def _normalize_side(raw: Any, index: int) -> int | None:
     normalized = side.strip().upper()
     if normalized not in SIDE_VALUES:
         raise IndicatorError(
-            f"on_bar(ctx).side must be LONG/SHORT/FLAT, got {side!r} (bar {index})"
+            f"on_bar(ctx).side must be LONG/SHORT/FLAT "
+            f"(BUY/SELL accepted), got {side!r} (bar {index})"
         )
     return SIDE_VALUES[normalized]
 

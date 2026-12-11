@@ -127,6 +127,44 @@ class PositionPlanLifecycleApiTest {
         return planRepository.findByPublicIdAndUserId(planPublicId, userId).orElseThrow();
     }
 
+    /** B19：区域止损计划落库 zone_public_id / stop_source=ZONE；手动止损记 MANUAL。 */
+    @Test
+    void savePlanRecordsZoneReferenceAndStopSource() throws Exception {
+        String token = loginAccessToken();
+        Account account = createAccount(token);
+        UUID zonePublicId = UUID.randomUUID();
+
+        MvcResult result = mockMvc.perform(
+                        post("/api/v1/position-plans")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"plan\":{\"accountPublicId\":\"" + account.getPublicId()
+                                        + "\",\"instrumentId\":\"ETH-USDT\",\"equity\":\"10000\",\"leverage\":2,"
+                                        + "\"side\":\"LONG\",\"stopMode\":\"ZONE\",\"entry\":\"100\","
+                                        + "\"zonePublicId\":\"" + zonePublicId + "\","
+                                        + "\"zoneTop\":\"98\",\"zoneBottom\":\"95\",\"atr\":\"2\","
+                                        + "\"target\":\"113.75\",\"period\":\"INTRADAY\",\"riskLevel\":\"MEDIUM\"},"
+                                        + "\"note\":\"区域止损计划\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stopMode").value("ZONE"))
+                .andExpect(jsonPath("$.zonePublicId").value(zonePublicId.toString()))
+                .andExpect(jsonPath("$.stopSource").value("ZONE"))
+                .andReturn();
+
+        UUID planPublicId = UUID.fromString(jsonField(result, "publicId"));
+        PositionPlan zonePlan = reload(planPublicId, account.getUserId());
+        assertThat(zonePlan.getZonePublicId()).isEqualTo(zonePublicId);
+        assertThat(zonePlan.getStopSource()).isEqualTo("ZONE");
+        assertThat(zonePlan.getInput()).contains("\"zoneTop\": \"98.0\"");
+        assertThat(zonePlan.getInput()).contains("\"zoneBottom\": \"95.0\"");
+        assertThat(zonePlan.getInput()).contains("\"stopSource\": \"ZONE\"");
+
+        String manualPlanPublicId = savePlan(token, account);
+        PositionPlan manualPlan = reload(UUID.fromString(manualPlanPublicId), account.getUserId());
+        assertThat(manualPlan.getZonePublicId()).isNull();
+        assertThat(manualPlan.getStopSource()).isEqualTo("MANUAL");
+    }
+
     /** 计算接口返回结构化调整建议（需求 §16.5）：LIQ_BUFFER 拦截 → 调杠杆建议 kind/check/value。 */
     @Test
     void calculateReturnsStructuredAdjustments() throws Exception {
