@@ -173,8 +173,12 @@ public class CryptoExchangeInfoClient {
             if (minQty == null || qtyStep == null || minQty.signum() <= 0 || qtyStep.signum() <= 0) {
                 continue;
             }
+            String upper = symbol.toUpperCase(java.util.Locale.ROOT);
+            String instrumentId = perpetualOnly
+                    ? instrumentPrefix + hyphenateFuturesSymbol(upper)
+                    : instrumentPrefix + upper;
             rules.add(new FetchedTradingFilter(
-                    instrumentPrefix + symbol.toUpperCase(java.util.Locale.ROOT),
+                    instrumentId,
                     minQty,
                     qtyStep,
                     minNotional,
@@ -220,6 +224,16 @@ public class CryptoExchangeInfoClient {
                     minQty, qtyStep, null, priceTick));
         }
         return rules;
+    }
+
+    /** Binance 永续 symbol（BTCUSDT）→ 平台 instrument_id 口径（BTC-USDT）。 */
+    private static String hyphenateFuturesSymbol(String symbol) {
+        for (String quote : new String[] {"USDT", "USDC", "BUSD"}) {
+            if (symbol.endsWith(quote) && symbol.length() > quote.length()) {
+                return symbol.substring(0, symbol.length() - quote.length()) + "-" + quote;
+            }
+        }
+        return symbol;
     }
 
     private static BigDecimal decimalOrNull(JsonNode node) {
