@@ -1,0 +1,168 @@
+/* 后端区域面板（B36 / B38）：图表旁的折叠面板，窄屏按卡片堆叠。 */
+
+.market-zone-panel {
+  display: block;
+  margin-top: 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.market-zone-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 4px 10px;
+}
+
+.market-zone-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.market-zone-toggle:hover { background: var(--surface-2); }
+.market-zone-caret { color: var(--muted); font-size: 10px; }
+.market-zone-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.market-zone-source {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+.market-zone-source.is-backend { color: var(--success); border-color: currentColor; }
+.market-zone-source.is-local-error { color: var(--danger); border-color: currentColor; }
+.market-zone-source.is-local-loading { color: var(--warn); border-color: currentColor; }
+
+.market-zone-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px 10px;
+}
+
+.market-zone-switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.market-zone-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.market-zone-switch input[type="checkbox"] {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.market-zone-retry { margin-left: auto; }
+
+.market-zone-note { margin: 0; }
+.market-zone-empty { margin: 0; }
+
+.market-zone-table {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  overflow: auto;
+  max-height: 320px;
+}
+
+.market-zone-row {
+  display: grid;
+  grid-template-columns: minmax(72px, 0.9fr) minmax(56px, 0.7fr) minmax(64px, 0.8fr) minmax(120px, 1.4fr) minmax(132px, 1.4fr) minmax(110px, 1.1fr) minmax(84px, 0.9fr);
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-soft);
+  font-size: 12px;
+}
+.market-zone-row:last-child { border-bottom: 0; }
+.market-zone-row > span { min-width: 0; overflow-wrap: anywhere; }
+
+.market-zone-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+
+.market-zone-status.is-active { color: var(--success); }
+.market-zone-status.is-mitigated { color: var(--warn); }
+.market-zone-status.is-provisional { color: var(--fg-2); }
+.market-zone-status.is-invalidated,
+.market-zone-status.is-expired { color: var(--danger); }
+
+.market-zone-countdown.is-expired { color: var(--danger); }
+.market-zone-countdown.is-none { color: var(--muted); }
+
+@media (max-width: 900px) {
+  .market-zone-table {
+    border: 0;
+    border-radius: 0;
+    max-height: none;
+    overflow: visible;
+  }
+  .market-zone-header { display: none; }
+  .market-zone-row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+  }
+  .market-zone-row:last-child { border-bottom: 1px solid var(--border-soft); }
+  .market-zone-row > span {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    text-align: right;
+  }
+  .market-zone-row > span::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: var(--muted);
+    text-align: left;
+  }
+}
