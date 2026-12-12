@@ -16,7 +16,7 @@ import {
   TRADE_LOG_LEVEL_LABELS,
 } from '../../../shared/enumLabels';
 import { useI18n } from '../../../shared/i18n';
-import { formatAmount, formatPnl, formatPrice, formatQty, toNumber } from '../../paper/positionMath';
+import { formatAmount, formatPnl, formatPrice, formatQty, positionRowKey, toNumber } from '../../paper/positionMath';
 import {
   SHADOW_CLOSE_REASON_LABELS,
   SHADOW_REASON_LABELS,
@@ -868,7 +868,7 @@ function PositionTable({ items }: { items: TradePositionItem[] }) {
         </thead>
         <tbody>
           {items.map((item) => (
-            <tr key={item.instrumentId}>
+            <tr key={positionRowKey(item)}>
               <td data-label={t('trades_pos_col_instrument')} className="mono">{item.instrumentId}</td>
               <td data-label={t('trades_pos_col_side')}>{enumLabel(POSITION_SIDE_LABELS, item.side, lang)}</td>
               <td data-label={t('trades_pos_col_qty')} className="mono">{formatQty(item.quantity) ?? '—'}</td>

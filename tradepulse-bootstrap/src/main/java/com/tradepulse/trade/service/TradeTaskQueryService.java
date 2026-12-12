@@ -634,10 +634,16 @@ public class TradeTaskQueryService {
         TradeTask task = requireOwned(userId, publicId);
         int[] paging = safePaging(page, size);
         Account account = accountRepository.findById(task.getAccountId()).orElse(null);
-        List<PositionResponse> matched = account == null || task.getAllocationId() == null
+        StrategyAllocation allocation = task.getAllocationId() == null
+                ? null
+                : allocationRepository.findById(task.getAllocationId()).orElse(null);
+        String allocationPublicId = allocation == null ? null : allocation.getPublicId().toString();
+        List<PositionResponse> matched = account == null || allocationPublicId == null
                 ? List.of()
                 : positionViewService.enhancedPositions(account).stream()
                         .filter(p -> task.getInstrumentId().equals(p.instrumentId()))
+                        // 同标的可能同时有多空两行、别的资金桶也有行：只取本交易资金桶的
+                        .filter(p -> allocationPublicId.equals(p.allocationPublicId()))
                         .toList();
         long total = matched.size();
         List<PositionResponse> items = matched.stream()

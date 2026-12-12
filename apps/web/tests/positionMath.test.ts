@@ -426,6 +426,23 @@ test('positionDirection / positionRowKey distinguish long and short rows of one 
   );
 });
 
+test('positionRowKey appends the allocation only when present', () => {
+  const id = 'BINANCE:SPOT:BTC-USDT';
+  const allocation = '8f14e45f-ea5b-4c2b-9c1e-0a1b2c3d4e5f';
+  // 同向多桶：带桶的 key 必须不同
+  assert.equal(
+    positionRowKey({ instrumentId: id, side: 'LONG', allocationPublicId: allocation }),
+    `${id}-LONG-${allocation}`,
+  );
+  assert.notEqual(
+    positionRowKey({ instrumentId: id, side: 'LONG', allocationPublicId: allocation }),
+    positionRowKey({ instrumentId: id, side: 'LONG', allocationPublicId: 'other-bucket' }),
+  );
+  // 默认桶（null / 缺失）保持原样，现有 data-testid 不变
+  assert.equal(positionRowKey({ instrumentId: id, side: 'LONG', allocationPublicId: null }), `${id}-LONG`);
+  assert.equal(positionRowKey({ instrumentId: id, side: 'LONG' }), `${id}-LONG`);
+});
+
 test('reject reasons cover the 5 margin-trading codes', () => {
   assert.equal(rejectReasonText('insufficient margin', 'zh'), '保证金不足');
   assert.equal(rejectReasonText('position leverage mismatch', 'zh'), '持仓杠杆不一致');

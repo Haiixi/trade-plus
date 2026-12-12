@@ -1283,6 +1283,53 @@ class TradeTaskApiTest {
                 .andExpect(jsonPath("$.total").value(0));
     }
 
+    /** 持仓页签只返回本交易资金桶的行：同桶多空两行都在，别的桶的行不返回。 */
+    @Test
+    void positions_returnsOnlyRowsOfThisTradeBucket() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("TM2");
+        String strategyId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "持仓桶账户", "20000");
+        seedCandle(instrumentId, "1d", 100);
+        String taskPublicId = createTask(ctx.token(), accountPublicId, strategyId, instrumentId, "1d", "500");
+        enableTask(ctx.token(), taskPublicId);
+        TradeTask task = taskByPublicId(taskPublicId);
+
+        Position longRow = new Position(
+                task.getAccountId(), instrumentId, new BigDecimal("10"), new BigDecimal("100"), null);
+        longRow.setDirection("LONG");
+        longRow.setAllocationId(task.getAllocationId());
+        positionRepository.save(longRow);
+        Position shortRow = new Position(
+                task.getAccountId(), instrumentId, new BigDecimal("4"), new BigDecimal("110"), null);
+        shortRow.setDirection("SHORT");
+        shortRow.setAllocationId(task.getAllocationId());
+        positionRepository.save(shortRow);
+        Position otherBucketRow = new Position(
+                task.getAccountId(), instrumentId, new BigDecimal("7"), new BigDecimal("105"), null);
+        String otherStrategyId = seedStrategy(ctx.userId(), instrumentId);
+        StrategyAllocation otherBucket = allocationRepository.save(StrategyAllocation.of(
+                ctx.userId(), task.getAccountId(),
+                strategyRepository.findByPublicId(UUID.fromString(otherStrategyId)).orElseThrow().getId(),
+                new BigDecimal("3000"), null));
+        otherBucketRow.setAllocationId(otherBucket.getId());
+        positionRepository.save(otherBucketRow);
+
+        MvcResult result = mockMvc.perform(get("/api/v1/trade-tasks/" + taskPublicId + "/positions")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andReturn();
+        JsonNode items = jsonNodeBody(result).get("items");
+        assertThat(items).hasSize(2);
+        java.util.List<String> sides = new java.util.ArrayList<>();
+        for (JsonNode item : items) {
+            sides.add(item.get("side").asString());
+            assertThat(item.get("quantity").asString()).isIn("10", "4");
+        }
+        assertThat(sides).containsExactlyInAnyOrder("LONG", "SHORT");
+    }
+
     // ------------------------------------------------------------------
     // 8. 存量懒迁移
 

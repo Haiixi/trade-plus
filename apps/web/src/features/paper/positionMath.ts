@@ -263,9 +263,16 @@ export function positionDirection(side: string | null | undefined): TradeDirecti
   return side === 'SHORT' ? 'SHORT' : 'LONG';
 }
 
-/** 持仓行的稳定 key / data-testid 后缀：同标的可多空并存，必须带方向。 */
-export function positionRowKey(p: Pick<Position, 'instrumentId' | 'side'>): string {
-  return `${p.instrumentId}-${positionDirection(p.side)}`;
+/**
+ * 持仓行的稳定 key / data-testid 后缀：同标的可多空并存，必须带方向；
+ * 同向多桶时再带资金桶 publicId。默认桶（缺失 / null / 空串）保持原样，
+ * 现有端到端脚本的 data-testid 不变。
+ */
+export function positionRowKey(
+  p: Pick<Position, 'instrumentId' | 'side'> & Partial<Pick<Position, 'allocationPublicId'>>,
+): string {
+  const base = `${p.instrumentId}-${positionDirection(p.side)}`;
+  return p.allocationPublicId ? `${base}-${p.allocationPublicId}` : base;
 }
 
 // ---- 账户选中决策（走查 X1：仓位风控页深链 ?account= 偶发选中错误账户） ----
