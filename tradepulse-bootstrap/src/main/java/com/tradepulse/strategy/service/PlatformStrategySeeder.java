@@ -164,12 +164,32 @@ public class PlatformStrategySeeder implements ApplicationRunner {
                     TREND_SMC_BUILTIN_KEY,
                     ex.getMessage());
         }
-        seedPure(PURE_TREND_BUILTIN_KEY, PURE_TREND_SCRIPT, PURE_TREND_NAME, "TREND", null, "EXECUTION");
-        seedPure(PURE_SMC_BUILTIN_KEY, PURE_SMC_SCRIPT, PURE_SMC_NAME, "STRUCTURE", null, "EXECUTION");
-        seedPure(TREND_SMC_MTF_BUILTIN_KEY, TREND_SMC_SCRIPT,
-                "趋势 + SMC 联动策略（MTF）", "TREND_STRUCTURE", "TREND_SMC", "MTF");
-        seedPure(TREND_SMC_HTF_BUILTIN_KEY, TREND_SMC_SCRIPT,
-                "趋势 + SMC 联动策略（HTF）", "TREND_STRUCTURE", "TREND_SMC", "HTF");
+        seedPureSafely(PURE_TREND_BUILTIN_KEY,
+                () -> seedPure(PURE_TREND_BUILTIN_KEY, PURE_TREND_SCRIPT, PURE_TREND_NAME,
+                        "TREND", null, "EXECUTION"));
+        seedPureSafely(PURE_SMC_BUILTIN_KEY,
+                () -> seedPure(PURE_SMC_BUILTIN_KEY, PURE_SMC_SCRIPT, PURE_SMC_NAME,
+                        "STRUCTURE", null, "EXECUTION"));
+        seedPureSafely(TREND_SMC_MTF_BUILTIN_KEY,
+                () -> seedPure(TREND_SMC_MTF_BUILTIN_KEY, TREND_SMC_SCRIPT,
+                        "趋势 + SMC 联动策略（MTF）", "TREND_STRUCTURE", "TREND_SMC", "MTF"));
+        seedPureSafely(TREND_SMC_HTF_BUILTIN_KEY,
+                () -> seedPure(TREND_SMC_HTF_BUILTIN_KEY, TREND_SMC_SCRIPT,
+                        "趋势 + SMC 联动策略（HTF）", "TREND_STRUCTURE", "TREND_SMC", "HTF"));
+    }
+
+    /** 单个种子失败只告警，继续执行后面的种子（ApplicationRunner 抛异常会让应用启动失败）。 */
+    private void seedPureSafely(String builtinKey, SeedTask task) {
+        try {
+            task.run();
+        } catch (Exception ex) {
+            log.warn("platform strategy seed skipped: builtinKey={} reason={}", builtinKey, ex.getMessage());
+        }
+    }
+
+    @FunctionalInterface
+    private interface SeedTask {
+        void run() throws Exception;
     }
 
     /** B44/B45（及 B35 组模板）：seed 平台只读策略，用户复制后即可跑回测/订阅。 */
@@ -184,58 +204,54 @@ public class PlatformStrategySeeder implements ApplicationRunner {
 
     private void seedPure(
             String key, String script, String name, String role,
-            String group, String timeframeRole) {
-        try {
-            String source = scriptLoader.load(script);
-            transactionTemplate.executeWithoutResult(ignored -> {
-                Instant now = Instant.now();
-                Strategy strategy = strategyRepository.findByBuiltinKey(key).orElse(null);
-                if (strategy == null) {
-                    strategy = new Strategy(
-                            java.util.UUID.randomUUID(), key, name, "CRYPTO",
-                            "ACTIVE", now, now);
-                    strategy.setExecutionJson(ExecutionConfigFactory.defaultOff());
-                    strategy.setStrategyRole(role);
-                    strategy.setStrategyGroup(group);
-                    strategy.setTimeframeRole(timeframeRole);
-                    if (group != null) {
-                        strategy.setBarInterval(defaultInterval(timeframeRole));
-                    }
-                    strategyRepository.save(strategy);
-                    strategyVersionRepository.save(
-                            new StrategyVersion(strategy, 1, "PYTHON", source, source, "OK", null, now));
-                    log.info("platform strategy created: builtinKey={}", key);
-                    return;
-                }
-                strategy.setStatus("ACTIVE");
+            String group, String timeframeRole) throws Exception {
+        String source = scriptLoader.load(script);
+        transactionTemplate.executeWithoutResult(ignored -> {
+            Instant now = Instant.now();
+            Strategy strategy = strategyRepository.findByBuiltinKey(key).orElse(null);
+            if (strategy == null) {
+                strategy = new Strategy(
+                        java.util.UUID.randomUUID(), key, name, "CRYPTO",
+                        "ACTIVE", now, now);
+                strategy.setExecutionJson(ExecutionConfigFactory.defaultOff());
                 strategy.setStrategyRole(role);
                 strategy.setStrategyGroup(group);
                 strategy.setTimeframeRole(timeframeRole);
                 if (group != null) {
                     strategy.setBarInterval(defaultInterval(timeframeRole));
                 }
-                strategy.setUpdatedAt(now);
                 strategyRepository.save(strategy);
-                StrategyVersion version = strategyVersionRepository
-                        .findTopByStrategyIdOrderByVersionNoDesc(strategy.getId())
-                        .orElse(null);
-                if (version == null) {
-                    strategyVersionRepository.save(
-                            new StrategyVersion(strategy, 1, "PYTHON", source, source, "OK", null, now));
-                } else if (!source.equals(version.getSourceText())
-                        || !source.equals(version.getExecutableSource())
-                        || !"OK".equals(version.getTranspileStatus())) {
-                    version.setSourceText(source);
-                    version.setExecutableSource(source);
-                    version.setTranspileStatus("OK");
-                    version.setTranspileError(null);
-                    strategyVersionRepository.save(version);
-                    log.info("platform strategy version updated: builtinKey={}", key);
-                }
-            });
-        } catch (Exception ex) {
-            log.warn("platform strategy seed skipped: builtinKey={} reason={}", key, ex.getMessage());
-        }
+                strategyVersionRepository.save(
+                        new StrategyVersion(strategy, 1, "PYTHON", source, source, "OK", null, now));
+                log.info("platform strategy created: builtinKey={}", key);
+                return;
+            }
+            strategy.setStatus("ACTIVE");
+            strategy.setStrategyRole(role);
+            strategy.setStrategyGroup(group);
+            strategy.setTimeframeRole(timeframeRole);
+            if (group != null) {
+                strategy.setBarInterval(defaultInterval(timeframeRole));
+            }
+            strategy.setUpdatedAt(now);
+            strategyRepository.save(strategy);
+            StrategyVersion version = strategyVersionRepository
+                    .findTopByStrategyIdOrderByVersionNoDesc(strategy.getId())
+                    .orElse(null);
+            if (version == null) {
+                strategyVersionRepository.save(
+                        new StrategyVersion(strategy, 1, "PYTHON", source, source, "OK", null, now));
+            } else if (!source.equals(version.getSourceText())
+                    || !source.equals(version.getExecutableSource())
+                    || !"OK".equals(version.getTranspileStatus())) {
+                version.setSourceText(source);
+                version.setExecutableSource(source);
+                version.setTranspileStatus("OK");
+                version.setTranspileError(null);
+                strategyVersionRepository.save(version);
+                log.info("platform strategy version updated: builtinKey={}", key);
+            }
+        });
     }
 
     private void seed() throws Exception {
