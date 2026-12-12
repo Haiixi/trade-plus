@@ -16,6 +16,7 @@ import {
   isManualSeed,
   manualFormSeed,
   seedDiffersFromForm,
+  seedLevelsMatchForm,
   mirrorZoneSides,
   normalizeEquityField,
   recordsBaseline,
@@ -334,10 +335,10 @@ test('derivePositionZoneSeed falls back to the latest close when no signal ancho
   assert.equal(seed.direction, 'LONG');
   assert.equal(seed.anchorTime, null);
   assert.equal(seed.entry, 10);
-  // 平盘 K 线的 TR 恒为 1（high=10.5、low=9.5、前收 10）→ ATR(14)=1 → 止损 9
-  assert.equal(seed.stop, 9);
+  // 平盘 K 线的 TR 恒为 1（high=10.5、low=9.5、前收 10）→ ATR(14)=1 → 1.5×ATR 回退止损 8.5
+  assert.equal(seed.stop, 8.5);
   // SWING 最小 R:R = 1.5
-  assert.ok(Math.abs(seed.target - (10 + 1 * 1.5)) < 1e-9);
+  assert.ok(Math.abs(seed.target - (10 + 1.5 * 1.5)) < 1e-9);
 });
 
 test('derivePositionZoneSeed uses a same-direction order block for the stop', () => {
@@ -379,11 +380,12 @@ test('derivePositionZoneSeed uses a same-direction order block for the stop', ()
   };
   const seed = derivePositionZoneSeed({ studies, candles, interval: '1h' });
   assert.ok(seed);
-  // 无开仓事件 → 默认 LONG；最新的同向 active 块是 ob2 → 止损取块底 97
+  // 无开仓事件 → 默认 LONG；最新的同向 active 块是 ob2（97–99），
+  // buffer=max(0.25×ATR(14)=0.5,10%×高度=0.2)=0.5 → 止损 96.5
   assert.equal(seed.direction, 'LONG');
-  assert.equal(seed.stop, 97);
+  assert.equal(seed.stop, 96.5);
   // INTRADAY 最小 R:R = 2.0
-  assert.ok(Math.abs(seed.target - (100 + 3 * 2.0)) < 1e-9);
+  assert.ok(Math.abs(seed.target - (100 + 3.5 * 2.0)) < 1e-9);
 });
 
 test('atrFromCandles computes the mean true range and rejects short series', () => {
@@ -492,8 +494,8 @@ test('derivePositionZoneSeeds yields one seed per study with entry events', () =
   assert.equal(seeds[1].anchorTime, candles[50].openTime);
   // 入场 = 锚点 K 线收盘
   assert.equal(seeds[0].entry, Number(candles[40].close));
-  // 止损优先本实例订单块（SHORT 取块顶 200 > 入场 150）
-  assert.equal(seeds[1].stop, 200);
+  // 止损优先本实例订单块（SHORT 取块顶 200 + buffer 1 = 201 > 入场 150）
+  assert.equal(seeds[1].stop, 201);
   // 无订单块的实例走 ATR 回退（止损在亏损一侧）
   assert.ok(seeds[0].stop < seeds[0].entry);
   // 单 seed 薄封装取最新
@@ -551,9 +553,9 @@ test('derivePositionZoneSeeds records orderBlock scope own for the signal instan
   const d = seeds[0].derivation;
   // 入场 = 锚点 K 线收盘
   assert.equal(d.entry.kind, 'signalClose');
-  // 止损 = 本实例做多订单块的下沿
+  // 止损 = 本实例做多订单块的下沿 + buffer（max(0.25×ATR,10%×高度)=0.5）
   assert.equal(d.stop.kind, 'orderBlock');
-  assert.equal(seeds[0].stop, 92);
+  assert.equal(seeds[0].stop, 91.5);
   assert.deepEqual(
     { scope: (d.stop as { scope: string }).scope, top: (d.stop as { top: number }).top, bottom: (d.stop as { bottom: number }).bottom },
     { scope: 'own', top: 95, bottom: 92 },
@@ -581,7 +583,7 @@ test('derivePositionZoneSeeds marks borrowed blocks as scope other', () => {
   const d = seeds[0].derivation;
   assert.equal(d.stop.kind, 'orderBlock');
   assert.equal((d.stop as { scope: string }).scope, 'other');
-  assert.equal(seeds[0].stop, 92);
+  assert.equal(seeds[0].stop, 91.5);
 });
 
 test('derivePositionZoneSeeds falls back to atr with the atr value recorded', () => {
@@ -594,7 +596,7 @@ test('derivePositionZoneSeeds falls back to atr with the atr value recorded', ()
   const seed = derivePositionZoneSeed({ studies: null, candles: flat, interval: '1h' });
   assert.ok(seed);
   assert.equal(seed.entry, 100);
-  assert.equal(seed.stop, 98);
+  assert.equal(seed.stop, 97);
   const d = seed.derivation;
   assert.equal(d.entry.kind, 'lastClose');
   assert.equal(d.stop.kind, 'atr');
@@ -645,7 +647,7 @@ test('derivePositionZoneSeeds tags default-seed blocks as scope any', () => {
   assert.equal(d.entry.kind, 'lastClose');
   assert.equal(d.stop.kind, 'orderBlock');
   assert.equal((d.stop as { scope: string }).scope, 'any');
-  assert.equal(seeds[0].stop, 95);
+  assert.equal(seeds[0].stop, 94.5);
 });
 
 // ---- §16.2 重置目标解析 ----
@@ -956,4 +958,14 @@ test('seedDiffersFromForm compares against the rounded form values (Q1)', () => 
   assert.equal(seedDiffersFromForm(seed, { entry: '100.2842453', stop: '98.8', target: '103.9' }), true);
   // 表单被清空 / 非数字：按改过处理
   assert.equal(seedDiffersFromForm(seed, { entry: '', stop: '98.8', target: '104' }), true);
+});
+
+test('seedLevelsMatchForm keeps ZONE when only the target is adjusted', () => {
+  const seed = { entry: 100, stop: 98, target: 105 };
+  assert.equal(seedLevelsMatchForm(seed, { entry: '100', stop: '98' }), true);
+  // 止盈被按建议调整，但入场/止损仍是区域原始点位 → 止损仍应按 ZONE 记录
+  assert.equal(seedDiffersFromForm(seed, { entry: '100', stop: '98', target: '110' }), true);
+  assert.equal(seedLevelsMatchForm(seed, { entry: '100', stop: '98' }), true);
+  assert.equal(seedLevelsMatchForm(seed, { entry: '101', stop: '98' }), false);
+  assert.equal(seedLevelsMatchForm(seed, { entry: '100', stop: '97.5' }), false);
 });

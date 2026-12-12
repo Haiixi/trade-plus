@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useI18n, type DictKey } from '../../../shared/i18n';
 import type { AccountSummary } from '../../paper/types';
 import type { CalculationResult } from '../../position/types';
-import { localRr, mirrorZoneSides, periodMinRr, positionZoneSeedKey, type PositionZoneOverlay, type PositionZoneSeed, type ZoneDirection, type ZonePeriod } from '../positionZone';
+import { localRr, mirrorZoneSides, periodMinRr, positionZoneSeedKey, seedLevelsMatchForm, type PositionZoneOverlay, type PositionZoneSeed, type ZoneDirection, type ZonePeriod } from '../positionZone';
 import {
   checkTitleKey,
   explainZoneResult,
@@ -134,9 +134,12 @@ export function ZonePanelBody({
     patchForm(mirrored ? { direction: next, stop: mirrored.stop, target: mirrored.target } : { direction: next });
   };
   // §16.5 结果解释：区域生成后才展示（overlay 为空 = 还没生成过）
+  // 只有入场/止损仍是策略原始点位时，才把区域止损作为当前方案的解释；
+  // 用户改过点位后按手动方案解释，避免 UI 宣称一个并未用于计划的止损。
+  const explainedSeed = activeSeed && seedLevelsMatchForm(activeSeed, form) ? activeSeed : null;
   const explanation = overlay
     ? explainZoneResult({
-        seed: activeSeed,
+        seed: explainedSeed,
         direction: form.direction,
         result: calcResult ?? null,
         localRr: calcResult ? null : localRr(overlay.model.entry, overlay.model.stop, overlay.model.target),

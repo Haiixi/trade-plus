@@ -19,6 +19,7 @@ import {
   resolveAutoRefresh,
   resolveDirtyAfterReset,
   resolveResetTarget,
+  seedLevelsMatchForm,
   type PositionZoneOverlay,
   type PositionZoneSeed,
   type ZoneDirection,
@@ -460,25 +461,51 @@ export function usePositionZone(args: {
       };
       try {
         if (account) {
+          const activeSeed = activeSeedRef.current;
+          const activeStop = activeSeed?.derivation.stop;
+          // 只有当前表单就是策略 seed 原始点位时才走 ZONE，由后端 ZoneStopResolver 统一加 buffer。
+          // 用户拖动/手改，或 seed 已更新但表单还是旧点位时，一律走 PRICE，避免后端悄悄改掉止损。
+          const zoneStop =
+            !dirtyRef.current &&
+            activeStop?.kind === 'orderBlock' &&
+            activeSeed != null &&
+            seedLevelsMatchForm(activeSeed, {
+              entry: String(entry),
+              stop: String(stop),
+            })
+              ? activeStop
+              : null;
           const body: CalculateBody = {
             accountPublicId: account.publicId,
             instrumentId,
             equity: normalizeEquityField(input.equity) || account.cash,
             leverage: input.leverage > 0 ? input.leverage : 2,
             side: direction,
-            stopMode: 'PRICE',
+            // 区域止损必须走 ZONE，由后端 ZoneStopResolver 统一加 buffer；
+            // 手动/拖动后没有区域来源时才走 PRICE。
+            stopMode: zoneStop ? 'ZONE' : 'PRICE',
             entry: String(entry),
             stop: String(stop),
+            ...(zoneStop
+              ? {
+                  zoneTop: String(zoneStop.top),
+                  zoneBottom: String(zoneStop.bottom),
+                  ...(zoneStop.atr != null ? { atr: String(zoneStop.atr) } : {}),
+                }
+              : {}),
             target: String(target),
             period: input.tier,
           };
           const res = await (args.overrides?.calculatePosition ?? calculatePosition)(body);
-          // 数值必须与接口同参数结果一致：qty / margin / rr 逐字透出，金额与币种进标签
+          // 数值必须与接口同参数结果一致：qty / margin / rr 逐字透出，金额与币种进标签。
+          // 区域止损以后端返回的 input.stop 为准（包含 tickSize/ATR/高度 buffer）。
+          const resolvedStop = toNum(res.input.stop) ?? stop;
+          const resolvedTarget = toNum(res.input.target) ?? target;
           const model = buildPositionZone({
             direction,
             entry,
-            stop,
-            target,
+            stop: resolvedStop,
+            target: resolvedTarget,
             expectedLoss: toNum(res.computed.expectedLoss),
             expectedProfit: toNum(res.computed.expectedProfit),
             rr: toNum(res.computed.rr),
