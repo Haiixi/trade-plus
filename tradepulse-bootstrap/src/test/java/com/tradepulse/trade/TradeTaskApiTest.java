@@ -1281,7 +1281,9 @@ class TradeTaskApiTest {
         Signal signal = signalRepository.save(new Signal(
                 task.getStrategyId(), null, task.getSubscriptionId(), instrumentId, "1d", "BUY",
                 new BigDecimal("1"), bar.getOpenTime(),
-                Map.of("stop", "80", "target", "130"), "trade-task-e2e", Instant.now()));
+                // 入场 100、止损 80（距离 20%）：显式放宽 B15 的 8% 缺省上限，避免被误拒
+                Map.of("stop", "80", "target", "130", "max_stop_pct", "0.5"), "trade-task-e2e",
+                Instant.now()));
 
         poller.pollOnce();
 
@@ -1568,7 +1570,9 @@ class TradeTaskApiTest {
         Signal signal = signalRepository.save(new Signal(
                 task.getStrategyId(), null, task.getSubscriptionId(), instrumentId, "1d", "BUY",
                 new BigDecimal("1"), bar.getOpenTime(),
-                Map.of("stop", "80", "target", "130"), "trade-task-guard", Instant.now()));
+                // 入场 100、止损 80（距离 20%）：显式放宽 B15 的 8% 缺省上限，避免被误拒
+                Map.of("stop", "80", "target", "130", "max_stop_pct", "0.5"), "trade-task-guard",
+                Instant.now()));
 
         poller.pollOnce();
 

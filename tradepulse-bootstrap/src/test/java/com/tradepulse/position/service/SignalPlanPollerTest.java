@@ -776,7 +776,7 @@ class SignalPlanPollerTest {
                              String interval, String side, Instant barTime, Map<String, Object> payload) {
         return signalRepository.save(new Signal(
                 strategyId, null, subscriptionId, instrumentId, interval, side,
-                new BigDecimal("1"), barTime, new LinkedHashMap<>(payload), "signal-plan-test",
+                new BigDecimal("1"), barTime, withDefaultMaxStopPct(payload), "signal-plan-test",
                 Instant.now()));
     }
 
@@ -800,8 +800,18 @@ class SignalPlanPollerTest {
                              Instant barTime, Map<String, Object> payload, Long bookId) {
         return signalRepository.save(new Signal(
                 strategyId, bookId, null, instrumentId, interval, side,
-                new BigDecimal("1"), barTime, new LinkedHashMap<>(payload), "signal-plan-test",
+                new BigDecimal("1"), barTime, withDefaultMaxStopPct(payload), "signal-plan-test",
                 Instant.now()));
+    }
+
+    /**
+     * B15 的缺省上限是 8%，而本类的夹具止损距离是 10%–30%：这些用例测的不是止损上限，
+     * 不显式放宽就会被 STOP_TOO_WIDE 全部拒掉。专门测 B15 的用例自己传小上限覆盖这里。
+     */
+    private static Map<String, Object> withDefaultMaxStopPct(Map<String, Object> payload) {
+        Map<String, Object> copied = new LinkedHashMap<>(payload);
+        copied.putIfAbsent("max_stop_pct", "0.5");
+        return copied;
     }
 
     private ExecutionMode saveMode(Account account, Long strategyId, String instrumentId,
@@ -1003,6 +1013,56 @@ class SignalPlanPollerTest {
         assertThat(shadows).hasSize(1);
         assertThat(shadows.get(0).getReason()).isEqualTo(ShadowOrder.Reason.PLAN_REJECTED.name());
         assertThat(shadows.get(0).getReasonDetail()).contains("无法确定止损价");
+    }
+
+    // —— B15：止损距离超过 payload.max_stop_pct（缺省 8%）→ PLAN_REJECTED，原因码 STOP_TOO_WIDE ——
+
+    @Test
+    void stopWiderThanMaxStopPctRecordsPlanRejected() {
+        Long userId = seedUserId();
+        Account account = newAccount(userId);
+        String instrumentId = ensureCryptoInstrument("SS7");
+        Strategy strategy = newStrategy(userId, instrumentId, "1d");
+        StrategySubscription subscription = newSubscription(
+                strategy, userId, instrumentId, "1d", paperExecution(account));
+        Candle bar = seedBar(instrumentId, "1d", 100);
+        freshCursorAtHead();
+        // 入场 100、止损 90：距离 10% > 显式上限 5%
+        Signal signal = newSignal(strategy.getId(), subscription.getId(), instrumentId, "1d",
+                "BUY", bar.getOpenTime(),
+                Map.of("stop", "90", "target", "130", "max_stop_pct", "0.05"));
+
+        poller.pollOnce();
+
+        assertThat(plansOfSignal(signal.getId())).isEmpty();
+        List<ShadowOrder> shadows = shadowsOfSignal(signal.getId());
+        assertThat(shadows).hasSize(1);
+        assertThat(shadows.get(0).getReason()).isEqualTo(ShadowOrder.Reason.PLAN_REJECTED.name());
+        assertThat(shadows.get(0).getReasonDetail()).contains("STOP_TOO_WIDE");
+    }
+
+    // —— B15：未带上限时按缺省 8%，距离在范围内照常建计划 ——
+
+    @Test
+    void stopWithinDefaultMaxStopPctCreatesPlan() {
+        Long userId = seedUserId();
+        Account account = newAccount(userId);
+        String instrumentId = ensureCryptoInstrument("SS8");
+        Strategy strategy = newStrategy(userId, instrumentId, "1d");
+        StrategySubscription subscription = newSubscription(
+                strategy, userId, instrumentId, "1d", paperExecution(account));
+        Candle bar = seedBar(instrumentId, "1d", 100);
+        freshCursorAtHead();
+        // 入场 100、止损 95：距离 5%，在缺省上限 8% 之内。
+        // 这里直接落库、不走 newSignal 辅助方法，避免夹具注入的 max_stop_pct 覆盖缺省值。
+        Signal signal = signalRepository.save(new Signal(
+                strategy.getId(), null, subscription.getId(), instrumentId, "1d", "BUY",
+                new BigDecimal("1"), bar.getOpenTime(),
+                Map.of("stop", "95", "target", "110"), "signal-plan-test", Instant.now()));
+
+        poller.pollOnce();
+
+        assertThat(plansOfSignal(signal.getId())).hasSize(1);
     }
 
     // —— A5：结算受 shadow-settle-interval-millis 节流 ——

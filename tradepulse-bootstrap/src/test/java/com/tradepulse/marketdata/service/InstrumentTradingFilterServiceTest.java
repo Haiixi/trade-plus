@@ -60,15 +60,17 @@ class InstrumentTradingFilterServiceTest {
     }
 
     @Test
-    void refreshVenueUpsertsOnlyCryptoSpotOfThatVenue() {
+    void refreshVenueUpsertsCryptoSpotAndSwapOfThatVenue() {
         when(client.fetchBinanceSpotFilters()).thenReturn(List.of(
                 new FetchedTradingFilter("BINANCE:SPOT:BTCUSDT",
                         new BigDecimal("0.00001"), new BigDecimal("0.00001"), new BigDecimal("5")),
                 new FetchedTradingFilter("BINANCE:SPOT:ETHUSDT",
                         new BigDecimal("0.0001"), new BigDecimal("0.0001"), null),
-                // 交易所返回了库里没有的标的、以及 SWAP 标的：都不写行
+                // 交易所返回了库里没有的标的：不写行
                 new FetchedTradingFilter("BINANCE:SPOT:UNKNOWNUSDT",
-                        BigDecimal.ONE, BigDecimal.ONE, null),
+                        BigDecimal.ONE, BigDecimal.ONE, null)));
+        // B14：永续规则来自单独的接口，与现货一起写行
+        when(client.fetchBinanceFuturesFilters()).thenReturn(List.of(
                 new FetchedTradingFilter("BINANCE:SWAP:BTC-USDT",
                         BigDecimal.ONE, BigDecimal.ONE, null)));
         when(instrumentRepository.findByAssetClassOrderBySymbolAsc(AssetClass.CRYPTO))
@@ -80,7 +82,7 @@ class InstrumentTradingFilterServiceTest {
 
         int written = service.refreshVenue("BINANCE");
 
-        assertThat(written).isEqualTo(2);
+        assertThat(written).isEqualTo(3);
         verify(filterRepository).upsert(
                 org.mockito.ArgumentMatchers.eq("BINANCE:SPOT:BTCUSDT"),
                 org.mockito.ArgumentMatchers.eq(new BigDecimal("0.00001")),
@@ -95,15 +97,56 @@ class InstrumentTradingFilterServiceTest {
                 org.mockito.ArgumentMatchers.isNull(),
                 org.mockito.ArgumentMatchers.eq(InstrumentTradingFilterService.SOURCE_BINANCE),
                 any());
+        verify(filterRepository).upsert(
+                org.mockito.ArgumentMatchers.eq("BINANCE:SWAP:BTC-USDT"),
+                org.mockito.ArgumentMatchers.eq(BigDecimal.ONE),
+                org.mockito.ArgumentMatchers.eq(BigDecimal.ONE),
+                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq(InstrumentTradingFilterService.SOURCE_BINANCE),
+                any());
         verify(filterRepository, never()).upsert(
                 org.mockito.ArgumentMatchers.eq("BINANCE:SPOT:UNKNOWNUSDT"),
                 any(), any(), any(), anyString(), any());
         verify(filterRepository, never()).upsert(
-                org.mockito.ArgumentMatchers.eq("BINANCE:SWAP:BTC-USDT"),
-                any(), any(), any(), anyString(), any());
-        verify(filterRepository, never()).upsert(
                 org.mockito.ArgumentMatchers.eq("OKX:SPOT:BTC-USDT"),
                 any(), any(), any(), anyString(), any());
+    }
+
+    // —— B14：交易所元数据带回 priceTick 时顺手回填 instruments.tick_size ——
+
+    @Test
+    void refreshVenueBackfillsTickSizeWhenPriceTickPresent() {
+        Instrument btc = instrument("BINANCE:SPOT:BTCUSDT", "BINANCE", "SPOT");
+        when(client.fetchBinanceSpotFilters()).thenReturn(List.of(
+                new FetchedTradingFilter("BINANCE:SPOT:BTCUSDT",
+                        new BigDecimal("0.00001"), new BigDecimal("0.00001"),
+                        new BigDecimal("5"), new BigDecimal("0.01"))));
+        when(client.fetchBinanceFuturesFilters()).thenReturn(List.of());
+        when(instrumentRepository.findByAssetClassOrderBySymbolAsc(AssetClass.CRYPTO))
+                .thenReturn(List.of(btc));
+
+        service.refreshVenue("BINANCE");
+
+        assertThat(btc.getTickSize()).isEqualByComparingTo("0.01");
+        verify(instrumentRepository).save(btc);
+    }
+
+    // —— B14：priceTick 缺失时不回填 tick_size ——
+
+    @Test
+    void refreshVenueLeavesTickSizeUntouchedWithoutPriceTick() {
+        Instrument btc = instrument("BINANCE:SPOT:BTCUSDT", "BINANCE", "SPOT");
+        when(client.fetchBinanceSpotFilters()).thenReturn(List.of(
+                new FetchedTradingFilter("BINANCE:SPOT:BTCUSDT",
+                        new BigDecimal("0.00001"), new BigDecimal("0.00001"), new BigDecimal("5"))));
+        when(client.fetchBinanceFuturesFilters()).thenReturn(List.of());
+        when(instrumentRepository.findByAssetClassOrderBySymbolAsc(AssetClass.CRYPTO))
+                .thenReturn(List.of(btc));
+
+        service.refreshVenue("BINANCE");
+
+        assertThat(btc.getTickSize()).isNull();
+        verify(instrumentRepository, never()).save(any());
     }
 
     @Test

@@ -59,20 +59,28 @@ class InstrumentTradingFilterServiceIntegrationTest {
 
         when(exchangeInfoClient.fetchBinanceSpotFilters()).thenReturn(List.of(
                 new FetchedTradingFilter(spotId,
-                        new BigDecimal("0.00001"), new BigDecimal("0.00001"), new BigDecimal("5")),
+                        new BigDecimal("0.00001"), new BigDecimal("0.00001"), new BigDecimal("5"))));
+        // B14：永续规则来自单独的接口，SWAP 标的同样写行并回填 tick_size
+        when(exchangeInfoClient.fetchBinanceFuturesFilters()).thenReturn(List.of(
                 new FetchedTradingFilter(swapId,
-                        BigDecimal.ONE, BigDecimal.ONE, null)));
+                        BigDecimal.ONE, BigDecimal.ONE, null, new BigDecimal("0.1"))));
 
         int written = service.refreshVenue("BINANCE");
 
-        assertThat(written).isGreaterThanOrEqualTo(1);
+        assertThat(written).isGreaterThanOrEqualTo(2);
         InstrumentTradingFilter saved = filterRepository.findByInstrumentId(spotId).orElseThrow();
         assertThat(saved.getMinQty()).isEqualByComparingTo("0.00001");
         assertThat(saved.getQtyStep()).isEqualByComparingTo("0.00001");
         assertThat(saved.getMinNotional()).isEqualByComparingTo("5");
         assertThat(saved.getSource()).isEqualTo("BINANCE_EXCHANGE_INFO");
-        // SWAP 标的不写行
-        assertThat(filterRepository.findByInstrumentId(swapId)).isEmpty();
+        // SWAP 标的也写行；其 tick_size 由同一份交易所元数据回填
+        InstrumentTradingFilter swapSaved = filterRepository.findByInstrumentId(swapId).orElseThrow();
+        assertThat(swapSaved.getMinQty()).isEqualByComparingTo("1");
+        assertThat(swapSaved.getQtyStep()).isEqualByComparingTo("1");
+        assertThat(swapSaved.getMinNotional()).isNull();
+        assertThat(swapSaved.getSource()).isEqualTo("BINANCE_EXCHANGE_INFO");
+        Instrument swapInstrument = instrumentRepository.findByInstrumentId(swapId).orElseThrow();
+        assertThat(swapInstrument.getTickSize()).isEqualByComparingTo("0.1");
 
         // 再次刷新：upsert 更新同一行（不重复插入）
         when(exchangeInfoClient.fetchBinanceSpotFilters()).thenReturn(List.of(
