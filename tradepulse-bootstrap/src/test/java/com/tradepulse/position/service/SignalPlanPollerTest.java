@@ -27,12 +27,14 @@ import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Order;
+import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.position.domain.ExecutionMode;
 import com.tradepulse.position.domain.ExecutionTaskCursor;
 import com.tradepulse.position.domain.PositionPlan;
 import com.tradepulse.position.domain.ShadowOrder;
+import com.tradepulse.position.domain.StrategyAllocation;
 import com.tradepulse.position.repo.ExecutionModeRepository;
 import com.tradepulse.position.repo.ExecutionTaskCursorRepository;
 import com.tradepulse.position.repo.PositionPlanRepository;
@@ -109,6 +111,12 @@ class SignalPlanPollerTest {
 
     @Autowired
     private OrderRepository orderRepository;
+
+    @Autowired
+    private com.tradepulse.paper.repo.PositionRepository positionRepository;
+
+    @Autowired
+    private com.tradepulse.position.repo.StrategyAllocationRepository allocationRepository;
 
     @Autowired
     private ExecutionTaskCursorRepository cursorRepository;
@@ -331,6 +339,55 @@ class SignalPlanPollerTest {
         assertThat(order.isAutoExecuted()).isTrue();
         assertThat(order.getStrategyId()).isEqualTo(strategy.getId());
         assertThat(shadowsOfSignal(signal.getId())).isEmpty();
+    }
+
+    // —— 场景 2b：B22 反向平仓覆盖多个非默认资金桶 → 每笔平仓单落在各自桶 ——
+
+    @Test
+    void closeOppositeLongKeepsEachBucketOnItsCloseOrder() {
+        Long userId = seedUserId();
+        Account account = newAccount(userId);
+        String instrumentId = ensureCryptoInstrument("SPC");
+        Strategy strategy = newStrategy(userId, instrumentId, "1d");
+        StrategySubscription subscription = newSubscription(
+                strategy, userId, instrumentId, "1d", paperExecution(account));
+        Candle bar = seedBar(instrumentId, "1d", 100);
+        freshCursorAtHead();
+
+        // 同一标的两行多头分属两个非默认资金桶（卖出信号的反向旧仓）；桶按「账户 × 策略」唯一，
+        // 第二个桶挂到另一条策略上（平仓链路只按账户 + 桶定位，不关心桶归属的策略）
+        Strategy otherStrategy = newStrategy(userId, instrumentId, "1d");
+        StrategyAllocation firstBucket = allocationRepository.save(StrategyAllocation.of(
+                userId, account.getId(), strategy.getId(), new BigDecimal("5000"), null));
+        StrategyAllocation secondBucket = allocationRepository.save(StrategyAllocation.of(
+                userId, account.getId(), otherStrategy.getId(), new BigDecimal("5000"), null));
+        Position firstRow = new Position(
+                account.getId(), instrumentId, new BigDecimal("2"), new BigDecimal("100"), null);
+        firstRow.setDirection("LONG");
+        firstRow.setAllocationId(firstBucket.getId());
+        positionRepository.save(firstRow);
+        Position secondRow = new Position(
+                account.getId(), instrumentId, new BigDecimal("3"), new BigDecimal("100"), null);
+        secondRow.setDirection("LONG");
+        secondRow.setAllocationId(secondBucket.getId());
+        positionRepository.save(secondRow);
+
+        Signal signal = newSignal(strategy.getId(), subscription.getId(), instrumentId, "1d",
+                "SELL", bar.getOpenTime(), Map.of("stop", "110", "target", "70"));
+
+        poller.pollOnce();
+
+        // B22 每行各发一笔平仓单：SELL / LONG / CLOSE，且 allocationId 等于被平持仓所在桶
+        List<Order> closes = orderRepository.findByAccountIdAndInstrumentIdAndDirectionAndStatus(
+                account.getId(), instrumentId, "LONG", "NEW");
+        assertThat(closes).hasSize(2);
+        assertThat(closes).allSatisfy(order -> {
+            assertThat(order.getSide()).isEqualTo("SELL");
+            assertThat(order.getDirection()).isEqualTo("LONG");
+            assertThat(order.getPositionEffect()).isEqualTo("CLOSE");
+        });
+        assertThat(closes).extracting(Order::getAllocationId)
+                .containsExactlyInAnyOrder(firstBucket.getId(), secondBucket.getId());
     }
 
     // —— 场景 3：订阅 mode = OFF → 无计划、无影子 ——
@@ -633,44 +690,46 @@ class SignalPlanPollerTest {
     }
 
     /**
-     * 按依赖顺序清理本类独占用户的数据（可重复运行）：信号（连带 CASCADE 影子订单）→ 订阅 /
-     * 版本 / 策略 → 账户（连带 CASCADE 计划 / 订单 / 风控）→ 用户。均包在一个事务里。
+     * 按依赖顺序清理本类独占用户的数据（可重复运行）：账户（连带 CASCADE 计划 / 持仓 / 资金桶 /
+     * 风控）→ 信号 → 订阅 / 版本 / 策略 → 用户。均包在一个事务里。
+     *
+     * <p>账户先于策略删除：策略级联删除 strategy_allocations，而持仓 / 订单 / 计划对资金桶的
+     * 外键没有级联，先删策略会被这些行挡住。
      */
     private void cleanupClassUser() {
-        // 第一个事务清策略 / 信号 / 账户从属数据；用户行放第二个事务删——
+        // 第一个事务清账户从属数据与策略 / 信号；用户行放第二个事务删——
         // 实体间没有映射关联，同一事务里 Hibernate 可能先发 DELETE users 而 FK 报错
         transactionTemplate.executeWithoutResult(status -> {
             userRepository.findByEmailIgnoreCase(CLASS_EMAIL).ifPresent(user -> {
+                List<Long> accountIds = accountRepository.findByUserIdOrderByCreatedAtDesc(user.getId())
+                        .stream().map(Account::getId).toList();
+                if (!accountIds.isEmpty()) {
+                    // 与 PaperService.deleteAccount 同口径但顺序显式化：先停用绑定账户的组合执行
+                    // （否则删账户时 SET NULL 触发 chk_strategy_books_execution_account），
+                    // 再按 fills → orders → accounts 用立即执行的批量 JPQL 删除（orders.account_id 无级联；
+                    // 计划 / 持仓 / 资金桶 / 风控随账户 DB 级 CASCADE），避免逐实体删除的 flush 顺序不确定
+                    accountRepository.findByUserIdOrderByCreatedAtDesc(user.getId()).forEach(account -> {
+                        bookRepository.findByAccountId(account.getId()).forEach(book -> {
+                            book.setExecutionEnabled(false);
+                            book.setUpdatedAt(Instant.now());
+                        });
+                    });
+                    entityManager.createQuery(
+                                    "DELETE FROM Fill f WHERE f.orderId IN "
+                                            + "(SELECT o.id FROM Order o WHERE o.accountId IN :ids)")
+                            .setParameter("ids", accountIds).executeUpdate();
+                    entityManager.createQuery("DELETE FROM Order o WHERE o.accountId IN :ids")
+                            .setParameter("ids", accountIds).executeUpdate();
+                    entityManager.createQuery("DELETE FROM Account a WHERE a.id IN :ids")
+                            .setParameter("ids", accountIds).executeUpdate();
+                    // 本类为融合信号用例建过组合（strategy_books.user_id 无级联）：账户解绑后删除
+                    entityManager.createQuery("DELETE FROM Book b WHERE b.userId = :uid")
+                            .setParameter("uid", user.getId()).executeUpdate();
+                }
                 strategyRepository.findByUserIdOrderByUpdatedAtDesc(user.getId()).forEach(strategy -> {
                     signalRepository.deleteByStrategyId(strategy.getId());
                     strategyRepository.delete(strategy);
                 });
-                List<Long> accountIds = accountRepository.findByUserIdOrderByCreatedAtDesc(user.getId())
-                        .stream().map(Account::getId).toList();
-                if (accountIds.isEmpty()) {
-                    return;
-                }
-                // 与 PaperService.deleteAccount 同口径但顺序显式化：先停用绑定账户的组合执行
-                // （否则删账户时 SET NULL 触发 chk_strategy_books_execution_account），
-                // 再按 fills → orders → accounts 用立即执行的批量 JPQL 删除（orders.account_id 无级联；
-                // 计划 / 持仓 / 风控随账户 DB 级 CASCADE），避免逐实体删除的 flush 顺序不确定
-                accountRepository.findByUserIdOrderByCreatedAtDesc(user.getId()).forEach(account -> {
-                    bookRepository.findByAccountId(account.getId()).forEach(book -> {
-                        book.setExecutionEnabled(false);
-                        book.setUpdatedAt(Instant.now());
-                    });
-                });
-                entityManager.createQuery(
-                                "DELETE FROM Fill f WHERE f.orderId IN "
-                                        + "(SELECT o.id FROM Order o WHERE o.accountId IN :ids)")
-                        .setParameter("ids", accountIds).executeUpdate();
-                entityManager.createQuery("DELETE FROM Order o WHERE o.accountId IN :ids")
-                        .setParameter("ids", accountIds).executeUpdate();
-                entityManager.createQuery("DELETE FROM Account a WHERE a.id IN :ids")
-                        .setParameter("ids", accountIds).executeUpdate();
-                // 本类为融合信号用例建过组合（strategy_books.user_id 无级联）：账户解绑后删除
-                entityManager.createQuery("DELETE FROM Book b WHERE b.userId = :uid")
-                        .setParameter("uid", user.getId()).executeUpdate();
             });
         });
         transactionTemplate.executeWithoutResult(status ->

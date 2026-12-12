@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -125,7 +126,7 @@ class PaperPositionDirectionApiTest {
         assertThat(shortPosition.getId()).isNotNull();
     }
 
-    /** 按资金桶平仓：指定 bucket 后定位到桶内持仓。 */
+    /** 按资金桶平仓：指定 bucket 后定位到桶内持仓，落库的平仓单留在该桶。 */
     @Test
     void closeByAllocation_locatedByBucket() throws Exception {
         String token = loginAccessToken();
@@ -150,6 +151,38 @@ class PaperPositionDirectionApiTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.quantity").value("2"))
                 .andExpect(jsonPath("$.side").value("SELL"));
+
+        // 回归：撮合引擎按订单的 allocation_id 定位持仓行，平仓单必须留在被平持仓的桶
+        List<Order> orders = orderRepository.findByAccountIdAndInstrumentIdAndDirectionAndStatus(
+                internalId, CRYPTO_INSTRUMENT_ID, "LONG", "NEW");
+        assertThat(orders).hasSize(1);
+        Order closing = orders.get(0);
+        assertThat(closing.getAllocationId()).isEqualTo(allocation.getId());
+        assertThat(closing.getPositionEffect()).isEqualTo("CLOSE");
+        assertThat(closing.getDirection()).isEqualTo("LONG");
+        assertThat(closing.getTradeTaskId()).isNull();
+    }
+
+    /** 默认桶持仓平仓：落库的平仓单 allocationId 仍为 null（不能误挂到别的桶）。 */
+    @Test
+    void closeDefaultBucketOrderKeepsNullAllocation() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createCryptoAccount(token);
+        Long internalId = internalAccountId(accountId);
+        savePosition(accountId, CRYPTO_INSTRUMENT_ID, "3", "100", "LONG", 1);
+
+        mockMvc.perform(post(closeUrl(accountId, CRYPTO_INSTRUMENT_ID))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"price\":\"100\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.side").value("SELL"))
+                .andExpect(jsonPath("$.positionEffect").value("CLOSE"));
+
+        List<Order> orders = orderRepository.findByAccountIdAndInstrumentIdAndDirectionAndStatus(
+                internalId, CRYPTO_INSTRUMENT_ID, "LONG", "NEW");
+        assertThat(orders).hasSize(1);
+        assertThat(orders.get(0).getAllocationId()).isNull();
     }
 
     /** 同方向多行（不同桶）且未指定桶：409「该标的该方向存在多条持仓，请指定资金桶」。 */
