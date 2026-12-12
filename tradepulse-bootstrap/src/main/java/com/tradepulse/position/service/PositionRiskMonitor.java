@@ -28,6 +28,7 @@ import com.tradepulse.position.domain.AllocationConfig;
 import com.tradepulse.position.domain.CheckResult;
 import com.tradepulse.position.domain.Decimals;
 import com.tradepulse.position.domain.PositionPlan;
+import com.tradepulse.position.domain.PositionPlanMatcher;
 import com.tradepulse.position.domain.RiskLevelEvaluator;
 import com.tradepulse.position.domain.RiskLimits;
 import com.tradepulse.position.domain.RiskState;
@@ -306,14 +307,15 @@ public class PositionRiskMonitor {
             return;
         }
         String instrumentId = position.getInstrumentId();
+        // 多空并存 / 同向多桶：方向一致、优先同一资金桶的计划
         List<PositionPlan> plans = planRepository
                 .findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
                         account.getId(), instrumentId,
-                        PositionPlan.Status.EXECUTED.name(), PageRequest.of(0, 1));
-        if (plans.isEmpty()) {
+                        PositionPlan.Status.EXECUTED.name(), PageRequest.of(0, 50));
+        PositionPlan plan = PositionPlanMatcher.latestFor(plans, position).orElse(null);
+        if (plan == null) {
             return;
         }
-        PositionPlan plan = plans.get(0);
         Map<?, ?> input = jsonMapper.readValue(plan.getInput(), Map.class);
         BigDecimal price = mark.get();
         boolean isLong = isLong(position, input);

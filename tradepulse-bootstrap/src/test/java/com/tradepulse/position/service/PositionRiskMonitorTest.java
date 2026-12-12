@@ -141,16 +141,30 @@ class PositionRiskMonitorTest {
     }
 
     private void givenExecutedPlan(String instrument, String side, String stop, String target) {
+        PositionPlan plan = executedPlan(instrument, side, stop, target, null);
+        when(planRepository.findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
+                eq(ACCOUNT_ID), eq(instrument), eq("EXECUTED"), eq(PageRequest.of(0, 50))))
+                .thenReturn(List.of(plan));
+    }
+
+    /** 已执行计划夹具：资金桶可空（null = 默认桶），交给匹配器按方向 + 桶挑。 */
+    private PositionPlan executedPlan(
+            String instrument, String side, String stop, String target, Long allocationId) {
         String input = "{\"instrumentId\":\"" + instrument + "\",\"leverage\":2,\"side\":\"" + side
                 + "\",\"stopMode\":\"PRICE\",\"entry\":\"100\",\"stop\":\"" + stop
                 + "\",\"target\":" + (target == null ? "null" : "\"" + target + "\"")
                 + ",\"period\":\"INTRADAY\",\"riskLevel\":null}";
         PositionPlan plan = PositionPlan.draft(
                 USER_ID, ACCOUNT_ID, instrument, "PRICE", input, "{\"qty\":\"1\"}", "{\"allowed\":true}");
+        plan.setAllocationId(allocationId);
         plan.moveTo(PositionPlan.Status.EXECUTED);
+        return plan;
+    }
+
+    private void givenExecutedPlans(String instrument, PositionPlan... plans) {
         when(planRepository.findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
-                eq(ACCOUNT_ID), eq(instrument), eq("EXECUTED"), eq(PageRequest.of(0, 1))))
-                .thenReturn(List.of(plan));
+                eq(ACCOUNT_ID), eq(instrument), eq("EXECUTED"), eq(PageRequest.of(0, 50))))
+                .thenReturn(List.of(plans));
     }
 
     private void givenMark(String price) {
@@ -303,6 +317,59 @@ class PositionRiskMonitorTest {
         assertThat(published.type()).isEqualTo("SL_TP_TRIGGERED");
         assertThat(published.eventKey()).isEqualTo("sl-tp:" + ACCOUNT_ID + ":" + INSTRUMENT + ":TAKE_PROFIT");
         assertThat(published.body()).contains("空头").contains("止盈价 90");
+    }
+
+    /** 多空并存：现价只穿过空头计划的止损，只针对空头计划告警，不套用多头计划。 */
+    @Test
+    void multiDirectionUsesPlanOfMatchingDirection() {
+        Position longRow = new Position(
+                ACCOUNT_ID, INSTRUMENT, new BigDecimal("1"), new BigDecimal("100"), null);
+        longRow.setDirection("LONG");
+        longRow.setAllocationId(1L);
+        Position shortRow = new Position(
+                ACCOUNT_ID, INSTRUMENT, new BigDecimal("1"), new BigDecimal("100"), null);
+        shortRow.setDirection("SHORT");
+        shortRow.setAllocationId(1L);
+        givenPositions(longRow, shortRow);
+        PositionPlan shortPlan = executedPlan(INSTRUMENT, "SHORT", "110", "90", 1L);
+        PositionPlan longPlan = executedPlan(INSTRUMENT, "LONG", "90", null, 1L);
+        givenExecutedPlans(INSTRUMENT, shortPlan, longPlan);
+        givenMark("115");
+
+        monitor.monitorAccount(account);
+
+        assertThat(monitor.activeAlertCount(ACCOUNT_ID)).isEqualTo(1);
+        Published published = publish(0);
+        assertThat(published.type()).isEqualTo("SL_TP_TRIGGERED");
+        assertThat(published.eventKey()).endsWith(":STOP_LOSS");
+        assertThat(published.body()).contains("空头").contains("止损价 110").doesNotContain("止损价 90");
+        assertThat(published.payload()).contains("\"planPublicId\":\"" + shortPlan.getPublicId() + "\"");
+    }
+
+    /** 同向两桶：现价只穿过其中一桶计划的止损，告警指向那一桶的计划。 */
+    @Test
+    void sameDirectionDifferentBucketsUseOwnPlan() {
+        Position firstBucketRow = new Position(
+                ACCOUNT_ID, INSTRUMENT, new BigDecimal("1"), new BigDecimal("100"), null);
+        firstBucketRow.setDirection("LONG");
+        firstBucketRow.setAllocationId(1L);
+        Position secondBucketRow = new Position(
+                ACCOUNT_ID, INSTRUMENT, new BigDecimal("1"), new BigDecimal("100"), null);
+        secondBucketRow.setDirection("LONG");
+        secondBucketRow.setAllocationId(2L);
+        givenPositions(firstBucketRow, secondBucketRow);
+        PositionPlan firstBucketPlan = executedPlan(INSTRUMENT, "LONG", "90", null, 1L);
+        PositionPlan secondBucketPlan = executedPlan(INSTRUMENT, "LONG", "95", null, 2L);
+        givenExecutedPlans(INSTRUMENT, firstBucketPlan, secondBucketPlan);
+        givenMark("93");
+
+        monitor.monitorAccount(account);
+
+        assertThat(monitor.activeAlertCount(ACCOUNT_ID)).isEqualTo(1);
+        Published published = publish(0);
+        assertThat(published.type()).isEqualTo("SL_TP_TRIGGERED");
+        assertThat(published.body()).contains("止损价 95").doesNotContain("止损价 90");
+        assertThat(published.payload()).contains("\"planPublicId\":\"" + secondBucketPlan.getPublicId() + "\"");
     }
 
     @Test

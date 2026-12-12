@@ -2,7 +2,9 @@ package com.tradepulse.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -73,6 +75,12 @@ class PaperPositionDirectionApiTest {
 
     @Autowired
     private StrategyAllocationRepository allocationRepository;
+
+    @Autowired
+    private com.tradepulse.position.repo.PositionPlanRepository positionPlanRepository;
+
+    @Autowired
+    private tools.jackson.databind.json.JsonMapper jsonMapper;
 
     @MockitoBean
     private OkxVerifyClient okxVerifyClient;
@@ -262,9 +270,54 @@ class PaperPositionDirectionApiTest {
                 .andExpect(jsonPath("$.messageZh").value("资金桶不存在"));
     }
 
+    /** 同标的两桶各一行多头、各有已执行计划：两行的止损止盈各取自己那一桶的计划。 */
+    @Test
+    void positionsInDifferentBucketsUseOwnPlanStopTarget() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createCryptoAccount(token);
+        Long internalId = internalAccountId(accountId);
+        Long userId = accountRepository.findByPublicId(UUID.fromString(accountId)).orElseThrow().getUserId();
+        StrategyAllocation firstBucket = saveAllocation(userId, internalId);
+        StrategyAllocation secondBucket = saveAllocation(userId, internalId);
+
+        Position firstRow = new Position(internalId, CRYPTO_INSTRUMENT_ID,
+                new BigDecimal("1"), new BigDecimal("100"), null);
+        firstRow.setAllocationId(firstBucket.getId());
+        positionRepository.save(firstRow);
+        Position secondRow = new Position(internalId, CRYPTO_INSTRUMENT_ID,
+                new BigDecimal("1"), new BigDecimal("100"), null);
+        secondRow.setAllocationId(secondBucket.getId());
+        positionRepository.save(secondRow);
+
+        saveExecutedPlan(userId, internalId, "{\"side\":\"LONG\",\"stop\":\"90\",\"target\":\"120\"}",
+                Instant.now().minusSeconds(3600), firstBucket.getId());
+        saveExecutedPlan(userId, internalId, "{\"side\":\"LONG\",\"stop\":\"95\",\"target\":\"130\"}",
+                Instant.now().minusSeconds(1800), secondBucket.getId());
+
+        String body = mockMvc.perform(get("/api/v1/paper/accounts/" + accountId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.positions", hasSize(2)))
+                .andReturn().getResponse().getContentAsString();
+
+        // 两行都按桶匹配：第一桶 90/120，第二桶 95/130
+        var byBucket = jsonMapper.readTree(body).get("positions");
+        java.util.Map<String, String> stopByBucket = new java.util.HashMap<>();
+        java.util.Map<String, String> targetByBucket = new java.util.HashMap<>();
+        for (tools.jackson.databind.JsonNode node : byBucket) {
+            stopByBucket.put(node.get("allocationPublicId").asString(), node.get("stopPrice").asString());
+            targetByBucket.put(node.get("allocationPublicId").asString(), node.get("targetPrice").asString());
+        }
+        assertThat(stopByBucket)
+                .containsEntry(firstBucket.getPublicId().toString(), "90")
+                .containsEntry(secondBucket.getPublicId().toString(), "95");
+        assertThat(targetByBucket)
+                .containsEntry(firstBucket.getPublicId().toString(), "120")
+                .containsEntry(secondBucket.getPublicId().toString(), "130");
+    }
+
     // ------------------------------------------------------------------
     // 强制删除
-
     /** 强删带方向参数：只删指定方向的行。 */
     @Test
     void forceDeleteWithDirection_deletesOnlyThatRow() throws Exception {
@@ -328,6 +381,18 @@ class PaperPositionDirectionApiTest {
         strategy = strategyRepository.save(strategy);
         return allocationRepository.save(StrategyAllocation.of(
                 userId, accountId, strategy.getId(), new BigDecimal("5000"), null));
+    }
+
+    /** 已执行计划夹具：input 带 side / stop / target，资金桶按参数落库。 */
+    private void saveExecutedPlan(
+            Long userId, Long accountId, String input, Instant createdAt, Long allocationId) {
+        com.tradepulse.position.domain.PositionPlan plan = com.tradepulse.position.domain.PositionPlan.draft(
+                userId, accountId, CRYPTO_INSTRUMENT_ID, "PRICE", input, "{}", "{\"pass\":true}");
+        plan.moveTo(com.tradepulse.position.domain.PositionPlan.Status.EXECUTED);
+        plan.setAllocationId(allocationId);
+        plan.setCreatedAt(createdAt);
+        plan.setUpdatedAt(createdAt);
+        positionPlanRepository.save(plan);
     }
 
     private void markTestAccount(String token, String accountId) throws Exception {

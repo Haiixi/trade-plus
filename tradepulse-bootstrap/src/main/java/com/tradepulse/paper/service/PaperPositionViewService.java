@@ -19,6 +19,7 @@ import com.tradepulse.paper.dto.response.PositionResponse;
 import com.tradepulse.paper.repo.FillRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.position.domain.PositionPlan;
+import com.tradepulse.position.domain.PositionPlanMatcher;
 import com.tradepulse.position.repo.PositionPlanRepository;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.service.AccountValuationService;
@@ -114,11 +115,12 @@ public class PaperPositionViewService {
                         .divide(effectiveMargin, PCT_SCALE, RoundingMode.HALF_UP)
                         .stripTrailingZeros().toPlainString();
 
-        // 止损 / 止盈：同账户同标的、方向一致、最近一次 EXECUTED 计划的 input.stop / input.target
+        // 止损 / 止盈：同账户同标的、方向一致、优先同一资金桶的最近一次 EXECUTED 计划
         BigDecimal stopPrice = null;
         BigDecimal targetPrice = null;
         PositionPlan plan = latestExecutedPlanOfDirection(
-                account.getId(), position.getInstrumentId(), direction);
+                account.getId(), position.getInstrumentId(), position)
+                .orElse(null);
         if (plan != null) {
             BigDecimal[] stopTarget = parseStopTarget(plan);
             stopPrice = stopTarget[0];
@@ -182,36 +184,15 @@ public class PaperPositionViewService {
     }
 
     /**
-     * 同账户同标的、方向一致、最近一次 EXECUTED 的计划：先在最近若干条里找方向匹配的，
-     * 找不到再扩大范围；最多扫描 20 条，避免逐条无限查询。
+     * 同账户同标的、方向一致、优先同一资金桶的最近一次 EXECUTED 计划：取最近 50 条交给
+     * {@link PositionPlanMatcher}，避免多空并存 / 同向多桶时套用别的计划。
      */
-    private PositionPlan latestExecutedPlanOfDirection(
-            Long accountId, String instrumentId, String direction) {
+    private Optional<PositionPlan> latestExecutedPlanOfDirection(
+            Long accountId, String instrumentId, Position position) {
         List<PositionPlan> plans = planRepository
                 .findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
-                        accountId, instrumentId, PositionPlan.Status.EXECUTED.name(), PageRequest.of(0, 20));
-        for (PositionPlan plan : plans) {
-            String planDirection = planDirectionOf(plan);
-            if (planDirection != null && planDirection.equalsIgnoreCase(direction)) {
-                return plan;
-            }
-        }
-        return null;
-    }
-
-    /** 计划 input.side（LONG / SHORT）；缺失按 LONG（旧计划都是多头），解析失败返回 null（跳过该计划）。 */
-    private String planDirectionOf(PositionPlan plan) {
-        try {
-            Map<?, ?> input = jsonMapper.readValue(plan.getInput(), Map.class);
-            Object side = input == null ? null : input.get("side");
-            if (side == null || String.valueOf(side).isBlank()) {
-                return DIRECTION_LONG;
-            }
-            return String.valueOf(side).trim().toUpperCase(java.util.Locale.ROOT);
-        } catch (RuntimeException ex) {
-            log.warn("计划 {} 的 input 解析失败，跳过方向匹配：{}", plan.getPublicId(), ex.getMessage());
-            return null;
-        }
+                        accountId, instrumentId, PositionPlan.Status.EXECUTED.name(), PageRequest.of(0, 50));
+        return PositionPlanMatcher.latestFor(plans, position);
     }
 
     /** 计划 input JSON 的 stop / target；JSON 非法或字段缺失 / 非数字时为 null（不阻断视图）。 */

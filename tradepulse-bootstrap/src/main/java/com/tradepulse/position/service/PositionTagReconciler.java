@@ -12,6 +12,7 @@ import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.position.domain.Layer;
 import com.tradepulse.position.domain.PositionPlan;
+import com.tradepulse.position.domain.PositionPlanMatcher;
 import com.tradepulse.position.domain.PositionTag;
 import com.tradepulse.position.repo.PositionPlanRepository;
 import com.tradepulse.position.repo.PositionTagRepository;
@@ -46,16 +47,19 @@ public class PositionTagReconciler {
             if (positionTagRepository.findByPositionId(position.getId()).isPresent()) {
                 continue;
             }
+            // 多空并存 / 同向多桶：按持仓方向挑计划，优先同一资金桶
             List<PositionPlan> plans = planRepository
                     .findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
                             position.getAccountId(),
                             position.getInstrumentId(),
                             PositionPlan.Status.EXECUTED.name(),
-                            PageRequest.of(0, 1));
-            if (plans.isEmpty()) {
+                            PageRequest.of(0, 50));
+            PositionTag tag = PositionPlanMatcher.latestFor(plans, position)
+                    .map(plan -> buildTag(position, plan))
+                    .orElse(null);
+            if (tag == null) {
                 continue;
             }
-            PositionTag tag = buildTag(position, plans.get(0));
             positionTagRepository.save(tag);
             tagged++;
         }
