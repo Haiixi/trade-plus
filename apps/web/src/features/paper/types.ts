@@ -112,7 +112,7 @@ export type AccountDetail = AccountSummary & {
   marginTrading?: boolean | null;
 };
 
-/** 模拟盘战绩：FILLED 订单 FIFO 配对（每笔产生平仓的 SELL 计一笔）。 */
+/** 模拟盘战绩：FILLED 订单 FIFO 配对（多头买入开仓、卖出平仓，空头相反；每笔产生平仓的成交计一笔）。 */
 export type AccountStats = {
   accountPublicId: string;
   /** winCount / closedTrades；无平仓交易时为 null。 */

@@ -580,8 +580,9 @@ public class PaperService {
     }
 
     /**
-     * FIFO 配对：BUY 入队、SELL 依序平仓。每笔产生实际平仓的 SELL 计一笔 closed trade，该笔已实现
-     * 盈亏为正记一次胜。配对与盈亏口径统一收敛到 {@link ClosedTradeCalculator}（三项限额共用）。
+     * FIFO 配对按「标的 + 方向」进行：多头 BUY 入队、SELL 依序平仓；空头相反，SELL 入队、BUY 依序平仓。
+     * 每笔产生实际平仓的成交计一笔 closed trade，该笔已实现盈亏为正记一次胜。
+     * 配对与盈亏口径统一收敛到 {@link ClosedTradeCalculator}（三项限额共用）。
      */
     static AccountStatsResponse computeStats(List<Order> filledOrdersAsc, UUID accountPublicId) {
         List<ClosedTradeCalculator.ClosedTrade> trades = ClosedTradeCalculator.calculate(filledOrdersAsc);

@@ -185,7 +185,7 @@ public class InstrumentTradingFilterService {
         String source = "BINANCE".equals(venue) ? SOURCE_BINANCE : SOURCE_OKX;
 
         Integer count = requiresNewTx.execute(status -> {
-            // 只处理库里「加密货币 + 现货 + 该交易所」的标的：缺规则的标的不写行
+            // 只处理库里「加密货币 + 该交易所」且交易所返回了规则的标的（现货与永续都写）：缺规则的标的不写行
             List<Instrument> matched = instrumentRepository.findByAssetClassOrderBySymbolAsc(AssetClass.CRYPTO)
                     .stream()
                     .filter(instrument -> venue.equalsIgnoreCase(instrument.getVenue()))

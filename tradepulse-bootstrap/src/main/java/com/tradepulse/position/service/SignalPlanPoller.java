@@ -340,7 +340,7 @@ public class SignalPlanPoller {
     }
 
     /**
-     * B22：检测同账户同标的的反向旧仓（PAPER 只支持多头持仓）。
+     * B22：检测同账户同标的的反向旧仓（多空都处理：卖出信号平多头，买入信号平空头；覆盖该账户该标的的全部资金桶）。
      * 反向信号到达时先按市价平掉旧仓；新仓计划由调用方标记为人工确认。
      */
     private ReversalOutcome closeOppositeLong(ExecutionContext ctx, Signal signal, Side side) {
