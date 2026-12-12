@@ -30,6 +30,11 @@ def _dec_str(value: Any) -> str:
     return str(value)
 
 
+def tick_size_text(value: Any) -> str | None:
+    """tick_size → 策略 ctx 与区域计算用的十进制串；None（未回填）原样返回 None。"""
+    return None if value is None else _dec_str(value)
+
+
 def _bar_from_row(row: dict[str, Any]) -> dict[str, str]:
     open_time = row["open_time"]
     if isinstance(open_time, datetime):

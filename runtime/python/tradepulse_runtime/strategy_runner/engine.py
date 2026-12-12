@@ -242,8 +242,7 @@ def handle_candle(
         return None
 
     current = next(b for b in bars if _open_times_equal(b["open_time"], event_ot))
-    tick_size = db.fetch_instrument_tick_size(conn, instrument_id)
-    tick_size_text = None if tick_size is None else _dec_str(tick_size)
+    tick_size_text = db.tick_size_text(db.fetch_instrument_tick_size(conn, instrument_id))
 
     # Always re-read ACTIVE from DB so auto-ERROR stops scheduling immediately.
     db_rows = db.fetch_active_strategies(conn, instrument_id, interval)
