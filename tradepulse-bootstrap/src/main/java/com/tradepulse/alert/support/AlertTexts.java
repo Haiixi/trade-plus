@@ -35,6 +35,8 @@ public final class AlertTexts {
             case "DIRECTION_VETOED" -> "方向被权限拦截";
             case "REVERSAL_WATCH" -> "权限转向观察";
             case "MTF_CONFLICT" -> "多周期冲突";
+            case "POSITION_LIQUIDATED" -> "已强平";
+            case "MARGIN_WARNING" -> "逼近强平";
             default -> "系统提醒";
         };
     }
@@ -157,6 +159,19 @@ public final class AlertTexts {
             case "SWING" -> "波段";
             case "POSITION" -> "长线";
             default -> code;
+        };
+    }
+
+    /** 持仓方向中文（需求 A12）：LONG → 做多、SHORT → 做空，其余原样。 */
+    public static String directionZh(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String direction = raw.trim();
+        return switch (direction.toUpperCase()) {
+            case "LONG" -> "做多";
+            case "SHORT" -> "做空";
+            default -> direction;
         };
     }
 

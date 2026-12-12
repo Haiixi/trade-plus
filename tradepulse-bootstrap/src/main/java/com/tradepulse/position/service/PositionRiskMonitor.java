@@ -1,9 +1,11 @@
 package com.tradepulse.position.service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -17,6 +19,7 @@ import org.springframework.stereotype.Component;
 
 import com.tradepulse.alert.domain.AlertLevel;
 import com.tradepulse.alert.service.AlertEventService;
+import com.tradepulse.alert.support.AlertTexts;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.AccountRepository;
@@ -45,15 +48,18 @@ import tools.jackson.databind.json.JsonMapper;
  *   {@code DRAWDOWN_ALERT}，只在熔断首次触发时发送，不再另发 {@code RISK_LIMIT_BREACH}）；</li>
  *   <li>止损 / 止盈触发：与最近一次 EXECUTED 计划的 stop / target 比较，
  *   发 {@code SL_TP_TRIGGERED}——<b>只告警，不自动平仓</b>；</li>
- *   <li>距强平缓冲 ≥ 80%：仅 LIVE 账户且分仓杠杆 &gt; 1，发 {@code RISK_LIMIT_BREACH}（CRITICAL）。</li>
+ *   <li>距强平缓冲 ≥ 80%：仅 LIVE 账户且分仓杠杆 &gt; 1，发 {@code RISK_LIMIT_BREACH}（CRITICAL）；</li>
+ *   <li>逼近强平：PAPER 持仓（杠杆 &gt; 1 或方向为 SHORT）不利变动达到强平变动的 80%，
+ *   发 {@code MARGIN_WARNING}（WARN）——按设计文档的规划假设，仅加密货币账户会开空 / 用杠杆。</li>
  * </ul>
  *
  * <p>止损止盈与强平告警做事件级去重（进程内缓存，按结构化键 {@link DedupKey} 成组）：
  * 同一持仓同一类型在条件持续期间只报一次，条件消失或换计划、持仓清零后重新计数——
  * <ul>
  *   <li>止损止盈键绑定最近一次 EXECUTED 计划 publicId（scope），换计划即重新计数；</li>
- *   <li>强平键 scope 固定；</li>
- *   <li>每轮处理账户前，把「本账户已无持仓」的标的整组删除（持仓平掉、重挂仓可再次告警），
+ *   <li>LIVE 强平键 scope 固定；PAPER 逼近强平键 scope 带持仓方向（多空并存各自独立）；</li>
+ *   <li>每轮处理账户前，把「本账户已无持仓」的标的整组删除；逼近强平键按「标的 + 方向」
+ *   判断是否还有持仓（多头平掉、空头仍在时多头键也会删除）——持仓平掉、重挂仓可再次告警，
  *   缓存有界、不存在无限增长路径。</li>
  * </ul>
  * 单个账户 / 单个持仓出错只记日志，不影响其它账户。
@@ -66,10 +72,14 @@ public class PositionRiskMonitor {
     public static final String TYPE_SL_TP = "SL_TP_TRIGGERED";
     public static final String TYPE_RISK_LEVEL_CHANGED = "RISK_LEVEL_CHANGED";
     public static final String TYPE_RISK_LIMIT_BREACH = "RISK_LIMIT_BREACH";
+    public static final String TYPE_MARGIN_WARNING = "MARGIN_WARNING";
 
     /** 止损 / 止盈去重的类型段。 */
     static final String KEY_STOP_LOSS = "STOP_LOSS";
     static final String KEY_TAKE_PROFIT = "TAKE_PROFIT";
+    /** 逼近强平去重的类型段；scope 为 {@code margin-warning:<方向>}。 */
+    static final String KEY_MARGIN_WARNING = "MARGIN_WARNING";
+    static final String MARGIN_WARNING_SCOPE_PREFIX = "margin-warning:";
 
     /** 距强平告警缓冲：不利变动达到强平变动的 80% 即告警。 */
     static final BigDecimal LIQUIDATION_BUFFER_RATIO = new BigDecimal("0.8");
@@ -104,6 +114,12 @@ public class PositionRiskMonitor {
 
         static DedupKey liquidation(Long accountId, String instrumentId) {
             return new DedupKey(accountId, instrumentId, "liquidation", "BUFFER");
+        }
+
+        /** 逼近强平：scope 带方向，同一标的多空并存时各自独立。 */
+        static DedupKey marginWarning(Long accountId, String instrumentId, String direction) {
+            return new DedupKey(accountId, instrumentId,
+                    MARGIN_WARNING_SCOPE_PREFIX + direction, KEY_MARGIN_WARNING);
         }
     }
 
@@ -183,6 +199,12 @@ public class PositionRiskMonitor {
                 log.warn("账户 {} 持仓 {} 强平缓冲检查失败：{}",
                         account.getId(), instrumentId, ex.getMessage());
             }
+            try {
+                checkMarginWarning(account, position);
+            } catch (RuntimeException ex) {
+                log.warn("账户 {} 持仓 {} 逼近强平检查失败：{}",
+                        account.getId(), instrumentId, ex.getMessage());
+            }
         }
     }
 
@@ -251,8 +273,25 @@ public class PositionRiskMonitor {
                 .filter(position -> position.getQuantity() != null && position.getQuantity().signum() != 0)
                 .map(Position::getInstrumentId)
                 .collect(java.util.stream.Collectors.toSet());
-        activeAlerts.keySet().removeIf(
-                key -> key.accountId() == accountId && !openInstruments.contains(key.instrumentId()));
+        // 逼近强平键按「标的 + 方向」判断：多头平掉、同一标的空头仍在时，多头的键也要清掉
+        Map<String, Set<String>> openDirections = positions.stream()
+                .filter(position -> position.getQuantity() != null && position.getQuantity().signum() != 0)
+                .collect(java.util.stream.Collectors.groupingBy(
+                        Position::getInstrumentId,
+                        java.util.stream.Collectors.mapping(
+                                PositionRiskMonitor::directionOf, java.util.stream.Collectors.toSet())));
+        activeAlerts.keySet().removeIf(key -> {
+            if (key.accountId() != accountId) {
+                return false;
+            }
+            if (KEY_MARGIN_WARNING.equals(key.kind())) {
+                String direction = key.scope().startsWith(MARGIN_WARNING_SCOPE_PREFIX)
+                        ? key.scope().substring(MARGIN_WARNING_SCOPE_PREFIX.length())
+                        : "";
+                return !openDirections.getOrDefault(key.instrumentId(), Set.of()).contains(direction);
+            }
+            return !openInstruments.contains(key.instrumentId());
+        });
     }
 
     /** 测试观察用：该账户当前持有的去重键数量。 */
@@ -396,6 +435,121 @@ public class PositionRiskMonitor {
             activeAlerts.remove(dedupKey);
             log.warn("账户 {} 强平缓冲告警发送失败：{}", account.getId(), ex.getMessage());
         }
+    }
+
+    // —— 逼近强平（PAPER 杠杆 / 空头持仓） ——
+
+    /**
+     * 逼近强平提醒（需求 A12，按设计文档的规划假设：逐仓、仅加密货币账户可开空 / 用杠杆）：
+     * 不利变动达到强平变动（1/L − 维持保证金率）的 80% 时发 {@code MARGIN_WARNING}。
+     * 现价取展示口径 {@link AccountValuationService#latestClose}（与引擎强平 K 线最多差一根，已知限制）。
+     */
+    private void checkMarginWarning(Account account, Position position) {
+        String direction = directionOf(position);
+        String instrumentId = position.getInstrumentId();
+        int leverage = position.getLeverage() == null ? 1 : position.getLeverage();
+        boolean isLong = !"SHORT".equals(direction);
+        boolean eligible = leverage > 1 || !isLong;
+        DedupKey dedupKey = DedupKey.marginWarning(account.getId(), instrumentId, direction);
+        // LIVE 账户不发 MARGIN_WARNING（仍走原有 RISK_LIMIT_BREACH 强平缓冲）
+        if (!"PAPER".equalsIgnoreCase(account.getMode())
+                || !eligible
+                || position.getQuantity() == null
+                || position.getQuantity().signum() <= 0) {
+            activeAlerts.remove(dedupKey);
+            return;
+        }
+        BigDecimal avgPrice = position.getAvgPrice();
+        if (avgPrice == null || avgPrice.signum() <= 0) {
+            return;
+        }
+        Optional<BigDecimal> mark = valuation.latestClose(instrumentId);
+        if (mark.isEmpty()) {
+            return;
+        }
+        BigDecimal liquidationMove = BigDecimal.ONE
+                .divide(BigDecimal.valueOf(leverage), Decimals.MC)
+                .subtract(SizingInput.DEFAULT_MAINTENANCE_MARGIN_RATE);
+        if (liquidationMove.signum() <= 0) {
+            activeAlerts.remove(dedupKey);
+            return;
+        }
+        BigDecimal price = mark.get();
+        BigDecimal adverse = isLong
+                ? avgPrice.subtract(price).divide(avgPrice, Decimals.MC)
+                : price.subtract(avgPrice).divide(avgPrice, Decimals.MC);
+        BigDecimal threshold = liquidationMove.multiply(LIQUIDATION_BUFFER_RATIO);
+        if (adverse.compareTo(threshold) < 0) {
+            // 条件消失：清除去重状态，下次达到阈值重新告警
+            activeAlerts.remove(dedupKey);
+            return;
+        }
+        if (activeAlerts.putIfAbsent(dedupKey, Boolean.TRUE) != null) {
+            return;
+        }
+        BigDecimal liquidationPrice = liquidationPriceOf(position, avgPrice, leverage, isLong);
+        BigDecimal remainingBufferPct = BigDecimal.ONE
+                .subtract(adverse.divide(liquidationMove, Decimals.MC))
+                .multiply(Decimals.HUNDRED)
+                .setScale(1, RoundingMode.HALF_UP);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("accountId", account.getId());
+        payload.put("instrumentId", instrumentId);
+        payload.put("direction", direction);
+        payload.put("leverage", leverage);
+        payload.put("markPrice", price.toPlainString());
+        payload.put("liquidationPrice", liquidationPrice == null ? null : liquidationPrice.toPlainString());
+        payload.put("adversePct", percentValue(adverse));
+        payload.put("thresholdPct", percentValue(threshold));
+        try {
+            alertEventService.publish(
+                    account.getUserId(),
+                    TYPE_MARGIN_WARNING,
+                    AlertLevel.WARN,
+                    "逼近强平：" + AlertTexts.shortSymbol(instrumentId),
+                    "标的 " + AlertTexts.shortSymbol(instrumentId)
+                            + "（" + AlertTexts.directionZh(direction) + "，杠杆 " + leverage + " 倍）现价 "
+                            + AlertTexts.number(price) + "，强平价 "
+                            + (liquidationPrice == null ? "—" : AlertTexts.number(liquidationPrice))
+                            + "，剩余缓冲 " + remainingBufferPct.toPlainString()
+                            + "%，请减仓或追加保证金",
+                    jsonMapper.writeValueAsString(payload),
+                    "margin-warning:" + account.getId() + ":" + instrumentId + ":" + direction);
+        } catch (RuntimeException ex) {
+            // 发送失败时移除去重键，下一轮可重试（与强平缓冲告警一致）
+            activeAlerts.remove(dedupKey);
+            log.warn("账户 {} 持仓 {} 逼近强平告警发送失败：{}",
+                    account.getId(), instrumentId, ex.getMessage());
+        }
+    }
+
+    /** 强平价：优先用持仓列，为空时按设计 §7.1 公式（多头 均价 × (1 − 1/L + m)，空头对称）计算。 */
+    private static BigDecimal liquidationPriceOf(
+            Position position, BigDecimal avgPrice, int leverage, boolean isLong) {
+        if (position.getLiquidationPrice() != null) {
+            return position.getLiquidationPrice();
+        }
+        BigDecimal inverseLeverage = BigDecimal.ONE.divide(BigDecimal.valueOf(leverage), Decimals.MC);
+        if (isLong) {
+            return avgPrice.multiply(BigDecimal.ONE.subtract(inverseLeverage)
+                    .add(SizingInput.DEFAULT_MAINTENANCE_MARGIN_RATE));
+        }
+        return avgPrice.multiply(BigDecimal.ONE.add(inverseLeverage)
+                .subtract(SizingInput.DEFAULT_MAINTENANCE_MARGIN_RATE));
+    }
+
+    /** 小数比率 → 百分数数值（payload 用，保留 4 位小数）。 */
+    private static BigDecimal percentValue(BigDecimal ratio) {
+        return ratio.multiply(Decimals.HUNDRED).setScale(4, RoundingMode.HALF_UP);
+    }
+
+    /** 持仓方向：direction 列为准（需求 A12），为空再按数量符号推断。 */
+    private static String directionOf(Position position) {
+        String direction = position.getDirection();
+        if (direction != null && !direction.isBlank()) {
+            return direction.trim().toUpperCase();
+        }
+        return position.getQuantity() != null && position.getQuantity().signum() < 0 ? "SHORT" : "LONG";
     }
 
     // —— 小工具 ——

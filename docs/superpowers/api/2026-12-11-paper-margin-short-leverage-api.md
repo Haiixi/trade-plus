@@ -2,9 +2,9 @@
 
 > 对齐设计：[2026-12-11-paper-margin-short-leverage-design.md](../specs/2026-12-11-paper-margin-short-leverage-design.md)
 > 关联需求：风控需求 §6.3、§16.10；总清单 A12、B22
-> 关联批次：`pir/2026-12-11-002-paper-short-leverage/`
+> 历史批次：`pir/2026-12-11-002-paper-short-leverage/`（PIR 目录仅作历史记录，不再更新；当前流程为主会话规划、子智能体实施、主会话评审）
 
-本文记录模拟盘支持做空与杠杆后的接口契约。文中路径与现有字段以 `tradepulse-bootstrap/src/main/java/com/tradepulse/paper/api/PaperController.java` 及相关 DTO 的核对结果为准；新增字段为待实现形态，实施时以同批代码为准（撰写期间另有并发任务在改这些 DTO，若代码已先落地，以代码字段为准并在实现轮同步本文）。
+本文记录模拟盘支持做空与杠杆后的接口契约，已按 `tradepulse-bootstrap/src/main/java/com/tradepulse/paper/` 下的控制器、DTO 与服务实现核对（2026-12-12）。
 
 四项产品口径（保证金模式、多空并存、强平规则、适用范围）仍是**待用户确认的规划假设**，见设计 §3；本文按设计 §3 的默认取值编写，不表示用户已确认：
 
@@ -82,7 +82,7 @@ POST /api/v1/paper/orders
 | 不传 | 传 | 由 `side` 与开平唯一确定：`BUY` + `OPEN` → `LONG`；`SELL` + `OPEN` → `SHORT`；`SELL` + `CLOSE` → `LONG`；`BUY` + `CLOSE` → `SHORT` |
 | 传 | 传 | 必须匹配 2.3 的合法组合 |
 
-第 2 行的「只传 `direction`」与第 3 行的「只传 `positionEffect`」是本文补充的推断顺序，在 Java 接口层完成推断后再落库，保证引擎读到的是完整三元组。若实现选择对「只传其一且无法唯一确定」的请求直接返回 400，也可以接受，但必须同步本文。
+第 2 行的「只传 `direction`」与第 3 行的「只传 `positionEffect`」由 Java 接口层（`PaperService.resolveOrderIntent`）推断后再落库，保证引擎读到的是完整三元组。
 
 注意：执行引擎对未落库的 `position_effect` 采用防御性推断——`direction` 缺失时默认 `LONG`，`position_effect` 缺失时按 `BUY` → `OPEN`、`SELL` → `CLOSE` 推断；因此「只传 `positionEffect` 且推出 `SHORT`」的组合不能依赖引擎推断，必须由 Java 层先补齐 `direction`，否则引擎会按 `LONG` 校验并拒单。
 
@@ -99,22 +99,24 @@ POST /api/v1/paper/orders
 
 ### 2.4 新增校验（400）
 
-以下校验在创建订单前执行，失败返回 HTTP 400、`code = VALIDATION_ERROR`：
+以下校验在创建订单前执行（`PaperService.resolveOrderIntent`、`PaperService.requireSufficientMargin`），失败返回 HTTP 400、`code = VALIDATION_ERROR`：
 
 | 条件 | `messageZh` |
 | --- | --- |
-| A 股账户收到 `SHORT`，或 `leverage > 1` | 「A 股账户不支持做空，且杠杆只能为 1」 |
+| A 股账户收到 `SHORT`，或 `leverage > 1` | 「A 股账户不支持做空，杠杆只能为 1」 |
+| 实盘模式订单收到 `SHORT`，或 `leverage > 1` | 「实盘暂不支持做空与杠杆」 |
 | `direction` / `positionEffect` / `side` 的组合不在 2.3 表内 | 「方向与买卖方向不一致」 |
-| `direction` 不是 `LONG` / `SHORT` | 「方向必须是 LONG 或 SHORT」 |
+| `direction` 不是 `LONG` / `SHORT` | 「持仓方向必须是 LONG 或 SHORT」 |
 | `positionEffect` 不是 `OPEN` / `CLOSE` | 「开平必须是 OPEN 或 CLOSE」 |
-| `leverage` 不是 1 到 10 的整数 | 「杠杆必须在 1 到 10 之间」 |
-| 开仓时可用保证金不足 | 「保证金不足」 |
+| `leverage` 不是 1 到 10 的整数 | 「杠杆必须是 1 到 10 的整数」 |
+| 开仓时账户现金不足所需保证金 | 「可用保证金不足」 |
 
-可用保证金口径：
+保证金预检的适用范围：
 
-- 直接下单（无资金桶）：`account.cash`；
-- 计划单（带 `allocationId`）：桶可用 = `allocated_amount − 桶内持仓已用名义`，与现有桶级预检同口径；
-- 本单所需保证金 = `quantity × price / leverage`。
+- **只对直接下单、且请求显式带了新字段（`direction` / `positionEffect` / `leverage` 任一非空）、开平为 `OPEN` 的订单**执行；
+- 旧式请求（不带新字段）与计划单（`orderSource = PLAN` 链路）不做预检，沿用引擎拒单流程；
+- 可用保证金口径简化为**账户现金**（`account.cash`；资金桶预算仍由限额矩阵按桶评估，不在这一预检里重复计算）；
+- 本单所需保证金 = `quantity × price / leverage`，18 位小数向下取整；`leverage = 1` 时直接取名义，与引擎口径一致。
 
 接口层预检只是提前失败并给出中文提示；撮合引擎的现金检查仍是最终把关（见设计 §6.1）。
 
@@ -127,7 +129,7 @@ HTTP 201，`OrderResponse` 在现有字段之后追加：
 | `direction` | string | `LONG` / `SHORT` |
 | `positionEffect` | string | `OPEN` / `CLOSE` |
 | `leverage` | number | 订单杠杆，1 到 10 |
-| `margin` | string \| null | 订单实际占用的保证金：只有 `OPEN` 成交时由引擎写入（成交前与 `CLOSE` 订单为 `null`；强平订单也是 `null`，退回金额见提醒 payload） |
+| `margin` | string \| null | 开仓成交写入本单占用的保证金；成交前与普通平仓单为 `null`。**强平订单上这一列表示「退回的保证金」**（成交后现金 − 成交前现金） |
 | `orderSource` | string | `MANUAL` / `PLAN` / `LIQUIDATION` |
 
 现有字段保持不变：`publicId`、`accountPublicId`、`instrumentId`、`side`、`quantity`、`price`、`orderType`、`limitPrice`、`status`、`mode`、`autoExecuted`、`clientOrderId`、`rejectReason`、`strategyPublicId`、`createdAt`、`updatedAt`、`venueOrderId`、`connectionPublicId`、`signal`。
@@ -164,13 +166,13 @@ POST /api/v1/paper/accounts/{publicId}/positions/{instrumentId}/close
 
 ### 3.2 持仓定位
 
-按「账户、标的、方向、资金桶」定位持仓行：
+按「账户、标的、方向、资金桶」定位持仓行（`PaperPositionService.requirePosition`）：
 
-1. 先按 `direction` 过滤（缺省 `LONG`）；
-2. 传了 `allocationPublicId` 时再按桶过滤（桶必须属于该账户，否则 404）；
+1. 先按 `direction` 过滤（缺省 `LONG`），并在结果里只保留数量 > 0 的行；
+2. 传了 `allocationPublicId` 时再按桶过滤（桶不存在或不属于该账户：404「资金桶不存在」）；
 3. 只命中一条：使用该行；
 4. 没有命中：404「该账户没有这个标的的持仓」；
-5. 命中多条：409「该标的该方向存在多条持仓，请指定资金桶」——不再像现在这样按「账户加标的」取单条。
+5. 命中多条：409「该标的该方向存在多条持仓，请指定资金桶」。
 
 `side` 由持仓方向决定：多头平仓是 `SELL`，空头平仓是 `BUY`。
 
@@ -178,9 +180,9 @@ POST /api/v1/paper/accounts/{publicId}/positions/{instrumentId}/close
 
 - 成功返回 HTTP 201 与 `OrderResponse`（与第 2.5 节同一结构），订单 `positionEffect = CLOSE`、`orderSource = MANUAL`；
 - 数量超过持仓：400「平仓数量不能超过持仓数量」；
-- A 股数量不是 100 的整数倍：400「A 股平仓数量必须是 100 股的整数倍」；
+- A 股部分平仓数量不是 100 的整数倍：400「A 股平仓数量必须是 100 股的整数倍」（一次全平允许零股）；
 - A 股请求 `direction = SHORT`：400「A 股账户不支持做空」；
-- 已有同账户、同标的、同方向、同桶的 `NEW` 平仓单：409「已有一笔平仓单在等待成交，请稍候」。
+- 已有同账户、同标的、同方向、同桶的 `NEW` 平仓单：409「已有一笔平仓单在等待成交，请稍候」。判重规则（`PaperPositionService.hasPendingCloseOrder`）按方向与开平判断：`position_effect = CLOSE` 的 `NEW` 单算平仓单；旧订单 `position_effect` 为空且 `side = SELL` 也算平多单；一笔待成交的买入开多单不会挡住空头平仓。
 
 ## 4. 持仓
 
@@ -204,11 +206,10 @@ POST /api/v1/paper/accounts/{publicId}/positions/{instrumentId}/close
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `leverage` | number | 持仓杠杆，1 到 10；存量回填为 1 |
-| `margin` | string | 当前占用保证金 |
-| `liquidationPrice` | string \| null | 强平价；1 倍多头为 `null` |
-| `marginReturnPct` | string \| null | 按保证金计算的浮动收益率（百分数数值，如 `12.5` 表示 12.5%）；保证金为 0 时为 `null` |
-
-`marginReturnPct` 是本文提出的字段名——原始需求只要求「另给出按保证金计算的收益率字段」，没有指定名称；实现若采用其他名称，以代码为准并同步本文。
+| `margin` | string | 当前占用保证金，接口原样返回列值（旧引擎建的存量行可能为 0） |
+| `liquidationPrice` | string \| null | 强平价；1 倍多头为 `null`（引擎列里仍写值，接口不展示） |
+| `marginReturnPct` | string \| null | 按保证金计算的浮动收益率（百分数数值，如 `12.5` 表示 12.5%）；有效保证金为 0 时为 `null` |
+| `allocationPublicId` | string \| null | 持仓所属资金桶；账户级持仓（无桶）为 `null` |
 
 `side` 字段保留，取值仍为 `LONG` / `SHORT`，但改为取自持仓的 `direction` 字段，不再用数量正负推断。
 
@@ -220,11 +221,21 @@ POST /api/v1/paper/accounts/{publicId}/positions/{instrumentId}/close
 | --- | --- |
 | `unrealizedPnl` | 多头 `(markPrice − avgPrice) × quantity`；空头 `(avgPrice − markPrice) × quantity` |
 | `unrealizedPnlPct` | `unrealizedPnl / (avgPrice × quantity) × 100`（按开仓成本计的收益率，口径不变） |
-| `marginReturnPct` | `unrealizedPnl / margin × 100`；`margin = 0` 时为 `null` |
+| `marginReturnPct` | `unrealizedPnl / 有效保证金 × 100`；有效保证金为 0 时为 `null` |
 | `marketValue` | `markPrice × quantity`（数量恒为正，空头市值同样为正的名义值） |
-| `liquidationPrice` | 多头 `avgPrice × (1 − 1/leverage + 0.005)`；空头 `avgPrice × (1 + 1/leverage − 0.005)`；`leverage = 1` 且方向为 `LONG` 时为 `null` |
+| `liquidationPrice` | 多头 `avgPrice × (1 − 1/leverage + 0.005)`；空头 `avgPrice × (1 + 1/leverage − 0.005)`；`leverage = 1` 且方向为 `LONG` 时接口返回 `null` |
 
 1 倍多头代入后 `unrealizedPnl`、`unrealizedPnlPct`、`marketValue` 与改动前完全一致。
+
+### 4.4 账户详情的 `marginTrading`
+
+`GET /api/v1/paper/accounts/{publicId}`（以及同样返回 `AccountDetailResponse` 的 `POST /api/v1/paper/accounts`、`PATCH /api/v1/paper/accounts/{publicId}`、`PUT /api/v1/paper/accounts/{publicId}/test-account`）在响应末尾增加：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `marginTrading` | boolean | 该账户是否展示方向与杠杆控件：`mode = PAPER` 且 `assetClass = CRYPTO` 时为 `true`，A 股账户与实盘账户为 `false` |
+
+前端只在 `marginTrading === true` 且下单环境为模拟时显示 `paper-direction` / `paper-leverage` 控件；旧后端不返回该字段时按 `false` 处理，界面保持原来的买入 / 卖出表单。验证见 `PaperOrderSemanticsApiTest.marginTradingTrueOnlyForPaperCrypto`。
 
 ## 5. 拒单原因
 
@@ -235,10 +246,14 @@ POST /api/v1/paper/accounts/{publicId}/positions/{instrumentId}/close
 | `insufficient margin` | 保证金不足 | 保证金路径下开仓时可用现金小于所需保证金（含 1 倍做多） |
 | `position leverage mismatch` | 持仓杠杆不一致 | 同方向加仓的请求杠杆与持仓杠杆不同 |
 | `short not supported` | 不支持做空 | A 股账户收到 `SHORT` 订单，或引擎侧判定该账户不允许做空 / 加杠杆 |
+| `invalid leverage` | 杠杆无效 | 杠杆不是 1 到 10 的整数（非整数、越界或无法解析；引擎侧 `_coerce_leverage`） |
+| `side does not match direction` | 方向与买卖方向不一致 | 买卖方向与「开平 + 方向」不一致，或方向、开平取值非法（引擎侧 `resolve_intent`） |
+
+前三条来自保证金路径的业务拒单，后两条来自引擎对订单三元组的格式校验；Java 接口层通常在下单前已用 400 拦掉同类请求，引擎拒单是最终把关（`PaperOrderSemanticsApiTest` 与 `test_execution_margin.py` 分别覆盖两侧）。
 
 原有 `insufficient cash`（现金不足）保留在迁移未就绪的旧现货路径与旧现货函数中；原有 `insufficient position`（持仓不足）继续用于平仓数量超过持仓。
 
-前端 `ORDER_REJECT_REASON_LABELS` 与后端 `AlertTexts.reasonZh` 都要补上这三条；未知原因仍原样展示，不把英文码当作解释。
+前端 `ORDER_REJECT_REASON_LABELS` 与后端 `AlertTexts.reasonZh` 已补上这 5 条；未知原因仍原样展示，不把英文码当作解释。
 
 ## 6. 提醒事件
 
@@ -246,27 +261,27 @@ POST /api/v1/paper/accounts/{publicId}/positions/{instrumentId}/close
 
 | 事件类型 | 级别 | 中文 | 生产者 | 触发条件 | 去重键 |
 | --- | --- | --- | --- | --- | --- |
-| `POSITION_LIQUIDATED` | `CRITICAL` | 已强平 | `OrderAlertPoller` | 轮询到 `FILLED` 且 `order_source = LIQUIDATION` 的订单 | `liquidation:{orderId}` |
-| `MARGIN_WARNING` | `WARN` | 逼近强平 | `PositionRiskMonitor` | PAPER 持仓（`leverage > 1` 或 `SHORT`）不利变动达到强平变动的 80% | `margin-warning:{accountId}:{instrumentId}:{direction}` |
+| `POSITION_LIQUIDATED` | `CRITICAL` | 已强平 | `OrderAlertPoller` | 轮询到 `FILLED` 且 `order_source = LIQUIDATION` 的订单 | `liquidation:{orderId}`（事件 key） |
+| `MARGIN_WARNING` | `WARN` | 逼近强平 | `PositionRiskMonitor` | `mode = PAPER` 的持仓（`leverage > 1` 或 `SHORT`）不利变动达到强平变动的 80% | `margin-warning:{accountId}:{instrumentId}:{direction}` |
 
 `POSITION_LIQUIDATED` 事件：
 
-- 标题：「已强平：{标的短码}」；
-- 正文：方向、杠杆、强平价、成交价、数量、退回保证金；
-- `payload`：`accountId`、`instrumentId`、`direction`、`leverage`、`liquidationPrice`、`fillPrice`、`quantity`、`returnedMargin`、`orderId`；
-- 强平订单不再额外产生 `ORDER_FILLED` 事件，避免同一笔成交两条提醒。
+- 标题：「已强平 {标的短码}」；
+- 正文：方向、杠杆、强平价、数量、退回保证金（`OrderAlertPoller.publishLiquidation`）；
+- `payload`：`orderId`、`accountId`、`instrumentId`、`direction`、`leverage`、`liquidationPrice`、`fillPrice`、`quantity`、`returnedMargin`；`liquidationPrice` 与 `fillPrice` 都取强平订单价，`returnedMargin` 取订单 `margin` 列（引擎写入的退回现金）；
+- 强平订单不再额外产生 `ORDER_FILLED` 事件（轮询分支先判断 `order_source = LIQUIDATION`），避免同一笔成交两条提醒。
 
 `MARGIN_WARNING` 事件：
 
 - 标题：「逼近强平：{标的短码}」；
-- 正文：方向、杠杆、现价、强平价、剩余缓冲百分比，附「请减仓或追加保证金」；
+- 正文：「标的 X（做多/做空，杠杆 N 倍）现价 P，强平价 L，剩余缓冲 B%，请减仓或追加保证金」；
 - `payload`：`accountId`、`instrumentId`、`direction`、`leverage`、`markPrice`、`liquidationPrice`、`adversePct`、`thresholdPct`；
-- 条件持续期间只报一次；条件消失或持仓清零后重新计数。
+- 条件持续期间只报一次；条件消失或持仓清零后重新计数；LIVE 账户不发 `MARGIN_WARNING`，仍走原有 `RISK_LIMIT_BREACH` 强平缓冲告警。
 
-前端需要同步的位置：
+前端需要同步的位置（均已落地）：
 
 - `ALERT_EVENT_TYPE_LABELS` 增加 `POSITION_LIQUIDATED: 已强平`、`MARGIN_WARNING: 逼近强平`；
-- `apps/web/src/features/alerts/pages/AlertsPage.tsx` 的 `EVENT_TYPES` 常量追加这两项（用于筛选与规则清单）；
+- `apps/web/src/features/alerts/pages/AlertsPage.tsx` 的 `EVENT_TYPES` 常量追加这两项（用于筛选与规则清单）；保存通知规则时会提交这两类新事件类型，后端 `AlertConfigService` 对事件类型没有白名单校验，只要求非空；
 - `AlertTexts.eventTypeZh` 增加同样两条映射。
 
 ## 7. 数据迁移
@@ -285,40 +300,36 @@ POST /api/v1/paper/accounts/{publicId}/positions/{instrumentId}/close
 | `positions` | `direction` | `VARCHAR(8)` | 否，默认 `'LONG'` | `IN ('LONG','SHORT')` |
 | `positions` | `leverage` | `INTEGER` | 否，默认 `1` | `BETWEEN 1 AND 10` |
 | `positions` | `margin` | `NUMERIC(36,18)` | 否，默认 `0` | `>= 0` |
-| `positions` | `liquidation_price` | `NUMERIC(36,18)` | 是 | 1 倍多头为 `NULL` |
-| `fills` | `direction` | `VARCHAR(8)` | 是 | `NULL` 或 `IN ('LONG','SHORT')`；历史成交为 `NULL` |
-| `fills` | `position_effect` | `VARCHAR(8)` | 是 | `NULL` 或 `IN ('OPEN','CLOSE')`；历史成交为 `NULL` |
-| `fills` | `leverage` | `INTEGER` | 是 | `NULL` 或 `BETWEEN 1 AND 10`；历史成交为 `NULL` |
+| `positions` | `liquidation_price` | `NUMERIC(36,18)` | 是 | 无约束；引擎对所有保证金持仓写入，1 倍多头不参与扫描 |
+| `fills` | `direction` | `VARCHAR(8)` | 是 | **无 CHECK 约束**（可空）；历史成交为 `NULL` |
+| `fills` | `position_effect` | `VARCHAR(8)` | 是 | **无 CHECK 约束**（可空）；历史成交为 `NULL` |
+| `fills` | `leverage` | `INTEGER` | 是 | **无 CHECK 约束**（可空）；历史成交为 `NULL` |
 
 ### 7.2 回填
 
 | 表 | 回填 |
 | --- | --- |
 | `orders` | `direction = 'LONG'`、`leverage = 1` 由列默认值覆盖；`order_source` 默认 `'MANUAL'`，其中 `auto_executed = TRUE` 的历史自动执行单改为 `'PLAN'`；`position_effect` 与 `margin` **保持 `NULL`**，由引擎按「买入开多、卖出平多」推断，不回填（人工确认执行的历史计划单会是 `MANUAL`，只有新订单才由执行链路显式写 `PLAN`） |
-| `positions` | `direction = 'LONG'`；`leverage = 1`；`margin = GREATEST(quantity, 0) × avg_price`；`liquidation_price = NULL` |
+| `positions` | `direction = 'LONG'`、`leverage = 1` 由列默认值覆盖；`margin = GREATEST(quantity, 0) × avg_price`（V59 唯一的回填语句）；`liquidation_price` 保持 `NULL`，等引擎下次写入 |
 | `fills` | **不回填**，`direction` / `position_effect` / `leverage` 保持 `NULL`，表示迁移前写入的历史成交 |
 
 ### 7.3 索引
 
-- `orders (account_id, instrument_id, direction)`；
-- `positions (account_id, instrument_id, direction)`；
-- `positions (allocation_id, instrument_id, direction)`。
-
-唯一约束先不加：V49 已移除 `positions` 的 `(account_id, instrument_id)` 唯一约束，本批先建非唯一索引，按设计 §9.3 的查重 SQL 确认没有重复后，再决定是否补部分唯一索引。
+**本批不新增任何索引。** V58 / V59 只有 `ALTER TABLE … ADD COLUMN`、回填与检查约束，没有 `CREATE INDEX` / `CREATE UNIQUE INDEX`。逻辑唯一性仍由执行引擎单线程认领订单（`FOR UPDATE SKIP LOCKED`）并按「先查后写」保证；V49 已移除的 `positions (account_id, instrument_id)` 唯一约束本批不恢复。
 
 ## 8. 前端动作映射
 
-下单表单的四个动作提交到同一端点：
+下单表单的两个开仓动作提交到同一端点（平仓走第 3 节的平仓接口）：
 
 | 界面动作 | `direction` | `positionEffect` | `side` | `leverage` |
 | --- | --- | --- | --- | --- |
-| 开多 | `LONG` | `OPEN` | `BUY` | 用户选择，默认 2 |
-| 平多 | `LONG` | `CLOSE` | `SELL` | 1（后端忽略，取持仓杠杆） |
-| 开空 | `SHORT` | `OPEN` | `SELL` | 用户选择，默认 2 |
-| 平空 | `SHORT` | `CLOSE` | `BUY` | 1（后端忽略，取持仓杠杆） |
+| 做多 | `LONG` | `OPEN` | `BUY` | 用户选择，默认 1 |
+| 开空 | `SHORT` | `OPEN` | `SELL` | 用户选择，默认 1 |
+| 平多（持仓行 → 平仓弹窗） | `LONG` | `CLOSE` | `SELL` | 持仓杠杆（后端以持仓为准） |
+| 平空（持仓行 → 平仓弹窗） | `SHORT` | `CLOSE` | `BUY` | 持仓杠杆（后端以持仓为准） |
 
-- A 股账户只显示「开多 / 平多」，杠杆固定 1，不显示开空选项；
-- 杠杆下拉提供 1、2、3、5 四档（需求 §4.3），接口本身接受 1 到 10 的任意整数；
+- 方向与杠杆控件只在账户详情返回 `marginTrading === true` 且下单环境为模拟时显示；A 股账户 `marginTrading = false`，保持原来的买入 / 卖出表单；杠杆固定 1；
+- 杠杆下拉提供 **1、2、3、5、10** 五档，**默认 1 倍**（`positionMath.ts` 的 `LEVERAGE_OPTIONS` / `DEFAULT_LEVERAGE`），接口本身接受 1 到 10 的任意整数；
 - 旧后端不返回新字段时按下表降级：
 
 | 字段 | 缺失时的前端默认 |
@@ -326,25 +337,26 @@ POST /api/v1/paper/accounts/{publicId}/positions/{instrumentId}/close
 | `direction` / `side` | `LONG` |
 | `positionEffect` | `BUY` → `OPEN`，`SELL` → `CLOSE` |
 | `leverage` | 1 |
-| `margin` | `avgPrice × quantity` |
+| `margin` | 显示「—」 |
 | `liquidationPrice` | 显示「—」 |
 | `marginReturnPct` | 显示「—」 |
-| `orderSource` | `MANUAL` |
+| `orderSource` | `MANUAL`（前端 `Order` 类型上该字段可选，订单列表当前不展示这一列） |
 
-- 同一标的多行时，持仓行的 key 与 `data-testid` 要带方向与资金桶，不能只用 `instrumentId`；
-- 平仓时把该行的 `direction` 与 `allocationPublicId` 传给平仓接口。
+- 同一标的多行时，持仓行的 key 与 `data-testid` 带方向后缀：行是 `live-position-{instrumentId}-{LONG|SHORT}`，操作按钮是 `position-close-{instrumentId}-{LONG|SHORT}` 与 `position-force-delete-{instrumentId}-{LONG|SHORT}`（`positionRowKey` 产出 `{instrumentId}-{LONG|SHORT}`）；下单表单控件是 `paper-direction`、`paper-leverage`、`paper-margin-estimate`、`paper-order-submit`；
+- 平仓弹窗把该行的 `direction` 与 `allocationPublicId` 传给平仓接口；旧后端（持仓没有 `side`）不传方向，保持请求体与改动前一致；
+- 保存通知规则时会提交 `POSITION_LIQUIDATED` 与 `MARGIN_WARNING` 两类新事件类型；后端对事件类型没有白名单校验。
 
-## 9. 与现有代码的差异（核对结论）
+## 9. 实施结果与原计划的差异
 
-以下事实来自对当前工作区代码的只读核对，实施时以代码为准：
+以下清单只保留实施后仍然成立的事实（原「与现有代码的差异」是实施前的核对结论，已过时）：
 
-1. **持仓没有独立端点。** 任务描述里的「持仓列表与详情」在当前代码中分别落在账户详情的 `positions[]` 与交易任务持仓页签；没有 `GET /api/v1/paper/accounts/{publicId}/positions` 这类端点。本文字段加在这两处共用的 `PositionResponse` 上。
-2. **`ClosePositionRequest` 目前只有 `price`、`quantity` 两个字段**，且控制器用 `@RequestBody(required = false)` 接收；新增 `direction`、`allocationPublicId` 后，请求体仍必须允许整体省略。
-3. **`CreateOrderRequest` 目前是 10 个字段的 record**：`accountPublicId`、`instrumentId`、`side`、`quantity`、`price`、`orderType`、`limitPrice`、`clientOrderId`、`mode`、`connectionPublicId`。新增三个字段时，`AgentToolService`、`PaperPositionService`、`PositionPlanService` 三处构造调用都要同步。
-4. **`OrderResponse` 目前是一个 19 字段的 record**，末尾是 `signal`；新字段追加在末尾可避免打乱现有 JSON 字段顺序，但 record 构造器与 `withSignal` 都要同步。
-5. **`PositionResponse.side` 目前由 `quantity.signum() < 0` 推断**，而当前持仓数量恒为正，所以实际恒为 `LONG`。新口径必须改为读 `direction` 列。
-6. **`OrderAlertPoller` 目前对所有 `FILLED` 订单发 `ORDER_FILLED`。** 强平订单如果不做识别，会同时产生 `ORDER_FILLED` 与 `POSITION_LIQUIDATED` 两条提醒；实现时要在轮询分支里先判断 `order_source = LIQUIDATION`。
-7. **强制删除持仓端点没有方向 / 资金桶参数**：`DELETE /api/v1/paper/accounts/{publicId}/positions/{instrumentId}` 只能按标的定位。同标的多空并存后该端点无法唯一定位，本批不扩展；遇到多行时建议返回 409，是否增加参数待主会话决定。
-8. **默认杠杆有两个口径**：下单请求缺省 1（兼容旧调用方）；仓位计算与计划的 `SizingInput.Builder` 默认 2。两者不要混用。
-9. **迁移现状**：工作区已有（未跟踪的）`V58__orders_direction_margin.sql`（orders + fills）与 `V59__positions_margin.sql`（positions）；编号与本文一致，但列的可空性与类型以这两个迁移文件为准（本文第 7.1 节已按文件对齐）。本机没有 `V55`；V58 在目标库执行前必须先确认 V55 已执行。
-10. **平仓返回值**：当前平仓接口返回 HTTP 201 与 `OrderResponse`，与本文一致；没有单独的平仓结果结构。
+1. **持仓没有独立端点。** 持仓对象落在账户详情（`GET` / `PATCH /api/v1/paper/accounts/{publicId}`、`PUT …/test-account`）的 `positions[]` 与 `GET /api/v1/trade-tasks/{publicId}/positions` 的分页 `items[]`，共用同一个 `PositionResponse`；没有 `GET /api/v1/paper/accounts/{publicId}/positions` 这类端点。
+2. **默认杠杆有两个口径。** 下单请求缺省 1（兼容旧调用方），前端手工下单默认 1、档位 1/2/3/5/10；仓位计算与策略计划的 `SizingInput.Builder` 与 `PositionPlanService.planLeverage` 默认 2（A 股强制 1）。两者不要混用。
+3. **迁移现状。** `V58__orders_direction_margin.sql`（orders + fills）与 `V59__positions_margin.sql`（positions）随 `features/261211-track-b-platform` 提交；合并分支同时包含 `V55`（`instruments.tick_size`，Track A）与 `V56`–`V62`，编号连续。V58 / V59 在 Testcontainers 上用 Flyway 从空库迁到最新验证（`PaperMarginEngineContractTest`）；在其它环境上的执行记录见 `docs/references/requirements/progress-track-b.md`。
+4. **平仓返回值。** 平仓接口返回 HTTP 201 与 `OrderResponse`，没有单独的平仓结果结构；`ClosePositionRequest` 是 `price` / `quantity` / `direction` / `allocationPublicId` 四个字段的 record，控制器用 `@RequestBody(required = false)` 接收，请求体可整体省略。
+5. **`CreateOrderRequest` 是 13 个字段的 record**：除原有 10 个字段外，末尾追加 `direction` / `positionEffect` / `leverage`；保留了 10 参数兼容构造，`AgentToolService` 等旧调用方不传新字段时行为不变。
+6. **`OrderResponse` 在 `signal` 之后追加 5 个新字段**（`direction`、`positionEffect`、`leverage`、`margin`、`orderSource`）；record 构造器与 `withSignal` 已同步。
+7. **`PositionResponse.side` 改读持仓 `direction` 列**（为空按 `LONG`），不再用数量正负推断；末尾追加 `leverage`、`margin`、`liquidationPrice`、`marginReturnPct`、`allocationPublicId`。
+8. **强制删除持仓端点已扩展**：`DELETE /api/v1/paper/accounts/{publicId}/positions/{instrumentId}` 支持可选查询参数 `direction`（缺省 `LONG`）与 `allocationPublicId`，定位规则与平仓一致（0 行 404、多行 409）。
+9. **账户详情末尾追加 `marginTrading`**：布尔，`mode = PAPER` 且 `assetClass = CRYPTO` 时为 true；前端只在它为 true 且下单环境为模拟时显示方向与杠杆控件，旧后端没有该字段时保持买入 / 卖出表单。
+10. **提醒的生产者状态**：`MARGIN_WARNING` 已由 `PositionRiskMonitor` 发出并有 `PositionRiskMonitorTest` 覆盖；`POSITION_LIQUIDATED` 的 `OrderAlertPoller` 分支已实现（强平订单只发这一条、不再发 `ORDER_FILLED`），对应的 `OrderAlertPollerTest`（4 个用例）覆盖，已验收。

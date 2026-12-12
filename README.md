@@ -196,7 +196,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 
 | 段 | 执行内容 | 前置条件 |
 | --- | --- | --- |
-| `backend` | `mvn -pl tradepulse-bootstrap test`（仓库根） | Docker（Testcontainers 起 PostgreSQL）、足够内存；测试上下文缓存上限已在 `tradepulse-bootstrap/src/test/resources/spring.properties` 固化为 8，无需再传 `-DargLine` |
+| `backend` | `mvn -pl tradepulse-bootstrap test`（仓库根） | Docker（Testcontainers 起 PostgreSQL）、足够内存；测试上下文缓存上限已在 `tradepulse-bootstrap/src/test/resources/spring.properties` 固化为 8，无需再传 `-DargLine`。引擎契约测试 `PaperMarginEngineContractTest` 另需装好依赖的 Python 解释器：默认取仓库内 `runtime/python/.venv`，可用环境变量 `PAPER_ENGINE_PYTHON` 指定；缺解释器时该测试跳过，不算失败 |
 | `frontend` | `npm run lint`、`npm run build`、`node --experimental-strip-types --test tests/*.test.ts`（`apps/web`） | Node 22；已 `npm install` |
 | `python` | `python -m pytest -q`（`runtime/python`） | Python 3.12 与 pytest；脚本优先使用仓库内的 `runtime/python/.venv`（存在时），否则用 PATH 上的 `python`，也可用环境变量 `CI_PYTHON` 指定 |
 
@@ -468,7 +468,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [行情信号上图设计](docs/superpowers/specs/2026-12-11-market-signals-chart-design.md)（已实现）
 - [账户手续费率设计](docs/superpowers/specs/2026-12-11-account-fee-rate-design.md)（已实现）
 - [加密现货下单量元数据设计](docs/superpowers/specs/2026-12-11-instrument-trading-filters-design.md)（已实现）
-- [模拟盘保证金、做空与杠杆设计](docs/superpowers/specs/2026-12-11-paper-margin-short-leverage-design.md)（规划稿，四项产品口径待确认）
+- [模拟盘保证金、做空与杠杆设计](docs/superpowers/specs/2026-12-11-paper-margin-short-leverage-design.md)（已实现；四项产品口径待用户确认，当前按规划假设）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
 
@@ -515,7 +515,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [行情信号上图 API](docs/superpowers/api/2026-12-11-market-signals-chart-api.md)（已实现）
 - [账户手续费率 API](docs/superpowers/api/2026-12-11-account-fee-rate-api.md)（已实现）
 - [加密现货下单量元数据 API](docs/superpowers/api/2026-12-11-instrument-trading-filters-api.md)（已实现）
-- [模拟盘保证金、做空与杠杆 API](docs/superpowers/api/2026-12-11-paper-margin-short-leverage-api.md)（待实现）
+- [模拟盘保证金、做空与杠杆 API](docs/superpowers/api/2026-12-11-paper-margin-short-leverage-api.md)（已实现）
 
 **计划（plans，中文优先）**
 
@@ -546,7 +546,7 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [行情信号上图实施计划](docs/superpowers/plans/2026-12-11-market-signals-chart.md)（已实现）
 - [账户手续费率实施计划](docs/superpowers/plans/2026-12-11-account-fee-rate.md)（已实现）
 - [加密现货下单量元数据实施计划](docs/superpowers/plans/2026-12-11-instrument-trading-filters.md)（已实现）
-- [模拟盘保证金、做空与杠杆实施计划](docs/superpowers/plans/2026-12-11-paper-margin-short-leverage.md)（待排期）
+- [模拟盘保证金、做空与杠杆实施计划](docs/superpowers/plans/2026-12-11-paper-margin-short-leverage.md)（已实施）
 
 **顺序：P0 → P0.5 Auth → Web Shell → P1 → …**。前一计划验收完成前不要开始下一计划。
 

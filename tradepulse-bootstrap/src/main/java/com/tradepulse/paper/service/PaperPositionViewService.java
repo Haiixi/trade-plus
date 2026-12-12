@@ -199,13 +199,13 @@ public class PaperPositionViewService {
         return null;
     }
 
-    /** 计划 input.side（LONG / SHORT）；解析失败返回 null（跳过该计划）。 */
+    /** 计划 input.side（LONG / SHORT）；缺失按 LONG（旧计划都是多头），解析失败返回 null（跳过该计划）。 */
     private String planDirectionOf(PositionPlan plan) {
         try {
             Map<?, ?> input = jsonMapper.readValue(plan.getInput(), Map.class);
             Object side = input == null ? null : input.get("side");
             if (side == null || String.valueOf(side).isBlank()) {
-                return null;
+                return DIRECTION_LONG;
             }
             return String.valueOf(side).trim().toUpperCase(java.util.Locale.ROOT);
         } catch (RuntimeException ex) {

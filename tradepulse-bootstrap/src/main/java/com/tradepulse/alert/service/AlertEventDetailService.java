@@ -52,7 +52,9 @@ public class AlertEventDetailService {
             "LIQUIDITY_GATE_TRIGGERED",
             "LADDER_PROMOTED",
             "LADDER_DEMOTED",
-            "DAILY_REPORT");
+            "DAILY_REPORT",
+            "POSITION_LIQUIDATED",
+            "MARGIN_WARNING");
 
     /** 风控类的建议动作，按类型一句。 */
     private static final Map<String, String> RISK_ACTIONS = Map.of(
@@ -63,7 +65,9 @@ public class AlertEventDetailService {
             "LIQUIDITY_GATE_TRIGGERED", "该标的当前流动性不足或不在交易时段，信号未执行",
             "LADDER_PROMOTED", "到策略页查看额度变化",
             "LADDER_DEMOTED", "到策略页查看额度变化",
-            "DAILY_REPORT", "查看当日交易汇总");
+            "DAILY_REPORT", "查看当日交易汇总",
+            "POSITION_LIQUIDATED", "该持仓已被强平了结，到模拟盘查看账户与剩余持仓",
+            "MARGIN_WARNING", "到模拟盘持仓页减仓或追加保证金");
 
     private final OrderRepository orderRepository;
     private final AccountRepository accountRepository;
@@ -332,6 +336,16 @@ public class AlertEventDetailService {
                 case "realizedPnl" -> addFact(facts, "已实现盈亏", AlertTexts.money(value, currency));
                 case "orderCount" -> addFact(facts, "订单数", AlertTexts.number(value));
                 case "openPositions" -> addFact(facts, "持仓数", AlertTexts.number(value));
+                // 强平 / 逼近强平（需求 A12）
+                case "direction" -> addFact(facts, "方向", AlertTexts.directionZh(String.valueOf(value)));
+                case "leverage" -> addFact(facts, "杠杆", AlertTexts.multiple(value));
+                case "liquidationPrice" -> addFact(facts, "强平价", AlertTexts.number(value));
+                case "fillPrice" -> addFact(facts, "成交价", AlertTexts.number(value));
+                case "quantity" -> addFact(facts, "数量", AlertTexts.number(value));
+                case "returnedMargin" -> addFact(facts, "退回保证金", AlertTexts.money(value, currency));
+                case "markPrice" -> addFact(facts, "现价", AlertTexts.number(value));
+                case "adversePct" -> addFact(facts, "不利变动", AlertTexts.pct(value));
+                case "thresholdPct" -> addFact(facts, "告警阈值", AlertTexts.pct(value));
                 default -> {
                     // 未知键：跳过，不输出英文字段名
                 }

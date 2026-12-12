@@ -16,10 +16,14 @@ import com.tradepulse.auth.domain.User;
 import com.tradepulse.auth.domain.UserRole;
 import com.tradepulse.auth.domain.UserStatus;
 import com.tradepulse.auth.repo.UserRepository;
+import com.tradepulse.marketdata.domain.Candle;
+import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Order;
+import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
+import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.position.domain.StrategyAllocation;
 import com.tradepulse.position.dto.response.AccountAllocationsResponse;
 import com.tradepulse.position.dto.response.AllocationStats;
@@ -56,6 +60,12 @@ class StrategyAllocationFeeRateTest {
     private OrderRepository orderRepository;
 
     @Autowired
+    private PositionRepository positionRepository;
+
+    @Autowired
+    private CandleRepository candleRepository;
+
+    @Autowired
     private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
 
     private Long userId;
@@ -81,6 +91,9 @@ class StrategyAllocationFeeRateTest {
                 userRepository.findByEmailIgnoreCase(CLASS_EMAIL).ifPresent(user -> {
                     for (Account account : accountRepository.findByUserIdOrderByCreatedAtDesc(user.getId())) {
                         orderRepository.deleteByAccountId(account.getId());
+                        // 持仓行引用资金桶与账户：先删持仓，再删桶与账户
+                        positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId())
+                                .forEach(positionRepository::delete);
                         allocationRepository.findByAccountIdOrderByCreatedAtAsc(account.getId())
                                 .forEach(allocationRepository::delete);
                     }
@@ -121,6 +134,19 @@ class StrategyAllocationFeeRateTest {
         orderRepository.save(order);
     }
 
+    private void seedDirectionalFilledOrder(Account account, StrategyAllocation allocation,
+                                            String side, String qty, String price,
+                                            String direction, String positionEffect) {
+        Order order = new Order(
+                UUID.randomUUID(), account.getId(), "BINANCE:SPOT:BTCUSDT", side,
+                new BigDecimal(qty), new BigDecimal(price), "FILLED", "PAPER",
+                "fee-cl-" + UUID.randomUUID(), Instant.now(), Instant.now());
+        order.setAllocationId(allocation.getId());
+        order.setDirection(direction);
+        order.setPositionEffect(positionEffect);
+        orderRepository.save(order);
+    }
+
     /** 买 1@100 + 卖 1@110：账户费率 0.001 → fees 0.21，realized 9.79。 */
     @Test
     void feesFollowAccountFeeRate() {
@@ -154,5 +180,43 @@ class StrategyAllocationFeeRateTest {
         AllocationView view = response.items().get(0);
         assertThat(view.fees()).isEqualByComparingTo("0.105");
         assertThat(view.realizedPnl()).isEqualByComparingTo("9.895");
+    }
+
+    /** 空头往返（需求 A12）：开空 1@100、平空 1@90 → 已实现 (100−90) − 手续费 = 9.895。 */
+    @Test
+    void shortRoundTrip_realizedPnlIsDirectionAware() {
+        Account account = newAccount(null);
+        StrategyAllocation allocation = newAllocation(account);
+        seedDirectionalFilledOrder(account, allocation, "SELL", "1", "100", "SHORT", "OPEN");
+        seedDirectionalFilledOrder(account, allocation, "BUY", "1", "90", "SHORT", "CLOSE");
+
+        AllocationView view = service.list(userId, account.getPublicId().toString())
+                .items().get(0);
+
+        // 手续费 = (100 + 90) × 0.0005 = 0.095；盈亏 = (100−90) − 0.095 = 9.905
+        assertThat(view.realizedPnl()).isEqualByComparingTo("9.905");
+        assertThat(view.closedTrades()).isEqualTo(1);
+        assertThat(view.winCount()).isEqualTo(1);
+    }
+
+    /** 桶内浮动盈亏按方向（需求 A12）：空头均价 100、现价 90 → 浮盈 10。 */
+    @Test
+    void shortPositionUnrealizedPnlIsDirectionAware() {
+        Account account = newAccount(null);
+        StrategyAllocation allocation = newAllocation(account);
+        Position position = new Position(
+                account.getId(), "BINANCE:SPOT:BTCUSDT", new BigDecimal("1"), new BigDecimal("100"), null);
+        position.setDirection("SHORT");
+        position.setAllocationId(allocation.getId());
+        positionRepository.save(position);
+        candleRepository.save(new Candle(
+                "BINANCE:SPOT:BTCUSDT", "BINANCE", "1d", Instant.now().minusSeconds(86400),
+                new BigDecimal("90"), new BigDecimal("90"), new BigDecimal("90"), new BigDecimal("90"),
+                new BigDecimal("100"), "TEST", Instant.now(), Instant.now()));
+
+        AllocationView view = service.list(userId, account.getPublicId().toString())
+                .items().get(0);
+
+        assertThat(view.unrealizedPnl()).isEqualByComparingTo("10");
     }
 }

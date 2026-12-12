@@ -19,6 +19,7 @@ import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.marketdata.domain.InstrumentTradingFilter;
 import com.tradepulse.marketdata.repo.InstrumentTradingFilterRepository;
 import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.domain.Order;
 import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.dto.request.ClosePositionRequest;
 import com.tradepulse.paper.dto.request.CreateOrderRequest;
@@ -258,7 +259,7 @@ public class PositionPlanService {
         String oppositeDirection = "SHORT".equalsIgnoreCase(planDirection) ? "LONG" : "SHORT";
         Position opposite = positionOfBucket(plan, oppositeDirection);
         if (opposite != null && opposite.getQuantity() != null && opposite.getQuantity().signum() > 0) {
-            // B22：只平不开——先平旧仓，不受熔断 / 冷静期阻断；计划仍置 EXECUTED
+            // B22：只平不开——以「计划数量与反向持仓数量取小」创建平仓单，计划仍置 EXECUTED
             Account closeAccount = accountRepository.findById(plan.getAccountId())
                     .orElseThrow(() -> new ApiException(
                             ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
@@ -275,7 +276,6 @@ public class PositionPlanService {
                         ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
         // B31：仅开新仓受权限闸门约束；上面的反向只平仓不受影响。
         ensurePermissionAllows(plan);
-
         String side = "LONG".equalsIgnoreCase(planSide) ? "BUY" : "SELL";
         String qty = String.valueOf(computed.get("qty"));
         String price = String.valueOf(input.get("entry"));
@@ -327,6 +327,175 @@ public class PositionPlanService {
 
         tagPosition(account, plan, computed);
         return toView(plan);
+    }
+
+    /**
+     * B22「反向信号只平不开」的执行：以「计划数量与反向持仓数量取小」通过平仓接口创建一笔平仓单，
+     * 方向取现有持仓方向（杠杆由平仓接口沿用持仓杠杆），计划置 EXECUTED 并在 executionNote 写说明。
+     *
+     * <p>按设计文档的规划假设（逐仓、多空各一行互不抵消）：同一资金桶（为空即默认桶）、
+     * 同一标的已有反向持仓时，不新开仓、不自动反手。只平仓不经过熔断 / 冷静期拦截
+     * （这两类闸门只拦开仓），由平仓接口的显式 CLOSE 分支放行。
+     *
+     * <p>信号链路可能在计划生成前已经按 B22 预平了反向仓：同账户、同标的、同方向、同桶
+     * 已有一笔待成交（NEW）的平仓单时直接复用，不重复下单。
+     */
+    private PlanViews.Plan executeReverseSignalCloseOnly(
+            AuthUserPrincipal principal,
+            PositionPlan plan,
+            Account account,
+            Position opposite,
+            BigDecimal planQty,
+            Map<?, ?> input,
+            boolean autoExecuted) {
+        BigDecimal closeQty = opposite.getQuantity();
+        if (planQty != null && planQty.signum() > 0) {
+            closeQty = closeQty.min(planQty);
+        }
+        String direction = "SHORT".equalsIgnoreCase(opposite.getDirection()) ? "SHORT" : "LONG";
+        String allocationPublicId = opposite.getAllocationId() == null
+                ? null
+                : allocationRepository.findById(opposite.getAllocationId())
+                        .map(allocation -> allocation.getPublicId().toString())
+                        .orElse(null);
+        Order pending = pendingCloseOrder(account, plan, direction);
+        OrderResponse order;
+        if (pending != null) {
+            // 复用待成交平仓单（PaperService 的公开转换与私有 toOrderResponse 同口径），
+            // 不再改动既有订单的归因字段
+            order = paperService.orderResponseOf(pending, account.getPublicId());
+        } else {
+            order = paperPositionService.closePosition(
+                    principal,
+                    account.getPublicId().toString(),
+                    plan.getInstrumentId(),
+                    new ClosePositionRequest(
+                            null,
+                            closeQty.stripTrailingZeros().toPlainString(),
+                            direction,
+                            allocationPublicId));
+            // 回写资金桶与交易归因（与开仓路径同口径）
+            if (plan.getAllocationId() != null) {
+                orderRepository.findByPublicId(order.publicId()).ifPresent(o -> {
+                    o.setAllocationId(plan.getAllocationId());
+                    orderRepository.save(o);
+                });
+            }
+            if (plan.getTradeTaskId() != null) {
+                orderRepository.findByPublicId(order.publicId()).ifPresent(o -> {
+                    o.setTradeTaskId(plan.getTradeTaskId());
+                    orderRepository.save(o);
+                });
+            }
+        }
+        plan.setOrderPublicId(order.publicId());
+        plan.setExecutionNote("反向信号：仅平仓 " + closeQty.stripTrailingZeros().toPlainString()
+                + "，不开新仓");
+        plan.moveTo(PositionPlan.Status.EXECUTED);
+        planRepository.save(plan);
+        // 只平仓不开新仓：不给同向的既有持仓打这个计划的标签
+        return toView(plan);
+    }
+
+    /**
+     * 同账户、同标的、同方向、同桶（计划有桶时）的待成交平仓单；没有返回 null。
+     * 判断「平仓单」：订单开平为 CLOSE，或旧订单开平为空且 {@code side = SELL}。
+     */
+    private Order pendingCloseOrder(Account account, PositionPlan plan, String direction) {
+        List<Order> news = orderRepository.findByAccountIdAndInstrumentIdAndDirectionAndStatus(
+                account.getId(), plan.getInstrumentId(), direction, "NEW");
+        for (Order order : news) {
+            // 计划有桶时必须同桶；计划无桶时与平仓接口的判重口径一致（不限桶）
+            if (plan.getAllocationId() != null && !plan.getAllocationId().equals(order.getAllocationId())) {
+                continue;
+            }
+            String effect = order.getPositionEffect();
+            boolean closing = effect != null && !effect.isBlank()
+                    ? "CLOSE".equalsIgnoreCase(effect.trim())
+                    : "SELL".equals(order.getSide());
+            if (closing) {
+                return order;
+            }
+        }
+        return null;
+    }
+
+    /** 计划所在桶（为空即默认桶）是否有与计划方向相反的持仓（B22）。 */
+    private boolean hasOppositePosition(PositionPlan plan) {
+        String planSide = String.valueOf(readJson(plan.getInput()).get("side"));
+        String oppositeDirection = "SHORT".equalsIgnoreCase(planSide) ? "LONG" : "SHORT";
+        Position opposite = positionOfBucket(plan, oppositeDirection);
+        return opposite != null && opposite.getQuantity() != null && opposite.getQuantity().signum() > 0;
+    }
+
+    /** 计划所在资金桶（为空即默认桶）中指定方向的持仓；找不到返回 null。 */
+    private Position positionOfBucket(PositionPlan plan, String direction) {
+        if (plan.getInstrumentId() == null) {
+            return null;
+        }
+        return plan.getAllocationId() == null
+                ? positionRepository
+                        .findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+                                plan.getAccountId(), plan.getInstrumentId(), direction)
+                        .orElse(null)
+                : positionRepository
+                        .findByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
+                                plan.getAccountId(), plan.getInstrumentId(),
+                                plan.getAllocationId(), direction)
+                        .orElse(null);
+    }
+
+    /**
+     * 计划下单杠杆：input.leverage（缺失按 2，与仓位计算的默认一致），夹在 1..10；
+     * A 股账户强制 1（按设计文档的规划假设：A 股保持现货，只能做多、1 倍）。
+     */
+    private static int planLeverage(Map<?, ?> input, Account account) {
+        if ("CN_STOCK".equalsIgnoreCase(account.getAssetClass())) {
+            return 1;
+        }
+        Object raw = input.get("leverage");
+        if (raw == null) {
+            return 2;
+        }
+        try {
+            int value = Integer.parseInt(String.valueOf(raw).trim());
+            return Math.max(1, Math.min(value, 10));
+        } catch (NumberFormatException ex) {
+            return 2;
+        }
+    }
+
+    /**
+     * B31：执行前用最新权限状态复核（人工确认与自动执行同一条路径）。
+     * 优先读 permission_states 当前行；没有行时回退信号 payload 快照；两者都没有按旧信号放行。
+     */
+    private void ensurePermissionAllows(PositionPlan plan) {
+        if (plan.getSignalId() == null) {
+            return;
+        }
+        Signal signal = signalRepository.findById(plan.getSignalId()).orElse(null);
+        if (signal == null) {
+            return;
+        }
+        PermissionPayload permission = permissionStateService.latest(signal);
+        if (permission == null) {
+            permission = PermissionPayload.from(signal.getPayload());
+        }
+        if (permission == null) {
+            return;
+        }
+        Map<?, ?> input = readJson(plan.getInput());
+        Side side = "SHORT".equalsIgnoreCase(String.valueOf(input.get("side")))
+                ? Side.SHORT
+                : Side.LONG;
+        PermissionGate.Decision decision = permissionGate.evaluate(permission, side);
+        if (!decision.allowed()) {
+            throw new ApiException(
+                            ErrorCode.RISK_LIMIT_BREACH,
+                            HttpStatus.UNPROCESSABLE_ENTITY,
+                            decision.code() + ": " + decision.reason())
+                    .withMessageZh("入场权限拦截：" + decision.reason());
+        }
     }
 
     /**
@@ -402,6 +571,31 @@ public class PositionPlanService {
                     throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
                             "已达当日自动执行笔数上限 " + mode.getMaxAutoOrdersPerDay());
                 }
+            }
+
+            // B22（需求 A12）：同桶已有反向持仓时只平不开——这是减仓动作，预检与熔断 / 冷静期
+            // 都只拦开仓，不应挡住；直接按计划参数签发令牌后走 doExecute 的只平仓分支。
+            if (hasOppositePosition(plan)) {
+                String reverseToken = tokenStore.issue(
+                        principal.getUserId(),
+                        account.getId(),
+                        plan.getInstrumentId(),
+                        String.valueOf(input.get("side")),
+                        new BigDecimal(String.valueOf(computed.get("qty"))),
+                        new BigDecimal(String.valueOf(input.get("entry"))));
+                if (plan.statusEnum() == PositionPlan.Status.DRAFT) {
+                    plan.moveTo(PositionPlan.Status.APPROVED);
+                    markApproved(plan, principal.getUserId());
+                    planRepository.save(plan);
+                }
+                PlanViews.Plan executed = doExecute(principal, publicId, reverseToken, true);
+                executionModeService.auditAutoExecute(
+                        account.getId(),
+                        plan.getId(),
+                        "mode=" + mode.modeEnum() + ";notional=" + notional.toPlainString()
+                                + ";autoExecuted=true;reverseCloseOnly=true");
+                rejectionTracker.recordSuccess(account.getId(), plan.getInstrumentId());
+                return executed;
             }
 
             // 自动执行的预检不带 riskLevel：等级由成交后口径与账户上限决定；period 用计划保存的值定分仓层级
@@ -742,109 +936,6 @@ public class PositionPlanService {
         }
         map.put("adjustments", adjustments);
         return map;
-    }
-
-    /** B22：取计划所属资金桶（默认桶或分配桶）中指定方向的反向持仓。 */
-    private Position positionOfBucket(PositionPlan plan, String direction) {
-        if (plan.getAllocationId() == null) {
-            return positionRepository
-                    .findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
-                            plan.getAccountId(), plan.getInstrumentId(), direction)
-                    .orElse(null);
-        }
-        return positionRepository
-                .findByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
-                        plan.getAccountId(), plan.getInstrumentId(), plan.getAllocationId(), direction)
-                .orElse(null);
-    }
-
-    /** A12：计划杠杆；A 股强制 1，其余缺省 2，夹在 1..10。 */
-    private static int planLeverage(Map<?, ?> input, Account account) {
-        if ("CN_STOCK".equalsIgnoreCase(account.getAssetClass())) {
-            return 1;
-        }
-        Object raw = input.get("leverage");
-        if (raw == null) {
-            return 2;
-        }
-        try {
-            int value = Integer.parseInt(String.valueOf(raw).trim());
-            return Math.max(1, Math.min(value, 10));
-        } catch (NumberFormatException ex) {
-            return 2;
-        }
-    }
-
-    /**
-     * B22 反向信号「只平不开」：按计划数量与反向持仓数量取小创建平仓单，
-     * 计划记 EXECUTED（实际动作是平旧仓，不会开反向新仓）。
-     */
-    private PlanViews.Plan executeReverseSignalCloseOnly(
-            AuthUserPrincipal principal,
-            PositionPlan plan,
-            Account account,
-            Position opposite,
-            BigDecimal planQty,
-            Map<?, ?> input,
-            boolean autoExecuted) {
-        BigDecimal closeQty = opposite.getQuantity();
-        if (planQty != null && planQty.signum() > 0) {
-            closeQty = closeQty.min(planQty);
-        }
-        String allocationPublicId = opposite.getAllocationId() == null
-                ? null
-                : allocationRepository.findById(opposite.getAllocationId())
-                        .map(allocation -> allocation.getPublicId().toString())
-                        .orElse(null);
-        OrderResponse order = paperPositionService.closePosition(
-                principal,
-                account.getPublicId().toString(),
-                plan.getInstrumentId(),
-                new ClosePositionRequest(
-                        null,
-                        closeQty.stripTrailingZeros().toPlainString(),
-                        opposite.getDirection(),
-                        allocationPublicId));
-        plan.setOrderPublicId(order.publicId());
-        plan.setExecutionNote("反向信号只平不开：已平 " + closeQty.stripTrailingZeros().toPlainString()
-                + "，未开反向新仓");
-        plan.moveTo(PositionPlan.Status.EXECUTED);
-        plan.touch();
-        planRepository.save(plan);
-        return toView(plan);
-    }
-
-    /**
-     * B31：执行前用最新权限状态复核（人工确认与自动执行同一条路径）。
-     * 优先读 permission_states 当前行；没有行时回退信号 payload 快照；两者都没有按旧信号放行。
-     */
-    private void ensurePermissionAllows(PositionPlan plan) {
-        if (plan.getSignalId() == null) {
-            return;
-        }
-        Signal signal = signalRepository.findById(plan.getSignalId()).orElse(null);
-        if (signal == null) {
-            return;
-        }
-        PermissionPayload permission = permissionStateService.latest(signal);
-        if (permission == null) {
-            permission = PermissionPayload.from(signal.getPayload());
-        }
-        if (permission == null) {
-            return;
-        }
-        Map<?, ?> input = readJson(plan.getInput());
-        Side side = "SHORT".equalsIgnoreCase(String.valueOf(input.get("side")))
-                ? Side.SHORT
-                : Side.LONG;
-        PermissionGate.Decision decision = permissionGate.evaluate(permission, side);
-        if (!decision.allowed()) {
-            throw new ApiException(
-                            ErrorCode.RISK_LIMIT_BREACH,
-                            HttpStatus.UNPROCESSABLE_ENTITY,
-                            decision.code() + ": " + decision.reason())
-                    .withMessageZh("入场权限拦截：" + decision.reason());
-        }
     }
 
     private PlanViews.Plan toView(PositionPlan plan) {

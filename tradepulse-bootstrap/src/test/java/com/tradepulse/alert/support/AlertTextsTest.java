@@ -72,9 +72,22 @@ class AlertTextsTest {
         assertThat(AlertTexts.eventTypeZh("LIQUIDITY_GATE_TRIGGERED")).isEqualTo("流动性闸门触发");
         assertThat(AlertTexts.eventTypeZh("LADDER_PROMOTED")).isEqualTo("策略阶梯晋级");
         assertThat(AlertTexts.eventTypeZh("LADDER_DEMOTED")).isEqualTo("策略阶梯降级");
+        assertThat(AlertTexts.eventTypeZh("POSITION_LIQUIDATED")).isEqualTo("已强平");
+        assertThat(AlertTexts.eventTypeZh("MARGIN_WARNING")).isEqualTo("逼近强平");
         assertThat(AlertTexts.eventTypeZh("TOTALLY_UNKNOWN")).isEqualTo("系统提醒");
         assertThat(AlertTexts.eventTypeZh(null)).isEqualTo("系统提醒");
         assertThat(AlertTexts.eventTypeZh("  ")).isEqualTo("系统提醒");
+    }
+
+    // —— directionZh（持仓方向中文，需求 A12） ——
+
+    @Test
+    void directionZh_mapsLongShortAndKeepsUnknown() {
+        assertThat(AlertTexts.directionZh("LONG")).isEqualTo("做多");
+        assertThat(AlertTexts.directionZh("short")).isEqualTo("做空");
+        assertThat(AlertTexts.directionZh(" SHORT ")).isEqualTo("做空");
+        assertThat(AlertTexts.directionZh(null)).isEmpty();
+        assertThat(AlertTexts.directionZh("SIDEWAYS")).isEqualTo("SIDEWAYS");
     }
 
     // —— humanizeCodes（中文句子里的原始记号 → 中文标签） ——
