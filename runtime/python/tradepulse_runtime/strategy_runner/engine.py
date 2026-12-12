@@ -195,6 +195,8 @@ def isolate_ctx(ctx: dict[str, Any]) -> dict[str, Any]:
         "params": dict(ctx.get("params") or {}),
         "htf_interval": ctx.get("htf_interval"),
         "htf_bars": [dict(b) for b in ctx.get("htf_bars") or []],
+        "tick_size": ctx.get("tick_size"),
+        "tickSize": ctx.get("tickSize"),
     }
 
 
@@ -240,6 +242,8 @@ def handle_candle(
         return None
 
     current = next(b for b in bars if _open_times_equal(b["open_time"], event_ot))
+    tick_size = db.fetch_instrument_tick_size(conn, instrument_id)
+    tick_size_text = None if tick_size is None else _dec_str(tick_size)
 
     # Always re-read ACTIVE from DB so auto-ERROR stops scheduling immediately.
     db_rows = db.fetch_active_strategies(conn, instrument_id, interval)
@@ -261,7 +265,8 @@ def handle_candle(
     if strategies:
         zone_bars = bars[-ZONE_LOOKBACK:]
         zones = _ZONE_CORE["core_build_zones"](
-            zone_bars, interval, ZONE_PIVOT_SIZE, ZONE_ATR_PERIOD, ZONE_MAX
+            zone_bars, interval, ZONE_PIVOT_SIZE, ZONE_ATR_PERIOD, ZONE_MAX,
+            tick_size=tick_size_text,
         )
         zone_rows = []
         for zone in zones:
@@ -290,6 +295,8 @@ def handle_candle(
         "params": {},
         "htf_interval": htf_interval,
         "htf_bars": core_resample_bars(bars, interval, htf_interval),
+        "tick_size": tick_size_text,
+        "tickSize": tick_size_text,
     }
 
     signal_rows: list[dict[str, Any]] = []

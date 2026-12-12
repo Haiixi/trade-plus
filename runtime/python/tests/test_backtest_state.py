@@ -56,3 +56,23 @@ def test_open_position_not_counted_as_closed():
     # 持仓中的 SELL 前重复 BUY 不开新仓
     s.apply_signal("BUY", Decimal("90"))
     assert s.trade_count == 1
+
+
+def test_metrics_average_r_expectancy_and_rejection_rate():
+    s = BacktestState(Decimal("1000"))
+    s.apply_signal("BUY", Decimal("100"), Decimal("90"))
+    s.apply_signal("SELL", Decimal("120"))
+    # 空仓 SELL：计入信号但被跳过
+    s.apply_signal("SELL", Decimal("120"))
+    s.apply_signal("BUY", Decimal("100"), Decimal("95"))
+    s.apply_signal("SELL", Decimal("95"))
+
+    assert s.signal_count == 5
+    assert s.skipped_signals == 1
+    assert s.rejection_rate == Decimal("0.2")
+    assert s.closed_trades == 2
+    assert s.win_rate == Decimal("0.5")
+    # 第一笔 +200（2R），第二笔 -60（-1R）
+    assert s.expectancy == Decimal("70")
+    assert s.average_r == Decimal("0.5")
+

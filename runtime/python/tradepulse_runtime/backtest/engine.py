@@ -54,7 +54,8 @@ def _process_bar(
     }
     sig = run_on_bar(source, ctx, strategy_id=strategy_id)
     if sig is not None:
-        state.apply_signal(sig["side"], Decimal(slim["close"]))
+        payload = sig.get("payload") or {}
+        state.apply_signal(sig["side"], Decimal(slim["close"]), payload.get("stop"))
     state.mark(Decimal(slim["close"]))
 
 
