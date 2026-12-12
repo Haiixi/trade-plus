@@ -111,6 +111,9 @@ public class SecurityConfig {
                         .authenticated()
                         .requestMatchers("/api/v1/**")
                         .authenticated()
+                        // 指标端点暴露运行细节，必须登录：health / info 仍保持公开
+                        .requestMatchers("/actuator/metrics", "/actuator/metrics/**")
+                        .authenticated()
                         .anyRequest()
                         .permitAll())
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(entryPoint))

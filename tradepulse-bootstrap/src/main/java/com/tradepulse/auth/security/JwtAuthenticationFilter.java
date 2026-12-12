@@ -122,6 +122,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 && ("/actuator/health".equals(path) || "/actuator/info".equals(path))) {
             return true;
         }
+        // 指标端点不是公开路径：带令牌就校验（无效 401），不带则交给安全配置返回 401
+        if (path.startsWith("/actuator/metrics")) {
+            return false;
+        }
         return !path.startsWith("/api/v1/");
     }
 
