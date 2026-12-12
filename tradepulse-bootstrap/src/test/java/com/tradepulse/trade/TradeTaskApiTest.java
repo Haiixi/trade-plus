@@ -963,8 +963,10 @@ class TradeTaskApiTest {
         enableTask(ctx.token(), taskPublicId);
         TradeTask task = taskByPublicId(taskPublicId);
 
-        positionRepository.save(new Position(
-                task.getAccountId(), instrumentId, new BigDecimal("100"), new BigDecimal("90"), null));
+        Position held = new Position(
+                task.getAccountId(), instrumentId, new BigDecimal("100"), new BigDecimal("90"), null);
+        held.setAllocationId(task.getAllocationId());
+        positionRepository.save(held);
 
         mockMvc.perform(post("/api/v1/trade-tasks/" + taskPublicId + "/disable")
                         .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
@@ -1003,6 +1005,118 @@ class TradeTaskApiTest {
         assertThat(orderRepository.findByTradeTaskId(task.getId())).isEmpty();
         assertThat(positionRepository.findByAccountIdOrderByInstrumentIdAsc(task.getAccountId()))
                 .anyMatch(p -> instrumentId.equals(p.getInstrumentId()));
+    }
+
+    /** 本交易桶内只有空头：平仓单为 BUY + SHORT + CLOSE，数量取空头持仓、桶仍为本交易的桶。 */
+    @Test
+    void disable_withClosePositionsClosesShortHeldByTrade() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("TD4");
+        String strategyId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "平空账户", "10000");
+        seedCandle(instrumentId, "1d", 100);
+        String taskPublicId = createTask(ctx.token(), accountPublicId, strategyId, instrumentId, "1d", "500");
+        enableTask(ctx.token(), taskPublicId);
+        TradeTask task = taskByPublicId(taskPublicId);
+
+        Position shortHeld = new Position(
+                task.getAccountId(), instrumentId, new BigDecimal("30"), new BigDecimal("110"), null);
+        shortHeld.setDirection("SHORT");
+        shortHeld.setAllocationId(task.getAllocationId());
+        positionRepository.save(shortHeld);
+
+        mockMvc.perform(post("/api/v1/trade-tasks/" + taskPublicId + "/disable")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"closePositions\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(false));
+
+        List<Order> orders = orderRepository.findByTradeTaskId(task.getId());
+        assertThat(orders).hasSize(1);
+        Order closing = orders.get(0);
+        assertThat(closing.getSide()).isEqualTo("BUY");
+        assertThat(closing.getDirection()).isEqualTo("SHORT");
+        assertThat(closing.getPositionEffect()).isEqualTo("CLOSE");
+        assertThat(closing.getStatus()).isEqualTo("NEW");
+        assertThat(closing.getQuantity()).isEqualByComparingTo("30");
+        assertThat(closing.getAllocationId()).isEqualTo(task.getAllocationId());
+    }
+
+    /** 同标的多桶各一行多头：只平本交易桶那一行，别的桶的持仓不动也不生成平仓单。 */
+    @Test
+    void disable_withClosePositionsLeavesOtherBucketRows() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("TD5");
+        String strategyId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "多桶平仓账户", "20000");
+        seedCandle(instrumentId, "1d", 100);
+        String taskPublicId = createTask(ctx.token(), accountPublicId, strategyId, instrumentId, "1d", "500");
+        enableTask(ctx.token(), taskPublicId);
+        TradeTask task = taskByPublicId(taskPublicId);
+
+        Position inTaskBucket = new Position(
+                task.getAccountId(), instrumentId, new BigDecimal("100"), new BigDecimal("90"), null);
+        inTaskBucket.setAllocationId(task.getAllocationId());
+        positionRepository.save(inTaskBucket);
+
+        // 同一标的在另一个资金桶（别的策略）再放一行：不在本交易名下
+        String otherStrategyId = seedStrategy(ctx.userId(), instrumentId);
+        StrategyAllocation otherBucket = allocationRepository.save(StrategyAllocation.of(
+                ctx.userId(), task.getAccountId(),
+                strategyRepository.findByPublicId(UUID.fromString(otherStrategyId)).orElseThrow().getId(),
+                new BigDecimal("3000"), null));
+        Position otherBucketRow = new Position(
+                task.getAccountId(), instrumentId, new BigDecimal("50"), new BigDecimal("95"), null);
+        otherBucketRow.setAllocationId(otherBucket.getId());
+        positionRepository.save(otherBucketRow);
+
+        mockMvc.perform(post("/api/v1/trade-tasks/" + taskPublicId + "/disable")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"closePositions\":true}"))
+                .andExpect(status().isOk());
+
+        List<Order> orders = orderRepository.findByTradeTaskId(task.getId());
+        assertThat(orders).hasSize(1);
+        assertThat(orders.get(0).getQuantity()).isEqualByComparingTo("100");
+        assertThat(orders.get(0).getAllocationId()).isEqualTo(task.getAllocationId());
+        assertThat(positionRepository.findById(otherBucketRow.getId()).orElseThrow().getQuantity())
+                .isEqualByComparingTo("50");
+    }
+
+    /** 本交易桶内没有持仓：勾选同时平仓也不生成平仓单，交易照常关闭。 */
+    @Test
+    void disable_withClosePositionsWithoutPositionInBucketClosesNothing() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("TD6");
+        String strategyId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "空桶账户", "20000");
+        seedCandle(instrumentId, "1d", 100);
+        String taskPublicId = createTask(ctx.token(), accountPublicId, strategyId, instrumentId, "1d", "500");
+        enableTask(ctx.token(), taskPublicId);
+        TradeTask task = taskByPublicId(taskPublicId);
+
+        String otherStrategyId = seedStrategy(ctx.userId(), instrumentId);
+        StrategyAllocation otherBucket = allocationRepository.save(StrategyAllocation.of(
+                ctx.userId(), task.getAccountId(),
+                strategyRepository.findByPublicId(UUID.fromString(otherStrategyId)).orElseThrow().getId(),
+                new BigDecimal("3000"), null));
+        Position otherBucketRow = new Position(
+                task.getAccountId(), instrumentId, new BigDecimal("40"), new BigDecimal("95"), null);
+        otherBucketRow.setAllocationId(otherBucket.getId());
+        positionRepository.save(otherBucketRow);
+
+        mockMvc.perform(post("/api/v1/trade-tasks/" + taskPublicId + "/disable")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"closePositions\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(false))
+                .andExpect(jsonPath("$.status").value("OFF"));
+
+        assertThat(orderRepository.findByTradeTaskId(task.getId())).isEmpty();
+        assertThat(positionRepository.findById(otherBucketRow.getId())).isPresent();
     }
 
     // ------------------------------------------------------------------

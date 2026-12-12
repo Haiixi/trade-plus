@@ -116,7 +116,7 @@ public class PaperPositionService {
         // 走既有下单流程：PAPER + MARKET + autoExecuted=false；熔断与限额矩阵对显式 CLOSE 放行。
         // 多头平仓 SELL、空头平仓 BUY；方向 / 开平 / 杠杆显式传给下单链路。
         String side = DIRECTION_SHORT.equals(direction) ? SIDE_BUY : SIDE_SELL;
-        return paperService.createOrder(principal, new CreateOrderRequest(
+        OrderResponse created = paperService.createOrder(principal, new CreateOrderRequest(
                 account.getPublicId().toString(),
                 instrumentId,
                 side,
@@ -130,6 +130,14 @@ public class PaperPositionService {
                 direction,
                 EFFECT_CLOSE,
                 position.getLeverage()));
+        // 平仓单留在被平持仓所在的资金桶（引擎按订单的资金桶定位持仓行）；默认桶保持 NULL
+        if (position.getAllocationId() != null) {
+            orderRepository.findByPublicId(created.publicId()).ifPresent(order -> {
+                order.setAllocationId(position.getAllocationId());
+                orderRepository.save(order);
+            });
+        }
+        return created;
     }
 
     /**

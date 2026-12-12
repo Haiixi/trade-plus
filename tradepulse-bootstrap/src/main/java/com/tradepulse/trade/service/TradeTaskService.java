@@ -4,10 +4,12 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -24,6 +26,7 @@ import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Order;
+import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.dto.request.ClosePositionRequest;
 import com.tradepulse.paper.dto.response.OrderResponse;
 import com.tradepulse.paper.repo.AccountRepository;
@@ -514,10 +517,14 @@ public class TradeTaskService {
         Strategy strategy = strategyRepository.findById(task.getStrategyId()).orElseThrow(() -> notFound("策略不存在"));
 
         boolean paperAccount = MODE_PAPER.equals(account.getMode());
-        boolean hasPosition = positionRepository
-                .findByAccountIdOrderByInstrumentIdAsc(account.getId()).stream()
-                .anyMatch(p -> task.getInstrumentId().equals(p.getInstrumentId()));
-        boolean willClosePosition = closePositions && paperAccount && hasPosition;
+        // 本交易的持仓：账户 × 标的 × 本交易资金桶，多空都算（positions 一行一个方向）
+        List<Position> taskPositions = positionRepository
+                .findAllByAccountIdAndInstrumentId(account.getId(), task.getInstrumentId()).stream()
+                .filter(p -> p.getQuantity() != null && p.getQuantity().signum() > 0)
+                .filter(p -> Objects.equals(task.getAllocationId(), p.getAllocationId()))
+                .sorted(Comparator.comparing(Position::getId))
+                .toList();
+        boolean willClosePosition = closePositions && paperAccount && !taskPositions.isEmpty();
         if (willClosePosition) {
             // 平仓价格取最新收盘；先校验，避免「已停交易但平仓失败」的半程状态
             if (valuationService.latestClose(task.getInstrumentId()).isEmpty()) {
@@ -569,26 +576,33 @@ public class TradeTaskService {
         task.setSuspendedReason(null);
         task.touch();
 
-        // 同时平仓（§5.4 T10）：模拟账户按现价生成一笔 SELL 单，归因到本交易
+        // 同时平仓（§5.4 T10）：模拟账户按现价对本交易资金桶内的每一行持仓各生成一笔平仓单；
+        // 平仓请求显式带方向与资金桶，平仓单只归因到本交易，不改写持仓所属的资金桶
         int closedPositions = 0;
         if (willClosePosition) {
-            OrderResponse closeOrder = paperPositionService.closePosition(
-                    principal,
-                    account.getPublicId().toString(),
-                    task.getInstrumentId(),
-                    new ClosePositionRequest(null, null));
-            orderRepository.findByPublicId(closeOrder.publicId()).ifPresent(closing -> {
-                closing.setTradeTaskId(task.getId());
-                closing.setAllocationId(task.getAllocationId());
-                orderRepository.save(closing);
-            });
-            closedPositions = 1;
+            for (Position position : taskPositions) {
+                String allocationPublicId = position.getAllocationId() == null
+                        ? null
+                        : allocationRepository.findById(position.getAllocationId())
+                                .map(allocation -> allocation.getPublicId().toString())
+                                .orElse(null);
+                OrderResponse closeOrder = paperPositionService.closePosition(
+                        principal,
+                        account.getPublicId().toString(),
+                        task.getInstrumentId(),
+                        new ClosePositionRequest(null, null, position.getDirection(), allocationPublicId));
+                orderRepository.findByPublicId(closeOrder.publicId()).ifPresent(closing -> {
+                    closing.setTradeTaskId(task.getId());
+                    orderRepository.save(closing);
+                });
+                closedPositions++;
+            }
         }
 
         logRepository.save(TradeTaskLog.of(
                 task.getId(), userId, TradeTaskLog.EVENT_DISABLED,
                 "关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 " + cancelled + " 笔"
-                        + (closedPositions > 0 ? "，同时平仓 1 笔" : "")));
+                        + (closedPositions > 0 ? "，同时平仓 " + closedPositions + " 笔" : "")));
         return queryService.viewOf(task);
     }
 
