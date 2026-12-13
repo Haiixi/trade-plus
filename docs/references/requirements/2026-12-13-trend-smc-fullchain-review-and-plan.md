@@ -253,7 +253,7 @@
 
 - **L1 信号驱动下单未接通（已核实）**：`tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java:290-307`。执行上下文是实盘时只写一条影子订单就返回。计划执行固定走模拟盘服务并下市价单（`position/service/PositionPlanService.java:289-310`）。
 - **L2 实盘成交回写必然失败（已核实）**：`runtime/python/tradepulse_runtime/execution_engine/engine.py:308-375`，第 322 行引用了没有定义的 `allocation_id`。它在交易所订单号落库之后才被调用（`engine.py:474-476`），订单会停在「已提交」状态，持仓和现金不更新。现有的实盘测试都把这个函数替换掉了（`runtime/python/tests/test_live_reconcile.py:84,118,148` 等，排查结论），所以测试全绿没有发现。
-- **L3 只能现货市价做多（已核实）**：`position` 之外，`tradepulse-bootstrap/src/main/java/com/tradepulse/paper/service/PaperService.java:436-441` 对实盘限价单返回 400，`:1187-1193` 对实盘做空或杠杆返回 400；`execution_engine/engine.py:391-395` 对非现货标的直接拒单。策略信号来自永续合约标的，并且会做空、带杠杆。深币适配器没有实现（排查结论；`progress-track-b.md` 的 B48 记为未完成）。
+- **L3 只能现货市价做多（已核实）**：`tradepulse-bootstrap/src/main/java/com/tradepulse/paper/service/PaperService.java:436-441` 对实盘限价单返回 400，`:1187-1193` 对实盘做空或杠杆返回 400；`execution_engine/engine.py:391-395` 对非现货标的直接拒单。策略信号来自永续合约标的，并且会做空、带杠杆。深币适配器没有实现（排查结论；`progress-track-b.md` 的 B48 记为未完成）。
 - **L4 交易所侧没有防重复下单（已核实）**：`runtime/python/tradepulse_runtime/execution_engine/live_broker.py:383-431`，币安下单请求不带自定义订单号。超时、重启或人工重试都可能真实重复下单。
 - **L5 超时被当成拒单（已核实）**：`execution_engine/engine.py:457-471`，下单异常一律本地记为被拒，之后不再查单。
 - **L6 部分成交与手续费（排查结论）**：`execution_engine/reconcile.py:22-28` 把部分成交当作待处理，不做增量记账；`execution_engine/db.py:621-627` 手续费固定为 0。
