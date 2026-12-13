@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>趋势 + SMC 场景图解</title>
+<style>
+  :root { --ink:#1f2a30; --muted:#66767e; --line:#dce5df; --green:#0b7a5a; --red:#c62828; --blue:#1e5bc6; --orange:#b26a00; --bg:#f5f8f5; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:32px 36px 20px; background:linear-gradient(135deg,#e8f3ec,#f8fbf9); border-bottom:1px solid var(--line); }
+  h1 { margin:0 0 8px; font-size:28px; }
+  .sub { color:var(--muted); font-size:14px; line-height:1.7; max-width:1100px; }
+  main { max-width:1240px; margin:0 auto; padding:26px 24px 60px; }
+  .notice { background:#fff8e8; border:1px solid #f0d39b; color:#7a4b00; padding:12px 14px; border-radius:8px; font-size:13px; line-height:1.7; margin-bottom:22px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px; margin:18px 0 26px; box-shadow:0 2px 10px rgba(20,50,30,.05); }
+  .card h2 { margin:0 0 6px; font-size:20px; }
+  .tag { display:inline-block; font-size:12px; padding:2px 8px; border-radius:99px; background:#eef7f2; color:var(--green); margin-right:6px; }
+  .tag.red { background:#fdeeee; color:var(--red); }
+  .tag.orange { background:#fff4e4; color:var(--orange); }
+  .card p { margin:8px 0 0; color:#40515a; font-size:14px; line-height:1.8; }
+  .card img { width:100%; height:auto; display:block; margin-top:14px; border:1px solid var(--line); border-radius:8px; }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; font-size:14px; }
+  th,td { padding:10px 12px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  th { background:#edf5f0; }
+  .muted { color:var(--muted); }
+  code { background:#eff3f0; padding:1px 5px; border-radius:4px; }
+  @media (max-width:700px) { header { padding:22px 18px; } main { padding:16px 12px 40px; } h1 { font-size:22px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>趋势 + SMC 场景图解（生产图表标注版）</h1>
+  <div class="sub">日期：2026-12-14 · 用途：策略研究、培训、组合规则讨论<br>
+  说明：使用生产图表历史截图做标注；价格和区域为示意，实际下单以服务端 zones/signals 为准。</div>
+</header>
+<main>
+  <div class="notice">
+    <b>生产状态说明：</b>出图前 <code>tradepulse-bootstrap.service</code> 为 <code>inactive</code>，登录接口返回 500；已启动并验证登录成功。
+    01–08 均为实际生产图（ETH-USDT 15m / 1h / 4h / 日线历史回放）；09–11 为 15m / 4h 补充实际图。现在平台可以登录，刷新即可。
+  </div>
+
+  <h2>总览</h2>
+  <table>
+    <tr><th>图</th><th>场景</th><th>核心</th></tr>
+    <tr><td>01</td><td>趋势多 + 回踩 OB</td><td>顺势回踩，不追第一根</td></tr>
+    <tr><td>02</td><td>BOS 突破 + 回踩</td><td>BOS 当根不追，等回踩</td></tr>
+    <tr><td>03</td><td>CHoCH + 反弹供给 OB</td><td>CHoCH 只观察，OB 拒绝才空</td></tr>
+    <tr><td>04</td><td>接针 / 扫前低后收回</td><td>插针扫损后收回，放扫针外</td></tr>
+    <tr><td>05</td><td>区间中部不追</td><td>只在区间边缘做</td></tr>
+    <tr><td>06</td><td>新 OB + 趋势同向</td><td>OB 内确认才做，远离不追</td></tr>
+    <tr><td>07</td><td>趋势衰竭 + CHoCH</td><td>不追多，等反转确认</td></tr>
+    <tr><td>08</td><td>HTF 空头 OB + LTF 多</td><td>小周期多只做短多，反弹到 HTF OB 再空</td></tr>
+    <tr><td>09</td><td>实际 15m 图</td><td>趋势多 + 回踩；当前 1480 不追</td></tr>
+    <tr><td>10</td><td>实际 4h 图</td><td>4h 偏弱；1600–1700 供给，1200–1300 折价</td></tr>
+    <tr><td>11</td><td>实际多周期图</td><td>4h 下行 + 15m 多 → 只做短多</td></tr>
+  </table>
+
+  <div class="card">
+    <h2>01｜趋势多 + 回踩 OB → 做多</h2>
+    <span class="tag">趋势</span><span class="tag">OB 回踩</span>
+    <p>趋势向上，价格回踩前结构/需求 OB，拒绝后入多；止损 OB 下沿 + buffer，目标前高/对侧流动性。不追第一根，价格离 OB 太远不做。</p>
+    <img src="images/2026-12-14-trend-smc-examples/01-trend-ob-long.png" alt="趋势多 + 回踩 OB">
+  </div>
+
+  <div class="card">
+    <h2>02｜BOS 突破 + 回踩 → 做多</h2>
+    <span class="tag">BOS</span><span class="tag">回踩</span>
+    <p>BOS 向上突破后，等回踩 BOS 水平或新 OB；回踩确认后入多，止损 BOS/OB 下方，目标前高延伸。BOS 当根收盘不追。</p>
+    <img src="images/2026-12-14-trend-smc-examples/02-bos-continuation.png" alt="BOS 突破 + 回踩">
+  </div>
+
+  <div class="card">
+    <h2>03｜CHoCH 不直接开空，等反弹供给 OB</h2>
+    <span class="tag red">CHoCH</span><span class="tag">OB 拒绝</span>
+    <p>CHoCH 只说明结构可能转换；先观察，等价格反弹到 bearish OB/FVG，出现拒绝或 LTF BOS 向下，才开空。止损 OB 上沿 + buffer，目标前低/流动性。</p>
+    <img src="images/2026-12-14-trend-smc-examples/03-choch-wait-ob-short.png" alt="CHoCH 等反弹 OB">
+  </div>
+
+  <div class="card">
+    <h2>04｜接针 / 扫前低后收回 → 做多</h2>
+    <span class="tag">扫流动性</span><span class="tag">接针</span>
+    <p>插针扫掉前低后收回区间，说明扫流动性失败；收回确认后入多，止损扫针低点外，目标前高/区间上沿。收不回就不做。</p>
+    <img src="images/2026-12-14-trend-smc-examples/04-liquidity-sweep.png" alt="接针 / 扫前低">
+  </div>
+
+  <div class="card">
+    <h2>05｜区间中部不追，等边缘</h2>
+    <span class="tag">区间</span><span class="tag orange">不交易</span>
+    <p>区间中部不做；上沿等拒绝/CHoCH，下沿等收回/OB。只有边缘才做，突破后不再按区间逻辑。</p>
+    <img src="images/2026-12-14-trend-smc-examples/05-range-no-trade.png" alt="区间中部不追">
+  </div>
+
+  <div class="card">
+    <h2>06｜新 OB 与趋势同向 → 可多，但要有确认</h2>
+    <span class="tag">新 OB</span><span class="tag">趋势同向</span>
+    <p>新 bullish OB 由位移/BOS 确认；价格在 OB 内或附近，出现拒绝 K 线/LTF BOS 才入多。止损 OB 下沿 + buffer，目标对侧流动性。价格远离 OB 不追。</p>
+    <img src="images/2026-12-14-trend-smc-examples/06-new-ob-trend.png" alt="新 OB + 趋势">
+  </div>
+
+  <div class="card">
+    <h2>07｜趋势衰竭 + CHoCH → 不追多，等反转确认</h2>
+    <span class="tag orange">衰竭</span><span class="tag red">CHoCH</span>
+    <p>趋势末端高点滞涨、背离或假突破；CHoCH/BOS 向下后，多单减仓，不追多；等回踩 bearish OB 再考虑空，目标折扣区/前低。衰竭不等于立刻反转。</p>
+    <img src="images/2026-12-14-trend-smc-examples/07-trend-exhaustion.png" alt="趋势衰竭 + CHoCH">
+  </div>
+
+  <div class="card">
+    <h2>08｜HTF 空头 OB + LTF 多 → 只做短多，反弹到 HTF OB 再空</h2>
+    <span class="tag red">HTF 空头 OB</span><span class="tag">LTF 多</span><span class="tag orange">逆势</span>
+    <p>HTF 价格在 Premium/供给区下方，上方有 bearish OB；LTF 小趋势多。LTF 多单只做短线，目标先看前高；不要在大周期空头 OB 下方追多。反弹到 HTF OB 后等 CHoCH/拒绝/LTF BOS 向下，再考虑短线空；HTF OB 被强势突破则取消空。</p>
+    <img src="images/2026-12-14-trend-smc-examples/08-htf-ltf-countertrend.png" alt="HTF 空头 OB + LTF 多">
+  </div>
+
+  <div class="card">
+    <h2>09｜实际生产图：ETH-USDT 15m（2026-12-13）</h2>
+    <span class="tag">实际图</span><span class="tag">15m</span>
+    <p>15m 从 1450 启动到 1500，中间出现 BOS/开多；当前 1480.83 接近 Premium/PDH，不是追多位置。已有低位多单可持有，新多等回踩 1450–1460；1495–1500 拒绝 + CHoCH 才考虑短空。</p>
+    <img src="images/2026-12-14-trend-smc-examples/09-actual-15m-trend.png" alt="实际 15m 图">
+  </div>
+
+  <div class="card">
+    <h2>10｜实际生产图：ETH-USDT 4h（2026-12-13）</h2>
+    <span class="tag red">实际图</span><span class="tag">4h</span>
+    <p>4h 从 1900 上方下行到 1400 附近，当前 1474 在 Equilibrium 附近。上方 1600–1700 是短期供给区，更高 1900–2400 是 Premium；下方 1200–1300 是 Discount。4h 还没有强势反转结构，15m 多只能做短多。</p>
+    <img src="images/2026-12-14-trend-smc-examples/10-actual-4h-htf.png" alt="实际 4h 图">
+  </div>
+
+  <div class="card">
+    <h2>11｜实际多周期组合：4h 下行 + 15m 多 → 只做短多</h2>
+    <span class="tag red">HTF 偏弱</span><span class="tag">LTF 多</span><span class="tag orange">只做短多</span>
+    <p>4h 偏弱、15m 多，不是趋势多。15m 多目标 1495–1500，不贪；不在 1480 追多。反弹到 4h 供给区 1600–1700，等 CHoCH/拒绝/LTF BOS 向下，再考虑短线空；4h 强势突破 1600–1700 则取消空。</p>
+    <img src="images/2026-12-14-trend-smc-examples/11-actual-mtf-composite.png" alt="实际多周期图">
+  </div>
+
+  <h2>多周期组合的四种典型情况</h2>
+  <table>
+    <tr><th>HTF</th><th>LTF</th><th>动作</th></tr>
+    <tr><td>多</td><td>多</td><td>顺势多，回踩加仓</td></tr>
+    <tr><td>多</td><td>空</td><td>只做短空/减仓，等 LTF 重新转多</td></tr>
+    <tr><td>空</td><td>空</td><td>顺势空，反弹加仓</td></tr>
+    <tr><td>空</td><td>多</td><td>只做短多，反弹到 HTF OB 再空</td></tr>
+  </table>
+
+  <h2>还应该补图的场景</h2>
+  <p class="muted">FVG 回补/拒绝、EQH/EQL 扫流动性、Breaker Block、内部结构 BOS、亚洲/伦敦/纽约时段高低点扫、区间突破回踩、数据缺口/交易所维护。完整目录见
+    <code>docs/references/strategy/2026-12-14-trend-smc-scenario-catalog.md</code>。</p>
+
+  <h2>一句话</h2>
+  <p><b>图只是帮助理解结构；真正下单要满足：趋势方向、SMC 位置、入场确认、止损结构、目标流动性、仓位风控，六件事同时成立。</b></p>
+</main>
+</body>
+</html>
