@@ -77,6 +77,16 @@ import { MainIndicatorPicker, SubIndicatorPicker } from '../components/Indicator
 import { ChartStudyPicker, type ChartStudyImportResult } from '../components/ChartStudyPicker';
 import { PositionZoneToggle } from '../components/PositionZoneToggle';
 import { PositionZoneWindow, type ZoneWindowUiState } from '../components/PositionZoneWindow';
+import { MarketReplayBar } from '../components/MarketReplayBar';
+import { downloadChartScreenshot } from '../chartScreenshot';
+import {
+  datetimeLocalToIso,
+  defaultReplayAsOf,
+  isoToDatetimeLocal,
+  replayScreenshotName,
+  shiftReplayAsOf,
+  type ReplaySpeed,
+} from '../marketReplay';
 import { zoneTitleRr } from '../positionZoneExplain';
 import { derivePositionZoneSeeds, resolveResetTarget, type PositionZoneSeed } from '../positionZone';
 import { usePositionZone } from '../usePositionZone';
@@ -345,6 +355,16 @@ export function MarketAnalysisPage() {
   /** 入场权限可观测（B30）：图表页顶部的权限条。 */
   const [permissionStates, setPermissionStates] = useState<PermissionStateView[]>([]);
   const [asOf, setAsOf] = useState<string | null>(null);
+  // ---- 行情回放：历史 asOf 只读会话；回放时不接实时 K 线/信号/区域 ----
+  const [replayActive, setReplayActive] = useState(false);
+  const [replayAsOf, setReplayAsOf] = useState<string | null>(null);
+  const [replayInput, setReplayInput] = useState(() => isoToDatetimeLocal(defaultReplayAsOf()));
+  const [replaySpeed, setReplaySpeed] = useState<ReplaySpeed>(1);
+  const [replayPlaying, setReplayPlaying] = useState(false);
+  const [screenshotBusy, setScreenshotBusy] = useState(false);
+  const replayActiveRef = useRef(false);
+  replayActiveRef.current = replayActive;
+  const chartHostRef = useRef<HTMLDivElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [starred, setStarred] = useState(false);

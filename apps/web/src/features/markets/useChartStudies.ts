@@ -51,7 +51,12 @@ export type UseChartStudiesArgs = {
   selections: ChartStudySelection[];
   /** 快照窗口大小（仅创建会话时读取）。 */
   limit: number;
-  /** 页面持有的 WS 连接（连接建立前为 null）。 */
+  /**
+   * 历史回放截止时间。设置后创建只读历史会话，不订阅实时 WS；
+   * 只返回该时间之前已收盘的 K 线，避免未来数据。
+   */
+  asOf?: string | null;
+  /** 页面持有的 WS 连接（连接建立前为 null；历史回放模式可为 null）。 */
   ws: MarketdataWs | null;
   /** 页面 WS 连接的帧回调槽位；本 hook 注册图表帧处理。 */
   frameHandlerRef: { current: ((frame: MarketdataFrame) => void) | null };
@@ -101,8 +106,8 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
   selectionsRef.current = selections;
   const limitRef = useRef(limit);
   limitRef.current = limit;
-  const inputsRef = useRef({ instrumentId, interval, enabled });
-  inputsRef.current = { instrumentId, interval, enabled };
+  const inputsRef = useRef({ instrumentId, interval, enabled, asOf: args.asOf ?? null });
+  inputsRef.current = { instrumentId, interval, enabled, asOf: args.asOf ?? null };
   const wsRef = useRef<MarketdataWs | null>(ws);
   wsRef.current = ws;
   const onCandlesRef = useRef(args.onCandlesUpserted);
@@ -165,10 +170,12 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
 
   /** 会话创建：效果体与 reset/error 重建共用。代次过期时丢弃并释放刚建的会话。 */
   const createSession = useCallback(() => {
-    const { instrumentId: iid, interval: itv, enabled: en } = inputsRef.current;
+    const { instrumentId: iid, interval: itv, enabled: en, asOf } = inputsRef.current;
     const conn = wsRef.current;
     const sels = selectionsRef.current;
-    if (!en || !conn || sels.length === 0) return;
+    const replay = asOf != null && asOf !== '';
+    // 历史回放不依赖实时 WS；实时模式仍必须等 WS 连接就绪。
+    if (!en || sels.length === 0 || (!conn && !replay)) return;
     const gen = ++genRef.current;
     setStatusBoth('loading');
     setError(null);
@@ -181,6 +188,7 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
             interval: itv,
             mode: 'confirmed',
             limit: limitRef.current,
+            ...(replay ? { asOf } : {}),
             rendererCapabilities: RENDERER_CAPABILITIES,
             studies: sels.map((s) => ({
               instanceId: s.instanceId,
@@ -192,7 +200,8 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
           newIdempotencyKey(),
         );
         // 部署能力声明：只提供收盘行情时不提供预览（AC-10）
-        previewSupportedRef.current = snapshot.capabilities?.currentBarPreview !== false;
+        previewSupportedRef.current =
+          !replay && snapshot.capabilities?.currentBarPreview !== false;
         if (!previewSupportedRef.current) {
           previewRef.current = null;
           setPreview(null);
@@ -209,7 +218,7 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
         const next = applySnapshot(null, snapshot);
         stateRef.current = next;
         setState(next);
-        if (wsRef.current) {
+        if (!replay && wsRef.current) {
           sendSubscribe(wsRef.current, trackedFrame(next.sessionId, next.epoch, next.revision));
         }
         setStatusBoth('live');
@@ -336,7 +345,8 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
   // ---- 会话创建/清理主效果 ----
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 只依赖 wsReady：ws 对象每次重连都换新
   useEffect(() => {
-    if (!enabled || selections.length === 0 || !ws) {
+    const replay = args.asOf != null && args.asOf !== '';
+    if (!enabled || selections.length === 0 || (!ws && !replay)) {
       genRef.current += 1;
       if (ws) ws.setChartSubscription(null);
       if (activeSessionRef.current) {
@@ -365,6 +375,7 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
       setState(null);
     };
   }, [
+    args.asOf,
     createSession,
     enabled,
     instrumentId,

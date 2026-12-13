@@ -122,6 +122,10 @@ export type ChartSessionRequestBody = {
   interval: string;
   mode: 'confirmed';
   limit: number;
+  /** 历史回放截止时间；设置后服务端只返回该时间前已收盘的 bar。 */
+  asOf?: string | null;
+  /** 历史回放起点；不传时由服务端按窗口预算取。 */
+  historyStart?: string | null;
   rendererCapabilities: readonly string[];
   studies: ChartSessionStudyRequest[];
 };
