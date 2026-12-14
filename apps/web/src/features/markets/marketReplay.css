@@ -1,0 +1,876 @@
+/* ============================================================
+   行情回放：开始卡片 + 右下角触发器 + 可拖动悬浮控制条
+   设计目标：不打断看图、随时可收起、快进/回退/拖动进度都顺手。
+   ============================================================ */
+
+.market-replay-setup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  margin: 8px 0;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in oklab, var(--border), white 18%);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(120% 180% at 0% 0%, rgba(255, 255, 255, 0.6), transparent 55%),
+    linear-gradient(135deg, color-mix(in oklab, var(--surface), white 12%), var(--surface-2));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 8px 24px rgba(20, 42, 28, 0.05);
+}
+
+.market-replay-setup__intro {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 250px;
+}
+
+.market-replay-setup__icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in oklab, var(--accent), transparent 70%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.market-replay-setup__title {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.market-replay-setup__hint {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.market-replay-setup__form {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.market-replay-setup__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.market-replay-setup__field input {
+  min-width: 200px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  transition:
+    border-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
+}
+
+.market-replay-setup__field input:hover {
+  border-color: color-mix(in oklab, var(--border), white 12%);
+}
+
+.market-replay-setup__field input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* ------------------------- 触发器 ------------------------- */
+
+.market-replay-launcher {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 1240;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 46px;
+  padding: 4px 5px 4px 10px;
+  border: 1px solid color-mix(in oklab, var(--accent), white 52%);
+  border-radius: 999px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(244, 248, 243, 0.82)),
+    var(--surface);
+  color: var(--fg-2);
+  box-shadow:
+    0 14px 34px rgba(20, 42, 28, 0.18),
+    0 2px 6px rgba(20, 42, 28, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  overflow: hidden;
+  user-select: none;
+  animation: market-replay-launcher-in 180ms var(--ease-standard) both;
+  transition:
+    transform var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard);
+}
+
+.market-replay-launcher:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in oklab, var(--accent), white 32%);
+  box-shadow:
+    0 18px 42px rgba(20, 42, 28, 0.22),
+    0 3px 8px rgba(20, 42, 28, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.market-replay-launcher__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.market-replay-launcher__open:active {
+  transform: scale(0.985);
+}
+
+.market-replay-launcher__play {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid color-mix(in oklab, var(--accent), white 20%);
+  border-radius: 50%;
+  background:
+    radial-gradient(120% 120% at 30% 0%, rgba(255, 255, 255, 0.3), transparent 52%),
+    linear-gradient(180deg, #3d9870, var(--accent));
+  color: #fff;
+  box-shadow:
+    0 6px 14px rgba(46, 125, 91, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  transition:
+    transform var(--motion-fast) var(--ease-standard),
+    filter var(--motion-fast) var(--ease-standard);
+}
+
+.market-replay-launcher__play:hover:not(:disabled) {
+  filter: brightness(1.07);
+  transform: scale(1.04);
+}
+
+.market-replay-launcher__play:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.market-replay-launcher__play:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.market-replay-launcher__dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.market-replay-launcher.is-playing .market-replay-launcher__dot {
+  background: var(--accent);
+  animation: market-replay-dot-pulse 1.8s ease-in-out infinite;
+}
+
+.market-replay-launcher.is-busy .market-replay-launcher__dot {
+  background: #c89b3c;
+  animation: market-replay-dot-pulse 1s ease-in-out infinite;
+}
+
+.market-replay-launcher__label {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.market-replay-launcher__time {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border-soft);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.market-replay-launcher__time .date {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.market-replay-launcher__time .clock {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--fg);
+  letter-spacing: -0.01em;
+}
+
+.market-replay-launcher__progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  transform-origin: left;
+  background: linear-gradient(90deg, var(--accent), #c89b3c);
+  transition: transform 140ms linear;
+}
+
+/* ------------------------- 悬浮面板 ------------------------- */
+
+.market-replay-dock {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 1250;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  padding: 8px 10px 7px;
+  border: 1px solid color-mix(in oklab, var(--accent), white 58%);
+  border-radius: 18px;
+  background:
+    radial-gradient(120% 160% at 8% 0%, rgba(255, 255, 255, 0.9), transparent 52%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(244, 248, 243, 0.8));
+  color: var(--fg);
+  box-shadow:
+    0 24px 58px rgba(20, 42, 28, 0.22),
+    0 4px 12px rgba(20, 42, 28, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(22px) saturate(1.3);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  user-select: none;
+  animation: market-replay-dock-in 200ms var(--ease-standard) both;
+  transition:
+    box-shadow var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard);
+}
+
+.market-replay-dock__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.market-replay-dock.is-positioned {
+  bottom: auto;
+  transform: none;
+}
+
+.market-replay-dock.is-dragging {
+  cursor: grabbing;
+  box-shadow:
+    0 30px 70px rgba(20, 42, 28, 0.26),
+    0 6px 16px rgba(20, 42, 28, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.market-replay-dock__grip {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 36px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  transition:
+    background var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
+}
+
+.market-replay-dock__grip:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.market-replay-dock__grip:active {
+  cursor: grabbing;
+}
+
+.market-replay-dock__status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.market-replay-dock__dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.market-replay-dock__dot.is-playing {
+  background: var(--accent);
+  animation: market-replay-dot-pulse 1.8s ease-in-out infinite;
+}
+
+.market-replay-dock.is-busy .market-replay-dock__dot {
+  background: #c89b3c;
+  animation: market-replay-dot-pulse 1s ease-in-out infinite;
+}
+
+.market-replay-dock__label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.market-replay-dock__readonly {
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--accent), transparent 91%);
+  color: var(--accent);
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.market-replay-dock__time {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--surface-2), white 30%);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.market-replay-dock__time svg {
+  flex: 0 0 auto;
+  align-self: center;
+  color: var(--muted);
+}
+
+.market-replay-dock__time .date {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.market-replay-dock__time .clock {
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.market-replay-dock__divider {
+  width: 1px;
+  height: 24px;
+  flex: 0 0 auto;
+  margin: 0 1px;
+  background: linear-gradient(180deg, transparent, var(--border), transparent);
+}
+
+.market-replay-dock__transport {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.market-replay-dock__step,
+.market-replay-dock__jump {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fg-2);
+  transition:
+    background var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard);
+}
+
+.market-replay-dock__step {
+  width: 30px;
+}
+
+.market-replay-dock__jump {
+  width: 42px;
+  border-radius: 9px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.market-replay-dock__step:hover:not(:disabled),
+.market-replay-dock__jump:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.market-replay-dock__step:active:not(:disabled),
+.market-replay-dock__jump:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.market-replay-dock__play {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin: 0 3px;
+  padding: 0;
+  border: 1px solid color-mix(in oklab, var(--accent), white 18%);
+  border-radius: 50%;
+  background:
+    radial-gradient(120% 120% at 30% 0%, rgba(255, 255, 255, 0.3), transparent 52%),
+    linear-gradient(180deg, #3d9870, var(--accent));
+  color: #fff;
+  box-shadow:
+    0 8px 20px rgba(46, 125, 91, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  transition:
+    transform var(--motion-fast) var(--ease-standard),
+    filter var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
+}
+
+.market-replay-dock__play:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow:
+    0 11px 24px rgba(46, 125, 91, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+.market-replay-dock__play:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.market-replay-dock__step:disabled,
+.market-replay-dock__jump:disabled,
+.market-replay-dock__play:disabled,
+.market-replay-dock__text-btn:disabled,
+.market-replay-dock__scrubber input:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.market-replay-dock__speed-wrap {
+  position: relative;
+}
+
+.market-replay-dock__speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 31px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--surface), white 26%);
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 650;
+  transition:
+    border-color var(--motion-fast) var(--ease-standard),
+    background var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
+}
+
+.market-replay-dock__speed svg {
+  color: var(--muted);
+  transition: transform var(--motion-fast) var(--ease-standard);
+}
+
+.market-replay-dock__speed:hover,
+.market-replay-dock__speed.is-open {
+  border-color: color-mix(in oklab, var(--accent), transparent 52%);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.market-replay-dock__speed.is-open svg {
+  transform: rotate(180deg);
+}
+
+.market-replay-dock__speed-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 2;
+  display: grid;
+  gap: 2px;
+  min-width: 104px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow:
+    0 18px 44px rgba(20, 42, 28, 0.2),
+    0 2px 6px rgba(20, 42, 28, 0.08);
+  animation: market-replay-menu-in 120ms var(--ease-standard) both;
+}
+
+.market-replay-dock__speed-menu.is-below {
+  bottom: auto;
+  top: calc(100% + 10px);
+}
+
+.market-replay-dock__speed-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: left;
+}
+
+.market-replay-dock__speed-menu button:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.market-replay-dock__speed-menu button.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.market-replay-dock__text-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 31px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  transition:
+    background var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard);
+}
+
+.market-replay-dock__text-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.market-replay-dock__text-btn.is-danger:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--danger), transparent 78%);
+  background: color-mix(in oklab, var(--danger), transparent 91%);
+  color: var(--danger);
+}
+
+/* 底部拖动进度条 */
+.market-replay-dock__scrubber {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 0 4px;
+}
+
+.market-replay-dock__scrubber-label {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.market-replay-dock__scrubber input[type='range'] {
+  flex: 1 1 auto;
+  min-width: 80px;
+  height: 12px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.market-replay-dock__scrubber input[type='range']::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--accent) 0 var(--replay-progress, 0%),
+    color-mix(in oklab, var(--border), transparent 25%) var(--replay-progress, 0%) 100%
+  );
+}
+
+.market-replay-dock__scrubber input[type='range']::-webkit-slider-thumb {
+  width: 11px;
+  height: 11px;
+  margin-top: -4px;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 1px 4px rgba(20, 42, 28, 0.3);
+  transition: transform var(--motion-fast) var(--ease-standard);
+}
+
+.market-replay-dock__scrubber input[type='range']:hover::-webkit-slider-thumb,
+.market-replay-dock__scrubber input[type='range']:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+
+.market-replay-dock__scrubber input[type='range']::-moz-range-track {
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--accent) 0 var(--replay-progress, 0%),
+    color-mix(in oklab, var(--border), transparent 25%) var(--replay-progress, 0%) 100%
+  );
+}
+
+.market-replay-dock__scrubber input[type='range']::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 1px 4px rgba(20, 42, 28, 0.3);
+}
+
+.market-replay-dock__scrubber input[type='range']:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: 999px;
+}
+
+/* ------------------------- 动效 ------------------------- */
+
+@keyframes market-replay-launcher-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes market-replay-dock-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes market-replay-dot-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(46, 125, 91, 0.38);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(46, 125, 91, 0);
+  }
+}
+
+@keyframes market-replay-menu-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+/* ------------------------- 响应式 ------------------------- */
+
+@media (max-width: 920px) {
+  .market-replay-dock__readonly {
+    display: none;
+  }
+
+  .market-replay-dock__text-btn .txt {
+    display: none;
+  }
+
+  .market-replay-dock__text-btn {
+    width: 32px;
+    padding: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .market-replay-setup {
+    align-items: stretch;
+  }
+
+  .market-replay-setup__form {
+    width: 100%;
+  }
+
+  .market-replay-setup__field {
+    flex: 1 1 180px;
+  }
+
+  .market-replay-setup__field input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .market-replay-dock {
+    gap: 4px;
+    padding: 7px 8px 6px;
+  }
+
+  .market-replay-dock__grip {
+    display: none;
+  }
+
+  .market-replay-dock__label {
+    display: none;
+  }
+
+  .market-replay-dock__row {
+    flex-wrap: wrap;
+  }
+
+  .market-replay-dock__divider {
+    margin: 0;
+  }
+
+  .market-replay-dock__time .date {
+    display: none;
+  }
+
+  .market-replay-dock__step {
+    width: 27px;
+  }
+
+  .market-replay-dock__jump {
+    width: 38px;
+  }
+
+  .market-replay-dock__play {
+    width: 38px;
+    height: 38px;
+  }
+
+  .market-replay-dock__speed {
+    padding: 0 7px;
+  }
+
+  .market-replay-dock__scrubber-label {
+    display: none;
+  }
+}
+
+@media (max-width: 820px) {
+  .market-replay-launcher,
+  .market-replay-dock {
+    bottom: max(74px, calc(66px + env(safe-area-inset-bottom, 0px)));
+  }
+
+  .market-replay-launcher {
+    right: max(64px, calc(env(safe-area-inset-right, 0px) + 60px));
+  }
+}
+
+@media (max-width: 520px) {
+  .market-replay-launcher {
+    right: max(64px, calc(env(safe-area-inset-right, 0px) + 60px));
+  }
+
+  .market-replay-dock {
+    border-radius: 16px;
+  }
+
+  .market-replay-dock__divider {
+    display: none;
+  }
+
+  .market-replay-dock__screenshot {
+    display: none;
+  }
+
+  .market-replay-dock__jump span {
+    display: none;
+  }
+
+  .market-replay-dock__jump {
+    width: 30px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .market-replay-launcher,
+  .market-replay-dock,
+  .market-replay-dock *,
+  .market-replay-setup,
+  .market-replay-setup * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

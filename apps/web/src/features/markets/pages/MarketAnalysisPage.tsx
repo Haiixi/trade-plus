@@ -78,6 +78,7 @@ import { ChartStudyPicker, type ChartStudyImportResult } from '../components/Cha
 import { PositionZoneToggle } from '../components/PositionZoneToggle';
 import { PositionZoneWindow, type ZoneWindowUiState } from '../components/PositionZoneWindow';
 import { MarketReplayBar } from '../components/MarketReplayBar';
+import { MarketReplayDock } from '../components/MarketReplayDock';
 import { downloadChartScreenshot } from '../chartScreenshot';
 import {
   datetimeLocalToIso,
@@ -360,6 +361,8 @@ export function MarketAnalysisPage() {
   // ---- 行情回放：历史 asOf 只读会话；回放时不接实时 K 线/信号/区域 ----
   const [replayActive, setReplayActive] = useState(false);
   const [replayAsOf, setReplayAsOf] = useState<string | null>(null);
+  /** 用户点「开始回放」时选择的起点，用于悬浮进度条和拖动 seek。 */
+  const [replayStartAsOf, setReplayStartAsOf] = useState<string | null>(null);
   /** 服务端历史会话的固定截止时间（= 游标 + 300 根）；单步只移动游标，不重建会话。 */
   const [replaySessionAsOf, setReplaySessionAsOf] = useState<string | null>(null);
   const [replayInput, setReplayInput] = useState(() => isoToDatetimeLocal(defaultReplayAsOf()));
@@ -1630,6 +1633,8 @@ export function MarketAnalysisPage() {
   const canReplay = !isTrend && chartStudyIds.length > 0;
   const replayEndIso = chartStudies.state?.asOf ?? replaySessionAsOf;
   const replayEndMs = replayEndIso ? Date.parse(replayEndIso) : NaN;
+  const replayFirstIso = chartStudies.state?.candles[0]?.closeTime ?? replayStartAsOf;
+  const replayFirstMs = replayFirstIso ? Date.parse(replayFirstIso) : NaN;
 
   useEffect(() => {
     if (replayAsOf) setReplayInput(isoToDatetimeLocal(replayAsOf));
@@ -1682,6 +1687,7 @@ export function MarketAnalysisPage() {
     setError(null);
     setReplayPlaying(false);
     setReplayAsOf(iso);
+    setReplayStartAsOf(iso);
     setReplaySessionAsOf(endIso);
     setReplayActive(true);
   }
@@ -1690,6 +1696,7 @@ export function MarketAnalysisPage() {
     setReplayPlaying(false);
     setReplayActive(false);
     setReplayAsOf(null);
+    setReplayStartAsOf(null);
     setReplaySessionAsOf(null);
     void reloadSeries();
   }
@@ -1701,11 +1708,23 @@ export function MarketAnalysisPage() {
     const next = shiftReplayAsOf(base, candleInterval, steps);
     const nextMs = Date.parse(next);
     setReplayPlaying(false);
-    setReplayAsOf(
-      Number.isFinite(nextMs) && Number.isFinite(replayEndMs) && nextMs > replayEndMs
-        ? replayEndIso
-        : next,
-    );
+    if (Number.isFinite(nextMs) && Number.isFinite(replayEndMs) && nextMs > replayEndMs) {
+      setReplayAsOf(replayEndIso);
+      return;
+    }
+    if (Number.isFinite(nextMs) && Number.isFinite(replayFirstMs) && nextMs < replayFirstMs) {
+      setReplayAsOf(replayFirstIso);
+      return;
+    }
+    setReplayAsOf(next);
+  }
+
+  function seekReplay(next: string) {
+    const ms = Date.parse(next);
+    if (!Number.isFinite(ms)) return;
+    const target = Number.isFinite(replayEndMs) ? Math.min(ms, replayEndMs) : ms;
+    setReplayPlaying(false);
+    setReplayAsOf(new Date(target).toISOString());
   }
 
   async function screenshotReplay() {
@@ -1783,23 +1802,30 @@ export function MarketAnalysisPage() {
           </div>
         </section>
 
-        <MarketReplayBar
-          active={replayActive}
-          asOf={replayAsOf}
-          input={replayInput}
-          speed={replaySpeed}
-          playing={replayPlaying}
-          busy={replayBusy}
-          screenshotBusy={screenshotBusy}
-          canReplay={canReplay}
-          onInputChange={setReplayInput}
-          onStart={startReplay}
-          onStop={stopReplay}
-          onStep={stepReplay}
-          onTogglePlay={() => setReplayPlaying((value) => !value)}
-          onSpeedChange={setReplaySpeed}
-          onScreenshot={() => void screenshotReplay()}
-        />
+        {!replayActive ? (
+          <MarketReplayBar
+            input={replayInput}
+            canReplay={canReplay}
+            onInputChange={setReplayInput}
+            onStart={startReplay}
+          />
+        ) : (
+          <MarketReplayDock
+            asOf={replayAsOf}
+            startAsOf={replayStartAsOf}
+            endAsOf={replayEndIso}
+            speed={replaySpeed}
+            playing={replayPlaying}
+            busy={replayBusy}
+            screenshotBusy={screenshotBusy}
+            onStep={stepReplay}
+            onSeek={seekReplay}
+            onTogglePlay={() => setReplayPlaying((value) => !value)}
+            onSpeedChange={setReplaySpeed}
+            onScreenshot={() => void screenshotReplay()}
+            onStop={stopReplay}
+          />
+        )}
 
         <div className="toolbar">
           <div className="toolbar-group">

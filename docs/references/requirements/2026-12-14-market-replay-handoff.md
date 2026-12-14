@@ -31,9 +31,17 @@ asOf = 2026-12-13T12:00:00Z
 
 ### 前端
 
-- 「行情回放」工具条：时间选择、开始/退出回放
-- 单步：上一根 / 下一根（按当前周期推进 asOf）
-- 播放/暂停：0.5x / 1x / 2x / 4x
+- 开始卡片：时间选择、开始回放
+- 播放中默认只显示右下角「回放」悬浮触发器，不自动展开面板
+- 点击触发器展开悬浮控制条，关闭按钮可收回触发器
+- 悬浮控制条：
+  - 播放/暂停、上一根/下一根
+  - **快退/快进 10 根**
+  - 0.5x / 1x / 2x / 4x 速度菜单
+  - 可拖动的进度条，直接跳到会话任意位置
+  - 截图、退出回放、收起面板
+  - 可拖动位置；双击拖动手柄复位；位置记在本地
+- 快捷键：`Space` 播放/暂停，`←/→` 单步，`Shift+←/→` 快退/快进 10 根
 - 截图：把图表容器内多个 canvas 合成为 PNG 下载
 - 回放模式：
   - 使用历史会话返回的 K 线
@@ -73,6 +81,9 @@ asOf = 2026-12-13T12:00:00Z
 
 ```text
 apps/web/src/features/markets/components/MarketReplayBar.tsx
+apps/web/src/features/markets/components/MarketReplayDock.tsx
+apps/web/src/features/markets/marketReplayDock.ts
+apps/web/src/features/markets/marketReplay.css
 apps/web/src/features/markets/marketReplay.ts
 apps/web/src/features/markets/chartScreenshot.ts
 apps/web/src/features/markets/useChartStudies.ts
@@ -91,7 +102,7 @@ tradepulse-bootstrap/src/main/java/com/tradepulse/chart/service/ChartStudyServic
 ```text
 node node_modules/typescript/bin/tsc -b                     # 通过
 node node_modules/eslint/bin/eslint.js <changed files>      # 0 error
-node --experimental-strip-types --test tests/*.test.ts      # 448 total / 447 pass / 0 fail / 1 skip
+node --experimental-strip-types --test tests/*.test.ts      # 452 total / 451 pass / 0 fail / 1 skip
 mvn -q -DskipTests test-compile                             # 通过（JDK 25）
 ChartPythonClientTest#compute_recordObjectHistory...        # 通过（临时 Python 3.13 worker）
 ```
@@ -104,6 +115,11 @@ Python 直接验证：用真实 600 根 ETH-USDT 15m K 线跑 SMC，生成 1097 
 - ETH-USDT 15m / 1d 历史会话加载成功
 - 单步：20:00 → 20:15 正常
 - 播放：连续推进 asOf 正常，暂停正常；播放时视口跟随最新 K 线
+- 快进/快退：一次 10 根，02:00 → 04:30 / 回到 02:00
+- 进度条拖动到 50%：02:00 → 12/13 09:08
+- 悬浮控制条默认收起为右下角触发器；点击展开，X 可收回
+- 触发器上的播放/暂停无需展开面板
+- 快捷键 `Space`、`←/→`、`Shift+←/→` 实测正常
 - 历史会话加载时图表显示「暂无数据」，不再残留实时 K 线
 - 截图：PNG 下载成功，文件名包含 instrument / interval / asOf
 - 退出回放恢复实时行情

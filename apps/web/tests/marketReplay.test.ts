@@ -11,6 +11,12 @@ import {
   shiftReplayAsOf,
 } from '../src/features/markets/marketReplay.ts';
 import { sliceReplayState } from '../src/features/markets/replayState.ts';
+import {
+  clampReplayDockPosition,
+  formatReplayDockTime,
+  replayDockProgress,
+  replaySeekIso,
+} from '../src/features/markets/marketReplayDock.ts';
 import type { ChartStudySessionState } from '../src/features/markets/chartStudyState.ts';
 
 test('replayIntervalMs maps common intervals and falls back to 1m', () => {
@@ -88,6 +94,76 @@ test('replayScreenshotName is filesystem-safe and includes context', () => {
   );
   assert.ok(name.endsWith('.png'));
   assert.ok(!name.includes(':'));
+});
+
+test('replayDockProgress maps the session window to 0..1', () => {
+  assert.equal(
+    replayDockProgress(
+      '2026-12-12T00:00:00.000Z',
+      '2026-12-12T04:00:00.000Z',
+      '2026-12-12T01:00:00.000Z',
+    ),
+    0.25,
+  );
+  assert.equal(
+    replayDockProgress(
+      '2026-12-12T00:00:00.000Z',
+      '2026-12-12T04:00:00.000Z',
+      '2026-12-12T04:00:00.000Z',
+    ),
+    1,
+  );
+  assert.equal(replayDockProgress(null, 'x', 'y'), null);
+  assert.equal(replayDockProgress('2026-12-12T04:00:00Z', '2026-12-12T00:00:00Z', 'x'), null);
+  assert.equal(
+    replayDockProgress(
+      '2026-12-12T00:00:00.000Z',
+      '2026-12-12T04:00:00.000Z',
+      '2026-12-11T00:00:00.000Z',
+    ),
+    0,
+  );
+});
+
+test('clampReplayDockPosition keeps the dock inside the viewport', () => {
+  assert.deepEqual(clampReplayDockPosition(-20, 900, 400, 60, 1280, 720), {
+    left: 8,
+    top: 652,
+  });
+  assert.deepEqual(clampReplayDockPosition(1200, 10, 400, 60, 1280, 720), {
+    left: 872,
+    top: 10,
+  });
+  // 视口比控制条还窄时至少保留左侧留白，避免出现负坐标
+  assert.deepEqual(clampReplayDockPosition(50, 50, 400, 60, 360, 200), {
+    left: 8,
+    top: 50,
+  });
+});
+
+test('replaySeekIso maps slider fractions back to a clamped timestamp', () => {
+  const start = '2026-12-12T00:00:00.000Z';
+  const end = '2026-12-12T04:00:00.000Z';
+  assert.equal(replaySeekIso(start, end, 0.25), '2026-12-12T01:00:00.000Z');
+  assert.equal(replaySeekIso(start, end, -1), start);
+  assert.equal(replaySeekIso(start, end, 2), end);
+  assert.equal(replaySeekIso(start, end, Number.NaN), null);
+  assert.equal(replaySeekIso(end, start, 0.5), null);
+});
+
+test('formatReplayDockTime uses local date/time and marks cross-year timestamps', () => {
+  const sameYear = formatReplayDockTime(
+    '2026-12-13T12:05:00.000Z',
+    new Date('2026-12-14T00:00:00.000Z'),
+  );
+  assert.match(sameYear.date, /^\d{2}\/\d{2}$/);
+  assert.match(sameYear.time, /^\d{2}:\d{2}$/);
+  const crossYear = formatReplayDockTime(
+    '2025-12-13T12:05:00.000Z',
+    new Date('2026-12-14T00:00:00.000Z'),
+  );
+  assert.match(crossYear.date, /^2025\/\d{2}\/\d{2}$/);
+  assert.equal(formatReplayDockTime(null).time, '--:--');
 });
 
 test('sliceReplayState hides future bars, unconfirmed events and unseen objects', () => {
