@@ -31,8 +31,14 @@ asOf = 2026-12-13T12:00:00Z
 
 ### 前端
 
-- 回放入口放在周期工具条内：`回放 + 截止时间 + 开始`，不弹下拉层
-- 点击「开始」后入口隐藏，控制条继续使用上一版的**悬浮**形态：
+- 回放入口放在周期工具条内：`回放 + 日期 + 时间槽 + 开始/跳转`
+  - 时间槽按当前周期生成：5m 只有 `18:00/18:05/18:10…`，15m 只有 `:00/:15/:30/:45`
+  - 日期/时间直接显示，不弹下拉层
+- 点击「开始」后入口保留，按钮变为「跳转」：
+  - 不隐藏、不造成布局刷新
+  - 回放中仍可修改日期/时间，按新时间重新回放
+  - 时间输入不跟随播放游标被覆盖
+- 回放控制继续使用上一版的**悬浮**形态：
   - 右下角触发器，点击展开完整面板，关闭按钮收回
   - 面板可拖动位置；双击拖动手柄复位；位置记在本地
 - 悬浮控制条：
@@ -102,7 +108,7 @@ tradepulse-bootstrap/src/main/java/com/tradepulse/chart/service/ChartStudyServic
 ```text
 node node_modules/typescript/bin/tsc -b                     # 通过
 node node_modules/eslint/bin/eslint.js <changed files>      # 0 error
-node --experimental-strip-types --test tests/*.test.ts      # 452 total / 451 pass / 0 fail / 1 skip
+node --experimental-strip-types --test tests/*.test.ts      # 453 total / 452 pass / 0 fail / 1 skip
 mvn -q -DskipTests test-compile                             # 通过（JDK 25）
 ChartPythonClientTest#compute_recordObjectHistory...        # 通过（临时 Python 3.13 worker）
 ```

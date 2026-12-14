@@ -36,28 +36,66 @@
   white-space: nowrap;
 }
 
-.market-replay-inline__input {
-  width: 145px;
-  min-height: 32px;
-  padding: 0 6px;
+.market-replay-inline__time-field {
+  display: inline-flex;
+  align-items: stretch;
+  height: 32px;
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
-  color: var(--fg);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
+  overflow: hidden;
   transition:
     border-color var(--motion-fast) var(--ease-standard),
     box-shadow var(--motion-fast) var(--ease-standard);
 }
 
-.market-replay-inline__input:hover {
+.market-replay-inline__time-field:hover {
   border-color: color-mix(in oklab, var(--border), white 12%);
 }
 
-.market-replay-inline__input:focus {
+.market-replay-inline__time-field:focus-within {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.market-replay-inline__date-input {
+  width: 110px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 2px 0 7px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.market-replay-inline__date-input:focus {
+  outline: none;
+}
+
+.market-replay-inline__date-input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.55;
+}
+
+.market-replay-inline__time-select {
+  width: 58px;
+  height: 100%;
+  padding: 0 2px 0 4px;
+  border: 0;
+  border-left: 1px solid var(--border-soft);
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.market-replay-inline__time-select:focus {
+  outline: none;
 }
 
 .market-replay-inline__start {
@@ -376,8 +414,7 @@
 /* ------------------------- 响应式 ------------------------- */
 
 @media (max-width: 920px) {
-  .market-replay-inline.is-active .market-replay-inline__status,
-  .market-replay-inline.is-active .market-replay-inline__time .date {
+  .market-replay-inline__entry-label {
     display: none;
   }
 }
@@ -387,38 +424,8 @@
     gap: 4px;
   }
 
-  .market-replay-inline__entry-label {
-    display: none;
-  }
-
-  .market-replay-inline__input {
-    width: 144px;
-  }
-
-  .market-replay-inline.is-active {
-    width: 100%;
-  }
-
-  .market-replay-inline__row {
-    justify-content: flex-start;
-  }
-}
-
-@media (max-width: 520px) {
-  .market-replay-inline__hint {
-    display: none;
-  }
-
-  .market-replay-inline__jump span {
-    display: none;
-  }
-
-  .market-replay-inline__jump {
-    width: 26px;
-  }
-
-  .market-replay-inline__status {
-    display: none;
+  .market-replay-inline__date-input {
+    width: 104px;
   }
 }
 

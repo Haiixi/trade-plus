@@ -81,6 +81,7 @@ import { MarketReplayInline } from '../components/MarketReplayInline';
 import { MarketReplayDock } from '../components/MarketReplayDock';
 import { downloadChartScreenshot } from '../chartScreenshot';
 import {
+  alignDatetimeLocalToInterval,
   datetimeLocalToIso,
   defaultReplayAsOf,
   isoToDatetimeLocal,
@@ -1637,8 +1638,10 @@ export function MarketAnalysisPage() {
   const replayFirstMs = replayFirstIso ? Date.parse(replayFirstIso) : NaN;
 
   useEffect(() => {
-    if (replayAsOf) setReplayInput(isoToDatetimeLocal(replayAsOf));
-  }, [replayAsOf]);
+    // 输入框是“下一次回放/跳转”的截止时间，不跟随播放游标覆盖；
+    // 周期变化时按新周期对齐，避免出现 18:01 这类无效分钟。
+    setReplayInput((prev) => alignDatetimeLocalToInterval(prev, candleInterval));
+  }, [candleInterval]);
 
   useEffect(() => {
     if (!replayActive || !replayPlaying || replayBusy) return;
@@ -1817,14 +1820,16 @@ export function MarketAnalysisPage() {
                 </button>
               ))}
             </div>
-            {!replayActive ? (
-              <MarketReplayInline
-                input={replayInput}
-                canReplay={canReplay}
-                onInputChange={setReplayInput}
-                onStart={startReplay}
-              />
-            ) : null}
+            <MarketReplayInline
+              active={replayActive}
+              input={replayInput}
+              interval={candleInterval}
+              canReplay={canReplay}
+              onInputChange={(value) =>
+                setReplayInput(alignDatetimeLocalToInterval(value, candleInterval))
+              }
+              onStart={startReplay}
+            />
           </div>
           <div className="toolbar-group">
             {!isTrend && !replayActive ? (

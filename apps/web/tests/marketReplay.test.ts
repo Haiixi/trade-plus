@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  alignDatetimeLocalToInterval,
   datetimeLocalToIso,
   defaultReplayAsOf,
   isoToDatetimeLocal,
@@ -44,6 +45,16 @@ test('shiftReplayAsOf steps by interval and keeps ISO form', () => {
   assert.equal(shiftReplayAsOf('2026-01-01T00:00:00.000Z', '4h', 1), '2026-01-01T04:00:00.000Z');
   // 非法值不抛错，原样返回
   assert.equal(shiftReplayAsOf('bad', '15m', 1), 'bad');
+});
+
+test('alignDatetimeLocalToInterval snaps the cutoff to candle boundaries', () => {
+  assert.equal(alignDatetimeLocalToInterval('2026-12-12T18:01', '5m'), '2026-12-12T18:00');
+  assert.equal(alignDatetimeLocalToInterval('2026-12-12T18:07', '5m'), '2026-12-12T18:05');
+  assert.equal(alignDatetimeLocalToInterval('2026-12-12T18:14', '15m'), '2026-12-12T18:00');
+  assert.equal(alignDatetimeLocalToInterval('2026-12-12T18:59', '1h'), '2026-12-12T18:00');
+  assert.equal(alignDatetimeLocalToInterval('2026-12-12T19:30', '4h'), '2026-12-12T16:00');
+  assert.equal(alignDatetimeLocalToInterval('2026-12-12T18:01', '1d'), '2026-12-12T18:01');
+  assert.equal(alignDatetimeLocalToInterval('', '5m'), '');
 });
 
 test('defaultReplayAsOf prefers the latest candle time', () => {

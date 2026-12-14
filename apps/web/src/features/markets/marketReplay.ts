@@ -50,6 +50,32 @@ export function shiftReplayAsOf(iso: string, interval: string, steps: number): s
 }
 
 /**
+ * 把 datetime-local 文本向下对齐到当前 K 线周期：
+ * 5m/15m 只保留整 5/15 分钟，1h/4h 只保留整点，1d 及以上对齐到当天 00:00。
+ * 输入/输出都是本地时间字符串，避免时区偏移影响用户看到的分钟。
+ */
+export function alignDatetimeLocalToInterval(value: string, interval: string): string {
+  if (!value) return value;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return value;
+  const d = new Date(ms);
+  const stepMs = replayIntervalMs(interval);
+  if (stepMs >= 24 * 60 * 60_000) {
+    // 日线及以上只显示日期；保留用户/默认的小时分钟，切回分钟周期时不丢时间。
+    d.setSeconds(0, 0);
+  } else if (stepMs >= 60 * 60_000) {
+    const hours = Math.max(1, Math.round(stepMs / (60 * 60_000)));
+    d.setMinutes(0, 0, 0);
+    d.setHours(Math.floor(d.getHours() / hours) * hours);
+  } else {
+    const minutes = Math.max(1, Math.round(stepMs / 60_000));
+    d.setSeconds(0, 0);
+    d.setMinutes(Math.floor(d.getMinutes() / minutes) * minutes);
+  }
+  return isoToDatetimeLocal(d.toISOString());
+}
+
+/**
  * 回放会话的窗口终点：覆盖游标之后约 `lookahead` 根 K 线，但绝不越过
  * 最近一根已收盘 K 线（服务端会拒绝未来 asOf）。
  *
