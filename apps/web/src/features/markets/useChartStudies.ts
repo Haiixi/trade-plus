@@ -343,7 +343,6 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
   }, [clearPreview, createSession, frameHandlerRef, resyncSnapshot, setStatusBoth]);
 
   // ---- 会话创建/清理主效果 ----
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- 只依赖 wsReady：ws 对象每次重连都换新
   useEffect(() => {
     const replay = args.asOf != null && args.asOf !== '';
     if (!enabled || selections.length === 0 || (!ws && !replay)) {
@@ -374,6 +373,7 @@ export function useChartStudies(args: UseChartStudiesArgs): UseChartStudiesResul
       stateRef.current = null;
       setState(null);
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 只依赖 wsReady：ws 对象每次重连都换新
   }, [
     args.asOf,
     createSession,

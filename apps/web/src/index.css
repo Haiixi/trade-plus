@@ -648,3 +648,6 @@ button:not([class]):disabled { opacity: 0.5; }
 
 /* 参数面板默认收起；展开后限高可滚动，不把图表挤出屏幕 */
 .param-body { max-height: 46vh; overflow: auto; }
+
+/* 行情回放截图宿主：只承载 CandleChart，多 canvas 合成时使用其边界。 */
+.chart-replay-host { position: relative; }

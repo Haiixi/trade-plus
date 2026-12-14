@@ -396,7 +396,7 @@ export function MarketAnalysisPage() {
 
   // 入场权限状态（B30）：按标的 + 周期读取，30 秒轮询一次；分时视图不请求。
   useEffect(() => {
-    if (isTrend) {
+    if (isTrend || replayActive) {
       setPermissionStates([]);
       return;
     }
@@ -415,7 +415,7 @@ export function MarketAnalysisPage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [instrumentId, candleInterval, isTrend]);
+  }, [instrumentId, candleInterval, isTrend, replayActive]);
 
   /**
    * 当前周期下仍可见的基础指标（可见范围页签隐藏的不取数也不绘制）。
@@ -552,7 +552,7 @@ export function MarketAnalysisPage() {
 
   useEffect(() => {
     let cancelled = false;
-    if (isTrend || indicatorList.length === 0) {
+    if (isTrend || replayActive || indicatorList.length === 0) {
       setIndicators(null);
       return;
     }
@@ -576,7 +576,7 @@ export function MarketAnalysisPage() {
     return () => {
       cancelled = true;
     };
-  }, [instrumentId, candleInterval, indicatorList, basicParamsPayload, candles.length, candleSpanSig, isTrend]);
+  }, [instrumentId, candleInterval, indicatorList, basicParamsPayload, candles.length, candleSpanSig, isTrend, replayActive]);
 
   // ---- 自定义指标 ----
 
@@ -657,7 +657,7 @@ export function MarketAnalysisPage() {
 
   useEffect(() => {
     let cancelled = false;
-    if (isTrend || customFetchKey === '') {
+    if (isTrend || replayActive || customFetchKey === '') {
       setCustomSeries({});
       setCustomError(null);
       return;
@@ -703,7 +703,7 @@ export function MarketAnalysisPage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [instrumentId, candleInterval, customFetchKey, deferredParamsSignature, candleSpanSig, isTrend]);
+  }, [instrumentId, candleInterval, customFetchKey, deferredParamsSignature, candleSpanSig, isTrend, replayActive]);
 
   /** 参数面板显示原始输入（允许空串），不回弹默认值。 */
   function rawParamValue(item: CustomIndicatorSummary, key: string): string {
@@ -819,6 +819,7 @@ export function MarketAnalysisPage() {
   const frameHandlerRef = useRef<((frame: MarketdataFrame) => void) | null>(null);
   const [ws, setWs] = useState<MarketdataWs | null>(null);
   const handleCandle = useCallback((candle: Candle) => {
+    if (replayActiveRef.current) return;
     if (candle.instrumentId !== instrumentIdRef.current) return;
     if (candle.interval !== candleIntervalRef.current) return;
     setCandles((prev) => {
@@ -1073,7 +1074,8 @@ export function MarketAnalysisPage() {
     enabled: !isTrend,
     selections: deferredStudySelections,
     limit: Math.min(Math.max(candles.length, 300), 2000),
-    ws,
+    asOf: replayActive ? replayAsOf : null,
+    ws: replayActive ? null : ws,
     frameHandlerRef,
     onCandlesUpserted: mergeSessionCandles,
   });
@@ -1084,19 +1086,48 @@ export function MarketAnalysisPage() {
     [chartStudies.state, layerToggles, chartStudies.preview, objectStyles],
   );
 
+  /** 回放模式使用历史会话返回的 K 线；实时模式继续用 WS/拉取缓存。 */
+  const displayCandles = useMemo<Candle[]>(() => {
+    if (!replayActive) return candles;
+    // 切换 asOf 时会先释放旧会话；没有历史 asOf 的会话状态一律不画，避免闪回实时 K 线。
+    if (!chartStudies.state?.asOf) return [];
+    const rows = chartStudies.state.candles ?? [];
+    const venue = instrument?.venue ?? '';
+    return rows.map((row) => ({
+      instrumentId,
+      venue,
+      interval: candleInterval,
+      openTime: row.openTime,
+      open: row.open,
+      high: row.high,
+      low: row.low,
+      close: row.close,
+      volume: row.volume,
+      source: 'chart-session',
+      asOf: row.closeTime,
+    }));
+  }, [
+    replayActive,
+    candles,
+    chartStudies.state,
+    instrument?.venue,
+    instrumentId,
+    candleInterval,
+  ]);
+
   // ---- 后端区域（B10/B36/B38）：优先读后端区域，本地四类对象降为可选的预览层 ----
   /** 刷新键 = 最新一根已收盘 K 线的开盘时间（无 K 线或分时下为 null）。 */
   const zoneRefreshKey = useMemo(() => {
     if (isTrend) return null;
-    const ordered = [...candles].sort(
+    const ordered = [...displayCandles].sort(
       (a, b) => new Date(a.openTime).getTime() - new Date(b.openTime).getTime(),
     );
     return lastClosedCandleOpenTime(ordered, candleInterval, Date.now());
-  }, [candles, candleInterval, isTrend]);
+  }, [displayCandles, candleInterval, isTrend]);
   const marketZones = useMarketZones({
     instrumentId,
     interval: candleInterval,
-    enabled: !isTrend,
+    enabled: !isTrend && !replayActive,
     refreshKey: zoneRefreshKey,
   });
   /** 区域有效性判定用的当前时间：首次加载、刷新键变化、区域数据到达时刷新。 */
@@ -1123,28 +1154,30 @@ export function MarketAnalysisPage() {
    */
   const chartStudiesViewWithZones = useMemo(
     () =>
-      mergeMarketZones(chartStudiesView, marketZones.zones, {
-        showZones: zoneShow,
-        localPreview: zoneLocalPreview,
-        nowMs: zoneNowMs,
-      }),
-    [chartStudiesView, marketZones.zones, zoneShow, zoneLocalPreview, zoneNowMs],
+      replayActive
+        ? chartStudiesView
+        : mergeMarketZones(chartStudiesView, marketZones.zones, {
+            showZones: zoneShow,
+            localPreview: zoneLocalPreview,
+            nowMs: zoneNowMs,
+          }),
+    [chartStudiesView, marketZones.zones, zoneShow, zoneLocalPreview, zoneNowMs, replayActive],
   );
 
   // ---- 后端信号（B37）：当前用户策略/策略组合在该标的与周期的信号箭头 + thesis ----
   const marketSignals = useMarketSignals({
     instrumentId,
     interval: candleInterval,
-    enabled: !isTrend,
+    enabled: !isTrend && !replayActive,
     refreshKey: zoneRefreshKey,
   });
   const marketSignalOverlay = useMemo(() => {
-    if (marketSignals.signals.length === 0) return undefined;
+    if (replayActive || marketSignals.signals.length === 0) return undefined;
     return {
       markers: marketSignals.signals.map(signalToMarker),
       signalsByTime: groupSignalsByTime(marketSignals.signals),
     };
-  }, [marketSignals.signals]);
+  }, [marketSignals.signals, replayActive]);
 
   const studyNames = useMemo(() => {
     const names: Record<string, string> = {};
@@ -1238,7 +1271,7 @@ export function MarketAnalysisPage() {
     }
   }
 
-  const sortedCandles = [...candles].sort(
+  const sortedCandles = [...displayCandles].sort(
     (a, b) => new Date(a.openTime).getTime() - new Date(b.openTime).getTime(),
   );
   const availablePeriods = assetClass === 'CRYPTO' ? CRYPTO_PERIODS : CN_PERIODS;
@@ -1261,19 +1294,19 @@ export function MarketAnalysisPage() {
   // P2 多策略：每个有开仓事件的研究实例各推导一个 seed（升序，最后一个 = 最新信号）
   const zoneSeeds = useMemo<PositionZoneSeed[]>(
     () =>
-      isTrend
+      isTrend || replayActive
         ? []
         : derivePositionZoneSeeds({
             studies: zoneSeedStudies,
-            candles,
+            candles: displayCandles,
             interval: candleInterval,
           }),
-    [isTrend, zoneSeedStudies, candles, candleInterval],
+    [isTrend, replayActive, zoneSeedStudies, displayCandles, candleInterval],
   );
   const zone = usePositionZone({
     instrumentId,
     interval: candleInterval,
-    enabled: !isTrend,
+    enabled: !isTrend && !replayActive,
     seeds: zoneSeeds,
   });
   // 样式覆盖（需求 §15.5 P1）：owner = position-zone，分组 止损区/止盈区/入场线 →
@@ -1539,15 +1572,17 @@ export function MarketAnalysisPage() {
   const activeStudyChips = (() => {
     const chips: Array<{ key: string; label: string; target: ConfigTarget }> = [];
     if (!isTrend) {
-      for (const key of activeBasic) {
-        chips.push({ key: `basic:${key}`, label: key, target: { kind: 'basic', id: key } });
-      }
-      for (const item of paramsEditable) {
-        chips.push({
-          key: `custom:${item.publicId}`,
-          label: item.name,
-          target: { kind: 'custom', id: item.publicId },
-        });
+      if (!replayActive) {
+        for (const key of activeBasic) {
+          chips.push({ key: `basic:${key}`, label: key, target: { kind: 'basic', id: key } });
+        }
+        for (const item of paramsEditable) {
+          chips.push({
+            key: `custom:${item.publicId}`,
+            label: item.name,
+            target: { kind: 'custom', id: item.publicId },
+          });
+        }
       }
       for (const artifactId of chartStudyIds) {
         const art = chartArtifacts.find((a) => a.artifactId === artifactId);
@@ -1567,6 +1602,69 @@ export function MarketAnalysisPage() {
     }
   }, [availablePeriods, period, assetClass]);
 
+  const replayBusy = chartStudies.status === 'loading';
+  const canReplay = !isTrend && chartStudyIds.length > 0;
+
+  useEffect(() => {
+    if (replayAsOf) setReplayInput(isoToDatetimeLocal(replayAsOf));
+  }, [replayAsOf]);
+
+  useEffect(() => {
+    if (!replayActive || !replayPlaying || replayBusy) return;
+    const every = Math.max(150, Math.round(800 / replaySpeed));
+    const timer = window.setInterval(() => {
+      setReplayAsOf((prev) => (prev ? shiftReplayAsOf(prev, candleInterval, 1) : prev));
+    }, every);
+    return () => window.clearInterval(timer);
+  }, [replayActive, replayPlaying, replayBusy, replaySpeed, candleInterval]);
+
+  function startReplay() {
+    const iso = datetimeLocalToIso(replayInput);
+    if (!iso) {
+      setError('请选择合法的回放截止时间');
+      return;
+    }
+    if (!canReplay) {
+      setError('请先选择至少一个趋势/SMC 研究图层，再开始回放');
+      return;
+    }
+    setError(null);
+    setReplayPlaying(false);
+    setReplayAsOf(iso);
+    setReplayActive(true);
+  }
+
+  function stopReplay() {
+    setReplayPlaying(false);
+    setReplayActive(false);
+    setReplayAsOf(null);
+    void reloadSeries();
+  }
+
+  function stepReplay(steps: number) {
+    if (!replayActive) return;
+    const base = replayAsOf ?? datetimeLocalToIso(replayInput);
+    if (!base) return;
+    const next = shiftReplayAsOf(base, candleInterval, steps);
+    setReplayPlaying(false);
+    setReplayAsOf(next);
+  }
+
+  async function screenshotReplay() {
+    if (!replayActive || screenshotBusy) return;
+    setScreenshotBusy(true);
+    try {
+      const asOf = replayAsOf ?? new Date().toISOString();
+      await downloadChartScreenshot(
+        chartHostRef.current,
+        replayScreenshotName(instrumentId, candleInterval, asOf),
+      );
+    } finally {
+      setScreenshotBusy(false);
+    }
+  }
+
+  const displayAsOf = replayActive ? replayAsOf : asOf;
   const lastCandle = sortedCandles[sortedCandles.length - 1] ?? null;
   const lastTrend = trendPoints[trendPoints.length - 1] ?? null;
   const lastPrice = isTrend ? lastTrend?.price : lastCandle?.close;
@@ -1588,7 +1686,7 @@ export function MarketAnalysisPage() {
             <div className="price-meta">
               <span className={`${pct.tone} mono`}>{pct.text}</span>
               <span className="muted mono">
-                {t('updated_at')} {formatAsOf(asOf)}
+                {t('updated_at')} {formatAsOf(displayAsOf)}
               </span>
             </div>
             {instrument?.categories?.length ? (
@@ -1627,6 +1725,24 @@ export function MarketAnalysisPage() {
           </div>
         </section>
 
+        <MarketReplayBar
+          active={replayActive}
+          asOf={replayAsOf}
+          input={replayInput}
+          speed={replaySpeed}
+          playing={replayPlaying}
+          busy={replayBusy}
+          screenshotBusy={screenshotBusy}
+          canReplay={canReplay}
+          onInputChange={setReplayInput}
+          onStart={startReplay}
+          onStop={stopReplay}
+          onStep={stepReplay}
+          onTogglePlay={() => setReplayPlaying((value) => !value)}
+          onSpeedChange={setReplaySpeed}
+          onScreenshot={() => void screenshotReplay()}
+        />
+
         <div className="toolbar">
           <div className="toolbar-group">
             <div className="segmented" aria-label={lang === 'zh' ? 'K 线周期' : 'Intervals'}>
@@ -1635,6 +1751,7 @@ export function MarketAnalysisPage() {
                   key={p.key}
                   type="button"
                   className={period === p.key ? 'is-active' : undefined}
+                  disabled={replayActive}
                   onClick={() => setPeriod(p.key)}
                 >
                   {t(p.labelKey as DictKey)}
@@ -1643,7 +1760,7 @@ export function MarketAnalysisPage() {
             </div>
           </div>
           <div className="toolbar-group">
-            {isTrend ? null : (
+            {!isTrend && !replayActive ? (
               <MainIndicatorPicker
                 value={mainIndicators}
                 onChange={setMainIndicators}
@@ -1653,8 +1770,8 @@ export function MarketAnalysisPage() {
                 customValue={customMainIds}
                 onCustomChange={setCustomMainIds}
               />
-            )}
-            {isTrend ? null : (
+            ) : null}
+            {!isTrend && !replayActive ? (
               <ChartStudyPicker
                 artifacts={chartArtifacts}
                 value={chartStudyIds}
@@ -1667,20 +1784,22 @@ export function MarketAnalysisPage() {
                 deletingArtifactId={deletingArtifactId}
                 onDeleteArtifact={(artifactId) => void onDeleteChartArtifact(artifactId)}
               />
-            )}
-            {positionZoneToggle}
-            <SubIndicatorPicker
-              value={subIndicator}
-              onChange={setSubIndicator}
-              allowOscillators={!isTrend}
-              customOptions={
-                isTrend
-                  ? []
-                  : customIndicators
-                      .filter((c) => !c.overlay)
-                      .map((c) => ({ key: `custom:${c.publicId}`, label: c.name }))
-              }
-            />
+            ) : null}
+            {!replayActive ? positionZoneToggle : null}
+            {!replayActive ? (
+              <SubIndicatorPicker
+                value={subIndicator}
+                onChange={setSubIndicator}
+                allowOscillators={!isTrend}
+                customOptions={
+                  isTrend
+                    ? []
+                    : customIndicators
+                        .filter((c) => !c.overlay)
+                        .map((c) => ({ key: `custom:${c.publicId}`, label: c.name }))
+                }
+              />
+            ) : null}
           </div>
         </div>
 
@@ -1779,6 +1898,7 @@ export function MarketAnalysisPage() {
             hiddenIntervals={hiddenIntervals}
             onHiddenIntervalsChange={setHiddenIntervals}
             currentInterval={period}
+            historical={replayActive}
             hasMoreHistory={chartStudies.hasMoreHistory}
             onConfigure={(instanceId) => setConfigTarget({ kind: 'instance', id: instanceId })}
             onLoadOlder={() => {
@@ -1787,7 +1907,7 @@ export function MarketAnalysisPage() {
           />
         ) : null}
 
-        {!isTrend ? (
+        {!isTrend && !replayActive ? (
           <>
             <MarketPermissionBar permissions={permissionStates} />
             <MarketZonePanel
@@ -1818,17 +1938,18 @@ export function MarketAnalysisPage() {
             resetKey={`${instrumentId}:trend`}
           />
         ) : (
-          <ChartErrorBoundary resetKey={`${instrumentId}:${candleInterval}`}>
+          <ChartErrorBoundary resetKey={`${instrumentId}:${candleInterval}:${replayActive ? replayAsOf ?? 'replay' : 'live'}`}>
+            <div ref={chartHostRef} className="chart-replay-host">
             <CandleChart
-              candles={candles}
-            mainIndicators={mainIndicators}
-            subIndicator={subIndicator}
-            maSeries={indicators?.series.MA}
-            emaSeries={indicators?.series.EMA}
-            bollSeries={indicators?.series.BOLL}
-            macdSeries={indicators?.series.MACD}
-            kdjSeries={indicators?.series.KDJ}
-            rsiSeries={indicators?.series.RSI}
+              candles={displayCandles}
+            mainIndicators={replayActive ? [] : mainIndicators}
+            subIndicator={replayActive ? 'off' : subIndicator}
+            maSeries={replayActive ? undefined : indicators?.series.MA}
+            emaSeries={replayActive ? undefined : indicators?.series.EMA}
+            bollSeries={replayActive ? undefined : indicators?.series.BOLL}
+            macdSeries={replayActive ? undefined : indicators?.series.MACD}
+            kdjSeries={replayActive ? undefined : indicators?.series.KDJ}
+            rsiSeries={replayActive ? undefined : indicators?.series.RSI}
             basicIndicatorConfig={basicConfigs}
             fullscreenHeader={
               <div className="chart-fs-bar">
@@ -1845,6 +1966,7 @@ export function MarketAnalysisPage() {
                         key={p.key}
                         type="button"
                         className={period === p.key ? 'is-active' : undefined}
+                        disabled={replayActive}
                         onClick={() => setPeriod(p.key)}
                       >
                         {t(p.labelKey as DictKey)}
@@ -1853,36 +1975,40 @@ export function MarketAnalysisPage() {
                   </div>
                 </div>
                 <div className="chart-fs-group">
-                  <MainIndicatorPicker
-                    value={mainIndicators}
-                    onChange={setMainIndicators}
-                    customOptions={customIndicators
-                      .filter((c) => c.overlay)
-                      .map((c) => ({ key: c.publicId, label: c.name }))}
-                    customValue={customMainIds}
-                    onCustomChange={setCustomMainIds}
-                  />
-                  <ChartStudyPicker
-                    artifacts={chartArtifacts}
-                    value={chartStudyIds}
-                    onChange={setChartStudyIds}
-                    importOpen={importOpen}
-                    onImportOpenChange={setImportOpen}
-                    importing={importing}
-                    importResult={importResult}
-                    onImport={(kind, source) => void onChartImport(kind, source)}
-                    deletingArtifactId={deletingArtifactId}
-                    onDeleteArtifact={(artifactId) => void onDeleteChartArtifact(artifactId)}
-                  />
-                  {positionZoneToggle}
-                  <SubIndicatorPicker
-                    value={subIndicator}
-                    onChange={setSubIndicator}
-                    allowOscillators
-                    customOptions={customIndicators
-                      .filter((c) => !c.overlay)
-                      .map((c) => ({ key: `custom:${c.publicId}`, label: c.name }))}
-                  />
+                  {!replayActive ? (
+                    <>
+                      <MainIndicatorPicker
+                        value={mainIndicators}
+                        onChange={setMainIndicators}
+                        customOptions={customIndicators
+                          .filter((c) => c.overlay)
+                          .map((c) => ({ key: c.publicId, label: c.name }))}
+                        customValue={customMainIds}
+                        onCustomChange={setCustomMainIds}
+                      />
+                      <ChartStudyPicker
+                        artifacts={chartArtifacts}
+                        value={chartStudyIds}
+                        onChange={setChartStudyIds}
+                        importOpen={importOpen}
+                        onImportOpenChange={setImportOpen}
+                        importing={importing}
+                        importResult={importResult}
+                        onImport={(kind, source) => void onChartImport(kind, source)}
+                        deletingArtifactId={deletingArtifactId}
+                        onDeleteArtifact={(artifactId) => void onDeleteChartArtifact(artifactId)}
+                      />
+                      {positionZoneToggle}
+                      <SubIndicatorPicker
+                        value={subIndicator}
+                        onChange={setSubIndicator}
+                        allowOscillators
+                        customOptions={customIndicators
+                          .filter((c) => !c.overlay)
+                          .map((c) => ({ key: `custom:${c.publicId}`, label: c.name }))}
+                      />
+                    </>
+                  ) : null}
                 </div>
                 {activeStudyChips.length > 0 ? (
                   <div className="chart-fs-group chart-fs-studies">
@@ -1914,19 +2040,19 @@ export function MarketAnalysisPage() {
                 </div>
               </div>
             }
-            customMainSeries={legacyCustomMainList.map((c) => ({
+            customMainSeries={replayActive ? [] : legacyCustomMainList.map((c) => ({
               id: c.publicId,
               name: c.name,
               specs: c.series,
               points: customSeries[c.publicId]?.points,
             }))}
-            studies={chartStudiesViewWithZones ?? undefined}
-            marketSignals={marketSignalOverlay}
-            positionZone={zoneOverlay ?? undefined}
+            studies={replayActive ? chartStudiesView ?? undefined : chartStudiesViewWithZones ?? undefined}
+            marketSignals={replayActive ? undefined : marketSignalOverlay}
+            positionZone={replayActive ? undefined : zoneOverlay ?? undefined}
             onZoneDrag={zone.onZoneDrag}
             onZoneDragEnd={zone.onZoneDragEnd}
             customSubSeries={
-              customSub
+              !replayActive && customSub
                 ? {
                     id: customSub.publicId,
                     name: customSub.name,
@@ -1935,15 +2061,16 @@ export function MarketAnalysisPage() {
                   }
                 : null
             }
-            resetKey={`${instrumentId}:${candleInterval}`}
-            onNeedOlderData={loadOlderCandles}
+            resetKey={`${instrumentId}:${candleInterval}:${replayActive ? replayAsOf ?? 'replay' : 'live'}`}
+            onNeedOlderData={replayActive ? undefined : loadOlderCandles}
           />
+            </div>
           </ChartErrorBoundary>
         )}
       </div>
 
       {/* §16.1 策略仓位独立浮窗：portal 挂 body，工具栏 / 全屏头共用这一份（分时视图不渲染） */}
-      {positionZoneWindow}
+      {replayActive ? null : positionZoneWindow}
 
       {modalModel && configTarget ? (
         <StudyConfigModal
