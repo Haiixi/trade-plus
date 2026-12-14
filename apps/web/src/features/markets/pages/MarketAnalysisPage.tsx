@@ -83,10 +83,12 @@ import {
   datetimeLocalToIso,
   defaultReplayAsOf,
   isoToDatetimeLocal,
+  replayIntervalMs,
   replayScreenshotName,
   shiftReplayAsOf,
   type ReplaySpeed,
 } from '../marketReplay';
+import { sliceReplayState } from '../replayState';
 import { zoneTitleRr } from '../positionZoneExplain';
 import { derivePositionZoneSeeds, resolveResetTarget, type PositionZoneSeed } from '../positionZone';
 import { usePositionZone } from '../usePositionZone';
@@ -358,6 +360,8 @@ export function MarketAnalysisPage() {
   // ---- 行情回放：历史 asOf 只读会话；回放时不接实时 K 线/信号/区域 ----
   const [replayActive, setReplayActive] = useState(false);
   const [replayAsOf, setReplayAsOf] = useState<string | null>(null);
+  /** 服务端历史会话的固定截止时间（= 游标 + 300 根）；单步只移动游标，不重建会话。 */
+  const [replaySessionAsOf, setReplaySessionAsOf] = useState<string | null>(null);
   const [replayInput, setReplayInput] = useState(() => isoToDatetimeLocal(defaultReplayAsOf()));
   const [replaySpeed, setReplaySpeed] = useState<ReplaySpeed>(1);
   const [replayPlaying, setReplayPlaying] = useState(false);
@@ -1073,27 +1077,47 @@ export function MarketAnalysisPage() {
     interval: candleInterval,
     enabled: !isTrend,
     selections: deferredStudySelections,
-    limit: Math.min(Math.max(candles.length, 300), 2000),
-    asOf: replayActive ? replayAsOf : null,
+    limit: replayActive ? 600 : Math.min(Math.max(candles.length, 300), 2000),
+    asOf: replayActive ? replaySessionAsOf : null,
     ws: replayActive ? null : ws,
     frameHandlerRef,
     onCandlesUpserted: mergeSessionCandles,
   });
   studyHistoryRef.current = chartStudies.loadHistory;
 
-  const chartStudiesView = useMemo(
-    () => buildChartStudiesView(chartStudies.state, layerToggles, chartStudies.preview, objectStyles),
-    [chartStudies.state, layerToggles, chartStudies.preview, objectStyles],
+  /** 回放视图：历史会话只创建一次，单步/播放只裁剪游标，避免每根 K 线重建会话。 */
+  const replayViewState = useMemo(
+    () =>
+      replayActive && replayAsOf && chartStudies.state
+        ? sliceReplayState(chartStudies.state, replayAsOf)
+        : null,
+    [replayActive, replayAsOf, chartStudies.state],
   );
 
-  /** 回放模式使用历史会话返回的 K 线；实时模式继续用 WS/拉取缓存。 */
+  const chartStudiesView = useMemo(
+    () =>
+      buildChartStudiesView(
+        replayActive ? replayViewState : chartStudies.state,
+        layerToggles,
+        replayActive ? null : chartStudies.preview,
+        objectStyles,
+      ),
+    [
+      chartStudies.state,
+      chartStudies.preview,
+      layerToggles,
+      replayViewState,
+      replayActive,
+      objectStyles,
+    ],
+  );
+
+  /** 回放模式使用历史会话裁剪后的 K 线；实时模式继续用 WS/拉取缓存。 */
   const displayCandles = useMemo<Candle[]>(() => {
     if (!replayActive) return candles;
-    // 切换 asOf 时会先释放旧会话；没有历史 asOf 的会话状态一律不画，避免闪回实时 K 线。
-    if (!chartStudies.state?.asOf) return [];
-    const rows = chartStudies.state.candles ?? [];
+    if (!replayViewState) return [];
     const venue = instrument?.venue ?? '';
-    return rows.map((row) => ({
+    return replayViewState.candles.map((row) => ({
       instrumentId,
       venue,
       interval: candleInterval,
@@ -1109,7 +1133,7 @@ export function MarketAnalysisPage() {
   }, [
     replayActive,
     candles,
-    chartStudies.state,
+    replayViewState,
     instrument?.venue,
     instrumentId,
     candleInterval,
@@ -1604,6 +1628,7 @@ export function MarketAnalysisPage() {
 
   const replayBusy = chartStudies.status === 'loading';
   const canReplay = !isTrend && chartStudyIds.length > 0;
+  const replayEndIso = chartStudies.state?.asOf ?? replaySessionAsOf;
 
   useEffect(() => {
     if (replayAsOf) setReplayInput(isoToDatetimeLocal(replayAsOf));
@@ -1611,12 +1636,18 @@ export function MarketAnalysisPage() {
 
   useEffect(() => {
     if (!replayActive || !replayPlaying || replayBusy) return;
-    const every = Math.max(150, Math.round(800 / replaySpeed));
+    const every = Math.max(120, Math.round(700 / replaySpeed));
     const timer = window.setInterval(() => {
       setReplayAsOf((prev) => (prev ? shiftReplayAsOf(prev, candleInterval, 1) : prev));
     }, every);
     return () => window.clearInterval(timer);
   }, [replayActive, replayPlaying, replayBusy, replaySpeed, candleInterval]);
+
+  useEffect(() => {
+    if (replayActive && replayPlaying && replayEndIso && replayAsOf && replayAsOf >= replayEndIso) {
+      setReplayPlaying(false);
+    }
+  }, [replayActive, replayPlaying, replayAsOf, replayEndIso]);
 
   function startReplay() {
     const iso = datetimeLocalToIso(replayInput);
@@ -1628,9 +1659,14 @@ export function MarketAnalysisPage() {
       setError('请先选择至少一个趋势/SMC 研究图层，再开始回放');
       return;
     }
+    const startMs = Date.parse(iso);
+    const intervalMs = replayIntervalMs(candleInterval);
+    // 一次历史会话覆盖游标前后约 300 根；单步/播放后续只裁剪本地状态。
+    const endMs = Math.max(startMs, Math.min(Date.now(), startMs + intervalMs * 300));
     setError(null);
     setReplayPlaying(false);
     setReplayAsOf(iso);
+    setReplaySessionAsOf(new Date(endMs).toISOString());
     setReplayActive(true);
   }
 
@@ -1638,6 +1674,7 @@ export function MarketAnalysisPage() {
     setReplayPlaying(false);
     setReplayActive(false);
     setReplayAsOf(null);
+    setReplaySessionAsOf(null);
     void reloadSeries();
   }
 
@@ -1647,7 +1684,7 @@ export function MarketAnalysisPage() {
     if (!base) return;
     const next = shiftReplayAsOf(base, candleInterval, steps);
     setReplayPlaying(false);
-    setReplayAsOf(next);
+    setReplayAsOf(replayEndIso && next > replayEndIso ? replayEndIso : next);
   }
 
   async function screenshotReplay() {
@@ -1887,7 +1924,7 @@ export function MarketAnalysisPage() {
 
         {chartSessionActive ? (
           <ChartStudyLayers
-            state={chartStudies.state}
+            state={replayActive ? replayViewState : chartStudies.state}
             status={chartStudies.status}
             error={chartStudies.error}
             names={studyNames}
@@ -1938,7 +1975,7 @@ export function MarketAnalysisPage() {
             resetKey={`${instrumentId}:trend`}
           />
         ) : (
-          <ChartErrorBoundary resetKey={`${instrumentId}:${candleInterval}:${replayActive ? replayAsOf ?? 'replay' : 'live'}`}>
+          <ChartErrorBoundary resetKey={`${instrumentId}:${candleInterval}:${replayActive ? replaySessionAsOf ?? 'replay' : 'live'}`}>
             <div ref={chartHostRef} className="chart-replay-host">
             <CandleChart
               candles={displayCandles}
@@ -2061,7 +2098,7 @@ export function MarketAnalysisPage() {
                   }
                 : null
             }
-            resetKey={`${instrumentId}:${candleInterval}:${replayActive ? replayAsOf ?? 'replay' : 'live'}`}
+            resetKey={`${instrumentId}:${candleInterval}:${replayActive ? replaySessionAsOf ?? 'replay' : 'live'}`}
             onNeedOlderData={replayActive ? undefined : loadOlderCandles}
           />
             </div>

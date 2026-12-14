@@ -39,6 +39,13 @@ asOf = 2026-12-13T12:00:00Z
   - 研究层状态显示「回放」而非「实时」
 - 退出回放后自动重新拉取实时 K 线
 
+### 流畅性设计
+
+- 每次「开始回放」只创建 **一个** 历史会话，窗口覆盖游标前后约 300 根
+- `◀ / ▶ / 播放` 只移动本地游标，`sliceReplayState` 按游标裁剪 K 线、点位、事件、对象
+- 不再每根 K 线重建服务端会话，也不重置图表实例
+- 浏览器实测 4x 播放 3 秒推进 17 根 15m K 线；期间 `/chart-studies/sessions` 请求数保持不变
+
 ## 2. 关键文件
 
 ```text
@@ -56,7 +63,7 @@ apps/web/tests/marketReplay.test.ts
 ```text
 node node_modules/typescript/bin/tsc -b                 # 通过
 node node_modules/eslint/bin/eslint.js <changed files>  # 0 error
-node --experimental-strip-types --test tests/*.test.ts  # 444 pass / 0 fail / 1 skip
+node --experimental-strip-types --test tests/*.test.ts  # 446 total / 445 pass / 0 fail / 1 skip
 ```
 
 浏览器实测：
