@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>趋势 + SMC 实盘回放场景手册</title>
+<style>
+  :root{--ink:#1f2a30;--muted:#66767e;--line:#dce5df;--green:#0b7a5a;--red:#c62828;--blue:#1e5bc6;--orange:#b26a00;--bg:#f5f8f5}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+  header{padding:30px 34px 18px;background:linear-gradient(135deg,#e8f3ec,#f8fbf9);border-bottom:1px solid var(--line)}
+  h1{margin:0 0 8px;font-size:27px}
+  .sub{color:var(--muted);font-size:14px;line-height:1.75;max-width:1200px}
+  main{max-width:1240px;margin:0 auto;padding:22px 20px 60px}
+  .notice{background:#fff8e8;border:1px solid #f0d39b;color:#7a4b00;padding:12px 14px;border-radius:8px;font-size:13px;line-height:1.75;margin-bottom:18px}
+  h2{margin:28px 0 10px;font-size:21px}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:14px}
+  th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{background:#edf5f0}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;margin:18px 0 26px;box-shadow:0 2px 10px rgba(20,50,30,.05)}
+  .card h2{margin:0 0 6px;font-size:20px}
+  .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:#eef7f2;color:var(--green);margin-right:6px}
+  .tag.red{background:#fdeeee;color:var(--red)}
+  .tag.orange{background:#fff4e4;color:var(--orange)}
+  .card img{width:100%;height:auto;display:block;margin-top:14px;border:1px solid var(--line);border-radius:8px}
+  .card p{color:#40515a;font-size:14px;line-height:1.85;margin:8px 0 0}
+  code{background:#eff3f0;padding:1px 5px;border-radius:4px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+  .box{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fbfdfb;font-size:13px;line-height:1.75}
+  .box b{color:var(--green)}
+  .box.red b{color:var(--red)}
+  .box.orange b{color:var(--orange)}
+  @media(max-width:800px){.grid{grid-template-columns:1fr}header{padding:22px 18px}main{padding:16px 12px 40px}h1{font-size:22px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>趋势 + SMC 实盘回放场景手册</h1>
+  <div class="sub">生产回放 · ETH-USDT · asOf = 2026-12-13 20:00 (+08)（UTC 2026-12-13T12:00:00Z）<br>
+  图上只使用 asOf 之前已收盘的 K 线；趋势、SMC、区域、结构标签均按截止时间计算，不使用未来数据。</div>
+</header>
+<main>
+  <div class="notice">
+    <b>清理说明：</b>旧的 35 场景示意索引、复用当前图套场景的图片已移除，不再作为验收材料。本页以 4 张实际生产回放图 + 8 个核心场景为准。<br>
+    <b>复现：</b>周期工具条 →「行情回放」→ 选择截止时间 → 开始回放 → 单步/播放/速度 →「截图」导出 PNG。回放模式只读，不显示实时指标/信号/区域，不允许保存计划。
+  </div>
+
+  <h2>一、先看结论</h2>
+  <table>
+    <tr><th>层级</th><th>回答的问题</th><th>本页对应</th></tr>
+    <tr><td>趋势</td><td>方向对不对：多、空、震荡、翻转</td><td>图 03 日线超级趋势</td></tr>
+    <tr><td>SMC</td><td>位置好不好：BOS/CHoCH、OB/FVG、溢价/折价、流动性</td><td>图 01 15m、图 02 日线</td></tr>
+    <tr><td>组合</td><td>现在能不能开、开多少、什么时候加/反手</td><td>图 04 趋势 + SMC 叠加</td></tr>
+  </table>
+
+  <h2>二、8 个核心场景</h2>
+
+  <div class="card">
+    <h2>场景 1｜HTF 空头结构 → 反弹到供给区再空</h2>
+    <span class="tag red">日线</span><span class="tag">HTF 偏向</span><span class="tag">反弹空</span>
+    <p><b>图 02：</b>日线在 2800–3200 Premium 见顶后，CHoCH/BOS 向下，当前 1457 在折价区。HTF 方向偏空，但当前不是追空位置。</p>
+    <div class="grid">
+      <div class="box red"><b>计划</b><br>反弹到 2200–2600 供给区，出现 CHoCH/拒绝后再空；止损 2600 上方；目标 1600/1400。</div>
+      <div class="box orange"><b>不做什么</b><br>不在 1457 折价区追空；不因为“日线空”就直接市价空。</div>
+    </div>
+    <img src="replay-annotated/02-eth-1d-smc.png" alt="日线 SMC HTF 结构">
+  </div>
+
+  <div class="card">
+    <h2>场景 2｜趋势翻转 + CHoCH → 平多，等反手</h2>
+    <span class="tag red">日线</span><span class="tag">趋势翻转</span><span class="tag">反手</span>
+    <p><b>图 03/04：</b>8–10 月多头趋势，11 月趋势翻转，随后 CHoCH/BOS 向下。趋势翻转先平多；反手空要等反弹结构和 SMC 确认。</p>
+    <div class="grid">
+      <div class="box red"><b>计划</b><br>平多/减仓；反弹到 2200–2600 供给区，等 CHoCH/拒绝再做空；不直接市价反手。</div>
+      <div class="box orange"><b>不做什么</b><br>趋势翻转当根追空；把“翻转”当成“立刻反转”。</div>
+    </div>
+    <img src="replay-annotated/04-eth-1d-combined.png" alt="日线趋势 + SMC">
+  </div>
+
+  <div class="card">
+    <h2>场景 3｜15m BOS 突破 + 回踩 → 多</h2>
+    <span class="tag">15m</span><span class="tag">BOS</span><span class="tag">回踩</span>
+    <p><b>图 01：</b>15m BOS 向上 1475，随后回踩 1470 一带。BOS 当根不追，等回踩确认；止损 BOS/OB 下方，目标 1495–1500。</p>
+    <div class="grid">
+      <div class="box"><b>计划</b><br>回踩 1470 企稳入多；止损 1460 下方；目标 1495，第二目标 1500。</div>
+      <div class="box orange"><b>不做什么</b><br>BOS 当根收盘追多；没有回踩就入场。</div>
+    </div>
+    <img src="replay-annotated/01-eth-15m-smc.png" alt="15m BOS 回踩">
+  </div>
+
+  <div class="card">
+    <h2>场景 4｜15m 溢价区拒绝 → 减仓/短空</h2>
+    <span class="tag red">15m</span><span class="tag">Premium</span><span class="tag">拒绝</span>
+    <p><b>图 01：</b>价格冲到 1495–1500 Premium/Weak High 后回落。多单在这里减仓；要做空，必须等 CHoCH/拒绝确认，而不是价格一到就空。</p>
+    <div class="grid">
+      <div class="box red"><b>计划</b><br>1495–1500 出现拒绝 + CHoCH 后短空；止损 1505 上方；目标 1475/1460。</div>
+      <div class="box orange"><b>不做什么</b><br>在 1495 直接摸顶空；忽略 15m 仍可能继续多。</div>
+    </div>
+    <img src="replay-annotated/01-eth-15m-smc.png" alt="15m Premium 拒绝">
+  </div>
+
+  <div class="card">
+    <h2>场景 5｜15m Discount/PDL 支撑 → 多</h2>
+    <span class="tag">15m</span><span class="tag">Discount</span><span class="tag">PDL 支撑</span>
+    <p><b>图 01：</b>价格回踩 1450–1455 Discount/PDL 后拉回 1474。折价区 + 前低支撑是顺势多的位置；止损放 PDL 下方。</p>
+    <div class="grid">
+      <div class="box"><b>计划</b><br>1450–1455 企稳入多；止损 1445 下方；目标 1475/1495。</div>
+      <div class="box orange"><b>不做什么</b><br>跌破 PDL 后继续接多；在折价区追空。</div>
+    </div>
+    <img src="replay-annotated/01-eth-15m-smc.png" alt="15m Discount 支撑">
+  </div>
+
+  <div class="card">
+    <h2>场景 6｜HTF 空 + LTF 多 → 只做短多</h2>
+    <span class="tag red">日线空</span><span class="tag">15m 多</span><span class="tag orange">冲突</span>
+    <p><b>图 02 + 图 01：</b>日线 HTF 偏空，15m 小趋势多。15m 多只做短线到 1495–1500，不贪；真正的 HTF 空点在 2200–2600 供给区，当前距离很远。</p>
+    <div class="grid">
+      <div class="box"><b>计划</b><br>15m 多：回踩 1450–1455 或 BOS 回踩 1470 入，目标 1495–1500；到目标减仓/离场。</div>
+      <div class="box red"><b>不做什么</b><br>把 15m 多当趋势多；在 HTF 空头结构下重仓追多。</div>
+    </div>
+    <img src="replay-annotated/02-eth-1d-smc.png" alt="HTF 日线空">
+    <img src="replay-annotated/01-eth-15m-smc.png" alt="LTF 15m 多">
+  </div>
+
+  <div class="card">
+    <h2>场景 7｜趋势延续 vs 趋势衰竭</h2>
+    <span class="tag">日线</span><span class="tag">趋势</span><span class="tag orange">衰竭</span>
+    <p><b>图 03：</b>8–10 月多头趋势延续，11 月趋势翻转后转空。趋势策略只回答方向和入场/失效；趋势末端不追多，等 SMC 结构确认再反手。</p>
+    <div class="grid">
+      <div class="box"><b>趋势延续</b><br>多头趋势中回踩入多；止损趋势失效点；目标前高延伸。</div>
+      <div class="box red"><b>趋势衰竭</b><br>高点滞涨/假突破后减仓；CHoCH/BOS 向下后等反弹空。</div>
+    </div>
+    <img src="replay-annotated/03-eth-1d-supertrend.png" alt="日线超级趋势">
+  </div>
+
+  <div class="card">
+    <h2>场景 8｜均衡/区间中部 → 不做</h2>
+    <span class="tag">15m</span><span class="tag orange">不交易</span>
+    <p><b>图 01：</b>当前 1474 在 Equilibrium 附近，上方 1495–1500 Premium，下方 1450–1455 Discount。中间位置不追，等边缘。</p>
+    <div class="grid">
+      <div class="box orange"><b>不做</b><br>1474 中间位置不开新仓；等 1450 支撑或 1495 拒绝。</div>
+      <div class="box"><b>要做就等</b><br>下沿等收回/OB 多；上沿等拒绝/CHoCH 空。</div>
+    </div>
+    <img src="replay-annotated/01-eth-15m-smc.png" alt="15m 均衡区">
+  </div>
+
+  <h2>三、多周期组合原则</h2>
+  <table>
+    <tr><th>HTF</th><th>LTF</th><th>动作</th></tr>
+    <tr><td>多</td><td>多</td><td>顺势多，回踩加仓</td></tr>
+    <tr><td>多</td><td>空</td><td>只做短空/减仓，等 LTF 重新转多</td></tr>
+    <tr><td>空</td><td>空</td><td>顺势空，反弹加仓</td></tr>
+    <tr><td>空</td><td>多</td><td>只做短多；反弹到 HTF 供给区再考虑空</td></tr>
+  </table>
+
+  <h2>四、统一执行规则</h2>
+  <div class="grid">
+    <div class="box"><b>入场</b><br>BOS/OB 回踩确认；新 OB 需位移 + 价格在附近 + 拒绝/LTF BOS；不在中间位置追。</div>
+    <div class="box red"><b>止损</b><br>OB/结构外沿 + buffer；无区域才用 ATR；止损距离超过上限放弃。</div>
+    <div class="box"><b>止盈</b><br>对侧流动性优先；2.5R 是最低门槛；TP1 1R 平 50%，TP2 对侧结构。</div>
+    <div class="box orange"><b>反手/加仓</b><br>先平后等确认；加仓等回踩 BOS/新 OB；默认不市价反手。</div>
+  </div>
+
+  <h2>五、回放复现</h2>
+  <p>在图表周期工具条点击「行情回放」，选择截止时间（本页为 <code>2026-12-13 20:00</code> 本地时区），开始回放；用 <code>◀ / ▶</code> 单步、播放/暂停、速度控制；点击「截图」导出 PNG。回放会话是只读历史 asOf，不会出现截止时间之后的 K 线。</p>
+
+  <p class="muted" style="font-size:12px;line-height:1.7">本页只保留实际生产回放图。此前 35 场景示意索引、复用当前图套场景的图片已移除。后续如要补更多场景，必须固定新的 asOf 并重新截图，不能复用本页图片。</p>
+</main>
+</body>
+</html>
