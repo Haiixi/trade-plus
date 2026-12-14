@@ -1,9 +1,9 @@
 # 行情回放功能：完成记录
 
 > 日期：2026-12-14
-> 状态：**已完成（前端接入 + 单步/播放 + 截图）**
+> 状态：**已完成（前端接入 + 单步/播放 + 截图 + 对象版本历史）**
 > 分支：`features/261214-market-replay`
-> 说明：功能已在本地 Vite 开发环境验证；未部署到生产。
+> 说明：前端已在本地 Vite 开发环境验证；后端对象版本历史已编译/单测，需部署后生产才生效。
 
 ---
 
@@ -17,6 +17,10 @@
 - `historyStart`：预计算窗口起点
 - `historical()`：历史会话只读，不订阅实时 WS
 - 研究/指标按 `asOf` 之前的数据计算，不包含未来数据
+- **对象版本历史**：`asOf` 会话额外返回 `studies[].objectHistory`
+  - 每条带 `at`（版本生效 bar 的 openTime）
+  - 覆盖订单块、FVG、BOS/CHoCH、溢价/折价区、前日/周/月高低、强弱高低等
+  - 含 `status=deleted` 墓碑，前端可还原“当时仍存在、后来被撤回”的结构
 
 已验证接口：
 
@@ -38,12 +42,31 @@ asOf = 2026-12-13T12:00:00Z
   - 锁定周期切换和指标/研究编辑入口
   - 研究层状态显示「回放」而非「实时」
 - 退出回放后自动重新拉取实时 K 线
+- 播放时视口跟随最新一根，不再让新 K 线跑出画布
+- 历史会话加载中先清空旧画布，避免看到上一段实时 K 线
+
+### 标注准确性
+
+原来的本地裁剪直接使用会话终点的 `objects`，但这批对象是**原地更新**的：
+
+- 溢价/折价/均衡、前日/周/月高低、强弱高低会被后续 bar 改写几何
+- 超过保留上限的结构线/订单块会在终点被撤回，回放早期就凭空消失
+- BOS/CHoCH 的 geometry anchor 可能早于真正确认时间
+
+现在回放按 `objectHistory` 还原游标当时的状态：
+
+- 只取 `at < 游标` 的版本，最新版本生效
+- `deleted` 墓碑在删除 bar 收盘后才生效
+- 没有版本历史的旧后端仍按 `firstSeenAt` 过滤，作为兼容回退
+- 事件按 `confirmedAt/observedAt` 过滤，不再用 `anchorTime` 判断是否已发生
 
 ### 流畅性设计
 
-- 每次「开始回放」只创建 **一个** 历史会话，窗口覆盖游标前后约 300 根
-- `◀ / ▶ / 播放` 只移动本地游标，`sliceReplayState` 按游标裁剪 K 线、点位、事件、对象
+- 每次「开始回放」只创建 **一个** 历史会话，窗口覆盖游标之后约 300 根
+- 会话终点取最近已收盘 K 线，避免浏览器/服务端时钟差触发 `asOf must not be in the future`
+- `◀ / ▶ / 播放` 只移动本地游标，`sliceReplayState` 按游标裁剪 K 线、点位、事件、对象版本
 - 不再每根 K 线重建服务端会话，也不重置图表实例
+- 播放时平移可视逻辑区间保持缩放比例；价格轴恢复自动缩放
 - 浏览器实测 4x 播放 3 秒推进 17 根 15m K 线；期间 `/chart-studies/sessions` 请求数保持不变
 
 ## 2. 关键文件
@@ -54,23 +77,34 @@ apps/web/src/features/markets/marketReplay.ts
 apps/web/src/features/markets/chartScreenshot.ts
 apps/web/src/features/markets/useChartStudies.ts
 apps/web/src/features/markets/pages/MarketAnalysisPage.tsx
-apps/web/src/features/markets/components/ChartStudyLayers.tsx
+apps/web/src/features/markets/components/CandleChart.tsx
+apps/web/src/features/markets/replayState.ts
+apps/web/src/features/markets/chartStudyState.ts
 apps/web/tests/marketReplay.test.ts
+runtime/python/tradepulse_runtime/chart_compute.py
+tradepulse-bootstrap/src/main/java/com/tradepulse/chart/service/ChartPythonClient.java
+tradepulse-bootstrap/src/main/java/com/tradepulse/chart/service/ChartStudyService.java
 ```
 
 ## 3. 验证
 
 ```text
-node node_modules/typescript/bin/tsc -b                 # 通过
-node node_modules/eslint/bin/eslint.js <changed files>  # 0 error
-node --experimental-strip-types --test tests/*.test.ts  # 446 total / 445 pass / 0 fail / 1 skip
+node node_modules/typescript/bin/tsc -b                     # 通过
+node node_modules/eslint/bin/eslint.js <changed files>      # 0 error
+node --experimental-strip-types --test tests/*.test.ts      # 448 total / 447 pass / 0 fail / 1 skip
+mvn -q -DskipTests test-compile                             # 通过（JDK 25）
+ChartPythonClientTest#compute_recordObjectHistory...        # 通过（临时 Python 3.13 worker）
 ```
+
+Python 直接验证：用真实 600 根 ETH-USDT 15m K 线跑 SMC，生成 1097 条对象版本；
+按 `at < 2026-12-12T02:00:00Z` 还原出的溢价/折价/均衡、强弱高低与同 asOf 的参考会话一致。
 
 浏览器实测：
 
 - ETH-USDT 15m / 1d 历史会话加载成功
 - 单步：20:00 → 20:15 正常
-- 播放：连续推进 asOf 正常，暂停正常
+- 播放：连续推进 asOf 正常，暂停正常；播放时视口跟随最新 K 线
+- 历史会话加载时图表显示「暂无数据」，不再残留实时 K 线
 - 截图：PNG 下载成功，文件名包含 instrument / interval / asOf
 - 退出回放恢复实时行情
 - 回放中不显示实时 zones/signals/权限条
@@ -93,4 +127,7 @@ node --experimental-strip-types --test tests/*.test.ts  # 446 total / 445 pass /
 - 截图只包含 CandleChart 的 canvas，不包含页面顶栏/回放工具条
 - 回放需要至少选择一个研究图层（SMC 或超级趋势等），否则无法创建历史图表会话
 - 周/月 K 的回放会话取决于后端窗口预算；超长窗口需要 `historyStart` 支持
+- **对象版本历史是后端能力**：本地前端连旧后端时没有 `objectHistory`，只能回退到会
+  话终点几何，标注仍可能提前/缺失；部署后端后自动生效
+- 对象版本历史只覆盖会话创建时计算的窗口；极端久远且仍存活的对象可能因窗口起点而缺失
 - 未部署生产；生产分支仍是 `merge/track-ab-20261212` 的部署快照

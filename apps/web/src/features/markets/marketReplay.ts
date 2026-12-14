@@ -49,6 +49,31 @@ export function shiftReplayAsOf(iso: string, interval: string, steps: number): s
   return new Date(ms + replayIntervalMs(interval) * steps).toISOString();
 }
 
+/**
+ * 回放会话的窗口终点：覆盖游标之后约 `lookahead` 根 K 线，但绝不越过
+ * 最近一根已收盘 K 线（服务端会拒绝未来 asOf）。
+ *
+ * 优先使用上游已知的收盘时间，其次把当前时间按周期向下对齐并留 60 秒余量，
+ * 避免浏览器/服务端时钟差导致 `asOf must not be in the future`。
+ */
+export function replaySessionWindowEnd(
+  startIso: string,
+  interval: string,
+  options: { lastClosedAt?: string | null; now?: number; lookahead?: number } = {},
+): string {
+  const startMs = Date.parse(startIso);
+  if (!Number.isFinite(startMs)) return startIso;
+  const step = replayIntervalMs(interval);
+  const now = options.now ?? Date.now();
+  const lookahead = options.lookahead ?? 300;
+  const lastClosedMs = options.lastClosedAt ? Date.parse(options.lastClosedAt) : NaN;
+  const alignedNow = Math.floor((now - 60_000) / step) * step;
+  const safeEnd =
+    Number.isFinite(lastClosedMs) && lastClosedMs <= now ? lastClosedMs : alignedNow;
+  const endMs = Math.max(startMs, Math.min(startMs + step * lookahead, safeEnd));
+  return new Date(endMs).toISOString();
+}
+
 /** 当前时间或最近一根 K 线，作为回放默认截止时间。 */
 export function defaultReplayAsOf(latestOpenTime?: string | null): string {
   const ms = latestOpenTime ? Date.parse(latestOpenTime) : NaN;

@@ -170,6 +170,7 @@ function makeStudy(candles: Candle[], objects: number): ChartStudyInstanceState 
       { id: 'bearFill', a: 'bear', b: 'hl2', gapPolicy: 'intersection', style: { color: '#00B883', opacity: 0.1 } },
     ],
     objects: BENCH_OBJS ? buildBenchObjects(candles) : {},
+    objectHistory: null,
     candleColors: BENCH_COLORS ? buildBenchCandleColors(candles) : {},
     events,
   };

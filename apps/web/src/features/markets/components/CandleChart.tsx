@@ -145,6 +145,8 @@ type CandleChartProps = {
   fullscreenHeader?: ReactNode;
   /** Change when instrument/interval resets — triggers fitContent. */
   resetKey?: string;
+  /** 回放播放中：追加 K 线时让视口跟随最新一根，而不是停在旧窗口。 */
+  followTail?: boolean;
   /** Fired when user scrolls near the left edge and older bars may exist. */
   onNeedOlderData?: () => void;
 };
@@ -1015,6 +1017,7 @@ export function CandleChart({
   basicIndicatorConfig,
   fullscreenHeader,
   resetKey = '',
+  followTail = false,
   onNeedOlderData,
 }: CandleChartProps) {
   const { t, lang } = useI18n();
@@ -1627,7 +1630,14 @@ export function CandleChart({
     const mainRangeBefore = main.timeScale().getVisibleLogicalRange();
     // resetKey 已切换但 props 里仍是旧周期的数据（新数据尚未到达）：不 fit、不记录，
     // 保持上一周期的内容；新数据到达（sig 变化）后才走首次绘制分支。
-    if (fittedFor.current === '' && staleSigRef.current !== null && sig === staleSigRef.current) {
+    // 空数据是例外：必须继续走 setData([]) 把旧周期画布清掉，否则回放会话加载中
+    // 会留下上一段实时 K 线，看起来像“回放里出现了未来数据”。
+    if (
+      sorted.length > 0 &&
+      fittedFor.current === '' &&
+      staleSigRef.current !== null &&
+      sig === staleSigRef.current
+    ) {
       return;
     }
     barCountRef.current = sorted.length;
@@ -2131,9 +2141,22 @@ export function CandleChart({
     // 初次加载时分批到达的 K 线（先 300 根、后补齐更多）：上一轮视口还贴在最后一根
     // （含 rightOffset 余量）时继续跟随尾部，否则保持原位（用户已经在看历史）。
     const prevLastIndex = prevSpan ? prevSpan.len - 1 + CHART_DEFAULT_RIGHT_OFFSET : -1;
+    const appended = prevSpan ? sorted.length - prevSpan.len : 0;
     const followedTail =
-      keep != null && prevSpan != null && sorted.length > prevSpan.len && keep.to >= prevLastIndex - 2;
-    if (followedTail) {
+      keep != null && appended > 0 && keep.to >= prevLastIndex - 2;
+    if (followTail && keep != null && appended > 0) {
+      // 回放播放：追加 K 线时平移同一段逻辑区间，保持缩放比例并始终看到最新一根，
+      // 避免旧视口停在已推进过去的区间、最新 K 线跑到画布外。
+      syncing.current = true;
+      try {
+        const next = { from: keep.from + appended, to: keep.to + appended };
+        main.timeScale().setVisibleLogicalRange(next);
+        sub.timeScale().setVisibleLogicalRange(next);
+        main.priceScale('right').applyOptions({ autoScale: true });
+      } finally {
+        syncing.current = false;
+      }
+    } else if (followedTail) {
       applyInitialViewport(sorted.length);
     } else if (win) {
       syncing.current = true;
@@ -2175,6 +2198,7 @@ export function CandleChart({
     customMainSeries,
     customSubSeries,
     basicIndicatorConfig,
+    followTail,
     applyInitialViewport,
   ]);
 

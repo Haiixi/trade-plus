@@ -6,6 +6,7 @@ import {
   defaultReplayAsOf,
   isoToDatetimeLocal,
   replayIntervalMs,
+  replaySessionWindowEnd,
   replayScreenshotName,
   shiftReplayAsOf,
 } from '../src/features/markets/marketReplay.ts';
@@ -48,6 +49,33 @@ test('defaultReplayAsOf prefers the latest candle time', () => {
   assert.ok(Number.isFinite(Date.parse(defaultReplayAsOf(null))));
 });
 
+test('replaySessionWindowEnd never exceeds the last closed candle', () => {
+  const start = '2026-12-12T18:00:00.000Z';
+  const now = Date.parse('2026-12-14T07:15:41.000Z');
+  assert.equal(
+    replaySessionWindowEnd(start, '15m', {
+      now,
+      lastClosedAt: '2026-12-14T07:00:00.000Z',
+    }),
+    '2026-12-14T07:00:00.000Z',
+  );
+  // 游标较早时保留完整 300 根前瞻，不受当前收盘时间影响
+  assert.equal(
+    replaySessionWindowEnd('2026-12-01T00:00:00.000Z', '15m', {
+      now,
+      lastClosedAt: '2026-12-14T07:00:00.000Z',
+    }),
+    '2026-12-04T03:00:00.000Z',
+  );
+  // 无收盘时间时向下对齐并留出时钟差余量
+  assert.equal(
+    replaySessionWindowEnd('2026-12-14T00:00:00.000Z', '15m', { now }),
+    '2026-12-14T07:00:00.000Z',
+  );
+  // 非法起点原样返回
+  assert.equal(replaySessionWindowEnd('bad', '15m', { now }), 'bad');
+});
+
 test('replayScreenshotName is filesystem-safe and includes context', () => {
   const name = replayScreenshotName(
     'BINANCE:SWAP:ETH-USDT',
@@ -62,7 +90,7 @@ test('replayScreenshotName is filesystem-safe and includes context', () => {
   assert.ok(!name.includes(':'));
 });
 
-test('sliceReplayState hides future bars, points, events and invalidated objects', () => {
+test('sliceReplayState hides future bars, unconfirmed events and unseen objects', () => {
   const candle = (openTime: string, closeTime: string) => ({
     openTime,
     closeTime,
@@ -72,6 +100,21 @@ test('sliceReplayState hides future bars, points, events and invalidated objects
     close: '100',
     volume: '1',
     state: 'confirmed',
+  });
+  const event = (
+    id: string,
+    anchorTime: string,
+    confirmedAt: string | null,
+    observedAt: string | null = confirmedAt,
+  ) => ({
+    id,
+    kind: 'bos',
+    order: 1,
+    anchorTime,
+    observedAt,
+    confirmedAt,
+    state: 'confirmed',
+    marker: null,
   });
   const inst = {
     instanceId: 's1',
@@ -91,13 +134,51 @@ test('sliceReplayState hides future bars, points, events and invalidated objects
     },
     fills: [],
     events: {
-      a: { id: 'a', kind: 'bos', order: 1, anchorTime: '2026-12-13T11:45:00Z', observedAt: null, confirmedAt: null, state: 'confirmed', marker: null },
-      b: { id: 'b', kind: 'bos', order: 1, anchorTime: '2026-12-13T12:00:00Z', observedAt: null, confirmedAt: null, state: 'confirmed', marker: null },
+      closed: event('closed', '2026-12-13T11:45:00Z', '2026-12-13T12:00:00Z'),
+      next: event('next', '2026-12-13T12:00:00Z', '2026-12-13T12:15:00Z'),
+      observedOnly: event('observedOnly', '2026-12-13T11:45:00Z', null, '2026-12-13T12:15:00Z'),
     },
     objects: {
-      live: { id: 'live', type: 'orderBlock', anchorTime: '2026-12-13T11:30:00Z', firstVisibleTime: '2026-12-13T11:30:00Z' },
-      future: { id: 'future', type: 'orderBlock', anchorTime: '2026-12-13T12:00:00Z', firstVisibleTime: '2026-12-13T12:00:00Z' },
-      dead: { id: 'dead', type: 'orderBlock', anchorTime: '2026-12-13T11:00:00Z', firstVisibleTime: '2026-12-13T11:00:00Z', invalidateTime: '2026-12-13T12:00:00Z' },
+      // 11:45 首次产出，12:00 已收盘 → 可见
+      live: {
+        id: 'live',
+        type: 'orderBlock',
+        anchorTime: '2026-12-13T11:30:00Z',
+        firstVisibleTime: '2026-12-13T11:30:00Z',
+        firstSeenAt: '2026-12-13T11:45:00Z',
+      },
+      // 结构线锚点在 11:00，但 12:00 那根 bar 才首次产出 → 12:00 时不可见
+      premature: {
+        id: 'premature',
+        type: 'bos',
+        anchorTime: '2026-12-13T11:00:00Z',
+        firstSeenAt: '2026-12-13T12:00:00Z',
+        confirmTime: '2026-12-13T12:15:00Z',
+        invalidateTime: '2026-12-13T12:00:00Z',
+      },
+      future: {
+        id: 'future',
+        type: 'orderBlock',
+        anchorTime: '2026-12-13T12:00:00Z',
+        firstVisibleTime: '2026-12-13T12:00:00Z',
+        firstSeenAt: '2026-12-13T12:15:00Z',
+      },
+      // 已失效但属于历史：仍保留，交给渲染层按 invalidateTime 裁剪
+      dead: {
+        id: 'dead',
+        type: 'orderBlock',
+        anchorTime: '2026-12-13T11:00:00Z',
+        firstVisibleTime: '2026-12-13T11:00:00Z',
+        firstSeenAt: '2026-12-13T11:30:00Z',
+        invalidateTime: '2026-12-13T12:00:00Z',
+      },
+      deleted: {
+        id: 'deleted',
+        type: 'orderBlock',
+        status: 'deleted',
+        anchorTime: '2026-12-13T11:00:00Z',
+        firstSeenAt: '2026-12-13T11:30:00Z',
+      },
     },
     candleColors: { '2026-12-13T11:45:00Z': '#ff0000', '2026-12-13T12:00:00Z': '#00ff00' },
   };
@@ -117,14 +198,110 @@ test('sliceReplayState hides future bars, points, events and invalidated objects
     status: 'live' as const,
   } as unknown as ChartStudySessionState;
 
-  const sliced = sliceReplayState(state, '2026-12-13T12:00:00Z');
+  // 服务端时间不带毫秒，游标带毫秒：必须按时间值比较，而不是字典序
+  const sliced = sliceReplayState(state, '2026-12-13T12:00:00.000Z');
   assert.equal(sliced.candles.length, 1);
   assert.equal(sliced.candles[0].openTime, '2026-12-13T11:45:00Z');
+  assert.equal(sliced.candles[0].closeTime, '2026-12-13T12:00:00Z');
   assert.deepEqual(sliced.studies.s1.series.line.points.map((p) => p.t), [
     '2026-12-13T11:45:00Z',
   ]);
-  assert.deepEqual(Object.keys(sliced.studies.s1.events), ['a']);
-  assert.deepEqual(Object.keys(sliced.studies.s1.objects), ['live']);
+  assert.deepEqual(Object.keys(sliced.studies.s1.events), ['closed']);
+  assert.deepEqual(Object.keys(sliced.studies.s1.objects).sort(), ['dead', 'live']);
   assert.deepEqual(Object.keys(sliced.studies.s1.candleColors), ['2026-12-13T11:45:00Z']);
+
+  const next = sliceReplayState(state, '2026-12-13T12:30:00.000Z');
+  assert.deepEqual(Object.keys(next.studies.s1.events).sort(), ['closed', 'next', 'observedOnly']);
+  assert.deepEqual(Object.keys(next.studies.s1.objects).sort(), [
+    'dead',
+    'future',
+    'live',
+    'premature',
+  ]);
 });
 
+test('sliceReplayState reconstructs object geometry from version history', () => {
+  const inst = {
+    instanceId: 's1',
+    paneId: 'main',
+    sourceRef: null,
+    sourceDigest: null,
+    studyStatus: 'ready' as const,
+    params: {},
+    series: {},
+    fills: [],
+    events: {},
+    objects: {
+      // 会话终点几何（未来）只作为兜底，有历史时不应被采用
+      zone: {
+        id: 'zone',
+        type: 'premiumZone',
+        anchorTime: '2026-12-13T13:00:00Z',
+        firstSeenAt: '2026-12-13T13:00:00Z',
+        price: { top: 999, bottom: 998 },
+        status: 'active',
+      },
+    },
+    objectHistory: [
+      {
+        id: 'zone',
+        type: 'premiumZone',
+        at: '2026-12-13T11:00:00Z',
+        anchorTime: '2026-12-13T10:00:00Z',
+        price: { top: 10, bottom: 9 },
+        status: 'active',
+      },
+      {
+        id: 'zone',
+        type: 'premiumZone',
+        at: '2026-12-13T12:00:00Z',
+        anchorTime: '2026-12-13T11:30:00Z',
+        price: { top: 20, bottom: 19 },
+        status: 'active',
+      },
+      {
+        id: 'gone',
+        type: 'orderBlock',
+        at: '2026-12-13T11:15:00Z',
+        anchorTime: '2026-12-13T11:00:00Z',
+        price: { top: 5, bottom: 4 },
+        status: 'active',
+      },
+      {
+        id: 'gone',
+        type: 'orderBlock',
+        at: '2026-12-13T12:15:00Z',
+        status: 'deleted',
+      },
+    ],
+    candleColors: {},
+  };
+  const state = {
+    sessionId: 'x',
+    epoch: 'e',
+    revision: 1,
+    streamable: false,
+    asOf: '2026-12-13T14:00:00Z',
+    dataAsOf: null,
+    candles: [],
+    hasMore: false,
+    studies: { s1: inst },
+    status: 'live' as const,
+  } as unknown as ChartStudySessionState;
+
+  const before = sliceReplayState(state, '2026-12-13T11:45:00.000Z');
+  assert.deepEqual(before.studies.s1.objects.zone.price, { top: 10, bottom: 9 });
+  assert.ok(before.studies.s1.objects.gone);
+
+  // 12:00 的版本在 12:00 那根 bar 收盘后才可用
+  const atOpen = sliceReplayState(state, '2026-12-13T12:00:00.000Z');
+  assert.deepEqual(atOpen.studies.s1.objects.zone.price, { top: 10, bottom: 9 });
+
+  const after = sliceReplayState(state, '2026-12-13T12:15:00.000Z');
+  assert.deepEqual(after.studies.s1.objects.zone.price, { top: 20, bottom: 19 });
+  assert.ok(after.studies.s1.objects.gone);
+
+  const deleted = sliceReplayState(state, '2026-12-13T12:30:00.000Z');
+  assert.equal(deleted.studies.s1.objects.gone, undefined);
+  assert.ok(!('at' in deleted.studies.s1.objects.zone));
+});

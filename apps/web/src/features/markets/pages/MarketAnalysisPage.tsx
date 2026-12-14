@@ -83,7 +83,7 @@ import {
   datetimeLocalToIso,
   defaultReplayAsOf,
   isoToDatetimeLocal,
-  replayIntervalMs,
+  replaySessionWindowEnd,
   replayScreenshotName,
   shiftReplayAsOf,
   type ReplaySpeed,
@@ -1629,6 +1629,7 @@ export function MarketAnalysisPage() {
   const replayBusy = chartStudies.status === 'loading';
   const canReplay = !isTrend && chartStudyIds.length > 0;
   const replayEndIso = chartStudies.state?.asOf ?? replaySessionAsOf;
+  const replayEndMs = replayEndIso ? Date.parse(replayEndIso) : NaN;
 
   useEffect(() => {
     if (replayAsOf) setReplayInput(isoToDatetimeLocal(replayAsOf));
@@ -1644,10 +1645,16 @@ export function MarketAnalysisPage() {
   }, [replayActive, replayPlaying, replayBusy, replaySpeed, candleInterval]);
 
   useEffect(() => {
-    if (replayActive && replayPlaying && replayEndIso && replayAsOf && replayAsOf >= replayEndIso) {
+    if (
+      replayActive &&
+      replayPlaying &&
+      Number.isFinite(replayEndMs) &&
+      replayAsOf &&
+      Date.parse(replayAsOf) >= replayEndMs
+    ) {
       setReplayPlaying(false);
     }
-  }, [replayActive, replayPlaying, replayAsOf, replayEndIso]);
+  }, [replayActive, replayPlaying, replayAsOf, replayEndMs]);
 
   function startReplay() {
     const iso = datetimeLocalToIso(replayInput);
@@ -1660,13 +1667,22 @@ export function MarketAnalysisPage() {
       return;
     }
     const startMs = Date.parse(iso);
-    const intervalMs = replayIntervalMs(candleInterval);
-    // 一次历史会话覆盖游标前后约 300 根；单步/播放后续只裁剪本地状态。
-    const endMs = Math.max(startMs, Math.min(Date.now(), startMs + intervalMs * 300));
+    if (startMs > Date.now()) {
+      setError('回放截止时间不能晚于当前时间');
+      return;
+    }
+    // 已知的最近收盘 K 线优先；避免浏览器时钟略快于服务端导致未来 asOf 被拒。
+    const lastClosedAt = candles.reduce<string | null>((latest, candle) => {
+      const ms = Date.parse(candle.asOf);
+      if (!Number.isFinite(ms)) return latest;
+      return latest == null || ms > Date.parse(latest) ? candle.asOf : latest;
+    }, null);
+    // 一次历史会话覆盖游标之后约 300 根；单步/播放后续只裁剪本地状态。
+    const endIso = replaySessionWindowEnd(iso, candleInterval, { lastClosedAt });
     setError(null);
     setReplayPlaying(false);
     setReplayAsOf(iso);
-    setReplaySessionAsOf(new Date(endMs).toISOString());
+    setReplaySessionAsOf(endIso);
     setReplayActive(true);
   }
 
@@ -1683,8 +1699,13 @@ export function MarketAnalysisPage() {
     const base = replayAsOf ?? datetimeLocalToIso(replayInput);
     if (!base) return;
     const next = shiftReplayAsOf(base, candleInterval, steps);
+    const nextMs = Date.parse(next);
     setReplayPlaying(false);
-    setReplayAsOf(replayEndIso && next > replayEndIso ? replayEndIso : next);
+    setReplayAsOf(
+      Number.isFinite(nextMs) && Number.isFinite(replayEndMs) && nextMs > replayEndMs
+        ? replayEndIso
+        : next,
+    );
   }
 
   async function screenshotReplay() {
@@ -2099,6 +2120,7 @@ export function MarketAnalysisPage() {
                 : null
             }
             resetKey={`${instrumentId}:${candleInterval}:${replayActive ? replaySessionAsOf ?? 'replay' : 'live'}`}
+            followTail={replayActive && replayPlaying}
             onNeedOlderData={replayActive ? undefined : loadOlderCandles}
           />
             </div>

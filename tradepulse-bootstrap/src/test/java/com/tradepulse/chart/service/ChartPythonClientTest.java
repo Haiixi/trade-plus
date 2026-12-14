@@ -139,6 +139,50 @@ class ChartPythonClientTest {
     }
 
     @Test
+    void compute_recordObjectHistory_returnsPerBarVersionsForReplay() {
+        String source =
+                "META = {\n"
+                        + "    \"schemaVersion\": 2,\n"
+                        + "    \"kind\": \"indicator\",\n"
+                        + "    \"name\": \"ob\",\n"
+                        + "    \"overlay\": True,\n"
+                        + "    \"warmup\": 0,\n"
+                        + "    \"params\": [],\n"
+                        + "    \"series\": [{\"id\": \"a\", \"kind\": \"line\", \"visible\": True}],\n"
+                        + "    \"capabilities\": [\"objects\"],\n"
+                        + "}\n"
+                        + "\n"
+                        + "def init(params):\n"
+                        + "    return {}\n"
+                        + "\n"
+                        + "def step(ctx, state):\n"
+                        + "    bar = ctx[\"bar\"]\n"
+                        + "    return {\"state\": state, \"ops\": [\n"
+                        + "        {\"op\": \"point\", \"layer\": \"a\", \"value\": float(bar[\"close\"]),\n"
+                        + "         \"segment\": None},\n"
+                        + "        {\"op\": \"object\", \"object\": {\n"
+                        + "            \"id\": \"bos:test\", \"type\": \"bos\", \"label\": \"BOS\",\n"
+                        + "            \"anchorTime\": bar[\"openTime\"], \"confirmTime\": bar[\"closeTime\"],\n"
+                        + "            \"price\": {\"value\": float(bar[\"high\"])}, \"status\": \"confirmed\",\n"
+                        + "        }},\n"
+                        + "    ]}\n";
+        List<Map<String, String>> bars = bars(5);
+        ComputeOutcome outcome =
+                client().compute(
+                        new ComputeRequest(source, Map.of(), null, 0, 0, bars, true));
+        assertThat(outcome.isOk()).as("message=%s", outcome.message()).isTrue();
+        assertThat(outcome.objects()).hasSize(1);
+        assertThat(outcome.objectHistory())
+                .as("one version per bar when geometry changes")
+                .hasSize(5);
+        assertThat(outcome.objectHistory().get(0))
+                .containsEntry("id", "bos:test")
+                .containsEntry("at", bars.get(0).get("openTime"));
+        assertThat(outcome.objectHistory().get(4))
+                .containsEntry("at", bars.get(4).get("openTime"));
+    }
+
+    @Test
     void compute_runawayStep_timesOutAsUnavailable_andClientStaysUsable() {
         ChartPythonClient client = new ChartPythonClient(JsonMapper.builder().build(), 2);
         String looping =

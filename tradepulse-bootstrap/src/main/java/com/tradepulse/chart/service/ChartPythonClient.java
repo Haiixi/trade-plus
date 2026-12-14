@@ -127,6 +127,7 @@ public class ChartPythonClient {
         payload.put("consumedCount", request.consumedCount());
         payload.put("stepFrom", request.stepFrom());
         payload.put("bars", request.bars());
+        payload.put("recordObjectHistory", request.recordObjectHistory());
         if (request.objectRegistry() != null) {
             payload.put("objectRegistry", request.objectRegistry());
         }
@@ -191,6 +192,7 @@ public class ChartPythonClient {
                     parseSeries(node.get("series")),
                     parseEvents(node.get("events")),
                     parseObjects(node.get("objects")),
+                    parseObjects(node.get("objectHistory")),
                     parseCandleColors(node.get("candleColors")));
             if (cacheKey != null) {
                 putCached(cacheKey, success);
@@ -218,6 +220,7 @@ public class ChartPythonClient {
         hash = mix(hash, consumed == null ? 0 : ((Number) consumed).longValue());
         Object stepFrom = payload.get("stepFrom");
         hash = mix(hash, stepFrom == null ? 0 : ((Number) stepFrom).longValue());
+        hash = mix(hash, Boolean.TRUE.equals(payload.get("recordObjectHistory")) ? 1 : 0);
         Object bars = payload.get("bars");
         if (bars instanceof java.util.List<?> list) {
             hash = mix(hash, list.size());
@@ -270,6 +273,7 @@ public class ChartPythonClient {
                     outcome.series(),
                     outcome.events(),
                     outcome.objects(),
+                    outcome.objectHistory(),
                     outcome.candleColors());
         }
     }
@@ -573,7 +577,9 @@ public class ChartPythonClient {
             int stepFrom,
             List<Map<String, String>> bars,
             /** 会话已累积的对象（按 id）；增量调用要传回，null 表示新会话。 */
-            List<Map<String, Object>> objectRegistry) {
+            List<Map<String, Object>> objectRegistry,
+            /** 历史回放：额外返回对象版本历史，供客户端按游标还原几何。 */
+            boolean recordObjectHistory) {
 
         public ComputeRequest(
                 String sourceText,
@@ -582,7 +588,29 @@ public class ChartPythonClient {
                 int consumedCount,
                 int stepFrom,
                 List<Map<String, String>> bars) {
-            this(sourceText, params, startState, consumedCount, stepFrom, bars, null);
+            this(sourceText, params, startState, consumedCount, stepFrom, bars, null, false);
+        }
+
+        public ComputeRequest(
+                String sourceText,
+                Map<String, Object> params,
+                JsonNode startState,
+                int consumedCount,
+                int stepFrom,
+                List<Map<String, String>> bars,
+                List<Map<String, Object>> objectRegistry) {
+            this(sourceText, params, startState, consumedCount, stepFrom, bars, objectRegistry, false);
+        }
+
+        public ComputeRequest(
+                String sourceText,
+                Map<String, Object> params,
+                JsonNode startState,
+                int consumedCount,
+                int stepFrom,
+                List<Map<String, String>> bars,
+                boolean recordObjectHistory) {
+            this(sourceText, params, startState, consumedCount, stepFrom, bars, null, recordObjectHistory);
         }
     }
 
@@ -616,6 +644,11 @@ public class ChartPythonClient {
             return List.of();
         }
 
+        /** 对象版本历史（历史回放）：每条带 `at`（生效 bar 的 openTime）。 */
+        default List<Map<String, Object>> objectHistory() {
+            return List.of();
+        }
+
         /** 逐 bar 着色（AC-09）：openTime → #RRGGBB。 */
         default Map<String, String> candleColors() {
             return Map.of();
@@ -642,6 +675,7 @@ public class ChartPythonClient {
                 Map<String, List<Point>> series,
                 List<Event> events,
                 List<Map<String, Object>> objects,
+                List<Map<String, Object>> objectHistory,
                 Map<String, String> candleColors) implements ComputeOutcome {
             @Override
             public String message() {
@@ -710,8 +744,17 @@ public class ChartPythonClient {
                 Map<String, List<Point>> series,
                 List<Event> events,
                 List<Map<String, Object>> objects,
+                List<Map<String, Object>> objectHistory,
                 Map<String, String> candleColors) {
-            return new Success(state, consumedCount, lastOpenTime, series, events, objects, candleColors);
+            return new Success(
+                    state,
+                    consumedCount,
+                    lastOpenTime,
+                    series,
+                    events,
+                    objects,
+                    objectHistory,
+                    candleColors);
         }
 
         static UserError userError(String message) {

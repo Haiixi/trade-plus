@@ -213,6 +213,9 @@ export type ChartStudyObject = {
   meta?: Record<string, string | number | boolean>;
 };
 
+/** 历史回放的对象版本：`at` 是该版本生效 bar 的 openTime（bar 收盘后才可用）。 */
+export type ChartStudyObjectVersion = ChartStudyObject & { at: string };
+
 export type ChartStudySnapshotStudy = {
   instanceId: string;
   paneId: string;
@@ -223,6 +226,8 @@ export type ChartStudySnapshotStudy = {
   series: (ChartStudySeriesDecl & { points: ChartStudyPoint[] })[];
   fills: ChartStudyFillDecl[];
   objects?: ChartStudyObject[];
+  /** 历史回放：对象版本历史（带 at），仅 asOf 会话返回。 */
+  objectHistory?: ChartStudyObjectVersion[];
   /** 逐 bar 着色（AC-09）：openTime → #RRGGBB。 */
   candleColors?: Record<string, string>;
   events: ChartStudyEvent[];

@@ -5,6 +5,7 @@ import type {
   ChartStudyEvent,
   ChartStudyFillDecl,
   ChartStudyObject,
+  ChartStudyObjectVersion,
   ChartStudyPoint,
   ChartStudySeriesDecl,
   ChartStudySnapshot,
@@ -39,6 +40,8 @@ export type ChartStudyInstanceState = {
   events: Record<string, ChartStudyEvent>;
   /** 键为对象 id：同 id 在历史页/快照里出现即整体替换（生命周期状态以最新为准）。 */
   objects: Record<string, ChartStudyObject>;
+  /** 历史回放的对象版本历史；null/缺省表示服务端未提供（实时会话或旧后端）。 */
+  objectHistory: ChartStudyObjectVersion[] | null;
   /** 逐 bar 着色（AC-09）：openTime → #RRGGBB。 */
   candleColors: Record<string, string>;
 };
@@ -102,6 +105,7 @@ export function applySnapshot(
       fills: st.fills ?? [],
       events,
       objects,
+      objectHistory: st.objectHistory ?? null,
       candleColors: { ...(st.candleColors ?? {}) },
     };
   }
@@ -241,6 +245,7 @@ function emptyInstance(instanceId: string): ChartStudyInstanceState {
     fills: [],
     events: {},
     objects: {},
+    objectHistory: null,
     candleColors: {},
   };
 }
