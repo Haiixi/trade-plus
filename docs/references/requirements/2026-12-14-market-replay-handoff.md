@@ -1,9 +1,9 @@
 # 行情回放功能：完成记录
 
 > 日期：2026-12-14
-> 状态：**已完成（前端接入 + 单步/播放 + 截图 + 对象版本历史）**
-> 分支：`features/261214-market-replay`
-> 说明：前端已在本地 Vite 开发环境验证；后端对象版本历史已编译/单测，需部署后生产才生效。
+> 状态：**已完成并部署生产（前端接入 + 单步/播放 + 截图 + 对象版本历史 + 悬浮控制条）**
+> 分支：`features/261214-market-replay`；生产代码 `3227efa`
+> 说明：2026-12-14 09:24 UTC 部署到 `117.72.111.152`；前端 `:5173`，后端 `:8080`。
 
 ---
 
@@ -138,12 +138,36 @@ Python 直接验证：用真实 600 根 ETH-USDT 15m K 线跑 SMC，生成 1097 
 - ETH 1d 超级趋势
 - ETH 1d SMC + 超级趋势叠加
 
-## 5. 已知边界
+## 5. 生产部署（2026-12-14 09:24 UTC）
+
+- 生产分支 `origin/merge/track-ab-20261212` 快进到 `3227efa`；部署克隆
+  `/root/workspace/projects/trade-pulse-deploy` 同步到同一提交。
+- 后端 jar 在部署克隆用 JDK 25 / Maven 3.8.7 构建，替换主目录
+  `/root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/` 下的 jar。
+- 前端在部署克隆 `apps/web` 用 Node 22 构建，新资源：
+  `assets/index-CeCBoTgo.js` / `assets/index-0DMkn02J.css`。
+- Python 只替换主目录 `runtime/python/tradepulse_runtime/chart_compute.py`（对象版本历史），
+  其他运行时文件未动。
+- 部署前备份：
+  `/root/tradepulse-deploy-backup/20261214-market-replay/`
+  （旧 jar、旧 `web-dist`、旧 `chart_compute.py`、部署前 commit `89c711e`）。
+- 只重启 `tradepulse-bootstrap`、`tradepulse-web-merged`；其余 5 个服务保持 active。
+- 部署后验证：
+  - 7 个服务 active，`/actuator/health` 为 `UP`，后端启动后 0 error / 0 warning
+  - 生产前端登录、15m 趋势+SMC 回放、4x 播放、悬浮控制条正常
+  - `POST /chart-studies/sessions`（asOf 历史会话）返回 `objectHistory`：
+    limit=20 时 4540 条版本；600 根回放会话 2.73MB、5089 条 SMC 版本
+- 已知成本：历史会话首次创建约 8–10 秒（对象研究约 2000 根回放窗口 + SMC/SuperTrend 计算）；
+  点击开始后悬浮触发器立即可用，图表显示加载态，播放阶段为本地裁剪。
+- 回滚：停 `tradepulse-bootstrap` / `tradepulse-web-merged`，从上述备份恢复 jar、
+  `web-dist`、`chart_compute.py`；部署克隆切回 `89c711e`；重启两个服务。
+
+## 6. 已知边界
 
 - 截图只包含 CandleChart 的 canvas，不包含页面顶栏/回放工具条
 - 回放需要至少选择一个研究图层（SMC 或超级趋势等），否则无法创建历史图表会话
 - 周/月 K 的回放会话取决于后端窗口预算；超长窗口需要 `historyStart` 支持
-- **对象版本历史是后端能力**：本地前端连旧后端时没有 `objectHistory`，只能回退到会
-  话终点几何，标注仍可能提前/缺失；部署后端后自动生效
 - 对象版本历史只覆盖会话创建时计算的窗口；极端久远且仍存活的对象可能因窗口起点而缺失
-- 未部署生产；生产分支仍是 `merge/track-ab-20261212` 的部署快照
+- 历史会话首次创建约 8–10 秒，主要成本是对象研究约 2000 根回放窗口的 SMC/SuperTrend 计算；
+  后续单步/播放不再请求服务端
+- 生产已部署 `3227efa`；部署克隆保持 `merge/track-ab-20261212` 分支
