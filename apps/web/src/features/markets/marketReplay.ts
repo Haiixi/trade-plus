@@ -61,8 +61,8 @@ export function alignDatetimeLocalToInterval(value: string, interval: string): s
   const d = new Date(ms);
   const stepMs = replayIntervalMs(interval);
   if (stepMs >= 24 * 60 * 60_000) {
-    // 日线及以上只显示日期；保留用户/默认的小时分钟，切回分钟周期时不丢时间。
-    d.setSeconds(0, 0);
+    // 日线及以上保留小时，分钟归零；切回分钟周期时不会出现 18:01。
+    d.setMinutes(0, 0, 0);
   } else if (stepMs >= 60 * 60_000) {
     const hours = Math.max(1, Math.round(stepMs / (60 * 60_000)));
     d.setMinutes(0, 0, 0);

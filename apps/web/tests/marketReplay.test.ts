@@ -53,7 +53,7 @@ test('alignDatetimeLocalToInterval snaps the cutoff to candle boundaries', () =>
   assert.equal(alignDatetimeLocalToInterval('2026-12-12T18:14', '15m'), '2026-12-12T18:00');
   assert.equal(alignDatetimeLocalToInterval('2026-12-12T18:59', '1h'), '2026-12-12T18:00');
   assert.equal(alignDatetimeLocalToInterval('2026-12-12T19:30', '4h'), '2026-12-12T16:00');
-  assert.equal(alignDatetimeLocalToInterval('2026-12-12T18:01', '1d'), '2026-12-12T18:01');
+  assert.equal(alignDatetimeLocalToInterval('2026-12-12T18:01', '1d'), '2026-12-12T18:00');
   assert.equal(alignDatetimeLocalToInterval('', '5m'), '');
 });
 
