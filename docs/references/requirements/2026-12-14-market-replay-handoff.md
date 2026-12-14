@@ -31,16 +31,16 @@ asOf = 2026-12-13T12:00:00Z
 
 ### 前端
 
-- 开始卡片：时间选择、开始回放
-- 播放中默认只显示右下角「回放」悬浮触发器，不自动展开面板
-- 点击触发器展开悬浮控制条，关闭按钮可收回触发器
+- 回放入口放在周期工具条内：`回放 + 截止时间 + 开始`，不弹下拉层
+- 点击「开始」后入口隐藏，控制条继续使用上一版的**悬浮**形态：
+  - 右下角触发器，点击展开完整面板，关闭按钮收回
+  - 面板可拖动位置；双击拖动手柄复位；位置记在本地
 - 悬浮控制条：
   - 播放/暂停、上一根/下一根
   - **快退/快进 10 根**
   - 0.5x / 1x / 2x / 4x 速度菜单
   - 可拖动的进度条，直接跳到会话任意位置
   - 截图、退出回放、收起面板
-  - 可拖动位置；双击拖动手柄复位；位置记在本地
 - 快捷键：`Space` 播放/暂停，`←/→` 单步，`Shift+←/→` 快退/快进 10 根
 - 截图：把图表容器内多个 canvas 合成为 PNG 下载
 - 回放模式：
@@ -80,7 +80,7 @@ asOf = 2026-12-13T12:00:00Z
 ## 2. 关键文件
 
 ```text
-apps/web/src/features/markets/components/MarketReplayBar.tsx
+apps/web/src/features/markets/components/MarketReplayInline.tsx
 apps/web/src/features/markets/components/MarketReplayDock.tsx
 apps/web/src/features/markets/marketReplayDock.ts
 apps/web/src/features/markets/marketReplay.css

@@ -77,7 +77,7 @@ import { MainIndicatorPicker, SubIndicatorPicker } from '../components/Indicator
 import { ChartStudyPicker, type ChartStudyImportResult } from '../components/ChartStudyPicker';
 import { PositionZoneToggle } from '../components/PositionZoneToggle';
 import { PositionZoneWindow, type ZoneWindowUiState } from '../components/PositionZoneWindow';
-import { MarketReplayBar } from '../components/MarketReplayBar';
+import { MarketReplayInline } from '../components/MarketReplayInline';
 import { MarketReplayDock } from '../components/MarketReplayDock';
 import { downloadChartScreenshot } from '../chartScreenshot';
 import {
@@ -361,7 +361,7 @@ export function MarketAnalysisPage() {
   // ---- 行情回放：历史 asOf 只读会话；回放时不接实时 K 线/信号/区域 ----
   const [replayActive, setReplayActive] = useState(false);
   const [replayAsOf, setReplayAsOf] = useState<string | null>(null);
-  /** 用户点「开始回放」时选择的起点，用于悬浮进度条和拖动 seek。 */
+  /** 用户点「开始回放」时选择的起点，用于回放进度条和拖动 seek。 */
   const [replayStartAsOf, setReplayStartAsOf] = useState<string | null>(null);
   /** 服务端历史会话的固定截止时间（= 游标 + 300 根）；单步只移动游标，不重建会话。 */
   const [replaySessionAsOf, setReplaySessionAsOf] = useState<string | null>(null);
@@ -1802,31 +1802,6 @@ export function MarketAnalysisPage() {
           </div>
         </section>
 
-        {!replayActive ? (
-          <MarketReplayBar
-            input={replayInput}
-            canReplay={canReplay}
-            onInputChange={setReplayInput}
-            onStart={startReplay}
-          />
-        ) : (
-          <MarketReplayDock
-            asOf={replayAsOf}
-            startAsOf={replayStartAsOf}
-            endAsOf={replayEndIso}
-            speed={replaySpeed}
-            playing={replayPlaying}
-            busy={replayBusy}
-            screenshotBusy={screenshotBusy}
-            onStep={stepReplay}
-            onSeek={seekReplay}
-            onTogglePlay={() => setReplayPlaying((value) => !value)}
-            onSpeedChange={setReplaySpeed}
-            onScreenshot={() => void screenshotReplay()}
-            onStop={stopReplay}
-          />
-        )}
-
         <div className="toolbar">
           <div className="toolbar-group">
             <div className="segmented" aria-label={lang === 'zh' ? 'K 线周期' : 'Intervals'}>
@@ -1842,6 +1817,14 @@ export function MarketAnalysisPage() {
                 </button>
               ))}
             </div>
+            {!replayActive ? (
+              <MarketReplayInline
+                input={replayInput}
+                canReplay={canReplay}
+                onInputChange={setReplayInput}
+                onStart={startReplay}
+              />
+            ) : null}
           </div>
           <div className="toolbar-group">
             {!isTrend && !replayActive ? (
@@ -1886,6 +1869,24 @@ export function MarketAnalysisPage() {
             ) : null}
           </div>
         </div>
+
+        {replayActive ? (
+          <MarketReplayDock
+            asOf={replayAsOf}
+            startAsOf={replayStartAsOf}
+            endAsOf={replayEndIso}
+            speed={replaySpeed}
+            playing={replayPlaying}
+            busy={replayBusy}
+            screenshotBusy={screenshotBusy}
+            onStep={stepReplay}
+            onSeek={seekReplay}
+            onTogglePlay={() => setReplayPlaying((value) => !value)}
+            onSpeedChange={setReplaySpeed}
+            onScreenshot={() => void screenshotReplay()}
+            onStop={stopReplay}
+          />
+        ) : null}
 
         {/* Active Studies Bar：所有开启的基础指标 / 自定义指标 / 图表研究，⚙ 打开统一 TV 配置弹窗 */}
         {activeStudyChips.length > 0 ? (
