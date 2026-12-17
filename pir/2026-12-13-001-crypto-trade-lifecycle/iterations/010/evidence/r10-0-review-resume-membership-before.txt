@@ -1,0 +1,40 @@
+UTC_START=2026-12-16T06:25:40Z
+COMMAND=python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/009/evidence/review-resume-membership.py
+R9f account1=FROZEN Xaccount=ACTIVE Xorder=NEW Xtask(enabled=true,pause=null) Xevents=[ENABLED, CREATED] account1TaskPause=ACCOUNT_FROZEN
+R9a enableOk=true freezeHTTP=200 A(enabled=true,pause=ACCOUNT_FROZEN,sub=ACTIVE,mode=AUTO) B(enabled=true,pause=ACCOUNT_FROZEN,sub=ACTIVE,mode=AUTO) bEvents=[SUSPENDED, ENABLED, CREATED] unfrozenB(enabled=true,pause=ACCOUNT_FROZEN,sub=ACTIVE,mode=AUTO) beforeResumeOrders=0 beforeResumeFills=0 beforeResumePositions=0 beforeResumeSub=ACTIVE beforeResumeMode=AUTO cash=10000 resumeHTTP=200 resumeStatus=RUNNING resumedSub=ACTIVE resumedMode=AUTO afterResumeOrders=[NEW]
+R9c freezeHTTP=200 enableHTTP=422 failures=[ACCOUNT_FROZEN] C(enabled=false,pause=null) cEvents=[CREATED]
+REVIEW delete=true disable=200 enabled=false pause=null sub=PAUSED mode=MANUAL
+REVIEW delete=204
+REVIEW delete=true account=ACTIVE
+REVIEW jakarta.servlet.ServletException Request processing failed: org.springframework.transaction.UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollback-only
+REVIEW org.springframework.transaction.UnexpectedRollbackException Transaction silently rolled back because it has been marked as rollback-only
+R9e freezeHTTP=200 disableHTTP=200 A(enabled=false,pause=null,sub=PAUSED,mode=MANUAL) events=[DISABLED, SUSPENDED, ENABLED, CREATED]
+REVIEW imported=IMPORTED account=FROZEN enabled=true pause=null mode=AUTO
+REVIEW imported without resume status=RUNNING events=[IMPORTED] orders=[NEW]
+R9d disableHTTP=200 freezeHTTP=200 A(enabled=false,pause=null,sub=PAUSED,mode=MANUAL) disabledSub=PAUSED disabledMode=MANUAL events=[DISABLED, ENABLED, CREATED] auditHasSuspendCount=false unfrozenA(enabled=false,pause=null)
+R9b freezeHTTP=200 enableHTTP=422 failures=[ACCOUNT_FROZEN] beforeEnable(sub=PAUSED,mode=MANUAL) afterReject(sub=PAUSED,mode=MANUAL) B(enabled=false,pause=null) bEvents=[CREATED] unfrozenB(enabled=false,pause=null) laterEnableHTTP=200 enabledAfter=true
+R9g firstHTTP=200 secondHTTP=409 secondMessageZh=账户已处于冻结状态，无需重复冻结 account=FROZEN
+REVIEW delete=false disable=200 enabled=false pause=null sub=PAUSED mode=MANUAL
+REVIEW batch=200 resumed=1 enabled=true pause=null sub=ACTIVE mode=AUTO logs=[ENABLED, DISABLED, SUSPENDED, ENABLED, CREATED]
+REVIEW after disable and pending batch resume orders=[NEW]
+[[1;31mERROR[m] com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest.reviewDeleteAfterFreezeSelection -- Time elapsed: 0.297 s <<< ERROR!
+[[1;31mERROR[m] com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest.reviewLegacySubscriptionImportedDuringFreeze -- Time elapsed: 1.656 s <<< FAILURE!
+[[1;31mERROR[m] com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest.reviewDisableAfterResumeSelection -- Time elapsed: 1.605 s <<< FAILURE!
+[[1;31mERROR[m] [1;31mFailures: [m
+[[1;31mERROR[m] [1;31m  TradeTaskFreezeMembershipInterleaveApiTest.reviewDisableAfterResumeSelection:1090->reviewConcurrentRemoval:1178 
+[[1;31mERROR[m] [1;31m  TradeTaskFreezeMembershipInterleaveApiTest.reviewLegacySubscriptionImportedDuringFreeze:1084 
+[[1;31mERROR[m] [1;31mErrors: [m
+[[1;31mERROR[m] [1;31mTests run: 10, Failures: 2, Errors: 1, Skipped: 0[m
+[[1;31mERROR[m] Failed to execute goal [32morg.apache.maven.plugins:maven-surefire-plugin:3.5.6:test[m [1m(default-test)[m on project [36mtradepulse-bootstrap[m: [1;31mThere are test failures.[m
+[[1;31mERROR[m] [1;31m[m
+[[1;31mERROR[m] [1;31mSee /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/009/evidence/tmp_zg29kbi/tradepulse-bootstrap/target/surefire-reports for the individual test results.[m
+[[1;31mERROR[m] [1;31mSee dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.[m
+[[1;31mERROR[m] -> [1m[Help 1][m
+[[1;31mERROR[m] 
+[[1;31mERROR[m] To see the full stack trace of the errors, re-run Maven with the [1m-e[m switch.
+[[1;31mERROR[m] Re-run Maven using the [1m-X[m switch to enable full debug logging.
+[[1;31mERROR[m] 
+[[1;31mERROR[m] For more information about the errors and possible solutions, please read the following articles:
+[[1;31mERROR[m] [1m[Help 1][m http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+exit=1
+UTC_END=2026-12-16T06:26:31Z

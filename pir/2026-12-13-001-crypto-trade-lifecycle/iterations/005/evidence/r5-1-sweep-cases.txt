@@ -1,0 +1,340 @@
+
+=== review rows 1-4: closes 13,13,13,9,14; bar 4 insert fails once
+
+--- row1-incremental
+  notify BTCUSDT bar=1
+  handle_candle BTCUSDT bar=1 -> signals=0
+  state receive=['notify BTCUSDT 1'] cursor=1 attempts={} rows=[]
+  notify BTCUSDT bar=2
+  query fetch_open_times_after BTCUSDT after=1 returned=[2, 3, 4, 5]
+  handle_candle BTCUSDT bar=2 -> signals=0
+  state receive=['notify BTCUSDT 1', 'notify BTCUSDT 2'] cursor=2 attempts={} rows=[]
+  notify BTCUSDT bar=3
+  query fetch_open_times_after BTCUSDT after=2 returned=[3, 4, 5]
+  handle_candle BTCUSDT bar=3 -> signals=0
+  state receive=['notify BTCUSDT 1', 'notify BTCUSDT 2', 'notify BTCUSDT 3'] cursor=3 attempts={} rows=[]
+  notify BTCUSDT bar=4
+  query fetch_open_times_after BTCUSDT after=3 returned=[4, 5]
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> FAILED ConnectionError (before commit)
+  handle_candle BTCUSDT bar=4 -> raised ConnectionError: simulated insert failure before commit
+  state receive=['notify BTCUSDT 1', 'notify BTCUSDT 2', 'notify BTCUSDT 3', 'notify BTCUSDT 4'] cursor=3 attempts={4: 1} rows=[]
+  notify BTCUSDT bar=5
+  query fetch_open_times_after BTCUSDT after=3 returned=[4, 5]
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle BTCUSDT bar=4 -> signals=1
+  handle_candle BTCUSDT bar=5 -> signals=0
+  state receive=['notify BTCUSDT 1', 'notify BTCUSDT 2', 'notify BTCUSDT 3', 'notify BTCUSDT 4', 'notify BTCUSDT 5'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+  sweep #1
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  sweep #2
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  state receive=['notify BTCUSDT 1', 'notify BTCUSDT 2', 'notify BTCUSDT 3', 'notify BTCUSDT 4', 'notify BTCUSDT 5', 'sweep #1', 'sweep #2'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+  state receive=['notify BTCUSDT 1', 'notify BTCUSDT 2', 'notify BTCUSDT 3', 'notify BTCUSDT 4', 'notify BTCUSDT 5', 'sweep #1', 'sweep #2'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+  receive order: ['notify BTCUSDT 1', 'notify BTCUSDT 2', 'notify BTCUSDT 3', 'notify BTCUSDT 4', 'notify BTCUSDT 5', 'sweep #1', 'sweep #2']
+CASE row1-incremental: PASS expected=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)] actual=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+CASE row1-incremental-cursor: PASS expected=5 actual=5
+CASE row1-incremental-attempts: PASS expected={} actual={}
+
+--- row2-sweep-first
+  notify BTCUSDT bar=4
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> FAILED ConnectionError (before commit)
+  handle_candle BTCUSDT bar=4 -> raised ConnectionError: simulated insert failure before commit
+  state receive=['notify BTCUSDT 4'] cursor=None attempts={4: 1} rows=[]
+  sweep #1
+  query fetch_open_times_after BTCUSDT after=None returned=[1, 2, 3, 4, 5]
+  handle_candle BTCUSDT bar=1 -> signals=0
+  handle_candle BTCUSDT bar=2 -> signals=0
+  handle_candle BTCUSDT bar=3 -> signals=0
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle BTCUSDT bar=4 -> signals=1
+  handle_candle BTCUSDT bar=5 -> signals=0
+  state receive=['notify BTCUSDT 4', 'sweep #1'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+  notify BTCUSDT bar=5
+  handle_candle BTCUSDT bar=5 -> signals=0
+  state receive=['notify BTCUSDT 4', 'sweep #1', 'notify BTCUSDT 5'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+  sweep #2
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  sweep #3
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  state receive=['notify BTCUSDT 4', 'sweep #1', 'notify BTCUSDT 5', 'sweep #2', 'sweep #3'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+  state receive=['notify BTCUSDT 4', 'sweep #1', 'notify BTCUSDT 5', 'sweep #2', 'sweep #3'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+  receive order: ['notify BTCUSDT 4', 'sweep #1', 'notify BTCUSDT 5', 'sweep #2', 'sweep #3']
+CASE row2-sweep-first: PASS expected=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)] actual=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+CASE row2-sweep-first-cursor: PASS expected=5 actual=5
+CASE row2-sweep-first-attempts: PASS expected={} actual={}
+
+--- row3-notify-first
+  notify BTCUSDT bar=4
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> FAILED ConnectionError (before commit)
+  handle_candle BTCUSDT bar=4 -> raised ConnectionError: simulated insert failure before commit
+  state receive=['notify BTCUSDT 4'] cursor=None attempts={4: 1} rows=[]
+  notify BTCUSDT bar=5
+  handle_candle BTCUSDT bar=5 -> signals=0
+  state receive=['notify BTCUSDT 4', 'notify BTCUSDT 5'] cursor=5 attempts={4: 1} rows=[]
+  sweep #1
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle BTCUSDT bar=4 -> signals=1
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  sweep #2
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  state receive=['notify BTCUSDT 4', 'notify BTCUSDT 5', 'sweep #1', 'sweep #2'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+  state receive=['notify BTCUSDT 4', 'notify BTCUSDT 5', 'sweep #1', 'sweep #2'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+  receive order: ['notify BTCUSDT 4', 'notify BTCUSDT 5', 'sweep #1', 'sweep #2']
+CASE row3-notify-first: PASS expected=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)] actual=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+CASE row3-notify-first-cursor: PASS expected=5 actual=5
+CASE row3-notify-first-attempts: PASS expected={} actual={}
+
+--- row4-late
+  notify BTCUSDT bar=5
+  handle_candle BTCUSDT bar=5 -> signals=0
+  state receive=['notify BTCUSDT 5'] cursor=5 attempts={} rows=[]
+  notify BTCUSDT bar=4
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> FAILED ConnectionError (before commit)
+  handle_candle BTCUSDT bar=4 -> raised ConnectionError: simulated insert failure before commit
+  state receive=['notify BTCUSDT 5', 'notify BTCUSDT 4'] cursor=5 attempts={4: 1} rows=[]
+  notify BTCUSDT bar=5
+  handle_candle BTCUSDT bar=5 -> signals=0
+  state receive=['notify BTCUSDT 5', 'notify BTCUSDT 4', 'notify BTCUSDT 5'] cursor=5 attempts={4: 1} rows=[]
+  sweep #1
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle BTCUSDT bar=4 -> signals=1
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  sweep #2
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  state receive=['notify BTCUSDT 5', 'notify BTCUSDT 4', 'notify BTCUSDT 5', 'sweep #1', 'sweep #2'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+  state receive=['notify BTCUSDT 5', 'notify BTCUSDT 4', 'notify BTCUSDT 5', 'sweep #1', 'sweep #2'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+  receive order: ['notify BTCUSDT 5', 'notify BTCUSDT 4', 'notify BTCUSDT 5', 'sweep #1', 'sweep #2']
+CASE row4-late: PASS expected=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)] actual=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+CASE row4-late-cursor: PASS expected=5 actual=5
+CASE row4-late-attempts: PASS expected={} actual={}
+
+=== two strategies: both paths, one batch write fails once
+  notify BTCUSDT bar=4
+  insert attempt ['BTCUSDT bar 4 strategy 1', 'BTCUSDT bar 4 strategy 2'] -> FAILED ConnectionError (before commit)
+  handle_candle BTCUSDT bar=4 -> raised ConnectionError: simulated insert failure before commit
+  state receive=['notify BTCUSDT 4'] cursor=None attempts={4: 1} rows=[]
+  notify BTCUSDT bar=5
+  handle_candle BTCUSDT bar=5 -> signals=0
+  state receive=['notify BTCUSDT 4', 'notify BTCUSDT 5'] cursor=5 attempts={4: 1} rows=[]
+  sweep #1
+  insert attempt ['BTCUSDT bar 4 strategy 1', 'BTCUSDT bar 4 strategy 2'] -> committed rows=2 new=2 deduped=0
+  handle_candle BTCUSDT bar=4 -> signals=2
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  sweep #2
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  state receive=['notify BTCUSDT 4', 'notify BTCUSDT 5', 'sweep #1', 'sweep #2'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1), ('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 2)]
+CASE two-strategies-cold-start: PASS expected=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1), ('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 2)] actual=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1), ('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 2)]
+CASE two-strategies-cursor: PASS expected=5 actual=5
+CASE two-strategies-attempts: PASS expected={} actual={}
+  notify BTCUSDT bar=5
+  handle_candle BTCUSDT bar=5 -> signals=0
+  state receive=['notify BTCUSDT 5'] cursor=5 attempts={} rows=[]
+  notify BTCUSDT bar=4
+  handle_candle BTCUSDT bar=4 -> injected RuntimeError (remaining=0)
+  state receive=['notify BTCUSDT 5', 'notify BTCUSDT 4'] cursor=5 attempts={4: 1} rows=[]
+  sweep #1
+  insert attempt ['BTCUSDT bar 4 strategy 1', 'BTCUSDT bar 4 strategy 2'] -> FAILED ConnectionError (before commit)
+  handle_candle BTCUSDT bar=4 -> raised ConnectionError: simulated insert failure before commit
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  sweep #2
+  insert attempt ['BTCUSDT bar 4 strategy 1', 'BTCUSDT bar 4 strategy 2'] -> committed rows=2 new=2 deduped=0
+  handle_candle BTCUSDT bar=4 -> signals=2
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  state receive=['notify BTCUSDT 5', 'notify BTCUSDT 4', 'sweep #1', 'sweep #2'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1), ('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 2)]
+CASE two-strategies-late: PASS expected=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1), ('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 2)] actual=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1), ('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 2)]
+CASE two-strategies-late-cursor: PASS expected=5 actual=5
+CASE two-strategies-late-attempts: PASS expected={} actual={}
+
+=== repeated failure: late bar 4 fails twice, succeeds on the third retry
+  notify BTCUSDT bar=1
+  handle_candle BTCUSDT bar=1 -> signals=0
+  notify BTCUSDT bar=2
+  query fetch_open_times_after BTCUSDT after=1 returned=[2, 3, 4, 5, 6]
+  handle_candle BTCUSDT bar=2 -> signals=0
+  notify BTCUSDT bar=3
+  query fetch_open_times_after BTCUSDT after=2 returned=[3, 4, 5, 6]
+  handle_candle BTCUSDT bar=3 -> signals=0
+  notify BTCUSDT bar=5
+  query fetch_open_times_after BTCUSDT after=3 returned=[4, 5, 6]
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle BTCUSDT bar=4 -> signals=1
+  handle_candle BTCUSDT bar=5 -> signals=0
+  state receive=['notify BTCUSDT 1', 'notify BTCUSDT 2', 'notify BTCUSDT 3', 'notify BTCUSDT 5'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+  notify BTCUSDT bar=4
+  handle_candle BTCUSDT bar=4 -> injected RuntimeError (remaining=1)
+  state receive=['notify BTCUSDT 1', 'notify BTCUSDT 2', 'notify BTCUSDT 3', 'notify BTCUSDT 5', 'notify BTCUSDT 4'] cursor=5 attempts={4: 1} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+  notify BTCUSDT bar=4
+  handle_candle BTCUSDT bar=4 -> injected RuntimeError (remaining=0)
+  state receive=['notify BTCUSDT 1', 'notify BTCUSDT 2', 'notify BTCUSDT 3', 'notify BTCUSDT 5', 'notify BTCUSDT 4', 'notify BTCUSDT 4'] cursor=5 attempts={4: 2} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+  sweep #1
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> committed rows=1 new=0 deduped=1
+  handle_candle BTCUSDT bar=4 -> signals=1
+  query fetch_open_times_after BTCUSDT after=5 returned=[6]
+  insert attempt ['BTCUSDT bar 6 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle BTCUSDT bar=6 -> signals=1
+  state receive=['notify BTCUSDT 1', 'notify BTCUSDT 2', 'notify BTCUSDT 3', 'notify BTCUSDT 5', 'notify BTCUSDT 4', 'notify BTCUSDT 4', 'sweep #1'] cursor=6 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1), ('BINANCE:SPOT:BTCUSDT', 6, 'SELL', 1)]
+  notify BTCUSDT bar=1
+  handle_candle BTCUSDT bar=1 -> signals=0
+  notify BTCUSDT bar=2
+  handle_candle BTCUSDT bar=2 -> signals=0
+  notify BTCUSDT bar=3
+  handle_candle BTCUSDT bar=3 -> signals=0
+  notify BTCUSDT bar=4
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> committed rows=1 new=0 deduped=1
+  handle_candle BTCUSDT bar=4 -> signals=1
+  notify BTCUSDT bar=5
+  handle_candle BTCUSDT bar=5 -> signals=0
+  notify BTCUSDT bar=6
+  insert attempt ['BTCUSDT bar 6 strategy 1'] -> committed rows=1 new=0 deduped=1
+  handle_candle BTCUSDT bar=6 -> signals=1
+  sweep #2
+  query fetch_open_times_after BTCUSDT after=6 returned=[]
+  notify BTCUSDT bar=1
+  handle_candle BTCUSDT bar=1 -> signals=0
+  notify BTCUSDT bar=2
+  handle_candle BTCUSDT bar=2 -> signals=0
+  notify BTCUSDT bar=3
+  handle_candle BTCUSDT bar=3 -> signals=0
+  notify BTCUSDT bar=4
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> committed rows=1 new=0 deduped=1
+  handle_candle BTCUSDT bar=4 -> signals=1
+  notify BTCUSDT bar=5
+  handle_candle BTCUSDT bar=5 -> signals=0
+  notify BTCUSDT bar=6
+  insert attempt ['BTCUSDT bar 6 strategy 1'] -> committed rows=1 new=0 deduped=1
+  handle_candle BTCUSDT bar=6 -> signals=1
+  sweep #2
+  query fetch_open_times_after BTCUSDT after=6 returned=[]
+  state receive=['notify BTCUSDT 1', 'notify BTCUSDT 2', 'notify BTCUSDT 3', 'notify BTCUSDT 5', 'notify BTCUSDT 4', 'notify BTCUSDT 4', 'sweep #1', 'notify BTCUSDT 1', 'notify BTCUSDT 2', 'notify BTCUSDT 3', 'notify BTCUSDT 4', 'notify BTCUSDT 5', 'notify BTCUSDT 6', 'sweep #2', 'notify BTCUSDT 1', 'notify BTCUSDT 2', 'notify BTCUSDT 3', 'notify BTCUSDT 4', 'notify BTCUSDT 5', 'notify BTCUSDT 6', 'sweep #2'] cursor=6 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1), ('BINANCE:SPOT:BTCUSDT', 6, 'SELL', 1)]
+CASE repeated-failure: PASS expected=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1), ('BINANCE:SPOT:BTCUSDT', 6, 'SELL', 1)] actual=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1), ('BINANCE:SPOT:BTCUSDT', 6, 'SELL', 1)]
+CASE repeated-failure-cursor: PASS expected=6 actual=6
+CASE repeated-failure-attempts: PASS expected={} actual={}
+
+=== interleaving A: cold-start bar 4 fails, sweep retry fails, bar 5 arrives
+  notify BTCUSDT bar=4
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> FAILED ConnectionError (before commit)
+  handle_candle BTCUSDT bar=4 -> raised ConnectionError: simulated insert failure before commit
+  state receive=['notify BTCUSDT 4'] cursor=None attempts={4: 1} rows=[]
+  sweep #1
+  query fetch_open_times_after BTCUSDT after=None returned=[1, 2, 3, 4, 5]
+  handle_candle BTCUSDT bar=1 -> signals=0
+  handle_candle BTCUSDT bar=2 -> signals=0
+  handle_candle BTCUSDT bar=3 -> signals=0
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> FAILED ConnectionError (before commit)
+  handle_candle BTCUSDT bar=4 -> raised ConnectionError: simulated insert failure before commit
+  state receive=['notify BTCUSDT 4', 'sweep #1'] cursor=3 attempts={4: 2} rows=[]
+  notify BTCUSDT bar=5
+  query fetch_open_times_after BTCUSDT after=3 returned=[4, 5]
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle BTCUSDT bar=4 -> signals=1
+  handle_candle BTCUSDT bar=5 -> signals=0
+  state receive=['notify BTCUSDT 4', 'sweep #1', 'notify BTCUSDT 5'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+  sweep #2
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  sweep #3
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  state receive=['notify BTCUSDT 4', 'sweep #1', 'notify BTCUSDT 5', 'sweep #2', 'sweep #3'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+CASE interleave-cold-start: PASS expected=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)] actual=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+CASE interleave-cold-start-cursor: PASS expected=5 actual=5
+CASE interleave-cold-start-attempts: PASS expected={} actual={}
+
+=== interleaving B: bar 5 first, late bar 4 fails, sweep retry fails, next sweep succeeds
+  notify BTCUSDT bar=5
+  handle_candle BTCUSDT bar=5 -> signals=0
+  state receive=['notify BTCUSDT 5'] cursor=5 attempts={} rows=[]
+  notify BTCUSDT bar=4
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> FAILED ConnectionError (before commit)
+  handle_candle BTCUSDT bar=4 -> raised ConnectionError: simulated insert failure before commit
+  state receive=['notify BTCUSDT 5', 'notify BTCUSDT 4'] cursor=5 attempts={4: 1} rows=[]
+  sweep #1
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> FAILED ConnectionError (before commit)
+  handle_candle BTCUSDT bar=4 -> raised ConnectionError: simulated insert failure before commit
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  state receive=['notify BTCUSDT 5', 'notify BTCUSDT 4', 'sweep #1'] cursor=5 attempts={4: 2} rows=[]
+  sweep #2
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle BTCUSDT bar=4 -> signals=1
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  state receive=['notify BTCUSDT 5', 'notify BTCUSDT 4', 'sweep #1', 'sweep #2'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+CASE interleave-late: PASS expected=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)] actual=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1)]
+CASE interleave-late-cursor: PASS expected=5 actual=5
+CASE interleave-late-attempts: PASS expected={} actual={}
+
+=== sixth bar: recovered paths must equal ordered 1..6 decisions
+  notify BTCUSDT bar=1
+  handle_candle BTCUSDT bar=1 -> signals=0
+  notify BTCUSDT bar=2
+  query fetch_open_times_after BTCUSDT after=1 returned=[2, 3, 4, 5, 6]
+  handle_candle BTCUSDT bar=2 -> signals=0
+  notify BTCUSDT bar=3
+  query fetch_open_times_after BTCUSDT after=2 returned=[3, 4, 5, 6]
+  handle_candle BTCUSDT bar=3 -> signals=0
+  notify BTCUSDT bar=4
+  query fetch_open_times_after BTCUSDT after=3 returned=[4, 5, 6]
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle BTCUSDT bar=4 -> signals=1
+  notify BTCUSDT bar=5
+  query fetch_open_times_after BTCUSDT after=4 returned=[5, 6]
+  handle_candle BTCUSDT bar=5 -> signals=0
+  notify BTCUSDT bar=6
+  query fetch_open_times_after BTCUSDT after=5 returned=[6]
+  insert attempt ['BTCUSDT bar 6 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle BTCUSDT bar=6 -> signals=1
+  state receive=['notify BTCUSDT 1', 'notify BTCUSDT 2', 'notify BTCUSDT 3', 'notify BTCUSDT 4', 'notify BTCUSDT 5', 'notify BTCUSDT 6'] cursor=6 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1), ('BINANCE:SPOT:BTCUSDT', 6, 'SELL', 1)]
+  notify BTCUSDT bar=4
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> FAILED ConnectionError (before commit)
+  handle_candle BTCUSDT bar=4 -> raised ConnectionError: simulated insert failure before commit
+  notify BTCUSDT bar=5
+  handle_candle BTCUSDT bar=5 -> signals=0
+  sweep #1
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle BTCUSDT bar=4 -> signals=1
+  query fetch_open_times_after BTCUSDT after=5 returned=[6]
+  insert attempt ['BTCUSDT bar 6 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle BTCUSDT bar=6 -> signals=1
+  notify BTCUSDT bar=6
+  handle_candle BTCUSDT bar=6 -> signals=0
+  sweep #2
+  query fetch_open_times_after BTCUSDT after=6 returned=[]
+  state receive=['notify BTCUSDT 4', 'notify BTCUSDT 5', 'sweep #1', 'notify BTCUSDT 6', 'sweep #2'] cursor=6 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1), ('BINANCE:SPOT:BTCUSDT', 6, 'SELL', 1)]
+  notify BTCUSDT bar=5
+  handle_candle BTCUSDT bar=5 -> signals=0
+  notify BTCUSDT bar=4
+  handle_candle BTCUSDT bar=4 -> injected RuntimeError (remaining=0)
+  sweep #1
+  insert attempt ['BTCUSDT bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle BTCUSDT bar=4 -> signals=1
+  query fetch_open_times_after BTCUSDT after=5 returned=[6]
+  insert attempt ['BTCUSDT bar 6 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle BTCUSDT bar=6 -> signals=1
+  notify BTCUSDT bar=6
+  handle_candle BTCUSDT bar=6 -> signals=0
+  sweep #2
+  query fetch_open_times_after BTCUSDT after=6 returned=[]
+  state receive=['notify BTCUSDT 5', 'notify BTCUSDT 4', 'sweep #1', 'notify BTCUSDT 6', 'sweep #2'] cursor=6 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 4, 'SELL', 1), ('BINANCE:SPOT:BTCUSDT', 6, 'SELL', 1)]
+  ordered=[(4, 'SELL', 1, 13.0, 11.666666666666666), (6, 'SELL', 1, 12.333333333333334, 11.0)]
+  cold-start=[(4, 'SELL', 1, 13.0, 11.666666666666666), (6, 'SELL', 1, 12.333333333333334, 11.0)]
+  late=[(4, 'SELL', 1, 13.0, 11.666666666666666), (6, 'SELL', 1, 12.333333333333334, 11.0)]
+CASE sixth-bar-cold-start: PASS expected=[(4, 'SELL', 1, 13.0, 11.666666666666666), (6, 'SELL', 1, 12.333333333333334, 11.0)] actual=[(4, 'SELL', 1, 13.0, 11.666666666666666), (6, 'SELL', 1, 12.333333333333334, 11.0)]
+CASE sixth-bar-late: PASS expected=[(4, 'SELL', 1, 13.0, 11.666666666666666), (6, 'SELL', 1, 12.333333333333334, 11.0)] actual=[(4, 'SELL', 1, 13.0, 11.666666666666666), (6, 'SELL', 1, 12.333333333333334, 11.0)]
+CASE sixth-bar-shape: PASS expected=[(4, 'SELL', 1, 13.0, 11.666666666666666), (6, 'SELL', 1, 12.333333333333334, 11.0)] actual=[(4, 'SELL', 1, 13.0, 11.666666666666666), (6, 'SELL', 1, 12.333333333333334, 11.0)]
+
+=== count strategy: late retry writes only the event signal, never warmup
+  notify BTCUSDT bar=5
+  insert attempt ['BTCUSDT bar 5 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle BTCUSDT bar=5 -> signals=1
+  state receive=['notify BTCUSDT 5'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 5, 'BUY', 1)]
+  notify BTCUSDT bar=3
+  handle_candle BTCUSDT bar=3 -> injected RuntimeError (remaining=0)
+  state receive=['notify BTCUSDT 5', 'notify BTCUSDT 3'] cursor=5 attempts={3: 1} rows=[('BINANCE:SPOT:BTCUSDT', 5, 'BUY', 1)]
+  sweep #1
+  insert attempt ['BTCUSDT bar 3 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle BTCUSDT bar=3 -> signals=1
+  query fetch_open_times_after BTCUSDT after=5 returned=[]
+  state receive=['notify BTCUSDT 5', 'notify BTCUSDT 3', 'sweep #1'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 3, 'BUY', 1), ('BINANCE:SPOT:BTCUSDT', 5, 'BUY', 1)]
+CASE count-warmup: PASS expected=[(3, 3), (5, 5)] actual=[(3, 3), (5, 5)]
+CASE count-warmup-cursor: PASS expected=5 actual=5
+CASE count-warmup-attempts: PASS expected={} actual={}
+
+RESULT: PASS all 6 cases
+EXIT=0

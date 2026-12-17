@@ -1,0 +1,28 @@
+UTC_START=2026-12-15T15:38:19Z
+COMMAND=python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/007/evidence/review-interleave.py
+CWD=/root/workspace/projects/trade-pulse
+HEAD=be198625602b82572dfd27949afd4f08a233f338
+REVIEW rejected order after reconcile=APPROVED note=订单被拒：review；已回退为待执行，需重新预检
+REVIEW rejected order retry HTTP=409 after=REJECTED note=原订单已被拒，未重复下单；计划不再执行 orders=[REJECTED]
+REVIEW disabled before insert enabled=false orders=0
+REVIEW execute HTTP=200 final enabled=false orders=[NEW]
+[[1;31mERROR[m] [1;31mTests [0;1mrun: [0;1m14[m, [1;31mFailures: [0;1;31m1[m, Errors: 0, Skipped: 0, Time elapsed: 22.91 s[1;31m <<< FAILURE![m -- in com.tradepulse.trade.[1mTradePlanOpeningGuardApiTest[m
+[[1;31mERROR[m] com.tradepulse.trade.TradePlanOpeningGuardApiTest.reviewConcurrentDisable -- Time elapsed: 0.342 s <<< FAILURE!
+[[1;31mERROR[m] [1;31mFailures: [m
+[[1;31mERROR[m] [1;31m  TradePlanOpeningGuardApiTest.reviewConcurrentDisable:887 
+[[1;31mERROR[m] [1;31mTests run: 34, Failures: 1, Errors: 0, Skipped: 0[m
+[[1;31mERROR[m] Failed to execute goal [32morg.apache.maven.plugins:maven-surefire-plugin:3.5.6:test[m [1m(default-test)[m on project [36mtradepulse-bootstrap[m: [1;31mThere are test failures.[m
+[[1;31mERROR[m] [1;31m[m
+[[1;31mERROR[m] [1;31mSee /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/007/evidence/tmp0ef4jjvf/tradepulse-bootstrap/target/surefire-reports for the individual test results.[m
+[[1;31mERROR[m] [1;31mSee dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.[m
+[[1;31mERROR[m] -> [1m[Help 1][m
+[[1;31mERROR[m] 
+[[1;31mERROR[m] To see the full stack trace of the errors, re-run Maven with the [1m-e[m switch.
+[[1;31mERROR[m] Re-run Maven using the [1m-X[m switch to enable full debug logging.
+[[1;31mERROR[m] 
+[[1;31mERROR[m] For more information about the errors and possible solutions, please read the following articles:
+[[1;31mERROR[m] [1m[Help 1][m http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.045 s -- in com.tradepulse.position.service.PositionPlanReconcilerTest
+Tests run: 14, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 22.91 s <<< FAILURE! -- in com.tradepulse.trade.TradePlanOpeningGuardApiTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.272 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+EXIT=1

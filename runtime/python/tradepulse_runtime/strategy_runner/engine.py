@@ -14,7 +14,10 @@ from tradepulse_runtime.analysis import core_namespace
 from tradepulse_runtime.analysis.trend_core import core_htf_interval, core_resample_bars
 from tradepulse_runtime.indicator_compute import compute_series
 from tradepulse_runtime.strategy_runner import db
-from tradepulse_runtime.strategy_runner.executor import run_on_bar
+from tradepulse_runtime.strategy_runner.executor import (
+    invalidate_live_state,
+    run_on_bar_window,
+)
 from tradepulse_runtime.strategy_runner.registry import ActiveStrategy, StrategyRegistry
 
 logger = logging.getLogger(__name__)
@@ -228,11 +231,15 @@ def handle_candle(
     )
     event_ot = _parse_open_time(open_time)
 
-    bars = db.fetch_bars(conn, instrument_id, interval, window)
+    bars = db.fetch_bars(conn, instrument_id, interval, window, up_to=event_ot)
     if not bars:
         logger.debug("skip candle: no bars for %s %s", instrument_id, interval)
         return None
-    if not any(_open_times_equal(b["open_time"], event_ot) for b in bars):
+    event_index = next(
+        (i for i, b in enumerate(bars) if _open_times_equal(b["open_time"], event_ot)),
+        None,
+    )
+    if event_index is None:
         logger.debug(
             "skip candle: open_time %s not in window for %s %s",
             event_ot,
@@ -240,8 +247,14 @@ def handle_candle(
             interval,
         )
         return None
-
-    current = next(b for b in bars if _open_times_equal(b["open_time"], event_ot))
+    # 本地截断保证事件即末根：不依赖调用方遵守 up_to。事件之后的 bar 对本次
+    # 决策属于未来数据，绝不能进入指标、区域、HTF 或 warmup 重放。
+    bars = bars[: event_index + 1]
+    current = bars[-1]
+    # 前驱为截断后窗口的倒数第二根。up_to 只是取数优化，不是唯一防线：
+    # 若调用方忽略 up_to 返回了未来 bar，上面的截断仍让事件成为末根。
+    # 增量快路径只在策略已处理过同一前驱时成立；未知则重建。
+    previous_open_time = bars[-2]["open_time"] if len(bars) >= 2 else None
     tick_size_text = db.tick_size_text(db.fetch_instrument_tick_size(conn, instrument_id))
 
     # Always re-read ACTIVE from DB so auto-ERROR stops scheduling immediately.
@@ -301,17 +314,40 @@ def handle_candle(
     signal_rows: list[dict[str, Any]] = []
     notify_payloads: list[dict[str, Any]] = []
 
+    def _warmup_ctxs(strat: ActiveStrategy, owner_indicator_rows: list[dict[str, Any]]):
+        """Lazy as-of ctx for every bar before the event (rebuild-only; no future data)."""
+        for end in range(1, len(bars)):
+            prefix = [dict(b) for b in bars[:end]]
+            ctx: dict[str, Any] = {
+                "instrument_id": instrument_id,
+                "interval": interval,
+                "bar": dict(prefix[-1]),
+                "bars": prefix,
+                "params": {},
+                "htf_interval": htf_interval,
+                "htf_bars": core_resample_bars(prefix, interval, htf_interval),
+                "tick_size": tick_size_text,
+                "tickSize": tick_size_text,
+            }
+            # 注入规则与事件 ctx 一致：属主存在指标行才注入（空列表也注入以便 KeyError 隔离）。
+            if (strat.user_id or -1) in indicator_rows_by_user:
+                ctx["indicator"] = make_indicator_fn(owner_indicator_rows, prefix)
+            yield ctx
+
     for strat in strategies:
         strat_ctx = isolate_ctx(base_ctx)
+        owner_indicator_rows = indicator_rows_by_user.get(strat.user_id or -1, [])
         fn = indicator_fns_by_user.get(strat.user_id or -1)
         if fn is not None:
             strat_ctx["indicator"] = fn
         try:
-            out = run_on_bar(
+            out = run_on_bar_window(
                 strat.source_text,
                 strat_ctx,
+                lambda strat=strat, rows=owner_indicator_rows: _warmup_ctxs(strat, rows),
                 strategy_id=strat.strategy_id,
                 timeout=timeout,
+                previous_open_time=previous_open_time,
             )
         except Exception as exc:  # noqa: BLE001 — isolate untrusted strategy failures
             logger.warning(
@@ -363,7 +399,14 @@ def handle_candle(
         )
 
     if signal_rows:
-        db.insert_signals(conn, signal_rows)
+        try:
+            db.insert_signals(conn, signal_rows)
+        except Exception:
+            # on_bar 已推进活状态，但这一批信号没落库：把本事件产出了信号行的
+            # 策略活状态标脏，重试同一事件时重建并重算，而不是命中同时间早退。
+            for strategy_id in {row["strategy_id"] for row in signal_rows}:
+                invalidate_live_state(strategy_id, instrument_id, interval)
+            raise
         try:
             db.notify_signal_created(conn, notify_payloads)
         except Exception as exc:  # noqa: BLE001

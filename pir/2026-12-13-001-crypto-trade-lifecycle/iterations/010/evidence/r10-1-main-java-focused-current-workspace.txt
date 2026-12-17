@@ -1,0 +1,60 @@
+== R10 主会话复跑 Java 定向测试（工作区在 18:47 出现外部改动之后的当前状态；亲自执行） ==
+副本: /tmp/pir-r10-accept-build（一次性；从当前工作区复制 pom 与 tradepulse-bootstrap，不含 target；包含 18:47 之后出现的、不属于本任务的迁移文件）
+副本中不属于本任务的迁移文件: V63__drop_redundant_lookup_indexes.sql 
+test classes: 20
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskImportResumeRemovalInterleaveApiTest,TradeTaskFreezeMembershipInterleaveApiTest,TradeTaskOpeningInterleaveApiTest,TradePlanOpeningGuardApiTest,PositionPlanReconcilerTest,TradeTaskDiagnosisServiceTest,TradeTaskApiTest,PositionPlanServiceTest,AccountManagementApiTest,SignalPlanPollerTest,SignalPlanPollerTradeBoundaryTest,PositionPlanLifecycleApiTest,ExecutionModeLinkageApiTest,OrderTokenStoreTest,FrozenAccountOrderOpeningGateTest,TradeTaskBatchServiceTest,TradeTaskScheduleJobTest,TradeTaskStatusResolverTest,TradeTaskSharedBucketBackfillTest,TradeTaskQueryServiceListCacheTest test
+start 2026-12-16T12:23:29Z
+end 2026-12-16T12:25:14Z
+mvn exit=0
+Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.118 s -- in com.tradepulse.trade.TradeTaskStatusResolverTest
+R10 p disableHTTP=200 deleteHTTP=204 freezeWaitedOnRowLock=true freezeHTTP=200 exception=null account=FROZEN auditHasSuspend=false
+R10 f account=ACTIVE origin=IMPORTED enabled=true pause=null view=RUNNING sub=ACTIVE mode=AUTO events=[IMPORTED] orders=[NEW]
+R10 g disableHTTP=200 resumeHTTP=200 resumed=0 failed=[] task(enabled=false,pause=null,sub=PAUSED,mode=MANUAL) events=[CREATED, ENABLED, SUSPENDED, DISABLED] orders=[]
+R10 i firstCandidate=2d1c1c8a disabledCandidate=03499ca8 resumeHTTP=200 resumed=1 failed=[] disabled(enabled=false,events=[CREATED, ENABLED, SUSPENDED, DISABLED]) resumed(enabled=true,events=[CREATED, ENABLED, SUSPENDED, RESUMED])
+R10 e firstHTTP=200 secondHTTP=200 firstItems=1 secondItems=1 tasksForSubscription=1 importedLogs=1 events=[IMPORTED]
+R10 k resumeEnableHTTP=200 afterResumeEvents=[CREATED, ENABLED, SUSPENDED, RESUMED] freshEnableHTTP=200 finalEvents=[CREATED, ENABLED, SUSPENDED, RESUMED, DISABLED, ENABLED]
+R10 m resumeHTTP=200 resumed=0 failed=[] exception=null taskExists=false
+R10 n freezeHTTP=200 exception=null account=FROZEN auditHasSuspend=false taskExists=false
+R10 h resumeHTTP=200 resumed=1 disableHTTP=200 task(enabled=false,pause=null,sub=PAUSED,mode=MANUAL) events=[CREATED, ENABLED, SUSPENDED, RESUMED, DISABLED]
+R10 b importedBeforeFreeze(enabled=true,pause=null,view=RUNNING,events=[IMPORTED]) freezeHTTP=200 account=FROZEN task(enabled=true,pause=ACCOUNT_FROZEN) frozenEvents=[IMPORTED, SUSPENDED] ordersBeforeResume=0 resumed=1 ordersAfterResume=[NEW]
+R10 l resumeHTTP=200 resumed=0 failedCodes=[ACCOUNT_FROZEN] events=[CREATED, ENABLED, SUSPENDED] pause=ACCOUNT_FROZEN
+R10 q freezeHTTP=200 Yaccount=FROZEN Xaccount=ACTIVE Xorder=NEW Xtask(enabled=true,pause=null) Xevents=[CREATED, ENABLED] YtaskExists=false
+R10 r freezeHTTP=200 account=FROZEN cancelledOrders=1 B(enabled=true,pause=ACCOUNT_FROZEN) bEvents=[CREATED, ENABLED, SUSPENDED] orderB=CANCELLED auditSuspend1=true AExists=false
+R10 d freezeWaited=true importHTTP=200 freezeHTTP=200 account=FROZEN task(enabled=true,pause=ACCOUNT_FROZEN) events=[IMPORTED, SUSPENDED]
+R10 a origin=IMPORTED account=FROZEN enabled=true pause=ACCOUNT_FROZEN view=PAUSED sub=ACTIVE mode=AUTO amount=1000 events=[IMPORTED, SUSPENDED] beforeResumeOrders=0 beforeResumeFills=0 beforeResumePositions=0 resumed=1 resumedEvents=[IMPORTED, SUSPENDED, RESU
+R10 c listHTTP=200 account=FROZEN origin=IMPORTED enabled=true pause=ACCOUNT_FROZEN view=PAUSED sub=ACTIVE mode=AUTO events=[IMPORTED, SUSPENDED]
+R10 j firstResumed=1 secondResumed=0 secondFailed=[] events=[CREATED, ENABLED, SUSPENDED, RESUMED] resumedLogs=1
+Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 28.43 s -- in com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest
+Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.948 s -- in com.tradepulse.trade.TradePlanOpeningGuardApiTest
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.810 s -- in com.tradepulse.trade.service.TradeTaskScheduleJobTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.536 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.111 s -- in com.tradepulse.trade.service.TradeTaskBatchServiceTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.472 s -- in com.tradepulse.trade.service.TradeTaskQueryServiceListCacheTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 22.54 s -- in com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.205 s -- in com.tradepulse.trade.TradeTaskSharedBucketBackfillTest
+Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.364 s -- in com.tradepulse.trade.TradeTaskApiTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.412 s -- in com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.015 s -- in com.tradepulse.position.service.OrderTokenStoreTest
+Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.031 s -- in com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.924 s -- in com.tradepulse.position.service.SignalPlanPollerTest
+Tests run: 30, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.097 s -- in com.tradepulse.position.service.PositionPlanServiceTest
+Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.018 s -- in com.tradepulse.position.service.PositionPlanReconcilerTest
+Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.777 s -- in com.tradepulse.position.api.ExecutionModeLinkageApiTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.589 s -- in com.tradepulse.position.api.PositionPlanLifecycleApiTest
+Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.168 s -- in com.tradepulse.account.AccountManagementApiTest
+Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.008 s -- in com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest
+Tests run: 241, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+
+== 部署 jar 身份（实施子智能体在 /tmp/pir-r10-build 打包；主会话只读核对，未在该目录重新打包） ==
+jar=/tmp/pir-r10-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+sha256=01cdd562b893e865712f87e92974fe9a0ed24eacbbed4b60c3be6979e173ba39
+mtime=2026-12-16 15:21:04 CST
+src/main 与工作区差异条数=1
+src/test 与工作区差异条数=0
+pom.xml=same
+jar mtime 晚于 src/main 下最新的源码改动? NO
+jar mtime 晚于 src/test 下最新的改动（仅测试，jar 不含测试类）? yes
+src/main 下最新改动的文件: 2026-12-16 18:47:33 CST tradepulse-bootstrap/src/main/resources/db/migration/V63__drop_redundant_lookup_indexes.sql
+说明：上一行若是 18:47 之后出现的、不属于本任务的迁移文件，则「jar mtime 晚于 src/main 下最新的源码改动? NO」属预期——该文件不在部署 jar 里；本任务的源码时序见 r10-1-main-jar-identity.txt。
+EXIT=0

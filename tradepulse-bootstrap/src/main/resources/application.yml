@@ -66,7 +66,8 @@ tradepulse:
     signal-plan-enabled: ${TRADEPULSE_SIGNAL_PLAN_ENABLED:true}
     # 信号计划轮询间隔（毫秒）
     signal-plan-poll-millis: 5000
-    # 信号最大回看年龄（秒）：更旧的信号只推进游标，避免按过期价格下单
+    # 信号最大回看年龄（秒）：按 bar 收盘时点计（补写历史信号不重置有效期），
+    # 更旧的信号只推进游标，避免按过期价格下单
     signal-plan-max-age-seconds: 300
     # 信号计划 DRAFT 保留时长（分钟）：超时未确认自动置为 EXPIRED（不影响手动计划）
     signal-plan-ttl-minutes: 1440

@@ -1,0 +1,553 @@
+== R5-1 回归证据（第 3 步） ==
+生成时间（UTC）: 2026-12-14T15:32:44Z
+
+---- 1) 第 1 轮评审复现脚本 ----
+$ runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/evidence/review-r1-ordering.py
+ordered [] delayed []
+EXIT=0
+
+---- 2) 第 2 轮评审复现脚本 ----
+$ runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/002/evidence/review-ordering.py
+simulated insert failure before commit
+ordered [(4, 'SELL', 13.0, 11.666666666666666)] delayed [(4, 'SELL', 13.0, 11.666666666666666)] retry [(4, 'SELL', 13.0, 11.666666666666666)]
+EXIT=0
+
+---- 3) 第 3 轮补扫评审脚本 ----
+$ runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-sweep.py
+sweep-first sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+notify-first sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+skipped sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+EXIT=0
+
+---- 4) 第 4 轮首写评审脚本 ----
+$ runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/review-first-write.py
+incremental after failed 4: 2026-12-14 09:10:00+00:00 {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+incremental final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+sweep-first after failed 4: None {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+sweep-first final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+notify-first after failed 4: None {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+notify-first final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+late after failed 4: 2026-12-14 09:20:00+00:00 {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+late final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+EXIT=0
+
+---- 5) 第 4 轮 F-06 容器清理替身测试（不接触真实 docker） ----
+$ bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/r4-2-stub-test.sh
+== R4-2 容器归属与不可变 ID 替身测试 ==
+repo   : /root/workspace/projects/trade-pulse
+script : /root/workspace/projects/trade-pulse/scripts/e2e/paper_lifecycle_env.sh
+work   : /tmp/tradepulse-r42.ep459J
+
+-- case 1：无归属记录 + 同名容器存在 → 不 rm，且不按 ID 查询 --
+PASS  case1 cmd_down 退出 0
+PASS  case1 未调用 rm
+PASS  case1 未按 ID 查询任何容器
+PASS  case1 同名容器仍存在
+  creation_id=
+  inspect_ids=<none>
+  rm_target=<none>
+  docker_calls:
+
+-- case 2：借用（created_by_script=0）→ 不 rm --
+PASS  case2 cmd_down 退出 0
+PASS  case2 未调用 rm
+PASS  case2 未按 ID 查询任何容器
+PASS  case2 借用容器仍存在
+  creation_id=
+  inspect_ids=<none>
+  rm_target=<none>
+  docker_calls:
+
+-- case 3：原容器 ID 已消失、名称现指向替换者 → 不 rm，替换者仍在 --
+PASS  case3 cmd_down 退出 0
+PASS  case3 未调用 rm
+PASS  case3 按记录 ID 查询原容器
+PASS  case3 替换者仍存在
+PASS  case3 归属记录保留
+  creation_id=
+  inspect_ids=0000000000000000000000000000000000000000000000000000000000000111
+  rm_target=<none>
+  docker_calls:
+    argv: inspect -f {{.Id}} {{.Name}} 0000000000000000000000000000000000000000000000000000000000000111
+
+-- case 4：记录 ID 仍存在但已改名，名称指向替换者 → 不 rm，记录保留 --
+PASS  case4 cmd_down 退出 0
+PASS  case4 未调用 rm
+PASS  case4 按记录 ID 查询
+PASS  case4 改名后的原容器仍在
+PASS  case4 替换者仍在
+PASS  case4 归属记录保留
+  creation_id=
+  inspect_ids=0000000000000000000000000000000000000000000000000000000000000111
+  rm_target=<none>
+  docker_calls:
+    argv: inspect -f {{.Id}} {{.Name}} 0000000000000000000000000000000000000000000000000000000000000111
+
+-- case 5：正常清理：start_postgres 新建 → 记录创建 ID；down 恰一次 rm -f 该 ID；记录清空 --
+PASS  case5 start_postgres 退出 0
+PASS  case5 创建 ID 取自 docker run 返回值
+PASS  case5 归属记录 ID 等于创建 ID
+PASS  case5 归属 created_by_script=1
+PASS  case5 cmd_down 退出 0
+PASS  case5 恰好一次 rm
+PASS  case5 rm 目标为已核对的创建 ID
+PASS  case5 归属记录已清空
+PASS  case5 无关容器不受影响
+  creation_id=0000000000000000000000000000000000000000000000000000000000000111
+  inspect_ids=0000000000000000000000000000000000000000000000000000000000000111
+  rm_target=0000000000000000000000000000000000000000000000000000000000000111
+  docker_calls:
+    argv: inspect r4-2-paper-db
+    argv: run -d --name r4-2-paper-db -e POSTGRES_DB=tradepulse_e2e -e POSTGRES_USER=tradepulse -e POSTGRES_PASSWORD=*** -p 127.0.0.1:55432:5432 postgres:16-alpine
+    argv: exec 0000000000000000000000000000000000000000000000000000000000000111 pg_isready -U tradepulse -d tradepulse_e2e
+    argv: exec 0000000000000000000000000000000000000000000000000000000000000111 psql -U tradepulse -d tradepulse_e2e -tAc SELECT 1 FROM pg_database WHERE datname = current_database();
+    argv: inspect -f {{.Id}} {{.Name}} 0000000000000000000000000000000000000000000000000000000000000111
+    argv: rm -f 0000000000000000000000000000000000000000000000000000000000000111
+
+-- case 6：删除前替换（inspect 后、rm 前名称改指替换者）→ rm 目标仍是原 ID --
+PASS  case6 cmd_down 退出 0
+PASS  case6 按记录 ID 查询
+PASS  case6 恰好一次 rm 且目标为原 ID
+PASS  case6 不存在按名称的 rm
+PASS  case6 替换者仍存在
+PASS  case6 归属记录已清空
+  creation_id=
+  inspect_ids=0000000000000000000000000000000000000000000000000000000000000111
+  rm_target=0000000000000000000000000000000000000000000000000000000000000111
+  docker_calls:
+    argv: inspect -f {{.Id}} {{.Name}} 0000000000000000000000000000000000000000000000000000000000000111
+    argv: rm -f 0000000000000000000000000000000000000000000000000000000000000111
+
+-- case 6b：rm 调用前一刻名称改指替换者 → rm 目标仍是原 ID，替换者仍在 --
+PASS  case6b cmd_down 退出 0
+PASS  case6b 按记录 ID 查询
+PASS  case6b 恰好一次 rm 且目标为原 ID
+PASS  case6b 不存在按名称的 rm
+PASS  case6b 替换者仍存在
+PASS  case6b 归属记录已清空
+  creation_id=
+  inspect_ids=0000000000000000000000000000000000000000000000000000000000000111
+  rm_target=0000000000000000000000000000000000000000000000000000000000000111
+  docker_calls:
+    argv: inspect -f {{.Id}} {{.Name}} 0000000000000000000000000000000000000000000000000000000000000111
+    argv: rm -f 0000000000000000000000000000000000000000000000000000000000000111
+
+-- case 7：创建后替换（run 返回 A，随后名称改指 B）→ 登记 A；后续 exec 目标为 A；down 不 rm --
+PASS  case7 start_postgres 退出 0
+PASS  case7 创建 ID 为 run 返回值 A
+PASS  case7 登记的 ID 是 A 而不是替换者 B
+PASS  case7 up 内 exec 目标全部为 A
+PASS  case7 install_runtime_roles 退出 0
+PASS  case7 角色阶段 exec 目标仍全部为 A
+PASS  case7 cmd_down 退出 0
+PASS  case7 down 未 rm
+PASS  case7 替换者 B 仍存在
+PASS  case7 归属记录保留供核对
+  creation_id=0000000000000000000000000000000000000000000000000000000000000111
+  inspect_ids=0000000000000000000000000000000000000000000000000000000000000111
+  rm_target=<none>
+  docker_calls:
+    argv: inspect r4-2-paper-db
+    argv: run -d --name r4-2-paper-db -e POSTGRES_DB=tradepulse_e2e -e POSTGRES_USER=tradepulse -e POSTGRES_PASSWORD=*** -p 127.0.0.1:55432:5432 postgres:16-alpine
+    argv: exec 0000000000000000000000000000000000000000000000000000000000000111 pg_isready -U tradepulse -d tradepulse_e2e
+    argv: exec 0000000000000000000000000000000000000000000000000000000000000111 psql -U tradepulse -d tradepulse_e2e -tAc SELECT 1 FROM pg_database WHERE datname = current_database();
+    argv: exec -i 0000000000000000000000000000000000000000000000000000000000000111 psql -U tradepulse -d tradepulse_e2e -v ON_ERROR_STOP=1 -v sandbox_password=*** -v executor_password=*** -v db_name=tradepulse_e2e -f -
+    argv: exec -i 0000000000000000000000000000000000000000000000000000000000000111 psql -U tradepulse -d tradepulse_e2e -v sandbox_password=*** -v executor_password=*** -v db_name=tradepulse_e2e -f -
+    argv: exec -i 0000000000000000000000000000000000000000000000000000000000000111 psql -U tradepulse -d tradepulse_e2e -v ON_ERROR_STOP=1 -c GRANT CONNECT ON DATABASE "tradepulse_e2e" TO runtime_sandbox, runtime_executor;
+    argv: exec -i 0000000000000000000000000000000000000000000000000000000000000111 psql -U tradepulse -d tradepulse_e2e -tAc SELECT count(*) FROM pg_roles WHERE rolname IN ('runtime_sandbox','runtime_executor');
+    argv: exec -i 0000000000000000000000000000000000000000000000000000000000000111 psql -U tradepulse -d tradepulse_e2e -v ON_ERROR_STOP=1 -v sandbox_password=*** -v executor_password=***
+    argv: exec -e PGPASSWORD=*** -i 0000000000000000000000000000000000000000000000000000000000000111 psql -h 127.0.0.1 -U runtime_sandbox -d tradepulse_e2e -tAc SELECT count(*) FROM candles;
+    argv: exec -e PGPASSWORD=*** -i 0000000000000000000000000000000000000000000000000000000000000111 psql -h 127.0.0.1 -U runtime_executor -d tradepulse_e2e -tAc SELECT count(*) FROM orders;
+    argv: inspect -f {{.Id}} {{.Name}} 0000000000000000000000000000000000000000000000000000000000000111
+
+-- case 8：docker run 输出不是完整 ID（空/短 ID/垃圾文本）→ 不登记、非零退出、之后无按名称操作 --
+PASS  case8-empty start_postgres 非零退出（实际 1）
+PASS  case8-empty 未登记归属
+PASS  case8-empty 日志提示无法确认不可变身份
+PASS  case8-empty 只调用一次 docker run
+PASS  case8-empty run 之后无任何 docker 调用
+  creation_id=
+  inspect_ids=<none>
+  rm_target=<none>
+  docker_calls:
+    argv: inspect r4-2-paper-db
+    argv: run -d --name r4-2-paper-db -e POSTGRES_DB=tradepulse_e2e -e POSTGRES_USER=tradepulse -e POSTGRES_PASSWORD=*** -p 127.0.0.1:55432:5432 postgres:16-alpine
+PASS  case8-short start_postgres 非零退出（实际 1）
+PASS  case8-short 未登记归属
+PASS  case8-short 日志提示无法确认不可变身份
+PASS  case8-short 只调用一次 docker run
+PASS  case8-short run 之后无任何 docker 调用
+  creation_id=abc123
+  inspect_ids=<none>
+  rm_target=<none>
+  docker_calls:
+    argv: inspect r4-2-paper-db
+    argv: run -d --name r4-2-paper-db -e POSTGRES_DB=tradepulse_e2e -e POSTGRES_USER=tradepulse -e POSTGRES_PASSWORD=*** -p 127.0.0.1:55432:5432 postgres:16-alpine
+PASS  case8-garbage start_postgres 非零退出（实际 1）
+PASS  case8-garbage 未登记归属
+PASS  case8-garbage 日志提示无法确认不可变身份
+PASS  case8-garbage 只调用一次 docker run
+PASS  case8-garbage run 之后无任何 docker 调用
+  creation_id=container created garbage text
+  inspect_ids=<none>
+  rm_target=<none>
+  docker_calls:
+    argv: inspect r4-2-paper-db
+    argv: run -d --name r4-2-paper-db -e POSTGRES_DB=tradepulse_e2e -e POSTGRES_USER=tradepulse -e POSTGRES_PASSWORD=*** -p 127.0.0.1:55432:5432 postgres:16-alpine
+
+-- case 9：归属记录 ID 非完整十六进制（旧记录）→ 不 rm，绝不回退按名称删除 --
+PASS  case9 cmd_down 退出 0
+PASS  case9 未调用 rm
+PASS  case9 未按 ID 查询（记录 ID 无效，查询前即跳过）
+PASS  case9 容器仍存在
+PASS  case9 归属记录保留
+  creation_id=
+  inspect_ids=<none>
+  rm_target=<none>
+  docker_calls:
+
+-- case 10：重复 cmd_down → 幂等，第二次无新增 rm，退出 0 --
+PASS  case10 第一次 cmd_down 退出 0
+PASS  case10 第一次恰好一次 rm
+PASS  case10 第二次 cmd_down 退出 0
+PASS  case10 第二次无新增 rm
+PASS  case10 记录仍为空
+  creation_id=
+  inspect_ids=0000000000000000000000000000000000000000000000000000000000000111
+  rm_target=0000000000000000000000000000000000000000000000000000000000000111
+  docker_calls:
+    argv: inspect -f {{.Id}} {{.Name}} 0000000000000000000000000000000000000000000000000000000000000111
+    argv: rm -f 0000000000000000000000000000000000000000000000000000000000000111
+
+-- case 11：rm 失败但原 ID 已消失 → 视为已清理，退出 0，记录清空 --
+PASS  case11 cmd_down 退出 0
+PASS  case11 rm 目标为记录 ID
+PASS  case11 不存在按名称的 rm
+PASS  case11 归属记录已清空
+  creation_id=
+  inspect_ids=0000000000000000000000000000000000000000000000000000000000000111,0000000000000000000000000000000000000000000000000000000000000111
+  rm_target=0000000000000000000000000000000000000000000000000000000000000111
+  docker_calls:
+    argv: inspect -f {{.Id}} {{.Name}} 0000000000000000000000000000000000000000000000000000000000000111
+    argv: rm -f 0000000000000000000000000000000000000000000000000000000000000111
+    argv: inspect -f {{.Id}} 0000000000000000000000000000000000000000000000000000000000000111
+
+-- case 12a：starttime 与记录不符 → 不 kill --
+PASS  case12a cmd_down 退出 0
+PASS  case12a starttime 不符的进程仍存活
+  creation_id=
+  inspect_ids=<none>
+  rm_target=<none>
+  docker_calls:
+
+-- case 12b：cmdline 不含期望片段 → 不 kill --
+PASS  case12b 已记录真实 starttime
+PASS  case12b cmd_down 退出 0
+PASS  case12b 命令不符的进程仍存活
+  creation_id=
+  inspect_ids=<none>
+  rm_target=<none>
+  docker_calls:
+
+-- case 12c：starttime + cmdline 完全匹配 → TERM 生效 --
+PASS  case12c 归属记录 starttime 匹配
+PASS  case12c cmd_down 退出 0
+PASS  case12c 自建进程已被停止
+  creation_id=
+  inspect_ids=<none>
+  rm_target=<none>
+  docker_calls:
+
+-- case 13a：重复 up 不把已有自建归属覆盖为 0 或别的 ID --
+PASS  case13a 重复 start_postgres 退出 0
+PASS  case13a created_by_script 仍为 1
+PASS  case13a 归属 ID 未被覆盖
+  creation_id=
+  inspect_ids=<none>
+  rm_target=<none>
+  docker_calls:
+    argv: inspect r4-2-paper-db
+    argv: inspect -f {{.Id}} r4-2-paper-db
+    argv: inspect -f {{.State.Running}} 0000000000000000000000000000000000000000000000000000000000000111
+    argv: port 0000000000000000000000000000000000000000000000000000000000000111 5432/tcp
+    argv: exec 0000000000000000000000000000000000000000000000000000000000000111 pg_isready -U tradepulse -d tradepulse_e2e
+    argv: exec 0000000000000000000000000000000000000000000000000000000000000111 psql -U tradepulse -d tradepulse_e2e -tAc SELECT 1 FROM pg_database WHERE datname = current_database();
+
+-- case 13b：up 时同名容器已存在且无记录 → 记为借用；down 保留 --
+PASS  case13b start_postgres 退出 0
+PASS  case13b 记为借用 created_by_script=0
+PASS  case13b 未调用 docker run
+PASS  case13b cmd_down 退出 0
+PASS  case13b 借用容器未被 rm
+PASS  case13b 借用容器仍存在
+  creation_id=
+  inspect_ids=<none>
+  rm_target=<none>
+  docker_calls:
+    argv: inspect r4-2-paper-db
+    argv: inspect -f {{.Id}} r4-2-paper-db
+    argv: inspect -f {{.State.Running}} 0000000000000000000000000000000000000000000000000000000000000222
+    argv: port 0000000000000000000000000000000000000000000000000000000000000222 5432/tcp
+    argv: exec 0000000000000000000000000000000000000000000000000000000000000222 pg_isready -U tradepulse -d tradepulse_e2e
+    argv: exec 0000000000000000000000000000000000000000000000000000000000000222 psql -U tradepulse -d tradepulse_e2e -tAc SELECT 1 FROM pg_database WHERE datname = current_database();
+
+-- case 13c：up 时记录存在但当前名称对应 ID 已变 → 不接管、不覆盖记录、down 不 rm --
+PASS  case13c start_postgres 退出 0
+PASS  case13c 日志说明不接管
+PASS  case13c 归属 ID 未被覆盖
+PASS  case13c 归属仍为 created_by_script=1
+PASS  case13c cmd_down 退出 0
+PASS  case13c down 未 rm
+PASS  case13c 替换者仍存在
+PASS  case13c 归属记录保留
+  creation_id=
+  inspect_ids=0000000000000000000000000000000000000000000000000000000000000111
+  rm_target=<none>
+  docker_calls:
+    argv: inspect r4-2-paper-db
+    argv: inspect -f {{.Id}} r4-2-paper-db
+    argv: inspect -f {{.State.Running}} 0000000000000000000000000000000000000000000000000000000000000222
+    argv: port 0000000000000000000000000000000000000000000000000000000000000222 5432/tcp
+    argv: exec 0000000000000000000000000000000000000000000000000000000000000222 pg_isready -U tradepulse -d tradepulse_e2e
+    argv: exec 0000000000000000000000000000000000000000000000000000000000000222 psql -U tradepulse -d tradepulse_e2e -tAc SELECT 1 FROM pg_database WHERE datname = current_database();
+    argv: inspect -f {{.Id}} {{.Name}} 0000000000000000000000000000000000000000000000000000000000000111
+
+-- case 14：bash -n 与 --help（帮助文案含不可变 ID 语义）--
+PASS  case14 bash -n 退出 0
+PASS  case14 --help 退出 0
+PASS  case14 帮助文案包含『不可变 ID』
+
+== 结果：PASS=107 FAIL=0 ==
+EXIT=0
+
+---- 6) 第 3 轮容器清理旧反例（替身） ----
+$ bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-container.sh
+[e2e-env] 跳过删除容器 review-paper-db：归属记录的 ID 不是完整的不可变容器 ID，不按名称删除
+[e2e-env] down 完成
+EXIT=0
+
+---- 7) 前端过滤/格式化测试 ----
+$ node --experimental-strip-types --test tests/tradeFilters.test.ts tests/tradeFormat.test.ts tests/accountFilters.test.ts
+TAP version 13
+# Subtest: URL round trip: filters and pagination map back to the same values
+ok 1 - URL round trip: filters and pagination map back to the same values
+  ---
+  duration_ms: 2.159607
+  type: 'test'
+  ...
+# Subtest: defaults are not written into the URL
+ok 2 - defaults are not written into the URL
+  ---
+  duration_ms: 0.241654
+  type: 'test'
+  ...
+# Subtest: URL values outside the whitelist fall back to defaults
+ok 3 - URL values outside the whitelist fall back to defaults
+  ---
+  duration_ms: 0.305639
+  type: 'test'
+  ...
+# Subtest: filters combine: keyword + category + mode + status
+ok 4 - filters combine: keyword + category + mode + status
+  ---
+  duration_ms: 0.485917
+  type: 'test'
+  ...
+# Subtest: legacy rows default to OWN / ACTIVE / PAPER in filters
+ok 5 - legacy rows default to OWN / ACTIVE / PAPER in filters
+  ---
+  duration_ms: 0.306351
+  type: 'test'
+  ...
+# Subtest: pagination clamps out-of-range pages and handles boundaries
+ok 6 - pagination clamps out-of-range pages and handles boundaries
+  ---
+  duration_ms: 0.313783
+  type: 'test'
+  ...
+# Subtest: sorting is createdAt desc by default, bad timestamps sink to the end
+ok 7 - sorting is createdAt desc by default, bad timestamps sink to the end
+  ---
+  duration_ms: 0.49244
+  type: 'test'
+  ...
+# Subtest: sorting by equity supports both directions and sinks missing values
+ok 8 - sorting by equity supports both directions and sinks missing values
+  ---
+  duration_ms: 0.256327
+  type: 'test'
+  ...
+# Subtest: hasActiveAccountFilters ignores pagination and whitespace-only keywords
+ok 9 - hasActiveAccountFilters ignores pagination and whitespace-only keywords
+  ---
+  duration_ms: 0.39292
+  type: 'test'
+  ...
+# Subtest: page sizes whitelist keeps 20 as the default
+ok 10 - page sizes whitelist keeps 20 as the default
+  ---
+  duration_ms: 0.502083
+  type: 'test'
+  ...
+# Subtest: reusableConnections filters by venue, case-insensitive (Q-8)
+ok 11 - reusableConnections filters by venue, case-insensitive (Q-8)
+  ---
+  duration_ms: 0.466502
+  type: 'test'
+  ...
+# Subtest: URL round trip: filters and pagination map back to the same values
+ok 12 - URL round trip: filters and pagination map back to the same values
+  ---
+  duration_ms: 2.384102
+  type: 'test'
+  ...
+# Subtest: defaults are not written into the URL
+ok 13 - defaults are not written into the URL
+  ---
+  duration_ms: 0.334841
+  type: 'test'
+  ...
+# Subtest: URL values outside the whitelist fall back to defaults
+ok 14 - URL values outside the whitelist fall back to defaults
+  ---
+  duration_ms: 0.304392
+  type: 'test'
+  ...
+# Subtest: date range accepts real yyyy-MM-dd values only
+ok 15 - date range accepts real yyyy-MM-dd values only
+  ---
+  duration_ms: 0.212934
+  type: 'test'
+  ...
+# Subtest: pagination: page beyond 0 is kept; size accepts 20/50/100 only
+ok 16 - pagination: page beyond 0 is kept; size accepts 20/50/100 only
+  ---
+  duration_ms: 0.391529
+  type: 'test'
+  ...
+# Subtest: buildTradeQuery omits empty values and default archived
+ok 17 - buildTradeQuery omits empty values and default archived
+  ---
+  duration_ms: 0.297018
+  type: 'test'
+  ...
+# Subtest: buildTradeQuery trims the instrument filter
+ok 18 - buildTradeQuery trims the instrument filter
+  ---
+  duration_ms: 0.373653
+  type: 'test'
+  ...
+# Subtest: buildTradeQuery forwards date range and sort direction
+ok 19 - buildTradeQuery forwards date range and sort direction
+  ---
+  duration_ms: 0.210496
+  type: 'test'
+  ...
+# Subtest: hasActiveTradeFilters ignores pagination and counts archived=non-default
+ok 20 - hasActiveTradeFilters ignores pagination and counts archived=non-default
+  ---
+  duration_ms: 0.50358
+  type: 'test'
+  ...
+# Subtest: periodTierOf maps the nine intervals to the four tiers
+ok 21 - periodTierOf maps the nine intervals to the four tiers
+  ---
+  duration_ms: 1.290398
+  type: 'test'
+  ...
+# Subtest: intervalWithTier appends the localized tier label
+ok 22 - intervalWithTier appends the localized tier label
+  ---
+  duration_ms: 0.214051
+  type: 'test'
+  ...
+# Subtest: defaultTradeName joins strategy, instrument and interval
+ok 23 - defaultTradeName joins strategy, instrument and interval
+  ---
+  duration_ms: 0.189378
+  type: 'test'
+  ...
+# Subtest: grossPnlText sums realized and unrealized from decimal strings
+ok 24 - grossPnlText sums realized and unrealized from decimal strings
+  ---
+  duration_ms: 0.483549
+  type: 'test'
+  ...
+# Subtest: netPnlText subtracts fees
+ok 25 - netPnlText subtracts fees
+  ---
+  duration_ms: 0.286141
+  type: 'test'
+  ...
+# Subtest: profitFactorText handles ratios, infinity and missing values
+ok 26 - profitFactorText handles ratios, infinity and missing values
+  ---
+  duration_ms: 0.18317
+  type: 'test'
+  ...
+# Subtest: pnlText / pnlToneClass format and color summary values
+ok 27 - pnlText / pnlToneClass format and color summary values
+  ---
+  duration_ms: 0.33349
+  type: 'test'
+  ...
+# Subtest: tradeWinRateText divides winCount by closedTrades
+ok 28 - tradeWinRateText divides winCount by closedTrades
+  ---
+  duration_ms: 0.206272
+  type: 'test'
+  ...
+# Subtest: tradeStatusTone maps each status to a badge tone
+ok 29 - tradeStatusTone maps each status to a badge tone
+  ---
+  duration_ms: 0.36508
+  type: 'test'
+  ...
+# Subtest: tradeStatusBadgeClass renders badge modifiers and full tone map is stable
+ok 30 - tradeStatusBadgeClass renders badge modifiers and full tone map is stable
+  ---
+  duration_ms: 1.134521
+  type: 'test'
+  ...
+# Subtest: parseArchivedFilter accepts only false / true / all
+ok 31 - parseArchivedFilter accepts only false / true / all
+  ---
+  duration_ms: 0.228708
+  type: 'test'
+  ...
+# Subtest: tradeAmountDisplay separates sub-quota and whole-bucket views
+ok 32 - tradeAmountDisplay separates sub-quota and whole-bucket views
+  ---
+  duration_ms: 0.141836
+  type: 'test'
+  ...
+# Subtest: fillTemplate replaces named placeholders and keeps unknown ones
+ok 33 - fillTemplate replaces named placeholders and keeps unknown ones
+  ---
+  duration_ms: 0.21852
+  type: 'test'
+  ...
+1..33
+# tests 33
+# suites 0
+# pass 33
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 202.903317
+EXIT=0
+
+---- 8) Java 定向测试（本轮未改 Java 源码，沿用主会话 2026-12-14 19:56 的运行结果） ----
+$ grep -h "Tests run:" /tmp/pir-r3-build/tradepulse-bootstrap/target/surefire-reports/*.txt
+Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.060 s -- in com.tradepulse.position.service.SignalPlanPollerDeriveStopTargetTest
+Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.732 s -- in com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.614 s -- in com.tradepulse.position.service.SignalPlanPollerTest
+Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 26.32 s -- in com.tradepulse.trade.TradeTaskApiTest
+
+$ diff -rq /tmp/pir-r3-build/tradepulse-bootstrap/src tradepulse-bootstrap/src
+EXIT=0
+$ cmp -s /tmp/pir-r3-build/tradepulse-bootstrap/pom.xml tradepulse-bootstrap/pom.xml
+EXIT=0
+说明：diff 与 cmp 均无输出且 EXIT=0，表示被测 Java 源码与 pom.xml 与该次构建完全一致；
+     本轮只改 runtime/python 的 app.py 与测试文件，Java 源码未改，故沿用上述结果。

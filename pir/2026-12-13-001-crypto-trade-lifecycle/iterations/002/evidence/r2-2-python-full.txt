@@ -1,0 +1,8 @@
+# Python 全目录回归（本轮修复后的工作区）
+# 命令: cd runtime/python && env -u PG_DSN .venv/bin/python -B -m pytest -q -p no:cacheprovider tests
+# 时间: 2026-12-14T12:06Z（第 2 轮验收时执行；此后 Python 业务文件未再改动）
+
+pytest exit=0
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+768 passed, 20 skipped, 35 warnings in 138.85s (0:02:18)

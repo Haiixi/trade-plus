@@ -1,0 +1,26 @@
+== R11 接手核验（主会话；只读） ==
+核验时间: 2026-12-16 23:10:56 CST
+分支: features/261213-trend-smc-full-chain；上游: origin/features/261213-trend-smc-full-chain
+HEAD / 上游 / 远端 ls-remote: be198625602b82572dfd27949afd4f08a233f338 / be198625602b82572dfd27949afd4f08a233f338 / be198625602b82572dfd27949afd4f08a233f338
+暂存区文件数: 0；未提交项: 45
+state（接手前）: phase=ITERATING status=CHANGES_REQUESTED iteration=11 pir_version=2.3.0
+artifacts: plan=plan.md, implementation_prompt=implementation-prompt.md, acp_plan=None, repair_prompt=iterations/011/repair-prompt.md, implementation_report=None, review_report=None
+base_revision=be198625602b82572dfd27949afd4f08a233f338 current_revision=be198625602b82572dfd27949afd4f08a233f338
+current_dirty_files 与 git status 一致: True（45 项）
+活动提示词: iterations/011/repair-prompt.md；首行: Prompt status: READY
+history 条数: 10；末条: iteration=10 conclusion=CHANGES_REQUESTED passed=['R10-2', 'R10-3'] failed=['R10-1'] closed=['F-11', 'F-12'] open=['F-10'] score=85
+第 10 轮报告的 37 份归属文件 SHA-256 逐份比对: 不一致 0 份 []
+第 10 轮实施报告 SHA-256: 7c3e2b7445f57afaa5fb826bd817e8d609327441320d77514f9c1a25a5778ab3
+  a6e1657e21a38c2b  mtime=12-16 22:53:49  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/010/evidence/review-late-import.py
+  94c9ed141b682f7f  mtime=12-16 13:56:29  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/009/evidence/review-resume-membership.py
+  d990a0e0363bdf46  mtime=12-16 08:36:27  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/008/evidence/review-freeze-membership.py
+  fd54679467498c98  mtime=12-15 22:42:49  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/007/evidence/review-interleave.py
+  6ded2e7fa3ae6bd2  mtime=12-15 22:45:17  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/007/evidence/review-flow.py
+  b3e6eb2333a85b80  mtime=12-15 17:50:53  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradePlanOpeningGuardApiTest.java
+  7b8e3e8afe203ecd  mtime=12-16 00:38:44  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskOpeningInterleaveApiTest.java
+  8f7dc2082e830826  mtime=12-16 11:05:00  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeMembershipInterleaveApiTest.java
+  1e4ad1bec535828e  mtime=12-16 15:11:48  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
+  3625d1854029fc42  mtime=12-14 17:24:16  runtime/python/tradepulse_runtime/chart_compute.py
+  7764adf84eb29029  mtime=12-16 18:47:28  runtime/python/scripts/import_binance_swap_data.py
+  06d905c5a8c2ce59  mtime=12-16 18:47:28  runtime/python/scripts/import_cn_stock_data.py
+  21ce75b466d027df  mtime=12-16 18:47:33  tradepulse-bootstrap/src/main/resources/db/migration/V63__drop_redundant_lookup_indexes.sql

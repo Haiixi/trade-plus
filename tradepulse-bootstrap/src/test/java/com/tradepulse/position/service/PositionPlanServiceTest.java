@@ -79,6 +79,7 @@ class PositionPlanServiceTest {
             new com.tradepulse.permission.service.PermissionGate();
     private final com.tradepulse.marketdata.repo.InstrumentTradingFilterRepository tradingFilterRepository =
             mock(com.tradepulse.marketdata.repo.InstrumentTradingFilterRepository.class);
+    private final TradePlanOpeningGuard openingGuard = mock(TradePlanOpeningGuard.class);
     private final PositionPlanService service = new PositionPlanService(
             planRepository,
             mock(com.tradepulse.position.repo.StrategyAllocationRepository.class),
@@ -100,7 +101,8 @@ class PositionPlanServiceTest {
             signalRepository,
             permissionStateService,
             permissionGate,
-            tradingFilterRepository);
+            tradingFilterRepository,
+            openingGuard);
 
     private static AuthUserPrincipal principal() {
         return new AuthUserPrincipal(UUID.randomUUID(), USER_ID, UserRole.USER, 0);

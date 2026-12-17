@@ -1,0 +1,326 @@
+2026-12-15T04:27:54Z T0（共享时钟起点）= 2026-12-15T04:35:00Z；当前 2026-12-15T04:27:54Z
+2026-12-15T04:27:54Z [PASS] 注册新用户返回 201 且 token 已安装: status=201 email=pir-r6-20261215042754-****@tradepulse.local
+2026-12-15T04:27:54Z [ok] 注册用户：pir-r6-20261215042754-****@tradepulse.local
+2026-12-15T04:27:54Z [PASS] A1 POST /api/v1/accounts 返回 201: status=201 body={"publicId": "97794c94-fece-4172-849c-89f1045c982f", "name": "R6 A1 PIR6IMYS3USDT 042754", "category": "CRYPTO", "mode": "PAPER", "status": "ACTIVE", "assetClass": "CRYPTO", "currency": "USDT", "cash": "10000", "venue": "BINANCE", "balanceSource": "SYSTEM", "notes": null, "testAccount": false, "froz
+2026-12-15T04:27:54Z [PASS] A1 账户字段 CRYPTO/PAPER/BINANCE/ACTIVE/cash=10000: {"category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-15T04:27:54Z [PASS] A2 POST /api/v1/accounts 返回 201: status=201 body={"publicId": "075f4bc0-8f6f-446b-8d39-eb77c443f7cc", "name": "R6 A2 PIR6CSS2LUSDT 042754", "category": "CRYPTO", "mode": "PAPER", "status": "ACTIVE", "assetClass": "CRYPTO", "currency": "USDT", "cash": "10000", "venue": "BINANCE", "balanceSource": "SYSTEM", "notes": null, "testAccount": false, "froz
+2026-12-15T04:27:54Z [PASS] A2 账户字段 CRYPTO/PAPER/BINANCE/ACTIVE/cash=10000: {"category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-15T04:27:54Z [PASS] A3 POST /api/v1/accounts 返回 201: status=201 body={"publicId": "c5f635f3-f08c-4752-a1e6-57c54faa01ce", "name": "R6 A3 PIR6XVYS4USDT 042754", "category": "CRYPTO", "mode": "PAPER", "status": "ACTIVE", "assetClass": "CRYPTO", "currency": "USDT", "cash": "10000", "venue": "BINANCE", "balanceSource": "SYSTEM", "notes": null, "testAccount": false, "froz
+2026-12-15T04:27:54Z [PASS] A3 账户字段 CRYPTO/PAPER/BINANCE/ACTIVE/cash=10000: {"category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-15T04:27:54Z [ok] 账户：A1=97794c94-fece-4172-849c-89f1045c982f A2=075f4bc0-8f6f-446b-8d39-eb77c443f7cc A3=c5f635f3-f08c-4752-a1e6-57c54faa01ce
+2026-12-15T04:27:54Z [PASS] A1 分仓配置更新返回 200（satellite 30%→40%，账户权益 10000 快照层上限 3200；桶权益 1000 口径下卫星层上限 320，容纳两笔约 142.86 名义成交）: {"endpoint": "PUT /api/v1/positions/allocation?accountPublicId=97794c94-fece-4172-849c-89f1045c982f", "requestBody": {"corePct": "50", "satellitePct": "40", "reservePct": "10", "leverage": 2, "riskTier": "MEDIUM"}, "before": {"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "60.0", "capNotional": "4800.0"}, {"layer": "SATELLITE", "pct": "30.0", "capNotional": "2400.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}, "after": {"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}}
+2026-12-15T04:27:54Z [alloc] A1 PUT /api/v1/positions/allocation?accountPublicId=97794c94-fece-4172-849c-89f1045c982f body={"corePct": "50", "satellitePct": "40", "reservePct": "10", "leverage": 2, "riskTier": "MEDIUM"} before={"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "60.0", "capNotional": "4800.0"}, {"layer": "SATELLITE", "pct": "30.0", "capNotional": "2400.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]} after={"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}
+2026-12-15T04:27:54Z [PASS] A2 分仓配置更新返回 200（satellite 30%→40%，账户权益 10000 快照层上限 3200；桶权益 1000 口径下卫星层上限 320，容纳两笔约 142.86 名义成交）: {"endpoint": "PUT /api/v1/positions/allocation?accountPublicId=075f4bc0-8f6f-446b-8d39-eb77c443f7cc", "requestBody": {"corePct": "50", "satellitePct": "40", "reservePct": "10", "leverage": 2, "riskTier": "MEDIUM"}, "before": {"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "60.0", "capNotional": "4800.0"}, {"layer": "SATELLITE", "pct": "30.0", "capNotional": "2400.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}, "after": {"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}}
+2026-12-15T04:27:54Z [alloc] A2 PUT /api/v1/positions/allocation?accountPublicId=075f4bc0-8f6f-446b-8d39-eb77c443f7cc body={"corePct": "50", "satellitePct": "40", "reservePct": "10", "leverage": 2, "riskTier": "MEDIUM"} before={"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "60.0", "capNotional": "4800.0"}, {"layer": "SATELLITE", "pct": "30.0", "capNotional": "2400.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]} after={"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}
+2026-12-15T04:27:55Z [PASS] A3 分仓配置更新返回 200（satellite 30%→40%，账户权益 10000 快照层上限 3200；桶权益 1000 口径下卫星层上限 320，容纳两笔约 142.86 名义成交）: {"endpoint": "PUT /api/v1/positions/allocation?accountPublicId=c5f635f3-f08c-4752-a1e6-57c54faa01ce", "requestBody": {"corePct": "50", "satellitePct": "40", "reservePct": "10", "leverage": 2, "riskTier": "MEDIUM"}, "before": {"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "60.0", "capNotional": "4800.0"}, {"layer": "SATELLITE", "pct": "30.0", "capNotional": "2400.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}, "after": {"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}}
+2026-12-15T04:27:55Z [alloc] A3 PUT /api/v1/positions/allocation?accountPublicId=c5f635f3-f08c-4752-a1e6-57c54faa01ce body={"corePct": "50", "satellitePct": "40", "reservePct": "10", "leverage": 2, "riskTier": "MEDIUM"} before={"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "60.0", "capNotional": "4800.0"}, {"layer": "SATELLITE", "pct": "30.0", "capNotional": "2400.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]} after={"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}
+2026-12-15T04:27:55Z [PASS] POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3/publicId）: {"publicId": "5814fd28-940f-4283-909b-623caef2293c", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-15T04:27:55Z [PASS] S1 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: {"publicId": "9fa93880-2f1d-4525-b72a-241c3565feaa", "status": "ACTIVE", "name": "R6 S1 PIR6IMYS3USDT sma3"}
+2026-12-15T04:27:55Z [PASS] S2 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: {"publicId": "3bf0a7b5-d61d-4fd0-a1fb-984a013ac0ad", "status": "ACTIVE", "name": "R6 S2 PIR6CSS2LUSDT sma3"}
+2026-12-15T04:27:55Z [PASS] S3 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: {"publicId": "6b1abd03-c872-48a9-b452-bfac31248490", "status": "ACTIVE", "name": "R6 S3 PIR6XVYS4USDT sma3"}
+2026-12-15T04:27:55Z [PASS] 预热 X1（4 根 close=100） 签名摄入返回 200 且计数符合: status=200 {"received": 4, "changed": 4, "unchanged": 0}
+2026-12-15T04:27:55Z [PASS] 预热 X2（4 根 close=100） 签名摄入返回 200 且计数符合: status=200 {"received": 4, "changed": 4, "unchanged": 0}
+2026-12-15T04:27:55Z [PASS] 预热 X3（4 根 close=100） 签名摄入返回 200 且计数符合: status=200 {"received": 4, "changed": 4, "unchanged": 0}
+2026-12-15T04:27:55Z [ok] 预热 K 线已投递并创建标的
+2026-12-15T04:27:55Z [PASS] T1 POST /api/v1/trade-tasks 返回 201: status=201 body={"publicId": "0518b66a-5a3f-4471-8ef4-b23e96d2b4c8", "name": "R6 T1 PIR6IMYS3USDT MANUAL", "origin": "MANUAL", "archived": false, "accountPublicId": "97794c94-fece-4172-849c-89f1045c982f", "accountName": "R6 A1 PIR6IMYS3USDT 042754", "accountCategory": "CRYPTO", "accountMode": "PAPER", "accountStatu
+2026-12-15T04:27:55Z [PASS] T1 新交易默认关闭（enabled=false/status=OFF/ordersCount=0）: {"enabled": false, "status": "OFF", "ordersCount": 0, "executionMode": "MANUAL", "allocationPublicId": null}
+2026-12-15T04:27:55Z [PASS] T2 POST /api/v1/trade-tasks 返回 201: status=201 body={"publicId": "4d8c2b2b-218a-4939-bad5-473a4ed991cc", "name": "R6 T2 PIR6CSS2LUSDT AUTO", "origin": "MANUAL", "archived": false, "accountPublicId": "075f4bc0-8f6f-446b-8d39-eb77c443f7cc", "accountName": "R6 A2 PIR6CSS2LUSDT 042754", "accountCategory": "CRYPTO", "accountMode": "PAPER", "accountStatus"
+2026-12-15T04:27:55Z [PASS] T2 新交易默认关闭（enabled=false/status=OFF/ordersCount=0）: {"enabled": false, "status": "OFF", "ordersCount": 0, "executionMode": "AUTO", "allocationPublicId": null}
+2026-12-15T04:27:55Z [PASS] T3 POST /api/v1/trade-tasks 返回 201: status=201 body={"publicId": "b3df89e1-cc80-4ce4-ba5d-9b06ac7992e3", "name": "R6 T3 PIR6XVYS4USDT AUTO", "origin": "MANUAL", "archived": false, "accountPublicId": "c5f635f3-f08c-4752-a1e6-57c54faa01ce", "accountName": "R6 A3 PIR6XVYS4USDT 042754", "accountCategory": "CRYPTO", "accountMode": "PAPER", "accountStatus"
+2026-12-15T04:27:55Z [PASS] T3 新交易默认关闭（enabled=false/status=OFF/ordersCount=0）: {"enabled": false, "status": "OFF", "ordersCount": 0, "executionMode": "AUTO", "allocationPublicId": null}
+2026-12-15T04:27:55Z [PASS] T1 enable 返回 200（ok=true, RUNNING, enabled=true, allocation 非空）: {"ok": true, "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "c4db2208-9160-4feb-ac6b-47efb5acb202"}, "failures": []}
+2026-12-15T04:27:55Z [PASS] T1 开启后 订阅 ACTIVE/PAPER: {"publicId": "ec463e92-c58e-4ac8-aa2b-0215027453fd", "strategyPublicId": "9fa93880-2f1d-4525-b72a-241c3565feaa", "instrumentId": "BINANCE:SPOT:PIR6IMYS3USDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "97794c94-fece-4172-849c-89f1045c982f", "qty": null, "connectionPublicId": null, "allocationPublicId": "c4db2208-9160-4feb-ac6b-47efb5acb202", "maxNotion
+2026-12-15T04:27:55Z [PASS] T1 详情 RUNNING、资金桶一致、订单数 0: {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "c4db2208-9160-4feb-ac6b-47efb5acb202", "ordersCount": 0}
+2026-12-15T04:27:55Z [PASS] T2 enable 返回 200（ok=true, RUNNING, enabled=true, allocation 非空）: {"ok": true, "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "3e24e2f0-69e3-4c74-8bb6-99e361d259da"}, "failures": []}
+2026-12-15T04:27:55Z [PASS] T2 开启后 订阅 ACTIVE/PAPER: {"publicId": "da6d3496-c7f0-4080-9794-d56f10caa5fc", "strategyPublicId": "3bf0a7b5-d61d-4fd0-a1fb-984a013ac0ad", "instrumentId": "BINANCE:SPOT:PIR6CSS2LUSDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "075f4bc0-8f6f-446b-8d39-eb77c443f7cc", "qty": null, "connectionPublicId": null, "allocationPublicId": "3e24e2f0-69e3-4c74-8bb6-99e361d259da", "maxNotion
+2026-12-15T04:27:55Z [PASS] T2 详情 RUNNING、资金桶一致、订单数 0: {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "3e24e2f0-69e3-4c74-8bb6-99e361d259da", "ordersCount": 0}
+2026-12-15T04:27:55Z [PASS] T3 enable 返回 200（ok=true, RUNNING, enabled=true, allocation 非空）: {"ok": true, "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "bbba06aa-9a2e-40da-81d6-e66b3425418d"}, "failures": []}
+2026-12-15T04:27:55Z [PASS] T3 开启后 订阅 ACTIVE/PAPER: {"publicId": "6496df27-275d-4f56-8e56-47703f8f7d0e", "strategyPublicId": "6b1abd03-c872-48a9-b452-bfac31248490", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "c5f635f3-f08c-4752-a1e6-57c54faa01ce", "qty": null, "connectionPublicId": null, "allocationPublicId": "bbba06aa-9a2e-40da-81d6-e66b3425418d", "maxNotion
+2026-12-15T04:27:55Z [PASS] T3 详情 RUNNING、资金桶一致、订单数 0: {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "bbba06aa-9a2e-40da-81d6-e66b3425418d", "ordersCount": 0}
+2026-12-15T04:27:55Z [ok] 三笔交易已开启并绑定订阅/资金桶
+2026-12-15T04:27:55Z [diag] T1 初始诊断 status=WARNING checks=ENABLED=OK:交易已开启; ACCOUNT=OK:账户状态正常; RISK=OK:风控状态正常; STRATEGY=OK:策略运行中; CANDLE=OK:K 线数据已就绪; SIGNAL=WARN:还没有产生信号，交易自然不会下单; BUCKET=OK:整桶型交易，额度上限为资金桶金额; TODAY_ORDERS=INFO:今日订单 0 笔
+2026-12-15T04:27:55Z [diag] T2 初始诊断 status=WARNING checks=ENABLED=OK:交易已开启; ACCOUNT=OK:账户状态正常; RISK=OK:风控状态正常; STRATEGY=OK:策略运行中; CANDLE=OK:K 线数据已就绪; SIGNAL=WARN:还没有产生信号，交易自然不会下单; BUCKET=OK:整桶型交易，额度上限为资金桶金额; TODAY_ORDERS=INFO:今日订单 0 笔
+2026-12-15T04:27:55Z [diag] T3 初始诊断 status=WARNING checks=ENABLED=OK:交易已开启; ACCOUNT=OK:账户状态正常; RISK=OK:风控状态正常; STRATEGY=OK:策略运行中; CANDLE=OK:K 线数据已就绪; SIGNAL=WARN:还没有产生信号，交易自然不会下单; BUCKET=OK:整桶型交易，额度上限为资金桶金额; TODAY_ORDERS=INFO:今日订单 0 笔
+2026-12-15T04:27:55Z [PASS] A2 冻结 freeze 返回 200（status=FROZEN, cancelledOrders=0, frozenReason 一致）: {"status": "FROZEN", "frozenReason": "暂停观察（R6 验证）", "frozenAt": "2026-12-15T04:27:55.377734205Z", "cancelledOrders": 0, "liveOpenOrders": 0}
+2026-12-15T04:27:55Z [PASS] A2 重复冻结返回 409: status=409 body={"code": "CONFLICT", "message": "Account is already frozen", "messageZh": "账户已处于冻结状态，无需重复冻结"}
+2026-12-15T04:27:55Z [PASS] 冻结后 T2 详情：PAUSED/ACCOUNT_FROZEN/enabled=true/accountStatus=FROZEN: {"status": "PAUSED", "pauseReason": "ACCOUNT_FROZEN", "enabled": true, "accountStatus": "FROZEN"}
+2026-12-15T04:27:55Z [PASS] 冻结后 T2 日志含 SUSPENDED（WARN，账户已冻结，交易暂停（原因 ACCOUNT_FROZEN））: [{"id": 218, "event": "SUSPENDED", "level": "WARN", "message": "账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）", "refType": null, "refPublicId": null, "createdAt": "2026-12-15T04:27:55.379297Z"}]
+2026-12-15T04:27:55Z [PASS] 冻结后 T2 诊断：SUSPENDED BLOCK 且 ACCOUNT BLOCK: status=BLOCKED checks=ENABLED=OK:交易已开启; SUSPENDED=BLOCK:交易已暂停：账户已冻结; ACCOUNT=BLOCK:账户已冻结; RISK=OK:风控状态正常; STRATEGY=OK:策略运行中; CANDLE=OK:K 线数据已就绪; SIGNAL=WARN:还没有产生信号，交易自然不会下单; BUCKET=OK:整桶型交易，额度上限为资金桶金额; TODAY_ORDERS=INFO:今日订单 0 笔
+2026-12-15T04:27:55Z [PASS] 冻结期开启 T2 返回 422 ACCOUNT_FROZEN（messageZh=账户已冻结, hintZh=先解冻账户）: status=422 body={"ok": false, "task": {"publicId": "4d8c2b2b-218a-4939-bad5-473a4ed991cc", "name": "R6 T2 PIR6CSS2LUSDT AUTO", "origin": "MANUAL", "archived": false, "accountPublicId": "075f4bc0-8f6f-446b-8d39-eb77c443f7cc", "accountName": "R6 A2 PIR6CSS2LUSDT 042754", "accountCategory": "CRYPTO", "accountMode": "PAPER", "accountStatus": "FROZEN", "strategyPublicId": "3bf0a7b5-d61d-4fd0-a1fb-984a013ac0ad", "strat
+2026-12-15T04:27:55Z [note] full 模式 setup 保持 A2 冻结，解冻与显式恢复按时间线在 +16m00s / +20m50s 执行
+2026-12-15T04:27:55Z [ok] setup 阶段完成
+2026-12-15T04:27:55Z [stage] setup-done: {"T1": {"signals": 0, "plans": 0, "orders": 0, "fills": 0, "positions": 0, "shadows": 0, "cash": "10000"}, "T2": {"signals": 0, "plans": 0, "orders": 0, "fills": 0, "positions": 0, "shadows": 0, "cash": "10000"}, "T3": {"signals": 0, "plans": 0, "orders": 0, "fills": 0, "positions": 0, "shadows": 0, "cash": "10000"}}
+2026-12-15T04:27:55Z [wait] 等待 427s 到 2026-12-15T04:35:02Z（T0+2s 补齐预热 K 线）
+2026-12-15T04:35:02Z [step] 补齐预热 K 线：6 根
+2026-12-15T04:35:02Z [PASS] 补齐预热 K 线（close=100） 签名摄入返回 200 且计数符合: status=200 {"received": 6, "changed": 6, "unchanged": 0}
+2026-12-15T04:35:02Z [wait] 等待 318s 到 2026-12-15T04:40:20Z（+5m20s 投递 bar0 (close=90)）
+2026-12-15T04:40:20Z [step] 投递 bar0（close=90）：X1/X2/X3
+2026-12-15T04:40:20Z [PASS] bar0（close=90） 签名摄入返回 200 且计数符合: status=200 {"received": 3, "changed": 3, "unchanged": 0}
+2026-12-15T04:40:50Z [PASS] T1 bar0 后 30s 内 signals total 仍为 0: signals=0 items=[]
+2026-12-15T04:40:50Z [PASS] T2 bar0 后 30s 内 signals total 仍为 0: signals=0 items=[]
+2026-12-15T04:40:50Z [PASS] T3 bar0 后 30s 内 signals total 仍为 0: signals=0 items=[]
+2026-12-15T04:40:50Z [stage] bar0-zero: {"T1": {"signals": 0, "plans": 0, "orders": 0, "fills": 0, "positions": 0, "shadows": 0, "cash": "10000"}, "T2": {"signals": 0, "plans": 0, "orders": 0, "fills": 0, "positions": 0, "shadows": 0, "cash": "10000"}, "T3": {"signals": 0, "plans": 0, "orders": 0, "fills": 0, "positions": 0, "shadows": 0, "cash": "10000"}}
+2026-12-15T04:40:50Z [wait] 等待 270s 到 2026-12-15T04:45:20Z（+10m20s 投递 bar1 (close=112)）
+2026-12-15T04:45:20Z [step] 投递 bar1（close=112）：X1/X2/X3
+2026-12-15T04:45:20Z [PASS] bar1（close=112） 签名摄入返回 200 且计数符合: status=200 {"received": 3, "changed": 3, "unchanged": 0}
+  … access token 已刷新
+2026-12-15T04:45:21Z [PASS] R6-1 bar1 计划出现（DRAFT/SIGNAL）且影子 reason=MANUAL: {"plans": [{"publicId": "9d01c949-5cd5-4c93-a0d7-10efe6dd3ef9", "instrumentId": "BINANCE:SPOT:PIR6IMYS3USDT", "side": "LONG", "status": "DRAFT", "origin": "SIGNAL", "executionMode": "PAPER", "entry": "112", "stop": "104.16", "target": "135.52", "qty": "1.2755102", "executionNote": null, "orderPublicId": null, "createdAt": "2026-12-15T04:45:20.645755Z"}], "shadows": [{"publicId": "50aed6eb-15bc-4c69-82e3-42feb2bae272", "instrumentId": "BINANCE:SPOT:PIR6IMYS3USDT", "interval": "5m", "side": "LONG"
+2026-12-15T04:45:21Z [PASS] R6-1 计划字段：status=DRAFT、origin=SIGNAL: {"publicId": "9d01c949-5cd5-4c93-a0d7-10efe6dd3ef9", "instrumentId": "BINANCE:SPOT:PIR6IMYS3USDT", "side": "LONG", "status": "DRAFT", "origin": "SIGNAL", "executionMode": "PAPER", "entry": "112", "stop": "104.16", "target": "135.52", "qty": "1.2755102", "executionNote": null, "orderPublicId": null, "createdAt": "2026-12-15T04:45:20.645755Z"}
+2026-12-15T04:45:21Z [PASS] R6-1 影子订单 reason=MANUAL: {"publicId": "50aed6eb-15bc-4c69-82e3-42feb2bae272", "instrumentId": "BINANCE:SPOT:PIR6IMYS3USDT", "interval": "5m", "side": "LONG", "entryPrice": "112", "stopPrice": "104.16", "targetPrice": "135.52", "quantity": "1.2755102", "notional": "142.86", "reason": "MANUAL", "reasonDetail": null, "status":
+2026-12-15T04:45:21Z [PASS] R6-2 bar1 计划 DRAFT 且 executionNote=账户已冻结，未自动执行；影子 MANUAL 同说明: {"plans": [{"publicId": "82d7bbe3-f779-4cf9-b3de-a0c4bdc6f91a", "instrumentId": "BINANCE:SPOT:PIR6CSS2LUSDT", "side": "LONG", "status": "DRAFT", "origin": "SIGNAL", "executionMode": "PAPER", "entry": "112", "stop": "104.16", "target": "135.52", "qty": "1.2755102", "executionNote": "账户已冻结，未自动执行", "orderPublicId": null, "createdAt": "2026-12-15T04:45:20.672140Z"}], "shadows": [{"publicId": "548faffe-28dd-4e96-816d-9b03b8e3bb26", "instrumentId": "BINANCE:SPOT:PIR6CSS2LUSDT", "interval": "5m", "side
+2026-12-15T04:45:21Z [PASS] R6-2 冻结期计划字段：status=DRAFT、origin=SIGNAL、executionNote 冻结说明: {"publicId": "82d7bbe3-f779-4cf9-b3de-a0c4bdc6f91a", "instrumentId": "BINANCE:SPOT:PIR6CSS2LUSDT", "side": "LONG", "status": "DRAFT", "origin": "SIGNAL", "executionMode": "PAPER", "entry": "112", "stop": "104.16", "target": "135.52", "qty": "1.2755102", "executionNote": "账户已冻结，未自动执行", "orderPublicId": null, "createdAt": "2026-12-15T04:45:20.672140Z"}
+2026-12-15T04:45:21Z [PASS] R6-2 冻结期 orders=0、fills=0: orders=0 fills=0
+2026-12-15T04:45:21Z [PASS] R6-2 冻结期 approve 返回 200（APPROVED）: status=200 body={"publicId": "82d7bbe3-f779-4cf9-b3de-a0c4bdc6f91a", "accountPublicId": "075f4bc0-8f6f-446b-8d39-eb77c443f7cc", "instrumentId": "BINANCE:SPOT:PIR6CSS2LUSDT", "stopMode": "PRICE", "stopTriggerMode": null, "status": "APPROVED", "input": "{\"side\": \"LONG\", \"stop\": \"104.16\", \"entry\": \"112.0\",
+2026-12-15T04:45:21Z [PASS] R6-2 冻结期预检响应已记录（HTTP 200）: {"httpStatus": 200, "allowed": true, "tokenPresent": true, "riskTier": "LOW", "equity": "10000.0", "notional": "142.86", "margin": "71.43", "checks": [{"code": "KILL_SWITCH", "pass": true, "blocking": true, "detail": "未熔断"}, {"code": "COOLDOWN", "pass": true, "blocking": true, "detail": "无冷静期"}, {"code": "RISK_LIMIT_BREACH", "pass": true, "blocking": true, "detail": "单笔风险 0.1% ≤ 上限 2.0%（低风险）"}, {"code": "EXPOSURE_LIMIT", "pass": true, "blocking": true, "detail": "单笔敞口 0.0143 倍 ≤ 上限 0.5 倍（低风险）"},
+2026-12-15T04:45:21Z [PASS] R6-2 冻结期 execute 返回 422 且原因含“账户已冻结”: status=422 body={"code": "RISK_LIMIT_BREACH", "message": "账户已冻结：暂停观察（R6 验证），只允许减仓；请先解冻", "messageZh": "账户已冻结：暂停观察（R6 验证），只允许减仓；请先解冻"}
+2026-12-15T04:45:26Z [PASS] R6-2 冻结期执行被拒后计划仍 APPROVED、orders=0、fills=0: planStatus=APPROVED orders=0 fills=0
+2026-12-15T04:45:26Z [PASS] R6-3 bar1 自动执行成交（orders FILLED / fills / positions 出现）: signals=1 plans=1 orders=1 fills=1 positions=1
+2026-12-15T04:45:26Z [PASS] R6-3 bar1 计数：signals=1 plans=1 orders=1 fills=1 positions=1 shadow=0: signals=1 plans=1 orders=1 fills=1 positions=1 shadows=0
+2026-12-15T04:45:26Z [PASS] R6-3 bar1 交易详情归属资金桶: task=bbba06aa-9a2e-40da-81d6-e66b3425418d expected=bbba06aa-9a2e-40da-81d6-e66b3425418d
+2026-12-15T04:45:26Z [PASS] R6-3 bar1 计划状态 EXECUTED 且关联订单: plan=566aab99-8ab7-4a2a-93d9-a15c6eec157c status=EXECUTED order=3331a62a-7d2d-48a2-9c59-6029385ee61b
+2026-12-15T04:45:26Z [PASS] R6-3 bar1 唯一/对应订单 FILLED 且归属一致: {"publicId": "3331a62a-7d2d-48a2-9c59-6029385ee61b", "status": "FILLED", "autoExecuted": true, "side": "BUY", "mode": "PAPER", "accountPublicId": "c5f635f3-f08c-4752-a1e6-57c54faa01ce", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "strategyPublicId": "6b1abd03-c872-48a9-b452-bfac31248490", "direction": "LONG", "positionEffect": "OPEN", "leverage": 2, "orderSource": "PLAN"}
+2026-12-15T04:45:26Z [PASS] R6-3 bar1 订单关联信号 id 正确: order.signal.id=225 expected=225
+2026-12-15T04:45:26Z [PASS] R6-3 bar1 成交归属订单且数量价格一致: {"id": 13, "orderPublicId": "3331a62a-7d2d-48a2-9c59-6029385ee61b", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "side": "BUY", "quantity": "1.2755102", "price": "112", "fee": "0", "createdAt": "2026-12-15T04:45:21.223317Z"}
+2026-12-15T04:45:26Z [PASS] R6-3 bar1 数量一致（计划/订单/成交/持仓）: plan=1.2755102 order=1.2755102 fill=1.2755102 position=1.2755102
+2026-12-15T04:45:26Z [PASS] R6-3 bar1 持仓归属本交易资金桶且方向/数量均价正确: {"instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "quantity": "1.2755102", "avgPrice": "112", "side": "LONG", "leverage": 2, "margin": "71.4285712", "allocationPublicId": "bbba06aa-9a2e-40da-81d6-e66b3425418d"}
+2026-12-15T04:45:26Z [PASS] R6-3 bar1 资金桶统计 ordersCount/allocatedAmount/usedAmount 一致: {"publicId": "bbba06aa-9a2e-40da-81d6-e66b3425418d", "allocatedAmount": 1000.0, "usedAmount": 142.8571424, "ordersCount": 1}
+2026-12-15T04:45:26Z [PASS] R6-3 bar1 账务恒等式 cash + position margin == 10000（容差 1e-8）: cash=9928.5714288 margin=71.4285712 delta=0E-7
+2026-12-15T04:45:26Z [wait] 等待 10s 到 2026-12-15T04:45:36Z（R6-1 计划出现后至少 15s 再确认）
+2026-12-15T04:45:37Z [PASS] R6-1 等待 ≥15s 后计划仍 DRAFT，orders=0 fills=0 positions=0 cash=10000: planStatus=DRAFT orders=0 fills=0 positions=0 cash=10000
+2026-12-15T04:45:37Z [PASS] R6-1 诊断 LAST_REJECTION 为 INFO 人工确认说明: status=HEALTHY LAST_REJECTION={"code": "LAST_REJECTION", "level": "INFO", "message": "执行方式为人工确认，信号生成计划后等待人工执行", "hint": null, "at": "2026-12-15T04:45:20.658412Z"}
+2026-12-15T04:45:37Z [stage] r6-1-waiting-manual: {"T1": {"signals": 1, "plans": 1, "orders": 0, "fills": 0, "positions": 0, "shadows": 1, "cash": "10000"}, "T2": {"signals": 1, "plans": 1, "orders": 0, "fills": 0, "positions": 0, "shadows": 1, "cash": "10000"}, "T3": {"signals": 1, "plans": 1, "orders": 1, "fills": 1, "positions": 1, "shadows": 0, "cash": "9928.5714288"}}
+2026-12-15T04:45:37Z [PASS] R6-1 approve 返回 200（APPROVED）: status=200 body={"publicId": "9d01c949-5cd5-4c93-a0d7-10efe6dd3ef9", "accountPublicId": "97794c94-fece-4172-849c-89f1045c982f", "instrumentId": "BINANCE:SPOT:PIR6IMYS3USDT", "stopMode": "PRICE", "stopTriggerMode": null, "status": "APPROVED", "input": "{\"side\": \"LONG\", \"stop\": \"104.16\", \"entry\": \"112.0\",
+2026-12-15T04:45:37Z [PASS] R6-1 计划 input/computed 字段齐备: {"input": {"side": "LONG", "stop": "104.16", "entry": "112.0", "equity": "1000.0", "period": "SCALP", "target": "135.52", "feeRate": "0.0005", "zoneTop": null, "leverage": 2, "stopMode": "PRICE", "riskLevel": "MEDIUM", "stopSource": "MANUAL", "zoneBottom": null, "instrumentId": "BINANCE:SPOT:PIR6IMYS3USDT", "zonePublicId": null}, "computed": {"rr": "3.0", "qty": "1.2755102", "fees": "0.16", "margin": "71.43", "riskPct": "1.0", "stopPct": "7.0", "notional": "142.86", "converged": false, "riskBudg
+2026-12-15T04:45:37Z [PASS] R6-1 预检 allowed=true 且返回 orderToken（不落盘）: {"httpStatus": 200, "allowed": true, "tokenPresent": true, "riskTier": "LOW", "equity": "10000.0", "notional": "142.86", "margin": "71.43", "checks": [{"code": "KILL_SWITCH", "pass": true, "blocking": true, "detail": "未熔断"}, {"code": "COOLDOWN", "pass": true, "blocking": true, "detail": "无冷静期"}, {"code": "RISK_LIMIT_BREACH", "pass": true, "blocking": true, "detail": "单笔风险 0.1% ≤ 上限 2.0%（低风险）"}, {"code": "EXPOSURE_LIMIT", "pass": true, "blocking": true, "detail": "单笔敞口 0.0143 倍 ≤ 上限 0.5 倍（低风险）"},
+2026-12-15T04:45:37Z [PASS] R6-1 execute 返回 200（计划 EXECUTED、orderPublicId 非空）: status=200 planStatus=EXECUTED orderPublicId=ed04854c-6a5b-4e81-a038-4693fb9c8a04
+2026-12-15T04:45:38Z [PASS] R6-1 订单 FILLED 且恰好 1 笔成交: orders=1 fills=1
+2026-12-15T04:45:38Z [PASS] R6-1 恰 1 单 1 成交，计划 EXECUTED，计划 orderPublicId 指向订单: {"plans": 1, "orders": 1, "fills": 1, "planStatus": "EXECUTED", "planOrder": "ed04854c-6a5b-4e81-a038-4693fb9c8a04"}
+2026-12-15T04:45:38Z [PASS] R6-1 计划审批与执行元数据：approvedBy/approvedAt/expiresAt 非空、orderPublicId 一致: {"approvedBy": 22, "approvedAt": "2026-12-15T04:45:37.207394Z", "expiresAt": "2026-12-16T04:45:37.207394Z", "origin": "SIGNAL", "executionMode": "PAPER"}
+2026-12-15T04:45:38Z [PASS] R6-1 bar1 人工确认 交易详情归属资金桶: task=c4db2208-9160-4feb-ac6b-47efb5acb202 expected=c4db2208-9160-4feb-ac6b-47efb5acb202
+2026-12-15T04:45:38Z [PASS] R6-1 bar1 人工确认 计划状态 EXECUTED 且关联订单: plan=9d01c949-5cd5-4c93-a0d7-10efe6dd3ef9 status=EXECUTED order=ed04854c-6a5b-4e81-a038-4693fb9c8a04
+2026-12-15T04:45:38Z [PASS] R6-1 bar1 人工确认 唯一/对应订单 FILLED 且归属一致: {"publicId": "ed04854c-6a5b-4e81-a038-4693fb9c8a04", "status": "FILLED", "autoExecuted": false, "side": "BUY", "mode": "PAPER", "accountPublicId": "97794c94-fece-4172-849c-89f1045c982f", "instrumentId": "BINANCE:SPOT:PIR6IMYS3USDT", "strategyPublicId": "9fa93880-2f1d-4525-b72a-241c3565feaa", "direction": "LONG", "positionEffect": "OPEN", "leverage": 2, "orderSource": "PLAN"}
+2026-12-15T04:45:38Z [PASS] R6-1 bar1 人工确认 订单关联信号 id 正确: order.signal.id=223 expected=223
+2026-12-15T04:45:38Z [PASS] R6-1 bar1 人工确认 成交归属订单且数量价格一致: {"id": 14, "orderPublicId": "ed04854c-6a5b-4e81-a038-4693fb9c8a04", "instrumentId": "BINANCE:SPOT:PIR6IMYS3USDT", "side": "BUY", "quantity": "1.2755102", "price": "112", "fee": "0", "createdAt": "2026-12-15T04:45:37.670747Z"}
+2026-12-15T04:45:38Z [PASS] R6-1 bar1 人工确认 数量一致（计划/订单/成交/持仓）: plan=1.2755102 order=1.2755102 fill=1.2755102 position=1.2755102
+2026-12-15T04:45:38Z [PASS] R6-1 bar1 人工确认 持仓归属本交易资金桶且方向/数量均价正确: {"instrumentId": "BINANCE:SPOT:PIR6IMYS3USDT", "quantity": "1.2755102", "avgPrice": "112", "side": "LONG", "leverage": 2, "margin": "71.4285712", "allocationPublicId": "c4db2208-9160-4feb-ac6b-47efb5acb202"}
+2026-12-15T04:45:38Z [PASS] R6-1 bar1 人工确认 资金桶统计 ordersCount/allocatedAmount/usedAmount 一致: {"publicId": "c4db2208-9160-4feb-ac6b-47efb5acb202", "allocatedAmount": 1000.0, "usedAmount": 142.8571424, "ordersCount": 1}
+2026-12-15T04:45:38Z [PASS] R6-1 bar1 人工确认 账务恒等式 cash + position margin == 10000（容差 1e-8）: cash=9928.5714288 margin=71.4285712 delta=0E-7
+2026-12-15T04:45:38Z [PASS] R6-1 订单 autoExecuted=false 且货源 PLAN/方向 OPEN/LONG/杠杆与计划一致: {"autoExecuted": false, "direction": "LONG", "positionEffect": "OPEN", "leverage": 2, "orderSource": "PLAN"}
+2026-12-15T04:45:38Z [stage] r6-1-filled: {"T1": {"signals": 1, "plans": 1, "orders": 1, "fills": 1, "positions": 1, "shadows": 1, "cash": "9928.5714288"}, "T2": {"signals": 1, "plans": 1, "orders": 0, "fills": 0, "positions": 0, "shadows": 1, "cash": "10000"}, "T3": {"signals": 1, "plans": 1, "orders": 1, "fills": 1, "positions": 1, "shadows": 0, "cash": "9928.5714288"}}
+2026-12-15T04:45:38Z [PASS] R6-1 重复 execute（同 token）被拒绝且不新增订单: status=409 code=CONFLICT body={"code": "CONFLICT", "message": "计划未审批，当前 EXECUTED", "messageZh": "计划未审批，当前 EXECUTED"}
+2026-12-15T04:45:38Z [note] 重复 execute（同 token）实际响应与任务说明不同：接口先校验计划状态（当前 EXECUTED）返回 409，实际 status=409 code=CONFLICT；已按“被拒绝且不新增订单”记录。
+2026-12-15T04:45:38Z [PASS] R6-1 再次预检返回 allowed=true 且签发新 orderToken: {"httpStatus": 200, "allowed": true, "tokenPresent": true, "riskTier": "LOW", "equity": "10000.0", "notional": "142.86", "margin": "71.43", "checks": [{"code": "KILL_SWITCH", "pass": true, "blocking": true, "detail": "未熔断"}, {"code": "COOLDOWN", "pass": true, "blocking": true, "detail": "无冷静期"}, {"code": "RISK_LIMIT_BREACH", "pass": true, "blocking": true, "detail": "单笔风险 0.1% ≤ 上限 2.0%（低风险）"}, {"
+2026-12-15T04:45:38Z [PASS] R6-1 新 token execute 返回 409（计划未审批，当前 EXECUTED）: status=409 body={"code": "CONFLICT", "message": "计划未审批，当前 EXECUTED", "messageZh": "计划未审批，当前 EXECUTED"}
+2026-12-15T04:45:38Z [PASS] R6-1 复投 X1 bar1 签名摄入返回 200 且计数符合: status=200 {"received": 1, "changed": 0, "unchanged": 1}
+2026-12-15T04:45:48Z [PASS] R6-1 重复执行与复投后 counts/orderIds/fills/position/cash 不变: before orders=1 fills=1 positions=1 cash=9928.5714288; after orders=1 fills=1 positions=1 cash=9928.5714288
+2026-12-15T04:45:48Z [wait] 等待 132s 到 2026-12-15T04:48:00Z（+13m00s 停止 execution engine）
+2026-12-15T04:48:00Z [step] 停止 execution engine（ownership 核对）：要求 R6-1 成交已完成
+2026-12-15T04:48:00Z [PASS] R6-1 在停引擎前已完成成交: r6_1_filled=True
+2026-12-15T04:48:00Z [PASS] 停止 execution engine 包装返回 STOP_OK=1（ownership 已核对）: rc=0 OLD_PID=2433129 output=OLD_PID=2433129
+execution_pid=2433129
+execution_starttime=1155826214
+execution_cmd=tradepulse_runtime.execution_engine.main
+[e2e-env] 停止 execution engine（pid 2433129，starttime 与命令行归属已核对）
+STOP_OK=1
+2026-12-15T04:48:00Z [PASS] 旧 execution pid 已退出且 pid 文件已移除: old_pid=2433129 alive=False pid_file_exists=False
+2026-12-15T04:48:00Z [wait] 等待 139s 到 2026-12-15T04:50:20Z（+15m20s 投递 bar2 (close=113)）
+2026-12-15T04:50:20Z [step] 投递 bar2（close=113）：X1/X2/X3
+2026-12-15T04:50:20Z [PASS] bar2（close=113） 签名摄入返回 200 且计数符合: status=200 {"received": 3, "changed": 3, "unchanged": 0}
+2026-12-15T04:50:22Z [PASS] R6-1 bar2 产生第二份计划 DRAFT（orders 仍 1，不自动下单）: {"plans": [["040ddcaa-b4a2-45a8-bd3c-c60be5355865", "DRAFT", "SIGNAL"], ["9d01c949-5cd5-4c93-a0d7-10efe6dd3ef9", "EXECUTED", "SIGNAL"]], "orders": 1}
+2026-12-15T04:50:22Z [PASS] R6-1 第二份计划字段 DRAFT/SIGNAL 且 orderPublicId 为空: {"publicId": "040ddcaa-b4a2-45a8-bd3c-c60be5355865", "instrumentId": "BINANCE:SPOT:PIR6IMYS3USDT", "side": "LONG", "status": "DRAFT", "origin": "SIGNAL", "executionMode": "PAPER", "entry": "113", "stop": "105.09", "target": "136.73", "qty": "1.2642225", "executionNote": null, "orderPublicId": null, "createdAt": "2026-12-15T04:50:21.704265Z"}
+2026-12-15T04:50:22Z [PASS] R6-2 bar2 新计划 DRAFT 带冻结说明、orders 仍 0: {"plans": [["bb171253-ee7b-4a67-b443-6e5f8f9230eb", "DRAFT", "账户已冻结，未自动执行"], ["82d7bbe3-f779-4cf9-b3de-a0c4bdc6f91a", "APPROVED", "账户已冻结，未自动执行"]], "orders": 0}
+2026-12-15T04:50:22Z [PASS] R6-2 第二份计划 DRAFT 且 executionNote 冻结说明: {"publicId": "bb171253-ee7b-4a67-b443-6e5f8f9230eb", "instrumentId": "BINANCE:SPOT:PIR6CSS2LUSDT", "side": "LONG", "status": "DRAFT", "origin": "SIGNAL", "executionMode": "PAPER", "entry": "113", "stop": "105.09", "target": "136.73", "qty": "1.2642225", "executionNote": "账户已冻结，未自动执行", "orderPublicId
+2026-12-15T04:50:22Z [PASS] R6-3 bar2 产生 NEW 订单（引擎已停，fills 仍 1）: {"orders": [["beeb21e2-5bba-4c39-80a9-9950781dedb3", "NEW"], ["3331a62a-7d2d-48a2-9c59-6029385ee61b", "FILLED"]], "fills": 1}
+2026-12-15T04:50:22Z [PASS] R6-3 bar2 新订单 status=NEW、fills=1、positions=1: order=beeb21e2-5bba-4c39-80a9-9950781dedb3 fills=1 positions=1
+2026-12-15T04:50:22Z [PASS] R6-3 bar2 新计划 EXECUTED 且关联 NEW 订单: {"publicId": "fa9b633f-fb0b-4c6e-b4d7-6bde76dcad3e", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "side": "LONG", "status": "EXECUTED", "origin": "SIGNAL", "executionMode": "PAPER", "entry": "113", "stop": "105.09", "target": "136.73", "qty": "1.2642225", "executionNote": null, "orderPublicId": "be
+2026-12-15T04:50:22Z [stage] bar2-complete: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "shadows": 2, "cash": "9928.5714288"}, "T2": {"signals": 2, "plans": 2, "orders": 0, "fills": 0, "positions": 0, "shadows": 2, "cash": "10000"}, "T3": {"signals": 2, "plans": 2, "orders": 2, "fills": 1, "positions": 1, "shadows": 0, "cash": "9928.5714288"}}
+2026-12-15T04:50:22Z [wait] 等待 38s 到 2026-12-15T04:51:00Z（+16m00s 解冻 A2）
+2026-12-15T04:51:00Z [step] 解冻 A2：校验 T2 仍 PAUSED、诊断 SUSPENDED BLOCK / ACCOUNT OK、无 RESUMED
+2026-12-15T04:51:00Z [PASS] A2 解冻 unfreeze 返回 200（status=ACTIVE）: status=200 body={"publicId": "075f4bc0-8f6f-446b-8d39-eb77c443f7cc", "name": "R6 A2 PIR6CSS2LUSDT 042754", "category": "CRYPTO", "mode": "PAPER", "status": "ACTIVE", "assetClass": "CRYPTO", "currency": "USDT", "cash": "10000", "venue": "BINANCE", "balanceSource": "SYSTEM", "notes": null, "testAccount": false, "froz
+2026-12-15T04:51:00Z [PASS] R6-2 解冻后 T2 仍 PAUSED/ACCOUNT_FROZEN/enabled=true/accountStatus=ACTIVE: {"status": "PAUSED", "pauseReason": "ACCOUNT_FROZEN", "enabled": true, "accountStatus": "ACTIVE"}
+2026-12-15T04:51:00Z [PASS] R6-2 解冻后 T2 诊断：SUSPENDED 仍 BLOCK、ACCOUNT OK: status=BLOCKED checks=ENABLED=OK:交易已开启; SUSPENDED=BLOCK:交易已暂停：账户已冻结; ACCOUNT=OK:账户状态正常; RISK=OK:风控状态正常; STRATEGY=OK:策略运行中; CANDLE=OK:K 线数据已就绪; SIGNAL=INFO:最近一次信号已产生; LAST_REJECTION=INFO:执行方式为人工确认，信号生成计划后等待人工执行; BUCKET=OK:整桶型交易，额度上限为资金桶金额; TODAY_ORDERS=INFO:今日订单 0 笔
+2026-12-15T04:51:00Z [PASS] R6-2 解冻后 T2 尚无 RESUMED 日志: events=['MANUAL', 'MANUAL', 'SUSPENDED', 'ENABLED', 'CREATED']
+2026-12-15T04:51:00Z [wait] 等待 10s 到 2026-12-15T04:51:10Z（+16m10s 关闭 T3）
+2026-12-15T04:51:10Z [step] disable T3：closePositions=false
+2026-12-15T04:51:10Z [PASS] R6-3 disable T3 返回 200（enabled=false, status=OFF）: status=200 body={"publicId": "b3df89e1-cc80-4ce4-ba5d-9b06ac7992e3", "name": "R6 T3 PIR6XVYS4USDT AUTO", "origin": "MANUAL", "archived": false, "accountPublicId": "c5f635f3-f08c-4752-a1e6-57c54faa01ce", "accountName": "R6 A3 PIR6XVYS4USDT 042754", "accountCategory": "CRYPTO", "accountMode": "PAPER", "accountStatus": "ACTIVE", "strategyPublicId": "6b1abd03-c872-48a9-b452-bfac31248490", "strategyName": "R6 S3 PIR6X
+2026-12-15T04:51:10Z [PASS] R6-3 关闭后 T3 详情 enabled=false/status=OFF: {"enabled": false, "status": "OFF", "pauseReason": null}
+2026-12-15T04:51:10Z [PASS] R6-3 关闭保留持仓（positions total=1、数量不变）且现金不变: positions=1 qty_before=1.2755102 qty_after=1.2755102 cash_before=9928.5714288 cash_after=9928.5714288
+2026-12-15T04:51:10Z [PASS] R6-3 关闭后 订阅 PAUSED/OFF: {"publicId": "6496df27-275d-4f56-8e56-47703f8f7d0e", "strategyPublicId": "6b1abd03-c872-48a9-b452-bfac31248490", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "interval": "5m", "status": "PAUSED", "execution": {"mode": "OFF", "accountPublicId": null, "qty": null, "connectionPublicId": null, "allocationPublicId": null, "maxNotional": null}, "updatedAt": "2026-12-15T04:51:10.039258Z"}
+2026-12-15T04:51:10Z [PASS] R6-3 关闭后执行模式行复位为 MANUAL: query=accountPublicId=c5f635f3-f08c-4752-a1e6-57c54faa01ce&instrumentId=BINANCE:SPOT:PIR6XVYS4USDT&strategyId=49 status=200 body={"accountPublicId": "c5f635f3-f08c-4752-a1e6-57c54faa01ce", "strategyId": 49, "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "mode": "MANUAL", "maxNotionalPerOrder": null, "maxAutoOrdersPerDay": 3, "acknowledgedRisk": true, "updatedAt": "2026-12-15T04:51:10.039906Z"}
+2026-12-15T04:51:10Z [PASS] R6-3 关闭日志含 DISABLED（INFO，撤销未成交模拟挂单 1 笔）: [{"id": 219, "event": "DISABLED", "level": "INFO", "message": "关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 1 笔", "refType": null, "refPublicId": null, "createdAt": "2026-12-15T04:51:10.043493Z"}]
+2026-12-15T04:51:10Z [PASS] R6-3 原 NEW 订单已 CANCELLED，fills 仍 1: order=beeb21e2-5bba-4c39-80a9-9950781dedb3 status=CANCELLED fills=1
+2026-12-15T04:51:10Z [PASS] R6-3 关闭后诊断 ENABLED BLOCK 交易未开启: status=BLOCKED checks=ENABLED=BLOCK:交易未开启; ACCOUNT=OK:账户状态正常; RISK=OK:风控状态正常; STRATEGY=OK:策略运行中; CANDLE=OK:K 线数据已就绪; SIGNAL=INFO:最近一次信号已产生; BUCKET=OK:整桶型交易，额度上限为资金桶金额; TODAY_ORDERS=INFO:今日订单 2 笔
+2026-12-15T04:51:10Z [stage] after-disable-t3: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "shadows": 2, "cash": "9928.5714288"}, "T2": {"signals": 2, "plans": 2, "orders": 0, "fills": 0, "positions": 0, "shadows": 2, "cash": "10000"}, "T3": {"signals": 2, "plans": 2, "orders": 2, "fills": 1, "positions": 1, "shadows": 0, "cash": "9928.5714288"}}
+2026-12-15T04:51:10Z [wait] 等待 15s 到 2026-12-15T04:51:25Z（+16m25s 启动 execution engine）
+2026-12-15T04:51:25Z [step] 启动 execution engine（ownership 核对）
+2026-12-15T04:51:26Z [PASS] 重启 execution engine：START_OK=1、check_workers RC=0、出现新 live pid: rc=0 old=2433129 new=2455110 output=[e2e-env] 启动 execution engine（runtime_executor，RUNNER_ID=paper-e2e-exec）
+[e2e-env] execution engine pid 2455110，日志 /tmp/tradepulse-paper-e2e/execution.log
+[e2e-env] strategy runner / execution engine 已就绪（LISTEN 已注册）
+NEW_PID=2455110
+execution_pid=2455110
+execution_starttime=1156096214
+execution_cmd=tradepulse_runtime.execution_engine.main
+CHECK_WORKERS_RC=0
+START_OK=1
+2026-12-15T04:51:26Z [PASS] 新 execution engine pid 存活、ownership 三项与 pid 文件一致: pid=2455110 execution_pid=2455110 starttime=1156096214 cmd=tradepulse_runtime.execution_engine.main
+2026-12-15T04:51:46Z [PASS] 重启引擎 ≥20s 后原 NEW 订单仍 CANCELLED、fills 仍 1: order=beeb21e2-5bba-4c39-80a9-9950781dedb3 status=CANCELLED fills=1
+2026-12-15T04:51:46Z [wait] 等待 214s 到 2026-12-15T04:55:20Z（+20m20s 投递 X3 bar3（关闭期间））
+2026-12-15T04:55:20Z [step] 投递 X3 bar3（关闭期间）：close=114
+2026-12-15T04:55:20Z [PASS] X3 bar3（关闭期间） 签名摄入返回 200 且计数符合: status=200 {"received": 1, "changed": 1, "unchanged": 0}
+2026-12-15T04:55:20Z [wait] 等待 30s 到 2026-12-15T04:55:50Z（+20m50s T2 显式恢复（enable））
+2026-12-15T04:55:50Z [step] R6-2 显式恢复 T2：POST /trade-tasks/T2/enable {}
+2026-12-15T04:55:50Z [PASS] T2 恢复 enable 返回 200（ok=true, RUNNING, enabled=true, allocation 非空）: {"ok": true, "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "3e24e2f0-69e3-4c74-8bb6-99e361d259da"}, "failures": []}
+2026-12-15T04:55:50Z [PASS] R6-2 显式恢复后 T2 RUNNING、pauseReason=null: {"status": "RUNNING", "pauseReason": null, "enabled": true, "allocationPublicId": "3e24e2f0-69e3-4c74-8bb6-99e361d259da"}
+2026-12-15T04:55:50Z [PASS] R6-2 恢复日志含 RESUMED（恢复交易运行）: [{"id": 220, "event": "RESUMED", "level": "INFO", "message": "恢复交易运行", "refType": null, "refPublicId": null, "createdAt": "2026-12-15T04:55:50.014080Z"}]
+2026-12-15T04:55:50Z [PASS] R6-2 恢复后 订阅 ACTIVE/PAPER: {"publicId": "da6d3496-c7f0-4080-9794-d56f10caa5fc", "strategyPublicId": "3bf0a7b5-d61d-4fd0-a1fb-984a013ac0ad", "instrumentId": "BINANCE:SPOT:PIR6CSS2LUSDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "075f4bc0-8f6f-446b-8d39-eb77c443f7cc", "qty": null, "connectionPublicId": null, "allocationPublicId": "3e24e2f0-69e3-4c74-8bb6-99e361d259da", "maxNotion
+2026-12-15T04:55:50Z [wait] 等待 20s 到 2026-12-15T04:56:10Z（+21m10s 投递 X2 bar3（恢复前已收盘））
+2026-12-15T04:56:10Z [step] 投递 X2 bar3（恢复前已收盘）：close=114
+2026-12-15T04:56:10Z [PASS] X2 bar3 签名摄入返回 200 且计数符合: status=200 {"received": 1, "changed": 1, "unchanged": 0}
+2026-12-15T04:56:11Z [PASS] R6-2 bar3 产生新信号行（关闭/恢复边界）: signals=3
+2026-12-15T04:56:13Z [PASS] R6-2 bar3 信号被 SIGNAL_BEFORE_TASK_ENABLED 跳过（Java 日志按 signal id）: signalId=229 reason=SIGNAL_BEFORE_TASK_ENABLED
+2026-12-15T04:56:18Z [PASS] R6-2 bar3 无新计划/订单（plans=2, orders=0）: plans=2 orders=0 fills=0
+2026-12-15T04:56:18Z [PASS] R6-2 复投 X2 bar1+bar2 签名摄入返回 200 且计数符合: status=200 {"received": 2, "changed": 0, "unchanged": 2}
+2026-12-15T04:56:23Z [PASS] R6-2 复投冻结期 bar1/bar2 后 plans/orders/fills/positions/cash 不变（冻结期零补单）: plans=2 orders=0 fills=0 positions=0 cash=10000
+2026-12-15T04:56:23Z [late] 已超过计划时刻 3s（X3 bar3 投递后 60s 边界），立即执行
+2026-12-15T04:56:23Z [PASS] R6-3 关闭期间投递 X3 bar3 后 60s：signals 不变、orders=2（1 FILLED+1 CANCELLED）、fills=1、持仓不变: signals=2->2 orders=2 statuses=['CANCELLED', 'FILLED'] fills=1 pos=1.2755102->1.2755102->1.2755102
+2026-12-15T04:56:23Z [stage] bar3-skipped: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "shadows": 2, "cash": "9928.5714288"}, "T2": {"signals": 3, "plans": 2, "orders": 0, "fills": 0, "positions": 0, "shadows": 2, "cash": "10000"}, "T3": {"signals": 2, "plans": 2, "orders": 2, "fills": 1, "positions": 1, "shadows": 0, "cash": "9928.5714288"}}
+2026-12-15T04:56:23Z [wait] 等待 237s 到 2026-12-15T05:00:20Z（+25m20s 投递 X2 bar4 (close=115)）
+2026-12-15T05:00:20Z [step] 投递 X2 bar4（close=115）：恢复后新鲜有效行情
+2026-12-15T05:00:20Z [PASS] X2 bar4（close=115） 签名摄入返回 200 且计数符合: status=200 {"received": 1, "changed": 1, "unchanged": 0}
+  … access token 已刷新
+2026-12-15T05:00:24Z [PASS] R6-2 bar4 恢复后新鲜行情执行成交（plans=3, orders=1, fills=1, positions=1）: plans=3 orders=1 fills=1 positions=1
+2026-12-15T05:00:24Z [PASS] R6-2 bar4 显式恢复后 交易详情归属资金桶: task=3e24e2f0-69e3-4c74-8bb6-99e361d259da expected=3e24e2f0-69e3-4c74-8bb6-99e361d259da
+2026-12-15T05:00:24Z [PASS] R6-2 bar4 显式恢复后 计划状态 EXECUTED 且关联订单: plan=b5780ff9-148c-44c2-a1f3-c1dfe6766ba9 status=EXECUTED order=db3dc7c2-15c1-41eb-81d6-f806c3151355
+2026-12-15T05:00:24Z [PASS] R6-2 bar4 显式恢复后 唯一/对应订单 FILLED 且归属一致: {"publicId": "db3dc7c2-15c1-41eb-81d6-f806c3151355", "status": "FILLED", "autoExecuted": true, "side": "BUY", "mode": "PAPER", "accountPublicId": "075f4bc0-8f6f-446b-8d39-eb77c443f7cc", "instrumentId": "BINANCE:SPOT:PIR6CSS2LUSDT", "strategyPublicId": "3bf0a7b5-d61d-4fd0-a1fb-984a013ac0ad", "direction": "LONG", "positionEffect": "OPEN", "leverage": 2, "orderSource": "PLAN"}
+2026-12-15T05:00:24Z [PASS] R6-2 bar4 显式恢复后 订单关联信号 id 正确: order.signal.id=230 expected=230
+2026-12-15T05:00:24Z [PASS] R6-2 bar4 显式恢复后 成交归属订单且数量价格一致: {"id": 15, "orderPublicId": "db3dc7c2-15c1-41eb-81d6-f806c3151355", "instrumentId": "BINANCE:SPOT:PIR6CSS2LUSDT", "side": "BUY", "quantity": "1.24223602", "price": "115", "fee": "0", "createdAt": "2026-12-15T05:00:23.947384Z"}
+2026-12-15T05:00:24Z [PASS] R6-2 bar4 显式恢复后 数量一致（计划/订单/成交/持仓）: plan=1.24223602 order=1.24223602 fill=1.24223602 position=1.24223602
+2026-12-15T05:00:24Z [PASS] R6-2 bar4 显式恢复后 持仓归属本交易资金桶且方向/数量均价正确: {"instrumentId": "BINANCE:SPOT:PIR6CSS2LUSDT", "quantity": "1.24223602", "avgPrice": "115", "side": "LONG", "leverage": 2, "margin": "71.42857115", "allocationPublicId": "3e24e2f0-69e3-4c74-8bb6-99e361d259da"}
+2026-12-15T05:00:24Z [PASS] R6-2 bar4 显式恢复后 资金桶统计 ordersCount/allocatedAmount/usedAmount 一致: {"publicId": "3e24e2f0-69e3-4c74-8bb6-99e361d259da", "allocatedAmount": 1000.0, "usedAmount": 142.8571423, "ordersCount": 1}
+2026-12-15T05:00:24Z [PASS] R6-2 bar4 显式恢复后 账务恒等式 cash + position margin == 10000（容差 1e-8）: cash=9928.57142885 margin=71.42857115 delta=0E-8
+2026-12-15T05:00:24Z [PASS] R6-2 bar4 订单 autoExecuted=true 且方向 LONG/OPEN: {"autoExecuted": true, "direction": "LONG", "positionEffect": "OPEN", "leverage": 2}
+2026-12-15T05:00:24Z [stage] after-bar4-r6-2: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "shadows": 2, "cash": "9928.5714288"}, "T2": {"signals": 4, "plans": 3, "orders": 1, "fills": 1, "positions": 1, "shadows": 2, "cash": "9928.57142885"}, "T3": {"signals": 2, "plans": 2, "orders": 2, "fills": 1, "positions": 1, "shadows": 0, "cash": "9928.5714288"}}
+2026-12-15T05:00:24Z [wait] 等待 326s 到 2026-12-15T05:05:50Z（+30m50s 重新开启 T3）
+2026-12-15T05:05:50Z [step] R6-3 重新开启 T3：POST /trade-tasks/T3/enable {}
+2026-12-15T05:05:50Z [PASS] T3 重新开启 enable 返回 200（ok=true, RUNNING, enabled=true, allocation 非空）: {"ok": true, "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "bbba06aa-9a2e-40da-81d6-e66b3425418d"}, "failures": []}
+2026-12-15T05:05:50Z [PASS] R6-3 重新开启后 T3 RUNNING/enabled=true: {"status": "RUNNING", "enabled": true, "pauseReason": null}
+2026-12-15T05:05:50Z [PASS] R6-3 重新开启后 订阅 ACTIVE/PAPER: {"publicId": "6496df27-275d-4f56-8e56-47703f8f7d0e", "strategyPublicId": "6b1abd03-c872-48a9-b452-bfac31248490", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "c5f635f3-f08c-4752-a1e6-57c54faa01ce", "qty": null, "connectionPublicId": null, "allocationPublicId": "bbba06aa-9a2e-40da-81d6-e66b3425418d", "maxNotion
+2026-12-15T05:05:50Z [PASS] R6-3 重新开启日志含新的 ENABLED（开启交易：订阅已启用并绑定资金桶）: [{"id": 221, "event": "ENABLED", "level": "INFO", "message": "开启交易：订阅已启用并绑定资金桶", "refType": null, "refPublicId": null, "createdAt": "2026-12-15T05:05:50.022801Z"}]
+2026-12-15T05:05:50Z [wait] 等待 20s 到 2026-12-15T05:06:10Z（+31m10s 投递 X3 bar4+bar5）
+2026-12-15T05:06:10Z [step] 投递 X3 bar4（115）+ bar5（116）：关闭前/陈旧边界
+2026-12-15T05:06:10Z [PASS] X3 bar4+bar5 签名摄入返回 200 且计数符合: status=200 {"received": 2, "changed": 2, "unchanged": 0}
+2026-12-15T05:06:11Z [PASS] R6-3 bar4/bar5 产生新信号行: signals=4
+2026-12-15T05:06:15Z [PASS] R6-3 bar4/bar5 每个新信号都有跳过原因（SIGNAL_STALE / SIGNAL_BEFORE_TASK_ENABLED）: [{"id": 232, "barTime": "2026-12-15T05:00:00Z", "side": "BUY", "skipReason": "SIGNAL_BEFORE_TASK_ENABLED"}, {"id": 231, "barTime": "2026-12-15T04:55:00Z", "side": "BUY", "skipReason": "SIGNAL_STALE"}]
+2026-12-15T05:06:15Z [PASS] R6-3 跳过原因至少各有一个 STALE 与 BEFORE_TASK_ENABLED: reasons=['SIGNAL_BEFORE_TASK_ENABLED', 'SIGNAL_STALE']
+2026-12-15T05:06:15Z [PASS] R6-3 bar4 跳过原因为 SIGNAL_STALE，bar5 为 SIGNAL_BEFORE_TASK_ENABLED: bar4=SIGNAL_STALE bar5=SIGNAL_BEFORE_TASK_ENABLED
+2026-12-15T05:06:20Z [PASS] R6-3 bar4/bar5 跳过：无新计划/订单/成交，持仓不变（plans=2, orders=2, fills=1）: plans=2 orders=2 fills=1 pos_before=1.2755102 pos_after=1.2755102
+2026-12-15T05:06:20Z [stage] bar4-bar5-skipped: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "shadows": 2, "cash": "9928.5714288"}, "T2": {"signals": 4, "plans": 3, "orders": 1, "fills": 1, "positions": 1, "shadows": 2, "cash": "9928.57142885"}, "T3": {"signals": 4, "plans": 2, "orders": 2, "fills": 1, "positions": 1, "shadows": 0, "cash": "9928.5714288"}}
+2026-12-15T05:06:20Z [wait] 等待 240s 到 2026-12-15T05:10:20Z（+35m20s 投递 X3 bar6 (close=117)）
+2026-12-15T05:10:20Z [step] 投递 X3 bar6（close=117）：新鲜有效行情
+2026-12-15T05:10:20Z [PASS] X3 bar6（close=117） 签名摄入返回 200 且计数符合: status=200 {"received": 1, "changed": 1, "unchanged": 0}
+2026-12-15T05:10:21Z [PASS] R6-3 bar6 新计划 EXECUTED + 新订单 FILLED（fills=2）: plans=3 orders=3 fills=2 positions=1
+2026-12-15T05:10:21Z [PASS] R6-3 bar6 订单状态分布：2 FILLED + 1 CANCELLED: orders=[('00a7e631-40fa-49d7-a2ed-6dab435bb572', 'FILLED'), ('beeb21e2-5bba-4c39-80a9-9950781dedb3', 'CANCELLED'), ('3331a62a-7d2d-48a2-9c59-6029385ee61b', 'FILLED')]
+2026-12-15T05:10:21Z [PASS] R6-3 bar6 新鲜行情 交易详情归属资金桶: task=bbba06aa-9a2e-40da-81d6-e66b3425418d expected=bbba06aa-9a2e-40da-81d6-e66b3425418d
+2026-12-15T05:10:21Z [PASS] R6-3 bar6 新鲜行情 计划状态 EXECUTED 且关联订单: plan=e110149b-2372-477f-9f68-cb4194f7e20c status=EXECUTED order=00a7e631-40fa-49d7-a2ed-6dab435bb572
+2026-12-15T05:10:21Z [PASS] R6-3 bar6 新鲜行情 唯一/对应订单 FILLED 且归属一致: {"publicId": "00a7e631-40fa-49d7-a2ed-6dab435bb572", "status": "FILLED", "autoExecuted": true, "side": "BUY", "mode": "PAPER", "accountPublicId": "c5f635f3-f08c-4752-a1e6-57c54faa01ce", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "strategyPublicId": "6b1abd03-c872-48a9-b452-bfac31248490", "direction": "LONG", "positionEffect": "OPEN", "leverage": 2, "orderSource": "PLAN"}
+2026-12-15T05:10:21Z [PASS] R6-3 bar6 新鲜行情 订单关联信号 id 正确: order.signal.id=233 expected=233
+2026-12-15T05:10:21Z [PASS] R6-3 bar6 新鲜行情 成交归属订单且数量价格一致: {"id": 16, "orderPublicId": "00a7e631-40fa-49d7-a2ed-6dab435bb572", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "side": "BUY", "quantity": "1.22100122", "price": "117", "fee": "0", "createdAt": "2026-12-15T05:10:21.032433Z"}
+2026-12-15T05:10:21Z [PASS] R6-3 bar6 新鲜行情 持仓归属本交易资金桶且方向/数量均价正确: {"instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "quantity": "2.49651142", "avgPrice": "114.445414850135153798", "side": "LONG", "leverage": 2, "margin": "142.85714257", "allocationPublicId": "bbba06aa-9a2e-40da-81d6-e66b3425418d"}
+2026-12-15T05:10:21Z [PASS] R6-3 bar6 新鲜行情 资金桶统计 ordersCount/allocatedAmount/usedAmount 一致: {"publicId": "bbba06aa-9a2e-40da-81d6-e66b3425418d", "allocatedAmount": 1000.0, "usedAmount": 285.71428514, "ordersCount": 3}
+2026-12-15T05:10:21Z [PASS] R6-3 bar6 新鲜行情 账务恒等式 cash + position margin == 10000（容差 1e-8）: cash=9857.14285743 margin=142.85714257 delta=0E-8
+2026-12-15T05:10:21Z [PASS] R6-3 两次成交后持仓数量 == 成交量之和: position=2.49651142 fillsSum=2.49651142 fills=[('1.22100122', '117'), ('1.2755102', '112')]
+2026-12-15T05:10:21Z [PASS] R6-3 持仓均价 == 加权成交均价: avg=114.445414850135153798 weighted=114.4454148501351537979345594
+2026-12-15T05:10:21Z [PASS] R6-3 账务恒等式 cash + position margin == 10000（容差 1e-8）: cash=9857.14285743 margin=142.85714257 delta=0E-8
+2026-12-15T05:10:21Z [stage] bar6-filled: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "shadows": 2, "cash": "9928.5714288"}, "T2": {"signals": 4, "plans": 3, "orders": 1, "fills": 1, "positions": 1, "shadows": 2, "cash": "9928.57142885"}, "T3": {"signals": 5, "plans": 3, "orders": 3, "fills": 2, "positions": 1, "shadows": 0, "cash": "9857.14285743"}}
+2026-12-15T05:10:21Z [wait] 等待 39s 到 2026-12-15T05:11:00Z（+36m00s 复投 X3 bar6）
+2026-12-15T05:11:00Z [step] 复投 X3 bar6（原样）：changed=0, unchanged=1
+2026-12-15T05:11:00Z [PASS] 复投前快照：成交非空（fills 至少 1 条）: fills=2
+2026-12-15T05:11:00Z [PASS] 复投前快照：fills[0] 含 quantity/price/orderPublicId: {"id": 16, "orderPublicId": "00a7e631-40fa-49d7-a2ed-6dab435bb572", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "side": "BUY", "quantity": "1.22100122", "price": "117", "fee": "0", "createdAt": "2026-12-15T05:10:21.032433Z"}
+2026-12-15T05:11:00Z [PASS] 复投前快照：fills[1] 含 quantity/price/orderPublicId: {"id": 13, "orderPublicId": "3331a62a-7d2d-48a2-9c59-6029385ee61b", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "side": "BUY", "quantity": "1.2755102", "price": "112", "fee": "0", "createdAt": "2026-12-15T04:45:21.223317Z"}
+2026-12-15T05:11:00Z [PASS] 复投前快照：订单非空（orders 至少 1 条）: orders=3
+2026-12-15T05:11:00Z [PASS] 复投前快照：orders[0].publicId 非空: {"publicId": "00a7e631-40fa-49d7-a2ed-6dab435bb572", "accountPublicId": "c5f635f3-f08c-4752-a1e6-57c54faa01ce", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "side": "BUY", "quantity": "1.22100122", "price": "117", "orderType": "MARKET", "limitPrice": null, "status": "FILLED", "mode": "PAPER", "auto
+2026-12-15T05:11:00Z [PASS] 复投前快照：orders[1].publicId 非空: {"publicId": "beeb21e2-5bba-4c39-80a9-9950781dedb3", "accountPublicId": "c5f635f3-f08c-4752-a1e6-57c54faa01ce", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "side": "BUY", "quantity": "1.2642225", "price": "113", "orderType": "MARKET", "limitPrice": null, "status": "CANCELLED", "mode": "PAPER", "au
+2026-12-15T05:11:00Z [PASS] 复投前快照：orders[2].publicId 非空: {"publicId": "3331a62a-7d2d-48a2-9c59-6029385ee61b", "accountPublicId": "c5f635f3-f08c-4752-a1e6-57c54faa01ce", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "side": "BUY", "quantity": "1.2755102", "price": "112", "orderType": "MARKET", "limitPrice": null, "status": "FILLED", "mode": "PAPER", "autoE
+2026-12-15T05:11:00Z [PASS] 复投前快照：计划非空（plans 至少 1 条）: plans=3
+2026-12-15T05:11:00Z [PASS] 复投前快照：plans[0] 含 qty/orderPublicId: {"publicId": "e110149b-2372-477f-9f68-cb4194f7e20c", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "side": "LONG", "status": "EXECUTED", "origin": "SIGNAL", "executionMode": "PAPER", "entry": "117", "stop": "108.81", "target": "141.57", "qty": "1.22100122", "executionNote": null, "orderPublicId": "0
+2026-12-15T05:11:00Z [PASS] 复投前快照：计划 qty > 0: qty=1.22100122
+2026-12-15T05:11:00Z [PASS] 复投前快照：持仓非空（positions 至少 1 条）: positions=1
+2026-12-15T05:11:00Z [PASS] 复投前快照：持仓数量 > 0: quantity=2.49651142
+2026-12-15T05:11:00Z [PASS] 复投前快照：持仓 allocationPublicId == 交易资金桶: position=bbba06aa-9a2e-40da-81d6-e66b3425418d task=bbba06aa-9a2e-40da-81d6-e66b3425418d
+2026-12-15T05:11:00Z [PASS] 复投前快照：交易 allocationPublicId == 资金桶: task=bbba06aa-9a2e-40da-81d6-e66b3425418d expected=bbba06aa-9a2e-40da-81d6-e66b3425418d
+2026-12-15T05:11:00Z [PASS] 复投前快照：资金桶统计为对象且 publicId 匹配: {"publicId": "bbba06aa-9a2e-40da-81d6-e66b3425418d", "allocatedAmount": 1000.0, "usedAmount": 285.71428514, "availableAmount": 714.28571486, "equity": 1000.0, "realizedPnl": -0.14285714, "unrealizedPnl": 6.377551, "fees": 0.14285714, "closedTrades": 0, "winCount": 0, "winRate": null, "maxDrawdown": 
+2026-12-15T05:11:00Z [PASS] 复投前快照：资金桶 ordersCount 字段存在: ordersCount=3
+2026-12-15T05:11:00Z [PASS] 复投前快照：资金桶 usedAmount 字段存在: usedAmount=285.71428514
+2026-12-15T05:11:00Z [PASS] 复投前快照：账户 cash 字段存在: cash='9857.14285743'
+2026-12-15T05:11:00Z [PASS] R6-3 复投 X3 bar6 签名摄入返回 200 且计数符合: status=200 {"received": 1, "changed": 0, "unchanged": 1}
+2026-12-15T05:11:10Z [PASS] 复投后快照：成交非空（fills 至少 1 条）: fills=2
+2026-12-15T05:11:10Z [PASS] 复投后快照：fills[0] 含 quantity/price/orderPublicId: {"id": 16, "orderPublicId": "00a7e631-40fa-49d7-a2ed-6dab435bb572", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "side": "BUY", "quantity": "1.22100122", "price": "117", "fee": "0", "createdAt": "2026-12-15T05:10:21.032433Z"}
+2026-12-15T05:11:10Z [PASS] 复投后快照：fills[1] 含 quantity/price/orderPublicId: {"id": 13, "orderPublicId": "3331a62a-7d2d-48a2-9c59-6029385ee61b", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "side": "BUY", "quantity": "1.2755102", "price": "112", "fee": "0", "createdAt": "2026-12-15T04:45:21.223317Z"}
+2026-12-15T05:11:10Z [PASS] 复投后快照：订单非空（orders 至少 1 条）: orders=3
+2026-12-15T05:11:10Z [PASS] 复投后快照：orders[0].publicId 非空: {"publicId": "00a7e631-40fa-49d7-a2ed-6dab435bb572", "accountPublicId": "c5f635f3-f08c-4752-a1e6-57c54faa01ce", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "side": "BUY", "quantity": "1.22100122", "price": "117", "orderType": "MARKET", "limitPrice": null, "status": "FILLED", "mode": "PAPER", "auto
+2026-12-15T05:11:10Z [PASS] 复投后快照：orders[1].publicId 非空: {"publicId": "beeb21e2-5bba-4c39-80a9-9950781dedb3", "accountPublicId": "c5f635f3-f08c-4752-a1e6-57c54faa01ce", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "side": "BUY", "quantity": "1.2642225", "price": "113", "orderType": "MARKET", "limitPrice": null, "status": "CANCELLED", "mode": "PAPER", "au
+2026-12-15T05:11:10Z [PASS] 复投后快照：orders[2].publicId 非空: {"publicId": "3331a62a-7d2d-48a2-9c59-6029385ee61b", "accountPublicId": "c5f635f3-f08c-4752-a1e6-57c54faa01ce", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "side": "BUY", "quantity": "1.2755102", "price": "112", "orderType": "MARKET", "limitPrice": null, "status": "FILLED", "mode": "PAPER", "autoE
+2026-12-15T05:11:10Z [PASS] 复投后快照：计划非空（plans 至少 1 条）: plans=3
+2026-12-15T05:11:10Z [PASS] 复投后快照：plans[0] 含 qty/orderPublicId: {"publicId": "e110149b-2372-477f-9f68-cb4194f7e20c", "instrumentId": "BINANCE:SPOT:PIR6XVYS4USDT", "side": "LONG", "status": "EXECUTED", "origin": "SIGNAL", "executionMode": "PAPER", "entry": "117", "stop": "108.81", "target": "141.57", "qty": "1.22100122", "executionNote": null, "orderPublicId": "0
+2026-12-15T05:11:10Z [PASS] 复投后快照：计划 qty > 0: qty=1.22100122
+2026-12-15T05:11:10Z [PASS] 复投后快照：持仓非空（positions 至少 1 条）: positions=1
+2026-12-15T05:11:10Z [PASS] 复投后快照：持仓数量 > 0: quantity=2.49651142
+2026-12-15T05:11:10Z [PASS] 复投后快照：持仓 allocationPublicId == 交易资金桶: position=bbba06aa-9a2e-40da-81d6-e66b3425418d task=bbba06aa-9a2e-40da-81d6-e66b3425418d
+2026-12-15T05:11:10Z [PASS] 复投后快照：交易 allocationPublicId == 资金桶: task=bbba06aa-9a2e-40da-81d6-e66b3425418d expected=bbba06aa-9a2e-40da-81d6-e66b3425418d
+2026-12-15T05:11:10Z [PASS] 复投后快照：资金桶统计为对象且 publicId 匹配: {"publicId": "bbba06aa-9a2e-40da-81d6-e66b3425418d", "allocatedAmount": 1000.0, "usedAmount": 285.71428514, "availableAmount": 714.28571486, "equity": 1000.0, "realizedPnl": -0.14285714, "unrealizedPnl": 6.377551, "fees": 0.14285714, "closedTrades": 0, "winCount": 0, "winRate": null, "maxDrawdown": 
+2026-12-15T05:11:10Z [PASS] 复投后快照：资金桶 ordersCount 字段存在: ordersCount=3
+2026-12-15T05:11:10Z [PASS] 复投后快照：资金桶 usedAmount 字段存在: usedAmount=285.71428514
+2026-12-15T05:11:10Z [PASS] 复投后快照：账户 cash 字段存在: cash='9857.14285743'
+2026-12-15T05:11:10Z [PASS] 复投前后成交总量（fills.quantity 求和）一致: before='2.49651142' after='2.49651142'
+2026-12-15T05:11:10Z [PASS] 复投前后成交名义额（fills.quantity×price 求和）一致: before='285.71428514' after='285.71428514'
+2026-12-15T05:11:10Z [PASS] 复投前后成交归属订单 publicId一致: before=['00a7e631-40fa-49d7-a2ed-6dab435bb572', '3331a62a-7d2d-48a2-9c59-6029385ee61b'] after=['00a7e631-40fa-49d7-a2ed-6dab435bb572', '3331a62a-7d2d-48a2-9c59-6029385ee61b']
+2026-12-15T05:11:10Z [PASS] 复投前后signals 计数一致: before=5 after=5
+2026-12-15T05:11:10Z [PASS] 复投前后plans 计数一致: before=3 after=3
+2026-12-15T05:11:10Z [PASS] 复投前后orders 计数一致: before=3 after=3
+2026-12-15T05:11:10Z [PASS] 复投前后fills 计数一致: before=2 after=2
+2026-12-15T05:11:10Z [PASS] 复投前后positions 计数一致: before=1 after=1
+2026-12-15T05:11:10Z [PASS] 复投前后shadow-orders 计数一致: before=0 after=0
+2026-12-15T05:11:10Z [PASS] 复投前后订单 publicId一致: before=['00a7e631-40fa-49d7-a2ed-6dab435bb572', 'beeb21e2-5bba-4c39-80a9-9950781dedb3', '3331a62a-7d2d-48a2-9c59-6029385ee61b'] after=['00a7e631-40fa-49d7-a2ed-6dab435bb572', 'beeb21e2-5bba-4c39-80a9-9950781dedb3', '3331a62a-7d2d-48a2-9c59-6029385ee61b']
+2026-12-15T05:11:10Z [PASS] 复投前后计划 qty一致: before='1.22100122' after='1.22100122'
+2026-12-15T05:11:10Z [PASS] 复投前后计划 orderPublicId一致: before='00a7e631-40fa-49d7-a2ed-6dab435bb572' after='00a7e631-40fa-49d7-a2ed-6dab435bb572'
+2026-12-15T05:11:10Z [PASS] 复投前后持仓数量一致: before='2.49651142' after='2.49651142'
+2026-12-15T05:11:10Z [PASS] 复投前后持仓资金桶归属一致: before='bbba06aa-9a2e-40da-81d6-e66b3425418d' after='bbba06aa-9a2e-40da-81d6-e66b3425418d'
+2026-12-15T05:11:10Z [PASS] 复投前后交易资金桶归属一致: before='bbba06aa-9a2e-40da-81d6-e66b3425418d' after='bbba06aa-9a2e-40da-81d6-e66b3425418d'
+2026-12-15T05:11:10Z [PASS] 复投前后资金桶 publicId一致: before='bbba06aa-9a2e-40da-81d6-e66b3425418d' after='bbba06aa-9a2e-40da-81d6-e66b3425418d'
+2026-12-15T05:11:10Z [PASS] 复投前后资金桶 ordersCount一致: before=3 after=3
+2026-12-15T05:11:10Z [PASS] 复投前后资金桶 usedAmount一致: before='285.71428514' after='285.71428514'
+2026-12-15T05:11:10Z [PASS] 复投前后账户现金一致: before='9857.14285743' after='9857.14285743'
+2026-12-15T05:11:10Z [stage] repost-bar6: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "shadows": 2, "cash": "9928.5714288"}, "T2": {"signals": 4, "plans": 3, "orders": 1, "fills": 1, "positions": 1, "shadows": 2, "cash": "9928.57142885"}, "T3": {"signals": 5, "plans": 3, "orders": 3, "fills": 2, "positions": 1, "shadows": 0, "cash": "9857.14285743"}}
+2026-12-15T05:11:10Z == 清理 ==
+2026-12-15T05:11:10Z [PASS] 清理：A1 账户最终 ACTIVE: status=ACTIVE
+2026-12-15T05:11:10Z [PASS] 清理：A2 账户最终 ACTIVE: status=ACTIVE
+2026-12-15T05:11:10Z [PASS] 清理：A3 账户最终 ACTIVE: status=ACTIVE
+2026-12-15T05:11:10Z [PASS] 清理：关闭 T1 后最终 OFF/enabled=false: disableStatus=200 detail={"enabled": false, "status": "OFF"}
+2026-12-15T05:11:10Z [PASS] 清理：关闭 T2 后最终 OFF/enabled=false: disableStatus=200 detail={"enabled": false, "status": "OFF"}
+2026-12-15T05:11:10Z [PASS] 清理：关闭 T3 后最终 OFF/enabled=false: disableStatus=200 detail={"enabled": false, "status": "OFF"}
+2026-12-15T05:11:10Z [PASS] 清理：execution engine 最终处于运行状态: pid=2455110 alive=True
+2026-12-15T05:11:10Z 清理：execution engine 状态 pid=2455110 ownership_pid=2455110 starttime=1156096214 cmd=tradepulse_runtime.execution_engine.main
+2026-12-15T05:11:10Z 清理：T1 final enabled=False status=OFF pauseReason=None
+2026-12-15T05:11:10Z 清理：T2 final enabled=False status=OFF pauseReason=None
+2026-12-15T05:11:10Z 清理：T3 final enabled=False status=OFF pauseReason=None
+2026-12-15T05:11:10Z 清理：A1 final status=ACTIVE cash=9928.5714288
+2026-12-15T05:11:10Z 清理：A2 final status=ACTIVE cash=9928.57142885
+2026-12-15T05:11:10Z 清理：A3 final status=ACTIVE cash=9857.14285743
+2026-12-15T05:11:10Z == 清理完成 ==
+2026-12-15T05:11:10Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/006/evidence/r6-1-trade-control-20261215T042754Z.json
+
+Stages:
+  2026-12-15T04:27:55Z setup-done: {"T1": {"signals": 0, "plans": 0, "orders": 0, "fills": 0, "positions": 0, "cash": "10000"}, "T2": {"signals": 0, "plans": 0, "orders": 0, "fills": 0, "positions": 0, "cash": "10000"}, "T3": {"signals": 0, "plans": 0, "orders": 0, "fills": 0, "positions": 0, "cash": "10000"}}
+  2026-12-15T04:40:50Z bar0-zero: {"T1": {"signals": 0, "plans": 0, "orders": 0, "fills": 0, "positions": 0, "cash": "10000"}, "T2": {"signals": 0, "plans": 0, "orders": 0, "fills": 0, "positions": 0, "cash": "10000"}, "T3": {"signals": 0, "plans": 0, "orders": 0, "fills": 0, "positions": 0, "cash": "10000"}}
+  2026-12-15T04:45:37Z r6-1-waiting-manual: {"T1": {"signals": 1, "plans": 1, "orders": 0, "fills": 0, "positions": 0, "cash": "10000"}, "T2": {"signals": 1, "plans": 1, "orders": 0, "fills": 0, "positions": 0, "cash": "10000"}, "T3": {"signals": 1, "plans": 1, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.5714288"}}
+  2026-12-15T04:45:38Z r6-1-filled: {"T1": {"signals": 1, "plans": 1, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.5714288"}, "T2": {"signals": 1, "plans": 1, "orders": 0, "fills": 0, "positions": 0, "cash": "10000"}, "T3": {"signals": 1, "plans": 1, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.5714288"}}
+  2026-12-15T04:50:22Z bar2-complete: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.5714288"}, "T2": {"signals": 2, "plans": 2, "orders": 0, "fills": 0, "positions": 0, "cash": "10000"}, "T3": {"signals": 2, "plans": 2, "orders": 2, "fills": 1, "positions": 1, "cash": "9928.5714288"}}
+  2026-12-15T04:51:10Z after-disable-t3: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.5714288"}, "T2": {"signals": 2, "plans": 2, "orders": 0, "fills": 0, "positions": 0, "cash": "10000"}, "T3": {"signals": 2, "plans": 2, "orders": 2, "fills": 1, "positions": 1, "cash": "9928.5714288"}}
+  2026-12-15T04:56:23Z bar3-skipped: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.5714288"}, "T2": {"signals": 3, "plans": 2, "orders": 0, "fills": 0, "positions": 0, "cash": "10000"}, "T3": {"signals": 2, "plans": 2, "orders": 2, "fills": 1, "positions": 1, "cash": "9928.5714288"}}
+  2026-12-15T05:00:24Z after-bar4-r6-2: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.5714288"}, "T2": {"signals": 4, "plans": 3, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.57142885"}, "T3": {"signals": 2, "plans": 2, "orders": 2, "fills": 1, "positions": 1, "cash": "9928.5714288"}}
+  2026-12-15T05:06:20Z bar4-bar5-skipped: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.5714288"}, "T2": {"signals": 4, "plans": 3, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.57142885"}, "T3": {"signals": 4, "plans": 2, "orders": 2, "fills": 1, "positions": 1, "cash": "9928.5714288"}}
+  2026-12-15T05:10:21Z bar6-filled: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.5714288"}, "T2": {"signals": 4, "plans": 3, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.57142885"}, "T3": {"signals": 5, "plans": 3, "orders": 3, "fills": 2, "positions": 1, "cash": "9857.14285743"}}
+  2026-12-15T05:11:10Z repost-bar6: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.5714288"}, "T2": {"signals": 4, "plans": 3, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.57142885"}, "T3": {"signals": 5, "plans": 3, "orders": 3, "fills": 2, "positions": 1, "cash": "9857.14285743"}}
+
+226 PASS / 0 FAIL
+RESULT: PASS

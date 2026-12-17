@@ -1,0 +1,10 @@
+UTC=2026-12-16T07:17:23Z
+修复后对同一诊断类复跑（一次性副本 /tmp/pir-r10-test-build/diag-after，未进入仓库）
+expected: refresh 仍 true/true；tradeTaskLock.lock 应为 false/false 且仍抛 EntityNotFoundException
+UTC_START=2026-12-16T07:16:37Z
+cmd=mvn -o -pl tradepulse-bootstrap -Dtest=R10RollbackOnlyDiagnosticTest test
+copy=/tmp/pir-r10-test-build/diag-after (修复后工作区 + 同一诊断类；诊断类不进仓库)
+expected(after fix): refresh(task, PESSIMISTIC_WRITE) 仍 true/true；tradeTaskLock.lock(task) 应 false/false，抛 EntityNotFoundException
+R10 diag mode=refresh-pessimistic-write exception=EntityNotFoundException springTransactionRollbackOnly=true entityTransactionRollbackOnly=true
+R10 diag mode=tradeTaskLock.lock exception=EntityNotFoundException springTransactionRollbackOnly=false entityTransactionRollbackOnly=false
+exit=0

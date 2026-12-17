@@ -1,0 +1,4 @@
+$ runtime/python/.venv/bin/python -B -m pytest -q -p no:cacheprovider runtime/python/tests/test_strategy_runner_event_order.py
+...............                                                          [100%]
+15 passed in 1.40s
+EXIT=0

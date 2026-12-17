@@ -1,0 +1,34 @@
+== R10 部署 jar 身份与源码时序（主会话只读核对；未重新打包） ==
+生成时间（UTC）: 2026-12-16T12:23:29Z
+jar=/tmp/pir-r10-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+sha256=01cdd562b893e865712f87e92974fe9a0ed24eacbbed4b60c3be6979e173ba39
+jar mtime=2026-12-16 15:21:04 CST
+
+== 打包副本与工作区的差异（逐条列出） ==
+-- src/main --
+Only in tradepulse-bootstrap/src/main/resources/db/migration: V63__drop_redundant_lookup_indexes.sql
+src/main 差异条数=1
+-- src/test --
+src/test 差异条数=0
+pom.xml=same
+
+== 差异文件的归属：只在工作区存在、打包副本里没有的文件及其修改时间与 git 状态 ==
+2026-12-16 18:47:33 CST   tradepulse-bootstrap/src/main/resources/db/migration/V63__drop_redundant_lookup_indexes.sql   git status=[??]
+说明：本轮（第 10 轮）改动的主代码与测试文件都在打包之前完成；上面列出的「只在工作区存在」的文件不是本任务的修改，出现在打包之后，不在部署 jar 里。
+
+== 时序 ==
+本轮改动的最新主代码文件: 2026-12-16 14:55:58 CST tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
+jar mtime 晚于本轮改动的最新主代码文件? yes
+src/test 下最新改动的文件: 2026-12-16 15:11:48 CST tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
+
+== 本轮改动的 4 个文件与 1 个新测试类 SHA-256（工作区当前值） ==
+6e78d8d96b50f562d49983644a062005f2091cf32d1fe619168ddf927d3bc093  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskLock.java
+31d416c001e066851fc24a1fcaaaeb82e0779e4d707214163fb7415a8c2770f6  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
+1e4ad1bec535828e22bd5d1afae33c17e8d48ec37a1b45e03b3c2513f326f15f  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
+6265fee1fe4b39b907a87d9e05b903666438cc9686d22c9019143dca272f2615  docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+5307264cedb683891c5c62d45544333f771f0d09905954bc71c4508f82138c3e  docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+对照 r10-1-jar-build.txt 在打包时点记录的摘要（应与上面前三行一致）：
+  6e78d8d96b50f562d49983644a062005f2091cf32d1fe619168ddf927d3bc093
+  31d416c001e066851fc24a1fcaaaeb82e0779e4d707214163fb7415a8c2770f6
+  1e4ad1bec535828e22bd5d1afae33c17e8d48ec37a1b45e03b3c2513f326f15f
+EXIT=0

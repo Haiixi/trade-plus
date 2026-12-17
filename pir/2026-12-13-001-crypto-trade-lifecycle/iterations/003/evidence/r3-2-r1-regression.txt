@@ -1,0 +1,3 @@
+$ runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/evidence/review-r1-ordering.py
+ordered [] delayed []
+EXIT=0

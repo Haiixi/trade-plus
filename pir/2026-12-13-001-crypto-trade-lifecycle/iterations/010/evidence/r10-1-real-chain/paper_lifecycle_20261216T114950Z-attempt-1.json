@@ -1,0 +1,82 @@
+{
+  "ok": false,
+  "error": "预热 K 线投递返回 200: status=400 body={\"code\": \"VALIDATION_ERROR\", \"message\": \"candles[5] is not a closed 5m candle\", \"messageZh\": \"candles[5] 不是已收盘的 5m K 线\"}",
+  "startedAt": "2026-12-16T11:49:50Z",
+  "finishedAt": "2026-12-16T11:49:50Z",
+  "durationSec": 0.1,
+  "config": {
+    "apiBase": "http://127.0.0.1:18080",
+    "waitTimeoutSec": 120.0,
+    "javaLogPath": "/tmp/tradepulse-paper-e2e/java.log",
+    "skipBoundaryWait": false
+  },
+  "freshnessGuaranteed": true,
+  "B": "2026-12-16T11:55:00Z",
+  "objects": {
+    "symbol": "PIR1L77GUSDT",
+    "instrumentId": "BINANCE:SPOT:PIR1L77GUSDT",
+    "email": null,
+    "accountPublicId": null,
+    "indicatorPublicId": null,
+    "strategyPublicId": null,
+    "strategyVersionNo": null,
+    "strategySourceSha256": null,
+    "tradeTaskPublicId": null,
+    "subscriptionPublicId": null,
+    "allocationPublicId": null,
+    "enabledAt": null,
+    "pOpen": "2026-12-16T11:50:00Z",
+    "sOpen": "2026-12-16T11:55:00Z",
+    "rOpen": "2026-12-16T12:00:00Z",
+    "rClose": "2026-12-16T12:05:00Z",
+    "fOpen": "2026-12-16T12:05:00Z",
+    "fSignalId": null,
+    "orderPublicId": null,
+    "orderBucketProof": null
+  },
+  "subscription": {
+    "beforeEnable": null,
+    "afterEnable": null
+  },
+  "repost": {
+    "response": null,
+    "beforeRepost": null,
+    "afterRepost": null
+  },
+  "signalPayloads": null,
+  "barSignalsAtReset": null,
+  "signatureCheck": {
+    "status": 200,
+    "items": [
+      {
+        "symbol": "BTCUSDT",
+        "instrumentId": "BINANCE:SPOT:BTCUSDT",
+        "interval": "5m",
+        "latestOpenTime": null,
+        "missingBarsIn72h": 864,
+        "lagSeconds": -1
+      }
+    ]
+  },
+  "repostResponse": null,
+  "amounts": null,
+  "stages": [],
+  "checks": [
+    {
+      "name": "签名接口 checkpoints 返回 200",
+      "ok": true,
+      "detail": "status=200 body={'items': [{'symbol': 'BTCUSDT', 'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '5m', 'latestOpenTime': None, 'missingBarsIn72h': 864, 'lagSeconds': -1}]}"
+    },
+    {
+      "name": "checkpoints 回显 BTCUSDT",
+      "ok": true,
+      "detail": "[{\"symbol\": \"BTCUSDT\", \"instrumentId\": \"BINANCE:SPOT:BTCUSDT\", \"interval\": \"5m\", \"latestOpenTime\": null, \"missingBarsIn72h\": 864, \"lagSeconds\": -1}]"
+    },
+    {
+      "name": "预热 K 线投递返回 200",
+      "ok": false,
+      "detail": "status=400 body={\"code\": \"VALIDATION_ERROR\", \"message\": \"candles[5] is not a closed 5m candle\", \"messageZh\": \"candles[5] 不是已收盘的 5m K 线\"}"
+    }
+  ],
+  "notes": []
+}

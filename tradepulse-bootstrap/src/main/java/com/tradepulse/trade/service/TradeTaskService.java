@@ -10,10 +10,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -114,6 +117,8 @@ public class TradeTaskService {
     private final PaperPositionService paperPositionService;
     private final StrategyNotifyPublisher strategyNotifyPublisher;
     private final TransactionTemplate transactionTemplate;
+    private final TradeTaskLock tradeTaskLock;
+    private final AccountMembershipLock accountMembershipLock;
 
     // —— 保存（需求 §5.3 / §5.6） ——
 
@@ -185,6 +190,9 @@ public class TradeTaskService {
     public TradeTaskView patch(AuthUserPrincipal principal, String publicId, Map<String, Object> body) {
         Long userId = principal.getUserId();
         TradeTask task = queryService.requireOwned(userId, publicId);
+        // F-07：先锁交易行（第一处争用资源）。开启中改金额会先写订阅 / 执行模式行、提交时才写交易行；
+        // 不先锁交易行会与已持有交易行的关闭 / 开启 / 执行事务互相等待而死锁。
+        tradeTaskLock.lock(task);
         Strategy strategy = strategyRepository.findById(task.getStrategyId()).orElseThrow(() -> notFound("策略不存在"));
         Account account = accountRepository.findById(task.getAccountId()).orElseThrow(() -> notFound("账户不存在"));
 
@@ -343,19 +351,53 @@ public class TradeTaskService {
     /**
      * 开启：逐项前置校验并一次返回全部失败项（不抛异常，Controller 直接构造 422 响应体）；
      * 通过后同一事务里完成订阅启用、资金桶、执行模式与交易开关。
-     * 「已开启且被暂停」的交易调本方法即恢复（日志记 RESUMED）。
+     * 「已开启且被暂停」的交易调本方法即恢复（日志记 RESUMED）。属于用户主动开启，
+     * 不做批量恢复的候选资格复核（见 {@link #doEnable}）。
      */
     @Transactional
     public EnableTradeTaskResponse enable(
             AuthUserPrincipal principal, String publicId, EnableTradeTaskRequest request) {
-        return doEnable(principal, publicId, request == null ? null : request.acknowledgedRisk());
+        return doEnable(principal, publicId, request == null ? null : request.acknowledgedRisk(), null)
+                .orElseThrow(() -> new IllegalStateException("用户主动开启不应返回空结果"));
     }
 
-    /** 开启逻辑本体：校验 + 变更。供 @Transactional enable 与 resumeByReason 的事务模板共用。 */
-    EnableTradeTaskResponse doEnable(AuthUserPrincipal principal, String publicId, Boolean acknowledgedRisk) {
+    /**
+     * 开启逻辑本体：校验 + 变更。供 @Transactional enable 与 resumeByReason 的事务模板共用。
+     *
+     * <p>F-11：{@code resumeOnlyIfReason != null} 表示按原因批量恢复（{@link #resumeByReason}）。
+     * 批量恢复的候选清单在逐笔事务之前选取，期间候选可能已被关闭、已被恢复或已被删除；因此必须在
+     * 账户咨询锁与交易行锁内、实体刷新为最新已提交状态之后复核资格：只有交易仍开启且暂停原因等于
+     * {@code resumeOnlyIfReason} 才继续，否则返回 {@link Optional#empty()}（跳过：不计成功、
+     * 不记失败、不写任何状态或日志）。行锁时发现交易行已被删除（{@code EntityNotFoundException}）
+     * 也返回空。用户主动开启（单笔 enable、enable-batch、定时开启）传 {@code null}，不做资格复核，
+     * 行消失时异常照常抛出并由事务回滚。
+     */
+    Optional<EnableTradeTaskResponse> doEnable(
+            AuthUserPrincipal principal, String publicId, Boolean acknowledgedRisk, String resumeOnlyIfReason) {
         Long userId = principal.getUserId();
         TradeTask task = queryService.requireOwned(userId, publicId);
+        // F-10：与同账户冻结按账户串行（咨询锁永远是本事务第一把锁），随后由交易行锁保持行内顺序。
+        accountMembershipLock.lock(task.getAccountId());
+        // F-07：先锁交易行（第一处争用资源）。开启后续会更新资金桶 / 订阅 / 执行模式行；
+        // 若不先锁，可能与持有交易行的执行事务因争用这些行而死锁。
+        try {
+            tradeTaskLock.lock(task);
+        } catch (jakarta.persistence.EntityNotFoundException ex) {
+            if (resumeOnlyIfReason != null) {
+                // F-11 / F-12：批量恢复的候选在取锁前已被删除：按跳过处理，不写任何状态或日志。
+                return Optional.empty();
+            }
+            throw ex;
+        }
         Account account = accountRepository.findById(task.getAccountId()).orElseThrow(() -> notFound("账户不存在"));
+        // F-10：取锁后刷新账户，让「账户冻结」检查读到最新已提交状态（而非持久化上下文旧副本）。
+        accountMembershipLock.refresh(account);
+        // F-11：批量恢复在行锁内按最新实体状态复核资格（候选清单在逐笔事务之前选取，可能已过期）。
+        // 关闭先提交 → enabled=false、原因空；已恢复 → 原因空；都按跳过处理，不重新开启。
+        if (resumeOnlyIfReason != null
+                && (!task.isEnabled() || !resumeOnlyIfReason.equals(task.getSuspendedReason()))) {
+            return Optional.empty();
+        }
         Strategy strategy = strategyRepository.findById(task.getStrategyId()).orElseThrow(() -> notFound("策略不存在"));
 
         List<EnableTradeTaskResponse.Failure> failures = new ArrayList<>();
@@ -434,7 +476,7 @@ public class TradeTaskService {
         }
 
         if (!failures.isEmpty()) {
-            return EnableTradeTaskResponse.failure(queryService.viewOf(task), failures);
+            return Optional.of(EnableTradeTaskResponse.failure(queryService.viewOf(task), failures));
         }
 
         // —— 通过后：同一事务里完成四步 ——
@@ -503,7 +545,7 @@ public class TradeTaskService {
                 resumed ? "恢复交易运行" : "开启交易：订阅已启用并绑定资金桶"));
 
         String noticeZh = MODE_LIVE.equals(account.getMode()) ? LIVE_SHADOW_NOTICE_ZH : null;
-        return EnableTradeTaskResponse.success(queryService.viewOf(task), noticeZh);
+        return Optional.of(EnableTradeTaskResponse.success(queryService.viewOf(task), noticeZh));
     }
 
     // —— 关闭（需求 §5.4） ——
@@ -513,6 +555,8 @@ public class TradeTaskService {
     public TradeTaskView disable(AuthUserPrincipal principal, String publicId, boolean closePositions) {
         Long userId = principal.getUserId();
         TradeTask task = queryService.requireOwned(userId, publicId);
+        // F-07：在任何决策读取（尤其撤单查询）之前先锁交易行——先提交的执行所建订单此时可见并被撤销
+        tradeTaskLock.lock(task);
         Account account = accountRepository.findById(task.getAccountId()).orElseThrow(() -> notFound("账户不存在"));
         Strategy strategy = strategyRepository.findById(task.getStrategyId()).orElseThrow(() -> notFound("策略不存在"));
 
@@ -639,6 +683,9 @@ public class TradeTaskService {
     public void delete(AuthUserPrincipal principal, String publicId, boolean releaseAllocation) {
         Long userId = principal.getUserId();
         TradeTask task = queryService.requireOwned(userId, publicId);
+        // F-07：先锁交易行（第一处争用资源）。删除会先写订阅、删资金桶再删交易行；
+        // 与开启（先锁交易行再写订阅 / 资金桶）并发时按同一锁顺序排队。
+        tradeTaskLock.lock(task);
         // 开启中的交易不能直接删：与「归档要先关闭」一致；直接删会留下
         // 仍显示「自动」的执行模式残留（删除不走 disable 的复位流程）
         if (task.isEnabled()) {
@@ -687,6 +734,12 @@ public class TradeTaskService {
     /**
      * 按原因批量恢复某账户下暂停的交易：每个交易独立事务，单个失败不影响其它。
      * 目前 reason 只支持 ACCOUNT_FROZEN（解冻不自动恢复，由用户显式触发）。
+     *
+     * <p>F-11：候选清单在逐笔事务之前选取，可能已被并发关闭、恢复或删除。每笔事务在账户咨询锁与
+     * 交易行锁内按最新状态复核资格（{@link #doEnable} 的 {@code resumeOnlyIfReason}）：
+     * 失效候选直接跳过——不计入 {@code resumed}，不进 {@code failed}，不写任何状态或日志；
+     * 候选在取锁前已删除（{@code requireOwned} 抛 NOT_FOUND 且交易已不存在）同样按跳过处理；
+     * 其余异常仍记入 {@code failed}。
      */
     public ResumeByReasonResponse resumeByReason(AuthUserPrincipal principal, ResumeByReasonRequest request) {
         if (!TradeTask.REASON_ACCOUNT_FROZEN.equals(request.reason())) {
@@ -704,12 +757,26 @@ public class TradeTaskService {
         List<ResumeByReasonResponse.FailedTask> failed = new ArrayList<>();
         for (TradeTask task : suspended) {
             try {
-                EnableTradeTaskResponse result = transactionTemplate.execute(status ->
-                        doEnable(principal, task.getPublicId().toString(), null));
-                if (result != null && result.ok()) {
+                Optional<EnableTradeTaskResponse> result = transactionTemplate.execute(status ->
+                        doEnable(principal, task.getPublicId().toString(), null, request.reason()));
+                if (result == null || result.isEmpty()) {
+                    continue; // 候选已失效（已关闭 / 已恢复 / 已删除）：跳过，不计成功也不记失败
+                }
+                EnableTradeTaskResponse response = result.get();
+                if (response.ok()) {
                     resumed++;
-                } else if (result != null) {
-                    failed.add(new ResumeByReasonResponse.FailedTask(task.getPublicId(), result.failures()));
+                } else {
+                    failed.add(new ResumeByReasonResponse.FailedTask(task.getPublicId(), response.failures()));
+                }
+            } catch (ApiException ex) {
+                if (ex.getCode() == ErrorCode.NOT_FOUND
+                        && taskRepository.findByPublicId(task.getPublicId()).isEmpty()) {
+                    // 选取后、取锁前交易已被删除：requireOwned 在事务开头抛 NOT_FOUND，按跳过处理
+                    log.info("交易 {} 批量恢复跳过：交易已删除", task.getPublicId());
+                } else {
+                    log.warn("交易 {} 批量恢复失败：{}", task.getPublicId(), ex.getMessage());
+                    failed.add(new ResumeByReasonResponse.FailedTask(task.getPublicId(), List.of(
+                            failure("RESUME_FAILED", "恢复失败：" + ex.getMessage(), "请检查账户与策略状态后重试"))));
                 }
             } catch (RuntimeException ex) {
                 log.warn("交易 {} 批量恢复失败：{}", task.getPublicId(), ex.getMessage());
@@ -741,37 +808,114 @@ public class TradeTaskService {
         }
     }
 
-    /** 单个订阅的导入（独立事务内执行）：返回是否创建。 */
-    private boolean importSubscription(Long userId, Long subscriptionId) {
-        if (taskRepository.existsBySubscriptionId(subscriptionId)) {
-            return false;
+    /**
+     * 第 11 轮（F-10）：冻结事务内把该账户下仍处于运行状态、但尚无交易行的存量订阅导入为
+     * 「已暂停（ACCOUNT_FROZEN）」的 IMPORTED 交易并写 IMPORTED + SUSPENDED 日志，使冻结约束在
+     * 交易表上留下持久记录（解冻后首次列表或轮询前也不会恢复自动运行）。
+     *
+     * <p>调用方（{@code AccountManagementService.freeze}）已持有账户咨询锁并刷新账户、且已按 id
+     * 升序锁定既有开启交易行，账户状态尚未改为 FROZEN；本方法不取锁、不刷新账户、不建资金桶，
+     * 只做只读解析与建单。过滤条件与懒导入完全一致（ACTIVE、mode ∈ {PAPER,LIVE}、绑定账户归属
+     * 当前用户、且没有交易行），并只处理绑定到传入账户的订阅。遇到并发创建导致的唯一键冲突
+     * （{@code uq_trade_tasks_subscription}）转成 409 {@code CONFLICT}「交易正在被并发创建，请刷新后
+     * 重试冻结」（与 {@code create} 的处理一致）；其它异常保持上抛。任一失败都由冻结事务整体回滚
+     * （全有或全无）。必须在写事务中调用（{@code MANDATORY}）。
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int importRunningSubscriptionsOnFreeze(Long userId, Account account) {
+        int created = 0;
+        for (StrategySubscription subscription : subscriptionRepository.findByUserIdOrderByUpdatedAtDesc(userId)) {
+            ImportCandidate candidate = resolveImportCandidate(userId, subscription);
+            if (candidate == null || !account.getId().equals(candidate.account().getId())) {
+                continue;
+            }
+            if (taskRepository.existsBySubscriptionId(subscription.getId())) {
+                continue;
+            }
+            try {
+                createImportedTask(userId, candidate, true);
+            } catch (DataIntegrityViolationException ex) {
+                throw conflict("交易正在被并发创建，请刷新后重试冻结");
+            }
+            created++;
         }
+        return created;
+    }
+
+    /**
+     * 单个订阅的导入（独立事务内执行）：返回是否创建。
+     *
+     * <p>F-10：导入会把交易直接置为开启（{@code enabled=true}），属于「进入开启状态」的入口之一，
+     * 必须与同账户的冻结、开启、恢复按账户串行，并在锁内按最新已提交的账户状态继承暂停：
+     * 账户冻结期间首次导入的交易为「已暂停（ACCOUNT_FROZEN）」（{@code enabled=true} +
+     * {@code suspendedReason=ACCOUNT_FROZEN}，日志 IMPORTED 后追加一条 SUSPENDED），解冻后仍需
+     * 用户显式恢复（resume-by-reason）才会运行。锁前只做普通只读解析（不写任何数据、也不做
+     * 交易是否已存在的快路径判断），账户咨询锁是本事务的第一把锁；取锁并刷新账户后复核订阅
+     * 是否已被并发导入或已在冻结事务中导入（幂等）。
+     */
+    private boolean importSubscription(Long userId, Long subscriptionId) {
         StrategySubscription subscription = subscriptionRepository.findById(subscriptionId).orElse(null);
         if (subscription == null || !userId.equals(subscription.getUserId())) {
             return false;
         }
+        ImportCandidate candidate = resolveImportCandidate(userId, subscription);
+        if (candidate == null) {
+            return false;
+        }
+        Account account = candidate.account();
+        // F-10：账户咨询锁必须是本事务第一把锁（此前只有普通 SELECT）；取锁后刷新账户，
+        // 让冻结检查读到最新已提交状态，并复核并发首次导入（两个列表请求同时导入同一条订阅，
+        // 或冻结事务已把存量订阅导入为暂停交易）。
+        accountMembershipLock.lock(account.getId());
+        accountMembershipLock.refresh(account);
+        if (taskRepository.existsBySubscriptionId(subscriptionId)) {
+            return false; // 等锁期间另一请求或冻结事务已导入该订阅：幂等跳过
+        }
+        boolean frozen = Account.STATUS_FROZEN.equals(account.getStatus());
+        createImportedTask(userId, candidate, frozen);
+        return true;
+    }
+
+    /** 只读解析导入候选：存活订阅、运行中的执行配置与绑定账户；不写任何数据、不取锁。 */
+    private ImportCandidate resolveImportCandidate(Long userId, StrategySubscription subscription) {
         Map<String, Object> execution = subscription.getExecutionJson();
         String mode = execution == null ? "OFF" : String.valueOf(execution.getOrDefault("mode", "OFF"))
                 .toUpperCase(Locale.ROOT);
         if (!"ACTIVE".equals(subscription.getStatus()) || !"PAPER".equals(mode) && !"LIVE".equals(mode)) {
-            return false;
+            return null;
         }
         String accountPublicIdRaw = execution == null
                 ? null
                 : String.valueOf(execution.get("accountPublicId"));
         if (accountPublicIdRaw == null || accountPublicIdRaw.isBlank()) {
-            return false;
+            return null;
         }
         UUID accountPublicId;
         try {
             accountPublicId = UUID.fromString(accountPublicIdRaw.trim());
         } catch (IllegalArgumentException ex) {
-            return false;
+            return null;
         }
         Account account = accountRepository.findByPublicIdAndUserId(accountPublicId, userId).orElse(null);
         if (account == null) {
-            return false; // 账户已不存在：跳过
+            return null; // 账户已不存在：跳过
         }
+        return new ImportCandidate(subscription, execution, account);
+    }
+
+    private record ImportCandidate(
+            StrategySubscription subscription, Map<String, Object> execution, Account account) {
+    }
+
+    /**
+     * 按候选创建 IMPORTED 交易并落日志（调用方负责幂等复核与冻结状态判定）：
+     * {@code frozen=true} 时保留开启意图并置 {@code suspendedReason=ACCOUNT_FROZEN}，
+     * IMPORTED 后追加 SUSPENDED 日志，必须由用户显式恢复才会运行。
+     */
+    private void createImportedTask(Long userId, ImportCandidate candidate, boolean frozen) {
+        StrategySubscription subscription = candidate.subscription();
+        Map<String, Object> execution = candidate.execution();
+        Account account = candidate.account();
 
         // 金额与占额方式（需求 §5.3）：execution_json 有 maxNotional → 子额度型、amount=maxNotional；
         // 没有 → 整桶型（不占子额度、恢复后不新增名义上限），金额回退：桶金额 →（现金 − 已分配合计，
@@ -825,6 +969,10 @@ public class TradeTaskService {
                 subscription.getId(), subscription.getInstrumentId(), subscription.getBarInterval(),
                 amount.signum() > 0 ? amount : BigDecimal.ONE, executionMode, TradeTask.ORIGIN_IMPORTED);
         task.setEnabled(true);
+        if (frozen) {
+            // F-10：冻结期间首次导入为「已暂停」：保留开启意图，但必须由用户显式恢复才会运行。
+            task.setSuspendedReason(TradeTask.REASON_ACCOUNT_FROZEN);
+        }
         task.setAllocationId(allocation == null ? null : allocation.getId());
         task.setSharedBucket(sharedBucket);
         taskRepository.saveAndFlush(task);
@@ -832,7 +980,11 @@ public class TradeTaskService {
                 task.getId(), userId, TradeTaskLog.EVENT_IMPORTED,
                 "由已有的订阅执行配置导入（策略 × 标的 × 周期 " + subscription.getInstrumentId()
                         + " @" + subscription.getBarInterval() + "）"));
-        return true;
+        if (frozen) {
+            logRepository.save(TradeTaskLog.warn(
+                    task.getId(), userId, TradeTaskLog.EVENT_SUSPENDED,
+                    "账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）"));
+        }
     }
 
     private StrategyAllocation resolveImportAllocation(

@@ -1,0 +1,49 @@
+UTC=2026-12-16T03:07:34Z
+COMMAND=bash scripts/e2e/paper_lifecycle_env.sh status
+
+== PAPER 验收隔离环境状态 ==
+postgres        : 容器 tradepulse-paper-e2e-pg running
+pg-ownership     : created_by_script=1，容器 ID 与记录一致（1f590221b9fa1fcfe7e94d66f2fbaa6b42b433157d923fa54cf906b7cec0a2c4）
+postgres        : 就绪（127.0.0.1:55432/tradepulse_e2e）
+java-api         : 未监听 127.0.0.1:18080
+python-runtime   : 未监听 127.0.0.1:18091
+strategy-runner  : 未运行（/tmp/tradepulse-paper-e2e/runner.pid）
+execution-engine : 未运行（/tmp/tradepulse-paper-e2e/execution.pid）
+
+结论：degraded（详见各组件行与 /tmp/tradepulse-paper-e2e/*.log）
+STATUS_EXIT=1
+--- ownership.env（pid/starttime/cmd 四项） ---
+java_pid=2822555
+java_starttime=1160405132
+java_cmd=/tmp/pir-r8-final-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+runtime_pid=1725203
+runtime_starttime=1148976146
+runtime_cmd=tradepulse_runtime.main:app
+runner_pid=2075975
+runner_starttime=1151295758
+runner_cmd=tradepulse_runtime.strategy_runner.main
+execution_pid=2884458
+execution_starttime=1161191746
+execution_cmd=tradepulse_runtime.execution_engine.main
+--- 进程存活实测（/proc） ---
+java: pid=2822555 alive=no
+runtime: pid=1725203 alive=no
+runner: pid=2075975 alive=no
+execution: pid=2884458 alive=no
+--- 各日志末行（记录外部停机痕迹） ---
+== java.log ==
+2026-12-16T08:47:42.358+08:00  INFO 2822555 --- [tradepulse] [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-16T08:47:42.365+08:00  INFO 2822555 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-16T08:47:42.384+08:00  INFO 2822555 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+== runtime.log ==
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [1725203]
+== runner.log ==
+2026-12-16 08:47:10,577 INFO tradepulse_runtime.strategy_runner.registry registry refreshed: 11 ACTIVE strategies
+2026-12-16 08:47:42,177 INFO strategy_runner shutting down…
+2026-12-16 08:47:42,177 INFO strategy_runner strategy_runner stopped
+== execution.log ==
+2026-12-16 08:45:28,910 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 08:46:29,570 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 08:47:30,242 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED

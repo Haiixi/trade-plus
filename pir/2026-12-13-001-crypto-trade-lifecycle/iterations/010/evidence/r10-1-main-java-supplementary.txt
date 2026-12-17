@@ -1,0 +1,30 @@
+== R10 主会话补充复跑：撮合 / 模拟盘 / 订阅 / 交易邻近服务的 Java 测试类（亲自执行） ==
+副本: /tmp/pir-r10-accept-build（一次性；从工作区复制 pom 与 tradepulse-bootstrap，不含 target）
+test classes: 15
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=PaperOrderSemanticsApiTest,PaperMarginEngineContractTest,PaperApiTest,PaperPositionDirectionApiTest,PaperPositionCleanupApiTest,PaperAccountDeletionApiTest,KillSwitchOrderOpeningGateTest,PositionPlanMatcherTest,SubscriptionApiTest,TradeTaskCopyServiceTest,TradeTaskExportServiceTest,TradeTaskBacktestServiceTest,TradeTaskScheduleTest,ExecutionModeGuardTest,ExecutionModeAndTagTest test
+start 2026-12-16T10:28:30Z
+end 2026-12-16T10:29:48Z
+mvn exit=1
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.161 s -- in com.tradepulse.trade.domain.TradeTaskScheduleTest
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.304 s -- in com.tradepulse.trade.service.TradeTaskCopyServiceTest
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.416 s -- in com.tradepulse.trade.service.TradeTaskExportServiceTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.127 s -- in com.tradepulse.trade.service.TradeTaskBacktestServiceTest
+Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.012 s -- in com.tradepulse.position.domain.PositionPlanMatcherTest
+Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.515 s -- in com.tradepulse.position.service.ExecutionModeGuardTest
+Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.115 s -- in com.tradepulse.position.service.KillSwitchOrderOpeningGateTest
+Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.012 s -- in com.tradepulse.position.service.ExecutionModeAndTagTest
+Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 23.93 s -- in com.tradepulse.paper.PaperPositionDirectionApiTest
+Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.143 s -- in com.tradepulse.paper.PaperApiTest
+Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.853 s -- in com.tradepulse.paper.PaperOrderSemanticsApiTest
+Tests run: 1, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 3.642 s <<< FAILURE! -- in com.tradepulse.paper.PaperMarginEngineContractTest
+com.tradepulse.paper.PaperMarginEngineContractTest.pythonMarginIntegrationTestsRunAgainstMigratedSchema -- Time elapsed: 1.174 s <<< ERROR!
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.826 s -- in com.tradepulse.paper.PaperAccountDeletionApiTest
+Tests run: 24, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.719 s -- in com.tradepulse.paper.PaperPositionCleanupApiTest
+Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.416 s -- in com.tradepulse.subscription.SubscriptionApiTest
+  PaperMarginEngineContractTest.pythonMarginIntegrationTestsRunAgainstMigratedSchema:66->locateRepoRoot:152 IllegalState repository root not found from /tmp/pir-r10-accept-build/tradepulse-bootstrap
+  [INFO]
+  [ERROR] Tests run: 127, Failures: 0, Errors: 1, Skipped: 0
+Tests run: 127, Failures: 0, Errors: 1, Skipped: 0
+BUILD FAILURE
+副本 src 与工作区差异条数=0
+EXIT=1

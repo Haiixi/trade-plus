@@ -287,6 +287,15 @@ class SignalPlanPollerTest {
         StrategySubscription subscription = newSubscription(
                 strategy, userId, instrumentId, "1m", paperExecution(account));
         Instant base = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.DAYS);
+        // 夹具修正（R2-1）：新鲜度改为按 bar 收盘时点判，bar 必须刚收盘（收盘 ≈ now）才能通过；
+        // 每天 00:00 起 4 根 1m bar 的收盘都在 04:00 前，会整体陈旧。改为「当前分钟往前 3 分钟」的
+        // 连续 4 根，既保持同一自然日的「日上限」语义，又让 4 根 bar 的收盘都落在 now 附近。
+        Instant lastMinute = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        base = lastMinute.minusSeconds(180);
+        if (base.isBefore(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.DAYS))) {
+            // 跨日边界（UTC 00:00–00:04 运行）：退回当日 00:00，保证 4 根 bar 仍属同一自然日
+            base = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.DAYS);
+        }
         freshCursorAtHead();
         List<Signal> signals = new java.util.ArrayList<>();
         for (int i = 0; i < 4; i++) {
@@ -469,7 +478,7 @@ class SignalPlanPollerTest {
         assertThat(shadows.get(0).getEntryPrice().compareTo(bar.getClose())).isZero();
     }
 
-    // —— 场景 6：信号早于 max-age → 跳过 ——
+    // —— 场景 6：信号 bar 收盘早于 max-age（补写时间不重置有效期）→ 跳过 ——
 
     @Test
     void staleSignalIsSkipped() {
@@ -478,13 +487,15 @@ class SignalPlanPollerTest {
         String instrumentId = ensureCryptoInstrument("SPS");
         Strategy strategy = newStrategy(userId, instrumentId, "1d");
         newSubscription(strategy, userId, instrumentId, "1d", paperExecution(account));
-        Candle bar = seedBar(instrumentId, "1d", 100);
+        // 夹具修正（R2-1）：新鲜度改按 bar 收盘时点判。补写信号写库时间仍是 now，
+        // 但该 1d bar 的收盘时点（open + 1d）已是 10 分钟前 → 按新口径应判陈旧。
+        Instant barTime = Instant.now().minusSeconds(86400 + 600)
+                .truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        Candle bar = seedBarAt(instrumentId, "1d", 100, barTime);
         // 游标先行置于当前最大信号 id：模拟已部署系统，避免本测试首轮触发游标初始化而跳过新信号
         freshCursorAtHead();
         Signal signal = newSignal(strategy.getId(), null, instrumentId, "1d",
                 "BUY", bar.getOpenTime(), Map.of("stop", "90", "target", "130"));
-        signal.setCreatedAt(Instant.now().minusSeconds(600));
-        signalRepository.save(signal);
 
         poller.pollOnce();
 

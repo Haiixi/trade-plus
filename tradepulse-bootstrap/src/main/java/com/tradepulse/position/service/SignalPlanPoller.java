@@ -2,6 +2,8 @@ package com.tradepulse.position.service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -20,6 +22,7 @@ import com.tradepulse.auth.repo.UserRepository;
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.book.domain.Book;
 import com.tradepulse.book.repo.BookRepository;
+import com.tradepulse.chart.support.ChartBarClock;
 import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.paper.domain.Account;
@@ -117,6 +120,7 @@ public class SignalPlanPoller {
     private final PaperPositionService paperPositionService;
     private final UserRepository userRepository;
     private final com.tradepulse.trade.repo.TradeTaskRepository tradeTaskRepository;
+    private final com.tradepulse.trade.repo.TradeTaskLogRepository tradeTaskLogRepository;
     private final TransactionTemplate transactionTemplate;
     private final JsonMapper jsonMapper;
     private final MeterRegistry meterRegistry;
@@ -125,7 +129,7 @@ public class SignalPlanPoller {
     @Value("${tradepulse.execution.signal-plan-enabled:true}")
     private boolean enabled = true;
 
-    /** 信号最大回看年龄（秒）：更旧的信号按过期价格下单没有意义，只推进游标。 */
+    /** 信号最大回看年龄（秒）：按 bar 收盘时点计——更旧的信号按过期价格下单没有意义，只推进游标。 */
     @Value("${tradepulse.execution.signal-plan-max-age-seconds:300}")
     private long maxAgeSeconds = 300;
 
@@ -143,6 +147,14 @@ public class SignalPlanPoller {
 
     /** 上次结算时间戳（内存态，单实例部署；进程重启后首轮会补一次结算）。 */
     private volatile long lastSettleAtMillis = 0L;
+
+    /** 轮询时钟：生产 UTC 系统时钟；测试注入固定时钟以覆盖「开启后补算已收盘旧 bar」的时间边界。 */
+    private Clock clock = Clock.systemUTC();
+
+    /** 测试注入时钟（包级可见）：只影响 {@link #pollOnce()} 的当前时间判定。 */
+    void useClock(Clock clock) {
+        this.clock = clock == null ? Clock.systemUTC() : clock;
+    }
 
     @Scheduled(fixedDelayString = "${tradepulse.execution.signal-plan-poll-millis:5000}")
     public void poll() {
@@ -163,7 +175,7 @@ public class SignalPlanPoller {
         List<Signal> signals = signalRepository.findByIdGreaterThanOrderByIdAsc(
                 lastId, PageRequest.of(0, BATCH));
         long newest = lastId;
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         for (Signal signal : signals) {
             try {
                 CreatedPlan created = handleSignal(signal, now);
@@ -234,7 +246,13 @@ public class SignalPlanPoller {
                 || shadowOrderRepository.findBySignalId(signal.getId()).isPresent()) {
             return null;
         }
-        if (signal.getCreatedAt().isBefore(now.minusSeconds(maxAgeSeconds))) {
+        // 新鲜度按 bar 收盘时点判：runner 补算历史行情时写库时间永远是「刚刚」，
+        // 用 createdAt 判会让开启前收盘的旧 bar 通过（P0 自动下单边界）
+        Instant barClosedAt = barClosedAt(signal);
+        if (barClosedAt.isBefore(now.minusSeconds(maxAgeSeconds))) {
+            log.info("信号 #{} 跳过自动交易 SIGNAL_STALE: bar 收盘 {} 距今 {} 秒 > {}",
+                    signal.getId(), barClosedAt,
+                    Duration.between(barClosedAt, now).toSeconds(), maxAgeSeconds);
             return null;
         }
         Side side = parseSide(signal.getSide());
@@ -244,6 +262,13 @@ public class SignalPlanPoller {
         PermissionPayload permission = PermissionPayload.from(signal.getPayload());
         ExecutionContext ctx = resolveContext(signal);
         if (ctx == null) {
+            return null;
+        }
+        // 交易生效时间边界：开启前已收盘的 bar 不得建计划 / 记影子 / 反向平仓（补写时间不重置有效期）
+        Instant taskEffectiveAt = resolveTaskEffectiveAt(ctx.tradeTaskId());
+        if (taskEffectiveAt != null && barClosedAt.isBefore(taskEffectiveAt)) {
+            log.info("信号 #{} 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 {} 早于交易 {} 生效时间 {}",
+                    signal.getId(), barClosedAt, ctx.tradeTaskId(), taskEffectiveAt);
             return null;
         }
         // B30：先落权限状态（含变化提醒），即使后续因缺少 K 线跳过也能观测
@@ -613,6 +638,21 @@ public class SignalPlanPoller {
     /** 账户不是 PAPER 模式时一律按 LIVE 通道处理（只记影子，不建计划），与 execution_json 声明无关。 */
     private static ExecutionChannel channelOf(Account account, ExecutionChannel declared) {
         return "PAPER".equalsIgnoreCase(account.getMode()) ? declared : ExecutionChannel.LIVE;
+    }
+
+    /**
+     * 交易生效时间：最近一次 ENABLED / RESUMED 日志时间；没有开启日志（如导入的存量交易）
+     * 回退交易创建时间。无交易归因（融合组合 / 遗留策略路径）返回 null = 不约束。
+     * 所有开启路径（手动开启、resumeByReason、定时开启）都经 TradeTaskService.doEnable 写这两类日志。
+     */
+    private Instant resolveTaskEffectiveAt(Long tradeTaskId) {
+        if (tradeTaskId == null) {
+            return null;
+        }
+        return tradeTaskLogRepository.findLatestEnabledAt(tradeTaskId)
+                .orElseGet(() -> tradeTaskRepository.findById(tradeTaskId)
+                        .map(com.tradepulse.trade.domain.TradeTask::getCreatedAt)
+                        .orElse(null));
     }
 
     private ExecutionContext fromExecutionJson(
@@ -1192,6 +1232,27 @@ public class SignalPlanPoller {
                 .findByInstrumentIdAndBarIntervalAndOpenTimeBetweenOrderByOpenTimeAsc(
                         instrumentId, barInterval, barTime, barTime);
         return candles.isEmpty() ? null : candles.get(0);
+    }
+
+    /**
+     * bar 收盘时点 = 信号 bar 的 open_time + 周期时长（与图表一致：1M 用 plusMonths、1y 用 plusYears，
+     * 其余周期固定时长，统一走 {@link ChartBarClock#closeTime}）。
+     * 新鲜度 / 交易生效时间都按这个时刻判定——runner 补算历史行情时写库时间永远是「刚刚」，
+     * 用 createdAt 判会让陈旧 K 线通过。周期未知或 bar_time 为空时回退 createdAt（旧行为）。
+     */
+    static Instant barClosedAt(Signal signal) {
+        Instant created = signal.getCreatedAt();
+        Instant barTime = signal.getBarTime();
+        if (barTime == null) {
+            return created;
+        }
+        try {
+            // null 周期归一成空串：closeTime 对未知周期抛 IllegalArgumentException，由下面统一回退
+            String interval = signal.getBarInterval() == null ? "" : signal.getBarInterval();
+            return ChartBarClock.closeTime(barTime, interval);
+        } catch (IllegalArgumentException unsupported) {
+            return created;
+        }
     }
 
     /** 截至信号 K 线（含）往前 ATR_WINDOW 根的 ATR(14)（窗口内最后 ATR_LENGTH 根真实波幅均值）。 */

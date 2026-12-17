@@ -1,0 +1,11 @@
+== 受保护测试文件最终摘要 ==
+154eb37bc30c6ad579e294841db714947ab7ab0ff2aec1ea6b9ca2ce084c2484  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
+b3e6eb2333a85b800b57a57f76f989927d5028864d1081ecd79a8a25af0c7b56  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradePlanOpeningGuardApiTest.java
+7b8e3e8afe203ecdb6e38e8b99d8b4420d225c64ec48f538fbcf21545220d1c0  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskOpeningInterleaveApiTest.java
+8f7dc2082e830826b363a881b48c22a3617907a1906a48248d0b9a777b358b4b  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeMembershipInterleaveApiTest.java
+
+== iterations/006–010 未改动校验（本轮评审脚本运行前后全量 sha256 对比一致；无新增临时目录） ==
+files checked: 225
+iterations/006-010 digests unchanged: yes
+residual temp dirs under iterations/007-010: 0
+iterations/006 files newer than iteration 011 start: 0

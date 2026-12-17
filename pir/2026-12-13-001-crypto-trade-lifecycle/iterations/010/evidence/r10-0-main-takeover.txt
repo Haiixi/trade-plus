@@ -1,0 +1,20 @@
+== R10 接手核验（主会话；只读） ==
+核验时间: 2026-12-16 14:18:23 CST
+分支: features/261213-trend-smc-full-chain；上游: origin/features/261213-trend-smc-full-chain
+HEAD / 上游 / 远端 ls-remote: be198625602b82572dfd27949afd4f08a233f338 / be198625602b82572dfd27949afd4f08a233f338 / be198625602b82572dfd27949afd4f08a233f338
+暂存区文件数: 0；未提交项: 41
+state（接手前）: phase=ITERATING status=CHANGES_REQUESTED iteration=10 pir_version=2.3.0
+artifacts: plan=plan.md, implementation_prompt=implementation-prompt.md, acp_plan=None, repair_prompt=iterations/010/repair-prompt.md, implementation_report=None, review_report=None
+base_revision=be198625602b82572dfd27949afd4f08a233f338 current_revision=be198625602b82572dfd27949afd4f08a233f338
+current_dirty_files 与 git status 一致: True（41 项）
+活动提示词: iterations/010/repair-prompt.md；首行: Prompt status: READY
+history 条数: 9；末条: iteration=9 conclusion=CHANGES_REQUESTED open_findings=['F-10', 'F-11', 'F-12']
+第 9 轮报告的 36 份归属文件 SHA-256 逐份比对: 36 份，不一致 0 份 []
+第 9 轮实施报告 SHA-256: ea9daaadff481abd8e8eee412f30aad3997bd2031664188dc047782f5c8cb60d
+  94c9ed141b682f7f pir/2026-12-13-001-crypto-trade-lifecycle/iterations/009/evidence/review-resume-membership.py
+  d990a0e0363bdf46 pir/2026-12-13-001-crypto-trade-lifecycle/iterations/008/evidence/review-freeze-membership.py
+  fd54679467498c98 pir/2026-12-13-001-crypto-trade-lifecycle/iterations/007/evidence/review-interleave.py
+  6ded2e7fa3ae6bd2 pir/2026-12-13-001-crypto-trade-lifecycle/iterations/007/evidence/review-flow.py
+  8f7dc2082e830826 tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeMembershipInterleaveApiTest.java
+  7b8e3e8afe203ecd tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskOpeningInterleaveApiTest.java
+  b3e6eb2333a85b80 tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradePlanOpeningGuardApiTest.java

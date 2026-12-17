@@ -1,0 +1,204 @@
+{
+  "timestamp": "2026-12-01T11:04:30.660Z",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "screenshots": [
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots-r2/r3_indicators_no_overlap.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots-r2/r4_picker_wide.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots-r2/r2_initial_viewport_1d.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots-r2/r4_smc_modal_scrolled_sticky.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots-r2/r6_en_chart_page.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots-r2/r6_en_smc_modal.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots-r2/r7_fullscreen_clean.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots-r2/r7_fullscreen_modal.png"
+  ],
+  "cases": {
+    "R3": {
+      "pass": true,
+      "facts": {
+        "found": true,
+        "scrollY": 0,
+        "rect": {
+          "x": 1314.03125,
+          "y": 817.578125,
+          "width": 74.96875,
+          "height": 34,
+          "cx": 1351.515625,
+          "cy": 834.578125
+        },
+        "hitTag": "BUTTON",
+        "hitText": "查看配置",
+        "hitClass": "btn btn-sm",
+        "hitIsBtnOrChild": true
+      }
+    },
+    "R1": {
+      "pass": true,
+      "facts": {
+        "url": "/markets/crypto/BINANCE%3ASWAP%3AETH-USDT",
+        "canvasCount": 14,
+        "exceptionsSoFar": 0
+      }
+    },
+    "R2": {
+      "pass": true,
+      "facts": {
+        "range": {
+          "from": 140,
+          "to": 315
+        },
+        "barCount": null,
+        "dbgKeys": [
+          "main",
+          "sub",
+          "range"
+        ],
+        "visibleBars": 175,
+        "rightPadding": null,
+        "smcItem": {
+          "cx": 1211,
+          "cy": 420.796875,
+          "checked": false,
+          "text": "SMC 结构 · Smart Money Concepts平台指标"
+        }
+      }
+    },
+    "R4": {
+      "pass": true,
+      "facts": {
+        "pickerMeasure": {
+          "found": true,
+          "menuWidth": 375.109375,
+          "menuHeight": 310.1875,
+          "badgeRects": [
+            {
+              "width": 42,
+              "height": 24,
+              "text": "平台"
+            },
+            {
+              "width": 42,
+              "height": 24,
+              "text": "平台"
+            }
+          ],
+          "singleLineBadge": true
+        },
+        "sticky": {
+          "scrollTop": 1452,
+          "tabsRect": {
+            "top": 122,
+            "bottom": 167.921875,
+            "height": 45.921875
+          },
+          "scrollerTop": 122,
+          "isStickyAtTop": true,
+          "langSelectValue": "English",
+          "langSelectWidth": 126
+        },
+        "styleTabSwitched": true
+      }
+    },
+    "R5": {
+      "pass": true,
+      "facts": {
+        "initialValue": "5",
+        "valueAfterClear": "",
+        "legendAfter7": true,
+        "legendAfterReset": true
+      }
+    },
+    "R6": {
+      "pass": true,
+      "facts": {
+        "page": {
+          "hasRecent": true,
+          "hasClear": true,
+          "hasLoadOlder": true,
+          "hasSMCName": true,
+          "hasSwingHigh": true,
+          "hasSwingLow": true
+        },
+        "modal": {
+          "hasHistorical": true,
+          "hasColored": true,
+          "hasModeLabel": true,
+          "hasStyleLabel": true,
+          "selects": [
+            {
+              "selectedText": "Historical",
+              "width": 142
+            },
+            {
+              "selectedText": "Colored",
+              "width": 142
+            },
+            {
+              "selectedText": "All",
+              "width": 126
+            },
+            {
+              "selectedText": "All",
+              "width": 126
+            },
+            {
+              "selectedText": "Tiny",
+              "width": 126
+            },
+            {
+              "selectedText": "All",
+              "width": 126
+            }
+          ]
+        }
+      }
+    },
+    "R7": {
+      "pass": true,
+      "facts": {
+        "fullscreen": {
+          "hasBodyClass": true,
+          "topbarHidden": true,
+          "toolbarVisible": true,
+          "btn1dTop": 224.203125,
+          "sigTop": 224.203125
+        },
+        "modalOpenInFs": true,
+        "afterEsc1": {
+          "modalClosed": true,
+          "stillFullscreen": true
+        },
+        "afterEsc2": {
+          "exitedFullscreen": true
+        },
+        "drag": {
+          "rangeBeforeDrag": {
+            "from": 140,
+            "to": 315
+          },
+          "rangeAfterDrag": {
+            "from": 157.86466165413532,
+            "to": 332.8646616541353
+          },
+          "rangeAfterReset": {
+            "from": 140,
+            "to": 315
+          }
+        }
+      }
+    }
+  },
+  "diagnostics": {
+    "consoleErrorCount": 0,
+    "consoleErrors": [],
+    "consoleWarningCount": 0,
+    "autoSizeWarningCount": 0,
+    "consoleWarnings": [],
+    "exceptionCount": 0,
+    "exceptions": [],
+    "httpErrorCount": 0,
+    "httpErrors": []
+  }
+}

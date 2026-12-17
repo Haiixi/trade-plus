@@ -1,0 +1,35 @@
+# R2-2 / AC-2 修复前后差异：评审复现脚本（未改动）
+# 脚本: pir/2026-12-13-001-crypto-trade-lifecycle/evidence/review-r1-ordering.py
+# sha256: d88e8812797c9a34cca8b333fcd99076a277a44b192d3e3da284f57197de4f18
+# 时间: 2026-12-14T05:01:59Z
+
+## 修复前（第 1 轮交付状态；在临时目录重建，不改动工作区）
+- 临时根: /tmp/pir-r2-before/repo（目录结构与仓库相同，脚本按自身位置 parents[3]/runtime/python 导入）
+- engine.py = 第 1 轮版本（sha256 2518d396331aaecb62201212774fc657150aa81426c6a0f654da20fe9edfa5e9，与首轮实施报告修改表一致）
+- executor.py / app.py = HEAD be19862 版本（第 1 轮未改动，sha256 与 git show HEAD 一致）
+- db.py = 当前文件（自第 1 轮起未变，sha256 8424e4654e012c20aab335295a863675eda552b9a37c6ab9188757766a37398a）
+- tests/test_strategy_runner_indicator_ctx.py = 当前文件（_patch_db 等夹具名未变）
+
+$ cd /tmp/pir-r2-before/repo && /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -B -c "<按脚本同样的 sys.path.insert 后打印 engine/executor 的 __file__>"
+engine  : /tmp/pir-r2-before/repo/runtime/python/tradepulse_runtime/strategy_runner/engine.py
+executor: /tmp/pir-r2-before/repo/runtime/python/tradepulse_runtime/strategy_runner/executor.py
+
+$ cd /tmp/pir-r2-before/repo && /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/evidence/review-r1-ordering.py
+ordered [] delayed [(3, 'SELL', 13.0, 11.0)]
+Traceback (most recent call last):
+  File "/tmp/pir-r2-before/repo/pir/2026-12-13-001-crypto-trade-lifecycle/evidence/review-r1-ordering.py", line 52, in <module>
+    assert delayed == ordered, "迟到的第 3 根使用了未来策略状态"
+           ^^^^^^^^^^^^^^^^^^
+AssertionError: 迟到的第 3 根使用了未来策略状态
+exit=1
+
+## 修复后（当前工作区）
+
+$ cd /root/workspace/projects/trade-pulse && runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/evidence/review-r1-ordering.py
+ordered [] delayed []
+exit=0
+
+## 修复后：本轮新增回归用例
+........                                                                 [100%]
+8 passed in 0.65s
+exit=0

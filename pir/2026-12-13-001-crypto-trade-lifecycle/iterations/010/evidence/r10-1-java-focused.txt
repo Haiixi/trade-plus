@@ -1,0 +1,46 @@
+# R10-1 Java focused regression
+# command: mvn -o -pl tradepulse-bootstrap -Dtest=trade.TradePlanOpeningGuardApiTest,trade.service.TradeTaskDiagnosisServiceTest,trade.TradeTaskOpeningInterleaveApiTest,trade.TradeTaskApiTest,trade.TradeTaskFreezeMembershipInterleaveApiTest,position.service.OrderTokenStoreTest,position.service.SignalPlanPollerTradeBoundaryTest,position.service.SignalPlanPollerTest,position.service.PositionPlanServiceTest,position.service.PositionPlanReconcilerTest,position.api.ExecutionModeLinkageApiTest,position.api.PositionPlanLifecycleApiTest,account.AccountManagementApiTest,paper.support.FrozenAccountOrderOpeningGateTest,trade.TradeTaskImportResumeRemovalInterleaveApiTest,trade.service.TradeTaskBatchServiceTest,trade.service.TradeTaskScheduleJobTest,trade.TradeTaskStatusResolverTest,trade.TradeTaskSharedBucketBackfillTest,trade.service.TradeTaskQueryServiceListCacheTest test
+# cwd: /tmp/pir-r10-test-build/focused-copy (一次性副本，从工作区复制 pom 与 tradepulse-bootstrap/src)
+# start_utc: 2026-12-16T07:13:37Z
+# end_utc: 2026-12-16T07:15:23Z
+# exit_code: 0
+---
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.169 s -- in com.tradepulse.trade.TradeTaskStatusResolverTest
+R10 p disableHTTP=200 deleteHTTP=204 freezeWaitedOnRowLock=true freezeHTTP=200 exception=null account=FROZEN auditHasSuspend=false
+R10 f account=ACTIVE origin=IMPORTED enabled=true pause=null view=RUNNING sub=ACTIVE mode=AUTO events=[IMPORTED] orders=[NEW]
+R10 g disableHTTP=200 resumeHTTP=200 resumed=0 failed=[] task(enabled=false,pause=null,sub=PAUSED,mode=MANUAL) events=[CREATED, ENABLED, SUSPENDED, DISABLED] orders=[]
+R10 i firstCandidate=893c6f8f disabledCandidate=f5f64f2d resumeHTTP=200 resumed=1 failed=[] disabled(enabled=false,events=[CREATED, ENABLED, SUSPENDED, DISABLED]) resumed(enabled=true,events=[CREATED, ENABLED, SUSPENDED, RESUMED])
+R10 e firstHTTP=200 secondHTTP=200 firstItems=1 secondItems=1 tasksForSubscription=1 importedLogs=1 events=[IMPORTED]
+R10 k resumeEnableHTTP=200 afterResumeEvents=[CREATED, ENABLED, SUSPENDED, RESUMED] freshEnableHTTP=200 finalEvents=[CREATED, ENABLED, SUSPENDED, RESUMED, DISABLED, ENABLED]
+R10 m resumeHTTP=200 resumed=0 failed=[] exception=null taskExists=false
+R10 n freezeHTTP=200 exception=null account=FROZEN auditHasSuspend=false taskExists=false
+R10 h resumeHTTP=200 resumed=1 disableHTTP=200 task(enabled=false,pause=null,sub=PAUSED,mode=MANUAL) events=[CREATED, ENABLED, SUSPENDED, RESUMED, DISABLED]
+R10 b importedBeforeFreeze(enabled=true,pause=null,view=RUNNING,events=[IMPORTED]) freezeHTTP=200 account=FROZEN task(enabled=true,pause=ACCOUNT_FROZEN) frozenEvents=[IMPORTED, SUSPENDED] ordersBeforeResume=0 resumed=1 ordersAfterResume=[NEW]
+R10 l resumeHTTP=200 resumed=0 failedCodes=[ACCOUNT_FROZEN] events=[CREATED, ENABLED, SUSPENDED] pause=ACCOUNT_FROZEN
+R10 q freezeHTTP=200 Yaccount=FROZEN Xaccount=ACTIVE Xorder=NEW Xtask(enabled=true,pause=null) Xevents=[CREATED, ENABLED] YtaskExists=false
+R10 r freezeHTTP=200 account=FROZEN cancelledOrders=1 B(enabled=true,pause=ACCOUNT_FROZEN) bEvents=[CREATED, ENABLED, SUSPENDED] orderB=CANCELLED auditSuspend1=true AExists=false
+R10 d freezeWaited=true importHTTP=200 freezeHTTP=200 account=FROZEN task(enabled=true,pause=ACCOUNT_FROZEN) events=[IMPORTED, SUSPENDED]
+R10 a origin=IMPORTED account=FROZEN enabled=true pause=ACCOUNT_FROZEN view=PAUSED sub=ACTIVE mode=AUTO amount=1000 events=[IMPORTED, SUSPENDED] beforeResumeOrders=0 beforeResumeFills=0 beforeResumePositions=0 resumed=1 resumedEvents=[IMPORTED, SUSPENDED, RESUMED] afterResumeOrders=[NEW] listTotals=1/1
+R10 c listHTTP=200 account=FROZEN origin=IMPORTED enabled=true pause=ACCOUNT_FROZEN view=PAUSED sub=ACTIVE mode=AUTO events=[IMPORTED, SUSPENDED]
+R10 j firstResumed=1 secondResumed=0 secondFailed=[] events=[CREATED, ENABLED, SUSPENDED, RESUMED] resumedLogs=1
+[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 27.70 s -- in com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.845 s -- in com.tradepulse.trade.TradePlanOpeningGuardApiTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.887 s -- in com.tradepulse.trade.service.TradeTaskScheduleJobTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.682 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.119 s -- in com.tradepulse.trade.service.TradeTaskBatchServiceTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.534 s -- in com.tradepulse.trade.service.TradeTaskQueryServiceListCacheTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 22.44 s -- in com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.203 s -- in com.tradepulse.trade.TradeTaskSharedBucketBackfillTest
+[INFO] Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.534 s -- in com.tradepulse.trade.TradeTaskApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.459 s -- in com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.023 s -- in com.tradepulse.position.service.OrderTokenStoreTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.012 s -- in com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+[INFO] Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.917 s -- in com.tradepulse.position.service.SignalPlanPollerTest
+[INFO] Tests run: 30, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.203 s -- in com.tradepulse.position.service.PositionPlanServiceTest
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.028 s -- in com.tradepulse.position.service.PositionPlanReconcilerTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.776 s -- in com.tradepulse.position.api.ExecutionModeLinkageApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.556 s -- in com.tradepulse.position.api.PositionPlanLifecycleApiTest
+[INFO] Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.285 s -- in com.tradepulse.account.AccountManagementApiTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.008 s -- in com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest
+[INFO] Tests run: 241, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS

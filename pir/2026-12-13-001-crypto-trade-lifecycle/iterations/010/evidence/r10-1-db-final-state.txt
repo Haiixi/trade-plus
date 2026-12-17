@@ -1,0 +1,417 @@
+== R10-1 隔离库最终状态（主会话验收，只读 SQL；连接串与口令不输出） ==
+生成时间（UTC）: 2026-12-16T12:20:50Z
+数据库: 隔离容器 tradepulse-paper-e2e-pg / tradepulse_e2e（不是主库）
+容器: 1f590221b9fa tradepulse-paper-e2e-pg Up 2 days
+
+== 连接身份 ==
+                                      ?column?                                      
+------------------------------------------------------------------------------------
+ db=tradepulse_e2e user=tradepulse server_port=local-socket max(trade_tasks.id)=180
+(1 row)
+
+
+== 当前仍启用（enabled=true）的交易 id ==
+ id  
+-----
+   1
+   2
+   3
+   4
+   5
+   6
+  32
+  51
+  52
+  80
+ 111
+ 144
+ 180
+(13 rows)
+
+
+== 已关闭却仍带暂停原因的交易（F-10 第二例的残留，应为 0 行） ==
+ id | suspended_reason 
+----+------------------
+(0 rows)
+
+
+== 开启中且带暂停原因的交易（等待显式恢复） ==
+ id | suspended_reason 
+----+------------------
+(0 rows)
+
+
+== 仍处于冻结状态的账户（应为 0 行） ==
+ id | status | frozen_reason 
+----+--------+---------------
+(0 rows)
+
+
+== 本轮新建的交易（id > 157）：来源（MANUAL / IMPORTED）、启停、账户状态 ==
+ id  |  origin  | enabled | suspended_reason | execution_mode |        instrument_id        | account_id | account_status | account_frozen | created_utc 
+-----+----------+---------+------------------+----------------+-----------------------------+------------+----------------+----------------+-------------
+ 158 | MANUAL   | f       |                  | MANUAL         | BINANCE:SPOT:PIR109XTF3USDT |        118 | ACTIVE         | f              | 07:38:04
+ 159 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIR10UXW33USDT |        119 | ACTIVE         | f              | 07:38:04
+ 160 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIR10VYSCUUSDT |        120 | ACTIVE         | f              | 07:38:04
+ 161 | MANUAL   | f       |                  | MANUAL         | BINANCE:SPOT:PIR106H66DUSDT |        121 | ACTIVE         | f              | 07:38:38
+ 162 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIR10CP0RQUSDT |        122 | ACTIVE         | f              | 07:38:38
+ 163 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIR105FDRWUSDT |        123 | ACTIVE         | f              | 07:38:38
+ 164 | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRR4V1SVUSDT  |        124 | ACTIVE         | f              | 11:37:47
+ 165 | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRRM82YBUSDT  |        125 | ACTIVE         | f              | 11:37:47
+ 166 | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRRG152TUSDT  |        126 | ACTIVE         | f              | 11:37:47
+ 167 | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRRCR8HWUSDT  |        127 | ACTIVE         | f              | 11:37:48
+ 168 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRR5GZCTUSDT  |        128 | ACTIVE         | f              | 11:37:48
+ 169 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRRQ71GBUSDT  |        129 | ACTIVE         | f              | 11:37:48
+ 170 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRRT01YTUSDT  |        129 | ACTIVE         | f              | 11:37:48
+ 171 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRRLWQGQUSDT  |        130 | ACTIVE         | f              | 11:37:48
+ 172 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRRC9PX0USDT  |        131 | ACTIVE         | f              | 11:37:48
+ 176 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRR1MCRRUSDT  |        134 | ACTIVE         | f              | 11:37:48
+ 178 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRR84BDBUSDT  |        135 | ACTIVE         | f              | 11:37:48
+ 179 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRRT3KKZUSDT  |        136 | ACTIVE         | f              | 11:37:48
+ 180 | MANUAL   | t       |                  | AUTO           | BINANCE:SPOT:PIREZW5QUSDT   |        137 | ACTIVE         | f              | 11:57:45
+(19 rows)
+
+
+== 本轮交易的账户与分配：现金、分仓比例 ==
+ id  | status |           cash           | core_pct | satellite_pct | reserve_pct | leverage | risk_tier 
+-----+--------+--------------------------+----------+---------------+-------------+----------+-----------
+ 118 | ACTIVE | 10000.000000000000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 119 | ACTIVE | 10000.000000000000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 120 | ACTIVE | 10000.000000000000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 121 | ACTIVE |  9928.571428800000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 122 | ACTIVE |  9928.571428850000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 123 | ACTIVE |  9857.142857430000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 124 | ACTIVE |  9928.571428850000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 125 | ACTIVE |  9928.571428850000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 126 | ACTIVE |  9928.571428850000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 127 | ACTIVE |  9928.571428850000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 128 | ACTIVE | 10000.000000000000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 129 | ACTIVE | 10000.000000000000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 130 | ACTIVE | 10000.000000000000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 131 | ACTIVE |  9928.571428850000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 134 | ACTIVE | 10000.000000000000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 135 | ACTIVE | 10000.000000000000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 136 | ACTIVE | 10000.000000000000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 137 | ACTIVE |  9928.571428800000000000 |          |               |             |          | 
+(18 rows)
+
+
+== 本轮订单按任务/状态/是否自动执行 ==
+ trade_task_id |  status   | auto_executed | orders 
+---------------+-----------+---------------+--------
+           161 | FILLED    | f             |      1
+           162 | FILLED    | t             |      1
+           163 | CANCELLED | t             |      1
+           163 | FILLED    | t             |      2
+           164 | FILLED    | t             |      1
+           165 | FILLED    | t             |      1
+           166 | FILLED    | t             |      1
+           167 | FILLED    | t             |      1
+           172 | FILLED    | t             |      1
+           180 | FILLED    | t             |      1
+(10 rows)
+
+
+== 本轮计划（状态、备注、是否关联订单、是否自动尝试过） ==
+ trade_task_id | id  |  status  |                                         execution_note                                          | has_order | auto_attempted | updated_utc 
+---------------+-----+----------+-------------------------------------------------------------------------------------------------+-----------+----------------+-------------
+           161 |  93 | EXECUTED |                                                                                                 | t         | f              | 07:55:37
+           161 |  96 | APPROVED | 交易已关闭，未执行计划：关闭前的信号计划不再开仓                                                | f         | f              | 08:21:10
+           162 |  94 | APPROVED | 交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓 | f         | f              | 08:01:00
+           162 |  97 | APPROVED | 信号早于交易本次生效时间（2026-12-16T08:05:50.030515Z），未执行计划：请等待新的信号计划         | f         | f              | 08:05:50
+           162 |  99 | EXECUTED |                                                                                                 | t         | t              | 08:10:23
+           163 |  95 | EXECUTED |                                                                                                 | t         | t              | 07:55:20
+           163 |  98 | REJECTED | 订单已撤销：订单已取消；计划不再执行，不会补单                                                  | t         | t              | 08:01:15
+           163 | 100 | EXECUTED |                                                                                                 | t         | t              | 08:20:23
+           164 | 101 | DRAFT    | 交易未开启或已暂停，未自动执行                                                                  | f         | f              | 11:40:07
+           164 | 105 | EXECUTED |                                                                                                 | t         | t              | 11:45:04
+           165 | 102 | DRAFT    | 交易未开启或已暂停，未自动执行                                                                  | f         | f              | 11:40:07
+           165 | 106 | EXECUTED |                                                                                                 | t         | t              | 11:45:04
+           166 | 103 | DRAFT    | 交易未开启或已暂停，未自动执行                                                                  | f         | f              | 11:40:07
+           166 | 107 | EXECUTED |                                                                                                 | t         | t              | 11:45:04
+           167 | 104 | DRAFT    | 交易未开启或已暂停，未自动执行                                                                  | f         | f              | 11:40:07
+           167 | 108 | EXECUTED |                                                                                                 | t         | t              | 11:45:04
+           172 | 109 | EXECUTED |                                                                                                 | t         | t              | 11:45:04
+           180 | 110 | EXECUTED |                                                                                                 | t         | t              | 12:15:21
+(18 rows)
+
+
+== 本轮计划与订单的幂等约定（client_order_id = plan- 加计划 publicId） ==
+ plan_id | trade_task_id |              client_order_id              | order_status 
+---------+---------------+-------------------------------------------+--------------
+      93 |           161 | plan-a4a80c02-dbc3-4c5f-a9c2-ac1a8c4b93be | FILLED
+      95 |           163 | plan-b571f8d5-3029-41eb-80f1-94173528e333 | FILLED
+      98 |           163 | plan-d58370e4-87a3-4e7d-ac13-01fd7fa6abe6 | CANCELLED
+      99 |           162 | plan-c0313557-80b5-4905-8c13-b0711d703b6e | FILLED
+     100 |           163 | plan-e61bc1a6-04b1-48ff-af42-3fd0d34b815c | FILLED
+     105 |           164 | plan-cfd7c720-ef6a-4449-9a45-529af863f7dc | FILLED
+     106 |           165 | plan-0b195748-295b-4b03-9daf-36c519d58234 | FILLED
+     107 |           166 | plan-3caf1900-140a-4b60-aa3d-df39b8e1843c | FILLED
+     108 |           167 | plan-7be8b1d3-d2f8-4ee0-bdb2-80b80ecf4e46 | FILLED
+     109 |           172 | plan-87e0053e-fd94-49c9-ab40-0a6992372171 | FILLED
+     110 |           180 | plan-018ef1c1-574b-4018-9889-be3b1a0ba5ca | FILLED
+(11 rows)
+
+
+== 本轮成交（任务、数量、价格） ==
+ trade_task_id |       quantity       |         price          
+---------------+----------------------+------------------------
+           161 | 1.275510200000000000 | 112.000000000000000000
+           162 | 1.242236020000000000 | 115.000000000000000000
+           163 | 1.275510200000000000 | 112.000000000000000000
+           163 | 1.221001220000000000 | 117.000000000000000000
+           164 | 1.242236020000000000 | 115.000000000000000000
+           165 | 1.242236020000000000 | 115.000000000000000000
+           166 | 1.242236020000000000 | 115.000000000000000000
+           167 | 1.242236020000000000 | 115.000000000000000000
+           172 | 1.242236020000000000 | 115.000000000000000000
+           180 | 1.275510200000000000 | 112.000000000000000000
+(10 rows)
+
+
+== 本轮影子单（任务、原因、说明） ==
+ trade_task_id | reason |             detail             |  status  
+---------------+--------+--------------------------------+----------
+           161 | MANUAL |                                | REPLACED
+           161 | MANUAL |                                | OPEN
+           162 | MANUAL | 账户已冻结，未自动执行         | OPEN
+           162 | MANUAL | 账户已冻结，未自动执行         | OPEN
+           164 | MANUAL | 交易未开启或已暂停，未自动执行 | OPEN
+           165 | MANUAL | 交易未开启或已暂停，未自动执行 | OPEN
+           166 | MANUAL | 交易未开启或已暂停，未自动执行 | OPEN
+           167 | MANUAL | 交易未开启或已暂停，未自动执行 | OPEN
+(8 rows)
+
+
+== 存量导入的交易（origin=IMPORTED，全库）及其日志事件序列 ==
+ id  | account_id | enabled | suspended_reason |               events                
+-----+------------+---------+------------------+-------------------------------------
+ 164 |        124 | f       |                  | IMPORTED,SUSPENDED,RESUMED,DISABLED
+ 165 |        125 | f       |                  | IMPORTED,SUSPENDED,RESUMED,DISABLED
+ 166 |        126 | f       |                  | IMPORTED,SUSPENDED,RESUMED,DISABLED
+ 167 |        127 | f       |                  | IMPORTED,SUSPENDED,RESUMED,DISABLED
+(4 rows)
+
+
+== 本轮交易日志（任务 id > 157） ==
+ trade_task_id |   event   | level |                                    message                                    
+---------------+-----------+-------+-------------------------------------------------------------------------------
+           158 | CREATED   | INFO  | 创建交易：R10 T1 PIR109XTF3USDT MANUAL（金额 1000）
+           158 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+           158 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           159 | CREATED   | INFO  | 创建交易：R10 T2 PIR10UXW33USDT AUTO（金额 1000）
+           159 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+           159 | SUSPENDED | WARN  | 账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）
+           159 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           160 | CREATED   | INFO  | 创建交易：R10 T3 PIR10VYSCUUSDT AUTO（金额 1000）
+           160 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+           160 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           161 | CREATED   | INFO  | 创建交易：R10 T1 PIR106H66DUSDT MANUAL（金额 1000）
+           161 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+           161 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           162 | CREATED   | INFO  | 创建交易：R10 T2 PIR10CP0RQUSDT AUTO（金额 1000）
+           162 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+           162 | SUSPENDED | WARN  | 账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）
+           162 | RESUMED   | INFO  | 恢复交易运行
+           162 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           163 | CREATED   | INFO  | 创建交易：R10 T3 PIR105FDRWUSDT AUTO（金额 1000）
+           163 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+           163 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 1 笔
+           163 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+           163 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           164 | IMPORTED  | INFO  | 由已有的订阅执行配置导入（策略 × 标的 × 周期 BINANCE:SPOT:PIRR4V1SVUSDT @5m）
+           164 | SUSPENDED | WARN  | 账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）
+           164 | RESUMED   | INFO  | 恢复交易运行
+           164 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           165 | IMPORTED  | INFO  | 由已有的订阅执行配置导入（策略 × 标的 × 周期 BINANCE:SPOT:PIRRM82YBUSDT @5m）
+           165 | SUSPENDED | WARN  | 账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）
+           165 | RESUMED   | INFO  | 恢复交易运行
+           165 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           166 | IMPORTED  | INFO  | 由已有的订阅执行配置导入（策略 × 标的 × 周期 BINANCE:SPOT:PIRRG152TUSDT @5m）
+           166 | SUSPENDED | WARN  | 账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）
+           166 | RESUMED   | INFO  | 恢复交易运行
+           166 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           167 | IMPORTED  | INFO  | 由已有的订阅执行配置导入（策略 × 标的 × 周期 BINANCE:SPOT:PIRRCR8HWUSDT @5m）
+           167 | SUSPENDED | WARN  | 账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）
+           167 | RESUMED   | INFO  | 恢复交易运行
+           167 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           168 | CREATED   | INFO  | 创建交易：R10 R1 PIRR5GZCTUSDT AUTO 113745（金额 1000）
+           168 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+           168 | SUSPENDED | WARN  | 账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）
+           168 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           169 | CREATED   | INFO  | 创建交易：R10 R2-A PIRRQ71GBUSDT AUTO 113745（金额 1000）
+           169 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+           169 | SUSPENDED | WARN  | 账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）
+           169 | RESUMED   | INFO  | 恢复交易运行
+           169 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           170 | CREATED   | INFO  | 创建交易：R10 R2-B PIRRT01YTUSDT AUTO 113745（金额 1000）
+           170 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+           170 | SUSPENDED | WARN  | 账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）
+           170 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           171 | CREATED   | INFO  | 创建交易：R10 R3 PIRRLWQGQUSDT AUTO 113745（金额 1000）
+           171 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+           171 | SUSPENDED | WARN  | 账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）
+           171 | RESUMED   | INFO  | 恢复交易运行
+           171 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           172 | CREATED   | INFO  | 创建交易：R10 R4 PIRRC9PX0USDT AUTO 113745（金额 1000）
+           172 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+           172 | SUSPENDED | WARN  | 账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）
+           172 | RESUMED   | INFO  | 恢复交易运行
+           172 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           176 | CREATED   | INFO  | 创建交易：R10 D3-B PIRR1MCRRUSDT AUTO 113745（金额 1000）
+           176 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+           176 | SUSPENDED | WARN  | 账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）
+           176 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           178 | CREATED   | INFO  | 创建交易：R10 D4-B PIRR84BDBUSDT AUTO 113745（金额 1000）
+           178 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+           178 | SUSPENDED | WARN  | 账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）
+           178 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           179 | CREATED   | INFO  | 创建交易：R10 X PIRRT3KKZUSDT AUTO 113745（金额 1000）
+           179 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+           179 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+           180 | CREATED   | INFO  | 创建交易：PIREZW5QUSDT e2e task（金额 1000）
+           180 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+(75 rows)
+
+
+== 全库遗留未成交挂单（status=NEW，应为 0） ==
+ new_orders 
+------------
+          0
+(1 row)
+
+
+== 撤单终态：全部指向已撤销订单的计划（应无 APPROVED / EXECUTED） ==
+ id | trade_task_id |  status  |                 execution_note                 |     updated_utc     
+----+---------------+----------+------------------------------------------------+---------------------
+ 19 |            67 | REJECTED | 订单已撤销：订单已取消；计划不再执行，不会补单 | 2026-12-15 10:10:11
+ 27 |            73 | REJECTED | 订单已撤销：订单已取消；计划不再执行，不会补单 | 2026-12-15 10:10:11
+ 36 |            79 | REJECTED | 订单已撤销：订单已取消；计划不再执行，不会补单 | 2026-12-15 12:51:22
+ 46 |            86 | REJECTED | 订单已撤销：订单已取消；计划不再执行，不会补单 | 2026-12-15 17:16:18
+ 80 |           117 | REJECTED | 订单已撤销：订单已取消；计划不再执行，不会补单 | 2026-12-16 03:36:12
+ 98 |           163 | REJECTED | 订单已撤销：订单已取消；计划不再执行，不会补单 | 2026-12-16 08:01:15
+(6 rows)
+
+
+== 备注为建单守卫拦截原因的计划（第 7、8 轮修复新增的说明） ==
+ id | trade_task_id |  status  |                                         execution_note                                          
+----+---------------+----------+-------------------------------------------------------------------------------------------------
+ 32 |            78 | APPROVED | 交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓
+ 34 |            77 | APPROVED | 交易已关闭，未执行计划：关闭前的信号计划不再开仓
+ 35 |            78 | APPROVED | 信号早于交易本次生效时间（2026-12-15T12:55:50.014195Z），未执行计划：请等待新的信号计划
+ 42 |            85 | APPROVED | 交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓
+ 44 |            84 | APPROVED | 交易已关闭，未执行计划：关闭前的信号计划不再开仓
+ 45 |            85 | APPROVED | 信号早于交易本次生效时间（2026-12-15T17:20:50.016065Z），未执行计划：请等待新的信号计划
+ 49 |            87 | APPROVED | 交易已关闭，未执行计划：关闭前的信号计划不再开仓
+ 61 |            99 | APPROVED | 交易已关闭，未执行计划：关闭前的信号计划不再开仓
+ 62 |           100 | APPROVED | 交易已关闭，未执行计划：关闭前的信号计划不再开仓
+ 63 |           101 | APPROVED | 交易已关闭，未执行计划：关闭前的信号计划不再开仓
+ 64 |           102 | APPROVED | 交易已关闭，未执行计划：关闭前的信号计划不再开仓
+ 65 |           103 | DRAFT    | 交易已关闭，未执行计划：关闭前的信号计划不再开仓
+ 66 |           104 | DRAFT    | 交易已关闭，未执行计划：关闭前的信号计划不再开仓
+ 67 |           105 | DRAFT    | 交易已关闭，未执行计划：关闭前的信号计划不再开仓
+ 68 |           106 | DRAFT    | 交易已关闭，未执行计划：关闭前的信号计划不再开仓
+ 69 |           107 | APPROVED | 交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓
+ 70 |           108 | APPROVED | 交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓
+ 71 |           109 | APPROVED | 交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓
+ 76 |           116 | APPROVED | 交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓
+ 78 |           115 | APPROVED | 交易已关闭，未执行计划：关闭前的信号计划不再开仓
+ 79 |           116 | APPROVED | 信号早于交易本次生效时间（2026-12-16T03:40:50.023427Z），未执行计划：请等待新的信号计划
+ 94 |           162 | APPROVED | 交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓
+ 96 |           161 | APPROVED | 交易已关闭，未执行计划：关闭前的信号计划不再开仓
+ 97 |           162 | APPROVED | 信号早于交易本次生效时间（2026-12-16T08:05:50.030515Z），未执行计划：请等待新的信号计划
+(24 rows)
+
+
+== 全部计划按状态计数 ==
+  status  | count 
+----------+-------
+ APPROVED |    26
+ DRAFT    |    18
+ EXECUTED |    45
+ EXPIRED  |    11
+ REJECTED |    10
+(5 rows)
+
+
+== 全部订单按交易 id（含本轮） ==
+ trade_task_id |  status   | count 
+---------------+-----------+-------
+             1 | FILLED    |     1
+             4 | FILLED    |     1
+            32 | FILLED    |     1
+            51 | FILLED    |     1
+            52 | FILLED    |     1
+            56 | FILLED    |     1
+            57 | FILLED    |     1
+            58 | FILLED    |     1
+            65 | FILLED    |     1
+            66 | FILLED    |     1
+            67 | CANCELLED |     1
+            67 | FILLED    |     2
+            71 | FILLED    |     1
+            72 | FILLED    |     1
+            73 | CANCELLED |     1
+            73 | FILLED    |     2
+            77 | FILLED    |     1
+            78 | FILLED    |     1
+            79 | CANCELLED |     1
+            79 | FILLED    |     2
+            80 | FILLED    |     1
+            84 | FILLED    |     1
+            85 | FILLED    |     1
+            86 | CANCELLED |     1
+            86 | FILLED    |     2
+           111 | FILLED    |     1
+           115 | FILLED    |     1
+           116 | FILLED    |     1
+           117 | CANCELLED |     1
+           117 | FILLED    |     2
+           134 | FILLED    |     1
+           138 | FILLED    |     1
+           144 | FILLED    |     1
+           148 | FILLED    |     1
+           152 | FILLED    |     1
+           161 | FILLED    |     1
+           162 | FILLED    |     1
+           163 | CANCELLED |     1
+           163 | FILLED    |     2
+           164 | FILLED    |     1
+           165 | FILLED    |     1
+           166 | FILLED    |     1
+           167 | FILLED    |     1
+           172 | FILLED    |     1
+           180 | FILLED    |     1
+(45 rows)
+
+
+== 本轮交易标的的信号行 ==
+ id  |        instrument_id        | bar_utc | side 
+-----+-----------------------------+---------+------
+ 330 | BINANCE:SPOT:PIR106H66DUSDT | 07:50   | BUY
+ 331 | BINANCE:SPOT:PIR10CP0RQUSDT | 07:50   | BUY
+ 332 | BINANCE:SPOT:PIR105FDRWUSDT | 07:50   | BUY
+ 333 | BINANCE:SPOT:PIR106H66DUSDT | 07:55   | BUY
+ 334 | BINANCE:SPOT:PIR10CP0RQUSDT | 07:55   | BUY
+ 335 | BINANCE:SPOT:PIR105FDRWUSDT | 07:55   | BUY
+ 336 | BINANCE:SPOT:PIR10CP0RQUSDT | 08:00   | BUY
+ 337 | BINANCE:SPOT:PIR10CP0RQUSDT | 08:05   | BUY
+ 338 | BINANCE:SPOT:PIR105FDRWUSDT | 08:05   | BUY
+ 339 | BINANCE:SPOT:PIR105FDRWUSDT | 08:10   | BUY
+ 340 | BINANCE:SPOT:PIR105FDRWUSDT | 08:15   | BUY
+ 341 | BINANCE:SPOT:PIRR4V1SVUSDT  | 11:35   | BUY
+ 342 | BINANCE:SPOT:PIRRM82YBUSDT  | 11:35   | BUY
+ 343 | BINANCE:SPOT:PIRRG152TUSDT  | 11:35   | BUY
+ 344 | BINANCE:SPOT:PIRRCR8HWUSDT  | 11:35   | BUY
+ 345 | BINANCE:SPOT:PIRR4V1SVUSDT  | 11:40   | BUY
+ 346 | BINANCE:SPOT:PIRRM82YBUSDT  | 11:40   | BUY
+ 347 | BINANCE:SPOT:PIRRG152TUSDT  | 11:40   | BUY
+ 348 | BINANCE:SPOT:PIRRCR8HWUSDT  | 11:40   | BUY
+ 349 | BINANCE:SPOT:PIRRC9PX0USDT  | 11:40   | BUY
+ 350 | BINANCE:SPOT:PIREZW5QUSDT   | 11:55   | BUY
+ 351 | BINANCE:SPOT:PIREZW5QUSDT   | 12:00   | BUY
+ 352 | BINANCE:SPOT:PIREZW5QUSDT   | 12:10   | BUY
+(23 rows)
+
+
+EXIT=0

@@ -4,9 +4,9 @@ import type { ShadowOrder, ShadowOrderList, ShadowOrderStatus } from '../types';
 import {
   SHADOW_CLOSE_REASON_LABELS,
   SHADOW_PERIOD_LABELS,
-  SHADOW_REASON_LABELS,
   SHADOW_SIDE_LABELS,
   SHADOW_STATUS_LABELS,
+  shadowReasonLabel,
 } from '../shadowLabels';
 import {
   formatReturnPct,
@@ -126,7 +126,7 @@ function ShadowRow({ order }: { order: ShadowOrder }) {
         {order.quantity ?? '—'}
       </td>
       <td style={{ padding: '6px 8px 6px 0' }} title={order.reasonDetail ?? undefined}>
-        {enumLabel(SHADOW_REASON_LABELS, order.reason, lang)}
+        {shadowReasonLabel(order.reason, order.reasonDetail, lang)}
         {detail && (
           <div style={{ fontSize: 11, opacity: 0.7, maxWidth: 200 }}>{detail}</div>
         )}

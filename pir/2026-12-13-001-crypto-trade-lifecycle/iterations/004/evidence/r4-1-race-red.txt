@@ -1,0 +1,158 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________ test_failure_bookkeeping_survives_concurrent_cursor_advance __________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7c7bc9f2ad50>
+
+    def test_failure_bookkeeping_survives_concurrent_cursor_advance(monkeypatch):
+        """A failure racing a concurrent cursor advance must still be recorded.
+    
+        Interleaving: W (bar 4, succeeds) and B (bar 5, insert fails) both wait on
+        the DB lock. W finishes first and empties/drops the attempts dict for the
+        key; B then fails. If B writes into the dict reference captured before its
+        await, the failure is lost, the cursor crosses bar 5, and the sweep never
+        retries it.
+        """
+        recorder = _Recorder()
+        harness = Harness(
+            monkeypatch,
+            recorder,
+            {INSTRUMENT: bars_for([13, 13, 13, 13, 8])},
+            insert_fail=_fail_once(),
+        )
+        key = (INSTRUMENT, INTERVAL)
+    
+        async def drive() -> None:
+            for day in (1, 2, 3):
+                await harness.notify(day)
+            assert harness.cursor() == event(3)
+            assert harness.attempts() == {}
+    
+            release = asyncio.Event()
+            locked = asyncio.Event()
+    
+            async def holder() -> None:
+                async with harness.app._db_lock:
+                    locked.set()
+                    await release.wait()
+    
+            hold = asyncio.create_task(holder())
+            await locked.wait()
+    
+            w = asyncio.create_task(
+                harness.app._process(
+                    INSTRUMENT, INTERVAL, event(4), listed=True, retry_raise=False
+                )
+            )
+            await asyncio.sleep(0)
+            b = asyncio.create_task(
+                harness.app._process(
+                    INSTRUMENT, INTERVAL, event(5), listed=True, retry_raise=False
+                )
+            )
+            await asyncio.sleep(0)
+    
+            release.set()
+            await hold
+            await asyncio.gather(w, b)
+    
+            # W completed bar 4 and dropped the (then empty) dict; B's failure must
+            # still be visible on the current self._attempts dict.
+            assert harness.app._attempts.get(key, {}).get(event(5)) == 1
+            assert harness.cursor() == event(4)
+    
+            await harness.app._sweep_once()  # retries bar 5 and persists its SELL
+            assert harness.calls_for(5) == 2
+            await harness.app._sweep_once()
+            assert harness.calls_for(5) == 2
+            assert len(recorder.signals) == 1
+    
+>       asyncio.run(drive())
+
+tests/test_strategy_runner_sweep.py:737: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/lib/python3.12/asyncio/runners.py:194: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/asyncio/base_events.py:687: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def drive() -> None:
+        for day in (1, 2, 3):
+            await harness.notify(day)
+        assert harness.cursor() == event(3)
+        assert harness.attempts() == {}
+    
+        release = asyncio.Event()
+        locked = asyncio.Event()
+    
+        async def holder() -> None:
+            async with harness.app._db_lock:
+                locked.set()
+                await release.wait()
+    
+        hold = asyncio.create_task(holder())
+        await locked.wait()
+    
+        w = asyncio.create_task(
+            harness.app._process(
+                INSTRUMENT, INTERVAL, event(4), listed=True, retry_raise=False
+            )
+        )
+        await asyncio.sleep(0)
+        b = asyncio.create_task(
+            harness.app._process(
+                INSTRUMENT, INTERVAL, event(5), listed=True, retry_raise=False
+            )
+        )
+        await asyncio.sleep(0)
+    
+        release.set()
+        await hold
+        await asyncio.gather(w, b)
+    
+        # W completed bar 4 and dropped the (then empty) dict; B's failure must
+        # still be visible on the current self._attempts dict.
+>       assert harness.app._attempts.get(key, {}).get(event(5)) == 1
+E       AssertionError: assert None == 1
+E        +  where None = <built-in method get of dict object at 0x7c7bca09d680>(datetime.datetime(2026, 12, 14, 9, 20, tzinfo=datetime.timezone.utc))
+E        +    where <built-in method get of dict object at 0x7c7bca09d680> = {}.get
+E        +      where {} = <built-in method get of dict object at 0x7c7bc9df6180>(('BINANCE:SPOT:BTCUSDT', '5m'), {})
+E        +        where <built-in method get of dict object at 0x7c7bc9df6180> = {}.get
+E        +          where {} = <tradepulse_runtime.strategy_runner.app.RunnerApp object at 0x7c7bc9f2b020>._attempts
+E        +            where <tradepulse_runtime.strategy_runner.app.RunnerApp object at 0x7c7bc9f2b020> = <test_strategy_runner_sweep.Harness object at 0x7c7bc9f2ad80>.app
+E        +    and   datetime.datetime(2026, 12, 14, 9, 20, tzinfo=datetime.timezone.utc) = event(5)
+
+tests/test_strategy_runner_sweep.py:728: AssertionError
+------------------------------ Captured log call -------------------------------
+ERROR    strategy_runner:app.py:175 handle_candle failed for BINANCE:SPOT:BTCUSDT 5m 2026-12-14 09:20:00+00:00 (attempt 1/10); sweep will retry
+Traceback (most recent call last):
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 143, in _process
+    n = await asyncio.to_thread(
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/asyncio/threads.py", line 25, in to_thread
+    return await loop.run_in_executor(None, func_call)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tests/test_strategy_runner_sweep.py", line 174, in sync
+    result = real_sync(instrument_id, interval, open_time)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 91, in _handle_candle_sync
+    return handle_candle(
+           ^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/engine.py", line 403, in handle_candle
+    db.insert_signals(conn, signal_rows)
+  File "/root/workspace/projects/trade-pulse/runtime/python/tests/test_strategy_runner_sweep.py", line 91, in insert
+    raise ConnectionError("simulated insert failure before commit")
+ConnectionError: simulated insert failure before commit
+=========================== short test summary info ============================
+FAILED tests/test_strategy_runner_sweep.py::test_failure_bookkeeping_survives_concurrent_cursor_advance
+1 failed in 0.37s
+EXIT=1

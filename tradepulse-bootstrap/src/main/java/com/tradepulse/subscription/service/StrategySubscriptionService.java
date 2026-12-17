@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
+import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.dto.request.UpdateExecutionRequest;
 import com.tradepulse.strategy.repo.StrategyRepository;
@@ -25,6 +27,7 @@ import com.tradepulse.subscription.dto.request.PatchSubscriptionRequest;
 import com.tradepulse.subscription.dto.response.SubscriptionListResponse;
 import com.tradepulse.subscription.dto.response.SubscriptionResponse;
 import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
+import com.tradepulse.trade.service.AccountMembershipLock;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -43,6 +46,8 @@ public class StrategySubscriptionService {
     private final ExecutionConfigFactory executionConfigFactory;
     private final StrategyNotifyPublisher strategyNotifyPublisher;
     private final com.tradepulse.trade.repo.TradeTaskRepository tradeTaskRepository;
+    private final AccountRepository accountRepository;
+    private final AccountMembershipLock accountMembershipLock;
 
     @Transactional
     public SubscriptionResponse create(
@@ -137,6 +142,8 @@ public class StrategySubscriptionService {
         StrategySubscription subscription = requireOwned(principal.getUserId(), publicId);
         Strategy strategy = requireStrategy(subscription.getStrategyId());
         boolean changed = false;
+        String resultingStatus = subscription.getStatus();
+        Map<String, Object> resultingExecution = subscription.getExecutionJson();
         if (request.status() != null && !request.status().isBlank()) {
             String status = request.status().trim().toUpperCase(Locale.ROOT);
             if (!STATUS_ACTIVE.equals(status) && !STATUS_PAUSED.equals(status)) {
@@ -146,11 +153,11 @@ public class StrategySubscriptionService {
                         "status must be ACTIVE or PAUSED")
                         .withMessageZh("status 必须是 ACTIVE 或 PAUSED");
             }
-            subscription.setStatus(status);
+            resultingStatus = status;
             changed = true;
         }
         if (request.mode() != null && !request.mode().isBlank()) {
-            subscription.setExecutionJson(
+            resultingExecution =
                     executionConfigFactory.fromRequest(
                             principal,
                             strategy.getAssetClass(),
@@ -159,7 +166,7 @@ public class StrategySubscriptionService {
                                     request.mode(),
                                     request.accountPublicId(),
                                     request.qty(),
-                                    request.connectionPublicId(), null)));
+                                    request.connectionPublicId(), null));
             changed = true;
         }
         if (!changed) {
@@ -169,6 +176,12 @@ public class StrategySubscriptionService {
                     "status or execution mode is required")
                     .withMessageZh("status 与执行配置至少提供一项");
         }
+        // F-10（第 11 轮）：旧入口不得把订阅在账户冻结期间写成运行状态（ACTIVE + PAPER/LIVE +
+        // 绑定账户）。按写入后的结果状态判断：非运行状态（mode=OFF、status=PAUSED）与未冻结账户
+        // 照旧允许；账户咨询锁是本事务第一把锁，取锁后刷新账户读取最新已提交状态。
+        rejectIfRunningOnFrozenAccount(principal.getUserId(), resultingStatus, resultingExecution);
+        subscription.setStatus(resultingStatus);
+        subscription.setExecutionJson(resultingExecution);
         subscription.setUpdatedAt(Instant.now());
         strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
         return SubscriptionResponse.from(subscription, strategy);
@@ -182,10 +195,52 @@ public class StrategySubscriptionService {
         Map<String, Object> executionJson =
                 executionConfigFactory.fromRequest(
                         principal, strategy.getAssetClass(), strategy.getId(), request);
+        // F-10（第 11 轮）：与 patch 相同，按写入后的结果状态拒绝冻结账户下的运行配置。
+        rejectIfRunningOnFrozenAccount(principal.getUserId(), subscription.getStatus(), executionJson);
         subscription.setExecutionJson(executionJson);
         subscription.setUpdatedAt(Instant.now());
         strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
         return SubscriptionResponse.from(subscription, strategy);
+    }
+
+    /**
+     * 第 11 轮（F-10）：写入后的订阅状态为运行中（status=ACTIVE 且 execution_json.mode ∈
+     * {PAPER, LIVE} 且带 accountPublicId）时，对目标账户取账户咨询锁并刷新，若账户已冻结则按
+     * 既有领域错误码写法返回 422（code=VALIDATION_ERROR、message=ACCOUNT_FROZEN、messageZh 中文提示）。
+     * 其余情况（PAUSED / OFF / 无绑定账户）不做冻结拦截、也不取锁。
+     */
+    private void rejectIfRunningOnFrozenAccount(
+            Long userId, String status, Map<String, Object> execution) {
+        if (!STATUS_ACTIVE.equals(status) || execution == null) {
+            return;
+        }
+        String mode = String.valueOf(execution.getOrDefault("mode", "OFF")).toUpperCase(Locale.ROOT);
+        if (!"PAPER".equals(mode) && !"LIVE".equals(mode)) {
+            return;
+        }
+        Object accountPublicIdRaw = execution.get("accountPublicId");
+        if (accountPublicIdRaw == null || String.valueOf(accountPublicIdRaw).isBlank()) {
+            return;
+        }
+        UUID accountPublicId;
+        try {
+            accountPublicId = UUID.fromString(String.valueOf(accountPublicIdRaw).trim());
+        } catch (IllegalArgumentException ex) {
+            return;
+        }
+        Account account = accountRepository.findByPublicIdAndUserId(accountPublicId, userId).orElse(null);
+        if (account == null) {
+            return;
+        }
+        accountMembershipLock.lock(account.getId());
+        accountMembershipLock.refresh(account);
+        if (Account.STATUS_FROZEN.equals(account.getStatus())) {
+            throw new ApiException(
+                            ErrorCode.VALIDATION_ERROR,
+                            HttpStatus.UNPROCESSABLE_ENTITY,
+                            "ACCOUNT_FROZEN")
+                    .withMessageZh("账户已冻结，暂不能开启自动交易，请先解冻账户");
+        }
     }
 
     @Transactional

@@ -1,0 +1,1540 @@
+{
+  "startedAt": "2026-12-01T09:38:05.410Z",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "screenshots": [
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t0_login.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t0_markets_home.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t1_indicators_page.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t1_smc_code_modal.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t1_smc_settings_modal.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t2_strategies_overview.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t2_strategies_code.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t3_crash_evidence.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t3_picker_open.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t3_smc_chart_1d.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t3_smc_config_inputs_top.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t3_smc_config_inputs_mid.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t3_smc_config_inputs_bottom.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t3_smc_config_style.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t3_smc_config_visibility.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t4_ma_config_inputs.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t4_ma_config_style.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t4_ma_updated_chart.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t5_en_chart_page.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t5_en_smc_modal.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t5_en_strategies_page.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t6_pan_before.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t6_pan_right_blank_and_vertical.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t6_pan_reset.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t7_enlarged_chart.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t7_fullscreen_chart.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t7_fullscreen_modal.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t8_supertrend_chart.png",
+    "/root/workspace/projects/trade-pulse/gui-test-screenshots/t8_supertrend_config.png"
+  ],
+  "tests": {
+    "T0": {
+      "status": "PASS",
+      "homeMeta": {
+        "url": "http://127.0.0.1:5173/markets/cn-stock",
+        "title": "TradePulse",
+        "rowsCount": 50,
+        "langBtn": "中 / EN"
+      }
+    },
+    "T1": {
+      "status": "PASS",
+      "indDom": {
+        "url": "http://127.0.0.1:5173/indicators",
+        "headings": [
+          "自定义指标",
+          "基础指标（内置）",
+          "平台指标（内置）— 含 SMC",
+          "自定义指标（我的）"
+        ],
+        "hasBasicSection": true,
+        "hasPlatformSection": true,
+        "hasCustomSection": true,
+        "basicButtons": [
+          "basic-indicator-config-MA",
+          "basic-indicator-config-EMA",
+          "basic-indicator-config-BOLL",
+          "basic-indicator-config-MACD",
+          "basic-indicator-config-KDJ",
+          "basic-indicator-config-RSI"
+        ],
+        "smcRowText": "SMC 结构 · Smart Money Concepts 平台 主图 67 个参数 Smart Money Concepts (BOS/CHoCH, Order Blocks, FVG, EQH/EQL, MTF Levels, Premium/Discount Zones) 查看代码 查看配置",
+        "smcButtons": [
+          {
+            "text": "查看代码",
+            "testid": "smc-view-code"
+          },
+          {
+            "text": "查看配置",
+            "testid": "smc-view-settings"
+          }
+        ],
+        "smcHasEditOrDelete": false,
+        "initialSettingsButtonOcclusion": {
+          "occludedByTag": "BUTTON",
+          "occludedByText": "›_\nAI",
+          "settingsRect": {
+            "x": 1314.03125,
+            "y": 817.578125,
+            "w": 74.96875,
+            "h": 34
+          }
+        }
+      },
+      "codeModalInfo": {
+        "foundModal": true,
+        "codeLength": 89278,
+        "hasMETA": true,
+        "hasDefStep": true,
+        "hasDefInit": true,
+        "firstLines": [
+          "\"\"\"SMC 结构层（AC-08）：swing / internal BOS、CHoCH 与订单块生命周期。\r",
+          "\r",
+          "按计划 §4 的默认视图移植：以「枢轴确认」判定结构，方向翻转区分 BOS（顺势突破）与\r",
+          "CHoCH（逆势翻转）；突破发生时把突破前最后一根反向蜡烛记成订单块，随后按价格是否\r",
+          "回踩（mitigated）与是否被反向收盘击穿（invalidated）更新，失活后删除。\r",
+          "\r"
+        ]
+      },
+      "settingsModalInfo": {
+        "foundModal": true,
+        "groups": [
+          "SMC 结构 · Smart Money Concepts",
+          "聪明钱概念",
+          "实时内部结构",
+          "实时摆动结构",
+          "订单块",
+          "等高 / 等低",
+          "公允价值缺口",
+          "多周期高低点",
+          "溢价与折价区",
+          "显示"
+        ],
+        "modalTextPreview": "SMC 结构 · Smart Money Concepts\n中 / EN\n✕\n聪明钱概念\n模式\ni\n历史\n当前\n配色风格\ni\n彩色\n单色\n蜡烛着色\ni\n实时内部结构\n显示内部结构\ni\n看涨结构\ni\n全部\n仅 BOS\n仅 CHoCH\n看跌结构\ni\n全部\n仅 BOS\n仅 CHoCH\n共振过滤\ni\n内部标签字号\ni\n极小\n小\n正常\n实时摆动结构\n显示摆动结构\ni\n看涨结构\ni\n全部\n仅 BOS\n仅 CHoCH\n看跌结构\ni\n全部\n仅 BOS\n仅 CHoCH\n摆动标签字号\ni\n极小\n小\n正常\n显示摆动点\ni\n显示强弱高低点\ni\n订单块\n内部订单块\ni\n摆动订单块\ni\n订单块过滤\ni\nATR\n累计平均波幅\n订单块失效判定\ni\n高低点\n收盘价\n内部看涨订单块\ni\n内部看跌订单块\ni\n看涨订单块\ni\n看跌订单块\ni\n等高 / 等低\n等高/等低\ni\n确认根数\ni\n敏感度阈值\ni\n标签字号\ni\n极小\n小\n正常\n公允价值缺口\n公允价值缺口\ni\n自动阈值\ni\n时间周期\ni\n图表\n5m\n15m\n1h\n4h\n1D\n1W\n1M\n看涨缺口\ni\n看跌缺口\ni\n延伸根数\ni\n多周期高低点\n日线\ni\n实线\n虚线\n点线\n周线\ni\n实线\n虚线\n点线\n月线\ni\n实线\n虚线\n点线\n溢价与折价区\n溢价/折价区\ni\n溢价区\ni\n均衡区\ni\n折价区\ni\n显示\n标签语言\ni\nEnglish\n中文\n\n平台内置配置预览（只读演示，改动不落库）。\n\n重置默认\n取消\n确认"
+      }
+    },
+    "T2": {
+      "status": "PASS",
+      "stratOverview": {
+        "url": "http://127.0.0.1:5173/strategies",
+        "title": "超级趋势特殊形态策略",
+        "badges": [
+          "平台"
+        ],
+        "groupHeaders": [
+          "超级趋势",
+          "止盈与风控"
+        ],
+        "paramRows": [
+          {
+            "testid": "platform-strategy-param-row-factor",
+            "label": "ATR 倍数 i",
+            "inputVal": "6"
+          },
+          {
+            "testid": "platform-strategy-param-row-usually_profit",
+            "label": "常规止盈倍数 i",
+            "inputVal": "3.3"
+          },
+          {
+            "testid": "platform-strategy-param-row-min_profit_pct",
+            "label": "最小止盈 (%) i",
+            "inputVal": "0.8"
+          },
+          {
+            "testid": "platform-strategy-param-row-max_profit_pct",
+            "label": "最大止盈 (%) i",
+            "inputVal": "3.6"
+          },
+          {
+            "testid": "platform-strategy-param-row-other_profit_limit",
+            "label": "反转平仓门槛 (%) i",
+            "inputVal": "1.2"
+          }
+        ]
+      },
+      "stratCode": {
+        "codeLength": 24364,
+        "hasDefStep": true,
+        "hasDefInit": true,
+        "hasReadonlyNotice": true,
+        "noticeSnippet": [
+          "超级趋势特殊形态策略：ATR 通道 + 特殊形态确认 + 分层止盈止损，平台内置只读。",
+          "复制为我的策略",
+          "复制源码",
+          "只读"
+        ]
+      }
+    },
+    "T3": {
+      "status": "PASS_WITH_CRASH_OBSERVED",
+      "crashObserved": {
+        "phase": "immediately_on_chart_navigation",
+        "exceptionsSoFar": [
+          {
+            "step": "T3_smc_chart_and_config",
+            "text": "Uncaught",
+            "description": "Error: Value is null\n    at ensureNotNull (http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:496:11)\n    at SeriesBarColorer.Histogram [as _private__styleGetter] (http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:3087:24)\n    at SeriesBarColorer._internal_barStyle (http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:3105:17)\n    at http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:11647:56\n    at Array.map (<anonymous>)\n    at SeriesHistogramPaneView._internal__updateOptions (http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:11645:51)\n    at SeriesHistogramPaneView._internal__makeValid (http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:11666:12)\n    at SeriesHistogramPaneView._internal_hitTest (http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:11635:10)\n    at hitTestPaneView (http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:5802:78)\n    at hitTestPane (http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:5835:28)",
+            "url": "http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d",
+            "lineNumber": 495,
+            "timestamp": 1796117900738
+          }
+        ]
+      },
+      "targetRow": {
+        "cx": 1052.2421875,
+        "cy": 458.5625,
+        "href": "/markets/crypto/BINANCE%3ASWAP%3AETH-USDT",
+        "rowText": "★ ETH-USDT ETH-USDT 1,664.87 +0.56% 4,499,917.305 12/1/2026, 8:01:08 AM 分析"
+      },
+      "symbolInfo": {
+        "url": "http://127.0.0.1:5173/markets/crypto/BINANCE%3ASWAP%3AETH-USDT",
+        "activeTimeframe": "日 K",
+        "headerText": "ETH-USDT"
+      },
+      "chartBeforeSmc": {
+        "range": {
+          "from": 438.66666666666663,
+          "to": 615
+        },
+        "priceRange": {
+          "from": 1510.87,
+          "to": 2806.76
+        },
+        "barCount": 600,
+        "mainRect": {
+          "x": 257,
+          "y": 412.203125,
+          "width": 1136,
+          "height": 520
+        },
+        "stackRect": {
+          "x": 244,
+          "y": 399.203125,
+          "width": 1162,
+          "height": 774
+        },
+        "isFullscreen": false,
+        "canvases": [
+          {
+            "w": 1064,
+            "h": 492
+          },
+          {
+            "w": 1064,
+            "h": 492
+          },
+          {
+            "w": 72,
+            "h": 492
+          },
+          {
+            "w": 72,
+            "h": 492
+          },
+          {
+            "w": 1064,
+            "h": 28
+          },
+          {
+            "w": 1064,
+            "h": 28
+          },
+          {
+            "w": 72,
+            "h": 28
+          }
+        ]
+      },
+      "pickerDom": {
+        "checkboxes": [
+          {
+            "checked": false,
+            "text": "超级趋势特殊形态策略 平台 策略",
+            "cx": 1274.9921875,
+            "cy": 399.1796875,
+            "visible": true
+          },
+          {
+            "checked": false,
+            "text": "SMC 结构 · Smart Money Concepts 平台 指标",
+            "cx": 1274.9921875,
+            "cy": 474.40625,
+            "visible": true
+          },
+          {
+            "checked": false,
+            "text": "SMC 结构（突破/反转/订单块） 指标",
+            "cx": 1274.9921875,
+            "cy": 582.2265625,
+            "visible": true
+          },
+          {
+            "checked": false,
+            "text": "超级趋势特殊形态策略 策略",
+            "cx": 1274.9921875,
+            "cy": 636.53125,
+            "visible": true
+          },
+          {
+            "checked": false,
+            "text": "Pine strategy 策略",
+            "cx": 1274.9921875,
+            "cy": 680.375,
+            "visible": true
+          }
+        ],
+        "popoverText": "平台内置\n超级趋势特殊形态策略\n平台\n策略\nSMC 结构 · Smart Money Concepts\n平台\n指标\n我的图表产物\nSMC 结构（突破/反转/订单块）\n指标\n超级趋势特殊形态策略\n策略\nPine strategy\n策略\n导入到图表…\n清空\n完成"
+      },
+      "readyRes": {
+        "ready": true,
+        "elapsedMs": 2,
+        "state": {
+          "hasLoading": false,
+          "hasReady": true,
+          "hasKeyword": true,
+          "barText": "图表研究 MA ⚙ MACD ⚙ SMC 结构 · Smart Money Concepts ⚙",
+          "chips": [
+            {
+              "testid": "study-chip-basic:MA",
+              "text": "MA ⚙"
+            },
+            {
+              "testid": "study-chip-config-basic:MA",
+              "text": "⚙"
+            },
+            {
+              "testid": "study-chip-basic:MACD",
+              "text": "MACD ⚙"
+            },
+            {
+              "testid": "study-chip-config-basic:MACD",
+              "text": "⚙"
+            },
+            {
+              "testid": "study-chip-chart:2dfbdfca-5b13-402b-b76e-6899353624a3",
+              "text": "SMC 结构 · Smart Money Concepts ⚙"
+            },
+            {
+              "testid": "study-chip-config-chart:2dfbdfca-5b13-402b-b76e-6899353624a3",
+              "text": "⚙"
+            }
+          ]
+        }
+      },
+      "smcRenderInfo": {
+        "activeBar": "图表研究 MA ⚙ MACD ⚙ SMC 结构 · Smart Money Concepts ⚙",
+        "layerCard": "SMC 结构 · Smart Money Concepts 就绪 ⚙ 设置 摆动高点 Swing High 摆动低点 Swing Low 摆动点线 2 突破/反转线 29 订单块 4 等高/等低 5 溢价/折价 3 前日/周/月高低 6 样式 / 可见范围 ▾ 订单块 38 等高/等低 4 破前高/低 315",
+        "layerItems": [
+          {
+            "testid": "chart-layer-config-s0",
+            "text": "⚙ 设置",
+            "checked": null
+          },
+          {
+            "testid": "chart-layer-series-s0-swingHigh",
+            "text": "摆动高点 Swing High",
+            "checked": true
+          },
+          {
+            "testid": "chart-layer-series-s0-swingLow",
+            "text": "摆动低点 Swing Low",
+            "checked": true
+          },
+          {
+            "testid": "chart-layer-object-s0-swing",
+            "text": "摆动点线 2",
+            "checked": true
+          },
+          {
+            "testid": "chart-layer-object-s0-structure",
+            "text": "突破/反转线 29",
+            "checked": true
+          },
+          {
+            "testid": "chart-layer-object-s0-orderBlock",
+            "text": "订单块 4",
+            "checked": true
+          },
+          {
+            "testid": "chart-layer-object-s0-equal",
+            "text": "等高/等低 5",
+            "checked": true
+          },
+          {
+            "testid": "chart-layer-object-s0-zone",
+            "text": "溢价/折价 3",
+            "checked": true
+          },
+          {
+            "testid": "chart-layer-object-s0-prevLevel",
+            "text": "前日/周/月高低 6",
+            "checked": true
+          },
+          {
+            "testid": "chart-layer-more-s0",
+            "text": "样式 / 可见范围 ▾",
+            "checked": null
+          },
+          {
+            "testid": "chart-layer-style-s0",
+            "text": "样式 / Style摆动点线实线虚线点线1px2px3px极小小正常突破/反转线实线虚线点线1px2px3px极小小正常订单块实线虚线点线1px2px3px极小小正常等高/等低实线虚线点线1px2px3px极小小正常溢价/折价实线虚线点线1px2px3px极小小正常前日/周/月高低实线虚线点线1px2px3px极小小正常",
+            "checked": null
+          },
+          {
+            "testid": "chart-layer-visibility-s0",
+            "text": "可见范围 / Visible5m15m1h4h1d1w1M1y",
+            "checked": true
+          },
+          {
+            "testid": "chart-layer-events-s0-orderBlock",
+            "text": "订单块 38",
+            "checked": false
+          },
+          {
+            "testid": "chart-layer-events-s0-equal",
+            "text": "等高/等低 4",
+            "checked": false
+          },
+          {
+            "testid": "chart-layer-events-s0-levelBreak",
+            "text": "破前高/低 315",
+            "checked": false
+          }
+        ],
+        "markersInfo": [],
+        "configBtns": [
+          {
+            "testid": "study-chip-config-basic:MA",
+            "ariaLabel": "设置 · MA",
+            "title": "设置"
+          },
+          {
+            "testid": "study-chip-config-basic:MACD",
+            "ariaLabel": "设置 · MACD",
+            "title": "设置"
+          },
+          {
+            "testid": "study-chip-config-chart:2dfbdfca-5b13-402b-b76e-6899353624a3",
+            "ariaLabel": "设置 · SMC 结构 · Smart Money Concepts",
+            "title": "设置"
+          }
+        ]
+      },
+      "smcGearBtn": {
+        "testid": "study-chip-config-chart:2dfbdfca-5b13-402b-b76e-6899353624a3",
+        "ariaLabel": "设置 · SMC 结构 · Smart Money Concepts",
+        "title": "设置"
+      },
+      "smcConfigSummary": {
+        "tabs": [
+          "输入",
+          "样式",
+          "可见范围"
+        ],
+        "headers": [
+          "SMC 结构 · Smart Money Concepts",
+          "聪明钱概念",
+          "实时内部结构",
+          "实时摆动结构",
+          "订单块",
+          "等高 / 等低",
+          "公允价值缺口",
+          "多周期高低点",
+          "溢价与折价区",
+          "显示"
+        ],
+        "inputCount": 53,
+        "allInputs": [
+          {
+            "type": "select-one",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-mode",
+            "value": "Historical",
+            "rowText": "历史 当前"
+          },
+          {
+            "type": "select-one",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-styleMode",
+            "value": "Colored",
+            "rowText": "彩色 单色"
+          },
+          {
+            "type": "checkbox",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-colorCandles",
+            "value": false,
+            "rowText": "蜡烛着色 i"
+          },
+          {
+            "type": "checkbox",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-showInternal",
+            "value": true,
+            "rowText": "显示内部结构 i"
+          },
+          {
+            "type": "select-one",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-internalBullFilter",
+            "value": "All",
+            "rowText": "全部 仅 BOS 仅 CHoCH"
+          },
+          {
+            "type": "color",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-internalBullColor",
+            "value": "#089981",
+            "rowText": "全部 仅 BOS 仅 CHoCH"
+          },
+          {
+            "type": "select-one",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-internalBearFilter",
+            "value": "All",
+            "rowText": "全部 仅 BOS 仅 CHoCH"
+          },
+          {
+            "type": "color",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-internalBearColor",
+            "value": "#f23645",
+            "rowText": "全部 仅 BOS 仅 CHoCH"
+          },
+          {
+            "type": "checkbox",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-confluence",
+            "value": false,
+            "rowText": "共振过滤 i"
+          },
+          {
+            "type": "select-one",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-internalLabelSize",
+            "value": "tiny",
+            "rowText": "极小 小 正常"
+          },
+          {
+            "type": "checkbox",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-showSwing",
+            "value": true,
+            "rowText": "显示摆动结构 i"
+          },
+          {
+            "type": "select-one",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-swingBullFilter",
+            "value": "All",
+            "rowText": "全部 仅 BOS 仅 CHoCH"
+          },
+          {
+            "type": "color",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-swingBullColor",
+            "value": "#089981",
+            "rowText": "全部 仅 BOS 仅 CHoCH"
+          },
+          {
+            "type": "select-one",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-swingBearFilter",
+            "value": "All",
+            "rowText": "全部 仅 BOS 仅 CHoCH"
+          },
+          {
+            "type": "color",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-swingBearColor",
+            "value": "#f23645",
+            "rowText": "全部 仅 BOS 仅 CHoCH"
+          },
+          {
+            "type": "select-one",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-swingLabelSize",
+            "value": "small",
+            "rowText": "极小 小 正常"
+          },
+          {
+            "type": "checkbox",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-showSwingsPoints",
+            "value": false,
+            "rowText": "显示摆动点 i"
+          },
+          {
+            "type": "number",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-swingLength",
+            "value": "50",
+            "rowText": ""
+          },
+          {
+            "type": "checkbox",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-showStrongWeak",
+            "value": true,
+            "rowText": "显示强弱高低点 i"
+          },
+          {
+            "type": "checkbox",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-showInternalOb",
+            "value": true,
+            "rowText": "内部订单块 i"
+          },
+          {
+            "type": "number",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-internalObCount",
+            "value": "10",
+            "rowText": ""
+          },
+          {
+            "type": "checkbox",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-showSwingOb",
+            "value": false,
+            "rowText": "摆动订单块 i"
+          },
+          {
+            "type": "number",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-swingObCount",
+            "value": "5",
+            "rowText": ""
+          },
+          {
+            "type": "select-one",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-obFilter",
+            "value": "Atr",
+            "rowText": "ATR 累计平均波幅"
+          },
+          {
+            "type": "select-one",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-obMitigation",
+            "value": "High/Low",
+            "rowText": "高低点 收盘价"
+          },
+          {
+            "type": "color",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-internalObBullColor",
+            "value": "#3179f5",
+            "rowText": ""
+          },
+          {
+            "type": "color",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-internalObBearColor",
+            "value": "#f77c80",
+            "rowText": ""
+          },
+          {
+            "type": "color",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-swingObBullColor",
+            "value": "#1848cc",
+            "rowText": ""
+          },
+          {
+            "type": "color",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-swingObBearColor",
+            "value": "#b22833",
+            "rowText": ""
+          },
+          {
+            "type": "checkbox",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-showEqualHighsLows",
+            "value": true,
+            "rowText": "等高/等低 i"
+          },
+          {
+            "type": "number",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-equalBars",
+            "value": "3",
+            "rowText": ""
+          },
+          {
+            "type": "number",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-equalThreshold",
+            "value": "0.1",
+            "rowText": ""
+          },
+          {
+            "type": "select-one",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-equalLabelSize",
+            "value": "tiny",
+            "rowText": "极小 小 正常"
+          },
+          {
+            "type": "checkbox",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-showFvgs",
+            "value": true,
+            "rowText": "公允价值缺口 i"
+          },
+          {
+            "type": "checkbox",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-fvgAutoThreshold",
+            "value": true,
+            "rowText": "自动阈值 i"
+          },
+          {
+            "type": "select-one",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-fvgTimeframe",
+            "value": "",
+            "rowText": "图表 5m 15m 1h 4h 1D 1W 1M"
+          },
+          {
+            "type": "color",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-fvgBullColor",
+            "value": "#00ff68",
+            "rowText": ""
+          },
+          {
+            "type": "color",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-fvgBearColor",
+            "value": "#ff0008",
+            "rowText": ""
+          },
+          {
+            "type": "number",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-fvgExtend",
+            "value": "1",
+            "rowText": ""
+          },
+          {
+            "type": "checkbox",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-showDailyLevels",
+            "value": true,
+            "rowText": "日线 i"
+          },
+          {
+            "type": "select-one",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-dailyLevelsStyle",
+            "value": "solid",
+            "rowText": "实线 虚线 点线"
+          },
+          {
+            "type": "color",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-dailyLevelsColor",
+            "value": "#2962ff",
+            "rowText": "实线 虚线 点线"
+          },
+          {
+            "type": "checkbox",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-showWeeklyLevels",
+            "value": true,
+            "rowText": "周线 i"
+          },
+          {
+            "type": "select-one",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-weeklyLevelsStyle",
+            "value": "solid",
+            "rowText": "实线 虚线 点线"
+          },
+          {
+            "type": "color",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-weeklyLevelsColor",
+            "value": "#2962ff",
+            "rowText": "实线 虚线 点线"
+          },
+          {
+            "type": "checkbox",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-showMonthlyLevels",
+            "value": true,
+            "rowText": "月线 i"
+          },
+          {
+            "type": "select-one",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-monthlyLevelsStyle",
+            "value": "solid",
+            "rowText": "实线 虚线 点线"
+          },
+          {
+            "type": "color",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-monthlyLevelsColor",
+            "value": "#2962ff",
+            "rowText": "实线 虚线 点线"
+          },
+          {
+            "type": "checkbox",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-showZones",
+            "value": true,
+            "rowText": "溢价/折价区 i"
+          },
+          {
+            "type": "color",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-premiumColor",
+            "value": "#f23645",
+            "rowText": ""
+          },
+          {
+            "type": "color",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-equilibriumColor",
+            "value": "#878b94",
+            "rowText": ""
+          },
+          {
+            "type": "color",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-discountColor",
+            "value": "#089981",
+            "rowText": ""
+          },
+          {
+            "type": "select-one",
+            "name": "chart-study-config-2dfbdfca-5b13-402b-b76e-6899353624a3-labelLang",
+            "value": "en",
+            "rowText": "English 中文"
+          }
+        ]
+      },
+      "modalScrollMid": {
+        "x": 436,
+        "y": 122,
+        "width": 558,
+        "height": 638,
+        "cx": 715,
+        "cy": 441,
+        "scrollHeight": 2090,
+        "clientHeight": 638,
+        "scrollTop": 690
+      },
+      "modalScrollBot": {
+        "x": 436,
+        "y": 122,
+        "width": 558,
+        "height": 638,
+        "cx": 715,
+        "cy": 441,
+        "scrollHeight": 2090,
+        "clientHeight": 638,
+        "scrollTop": 1452
+      },
+      "styleTabInfo": {
+        "activeTab": "样式",
+        "colorInputs": 0,
+        "checkboxCount": 0,
+        "textPreview": "SMC 结构 · Smart Money Concepts\n中 / EN\n✕\n输入\n样式\n可见范围\n线型\n线宽\n标签字号\n摆动点线\n实线\n虚线\n点线\n1px\n2px\n3px\n极小\n小\n正常\n突破/反转线\n实线\n虚线\n点线\n1px\n2px\n3px\n极小\n小\n正常\n订单块\n实线\n虚线\n点线\n1px\n2px\n3px\n极小\n小\n正常\n等高/等低\n实线\n虚线\n点线\n1px\n2px\n3px\n极小\n小\n正常\n溢价/折价\n实线\n虚线\n点线\n1px\n2px\n3px\n极小\n小\n正常\n前日/周/月高低\n实线\n虚线\n点线\n1px\n2px\n3px\n极小\n小\n正常\nzh\n重置默认\n取消\n确认"
+      },
+      "visTabInfo": {
+        "activeTab": "可见范围",
+        "items": [
+          {
+            "label": "5m",
+            "checked": true
+          },
+          {
+            "label": "15m",
+            "checked": true
+          },
+          {
+            "label": "1h",
+            "checked": true
+          },
+          {
+            "label": "4h",
+            "checked": true
+          },
+          {
+            "label": "1d",
+            "checked": true
+          },
+          {
+            "label": "1w",
+            "checked": true
+          },
+          {
+            "label": "1M",
+            "checked": true
+          },
+          {
+            "label": "1y",
+            "checked": true
+          }
+        ],
+        "has1m": false
+      }
+    },
+    "T4": {
+      "status": "PASS",
+      "maInputs": [
+        {
+          "idx": 0,
+          "type": "number",
+          "testid": "basic-MA-fast",
+          "value": "5",
+          "cx": 930,
+          "cy": 231.015625,
+          "visible": true
+        },
+        {
+          "idx": 1,
+          "type": "number",
+          "testid": "basic-MA-mid",
+          "value": "10",
+          "cx": 930,
+          "cy": 271.015625,
+          "visible": true
+        },
+        {
+          "idx": 2,
+          "type": "number",
+          "testid": "basic-MA-slow",
+          "value": "20",
+          "cx": 930,
+          "cy": 311.015625,
+          "visible": true
+        }
+      ],
+      "fastValAfterType": "7",
+      "indicatorReqs": [
+        {
+          "step": "T4_basic_indicator_config",
+          "url": "http://127.0.0.1:5173/api/v1/marketdata/indicators?instrumentId=BINANCE%3ASWAP%3AETH-USDT&interval=1d&indicators=MA%2CMACD&limit=600&params=%7B%22MA%22%3A%7B%22fast%22%3A7%2C%22mid%22%3A10%2C%22slow%22%3A20%7D%2C%22MACD%22%3A%7B%22fast%22%3A12%2C%22slow%22%3A26%2C%22signal%22%3A9%7D%7D",
+          "method": "GET",
+          "status": 200,
+          "statusText": "OK",
+          "timestamp": 1796117922738
+        }
+      ],
+      "allT4ApiReqs": [
+        {
+          "step": "T4_basic_indicator_config",
+          "url": "http://127.0.0.1:5173/api/v1/marketdata/indicators?instrumentId=BINANCE%3ASWAP%3AETH-USDT&interval=1d&indicators=MA%2CMACD&limit=600&params=%7B%22MA%22%3A%7B%22fast%22%3A7%2C%22mid%22%3A10%2C%22slow%22%3A20%7D%2C%22MACD%22%3A%7B%22fast%22%3A12%2C%22slow%22%3A26%2C%22signal%22%3A9%7D%7D",
+          "method": "GET",
+          "status": 200,
+          "statusText": "OK",
+          "timestamp": 1796117922738
+        }
+      ],
+      "maLegendAfter": {
+        "activeBar": "图表研究 MA ⚙ MACD ⚙ SMC 结构 · Smart Money Concepts ⚙",
+        "chartStackText": "2026-11-30 08:00 开 1,655.55 高 1,691.52 低 1,617.09 收 1,664.87 量 4,499,917.305 右侧留白：开 复位 放大 全屏 MA(7/10/20) MACD(12, 26, 9) 共享时间轴",
+        "hasMA7_10_20": true
+      },
+      "maLegendRestored": {
+        "chartStackText": "2026-11-30 08:00 开 1,655.55 高 1,691.52 低 1,617.09 收 1,664.87 量 4,499,917.305 右侧留白：开 复位 放大 全屏 MA(5/10/20) MACD(12, 26, 9) 共享时间轴",
+        "restoredTo5_10_20": true
+      }
+    },
+    "T5": {
+      "status": "PASS",
+      "enChartDom": {
+        "langBtn": "中 / EN",
+        "navTexts": [
+          "⌁ Markets",
+          "☆ Watchlists",
+          "∿ Indicators",
+          "ƒ Strategies",
+          "∑ Portfolios",
+          "◈ Paper",
+          "▤ Risk",
+          "✉ Alerts",
+          "◎ Account"
+        ],
+        "controlBtns": [
+          "Older / 加载更早",
+          "⚙ Settings",
+          "Style / Visibility ▾",
+          "Right pad: On",
+          "Reset",
+          "Expand",
+          "Fullscreen"
+        ],
+        "activeBar": "Active studies MA ⚙ MACD ⚙ SMC 结构 · Smart Money Concepts ⚙",
+        "ohlcvText": "2026-11-30 08:00 O 1,655.55 H 1,691.52 L 1,617.09 C 1,664.87 V 4,499,917.305 Right pad: On Reset Expand Fullscreen MA(5/10/20) MACD(12, 26, 9) Shared axis"
+      },
+      "enSmcModalInfo": {
+        "tabs": [
+          "Inputs",
+          "Style",
+          "Visibility"
+        ],
+        "headers": [
+          "SMC 结构 · Smart Money Concepts",
+          "SMART MONEY CONCEPTS",
+          "REAL TIME INTERNAL STRUCTURE",
+          "REAL TIME SWING STRUCTURE",
+          "ORDER BLOCKS",
+          "EQH/EQL",
+          "FAIR VALUE GAPS",
+          "HIGHS & LOWS MTF",
+          "PREMIUM & DISCOUNT ZONES",
+          "DISPLAY"
+        ]
+      },
+      "enStratDom": {
+        "url": "http://127.0.0.1:5173/strategies",
+        "headings": [
+          "Strategy Workspace",
+          "超级趋势特殊形态策略",
+          "Strategies",
+          "A股短线-SqueezeMomentum突破-copy",
+          "最新版本"
+        ],
+        "platformCardText": "PLATFORM STRATEGIES 超级趋势特殊形态策略 Platform SuperTrend special-pattern strategy: ATR bands + pattern confirmation + layered exits. Platform built-in, read-only. Overview Code ▸ Strategy params 5 params Copy as my strategyReset defaults SUPERTREND ATR Factor i PROFIT & RISK Normal Profit Multiplier i Min Profit (%) i Max Profit (%) i Reversal Exit Threshold (%) i"
+      },
+      "zhLangAfter": "中 / EN"
+    },
+    "T6": {
+      "status": "PASS",
+      "navCrashObserved": false,
+      "initialLoadedRange": {
+        "from": 598,
+        "to": 771.3777777777777
+      },
+      "dragCoords": {
+        "x1": 995.4,
+        "y1": 454.203125,
+        "x2": 675.4,
+        "y2": 544.203125
+      },
+      "before": {
+        "range": {
+          "from": 85,
+          "to": 615
+        },
+        "priceRange": {
+          "from": 1503.6,
+          "to": 4957.67
+        },
+        "barCount": 600,
+        "mainRect": {
+          "x": 257,
+          "y": 220.203125,
+          "width": 1136,
+          "height": 520
+        },
+        "stackRect": {
+          "x": 244,
+          "y": 207.203125,
+          "width": 1162,
+          "height": 774
+        },
+        "isFullscreen": false,
+        "canvases": [
+          {
+            "w": 1064,
+            "h": 492
+          },
+          {
+            "w": 1064,
+            "h": 492
+          },
+          {
+            "w": 72,
+            "h": 492
+          },
+          {
+            "w": 72,
+            "h": 492
+          },
+          {
+            "w": 1064,
+            "h": 28
+          },
+          {
+            "w": 1064,
+            "h": 28
+          },
+          {
+            "w": 72,
+            "h": 28
+          }
+        ]
+      },
+      "afterPan": {
+        "range": {
+          "from": 223.73872180451121,
+          "to": 753.7387218045112
+        },
+        "priceRange": {
+          "from": 2135.4420731707314,
+          "to": 5589.512073170732
+        },
+        "barCount": 600,
+        "mainRect": {
+          "x": 257,
+          "y": 220.203125,
+          "width": 1136,
+          "height": 520
+        },
+        "stackRect": {
+          "x": 244,
+          "y": 207.203125,
+          "width": 1162,
+          "height": 774
+        },
+        "isFullscreen": false,
+        "canvases": [
+          {
+            "w": 1064,
+            "h": 492
+          },
+          {
+            "w": 1064,
+            "h": 492
+          },
+          {
+            "w": 72,
+            "h": 492
+          },
+          {
+            "w": 72,
+            "h": 492
+          },
+          {
+            "w": 1064,
+            "h": 28
+          },
+          {
+            "w": 1064,
+            "h": 28
+          },
+          {
+            "w": 72,
+            "h": 28
+          }
+        ]
+      },
+      "afterReset": {
+        "range": {
+          "from": 85,
+          "to": 615
+        },
+        "priceRange": {
+          "from": 1503.6,
+          "to": 4957.67
+        },
+        "barCount": 600,
+        "mainRect": {
+          "x": 257,
+          "y": 220.203125,
+          "width": 1136,
+          "height": 520
+        },
+        "stackRect": {
+          "x": 244,
+          "y": 207.203125,
+          "width": 1162,
+          "height": 774
+        },
+        "isFullscreen": false,
+        "canvases": [
+          {
+            "w": 1064,
+            "h": 492
+          },
+          {
+            "w": 1064,
+            "h": 492
+          },
+          {
+            "w": 72,
+            "h": 492
+          },
+          {
+            "w": 72,
+            "h": 492
+          },
+          {
+            "w": 1064,
+            "h": 28
+          },
+          {
+            "w": 1064,
+            "h": 28
+          },
+          {
+            "w": 72,
+            "h": 28
+          }
+        ]
+      },
+      "computed": {
+        "panDeltaTo": 138.73872180451121,
+        "blankBeyondBars": 153.73872180451121,
+        "priceShiftFrom": 631.8420731707315,
+        "priceShiftTo": 631.842073170732
+      }
+    },
+    "T7": {
+      "status": "PASS",
+      "initialHeight": 520,
+      "enlargedHeight": 740,
+      "fullscreenHeight": 542,
+      "fullscreenStackRect": {
+        "x": 0,
+        "y": 0,
+        "width": 1440,
+        "height": 900
+      },
+      "fsTopbar": {
+        "stackClasses": "chart-stack is-fullscreen",
+        "stackButtons": [
+          {
+            "text": "5 分",
+            "testid": null,
+            "ariaLabel": null
+          },
+          {
+            "text": "15 分",
+            "testid": null,
+            "ariaLabel": null
+          },
+          {
+            "text": "1 小时",
+            "testid": null,
+            "ariaLabel": null
+          },
+          {
+            "text": "4 小时",
+            "testid": null,
+            "ariaLabel": null
+          },
+          {
+            "text": "日 K",
+            "testid": null,
+            "ariaLabel": null
+          },
+          {
+            "text": "周 K",
+            "testid": null,
+            "ariaLabel": null
+          },
+          {
+            "text": "月 K",
+            "testid": null,
+            "ariaLabel": null
+          },
+          {
+            "text": "年 K",
+            "testid": null,
+            "ariaLabel": null
+          },
+          {
+            "text": "主图\nMA\n▾",
+            "testid": null,
+            "ariaLabel": null
+          },
+          {
+            "text": "信号策略\nSMC 结构 · Smart Money Concepts\n▾",
+            "testid": null,
+            "ariaLabel": null
+          },
+          {
+            "text": "副图\nMACD\n▾",
+            "testid": null,
+            "ariaLabel": null
+          },
+          {
+            "text": "⚙",
+            "testid": null,
+            "ariaLabel": "设置 · MA"
+          },
+          {
+            "text": "⚙",
+            "testid": null,
+            "ariaLabel": "设置 · MACD"
+          },
+          {
+            "text": "⚙",
+            "testid": null,
+            "ariaLabel": "设置 · SMC 结构 · Smart Money Concepts"
+          },
+          {
+            "text": "EN",
+            "testid": null,
+            "ariaLabel": "切换到英文"
+          },
+          {
+            "text": "右侧留白：开",
+            "testid": "chart-free-right-toggle",
+            "ariaLabel": null
+          },
+          {
+            "text": "复位",
+            "testid": "chart-reset-view",
+            "ariaLabel": null
+          },
+          {
+            "text": "退出全屏",
+            "testid": "chart-fullscreen-toggle",
+            "ariaLabel": null
+          }
+        ]
+      },
+      "fsSmcGear": {
+        "ariaLabel": "设置 · SMC 结构 · Smart Money Concepts",
+        "cx": 386.546875,
+        "cy": 84
+      },
+      "fsModalInfo": {
+        "rect": {
+          "x": 440,
+          "y": 54,
+          "width": 560,
+          "height": 774
+        },
+        "zIndex": "auto",
+        "backdropZIndex": "1400",
+        "scrollable": {
+          "x": 441,
+          "y": 122,
+          "width": 558,
+          "height": 638,
+          "cx": 720,
+          "cy": 441,
+          "scrollHeight": 2090,
+          "clientHeight": 638,
+          "scrollTop": 0
+        },
+        "textLength": 603,
+        "textPreview": "SMC 结构 · Smart Money Concepts\n中 / EN\n✕\n输入\n样式\n可见范围\n聪明钱概念\n模式\ni\n历史\n当前\n配色风格\ni\n彩色\n单色\n蜡烛着色\ni\n实时内部结构\n显示内部结构\ni\n看涨结构\ni\n全部\n仅 BOS\n仅 CHoCH\n看跌结构\ni\n全部\n仅 BOS\n仅 CHoCH\n共振过滤\ni\n内部标签字号\ni\n极小\n小\n正常\n实时摆动结构\n显示摆动结构\ni\n看涨结构\ni\n全部\n仅 BOS\n仅 CHoCH\n看跌结构\ni\n全部\n仅 BOS\n仅 CHoCH\n摆动标签字号\ni\n极小\n小\n正常\n显示摆动点\ni\n显示强弱高低点\ni\n订单块\n内部订单块\ni\n摆动订单块\ni\n订单块过滤\ni\nATR\n累计平均波幅\n订单块失效判定\ni\n高低点\n收盘价\n内部看涨订单块\ni\n内部看跌订单块\ni\n看涨订单块\ni\n看跌订单块\ni\n等高 / 等低\n等高/等低\ni\n确认根数\ni\n敏感度阈值\ni\n标签字号\ni\n极小\n小\n正常\n公允价值缺口\n公允价值缺口\ni\n自动阈值\ni\n时间周期\ni\n图表\n5m\n15m\n1h\n4h\n1D\n1W\n1M\n看涨缺口\ni\n看跌缺口\ni\n延伸根数\ni\n多周期高低点\n日线\ni"
+      },
+      "afterEsc1": {
+        "modalOpen": false,
+        "isFullscreen": true
+      },
+      "afterEsc2": {
+        "isFullscreen": false,
+        "sizeBtnText": "标准"
+      },
+      "restoredHeight": 520
+    },
+    "T8": {
+      "status": "PASS",
+      "stReady": {
+        "ready": true,
+        "elapsedMs": 2,
+        "state": {
+          "hasLoading": false,
+          "hasReady": true,
+          "hasKeyword": true,
+          "barText": "图表研究 MA ⚙ MACD ⚙ 超级趋势特殊形态策略 ⚙",
+          "chips": [
+            {
+              "testid": "study-chip-basic:MA",
+              "text": "MA ⚙"
+            },
+            {
+              "testid": "study-chip-config-basic:MA",
+              "text": "⚙"
+            },
+            {
+              "testid": "study-chip-basic:MACD",
+              "text": "MACD ⚙"
+            },
+            {
+              "testid": "study-chip-config-basic:MACD",
+              "text": "⚙"
+            },
+            {
+              "testid": "study-chip-chart:8d44010b-2c10-4775-8e09-648854304f60",
+              "text": "超级趋势特殊形态策略 ⚙"
+            },
+            {
+              "testid": "study-chip-config-chart:8d44010b-2c10-4775-8e09-648854304f60",
+              "text": "⚙"
+            }
+          ]
+        }
+      },
+      "stGear": {
+        "testid": "study-chip-config-chart:8d44010b-2c10-4775-8e09-648854304f60",
+        "aria": "设置 · 超级趋势特殊形态策略"
+      },
+      "stConfigInfo": {
+        "headers": [
+          "超级趋势特殊形态策略",
+          "超级趋势",
+          "止盈与风控"
+        ],
+        "inputs": [
+          {
+            "type": "number",
+            "value": "6",
+            "rowText": ""
+          },
+          {
+            "type": "number",
+            "value": "3.3",
+            "rowText": ""
+          },
+          {
+            "type": "number",
+            "value": "0.8",
+            "rowText": ""
+          },
+          {
+            "type": "number",
+            "value": "3.6",
+            "rowText": ""
+          },
+          {
+            "type": "number",
+            "value": "1.2",
+            "rowText": ""
+          }
+        ],
+        "text": "超级趋势特殊形态策略\n中 / EN\n✕\n输入\n可见范围\n超级趋势\nATR 倍数\ni\n止盈与风控\n常规止盈倍数\ni\n最小止盈 (%)\ni\n最大止盈 (%)\ni\n反转平仓门槛 (%)\ni\n重置默认\n取消\n确认"
+      }
+    }
+  },
+  "consoleErrorsAndWarnings": [
+    {
+      "step": "T3_smc_chart_and_config",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117900227
+    },
+    {
+      "step": "T3_smc_chart_and_config",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117900227
+    },
+    {
+      "step": "T3_smc_chart_and_config",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117900285
+    },
+    {
+      "step": "T3_smc_chart_and_config",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117900285
+    },
+    {
+      "step": "T3_smc_chart_and_config",
+      "type": "warning",
+      "text": "%s\n\n%s\n An error occurred in the <CandleChart> component. Consider adding an error boundary to your tree to customize error handling behavior.\nVisit https://react.dev/link/error-boundaries to learn more about error boundaries.",
+      "timestamp": 1796117900738
+    },
+    {
+      "step": "T3_smc_chart_and_config",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117902787
+    },
+    {
+      "step": "T3_smc_chart_and_config",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117902788
+    },
+    {
+      "step": "T3_smc_chart_and_config",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117902808
+    },
+    {
+      "step": "T3_smc_chart_and_config",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117902809
+    },
+    {
+      "step": "T6_chart_free_pan_2d_and_reset",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117942559
+    },
+    {
+      "step": "T6_chart_free_pan_2d_and_reset",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117942559
+    },
+    {
+      "step": "T6_chart_free_pan_2d_and_reset",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117942587
+    },
+    {
+      "step": "T6_chart_free_pan_2d_and_reset",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117942589
+    },
+    {
+      "step": "T7_enlarge_and_fullscreen",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117950416
+    },
+    {
+      "step": "T7_enlarge_and_fullscreen",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117950416
+    },
+    {
+      "step": "T7_enlarge_and_fullscreen",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117951627
+    },
+    {
+      "step": "T7_enlarge_and_fullscreen",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117951628
+    },
+    {
+      "step": "T7_enlarge_and_fullscreen",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117951696
+    },
+    {
+      "step": "T7_enlarge_and_fullscreen",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117951697
+    },
+    {
+      "step": "T7_enlarge_and_fullscreen",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117954094
+    },
+    {
+      "step": "T7_enlarge_and_fullscreen",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117954094
+    },
+    {
+      "step": "T7_enlarge_and_fullscreen",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117954698
+    },
+    {
+      "step": "T7_enlarge_and_fullscreen",
+      "type": "warning",
+      "text": "You should turn autoSize off explicitly before specifying sizes; try adding options.autoSize: false to new options",
+      "timestamp": 1796117954699
+    }
+  ],
+  "exceptions": [
+    {
+      "step": "T3_smc_chart_and_config",
+      "text": "Uncaught",
+      "description": "Error: Value is null\n    at ensureNotNull (http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:496:11)\n    at SeriesBarColorer.Histogram [as _private__styleGetter] (http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:3087:24)\n    at SeriesBarColorer._internal_barStyle (http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:3105:17)\n    at http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:11647:56\n    at Array.map (<anonymous>)\n    at SeriesHistogramPaneView._internal__updateOptions (http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:11645:51)\n    at SeriesHistogramPaneView._internal__makeValid (http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:11666:12)\n    at SeriesHistogramPaneView._internal_hitTest (http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:11635:10)\n    at hitTestPaneView (http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:5802:78)\n    at hitTestPane (http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d:5835:28)",
+      "url": "http://127.0.0.1:5173/node_modules/.vite/deps/lightweight-charts.js?v=d0cbdc8d",
+      "lineNumber": 495,
+      "timestamp": 1796117900738
+    }
+  ],
+  "httpErrors": [],
+  "finishedAt": "2026-12-01T09:39:21.399Z",
+  "summary": {
+    "totalScreenshots": 29,
+    "consoleErrorCount": 0,
+    "consoleWarningCount": 23,
+    "exceptionCount": 1,
+    "httpErrorCount": 0,
+    "testStatuses": {
+      "T0": "PASS",
+      "T1": "PASS",
+      "T2": "PASS",
+      "T3": "PASS_WITH_CRASH_OBSERVED",
+      "T4": "PASS",
+      "T5": "PASS",
+      "T6": "PASS",
+      "T7": "PASS",
+      "T8": "PASS"
+    }
+  }
+}

@@ -1,0 +1,101 @@
+# R10-1 反向检查（每个变异在独立一次性副本 /tmp/pir-r10-test-build/mut-* 上执行；仓库与 /tmp/pir-r10-build 未改动）
+# 测试类: TradeTaskImportResumeRemovalInterleaveApiTest
+
+变异A python 退出码=0
+---- 变异 A：F-10 去掉 importSubscription 里的 accountMembershipLock.refresh(account)（期望 r10c_ 失败） ----
+副本: /tmp/pir-r10-test-build/mut-a
+变异文件: tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
+--- a/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java	2026-12-16 14:55:58.879445787 +0800
++++ b/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java	2026-12-16 15:17:42.924880165 +0800
+@@ -849,7 +849,7 @@
+         // F-10：账户咨询锁必须是本事务第一把锁（此前只有普通 SELECT）；取锁后刷新账户，
+         // 让冻结检查读到最新已提交状态，并复核并发首次导入（两个列表请求同时导入同一条订阅）。
+         accountMembershipLock.lock(account.getId());
+-        accountMembershipLock.refresh(account);
++        // MUTATION A: accountMembershipLock.refresh(account) removed
+         if (taskRepository.existsBySubscriptionId(subscriptionId)) {
+             return false; // 等锁期间另一请求已导入该订阅：幂等跳过
+         }
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskImportResumeRemovalInterleaveApiTest test
+start_utc 2026-12-16T07:17:42Z
+end_utc 2026-12-16T07:18:31Z
+mvn_exit=1
+[ERROR] Tests run: 17, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 28.02 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest
+[ERROR] com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10c_freezeCommitsFirstThenWaitingImportBecomesPaused -- Time elapsed: 0.211 s <<< FAILURE!
+[ERROR]   TradeTaskImportResumeRemovalInterleaveApiTest.r10c_freezeCommitsFirstThenWaitingImportBecomesPaused:441 
+[ERROR] Tests run: 17, Failures: 1, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+
+变异B python 退出码=0
+---- 变异 B：F-11 去掉 doEnable 里锁内的资格复核（期望 r10g_ 失败） ----
+副本: /tmp/pir-r10-test-build/mut-b
+变异文件: tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
+--- a/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java	2026-12-16 14:55:58.879445787 +0800
++++ b/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java	2026-12-16 15:18:31.802059712 +0800
+@@ -392,10 +392,7 @@
+         accountMembershipLock.refresh(account);
+         // F-11：批量恢复在行锁内按最新实体状态复核资格（候选清单在逐笔事务之前选取，可能已过期）。
+         // 关闭先提交 → enabled=false、原因空；已恢复 → 原因空；都按跳过处理，不重新开启。
+-        if (resumeOnlyIfReason != null
+-                && (!task.isEnabled() || !resumeOnlyIfReason.equals(task.getSuspendedReason()))) {
+-            return Optional.empty();
+-        }
++        // MUTATION B: in-lock resume eligibility recheck removed
+         Strategy strategy = strategyRepository.findById(task.getStrategyId()).orElseThrow(() -> notFound("策略不存在"));
+ 
+         List<EnableTradeTaskResponse.Failure> failures = new ArrayList<>();
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskImportResumeRemovalInterleaveApiTest test
+start_utc 2026-12-16T07:18:31Z
+end_utc 2026-12-16T07:19:20Z
+mvn_exit=1
+[ERROR] Tests run: 17, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 27.90 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest
+[ERROR] com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10g_disableAfterResumeSelectionKeepsTaskOff -- Time elapsed: 0.348 s <<< FAILURE!
+[ERROR] com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10i_otherValidCandidateInSameBatchStillResumes -- Time elapsed: 0.422 s <<< FAILURE!
+[ERROR]   TradeTaskImportResumeRemovalInterleaveApiTest.r10g_disableAfterResumeSelectionKeepsTaskOff:714 
+[ERROR]   TradeTaskImportResumeRemovalInterleaveApiTest.r10i_otherValidCandidateInSameBatchStillResumes:882 
+[ERROR] Tests run: 17, Failures: 2, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+
+变异C python 退出码=0
+---- 变异 C：F-12 把 TradeTaskLock.lock 改回 entityManager.refresh(task, PESSIMISTIC_WRITE)（期望 r10n_ 失败） ----
+副本: /tmp/pir-r10-test-build/mut-c
+变异文件: tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskLock.java
+--- a/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskLock.java	2026-12-16 14:55:28.818721571 +0800
++++ b/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskLock.java	2026-12-16 15:19:21.004247103 +0800
+@@ -41,15 +41,7 @@
+      * 行在锁定时已不存在则抛出 {@link EntityNotFoundException}（不污染事务的只回滚标记）。
+      */
+     public void lock(TradeTask task) {
+-        List<?> rows = entityManager
+-                .createNativeQuery("select id from trade_tasks where id = :id for no key update")
+-                .setParameter("id", task.getId())
+-                .getResultList();
+-        if (rows.isEmpty()) {
+-            // 行已被并发删除：由本类自己抛出，不再经过 Hibernate 的异常转换（那一步会把事务标成只能回滚）
+-            throw new EntityNotFoundException("trade_task " + task.getId() + " 不存在或已被删除");
+-        }
+-        // 已持有行锁，行在本事务结束前不会消失：刷新为最新已提交状态
+-        entityManager.refresh(task);
++        // MUTATION C: restore Hibernate refresh with PESSIMISTIC_WRITE
++        entityManager.refresh(task, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+     }
+ }
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskImportResumeRemovalInterleaveApiTest test
+start_utc 2026-12-16T07:19:21Z
+end_utc 2026-12-16T07:20:10Z
+mvn_exit=1
+[ERROR] Tests run: 17, Failures: 1, Errors: 4, Skipped: 0, Time elapsed: 27.71 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest
+[ERROR] com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10p_deleteHoldsRowLockThenWaitingFreezeSkipsAndCommits -- Time elapsed: 1.906 s <<< ERROR!
+[ERROR] com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10m_deletedCandidateAfterSelectionIsSkipped -- Time elapsed: 0.256 s <<< FAILURE!
+[ERROR] com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10n_freezeSkipsDeletedTaskAndCommits -- Time elapsed: 0.226 s <<< ERROR!
+[ERROR] com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10q_freezeRemovalOnOneAccountDoesNotTouchAnotherAccount -- Time elapsed: 0.305 s <<< ERROR!
+[ERROR] com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10r_freezeSkipsDeletedAndSuspendsRemainingTask -- Time elapsed: 0.293 s <<< ERROR!
+[ERROR]   TradeTaskImportResumeRemovalInterleaveApiTest.r10m_deletedCandidateAfterSelectionIsSkipped:1065 
+[ERROR]   TradeTaskImportResumeRemovalInterleaveApiTest.r10n_freezeSkipsDeletedTaskAndCommits:1121 » Execution jakarta.servlet.ServletException: Request processing failed: org.springframework.transaction.UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollback-only
+[ERROR]   TradeTaskImportResumeRemovalInterleaveApiTest.r10p_deleteHoldsRowLockThenWaitingFreezeSkipsAndCommits:1300 » Execution jakarta.servlet.ServletException: Request processing failed: org.springframework.transaction.UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollba
+[ERROR]   TradeTaskImportResumeRemovalInterleaveApiTest.r10q_freezeRemovalOnOneAccountDoesNotTouchAnotherAccount:1370 » Execution jakarta.servlet.ServletException: Request processing failed: org.springframework.transaction.UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollb
+[ERROR]   TradeTaskImportResumeRemovalInterleaveApiTest.r10r_freezeSkipsDeletedAndSuspendsRemainingTask:1191 » Execution jakarta.servlet.ServletException: Request processing failed: org.springframework.transaction.UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollback-only
+[ERROR] Tests run: 17, Failures: 1, Errors: 4, Skipped: 0
+[INFO] BUILD FAILURE
+
+结束 UTC 2026-12-16T07:20:10Z

@@ -1,0 +1,222 @@
+== R7-1 隔离库最终状态（主会话验收，只读 SQL；连接串与口令不输出） ==
+生成时间（UTC）: 2026-12-15T13:43:53Z
+数据库: 隔离容器 tradepulse-paper-e2e-pg / tradepulse_e2e（不是主库）
+容器: 1f590221b9fa tradepulse-paper-e2e-pg Up 29 hours
+
+== 连接身份 ==
+                                     ?column?                                      
+-----------------------------------------------------------------------------------
+ db=tradepulse_e2e user=tradepulse server_port=local-socket max(trade_tasks.id)=80
+(1 row)
+
+
+== 当前仍启用（enabled=true）的交易 id ==
+ id 
+----
+  1
+  2
+  3
+  4
+  5
+  6
+ 32
+ 51
+ 52
+ 80
+(10 rows)
+
+
+== 本轮新建的交易（id > 73）：归属、启停、账户状态 ==
+ id | enabled | suspended_reason | execution_mode |       instrument_id        | account_id | account_status | account_frozen | created_utc 
+----+---------+------------------+----------------+----------------------------+------------+----------------+----------------+-------------
+ 74 | f       |                  | MANUAL         | BINANCE:SPOT:PIR69ETJMUSDT |         64 | ACTIVE         | f              | 12:27:48
+ 75 | f       |                  | AUTO           | BINANCE:SPOT:PIR6GHO0VUSDT |         65 | ACTIVE         | f              | 12:27:48
+ 76 | f       |                  | AUTO           | BINANCE:SPOT:PIR66Z6QTUSDT |         66 | ACTIVE         | f              | 12:27:48
+ 77 | f       |                  | MANUAL         | BINANCE:SPOT:PIR626GMRUSDT |         67 | ACTIVE         | f              | 12:32:20
+ 78 | f       |                  | AUTO           | BINANCE:SPOT:PIR6HK3FDUSDT |         68 | ACTIVE         | f              | 12:32:20
+ 79 | f       |                  | AUTO           | BINANCE:SPOT:PIR60QRCIUSDT |         69 | ACTIVE         | f              | 12:32:20
+ 80 | t       |                  | AUTO           | BINANCE:SPOT:PIR4REIVUSDT  |         70 | ACTIVE         | f              | 13:15:48
+(7 rows)
+
+
+== 本轮交易的账户与分配：现金、分仓比例（74–76 冒烟，77–79 完整时间线，80 链路检查） ==
+ id | status |           cash           | core_pct | satellite_pct | reserve_pct | leverage | risk_tier 
+----+--------+--------------------------+----------+---------------+-------------+----------+-----------
+ 64 | ACTIVE | 10000.000000000000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 65 | ACTIVE | 10000.000000000000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 66 | ACTIVE | 10000.000000000000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 67 | ACTIVE |  9928.571428800000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 68 | ACTIVE |  9928.571428850000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 69 | ACTIVE |  9857.142857430000000000 |    50.00 |         40.00 |       10.00 |        2 | MEDIUM
+ 70 | ACTIVE |  9928.571428800000000000 |          |               |             |          | 
+(7 rows)
+
+
+== 本轮订单按任务/状态/是否自动执行 ==
+ trade_task_id |  status   | auto_executed | orders 
+---------------+-----------+---------------+--------
+            77 | FILLED    | f             |      1
+            78 | FILLED    | t             |      1
+            79 | CANCELLED | t             |      1
+            79 | FILLED    | t             |      2
+            80 | FILLED    | t             |      1
+(5 rows)
+
+
+== 本轮计划（状态、备注、是否关联订单、是否自动尝试过） ==
+ trade_task_id | id |  status  |                                         execution_note                                          | has_order | auto_attempted | updated_utc 
+---------------+----+----------+-------------------------------------------------------------------------------------------------+-----------+----------------+-------------
+            77 | 31 | EXECUTED |                                                                                                 | t         | f              | 12:45:37
+            77 | 34 | APPROVED | 交易已关闭，未执行计划：关闭前的信号计划不再开仓                                                | f         | f              | 13:11:10
+            78 | 32 | APPROVED | 交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓 | f         | f              | 12:51:00
+            78 | 35 | APPROVED | 信号早于交易本次生效时间（2026-12-15T12:55:50.014195Z），未执行计划：请等待新的信号计划         | f         | f              | 12:55:50
+            78 | 37 | EXECUTED |                                                                                                 | t         | t              | 13:00:24
+            79 | 33 | EXECUTED |                                                                                                 | t         | t              | 12:45:20
+            79 | 36 | REJECTED | 订单已撤销：订单已取消；计划不再执行，不会补单                                                  | t         | t              | 12:51:22
+            79 | 38 | EXECUTED |                                                                                                 | t         | t              | 13:10:22
+            80 | 39 | EXECUTED |                                                                                                 | t         | t              | 13:35:24
+(9 rows)
+
+
+== 本轮计划与订单的幂等约定（client_order_id = plan- 加计划 publicId） ==
+ plan_id | trade_task_id |            plan_public_id            |              client_order_id              | order_status 
+---------+---------------+--------------------------------------+-------------------------------------------+--------------
+      31 |            77 | 9ff2623a-7127-4b87-870f-ec4fea338d7f | plan-9ff2623a-7127-4b87-870f-ec4fea338d7f | FILLED
+      33 |            79 | 5fa7c457-eeda-4df9-9040-8e2930f27813 | plan-5fa7c457-eeda-4df9-9040-8e2930f27813 | FILLED
+      36 |            79 | 24aeca38-bb21-42c2-a7d9-8b3e0bb427cd | plan-24aeca38-bb21-42c2-a7d9-8b3e0bb427cd | CANCELLED
+      37 |            78 | a6e0d42d-182d-485f-b83d-fb4e5d78142f | plan-a6e0d42d-182d-485f-b83d-fb4e5d78142f | FILLED
+      38 |            79 | ccaf9dac-a269-4fca-9403-65f407ffe3e6 | plan-ccaf9dac-a269-4fca-9403-65f407ffe3e6 | FILLED
+      39 |            80 | 71da897d-a43f-4faa-bbdc-c031e6c6e862 | plan-71da897d-a43f-4faa-bbdc-c031e6c6e862 | FILLED
+(6 rows)
+
+
+== 本轮成交（任务、数量、价格） ==
+ trade_task_id |       quantity       |         price          
+---------------+----------------------+------------------------
+            77 | 1.275510200000000000 | 112.000000000000000000
+            78 | 1.242236020000000000 | 115.000000000000000000
+            79 | 1.275510200000000000 | 112.000000000000000000
+            79 | 1.221001220000000000 | 117.000000000000000000
+            80 | 1.275510200000000000 | 112.000000000000000000
+(5 rows)
+
+
+== 本轮影子单（任务、原因、说明） ==
+ trade_task_id | reason |         detail         |  status  
+---------------+--------+------------------------+----------
+            77 | MANUAL |                        | REPLACED
+            77 | MANUAL |                        | OPEN
+            78 | MANUAL | 账户已冻结，未自动执行 | OPEN
+            78 | MANUAL | 账户已冻结，未自动执行 | OPEN
+(4 rows)
+
+
+== 完整时间线三笔交易（77–79）的交易日志 ==
+ trade_task_id |   event   | level |                          message                          
+---------------+-----------+-------+-----------------------------------------------------------
+            77 | CREATED   | INFO  | 创建交易：R6 T1 PIR626GMRUSDT MANUAL（金额 1000）
+            77 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+            77 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+            78 | CREATED   | INFO  | 创建交易：R6 T2 PIR6HK3FDUSDT AUTO（金额 1000）
+            78 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+            78 | SUSPENDED | WARN  | 账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）
+            78 | RESUMED   | INFO  | 恢复交易运行
+            78 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+            79 | CREATED   | INFO  | 创建交易：R6 T3 PIR60QRCIUSDT AUTO（金额 1000）
+            79 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+            79 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 1 笔
+            79 | ENABLED   | INFO  | 开启交易：订阅已启用并绑定资金桶
+            79 | DISABLED  | INFO  | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+(13 rows)
+
+
+== 撤单终态：全部指向已撤销订单的计划（应无 APPROVED / EXECUTED） ==
+ id | trade_task_id |  status  |                 execution_note                 |     updated_utc     
+----+---------------+----------+------------------------------------------------+---------------------
+ 19 |            67 | REJECTED | 订单已撤销：订单已取消；计划不再执行，不会补单 | 2026-12-15 10:10:11
+ 27 |            73 | REJECTED | 订单已撤销：订单已取消；计划不再执行，不会补单 | 2026-12-15 10:10:11
+ 36 |            79 | REJECTED | 订单已撤销：订单已取消；计划不再执行，不会补单 | 2026-12-15 12:51:22
+(3 rows)
+
+
+== 旧数据收口对象：计划 19（任务 67）与 27（任务 73）当前状态 ==
+ id | trade_task_id |  status  |                 execution_note                 | order_status |              client_order_id              
+----+---------------+----------+------------------------------------------------+--------------+-------------------------------------------
+ 19 |            67 | REJECTED | 订单已撤销：订单已取消；计划不再执行，不会补单 | CANCELLED    | plan-0f595339-640c-469e-a27d-3ee76fb947b1
+ 27 |            73 | REJECTED | 订单已撤销：订单已取消；计划不再执行，不会补单 | CANCELLED    | plan-fa9b633f-fb0b-4c6e-b4d7-6bde76dcad3e
+(2 rows)
+
+
+== 备注以「订单已撤销」开头的计划（对账终态与旧数据收口） ==
+ id | trade_task_id |  status  |                 execution_note                 
+----+---------------+----------+------------------------------------------------
+ 19 |            67 | REJECTED | 订单已撤销：订单已取消；计划不再执行，不会补单
+ 27 |            73 | REJECTED | 订单已撤销：订单已取消；计划不再执行，不会补单
+ 36 |            79 | REJECTED | 订单已撤销：订单已取消；计划不再执行，不会补单
+(3 rows)
+
+
+== 备注为建单守卫拦截原因的计划（本轮修复新增） ==
+ id | trade_task_id |  status  |                                         execution_note                                          
+----+---------------+----------+-------------------------------------------------------------------------------------------------
+ 32 |            78 | APPROVED | 交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓
+ 34 |            77 | APPROVED | 交易已关闭，未执行计划：关闭前的信号计划不再开仓
+ 35 |            78 | APPROVED | 信号早于交易本次生效时间（2026-12-15T12:55:50.014195Z），未执行计划：请等待新的信号计划
+(3 rows)
+
+
+== 全部计划按状态计数 ==
+  status  | count 
+----------+-------
+ APPROVED |     5
+ DRAFT    |     9
+ EXECUTED |    21
+ REJECTED |     4
+(4 rows)
+
+
+== 全部订单按交易 id（含本轮） ==
+ trade_task_id |  status   | count 
+---------------+-----------+-------
+             1 | FILLED    |     1
+             4 | FILLED    |     1
+            32 | FILLED    |     1
+            51 | FILLED    |     1
+            52 | FILLED    |     1
+            56 | FILLED    |     1
+            57 | FILLED    |     1
+            58 | FILLED    |     1
+            65 | FILLED    |     1
+            66 | FILLED    |     1
+            67 | CANCELLED |     1
+            67 | FILLED    |     2
+            71 | FILLED    |     1
+            72 | FILLED    |     1
+            73 | CANCELLED |     1
+            73 | FILLED    |     2
+            77 | FILLED    |     1
+            78 | FILLED    |     1
+            79 | CANCELLED |     1
+            79 | FILLED    |     2
+            80 | FILLED    |     1
+(21 rows)
+
+
+== 完整时间线三笔交易标的的信号行（跳过原因只在 Java 日志，见时间线输出） ==
+ id  |       instrument_id        | bar_utc | side 
+-----+----------------------------+---------+------
+ 234 | BINANCE:SPOT:PIR626GMRUSDT | 12:40   | BUY
+ 235 | BINANCE:SPOT:PIR6HK3FDUSDT | 12:40   | BUY
+ 236 | BINANCE:SPOT:PIR60QRCIUSDT | 12:40   | BUY
+ 237 | BINANCE:SPOT:PIR626GMRUSDT | 12:45   | BUY
+ 238 | BINANCE:SPOT:PIR6HK3FDUSDT | 12:45   | BUY
+ 239 | BINANCE:SPOT:PIR60QRCIUSDT | 12:45   | BUY
+ 240 | BINANCE:SPOT:PIR6HK3FDUSDT | 12:50   | BUY
+ 241 | BINANCE:SPOT:PIR6HK3FDUSDT | 12:55   | BUY
+ 242 | BINANCE:SPOT:PIR60QRCIUSDT | 12:55   | BUY
+ 243 | BINANCE:SPOT:PIR60QRCIUSDT | 13:00   | BUY
+ 244 | BINANCE:SPOT:PIR60QRCIUSDT | 13:05   | BUY
+(11 rows)
+
+
+EXIT=0

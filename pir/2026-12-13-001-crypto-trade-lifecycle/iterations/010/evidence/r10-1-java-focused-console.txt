@@ -1,0 +1,5 @@
+focused run exit=0 start=2026-12-16T07:13:37Z end=2026-12-16T07:15:23Z
+evidence: /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/010/evidence/r10-1-java-focused.txt lines=46
+# exit_code: 0
+[INFO] Tests run: 241, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS

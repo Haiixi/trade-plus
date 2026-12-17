@@ -1,0 +1,9 @@
+incremental after failed 4: 2026-12-14 09:10:00+00:00 {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+incremental final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+sweep-first after failed 4: None {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+sweep-first final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+notify-first after failed 4: None {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+notify-first final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+late after failed 4: 2026-12-14 09:20:00+00:00 {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+late final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+EXIT=0

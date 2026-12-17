@@ -1,0 +1,87 @@
+== R8-1 回归证据（after fix，隔离栈；按任务顺序串行执行） ==
+UTC start: 2026-12-15T19:04:17Z (Stage 5 begin; Stage1-4 before)
+repo: /root/workspace/projects/trade-pulse
+branch: features/261213-trend-smc-full-chain
+HEAD: be198625602b82572dfd27949afd4f08a233f338 (unchanged)
+
+== Step 1: Stack status before regressions ==
+cmd: bash scripts/e2e/paper_lifecycle_env.sh status
+result: healthy (java-api 18080 HTTP 200, python-runtime 18091 HTTP 200, strategy-runner 2075975, execution-engine 2884458)
+(see r8-1-stack-status-before.txt / r8-1-stack-status-after.txt)
+
+== Step 2: Web seven files ==
+cmd: cd apps/web && node --experimental-strip-types --test tests/shadowReasonLabel.test.ts tests/shadowOrders.test.ts tests/enumLabels.test.ts tests/tradeFilters.test.ts tests/tradeFormat.test.ts tests/accountFilters.test.ts tests/positionMath.test.ts
+start (UTC): 2026-12-15T19:04:17Z
+end (UTC):   2026-12-15T19:04:18Z
+exit: 0
+summary: # tests 128 / # pass 128 / # fail 0 / # skipped 0 / # cancelled 0 / # todo 0
+
+== Step 3: Python full suite ==
+cmd: cd runtime/python && env -u PG_DSN .venv/bin/python -B -m pytest -q -p no:cacheprovider tests
+start (UTC): 2026-12-15T19:04:25Z
+end (UTC):   2026-12-15T19:06:51Z
+exit: 0
+summary: 804 passed, 20 skipped, 35 warnings in 143.70s (0:02:23)
+tail saved: r8-1-python-full.txt
+
+
+== Step 4: Five earlier reviewer scripts ==
+start (UTC): 2026-12-15T19:31:10Z
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/evidence/review-r1-ordering.py
+  start: 2026-12-15T19:31:10Z end: 2026-12-15T19:31:11Z exit: 0
+  output tail: ordered [] delayed []
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/002/evidence/review-ordering.py
+  start: 2026-12-15T19:31:11Z end: 2026-12-15T19:31:11Z exit: 0
+  output tail: simulated insert failure before commit ordered [(4, 'SELL', 13.0, 11.666666666666666)] delayed [(4, 'SELL', 13.0, 11.666666666666666)] retry [(4, 'SELL', 13.0, 11.666666666666666)]
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-sweep.py
+  start: 2026-12-15T19:31:11Z end: 2026-12-15T19:31:12Z exit: 0
+  output tail: sweep-first sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')] notify-first sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')] skipped sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/review-first-write.py
+  start: 2026-12-15T19:31:12Z end: 2026-12-15T19:31:13Z exit: 0
+  output tail: notify-first final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')] late after failed 4: 2026-12-14 09:20:00+00:00 {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1} late final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-sweep-cases.py
+  start: 2026-12-15T19:31:13Z end: 2026-12-15T19:31:14Z exit: 0
+  output tail: CASE count-warmup-attempts: PASS expected={} actual={}  RESULT: PASS all 6 cases
+end (UTC): 2026-12-15T19:31:14Z
+
+== Step 5: F-06 stub regressions (stubs only) ==
+cmd: bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/r4-2-stub-test.sh
+start (UTC): 2026-12-15T19:06:54Z (run before Step 4 timestamps; see earlier shell log)
+exit: 0
+summary: == 结果：PASS=107 FAIL=0 ==
+cmd: bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-container.sh
+exit: 0
+summary: [e2e-env] 跳过删除容器 review-paper-db：归属记录的 ID 不是完整的不可变容器 ID，不按名称删除 / [e2e-env] down 完成
+
+== Step 6: Round-6 control tool (review-control.py) ==
+cmd: python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/006/evidence/review-control.py
+start (UTC): 2026-12-15T19:07:59Z
+end (UTC):   ~2026-12-15T19:08:40Z
+exit: 0
+summary: 7 REVIEW result lines: 2 lines http=409 with orders=[CANCELLED] (disabled, reopened); 5 lines http=409 with orders=[] (freeze-paused, freeze-resumed, freeze-auto, manual-off, manual-reopened). Full output saved in r8-1-review-control-after.txt
+
+
+== Step 7: End-to-end chain check (paper_lifecycle_check.py) on final jar ==
+cmd: set -a; source /tmp/tradepulse-paper-e2e/env.sh; set +a; runtime/python/.venv/bin/python -B scripts/e2e/paper_lifecycle_check.py --out pir/2026-12-13-001-crypto-trade-lifecycle/iterations/008/evidence/r8-1-real-chain
+start (UTC): 2026-12-15T19:10:08Z (script started after 5-min boundary, T0 alignment)
+end (UTC):   2026-12-15T19:30:36Z
+duration: ~20m28s
+exit: 0
+summary: checksSummary total=144 failed=0; RESULT: PASS（复位后首次有效上穿唯一成交，复投仍一单，金额核对全部通过）
+evidence JSON: r8-1-real-chain/paper_lifecycle_20261215T191008Z.json
+email masking: console line 9 masked to pir-r2-20261215191008-****@tradepulse.local (line 190 already masked)
+trade task created: id 111 (BINANCE:SPOT:PIROHPRZUSDT, AUTO, enabled=true; chain check does not disable its own trade)
+
+== Step 8: Stack status after regressions ==
+cmd: bash scripts/e2e/paper_lifecycle_env.sh status
+result: healthy (java-api 2822555 jar /tmp/pir-r8-final-build; python-runtime 18091 HTTP 200; strategy-runner 2075975; execution-engine 2884458; 结论：healthy)
+
+== Step 9: Post-run read-only trade_tasks query (id > 80) ==
+query: select id, enabled, execution_mode, instrument_id, created_at from trade_tasks where id > 80 order by id
+rows saved: r8-1-trade-tasks-after.txt
+summary: ids 81-86 smoke (disabled), 87-110 probe (disabled), 111 chain check (enabled=true)
+currently enabled: 1, 2, 3, 4, 5, 6, 32, 51, 52, 80, 111
+
+== Step 10: Secret scan of iterations/008/evidence/ ==
+cmd: literal TRADEPULSE_CRYPTO_MARKETDATA_INGEST_SECRET / TRADEPULSE_INTERNAL_TOKEN, full PG_DSN, DSN password assignment, unmasked pir-r8 emails; plus per-output RESIDUAL_SECRET_SCAN in wrapper
+result: clean (0 findings for new evidence files).

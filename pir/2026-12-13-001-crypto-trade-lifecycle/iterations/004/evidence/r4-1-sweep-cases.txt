@@ -1,0 +1,209 @@
+
+=== case sweep-first: closes 13,13,13,9,14; bar 4 fails; sweep before notify 5
+  persisted candles=[1, 2, 3, 4, 5]
+  notify bar=1
+  handle_candle bar=1 -> signals=0
+  cursor=1 attempts={} rows=[]
+  notify bar=2
+  query fetch_open_times_after after=1 returned=[2, 3, 4, 5]
+  handle_candle bar=2 -> signals=0
+  cursor=2 attempts={} rows=[]
+  notify bar=3
+  query fetch_open_times_after after=2 returned=[3, 4, 5]
+  handle_candle bar=3 -> signals=0
+  cursor=3 attempts={} rows=[]
+  notify bar=4
+  query fetch_open_times_after after=3 returned=[4, 5]
+  insert attempt ['bar 4 strategy 1'] -> FAILED ConnectionError (before commit)
+  handle_candle bar=4 -> raised ConnectionError: simulated insert failure before commit
+  cursor=3 attempts={4: 1} rows=[]
+  sweep #1
+  query fetch_open_times_after after=3 returned=[4, 5]
+  insert attempt ['bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle bar=4 -> signals=1
+  handle_candle bar=5 -> signals=0
+  cursor=5 attempts={} rows=[(4, 'SELL', 1)]
+  notify bar=5
+  handle_candle bar=5 -> signals=0
+  cursor=5 attempts={} rows=[(4, 'SELL', 1)]
+  sweep #2
+  query fetch_open_times_after after=5 returned=[]
+  sweep #3
+  query fetch_open_times_after after=5 returned=[]
+  cursor=5 attempts={} rows=[(4, 'SELL', 1)]
+CASE sweep-first: PASS expected=[(4, 'SELL', 1)] actual=[(4, 'SELL', 1)]
+
+=== case notify-first: closes 13,13,13,9,14; bar 4 fails; notify 5 first
+  persisted candles=[1, 2, 3, 4, 5]
+  notify bar=1
+  handle_candle bar=1 -> signals=0
+  cursor=1 attempts={} rows=[]
+  notify bar=2
+  query fetch_open_times_after after=1 returned=[2, 3, 4, 5]
+  handle_candle bar=2 -> signals=0
+  cursor=2 attempts={} rows=[]
+  notify bar=3
+  query fetch_open_times_after after=2 returned=[3, 4, 5]
+  handle_candle bar=3 -> signals=0
+  cursor=3 attempts={} rows=[]
+  notify bar=4
+  query fetch_open_times_after after=3 returned=[4, 5]
+  insert attempt ['bar 4 strategy 1'] -> FAILED ConnectionError (before commit)
+  handle_candle bar=4 -> raised ConnectionError: simulated insert failure before commit
+  cursor=3 attempts={4: 1} rows=[]
+  notify bar=5
+  query fetch_open_times_after after=3 returned=[4, 5]
+  insert attempt ['bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle bar=4 -> signals=1
+  handle_candle bar=5 -> signals=0
+  cursor=5 attempts={} rows=[(4, 'SELL', 1)]
+  sweep #1
+  query fetch_open_times_after after=5 returned=[]
+  sweep #2
+  query fetch_open_times_after after=5 returned=[]
+  cursor=5 attempts={} rows=[(4, 'SELL', 1)]
+CASE notify-first: PASS expected=[(4, 'SELL', 1)] actual=[(4, 'SELL', 1)]
+
+=== case skipped: closes 13,13,13,9,9; bar 4 persisted but never notified
+  persisted candles=[1, 2, 3, 4, 5]
+  notify bar=1
+  handle_candle bar=1 -> signals=0
+  cursor=1 attempts={} rows=[]
+  notify bar=2
+  query fetch_open_times_after after=1 returned=[2, 3, 4, 5]
+  handle_candle bar=2 -> signals=0
+  cursor=2 attempts={} rows=[]
+  notify bar=3
+  query fetch_open_times_after after=2 returned=[3, 4, 5]
+  handle_candle bar=3 -> signals=0
+  cursor=3 attempts={} rows=[]
+  notify bar=5
+  query fetch_open_times_after after=3 returned=[4, 5]
+  insert attempt ['bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle bar=4 -> signals=1
+  handle_candle bar=5 -> signals=0
+  cursor=5 attempts={} rows=[(4, 'SELL', 1)]
+  sweep #1
+  query fetch_open_times_after after=5 returned=[]
+  sweep #2
+  query fetch_open_times_after after=5 returned=[]
+  cursor=5 attempts={} rows=[(4, 'SELL', 1)]
+CASE skipped: PASS expected=[(4, 'SELL', 1)] actual=[(4, 'SELL', 1)]
+
+=== case two-strategies: same two strategies SELL on bar 4; one batch write fails
+  notify bar=1
+  handle_candle bar=1 -> signals=0
+  notify bar=2
+  query fetch_open_times_after after=1 returned=[2, 3, 4, 5]
+  handle_candle bar=2 -> signals=0
+  notify bar=3
+  query fetch_open_times_after after=2 returned=[3, 4, 5]
+  handle_candle bar=3 -> signals=0
+  notify bar=4
+  query fetch_open_times_after after=3 returned=[4, 5]
+  insert attempt ['bar 4 strategy 1', 'bar 4 strategy 2'] -> FAILED ConnectionError (before commit)
+  handle_candle bar=4 -> raised ConnectionError: simulated insert failure before commit
+  cursor=3 attempts={4: 1} rows=[]
+  notify bar=5
+  query fetch_open_times_after after=3 returned=[4, 5]
+  insert attempt ['bar 4 strategy 1', 'bar 4 strategy 2'] -> committed rows=2 new=2 deduped=0
+  handle_candle bar=4 -> signals=2
+  handle_candle bar=5 -> signals=0
+  cursor=5 attempts={} rows=[(4, 'SELL', 1), (4, 'SELL', 2)]
+  sweep #1
+  query fetch_open_times_after after=5 returned=[]
+  cursor=5 attempts={} rows=[(4, 'SELL', 1), (4, 'SELL', 2)]
+CASE two-strategies: PASS expected=[(4, 'SELL', 1), (4, 'SELL', 2)] actual=[(4, 'SELL', 1), (4, 'SELL', 2)]
+
+=== case first-rebuild-failure: cold-start rebuild for bar 4; write fails
+  notify bar=4
+  insert attempt ['bar 4 strategy 1'] -> FAILED ConnectionError (before commit)
+  handle_candle bar=4 -> raised ConnectionError: simulated insert failure before commit
+  cursor=None attempts={} rows=[]
+  sweep #1
+  query fetch_open_times_after after=None returned=[1, 2, 3, 4, 5]
+  handle_candle bar=1 -> signals=0
+  handle_candle bar=2 -> signals=0
+  handle_candle bar=3 -> signals=0
+  insert attempt ['bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle bar=4 -> signals=1
+  handle_candle bar=5 -> signals=0
+  cursor=5 attempts={} rows=[(4, 'SELL', 1)]
+CASE first-rebuild-failure: PASS expected=[(4, 'SELL', 1)] actual=[(4, 'SELL', 1)]
+
+=== case incremental-failure: 1,2,3 incremental; bar 4 write fails
+  notify bar=1
+  handle_candle bar=1 -> signals=0
+  notify bar=2
+  query fetch_open_times_after after=1 returned=[2, 3, 4, 5]
+  handle_candle bar=2 -> signals=0
+  notify bar=3
+  query fetch_open_times_after after=2 returned=[3, 4, 5]
+  handle_candle bar=3 -> signals=0
+  notify bar=4
+  query fetch_open_times_after after=3 returned=[4, 5]
+  insert attempt ['bar 4 strategy 1'] -> FAILED ConnectionError (before commit)
+  handle_candle bar=4 -> raised ConnectionError: simulated insert failure before commit
+  cursor=3 attempts={4: 1} rows=[]
+  sweep #1
+  query fetch_open_times_after after=3 returned=[4, 5]
+  insert attempt ['bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle bar=4 -> signals=1
+  handle_candle bar=5 -> signals=0
+  cursor=5 attempts={} rows=[(4, 'SELL', 1)]
+CASE incremental-failure: PASS expected=[(4, 'SELL', 1)] actual=[(4, 'SELL', 1)]
+
+=== case sixth-bar: recovery then bar 6 must equal ordered 1..6 decisions
+  notify bar=1
+  handle_candle bar=1 -> signals=0
+  notify bar=2
+  query fetch_open_times_after after=1 returned=[2, 3, 4, 5, 6]
+  handle_candle bar=2 -> signals=0
+  notify bar=3
+  query fetch_open_times_after after=2 returned=[3, 4, 5, 6]
+  handle_candle bar=3 -> signals=0
+  notify bar=4
+  query fetch_open_times_after after=3 returned=[4, 5, 6]
+  insert attempt ['bar 4 strategy 1'] -> FAILED ConnectionError (before commit)
+  handle_candle bar=4 -> raised ConnectionError: simulated insert failure before commit
+  cursor=3 attempts={4: 1} rows=[]
+  notify bar=5
+  query fetch_open_times_after after=3 returned=[4, 5, 6]
+  insert attempt ['bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle bar=4 -> signals=1
+  handle_candle bar=5 -> signals=0
+  notify bar=6
+  query fetch_open_times_after after=5 returned=[6]
+  insert attempt ['bar 6 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle bar=6 -> signals=1
+  sweep #1
+  query fetch_open_times_after after=6 returned=[]
+  cursor=6 attempts={} rows=[(4, 'SELL', 1), (6, 'SELL', 1)]
+  --- ordered reference: fresh RunnerApp, notifications 1..6 ---
+  notify bar=1
+  handle_candle bar=1 -> signals=0
+  notify bar=2
+  query fetch_open_times_after after=1 returned=[2, 3, 4, 5, 6]
+  handle_candle bar=2 -> signals=0
+  notify bar=3
+  query fetch_open_times_after after=2 returned=[3, 4, 5, 6]
+  handle_candle bar=3 -> signals=0
+  notify bar=4
+  query fetch_open_times_after after=3 returned=[4, 5, 6]
+  insert attempt ['bar 4 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle bar=4 -> signals=1
+  notify bar=5
+  query fetch_open_times_after after=4 returned=[5, 6]
+  handle_candle bar=5 -> signals=0
+  notify bar=6
+  query fetch_open_times_after after=5 returned=[6]
+  insert attempt ['bar 6 strategy 1'] -> committed rows=1 new=1 deduped=0
+  handle_candle bar=6 -> signals=1
+  cursor=6 attempts={} rows=[(4, 'SELL', 1), (6, 'SELL', 1)]
+  recovered rows=[(4, 'SELL', 1), (6, 'SELL', 1)]
+  ordered   rows=[(4, 'SELL', 1), (6, 'SELL', 1)]
+CASE sixth-bar: PASS expected=[(4, 'SELL', 1), (6, 'SELL', 1)] actual=[(4, 'SELL', 1), (6, 'SELL', 1)]
+CASE sixth-bar-shape: PASS expected=[(4, 'SELL', 1), (6, 'SELL', 1)] actual=[(4, 'SELL', 1), (6, 'SELL', 1)]
+
+RESULT: PASS all 7 cases
+EXIT=0

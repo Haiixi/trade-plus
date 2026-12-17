@@ -1147,6 +1147,7 @@ def _execute_session(
     step_from: int,
     phase: str = "confirmed",
     object_registry: Any = None,
+    record_object_history: bool = False,
 ) -> dict[str, Any]:
     """Run init + step over the bars. Runs inside the timeout thread."""
     series_ids = [s["id"] for s in meta["series"]]
@@ -1178,6 +1179,11 @@ def _execute_session(
     series_out: dict[str, list[dict[str, Any]]] = {sid: [] for sid in series_ids}
     events_out: list[dict[str, Any]] = []
     objects_out: dict[str, dict[str, Any]] = {}
+    # 回放对象版本历史：按 bar 记录对象每次变化（含 deleted 墓碑）。正常实时会话不启用，
+    # 只有 asOf 历史会话需要它，避免客户端用「会话终点状态」回放时泄露未来几何。
+    object_history_out: list[dict[str, Any]] = []
+    object_history_last: dict[str, dict[str, Any]] = {}
+    object_history_deleted: set[str] = set()
     # 对象是按 id 累积的会话级登记表：增量调用必须把上一段的对象集合传回来，
     # 否则「逐根计算」会比「一次算完」少掉早期对象（AC-07/AC-08 的同终点一致性）。
     if object_registry is not None:
@@ -1232,6 +1238,11 @@ def _execute_session(
             if obj["status"] == "deleted":
                 objects_out.pop(object_id, None)
                 deleted_objects.add(object_id)
+                if record_object_history and object_id not in object_history_deleted:
+                    entry = copy.deepcopy(obj)
+                    entry["at"] = open_time
+                    object_history_out.append(entry)
+                    object_history_deleted.add(object_id)
                 continue
             if object_id in deleted_objects:
                 raise ChartError(
@@ -1242,6 +1253,12 @@ def _execute_session(
             merged["firstSeenAt"] = existing["firstSeenAt"] if existing else open_time
             merged["lastSeenAt"] = open_time
             objects_out[object_id] = merged
+            if record_object_history and object_history_last.get(object_id) != obj:
+                entry = copy.deepcopy(obj)
+                entry["at"] = open_time
+                entry["firstSeenAt"] = merged["firstSeenAt"]
+                object_history_out.append(entry)
+                object_history_last[object_id] = copy.deepcopy(obj)
         per_kind: dict[str, int] = {}
         for order, kind in enumerate(kinds):
             count = per_kind.get(kind, 0)
@@ -1271,6 +1288,7 @@ def _execute_session(
         "series": series_out,
         "events": events_out,
         "objects": list(objects_out.values()),
+        "objectHistory": object_history_out,
         "candleColors": candle_colors,
         "phase": phase,
     }
@@ -1285,6 +1303,7 @@ def run_session(
     consumed_count: int = 0,
     step_from: int = 0,
     object_registry: Any = None,
+    record_object_history: bool = False,
     timeout: float | None = None,
 ) -> dict[str, Any]:
     """Fold bars into a chart study session and return series/events/state.
@@ -1322,6 +1341,7 @@ def run_session(
         step_from,
         "confirmed",
         object_registry,
+        record_object_history,
         timeout=timeout,
     )
 
@@ -1612,6 +1632,7 @@ def _cli() -> int:
                 consumed_count=int(payload.get("consumedCount", 0)),
                 step_from=int(payload.get("stepFrom", 0)),
                 object_registry=payload.get("objectRegistry"),
+                record_object_history=bool(payload.get("recordObjectHistory", False)),
                 timeout=float(payload.get("timeout", DEFAULT_TIMEOUT)),
             )
             print(json.dumps(result, ensure_ascii=False))

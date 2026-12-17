@@ -19,9 +19,9 @@ import { useI18n } from '../../../shared/i18n';
 import { formatAmount, formatPnl, formatPrice, formatQty, positionRowKey, toNumber } from '../../paper/positionMath';
 import {
   SHADOW_CLOSE_REASON_LABELS,
-  SHADOW_REASON_LABELS,
   SHADOW_SIDE_LABELS,
   SHADOW_STATUS_LABELS,
+  shadowReasonLabel,
 } from '../../position/shadowLabels';
 import { TradeStatusBadge } from './TradeStatusBadge';
 import {
@@ -575,7 +575,11 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
                       </span>
                       <div>
                         <div>
-                          {enumLabel(SHADOW_REASON_LABELS, recentFlow.lastShadow.reason, lang)}
+                          {shadowReasonLabel(
+                            recentFlow.lastShadow.reason,
+                            recentFlow.lastShadow.reasonDetail,
+                            lang,
+                          )}
                         </div>
                         {recentFlow.lastShadow.reasonDetail ? (
                           <div className="small muted">

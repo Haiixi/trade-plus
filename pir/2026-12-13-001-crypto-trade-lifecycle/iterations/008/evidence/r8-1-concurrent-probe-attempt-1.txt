@@ -1,0 +1,135 @@
+UTC_START=2026-12-15T18:54:47Z
+COMMAND=python3 -B /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/008/evidence/r8-1-concurrent-probe.py
+CWD=/root/workspace/projects/trade-pulse
+HEAD=be19862
+2026-12-15T18:54:47Z [PASS] 注册新用户返回 201 且 token 已安装: status=201 email=pir-r8-probe-20261215185447-****@tradepulse.local
+2026-12-15T18:54:47Z [PASS] A1 POST /api/v1/accounts 返回 201（PAPER/cash=10000）: status=201 body={"publicId": "07f2d655-ffc5-47b6-bbd3-5cec4d5da4a1", "name": "R8P A1 185447", "category": "CRYPTO", "mode": "PAPER", "status": "ACTIVE", "assetClass": "CRYPTO", "currency": "USDT", "cash": "10000", "venue": "BINANCE", "balanceSource": "SYSTEM", "notes": null, "testAccount": false, "frozenAt": null, 
+2026-12-15T18:54:47Z [PASS] A2 POST /api/v1/accounts 返回 201（PAPER/cash=10000）: status=201 body={"publicId": "bbf70124-214a-4151-a55c-2ea8ee15ca70", "name": "R8P A2 185447", "category": "CRYPTO", "mode": "PAPER", "status": "ACTIVE", "assetClass": "CRYPTO", "currency": "USDT", "cash": "10000", "venue": "BINANCE", "balanceSource": "SYSTEM", "notes": null, "testAccount": false, "frozenAt": null, 
+2026-12-15T18:54:47Z [PASS] A3 POST /api/v1/accounts 返回 201（PAPER/cash=10000）: status=201 body={"publicId": "fa5de0e7-e23e-4a49-b9d7-abcb861faf3e", "name": "R8P A3 185447", "category": "CRYPTO", "mode": "PAPER", "status": "ACTIVE", "assetClass": "CRYPTO", "currency": "USDT", "cash": "10000", "venue": "BINANCE", "balanceSource": "SYSTEM", "notes": null, "testAccount": false, "frozenAt": null, 
+2026-12-15T18:54:47Z [PASS] A1 分仓配置 PUT /api/v1/positions/allocation?accountPublicId=07f2d655-ffc5-47b6-bbd3-5cec4d5da4a1 返回 200（satellite=40%、caps=3200、MEDIUM/2x）: {"status": 200, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0", "usedNotional": "0.0", "remainingNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0", "usedNotional": "0.0", "remainingNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0", "usedNotional": "0.0", "remainingNotional": "800.0"}, {"layer": "UNCLASSIFIED", "p
+2026-12-15T18:54:47Z [PASS] A2 分仓配置 PUT /api/v1/positions/allocation?accountPublicId=bbf70124-214a-4151-a55c-2ea8ee15ca70 返回 200（satellite=40%、caps=3200、MEDIUM/2x）: {"status": 200, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0", "usedNotional": "0.0", "remainingNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0", "usedNotional": "0.0", "remainingNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0", "usedNotional": "0.0", "remainingNotional": "800.0"}, {"layer": "UNCLASSIFIED", "p
+2026-12-15T18:54:47Z [PASS] A3 分仓配置 PUT /api/v1/positions/allocation?accountPublicId=fa5de0e7-e23e-4a49-b9d7-abcb861faf3e 返回 200（satellite=40%、caps=3200、MEDIUM/2x）: {"status": 200, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0", "usedNotional": "0.0", "remainingNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0", "usedNotional": "0.0", "remainingNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0", "usedNotional": "0.0", "remainingNotional": "800.0"}, {"layer": "UNCLASSIFIED", "p
+2026-12-15T18:54:47Z [PASS] POST /api/v1/custom-indicators 返回 201（PIR8P SMA3 185447 2amo）: status=201 body={"publicId": "33ea8d30-cde4-4b20-a8cb-6856fe695647", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-15T18:54:47Z [PASS] POST /api/v1/strategies 返回 201（R8P G1-1 PIR8P2ETM1USDT 185447）: status=201 body={"publicId": "39f66aef-9b52-482d-ae07-309429e4430f", "status": "ACTIVE", "name": "R8P G1-1 PIR8P2ETM1USDT 185447"}
+2026-12-15T18:54:47Z [PASS] POST /api/v1/strategies 返回 201（R8P G1-2 PIR8PLZN4AUSDT 185447）: status=201 body={"publicId": "6a47d0ff-9249-4cd5-88a8-4f655f9c01f8", "status": "ACTIVE", "name": "R8P G1-2 PIR8PLZN4AUSDT 185447"}
+2026-12-15T18:54:47Z [PASS] POST /api/v1/strategies 返回 201（R8P G1-3 PIR8PPGMSEUSDT 185447）: status=201 body={"publicId": "53c7b054-435a-4e05-98d1-a9da62ec2bbe", "status": "ACTIVE", "name": "R8P G1-3 PIR8PPGMSEUSDT 185447"}
+2026-12-15T18:54:47Z [PASS] POST /api/v1/strategies 返回 201（R8P G1-4 PIR8P7OJA5USDT 185447）: status=201 body={"publicId": "fab30fae-ddc5-490d-b7d7-0a9117c7c49b", "status": "ACTIVE", "name": "R8P G1-4 PIR8P7OJA5USDT 185447"}
+2026-12-15T18:54:47Z [PASS] POST /api/v1/strategies 返回 201（R8P G2-1 PIR8PQK01MUSDT 185447）: status=201 body={"publicId": "3f9be932-cc2d-4fa5-b95f-8de5e480f859", "status": "ACTIVE", "name": "R8P G2-1 PIR8PQK01MUSDT 185447"}
+2026-12-15T18:54:47Z [PASS] POST /api/v1/strategies 返回 201（R8P G2-2 PIR8P35H84USDT 185447）: status=201 body={"publicId": "a0fd0036-e08a-4ede-9a0a-9995e75fcf03", "status": "ACTIVE", "name": "R8P G2-2 PIR8P35H84USDT 185447"}
+2026-12-15T18:54:47Z [PASS] POST /api/v1/strategies 返回 201（R8P G2-3 PIR8PUUQO8USDT 185447）: status=201 body={"publicId": "1faa779a-912c-4854-b8c1-9a5551de1b36", "status": "ACTIVE", "name": "R8P G2-3 PIR8PUUQO8USDT 185447"}
+2026-12-15T18:54:47Z [PASS] POST /api/v1/strategies 返回 201（R8P G2-4 PIR8PMQ195USDT 185447）: status=201 body={"publicId": "93f067b5-922e-47aa-a32d-e138c4a5da15", "status": "ACTIVE", "name": "R8P G2-4 PIR8PMQ195USDT 185447"}
+2026-12-15T18:54:48Z [PASS] POST /api/v1/strategies 返回 201（R8P G3-1 PIR8P5D49DUSDT 185447）: status=201 body={"publicId": "721b45ac-366c-459e-926b-e3b44f7564fa", "status": "ACTIVE", "name": "R8P G3-1 PIR8P5D49DUSDT 185447"}
+2026-12-15T18:54:48Z [PASS] POST /api/v1/strategies 返回 201（R8P G3-2 PIR8PN7R8JUSDT 185447）: status=201 body={"publicId": "a524a2e8-d2b4-45ee-9c47-81a10b619f21", "status": "ACTIVE", "name": "R8P G3-2 PIR8PN7R8JUSDT 185447"}
+2026-12-15T18:54:48Z [PASS] POST /api/v1/strategies 返回 201（R8P G3-3 PIR8PMWYGLUSDT 185447）: status=201 body={"publicId": "7dc81406-c52c-492b-ba3e-ce6bcd9b5334", "status": "ACTIVE", "name": "R8P G3-3 PIR8PMWYGLUSDT 185447"}
+2026-12-15T18:54:48Z [PASS] POST /api/v1/strategies 返回 201（R8P CONTROL PIR8P3B0B4USDT 185447）: status=201 body={"publicId": "e2abd311-846e-4851-86f0-b66125963817", "status": "ACTIVE", "name": "R8P CONTROL PIR8P3B0B4USDT 185447"}
+2026-12-15T18:54:48Z [PASS] 预热 K 线（每标的 5 根 close=100） 签名摄入返回 200（received=60）: status=200 body={"received": 60, "changed": 60, "unchanged": 0}
+2026-12-15T18:54:48Z [PASS] R8P G1-1 PIR8P2ETM1USDT MANUAL 185447 POST /api/v1/trade-tasks 返回 201（默认 OFF/ordersCount=0）: status=201 body={"publicId": "31d7d77c-8848-4520-98f1-8e2305cf33f6", "enabled": false, "status": "OFF", "executionMode": "MANUAL"}
+2026-12-15T18:54:48Z [PASS] G1-1 enable 返回 200（RUNNING、allocation 非空）: {"status": 200, "ok": true, "failures": []}
+2026-12-15T18:54:48Z [PASS] R8P G1-2 PIR8PLZN4AUSDT MANUAL 185447 POST /api/v1/trade-tasks 返回 201（默认 OFF/ordersCount=0）: status=201 body={"publicId": "1500fe67-2784-4947-aad4-d48e3d4398c9", "enabled": false, "status": "OFF", "executionMode": "MANUAL"}
+2026-12-15T18:54:48Z [PASS] G1-2 enable 返回 200（RUNNING、allocation 非空）: {"status": 200, "ok": true, "failures": []}
+2026-12-15T18:54:48Z [PASS] R8P G1-3 PIR8PPGMSEUSDT MANUAL 185447 POST /api/v1/trade-tasks 返回 201（默认 OFF/ordersCount=0）: status=201 body={"publicId": "36538270-65ac-426d-9803-e771f0548be6", "enabled": false, "status": "OFF", "executionMode": "MANUAL"}
+2026-12-15T18:54:48Z [PASS] G1-3 enable 返回 200（RUNNING、allocation 非空）: {"status": 200, "ok": true, "failures": []}
+2026-12-15T18:54:48Z [PASS] R8P G1-4 PIR8P7OJA5USDT MANUAL 185447 POST /api/v1/trade-tasks 返回 201（默认 OFF/ordersCount=0）: status=201 body={"publicId": "1cf600d3-46e6-4e1d-8e48-c14b8472bf29", "enabled": false, "status": "OFF", "executionMode": "MANUAL"}
+2026-12-15T18:54:48Z [PASS] G1-4 enable 返回 200（RUNNING、allocation 非空）: {"status": 200, "ok": true, "failures": []}
+2026-12-15T18:54:48Z [PASS] R8P G2-1 PIR8PQK01MUSDT MANUAL 185447 POST /api/v1/trade-tasks 返回 201（默认 OFF/ordersCount=0）: status=201 body={"publicId": "b16104d1-7614-4ed4-9d1f-0f4363568a2f", "enabled": false, "status": "OFF", "executionMode": "MANUAL"}
+2026-12-15T18:54:48Z [PASS] G2-1 enable 返回 200（RUNNING、allocation 非空）: {"status": 200, "ok": true, "failures": []}
+2026-12-15T18:54:48Z [PASS] R8P G2-2 PIR8P35H84USDT MANUAL 185447 POST /api/v1/trade-tasks 返回 201（默认 OFF/ordersCount=0）: status=201 body={"publicId": "6c3d2ad2-14dc-4f9d-b2fa-191532f531e3", "enabled": false, "status": "OFF", "executionMode": "MANUAL"}
+2026-12-15T18:54:48Z [PASS] G2-2 enable 返回 200（RUNNING、allocation 非空）: {"status": 200, "ok": true, "failures": []}
+2026-12-15T18:54:48Z [PASS] R8P G2-3 PIR8PUUQO8USDT MANUAL 185447 POST /api/v1/trade-tasks 返回 201（默认 OFF/ordersCount=0）: status=201 body={"publicId": "c784c6b9-27cd-4dac-9d80-ff8c9fa82c63", "enabled": false, "status": "OFF", "executionMode": "MANUAL"}
+2026-12-15T18:54:48Z [PASS] G2-3 enable 返回 200（RUNNING、allocation 非空）: {"status": 200, "ok": true, "failures": []}
+2026-12-15T18:54:48Z [PASS] R8P G2-4 PIR8PMQ195USDT MANUAL 185447 POST /api/v1/trade-tasks 返回 201（默认 OFF/ordersCount=0）: status=201 body={"publicId": "8a0cff31-799b-4f84-91f3-f0449ccdac6a", "enabled": false, "status": "OFF", "executionMode": "MANUAL"}
+2026-12-15T18:54:48Z [PASS] G2-4 enable 返回 200（RUNNING、allocation 非空）: {"status": 200, "ok": true, "failures": []}
+2026-12-15T18:54:48Z [PASS] R8P G3-1 PIR8P5D49DUSDT MANUAL 185447 POST /api/v1/trade-tasks 返回 201（默认 OFF/ordersCount=0）: status=201 body={"publicId": "8cadfc04-5b11-43ba-916f-c0f267212e50", "enabled": false, "status": "OFF", "executionMode": "MANUAL"}
+2026-12-15T18:54:48Z [PASS] G3-1 enable 返回 200（RUNNING、allocation 非空）: {"status": 200, "ok": true, "failures": []}
+2026-12-15T18:54:48Z [PASS] R8P G3-2 PIR8PN7R8JUSDT MANUAL 185447 POST /api/v1/trade-tasks 返回 201（默认 OFF/ordersCount=0）: status=201 body={"publicId": "336bd66a-b1a1-46e4-8b7d-7e57ea002470", "enabled": false, "status": "OFF", "executionMode": "MANUAL"}
+2026-12-15T18:54:48Z [PASS] G3-2 enable 返回 200（RUNNING、allocation 非空）: {"status": 200, "ok": true, "failures": []}
+2026-12-15T18:54:48Z [PASS] R8P G3-3 PIR8PMWYGLUSDT MANUAL 185447 POST /api/v1/trade-tasks 返回 201（默认 OFF/ordersCount=0）: status=201 body={"publicId": "7395c15e-3ba7-478e-8839-b4510407c95f", "enabled": false, "status": "OFF", "executionMode": "MANUAL"}
+2026-12-15T18:54:48Z [PASS] G3-3 enable 返回 200（RUNNING、allocation 非空）: {"status": 200, "ok": true, "failures": []}
+2026-12-15T18:54:48Z [PASS] R8P CONTROL PIR8P3B0B4USDT MANUAL 185447 POST /api/v1/trade-tasks 返回 201（默认 OFF/ordersCount=0）: status=201 body={"publicId": "f1d20ecd-9928-4283-a94a-9058c1d56628", "enabled": false, "status": "OFF", "executionMode": "MANUAL"}
+2026-12-15T18:54:48Z [PASS] CONTROL enable 返回 200（RUNNING、allocation 非空）: {"status": 200, "ok": true, "failures": []}
+2026-12-15T18:54:49Z [PASS] 停止 execution engine（ownership 核对）返回 STOP_OK=1 且旧 pid 已退出: rc=0 OLD_PID=2836799 output=OLD_PID=2836799
+execution_pid=2836799
+execution_starttime=1160566214
+execution_cmd=tradepulse_runtime.execution_engine.main
+[e2e-env] 停止 execution engine（pid 2836799，starttime 与命令行归属已核对）
+STOP_OK=1
+
+2026-12-15T18:54:49Z [wait] 等待 12s 到 2026-12-15T18:55:00Z（触发 bar 收盘，open=2026-12-15T18:50:00Z）
+2026-12-15T18:55:01Z [PASS] 触发 bar（close=112） 签名摄入返回 200（received=12）: status=200 body={"received": 12, "changed": 12, "unchanged": 0}
+2026-12-15T18:55:02Z [PASS] G1-1 触发后 ≤60s 出现 DRAFT/SIGNAL 计划与 MANUAL 影子: plan=00409bcb-7ae2-4dc3-ae2e-5c0a5d8efadb planStatus=DRAFT shadow=ec97bd6e-c885-4499-9a46-816ab70d0266
+2026-12-15T18:55:02Z [PASS] G1-2 触发后 ≤60s 出现 DRAFT/SIGNAL 计划与 MANUAL 影子: plan=9b5853bf-9f99-41d3-8cec-9b1f189944fd planStatus=DRAFT shadow=3c3e307d-11ae-49b6-a23f-8ffc22711c74
+2026-12-15T18:55:02Z [PASS] G1-3 触发后 ≤60s 出现 DRAFT/SIGNAL 计划与 MANUAL 影子: plan=12d5531f-31a3-40d7-a6ce-39a8b3556768 planStatus=DRAFT shadow=752f3d57-cc57-43a9-b236-311b27821d65
+2026-12-15T18:55:02Z [PASS] G1-4 触发后 ≤60s 出现 DRAFT/SIGNAL 计划与 MANUAL 影子: plan=7ec1e873-a61c-4376-bc9b-ef9a8ad7e341 planStatus=DRAFT shadow=79ca8736-63f0-4f1e-a6ce-513d3c039716
+2026-12-15T18:55:02Z [PASS] G2-1 触发后 ≤60s 出现 DRAFT/SIGNAL 计划与 MANUAL 影子: plan=6a08fa79-21fa-478e-a7d7-f7d9d74491d9 planStatus=DRAFT shadow=a961d186-6aa4-4cfd-bcdb-d516244d7132
+2026-12-15T18:55:02Z [PASS] G2-2 触发后 ≤60s 出现 DRAFT/SIGNAL 计划与 MANUAL 影子: plan=9150a1a3-5ebb-4d60-b930-7ecabe4b6933 planStatus=DRAFT shadow=866f58e4-f414-4987-a69d-61f32cdeac08
+2026-12-15T18:55:02Z [PASS] G2-3 触发后 ≤60s 出现 DRAFT/SIGNAL 计划与 MANUAL 影子: plan=a8498bb5-bf45-4ccc-bc13-7d36eacfbddf planStatus=DRAFT shadow=963ca2e5-3770-451b-87f3-c8217d2d7ebb
+2026-12-15T18:55:07Z [PASS] G2-4 触发后 ≤60s 出现 DRAFT/SIGNAL 计划与 MANUAL 影子: plan=b710e462-0ea2-4bd6-99a8-aa5d883151b7 planStatus=DRAFT shadow=ed76528a-115d-40b3-80ae-97ecb0cb51f9
+2026-12-15T18:55:07Z [PASS] G3-1 触发后 ≤60s 出现 DRAFT/SIGNAL 计划与 MANUAL 影子: plan=243520dd-b17f-432f-a321-cdf2b522d7a4 planStatus=DRAFT shadow=b5a8924a-4e51-46ac-a5ab-1a26b6037b6e
+2026-12-15T18:55:07Z [PASS] G3-2 触发后 ≤60s 出现 DRAFT/SIGNAL 计划与 MANUAL 影子: plan=c41895e2-054d-4bcc-8ada-9853c5e90026 planStatus=DRAFT shadow=a48a3429-5d6b-433d-99cd-0a0176be3188
+2026-12-15T18:55:07Z [PASS] G3-3 触发后 ≤60s 出现 DRAFT/SIGNAL 计划与 MANUAL 影子: plan=a17f765d-e4b0-477a-b9ac-fdca013e0c2e planStatus=DRAFT shadow=0cbbf4bb-2bfc-4714-a260-069af495ce7a
+2026-12-15T18:55:07Z [PASS] CONTROL 触发后 ≤60s 出现 DRAFT/SIGNAL 计划与 MANUAL 影子: plan=21c2828f-aa11-435c-a0ea-eb3572e949dd planStatus=DRAFT shadow=9e12aa22-fc5f-44d3-9f7b-0bf66087ad65
+2026-12-15T18:55:07Z [PASS] G2-1 PUT /api/v1/execution-modes 切 AUTO 返回 200: status=200 body={"mode": "AUTO", "strategyId": 67, "instrumentId": "BINANCE:SPOT:PIR8PQK01MUSDT"}
+2026-12-15T18:55:07Z [PASS] G2-1 GET /api/v1/execution-modes 解析为 AUTO: status=200 mode=AUTO
+2026-12-15T18:55:07Z [PASS] G2-2 PUT /api/v1/execution-modes 切 AUTO 返回 200: status=200 body={"mode": "AUTO", "strategyId": 68, "instrumentId": "BINANCE:SPOT:PIR8P35H84USDT"}
+2026-12-15T18:55:07Z [PASS] G2-2 GET /api/v1/execution-modes 解析为 AUTO: status=200 mode=AUTO
+2026-12-15T18:55:07Z [PASS] G2-3 PUT /api/v1/execution-modes 切 AUTO 返回 200: status=200 body={"mode": "AUTO", "strategyId": 69, "instrumentId": "BINANCE:SPOT:PIR8PUUQO8USDT"}
+2026-12-15T18:55:07Z [PASS] G2-3 GET /api/v1/execution-modes 解析为 AUTO: status=200 mode=AUTO
+2026-12-15T18:55:07Z [PASS] G2-4 PUT /api/v1/execution-modes 切 AUTO 返回 200: status=200 body={"mode": "AUTO", "strategyId": 70, "instrumentId": "BINANCE:SPOT:PIR8PMQ195USDT"}
+2026-12-15T18:55:07Z [PASS] G2-4 GET /api/v1/execution-modes 解析为 AUTO: status=200 mode=AUTO
+2026-12-15T18:55:08Z [PASS] G2-1 切 AUTO 后计划仍 DRAFT 且无订单（影子阻止补派发）: planStatus=DRAFT orders=[]
+2026-12-15T18:55:08Z [PASS] G2-2 切 AUTO 后计划仍 DRAFT 且无订单（影子阻止补派发）: planStatus=DRAFT orders=[]
+2026-12-15T18:55:08Z [PASS] G2-3 切 AUTO 后计划仍 DRAFT 且无订单（影子阻止补派发）: planStatus=DRAFT orders=[]
+2026-12-15T18:55:08Z [PASS] G2-4 切 AUTO 后计划仍 DRAFT 且无订单（影子阻止补派发）: planStatus=DRAFT orders=[]
+2026-12-15T18:55:08Z [PASS] G1-1 approve 返回 200（APPROVED）: status=200 body={"status": "APPROVED", "executionNote": null}
+2026-12-15T18:55:08Z [PASS] G1-1 预检返回 200（allowed=true 且签发 orderToken，不落盘）: status=200 allowed=True tokenPresent=True blockingFailures=[]
+2026-12-15T18:55:08Z [PASS] G1-2 approve 返回 200（APPROVED）: status=200 body={"status": "APPROVED", "executionNote": null}
+2026-12-15T18:55:08Z [PASS] G1-2 预检返回 200（allowed=true 且签发 orderToken，不落盘）: status=200 allowed=True tokenPresent=True blockingFailures=[]
+2026-12-15T18:55:08Z [PASS] G1-3 approve 返回 200（APPROVED）: status=200 body={"status": "APPROVED", "executionNote": null}
+2026-12-15T18:55:08Z [PASS] G1-3 预检返回 200（allowed=true 且签发 orderToken，不落盘）: status=200 allowed=True tokenPresent=True blockingFailures=[]
+2026-12-15T18:55:08Z [PASS] G1-4 approve 返回 200（APPROVED）: status=200 body={"status": "APPROVED", "executionNote": null}
+2026-12-15T18:55:08Z [PASS] G1-4 预检返回 200（allowed=true 且签发 orderToken，不落盘）: status=200 allowed=True tokenPresent=True blockingFailures=[]
+2026-12-15T18:55:08Z [PASS] G3-1 approve 返回 200（APPROVED）: status=200 body={"status": "APPROVED", "executionNote": null}
+2026-12-15T18:55:08Z [PASS] G3-1 预检返回 200（allowed=true 且签发 orderToken，不落盘）: status=200 allowed=True tokenPresent=True blockingFailures=[]
+2026-12-15T18:55:08Z [PASS] G3-2 approve 返回 200（APPROVED）: status=200 body={"status": "APPROVED", "executionNote": null}
+2026-12-15T18:55:08Z [PASS] G3-2 预检返回 200（allowed=true 且签发 orderToken，不落盘）: status=200 allowed=True tokenPresent=True blockingFailures=[]
+2026-12-15T18:55:08Z [PASS] G3-3 approve 返回 200（APPROVED）: status=200 body={"status": "APPROVED", "executionNote": null}
+2026-12-15T18:55:08Z [PASS] G3-3 预检返回 200（allowed=true 且签发 orderToken，不落盘）: status=200 allowed=True tokenPresent=True blockingFailures=[]
+2026-12-15T18:55:08Z [PASS] G1-1 两个请求状态均在 {200,409}: execute=409 disable=200 execute_error=None disable_error=None
+2026-12-15T18:55:08Z [PASS] G1-1 无 5xx / 无死锁或锁超时文本: primary=None other=None primaryBody={"code": "CONFLICT", "message": "交易已关闭，未执行计划：关闭前的信号计划不再开仓", "messageZh": "交易已关闭，未执行计划：关闭前的信号计划不再开仓"} otherBody={"publicId": "31d7d77c-8848-4520-98f1-8e2305cf33f6", "name": "R8P G1-1 PIR8P2ETM1USDT MANUAL 185447", "origin": "MANUAL", "archived": false, "accountPublicId": "07f2d655-ffc5-47b6-bbd3-5cec4d5da4a1", "accountName": "R8P A1 185447", "accountCategory":
+2026-12-15T18:55:11Z [FATAL] NameError: name 'api' is not defined
+2026-12-15T18:55:11Z == 清理 ==
+2026-12-15T18:55:11Z [PASS] 清理：G1-1 已处于 OFF: status=OFF enabled=False
+2026-12-15T18:55:11Z [PASS] 清理：关闭 G1-2 后 OFF/enabled=false: status=200 detail=OFF/False
+2026-12-15T18:55:11Z [PASS] 清理：关闭 G1-3 后 OFF/enabled=false: status=200 detail=OFF/False
+2026-12-15T18:55:11Z [PASS] 清理：关闭 G1-4 后 OFF/enabled=false: status=200 detail=OFF/False
+2026-12-15T18:55:11Z [PASS] 清理：关闭 G2-1 后 OFF/enabled=false: status=200 detail=OFF/False
+2026-12-15T18:55:11Z [PASS] 清理：关闭 G2-2 后 OFF/enabled=false: status=200 detail=OFF/False
+2026-12-15T18:55:11Z [PASS] 清理：关闭 G2-3 后 OFF/enabled=false: status=200 detail=OFF/False
+2026-12-15T18:55:11Z [PASS] 清理：关闭 G2-4 后 OFF/enabled=false: status=200 detail=OFF/False
+2026-12-15T18:55:11Z [PASS] 清理：关闭 G3-1 后 OFF/enabled=false: status=200 detail=OFF/False
+2026-12-15T18:55:11Z [PASS] 清理：关闭 G3-2 后 OFF/enabled=false: status=200 detail=OFF/False
+2026-12-15T18:55:11Z [PASS] 清理：关闭 G3-3 后 OFF/enabled=false: status=200 detail=OFF/False
+2026-12-15T18:55:11Z [PASS] 清理：关闭 CONTROL 后 OFF/enabled=false: status=200 detail=OFF/False
+2026-12-15T18:55:11Z [PASS] 清理：A1 账户最终 ACTIVE: status=ACTIVE
+2026-12-15T18:55:11Z [PASS] 清理：A2 账户最终 ACTIVE: status=ACTIVE
+2026-12-15T18:55:11Z [PASS] 清理：A3 账户最终 ACTIVE: status=ACTIVE
+2026-12-15T18:55:11Z 清理：execution engine 未运行，通过包装脚本 __start_execution 恢复
+2026-12-15T18:55:13Z [PASS] 清理：execution engine 重启成功（START_OK=1、check_workers RC=0）: rc=0 NEW_PID=2880716 CHECK_WORKERS_RC=0 output=[e2e-env] 启动 execution engine（runtime_executor，RUNNER_ID=paper-e2e-exec）
+[e2e-env] execution engine pid 2880716，日志 /tmp/tradepulse-paper-e2e/execution.log
+[e2e-env] strategy runner / execution engine 已就绪（LISTEN 已注册）
+NEW_PID=2880716
+execution_pid=2880716
+execution_starttime=1161158912
+execution_cmd=tradepulse_runtime.execution_engine.main
+CHECK_WORKERS_RC=0
+START_OK=1
+
+2026-12-15T18:55:13Z [PASS] 清理：execution engine 最终运行中且 ownership 三项一致: pid=2880716 ownership_pid=2880716 starttime=1161158912 cmd=tradepulse_runtime.execution_engine.main
+2026-12-15T18:55:13Z 清理：execution engine pid=2880716
+
+UTC_END=2026-12-15T18:55:13Z
+checksSummary: total=104 pass=104 fail=0
+104 PASS / 0 FAIL
+RESULT: FAIL
+FATAL=NameError: name 'api' is not defined
+RESIDUAL_SECRET_SCAN: clean

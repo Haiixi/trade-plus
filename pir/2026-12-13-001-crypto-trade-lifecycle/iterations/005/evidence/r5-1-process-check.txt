@@ -1,0 +1,21 @@
+== R5-1 进程与容器现状（主会话验收，只读；不输出命令行参数以免泄露凭据） ==
+生成时间（UTC）: 2026-12-14T16:07:38Z
+
+== 隔离栈进程（java-api 1724887 / python-runtime 1725203 / strategy-runner 2075975 / execution-engine 1725454）与外部 Java 1745453 ==
+pid | user | 启动时间 | 已运行 | 进程名
+1724887 root     Mon Dec 14 17:04:26 2026    07:03:10 java
+1725203 root     Mon Dec 14 17:04:43 2026    07:02:53 python
+1725454 root     Mon Dec 14 17:04:45 2026    07:02:51 python
+1745453 root     Mon Dec 14 17:24:15 2026    06:43:21 java
+2075975 root     Mon Dec 14 23:31:19 2026       36:17 python
+
+== 隔离 runner 进程加载的 app.py 摘要 ==
+269b691eae447e917e5bec8e9ccfceb00f976053f80a32903533496b7d029688 runtime/python/tradepulse_runtime/strategy_runner/app.py
+
+== 容器（按名称过滤，只读列出） ==
+1f590221b9fa	tradepulse-paper-e2e-pg	Up 7 hours	postgres:16-alpine
+4d807e7dee56	pir-r1-pg-round1	Exited (0) 11 hours ago	postgres:16-alpine
+
+== 仓库 target jar 是否被本轮触碰（只读列出） ==
+2026-12-14 17:24 tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+EXIT=0

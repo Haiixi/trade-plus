@@ -1,0 +1,47 @@
+PIR round 7 after-fix focused Java test run (isolated copy /tmp/pir-r7-build)
+===============================================================
+UTC start (approx, log mtime 2026-12-15T09:57:10Z, total time 49.2 s): 2026-12-15T09:56:20Z
+Command: cd /tmp/pir-r7-build && mvn -o -pl tradepulse-bootstrap '-Dtest=TradePlanOpeningGuardApiTest,PositionPlanLifecycleApiTest,TradeTaskApiTest,SignalPlanPollerTest,SignalPlanPollerTradeBoundaryTest,AccountManagementApiTest,OrderTokenStoreTest,TradeTaskDiagnosisServiceTest,FrozenAccountOrderOpeningGateTest,PositionPlanReconcilerTest,PositionPlanServiceTest,ExecutionModeLinkageApiTest' test
+Exit code: 0
+Copy verification: diff -rq tradepulse-bootstrap/src /tmp/pir-r7-build/tradepulse-bootstrap/src -> no differences; docs copy also equal before run
+
+Tests run lines (verbatim from Maven output):
+  [INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 22.53 s -- in com.tradepulse.trade.TradePlanOpeningGuardApiTest
+  [INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.231 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+  [INFO] Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.353 s -- in com.tradepulse.trade.TradeTaskApiTest
+  [INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.027 s -- in com.tradepulse.position.service.OrderTokenStoreTest
+  [INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.250 s -- in com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+  [INFO] Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.289 s -- in com.tradepulse.position.service.SignalPlanPollerTest
+  [INFO] Tests run: 30, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.901 s -- in com.tradepulse.position.service.PositionPlanServiceTest
+  [INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.020 s -- in com.tradepulse.position.service.PositionPlanReconcilerTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.925 s -- in com.tradepulse.position.api.ExecutionModeLinkageApiTest
+  [INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.639 s -- in com.tradepulse.position.api.PositionPlanLifecycleApiTest
+  [INFO] Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.290 s -- in com.tradepulse.account.AccountManagementApiTest
+  [INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest
+  [INFO] Tests run: 192, Failures: 0, Errors: 0, Skipped: 0
+  [INFO] BUILD SUCCESS
+  [INFO] Total time:  49.246 s
+
+Surefire report timestamps (UTC):
+  2026-12-15T09:57:09Z  TEST-com.tradepulse.account.AccountManagementApiTest.xml
+  2026-12-15T09:57:09Z  TEST-com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest.xml
+  2026-12-15T09:57:06Z  TEST-com.tradepulse.position.api.ExecutionModeLinkageApiTest.xml
+  2026-12-15T09:57:06Z  TEST-com.tradepulse.position.api.PositionPlanLifecycleApiTest.xml
+  2026-12-15T09:56:55Z  TEST-com.tradepulse.position.service.OrderTokenStoreTest.xml
+  2026-12-15T09:57:05Z  TEST-com.tradepulse.position.service.PositionPlanReconcilerTest.xml
+  2026-12-15T09:57:05Z  TEST-com.tradepulse.position.service.PositionPlanServiceTest.xml
+  2026-12-15T09:57:03Z  TEST-com.tradepulse.position.service.SignalPlanPollerTest.xml
+  2026-12-15T09:56:59Z  TEST-com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest.xml
+  2026-12-15T09:56:46Z  TEST-com.tradepulse.trade.TradePlanOpeningGuardApiTest.xml
+  2026-12-15T09:56:55Z  TEST-com.tradepulse.trade.TradeTaskApiTest.xml
+  2026-12-15T09:56:48Z  TEST-com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.xml
+
+Auxiliary commands:
+  mvn -o -q -pl tradepulse-bootstrap -DskipTests package -> exit code 0
+  jar: /tmp/pir-r7-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+  sha256: 71e3236c9e9443d9a4559bfa29cb2d8a56960ad3140fbc8f1452078c78b3c7f9
+
+Earlier intermediate run (before removing null guard in expireImmediately) failed once:
+  PositionPlanReconcilerTest.expireImmediatelyMovesApprovedPlanToExpired failed because the mock returned Optional.empty for findById; restored original behavior (no null guard) and re-ran: 50 tests pass.
+
+Note: the repository target directory was never used; all Maven runs used /tmp/pir-r7-build.

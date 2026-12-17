@@ -1,0 +1,273 @@
+== R11 反向检查（主会话终态验收；一次性副本 /tmp/pir-r11-accept-build，仓库与 /tmp/pir-r11-build 未改动） ==
+目的: 证明新测试类 TradeTaskFreezeLegacyImportCoverageApiTest 能分辨各处修复是否生效，且失败信息清晰。
+
+---- A: 去掉冻结事务里的存量订阅导入 ----
+变异退出码=0
+384c384,385
+<         int importedSubscriptions = 0; // MUTATION CHECK A: freeze-time import removed
+---
+>         int importedSubscriptions =
+>                 tradeTaskService.importRunningSubscriptionsOnFreeze(account.getUserId(), account);
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeLegacyImportCoverageApiTest test
+start 2026-12-16T23:00:51Z
+end 2026-12-16T23:01:22Z
+mvn exit=0
+R11 c listHTTP=200 account=ACTIVE items=1 subMatch=true pause=ACCOUNT_FROZEN events=[IMPORTED, SUSPENDED] orders=0
+R11 i frozenPatch=422 frozenPut=422 frozenActivate=422 pauseStatus=200 modeOff=200 bindOther=200 afterUnfreeze(patch=200,put=200,activate=200)
+R11 h duringFreeze=4 afterUnfreeze=4 tasks=1 importedLogRows=1 events=[IMPORTED, SUSPENDED] orders=0
+R11 j reverse freezeHTTP=200 oldWriteHTTP=422 account=FROZEN imported(pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED])
+R11 l freezeHTTP=409 message=交易正在被并发创建，请刷新后重试冻结 statusAfterFailure=ACTIVE tasks=0 logs=0 audits=0 retryFreeze=200 imported(pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED]) audit=冻结账户：原因 r11冻结；撤销模拟挂单 0 笔；暂停交易 1 个（解冻后不自动恢复）；其中冻结时导入存量订阅 1 个
+R11 d events=[IMPORTED, SUSPENDED, RESUMED] oldSignal=3 freshSignal=4 plans=2 order(status=NEW,auto=true,qty=1.428571420000000000,price=100.000000000000000000,leverage=2,tradeTask=8,alloc=5) replayOrders=1
+R11 f audit=冻结账户：原因 r11冻结；撤销模拟挂单 0 笔；暂停交易 2 个（解冻后不自动恢复）；其中冻结时导入存量订阅 1 个 tasks=3 existing(pause=ACCOUNT_FROZEN) closed(enabled=false,pause=null,events=[IMPORTED, DISABLED]) imported(pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED]) orders=0
+R11 g accountA=FROZEN accountB=ACTIVE legacyBSub=ACTIVE legacyBTasks=0 enabledB(view=RUNNING,pause=null) A(alloc=11,amount=1000.000000000000000000)
+R11 b account=ACTIVE items=1 status=PAUSED pause=ACCOUNT_FROZEN events=[IMPORTED, SUSPENDED] logCount=2 orders=0
+R11 e duringFreezeItems=1 afterUnfreezeItems=1 status=PAUSED pause=ACCOUNT_FROZEN events=[IMPORTED, SUSPENDED] logCount=2 orders=0
+R11 k failed=true statusAfterFailure=ACTIVE tasks=0 logs=0 audits=0 retryFreeze=200 imported(pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED])
+R11 j forward oldWriteHTTP=200 freezeHTTP=200 account=ACTIVE imported(pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED]) orders=0
+R11 a account=ACTIVE task(origin=IMPORTED,enabled=true,pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED]) audit=冻结账户：原因 r11冻结；撤销模拟挂单 0 笔；暂停交易 1 个（解冻后不自动恢复）；其中冻结时导入存量订阅 1 个 orders=0 fills=0 positions=0 planNote=交易未开启或已暂停，未自动执行
+R11 d2 fillEngine=python order(status=FILLED,qty=1.428571420000000000,price=100.000000000000000000,leverage=2,margin=71.428571) fill(qty=1.428571420000000000,fee=0E-18) position(qty=1.428571420000000000,avg=100.000000000000000000,alloc=17) cash=9928.571429 use
+Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 27.00 s -- in com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest
+Tests run: 14, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+MUTATION_A_DETECTED=unexpected
+
+---- B: 恢复懒导入取锁前的存在性快路径 ----
+变异退出码=0
+856a857
+>         if (taskRepository.existsBySubscriptionId(subscriptionId)) { return false; } // MUTATION CHECK B
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeLegacyImportCoverageApiTest test
+start 2026-12-16T23:01:22Z
+end 2026-12-16T23:02:09Z
+mvn exit=1
+R11 i frozenPatch=422 frozenPut=422 frozenActivate=422 pauseStatus=200 modeOff=200 bindOther=200 afterUnfreeze(patch=200,put=200,activate=200)
+Tests run: 14, Failures: 8, Errors: 5, Skipped: 0, Time elapsed: 25.31 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11c_unfreezeBeforeImportLockStillPaused -- Time elapsed: 0.708 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11h_concurrentListRequestsCreateOneTaskWithoutDuplicateLogs -- Time elapsed: 0.210 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11j_reverseFreezeHoldsLockThenOldEntryGets422 -- Time elapsed: 1.238 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11l_uniqueConflictDuringFreezeReturns409AndRollsBack -- Time elapsed: 0.215 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11d_explicitResumeOldSignalNotBackfilledFreshSignalOpensOneOrder -- Time elapsed: 0.610 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11f_mixedSetAuditTotal2WithOneImportedAndClosedTaskStaysOff -- Time elapsed: 0.442 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11g_otherAccountAndNeverFrozenLegacyUnaffected -- Time elapsed: 0.320 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11b_listOnlyAfterUnfreezeStaysPausedAndIsIdempotent -- Time elapsed: 0.189 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11e_listAccessDuringFreezeDoesNotDuplicateAndStaysPaused -- Time elapsed: 0.175 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11k_importFailureRollsBackWholeFreeze -- Time elapsed: 0.201 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11j_oldEntryHoldsLockThenFreezeImportsPaused -- Time elapsed: 1.179 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11a_noListAccessFreezeUnfreezeSignalKeepsPaused -- Time elapsed: 0.190 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11d2_freshFillByRealEngineKeepsCashPositionBucketConsistent -- Time elapsed: 0.216 s <<< FAILURE!
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11a_noListAccessFreezeUnfreezeSignalKeepsPaused:221->lambda$r11a_noListAccessFreezeUnfreezeSignalKeepsPaused$0:221 冻结提交后应已导入该存量订阅
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11d2_freshFillByRealEngineKeepsCashPositionBucketConsistent:545 
+  expected: 1
+  but was: 0
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11d_explicitResumeOldSignalNotBackfilledFreshSignalOpensOneOrder:449 
+  expected: "DRAFT"
+  but was: "EXECUTED"
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11f_mixedSetAuditTotal2WithOneImportedAndClosedTaskStaysOff:762->lambda$r11f_mixedSetAuditTotal2WithOneImportedAndClosedTaskStaysOff$1:762 无交易存量订阅应在冻结事务内导入
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11j_oldEntryHoldsLockThenFreezeImportsPaused:1154->lambda$r11j_oldEntryHoldsLockThenFreezeImportsPaused$3:1154 旧写先提交后冻结应导入该订阅为暂停
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11j_reverseFreezeHoldsLockThenOldEntryGets422:1248->lambda$r11j_reverseFreezeHoldsLockThenOldEntryGets422$3:1248 冻结应导入该存量订阅为暂停
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11k_importFailureRollsBackWholeFreeze:1304 [冻结导入抛异常时冻结请求必须失败] 
+  Expecting value to be true but was false
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11l_uniqueConflictDuringFreezeReturns409AndRollsBack:1366
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11l_uniqueConflictDuringFreezeReturns409AndRollsBack:1366 
+  expected: 409
+  but was: 200
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11b_listOnlyAfterUnfreezeStaysPausedAndIsIdempotent:292 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11c_unfreezeBeforeImportLockStillPaused:357 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11e_listAccessDuringFreezeDoesNotDuplicateAndStaysPaused:678 » NoSuchElement No value present
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11c_unfreezeBeforeImportLockStillPaused:357 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11e_listAccessDuringFreezeDoesNotDuplicateAndStaysPaused:678 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11g_otherAccountAndNeverFrozenLegacyUnaffected:844 » NoSuchElement No value present
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11e_listAccessDuringFreezeDoesNotDuplicateAndStaysPaused:678 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11g_otherAccountAndNeverFrozenLegacyUnaffected:844 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11h_concurrentListRequestsCreateOneTaskWithoutDuplicateLogs:910 » NoSuchElement No value present
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11g_otherAccountAndNeverFrozenLegacyUnaffected:844 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11h_concurrentListRequestsCreateOneTaskWithoutDuplicateLogs:910 » NoSuchElement No value present
+  [INFO]
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11h_concurrentListRequestsCreateOneTaskWithoutDuplicateLogs:910 » NoSuchElement No value present
+  [INFO]
+  [ERROR] Tests run: 14, Failures: 8, Errors: 5, Skipped: 0
+Tests run: 14, Failures: 8, Errors: 5, Skipped: 0
+BUILD FAILURE
+MUTATION_B_DETECTED=yes（期望失败的用例出现在失败明细里）
+
+---- C: 去掉旧订阅入口的冻结校验 ----
+变异退出码=0
+237c237
+<         if (false) { // MUTATION CHECK C: frozen check removed
+---
+>         if (Account.STATUS_FROZEN.equals(account.getStatus())) {
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeLegacyImportCoverageApiTest test
+start 2026-12-16T23:02:09Z
+end 2026-12-16T23:02:54Z
+mvn exit=1
+R11 i frozenPatch=422 frozenPut=422 frozenActivate=422 pauseStatus=200 modeOff=200 bindOther=200 afterUnfreeze(patch=200,put=200,activate=200)
+Tests run: 14, Failures: 8, Errors: 5, Skipped: 0, Time elapsed: 24.49 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11c_unfreezeBeforeImportLockStillPaused -- Time elapsed: 0.769 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11h_concurrentListRequestsCreateOneTaskWithoutDuplicateLogs -- Time elapsed: 0.210 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11j_reverseFreezeHoldsLockThenOldEntryGets422 -- Time elapsed: 1.251 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11l_uniqueConflictDuringFreezeReturns409AndRollsBack -- Time elapsed: 0.243 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11d_explicitResumeOldSignalNotBackfilledFreshSignalOpensOneOrder -- Time elapsed: 0.691 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11f_mixedSetAuditTotal2WithOneImportedAndClosedTaskStaysOff -- Time elapsed: 0.460 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11g_otherAccountAndNeverFrozenLegacyUnaffected -- Time elapsed: 0.314 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11b_listOnlyAfterUnfreezeStaysPausedAndIsIdempotent -- Time elapsed: 0.187 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11e_listAccessDuringFreezeDoesNotDuplicateAndStaysPaused -- Time elapsed: 0.175 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11k_importFailureRollsBackWholeFreeze -- Time elapsed: 0.187 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11j_oldEntryHoldsLockThenFreezeImportsPaused -- Time elapsed: 1.174 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11a_noListAccessFreezeUnfreezeSignalKeepsPaused -- Time elapsed: 0.177 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11d2_freshFillByRealEngineKeepsCashPositionBucketConsistent -- Time elapsed: 0.222 s <<< FAILURE!
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11a_noListAccessFreezeUnfreezeSignalKeepsPaused:221->lambda$r11a_noListAccessFreezeUnfreezeSignalKeepsPaused$0:221 冻结提交后应已导入该存量订阅
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11d2_freshFillByRealEngineKeepsCashPositionBucketConsistent:545 
+  expected: 1
+  but was: 0
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11d_explicitResumeOldSignalNotBackfilledFreshSignalOpensOneOrder:449 
+  expected: "DRAFT"
+  but was: "EXECUTED"
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11f_mixedSetAuditTotal2WithOneImportedAndClosedTaskStaysOff:762->lambda$r11f_mixedSetAuditTotal2WithOneImportedAndClosedTaskStaysOff$1:762 无交易存量订阅应在冻结事务内导入
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11j_oldEntryHoldsLockThenFreezeImportsPaused:1154->lambda$r11j_oldEntryHoldsLockThenFreezeImportsPaused$3:1154 旧写先提交后冻结应导入该订阅为暂停
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11j_reverseFreezeHoldsLockThenOldEntryGets422:1248->lambda$r11j_reverseFreezeHoldsLockThenOldEntryGets422$3:1248 冻结应导入该存量订阅为暂停
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11k_importFailureRollsBackWholeFreeze:1304 [冻结导入抛异常时冻结请求必须失败] 
+  Expecting value to be true but was false
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11l_uniqueConflictDuringFreezeReturns409AndRollsBack:1366
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11l_uniqueConflictDuringFreezeReturns409AndRollsBack:1366 
+  expected: 409
+  but was: 200
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11b_listOnlyAfterUnfreezeStaysPausedAndIsIdempotent:292 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11c_unfreezeBeforeImportLockStillPaused:357 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11e_listAccessDuringFreezeDoesNotDuplicateAndStaysPaused:678 » NoSuchElement No value present
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11c_unfreezeBeforeImportLockStillPaused:357 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11e_listAccessDuringFreezeDoesNotDuplicateAndStaysPaused:678 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11g_otherAccountAndNeverFrozenLegacyUnaffected:844 » NoSuchElement No value present
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11e_listAccessDuringFreezeDoesNotDuplicateAndStaysPaused:678 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11g_otherAccountAndNeverFrozenLegacyUnaffected:844 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11h_concurrentListRequestsCreateOneTaskWithoutDuplicateLogs:910 » NoSuchElement No value present
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11g_otherAccountAndNeverFrozenLegacyUnaffected:844 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11h_concurrentListRequestsCreateOneTaskWithoutDuplicateLogs:910 » NoSuchElement No value present
+  [INFO]
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11h_concurrentListRequestsCreateOneTaskWithoutDuplicateLogs:910 » NoSuchElement No value present
+  [INFO]
+  [ERROR] Tests run: 14, Failures: 8, Errors: 5, Skipped: 0
+Tests run: 14, Failures: 8, Errors: 5, Skipped: 0
+BUILD FAILURE
+MUTATION_C_DETECTED=yes（期望失败的用例出现在失败明细里）
+
+---- D: 冻结时导入但不置暂停 ----
+Traceback (most recent call last):
+  File "<stdin>", line 4, in <module>
+AssertionError: 0
+变异退出码=1
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeLegacyImportCoverageApiTest test
+start 2026-12-16T23:02:54Z
+end 2026-12-16T23:03:39Z
+mvn exit=1
+Tests run: 14, Failures: 9, Errors: 5, Skipped: 0, Time elapsed: 24.08 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11c_unfreezeBeforeImportLockStillPaused -- Time elapsed: 0.750 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11i_oldEntryRejectsRunningConfigWhileFrozen -- Time elapsed: 0.320 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11h_concurrentListRequestsCreateOneTaskWithoutDuplicateLogs -- Time elapsed: 0.211 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11j_reverseFreezeHoldsLockThenOldEntryGets422 -- Time elapsed: 1.253 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11l_uniqueConflictDuringFreezeReturns409AndRollsBack -- Time elapsed: 0.233 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11d_explicitResumeOldSignalNotBackfilledFreshSignalOpensOneOrder -- Time elapsed: 0.622 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11f_mixedSetAuditTotal2WithOneImportedAndClosedTaskStaysOff -- Time elapsed: 0.471 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11g_otherAccountAndNeverFrozenLegacyUnaffected -- Time elapsed: 0.317 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11b_listOnlyAfterUnfreezeStaysPausedAndIsIdempotent -- Time elapsed: 0.181 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11e_listAccessDuringFreezeDoesNotDuplicateAndStaysPaused -- Time elapsed: 0.179 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11k_importFailureRollsBackWholeFreeze -- Time elapsed: 0.174 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11j_oldEntryHoldsLockThenFreezeImportsPaused -- Time elapsed: 1.168 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11a_noListAccessFreezeUnfreezeSignalKeepsPaused -- Time elapsed: 0.171 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11d2_freshFillByRealEngineKeepsCashPositionBucketConsistent -- Time elapsed: 0.223 s <<< FAILURE!
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11a_noListAccessFreezeUnfreezeSignalKeepsPaused:221->lambda$r11a_noListAccessFreezeUnfreezeSignalKeepsPaused$0:221 冻结提交后应已导入该存量订阅
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11d2_freshFillByRealEngineKeepsCashPositionBucketConsistent:545 
+  expected: 1
+  but was: 0
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11d_explicitResumeOldSignalNotBackfilledFreshSignalOpensOneOrder:449 
+  expected: "DRAFT"
+  but was: "EXECUTED"
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11f_mixedSetAuditTotal2WithOneImportedAndClosedTaskStaysOff:762->lambda$r11f_mixedSetAuditTotal2WithOneImportedAndClosedTaskStaysOff$1:762 无交易存量订阅应在冻结事务内导入
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11i_oldEntryRejectsRunningConfigWhileFrozen:997->assertFrozenRejected:1690 
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11j_oldEntryHoldsLockThenFreezeImportsPaused:1154->lambda$r11j_oldEntryHoldsLockThenFreezeImportsPaused$3:1154 旧写先提交后冻结应导入该订阅为暂停
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11j_reverseFreezeHoldsLockThenOldEntryGets422:1245->assertFrozenRejected:1690 
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11k_importFailureRollsBackWholeFreeze:1304 [冻结导入抛异常时冻结请求必须失败] 
+  Expecting value to be true but was false
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11l_uniqueConflictDuringFreezeReturns409AndRollsBack:1366
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11l_uniqueConflictDuringFreezeReturns409AndRollsBack:1366 
+  expected: 409
+  but was: 200
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11b_listOnlyAfterUnfreezeStaysPausedAndIsIdempotent:292 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11c_unfreezeBeforeImportLockStillPaused:357 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11e_listAccessDuringFreezeDoesNotDuplicateAndStaysPaused:678 » NoSuchElement No value present
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11c_unfreezeBeforeImportLockStillPaused:357 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11e_listAccessDuringFreezeDoesNotDuplicateAndStaysPaused:678 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11g_otherAccountAndNeverFrozenLegacyUnaffected:844 » NoSuchElement No value present
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11e_listAccessDuringFreezeDoesNotDuplicateAndStaysPaused:678 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11g_otherAccountAndNeverFrozenLegacyUnaffected:844 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11h_concurrentListRequestsCreateOneTaskWithoutDuplicateLogs:910 » NoSuchElement No value present
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11g_otherAccountAndNeverFrozenLegacyUnaffected:844 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11h_concurrentListRequestsCreateOneTaskWithoutDuplicateLogs:910 » NoSuchElement No value present
+  [INFO]
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11h_concurrentListRequestsCreateOneTaskWithoutDuplicateLogs:910 » NoSuchElement No value present
+  [INFO]
+  [ERROR] Tests run: 14, Failures: 9, Errors: 5, Skipped: 0
+Tests run: 14, Failures: 9, Errors: 5, Skipped: 0
+BUILD FAILURE
+MUTATION_D_DETECTED=yes（期望失败的用例出现在失败明细里）
+
+---- E: 去掉冻结时导入的唯一键冲突 409 映射（异常原样上抛） ----
+变异退出码=0
+838c838
+<                 throw conflict("交易正在被并发创建，请刷新后重试冻结");
+---
+>                 throw ex; // MUTATION CHECK E
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeLegacyImportCoverageApiTest test
+start 2026-12-16T23:03:39Z
+end 2026-12-16T23:04:24Z
+mvn exit=1
+Tests run: 14, Failures: 9, Errors: 5, Skipped: 0, Time elapsed: 24.45 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11c_unfreezeBeforeImportLockStillPaused -- Time elapsed: 0.754 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11i_oldEntryRejectsRunningConfigWhileFrozen -- Time elapsed: 0.323 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11h_concurrentListRequestsCreateOneTaskWithoutDuplicateLogs -- Time elapsed: 0.210 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11j_reverseFreezeHoldsLockThenOldEntryGets422 -- Time elapsed: 1.247 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11l_uniqueConflictDuringFreezeReturns409AndRollsBack -- Time elapsed: 0.241 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11d_explicitResumeOldSignalNotBackfilledFreshSignalOpensOneOrder -- Time elapsed: 0.630 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11f_mixedSetAuditTotal2WithOneImportedAndClosedTaskStaysOff -- Time elapsed: 0.576 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11g_otherAccountAndNeverFrozenLegacyUnaffected -- Time elapsed: 0.342 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11b_listOnlyAfterUnfreezeStaysPausedAndIsIdempotent -- Time elapsed: 0.209 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11e_listAccessDuringFreezeDoesNotDuplicateAndStaysPaused -- Time elapsed: 0.190 s <<< ERROR!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11k_importFailureRollsBackWholeFreeze -- Time elapsed: 0.195 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11j_oldEntryHoldsLockThenFreezeImportsPaused -- Time elapsed: 1.170 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11a_noListAccessFreezeUnfreezeSignalKeepsPaused -- Time elapsed: 0.183 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11d2_freshFillByRealEngineKeepsCashPositionBucketConsistent -- Time elapsed: 0.299 s <<< FAILURE!
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11a_noListAccessFreezeUnfreezeSignalKeepsPaused:221->lambda$r11a_noListAccessFreezeUnfreezeSignalKeepsPaused$0:221 冻结提交后应已导入该存量订阅
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11d2_freshFillByRealEngineKeepsCashPositionBucketConsistent:545 
+  expected: 1
+  but was: 0
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11d_explicitResumeOldSignalNotBackfilledFreshSignalOpensOneOrder:449 
+  expected: "DRAFT"
+  but was: "EXECUTED"
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11f_mixedSetAuditTotal2WithOneImportedAndClosedTaskStaysOff:762->lambda$r11f_mixedSetAuditTotal2WithOneImportedAndClosedTaskStaysOff$1:762 无交易存量订阅应在冻结事务内导入
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11i_oldEntryRejectsRunningConfigWhileFrozen:997->assertFrozenRejected:1690 
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11j_oldEntryHoldsLockThenFreezeImportsPaused:1154->lambda$r11j_oldEntryHoldsLockThenFreezeImportsPaused$3:1154 旧写先提交后冻结应导入该订阅为暂停
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11j_reverseFreezeHoldsLockThenOldEntryGets422:1245->assertFrozenRejected:1690 
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11k_importFailureRollsBackWholeFreeze:1304 [冻结导入抛异常时冻结请求必须失败] 
+  Expecting value to be true but was false
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11l_uniqueConflictDuringFreezeReturns409AndRollsBack:1366
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11l_uniqueConflictDuringFreezeReturns409AndRollsBack:1366 
+  expected: 409
+  but was: 200
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11b_listOnlyAfterUnfreezeStaysPausedAndIsIdempotent:292 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11c_unfreezeBeforeImportLockStillPaused:357 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11e_listAccessDuringFreezeDoesNotDuplicateAndStaysPaused:678 » NoSuchElement No value present
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11c_unfreezeBeforeImportLockStillPaused:357 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11e_listAccessDuringFreezeDoesNotDuplicateAndStaysPaused:678 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11g_otherAccountAndNeverFrozenLegacyUnaffected:844 » NoSuchElement No value present
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11e_listAccessDuringFreezeDoesNotDuplicateAndStaysPaused:678 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11g_otherAccountAndNeverFrozenLegacyUnaffected:844 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11h_concurrentListRequestsCreateOneTaskWithoutDuplicateLogs:910 » NoSuchElement No value present
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11g_otherAccountAndNeverFrozenLegacyUnaffected:844 » NoSuchElement No value present
+  [ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11h_concurrentListRequestsCreateOneTaskWithoutDuplicateLogs:910 » NoSuchElement No value present
+  [INFO]
+  TradeTaskFreezeLegacyImportCoverageApiTest.r11h_concurrentListRequestsCreateOneTaskWithoutDuplicateLogs:910 » NoSuchElement No value present
+  [INFO]
+  [ERROR] Tests run: 14, Failures: 9, Errors: 5, Skipped: 0
+Tests run: 14, Failures: 9, Errors: 5, Skipped: 0
+BUILD FAILURE
+MUTATION_E_DETECTED=yes（期望失败的用例出现在失败明细里）
+
+恢复后副本 src 与工作区差异条数=0

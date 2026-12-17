@@ -1,0 +1,65 @@
+== R7-1 进程与容器现状（主会话验收，只读；不输出命令行参数以免泄露凭据） ==
+生成时间（UTC）: 2026-12-15T13:44:40Z
+
+== 隔离栈进程（按 ownership.env：java-api 2612228 / python-runtime 1725203 / strategy-runner 2075975 / execution-engine 2679014）与外部进程（Java 1745453 / Vite 1820717） ==
+    PID USER                      STARTED     ELAPSED COMMAND
+1725203 root     Mon Dec 14 17:04:43 2026  1-04:39:56 python
+1745453 root     Mon Dec 14 17:24:15 2026  1-04:20:23 java
+1820717 root     Mon Dec 14 19:05:06 2026  1-02:39:32 node
+2075975 root     Mon Dec 14 23:31:19 2026    22:13:20 python
+2612228 root     Tue Dec 15 18:09:56 2026    03:34:43 java
+2679014 root     Tue Dec 15 20:51:24 2026       53:14 python
+
+== ownership.env（pid 四项：pid / starttime / cmd） ==
+java_pid=2612228
+java_starttime=1158007451
+java_cmd=/tmp/pir-r7-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+runtime_pid=1725203
+runtime_starttime=1148976146
+runtime_cmd=tradepulse_runtime.main:app
+runner_pid=2075975
+runner_starttime=1151295758
+runner_cmd=tradepulse_runtime.strategy_runner.main
+execution_pid=2679014
+execution_starttime=1158976269
+execution_cmd=tradepulse_runtime.execution_engine.main
+
+== /proc 实测：pid 存活、starttime、命令行是否含归属记录的 jar 路径 ==
+java: alive=yes pid=2612228 starttime=1158007451 matches_record=yes cmdline_contains_recorded_cmd=yes
+runtime: alive=yes pid=1725203 starttime=1148976146 matches_record=yes cmdline_contains_recorded_cmd=yes
+runner: alive=yes pid=2075975 starttime=1151295758 matches_record=yes cmdline_contains_recorded_cmd=yes
+execution: alive=yes pid=2679014 starttime=1158976269 matches_record=yes cmdline_contains_recorded_cmd=yes
+
+== 隔离 Java 使用的 jar 与摘要 ==
+jar=/tmp/pir-r7-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+sha256=71e3236c9e9443d9a4559bfa29cb2d8a56960ad3140fbc8f1452078c78b3c7f9
+mtime=2026-12-15 17:57:29 CST
+
+== 隔离构建目录与仓库源码一致性（src 与 pom 逐字节；不构建仓库） ==
+diff -rq src 条数=0 pom.xml=same
+
+== 隔离栈 status ==
+
+== PAPER 验收隔离环境状态 ==
+postgres        : 容器 tradepulse-paper-e2e-pg running
+pg-ownership     : created_by_script=1，容器 ID 与记录一致（1f590221b9fa1fcfe7e94d66f2fbaa6b42b433157d923fa54cf906b7cec0a2c4）
+postgres        : 就绪（127.0.0.1:55432/tradepulse_e2e）
+java-api         : 127.0.0.1:18080 监听，http://127.0.0.1:18080/actuator/health HTTP 200
+python-runtime   : 127.0.0.1:18091 监听，http://127.0.0.1:18091/health HTTP 200
+strategy-runner  : 运行中（pid 2075975）
+execution-engine : 运行中（pid 2679014）
+
+结论：healthy
+status_exit=0
+
+== 容器（全部，只读列出） ==
+1f590221b9fa	tradepulse-paper-e2e-pg	Up 29 hours	postgres:16-alpine
+4d807e7dee56	pir-r1-pg-round1	Exited (0) 33 hours ago	postgres:16-alpine
+
+== 仓库 target jar 修改时间（外部同步时为 2026-12-14 17:24） ==
+2026-12-14 17:24 /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+
+== 外部进程与开发服务器端口仍在监听 ==
+LISTEN 0 511 0.0.0.0:5173 0.0.0.0:* users:(("node",pid=1820717,fd=22)) 
+LISTEN 0 100 *:8080 *:* users:(("java",pid=1745453,fd=35)) 
+EXIT=0

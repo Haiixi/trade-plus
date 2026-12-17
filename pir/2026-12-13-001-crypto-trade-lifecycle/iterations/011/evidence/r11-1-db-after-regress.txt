@@ -1,0 +1,22 @@
+UTC=2026-12-17T00:55:37Z
+QUERY=trade_tasks.id > 218 与 accounts.id > 172 的新建对象（只读）
+ total_tasks | enabled_tasks 
+-------------+---------------
+           1 |             1
+(1 row)
+
+ total_accounts | non_active_accounts 
+----------------+---------------------
+              1 |                   0
+(1 row)
+
+ id  | origin | enabled | suspended_reason | execution_mode |       instrument_id       | account_id | account_status | frozen_at | orders_count 
+-----+--------+---------+------------------+----------------+---------------------------+------------+----------------+-----------+--------------
+ 219 | MANUAL | t       |                  | AUTO           | BINANCE:SPOT:PIRY1AGHUSDT |        173 | ACTIVE         |           |            1
+(1 row)
+
+ id  | status | mode  | frozen_at | frozen_reason 
+-----+--------+-------+-----------+---------------
+ 173 | ACTIVE | PAPER |           | 
+(1 row)
+

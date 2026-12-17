@@ -1,0 +1,244 @@
+# R4-1 回归证据（第 3 步）
+# 时间：2026-12-14T13:16:58Z
+
+$ runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/evidence/review-r1-ordering.py
+ordered [] delayed []
+EXIT=0
+
+$ runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/002/evidence/review-ordering.py
+simulated insert failure before commit
+ordered [(4, 'SELL', 13.0, 11.666666666666666)] delayed [(4, 'SELL', 13.0, 11.666666666666666)] retry [(4, 'SELL', 13.0, 11.666666666666666)]
+EXIT=0
+
+$ cd apps/web && node --experimental-strip-types --test tests/tradeFilters.test.ts tests/tradeFormat.test.ts tests/accountFilters.test.ts
+TAP version 13
+# Subtest: URL round trip: filters and pagination map back to the same values
+ok 1 - URL round trip: filters and pagination map back to the same values
+  ---
+  duration_ms: 2.39725
+  type: 'test'
+  ...
+# Subtest: defaults are not written into the URL
+ok 2 - defaults are not written into the URL
+  ---
+  duration_ms: 0.273768
+  type: 'test'
+  ...
+# Subtest: URL values outside the whitelist fall back to defaults
+ok 3 - URL values outside the whitelist fall back to defaults
+  ---
+  duration_ms: 0.295142
+  type: 'test'
+  ...
+# Subtest: filters combine: keyword + category + mode + status
+ok 4 - filters combine: keyword + category + mode + status
+  ---
+  duration_ms: 0.522578
+  type: 'test'
+  ...
+# Subtest: legacy rows default to OWN / ACTIVE / PAPER in filters
+ok 5 - legacy rows default to OWN / ACTIVE / PAPER in filters
+  ---
+  duration_ms: 0.292423
+  type: 'test'
+  ...
+# Subtest: pagination clamps out-of-range pages and handles boundaries
+ok 6 - pagination clamps out-of-range pages and handles boundaries
+  ---
+  duration_ms: 0.360181
+  type: 'test'
+  ...
+# Subtest: sorting is createdAt desc by default, bad timestamps sink to the end
+ok 7 - sorting is createdAt desc by default, bad timestamps sink to the end
+  ---
+  duration_ms: 0.516878
+  type: 'test'
+  ...
+# Subtest: sorting by equity supports both directions and sinks missing values
+ok 8 - sorting by equity supports both directions and sinks missing values
+  ---
+  duration_ms: 0.406047
+  type: 'test'
+  ...
+# Subtest: hasActiveAccountFilters ignores pagination and whitespace-only keywords
+ok 9 - hasActiveAccountFilters ignores pagination and whitespace-only keywords
+  ---
+  duration_ms: 0.549283
+  type: 'test'
+  ...
+# Subtest: page sizes whitelist keeps 20 as the default
+ok 10 - page sizes whitelist keeps 20 as the default
+  ---
+  duration_ms: 0.669828
+  type: 'test'
+  ...
+# Subtest: reusableConnections filters by venue, case-insensitive (Q-8)
+ok 11 - reusableConnections filters by venue, case-insensitive (Q-8)
+  ---
+  duration_ms: 0.616356
+  type: 'test'
+  ...
+# Subtest: URL round trip: filters and pagination map back to the same values
+ok 12 - URL round trip: filters and pagination map back to the same values
+  ---
+  duration_ms: 2.395949
+  type: 'test'
+  ...
+# Subtest: defaults are not written into the URL
+ok 13 - defaults are not written into the URL
+  ---
+  duration_ms: 0.390485
+  type: 'test'
+  ...
+# Subtest: URL values outside the whitelist fall back to defaults
+ok 14 - URL values outside the whitelist fall back to defaults
+  ---
+  duration_ms: 0.326702
+  type: 'test'
+  ...
+# Subtest: date range accepts real yyyy-MM-dd values only
+ok 15 - date range accepts real yyyy-MM-dd values only
+  ---
+  duration_ms: 0.213012
+  type: 'test'
+  ...
+# Subtest: pagination: page beyond 0 is kept; size accepts 20/50/100 only
+ok 16 - pagination: page beyond 0 is kept; size accepts 20/50/100 only
+  ---
+  duration_ms: 0.300179
+  type: 'test'
+  ...
+# Subtest: buildTradeQuery omits empty values and default archived
+ok 17 - buildTradeQuery omits empty values and default archived
+  ---
+  duration_ms: 0.341215
+  type: 'test'
+  ...
+# Subtest: buildTradeQuery trims the instrument filter
+ok 18 - buildTradeQuery trims the instrument filter
+  ---
+  duration_ms: 0.242905
+  type: 'test'
+  ...
+# Subtest: buildTradeQuery forwards date range and sort direction
+ok 19 - buildTradeQuery forwards date range and sort direction
+  ---
+  duration_ms: 0.182816
+  type: 'test'
+  ...
+# Subtest: hasActiveTradeFilters ignores pagination and counts archived=non-default
+ok 20 - hasActiveTradeFilters ignores pagination and counts archived=non-default
+  ---
+  duration_ms: 0.560221
+  type: 'test'
+  ...
+# Subtest: periodTierOf maps the nine intervals to the four tiers
+ok 21 - periodTierOf maps the nine intervals to the four tiers
+  ---
+  duration_ms: 1.386894
+  type: 'test'
+  ...
+# Subtest: intervalWithTier appends the localized tier label
+ok 22 - intervalWithTier appends the localized tier label
+  ---
+  duration_ms: 0.27288
+  type: 'test'
+  ...
+# Subtest: defaultTradeName joins strategy, instrument and interval
+ok 23 - defaultTradeName joins strategy, instrument and interval
+  ---
+  duration_ms: 0.227757
+  type: 'test'
+  ...
+# Subtest: grossPnlText sums realized and unrealized from decimal strings
+ok 24 - grossPnlText sums realized and unrealized from decimal strings
+  ---
+  duration_ms: 0.474234
+  type: 'test'
+  ...
+# Subtest: netPnlText subtracts fees
+ok 25 - netPnlText subtracts fees
+  ---
+  duration_ms: 0.282039
+  type: 'test'
+  ...
+# Subtest: profitFactorText handles ratios, infinity and missing values
+ok 26 - profitFactorText handles ratios, infinity and missing values
+  ---
+  duration_ms: 0.237581
+  type: 'test'
+  ...
+# Subtest: pnlText / pnlToneClass format and color summary values
+ok 27 - pnlText / pnlToneClass format and color summary values
+  ---
+  duration_ms: 0.316659
+  type: 'test'
+  ...
+# Subtest: tradeWinRateText divides winCount by closedTrades
+ok 28 - tradeWinRateText divides winCount by closedTrades
+  ---
+  duration_ms: 0.203815
+  type: 'test'
+  ...
+# Subtest: tradeStatusTone maps each status to a badge tone
+ok 29 - tradeStatusTone maps each status to a badge tone
+  ---
+  duration_ms: 0.417323
+  type: 'test'
+  ...
+# Subtest: tradeStatusBadgeClass renders badge modifiers and full tone map is stable
+ok 30 - tradeStatusBadgeClass renders badge modifiers and full tone map is stable
+  ---
+  duration_ms: 1.212084
+  type: 'test'
+  ...
+# Subtest: parseArchivedFilter accepts only false / true / all
+ok 31 - parseArchivedFilter accepts only false / true / all
+  ---
+  duration_ms: 0.216716
+  type: 'test'
+  ...
+# Subtest: tradeAmountDisplay separates sub-quota and whole-bucket views
+ok 32 - tradeAmountDisplay separates sub-quota and whole-bucket views
+  ---
+  duration_ms: 0.208056
+  type: 'test'
+  ...
+# Subtest: fillTemplate replaces named placeholders and keeps unknown ones
+ok 33 - fillTemplate replaces named placeholders and keeps unknown ones
+  ---
+  duration_ms: 0.237624
+  type: 'test'
+  ...
+1..33
+# tests 33
+# suites 0
+# pass 33
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 185.462417
+EXIT=0
+
+# Java 定向（由主会话于 2026-12-14 19:56 在 /tmp/pir-r3-build 执行，本脚本未重跑）
+# 命令：mvn -o -q -pl tradepulse-bootstrap -Dtest=SignalPlanPollerTest,SignalPlanPollerTradeBoundaryTest,SignalPlanPollerDeriveStopTargetTest,TradeTaskApiTest test
+# 来源：/tmp/pir-r3-build/tradepulse-bootstrap/target/surefire-reports/（文件 mtime 2026-12-14 19:56）
+
+$ cat surefire-reports/com.tradepulse.position.service.SignalPlanPollerTest.txt
+Test set: com.tradepulse.position.service.SignalPlanPollerTest
+Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.614 s -- in com.tradepulse.position.service.SignalPlanPollerTest
+
+$ cat surefire-reports/com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest.txt
+Test set: com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.732 s -- in com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+
+$ cat surefire-reports/com.tradepulse.position.service.SignalPlanPollerDeriveStopTargetTest.txt
+Test set: com.tradepulse.position.service.SignalPlanPollerDeriveStopTargetTest
+Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.060 s -- in com.tradepulse.position.service.SignalPlanPollerDeriveStopTargetTest
+
+$ cat surefire-reports/com.tradepulse.trade.TradeTaskApiTest.txt
+Test set: com.tradepulse.trade.TradeTaskApiTest
+Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 26.32 s -- in com.tradepulse.trade.TradeTaskApiTest
+
+# 主会话报告：该次 mvn 退出码 0，合计 31+9+5+36 = 81 项

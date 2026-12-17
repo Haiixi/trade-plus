@@ -1,0 +1,233 @@
+task_id: 2026-12-13-001-crypto-trade-lifecycle
+bundle: pir/2026-12-13-001-crypto-trade-lifecycle
+pir_version: "2.3.0"
+phase: REVIEWING
+status: REVIEWING
+iteration: 11
+planning_source: PIR
+acp_source: null
+objective: 让用户从账户、指标、策略和新建交易的正常入口启停数字货币交易，验证模拟成交并接通经对账验证的实盘执行。
+workspace:
+  root: "."
+  branch: features/261213-trend-smc-full-chain
+  base_revision: be198625602b82572dfd27949afd4f08a233f338
+  current_revision: be198625602b82572dfd27949afd4f08a233f338
+  baseline_dirty_files:
+    - gui-test-screenshots-r11/
+    - gui-test-screenshots-r2/
+    - gui-test-screenshots/
+  current_dirty_files:
+    - apps/web/src/features/position/components/ShadowOrdersPanel.tsx
+    - apps/web/src/features/position/shadowLabels.ts
+    - apps/web/src/features/trades/components/TradeDetail.tsx
+    - docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+    - docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+    - runtime/python/scripts/import_binance_swap_data.py
+    - runtime/python/scripts/import_cn_stock_data.py
+    - runtime/python/tests/test_strategy_runner_indicator_ctx.py
+    - runtime/python/tradepulse_runtime/chart_compute.py
+    - runtime/python/tradepulse_runtime/strategy_runner/app.py
+    - runtime/python/tradepulse_runtime/strategy_runner/db.py
+    - runtime/python/tradepulse_runtime/strategy_runner/engine.py
+    - runtime/python/tradepulse_runtime/strategy_runner/executor.py
+    - tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+    - tradepulse-bootstrap/src/main/java/com/tradepulse/account/service/AccountManagementService.java
+    - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanReconciler.java
+    - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanService.java
+    - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+    - tradepulse-bootstrap/src/main/java/com/tradepulse/subscription/service/StrategySubscriptionService.java
+    - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/repo/TradeTaskLogRepository.java
+    - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+    - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
+    - tradepulse-bootstrap/src/main/resources/application.yml
+    - tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/PositionPlanReconcilerTest.java
+    - tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/PositionPlanServiceTest.java
+    - tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/SignalPlanPollerTest.java
+    - tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
+    - apps/web/tests/shadowReasonLabel.test.ts
+    - gui-test-screenshots-r11/
+    - gui-test-screenshots-r2/
+    - gui-test-screenshots/
+    - pir/2026-12-13-001-crypto-trade-lifecycle/
+    - runtime/python/tests/test_strategy_runner_event_order.py
+    - runtime/python/tests/test_strategy_runner_role_sql.py
+    - runtime/python/tests/test_strategy_runner_sweep.py
+    - scripts/e2e/paper_lifecycle_check.py
+    - scripts/e2e/paper_lifecycle_env.sh
+    - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
+    - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/AccountMembershipLock.java
+    - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskLock.java
+    - tradepulse-bootstrap/src/main/resources/db/migration/V63__drop_redundant_lookup_indexes.sql
+    - tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/SignalPlanPollerTradeBoundaryTest.java
+    - tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradePlanOpeningGuardApiTest.java
+    - tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeLegacyImportCoverageApiTest.java
+    - tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeMembershipInterleaveApiTest.java
+    - tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
+    - tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskOpeningInterleaveApiTest.java
+
+allowed_paths:
+  - apps/web/
+  - tradepulse-bootstrap/
+  - runtime/python/
+  - scripts/e2e/
+  - docs/superpowers/specs/
+  - docs/superpowers/api/
+excluded_paths:
+  - gui-test-screenshots-r11/
+  - gui-test-screenshots-r2/
+  - gui-test-screenshots/
+constraints:
+  - 当前分支内推进。当前第 11 轮修复交付优先级 P0 的 AC-4 存量订阅在解冻后绕过显式恢复问题，范围以活动提示词为准。
+  - 通过隔离库、正式业务入口与默认计划路由验证。沿用现有风控与资金桶口径，保留此前的用户文件。
+  - 账户密钥和测试凭据通过环境注入，证据脱敏。交易所测试网演练限后续实盘阶段。
+  - 产品能力切换须兼容已运行的影子任务。实盘目标交易所、市场和适用的订单能力在实盘派工前确定。
+acceptance_criteria:
+  - id: AC-1
+    priority: P0
+    criterion: 账户、指标、策略及新建交易可由业务入口配置，开启前后归属与状态一致。
+    verification: 独立账户用 Web 或同一套 API 走创建与 enable，核对对象、订阅、桶及执行模式。
+  - id: AC-2
+    priority: P0
+    criterion: 事件计算仅使用当时可知行情，指标决定信号，正常工作角色有必要权限。
+    verification: 五根 bar 回放第三根的 SMA 为 11、第五根为 13。比较时点和阈值信号，用仓库角色验证数据读写。
+  - id: AC-3
+    priority: P0
+    criterion: 一笔由指标触发、可追溯到新交易的模拟成交与资金持仓一致。
+    verification: 从已收盘行情输入，按本任务查信号、计划、FILLED 订单、成交和持仓，复投同一行情检查零重复。
+  - id: AC-4
+    priority: P0
+    criterion: 人工确认、风控拒绝、运行故障、停用和恢复有正确动作、归因和诊断。
+    verification: 注入停更、引用失效、冻结、断线、重启及同标的多桶场景，核对界面结果、持仓变化和陈旧订单数量。
+  - id: AC-5
+    priority: P1
+    criterion: 实盘开关、授权、可交易产品、余额与风险校验在界面、开启和下单路径一致。
+    verification: 无效及停用组合发出零次交易所下单请求，合格组合绑定正确连接与模式，原影子任务保持影子。
+  - id: AC-6
+    priority: P1
+    criterion: 正常受理、部分成交、超时、重复回报、撤单和恢复得到一致的订单及账务状态。
+    verification: 在协议测试中核对同一交易意图的外部单数、去重成交、手续费、现金、持仓、资金桶和对账。
+  - id: AC-7
+    priority: P1
+    criterion: 所选交易所测试环境由新建交易实际成交，详情能与交易所核对且停用生效。
+    verification: 从正常向导验证 Testnet 或 Demo 订单号、成交、手续费和余额/持仓，并验证停用后无新提交。
+artifacts:
+  plan: plan.md
+  implementation_prompt: implementation-prompt.md
+  acp_plan: null
+  repair_prompt: iterations/011/repair-prompt.md
+  implementation_report: iterations/011/implementation-report.md
+  review_report: null
+history:
+  - iteration: 1
+    conclusion: CHANGES_REQUESTED
+    implementation_prompt: implementation-prompt.md
+    implementation_report: implementation-report.md
+    review_report: review-report.md
+    passed_criteria: [AC-1]
+    failed_criteria: [AC-2, AC-3]
+    executor_score: 60
+  - iteration: 2
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/002/repair-prompt.md
+    implementation_report: iterations/002/implementation-report.md
+    review_report: iterations/002/review-report.md
+    passed_criteria: [AC-1]
+    failed_criteria: [AC-2, AC-3]
+    closed_findings: [F-04]
+    open_findings: [F-01, F-02, F-03, F-05, F-06]
+    executor_score: 60
+  - iteration: 3
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/003/repair-prompt.md
+    implementation_report: iterations/003/implementation-report.md
+    review_report: iterations/003/review-report.md
+    passed_criteria: [AC-1, AC-3]
+    failed_criteria: [AC-2]
+    closed_findings: [F-01, F-03]
+    open_findings: [F-02, F-05, F-06]
+    executor_score: 78
+  - iteration: 4
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/004/repair-prompt.md
+    implementation_report: iterations/004/implementation-report.md
+    review_report: iterations/004/review-report.md
+    passed_criteria: [AC-1, AC-3]
+    failed_criteria: [AC-2]
+    closed_findings: [F-02, F-06]
+    open_findings: [F-05]
+    executor_score: 83
+  - iteration: 5
+    conclusion: ROUND_ACCEPTED
+    repair_prompt: iterations/005/repair-prompt.md
+    implementation_report: iterations/005/implementation-report.md
+    review_report: iterations/005/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3]
+    failed_criteria: []
+    closed_findings: [F-05]
+    open_findings: []
+    executor_score: 99
+  - iteration: 6
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/006/repair-prompt.md
+    implementation_report: iterations/006/implementation-report.md
+    review_report: iterations/006/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3]
+    failed_criteria: [AC-4]
+    passed_round_items: [R6-1]
+    failed_round_items: [R6-2, R6-3]
+    open_findings: [F-07, F-08, F-09]
+    executor_score: 72
+  - iteration: 7
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/007/repair-prompt.md
+    implementation_report: iterations/007/implementation-report.md
+    review_report: iterations/007/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3]
+    failed_criteria: [AC-4]
+    passed_round_items: [R7-2]
+    failed_round_items: [R7-1, R7-3]
+    closed_findings: [F-08]
+    open_findings: [F-07, F-09]
+    executor_score: 76
+  - iteration: 8
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/008/repair-prompt.md
+    implementation_report: iterations/008/implementation-report.md
+    review_report: iterations/008/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3]
+    failed_criteria: [AC-4]
+    passed_round_items: [R8-2]
+    failed_round_items: [R8-1]
+    closed_findings: [F-07, F-09]
+    open_findings: [F-10]
+    executor_score: 82
+  - iteration: 9
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/009/repair-prompt.md
+    implementation_report: iterations/009/implementation-report.md
+    review_report: iterations/009/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3]
+    failed_criteria: [AC-4]
+    passed_round_items: []
+    failed_round_items: [R9-1]
+    open_findings: [F-10, F-11, F-12]
+    executor_score: 62
+  - iteration: 10
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/010/repair-prompt.md
+    implementation_report: iterations/010/implementation-report.md
+    review_report: iterations/010/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3]
+    failed_criteria: [AC-4]
+    passed_round_items: [R10-2, R10-3]
+    failed_round_items: [R10-1]
+    closed_findings: [F-11, F-12]
+    open_findings: [F-10]
+    executor_score: 85
+next_action: 独立 A 核验第 11 轮 iterations/011/implementation-report.md，复验 R11-1、账户级订单和受影响回归，写入 iterations/011/review-report.md。
+open_questions:
+  - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
+  - AC-4 反向平仓在多订阅或多资金桶下的授权范围需要与既有产品规则对齐。
+  - 实盘首发选择哪个交易所及现货或永续，由此决定开平仓、杠杆、保护单和测试环境。
+  - AC-7 需与目标环境匹配的测试授权和测试资产。
+blocker: null

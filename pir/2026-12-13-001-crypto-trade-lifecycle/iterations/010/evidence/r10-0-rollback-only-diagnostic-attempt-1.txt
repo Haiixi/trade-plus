@@ -1,0 +1,6 @@
+UTC_START=2026-12-16T06:35:37Z
+cmd=mvn -o -pl tradepulse-bootstrap -Dtest=R10RollbackOnlyDiagnosticTest test
+copy=/tmp/pir-r10-test-build/diag-before (仅一次性副本，诊断类不进仓库)
+[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 16.39 s <<< FAILURE! -- in com.tradepulse.trade.service.R10RollbackOnlyDiagnosticTest
+[ERROR] com.tradepulse.trade.service.R10RollbackOnlyDiagnosticTest.compareRefreshPessimisticWriteAndLockOnConcurrentDeletion -- Time elapsed: 0.444 s <<< ERROR!
+exit=1

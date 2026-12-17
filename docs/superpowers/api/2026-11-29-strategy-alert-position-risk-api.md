@@ -92,10 +92,10 @@
 | `GET` | `/position-plans?status=DRAFT&page=0&size=50` | 列表（倒序） |
 | `GET` | `/position-plans/{publicId}` | 详情（含计算快照与 checks） |
 | `POST` | `/position-plans/{publicId}/approve` | `DRAFT → APPROVED`；计划结论 `allowed` 不为 true 时返回 **409 `CONFLICT`**；2026-12-05 起记录审批人（`approvedBy` = 当前用户 id）、审批时间（`approvedAt`）并写 `expiresAt`（见下） |
-| `POST` | `/position-plans/{publicId}/execute` | `APPROVED → EXECUTED`；需 `orderToken`；返回 `orderPublicId`；执行时带计划的 stop / leverage / period 再评估一次（source = PLAN）。**计划已过期**（`expiresAt` 早于当前时间）→ 先置 EXPIRED 再返回 **409 `CONFLICT`**（见下） |
+| `POST` | `/position-plans/{publicId}/execute` | `APPROVED → EXECUTED`；需 `orderToken`；返回 `orderPublicId`；执行时带计划的 stop / leverage / period 再评估一次（source = PLAN）。**计划已过期**（`expiresAt` 早于当前时间）→ 先置 EXPIRED 再返回 **409 `CONFLICT`**（见下）。**2026-12-15 起**：带 `trade_task_id` 的计划在开新仓前核验交易状态与信号时效，交易已关闭 / 已暂停 / 信号早于交易本次生效时间 → 409 `CONFLICT`（先写 `executionNote`，状态不变）；`clientOrderId` 幂等返回的既有订单已 CANCELLED / REJECTED → 409 `CONFLICT` 且计划置为终态 REJECTED（见下） |
 | `POST` | `/position-plans/{publicId}/reject` | `DRAFT → REJECTED`，需 `reason` |
 | `DELETE` | `/position-plans/{publicId}` | 仅 `DRAFT/REJECTED/EXPIRED` 可删 |
-| `POST` | `/position-plans/{publicId}/auto-execute` | **已实现，原契约未写**。按当前执行模式自动执行：模式为 `MANUAL` → 422 `AUTO_NOT_ALLOWED`；周期档为 `POSITION` → 422 `AUTO_NOT_ALLOWED_FOR_PERIOD`；额度（`AUTO_LIMITED` 上限）或内部预检不通过 → 422 `RISK_LIMIT_BREACH`；计划为 DRAFT 时先升 APPROVED，同样记录审批人与 `expiresAt`；计划已过期同样 409 `CONFLICT`。**2026-12-05 批次 D（连拒降级）**：模式检查通过后凡 `RISK_LIMIT_BREACH` 拒绝（额度超限、预检不通过、执行时熔断 / 冷静期拦截）按「账户 + 标的」记一次连续拒绝（进程内计数，24 小时过期、重启清零，成功自动下单清零；「计划结论不允许」发生在模式检查之前不计数；`AUTO_NOT_ALLOWED`、令牌无效、409 过期等不计），连续 ≥ `tradepulse.execution.auto-max-consecutive-rejections`（默认 3）次时该执行模式被**强制改为 MANUAL**（优先「账户 + 标的」行、否则账户默认行）并发 WARN 告警，**响应仍是原 422 `RISK_LIMIT_BREACH`**；已降为 MANUAL 后再调用返回 422 `AUTO_NOT_ALLOWED`。自动执行成功的订单带 `autoExecuted=true`（见 §5.1 订单响应新增字段） |
+| `POST` | `/position-plans/{publicId}/auto-execute` | **已实现，原契约未写**。按当前执行模式自动执行：模式为 `MANUAL` → 422 `AUTO_NOT_ALLOWED`；周期档为 `POSITION` → 422 `AUTO_NOT_ALLOWED_FOR_PERIOD`；额度（`AUTO_LIMITED` 上限）或内部预检不通过 → 422 `RISK_LIMIT_BREACH`；计划为 DRAFT 时先升 APPROVED，同样记录审批人与 `expiresAt`；计划已过期同样 409 `CONFLICT`。**2026-12-15 起**：开新仓前同样受交易状态 / 信号时效守卫约束，交易已关闭 / 已暂停 / 信号早于交易本次生效时间 → 409 `CONFLICT`（先写 `executionNote`，不计入连拒降级计数）。**2026-12-05 批次 D（连拒降级）**：模式检查通过后凡 `RISK_LIMIT_BREACH` 拒绝（额度超限、预检不通过、执行时熔断 / 冷静期拦截）按「账户 + 标的」记一次连续拒绝（进程内计数，24 小时过期、重启清零，成功自动下单清零；「计划结论不允许」发生在模式检查之前不计数；`AUTO_NOT_ALLOWED`、令牌无效、409 过期等不计），连续 ≥ `tradepulse.execution.auto-max-consecutive-rejections`（默认 3）次时该执行模式被**强制改为 MANUAL**（优先「账户 + 标的」行、否则账户默认行）并发 WARN 告警，**响应仍是原 422 `RISK_LIMIT_BREACH`**；已降为 MANUAL 后再调用返回 422 `AUTO_NOT_ALLOWED`。自动执行成功的订单带 `autoExecuted=true`（见 §5.1 订单响应新增字段） |
 
 执行请求（实际字段只有 `orderToken`；原契约的 `mode`、`clientRequestId` 未实现）：
 
@@ -111,7 +111,17 @@
 {"code": "CONFLICT", "message": "计划已过期（审批后 24 小时内有效），请重新计算并审批"}
 ```
 
-（message 中的小时数随配置 `tradepulse.position.plan-ttl-hours` 变化。）后台配套两个定时任务：过期扫描把已过期的 APPROVED 置为 EXPIRED（`tradepulse.position.plan-expire-scan-millis` 默认 300000，每批 200）；订单回退核对（`tradepulse.position.plan-order-reconcile-millis` 默认 30000）扫最近 7 天的 EXECUTED 计划，订单 REJECTED / CANCELLED → 写 `executionNote`「订单被拒：<原因>；已回退为待执行，需重新预检」并把状态回退为 APPROVED（已过期则 EXPIRED）。
+（message 中的小时数随配置 `tradepulse.position.plan-ttl-hours` 变化。）后台配套两个定时任务：过期扫描把已过期的 APPROVED 置为 EXPIRED（`tradepulse.position.plan-expire-scan-millis` 默认 300000，每批 200）；订单回退核对（`tradepulse.position.plan-order-reconcile-millis` 默认 30000）扫最近 7 天的 EXECUTED 计划，订单 REJECTED → 写 `executionNote`「订单被拒：<原因>；已回退为待执行，需重新预检」并把状态回退为 APPROVED（已过期则 EXPIRED）；订单 CANCELLED（含存量 APPROVED 计划指向 CANCELLED 订单的清理由同一任务第二趟完成）→ 写 `executionNote`「订单已撤销：<取消原因或 订单已取消>；计划不再执行，不会补单」并置为终态 REJECTED（已过期则 EXPIRED），两趟均键集分页、幂等。
+
+**开仓守卫与撤单终态（2026-12-15，F-07 / F-08）**：`execute` / `auto-execute` 对带 `trade_task_id` 的计划在建立开仓单前核验交易状态与信号时效，被拦截时先以独立事务把原因写入 `executionNote`（`execute` 拦截保持计划 APPROVED，`auto-execute` 预检拦截保持 DRAFT 计划为 DRAFT），返回 409 `CONFLICT`：交易不存在「关联交易不存在，未执行计划」；交易已关闭「交易已关闭，未执行计划：关闭前的信号计划不再开仓」；交易已暂停「交易已暂停（原因 <reason>），未执行计划：请先恢复交易，恢复前的信号计划不再开仓」（`ACCOUNT_FROZEN` 时为「交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓」）；信号 bar 收盘早于交易本次生效时间（最近一次 ENABLED / RESUMED 日志，缺省回退交易创建时间）「信号早于交易本次生效时间（<effectiveAt>），未执行计划：请等待新的信号计划」。无 `trade_task_id` 的手动计划与反向只平仓分支不受该守卫影响；`approve` 不校验交易状态。事务顺序：执行事务在守卫处锁定交易行（悲观行锁，保持到执行事务结束）；关闭、开启、编辑（patch）、删除（delete）与账户冻结先锁定同一交易行（冻结锁该账户全部开启中的交易，按 id 升序）再改状态或撤单，锁顺序统一为「交易行优先」。因此关闭 / 冻结先提交时执行返回 409，执行先建单时等待中的关闭 / 冻结会看到并撤销该订单。**账户级串行（2026-12-16，F-10）**：账户冻结与交易开启 / 恢复（含按原因批量恢复）按账户串行，两路径在事务首部先取同一 PostgreSQL 事务级咨询锁（`AccountMembershipLock`）再按「交易行优先」加锁；冻结先提交则等待中的开启 / 恢复在取锁后刷新账户并返回 422 `ACCOUNT_FROZEN`，开启 / 恢复先提交则冻结的暂停名单包含该交易并联动暂停。冻结按取锁并锁定交易行后的最新 `enabled` 状态确定暂停名单与审计暂停数（已关闭交易不写 `ACCOUNT_FROZEN`，已删除交易行跳过）。采用咨询锁而非 `accounts` 行锁，是因为撮合引擎同事务先更新 `orders` 再更新 `accounts`，避免反向行锁顺序引入死锁。`clientOrderId` 幂等返回的既有订单为 CANCELLED / REJECTED 时不标记 EXECUTED：写 `executionNote`「原订单已<撤销|被拒>，未重复下单；计划不再执行」并以独立事务把计划置为终态 REJECTED，返回 409 `CONFLICT`「原订单已<撤销|被拒>，未重复下单：请等待新的信号计划或重新计算」。**入口与候选语义（2026-12-16，第 10 轮）**：`GET /api/v1/trade-tasks` 触发存量懒迁移导入，导入交易直接为开启状态，与同账户的冻结、开启、恢复按账户咨询锁串行；账户冻结期间首次导入的交易为暂停（`enabled=true`、`pauseReason=ACCOUNT_FROZEN`，日志 `IMPORTED` 后追加 `SUSPENDED`），解冻后仍需显式恢复；列表请求可能短暂等待同账户进行中的冻结、开启或恢复事务完成。`POST /api/v1/trade-tasks/resume-by-reason` 的 `resumed` 只统计真正恢复成功的交易：候选清单选取后已被关闭、已恢复或已删除的交易直接跳过，既不出现在 `resumed` 也不出现在 `failed`，不产生 `ENABLED` / `RESUMED` 等日志；冻结仍生效时恢复该交易仍返回失败项 `ACCOUNT_FROZEN` 并计入 `failed`。冻结与删除并发时，若冻结选取的交易已被删除，冻结正常提交并跳过该交易，新事务读回账户为 `FROZEN`，其余开启交易照常暂停、撤单与计入审计「暂停交易 N 个」。
+
+**冻结时纳入存量订阅（2026-12-16，第 11 轮）**：`POST /api/v1/accounts/{publicId}/freeze` 在提交冻结的同一事务内，把绑定到该账户、尚未进入交易列表的存量运行订阅（订阅 `ACTIVE`、`execution_json.mode ∈ {PAPER, LIVE}`、`accountPublicId` 指向该账户，且没有交易行）导入为 `origin=IMPORTED`、`enabled=true`、`suspendedReason=ACCOUNT_FROZEN` 的交易并写 `IMPORTED`、`SUSPENDED` 两条日志；导入异常时整笔冻结回滚；并发为同一订阅创建交易撞唯一键时返回 409 `CONFLICT`「交易正在被并发创建，请刷新后重试冻结」并整笔回滚。冻结审计的暂停交易总数包含冻结时导入的存量订阅（total = 冻结前已存在的开启交易暂停数 + 本次冻结导入数 M）：total > 0 时输出「；暂停交易 {total} 个（解冻后不自动恢复）」，M > 0 时再追加「；其中冻结时导入存量订阅 {M} 个」；任何情况下不再出现「暂停交易 0 个」，M = 0 时与第 10 轮文案完全一致。此后 `GET /api/v1/trade-tasks` 列表展示这些交易为 `PAUSED`、`pauseReason=ACCOUNT_FROZEN`（来源 `IMPORTED`、`enabled=true`），重复查询与并发首次查询幂等、不产生重复交易或日志，冻结后解冻仍保持暂停直到显式 `resume-by-reason` 恢复。旧订阅入口在写入后为运行态（`status=ACTIVE` 且 `execution_json.mode ∈ {PAPER, LIVE}` 且带 `accountPublicId`）时对目标账户取账户咨询锁并刷新：账户 `FROZEN` 时 `PATCH /api/v1/strategy-subscriptions/{publicId}` 与 `PUT /api/v1/strategy-subscriptions/{publicId}/execution` 返回 HTTP 422，响应体为：
+
+```json
+{"code":"VALIDATION_ERROR","message":"ACCOUNT_FROZEN","messageZh":"账户已冻结，暂不能开启自动交易，请先解冻账户"}
+```
+
+`mode=OFF`、`status=PAUSED` 等非运行态写入以及绑定到未冻结账户仍返回 200；解冻后原请求恢复 200。
 
 **计划响应新增字段（2026-12-05）**：`approve` / `auto-execute` / `execute` / 列表 / 详情的响应（`PlanViews.Plan`）新增 `expiresAt`、`approvedBy`、`approvedAt`、`executionNote`（均可为 null；时间字段为 ISO-8601 字符串，`approvedBy` 为用户 id 数字）。同日起在原字段之后新增三个字段（均可为 null；手动创建的计划 `origin` 为 `MANUAL`、三个字段为 null）：`origin`（`MANUAL` / `SIGNAL`，计划来源）、`executionMode`（`PAPER` / `LIVE`，计划执行环境）、`strategyId`（数字，来源策略 / 订阅的策略 id）。手动创建计划的接口与请求体不变。示例（节选）：
 
@@ -450,7 +460,7 @@ GET / confirm 成功响应（`level` 为 `L0|L1|L2|L3|HALTED`；数值字段为 
 | `AUTO_NOT_ALLOWED_FOR_PERIOD` | 422 | 使用中（`POSITION` 档 auto-execute） |
 | `PROTECTION_FAILED` | — | **已定义、无接口使用**（裸仓兜底未实现，M6） |
 | `CHANNEL_TEST_FAILED` | 502 | 使用中（渠道测试发送失败） |
-| `CONFLICT` | 409 | 使用中（非审批状态执行、结论不允许时审批、**计划已过期**——2026-12-05 起 `execute` / `auto-execute` 遇过期 APPROVED 计划先置 EXPIRED 再返回，见 §1.2） |
+| `CONFLICT` | 409 | 使用中（非审批状态执行、结论不允许时审批、**计划已过期**——2026-12-05 起 `execute` / `auto-execute` 遇过期 APPROVED 计划先置 EXPIRED 再返回；2026-12-15 起含交易已关闭 / 已暂停 / 信号早于交易本次生效时间，以及既有订单已 CANCELLED / REJECTED 的重执，见 §1.2） |
 
 注：`ENTRY_OUTSIDE_ZONE`、`STOP_DISTANCE_DEVIATION`、`CONCENTRATION`、`CORRELATION`、`MARGIN_CAP`、`CASH_SUFFICIENT`、`MIN_QTY`、`MIN_NOTIONAL` 是校验**检查码**（出现在 checks 里），不是错误码，不在 `ErrorCode` 枚举中。`LIMIT_LIVE_NOT_ENABLED` 在 Java 侧（`PaperService.createOrder`，LIVE 限价单）使用——以 400 `VALIDATION_ERROR` 的 message 形式返回，不是独立错误码。
 

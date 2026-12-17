@@ -1,0 +1,133 @@
+2026-12-16T03:16:15Z [PASS] 注册新用户返回 201 且 token 已安装: status=201 email=pir-r9-20261216031614-****@tradepulse.local
+2026-12-16T03:16:15Z [ok] 注册用户：pir-r9-20261216031614-****@tradepulse.local
+2026-12-16T03:16:15Z [PASS] A1 POST /api/v1/accounts 返回 201: status=201 body={"publicId": "0e9b9934-bd6a-4b77-80f3-7364b8efdb82", "name": "R9 A1 PIR9MK1W5USDT 031614", "category": "CRYPTO", "mode": "PAPER", "status": "ACTIVE", "assetClass": "CRYPTO", "currency": "USDT", "cash": "10000", "venue": "BINANCE", "balanceSource": "SYSTEM", "notes": null, "testAccount": false, "froz
+2026-12-16T03:16:15Z [PASS] A1 账户字段 CRYPTO/PAPER/BINANCE/ACTIVE/cash=10000: {"category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-16T03:16:15Z [PASS] A2 POST /api/v1/accounts 返回 201: status=201 body={"publicId": "6fad776b-7485-47eb-b4cf-0a21bf8640e1", "name": "R9 A2 PIR94E82VUSDT 031614", "category": "CRYPTO", "mode": "PAPER", "status": "ACTIVE", "assetClass": "CRYPTO", "currency": "USDT", "cash": "10000", "venue": "BINANCE", "balanceSource": "SYSTEM", "notes": null, "testAccount": false, "froz
+2026-12-16T03:16:15Z [PASS] A2 账户字段 CRYPTO/PAPER/BINANCE/ACTIVE/cash=10000: {"category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-16T03:16:15Z [PASS] A3 POST /api/v1/accounts 返回 201: status=201 body={"publicId": "e19714dc-da99-41ad-8585-4d7889ed5d88", "name": "R9 A3 PIR95N6I4USDT 031614", "category": "CRYPTO", "mode": "PAPER", "status": "ACTIVE", "assetClass": "CRYPTO", "currency": "USDT", "cash": "10000", "venue": "BINANCE", "balanceSource": "SYSTEM", "notes": null, "testAccount": false, "froz
+2026-12-16T03:16:15Z [PASS] A3 账户字段 CRYPTO/PAPER/BINANCE/ACTIVE/cash=10000: {"category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-16T03:16:15Z [ok] 账户：A1=0e9b9934-bd6a-4b77-80f3-7364b8efdb82 A2=6fad776b-7485-47eb-b4cf-0a21bf8640e1 A3=e19714dc-da99-41ad-8585-4d7889ed5d88
+2026-12-16T03:16:15Z [PASS] A1 分仓配置更新返回 200（satellite 30%→40%，账户权益 10000 快照层上限 3200；桶权益 1000 口径下卫星层上限 320，容纳两笔约 142.86 名义成交）: {"endpoint": "PUT /api/v1/positions/allocation?accountPublicId=0e9b9934-bd6a-4b77-80f3-7364b8efdb82", "requestBody": {"corePct": "50", "satellitePct": "40", "reservePct": "10", "leverage": 2, "riskTier": "MEDIUM"}, "before": {"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "60.0", "capNotional": "4800.0"}, {"layer": "SATELLITE", "pct": "30.0", "capNotional": "2400.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}, "after": {"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}}
+2026-12-16T03:16:15Z [alloc] A1 PUT /api/v1/positions/allocation?accountPublicId=0e9b9934-bd6a-4b77-80f3-7364b8efdb82 body={"corePct": "50", "satellitePct": "40", "reservePct": "10", "leverage": 2, "riskTier": "MEDIUM"} before={"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "60.0", "capNotional": "4800.0"}, {"layer": "SATELLITE", "pct": "30.0", "capNotional": "2400.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]} after={"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}
+2026-12-16T03:16:15Z [PASS] A2 分仓配置更新返回 200（satellite 30%→40%，账户权益 10000 快照层上限 3200；桶权益 1000 口径下卫星层上限 320，容纳两笔约 142.86 名义成交）: {"endpoint": "PUT /api/v1/positions/allocation?accountPublicId=6fad776b-7485-47eb-b4cf-0a21bf8640e1", "requestBody": {"corePct": "50", "satellitePct": "40", "reservePct": "10", "leverage": 2, "riskTier": "MEDIUM"}, "before": {"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "60.0", "capNotional": "4800.0"}, {"layer": "SATELLITE", "pct": "30.0", "capNotional": "2400.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}, "after": {"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}}
+2026-12-16T03:16:15Z [alloc] A2 PUT /api/v1/positions/allocation?accountPublicId=6fad776b-7485-47eb-b4cf-0a21bf8640e1 body={"corePct": "50", "satellitePct": "40", "reservePct": "10", "leverage": 2, "riskTier": "MEDIUM"} before={"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "60.0", "capNotional": "4800.0"}, {"layer": "SATELLITE", "pct": "30.0", "capNotional": "2400.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]} after={"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}
+2026-12-16T03:16:15Z [PASS] A3 分仓配置更新返回 200（satellite 30%→40%，账户权益 10000 快照层上限 3200；桶权益 1000 口径下卫星层上限 320，容纳两笔约 142.86 名义成交）: {"endpoint": "PUT /api/v1/positions/allocation?accountPublicId=e19714dc-da99-41ad-8585-4d7889ed5d88", "requestBody": {"corePct": "50", "satellitePct": "40", "reservePct": "10", "leverage": 2, "riskTier": "MEDIUM"}, "before": {"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "60.0", "capNotional": "4800.0"}, {"layer": "SATELLITE", "pct": "30.0", "capNotional": "2400.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}, "after": {"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}}
+2026-12-16T03:16:15Z [alloc] A3 PUT /api/v1/positions/allocation?accountPublicId=e19714dc-da99-41ad-8585-4d7889ed5d88 body={"corePct": "50", "satellitePct": "40", "reservePct": "10", "leverage": 2, "riskTier": "MEDIUM"} before={"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "60.0", "capNotional": "4800.0"}, {"layer": "SATELLITE", "pct": "30.0", "capNotional": "2400.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]} after={"httpStatus": 200, "riskTier": "MEDIUM", "leverage": 2, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0"}, {"layer": "UNCLASSIFIED", "pct": "0.0", "capNotional": "0.0"}]}
+2026-12-16T03:16:15Z [PASS] POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3/publicId）: {"publicId": "f57a4ef9-257b-4b5f-8224-5c8fc10977ba", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-16T03:16:15Z [PASS] S1 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: {"publicId": "f0011343-a6be-46f2-8251-4246567add28", "status": "ACTIVE", "name": "R9 S1 PIR9MK1W5USDT sma3"}
+2026-12-16T03:16:15Z [PASS] S2 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: {"publicId": "e00d6960-d8bd-486e-a17e-1e917bf42e3a", "status": "ACTIVE", "name": "R9 S2 PIR94E82VUSDT sma3"}
+2026-12-16T03:16:15Z [PASS] S3 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: {"publicId": "af430915-8e15-4f87-9aaa-ce4c350eb314", "status": "ACTIVE", "name": "R9 S3 PIR95N6I4USDT sma3"}
+2026-12-16T03:16:16Z [PASS] 预热 X1（6 根 close=100） 签名摄入返回 200 且计数符合: status=200 {"received": 6, "changed": 6, "unchanged": 0}
+2026-12-16T03:16:16Z [PASS] 预热 X2（6 根 close=100） 签名摄入返回 200 且计数符合: status=200 {"received": 6, "changed": 6, "unchanged": 0}
+2026-12-16T03:16:16Z [PASS] 预热 X3（6 根 close=100） 签名摄入返回 200 且计数符合: status=200 {"received": 6, "changed": 6, "unchanged": 0}
+2026-12-16T03:16:16Z [ok] 预热 K 线已投递并创建标的
+2026-12-16T03:16:16Z [PASS] T1 POST /api/v1/trade-tasks 返回 201: status=201 body={"publicId": "93d727e4-ee15-471b-b626-2962a9eac34b", "name": "R9 T1 PIR9MK1W5USDT MANUAL", "origin": "MANUAL", "archived": false, "accountPublicId": "0e9b9934-bd6a-4b77-80f3-7364b8efdb82", "accountName": "R9 A1 PIR9MK1W5USDT 031614", "accountCategory": "CRYPTO", "accountMode": "PAPER", "accountStatu
+2026-12-16T03:16:16Z [PASS] T1 新交易默认关闭（enabled=false/status=OFF/ordersCount=0）: {"enabled": false, "status": "OFF", "ordersCount": 0, "executionMode": "MANUAL", "allocationPublicId": null}
+2026-12-16T03:16:16Z [PASS] T2 POST /api/v1/trade-tasks 返回 201: status=201 body={"publicId": "73b1327f-3a7b-4181-a98a-2d41154cf052", "name": "R9 T2 PIR94E82VUSDT AUTO", "origin": "MANUAL", "archived": false, "accountPublicId": "6fad776b-7485-47eb-b4cf-0a21bf8640e1", "accountName": "R9 A2 PIR94E82VUSDT 031614", "accountCategory": "CRYPTO", "accountMode": "PAPER", "accountStatus"
+2026-12-16T03:16:16Z [PASS] T2 新交易默认关闭（enabled=false/status=OFF/ordersCount=0）: {"enabled": false, "status": "OFF", "ordersCount": 0, "executionMode": "AUTO", "allocationPublicId": null}
+2026-12-16T03:16:16Z [PASS] T3 POST /api/v1/trade-tasks 返回 201: status=201 body={"publicId": "c44293d2-6662-4514-8d85-c51e07bc5f86", "name": "R9 T3 PIR95N6I4USDT AUTO", "origin": "MANUAL", "archived": false, "accountPublicId": "e19714dc-da99-41ad-8585-4d7889ed5d88", "accountName": "R9 A3 PIR95N6I4USDT 031614", "accountCategory": "CRYPTO", "accountMode": "PAPER", "accountStatus"
+2026-12-16T03:16:16Z [PASS] T3 新交易默认关闭（enabled=false/status=OFF/ordersCount=0）: {"enabled": false, "status": "OFF", "ordersCount": 0, "executionMode": "AUTO", "allocationPublicId": null}
+2026-12-16T03:16:16Z [PASS] T1 enable 返回 200（ok=true, RUNNING, enabled=true, allocation 非空）: {"ok": true, "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "ee281f9a-078d-4999-8815-ecff9db81ced"}, "failures": []}
+2026-12-16T03:16:16Z [PASS] T1 开启后 订阅 ACTIVE/PAPER: {"publicId": "1bdde576-3f33-4e5c-9353-32f4f9ace9da", "strategyPublicId": "f0011343-a6be-46f2-8251-4246567add28", "instrumentId": "BINANCE:SPOT:PIR9MK1W5USDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "0e9b9934-bd6a-4b77-80f3-7364b8efdb82", "qty": null, "connectionPublicId": null, "allocationPublicId": "ee281f9a-078d-4999-8815-ecff9db81ced", "maxNotion
+2026-12-16T03:16:16Z [PASS] T1 详情 RUNNING、资金桶一致、订单数 0: {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "ee281f9a-078d-4999-8815-ecff9db81ced", "ordersCount": 0}
+2026-12-16T03:16:16Z [PASS] T2 enable 返回 200（ok=true, RUNNING, enabled=true, allocation 非空）: {"ok": true, "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "c3b86d1d-52b3-4a23-9571-b175d9be4915"}, "failures": []}
+2026-12-16T03:16:16Z [PASS] T2 开启后 订阅 ACTIVE/PAPER: {"publicId": "80dae028-610c-48e3-8bb8-1b4d8c1ffd6d", "strategyPublicId": "e00d6960-d8bd-486e-a17e-1e917bf42e3a", "instrumentId": "BINANCE:SPOT:PIR94E82VUSDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "6fad776b-7485-47eb-b4cf-0a21bf8640e1", "qty": null, "connectionPublicId": null, "allocationPublicId": "c3b86d1d-52b3-4a23-9571-b175d9be4915", "maxNotion
+2026-12-16T03:16:16Z [PASS] T2 详情 RUNNING、资金桶一致、订单数 0: {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "c3b86d1d-52b3-4a23-9571-b175d9be4915", "ordersCount": 0}
+2026-12-16T03:16:16Z [PASS] T3 enable 返回 200（ok=true, RUNNING, enabled=true, allocation 非空）: {"ok": true, "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "a6b68689-3193-4ddc-8703-08e1f29e8593"}, "failures": []}
+2026-12-16T03:16:16Z [PASS] T3 开启后 订阅 ACTIVE/PAPER: {"publicId": "f3e32285-919a-445d-acd8-0b522056ee41", "strategyPublicId": "af430915-8e15-4f87-9aaa-ce4c350eb314", "instrumentId": "BINANCE:SPOT:PIR95N6I4USDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "e19714dc-da99-41ad-8585-4d7889ed5d88", "qty": null, "connectionPublicId": null, "allocationPublicId": "a6b68689-3193-4ddc-8703-08e1f29e8593", "maxNotion
+2026-12-16T03:16:16Z [PASS] T3 详情 RUNNING、资金桶一致、订单数 0: {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "a6b68689-3193-4ddc-8703-08e1f29e8593", "ordersCount": 0}
+2026-12-16T03:16:16Z [ok] 三笔交易已开启并绑定订阅/资金桶
+2026-12-16T03:16:16Z [diag] T1 初始诊断 status=WARNING checks=ENABLED=OK:交易已开启; ACCOUNT=OK:账户状态正常; RISK=OK:风控状态正常; STRATEGY=OK:策略运行中; CANDLE=OK:K 线数据已就绪; SIGNAL=WARN:还没有产生信号，交易自然不会下单; BUCKET=OK:整桶型交易，额度上限为资金桶金额; TODAY_ORDERS=INFO:今日订单 0 笔
+2026-12-16T03:16:16Z [diag] T2 初始诊断 status=WARNING checks=ENABLED=OK:交易已开启; ACCOUNT=OK:账户状态正常; RISK=OK:风控状态正常; STRATEGY=OK:策略运行中; CANDLE=OK:K 线数据已就绪; SIGNAL=WARN:还没有产生信号，交易自然不会下单; BUCKET=OK:整桶型交易，额度上限为资金桶金额; TODAY_ORDERS=INFO:今日订单 0 笔
+2026-12-16T03:16:16Z [diag] T3 初始诊断 status=WARNING checks=ENABLED=OK:交易已开启; ACCOUNT=OK:账户状态正常; RISK=OK:风控状态正常; STRATEGY=OK:策略运行中; CANDLE=OK:K 线数据已就绪; SIGNAL=WARN:还没有产生信号，交易自然不会下单; BUCKET=OK:整桶型交易，额度上限为资金桶金额; TODAY_ORDERS=INFO:今日订单 0 笔
+2026-12-16T03:16:16Z [PASS] A2 冻结 freeze 返回 200（status=FROZEN, cancelledOrders=0, frozenReason 一致）: {"status": "FROZEN", "frozenReason": "暂停观察（R9 验证）", "frozenAt": "2026-12-16T03:16:16.898778581Z", "cancelledOrders": 0, "liveOpenOrders": 0}
+2026-12-16T03:16:16Z [PASS] A2 重复冻结返回 409: status=409 body={"code": "CONFLICT", "message": "Account is already frozen", "messageZh": "账户已处于冻结状态，无需重复冻结"}
+2026-12-16T03:16:17Z [PASS] 冻结后 T2 详情：PAUSED/ACCOUNT_FROZEN/enabled=true/accountStatus=FROZEN: {"status": "PAUSED", "pauseReason": "ACCOUNT_FROZEN", "enabled": true, "accountStatus": "FROZEN"}
+2026-12-16T03:16:17Z [PASS] 冻结后 T2 日志含 SUSPENDED（WARN，账户已冻结，交易暂停（原因 ACCOUNT_FROZEN））: [{"id": 357, "event": "SUSPENDED", "level": "WARN", "message": "账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）", "refType": null, "refPublicId": null, "createdAt": "2026-12-16T03:16:16.911116Z"}]
+2026-12-16T03:16:17Z [PASS] 冻结后 T2 诊断：SUSPENDED BLOCK 且 ACCOUNT BLOCK: status=BLOCKED checks=ENABLED=OK:交易已开启; SUSPENDED=BLOCK:交易已暂停：账户已冻结; ACCOUNT=BLOCK:账户已冻结; RISK=OK:风控状态正常; STRATEGY=OK:策略运行中; CANDLE=OK:K 线数据已就绪; SIGNAL=WARN:还没有产生信号，交易自然不会下单; BUCKET=OK:整桶型交易，额度上限为资金桶金额; TODAY_ORDERS=INFO:今日订单 0 笔
+2026-12-16T03:16:17Z [PASS] 冻结期开启 T2 返回 422 ACCOUNT_FROZEN（messageZh=账户已冻结, hintZh=先解冻账户）: status=422 body={"ok": false, "task": {"publicId": "73b1327f-3a7b-4181-a98a-2d41154cf052", "name": "R9 T2 PIR94E82VUSDT AUTO", "origin": "MANUAL", "archived": false, "accountPublicId": "6fad776b-7485-47eb-b4cf-0a21bf8640e1", "accountName": "R9 A2 PIR94E82VUSDT 031614", "accountCategory": "CRYPTO", "accountMode": "PAPER", "accountStatus": "FROZEN", "strategyPublicId": "e00d6960-d8bd-486e-a17e-1e917bf42e3a", "strat
+2026-12-16T03:16:17Z [PASS] A2 解冻 unfreeze 返回 200（status=ACTIVE）: status=200 body={"publicId": "6fad776b-7485-47eb-b4cf-0a21bf8640e1", "name": "R9 A2 PIR94E82VUSDT 031614", "category": "CRYPTO", "mode": "PAPER", "status": "ACTIVE", "assetClass": "CRYPTO", "currency": "USDT", "cash": "10000", "venue": "BINANCE", "balanceSource": "SYSTEM", "notes": null, "testAccount": false, "froz
+2026-12-16T03:16:17Z [PASS] 解冻后 T2 仍 PAUSED/ACCOUNT_FROZEN/enabled=true: {"status": "PAUSED", "pauseReason": "ACCOUNT_FROZEN", "enabled": true, "accountStatus": "ACTIVE"}
+2026-12-16T03:16:17Z [PASS] 解冻后 T2 诊断：SUSPENDED 仍 BLOCK、ACCOUNT OK: status=BLOCKED checks=ENABLED=OK:交易已开启; SUSPENDED=BLOCK:交易已暂停：账户已冻结; ACCOUNT=OK:账户状态正常; RISK=OK:风控状态正常; STRATEGY=OK:策略运行中; CANDLE=OK:K 线数据已就绪; SIGNAL=WARN:还没有产生信号，交易自然不会下单; BUCKET=OK:整桶型交易，额度上限为资金桶金额; TODAY_ORDERS=INFO:今日订单 0 笔
+2026-12-16T03:16:17Z [PASS] 解冻后 T2 尚无 RESUMED 日志: events=['SUSPENDED', 'ENABLED', 'CREATED']
+2026-12-16T03:16:17Z [ok] setup 阶段完成
+2026-12-16T03:16:17Z [PASS] smoke 保存独立手动计划返回 200（DRAFT，无交易归因）: status=200 body={"publicId": "1b64d3b2-9c82-4c72-9265-faa853f34c93", "accountPublicId": "6fad776b-7485-47eb-b4cf-0a21bf8640e1", "instrumentId": "BINANCE:SPOT:PIR94E82VUSDT", "stopMode": "PRICE", "stopTriggerMode": null, "status": "DRAFT", "input": "{\"instrumentId\":\"BINANCE:SPOT:PIR94E82VUSDT\",\"equity\":\"10000
+2026-12-16T03:16:17Z [PASS] smoke reject 计划返回 200（REJECTED）: status=200 body={"publicId": "1b64d3b2-9c82-4c72-9265-faa853f34c93", "accountPublicId": "6fad776b-7485-47eb-b4cf-0a21bf8640e1", "instrumentId": "BINANCE:SPOT:PIR94E82VUSDT", "stopMode": "PRICE", "stopTriggerMode": null, "status": "REJECTED", "input": "{\"side\": \"LONG\", \"stop\": \"90.0\", \"entry\": \"100.0\", \
+2026-12-16T03:16:17Z [PASS] smoke REJECTED 计划 execute 返回 409（计划未审批，当前 REJECTED）: status=409 body={"code": "CONFLICT", "message": "计划未审批，当前 REJECTED", "messageZh": "计划未审批，当前 REJECTED"}
+2026-12-16T03:16:17Z [PASS] smoke REJECTED 计划 auto-execute 返回 409（计划状态不允许自动执行：REJECTED）: status=409 body={"code": "CONFLICT", "message": "计划状态不允许自动执行：REJECTED", "messageZh": "计划状态不允许自动执行：REJECTED"}
+2026-12-16T03:16:17Z [PASS] smoke REJECTED 计划两次拒绝后状态不变（REJECTED）: {"status": "REJECTED", "executionNote": null, "orderPublicId": null}
+2026-12-16T03:16:17Z [PASS] smoke T1 disable 后 OFF/enabled=false: status=200 task={"enabled": false, "status": "OFF"} detail={"enabled": false, "status": "OFF"}
+2026-12-16T03:16:17Z [PASS] smoke T1 关闭后 订阅 PAUSED/OFF: {"publicId": "1bdde576-3f33-4e5c-9353-32f4f9ace9da", "strategyPublicId": "f0011343-a6be-46f2-8251-4246567add28", "instrumentId": "BINANCE:SPOT:PIR9MK1W5USDT", "interval": "5m", "status": "PAUSED", "execution": {"mode": "OFF", "accountPublicId": null, "qty": null, "connectionPublicId": null, "allocationPublicId": null, "maxNotional": null}, "updatedAt": "2026-12-16T03:16:17.332581Z"}
+2026-12-16T03:16:17Z [PASS] smoke T2 disable 后 OFF/enabled=false: status=200 task={"enabled": false, "status": "OFF"} detail={"enabled": false, "status": "OFF"}
+2026-12-16T03:16:17Z [PASS] smoke T2 关闭后 订阅 PAUSED/OFF: {"publicId": "80dae028-610c-48e3-8bb8-1b4d8c1ffd6d", "strategyPublicId": "e00d6960-d8bd-486e-a17e-1e917bf42e3a", "instrumentId": "BINANCE:SPOT:PIR94E82VUSDT", "interval": "5m", "status": "PAUSED", "execution": {"mode": "OFF", "accountPublicId": null, "qty": null, "connectionPublicId": null, "allocationPublicId": null, "maxNotional": null}, "updatedAt": "2026-12-16T03:16:17.433067Z"}
+2026-12-16T03:16:17Z [PASS] smoke T3 disable 后 OFF/enabled=false: status=200 task={"enabled": false, "status": "OFF"} detail={"enabled": false, "status": "OFF"}
+2026-12-16T03:16:17Z [PASS] smoke T3 关闭后 订阅 PAUSED/OFF: {"publicId": "f3e32285-919a-445d-acd8-0b522056ee41", "strategyPublicId": "af430915-8e15-4f87-9aaa-ce4c350eb314", "instrumentId": "BINANCE:SPOT:PIR95N6I4USDT", "interval": "5m", "status": "PAUSED", "execution": {"mode": "OFF", "accountPublicId": null, "qty": null, "connectionPublicId": null, "allocationPublicId": null, "maxNotional": null}, "updatedAt": "2026-12-16T03:16:17.544018Z"}
+2026-12-16T03:16:17Z == 清理 ==
+2026-12-16T03:16:17Z [PASS] 清理：A1 账户最终 ACTIVE: status=ACTIVE
+2026-12-16T03:16:17Z [PASS] 清理：A2 账户最终 ACTIVE: status=ACTIVE
+2026-12-16T03:16:17Z [PASS] 清理：A3 账户最终 ACTIVE: status=ACTIVE
+2026-12-16T03:16:17Z [PASS] 清理：smoke T1 最终 OFF/enabled=false: {"enabled": false, "status": "OFF"}
+2026-12-16T03:16:17Z [PASS] 清理：smoke T2 最终 OFF/enabled=false: {"enabled": false, "status": "OFF"}
+2026-12-16T03:16:17Z [PASS] 清理：smoke T3 最终 OFF/enabled=false: {"enabled": false, "status": "OFF"}
+2026-12-16T03:16:17Z == 清理完成 ==
+
+Objects:
+{
+  "user": {
+    "email": "pir-r9-20261216031614-****@tradepulse.local"
+  },
+  "accounts": {
+    "A1": {
+      "publicId": "0e9b9934-bd6a-4b77-80f3-7364b8efdb82",
+      "cash": "10000"
+    },
+    "A2": {
+      "publicId": "6fad776b-7485-47eb-b4cf-0a21bf8640e1",
+      "cash": "10000"
+    },
+    "A3": {
+      "publicId": "e19714dc-da99-41ad-8585-4d7889ed5d88",
+      "cash": "10000"
+    }
+  },
+  "indicatorPublicId": "f57a4ef9-257b-4b5f-8224-5c8fc10977ba",
+  "strategies": {
+    "S1": {
+      "publicId": "f0011343-a6be-46f2-8251-4246567add28",
+      "name": "R9 S1 PIR9MK1W5USDT sma3"
+    },
+    "S2": {
+      "publicId": "e00d6960-d8bd-486e-a17e-1e917bf42e3a",
+      "name": "R9 S2 PIR94E82VUSDT sma3"
+    },
+    "S3": {
+      "publicId": "af430915-8e15-4f87-9aaa-ce4c350eb314",
+      "name": "R9 S3 PIR95N6I4USDT sma3"
+    }
+  },
+  "trades": {
+    "T1": {
+      "publicId": "93d727e4-ee15-471b-b626-2962a9eac34b",
+      "allocationPublicId": "ee281f9a-078d-4999-8815-ecff9db81ced",
+      "subscriptionPublicId": "1bdde576-3f33-4e5c-9353-32f4f9ace9da",
+      "executionMode": "MANUAL"
+    },
+    "T2": {
+      "publicId": "73b1327f-3a7b-4181-a98a-2d41154cf052",
+      "allocationPublicId": "c3b86d1d-52b3-4a23-9571-b175d9be4915",
+      "subscriptionPublicId": "80dae028-610c-48e3-8bb8-1b4d8c1ffd6d",
+      "executionMode": "AUTO"
+    },
+    "T3": {
+      "publicId": "c44293d2-6662-4514-8d85-c51e07bc5f86",
+      "allocationPublicId": "a6b68689-3193-4ddc-8703-08e1f29e8593",
+      "subscriptionPublicId": "f3e32285-919a-445d-acd8-0b522056ee41",
+      "executionMode": "AUTO"
+    }
+  }
+}
+
+
+59 PASS / 0 FAIL
+RESULT: PASS
+smoke publicIds: {"email": "pir-r9-20261216031614-****@tradepulse.local", "trades": {"T1": "93d727e4-ee15-471b-b626-2962a9eac34b", "T2": "73b1327f-3a7b-4181-a98a-2d41154cf052", "T3": "c44293d2-6662-4514-8d85-c51e07bc5f86"}}

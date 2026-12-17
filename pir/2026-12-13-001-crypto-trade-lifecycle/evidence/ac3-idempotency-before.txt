@@ -1,0 +1,10 @@
+# AC-3 幂等：重复投递同一批已收盘 bar
+## 投递前
+sig|plans|orders|fills|pos_qty|cash
+count|count|count|count|quantity|cash
+5|3|3|3||9785.714287765000000000
+(1 row)
+## 投递后（应为 changed:0 且各项不变）
+sigs|plans|orders|fills|pos_qty|cash
+5|3|3|3||9785.714287765000000000
+(1 row)

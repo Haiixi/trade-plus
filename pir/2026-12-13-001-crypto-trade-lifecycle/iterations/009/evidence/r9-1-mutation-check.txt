@@ -1,0 +1,29 @@
+# R9-1 反向检查（全部在 /tmp/pir-r9-test-build 副本上执行；每次检查后从备份恢复副本）
+# 测试类：TradeTaskFreezeMembershipInterleaveApiTest
+
+## 检查 1：去掉 doEnable 中的账户协调锁调用
+- 删除 TradeTaskService.doEnable 的 accountMembershipLock.lock(task.getAccountId());
+- 命令：cd /tmp/pir-r9-test-build && mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeMembershipInterleaveApiTest test
+- 起止 UTC：2026-12-16T03:07:09Z ~ 2026-12-16T03:07:54Z
+- 退出码：1
+- 失败用例：r9b_freezeCommitsBeforeEnableThenEnableWaitsAndGets422、r9c_newTaskCreatedDuringFreezeCannotEnableAfterFreezeCommits（开启线程未等待协调锁，提前完成）
+- 汇总与失败信息：
+  [ERROR] Tests run: 7, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 23.93 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest
+  [ERROR]   TradeTaskFreezeMembershipInterleaveApiTest.r9b_freezeCommitsBeforeEnableThenEnableWaitsAndGets422:367->assertStillWaiting:941 R9b-enable completed while the coordination/task lock was held
+  [ERROR]   TradeTaskFreezeMembershipInterleaveApiTest.r9c_newTaskCreatedDuringFreezeCannotEnableAfterFreezeCommits:483->assertStillWaiting:941 R9c-enable completed while the coordination/task lock was held
+  [ERROR] Tests run: 7, Failures: 2, Errors: 0, Skipped: 0
+- 恢复：从 /tmp/TradeTaskService.r9.test-orig 还原 TradeTaskService.java，diff -rq 确认与仓库一致。
+
+## 检查 2：去掉冻结里锁后按 isEnabled() 过滤
+- 删除 AccountManagementService.freeze 的 lockedTasks = lockedTasks.stream().filter(TradeTask::isEnabled).toList(); 一段
+- 命令：cd /tmp/pir-r9-test-build && mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeMembershipInterleaveApiTest test
+- 起止 UTC：2026-12-16T03:08:04Z ~ 2026-12-16T03:08:49Z
+- 退出码：1
+- 失败用例：r9d_disableCommitsBeforeFreezeThenFreezeLeavesClosedTaskUnsuspended（关闭先提交后 A 仍被写入 ACCOUNT_FROZEN）
+- 汇总与失败信息：
+  [ERROR] Tests run: 7, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 24.63 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest
+  [ERROR]   TradeTaskFreezeMembershipInterleaveApiTest.r9d_disableCommitsBeforeFreezeThenFreezeLeavesClosedTaskUnsuspended:572
+  expected: null
+   but was: "ACCOUNT_FROZEN"
+  [ERROR] Tests run: 7, Failures: 1, Errors: 0, Skipped: 0
+- 恢复：从 /tmp/AccountManagementService.r9.test-orig 还原 AccountManagementService.java，diff -rq 确认与仓库一致。

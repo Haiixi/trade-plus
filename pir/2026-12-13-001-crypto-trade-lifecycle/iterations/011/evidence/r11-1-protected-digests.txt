@@ -1,0 +1,30 @@
+== 受保护测试文件最终摘要 ==
+154eb37bc30c6ad579e294841db714947ab7ab0ff2aec1ea6b9ca2ce084c2484  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
+b3e6eb2333a85b800b57a57f76f989927d5028864d1081ecd79a8a25af0c7b56  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradePlanOpeningGuardApiTest.java
+7b8e3e8afe203ecdb6e38e8b99d8b4420d225c64ec48f538fbcf21545220d1c0  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskOpeningInterleaveApiTest.java
+8f7dc2082e830826b363a881b48c22a3617907a1906a48248d0b9a777b358b4b  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeMembershipInterleaveApiTest.java
+
+== 第 11 轮修复后复核：仅 r10 受保护类 r10c 一处经批准改动（与 /tmp/r11-r10c-before.java 对比） ==
+--- /tmp/r11-r10c-before.java	2026-12-17 01:27:01.623268106 +0800
++++ tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java	2026-12-17 01:42:40.546710590 +0800
+@@ -423,7 +423,13 @@
+             MvcResult freezeResult = freezeRequest(ctx.token(), accountPublicId);
+             assertThat(freezeResult.getResponse().getStatus()).isEqualTo(200);
+             assertThat(accountByPublicId(accountPublicId).getStatus()).isEqualTo("FROZEN");
+-            assertThat(tradeTaskRepository.findByUserId(ctx.userId())).isEmpty();
++            // 第 11 轮（F-10）：冻结提交时已把该存量订阅导入为「已暂停」交易，交易表不再为空
++            List<TradeTask> frozenImported = tradeTaskRepository.findByUserId(ctx.userId());
++            assertThat(frozenImported).hasSize(1);
++            assertThat(frozenImported.get(0).getOrigin()).isEqualTo(TradeTask.ORIGIN_IMPORTED);
++            assertThat(frozenImported.get(0).isEnabled()).isTrue();
++            assertThat(frozenImported.get(0).getSuspendedReason()).isEqualTo(TradeTask.REASON_ACCOUNT_FROZEN);
++            assertThat(eventsByIdAsc(frozenImported.get(0).getId())).containsExactly("IMPORTED", "SUSPENDED");
+ 
+             releaseImport.countDown();
+             MvcResult list = importFuture.get(AWAIT_SECONDS, TimeUnit.SECONDS);
+
+== iterations/006–010 未改动校验（本轮评审脚本运行前后全量 sha256 对比一致；无新增临时目录） ==
+files checked: 254
+iterations/006-010 digests unchanged: yes
+residual temp dirs under iterations/007-010: 0
+iterations/006 files newer than iteration 011 start: 0

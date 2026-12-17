@@ -43,6 +43,8 @@ import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.RiskRuleRepository;
 import com.tradepulse.paper.service.PaperAuditService;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
+import com.tradepulse.trade.service.AccountMembershipLock;
+import com.tradepulse.trade.service.TradeTaskService;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -95,6 +97,9 @@ public class AccountManagementService {
     private final TradePulseProperties properties;
     private final com.tradepulse.trade.repo.TradeTaskRepository tradeTaskRepository;
     private final com.tradepulse.trade.repo.TradeTaskLogRepository tradeTaskLogRepository;
+    private final com.tradepulse.trade.service.TradeTaskLock tradeTaskLock;
+    private final AccountMembershipLock accountMembershipLock;
+    private final TradeTaskService tradeTaskService;
 
     // —— 表单选项 ——
 
@@ -342,6 +347,42 @@ public class AccountManagementService {
                     "Account is already frozen")
                     .withMessageZh("账户已处于冻结状态，无需重复冻结");
         }
+        // F-10：冻结清单查询与并发开启 / 恢复按账户串行（咨询锁永远是本事务第一把锁）。
+        // 取锁后刷新账户并复核冻结，防止等待期间另一冻结事务已提交。
+        accountMembershipLock.lock(account.getId());
+        accountMembershipLock.refresh(account);
+        if (Account.STATUS_FROZEN.equals(account.getStatus())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Account is already frozen")
+                    .withMessageZh("账户已处于冻结状态，无需重复冻结");
+        }
+        // F-07：撤单前先按 id 升序锁定该账户全部开启中的交易行（第一处争用资源），
+        // 与计划开仓事务串行化：执行先提交则其订单在此后的撤单查询中可见并被撤销；
+        // 冻结先提交则执行在守卫处读到暂停状态并拒绝。
+        List<com.tradepulse.trade.domain.TradeTask> lockedTasks = new java.util.ArrayList<>();
+        for (com.tradepulse.trade.domain.TradeTask task : tradeTaskRepository
+                .findByAccountIdAndEnabledTrue(account.getId()).stream()
+                .sorted(java.util.Comparator.comparing(com.tradepulse.trade.domain.TradeTask::getId))
+                .toList()) {
+            try {
+                tradeTaskLock.lock(task);
+                lockedTasks.add(task);
+            } catch (jakarta.persistence.EntityNotFoundException ex) {
+                // 清单查询后该行已被并发删除：从待处理清单移除，不让冻结失败。
+            }
+        }
+        // 锁后按刷新后的最新状态过滤：只暂停仍处于开启中的交易（关闭先提交则保持关闭且无暂停原因）。
+        lockedTasks = lockedTasks.stream()
+                .filter(com.tradepulse.trade.domain.TradeTask::isEnabled)
+                .toList();
+        // F-10（第 11 轮）：把该账户下仍处于运行状态、但尚无交易行的存量订阅在同一冻结事务内
+        // 导入为「已暂停（ACCOUNT_FROZEN）」交易（IMPORTED + SUSPENDED 日志），解冻后仍需显式
+        // 恢复。已在账户咨询锁内且此前只做只读查询；不取锁、不刷新账户、不建资金桶；异常上抛
+        // 使整笔冻结回滚（全有或全无）。
+        int importedSubscriptions =
+                tradeTaskService.importRunningSubscriptionsOnFreeze(account.getUserId(), account);
         boolean cancelOpenOrders = request.cancelOpenOrders() == null || request.cancelOpenOrders();
         int cancelledOrders = 0;
         int liveOpenOrders = 0;
@@ -371,9 +412,15 @@ public class AccountManagementService {
             detail.append("；实盘挂单 ").append(liveOpenOrders)
                     .append(" 笔未撤销，请到交易所手动撤单");
         }
-        int suspendedTrades = suspendTradesOnFreeze(account, now);
-        if (suspendedTrades > 0) {
-            detail.append("；暂停交易 ").append(suspendedTrades).append(" 个（解冻后不自动恢复）");
+        int suspendedTrades = suspendTradesOnFreeze(lockedTasks, now);
+        // 第 11 轮（F-10）：操作记录的暂停交易数包含冻结事务内导入的存量订阅；M=0 时与第 10 轮
+        // 文案完全一致（仅 N>0 时输出「暂停交易 N 个」）；M>0 时在总数后追加其中导入数。
+        int totalSuspended = suspendedTrades + importedSubscriptions;
+        if (totalSuspended > 0) {
+            detail.append("；暂停交易 ").append(totalSuspended).append(" 个（解冻后不自动恢复）");
+        }
+        if (importedSubscriptions > 0) {
+            detail.append("；其中冻结时导入存量订阅 ").append(importedSubscriptions).append(" 个");
         }
         auditService.record(account, PaperAudit.ACTION_FREEZE, detail.toString());
         return FreezeAccountResponse.of(toView(account), cancelledOrders, liveOpenOrders);
@@ -382,12 +429,15 @@ public class AccountManagementService {
     /**
      * 冻结联动（需求 §6 Q-7）：该账户下开启中的交易全部置为「已暂停（ACCOUNT_FROZEN）」并各写一条
      * SUSPENDED 日志；解冻后不自动恢复，由用户在交易管理批量恢复（resume-by-reason）。
-     * 直接用仓储而不是交易服务，避免账户服务依赖交易服务的循环依赖。
+     *
+     * <p>既有交易仍直接用仓储更新（保持第 8 轮结论的行锁顺序：先交易行锁，再按 orders → accounts
+     * 写）；第 11 轮起「冻结时导入存量订阅」经 {@link TradeTaskService} 完成，其不依赖账户服务，
+     * 不构成循环依赖。
      */
-    private int suspendTradesOnFreeze(Account account, Instant now) {
+    private int suspendTradesOnFreeze(
+            List<com.tradepulse.trade.domain.TradeTask> lockedTasks, Instant now) {
         int suspended = 0;
-        for (com.tradepulse.trade.domain.TradeTask task
-                : tradeTaskRepository.findByAccountIdAndEnabledTrue(account.getId())) {
+        for (com.tradepulse.trade.domain.TradeTask task : lockedTasks) {
             if (com.tradepulse.trade.domain.TradeTask.REASON_ACCOUNT_FROZEN.equals(task.getSuspendedReason())) {
                 continue;
             }

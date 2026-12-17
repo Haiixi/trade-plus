@@ -1,0 +1,35 @@
+== R9-1 主会话复跑 Java 定向测试（终态验收；亲自执行） ==
+副本: /tmp/pir-r9-accept-build（一次性；从工作区复制 pom 与 tradepulse-bootstrap，不含 target）
+test classes: 14
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeMembershipInterleaveApiTest,TradeTaskOpeningInterleaveApiTest,TradePlanOpeningGuardApiTest,PositionPlanReconcilerTest,TradeTaskDiagnosisServiceTest,TradeTaskApiTest,PositionPlanServiceTest,AccountManagementApiTest,SignalPlanPollerTest,SignalPlanPollerTradeBoundaryTest,PositionPlanLifecycleApiTest,ExecutionModeLinkageApiTest,OrderTokenStoreTest,FrozenAccountOrderOpeningGateTest test
+start 2026-12-16T03:11:20Z
+end 2026-12-16T03:12:56Z
+mvn exit=0
+Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 21.59 s -- in com.tradepulse.trade.TradePlanOpeningGuardApiTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.249 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 24.11 s -- in com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest
+Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.852 s -- in com.tradepulse.trade.TradeTaskApiTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.218 s -- in com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.019 s -- in com.tradepulse.position.service.OrderTokenStoreTest
+Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.074 s -- in com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.195 s -- in com.tradepulse.position.service.SignalPlanPollerTest
+Tests run: 30, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.764 s -- in com.tradepulse.position.service.PositionPlanServiceTest
+Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.028 s -- in com.tradepulse.position.service.PositionPlanReconcilerTest
+Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.835 s -- in com.tradepulse.position.api.ExecutionModeLinkageApiTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.565 s -- in com.tradepulse.position.api.PositionPlanLifecycleApiTest
+Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.204 s -- in com.tradepulse.account.AccountManagementApiTest
+Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.008 s -- in com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest
+Tests run: 206, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+
+== 最终 jar 身份（修复子智能体在 /tmp/pir-r9-build 打包；主会话只读核对，未在该目录重新打包） ==
+jar=/tmp/pir-r9-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+sha256=60f5bcdf9145fecf62ec4ff998b88db7324feb8a347b330ea955c82953e5731a
+mtime=2026-12-16 10:45:03 CST
+src/main 与工作区差异条数=0
+src/test 与工作区差异条数=0
+pom.xml=same
+jar mtime（2026-12-16 10:45:03）晚于 src/main 下最新的源码改动（TradeTaskService.java，2026-12-16 09:50:00）? yes
+src/test 下最新的改动（TradeTaskFreezeMembershipInterleaveApiTest.java，2026-12-16 11:05:00，补充断言，仅测试）晚于 jar? yes；jar 不含任何测试类，含 BOOT-INF/classes/com/tradepulse/trade/service/AccountMembershipLock.class
+（主会话更正：本行原写作「jar mtime 晚于最新源码改动? NO」，那是以测试类的时间做的比较，表述有误；以上为按主代码和测试分别核对的结果。）
+EXIT=0

@@ -116,6 +116,109 @@ class TradeTaskDiagnosisServiceTest {
         assertThat(check(response, "LAST_REJECTION").message()).contains("单笔名义超过上限");
     }
 
+    /** F-09：账户冻结导致 AUTO 计划未自动执行（MANUAL 影子带原因明细）→ WARN 冻结文案 + 解冻后恢复提示。 */
+    @Test
+    void frozenAccountManualShadowExplainsFreezeAndResume() {
+        TradeTask task = task(true);
+        task.setSuspendedReason(TradeTask.REASON_ACCOUNT_FROZEN);
+        stubCommon(task);
+        Account account = mock(Account.class);
+        when(account.getStatus()).thenReturn(Account.STATUS_FROZEN);
+        when(account.getMode()).thenReturn("PAPER");
+        when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+        StrategyAllocation allocation = mock(StrategyAllocation.class);
+        when(allocation.getStatus()).thenReturn(StrategyAllocation.STATUS_ACTIVE);
+        when(allocation.getAllocatedAmount()).thenReturn(new BigDecimal("1000"));
+        when(allocationRepository.findById(1L)).thenReturn(Optional.of(allocation));
+
+        ShadowOrder shadow = mock(ShadowOrder.class);
+        when(shadow.getReason()).thenReturn(ShadowOrder.Reason.MANUAL.name());
+        when(shadow.getReasonDetail()).thenReturn("账户已冻结，未自动执行");
+        when(shadow.getOpenedAt()).thenReturn(Instant.now());
+        when(shadowOrderRepository.findByTradeTaskId(9L)).thenReturn(List.of(shadow));
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check check = check(response, "LAST_REJECTION");
+        assertThat(check.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(check.message()).isEqualTo("账户冻结，信号计划未自动执行：账户已冻结，未自动执行");
+        assertThat(check.hint()).isEqualTo("解冻账户后点「恢复」；冻结期间的信号不会补单");
+    }
+
+    /** F-09：账户已解冻但交易仍因冻结暂停 → WARN 文案提示需显式恢复。 */
+    @Test
+    void unfrozenButPausedManualShadowAdvisesExplicitResume() {
+        TradeTask task = task(true);
+        task.setSuspendedReason(TradeTask.REASON_ACCOUNT_FROZEN);
+        stubCommon(task);
+        StrategyAllocation allocation = mock(StrategyAllocation.class);
+        when(allocation.getStatus()).thenReturn(StrategyAllocation.STATUS_ACTIVE);
+        when(allocation.getAllocatedAmount()).thenReturn(new BigDecimal("1000"));
+        when(allocationRepository.findById(1L)).thenReturn(Optional.of(allocation));
+
+        ShadowOrder shadow = mock(ShadowOrder.class);
+        when(shadow.getReason()).thenReturn(ShadowOrder.Reason.MANUAL.name());
+        when(shadow.getReasonDetail()).thenReturn("账户已冻结，未自动执行");
+        when(shadow.getOpenedAt()).thenReturn(Instant.now());
+        when(shadowOrderRepository.findByTradeTaskId(9L)).thenReturn(List.of(shadow));
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check check = check(response, "LAST_REJECTION");
+        assertThat(check.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(check.message()).isEqualTo("账户冻结，信号计划未自动执行：账户已冻结，未自动执行");
+        assertThat(check.hint()).isEqualTo("账户已解冻，点「恢复」后交易继续运行；冻结期间的信号不会补单");
+    }
+
+    /** F-09：真实 MANUAL 执行模式（无原因明细）保留原 INFO 文案。 */
+    @Test
+    void trueManualShadowKeepsOldInfoWording() {
+        TradeTask task = task(true);
+        stubCommon(task);
+        StrategyAllocation allocation = mock(StrategyAllocation.class);
+        when(allocation.getStatus()).thenReturn(StrategyAllocation.STATUS_ACTIVE);
+        when(allocation.getAllocatedAmount()).thenReturn(new BigDecimal("1000"));
+        when(allocationRepository.findById(1L)).thenReturn(Optional.of(allocation));
+
+        ShadowOrder shadow = mock(ShadowOrder.class);
+        when(shadow.getReason()).thenReturn(ShadowOrder.Reason.MANUAL.name());
+        when(shadow.getReasonDetail()).thenReturn(null);
+        when(shadow.getOpenedAt()).thenReturn(Instant.now());
+        when(shadowOrderRepository.findByTradeTaskId(9L)).thenReturn(List.of(shadow));
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check check = check(response, "LAST_REJECTION");
+        assertThat(check.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(check.message()).isEqualTo("执行方式为人工确认，信号生成计划后等待人工执行");
+        assertThat(check.hint()).isNull();
+    }
+
+    /** F-09：交易未开启 / 已暂停导致未自动执行 → WARN 文案与不补单提示。 */
+    @Test
+    void disabledTradeManualShadowWarnsNoBackfill() {
+        TradeTask task = task(false);
+        stubCommon(task);
+        StrategyAllocation allocation = mock(StrategyAllocation.class);
+        when(allocation.getStatus()).thenReturn(StrategyAllocation.STATUS_ACTIVE);
+        when(allocation.getAllocatedAmount()).thenReturn(new BigDecimal("1000"));
+        when(allocationRepository.findById(1L)).thenReturn(Optional.of(allocation));
+
+        ShadowOrder shadow = mock(ShadowOrder.class);
+        when(shadow.getReason()).thenReturn(ShadowOrder.Reason.MANUAL.name());
+        when(shadow.getReasonDetail()).thenReturn("交易未开启或已暂停，未自动执行");
+        when(shadow.getOpenedAt()).thenReturn(Instant.now());
+        when(shadowOrderRepository.findByTradeTaskId(9L)).thenReturn(List.of(shadow));
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check check = check(response, "LAST_REJECTION");
+        assertThat(check.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(check.message())
+                .isEqualTo("交易未开启或已暂停，信号计划未自动执行：交易未开启或已暂停，未自动执行");
+        assertThat(check.hint()).isEqualTo("开启或恢复交易后只处理之后的信号；之前的计划不会补单");
+    }
+
     private TradeTask task(boolean enabled) {
         TradeTask task = TradeTask.of(
                 UUID.randomUUID(), 7L, "诊断交易", 1L, 42L, 2L,

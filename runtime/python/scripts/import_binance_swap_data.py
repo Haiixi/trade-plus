@@ -260,7 +260,6 @@ def import_database(database_url: str, archive: Path, members: list[zipfile.ZipI
             )
             cursor.execute("DELETE FROM instruments WHERE asset_class = 'CRYPTO' AND venue = 'BINANCE' AND product_type = 'SWAP'")
             cursor.execute("ALTER TABLE candles DROP CONSTRAINT candles_instrument_id_venue_interval_open_time_key")
-            cursor.execute("DROP INDEX idx_candles_lookup")
 
             with cursor.copy(
                 "COPY candles (instrument_id, venue, interval, open_time, open, high, low, close, volume, source, as_of) FROM STDIN"
@@ -281,7 +280,6 @@ def import_database(database_url: str, archive: Path, members: list[zipfile.ZipI
                 "ALTER TABLE candles ADD CONSTRAINT candles_instrument_id_venue_interval_open_time_key "
                 "UNIQUE (instrument_id, venue, interval, open_time)"
             )
-            cursor.execute("CREATE INDEX idx_candles_lookup ON candles (instrument_id, venue, interval, open_time DESC)")
 
     with psycopg.connect(database_url, autocommit=True) as connection:
         with connection.cursor() as cursor:

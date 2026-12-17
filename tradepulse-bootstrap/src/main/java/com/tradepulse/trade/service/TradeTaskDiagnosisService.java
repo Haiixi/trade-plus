@@ -180,7 +180,7 @@ public class TradeTaskDiagnosisService {
 
         // 7) 最近一次「没执行」的原因（影子记录）
         List<ShadowOrder> shadows = shadowOrderRepository.findByTradeTaskId(task.getId());
-        Check lastRejection = lastRejection(shadows, now);
+        Check lastRejection = lastRejection(shadows, now, task, account);
         if (lastRejection != null) {
             checks.add(lastRejection);
         }
@@ -274,7 +274,8 @@ public class TradeTaskDiagnosisService {
     }
 
     /** 最近 7 天内最新一条影子记录的未执行原因。 */
-    private Check lastRejection(List<ShadowOrder> shadows, Instant now) {
+    private Check lastRejection(
+            List<ShadowOrder> shadows, Instant now, TradeTask task, Account account) {
         Instant since = now.minus(RECENT_WINDOW);
         ShadowOrder latest = shadows.stream()
                 .filter(shadow -> shadow.getOpenedAt() != null && shadow.getOpenedAt().isAfter(since))
@@ -293,9 +294,7 @@ public class TradeTaskDiagnosisService {
                     "实盘自动下单未就绪，信号按影子订单记录", null, latest.getOpenedAt());
         }
         if (ShadowOrder.Reason.MANUAL.name().equals(reason)) {
-            return new Check(
-                    "LAST_REJECTION", TradeTaskDiagnosisResponse.LEVEL_INFO,
-                    "执行方式为人工确认，信号生成计划后等待人工执行", null, latest.getOpenedAt());
+            return manualShadowCheck(detail, latest.getOpenedAt(), task, account);
         }
         String prefix = switch (reason) {
             case "AUTO_REJECTED" -> "最近一次自动执行被拦截";
@@ -313,6 +312,38 @@ public class TradeTaskDiagnosisService {
         return new Check(
                 "LAST_REJECTION", TradeTaskDiagnosisResponse.LEVEL_WARN,
                 message, hint, latest.getOpenedAt());
+    }
+
+    /**
+     * MANUAL 影子的诊断：真实人工执行模式（无原因明细）保持原 INFO 文案；
+     * 因账户冻结 / 交易未开启或暂停而未自动执行的，给出对应 WARN 文案与恢复提示（F-09）。
+     */
+    private Check manualShadowCheck(
+            String detail, Instant at, TradeTask task, Account account) {
+        if (detail != null && detail.contains("账户已冻结")) {
+            boolean accountFrozen = account != null
+                    && Account.STATUS_FROZEN.equals(account.getStatus());
+            String hint;
+            if (accountFrozen) {
+                hint = "解冻账户后点「恢复」；冻结期间的信号不会补单";
+            } else if (TradeTask.REASON_ACCOUNT_FROZEN.equals(task.getSuspendedReason())) {
+                hint = "账户已解冻，点「恢复」后交易继续运行；冻结期间的信号不会补单";
+            } else {
+                hint = "查看「运行日志」页签了解详情";
+            }
+            return new Check(
+                    "LAST_REJECTION", TradeTaskDiagnosisResponse.LEVEL_WARN,
+                    "账户冻结，信号计划未自动执行：" + detail, hint, at);
+        }
+        if (detail != null && detail.contains("交易未开启或已暂停")) {
+            return new Check(
+                    "LAST_REJECTION", TradeTaskDiagnosisResponse.LEVEL_WARN,
+                    "交易未开启或已暂停，信号计划未自动执行：" + detail,
+                    "开启或恢复交易后只处理之后的信号；之前的计划不会补单", at);
+        }
+        return new Check(
+                "LAST_REJECTION", TradeTaskDiagnosisResponse.LEVEL_INFO,
+                "执行方式为人工确认，信号生成计划后等待人工执行", null, at);
     }
 
     /** 资金桶剩余额度：整桶型以桶金额为上限，子额度型扣掉同桶其它交易的金额。 */

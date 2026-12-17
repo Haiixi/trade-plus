@@ -109,21 +109,100 @@ class PositionPlanReconcilerTest {
                 .contains("已回退为待执行，需重新预检");
     }
 
+    /** 撤单为终态：计划置为 REJECTED 并写「订单已撤销：…；计划不再执行，不会补单」。 */
     @Test
-    void rejectedOrderOnExpiredPlanGoesStraightToExpired() {
+    void cancelledOrderTerminatesExecutedPlanAsRejectedWithNote() {
+        PositionPlan plan = plan(PositionPlan.Status.EXECUTED, Instant.now().plusSeconds(3600));
+        plan.setId(102L);
+        UUID orderPublicId = UUID.randomUUID();
+        plan.setOrderPublicId(orderPublicId);
+        when(planRepository.findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
+                eq("EXECUTED"), any(Instant.class), eq(0L), any(Pageable.class))).thenReturn(List.of(plan));
+        when(planRepository.findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
+                eq("APPROVED"), any(Instant.class), eq(0L), any(Pageable.class))).thenReturn(List.of());
+        when(orderRepository.findByPublicIdIn(any()))
+                .thenReturn(List.of(order(orderPublicId, "CANCELLED", null)));
+
+        reconciler.reconcileOrders();
+
+        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.REJECTED.name());
+        assertThat(plan.getExecutionNote()).isEqualTo("订单已撤销：订单已取消；计划不再执行，不会补单");
+    }
+
+    /** 撤单且已过期：直接 EXPIRED，仍写撤单说明（替代旧「订单被拒」文案）。 */
+    @Test
+    void cancelledOrderOnExpiredPlanGoesStraightToExpired() {
         PositionPlan plan = plan(PositionPlan.Status.EXECUTED, Instant.now().minusSeconds(60));
         plan.setId(102L);
         UUID orderPublicId = UUID.randomUUID();
         plan.setOrderPublicId(orderPublicId);
         when(planRepository.findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
                 eq("EXECUTED"), any(Instant.class), eq(0L), any(Pageable.class))).thenReturn(List.of(plan));
+        when(planRepository.findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
+                eq("APPROVED"), any(Instant.class), eq(0L), any(Pageable.class))).thenReturn(List.of());
         when(orderRepository.findByPublicIdIn(any()))
                 .thenReturn(List.of(order(orderPublicId, "CANCELLED", null)));
 
         reconciler.reconcileOrders();
 
         assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.EXPIRED.name());
-        assertThat(plan.getExecutionNote()).contains("订单被拒：订单已取消");
+        assertThat(plan.getExecutionNote()).isEqualTo("订单已撤销：订单已取消；计划不再执行，不会补单");
+    }
+
+    /** F-08：存量 APPROVED 计划仍指向 CANCELLED 订单 → 同规则收口为终态 REJECTED；重复对账不变。 */
+    @Test
+    void legacyApprovedPlanPointingAtCancelledOrderIsSweptToRejected() {
+        PositionPlan plan = plan(PositionPlan.Status.APPROVED, Instant.now().plusSeconds(3600));
+        plan.setId(104L);
+        UUID orderPublicId = UUID.randomUUID();
+        plan.setOrderPublicId(orderPublicId);
+        when(planRepository.findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
+                eq("EXECUTED"), any(Instant.class), eq(0L), any(Pageable.class))).thenReturn(List.of());
+        when(planRepository.findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
+                eq("APPROVED"), any(Instant.class), eq(0L), any(Pageable.class))).thenReturn(List.of(plan));
+        when(orderRepository.findByPublicIdIn(any()))
+                .thenReturn(List.of(order(orderPublicId, "CANCELLED", "关闭交易撤销")));
+
+        reconciler.reconcileOrders();
+
+        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.REJECTED.name());
+        assertThat(plan.getExecutionNote())
+                .isEqualTo("订单已撤销：关闭交易撤销；计划不再执行，不会补单");
+        verify(planRepository).saveAll(List.of(plan));
+
+        // 再次对账：REJECTED 不再命中，状态与说明保持不变
+        when(planRepository.findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
+                eq("APPROVED"), any(Instant.class), eq(0L), any(Pageable.class))).thenReturn(List.of());
+        reconciler.reconcileOrders();
+        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.REJECTED.name());
+        assertThat(plan.getExecutionNote())
+                .isEqualTo("订单已撤销：关闭交易撤销；计划不再执行，不会补单");
+    }
+
+    @Test
+    void noteImmediatelyWritesExecutionNoteWithoutChangingStatus() {
+        PositionPlan plan = plan(PositionPlan.Status.APPROVED, Instant.now().plusSeconds(3600));
+        plan.setId(105L);
+        when(planRepository.findById(105L)).thenReturn(Optional.of(plan));
+
+        reconciler.noteImmediately(105L, "交易已关闭，未执行计划");
+
+        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.APPROVED.name());
+        assertThat(plan.getExecutionNote()).isEqualTo("交易已关闭，未执行计划");
+        verify(planRepository).save(plan);
+    }
+
+    @Test
+    void rejectImmediatelyWritesTerminalRejectedStateWithNote() {
+        PositionPlan plan = plan(PositionPlan.Status.APPROVED, Instant.now().plusSeconds(3600));
+        plan.setId(106L);
+        when(planRepository.findById(106L)).thenReturn(Optional.of(plan));
+
+        reconciler.rejectImmediately(106L, "原订单已撤销，未重复下单；计划不再执行");
+
+        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.REJECTED.name());
+        assertThat(plan.getExecutionNote()).isEqualTo("原订单已撤销，未重复下单；计划不再执行");
+        verify(planRepository).save(plan);
     }
 
     @Test

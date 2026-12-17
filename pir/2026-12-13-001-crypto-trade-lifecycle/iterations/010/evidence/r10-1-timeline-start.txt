@@ -1,0 +1,37 @@
+UTC=2026-12-16T07:38:32Z
+COMMAND=bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/010/evidence/r10-1-trade-control.sh run (控制台另存 pir/2026-12-13-001-crypto-trade-lifecycle/iterations/010/evidence/r10-1-trade-control-wrapper.txt)
+== normalized diff: trade-control.py ==
+diff_exit=0 lines=0
+== normalized diff: trade-control.sh ==
+diff_exit=0 lines=0
+== raw diff (no sed) line counts ==
+trade-control.py raw_diff_lines=366 (all changed lines are R9/r9->R10/r10)
+trade-control.sh raw_diff_lines=78 (all changed lines are R9/r9->R10/r10 and iterations/009->010)
+== preflight (smoke 后只读复核) ==
+2026-12-16T07:38:32Z == R6-1 preflight（只读） ==
+2026-12-16T07:38:32Z api_base=http://127.0.0.1:18080 runtime_port=18091 run_dir=/tmp/tradepulse-paper-e2e
+2026-12-16T07:38:32Z [PASS] Java API /actuator/health UP: status=200 body={"groups": ["liveness", "readiness"], "status": "UP"}
+2026-12-16T07:38:32Z [PASS] Python Runtime 127.0.0.1:18091/health UP: status=200 body={"status": "UP", "contractVersion": "1"}
+2026-12-16T07:38:32Z [PASS] ownership.env 存在且可读: run_dir=/tmp/tradepulse-paper-e2e
+2026-12-16T07:38:32Z preflight Java API: PID=3279248 ownership_pid=3279248 starttime=1165719792 cmd=/tmp/pir-r10-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+2026-12-16T07:38:32Z [PASS] Java API 进程存活且 ownership 三项吻合: pid=3279248 alive=True starttime=1165719792 rec_pid=3279248 rec_starttime=1165719792 rec_cmd=/tmp/pir-r10-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar cmd_match=True
+2026-12-16T07:38:32Z preflight Python Runtime: PID=3101299 ownership_pid=3101299 starttime=1164148606 cmd=tradepulse_runtime.main:app
+2026-12-16T07:38:32Z [PASS] Python Runtime 进程存活且 ownership 三项吻合: pid=3101299 alive=True starttime=1164148606 rec_pid=3101299 rec_starttime=1164148606 rec_cmd=tradepulse_runtime.main:app cmd_match=True
+2026-12-16T07:38:32Z preflight strategy runner: PID=3101352 ownership_pid=3101352 starttime=1164148714 cmd=tradepulse_runtime.strategy_runner.main
+2026-12-16T07:38:32Z [PASS] strategy runner 进程存活且 ownership 三项吻合: pid=3101352 alive=True starttime=1164148714 rec_pid=3101352 rec_starttime=1164148714 rec_cmd=tradepulse_runtime.strategy_runner.main cmd_match=True
+2026-12-16T07:38:32Z preflight execution engine: PID=3184609 ownership_pid=3184609 starttime=1164816240 cmd=tradepulse_runtime.execution_engine.main
+2026-12-16T07:38:32Z [PASS] execution engine 进程存活且 ownership 三项吻合: pid=3184609 alive=True starttime=1164816240 rec_pid=3184609 rec_starttime=1164816240 rec_cmd=tradepulse_runtime.execution_engine.main cmd_match=True
+2026-12-16T07:38:32Z [PASS] JAVA_LOG_PATH 可读且非空: path=/tmp/tradepulse-paper-e2e/java.log
+2026-12-16T07:38:32Z [PASS] execution.log 存在且可读: path=/tmp/tradepulse-paper-e2e/execution.log size=63826
+2026-12-16T07:38:32Z [PASS] strategy runner 日志存在且可读: path=/tmp/tradepulse-paper-e2e/runner.log
+2026-12-16T07:38:32Z [PASS] 摄入密钥与内部 token 环境变量已注入（不打印值）: ingest_secret=set
+2026-12-16T07:38:32Z [PASS] 证据脚本与包装脚本存在: py=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/010/evidence/r10-1-trade-control.py sh=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/010/evidence/r10-1-trade-control.sh
+2026-12-16T07:38:32Z [PASS] 证据目录可写: dir=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/010/evidence
+2026-12-16T07:38:32Z 13 PASS / 0 FAIL
+2026-12-16T07:38:32Z RESULT: PASS
+preflight_exit=0
+== smoke summary ==
+59 PASS / 0 FAIL
+RESULT: PASS
+smoke publicIds: {"email": "pir-r10-20261216073802-****@tradepulse.local", "trades": {"T1": "379ef421-da69-43eb-a6b9-a9959d4f6295", "T2": "a317ebba-4bdf-45a2-922b-f087526e32b3", "T3": "216619c3-50fc-40ce-b137-ed286b43d394"}}
+== starting run at 2026-12-16T07:38:32Z ==

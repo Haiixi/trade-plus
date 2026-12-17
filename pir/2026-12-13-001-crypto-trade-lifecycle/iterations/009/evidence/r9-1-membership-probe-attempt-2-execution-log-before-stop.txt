@@ -1,0 +1,6 @@
+2026-12-16 12:22:24,867 INFO tradepulse.execution execution worker starting runner_id=paper-e2e-exec live_reconcile_sec=60.0 listen=signal_created
+2026-12-16 12:22:24,867 INFO tradepulse.execution signal execution route=plan: 信号下单由后端计划链路处理，本引擎只负责订单撮合与直接下单
+2026-12-16 12:22:24,867 INFO tradepulse_runtime.execution_engine.user_stream binance user stream disabled
+2026-12-16 12:22:24,867 INFO tradepulse_runtime.execution_engine.okx_user_stream okx private ws disabled
+2026-12-16 12:22:24,881 INFO tradepulse.execution LISTEN signal_created armed
+2026-12-16 12:22:24,893 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED

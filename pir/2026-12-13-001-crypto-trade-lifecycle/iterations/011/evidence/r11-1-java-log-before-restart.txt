@@ -1,0 +1,783 @@
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-14T12:58:08.820+08:00  INFO 1541125 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Starting TradePulseApplication v0.1.0-SNAPSHOT using Java 25.0.3 with PID 1541125 (/tmp/pir-r2-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar started by root in /root/workspace/projects/trade-pulse)
+2026-12-14T12:58:08.826+08:00  INFO 1541125 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-14T12:58:10.398+08:00  INFO 1541125 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-14T12:58:10.724+08:00  INFO 1541125 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 314 ms. Found 57 JPA repository interfaces.
+2026-12-14T12:58:11.615+08:00  INFO 1541125 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-14T12:58:11.631+08:00  INFO 1541125 --- [tradepulse] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-14T12:58:11.631+08:00  INFO 1541125 --- [tradepulse] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-14T12:58:11.654+08:00  INFO 1541125 --- [tradepulse] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 2753 ms
+2026-12-14T12:58:12.235+08:00  INFO 1541125 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-14T12:58:12.471+08:00  INFO 1541125 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@264576e4
+2026-12-14T12:58:12.473+08:00  INFO 1541125 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-14T12:58:12.502+08:00  INFO 1541125 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false (PostgreSQL 16.16)
+2026-12-14T12:58:12.630+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "public"."flyway_schema_history" does not exist yet
+2026-12-14T12:58:12.638+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.067s)
+2026-12-14T12:58:12.675+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "public"."flyway_schema_history" ...
+2026-12-14T12:58:12.766+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": << Empty Schema >>
+2026-12-14T12:58:12.777+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "1 - baseline"
+2026-12-14T12:58:12.782+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.c.i.s.DefaultSqlScriptExecutor       : +----------+
+| ?column? |
++----------+
+| 1        |
++----------+
+
+2026-12-14T12:58:12.809+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "2 - auth"
+2026-12-14T12:58:12.876+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "3 - marketdata"
+2026-12-14T12:58:12.987+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "4 - watchlist"
+2026-12-14T12:58:13.027+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "5 - indicator recompute jobs"
+2026-12-14T12:58:13.056+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "6 - candles lookup by instrument interval"
+2026-12-14T12:58:13.076+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "7 - strategy"
+2026-12-14T12:58:13.145+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "8 - backtest"
+2026-12-14T12:58:13.211+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "9 - paper"
+2026-12-14T12:58:13.277+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "10 - candles intraday intervals comment"
+2026-12-14T12:58:13.285+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "11 - strategy execution json"
+2026-12-14T12:58:13.296+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "12 - paper account name"
+2026-12-14T12:58:13.310+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "13 - exchange connections"
+2026-12-14T12:58:13.353+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "14 - orders live fields"
+2026-12-14T12:58:13.369+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "15 - strategy books"
+2026-12-14T12:58:13.409+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "16 - signals book id"
+2026-12-14T12:58:13.423+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "17 - strategy book execution"
+2026-12-14T12:58:13.439+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "18 - orders limit"
+2026-12-14T12:58:13.450+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "19 - cn marketdata sync"
+2026-12-14T12:58:13.476+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20 - cn marketdata sessions"
+2026-12-14T12:58:13.501+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "21 - user agent settings"
+2026-12-14T12:58:13.520+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "22 - strategy subscriptions"
+2026-12-14T12:58:13.565+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "23 - strategy executable source"
+2026-12-14T12:58:13.574+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "24 - indicator recompute heartbeat"
+2026-12-14T12:58:13.583+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "25 - agent chat sessions"
+2026-12-14T12:58:13.621+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "26 - risk rules"
+2026-12-14T12:58:13.640+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "27 - backtest win rate"
+2026-12-14T12:58:13.650+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "28 - custom indicators"
+2026-12-14T12:58:13.678+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "29 - chart artifacts"
+2026-12-14T12:58:13.710+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "30 - position allocation and plans"
+2026-12-14T12:58:13.769+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "31 - risk limits and states"
+2026-12-14T12:58:13.818+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "32 - alerts"
+2026-12-14T12:58:13.877+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "33 - position plan order link"
+2026-12-14T12:58:13.888+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "34 - instrument gates"
+2026-12-14T12:58:13.900+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "35 - execution modes"
+2026-12-14T12:58:13.930+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "36 - alert feishu app"
+2026-12-14T12:58:13.940+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "37 - platform builtins"
+2026-12-14T12:58:13.970+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "38 - risk state tracking"
+2026-12-14T12:58:13.980+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "39 - position plan lifecycle"
+2026-12-14T12:58:13.990+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "40 - strategy ladder"
+2026-12-14T12:58:14.027+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "41 - orders auto executed"
+2026-12-14T12:58:14.035+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "42 - alert wecom retired"
+2026-12-14T12:58:14.043+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "43 - signal plans and shadow orders"
+2026-12-14T12:58:14.107+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "44 - deepcoin connections unverified"
+2026-12-14T12:58:14.115+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "45 - paper positions live and cleanup"
+2026-12-14T12:58:14.139+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "46 - alert events filters"
+2026-12-14T12:58:14.161+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "47 - strategy allocations"
+2026-12-14T12:58:14.203+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "48 - allocation default amount fix"
+2026-12-14T12:58:14.211+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "49 - positions by allocation"
+2026-12-14T12:58:14.225+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "50 - account management"
+2026-12-14T12:58:14.267+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "51 - trade tasks"
+2026-12-14T12:58:14.344+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "52 - trade task shared bucket"
+2026-12-14T12:58:14.355+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "53 - trade task schedule"
+2026-12-14T12:58:14.370+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "54 - zones"
+2026-12-14T12:58:14.401+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "55 - instrument tick size"
+2026-12-14T12:58:14.409+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "56 - account fee rate"
+2026-12-14T12:58:14.419+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "57 - instrument trading filters"
+2026-12-14T12:58:14.438+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "58 - orders direction margin"
+2026-12-14T12:58:14.454+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "59 - positions margin"
+2026-12-14T12:58:14.467+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "60 - permission states"
+2026-12-14T12:58:14.505+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "61 - strategy roles"
+2026-12-14T12:58:14.521+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "62 - backtest metrics"
+2026-12-14T12:58:14.539+08:00  INFO 1541125 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 62 migrations to schema "public", now at version v62 (execution time 00:01.266s)
+2026-12-14T12:58:14.687+08:00  INFO 1541125 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-14T12:58:14.753+08:00  INFO 1541125 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-14T12:58:15.359+08:00  INFO 1541125 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-14T12:58:15.468+08:00  INFO 1541125 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse_e2e/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-14T12:58:17.448+08:00  INFO 1541125 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-14T12:58:17.533+08:00  INFO 1541125 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-14T12:58:17.602+08:00  INFO 1541125 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-14T12:58:22.051+08:00  INFO 1541125 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-14T12:58:22.141+08:00  INFO 1541125 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-14T12:58:22.169+08:00  INFO 1541125 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 13.945 seconds (process running for 14.52)
+2026-12-14T12:58:22.173+08:00  INFO 1541125 --- [tradepulse] [notify-listener] c.t.marketdata.ws.CandleNotifyListener   : Listening on PG channel candle_updated
+2026-12-14T12:58:22.626+08:00  INFO 1541125 --- [tradepulse] [           main] c.t.c.s.PlatformChartArtifactSeeder      : platform chart artifact created: builtinKey=SMC
+2026-12-14T12:58:22.754+08:00  INFO 1541125 --- [tradepulse] [           main] c.t.c.s.PlatformChartArtifactSeeder      : platform chart artifact created: builtinKey=SUPERTREND_SPECIAL_PATTERNS
+2026-12-14T12:58:22.775+08:00  INFO 1541125 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=SUPERTREND_SPECIAL_PATTERNS
+2026-12-14T12:58:22.784+08:00  INFO 1541125 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_COMBO
+2026-12-14T12:58:22.793+08:00  INFO 1541125 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=PURE_TREND_BASELINE
+2026-12-14T12:58:22.800+08:00  INFO 1541125 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=PURE_SMC_BASELINE
+2026-12-14T12:58:22.809+08:00  INFO 1541125 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_MTF
+2026-12-14T12:58:22.817+08:00  INFO 1541125 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_HTF
+2026-12-14T12:58:22.890+08:00  INFO 1541125 --- [tradepulse] [omcat-handler-0] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-14T12:58:22.890+08:00  INFO 1541125 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-14T12:58:22.892+08:00  INFO 1541125 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-14T12:58:23.125+08:00  INFO 1541125 --- [tradepulse] [           main] c.t.i.service.PlatformIndicatorSeeder    : platform indicator created: builtinKey=SMC
+2026-12-14T13:05:03.267+08:00  INFO 1541125 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #1 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-14T05:05:00Z 早于交易 1 生效时间 2026-12-14T05:05:02.044739Z
+2026-12-14T13:15:24.128+08:00  INFO 1541125 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #2 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T05:10:00Z 距今 324 秒 > 300
+2026-12-14T13:16:22.532+08:00  INFO 1541125 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-14T13:17:59.566+08:00  INFO 1541125 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #4 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T05:10:00Z 距今 479 秒 > 300
+2026-12-14T15:53:58.011+08:00  INFO 1541125 --- [tradepulse] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-14T15:53:58.224+08:00  INFO 1541125 --- [tradepulse] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-12-14T15:53:58.302+08:00  INFO 1541125 --- [tradepulse] [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-14T15:53:58.331+08:00  INFO 1541125 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-14T15:53:58.335+08:00  INFO 1541125 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-14T17:04:29.093+08:00  INFO 1724887 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Starting TradePulseApplication v0.1.0-SNAPSHOT using Java 25.0.3 with PID 1724887 (/tmp/pir-r3-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar started by root in /root/workspace/projects/trade-pulse)
+2026-12-14T17:04:29.102+08:00  INFO 1724887 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-14T17:04:30.755+08:00  INFO 1724887 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-14T17:04:31.082+08:00  INFO 1724887 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 316 ms. Found 57 JPA repository interfaces.
+2026-12-14T17:04:32.118+08:00  INFO 1724887 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-14T17:04:32.134+08:00  INFO 1724887 --- [tradepulse] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-14T17:04:32.134+08:00  INFO 1724887 --- [tradepulse] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-14T17:04:32.158+08:00  INFO 1724887 --- [tradepulse] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 2977 ms
+2026-12-14T17:04:32.771+08:00  INFO 1724887 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-14T17:04:32.991+08:00  INFO 1724887 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@7b7e4b20
+2026-12-14T17:04:32.993+08:00  INFO 1724887 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-14T17:04:33.017+08:00  INFO 1724887 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false (PostgreSQL 16.16)
+2026-12-14T17:04:33.128+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "public"."flyway_schema_history" does not exist yet
+2026-12-14T17:04:33.133+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.049s)
+2026-12-14T17:04:33.149+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "public"."flyway_schema_history" ...
+2026-12-14T17:04:33.217+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": << Empty Schema >>
+2026-12-14T17:04:33.226+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "1 - baseline"
+2026-12-14T17:04:33.231+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.c.i.s.DefaultSqlScriptExecutor       : +----------+
+| ?column? |
++----------+
+| 1        |
++----------+
+
+2026-12-14T17:04:33.254+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "2 - auth"
+2026-12-14T17:04:33.322+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "3 - marketdata"
+2026-12-14T17:04:33.451+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "4 - watchlist"
+2026-12-14T17:04:33.490+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "5 - indicator recompute jobs"
+2026-12-14T17:04:33.514+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "6 - candles lookup by instrument interval"
+2026-12-14T17:04:33.537+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "7 - strategy"
+2026-12-14T17:04:33.611+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "8 - backtest"
+2026-12-14T17:04:33.683+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "9 - paper"
+2026-12-14T17:04:33.750+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "10 - candles intraday intervals comment"
+2026-12-14T17:04:33.758+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "11 - strategy execution json"
+2026-12-14T17:04:33.766+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "12 - paper account name"
+2026-12-14T17:04:33.776+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "13 - exchange connections"
+2026-12-14T17:04:33.818+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "14 - orders live fields"
+2026-12-14T17:04:33.833+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "15 - strategy books"
+2026-12-14T17:04:33.869+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "16 - signals book id"
+2026-12-14T17:04:33.885+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "17 - strategy book execution"
+2026-12-14T17:04:33.901+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "18 - orders limit"
+2026-12-14T17:04:33.913+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "19 - cn marketdata sync"
+2026-12-14T17:04:33.939+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20 - cn marketdata sessions"
+2026-12-14T17:04:33.963+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "21 - user agent settings"
+2026-12-14T17:04:33.983+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "22 - strategy subscriptions"
+2026-12-14T17:04:34.023+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "23 - strategy executable source"
+2026-12-14T17:04:34.031+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "24 - indicator recompute heartbeat"
+2026-12-14T17:04:34.040+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "25 - agent chat sessions"
+2026-12-14T17:04:34.077+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "26 - risk rules"
+2026-12-14T17:04:34.096+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "27 - backtest win rate"
+2026-12-14T17:04:34.105+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "28 - custom indicators"
+2026-12-14T17:04:34.133+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "29 - chart artifacts"
+2026-12-14T17:04:34.167+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "30 - position allocation and plans"
+2026-12-14T17:04:34.236+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "31 - risk limits and states"
+2026-12-14T17:04:34.288+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "32 - alerts"
+2026-12-14T17:04:34.360+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "33 - position plan order link"
+2026-12-14T17:04:34.375+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "34 - instrument gates"
+2026-12-14T17:04:34.389+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "35 - execution modes"
+2026-12-14T17:04:34.421+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "36 - alert feishu app"
+2026-12-14T17:04:34.432+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "37 - platform builtins"
+2026-12-14T17:04:34.465+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "38 - risk state tracking"
+2026-12-14T17:04:34.477+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "39 - position plan lifecycle"
+2026-12-14T17:04:34.489+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "40 - strategy ladder"
+2026-12-14T17:04:34.529+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "41 - orders auto executed"
+2026-12-14T17:04:34.538+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "42 - alert wecom retired"
+2026-12-14T17:04:34.548+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "43 - signal plans and shadow orders"
+2026-12-14T17:04:34.612+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "44 - deepcoin connections unverified"
+2026-12-14T17:04:34.621+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "45 - paper positions live and cleanup"
+2026-12-14T17:04:34.648+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "46 - alert events filters"
+2026-12-14T17:04:34.670+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "47 - strategy allocations"
+2026-12-14T17:04:34.717+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "48 - allocation default amount fix"
+2026-12-14T17:04:34.729+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "49 - positions by allocation"
+2026-12-14T17:04:34.747+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "50 - account management"
+2026-12-14T17:04:34.792+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "51 - trade tasks"
+2026-12-14T17:04:34.869+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "52 - trade task shared bucket"
+2026-12-14T17:04:34.881+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "53 - trade task schedule"
+2026-12-14T17:04:34.899+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "54 - zones"
+2026-12-14T17:04:34.932+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "55 - instrument tick size"
+2026-12-14T17:04:34.940+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "56 - account fee rate"
+2026-12-14T17:04:34.952+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "57 - instrument trading filters"
+2026-12-14T17:04:34.975+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "58 - orders direction margin"
+2026-12-14T17:04:34.995+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "59 - positions margin"
+2026-12-14T17:04:35.010+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "60 - permission states"
+2026-12-14T17:04:35.045+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "61 - strategy roles"
+2026-12-14T17:04:35.061+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "62 - backtest metrics"
+2026-12-14T17:04:35.078+08:00  INFO 1724887 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 62 migrations to schema "public", now at version v62 (execution time 00:01.324s)
+2026-12-14T17:04:35.215+08:00  INFO 1724887 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-14T17:04:35.274+08:00  INFO 1724887 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-14T17:04:35.888+08:00  INFO 1724887 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-14T17:04:35.984+08:00  INFO 1724887 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse_e2e/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-14T17:04:38.004+08:00  INFO 1724887 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-14T17:04:38.085+08:00  INFO 1724887 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-14T17:04:38.151+08:00  INFO 1724887 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-14T17:04:42.620+08:00  INFO 1724887 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-14T17:04:42.704+08:00  INFO 1724887 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-14T17:04:42.732+08:00  INFO 1724887 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 14.24 seconds (process running for 14.857)
+2026-12-14T17:04:42.743+08:00  INFO 1724887 --- [tradepulse] [notify-listener] c.t.marketdata.ws.CandleNotifyListener   : Listening on PG channel candle_updated
+2026-12-14T17:04:43.198+08:00  INFO 1724887 --- [tradepulse] [omcat-handler-0] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-14T17:04:43.198+08:00  INFO 1724887 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-14T17:04:43.200+08:00  INFO 1724887 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-14T17:04:43.269+08:00  INFO 1724887 --- [tradepulse] [           main] c.t.c.s.PlatformChartArtifactSeeder      : platform chart artifact created: builtinKey=SMC
+2026-12-14T17:04:43.399+08:00  INFO 1724887 --- [tradepulse] [           main] c.t.c.s.PlatformChartArtifactSeeder      : platform chart artifact created: builtinKey=SUPERTREND_SPECIAL_PATTERNS
+2026-12-14T17:04:43.422+08:00  INFO 1724887 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=SUPERTREND_SPECIAL_PATTERNS
+2026-12-14T17:04:43.432+08:00  INFO 1724887 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_COMBO
+2026-12-14T17:04:43.441+08:00  INFO 1724887 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=PURE_TREND_BASELINE
+2026-12-14T17:04:43.450+08:00  INFO 1724887 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=PURE_SMC_BASELINE
+2026-12-14T17:04:43.461+08:00  INFO 1724887 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_MTF
+2026-12-14T17:04:43.470+08:00  INFO 1724887 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_HTF
+2026-12-14T17:04:43.718+08:00  INFO 1724887 --- [tradepulse] [           main] c.t.i.service.PlatformIndicatorSeeder    : platform indicator created: builtinKey=SMC
+2026-12-14T17:06:18.351+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #1 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T09:00:00Z 距今 378 秒 > 300
+2026-12-14T17:10:03.749+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #2 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-14T09:10:00Z 早于交易 1 生效时间 2026-12-14T09:10:02.025084Z
+2026-12-14T17:20:24.584+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #3 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T09:15:00Z 距今 324 秒 > 300
+2026-12-14T17:25:43.176+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-14T17:35:05.849+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #5 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-14T09:35:00Z 早于交易 4 生效时间 2026-12-14T09:35:02.029066Z
+2026-12-14T17:45:21.485+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #6 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T09:40:00Z 距今 321 秒 > 300
+2026-12-14T17:50:43.278+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-14T21:01:36.252+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #15 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 996 秒 > 300
+2026-12-14T21:01:36.253+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #16 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 396 秒 > 300
+2026-12-14T21:01:36.254+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #17 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 996 秒 > 300
+2026-12-14T21:01:36.255+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #18 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 996 秒 > 300
+2026-12-14T21:01:36.256+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #19 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 996 秒 > 300
+2026-12-14T21:01:36.257+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #20 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 996 秒 > 300
+2026-12-14T21:01:36.258+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #21 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 996 秒 > 300
+2026-12-14T21:01:36.259+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #22 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 396 秒 > 300
+2026-12-14T21:01:36.260+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #23 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 396 秒 > 300
+2026-12-14T21:01:36.260+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #24 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 396 秒 > 300
+2026-12-14T21:01:36.261+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #25 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 396 秒 > 300
+2026-12-14T21:01:36.262+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #26 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 396 秒 > 300
+2026-12-14T21:03:46.368+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #39 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 1126 秒 > 300
+2026-12-14T21:03:46.369+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #40 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 526 秒 > 300
+2026-12-14T21:03:46.370+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #41 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 1126 秒 > 300
+2026-12-14T21:03:46.371+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #42 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 526 秒 > 300
+2026-12-14T21:03:46.373+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #43 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 1126 秒 > 300
+2026-12-14T21:03:46.374+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #44 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 526 秒 > 300
+2026-12-14T21:03:46.375+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #45 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 1126 秒 > 300
+2026-12-14T21:03:46.376+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #46 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 526 秒 > 300
+2026-12-14T21:03:46.377+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #47 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 1126 秒 > 300
+2026-12-14T21:03:46.378+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #48 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 1126 秒 > 300
+2026-12-14T21:03:46.378+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #49 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 526 秒 > 300
+2026-12-14T21:03:46.379+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #50 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 526 秒 > 300
+2026-12-14T21:04:56.443+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #63 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 1196 秒 > 300
+2026-12-14T21:04:56.444+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #64 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 596 秒 > 300
+2026-12-14T21:04:56.445+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #65 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 1196 秒 > 300
+2026-12-14T21:04:56.445+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #66 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 596 秒 > 300
+2026-12-14T21:04:56.446+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #67 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 1196 秒 > 300
+2026-12-14T21:04:56.446+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #68 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 596 秒 > 300
+2026-12-14T21:04:56.447+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #69 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 1196 秒 > 300
+2026-12-14T21:04:56.448+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #70 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 596 秒 > 300
+2026-12-14T21:04:56.448+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #71 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 1196 秒 > 300
+2026-12-14T21:04:56.449+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #72 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:45:00Z 距今 1196 秒 > 300
+2026-12-14T21:04:56.449+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #73 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 596 秒 > 300
+2026-12-14T21:04:56.450+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #74 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:55:00Z 距今 596 秒 > 300
+2026-12-14T21:05:56.513+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #87 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:50:00Z 距今 956 秒 > 300
+2026-12-14T21:05:56.514+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #88 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:00:00Z 距今 356 秒 > 300
+2026-12-14T21:05:56.515+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #89 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:50:00Z 距今 956 秒 > 300
+2026-12-14T21:05:56.516+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #90 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:00:00Z 距今 356 秒 > 300
+2026-12-14T21:06:01.526+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #91 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:50:00Z 距今 961 秒 > 300
+2026-12-14T21:06:01.527+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #92 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:00:00Z 距今 361 秒 > 300
+2026-12-14T21:06:01.528+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #93 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:50:00Z 距今 961 秒 > 300
+2026-12-14T21:06:01.529+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #94 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:00:00Z 距今 361 秒 > 300
+2026-12-14T21:06:01.530+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #95 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:50:00Z 距今 961 秒 > 300
+2026-12-14T21:06:01.531+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #96 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T12:50:00Z 距今 961 秒 > 300
+2026-12-14T21:06:01.532+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #97 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:00:00Z 距今 361 秒 > 300
+2026-12-14T21:06:01.532+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #98 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:00:00Z 距今 361 秒 > 300
+2026-12-14T21:10:06.731+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #111 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-14T13:10:00Z 早于交易 32 生效时间 2026-12-14T13:10:02.021924Z
+2026-12-14T21:20:22.228+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #112 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:15:00Z 距今 322 秒 > 300
+2026-12-14T21:25:44.134+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-14T21:26:02.590+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #114 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:10:00Z 距今 962 秒 > 300
+2026-12-14T21:26:02.591+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #115 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:20:00Z 距今 362 秒 > 300
+2026-12-14T21:26:02.592+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #116 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:10:00Z 距今 962 秒 > 300
+2026-12-14T21:26:02.593+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #117 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:20:00Z 距今 362 秒 > 300
+2026-12-14T21:26:02.594+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #118 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:10:00Z 距今 962 秒 > 300
+2026-12-14T21:26:07.602+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #119 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:20:00Z 距今 367 秒 > 300
+2026-12-14T21:26:07.603+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #120 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:10:00Z 距今 967 秒 > 300
+2026-12-14T21:26:07.604+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #121 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:20:00Z 距今 367 秒 > 300
+2026-12-14T21:26:07.605+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #122 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:10:00Z 距今 967 秒 > 300
+2026-12-14T21:26:07.606+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #123 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:10:00Z 距今 967 秒 > 300
+2026-12-14T21:26:07.607+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #124 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:20:00Z 距今 367 秒 > 300
+2026-12-14T21:26:07.608+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #125 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T13:20:00Z 距今 367 秒 > 300
+2026-12-14T23:29:08.343+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #141 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:10:00Z 距今 1148 秒 > 300
+2026-12-14T23:29:08.344+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #142 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:20:00Z 距今 548 秒 > 300
+2026-12-14T23:29:08.345+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #143 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:10:00Z 距今 1148 秒 > 300
+2026-12-14T23:29:08.346+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #144 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:20:00Z 距今 548 秒 > 300
+2026-12-14T23:29:08.347+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #145 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:10:00Z 距今 1148 秒 > 300
+2026-12-14T23:29:08.348+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #146 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:20:00Z 距今 548 秒 > 300
+2026-12-14T23:29:08.348+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #147 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:10:00Z 距今 1148 秒 > 300
+2026-12-14T23:29:08.349+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #148 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:10:00Z 距今 1148 秒 > 300
+2026-12-14T23:29:08.350+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #149 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:20:00Z 距今 548 秒 > 300
+2026-12-14T23:29:08.350+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #150 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:20:00Z 距今 548 秒 > 300
+2026-12-14T23:29:08.351+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #151 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:10:00Z 距今 1148 秒 > 300
+2026-12-14T23:29:08.351+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #152 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:20:00Z 距今 548 秒 > 300
+2026-12-14T23:31:08.449+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #168 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:15:00Z 距今 968 秒 > 300
+2026-12-14T23:31:08.451+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #169 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:25:00Z 距今 368 秒 > 300
+2026-12-14T23:31:08.452+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #170 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:15:00Z 距今 968 秒 > 300
+2026-12-14T23:31:08.453+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #171 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:25:00Z 距今 368 秒 > 300
+2026-12-14T23:31:08.454+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #172 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:15:00Z 距今 968 秒 > 300
+2026-12-14T23:31:08.454+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #173 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:25:00Z 距今 368 秒 > 300
+2026-12-14T23:31:08.455+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #174 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:15:00Z 距今 968 秒 > 300
+2026-12-14T23:31:08.456+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #175 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:15:00Z 距今 968 秒 > 300
+2026-12-14T23:31:08.457+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #176 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:25:00Z 距今 368 秒 > 300
+2026-12-14T23:31:08.458+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #177 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:25:00Z 距今 368 秒 > 300
+2026-12-14T23:31:08.458+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #178 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:15:00Z 距今 968 秒 > 300
+2026-12-14T23:31:08.459+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #179 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:25:00Z 距今 368 秒 > 300
+2026-12-14T23:35:03.634+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #195 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-14T15:35:00Z 早于交易 51 生效时间 2026-12-14T15:35:02.017998Z
+2026-12-14T23:45:24.110+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #196 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T15:40:00Z 距今 324 秒 > 300
+2026-12-14T23:50:44.732+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-15T08:25:06.737+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #198 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-15T00:25:00Z 早于交易 52 生效时间 2026-12-15T00:25:02.025441Z
+2026-12-15T08:35:22.505+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #199 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-15T00:30:00Z 距今 322 秒 > 300
+2026-12-15T08:40:46.873+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-15T11:00:47.487+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-15T11:02:47.500+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-15T11:05:20.863+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 计划 4eaea276-d4da-42ac-9e53-f71d70fe2955 自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）
+2026-12-15T11:11:11.485+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #207 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-15T03:10:00Z 早于交易 57 生效时间 2026-12-15T03:10:50.014317Z
+2026-12-15T11:15:47.569+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-15T11:20:05.105+08:00  WARN 1724887 --- [tradepulse] [   scheduling-4] c.t.m.s.InstrumentTradingFilterService   : 交易规则批量刷新失败（已跳过）：venue=BINANCE, error=I/O error on GET request for "https://api.binance.com/api/v3/exchangeInfo": Connect timed out
+2026-12-15T11:20:10.147+08:00  WARN 1724887 --- [tradepulse] [   scheduling-4] c.t.m.s.InstrumentTradingFilterService   : 交易规则批量刷新失败（已跳过）：venue=OKX, error=I/O error on GET request for "https://www.okx.com/api/v5/public/instruments": Connect timed out
+2026-12-15T11:21:12.766+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #209 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-15T03:15:00Z 距今 372 秒 > 300
+2026-12-15T11:21:12.771+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #210 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-15T03:20:00Z 早于交易 58 生效时间 2026-12-15T03:20:50.026662Z
+2026-12-15T11:25:23.350+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 计划 03ef30a8-347f-4843-a8dd-9e7028de7283 自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）
+2026-12-15T12:00:47.808+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 2 笔
+2026-12-15T12:06:34.031+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 订单回退核对：1 个 EXECUTED 计划因订单被拒/取消回退
+2026-12-15T12:11:14.768+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #218 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-15T04:10:00Z 早于交易 66 生效时间 2026-12-15T04:10:50.019954Z
+2026-12-15T12:15:47.889+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-15T12:21:11.412+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #220 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-15T04:15:00Z 距今 371 秒 > 300
+2026-12-15T12:21:11.417+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #221 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-15T04:20:00Z 早于交易 67 生效时间 2026-12-15T04:20:50.024056Z
+2026-12-15T12:45:48.065+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 2 笔
+2026-12-15T12:51:11.895+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 订单回退核对：1 个 EXECUTED 计划因订单被拒/取消回退
+2026-12-15T12:56:12.921+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #229 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-15T04:55:00Z 早于交易 72 生效时间 2026-12-15T04:55:50.014080Z
+2026-12-15T13:00:48.163+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-15T13:06:15.005+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #231 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-15T05:00:00Z 距今 375 秒 > 300
+2026-12-15T13:06:15.009+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #232 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-15T05:05:00Z 早于交易 73 生效时间 2026-12-15T05:05:50.022801Z
+2026-12-15T18:09:56.415+08:00  INFO 1724887 --- [tradepulse] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-15T18:09:56.420+08:00  INFO 1724887 --- [tradepulse] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-12-15T18:09:56.524+08:00  INFO 1724887 --- [tradepulse] [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-15T18:09:56.536+08:00  INFO 1724887 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-15T18:09:56.540+08:00  INFO 1724887 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-15T18:09:58.672+08:00  INFO 2612228 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Starting TradePulseApplication v0.1.0-SNAPSHOT using Java 25.0.3 with PID 2612228 (/tmp/pir-r7-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar started by root in /root/workspace/projects/trade-pulse)
+2026-12-15T18:09:58.677+08:00  INFO 2612228 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-15T18:10:00.558+08:00  INFO 2612228 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-15T18:10:00.883+08:00  INFO 2612228 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 313 ms. Found 57 JPA repository interfaces.
+2026-12-15T18:10:01.949+08:00  INFO 2612228 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-15T18:10:01.980+08:00  INFO 2612228 --- [tradepulse] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-15T18:10:01.980+08:00  INFO 2612228 --- [tradepulse] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-15T18:10:02.006+08:00  INFO 2612228 --- [tradepulse] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 3238 ms
+2026-12-15T18:10:02.643+08:00  INFO 2612228 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-15T18:10:02.839+08:00  INFO 2612228 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@4888d1ea
+2026-12-15T18:10:02.841+08:00  INFO 2612228 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-15T18:10:02.864+08:00  INFO 2612228 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false (PostgreSQL 16.16)
+2026-12-15T18:10:03.010+08:00  INFO 2612228 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.081s)
+2026-12-15T18:10:03.033+08:00  INFO 2612228 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 62
+2026-12-15T18:10:03.040+08:00  INFO 2612228 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-15T18:10:03.208+08:00  INFO 2612228 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-15T18:10:03.273+08:00  INFO 2612228 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-15T18:10:03.917+08:00  INFO 2612228 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-15T18:10:04.019+08:00  INFO 2612228 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse_e2e/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-15T18:10:06.092+08:00  INFO 2612228 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-15T18:10:06.188+08:00  INFO 2612228 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-15T18:10:06.256+08:00  INFO 2612228 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-15T18:10:10.771+08:00  INFO 2612228 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-15T18:10:10.905+08:00  INFO 2612228 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-15T18:10:10.929+08:00  INFO 2612228 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 12.858 seconds (process running for 13.532)
+2026-12-15T18:10:10.953+08:00  INFO 2612228 --- [tradepulse] [notify-listener] c.t.marketdata.ws.CandleNotifyListener   : Listening on PG channel candle_updated
+2026-12-15T18:10:11.306+08:00  INFO 2612228 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 订单回退核对：2 个计划已按订单结果更新（被拒回退待执行 / 撤单终止）
+2026-12-15T18:10:11.646+08:00  INFO 2612228 --- [tradepulse] [omcat-handler-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-15T18:10:11.646+08:00  INFO 2612228 --- [tradepulse] [omcat-handler-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-15T18:10:11.650+08:00  INFO 2612228 --- [tradepulse] [omcat-handler-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 4 ms
+2026-12-15T20:46:13.448+08:00  INFO 2612228 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 2 笔
+2026-12-15T20:51:22.394+08:00  INFO 2612228 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 订单回退核对：1 个计划已按订单结果更新（被拒回退待执行 / 撤单终止）
+2026-12-15T20:56:13.665+08:00  INFO 2612228 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #240 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-15T12:55:00Z 早于交易 78 生效时间 2026-12-15T12:55:50.014195Z
+2026-12-15T21:01:13.575+08:00  INFO 2612228 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-15T21:06:11.232+08:00  INFO 2612228 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #242 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-15T13:00:00Z 距今 371 秒 > 300
+2026-12-15T21:06:11.236+08:00  INFO 2612228 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #243 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-15T13:05:00Z 早于交易 79 生效时间 2026-12-15T13:05:50.027358Z
+2026-12-15T21:20:05.221+08:00  INFO 2612228 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #245 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-15T13:20:00Z 早于交易 80 生效时间 2026-12-15T13:20:02.022945Z
+2026-12-15T21:30:22.874+08:00  INFO 2612228 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #246 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-15T13:25:00Z 距今 322 秒 > 300
+2026-12-15T21:36:13.850+08:00  INFO 2612228 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-16T00:31:29.349+08:00  INFO 2612228 --- [tradepulse] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-16T00:31:29.351+08:00  INFO 2612228 --- [tradepulse] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-12-16T00:31:29.394+08:00  INFO 2612228 --- [tradepulse] [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-16T00:31:29.397+08:00  INFO 2612228 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-16T00:31:29.399+08:00  INFO 2612228 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-16T00:31:31.669+08:00  INFO 2809459 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Starting TradePulseApplication v0.1.0-SNAPSHOT using Java 25.0.3 with PID 2809459 (/tmp/pir-r8-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar started by root in /root/workspace/projects/trade-pulse)
+2026-12-16T00:31:31.675+08:00  INFO 2809459 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-16T00:31:33.288+08:00  INFO 2809459 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-16T00:31:33.614+08:00  INFO 2809459 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 314 ms. Found 57 JPA repository interfaces.
+2026-12-16T00:31:34.601+08:00  INFO 2809459 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-16T00:31:34.634+08:00  INFO 2809459 --- [tradepulse] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-16T00:31:34.635+08:00  INFO 2809459 --- [tradepulse] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-16T00:31:34.668+08:00  INFO 2809459 --- [tradepulse] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 2906 ms
+2026-12-16T00:31:35.307+08:00  INFO 2809459 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-16T00:31:35.538+08:00  INFO 2809459 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@6338afe2
+2026-12-16T00:31:35.539+08:00  INFO 2809459 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-16T00:31:35.562+08:00  INFO 2809459 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false (PostgreSQL 16.16)
+2026-12-16T00:31:35.704+08:00  INFO 2809459 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.083s)
+2026-12-16T00:31:35.724+08:00  INFO 2809459 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 62
+2026-12-16T00:31:35.728+08:00  INFO 2809459 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-16T00:31:35.874+08:00  INFO 2809459 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-16T00:31:35.940+08:00  INFO 2809459 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-16T00:31:36.568+08:00  INFO 2809459 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-16T00:31:36.661+08:00  INFO 2809459 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse_e2e/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-16T00:31:38.693+08:00  INFO 2809459 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-16T00:31:38.785+08:00  INFO 2809459 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-16T00:31:38.854+08:00  INFO 2809459 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-16T00:31:43.320+08:00  INFO 2809459 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-16T00:31:43.408+08:00  INFO 2809459 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-16T00:31:43.430+08:00  INFO 2809459 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 12.414 seconds (process running for 13.076)
+2026-12-16T00:31:43.445+08:00  INFO 2809459 --- [tradepulse] [notify-listener] c.t.marketdata.ws.CandleNotifyListener   : Listening on PG channel candle_updated
+2026-12-16T00:31:43.627+08:00  INFO 2809459 --- [tradepulse] [omcat-handler-0] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-16T00:31:43.627+08:00  INFO 2809459 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-16T00:31:43.632+08:00  INFO 2809459 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Completed initialization in 5 ms
+2026-12-16T00:49:33.691+08:00  INFO 2809459 --- [tradepulse] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-16T00:49:33.693+08:00  INFO 2809459 --- [tradepulse] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-12-16T00:49:33.726+08:00  INFO 2809459 --- [tradepulse] [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-16T00:49:33.729+08:00  INFO 2809459 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-16T00:49:33.734+08:00  INFO 2809459 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-16T00:49:35.444+08:00  INFO 2822555 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Starting TradePulseApplication v0.1.0-SNAPSHOT using Java 25.0.3 with PID 2822555 (/tmp/pir-r8-final-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar started by root in /root/workspace/projects/trade-pulse)
+2026-12-16T00:49:35.453+08:00  INFO 2822555 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-16T00:49:37.160+08:00  INFO 2822555 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-16T00:49:37.493+08:00  INFO 2822555 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 322 ms. Found 57 JPA repository interfaces.
+2026-12-16T00:49:38.402+08:00  INFO 2822555 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-16T00:49:38.417+08:00  INFO 2822555 --- [tradepulse] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-16T00:49:38.418+08:00  INFO 2822555 --- [tradepulse] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-16T00:49:38.447+08:00  INFO 2822555 --- [tradepulse] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 2905 ms
+2026-12-16T00:49:39.055+08:00  INFO 2822555 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-16T00:49:39.284+08:00  INFO 2822555 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@41f23499
+2026-12-16T00:49:39.286+08:00  INFO 2822555 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-16T00:49:39.313+08:00  INFO 2822555 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false (PostgreSQL 16.16)
+2026-12-16T00:49:39.461+08:00  INFO 2822555 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.081s)
+2026-12-16T00:49:39.487+08:00  INFO 2822555 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 62
+2026-12-16T00:49:39.493+08:00  INFO 2822555 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-16T00:49:39.668+08:00  INFO 2822555 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-16T00:49:39.745+08:00  INFO 2822555 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-16T00:49:40.390+08:00  INFO 2822555 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-16T00:49:40.487+08:00  INFO 2822555 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse_e2e/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-16T00:49:42.535+08:00  INFO 2822555 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-16T00:49:42.640+08:00  INFO 2822555 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-16T00:49:42.714+08:00  INFO 2822555 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-16T00:49:47.162+08:00  INFO 2822555 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-16T00:49:47.254+08:00  INFO 2822555 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-16T00:49:47.275+08:00  INFO 2822555 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 12.434 seconds (process running for 13.075)
+2026-12-16T00:49:47.298+08:00  INFO 2822555 --- [tradepulse] [notify-listener] c.t.marketdata.ws.CandleNotifyListener   : Listening on PG channel candle_updated
+2026-12-16T00:49:47.465+08:00  INFO 2822555 --- [tradepulse] [omcat-handler-0] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-16T00:49:47.465+08:00  INFO 2822555 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-16T00:49:47.467+08:00  INFO 2822555 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-16T01:10:48.601+08:00  INFO 2822555 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 2 笔
+2026-12-16T01:16:18.060+08:00  INFO 2822555 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 订单回退核对：1 个计划已按订单结果更新（被拒回退待执行 / 撤单终止）
+2026-12-16T01:21:10.420+08:00  INFO 2822555 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #254 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-15T17:20:00Z 早于交易 85 生效时间 2026-12-15T17:20:50.016065Z
+2026-12-16T01:25:48.747+08:00  INFO 2822555 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-16T01:31:13.803+08:00  INFO 2822555 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #256 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-15T17:25:00Z 距今 373 秒 > 300
+2026-12-16T01:31:13.807+08:00  INFO 2822555 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #257 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-15T17:30:00Z 早于交易 86 生效时间 2026-12-15T17:30:50.017245Z
+2026-12-16T03:15:03.454+08:00  INFO 2822555 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #283 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-15T19:15:00Z 早于交易 111 生效时间 2026-12-15T19:15:02.015173Z
+2026-12-16T03:25:21.697+08:00  INFO 2822555 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #284 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-15T19:20:00Z 距今 321 秒 > 300
+2026-12-16T03:30:49.881+08:00  INFO 2822555 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-16T08:47:42.248+08:00  INFO 2822555 --- [tradepulse] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-16T08:47:42.257+08:00  INFO 2822555 --- [tradepulse] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-12-16T08:47:42.358+08:00  INFO 2822555 --- [tradepulse] [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-16T08:47:42.365+08:00  INFO 2822555 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-16T08:47:42.384+08:00  INFO 2822555 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-16T11:13:32.648+08:00  INFO 3101395 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Starting TradePulseApplication v0.1.0-SNAPSHOT using Java 25.0.3 with PID 3101395 (/tmp/pir-r8-final-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar started by root in /root/workspace/projects/trade-pulse)
+2026-12-16T11:13:32.653+08:00  INFO 3101395 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-16T11:13:36.820+08:00  INFO 3101395 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-16T11:13:37.482+08:00  INFO 3101395 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 642 ms. Found 57 JPA repository interfaces.
+2026-12-16T11:13:39.701+08:00  INFO 3101395 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-16T11:13:39.742+08:00  INFO 3101395 --- [tradepulse] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-16T11:13:39.742+08:00  INFO 3101395 --- [tradepulse] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-16T11:13:39.773+08:00  INFO 3101395 --- [tradepulse] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 6950 ms
+2026-12-16T11:13:40.747+08:00  INFO 3101395 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-16T11:13:41.011+08:00  INFO 3101395 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@1ce2029b
+2026-12-16T11:13:41.017+08:00  INFO 3101395 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-16T11:13:41.054+08:00  INFO 3101395 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false (PostgreSQL 16.16)
+2026-12-16T11:13:41.291+08:00  INFO 3101395 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.131s)
+2026-12-16T11:13:41.311+08:00  INFO 3101395 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 62
+2026-12-16T11:13:41.315+08:00  INFO 3101395 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-16T11:13:41.605+08:00  INFO 3101395 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-16T11:13:41.699+08:00  INFO 3101395 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-16T11:13:42.499+08:00  INFO 3101395 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-16T11:13:42.645+08:00  INFO 3101395 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse_e2e/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-16T11:13:45.049+08:00  INFO 3101395 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-16T11:13:45.140+08:00  INFO 3101395 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-16T11:13:45.225+08:00  INFO 3101395 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-16T11:13:51.369+08:00  INFO 3101395 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-16T11:13:51.502+08:00  INFO 3101395 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-16T11:13:51.539+08:00  INFO 3101395 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 20.004 seconds (process running for 21.409)
+2026-12-16T11:13:51.551+08:00  INFO 3101395 --- [tradepulse] [notify-listener] c.t.marketdata.ws.CandleNotifyListener   : Listening on PG channel candle_updated
+2026-12-16T11:13:51.993+08:00  INFO 3101395 --- [tradepulse] [omcat-handler-0] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-16T11:13:51.998+08:00  INFO 3101395 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-16T11:13:52.003+08:00  INFO 3101395 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Completed initialization in 1 ms
+2026-12-16T11:13:53.850+08:00  INFO 3101395 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号计划 TTL 过期：4 个 DRAFT 计划已置为 EXPIRED
+2026-12-16T11:14:21.731+08:00  INFO 3101395 --- [tradepulse] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-16T11:14:21.735+08:00  INFO 3101395 --- [tradepulse] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-12-16T11:14:21.807+08:00  INFO 3101395 --- [tradepulse] [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-16T11:14:21.813+08:00  INFO 3101395 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-16T11:14:21.820+08:00  INFO 3101395 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-16T11:14:24.807+08:00  INFO 3103140 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Starting TradePulseApplication v0.1.0-SNAPSHOT using Java 25.0.3 with PID 3103140 (/tmp/pir-r9-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar started by root in /root/workspace/projects/trade-pulse)
+2026-12-16T11:14:24.824+08:00  INFO 3103140 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-16T11:14:27.987+08:00  INFO 3103140 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-16T11:14:28.586+08:00  INFO 3103140 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 578 ms. Found 57 JPA repository interfaces.
+2026-12-16T11:14:30.231+08:00  INFO 3103140 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-16T11:14:30.263+08:00  INFO 3103140 --- [tradepulse] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-16T11:14:30.264+08:00  INFO 3103140 --- [tradepulse] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-16T11:14:30.289+08:00  INFO 3103140 --- [tradepulse] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 5255 ms
+2026-12-16T11:14:31.393+08:00  INFO 3103140 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-16T11:14:31.833+08:00  INFO 3103140 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@36330be8
+2026-12-16T11:14:31.835+08:00  INFO 3103140 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-16T11:14:31.875+08:00  INFO 3103140 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false (PostgreSQL 16.16)
+2026-12-16T11:14:32.203+08:00  INFO 3103140 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.237s)
+2026-12-16T11:14:32.265+08:00  INFO 3103140 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 62
+2026-12-16T11:14:32.283+08:00  INFO 3103140 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-16T11:14:32.685+08:00  INFO 3103140 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-16T11:14:32.817+08:00  INFO 3103140 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-16T11:14:33.678+08:00  INFO 3103140 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-16T11:14:33.792+08:00  INFO 3103140 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse_e2e/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-16T11:14:35.935+08:00  INFO 3103140 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-16T11:14:36.020+08:00  INFO 3103140 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-16T11:14:36.112+08:00  INFO 3103140 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-16T11:14:41.165+08:00  INFO 3103140 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-16T11:14:41.273+08:00  INFO 3103140 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-16T11:14:41.307+08:00  INFO 3103140 --- [tradepulse] [notify-listener] c.t.marketdata.ws.CandleNotifyListener   : Listening on PG channel candle_updated
+2026-12-16T11:14:41.309+08:00  INFO 3103140 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 17.716 seconds (process running for 18.563)
+2026-12-16T11:14:42.347+08:00  INFO 3103140 --- [tradepulse] [omcat-handler-0] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-16T11:14:42.347+08:00  INFO 3103140 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-16T11:14:42.351+08:00  INFO 3103140 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Completed initialization in 4 ms
+2026-12-16T11:20:00.508+08:00  WARN 3103140 --- [tradepulse] [   scheduling-3] c.t.m.s.InstrumentTradingFilterService   : 交易规则批量刷新失败（已跳过）：venue=BINANCE, error=I/O error on GET request for "https://api.binance.com/api/v3/exchangeInfo": Connection reset
+2026-12-16T11:20:05.509+08:00  WARN 3103140 --- [tradepulse] [   scheduling-3] c.t.m.s.InstrumentTradingFilterService   : 交易规则批量刷新失败（已跳过）：venue=OKX, error=I/O error on GET request for "https://www.okx.com/api/v5/public/instruments": Connect timed out
+2026-12-16T11:25:25.069+08:00  INFO 3103140 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号计划 TTL 过期：1 个 DRAFT 计划已置为 EXPIRED
+2026-12-16T11:30:43.496+08:00  INFO 3103140 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 2 笔
+2026-12-16T11:36:12.144+08:00  INFO 3103140 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 订单回退核对：1 个计划已按订单结果更新（被拒回退待执行 / 撤单终止）
+2026-12-16T11:41:11.715+08:00  INFO 3103140 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #314 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-16T03:40:00Z 早于交易 116 生效时间 2026-12-16T03:40:50.023427Z
+2026-12-16T11:45:43.657+08:00  INFO 3103140 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-16T11:51:10.710+08:00  INFO 3103140 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #316 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-16T03:45:00Z 距今 370 秒 > 300
+2026-12-16T11:51:10.714+08:00  INFO 3103140 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #317 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-16T03:50:00Z 早于交易 117 生效时间 2026-12-16T03:50:50.021211Z
+2026-12-16T12:04:41.653+08:00  INFO 3103140 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 计划过期扫描：1 个 APPROVED 计划已置为 EXPIRED
+2026-12-16T12:05:26.417+08:00  INFO 3103140 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号计划 TTL 过期：2 个 DRAFT 计划已置为 EXPIRED
+2026-12-16T12:30:44.248+08:00  INFO 3103140 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 2 笔
+2026-12-16T12:35:03.512+08:00  INFO 3103140 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #323 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-16T04:35:00Z 早于交易 144 生效时间 2026-12-16T04:35:02.032832Z
+2026-12-16T12:45:22.950+08:00  INFO 3103140 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #324 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-16T04:40:00Z 距今 322 秒 > 300
+2026-12-16T12:49:41.676+08:00  INFO 3103140 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 计划过期扫描：1 个 APPROVED 计划已置为 EXPIRED
+2026-12-16T12:50:25.129+08:00  INFO 3103140 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号计划 TTL 过期：2 个 DRAFT 计划已置为 EXPIRED
+2026-12-16T12:50:44.466+08:00  INFO 3103140 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-16T13:10:44.743+08:00  INFO 3103140 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 2 笔
+2026-12-16T15:35:19.318+08:00  INFO 3103140 --- [tradepulse] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-16T15:35:19.333+08:00  INFO 3103140 --- [tradepulse] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-12-16T15:35:19.506+08:00  INFO 3103140 --- [tradepulse] [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-16T15:35:19.524+08:00  INFO 3103140 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-16T15:35:19.555+08:00  INFO 3103140 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-16T15:35:23.327+08:00  INFO 3279248 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Starting TradePulseApplication v0.1.0-SNAPSHOT using Java 25.0.3 with PID 3279248 (/tmp/pir-r10-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar started by root in /root/workspace/projects/trade-pulse)
+2026-12-16T15:35:23.355+08:00  INFO 3279248 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-16T15:35:26.866+08:00  INFO 3279248 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-16T15:35:27.391+08:00  INFO 3279248 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 513 ms. Found 57 JPA repository interfaces.
+2026-12-16T15:35:29.213+08:00  INFO 3279248 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-16T15:35:29.231+08:00  INFO 3279248 --- [tradepulse] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-16T15:35:29.231+08:00  INFO 3279248 --- [tradepulse] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-16T15:35:29.298+08:00  INFO 3279248 --- [tradepulse] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 5733 ms
+2026-12-16T15:35:30.310+08:00  INFO 3279248 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-16T15:35:30.745+08:00  INFO 3279248 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@67b3960b
+2026-12-16T15:35:30.748+08:00  INFO 3279248 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-16T15:35:30.811+08:00  INFO 3279248 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false (PostgreSQL 16.16)
+2026-12-16T15:35:31.272+08:00  INFO 3279248 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.314s)
+2026-12-16T15:35:31.314+08:00  INFO 3279248 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 62
+2026-12-16T15:35:31.329+08:00  INFO 3279248 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-16T15:35:31.626+08:00  INFO 3279248 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-16T15:35:31.690+08:00  INFO 3279248 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-16T15:35:32.612+08:00  INFO 3279248 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-16T15:35:32.758+08:00  INFO 3279248 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse_e2e/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-16T15:35:36.258+08:00  INFO 3279248 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-16T15:35:36.402+08:00  INFO 3279248 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-16T15:35:36.512+08:00  INFO 3279248 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-16T15:35:44.315+08:00  INFO 3279248 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-16T15:35:44.627+08:00  INFO 3279248 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-16T15:35:44.674+08:00  INFO 3279248 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 22.517 seconds (process running for 23.867)
+2026-12-16T15:35:44.702+08:00  INFO 3279248 --- [tradepulse] [notify-listener] c.t.marketdata.ws.CandleNotifyListener   : Listening on PG channel candle_updated
+2026-12-16T15:35:45.636+08:00  INFO 3279248 --- [tradepulse] [omcat-handler-0] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-16T15:35:45.637+08:00  INFO 3279248 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-16T15:35:45.639+08:00  INFO 3279248 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-16T15:55:47.317+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 2 笔
+2026-12-16T16:01:15.731+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 订单回退核对：1 个计划已按订单结果更新（被拒回退待执行 / 撤单终止）
+2026-12-16T16:06:11.143+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #336 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-16T08:05:00Z 早于交易 162 生效时间 2026-12-16T08:05:50.030515Z
+2026-12-16T16:10:47.517+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-16T16:16:11.325+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #338 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-16T08:10:00Z 距今 371 秒 > 300
+2026-12-16T16:16:11.329+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #339 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-16T08:15:00Z 早于交易 163 生效时间 2026-12-16T08:15:50.020768Z
+2026-12-16T19:37:47.354+08:00  INFO 3279248 --- [tradepulse] [cat-handler-993] c.t.trade.service.TradeTaskService       : 订阅 ac503371-2c62-4a65-89fb-521e1ddd507b 已懒迁移为 IMPORTED 交易
+2026-12-16T19:37:47.609+08:00  INFO 3279248 --- [tradepulse] [at-handler-1004] c.t.trade.service.TradeTaskService       : 订阅 927ced3e-5d2d-45c7-8056-9c95ccfd1220 已懒迁移为 IMPORTED 交易
+2026-12-16T19:37:47.870+08:00  INFO 3279248 --- [tradepulse] [at-handler-1020] c.t.trade.service.TradeTaskService       : 订阅 48857aef-ee6e-41ce-b927-fce84e06d06c 已懒迁移为 IMPORTED 交易
+2026-12-16T19:37:48.030+08:00  INFO 3279248 --- [tradepulse] [at-handler-1033] c.t.trade.service.TradeTaskService       : 订阅 1fc928ac-622a-45e6-b2cf-25b12cc61302 已懒迁移为 IMPORTED 交易
+2026-12-16T19:45:50.630+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 5 笔
+2026-12-16T20:00:02.876+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #350 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-16T12:00:00Z 早于交易 180 生效时间 2026-12-16T12:00:02.031448Z
+2026-12-16T20:10:23.473+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #351 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-16T12:05:00Z 距今 323 秒 > 300
+2026-12-16T20:15:51.046+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-16T20:45:45.371+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 计划过期扫描：1 个 APPROVED 计划已置为 EXPIRED
+2026-12-16T21:00:45.381+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 计划过期扫描：1 个 APPROVED 计划已置为 EXPIRED
+2026-12-16T21:15:45.390+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 计划过期扫描：1 个 APPROVED 计划已置为 EXPIRED
+2026-12-17T01:10:45.494+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 计划过期扫描：1 个 APPROVED 计划已置为 EXPIRED
+2026-12-17T01:25:45.528+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 计划过期扫描：1 个 APPROVED 计划已置为 EXPIRED
+2026-12-17T01:40:45.538+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 计划过期扫描：1 个 APPROVED 计划已置为 EXPIRED
+2026-12-17T02:55:01.872+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号计划 TTL 过期：3 个 DRAFT 计划已置为 EXPIRED
+2026-12-17T02:55:06.879+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号计划 TTL 过期：1 个 DRAFT 计划已置为 EXPIRED
+2026-12-17T02:55:11.886+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号计划 TTL 过期：1 个 DRAFT 计划已置为 EXPIRED
+2026-12-17T02:55:45.573+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 计划过期扫描：7 个 APPROVED 计划已置为 EXPIRED
+2026-12-17T03:00:04.682+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号计划 TTL 过期：5 个 DRAFT 计划已置为 EXPIRED
+2026-12-17T03:00:45.583+08:00  INFO 3279248 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 计划过期扫描：7 个 APPROVED 计划已置为 EXPIRED

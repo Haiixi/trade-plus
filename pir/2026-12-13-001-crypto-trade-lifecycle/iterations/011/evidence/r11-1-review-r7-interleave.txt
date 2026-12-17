@@ -1,0 +1,9 @@
+== 评审者脚本 review-interleave.py（第 7 轮，原样复跑） ==
+REVIEW rejected order after reconcile=APPROVED note=订单被拒：review；已回退为待执行，需重新预检
+REVIEW rejected order retry HTTP=409 after=REJECTED note=原订单已被拒，未重复下单；计划不再执行 orders=[REJECTED]
+REVIEW disable waiting for execution
+REVIEW execute HTTP=200 final enabled=false orders=[CANCELLED]
+Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.060 s -- in com.tradepulse.position.service.PositionPlanReconcilerTest
+Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 27.11 s -- in com.tradepulse.trade.TradePlanOpeningGuardApiTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.975 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+exit=0

@@ -1,0 +1,17 @@
+== R11 主会话补充复跑（重跑）：撮合引擎保证金 / 强平契约测试 ==
+说明: 主会话补充验收（重跑）：PaperMarginEngineContractTest 需要仓库布局里有 runtime/python（它在该目录下用虚拟环境的
+解释器跑保证金与强平的 Python 集成测试）。第一次补充复跑的一次性副本只复制了 pom 与 tradepulse-bootstrap，
+该用例因找不到仓库根目录而报错（环境限制，不是断言失败）。这里把 runtime/python（不含 .venv 与缓存）也复制进
+一次性副本，并用 PAPER_ENGINE_PYTHON 指向仓库的虚拟环境解释器后重跑；不在仓库里运行 Maven，不写仓库目录。
+副本: /tmp/pir-r11-accept-build（一次性；pom、tradepulse-bootstrap 与 runtime/python，不含 .venv 与缓存）
+PAPER_ENGINE_PYTHON=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=PaperMarginEngineContractTest test
+start 2026-12-17T01:03:02Z
+end 2026-12-17T01:03:34Z
+mvn exit=0
+[pytest margin+liquidation] 15 passed in 2.55s
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.296 s -- in com.tradepulse.paper.PaperMarginEngineContractTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+仓库 runtime/python 下是否被写入缓存（应为 0）: 0
+EXIT=0

@@ -1,0 +1,8 @@
+== R7-1 legacy sweep（只读 SQL；连接串/口令不输出） ==
+started_utc_approx=see first attempt line
+finished_utc=2026-12-15T10:10:25Z
+query=select id, trade_task_id, status, execution_note from position_plans where order_public_id in (select public_id from orders where status='CANCELLED') order by id
+2026-12-15T10:10:25Z attempt=1 rows=[(19, 67, 'REJECTED', '订单已撤销：订单已取消；计划不再执行，不会补单'), (27, 73, 'REJECTED', '订单已撤销：订单已取消；计划不再执行，不会补单')]
+target_rows_19_27=[(19, 67, 'REJECTED', '订单已撤销：订单已取消；计划不再执行，不会补单'), (27, 73, 'REJECTED', '订单已撤销：订单已取消；计划不再执行，不会补单')]
+all_requires_rejected_note=True
+LEGACY_SWEEP=PASS

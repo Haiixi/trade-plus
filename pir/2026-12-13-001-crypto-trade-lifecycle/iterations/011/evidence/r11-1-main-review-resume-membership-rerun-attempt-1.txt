@@ -1,0 +1,7 @@
+UTC_START=2026-12-16T23:04:24Z
+COMMAND=python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/009/evidence/review-resume-membership.py
+CWD=/root/workspace/projects/trade-pulse
+HEAD=be198625602b82572dfd27949afd4f08a233f338
+说明: 评审者的第 9 轮原脚本未改；10 项都应通过。
+python3: can't open file '/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/009/evidence/review-resume-membership.py': [Errno 2] No such file or directory
+EXIT=2

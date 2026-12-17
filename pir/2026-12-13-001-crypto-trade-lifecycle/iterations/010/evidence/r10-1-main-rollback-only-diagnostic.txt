@@ -1,0 +1,14 @@
+UTC_START=2026-12-16T07:37:09Z
+说明: 复跑实施子智能体的一次性诊断类 R10RollbackOnlyDiagnosticTest（复制自 /tmp/pir-r10-test-build/diag-after，未进入仓库）。
+预期: 对已被并发删除的行，refresh(task, PESSIMISTIC_WRITE) 抛 EntityNotFoundException 且事务被标记只回滚（true/true）；新的 tradeTaskLock.lock 抛 EntityNotFoundException 但不标记（false/false）。
+诊断副本 src/main 与工作区差异条数=0
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=R10RollbackOnlyDiagnosticTest test
+mvn exit=0
+R10 diag mode=refresh-pessimistic-write exception=EntityNotFoundException springTransactionRollbackOnly=true entityTransactionRollbackOnly=true
+R10 diag mode=tradeTaskLock.lock exception=EntityNotFoundException springTransactionRollbackOnly=false entityTransactionRollbackOnly=false
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 16.82 s -- in com.tradepulse.trade.service.R10RollbackOnlyDiagnosticTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+R10 diag mode=refresh-pessimistic-write exception=EntityNotFoundException springTransactionRollbackOnly=true entityTransactionRollbackOnly=true
+R10 diag mode=tradeTaskLock.lock exception=EntityNotFoundException springTransactionRollbackOnly=false entityTransactionRollbackOnly=false
+EXIT=0

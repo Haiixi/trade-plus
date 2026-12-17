@@ -1,0 +1,36 @@
+== R7-1 主会话验收：隔离构建目录复跑 Java 定向测试（不改动任何文件） ==
+生成时间（UTC）: 2026-12-15T10:08:25Z   HEAD: be198625602b82572dfd27949afd4f08a233f338
+构建目录: /tmp/pir-r7-build（src 与 pom.xml 已与工作区逐字节比对一致）
+jar: 71e3236c9e9443d9a4559bfa29cb2d8a56960ad3140fbc8f1452078c78b3c7f9
+
+start 10:04:57Z
+end 10:05:48Z
+mvn exit=0
+      1 Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.386 s -- in com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+      1 Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.009 s -- in com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest
+      1 Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.363 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+      1 Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.619 s -- in com.tradepulse.position.api.PositionPlanLifecycleApiTest
+      1 Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.013 s -- in com.tradepulse.position.service.OrderTokenStoreTest
+      1 Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.923 s -- in com.tradepulse.position.api.ExecutionModeLinkageApiTest
+      1 Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.275 s -- in com.tradepulse.trade.TradeTaskApiTest
+      1 Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.419 s -- in com.tradepulse.position.service.SignalPlanPollerTest
+      1 Tests run: 30, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.736 s -- in com.tradepulse.position.service.PositionPlanServiceTest
+      1 Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.313 s -- in com.tradepulse.account.AccountManagementApiTest
+      1 Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.022 s -- in com.tradepulse.position.service.PositionPlanReconcilerTest
+      1 Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 23.47 s -- in com.tradepulse.trade.TradePlanOpeningGuardApiTest
+selected classes: 12 | tests: 192 failures: 0 errors: 0 skipped: 0
+
+命令: cd /tmp/pir-r7-build && mvn -o -q -pl tradepulse-bootstrap '-Dtest=TradePlanOpeningGuardApiTest,PositionPlanLifecycleApiTest,TradeTaskApiTest,SignalPlanPollerTest,SignalPlanPollerTradeBoundaryTest,AccountManagementApiTest,OrderTokenStoreTest,TradeTaskDiagnosisServiceTest,FrozenAccountOrderOpeningGateTest,PositionPlanReconcilerTest,PositionPlanServiceTest,ExecutionModeLinkageApiTest' test
+surefire 报告时间（本地时区）:
+com.tradepulse.account.AccountManagementApiTest.txt
+com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest.txt
+com.tradepulse.position.api.ExecutionModeLinkageApiTest.txt
+com.tradepulse.position.api.PositionPlanLifecycleApiTest.txt
+com.tradepulse.position.service.OrderTokenStoreTest.txt
+com.tradepulse.position.service.PositionPlanReconcilerTest.txt
+com.tradepulse.position.service.PositionPlanServiceTest.txt
+com.tradepulse.position.service.SignalPlanPollerTest.txt
+com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest.txt
+com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.txt
+com.tradepulse.trade.TradePlanOpeningGuardApiTest.txt
+com.tradepulse.trade.TradeTaskApiTest.txt

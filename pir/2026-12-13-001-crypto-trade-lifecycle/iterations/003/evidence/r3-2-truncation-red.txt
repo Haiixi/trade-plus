@@ -1,0 +1,41 @@
+$ runtime/python/.venv/bin/python -B -m pytest -q -p no:cacheprovider runtime/python/tests/test_strategy_runner_event_order.py::test_window_with_future_bars_is_truncated_at_event
+# implementation: engine.py with the pre-fix block (no local truncation at event bar)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+______________ test_window_with_future_bars_is_truncated_at_event ______________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x747b97710d40>
+
+    def test_window_with_future_bars_is_truncated_at_event(monkeypatch):
+        """R3: a fetch_bars stand-in that ignores ``up_to`` must not leak future bars.
+    
+        The engine must locate the event bar inside the returned window and cut the
+        window there, so the event is the last bar even when a caller breaks the
+        ``up_to`` contract. Otherwise ``bars[-2]`` is a bar *after* the event and
+        warmup replays future bars.
+        """
+        closes = [13, 13, 13, 9, 14]
+        bars = _bars_with_closes(closes)
+    
+        def ignoring_cutoff(conn, instrument_id, interval, limit, *, up_to=None):
+            return bars[-limit:]
+    
+        at_four = _replay(
+            monkeypatch, [4], closes=closes, fetch_bars=ignoring_cutoff
+        )
+>       assert _decisions(at_four) == [(4, "SELL", 13.0, pytest.approx(35 / 3))]
+E       AssertionError: assert [] == [(4, 'SELL', ...66 ± 1.2e-05)]
+E         
+E         Right contains one more item: (4, 'SELL', 13.0, 11.666666666666666 ± 1.2e-05)
+E         Use -v to get more diff
+
+runtime/python/tests/test_strategy_runner_event_order.py:488: AssertionError
+=========================== short test summary info ============================
+FAILED runtime/python/tests/test_strategy_runner_event_order.py::test_window_with_future_bars_is_truncated_at_event
+1 failed in 0.26s
+EXIT=1
+
+# Probe on the same pre-fix engine: fetch_bars ignores up_to, returns all 5 bars.
+PREV_SMA day4 decisions: []
+PROBE day 3: n_bars=5 warmup_max_before=4 sma=12.0
+PROBE day 4: n_bars=5 warmup_max_before=4 sma=12.0

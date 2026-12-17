@@ -1,0 +1,116 @@
+[PASS] 签名接口 checkpoints 返回 200: status=200 body={'items': [{'symbol': 'BTCUSDT', 'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '5m', 'latestOpenTime': '2026-12-13T15:10:00Z', 'missingBarsIn72h': 857, 'lagSeconds': 49073}]}
+[PASS] checkpoints 回显 BTCUSDT: [{"symbol": "BTCUSDT", "instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "latestOpenTime": "2026-12-13T15:10:00Z", "missingBarsIn72h": 857, "lagSeconds": 49073}]
+[ok] 签名校验通过（checkpoints 200）：[{"symbol": "BTCUSDT", "instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "latestOpenTime": "2026-12-13T15:10:00Z", "missingBarsIn72h": 857, "lagSeconds": 49073}]
+B（对齐边界）= 2026-12-14T04:55:00Z
+本次标的：BINANCE:SPOT:PIRVSHRRUSDT
+[PASS] 预热 K 线投递返回 200: status=200 body={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRVSHRRUSDT", "instrumentId": "BINANCE:SPOT:PIRVSHRRUSDT", "interval": "5m", "latestOpenTime": "2026-12-14T04:45:00Z", "missingBarsIn72h": 858, "lagSeconds": 173}]}
+[PASS] 预热 6 根 K 线全部写入（创建新标的）: {"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRVSHRRUSDT", "instrumentId": "BINANCE:SPOT:PIRVSHRRUSDT", "interval": "5m", "latestOpenTime": "2026-12-14T04:45:00Z", "missingBarsIn72h": 858, "lagSeconds": 173}]}
+[ok] 预热 K 线：2026-12-14T04:20:00Z … 2026-12-14T04:45:00Z
+[ok] 注册用户：pir-r2-20261214045253-****@tradepulse.local
+[PASS] POST /api/v1/accounts 返回 201: status=201
+[PASS] 账户 publicId 非空: {"publicId": "b145c4d7-b5a5-4285-8f25-fa395158bbd9", "name": "PIRVSHRRUSDT PAPER 045253", "category": "CRYPTO", "mode": "PAPER", "status": "ACTIVE", "assetClass": "CRYPTO", "currency": "USDT", "cash": "10000", "venue": "BINANCE", "balanceSource": "SYSTEM", "notes": null, "testAccount": false, "froze
+[PASS] 账户为 CRYPTO/PAPER/BINANCE、现金 10000: {"category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "cash": "10000"}
+[PASS] GET 账户详情现金为 10000: cash=10000
+[PASS] POST /api/v1/custom-indicators 返回 201: status=201
+[PASS] 指标为 ACTIVE、overlay=True、warmup=3: {"status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+[PASS] 指标 publicId 非空
+[PASS] POST /api/v1/strategies 返回 201: status=201
+[PASS] 策略为 ACTIVE: status=ACTIVE
+[PASS] 策略最新版本源码 sha256 与提交一致: versionNo=1
+[PASS] 策略 publicId 非空
+[PASS] POST /api/v1/trade-tasks 返回 201: status=201
+[PASS] 交易 publicId 非空
+[PASS] 新交易默认关闭：enabled=false / status=OFF / ordersCount=0: {"enabled": false, "status": "OFF", "ordersCount": 0, "allocationPublicId": null}
+[ok] 对象已创建：account=b145c4d7-b5a5-4285-8f25-fa395158bbd9 indicator=c6090881-b7ec-48d0-9f4e-e6c7c9977995 strategy=d0f21554-91d7-46ab-93a6-a66b3f0ccee7 v1 task=e5f5ee22-9b9a-4ed9-96a5-47956475c9d1
+  … 等待 128s 到 2026-12-14T04:55:02Z（对齐边界 B+2s，P 已收盘）
+[PASS] 启用时刻不早于 P 的收盘时间 B: now=2026-12-14T04:55:02Z B=2026-12-14T04:55:00Z
+[PASS] POST /enable 返回 200: status=200 body={'ok': True, 'task': {'publicId': 'e5f5ee22-9b9a-4ed9-96a5-47956475c9d1', 'name': 'PIRVSHRRUSDT e2e task', 'origin': 'MANUAL', 'archived': False, 'accountPublicId': 'b145c4d7-b5a5-4285-8f25-fa395158bbd9', 'accountName': 'PIRVSHRRUSDT PAPER 045253', 'accountCategory': 'CRYPTO', 'accountMode': 'PAPER', 'accountStatus': 'ACTIVE', 'strategyPublicId': 'd0f21554-91d7-46ab-93a6-a66b3f0ccee7', 'strategyName': 'PIRVSHRRUSDT sma-cross', 'strategyStatus': 'ACTIVE', 'instrumentId': 'BINANCE:SPOT:PIRVSHRRUSDT', 'interval': '5m', 'executionMode': 'AUTO', 'amount': '1000', 'usedAmount': '0', 'allocatedAmount': '1000', 'sharedBucket': True, 'allocationPublicId': 'd35478c2-5634-4652-a591-a1bc4ccac130', 'riskPct': None, 'maxNotionalPerOrder': None, 'maxAutoOrdersPerDay': None, 'enabled': True, 'status': 'RUNNING', 'pauseReason': None, 'authStatus': None, 'lastSignalAt': None, 'lastOrderAt': None, 'ordersCount': 0, 'realizedPnl': '0', 'unrealizedPnl': '0', 'todayRealizedPnl': '0', 'fees': '0', 'closedTrades': 0, 'winCount': 0, 'maxDrawdown': '0', 'blockedCount': 0, 'profitFactor': None, 'expectancy': None, 'notes': None, 'scheduledStartAt': None, 'expiresAt': None, 'autoStartAttemptedAt': None, 'createdAt': '2026-12-14T04:52:53.994126Z', 'updatedAt': '2026-12-14T04:55:02.019071535Z'}, 'noticeZh': None, 'failures': []}
+[PASS] 开启响应 ok=true: {"ok": true, "task": {"publicId": "e5f5ee22-9b9a-4ed9-96a5-47956475c9d1", "name": "PIRVSHRRUSDT e2e task", "origin": "MANUAL", "archived": false, "accountPublicId": "b145c4d7-b5a5-4285-8f25-fa395158bbd9", "accountName": "PIRVSHRRUSDT PAPER 045253", "accountCategory": "CRYPTO", "accountMode": "PAPER", "accountStatus": "ACTIVE", "strategyPublicId": "d0f21554-91d7-46ab-93a6-a66b3f0ccee7", "strategyNa
+[PASS] 开启后 status=RUNNING、enabled=true、资金桶非空: {"enabled": true, "status": "RUNNING", "allocationPublicId": "d35478c2-5634-4652-a591-a1bc4ccac130"}
+[PASS] 服务端启用时间晚于 P 的收盘时间 B: enabledAt=2026-12-14T04:55:02Z B=2026-12-14T04:55:00Z
+[PASS] GET 交易详情：RUNNING、资金桶一致、未产生订单: {"status": "RUNNING", "allocationPublicId": "d35478c2-5634-4652-a591-a1bc4ccac130", "ordersCount": 0}
+[ok] 任务已开启：enabledAt=2026-12-14T04:55:02Z 资金桶=d35478c2-5634-4652-a591-a1bc4ccac130
+[PASS] 投递 P（开启前已收盘）返回 200: status=200
+[PASS] P 为新增 K 线（received=1 changed=1 unchanged=0）: {"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRVSHRRUSDT", "instrumentId": "BINANCE:SPOT:PIRVSHRRUSDT", "interval": "5m", "latestOpenTime": "2026-12-14T04:50:00Z", "missingBarsIn72h": 857, "lagSeconds": 2}]}
+  … 已见 P 信号，等待 12s 观察是否建计划/下单
+[PASS] P 信号已补算且仅 1 条（开启后补算写出信号）: signals=1
+[FAIL] 零单：plans / orders / shadow-orders 均为 0: plans=1 orders=1 shadows=0
+[ABORT] 零单：plans / orders / shadow-orders 均为 0: plans=1 orders=1 shadows=0
+
+stage               signals   plans    orders   fills    positions   shadows   cash                
+------------------  --------  -------  -------  -------  ----------  --------  --------------------
+setup (OFF)         0         0        0        0        0           0         10000               
+
+证据 JSON：/tmp/pir-r2-evidence/red/paper_lifecycle_20261214T045253Z.json
+
+JSON 汇总：
+{
+  "ok": false,
+  "error": "零单：plans / orders / shadow-orders 均为 0: plans=1 orders=1 shadows=0",
+  "startedAt": "2026-12-14T04:52:53Z",
+  "finishedAt": "2026-12-14T04:55:15Z",
+  "durationSec": 141.7,
+  "config": {
+    "apiBase": "http://127.0.0.1:18080",
+    "waitTimeoutSec": 120.0,
+    "javaLogPath": null,
+    "skipBoundaryWait": false
+  },
+  "freshnessGuaranteed": true,
+  "B": "2026-12-14T04:55:00Z",
+  "objects": {
+    "symbol": "PIRVSHRRUSDT",
+    "instrumentId": "BINANCE:SPOT:PIRVSHRRUSDT",
+    "email": "pir-r2-20261214045253-****@tradepulse.local",
+    "accountPublicId": "b145c4d7-b5a5-4285-8f25-fa395158bbd9",
+    "indicatorPublicId": "c6090881-b7ec-48d0-9f4e-e6c7c9977995",
+    "strategyPublicId": "d0f21554-91d7-46ab-93a6-a66b3f0ccee7",
+    "strategyVersionNo": 1,
+    "strategySourceSha256": "49052941dd1e1695ba5942cdce7b7968f048cfa8b4e167fb33f57819ebeeaa53",
+    "tradeTaskPublicId": "e5f5ee22-9b9a-4ed9-96a5-47956475c9d1",
+    "allocationPublicId": "d35478c2-5634-4652-a591-a1bc4ccac130",
+    "enabledAt": "2026-12-14T04:55:02Z",
+    "pOpen": "2026-12-14T04:50:00Z",
+    "sOpen": "2026-12-14T04:55:00Z",
+    "fOpen": "2026-12-14T05:00:00Z",
+    "fSignalId": null,
+    "orderPublicId": null,
+    "orderBucketProof": null
+  },
+  "signatureCheck": {
+    "status": 200,
+    "items": [
+      {
+        "symbol": "BTCUSDT",
+        "instrumentId": "BINANCE:SPOT:BTCUSDT",
+        "interval": "5m",
+        "latestOpenTime": "2026-12-13T15:10:00Z",
+        "missingBarsIn72h": 857,
+        "lagSeconds": 49073
+      }
+    ]
+  },
+  "repostResponse": null,
+  "amounts": null,
+  "stages": [
+    {
+      "stage": "setup (OFF)",
+      "signals": 0,
+      "plans": 0,
+      "orders": 0,
+      "fills": 0,
+      "positions": 0,
+      "shadows": 0,
+      "cash": "10000"
+    }
+  ],
+  "notes": [],
+  "checksSummary": {
+    "total": 28,
+    "failed": 1
+  }
+}
+
+[FAIL] 零单：plans / orders / shadow-orders 均为 0: plans=1 orders=1 shadows=0
+RESULT: FAIL
+check exit=1

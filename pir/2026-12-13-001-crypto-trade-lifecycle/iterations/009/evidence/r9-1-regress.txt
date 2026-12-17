@@ -1,0 +1,140 @@
+== R9-1 回归证据（after fix，隔离栈；按实际执行顺序串行记录） ==
+repo: /root/workspace/projects/trade-pulse
+branch: features/261213-trend-smc-full-chain
+HEAD: be198625602b82572dfd27949afd4f08a233f338
+probe_running_note: 本节在阶段 4 成员探测等待 K 线边界期间执行（只读/独立进程，不触碰隔离栈进程）
+
+== Step 1: Web 七个测试文件 ==
+cmd: cd apps/web && node --experimental-strip-types --test tests/shadowReasonLabel.test.ts tests/shadowOrders.test.ts tests/enumLabels.test.ts tests/tradeFilters.test.ts tests/tradeFormat.test.ts tests/accountFilters.test.ts tests/positionMath.test.ts
+start (UTC): 2026-12-16T04:24:19Z
+end (UTC):   2026-12-16T04:24:20Z
+exit: 0
+# tests 128 # pass 128 # fail 0 # cancelled 0 # skipped 0 # todo 0 
+
+== Step 2: TypeScript 检查（apps/web tsc -b） ==
+cmd: cd apps/web && ./node_modules/.bin/tsc -b --pretty false
+start (UTC): 2026-12-16T04:24:20Z
+end (UTC):   2026-12-16T04:24:33Z
+exit: 0
+output: (empty)
+
+== Step 3: Python 全量 ==
+cmd: cd runtime/python && env -u PG_DSN .venv/bin/python -B -m pytest -q -p no:cacheprovider tests
+start (UTC): 2026-12-16T04:24:33Z
+end (UTC):   2026-12-16T04:26:59Z
+exit: 0
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+804 passed, 20 skipped, 35 warnings in 143.15s (0:02:23)
+tail saved: r9-1-python-full.txt
+
+
+== Step 4: 前五轮评审复现脚本（按顺序） ==
+--- script 1: pir/2026-12-13-001-crypto-trade-lifecycle/evidence/review-r1-ordering.py ---
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/evidence/review-r1-ordering.py
+start (UTC): 2026-12-16T04:28:58Z
+end (UTC):   2026-12-16T04:28:59Z
+exit: 0
+ordered [] delayed []
+
+--- script 2: pir/2026-12-13-001-crypto-trade-lifecycle/iterations/002/evidence/review-ordering.py ---
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/002/evidence/review-ordering.py
+start (UTC): 2026-12-16T04:28:59Z
+end (UTC):   2026-12-16T04:28:59Z
+exit: 0
+simulated insert failure before commit
+ordered [(4, 'SELL', 13.0, 11.666666666666666)] delayed [(4, 'SELL', 13.0, 11.666666666666666)] retry [(4, 'SELL', 13.0, 11.666666666666666)]
+
+--- script 3: pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-sweep.py ---
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-sweep.py
+start (UTC): 2026-12-16T04:28:59Z
+end (UTC):   2026-12-16T04:29:00Z
+exit: 0
+sweep-first sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+notify-first sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+skipped sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+
+--- script 4: pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/review-first-write.py ---
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/review-first-write.py
+start (UTC): 2026-12-16T04:29:00Z
+end (UTC):   2026-12-16T04:29:00Z
+exit: 0
+notify-first after failed 4: None {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+notify-first final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+late after failed 4: 2026-12-14 09:20:00+00:00 {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+late final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+
+--- script 5: pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-sweep-cases.py ---
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-sweep-cases.py
+start (UTC): 2026-12-16T04:29:00Z
+end (UTC):   2026-12-16T04:29:02Z
+exit: 0
+CASE count-warmup-cursor: PASS expected=5 actual=5
+CASE count-warmup-attempts: PASS expected={} actual={}
+
+RESULT: PASS all 6 cases
+
+== Step 5: F-06 替身清理检查 ==
+cmd: bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/r4-2-stub-test.sh
+start (UTC): 2026-12-16T04:29:02Z
+end (UTC):   2026-12-16T04:29:05Z
+exit: 0
+PASS  case14 帮助文案包含『不可变 ID』
+
+== 结果：PASS=107 FAIL=0 ==
+
+cmd: bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-container.sh
+start (UTC): 2026-12-16T04:29:05Z
+end (UTC):   2026-12-16T04:29:05Z
+exit: 0
+[e2e-env] 跳过删除容器 review-paper-db：归属记录的 ID 不是完整的不可变容器 ID，不按名称删除
+[e2e-env] down 完成
+
+== Step 6: 端到端链路检查（paper_lifecycle_check.py，新 jar） ==
+cmd: source /tmp/tradepulse-paper-e2e/env.sh && runtime/python/.venv/bin/python -B scripts/e2e/paper_lifecycle_check.py --out pir/2026-12-13-001-crypto-trade-lifecycle/iterations/009/evidence/r9-1-real-chain
+start (UTC): 2026-12-16T04:30:43Z
+end (UTC):   2026-12-16T04:50:38Z
+exit (REAL_CHAIN_EXIT): 0
+summary: checksSummary total=144 failed=0; RESULT: PASS（复位后首次有效上穿唯一成交，复投仍一单，金额核对全部通过）
+evidence JSON: r9-1-real-chain/paper_lifecycle_20261216T043043Z.json (startedAt=2026-12-16T04:30:43Z, finishedAt=2026-12-16T04:50:38Z, durationSec=1195.2)
+console lines: 469; PASS lines: 144
+email masking: console line 9 masked to pir-r2-20261216043043-****@tradepulse.local (JSON line 18 already masked by script)
+trade task created: id 144 (BINANCE:SPOT:PIRP0J6IUSDT, AUTO, enabled=true; chain check does not disable its own trade)
+
+== Step 7: 隔离栈状态（回归结束后） ==
+cmd: bash scripts/e2e/paper_lifecycle_env.sh status
+result: healthy (java-api 18080 HTTP 200; python-runtime 18091 HTTP 200; strategy-runner 3101352; execution-engine 3141121)
+see r9-1-stack-status-after.txt
+
+== Step 8: 回归后只读查询（trade_tasks id > 111 / accounts id > 83） ==
+query saved: r9-1-trade-tasks-after.txt
+summary: trade_tasks id>111 total=33 enabled=1 (id 144 chain-check task); accounts id>83 total=25 non_active=0 frozen_at_not_null=0
+protected enabled tasks unchanged: 1,2,3,4,5,6,32,51,52,80,111
+
+== Step 9: 敏感值扫描（本轮新建 r9-1-* 证据；只报告命中数，不输出值） ==
+scope: 31 个本轮新建文件（含 r9-1-real-chain/paper_lifecycle_20261216T043043Z.json 与 r9-1-real-chain-console.txt；不含受保护文件 r9-1-diff.patch、r9-1-fix-notes.md、r9-1-java-focused.txt、r9-1-mutation-check.txt、r9-1-review-freeze-membership-after.txt、r9-1-main-*）
+time (UTC): 2026-12-16T04:51Z
+raw value comparison (from env.sh / process env, values never printed):
+- TRADEPULSE_CRYPTO_MARKETDATA_INGEST_SECRET: 0 files
+- TRADEPULSE_INTERNAL_TOKEN: 0 files
+- full PG_DSN: 0 files
+- isolated DSN password / Java datasource password (same value): 24 files matched by literal search；经人工核对为产品名/包名/路径/邮箱域名中的通用英文词碰撞（隔离环境沿用仓库本地开发默认口令，与产品名同形），不是凭据赋值；不输出值
+contextual patterns:
+- 带口令数据库 URI: 0
+- Bearer 令牌: 0
+- JWT: 0
+- 订单令牌 ot_*: 0
+- 未脱敏邮箱字面量: 0（r9-1-real-chain-console.txt 第 9 行已从原始控制台输出按邮箱脱敏规则改写为 pir-r2-20261216043043-****@tradepulse.local；JSON 内嵌邮箱已由脚本自身脱敏）
+- password= / password: 明文（非掩码）: 2 处，均为取证脚本内用于扫描的掩码正则模式源码（r9-1-membership-probe.sh、r9-1-trade-control.sh），非凭据
+- 脚本中的测试口令构造（secrets.token_hex 动态生成）与邮箱模板：代码模板，无凭据字面量
+raw residual scan in wrappers: r9-1-smoke-wrapper.txt = RESIDUAL_SECRET_SCAN: clean；r9-1-trade-control-wrapper.txt = RESIDUAL_SECRET_SCAN: clean；r9-1-membership-probe-console.txt 第 248 行 = RESIDUAL_SECRET_SCAN: clean（另存 r9-1-membership-probe-residual-secret-scan.txt；此处指断言修正重跑后的正式输出，原输出保留为 attempt-2）
+RESULT: CLEAN (0 credential findings)
+
+
+== Step 10: 成员探测断言修正重跑（仅暂停期计划断言，按主会话口径 A） ==
+cmd: bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/009/evidence/r9-1-membership-probe.sh run（控制台输出重定向到 r9-1-membership-probe-console.txt）
+start (UTC): 2026-12-16T05:04:42Z
+end (UTC):   2026-12-16T05:10:07Z
+exit: 0（WRAPPER_EXIT=0）
+summary: checksSummary total=193 pass=193 fail=0; 193 PASS / 0 FAIL; RESULT: PASS; RESIDUAL_SECRET_SCAN: clean
+note: 修正前正式输出已原样保留为 r9-1-membership-probe-attempt-2.txt / -attempt-2-console.txt / -attempt-2-residual-secret-scan.txt / -attempt-2-execution-log-before-stop.txt（字节未改，SHA-256 前 16 位分别为 25077be0ee9f7232 / 7786f8abd90d0b75 / 964cdc65764d5f5e / e7add59298f7e757）

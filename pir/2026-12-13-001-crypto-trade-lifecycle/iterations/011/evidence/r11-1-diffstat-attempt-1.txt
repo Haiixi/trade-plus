@@ -1,0 +1,78 @@
+== git status --porcelain ==
+ M apps/web/src/features/position/components/ShadowOrdersPanel.tsx
+ M apps/web/src/features/position/shadowLabels.ts
+ M apps/web/src/features/trades/components/TradeDetail.tsx
+ M docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+ M docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+ M runtime/python/scripts/import_binance_swap_data.py
+ M runtime/python/scripts/import_cn_stock_data.py
+ M runtime/python/tests/test_strategy_runner_indicator_ctx.py
+ M runtime/python/tradepulse_runtime/chart_compute.py
+ M runtime/python/tradepulse_runtime/strategy_runner/app.py
+ M runtime/python/tradepulse_runtime/strategy_runner/db.py
+ M runtime/python/tradepulse_runtime/strategy_runner/engine.py
+ M runtime/python/tradepulse_runtime/strategy_runner/executor.py
+ M tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+ M tradepulse-bootstrap/src/main/java/com/tradepulse/account/service/AccountManagementService.java
+ M tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanReconciler.java
+ M tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanService.java
+ M tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+ M tradepulse-bootstrap/src/main/java/com/tradepulse/subscription/service/StrategySubscriptionService.java
+ M tradepulse-bootstrap/src/main/java/com/tradepulse/trade/repo/TradeTaskLogRepository.java
+ M tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+ M tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
+ M tradepulse-bootstrap/src/main/resources/application.yml
+ M tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/PositionPlanReconcilerTest.java
+ M tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/PositionPlanServiceTest.java
+ M tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/SignalPlanPollerTest.java
+ M tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
+?? apps/web/tests/shadowReasonLabel.test.ts
+?? gui-test-screenshots-r11/
+?? gui-test-screenshots-r2/
+?? gui-test-screenshots/
+?? pir/2026-12-13-001-crypto-trade-lifecycle/
+?? runtime/python/tests/test_strategy_runner_event_order.py
+?? runtime/python/tests/test_strategy_runner_role_sql.py
+?? runtime/python/tests/test_strategy_runner_sweep.py
+?? scripts/e2e/paper_lifecycle_check.py
+?? scripts/e2e/paper_lifecycle_env.sh
+?? tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
+?? tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/AccountMembershipLock.java
+?? tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskLock.java
+?? tradepulse-bootstrap/src/main/resources/db/migration/V63__drop_redundant_lookup_indexes.sql
+?? tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/SignalPlanPollerTradeBoundaryTest.java
+?? tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradePlanOpeningGuardApiTest.java
+?? tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeLegacyImportCoverageApiTest.java
+?? tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeMembershipInterleaveApiTest.java
+?? tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
+?? tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskOpeningInterleaveApiTest.java
+
+== git diff --stat ==
+ .../position/components/ShadowOrdersPanel.tsx      |   4 +-
+ apps/web/src/features/position/shadowLabels.ts     |  40 ++-
+ .../src/features/trades/components/TradeDetail.tsx |   8 +-
+ .../2026-11-29-strategy-alert-position-risk-api.md |  18 +-
+ ...26-11-29-strategy-alert-position-risk-design.md |  10 +-
+ runtime/python/scripts/import_binance_swap_data.py |   2 -
+ runtime/python/scripts/import_cn_stock_data.py     |   5 -
+ .../tests/test_strategy_runner_indicator_ctx.py    | 234 +++++++++++++-
+ runtime/python/tradepulse_runtime/chart_compute.py |  21 ++
+ .../tradepulse_runtime/strategy_runner/app.py      | 340 ++++++++++++++++++---
+ .../tradepulse_runtime/strategy_runner/db.py       |  20 +-
+ .../tradepulse_runtime/strategy_runner/engine.py   |  57 +++-
+ .../tradepulse_runtime/strategy_runner/executor.py | 323 +++++++++++++++++++-
+ .../scripts/create_runtime_sandbox_role.sql        |  26 +-
+ .../account/service/AccountManagementService.java  |  61 +++-
+ .../position/service/PositionPlanReconciler.java   | 147 +++++++--
+ .../position/service/PositionPlanService.java      |  45 ++-
+ .../position/service/SignalPlanPoller.java         |  67 +++-
+ .../service/StrategySubscriptionService.java       |  61 +++-
+ .../trade/repo/TradeTaskLogRepository.java         |  15 +
+ .../trade/service/TradeTaskDiagnosisService.java   |  41 ++-
+ .../tradepulse/trade/service/TradeTaskService.java | 185 +++++++++--
+ .../src/main/resources/application.yml             |   3 +-
+ .../service/PositionPlanReconcilerTest.java        |  83 ++++-
+ .../position/service/PositionPlanServiceTest.java  |   4 +-
+ .../position/service/SignalPlanPollerTest.java     |  19 +-
+ .../service/TradeTaskDiagnosisServiceTest.java     | 103 +++++++
+ 27 files changed, 1780 insertions(+), 162 deletions(-)

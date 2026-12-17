@@ -1,0 +1,76 @@
+
+  ...o-trade-lifecycle/iterations/011/evidence/r11-ui-wdffg519/app.js  1.1mb ⚠️
+  ...-trade-lifecycle/iterations/011/evidence/r11-ui-wdffg519/app.css  7.9kb
+
+⚡ Done in 70ms
+
+  ...o-trade-lifecycle/iterations/011/evidence/r11-ui-8mbj2gzx/app.js  1.1mb ⚠️
+  ...-trade-lifecycle/iterations/011/evidence/r11-ui-8mbj2gzx/app.css  7.9kb
+
+⚡ Done in 60ms
+UTC_START=2026-12-17T00:20:37Z
+COMMAND=python3 -B /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/011/evidence/r11-1-review-ui-after.py pir/2026-12-13-001-crypto-trade-lifecycle/iterations/011/evidence/r11-1-legacy-freeze-chain-20261217T001024Z.json
+CWD=/root/workspace/projects/trade-pulse
+JSON=pir/2026-12-13-001-crypto-trade-lifecycle/iterations/011/evidence/r11-1-legacy-freeze-chain-20261217T001024Z.json
+SCOPE_NOTE=列表页「恢复因冻结暂停的交易」入口通过真实 TradesPage/ResumeModal 走真实 fetch mock：POST /resume-by-reason 请求体与响应体来自捕获的真实数据；TradeDetail 切换按钮点击只验证 onToggleTask 回调被触发（真正 enable 请求由 TradesPage.onToggleTask 发出），不声称 TradeDetail 点击完成了恢复。
+DATA_NOTE=列表/详情/诊断/各页签/影子订单/账户/策略/options 均为新探测 r11-1-legacy-freeze-chain 捕获的真实响应；resume 响应为捕获的真实 POST resume-by-reason 响应；未编造数据，PAPER 账户下 TradeDetail 不显示影子订单页签，故 ShadowOrdersPanel 用捕获的真实影子行单独回放。
+
+== 暂停期 TradesPage（真实组件，数据=捕获的 paused.listResponse） ==
+rowText="R11 S4 001024 sma3 · BINANCE:SPOT:PIRLW068AUSDT · 5m存量导入 | R11 S4 001024 sma3 | BINANCE:SPOT:PIRLW068AUSDT | 5m · 剥头皮 | R11 S4 001024币圈账户模拟 | 0 · 整桶 1000整桶 | 已暂停暂停原因账户冻结 | 2026/12/17 08:15:02 | 0.00 | — | 2026/12/17 08:10:46 | 恢复明细编辑\n更多"
+badgeText='已暂停' pauseReason='暂停原因账户冻结' switch='恢复' resumeBtn=True/'恢复因冻结暂停的交易'
+
+== 暂停期 TradeDetail（真实组件，数据=捕获的 paused.detail 与 paused 页签） ==
+badge='已暂停' pauseReason='暂停原因账户冻结' switch='恢复' clicked='yes' logTabFound=True
+paused logs rows=[["2026/12/17 08:15:02", "MANUAL", "警告", "交易未开启或已暂停，未自动执行"], ["2026/12/17 08:10:46", "暂停", "警告", "账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）"], ["2026/12/17 08:10:46", "存量导入", "提示", "由已有的订阅执行配置导入（策略 × 标的 × 周期 BINANCE:SPOT:PIRLW068AUSDT @5m）"]]
+paused plans rows=[["2026/12/17 08:15:02", "LONG", "100", "93", "121", "14.28571428", "草稿", "交易未开启或已暂停，未自动执行"]]
+
+== 暂停期 ShadowOrdersPanel（真实组件，输入=捕获的 paused shadow-orders 行） ==
+rows=1 reasonCells=["交易未开启或已暂停\n交易未开启或已暂停，未自动执行"]
+
+== 暂停期 TradesPage 批量恢复入口（真实 ResumeModal；POST 响应=捕获的真实 resumeResponse） ==
+modalFound=True title='批量恢复' selected='589d2c18-58a9-411c-adf0-9e0ebc9cbb6a' requests=[{"accountPublicId": "589d2c18-58a9-411c-adf0-9e0ebc9cbb6a", "reason": "ACCOUNT_FROZEN"}] result="恢复 1 个，失败 0 个"
+afterResume={"phase": "resumed", "rowText": "R11 S4 001024 sma3 · BINANCE:SPOT:PIRLW068AUSDT · 5m存量导入 | R11 S4 001024 sma3 | BINANCE:SPOT:PIRLW068AUSDT | 5m · 剥头皮 | R11 S4 001024币圈账户模拟 | 142.857142 · 整桶 1000整桶 | 运行中 | 2026/12/17 08:20:02 | 0.00 | — | 2026/12/17 08:10:46 | 关闭明细编辑\n更多", "badgeText": "运行中", "pauseReasonText": null, "switchText": "关闭", "resumeBtnFound": false, "summaryText": "运行中\n1\n已暂停\n0\n影子运行\n0\n未开启\n0\n今日订单数\n1\n今日盈亏\n0.00\n累计盈亏\n0.00\n已实现 0.00 · 浮动 0.00 · 手续费 0.00\n胜率\n—\n已平仓 0 笔 · 盈利 0 笔"}
+
+== 恢复后 TradesPage / TradeDetail / 各页签（数据=捕获的 resumed 响应） ==
+trades row="R11 S4 001024 sma3 · BINANCE:SPOT:PIRLW068AUSDT · 5m存量导入 | R11 S4 001024 sma3 | BINANCE:SPOT:PIRLW068AUSDT | 5m · 剥头皮 | R11 S4 001024币圈账户模拟 | 142.857142 · 整桶 1000整桶 | 运行中 | 2026/12/17 08:20:02 | 0.00 | — | 2026/12/17 08:10:46 | 关闭明细编辑\n更多" badge='运行中' pauseReason=None switch='关闭' resumeBtn=False
+detail badge='运行中' pauseReason=None switch='关闭' clicked='yes'
+resumed logs rows=[["2026/12/17 08:15:25", "恢复", "提示", "恢复交易运行"], ["2026/12/17 08:15:02", "MANUAL", "警告", "交易未开启或已暂停，未自动执行"], ["2026/12/17 08:10:46", "暂停", "警告", "账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）"], ["2026/12/17 08:10:46", "存量导入", "提示", "由已有的订阅执行配置导入（策略 × 标的 × 周期 BINANCE:SPOT:PIRLW068AUSDT @5m）"]]
+resumed plans=[["2026/12/17 08:20:05", "LONG", "100", "93", "121", "1.42857142", "已执行", "—"], ["2026/12/17 08:15:02", "LONG", "100", "93", "121", "14.28571428", "草稿", "交易未开启或已暂停，未自动执行"]]
+resumed orders=[["2026/12/17 08:20:05", "BINANCE:SPOT:PIRLW068AUSDT", "买入", "市价", "100", "1.42857142", "已成交", "自动", "—", "#368 · 买入"]]
+
+[PASS] paused-list-row-count: 列表行数=1（期望 1）
+[PASS] paused-list-badge: 状态徽标='已暂停'（期望 已暂停）
+[PASS] paused-list-pause-reason-visible: 暂停原因可见=True 文本='暂停原因账户冻结'（期望可见且=暂停原因账户冻结）
+[PASS] paused-list-switch-resume: 切换按钮='恢复' disabled=False（期望 恢复/未禁用）
+[PASS] paused-list-resume-entry: 恢复入口=True/'恢复因冻结暂停的交易'
+[PASS] paused-list-summary-paused: summaryText="运行中\n0\n已暂停\n1\n影子运行\n0\n未开启\n0\n今日订单数\n0\n今日盈亏\n0.00\n累计盈亏\n0.00\n已实现 0.00 · 浮动 0.00 · 手续费 0.00\n胜率\n—\n已平仓 0 笔 · 盈利 0 笔"
+[PASS] paused-detail-badge: 状态徽标='已暂停'
+[PASS] paused-detail-pause-reason-visible: 暂停原因可见=True 文本='暂停原因账户冻结'
+[PASS] paused-detail-switch-resume: 切换按钮='恢复' disabled=False
+[PASS] paused-detail-switch-click-callback: clickAttempted=True clicked='yes'（只验证 onToggleTask 回调）
+[PASS] paused-detail-log-tab-opened: logTabFound=True renderedRows=3
+[PASS] paused-detail-log-imported-suspended: 含存量导入行=True 含暂停行=True 含暂停说明=True
+[PASS] paused-detail-plan-draft-note: 计划行数=1（捕获 1） rows=[["2026/12/17 08:15:02", "LONG", "100", "93", "121", "14.28571428", "草稿", "交易未开启或已暂停，未自动执行"]]
+[PASS] paused-detail-orders-empty: 订单行数=0 文本="0\n导出 CSV\n刷新\n\n暂无记录"
+[PASS] paused-detail-paper-shadow-tab-hidden: tabs=["信号", "计划", "订单", "成交", "持仓", "运行日志"]
+[PASS] paused-panel-rows-match-capture: 渲染行数=1 捕获行数=1
+[PASS] paused-panel-reason-label: 原因列=["交易未开启或已暂停\n交易未开启或已暂停，未自动执行"]
+[PASS] paused-panel-reason-detail: 面板文本含 reasonDetail=True
+[PASS] resume-modal-opened: modalFound=True title='批量恢复'
+[PASS] resume-request-body: requests=[{"accountPublicId": "589d2c18-58a9-411c-adf0-9e0ebc9cbb6a", "reason": "ACCOUNT_FROZEN"}] 期望=[{"accountPublicId": "589d2c18-58a9-411c-adf0-9e0ebc9cbb6a", "reason": "ACCOUNT_FROZEN"}]
+[PASS] resume-result-from-captured-response: resultText='恢复 1 个，失败 0 个' 捕获响应 resumed=1 failed=0
+[PASS] resume-list-updated-to-running: afterResume={"phase": "resumed", "rowText": "R11 S4 001024 sma3 · BINANCE:SPOT:PIRLW068AUSDT · 5m存量导入 | R11 S4 001024 sma3 | BINANCE:SPOT:PIRLW068AUSDT | 5m · 剥头皮 | R11 S4 001024币圈账户模拟 | 142.857142 · 整桶 1000整桶 | 运行中 | 2026/12/17 08:20:02 | 0.00 | — | 2026/12/17 08:10:46 | 关闭明细编辑\n更多", "badgeText": "运行中", "pauseReasonText": null, "switchText": "关闭", "resumeBtnFound": false, "summaryText": "运行中\n1\n已暂停\n0\n影子运行\n0\n未开启\n0\n今日订单数\n1\n今日盈亏\n0.00\n累计盈亏\n0.00\n已实现 0.00 · 浮动 0.00 · 手续费 0.00\n胜率\n—\n已平仓 0 笔 · 盈利 0 
+[PASS] resumed-list-row-count: 列表行数=1
+[PASS] resumed-list-badge-running: 徽标='运行中' 暂停原因=None
+[PASS] resumed-list-switch-disable: 切换按钮='关闭' disabled=False
+[PASS] resumed-list-resume-entry-hidden: resumeBtnFound=False
+[PASS] resumed-detail-badge-running: 徽标='运行中' 暂停原因=None
+[PASS] resumed-detail-switch-disable: 切换按钮='关闭' disabled=False
+[PASS] resumed-detail-switch-click-callback: clicked='yes'（只验证 onToggleTask 回调）
+[PASS] resumed-detail-log-resumed: 行数=4 含恢复=True 含恢复交易运行=True 含存量导入=True
+[PASS] resumed-detail-plan-executed: 计划行数=2（捕获 2）含已执行=True
+[PASS] resumed-detail-order-filled: 订单行数=1（捕获 1）含已成交=True
+[PASS] resumed-detail-paper-shadow-tab-hidden: tabs=["信号", "计划", "订单", "成交", "持仓", "运行日志"]
+[PASS] resumed-panel-rows-match-capture: 渲染行数=1 捕获行数=1
+34 PASS / 0 FAIL
+RESULT: PASS

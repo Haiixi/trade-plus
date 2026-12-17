@@ -1,0 +1,24 @@
+UTC_START=2026-12-16T23:14:13Z
+COMMAND=python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/008/evidence/review-freeze-membership.py
+CWD=/root/workspace/projects/trade-pulse
+HEAD=be198625602b82572dfd27949afd4f08a233f338
+说明: 评审者的第 8 轮原脚本未改。第 9 轮起第一例的开启会等待冻结并得到 422，原脚本对 200 的断言失效（第 9、10 轮结论一致，派工要求以 R9b 等效检查确认原因为 ACCOUNT_FROZEN）；其余 8 项应通过。
+REVIEW switch waiting
+REVIEW switch committed before freeze: startAnother=false
+REVIEW frozen: enabled=false pause=null
+REVIEW unfrozen without resume: enabled=false pause=null
+[[1;31mERROR[m] com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest.reviewFreezeAndEnable -- Time elapsed: 5.226 s <<< ERROR!
+[[1;31mERROR[m] [1;31mErrors: [m
+[[1;31mERROR[m] [1;31m  TradeTaskOpeningInterleaveApiTest.reviewFreezeAndEnable:971->freezeWithConcurrentSwitch:1022 » Execution java.lang.AssertionError: Status expected:<200> but was:<422>[m
+[[1;31mERROR[m] [1;31mTests run: 9, Failures: 0, Errors: 1, Skipped: 0[m
+[[1;31mERROR[m] Failed to execute goal [32morg.apache.maven.plugins:maven-surefire-plugin:3.5.6:test[m [1m(default-test)[m on project [36mtradepulse-bootstrap[m: [1;31m[m
+[[1;31mERROR[m] [1;31m[m
+[[1;31mERROR[m] [1;31mSee dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.[m
+[[1;31mERROR[m] -> [1m[Help 1][m
+[[1;31mERROR[m] 
+[[1;31mERROR[m] To see the full stack trace of the errors, re-run Maven with the [1m-e[m switch.
+[[1;31mERROR[m] Re-run Maven using the [1m-X[m switch to enable full debug logging.
+[[1;31mERROR[m] 
+[[1;31mERROR[m] For more information about the errors and possible solutions, please read the following articles:
+[[1;31mERROR[m] [1m[Help 1][m http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+EXIT=1

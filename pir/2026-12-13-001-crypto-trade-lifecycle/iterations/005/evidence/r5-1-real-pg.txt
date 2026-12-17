@@ -1,0 +1,607 @@
+== R5-1 真实 PG 复验（包装） ==
+repo=/root/workspace/projects/trade-pulse
+run_dir=/tmp/tradepulse-paper-e2e
+evidence=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence
+
+== 0. 保存重启前 runner.log（凭据脱敏） ==
+已保存脱敏日志：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-runner-log-before-restart.txt（11 行）
+
+== 1. runtime_sandbox / 超级用户 DSN 连接探针 ==
+runtime_sandbox 探针 OK: user=runtime_sandbox db=tradepulse_e2e candles=309
+超级用户探针 OK: user=tradepulse
+
+== 2. 停止隔离栈 strategy runner（归属核对） ==
+停止前 runner pid: 2074405
+[e2e-env] 停止 strategy runner（pid 2074405，starttime 与命令行归属已核对）
+旧 runner 已退出且 pid 文件已移除（旧 pid 2074405）
+
+== 3. 运行 r5-1-real-pg.py ==
+== R5-1 真实 PG 隔离复验 ==
+API=http://127.0.0.1:18080  sandbox DSN: host=127.0.0.1 port=55432 dbname=tradepulse_e2e user=runtime_sandbox password=***
+时间轴：第 0 根 open=2026-12-14T14:50:00Z 第 6 根 open=2026-12-14T15:20:00Z
+收盘序列 [13, 13, 13, 13, 9, 15, 9]；第 6 根收盘 2026-12-14T15:25:00Z（早于运行时刻，全部陈旧）
+[PASS] 注册随机用户 201: email=pir-r5-20261214153104-****@tradepulse.local
+[PASS] [ordered] 账户创建 201 且 CRYPTO/PAPER/BINANCE: status=201
+[PASS] [ordered] 账户类别/模式/场地: {"category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE"}
+[PASS] [first-then-later] 账户创建 201 且 CRYPTO/PAPER/BINANCE: status=201
+[PASS] [first-then-later] 账户类别/模式/场地: {"category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE"}
+[PASS] [late-failure] 账户创建 201 且 CRYPTO/PAPER/BINANCE: status=201
+[PASS] [late-failure] 账户类别/模式/场地: {"category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE"}
+[PASS] [two-late] 账户创建 201 且 CRYPTO/PAPER/BINANCE: status=201
+[PASS] [two-late] 账户类别/模式/场地: {"category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE"}
+[PASS] [repeated-failure] 账户创建 201 且 CRYPTO/PAPER/BINANCE: status=201
+[PASS] [repeated-failure] 账户类别/模式/场地: {"category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE"}
+[PASS] 指标创建 201 且 ACTIVE: status=201
+[PASS] 策略 A 创建 201 且 ACTIVE: status=201
+[PASS] 策略 B 创建 201 且 ACTIVE: status=201
+对象：accounts=['be2f3bc1-a31c-4661-897b-eb7af7775c14', '8eebb154-7b78-410c-8694-93368774eb40', '06a92acd-e4dd-4259-adc7-5e82c1423462', '34a95585-239b-4b33-98d9-65d18042f3f4', 'fb6b9aaf-78bf-4b59-b500-bbb8920801d7'] indicator=28d7befc-6bbd-4349-9da0-ee2b9fa1e992 strategyA=ba69fea2-689c-4fe5-9375-597247066363 strategyB=e9ae4642-6869-4ad5-bd3e-bc66861e1b9c
+[PASS] [ordered] 第 0 根写入建标的: status=200 changed=1 instrument=BINANCE:SPOT:PIR5IR9ORDEREDUSDT
+[PASS] [ordered/A] 交易创建 201 且 OFF: status=201 taskStatus=OFF
+[PASS] [ordered/A] 开启 200 且 RUNNING: status=200 failures=[]
+[PASS] [ordered/A] 资金桶非空: allocation=636d5093-503f-4b6f-8ad0-26314822f9f3
+[PASS] [ordered/A] 详情 RUNNING、资金桶一致、未产生订单: {"status": "RUNNING", "allocationPublicId": "636d5093-503f-4b6f-8ad0-26314822f9f3", "ordersCount": 0}
+[PASS] [ordered/A] 订阅唯一且 ACTIVE/PAPER，账户与资金桶归属本次对象: {"publicId": "0c2d00f4-d75f-4cbc-a870-9d787650223d", "strategyPublicId": "ba69fea2-689c-4fe5-9375-597247066363", "instrumentId": "BINANCE:SPOT:PIR5IR9ORDEREDUSDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "be2f3bc1-a31c-4661-897b-eb7af7775c14", "qty": null, "connectionPublicId": null, "allocationPublicId": "636d5093-503f-4b6f-8ad0-26314822f9f3", "maxN
+[PASS] [first-then-later] 第 0 根写入建标的: status=200 changed=1 instrument=BINANCE:SPOT:PIR5IR9FIRSTLATERUSDT
+[PASS] [first-then-later/A] 交易创建 201 且 OFF: status=201 taskStatus=OFF
+[PASS] [first-then-later/A] 开启 200 且 RUNNING: status=200 failures=[]
+[PASS] [first-then-later/A] 资金桶非空: allocation=106b0302-6857-4318-8c31-a9716f8ec858
+[PASS] [first-then-later/A] 详情 RUNNING、资金桶一致、未产生订单: {"status": "RUNNING", "allocationPublicId": "106b0302-6857-4318-8c31-a9716f8ec858", "ordersCount": 0}
+[PASS] [first-then-later/A] 订阅唯一且 ACTIVE/PAPER，账户与资金桶归属本次对象: {"publicId": "cacf6645-eb05-4972-a9d6-de00c6e552a5", "strategyPublicId": "ba69fea2-689c-4fe5-9375-597247066363", "instrumentId": "BINANCE:SPOT:PIR5IR9FIRSTLATERUSDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "8eebb154-7b78-410c-8694-93368774eb40", "qty": null, "connectionPublicId": null, "allocationPublicId": "106b0302-6857-4318-8c31-a9716f8ec858", "m
+[PASS] [late-failure] 第 0 根写入建标的: status=200 changed=1 instrument=BINANCE:SPOT:PIR5IR9LATEFAILUSDT
+[PASS] [late-failure/A] 交易创建 201 且 OFF: status=201 taskStatus=OFF
+[PASS] [late-failure/A] 开启 200 且 RUNNING: status=200 failures=[]
+[PASS] [late-failure/A] 资金桶非空: allocation=20394d3d-3716-4075-bfa5-f3a9bbd5f10a
+[PASS] [late-failure/A] 详情 RUNNING、资金桶一致、未产生订单: {"status": "RUNNING", "allocationPublicId": "20394d3d-3716-4075-bfa5-f3a9bbd5f10a", "ordersCount": 0}
+[PASS] [late-failure/A] 订阅唯一且 ACTIVE/PAPER，账户与资金桶归属本次对象: {"publicId": "e7fad1c2-dd2e-4a7b-8c8e-723aa0436384", "strategyPublicId": "ba69fea2-689c-4fe5-9375-597247066363", "instrumentId": "BINANCE:SPOT:PIR5IR9LATEFAILUSDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "06a92acd-e4dd-4259-adc7-5e82c1423462", "qty": null, "connectionPublicId": null, "allocationPublicId": "20394d3d-3716-4075-bfa5-f3a9bbd5f10a", "max
+[PASS] [two-late] 第 0 根写入建标的: status=200 changed=1 instrument=BINANCE:SPOT:PIR5IR9TWOLATEUSDT
+[PASS] [two-late/A] 交易创建 201 且 OFF: status=201 taskStatus=OFF
+[PASS] [two-late/A] 开启 200 且 RUNNING: status=200 failures=[]
+[PASS] [two-late/A] 资金桶非空: allocation=124b50da-dacc-491b-ac88-fa2ccb12f5c0
+[PASS] [two-late/A] 详情 RUNNING、资金桶一致、未产生订单: {"status": "RUNNING", "allocationPublicId": "124b50da-dacc-491b-ac88-fa2ccb12f5c0", "ordersCount": 0}
+[PASS] [two-late/A] 订阅唯一且 ACTIVE/PAPER，账户与资金桶归属本次对象: {"publicId": "d4f9cc1d-7c99-4f94-91af-b875a0a4d172", "strategyPublicId": "ba69fea2-689c-4fe5-9375-597247066363", "instrumentId": "BINANCE:SPOT:PIR5IR9TWOLATEUSDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "34a95585-239b-4b33-98d9-65d18042f3f4", "qty": null, "connectionPublicId": null, "allocationPublicId": "124b50da-dacc-491b-ac88-fa2ccb12f5c0", "maxN
+[PASS] [two-late/B] 交易创建 201 且 OFF: status=201 taskStatus=OFF
+[PASS] [two-late/B] 开启 200 且 RUNNING: status=200 failures=[]
+[PASS] [two-late/B] 资金桶非空: allocation=ed9157a1-30f6-468c-8542-476685f411c5
+[PASS] [two-late/B] 详情 RUNNING、资金桶一致、未产生订单: {"status": "RUNNING", "allocationPublicId": "ed9157a1-30f6-468c-8542-476685f411c5", "ordersCount": 0}
+[PASS] [two-late/B] 订阅唯一且 ACTIVE/PAPER，账户与资金桶归属本次对象: {"publicId": "2183140c-8c86-4b4d-a147-f46f3af891f4", "strategyPublicId": "e9ae4642-6869-4ad5-bd3e-bc66861e1b9c", "instrumentId": "BINANCE:SPOT:PIR5IR9TWOLATEUSDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "34a95585-239b-4b33-98d9-65d18042f3f4", "qty": null, "connectionPublicId": null, "allocationPublicId": "ed9157a1-30f6-468c-8542-476685f411c5", "maxN
+[PASS] [repeated-failure] 第 0 根写入建标的: status=200 changed=1 instrument=BINANCE:SPOT:PIR5IR9REPEATUSDT
+[PASS] [repeated-failure/A] 交易创建 201 且 OFF: status=201 taskStatus=OFF
+[PASS] [repeated-failure/A] 开启 200 且 RUNNING: status=200 failures=[]
+[PASS] [repeated-failure/A] 资金桶非空: allocation=1d949f28-f827-4bce-85e2-265a4630254d
+[PASS] [repeated-failure/A] 详情 RUNNING、资金桶一致、未产生订单: {"status": "RUNNING", "allocationPublicId": "1d949f28-f827-4bce-85e2-265a4630254d", "ordersCount": 0}
+[PASS] [repeated-failure/A] 订阅唯一且 ACTIVE/PAPER，账户与资金桶归属本次对象: {"publicId": "ec43f174-1903-4bca-a61a-bd25473f7689", "strategyPublicId": "ba69fea2-689c-4fe5-9375-597247066363", "instrumentId": "BINANCE:SPOT:PIR5IR9REPEATUSDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "fb6b9aaf-78bf-4b59-b500-bbb8920801d7", "qty": null, "connectionPublicId": null, "allocationPublicId": "1d949f28-f827-4bce-85e2-265a4630254d", "maxNo
+[PASS] [ordered] 第 1 根写入 changed=1: status=200 changed=1
+[PASS] [ordered] 第 2 根写入 changed=1: status=200 changed=1
+[PASS] [ordered] 第 3 根写入 changed=1: status=200 changed=1
+[PASS] [ordered] 第 4 根写入 changed=1: status=200 changed=1
+[PASS] [ordered] 第 5 根写入 changed=1: status=200 changed=1
+[PASS] [first-then-later] 第 1 根写入 changed=1: status=200 changed=1handle_candle failed: injected first-commit failure
+Traceback (most recent call last):
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 360, in _on_notify
+    await self.handle_candle_async(instrument_id, interval, open_time)
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 301, in handle_candle_async
+    total += await self._process(
+             ^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 155, in _process
+    n = await asyncio.to_thread(
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/asyncio/threads.py", line 25, in to_thread
+    return await loop.run_in_executor(None, func_call)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-real-pg.py", line 311, in sync
+    result = real_sync(instrument_id, interval, open_time)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 97, in _handle_candle_sync
+    return handle_candle(
+           ^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/engine.py", line 403, in handle_candle
+    db.insert_signals(conn, signal_rows)
+  File "/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-real-pg.py", line 278, in insert
+    raise ConnectionError("injected first-commit failure")
+ConnectionError: injected first-commit failure
+
+[PASS] [first-then-later] 第 2 根写入 changed=1: status=200 changed=1
+[PASS] [first-then-later] 第 3 根写入 changed=1: status=200 changed=1
+[PASS] [first-then-later] 第 4 根写入 changed=1: status=200 changed=1
+[PASS] [first-then-later] 第 5 根写入 changed=1: status=200 changed=1
+[PASS] [late-failure] 第 1 根写入 changed=1: status=200 changed=1
+[PASS] [late-failure] 第 2 根写入 changed=1: status=200 changed=1
+[PASS] [late-failure] 第 3 根写入 changed=1: status=200 changed=1
+[PASS] [late-failure] 第 4 根写入 changed=1: status=200 changed=1
+[PASS] [late-failure] 第 5 根写入 changed=1: status=200 changed=1
+[PASS] [two-late] 第 1 根写入 changed=1: status=200 changed=1
+[PASS] [two-late] 第 2 根写入 changed=1: status=200 changed=1
+[PASS] [two-late] 第 3 根写入 changed=1: status=200 changed=1
+[PASS] [two-late] 第 4 根写入 changed=1: status=200 changed=1
+[PASS] [two-late] 第 5 根写入 changed=1: status=200 changed=1
+[PASS] [repeated-failure] 第 1 根写入 changed=1: status=200 changed=1
+[PASS] [repeated-failure] 第 2 根写入 changed=1: status=200 changed=1
+[PASS] [repeated-failure] 第 3 根写入 changed=1: status=200 changed=1
+[PASS] [repeated-failure] 第 4 根写入 changed=1: status=200 changed=1
+[PASS] [repeated-failure] 第 5 根写入 changed=1: status=200 changed=1
+[PASS] [ordered] refresh_registry 含本标的 key: key=('BINANCE:SPOT:PIR5IR9ORDEREDUSDT', '5m')
+[PASS] [first-then-later] refresh_registry 含本标的 key: key=('BINANCE:SPOT:PIR5IR9FIRSTLATERUSDT', '5m')
+[PASS] [late-failure] refresh_registry 含本标的 key: key=('BINANCE:SPOT:PIR5IR9LATEFAILUSDT', '5m')
+[PASS] [two-late] refresh_registry 含本标的 key: key=('BINANCE:SPOT:PIR5IR9TWOLATEUSDT', '5m')
+[PASS] [repeated-failure] refresh_registry 含本标的 key: key=('BINANCE:SPOT:PIR5IR9REPEATUSDT', '5m')
+
+== 用例 ordered：依次通知 1..6 ==
+  active key -> ordered BINANCE:SPOT:PIR5IR9ORDEREDUSDT
+  notify ordered bar=1
+  handle_candle PIR5IR9ORDEREDUSDT bar=1 -> signals=0
+  [state] ordered after-notify-1 receive=['notify-1'] cursor=1 attempts={} rows=[]
+[PASS] [ordered] 通知 1 后游标=1: expected=1 actual=1
+  notify ordered bar=2
+  query open_times PIR5IR9ORDEREDUSDT after=1 limit=50 -> [2, 3, 4, 5]
+  handle_candle PIR5IR9ORDEREDUSDT bar=2 -> signals=0
+  [state] ordered after-notify-2 receive=['notify-1', 'notify-2'] cursor=2 attempts={} rows=[]
+[PASS] [ordered] 通知 2 后游标=2: expected=2 actual=2
+  notify ordered bar=3
+  query open_times PIR5IR9ORDEREDUSDT after=2 limit=50 -> [3, 4, 5]
+  handle_candle PIR5IR9ORDEREDUSDT bar=3 -> signals=0
+  [state] ordered after-notify-3 receive=['notify-1', 'notify-2', 'notify-3'] cursor=3 attempts={} rows=[]
+[PASS] [ordered] 通知 3 后游标=3: expected=3 actual=3
+  notify ordered bar=4
+  query open_times PIR5IR9ORDEREDUSDT after=3 limit=50 -> [4, 5]
+  insert PIR5IR9ORDEREDUSDT rows=[(25, 4)] -> ok attempted=1
+  handle_candle PIR5IR9ORDEREDUSDT bar=4 -> signals=1
+  [state] ordered after-notify-4 receive=['notify-1', 'notify-2', 'notify-3', 'notify-4'] cursor=4 attempts={} rows=[(4, 'SELL')]
+[PASS] [ordered] 通知 4 后游标=4: expected=4 actual=4
+  notify ordered bar=5
+  query open_times PIR5IR9ORDEREDUSDT after=4 limit=50 -> [5]
+  handle_candle PIR5IR9ORDEREDUSDT bar=5 -> signals=0
+  [state] ordered after-notify-5 receive=['notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5'] cursor=5 attempts={} rows=[(4, 'SELL')]
+[PASS] [ordered] 通知 5 后游标=5: expected=5 actual=5
+[PASS] [ordered] 第 6 根写入 changed=1: status=200 changed=1
+  notify ordered bar=6
+  query open_times PIR5IR9ORDEREDUSDT after=5 limit=50 -> [6]
+  insert PIR5IR9ORDEREDUSDT rows=[(25, 6)] -> ok attempted=1
+  handle_candle PIR5IR9ORDEREDUSDT bar=6 -> signals=1
+  [state] ordered after-notify-6 receive=['notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5', 'notify-6'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+[PASS] [ordered] 通知 6 后游标=6: expected=6 actual=6
+  sweep ordered #1
+  query open_times PIR5IR9ORDEREDUSDT after=6 limit=50 -> []
+  [state] ordered after-sweep-#1 receive=['notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5', 'notify-6', 'sweep-#1'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+[PASS] [ordered] 最终持久化行恰为第 4/6 根 SELL: expected=[(4, 'SELL'), (6, 'SELL')] actual=[(4, 'SELL'), (6, 'SELL')]
+[PASS] [ordered] 游标停在第 6 根: expected=6 actual=6
+[PASS] [ordered] 待重试记录已清空: expected={} actual={}
+  [state] ordered final receive=['notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5', 'notify-6', 'sweep-#1'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+
+== 用例 first-then-later：冷启动第 4 根首写失败，第 5 根通知后补扫待重试遍恢复 ==
+  active key -> first-then-later BINANCE:SPOT:PIR5IR9FIRSTLATERUSDT
+  notify first-then-later bar=4
+  insert PIR5IR9FIRSTLATERUSDT rows=[(25, 4)] -> INJECTED ConnectionError
+  handle_candle PIR5IR9FIRSTLATERUSDT bar=4 -> RAISED ConnectionError
+  [state] first-then-later after-notify-4 receive=['notify-4'] cursor=None attempts={4: 1} rows=[]
+[PASS] [first-then-later] 第 4 根写失败后无持久化行: expected=[] actual=[]
+[PASS] [first-then-later] 第 4 根写失败后游标为空: expected=None actual=None
+[PASS] [first-then-later] 第 4 根写失败后待重试记录={4:1}: expected={4: 1} actual={4: 1}
+  notify first-then-later bar=5
+  handle_candle PIR5IR9FIRSTLATERUSDT bar=5 -> signals=0
+  [state] first-then-later after-notify-5 receive=['notify-4', 'notify-5'] cursor=5 attempts={4: 1} rows=[]
+[PASS] [first-then-later] 通知 5 后游标=5: expected=5 actual=5
+[PASS] [first-then-later] 通知 5 后待重试记录保留 {4:1}: expected={4: 1} actual={4: 1}
+  sweep first-then-later #1
+  insert PIR5IR9FIRSTLATERUSDT rows=[(25, 4)] -> ok attempted=1
+  handle_candle PIR5IR9FIRSTLATERUSDT bar=4 -> signals=1
+  query open_times PIR5IR9FIRSTLATERUSDT after=5 limit=50 -> []
+  [state] first-then-later after-sweep-#1 receive=['notify-4', 'notify-5', 'sweep-#1'] cursor=5 attempts={} rows=[(4, 'SELL')]
+[PASS] [first-then-later] 补扫 #1 下界=第 5 根且返回空: expected=(5, []) actual=(5, [])
+[PASS] [first-then-later] 补扫 #1 只触发 1 次真实查询: expected=1 actual=1
+  sweep first-then-later #2
+  query open_times PIR5IR9FIRSTLATERUSDT after=5 limit=50 -> []
+  [state] first-then-later after-sweep-#2 receive=['notify-4', 'notify-5', 'sweep-#1', 'sweep-#2'] cursor=5 attempts={} rows=[(4, 'SELL')]
+[PASS] [first-then-later] 补扫 #2 下界=第 5 根且返回空: expected=(5, []) actual=(5, [])
+[PASS] [first-then-later] 补扫 #2 只触发 1 次真实查询: expected=1 actual=1
+[PASS] [first-then-later] 第 4 根共 2 次真实写入尝试（注入失败+重试成功）: expected=2 actual=2
+[PASS] [first-then-later] 第 4 根最后一次写入成功: ok attempted=1
+[PASS] [first-then-later] 补扫后恰一条第 4 根 SELL: expected=[(4, 'SELL')] actual=[(4, 'SELL')]
+[PASS] [first-then-later] 补扫后待重试记录清空: expected={} actual={}
+[PASS] [first-then-later] 补扫后游标仍=5: expected=5 actual=5
+[PASS] [first-then-later] 第 6 根写入 changed=1: status=200 changed=1
+  notify first-then-later bar=6
+  query open_times PIR5IR9FIRSTLATERUSDT after=5 limit=50 -> [6]
+  insert PIR5IR9FIRSTLATERUSDT rows=[(25, 6)] -> ok attempted=1
+  handle_candle PIR5IR9FIRSTLATERUSDT bar=6 -> signals=1
+  [state] first-then-later after-notify-6 receive=['notify-4', 'notify-5', 'sweep-#1', 'sweep-#2', 'notify-6'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+  sweep first-then-later #3
+  query open_times PIR5IR9FIRSTLATERUSDT after=6 limit=50 -> []
+  [state] first-then-later after-sweep-#3 receive=['notify-4', 'notify-5', 'sweep-#1', 'sweep-#2', 'notify-6', 'sweep-#3'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+[PASS] [first-then-later] 最终持久化行恰为第 4/6 根 SELL: expected=[(4, 'SELL'), (6, 'SELL')] actual=[(4, 'SELL'), (6, 'SELL')]
+[PASS] [first-then-later] 游标停在第 6 根: expected=6 actual=6
+[PASS] [first-then-later] 待重试记录已清空: expected={} actual={}
+  [state] first-then-later final receive=['notify-4', 'notify-5', 'sweep-#1', 'sweep-#2', 'notify-6', 'sweep-#3'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]handle_candle failed: injected first-commit failure
+Traceback (most recent call last):
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 360, in _on_notify
+    await self.handle_candle_async(instrument_id, interval, open_time)
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 301, in handle_candle_async
+    total += await self._process(
+             ^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 155, in _process
+    n = await asyncio.to_thread(
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/asyncio/threads.py", line 25, in to_thread
+    return await loop.run_in_executor(None, func_call)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-real-pg.py", line 311, in sync
+    result = real_sync(instrument_id, interval, open_time)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 97, in _handle_candle_sync
+    return handle_candle(
+           ^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/engine.py", line 403, in handle_candle
+    db.insert_signals(conn, signal_rows)
+  File "/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-real-pg.py", line 278, in insert
+    raise ConnectionError("injected first-commit failure")
+ConnectionError: injected first-commit failure
+handle_candle failed: injected first-commit failure
+Traceback (most recent call last):
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 360, in _on_notify
+    await self.handle_candle_async(instrument_id, interval, open_time)
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 301, in handle_candle_async
+    total += await self._process(
+             ^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 155, in _process
+    n = await asyncio.to_thread(
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/asyncio/threads.py", line 25, in to_thread
+    return await loop.run_in_executor(None, func_call)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-real-pg.py", line 311, in sync
+    result = real_sync(instrument_id, interval, open_time)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 97, in _handle_candle_sync
+    return handle_candle(
+           ^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/engine.py", line 403, in handle_candle
+    db.insert_signals(conn, signal_rows)
+  File "/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-real-pg.py", line 278, in insert
+    raise ConnectionError("injected first-commit failure")
+ConnectionError: injected first-commit failure
+handle_candle failed: injected first-commit failure
+Traceback (most recent call last):
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 360, in _on_notify
+    await self.handle_candle_async(instrument_id, interval, open_time)
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 301, in handle_candle_async
+    total += await self._process(
+             ^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 155, in _process
+    n = await asyncio.to_thread(
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/asyncio/threads.py", line 25, in to_thread
+    return await loop.run_in_executor(None, func_call)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-real-pg.py", line 311, in sync
+    result = real_sync(instrument_id, interval, open_time)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 97, in _handle_candle_sync
+    return handle_candle(
+           ^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/engine.py", line 403, in handle_candle
+    db.insert_signals(conn, signal_rows)
+  File "/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-real-pg.py", line 278, in insert
+    raise ConnectionError("injected first-commit failure")
+ConnectionError: injected first-commit failure
+handle_candle failed: injected first-commit failure
+Traceback (most recent call last):
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 360, in _on_notify
+    await self.handle_candle_async(instrument_id, interval, open_time)
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 301, in handle_candle_async
+    total += await self._process(
+             ^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 155, in _process
+    n = await asyncio.to_thread(
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/asyncio/threads.py", line 25, in to_thread
+    return await loop.run_in_executor(None, func_call)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-real-pg.py", line 311, in sync
+    result = real_sync(instrument_id, interval, open_time)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/app.py", line 97, in _handle_candle_sync
+    return handle_candle(
+           ^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/strategy_runner/engine.py", line 403, in handle_candle
+    db.insert_signals(conn, signal_rows)
+  File "/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-real-pg.py", line 278, in insert
+    raise ConnectionError("injected first-commit failure")
+ConnectionError: injected first-commit failure
+
+
+== 用例 late-failure：先通知第 5 根，迟到第 4 根写失败后补扫恢复 ==
+  active key -> late-failure BINANCE:SPOT:PIR5IR9LATEFAILUSDT
+  notify late-failure bar=5
+  handle_candle PIR5IR9LATEFAILUSDT bar=5 -> signals=0
+  [state] late-failure after-notify-5 receive=['notify-5'] cursor=5 attempts={} rows=[]
+[PASS] [late-failure] 冷启动第 5 根后无持久化行: expected=[] actual=[]
+[PASS] [late-failure] 冷启动第 5 根后游标=5: expected=5 actual=5
+  notify late-failure bar=4
+  insert PIR5IR9LATEFAILUSDT rows=[(25, 4)] -> INJECTED ConnectionError
+  handle_candle PIR5IR9LATEFAILUSDT bar=4 -> RAISED ConnectionError
+  [state] late-failure after-notify-4 receive=['notify-5', 'notify-4'] cursor=5 attempts={4: 1} rows=[]
+[PASS] [late-failure] 迟到第 4 根写失败后无持久化行: expected=[] actual=[]
+[PASS] [late-failure] 迟到第 4 根写失败后游标仍=5: expected=5 actual=5
+[PASS] [late-failure] 迟到第 4 根写失败后待重试记录={4:1}: expected={4: 1} actual={4: 1}
+  notify late-failure bar=5
+  handle_candle PIR5IR9LATEFAILUSDT bar=5 -> signals=0
+  [state] late-failure after-notify-5 receive=['notify-5', 'notify-4', 'notify-5'] cursor=5 attempts={4: 1} rows=[]
+[PASS] [late-failure] 重复通知 5 后游标仍=5: expected=5 actual=5
+[PASS] [late-failure] 重复通知 5 后待重试记录保留 {4:1}: expected={4: 1} actual={4: 1}
+  sweep late-failure #1
+  insert PIR5IR9LATEFAILUSDT rows=[(25, 4)] -> ok attempted=1
+  handle_candle PIR5IR9LATEFAILUSDT bar=4 -> signals=1
+  query open_times PIR5IR9LATEFAILUSDT after=5 limit=50 -> []
+  [state] late-failure after-sweep-#1 receive=['notify-5', 'notify-4', 'notify-5', 'sweep-#1'] cursor=5 attempts={} rows=[(4, 'SELL')]
+[PASS] [late-failure] 补扫 #1 下界=第 5 根且返回空: expected=(5, []) actual=(5, [])
+[PASS] [late-failure] 补扫 #1 只触发 1 次真实查询: expected=1 actual=1
+  sweep late-failure #2
+  query open_times PIR5IR9LATEFAILUSDT after=5 limit=50 -> []
+  [state] late-failure after-sweep-#2 receive=['notify-5', 'notify-4', 'notify-5', 'sweep-#1', 'sweep-#2'] cursor=5 attempts={} rows=[(4, 'SELL')]
+[PASS] [late-failure] 补扫 #2 下界=第 5 根且返回空: expected=(5, []) actual=(5, [])
+[PASS] [late-failure] 补扫 #2 只触发 1 次真实查询: expected=1 actual=1
+[PASS] [late-failure] 补扫后恰一条第 4 根 SELL: expected=[(4, 'SELL')] actual=[(4, 'SELL')]
+[PASS] [late-failure] 补扫后待重试记录清空: expected={} actual={}
+[PASS] [late-failure] 补扫后游标仍=5: expected=5 actual=5
+[PASS] [late-failure] 第 6 根写入 changed=1: status=200 changed=1
+  notify late-failure bar=6
+  query open_times PIR5IR9LATEFAILUSDT after=5 limit=50 -> [6]
+  insert PIR5IR9LATEFAILUSDT rows=[(25, 6)] -> ok attempted=1
+  handle_candle PIR5IR9LATEFAILUSDT bar=6 -> signals=1
+  [state] late-failure after-notify-6 receive=['notify-5', 'notify-4', 'notify-5', 'sweep-#1', 'sweep-#2', 'notify-6'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+  sweep late-failure #3
+  query open_times PIR5IR9LATEFAILUSDT after=6 limit=50 -> []
+  [state] late-failure after-sweep-#3 receive=['notify-5', 'notify-4', 'notify-5', 'sweep-#1', 'sweep-#2', 'notify-6', 'sweep-#3'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+[PASS] [late-failure] 最终持久化行恰为第 4/6 根 SELL: expected=[(4, 'SELL'), (6, 'SELL')] actual=[(4, 'SELL'), (6, 'SELL')]
+[PASS] [late-failure] 游标停在第 6 根: expected=6 actual=6
+[PASS] [late-failure] 待重试记录已清空: expected={} actual={}
+  [state] late-failure final receive=['notify-5', 'notify-4', 'notify-5', 'sweep-#1', 'sweep-#2', 'notify-6', 'sweep-#3'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+
+== 用例 two-late：两个策略同一标的，走迟到失败路径 ==
+  active key -> two-late BINANCE:SPOT:PIR5IR9TWOLATEUSDT
+  notify two-late bar=5
+  handle_candle PIR5IR9TWOLATEUSDT bar=5 -> signals=0
+  [state] two-late after-notify-5 receive=['notify-5'] cursor=5 attempts={} rows=[]
+[PASS] [two-late] 冷启动第 5 根后无持久化行: expected=[] actual=[]
+[PASS] [two-late] 冷启动第 5 根后游标=5: expected=5 actual=5
+  notify two-late bar=4
+  insert PIR5IR9TWOLATEUSDT rows=[(25, 4), (26, 4)] -> INJECTED ConnectionError
+  handle_candle PIR5IR9TWOLATEUSDT bar=4 -> RAISED ConnectionError
+  [state] two-late after-notify-4 receive=['notify-5', 'notify-4'] cursor=5 attempts={4: 1} rows=[]
+[PASS] [two-late] 迟到第 4 根批量写失败后无持久化行: expected=[] actual=[]
+[PASS] [two-late] 迟到第 4 根批量写失败后待重试记录={4:1}: expected={4: 1} actual={4: 1}
+  notify two-late bar=5
+  handle_candle PIR5IR9TWOLATEUSDT bar=5 -> signals=0
+  [state] two-late after-notify-5 receive=['notify-5', 'notify-4', 'notify-5'] cursor=5 attempts={4: 1} rows=[]
+[PASS] [two-late] 重复通知 5 后待重试记录保留 {4:1}: expected={4: 1} actual={4: 1}
+  sweep two-late #1
+  insert PIR5IR9TWOLATEUSDT rows=[(25, 4), (26, 4)] -> ok attempted=2
+  handle_candle PIR5IR9TWOLATEUSDT bar=4 -> signals=2
+  query open_times PIR5IR9TWOLATEUSDT after=5 limit=50 -> []
+  [state] two-late after-sweep-#1 receive=['notify-5', 'notify-4', 'notify-5', 'sweep-#1'] cursor=5 attempts={} rows=[(4, 'SELL'), (4, 'SELL')]
+[PASS] [two-late] 补扫 #1 下界=第 5 根且返回空: expected=(5, []) actual=(5, [])
+  sweep two-late #2
+  query open_times PIR5IR9TWOLATEUSDT after=5 limit=50 -> []
+  [state] two-late after-sweep-#2 receive=['notify-5', 'notify-4', 'notify-5', 'sweep-#1', 'sweep-#2'] cursor=5 attempts={} rows=[(4, 'SELL'), (4, 'SELL')]
+[PASS] [two-late] 补扫 #2 下界=第 5 根且返回空: expected=(5, []) actual=(5, [])
+[PASS] [two-late] 每个策略恰一条第 4 根 SELL: expected=[(4, 'SELL'), (4, 'SELL')] actual=[(4, 'SELL'), (4, 'SELL')]
+[PASS] [two-late] 两个策略 ID 不同: expected=2 actual=2
+[PASS] [two-late] 补扫后待重试记录清空: expected={} actual={}
+[PASS] [two-late] 第 6 根写入 changed=1: status=200 changed=1
+  notify two-late bar=6
+  query open_times PIR5IR9TWOLATEUSDT after=5 limit=50 -> [6]
+  insert PIR5IR9TWOLATEUSDT rows=[(25, 6), (26, 6)] -> ok attempted=2
+  handle_candle PIR5IR9TWOLATEUSDT bar=6 -> signals=2
+  [state] two-late after-notify-6 receive=['notify-5', 'notify-4', 'notify-5', 'sweep-#1', 'sweep-#2', 'notify-6'] cursor=6 attempts={} rows=[(4, 'SELL'), (4, 'SELL'), (6, 'SELL'), (6, 'SELL')]
+  sweep two-late #3
+  query open_times PIR5IR9TWOLATEUSDT after=6 limit=50 -> []
+  [state] two-late after-sweep-#3 receive=['notify-5', 'notify-4', 'notify-5', 'sweep-#1', 'sweep-#2', 'notify-6', 'sweep-#3'] cursor=6 attempts={} rows=[(4, 'SELL'), (4, 'SELL'), (6, 'SELL'), (6, 'SELL')]
+[PASS] [two-late] 最终持久化行恰为第 4/6 根 SELL: expected=[(4, 'SELL'), (4, 'SELL'), (6, 'SELL'), (6, 'SELL')] actual=[(4, 'SELL'), (4, 'SELL'), (6, 'SELL'), (6, 'SELL')]
+[PASS] [two-late] 游标停在第 6 根: expected=6 actual=6
+[PASS] [two-late] 待重试记录已清空: expected={} actual={}
+  [state] two-late final receive=['notify-5', 'notify-4', 'notify-5', 'sweep-#1', 'sweep-#2', 'notify-6', 'sweep-#3'] cursor=6 attempts={} rows=[(4, 'SELL'), (4, 'SELL'), (6, 'SELL'), (6, 'SELL')]
+
+== 用例 repeated-failure：迟到第 4 根连续两次写失败，第三次重试成功 ==
+  active key -> repeated-failure BINANCE:SPOT:PIR5IR9REPEATUSDT
+  notify repeated-failure bar=5
+  handle_candle PIR5IR9REPEATUSDT bar=5 -> signals=0
+  [state] repeated-failure after-notify-5 receive=['notify-5'] cursor=5 attempts={} rows=[]
+[PASS] [repeated-failure] 冷启动第 5 根后游标=5: expected=5 actual=5
+  notify repeated-failure bar=4
+  insert PIR5IR9REPEATUSDT rows=[(25, 4)] -> INJECTED ConnectionError
+  handle_candle PIR5IR9REPEATUSDT bar=4 -> RAISED ConnectionError
+  [state] repeated-failure after-notify-4 receive=['notify-5', 'notify-4'] cursor=5 attempts={4: 1} rows=[]
+[PASS] [repeated-failure] 第 1 次失败后待重试记录={4:1}: expected={4: 1} actual={4: 1}
+  notify repeated-failure bar=4
+  insert PIR5IR9REPEATUSDT rows=[(25, 4)] -> INJECTED ConnectionError
+  handle_candle PIR5IR9REPEATUSDT bar=4 -> RAISED ConnectionError
+  [state] repeated-failure after-notify-4 receive=['notify-5', 'notify-4', 'notify-4'] cursor=5 attempts={4: 2} rows=[]
+[PASS] [repeated-failure] 第 2 次失败后待重试记录={4:2}: expected={4: 2} actual={4: 2}
+  sweep repeated-failure #1
+  insert PIR5IR9REPEATUSDT rows=[(25, 4)] -> ok attempted=1
+  handle_candle PIR5IR9REPEATUSDT bar=4 -> signals=1
+  query open_times PIR5IR9REPEATUSDT after=5 limit=50 -> []
+  [state] repeated-failure after-sweep-#1 receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1'] cursor=5 attempts={} rows=[(4, 'SELL')]
+[PASS] [repeated-failure] 补扫重试后恰一条第 4 根 SELL: expected=[(4, 'SELL')] actual=[(4, 'SELL')]
+[PASS] [repeated-failure] 补扫重试后待重试记录清空: expected={} actual={}
+[PASS] [repeated-failure] 第 6 根写入 changed=1: status=200 changed=1
+  notify repeated-failure bar=6
+  query open_times PIR5IR9REPEATUSDT after=5 limit=50 -> [6]
+  insert PIR5IR9REPEATUSDT rows=[(25, 6)] -> ok attempted=1
+  handle_candle PIR5IR9REPEATUSDT bar=6 -> signals=1
+  [state] repeated-failure after-notify-6 receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+  sweep repeated-failure #2
+  query open_times PIR5IR9REPEATUSDT after=6 limit=50 -> []
+  [state] repeated-failure after-sweep-#2 receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6', 'sweep-#2'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+[PASS] [repeated-failure] 第 6 根后行=(4,6) 各一条: expected=[(4, 'SELL'), (6, 'SELL')] actual=[(4, 'SELL'), (6, 'SELL')]
+  notify repeated-failure bar=1
+  handle_candle PIR5IR9REPEATUSDT bar=1 -> signals=0
+  [state] repeated-failure after-notify-1 receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6', 'sweep-#2', 'notify-1'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+  notify repeated-failure bar=2
+  handle_candle PIR5IR9REPEATUSDT bar=2 -> signals=0
+  [state] repeated-failure after-notify-2 receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6', 'sweep-#2', 'notify-1', 'notify-2'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+  notify repeated-failure bar=3
+  handle_candle PIR5IR9REPEATUSDT bar=3 -> signals=0
+  [state] repeated-failure after-notify-3 receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6', 'sweep-#2', 'notify-1', 'notify-2', 'notify-3'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+  notify repeated-failure bar=4
+  insert PIR5IR9REPEATUSDT rows=[(25, 4)] -> ok attempted=1
+  handle_candle PIR5IR9REPEATUSDT bar=4 -> signals=1
+  [state] repeated-failure after-notify-4 receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6', 'sweep-#2', 'notify-1', 'notify-2', 'notify-3', 'notify-4'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+  notify repeated-failure bar=5
+  handle_candle PIR5IR9REPEATUSDT bar=5 -> signals=0
+  [state] repeated-failure after-notify-5 receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6', 'sweep-#2', 'notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+  notify repeated-failure bar=6
+  insert PIR5IR9REPEATUSDT rows=[(25, 6)] -> ok attempted=1
+  handle_candle PIR5IR9REPEATUSDT bar=6 -> signals=1
+  [state] repeated-failure after-notify-6 receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6', 'sweep-#2', 'notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5', 'notify-6'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+  sweep repeated-failure #resend
+  query open_times PIR5IR9REPEATUSDT after=6 limit=50 -> []
+  [state] repeated-failure after-sweep-#resend receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6', 'sweep-#2', 'notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5', 'notify-6', 'sweep-#resend'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+  notify repeated-failure bar=1
+  handle_candle PIR5IR9REPEATUSDT bar=1 -> signals=0
+  [state] repeated-failure after-notify-1 receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6', 'sweep-#2', 'notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5', 'notify-6', 'sweep-#resend', 'notify-1'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+  notify repeated-failure bar=2
+  handle_candle PIR5IR9REPEATUSDT bar=2 -> signals=0
+  [state] repeated-failure after-notify-2 receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6', 'sweep-#2', 'notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5', 'notify-6', 'sweep-#resend', 'notify-1', 'notify-2'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+  notify repeated-failure bar=3
+  handle_candle PIR5IR9REPEATUSDT bar=3 -> signals=0
+  [state] repeated-failure after-notify-3 receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6', 'sweep-#2', 'notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5', 'notify-6', 'sweep-#resend', 'notify-1', 'notify-2', 'notify-3'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+  notify repeated-failure bar=4
+  insert PIR5IR9REPEATUSDT rows=[(25, 4)] -> ok attempted=1
+  handle_candle PIR5IR9REPEATUSDT bar=4 -> signals=1
+  [state] repeated-failure after-notify-4 receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6', 'sweep-#2', 'notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5', 'notify-6', 'sweep-#resend', 'notify-1', 'notify-2', 'notify-3', 'notify-4'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+  notify repeated-failure bar=5
+  handle_candle PIR5IR9REPEATUSDT bar=5 -> signals=0
+  [state] repeated-failure after-notify-5 receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6', 'sweep-#2', 'notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5', 'notify-6', 'sweep-#resend', 'notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+  notify repeated-failure bar=6
+  insert PIR5IR9REPEATUSDT rows=[(25, 6)] -> ok attempted=1
+  handle_candle PIR5IR9REPEATUSDT bar=6 -> signals=1
+  [state] repeated-failure after-notify-6 receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6', 'sweep-#2', 'notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5', 'notify-6', 'sweep-#resend', 'notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5', 'notify-6'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+  sweep repeated-failure #resend
+  query open_times PIR5IR9REPEATUSDT after=6 limit=50 -> []
+  [state] repeated-failure after-sweep-#resend receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6', 'sweep-#2', 'notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5', 'notify-6', 'sweep-#resend', 'notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5', 'notify-6', 'sweep-#resend'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+[PASS] [repeated-failure] 重送两遍并补扫后行完全不变: expected=[(4, 'SELL'), (6, 'SELL')] actual=[(4, 'SELL'), (6, 'SELL')]
+[PASS] [repeated-failure] 重送后游标仍=6: expected=6 actual=6
+[PASS] [repeated-failure] 重送后待重试记录仍为空: expected={} actual={}
+[PASS] [repeated-failure] 最终持久化行恰为第 4/6 根 SELL: expected=[(4, 'SELL'), (6, 'SELL')] actual=[(4, 'SELL'), (6, 'SELL')]
+[PASS] [repeated-failure] 游标停在第 6 根: expected=6 actual=6
+[PASS] [repeated-failure] 待重试记录已清空: expected={} actual={}
+  [state] repeated-failure final receive=['notify-5', 'notify-4', 'notify-4', 'sweep-#1', 'notify-6', 'sweep-#2', 'notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5', 'notify-6', 'sweep-#resend', 'notify-1', 'notify-2', 'notify-3', 'notify-4', 'notify-5', 'notify-6', 'sweep-#resend'] cursor=6 attempts={} rows=[(4, 'SELL'), (6, 'SELL')]
+
+== 唯一约束与幂等重放 ==
+pg_indexes uq_signals_strategy: [('uq_signals_strategy', 'CREATE UNIQUE INDEX uq_signals_strategy ON public.signals USING btree (strategy_id, instrument_id, "interval", bar_time) WHERE (strategy_id IS NOT NULL)')]
+[PASS] uq_signals_strategy 为四列唯一索引: CREATE UNIQUE INDEX uq_signals_strategy ON public.signals USING btree (strategy_id, instrument_id, "interval", bar_time) WHERE (strategy_id IS NOT NULL)
+replay row: strategy_id=25 bar=4 side=SELL
+  insert PIR5IR9ORDEREDUSDT rows=[(25, 4)] -> ok attempted=1
+runtime_sandbox 重放已存在行：attempted=1 rows 2->2
+[PASS] 重放已存在行不新增行: 2->2
+
+== 真实查询计划 ==
+EXPLAIN（默认计划节点：Index Only Scan Backward using idx_candles_instrument_interval_time on candles ）:
+  Limit  (cost=0.27..8.30 rows=1 width=8)
+    ->  Result  (cost=0.27..8.30 rows=1 width=8)
+          ->  Unique  (cost=0.27..8.30 rows=1 width=8)
+                ->  Index Only Scan Backward using idx_candles_instrument_interval_time on candles  (cost=0.27..8.29 rows=1 width=8)
+                      Index Cond: ((instrument_id = 'BINANCE:SPOT:PIR5IR9ORDEREDUSDT'::text) AND ("interval" = '5m'::text) AND (open_time > '2026-12-14 15:05:00+00'::timestamp with time zone))
+EXPLAIN（SET enable_seqscan=off 计划节点：Index Only Scan Backward using idx_candles_instrument_interval_time on candles ）:
+  Limit  (cost=0.27..8.30 rows=1 width=8)
+    ->  Result  (cost=0.27..8.30 rows=1 width=8)
+          ->  Unique  (cost=0.27..8.30 rows=1 width=8)
+                ->  Index Only Scan Backward using idx_candles_instrument_interval_time on candles  (cost=0.27..8.29 rows=1 width=8)
+                      Index Cond: ((instrument_id = 'BINANCE:SPOT:PIR5IR9ORDEREDUSDT'::text) AND ("interval" = '5m'::text) AND (open_time > '2026-12-14 15:05:00+00'::timestamp with time zone))
+[PASS] 缺口查询在关闭 seqscan 后使用 idx_candles_instrument_interval_time: forced_uses_index=True
+  note: 默认计划节点=['Index Only Scan Backward using idx_candles_instrument_interval_time on candles ']；candles 当前仅 349 行，小表下规划器按成本选择，索引可用性以 forced plan 为准。
+
+== F-04 列权限回归 ==
+signals 整表: SELECT=False INSERT=True; 列 SELECT: {'strategy_id': True, 'instrument_id': True, 'interval': True, 'bar_time': True, 'payload': False}
+[PASS] signals 整表 SELECT=false: False
+[PASS] signals 整表 INSERT=true: True
+[PASS] 冲突键四列 SELECT=true: {'strategy_id': True, 'instrument_id': True, 'interval': True, 'bar_time': True, 'payload': False}
+[PASS] payload SELECT=false: {'strategy_id': True, 'instrument_id': True, 'interval': True, 'bar_time': True, 'payload': False}
+
+== 陈旧行情只写信号（等待 12s 让计划轮询跑完） ==
+[PASS] [ordered/A] 陈旧信号：plans/orders/fills/positions/shadow=0: expected=[0, 0, 0, 0, 0] actual=[0, 0, 0, 0, 0]
+  [ordered/A] tab counts={'signals': 2, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0, 'shadow-orders': 0}
+[PASS] [first-then-later/A] 陈旧信号：plans/orders/fills/positions/shadow=0: expected=[0, 0, 0, 0, 0] actual=[0, 0, 0, 0, 0]
+  [first-then-later/A] tab counts={'signals': 2, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0, 'shadow-orders': 0}
+[PASS] [late-failure/A] 陈旧信号：plans/orders/fills/positions/shadow=0: expected=[0, 0, 0, 0, 0] actual=[0, 0, 0, 0, 0]
+  [late-failure/A] tab counts={'signals': 2, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0, 'shadow-orders': 0}
+[PASS] [two-late/A] 陈旧信号：plans/orders/fills/positions/shadow=0: expected=[0, 0, 0, 0, 0] actual=[0, 0, 0, 0, 0]
+  [two-late/A] tab counts={'signals': 2, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0, 'shadow-orders': 0}
+[PASS] [two-late/B] 陈旧信号：plans/orders/fills/positions/shadow=0: expected=[0, 0, 0, 0, 0] actual=[0, 0, 0, 0, 0]
+  [two-late/B] tab counts={'signals': 2, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0, 'shadow-orders': 0}
+[PASS] [repeated-failure/A] 陈旧信号：plans/orders/fills/positions/shadow=0: expected=[0, 0, 0, 0, 0] actual=[0, 0, 0, 0, 0]
+  [repeated-failure/A] tab counts={'signals': 2, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0, 'shadow-orders': 0}
+java.log 本次启动以来 SIGNAL_STALE 出现 12 次（预期 > 0）
+[PASS] 陈旧信号触发 SIGNAL_STALE 日志: count=12
+
+== 收尾：逐条停用本次新建的测试交易（无论前面成败） ==
+  disable ordered/A task=c0f5e93a-3384-4cc1-b2fd-c0d4a8c4cbcc status=200 taskStatus=OFF
+[PASS] [ordered/A] 停用 200: status=200
+  disable first-then-later/A task=90d089e1-d24b-49a0-ad31-a365b981eccc status=200 taskStatus=OFF
+[PASS] [first-then-later/A] 停用 200: status=200
+  disable late-failure/A task=d4b1f91e-0760-4220-a982-f866e9640c8c status=200 taskStatus=OFF
+[PASS] [late-failure/A] 停用 200: status=200
+  disable two-late/A task=ba5185e5-d9eb-4507-9483-6c424d34bfca status=200 taskStatus=OFF
+[PASS] [two-late/A] 停用 200: status=200
+  disable two-late/B task=a53d0ca9-2b4e-4a31-9983-55965f58286b status=200 taskStatus=OFF
+[PASS] [two-late/B] 停用 200: status=200
+  disable repeated-failure/A task=7a4d1eea-3cc7-4b22-9a6c-e641fda2655d status=200 taskStatus=OFF
+[PASS] [repeated-failure/A] 停用 200: status=200
+
+== 本轮新建任务最终启停状态（正式 API 只读） ==
+  final ordered/A task=c0f5e93a-3384-4cc1-b2fd-c0d4a8c4cbcc status=OFF enabled=False
+[PASS] [ordered/A] 最终为 OFF/未启用: status=OFF enabled=False
+  final first-then-later/A task=90d089e1-d24b-49a0-ad31-a365b981eccc status=OFF enabled=False
+[PASS] [first-then-later/A] 最终为 OFF/未启用: status=OFF enabled=False
+  final late-failure/A task=d4b1f91e-0760-4220-a982-f866e9640c8c status=OFF enabled=False
+[PASS] [late-failure/A] 最终为 OFF/未启用: status=OFF enabled=False
+  final two-late/A task=ba5185e5-d9eb-4507-9483-6c424d34bfca status=OFF enabled=False
+[PASS] [two-late/A] 最终为 OFF/未启用: status=OFF enabled=False
+  final two-late/B task=a53d0ca9-2b4e-4a31-9983-55965f58286b status=OFF enabled=False
+[PASS] [two-late/B] 最终为 OFF/未启用: status=OFF enabled=False
+  final repeated-failure/A task=7a4d1eea-3cc7-4b22-9a6c-e641fda2655d status=OFF enabled=False
+[PASS] [repeated-failure/A] 最终为 OFF/未启用: status=OFF enabled=False
+
+信号落库明细（按标的）：
+  ordered: [(4, 'SELL', 25), (6, 'SELL', 25)]
+  first-then-later: [(4, 'SELL', 25), (6, 'SELL', 25)]
+  late-failure: [(4, 'SELL', 25), (6, 'SELL', 25)]
+  two-late: [(4, 'SELL', 25), (4, 'SELL', 26), (6, 'SELL', 25), (6, 'SELL', 26)]
+  repeated-failure: [(4, 'SELL', 25), (6, 'SELL', 25)]
+
+RESULT: PASS
+r5-1-real-pg.py 退出码: 0
+
+== 4. 恢复 strategy runner ==
+
+== 重启 strategy runner（归属核对后） ==
+[e2e-env] 启动 strategy runner（runtime_sandbox，RUNNER_ID=paper-e2e-runner）
+[e2e-env] strategy runner pid 2075975，日志 /tmp/tradepulse-paper-e2e/runner.log
+[e2e-env] strategy runner / execution engine 已就绪（LISTEN 已注册）
+新 runner pid: 2075975
+ownership.env runner 三项:
+  runner_pid=2075975
+  runner_starttime=1151295758
+  runner_cmd=tradepulse_runtime.strategy_runner.main
+runner.log LISTEN 行:
+2026-12-14 23:31:20,692 INFO strategy_runner LISTEN candle_updated, strategy_changed
+新进程加载的 app.py:
+269b691eae447e917e5bec8e9ccfceb00f976053f80a32903533496b7d029688  runtime/python/tradepulse_runtime/strategy_runner/app.py
+[PASS] app.py 哈希以 269b691e 开头（本轮验收版本）
+[RESULT] 包装流程完成：复验脚本 PASS，runner 已恢复
+WRAPPER_EXIT=0

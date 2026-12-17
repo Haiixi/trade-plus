@@ -94,6 +94,7 @@ public class PositionPlanService {
     private final PermissionStateService permissionStateService;
     private final PermissionGate permissionGate;
     private final InstrumentTradingFilterRepository tradingFilterRepository;
+    private final TradePlanOpeningGuard openingGuard;
 
     /**
      * 审批有效期（小时）：审批时写入 {@code expires_at}，过期后不能执行、扫描置为 EXPIRED。
@@ -276,6 +277,14 @@ public class PositionPlanService {
                         ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
         // B31：仅开新仓受权限闸门约束；上面的反向只平仓不受影响。
         ensurePermissionAllows(plan);
+        // F-07：开新仓前核验交易状态与信号时效（关闭 / 暂停 / 信号早于本次生效时间一律拒绝，
+        // 不进入下单；只平仓分支已在上方返回，不受影响）。
+        String openingBlock = openingGuard.openingBlockReason(plan).orElse(null);
+        if (openingBlock != null) {
+            // 独立事务先落 executionNote，外层事务因 409 回滚不影响说明
+            planReconciler.noteImmediately(plan.getId(), openingBlock);
+            throw conflict(openingBlock);
+        }
         String side = "LONG".equalsIgnoreCase(planSide) ? "BUY" : "SELL";
         String qty = String.valueOf(computed.get("qty"));
         String price = String.valueOf(input.get("entry"));
@@ -308,18 +317,27 @@ public class PositionPlanService {
                 plan.getStrategyId(),
                 autoExecuted,
                 plan.getAllocationId());
-        if (plan.getAllocationId() != null) {
-            orderRepository.findByPublicId(order.publicId()).ifPresent(o -> {
-                o.setAllocationId(plan.getAllocationId());
-                orderRepository.save(o);
-            });
+        Order persistedOrder = orderRepository.findByPublicId(order.publicId()).orElse(null);
+        // F-08：clientOrderId 幂等会返回既有订单；若原订单已撤销 / 被拒，不得把计划标为 EXECUTED
+        if (persistedOrder != null) {
+            String orderStatus = persistedOrder.getStatus();
+            boolean cancelledOrder = "CANCELLED".equalsIgnoreCase(orderStatus);
+            boolean rejectedOrder = "REJECTED".equalsIgnoreCase(orderStatus);
+            if (cancelledOrder || rejectedOrder) {
+                String label = cancelledOrder ? "撤销" : "被拒";
+                String note = "原订单已" + label + "，未重复下单；计划不再执行";
+                planReconciler.rejectImmediately(plan.getId(), note);
+                throw conflict("原订单已" + label + "，未重复下单：请等待新的信号计划或重新计算");
+            }
+        }
+        if (persistedOrder != null && plan.getAllocationId() != null) {
+            persistedOrder.setAllocationId(plan.getAllocationId());
+            orderRepository.save(persistedOrder);
         }
         // 交易归因回写（V51，需求 §5.8）：订单按计划的 trade_task_id 归到交易
-        if (plan.getTradeTaskId() != null) {
-            orderRepository.findByPublicId(order.publicId()).ifPresent(o -> {
-                o.setTradeTaskId(plan.getTradeTaskId());
-                orderRepository.save(o);
-            });
+        if (persistedOrder != null && plan.getTradeTaskId() != null) {
+            persistedOrder.setTradeTaskId(plan.getTradeTaskId());
+            orderRepository.save(persistedOrder);
         }
         plan.setOrderPublicId(order.publicId());
         plan.moveTo(PositionPlan.Status.EXECUTED);
@@ -631,6 +649,13 @@ public class PositionPlanService {
                 throw new ApiException(ErrorCode.RISK_LIMIT_BREACH,
                         HttpStatus.UNPROCESSABLE_ENTITY, detail)
                         .withMessageZh(detail);
+            }
+            // F-07：先做开仓守卫，避免 DRAFT 计划已升 APPROVED 落库（外层事务失败前未提交）
+            // 之后独立事务写说明时与本事务争用同一行；doExecute 下单前仍会再校验一次。
+            String openingBlock = openingGuard.openingBlockReason(plan).orElse(null);
+            if (openingBlock != null) {
+                planReconciler.noteImmediately(plan.getId(), openingBlock);
+                throw conflict(openingBlock);
             }
             if (plan.statusEnum() == PositionPlan.Status.DRAFT) {
                 plan.moveTo(PositionPlan.Status.APPROVED);

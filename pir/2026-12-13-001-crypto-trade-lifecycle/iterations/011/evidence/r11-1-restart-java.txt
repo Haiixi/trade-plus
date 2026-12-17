@@ -1,0 +1,55 @@
+UTC_START=2026-12-16T23:16:47Z
+COMMAND=bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/011/evidence/r11-1-restart-java.sh
+CWD=/root/workspace/projects/trade-pulse
+HEAD=be19862
+E2E_JAR=/tmp/pir-r11-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+E2E_JAR_SHA256=b59402564438ce0178a0b17bc594285fd76ce119eab16f0fdf1601377e486a53
+JAVA_PID_FILE=/tmp/tradepulse-paper-e2e/java.pid
+已保存脱敏 java.log：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/011/evidence/r11-1-java-log-before-restart.txt（783 行）
+旧 Java 归属三项:
+  java_pid=3279248
+  java_starttime=1165719792
+  java_cmd=/tmp/pir-r10-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+旧 java pid 文件=3279248
+旧 /proc starttime=1165719792
+旧 cmdline=java -jar /tmp/pir-r10-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar --tradepulse.python-runtime.base-url=http://127.0.0.1:18091 
+旧 cmd 与归属记录一致：/tmp/pir-r10-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+重启前其他进程: runtime=3101299 runner=3101352 engine=3297720 external_java_starttime=1149093381
+[e2e-env] 停止 java-api（pid 3279248，starttime 与命令行归属已核对）
+stop_pid rc=0
+旧 Java 已退出且 pid 文件已移除（旧 pid 3279248）
+[e2e-env] 启动 Java（/tmp/pir-r11-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar，端口 18080）
+[e2e-env] Java pid 3834876，日志 /tmp/tradepulse-paper-e2e/java.log
+[e2e-env] 等待 /actuator/health 为 UP（最长 180s）…
+[e2e-env] Java 就绪：http://127.0.0.1:18080/actuator/health
+start_java rc=0
+health HTTP=200 body={"groups":["liveness","readiness"],"status":"UP"}
+[e2e-env] strategy runner / execution engine 已就绪（LISTEN 已注册）
+check_workers rc=0
+新 Java 归属三项:
+  java_pid=3834876
+  java_starttime=1171368606
+  java_cmd=/tmp/pir-r11-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+新 java pid 文件=3834876
+新 /proc starttime=1171368606
+新 cmdline 含新 jar 路径=yes
+新 cmd 含 /tmp/pir-r11-build/：OK
+重启后其他进程: runtime=3101299 runner=3101352 engine=3297720 external_java_starttime=1149093381
+其他进程未变化：runtime/runner/engine/external_java 均与重启前一致
+
+== PAPER 验收隔离环境状态 ==
+postgres        : 容器 tradepulse-paper-e2e-pg running
+pg-ownership     : created_by_script=1，容器 ID 与记录一致（1f590221b9fa1fcfe7e94d66f2fbaa6b42b433157d923fa54cf906b7cec0a2c4）
+postgres        : 就绪（127.0.0.1:55432/tradepulse_e2e）
+java-api         : 127.0.0.1:18080 监听，http://127.0.0.1:18080/actuator/health HTTP 200
+python-runtime   : 127.0.0.1:18091 监听，http://127.0.0.1:18091/health HTTP 200
+strategy-runner  : 运行中（pid 3101352）
+execution-engine : 运行中（pid 3297720）
+
+结论：healthy
+status rc=0
+RESTART_JAVA=PASS
+OLD_PID=3279248
+NEW_PID=3834876
+UTC_END=2026-12-16T23:17:03Z
+EXIT=0

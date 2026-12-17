@@ -1,0 +1,210 @@
+UTC=2026-12-16T06:45:05Z
+jar=/root/.m2/repository/org/hibernate/orm/hibernate-core/7.4.1.Final/hibernate-core-7.4.1.Final.jar
+sha256=e4bfe7df423f3555f322eefb1ab51f28df439844610ef76c36d92a85d483004e
+
+== 1) org.hibernate.internal.ExceptionConverterImpl.convert(java.lang.RuntimeException) ==
+非 HibernateException 的 RuntimeException：先 session.markForRollbackOnly()，再原样返回
+  public java.lang.RuntimeException convert(java.lang.RuntimeException);
+    Code:
+         0: aload_1
+         1: instanceof    #57                 // class org/hibernate/HibernateException
+         4: ifeq          18
+         7: aload_1
+         8: checkcast     #57                 // class org/hibernate/HibernateException
+        11: astore_2
+        12: aload_0
+        13: aload_2
+        14: invokevirtual #59                 // Method convert:(Lorg/hibernate/HibernateException;)Ljava/lang/RuntimeException;
+        17: areturn
+        18: aload_0
+        19: getfield      #7                  // Field session:Lorg/hibernate/engine/spi/SharedSessionContractImplementor;
+        22: invokeinterface #141,  1          // InterfaceMethod org/hibernate/engine/spi/SharedSessionContractImplementor.markForRollbackOnly:()V
+        27: aload_1
+        28: areturn
+
+== 2) org.hibernate.internal.AbstractSharedSessionContract.markForRollbackOnly() ==
+  public void markForRollbackOnly();
+    Code:
+         0: aload_0
+         1: invokevirtual #526                // Method accessTransaction:()Lorg/hibernate/Transaction;
+         4: invokeinterface #651,  1          // InterfaceMethod org/hibernate/Transaction.markRollbackOnly:()V
+         9: goto          13
+        12: astore_1
+        13: return
+      Exception table:
+         from    to  target type
+             0     9    12   Class java/lang/Exception
+
+== 3) org.hibernate.internal.SessionImpl.fireRefresh(org.hibernate.event.spi.RefreshEvent) ==
+catch RuntimeException -> convertIfJpaBootstrap(RuntimeException, LockOptions)
+  private void fireRefresh(org.hibernate.event.spi.RefreshEvent);
+    Code:
+         0: aload_0
+         1: invokevirtual #310                // Method checkOpen:()V
+         4: aload_0
+         5: invokevirtual #313                // Method pulseTransactionCoordinator:()V
+         8: aload_0
+         9: aload_1
+        10: invokevirtual #1132               // Method org/hibernate/event/spi/RefreshEvent.getLockMode:()Lorg/hibernate/LockMode;
+        13: invokevirtual #644                // Method checkTransactionNeededForLock:(Lorg/hibernate/LockMode;)V
+        16: aload_0
+        17: getfield      #51                 // Field eventListenerGroups:Lorg/hibernate/event/service/spi/EventListenerGroups;
+        20: getfield      #1133               // Field org/hibernate/event/service/spi/EventListenerGroups.eventListenerGroup_REFRESH:Lorg/hibernate/event/service/spi/EventListenerGroup;
+        23: aload_1
+        24: invokedynamic #1136,  0           // InvokeDynamic #13:accept:()Ljava/util/function/BiConsumer;
+        29: invokeinterface #652,  3          // InterfaceMethod org/hibernate/event/service/spi/EventListenerGroup.fireEventOnEachListener:(Ljava/lang/Object;Ljava/util/function/BiConsumer;)V
+        34: aload_0
+        35: invokevirtual #613                // Method delayedAfterCompletion:()V
+        38: goto          65
+        41: astore_2
+        42: aload_0
+        43: aload_2
+        44: aload_1
+        45: invokevirtual #1137               // Method org/hibernate/event/spi/RefreshEvent.getLockOptions:()Lorg/hibernate/LockOptions;
+        48: invokevirtual #659                // Method convertIfJpaBootstrap:(Ljava/lang/RuntimeException;Lorg/hibernate/LockOptions;)V
+        51: aload_0
+        52: invokevirtual #613                // Method delayedAfterCompletion:()V
+        55: goto          65
+        58: astore_3
+        59: aload_0
+        60: invokevirtual #613                // Method delayedAfterCompletion:()V
+        63: aload_3
+        64: athrow
+        65: return
+      Exception table:
+         from    to  target type
+             4    34    41   Class java/lang/RuntimeException
+             4    34    58   any
+            41    51    58   any
+
+== 4) org.hibernate.internal.SessionImpl.convertIfJpaBootstrap(RuntimeException, LockOptions) ==
+  private void convertIfJpaBootstrap(java.lang.RuntimeException, org.hibernate.LockOptions);
+    Code:
+         0: aload_0
+         1: invokevirtual #391                // Method isJpaBootstrap:()Z
+         4: ifne          34
+         7: aload_1
+         8: instanceof    #468                // class org/hibernate/HibernateException
+        11: ifeq          34
+        14: aload_1
+        15: instanceof    #663                // class org/hibernate/DetachedObjectException
+        18: ifeq          32
+        21: new           #665                // class java/lang/IllegalArgumentException
+        24: dup
+        25: aload_1
+        26: invokespecial #667                // Method java/lang/IllegalArgumentException."<init>":(Ljava/lang/Throwable;)V
+        29: goto          33
+        32: aload_1
+        33: athrow
+        34: aload_1
+        35: instanceof    #670                // class org/hibernate/MappingException
+        38: ifeq          63
+        41: aload_0
+        42: invokevirtual #321                // Method getExceptionConverter:()Lorg/hibernate/engine/spi/ExceptionConverter;
+        45: new           #665                // class java/lang/IllegalArgumentException
+        48: dup
+        49: aload_1
+        50: invokevirtual #672                // Method java/lang/RuntimeException.getMessage:()Ljava/lang/String;
+        53: aload_1
+        54: invokespecial #675                // Method java/lang/IllegalArgumentException."<init>":(Ljava/lang/String;Ljava/lang/Throwable;)V
+        57: invokeinterface #325,  2          // InterfaceMethod org/hibernate/engine/spi/ExceptionConverter.convert:(Ljava/lang/RuntimeException;)Ljava/lang/RuntimeException;
+        62: athrow
+        63: aload_0
+        64: invokevirtual #321                // Method getExceptionConverter:()Lorg/hibernate/engine/spi/ExceptionConverter;
+        67: aload_1
+        68: aload_2
+        69: invokeinterface #678,  3          // InterfaceMethod org/hibernate/engine/spi/ExceptionConverter.convert:(Ljava/lang/RuntimeException;Lorg/hibernate/LockOptions;)Ljava/lang/RuntimeException;
+        74: athrow
+
+== 5) org.hibernate.internal.ExceptionConverterImpl.convert(HibernateException, LockOptions) 的 UnresolvableObjectException 分支 ==
+UnresolvableObjectException -> new EntityNotFoundException(message, ex) 再 rollbackIfNecessary(EntityNotFoundException)
+       234: aload         7
+       236: areturn
+       237: aload_1
+       238: instanceof    #119                // class org/hibernate/NonUniqueResultException
+       241: ifeq          267
+       244: new           #121                // class jakarta/persistence/NonUniqueResultException
+       247: dup
+       248: aload_1
+       249: invokevirtual #91                 // Method org/hibernate/HibernateException.getMessage:()Ljava/lang/String;
+       252: aload_1
+       253: invokespecial #123                // Method jakarta/persistence/NonUniqueResultException."<init>":(Ljava/lang/String;Ljava/lang/Exception;)V
+       256: astore        7
+       258: aload_0
+       259: aload         7
+       261: invokevirtual #72                 // Method rollbackIfNecessary:(Ljakarta/persistence/PersistenceException;)V
+       264: aload         7
+       266: areturn
+       267: aload_1
+       268: instanceof    #124                // class org/hibernate/UnresolvableObjectException
+       271: ifeq          297
+       274: new           #107                // class jakarta/persistence/EntityNotFoundException
+       277: dup
+       278: aload_1
+       279: invokevirtual #91                 // Method org/hibernate/HibernateException.getMessage:()Ljava/lang/String;
+       282: aload_1
+       283: invokespecial #109                // Method jakarta/persistence/EntityNotFoundException."<init>":(Ljava/lang/String;Ljava/lang/Exception;)V
+       286: astore        7
+       288: aload_0
+       289: aload         7
+       291: invokevirtual #72                 // Method rollbackIfNecessary:(Ljakarta/persistence/PersistenceException;)V
+       294: aload         7
+       296: areturn
+       297: aload_1
+       298: instanceof    #126                // class org/hibernate/query/SyntaxException
+       301: ifne          318
+       304: aload_1
+       305: instanceof    #128                // class org/hibernate/query/SemanticException
+       308: ifne          318
+       311: aload_1
+       312: instanceof    #130                // class org/hibernate/query/IllegalQueryOperationException
+       315: ifeq          327
+       318: new           #132                // class java/lang/IllegalArgumentException
+       321: dup
+       322: aload_1
+       323: invokespecial #134                // Method java/lang/IllegalArgumentException."<init>":(Ljava/lang/Throwable;)V
+       326: areturn
+       327: aload_1
+       328: instanceof    #137                // class org/hibernate/loader/MultipleBagFetchException
+       331: ifeq          343
+       334: new           #132                // class java/lang/IllegalArgumentException
+       337: dup
+== 6) org.hibernate.internal.ExceptionConverterImpl.rollbackIfNecessary(PersistenceException) ==
+  private void rollbackIfNecessary(jakarta.persistence.PersistenceException);
+    Code:
+         0: aload_1
+         1: invokestatic  #263                // Method isNonRollbackException:(Ljakarta/persistence/PersistenceException;)Z
+         4: ifne          29
+         7: aload_0
+         8: getfield      #7                  // Field session:Lorg/hibernate/engine/spi/SharedSessionContractImplementor;
+        11: invokeinterface #141,  1          // InterfaceMethod org/hibernate/engine/spi/SharedSessionContractImplementor.markForRollbackOnly:()V
+        16: goto          29
+        19: astore_2
+        20: getstatic     #144                // Field org/hibernate/internal/CoreMessageLogger.CORE_LOGGER:Lorg/hibernate/internal/CoreMessageLogger;
+        23: aload_2
+        24: invokeinterface #267,  2          // InterfaceMethod org/hibernate/internal/CoreMessageLogger.unableToMarkForRollbackOnPersistenceException:(Ljava/lang/Exception;)V
+        29: return
+      Exception table:
+         from    to  target type
+             7    16    19   Class java/lang/Exception
+
+== 7) org.hibernate.event.internal.DefaultRefreshEventListener.refresh() 的 UnresolvableObjectException.throwIfNull ==
+        78: invokeinterface #164,  1          // InterfaceMethod org/hibernate/persister/entity/EntityPersister.getEntityName:()Ljava/lang/String;
+        83: invokestatic  #254                // Method org/hibernate/UnresolvableObjectException.throwIfNull:(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/String;)V
+        86: return
+== 8) org.hibernate.dialect.PostgreSQLDialect.getForUpdateString() ==
+  public java.lang.String getForUpdateString();
+    Code:
+         0: ldc_w         #1243               // String  for no key update
+         3: areturn
+
+== 9) PostgreSQLDialect 中 for no key update 的其他常量出现位置 ==
+2111-  public java.lang.String getForUpdateString();
+2112-    Code:
+2113:         0: ldc_w         #1243               // String  for no key update
+2114-         3: areturn
+2115-
+== 10) org.hibernate.UnresolvableObjectException 继承关系 ==
+Compiled from "UnresolvableObjectException.java"
+public class org.hibernate.UnresolvableObjectException extends org.hibernate.HibernateException {
+  public org.hibernate.UnresolvableObjectException(java.lang.Object, java.lang.String);

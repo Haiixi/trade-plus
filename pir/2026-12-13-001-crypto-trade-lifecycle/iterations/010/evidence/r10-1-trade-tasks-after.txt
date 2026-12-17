@@ -1,0 +1,83 @@
+UTC=2026-12-16T12:16:06Z
+DB=隔离容器 tradepulse-paper-e2e-pg / tradepulse_e2e（只读；不是主库）
+
+== 1) 当前仍开启（enabled=true）的交易 ==
+ id  | origin | execution_mode | suspended_reason |          instrument_id          | account_status 
+-----+--------+----------------+------------------+---------------------------------+----------------
+   1 | MANUAL | AUTO           |                  | BINANCE:SPOT:PIR5G03HUSDT       | ACTIVE
+   2 | MANUAL | AUTO           |                  | BINANCE:SPOT:PIRLOS5AUSDT       | ACTIVE
+   3 | MANUAL | AUTO           |                  | BINANCE:SPOT:PIRLOS5BUSDT       | ACTIVE
+   4 | MANUAL | AUTO           |                  | BINANCE:SPOT:PIRFEKDWUSDT       | ACTIVE
+   5 | MANUAL | AUTO           |                  | BINANCE:SPOT:PIRQGGCORDEREDUSDT | ACTIVE
+   6 | MANUAL | AUTO           |                  | BINANCE:SPOT:PIRQGGCSKIPPEDUSDT | ACTIVE
+  32 | MANUAL | AUTO           |                  | BINANCE:SPOT:PIRU9EDDUSDT       | ACTIVE
+  51 | MANUAL | AUTO           |                  | BINANCE:SPOT:PIRFC95NUSDT       | ACTIVE
+  52 | MANUAL | AUTO           |                  | BINANCE:SPOT:PIRO0EXQUSDT       | ACTIVE
+  80 | MANUAL | AUTO           |                  | BINANCE:SPOT:PIR4REIVUSDT       | ACTIVE
+ 111 | MANUAL | AUTO           |                  | BINANCE:SPOT:PIROHPRZUSDT       | ACTIVE
+ 144 | MANUAL | AUTO           |                  | BINANCE:SPOT:PIRP0J6IUSDT       | ACTIVE
+ 180 | MANUAL | AUTO           |                  | BINANCE:SPOT:PIREZW5QUSDT       | ACTIVE
+(13 rows)
+
+
+== 2) 带暂停原因（suspended_reason 非空）的交易 ==
+ id | enabled | suspended_reason | instrument_id | account_status 
+----+---------+------------------+---------------+----------------
+(0 rows)
+
+
+== 3) 仍处于冻结状态的账户 ==
+ id | status | mode | frozen_reason 
+----+--------+------+---------------
+(0 rows)
+
+
+== 4) 全库 NEW 订单 ==
+ id | public_id | account_id | instrument_id | side | order_type | status | mode 
+----+-----------+------------+---------------+------+------------+--------+------
+(0 rows)
+
+
+== 5) 本轮新建的 IMPORTED 交易（id > 157）及其日志序列（按时间升序） ==
+ id  |              public_id               |  origin  | enabled | suspended_reason | execution_mode |       instrument_id        | account_id | account_status |          created_at           
+-----+--------------------------------------+----------+---------+------------------+----------------+----------------------------+------------+----------------+-------------------------------
+ 164 | 93684731-0886-4c8b-b592-ad448b498fc5 | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRR4V1SVUSDT |        124 | ACTIVE         | 2026-12-16 11:37:47.34334+00
+ 165 | 19b2d8ae-fd51-451a-b6c8-a0e43f086ecd | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRRM82YBUSDT |        125 | ACTIVE         | 2026-12-16 11:37:47.603188+00
+ 166 | 55f70c1b-b84b-4d00-99a9-d6e7077f06f2 | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRRG152TUSDT |        126 | ACTIVE         | 2026-12-16 11:37:47.862826+00
+ 167 | 1cba4a20-5c21-40d3-a371-652980aba59e | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRRCR8HWUSDT |        127 | ACTIVE         | 2026-12-16 11:37:48.025227+00
+(4 rows)
+
+
+ trade_task_id |             events_asc              | log_count 
+---------------+-------------------------------------+-----------
+           164 | IMPORTED,SUSPENDED,RESUMED,DISABLED |         4
+           165 | IMPORTED,SUSPENDED,RESUMED,DISABLED |         4
+           166 | IMPORTED,SUSPENDED,RESUMED,DISABLED |         4
+           167 | IMPORTED,SUSPENDED,RESUMED,DISABLED |         4
+(4 rows)
+
+
+== 6) 汇总（只读计数） ==
+ tasks_after_157 | enabled_tasks_after_157 | accounts_after_117 | non_active_accounts_after_117 | enabled_with_pause_reason | disabled_with_pause_reason | new_orders_total 
+-----------------+-------------------------+--------------------+-------------------------------+---------------------------+----------------------------+------------------
+              19 |                       1 |                 20 |                             0 |                         0 |                          0 |                0
+(1 row)
+
+
+== 7) 受保护既有开启交易（id ≤ 157）只读核对 ==
+ id  | enabled | suspended_reason 
+-----+---------+------------------
+   1 | t       | 
+   2 | t       | 
+   3 | t       | 
+   4 | t       | 
+   5 | t       | 
+   6 | t       | 
+  32 | t       | 
+  51 | t       | 
+  52 | t       | 
+  80 | t       | 
+ 111 | t       | 
+ 144 | t       | 
+(12 rows)
+

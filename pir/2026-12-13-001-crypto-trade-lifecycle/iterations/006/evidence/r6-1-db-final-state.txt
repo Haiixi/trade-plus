@@ -1,0 +1,139 @@
+== R6-1 隔离库最终状态（主会话验收，只读 SQL；连接串与口令不输出） ==
+生成时间（UTC）: 2026-12-15T05:22:11Z
+数据库: 隔离容器 tradepulse-paper-e2e-pg / tradepulse_e2e（不是主库）
+
+== 当前仍启用（enabled=true）的交易 id ==
+  id
+  1
+  2
+  3
+  4
+  5
+  6
+  32
+  51
+  52
+  (9 行)
+
+== 本轮新建的交易（id > 52）：归属、启停、账户状态 ==
+  id | enabled | suspended_reason | execution_mode | instrument_id | account_id | account_status | created_utc
+  53 | False |  | MANUAL | BINANCE:SPOT:PIR6LSAY6USDT | 43 | ACTIVE | 02:42:31
+  54 | False |  | AUTO | BINANCE:SPOT:PIR63QI9WUSDT | 44 | ACTIVE | 02:42:31
+  55 | False |  | AUTO | BINANCE:SPOT:PIR6JKGOWUSDT | 45 | ACTIVE | 02:42:31
+  56 | False |  | MANUAL | BINANCE:SPOT:PIR651ZT3USDT | 46 | ACTIVE | 02:43:09
+  57 | False |  | AUTO | BINANCE:SPOT:PIR6C966VUSDT | 47 | ACTIVE | 02:43:09
+  58 | False |  | AUTO | BINANCE:SPOT:PIR6J038OUSDT | 48 | ACTIVE | 02:43:09
+  59 | False |  | MANUAL | BINANCE:SPOT:PIR6Y6TF4USDT | 49 | ACTIVE | 03:44:24
+  60 | False |  | AUTO | BINANCE:SPOT:PIR6I0Z1NUSDT | 50 | ACTIVE | 03:44:24
+  61 | False |  | AUTO | BINANCE:SPOT:PIR6EYHK3USDT | 51 | ACTIVE | 03:44:24
+  62 | False |  | MANUAL | BINANCE:SPOT:PIR62140RUSDT | 52 | ACTIVE | 03:44:36
+  63 | False |  | AUTO | BINANCE:SPOT:PIR6VRLE1USDT | 53 | ACTIVE | 03:44:36
+  64 | False |  | AUTO | BINANCE:SPOT:PIR6LKVF1USDT | 54 | ACTIVE | 03:44:36
+  65 | False |  | MANUAL | BINANCE:SPOT:PIR64ZR6BUSDT | 55 | ACTIVE | 03:45:15
+  66 | False |  | AUTO | BINANCE:SPOT:PIR6Y5MIFUSDT | 56 | ACTIVE | 03:45:15
+  67 | False |  | AUTO | BINANCE:SPOT:PIR687XZ1USDT | 57 | ACTIVE | 03:45:15
+  68 | False |  | MANUAL | BINANCE:SPOT:PIR6FC43EUSDT | 58 | ACTIVE | 04:27:44
+  69 | False |  | AUTO | BINANCE:SPOT:PIR6108WSUSDT | 59 | ACTIVE | 04:27:44
+  70 | False |  | AUTO | BINANCE:SPOT:PIR65VIOIUSDT | 60 | ACTIVE | 04:27:44
+  71 | False |  | MANUAL | BINANCE:SPOT:PIR6IMYS3USDT | 61 | ACTIVE | 04:27:55
+  72 | False |  | AUTO | BINANCE:SPOT:PIR6CSS2LUSDT | 62 | ACTIVE | 04:27:55
+  73 | False |  | AUTO | BINANCE:SPOT:PIR6XVYS4USDT | 63 | ACTIVE | 04:27:55
+  (21 行)
+
+== 最终一次完整运行（任务 71–73）的账户与分配：现金、分仓比例 ==
+  id | status | cash | core_pct | satellite_pct | reserve_pct | leverage | risk_tier
+  61 | ACTIVE | 9928.571428800000000000 | 50.00 | 40.00 | 10.00 | 2 | MEDIUM
+  62 | ACTIVE | 9928.571428850000000000 | 50.00 | 40.00 | 10.00 | 2 | MEDIUM
+  63 | ACTIVE | 9857.142857430000000000 | 50.00 | 40.00 | 10.00 | 2 | MEDIUM
+  (3 行)
+
+== 默认分配对照：修复前建的账户（43–48）无分配行 ==
+  id | core_pct | satellite_pct
+  43 |  | 
+  44 |  | 
+  45 |  | 
+  46 |  | 
+  47 |  | 
+  48 |  | 
+  (6 行)
+
+== 最终一次完整运行：订单按任务/状态/是否自动执行 ==
+  trade_task_id | status | auto_executed | orders
+  71 | FILLED | False | 1
+  72 | FILLED | True | 1
+  73 | CANCELLED | True | 1
+  73 | FILLED | True | 2
+  (4 行)
+
+== 最终一次完整运行：计划（状态、备注、是否关联订单、自动尝试） ==
+  trade_task_id | id | status | note | has_order | auto_attempted
+  71 | 22 | EXECUTED |  | True | False
+  71 | 25 | DRAFT |  | False | False
+  72 | 23 | APPROVED | 账户已冻结，未自动执行 | False | False
+  72 | 26 | DRAFT | 账户已冻结，未自动执行 | False | False
+  72 | 28 | EXECUTED |  | True | True
+  73 | 24 | EXECUTED |  | True | True
+  73 | 27 | APPROVED | 订单被拒：订单已取消；已回退为待执行，需重新预检 | True | True
+  73 | 29 | EXECUTED |  | True | True
+  (8 行)
+
+== 最终一次完整运行：成交（任务、数量、价格） ==
+  trade_task_id | quantity | price
+  73 | 1.275510200000000000 | 112.000000000000000000
+  71 | 1.275510200000000000 | 112.000000000000000000
+  72 | 1.242236020000000000 | 115.000000000000000000
+  73 | 1.221001220000000000 | 117.000000000000000000
+  (4 行)
+
+== 最终一次完整运行：影子单（任务、原因、说明） ==
+  trade_task_id | reason | detail
+  71 | MANUAL | 
+  72 | MANUAL | 账户已冻结，未自动执行
+  71 | MANUAL | 
+  72 | MANUAL | 账户已冻结，未自动执行
+  (4 行)
+
+== 最终一次完整运行：交易日志 ==
+  trade_task_id | event | level | message
+  71 | CREATED | INFO | 创建交易：R6 T1 PIR6IMYS3USDT MANUAL（金额 1000）
+  71 | ENABLED | INFO | 开启交易：订阅已启用并绑定资金桶
+  71 | DISABLED | INFO | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+  72 | CREATED | INFO | 创建交易：R6 T2 PIR6CSS2LUSDT AUTO（金额 1000）
+  72 | ENABLED | INFO | 开启交易：订阅已启用并绑定资金桶
+  72 | SUSPENDED | WARN | 账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）
+  72 | RESUMED | INFO | 恢复交易运行
+  72 | DISABLED | INFO | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+  73 | CREATED | INFO | 创建交易：R6 T3 PIR6XVYS4USDT AUTO（金额 1000）
+  73 | ENABLED | INFO | 开启交易：订阅已启用并绑定资金桶
+  73 | DISABLED | INFO | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 1 笔
+  73 | ENABLED | INFO | 开启交易：订阅已启用并绑定资金桶
+  73 | DISABLED | INFO | 关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔
+  (13 行)
+
+== 第一次完整运行被风控拒绝的计划（任务 58） ==
+  id | status | note
+  8 | EXECUTED | 
+  11 | DRAFT | 自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）
+  13 | DRAFT | 自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）
+  (3 行)
+
+== 全部订单按交易 id（含本轮） ==
+  trade_task_id | status | count
+  1 | FILLED | 1
+  4 | FILLED | 1
+  32 | FILLED | 1
+  51 | FILLED | 1
+  52 | FILLED | 1
+  56 | FILLED | 1
+  57 | FILLED | 1
+  58 | FILLED | 1
+  65 | FILLED | 1
+  66 | FILLED | 1
+  67 | CANCELLED | 1
+  67 | FILLED | 2
+  71 | FILLED | 1
+  72 | FILLED | 1
+  73 | CANCELLED | 1
+  73 | FILLED | 2
+  (16 行)
+EXIT=0

@@ -56,25 +56,33 @@ def fetch_bars(
     instrument_id: str,
     interval: str,
     limit: int,
+    up_to: datetime | None = None,
 ) -> list[dict[str, str]]:
     """
     Return bars oldest→newest (numeric fields as decimal strings).
 
     One row per ``open_time`` (prefer latest ``as_of`` when multi-venue dupes),
-    then the last ``limit`` unique times ascending.
+    then the last ``limit`` unique times ascending. When ``up_to`` is given,
+    bars with ``open_time`` after it are excluded (回放/补处理事件禁止未来数据).
     """
+    where = "WHERE instrument_id = %s AND interval = %s"
+    params: list[Any] = [instrument_id, interval]
+    if up_to is not None:
+        where += " AND open_time <= %s"
+        params.append(up_to)
+    # Over-fetch so post-dedupe still yields up to ``limit`` unique times
+    # when the same open_time appears for multiple venues.
+    params.append(max(limit * 8, limit))
     with conn.cursor() as cur:
         cur.execute(
-            """
+            f"""
             SELECT open_time, open, high, low, close, volume, as_of
             FROM candles
-            WHERE instrument_id = %s AND interval = %s
+            {where}
             ORDER BY open_time DESC, as_of DESC
             LIMIT %s
             """,
-            # Over-fetch so post-dedupe still yields up to ``limit`` unique times
-            # when the same open_time appears for multiple venues.
-            (instrument_id, interval, max(limit * 8, limit)),
+            tuple(params),
         )
         rows = list(cur.fetchall())
 

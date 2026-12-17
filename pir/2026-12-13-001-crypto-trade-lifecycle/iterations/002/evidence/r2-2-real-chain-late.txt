@@ -1,0 +1,38 @@
+第 5 根收盘时点 = 2026-12-14T05:15:00Z（当前 2026-12-14T05:16:55Z，已过去 116s）
+[PASS] 账户创建 201: status=201
+[PASS] 指标创建 201 且 ACTIVE: status=201
+[PASS] 策略创建 201 且 ACTIVE: status=201
+对象：account=e47616e8-71a2-43bd-aaa1-f0e87d00441a indicator=a8646c56-0bc5-40bb-a1a1-8e4f36c366ae strategy=502f84c3-4d28-4fe3-ac06-8f5b833cf4dc
+[PASS] [A] 第 0 根写入: {'received': 1, 'changed': 1, 'unchanged': 0, 'checkpoints': [{'symbol': 'PIRL1P4AUSDT', 'instrumentId': 'BINANCE:SPOT:P
+[PASS] [A] 交易创建 201 且 OFF: status=201
+[PASS] [A] 开启 200 且 RUNNING: status=200
+[PASS] [B] 第 0 根写入: {'received': 1, 'changed': 1, 'unchanged': 0, 'checkpoints': [{'symbol': 'PIRL1P4BUSDT', 'instrumentId': 'BINANCE:SPOT:P
+[PASS] [B] 交易创建 201 且 OFF: status=201
+[PASS] [B] 开启 200 且 RUNNING: status=200
+== 标的 A：收盘 [9, 10, 11, 12, 13, 14]，投递顺序 [0, 1, 2, 4, 5, 3] ==
+  [A] 第 0 根已在建标的前置投递写入，跳过
+  [A] 已投递第 1 根 open=2026-12-14T04:50:00Z close=10
+  [A] 已投递第 2 根 open=2026-12-14T04:55:00Z close=11
+  [A] 已投递第 4 根 open=2026-12-14T05:05:00Z close=13
+  [A] 已投递第 5 根 open=2026-12-14T05:10:00Z close=14
+  [A] 补第 3 根之前已有信号 0 条
+  [A] 已投递第 3 根 open=2026-12-14T05:00:00Z close=12
+[PASS] [A] 投递顺序 [0, 1, 2, 4, 5, 3] 后的信号集合等于按时重算 []: got=[] 信号总数=0
+== 标的 B：收盘 [9, 13, 13, 13, 9, 14]，投递顺序 [0, 1, 2, 3, 5, 4] ==
+  [B] 第 0 根已在建标的前置投递写入，跳过
+  [B] 已投递第 1 根 open=2026-12-14T04:50:00Z close=13
+  [B] 已投递第 2 根 open=2026-12-14T04:55:00Z close=13
+  [B] 已投递第 3 根 open=2026-12-14T05:00:00Z close=13
+  [B] 已投递第 5 根 open=2026-12-14T05:10:00Z close=14
+  [B] 补第 4 根之前已有信号 0 条
+  [B] 已投递第 4 根 open=2026-12-14T05:05:00Z close=9
+[PASS] [B] 投递顺序 [0, 1, 2, 3, 5, 4] 后的信号集合等于按时重算 [(4, 'SELL')]: got=[(4, 'SELL')] 信号总数=1
+[PASS] [A] 陈旧行情只写信号：计划/订单/成交/持仓/影子均为 0: {'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0, 'shadow-orders': 0}
+[PASS] [B] 陈旧行情只写信号：计划/订单/成交/持仓/影子均为 0: {'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0, 'shadow-orders': 0}
+
+信号明细：
+  [B] barTime=2026-12-14T05:05:00Z side=SELL payload=None
+
+任务：A=95f949dc-5fd5-41df-9a59-6f694075600e B=faa4015b-e6cf-4542-b7cc-5a6bcd703ec4 策略=502f84c3-4d28-4fe3-ac06-8f5b833cf4dc
+RESULT: PASS
+exit=0
