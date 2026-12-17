@@ -1,9 +1,9 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: REVIEWING
-status: REVIEWING
-iteration: 11
+phase: ITERATING
+status: CHANGES_REQUESTED
+iteration: 12
 planning_source: PIR
 acp_source: null
 objective: 让用户从账户、指标、策略和新建交易的正常入口启停数字货币交易，验证模拟成交并接通经对账验证的实盘执行。
@@ -11,59 +11,12 @@ workspace:
   root: "."
   branch: features/261213-trend-smc-full-chain
   base_revision: be198625602b82572dfd27949afd4f08a233f338
-  current_revision: be198625602b82572dfd27949afd4f08a233f338
+  current_revision: cb4fb5008387e7ef8d67ae2c85752379fe7531af
   baseline_dirty_files:
     - gui-test-screenshots-r11/
     - gui-test-screenshots-r2/
     - gui-test-screenshots/
-  current_dirty_files:
-    - apps/web/src/features/position/components/ShadowOrdersPanel.tsx
-    - apps/web/src/features/position/shadowLabels.ts
-    - apps/web/src/features/trades/components/TradeDetail.tsx
-    - docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
-    - docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
-    - runtime/python/scripts/import_binance_swap_data.py
-    - runtime/python/scripts/import_cn_stock_data.py
-    - runtime/python/tests/test_strategy_runner_indicator_ctx.py
-    - runtime/python/tradepulse_runtime/chart_compute.py
-    - runtime/python/tradepulse_runtime/strategy_runner/app.py
-    - runtime/python/tradepulse_runtime/strategy_runner/db.py
-    - runtime/python/tradepulse_runtime/strategy_runner/engine.py
-    - runtime/python/tradepulse_runtime/strategy_runner/executor.py
-    - tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
-    - tradepulse-bootstrap/src/main/java/com/tradepulse/account/service/AccountManagementService.java
-    - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanReconciler.java
-    - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanService.java
-    - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
-    - tradepulse-bootstrap/src/main/java/com/tradepulse/subscription/service/StrategySubscriptionService.java
-    - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/repo/TradeTaskLogRepository.java
-    - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
-    - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
-    - tradepulse-bootstrap/src/main/resources/application.yml
-    - tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/PositionPlanReconcilerTest.java
-    - tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/PositionPlanServiceTest.java
-    - tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/SignalPlanPollerTest.java
-    - tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
-    - apps/web/tests/shadowReasonLabel.test.ts
-    - gui-test-screenshots-r11/
-    - gui-test-screenshots-r2/
-    - gui-test-screenshots/
-    - pir/2026-12-13-001-crypto-trade-lifecycle/
-    - runtime/python/tests/test_strategy_runner_event_order.py
-    - runtime/python/tests/test_strategy_runner_role_sql.py
-    - runtime/python/tests/test_strategy_runner_sweep.py
-    - scripts/e2e/paper_lifecycle_check.py
-    - scripts/e2e/paper_lifecycle_env.sh
-    - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
-    - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/AccountMembershipLock.java
-    - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskLock.java
-    - tradepulse-bootstrap/src/main/resources/db/migration/V63__drop_redundant_lookup_indexes.sql
-    - tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/SignalPlanPollerTradeBoundaryTest.java
-    - tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradePlanOpeningGuardApiTest.java
-    - tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeLegacyImportCoverageApiTest.java
-    - tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeMembershipInterleaveApiTest.java
-    - tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
-    - tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskOpeningInterleaveApiTest.java
+  current_dirty_files: []
 
 allowed_paths:
   - apps/web/
@@ -77,7 +30,7 @@ excluded_paths:
   - gui-test-screenshots-r2/
   - gui-test-screenshots/
 constraints:
-  - 当前分支内推进。当前第 11 轮修复交付优先级 P0 的 AC-4 存量订阅在解冻后绕过显式恢复问题，范围以活动提示词为准。
+  - 当前分支内推进。当前第 12 轮修复交付优先级 P0 的 AC-4 冻结前存量信号计划在解冻后开仓问题，范围以活动提示词为准。
   - 通过隔离库、正式业务入口与默认计划路由验证。沿用现有风控与资金桶口径，保留此前的用户文件。
   - 账户密钥和测试凭据通过环境注入，证据脱敏。交易所测试网演练限后续实盘阶段。
   - 产品能力切换须兼容已运行的影子任务。实盘目标交易所、市场和适用的订单能力在实盘派工前确定。
@@ -114,8 +67,8 @@ artifacts:
   plan: plan.md
   implementation_prompt: implementation-prompt.md
   acp_plan: null
-  repair_prompt: iterations/011/repair-prompt.md
-  implementation_report: iterations/011/implementation-report.md
+  repair_prompt: iterations/012/repair-prompt.md
+  implementation_report: null
   review_report: null
 history:
   - iteration: 1
@@ -224,7 +177,18 @@ history:
     closed_findings: [F-11, F-12]
     open_findings: [F-10]
     executor_score: 85
-next_action: 独立 A 核验第 11 轮 iterations/011/implementation-report.md，复验 R11-1、账户级订单和受影响回归，写入 iterations/011/review-report.md。
+  - iteration: 11
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/011/repair-prompt.md
+    implementation_report: iterations/011/implementation-report.md
+    review_report: iterations/011/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3]
+    failed_criteria: [AC-4]
+    passed_round_items: []
+    failed_round_items: [R11-1]
+    open_findings: [F-10]
+    executor_score: 83
+next_action: 代理 B 按 iterations/012/repair-prompt.md 接手第 12 轮 P0 修复，依据 iterations/011/review-report.md 和 iterations/011/evidence/review-legacy-dispatch.py 复验 F-10，核对冻结前已生成计划在暂停和恢复后的开仓行为。R12-1 及回归通过后交独立 A 评审。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
   - AC-4 反向平仓在多订阅或多资金桶下的授权范围需要与既有产品规则对齐。
