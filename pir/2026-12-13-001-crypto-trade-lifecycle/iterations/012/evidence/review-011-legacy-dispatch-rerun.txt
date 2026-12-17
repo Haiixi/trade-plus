@@ -1,0 +1,27 @@
+﻿A independent rerun on a git-archive (no .git) copy of 63f7443 at /tmp/r12-review on dev host.
+PAPER_ENGINE_PYTHON=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python (the archive copy has no .venv)
+command: cd /tmp/r12-review && PAPER_ENGINE_PYTHON=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/011/evidence/review-legacy-dispatch.py
+date: 2026-12-17T18:36:40.0379425+08:00
+
+
+R11 c listHTTP=200 account=ACTIVE items=1 subMatch=true pause=ACCOUNT_FROZEN events=[IMPORTED, SUSPENDED] orders=0
+R11 i frozenPatch=422 frozenPut=422 frozenActivate=422 pauseStatus=200 modeOff=200 bindOther=200 afterUnfreeze(patch=200,put=200,activate=200)
+R11 h duringFreeze=4 afterUnfreeze=4 tasks=1 importedLogRows=1 events=[IMPORTED, SUSPENDED] orders=0
+R11 j reverse freezeHTTP=200 oldWriteHTTP=422 account=FROZEN imported(pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED])
+REVIEW resume=false before freeze plans=[{status=DRAFT, trade_task_id=null, subscription_id=8}]
+REVIEW resume=false task=6 pause=ACCOUNT_FROZEN logs=[IMPORTED, SUSPENDED] plans=[{status=DRAFT, trade_task_id=null, subscription_id=8}] orders=[]
+R11 l freezeHTTP=409 message=交易正在被并发创建，请刷新后重试冻结 statusAfterFailure=ACTIVE tasks=0 logs=0 audits=0 retryFreeze=200 imported(pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED]) audit=冻结账户：原因 r11冻结；撤销模拟挂单 0 笔；暂停交易 1 个（解冻后不自动恢复）；其中冻结时导入存量订阅 1 个
+R11 d events=[IMPORTED, SUSPENDED, RESUMED] oldSignal=4 freshSignal=5 plans=2 order(status=NEW,auto=true,qty=1.428571420000000000,price=100.000000000000000000,leverage=2,tradeTask=9,alloc=6) replayOrders=1
+REVIEW resume=true before freeze plans=[{status=DRAFT, trade_task_id=null, subscription_id=11}]
+REVIEW resume=true task=10 pause=null logs=[IMPORTED, SUSPENDED, RESUMED] plans=[{status=DRAFT, trade_task_id=null, subscription_id=11}] orders=[]
+R11 f audit=冻结账户：原因 r11冻结；撤销模拟挂单 0 笔；暂停交易 2 个（解冻后不自动恢复）；其中冻结时导入存量订阅 1 个 tasks=3 existing(pause=ACCOUNT_FROZEN) closed(enabled=false,pause=null,events=[IMPORTED, DISABLED]) imported(pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED]) orders=0
+R11 g accountA=FROZEN accountB=ACTIVE legacyBSub=ACTIVE legacyBTasks=0 enabledB(view=RUNNING,pause=null) A(alloc=13,amount=1000.000000000000000000)
+R11 b account=ACTIVE items=1 status=PAUSED pause=ACCOUNT_FROZEN events=[IMPORTED, SUSPENDED] logCount=2 orders=0
+R11 e duringFreezeItems=1 afterUnfreezeItems=1 status=PAUSED pause=ACCOUNT_FROZEN events=[IMPORTED, SUSPENDED] logCount=2 orders=0
+R11 k failed=true statusAfterFailure=ACTIVE tasks=0 logs=0 audits=0 retryFreeze=200 imported(pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED])
+R11 j forward oldWriteHTTP=200 freezeHTTP=200 account=ACTIVE imported(pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED]) orders=0
+R11 a account=ACTIVE task(origin=IMPORTED,enabled=true,pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED]) audit=冻结账户：原因 r11冻结；撤销模拟挂单 0 笔；暂停交易 1 个（解冻后不自动恢复）；其中冻结时导入存量订阅 1 个 orders=0 fills=0 positions=0 planNote=交易未开启或已暂停，未自动执行
+R11 d2 fillEngine=python order(status=FILLED,qty=1.428571420000000000,price=100.000000000000000000,leverage=2,margin=71.428571) fill(qty=1.428571420000000000,fee=0E-18) position(qty=1.428571420000000000,avg=100.000000000000000000,alloc=19) cash=9928.571429 used=142.857142 replayOrders=1
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 26.86 s -- in com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0
+EXIT_011=0

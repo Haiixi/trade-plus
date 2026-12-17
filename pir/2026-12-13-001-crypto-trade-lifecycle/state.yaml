@@ -1,9 +1,9 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: READY_FOR_REVIEW
-status: IMPLEMENTING
-iteration: 12
+phase: READY_FOR_IMPLEMENTATION
+status: PLANNED
+iteration: 13
 planning_source: PIR
 acp_source: null
 objective: 让用户从账户、指标、策略和新建交易的正常入口启停数字货币交易，验证模拟成交并接通经对账验证的实盘执行。
@@ -11,22 +11,12 @@ workspace:
   root: "."
   branch: features/261213-trend-smc-full-chain
   base_revision: be198625602b82572dfd27949afd4f08a233f338
-  current_revision: 34a55cdbf97082c12919ee0b3af2a12e3b494939
+  current_revision: 63f74435aa23562f3fba27f32a409db41cfe2db7
   baseline_dirty_files:
     - gui-test-screenshots-r11/
     - gui-test-screenshots-r2/
     - gui-test-screenshots/
-  current_dirty_files:
-    - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
-    - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
-    - tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskLegacyPlanOpeningApiTest.java
-    - docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
-    - docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
-    - pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
-    - pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/implementation-report.md
-    - pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence/
-    - pom.xml
-    - .mvn/jvm.config
+  current_dirty_files: []
 
 allowed_paths:
   - apps/web/
@@ -40,7 +30,7 @@ excluded_paths:
   - gui-test-screenshots-r2/
   - gui-test-screenshots/
 constraints:
-  - 当前分支内推进。当前第 12 轮修复交付优先级 P0 的 AC-4 冻结前存量信号计划在解冻后开仓问题，范围以活动提示词为准。
+  - 当前分支内推进。当前第 13 轮计划内交付优先级 P0 的 AC-4 行情停更、指标引用失效、通知中断与进程重启，范围以活动提示词为准。
   - 通过隔离库、正式业务入口与默认计划路由验证。沿用现有风控与资金桶口径，保留此前的用户文件。
   - 账户密钥和测试凭据通过环境注入，证据脱敏。交易所测试网演练限后续实盘阶段。
   - 产品能力切换须兼容已运行的影子任务。实盘目标交易所、市场和适用的订单能力在实盘派工前确定。
@@ -77,8 +67,8 @@ artifacts:
   plan: plan.md
   implementation_prompt: implementation-prompt.md
   acp_plan: null
-  repair_prompt: iterations/012/repair-prompt.md
-  implementation_report: iterations/012/implementation-report.md
+  repair_prompt: iterations/013/repair-prompt.md
+  implementation_report: null
   review_report: null
 history:
   - iteration: 1
@@ -198,7 +188,19 @@ history:
     failed_round_items: [R11-1]
     open_findings: [F-10]
     executor_score: 83
-next_action: 代理 A 评审第 12 轮（R12-1 / F-10）：依据 iterations/012/repair-prompt.md 与 iterations/012/implementation-report.md，从仓库根复跑 pir/2026-12-13-001-crypto-trade-lifecycle/iterations/011/evidence/review-legacy-dispatch.py（应 16 项全过），复核新测试类 TradeTaskLegacyPlanOpeningApiTest 与 iterations/012/evidence/ 下的主会话复跑、四组反向检查和隔离栈证据（r12-1-legacy-plan-opening.txt 82 项：冻结前旧计划在暂停与恢复后人工执行均 409、重启后补派发不补单、恢复后新鲜信号成交一次且复投幂等）；隔离栈保持运行供复用（部署 jar SHA-256 ce3c099c82ceb73b1279a48d128886d25f3a6bb7d403d9e8b1d59741bfc20d18，不含 V63）。
+  - iteration: 12
+    conclusion: ROUND_ACCEPTED
+    repair_prompt: iterations/012/repair-prompt.md
+    implementation_report: iterations/012/implementation-report.md
+    review_report: iterations/012/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3]
+    failed_criteria: [AC-4]
+    passed_round_items: [R12-1]
+    failed_round_items: []
+    closed_findings: [F-10]
+    open_findings: []
+    executor_score: 97
+next_action: 实施者 B 接手第 13 轮计划内交付（R13-1 至 R13-3，AC-4 第二组）：读 state.yaml、plan.md、第 12 轮评审报告与 iterations/013/repair-prompt.md，从基线 63f74435aa23562f3fba27f32a409db41cfe2db7 开始，先切 IMPLEMENTING / IMPLEMENTING，按三项通过条件验证停更行情、指标引用失效、通知中断与进程重启的可解释诊断与不补陈旧单；完成后提交并推送本轮改动（记录提交号与 ls-remote 结果）、写 iterations/013/implementation-report.md，切 READY_FOR_REVIEW / IMPLEMENTING 交独立 A。多订阅多桶反向隔离因 D3 授权范围待对齐留专项，不在本轮。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
   - AC-4 反向平仓在多订阅或多资金桶下的授权范围需要与既有产品规则对齐。
