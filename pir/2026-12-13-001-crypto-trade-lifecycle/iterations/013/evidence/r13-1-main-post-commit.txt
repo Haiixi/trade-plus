@@ -1,0 +1,28 @@
+== 第 13 轮代码与证据提交后的核对（主会话；2026-12-17T17:30:12Z） ==
+分支: features/261213-trend-smc-full-chain
+HEAD: 76b9ec006502ab096e857765c9fc4d5a30d6bad4
+父提交: e0d5e0dca4e0a096ea669d0227f6309c6ee54904
+提交说明首行: feat(trade): 行情停更/指标引用失效/通知中断的运行诊断与 runner 进度、冷启动跳过(PIR 2026-12-13-001 r13 实施)
+提交文件数: 100（其中 iterations/013/evidence/ 下 88 个）
+-- 提交内代码 / 测试 / 文档 / 角色脚本文件 --
+  M	docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+  M	docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+  M	runtime/python/tests/test_strategy_runner_indicator_ctx.py
+  M	runtime/python/tests/test_strategy_runner_role_sql.py
+  M	runtime/python/tests/test_strategy_runner_sweep.py
+  M	runtime/python/tradepulse_runtime/strategy_runner/app.py
+  M	runtime/python/tradepulse_runtime/strategy_runner/db.py
+  M	runtime/python/tradepulse_runtime/strategy_runner/engine.py
+  M	tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+  M	tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+  A	tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java
+  M	tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
+-- state.yaml 是否在本次提交内（应为 0） --
+  0
+-- 推送与远端引用 --
+  git ls-remote origin refs/heads/features/261213-trend-smc-full-chain: 76b9ec006502ab096e857765c9fc4d5a30d6bad4
+  upstream: 76b9ec006502ab096e857765c9fc4d5a30d6bad4
+-- 工作区状态（提交 A 之后） --
+   M pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-1-main-post-commit.txt
+  (仅 state.yaml 为待提交的本轮 B 维护文件)
