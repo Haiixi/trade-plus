@@ -1,0 +1,87 @@
+2026-12-17T14:08:01Z R13-2 B0（对齐边界）= 2026-12-17T14:15:00Z，当前 2026-12-17T14:08:01Z
+2026-12-17T14:08:01Z [PASS] 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRG4C3VUSDT", "instrumentId": "BINANCE:SPOT:PIRG4C3VUSDT", "interval": "5m", "latestOpenTime": "2026-12-17T13:55:00Z", "missingBarsIn72h": 858, "lagSeconds": 481}]}
+2026-12-17T14:08:01Z [PASS] 注册用户 201（pir-r13-indicator-ref-20261217140801-****@tradepulse.local）且已装 token: status=201 email=pir-r13-indicator-ref-20261217140801-****@***.local
+2026-12-17T14:08:01Z [PASS] R13-2 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "e2c748d9-0e59-4b36-9464-d5fcac85155d", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-17T14:08:01Z [PASS] R13-2 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）: status=201 body={"publicId": "07ea9471-cea2-4a0b-9433-ecdc1353c78e", "name": "PIRG4C3VUSDT SMA3", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-17T14:08:02Z [PASS] R13-2 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: status=201 body={"publicId": "eeb11467-23eb-4b50-8989-f9001bbdc2e0", "status": "ACTIVE", "name": "PIRG4C3VUSDT sma-cross"}
+2026-12-17T14:08:02Z [PASS] R13-2 POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）: status=201 body={"publicId": "7ff80326-112f-4e33-8728-f58714713c48", "enabled": false, "status": "OFF", "executionMode": "AUTO", "riskPct": "0.5"}
+2026-12-17T14:08:02Z [PASS] R13-2 POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "ec3afc43-d10a-46cd-95a6-1fc20f95cc7a"}}
+2026-12-17T14:08:02Z [PASS] 开启时间早于 B0（K1 为开启后第一根收盘 K 线）: enabledAt=2026-12-17T14:08:02.127167893Z B0=2026-12-17T14:15:00Z
+2026-12-17T14:08:02Z [PASS] 路径A PUT 指标改名返回 200（name 更新、status 仍 ACTIVE）: status=200 body={"publicId": "07ea9471-cea2-4a0b-9433-ecdc1353c78e", "name": "PIRG4C3VUSDT SMA3 renamed", "status": "ACTIVE"}
+2026-12-17T14:08:02Z [wait] 等待 720s 到 2026-12-17T14:20:02Z（K1 收盘 + 2s）
+2026-12-17T14:20:02Z [PASS] 路径A 投递 K1（open B0, close 110） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRG4C3VUSDT", "instrumentId": "BINANCE:SPOT:PIRG4C3VUSDT", "interval": "5m", "latestOpenTime": "2026-12-17T14:15:00Z", "missingBarsIn72h": 857, "lagSeconds": 2}]}
+2026-12-17T14:20:02Z   … 等待 15s 观察策略收盘事件处理报错
+2026-12-17T14:20:17Z [PASS] 路径A 只读 SQL 策略 error_count >= 1（实测 1）: strategy={"status": "ACTIVE", "errorCount": "1", "lastError": "策略引用的指标「PIRG4C3VUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-17T14:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRG4C3VUSDT）"}
+2026-12-17T14:20:17Z [PASS] 路径A 只读 SQL last_error 含「指标「<原名>」不存在（已删除或已改名）」与「收盘事件」: lastError=策略引用的指标「PIRG4C3VUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-17T14:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRG4C3VUSDT）
+2026-12-17T14:20:17Z [PASS] 路径A 指标失效后零信号/计划/订单/成交/持仓，cash 仍 10000: signals=0 plans=0 orders=0 fills=0 positions=0 cash=10000
+2026-12-17T14:20:17Z [PASS] 路径A 诊断 STRATEGY_ERROR WARN 含「报错」与指标名「PIRG4C3VUSDT SMA3」: 期望 code=STRATEGY_ERROR level=WARN message含['报错', 'PIRG4C3VUSDT SMA3'] message不含[] hint含[]；实际同 code=[{"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRG4C3VUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-17T14:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRG4C3VUSDT）", "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停", "at": "2026-12-17T14:20:02.076918Z"}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRG4C3VUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-17T14:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRG4C3VUSDT）"}, {"code": "CANDLE", "level": "OK", "message": "K 线数据正常：最近一根 K 线 2026-12-17T14:15:00Z"}, {"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-17T14:15:00Z 已处理：策略报错，未产生信号"}, {"code": "BUCKET", "level": "OK", "message": "整桶型交易，额度上限为资金桶金额"}, {"code": "TODAY_ORDERS
+2026-12-17T14:20:17Z [PASS] 路径A 诊断 SIGNAL INFO 含「策略报错」: 期望 code=SIGNAL level=INFO message含['策略报错'] message不含[] hint含[]；实际同 code=[{"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-17T14:15:00Z 已处理：策略报错，未产生信号", "hint": null, "at": "2026-12-17T14:15:00Z"}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRG4C3VUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-17T14:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRG4C3VUSDT）"}, {"code": "CANDLE", "level": "OK", "message": "K 线数据正常：最近一根 K 线 2026-12-17T14:15:00Z"}, {"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-17T14:15:00Z 已处理：策略报错，未产生信号"}, {"code": "BUCKET", "level": "OK", "message": "整桶型交易，额度上限为资金桶金额"}, {"code": "TODAY_ORDERS
+2026-12-17T14:20:17Z [PASS] 路径A 诊断 SIGNAL 不含「无触发」: 不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现
+2026-12-17T14:20:17Z [STATE] pathA-error signals=0 plans=0 orders=0 fills=0 positions=0 cash=10000 cursor=1797516900 diag=WARNING
+2026-12-17T14:20:17Z [UI-CAPTURE] uiCapture.strategyError diagnosis.httpStatus=200 checks=9 detail.httpStatus=200
+2026-12-17T14:20:17Z [PASS] 路径A PUT 恢复指标原名返回 200（name=原名、status=ACTIVE）: status=200 body={"publicId": "07ea9471-cea2-4a0b-9433-ecdc1353c78e", "name": "PIRG4C3VUSDT SMA3", "status": "ACTIVE"}
+2026-12-17T14:20:17Z [wait] 等待 285s 到 2026-12-17T14:25:02Z（K2 收盘 + 2s）
+2026-12-17T14:25:02Z [PASS] 路径A 恢复后投递 K2（open B0+5m, close 115） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRG4C3VUSDT", "instrumentId": "BINANCE:SPOT:PIRG4C3VUSDT", "interval": "5m", "latestOpenTime": "2026-12-17T14:20:00Z", "missingBarsIn72h": 856, "lagSeconds": 2}]}
+  … access token 已刷新
+2026-12-17T14:25:07Z [PASS] 路径A 恢复后 K2 产生 BUY 信号且恰好 1 张 FILLED: signals=1 plans=1 orders=1 fills=1
+2026-12-17T14:25:07Z [PASS] 路径A 恢复成功后 SQL error_count 回 0、last_error 清空、status=ACTIVE: strategy={"status": "ACTIVE", "errorCount": "0", "lastError": ""}
+2026-12-17T14:25:07Z [PASS] 路径A 恢复后诊断不再出现 STRATEGY_ERROR: 不应出现 code=STRATEGY_ERROR level=None message含=None；实际=未出现
+2026-12-17T14:25:07Z [STATE] pathA-recovered-k2 signals=1 plans=1 orders=1 fills=1 positions=1 cash=9964.285714425 cursor=1797517200 diag=HEALTHY
+2026-12-17T14:25:07Z [PASS] 路径A 恢复后 计数：signals=1 plans=1 orders=1 fills=1 positions=1: signals=1 plans=1 orders=1 fills=1 positions=1
+2026-12-17T14:25:07Z [PASS] 路径A 恢复后 订单归属本交易/账户/标的且 FILLED/AUTO/PAPER/BUY: orders=1 bad=[]
+2026-12-17T14:25:07Z [PASS] 路径A 恢复后 成交归属订单/标的且为一致方向，名义额与费用可读: fills=1 notional=71.42857115 fees=0 bad=[]
+2026-12-17T14:25:07Z [PASS] 路径A 恢复后 计划 EXECUTED 的 orderPublicId 都对应本交易订单: plans=1 bad=[]
+2026-12-17T14:25:07Z [PASS] 路径A 恢复后 持仓归属本交易标的/资金桶且数量=成交数量之和: positions=1 posQty=0.62111801 fillsQty=0.62111801 posNotional=71.42857115 bad=[]
+2026-12-17T14:25:07Z [PASS] 路径A 恢复后 持仓名义额与成交名义额一致（容差 1e-6）: posNotional=71.42857115 fillsNotional=71.42857115
+2026-12-17T14:25:07Z [PASS] 路径A 恢复后 账务核对：fills(price×qty)+fee 按杠杆折算 == 10000 − cash（容差 1e-6）: notional=71.42857115 fees=0 leverage=2 expectedSpent=35.714285575 actualSpent=35.714285575 cash=9964.285714425 (原始未折算差额=35.714285575)
+2026-12-17T14:25:07Z [PASS] 路径A 恢复后 账务恒等式 cash + 持仓 margin == 10000（容差 1e-6）: cash=9964.285714425 margin=35.714285575
+2026-12-17T14:25:07Z [PASS] 路径A 恢复后 持仓 margin == 名义额 / leverage（容差 1e-6）: margin=35.714285575 expected=35.714285575 leverage=2
+2026-12-17T14:25:07Z [PASS] 路径A 恢复后 资金桶统计归属一致（publicId/ordersCount=订单数/usedAmount=持仓名义额）: httpStatus=200 stats={"publicId": "ec3afc43-d10a-46cd-95a6-1fc20f95cc7a", "allocatedAmount": 1000.0, "usedAmount": 71.42857115, "ordersCount": 1} posNotional=71.42857115
+2026-12-17T14:25:07Z [wait] 等待 294s 到 2026-12-17T14:30:02Z（K3 收盘 + 2s（路径B 复位））
+2026-12-17T14:30:02Z [PASS] 路径B 投递 K3（open B0+10m, close 80 复位） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRG4C3VUSDT", "instrumentId": "BINANCE:SPOT:PIRG4C3VUSDT", "interval": "5m", "latestOpenTime": "2026-12-17T14:25:00Z", "missingBarsIn72h": 855, "lagSeconds": 2}]}
+2026-12-17T14:30:02Z [PASS] 路径B K3 复位无新增信号/订单（signals=1 plans=1 orders=1）: signals=1 plans=1 orders=1
+2026-12-17T14:30:02Z [NOTE] 路径B PUT 非法 sourceText 响应：httpStatus=200 status=ERROR lastError="syntax error (line 2): '(' was never closed (<unknown>, line 2)"
+2026-12-17T14:30:02Z [PASS] 路径B PUT 非法 sourceText 返回 200 且 status=ERROR（现实现支持该路径）: httpStatus=200 status=ERROR lastError="syntax error (line 2): '(' was never closed (<unknown>, line 2)"
+2026-12-17T14:30:02Z [STATE] pathB-indicator-error signals=1 plans=1 orders=1 fills=1 positions=1 cash=9964.285714425 cursor=1797517500 diag=HEALTHY
+2026-12-17T14:30:02Z [wait] 等待 300s 到 2026-12-17T14:35:02Z（K4 收盘 + 2s）
+2026-12-17T14:35:02Z [PASS] 路径B 投递 K4（open B0+15m, close 118） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRG4C3VUSDT", "instrumentId": "BINANCE:SPOT:PIRG4C3VUSDT", "interval": "5m", "latestOpenTime": "2026-12-17T14:30:00Z", "missingBarsIn72h": 854, "lagSeconds": 2}]}
+2026-12-17T14:35:02Z   … 等待 15s 观察指标 ERROR 下的收盘处理报错
+2026-12-17T14:35:17Z [PASS] 路径B 只读 SQL last_error 含「状态为 ERROR」与「收盘事件」、error_count >= 1: strategy={"status": "ACTIVE", "errorCount": "1", "lastError": "策略引用的指标「PIRG4C3VUSDT SMA3」状态为 ERROR，不可用（指标错误：syntax error (line 2): '(' was never closed (<unknown>, line 2)）；当前有效指标 0 个（K 线 2026-12-17T14:30:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRG4C3VUSDT）"}
+2026-12-17T14:35:17Z [PASS] 路径B 无新信号/计划/订单（signals=1 plans=1 orders=1 fills=1）: signals=1 plans=1 orders=1 fills=1
+2026-12-17T14:35:17Z [PASS] 路径B 诊断 STRATEGY_ERROR WARN 含「报错」与指标名「PIRG4C3VUSDT SMA3」: 期望 code=STRATEGY_ERROR level=WARN message含['报错', 'PIRG4C3VUSDT SMA3'] message不含[] hint含[]；实际同 code=[{"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRG4C3VUSDT SMA3」状态为 ERROR，不可用（指标错误：syntax error (line 2): '(' was never closed (<unknown>, line 2)）；当前有效指标 0 个（K 线 2026-12-17T14:30:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRG4C3VUSDT）", "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停", "at": "2026-12-17T14:35:02.091611Z"}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRG4C3VUSDT SMA3」状态为 ERROR，不可用（指标错误：syntax error (line 2): '(' was never closed (<unknown>, line 2)）；当前有效指标 0 个（K 线 2026-12-17T14:30:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRG4C3VUSDT）"}, {"code": "CANDLE", "level": "OK", "message": "K 线数据正常：最近一根 K 线 2026-12-17T14:30:00Z"}, {"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-17T14:30:00Z 已处理：策略报错，未产生信号"}, {"code": "BUCKET"
+2026-12-17T14:35:17Z [PASS] 路径B 诊断 SIGNAL INFO 含「策略报错」: 期望 code=SIGNAL level=INFO message含['策略报错'] message不含[] hint含[]；实际同 code=[{"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-17T14:30:00Z 已处理：策略报错，未产生信号", "hint": null, "at": "2026-12-17T14:30:00Z"}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRG4C3VUSDT SMA3」状态为 ERROR，不可用（指标错误：syntax error (line 2): '(' was never closed (<unknown>, line 2)）；当前有效指标 0 个（K 线 2026-12-17T14:30:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRG4C3VUSDT）"}, {"code": "CANDLE", "level": "OK", "message": "K 线数据正常：最近一根 K 线 2026-12-17T14:30:00Z"}, {"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-17T14:30:00Z 已处理：策略报错，未产生信号"}, {"code": "BUCKET"
+2026-12-17T14:35:17Z [PASS] 路径B 诊断 SIGNAL 不含「无触发」: 不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现
+2026-12-17T14:35:17Z [STATE] pathB-error signals=1 plans=1 orders=1 fills=1 positions=1 cash=9964.285714425 cursor=1797517800 diag=WARNING
+2026-12-17T14:35:17Z [PASS] 路径B PUT 恢复 INDICATOR_SOURCE 返回 200 且 status=ACTIVE: status=200 body={"publicId": "07ea9471-cea2-4a0b-9433-ecdc1353c78e", "name": "PIRG4C3VUSDT SMA3", "status": "ACTIVE", "lastError": null}
+2026-12-17T14:35:17Z [wait] 等待 284s 到 2026-12-17T14:40:02Z（K5 收盘 + 2s（路径B 复位））
+2026-12-17T14:40:02Z [PASS] 路径B 恢复后投递 K5（open B0+20m, close 70 复位） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRG4C3VUSDT", "instrumentId": "BINANCE:SPOT:PIRG4C3VUSDT", "interval": "5m", "latestOpenTime": "2026-12-17T14:35:00Z", "missingBarsIn72h": 853, "lagSeconds": 2}]}
+2026-12-17T14:40:03Z [PASS] 路径B K5 成功处理后 error_count 回 0、last_error 清空: strategy={"status": "ACTIVE", "errorCount": "0", "lastError": ""}
+  … access token 已刷新
+2026-12-17T14:40:03Z [PASS] 路径B K5 复位无新增信号/订单（signals=1、K5 无信号）: signals=1 k5=0
+2026-12-17T14:40:03Z [STATE] pathB-reset-k5 signals=1 plans=1 orders=1 fills=1 positions=1 cash=9964.285714425 cursor=1797518100 diag=HEALTHY
+2026-12-17T14:40:03Z [wait] 等待 298s 到 2026-12-17T14:45:02Z（K6 收盘 + 2s（路径B 触发））
+2026-12-17T14:45:02Z [PASS] 路径B 投递 K6（open B0+25m, close 120 触发） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRG4C3VUSDT", "instrumentId": "BINANCE:SPOT:PIRG4C3VUSDT", "interval": "5m", "latestOpenTime": "2026-12-17T14:40:00Z", "missingBarsIn72h": 852, "lagSeconds": 2}]}
+2026-12-17T14:45:04Z [PASS] 路径B 恢复后 K6 恰好 1 张新 FILLED（orders=2 fills=2 plans=2 signals=2）: signals=2 plans=2 orders=2 fills=2
+2026-12-17T14:45:04Z [STATE] pathB-k6-fill signals=2 plans=2 orders=2 fills=2 positions=1 cash=9928.571429025 cursor=1797518400 diag=HEALTHY
+2026-12-17T14:45:04Z [PASS] 路径B 恢复后 计数：signals=2 plans=2 orders=2 fills=2 positions=1: signals=2 plans=2 orders=2 fills=2 positions=1
+2026-12-17T14:45:04Z [PASS] 路径B 恢复后 订单归属本交易/账户/标的且 FILLED/AUTO/PAPER/BUY: orders=2 bad=[]
+2026-12-17T14:45:04Z [PASS] 路径B 恢复后 成交归属订单/标的且为一致方向，名义额与费用可读: fills=2 notional=142.85714195 fees=0 bad=[]
+2026-12-17T14:45:04Z [PASS] 路径B 恢复后 计划 EXECUTED 的 orderPublicId 都对应本交易订单: plans=2 bad=[]
+2026-12-17T14:45:04Z [PASS] 路径B 恢复后 持仓归属本交易标的/资金桶且数量=成交数量之和: positions=1 posQty=1.2163561 fillsQty=1.21635610 posNotional=142.8571419500000000004462502 bad=[]
+2026-12-17T14:45:04Z [PASS] 路径B 恢复后 持仓名义额与成交名义额一致（容差 1e-6）: posNotional=142.8571419500000000004462502 fillsNotional=142.85714195
+2026-12-17T14:45:04Z [PASS] 路径B 恢复后 账务核对：fills(price×qty)+fee 按杠杆折算 == 10000 − cash（容差 1e-6）: notional=142.85714195 fees=0 leverage=2 expectedSpent=71.428570975 actualSpent=71.428570975 cash=9928.571429025 (原始未折算差额=71.428570975)
+2026-12-17T14:45:04Z [PASS] 路径B 恢复后 账务恒等式 cash + 持仓 margin == 10000（容差 1e-6）: cash=9928.571429025 margin=71.428570975
+2026-12-17T14:45:04Z [PASS] 路径B 恢复后 持仓 margin == 名义额 / leverage（容差 1e-6）: margin=71.428570975 expected=71.4285709750000000002231251 leverage=2
+2026-12-17T14:45:04Z [PASS] 路径B 恢复后 资金桶统计归属一致（publicId/ordersCount=订单数/usedAmount=持仓名义额）: httpStatus=200 stats={"publicId": "ec3afc43-d10a-46cd-95a6-1fc20f95cc7a", "allocatedAmount": 1000.0, "usedAmount": 142.85714195, "ordersCount": 2} posNotional=142.8571419500000000004462502
+2026-12-17T14:45:04Z [note] 未指定 --with-delete：路径 C（删除指标）未运行
+2026-12-17T14:45:04Z [PASS] R13-2 finally 关闭交易后 OFF/enabled=false: status=200 after=OFF/False/None
+2026-12-17T14:45:04Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-20261217T140801Z.json
+2026-12-17T14:45:04Z RESIDUAL_SECRET_SCAN(json)=clean
+
+[NOTE] 路径B PUT 非法 sourceText 响应：httpStatus=200 status=ERROR lastError="syntax error (line 2): '(' was never closed (<unknown>, line 2)"
+UTC_END=2026-12-17T14:45:04Z
+checksSummary: total=57 pass=57 fail=0 skipped=0
+57 PASS / 0 FAIL
+RESULT: PASS
+RESIDUAL_SECRET_SCAN: clean
+JSON_SCAN=RESIDUAL_SECRET_SCAN: clean

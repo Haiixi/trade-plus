@@ -1,0 +1,344 @@
+
+== 主会话反向检查（仅一次性副本）：m1 ==
+2026-12-17T12:59:38Z tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest mutation_script=/root/.cache/pir-acceptance/r13/mut-m1.py
+  M1 applied: candle staleness never reported (CANDLE always OK when a candle exists)
+MUTATION m1 APPLIED
+2026-12-17T12:59:39Z start
+MVN_EXIT=1 elapsed=45s tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest copy=/root/.cache/pir-acceptance/r13/copy
+[ERROR] Tests run: 9, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 20.41 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] Tests run: 17, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 2.662 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] Tests run: 26, Failures: 3, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Tests run: 9, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 20.41 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest.r13a_runnerSkippedStaleCandleWarns -- Time elapsed: 1.054 s <<< FAILURE!
+[ERROR] com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest.r13a_staleCandleWarnsWaitingForMarket -- Time elapsed: 0.313 s <<< FAILURE!
+[ERROR] Tests run: 17, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 2.662 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.staleCandleWarnsWaitingForMarketAndSignalExplainsStoppedFeed -- Time elapsed: 0.347 s <<< FAILURE!
+[ERROR] Failures: 
+[ERROR]   TradeDiagnosisRuntimeStateApiTest.r13a_runnerSkippedStaleCandleWarns:174 
+[ERROR]   TradeDiagnosisRuntimeStateApiTest.r13a_staleCandleWarnsWaitingForMarket:94 
+[ERROR]   TradeTaskDiagnosisServiceTest.staleCandleWarnsWaitingForMarketAndSignalExplainsStoppedFeed:247 
+[ERROR] Tests run: 26, Failures: 3, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+[ERROR] 
+[ERROR] See /root/.cache/pir-acceptance/r13/copy/tradepulse-bootstrap/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+command: cd /root/.cache/pir-acceptance/r13/copy && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest test
+surefire reports:
+  com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=1 errors=0 skipped=0
+  com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=2 errors=0 skipped=0
+detected-by (m1):
+  class com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=2 errors=0 skipped=0
+    FAILED r13a_runnerSkippedStaleCandleWarns | expected: "INFO" but was: "WARN"
+    FAILED r13a_staleCandleWarnsWaitingForMarket | expected: "WARN" but was: "OK"
+  class com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=1 errors=0 skipped=0
+    FAILED staleCandleWarnsWaitingForMarketAndSignalExplainsStoppedFeed | expected: "WARN" but was: "OK"
+mutation m1: DETECTED (failing tests=3)
+WORKSPACE_DIGEST: unchanged
+
+== 主会话反向检查（仅一次性副本）：m2 ==
+2026-12-17T13:00:24Z tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest mutation_script=/root/.cache/pir-acceptance/r13/mut-m2.py
+  M2 applied: runner behind the latest closed bar no longer reported as pending
+MUTATION m2 APPLIED
+2026-12-17T13:00:24Z start
+MVN_EXIT=1 elapsed=47s tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest copy=/root/.cache/pir-acceptance/r13/copy
+[ERROR] Tests run: 9, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 20.30 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] Tests run: 17, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 2.690 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] Tests run: 26, Failures: 2, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Tests run: 9, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 20.30 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest.r13a_runnerBehindLatestClosedCandleWarnsPending -- Time elapsed: 0.203 s <<< FAILURE!
+[ERROR] Tests run: 17, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 2.690 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.runnerBehindLatestClosedCandleWarnsPending -- Time elapsed: 0.006 s <<< FAILURE!
+[ERROR] Failures: 
+[ERROR]   TradeDiagnosisRuntimeStateApiTest.r13a_runnerBehindLatestClosedCandleWarnsPending:116->checkLevel:345->check:341 diagnosis check not found: RUNNER
+[ERROR]   TradeTaskDiagnosisServiceTest.runnerBehindLatestClosedCandleWarnsPending:271->check:555->lambda$check$1:555 check not found: RUNNER
+[ERROR] Tests run: 26, Failures: 2, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+[ERROR] 
+[ERROR] See /root/.cache/pir-acceptance/r13/copy/tradepulse-bootstrap/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+command: cd /root/.cache/pir-acceptance/r13/copy && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest test
+surefire reports:
+  com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=1 errors=0 skipped=0
+  com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=1 errors=0 skipped=0
+detected-by (m2):
+  class com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=1 errors=0 skipped=0
+    FAILED r13a_runnerBehindLatestClosedCandleWarnsPending | diagnosis check not found: RUNNER
+  class com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=1 errors=0 skipped=0
+    FAILED runnerBehindLatestClosedCandleWarnsPending | check not found: RUNNER
+mutation m2: DETECTED (failing tests=2)
+WORKSPACE_DIGEST: unchanged
+
+== 主会话反向检查（仅一次性副本）：m3 ==
+2026-12-17T13:01:11Z tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest mutation_script=/root/.cache/pir-acceptance/r13/mut-m3.py
+  M3 applied: late-decided / cold-start-skipped bar no longer reported
+MUTATION m3 APPLIED
+2026-12-17T13:01:11Z start
+MVN_EXIT=1 elapsed=46s tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest copy=/root/.cache/pir-acceptance/r13/copy
+[ERROR] Tests run: 9, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 20.31 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] Tests run: 17, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 2.608 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] Tests run: 26, Failures: 2, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Tests run: 9, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 20.31 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest.r13a_runnerSkippedStaleCandleWarns -- Time elapsed: 1.009 s <<< FAILURE!
+[ERROR] Tests run: 17, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 2.608 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.runnerSkippedStaleCandleWarns -- Time elapsed: 0.009 s <<< FAILURE!
+[ERROR] Failures: 
+[ERROR]   TradeDiagnosisRuntimeStateApiTest.r13a_runnerSkippedStaleCandleWarns:167->checkLevel:345->check:341 diagnosis check not found: RUNNER
+[ERROR]   TradeTaskDiagnosisServiceTest.runnerSkippedStaleCandleWarns:313->check:555->lambda$check$1:555 check not found: RUNNER
+[ERROR] Tests run: 26, Failures: 2, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+[ERROR] 
+[ERROR] See /root/.cache/pir-acceptance/r13/copy/tradepulse-bootstrap/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+command: cd /root/.cache/pir-acceptance/r13/copy && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest test
+surefire reports:
+  com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=1 errors=0 skipped=0
+  com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=1 errors=0 skipped=0
+detected-by (m3):
+  class com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=1 errors=0 skipped=0
+    FAILED r13a_runnerSkippedStaleCandleWarns | diagnosis check not found: RUNNER
+  class com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=1 errors=0 skipped=0
+    FAILED runnerSkippedStaleCandleWarns | check not found: RUNNER
+mutation m3: DETECTED (failing tests=2)
+WORKSPACE_DIGEST: unchanged
+
+== 主会话反向检查（仅一次性副本）：m4 ==
+2026-12-17T13:01:57Z tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest mutation_script=/root/.cache/pir-acceptance/r13/mut-m4.py
+  M4 applied: stale unexecuted signal no longer reported
+MUTATION m4 APPLIED
+2026-12-17T13:01:58Z start
+MVN_EXIT=1 elapsed=45s tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest copy=/root/.cache/pir-acceptance/r13/copy
+[ERROR] Tests run: 9, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 19.51 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] Tests run: 17, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 3.075 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] Tests run: 26, Failures: 4, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Tests run: 9, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 19.51 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest.r13a_staleSignalBeforeTradeEnabledWarns -- Time elapsed: 0.246 s <<< FAILURE!
+[ERROR] com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest.r13a_staleSignalNotExecutedOutOfFreshWindowWarns -- Time elapsed: 0.200 s <<< FAILURE!
+[ERROR] Tests run: 17, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 3.075 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.staleSignalNotExecutedWarnsOutOfFreshWindow -- Time elapsed: 0.104 s <<< FAILURE!
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.staleSignalBeforeTradeEffectiveTimeWarnsEffectiveTime -- Time elapsed: 0.007 s <<< FAILURE!
+[ERROR] Failures: 
+[ERROR]   TradeDiagnosisRuntimeStateApiTest.r13a_staleSignalBeforeTradeEnabledWarns:213->checkLevel:345->check:341 diagnosis check not found: STALE_SIGNAL
+[ERROR]   TradeDiagnosisRuntimeStateApiTest.r13a_staleSignalNotExecutedOutOfFreshWindowWarns:194->checkLevel:345->check:341 diagnosis check not found: STALE_SIGNAL
+[ERROR]   TradeTaskDiagnosisServiceTest.staleSignalBeforeTradeEffectiveTimeWarnsEffectiveTime:414->check:555->lambda$check$1:555 check not found: STALE_SIGNAL
+[ERROR]   TradeTaskDiagnosisServiceTest.staleSignalNotExecutedWarnsOutOfFreshWindow:386->check:555->lambda$check$1:555 check not found: STALE_SIGNAL
+[ERROR] Tests run: 26, Failures: 4, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+[ERROR] 
+[ERROR] See /root/.cache/pir-acceptance/r13/copy/tradepulse-bootstrap/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+command: cd /root/.cache/pir-acceptance/r13/copy && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest test
+surefire reports:
+  com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=2 errors=0 skipped=0
+  com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=2 errors=0 skipped=0
+detected-by (m4):
+  class com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=2 errors=0 skipped=0
+    FAILED r13a_staleSignalBeforeTradeEnabledWarns | diagnosis check not found: STALE_SIGNAL
+    FAILED r13a_staleSignalNotExecutedOutOfFreshWindowWarns | diagnosis check not found: STALE_SIGNAL
+  class com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=2 errors=0 skipped=0
+    FAILED staleSignalNotExecutedWarnsOutOfFreshWindow | check not found: STALE_SIGNAL
+    FAILED staleSignalBeforeTradeEffectiveTimeWarnsEffectiveTime | check not found: STALE_SIGNAL
+mutation m4: DETECTED (failing tests=4)
+WORKSPACE_DIGEST: unchanged
+
+== 主会话反向检查（仅一次性副本）：m5 ==
+2026-12-17T13:02:43Z tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest mutation_script=/root/.cache/pir-acceptance/r13/mut-m5.py
+  M5 applied: ACTIVE strategy with runtime errors no longer reported (STRATEGY_ERROR check removed)
+MUTATION m5 APPLIED
+2026-12-17T13:02:44Z start
+MVN_EXIT=1 elapsed=45s tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest copy=/root/.cache/pir-acceptance/r13/copy
+[ERROR] Tests run: 9, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 20.33 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] Tests run: 17, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 2.665 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] Tests run: 26, Failures: 2, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Tests run: 9, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 20.33 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest.r13a_activeStrategyErrorWarnsStrategyErrorAndSignalErrored -- Time elapsed: 0.234 s <<< FAILURE!
+[ERROR] Tests run: 17, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 2.665 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.activeStrategyWithErrorWarnsStrategyErrorAndSignalErrored -- Time elapsed: 0.006 s <<< FAILURE!
+[ERROR] Failures: 
+[ERROR]   TradeDiagnosisRuntimeStateApiTest.r13a_activeStrategyErrorWarnsStrategyErrorAndSignalErrored:237->checkLevel:345->check:341 diagnosis check not found: STRATEGY_ERROR
+[ERROR]   TradeTaskDiagnosisServiceTest.activeStrategyWithErrorWarnsStrategyErrorAndSignalErrored:437->check:555->lambda$check$1:555 check not found: STRATEGY_ERROR
+[ERROR] Tests run: 26, Failures: 2, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+[ERROR] 
+[ERROR] See /root/.cache/pir-acceptance/r13/copy/tradepulse-bootstrap/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+command: cd /root/.cache/pir-acceptance/r13/copy && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest test
+surefire reports:
+  com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=1 errors=0 skipped=0
+  com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=1 errors=0 skipped=0
+detected-by (m5):
+  class com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=1 errors=0 skipped=0
+    FAILED r13a_activeStrategyErrorWarnsStrategyErrorAndSignalErrored | diagnosis check not found: STRATEGY_ERROR
+  class com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=1 errors=0 skipped=0
+    FAILED activeStrategyWithErrorWarnsStrategyErrorAndSignalErrored | check not found: STRATEGY_ERROR
+mutation m5: DETECTED (failing tests=2)
+WORKSPACE_DIGEST: unchanged
+
+== 主会话反向检查（仅一次性副本）：m6 ==
+2026-12-17T13:03:30Z tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest mutation_script=/root/.cache/pir-acceptance/r13/mut-m6.py
+  M6 applied: missing runner progress row treated as "caught up" (SIGNAL may claim no-trigger without evidence)
+MUTATION m6 APPLIED
+2026-12-17T13:03:30Z start
+MVN_EXIT=1 elapsed=47s tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest copy=/root/.cache/pir-acceptance/r13/copy
+[ERROR] Tests run: 9, Failures: 0, Errors: 3, Skipped: 0, Time elapsed: 19.78 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] Tests run: 17, Failures: 0, Errors: 3, Skipped: 0, Time elapsed: 2.844 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] Tests run: 26, Failures: 0, Errors: 6, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Tests run: 9, Failures: 0, Errors: 3, Skipped: 0, Time elapsed: 19.78 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest.r13a_staleCandleWarnsWaitingForMarket -- Time elapsed: 0.211 s <<< ERROR!
+[ERROR] com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest.r13a_errorStrategyBlocksWithLastError -- Time elapsed: 0.236 s <<< ERROR!
+[ERROR] com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest.r13a_runnerProgressMissingDoesNotClaimNoTrigger -- Time elapsed: 0.255 s <<< ERROR!
+[ERROR] Tests run: 17, Failures: 0, Errors: 3, Skipped: 0, Time elapsed: 2.844 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.staleCandleWarnsWaitingForMarketAndSignalExplainsStoppedFeed -- Time elapsed: 0.342 s <<< ERROR!
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.runnerProgressMissingWithOlderSignalKeepsRecentSignalWording -- Time elapsed: 0.005 s <<< ERROR!
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.runnerProgressMissingDoesNotClaimNoTrigger -- Time elapsed: 0.004 s <<< ERROR!
+[ERROR] Errors: 
+[ERROR]   TradeDiagnosisRuntimeStateApiTest.r13a_errorStrategyBlocksWithLastError:258->diagnosisBody:319 » Servlet Request processing failed: java.lang.NullPointerException: Cannot invoke "com.tradepulse.position.domain.ExecutionTaskCursor.getUpdatedAt()" because "runnerCursor" is null
+[ERROR]   TradeDiagnosisRuntimeStateApiTest.r13a_runnerProgressMissingDoesNotClaimNoTrigger:149->diagnosisBody:319 » Servlet Request processing failed: java.lang.NullPointerException: Cannot invoke "com.tradepulse.position.domain.ExecutionTaskCursor.getUpdatedAt()" because "runnerCursor" is null
+[ERROR]   TradeDiagnosisRuntimeStateApiTest.r13a_staleCandleWarnsWaitingForMarket:92->diagnosisBody:319 » Servlet Request processing failed: java.lang.NullPointerException: Cannot invoke "com.tradepulse.position.domain.ExecutionTaskCursor.getUpdatedAt()" because "runnerCursor" is null
+[ERROR]   TradeTaskDiagnosisServiceTest.runnerProgressMissingDoesNotClaimNoTrigger:333 » NullPointer Cannot invoke "com.tradepulse.position.domain.ExecutionTaskCursor.getUpdatedAt()" because "runnerCursor" is null
+[ERROR]   TradeTaskDiagnosisServiceTest.runnerProgressMissingWithOlderSignalKeepsRecentSignalWording:357 » NullPointer Cannot invoke "com.tradepulse.position.domain.ExecutionTaskCursor.getUpdatedAt()" because "runnerCursor" is null
+[ERROR]   TradeTaskDiagnosisServiceTest.staleCandleWarnsWaitingForMarketAndSignalExplainsStoppedFeed:244 » NullPointer Cannot invoke "com.tradepulse.position.domain.ExecutionTaskCursor.getUpdatedAt()" because "runnerCursor" is null
+[ERROR] Tests run: 26, Failures: 0, Errors: 6, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: 
+[ERROR] 
+[ERROR] See /root/.cache/pir-acceptance/r13/copy/tradepulse-bootstrap/target/surefire-reports for the individual test results.
+command: cd /root/.cache/pir-acceptance/r13/copy && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest test
+surefire reports:
+  com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=0 errors=3 skipped=0
+  com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=0 errors=3 skipped=0
+detected-by (m6):
+  class com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=0 errors=3 skipped=0
+    FAILED r13a_staleCandleWarnsWaitingForMarket | Request processing failed: java.lang.NullPointerException: Cannot invoke "com.tradepulse.position.domain.ExecutionTaskCursor.getUpdatedAt()" because "runnerCurs
+    FAILED r13a_errorStrategyBlocksWithLastError | Request processing failed: java.lang.NullPointerException: Cannot invoke "com.tradepulse.position.domain.ExecutionTaskCursor.getUpdatedAt()" because "runnerCurs
+    FAILED r13a_runnerProgressMissingDoesNotClaimNoTrigger | Request processing failed: java.lang.NullPointerException: Cannot invoke "com.tradepulse.position.domain.ExecutionTaskCursor.getUpdatedAt()" because "runnerCurs
+  class com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=0 errors=3 skipped=0
+    FAILED staleCandleWarnsWaitingForMarketAndSignalExplainsStoppedFeed | Cannot invoke "com.tradepulse.position.domain.ExecutionTaskCursor.getUpdatedAt()" because "runnerCursor" is null
+    FAILED runnerProgressMissingWithOlderSignalKeepsRecentSignalWording | Cannot invoke "com.tradepulse.position.domain.ExecutionTaskCursor.getUpdatedAt()" because "runnerCursor" is null
+    FAILED runnerProgressMissingDoesNotClaimNoTrigger | Cannot invoke "com.tradepulse.position.domain.ExecutionTaskCursor.getUpdatedAt()" because "runnerCursor" is null
+mutation m6: DETECTED (failing tests=6)
+WORKSPACE_DIGEST: unchanged
+
+== 主会话反向检查（仅一次性副本）：m7 ==
+2026-12-17T13:04:17Z tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest mutation_script=/root/.cache/pir-acceptance/r13/mut-m7.py
+  M7 applied: SIGNAL claims no-trigger even when the strategy errored on the latest bar
+MUTATION m7 APPLIED
+2026-12-17T13:04:17Z start
+MVN_EXIT=1 elapsed=47s tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest copy=/root/.cache/pir-acceptance/r13/copy
+[ERROR] Tests run: 9, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 20.64 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] Tests run: 17, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 2.609 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] Tests run: 26, Failures: 2, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Tests run: 9, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 20.64 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest.r13a_activeStrategyErrorWarnsStrategyErrorAndSignalErrored -- Time elapsed: 0.242 s <<< FAILURE!
+[ERROR] Tests run: 17, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 2.609 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.activeStrategyWithErrorWarnsStrategyErrorAndSignalErrored -- Time elapsed: 0.006 s <<< FAILURE!
+[ERROR] Failures: 
+[ERROR]   TradeDiagnosisRuntimeStateApiTest.r13a_activeStrategyErrorWarnsStrategyErrorAndSignalErrored:244 
+[ERROR]   TradeTaskDiagnosisServiceTest.activeStrategyWithErrorWarnsStrategyErrorAndSignalErrored:445 
+[ERROR] Tests run: 26, Failures: 2, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+[ERROR] 
+[ERROR] See /root/.cache/pir-acceptance/r13/copy/tradepulse-bootstrap/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+command: cd /root/.cache/pir-acceptance/r13/copy && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest test
+surefire reports:
+  com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=1 errors=0 skipped=0
+  com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=1 errors=0 skipped=0
+detected-by (m7):
+  class com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=1 errors=0 skipped=0
+    FAILED r13a_activeStrategyErrorWarnsStrategyErrorAndSignalErrored | Expecting actual: "行情正常：最新 K 线 2026-12-17T12:58:59Z 已评估，未触发信号（无触发）" to contain: "策略报错，未产生信号"
+  class com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=1 errors=0 skipped=0
+    FAILED activeStrategyWithErrorWarnsStrategyErrorAndSignalErrored | Expecting actual: "行情正常：最新 K 线 2026-12-17T12:58:03.945019118Z 已评估，未触发信号（无触发）" to contain: "策略报错，未产生信号"
+mutation m7: DETECTED (failing tests=2)
+WORKSPACE_DIGEST: unchanged
+
+== 主会话反向检查（仅一次性副本）：m6b ==
+2026-12-17T13:10:40Z tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest mutation_script=/root/.cache/pir-acceptance/r13/mut-m6b.py
+  M6b applied: SIGNAL asserts no-trigger / strategy-error wording even when the runner progress row is missing (unknown)
+MUTATION m6b APPLIED
+2026-12-17T13:10:40Z start
+MVN_EXIT=1 elapsed=46s tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest copy=/root/.cache/pir-acceptance/r13/copy
+[ERROR] Tests run: 9, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 19.75 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] Tests run: 17, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 2.714 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] Tests run: 26, Failures: 3, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Tests run: 9, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 19.75 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest.r13a_runnerProgressMissingDoesNotClaimNoTrigger -- Time elapsed: 0.187 s <<< FAILURE!
+[ERROR] Tests run: 17, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 2.714 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.runnerProgressMissingWithOlderSignalKeepsRecentSignalWording -- Time elapsed: 0.007 s <<< FAILURE!
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.runnerProgressMissingDoesNotClaimNoTrigger -- Time elapsed: 0.004 s <<< FAILURE!
+[ERROR] Failures: 
+[ERROR]   TradeDiagnosisRuntimeStateApiTest.r13a_runnerProgressMissingDoesNotClaimNoTrigger:153 
+[ERROR]   TradeTaskDiagnosisServiceTest.runnerProgressMissingDoesNotClaimNoTrigger:338 
+[ERROR]   TradeTaskDiagnosisServiceTest.runnerProgressMissingWithOlderSignalKeepsRecentSignalWording:363 
+[ERROR] Tests run: 26, Failures: 3, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+[ERROR] 
+[ERROR] See /root/.cache/pir-acceptance/r13/copy/tradepulse-bootstrap/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+command: cd /root/.cache/pir-acceptance/r13/copy && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest test
+surefire reports:
+  com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=2 errors=0 skipped=0
+  com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=1 errors=0 skipped=0
+detected-by (m6b):
+  class com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=1 errors=0 skipped=0
+    FAILED r13a_runnerProgressMissingDoesNotClaimNoTrigger | expected: "WARN" but was: "INFO"
+  class com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=2 errors=0 skipped=0
+    FAILED runnerProgressMissingWithOlderSignalKeepsRecentSignalWording | expected: "最近一次信号已产生" but was: "行情正常：最新 K 线 2026-12-17T13:05:25.586620143Z 已评估，未触发信号（无触发）"
+    FAILED runnerProgressMissingDoesNotClaimNoTrigger | expected: "WARN" but was: "INFO"
+mutation m6b: DETECTED (failing tests=3)
+WORKSPACE_DIGEST: unchanged

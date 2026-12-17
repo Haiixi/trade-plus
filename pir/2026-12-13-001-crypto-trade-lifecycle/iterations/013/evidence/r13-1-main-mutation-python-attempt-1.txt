@@ -1,0 +1,33 @@
+== 说明：本次运行因工具目录缺少 raw/ 子目录，pytest 输出未落盘，exit=1 来自重定向失败而非测试结果；已在 attempt-2 重跑，本文件仅留作过程记录。 ==
+
+== 主会话反向检查（Python，仅一次性副本 /root/.cache/pir-acceptance/r13/pycopy-m5）：m5 ==
+mutation_script=/root/.cache/pir-acceptance/r13/mut-py-m5.py
+M5 applied: cold-start staleness never true (old bars evaluated again)
+package_under_test=/root/.cache/pir-acceptance/r13/pycopy-m5/runtime/python/tradepulse_runtime/__init__.py
+command: cd /root/.cache/pir-acceptance/r13/pycopy-m5/runtime/python && env -u PG_DSN /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -B -m pytest -q -p no:cacheprovider -rf tests/test_strategy_runner_sweep.py
+mutation m5: DETECTED (pytest_exit=1)
+WORKSPACE_STATUS: unchanged
+
+== 主会话反向检查（Python，仅一次性副本 /root/.cache/pir-acceptance/r13/pycopy-m6）：m6 ==
+mutation_script=/root/.cache/pir-acceptance/r13/mut-py-m6.py
+M6 applied: missing indicator no longer named in the error text
+package_under_test=/root/.cache/pir-acceptance/r13/pycopy-m6/runtime/python/tradepulse_runtime/__init__.py
+command: cd /root/.cache/pir-acceptance/r13/pycopy-m6/runtime/python && env -u PG_DSN /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -B -m pytest -q -p no:cacheprovider -rf tests/test_strategy_runner_indicator_ctx.py
+mutation m6: DETECTED (pytest_exit=1)
+WORKSPACE_STATUS: unchanged
+
+== 主会话反向检查（Python，仅一次性副本 /root/.cache/pir-acceptance/r13/pycopy-m7）：m7 ==
+mutation_script=/root/.cache/pir-acceptance/r13/mut-py-m7.py
+M7 applied: evaluated bars no longer record runner progress
+package_under_test=/root/.cache/pir-acceptance/r13/pycopy-m7/runtime/python/tradepulse_runtime/__init__.py
+command: cd /root/.cache/pir-acceptance/r13/pycopy-m7/runtime/python && env -u PG_DSN /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -B -m pytest -q -p no:cacheprovider -rf tests/test_strategy_runner_sweep.py
+mutation m7: DETECTED (pytest_exit=1)
+WORKSPACE_STATUS: unchanged
+
+== 主会话反向检查（Python，仅一次性副本 /root/.cache/pir-acceptance/r13/pycopy-m8）：m8 ==
+mutation_script=/root/.cache/pir-acceptance/r13/mut-py-m8.py
+M8 applied: cold-start notification no longer walks fresh bars before the event
+package_under_test=/root/.cache/pir-acceptance/r13/pycopy-m8/runtime/python/tradepulse_runtime/__init__.py
+command: cd /root/.cache/pir-acceptance/r13/pycopy-m8/runtime/python && env -u PG_DSN /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -B -m pytest -q -p no:cacheprovider -rf tests/test_strategy_runner_sweep.py
+mutation m8: DETECTED (pytest_exit=1)
+WORKSPACE_STATUS: unchanged

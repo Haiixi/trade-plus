@@ -22,6 +22,41 @@ from tradepulse_runtime.strategy_runner.registry import ActiveStrategy, Strategy
 
 logger = logging.getLogger(__name__)
 
+
+class IndicatorReferenceError(KeyError):
+    """策略引用的自定义指标不可用（仍是 KeyError 子类，兼容既有隔离/测试）。"""
+
+    def __init__(self, name: str, active_count: int) -> None:
+        super().__init__(name)
+        self.name = name
+        self.active_count = active_count
+
+    def __str__(self) -> str:
+        # KeyError 默认 str 会给参数加引号，这里返回可读说明。
+        return f"策略引用的指标「{self.name}」不可用；当前有效指标 {self.active_count} 个"
+
+    def describe(self, statuses: dict[str, dict[str, Any]] | None) -> str:
+        """按属主全部自定义指标状态补全原因（name → {"status", "last_error"}）。"""
+        if statuses is None:
+            message = f"策略引用的指标「{self.name}」不可用"
+        else:
+            row = statuses.get(self.name)
+            if row is None:
+                message = f"策略引用的指标「{self.name}」不存在（已删除或已改名）"
+            else:
+                status = str(row.get("status") or "")
+                if status == "ERROR":
+                    message = f"策略引用的指标「{self.name}」状态为 ERROR，不可用"
+                    last_error = row.get("last_error")
+                    if last_error:
+                        message += f"（指标错误：{str(last_error)[:120]}）"
+                elif status != "ACTIVE":
+                    message = f"策略引用的指标「{self.name}」状态为 {status}，不可用"
+                else:
+                    message = f"策略引用的指标「{self.name}」不可用"
+        return message + f"；当前有效指标 {self.active_count} 个"
+
+
 # 区域快照与平台趋势+SMC策略使用同一窗口/参数，保证持久化区域与信号引用的区域一致。
 ZONE_LOOKBACK = 240
 ZONE_PIVOT_SIZE = 3
@@ -143,10 +178,7 @@ def make_indicator_fn(
     def indicator(name: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         row = by_name.get(str(name))
         if row is None:
-            raise KeyError(
-                f"indicator {name!r} not found among {len(by_name)} ACTIVE custom indicators"
-                + (f" (available: {', '.join(sorted(by_name))})" if by_name else "")
-            )
+            raise IndicatorReferenceError(str(name), len(by_name))
         # META 参数缺省合并（图表通道由 Java resolveParams 做，这里对等）
         merged = {
             str(spec.get("key")): spec.get("default")
@@ -350,12 +382,26 @@ def handle_candle(
                 previous_open_time=previous_open_time,
             )
         except Exception as exc:  # noqa: BLE001 — isolate untrusted strategy failures
+            event_suffix = (
+                f"（K 线 {event_ot.isoformat()} 的 {interval} 收盘事件，"
+                f"标的 {instrument_id}）"
+            )
+            if isinstance(exc, IndicatorReferenceError):
+                try:
+                    statuses = db.fetch_indicator_statuses(conn, strat.user_id)
+                except Exception:  # noqa: BLE001 — 说明查询失败不影响记错
+                    statuses = None
+                detail = exc.describe(statuses)
+            else:
+                detail = f"{type(exc).__name__}: {exc}"
+            message = detail + event_suffix
             logger.warning(
-                "strategy %s on_bar failed: %s", strat.strategy_id, exc, exc_info=False
+                "strategy %s on_bar failed: %s",
+                strat.strategy_id,
+                message,
+                exc_info=False,
             )
-            became_error = db.bump_error(
-                conn, strat.strategy_id, f"{type(exc).__name__}: {exc}"
-            )
+            became_error = db.bump_error(conn, strat.strategy_id, message)
             if became_error:
                 registry.remove(strat.strategy_id)
                 try:

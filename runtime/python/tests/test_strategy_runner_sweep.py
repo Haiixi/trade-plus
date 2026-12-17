@@ -26,6 +26,7 @@ from typing import Any, Callable
 
 import pytest
 
+from tradepulse_runtime.strategy_runner import app as app_module
 from tradepulse_runtime.strategy_runner import db
 from tradepulse_runtime.strategy_runner.app import RunnerApp, _parse_open_time
 from tradepulse_runtime.strategy_runner.executor import clear_module_cache
@@ -154,11 +155,26 @@ class Harness:
         strategies: list[dict[str, Any]] | None = None,
         indicators: dict[int, list[dict[str, Any]]] | None = None,
         insert_fail: Callable[[list[dict[str, Any]]], bool] | None = None,
+        cold_start_max_age: int = 0,
     ) -> None:
         monkeypatch.setenv("PG_DSN", "unused")
+        # Direct RunnerApp() defaults to full replay: only set the env var when a
+        # test opts into cold-start skipping, mirroring the review scripts.
+        if cold_start_max_age:
+            monkeypatch.setenv(
+                "RUNNER_COLD_START_MAX_AGE_SEC", str(cold_start_max_age)
+            )
+        else:
+            monkeypatch.delenv("RUNNER_COLD_START_MAX_AGE_SEC", raising=False)
         self.app = RunnerApp()
         self.recorder = recorder
         monkeypatch.setattr(self.app, "_sync_conn", lambda: nullcontext(object()))
+        self.progress: list[tuple[str, str, datetime]] = []
+
+        def record_progress(conn, instrument_id, interval, open_time):
+            self.progress.append((instrument_id, interval, open_time))
+
+        monkeypatch.setattr(db, "record_runner_progress", record_progress)
         keys = keys or [(INSTRUMENT, INTERVAL)]
         monkeypatch.setattr(self.app.registry, "active_keys", lambda: list(keys))
 
@@ -1433,6 +1449,304 @@ def test_cold_start_owed_entry_becomes_fence_when_cursor_lands_before_it(monkeyp
 
     asyncio.run(drive())
     assert _decisions(recorder.signals) == [(event(4), "SELL", 1)]
+
+
+def test_record_runner_progress_uses_epoch_seconds_and_cursor_name():
+    """db.record_runner_progress: cursor name + open_time epoch seconds, monotonic SQL."""
+    calls: list[tuple[str, tuple[Any, ...]]] = []
+
+    class _Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql: str, params: tuple[Any, ...]) -> None:
+            calls.append((sql, params))
+
+    class _Conn:
+        committed = False
+
+        def cursor(self):
+            return _Cursor()
+
+        def commit(self) -> None:
+            self.committed = True
+
+    conn = _Conn()
+    ot = event(1)
+    db.record_runner_progress(conn, INSTRUMENT, INTERVAL, ot)
+
+    assert conn.committed
+    assert len(calls) == 1
+    sql, params = calls[0]
+    assert "INSERT INTO execution_task_cursors" in sql
+    assert "GREATEST" in sql
+    assert "updated_at = CASE" in sql
+    assert params == (
+        f"strategy_runner:{INSTRUMENT}:{INTERVAL}",
+        int(ot.timestamp()),
+    )
+
+
+def test_cold_start_skips_stale_bar_and_records_progress(monkeypatch, caplog):
+    """Cold start: a bar that closed before now - max_age is skipped, progress only."""
+    now = event(3) + timedelta(seconds=300)  # 09:15 UTC
+    monkeypatch.setattr(app_module, "_now", lambda: now)
+    recorder = _Recorder()
+    harness = Harness(
+        monkeypatch,
+        recorder,
+        {INSTRUMENT: bars_for([13, 13, 13, 9, 14])},
+        cold_start_max_age=300,
+    )
+
+    async def drive() -> None:
+        with caplog.at_level("INFO", logger="strategy_runner"):
+            await harness.notify(1)
+        assert harness.cursor() is None
+        assert harness.sync_calls == []
+        assert recorder.signals == []
+        assert harness.progress == [(INSTRUMENT, INTERVAL, event(1))]
+        assert "cold start skip" in caplog.text
+
+    asyncio.run(drive())
+
+
+def test_cold_start_evaluates_fresh_bar_and_records_progress(monkeypatch):
+    """Cold start: a fresh bar is evaluated normally and progress is recorded."""
+    now = event(3) + timedelta(seconds=420)  # 09:17 UTC
+    monkeypatch.setattr(app_module, "_now", lambda: now)
+    recorder = _Recorder()
+    harness = Harness(
+        monkeypatch,
+        recorder,
+        {INSTRUMENT: bars_for([13, 13, 13, 9, 14])},
+        cold_start_max_age=300,
+    )
+
+    async def drive() -> None:
+        await harness.notify(3)
+        # event(2) is after the cold-start walk bound but stale: progress only.
+        # event(3) is fresh: evaluated normally and progress recorded.
+        assert harness.sync_calls == [(INSTRUMENT, event(3))]
+        assert harness.cursor() == event(3)
+        assert harness.progress == [
+            (INSTRUMENT, INTERVAL, event(2)),
+            (INSTRUMENT, INTERVAL, event(3)),
+        ]
+
+    asyncio.run(drive())
+
+
+def test_successful_evaluation_records_progress_epoch_seconds(monkeypatch):
+    """Progress open_time matches the event bar's epoch seconds."""
+    recorder = _Recorder()
+    harness = Harness(
+        monkeypatch,
+        recorder,
+        {INSTRUMENT: bars_for([13, 13, 13, 9, 14])},
+        strategies=[dict(strategy_id=1, user_id=7, source_text=COUNT_SOURCE)],
+        indicators={},
+    )
+
+    async def drive() -> None:
+        await harness.notify(1)
+        assert harness.cursor() == event(1)
+        assert [row["bar_time"] for row in recorder.signals] == [event(1)]
+        assert len(harness.progress) == 1
+        instrument_id, interval, open_time = harness.progress[0]
+        assert (instrument_id, interval) == (INSTRUMENT, INTERVAL)
+        assert int(open_time.timestamp()) == int(event(1).timestamp())
+
+    asyncio.run(drive())
+
+
+def test_progress_write_failure_does_not_affect_event_processing(monkeypatch, caplog):
+    """A failing progress write is logged as warning; the event still completes."""
+    recorder = _Recorder()
+    harness = Harness(
+        monkeypatch,
+        recorder,
+        {INSTRUMENT: bars_for([13, 13, 13, 9, 14])},
+        strategies=[dict(strategy_id=1, user_id=7, source_text=COUNT_SOURCE)],
+        indicators={},
+    )
+
+    def failing_progress(conn, instrument_id, interval, open_time):
+        raise ConnectionError("simulated progress write failure")
+
+    monkeypatch.setattr(db, "record_runner_progress", failing_progress)
+
+    async def drive() -> None:
+        with caplog.at_level("WARNING", logger="strategy_runner"):
+            await harness.notify(1)
+        assert harness.cursor() == event(1)
+        assert [row["bar_time"] for row in recorder.signals] == [event(1)]
+        assert "record_runner_progress failed" in caplog.text
+
+    asyncio.run(drive())
+
+
+def test_cold_start_max_age_zero_replays_all_history(monkeypatch):
+    """RUNNER_COLD_START_MAX_AGE_SEC=0: old bars are still evaluated (full replay)."""
+    monkeypatch.setattr(
+        app_module, "_now", lambda: event(6) + timedelta(days=1)
+    )
+    recorder = _Recorder()
+    harness = Harness(
+        monkeypatch,
+        recorder,
+        {INSTRUMENT: bars_for([13, 13, 13, 9, 14])},
+        strategies=[dict(strategy_id=1, user_id=7, source_text=COUNT_SOURCE)],
+        indicators={},
+        cold_start_max_age=0,
+    )
+
+    async def drive() -> None:
+        await harness.notify(1)
+        assert harness.sync_calls == [(INSTRUMENT, event(1))]
+        assert harness.cursor() == event(1)
+        assert [row["bar_time"] for row in recorder.signals] == [event(1)]
+
+    asyncio.run(drive())
+
+
+def test_existing_cursor_evaluates_old_bar_normally(monkeypatch):
+    """Once the in-memory cursor exists, old bars are still evaluated as before."""
+    now = event(6) + timedelta(seconds=420)  # 09:32 UTC
+    monkeypatch.setattr(app_module, "_now", lambda: now)
+    recorder = _Recorder()
+    harness = Harness(
+        monkeypatch,
+        recorder,
+        {INSTRUMENT: bars_for([13, 13, 13, 9, 14, 13])},
+        cold_start_max_age=300,
+    )
+
+    async def drive() -> None:
+        await harness.notify(6)
+        assert harness.sync_calls == [(INSTRUMENT, event(6))]
+        assert harness.cursor() == event(6)
+        # Bar 1 is far older than the freshness window, yet with a cursor
+        # present it is evaluated normally (no cold-start skip).
+        await harness.notify(1)
+        assert harness.sync_calls == [
+            (INSTRUMENT, event(6)),
+            (INSTRUMENT, event(1)),
+        ]
+        assert harness.cursor() == event(6)
+        assert harness.progress[-1] == (INSTRUMENT, INTERVAL, event(1))
+
+    asyncio.run(drive())
+
+
+def test_cold_start_notification_backfills_fresh_bars_before_event(monkeypatch):
+    """Cold start + notification first: walk from the freshness lower bound.
+
+    Bars after the bound but outside the freshness window only record progress;
+    fresh bars before the notified event are evaluated in ascending order, and
+    the event itself runs last.
+    """
+    now = event(6) + timedelta(seconds=150)  # 09:27:30 UTC
+    monkeypatch.setattr(app_module, "_now", lambda: now)
+    recorder = _Recorder()
+    harness = Harness(
+        monkeypatch,
+        recorder,
+        {INSTRUMENT: bars_for([13, 13, 13, 9, 14, 13])},
+        strategies=[dict(strategy_id=1, user_id=7, source_text=COUNT_SOURCE)],
+        indicators={},
+        cold_start_max_age=300,
+    )
+
+    async def drive() -> None:
+        await harness.notify(6)
+        # event(4) closed 09:20 < now - 300s (09:22:30) -> progress only;
+        # events 5 and 6 are fresh -> evaluated in order, event last.
+        assert harness.sync_calls == [
+            (INSTRUMENT, event(5)),
+            (INSTRUMENT, event(6)),
+        ]
+        assert harness.progress == [
+            (INSTRUMENT, INTERVAL, event(4)),
+            (INSTRUMENT, INTERVAL, event(5)),
+            (INSTRUMENT, INTERVAL, event(6)),
+        ]
+        assert [row["bar_time"] for row in recorder.signals] == [
+            event(5),
+            event(6),
+        ]
+        instrument_id, after, page = harness.queries[0]
+        assert instrument_id == INSTRUMENT
+        assert after == event(4) - timedelta(seconds=150)
+        assert page == [event(4), event(5), event(6)]
+        assert harness.cursor() == event(6)
+
+    asyncio.run(drive())
+
+
+def test_sweep_cold_start_walk_starts_at_freshness_window(monkeypatch):
+    """Cold-start sweep walk starts from now - (max_age + 2 * interval)."""
+    now = event(3) + timedelta(seconds=300)  # 09:15 UTC
+    monkeypatch.setattr(app_module, "_now", lambda: now)
+    recorder = _Recorder()
+    harness = Harness(
+        monkeypatch,
+        recorder,
+        {INSTRUMENT: bars_for([13, 13, 13, 9, 14])},
+        cold_start_max_age=300,
+    )
+
+    async def drive() -> None:
+        await harness.app._sweep_once()
+        assert harness.queries == [
+            (
+                INSTRUMENT,
+                event(1),  # now - (300 + 2 * 300) = 09:00
+                [event(2), event(3), event(4), event(5)],
+            )
+        ]
+        assert harness.cursor() == event(5)
+        assert event(1) not in {ot for _, ot in harness.sync_calls}
+
+    asyncio.run(drive())
+
+
+def test_run_entry_enables_cold_start_default_when_env_unset(monkeypatch):
+    """Formal runner entry (run()): unset env → _apply_runtime_defaults gives 300.
+
+    Direct RunnerApp() construction keeps full replay (0); only the formal
+    runner process opts into cold-start skipping by default.
+    """
+    monkeypatch.setenv("PG_DSN", "unused")
+    monkeypatch.delenv("RUNNER_COLD_START_MAX_AGE_SEC", raising=False)
+    app = RunnerApp()
+    assert app.cold_start_max_age == 0
+
+    seen: list[int] = []
+
+    async def fake_refresh_registry() -> None:
+        seen.append(app.cold_start_max_age)
+        app.request_stop()
+
+    monkeypatch.setattr(app, "refresh_registry", fake_refresh_registry)
+    asyncio.run(app.run())
+
+    assert seen == [300]
+    assert app.cold_start_max_age == 300
+
+
+def test_runtime_defaults_respect_explicit_env(monkeypatch):
+    """Explicit RUNNER_COLD_START_MAX_AGE_SEC (including 0) is respected."""
+    monkeypatch.setenv("PG_DSN", "unused")
+    for value, expected in (("0", 0), ("600", 600)):
+        monkeypatch.setenv("RUNNER_COLD_START_MAX_AGE_SEC", value)
+        app = RunnerApp()
+        assert app.cold_start_max_age == expected
+        app._apply_runtime_defaults()
+        assert app.cold_start_max_age == expected
 
 
 def test_listed_bar_not_found_counts_at_cold_start(monkeypatch, caplog):

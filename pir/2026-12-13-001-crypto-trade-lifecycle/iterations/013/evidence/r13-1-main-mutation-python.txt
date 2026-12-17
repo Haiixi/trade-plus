@@ -1,0 +1,57 @@
+
+== 主会话反向检查（Python，仅一次性副本 /root/.cache/pir-acceptance/r13/pycopy-m5）：m5 ==
+mutation_script=/root/.cache/pir-acceptance/r13/mut-py-m5.py
+M5 applied: cold-start staleness never true (old bars evaluated again)
+package_under_test=/root/.cache/pir-acceptance/r13/pycopy-m5/runtime/python/tradepulse_runtime/__init__.py
+command: cd /root/.cache/pir-acceptance/r13/pycopy-m5/runtime/python && env -u PG_DSN /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -B -m pytest -q -p no:cacheprovider -rf tests/test_strategy_runner_sweep.py
+FAILED tests/test_strategy_runner_sweep.py::test_existing_cursor_evaluates_old_bar_normally
+FAILED tests/test_strategy_runner_sweep.py::test_cold_start_notification_backfills_fresh_bars_before_event
+4 failed, 36 passed in 3.62s
+FAILED tests/test_strategy_runner_sweep.py::test_cold_start_skips_stale_bar_and_records_progress
+FAILED tests/test_strategy_runner_sweep.py::test_cold_start_evaluates_fresh_bar_and_records_progress
+FAILED tests/test_strategy_runner_sweep.py::test_existing_cursor_evaluates_old_bar_normally
+FAILED tests/test_strategy_runner_sweep.py::test_cold_start_notification_backfills_fresh_bars_before_event
+mutation m5: DETECTED (pytest_exit=1)
+WORKSPACE_STATUS: unchanged
+
+== 主会话反向检查（Python，仅一次性副本 /root/.cache/pir-acceptance/r13/pycopy-m6）：m6 ==
+mutation_script=/root/.cache/pir-acceptance/r13/mut-py-m6.py
+M6 applied: missing indicator no longer named in the error text
+package_under_test=/root/.cache/pir-acceptance/r13/pycopy-m6/runtime/python/tradepulse_runtime/__init__.py
+command: cd /root/.cache/pir-acceptance/r13/pycopy-m6/runtime/python && env -u PG_DSN /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -B -m pytest -q -p no:cacheprovider -rf tests/test_strategy_runner_indicator_ctx.py
+FAILED tests/test_strategy_runner_indicator_ctx.py::test_unknown_indicator_fails_only_offending_strategy
+FAILED tests/test_strategy_runner_indicator_ctx.py::test_unknown_indicator_error_names_status_and_event
+2 failed, 9 passed in 0.52s
+FAILED tests/test_strategy_runner_indicator_ctx.py::test_unknown_indicator_fails_only_offending_strategy
+FAILED tests/test_strategy_runner_indicator_ctx.py::test_unknown_indicator_error_names_status_and_event
+mutation m6: DETECTED (pytest_exit=1)
+WORKSPACE_STATUS: unchanged
+
+== 主会话反向检查（Python，仅一次性副本 /root/.cache/pir-acceptance/r13/pycopy-m7）：m7 ==
+mutation_script=/root/.cache/pir-acceptance/r13/mut-py-m7.py
+M7 applied: evaluated bars no longer record runner progress
+package_under_test=/root/.cache/pir-acceptance/r13/pycopy-m7/runtime/python/tradepulse_runtime/__init__.py
+command: cd /root/.cache/pir-acceptance/r13/pycopy-m7/runtime/python && env -u PG_DSN /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -B -m pytest -q -p no:cacheprovider -rf tests/test_strategy_runner_sweep.py
+FAILED tests/test_strategy_runner_sweep.py::test_existing_cursor_evaluates_old_bar_normally
+FAILED tests/test_strategy_runner_sweep.py::test_cold_start_notification_backfills_fresh_bars_before_event
+5 failed, 35 passed in 3.72s
+FAILED tests/test_strategy_runner_sweep.py::test_cold_start_evaluates_fresh_bar_and_records_progress
+FAILED tests/test_strategy_runner_sweep.py::test_successful_evaluation_records_progress_epoch_seconds
+FAILED tests/test_strategy_runner_sweep.py::test_progress_write_failure_does_not_affect_event_processing
+FAILED tests/test_strategy_runner_sweep.py::test_existing_cursor_evaluates_old_bar_normally
+FAILED tests/test_strategy_runner_sweep.py::test_cold_start_notification_backfills_fresh_bars_before_event
+mutation m7: DETECTED (pytest_exit=1)
+WORKSPACE_STATUS: unchanged
+
+== 主会话反向检查（Python，仅一次性副本 /root/.cache/pir-acceptance/r13/pycopy-m8）：m8 ==
+mutation_script=/root/.cache/pir-acceptance/r13/mut-py-m8.py
+M8 applied: cold-start notification no longer walks fresh bars before the event
+package_under_test=/root/.cache/pir-acceptance/r13/pycopy-m8/runtime/python/tradepulse_runtime/__init__.py
+command: cd /root/.cache/pir-acceptance/r13/pycopy-m8/runtime/python && env -u PG_DSN /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -B -m pytest -q -p no:cacheprovider -rf tests/test_strategy_runner_sweep.py
+FAILED tests/test_strategy_runner_sweep.py::test_cold_start_evaluates_fresh_bar_and_records_progress
+FAILED tests/test_strategy_runner_sweep.py::test_cold_start_notification_backfills_fresh_bars_before_event
+2 failed, 38 passed in 3.35s
+FAILED tests/test_strategy_runner_sweep.py::test_cold_start_evaluates_fresh_bar_and_records_progress
+FAILED tests/test_strategy_runner_sweep.py::test_cold_start_notification_backfills_fresh_bars_before_event
+mutation m8: DETECTED (pytest_exit=1)
+WORKSPACE_STATUS: unchanged

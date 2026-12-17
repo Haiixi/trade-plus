@@ -1,0 +1,30 @@
+2026-12-18 00:41:31,750 INFO tradepulse.execution execution worker starting runner_id=paper-e2e-exec live_reconcile_sec=60.0 listen=signal_created
+2026-12-18 00:41:31,750 INFO tradepulse.execution signal execution route=plan: 信号下单由后端计划链路处理，本引擎只负责订单撮合与直接下单
+2026-12-18 00:41:31,750 INFO tradepulse_runtime.execution_engine.user_stream binance user stream disabled
+2026-12-18 00:41:31,750 INFO tradepulse_runtime.execution_engine.okx_user_stream okx private ws disabled
+2026-12-18 00:41:31,764 INFO tradepulse.execution LISTEN signal_created armed
+2026-12-18 00:41:31,776 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:42:32,610 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:43:33,486 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:44:34,323 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:45:35,143 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:46:35,949 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:47:36,777 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:48:37,594 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:49:38,385 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:50:24,769 INFO tradepulse.execution claimed order id=114 public_id=ba7afc00-84ca-44bc-a242-89bbe5be53f6 side=BUY
+2026-12-18 00:50:24,787 INFO tradepulse_runtime.execution_engine.engine margin schema ready: switching PAPER matching to margin path
+2026-12-18 00:50:24,796 INFO tradepulse_runtime.execution_engine.engine order 114 FILLED OPEN LONG 1.242236020000000000 @ 115.000000000000000000 leverage=2 margin=71.428571150000000000 cash=9928.571428850000000000
+2026-12-18 00:50:39,250 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:51:39,968 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:52:40,782 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:53:41,588 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:54:42,390 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:55:43,206 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:56:43,953 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:57:44,776 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:58:45,595 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 00:59:46,445 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-18 01:00:21,575 INFO tradepulse.execution claimed order id=115 public_id=0ce86495-c265-4691-9b78-97b033e2df93 side=BUY
+2026-12-18 01:00:21,583 INFO tradepulse_runtime.execution_engine.engine order 115 FILLED OPEN LONG 1.221001220000000000 @ 117.000000000000000000 leverage=2 margin=142.857142570000000000 cash=9857.142857430000000000
+2026-12-18 01:00:47,385 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED

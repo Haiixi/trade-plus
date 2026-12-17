@@ -1,0 +1,29 @@
+== 第 13 轮部署 jar 构建（主会话；仓库外副本；不含 V63） ==
+生成时间（本地）: 2026-12-17 20:57:03 CST
+HEAD: e0d5e0dca4e0a096ea669d0227f6309c6ee54904  branch: features/261213-trend-smc-full-chain
+副本: /root/.cache/pir-acceptance/r13/jarbuild（只复制 pom.xml、.mvn/jvm.config、tradepulse-bootstrap/pom.xml、tradepulse-bootstrap/src/main；排除 V63）
+maven jvm config: -Xmx512m
+-- 源码摘要（工作区） --
+src/main 文件数: 654
+src/main 文件数（副本，不含 V63）: 653
+副本与工作区 src/main 一致（除 V63）
+-- maven --
+command: cd /root/.cache/pir-acceptance/r13/jarbuild && mvn -o -B -pl tradepulse-bootstrap -Dmaven.test.skip=true package
+4d07360df8d54c900d294feec9d31e528460f5de8d466f6ba3e2d4768b5bfd59  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+9177e03270127ac3697e9b4884ce31684b714d70dbdee87efb0903d97d26d1b3  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
+a9d5f31c13195a547ce5f64ccbfb5162452195f5a7fac8273af09cc3518f5931  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+MVN_EXIT=0
+elapsed: 15s
+[INFO] BUILD SUCCESS
+[INFO] Total time:  12.965 s
+-- jar --
+-rw-r--r-- 1 root root 66657336 2026-12-17 20:57:18 /root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar
+87dfe00cb709a9c6d9eb113d2bf4ddeaf35b4d54165d9b1b618e4f5037367045  /root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar
+entries: 1277
+V63 in jar: 0 （应为 0）
+migrations in jar: 62 last: ['V60__permission_states.sql', 'V61__strategy_roles.sql', 'V62__backtest_metrics.sql']
+class com/tradepulse/trade/service/TradeTaskDiagnosisService.class jar=f665c36403cd7847 copy=f665c36403cd7847 same
+class com/tradepulse/position/service/TradePlanOpeningGuard.class jar=87fac717255407f6 copy=87fac717255407f6 same
+class com/tradepulse/position/service/SignalPlanPoller.class jar=e3e68348a41e999f copy=e3e68348a41e999f same
+guard class contains currentTradeTask: 2
+diagnosis class contains STALE_SIGNAL / RUNNER / STRATEGY_ERROR: 1 1 1

@@ -52,3 +52,7 @@ GRANT USAGE, SELECT ON SEQUENCE signals_id_seq TO runtime_sandbox;
 -- zones: 区域快照 upsert/过期 + insert_signals 关联 zone_id 子查询需要 SELECT
 GRANT SELECT, INSERT, UPDATE ON TABLE zones TO runtime_sandbox;
 GRANT USAGE, SELECT ON SEQUENCE zones_id_seq TO runtime_sandbox;
+-- execution_task_cursors: runner 只把「最新一根已有结论的 K 线」进度写入
+-- strategy_runner:<标的>:<周期> 行（last_id = 该 K 线开盘时间 epoch 秒），
+-- 供交易运行诊断区分「无触发」与「尚未处理」。
+GRANT SELECT, INSERT, UPDATE ON TABLE execution_task_cursors TO runtime_sandbox;

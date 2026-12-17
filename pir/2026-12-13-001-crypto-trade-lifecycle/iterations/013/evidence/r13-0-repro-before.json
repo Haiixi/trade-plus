@@ -1,0 +1,90 @@
+{
+  "steps": [
+    {
+      "id": "R1-before",
+      "sql": "2026-12-17T11:40:00Z|370",
+      "candle": {
+        "code": "CANDLE",
+        "level": "OK",
+        "message": "K 线数据已就绪",
+        "hint": null,
+        "at": null
+      },
+      "signal": {
+        "code": "SIGNAL",
+        "level": "WARN",
+        "message": "还没有产生信号，交易自然不会下单",
+        "hint": "策略只在 K 线收盘后判断；确认策略运行、周期内有新 K 线",
+        "at": null
+      },
+      "gap": true
+    },
+    {
+      "id": "R2-before",
+      "strategyRow": "235|ACTIVE|1|KeyError: \"indicator 'PIR56RGOUSDT SMA3' not found among 1 ACTIVE custom indicators (available: PIR56RGOUSDT SMA3 renamed)\"",
+      "signalCount": "0",
+      "strategyCheck": {
+        "code": "STRATEGY",
+        "level": "OK",
+        "message": "策略运行中",
+        "hint": null,
+        "at": null
+      },
+      "signalCheck": {
+        "code": "SIGNAL",
+        "level": "WARN",
+        "message": "还没有产生信号，交易自然不会下单",
+        "hint": "策略只在 K 线收盘后判断；确认策略运行、周期内有新 K 线",
+        "at": null
+      },
+      "counts": {
+        "signals": 0,
+        "plans": 0,
+        "orders": 0,
+        "fills": 0,
+        "positions": 0,
+        "shadow-orders": 0
+      },
+      "gap": true,
+      "triggerBar": "2026-12-17T11:45:00Z"
+    },
+    {
+      "id": "R3-before-runner-log",
+      "started": 1,
+      "catchup": 32,
+      "afterNone": 32,
+      "sample": [
+        "2026-12-17 14:14:23,654 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIROHPRZUSDT 5m: 10 bar(s) after None",
+        "2026-12-17 14:14:24,053 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRLOS5AUSDT 5m: 6 bar(s) after None",
+        "2026-12-17 14:14:24,292 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRLOS5BUSDT 5m: 6 bar(s) after None",
+        "2026-12-17 14:14:24,537 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIR5G03HUSDT 5m: 10 bar(s) after None",
+        "2026-12-17 14:14:24,947 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRFEKDWUSDT 5m: 10 bar(s) after None",
+        "2026-12-17 14:14:25,367 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRQGGCORDEREDUSDT 5m: 1 bar(s) after None"
+      ]
+    },
+    {
+      "id": "R3-before-cursors",
+      "rows": [
+        "signals_plan.last_id|452|2026-12-17T09:35:05Z"
+      ]
+    }
+  ],
+  "emailMasked": "pir-r13-before-20261217115107-****@tradepulse.local",
+  "warmup": {
+    "first": "2026-12-17T11:15:00Z",
+    "last": "2026-12-17T11:40:00Z",
+    "status": 200
+  },
+  "accountPublicId": "a7c076de-d942-4053-9bac-303167935b42",
+  "instrumentId": "BINANCE:SPOT:PIR56RGOUSDT",
+  "indicatorPublicId": "23e5c410-176f-41bd-9f4e-886f91f70a04",
+  "strategyPublicId": "1a7ae001-54eb-4102-8ea7-be483f8ca2c3",
+  "tradeTaskPublicId": "3ea3bf43-9ef7-46e4-85b3-b4e9b4626e54",
+  "cleanup": {
+    "disableStatus": 200,
+    "enabled": false,
+    "status": "OFF"
+  },
+  "finishedAt": "2026-12-17T11:51:20Z",
+  "exit": 0
+}

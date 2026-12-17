@@ -9,17 +9,24 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.tradepulse.chart.support.ChartBarClock;
+import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Order;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
+import com.tradepulse.position.domain.ExecutionTaskCursor;
 import com.tradepulse.position.domain.RiskState;
 import com.tradepulse.position.domain.ShadowOrder;
 import com.tradepulse.position.domain.StrategyAllocation;
+import com.tradepulse.position.repo.ExecutionTaskCursorRepository;
 import com.tradepulse.position.repo.RiskStateRepository;
 import com.tradepulse.position.repo.ShadowOrderRepository;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
@@ -31,6 +38,7 @@ import com.tradepulse.trade.domain.TradeTask;
 import com.tradepulse.trade.dto.response.TradeTaskDiagnosisResponse;
 import com.tradepulse.trade.dto.response.TradeTaskDiagnosisResponse.Check;
 import com.tradepulse.trade.dto.response.TradeTaskDiagnosisResponse.RecentFlow;
+import com.tradepulse.trade.repo.TradeTaskLogRepository;
 import com.tradepulse.trade.repo.TradeTaskRepository;
 import com.tradepulse.position.domain.PositionPlan;
 import com.tradepulse.position.repo.PositionPlanRepository;
@@ -62,6 +70,12 @@ public class TradeTaskDiagnosisService {
     private final PositionPlanRepository planRepository;
     private final StrategyAllocationRepository allocationRepository;
     private final OrderRepository orderRepository;
+    private final ExecutionTaskCursorRepository cursorRepository;
+    private final TradeTaskLogRepository tradeTaskLogRepository;
+
+    /** 与轮询器一致的新鲜窗口（秒）：信号 bar 收盘早于 now - maxAgeSeconds 视为过期。 */
+    @Value("${tradepulse.execution.signal-plan-max-age-seconds:300}")
+    private long maxAgeSeconds = 300;
 
     @Transactional(readOnly = true)
     public TradeTaskDiagnosisResponse diagnose(Long userId, String publicId) {
@@ -115,14 +129,29 @@ public class TradeTaskDiagnosisService {
         }
 
         // 4) 策略
-        if (strategy == null) {            checks.add(block("STRATEGY", "交易关联的策略不存在", "重新创建交易并选择有效策略"));
+        if (strategy == null) {
+            checks.add(block("STRATEGY", "交易关联的策略不存在", "重新创建交易并选择有效策略"));
         } else if (!"ACTIVE".equals(strategy.getStatus())) {
+            String lastError = strategy.getLastError();
+            String suffix = lastError == null || lastError.isBlank()
+                    ? "" : "：" + abbreviate(lastError, 160);
             checks.add(block(
                     "STRATEGY",
-                    "策略状态为 " + strategy.getStatus() + "，不会产生新信号",
+                    "策略状态为 " + strategy.getStatus() + "，不会产生新信号" + suffix,
                     "到策略页处理报错或重新启用策略"));
         } else {
             checks.add(ok("STRATEGY", "策略运行中", null));
+            if (strategy.getErrorCount() > 0
+                    && strategy.getLastError() != null
+                    && !strategy.getLastError().isBlank()) {
+                checks.add(new Check(
+                        "STRATEGY_ERROR",
+                        TradeTaskDiagnosisResponse.LEVEL_WARN,
+                        "策略在最近一次 K 线收盘处理时报错（连续 " + strategy.getErrorCount()
+                                + " 次）：" + abbreviate(strategy.getLastError(), 200),
+                        "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停",
+                        strategy.getUpdatedAt()));
+            }
         }
 
         // 4.5) 定时开启 / 有效期
@@ -150,45 +179,180 @@ public class TradeTaskDiagnosisService {
             }
         }
 
-        // 5) 行情数据
-        boolean candleReady = candleRepository.existsByInstrumentIdAndBarInterval(
-                task.getInstrumentId(), task.getBarInterval());
-        if (candleReady) {
-            checks.add(ok("CANDLE", "K 线数据已就绪", null));
-        } else {
+        // 5) 行情数据：最近一根 K 线的新旧 / 是否已收盘 / 策略运行器进度
+        Candle latestCandle = candleRepository
+                .findFirstByInstrumentIdAndBarIntervalOrderByOpenTimeDesc(
+                        task.getInstrumentId(), task.getBarInterval())
+                .orElse(null);
+        Instant openTime = latestCandle == null ? null : latestCandle.getOpenTime();
+        Long intervalSeconds = intervalSeconds(task.getBarInterval());
+        Instant closeTime = closeTimeOrNull(openTime, task.getBarInterval());
+        boolean candleClosed = closeTime != null && !closeTime.isAfter(now);
+        boolean candleStale = openTime != null
+                && intervalSeconds != null
+                && !openTime.plusSeconds(2 * intervalSeconds).isAfter(now);
+        if (latestCandle == null) {
             checks.add(warn(
                     "CANDLE",
                     "该标的在 " + task.getBarInterval() + " 周期没有 K 线数据，无法产生信号",
                     "换标的或周期，或先补行情数据"));
+        } else if (candleStale) {
+            long minutes = Duration.between(openTime, now).toMinutes();
+            checks.add(new Check(
+                    "CANDLE",
+                    TradeTaskDiagnosisResponse.LEVEL_WARN,
+                    "K 线数据陈旧，策略在等待行情：最近一根 K 线 " + openTime
+                            + "，之后已 " + minutes + " 分钟没有新 K 线",
+                    "行情恢复后只评估新收盘的 K 线；停更期间的旧 K 线不会补单",
+                    openTime));
+        } else {
+            checks.add(new Check(
+                    "CANDLE",
+                    TradeTaskDiagnosisResponse.LEVEL_OK,
+                    "K 线数据正常：最近一根 K 线 " + openTime,
+                    null,
+                    openTime));
         }
 
-        // 6) 最近信号
+        // 6) 策略运行器进度（strategy_runner:<instrumentId>:<barInterval> 游标）
+        boolean runnerEvaluated = task.isEnabled()
+                && latestCandle != null
+                && candleClosed
+                && intervalSeconds != null;
+        ExecutionTaskCursor runnerCursor = runnerEvaluated
+                ? cursorRepository
+                        .findById("strategy_runner:" + task.getInstrumentId() + ":" + task.getBarInterval())
+                        .orElse(null)
+                : null;
+        long latestOpenEpoch = openTime == null ? 0L : openTime.getEpochSecond();
+        boolean runnerPending = runnerEvaluated
+                && runnerCursor != null
+                && runnerCursor.getLastId() < latestOpenEpoch;
+        boolean runnerInPlace = runnerEvaluated
+                && runnerCursor != null
+                && runnerCursor.getLastId() >= latestOpenEpoch;
+
+        // 最近 100 条信号：判断「这根 K 线是否有信号」
+        List<Signal> recentSignals = List.of();
+        if (latestCandle != null && candleClosed && task.getSubscriptionId() != null) {
+            recentSignals = signalRepository.findBySubscriptionId(
+                            task.getSubscriptionId(),
+                            PageRequest.of(0, 100, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
+                    .getContent();
+        }
+        Signal signalAtLatestBar = openTime == null ? null : recentSignals.stream()
+                .filter(signal -> openTime.equals(signal.getBarTime()))
+                .findFirst()
+                .orElse(null);
+        boolean runnerSkippedStale = runnerInPlace
+                && runnerCursor.getUpdatedAt() != null
+                && runnerCursor.getUpdatedAt().isAfter(closeTime.plusSeconds(maxAgeSeconds))
+                && signalAtLatestBar == null;
+
+        if (runnerPending) {
+            checks.add(new Check(
+                    "RUNNER",
+                    TradeTaskDiagnosisResponse.LEVEL_WARN,
+                    "最新已收盘 K 线 " + openTime + " 尚未被策略处理（策略运行器中断、启动中或写入失败后待重试）",
+                    "恢复后只处理仍在新鲜窗口内的 K 线；停机期间的旧 K 线不补单",
+                    runnerCursor.getUpdatedAt()));
+        } else if (runnerSkippedStale) {
+            checks.add(new Check(
+                    "RUNNER",
+                    TradeTaskDiagnosisResponse.LEVEL_WARN,
+                    "K 线 " + openTime + " 在处理时已过新鲜窗口（策略运行器停机、行情停更或补发期间收盘），"
+                            + "已按陈旧 K 线处理：不补单",
+                    "等待下一根新收盘的 K 线；这根 K 线不会补开订单",
+                    openTime));
+        }
+
+        // 7) 最近信号
         Signal latestSignal = signalRepository
                 .findFirstBySubscriptionIdOrderByCreatedAtDesc(task.getSubscriptionId())
                 .orElse(null);
         Instant lastSignalAt = latestSignal == null ? null : latestSignal.getCreatedAt();
-        if (lastSignalAt == null) {
+        if (!candleClosed && latestSignal == null) {
             checks.add(warn(
                     "SIGNAL",
                     "还没有产生信号，交易自然不会下单",
                     "策略只在 K 线收盘后判断；确认策略运行、周期内有新 K 线"));
-        } else {
+        } else if (runnerPending) {
+            checks.add(new Check(
+                    "SIGNAL", TradeTaskDiagnosisResponse.LEVEL_INFO,
+                    "最新 K 线尚未处理完成，暂无新信号", null, openTime));
+        } else if (candleStale) {
+            checks.add(new Check(
+                    "SIGNAL", TradeTaskDiagnosisResponse.LEVEL_INFO,
+                    "行情停更，策略在等待新 K 线收盘后评估", null, openTime));
+        } else if (candleClosed && signalAtLatestBar != null) {
+            checks.add(new Check(
+                    "SIGNAL", TradeTaskDiagnosisResponse.LEVEL_INFO,
+                    "最新 K 线 " + openTime + " 已触发信号（" + signalAtLatestBar.getSide() + "）",
+                    null,
+                    signalAtLatestBar.getCreatedAt()));
+        } else if (runnerInPlace && !runnerSkippedStale) {
+            boolean strategyErrored = strategy != null
+                    && "ACTIVE".equals(strategy.getStatus())
+                    && strategy.getErrorCount() > 0
+                    && strategy.getLastError() != null
+                    && !strategy.getLastError().isBlank();
+            checks.add(new Check(
+                    "SIGNAL", TradeTaskDiagnosisResponse.LEVEL_INFO,
+                    strategyErrored
+                            ? "最新 K 线 " + openTime + " 已处理：策略报错，未产生信号"
+                            : "行情正常：最新 K 线 " + openTime + " 已评估，未触发信号（无触发）",
+                    null,
+                    openTime));
+        } else if (lastSignalAt != null) {
             checks.add(new Check(
                     "SIGNAL", TradeTaskDiagnosisResponse.LEVEL_INFO,
                     "最近一次信号已产生", null, lastSignalAt));
+        } else {
+            checks.add(warn(
+                    "SIGNAL",
+                    "还没有产生信号，交易自然不会下单",
+                    "策略只在 K 线收盘后判断；确认策略运行、周期内有新 K 线"));
         }
 
-        // 7) 最近一次「没执行」的原因（影子记录）
+        // 7.5) 陈旧未自动执行信号（停更 / 中断 / 暂停期间收盘）
+        if (latestSignal != null && latestSignal.getBarTime() != null) {
+            String signalInterval = latestSignal.getBarInterval() == null
+                    ? task.getBarInterval() : latestSignal.getBarInterval();
+            Instant signalClose = closeTimeOrNull(latestSignal.getBarTime(), signalInterval);
+            if (signalClose != null && signalClose.isBefore(now.minusSeconds(maxAgeSeconds))) {
+                Long signalId = latestSignal.getId();
+                boolean autoExecuted = signalId != null
+                        && (planRepository.existsBySignalId(signalId)
+                                || shadowOrderRepository.findBySignalId(signalId).isPresent());
+                if (signalId != null && !autoExecuted) {
+                    Instant effectiveAt = tradeTaskLogRepository
+                            .findLatestEnabledAt(task.getId())
+                            .orElse(null);
+                    String reason = effectiveAt != null && signalClose.isBefore(effectiveAt)
+                            ? "早于交易本次生效时间"
+                            : "已超出新鲜窗口（" + maxAgeSeconds + " 秒）";
+                    checks.add(new Check(
+                            "STALE_SIGNAL",
+                            TradeTaskDiagnosisResponse.LEVEL_WARN,
+                            "最近一次信号未自动执行：其 K 线 " + latestSignal.getBarTime()
+                                    + " 的收盘时间" + reason + "；停更、中断或暂停期间的旧信号不补单",
+                            "等待恢复后的新信号；复投同一根 K 线不会补单",
+                            signalClose));
+                }
+            }
+        }
+
+        // 8) 最近一次「没执行」的原因（影子记录）
         List<ShadowOrder> shadows = shadowOrderRepository.findByTradeTaskId(task.getId());
         Check lastRejection = lastRejection(shadows, now, task, account);
         if (lastRejection != null) {
             checks.add(lastRejection);
         }
 
-        // 8) 资金额度
+        // 9) 资金额度
         checks.add(bucketCheck(task));
 
-        // 9) 今日订单与自动下单上限
+        // 10) 今日订单与自动下单上限
         List<Order> orders = orderRepository.findByTradeTaskId(task.getId());
         long todayOrders = orders.stream()
                 .map(Order::getCreatedAt)
@@ -210,7 +374,7 @@ public class TradeTaskDiagnosisService {
                     null));
         }
 
-        // 10) 实盘影子运行提示
+        // 11) 实盘影子运行提示
         if ("LIVE".equals(account == null ? null : account.getMode())) {
             checks.add(new Check(
                     "LIVE_MODE", TradeTaskDiagnosisResponse.LEVEL_INFO,
@@ -219,7 +383,7 @@ public class TradeTaskDiagnosisService {
                     null));
         }
 
-        // 11) 最近一次执行链路：信号 → 计划 → 订单 → 最近拦截，供前端画时间线
+        // 12) 最近一次执行链路：信号 → 计划 → 订单 → 最近拦截，供前端画时间线
         Order latestOrder = orders.stream()
                 .filter(order -> order.getCreatedAt() != null)
                 .max(Comparator.comparing(Order::getCreatedAt)
@@ -398,6 +562,36 @@ public class TradeTaskDiagnosisService {
 
     private static Check block(String code, String message, String hint) {
         return new Check(code, TradeTaskDiagnosisResponse.LEVEL_BLOCK, message, hint, null);
+    }
+
+    /** 固定周期时长（秒）：1m/5m/15m/30m/1h/4h/1d/1w；1M/1y 及未知周期返回 null（不做新旧判断）。 */
+    private static Long intervalSeconds(String interval) {
+        if (interval == null) {
+            return null;
+        }
+        return switch (interval) {
+            case "1m" -> 60L;
+            case "5m" -> 300L;
+            case "15m" -> 900L;
+            case "30m" -> 1800L;
+            case "1h" -> 3600L;
+            case "4h" -> 14400L;
+            case "1d" -> 86400L;
+            case "1w" -> 604800L;
+            default -> null;
+        };
+    }
+
+    /** K 线收盘时间：与轮询器一致走 ChartBarClock；未知周期返回 null。 */
+    private static Instant closeTimeOrNull(Instant openTime, String interval) {
+        if (openTime == null || interval == null) {
+            return null;
+        }
+        try {
+            return ChartBarClock.closeTime(openTime, interval);
+        } catch (IllegalArgumentException unsupported) {
+            return null;
+        }
     }
 
     private static String pauseReasonZh(String reason) {

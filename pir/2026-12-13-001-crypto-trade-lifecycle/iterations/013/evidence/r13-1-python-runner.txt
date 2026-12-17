@@ -1,0 +1,20 @@
+== 主会话复跑：strategy runner 受影响测试（pytest，单进程，不连库；冷启动默认值改为在 run() 入口生效后的最终代码） ==
+command: cd runtime/python && env -u PG_DSN .venv/bin/python -B -m pytest -q -p no:cacheprovider tests/test_strategy_runner_sweep.py tests/test_strategy_runner_indicator_ctx.py tests/test_strategy_runner_role_sql.py tests/test_strategy_runner_event_order.py tests/test_strategy_runner_executor.py tests/test_strategy_runner_sdk.py tests/test_strategy_runner_integration.py tests/test_strategy_runner_registry.py tests/test_strategy_runner_tick_size.py
+........................................................................ [ 80%]
+...........ss.....                                                       [100%]
+88 passed, 2 skipped in 5.38s
+pytest_exit=0
+
+== 主会话复跑：第 3、5 轮评审脚本（仓库根，默认环境，原脚本未改） ==
+--- iterations/003/evidence/review-sweep.py ---
+sweep-first sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+notify-first sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+skipped sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+exit=0
+--- iterations/005/evidence/r5-1-sweep-cases.py ---
+CASE count-warmup-attempts: PASS expected={} actual={}
+
+RESULT: PASS all 6 cases
+exit=0
+sha256: c9d1d94cd3dbbdb1 08b24ece669174d2
+生成时间（本地）: 2026-12-17 21:43:45 CST

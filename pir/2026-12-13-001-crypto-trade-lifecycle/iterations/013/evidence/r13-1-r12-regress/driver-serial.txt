@@ -1,0 +1,35 @@
+# 第 12 轮隔离栈探测在第 13 轮串行复跑的驱动记录（主会话）
+# 顺序：交易运行控制 -> 入口探测 -> 存量计划开启；每个结束后才启动下一个。
+== r12-1-trade-control start 2026-12-17T16:21:31Z
+== r12-1-trade-control end 2026-12-17T17:01:12Z WRAPPER_EXIT=0
+  2026-12-17T17:00:22Z bar6-filled: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.5714288"}, "T2": {"signals": 4, "plans": 3, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.57142885"}, "T3": {"signals": 5, "plans": 3, "orders": 3, "fills": 2, "positions": 1, "cash": "9857.14285743"}}
+  2026-12-17T17:01:10Z repost-bar6: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.5714288"}, "T2": {"signals": 4, "plans": 3, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.57142885"}, "T3": {"signals": 5, "plans": 3, "orders": 3, "fills": 2, "positions": 1, "cash": "9857.14285743"}}
+  2026-12-17T17:01:12Z r11-t1-disabled: {"T1": {"signals": 2, "plans": 2, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.5714288"}, "T2": {"signals": 4, "plans": 3, "orders": 1, "fills": 1, "positions": 1, "cash": "9928.57142885"}, "T3": {"signals": 5, "plans": 3, "orders": 3, "fills": 2, "positions": 1, "cash": "9857.14285743"}}
+
+267 PASS / 0 FAIL
+RESULT: PASS
+RESIDUAL_SECRET_SCAN: clean
+WRAPPER_EXIT=0
+
+== r12-1-entry-probe start 2026-12-17T17:01:12Z
+== r12-1-entry-probe end 2026-12-17T17:10:14Z WRAPPER_EXIT=0
+[NOTE] D3 实际结果：delete=204（A 已不在）；响应耗时 delete=0.014s freeze=0.019s（延迟方=delete）；审计暂停数=1
+[NOTE] D4 实际结果：delete=204（A 已不在）；响应耗时 delete=0.011s freeze=0.019s（延迟方=freeze）；审计暂停数=1
+UTC_END=2026-12-17T17:10:14Z
+checksSummary: total=266 pass=266 fail=0
+266 PASS / 0 FAIL
+RESULT: PASS
+RESIDUAL_SECRET_SCAN: clean
+WRAPPER_EXIT=0
+
+== r12-1-legacy-plan-opening start 2026-12-17T17:10:14Z
+== r12-1-legacy-plan-opening end 2026-12-17T17:25:25Z WRAPPER_EXIT=0
+
+UTC_END=2026-12-17T17:25:25Z
+checksSummary: total=82 pass=82 fail=0
+82 PASS / 0 FAIL
+RESULT: PASS
+RESIDUAL_SECRET_SCAN: clean
+JSON_SCAN=RESIDUAL_SECRET_SCAN: clean
+WRAPPER_EXIT=0
+

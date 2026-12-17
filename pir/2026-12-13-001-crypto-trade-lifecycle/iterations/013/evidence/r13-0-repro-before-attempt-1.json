@@ -1,0 +1,40 @@
+{
+  "steps": [
+    {
+      "id": "R1-before",
+      "sql": "(1 row)",
+      "candle": {
+        "code": "CANDLE",
+        "level": "OK",
+        "message": "K 线数据已就绪",
+        "hint": null,
+        "at": null
+      },
+      "signal": {
+        "code": "SIGNAL",
+        "level": "WARN",
+        "message": "还没有产生信号，交易自然不会下单",
+        "hint": "策略只在 K 线收盘后判断；确认策略运行、周期内有新 K 线",
+        "at": null
+      },
+      "gap": true
+    }
+  ],
+  "emailMasked": "pir-r13-before-20261217115011-****@tradepulse.local",
+  "warmup": {
+    "first": "2026-12-17T11:15:00Z",
+    "last": "2026-12-17T11:40:00Z",
+    "status": 200
+  },
+  "accountPublicId": "0008859a-9eae-43c5-92b7-c0b3e3554689",
+  "instrumentId": "BINANCE:SPOT:PIRPE7QPUSDT",
+  "indicatorPublicId": "973827e9-edb8-403b-8073-6e7bb7a6cd32",
+  "strategyPublicId": "81d55a34-fdec-4c74-b657-8fcdd041d185",
+  "tradeTaskPublicId": "333a5136-9361-464c-a2d5-f06baf55df21",
+  "cleanup": {
+    "disableStatus": 200,
+    "enabled": null
+  },
+  "finishedAt": "2026-12-17T11:50:24Z",
+  "exit": 1
+}

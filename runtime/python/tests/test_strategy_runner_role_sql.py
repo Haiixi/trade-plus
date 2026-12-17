@@ -233,6 +233,31 @@ def test_on_conflict_tables_can_select_conflict_keys():
     assert missing == [], f"ON CONFLICT tables missing SELECT on conflict keys: {missing}"
 
 
+def test_execution_task_cursors_grant_present():
+    """runner 进度游标表：授权 SELECT/INSERT/UPDATE，且可被 _GRANT_RE 解析。"""
+    text = ROLE_SQL.read_text(encoding="utf-8")
+    grant_lines = []
+    for raw in text.splitlines():
+        line = raw.split("--", 1)[0].strip()
+        if not line.upper().startswith("GRANT "):
+            continue
+        if "execution_task_cursors" not in line:
+            continue
+        grant_lines.append(line)
+        match = _GRANT_RE.match(line)
+        assert match, f"unparsed GRANT line: {line}"
+        assert match.group("role").lower() == "runtime_sandbox"
+
+    assert grant_lines, "execution_task_cursors grant is missing"
+    privileges = _granted_privileges()
+    assert ("TABLE", "execution_task_cursors") in privileges
+    assert privileges[("TABLE", "execution_task_cursors")] >= {
+        "SELECT",
+        "INSERT",
+        "UPDATE",
+    }
+
+
 def test_db_name_defaults_to_tradepulse():
     """隔离库可用 -v db_name 覆盖；未设置时默认 tradepulse。"""
     text = ROLE_SQL.read_text(encoding="utf-8")

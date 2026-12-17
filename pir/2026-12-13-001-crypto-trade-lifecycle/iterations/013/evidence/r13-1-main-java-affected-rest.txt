@@ -1,0 +1,44 @@
+== 主会话复跑：受影响 Java 测试类（一次性副本；真实 Python 引擎） ==
+2026-12-17T12:53:47Z repo=/root/workspace/projects/trade-pulse HEAD=e0d5e0dca4e0a096ea669d0227f6309c6ee54904 tests=AccountManagementApiTest,SubscriptionApiTest,SignalPlanPollerDeriveStopTargetTest,ExecutionModeLinkageApiTest,OrderTokenStoreTest,FrozenAccountOrderOpeningGateTest,TradeTaskBatchServiceTest,TradeTaskScheduleJobTest,TradeTaskSharedBucketBackfillTest,StrategyDeletionApiTest,StrategyListRobustnessApiTest,ExchangeConnectionApiTest,ChartStudiesNoTradeSideEffectsApiTest,DeleteEndpointsGuardApiTest,ShadowOrderTest
+2026-12-17T12:53:47Z PAPER_ENGINE_PYTHON=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python
+2026-12-17T12:53:48Z copy=/root/.cache/pir-acceptance/r13/copy ready
+MVN_EXIT=0 elapsed=76s tests=AccountManagementApiTest,SubscriptionApiTest,SignalPlanPollerDeriveStopTargetTest,ExecutionModeLinkageApiTest,OrderTokenStoreTest,FrozenAccountOrderOpeningGateTest,TradeTaskBatchServiceTest,TradeTaskScheduleJobTest,TradeTaskSharedBucketBackfillTest,StrategyDeletionApiTest,StrategyListRobustnessApiTest,ExchangeConnectionApiTest,ChartStudiesNoTradeSideEffectsApiTest,DeleteEndpointsGuardApiTest,ShadowOrderTest copy=/root/.cache/pir-acceptance/r13/copy
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 19.45 s -- in com.tradepulse.platform.DeleteEndpointsGuardApiTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.191 s -- in com.tradepulse.exchange.ExchangeConnectionApiTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.970 s -- in com.tradepulse.trade.service.TradeTaskScheduleJobTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.141 s -- in com.tradepulse.trade.service.TradeTaskBatchServiceTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.598 s -- in com.tradepulse.trade.TradeTaskSharedBucketBackfillTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.055 s -- in com.tradepulse.position.service.SignalPlanPollerDeriveStopTargetTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.019 s -- in com.tradepulse.position.service.OrderTokenStoreTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.556 s -- in com.tradepulse.position.api.ShadowOrderTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.387 s -- in com.tradepulse.position.api.ExecutionModeLinkageApiTest
+[INFO] Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.737 s -- in com.tradepulse.account.AccountManagementApiTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.884 s -- in com.tradepulse.strategy.StrategyDeletionApiTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.437 s -- in com.tradepulse.strategy.StrategyListRobustnessApiTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 19.49 s -- in com.tradepulse.chart.ChartStudiesNoTradeSideEffectsApiTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.167 s -- in com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.458 s -- in com.tradepulse.subscription.SubscriptionApiTest
+[INFO] Tests run: 92, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 19.49 s -- in com.tradepulse.chart.ChartStudiesNoTradeSideEffectsApiTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.167 s -- in com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.458 s -- in com.tradepulse.subscription.SubscriptionApiTest
+[INFO] Tests run: 92, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+command: cd /root/.cache/pir-acceptance/r13/copy && mvn -o -B -pl tradepulse-bootstrap -Dtest=AccountManagementApiTest,SubscriptionApiTest,SignalPlanPollerDeriveStopTargetTest,ExecutionModeLinkageApiTest,OrderTokenStoreTest,FrozenAccountOrderOpeningGateTest,TradeTaskBatchServiceTest,TradeTaskScheduleJobTest,TradeTaskSharedBucketBackfillTest,StrategyDeletionApiTest,StrategyListRobustnessApiTest,ExchangeConnectionApiTest,ChartStudiesNoTradeSideEffectsApiTest,DeleteEndpointsGuardApiTest,ShadowOrderTest test
+surefire reports:
+  com.tradepulse.account.AccountManagementApiTest tests=27 failures=0 errors=0 skipped=0
+  com.tradepulse.chart.ChartStudiesNoTradeSideEffectsApiTest tests=1 failures=0 errors=0 skipped=0
+  com.tradepulse.exchange.ExchangeConnectionApiTest tests=8 failures=0 errors=0 skipped=0
+  com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest tests=8 failures=0 errors=0 skipped=0
+  com.tradepulse.platform.DeleteEndpointsGuardApiTest tests=3 failures=0 errors=0 skipped=0
+  com.tradepulse.position.api.ExecutionModeLinkageApiTest tests=5 failures=0 errors=0 skipped=0
+  com.tradepulse.position.api.ShadowOrderTest tests=7 failures=0 errors=0 skipped=0
+  com.tradepulse.position.service.OrderTokenStoreTest tests=7 failures=0 errors=0 skipped=0
+  com.tradepulse.position.service.SignalPlanPollerDeriveStopTargetTest tests=5 failures=0 errors=0 skipped=0
+  com.tradepulse.strategy.StrategyDeletionApiTest tests=4 failures=0 errors=0 skipped=0
+  com.tradepulse.strategy.StrategyListRobustnessApiTest tests=1 failures=0 errors=0 skipped=0
+  com.tradepulse.subscription.SubscriptionApiTest tests=8 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.service.TradeTaskBatchServiceTest tests=4 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.service.TradeTaskScheduleJobTest tests=3 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.TradeTaskSharedBucketBackfillTest tests=1 failures=0 errors=0 skipped=0

@@ -189,6 +189,60 @@ def fetch_active_indicator_sources(
     ]
 
 
+def fetch_indicator_statuses(
+    conn: psycopg.Connection,
+    user_id: int,
+) -> dict[str, dict[str, Any]]:
+    """该用户全部自定义指标 name → {"status", "last_error"}（错误说明用）。"""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT name, status, last_error
+            FROM custom_indicators
+            WHERE user_id = %s
+            """,
+            (user_id,),
+        )
+        rows = cur.fetchall()
+    return {
+        r["name"]: {"status": r["status"], "last_error": r["last_error"]}
+        for r in rows
+    }
+
+
+def runner_cursor_name(instrument_id: str, interval: str) -> str:
+    """runner 进度游标名：strategy_runner:<instrument_id>:<interval>。"""
+    return f"strategy_runner:{instrument_id}:{interval}"
+
+
+def record_runner_progress(
+    conn: psycopg.Connection,
+    instrument_id: str,
+    interval: str,
+    open_time: datetime,
+) -> None:
+    """记录「最新一根已有结论的 K 线」开盘时间（epoch 秒）到任务游标表。
+
+    last_id 只前进（GREATEST），updated_at 仅在前进时刷新。供 Java 交易运行诊断
+    区分「无触发」与「尚未处理」。
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO execution_task_cursors (name, last_id, updated_at)
+            VALUES (%s, %s, now())
+            ON CONFLICT (name) DO UPDATE SET
+                last_id = GREATEST(execution_task_cursors.last_id, EXCLUDED.last_id),
+                updated_at = CASE
+                    WHEN EXCLUDED.last_id > execution_task_cursors.last_id THEN now()
+                    ELSE execution_task_cursors.updated_at
+                END
+            """,
+            (runner_cursor_name(instrument_id, interval), int(open_time.timestamp())),
+        )
+    conn.commit()
+
+
 def fetch_all_active_bindings(
     conn: psycopg.Connection,
 ) -> list[dict[str, Any]]:

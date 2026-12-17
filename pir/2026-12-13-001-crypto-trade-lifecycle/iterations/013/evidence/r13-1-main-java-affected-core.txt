@@ -1,0 +1,46 @@
+== 主会话复跑：受影响 Java 测试类（一次性副本；真实 Python 引擎） ==
+2026-12-17T12:51:43Z repo=/root/workspace/projects/trade-pulse HEAD=e0d5e0dca4e0a096ea669d0227f6309c6ee54904 tests=TradeDiagnosisRuntimeStateApiTest,TradeTaskDiagnosisServiceTest,TradeTaskApiTest,TradeTaskStatusResolverTest,TradeTaskQueryServiceListCacheTest,TradeTaskLegacyPlanOpeningApiTest,TradeTaskFreezeLegacyImportCoverageApiTest,TradeTaskImportResumeRemovalInterleaveApiTest,TradeTaskFreezeMembershipInterleaveApiTest,TradeTaskOpeningInterleaveApiTest,TradePlanOpeningGuardApiTest,PositionPlanReconcilerTest,PositionPlanServiceTest,SignalPlanPollerTest,SignalPlanPollerTradeBoundaryTest,PositionPlanLifecycleApiTest
+2026-12-17T12:51:43Z PAPER_ENGINE_PYTHON=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python
+2026-12-17T12:51:44Z copy=/root/.cache/pir-acceptance/r13/copy ready
+MVN_EXIT=0 elapsed=123s tests=TradeDiagnosisRuntimeStateApiTest,TradeTaskDiagnosisServiceTest,TradeTaskApiTest,TradeTaskStatusResolverTest,TradeTaskQueryServiceListCacheTest,TradeTaskLegacyPlanOpeningApiTest,TradeTaskFreezeLegacyImportCoverageApiTest,TradeTaskImportResumeRemovalInterleaveApiTest,TradeTaskFreezeMembershipInterleaveApiTest,TradeTaskOpeningInterleaveApiTest,TradePlanOpeningGuardApiTest,PositionPlanReconcilerTest,PositionPlanServiceTest,SignalPlanPollerTest,SignalPlanPollerTradeBoundaryTest,PositionPlanLifecycleApiTest copy=/root/.cache/pir-acceptance/r13/copy
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.131 s -- in com.tradepulse.trade.TradeTaskStatusResolverTest
+[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 29.38 s -- in com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.801 s -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.846 s -- in com.tradepulse.trade.TradeTaskLegacyPlanOpeningApiTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.947 s -- in com.tradepulse.trade.TradePlanOpeningGuardApiTest
+[INFO] Tests run: 15, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.741 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.615 s -- in com.tradepulse.trade.service.TradeTaskQueryServiceListCacheTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 22.39 s -- in com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.009 s -- in com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest
+[INFO] Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.039 s -- in com.tradepulse.trade.TradeTaskApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.405 s -- in com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.940 s -- in com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+[INFO] Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.001 s -- in com.tradepulse.position.service.SignalPlanPollerTest
+[INFO] Tests run: 30, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.455 s -- in com.tradepulse.position.service.PositionPlanServiceTest
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.016 s -- in com.tradepulse.position.service.PositionPlanReconcilerTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.634 s -- in com.tradepulse.position.api.PositionPlanLifecycleApiTest
+[INFO] Tests run: 232, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Tests run: 30, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.455 s -- in com.tradepulse.position.service.PositionPlanServiceTest
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.016 s -- in com.tradepulse.position.service.PositionPlanReconcilerTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.634 s -- in com.tradepulse.position.api.PositionPlanLifecycleApiTest
+[INFO] Tests run: 232, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+command: cd /root/.cache/pir-acceptance/r13/copy && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeDiagnosisRuntimeStateApiTest,TradeTaskDiagnosisServiceTest,TradeTaskApiTest,TradeTaskStatusResolverTest,TradeTaskQueryServiceListCacheTest,TradeTaskLegacyPlanOpeningApiTest,TradeTaskFreezeLegacyImportCoverageApiTest,TradeTaskImportResumeRemovalInterleaveApiTest,TradeTaskFreezeMembershipInterleaveApiTest,TradeTaskOpeningInterleaveApiTest,TradePlanOpeningGuardApiTest,PositionPlanReconcilerTest,PositionPlanServiceTest,SignalPlanPollerTest,SignalPlanPollerTradeBoundaryTest,PositionPlanLifecycleApiTest test
+surefire reports:
+  com.tradepulse.position.api.PositionPlanLifecycleApiTest tests=7 failures=0 errors=0 skipped=0
+  com.tradepulse.position.service.PositionPlanReconcilerTest tests=13 failures=0 errors=0 skipped=0
+  com.tradepulse.position.service.PositionPlanServiceTest tests=30 failures=0 errors=0 skipped=0
+  com.tradepulse.position.service.SignalPlanPollerTest tests=31 failures=0 errors=0 skipped=0
+  com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest tests=9 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=15 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.service.TradeTaskQueryServiceListCacheTest tests=1 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=8 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.TradePlanOpeningGuardApiTest tests=12 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.TradeTaskApiTest tests=36 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest tests=14 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest tests=7 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest tests=17 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.TradeTaskLegacyPlanOpeningApiTest tests=16 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest tests=7 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.TradeTaskStatusResolverTest tests=9 failures=0 errors=0 skipped=0

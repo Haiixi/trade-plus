@@ -7,17 +7,23 @@ import json
 import logging
 import os
 import signal
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import psycopg
 from psycopg import AsyncConnection
 
+from tradepulse_runtime.analysis.trend_core import core_interval_seconds
 from tradepulse_runtime.strategy_runner import db
 from tradepulse_runtime.strategy_runner.engine import handle_candle
 from tradepulse_runtime.strategy_runner.registry import StrategyRegistry
 
 logger = logging.getLogger("strategy_runner")
+
+
+def _now() -> datetime:
+    """UTC now (module-level so tests can monkeypatch it)."""
+    return datetime.now(timezone.utc)
 
 
 def _env_int(name: str, default: int) -> int:
@@ -63,6 +69,12 @@ class RunnerApp:
         self.sweep_interval = _env_float("SWEEP_INTERVAL_SEC", 30.0)
         self.registry_refresh_sec = _env_float("REGISTRY_REFRESH_SEC", 60.0)
         self.max_attempts = max(1, _env_int("SWEEP_MAX_ATTEMPTS", 10))
+        # Cold start only: bars whose close is older than this are skipped (not
+        # evaluated), recording progress instead. 0 disables the skip (full replay).
+        # Direct construction defaults to 0 (tests / review scripts keep full
+        # replay); the formal runner process enables 300 via run() →
+        # _apply_runtime_defaults() unless RUNNER_COLD_START_MAX_AGE_SEC is set.
+        self.cold_start_max_age = _env_int("RUNNER_COLD_START_MAX_AGE_SEC", 0)
         self.registry = StrategyRegistry()
         # The cursor is *contiguous completed progress*: it only crosses bars that
         # were actually processed. Anything after it is still owed a decision,
@@ -83,6 +95,17 @@ class RunnerApp:
         self._stop = asyncio.Event()
         self._db_lock = asyncio.Lock()
 
+    def _apply_runtime_defaults(self) -> None:
+        """正式 runner 进程默认值：未设置环境变量时启用冷启动跳过。
+
+        strategy_runner.main → run() 的正式进程默认不回溯停机期间的旧 K 线
+        （300 秒，与 Java tradepulse.execution.signal-plan-max-age-seconds 默认同值）；
+        直接构造 RunnerApp 的测试 / 评审脚本不经过 run()，保持全量回放，除非显式
+        设置 RUNNER_COLD_START_MAX_AGE_SEC。
+        """
+        if "RUNNER_COLD_START_MAX_AGE_SEC" not in os.environ:
+            self.cold_start_max_age = 300
+
     def _sync_conn(self) -> psycopg.Connection:
         return db.connect(self.dsn)
 
@@ -94,7 +117,7 @@ class RunnerApp:
         self, instrument_id: str, interval: str, open_time: str | datetime
     ) -> int | None:
         with self._sync_conn() as conn:
-            return handle_candle(
+            n = handle_candle(
                 conn,
                 self.registry,
                 instrument_id,
@@ -103,6 +126,59 @@ class RunnerApp:
                 bars_window=self.bars_window,
                 runner_id=self.runner_id,
                 exec_timeout=self.exec_timeout,
+            )
+            if n is not None:
+                try:
+                    db.record_runner_progress(
+                        conn, instrument_id, interval, _parse_open_time(open_time)
+                    )
+                except Exception as exc:  # noqa: BLE001 — progress is diagnostic only
+                    logger.warning(
+                        "record_runner_progress failed for %s %s %s: %s",
+                        instrument_id,
+                        interval,
+                        open_time,
+                        exc,
+                    )
+            return n
+
+    def _is_cold_start_stale(self, ot: datetime, interval: str) -> bool:
+        """True when a cold-start bar closed before now - cold_start_max_age."""
+        if self.cold_start_max_age <= 0:
+            return False
+        period = core_interval_seconds(interval)
+        if period <= 0:
+            return False
+        ot = _parse_open_time(ot)
+        cutoff = _now() - timedelta(seconds=self.cold_start_max_age)
+        return ot + timedelta(seconds=period) < cutoff
+
+    def _cold_start_after(self, interval: str) -> datetime | None:
+        """Lower bound for a cold-start sweep walk (None = walk from the start)."""
+        if self.cold_start_max_age <= 0:
+            return None
+        period = core_interval_seconds(interval)
+        if period <= 0:
+            return None
+        return _now() - timedelta(seconds=self.cold_start_max_age + 2 * period)
+
+    async def _record_progress(
+        self, instrument_id: str, interval: str, ot: datetime
+    ) -> None:
+        def _write() -> None:
+            with self._sync_conn() as conn:
+                db.record_runner_progress(conn, instrument_id, interval, ot)
+
+        try:
+            async with self._db_lock:
+                await asyncio.to_thread(_write)
+        except Exception as exc:  # noqa: BLE001 — progress is diagnostic only
+            logger.warning(
+                "record_runner_progress failed for %s %s %s: %s",
+                instrument_id,
+                interval,
+                ot,
+                exc,
             )
 
     async def _open_times_after(
@@ -149,6 +225,19 @@ class RunnerApp:
         if tracked.get(ot, 0) >= self.max_attempts:
             # Given up earlier: let the cursor cross it and never execute again.
             self._advance(key, ot)
+            return 0
+        if self._cursors.get(key) is None and self._is_cold_start_stale(ot, interval):
+            # Cold start: notifications missed while stopped must not replay old
+            # signals. Record progress only; do not evaluate or advance the
+            # in-memory cursor.
+            await self._record_progress(instrument_id, interval, ot)
+            logger.info(
+                "cold start skip %s %s %s: closed more than %ss ago; not evaluated",
+                instrument_id,
+                interval,
+                ot,
+                self.cold_start_max_age,
+            )
             return 0
         try:
             async with self._db_lock:
@@ -267,25 +356,31 @@ class RunnerApp:
         ot = _parse_open_time(open_time)
         key = (instrument_id, interval)
         frontier = self._cursors.get(key)
+        # Cold start (no cursor yet): walk from the freshness-window lower bound
+        # so fresh bars before this first notification are not lost if the
+        # notification beats the first sweep. The bound is only the query start,
+        # never written into _cursors; bars after it but outside the freshness
+        # window take _process's cold-start skip path (progress only).
+        after = frontier if frontier is not None else self._cold_start_after(interval)
         total = 0
         max_backfill = _env_int("SWEEP_BACKFILL_LIMIT", 50)
         capped = False
-        if frontier is not None and ot > frontier:
+        if after is not None and ot > after:
             # A notification may leapfrog gaps (missed notifications, failed
             # writes). Walk them in ascending order first so stateful strategies
             # see every bar before this event, then run the event itself.
             page = await self._open_times_after(
-                instrument_id, interval, frontier, max_backfill
+                instrument_id, interval, after, max_backfill
             )
             missed = [t for t in page if t < ot]
             if missed:
                 logger.info(
-                    "backfill %s %s: %d bar(s) before %s after cursor %s",
+                    "backfill %s %s: %d bar(s) before %s after %s",
                     instrument_id,
                     interval,
                     len(missed),
                     ot,
-                    frontier,
+                    after,
                 )
             for t in missed:
                 total += await self._process(
@@ -428,8 +523,11 @@ class RunnerApp:
             # never notified.
             try:
                 cursor = self._cursors.get(key)
+                after = (
+                    cursor if cursor is not None else self._cold_start_after(interval)
+                )
                 pending = await self._open_times_after(
-                    instrument_id, interval, cursor, max_backfill
+                    instrument_id, interval, after, max_backfill
                 )
                 if not pending:
                     continue
@@ -438,7 +536,7 @@ class RunnerApp:
                     instrument_id,
                     interval,
                     len(pending),
-                    cursor,
+                    after,
                 )
                 for ot in pending:
                     await self._process(
@@ -474,6 +572,7 @@ class RunnerApp:
         self._stop.set()
 
     async def run(self) -> None:
+        self._apply_runtime_defaults()
         await self.refresh_registry()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGTERM, signal.SIGINT):

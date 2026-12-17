@@ -1,0 +1,25 @@
+2026-12-17T13:03:51Z R13-1 B0（对齐边界）= 2026-12-17T13:10:00Z，当前 2026-12-17T13:03:51Z
+2026-12-17T13:03:52Z [PASS] 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRG6D52USDT", "instrumentId": "BINANCE:SPOT:PIRG6D52USDT", "interval": "5m", "latestOpenTime": "2026-12-17T12:50:00Z", "missingBarsIn72h": 858, "lagSeconds": 532}]}
+2026-12-17T13:03:52Z [PASS] 注册用户 201（pir-r13-stale-market-20261217130351-****@tradepulse.local）且已装 token: status=201 email=pir-r13-stale-market-20261217130351-****@***.local
+2026-12-17T13:03:52Z [PASS] R13-1 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "521aceb1-241e-4607-b98d-3c451a6c2a90", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-17T13:03:53Z [PASS] R13-1 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）: status=201 body={"publicId": "0ec4b243-f405-45d0-9762-628ada487cc0", "name": "PIRG6D52USDT SMA3", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-17T13:03:53Z [PASS] R13-1 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: status=201 body={"publicId": "67448340-68c5-4ccd-ae1b-f10dcb533644", "status": "ACTIVE", "name": "PIRG6D52USDT sma-cross"}
+2026-12-17T13:03:53Z [PASS] R13-1 POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）: status=201 body={"publicId": "9ca4a857-4bab-4720-8a9a-377d5eb48458", "enabled": false, "status": "OFF", "executionMode": "AUTO"}
+2026-12-17T13:03:53Z [PASS] R13-1 POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "89200e9a-a274-43a7-ad2c-3a747345b0e0"}}
+2026-12-17T13:03:53Z [PASS] 开启时间早于 B0（K1 为开启后第一根收盘 K 线）: enabledAt=2026-12-17T13:03:53.573795573Z B0=2026-12-17T13:10:00Z
+2026-12-17T13:03:53Z [PASS] 开启后订阅 ACTIVE/PAPER、账户与资金桶指向本次对象: subscription={"publicId": "6830b2e0-6e00-46ec-818b-1eb3321cf4f2", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "521aceb1-241e-4607-b98d-3c451a6c2a90", "qty": null, "connectionPublicId": null, "allocationPublicId": "89200e9a-a274-43a7-ad2c-3a747345b0e0", "maxNotional": null}}
+2026-12-17T13:03:53Z [wait] 等待 668s 到 2026-12-17T13:15:02Z（K1 收盘 + 2s）
+2026-12-17T13:15:02Z [PASS] 投递 K1（open B0, close 110） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRG6D52USDT", "instrumentId": "BINANCE:SPOT:PIRG6D52USDT", "interval": "5m", "latestOpenTime": "2026-12-17T13:10:00Z", "missingBarsIn72h": 857, "lagSeconds": 2}]}
+2026-12-17T13:15:05Z [PASS] K1 产生 BUY 信号且恰好 1 张 FILLED 订单/1 成交: signals=1 plans=1 orders=1 fills=1
+2026-12-17T13:15:05Z [FATAL] KeyError: 'taskPublicId'
+2026-12-17T13:15:05Z [PASS] R13-1 finally 关闭交易后 OFF/enabled=false: status=200 after=OFF/False/None
+2026-12-17T13:15:05Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-1-stale-market-20261217T130351Z.json
+2026-12-17T13:15:05Z RESIDUAL_SECRET_SCAN(json)=clean
+
+UTC_END=2026-12-17T13:15:05Z
+checksSummary: total=12 pass=12 fail=0 skipped=0
+12 PASS / 0 FAIL
+RESULT: FAIL
+FATAL=KeyError: 'taskPublicId'
+RESIDUAL_SECRET_SCAN: clean
+JSON_SCAN=RESIDUAL_SECRET_SCAN: clean

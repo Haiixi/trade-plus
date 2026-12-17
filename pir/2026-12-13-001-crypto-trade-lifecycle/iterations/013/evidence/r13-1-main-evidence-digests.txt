@@ -1,0 +1,97 @@
+== 第 13 轮证据文件清单与 SHA-256（主会话；命令生成；相对 iterations/013/） ==
+生成时间（本地）: 2026-12-18 01:28:27 CST
+范围：evidence/ 目录下全部文件（含 r13-1-real-chain/ 与 r13-1-r12-regress/），不含本文件。
+说明：实施报告 implementation-report.md 与 state.yaml 在代码与证据提交之后的提交里入库，不在本清单内；
+      PIR 校验器记录 r13-1-pir-check.txt 与提交后核对 r13-1-main-post-commit.txt 生成于代码提交之后，同样不在本清单内。
+文件数: 87
+
+bc97a6d0ff273689  11248  evidence/r13-0-main-takeover.txt
+db6cf8d9d5e505e0  1122  evidence/r13-0-repro-before-attempt-1.json
+109173aee6cceeea  2546  evidence/r13-0-repro-before-attempt-1.txt
+45d1f6bef679edd6  3045  evidence/r13-0-repro-before.json
+e456ad3719fd0fde  4188  evidence/r13-0-repro-before.txt
+6d182bbbe142d49b  4789  evidence/r13-1-attempt3-layer-cap.txt
+1efb2fcac638757b  2745  evidence/r13-1-db-after-regress.txt
+5ef8422c82d2431e  2127  evidence/r13-1-main-build.txt
+c66a311db768508c  16914  evidence/r13-1-main-db-final-state.txt
+fadfefdf1d5569c7  9907  evidence/r13-1-main-diffstat.txt
+851f67dbbd30fbdd  6527  evidence/r13-1-main-java-affected-core.txt
+40e69bf0a7a2adc6  5880  evidence/r13-1-main-java-affected-rest.txt
+c84b93c20f128e32  2066  evidence/r13-1-main-java-focused-final.txt
+7aa1aed8045ad5a9  2066  evidence/r13-1-main-java-focused.txt
+a2efa4ee34ec7da3  6070  evidence/r13-1-main-java-supplementary.txt
+7282cd3fb286489a  31419  evidence/r13-1-main-mutation-check.txt
+7ba5ddf93b34d5c3  2779  evidence/r13-1-main-mutation-python-attempt-1.txt
+3e5b31afaf414cd2  4830  evidence/r13-1-main-mutation-python-early-run.txt
+11d3d380395caaf6  4830  evidence/r13-1-main-mutation-python.txt
+dcbc50b4b883b36c  1987  evidence/r13-1-main-process-check.txt
+658872d49511d358  1415  evidence/r13-1-main-review-control-rerun.txt
+f3e8ca58eb35dbb5  1293  evidence/r13-1-main-review-flow-rerun.txt
+16cd3dfe4c236f03  1782  evidence/r13-1-main-review-freeze-membership-rerun.txt
+d547dc8fa6dd6e88  1092  evidence/r13-1-main-review-interleave-rerun.txt
+3e6d577b887e8663  3497  evidence/r13-1-main-review-late-import-rerun.txt
+20572386faa5c8e9  3730  evidence/r13-1-main-review-legacy-dispatch-rerun.txt
+04c5170184f5e852  3251  evidence/r13-1-main-review-r3-r5-cold-start-equivalence.txt
+8ff521602d50569f  2357  evidence/r13-1-main-review-resume-membership-rerun.txt
+2f54793a75849013  1990  evidence/r13-1-main-secret-scan.txt
+573a85fdb12ef5f9  303  evidence/r13-1-python-full.txt
+9dfcddce31baef32  798  evidence/r13-1-python-runner-attempt-1.txt
+3e8aaf074cd2ffd3  1593  evidence/r13-1-python-runner.txt
+fe90b1a62ed43ad0  2227  evidence/r13-1-r12-regress/driver-serial.txt
+a7f839f1ee14fc6c  3839  evidence/r13-1-r12-regress/r12-1-entry-probe-execution-log-before-stop.txt
+a76c25d4bd21cc06  79347  evidence/r13-1-r12-regress/r12-1-entry-probe.txt
+23c213bb882ae093  1804  evidence/r13-1-r12-regress/r12-1-execution-log-before-stop.txt
+75cd443e74646d16  65372  evidence/r13-1-r12-regress/r12-1-java-log-before-restart.txt
+08787947150282b1  559517  evidence/r13-1-r12-regress/r12-1-legacy-freeze-chain-20261217T141853Z.json
+708d143fb8b67132  136435  evidence/r13-1-r12-regress/r12-1-legacy-freeze-chain-execution-log-before-run.txt
+76c07b64e1403ba9  64669  evidence/r13-1-r12-regress/r12-1-legacy-freeze-chain.txt
+a4d0a01b378a09e6  450186  evidence/r13-1-r12-regress/r12-1-legacy-plan-opening-20261217T171014Z.json
+734d4d4b957b7dfe  80707  evidence/r13-1-r12-regress/r12-1-legacy-plan-opening-execution-log-before-run.txt
+9330756156537229  25088  evidence/r13-1-r12-regress/r12-1-legacy-plan-opening.txt
+5fc4ddfd87c835cf  237801  evidence/r13-1-r12-regress/r12-1-trade-control-20261217T162132Z.json
+22e1357ca66432fc  88632  evidence/r13-1-r12-regress/r12-1-trade-control.txt
+66ac0e75f1cfce94  6704  evidence/r13-1-r12-regress/r12-equivalence.txt
+3d706e42fd37ce9d  31360  evidence/r13-1-real-chain-console-attempt-1.txt
+b5b1d3e6a953391d  31360  evidence/r13-1-real-chain-console.txt
+c31fdcd1160c3e35  38265  evidence/r13-1-real-chain/paper_lifecycle_20261217T131602Z.json
+738d2cbfd1d0250f  38265  evidence/r13-1-real-chain/paper_lifecycle_20261217T141047Z.json
+ec64689f3fafada7  8373  evidence/r13-1-regress-attempt-1.txt
+6c5c9691908dbfcc  17403  evidence/r13-1-regress.sh
+2bb3dfdae0bf4a4e  8022  evidence/r13-1-regress.txt
+22ce9f7a7f3e12a8  2634  evidence/r13-1-runner-redeploy.txt
+8365abb35e94eec4  3375  evidence/r13-1-stack-deploy.txt
+8d0886f0bf116f66  1027  evidence/r13-1-stale-market-20261217T125903Z.json
+65d452bf8273ed8d  5258  evidence/r13-1-stale-market-20261217T130351Z.json
+88f552a2600bbf37  76879  evidence/r13-1-stale-market-20261217T131624Z.json
+42e952e55556fdce  104993  evidence/r13-1-stale-market-20261217T140801Z.json
+0d90ecfc28685179  1400  evidence/r13-1-stale-market-attempt-1.txt
+b0ce8df0a9c6d0df  3711  evidence/r13-1-stale-market-attempt-2.txt
+dbf9848f1eb3da01  13672  evidence/r13-1-stale-market-attempt-3.txt
+2d99a7fb01b21010  22203  evidence/r13-1-stale-market.py
+e9da520d06bd8b9a  6656  evidence/r13-1-stale-market.sh
+d864ecc24a552c48  17252  evidence/r13-1-stale-market.txt
+cc0e263ff27b502f  15371  evidence/r13-1-ui-diagnosis.py
+1aa30cf5db65f0e6  4554  evidence/r13-1-ui-diagnosis.txt
+a495e5dc63393ca7  1053  evidence/r13-2-indicator-ref-20261217T125903Z.json
+08ef62e6d0ef309c  9693  evidence/r13-2-indicator-ref-20261217T130352Z.json
+5b540edf1c27c887  76441  evidence/r13-2-indicator-ref-20261217T131624Z.json
+9198a98d6844b855  90178  evidence/r13-2-indicator-ref-20261217T140801Z.json
+5e2c68ac25be9542  1401  evidence/r13-2-indicator-ref-attempt-1.txt
+1052c9bcbfb40b8a  7528  evidence/r13-2-indicator-ref-attempt-2.txt
+d6920ddfd1f61232  18576  evidence/r13-2-indicator-ref-attempt-3.txt
+709ca798fceb3e3a  31300  evidence/r13-2-indicator-ref.py
+36b59db76358b185  7181  evidence/r13-2-indicator-ref.sh
+ad3003edf76cce24  20581  evidence/r13-2-indicator-ref.txt
+100610421252b443  2688  evidence/r13-3-helper-fix-verify-main.txt
+c2ad0a1e0648c414  6808  evidence/r13-3-helper-fix-verify.txt
+3d3d66cfb0599d2d  57333  evidence/r13-3-java-log-before-restart.txt
+8993100b17dc3287  90602  evidence/r13-3-notify-restart-20261217T144603Z.json
+68b89a4c033e8796  165747  evidence/r13-3-notify-restart-20261217T154043Z.json
+30d9e96a4f2c3e4b  17946  evidence/r13-3-notify-restart-attempt-1.txt
+f940cff01a778ef5  43365  evidence/r13-3-notify-restart.py
+a2b6854cc0e2a9ab  22271  evidence/r13-3-notify-restart.sh
+4553b927f93e3a6f  28144  evidence/r13-3-notify-restart.txt
+e88e019a1883781b  48161  evidence/r13-probe-common.py
+
+== 受保护文件 / 外部文件 / 历轮评审脚本：git 工作区状态（应为空） ==
+  (以上为空表示这些文件相对基线提交未改动；完整 SHA-256 见 r13-1-main-diffstat.txt)

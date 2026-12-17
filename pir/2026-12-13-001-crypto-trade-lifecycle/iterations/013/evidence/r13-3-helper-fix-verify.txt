@@ -1,0 +1,170 @@
+=== R13-3 helper 修复验证（命令重定向生成） ===
+started_utc=2026-12-17T15:37:56Z
+
+## 0. 验证前外部 Java 1551 starttime
+$ ps -o lstart= -p 1551
+Thu Dec 17 10:40:45 2026
+
+## 1. 脚本语法检查
+$ bash -n r13-3-notify-restart.sh
+exit_code=0
+
+## 2. 已停止情形的重启（__stop_java 后 __restart_java）
+
+$ bash r13-3-notify-restart.sh __stop_java
+OLD_PID=759945
+java_pid=759945
+java_starttime=4562619
+java_cmd=/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar
+OLD_PID=759945
+java_pid=759945
+java_starttime=4562619
+java_cmd=/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar
+[e2e-env] 停止 Java（pid 759945，starttime 与命令行归属已核对）
+STOP_OK=1
+exit_code=0
+
+$ bash r13-3-notify-restart.sh __restart_java
+已保存脱敏 java.log：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-3-java-log-before-restart.txt（267 行）
+旧 java_cmd=missing
+[INFO] Java 已停止（pid 文件与归属记录均已清除），跳过停止步骤
+RESTART_JAR=/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar
+RESTART_JAR_SHA256=87dfe00cb709a9c6d9eb113d2bf4ddeaf35b4d54165d9b1b618e4f5037367045
+[e2e-env] 启动 Java（/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar，端口 18080）
+[e2e-env] Java pid 778220，日志 /tmp/tradepulse-paper-e2e/java.log
+[e2e-env] 等待 /actuator/health 为 UP（最长 180s）…
+[e2e-env] Java 就绪：http://127.0.0.1:18080/actuator/health
+NEW_PID=778220
+java_pid=778220
+java_starttime=4666224
+java_cmd=/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar
+HEALTH_UP=1
+EXT_1551_STARTTIME=3059
+RESTART_JAVA=PASS
+WRAPPER_EXIT=0
+exit_code=0
+[check] stop_java_rc=0 stop_java_ok=1 restart_rc=0 restart_pass=1 new_pid_numeric=1 health_up=1 wrapper_exit_zero=1
+
+$ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/actuator/health
+200
+exit_code=0
+
+## 3. 运行情形仍可用（再次 __restart_java）
+
+$ bash r13-3-notify-restart.sh __restart_java
+已保存脱敏 java.log：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-3-java-log-before-restart.txt（317 行）
+旧 java_cmd=/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar
+OLD_PID=778220
+java_pid=778220
+java_starttime=4666224
+java_cmd=/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar
+RESTART_JAR=/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar
+RESTART_JAR_SHA256=87dfe00cb709a9c6d9eb113d2bf4ddeaf35b4d54165d9b1b618e4f5037367045
+[e2e-env] 停止 java-api（pid 778220，starttime 与命令行归属已核对）
+[e2e-env] 启动 Java（/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar，端口 18080）
+[e2e-env] Java pid 778718，日志 /tmp/tradepulse-paper-e2e/java.log
+[e2e-env] 等待 /actuator/health 为 UP（最长 180s）…
+[e2e-env] Java 就绪：http://127.0.0.1:18080/actuator/health
+NEW_PID=778718
+java_pid=778718
+java_starttime=4667857
+java_cmd=/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar
+HEALTH_UP=1
+EXT_1551_STARTTIME=3059
+RESTART_JAVA=PASS
+WRAPPER_EXIT=0
+exit_code=0
+[check] restart_rc=0 restart_pass=1 new_pid_numeric=1 health_up=1 wrapper_exit_zero=1 pid_differs_from_step2=1 pid2=778220 pid3=778718
+
+## 4. runner 停机时启动 execution（runner 停机与运行两条路径）
+
+$ bash r13-3-notify-restart.sh __stop_runner
+OLD_PID=759894
+runner_pid=759894
+runner_starttime=4562493
+runner_cmd=tradepulse_runtime.strategy_runner.main
+OLD_PID=759894
+runner_pid=759894
+runner_starttime=4562493
+runner_cmd=tradepulse_runtime.strategy_runner.main
+[e2e-env] 停止 strategy runner（pid 759894，starttime 与命令行归属已核对）
+STOP_OK=1
+exit_code=0
+
+$ bash r13-3-notify-restart.sh __stop_execution
+OLD_PID=760292
+execution_pid=760292
+execution_starttime=4564076
+execution_cmd=tradepulse_runtime.execution_engine.main
+OLD_PID=760292
+execution_pid=760292
+execution_starttime=4564076
+execution_cmd=tradepulse_runtime.execution_engine.main
+[e2e-env] 停止 execution engine（pid 760292，starttime 与命令行归属已核对）
+STOP_OK=1
+exit_code=0
+[check] stop_runner_rc=0 stop_runner_ok=1 stop_execution_rc=0 stop_execution_ok=1
+
+$ bash r13-3-notify-restart.sh __start_execution
+[e2e-env] 启动 execution engine（runtime_executor，RUNNER_ID=paper-e2e-exec）
+[e2e-env] execution engine pid 779221，日志 /tmp/tradepulse-paper-e2e/execution.log
+[INFO] strategy runner 已停止（pid 文件与归属记录均已清除），跳过 check_workers，仅等待 execution engine 就绪
+NEW_PID=779221
+execution_pid=779221
+execution_starttime=4669420
+execution_cmd=tradepulse_runtime.execution_engine.main
+CHECK_WORKERS_RC=0
+START_OK=1
+exit_code=0
+[check] start_execution_runner_stopped_rc=0 START_OK_1=1 CHECK_WORKERS_RC_0=1
+
+$ bash r13-3-notify-restart.sh __start_runner
+[e2e-env] 启动 strategy runner（runtime_sandbox，RUNNER_ID=paper-e2e-runner）
+[e2e-env] strategy runner pid 779281，日志 /tmp/tradepulse-paper-e2e/runner.log
+OLD_PID=missing
+NEW_PID=779281
+ALREADY_RUNNING=0
+runner_pid=779281
+runner_starttime=4669528
+runner_cmd=tradepulse_runtime.strategy_runner.main
+LISTEN_CANDLE_UPDATED=1
+START_OK=1
+exit_code=0
+[check] start_runner_rc=0 START_OK_1=1
+
+$ bash r13-3-notify-restart.sh __start_execution
+[e2e-env] execution engine 已在运行（pid 779221），跳过启动
+[e2e-env] strategy runner / execution engine 已就绪（LISTEN 已注册）
+NEW_PID=779221
+execution_pid=779221
+execution_starttime=4669420
+execution_cmd=tradepulse_runtime.execution_engine.main
+CHECK_WORKERS_RC=0
+START_OK=1
+exit_code=0
+[check] start_execution_runner_running_rc=0 START_OK_1=1 CHECK_WORKERS_RC_0=1
+
+## 5. 外部 Java 1551 验证前后 starttime 对比
+$ ps -o lstart= -p 1551
+Thu Dec 17 10:40:45 2026
+[check] ext_1551_before=Thu Dec 17 10:40:45 2026 ext_1551_after=Thu Dec 17 10:40:45 2026 unchanged=1
+
+## 6. 验证结束时隔离栈状态
+ownership_java_pid=778718
+java_alive=1
+ 778718 Thu Dec 17 23:38:13 2026 java -jar /root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar --tradepulse.python-runtime.base-url=http://127.0.0.1:18091
+ownership_runner_pid=779281
+runner_alive=1
+ 779281 Thu Dec 17 23:38:30 2026 /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m tradepulse_runtime.strategy_runner.main
+ownership_execution_pid=779221
+execution_alive=1
+ 779221 Thu Dec 17 23:38:29 2026 /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m tradepulse_runtime.execution_engine.main
+
+$ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/actuator/health
+200
+exit_code=0
+
+$ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18091/health
+200
+exit_code=0
+finished_utc=2026-12-17T15:38:31Z

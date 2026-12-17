@@ -1,0 +1,7 @@
+== 主会话复跑：strategy runner 受影响测试（pytest，单进程，不连库） ==
+command: cd runtime/python && env -u PG_DSN .venv/bin/python -B -m pytest -q -p no:cacheprovider tests/test_strategy_runner_sweep.py tests/test_strategy_runner_indicator_ctx.py tests/test_strategy_runner_role_sql.py tests/test_strategy_runner_event_order.py tests/test_strategy_runner_executor.py tests/test_strategy_runner_sdk.py tests/test_strategy_runner_integration.py tests/test_strategy_runner_registry.py tests/test_strategy_runner_tick_size.py
+........................................................................ [ 81%]
+.........ss.....                                                         [100%]
+86 passed, 2 skipped in 5.30s
+pytest_exit=0
+生成时间（本地）: 2026-12-17 20:28:42 CST

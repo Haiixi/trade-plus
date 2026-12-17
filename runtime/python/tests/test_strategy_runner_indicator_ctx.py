@@ -120,7 +120,13 @@ def recorder():
 
 
 def _patch_db(
-    monkeypatch, recorder, strategies, indicators_by_user, bars, fetch_bars=None
+    monkeypatch,
+    recorder,
+    strategies,
+    indicators_by_user,
+    bars,
+    fetch_bars=None,
+    statuses_by_user=None,
 ):
     """Patch every db.* call handle_candle makes; conn is a dummy object."""
     monkeypatch.setattr(
@@ -148,6 +154,16 @@ def _patch_db(
         return indicators_by_user.get(user_id, [])
 
     monkeypatch.setattr(db, "fetch_active_indicator_sources", fake_fetch_indicators)
+
+    def fake_fetch_statuses(conn, user_id):
+        if statuses_by_user is not None:
+            return statuses_by_user.get(user_id, {})
+        return {
+            row["name"]: {"status": "ACTIVE", "last_error": None}
+            for row in indicators_by_user.get(user_id, [])
+        }
+
+    monkeypatch.setattr(db, "fetch_indicator_statuses", fake_fetch_statuses)
     monkeypatch.setattr(
         db,
         "insert_signals",
@@ -167,9 +183,23 @@ def _patch_db(
     monkeypatch.setattr(db, "notify_strategy_changed", lambda conn, sid, status: None)
 
 
-def _run(monkeypatch, recorder, strategies, indicators_by_user, bars=None):
+def _run(
+    monkeypatch,
+    recorder,
+    strategies,
+    indicators_by_user,
+    bars=None,
+    statuses_by_user=None,
+):
     bars = bars if bars is not None else _bars()
-    _patch_db(monkeypatch, recorder, strategies, indicators_by_user, bars)
+    _patch_db(
+        monkeypatch,
+        recorder,
+        strategies,
+        indicators_by_user,
+        bars,
+        statuses_by_user=statuses_by_user,
+    )
     return handle_candle(
         object(),
         StrategyRegistry(),
@@ -460,3 +490,65 @@ def on_bar(ctx):
     assert 2 in recorder.errors
     assert len(recorder.signals) == 1
     assert recorder.signals[0]["strategy_id"] == 1
+
+
+def test_unknown_indicator_error_names_status_and_event(monkeypatch, recorder):
+    """指标被改名/删除：错误文本含指标名、不存在说明与收盘事件上下文。"""
+    bad = (
+        "def on_bar(ctx):\n"
+        "    ctx['indicator']('Nope')\n"
+        "    return {'side': 'BUY', 'strength': '1'}\n"
+    )
+    _run(
+        monkeypatch,
+        recorder,
+        strategies=[{"strategy_id": 2, "user_id": 7, "source_text": bad}],
+        indicators_by_user={
+            7: [{"name": "My SMA", "source_text": SMA_SOURCE, "series": [{"key": "sma"}], "params_schema": []}]
+        },
+        statuses_by_user={7: {"My SMA": {"status": "ACTIVE", "last_error": None}}},
+    )
+    message = recorder.errors[2]
+    assert "指标「Nope」不存在（已删除或已改名）" in message
+    assert "收盘事件" in message
+    assert "当前有效指标 1 个" in message
+
+
+def test_error_indicator_status_reported_with_last_error(monkeypatch, recorder):
+    """指标 status=ERROR：错误文本含 ERROR 状态与 last_error 摘要。"""
+    bad = (
+        "def on_bar(ctx):\n"
+        "    ctx['indicator']('Broken')\n"
+        "    return {'side': 'BUY', 'strength': '1'}\n"
+    )
+    _run(
+        monkeypatch,
+        recorder,
+        strategies=[{"strategy_id": 2, "user_id": 7, "source_text": bad}],
+        indicators_by_user={7: []},
+        statuses_by_user={
+            7: {
+                "Broken": {
+                    "status": "ERROR",
+                    "last_error": "SyntaxError: boom",
+                }
+            }
+        },
+    )
+    message = recorder.errors[2]
+    assert "策略引用的指标「Broken」状态为 ERROR，不可用" in message
+    assert "指标错误：SyntaxError: boom" in message
+    assert "收盘事件" in message
+
+
+def test_indicator_reference_error_is_keyerror_subclass():
+    from tradepulse_runtime.strategy_runner.engine import IndicatorReferenceError
+
+    exc = IndicatorReferenceError("Nope", 2)
+    assert isinstance(exc, KeyError)
+    assert str(exc) == "策略引用的指标「Nope」不可用；当前有效指标 2 个"
+    assert exc.describe(None) == "策略引用的指标「Nope」不可用；当前有效指标 2 个"
+    assert (
+        exc.describe({"Nope": {"status": "DRAFT", "last_error": None}})
+        == "策略引用的指标「Nope」状态为 DRAFT，不可用；当前有效指标 2 个"
+    )

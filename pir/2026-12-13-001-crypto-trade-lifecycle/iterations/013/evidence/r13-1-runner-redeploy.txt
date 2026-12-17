@@ -1,0 +1,53 @@
+# R13 隔离栈 strategy runner 重启到最终代码（主会话，2026-12-17T14:07:25Z）
+# 目的：runner 在 12:58Z 启动时加载的是 cold-start 缺省值写在 RunnerApp.__init__ 的版本；最终代码把缺省值移到 RunnerApp.run()。
+## 1. 重启前
+runner.pid=567026
+ 567026 Thu Dec 17 20:58:00 2026 /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m tradepulse_runtime.strategy_runner.main
+## 2. 最终代码指纹（sha256）与修改时间
+00c8faaf2e2fc7f5062c51adc648f9d27263e740f4d71e208fb416987a8f8d12  app.py
+c220875b30275d45121cf9e2298e3a45d506340c2cb7793ab944a1002161db8e  db.py
+5de2139436cfd0ac0702f2750044b91f33369783805ffc5875f5d4749115025e  engine.py
+2026-12-17 21:41:13.153017578 +0800 app.py
+2026-12-17 20:04:59.098730330 +0800 db.py
+2026-12-17 20:04:38.113227315 +0800 engine.py
+## 3. 停 runner（r13-3-notify-restart.sh __stop_runner，ownership 核对后停）
+OLD_PID=567026
+runner_pid=567026
+runner_starttime=3706512
+runner_cmd=tradepulse_runtime.strategy_runner.main
+OLD_PID=567026
+runner_pid=567026
+runner_starttime=3706512
+runner_cmd=tradepulse_runtime.strategy_runner.main
+[e2e-env] 停止 strategy runner（pid 567026，starttime 与命令行归属已核对）
+STOP_OK=1
+stop_rc=0
+## 4. 启 runner（r13-3-notify-restart.sh __start_runner，等待 LISTEN candle_updated）
+[e2e-env] 启动 strategy runner（runtime_sandbox，RUNNER_ID=paper-e2e-runner）
+[e2e-env] strategy runner pid 664111，日志 /tmp/tradepulse-paper-e2e/runner.log
+OLD_PID=missing
+NEW_PID=664111
+ALREADY_RUNNING=0
+runner_pid=664111
+runner_starttime=4123040
+runner_cmd=tradepulse_runtime.strategy_runner.main
+LISTEN_CANDLE_UPDATED=1
+START_OK=1
+start_rc=0
+## 5. 重启后
+runner.pid=664111
+ 664111 Thu Dec 17 22:07:25 2026 /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m tradepulse_runtime.strategy_runner.main
+health(http 18091): 200
+## 6. runner.log 末尾（脱敏由环境变量值替换）
+2026-12-17 22:07:25,971 INFO tradepulse_runtime.strategy_runner.registry registry refreshed: 46 ACTIVE strategies
+2026-12-17 22:07:25,972 INFO strategy_runner strategy_runner started runner_id=paper-e2e-runner bars_window=300 exec_timeout=2.0
+2026-12-17 22:07:25,986 INFO strategy_runner LISTEN candle_updated, strategy_changed
+## 7. 外部与部署进程未受影响（pid 1551、1552、1555、1557、1558、1560）
+1551 Thu Dec 17 10:40:45 2026
+1552 Thu Dec 17 10:40:45 2026
+1555 Thu Dec 17 10:40:45 2026
+1557 Thu Dec 17 10:40:45 2026
+1558 Thu Dec 17 10:40:45 2026
+1560 Thu Dec 17 10:40:45 2026
+## 8. 隔离 Java / execution engine 未动
+java.pid=566688 execution.pid=116246

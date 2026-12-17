@@ -1,0 +1,37 @@
+== 第 13 轮修复前现状实测（主会话；隔离栈 18080 / 第 12 轮 jar / 当前 runner） ==
+开始（UTC）: 2026-12-17T11:50:11Z
+[ok] 注册用户：pir-r13-before-20261217115011-****@tradepulse.local
+本次标的：BINANCE:SPOT:PIRPE7QPUSDT
+[ok] 预热 K 线投递 status=200 received=6 changed=6
+[ok] 指标 PIRPE7QPUSDT SMA3 publicId=973827e9-edb8-403b-8073-6e7bb7a6cd32 status=ACTIVE
+[ok] 策略 publicId=81d55a34-fdec-4c74-b657-8fcdd041d185 status=ACTIVE transpile=OK
+[ok] 交易 publicId=333a5136-9361-464c-a2d5-f06baf55df21 enable status=200 ok=True status=RUNNING
+[R1 修复前：无新 K 线] diagnosis.status=WARNING checkedAt=2026-12-17T11:50:14.058469797Z
+    ENABLED        OK    交易已开启
+    ACCOUNT        OK    账户状态正常
+    RISK           OK    风控状态正常
+    STRATEGY       OK    策略运行中
+    CANDLE         OK    K 线数据已就绪
+    SIGNAL         WARN  还没有产生信号，交易自然不会下单 ｜提示：策略只在 K 线收盘后判断；确认策略运行、周期内有新 K 线
+    BUCKET         OK    整桶型交易，额度上限为资金桶金额
+    TODAY_ORDERS   INFO  今日订单 0 笔
+    recentFlow=None
+    只读 SQL（最近一根 K 线与距其收盘的秒数）: (1 row)
+    现状判定：K 线已停更 (1 row) 秒，CANDLE 检查 = OK「K 线数据已就绪」 → 缺口：仍显示数据就绪，识别不出等待行情
+[ok] 指标改名 status=200 新名称=PIRPE7QPUSDT SMA3 renamed status=ACTIVE
+[ok] 触发行情投递 open=2026-12-17T11:45:00Z close=110 status=200 changed=1
+    只读 SQL（策略状态 / 连续报错 / 最近报错）: (1 row)
+    只读 SQL（该策略信号数）: (1 row)
+[R2 修复前：指标改名后收盘处理报错] diagnosis.status=WARNING checkedAt=2026-12-17T11:50:24.360502505Z
+    ENABLED        OK    交易已开启
+    ACCOUNT        OK    账户状态正常
+    RISK           OK    风控状态正常
+    STRATEGY       OK    策略运行中
+    CANDLE         OK    K 线数据已就绪
+    SIGNAL         WARN  还没有产生信号，交易自然不会下单 ｜提示：策略只在 K 线收盘后判断；确认策略运行、周期内有新 K 线
+    BUCKET         OK    整桶型交易，额度上限为资金桶金额
+    TODAY_ORDERS   INFO  今日订单 0 笔
+    recentFlow=None
+    明细计数: {'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0, 'shadow-orders': 0}
+[cleanup] 关闭交易 status=200 enabled=None
+RESULT: ERROR IndexError: list index out of range

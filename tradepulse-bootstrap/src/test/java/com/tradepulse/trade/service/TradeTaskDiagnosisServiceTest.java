@@ -1,6 +1,8 @@
 package com.tradepulse.trade.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,14 +13,19 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 
+import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
+import com.tradepulse.position.domain.ExecutionTaskCursor;
 import com.tradepulse.position.domain.RiskState;
 import com.tradepulse.position.domain.ShadowOrder;
 import com.tradepulse.position.domain.StrategyAllocation;
+import com.tradepulse.position.repo.ExecutionTaskCursorRepository;
 import com.tradepulse.position.repo.RiskStateRepository;
 import com.tradepulse.position.repo.ShadowOrderRepository;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
@@ -29,6 +36,7 @@ import com.tradepulse.strategy.repo.SignalRepository;
 import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.trade.domain.TradeTask;
 import com.tradepulse.trade.dto.response.TradeTaskDiagnosisResponse;
+import com.tradepulse.trade.repo.TradeTaskLogRepository;
 import com.tradepulse.trade.repo.TradeTaskRepository;
 
 /** T9：运行诊断的状态聚合与关键原因（不依赖数据库）。 */
@@ -46,11 +54,15 @@ class TradeTaskDiagnosisServiceTest {
     private final StrategyAllocationRepository allocationRepository =
             mock(StrategyAllocationRepository.class);
     private final OrderRepository orderRepository = mock(OrderRepository.class);
+    private final ExecutionTaskCursorRepository cursorRepository =
+            mock(ExecutionTaskCursorRepository.class);
+    private final TradeTaskLogRepository tradeTaskLogRepository = mock(TradeTaskLogRepository.class);
 
     private final TradeTaskDiagnosisService service = new TradeTaskDiagnosisService(
             queryService, taskRepository, accountRepository, strategyRepository,
             riskStateRepository, candleRepository, signalRepository, shadowOrderRepository,
-            planRepository, allocationRepository, orderRepository);
+            planRepository, allocationRepository, orderRepository, cursorRepository,
+            tradeTaskLogRepository);
 
     @Test
     void disabledTradeIsBlockedAndExplainsMissingSignal() {
@@ -219,10 +231,257 @@ class TradeTaskDiagnosisServiceTest {
         assertThat(check.hint()).isEqualTo("开启或恢复交易后只处理之后的信号；之前的计划不会补单");
     }
 
+
+    // —— 第 13 轮：运行态诊断（停更 / 未处理 / 按陈旧跳过 / 陈旧未执行信号 / 策略报错） ——
+
+    @Test
+    void staleCandleWarnsWaitingForMarketAndSignalExplainsStoppedFeed() {
+        TradeTask task = task("5m", true);
+        stubBase(task);
+        Instant open = Instant.now().minusSeconds(3600);
+        stubCandle(task, open);
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check candle = check(response, "CANDLE");
+        assertThat(candle.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(candle.message()).contains("K 线数据陈旧，策略在等待行情")
+                .contains("分钟没有新 K 线");
+        assertThat(candle.hint()).isEqualTo("行情恢复后只评估新收盘的 K 线；停更期间的旧 K 线不会补单");
+        assertThat(candle.at()).isEqualTo(open);
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(signal.message()).isEqualTo("行情停更，策略在等待新 K 线收盘后评估");
+        assertThat(response.checks().stream().noneMatch(item -> "RUNNER".equals(item.code())))
+                .isTrue();
+    }
+
+    @Test
+    void runnerBehindLatestClosedCandleWarnsPending() {
+        TradeTask task = task("5m", true);
+        stubBase(task);
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        Instant cursorUpdatedAt = now.minusSeconds(100);
+        stubRunnerCursor(task, open.getEpochSecond() - 300, cursorUpdatedAt);
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check runner = check(response, "RUNNER");
+        assertThat(runner.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(runner.message()).contains("尚未被策略处理");
+        assertThat(runner.message()).contains("最新已收盘 K 线");
+        assertThat(runner.hint()).isEqualTo("恢复后只处理仍在新鲜窗口内的 K 线；停机期间的旧 K 线不补单");
+        assertThat(runner.at()).isEqualTo(cursorUpdatedAt);
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(signal.message()).isEqualTo("最新 K 线尚未处理完成，暂无新信号");
+    }
+
+    @Test
+    void runnerInPlaceWithoutSignalReportsNoTrigger() {
+        TradeTask task = task("5m", true);
+        stubBase(task);
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursor(task, open.getEpochSecond(), now.minusSeconds(60));
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        assertThat(check(response, "CANDLE").level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_OK);
+        assertThat(response.checks().stream().noneMatch(item -> "RUNNER".equals(item.code())))
+                .isTrue();
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(signal.message()).contains("行情正常：最新 K 线 " + open)
+                .contains("已评估，未触发信号（无触发）");
+    }
+
+    @Test
+    void runnerSkippedStaleCandleWarns() {
+        TradeTask task = task("5m", true);
+        stubBase(task);
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(1500);
+        stubCandle(task, open);
+        stubRunnerCursor(task, open.getEpochSecond(), now.minusSeconds(600));
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check runner = check(response, "RUNNER");
+        assertThat(runner.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(runner.message()).contains("已过新鲜窗口")
+                .contains("已按陈旧")
+                .contains("不补单");
+        assertThat(runner.hint()).isEqualTo("等待下一根新收盘的 K 线；这根 K 线不会补开订单");
+        assertThat(runner.at()).isEqualTo(open);
+    }
+
+    @Test
+    void runnerProgressMissingDoesNotClaimNoTrigger() {
+        TradeTask task = task("5m", true);
+        stubBase(task);
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(360);
+        stubCandle(task, open);
+        when(cursorRepository.findById(
+                "strategy_runner:" + task.getInstrumentId() + ":" + task.getBarInterval()))
+                .thenReturn(Optional.empty());
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        assertThat(response.checks().stream().noneMatch(item -> "RUNNER".equals(item.code())))
+                .isTrue();
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(signal.message()).contains("还没有产生信号");
+        assertThat(signal.message()).doesNotContain("无触发");
+    }
+
+    @Test
+    void runnerProgressMissingWithOlderSignalKeepsRecentSignalWording() {
+        TradeTask task = task("5m", true);
+        stubBase(task);
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(360);
+        stubCandle(task, open);
+        when(cursorRepository.findById(
+                "strategy_runner:" + task.getInstrumentId() + ":" + task.getBarInterval()))
+                .thenReturn(Optional.empty());
+        Signal older = staleSignalMock(1L, open.minusSeconds(300), "5m", now.minusSeconds(240));
+        when(signalRepository.findFirstBySubscriptionIdOrderByCreatedAtDesc(2L))
+                .thenReturn(Optional.of(older));
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        assertThat(response.checks().stream().noneMatch(item -> "RUNNER".equals(item.code())))
+                .isTrue();
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(signal.message()).isEqualTo("最近一次信号已产生");
+        assertThat(signal.message()).doesNotContain("无触发");
+    }
+
+    @Test
+    void staleSignalNotExecutedWarnsOutOfFreshWindow() {
+        TradeTask task = task("5m", true);
+        stubBase(task);
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursor(task, open.getEpochSecond(), now.minusSeconds(60));
+        Instant barTime = now.minusSeconds(1500);
+        Signal stale = staleSignalMock(1L, barTime, "5m", now.minusSeconds(1200));
+        when(signalRepository.findFirstBySubscriptionIdOrderByCreatedAtDesc(2L))
+                .thenReturn(Optional.of(stale));
+        when(planRepository.existsBySignalId(1L)).thenReturn(false);
+        when(shadowOrderRepository.findBySignalId(1L)).thenReturn(Optional.empty());
+        when(tradeTaskLogRepository.findLatestEnabledAt(9L))
+                .thenReturn(Optional.of(now.minusSeconds(3000)));
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check staleCheck = check(response, "STALE_SIGNAL");
+        assertThat(staleCheck.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(staleCheck.message()).contains("最近一次信号未自动执行")
+                .contains("已超出新鲜窗口（300 秒）")
+                .contains("停更、中断或暂停期间的旧信号不补单");
+        assertThat(staleCheck.hint()).isEqualTo("等待恢复后的新信号；复投同一根 K 线不会补单");
+        assertThat(staleCheck.at()).isEqualTo(barTime.plusSeconds(300));
+    }
+
+    @Test
+    void staleSignalBeforeTradeEffectiveTimeWarnsEffectiveTime() {
+        TradeTask task = task("5m", true);
+        stubBase(task);
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursor(task, open.getEpochSecond(), now.minusSeconds(60));
+        Instant barTime = now.minusSeconds(1500);
+        Signal stale = staleSignalMock(1L, barTime, "5m", now.minusSeconds(1200));
+        when(signalRepository.findFirstBySubscriptionIdOrderByCreatedAtDesc(2L))
+                .thenReturn(Optional.of(stale));
+        when(planRepository.existsBySignalId(1L)).thenReturn(false);
+        when(shadowOrderRepository.findBySignalId(1L)).thenReturn(Optional.empty());
+        when(tradeTaskLogRepository.findLatestEnabledAt(9L))
+                .thenReturn(Optional.of(now.minusSeconds(600)));
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check staleCheck = check(response, "STALE_SIGNAL");
+        assertThat(staleCheck.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(staleCheck.message()).contains("早于交易本次生效时间");
+        assertThat(staleCheck.message()).doesNotContain("已超出新鲜窗口");
+    }
+
+    @Test
+    void activeStrategyWithErrorWarnsStrategyErrorAndSignalErrored() {
+        TradeTask task = task("5m", true);
+        Strategy strategy = stubBase(task);
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursor(task, open.getEpochSecond(), now.minusSeconds(60));
+        Instant strategyUpdatedAt = now.minusSeconds(200);
+        when(strategy.getStatus()).thenReturn("ACTIVE");
+        when(strategy.getErrorCount()).thenReturn(2);
+        when(strategy.getLastError()).thenReturn("KeyError: indicator not found");
+        when(strategy.getUpdatedAt()).thenReturn(strategyUpdatedAt);
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        assertThat(check(response, "STRATEGY").level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_OK);
+        TradeTaskDiagnosisResponse.Check error = check(response, "STRATEGY_ERROR");
+        assertThat(error.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(error.message()).contains("策略在最近一次 K 线收盘处理时报错（连续 2 次）")
+                .contains("KeyError: indicator not found");
+        assertThat(error.hint()).isEqualTo("按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停");
+        assertThat(error.at()).isEqualTo(strategyUpdatedAt);
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(signal.message()).contains("策略报错，未产生信号");
+        assertThat(response.status()).isEqualTo(TradeTaskDiagnosisResponse.STATUS_WARNING);
+    }
+
+    @Test
+    void errorStrategyBlocksAndIncludesLastError() {
+        TradeTask task = task(true);
+        Strategy strategy = stubCommon(task);
+        when(strategy.getStatus()).thenReturn("ERROR");
+        when(strategy.getErrorCount()).thenReturn(5);
+        when(strategy.getLastError()).thenReturn("KeyError: indicator missing");
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check block = check(response, "STRATEGY");
+        assertThat(block.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_BLOCK);
+        assertThat(block.message()).contains("策略状态为 ERROR，不会产生新信号")
+                .contains("KeyError: indicator missing");
+        assertThat(block.hint()).isEqualTo("到策略页处理报错或重新启用策略");
+        assertThat(response.status()).isEqualTo(TradeTaskDiagnosisResponse.STATUS_BLOCKED);
+    }
+
+    private static Signal staleSignalMock(Long id, Instant barTime, String interval, Instant createdAt) {
+        Signal signal = mock(Signal.class);
+        when(signal.getId()).thenReturn(id);
+        when(signal.getBarTime()).thenReturn(barTime);
+        when(signal.getBarInterval()).thenReturn(interval);
+        when(signal.getCreatedAt()).thenReturn(createdAt);
+        when(signal.getSide()).thenReturn("BUY");
+        return signal;
+    }
+
     private TradeTask task(boolean enabled) {
+        return task("1d", enabled);
+    }
+
+    private TradeTask task(String interval, boolean enabled) {
         TradeTask task = TradeTask.of(
                 UUID.randomUUID(), 7L, "诊断交易", 1L, 42L, 2L,
-                "BINANCE:SPOT:BTCUSDT", "1d", new BigDecimal("500"),
+                "BINANCE:SPOT:BTCUSDT", interval, new BigDecimal("500"),
                 TradeTask.MODE_AUTO, TradeTask.ORIGIN_MANUAL);
         task.setId(9L);
         task.setEnabled(enabled);
@@ -231,8 +490,18 @@ class TradeTaskDiagnosisServiceTest {
         return task;
     }
 
-    /** 通用正常态：账户/策略 ACTIVE、K 线存在、无风控、无影子记录、无订单。 */
-    private void stubCommon(TradeTask task) {
+    /** 通用正常态：账户/策略 ACTIVE、K 线存在、无风控、无影子记录、无订单（默认 1d 未收盘新鲜 K 线）。 */
+    private Strategy stubCommon(TradeTask task) {
+        Strategy strategy = stubBase(task);
+        Candle candle = mock(Candle.class);
+        when(candle.getOpenTime()).thenReturn(Instant.now().minusSeconds(120));
+        when(candleRepository.findFirstByInstrumentIdAndBarIntervalOrderByOpenTimeDesc(
+                task.getInstrumentId(), task.getBarInterval())).thenReturn(Optional.of(candle));
+        return strategy;
+    }
+
+    /** 账户/策略/风控/影子/计划/订单与默认无信号查询。 */
+    private Strategy stubBase(TradeTask task) {
         when(queryService.requireOwned(7L, "tid")).thenReturn(task);
 
         Account account = mock(Account.class);
@@ -245,14 +514,37 @@ class TradeTaskDiagnosisServiceTest {
         when(strategyRepository.findById(42L)).thenReturn(Optional.of(strategy));
 
         when(riskStateRepository.findById(1L)).thenReturn(Optional.empty());
-        when(candleRepository.existsByInstrumentIdAndBarInterval(
-                "BINANCE:SPOT:BTCUSDT", "1d")).thenReturn(true);
         when(signalRepository.findFirstBySubscriptionIdOrderByCreatedAtDesc(2L))
                 .thenReturn(Optional.empty());
         when(shadowOrderRepository.findByTradeTaskId(9L)).thenReturn(List.of());
         when(planRepository.findFirstByTradeTaskIdOrderByCreatedAtDescIdDesc(9L))
                 .thenReturn(Optional.empty());
         when(orderRepository.findByTradeTaskId(9L)).thenReturn(List.of());
+        when(tradeTaskLogRepository.findLatestEnabledAt(9L)).thenReturn(Optional.empty());
+        when(signalRepository.findBySubscriptionId(eq(task.getSubscriptionId()), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+        return strategy;
+    }
+
+    /** 给任务配置一根指定开盘时间的 K 线，默认该 K 线没有信号。 */
+    private Instant stubCandle(TradeTask task, Instant openTime) {
+        Candle candle = mock(Candle.class);
+        when(candle.getOpenTime()).thenReturn(openTime);
+        when(candleRepository.findFirstByInstrumentIdAndBarIntervalOrderByOpenTimeDesc(
+                task.getInstrumentId(), task.getBarInterval())).thenReturn(Optional.of(candle));
+        when(signalRepository.findBySubscriptionId(eq(task.getSubscriptionId()), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+        return openTime;
+    }
+
+    private void stubRunnerCursor(
+            TradeTask task, long lastId, Instant updatedAt) {
+        ExecutionTaskCursor cursor = mock(ExecutionTaskCursor.class);
+        when(cursor.getLastId()).thenReturn(lastId);
+        when(cursor.getUpdatedAt()).thenReturn(updatedAt);
+        when(cursorRepository.findById(
+                "strategy_runner:" + task.getInstrumentId() + ":" + task.getBarInterval()))
+                .thenReturn(Optional.of(cursor));
     }
 
     private static TradeTaskDiagnosisResponse.Check check(
