@@ -1,0 +1,12 @@
+== 主会话复跑评审者脚本：007/evidence/review-interleave.py ==
+2026-12-17T05:44:09Z cwd=/root/workspace/projects/trade-pulse HEAD=34a55cdbf97082c12919ee0b3af2a12e3b494939
+command: python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/007/evidence/review-interleave.py
+REVIEW rejected order after reconcile=APPROVED note=订单被拒：review；已回退为待执行，需重新预检
+REVIEW rejected order retry HTTP=409 after=REJECTED note=原订单已被拒，未重复下单；计划不再执行 orders=[REJECTED]
+REVIEW disable waiting for execution
+REVIEW execute HTTP=200 final enabled=false orders=[CANCELLED]
+Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.030 s -- in com.tradepulse.position.service.PositionPlanReconcilerTest
+Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 27.04 s -- in com.tradepulse.trade.TradePlanOpeningGuardApiTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.021 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+EXIT=0
+porcelain(011): 0

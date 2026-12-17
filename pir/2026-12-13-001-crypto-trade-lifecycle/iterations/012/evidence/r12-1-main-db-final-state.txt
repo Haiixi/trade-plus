@@ -1,0 +1,118 @@
+== 第 12 轮数据库终态（主会话；只读 SQL；经 docker exec 固定容器 ID） ==
+生成时间（本地）: 2026-12-17 17:39:51 CST
+基线（本轮探测前，见 r12-0-db-baseline.txt）：accounts 173 / trade_tasks 219 / orders 72 / position_plans 134 / signals 380 / users 58
+-- 本轮新建对象数量（id > 基线）
+    item     | users | accounts | trade_tasks | orders | position_plans | signals 
+-------------+-------+----------+-------------+--------+----------------+---------
+ new_objects |    21 |       38 |          31 |     23 |             35 |      41
+(1 row)
+
+-- 本轮新建账户中非 ACTIVE 的（冻结未解冻）
+ id | status | mode | cash | created 
+----+--------+------+------+---------
+(0 rows)
+
+-- 全库冻结账户数 / NEW 订单数
+ frozen_accounts | new_orders | new_orders_this_round 
+-----------------+------------+-----------------------
+               0 |          0 |                     0
+(1 row)
+
+-- 本轮订单状态分布（含 trade_task_id 为空的）
+  status   | null_task | auto | n  
+-----------+-----------+------+----
+ CANCELLED | f         | t    |  1
+ CANCELLED | t         | f    |  3
+ FILLED    | f         | f    |  1
+ FILLED    | f         | t    | 13
+ FILLED    | t         | t    |  5
+(5 rows)
+
+-- 本轮空交易 ID 订单明细（只看仍可能开仓的 NEW / 已成交 FILLED）
+ id | acct |  status   | side | auto | task_id |    created     
+----+------+-----------+------+------+---------+----------------
+ 79 |  200 | CANCELLED | BUY  | f    |         | 12-17 15:06:20
+ 80 |  198 | CANCELLED | BUY  | f    |         | 12-17 15:06:20
+ 81 |  199 | CANCELLED | BUY  | f    |         | 12-17 15:06:20
+ 89 |  204 | FILLED    | BUY  | t    |         | 12-17 17:05:05
+ 90 |  207 | FILLED    | BUY  | t    |         | 12-17 17:10:04
+ 91 |  208 | FILLED    | BUY  | t    |         | 12-17 17:15:04
+ 93 |  210 | FILLED    | BUY  | t    |         | 12-17 17:25:03
+ 94 |  211 | FILLED    | BUY  | t    |         | 12-17 17:30:02
+(8 rows)
+
+-- 本轮带订阅、空交易 ID 的计划（按状态）
+  status  | n | note_paused | note_stale | note_precheck 
+----------+---+-------------+------------+---------------
+ APPROVED | 3 |           0 |          2 |             0
+ EXECUTED | 5 |           0 |          0 |             0
+(2 rows)
+
+-- 上述计划中仍为 DRAFT 的明细
+ id | acct | sub_id | note 
+----+------+--------+------
+(0 rows)
+
+-- 本轮交易（origin / enabled / pause 分布）
+  origin  | enabled | pause | n  
+----------+---------+-------+----
+ IMPORTED | f       |       | 13
+ MANUAL   | f       |       | 16
+ MANUAL   | t       |       |  2
+(3 rows)
+
+-- 本轮仍为开启状态的交易
+ id  | origin | pause | acct |   created   |    user_email_masked     
+-----+--------+-------+------+-------------+--------------------------
+ 250 | MANUAL |       |  201 | 12-17 15:26 | pir****@tradepulse.local
+ 251 | MANUAL |       |  202 | 12-17 16:30 | pir****@tradepulse.local
+(2 rows)
+
+-- 第 11 轮遗留 187–194 现状（应与基线一致）
+ id  |  origin  | enabled |     pause      
+-----+----------+---------+----------------
+ 187 | MANUAL   | t       | 
+ 188 | MANUAL   | t       | ACCOUNT_FROZEN
+ 189 | IMPORTED | t       | 
+ 190 | IMPORTED | t       | ACCOUNT_FROZEN
+ 191 | IMPORTED | t       | ACCOUNT_FROZEN
+ 192 | IMPORTED | t       | ACCOUNT_FROZEN
+ 193 | IMPORTED | t       | ACCOUNT_FROZEN
+ 194 | IMPORTED | t       | ACCOUNT_FROZEN
+(8 rows)
+
+-- 成交与持仓（本轮）
+ fills_this_round | open_positions_this_round 
+------------------+---------------------------
+               19 |                        18
+(1 row)
+
+-- 会话与锁
+ other_sessions | idle_in_tx | advisory_locks 
+----------------+------------+----------------
+             14 |          0 |              0
+(1 row)
+
+exit=0
+-- 隔离栈 --
+== 进程核对（只读） 2026-12-17T09:39:51Z ==
+external java pid 1551: Thu Dec 17 10:40:45 2026 java | jar=-jar /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar)
+external deploy pid 1552: Thu Dec 17 10:40:45 2026 /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_runtime.backtest.mai
+external deploy pid 1555: Thu Dec 17 10:40:45 2026 /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_runtime.execution_en
+external deploy pid 1557: Thu Dec 17 10:40:45 2026 /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_runtime.fusion_engin
+external deploy pid 1558: Thu Dec 17 10:40:45 2026 /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m uvicorn tradepulse_runtime.main
+external deploy pid 1560: Thu Dec 17 10:40:45 2026 /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_runtime.strategy_run
+ownership.env keys: pg_container_name pg_container_id pg_created_by_script runtime_pid runtime_starttime runtime_cmd runner_pid runner_starttime runner_cmd execution_pid execution_starttime execution_cmd java_pid java_starttime java_cmd 
+  runtime_pid=93411
+  runner_pid=93653
+  execution_pid=116246
+  java_pid=328953
+isolated listeners:
+  127.0.0.1:18091 python
+  127.0.0.1:55432 docker-proxy
+  [::ffff:127.0.0.1]:18080 java
+isolated process cmdlines (no args with secrets):
+  pid 328953 start=Thu Dec 17 17:30:07 2026 cmd=java -jar /root/.cache/pir-acceptance/r12/deploy/tradepulse-bootstrap-r12.jar --tradepulse.python-runtime.base-url=http://127.0.0.1:18091 
+  pid 93411 start=Thu Dec 17 14:14:18 2026 cmd=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m uvicorn tradepulse_runtime.main:app --host 127.0.0.1 --port 18091 
+containers: tradepulse-paper-e2e-pg:Up 5 hours 
+memory: used=5099MB avail=10889MB load: 0.48 0.58 0.53

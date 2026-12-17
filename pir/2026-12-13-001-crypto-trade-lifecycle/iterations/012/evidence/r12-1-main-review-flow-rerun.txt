@@ -1,0 +1,54 @@
+== 主会话复跑评审者脚本：007/evidence/review-flow.py ==
+2026-12-17T07:57:03Z cwd=/root/workspace/projects/trade-pulse HEAD=34a55cdbf97082c12919ee0b3af2a12e3b494939
+command: python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/007/evidence/review-flow.py
+
+  ...to-trade-lifecycle/iterations/007/evidence/r7-ui-c9xzh8wm/app.js  922.4kb
+  ...o-trade-lifecycle/iterations/007/evidence/r7-ui-c9xzh8wm/app.css    7.9kb
+
+⚡ Done in 50ms
+T1-running-manualWaiting 关闭 yes 
+信号
+#234 · 买入
+2026/12/15 20:40:00
+计划
+草稿
+2026/12/15 20:45:20
+最近拦截
+等待人工确认
+2026/12/15 20:45:20
+T2-paused-duringFreeze 恢复 yes 
+信号
+#235 · 买入
+2026/12/15 20:40:00
+计划
+草稿
+账户已冻结，未自动执行
+2026/12/15 20:45:20
+最近拦截
+账户冻结
+账户已冻结，未自动执行
+2026/12/15 20:45:20
+T2-paused-afterUnfreeze 恢复 yes 
+信号
+#238 · 买入
+2026/12/15 20:45:00
+计划
+草稿
+账户已冻结，未自动执行
+2026/12/15 20:50:22
+最近拦截
+账户冻结
+账户已冻结，未自动执行
+2026/12/15 20:50:22
+T3-off-afterDisable 开启 yes 
+信号
+#239 · 买入
+2026/12/15 20:45:00
+计划
+已执行
+2026/12/15 20:50:22
+订单
+已撤销 · 买入 1.2642225 @ 113
+2026/12/15 20:50:22
+EXIT=0
+porcelain(011): 0

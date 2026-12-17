@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -108,6 +109,7 @@ public class SignalPlanPoller {
     private final AlertEventService alertEventService;
     private final StrategyAllocationRepository allocationRepository;
     private final PositionPlanService planService;
+    private final TradePlanOpeningGuard openingGuard;
     private final PositionPlanRepository planRepository;
     private final ExecutionModeService executionModeService;
     private final CandleRepository candleRepository;
@@ -984,15 +986,17 @@ public class SignalPlanPoller {
             saveShadowForPlan(plan, ShadowOrder.Reason.MANUAL, "账户已冻结，未自动执行");
             return;
         }
-        // 交易守卫（V51）：计划带交易归因但交易不存在、未开启或已暂停时不自动执行；
-        // 计划保持 DRAFT 留人工处理，信号计划另记 MANUAL 影子
-        if (plan.getTradeTaskId() != null) {
-            var tradeTask = tradeTaskRepository.findById(plan.getTradeTaskId()).orElse(null);
-            if (tradeTask == null || !tradeTask.isEnabled() || tradeTask.getSuspendedReason() != null) {
-                markExecutionNote(created.planId(), "交易未开启或已暂停，未自动执行");
-                saveShadowForPlan(plan, ShadowOrder.Reason.MANUAL, "交易未开启或已暂停，未自动执行");
-                return;
-            }
+        // 交易守卫（V51 / R12-1）：计划带交易归因，或计划没有归因但订阅此后已导入交易（冻结前生成的存量信号计划，
+        // 按订阅认领同用户同账户的当前交易）时，交易不存在、未开启或已暂停都不自动执行；
+        // 计划保持 DRAFT 留人工处理，信号计划另记 MANUAL 影子（影子归到认领到的交易）
+        Optional<com.tradepulse.trade.domain.TradeTask> currentTask = openingGuard.currentTradeTask(plan);
+        boolean attributed = plan.getTradeTaskId() != null || currentTask.isPresent();
+        if (attributed && (currentTask.isEmpty() || !currentTask.get().isEnabled()
+                || currentTask.get().getSuspendedReason() != null)) {
+            markExecutionNote(created.planId(), "交易未开启或已暂停，未自动执行");
+            saveShadowForPlan(plan, ShadowOrder.Reason.MANUAL, "交易未开启或已暂停，未自动执行",
+                    currentTask.map(com.tradepulse.trade.domain.TradeTask::getId).orElse(null));
+            return;
         }
         var mode = executionModeService.resolve(
                 created.accountId(), created.strategyId(), created.instrumentId());
@@ -1183,6 +1187,11 @@ public class SignalPlanPoller {
 
     /** 计划上下文的影子：数量 / 名义取自计划 computed，价格取自计划 input；同一信号只记一条。 */
     private void saveShadowForPlan(PositionPlan plan, ShadowOrder.Reason reason, String detail) {
+        saveShadowForPlan(plan, reason, detail, plan.getTradeTaskId());
+    }
+
+    /** 同上；tradeTaskId 指定这条影子归到哪笔交易（计划没有归因但已按订阅认领到交易时传入）。 */
+    private void saveShadowForPlan(PositionPlan plan, ShadowOrder.Reason reason, String detail, Long tradeTaskId) {
         if (plan.getSignalId() == null
                 || shadowOrderRepository.findBySignalId(plan.getSignalId()).isPresent()) {
             return;
@@ -1209,7 +1218,7 @@ public class SignalPlanPoller {
                 decimalOf(computed.get("notional")),
                 reason,
                 detail);
-        shadow.setTradeTaskId(plan.getTradeTaskId());
+        shadow.setTradeTaskId(tradeTaskId);
         shadowOrderRepository.save(shadow);
     }
 

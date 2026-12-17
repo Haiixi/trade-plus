@@ -1,0 +1,86 @@
+[PASS] 签名接口 checkpoints 返回 200: status=200 body={'items': [{'symbol': 'BTCUSDT', 'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '5m', 'latestOpenTime': None, 'missingBarsIn72h': 864, 'lagSeconds': -1}]}
+[PASS] checkpoints 回显 BTCUSDT: [{"symbol": "BTCUSDT", "instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}]
+[ok] 签名校验通过（checkpoints 200）：[{"symbol": "BTCUSDT", "instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}]
+B（对齐边界）= 2026-12-17T07:30:00Z
+本次标的：BINANCE:SPOT:PIRLGS0QUSDT
+[FAIL] 预热 K 线投递返回 200: status=400 body={"code": "VALIDATION_ERROR", "message": "candles[5] is not a closed 5m candle", "messageZh": "candles[5] 不是已收盘的 5m K 线"}
+[ABORT] 预热 K 线投递返回 200: status=400 body={"code": "VALIDATION_ERROR", "message": "candles[5] is not a closed 5m candle", "messageZh": "candles[5] 不是已收盘的 5m K 线"}
+
+stage               signals   plans    orders   fills    positions   shadows   cash                
+------------------  --------  -------  -------  -------  ----------  --------  --------------------
+
+证据 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence/r12-1-real-chain/paper_lifecycle_20261217T072424Z.json
+
+JSON 汇总：
+{
+  "ok": false,
+  "error": "预热 K 线投递返回 200: status=400 body={\"code\": \"VALIDATION_ERROR\", \"message\": \"candles[5] is not a closed 5m candle\", \"messageZh\": \"candles[5] 不是已收盘的 5m K 线\"}",
+  "startedAt": "2026-12-17T07:24:24Z",
+  "finishedAt": "2026-12-17T07:24:24Z",
+  "durationSec": 0.1,
+  "config": {
+    "apiBase": "http://127.0.0.1:18080",
+    "waitTimeoutSec": 120.0,
+    "javaLogPath": "/tmp/tradepulse-paper-e2e/java.log",
+    "skipBoundaryWait": false
+  },
+  "freshnessGuaranteed": true,
+  "B": "2026-12-17T07:30:00Z",
+  "objects": {
+    "symbol": "PIRLGS0QUSDT",
+    "instrumentId": "BINANCE:SPOT:PIRLGS0QUSDT",
+    "email": null,
+    "accountPublicId": null,
+    "indicatorPublicId": null,
+    "strategyPublicId": null,
+    "strategyVersionNo": null,
+    "strategySourceSha256": null,
+    "tradeTaskPublicId": null,
+    "subscriptionPublicId": null,
+    "allocationPublicId": null,
+    "enabledAt": null,
+    "pOpen": "2026-12-17T07:25:00Z",
+    "sOpen": "2026-12-17T07:30:00Z",
+    "rOpen": "2026-12-17T07:35:00Z",
+    "rClose": "2026-12-17T07:40:00Z",
+    "fOpen": "2026-12-17T07:40:00Z",
+    "fSignalId": null,
+    "orderPublicId": null,
+    "orderBucketProof": null
+  },
+  "subscription": {
+    "beforeEnable": null,
+    "afterEnable": null
+  },
+  "repost": {
+    "response": null,
+    "beforeRepost": null,
+    "afterRepost": null
+  },
+  "signalPayloads": null,
+  "barSignalsAtReset": null,
+  "signatureCheck": {
+    "status": 200,
+    "items": [
+      {
+        "symbol": "BTCUSDT",
+        "instrumentId": "BINANCE:SPOT:BTCUSDT",
+        "interval": "5m",
+        "latestOpenTime": null,
+        "missingBarsIn72h": 864,
+        "lagSeconds": -1
+      }
+    ]
+  },
+  "repostResponse": null,
+  "amounts": null,
+  "stages": [],
+  "notes": [],
+  "checksSummary": {
+    "total": 3,
+    "failed": 1
+  }
+}
+
+[FAIL] 预热 K 线投递返回 200: status=400 body={"code": "VALIDATION_ERROR", "message": "candles[5] is not a closed 5m candle", "messageZh": "candles[5] 不是已收盘的 5m K 线"}
+RESULT: FAIL

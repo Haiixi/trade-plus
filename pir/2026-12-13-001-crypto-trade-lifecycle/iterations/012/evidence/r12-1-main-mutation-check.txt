@@ -1,0 +1,75 @@
+
+== 主会话反向检查（仅一次性副本）：m1 ==
+2026-12-17T06:53:44Z tests=TradeTaskLegacyPlanOpeningApiTest mutation_script=/root/.cache/pir-acceptance/r12/mut-m1.py
+  M1 applied: guard passes unattributed plans again (empty tradeTaskId -> no claim)
+MUTATION m1 APPLIED
+command: cd /root/.cache/pir-acceptance/r12/copy && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskLegacyPlanOpeningApiTest test
+[ERROR] Tests run: 16, Failures: 7, Errors: 0, Skipped: 1, Time elapsed: 39.31 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskLegacyPlanOpeningApiTest
+[ERROR] Tests run: 16, Failures: 7, Errors: 0, Skipped: 1
+[INFO] BUILD FAILURE
+surefire reports:
+  com.tradepulse.trade.TradeTaskLegacyPlanOpeningApiTest tests=16 failures=7 errors=0 skipped=1
+WORKSPACE_DIGEST: unchanged
+detected-by (m1):
+  class com.tradepulse.trade.TradeTaskLegacyPlanOpeningApiTest tests=16 failures=7 errors=0 skipped=1
+    FAILED r12f2_secondFreezeSuspendsResumedTradeAndLegacyPlanStaysRejected | Expecting actual: "自动执行被拒：账户已冻结：r11冻结，只允许减仓；请先解冻" to contain: "交易已暂停（原因 ACCOUNT_FROZEN）"
+    FAILED r12f1_disableImportedTradeBlocksLegacyPlan | Expecting empty but was: [com.tradepulse.paper.domain.Order@77cad400]
+    FAILED r12b_legacyPlanAfterResumeRejectedBySignalTimeThenFreshSignalOpensOne | Expecting empty but was: [com.tradepulse.paper.domain.Order@52bfd701]
+    FAILED r12e2_planSaveBeforeFreezeThenResumeRejectedBySignalTime | 未找到信号 10 的影子订单
+    FAILED r12a_legacyPlanWhileSuspendedIsRejectedWithShadowAndAlert | 未找到信号 11 的影子订单
+    FAILED r12c_manualExecutePathBlockedByPauseThenBySignalTime | expected: 409 but was: 200
+    FAILED r12h_resumeCommitsBeforeGuardLockRefreshStillRejectsLegacyPlan | [R12h 守卫应在交易行锁进入处暂停] Expecting value to be true but was false
+    SKIPPED r12b2_freshOrderAfterResumeFillsByRealEngine
+mutation m1: DETECTED (failing tests=7)
+
+== 主会话反向检查（仅一次性副本）：m2 ==
+2026-12-17T06:55:29Z tests=TradeTaskLegacyPlanOpeningApiTest mutation_script=/root/.cache/pir-acceptance/r12/mut-m2.py
+  M2 applied: claimed-trade path falls back to task.createdAt (never-re-activated lazy import becomes stale)
+MUTATION m2 APPLIED
+command: cd /root/.cache/pir-acceptance/r12/copy && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskLegacyPlanOpeningApiTest test
+[ERROR] Tests run: 16, Failures: 1, Errors: 0, Skipped: 1, Time elapsed: 25.39 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskLegacyPlanOpeningApiTest
+[ERROR] Tests run: 16, Failures: 1, Errors: 0, Skipped: 1
+[INFO] BUILD FAILURE
+surefire reports:
+  com.tradepulse.trade.TradeTaskLegacyPlanOpeningApiTest tests=16 failures=1 errors=0 skipped=1
+detected-by (m2):
+  class com.tradepulse.trade.TradeTaskLegacyPlanOpeningApiTest tests=16 failures=1 errors=0 skipped=1
+    FAILED r12g2_lazyImportDuringLatchKeepsLegacyPlanRunningWithoutTaskOnOrder | Expected size: 1 but was: 0 in: []
+    SKIPPED r12b2_freshOrderAfterResumeFillsByRealEngine
+mutation m2: DETECTED (failing tests=1)
+WORKSPACE_DIGEST: unchanged
+
+== 主会话反向检查（仅一次性副本）：m3 ==
+2026-12-17T06:56:29Z tests=TradeTaskLegacyPlanOpeningApiTest mutation_script=/root/.cache/pir-acceptance/r12/mut-m3.py
+  M3 applied: dispatch pre-check only for plans that already carry a trade id
+MUTATION m3 APPLIED
+command: cd /root/.cache/pir-acceptance/r12/copy && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskLegacyPlanOpeningApiTest test
+[ERROR] Tests run: 16, Failures: 2, Errors: 0, Skipped: 1, Time elapsed: 25.32 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskLegacyPlanOpeningApiTest
+[ERROR] Tests run: 16, Failures: 2, Errors: 0, Skipped: 1
+[INFO] BUILD FAILURE
+surefire reports:
+  com.tradepulse.trade.TradeTaskLegacyPlanOpeningApiTest tests=16 failures=2 errors=0 skipped=1
+detected-by (m3):
+  class com.tradepulse.trade.TradeTaskLegacyPlanOpeningApiTest tests=16 failures=2 errors=0 skipped=1
+    FAILED r12d_pendingDispatchRejectsLegacyPlanAndDoesNotRepeatAfterResume | expected: "交易未开启或已暂停，未自动执行" but was: "自动执行被拒：单笔风险 单笔风险 20.0% > 上限 3.0%（中风险）; 单笔敞口 单笔敞口 2.8571 倍 > 上限 1.0 倍（中风险）; 标的敞口 标的敞口 2.8571 倍 > 上限 1.0 倍（中风险）; 总敞口 总敞口 2.8
+    FAILED r12e1_planSaveBeforeFreezeThenSuspendedNoResume | expected: "交易未开启或已暂停，未自动执行" but was: "自动执行被拒：交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓"
+    SKIPPED r12b2_freshOrderAfterResumeFillsByRealEngine
+mutation m3: DETECTED (failing tests=2)
+WORKSPACE_DIGEST: unchanged
+
+== 主会话反向检查（仅一次性副本）：m4 ==
+2026-12-17T06:57:39Z tests=TradeTaskLegacyPlanOpeningApiTest mutation_script=/root/.cache/pir-acceptance/r12/mut-m4.py
+  M4 applied: claim the subscription trade regardless of user/account
+MUTATION m4 APPLIED
+command: cd /root/.cache/pir-acceptance/r12/copy && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskLegacyPlanOpeningApiTest test
+[ERROR] Tests run: 16, Failures: 1, Errors: 0, Skipped: 1, Time elapsed: 25.18 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskLegacyPlanOpeningApiTest
+[ERROR] Tests run: 16, Failures: 1, Errors: 0, Skipped: 1
+[INFO] BUILD FAILURE
+surefire reports:
+  com.tradepulse.trade.TradeTaskLegacyPlanOpeningApiTest tests=16 failures=1 errors=0 skipped=1
+detected-by (m4):
+  class com.tradepulse.trade.TradeTaskLegacyPlanOpeningApiTest tests=16 failures=1 errors=0 skipped=1
+    FAILED r12g6_reboundSubscriptionIsNotClaimedAcrossAccounts | Expected size: 1 but was: 0 in: []
+    SKIPPED r12b2_freshOrderAfterResumeFillsByRealEngine
+mutation m4: DETECTED (failing tests=1)
+WORKSPACE_DIGEST: unchanged

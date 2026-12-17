@@ -1,0 +1,252 @@
+== 第 12 轮工作区摘要（主会话；只读） ==
+生成时间（本地）: 2026-12-17 17:46:02 CST
+HEAD: 34a55cdbf97082c12919ee0b3af2a12e3b494939  upstream: 34a55cdbf97082c12919ee0b3af2a12e3b494939  branch: features/261213-trend-smc-full-chain
+staged: 0
+
+-- git status --porcelain（未跟踪目录展开，省略 iterations/012/evidence 内的文件） --
+   M docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+   M docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+   M pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+   M pom.xml
+   M tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+   M tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
+  ?? .mvn/jvm.config
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/implementation-report.md
+  ?? tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskLegacyPlanOpeningApiTest.java
+  (iterations/012/evidence/ 下未跟踪文件数：85)
+
+-- git diff --stat（已跟踪文件） --
+   .../2026-11-29-strategy-alert-position-risk-api.md |  2 ++
+   ...26-11-29-strategy-alert-position-risk-design.md |  2 ++
+   .../state.yaml                                     | 22 +++++++++----
+   pom.xml                                            | 15 +++++++++
+   .../position/service/SignalPlanPoller.java         | 29 +++++++++++------
+   .../position/service/TradePlanOpeningGuard.java    | 37 ++++++++++++++++++----
+   6 files changed, 84 insertions(+), 23 deletions(-)
+
+-- 本任务负责的修改文件 SHA-256 --
+  9177e03270127ac3697e9b4884ce31684b714d70dbdee87efb0903d97d26d1b3  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
+  a9d5f31c13195a547ce5f64ccbfb5162452195f5a7fac8273af09cc3518f5931  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+  15927314ada6cd453c6cae8b62933de06f6d98cf03be8fd8b11b12f5104335ea  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskLegacyPlanOpeningApiTest.java
+  a6700c2328115aa6cc5a581ef09c35cd7459ee69a8df972f56729b46bb6b21a7  docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+  4c7cc3dc236919a08dcf3275cd128812ee72dac0061875ac3116112789f88875  docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+  2fc4cc46e69117b1879b0862b28be18d944cf0500f5f6c0cac01433e04d53334  pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+-- 不属于本任务的未提交文件（保留未动） SHA-256 --
+  c013c16a76e2d0b5b288e2bd5258f37ee0c6f96ee700bfd1c23ef10845cec2a2  pom.xml
+  fec6fe359b1b85861c2c380d9f502166968808173340f56145910e1bdbc65396  .mvn/jvm.config
+
+-- 新测试类概况 --
+  行数：1634；@Test 数：16
+  224:    void r12a_legacyPlanWhileSuspendedIsRejectedWithShadowAndAlert() throws Exception {
+  278:    void r12b_legacyPlanAfterResumeRejectedBySignalTimeThenFreshSignalOpensOne() throws Exception {
+  336:    void r12b2_freshOrderAfterResumeFillsByRealEngine() throws Exception {
+  392:    void r12c_manualExecutePathBlockedByPauseThenBySignalTime() throws Exception {
+  437:    void r12d_pendingDispatchRejectsLegacyPlanAndDoesNotRepeatAfterResume() throws Exception {
+  497:    void r12e1_planSaveBeforeFreezeThenSuspendedNoResume() throws Exception {
+  543:    void r12e2_planSaveBeforeFreezeThenResumeRejectedBySignalTime() throws Exception {
+  589:    void r12f1_disableImportedTradeBlocksLegacyPlan() throws Exception {
+  648:    void r12f2_secondFreezeSuspendsResumedTradeAndLegacyPlanStaysRejected() throws Exception {
+  696:    void r12g1_neverFrozenLegacySubscriptionStillAutoOpensOneOrderWithoutTask() throws Exception {
+  727:    void r12g2_lazyImportDuringLatchKeepsLegacyPlanRunningWithoutTaskOnOrder() throws Exception {
+  765:    void r12g3_independentManualPlanExecutesWhileOtherTaskPaused() throws Exception {
+  788:    void r12g4_otherAccountLegacySubscriptionUnaffectedByFrozenAccount() throws Exception {
+  826:    void r12g5_alreadyAttributedPlanStillExecutes() throws Exception {
+  849:    void r12g6_reboundSubscriptionIsNotClaimedAcrossAccounts() throws Exception {
+  905:    void r12h_resumeCommitsBeforeGuardLockRefreshStillRejectsLegacyPlan() throws Exception {
+
+-- 第 11 轮报告文件表 39 个归属文件逐份比对（续改 / 未改） --
+  rows=39 续改=4 未改=35
+  续改 tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java: bd7b2eed4d6c2234… -> 9177e03270127ac3…
+  续改 docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md: 50c59fff9e3ceae5… -> a6700c2328115aa6…
+  续改 docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md: d6e737fb87e84a4b… -> 4c7cc3dc236919a0…
+  续改 tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java: c9e788ec147376a3… -> a9d5f31c13195a54…
+
+-- 受保护测试类与评审脚本 SHA-256（前 16 位） --
+  b3e6eb2333a85b80  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradePlanOpeningGuardApiTest.java
+  7b8e3e8afe203ecd  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskOpeningInterleaveApiTest.java
+  8f7dc2082e830826  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeMembershipInterleaveApiTest.java
+  154eb37bc30c6ad5  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
+  9e35e8e8820e2ff1  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeLegacyImportCoverageApiTest.java
+  dde27915e2a45996  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/011/evidence/review-legacy-dispatch.py
+  a6e1657e21a38c2b  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/010/evidence/review-late-import.py
+  94c9ed141b682f7f  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/009/evidence/review-resume-membership.py
+  d990a0e0363bdf46  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/008/evidence/review-freeze-membership.py
+  fd54679467498c98  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/007/evidence/review-interleave.py
+  6ded2e7fa3ae6bd2  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/007/evidence/review-flow.py
+  3625d1854029fc42  runtime/python/tradepulse_runtime/chart_compute.py
+  7764adf84eb29029  runtime/python/scripts/import_binance_swap_data.py
+  06d905c5a8c2ce59  runtime/python/scripts/import_cn_stock_data.py
+  21ce75b466d027df  tradepulse-bootstrap/src/main/resources/db/migration/V63__drop_redundant_lookup_indexes.sql
+
+-- 本轮改动 diff（主代码与文档；新测试类见上，不展开） --
+diff --git a/docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md b/docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+index c86a8d2..916853c 100644
+--- a/docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
++++ b/docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+@@ -123,6 +123,8 @@
+ 
+ `mode=OFF`、`status=PAUSED` 等非运行态写入以及绑定到未冻结账户仍返回 200；解冻后原请求恢复 200。
+ 
++**无交易归因的存量信号计划（2026-12-17，第 12 轮）**：冻结前生成、`trade_task_id` 为空但带 `subscription_id` 的信号计划，开仓前会按订阅认领同用户同账户的当前交易，与自带归因的计划适用相同检查。`POST /api/v1/position-plans/{publicId}/auto-execute`：交易已关闭返回 409 `CONFLICT`「交易已关闭，未执行计划：关闭前的信号计划不再开仓」；交易已暂停返回 409「交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓」（其它暂停原因替换为通用「交易已暂停（原因 X），未执行计划：请先恢复交易，恢复前的信号计划不再开仓」）；运行中但信号 bar 收盘早于最近一次 `ENABLED` / `RESUMED` 日志时返回 409「信号早于交易本次生效时间（…），未执行计划：请等待新的信号计划」；被拦截时先以独立事务把原因写入计划的 `executionNote`，计划保持 `DRAFT` 且不建单。自动路径（轮询器新建计划与补派发）：若计划自带交易 ID 或按订阅认领到的当前交易不存在 / 未开启 / 已暂停，不调用自动执行，计划保持 `DRAFT`、`executionNote` 写「交易未开启或已暂停，未自动执行」，并记 `MANUAL` 影子订单（`reasonDetail` 同文案，`tradeTaskId` 为认领到的交易）；交易运行中（含已恢复）进入自动执行，被守卫 409 拦截时 `executionNote` 写「自动执行被拒：<文案>」、记 `AUTO_REJECTED` 影子（`reasonDetail` 为守卫文案）、发布标题「自动执行被拒」的 `ORDER_REJECTED` 告警。人工路径 `POST /api/v1/position-plans/{publicId}/execute`（审批 → `/api/v1/risk/precheck` 取令牌 → 执行）直接返回上述 409 与 `message`，`executionNote` 同步写入，计划保持 `APPROVED`，订单 0。行为边界：从未冻结、从未导入交易的存量订阅照常开仓（订单 `tradeTaskId` 为空）；独立手动计划（无信号 / 无订阅 / 无交易）、其他账户的订阅与已正确归因的计划不受影响；订阅改绑到另一账户后，原账户计划不认领另一账户下的交易；懒导入后从未重新开启的运行中交易不按交易创建时间拦截导入前收盘的计划。
++
+ **计划响应新增字段（2026-12-05）**：`approve` / `auto-execute` / `execute` / 列表 / 详情的响应（`PlanViews.Plan`）新增 `expiresAt`、`approvedBy`、`approvedAt`、`executionNote`（均可为 null；时间字段为 ISO-8601 字符串，`approvedBy` 为用户 id 数字）。同日起在原字段之后新增三个字段（均可为 null；手动创建的计划 `origin` 为 `MANUAL`、三个字段为 null）：`origin`（`MANUAL` / `SIGNAL`，计划来源）、`executionMode`（`PAPER` / `LIVE`，计划执行环境）、`strategyId`（数字，来源策略 / 订阅的策略 id）。手动创建计划的接口与请求体不变。示例（节选）：
+ 
+ ```json
+diff --git a/docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md b/docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+index 0d021e7..d9f64bb 100644
+--- a/docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
++++ b/docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+@@ -273,6 +273,8 @@ watchdog：浮亏 ≥ 保证金 × 80% → 市价强平
+ 
+ **冻结时纳入存量订阅（2026-12-16，第 11 轮）**：此前冻结只遍历该账户已有的开启交易，尚未进入交易列表、无 `trade_tasks` 行的存量运行订阅（订阅 `ACTIVE`、`execution_json.mode ∈ {PAPER, LIVE}`、`accountPublicId` 指向该账户）不进入暂停集合；解冻后轮询器仍可建出 `trade_task_id=null` 的新订单，或首次列表懒导入为 `RUNNING`。第 11 轮起，冻结事务在账户咨询锁内、锁完既有开启交易行并按最新 `enabled` 过滤之后、撤单循环之前，调用 `TradeTaskService.importRunningSubscriptionsOnFreeze(userId, account)`（`@Transactional(propagation = MANDATORY)`）把绑定到该账户的存量运行订阅按与懒导入完全相同的过滤和金额 / 占额 / 执行方式口径导入：每个订阅生成一条 `origin=IMPORTED`、`enabled=true`、`suspendedReason=ACCOUNT_FROZEN` 的交易，日志先记 `IMPORTED` 再追加 `SUSPENDED`（「账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）」）；不取咨询锁、不刷新账户、不新建资金桶。导入与冻结其余写入同一事务，任一订阅导入抛异常都使整笔冻结回滚（账户保持 `ACTIVE`，不留下交易、日志或冻结审计）；并发为同一订阅创建交易撞唯一键 `uq_trade_tasks_subscription` 时转成 409 `CONFLICT`「交易正在被并发创建，请刷新后重试冻结」并整笔回滚。审计的暂停交易总数包含冻结时导入的存量订阅（`total = 既有开启交易暂停数 N + 导入数 M`）：`total > 0` 时输出「；暂停交易 {total} 个（解冻后不自动恢复）」，`M > 0` 时再追加「；其中冻结时导入存量订阅 {M} 个」；任何情况下不输出「暂停交易 0 个」，`M = 0` 时文案与第 10 轮完全一致。冻结后解冻不自动恢复，须用户显式触发 `resume-by-reason`；恢复前新鲜信号生成计划但不自动执行（计划写明未自动执行），旧信号不补单，恢复后新信号按正常链路成交且复投不重复。并发与入口：懒导入 `importSubscription` 保持锁优先——先只读解析候选，再取账户咨询锁、刷新账户、在锁内复核 `existsBySubscriptionId` 后按最新账户状态建单，不保留取锁前是否存在交易的快路径（冻结期间列表请求停在锁前、期间完成解冻，放行后仍因交易已由冻结事务导入而保持 `PAUSED`）；旧订阅入口 `PATCH /api/v1/strategy-subscriptions/{id}` 与 `PUT /api/v1/strategy-subscriptions/{id}/execution` 在写入后的状态为运行态（`status=ACTIVE` 且 `execution_json.mode ∈ {PAPER, LIVE}` 且带 `accountPublicId`）时先对目标账户取同一把账户咨询锁并刷新，账户 `FROZEN` 则拒绝写入并返回 422 `ACCOUNT_FROZEN`（见 API 文档）；`mode=OFF`、`status=PAUSED` 等非运行态写入与绑定到未冻结账户照旧允许。由此旧入口写入与冻结按账户咨询锁串行：旧写先提交则冻结随后把该订阅导入为暂停，冻结先提交则等待中的旧写刷新后得到 422。
+ 
++**无交易归因的存量信号计划（2026-12-17，第 12 轮）**：冻结前由轮询器生成的信号计划 `trade_task_id` 为空、只带 `subscription_id`，此前 `TradePlanOpeningGuard` 直接按「无归因」放行，导致冻结事务导入的 `IMPORTED` 交易在解冻后、甚至显式恢复后仍会为该旧计划开仓。第 12 轮起，`TradePlanOpeningGuard.currentTradeTask(PositionPlan)` 统一解析计划当前对应的交易：计划自带 `trade_task_id` 时按 ID 查；否则若计划带 `subscription_id`，取该订阅当前的交易，且只认领与计划同 `userId`、同 `accountId` 的那一笔；其余（独立手动计划、融合组合 / 遗留策略路径、从未导入交易的存量订阅、查不到或跨账户）返回空。`openingBlockReason(plan)` 对认领到的交易执行与自带归因完全相同的检查：先 `TradeTaskLock.lock` 行锁并刷新，再依次判定已关闭「交易已关闭，未执行计划：关闭前的信号计划不再开仓」、已暂停「交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓」/ 通用「交易已暂停（原因 X），未执行计划：请先恢复交易，恢复前的信号计划不再开仓」、信号收盘早于最近一次 `ENABLED` / `RESUMED` 日志时「信号早于交易本次生效时间（…），未执行计划：请等待新的信号计划」。按订阅认领的路径在没有 `ENABLED` / `RESUMED` 日志时不按交易创建时间拦截（懒导入后从未重新开启的运行中交易保留原行为）。`SignalPlanPoller.dispatch` 预检同样使用认领结果：计划自带交易 ID 或能按订阅认领到当前交易时，若交易不存在 / 未开启 / 已暂停，写计划 `execution_note`「交易未开启或已暂停，未自动执行」并记 `MANUAL` 影子（`detail` 同文案，影子的 `trade_task_id` 为认领到的交易），不调用 `autoExecute`；交易运行中（含已恢复）时照常进入 `autoExecute`，由守卫按信号时效拦截，自动执行被守卫 409 拒绝后写 `execution_note`「自动执行被拒：<文案>」、记 `AUTO_REJECTED` 影子并发布「自动执行被拒」告警。守卫在所有开仓事务内锁交易行后刷新，因此「恢复 / 关闭 / 再次冻结先提交、执行停在守卫前」仍按最新状态拦截。既有独立手动计划、从未冻结的存量订阅、其他账户与已正确归因计划的原有行为不变。
++
+ 状态流转：`DRAFT → APPROVED →（TTL 内）EXECUTED →（订单被拒）回退 APPROVED`；`EXECUTED / APPROVED →（订单被撤销）REJECTED`；`APPROVED --超过 TTL--> EXPIRED`；`EXECUTED（已过期后回退）→ EXPIRED`；`APPROVED（交易关闭 / 暂停 / 信号早于生效时间被拒）保持 APPROVED 并写 execution_note`。
+ 
+ #### 6.5 三项账户级限额的执行点与告警口径（2026-12-05 批次 A）
+diff --git a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+index cfc1f41..dcb0162 100644
+--- a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
++++ b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+@@ -8,6 +8,7 @@ import java.time.Instant;
+ import java.util.Collections;
+ import java.util.List;
+ import java.util.Map;
++import java.util.Optional;
+ import java.util.UUID;
+ 
+ import org.springframework.beans.factory.annotation.Value;
+@@ -108,6 +109,7 @@ public class SignalPlanPoller {
+     private final AlertEventService alertEventService;
+     private final StrategyAllocationRepository allocationRepository;
+     private final PositionPlanService planService;
++    private final TradePlanOpeningGuard openingGuard;
+     private final PositionPlanRepository planRepository;
+     private final ExecutionModeService executionModeService;
+     private final CandleRepository candleRepository;
+@@ -984,15 +986,17 @@ public class SignalPlanPoller {
+             saveShadowForPlan(plan, ShadowOrder.Reason.MANUAL, "账户已冻结，未自动执行");
+             return;
+         }
+-        // 交易守卫（V51）：计划带交易归因但交易不存在、未开启或已暂停时不自动执行；
+-        // 计划保持 DRAFT 留人工处理，信号计划另记 MANUAL 影子
+-        if (plan.getTradeTaskId() != null) {
+-            var tradeTask = tradeTaskRepository.findById(plan.getTradeTaskId()).orElse(null);
+-            if (tradeTask == null || !tradeTask.isEnabled() || tradeTask.getSuspendedReason() != null) {
+-                markExecutionNote(created.planId(), "交易未开启或已暂停，未自动执行");
+-                saveShadowForPlan(plan, ShadowOrder.Reason.MANUAL, "交易未开启或已暂停，未自动执行");
+-                return;
+-            }
++        // 交易守卫（V51 / R12-1）：计划带交易归因，或计划没有归因但订阅此后已导入交易（冻结前生成的存量信号计划，
++        // 按订阅认领同用户同账户的当前交易）时，交易不存在、未开启或已暂停都不自动执行；
++        // 计划保持 DRAFT 留人工处理，信号计划另记 MANUAL 影子（影子归到认领到的交易）
++        Optional<com.tradepulse.trade.domain.TradeTask> currentTask = openingGuard.currentTradeTask(plan);
++        boolean attributed = plan.getTradeTaskId() != null || currentTask.isPresent();
++        if (attributed && (currentTask.isEmpty() || !currentTask.get().isEnabled()
++                || currentTask.get().getSuspendedReason() != null)) {
++            markExecutionNote(created.planId(), "交易未开启或已暂停，未自动执行");
++            saveShadowForPlan(plan, ShadowOrder.Reason.MANUAL, "交易未开启或已暂停，未自动执行",
++                    currentTask.map(com.tradepulse.trade.domain.TradeTask::getId).orElse(null));
++            return;
+         }
+         var mode = executionModeService.resolve(
+                 created.accountId(), created.strategyId(), created.instrumentId());
+@@ -1183,6 +1187,11 @@ public class SignalPlanPoller {
+ 
+     /** 计划上下文的影子：数量 / 名义取自计划 computed，价格取自计划 input；同一信号只记一条。 */
+     private void saveShadowForPlan(PositionPlan plan, ShadowOrder.Reason reason, String detail) {
++        saveShadowForPlan(plan, reason, detail, plan.getTradeTaskId());
++    }
++
++    /** 同上；tradeTaskId 指定这条影子归到哪笔交易（计划没有归因但已按订阅认领到交易时传入）。 */
++    private void saveShadowForPlan(PositionPlan plan, ShadowOrder.Reason reason, String detail, Long tradeTaskId) {
+         if (plan.getSignalId() == null
+                 || shadowOrderRepository.findBySignalId(plan.getSignalId()).isPresent()) {
+             return;
+@@ -1209,7 +1218,7 @@ public class SignalPlanPoller {
+                 decimalOf(computed.get("notional")),
+                 reason,
+                 detail);
+-        shadow.setTradeTaskId(plan.getTradeTaskId());
++        shadow.setTradeTaskId(tradeTaskId);
+         shadowOrderRepository.save(shadow);
+     }
+ 
+diff --git a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
+index 8e220d6..f874163 100644
+--- a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
++++ b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
+@@ -1,6 +1,7 @@
+ package com.tradepulse.position.service;
+ 
+ import java.time.Instant;
++import java.util.Objects;
+ import java.util.Optional;
+ 
+ import org.springframework.stereotype.Component;
+@@ -21,6 +22,7 @@ import lombok.RequiredArgsConstructor;
+  *
+  * <p>计划带 {@code trade_task_id} 时，交易已关闭、已暂停，或来源信号收盘早于交易本次生效
+  * 时间（最近一次 ENABLED / RESUMED 日志，缺省回退交易创建时间）都不得再开新仓。
++ * 计划没有交易归因时按订阅认领当前交易后再做同样的检查。
+  * 返回 {@code Optional<String>} 为拦截原因（中文文案）；空表示放行。
+  */
+ @Component
+@@ -32,14 +34,14 @@ public class TradePlanOpeningGuard {
+     private final SignalRepository signalRepository;
+     private final TradeTaskLock tradeTaskLock;
+ 
+-    /** 返回开仓拦截原因；无交易归因（独立手动计划）或状态允许时返回空。 */
++    /** 返回开仓拦截原因；无交易归因（独立手动计划等）或状态允许时返回空。 */
+     public Optional<String> openingBlockReason(PositionPlan plan) {
+-        if (plan.getTradeTaskId() == null) {
+-            return Optional.empty();
+-        }
+-        TradeTask task = tradeTaskRepository.findById(plan.getTradeTaskId()).orElse(null);
++        boolean attributed = plan.getTradeTaskId() != null;
++        TradeTask task = currentTradeTask(plan).orElse(null);
+         if (task == null) {
+-            return Optional.of("关联交易不存在，未执行计划");
++            // 计划自带交易归因却查不到交易 → 拦截；没有归因、订阅下也没有同用户同账户的交易
++            // （独立手动计划、融合组合 / 遗留策略路径、从未导入的存量订阅）→ 原行为，放行
++            return attributed ? Optional.of("关联交易不存在，未执行计划") : Optional.empty();
+         }
+         // F-07：先锁定交易行并刷新为最新已提交状态（同时覆盖持久化上下文里的旧副本），
+         // 锁保持到执行事务结束（下单与计划更新之后），与关闭 / 暂停 / 冻结形成先后关系。
+@@ -63,8 +65,12 @@ public class TradePlanOpeningGuard {
+             Signal signal = signalRepository.findById(plan.getSignalId()).orElse(null);
+             if (signal != null) {
+                 Instant barClose = SignalPlanPoller.barClosedAt(signal);
++                // 生效时间 = 最近一次 ENABLED / RESUMED 日志。计划自带归因时没有开启日志回退交易创建时间（原口径不变）；
++                // 按订阅认领的交易不回退创建时间——懒导入后用户从未重新开启的运行中交易，不拦截导入前收盘的计划
++                // （需求 §5.9「不影响运行」）；冻结导入后再恢复 / 重新开启的交易必有 RESUMED / ENABLED 日志，
++                // 晚于冻结前信号的收盘时间，因此旧计划一律在这里被拦截
+                 Instant effectiveAt = tradeTaskLogRepository.findLatestEnabledAt(task.getId())
+-                        .orElse(task.getCreatedAt());
++                        .orElseGet(() -> attributed ? task.getCreatedAt() : null);
+                 if (barClose != null && effectiveAt != null && barClose.isBefore(effectiveAt)) {
+                     return Optional.of("信号早于交易本次生效时间（" + effectiveAt
+                             + "），未执行计划：请等待新的信号计划");
+@@ -73,4 +79,21 @@ public class TradePlanOpeningGuard {
+         }
+         return Optional.empty();
+     }
++
++    /**
++     * 计划当前对应的交易（只读、不加锁）。计划自带 trade_task_id 时按 ID 查；没有归因但带订阅 ID 时
++     * （冻结前生成的存量信号计划）取该订阅当前的交易，且只认领与计划同用户、同账户的那一笔（避免跨账户关联）。
++     * 其余情况（独立手动计划、融合组合 / 遗留策略路径、从未导入的存量订阅）与查不到时返回空。
++     */
++    public Optional<TradeTask> currentTradeTask(PositionPlan plan) {
++        if (plan.getTradeTaskId() != null) {
++            return tradeTaskRepository.findById(plan.getTradeTaskId());
++        }
++        if (plan.getSubscriptionId() == null) {
++            return Optional.empty();
++        }
++        return tradeTaskRepository.findBySubscriptionId(plan.getSubscriptionId())
++                .filter(task -> Objects.equals(task.getUserId(), plan.getUserId())
++                        && Objects.equals(task.getAccountId(), plan.getAccountId()));
++    }
+ }

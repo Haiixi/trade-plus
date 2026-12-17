@@ -1,0 +1,118 @@
+UTC_START=2026-12-17T09:06:37Z
+COMMAND=python3 -B /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence/r12-1-legacy-plan-opening.py
+CWD=/root/workspace/projects/trade-pulse
+HEAD=34a55cd
+2026-12-17T09:06:38Z [PASS] P1 注册独立用户返回 201 且 token 已安装（pir-r12-legacy-p1-20261217090637-****@tradepulse.local）: status=201 email=pir-r12-legacy-p1-20261217090637-****@tradepulse.local
+2026-12-17T09:06:38Z [PASS] P1 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "9d7b46fb-27a6-43ae-9575-464b3b46f2f5", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-17T09:06:38Z [PASS] P1 分仓配置 PUT 返回 200（satellite=40%、capNotional=3200、MEDIUM/2x）: {"status": 200, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0", "usedNotional": "0.0", "remainingNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0", "usedNotional": "0.0", "remainingNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0", "usedNotional": "0.0", "remainingNotional": "800.0"}, {"layer": "UNCLASSIFIED", "p
+2026-12-17T09:06:38Z [PASS] P1 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）: status=201 body={"publicId": "75288f2c-de3b-45d7-902c-3085827cd6d8", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-17T09:06:38Z [PASS] P1 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: status=201 body={"publicId": "fc9e72d4-4e13-41a8-a9f1-54405b3517c9", "status": "ACTIVE", "name": "R12 P1 090637 sma3"}
+2026-12-17T09:06:38Z [PASS] P1 预热 K 线（5 根 close=90） 签名摄入返回 200（received=5, changed=5）: status=200 body={"received": 5, "changed": 5, "unchanged": 0}
+2026-12-17T09:06:38Z [PASS] P1 POST /api/v1/strategy-allocations 返回 201（1000）: status=201 body={"publicId": "1f023dc7-96f2-4014-bd13-f1937f96194d", "strategyPublicId": "fc9e72d4-4e13-41a8-a9f1-54405b3517c9", "strategyName": "R12 P1 090637 sma3", "allocatedAmount": 1000.0, "usedAmount": 0.0, "availableAmount": 1000.0, "realizedPnl": 0.0, "unrea
+2026-12-17T09:06:38Z [PASS] P1 POST /api/v1/strategy-subscriptions 返回 201（ACTIVE/OFF）: status=201 body={"publicId": "2bebc18f-7f37-4e99-aef4-e852ff257f70", "strategyPublicId": "fc9e72d4-4e13-41a8-a9f1-54405b3517c9", "instrumentId": "BINANCE:SPOT:PIRP433CQUSDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "OFF", "accountPublicId": null, "qty": null, "connectionPublicId": null, "allocat
+2026-12-17T09:06:38Z [PASS] P1 PATCH 订阅 mode=PAPER + accountPublicId 返回 200: {"publicId": "2bebc18f-7f37-4e99-aef4-e852ff257f70", "strategyPublicId": "fc9e72d4-4e13-41a8-a9f1-54405b3517c9", "instrumentId": "BINANCE:SPOT:PIRP433CQUSDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "9d7b46fb-27a6-43ae-9575-464b3b46f2f5", "qty": null, "connectionPublicId": null, "allocationPublicId": 
+2026-12-17T09:06:38Z [PASS] P1 PUT /api/v1/execution-modes 账户级 AUTO 返回 200: status=200 body={"accountPublicId": "9d7b46fb-27a6-43ae-9575-464b3b46f2f5", "strategyId": null, "instrumentId": null, "mode": "AUTO", "maxNotionalPerOrder": null, "maxAutoOrdersPerDay": 3, "acknowledgedRisk": true, "updatedAt": "2026-12-17T09:06:38.258127448Z"}
+2026-12-17T09:06:38Z [PASS] P1 PUT /api/v1/execution-modes 账户级 MANUAL 返回 200: status=200 body={"accountPublicId": "9d7b46fb-27a6-43ae-9575-464b3b46f2f5", "strategyId": null, "instrumentId": null, "mode": "MANUAL", "maxNotionalPerOrder": null, "maxAutoOrdersPerDay": 3, "acknowledgedRisk": false
+2026-12-17T09:06:38Z [PASS] P5 注册独立用户返回 201 且 token 已安装（pir-r12-legacy-p5-20261217090637-****@tradepulse.local）: status=201 email=pir-r12-legacy-p5-20261217090637-****@tradepulse.local
+2026-12-17T09:06:38Z [PASS] P5 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "fb8bbc82-ec3e-427e-a970-690dc459da10", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-17T09:06:38Z [PASS] P5 分仓配置 PUT 返回 200（satellite=40%、capNotional=3200、MEDIUM/2x）: {"status": 200, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0", "usedNotional": "0.0", "remainingNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0", "usedNotional": "0.0", "remainingNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0", "usedNotional": "0.0", "remainingNotional": "800.0"}, {"layer": "UNCLASSIFIED", "p
+2026-12-17T09:06:38Z [PASS] P5 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）: status=201 body={"publicId": "a1eabb78-f0db-40f8-93b0-02a5194405b4", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-17T09:06:38Z [PASS] P5 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: status=201 body={"publicId": "bbf1d22c-b845-41c2-942b-8008f22a1c09", "status": "ACTIVE", "name": "R12 P5 090637 sma3"}
+2026-12-17T09:06:38Z [PASS] P5 预热 K 线（5 根 close=90） 签名摄入返回 200（received=5, changed=5）: status=200 body={"received": 5, "changed": 5, "unchanged": 0}
+2026-12-17T09:06:38Z [PASS] P5 POST /api/v1/strategy-allocations 返回 201（1000）: status=201 body={"publicId": "803cf908-6d17-4d71-ad83-ba0f16e14c36", "strategyPublicId": "bbf1d22c-b845-41c2-942b-8008f22a1c09", "strategyName": "R12 P5 090637 sma3", "allocatedAmount": 1000.0, "usedAmount": 0.0, "availableAmount": 1000.0, "realizedPnl": 0.0, "unrea
+2026-12-17T09:06:38Z [PASS] P5 POST /api/v1/strategy-subscriptions 返回 201（ACTIVE/OFF）: status=201 body={"publicId": "595c54dc-3f43-4b8c-b103-e3704db2beec", "strategyPublicId": "bbf1d22c-b845-41c2-942b-8008f22a1c09", "instrumentId": "BINANCE:SPOT:PIRPVG4X8USDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "OFF", "accountPublicId": null, "qty": null, "connectionPublicId": null, "allocat
+2026-12-17T09:06:38Z [PASS] P5 PATCH 订阅 mode=PAPER + accountPublicId 返回 200: {"publicId": "595c54dc-3f43-4b8c-b103-e3704db2beec", "strategyPublicId": "bbf1d22c-b845-41c2-942b-8008f22a1c09", "instrumentId": "BINANCE:SPOT:PIRPVG4X8USDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "fb8bbc82-ec3e-427e-a970-690dc459da10", "qty": null, "connectionPublicId": null, "allocationPublicId": 
+2026-12-17T09:06:38Z [PASS] P5 PUT /api/v1/execution-modes 账户级 AUTO 返回 200: status=200 body={"accountPublicId": "fb8bbc82-ec3e-427e-a970-690dc459da10", "strategyId": null, "instrumentId": null, "mode": "AUTO", "maxNotionalPerOrder": null, "maxAutoOrdersPerDay": 3, "acknowledgedRisk": true, "updatedAt": "2026-12-17T09:06:38.542797316Z"}
+2026-12-17T09:06:38Z [PASS] P6 注册独立用户返回 201 且 token 已安装（pir-r12-legacy-p6-20261217090637-****@tradepulse.local）: status=201 email=pir-r12-legacy-p6-20261217090637-****@tradepulse.local
+2026-12-17T09:06:38Z [PASS] P6 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "0bd107ba-8659-46fd-942b-9ecf487288a8", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-17T09:06:38Z [PASS] P6 分仓配置 PUT 返回 200（satellite=40%、capNotional=3200、MEDIUM/2x）: {"status": 200, "layers": [{"layer": "CORE", "pct": "50.0", "capNotional": "4000.0", "usedNotional": "0.0", "remainingNotional": "4000.0"}, {"layer": "SATELLITE", "pct": "40.0", "capNotional": "3200.0", "usedNotional": "0.0", "remainingNotional": "3200.0"}, {"layer": "RESERVE", "pct": "10.0", "capNotional": "800.0", "usedNotional": "0.0", "remainingNotional": "800.0"}, {"layer": "UNCLASSIFIED", "p
+2026-12-17T09:06:38Z [PASS] P6 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）: status=201 body={"publicId": "4387087a-b0ea-416c-abe2-3bc3536e170e", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-17T09:06:38Z [PASS] P6 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: status=201 body={"publicId": "9d957cf8-4346-4a8a-9a3f-f5ec7e5d7716", "status": "ACTIVE", "name": "R12 P6 090637 sma3"}
+2026-12-17T09:06:38Z [PASS] P6 预热 K 线（5 根 close=90） 签名摄入返回 200（received=5, changed=5）: status=200 body={"received": 5, "changed": 5, "unchanged": 0}
+2026-12-17T09:06:38Z [PASS] P6 POST /api/v1/strategy-allocations 返回 201（1000）: status=201 body={"publicId": "269c81e1-82ce-4425-8e92-144e6747b7ea", "strategyPublicId": "9d957cf8-4346-4a8a-9a3f-f5ec7e5d7716", "strategyName": "R12 P6 090637 sma3", "allocatedAmount": 1000.0, "usedAmount": 0.0, "availableAmount": 1000.0, "realizedPnl": 0.0, "unrea
+2026-12-17T09:06:38Z [PASS] P6 POST /api/v1/strategy-subscriptions 返回 201（ACTIVE/OFF）: status=201 body={"publicId": "3f146af9-db55-4347-98e5-96d0921d9a9a", "strategyPublicId": "9d957cf8-4346-4a8a-9a3f-f5ec7e5d7716", "instrumentId": "BINANCE:SPOT:PIRPUNPMLUSDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "OFF", "accountPublicId": null, "qty": null, "connectionPublicId": null, "allocat
+2026-12-17T09:06:38Z [PASS] P6 PATCH 订阅 mode=PAPER + accountPublicId 返回 200: {"publicId": "3f146af9-db55-4347-98e5-96d0921d9a9a", "strategyPublicId": "9d957cf8-4346-4a8a-9a3f-f5ec7e5d7716", "instrumentId": "BINANCE:SPOT:PIRPUNPMLUSDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "0bd107ba-8659-46fd-942b-9ecf487288a8", "qty": null, "connectionPublicId": null, "allocationPublicId": 
+2026-12-17T09:06:38Z [PASS] P6 PUT /api/v1/execution-modes 账户级 AUTO 返回 200: status=200 body={"accountPublicId": "0bd107ba-8659-46fd-942b-9ecf487288a8", "strategyId": null, "instrumentId": null, "mode": "AUTO", "maxNotionalPerOrder": null, "maxAutoOrdersPerDay": 3, "acknowledgedRisk": true, "updatedAt": "2026-12-17T09:06:38.817347209Z"}
+2026-12-17T09:06:38Z [PASS] setup execution engine 运行中且 CHECK_WORKERS_RC=0（经包装脚本 ownership 核对 helper）: rc=0 NEW_PID=116246 CHECK_WORKERS_RC=0 output=[e2e-env] execution engine 已在运行（pid 116246），跳过启动
+[e2e-env] strategy runner / execution engine 已就绪（LISTEN 已注册）
+NEW_PID=116246
+execution_pid=116246
+execution_starttime=1416970
+execution_cmd=tradepulse_runtime.execution_engine.main
+CHECK_WORKERS_RC=0
+START_OK=1
+
+2026-12-17T09:06:38Z [wait] 等待 203s 到 2026-12-17T09:10:02Z（P1/P5 新鲜信号收盘（共用边界））
+2026-12-17T09:10:02Z [PASS] P1 新鲜 BUY 5m K 线（barOpen=2026-12-17T09:05:00Z close=100） 签名摄入返回 200（received=1, changed=1）: status=200 body={"received": 1, "changed": 1, "unchanged": 0}
+2026-12-17T09:10:02Z [PASS] P5 新鲜 BUY 5m K 线（barOpen=2026-12-17T09:05:00Z close=100） 签名摄入返回 200（received=1, changed=1）: status=200 body={"received": 1, "changed": 1, "unchanged": 0}
+2026-12-17T09:10:08Z [PASS] P1 真实轮询器生成 DRAFT 计划：subscription_id 正确、trade_task_id 为空、已有 MANUAL 影子、账户订单 0: {"plan": {"publicId": "ac9e09fc-83a5-4feb-bf09-4770683ba2e4", "status": "DRAFT", "tradeTaskId": "NULL", "subscriptionId": "270", "executionNote": "", "autoAttemptedAt": "", "origin": "SIGNAL"}, "shadow": [{"publicId": "e8e7bdd4-8e51-4dc6-9d23-088c103bb704", "reason": "MANUAL", "reasonDetail": "", "planId": "162", "tradeTaskId": "NULL"}], "orders": 0}
+2026-12-17T09:10:08Z [STATE] P1 stage=afterSignal account=ACTIVE sub=ACTIVE tasks=[] orders=0 fills=0 positions=0 cash=10000
+2026-12-17T09:10:09Z [PASS] P1 信号后 按账户 SQL 订单/成交/持仓均为 0（含 trade_task_id 为空），现金 10000: orders=0 fills=0 positions=0 cash=10000
+2026-12-17T09:10:09Z [PASS] P1 POST 冻结账户返回 200 且 status=FROZEN: status=200 bodyStatus=FROZEN cancelledOrders=0
+2026-12-17T09:10:09Z [STATE] P1 stage=afterFreeze account=FROZEN sub=ACTIVE tasks=[('53f47d5b-025b-489e-b492-a2de0bff603d', 'IMPORTED', 't', 'ACCOUNT_FROZEN')] orders=0 fills=0 positions=0 cash=10000
+2026-12-17T09:10:09Z [PASS] P1 冻结提交（未访问列表）后订阅下恰 1 条 IMPORTED 交易：enabled=true、暂停 ACCOUNT_FROZEN: [{"id": "253", "publicId": "53f47d5b-025b-489e-b492-a2de0bff603d", "origin": "IMPORTED", "enabled": "t", "suspendedReason": "ACCOUNT_FROZEN", "executionMode": "MANUAL", "amount": "1000.000000000000000000", "allocationPublicId": "1f023dc7-96f2-4014-bd13-f1937f96194d", "archived": "f", "subscriptionId": "270", "name": "R12 P1 090637 sma3 · BINANCE:SP
+2026-12-17T09:10:10Z [STATE] P1 stage=afterFreeze account=FROZEN sub=ACTIVE tasks=[('53f47d5b-025b-489e-b492-a2de0bff603d', 'IMPORTED', 't', 'ACCOUNT_FROZEN')] orders=0 fills=0 positions=0 cash=10000
+2026-12-17T09:10:10Z [PASS] P1 POST 解冻账户返回 200 且 status=ACTIVE: status=200 bodyStatus=ACTIVE
+2026-12-17T09:10:11Z [STATE] P1 stage=afterUnfreeze account=ACTIVE sub=ACTIVE tasks=[('53f47d5b-025b-489e-b492-a2de0bff603d', 'IMPORTED', 't', 'ACCOUNT_FROZEN')] orders=0 fills=0 positions=0 cash=10000
+2026-12-17T09:10:11Z [PASS] P1 PUT /api/v1/execution-modes 账户级 AUTO 返回 200: status=200 body={"accountPublicId": "9d7b46fb-27a6-43ae-9575-464b3b46f2f5", "strategyId": null, "instrumentId": null, "mode": "AUTO", "maxNotionalPerOrder": null, "maxAutoOrdersPerDay": 3, "acknowledgedRisk": true, "
+2026-12-17T09:10:11Z [PASS] P1 暂停期执行 approve 返回 200（APPROVED）: status=200 planStatus=APPROVED
+2026-12-17T09:10:11Z [PASS] P1 暂停期执行 预检返回 200 且签发 orderToken: status=200 allowed=True
+2026-12-17T09:10:11Z [PASS] P1 暂停期执行 execute 返回 409 且 message 含「交易已暂停（原因 ACCOUNT_FROZEN）」: status=409 message=交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓
+2026-12-17T09:10:12Z [PASS] P1 暂停期执行 被拒后计划仍 APPROVED 且 execution_note 含「交易已暂停（原因 ACCOUNT_FROZEN）」: {"status": "APPROVED", "executionNote": "交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓"}
+2026-12-17T09:10:12Z [PASS] P1 暂停期执行拒单后 按账户 SQL 订单/成交/持仓均为 0（含 trade_task_id 为空），现金 10000: orders=0 fills=0 positions=0 cash=10000
+2026-12-17T09:10:13Z [STATE] P1 stage=afterExecuteAttempt account=ACTIVE sub=ACTIVE tasks=[('53f47d5b-025b-489e-b492-a2de0bff603d', 'IMPORTED', 't', 'ACCOUNT_FROZEN')] orders=0 fills=0 positions=0 cash=10000
+2026-12-17T09:10:13Z [PASS] P1 账户订单/成交/持仓 0、现金与桶不变，计划仍 APPROVED 且 execution_note 为暂停文案: 已由前序断言覆盖
+2026-12-17T09:10:13Z [PASS] P2 resume-by-reason 返回 200、resumed=1: status=200 body={"resumed": 1, "failed": []}
+2026-12-17T09:10:13Z [PASS] P2 恢复后日志为 IMPORTED,SUSPENDED,RESUMED: events=['IMPORTED', 'SUSPENDED', 'RESUMED']
+2026-12-17T09:10:13Z [PASS] P2 恢复后预检返回 200 且签发令牌（计划仍 APPROVED，不再重复审批）: status=200 planStatus=APPROVED allowed=True
+2026-12-17T09:10:13Z [PASS] P2 恢复后执行旧计划返回 409 且 message 含「信号早于交易本次生效时间」: status=409 message=信号早于交易本次生效时间（2026-12-17T09:10:13.434183Z），未执行计划：请等待新的信号计划
+2026-12-17T09:10:13Z [PASS] P2 执行被拒后计划仍 APPROVED 且 execution_note 含「信号早于交易本次生效时间」: {"status": "APPROVED", "executionNote": "信号早于交易本次生效时间（2026-12-17T09:10:13.434183Z），未执行计划：请等待新的信号计划"}
+2026-12-17T09:10:25Z [PASS] P2 恢复后旧计划被拒并等两轮 按账户 SQL 订单/成交/持仓均为 0（含 trade_task_id 为空），现金 10000: orders=0 fills=0 positions=0 cash=10000
+2026-12-17T09:10:25Z [PASS] P2 PUT /api/v1/execution-modes 精确作用域（账户×策略×标的）AUTO 返回 200: status=200 body={"accountPublicId": "9d7b46fb-27a6-43ae-9575-464b3b46f2f5", "strategyId": 228, "instrumentId": "BINANCE:SPOT:PIRP433CQUSDT", "mode": "AUTO", "maxNotionalPerOrder": null, "maxAutoOrdersPerDay": 3, "ack
+2026-12-17T09:10:26Z [STATE] P2 stage=afterResumeExecuteAttempt account=ACTIVE sub=ACTIVE tasks=[('53f47d5b-025b-489e-b492-a2de0bff603d', 'IMPORTED', 't', '')] orders=0 fills=0 positions=0 cash=10000
+2026-12-17T09:10:28Z [PASS] P5 从未冻结存量订阅自动开仓恰 1 张：订单 trade_task_id 为空、计划 EXECUTED（与修复前一致）: {"orders": [{"publicId": "6bdc5745-8809-4c2d-a108-4653a72e40de", "status": "FILLED", "side": "BUY", "quantity": "14.285714280000000000", "price": "100.000000000000000000", "orderType": "MARKET", "limitPrice": "", "autoExecuted": "true", "mode": "PAPER", "tradeTaskId": "NULL", "allocationPublicId": "", "createdAt": "2026-12-17 09:10:04.942157+00"}], "plans": [{"publicId": "2f4b3c34-627b-4014-badf-90307877f66d", "status": "EXECUTED", "tradeTaskId": "NULL", "subscriptionId": "271", "executionNote":
+2026-12-17T09:10:29Z [PASS] P5 复投同一根 K 线 新鲜 BUY 5m K 线（barOpen=2026-12-17T09:05:00Z close=100） 签名摄入返回 200（received=1, changed=0, unchanged=1）: status=200 body={"received": 1, "changed": 0, "unchanged": 1}
+2026-12-17T09:10:41Z [PASS] P5 复投同一根 K 线不重复：仍 1 单 1 成交: orders=1 fills=1
+2026-12-17T09:10:41Z [STATE] P5 stage=afterFill account=ACTIVE sub=ACTIVE tasks=[] orders=1 fills=1 positions=1 cash=9285.714286
+2026-12-17T09:10:41Z [PASS] P6-A POST 冻结账户返回 200 且 status=FROZEN: status=200 bodyStatus=FROZEN cancelledOrders=0
+2026-12-17T09:10:41Z [PASS] P6-A POST 解冻账户返回 200 且 status=ACTIVE: status=200 bodyStatus=ACTIVE
+2026-12-17T09:10:42Z [PASS] P6 账户 A 冻结解冻后其交易暂停 ACCOUNT_FROZEN: [{"id": "253", "publicId": "53f47d5b-025b-489e-b492-a2de0bff603d", "origin": "IMPORTED", "enabled": "t", "suspendedReason": "ACCOUNT_FROZEN", "executionMode": "MANUAL", "amount": "1000.000000000000000000", "allocationPublicId": "1f023dc7-96f2-4014-bd13-f1937f96194d", "archived": "f", "subscriptionId
+2026-12-17T09:10:42Z [PASS] P6 账户 A 随后显式恢复返回 200、resumed=1（恢复 RUNNING 供后续 P4/P3 使用）: status=200 body={"resumed": 1, "failed": []}
+2026-12-17T09:10:42Z [wait] 等待 260s 到 2026-12-17T09:15:02Z（P6 账户 B 新鲜信号收盘）
+2026-12-17T09:15:02Z [PASS] P6-B 新鲜 BUY 5m K 线（barOpen=2026-12-17T09:10:00Z close=100） 签名摄入返回 200（received=1, changed=1）: status=200 body={"received": 1, "changed": 1, "unchanged": 0}
+2026-12-17T09:15:08Z [PASS] P6 账户 B（另一用户 / 存量订阅 / AUTO）自动开仓一张，trade_task_id 为空且不归 A 交易: {"orders": [{"publicId": "92784271-ca9c-4027-bc00-377260e8b732", "status": "FILLED", "side": "BUY", "quantity": "14.285714280000000000", "price": "100.000000000000000000", "orderType": "MARKET", "limitPrice": "", "autoExecuted": "true", "mode": "PAPER", "tradeTaskId": "NULL", "allocationPublicId": "", "createdAt": "2026-12-17 09:15:04.572205+00"}], "plans": [{"publicId": "123ef934-1e74-421d-a537-ba478c099a3e", "status": "EXECUTED", "tradeTaskId":
+2026-12-17T09:15:08Z [PASS] P6 账户 A 订单仍为 0，旧计划仍 APPROVED（不受 B 成交影响）: Aorders=0 Aplans=[('APPROVED', 'NULL')]
+2026-12-17T09:15:09Z [STATE] P6-B stage=afterFill account=ACTIVE sub=ACTIVE tasks=[] orders=1 fills=1 positions=1 cash=9285.714286
+2026-12-17T09:15:09Z [FAIL] P4 经包装脚本 __restart_java 重启隔离 Java 成功（NEW_PID 存活、health UP）: rc=2 NEW_PID= output=用法: bash /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence/r12-1-legacy-freeze-chain.sh {run [output-file]|__stop_execution|__start_execution}
+
+2026-12-17T09:15:21Z [PASS] P4 重启后等两个轮询周期：P1/P2 账户订单仍 0、旧计划仍 APPROVED 且 execution_note 不变: {"plans": [{"publicId": "ac9e09fc-83a5-4feb-bf09-4770683ba2e4", "status": "APPROVED", "tradeTaskId": "NULL", "subscriptionId": "270", "executionNote": "信号早于交易本次生效时间（2026-12-17T09:10:13.434183Z），未执行计划：请等待新的信号计划", "autoAttemptedAt": "", "origin": "SIGNAL"}], "orders": []}
+2026-12-17T09:15:21Z [PASS] P4 重启后对旧 APPROVED 计划再次审批返回 409（非 DRAFT）且计划仍 APPROVED: status=409 message=只有 DRAFT 计划可以审批，当前 APPROVED
+2026-12-17T09:15:21Z [PASS] P4 重启后再执行旧计划仍 409 且 message 含「信号早于交易本次生效时间」: status=409 message=信号早于交易本次生效时间（2026-12-17T09:10:42.024946Z），未执行计划：请等待新的信号计划
+2026-12-17T09:15:22Z [STATE] P4 stage=afterRestart account=ACTIVE sub=ACTIVE tasks=[('53f47d5b-025b-489e-b492-a2de0bff603d', 'IMPORTED', 't', '')] orders=0 fills=0 positions=0 cash=10000
+2026-12-17T09:15:22Z [PASS] P3 PUT /api/v1/execution-modes 精确作用域（账户×策略×标的）AUTO 返回 200: status=200 body={"accountPublicId": "9d7b46fb-27a6-43ae-9575-464b3b46f2f5", "strategyId": 228, "instrumentId": "BINANCE:SPOT:PIRP433CQUSDT", "mode": "AUTO", "maxNotionalPerOrder": null, "maxAutoOrdersPerDay": 3, "ack
+2026-12-17T09:15:22Z [wait] 等待 280s 到 2026-12-17T09:20:02Z（P3 恢复后新鲜信号收盘）
+2026-12-17T09:20:02Z [PASS] P3 新鲜 BUY 5m K 线（barOpen=2026-12-17T09:15:00Z close=100） 签名摄入返回 200（received=1, changed=1）: status=200 body={"received": 1, "changed": 1, "unchanged": 0}
+2026-12-17T09:20:09Z [PASS] P3 恢复后新鲜信号成交一次：计划 EXECUTED 且 trade_task_id=导入交易、恰 1 张 FILLED 订单、1 笔成交、1 条持仓: {"plan": {"publicId": "661cc836-c867-4dd7-9628-5d63ed9940ba", "status": "EXECUTED", "tradeTaskId": "253", "subscriptionId": "270", "executionNote": "", "autoAttemptedAt": "2026-12-17 09:20:03.801378+00", "origin": "SIGNAL"}, "orders": [{"publicId": "35dbb285-99c8-4564-a8d4-88681d36da7b", "status": "FILLED", "side": "BUY", "quantity": "1.428571420000000000", "price": "100.000000000000000000", "orderType": "MARKET", "limitPrice": "", "autoExecuted": "true", "mode": "PAPER", "tradeTaskId": "253", "allocationPublicId": "1f023dc7-96f2-4014-bd13-f1937f96194d", "createdAt": "2026-12-17 09:20:03.84171
+  … access token 已刷新
+2026-12-17T09:20:09Z [PASS] P3 账务恒等式 cash + margin == 10000（容差 1e-8）且现金已变化: cash=9928.571429 margin=71.428571000000000000
+2026-12-17T09:20:09Z [PASS] P3 资金桶统计一致：ordersCount>=1、allocatedAmount=1000、usedAmount≈qty×avgPrice: {"publicId": "1f023dc7-96f2-4014-bd13-f1937f96194d", "allocatedAmount": 1000.0, "usedAmount": 142.857142, "ordersCount": 1}
+2026-12-17T09:20:09Z [PASS] P3 复投同一根 K 线 新鲜 BUY 5m K 线（barOpen=2026-12-17T09:15:00Z close=100） 签名摄入返回 200（received=1, changed=0, unchanged=1）: status=200 body={"received": 1, "changed": 0, "unchanged": 1}
+2026-12-17T09:20:22Z [PASS] P3 复投同一根 K 线并等两个轮询周期仍 1 单 1 成交: orders=1 fills=1
+2026-12-17T09:20:22Z [STATE] P3 stage=afterFreshFill account=ACTIVE sub=ACTIVE tasks=[('53f47d5b-025b-489e-b492-a2de0bff603d', 'IMPORTED', 't', '')] orders=1 fills=1 positions=1 cash=9928.571429
+2026-12-17T09:20:22Z == 清理 P1/P2/P3/P5/P6 ==
+2026-12-17T09:20:22Z [PASS] 清理：关闭交易 P1 后 OFF/enabled=false: status=200 after=OFF/False/None
+2026-12-17T09:20:22Z [PASS] 清理：账户 P1 最终 ACTIVE: status=ACTIVE
+  … access token 已刷新
+2026-12-17T09:20:22Z [PASS] 清理：账户 P5 最终 ACTIVE: status=ACTIVE
+  … access token 已刷新
+2026-12-17T09:20:22Z [PASS] 清理：账户 P6 最终 ACTIVE: status=ACTIVE
+2026-12-17T09:20:22Z [PASS] 清理：execution engine 运行中且 CHECK_WORKERS_RC=0: rc=0 NEW_PID=116246 CHECK_WORKERS_RC=0
+2026-12-17T09:20:22Z [PASS] 探测时间窗内 java.log 与 execution.log 无 5xx、死锁、锁超时、UnexpectedRollbackException、rollback-only 文本: java[10532:10840]=bytes:308 execution[95769:98363]=bytes:2594 hits=[]
+2026-12-17T09:20:22Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence/r12-1-legacy-plan-opening-20261217T090637Z.json
+
+[FAIL] P4 经包装脚本 __restart_java 重启隔离 Java 成功（NEW_PID 存活、health UP）: rc=2 NEW_PID= output=用法: bash /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence/r12-1-legacy-freeze-chain.sh {run [output-file]|__stop_execution|__start_execution}
+
+UTC_END=2026-12-17T09:20:22Z
+checksSummary: total=80 pass=79 fail=1
+79 PASS / 1 FAIL
+RESULT: FAIL

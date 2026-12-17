@@ -123,6 +123,8 @@
 
 `mode=OFF`、`status=PAUSED` 等非运行态写入以及绑定到未冻结账户仍返回 200；解冻后原请求恢复 200。
 
+**无交易归因的存量信号计划（2026-12-17，第 12 轮）**：冻结前生成、`trade_task_id` 为空但带 `subscription_id` 的信号计划，开仓前会按订阅认领同用户同账户的当前交易，与自带归因的计划适用相同检查。`POST /api/v1/position-plans/{publicId}/auto-execute`：交易已关闭返回 409 `CONFLICT`「交易已关闭，未执行计划：关闭前的信号计划不再开仓」；交易已暂停返回 409「交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓」（其它暂停原因替换为通用「交易已暂停（原因 X），未执行计划：请先恢复交易，恢复前的信号计划不再开仓」）；运行中但信号 bar 收盘早于最近一次 `ENABLED` / `RESUMED` 日志时返回 409「信号早于交易本次生效时间（…），未执行计划：请等待新的信号计划」；被拦截时先以独立事务把原因写入计划的 `executionNote`，计划保持 `DRAFT` 且不建单。自动路径（轮询器新建计划与补派发）：若计划自带交易 ID 或按订阅认领到的当前交易不存在 / 未开启 / 已暂停，不调用自动执行，计划保持 `DRAFT`、`executionNote` 写「交易未开启或已暂停，未自动执行」，并记 `MANUAL` 影子订单（`reasonDetail` 同文案，`tradeTaskId` 为认领到的交易）；交易运行中（含已恢复）进入自动执行，被守卫 409 拦截时 `executionNote` 写「自动执行被拒：<文案>」、记 `AUTO_REJECTED` 影子（`reasonDetail` 为守卫文案）、发布标题「自动执行被拒」的 `ORDER_REJECTED` 告警。人工路径 `POST /api/v1/position-plans/{publicId}/execute`（审批 → `/api/v1/risk/precheck` 取令牌 → 执行）直接返回上述 409 与 `message`，`executionNote` 同步写入，计划保持 `APPROVED`，订单 0。行为边界：从未冻结、从未导入交易的存量订阅照常开仓（订单 `tradeTaskId` 为空）；独立手动计划（无信号 / 无订阅 / 无交易）、其他账户的订阅与已正确归因的计划不受影响；订阅改绑到另一账户后，原账户计划不认领另一账户下的交易；懒导入后从未重新开启的运行中交易不按交易创建时间拦截导入前收盘的计划。
+
 **计划响应新增字段（2026-12-05）**：`approve` / `auto-execute` / `execute` / 列表 / 详情的响应（`PlanViews.Plan`）新增 `expiresAt`、`approvedBy`、`approvedAt`、`executionNote`（均可为 null；时间字段为 ISO-8601 字符串，`approvedBy` 为用户 id 数字）。同日起在原字段之后新增三个字段（均可为 null；手动创建的计划 `origin` 为 `MANUAL`、三个字段为 null）：`origin`（`MANUAL` / `SIGNAL`，计划来源）、`executionMode`（`PAPER` / `LIVE`，计划执行环境）、`strategyId`（数字，来源策略 / 订阅的策略 id）。手动创建计划的接口与请求体不变。示例（节选）：
 
 ```json
