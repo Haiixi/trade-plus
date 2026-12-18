@@ -1,0 +1,135 @@
+第 15 轮评审 A 的一次性探针用例（证据留存，非仓库源码）
+
+说明：
+  本文件保留第 15 轮评审 A（确定性复现）在送审提交 3b439d8 的副本
+  /tmp/r15-review/java 中临时加入 TradeDiagnosisRuntimeStateApiTest 的两个 @Test 方法源码：
+    - 插入位置：r15a_resumedStrategyBeforeNextBarExplainsPendingEvaluationUntilFactArrives() 之后、// helpers 之前
+    - 仅在 /tmp/r15-review/java 副本运行；运行后已用 3b439d8 的原始字节还原测试文件（sha256 1125b6471c25d855…），
+      未进入仓库源码，也未改动其它 helper（hasCheck 等均为原文件已有）
+  运行命令（在 /tmp/r15-review/java 下）：
+    mvn -o -B -pl tradepulse-bootstrap -Dtest='TradeDiagnosisRuntimeStateApiTest#review015_probe*' test
+  运行起止 UTC：2026-12-18T09:11:00Z → 2026-12-18T09:11:42Z
+  结果：Tests run: 2, Failures: 0, Errors: 0, Skipped: 0；BUILD SUCCESS（exit 0）
+  说明：源码文本按当时 Edit 写入内容逐字留存；未新增/修改任何私有辅助方法。
+
+======================================================================
+一、两个测试方法源码（逐字，位于类体内，4 空格缩进）
+======================================================================
+
+    @Test
+    void review015_probe_resumeSamePeriodAfterErroredBar() throws Exception {
+        R13Context ctx = newTrade();
+        Instant open = freshClosedBarOpen();
+        seedCandle(ctx.instrumentId(), open);
+        // 报错当根 K 线：runner 进度已追平且错误路径也写了按策略评估事实
+        saveCursorWithoutEvaluation(ctx, open.getEpochSecond(), Instant.now().minusSeconds(20));
+        saveEvaluation(ctx, open);
+        seedStrategyVersion(ctx.task().getStrategyId());
+        Strategy strategy = strategyRepository.findById(ctx.task().getStrategyId()).orElseThrow();
+        strategy.setStatus("ERROR");
+        strategy.setErrorCount(5);
+        strategy.setLastError("策略引用的指标不存在（评审探针）");
+        strategy.setUpdatedAt(Instant.now());
+        strategyRepository.save(strategy);
+        String strategyPublicId = strategy.getPublicId().toString();
+
+        JsonNode before = diagnosisBody(ctx);
+        System.out.println("PROBE015_A BEFORE status=" + before.get("status").asString()
+                + " STRATEGY=" + checkMessage(before, "STRATEGY")
+                + " SIGNAL=" + checkMessage(before, "SIGNAL")
+                + " STRATEGY_ERROR="
+                + (hasCheck(before, "STRATEGY_ERROR")
+                        ? checkMessage(before, "STRATEGY_ERROR") : "无"));
+
+        MvcResult resumed = mockMvc.perform(post("/api/v1/strategies/" + strategyPublicId + "/resume")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.user().token())))
+                .andExpect(status().isOk())
+                .andReturn();
+        System.out.println("PROBE015_A RESUME body=" + resumed.getResponse().getContentAsString());
+
+        JsonNode after = diagnosisBody(ctx);
+        System.out.println("PROBE015_A AFTER status=" + after.get("status").asString()
+                + " STRATEGY=" + checkMessage(after, "STRATEGY")
+                + " SIGNAL=" + checkMessage(after, "SIGNAL")
+                + " STRATEGY_ERROR="
+                + (hasCheck(after, "STRATEGY_ERROR")
+                        ? checkMessage(after, "STRATEGY_ERROR") : "无"));
+
+        assertThat(checkLevel(after, "STRATEGY")).isEqualTo("OK");
+        assertThat(checkMessage(after, "SIGNAL"))
+                .contains("已评估")
+                .contains("无触发")
+                .doesNotContain("报错");
+    }
+
+    @Test
+    void review015_probe_addVersionWhileActiveWithErrors() throws Exception {
+        R13Context ctx = newTrade();
+        Instant open = freshClosedBarOpen();
+        seedCandle(ctx.instrumentId(), open);
+        // 报错当根 K 线：runner 进度已追平且错误路径也写了按策略评估事实
+        saveCursorWithoutEvaluation(ctx, open.getEpochSecond(), Instant.now().minusSeconds(20));
+        saveEvaluation(ctx, open);
+        seedStrategyVersion(ctx.task().getStrategyId());
+        Strategy strategy = strategyRepository.findById(ctx.task().getStrategyId()).orElseThrow();
+        strategy.setStatus("ACTIVE");
+        strategy.setErrorCount(3);
+        strategy.setLastError("策略引用的指标不存在（评审探针）");
+        strategy.setUpdatedAt(Instant.now());
+        strategyRepository.save(strategy);
+        String strategyPublicId = strategy.getPublicId().toString();
+
+        JsonNode before = diagnosisBody(ctx);
+        System.out.println("PROBE015_B BEFORE status=" + before.get("status").asString()
+                + " STRATEGY=" + checkMessage(before, "STRATEGY")
+                + " SIGNAL=" + checkMessage(before, "SIGNAL")
+                + " STRATEGY_ERROR="
+                + (hasCheck(before, "STRATEGY_ERROR")
+                        ? checkMessage(before, "STRATEGY_ERROR") : "无"));
+
+        MvcResult added = mockMvc.perform(post("/api/v1/strategies/" + strategyPublicId + "/versions")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.user().token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sourceText\":\"def on_bar(ctx):\\n    return {'side': 'FLAT'}\\n\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode addedBody = jsonMapper.readTree(added.getResponse().getContentAsString());
+        JsonNode addedLastError = addedBody.get("lastError");
+        System.out.println("PROBE015_B ADD_VERSION status=" + addedBody.get("status").asString()
+                + " errorCount=" + addedBody.get("errorCount").asInt()
+                + " lastError=" + (addedLastError == null || addedLastError.isNull()
+                        ? "null" : addedLastError.asString()));
+
+        Strategy reloaded = strategyRepository.findById(ctx.task().getStrategyId()).orElseThrow();
+        System.out.println("PROBE015_B STRATEGY_ROW status=" + reloaded.getStatus()
+                + " errorCount=" + reloaded.getErrorCount()
+                + " lastError=" + reloaded.getLastError());
+
+        JsonNode after = diagnosisBody(ctx);
+        System.out.println("PROBE015_B AFTER status=" + after.get("status").asString()
+                + " STRATEGY=" + checkMessage(after, "STRATEGY")
+                + " SIGNAL=" + checkMessage(after, "SIGNAL")
+                + " STRATEGY_ERROR="
+                + (hasCheck(after, "STRATEGY_ERROR")
+                        ? checkMessage(after, "STRATEGY_ERROR") : "无"));
+
+        assertThat(checkMessage(after, "SIGNAL"))
+                .contains("已评估")
+                .contains("无触发");
+    }
+
+（未新增/修改任何私有辅助方法；上述代码仅调用该类原有 helper。）
+
+======================================================================
+二、PROBE015 输出行（原样，来自 Maven 控制台）
+======================================================================
+
+PROBE015_A BEFORE status=BLOCKED STRATEGY=策略状态为 ERROR，不会产生新信号：策略引用的指标不存在（评审探针） SIGNAL=策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T09:05:41Z 未产生信号 STRATEGY_ERROR=无
+PROBE015_A RESUME body={"publicId":"c5612fb3-e535-457e-84b7-4ac1681fb5b1","name":"r13-diagnosis-07de7f15-27e0-440f-8826-94f2e09bbfc0","assetClass":"CRYPTO","instrumentId":"BINANCE:SPOT:R13A2F04BA","interval":"5m","status":"ACTIVE","errorCount":0,"lastError":null,"latestVersion":{"versionNo":1,"dialect":"PYTHON","sourceText":"def on_bar(ctx):\n    return {'side': 'FLAT'}\n","executableSource":"def on_bar(ctx):\n    return {'side': 'FLAT'}\n","transpileStatus":"OK","transpileError":null,"createdAt":"2026-12-18T09:11:41.830851Z"},"execution":{"mode":"OFF","accountPublicId":null,"qty":null,"connectionPublicId":null,"allocationPublicId":null,"maxNotional":null},"subscriptions":[{"publicId":"ad209d75-3e45-4647-9b34-4c8b68c1d114","instrumentId":"BINANCE:SPOT:R13A2F04BA","interval":"5m","status":"ACTIVE","execution":{"mode":"PAPER","accountPublicId":"cab3c162-5b23-4e3b-8a99-b254febaf16a","qty":null,"connectionPublicId":null,"allocationPublicId":"62e8cd1b-bb3d-4809-920a-511fa9fefc93","maxNotional":null}}],"createdAt":"2026-12-18T09:11:41.510975Z","updatedAt":"2026-12-18T09:11:41.898072850Z","isPlatform":false,"builtinKey":null,"params":[],"ladderLevel":"L0","strategyRole":null,"strategyGroup":null,"timeframeRole":null}
+PROBE015_A AFTER status=HEALTHY STRATEGY=策略运行中 SIGNAL=行情正常：最新 K 线 2026-12-18T09:05:41Z 已评估，未触发信号（无触发） STRATEGY_ERROR=无
+PROBE015_B BEFORE status=WARNING STRATEGY=策略运行中 SIGNAL=最新 K 线 2026-12-18T09:05:42Z 已处理：策略报错，未产生信号 STRATEGY_ERROR=策略在最近一次 K 线收盘处理时报错（连续 3 次）：策略引用的指标不存在（评审探针）
+PROBE015_B ADD_VERSION status=ACTIVE errorCount=3 lastError=null
+PROBE015_B STRATEGY_ROW status=ACTIVE errorCount=3 lastError=null
+PROBE015_B AFTER status=HEALTHY STRATEGY=策略运行中 SIGNAL=行情正常：最新 K 线 2026-12-18T09:05:42Z 已评估，未触发信号（无触发） STRATEGY_ERROR=无
+
+（以上为一次性 Testcontainers 库测试本地随机 UUID/名称，无 token、密码或 DSN。）

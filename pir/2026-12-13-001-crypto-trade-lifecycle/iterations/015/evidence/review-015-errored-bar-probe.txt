@@ -1,0 +1,28 @@
+== 第 15 轮评审（A）确定性探针：恢复入口对「报错当根 K 线」的运行诊断（F-15） ==
+生成时间（UTC）: 2026-12-18T09:20:00Z
+评审者: A（独立评审会话）。探针用例由评审者设计、委派实施者写入一次性副本并运行一次；A 验收：工作区零改动，副本测试文件已还原（SHA-256 1125b6471c25d85553580e8f82319d2754feef1866d072bc6a3149ea3dc5f5ca），主源码未变（9334a4d7…）。
+副本: /tmp/r15-review/java（送审提交 3b439d84d002257c50f2cca3aa6f9686d2b6bfb6 的源码副本；Testcontainers 真实表 + 正式 API）
+用例位置: TradeDiagnosisRuntimeStateApiTest 的 r15a_… 用例之后、// helpers 之前；用例原文见 review-015-errored-bar-probe-source.txt
+命令: cd /tmp/r15-review/java && mvn -o -B -pl tradepulse-bootstrap -Dtest='TradeDiagnosisRuntimeStateApiTest#review015_probe*' test
+起止（UTC）: 2026-12-18T09:11:00Z → 2026-12-18T09:11:42Z
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 18.67 s -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[INFO] BUILD SUCCESS
+surefire 记录: review015_probe_resumeSamePeriodAfterErroredBar time=1.173s；review015_probe_addVersionWhileActiveWithErrors time=0.336s；tests=2 errors=0 failures=0
+
+共用夹具: 新建交易；种入一根已收盘 K 线（open 记为 T）；runner 进度到 T；strategy_evaluations 写入 last_bar_open_time=T（模拟 runner 在 on_bar 报错路径写入的评估事实，engine.py:431-434）。
+
+-- 用例 A：resume（ERROR→ACTIVE），恢复发生在报错当根 K 线的同一周期内 --
+PROBE015_A BEFORE status=BLOCKED STRATEGY=策略状态为 ERROR，不会产生新信号：策略引用的指标不存在（评审探针） SIGNAL=策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T09:05:41Z 未产生信号 STRATEGY_ERROR=无
+PROBE015_A RESUME body={…省略…,"status":"ACTIVE","errorCount":0,"lastError":null,…}
+PROBE015_A AFTER status=HEALTHY STRATEGY=策略运行中 SIGNAL=行情正常：最新 K 线 2026-12-18T09:05:41Z 已评估，未触发信号（无触发） STRATEGY_ERROR=无
+
+-- 用例 B：addVersion（transpile OK），策略 ACTIVE 且 error_count=3 --
+PROBE015_B BEFORE status=WARNING STRATEGY=策略运行中 SIGNAL=最新 K 线 2026-12-18T09:05:42Z 已处理：策略报错，未产生信号 STRATEGY_ERROR=策略在最近一次 K 线收盘处理时报错（连续 3 次）：策略引用的指标不存在（评审探针）
+PROBE015_B ADD_VERSION status=ACTIVE errorCount=3 lastError=null
+PROBE015_B STRATEGY_ROW status=ACTIVE errorCount=3 lastError=null
+PROBE015_B AFTER status=HEALTHY STRATEGY=策略运行中 SIGNAL=行情正常：最新 K 线 2026-12-18T09:05:42Z 已评估，未触发信号（无触发） STRATEGY_ERROR=无
+
+说明:
+- 两个用例断言的是「当前行为」并通过，即现状被固定为证据：恢复动作之前诊断如实写「策略未在运行」/「已处理：策略报错」；恢复之后，对同一根实际评估报错的 K 线，诊断变为整体 HEALTHY、STRATEGY OK、SIGNAL「行情正常：…已评估，未触发信号（无触发）」，STRATEGY_ERROR 检查消失。
+- 用例 A 的恢复等价于真实链路「第 5 次报错自动暂停后、下一根 K 线收盘前修复并 resume」；真实 runner 的同场景见 review-015-error-resume-probe.txt（真实链路，3 根以上 5m K 线）。
+- 用例 B 是 r15 派工同因范围点名的「策略修改后恢复」入口：addVersion 只清空 last_error（StrategyService.java:322-327 仅在 status=ERROR 时额外清零 error_count 并转 ACTIVE），ACTIVE 且 error_count>0 的策略发布新版本后 error_count 保留，strategyErrored 因 last_error 为空变 false，落到 strategyEvaluatedLatestBar。

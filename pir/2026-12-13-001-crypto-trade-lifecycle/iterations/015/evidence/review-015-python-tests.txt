@@ -1,0 +1,22 @@
+== 第 15 轮评审（A）独立复跑 Python runner 聚焦与全量测试 ==
+生成时间（UTC）: 2026-12-18T09:10:00Z
+评审者: A（独立评审会话）
+源码版本: 工作区 HEAD d359e7f6de619367b46032dd6a0a3bf68701b986（源码与送审提交 3b439d8 逐文件 SHA-256 一致，见本报告「已检查的任务包与证据」）
+目录: /root/workspace/projects/trade-pulse/runtime/python（只读运行，仅产生被忽略的缓存文件）
+
+-- 聚焦（runner） --
+命令: env -u PG_DSN .venv/bin/python -m pytest tests/test_strategy_runner_{executor,indicator_ctx,event_order,sweep,tick_size,registry,sdk,role_sql,integration,evaluation_fact}.py -q
+起止（UTC）: 2026-12-18T08:57:58Z → 2026-12-18T08:58:05Z
+PYTEST_EXIT=0
+........................................................................ [ 73%]
+.................ss.......                                               [100%]
+96 passed, 2 skipped in 5.82s
+
+-- 全量 --
+命令: env -u PG_DSN .venv/bin/python -m pytest tests -q
+起止（UTC）: 2026-12-18T08:58:05Z → 2026-12-18T09:00:31Z
+PYTEST_EXIT=0
+827 passed, 20 skipped, 35 warnings in 144.70s (0:02:24)
+
+结论: 与实施报告一致（聚焦 96 passed / 2 skipped；全量 827 passed / 20 skipped）。跳过的 2 + 20 项与环境相关的既有 skip 一致，本轮未新增 skip。
+运行后工作区: git status --short 仅剩评审者的 state.yaml 改动。
