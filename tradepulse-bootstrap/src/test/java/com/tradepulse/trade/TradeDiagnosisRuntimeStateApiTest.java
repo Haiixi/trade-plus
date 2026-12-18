@@ -264,6 +264,41 @@ class TradeDiagnosisRuntimeStateApiTest {
                 .contains("KeyError: indicator missing");
     }
 
+    @Test
+    void r14a_nonActiveStrategyDoesNotClaimEvaluation() throws Exception {
+        R13Context ctx = newTrade();
+        Instant open = freshClosedBarOpen();
+        seedCandle(ctx.instrumentId(), open);
+        saveCursor(ctx, open.getEpochSecond(), Instant.now().minusSeconds(30));
+        Strategy strategy = strategyRepository.findById(ctx.task().getStrategyId()).orElseThrow();
+        strategy.setStatus("ERROR");
+        strategy.setErrorCount(5);
+        strategy.setLastError("指标不存在");
+        strategyRepository.save(strategy);
+
+        JsonNode body = diagnosisBody(ctx);
+
+        for (JsonNode check : body.get("checks")) {
+            String message = check.get("message").asString();
+            assertThat(message).doesNotContain("已评估").doesNotContain("无触发");
+        }
+        assertThat(checkLevel(body, "SIGNAL")).isEqualTo("WARN");
+        assertThat(checkMessage(body, "SIGNAL"))
+                .contains("策略未在运行")
+                .contains("状态 ERROR");
+        assertThat(checkLevel(body, "STRATEGY")).isEqualTo("BLOCK");
+
+        strategy.setStatus("PAUSED");
+        strategyRepository.save(strategy);
+        JsonNode paused = diagnosisBody(ctx);
+
+        for (JsonNode check : paused.get("checks")) {
+            String message = check.get("message").asString();
+            assertThat(message).doesNotContain("已评估").doesNotContain("无触发");
+        }
+        assertThat(checkMessage(paused, "SIGNAL")).contains("状态 PAUSED");
+    }
+
     // ------------------------------------------------------------------
     // helpers
 

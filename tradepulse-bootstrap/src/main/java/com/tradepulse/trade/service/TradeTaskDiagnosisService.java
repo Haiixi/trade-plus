@@ -82,6 +82,11 @@ public class TradeTaskDiagnosisService {
         TradeTask task = queryService.requireOwned(userId, publicId);
         Account account = accountRepository.findById(task.getAccountId()).orElse(null);
         Strategy strategy = strategyRepository.findById(task.getStrategyId()).orElse(null);
+        boolean strategyMissing = strategy == null;
+        boolean strategyNotRunning = strategyMissing || !"ACTIVE".equals(strategy.getStatus());
+        String strategyDownReason = strategyMissing
+                ? "交易关联的策略不存在"
+                : "策略未在运行（状态 " + strategy.getStatus() + "）";
         List<Check> checks = new ArrayList<>();
 
         // 1) 开关与暂停
@@ -201,8 +206,11 @@ public class TradeTaskDiagnosisService {
             checks.add(new Check(
                     "CANDLE",
                     TradeTaskDiagnosisResponse.LEVEL_WARN,
-                    "K 线数据陈旧，策略在等待行情：最近一根 K 线 " + openTime
-                            + "，之后已 " + minutes + " 分钟没有新 K 线",
+                    strategyNotRunning
+                            ? "K 线数据陈旧：最近一根 K 线 " + openTime
+                                    + "，之后已 " + minutes + " 分钟没有新 K 线"
+                            : "K 线数据陈旧，策略在等待行情：最近一根 K 线 " + openTime
+                                    + "，之后已 " + minutes + " 分钟没有新 K 线",
                     "行情恢复后只评估新收盘的 K 线；停更期间的旧 K 线不会补单",
                     openTime));
         } else {
@@ -253,7 +261,11 @@ public class TradeTaskDiagnosisService {
             checks.add(new Check(
                     "RUNNER",
                     TradeTaskDiagnosisResponse.LEVEL_WARN,
-                    "最新已收盘 K 线 " + openTime + " 尚未被策略处理（策略运行器中断、启动中或写入失败后待重试）",
+                    strategyNotRunning
+                            ? "最新已收盘 K 线 " + openTime + " 未被处理：" + strategyDownReason
+                                    + "，策略运行器不会评估它"
+                            : "最新已收盘 K 线 " + openTime
+                                    + " 尚未被策略处理（策略运行器中断、启动中或写入失败后待重试）",
                     "恢复后只处理仍在新鲜窗口内的 K 线；停机期间的旧 K 线不补单",
                     runnerCursor.getUpdatedAt()));
         } else if (runnerSkippedStale) {
@@ -276,6 +288,26 @@ public class TradeTaskDiagnosisService {
                     "SIGNAL",
                     "还没有产生信号，交易自然不会下单",
                     "策略只在 K 线收盘后判断；确认策略运行、周期内有新 K 线"));
+        } else if (strategyNotRunning) {
+            String suffix;
+            if (runnerPending) {
+                suffix = "；最新已收盘 K 线 " + openTime + " 未被评估";
+            } else if (candleClosed && signalAtLatestBar != null) {
+                suffix = "；最新 K 线 " + openTime + " 在策略停止前已触发信号（"
+                        + signalAtLatestBar.getSide() + "）";
+            } else if (candleClosed) {
+                suffix = "；最新 K 线 " + openTime + " 未产生信号";
+            } else {
+                suffix = "";
+            }
+            checks.add(new Check(
+                    "SIGNAL",
+                    TradeTaskDiagnosisResponse.LEVEL_WARN,
+                    strategyDownReason + "，不会评估新的 K 线" + suffix,
+                    strategyMissing
+                            ? "重新创建交易并选择有效策略"
+                            : "处理原因并重新启用策略后，才会评估新收盘的 K 线",
+                    openTime));
         } else if (runnerPending) {
             checks.add(new Check(
                     "SIGNAL", TradeTaskDiagnosisResponse.LEVEL_INFO,

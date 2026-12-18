@@ -464,6 +464,168 @@ class TradeTaskDiagnosisServiceTest {
         assertThat(response.status()).isEqualTo(TradeTaskDiagnosisResponse.STATUS_BLOCKED);
     }
 
+    // —— 第 14 轮：策略不存在 / 非 ACTIVE 时不得声称「已评估、无触发」 ——
+
+    @Test
+    void nonActiveStrategyErrorDoesNotClaimEvaluation() {
+        TradeTask task = task("5m", true);
+        Strategy strategy = stubBase(task);
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursor(task, open.getEpochSecond(), now.minusSeconds(60));
+        when(strategy.getStatus()).thenReturn("ERROR");
+        when(strategy.getErrorCount()).thenReturn(5);
+        when(strategy.getLastError()).thenReturn("指标不存在");
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(signal.message())
+                .contains("策略未在运行")
+                .contains("状态 ERROR")
+                .contains("未产生信号")
+                .doesNotContain("已评估")
+                .doesNotContain("无触发");
+        TradeTaskDiagnosisResponse.Check strategyCheck = check(response, "STRATEGY");
+        assertThat(strategyCheck.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_BLOCK);
+        assertThat(strategyCheck.message())
+                .contains("策略状态为 ERROR")
+                .contains("指标不存在");
+        assertThat(response.status()).isEqualTo(TradeTaskDiagnosisResponse.STATUS_BLOCKED);
+    }
+
+    @Test
+    void nonActiveStrategyPausedAndDisabledDoNotClaimEvaluation() {
+        for (String status : List.of("PAUSED", "DISABLED")) {
+            TradeTask task = task("5m", true);
+            Strategy strategy = stubBase(task);
+            Instant now = Instant.now();
+            Instant open = now.minusSeconds(420);
+            stubCandle(task, open);
+            stubRunnerCursor(task, open.getEpochSecond(), now.minusSeconds(60));
+            when(strategy.getStatus()).thenReturn(status);
+
+            TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+            TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+            assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+            assertThat(signal.message())
+                    .contains("策略未在运行")
+                    .contains("状态 " + status)
+                    .contains("未产生信号")
+                    .doesNotContain("已评估")
+                    .doesNotContain("无触发");
+            assertThat(response.status()).isEqualTo(TradeTaskDiagnosisResponse.STATUS_BLOCKED);
+        }
+    }
+
+    @Test
+    void nonActiveStrategyRunnerBehindAttributesToStrategy() {
+        TradeTask task = task("5m", true);
+        Strategy strategy = stubBase(task);
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursor(task, open.getEpochSecond() - 300, now.minusSeconds(100));
+        when(strategy.getStatus()).thenReturn("PAUSED");
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check runner = check(response, "RUNNER");
+        assertThat(runner.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(runner.message())
+                .contains("策略未在运行")
+                .contains("状态 PAUSED")
+                .doesNotContain("策略运行器中断");
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(signal.message())
+                .contains("未被评估")
+                .doesNotContain("已评估")
+                .doesNotContain("无触发");
+    }
+
+    @Test
+    void nonActiveStrategyStaleCandleDoesNotSayStrategyWaiting() {
+        TradeTask task = task("5m", true);
+        Strategy strategy = stubBase(task);
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(3600);
+        stubCandle(task, open);
+        when(strategy.getStatus()).thenReturn("PAUSED");
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check candle = check(response, "CANDLE");
+        assertThat(candle.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(candle.message())
+                .contains("K 线数据陈旧")
+                .doesNotContain("策略在等待行情");
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(signal.message()).contains("策略未在运行");
+    }
+
+    @Test
+    void missingStrategyDoesNotClaimEvaluation() {
+        TradeTask task = task("5m", true);
+        stubBase(task);
+        when(strategyRepository.findById(42L)).thenReturn(Optional.empty());
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursor(task, open.getEpochSecond(), now.minusSeconds(60));
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(signal.message())
+                .contains("交易关联的策略不存在")
+                .doesNotContain("已评估")
+                .doesNotContain("无触发");
+        assertThat(response.status()).isEqualTo(TradeTaskDiagnosisResponse.STATUS_BLOCKED);
+    }
+
+    @Test
+    void reactivatedStrategyResumesNormalWording() {
+        TradeTask task = task("5m", true);
+        Strategy strategy = stubBase(task);
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursor(task, open.getEpochSecond(), now.minusSeconds(60));
+        when(strategy.getStatus()).thenReturn("ERROR");
+
+        TradeTaskDiagnosisResponse blocked = service.diagnose(7L, "tid");
+        assertThat(check(blocked, "SIGNAL").message())
+                .contains("策略未在运行")
+                .doesNotContain("已评估")
+                .doesNotContain("无触发");
+
+        when(strategy.getStatus()).thenReturn("ACTIVE");
+        when(strategy.getErrorCount()).thenReturn(0);
+        when(strategy.getLastError()).thenReturn(null);
+        TradeTaskDiagnosisResponse resumed = service.diagnose(7L, "tid");
+        TradeTaskDiagnosisResponse.Check resumedSignal = check(resumed, "SIGNAL");
+        assertThat(resumedSignal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(resumedSignal.message())
+                .contains("已评估")
+                .contains("无触发")
+                .doesNotContain("策略未在运行");
+
+        when(strategy.getErrorCount()).thenReturn(2);
+        when(strategy.getLastError()).thenReturn("指标不存在");
+        TradeTaskDiagnosisResponse errored = service.diagnose(7L, "tid");
+        TradeTaskDiagnosisResponse.Check erroredSignal = check(errored, "SIGNAL");
+        assertThat(erroredSignal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(erroredSignal.message()).contains("策略报错，未产生信号");
+        assertThat(check(errored, "STRATEGY_ERROR").level())
+                .isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+    }
+
     private static Signal staleSignalMock(Long id, Instant barTime, String interval, Instant createdAt) {
         Signal signal = mock(Signal.class);
         when(signal.getId()).thenReturn(id);
