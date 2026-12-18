@@ -1,0 +1,86 @@
+== 第 16 轮隔离库终态核对（主会话委派实施者；只读 SQL） ==
+生成时间（UTC）: 2026-12-18T12:39:58Z
+数据库: docker 容器 1f590221b9fa（tradepulse-paper-e2e-pg）库 tradepulse_e2e；每个会话先 SET default_transaction_read_only = on，仅 SELECT。
+
+-- Flyway 最新迁移 --
+version|description|success
+65|strategy evaluation result|t
+64|strategy evaluations|t
+62|backtest metrics|t
+61|strategy roles|t
+（另见 60 permission states、59 positions margin，均为 t）
+
+-- strategy_evaluations 列与约束 --
+列: strategy_id bigint NOT NULL; instrument_id varchar(64) NOT NULL; interval varchar(16) NOT NULL;
+    last_bar_open_time timestamptz NOT NULL; last_evaluated_at timestamptz NOT NULL DEFAULT now();
+    last_result varchar(16) NOT NULL DEFAULT 'UNKNOWN'
+约束: strategy_evaluations_last_result_check CHECK (last_result IN ('UNKNOWN','SUCCESS','ERROR')) 存在；
+      strategy_evaluations_pkey PRIMARY KEY (strategy_id, instrument_id, interval)；
+      strategy_evaluations_strategy_id_fkey FOREIGN KEY (strategy_id) REFERENCES strategies(id) ON DELETE CASCADE
+runtime_sandbox privileges: SELECT=true INSERT=true UPDATE=true
+
+-- 本轮 4 条已完成真实链路探测新建对象（用户按邮箱前缀+时间戳定位） --
+[A] R16-1 error-resume（用户 id 128，邮箱 pir-r13-error-resume-20261218114107-****@***.local）
+  account public_id: 3959db8b-c201-4b54-8812-ab9bc7bf0bbc
+  indicator public_id: a4e9314d-8e88-4ed6-865e-47841732ba26（PIRIMEQIUSDT SMA3，ACTIVE）
+  strategy: id=299 public_id=93043f7f-0441-4a47-aea3-f0dbcd633ece status=ACTIVE error_count=0
+  strategy_evaluations: BINANCE:SPOT:PIRIMEQIUSDT|5m|last_bar_open_time=2026-12-18T12:10:00Z|last_evaluated_at=2026-12-18T12:15:02Z|last_result=SUCCESS
+  trade task: public_id=04cccf20-1c64-455c-8a49-e9a5331384ae enabled=false（finally 已关闭，suspended_reason 空，archived=false）
+  counts: signals=1 plans=1 orders=1 fills=1
+  cursor strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m|last_id=1797595800|updated_at=2026-12-18T12:15:02Z
+
+[B] R15-1 evaluation-fact 回归（用户 id 127，邮箱 pir-r13-evaluation-fact-20261218114107-****@***.local）
+  account public_id: 3802045f-4fbc-481d-87a8-30cef1f4de4b
+  indicator public_id: 946b4df7-ea5e-4ecd-af92-6c906f377f48（PIREW9V6USDT SMA3，ACTIVE）
+  strategy: id=300 public_id=5800da67-8900-4988-9406-eb2ab30218c7 status=ACTIVE error_count=0
+  strategy_evaluations: BINANCE:SPOT:PIREW9V6USDT|5m|last_bar_open_time=2026-12-18T11:55:00Z|last_evaluated_at=2026-12-18T12:00:02Z|last_result=SUCCESS
+  trade task: public_id=9de27536-9b48-48bc-ae4e-fdd3357cb170 enabled=false（finally 已关闭，suspended_reason 空，archived=false）
+  counts: signals=1 plans=1 orders=1 fills=1
+  cursor strategy_runner:BINANCE:SPOT:PIREW9V6USDT:5m|last_id=1797594900|updated_at=2026-12-18T12:00:02Z
+
+[C] R14-1 auto-pause 回归（用户 id 129，邮箱 pir-r13-auto-pause-20261218114107-****@***.local）
+  account public_id: f17a0bb1-a83e-4af7-95ed-a35ec528c38c
+  indicator public_id: 0c6852f3-30f0-4d3d-b089-0930bb6d0999（PIRVXW0TUSDT SMA3，ACTIVE）
+  strategy: id=301 public_id=3fd4b74b-fbcc-4148-86aa-a61195f00082 status=ACTIVE error_count=0
+  strategy_evaluations: BINANCE:SPOT:PIRVXW0TUSDT|5m|last_bar_open_time=2026-12-18T12:25:00Z|last_evaluated_at=2026-12-18T12:30:02Z|last_result=SUCCESS
+  trade task: public_id=b86619fe-6b7a-4aee-a8ec-502be48cc163 enabled=false（finally 已关闭，suspended_reason 空，archived=false）
+  counts: signals=1 plans=1 orders=1 fills=1
+  cursor strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m|last_id=1797596700|updated_at=2026-12-18T12:30:02Z
+
+[D] R13-2 indicator-ref（用户 id 126，邮箱 pir-r13-indicator-ref-20261218114107-****@***.local）
+  account public_id: ec1caa32-d967-4538-a294-54cd95fae5a6
+  indicator public_id: a78018bc-d241-4ea3-8a27-855cec2a776e（PIRWLXOMUSDT SMA3，ACTIVE；当前行 id=130；为路径C 删除原指标 c71219b1-0fd7-4614-82d3-c2c43d7c70f2 后同名重建的新 publicId）
+  strategy: id=298 public_id=c426737d-36e0-48a1-b89e-91d392678ecf status=ACTIVE error_count=0
+  strategy_evaluations: BINANCE:SPOT:PIRWLXOMUSDT|5m|last_bar_open_time=2026-12-18T12:25:00Z|last_evaluated_at=2026-12-18T12:30:02Z|last_result=SUCCESS
+  trade task: public_id=1df369f2-c4c0-4472-bb7b-ab4aa0623fea enabled=false（finally 已关闭，suspended_reason 空，archived=false）
+  counts: signals=3 plans=3 orders=3 fills=3
+  cursor strategy_runner:BINANCE:SPOT:PIRWLXOMUSDT:5m|last_id=1797596700|updated_at=2026-12-18T12:30:02Z
+
+-- 两次被中断探测遗留对象（开始于 2026-12-18T10:09:48Z 与 10:50:10Z；随会话结束被终止、未走 finally；只读未改动） --
+注意：第一批 4 个用户邮箱时间戳为 20261218100947（其交易创建于 2026-12-18T10:09:48Z）；按模式 pir-r13-%20261218100948% 匹配 0 行，按实际邮箱前缀 20261218100947 列出如下。第二批邮箱时间戳为 20261218105010（交易创建于 2026-12-18T10:50:11Z）。
+[中断批 1：用户 id 118–121，B0=2026-12-18T10:15:00Z，均未关闭]
+  user 118 | pir-r13-indicator-ref-20261218100947-****@***.local | task 4fe5da94-0bd8-4fdc-b9a1-ba3068f9dcac | enabled=true | suspended_reason 空 | archived=false | 策略 289 status=ACTIVE | 标的 BINANCE:SPOT:PIRSOSFAUSDT | 无策略评估行 | counts 0/0/0/0 | 无后续行情（candles 最大 open_time=2026-12-18T09:55:00Z，仅预热 6 根）
+  user 119 | pir-r13-error-resume-20261218100947-****@***.local | task 1f946e02-582a-4a4f-853c-eb908b4d85b0 | enabled=true | suspended_reason 空 | archived=false | 策略 290 status=ACTIVE | 标的 BINANCE:SPOT:PIRDZ10OUSDT | 无策略评估行 | counts 0/0/0/0 | 无后续行情（candles 最大 open_time=2026-12-18T09:55:00Z，仅预热 6 根）
+  user 120 | pir-r13-evaluation-fact-20261218100947-****@***.local | task 1de61de3-af3e-434c-a715-9451558ebd1f | enabled=true | suspended_reason 空 | archived=false | 策略 291 status=ACTIVE | 标的 BINANCE:SPOT:PIRJAHV6USDT | 无策略评估行 | counts 0/0/0/0 | 无后续行情（candles 最大 open_time=2026-12-18T09:55:00Z，仅预热 6 根）
+  user 121 | pir-r13-auto-pause-20261218100947-****@***.local | task 954f5a14-899d-4445-a8d4-cb7149ff39c2 | enabled=true | suspended_reason 空 | archived=false | 策略 292 status=ACTIVE | 标的 BINANCE:SPOT:PIRBYSI3USDT | 无策略评估行 | counts 0/0/0/0 | 无后续行情（candles 最大 open_time=2026-12-18T09:55:00Z，仅预热 6 根）
+[中断批 2：用户 id 122–125，B0=2026-12-18T10:55:00Z，均未关闭]
+  user 122 | pir-r13-error-resume-20261218105010-****@***.local | task 77dea99a-2c69-45bf-9437-d8d22e38a3ca | enabled=true | suspended_reason 空 | archived=false | 策略 294 status=ACTIVE | 标的 BINANCE:SPOT:PIRJD8S2USDT | 无策略评估行 | counts 0/0/0/0 | 无后续行情（candles 最大 open_time=2026-12-18T10:40:00Z，仅预热 6 根）
+  user 123 | pir-r13-auto-pause-20261218105010-****@***.local | task 58249879-ea32-4968-bf46-ae8fabe5c3ec | enabled=true | suspended_reason 空 | archived=false | 策略 295 status=ACTIVE | 标的 BINANCE:SPOT:PIR81M8XUSDT | 无策略评估行 | counts 0/0/0/0 | 无后续行情（candles 最大 open_time=2026-12-18T10:40:00Z，仅预热 6 根）
+  user 125 | pir-r13-evaluation-fact-20261218105010-****@***.local | task 0a816521-1566-41d4-b18c-3b4d8df7554d | enabled=true | suspended_reason 空 | archived=false | 策略 293 status=ACTIVE | 标的 BINANCE:SPOT:PIRFEKO3USDT | 无策略评估行 | counts 0/0/0/0 | 无后续行情（candles 最大 open_time=2026-12-18T10:40:00Z，仅预热 6 根）
+  user 124 | pir-r13-indicator-ref-20261218105010-****@***.local | task acd0ca18-bf04-46bb-b969-026297e652a2 | enabled=true | suspended_reason 空 | archived=false | 策略 296 status=ACTIVE | 标的 BINANCE:SPOT:PIRP5SOHUSDT | 无策略评估行 | counts 0/0/0/0 | 无后续行情（candles 最大 open_time=2026-12-18T10:40:00Z，仅预热 6 根）
+（说明：trade_tasks 表无 status 列；上述 enabled=true、suspended_reason 空、archived=false 即处于开启运行状态、未关闭。）
+
+-- 隔离栈状态 --
+systemctl show -p ActiveState,MainPID r16-java.service r16-runner.service:
+  r16-java.service: ActiveState=active MainPID=2134344（ExecMainStartTimestamp=Fri 2026-12-18 19:40:35 CST = 2026-12-18T11:40:35Z）
+  r16-runner.service: ActiveState=active MainPID=2134784（ExecMainStartTimestamp=Fri 2026-12-18 19:40:50 CST = 2026-12-18T11:40:50Z）
+  HTTP health: http://127.0.0.1:18080/actuator/health => 200；http://127.0.0.1:18091/health => 200
+外部进程（未触碰，pid 与启动时间与以往一致）:
+  1551 Thu Dec 17 10:40:45 2026（starttime=3059）/usr/bin/java ... tradepulse-bootstrap
+  1560 Thu Dec 17 10:40:45 2026（starttime=3061）deploy strategy_runner
+  93411 Thu Dec 17 14:14:18 2026（starttime=1284333）uvicorn tradepulse_runtime.main:app
+部署 jar:
+  /root/.cache/pir-acceptance/r16/deploy/tradepulse-bootstrap-r16.jar
+  sha256=6248236b547d7b3d051b5999ceaf79c6bc15d897bd5174ceee2e49848dd6d9b0 size=66663734 bytes
+
+隔离栈保持运行供评审者复用。

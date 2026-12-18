@@ -1,0 +1,38 @@
+== R16 最小定位检查（一次性副本；当前第 15 轮代码 + 参数化矩阵；2026-12-18 UTC） ==
+副本: /root/.cache/pir-acceptance/r16/mincopy（git archive HEAD + 临时参数化用例，未改仓库源码）
+命令: mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskDiagnosisServiceTest#erroredBarMatrixDoesNotMisreportErroredBar test
+矩阵维度: trueResult(SUCCESS/ERROR) x status(ACTIVE/ERROR/PAUSED) x errorCount(0/3) x lastError(false/true) x fact(NONE/LAG/AT_T) = 72 组合
+结果: MVN_EXIT=1；Tests run: 72, Failures: 3, Errors: 0, Skipped: 0
+失实组合（fact 到 T、T 真实结果=ERROR、策略 ACTIVE，但当前代码输出『行情正常…已评估…无触发』）:
+  1) errorCount=0, lastError=空（resume / addVersion ERROR→ACTIVE，入口 a/c）
+  2) errorCount=3, lastError=空（addVersion ACTIVE 保留 errorCount 但清空 lastError，入口 b）
+  3) errorCount=0, lastError=非空（额外发现：当前 strategyErrored 要求 errorCount>0 且 lastError 非空，本组合也误称已评估）
+其余 69 组合未见『行情正常 / 已评估 / 无触发』失实（非 ACTIVE 为 WARN；事实缺失/落后为过渡期 INFO；策略 ACTIVE 且 errorCount>0+lastError 非空为『已处理：策略报错』）
+--- 失败断言摘录 ---
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.erroredBarMatrixDoesNotMisreportErroredBar(String, String, int, boolean, String)[39] -- Time elapsed: 0.028 s <<< FAILURE!
+Expecting actual:
+  "行情正常：最新 K 线 2026-12-18T09:50:22.518220473Z 已评估，未触发信号（无触发）"
+not to contain:
+  "行情正常"
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.erroredBarMatrixDoesNotMisreportErroredBar(String, String, int, boolean, String)[42] -- Time elapsed: 0.006 s <<< FAILURE!
+Expecting actual:
+  "行情正常：最新 K 线 2026-12-18T09:50:22.566379949Z 已评估，未触发信号（无触发）"
+not to contain:
+  "行情正常"
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.erroredBarMatrixDoesNotMisreportErroredBar(String, String, int, boolean, String)[45] -- Time elapsed: 0.005 s <<< FAILURE!
+Expecting actual:
+  "行情正常：最新 K 线 2026-12-18T09:50:22.590689623Z 已评估，未触发信号（无触发）"
+not to contain:
+  "行情正常"
+Expecting actual:
+  "行情正常：最新 K 线 2026-12-18T09:50:22.518220473Z 已评估，未触发信号（无触发）"
+not to contain:
+  "行情正常"
+Expecting actual:
+  "行情正常：最新 K 线 2026-12-18T09:50:22.566379949Z 已评估，未触发信号（无触发）"
+not to contain:
+  "行情正常"
+Expecting actual:
+  "行情正常：最新 K 线 2026-12-18T09:50:22.590689623Z 已评估，未触发信号（无触发）"
+not to contain:
+  "行情正常"

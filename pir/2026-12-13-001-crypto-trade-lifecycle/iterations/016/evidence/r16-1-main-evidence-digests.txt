@@ -1,0 +1,38 @@
+== 第 16 轮证据文件 SHA-256 清单 ==
+生成时间（UTC）: 2026-12-18T12:59:04Z
+目录: pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence
+19fe97bfd37d3ccd1ac90a2825c3054ce1e12a618a26a760c7d767022ce12db0  r16-0-main-resume-takeover.txt
+b1dbb0823956c71ebe9508adec1ee2d016ba1bf182f6458206bd4b6a7d0146c4  r16-0-main-takeover.txt
+790970e158d9da26a27e033c13f5fc45d6be94070fdb28b71548f9ace0fbf79e  r16-0-minimal-localization-check.txt
+907b2e54c0496867ef7a4ab91a6b9a3bb9be59969e13c64507d6610a0bf41ee5  r16-1-error-resume-probe-20261218T114107Z.json
+f5b0c3efa8b4b0401040daa8192c5215f823f2a8216173d211ea8d9fe62ff067  r16-1-error-resume-probe-attempt-1.txt
+5d8a30e2f2cf2108f4583b6a77594cabece39ad1eddf81b73b6260f335016f32  r16-1-error-resume-probe-attempt-2.txt
+efef4cbbdd9c95eb6935ccf38ca70716b4b280c8d27f8e65ee149db31ca16911  r16-1-error-resume-probe.py
+907edafff079395027d8da333d66aa638f540acdeaae609b0bad4a789211a4ad  r16-1-error-resume-probe.sh
+5ba961d6c6204775fc678eee101a9acbf255ce61db339328206723e04d39ea39  r16-1-error-resume-probe.txt
+e1fcd9fc5f80fb11f3ac1924666fd50b3e06644dc16f4b7966c38aac6e804503  r16-1-main-db-final-state.txt
+1aad9e50e87471abbb9a19519b3e1c867fc334f92fa4c0387d8fe5178adc6bb5  r16-1-main-db-result-semantics.txt
+6ede9036483b36458f5189d848d27ea08e8479c738280ff306a6a1eb6b09f71f  r16-1-main-diffstat.txt
+c13809914d566227247217b15410f296fd82fb65d101d88534fbff2a8329da16  r16-1-main-java-focused-rerun.txt
+976ade2a3ba1951e9ec6a51e89b97c2b8e964bac00ea9071782f42d216efb0fd  r16-1-main-java-focused.txt
+593f03c6b564b6e970e31323a8977b737a6f7e4849e298a7f7abeb9484550d28  r16-1-main-mutation-check.txt
+1d83176eafc9d828bf3416d563ad0ab907e4d40f320db6681c89e2d8f9b7f4e1  r16-1-main-post-commit.txt
+b600d6742a386b7bd5c13edca0a8f662e7d095891ec0f6c34cfe2d41898f976e  r16-1-main-python-focused-rerun.txt
+0812e7417c11cd6d40aa6e038a7f93bffebdc4df1271d1e55d469233b00e5e3a  r16-1-main-python-focused.txt
+62058853988ac46011e47c0e623284af641f567c31850c37ffc597d8a7744dbe  r16-1-main-python-full-rerun.txt
+ea488aceb35d698321ed25b42fc395c1939d0d525fa949fce15d08df12ecf07a  r16-1-main-python-full.txt
+4aaef29525d5de5b6adaa72dd7f00aa92fb5016afa3b15bd4e09c413b6845cb0  r16-1-main-secret-scan.txt
+629acd9bab8ea508f0408cc9eefe3e773cc921380b0c7f893b87ac62466052fe  r16-1-main-stack-deploy.txt
+ed83d4eaf2b6ddddfab811e59d9d9c8646e8c72553970f9f2c2a9f069d906459  r16-1-main-stack-redeploy.txt
+8a4d22d08a590a97da73ba03fc45f1ed2735cbfcb6319da33f4eaa700ab9c300  r16-1-regress-r14-1-interrupted-1010Z.txt
+11496612c3468187f2b6419836200505096bde4c55d10bd71d30d0029122415c  r16-1-regress-r14-1-interrupted-1050Z.txt
+50c428f3d12242250675f870c32b7983bc7aeebce71c00220b5115080f5bedf7  r16-1-regress-r14-1.txt
+aa07be1f006b5c3f74a45dc49c0b9d88620354217947b80ff64d1b45fb4504c6  r16-1-regress-r15-1-interrupted-1010Z.txt
+ccef2a81d77f5402c224484b57134fe29522199f51da64e6297147e9a1a45289  r16-1-regress-r15-1-interrupted-1050Z.txt
+faf0eecc87b114edc405925b60f9da17ae02a7c0f02880df53955320b77ff357  r16-1-regress-r15-1.txt
+eae706a1beefd00b422e896e5a80e56051397d3e6cd614694f902dc356b348e0  r16-2-indicator-ref-with-delete.txt
+文件数: 30
+
+-- 报告与状态 --
+91cecdf29056560dbdd84a11e09749f6ec723e7aa1b2d418489a6874bb3dc74e  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/implementation-report.md
+2a10d25ee1ff7256e30cccfd2a9cc4568a96532f3aefd61f25bab12c3f146b69  pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml

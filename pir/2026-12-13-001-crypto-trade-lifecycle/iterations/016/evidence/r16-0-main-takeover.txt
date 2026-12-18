@@ -1,0 +1,13 @@
+R16 takeover 2026-12-18T09:54:35Z
+pwd=/root/workspace/projects/trade-pulse
+branch=features/261213-trend-smc-full-chain
+upstream=origin/features/261213-trend-smc-full-chain
+remote=git@gitee.com:tp_6/trade-pulse.git
+head=2f9b5cce71bcd7a8d4b89223be669b4ca84b836c
+source_base=3b439d84d002257c50f2cca3aa6f9686d2b6bfb6
+git status --short --untracked-files=all:
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-0-main-takeover.txt
+pull: git pull --ff-only => Already up to date (HEAD unchanged)
+ancestor_check: 3b439d8 is ancestor of HEAD
+pir_check: legacy batch (pir_version 2.3.0) -> manual checks
+prompt=iterations/016/repair-prompt.md READY task 2026-12-13-001-crypto-trade-lifecycle 16 required R16-1,R16-2

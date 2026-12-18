@@ -1,0 +1,3298 @@
+{
+  "script": "r13-2-indicator-ref",
+  "ok": true,
+  "fatalError": null,
+  "startedAt": "2026-12-18T11:41:07Z",
+  "finishedAt": "2026-12-18T12:30:04Z",
+  "durationSec": 2937.2,
+  "checks": [
+    {
+      "name": "预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRWLXOMUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRWLXOMUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T11:30:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 367}]}"
+    },
+    {
+      "name": "注册用户 201（pir-r13-indicator-ref-20261218114107-****@***.local）且已装 token",
+      "ok": true,
+      "detail": "status=201 email=pir-r13-indicator-ref-20261218114107-****@***.local"
+    },
+    {
+      "name": "R13-2 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"ec1caa32-d967-4538-a294-54cd95fae5a6\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"status\": \"ACTIVE\", \"cash\": \"10000\"}"
+    },
+    {
+      "name": "R13-2 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"c71219b1-0fd7-4614-82d3-c2c43d7c70f2\", \"name\": \"PIRWLXOMUSDT SMA3\", \"status\": \"ACTIVE\", \"overlay\": true, \"warmup\": 3, \"lastError\": null}"
+    },
+    {
+      "name": "R13-2 POST /api/v1/strategies 返回 201（ACTIVE/publicId）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"c426737d-36e0-48a1-b89e-91d392678ecf\", \"status\": \"ACTIVE\", \"name\": \"PIRWLXOMUSDT sma-cross\"}"
+    },
+    {
+      "name": "R13-2 POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"1df369f2-c4c0-4472-bb7b-ab4aa0623fea\", \"enabled\": false, \"status\": \"OFF\", \"executionMode\": \"AUTO\", \"riskPct\": \"0.5\"}"
+    },
+    {
+      "name": "R13-2 POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）",
+      "ok": true,
+      "detail": "status=200 body={\"ok\": true, \"failures\": [], \"task\": {\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"b9e5bd08-80e5-4684-94bf-e9946e1b8c62\"}}"
+    },
+    {
+      "name": "开启时间早于 B0（K1 为开启后第一根收盘 K 线）",
+      "ok": true,
+      "detail": "enabledAt=2026-12-18T11:41:08.576951652Z B0=2026-12-18T11:45:00Z"
+    },
+    {
+      "name": "路径A PUT 指标改名返回 200（name 更新、status 仍 ACTIVE）",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"c71219b1-0fd7-4614-82d3-c2c43d7c70f2\", \"name\": \"PIRWLXOMUSDT SMA3 renamed\", \"status\": \"ACTIVE\"}"
+    },
+    {
+      "name": "路径A 投递 K1（open B0, close 110） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRWLXOMUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRWLXOMUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T11:45:00Z\", \"missingBarsIn72h\": 857, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "路径A 只读 SQL 策略 error_count >= 1（实测 1）",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"1\", \"lastError\": \"策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）\"}"
+    },
+    {
+      "name": "路径A 只读 SQL last_error 含「指标「<原名>」不存在（已删除或已改名）」与「收盘事件」",
+      "ok": true,
+      "detail": "lastError=策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）"
+    },
+    {
+      "name": "路径A 指标失效后零信号/计划/订单/成交/持仓，cash 仍 10000",
+      "ok": true,
+      "detail": "signals=0 plans=0 orders=0 fills=0 positions=0 cash=10000"
+    },
+    {
+      "name": "路径A 诊断 STRATEGY_ERROR WARN 含「报错」与指标名「PIRWLXOMUSDT SMA3」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY_ERROR level=WARN message含['报错', 'PIRWLXOMUSDT SMA3'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）\", \"hint\": \"按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停\", \"at\": \"2026-12-18T11:50:02.556654Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:45:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "路径A 诊断 SIGNAL INFO 含「策略报错」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=INFO message含['策略报错'] message不含[] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:45:00Z 已处理：策略报错，未产生信号\", \"hint\": null, \"at\": \"2026-12-18T11:45:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:45:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "路径A 诊断 SIGNAL 不含「无触发」",
+      "ok": true,
+      "detail": "不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现"
+    },
+    {
+      "name": "路径A PUT 恢复指标原名返回 200（name=原名、status=ACTIVE）",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"c71219b1-0fd7-4614-82d3-c2c43d7c70f2\", \"name\": \"PIRWLXOMUSDT SMA3\", \"status\": \"ACTIVE\"}"
+    },
+    {
+      "name": "路径A 恢复后投递 K2（open B0+5m, close 115） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRWLXOMUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRWLXOMUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T11:50:00Z\", \"missingBarsIn72h\": 856, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "路径A 恢复后 K2 产生 BUY 信号且恰好 1 张 FILLED",
+      "ok": true,
+      "detail": "signals=1 plans=1 orders=1 fills=1"
+    },
+    {
+      "name": "路径A 恢复成功后 SQL error_count 回 0、last_error 清空、status=ACTIVE",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"0\", \"lastError\": \"\"}"
+    },
+    {
+      "name": "路径A 恢复后诊断不再出现 STRATEGY_ERROR",
+      "ok": true,
+      "detail": "不应出现 code=STRATEGY_ERROR level=None message含=None；实际=未出现"
+    },
+    {
+      "name": "路径A 恢复后 计数：signals=1 plans=1 orders=1 fills=1 positions=1",
+      "ok": true,
+      "detail": "signals=1 plans=1 orders=1 fills=1 positions=1"
+    },
+    {
+      "name": "路径A 恢复后 订单归属本交易/账户/标的且 FILLED/AUTO/PAPER/BUY",
+      "ok": true,
+      "detail": "orders=1 bad=[]"
+    },
+    {
+      "name": "路径A 恢复后 成交归属订单/标的且为一致方向，名义额与费用可读",
+      "ok": true,
+      "detail": "fills=1 notional=71.42857115 fees=0 bad=[]"
+    },
+    {
+      "name": "路径A 恢复后 计划 EXECUTED 的 orderPublicId 都对应本交易订单",
+      "ok": true,
+      "detail": "plans=1 bad=[]"
+    },
+    {
+      "name": "路径A 恢复后 持仓归属本交易标的/资金桶且数量=成交数量之和",
+      "ok": true,
+      "detail": "positions=1 posQty=0.62111801 fillsQty=0.62111801 posNotional=71.42857115 bad=[]"
+    },
+    {
+      "name": "路径A 恢复后 持仓名义额与成交名义额一致（容差 1e-6）",
+      "ok": true,
+      "detail": "posNotional=71.42857115 fillsNotional=71.42857115"
+    },
+    {
+      "name": "路径A 恢复后 账务核对：fills(price×qty)+fee 按杠杆折算 == 10000 − cash（容差 1e-6）",
+      "ok": true,
+      "detail": "notional=71.42857115 fees=0 leverage=2 expectedSpent=35.714285575 actualSpent=35.714285575 cash=9964.285714425 (原始未折算差额=35.714285575)"
+    },
+    {
+      "name": "路径A 恢复后 账务恒等式 cash + 持仓 margin == 10000（容差 1e-6）",
+      "ok": true,
+      "detail": "cash=9964.285714425 margin=35.714285575"
+    },
+    {
+      "name": "路径A 恢复后 持仓 margin == 名义额 / leverage（容差 1e-6）",
+      "ok": true,
+      "detail": "margin=35.714285575 expected=35.714285575 leverage=2"
+    },
+    {
+      "name": "路径A 恢复后 资金桶统计归属一致（publicId/ordersCount=订单数/usedAmount=持仓名义额）",
+      "ok": true,
+      "detail": "httpStatus=200 stats={\"publicId\": \"b9e5bd08-80e5-4684-94bf-e9946e1b8c62\", \"allocatedAmount\": 1000.0, \"usedAmount\": 71.42857115, \"ordersCount\": 1} posNotional=71.42857115"
+    },
+    {
+      "name": "路径B 投递 K3（open B0+10m, close 80 复位） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRWLXOMUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRWLXOMUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T11:55:00Z\", \"missingBarsIn72h\": 855, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "路径B K3 复位无新增信号/订单（signals=1 plans=1 orders=1）",
+      "ok": true,
+      "detail": "signals=1 plans=1 orders=1"
+    },
+    {
+      "name": "路径B PUT 非法 sourceText 返回 200 且 status=ERROR（现实现支持该路径）",
+      "ok": true,
+      "detail": "httpStatus=200 status=ERROR lastError=\"syntax error (line 2): '(' was never closed (<unknown>, line 2)\""
+    },
+    {
+      "name": "路径B 投递 K4（open B0+15m, close 118） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRWLXOMUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRWLXOMUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T12:00:00Z\", \"missingBarsIn72h\": 854, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "路径B 只读 SQL last_error 含「状态为 ERROR」与「收盘事件」、error_count >= 1",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"1\", \"lastError\": \"策略引用的指标「PIRWLXOMUSDT SMA3」状态为 ERROR，不可用（指标错误：syntax error (line 2): '(' was never closed (<unknown>, line 2)）；当前有效指标 0 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）\"}"
+    },
+    {
+      "name": "路径B 无新信号/计划/订单（signals=1 plans=1 orders=1 fills=1）",
+      "ok": true,
+      "detail": "signals=1 plans=1 orders=1 fills=1"
+    },
+    {
+      "name": "路径B 诊断 STRATEGY_ERROR WARN 含「报错」与指标名「PIRWLXOMUSDT SMA3」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY_ERROR level=WARN message含['报错', 'PIRWLXOMUSDT SMA3'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」状态为 ERROR，不可用（指标错误：syntax error (line 2): '(' was never closed (<unknown>, line 2)）；当前有效指标 0 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）\", \"hint\": \"按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停\", \"at\": \"2026-12-18T12:05:02.422061Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」状态为 ERROR，不可用（指标错误：syntax error (line 2): '(' was never closed (<unknown>, line 2)）；当前有效指标 0 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:00:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\""
+    },
+    {
+      "name": "路径B 诊断 SIGNAL INFO 含「策略报错」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=INFO message含['策略报错'] message不含[] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号\", \"hint\": null, \"at\": \"2026-12-18T12:00:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」状态为 ERROR，不可用（指标错误：syntax error (line 2): '(' was never closed (<unknown>, line 2)）；当前有效指标 0 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:00:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\""
+    },
+    {
+      "name": "路径B 诊断 SIGNAL 不含「无触发」",
+      "ok": true,
+      "detail": "不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现"
+    },
+    {
+      "name": "路径B PUT 恢复 INDICATOR_SOURCE 返回 200 且 status=ACTIVE",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"c71219b1-0fd7-4614-82d3-c2c43d7c70f2\", \"name\": \"PIRWLXOMUSDT SMA3\", \"status\": \"ACTIVE\", \"lastError\": null}"
+    },
+    {
+      "name": "路径B 恢复后投递 K5（open B0+20m, close 70 复位） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRWLXOMUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRWLXOMUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T12:05:00Z\", \"missingBarsIn72h\": 853, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "路径B K5 成功处理后 error_count 回 0、last_error 清空",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"0\", \"lastError\": \"\"}"
+    },
+    {
+      "name": "路径B K5 复位无新增信号/订单（signals=1、K5 无信号）",
+      "ok": true,
+      "detail": "signals=1 k5=0"
+    },
+    {
+      "name": "路径B 投递 K6（open B0+25m, close 120 触发） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRWLXOMUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRWLXOMUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T12:10:00Z\", \"missingBarsIn72h\": 852, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "路径B 恢复后 K6 恰好 1 张新 FILLED（orders=2 fills=2 plans=2 signals=2）",
+      "ok": true,
+      "detail": "signals=2 plans=2 orders=2 fills=2"
+    },
+    {
+      "name": "路径B 恢复后 计数：signals=2 plans=2 orders=2 fills=2 positions=1",
+      "ok": true,
+      "detail": "signals=2 plans=2 orders=2 fills=2 positions=1"
+    },
+    {
+      "name": "路径B 恢复后 订单归属本交易/账户/标的且 FILLED/AUTO/PAPER/BUY",
+      "ok": true,
+      "detail": "orders=2 bad=[]"
+    },
+    {
+      "name": "路径B 恢复后 成交归属订单/标的且为一致方向，名义额与费用可读",
+      "ok": true,
+      "detail": "fills=2 notional=142.85714195 fees=0 bad=[]"
+    },
+    {
+      "name": "路径B 恢复后 计划 EXECUTED 的 orderPublicId 都对应本交易订单",
+      "ok": true,
+      "detail": "plans=2 bad=[]"
+    },
+    {
+      "name": "路径B 恢复后 持仓归属本交易标的/资金桶且数量=成交数量之和",
+      "ok": true,
+      "detail": "positions=1 posQty=1.2163561 fillsQty=1.21635610 posNotional=142.8571419500000000004462502 bad=[]"
+    },
+    {
+      "name": "路径B 恢复后 持仓名义额与成交名义额一致（容差 1e-6）",
+      "ok": true,
+      "detail": "posNotional=142.8571419500000000004462502 fillsNotional=142.85714195"
+    },
+    {
+      "name": "路径B 恢复后 账务核对：fills(price×qty)+fee 按杠杆折算 == 10000 − cash（容差 1e-6）",
+      "ok": true,
+      "detail": "notional=142.85714195 fees=0 leverage=2 expectedSpent=71.428570975 actualSpent=71.428570975 cash=9928.571429025 (原始未折算差额=71.428570975)"
+    },
+    {
+      "name": "路径B 恢复后 账务恒等式 cash + 持仓 margin == 10000（容差 1e-6）",
+      "ok": true,
+      "detail": "cash=9928.571429025 margin=71.428570975"
+    },
+    {
+      "name": "路径B 恢复后 持仓 margin == 名义额 / leverage（容差 1e-6）",
+      "ok": true,
+      "detail": "margin=71.428570975 expected=71.4285709750000000002231251 leverage=2"
+    },
+    {
+      "name": "路径B 恢复后 资金桶统计归属一致（publicId/ordersCount=订单数/usedAmount=持仓名义额）",
+      "ok": true,
+      "detail": "httpStatus=200 stats={\"publicId\": \"b9e5bd08-80e5-4684-94bf-e9946e1b8c62\", \"allocatedAmount\": 1000.0, \"usedAmount\": 142.85714195, \"ordersCount\": 2} posNotional=142.8571419500000000004462502"
+    },
+    {
+      "name": "路径C DELETE 指标返回 204（不存在）",
+      "ok": true,
+      "detail": "httpStatus=204 body=null"
+    },
+    {
+      "name": "路径C 删除后投递 K7（open B0+30m, close 125） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRWLXOMUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRWLXOMUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T12:15:00Z\", \"missingBarsIn72h\": 851, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "路径C 只读 SQL last_error 含「不存在（已删除或已改名）」与「收盘事件」、error_count >= 1",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"1\", \"lastError\": \"策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 0 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）\"}"
+    },
+    {
+      "name": "路径C 删除后无新信号/订单（signals=2 plans=2 orders=2）",
+      "ok": true,
+      "detail": "signals=2 plans=2 orders=2"
+    },
+    {
+      "name": "路径C 诊断 STRATEGY_ERROR WARN 含「报错」与指标名「PIRWLXOMUSDT SMA3」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY_ERROR level=WARN message含['报错', 'PIRWLXOMUSDT SMA3'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 0 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）\", \"hint\": \"按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停\", \"at\": \"2026-12-18T12:20:02.161551Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 0 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:15:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:15:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "路径C 诊断 SIGNAL INFO 含「策略报错」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=INFO message含['策略报错'] message不含[] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:15:00Z 已处理：策略报错，未产生信号\", \"hint\": null, \"at\": \"2026-12-18T12:15:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 0 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:15:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:15:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "路径C 诊断 SIGNAL 不含「无触发」",
+      "ok": true,
+      "detail": "不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现"
+    },
+    {
+      "name": "路径C 重建 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"a78018bc-d241-4ea3-8a27-855cec2a776e\", \"name\": \"PIRWLXOMUSDT SMA3\", \"status\": \"ACTIVE\", \"overlay\": true, \"warmup\": 3, \"lastError\": null}"
+    },
+    {
+      "name": "路径C 同名重建指标返回 201 且 publicId 为新的",
+      "ok": true,
+      "detail": "old=c71219b1-0fd7-4614-82d3-c2c43d7c70f2 new=a78018bc-d241-4ea3-8a27-855cec2a776e status=ACTIVE"
+    },
+    {
+      "name": "路径C 重建后投递 K8（open B0+35m, close 65 复位） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRWLXOMUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRWLXOMUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T12:20:00Z\", \"missingBarsIn72h\": 850, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "路径C K8 成功处理后 error_count 回 0、last_error 清空",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"0\", \"lastError\": \"\"}"
+    },
+    {
+      "name": "路径C K8 复位无新增信号/订单",
+      "ok": true,
+      "detail": "signals=2 k8=0"
+    },
+    {
+      "name": "路径C 投递 K9（open B0+40m, close 126 触发） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRWLXOMUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRWLXOMUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T12:25:00Z\", \"missingBarsIn72h\": 849, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "路径C 重建后 K9 恰好 1 张新 FILLED（orders=3 fills=3 plans=3 signals=3）",
+      "ok": true,
+      "detail": "signals=3 plans=3 orders=3 fills=3"
+    },
+    {
+      "name": "路径C 恢复后 计数：signals=3 plans=3 orders=3 fills=3 positions=1",
+      "ok": true,
+      "detail": "signals=3 plans=3 orders=3 fills=3 positions=1"
+    },
+    {
+      "name": "路径C 恢复后 订单归属本交易/账户/标的且 FILLED/AUTO/PAPER/BUY",
+      "ok": true,
+      "detail": "orders=3 bad=[]"
+    },
+    {
+      "name": "路径C 恢复后 成交归属订单/标的且为一致方向，名义额与费用可读",
+      "ok": true,
+      "detail": "fills=3 notional=214.28571287 fees=0 bad=[]"
+    },
+    {
+      "name": "路径C 恢复后 计划 EXECUTED 的 orderPublicId 都对应本交易订单",
+      "ok": true,
+      "detail": "plans=3 bad=[]"
+    },
+    {
+      "name": "路径C 恢复后 持仓归属本交易标的/资金桶且数量=成交数量之和",
+      "ok": true,
+      "detail": "positions=1 posQty=1.78324952 fillsQty=1.78324952 posNotional=214.2857128700000000003942262 bad=[]"
+    },
+    {
+      "name": "路径C 恢复后 持仓名义额与成交名义额一致（容差 1e-6）",
+      "ok": true,
+      "detail": "posNotional=214.2857128700000000003942262 fillsNotional=214.28571287"
+    },
+    {
+      "name": "路径C 恢复后 账务核对：fills(price×qty)+fee 按杠杆折算 == 10000 − cash（容差 1e-6）",
+      "ok": true,
+      "detail": "notional=214.28571287 fees=0 leverage=2 expectedSpent=107.142856435 actualSpent=107.142856435 cash=9892.857143565 (原始未折算差额=107.142856435)"
+    },
+    {
+      "name": "路径C 恢复后 账务恒等式 cash + 持仓 margin == 10000（容差 1e-6）",
+      "ok": true,
+      "detail": "cash=9892.857143565 margin=107.142856435"
+    },
+    {
+      "name": "路径C 恢复后 持仓 margin == 名义额 / leverage（容差 1e-6）",
+      "ok": true,
+      "detail": "margin=107.142856435 expected=107.1428564350000000001971131 leverage=2"
+    },
+    {
+      "name": "路径C 恢复后 资金桶统计归属一致（publicId/ordersCount=订单数/usedAmount=持仓名义额）",
+      "ok": true,
+      "detail": "httpStatus=200 stats={\"publicId\": \"b9e5bd08-80e5-4684-94bf-e9946e1b8c62\", \"allocatedAmount\": 1000.0, \"usedAmount\": 214.28571287, \"ordersCount\": 3} posNotional=214.2857128700000000003942262"
+    },
+    {
+      "name": "R13-2 finally 关闭交易后 OFF/enabled=false",
+      "ok": true,
+      "detail": "status=200 after=OFF/False/None"
+    }
+  ],
+  "checksSummary": {
+    "total": 81,
+    "pass": 81,
+    "fail": 0,
+    "skipped": 0
+  },
+  "skips": [],
+  "notes": [
+    "路径B PUT 非法 sourceText 响应：httpStatus=200 status=ERROR lastError=\"syntax error (line 2): '(' was never closed (<unknown>, line 2)\""
+  ],
+  "stages": [
+    {
+      "label": "pathA-error",
+      "at": "2026-12-18T11:50:17Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "WARNING",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY_ERROR",
+            "level": "WARN",
+            "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）",
+            "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停",
+            "at": "2026-12-18T11:50:02.556654Z"
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z",
+            "hint": null,
+            "at": "2026-12-18T11:45:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "最新 K 线 2026-12-18T11:45:00Z 已处理：策略报错，未产生信号",
+            "hint": null,
+            "at": "2026-12-18T11:45:00Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": null
+      },
+      "snapshot": {
+        "signals": {
+          "total": 0,
+          "items": []
+        },
+        "plans": {
+          "total": 0,
+          "items": []
+        },
+        "orders": {
+          "total": 0,
+          "items": []
+        },
+        "fills": {
+          "total": 0,
+          "items": []
+        },
+        "positions": {
+          "total": 0,
+          "items": []
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1056,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.576954Z"
+          },
+          {
+            "id": 1052,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRWLXOMUSDT R13-2 indicator-ref（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.395470Z"
+          }
+        ]
+      },
+      "cash": "10000",
+      "sql": {
+        "strategy": {
+          "status": "ACTIVE",
+          "errorCount": "1",
+          "lastError": "策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）"
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRWLXOMUSDT:5m",
+          "lastId": "1797594300",
+          "updatedAt": "2026-12-18T11:50:02Z"
+        },
+        "maxOpenTime": "2026-12-18T11:45:00Z"
+      }
+    },
+    {
+      "label": "pathA-recovered-k2",
+      "at": "2026-12-18T11:55:05Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "HEALTHY",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:50:00Z",
+            "hint": null,
+            "at": "2026-12-18T11:50:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "最新 K 线 2026-12-18T11:50:00Z 已触发信号（BUY）",
+            "hint": null,
+            "at": "2026-12-18T11:55:02.209998Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 1 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": {
+          "signal": {
+            "id": 515,
+            "side": "BUY",
+            "barTime": "2026-12-18T11:50:00Z",
+            "createdAt": "2026-12-18T11:55:02.209998Z"
+          },
+          "plan": {
+            "publicId": "415eea95-fe96-4a8d-b16e-7f3135334f1e",
+            "status": "EXECUTED",
+            "origin": "SIGNAL",
+            "executionNote": null,
+            "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+            "createdAt": "2026-12-18T11:55:04.592548Z"
+          },
+          "order": {
+            "publicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+            "status": "FILLED",
+            "side": "BUY",
+            "quantity": "0.62111801",
+            "price": "115",
+            "rejectReason": null,
+            "createdAt": "2026-12-18T11:55:04.716052Z"
+          },
+          "lastShadow": null
+        }
+      },
+      "snapshot": {
+        "signals": {
+          "total": 1,
+          "items": [
+            {
+              "id": 515,
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-18T11:50:00Z",
+              "stop": "106.95",
+              "target": "139.15",
+              "reason": null,
+              "createdAt": "2026-12-18T11:55:02.209998Z"
+            }
+          ]
+        },
+        "plans": {
+          "total": 1,
+          "items": [
+            {
+              "publicId": "415eea95-fe96-4a8d-b16e-7f3135334f1e",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "LONG",
+              "status": "EXECUTED",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "115",
+              "stop": "106.95",
+              "target": "139.15",
+              "qty": "0.62111801",
+              "executionNote": null,
+              "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "createdAt": "2026-12-18T11:55:04.592548Z"
+            }
+          ]
+        },
+        "orders": {
+          "total": 1,
+          "items": [
+            {
+              "publicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "accountPublicId": "ec1caa32-d967-4538-a294-54cd95fae5a6",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.62111801",
+              "price": "115",
+              "orderType": "MARKET",
+              "limitPrice": null,
+              "status": "FILLED",
+              "mode": "PAPER",
+              "autoExecuted": true,
+              "clientOrderId": "plan-415eea95-fe96-4a8d-b16e-7f3135334f1e",
+              "rejectReason": null,
+              "strategyPublicId": "c426737d-36e0-48a1-b89e-91d392678ecf",
+              "createdAt": "2026-12-18T11:55:04.716052Z",
+              "updatedAt": "2026-12-18T11:55:04.748599Z",
+              "venueOrderId": null,
+              "connectionPublicId": null,
+              "signal": {
+                "id": 515,
+                "side": "BUY",
+                "strength": "0.6",
+                "barTime": "2026-12-18T11:50:00Z",
+                "createdAt": "2026-12-18T11:55:02.209998Z"
+              },
+              "direction": "LONG",
+              "positionEffect": "OPEN",
+              "leverage": 2,
+              "margin": "35.714285575",
+              "orderSource": "PLAN"
+            }
+          ]
+        },
+        "fills": {
+          "total": 1,
+          "items": [
+            {
+              "id": 113,
+              "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.62111801",
+              "price": "115",
+              "fee": "0",
+              "createdAt": "2026-12-18T11:55:04.748599Z"
+            }
+          ]
+        },
+        "positions": {
+          "total": 1,
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "quantity": "0.62111801",
+              "avgPrice": "115",
+              "instrumentName": "PIRWLXOMUSDT",
+              "side": "LONG",
+              "markPrice": "115",
+              "markPriceSource": "CANDLE",
+              "marketValue": "71.42857115",
+              "unrealizedPnl": "0",
+              "unrealizedPnlPct": "0",
+              "currency": "USDT",
+              "stopPrice": "106.95",
+              "targetPrice": "139.15",
+              "sourceFillCount": 1,
+              "firstFillAt": "2026-12-18T11:55:04.748599Z",
+              "lastFillAt": "2026-12-18T11:55:04.748599Z",
+              "source": "FILLS",
+              "leverage": 2,
+              "margin": "35.714285575",
+              "liquidationPrice": "58.075",
+              "marginReturnPct": "0",
+              "allocationPublicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62"
+            }
+          ]
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1056,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.576954Z"
+          },
+          {
+            "id": 1052,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRWLXOMUSDT R13-2 indicator-ref（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.395470Z"
+          }
+        ]
+      },
+      "cash": "9964.285714425",
+      "sql": {
+        "strategy": {
+          "status": "ACTIVE",
+          "errorCount": "0",
+          "lastError": ""
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRWLXOMUSDT:5m",
+          "lastId": "1797594600",
+          "updatedAt": "2026-12-18T11:55:02Z"
+        },
+        "maxOpenTime": "2026-12-18T11:50:00Z"
+      }
+    },
+    {
+      "label": "pathB-indicator-error",
+      "at": "2026-12-18T12:00:03Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "HEALTHY",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:55:00Z",
+            "hint": null,
+            "at": "2026-12-18T11:55:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "行情正常：最新 K 线 2026-12-18T11:55:00Z 已评估，未触发信号（无触发）",
+            "hint": null,
+            "at": "2026-12-18T11:55:00Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 1 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": {
+          "signal": {
+            "id": 515,
+            "side": "BUY",
+            "barTime": "2026-12-18T11:50:00Z",
+            "createdAt": "2026-12-18T11:55:02.209998Z"
+          },
+          "plan": {
+            "publicId": "415eea95-fe96-4a8d-b16e-7f3135334f1e",
+            "status": "EXECUTED",
+            "origin": "SIGNAL",
+            "executionNote": null,
+            "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+            "createdAt": "2026-12-18T11:55:04.592548Z"
+          },
+          "order": {
+            "publicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+            "status": "FILLED",
+            "side": "BUY",
+            "quantity": "0.62111801",
+            "price": "115",
+            "rejectReason": null,
+            "createdAt": "2026-12-18T11:55:04.716052Z"
+          },
+          "lastShadow": null
+        }
+      },
+      "snapshot": {
+        "signals": {
+          "total": 1,
+          "items": [
+            {
+              "id": 515,
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-18T11:50:00Z",
+              "stop": "106.95",
+              "target": "139.15",
+              "reason": null,
+              "createdAt": "2026-12-18T11:55:02.209998Z"
+            }
+          ]
+        },
+        "plans": {
+          "total": 1,
+          "items": [
+            {
+              "publicId": "415eea95-fe96-4a8d-b16e-7f3135334f1e",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "LONG",
+              "status": "EXECUTED",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "115",
+              "stop": "106.95",
+              "target": "139.15",
+              "qty": "0.62111801",
+              "executionNote": null,
+              "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "createdAt": "2026-12-18T11:55:04.592548Z"
+            }
+          ]
+        },
+        "orders": {
+          "total": 1,
+          "items": [
+            {
+              "publicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "accountPublicId": "ec1caa32-d967-4538-a294-54cd95fae5a6",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.62111801",
+              "price": "115",
+              "orderType": "MARKET",
+              "limitPrice": null,
+              "status": "FILLED",
+              "mode": "PAPER",
+              "autoExecuted": true,
+              "clientOrderId": "plan-415eea95-fe96-4a8d-b16e-7f3135334f1e",
+              "rejectReason": null,
+              "strategyPublicId": "c426737d-36e0-48a1-b89e-91d392678ecf",
+              "createdAt": "2026-12-18T11:55:04.716052Z",
+              "updatedAt": "2026-12-18T11:55:04.748599Z",
+              "venueOrderId": null,
+              "connectionPublicId": null,
+              "signal": {
+                "id": 515,
+                "side": "BUY",
+                "strength": "0.6",
+                "barTime": "2026-12-18T11:50:00Z",
+                "createdAt": "2026-12-18T11:55:02.209998Z"
+              },
+              "direction": "LONG",
+              "positionEffect": "OPEN",
+              "leverage": 2,
+              "margin": "35.714285575",
+              "orderSource": "PLAN"
+            }
+          ]
+        },
+        "fills": {
+          "total": 1,
+          "items": [
+            {
+              "id": 113,
+              "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.62111801",
+              "price": "115",
+              "fee": "0",
+              "createdAt": "2026-12-18T11:55:04.748599Z"
+            }
+          ]
+        },
+        "positions": {
+          "total": 1,
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "quantity": "0.62111801",
+              "avgPrice": "115",
+              "instrumentName": "PIRWLXOMUSDT",
+              "side": "LONG",
+              "markPrice": "80",
+              "markPriceSource": "CANDLE",
+              "marketValue": "49.6894408",
+              "unrealizedPnl": "-21.73913035",
+              "unrealizedPnlPct": "-30.4348",
+              "currency": "USDT",
+              "stopPrice": "106.95",
+              "targetPrice": "139.15",
+              "sourceFillCount": 1,
+              "firstFillAt": "2026-12-18T11:55:04.748599Z",
+              "lastFillAt": "2026-12-18T11:55:04.748599Z",
+              "source": "FILLS",
+              "leverage": 2,
+              "margin": "35.714285575",
+              "liquidationPrice": "58.075",
+              "marginReturnPct": "-60.8696",
+              "allocationPublicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62"
+            }
+          ]
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1056,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.576954Z"
+          },
+          {
+            "id": 1052,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRWLXOMUSDT R13-2 indicator-ref（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.395470Z"
+          }
+        ]
+      },
+      "cash": "9964.285714425",
+      "sql": {
+        "strategy": {
+          "status": "ACTIVE",
+          "errorCount": "0",
+          "lastError": ""
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRWLXOMUSDT:5m",
+          "lastId": "1797594900",
+          "updatedAt": "2026-12-18T12:00:02Z"
+        },
+        "maxOpenTime": "2026-12-18T11:55:00Z"
+      }
+    },
+    {
+      "label": "pathB-error",
+      "at": "2026-12-18T12:05:17Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "WARNING",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY_ERROR",
+            "level": "WARN",
+            "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」状态为 ERROR，不可用（指标错误：syntax error (line 2): '(' was never closed (<unknown>, line 2)）；当前有效指标 0 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）",
+            "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停",
+            "at": "2026-12-18T12:05:02.422061Z"
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:00:00Z",
+            "hint": null,
+            "at": "2026-12-18T12:00:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号",
+            "hint": null,
+            "at": "2026-12-18T12:00:00Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 1 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": {
+          "signal": {
+            "id": 515,
+            "side": "BUY",
+            "barTime": "2026-12-18T11:50:00Z",
+            "createdAt": "2026-12-18T11:55:02.209998Z"
+          },
+          "plan": {
+            "publicId": "415eea95-fe96-4a8d-b16e-7f3135334f1e",
+            "status": "EXECUTED",
+            "origin": "SIGNAL",
+            "executionNote": null,
+            "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+            "createdAt": "2026-12-18T11:55:04.592548Z"
+          },
+          "order": {
+            "publicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+            "status": "FILLED",
+            "side": "BUY",
+            "quantity": "0.62111801",
+            "price": "115",
+            "rejectReason": null,
+            "createdAt": "2026-12-18T11:55:04.716052Z"
+          },
+          "lastShadow": null
+        }
+      },
+      "snapshot": {
+        "signals": {
+          "total": 1,
+          "items": [
+            {
+              "id": 515,
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-18T11:50:00Z",
+              "stop": "106.95",
+              "target": "139.15",
+              "reason": null,
+              "createdAt": "2026-12-18T11:55:02.209998Z"
+            }
+          ]
+        },
+        "plans": {
+          "total": 1,
+          "items": [
+            {
+              "publicId": "415eea95-fe96-4a8d-b16e-7f3135334f1e",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "LONG",
+              "status": "EXECUTED",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "115",
+              "stop": "106.95",
+              "target": "139.15",
+              "qty": "0.62111801",
+              "executionNote": null,
+              "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "createdAt": "2026-12-18T11:55:04.592548Z"
+            }
+          ]
+        },
+        "orders": {
+          "total": 1,
+          "items": [
+            {
+              "publicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "accountPublicId": "ec1caa32-d967-4538-a294-54cd95fae5a6",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.62111801",
+              "price": "115",
+              "orderType": "MARKET",
+              "limitPrice": null,
+              "status": "FILLED",
+              "mode": "PAPER",
+              "autoExecuted": true,
+              "clientOrderId": "plan-415eea95-fe96-4a8d-b16e-7f3135334f1e",
+              "rejectReason": null,
+              "strategyPublicId": "c426737d-36e0-48a1-b89e-91d392678ecf",
+              "createdAt": "2026-12-18T11:55:04.716052Z",
+              "updatedAt": "2026-12-18T11:55:04.748599Z",
+              "venueOrderId": null,
+              "connectionPublicId": null,
+              "signal": {
+                "id": 515,
+                "side": "BUY",
+                "strength": "0.6",
+                "barTime": "2026-12-18T11:50:00Z",
+                "createdAt": "2026-12-18T11:55:02.209998Z"
+              },
+              "direction": "LONG",
+              "positionEffect": "OPEN",
+              "leverage": 2,
+              "margin": "35.714285575",
+              "orderSource": "PLAN"
+            }
+          ]
+        },
+        "fills": {
+          "total": 1,
+          "items": [
+            {
+              "id": 113,
+              "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.62111801",
+              "price": "115",
+              "fee": "0",
+              "createdAt": "2026-12-18T11:55:04.748599Z"
+            }
+          ]
+        },
+        "positions": {
+          "total": 1,
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "quantity": "0.62111801",
+              "avgPrice": "115",
+              "instrumentName": "PIRWLXOMUSDT",
+              "side": "LONG",
+              "markPrice": "118",
+              "markPriceSource": "CANDLE",
+              "marketValue": "73.29192518",
+              "unrealizedPnl": "1.86335403",
+              "unrealizedPnlPct": "2.6087",
+              "currency": "USDT",
+              "stopPrice": "106.95",
+              "targetPrice": "139.15",
+              "sourceFillCount": 1,
+              "firstFillAt": "2026-12-18T11:55:04.748599Z",
+              "lastFillAt": "2026-12-18T11:55:04.748599Z",
+              "source": "FILLS",
+              "leverage": 2,
+              "margin": "35.714285575",
+              "liquidationPrice": "58.075",
+              "marginReturnPct": "5.2174",
+              "allocationPublicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62"
+            }
+          ]
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1056,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.576954Z"
+          },
+          {
+            "id": 1052,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRWLXOMUSDT R13-2 indicator-ref（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.395470Z"
+          }
+        ]
+      },
+      "cash": "9964.285714425",
+      "sql": {
+        "strategy": {
+          "status": "ACTIVE",
+          "errorCount": "1",
+          "lastError": "策略引用的指标「PIRWLXOMUSDT SMA3」状态为 ERROR，不可用（指标错误：syntax error (line 2): '(' was never closed (<unknown>, line 2)）；当前有效指标 0 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）"
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRWLXOMUSDT:5m",
+          "lastId": "1797595200",
+          "updatedAt": "2026-12-18T12:05:02Z"
+        },
+        "maxOpenTime": "2026-12-18T12:00:00Z"
+      }
+    },
+    {
+      "label": "pathB-reset-k5",
+      "at": "2026-12-18T12:10:03Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "HEALTHY",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:05:00Z",
+            "hint": null,
+            "at": "2026-12-18T12:05:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "行情正常：最新 K 线 2026-12-18T12:05:00Z 已评估，未触发信号（无触发）",
+            "hint": null,
+            "at": "2026-12-18T12:05:00Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 1 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": {
+          "signal": {
+            "id": 515,
+            "side": "BUY",
+            "barTime": "2026-12-18T11:50:00Z",
+            "createdAt": "2026-12-18T11:55:02.209998Z"
+          },
+          "plan": {
+            "publicId": "415eea95-fe96-4a8d-b16e-7f3135334f1e",
+            "status": "EXECUTED",
+            "origin": "SIGNAL",
+            "executionNote": null,
+            "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+            "createdAt": "2026-12-18T11:55:04.592548Z"
+          },
+          "order": {
+            "publicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+            "status": "FILLED",
+            "side": "BUY",
+            "quantity": "0.62111801",
+            "price": "115",
+            "rejectReason": null,
+            "createdAt": "2026-12-18T11:55:04.716052Z"
+          },
+          "lastShadow": null
+        }
+      },
+      "snapshot": {
+        "signals": {
+          "total": 1,
+          "items": [
+            {
+              "id": 515,
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-18T11:50:00Z",
+              "stop": "106.95",
+              "target": "139.15",
+              "reason": null,
+              "createdAt": "2026-12-18T11:55:02.209998Z"
+            }
+          ]
+        },
+        "plans": {
+          "total": 1,
+          "items": [
+            {
+              "publicId": "415eea95-fe96-4a8d-b16e-7f3135334f1e",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "LONG",
+              "status": "EXECUTED",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "115",
+              "stop": "106.95",
+              "target": "139.15",
+              "qty": "0.62111801",
+              "executionNote": null,
+              "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "createdAt": "2026-12-18T11:55:04.592548Z"
+            }
+          ]
+        },
+        "orders": {
+          "total": 1,
+          "items": [
+            {
+              "publicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "accountPublicId": "ec1caa32-d967-4538-a294-54cd95fae5a6",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.62111801",
+              "price": "115",
+              "orderType": "MARKET",
+              "limitPrice": null,
+              "status": "FILLED",
+              "mode": "PAPER",
+              "autoExecuted": true,
+              "clientOrderId": "plan-415eea95-fe96-4a8d-b16e-7f3135334f1e",
+              "rejectReason": null,
+              "strategyPublicId": "c426737d-36e0-48a1-b89e-91d392678ecf",
+              "createdAt": "2026-12-18T11:55:04.716052Z",
+              "updatedAt": "2026-12-18T11:55:04.748599Z",
+              "venueOrderId": null,
+              "connectionPublicId": null,
+              "signal": {
+                "id": 515,
+                "side": "BUY",
+                "strength": "0.6",
+                "barTime": "2026-12-18T11:50:00Z",
+                "createdAt": "2026-12-18T11:55:02.209998Z"
+              },
+              "direction": "LONG",
+              "positionEffect": "OPEN",
+              "leverage": 2,
+              "margin": "35.714285575",
+              "orderSource": "PLAN"
+            }
+          ]
+        },
+        "fills": {
+          "total": 1,
+          "items": [
+            {
+              "id": 113,
+              "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.62111801",
+              "price": "115",
+              "fee": "0",
+              "createdAt": "2026-12-18T11:55:04.748599Z"
+            }
+          ]
+        },
+        "positions": {
+          "total": 1,
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "quantity": "0.62111801",
+              "avgPrice": "115",
+              "instrumentName": "PIRWLXOMUSDT",
+              "side": "LONG",
+              "markPrice": "70",
+              "markPriceSource": "CANDLE",
+              "marketValue": "43.4782607",
+              "unrealizedPnl": "-27.95031045",
+              "unrealizedPnlPct": "-39.1304",
+              "currency": "USDT",
+              "stopPrice": "106.95",
+              "targetPrice": "139.15",
+              "sourceFillCount": 1,
+              "firstFillAt": "2026-12-18T11:55:04.748599Z",
+              "lastFillAt": "2026-12-18T11:55:04.748599Z",
+              "source": "FILLS",
+              "leverage": 2,
+              "margin": "35.714285575",
+              "liquidationPrice": "58.075",
+              "marginReturnPct": "-78.2609",
+              "allocationPublicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62"
+            }
+          ]
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1056,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.576954Z"
+          },
+          {
+            "id": 1052,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRWLXOMUSDT R13-2 indicator-ref（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.395470Z"
+          }
+        ]
+      },
+      "cash": "9964.285714425",
+      "sql": {
+        "strategy": {
+          "status": "ACTIVE",
+          "errorCount": "0",
+          "lastError": ""
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRWLXOMUSDT:5m",
+          "lastId": "1797595500",
+          "updatedAt": "2026-12-18T12:10:02Z"
+        },
+        "maxOpenTime": "2026-12-18T12:05:00Z"
+      }
+    },
+    {
+      "label": "pathB-k6-fill",
+      "at": "2026-12-18T12:15:04Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "HEALTHY",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:10:00Z",
+            "hint": null,
+            "at": "2026-12-18T12:10:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "最新 K 线 2026-12-18T12:10:00Z 已触发信号（BUY）",
+            "hint": null,
+            "at": "2026-12-18T12:15:02.333743Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 2 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": {
+          "signal": {
+            "id": 518,
+            "side": "BUY",
+            "barTime": "2026-12-18T12:10:00Z",
+            "createdAt": "2026-12-18T12:15:02.333743Z"
+          },
+          "plan": {
+            "publicId": "ebfbc44c-d101-43c2-a46f-d7adf25c2955",
+            "status": "EXECUTED",
+            "origin": "SIGNAL",
+            "executionNote": null,
+            "orderPublicId": "69eada46-e156-4e04-adf2-2e744c3873bc",
+            "createdAt": "2026-12-18T12:15:02.498264Z"
+          },
+          "order": {
+            "publicId": "69eada46-e156-4e04-adf2-2e744c3873bc",
+            "status": "FILLED",
+            "side": "BUY",
+            "quantity": "0.59523809",
+            "price": "120",
+            "rejectReason": null,
+            "createdAt": "2026-12-18T12:15:02.558114Z"
+          },
+          "lastShadow": null
+        }
+      },
+      "snapshot": {
+        "signals": {
+          "total": 2,
+          "items": [
+            {
+              "id": 518,
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-18T12:10:00Z",
+              "stop": "111.6",
+              "target": "145.2",
+              "reason": null,
+              "createdAt": "2026-12-18T12:15:02.333743Z"
+            },
+            {
+              "id": 515,
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-18T11:50:00Z",
+              "stop": "106.95",
+              "target": "139.15",
+              "reason": null,
+              "createdAt": "2026-12-18T11:55:02.209998Z"
+            }
+          ]
+        },
+        "plans": {
+          "total": 2,
+          "items": [
+            {
+              "publicId": "ebfbc44c-d101-43c2-a46f-d7adf25c2955",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "LONG",
+              "status": "EXECUTED",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "120",
+              "stop": "111.6",
+              "target": "145.2",
+              "qty": "0.59523809",
+              "executionNote": null,
+              "orderPublicId": "69eada46-e156-4e04-adf2-2e744c3873bc",
+              "createdAt": "2026-12-18T12:15:02.498264Z"
+            },
+            {
+              "publicId": "415eea95-fe96-4a8d-b16e-7f3135334f1e",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "LONG",
+              "status": "EXECUTED",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "115",
+              "stop": "106.95",
+              "target": "139.15",
+              "qty": "0.62111801",
+              "executionNote": null,
+              "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "createdAt": "2026-12-18T11:55:04.592548Z"
+            }
+          ]
+        },
+        "orders": {
+          "total": 2,
+          "items": [
+            {
+              "publicId": "69eada46-e156-4e04-adf2-2e744c3873bc",
+              "accountPublicId": "ec1caa32-d967-4538-a294-54cd95fae5a6",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.59523809",
+              "price": "120",
+              "orderType": "MARKET",
+              "limitPrice": null,
+              "status": "FILLED",
+              "mode": "PAPER",
+              "autoExecuted": true,
+              "clientOrderId": "plan-ebfbc44c-d101-43c2-a46f-d7adf25c2955",
+              "rejectReason": null,
+              "strategyPublicId": "c426737d-36e0-48a1-b89e-91d392678ecf",
+              "createdAt": "2026-12-18T12:15:02.558114Z",
+              "updatedAt": "2026-12-18T12:15:03.586016Z",
+              "venueOrderId": null,
+              "connectionPublicId": null,
+              "signal": {
+                "id": 518,
+                "side": "BUY",
+                "strength": "0.6",
+                "barTime": "2026-12-18T12:10:00Z",
+                "createdAt": "2026-12-18T12:15:02.333743Z"
+              },
+              "direction": "LONG",
+              "positionEffect": "OPEN",
+              "leverage": 2,
+              "margin": "35.7142854",
+              "orderSource": "PLAN"
+            },
+            {
+              "publicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "accountPublicId": "ec1caa32-d967-4538-a294-54cd95fae5a6",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.62111801",
+              "price": "115",
+              "orderType": "MARKET",
+              "limitPrice": null,
+              "status": "FILLED",
+              "mode": "PAPER",
+              "autoExecuted": true,
+              "clientOrderId": "plan-415eea95-fe96-4a8d-b16e-7f3135334f1e",
+              "rejectReason": null,
+              "strategyPublicId": "c426737d-36e0-48a1-b89e-91d392678ecf",
+              "createdAt": "2026-12-18T11:55:04.716052Z",
+              "updatedAt": "2026-12-18T11:55:04.748599Z",
+              "venueOrderId": null,
+              "connectionPublicId": null,
+              "signal": {
+                "id": 515,
+                "side": "BUY",
+                "strength": "0.6",
+                "barTime": "2026-12-18T11:50:00Z",
+                "createdAt": "2026-12-18T11:55:02.209998Z"
+              },
+              "direction": "LONG",
+              "positionEffect": "OPEN",
+              "leverage": 2,
+              "margin": "35.714285575",
+              "orderSource": "PLAN"
+            }
+          ]
+        },
+        "fills": {
+          "total": 2,
+          "items": [
+            {
+              "id": 116,
+              "orderPublicId": "69eada46-e156-4e04-adf2-2e744c3873bc",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.59523809",
+              "price": "120",
+              "fee": "0",
+              "createdAt": "2026-12-18T12:15:03.586016Z"
+            },
+            {
+              "id": 113,
+              "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.62111801",
+              "price": "115",
+              "fee": "0",
+              "createdAt": "2026-12-18T11:55:04.748599Z"
+            }
+          ]
+        },
+        "positions": {
+          "total": 1,
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "quantity": "1.2163561",
+              "avgPrice": "117.446808504516070582",
+              "instrumentName": "PIRWLXOMUSDT",
+              "side": "LONG",
+              "markPrice": "120",
+              "markPriceSource": "CANDLE",
+              "marketValue": "145.962732",
+              "unrealizedPnl": "3.1055900499999999995537498",
+              "unrealizedPnlPct": "2.1739",
+              "currency": "USDT",
+              "stopPrice": "111.6",
+              "targetPrice": "145.2",
+              "sourceFillCount": 2,
+              "firstFillAt": "2026-12-18T11:55:04.748599Z",
+              "lastFillAt": "2026-12-18T12:15:03.586016Z",
+              "source": "FILLS",
+              "leverage": 2,
+              "margin": "71.428570975",
+              "liquidationPrice": "59.310638294780615644",
+              "marginReturnPct": "4.3478",
+              "allocationPublicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62"
+            }
+          ]
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1056,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.576954Z"
+          },
+          {
+            "id": 1052,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRWLXOMUSDT R13-2 indicator-ref（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.395470Z"
+          }
+        ]
+      },
+      "cash": "9928.571429025",
+      "sql": {
+        "strategy": {
+          "status": "ACTIVE",
+          "errorCount": "0",
+          "lastError": ""
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRWLXOMUSDT:5m",
+          "lastId": "1797595800",
+          "updatedAt": "2026-12-18T12:15:02Z"
+        },
+        "maxOpenTime": "2026-12-18T12:10:00Z"
+      }
+    },
+    {
+      "label": "pathC-error",
+      "at": "2026-12-18T12:20:17Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "WARNING",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY_ERROR",
+            "level": "WARN",
+            "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 0 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）",
+            "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停",
+            "at": "2026-12-18T12:20:02.161551Z"
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:15:00Z",
+            "hint": null,
+            "at": "2026-12-18T12:15:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "最新 K 线 2026-12-18T12:15:00Z 已处理：策略报错，未产生信号",
+            "hint": null,
+            "at": "2026-12-18T12:15:00Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 2 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": {
+          "signal": {
+            "id": 518,
+            "side": "BUY",
+            "barTime": "2026-12-18T12:10:00Z",
+            "createdAt": "2026-12-18T12:15:02.333743Z"
+          },
+          "plan": {
+            "publicId": "ebfbc44c-d101-43c2-a46f-d7adf25c2955",
+            "status": "EXECUTED",
+            "origin": "SIGNAL",
+            "executionNote": null,
+            "orderPublicId": "69eada46-e156-4e04-adf2-2e744c3873bc",
+            "createdAt": "2026-12-18T12:15:02.498264Z"
+          },
+          "order": {
+            "publicId": "69eada46-e156-4e04-adf2-2e744c3873bc",
+            "status": "FILLED",
+            "side": "BUY",
+            "quantity": "0.59523809",
+            "price": "120",
+            "rejectReason": null,
+            "createdAt": "2026-12-18T12:15:02.558114Z"
+          },
+          "lastShadow": null
+        }
+      },
+      "snapshot": {
+        "signals": {
+          "total": 2,
+          "items": [
+            {
+              "id": 518,
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-18T12:10:00Z",
+              "stop": "111.6",
+              "target": "145.2",
+              "reason": null,
+              "createdAt": "2026-12-18T12:15:02.333743Z"
+            },
+            {
+              "id": 515,
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-18T11:50:00Z",
+              "stop": "106.95",
+              "target": "139.15",
+              "reason": null,
+              "createdAt": "2026-12-18T11:55:02.209998Z"
+            }
+          ]
+        },
+        "plans": {
+          "total": 2,
+          "items": [
+            {
+              "publicId": "ebfbc44c-d101-43c2-a46f-d7adf25c2955",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "LONG",
+              "status": "EXECUTED",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "120",
+              "stop": "111.6",
+              "target": "145.2",
+              "qty": "0.59523809",
+              "executionNote": null,
+              "orderPublicId": "69eada46-e156-4e04-adf2-2e744c3873bc",
+              "createdAt": "2026-12-18T12:15:02.498264Z"
+            },
+            {
+              "publicId": "415eea95-fe96-4a8d-b16e-7f3135334f1e",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "LONG",
+              "status": "EXECUTED",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "115",
+              "stop": "106.95",
+              "target": "139.15",
+              "qty": "0.62111801",
+              "executionNote": null,
+              "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "createdAt": "2026-12-18T11:55:04.592548Z"
+            }
+          ]
+        },
+        "orders": {
+          "total": 2,
+          "items": [
+            {
+              "publicId": "69eada46-e156-4e04-adf2-2e744c3873bc",
+              "accountPublicId": "ec1caa32-d967-4538-a294-54cd95fae5a6",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.59523809",
+              "price": "120",
+              "orderType": "MARKET",
+              "limitPrice": null,
+              "status": "FILLED",
+              "mode": "PAPER",
+              "autoExecuted": true,
+              "clientOrderId": "plan-ebfbc44c-d101-43c2-a46f-d7adf25c2955",
+              "rejectReason": null,
+              "strategyPublicId": "c426737d-36e0-48a1-b89e-91d392678ecf",
+              "createdAt": "2026-12-18T12:15:02.558114Z",
+              "updatedAt": "2026-12-18T12:15:03.586016Z",
+              "venueOrderId": null,
+              "connectionPublicId": null,
+              "signal": {
+                "id": 518,
+                "side": "BUY",
+                "strength": "0.6",
+                "barTime": "2026-12-18T12:10:00Z",
+                "createdAt": "2026-12-18T12:15:02.333743Z"
+              },
+              "direction": "LONG",
+              "positionEffect": "OPEN",
+              "leverage": 2,
+              "margin": "35.7142854",
+              "orderSource": "PLAN"
+            },
+            {
+              "publicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "accountPublicId": "ec1caa32-d967-4538-a294-54cd95fae5a6",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.62111801",
+              "price": "115",
+              "orderType": "MARKET",
+              "limitPrice": null,
+              "status": "FILLED",
+              "mode": "PAPER",
+              "autoExecuted": true,
+              "clientOrderId": "plan-415eea95-fe96-4a8d-b16e-7f3135334f1e",
+              "rejectReason": null,
+              "strategyPublicId": "c426737d-36e0-48a1-b89e-91d392678ecf",
+              "createdAt": "2026-12-18T11:55:04.716052Z",
+              "updatedAt": "2026-12-18T11:55:04.748599Z",
+              "venueOrderId": null,
+              "connectionPublicId": null,
+              "signal": {
+                "id": 515,
+                "side": "BUY",
+                "strength": "0.6",
+                "barTime": "2026-12-18T11:50:00Z",
+                "createdAt": "2026-12-18T11:55:02.209998Z"
+              },
+              "direction": "LONG",
+              "positionEffect": "OPEN",
+              "leverage": 2,
+              "margin": "35.714285575",
+              "orderSource": "PLAN"
+            }
+          ]
+        },
+        "fills": {
+          "total": 2,
+          "items": [
+            {
+              "id": 116,
+              "orderPublicId": "69eada46-e156-4e04-adf2-2e744c3873bc",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.59523809",
+              "price": "120",
+              "fee": "0",
+              "createdAt": "2026-12-18T12:15:03.586016Z"
+            },
+            {
+              "id": 113,
+              "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.62111801",
+              "price": "115",
+              "fee": "0",
+              "createdAt": "2026-12-18T11:55:04.748599Z"
+            }
+          ]
+        },
+        "positions": {
+          "total": 1,
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "quantity": "1.2163561",
+              "avgPrice": "117.446808504516070582",
+              "instrumentName": "PIRWLXOMUSDT",
+              "side": "LONG",
+              "markPrice": "125",
+              "markPriceSource": "CANDLE",
+              "marketValue": "152.0445125",
+              "unrealizedPnl": "9.1873705499999999995537498",
+              "unrealizedPnlPct": "6.4312",
+              "currency": "USDT",
+              "stopPrice": "111.6",
+              "targetPrice": "145.2",
+              "sourceFillCount": 2,
+              "firstFillAt": "2026-12-18T11:55:04.748599Z",
+              "lastFillAt": "2026-12-18T12:15:03.586016Z",
+              "source": "FILLS",
+              "leverage": 2,
+              "margin": "71.428570975",
+              "liquidationPrice": "59.310638294780615644",
+              "marginReturnPct": "12.8623",
+              "allocationPublicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62"
+            }
+          ]
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1056,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.576954Z"
+          },
+          {
+            "id": 1052,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRWLXOMUSDT R13-2 indicator-ref（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.395470Z"
+          }
+        ]
+      },
+      "cash": "9928.571429025",
+      "sql": {
+        "strategy": {
+          "status": "ACTIVE",
+          "errorCount": "1",
+          "lastError": "策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 0 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）"
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRWLXOMUSDT:5m",
+          "lastId": "1797596100",
+          "updatedAt": "2026-12-18T12:20:02Z"
+        },
+        "maxOpenTime": "2026-12-18T12:15:00Z"
+      }
+    },
+    {
+      "label": "pathC-k9-fill",
+      "at": "2026-12-18T12:30:04Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "HEALTHY",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:25:00Z",
+            "hint": null,
+            "at": "2026-12-18T12:25:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "最新 K 线 2026-12-18T12:25:00Z 已触发信号（BUY）",
+            "hint": null,
+            "at": "2026-12-18T12:30:02.094808Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 3 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": {
+          "signal": {
+            "id": 519,
+            "side": "BUY",
+            "barTime": "2026-12-18T12:25:00Z",
+            "createdAt": "2026-12-18T12:30:02.094808Z"
+          },
+          "plan": {
+            "publicId": "b31dc41c-980c-4d32-a515-40c7aa5183a0",
+            "status": "EXECUTED",
+            "origin": "SIGNAL",
+            "executionNote": null,
+            "orderPublicId": "9f620bd9-d4ef-4137-bb19-1c201b8cf72e",
+            "createdAt": "2026-12-18T12:30:03.194930Z"
+          },
+          "order": {
+            "publicId": "9f620bd9-d4ef-4137-bb19-1c201b8cf72e",
+            "status": "FILLED",
+            "side": "BUY",
+            "quantity": "0.56689342",
+            "price": "126",
+            "rejectReason": null,
+            "createdAt": "2026-12-18T12:30:03.267382Z"
+          },
+          "lastShadow": null
+        }
+      },
+      "snapshot": {
+        "signals": {
+          "total": 3,
+          "items": [
+            {
+              "id": 519,
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-18T12:25:00Z",
+              "stop": "117.18",
+              "target": "152.46",
+              "reason": null,
+              "createdAt": "2026-12-18T12:30:02.094808Z"
+            },
+            {
+              "id": 518,
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-18T12:10:00Z",
+              "stop": "111.6",
+              "target": "145.2",
+              "reason": null,
+              "createdAt": "2026-12-18T12:15:02.333743Z"
+            },
+            {
+              "id": 515,
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-18T11:50:00Z",
+              "stop": "106.95",
+              "target": "139.15",
+              "reason": null,
+              "createdAt": "2026-12-18T11:55:02.209998Z"
+            }
+          ]
+        },
+        "plans": {
+          "total": 3,
+          "items": [
+            {
+              "publicId": "b31dc41c-980c-4d32-a515-40c7aa5183a0",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "LONG",
+              "status": "EXECUTED",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "126",
+              "stop": "117.18",
+              "target": "152.46",
+              "qty": "0.56689342",
+              "executionNote": null,
+              "orderPublicId": "9f620bd9-d4ef-4137-bb19-1c201b8cf72e",
+              "createdAt": "2026-12-18T12:30:03.194930Z"
+            },
+            {
+              "publicId": "ebfbc44c-d101-43c2-a46f-d7adf25c2955",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "LONG",
+              "status": "EXECUTED",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "120",
+              "stop": "111.6",
+              "target": "145.2",
+              "qty": "0.59523809",
+              "executionNote": null,
+              "orderPublicId": "69eada46-e156-4e04-adf2-2e744c3873bc",
+              "createdAt": "2026-12-18T12:15:02.498264Z"
+            },
+            {
+              "publicId": "415eea95-fe96-4a8d-b16e-7f3135334f1e",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "LONG",
+              "status": "EXECUTED",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "115",
+              "stop": "106.95",
+              "target": "139.15",
+              "qty": "0.62111801",
+              "executionNote": null,
+              "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "createdAt": "2026-12-18T11:55:04.592548Z"
+            }
+          ]
+        },
+        "orders": {
+          "total": 3,
+          "items": [
+            {
+              "publicId": "9f620bd9-d4ef-4137-bb19-1c201b8cf72e",
+              "accountPublicId": "ec1caa32-d967-4538-a294-54cd95fae5a6",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.56689342",
+              "price": "126",
+              "orderType": "MARKET",
+              "limitPrice": null,
+              "status": "FILLED",
+              "mode": "PAPER",
+              "autoExecuted": true,
+              "clientOrderId": "plan-b31dc41c-980c-4d32-a515-40c7aa5183a0",
+              "rejectReason": null,
+              "strategyPublicId": "c426737d-36e0-48a1-b89e-91d392678ecf",
+              "createdAt": "2026-12-18T12:30:03.267382Z",
+              "updatedAt": "2026-12-18T12:30:04.012685Z",
+              "venueOrderId": null,
+              "connectionPublicId": null,
+              "signal": {
+                "id": 519,
+                "side": "BUY",
+                "strength": "0.6",
+                "barTime": "2026-12-18T12:25:00Z",
+                "createdAt": "2026-12-18T12:30:02.094808Z"
+              },
+              "direction": "LONG",
+              "positionEffect": "OPEN",
+              "leverage": 2,
+              "margin": "35.71428546",
+              "orderSource": "PLAN"
+            },
+            {
+              "publicId": "69eada46-e156-4e04-adf2-2e744c3873bc",
+              "accountPublicId": "ec1caa32-d967-4538-a294-54cd95fae5a6",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.59523809",
+              "price": "120",
+              "orderType": "MARKET",
+              "limitPrice": null,
+              "status": "FILLED",
+              "mode": "PAPER",
+              "autoExecuted": true,
+              "clientOrderId": "plan-ebfbc44c-d101-43c2-a46f-d7adf25c2955",
+              "rejectReason": null,
+              "strategyPublicId": "c426737d-36e0-48a1-b89e-91d392678ecf",
+              "createdAt": "2026-12-18T12:15:02.558114Z",
+              "updatedAt": "2026-12-18T12:15:03.586016Z",
+              "venueOrderId": null,
+              "connectionPublicId": null,
+              "signal": {
+                "id": 518,
+                "side": "BUY",
+                "strength": "0.6",
+                "barTime": "2026-12-18T12:10:00Z",
+                "createdAt": "2026-12-18T12:15:02.333743Z"
+              },
+              "direction": "LONG",
+              "positionEffect": "OPEN",
+              "leverage": 2,
+              "margin": "35.7142854",
+              "orderSource": "PLAN"
+            },
+            {
+              "publicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "accountPublicId": "ec1caa32-d967-4538-a294-54cd95fae5a6",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.62111801",
+              "price": "115",
+              "orderType": "MARKET",
+              "limitPrice": null,
+              "status": "FILLED",
+              "mode": "PAPER",
+              "autoExecuted": true,
+              "clientOrderId": "plan-415eea95-fe96-4a8d-b16e-7f3135334f1e",
+              "rejectReason": null,
+              "strategyPublicId": "c426737d-36e0-48a1-b89e-91d392678ecf",
+              "createdAt": "2026-12-18T11:55:04.716052Z",
+              "updatedAt": "2026-12-18T11:55:04.748599Z",
+              "venueOrderId": null,
+              "connectionPublicId": null,
+              "signal": {
+                "id": 515,
+                "side": "BUY",
+                "strength": "0.6",
+                "barTime": "2026-12-18T11:50:00Z",
+                "createdAt": "2026-12-18T11:55:02.209998Z"
+              },
+              "direction": "LONG",
+              "positionEffect": "OPEN",
+              "leverage": 2,
+              "margin": "35.714285575",
+              "orderSource": "PLAN"
+            }
+          ]
+        },
+        "fills": {
+          "total": 3,
+          "items": [
+            {
+              "id": 117,
+              "orderPublicId": "9f620bd9-d4ef-4137-bb19-1c201b8cf72e",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.56689342",
+              "price": "126",
+              "fee": "0",
+              "createdAt": "2026-12-18T12:30:04.012685Z"
+            },
+            {
+              "id": 116,
+              "orderPublicId": "69eada46-e156-4e04-adf2-2e744c3873bc",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.59523809",
+              "price": "120",
+              "fee": "0",
+              "createdAt": "2026-12-18T12:15:03.586016Z"
+            },
+            {
+              "id": 113,
+              "orderPublicId": "56091b15-fba8-40ec-b2ad-816ed205b83e",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "side": "BUY",
+              "quantity": "0.62111801",
+              "price": "115",
+              "fee": "0",
+              "createdAt": "2026-12-18T11:55:04.748599Z"
+            }
+          ]
+        },
+        "positions": {
+          "total": 1,
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "quantity": "1.78324952",
+              "avgPrice": "120.165860395128551612",
+              "instrumentName": "PIRWLXOMUSDT",
+              "side": "LONG",
+              "markPrice": "126",
+              "markPriceSource": "CANDLE",
+              "marketValue": "224.68943952",
+              "unrealizedPnl": "10.40372664999999999960577376",
+              "unrealizedPnlPct": "4.8551",
+              "currency": "USDT",
+              "stopPrice": "117.18",
+              "targetPrice": "152.46",
+              "sourceFillCount": 3,
+              "firstFillAt": "2026-12-18T11:55:04.748599Z",
+              "lastFillAt": "2026-12-18T12:30:04.012685Z",
+              "source": "FILLS",
+              "leverage": 2,
+              "margin": "107.142856435",
+              "liquidationPrice": "60.683759499539918564",
+              "marginReturnPct": "9.7101",
+              "allocationPublicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62"
+            }
+          ]
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1056,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.576954Z"
+          },
+          {
+            "id": 1052,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRWLXOMUSDT R13-2 indicator-ref（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.395470Z"
+          }
+        ]
+      },
+      "cash": "9892.857143565",
+      "sql": {
+        "strategy": {
+          "status": "ACTIVE",
+          "errorCount": "0",
+          "lastError": ""
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRWLXOMUSDT:5m",
+          "lastId": "1797596700",
+          "updatedAt": "2026-12-18T12:30:02Z"
+        },
+        "maxOpenTime": "2026-12-18T12:25:00Z"
+      }
+    }
+  ],
+  "uiCapture": {
+    "strategyError": {
+      "listResponse": {
+        "httpStatus": 200,
+        "body": {
+          "items": [
+            {
+              "publicId": "1df369f2-c4c0-4472-bb7b-ab4aa0623fea",
+              "name": "PIRWLXOMUSDT R13-2 indicator-ref",
+              "origin": "MANUAL",
+              "archived": false,
+              "accountPublicId": "ec1caa32-d967-4538-a294-54cd95fae5a6",
+              "accountName": "R13-2 PIRWLXOMUSDT 114107",
+              "accountCategory": "CRYPTO",
+              "accountMode": "PAPER",
+              "accountStatus": "ACTIVE",
+              "strategyPublicId": "c426737d-36e0-48a1-b89e-91d392678ecf",
+              "strategyName": "PIRWLXOMUSDT sma-cross",
+              "strategyStatus": "ACTIVE",
+              "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+              "interval": "5m",
+              "executionMode": "AUTO",
+              "amount": "1000",
+              "usedAmount": "0",
+              "allocatedAmount": "1000",
+              "sharedBucket": true,
+              "allocationPublicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62",
+              "riskPct": "0.5",
+              "maxNotionalPerOrder": null,
+              "maxAutoOrdersPerDay": null,
+              "enabled": true,
+              "status": "RUNNING",
+              "pauseReason": null,
+              "authStatus": null,
+              "lastSignalAt": null,
+              "lastOrderAt": null,
+              "ordersCount": 0,
+              "realizedPnl": "0",
+              "unrealizedPnl": "0",
+              "todayRealizedPnl": "0",
+              "fees": "0",
+              "closedTrades": 0,
+              "winCount": 0,
+              "maxDrawdown": "0",
+              "blockedCount": 0,
+              "profitFactor": null,
+              "expectancy": null,
+              "notes": null,
+              "scheduledStartAt": null,
+              "expiresAt": null,
+              "autoStartAttemptedAt": null,
+              "createdAt": "2026-12-18T11:41:08.385479Z",
+              "updatedAt": "2026-12-18T11:41:08.576952Z"
+            }
+          ],
+          "page": 0,
+          "size": 20,
+          "total": 1,
+          "summary": {
+            "total": 1,
+            "running": 1,
+            "paused": 0,
+            "shadow": 0,
+            "off": 0,
+            "todayOrders": 0,
+            "realizedPnl": "0",
+            "unrealizedPnl": "0",
+            "totalPnl": "0",
+            "todayPnl": "0",
+            "fees": "0",
+            "closedTrades": 0,
+            "winCount": 0,
+            "winRate": null
+          }
+        }
+      },
+      "detail": {
+        "httpStatus": 200,
+        "body": {
+          "publicId": "1df369f2-c4c0-4472-bb7b-ab4aa0623fea",
+          "name": "PIRWLXOMUSDT R13-2 indicator-ref",
+          "origin": "MANUAL",
+          "archived": false,
+          "accountPublicId": "ec1caa32-d967-4538-a294-54cd95fae5a6",
+          "accountName": "R13-2 PIRWLXOMUSDT 114107",
+          "accountCategory": "CRYPTO",
+          "accountMode": "PAPER",
+          "accountStatus": "ACTIVE",
+          "strategyPublicId": "c426737d-36e0-48a1-b89e-91d392678ecf",
+          "strategyName": "PIRWLXOMUSDT sma-cross",
+          "strategyStatus": "ACTIVE",
+          "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+          "interval": "5m",
+          "executionMode": "AUTO",
+          "amount": "1000",
+          "usedAmount": "0",
+          "allocatedAmount": "1000",
+          "sharedBucket": true,
+          "allocationPublicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62",
+          "riskPct": "0.5",
+          "maxNotionalPerOrder": null,
+          "maxAutoOrdersPerDay": null,
+          "enabled": true,
+          "status": "RUNNING",
+          "pauseReason": null,
+          "authStatus": null,
+          "lastSignalAt": null,
+          "lastOrderAt": null,
+          "ordersCount": 0,
+          "realizedPnl": "0",
+          "unrealizedPnl": "0",
+          "todayRealizedPnl": "0",
+          "fees": "0",
+          "closedTrades": 0,
+          "winCount": 0,
+          "maxDrawdown": "0",
+          "blockedCount": 0,
+          "profitFactor": null,
+          "expectancy": null,
+          "notes": null,
+          "scheduledStartAt": null,
+          "expiresAt": null,
+          "autoStartAttemptedAt": null,
+          "createdAt": "2026-12-18T11:41:08.385479Z",
+          "updatedAt": "2026-12-18T11:41:08.576952Z"
+        }
+      },
+      "diagnosis": {
+        "httpStatus": 200,
+        "body": {
+          "status": "WARNING",
+          "checkedAt": "2026-12-18T11:50:17.507241029Z",
+          "checks": [
+            {
+              "code": "ENABLED",
+              "level": "OK",
+              "message": "交易已开启",
+              "hint": null,
+              "at": null
+            },
+            {
+              "code": "ACCOUNT",
+              "level": "OK",
+              "message": "账户状态正常",
+              "hint": null,
+              "at": null
+            },
+            {
+              "code": "RISK",
+              "level": "OK",
+              "message": "风控状态正常",
+              "hint": null,
+              "at": null
+            },
+            {
+              "code": "STRATEGY",
+              "level": "OK",
+              "message": "策略运行中",
+              "hint": null,
+              "at": null
+            },
+            {
+              "code": "STRATEGY_ERROR",
+              "level": "WARN",
+              "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）",
+              "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停",
+              "at": "2026-12-18T11:50:02.556654Z"
+            },
+            {
+              "code": "CANDLE",
+              "level": "OK",
+              "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z",
+              "hint": null,
+              "at": "2026-12-18T11:45:00Z"
+            },
+            {
+              "code": "SIGNAL",
+              "level": "INFO",
+              "message": "最新 K 线 2026-12-18T11:45:00Z 已处理：策略报错，未产生信号",
+              "hint": null,
+              "at": "2026-12-18T11:45:00Z"
+            },
+            {
+              "code": "BUCKET",
+              "level": "OK",
+              "message": "整桶型交易，额度上限为资金桶金额",
+              "hint": null,
+              "at": null
+            },
+            {
+              "code": "TODAY_ORDERS",
+              "level": "INFO",
+              "message": "今日订单 0 笔",
+              "hint": null,
+              "at": null
+            }
+          ],
+          "recentFlow": null
+        }
+      },
+      "signals": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "plans": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "orders": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "fills": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "positions": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "shadow-orders": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "logs": {
+        "httpStatus": 200,
+        "body": {
+          "items": [
+            {
+              "id": 1056,
+              "event": "ENABLED",
+              "level": "INFO",
+              "message": "开启交易：订阅已启用并绑定资金桶",
+              "refType": null,
+              "refPublicId": null,
+              "createdAt": "2026-12-18T11:41:08.576954Z"
+            },
+            {
+              "id": 1052,
+              "event": "CREATED",
+              "level": "INFO",
+              "message": "创建交易：PIRWLXOMUSDT R13-2 indicator-ref（金额 1000）",
+              "refType": null,
+              "refPublicId": null,
+              "createdAt": "2026-12-18T11:41:08.395470Z"
+            }
+          ],
+          "page": 0,
+          "size": 20,
+          "total": 2
+        }
+      },
+      "options": {
+        "httpStatus": 200,
+        "body": {
+          "intervals": [
+            "1m",
+            "5m",
+            "15m",
+            "1h",
+            "4h",
+            "1d",
+            "1w",
+            "1M",
+            "1y"
+          ],
+          "defaultMaxAutoOrdersPerDay": 3,
+          "liveTradingReady": false
+        }
+      },
+      "accounts": {
+        "httpStatus": 200,
+        "body": {
+          "items": [
+            {
+              "publicId": "ec1caa32-d967-4538-a294-54cd95fae5a6",
+              "name": "R13-2 PIRWLXOMUSDT 114107",
+              "mode": "PAPER",
+              "assetClass": "CRYPTO",
+              "currency": "USDT",
+              "cash": "10000",
+              "testAccount": false,
+              "createdAt": "2026-12-18T11:41:07.990138Z",
+              "category": "CRYPTO",
+              "status": "ACTIVE",
+              "venue": "BINANCE",
+              "balanceSource": "SYSTEM",
+              "notes": null,
+              "frozenAt": null,
+              "frozenReason": null,
+              "authStatus": null,
+              "authVerifiedAt": null,
+              "authError": null,
+              "updatedAt": "2026-12-18T11:41:07.990138Z",
+              "equity": "10000",
+              "available": "9000",
+              "feeRate": null
+            }
+          ]
+        }
+      },
+      "strategies": {
+        "httpStatus": 200,
+        "body": {
+          "items": [
+            {
+              "publicId": "c426737d-36e0-48a1-b89e-91d392678ecf",
+              "name": "PIRWLXOMUSDT sma-cross",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": null,
+              "status": "ACTIVE",
+              "errorCount": 1,
+              "lastError": "策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）",
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-18T11:41:08.297365Z"
+              },
+              "createdAt": "2026-12-18T11:41:08.297365Z",
+              "updatedAt": "2026-12-18T11:50:02.556654Z",
+              "isPlatform": false,
+              "builtinKey": null,
+              "ladderLevel": "L0",
+              "strategyRole": null,
+              "strategyGroup": null,
+              "timeframeRole": null
+            },
+            {
+              "publicId": "2442c5c2-00a5-4087-bf0e-c7c7b94597ac",
+              "name": "趋势 + SMC 联动策略（HTF）",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": "4h",
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.463809Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.463809Z",
+              "updatedAt": "2026-12-18T11:40:49.250617Z",
+              "isPlatform": true,
+              "builtinKey": "TREND_SMC_HTF",
+              "ladderLevel": "L0",
+              "strategyRole": "TREND_STRUCTURE",
+              "strategyGroup": "TREND_SMC",
+              "timeframeRole": "HTF"
+            },
+            {
+              "publicId": "abb7b212-d219-4139-9143-52785549b5ad",
+              "name": "趋势 + SMC 联动策略（MTF）",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": "1h",
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.453127Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.453127Z",
+              "updatedAt": "2026-12-18T11:40:49.240773Z",
+              "isPlatform": true,
+              "builtinKey": "TREND_SMC_MTF",
+              "ladderLevel": "L0",
+              "strategyRole": "TREND_STRUCTURE",
+              "strategyGroup": "TREND_SMC",
+              "timeframeRole": "MTF"
+            },
+            {
+              "publicId": "f5ae910a-62e2-465b-b473-1b373d67c59e",
+              "name": "纯 SMC 对照基线（结构 + 区域）",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": null,
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.444110Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.444110Z",
+              "updatedAt": "2026-12-18T11:40:49.231906Z",
+              "isPlatform": true,
+              "builtinKey": "PURE_SMC_BASELINE",
+              "ladderLevel": "L0",
+              "strategyRole": "STRUCTURE",
+              "strategyGroup": null,
+              "timeframeRole": "EXECUTION"
+            },
+            {
+              "publicId": "a7520384-ef3b-49ed-ab4c-21327bd94762",
+              "name": "纯趋势对照基线（Supertrend）",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": null,
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.436015Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.436015Z",
+              "updatedAt": "2026-12-18T11:40:49.223744Z",
+              "isPlatform": true,
+              "builtinKey": "PURE_TREND_BASELINE",
+              "ladderLevel": "L0",
+              "strategyRole": "TREND",
+              "strategyGroup": null,
+              "timeframeRole": "EXECUTION"
+            },
+            {
+              "publicId": "144b325d-dade-46ec-b327-019f05098151",
+              "name": "趋势 + SMC 联动策略",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": "15m",
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.426706Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.426706Z",
+              "updatedAt": "2026-12-18T11:40:49.213514Z",
+              "isPlatform": true,
+              "builtinKey": "TREND_SMC_COMBO",
+              "ladderLevel": "L0",
+              "strategyRole": "TREND_STRUCTURE",
+              "strategyGroup": "TREND_SMC",
+              "timeframeRole": "EXECUTION"
+            },
+            {
+              "publicId": "4b88efbe-e57a-413d-a062-734d2545bc61",
+              "name": "超级趋势特殊形态策略",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": null,
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.406542Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.406542Z",
+              "updatedAt": "2026-12-18T11:40:49.162267Z",
+              "isPlatform": true,
+              "builtinKey": "SUPERTREND_SPECIAL_PATTERNS",
+              "ladderLevel": "L0",
+              "strategyRole": null,
+              "strategyGroup": null,
+              "timeframeRole": null
+            }
+          ]
+        }
+      }
+    }
+  },
+  "B0": "2026-12-18T11:45:00Z",
+  "config": {
+    "apiBase": "http://127.0.0.1:18080",
+    "scenario": "R13-2",
+    "b0": "2026-12-18T11:45:00Z",
+    "withDelete": true
+  },
+  "symbol": "PIRWLXOMUSDT",
+  "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT",
+  "user": {
+    "emailMasked": "pir-r13-indicator-ref-20261218114107-****@***.local",
+    "registerStatus": 201,
+    "registered": true
+  },
+  "accountPublicId": "ec1caa32-d967-4538-a294-54cd95fae5a6",
+  "indicatorName": "PIRWLXOMUSDT SMA3",
+  "indicatorPublicId": "c71219b1-0fd7-4614-82d3-c2c43d7c70f2",
+  "strategyPublicId": "c426737d-36e0-48a1-b89e-91d392678ecf",
+  "tradeTaskPublicId": "1df369f2-c4c0-4472-bb7b-ab4aa0623fea",
+  "allocationPublicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62",
+  "enabledAt": "2026-12-18T11:41:08.576951652Z",
+  "timeline": {
+    "K1": "2026-12-18T11:45:00Z",
+    "K2": "2026-12-18T11:50:00Z",
+    "K3": "2026-12-18T11:55:00Z",
+    "K4": "2026-12-18T12:00:00Z",
+    "K5": "2026-12-18T12:05:00Z",
+    "K6": "2026-12-18T12:10:00Z",
+    "K7": "2026-12-18T12:15:00Z",
+    "K8": "2026-12-18T12:20:00Z",
+    "K9": "2026-12-18T12:25:00Z"
+  },
+  "renamedTo": "PIRWLXOMUSDT SMA3 renamed",
+  "pathA_strategyRow": {
+    "status": "ACTIVE",
+    "errorCount": "1",
+    "lastError": "策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）"
+  },
+  "pathA_strategyRowAfter": {
+    "status": "ACTIVE",
+    "errorCount": "0",
+    "lastError": ""
+  },
+  "accountingPathA": {
+    "cash": "9964.285714425",
+    "notionalSum": "71.42857115",
+    "feeSum": "0",
+    "qtySum": "0.62111801",
+    "leverage": 2,
+    "positionQty": "0.62111801",
+    "positionNotional": "71.42857115",
+    "positionMargin": "35.714285575",
+    "bucketStats": {
+      "publicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62",
+      "allocatedAmount": 1000.0,
+      "usedAmount": 71.42857115,
+      "availableAmount": 928.57142885,
+      "equity": 1000.0,
+      "realizedPnl": -0.03571429,
+      "unrealizedPnl": 0.0,
+      "fees": 0.03571429,
+      "closedTrades": 0,
+      "winCount": 0,
+      "winRate": null,
+      "maxDrawdown": 0,
+      "ordersCount": 1
+    }
+  },
+  "pathB_putInvalid": {
+    "httpStatus": 200,
+    "returnedStatus": "ERROR",
+    "lastError": "syntax error (line 2): '(' was never closed (<unknown>, line 2)",
+    "body": {
+      "publicId": "c71219b1-0fd7-4614-82d3-c2c43d7c70f2",
+      "name": "PIRWLXOMUSDT SMA3",
+      "description": "三期均线（R13-2 指标引用失效探测）",
+      "overlay": false,
+      "warmup": 250,
+      "params": [],
+      "series": [],
+      "status": "ERROR",
+      "lastError": "syntax error (line 2): '(' was never closed (<unknown>, line 2)",
+      "sourceText": "def compute(ctx):\n    return (\n",
+      "createdAt": "2026-12-18T11:41:08.201360Z",
+      "updatedAt": "2026-12-18T12:00:03.384815569Z",
+      "isPlatform": false,
+      "builtinKey": null,
+      "schemaVersion": 0
+    }
+  },
+  "pathB_strategyRow": {
+    "status": "ACTIVE",
+    "errorCount": "1",
+    "lastError": "策略引用的指标「PIRWLXOMUSDT SMA3」状态为 ERROR，不可用（指标错误：syntax error (line 2): '(' was never closed (<unknown>, line 2)）；当前有效指标 0 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）"
+  },
+  "accountingPathB": {
+    "cash": "9928.571429025",
+    "notionalSum": "142.85714195",
+    "feeSum": "0",
+    "qtySum": "1.21635610",
+    "leverage": 2,
+    "positionQty": "1.2163561",
+    "positionNotional": "142.8571419500000000004462502",
+    "positionMargin": "71.428570975",
+    "bucketStats": {
+      "publicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62",
+      "allocatedAmount": 1000.0,
+      "usedAmount": 142.85714195,
+      "availableAmount": 857.14285805,
+      "equity": 1000.0,
+      "realizedPnl": -0.07142857,
+      "unrealizedPnl": 3.10559005,
+      "fees": 0.07142857,
+      "closedTrades": 0,
+      "winCount": 0,
+      "winRate": null,
+      "maxDrawdown": 0,
+      "ordersCount": 2
+    }
+  },
+  "pathC": {
+    "ran": true
+  },
+  "pathC_strategyRow": {
+    "status": "ACTIVE",
+    "errorCount": "1",
+    "lastError": "策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 0 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）"
+  },
+  "recreatedIndicatorPublicId": "a78018bc-d241-4ea3-8a27-855cec2a776e",
+  "accountingPathC": {
+    "cash": "9892.857143565",
+    "notionalSum": "214.28571287",
+    "feeSum": "0",
+    "qtySum": "1.78324952",
+    "leverage": 2,
+    "positionQty": "1.78324952",
+    "positionNotional": "214.2857128700000000003942262",
+    "positionMargin": "107.142856435",
+    "bucketStats": {
+      "publicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62",
+      "allocatedAmount": 1000.0,
+      "usedAmount": 214.28571287,
+      "availableAmount": 785.71428713,
+      "equity": 1000.0,
+      "realizedPnl": -0.10714286,
+      "unrealizedPnl": 10.40372665,
+      "fees": 0.10714286,
+      "closedTrades": 0,
+      "winCount": 0,
+      "winRate": null,
+      "maxDrawdown": 0,
+      "ordersCount": 3
+    }
+  },
+  "cleanup": {
+    "enabled": false,
+    "status": "OFF"
+  }
+}

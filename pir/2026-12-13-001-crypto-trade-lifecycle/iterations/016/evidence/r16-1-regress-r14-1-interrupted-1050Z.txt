@@ -1,0 +1,15 @@
+== R14-1 策略自动暂停后诊断探测 ==
+repo=/root/workspace/projects/trade-pulse
+run_dir=/tmp/tradepulse-paper-e2e
+output=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r14-1.txt
+started_utc=2026-12-18T10:50:10Z
+2026-12-18T10:50:10Z R14-1 B0（对齐边界）= 2026-12-18T10:55:00Z，当前 2026-12-18T10:50:10Z
+2026-12-18T10:50:10Z [PASS] R14-1 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIR81M8XUSDT", "instrumentId": "BINANCE:SPOT:PIR81M8XUSDT", "interval": "5m", "latestOpenTime": "2026-12-18T10:40:00Z", "missingBarsIn72h": 858, "lagSeconds": 310}]}
+2026-12-18T10:50:11Z [PASS] 注册用户 201（pir-r13-auto-pause-20261218105010-****@tradepulse.local）且已装 token: status=201 email=pir-r13-auto-pause-20261218105010-****@***.local
+2026-12-18T10:50:11Z [PASS] R14-1 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "89755fcb-7942-47c5-8cda-2ed66103a75c", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-18T10:50:11Z [PASS] R14-1 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）: status=201 body={"publicId": "dc239227-9fb7-478f-ad77-03a30a801c22", "name": "PIR81M8XUSDT SMA3", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-18T10:50:11Z [PASS] R14-1 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: status=201 body={"publicId": "f968d38c-5250-49c9-ab26-6a96c0a35262", "status": "ACTIVE", "name": "PIR81M8XUSDT sma-cross"}
+2026-12-18T10:50:11Z [PASS] R14-1 POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）: status=201 body={"publicId": "58249879-ea32-4968-bf46-ae8fabe5c3ec", "enabled": false, "status": "OFF", "executionMode": "AUTO", "riskPct": "0.5"}
+2026-12-18T10:50:11Z [PASS] R14-1 POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "b80f1918-5c3b-457e-b687-c56d0825db2c"}}
+2026-12-18T10:50:11Z [PASS] 开启时间早于 B0（K1 为开启后第一根收盘 K 线）: enabledAt=2026-12-18T10:50:11.912686615Z B0=2026-12-18T10:55:00Z
+2026-12-18T10:50:11Z [wait] 等待 590s 到 2026-12-18T11:00:02Z（K1 收盘 + 2s）

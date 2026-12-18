@@ -1,0 +1,61 @@
+== R16 源码差异与范围核对（2026-12-18T10:54:47Z） ==
+branch=features/261213-trend-smc-full-chain HEAD=2f9b5cce71bcd7a8d4b89223be669b4ca84b836c
+基线代码提交 3b439d84d002257c50f2cca3aa6f9686d2b6bfb6
+--- git diff --check (空即通过) ---
+--- git status --short --untracked-files=all ---
+ M docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+ M docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+ M pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref.txt
+ M pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+ M runtime/python/tests/test_strategy_runner_evaluation_fact.py
+ M runtime/python/tests/test_strategy_runner_indicator_ctx.py
+ M runtime/python/tradepulse_runtime/strategy_runner/db.py
+ M runtime/python/tradepulse_runtime/strategy_runner/engine.py
+ M tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/domain/StrategyEvaluation.java
+ M tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+ M tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java
+ M tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-4.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-5.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-0-main-takeover.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-0-minimal-localization-check.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe-attempt-1.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe.py
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe.sh
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-db-result-semantics.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-diffstat.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-java-focused.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-mutation-check.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-python-focused.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-python-full.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-stack-deploy.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-stack-redeploy.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r14-1-interrupted-1010Z.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r14-1.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r15-1-interrupted-1010Z.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r15-1.txt
+?? tradepulse-bootstrap/src/main/resources/db/migration/V65__strategy_evaluation_result.sql
+--- git diff --stat (源码/测试/文档，不含 pir/) ---
+ .../2026-11-29-strategy-alert-position-risk-api.md |   2 +-
+ ...26-11-29-strategy-alert-position-risk-design.md |   2 +-
+ .../tests/test_strategy_runner_evaluation_fact.py  | 122 +++++++++-
+ .../tests/test_strategy_runner_indicator_ctx.py    |   8 +-
+ .../tradepulse_runtime/strategy_runner/db.py       |  19 +-
+ .../tradepulse_runtime/strategy_runner/engine.py   |  12 +-
+ .../strategy/domain/StrategyEvaluation.java        |  13 +
+ .../trade/service/TradeTaskDiagnosisService.java   |  27 ++-
+ .../trade/TradeDiagnosisRuntimeStateApiTest.java   | 120 +++++++++-
+ .../service/TradeTaskDiagnosisServiceTest.java     | 263 +++++++++++++++++++++
+ 10 files changed, 554 insertions(+), 34 deletions(-)
+--- 新增文件 ---
+V65__strategy_evaluation_result.sql (untracked, documented in migration)
+--- 受保护外部路径与 V63/V64 相对 HEAD 差异（应为空） ---
+(above empty means untouched)
+--- 新文案逐字一致性核对（Java 实现 / 服务测试 / API 测试 / 真实探测 / 两份文档） ---
+tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java: OK
+tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java: OK
+tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java: MISSING ['尚未被本策略评估；策略运行中，等待下一根 K 线收盘后才会评估，这根 K 线不会补单', '已处理：策略报错，未产生信号']
+pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe.py: MISSING ['在策略报错时处理，未产生信号；策略已恢复运行，等待下一根 K 线收盘后才会重新评估，这根 K 线不会补单', '尚未被本策略评估；策略运行中，等待下一根 K 线收盘后才会评估，这根 K 线不会补单', '行情正常：最新 K 线', '已评估，未触发信号（无触发）', '已处理：策略报错，未产生信号']
+docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md: OK
+docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md: OK

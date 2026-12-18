@@ -1,0 +1,16 @@
+== R16-1 报错当根 K 线收盘后、下一根收盘前修复并恢复策略探测 ==
+repo=/root/workspace/projects/trade-pulse
+run_dir=/tmp/tradepulse-paper-e2e
+output=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe.txt
+started_utc=2026-12-18T10:50:10Z
+2026-12-18T10:50:10Z R16-1 B0 = 2026-12-18T10:55:00Z，当前 2026-12-18T10:50:10Z
+2026-12-18T10:50:10Z [PASS] R16-1 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRJD8S2USDT", "instrumentId": "BINANCE:SPOT:PIRJD8S2USDT", "interval": "5m", "latestOpenTime": "2026-12-18T10:40:00Z", "missingBarsIn72h": 858, "lagSeconds": 310}]}
+2026-12-18T10:50:11Z [PASS] 注册用户 201（pir-r13-error-resume-20261218105010-****@tradepulse.local）且已装 token: status=201 email=pir-r13-error-resume-20261218105010-****@***.local
+2026-12-18T10:50:11Z [PASS] R16-1 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "97c421b1-ef72-4312-8f20-1bc395403b3f", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-18T10:50:11Z [PASS] R16-1 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）: status=201 body={"publicId": "100e886e-af43-4067-a2d8-e2c269034e7c", "name": "PIRJD8S2USDT SMA3", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-18T10:50:11Z [PASS] R16-1 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: status=201 body={"publicId": "4d0c9351-6fa0-4876-a7b9-fbecde3c5cf8", "status": "ACTIVE", "name": "PIRJD8S2USDT sma-cross"}
+2026-12-18T10:50:11Z [PASS] R16-1 POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）: status=201 body={"publicId": "77dea99a-2c69-45bf-9437-d8d22e38a3ca", "enabled": false, "status": "OFF", "executionMode": "AUTO", "riskPct": "0.5"}
+2026-12-18T10:50:11Z [PASS] 准备（B0 前）PUT /api/v1/custom-indicators/{id} 改名返回 200（name=<原名> renamed、status 仍 ACTIVE）: status=200 body={"publicId": "100e886e-af43-4067-a2d8-e2c269034e7c", "name": "PIRJD8S2USDT SMA3 renamed", "status": "ACTIVE"}
+2026-12-18T10:50:11Z [PASS] R16-1 POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "bb7d00b1-805c-4641-860b-15adf6f22c03"}}
+2026-12-18T10:50:11Z [PASS] 开启时间早于 B0（K1 为开启后第一根收盘 K 线）: enabledAt=2026-12-18T10:50:11.915152314Z B0=2026-12-18T10:55:00Z
+2026-12-18T10:50:11Z [wait] 等待 590s 到 2026-12-18T11:00:02Z（K1 收盘 + 2s）

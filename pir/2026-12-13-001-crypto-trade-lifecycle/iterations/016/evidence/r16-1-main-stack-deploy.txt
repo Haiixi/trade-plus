@@ -1,0 +1,74 @@
+== 第 16 轮部署 jar 构建（主会话；仓库外副本；排除外部 V63、包含 V65） ==
+生成时间（UTC）: 2026-12-18T10:07:47Z
+HEAD: 2f9b5cce71bcd7a8d4b89223be669b4ca84b836c branch: features/261213-trend-smc-full-chain
+构建副本: /root/.cache/pir-acceptance/r16/jarbuild（pom.xml、.mvn/jvm.config、tradepulse-bootstrap/pom.xml、src/main，排除 V63）
+命令: mvn -o -B -pl tradepulse-bootstrap -Dmaven.test.skip=true package
+MVN_EXIT=0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  16.413 s
+-- jar --
+-rw-r--r-- 1 root root 66663734 Dec 18 18:07 /root/.cache/pir-acceptance/r16/deploy/tradepulse-bootstrap-r16.jar
+6248236b547d7b3d051b5999ceaf79c6bc15d897bd5174ceee2e49848dd6d9b0  /root/.cache/pir-acceptance/r16/deploy/tradepulse-bootstrap-r16.jar
+-- 迁移与内容检查 --
+V64/V65 in jar: ['BOOT-INF/classes/db/migration/V64__strategy_evaluations.sql', 'BOOT-INF/classes/db/migration/V65__strategy_evaluation_result.sql']
+V63 count (expected 0): 0
+策略报错时处理: True
+已恢复运行: True
+无需重复恢复策略: True
+尚未被本策略评估: True
+
+== 第 16 轮隔离栈部署（主会话；重启隔离 Java + runner，应用 V65 与沙箱授权） ==
+部署前：
+  java pid=1847770 starttime=10554243
+  runner pid=1848165 starttime=10555745
+  external Java 1551 starttime=3059 deploy runner 1560 starttime=3061
+  health 18080=200 18091=200
+  jar_sha256=6248236b547d7b3d051b5999ceaf79c6bc15d897bd5174ceee2e49848dd6d9b0 size=66663734
+
+== R16 deploy 2026-12-18T10:07:47Z ==
+[e2e-env] 停止 strategy runner（pid 1848165，starttime 与命令行归属已核对）
+[e2e-env] 停止 Java（pid 1847770，starttime 与命令行归属已核对）
+[e2e-env] 启动 Java（/root/.cache/pir-acceptance/r16/deploy/tradepulse-bootstrap-r16.jar，端口 18080）
+[e2e-env] Java pid 2055840，日志 /tmp/tradepulse-paper-e2e/java.log
+[e2e-env] 等待 /actuator/health 为 UP（最长 180s）…
+[e2e-env] Java 就绪：http://127.0.0.1:18080/actuator/health
+[e2e-env] 执行 runtime_sandbox / runtime_executor 角色脚本（sandbox 用 -v db_name 指定隔离库并严格校验；executor 脚本写死库名 tradepulse，在隔离库会报错，容错执行后统一兜底 CONNECT）
+[e2e-env] 运行角色权限探针通过（sandbox candles=2570, executor orders=136）
+[e2e-env] 运行角色就绪：runtime_sandbox / runtime_executor
+[e2e-env] 启动 strategy runner（runtime_sandbox，RUNNER_ID=paper-e2e-runner）
+[e2e-env] strategy runner pid 2056258，日志 /tmp/tradepulse-paper-e2e/runner.log
+[e2e-env] strategy runner / execution engine 已就绪（LISTEN 已注册）
+-- after --
+java=2055840 starttime=11325410
+runner=2056258 starttime=11326909
+
+-- 部署后核对 --
+flyway top versions:
+65|strategy evaluation result|t
+64|strategy evaluations|t
+62|backtest metrics|t
+61|strategy roles|t
+strategy_evaluations columns:
+strategy_id|bigint|
+instrument_id|character varying|
+interval|character varying|
+last_bar_open_time|timestamp with time zone|
+last_evaluated_at|timestamp with time zone|now()
+last_result|character varying|'UNKNOWN'::character varying
+runtime_sandbox grants strategy_evaluations:
+t|t|t
+java migration log:
+2026-12-18T15:59:23.575+08:00  INFO 1847770 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-18T15:59:26.833+08:00  INFO 1847770 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-18T15:59:31.400+08:00  INFO 1847770 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 13.036 seconds (process running for 13.65)
+2026-12-18T18:07:54.614+08:00  INFO 2055840 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "65 - strategy evaluation result"
+2026-12-18T18:07:54.645+08:00  INFO 2055840 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 1 migration to schema "public", now at version v65 (execution time 00:00.017s)
+2026-12-18T18:07:54.908+08:00  INFO 2055840 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-18T18:07:57.985+08:00  INFO 2055840 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-18T18:08:02.904+08:00  INFO 2055840 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 12.885 seconds (process running for 13.483)
+runner log tail:
+2026-12-18 18:08:04,677 INFO tradepulse_runtime.strategy_runner.registry registry refreshed: 54 ACTIVE strategies
+2026-12-18 18:08:04,679 INFO strategy_runner strategy_runner started runner_id=paper-e2e-runner bars_window=300 exec_timeout=2.0
+2026-12-18 18:08:04,699 INFO strategy_runner LISTEN candle_updated, strategy_changed
+health: 18080=200 18091=200
+external Java 1551 starttime=3059 deploy runner 1560 starttime=3061
