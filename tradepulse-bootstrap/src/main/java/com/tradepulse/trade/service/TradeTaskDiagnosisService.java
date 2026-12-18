@@ -32,7 +32,10 @@ import com.tradepulse.position.repo.ShadowOrderRepository;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.strategy.domain.Signal;
 import com.tradepulse.strategy.domain.Strategy;
+import com.tradepulse.strategy.domain.StrategyEvaluation;
+import com.tradepulse.strategy.domain.StrategyEvaluationId;
 import com.tradepulse.strategy.repo.SignalRepository;
+import com.tradepulse.strategy.repo.StrategyEvaluationRepository;
 import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.trade.domain.TradeTask;
 import com.tradepulse.trade.dto.response.TradeTaskDiagnosisResponse;
@@ -72,6 +75,7 @@ public class TradeTaskDiagnosisService {
     private final OrderRepository orderRepository;
     private final ExecutionTaskCursorRepository cursorRepository;
     private final TradeTaskLogRepository tradeTaskLogRepository;
+    private final StrategyEvaluationRepository strategyEvaluationRepository;
 
     /** 与轮询器一致的新鲜窗口（秒）：信号 bar 收盘早于 now - maxAgeSeconds 视为过期。 */
     @Value("${tradepulse.execution.signal-plan-max-age-seconds:300}")
@@ -240,6 +244,19 @@ public class TradeTaskDiagnosisService {
                 && runnerCursor != null
                 && runnerCursor.getLastId() >= latestOpenEpoch;
 
+        // 6.5) 按策略的评估事实（strategy_evaluations）：区分「该策略确实评估过这根 K 线」与「恢复过渡期尚未评估」
+        StrategyEvaluation evaluationFact = null;
+        if (strategy != null && task.getStrategyId() != null) {
+            evaluationFact = strategyEvaluationRepository
+                    .findById(new StrategyEvaluationId(
+                            task.getStrategyId(), task.getInstrumentId(), task.getBarInterval()))
+                    .orElse(null);
+        }
+        boolean strategyEvaluatedLatestBar = evaluationFact != null
+                && evaluationFact.getLastBarOpenTime() != null
+                && openTime != null
+                && !evaluationFact.getLastBarOpenTime().isBefore(openTime);
+
         // 最近 100 条信号：判断「这根 K 线是否有信号」
         List<Signal> recentSignals = List.of();
         if (latestCandle != null && candleClosed && task.getSubscriptionId() != null) {
@@ -328,13 +345,25 @@ public class TradeTaskDiagnosisService {
                     && strategy.getErrorCount() > 0
                     && strategy.getLastError() != null
                     && !strategy.getLastError().isBlank();
-            checks.add(new Check(
-                    "SIGNAL", TradeTaskDiagnosisResponse.LEVEL_INFO,
-                    strategyErrored
-                            ? "最新 K 线 " + openTime + " 已处理：策略报错，未产生信号"
-                            : "行情正常：最新 K 线 " + openTime + " 已评估，未触发信号（无触发）",
-                    null,
-                    openTime));
+            if (strategyErrored) {
+                checks.add(new Check(
+                        "SIGNAL", TradeTaskDiagnosisResponse.LEVEL_INFO,
+                        "最新 K 线 " + openTime + " 已处理：策略报错，未产生信号",
+                        null,
+                        openTime));
+            } else if (strategyEvaluatedLatestBar) {
+                checks.add(new Check(
+                        "SIGNAL", TradeTaskDiagnosisResponse.LEVEL_INFO,
+                        "行情正常：最新 K 线 " + openTime + " 已评估，未触发信号（无触发）",
+                        null,
+                        openTime));
+            } else {
+                checks.add(new Check(
+                        "SIGNAL", TradeTaskDiagnosisResponse.LEVEL_INFO,
+                        "最新 K 线 " + openTime + " 尚未被本策略评估；策略运行中，等待下一根 K 线收盘后才会评估，这根 K 线不会补单",
+                        "等待下一根 K 线收盘后自动评估；无需重复恢复策略，旧 K 线不会补开订单",
+                        openTime));
+            }
         } else if (lastSignalAt != null) {
             checks.add(new Check(
                     "SIGNAL", TradeTaskDiagnosisResponse.LEVEL_INFO,

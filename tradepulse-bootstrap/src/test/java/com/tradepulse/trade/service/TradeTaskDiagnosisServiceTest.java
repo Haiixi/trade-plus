@@ -32,7 +32,10 @@ import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.repo.PositionPlanRepository;
 import com.tradepulse.strategy.domain.Signal;
 import com.tradepulse.strategy.domain.Strategy;
+import com.tradepulse.strategy.domain.StrategyEvaluation;
+import com.tradepulse.strategy.domain.StrategyEvaluationId;
 import com.tradepulse.strategy.repo.SignalRepository;
+import com.tradepulse.strategy.repo.StrategyEvaluationRepository;
 import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.trade.domain.TradeTask;
 import com.tradepulse.trade.dto.response.TradeTaskDiagnosisResponse;
@@ -57,12 +60,17 @@ class TradeTaskDiagnosisServiceTest {
     private final ExecutionTaskCursorRepository cursorRepository =
             mock(ExecutionTaskCursorRepository.class);
     private final TradeTaskLogRepository tradeTaskLogRepository = mock(TradeTaskLogRepository.class);
+    private final StrategyEvaluationRepository strategyEvaluationRepository =
+            mock(StrategyEvaluationRepository.class);
 
     private final TradeTaskDiagnosisService service = new TradeTaskDiagnosisService(
             queryService, taskRepository, accountRepository, strategyRepository,
             riskStateRepository, candleRepository, signalRepository, shadowOrderRepository,
             planRepository, allocationRepository, orderRepository, cursorRepository,
-            tradeTaskLogRepository);
+            tradeTaskLogRepository, strategyEvaluationRepository);
+
+    /** 最近一次 {@link #stubCandle} 指定的 K 线开盘时间（含纳秒），用于对齐评估事实。 */
+    private Instant lastStubbedCandleOpen;
 
     @Test
     void disabledTradeIsBlockedAndExplainsMissingSignal() {
@@ -626,6 +634,110 @@ class TradeTaskDiagnosisServiceTest {
                 .isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
     }
 
+    // —— 第 15 轮：恢复过渡期按策略评估事实（strategy_evaluations）判定 ——
+
+    @Test
+    void activeStrategyWithoutEvaluationFactExplainsPendingEvaluation() {
+        TradeTask task = task("5m", true);
+        stubBase(task);
+        stubHealthyAllocation();
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursorWithoutEvaluation(task, open.getEpochSecond(), now.minusSeconds(60));
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(signal.message())
+                .contains("尚未被本策略评估")
+                .contains("下一根")
+                .doesNotContain("已评估")
+                .doesNotContain("无触发")
+                .doesNotContain("策略未在运行");
+        assertThat(signal.message()).isEqualTo(
+                "最新 K 线 " + open + " 尚未被本策略评估；策略运行中，等待下一根 K 线收盘后才会评估，这根 K 线不会补单");
+        assertThat(signal.hint())
+                .isEqualTo("等待下一根 K 线收盘后自动评估；无需重复恢复策略，旧 K 线不会补开订单");
+        assertThat(signal.at()).isEqualTo(open);
+        TradeTaskDiagnosisResponse.Check strategyCheck = check(response, "STRATEGY");
+        assertThat(strategyCheck.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_OK);
+        assertThat(strategyCheck.message()).isEqualTo("策略运行中");
+        assertThat(response.status()).isEqualTo(TradeTaskDiagnosisResponse.STATUS_HEALTHY);
+    }
+
+    @Test
+    void activeStrategyWithStaleEvaluationFactExplainsPendingEvaluation() {
+        TradeTask task = task("5m", true);
+        stubBase(task);
+        stubHealthyAllocation();
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursorWithoutEvaluation(task, open.getEpochSecond(), now.minusSeconds(60));
+        stubEvaluation(task, open.minusSeconds(300));
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(signal.message()).isEqualTo(
+                "最新 K 线 " + open + " 尚未被本策略评估；策略运行中，等待下一根 K 线收盘后才会评估，这根 K 线不会补单");
+        assertThat(signal.hint())
+                .isEqualTo("等待下一根 K 线收盘后自动评估；无需重复恢复策略，旧 K 线不会补开订单");
+        assertThat(signal.at()).isEqualTo(open);
+        assertThat(check(response, "STRATEGY").level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_OK);
+        assertThat(response.status()).isEqualTo(TradeTaskDiagnosisResponse.STATUS_HEALTHY);
+    }
+
+    @Test
+    void activeStrategyWithEvaluationFactInPlaceReportsNoTrigger() {
+        TradeTask task = task("5m", true);
+        stubBase(task);
+        stubHealthyAllocation();
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursorWithoutEvaluation(task, open.getEpochSecond(), now.minusSeconds(60));
+        stubEvaluation(task, open);
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(signal.message())
+                .isEqualTo("行情正常：最新 K 线 " + open + " 已评估，未触发信号（无触发）");
+        assertThat(signal.at()).isEqualTo(open);
+        assertThat(response.status()).isEqualTo(TradeTaskDiagnosisResponse.STATUS_HEALTHY);
+    }
+
+    @Test
+    void activeStrategyWithEvaluationFactAndSignalReportsTriggered() {
+        TradeTask task = task("5m", true);
+        stubBase(task);
+        stubHealthyAllocation();
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursorWithoutEvaluation(task, open.getEpochSecond(), now.minusSeconds(60));
+        stubEvaluation(task, open);
+        Signal triggered = staleSignalMock(3L, open, "5m", now.minusSeconds(30));
+        when(signalRepository.findBySubscriptionId(eq(task.getSubscriptionId()), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(triggered)));
+        when(signalRepository.findFirstBySubscriptionIdOrderByCreatedAtDesc(2L))
+                .thenReturn(Optional.of(triggered));
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(signal.message())
+                .contains("最新 K 线 " + open)
+                .contains("已触发信号（BUY）")
+                .doesNotContain("无触发");
+    }
+
     private static Signal staleSignalMock(Long id, Instant barTime, String interval, Instant createdAt) {
         Signal signal = mock(Signal.class);
         when(signal.getId()).thenReturn(id);
@@ -685,11 +797,23 @@ class TradeTaskDiagnosisServiceTest {
         when(tradeTaskLogRepository.findLatestEnabledAt(9L)).thenReturn(Optional.empty());
         when(signalRepository.findBySubscriptionId(eq(task.getSubscriptionId()), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
+        when(strategyEvaluationRepository.findById(new StrategyEvaluationId(
+                task.getStrategyId(), task.getInstrumentId(), task.getBarInterval())))
+                .thenReturn(Optional.empty());
         return strategy;
+    }
+
+    /** 资金桶正常且额度充足（用于断言整体 HEALTHY 的用例）。 */
+    private void stubHealthyAllocation() {
+        StrategyAllocation allocation = mock(StrategyAllocation.class);
+        when(allocation.getStatus()).thenReturn(StrategyAllocation.STATUS_ACTIVE);
+        when(allocation.getAllocatedAmount()).thenReturn(new BigDecimal("1000"));
+        when(allocationRepository.findById(1L)).thenReturn(Optional.of(allocation));
     }
 
     /** 给任务配置一根指定开盘时间的 K 线，默认该 K 线没有信号。 */
     private Instant stubCandle(TradeTask task, Instant openTime) {
+        lastStubbedCandleOpen = openTime;
         Candle candle = mock(Candle.class);
         when(candle.getOpenTime()).thenReturn(openTime);
         when(candleRepository.findFirstByInstrumentIdAndBarIntervalOrderByOpenTimeDesc(
@@ -701,12 +825,43 @@ class TradeTaskDiagnosisServiceTest {
 
     private void stubRunnerCursor(
             TradeTask task, long lastId, Instant updatedAt) {
+        stubCursor(task, lastId, updatedAt);
+        // 默认让进度对应的 K 线带有本策略的评估事实，保持既有「进度到位 = 已评估」语义；
+        // K 线 openTime 可能含纳秒，进度只存 epoch 秒，命中同一根 K 线时用完整 openTime。
+        Instant factAt = lastStubbedCandleOpen != null
+                && lastStubbedCandleOpen.getEpochSecond() == lastId
+                ? lastStubbedCandleOpen
+                : Instant.ofEpochSecond(lastId);
+        stubEvaluation(task, factAt);
+    }
+
+    /** 进度到位但没有该策略的评估事实（例如策略在非 ACTIVE 期间收盘的 K 线）。 */
+    private void stubRunnerCursorWithoutEvaluation(
+            TradeTask task, long lastId, Instant updatedAt) {
+        stubCursor(task, lastId, updatedAt);
+        when(strategyEvaluationRepository.findById(new StrategyEvaluationId(
+                task.getStrategyId(), task.getInstrumentId(), task.getBarInterval())))
+                .thenReturn(Optional.empty());
+    }
+
+    private void stubCursor(TradeTask task, long lastId, Instant updatedAt) {
         ExecutionTaskCursor cursor = mock(ExecutionTaskCursor.class);
         when(cursor.getLastId()).thenReturn(lastId);
         when(cursor.getUpdatedAt()).thenReturn(updatedAt);
         when(cursorRepository.findById(
                 "strategy_runner:" + task.getInstrumentId() + ":" + task.getBarInterval()))
                 .thenReturn(Optional.of(cursor));
+    }
+
+    private void stubEvaluation(TradeTask task, Instant lastBarOpenTime) {
+        StrategyEvaluation evaluation = new StrategyEvaluation(
+                new StrategyEvaluationId(
+                        task.getStrategyId(), task.getInstrumentId(), task.getBarInterval()),
+                lastBarOpenTime,
+                Instant.now());
+        when(strategyEvaluationRepository.findById(new StrategyEvaluationId(
+                task.getStrategyId(), task.getInstrumentId(), task.getBarInterval())))
+                .thenReturn(Optional.of(evaluation));
     }
 
     private static TradeTaskDiagnosisResponse.Check check(

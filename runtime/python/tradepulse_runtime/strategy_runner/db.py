@@ -243,6 +243,39 @@ def record_runner_progress(
     conn.commit()
 
 
+def record_strategy_evaluation(
+    conn: psycopg.Connection,
+    strategy_id: int,
+    instrument_id: str,
+    interval: str,
+    open_time: datetime,
+) -> None:
+    """记录某策略最近一次真正处理过的 K 线开盘时间，只前进不回退。
+
+    供交易运行诊断区分「该策略已评估」与「尚未评估」；仅在策略 ACTIVE 且
+    实际执行 on_bar（成功或报错）后调用。
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO strategy_evaluations (
+                strategy_id, instrument_id, interval, last_bar_open_time, last_evaluated_at
+            ) VALUES (%s, %s, %s, %s, now())
+            ON CONFLICT (strategy_id, instrument_id, interval) DO UPDATE SET
+                last_bar_open_time = GREATEST(
+                    strategy_evaluations.last_bar_open_time, EXCLUDED.last_bar_open_time
+                ),
+                last_evaluated_at = CASE
+                    WHEN EXCLUDED.last_bar_open_time >= strategy_evaluations.last_bar_open_time
+                    THEN now()
+                    ELSE strategy_evaluations.last_evaluated_at
+                END
+            """,
+            (int(strategy_id), instrument_id, interval, open_time),
+        )
+    conn.commit()
+
+
 def fetch_all_active_bindings(
     conn: psycopg.Connection,
 ) -> list[dict[str, Any]]:

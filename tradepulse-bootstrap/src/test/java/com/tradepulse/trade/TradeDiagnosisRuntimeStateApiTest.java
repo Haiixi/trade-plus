@@ -33,8 +33,10 @@ import com.tradepulse.position.domain.ExecutionTaskCursor;
 import com.tradepulse.position.repo.ExecutionTaskCursorRepository;
 import com.tradepulse.strategy.domain.Signal;
 import com.tradepulse.strategy.domain.Strategy;
+import com.tradepulse.strategy.domain.StrategyVersion;
 import com.tradepulse.strategy.repo.SignalRepository;
 import com.tradepulse.strategy.repo.StrategyRepository;
+import com.tradepulse.strategy.repo.StrategyVersionRepository;
 import com.tradepulse.trade.domain.TradeTask;
 import com.tradepulse.trade.repo.TradeTaskRepository;
 
@@ -73,6 +75,9 @@ class TradeDiagnosisRuntimeStateApiTest {
 
     @Autowired
     private StrategyRepository strategyRepository;
+
+    @Autowired
+    private StrategyVersionRepository strategyVersionRepository;
 
     @Autowired
     private SignalRepository signalRepository;
@@ -299,6 +304,56 @@ class TradeDiagnosisRuntimeStateApiTest {
         assertThat(checkMessage(paused, "SIGNAL")).contains("状态 PAUSED");
     }
 
+    @Test
+    void r15a_resumedStrategyBeforeNextBarExplainsPendingEvaluationUntilFactArrives()
+            throws Exception {
+        R13Context ctx = newTrade();
+        Instant open = freshClosedBarOpen();
+        seedCandle(ctx.instrumentId(), open);
+        // runner 进度在策略非 ACTIVE 期间已追平，但本策略没有评估过这根 K 线
+        saveCursorWithoutEvaluation(ctx, open.getEpochSecond(), Instant.now().minusSeconds(30));
+        seedStrategyVersion(ctx.task().getStrategyId());
+        String strategyPublicId =
+                strategyRepository.findById(ctx.task().getStrategyId()).orElseThrow()
+                        .getPublicId().toString();
+
+        MvcResult paused = mockMvc.perform(post("/api/v1/strategies/" + strategyPublicId + "/pause")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.user().token())))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(jsonField(paused, "status")).isEqualTo("PAUSED");
+        MvcResult resumedStrategy = mockMvc.perform(post("/api/v1/strategies/" + strategyPublicId + "/resume")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.user().token())))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(jsonField(resumedStrategy, "status")).isEqualTo("ACTIVE");
+
+        JsonNode beforeEvaluation = diagnosisBody(ctx);
+        assertThat(checkLevel(beforeEvaluation, "SIGNAL")).isEqualTo("INFO");
+        assertThat(checkMessage(beforeEvaluation, "SIGNAL"))
+                .contains("尚未被本策略评估")
+                .contains("下一根")
+                .doesNotContain("已评估")
+                .doesNotContain("无触发")
+                .doesNotContain("策略未在运行");
+        assertThat(checkHint(beforeEvaluation, "SIGNAL"))
+                .isEqualTo("等待下一根 K 线收盘后自动评估；无需重复恢复策略，旧 K 线不会补开订单");
+        assertThat(checkLevel(beforeEvaluation, "STRATEGY")).isEqualTo("OK");
+        for (JsonNode item : beforeEvaluation.get("checks")) {
+            String message = item.get("message").asString();
+            assertThat(message).doesNotContain("无触发").doesNotContain("策略未在运行");
+        }
+
+        // 下一根 K 线被该策略真实评估（或同事实补齐）后恢复「已评估 / 无触发」正常文案
+        saveEvaluation(ctx, open);
+        JsonNode evaluated = diagnosisBody(ctx);
+        assertThat(checkLevel(evaluated, "SIGNAL")).isEqualTo("INFO");
+        assertThat(checkMessage(evaluated, "SIGNAL"))
+                .contains("行情正常：最新 K 线 " + open)
+                .contains("已评估，未触发信号（无触发）");
+        assertThat(checkLevel(evaluated, "STRATEGY")).isEqualTo("OK");
+    }
+
     // ------------------------------------------------------------------
     // helpers
 
@@ -335,12 +390,49 @@ class TradeDiagnosisRuntimeStateApiTest {
     }
 
     private void saveCursor(R13Context ctx, long lastId, Instant updatedAt) {
+        saveCursorWithoutEvaluation(ctx, lastId, updatedAt);
+        // 第 15 轮：默认让进度对应的 K 线带有按策略评估事实，保持既有「进度到位 = 已评估」语义。
+        saveEvaluation(ctx, Instant.ofEpochSecond(lastId));
+    }
+
+    /** 只写 runner 进度、不写 strategy_evaluations（策略非 ACTIVE 期间收盘的 K 线）。 */
+    private void saveCursorWithoutEvaluation(R13Context ctx, long lastId, Instant updatedAt) {
         String name = "strategy_runner:" + ctx.instrumentId() + ":" + INTERVAL;
         ExecutionTaskCursor cursor = cursorRepository.findById(name)
                 .orElseGet(() -> ExecutionTaskCursor.of(name, lastId));
         cursor.setLastId(lastId);
         cursor.setUpdatedAt(updatedAt);
         cursorRepository.save(cursor);
+    }
+
+    /** 写入按策略评估事实（与 Python runner 的 GREATEST 单调更新一致）。 */
+    private void saveEvaluation(R13Context ctx, Instant lastBarOpenTime) {
+        jdbcTemplate.update(
+                "insert into strategy_evaluations "
+                        + "(strategy_id, instrument_id, interval, last_bar_open_time, last_evaluated_at) "
+                        + "values (?, ?, ?, ?, now()) "
+                        + "on conflict (strategy_id, instrument_id, interval) do update set "
+                        + "last_bar_open_time = greatest(strategy_evaluations.last_bar_open_time, "
+                        + "excluded.last_bar_open_time), "
+                        + "last_evaluated_at = case when excluded.last_bar_open_time >= "
+                        + "strategy_evaluations.last_bar_open_time then now() "
+                        + "else strategy_evaluations.last_evaluated_at end",
+                ctx.task().getStrategyId(),
+                ctx.instrumentId(),
+                INTERVAL,
+                Timestamp.from(lastBarOpenTime));
+    }
+
+    private void seedStrategyVersion(Long strategyId) {
+        Strategy strategy = strategyRepository.findById(strategyId).orElseThrow();
+        if (strategyVersionRepository.findTopByStrategyIdOrderByVersionNoDesc(strategyId).isEmpty()) {
+            Instant now = Instant.now();
+            strategyVersionRepository.save(new StrategyVersion(
+                    strategy, 1, "PYTHON",
+                    "def on_bar(ctx):\n    return {'side': 'FLAT'}\n",
+                    "def on_bar(ctx):\n    return {'side': 'FLAT'}\n",
+                    "OK", null, now));
+        }
     }
 
     private void insertSignal(R13Context ctx, Instant barTime, Instant createdAt) {

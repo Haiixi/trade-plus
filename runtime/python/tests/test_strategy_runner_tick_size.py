@@ -86,6 +86,7 @@ def _patch_db(monkeypatch, recorder, bars, tick_size):
     )
     monkeypatch.setattr(db, "notify_signal_created", lambda conn, payloads: None)
     monkeypatch.setattr(db, "clear_error", lambda conn, sid: None)
+    monkeypatch.setattr(db, "record_strategy_evaluation", lambda conn, *a, **k: None)
     monkeypatch.setattr(db, "upsert_zones", lambda conn, rows: len(rows))
     monkeypatch.setattr(db, "expire_stale_zones", lambda conn, *a, **k: 0)
 

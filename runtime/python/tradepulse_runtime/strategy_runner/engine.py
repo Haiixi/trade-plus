@@ -235,6 +235,33 @@ def isolate_ctx(ctx: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _record_evaluation(
+    conn: psycopg.Connection,
+    strategy_id: int,
+    instrument_id: str,
+    interval: str,
+    open_time: datetime,
+) -> None:
+    """Best-effort 记录按策略评估事实；失败只告警，不影响评估/信号主路径。"""
+    try:
+        db.record_strategy_evaluation(
+            conn, strategy_id, instrument_id, interval, open_time
+        )
+    except Exception as exc:  # noqa: BLE001 — diagnostic fact is best-effort
+        logger.warning(
+            "record_strategy_evaluation failed for strategy %s %s %s %s: %s",
+            strategy_id,
+            instrument_id,
+            interval,
+            open_time,
+            exc,
+        )
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001 — rollback is best-effort too
+            pass
+
+
 def handle_candle(
     conn: psycopg.Connection,
     registry: StrategyRegistry,
@@ -402,6 +429,9 @@ def handle_candle(
                 exc_info=False,
             )
             became_error = db.bump_error(conn, strat.strategy_id, message)
+            _record_evaluation(
+                conn, strat.strategy_id, instrument_id, interval, event_ot
+            )
             if became_error:
                 registry.remove(strat.strategy_id)
                 try:
@@ -412,6 +442,7 @@ def handle_candle(
 
         # Successful on_bar (incl. FLAT) resets consecutive error_count.
         db.clear_error(conn, strat.strategy_id)
+        _record_evaluation(conn, strat.strategy_id, instrument_id, interval, event_ot)
 
         if out is None:
             continue

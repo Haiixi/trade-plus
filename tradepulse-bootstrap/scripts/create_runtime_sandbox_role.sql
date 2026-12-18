@@ -56,3 +56,6 @@ GRANT USAGE, SELECT ON SEQUENCE zones_id_seq TO runtime_sandbox;
 -- strategy_runner:<标的>:<周期> 行（last_id = 该 K 线开盘时间 epoch 秒），
 -- 供交易运行诊断区分「无触发」与「尚未处理」。
 GRANT SELECT, INSERT, UPDATE ON TABLE execution_task_cursors TO runtime_sandbox;
+-- strategy_evaluations: runner 记录按策略的最近一次评估事实（成功或报错），
+-- 供交易运行诊断区分「已评估」与「尚未评估」；ON CONFLICT 判定需要 SELECT。
+GRANT SELECT, INSERT, UPDATE ON TABLE strategy_evaluations TO runtime_sandbox;

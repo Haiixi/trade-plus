@@ -258,6 +258,18 @@ def test_execution_task_cursors_grant_present():
     }
 
 
+def test_strategy_evaluations_grant_present():
+    """按策略评估事实表：ON CONFLICT 写入需要表级 SELECT/INSERT/UPDATE。"""
+    privileges = _granted_privileges()
+
+    assert ("TABLE", "strategy_evaluations") in privileges
+    assert privileges[("TABLE", "strategy_evaluations")] >= {
+        "SELECT",
+        "INSERT",
+        "UPDATE",
+    }
+
+
 def test_db_name_defaults_to_tradepulse():
     """隔离库可用 -v db_name 覆盖；未设置时默认 tradepulse。"""
     text = ROLE_SQL.read_text(encoding="utf-8")
