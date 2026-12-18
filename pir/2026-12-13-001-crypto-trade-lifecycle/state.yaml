@@ -1,9 +1,9 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: READY_FOR_REVIEW
-status: IMPLEMENTING
-iteration: 13
+phase: READY_FOR_IMPLEMENTATION
+status: PLANNED
+iteration: 14
 planning_source: PIR
 acp_source: null
 objective: 让用户从账户、指标、策略和新建交易的正常入口启停数字货币交易，验证模拟成交并接通经对账验证的实盘执行。
@@ -30,7 +30,7 @@ excluded_paths:
   - gui-test-screenshots-r2/
   - gui-test-screenshots/
 constraints:
-  - 当前分支内推进。当前第 13 轮计划内交付优先级 P0 的 AC-4 行情停更、指标引用失效、通知中断与进程重启，范围以活动提示词为准。
+  - 当前分支内推进。当前第 14 轮为缺陷修复 F-13（策略连续报错自动暂停后的运行诊断），范围以活动提示词为准。
   - 通过隔离库、正式业务入口与默认计划路由验证。沿用现有风控与资金桶口径，保留此前的用户文件。
   - 账户密钥和测试凭据通过环境注入，证据脱敏。交易所测试网演练限后续实盘阶段。
   - 产品能力切换须兼容已运行的影子任务。实盘目标交易所、市场和适用的订单能力在实盘派工前确定。
@@ -67,9 +67,9 @@ artifacts:
   plan: plan.md
   implementation_prompt: implementation-prompt.md
   acp_plan: null
-  repair_prompt: iterations/013/repair-prompt.md
-  implementation_report: iterations/013/implementation-report.md
-  review_report: null
+  repair_prompt: iterations/014/repair-prompt.md
+  implementation_report: null
+  review_report: iterations/013/review-report.md
 history:
   - iteration: 1
     conclusion: CHANGES_REQUESTED
@@ -200,7 +200,18 @@ history:
     closed_findings: [F-10]
     open_findings: []
     executor_score: 97
-next_action: 独立评审者 A 评审第 13 轮计划内交付（R13-1 停更行情、R13-2 指标引用失效、R13-3 通知中断与进程重启，AC-4 第二组）。实施报告 iterations/013/implementation-report.md（COMPLETED；三项探测 44 / 57 / 74 项全部通过，回归包九步通过，第 12 轮四个隔离栈探测复跑与基线持平）。代码与证据提交 76b9ec006502ab096e857765c9fc4d5a30d6bad4 已推送至 origin 同名分支（ls-remote 一致，工作区 clean）；实施报告、本文件与两份收尾记录在其上的提交里。A 进入 REVIEWING，写 iterations/013/review-report.md 并给出正式结论，据此归档或派发下一轮。隔离栈保持运行供复用（进程归属见 evidence/r13-1-main-process-check.txt，端口 18080 / 18091 / 55432），未执行 down；重跑命令与注意事项见实施报告。
+  - iteration: 13
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/013/repair-prompt.md
+    implementation_report: iterations/013/implementation-report.md
+    review_report: iterations/013/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3]
+    failed_criteria: [AC-4]
+    passed_round_items: [R13-1, R13-3]
+    failed_round_items: [R13-2]
+    open_findings: [F-13]
+    executor_score: 86
+next_action: 独立评审者 A 已完成第 13 轮评审，结论 CHANGES_REQUESTED：R13-1、R13-3 通过，R13-2 留有缺陷 F-13（策略连续报错自动暂停后，运行诊断仍称最新 K 线已评估 / 无触发），评审报告 iterations/013/review-report.md。第 14 轮派发缺陷修复，提示词 iterations/014/repair-prompt.md（PIR-Required R14-1）。B 按提示词修复、自验，提交并推送后切 READY_FOR_REVIEW / IMPLEMENTING 交独立 A 评审。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
   - AC-4 反向平仓在多订阅或多资金桶下的授权范围需要与既有产品规则对齐。

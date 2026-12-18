@@ -1,0 +1,63 @@
+评审者独立探针 · 第 13 轮 R13-2 边界：策略连续报错自动 ERROR 后的运行诊断
+2026-12-18（Asia/Shanghai）
+被评审源码：76b9ec006502ab096e857765c9fc4d5a30d6bad4（评审拉取 HEAD 6de3fdacdfe391f3d0aa8d03f6b023495d9f0db0）
+环境：dev 主机 /tmp/r13-review（cp -a 的仓库副本，一次性验证；未改工作区源码与任何批次文档）
+做法：在副本 tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java 追加下面临时用例，
+      再运行 mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskDiagnosisServiceTest#errorStrategyAutoPausedProbe test
+
+--- 临时用例 diff（仅存在于 /tmp/r13-review，不提交） ---
+@@ -464,6 +464,29 @@ class TradeTaskDiagnosisServiceTest {
++    @Test
++    void errorStrategyAutoPausedProbe() {
++        TradeTask task = task("5m", true);
++        Strategy strategy = stubBase(task);
++        Instant now = Instant.now();
++        Instant open = now.minusSeconds(420);
++        stubCandle(task, open);
++        stubRunnerCursor(task, open.getEpochSecond(), now.minusSeconds(60));
++        when(strategy.getStatus()).thenReturn("ERROR");
++        when(strategy.getErrorCount()).thenReturn(5);
++        when(strategy.getLastError()).thenReturn("指标不存在");
++        when(strategy.getUpdatedAt()).thenReturn(now.minusSeconds(60));
++
++        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
++
++        System.out.println("PROBE_STATUS=" + response.status());
++        for (TradeTaskDiagnosisResponse.Check c : response.checks()) {
++            System.out.println("PROBE_CHECK " + c.code() + " " + c.level() + " | " + c.message());
++        }
++        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
++        assertThat(signal.message()).contains("无触发");
++    }
+
+--- 实测输出（PROBE 行与测试结果） ---
+PROBE_STATUS=BLOCKED
+PROBE_CHECK ENABLED OK | 交易已开启
+PROBE_CHECK ACCOUNT OK | 账户状态正常
+PROBE_CHECK RISK OK | 风控状态正常
+PROBE_CHECK STRATEGY BLOCK | 策略状态为 ERROR，不会产生新信号：指标不存在
+PROBE_CHECK CANDLE OK | K 线数据正常：最近一根 K 线 2026-12-18T00:53:13.533503466Z
+PROBE_CHECK SIGNAL INFO | 行情正常：最新 K 线 2026-12-18T00:53:13.533503466Z 已评估，未触发信号（无触发）
+PROBE_CHECK BUCKET WARN | 交易关联的资金桶已不存在
+PROBE_CHECK TODAY_ORDERS INFO | 今日订单 0 笔
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.181 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[INFO] Results:
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+
+（BUCKET WARN 是该 mock 未 stub 资金桶导致，和本探针无关；探针断言 SIGNAL 含「无触发」通过。）
+
+--- 为什么这是本轮边界内的可达状态 ---
+1) indicator 状态 ERROR / 被改名引用缺失时，收盘 on_bar 抛 IndicatorReferenceError → engine.py 捕获后 db.bump_error
+   （runtime/python/tradepulse_runtime/strategy_runner/engine.py:404）。
+2) db.bump_error（runtime/python/tradepulse_runtime/strategy_runner/db.py）在 error_count + 1 >= _ERROR_THRESHOLD（=5）
+   时把 strategies.status 置为 ERROR。
+3) 此后 engine.py:292-293 每次只取 ACTIVE 策略（fetch_active_strategies），该策略不再被调度、不会评估后续 K 线。
+4) TradeTaskDiagnosisService.java:293-305 的 strategyErrored 要求 "ACTIVE".equals(status)，为 false；
+   runnerInPlace && !runnerSkippedStale 时落入「行情正常：最新 K 线 … 已评估，未触发信号（无触发）」。
+   同响应的 STRATEGY 检查却是 BLOCK「策略状态为 ERROR，不会产生新信号：指标不存在」。
+
+--- 结论 ---
+R13-2 要求「详情诊断显示策略或执行异常，而不是『无触发』或正常等待」。B 的 R13-2 两条路径（改名 1 次报错、
+指标置 ERROR 后 1 次报错）error_count 均只到 1，策略仍 ACTIVE，因此没有走到自动暂停后的诊断；一旦连续 5 根
+K 线报错（同一指标失效场景的自然延续），SIGNAL 检查会把「策略未运行、该 K 线未评估」误报为「已评估」「无触发」。
+临时用例断言该误报文案存在并通过（Tests run: 1, Failures: 0, Errors: 0），是 F-13 的复现证据。
