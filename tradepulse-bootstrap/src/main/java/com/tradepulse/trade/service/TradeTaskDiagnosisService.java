@@ -256,6 +256,10 @@ public class TradeTaskDiagnosisService {
                 && evaluationFact.getLastBarOpenTime() != null
                 && openTime != null
                 && !evaluationFact.getLastBarOpenTime().isBefore(openTime);
+        String evaluationResult = evaluationFact == null ? null : evaluationFact.getLastResult();
+        boolean evaluationResultUnknown = evaluationResult == null
+                || evaluationResult.isBlank()
+                || "UNKNOWN".equals(evaluationResult);
 
         // 最近 100 条信号：判断「这根 K 线是否有信号」
         List<Signal> recentSignals = List.of();
@@ -345,13 +349,28 @@ public class TradeTaskDiagnosisService {
                     && strategy.getErrorCount() > 0
                     && strategy.getLastError() != null
                     && !strategy.getLastError().isBlank();
-            if (strategyErrored) {
+            if (!strategyEvaluatedLatestBar || evaluationResultUnknown) {
                 checks.add(new Check(
                         "SIGNAL", TradeTaskDiagnosisResponse.LEVEL_INFO,
-                        "最新 K 线 " + openTime + " 已处理：策略报错，未产生信号",
-                        null,
+                        "最新 K 线 " + openTime + " 尚未被本策略评估；策略运行中，等待下一根 K 线收盘后才会评估，这根 K 线不会补单",
+                        "等待下一根 K 线收盘后自动评估；无需重复恢复策略，旧 K 线不会补开订单",
                         openTime));
-            } else if (strategyEvaluatedLatestBar) {
+            } else if ("ERROR".equals(evaluationResult)) {
+                if (strategyErrored) {
+                    checks.add(new Check(
+                            "SIGNAL", TradeTaskDiagnosisResponse.LEVEL_INFO,
+                            "最新 K 线 " + openTime + " 已处理：策略报错，未产生信号",
+                            null,
+                            openTime));
+                } else {
+                    checks.add(new Check(
+                            "SIGNAL", TradeTaskDiagnosisResponse.LEVEL_INFO,
+                            "最新 K 线 " + openTime
+                                    + " 在策略报错时处理，未产生信号；策略已恢复运行，等待下一根 K 线收盘后才会重新评估，这根 K 线不会补单",
+                            "无需重复恢复策略；旧 K 线不会补开订单",
+                            openTime));
+                }
+            } else if ("SUCCESS".equals(evaluationResult)) {
                 checks.add(new Check(
                         "SIGNAL", TradeTaskDiagnosisResponse.LEVEL_INFO,
                         "行情正常：最新 K 线 " + openTime + " 已评估，未触发信号（无触发）",

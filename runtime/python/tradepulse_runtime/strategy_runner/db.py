@@ -249,29 +249,38 @@ def record_strategy_evaluation(
     instrument_id: str,
     interval: str,
     open_time: datetime,
+    result: str,
 ) -> None:
-    """记录某策略最近一次真正处理过的 K 线开盘时间，只前进不回退。
+    """记录某策略最近一次真正处理过的 K 线开盘时间与评估结果，只前进不回退。
 
     供交易运行诊断区分「该策略已评估」与「尚未评估」；仅在策略 ACTIVE 且
-    实际执行 on_bar（成功或报错）后调用。
+    实际执行 on_bar（成功或报错）后调用。result 为 SUCCESS 或 ERROR：
+    更新 K 线才覆盖结果，同一根重放以最近一次结果为准，旧 K 线不回写。
     """
+    if result not in ("SUCCESS", "ERROR"):
+        raise ValueError(f"unsupported strategy evaluation result: {result!r}")
     with conn.cursor() as cur:
         cur.execute(
             """
             INSERT INTO strategy_evaluations (
-                strategy_id, instrument_id, interval, last_bar_open_time, last_evaluated_at
-            ) VALUES (%s, %s, %s, %s, now())
+                strategy_id, instrument_id, interval, last_bar_open_time, last_result, last_evaluated_at
+            ) VALUES (%s, %s, %s, %s, %s, now())
             ON CONFLICT (strategy_id, instrument_id, interval) DO UPDATE SET
                 last_bar_open_time = GREATEST(
                     strategy_evaluations.last_bar_open_time, EXCLUDED.last_bar_open_time
                 ),
+                last_result = CASE
+                    WHEN EXCLUDED.last_bar_open_time >= strategy_evaluations.last_bar_open_time
+                    THEN EXCLUDED.last_result
+                    ELSE strategy_evaluations.last_result
+                END,
                 last_evaluated_at = CASE
                     WHEN EXCLUDED.last_bar_open_time >= strategy_evaluations.last_bar_open_time
                     THEN now()
                     ELSE strategy_evaluations.last_evaluated_at
                 END
             """,
-            (int(strategy_id), instrument_id, interval, open_time),
+            (int(strategy_id), instrument_id, interval, open_time, result),
         )
     conn.commit()
 

@@ -2,10 +2,11 @@
 
 F-14：策略恢复 ACTIVE 后到下一根 K 线收盘前，诊断必须依据按策略的评估事实区分
 「已评估」与「尚未评估」。这里验证：
-- ACTIVE 策略成功评估（产生信号或 FLAT/None）后记录评估事实；
-- on_bar 报错（该 K 线已被该策略处理并报错）后同样记录评估事实；
+- ACTIVE 策略成功评估（产生信号或 FLAT/None）后记录评估事实与结果 SUCCESS；
+- on_bar 报错（该 K 线已被该策略处理并报错）后同样记录评估事实与结果 ERROR；
 - 非 ACTIVE（fetch_active_strategies 返回空）不写任何评估事实；
-- ``db.record_strategy_evaluation`` 的 SQL/参数/commit；
+- 同一根重放以最近一次结果为准，乱序旧 K 线不覆盖更新 K 线（SQL 条件与参数）；
+- ``db.record_strategy_evaluation`` 的 SQL/参数/commit 与非法结果拒绝；
 - 评估事实写入失败为 best-effort，不影响评估/信号主路径。
 """
 
@@ -95,7 +96,7 @@ def test_active_strategy_signal_records_evaluation_fact(monkeypatch):
 
     assert count == 1
     assert recorder.errors == {}
-    assert recorder.evaluations == [(1, INSTRUMENT, INTERVAL, _event_time(5))]
+    assert recorder.evaluations == [(1, INSTRUMENT, INTERVAL, _event_time(5), "SUCCESS")]
 
 
 def test_active_strategy_flat_records_evaluation_fact(monkeypatch):
@@ -107,7 +108,7 @@ def test_active_strategy_flat_records_evaluation_fact(monkeypatch):
 
     assert count == 0
     assert recorder.errors == {}
-    assert recorder.evaluations == [(2, INSTRUMENT, INTERVAL, _event_time(4))]
+    assert recorder.evaluations == [(2, INSTRUMENT, INTERVAL, _event_time(4), "SUCCESS")]
 
 
 def test_active_strategy_error_records_evaluation_fact(monkeypatch):
@@ -120,7 +121,7 @@ def test_active_strategy_error_records_evaluation_fact(monkeypatch):
     assert count == 0
     assert 3 in recorder.errors
     assert "on_bar boom" in recorder.errors[3]
-    assert recorder.evaluations == [(3, INSTRUMENT, INTERVAL, _event_time(5))]
+    assert recorder.evaluations == [(3, INSTRUMENT, INTERVAL, _event_time(5), "ERROR")]
 
 
 def test_non_active_strategy_records_no_evaluation_fact(monkeypatch):
@@ -147,8 +148,8 @@ def test_multiple_strategies_record_isolated_evaluation_facts(monkeypatch):
 
     assert count == 1
     assert sorted(recorder.evaluations) == [
-        (11, INSTRUMENT, INTERVAL, _event_time(5)),
-        (12, INSTRUMENT, INTERVAL, _event_time(5)),
+        (11, INSTRUMENT, INTERVAL, _event_time(5), "SUCCESS"),
+        (12, INSTRUMENT, INTERVAL, _event_time(5), "ERROR"),
     ]
 
 
@@ -187,7 +188,7 @@ def test_evaluation_fact_failure_is_best_effort(monkeypatch, caplog):
 
 
 def test_record_strategy_evaluation_sql_params_and_commit():
-    """db.record_strategy_evaluation: 单条 monotonic upsert，参数与 commit 正确。"""
+    """db.record_strategy_evaluation: 单条 monotonic upsert，含结果列、参数与 commit 正确。"""
     calls: list[tuple[str, tuple[Any, ...]]] = []
 
     class _Cursor:
@@ -212,15 +213,112 @@ def test_record_strategy_evaluation_sql_params_and_commit():
     conn = _Conn()
     open_time = datetime(2026, 12, 18, 7, 5, tzinfo=timezone.utc)
     db.record_strategy_evaluation(
-        conn, 74, "BINANCE:SPOT:PIR3YUN2USDT", "5m", open_time
+        conn, 74, "BINANCE:SPOT:PIR3YUN2USDT", "5m", open_time, "SUCCESS"
     )
 
     assert conn.committed
     assert len(calls) == 1
     sql, params = calls[0]
     assert "INSERT INTO strategy_evaluations" in sql
-    assert "strategy_id, instrument_id, interval, last_bar_open_time, last_evaluated_at" in sql
+    assert (
+        "strategy_id, instrument_id, interval, last_bar_open_time, last_result, last_evaluated_at"
+        in sql
+    )
     assert "ON CONFLICT (strategy_id, instrument_id, interval) DO UPDATE SET" in sql
     assert "GREATEST(" in sql
+    assert "last_result = CASE" in sql
     assert "last_evaluated_at = CASE" in sql
-    assert params == (74, "BINANCE:SPOT:PIR3YUN2USDT", "5m", open_time)
+    assert params == (74, "BINANCE:SPOT:PIR3YUN2USDT", "5m", open_time, "SUCCESS")
+
+
+def test_record_strategy_evaluation_error_result_params_and_commit():
+    """db.record_strategy_evaluation: 报错结果 ERROR 原样写入参数并 commit。"""
+    calls: list[tuple[str, tuple[Any, ...]]] = []
+
+    class _Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql: str, params: tuple[Any, ...]) -> None:
+            calls.append((sql, params))
+
+    class _Conn:
+        committed = False
+
+        def cursor(self):
+            return _Cursor()
+
+        def commit(self) -> None:
+            self.committed = True
+
+    conn = _Conn()
+    open_time = datetime(2026, 12, 18, 7, 5, tzinfo=timezone.utc)
+    db.record_strategy_evaluation(
+        conn, 74, "BINANCE:SPOT:PIR3YUN2USDT", "5m", open_time, "ERROR"
+    )
+
+    assert conn.committed
+    assert calls[0][1] == (74, "BINANCE:SPOT:PIR3YUN2USDT", "5m", open_time, "ERROR")
+
+
+def test_monotonic_upsert_keeps_newer_bar_and_last_same_bar_result():
+    """SQL 语义断言：更新 K 线重置结果，同一根重放取最近结果，旧 K 线不回写结果。"""
+    calls: list[tuple[str, tuple[Any, ...]]] = []
+
+    class _Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql: str, params: tuple[Any, ...]) -> None:
+            calls.append((sql, params))
+
+    class _Conn:
+        def cursor(self):
+            return _Cursor()
+
+        def commit(self) -> None:
+            pass
+
+    open_time = datetime(2026, 12, 18, 7, 5, tzinfo=timezone.utc)
+    db.record_strategy_evaluation(
+        _Conn(), 74, "BINANCE:SPOT:PIR3YUN2USDT", "5m", open_time, "ERROR"
+    )
+    # 同一根重放：参数携带最近一次结果，供 SQL 的 >= 条件覆盖旧结果。
+    db.record_strategy_evaluation(
+        _Conn(), 74, "BINANCE:SPOT:PIR3YUN2USDT", "5m", open_time, "SUCCESS"
+    )
+
+    assert [params[-1] for _, params in calls] == ["ERROR", "SUCCESS"]
+    sql = calls[0][0]
+    result_case = (
+        "last_result = CASE\n"
+        "                    WHEN EXCLUDED.last_bar_open_time >= "
+        "strategy_evaluations.last_bar_open_time\n"
+        "                    THEN EXCLUDED.last_result\n"
+        "                    ELSE strategy_evaluations.last_result\n"
+        "                END"
+    )
+    assert result_case in sql
+    assert "last_bar_open_time = GREATEST(" in sql
+    assert "WHEN EXCLUDED.last_bar_open_time >= strategy_evaluations.last_bar_open_time" in sql
+    assert "THEN now()" in sql
+
+
+def test_record_strategy_evaluation_rejects_invalid_result():
+    """非法结果在访问数据库前拒绝，避免写入未知语义。"""
+
+    class _Conn:
+        def cursor(self):
+            raise AssertionError("cursor must not be called for invalid result")
+
+    with pytest.raises(ValueError, match="unsupported strategy evaluation result"):
+        db.record_strategy_evaluation(
+            _Conn(), 74, "BINANCE:SPOT:PIR3YUN2USDT", "5m",
+            datetime(2026, 12, 18, 7, 5, tzinfo=timezone.utc), "WHAT",
+        )

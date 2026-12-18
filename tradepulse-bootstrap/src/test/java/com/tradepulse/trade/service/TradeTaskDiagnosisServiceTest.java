@@ -8,11 +8,16 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 
@@ -438,6 +443,7 @@ class TradeTaskDiagnosisServiceTest {
         when(strategy.getErrorCount()).thenReturn(2);
         when(strategy.getLastError()).thenReturn("KeyError: indicator not found");
         when(strategy.getUpdatedAt()).thenReturn(strategyUpdatedAt);
+        stubEvaluation(task, open, "ERROR");
 
         TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
 
@@ -626,6 +632,7 @@ class TradeTaskDiagnosisServiceTest {
 
         when(strategy.getErrorCount()).thenReturn(2);
         when(strategy.getLastError()).thenReturn("指标不存在");
+        stubEvaluation(task, open, "ERROR");
         TradeTaskDiagnosisResponse errored = service.diagnose(7L, "tid");
         TradeTaskDiagnosisResponse.Check erroredSignal = check(errored, "SIGNAL");
         assertThat(erroredSignal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
@@ -736,6 +743,257 @@ class TradeTaskDiagnosisServiceTest {
                 .contains("最新 K 线 " + open)
                 .contains("已触发信号（BUY）")
                 .doesNotContain("无触发");
+    }
+
+    // —— 第 16 轮：评估事实带结果；恢复动作清除报错状态后不得把报错 K 线说成已评估 ——
+
+    @ParameterizedTest(name = "trueResult={0}, status={1}, errorCount={2}, lastError={3}, fact={4}")
+    @MethodSource("erroredBarMatrix")
+    void erroredBarMatrixFollowsEvaluationResult(
+            String trueResult, String status, int errorCount, boolean hasLastError, String factMode) {
+        TradeTask task = task("5m", true);
+        Strategy strategy = stubBase(task);
+        stubHealthyAllocation();
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursorWithoutEvaluation(task, open.getEpochSecond(), now.minusSeconds(60));
+        when(strategy.getStatus()).thenReturn(status);
+        when(strategy.getErrorCount()).thenReturn(errorCount);
+        when(strategy.getLastError()).thenReturn(hasLastError ? "boom" : null);
+        if ("LAG".equals(factMode)) {
+            stubEvaluation(task, open.minusSeconds(300), trueResult);
+        } else if ("AT_T".equals(factMode)) {
+            stubEvaluation(task, open, trueResult);
+        }
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        if (!"ACTIVE".equals(status)) {
+            assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+            assertThat(signal.message())
+                    .contains("策略未在运行")
+                    .contains("状态 " + status)
+                    .doesNotContain("已评估")
+                    .doesNotContain("无触发")
+                    .doesNotContain("行情正常");
+            assertThat(check(response, "STRATEGY").level())
+                    .isEqualTo(TradeTaskDiagnosisResponse.LEVEL_BLOCK);
+        } else if (!"AT_T".equals(factMode)) {
+            assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+            assertThat(signal.message()).isEqualTo(
+                    "最新 K 线 " + open + " 尚未被本策略评估；策略运行中，等待下一根 K 线收盘后才会评估，这根 K 线不会补单");
+            assertThat(signal.hint())
+                    .isEqualTo("等待下一根 K 线收盘后自动评估；无需重复恢复策略，旧 K 线不会补开订单");
+            assertThat(signal.at()).isEqualTo(open);
+        } else if ("ERROR".equals(trueResult)) {
+            if (errorCount > 0 && hasLastError) {
+                assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+                assertThat(signal.message()).isEqualTo(
+                        "最新 K 线 " + open + " 已处理：策略报错，未产生信号");
+                assertThat(signal.message()).doesNotContain("无触发");
+                assertThat(check(response, "STRATEGY_ERROR").level())
+                        .isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+            } else {
+                assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+                assertThat(signal.message()).isEqualTo(
+                        "最新 K 线 " + open
+                                + " 在策略报错时处理，未产生信号；策略已恢复运行，等待下一根 K 线收盘后才会重新评估，这根 K 线不会补单");
+                assertThat(signal.hint()).isEqualTo("无需重复恢复策略；旧 K 线不会补开订单");
+                assertThat(signal.at()).isEqualTo(open);
+                for (TradeTaskDiagnosisResponse.Check item : response.checks()) {
+                    assertThat(item.message())
+                            .doesNotContain("行情正常")
+                            .doesNotContain("已评估")
+                            .doesNotContain("无触发")
+                            .doesNotContain("策略未在运行");
+                }
+                assertThat(response.status()).isEqualTo(TradeTaskDiagnosisResponse.STATUS_HEALTHY);
+                assertThat(check(response, "STRATEGY").level())
+                        .isEqualTo(TradeTaskDiagnosisResponse.LEVEL_OK);
+                assertThat(response.checks().stream()
+                        .noneMatch(item -> "STRATEGY_ERROR".equals(item.code()))).isTrue();
+            }
+        } else {
+            assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+            assertThat(signal.message()).isEqualTo(
+                    "行情正常：最新 K 线 " + open + " 已评估，未触发信号（无触发）");
+            assertThat(signal.at()).isEqualTo(open);
+        }
+    }
+
+    static Stream<Arguments> erroredBarMatrix() {
+        List<Arguments> rows = new ArrayList<>();
+        for (String result : List.of("SUCCESS", "ERROR")) {
+            for (String status : List.of("ACTIVE", "ERROR", "PAUSED")) {
+                for (int errorCount : List.of(0, 3)) {
+                    for (boolean hasLastError : List.of(false, true)) {
+                        for (String fact : List.of("NONE", "LAG", "AT_T")) {
+                            rows.add(Arguments.of(result, status, errorCount, hasLastError, fact));
+                        }
+                    }
+                }
+            }
+        }
+        return rows.stream();
+    }
+
+    @Test
+    void resumeAfterSameBarErrorExplainsRecoveredEvaluation() {
+        TradeTask task = task("5m", true);
+        Strategy strategy = stubBase(task);
+        stubHealthyAllocation();
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursorWithoutEvaluation(task, open.getEpochSecond(), now.minusSeconds(60));
+        when(strategy.getStatus()).thenReturn("ACTIVE");
+        when(strategy.getErrorCount()).thenReturn(0);
+        when(strategy.getLastError()).thenReturn(null);
+        stubEvaluation(task, open, "ERROR");
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        assertRecoveredErrorResponse(response, open);
+    }
+
+    @Test
+    void addVersionWhileActiveWithErrorsClearedLastErrorExplainsRecoveredEvaluation() {
+        TradeTask task = task("5m", true);
+        Strategy strategy = stubBase(task);
+        stubHealthyAllocation();
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursorWithoutEvaluation(task, open.getEpochSecond(), now.minusSeconds(60));
+        when(strategy.getStatus()).thenReturn("ACTIVE");
+        when(strategy.getErrorCount()).thenReturn(3);
+        when(strategy.getLastError()).thenReturn(null);
+        stubEvaluation(task, open, "ERROR");
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        assertRecoveredErrorResponse(response, open);
+    }
+
+    @Test
+    void addVersionFromErrorToActiveExplainsRecoveredEvaluation() {
+        TradeTask task = task("5m", true);
+        Strategy strategy = stubBase(task);
+        stubHealthyAllocation();
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursorWithoutEvaluation(task, open.getEpochSecond(), now.minusSeconds(60));
+        when(strategy.getStatus()).thenReturn("ACTIVE");
+        when(strategy.getErrorCount()).thenReturn(0);
+        when(strategy.getLastError()).thenReturn(null);
+        stubEvaluation(task, open, "ERROR");
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        assertRecoveredErrorResponse(response, open);
+    }
+
+    @Test
+    void resumedAfterLaterBarClosedDuringErrorKeepsPendingTransitionWording() {
+        TradeTask task = task("5m", true);
+        Strategy strategy = stubBase(task);
+        stubHealthyAllocation();
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursorWithoutEvaluation(task, open.getEpochSecond(), now.minusSeconds(60));
+        when(strategy.getStatus()).thenReturn("ACTIVE");
+        when(strategy.getErrorCount()).thenReturn(0);
+        when(strategy.getLastError()).thenReturn(null);
+        stubEvaluation(task, open.minusSeconds(300), "ERROR");
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(signal.message()).isEqualTo(
+                "最新 K 线 " + open + " 尚未被本策略评估；策略运行中，等待下一根 K 线收盘后才会评估，这根 K 线不会补单");
+        assertThat(signal.hint())
+                .isEqualTo("等待下一根 K 线收盘后自动评估；无需重复恢复策略，旧 K 线不会补开订单");
+        assertThat(signal.message())
+                .doesNotContain("策略报错时处理")
+                .doesNotContain("已评估")
+                .doesNotContain("无触发");
+    }
+
+    @Test
+    void activeStrategyWithErrorStillReportsErroredBarUntilNextSuccessfulEvaluation() {
+        TradeTask task = task("5m", true);
+        Strategy strategy = stubBase(task);
+        stubHealthyAllocation();
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursorWithoutEvaluation(task, open.getEpochSecond(), now.minusSeconds(60));
+        when(strategy.getStatus()).thenReturn("ACTIVE");
+        when(strategy.getErrorCount()).thenReturn(2);
+        when(strategy.getLastError()).thenReturn("指标不存在");
+        stubEvaluation(task, open, "ERROR");
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(signal.message())
+                .isEqualTo("最新 K 线 " + open + " 已处理：策略报错，未产生信号")
+                .doesNotContain("已评估")
+                .doesNotContain("无触发");
+        assertThat(check(response, "STRATEGY_ERROR").level())
+                .isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
+        assertThat(response.status()).isEqualTo(TradeTaskDiagnosisResponse.STATUS_WARNING);
+    }
+
+    @Test
+    void existingEvaluationRowWithUnknownResultUsesPendingTransition() {
+        TradeTask task = task("5m", true);
+        stubBase(task);
+        stubHealthyAllocation();
+        Instant now = Instant.now();
+        Instant open = now.minusSeconds(420);
+        stubCandle(task, open);
+        stubRunnerCursorWithoutEvaluation(task, open.getEpochSecond(), now.minusSeconds(60));
+        stubEvaluation(task, open, "UNKNOWN");
+
+        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
+
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(signal.message())
+                .isEqualTo("最新 K 线 " + open + " 尚未被本策略评估；策略运行中，等待下一根 K 线收盘后才会评估，这根 K 线不会补单")
+                .doesNotContain("已评估")
+                .doesNotContain("无触发");
+    }
+
+    private static void assertRecoveredErrorResponse(
+            TradeTaskDiagnosisResponse response, Instant open) {
+        TradeTaskDiagnosisResponse.Check signal = check(response, "SIGNAL");
+        assertThat(signal.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
+        assertThat(signal.message()).isEqualTo(
+                "最新 K 线 " + open
+                        + " 在策略报错时处理，未产生信号；策略已恢复运行，等待下一根 K 线收盘后才会重新评估，这根 K 线不会补单");
+        assertThat(signal.hint()).isEqualTo("无需重复恢复策略；旧 K 线不会补开订单");
+        assertThat(signal.at()).isEqualTo(open);
+        assertThat(check(response, "STRATEGY").level())
+                .isEqualTo(TradeTaskDiagnosisResponse.LEVEL_OK);
+        assertThat(check(response, "STRATEGY").message()).isEqualTo("策略运行中");
+        assertThat(response.checks().stream()
+                .noneMatch(item -> "STRATEGY_ERROR".equals(item.code()))).isTrue();
+        for (TradeTaskDiagnosisResponse.Check item : response.checks()) {
+            assertThat(item.message())
+                    .doesNotContain("行情正常")
+                    .doesNotContain("已评估")
+                    .doesNotContain("无触发")
+                    .doesNotContain("策略未在运行");
+        }
+        assertThat(response.status()).isEqualTo(TradeTaskDiagnosisResponse.STATUS_HEALTHY);
     }
 
     private static Signal staleSignalMock(Long id, Instant barTime, String interval, Instant createdAt) {
@@ -854,10 +1112,15 @@ class TradeTaskDiagnosisServiceTest {
     }
 
     private void stubEvaluation(TradeTask task, Instant lastBarOpenTime) {
+        stubEvaluation(task, lastBarOpenTime, "SUCCESS");
+    }
+
+    private void stubEvaluation(TradeTask task, Instant lastBarOpenTime, String lastResult) {
         StrategyEvaluation evaluation = new StrategyEvaluation(
                 new StrategyEvaluationId(
                         task.getStrategyId(), task.getInstrumentId(), task.getBarInterval()),
                 lastBarOpenTime,
+                lastResult,
                 Instant.now());
         when(strategyEvaluationRepository.findById(new StrategyEvaluationId(
                 task.getStrategyId(), task.getInstrumentId(), task.getBarInterval())))

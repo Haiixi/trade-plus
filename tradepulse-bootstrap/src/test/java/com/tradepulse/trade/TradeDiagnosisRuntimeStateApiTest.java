@@ -235,6 +235,7 @@ class TradeDiagnosisRuntimeStateApiTest {
         strategy.setLastError("KeyError: indicator 'SMA3' not found");
         strategy.setUpdatedAt(Instant.now().minusSeconds(200));
         strategyRepository.save(strategy);
+        saveEvaluation(ctx, open, "ERROR");
 
         JsonNode body = diagnosisBody(ctx);
 
@@ -354,8 +355,112 @@ class TradeDiagnosisRuntimeStateApiTest {
         assertThat(checkLevel(evaluated, "STRATEGY")).isEqualTo("OK");
     }
 
+    @Test
+    void r16a_resumedSameBarErroredEvaluationExplainsRecoveredError() throws Exception {
+        R13Context ctx = newTrade();
+        Instant open = freshClosedBarOpen();
+        seedCandle(ctx.instrumentId(), open);
+        saveCursorWithoutEvaluation(ctx, open.getEpochSecond(), Instant.now().minusSeconds(20));
+        saveEvaluation(ctx, open, "ERROR");
+        seedStrategyVersion(ctx.task().getStrategyId());
+        Strategy strategy = strategyRepository.findById(ctx.task().getStrategyId()).orElseThrow();
+        strategy.setStatus("ERROR");
+        strategy.setErrorCount(5);
+        strategy.setLastError("策略引用的指标不存在（第 16 轮回归）");
+        strategy.setUpdatedAt(Instant.now());
+        strategyRepository.save(strategy);
+        String strategyPublicId = strategy.getPublicId().toString();
+
+        JsonNode before = diagnosisBody(ctx);
+        assertThat(before.get("status").asString()).isEqualTo("BLOCKED");
+        assertThat(checkLevel(before, "STRATEGY")).isEqualTo("BLOCK");
+        assertThat(checkMessage(before, "SIGNAL"))
+                .contains("策略未在运行")
+                .contains("状态 ERROR");
+        for (JsonNode item : before.get("checks")) {
+            String message = item.get("message").asString();
+            assertThat(message).doesNotContain("已评估").doesNotContain("无触发");
+        }
+
+        MvcResult resumed = mockMvc.perform(post("/api/v1/strategies/" + strategyPublicId + "/resume")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.user().token())))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(jsonField(resumed, "status")).isEqualTo("ACTIVE");
+
+        JsonNode after = diagnosisBody(ctx);
+        assertRecoveredErroredBarDiagnosis(after, open);
+    }
+
+    @Test
+    void r16b_addVersionClearsLastErrorAndExplainsRecoveredErroredBar() throws Exception {
+        R13Context ctx = newTrade();
+        Instant open = freshClosedBarOpen();
+        seedCandle(ctx.instrumentId(), open);
+        saveCursorWithoutEvaluation(ctx, open.getEpochSecond(), Instant.now().minusSeconds(20));
+        saveEvaluation(ctx, open, "ERROR");
+        seedStrategyVersion(ctx.task().getStrategyId());
+        Strategy strategy = strategyRepository.findById(ctx.task().getStrategyId()).orElseThrow();
+        strategy.setStatus("ACTIVE");
+        strategy.setErrorCount(3);
+        strategy.setLastError("策略引用的指标不存在（第 16 轮回归）");
+        strategy.setUpdatedAt(Instant.now());
+        strategyRepository.save(strategy);
+        String strategyPublicId = strategy.getPublicId().toString();
+
+        JsonNode before = diagnosisBody(ctx);
+        assertThat(before.get("status").asString()).isEqualTo("WARNING");
+        assertThat(checkLevel(before, "STRATEGY")).isEqualTo("OK");
+        assertThat(checkLevel(before, "STRATEGY_ERROR")).isEqualTo("WARN");
+        assertThat(checkMessage(before, "SIGNAL"))
+                .contains("策略报错，未产生信号")
+                .doesNotContain("无触发");
+
+        MvcResult added = mockMvc.perform(post("/api/v1/strategies/" + strategyPublicId + "/versions")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.user().token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sourceText\":\"def on_bar(ctx):\\n    return {'side': 'FLAT'}\\n\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode addedBody = jsonMapper.readTree(added.getResponse().getContentAsString());
+        assertThat(addedBody.get("status").asString()).isEqualTo("ACTIVE");
+        assertThat(addedBody.get("errorCount").asInt()).isEqualTo(3);
+        JsonNode addedLastError = addedBody.get("lastError");
+        assertThat(addedLastError == null || addedLastError.isNull()).isTrue();
+
+        Strategy reloaded = strategyRepository.findById(ctx.task().getStrategyId()).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo("ACTIVE");
+        assertThat(reloaded.getErrorCount()).isEqualTo(3);
+        assertThat(reloaded.getLastError()).isNull();
+
+        JsonNode after = diagnosisBody(ctx);
+        assertRecoveredErroredBarDiagnosis(after, open);
+    }
+
     // ------------------------------------------------------------------
     // helpers
+
+    private void assertRecoveredErroredBarDiagnosis(JsonNode body, Instant open) {
+        assertThat(body.get("status").asString()).isEqualTo("HEALTHY");
+        assertThat(checkLevel(body, "STRATEGY")).isEqualTo("OK");
+        assertThat(checkMessage(body, "STRATEGY")).isEqualTo("策略运行中");
+        assertThat(hasCheck(body, "STRATEGY_ERROR")).isFalse();
+        assertThat(checkLevel(body, "SIGNAL")).isEqualTo("INFO");
+        assertThat(checkMessage(body, "SIGNAL")).isEqualTo(
+                "最新 K 线 " + open
+                        + " 在策略报错时处理，未产生信号；策略已恢复运行，等待下一根 K 线收盘后才会重新评估，这根 K 线不会补单");
+        assertThat(checkHint(body, "SIGNAL")).isEqualTo("无需重复恢复策略；旧 K 线不会补开订单");
+        assertThat(Instant.parse(checkAt(body, "SIGNAL").asString())).isEqualTo(open);
+        assertThat(checkMessage(body, "STRATEGY")).doesNotContain("策略未在运行");
+        for (JsonNode item : body.get("checks")) {
+            String message = item.get("message").asString();
+            assertThat(message)
+                    .doesNotContain("行情正常")
+                    .doesNotContain("已评估")
+                    .doesNotContain("无触发")
+                    .doesNotContain("策略未在运行");
+        }
+    }
 
     private record R13Context(UserContext user, String instrumentId, String taskPublicId, TradeTask task) {
     }
@@ -407,20 +512,29 @@ class TradeDiagnosisRuntimeStateApiTest {
 
     /** 写入按策略评估事实（与 Python runner 的 GREATEST 单调更新一致）。 */
     private void saveEvaluation(R13Context ctx, Instant lastBarOpenTime) {
+        saveEvaluation(ctx, lastBarOpenTime, "SUCCESS");
+    }
+
+    private void saveEvaluation(R13Context ctx, Instant lastBarOpenTime, String result) {
         jdbcTemplate.update(
                 "insert into strategy_evaluations "
-                        + "(strategy_id, instrument_id, interval, last_bar_open_time, last_evaluated_at) "
-                        + "values (?, ?, ?, ?, now()) "
+                        + "(strategy_id, instrument_id, interval, last_bar_open_time, "
+                        + "last_result, last_evaluated_at) "
+                        + "values (?, ?, ?, ?, ?, now()) "
                         + "on conflict (strategy_id, instrument_id, interval) do update set "
                         + "last_bar_open_time = greatest(strategy_evaluations.last_bar_open_time, "
                         + "excluded.last_bar_open_time), "
+                        + "last_result = case when excluded.last_bar_open_time >= "
+                        + "strategy_evaluations.last_bar_open_time then excluded.last_result "
+                        + "else strategy_evaluations.last_result end, "
                         + "last_evaluated_at = case when excluded.last_bar_open_time >= "
                         + "strategy_evaluations.last_bar_open_time then now() "
                         + "else strategy_evaluations.last_evaluated_at end",
                 ctx.task().getStrategyId(),
                 ctx.instrumentId(),
                 INTERVAL,
-                Timestamp.from(lastBarOpenTime));
+                Timestamp.from(lastBarOpenTime),
+                result);
     }
 
     private void seedStrategyVersion(Long strategyId) {

@@ -111,8 +111,8 @@ class _Recorder:
     def __init__(self) -> None:
         self.signals: list[dict[str, Any]] = []
         self.errors: dict[int, str] = {}
-        # 按策略评估事实：(strategy_id, instrument_id, interval, aware datetime open_time)
-        self.evaluations: list[tuple[int, str, str, datetime]] = []
+        # 按策略评估事实：(strategy_id, instrument_id, interval, aware datetime open_time, result)
+        self.evaluations: list[tuple[int, str, str, datetime, str]] = []
         self.compute_calls = 0
 
 
@@ -176,8 +176,8 @@ def _patch_db(
     monkeypatch.setattr(
         db,
         "record_strategy_evaluation",
-        lambda conn, sid, instrument_id, interval, open_time: recorder.evaluations.append(
-            (int(sid), instrument_id, interval, open_time)
+        lambda conn, sid, instrument_id, interval, open_time, result: recorder.evaluations.append(
+            (int(sid), instrument_id, interval, open_time, result)
         ),
     )
     # 区域快照落库（B06-B16）不在本测试范围内；dummy conn 不支持 cursor。

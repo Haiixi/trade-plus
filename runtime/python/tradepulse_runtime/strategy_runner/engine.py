@@ -241,19 +241,21 @@ def _record_evaluation(
     instrument_id: str,
     interval: str,
     open_time: datetime,
+    result: str,
 ) -> None:
     """Best-effort 记录按策略评估事实；失败只告警，不影响评估/信号主路径。"""
     try:
         db.record_strategy_evaluation(
-            conn, strategy_id, instrument_id, interval, open_time
+            conn, strategy_id, instrument_id, interval, open_time, result
         )
     except Exception as exc:  # noqa: BLE001 — diagnostic fact is best-effort
         logger.warning(
-            "record_strategy_evaluation failed for strategy %s %s %s %s: %s",
+            "record_strategy_evaluation failed for strategy %s %s %s %s %s: %s",
             strategy_id,
             instrument_id,
             interval,
             open_time,
+            result,
             exc,
         )
         try:
@@ -430,7 +432,7 @@ def handle_candle(
             )
             became_error = db.bump_error(conn, strat.strategy_id, message)
             _record_evaluation(
-                conn, strat.strategy_id, instrument_id, interval, event_ot
+                conn, strat.strategy_id, instrument_id, interval, event_ot, "ERROR"
             )
             if became_error:
                 registry.remove(strat.strategy_id)
@@ -442,7 +444,9 @@ def handle_candle(
 
         # Successful on_bar (incl. FLAT) resets consecutive error_count.
         db.clear_error(conn, strat.strategy_id)
-        _record_evaluation(conn, strat.strategy_id, instrument_id, interval, event_ot)
+        _record_evaluation(
+            conn, strat.strategy_id, instrument_id, interval, event_ot, "SUCCESS"
+        )
 
         if out is None:
             continue
