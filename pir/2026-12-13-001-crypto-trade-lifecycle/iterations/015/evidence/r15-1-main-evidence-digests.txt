@@ -1,0 +1,20 @@
+== 第 15 轮证据文件 SHA-256 清单 ==
+生成时间（UTC）: 2026-12-18T08:36:21Z
+目录: pir/2026-12-13-001-crypto-trade-lifecycle/iterations/015/evidence
+abeb36ec876d46f4d541a9b181cd54ace360dec259daceb022da31ba7a874cf5  r15-0-main-takeover.txt
+6a32626165beba41c8b73a70804f27b7894253d4af2611b724003c1156bf389e  r15-1-evaluation-fact-probe-20261218T080750Z.json
+402ef6badf8853659f1884e5bcb16c01e428b4d7e4391910e2ecc17e0eac260f  r15-1-evaluation-fact-probe.py
+a498627ecba4f6efe610bdc030fb4f82e92dd0635f57490cfba91ca9d915169e  r15-1-evaluation-fact-probe.sh
+da48f4417f79e641895c5581eef6c3f863cd9ee7f2e313f233cc2a6634753300  r15-1-evaluation-fact-probe.txt
+6eb9f46f7dc9e7e745703cf8e91860ebd8e32254845606d3cac5cf83ea532db3  r15-1-main-build.txt
+c0bb516c17a961cfd6d921bfa1aad59043c83b098b7f444c4aad3c5430f1378d  r15-1-main-db-final-state.txt
+a9535879eb2a411d9452b3ad36ef1782624260693d57c6530ca556fd92b8545e  r15-1-main-diffstat.txt
+e65c88cab7d1efba0c0f76d897ddca3963f28556cb54fe66386287a63e612ce2  r15-1-main-java-focused.txt
+6e1d9437c4288e71e21851f69f93f93ce49b3b67fa71296c10a09510627cb1c5  r15-1-main-mutation-check.txt
+a5ae851c9e44f3fce729ada077385ece54837a0b7818955106f236dd94af76f3  r15-1-main-pir-check.txt
+f30a4111e82346c291d2c2e08043a007a7bcff756563bacc2ed892d67438e4de  r15-1-main-post-commit.txt
+31600f51d17a148ab56a5daaa687144dd175d4500aeee433a3ba7e4ffc1c2896  r15-1-main-python-focused.txt
+26108aade4ad994988b283db381b12a8aa9b651483066d642b3167f5ce7ffafd  r15-1-main-python-full.txt
+8e0f5f609d886bee6a58e4eb6094b723326409bd3a031ca68151443a61f7dbde  r15-1-main-secret-scan.txt
+94b865ba1220f8456aec7323c56a7f2ce295d7dbe548fafb5b049bded2dba739  r15-1-main-stack-deploy.txt
+文件数: 16

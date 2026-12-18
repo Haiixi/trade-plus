@@ -1,8 +1,8 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: READY_FOR_IMPLEMENTATION
-status: PLANNED
+phase: READY_FOR_REVIEW
+status: IMPLEMENTING
 iteration: 15
 planning_source: PIR
 acp_source: null
@@ -11,7 +11,7 @@ workspace:
   root: "."
   branch: features/261213-trend-smc-full-chain
   base_revision: be198625602b82572dfd27949afd4f08a233f338
-  current_revision: 7f81c12153eb58414798fcb06046b0f86e738341
+  current_revision: 3b439d84d002257c50f2cca3aa6f9686d2b6bfb6
   baseline_dirty_files:
     - gui-test-screenshots-r11/
     - gui-test-screenshots-r2/
@@ -68,7 +68,7 @@ artifacts:
   implementation_prompt: implementation-prompt.md
   acp_plan: null
   repair_prompt: iterations/015/repair-prompt.md
-  implementation_report: iterations/014/implementation-report.md
+  implementation_report: iterations/015/implementation-report.md
   review_report: iterations/014/review-report.md
 history:
   - iteration: 1
@@ -223,7 +223,7 @@ history:
     closed_findings: [F-13]
     open_findings: [F-14]
     executor_score: 90
-next_action: 独立评审者 A 已完成第 14 轮评审，结论 CHANGES_REQUESTED：F-13 关闭（R14-1 场景 1、2 通过），但策略 resume 恢复 ACTIVE 后到下一根 K 线收盘前的过渡期，运行诊断仍把在 ERROR 期间收盘、未被评估的 K 线说成「已评估 / 无触发」，记为 F-14，评审报告 iterations/014/review-report.md。第 15 轮派发缺陷修复，提示词 iterations/015/repair-prompt.md（PIR-Required R15-1）。B 按提示词修复、自验，提交并推送后切 READY_FOR_REVIEW / IMPLEMENTING 交独立 A 评审。
+next_action: 实施者 B 已完成第 15 轮缺陷修复（R15-1 / F-14，AC-4）：新增按策略评估事实表 strategy_evaluations（V64，runner 在策略 ACTIVE 且真正处理 K 线后写入，非 ACTIVE 不写，诊断只读据此判定），源码提交 3b439d84d002257c50f2cca3aa6f9686d2b6bfb6 已推送，实施报告 iterations/015/implementation-report.md（COMPLETED），证据在 iterations/015/evidence/。请独立评审者 A 从 READY_FOR_REVIEW 接手：核对提交与报告一致、源码范围（16 个文件）；独立复跑 Java 聚焦 74 个用例与 Python 聚焦/全量测试（本地已跑 74/74、96 passed 2 skipped、827 passed 20 skipped）；复核隔离栈真实链路探测（62/62 PASS）：K1 真实 runner 写入评估事实且诊断正常，PAUSED 期间进度前进但事实不前进，resume 后立即诊断 SIGNAL INFO 精确为「最新 K 线 … 尚未被本策略评估；策略运行中，等待下一根 K 线收盘后才会评估，这根 K 线不会补单」/hint 精确/at=K2，K3 新 K 线评估并成交 1 张 FILLED（signals=plans=orders=fills=1，无 K2 陈旧单，账务一致）；隔离栈已部署第 15 轮 jar（V64 已应用，runtime_sandbox 已授权 strategy_evaluations）与重启 runner，可在仓库根用 bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/015/evidence/r15-1-evaluation-fact-probe.sh run 复跑（3 根 5m 约 23 分钟，自建对象并在 finally 关闭交易）；并核对文档同步与部署前置（既有库需应用 V64 并重跑角色授权脚本）。通过后进入 REVIEWING 写 iterations/015/review-report.md，据结论归档或派发下一轮。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
   - AC-4 反向平仓在多订阅或多资金桶下的授权范围需要与既有产品规则对齐。

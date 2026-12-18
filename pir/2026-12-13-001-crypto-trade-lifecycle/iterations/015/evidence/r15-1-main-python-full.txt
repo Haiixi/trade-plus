@@ -1,0 +1,6 @@
+== 第 15 轮主会话复跑全量 Python 测试 ==
+生成时间（UTC）: 2026-12-18T08:13:48Z
+命令: cd runtime/python && env -u PG_DSN .venv/bin/python -m pytest tests -q
+PYTEST_EXIT=0
+  -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+  827 passed, 20 skipped, 35 warnings in 149.01s (0:02:29)

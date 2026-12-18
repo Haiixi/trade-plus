@@ -1,0 +1,41 @@
+== 第 15 轮隔离栈部署（主会话；重启隔离 Java + runner，应用 V64 与沙箱授权） ==
+生成时间（UTC）: 2026-12-18T08:04:49Z
+HEAD: 378e1196c9dbd7d5c59f0c4cabfc915b0e132011（工作区含本轮未提交改动）
+jar: /root/.cache/pir-acceptance/r15/deploy/tradepulse-bootstrap-r15.jar
+jar sha256: da7f91b73a09d0a0545b0564de502615197fea839604b333dc6e3ea0a535a542 size: 66662493
+jar 迁移检查（应含 V64 且不含 V63）: BOOT-INF/classes/db/migration/V61__strategy_roles.sql BOOT-INF/classes/db/migration/V62__backtest_metrics.sql BOOT-INF/classes/db/migration/V64__strategy_evaluations.sql 
+
+== R15 deploy 2026-12-18T07:59:16Z ==
+before: java=1543413 runner=814584 health18080=200
+external before: Thu Dec 17 10:40:45 2026
+Thu Dec 17 10:40:45 2026
+[e2e-env] 停止 strategy runner（pid 814584，starttime 与命令行归属已核对）
+stop_runner_rc=0
+[e2e-env] 停止 java-api（pid 1543413，starttime 与命令行归属已核对）
+stop_java_rc=0
+[e2e-env] 启动 Java（/root/.cache/pir-acceptance/r15/deploy/tradepulse-bootstrap-r15.jar，端口 18080）
+[e2e-env] Java pid 1847770，日志 /tmp/tradepulse-paper-e2e/java.log
+[e2e-env] 等待 /actuator/health 为 UP（最长 180s）…
+[e2e-env] Java 就绪：http://127.0.0.1:18080/actuator/health
+start_java_rc=0
+[e2e-env] 执行 runtime_sandbox / runtime_executor 角色脚本（sandbox 用 -v db_name 指定隔离库并严格校验；executor 脚本写死库名 tradepulse，在隔离库会报错，容错执行后统一兜底 CONNECT）
+[e2e-env] 运行角色权限探针通过（sandbox candles=2515, executor orders=132）
+[e2e-env] 运行角色就绪：runtime_sandbox / runtime_executor
+install_roles_rc=0
+[e2e-env] 启动 strategy runner（runtime_sandbox，RUNNER_ID=paper-e2e-runner）
+[e2e-env] strategy runner pid 1848165，日志 /tmp/tradepulse-paper-e2e/runner.log
+start_runner_rc=0
+[e2e-env] strategy runner / execution engine 已就绪（LISTEN 已注册）
+check_workers_rc=0
+after: java=1847770 runner=1848165 health18080=200 health18091=200
+external after: Thu Dec 17 10:40:45 2026
+Thu Dec 17 10:40:45 2026
+
+-- 部署后核对 --
+flyway: 64|strategy evaluations|true 62|backtest metrics|true 
+runtime_sandbox grants strategy_evaluations (INSERT|SELECT|UPDATE|regclass): true|true|true|strategy_evaluations
+java migration log: 2026-12-18T15:59:23.216+08:00  INFO 1847770 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "64 - strategy evaluations" 2026-12-18T15:59:23.323+08:00  INFO 1847770 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 1 migration to schema "public", now at version v64 (execution time 00:00.084s) 
+runner log tail: 2026-12-18 16:03:33,114 INFO tradepulse_runtime.strategy_runner.registry registry refreshed: 54 ACTIVE strategies 2026-12-18 16:04:33,137 INFO tradepulse_runtime.strategy_runner.registry registry refreshed: 54 ACTIVE strategies 
+health: 18080=200 18091=200
+external Java 1551 / deploy runner 1560 starttimes unchanged: Thu Dec 17 10:40:45 2026
+Thu Dec 17 10:40:45 2026 

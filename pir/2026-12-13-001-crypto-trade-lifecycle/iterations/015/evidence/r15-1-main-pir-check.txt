@@ -1,0 +1,15 @@
+== 第 15 轮 PIR 校验器（主会话验收；只读，不执行包内命令） ==
+生成时间（UTC）: 2026-12-18T08:36:09Z
+解释器: 3.12.3；PyYAML: 6.0.1
+校验器: /root/.zcode/skills/pir/scripts/pir_check.py
+校验器 SHA-256: 80b7f12612b473cef95ec157aacc9a68224693951e30010eb6c506b23839399f
+命令: python3 -B pir_check.py check pir/2026-12-13-001-crypto-trade-lifecycle --root /root/workspace/projects/trade-pulse
+批次 pir_version: '2.3.0'
+状态（送审后）: READY_FOR_REVIEW IMPLEMENTING iteration 15 iterations/015/implementation-report.md
+current_revision: 3b439d84d002257c50f2cca3aa6f9686d2b6bfb6
+current_dirty_files: [] | history 条数: 14
+repair_prompt: iterations/015/repair-prompt.md | review_report: iterations/014/review-report.md
+repair_prompt 首行: Prompt status: READY
+--- 输出 ---
+{"valid": false, "legacy": true, "error": "legacy batch: use original manual checks"}
+退出码: 1

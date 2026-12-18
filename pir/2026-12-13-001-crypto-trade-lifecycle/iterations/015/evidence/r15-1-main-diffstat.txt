@@ -1,0 +1,71 @@
+== 第 15 轮工作区摘要与 diff 证据（主会话；只读） ==
+生成时间（UTC）: 2026-12-18T08:09:06Z
+HEAD: 378e1196c9dbd7d5c59f0c4cabfc915b0e132011  upstream: 378e1196c9dbd7d5c59f0c4cabfc915b0e132011  branch: features/261213-trend-smc-full-chain
+staged: 0
+
+-- git status --porcelain（源码与测试；不列 iterations/015/evidence） --
+   M docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+   M docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+   M runtime/python/tests/test_strategy_runner_indicator_ctx.py
+   M runtime/python/tests/test_strategy_runner_role_sql.py
+   M runtime/python/tests/test_strategy_runner_tick_size.py
+   M runtime/python/tradepulse_runtime/strategy_runner/db.py
+   M runtime/python/tradepulse_runtime/strategy_runner/engine.py
+   M tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+   M tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+   M tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java
+   M tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
+  ?? runtime/python/tests/test_strategy_runner_evaluation_fact.py
+  ?? tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/domain/StrategyEvaluation.java
+  ?? tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/domain/StrategyEvaluationId.java
+  ?? tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/repo/StrategyEvaluationRepository.java
+  ?? tradepulse-bootstrap/src/main/resources/db/migration/V64__strategy_evaluations.sql
+
+-- git diff --stat（已跟踪文件） --
+   .../2026-11-29-strategy-alert-position-risk-api.md |   2 +-
+   ...26-11-29-strategy-alert-position-risk-design.md |   2 +-
+   .../tests/test_strategy_runner_indicator_ctx.py    |   9 ++
+   .../python/tests/test_strategy_runner_role_sql.py  |  12 ++
+   .../python/tests/test_strategy_runner_tick_size.py |   1 +
+   .../tradepulse_runtime/strategy_runner/db.py       |  33 +++++
+   .../tradepulse_runtime/strategy_runner/engine.py   |  31 ++++
+   .../scripts/create_runtime_sandbox_role.sql        |   3 +
+   .../trade/service/TradeTaskDiagnosisService.java   |  43 +++++-
+   .../trade/TradeDiagnosisRuntimeStateApiTest.java   |  92 ++++++++++++
+   .../service/TradeTaskDiagnosisServiceTest.java     | 157 ++++++++++++++++++++-
+   11 files changed, 375 insertions(+), 10 deletions(-)
+
+-- 本轮负责的源码 / 测试 / 文档文件 SHA-256 与相对 HEAD 行数 --
+  c28544d8258fdf13d5b58de9ee74dae1e45e0fd6f277bf3af922da8aaf3ee260  docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md  [已跟踪, 1 增 1 删]
+  2afdf744f19e6df5fe355ae0595b661d7808d76c7e9a527571a8a105710696c4  docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md  [已跟踪, 1 增 1 删]
+  0b8f6d53554fd15388ee82d03031f5a005868190efbd07e1b724c3deba9f2c1e  runtime/python/tradepulse_runtime/strategy_runner/db.py  [已跟踪, 33 增 0 删]
+  99ead98517f0730e938fd778b4adc885a69cd95e6a859a1e5098597bb2d6d1bf  runtime/python/tradepulse_runtime/strategy_runner/engine.py  [已跟踪, 31 增 0 删]
+  ca5e6f7df665d6881be91169680636ff193fd3a6a68363610cdd2215b031f677  runtime/python/tests/test_strategy_runner_evaluation_fact.py  [新增, 226 行]
+  55fec1e155db0cac9ffc2f5bdfbb8ab01f18ff0c0d501d35b98cee12c91207ed  runtime/python/tests/test_strategy_runner_indicator_ctx.py  [已跟踪, 9 增 0 删]
+  23f2f94906af12839ea7e95b11d9aed9a621464713e2d8b258e257535580ca94  runtime/python/tests/test_strategy_runner_role_sql.py  [已跟踪, 12 增 0 删]
+  f6cb649b10edce2c33757a73f04f72759b6f31076c52c58970e2bc77cd54d112  runtime/python/tests/test_strategy_runner_tick_size.py  [已跟踪, 1 增 0 删]
+  8735fc8db46e3b479c60f2e045f1bf304d9fe787d80590912898b584223dfd73  tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql  [已跟踪, 3 增 0 删]
+  f0e39525408713427a5b780a2a9c1d366d904331ceb2ebf80241122bc179b4cb  tradepulse-bootstrap/src/main/resources/db/migration/V64__strategy_evaluations.sql  [新增, 18 行]
+  21970a59a04730ea7afbe9d4adc39486db83300704159ed82d3f23bfca3d6bc9  tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/domain/StrategyEvaluation.java  [新增, 38 行]
+  716d4ae229a24080ea68cb5447aef376edc4fc5830884e46b1a8019a6f133322  tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/domain/StrategyEvaluationId.java  [新增, 32 行]
+  4f8048c93a27f34f01db52f5f34fe86ca09369a91ab2865cb7fca97365c1766c  tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/repo/StrategyEvaluationRepository.java  [新增, 10 行]
+  9334a4d729c4f908bee967169e58e0549f7d046affbff0d5c8e7f86635f8a603  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java  [已跟踪, 36 增 7 删]
+  1125b6471c25d85553580e8f82319d2754feef1866d072bc6a3149ea3dc5f5ca  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java  [已跟踪, 92 增 0 删]
+  4912e2c45f1f3449005ea2aeb859e5ebfc7640dba2bb32f3ba27691dabf8970c  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java  [已跟踪, 156 增 1 删]
+
+-- 用例数 --
+  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java @Test=27（HEAD=23）
+    640:    void activeStrategyWithoutEvaluationFactExplainsPendingEvaluation() {
+    671:    void activeStrategyWithStaleEvaluationFactExplainsPendingEvaluation() {
+    695:    void activeStrategyWithEvaluationFactInPlaceReportsNoTrigger() {
+    716:    void activeStrategyWithEvaluationFactAndSignalReportsTriggered() {
+  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java @Test=11（HEAD=10）
+    308:    void r15a_resumedStrategyBeforeNextBarExplainsPendingEvaluationUntilFactArrives()
+  Python 新测试: 7 个（test_strategy_runner_evaluation_fact.py）
+
+-- 受保护 / 外部文件（应为空或不变） --
+  (empty = clean)
+-- 前轮报告 / 提示词未改 --
+  2869398ce02c084bb950c6bc82c5c56982950c7706cfa5bf01f29c5b92758b99  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/014/implementation-report.md
+  d6a52c8d39cb5040c8a65308755b22c5857141b0e073d86cb0db298a1a64b4ba  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/014/review-report.md
+  176a5c21a1adeb0d6ffeeed66cd2c6eaca29fa9a859cc89797358d8405ef17f9  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/015/repair-prompt.md
