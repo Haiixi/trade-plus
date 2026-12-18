@@ -1,0 +1,25 @@
+MVN_EXIT=1 elapsed=45s tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest copy=/root/.cache/pir-acceptance/r14/copy-impl-red
+[ERROR] Tests run: 10, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 19.98 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] Tests run: 23, Failures: 6, Errors: 0, Skipped: 0, Time elapsed: 2.502 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] Tests run: 33, Failures: 7, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Tests run: 10, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 19.98 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest.r14a_nonActiveStrategyDoesNotClaimEvaluation -- Time elapsed: 0.233 s <<< FAILURE!
+[ERROR] Tests run: 23, Failures: 6, Errors: 0, Skipped: 0, Time elapsed: 2.502 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.reactivatedStrategyResumesNormalWording -- Time elapsed: 0.445 s <<< FAILURE!
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.nonActiveStrategyStaleCandleDoesNotSayStrategyWaiting -- Time elapsed: 0.006 s <<< FAILURE!
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.nonActiveStrategyRunnerBehindAttributesToStrategy -- Time elapsed: 0.006 s <<< FAILURE!
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.missingStrategyDoesNotClaimEvaluation -- Time elapsed: 0.007 s <<< FAILURE!
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.nonActiveStrategyErrorDoesNotClaimEvaluation -- Time elapsed: 0.005 s <<< FAILURE!
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.nonActiveStrategyPausedAndDisabledDoNotClaimEvaluation -- Time elapsed: 0.005 s <<< FAILURE!
+[ERROR] Failures: 
+[ERROR]   TradeDiagnosisRuntimeStateApiTest.r14a_nonActiveStrategyDoesNotClaimEvaluation:283 
+[ERROR]   TradeTaskDiagnosisServiceTest.missingStrategyDoesNotClaimEvaluation:584 
+[ERROR]   TradeTaskDiagnosisServiceTest.nonActiveStrategyErrorDoesNotClaimEvaluation:484 
+[ERROR]   TradeTaskDiagnosisServiceTest.nonActiveStrategyPausedAndDisabledDoNotClaimEvaluation:513 
+[ERROR]   TradeTaskDiagnosisServiceTest.nonActiveStrategyRunnerBehindAttributesToStrategy:539 
+[ERROR]   TradeTaskDiagnosisServiceTest.nonActiveStrategyStaleCandleDoesNotSayStrategyWaiting:565 
+[ERROR]   TradeTaskDiagnosisServiceTest.reactivatedStrategyResumesNormalWording:604 
+[ERROR] Tests run: 33, Failures: 7, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.

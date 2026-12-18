@@ -1,0 +1,46 @@
+SMOKE
+== R14-1 策略自动暂停后诊断探测 / smoke ==
+repo=/root/workspace/projects/trade-pulse
+run_dir=/tmp/tradepulse-paper-e2e
+output=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/014/evidence/r14-1-auto-pause-diagnosis-smoke.txt
+started_utc=2026-12-18T03:24:14Z
+2026-12-18T03:24:14Z [SMOKE] B0（对齐边界）= 2026-12-18T03:30:00Z，当前 2026-12-18T03:24:14Z
+2026-12-18T03:24:14Z [PASS] R14-1 smoke 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRL1U2DUSDT", "instrumentId": "BINANCE:SPOT:PIRL1U2DUSDT", "interval": "5m", "latestOpenTime": "2026-12-18T03:10:00Z", "missingBarsIn72h": 858, "lagSeconds": 554}]}
+2026-12-18T03:24:14Z [PASS] 注册用户 201（pir-r13-auto-pause-20261218032414-****@tradepulse.local）且已装 token: status=201 email=pir-r13-auto-pause-20261218032414-****@***.local
+2026-12-18T03:24:14Z [PASS] R14-1 smoke POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "f8e99e00-1b59-4e46-bead-a3c68b0f6358", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-18T03:24:14Z [PASS] R14-1 smoke POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）: status=201 body={"publicId": "87623aa0-907d-4e89-aaa8-cf5d2d040a23", "name": "PIRL1U2DUSDT SMA3", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-18T03:24:14Z [PASS] R14-1 smoke POST /api/v1/strategies 返回 201（ACTIVE/publicId）: status=201 body={"publicId": "2667e972-9cb4-467d-a561-6d408fd6cc5d", "status": "ACTIVE", "name": "PIRL1U2DUSDT sma-cross"}
+2026-12-18T03:24:14Z [PASS] R14-1 smoke POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）: status=201 body={"publicId": "299a246b-1249-49c4-a925-f37e51eb8dc3", "enabled": false, "status": "OFF", "executionMode": "AUTO", "riskPct": "0.5"}
+2026-12-18T03:24:14Z [PASS] R14-1 smoke POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "7fb43b9a-1e95-44f3-87d4-fbee4b5a3e76"}}
+2026-12-18T03:24:14Z [PASS] 开启时间早于 B0（K1 为开启后第一根收盘 K 线）: enabledAt=2026-12-18T03:24:14.554298116Z B0=2026-12-18T03:30:00Z
+2026-12-18T03:24:14Z [wait] 等待 647s 到 2026-12-18T03:35:02Z（K1 收盘 + 2s）
+2026-12-18T03:35:02Z [PASS] R14-1 smoke 投递 K1（open B0, close 70，不触发） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRL1U2DUSDT", "instrumentId": "BINANCE:SPOT:PIRL1U2DUSDT", "interval": "5m", "latestOpenTime": "2026-12-18T03:30:00Z", "missingBarsIn72h": 857, "lagSeconds": 2}]}
+2026-12-18T03:35:03Z [PASS] smoke K1 runner 进度行 last_id = 开盘 epoch 秒（1797564600）: cursor={"name": "strategy_runner:BINANCE:SPOT:PIRL1U2DUSDT:5m", "lastId": "1797564600", "updatedAt": "2026-12-18T03:35:02Z"}
+2026-12-18T03:35:03Z [PASS] smoke K1 无新增信号/计划/订单/成交/持仓，现金仍 10000: counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000
+2026-12-18T03:35:03Z [PASS] smoke K1(ACTIVE 正常态) 诊断 SIGNAL INFO 含「已评估」「无触发」: 期望 code=SIGNAL level=INFO message含['已评估', '无触发'] message不含[] hint含[]；实际同 code=[{"code": "SIGNAL", "level": "INFO", "message": "行情正常：最新 K 线 2026-12-18T03:30:00Z 已评估，未触发信号（无触发）", "hint": null, "at": "2026-12-18T03:30:00Z"}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "CANDLE", "level": "OK", "message": "K 线数据正常：最近一根 K 线 2026-12-18T03:30:00Z"}, {"code": "SIGNAL", "level": "INFO", "message": "行情正常：最新 K 线 2026-12-18T03:30:00Z 已评估，未触发信号（无触发）"}, {"code": "BUCKET", "level": "OK", "message": "整桶型交易，额度上限为资金桶金额"}, {"code": "TODAY_ORDERS", "level": "INFO", "message": "今日订单 0 笔"}]
+2026-12-18T03:35:03Z [PASS] smoke K1(ACTIVE 正常态) 诊断 STRATEGY OK 含「策略运行中」: 期望 code=STRATEGY level=OK message含['策略运行中'] message不含[] hint含[]；实际同 code=[{"code": "STRATEGY", "level": "OK", "message": "策略运行中", "hint": null, "at": null}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "CANDLE", "level": "OK", "message": "K 线数据正常：最近一根 K 线 2026-12-18T03:30:00Z"}, {"code": "SIGNAL", "level": "INFO", "message": "行情正常：最新 K 线 2026-12-18T03:30:00Z 已评估，未触发信号（无触发）"}, {"code": "BUCKET", "level": "OK", "message": "整桶型交易，额度上限为资金桶金额"}, {"code": "TODAY_ORDERS", "level": "INFO", "message": "今日订单 0 笔"}]
+2026-12-18T03:35:03Z [PASS] smoke K1(ACTIVE 正常态) 诊断整体 status=HEALTHY: status=HEALTHY
+2026-12-18T03:35:03Z [PASS] smoke K1(ACTIVE 正常态) 诊断任何 message 不含「策略未在运行」: 命中=无；全部=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "CANDLE", "level": "OK", "message": "K 线数据正常：最近一根 K 线 2026-12-18T03:30:00Z"}, {"code": "SIGNAL", "level": "INFO", "message": "行情正常：最新 K 线 2026-12-18T03:30:00Z 已评估，未触发信号（无触发）"}, {"code": "BUCKET", "level": "OK", "message": "整桶型交易，额度上限为资金桶金额"}, {"code": "TODAY_ORDERS", "level": "INFO", "message": "今日订单 0 笔"}]
+2026-12-18T03:35:03Z [STATE] smoke-k1-active signals=0 plans=0 orders=0 fills=0 positions=0 cash=10000 cursor=1797564600 diag=HEALTHY
+2026-12-18T03:35:03Z [PASS] R14-1 smoke 正式 API 暂停策略返回 200 且 status=PAUSED: status=200 body={"publicId": "2667e972-9cb4-467d-a561-6d408fd6cc5d", "status": "PAUSED"}
+2026-12-18T03:35:03Z [SMOKE-RAW] 暂停后诊断原样 status=BLOCKED
+2026-12-18T03:35:03Z [SMOKE-RAW] ENABLED OK | 交易已开启
+2026-12-18T03:35:03Z [SMOKE-RAW] ACCOUNT OK | 账户状态正常
+2026-12-18T03:35:03Z [SMOKE-RAW] RISK OK | 风控状态正常
+2026-12-18T03:35:03Z [SMOKE-RAW] STRATEGY BLOCK | 策略状态为 PAUSED，不会产生新信号
+2026-12-18T03:35:03Z [SMOKE-RAW] CANDLE OK | K 线数据正常：最近一根 K 线 2026-12-18T03:30:00Z
+2026-12-18T03:35:03Z [SMOKE-RAW] SIGNAL INFO | 行情正常：最新 K 线 2026-12-18T03:30:00Z 已评估，未触发信号（无触发）
+2026-12-18T03:35:03Z [SMOKE-RAW] BUCKET OK | 整桶型交易，额度上限为资金桶金额
+2026-12-18T03:35:03Z [SMOKE-RAW] TODAY_ORDERS INFO | 今日订单 0 笔
+2026-12-18T03:35:03Z [STATE] smoke-paused signals=0 plans=0 orders=0 fills=0 positions=0 cash=10000 cursor=1797564600 diag=BLOCKED
+2026-12-18T03:35:04Z [PASS] R14-1 smoke finally 策略非 ACTIVE（PAUSED）先恢复为 ACTIVE: httpStatus=200 status=ACTIVE
+2026-12-18T03:35:04Z [PASS] R14-1 smoke finally 关闭交易后 OFF/enabled=false: status=200 after=OFF/False/None
+2026-12-18T03:35:04Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/014/evidence/r14-1-auto-pause-diagnosis-smoke-20261218T032414Z.json
+2026-12-18T03:35:04Z RESIDUAL_SECRET_SCAN(json)=clean
+
+UTC_END=2026-12-18T03:35:04Z
+checksSummary: total=18 pass=18 fail=0 skipped=0
+18 PASS / 0 FAIL
+RESULT: PASS
+RESIDUAL_SECRET_SCAN: clean
+JSON_SCAN=RESIDUAL_SECRET_SCAN: clean

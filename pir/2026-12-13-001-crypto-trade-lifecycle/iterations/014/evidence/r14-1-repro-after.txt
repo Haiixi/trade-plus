@@ -1,0 +1,34 @@
+== 第 14 轮修复后复测（主会话；与 r14-0-repro-before.txt 同一脚本、同一命令，隔离栈已换 r14 jar：7bc0738cf6a5d6d0d3559ba923a0bb1f0aec450df49599e77a31c8dcbcf87aee）==
+started_utc=2026-12-18T03:43:32Z
+2026-12-18T03:43:32Z [PASS] R14-REPRO POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "25f9f062-9811-4156-be60-ee315aec6e3a", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-18T03:43:32Z [PASS] R14-REPRO 预热 签名摄入返回 200（received=6, changed=6）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIR8M27WUSDT", "instrumentId": "BINANCE:SPOT:PIR8M27WUSDT", "interval": "5m", "latestOpenTime": "2026-12-18T03:30:00Z", "missingBarsIn72h": 858, "lagSeconds": 512}]}
+2026-12-18T03:43:32Z [PASS] R14-REPRO POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）: status=201 body={"publicId": "579600f9-dd7c-4857-973b-81fc30cff61b", "name": "PIR8M27WUSDT SMA3", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-18T03:43:32Z [PASS] R14-REPRO POST /api/v1/strategies 返回 201（ACTIVE/publicId）: status=201 body={"publicId": "66623d50-d39b-43f4-923b-aa173694b8fb", "status": "ACTIVE", "name": "PIR8M27WUSDT sma"}
+2026-12-18T03:43:32Z [PASS] R14-REPRO POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）: status=201 body={"publicId": "d8e48ce5-8c41-4db5-afa4-1bbe7235989a", "enabled": false, "status": "OFF", "executionMode": "AUTO", "riskPct": "0.5"}
+2026-12-18T03:43:33Z [PASS] R14-REPRO POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "ddf37b3c-a550-44e0-ac34-09a147a269a3"}}
+2026-12-18T03:43:33Z [wait] 已过 2026-12-18T03:40:04Z（K1 收盘 + 4s（投递不触发的已收盘 K 线），已过 209s）
+2026-12-18T03:43:33Z [PASS] R14-REPRO 投递 K1（close 70，不触发） 签名摄入返回 200（received=1, changed=1）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIR8M27WUSDT", "instrumentId": "BINANCE:SPOT:PIR8M27WUSDT", "interval": "5m", "latestOpenTime": "2026-12-18T03:35:00Z", "missingBarsIn72h": 857, "lagSeconds": 213}]}
+2026-12-18T03:43:34Z [PASS] K1 已被 runner 处理（进度行 last_id = K1 开盘 epoch 秒）: cursor={'name': 'strategy_runner:BINANCE:SPOT:PIR8M27WUSDT:5m', 'lastId': '1797564900', 'updatedAt': '2026-12-18T03:43:33Z'} expected=1797564900
+2026-12-18T03:43:34Z [PASS] K1 不触发：signals=0 orders=0: signals=0 orders=0
+2026-12-18T03:43:34Z [OBS] 1-active: status=HEALTHY
+2026-12-18T03:43:34Z        STRATEGY OK | 策略运行中
+2026-12-18T03:43:34Z        SIGNAL   INFO | 行情正常：最新 K 线 2026-12-18T03:35:00Z 已评估，未触发信号（无触发）
+2026-12-18T03:43:34Z        F13_REPRODUCED=False
+2026-12-18T03:43:34Z [PASS] 正式 API 暂停策略返回 200 且 status=PAUSED: status=200 body={"publicId": "66623d50-d39b-43f4-923b-aa173694b8fb", "name": "PIR8M27WUSDT sma", "assetClass": "CRYPTO", "instrumentId": null, "interval": null, "status": "PAUSED", "errorCount": 0, "lastError": null, "latestVersion": {"versionNo": 1, "dialect": "PYTHON", "sourceText": "\ndef on_bar(ctx):\n    pts =
+2026-12-18T03:43:34Z [OBS] 2-paused: status=BLOCKED
+2026-12-18T03:43:34Z        STRATEGY BLOCK | 策略状态为 PAUSED，不会产生新信号
+2026-12-18T03:43:34Z        SIGNAL   WARN | 策略未在运行（状态 PAUSED），不会评估新的 K 线；最新 K 线 2026-12-18T03:35:00Z 未产生信号
+2026-12-18T03:43:34Z        F13_REPRODUCED=False
+2026-12-18T03:43:35Z [PASS] 隔离库写入与 bump_error 等价的状态（单条 UPDATE，仅本脚本自建策略）执行成功: rc=0 out= err=
+2026-12-18T03:43:35Z [PASS] 写入后策略 status=ERROR、error_count=5: after={'status': 'ERROR', 'errorCount': '5', 'lastError': '策略引用的指标「PIR8M27WUSDT SMA3」不存在（已删除或已改名）'}
+2026-12-18T03:43:35Z [OBS] 3-error-equivalent: status=BLOCKED
+2026-12-18T03:43:35Z        STRATEGY BLOCK | 策略状态为 ERROR，不会产生新信号：策略引用的指标「PIR8M27WUSDT SMA3」不存在（已删除或已改名）
+2026-12-18T03:43:35Z        SIGNAL   WARN | 策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T03:35:00Z 未产生信号
+2026-12-18T03:43:35Z        F13_REPRODUCED=False
+2026-12-18T03:43:35Z [finally] 正式 API 恢复策略：status=200
+2026-12-18T03:43:35Z [PASS] R14-REPRO finally 关闭交易后 OFF/enabled=false: status=200 after=OFF/False/None
+2026-12-18T03:43:35Z F13_REPRODUCED paused=False error=False
+2026-12-18T03:43:35Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/014/evidence/r14-1-repro-after.json
+2026-12-18T03:43:35Z checksSummary: {'total': 13, 'pass': 13, 'fail': 0}
+2026-12-18T03:43:35Z RESULT: DONE（修复前现状实测，不对缺陷文案做断言）
+{ command: runtime/python/.venv/bin/python -B /root/.cache/pir-acceptance/r14/repro-before.py r14-1-repro-after; exit_code: 0; started_utc: 2026-12-18T03:43:32Z; finished_utc: 2026-12-18T03:43:35Z; }

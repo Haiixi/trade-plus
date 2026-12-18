@@ -1,0 +1,43 @@
+== 受保护 / 外部文件与评审者文件：收尾时与接手核验记录逐项比对（主会话；命令生成） ==
+记录来源：pir/2026-12-13-001-crypto-trade-lifecycle/iterations/014/evidence/r14-0-main-takeover.txt
+-- 历轮评审者脚本与 A 的评审证据（review-*.py / .sh / .txt）：20 个 --
+  SAME  iterations/002/evidence/review-ordering.py  接手=92401f29b3a8e217 现在=92401f29b3a8e217
+  SAME  iterations/003/evidence/review-sweep.py  接手=c9d1d94cd3dbbdb1 现在=c9d1d94cd3dbbdb1
+  SAME  iterations/004/evidence/review-first-write.py  接手=54dc199238147b6e 现在=54dc199238147b6e
+  SAME  iterations/006/evidence/review-control.py  接手=4f42921923436a7d 现在=4f42921923436a7d
+  SAME  iterations/006/evidence/review-ui.py  接手=16fe31fc59a72cd2 现在=16fe31fc59a72cd2
+  SAME  iterations/007/evidence/review-flow.py  接手=6ded2e7fa3ae6bd2 现在=6ded2e7fa3ae6bd2
+  SAME  iterations/007/evidence/review-interleave.py  接手=fd54679467498c98 现在=fd54679467498c98
+  SAME  iterations/008/evidence/review-freeze-membership.py  接手=d990a0e0363bdf46 现在=d990a0e0363bdf46
+  SAME  iterations/009/evidence/review-resume-membership.py  接手=94c9ed141b682f7f 现在=94c9ed141b682f7f
+  SAME  iterations/010/evidence/review-late-import.py  接手=a6e1657e21a38c2b 现在=a6e1657e21a38c2b
+  SAME  iterations/011/evidence/review-legacy-dispatch.py  接手=dde27915e2a45996 现在=dde27915e2a45996
+  SAME  iterations/003/evidence/review-container.sh  接手=8db044a86d22046c 现在=8db044a86d22046c
+  SAME  iterations/009/evidence/review-resume-membership.txt  接手=272976903b1bcd6c 现在=272976903b1bcd6c
+  SAME  iterations/010/evidence/review-late-import.txt  接手=cd7083040248ec1c 现在=cd7083040248ec1c
+  SAME  iterations/011/evidence/review-legacy-dispatch.txt  接手=d658e60ed1637474 现在=d658e60ed1637474
+  SAME  iterations/012/evidence/review-011-legacy-dispatch-rerun.txt  接手=f937b9d967bcc1fe 现在=f937b9d967bcc1fe
+  SAME  iterations/012/evidence/review-new-test-class-rerun.txt  接手=8c9b62c54bb66f71 现在=8c9b62c54bb66f71
+  SAME  iterations/013/evidence/review-013-error-strategy-probe.txt  接手=054a34f479855280 现在=054a34f479855280
+  SAME  iterations/013/evidence/review-013-r13-1-independent.txt  接手=118e527be50558bc 现在=118e527be50558bc
+  SAME  iterations/013/evidence/review-013-r13-2-independent.txt  接手=d413a16751c27ea0 现在=d413a16751c27ea0
+-- 受保护测试类、开仓守卫、轮询器与外部文件（接手记录按文件名记 16 位前缀）：12 个 --
+  SAME  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradePlanOpeningGuardApiTest.java  接手=b3e6eb2333a85b80 现在=b3e6eb2333a85b80
+  SAME  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskOpeningInterleaveApiTest.java  接手=7b8e3e8afe203ecd 现在=7b8e3e8afe203ecd
+  SAME  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeMembershipInterleaveApiTest.java  接手=8f7dc2082e830826 现在=8f7dc2082e830826
+  SAME  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java  接手=154eb37bc30c6ad5 现在=154eb37bc30c6ad5
+  SAME  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeLegacyImportCoverageApiTest.java  接手=9e35e8e8820e2ff1 现在=9e35e8e8820e2ff1
+  SAME  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskLegacyPlanOpeningApiTest.java  接手=15927314ada6cd45 现在=15927314ada6cd45
+  SAME  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java  接手=9177e03270127ac3 现在=9177e03270127ac3
+  SAME  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java  接手=a9d5f31c13195a54 现在=a9d5f31c13195a54
+  SAME  runtime/python/tradepulse_runtime/chart_compute.py  接手=3625d1854029fc42 现在=3625d1854029fc42
+  SAME  runtime/python/scripts/import_binance_swap_data.py  接手=7764adf84eb29029 现在=7764adf84eb29029
+  SAME  runtime/python/scripts/import_cn_stock_data.py  接手=06d905c5a8c2ce59 现在=06d905c5a8c2ce59
+  SAME  tradepulse-bootstrap/src/main/resources/db/migration/V63__drop_redundant_lookup_indexes.sql  接手=21ce75b466d027df 现在=21ce75b466d027df
+-- 第 13 轮实施报告（本轮按要求未改；A 的评审引用的是 CRLF 归一化后的摘要） --
+  当前文件 SHA-256: 6e6885a47643ca907012e0d3996765942ca187fbcbff40c4c4924b7dc2a60853
+  CRLF→LF 归一化后: 6e6885a47643ca907012e0d3996765942ca187fbcbff40c4c4924b7dc2a60853  （A 评审引用 ebf82384c99e16e4…，不一致）
+  LF 归一化后: 6e6885a47643ca90…
+结论：一致 32 项，不一致 1 项
+
+# [attempt-1 作废说明，由主会话命令追加] 32 个受保护 / 评审者文件全部一致；唯一的不一致是最后一条第 13 轮实施报告的比对方向写反了（把 LF 文件按 CRLF→LF 归一化去比 A 引用的摘要）。以修正后的 r14-1-main-protected-check.txt 为准。

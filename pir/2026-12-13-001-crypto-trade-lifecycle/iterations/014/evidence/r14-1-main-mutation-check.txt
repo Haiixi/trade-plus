@@ -1,0 +1,153 @@
+# 主会话：第 14 轮 Java 变异检查（F-13 修复的反向验证）
+# started 2026-12-18T02:51:26Z  基线 HEAD fcf22a73f8225dc29ea3749ebcb06a75612a95a3 + 未提交的修复
+# 工作区 tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java  SHA-256 d6023cb290d55268a3790755c96c1887ceb0debabc14b88f5b8460111b1adb29
+# 工具 /root/.cache/pir-acceptance/r14/run-mutations.py：每个变异用 mkcopy.sh 新建一次性副本，只改副本，串行执行
+#   mvn -o -B -pl tradepulse-bootstrap -Dtest=<用例> test（原始输出留在 /root/.cache/pir-acceptance/r14/raw/mutations/，不进仓库）
+# 判定：DETECTED = 用例失败；INVALID = 变异没能编译，不算检出；NOT_DETECTED = 用例全过
+
+## m1：SIGNAL 的非 ACTIVE 分支整体禁用（回到修复前的落点）
+  用例：TradeTaskDiagnosisServiceTest
+  副本内改动（相对修复后的工作区文件）：
+    @@ -291 +291 @@
+    -        } else if (strategyNotRunning) {
+    +        } else if (false) {
+  mvn exit=1 elapsed=24s build=FAILURE compileError=False
+  [ERROR] Tests run: 23, Failures: 6, Errors: 0, Skipped: 0
+  失败用例（6）：
+    FAILED reactivatedStrategyResumesNormalWording | Expecting actual: "行情正常：最新 K 线 2026-12-18T02:44:49.996053490Z 已评估，未触发信号（无触发）" to contain: "策略未在运行"
+    FAILED nonActiveStrategyStaleCandleDoesNotSayStrategyWaiting | expected: "WARN" but was: "INFO"
+    FAILED nonActiveStrategyRunnerBehindAttributesToStrategy | expected: "WARN" but was: "INFO"
+    FAILED missingStrategyDoesNotClaimEvaluation | expected: "WARN" but was: "INFO"
+    FAILED nonActiveStrategyErrorDoesNotClaimEvaluation | expected: "WARN" but was: "INFO"
+    FAILED nonActiveStrategyPausedAndDisabledDoNotClaimEvaluation | expected: "WARN" but was: "INFO"
+  预期命中的用例：nonActiveStrategyErrorDoesNotClaimEvaluation; nonActiveStrategyPausedAndDisabledDoNotClaimEvaluation; nonActiveStrategyRunnerBehindAttributesToStrategy; nonActiveStrategyStaleCandleDoesNotSayStrategyWaiting; missingStrategyDoesNotClaimEvaluation; reactivatedStrategyResumesNormalWording
+mutation m1: DETECTED (failing tests=6)
+  done 2026-12-18T02:51:50Z
+
+## m1-api：同 m1，跑接口层用例（MockMvc + Testcontainers 的真实响应）
+  用例：TradeDiagnosisRuntimeStateApiTest
+  副本内改动（相对修复后的工作区文件）：
+    @@ -291 +291 @@
+    -        } else if (strategyNotRunning) {
+    +        } else if (false) {
+  mvn exit=1 elapsed=42s build=FAILURE compileError=False
+  [ERROR] Tests run: 10, Failures: 1, Errors: 0, Skipped: 0
+  失败用例（1）：
+    FAILED r14a_nonActiveStrategyDoesNotClaimEvaluation | Expecting actual: "行情正常：最新 K 线 2026-12-18T02:46:32Z 已评估，未触发信号（无触发）" not to contain: "已评估"
+  预期命中的用例：r14a_nonActiveStrategyDoesNotClaimEvaluation
+mutation m1-api: DETECTED (failing tests=1)
+  done 2026-12-18T02:52:33Z
+
+## m2：只把 ERROR 当作未运行（PAUSED / DISABLED 仍走旧分支）
+  用例：TradeTaskDiagnosisServiceTest
+  副本内改动（相对修复后的工作区文件）：
+    @@ -86 +86 @@
+    -        boolean strategyNotRunning = strategyMissing || !"ACTIVE".equals(strategy.getStatus());
+    +        boolean strategyNotRunning = strategyMissing || "ERROR".equals(strategy.getStatus());
+  mvn exit=1 elapsed=25s build=FAILURE compileError=False
+  [ERROR] Tests run: 23, Failures: 3, Errors: 0, Skipped: 0
+  失败用例（3）：
+    FAILED nonActiveStrategyStaleCandleDoesNotSayStrategyWaiting | Expecting actual: "K 线数据陈旧，策略在等待行情：最近一根 K 线 2026-12-18T01:52:58.292798596Z，之后已 60 分钟没有新 K 线" not to contain: "策略在等待行情"
+    FAILED nonActiveStrategyRunnerBehindAttributesToStrategy | Expecting actual: "最新已收盘 K 线 2026-12-18T02:45:58.414476911Z 尚未被策略处理（策略运行器中断、启动中或写入失败后待重试）" to contain: "策略未在运行"
+    FAILED nonActiveStrategyPausedAndDisabledDoNotClaimEvaluation | expected: "WARN" but was: "INFO"
+  预期命中的用例：nonActiveStrategyPausedAndDisabledDoNotClaimEvaluation; nonActiveStrategyRunnerBehindAttributesToStrategy; nonActiveStrategyStaleCandleDoesNotSayStrategyWaiting
+mutation m2: DETECTED (failing tests=3)
+  done 2026-12-18T02:52:58Z
+
+## m3：RUNNER 落后文案不再归因到策略状态
+  用例：TradeTaskDiagnosisServiceTest
+  副本内改动（相对修复后的工作区文件）：
+    @@ -264,4 +264 @@
+    -                    strategyNotRunning
+    -                            ? "最新已收盘 K 线 " + openTime + " 未被处理：" + strategyDownReason
+    -                                    + "，策略运行器不会评估它"
+    -                            : "最新已收盘 K 线 " + openTime
+    +                    "最新已收盘 K 线 " + openTime
+  mvn exit=1 elapsed=25s build=FAILURE compileError=False
+  [ERROR] Tests run: 23, Failures: 1, Errors: 0, Skipped: 0
+  失败用例（1）：
+    FAILED nonActiveStrategyRunnerBehindAttributesToStrategy | Expecting actual: "最新已收盘 K 线 2026-12-18T02:46:23.754382062Z 尚未被策略处理（策略运行器中断、启动中或写入失败后待重试）" to contain: "策略未在运行"
+  预期命中的用例：nonActiveStrategyRunnerBehindAttributesToStrategy
+mutation m3: DETECTED (failing tests=1)
+  done 2026-12-18T02:53:24Z
+
+## m4：CANDLE 陈旧文案不再区分策略是否在运行
+  用例：TradeTaskDiagnosisServiceTest
+  副本内改动（相对修复后的工作区文件）：
+    @@ -209,4 +209 @@
+    -                    strategyNotRunning
+    -                            ? "K 线数据陈旧：最近一根 K 线 " + openTime
+    -                                    + "，之后已 " + minutes + " 分钟没有新 K 线"
+    -                            : "K 线数据陈旧，策略在等待行情：最近一根 K 线 " + openTime
+    +                    "K 线数据陈旧，策略在等待行情：最近一根 K 线 " + openTime
+  mvn exit=1 elapsed=25s build=FAILURE compileError=False
+  [ERROR] Tests run: 23, Failures: 1, Errors: 0, Skipped: 0
+  失败用例（1）：
+    FAILED nonActiveStrategyStaleCandleDoesNotSayStrategyWaiting | Expecting actual: "K 线数据陈旧，策略在等待行情：最近一根 K 线 2026-12-18T01:53:49.225664975Z，之后已 60 分钟没有新 K 线" not to contain: "策略在等待行情"
+  预期命中的用例：nonActiveStrategyStaleCandleDoesNotSayStrategyWaiting
+mutation m4: DETECTED (failing tests=1)
+  done 2026-12-18T02:53:49Z
+
+## m5：ACTIVE 且报错时 SIGNAL 退回「已评估…（无触发）」（既有结论回归）
+  用例：TradeTaskDiagnosisServiceTest
+  副本内改动（相对修复后的工作区文件）：
+    @@ -333 +333 @@
+    -                    strategyErrored
+    +                    false
+  mvn exit=1 elapsed=24s build=FAILURE compileError=False
+  [ERROR] Tests run: 23, Failures: 2, Errors: 0, Skipped: 0
+  失败用例（2）：
+    FAILED reactivatedStrategyResumesNormalWording | Expecting actual: "行情正常：最新 K 线 2026-12-18T02:47:14.238112577Z 已评估，未触发信号（无触发）" to contain: "策略报错，未产生信号"
+    FAILED activeStrategyWithErrorWarnsStrategyErrorAndSignalErrored | Expecting actual: "行情正常：最新 K 线 2026-12-18T02:47:14.669183687Z 已评估，未触发信号（无触发）" to contain: "策略报错，未产生信号"
+  预期命中的用例：reactivatedStrategyResumesNormalWording
+mutation m5: DETECTED (failing tests=2)
+  done 2026-12-18T02:54:14Z
+
+## m6：非 ACTIVE 分支把 ACTIVE 但有报错计数的策略也算作未运行（把运行中的策略误报为未运行）
+  用例：TradeTaskDiagnosisServiceTest
+  副本内改动（相对修复后的工作区文件）：
+    @@ -291 +291 @@
+    -        } else if (strategyNotRunning) {
+    +        } else if (strategyNotRunning || (strategy != null && strategy.getErrorCount() > 0)) {
+  mvn exit=1 elapsed=24s build=FAILURE compileError=False
+  [ERROR] Tests run: 23, Failures: 2, Errors: 0, Skipped: 0
+  失败用例（2）：
+    FAILED reactivatedStrategyResumesNormalWording | expected: "INFO" but was: "WARN"
+    FAILED activeStrategyWithErrorWarnsStrategyErrorAndSignalErrored | expected: "INFO" but was: "WARN"
+  预期命中的用例：reactivatedStrategyResumesNormalWording
+mutation m6: DETECTED (failing tests=2)
+  done 2026-12-18T02:54:39Z
+
+## m7：去掉策略不存在时的短路保护（策略缺失时空指针）
+  用例：TradeTaskDiagnosisServiceTest
+  副本内改动（相对修复后的工作区文件）：
+    @@ -86 +86 @@
+    -        boolean strategyNotRunning = strategyMissing || !"ACTIVE".equals(strategy.getStatus());
+    +        boolean strategyNotRunning = !"ACTIVE".equals(strategy.getStatus());
+  mvn exit=1 elapsed=25s build=FAILURE compileError=False
+  [ERROR] Tests run: 23, Failures: 0, Errors: 1, Skipped: 0
+  失败用例（1）：
+    FAILED missingStrategyDoesNotClaimEvaluation | Cannot invoke "com.tradepulse.strategy.domain.Strategy.getStatus()" because "strategy" is null
+  预期命中的用例：missingStrategyDoesNotClaimEvaluation
+mutation m7: DETECTED (failing tests=1)
+  done 2026-12-18T02:55:05Z
+
+## m8：SIGNAL 文案不带策略状态（与 STRATEGY 的阻断原因脱节）
+  用例：TradeTaskDiagnosisServiceTest
+  副本内改动（相对修复后的工作区文件）：
+    @@ -306 +306 @@
+    -                    strategyDownReason + "，不会评估新的 K 线" + suffix,
+    +                    "策略未在运行" + "，不会评估新的 K 线" + suffix,
+  mvn exit=1 elapsed=24s build=FAILURE compileError=False
+  [ERROR] Tests run: 23, Failures: 3, Errors: 0, Skipped: 0
+  失败用例（3）：
+    FAILED missingStrategyDoesNotClaimEvaluation | Expecting actual: "策略未在运行，不会评估新的 K 线；最新 K 线 2026-12-18T02:48:29.757104350Z 未产生信号" to contain: "交易关联的策略不存在"
+    FAILED nonActiveStrategyErrorDoesNotClaimEvaluation | Expecting actual: "策略未在运行，不会评估新的 K 线；最新 K 线 2026-12-18T02:48:29.878565463Z 未产生信号" to contain: "状态 ERROR"
+    FAILED nonActiveStrategyPausedAndDisabledDoNotClaimEvaluation | Expecting actual: "策略未在运行，不会评估新的 K 线；最新 K 线 2026-12-18T02:48:29.911321365Z 未产生信号" to contain: "状态 PAUSED"
+  预期命中的用例：nonActiveStrategyErrorDoesNotClaimEvaluation; nonActiveStrategyPausedAndDisabledDoNotClaimEvaluation; missingStrategyDoesNotClaimEvaluation
+mutation m8: DETECTED (failing tests=3)
+  done 2026-12-18T02:55:30Z
+
+# finished 2026-12-18T02:55:30Z
+# 工作区源码前后 SHA-256：d6023cb290d55268a3790755c96c1887ceb0debabc14b88f5b8460111b1adb29 → d6023cb290d55268a3790755c96c1887ceb0debabc14b88f5b8460111b1adb29（unchanged）
+# 汇总：m1 DETECTED，m1-api DETECTED，m2 DETECTED，m3 DETECTED，m4 DETECTED，m5 DETECTED，m6 DETECTED，m7 DETECTED，m8 DETECTED

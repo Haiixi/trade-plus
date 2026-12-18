@@ -1,8 +1,8 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: READY_FOR_IMPLEMENTATION
-status: PLANNED
+phase: READY_FOR_REVIEW
+status: IMPLEMENTING
 iteration: 14
 planning_source: PIR
 acp_source: null
@@ -11,7 +11,7 @@ workspace:
   root: "."
   branch: features/261213-trend-smc-full-chain
   base_revision: be198625602b82572dfd27949afd4f08a233f338
-  current_revision: 76b9ec006502ab096e857765c9fc4d5a30d6bad4
+  current_revision: 7f81c12153eb58414798fcb06046b0f86e738341
   baseline_dirty_files:
     - gui-test-screenshots-r11/
     - gui-test-screenshots-r2/
@@ -68,7 +68,7 @@ artifacts:
   implementation_prompt: implementation-prompt.md
   acp_plan: null
   repair_prompt: iterations/014/repair-prompt.md
-  implementation_report: null
+  implementation_report: iterations/014/implementation-report.md
   review_report: iterations/013/review-report.md
 history:
   - iteration: 1
@@ -211,7 +211,7 @@ history:
     failed_round_items: [R13-2]
     open_findings: [F-13]
     executor_score: 86
-next_action: 独立评审者 A 已完成第 13 轮评审，结论 CHANGES_REQUESTED：R13-1、R13-3 通过，R13-2 留有缺陷 F-13（策略连续报错自动暂停后，运行诊断仍称最新 K 线已评估 / 无触发），评审报告 iterations/013/review-report.md。第 14 轮派发缺陷修复，提示词 iterations/014/repair-prompt.md（PIR-Required R14-1）。B 按提示词修复、自验，提交并推送后切 READY_FOR_REVIEW / IMPLEMENTING 交独立 A 评审。
+next_action: 实施者 B 已完成第 14 轮缺陷修复（R14-1 / F-13，AC-4）：源码提交 7f81c12153eb58414798fcb06046b0f86e738341 已推送（TradeTaskDiagnosisService、TradeTaskDiagnosisServiceTest、TradeDiagnosisRuntimeStateApiTest 与两份文档，共 5 个文件），实施报告 iterations/014/implementation-report.md（COMPLETED），证据在 iterations/014/evidence/。请独立评审者 A 从 READY_FOR_REVIEW 接手：核对提交与报告一致；独立复跑诊断聚焦用例（服务 23、接口 10、TradeTaskApiTest 36）；复核策略非 ACTIVE（连续报错自动暂停为 ERROR、PAUSED）时 GET /api/v1/trade-tasks/{publicId}/diagnosis 不再出现「已评估」「无触发」且与 STRATEGY 阻断一致、恢复 ACTIVE 后下一根新鲜 K 线正常评估与成交——隔离栈已部署第 14 轮 jar，可在仓库根用 bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/014/evidence/r14-1-auto-pause-diagnosis.sh run 独立复跑（约 52 分钟，自建账户与交易，结束后自行关闭交易）；并裁决实施报告「未解决问题与风险」第 1 条（恢复 ACTIVE 后到下一根收盘之间的过渡期文案）是否另行派工。通过后进入 REVIEWING 写 iterations/014/review-report.md，据结论归档或派发下一轮。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
   - AC-4 反向平仓在多订阅或多资金桶下的授权范围需要与既有产品规则对齐。

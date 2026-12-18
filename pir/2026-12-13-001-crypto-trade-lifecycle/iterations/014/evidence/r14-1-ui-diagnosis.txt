@@ -1,0 +1,60 @@
+UTC_START=2026-12-18T04:37:04Z
+COMMAND=python3 -B /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/014/evidence/r14-1-ui-diagnosis.py
+JSON_INPUTS=['/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/014/evidence/r14-1-auto-pause-diagnosis-20261218T034404Z.json']
+CAPTURES_FOUND=['errorPaused', 'paused']
+DATA_NOTE=诊断/详情/列表/页签/options/accounts/strategies 均为探测脚本捕获的真实响应；未编造数据。
+
+== 回放 uiCapture.paused（来源 r14-1-auto-pause-diagnosis-20261218T034404Z.json） ==
+captured status='BLOCKED' checks=8
+esbuild.stderr: 
+esbuild.stderr:   ../../../../../../tmp/r14-ui-inldh1tw/app.js   926.9kb
+esbuild.stderr:   ../../../../../../tmp/r14-ui-inldh1tw/app.css    7.9kb
+esbuild.stderr: 
+esbuild.stderr: ⚡ Done in 68ms
+cardClass='trade-diagnosis is-blocked' statusText='不会下单' title='运行诊断' items=8
+
+== 回放 uiCapture.errorPaused（来源 r14-1-auto-pause-diagnosis-20261218T034404Z.json） ==
+captured status='BLOCKED' checks=8
+esbuild.stderr: 
+esbuild.stderr:   ../../../../../../tmp/r14-ui-shq1cnzo/app.js   927.5kb
+esbuild.stderr:   ../../../../../../tmp/r14-ui-shq1cnzo/app.css    7.9kb
+esbuild.stderr: 
+esbuild.stderr: ⚡ Done in 63ms
+cardClass='trade-diagnosis is-blocked' statusText='不会下单' title='运行诊断' items=8
+
+[PASS] paused-capture-present: input=r14-1-auto-pause-diagnosis-20261218T034404Z.json
+[PASS] paused-capture-structure: detail/diagnosis/options/accounts/strategies/列表与各页签结构完整
+[PASS] paused-render: diagnosisCardFound=True detailFound=True
+[PASS] paused-card-class-blocked: cardClass='trade-diagnosis is-blocked'（期望含 is-blocked）
+[PASS] paused-status-blocked-text: statusText='不会下单'（期望 不会下单，trades_diagnosis_status_blocked）
+[PASS] paused-item-count: 渲染条目=8 捕获 checks=8
+[PASS] paused-all-messages-visible: 未呈现 message=[]
+[PASS] paused-items-no-false-evaluated: 所有条目均不含「已评估」「无触发」
+[PASS] paused-signal-check-present: SIGNAL index=5
+[PASS] paused-signal-level-warn: 捕获 level='WARN' 渲染 class='trade-diagnosis-item is-warn'（期望 WARN / is-warn）
+[PASS] paused-signal-level-label: label='注意'（期望 注意，trades_diagnosis_level_warn）
+[PASS] paused-signal-text-not-running: contains=True itemText='注意\n策略未在运行（状态 PAUSED），不会评估新的 K 线；最新 K 线 2026-12-18T03:55:00Z 未产生信号\n处理原因并重新启用策略后，才会评估新收盘的 K 线\n2026/12/18 11:55:00'
+[PASS] paused-signal-text-state: contains=True（期望 状态 PAUSED）
+[PASS] paused-strategy-check-present: STRATEGY index=3
+[PASS] paused-strategy-level-block: 捕获 level='BLOCK' 渲染 class='trade-diagnosis-item is-block'（期望 BLOCK / is-block）
+[PASS] paused-strategy-level-label: label='阻断'（期望 阻断，trades_diagnosis_level_block）
+[PASS] paused-strategy-text-status: contains=True itemText='阻断\n策略状态为 PAUSED，不会产生新信号\n到策略页处理报错或重新启用策略'
+[PASS] errorPaused-capture-present: input=r14-1-auto-pause-diagnosis-20261218T034404Z.json
+[PASS] errorPaused-capture-structure: detail/diagnosis/options/accounts/strategies/列表与各页签结构完整
+[PASS] errorPaused-render: diagnosisCardFound=True detailFound=True
+[PASS] errorPaused-card-class-blocked: cardClass='trade-diagnosis is-blocked'（期望含 is-blocked）
+[PASS] errorPaused-status-blocked-text: statusText='不会下单'（期望 不会下单，trades_diagnosis_status_blocked）
+[PASS] errorPaused-item-count: 渲染条目=8 捕获 checks=8
+[PASS] errorPaused-all-messages-visible: 未呈现 message=[]
+[PASS] errorPaused-items-no-false-evaluated: 所有条目均不含「已评估」「无触发」
+[PASS] errorPaused-signal-check-present: SIGNAL index=5
+[PASS] errorPaused-signal-level-warn: 捕获 level='WARN' 渲染 class='trade-diagnosis-item is-warn'（期望 WARN / is-warn）
+[PASS] errorPaused-signal-level-label: label='注意'（期望 注意，trades_diagnosis_level_warn）
+[PASS] errorPaused-signal-text-not-running: contains=True itemText='注意\n策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T04:25:00Z 未产生信号\n处理原因并重新启用策略后，才会评估新收盘的 K 线\n2026/12/18 12:25:00'
+[PASS] errorPaused-signal-text-state: contains=True（期望 状态 ERROR）
+[PASS] errorPaused-strategy-check-present: STRATEGY index=3
+[PASS] errorPaused-strategy-level-block: 捕获 level='BLOCK' 渲染 class='trade-diagnosis-item is-block'（期望 BLOCK / is-block）
+[PASS] errorPaused-strategy-level-label: label='阻断'（期望 阻断，trades_diagnosis_level_block）
+[PASS] errorPaused-strategy-text-status: contains=True itemText='阻断\n策略状态为 ERROR，不会产生新信号：策略引用的指标「PIR3I26UUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T04:20:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIR3I26UUSDT）\n到策略页处理报错或重新启用策略'
+34 PASS / 0 FAIL
+RESULT: PASS

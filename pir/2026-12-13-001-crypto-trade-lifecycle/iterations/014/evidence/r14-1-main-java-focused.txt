@@ -1,0 +1,11 @@
+# 主会话验收：在一次性副本复跑第 14 轮聚焦用例（修复后工作区，HEAD fcf22a73f8225dc29ea3749ebcb06a75612a95a3 + 未提交修改）
+# started 2026-12-18T02:45:18Z  copy=/root/.cache/pir-acceptance/r14/copy
+# command: bash /root/.cache/pir-acceptance/r14/run-focused.sh /root/.cache/pir-acceptance/r14/copy TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest,TradeTaskApiTest /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/014/evidence/r14-1-main-java-focused.txt
+# 副本内执行: mvn -o -B -pl tradepulse-bootstrap -Dtest=... test（原始输出留在 /root/.cache/pir-acceptance/r14/raw/，不进仓库）
+MVN_EXIT=0 elapsed=34s tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest,TradeTaskApiTest copy=/root/.cache/pir-acceptance/r14/copy
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 19.38 s -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[INFO] Tests run: 23, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.702 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[INFO] Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.251 s -- in com.tradepulse.trade.TradeTaskApiTest
+[INFO] Tests run: 69, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+# finished 2026-12-18T02:45:52Z WRAPPER_EXIT=0
