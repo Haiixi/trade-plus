@@ -21,6 +21,11 @@ import {
   toNumber,
 } from '../positionMath';
 import type { LivePositionView } from '../positionMath';
+import {
+  hasPositionOwnershipInfo,
+  positionIdOf,
+  positionOwnerLabel,
+} from '../positionOwnership';
 import { useLivePositions } from '../useLivePositions';
 import { ClosePositionModal } from './ClosePositionModal';
 
@@ -81,6 +86,7 @@ export function LivePositionsPanel({
       await forceDeletePosition(accountPublicId, p.instrumentId, {
         ...(p.side ? { direction: positionDirection(p.side) } : {}),
         allocationPublicId: p.allocationPublicId ?? null,
+        positionId: positionIdOf(p),
       });
       setNotice(t('paper_force_delete_ok'));
       reload();
@@ -201,6 +207,14 @@ export function LivePositionsPanel({
                         <div>{instrumentDisplay.primary}</div>
                         {instrumentDisplay.secondary ? (
                           <div className="small muted mono">{instrumentDisplay.secondary}</div>
+                        ) : null}
+                        {hasPositionOwnershipInfo(p) ? (
+                          <div
+                            className="small muted"
+                            data-testid={`live-position-owner-${rowKey}`}
+                          >
+                            {positionOwnerLabel(p, lang)}
+                          </div>
                         ) : null}
                       </td>
                       <td data-label={t('live_pos_col_side')}>{sideLabel}</td>

@@ -57,6 +57,12 @@ export type Position = {
   marginReturnPct?: string | null;
   /** 持仓所属资金桶（同标的可多空并存时用于区分）；缺失 = 默认桶。 */
   allocationPublicId?: string | null;
+  /** V66 D3：持仓行 id（人工平仓 / 强制删除消歧用）；旧后端不返回。 */
+  positionId?: number | null;
+  /** 归属交易 publicId；无归属（归属未定）为 null；旧后端不返回。 */
+  tradeTaskPublicId?: string | null;
+  /** 归属交易名称；无归属为 null；旧后端不返回。 */
+  tradeTaskName?: string | null;
 };
 
 export type AccountSummary = {
@@ -194,6 +200,8 @@ export type ClosePositionBody = {
   direction?: TradeDirection;
   /** 持仓所属资金桶（同标的多空并存时用于定位到具体持仓）。 */
   allocationPublicId?: string;
+  /** V66 D3：目标持仓行 id；同标的同方向多候选（分属不同交易或归属未定）时用于消歧。 */
+  positionId?: number;
 };
 
 /** 模拟盘操作审计（需求 §16.6：危险清理操作留痕）。 */

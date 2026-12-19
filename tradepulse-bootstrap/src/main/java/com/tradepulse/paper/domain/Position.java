@@ -58,6 +58,13 @@ public class Position {
     @Column(name = "liquidation_price", precision = 36, scale = 18)
     private BigDecimal liquidationPrice;
 
+    /**
+     * 归属交易 id（V66，D3「仅本交易」）：NULL = 归属未定（升级前存量行，或由无交易归属的订单形成）。
+     * 不得按资金桶 / 策略 / 订阅 / 历史订单回填。
+     */
+    @Column(name = "trade_task_id")
+    private Long tradeTaskId;
+
     public Position(
             Long accountId,
             String instrumentId,

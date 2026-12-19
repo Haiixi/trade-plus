@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +41,10 @@ import com.tradepulse.position.domain.StrategyAllocation;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.repo.StrategyRepository;
+import com.tradepulse.subscription.domain.StrategySubscription;
+import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
+import com.tradepulse.trade.domain.TradeTask;
+import com.tradepulse.trade.repo.TradeTaskRepository;
 import com.tradepulse.strategy.support.ExecutionConfigFactory;
 
 /**
@@ -79,6 +84,12 @@ class PaperPositionDirectionApiTest {
 
     @Autowired
     private com.tradepulse.position.repo.PositionPlanRepository positionPlanRepository;
+
+    @Autowired
+    private StrategySubscriptionRepository subscriptionRepository;
+
+    @Autowired
+    private TradeTaskRepository tradeTaskRepository;
 
     @Autowired
     private tools.jackson.databind.json.JsonMapper jsonMapper;
@@ -204,7 +215,7 @@ class PaperPositionDirectionApiTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"price\":\"100\"}"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.messageZh").value("该标的该方向存在多条持仓，请指定资金桶"));
+                .andExpect(jsonPath("$.messageZh").value("该标的该方向存在多笔持仓（分属不同交易或归属未定），请指定持仓 positionId"));
     }
 
     /** 只有多头持仓、请求平空：404「该账户没有这个标的的持仓」。 */
@@ -350,6 +361,182 @@ class PaperPositionDirectionApiTest {
     }
 
     // ------------------------------------------------------------------
+    // V66 D3：人工平仓按份额消歧与归属
+
+    /** 单一候选人工平仓：订单落库即带该份额的桶与归属交易。 */
+    @Test
+    void closeSingleCandidateCarriesShareAllocationAndTradeTask() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createCryptoAccount(token);
+        Long internalId = internalAccountId(accountId);
+        Long userId = accountRepository.findByPublicId(UUID.fromString(accountId)).orElseThrow().getUserId();
+        StrategyAllocation bucket = saveAllocation(userId, internalId);
+        TradeTask task = saveTask(userId, internalId, bucket, CRYPTO_INSTRUMENT_ID);
+
+        Position position = new Position(internalId, CRYPTO_INSTRUMENT_ID,
+                new BigDecimal("7"), new BigDecimal("100"), null);
+        position.setDirection("LONG");
+        position.setAllocationId(bucket.getId());
+        position.setTradeTaskId(task.getId());
+        positionRepository.save(position);
+
+        mockMvc.perform(post(closeUrl(accountId, CRYPTO_INSTRUMENT_ID))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"price\":\"100\"}"))
+                .andExpect(status().isCreated());
+
+        Order closing = orderRepository.findByAccountIdOrderByCreatedAtDesc(internalId).get(0);
+        assertThat(closing.getAllocationId()).isEqualTo(bucket.getId());
+        assertThat(closing.getTradeTaskId()).isEqualTo(task.getId());
+        assertThat(closing.getQuantity()).isEqualByComparingTo("7");
+    }
+
+    /** 同桶 A、B 两个候选不带 positionId：409 中文消歧提示，且不创建任何订单。 */
+    @Test
+    void closeTwoSharesSameBucketWithoutPositionId_returns409NoOrder() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createCryptoAccount(token);
+        Long internalId = internalAccountId(accountId);
+        Long userId = accountRepository.findByPublicId(UUID.fromString(accountId)).orElseThrow().getUserId();
+        StrategyAllocation bucket = saveAllocation(userId, internalId);
+        TradeTask taskA = saveTask(userId, internalId, bucket, CRYPTO_INSTRUMENT_ID);
+        TradeTask taskB = saveTask(userId, internalId, bucket, CRYPTO_INSTRUMENT_ID);
+        saveShare(internalId, CRYPTO_INSTRUMENT_ID, "2", bucket.getId(), taskA.getId());
+        saveShare(internalId, CRYPTO_INSTRUMENT_ID, "5", bucket.getId(), taskB.getId());
+
+        mockMvc.perform(post(closeUrl(accountId, CRYPTO_INSTRUMENT_ID))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"price\":\"100\",\"allocationPublicId\":\""
+                                + bucket.getPublicId() + "\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.messageZh")
+                        .value("该标的该方向存在多笔持仓（分属不同交易或归属未定），请指定持仓 positionId"));
+        assertThat(orderRepository.findByAccountIdOrderByCreatedAtDesc(internalId)).isEmpty();
+    }
+
+    /** 带 positionId 只平指定份额：订单带该份额的桶与归属。 */
+    @Test
+    void closeWithPositionId_closesOnlySpecifiedShare() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createCryptoAccount(token);
+        Long internalId = internalAccountId(accountId);
+        Long userId = accountRepository.findByPublicId(UUID.fromString(accountId)).orElseThrow().getUserId();
+        StrategyAllocation bucket = saveAllocation(userId, internalId);
+        TradeTask taskA = saveTask(userId, internalId, bucket, CRYPTO_INSTRUMENT_ID);
+        TradeTask taskB = saveTask(userId, internalId, bucket, CRYPTO_INSTRUMENT_ID);
+        Position rowA = saveShare(internalId, CRYPTO_INSTRUMENT_ID, "2", bucket.getId(), taskA.getId());
+        Position rowB = saveShare(internalId, CRYPTO_INSTRUMENT_ID, "5", bucket.getId(), taskB.getId());
+
+        mockMvc.perform(post(closeUrl(accountId, CRYPTO_INSTRUMENT_ID))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"price\":\"100\",\"positionId\":" + rowA.getId() + "}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.quantity").value("2"));
+
+        List<Order> orders = orderRepository.findByAccountIdOrderByCreatedAtDesc(internalId);
+        assertThat(orders).hasSize(1);
+        assertThat(orders.get(0).getTradeTaskId()).isEqualTo(taskA.getId());
+        assertThat(orders.get(0).getAllocationId()).isEqualTo(bucket.getId());
+        // 未成交前两行份额都还在
+        assertThat(positionRepository.findById(rowA.getId())).isPresent();
+        assertThat(positionRepository.findById(rowB.getId())).isPresent();
+    }
+
+    /** 无归属行与有归属行并存时带 positionId 可平无归属行，订单 trade_task_id 为空，有归属行不动。 */
+    @Test
+    void closeUnownedRowWithPositionId_keepsTradeTaskNullAndOwnedRowIntact() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createCryptoAccount(token);
+        Long internalId = internalAccountId(accountId);
+        Long userId = accountRepository.findByPublicId(UUID.fromString(accountId)).orElseThrow().getUserId();
+        StrategyAllocation bucket = saveAllocation(userId, internalId);
+        TradeTask taskA = saveTask(userId, internalId, bucket, CRYPTO_INSTRUMENT_ID);
+        Position owned = saveShare(internalId, CRYPTO_INSTRUMENT_ID, "5", bucket.getId(), taskA.getId());
+        Position unowned = saveShare(internalId, CRYPTO_INSTRUMENT_ID, "3", bucket.getId(), null);
+
+        mockMvc.perform(post(closeUrl(accountId, CRYPTO_INSTRUMENT_ID))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"price\":\"100\",\"quantity\":\"2\",\"positionId\":"
+                                + unowned.getId() + "}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.quantity").value("2"));
+
+        Order closing = orderRepository.findByAccountIdOrderByCreatedAtDesc(internalId).get(0);
+        assertThat(closing.getTradeTaskId()).isNull();
+        assertThat(closing.getAllocationId()).isEqualTo(bucket.getId());
+        assertThat(positionRepository.findById(owned.getId()).orElseThrow().getQuantity())
+                .isEqualByComparingTo("5");
+        assertThat(positionRepository.findById(unowned.getId()).orElseThrow().getQuantity())
+                .isEqualByComparingTo("3");
+    }
+
+    /** B 的待成交平仓单不挡 A 份额的人工平仓；A 自己的待成交单仍然挡。 */
+    @Test
+    void otherTradePendingCloseDoesNotBlockOwnShareClose() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createCryptoAccount(token);
+        Long internalId = internalAccountId(accountId);
+        Long userId = accountRepository.findByPublicId(UUID.fromString(accountId)).orElseThrow().getUserId();
+        StrategyAllocation bucket = saveAllocation(userId, internalId);
+        TradeTask taskA = saveTask(userId, internalId, bucket, CRYPTO_INSTRUMENT_ID);
+        TradeTask taskB = saveTask(userId, internalId, bucket, CRYPTO_INSTRUMENT_ID);
+        Position rowA = saveShare(internalId, CRYPTO_INSTRUMENT_ID, "2", bucket.getId(), taskA.getId());
+        saveShare(internalId, CRYPTO_INSTRUMENT_ID, "5", bucket.getId(), taskB.getId());
+        // B 的待成交平仓单（同账户、同标的、同方向、同桶，但归属 B）
+        Order pendingB = new Order(UUID.randomUUID(), internalId, CRYPTO_INSTRUMENT_ID, "SELL",
+                new BigDecimal("5"), new BigDecimal("100"), "NEW", "PAPER",
+                "pending-b-" + UUID.randomUUID(), Instant.now(), Instant.now());
+        pendingB.setDirection("LONG");
+        pendingB.setPositionEffect("CLOSE");
+        pendingB.setAllocationId(bucket.getId());
+        pendingB.setTradeTaskId(taskB.getId());
+        orderRepository.save(pendingB);
+
+        mockMvc.perform(post(closeUrl(accountId, CRYPTO_INSTRUMENT_ID))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"price\":\"100\",\"positionId\":" + rowA.getId() + "}"))
+                .andExpect(status().isCreated());
+        // A 自己已有一笔 NEW 平仓单：再平 409
+        mockMvc.perform(post(closeUrl(accountId, CRYPTO_INSTRUMENT_ID))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"price\":\"100\",\"positionId\":" + rowA.getId() + "}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.messageZh").value("已有一笔平仓单在等待成交，请稍候"));
+        assertThat(orderRepository.findById(pendingB.getId()).orElseThrow().getStatus()).isEqualTo("NEW");
+        assertThat(orderRepository.findByAccountIdOrderByCreatedAtDesc(internalId)).hasSize(2);
+    }
+
+    /** 强制删除带 positionId：只删指定份额行。 */
+    @Test
+    void forceDeleteWithPositionId_deletesOnlyThatShare() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createCryptoAccount(token);
+        markTestAccount(token, accountId);
+        Long internalId = internalAccountId(accountId);
+        Long userId = accountRepository.findByPublicId(UUID.fromString(accountId)).orElseThrow().getUserId();
+        StrategyAllocation bucket = saveAllocation(userId, internalId);
+        TradeTask taskA = saveTask(userId, internalId, bucket, CRYPTO_INSTRUMENT_ID);
+        TradeTask taskB = saveTask(userId, internalId, bucket, CRYPTO_INSTRUMENT_ID);
+        Position rowA = saveShare(internalId, CRYPTO_INSTRUMENT_ID, "2", bucket.getId(), taskA.getId());
+        Position rowB = saveShare(internalId, CRYPTO_INSTRUMENT_ID, "5", bucket.getId(), taskB.getId());
+
+        mockMvc.perform(delete("/api/v1/paper/accounts/" + accountId
+                        + "/positions/" + CRYPTO_INSTRUMENT_ID)
+                        .param("positionId", String.valueOf(rowB.getId()))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        assertThat(positionRepository.findById(rowB.getId())).isEmpty();
+        assertThat(positionRepository.findById(rowA.getId())).isPresent();
+    }
+
+    // ------------------------------------------------------------------
     // 强制删除
     /** 强删带方向参数：只删指定方向的行。 */
     @Test
@@ -403,6 +590,34 @@ class PaperPositionDirectionApiTest {
                 internalAccountId(accountId), instrumentId, new BigDecimal(qty), new BigDecimal(avg), null);
         position.setDirection(direction);
         position.setLeverage(leverage);
+        return positionRepository.save(position);
+    }
+
+    private TradeTask saveTask(Long userId, Long accountId, StrategyAllocation bucket, String instrumentId) {
+        Strategy strategy = new Strategy(
+                UUID.randomUUID(), userId, "share-task-strategy-" + UUID.randomUUID(), "CRYPTO",
+                instrumentId, "1d", "ACTIVE", 0, null, Instant.now(), Instant.now());
+        strategy.setExecutionJson(ExecutionConfigFactory.defaultOff());
+        strategy = strategyRepository.save(strategy);
+        StrategyAllocation allocation = allocationRepository.save(StrategyAllocation.of(
+                userId, accountId, strategy.getId(), new BigDecimal("5000"), null));
+        StrategySubscription subscription = subscriptionRepository.save(new StrategySubscription(
+                UUID.randomUUID(), strategy.getId(), userId, instrumentId, "1d", "PAUSED",
+                Map.of("mode", "OFF"), Instant.now(), Instant.now()));
+        TradeTask task = TradeTask.of(
+                UUID.randomUUID(), userId, "share-task-" + UUID.randomUUID(), accountId,
+                strategy.getId(), subscription.getId(), instrumentId, "1d",
+                new BigDecimal("5000"), TradeTask.MODE_AUTO, TradeTask.ORIGIN_MANUAL);
+        return tradeTaskRepository.save(task);
+    }
+
+    private Position saveShare(
+            Long accountId, String instrumentId, String qty, Long allocationId, Long tradeTaskId) {
+        Position position = new Position(
+                accountId, instrumentId, new BigDecimal(qty), new BigDecimal("100"), null);
+        position.setDirection("LONG");
+        position.setAllocationId(allocationId);
+        position.setTradeTaskId(tradeTaskId);
         return positionRepository.save(position);
     }
 

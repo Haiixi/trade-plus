@@ -45,6 +45,9 @@ class _Fixture:
         self.instrument_id = f"BINANCE:SPOT:LIQ{suffix}"
         self.user_id: int | None = None
         self.account_id: int | None = None
+        self.strategy_ids: list[int] = []
+        self.allocation_ids: list[int] = []
+        self.trade_task_ids: list[int] = []
 
     def seed(self, conn, *, cash: str = "900") -> None:
         with conn.cursor() as cur:
@@ -83,6 +86,86 @@ class _Fixture:
             )
         conn.commit()
 
+    def _create_strategy(self, conn) -> int:
+        assert self.user_id is not None
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO strategies (
+                    public_id, user_id, name, asset_class, instrument_id, interval,
+                    status, created_at, updated_at
+                ) VALUES (%s::uuid, %s, %s, 'CRYPTO', %s, '1h', 'ACTIVE', NOW(), NOW())
+                RETURNING id
+                """,
+                (
+                    str(uuid.uuid4()),
+                    self.user_id,
+                    f"liq-strategy-{self.suffix}-{uuid.uuid4().hex[:8]}",
+                    self.instrument_id,
+                ),
+            )
+            strategy_id = int(cur.fetchone()["id"])
+            self.strategy_ids.append(strategy_id)
+        return strategy_id
+
+    def allocation(self, conn) -> int:
+        assert self.user_id is not None and self.account_id is not None
+        strategy_id = self._create_strategy(conn)
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO strategy_allocations (
+                    public_id, user_id, account_id, strategy_id,
+                    allocated_amount, status, origin
+                ) VALUES (%s::uuid, %s, %s, %s, 1000, 'ACTIVE', 'MANUAL')
+                RETURNING id
+                """,
+                (str(uuid.uuid4()), self.user_id, self.account_id, strategy_id),
+            )
+            allocation_id = int(cur.fetchone()["id"])
+            self.allocation_ids.append(allocation_id)
+        conn.commit()
+        return allocation_id
+
+    def trade_task(self, conn, allocation_id: int | None = None) -> int:
+        """Create a real trade task (own strategy + subscription) for the fixture."""
+        assert self.user_id is not None and self.account_id is not None
+        strategy_id = self._create_strategy(conn)
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO strategy_subscriptions (
+                    public_id, strategy_id, user_id, instrument_id, interval, status
+                ) VALUES (%s::uuid, %s, %s, %s, '1h', 'ACTIVE')
+                RETURNING id
+                """,
+                (str(uuid.uuid4()), strategy_id, self.user_id, self.instrument_id),
+            )
+            subscription_id = int(cur.fetchone()["id"])
+            cur.execute(
+                """
+                INSERT INTO trade_tasks (
+                    public_id, user_id, name, account_id, strategy_id,
+                    subscription_id, allocation_id, instrument_id, bar_interval, amount
+                ) VALUES (%s::uuid, %s, %s, %s, %s, %s, %s, %s, '1h', 1000)
+                RETURNING id
+                """,
+                (
+                    str(uuid.uuid4()),
+                    self.user_id,
+                    f"liq-task-{self.suffix}-{uuid.uuid4().hex[:8]}",
+                    self.account_id,
+                    strategy_id,
+                    subscription_id,
+                    allocation_id,
+                    self.instrument_id,
+                ),
+            )
+            trade_task_id = int(cur.fetchone()["id"])
+            self.trade_task_ids.append(trade_task_id)
+        conn.commit()
+        return trade_task_id
+
     def cleanup(self, conn) -> None:
         with conn.cursor() as cur:
             cur.execute(
@@ -95,10 +178,18 @@ class _Fixture:
                 )
                 cur.execute("DELETE FROM orders WHERE account_id = %s", (self.account_id,))
                 cur.execute("DELETE FROM positions WHERE account_id = %s", (self.account_id,))
+                cur.execute("DELETE FROM trade_tasks WHERE account_id = %s", (self.account_id,))
+                if self.user_id is not None:
+                    cur.execute(
+                        "DELETE FROM strategy_subscriptions WHERE user_id = %s",
+                        (self.user_id,),
+                    )
                 cur.execute(
                     "DELETE FROM strategy_allocations WHERE account_id = %s",
                     (self.account_id,),
                 )
+                for strategy_id in self.strategy_ids:
+                    cur.execute("DELETE FROM strategies WHERE id = %s", (strategy_id,))
                 cur.execute("DELETE FROM accounts WHERE id = %s", (self.account_id,))
             if self.user_id is not None:
                 cur.execute("DELETE FROM users WHERE id = %s", (self.user_id,))
@@ -113,6 +204,7 @@ def fx() -> Iterator[_Fixture]:
     _skip_no_dsn()
     fixture = _Fixture(uuid.uuid4().hex[:10].upper())
     conn = db.connect()
+    db._reset_position_trade_task_schema_cache()
     try:
         fixture.seed(conn)
         yield fixture
@@ -123,6 +215,7 @@ def fx() -> Iterator[_Fixture]:
             fixture.cleanup(cleanup_conn)
         finally:
             cleanup_conn.close()
+        db._reset_position_trade_task_schema_cache()
 
 
 def _insert_position(
@@ -138,6 +231,7 @@ def _insert_position(
     strategy_id: int | None = None,
     allocation_id: int | None = None,
     instrument_id: str | None = None,
+    trade_task_id: int | None = None,
 ) -> int:
     with conn.cursor() as cur:
         columns = [
@@ -164,6 +258,9 @@ def _insert_position(
             D(margin),
             liquidation_price,
         ]
+        if trade_task_id is not None:
+            columns.append("trade_task_id")
+            values.append(trade_task_id)
         placeholders = ", ".join("%s" for _ in columns)
         cur.execute(
             f"INSERT INTO positions ({', '.join(columns)}) "
@@ -216,8 +313,8 @@ def _positions(conn, fx: _Fixture) -> list[dict]:
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT id, instrument_id, direction, quantity, leverage, margin,
-                   liquidation_price
+            SELECT id, instrument_id, direction, quantity, avg_price, leverage, margin,
+                   liquidation_price, allocation_id, trade_task_id
             FROM positions
             WHERE account_id = %s
             ORDER BY id
@@ -233,7 +330,7 @@ def _orders(conn, fx: _Fixture) -> list[dict]:
             """
             SELECT id, status, order_source, position_effect, direction, side,
                    quantity, price, leverage, margin, client_order_id,
-                   auto_executed, strategy_id, allocation_id, mode
+                   auto_executed, strategy_id, allocation_id, mode, trade_task_id
             FROM orders
             WHERE account_id = %s
             ORDER BY id
@@ -612,3 +709,185 @@ def test_broken_position_does_not_block_other_liquidations(fx: _Fixture) -> None
                     "DELETE FROM instruments WHERE instrument_id = %s", (bad_instrument,)
                 )
             conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# 9. V66 trade-scoped shares: liquidation only closes its own trade's share
+# ---------------------------------------------------------------------------
+
+
+def _seed_two_trade_shares(fx: _Fixture):
+    conn = db.connect()
+    bucket = fx.allocation(conn)
+    task_a = fx.trade_task(conn, bucket)
+    task_b = fx.trade_task(conn, bucket)
+    liq_a = matching.liquidation_price(D("120"), "LONG", 2)
+    liq_b = matching.liquidation_price(D("100"), "LONG", 2)
+    pos_a = _insert_position(
+        conn,
+        fx,
+        direction="LONG",
+        quantity="2",
+        avg_price="120",
+        leverage=2,
+        margin="120",
+        liquidation_price=liq_a,
+        allocation_id=bucket,
+        trade_task_id=task_a,
+    )
+    pos_b = _insert_position(
+        conn,
+        fx,
+        direction="LONG",
+        quantity="2",
+        avg_price="100",
+        leverage=2,
+        margin="100",
+        liquidation_price=liq_b,
+        allocation_id=bucket,
+        trade_task_id=task_b,
+    )
+    return conn, bucket, task_a, task_b, liq_a, liq_b, pos_a, pos_b
+
+
+def test_liquidation_of_one_trade_only_closes_its_share_and_attributes_order(
+    fx: _Fixture,
+) -> None:
+    """When only A's 2x LONG triggers, only A is closed; B's share is untouched
+    and the liquidation order carries A's trade_task_id."""
+    conn, bucket, task_a, task_b, liq_a, _liq_b, pos_a, pos_b = _seed_two_trade_shares(fx)
+    try:
+        # A liq at 60.6 triggers on low 60; B liq at 50.5 does not (low 60 > 50.5).
+        _insert_candle(conn, fx, low="60", high="121", close="70")
+        before = _cash(conn, fx.account_id)
+        assert run_liquidation_scan(conn) == 1
+
+        positions = _positions(conn, fx)
+        assert len(positions) == 1
+        assert positions[0]["id"] == pos_b
+        assert positions[0]["trade_task_id"] == task_b
+        assert positions[0]["quantity"] == D("2")
+        assert positions[0]["avg_price"] == D("100")
+        assert positions[0]["margin"] == D("100")
+        assert positions[0]["liquidation_price"] == _liq_b
+
+        orders = _orders(conn, fx)
+        assert len(orders) == 1
+        order = orders[0]
+        assert order["order_source"] == "LIQUIDATION"
+        assert order["status"] == "FILLED"
+        assert order["position_effect"] == "CLOSE"
+        assert order["direction"] == "LONG"
+        assert order["side"] == "SELL"
+        assert order["trade_task_id"] == task_a
+        assert order["allocation_id"] == bucket
+        assert order["price"] == liq_a
+        assert order["quantity"] == D("2")
+        assert order["client_order_id"] == (
+            f"liq:{pos_a}:{int(_OPEN_TIME.timestamp() * 1000)}"
+        )
+
+        # Refund = released margin 120 + pnl (60.6 - 120) * 2 = 1.2.
+        refund = D(str(order["margin"]))
+        assert refund == D("1.2")
+        assert _cash(conn, fx.account_id) == before + refund
+
+        fills = _fills(conn, int(order["id"]))
+        assert len(fills) == 1
+        assert fills[0]["quantity"] == D("2")
+        assert fills[0]["price"] == liq_a
+        assert fills[0]["direction"] == "LONG"
+        assert fills[0]["position_effect"] == "CLOSE"
+    finally:
+        conn.close()
+
+
+def test_liquidation_when_both_trades_trigger_closes_each_share_separately(
+    fx: _Fixture,
+) -> None:
+    """Both shares trigger: each trade gets its own liquidation order attributed
+    to its own trade_task_id and both rows are deleted."""
+    conn, _bucket, task_a, task_b, liq_a, liq_b, pos_a, pos_b = _seed_two_trade_shares(fx)
+    try:
+        _insert_candle(conn, fx, low="40", high="121", close="60")
+        before = _cash(conn, fx.account_id)
+        assert run_liquidation_scan(conn) == 2
+
+        assert _positions(conn, fx) == []
+        orders = _orders(conn, fx)
+        assert len(orders) == 2
+        assert all(o["status"] == "FILLED" for o in orders)
+        assert all(o["order_source"] == "LIQUIDATION" for o in orders)
+        by_task = {o["trade_task_id"]: o for o in orders}
+        assert set(by_task) == {task_a, task_b}
+
+        order_a = by_task[task_a]
+        order_b = by_task[task_b]
+        assert order_a["client_order_id"] == (
+            f"liq:{pos_a}:{int(_OPEN_TIME.timestamp() * 1000)}"
+        )
+        assert order_b["client_order_id"] == (
+            f"liq:{pos_b}:{int(_OPEN_TIME.timestamp() * 1000)}"
+        )
+        assert order_a["price"] == liq_a
+        assert order_b["price"] == liq_b
+        assert order_a["quantity"] == D("2")
+        assert order_b["quantity"] == D("2")
+        assert order_a["side"] == "SELL"
+        assert order_b["side"] == "SELL"
+
+        # Refunds: A 120 + (liq_a-120)*2 = 1.2; B 100 + (liq_b-100)*2 = 1.0.
+        refund_a = D(str(order_a["margin"]))
+        refund_b = D(str(order_b["margin"]))
+        assert refund_a == D("1.2")
+        assert refund_b == D("1.0")
+        assert _cash(conn, fx.account_id) == before + refund_a + refund_b
+    finally:
+        conn.close()
+
+
+def test_liquidation_of_null_attributed_share_keeps_other_trades_intact(
+    fx: _Fixture,
+) -> None:
+    """A pre-V66 / unattributed row (trade_task_id NULL) liquidates only itself."""
+    with db.connect() as conn:
+        bucket = fx.allocation(conn)
+        task_a = fx.trade_task(conn, bucket)
+        liq_a = matching.liquidation_price(D("120"), "LONG", 2)
+        liq_null = matching.liquidation_price(D("100"), "LONG", 2)
+        _insert_position(
+            conn,
+            fx,
+            direction="LONG",
+            quantity="2",
+            avg_price="120",
+            leverage=2,
+            margin="120",
+            liquidation_price=liq_a,
+            allocation_id=bucket,
+            trade_task_id=task_a,
+        )
+        null_pos_id = _insert_position(
+            conn,
+            fx,
+            direction="LONG",
+            quantity="2",
+            avg_price="100",
+            leverage=2,
+            margin="100",
+            liquidation_price=liq_null,
+            allocation_id=bucket,
+            trade_task_id=None,
+        )
+        _insert_candle(conn, fx, low="45", high="121", close="60")
+        assert run_liquidation_scan(conn) == 2
+
+        assert _positions(conn, fx) == []
+        orders = _orders(conn, fx)
+        assert len(orders) == 2
+        by_task = {o["trade_task_id"]: o for o in orders}
+        assert set(by_task) == {task_a, None}
+        assert by_task[None]["client_order_id"] == (
+            f"liq:{null_pos_id}:{int(_OPEN_TIME.timestamp() * 1000)}"
+        )
+    conn.close()

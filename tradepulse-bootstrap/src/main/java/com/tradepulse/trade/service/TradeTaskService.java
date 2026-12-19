@@ -30,8 +30,6 @@ import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Order;
 import com.tradepulse.paper.domain.Position;
-import com.tradepulse.paper.dto.request.ClosePositionRequest;
-import com.tradepulse.paper.dto.response.OrderResponse;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
@@ -561,11 +559,12 @@ public class TradeTaskService {
         Strategy strategy = strategyRepository.findById(task.getStrategyId()).orElseThrow(() -> notFound("策略不存在"));
 
         boolean paperAccount = MODE_PAPER.equals(account.getMode());
-        // 本交易的持仓：账户 × 标的 × 本交易资金桶，多空都算（positions 一行一个方向）
+        // 本交易的持仓（V66 D3）：账户 × 本交易标的 × trade_task_id == task.getId()，数量 > 0，多空都算；
+        // 不再按资金桶相等选择（共享桶下别的交易份额不得被停用并平仓关闭）
         List<Position> taskPositions = positionRepository
                 .findAllByAccountIdAndInstrumentId(account.getId(), task.getInstrumentId()).stream()
                 .filter(p -> p.getQuantity() != null && p.getQuantity().signum() > 0)
-                .filter(p -> Objects.equals(task.getAllocationId(), p.getAllocationId()))
+                .filter(p -> Objects.equals(task.getId(), p.getTradeTaskId()))
                 .sorted(Comparator.comparing(Position::getId))
                 .toList();
         boolean willClosePosition = closePositions && paperAccount && !taskPositions.isEmpty();
@@ -588,13 +587,21 @@ public class TradeTaskService {
         subscriptionRepository.save(subscription);
         strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
 
-        // 执行模式复位到该交易的精确作用域（账户 × 策略 × 标的）
-        executionModeService.upsert(account, strategy.getId(), task.getInstrumentId(),
-                ExecutionMode.Mode.MANUAL.name(), null, null, true);
+        // 执行模式复位到该交易的精确作用域（账户 × 策略 × 标的）；同作用域仍有其它开启中的交易时
+        // 保持原值：execution_modes 按「账户 × 策略 × 标的」共享，复位 MANUAL 会连带把同共享桶的
+        // 另一笔交易推导为 PAUSED / EXECUTION_MODE_OFF（V66 D3：其它交易状态不受影响）。
+        boolean siblingEnabled = taskRepository.findByAccountIdAndEnabledTrue(account.getId()).stream()
+                .anyMatch(other -> !Objects.equals(other.getId(), task.getId())
+                        && Objects.equals(other.getStrategyId(), strategy.getId())
+                        && Objects.equals(other.getInstrumentId(), task.getInstrumentId()));
+        if (!siblingEnabled) {
+            executionModeService.upsert(account, strategy.getId(), task.getInstrumentId(),
+                    ExecutionMode.Mode.MANUAL.name(), null, null, true);
+        }
 
-        // 该交易名下 NEW 模拟挂单撤销（含升级前由同一订阅产生、trade_task_id 为空的存量挂单：
-        // 账户 × 策略 × 标的 与本交易一致的 NEW 模拟单一并撤销，需求 §5.4「关闭后不应再有成交」）；
-        // 已有持仓与 FILLED 订单不动，别的策略 / 标的的挂单不受影响
+        // 该交易名下 NEW 模拟挂单撤销（V66 D3：只认 trade_task_id == task.getId() 的 NEW 模拟单）。
+        // D3 明确不得以同账户 / 同策略 / 同标的推定归属：旧式无交易归属（trade_task_id 为 NULL）的
+        // 存量挂单不撤销，兼容口径不能反过来让自动交易越过交易边界；已有持仓与 FILLED 订单不动。
         Instant now = Instant.now();
         int cancelled = 0;
         for (Order order : orderRepository.findByTradeTaskIdAndStatusAndMode(
@@ -604,48 +611,26 @@ public class TradeTaskService {
             orderRepository.save(order);
             cancelled++;
         }
-        for (Order order : orderRepository.findByAccountIdAndStatus(account.getId(), ORDER_STATUS_NEW)) {
-            if (order.getTradeTaskId() == null
-                    && MODE_PAPER.equals(order.getMode())
-                    && strategy.getId().equals(order.getStrategyId())
-                    && task.getInstrumentId().equals(order.getInstrumentId())) {
-                order.setStatus(ORDER_STATUS_CANCELLED);
-                order.setUpdatedAt(now);
-                orderRepository.save(order);
-                cancelled++;
-            }
-        }
 
         task.setEnabled(false);
         task.setSuspendedReason(null);
         task.touch();
 
-        // 同时平仓（§5.4 T10）：模拟账户按现价对本交易资金桶内的每一行持仓各生成一笔平仓单；
-        // 平仓请求显式带方向与资金桶，平仓单只归因到本交易，不改写持仓所属的资金桶
+        // 同时平仓（§5.4 T10 / V66 D3）：模拟账户对本交易自己的每一行份额各生成一笔平仓单；
+        // 走按份额行的内部入口，订单落库即带该份额的 allocation_id 与 trade_task_id，不事后补写
         int closedPositions = 0;
         if (willClosePosition) {
             for (Position position : taskPositions) {
-                String allocationPublicId = position.getAllocationId() == null
-                        ? null
-                        : allocationRepository.findById(position.getAllocationId())
-                                .map(allocation -> allocation.getPublicId().toString())
-                                .orElse(null);
-                OrderResponse closeOrder = paperPositionService.closePosition(
-                        principal,
-                        account.getPublicId().toString(),
-                        task.getInstrumentId(),
-                        new ClosePositionRequest(null, null, position.getDirection(), allocationPublicId));
-                orderRepository.findByPublicId(closeOrder.publicId()).ifPresent(closing -> {
-                    closing.setTradeTaskId(task.getId());
-                    orderRepository.save(closing);
-                });
+                paperPositionService.closePositionShare(
+                        principal, account.getPublicId().toString(), position, null);
                 closedPositions++;
             }
         }
 
         logRepository.save(TradeTaskLog.of(
                 task.getId(), userId, TradeTaskLog.EVENT_DISABLED,
-                "关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 " + cancelled + " 笔"
+                "关闭交易：订阅停用、" + (siblingEnabled ? "共享作用域仍有开启交易（执行模式保持）" : "执行模式复位")
+                        + "，撤销未成交模拟挂单 " + cancelled + " 笔"
                         + (closedPositions > 0 ? "，同时平仓 " + closedPositions + " 笔" : "")));
         return queryService.viewOf(task);
     }

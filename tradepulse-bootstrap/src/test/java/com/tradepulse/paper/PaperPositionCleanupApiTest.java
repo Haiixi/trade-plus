@@ -50,6 +50,11 @@ import com.tradepulse.position.repo.PositionPlanRepository;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.repo.StrategyRepository;
+import com.tradepulse.strategy.support.ExecutionConfigFactory;
+import com.tradepulse.subscription.domain.StrategySubscription;
+import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
+import com.tradepulse.trade.domain.TradeTask;
+import com.tradepulse.trade.repo.TradeTaskRepository;
 
 /**
  * 模拟盘持仓实时视图与清理（需求 §16.4 / §16.6，API 文档 §13）：
@@ -111,6 +116,12 @@ class PaperPositionCleanupApiTest {
 
     @Autowired
     private StrategyAllocationRepository strategyAllocationRepository;
+
+    @Autowired
+    private StrategySubscriptionRepository subscriptionRepository;
+
+    @Autowired
+    private TradeTaskRepository tradeTaskRepository;
 
     @Autowired
     private tools.jackson.databind.json.JsonMapper jsonMapper;
@@ -185,6 +196,71 @@ class PaperPositionCleanupApiTest {
                 .andExpect(jsonPath("$.positions[0].firstFillAt").value(nullValue()))
                 .andExpect(jsonPath("$.positions[0].lastFillAt").value(nullValue()))
                 .andExpect(jsonPath("$.positions[0].source").value("LEGACY"));
+    }
+
+    // ------------------------------------------------------------------
+    // 1b. V66 D3：持仓响应新字段与按交易范围统计
+
+    /**
+     * 持仓响应新增 positionId / tradeTaskPublicId / tradeTaskName；有归属行的止损止盈与成交
+     * 来源统计只取同一交易（同标同桶另一交易的计划与成交不串）；无归属行 owner 为 null。
+     */
+    @Test
+    void getAccount_positionOwnershipFieldsAndTradeScopedStats() throws Exception {
+        String token = loginAccessToken();
+        String accountPid = createAccount(token);
+        Long internalId = internalId(accountPid);
+        Long userId = accountRepository.findByPublicId(UUID.fromString(accountPid)).orElseThrow().getUserId();
+        StrategyAllocation bucket = strategyAllocationRepository.save(StrategyAllocation.of(
+                userId, internalId, seedStrategy(userId).getId(), new BigDecimal("5000"), null));
+
+        TradeTask taskA = saveTradeTask(userId, internalId, bucket.getId(), "持仓归属A");
+        TradeTask taskB = saveTradeTask(userId, internalId, bucket.getId(), "持仓归属B");
+        Position rowA = saveOwnedPosition(internalId, INSTRUMENT_CLOSE, "10", new BigDecimal("10.5"),
+                bucket.getId(), taskA.getId());
+        saveOwnedPosition(internalId, INSTRUMENT_CLOSE, "20", new BigDecimal("10.5"),
+                bucket.getId(), taskB.getId());
+        Position unowned = saveOwnedPosition(internalId, INSTRUMENT_PLAIN, "30", new BigDecimal("10.5"),
+                null, null);
+        ensureCandle(INSTRUMENT_CLOSE, new BigDecimal("10.5"));
+
+        // 两个交易各有 EXECUTED 计划（桶相同）：A 的 9.5/12.5，B 的 9.0/14.0；A 更旧、B 更新
+        saveExecutedPlan(userId, internalId, INSTRUMENT_CLOSE,
+                "{\"side\":\"LONG\",\"stop\":\"9.5\",\"target\":\"12.5\"}",
+                Instant.now().minusSeconds(7200), bucket.getId(), taskA.getId());
+        saveExecutedPlan(userId, internalId, INSTRUMENT_CLOSE,
+                "{\"side\":\"LONG\",\"stop\":\"9.0\",\"target\":\"14.0\"}",
+                Instant.now().minusSeconds(3600), bucket.getId(), taskB.getId());
+
+        // 成交：A 一笔 2026-09-01，B 两笔 2026-09-02 / 09-03
+        saveTradeFill(internalId, INSTRUMENT_CLOSE, "10", taskA.getId(), "2026-09-01T00:00:00Z");
+        saveTradeFill(internalId, INSTRUMENT_CLOSE, "20", taskB.getId(), "2026-09-02T00:00:00Z");
+        saveTradeFill(internalId, INSTRUMENT_CLOSE, "30", taskB.getId(), "2026-09-03T00:00:00Z");
+
+        String body = mockMvc.perform(
+                        get("/api/v1/paper/accounts/" + accountPid)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        var positions = jsonMapper.readTree(body).get("positions");
+        assertThat(positions).hasSize(3);
+        java.util.Map<Long, tools.jackson.databind.JsonNode> byId = new java.util.HashMap<>();
+        for (tools.jackson.databind.JsonNode node : positions) {
+            byId.put(node.get("positionId").asLong(), node);
+        }
+        var nodeA = byId.get(rowA.getId());
+        assertThat(nodeA.get("tradeTaskPublicId").asString()).isEqualTo(taskA.getPublicId().toString());
+        assertThat(nodeA.get("tradeTaskName").asString()).isEqualTo("持仓归属A");
+        assertThat(nodeA.get("stopPrice").asString()).isEqualTo("9.5");
+        assertThat(nodeA.get("targetPrice").asString()).isEqualTo("12.5");
+        assertThat(nodeA.get("sourceFillCount").asLong()).isEqualTo(1);
+        assertThat(nodeA.get("firstFillAt").asString()).isEqualTo("2026-09-01T00:00:00Z");
+
+        var nodeUnowned = byId.get(unowned.getId());
+        assertThat(nodeUnowned.get("tradeTaskPublicId").isNull()).isTrue();
+        assertThat(nodeUnowned.get("tradeTaskName").isNull()).isTrue();
+        assertThat(nodeUnowned.get("stopPrice").isNull()).isTrue();
+        assertThat(nodeUnowned.get("sourceFillCount").asLong()).isEqualTo(0);
     }
 
     // ------------------------------------------------------------------
@@ -902,6 +978,12 @@ class PaperPositionCleanupApiTest {
 
     private void saveExecutedPlan(
             Long userId, Long accountId, String instrumentId, String input, Instant createdAt) {
+        saveExecutedPlan(userId, accountId, instrumentId, input, createdAt, null, null);
+    }
+
+    private void saveExecutedPlan(
+            Long userId, Long accountId, String instrumentId, String input, Instant createdAt,
+            Long allocationId, Long tradeTaskId) {
         PositionPlan plan = PositionPlan.draft(
                 userId,
                 accountId,
@@ -913,7 +995,52 @@ class PaperPositionCleanupApiTest {
         plan.moveTo(PositionPlan.Status.EXECUTED);
         plan.setCreatedAt(createdAt);
         plan.setUpdatedAt(createdAt);
+        plan.setAllocationId(allocationId);
+        plan.setTradeTaskId(tradeTaskId);
         positionPlanRepository.save(plan);
+    }
+
+    private Strategy seedStrategy(Long userId) {
+        Strategy strategy = new Strategy(
+                UUID.randomUUID(), userId, "cleanup-alloc-" + UUID.randomUUID(), "CN_STOCK",
+                INSTRUMENT_CLOSE, "1d", "ACTIVE", 0, null, Instant.now(), Instant.now());
+        strategy.setExecutionJson(ExecutionConfigFactory.defaultOff());
+        return strategyRepository.save(strategy);
+    }
+
+    private TradeTask saveTradeTask(Long userId, Long accountId, Long allocationId, String name) {
+        Strategy strategy = seedStrategy(userId);
+        StrategySubscription subscription = subscriptionRepository.save(new StrategySubscription(
+                UUID.randomUUID(), strategy.getId(), userId, INSTRUMENT_CLOSE, "1d", "PAUSED",
+                Map.of("mode", "OFF"), Instant.now(), Instant.now()));
+        TradeTask task = TradeTask.of(
+                UUID.randomUUID(), userId, name, accountId, strategy.getId(),
+                subscription.getId(), INSTRUMENT_CLOSE, "1d", new BigDecimal("5000"),
+                TradeTask.MODE_AUTO, TradeTask.ORIGIN_MANUAL);
+        task.setAllocationId(allocationId);
+        return tradeTaskRepository.save(task);
+    }
+
+    private Position saveOwnedPosition(
+            Long accountId, String instrumentId, String qty, BigDecimal avgPrice,
+            Long allocationId, Long tradeTaskId) {
+        Position position = new Position(accountId, instrumentId, new BigDecimal(qty), avgPrice, null);
+        position.setAllocationId(allocationId);
+        position.setTradeTaskId(tradeTaskId);
+        return positionRepository.save(position);
+    }
+
+    private void saveTradeFill(
+            Long accountId, String instrumentId, String qty, Long tradeTaskId, String filledAt) {
+        Instant at = Instant.parse(filledAt);
+        Order order = new Order(
+                UUID.randomUUID(), accountId, instrumentId, "BUY",
+                new BigDecimal(qty), new BigDecimal("10.5"), "FILLED", "PAPER",
+                "cleanup-trade-" + UUID.randomUUID(), at.minusSeconds(60), at);
+        order.setTradeTaskId(tradeTaskId);
+        Order saved = orderRepository.save(order);
+        fillRepository.save(new Fill(saved.getId(), new BigDecimal(qty),
+                new BigDecimal("10.5"), BigDecimal.ZERO, at));
     }
 
     private void markTestAccount(String token, String accountPid, boolean testAccount) throws Exception {

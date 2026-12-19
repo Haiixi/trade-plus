@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
+import time
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
@@ -13,6 +15,8 @@ import psycopg
 from psycopg.rows import dict_row
 
 from tradepulse_runtime.execution_engine import matching
+
+logger = logging.getLogger(__name__)
 
 _MARGIN_SCHEMA_COLUMNS = {
     ("orders", "direction"),
@@ -25,6 +29,18 @@ _MARGIN_SCHEMA_COLUMNS = {
     ("positions", "margin"),
     ("positions", "liquidation_price"),
     ("fills", "direction"),
+}
+
+# V66 持仓交易归属列：有列时按 5 键（含 trade_task_id）定位份额，无列时保持
+# 旧 3/4 键口径。SQL 通过常量片段拼接复用同一套语句，不复制整段 SQL。
+_TRADE_TASK_PREDICATE = "trade_task_id IS NOT DISTINCT FROM %s::bigint"
+_SPOT_LONG_PREDICATE = "direction = 'LONG'"
+
+_TRADE_TASK_SCHEMA_TTL_SEC = 60.0
+_trade_task_schema_cache: dict[str, Any] = {
+    "known": False,
+    "ready": False,
+    "checked_at": 0.0,
 }
 
 
@@ -47,16 +63,84 @@ def margin_schema_ready(conn: psycopg.Connection) -> bool:
     return _MARGIN_SCHEMA_COLUMNS.issubset(present)
 
 
+def _position_trade_task_column_exists(conn: psycopg.Connection) -> bool:
+    """Raw probe: True when V66 ``positions.trade_task_id`` exists.
+
+    Kept separate from ``_MARGIN_SCHEMA_COLUMNS`` so a V58/V59 database without
+    V66 still takes the margin path (just with the legacy 4-key position key).
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'positions'
+              AND column_name = 'trade_task_id'
+            """
+        )
+        return cur.fetchone() is not None
+
+
+def _reset_position_trade_task_schema_cache() -> None:
+    """Drop the cached V66 column probe result (tests only)."""
+    _trade_task_schema_cache["known"] = False
+    _trade_task_schema_cache["ready"] = False
+    _trade_task_schema_cache["checked_at"] = 0.0
+
+
+def position_trade_task_schema_ready(conn: psycopg.Connection) -> bool:
+    """Cached V66 column probe: once ready it stays ready; while absent the
+    result is re-probed every 60s so a worker started before the migration
+    switches to trade-scoped positions without a restart."""
+    cache = _trade_task_schema_cache
+    if cache["known"] and cache["ready"]:
+        return True
+    now = time.monotonic()
+    if (
+        cache["known"]
+        and not cache["ready"]
+        and now - cache["checked_at"] < _TRADE_TASK_SCHEMA_TTL_SEC
+    ):
+        return False
+
+    try:
+        ready = _position_trade_task_column_exists(conn)
+    except Exception:  # noqa: BLE001
+        logger.warning(
+            "positions.trade_task_id schema probe failed; using legacy position key",
+            exc_info=True,
+        )
+        cache.update(known=True, ready=False, checked_at=now)
+        return False
+
+    previous = cache["ready"] if cache["known"] else None
+    cache.update(known=True, ready=ready, checked_at=now)
+    if ready and previous is not True:
+        logger.info(
+            "positions.trade_task_id schema ready: switching to trade-scoped positions"
+        )
+    elif not ready and previous is not False:
+        logger.info(
+            "positions.trade_task_id schema not ready: using legacy position key "
+            "(re-probe in %ss)",
+            int(_TRADE_TASK_SCHEMA_TTL_SEC),
+        )
+    return ready
+
+
 def load_margin_fields(conn: psycopg.Connection, order_id: int) -> dict[str, Any]:
     """Read the V58 order columns separately from _ORDER_COLUMNS.
 
     Only valid after ``margin_schema_ready`` returns True; keeping these out of
     the shared column list lets ``claim_one`` run against pre-migration schemas.
+    ``trade_task_id`` (V51) rides along here for V66 position attribution.
     """
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT direction, position_effect, leverage, margin, order_source
+            SELECT direction, position_effect, leverage, margin, order_source,
+                   trade_task_id
             FROM orders
             WHERE id = %s
             """,
@@ -66,6 +150,29 @@ def load_margin_fields(conn: psycopg.Connection, order_id: int) -> dict[str, Any
         if row is None:
             raise RuntimeError(f"order id={order_id} not found")
         return dict(row)
+
+
+def load_order_trade_task_id(
+    conn: psycopg.Connection, order_id: int
+) -> int | None:
+    """The order's V51 ``trade_task_id`` for the pre-margin spot path.
+
+    Returns None when V66 ``positions.trade_task_id`` is absent (pre-migration
+    schema taken by the spot path has no trade-scoped position key anyway), so
+    callers never query a column that may not exist.
+    """
+    if not position_trade_task_schema_ready(conn):
+        return None
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT trade_task_id FROM orders WHERE id = %s",
+            (order_id,),
+        )
+        row = cur.fetchone()
+        if row is None:
+            raise RuntimeError(f"order id={order_id} not found")
+        value = row["trade_task_id"]
+        return int(value) if value is not None else None
 
 _ORDER_COLUMNS = """
     o.id,
@@ -165,8 +272,14 @@ def load_account_position(
     account_id: int,
     instrument_id: str,
     allocation_id: int | None = None,
+    trade_task_id: int | None = None,
 ) -> tuple[Decimal, Decimal, Decimal]:
-    """Lock account and optional bucket position; return (cash, qty, avg_price)."""
+    """Lock account and optional bucket position; return (cash, qty, avg_price).
+
+    Once V66 ``positions.trade_task_id`` exists the spot path is scoped to the
+    order's trade task (and LONG only), so it can never read or later rewrite
+    another trade's share. Pre-V66 schemas keep the legacy bucket-level lookup.
+    """
     with conn.cursor() as cur:
         cur.execute(
             "SELECT cash FROM accounts WHERE id = %s FOR UPDATE",
@@ -177,17 +290,26 @@ def load_account_position(
             raise RuntimeError(f"account id={account_id} not found")
         cash = Decimal(str(acct["cash"]))
 
+        trade_scoped = position_trade_task_schema_ready(conn)
+        scope_sql = (
+            f"\n              AND {_SPOT_LONG_PREDICATE}"
+            f"\n              AND {_TRADE_TASK_PREDICATE}"
+            if trade_scoped
+            else ""
+        )
+        params: list[Any] = [account_id, instrument_id, allocation_id]
+        if trade_scoped:
+            params.append(trade_task_id)
         cur.execute(
-            """
+            f"""
             SELECT quantity, avg_price
             FROM positions
             WHERE account_id = %s
               AND instrument_id = %s
-              AND (allocation_id = %s::bigint
-                   OR (%s::bigint IS NULL AND allocation_id IS NULL))
+              AND allocation_id IS NOT DISTINCT FROM %s::bigint{scope_sql}
             FOR UPDATE
             """,
-            (account_id, instrument_id, allocation_id, allocation_id),
+            params,
         )
         pos = cur.fetchone()
         if pos is None:
@@ -205,11 +327,13 @@ def load_margin_position(
     instrument_id: str,
     allocation_id: int | None,
     direction: str,
+    trade_task_id: int | None = None,
 ) -> tuple[Decimal, matching.PositionState]:
     """Lock account and matching-direction position; return (cash, position).
 
-    The position key is (account, instrument, bucket-or-NULL, direction);
-    a missing row yields a zero position (quantity 0, margin 0).
+    The position key is (account, instrument, bucket-or-NULL, direction,
+    trade_task_id) once V66 exists; pre-V66 keeps the legacy 4-key form.
+    A missing row yields a zero position (quantity 0, margin 0).
     """
     with conn.cursor() as cur:
         cur.execute(
@@ -221,17 +345,22 @@ def load_margin_position(
             raise RuntimeError(f"account id={account_id} not found")
         cash = Decimal(str(acct["cash"]))
 
+        trade_scoped = position_trade_task_schema_ready(conn)
+        scope_sql = f"\n              AND {_TRADE_TASK_PREDICATE}" if trade_scoped else ""
+        params: list[Any] = [account_id, instrument_id, allocation_id, direction]
+        if trade_scoped:
+            params.append(trade_task_id)
         cur.execute(
-            """
+            f"""
             SELECT quantity, avg_price, direction, leverage, margin
             FROM positions
             WHERE account_id = %s
               AND instrument_id = %s
               AND allocation_id IS NOT DISTINCT FROM %s::bigint
-              AND direction = %s
+              AND direction = %s{scope_sql}
             FOR UPDATE
             """,
-            (account_id, instrument_id, allocation_id, direction),
+            params,
         )
         pos = cur.fetchone()
         if pos is None:
@@ -363,11 +492,14 @@ def list_liquidation_candidates(conn: psycopg.Connection) -> list[dict[str, Any]
 
     按设计文档的规划假设（用户尚未确认）：逐仓；只有杠杆大于 1 或方向为
     SHORT 的持仓参与扫描；实盘账户的真实持仓不归本引擎强平。1 倍多头即使
-    存量行带有 liquidation_price 也不参与。
+    存量行带有 liquidation_price 也不参与。V66 起每行带回 trade_task_id，
+    强平按该归属平自己的份额；列不存在时按 NULL 份额处理。
     """
+    trade_scoped = position_trade_task_schema_ready(conn)
+    trade_task_col = "p.trade_task_id" if trade_scoped else "NULL::bigint AS trade_task_id"
     with conn.cursor() as cur:
         cur.execute(
-            """
+            f"""
             SELECT
                 p.id AS position_id,
                 p.account_id,
@@ -378,6 +510,7 @@ def list_liquidation_candidates(conn: psycopg.Connection) -> list[dict[str, Any]
                 p.leverage,
                 p.liquidation_price,
                 p.strategy_id,
+                {trade_task_col},
                 a.mode AS account_mode,
                 a.asset_class AS account_asset_class,
                 i.asset_class AS instrument_asset_class
@@ -443,60 +576,70 @@ def insert_liquidation_order(
     auto_executed: bool = False,
     strategy_id: int | None = None,
     allocation_id: int | None = None,
+    trade_task_id: int | None = None,
 ) -> int | None:
     """Insert a forced-liquidation order; None when its idempotency key exists.
 
     The returned row is left in ``NEW`` for ``apply_margin_fill`` to flip to
-    ``FILLED`` in the same transaction.
+    ``FILLED`` in the same transaction. On pre-V66 schemas the order's
+    ``trade_task_id`` (V51, nullable) is omitted so the insert stays valid.
     """
     with conn.cursor() as cur:
+        columns = [
+            "public_id",
+            "account_id",
+            "instrument_id",
+            "side",
+            "quantity",
+            "price",
+            "status",
+            "mode",
+            "auto_executed",
+            "strategy_id",
+            "allocation_id",
+            "direction",
+            "position_effect",
+            "leverage",
+            "order_source",
+            "client_order_id",
+            "created_at",
+            "updated_at",
+        ]
+        values: list[Any] = [
+            public_id,
+            account_id,
+            instrument_id,
+            side,
+            quantity,
+            price,
+            status,
+            mode,
+            auto_executed,
+            strategy_id,
+            allocation_id,
+            direction,
+            position_effect,
+            leverage,
+            order_source,
+            client_order_id,
+        ]
+        placeholders = [
+            "%s::uuid", "%s", "%s", "%s", "%s", "%s",
+            "%s", "%s", "%s", "%s", "%s", "%s", "%s", "%s", "%s", "%s",
+            "NOW()", "NOW()",
+        ]
+        if position_trade_task_schema_ready(conn):
+            columns.append("trade_task_id")
+            values.append(trade_task_id)
+            placeholders.append("%s")
         cur.execute(
-            """
-            INSERT INTO orders (
-                public_id,
-                account_id,
-                instrument_id,
-                side,
-                quantity,
-                price,
-                status,
-                mode,
-                auto_executed,
-                strategy_id,
-                allocation_id,
-                direction,
-                position_effect,
-                leverage,
-                order_source,
-                client_order_id,
-                created_at,
-                updated_at
-            ) VALUES (
-                %s::uuid, %s, %s, %s, %s, %s,
-                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                NOW(), NOW()
-            )
+            f"""
+            INSERT INTO orders ({', '.join(columns)})
+            VALUES ({', '.join(placeholders)})
             ON CONFLICT (client_order_id) DO NOTHING
             RETURNING id
             """,
-            (
-                public_id,
-                account_id,
-                instrument_id,
-                side,
-                quantity,
-                price,
-                status,
-                mode,
-                auto_executed,
-                strategy_id,
-                allocation_id,
-                direction,
-                position_effect,
-                leverage,
-                order_source,
-                client_order_id,
-            ),
+            values,
         )
         row = cur.fetchone()
         return int(row["id"]) if row is not None else None
@@ -546,69 +689,72 @@ def apply_fill(
     allocation_id: int | None = None,
     venue_order_id: str | None = None,
     venue: str | None = None,
+    *,
+    trade_task_id: int | None = None,
 ) -> None:
+    """Persist one spot fill (cash, position row, order, fill record).
+
+    Once V66 exists the position write is scoped to the order's trade task and
+    direction LONG, so a legacy/spot fill can only touch its own share (never
+    another trade's or a SHORT row). Pre-V66 schemas keep the legacy bucket
+    shape. ``trade_task_id`` is keyword-only with a default to keep the LIVE
+    fill call site (``engine.apply_live_fill``) unchanged.
+    """
+    trade_scoped = position_trade_task_schema_ready(conn)
+    if trade_scoped:
+        scope_sql = (
+            f"account_id = %s\n"
+            f"                  AND instrument_id = %s\n"
+            f"                  AND allocation_id IS NOT DISTINCT FROM %s::bigint\n"
+            f"                  AND {_SPOT_LONG_PREDICATE}\n"
+            f"                  AND {_TRADE_TASK_PREDICATE}"
+        )
+        scope_params: list[Any] = [account_id, instrument_id, allocation_id, trade_task_id]
+    elif allocation_id is not None:
+        scope_sql = "allocation_id = %s AND instrument_id = %s"
+        scope_params = [allocation_id, instrument_id]
+    else:
+        scope_sql = "account_id = %s AND instrument_id = %s AND allocation_id IS NULL"
+        scope_params = [account_id, instrument_id]
+
     with conn.cursor() as cur:
         cur.execute(
             "UPDATE accounts SET cash = %s WHERE id = %s",
             (cash, account_id),
         )
         if position_qty > 0:
-            if allocation_id is not None:
+            cur.execute(
+                f"""
+                UPDATE positions
+                SET quantity = %s, avg_price = %s, strategy_id = %s
+                WHERE {scope_sql}
+                """,
+                [position_qty, position_avg, strategy_id, *scope_params],
+            )
+            if cur.rowcount == 0:
+                insert_columns = ["account_id", "instrument_id"]
+                insert_values: list[Any] = [account_id, instrument_id]
+                if trade_scoped or allocation_id is not None:
+                    insert_columns.append("allocation_id")
+                    insert_values.append(allocation_id)
+                insert_columns += ["quantity", "avg_price", "strategy_id"]
+                insert_values += [position_qty, position_avg, strategy_id]
+                if trade_scoped:
+                    insert_columns += ["direction", "trade_task_id"]
+                    insert_values += ["LONG", trade_task_id]
+                insert_placeholders = ", ".join("%s" for _ in insert_columns)
                 cur.execute(
-                    """
-                    UPDATE positions
-                    SET quantity = %s, avg_price = %s, strategy_id = %s
-                    WHERE allocation_id = %s AND instrument_id = %s
+                    f"""
+                    INSERT INTO positions ({', '.join(insert_columns)})
+                    VALUES ({insert_placeholders})
                     """,
-                    (position_qty, position_avg, strategy_id, allocation_id, instrument_id),
+                    insert_values,
                 )
-                if cur.rowcount == 0:
-                    cur.execute(
-                        """
-                        INSERT INTO positions (
-                            account_id, instrument_id, allocation_id, quantity, avg_price, strategy_id
-                        )
-                        VALUES (%s, %s, %s, %s, %s, %s)
-                        """,
-                        (account_id, instrument_id, allocation_id, position_qty, position_avg, strategy_id),
-                    )
-            else:
-                cur.execute(
-                    """
-                    UPDATE positions
-                    SET quantity = %s, avg_price = %s, strategy_id = %s
-                    WHERE account_id = %s AND instrument_id = %s AND allocation_id IS NULL
-                    """,
-                    (position_qty, position_avg, strategy_id, account_id, instrument_id),
-                )
-                if cur.rowcount == 0:
-                    cur.execute(
-                        """
-                        INSERT INTO positions (
-                            account_id, instrument_id, quantity, avg_price, strategy_id
-                        )
-                        VALUES (%s, %s, %s, %s, %s)
-                        """,
-                        (account_id, instrument_id, position_qty, position_avg, strategy_id),
-                    )
         else:
-            if allocation_id is not None:
-                cur.execute(
-                    "DELETE FROM positions WHERE allocation_id = %s AND instrument_id = %s",
-                    (allocation_id, instrument_id),
-                )
-            else:
-                # Scope the delete to the bucket-less row: V49 allows one row
-                # per (account, instrument, allocation), so deleting by just
-                # account+instrument would wipe other buckets' positions.
-                cur.execute(
-                    """
-                    DELETE FROM positions
-                    WHERE account_id = %s AND instrument_id = %s
-                      AND allocation_id IS NULL
-                    """,
-                    (account_id, instrument_id),
-                )
+            cur.execute(
+                f"DELETE FROM positions WHERE {scope_sql}",
+                scope_params,
+            )
         cur.execute(
             """
             UPDATE orders
@@ -648,22 +794,44 @@ def apply_margin_fill(
     allocation_id: int | None = None,
     venue_order_id: str | None = None,
     venue: str | None = None,
+    trade_task_id: int | None = None,
 ) -> None:
     """Persist one margin fill (cash, position row, order, fill record).
 
-    The position key is (account, instrument, bucket-or-NULL, direction), so
-    longs and shorts of the same instrument/bucket stay independent rows.
-    ``order_margin`` is written only for opening fills; closing fills keep the
-    order's existing value (which stays NULL for a close-only order).
+    The position key is (account, instrument, bucket-or-NULL, direction,
+    trade_task_id) once V66 exists, so longs/shorts and different trades of
+    the same instrument/bucket each stay independent rows; pre-V66 keeps the
+    legacy 4-key form. ``order_margin`` is written only for opening fills;
+    closing fills keep the order's existing value (which stays NULL for a
+    close-only order).
     """
+    trade_scoped = position_trade_task_schema_ready(conn)
+    scope_sql = f"\n                  AND {_TRADE_TASK_PREDICATE}" if trade_scoped else ""
     with conn.cursor() as cur:
         cur.execute(
             "UPDATE accounts SET cash = %s WHERE id = %s",
             (cash, account_id),
         )
         if position.quantity > 0:
+            update_params: list[Any] = [
+                position.quantity,
+                position.avg_price,
+                strategy_id,
+                position.direction,
+                position.leverage,
+                position.margin,
+                matching.liquidation_price(
+                    position.avg_price, position.direction, position.leverage
+                ),
+                account_id,
+                instrument_id,
+                allocation_id,
+                position.direction,
+            ]
+            if trade_scoped:
+                update_params.append(trade_task_id)
             cur.execute(
-                """
+                f"""
                 UPDATE positions
                 SET quantity = %s,
                     avg_price = %s,
@@ -675,9 +843,27 @@ def apply_margin_fill(
                 WHERE account_id = %s
                   AND instrument_id = %s
                   AND allocation_id IS NOT DISTINCT FROM %s::bigint
-                  AND direction = %s
+                  AND direction = %s{scope_sql}
                 """,
-                (
+                update_params,
+            )
+            if cur.rowcount == 0:
+                insert_columns = [
+                    "account_id",
+                    "instrument_id",
+                    "allocation_id",
+                    "quantity",
+                    "avg_price",
+                    "strategy_id",
+                    "direction",
+                    "leverage",
+                    "margin",
+                    "liquidation_price",
+                ]
+                insert_values: list[Any] = [
+                    account_id,
+                    instrument_id,
+                    allocation_id,
                     position.quantity,
                     position.avg_price,
                     strategy_id,
@@ -687,54 +873,36 @@ def apply_margin_fill(
                     matching.liquidation_price(
                         position.avg_price, position.direction, position.leverage
                     ),
-                    account_id,
-                    instrument_id,
-                    allocation_id,
-                    position.direction,
-                ),
-            )
-            if cur.rowcount == 0:
+                ]
+                if trade_scoped:
+                    insert_columns.append("trade_task_id")
+                    insert_values.append(trade_task_id)
+                insert_placeholders = ", ".join("%s" for _ in insert_columns)
                 cur.execute(
-                    """
-                    INSERT INTO positions (
-                        account_id,
-                        instrument_id,
-                        allocation_id,
-                        quantity,
-                        avg_price,
-                        strategy_id,
-                        direction,
-                        leverage,
-                        margin,
-                        liquidation_price
-                    )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    f"""
+                    INSERT INTO positions ({', '.join(insert_columns)})
+                    VALUES ({insert_placeholders})
                     """,
-                    (
-                        account_id,
-                        instrument_id,
-                        allocation_id,
-                        position.quantity,
-                        position.avg_price,
-                        strategy_id,
-                        position.direction,
-                        position.leverage,
-                        position.margin,
-                        matching.liquidation_price(
-                            position.avg_price, position.direction, position.leverage
-                        ),
-                    ),
+                    insert_values,
                 )
         else:
+            delete_params: list[Any] = [
+                account_id,
+                instrument_id,
+                allocation_id,
+                position.direction,
+            ]
+            if trade_scoped:
+                delete_params.append(trade_task_id)
             cur.execute(
-                """
+                f"""
                 DELETE FROM positions
                 WHERE account_id = %s
                   AND instrument_id = %s
                   AND allocation_id IS NOT DISTINCT FROM %s::bigint
-                  AND direction = %s
+                  AND direction = %s{scope_sql}
                 """,
-                (account_id, instrument_id, allocation_id, position.direction),
+                delete_params,
             )
 
         cur.execute(

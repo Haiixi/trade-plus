@@ -167,6 +167,7 @@ public class TradeTaskQueryService {
         private final Map<String, String> executionModes = new HashMap<>();
         private final Map<String, BigDecimal> usedAmounts = new HashMap<>();
         private final Map<String, BigDecimal> unrealized = new HashMap<>();
+        private final Map<String, List<Position>> taskPositions = new HashMap<>();
         private final Map<Long, Optional<Signal>> lastSignals = new HashMap<>();
         private final Map<Long, List<ShadowOrder>> shadowOrders = new HashMap<>();
         private final Map<Long, List<Order>> orders = new HashMap<>();
@@ -192,14 +193,17 @@ public class TradeTaskQueryService {
                         executionJsonMode, resolvedExecutionMode));
 
         Long allocationId = task.getAllocationId();
-        String scopeKey = allocationId + ":" + task.getInstrumentId();
-        BigDecimal usedAmount = allocationId == null
-                ? ZERO
-                : scale(cache.usedAmounts.computeIfAbsent(
-                        scopeKey,
-                        key -> positionRepository.usedNotionalByAllocationAndInstrument(
-                                allocationId, task.getInstrumentId())));
-        BigDecimal unrealized = unrealizedOf(allocationId, task.getInstrumentId(), cache);
+        // V66 D3：交易详情只计本交易份额的占用与浮动盈亏（同账户其他交易不出现、不计入）；
+        // 资金桶自身的统计接口仍按整桶口径（StrategyAllocationService）不变。
+        String scopeKey = task.getId() + ":" + allocationId + ":" + task.getInstrumentId();
+        String positionKey = task.getId() + ":" + task.getInstrumentId();
+        List<Position> ownPositions = cache.taskPositions.computeIfAbsent(
+                positionKey,
+                key -> positionRepository.findByAccountIdAndInstrumentIdAndTradeTaskIdOrderByIdAsc(
+                        task.getAccountId(), task.getInstrumentId(), task.getId()));
+        BigDecimal usedAmount = scale(cache.usedAmounts.computeIfAbsent(
+                scopeKey, key -> usedNotionalOfTask(ownPositions)));
+        BigDecimal unrealized = unrealizedOf(ownPositions, task.getId(), task.getInstrumentId(), cache);
         Instant todayStart = LocalDate.now(ZoneOffset.UTC).atStartOfDay().toInstant(ZoneOffset.UTC);
         BigDecimal todayRealized = ZERO;
 
@@ -628,22 +632,20 @@ public class TradeTaskQueryService {
         return new TradeTaskDetailPageResponse(pageItems, paging[0], paging[1], total);
     }
 
-    /** 持仓页签：只取本交易所在桶、本交易标的的持仓（沿用 PositionResponse 字段）。 */
+    /**
+     * 持仓页签（V66 D3）：只返回 trade_task_id == 本交易（且标的等于本交易标的）的份额行；
+     * 同桶其他交易的份额与归属未定（trade_task_id 为 NULL）的存量行都不返回。
+     */
     @Transactional(readOnly = true)
     public TradeTaskDetailPageResponse positions(Long userId, String publicId, int page, int size) {
         TradeTask task = requireOwned(userId, publicId);
         int[] paging = safePaging(page, size);
         Account account = accountRepository.findById(task.getAccountId()).orElse(null);
-        StrategyAllocation allocation = task.getAllocationId() == null
-                ? null
-                : allocationRepository.findById(task.getAllocationId()).orElse(null);
-        String allocationPublicId = allocation == null ? null : allocation.getPublicId().toString();
-        List<PositionResponse> matched = account == null || allocationPublicId == null
+        List<PositionResponse> matched = account == null
                 ? List.of()
                 : positionViewService.enhancedPositions(account).stream()
                         .filter(p -> task.getInstrumentId().equals(p.instrumentId()))
-                        // 同标的可能同时有多空两行、别的资金桶也有行：只取本交易资金桶的
-                        .filter(p -> allocationPublicId.equals(p.allocationPublicId()))
+                        .filter(p -> task.getPublicId().toString().equals(p.tradeTaskPublicId()))
                         .toList();
         long total = matched.size();
         List<PositionResponse> items = matched.stream()
@@ -815,21 +817,30 @@ public class TradeTaskQueryService {
                 .orElse(AccountAuthStatus.UNCONFIGURED);
     }
 
-    /**
-     * 桶 × 标的的浮动盈亏（需求 A12）：多头 Σ 数量 ×（最新收盘价 − 开仓均价），空头取反；
-     * 取不到现价回退均价。
-     */
-    private BigDecimal unrealizedOf(Long allocationId, String instrumentId, ViewCache cache) {
-        if (allocationId == null) {
-            return ZERO;
+    /** 本交易持仓成本合计（V66 D3）：Σ 数量 × 均价，口径与桶占用原生查询一致。 */
+    private BigDecimal usedNotionalOfTask(List<Position> ownPositions) {
+        BigDecimal total = ZERO;
+        for (Position position : ownPositions) {
+            BigDecimal qty = position.getQuantity();
+            BigDecimal avg = position.getAvgPrice();
+            if (qty == null || avg == null) {
+                continue;
+            }
+            total = total.add(qty.multiply(avg));
         }
-        String key = allocationId + ":" + instrumentId;
+        return total;
+    }
+
+    /**
+     * 本交易的浮动盈亏（V66 D3）：多头 Σ 数量 ×（最新收盘价 − 开仓均价），空头取反；
+     * 取不到现价回退均价。只计本交易份额行。
+     */
+    private BigDecimal unrealizedOf(
+            List<Position> ownPositions, Long tradeTaskId, String instrumentId, ViewCache cache) {
+        String key = tradeTaskId + ":" + instrumentId;
         return cache.unrealized.computeIfAbsent(key, ignored -> {
             BigDecimal total = ZERO;
-            for (Position position : positionRepository.findByAllocationId(allocationId)) {
-                if (!instrumentId.equals(position.getInstrumentId())) {
-                    continue;
-                }
+            for (Position position : ownPositions) {
                 BigDecimal qty = position.getQuantity();
                 BigDecimal avg = position.getAvgPrice();
                 if (qty == null || qty.signum() == 0) {

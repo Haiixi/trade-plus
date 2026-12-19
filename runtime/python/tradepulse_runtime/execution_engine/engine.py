@@ -111,14 +111,21 @@ def _execute_spot_paper_fill(
     price: Decimal,
     asset_class: str,
     allocation_id: int | None,
+    trade_task_id: int | None = None,
 ) -> None:
     """Pre-V58 compatibility path: unchanged spot bookkeeping.
 
     The position delete scope bug (unqualified account+instrument delete) is
     fixed inside ``db.apply_fill``; everything else matches the old flow.
+    When V66 ``positions.trade_task_id`` exists the spot load/write is scoped
+    to the order's trade task, so it cannot touch other trades' shares.
     """
     cash, pos_qty, pos_avg = db.load_account_position(
-        conn, account_id, instrument_id, allocation_id
+        conn,
+        account_id,
+        instrument_id,
+        allocation_id,
+        trade_task_id=trade_task_id,
     )
     new_state, reason = _match_side(
         side, cash, pos_qty, pos_avg, qty, price, asset_class
@@ -144,6 +151,7 @@ def _execute_spot_paper_fill(
         new_state.position.avg_price,
         strategy_id=fill_strategy_id,
         allocation_id=allocation_id,
+        trade_task_id=trade_task_id,
     )
     conn.commit()
     logger.info(
@@ -185,8 +193,17 @@ def _execute_margin_paper_fill(
         return
 
     _, direction, position_effect, leverage = intent
+    raw_trade_task_id = fields.get("trade_task_id")
+    fill_trade_task_id = (
+        int(raw_trade_task_id) if raw_trade_task_id is not None else None
+    )
     cash, position = db.load_margin_position(
-        conn, account_id, instrument_id, allocation_id, direction
+        conn,
+        account_id,
+        instrument_id,
+        allocation_id,
+        direction,
+        trade_task_id=fill_trade_task_id,
     )
     if position_effect == "OPEN":
         new_state, reason = matching.apply_open(
@@ -223,6 +240,7 @@ def _execute_margin_paper_fill(
         order_margin=order_margin,
         strategy_id=fill_strategy_id,
         allocation_id=allocation_id,
+        trade_task_id=fill_trade_task_id,
     )
     conn.commit()
     logger.info(
@@ -299,6 +317,7 @@ def _process_paper_order(conn: Any, order: dict[str, Any]) -> None:
                 price=price,
                 asset_class=asset_class,
                 allocation_id=allocation_id,
+                trade_task_id=db.load_order_trade_task_id(conn, order_id),
             )
     except Exception:
         conn.rollback()

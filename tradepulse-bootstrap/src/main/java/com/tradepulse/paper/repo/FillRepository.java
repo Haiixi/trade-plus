@@ -49,6 +49,25 @@ public interface FillRepository extends JpaRepository<Fill, Long> {
             @Param("instrumentId") String instrumentId,
             @Param("direction") String direction);
 
+    /**
+     * 某账户某标的某方向、限定同一交易归属的成交统计（V66 D3）：只统计归因到该交易的订单成交。
+     * 无成交时返回单行 count=0、时间为 null。
+     */
+    @Query(
+            """
+            select count(f) as fillCount, min(f.createdAt) as firstAt, max(f.createdAt) as lastAt
+            from Fill f
+            where f.orderId in (
+                select o.id from Order o
+                where o.accountId = :accountId and o.instrumentId = :instrumentId
+                  and o.direction = :direction and o.tradeTaskId = :tradeTaskId)
+            """)
+    FillSummary summarizeByAccountAndInstrumentAndDirectionAndTradeTask(
+            @Param("accountId") Long accountId,
+            @Param("instrumentId") String instrumentId,
+            @Param("direction") String direction,
+            @Param("tradeTaskId") Long tradeTaskId);
+
     /** 聚合投影：成交条数与首末成交时间。 */
     interface FillSummary {
 

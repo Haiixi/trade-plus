@@ -7,8 +7,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import com.tradepulse.paper.domain.Position;
 
 /**
- * 持仓仓储（需求 A12）：逻辑键是「账户、标的、资金桶（可空）、方向」，同账户同标的
- * 可以有多行（不同资金桶、不同方向），因此不再提供只按账户 + 标的取单条的方法。
+ * 持仓仓储（需求 A12 / V66 D3）：逻辑键是「账户、标的、资金桶（可空）、方向、交易归属（可空）」，
+ * 同账户同标的可以有多行（不同资金桶、不同方向、不同交易归属），因此不提供按 4 键取单条的
+ * Optional 方法——需要单行时由调用方在 List 结果上按交易归属过滤并显式处理多行。
  */
 public interface PositionRepository extends JpaRepository<Position, Long> {
 
@@ -19,13 +20,17 @@ public interface PositionRepository extends JpaRepository<Position, Long> {
 
     List<Position> findByAccountIdAndInstrumentIdAndDirection(Long accountId, String instrumentId, String direction);
 
-    /** 默认桶（allocation_id 为空）的指定方向持仓。 */
-    java.util.Optional<Position> findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+    /** 默认桶（allocation_id 为空）的指定方向持仓（可能多行：共享桶下分属不同交易 / 归属未定）。 */
+    List<Position> findAllByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
             Long accountId, String instrumentId, String direction);
 
-    /** 指定资金桶的指定方向持仓。 */
-    java.util.Optional<Position> findByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
+    /** 指定资金桶的指定方向持仓（可能多行：同桶分属不同交易）。 */
+    List<Position> findAllByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
             Long accountId, String instrumentId, Long allocationId, String direction);
+
+    /** 指定交易份额行（V66）：交易详情持仓页签与交易统计用。 */
+    List<Position> findByAccountIdAndInstrumentIdAndTradeTaskIdOrderByIdAsc(
+            Long accountId, String instrumentId, Long tradeTaskId);
 
     boolean existsByAccountIdAndQuantityNot(Long accountId, java.math.BigDecimal quantity);
 

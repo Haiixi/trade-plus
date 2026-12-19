@@ -1,4 +1,5 @@
 import { apiFetch } from '../../shared/http';
+import { forceDeletePositionQuery } from './positionOwnership';
 import type {
   AccountDetail,
   AccountRisk,
@@ -99,12 +100,9 @@ export async function closePosition(
 export async function forceDeletePosition(
   publicId: string,
   instrumentId: string,
-  opts: { direction?: string; allocationPublicId?: string | null } = {},
+  opts: { direction?: string; allocationPublicId?: string | null; positionId?: number | null } = {},
 ): Promise<void> {
-  const q = new URLSearchParams();
-  if (opts.direction) q.set('direction', opts.direction);
-  if (opts.allocationPublicId) q.set('allocationPublicId', opts.allocationPublicId);
-  const suffix = q.size > 0 ? `?${q}` : '';
+  const suffix = forceDeletePositionQuery(opts);
   await apiFetch(
     `/api/v1/paper/accounts/${encodeURIComponent(publicId)}/positions/${encodeURIComponent(
       instrumentId,

@@ -15,6 +15,7 @@ import os
 import uuid
 from decimal import Decimal
 from typing import Iterator
+from unittest.mock import patch
 
 import pytest
 
@@ -41,6 +42,7 @@ class _Fixture:
         self.account_id: int | None = None
         self.strategy_ids: list[int] = []
         self.allocation_ids: list[int] = []
+        self.trade_task_ids: list[int] = []
         self.order_ids: list[int] = []
 
     def seed(self, conn, *, cash: str = "1000") -> None:
@@ -115,6 +117,66 @@ class _Fixture:
         conn.commit()
         return allocation_id
 
+    def trade_task(self, conn, allocation_id: int | None = None) -> int:
+        """Create a real trade task plus its own strategy and subscription.
+
+        ``uq_trade_tasks_subscription`` allows one task per subscription, so
+        each task gets a distinct strategy/subscription row. Several tasks may
+        still point at the same ``allocation_id`` (shared bucket).
+        """
+        assert self.user_id is not None and self.account_id is not None
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO strategies (
+                    public_id, user_id, name, asset_class, instrument_id, interval,
+                    status, created_at, updated_at
+                ) VALUES (%s::uuid, %s, %s, 'CRYPTO', %s, '1h', 'ACTIVE', NOW(), NOW())
+                RETURNING id
+                """,
+                (
+                    str(uuid.uuid4()),
+                    self.user_id,
+                    f"margin-task-strategy-{self.suffix}-{uuid.uuid4().hex[:8]}",
+                    self.instrument_id,
+                ),
+            )
+            strategy_id = int(cur.fetchone()["id"])
+            self.strategy_ids.append(strategy_id)
+            cur.execute(
+                """
+                INSERT INTO strategy_subscriptions (
+                    public_id, strategy_id, user_id, instrument_id, interval, status
+                ) VALUES (%s::uuid, %s, %s, %s, '1h', 'ACTIVE')
+                RETURNING id
+                """,
+                (str(uuid.uuid4()), strategy_id, self.user_id, self.instrument_id),
+            )
+            subscription_id = int(cur.fetchone()["id"])
+            cur.execute(
+                """
+                INSERT INTO trade_tasks (
+                    public_id, user_id, name, account_id, strategy_id,
+                    subscription_id, allocation_id, instrument_id, bar_interval, amount
+                ) VALUES (%s::uuid, %s, %s, %s, %s, %s, %s, %s, '1h', 1000)
+                RETURNING id
+                """,
+                (
+                    str(uuid.uuid4()),
+                    self.user_id,
+                    f"margin-task-{self.suffix}-{uuid.uuid4().hex[:8]}",
+                    self.account_id,
+                    strategy_id,
+                    subscription_id,
+                    allocation_id,
+                    self.instrument_id,
+                ),
+            )
+            trade_task_id = int(cur.fetchone()["id"])
+            self.trade_task_ids.append(trade_task_id)
+        conn.commit()
+        return trade_task_id
+
     def cleanup(self, conn) -> None:
         with conn.cursor() as cur:
             if self.account_id is not None:
@@ -124,6 +186,12 @@ class _Fixture:
                 )
                 cur.execute("DELETE FROM orders WHERE account_id = %s", (self.account_id,))
                 cur.execute("DELETE FROM positions WHERE account_id = %s", (self.account_id,))
+                cur.execute("DELETE FROM trade_tasks WHERE account_id = %s", (self.account_id,))
+                if self.user_id is not None:
+                    cur.execute(
+                        "DELETE FROM strategy_subscriptions WHERE user_id = %s",
+                        (self.user_id,),
+                    )
                 cur.execute(
                     "DELETE FROM strategy_allocations WHERE account_id = %s",
                     (self.account_id,),
@@ -144,6 +212,7 @@ def fx() -> Iterator[_Fixture]:
     fixture = _Fixture(suffix)
     seed_conn = db.connect()
     engine._reset_margin_schema_cache()
+    db._reset_position_trade_task_schema_cache()
     try:
         fixture.seed(seed_conn)
         yield fixture
@@ -154,6 +223,8 @@ def fx() -> Iterator[_Fixture]:
             fixture.cleanup(cleanup_conn)
         finally:
             cleanup_conn.close()
+        engine._reset_margin_schema_cache()
+        db._reset_position_trade_task_schema_cache()
 
 
 def _insert_order(
@@ -168,6 +239,7 @@ def _insert_order(
     position_effect: str | None = None,
     leverage: int | None = None,
     allocation_id: int | None = None,
+    trade_task_id: int | None = None,
 ) -> str:
     public_id = public_id or str(uuid.uuid4())
     columns = [
@@ -209,6 +281,10 @@ def _insert_order(
         columns.append("leverage")
         values.append(leverage)
         placeholders.append("%s")
+    if trade_task_id is not None:
+        columns.append("trade_task_id")
+        values.append(trade_task_id)
+        placeholders.append("%s")
     with conn.cursor() as cur:
         cur.execute(
             f"INSERT INTO orders ({', '.join(columns)}) "
@@ -237,7 +313,8 @@ def _positions(conn, fx: _Fixture, allocation_id: int | None = None) -> list[dic
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT quantity, avg_price, direction, leverage, margin, liquidation_price
+            SELECT quantity, avg_price, direction, leverage, margin,
+                   liquidation_price, trade_task_id
             FROM positions
             WHERE account_id = %s AND instrument_id = %s
               AND allocation_id IS NOT DISTINCT FROM %s::bigint
@@ -252,12 +329,26 @@ def _order_row(conn, order_id: int) -> dict:
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT status, reject_reason, direction, position_effect, leverage, margin
+            SELECT status, reject_reason, direction, position_effect, leverage,
+                   margin, trade_task_id
             FROM orders WHERE id = %s
             """,
             (order_id,),
         )
         return dict(cur.fetchone())
+
+
+def _order_id(conn, public_id: str) -> int:
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM orders WHERE public_id = %s::uuid", (public_id,))
+        return int(cur.fetchone()["id"])
+
+
+def _rows_by_task(rows: list[dict]) -> dict[int | None, dict]:
+    assert len({row["trade_task_id"] for row in rows}) == len(rows), (
+        "expected at most one position row per trade_task_id"
+    )
+    return {row["trade_task_id"]: row for row in rows}
 
 
 def _fills(conn, order_id: int) -> list[dict]:
@@ -638,3 +729,729 @@ def test_insufficient_margin_rejects_without_writes(fx: _Fixture) -> None:
                 )
                 cur.execute("DELETE FROM accounts WHERE id = %s", (poor_account_id,))
             conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# 7. V66 trade-scoped position shares (AC-4 / D3 "本交易")
+# ---------------------------------------------------------------------------
+
+
+class _NestedCommitConnection:
+    """Wrap a connection so bookkeeping commits stay inside the test transaction.
+
+    The unmigrated-schema test needs to DROP COLUMN inside a transaction while
+    ``engine.process_order`` calls ``conn.commit()`` after every fill. Each
+    commit releases and re-creates a savepoint instead of committing the outer
+    transaction, so the final outer ROLLBACK also undoes the DDL.
+    """
+
+    _SAVEPOINT = "r17_unmigrated_sp"
+
+    def __init__(self, conn) -> None:
+        self._conn = conn
+        with self._conn.cursor() as cur:
+            cur.execute(f"SAVEPOINT {self._SAVEPOINT}")
+
+    def cursor(self, *args, **kwargs):
+        return self._conn.cursor(*args, **kwargs)
+
+    def commit(self) -> None:
+        with self._conn.cursor() as cur:
+            cur.execute(f"RELEASE SAVEPOINT {self._SAVEPOINT}")
+            cur.execute(f"SAVEPOINT {self._SAVEPOINT}")
+
+    def rollback(self) -> None:
+        with self._conn.cursor() as cur:
+            cur.execute(f"ROLLBACK TO SAVEPOINT {self._SAVEPOINT}")
+            cur.execute(f"RELEASE SAVEPOINT {self._SAVEPOINT}")
+            cur.execute(f"SAVEPOINT {self._SAVEPOINT}")
+
+
+def test_two_trades_same_bucket_keep_separate_shares_through_partial_and_full_close(
+    fx: _Fixture,
+) -> None:
+    """Two LONG trades in one shared bucket persist as two trade-attributed rows.
+
+    Partial close of A only shrinks A (quantity, margin, realized PnL), B stays
+    byte-for-byte unchanged; full close of A deletes only A's row; order
+    write-backs never overwrite the trade attribution.
+    """
+    with db.connect() as conn:
+        bucket = fx.allocation(conn)
+        task_a = fx.trade_task(conn, bucket)
+        task_b = fx.trade_task(conn, bucket)
+
+        open_a_pid = _insert_order(
+            conn,
+            fx,
+            side="BUY",
+            qty="4",
+            price="100",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=2,
+            allocation_id=bucket,
+            trade_task_id=task_a,
+        )
+        _process(conn, open_a_pid)
+        open_b_pid = _insert_order(
+            conn,
+            fx,
+            side="BUY",
+            qty="2",
+            price="120",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=2,
+            allocation_id=bucket,
+            trade_task_id=task_b,
+        )
+        _process(conn, open_b_pid)
+
+        # A margin 400/2=200, B margin 240/2=120.
+        assert _account_cash(conn, fx.account_id) == D("680")
+        rows = _positions(conn, fx, bucket)
+        assert len(rows) == 2
+        by_task = _rows_by_task(rows)
+        assert set(by_task) == {task_a, task_b}
+        pos_a = by_task[task_a]
+        pos_b = by_task[task_b]
+        assert pos_a["quantity"] == D("4")
+        assert pos_a["avg_price"] == D("100")
+        assert pos_a["margin"] == D("200")
+        assert pos_a["direction"] == "LONG"
+        assert pos_a["leverage"] == 2
+        assert pos_a["liquidation_price"] == D("50.500000000000000000")
+        assert pos_b["quantity"] == D("2")
+        assert pos_b["avg_price"] == D("120")
+        assert pos_b["margin"] == D("120")
+        assert pos_b["liquidation_price"] == D("60.600000000000000000")
+        b_snapshot = dict(pos_b)
+
+        open_a_id = _order_id(conn, open_a_pid)
+        open_b_id = _order_id(conn, open_b_pid)
+        assert _order_row(conn, open_a_id)["trade_task_id"] == task_a
+        assert _order_row(conn, open_b_id)["trade_task_id"] == task_b
+        assert _order_row(conn, open_a_id)["status"] == "FILLED"
+        assert _order_row(conn, open_b_id)["status"] == "FILLED"
+
+        # Partial close A: 1 of 4 -> released 200/4 = 50, pnl (110-100)*1 = 10.
+        close_a1_pid = _insert_order(
+            conn,
+            fx,
+            side="SELL",
+            qty="1",
+            price="110",
+            direction="LONG",
+            position_effect="CLOSE",
+            leverage=2,
+            allocation_id=bucket,
+            trade_task_id=task_a,
+        )
+        _process(conn, close_a1_pid)
+        assert _account_cash(conn, fx.account_id) == D("740")
+
+        rows = _positions(conn, fx, bucket)
+        assert len(rows) == 2
+        by_task = _rows_by_task(rows)
+        assert by_task[task_a]["quantity"] == D("3")
+        assert by_task[task_a]["avg_price"] == D("100")
+        assert by_task[task_a]["margin"] == D("150")
+        assert by_task[task_a]["liquidation_price"] == D("50.500000000000000000")
+        assert by_task[task_b] == b_snapshot
+
+        close_a1_id = _order_id(conn, close_a1_pid)
+        assert _order_row(conn, close_a1_id)["trade_task_id"] == task_a
+        assert _order_row(conn, close_a1_id)["status"] == "FILLED"
+        assert _order_row(conn, close_a1_id)["position_effect"] == "CLOSE"
+        assert _order_row(conn, close_a1_id)["margin"] is None
+
+        # Full close A: 3 @ 90 -> released 150, pnl (90-100)*3 = -30.
+        close_a2_pid = _insert_order(
+            conn,
+            fx,
+            side="SELL",
+            qty="3",
+            price="90",
+            direction="LONG",
+            position_effect="CLOSE",
+            leverage=2,
+            allocation_id=bucket,
+            trade_task_id=task_a,
+        )
+        _process(conn, close_a2_pid)
+        assert _account_cash(conn, fx.account_id) == D("860")
+
+        rows = _positions(conn, fx, bucket)
+        assert len(rows) == 1
+        assert rows[0]["trade_task_id"] == task_b
+        assert rows[0] == b_snapshot
+
+        close_a2_id = _order_id(conn, close_a2_pid)
+        assert _order_row(conn, close_a2_id)["trade_task_id"] == task_a
+        assert _order_row(conn, close_a2_id)["status"] == "FILLED"
+        for order_id, expected_task in (
+            (open_a_id, task_a),
+            (open_b_id, task_b),
+            (close_a1_id, task_a),
+            (close_a2_id, task_a),
+        ):
+            row = _order_row(conn, order_id)
+            assert row["trade_task_id"] == expected_task
+            assert row["status"] == "FILLED"
+            fills = _fills(conn, order_id)
+            assert len(fills) == 1
+
+
+def test_same_trade_add_position_keeps_weighted_cost_on_its_share(
+    fx: _Fixture,
+) -> None:
+    """Two opens for the same trade and bucket add into one weighted-cost share."""
+    with db.connect() as conn:
+        bucket = fx.allocation(conn)
+        task_a = fx.trade_task(conn, bucket)
+
+        first_pid = _insert_order(
+            conn,
+            fx,
+            side="BUY",
+            qty="2",
+            price="100",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=2,
+            allocation_id=bucket,
+            trade_task_id=task_a,
+        )
+        _process(conn, first_pid)
+        second_pid = _insert_order(
+            conn,
+            fx,
+            side="BUY",
+            qty="2",
+            price="120",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=2,
+            allocation_id=bucket,
+            trade_task_id=task_a,
+        )
+        _process(conn, second_pid)
+
+        # Margins 100 + 120; weighted avg (200 + 240) / 4 = 110.
+        assert _account_cash(conn, fx.account_id) == D("780")
+        rows = _positions(conn, fx, bucket)
+        assert len(rows) == 1
+        row = rows[0]
+        assert row["trade_task_id"] == task_a
+        assert row["quantity"] == D("4")
+        assert row["avg_price"] == D("110")
+        assert row["margin"] == D("220")
+        assert row["leverage"] == 2
+        assert row["direction"] == "LONG"
+        assert row["liquidation_price"] == D("55.550000000000000000")
+        for pid in (first_pid, second_pid):
+            order_id = _order_id(conn, pid)
+            order = _order_row(conn, order_id)
+            assert order["status"] == "FILLED"
+            assert order["trade_task_id"] == task_a
+            expected_open_margin = D("120") if pid == second_pid else D("100")
+            assert order["margin"] == expected_open_margin
+
+
+def test_close_attributed_to_trade_without_share_is_rejected(
+    fx: _Fixture,
+) -> None:
+    """A close order for trade A cannot close trade B's share in the same bucket."""
+    with db.connect() as conn:
+        bucket = fx.allocation(conn)
+        task_a = fx.trade_task(conn, bucket)
+        task_b = fx.trade_task(conn, bucket)
+
+        open_b_pid = _insert_order(
+            conn,
+            fx,
+            side="BUY",
+            qty="2",
+            price="100",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=1,
+            allocation_id=bucket,
+            trade_task_id=task_b,
+        )
+        _process(conn, open_b_pid)
+        assert _account_cash(conn, fx.account_id) == D("800")
+
+        close_a_pid = _insert_order(
+            conn,
+            fx,
+            side="SELL",
+            qty="1",
+            price="100",
+            direction="LONG",
+            position_effect="CLOSE",
+            leverage=1,
+            allocation_id=bucket,
+            trade_task_id=task_a,
+        )
+        _process(conn, close_a_pid)
+
+        close_a_id = _order_id(conn, close_a_pid)
+        order = _order_row(conn, close_a_id)
+        assert order["status"] == "REJECTED"
+        assert order["reject_reason"] == "insufficient position"
+        assert order["trade_task_id"] == task_a
+        assert _fills(conn, close_a_id) == []
+        assert _account_cash(conn, fx.account_id) == D("800")
+
+        rows = _positions(conn, fx, bucket)
+        assert len(rows) == 1
+        assert rows[0]["trade_task_id"] == task_b
+        assert rows[0]["quantity"] == D("2")
+        assert rows[0]["avg_price"] == D("100")
+        assert rows[0]["margin"] == D("200")
+
+
+def test_null_trade_task_close_only_touches_null_share(fx: _Fixture) -> None:
+    """A legacy order without trade attribution only sees the NULL share."""
+    with db.connect() as conn:
+        bucket = fx.allocation(conn)
+        task_a = fx.trade_task(conn, bucket)
+
+        open_a_pid = _insert_order(
+            conn,
+            fx,
+            side="BUY",
+            qty="1",
+            price="100",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=1,
+            allocation_id=bucket,
+            trade_task_id=task_a,
+        )
+        _process(conn, open_a_pid)
+        open_null_pid = _insert_order(
+            conn,
+            fx,
+            side="BUY",
+            qty="2",
+            price="80",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=1,
+            allocation_id=bucket,
+            trade_task_id=None,
+        )
+        _process(conn, open_null_pid)
+        assert _account_cash(conn, fx.account_id) == D("740")
+
+        rows = _positions(conn, fx, bucket)
+        by_task = _rows_by_task(rows)
+        assert set(by_task) == {task_a, None}
+        a_snapshot = dict(by_task[task_a])
+        assert by_task[None]["quantity"] == D("2")
+        assert by_task[None]["avg_price"] == D("80")
+        assert by_task[None]["margin"] == D("160")
+
+        # Partial close on the NULL share: released 160/2 = 80, pnl 10.
+        close_null1_pid = _insert_order(
+            conn,
+            fx,
+            side="SELL",
+            qty="1",
+            price="90",
+            direction="LONG",
+            position_effect="CLOSE",
+            leverage=1,
+            allocation_id=bucket,
+            trade_task_id=None,
+        )
+        _process(conn, close_null1_pid)
+        assert _account_cash(conn, fx.account_id) == D("830")
+        rows = _positions(conn, fx, bucket)
+        by_task = _rows_by_task(rows)
+        assert by_task[task_a] == a_snapshot
+        assert by_task[None]["quantity"] == D("1")
+        assert by_task[None]["margin"] == D("80")
+        assert by_task[None]["avg_price"] == D("80")
+
+        # Full close deletes only the NULL share.
+        close_null2_pid = _insert_order(
+            conn,
+            fx,
+            side="SELL",
+            qty="1",
+            price="90",
+            direction="LONG",
+            position_effect="CLOSE",
+            leverage=1,
+            allocation_id=bucket,
+            trade_task_id=None,
+        )
+        _process(conn, close_null2_pid)
+        assert _account_cash(conn, fx.account_id) == D("920")
+        rows = _positions(conn, fx, bucket)
+        assert len(rows) == 1
+        assert rows[0] == a_snapshot
+
+        # No NULL share left: a further NULL close is rejected even though A exists.
+        close_null3_pid = _insert_order(
+            conn,
+            fx,
+            side="SELL",
+            qty="1",
+            price="90",
+            direction="LONG",
+            position_effect="CLOSE",
+            leverage=1,
+            allocation_id=bucket,
+            trade_task_id=None,
+        )
+        _process(conn, close_null3_pid)
+        close_null3_id = _order_id(conn, close_null3_pid)
+        order = _order_row(conn, close_null3_id)
+        assert order["status"] == "REJECTED"
+        assert order["reject_reason"] == "insufficient position"
+        assert order["trade_task_id"] is None
+        assert _fills(conn, close_null3_id) == []
+        assert _account_cash(conn, fx.account_id) == D("920")
+        rows = _positions(conn, fx, bucket)
+        assert len(rows) == 1
+        assert rows[0] == a_snapshot
+
+
+def _positions_without_trade_task(
+    conn, fx: _Fixture, allocation_id: int | None = None
+) -> list[dict]:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT quantity, avg_price, direction, leverage, margin, liquidation_price
+            FROM positions
+            WHERE account_id = %s AND instrument_id = %s
+              AND allocation_id IS NOT DISTINCT FROM %s::bigint
+            ORDER BY id
+            """,
+            (fx.account_id, fx.instrument_id, allocation_id),
+        )
+        return [dict(row) for row in cur.fetchall()]
+
+
+def test_unmigrated_schema_drops_trade_task_column_and_falls_back(
+    fx: _Fixture,
+) -> None:
+    """Before V66 the engine keeps working with the legacy 4-key position shape.
+
+    The DROP COLUMN runs inside an outer transaction (wrapped commits become
+    savepoints); the outer ROLLBACK restores the column and clears the probe
+    cache again. Open/add/close and the liquidation candidate query must all
+    work without the new column and behave like the pre-V66 engine.
+    """
+    conn = db.connect()
+    try:
+        wrapped = _NestedCommitConnection(conn)
+        bucket = fx.allocation(wrapped)
+        task_a = fx.trade_task(wrapped, bucket)
+        task_b = fx.trade_task(wrapped, bucket)
+
+        with wrapped.cursor() as cur:
+            cur.execute("ALTER TABLE positions DROP COLUMN trade_task_id")
+        db._reset_position_trade_task_schema_cache()
+        # V59 margin schema is still complete; only the V66 column is absent.
+        assert db.margin_schema_ready(wrapped) is True
+        assert db.position_trade_task_schema_ready(wrapped) is False
+
+        open_a_pid = _insert_order(
+            wrapped,
+            fx,
+            side="BUY",
+            qty="2",
+            price="100",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=2,
+            allocation_id=bucket,
+            trade_task_id=task_a,
+        )
+        _process(wrapped, open_a_pid)
+        assert _account_cash(wrapped, fx.account_id) == D("900")
+
+        # Legacy 4-key semantics: a second trade's open merges into the same row.
+        open_b_pid = _insert_order(
+            wrapped,
+            fx,
+            side="BUY",
+            qty="2",
+            price="120",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=2,
+            allocation_id=bucket,
+            trade_task_id=task_b,
+        )
+        _process(wrapped, open_b_pid)
+        rows = _positions_without_trade_task(wrapped, fx, bucket)
+        assert len(rows) == 1
+        assert rows[0]["quantity"] == D("4")
+        assert rows[0]["avg_price"] == D("110")
+        assert rows[0]["margin"] == D("220")
+
+        close_a_pid = _insert_order(
+            wrapped,
+            fx,
+            side="SELL",
+            qty="1",
+            price="110",
+            direction="LONG",
+            position_effect="CLOSE",
+            leverage=2,
+            allocation_id=bucket,
+            trade_task_id=task_a,
+        )
+        _process(wrapped, close_a_pid)
+        rows = _positions_without_trade_task(wrapped, fx, bucket)
+        assert len(rows) == 1
+        assert rows[0]["quantity"] == D("3")
+        assert rows[0]["margin"] == D("165")
+        assert _order_row(wrapped, _order_id(wrapped, close_a_pid))["status"] == "FILLED"
+
+        candidates = db.list_liquidation_candidates(wrapped)
+        own = [c for c in candidates if c["account_id"] == fx.account_id]
+        assert len(own) == 1
+        assert own[0]["trade_task_id"] is None
+    finally:
+        conn.rollback()
+        db._reset_position_trade_task_schema_cache()
+        try:
+            assert db.position_trade_task_schema_ready(conn) is True
+        finally:
+            conn.close()
+            db._reset_position_trade_task_schema_cache()
+
+
+def test_spot_position_statements_are_scoped_to_long_and_trade_share(
+    fx: _Fixture,
+) -> None:
+    """Spot load/apply (NULL attribution) cannot read or rewrite A/B shares.
+
+    A and B hold LONG shares in the bucket, plus a bucket-scoped SHORT row.
+    A legacy spot fill with no trade task sees a zero LONG position, inserts
+    its own NULL LONG share, and its update/delete affect only that row.
+    """
+    with db.connect() as conn:
+        bucket = fx.allocation(conn)
+        task_a = fx.trade_task(conn, bucket)
+        task_b = fx.trade_task(conn, bucket)
+
+        open_a_pid = _insert_order(
+            conn,
+            fx,
+            side="BUY",
+            qty="1",
+            price="100",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=1,
+            allocation_id=bucket,
+            trade_task_id=task_a,
+        )
+        _process(conn, open_a_pid)
+        open_b_pid = _insert_order(
+            conn,
+            fx,
+            side="BUY",
+            qty="2",
+            price="90",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=1,
+            allocation_id=bucket,
+            trade_task_id=task_b,
+        )
+        _process(conn, open_b_pid)
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO positions (
+                    account_id, instrument_id, allocation_id,
+                    quantity, avg_price, direction, leverage, margin,
+                    liquidation_price, trade_task_id
+                ) VALUES (%s, %s, %s, 1, 50, 'SHORT', 1, 50, 49.75, NULL)
+                """,
+                (fx.account_id, fx.instrument_id, bucket),
+            )
+        conn.commit()
+
+        rows_before = _positions(conn, fx, bucket)
+        by_task = _rows_by_task(rows_before)
+        a_before = dict(by_task[task_a])
+        b_before = dict(by_task[task_b])
+        shorts_before = [r for r in rows_before if r["direction"] == "SHORT"]
+        assert len(shorts_before) == 1
+        short_before = dict(shorts_before[0])
+
+        # Spot load keyed to trade_task_id=None sees no share (A and B are LONG
+        # rows for other trades; the NULL row is SHORT).
+        cash, qty, avg = db.load_account_position(
+            conn, fx.account_id, fx.instrument_id, bucket, trade_task_id=None
+        )
+        assert qty == D("0")
+        assert avg == D("0")
+        assert cash == _account_cash(conn, fx.account_id)
+        # The same spot key does find its own trade's share when attributed.
+        _, a_qty, a_avg = db.load_account_position(
+            conn, fx.account_id, fx.instrument_id, bucket, trade_task_id=task_a
+        )
+        assert (a_qty, a_avg) == (D("1"), D("100"))
+
+        spot_open_pid = _insert_order(
+            conn, fx, side="BUY", qty="3", price="80", allocation_id=bucket
+        )
+        spot_open_id = _order_id(conn, spot_open_pid)
+        before_cash = _account_cash(conn, fx.account_id)
+        db.apply_fill(
+            conn,
+            spot_open_id,
+            fx.account_id,
+            fx.instrument_id,
+            D("3"),
+            D("80"),
+            before_cash - D("240"),
+            D("3"),
+            D("80"),
+            allocation_id=bucket,
+            trade_task_id=None,
+        )
+        conn.commit()
+
+        rows = _positions(conn, fx, bucket)
+        assert len(rows) == 4
+        by_task_direction = {(r["trade_task_id"], r["direction"]): r for r in rows}
+        assert by_task_direction[(task_a, "LONG")] == a_before
+        assert by_task_direction[(task_b, "LONG")] == b_before
+        assert by_task_direction[(None, "SHORT")] == short_before
+        spot_row = by_task_direction[(None, "LONG")]
+        assert spot_row["quantity"] == D("3")
+        assert spot_row["avg_price"] == D("80")
+
+        # Update via the spot path rewrites only the NULL LONG row.
+        db.apply_fill(
+            conn,
+            spot_open_id,
+            fx.account_id,
+            fx.instrument_id,
+            D("3"),
+            D("80"),
+            before_cash - D("240"),
+            D("5"),
+            D("80"),
+            allocation_id=bucket,
+            trade_task_id=None,
+        )
+        conn.commit()
+        rows = _positions(conn, fx, bucket)
+        by_task_direction = {(r["trade_task_id"], r["direction"]): r for r in rows}
+        assert by_task_direction[(task_a, "LONG")] == a_before
+        assert by_task_direction[(task_b, "LONG")] == b_before
+        assert by_task_direction[(None, "SHORT")] == short_before
+        assert by_task_direction[(None, "LONG")]["quantity"] == D("5")
+
+        # Close via the spot path deletes only the NULL LONG row; A/B and the
+        # bucket's SHORT row survive untouched.
+        db.apply_fill(
+            conn,
+            spot_open_id,
+            fx.account_id,
+            fx.instrument_id,
+            D("5"),
+            D("80"),
+            before_cash,
+            D("0"),
+            D("0"),
+            allocation_id=bucket,
+            trade_task_id=None,
+        )
+        conn.commit()
+        rows = _positions(conn, fx, bucket)
+        assert len(rows) == 3
+        by_task_direction = {(r["trade_task_id"], r["direction"]): r for r in rows}
+        assert by_task_direction[(task_a, "LONG")] == a_before
+        assert by_task_direction[(task_b, "LONG")] == b_before
+        assert by_task_direction[(None, "SHORT")] == short_before
+
+
+def test_spot_engine_path_without_trade_task_does_not_rewrite_trade_shares(
+    fx: _Fixture,
+) -> None:
+    """The engine's spot dispatch (pre-V58 path) leaves trade-owned LONG shares alone.
+
+    A and B own LONG shares in one bucket. A legacy spot order without trade
+    attribution takes the spot path and must only create/close the NULL share.
+    """
+    with db.connect() as conn:
+        bucket = fx.allocation(conn)
+        task_a = fx.trade_task(conn, bucket)
+        task_b = fx.trade_task(conn, bucket)
+
+        open_a_pid = _insert_order(
+            conn,
+            fx,
+            side="BUY",
+            qty="1",
+            price="100",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=1,
+            allocation_id=bucket,
+            trade_task_id=task_a,
+        )
+        _process(conn, open_a_pid)
+        open_b_pid = _insert_order(
+            conn,
+            fx,
+            side="BUY",
+            qty="2",
+            price="90",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=1,
+            allocation_id=bucket,
+            trade_task_id=task_b,
+        )
+        _process(conn, open_b_pid)
+        rows = _rows_by_task(_positions(conn, fx, bucket))
+        a_before = dict(rows[task_a])
+        b_before = dict(rows[task_b])
+
+        spot_buy_pid = _insert_order(
+            conn, fx, side="BUY", qty="3", price="80", allocation_id=bucket
+        )
+        spot_sell_pid = _insert_order(
+            conn, fx, side="SELL", qty="3", price="85", allocation_id=bucket
+        )
+        # Force the engine's pre-V58 spot path on the migrated database.
+        with patch(
+            "tradepulse_runtime.execution_engine.db.margin_schema_ready",
+            return_value=False,
+        ):
+            _process(conn, spot_buy_pid)
+
+            rows = _positions(conn, fx, bucket)
+            assert len(rows) == 3
+            by_task = _rows_by_task(rows)
+            assert by_task[task_a] == a_before
+            assert by_task[task_b] == b_before
+            assert by_task[None]["quantity"] == D("3")
+            assert by_task[None]["avg_price"] == D("80")
+
+            _process(conn, spot_sell_pid)
+
+        rows = _positions(conn, fx, bucket)
+        assert len(rows) == 2
+        by_task = _rows_by_task(rows)
+        assert by_task[task_a] == a_before
+        assert by_task[task_b] == b_before
+        assert _order_row(conn, _order_id(conn, spot_buy_pid))["status"] == "FILLED"
+        assert _order_row(conn, _order_id(conn, spot_sell_pid))["status"] == "FILLED"

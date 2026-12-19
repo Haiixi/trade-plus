@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -28,7 +29,6 @@ import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Position;
-import com.tradepulse.paper.dto.request.ClosePositionRequest;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.paper.service.PaperPositionService;
@@ -367,14 +367,17 @@ public class SignalPlanPoller {
     }
 
     /**
-     * B22：检测同账户同标的的反向旧仓（多空都处理：卖出信号平多头，买入信号平空头；覆盖该账户该标的的全部资金桶）。
-     * 反向信号到达时先按市价平掉旧仓；新仓计划由调用方标记为人工确认。
+     * B22 / V66 D3：只检测本交易（{@code ctx.tradeTaskId()}）在同账户同标的的反向自有持仓
+     * （多空都处理：卖出信号平多头，买入信号平空头；按交易归属匹配，不限资金桶）。
+     * 同桶其他交易的份额与归属未定（trade_task_id 为 NULL）的存量行都不算、也不得被平。
+     * 反向信号到达时先按市价逐份额平掉本交易旧仓；新仓计划由调用方标记为人工确认。
      */
     private ReversalOutcome closeOppositeLong(ExecutionContext ctx, Signal signal, Side side) {
         List<Position> positions = positionRepository
                 .findAllByAccountIdAndInstrumentId(ctx.accountId(), signal.getInstrumentId());
         String targetDirection = side == Side.SHORT ? "LONG" : "SHORT";
         List<Position> opposite = positions.stream()
+                .filter(position -> Objects.equals(ctx.tradeTaskId(), position.getTradeTaskId()))
                 .filter(position -> targetDirection.equalsIgnoreCase(position.getDirection()))
                 .filter(position -> position.getQuantity() != null && position.getQuantity().signum() > 0)
                 .toList();
@@ -389,17 +392,8 @@ public class SignalPlanPoller {
                 user.getPublicId(), user.getId(), user.getRole(), user.getTokenVersion());
         try {
             for (Position position : opposite) {
-                String allocationPublicId = position.getAllocationId() == null
-                        ? null
-                        : allocationRepository.findById(position.getAllocationId())
-                                .map(allocation -> allocation.getPublicId().toString())
-                                .orElse(null);
-                paperPositionService.closePosition(
-                        principal,
-                        ctx.accountPublicId().toString(),
-                        signal.getInstrumentId(),
-                        new ClosePositionRequest(
-                                null, null, position.getDirection(), allocationPublicId));
+                paperPositionService.closePositionShare(
+                        principal, ctx.accountPublicId().toString(), position, null);
             }
             log.info("信号 #{} 反向：已平掉 {} 的 {} 持仓",
                     signal.getId(), signal.getInstrumentId(), targetDirection);

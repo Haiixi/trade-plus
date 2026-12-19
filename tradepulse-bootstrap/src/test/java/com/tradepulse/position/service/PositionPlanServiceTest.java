@@ -131,8 +131,8 @@ class PositionPlanServiceTest {
 
     /** 预置「默认桶无反向持仓」，避免 B22 反查命中其它用例的桩。 */
     private void stubNoOppositePosition() {
-        when(positionRepository.findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
-                eq(ACCOUNT_ID), eq("ETH-USDT"), any())).thenReturn(java.util.Optional.empty());
+        when(positionRepository.findAllByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+                eq(ACCOUNT_ID), eq("ETH-USDT"), any())).thenReturn(List.of());
     }
 
     private static Account accountWithPublicId(String assetClass) {
@@ -168,7 +168,7 @@ class PositionPlanServiceTest {
         Account account = accountWithPublicId("CRYPTO");
         when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
         when(paperService.createOrder(
-                        any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                        any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(stubbedOrderResponse());
 
         String token = tokenStore.issue(
@@ -179,7 +179,7 @@ class PositionPlanServiceTest {
         ArgumentCaptor<com.tradepulse.paper.dto.request.CreateOrderRequest> request =
                 ArgumentCaptor.forClass(com.tradepulse.paper.dto.request.CreateOrderRequest.class);
         verify(paperService).createOrder(
-                any(), request.capture(), any(), any(), any(), any(), anyBoolean(), any());
+                any(), request.capture(), any(), any(), any(), any(), anyBoolean(), any(), any());
         assertThat(request.getValue().side()).isEqualTo("SELL");
         assertThat(request.getValue().direction()).isEqualTo("SHORT");
         assertThat(request.getValue().positionEffect()).isEqualTo("OPEN");
@@ -198,7 +198,7 @@ class PositionPlanServiceTest {
         Account account = accountWithPublicId("CN_STOCK");
         when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
         when(paperService.createOrder(
-                        any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                        any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(stubbedOrderResponse());
 
         service.execute(principal(), plan.getPublicId().toString(), matchingToken());
@@ -206,7 +206,7 @@ class PositionPlanServiceTest {
         ArgumentCaptor<com.tradepulse.paper.dto.request.CreateOrderRequest> request =
                 ArgumentCaptor.forClass(com.tradepulse.paper.dto.request.CreateOrderRequest.class);
         verify(paperService).createOrder(
-                any(), request.capture(), any(), any(), any(), any(), anyBoolean(), any());
+                any(), request.capture(), any(), any(), any(), any(), anyBoolean(), any(), any());
         assertThat(request.getValue().leverage()).isEqualTo(1);
         assertThat(request.getValue().direction()).isEqualTo("LONG");
         assertThat(request.getValue().positionEffect()).isEqualTo("OPEN");
@@ -225,12 +225,12 @@ class PositionPlanServiceTest {
                 ACCOUNT_ID, "ETH-USDT", new BigDecimal("1"), new BigDecimal("100"), null);
         longRow.setDirection("LONG");
         longRow.setLeverage(4);
-        when(positionRepository.findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
-                eq(ACCOUNT_ID), eq("ETH-USDT"), eq("LONG"))).thenReturn(java.util.Optional.of(longRow));
+        when(positionRepository.findAllByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+                eq(ACCOUNT_ID), eq("ETH-USDT"), eq("LONG"))).thenReturn(List.of(longRow));
         when(riskStateService.stateOf(ACCOUNT_ID)).thenReturn(RiskState.initial(ACCOUNT_ID));
         Account account = accountWithPublicId("CRYPTO");
         when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
-        when(paperPositionService.closePosition(any(), any(), any(), any()))
+        when(paperPositionService.closePositionShare(any(), any(), any(), eq(new BigDecimal("1"))))
                 .thenReturn(stubbedOrderResponse());
 
         String token = tokenStore.issue(
@@ -238,15 +238,11 @@ class PositionPlanServiceTest {
                 new BigDecimal("2.00000000"), new BigDecimal("100"));
         service.execute(principal(), plan.getPublicId().toString(), token);
 
-        ArgumentCaptor<com.tradepulse.paper.dto.request.ClosePositionRequest> request =
-                ArgumentCaptor.forClass(com.tradepulse.paper.dto.request.ClosePositionRequest.class);
-        verify(paperPositionService).closePosition(
-                any(), any(), eq("ETH-USDT"), request.capture());
-        assertThat(request.getValue().direction()).isEqualTo("LONG");
-        assertThat(new BigDecimal(request.getValue().quantity())).isEqualByComparingTo("1");
+        verify(paperPositionService).closePositionShare(
+                any(), any(), eq(longRow), eq(new BigDecimal("1")));
         // 只平仓走平仓链路（不开新仓），计划仍置 EXECUTED 并写说明
         org.mockito.Mockito.verify(paperService, org.mockito.Mockito.never())
-                .createOrder(any(), any(), any(), any(), any(), any(), anyBoolean(), any());
+                .createOrder(any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any());
         assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.EXECUTED.name());
         assertThat(plan.getExecutionNote()).contains("反向信号").contains("仅平仓 1").contains("不开新仓");
     }
@@ -262,15 +258,15 @@ class PositionPlanServiceTest {
         Position longRow = new Position(
                 ACCOUNT_ID, "ETH-USDT", new BigDecimal("5"), new BigDecimal("100"), null);
         longRow.setDirection("LONG");
-        when(positionRepository.findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
-                eq(ACCOUNT_ID), eq("ETH-USDT"), eq("LONG"))).thenReturn(java.util.Optional.of(longRow));
+        when(positionRepository.findAllByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+                eq(ACCOUNT_ID), eq("ETH-USDT"), eq("LONG"))).thenReturn(List.of(longRow));
         RiskState killed = RiskState.initial(ACCOUNT_ID);
         killed.setKillTriggeredAt(Instant.now());
         killed.setKillReason("手动熔断");
         when(riskStateService.stateOf(ACCOUNT_ID)).thenReturn(killed);
         Account account = accountWithPublicId("CRYPTO");
         when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
-        when(paperPositionService.closePosition(any(), any(), any(), any()))
+        when(paperPositionService.closePositionShare(any(), any(), any(), any()))
                 .thenReturn(stubbedOrderResponse());
 
         String token = tokenStore.issue(
@@ -279,7 +275,7 @@ class PositionPlanServiceTest {
         service.execute(principal(), plan.getPublicId().toString(), token);
 
         assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.EXECUTED.name());
-        verify(paperPositionService).closePosition(any(), any(), any(), any());
+        verify(paperPositionService).closePositionShare(any(), any(), any(), any());
     }
 
     /** B22：已有同桶同方向待成交平仓单时复用，不再重复下单。 */
@@ -293,8 +289,8 @@ class PositionPlanServiceTest {
         Position longRow = new Position(
                 ACCOUNT_ID, "ETH-USDT", new BigDecimal("5"), new BigDecimal("100"), null);
         longRow.setDirection("LONG");
-        when(positionRepository.findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
-                eq(ACCOUNT_ID), eq("ETH-USDT"), eq("LONG"))).thenReturn(java.util.Optional.of(longRow));
+        when(positionRepository.findAllByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+                eq(ACCOUNT_ID), eq("ETH-USDT"), eq("LONG"))).thenReturn(List.of(longRow));
         when(riskStateService.stateOf(ACCOUNT_ID)).thenReturn(RiskState.initial(ACCOUNT_ID));
         Account account = accountWithPublicId("CRYPTO");
         when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
@@ -319,7 +315,7 @@ class PositionPlanServiceTest {
 
         verify(paperService).orderResponseOf(any(), any());
         org.mockito.Mockito.verify(paperPositionService, org.mockito.Mockito.never())
-                .closePosition(any(), any(), any(), any());
+                .closePositionShare(any(), any(), any(), any());
         assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.EXECUTED.name());
         assertThat(plan.getExecutionNote()).contains("反向信号").contains("仅平仓 2").contains("不开新仓");
         assertThat(plan.getOrderPublicId()).isNotNull();
@@ -336,8 +332,8 @@ class PositionPlanServiceTest {
         Position longRow = new Position(
                 ACCOUNT_ID, "ETH-USDT", new BigDecimal("5"), new BigDecimal("100"), null);
         longRow.setDirection("LONG");
-        when(positionRepository.findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
-                eq(ACCOUNT_ID), eq("ETH-USDT"), eq("LONG"))).thenReturn(java.util.Optional.of(longRow));
+        when(positionRepository.findAllByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+                eq(ACCOUNT_ID), eq("ETH-USDT"), eq("LONG"))).thenReturn(List.of(longRow));
         when(riskStateService.stateOf(ACCOUNT_ID)).thenReturn(RiskState.initial(ACCOUNT_ID));
         Account account = accountWithPublicId("CRYPTO");
         when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
@@ -357,7 +353,7 @@ class PositionPlanServiceTest {
 
         verify(paperService).orderResponseOf(any(), any());
         org.mockito.Mockito.verify(paperPositionService, org.mockito.Mockito.never())
-                .closePosition(any(), any(), any(), any());
+                .closePositionShare(any(), any(), any(), any());
     }
 
     /** 自动执行遇到反向持仓：不做预检、熔断下也直接走只平仓分支并记审计。 */
@@ -373,8 +369,8 @@ class PositionPlanServiceTest {
         Position longRow = new Position(
                 ACCOUNT_ID, "ETH-USDT", new BigDecimal("1"), new BigDecimal("100"), null);
         longRow.setDirection("LONG");
-        when(positionRepository.findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
-                eq(ACCOUNT_ID), eq("ETH-USDT"), eq("LONG"))).thenReturn(java.util.Optional.of(longRow));
+        when(positionRepository.findAllByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+                eq(ACCOUNT_ID), eq("ETH-USDT"), eq("LONG"))).thenReturn(List.of(longRow));
         RiskState killed = RiskState.initial(ACCOUNT_ID);
         killed.setKillTriggeredAt(Instant.now());
         killed.setKillReason("手动熔断");
@@ -382,7 +378,7 @@ class PositionPlanServiceTest {
         Account account = accountWithPublicId("CRYPTO");
         when(account.getId()).thenReturn(ACCOUNT_ID);
         when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
-        when(paperPositionService.closePosition(any(), any(), any(), any()))
+        when(paperPositionService.closePositionShare(any(), any(), any(), any()))
                 .thenReturn(stubbedOrderResponse());
 
         service.autoExecute(principal(), plan.getPublicId().toString());
@@ -407,13 +403,13 @@ class PositionPlanServiceTest {
         Position longRow = new Position(
                 ACCOUNT_ID, "ETH-USDT", new BigDecimal("1"), new BigDecimal("100"), null);
         longRow.setDirection("LONG");
-        when(positionRepository.findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
-                eq(ACCOUNT_ID), eq("ETH-USDT"), eq("SHORT"))).thenReturn(java.util.Optional.empty());
+        when(positionRepository.findAllByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+                eq(ACCOUNT_ID), eq("ETH-USDT"), eq("SHORT"))).thenReturn(List.of());
         when(riskStateService.stateOf(ACCOUNT_ID)).thenReturn(RiskState.initial(ACCOUNT_ID));
         Account account = accountWithPublicId("CRYPTO");
         when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
         when(paperService.createOrder(
-                        any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                        any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(stubbedOrderResponse());
 
         service.execute(principal(), plan.getPublicId().toString(), matchingToken());
@@ -421,10 +417,179 @@ class PositionPlanServiceTest {
         ArgumentCaptor<com.tradepulse.paper.dto.request.CreateOrderRequest> request =
                 ArgumentCaptor.forClass(com.tradepulse.paper.dto.request.CreateOrderRequest.class);
         verify(paperService).createOrder(
-                any(), request.capture(), any(), any(), any(), any(), anyBoolean(), any());
+                any(), request.capture(), any(), any(), any(), any(), anyBoolean(), any(), any());
         assertThat(request.getValue().direction()).isEqualTo("LONG");
         assertThat(request.getValue().positionEffect()).isEqualTo("OPEN");
         assertThat(request.getValue().side()).isEqualTo("BUY");
+    }
+
+    /** V66 D3：同桶 A 份额 2、B 份额 5，计划数量 10 → 只平 A 的 2，订单落库即带 A 的桶与交易归属。 */
+    @Test
+    void executeReverseSignalClosesOnlyOwnShareNotOtherTrade() {
+        PositionPlan plan = PositionPlan.draft(
+                USER_ID, ACCOUNT_ID, "ETH-USDT", "ZONE", reverseSideInput("SHORT", 2),
+                COMPUTED_JSON, verdict(true));
+        plan.setTradeTaskId(11L);
+        plan.setAllocationId(7L);
+        plan.moveTo(PositionPlan.Status.APPROVED);
+        stubPlan(plan);
+        Position own = new Position(
+                ACCOUNT_ID, "ETH-USDT", new BigDecimal("2"), new BigDecimal("100"), null);
+        own.setId(101L);
+        own.setDirection("LONG");
+        own.setAllocationId(7L);
+        own.setTradeTaskId(11L);
+        Position other = new Position(
+                ACCOUNT_ID, "ETH-USDT", new BigDecimal("5"), new BigDecimal("100"), null);
+        other.setId(102L);
+        other.setDirection("LONG");
+        other.setAllocationId(7L);
+        other.setTradeTaskId(12L);
+        when(positionRepository.findAllByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
+                ACCOUNT_ID, "ETH-USDT", 7L, "LONG")).thenReturn(List.of(other, own));
+        when(riskStateService.stateOf(ACCOUNT_ID)).thenReturn(RiskState.initial(ACCOUNT_ID));
+        Account account = accountWithPublicId("CRYPTO");
+        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
+        when(paperPositionService.closePositionShare(any(), any(), eq(own), eq(new BigDecimal("2"))))
+                .thenReturn(stubbedOrderResponse());
+
+        String token = tokenStore.issue(
+                USER_ID, ACCOUNT_ID, "ETH-USDT", "SHORT",
+                new BigDecimal("2.00000000"), new BigDecimal("100"));
+        service.execute(principal(), plan.getPublicId().toString(), token);
+
+        verify(paperPositionService).closePositionShare(any(), any(), eq(own), eq(new BigDecimal("2")));
+        org.mockito.Mockito.verify(paperPositionService, org.mockito.Mockito.never())
+                .closePositionShare(any(), any(), eq(other), any());
+        assertThat(plan.getExecutionNote()).contains("仅平仓 2");
+    }
+
+    /** V66 D3：本交易没有反向份额而别交易有 → 不走只平仓分支，按开仓路径下单并带交易归属。 */
+    @Test
+    void executeReverseSignalWithoutOwnShareOpensInsteadOfClosingOtherTrade() {
+        PositionPlan plan = PositionPlan.draft(
+                USER_ID, ACCOUNT_ID, "ETH-USDT", "ZONE", reverseSideInput("SHORT", 2),
+                COMPUTED_JSON, verdict(true));
+        plan.setTradeTaskId(11L);
+        plan.setAllocationId(7L);
+        plan.moveTo(PositionPlan.Status.APPROVED);
+        stubPlan(plan);
+        Position other = new Position(
+                ACCOUNT_ID, "ETH-USDT", new BigDecimal("5"), new BigDecimal("100"), null);
+        other.setId(102L);
+        other.setDirection("LONG");
+        other.setAllocationId(7L);
+        other.setTradeTaskId(12L);
+        when(positionRepository.findAllByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
+                ACCOUNT_ID, "ETH-USDT", 7L, "LONG")).thenReturn(List.of(other));
+        when(riskStateService.stateOf(ACCOUNT_ID)).thenReturn(RiskState.initial(ACCOUNT_ID));
+        Account account = accountWithPublicId("CRYPTO");
+        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
+        when(paperService.createOrder(
+                        any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
+                .thenReturn(stubbedOrderResponse());
+
+        String token = tokenStore.issue(
+                USER_ID, ACCOUNT_ID, "ETH-USDT", "SHORT",
+                new BigDecimal("2.00000000"), new BigDecimal("100"));
+        service.execute(principal(), plan.getPublicId().toString(), token);
+
+        verify(paperService).createOrder(
+                any(),
+                org.mockito.ArgumentMatchers.argThat(req ->
+                        "OPEN".equals(req.positionEffect()) && "SELL".equals(req.side())),
+                any(), any(), any(), any(), anyBoolean(), eq(7L), eq(11L));
+        org.mockito.Mockito.verify(paperPositionService, org.mockito.Mockito.never())
+                .closePositionShare(any(), any(), any(), any());
+    }
+
+    /** V66 D3：别交易的待成交平仓单不挡本交易只平仓；不重复下单。 */
+    @Test
+    void executeReverseSignalIgnoresOtherTradePendingCloseOrder() {
+        PositionPlan plan = PositionPlan.draft(
+                USER_ID, ACCOUNT_ID, "ETH-USDT", "ZONE", reverseSideInput("SHORT", 2),
+                COMPUTED_JSON, verdict(true));
+        plan.setTradeTaskId(11L);
+        plan.setAllocationId(7L);
+        plan.moveTo(PositionPlan.Status.APPROVED);
+        stubPlan(plan);
+        Position own = new Position(
+                ACCOUNT_ID, "ETH-USDT", new BigDecimal("5"), new BigDecimal("100"), null);
+        own.setId(101L);
+        own.setDirection("LONG");
+        own.setAllocationId(7L);
+        own.setTradeTaskId(11L);
+        when(positionRepository.findAllByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
+                ACCOUNT_ID, "ETH-USDT", 7L, "LONG")).thenReturn(List.of(own));
+        when(riskStateService.stateOf(ACCOUNT_ID)).thenReturn(RiskState.initial(ACCOUNT_ID));
+        Account account = accountWithPublicId("CRYPTO");
+        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
+        when(paperPositionService.closePositionShare(any(), any(), any(), any()))
+                .thenReturn(stubbedOrderResponse());
+        com.tradepulse.paper.domain.Order otherPending = new com.tradepulse.paper.domain.Order(
+                UUID.randomUUID(), ACCOUNT_ID, "ETH-USDT", "SELL",
+                new BigDecimal("5"), new BigDecimal("100"), "NEW", "PAPER",
+                "other-trade-close-1", Instant.now(), Instant.now());
+        otherPending.setDirection("LONG");
+        otherPending.setPositionEffect("CLOSE");
+        otherPending.setAllocationId(7L);
+        otherPending.setTradeTaskId(12L);
+        when(orderRepository.findByAccountIdAndInstrumentIdAndDirectionAndStatus(
+                ACCOUNT_ID, "ETH-USDT", "LONG", "NEW"))
+                .thenReturn(List.of(otherPending));
+
+        String token = tokenStore.issue(
+                USER_ID, ACCOUNT_ID, "ETH-USDT", "SHORT",
+                new BigDecimal("2.00000000"), new BigDecimal("100"));
+        service.execute(principal(), plan.getPublicId().toString(), token);
+
+        verify(paperPositionService).closePositionShare(any(), any(), eq(own),
+                org.mockito.ArgumentMatchers.argThat(q -> q != null && q.compareTo(new BigDecimal("2")) == 0));
+        verify(paperService, org.mockito.Mockito.never()).orderResponseOf(any(), any());
+    }
+
+    /** V66 D3：本交易自己的同桶待成交平仓单仍复用，不重复下单。 */
+    @Test
+    void executeReverseSignalReusesOwnPendingCloseOrderWithTradeTask() {
+        PositionPlan plan = PositionPlan.draft(
+                USER_ID, ACCOUNT_ID, "ETH-USDT", "ZONE", reverseSideInput("SHORT", 2),
+                COMPUTED_JSON, verdict(true));
+        plan.setTradeTaskId(11L);
+        plan.setAllocationId(7L);
+        plan.moveTo(PositionPlan.Status.APPROVED);
+        stubPlan(plan);
+        Position own = new Position(
+                ACCOUNT_ID, "ETH-USDT", new BigDecimal("5"), new BigDecimal("100"), null);
+        own.setId(101L);
+        own.setDirection("LONG");
+        own.setAllocationId(7L);
+        own.setTradeTaskId(11L);
+        when(positionRepository.findAllByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
+                ACCOUNT_ID, "ETH-USDT", 7L, "LONG")).thenReturn(List.of(own));
+        when(riskStateService.stateOf(ACCOUNT_ID)).thenReturn(RiskState.initial(ACCOUNT_ID));
+        Account account = accountWithPublicId("CRYPTO");
+        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));
+        com.tradepulse.paper.domain.Order ownPending = new com.tradepulse.paper.domain.Order(
+                UUID.randomUUID(), ACCOUNT_ID, "ETH-USDT", "SELL",
+                new BigDecimal("5"), new BigDecimal("100"), "NEW", "PAPER",
+                "own-trade-close-1", Instant.now(), Instant.now());
+        ownPending.setDirection("LONG");
+        ownPending.setPositionEffect("CLOSE");
+        ownPending.setAllocationId(7L);
+        ownPending.setTradeTaskId(11L);
+        when(orderRepository.findByAccountIdAndInstrumentIdAndDirectionAndStatus(
+                ACCOUNT_ID, "ETH-USDT", "LONG", "NEW"))
+                .thenReturn(List.of(ownPending));
+        when(paperService.orderResponseOf(any(), any())).thenReturn(stubbedOrderResponse());
+
+        String token = tokenStore.issue(
+                USER_ID, ACCOUNT_ID, "ETH-USDT", "SHORT",
+                new BigDecimal("2.00000000"), new BigDecimal("100"));
+        service.execute(principal(), plan.getPublicId().toString(), token);
+
+        verify(paperService).orderResponseOf(any(), any());
+        verify(paperPositionService, org.mockito.Mockito.never())
+                .closePositionShare(any(), any(), any(), any());
     }
 
     @Test
@@ -551,7 +716,7 @@ class PositionPlanServiceTest {
                         any(),
                         any(),
                         any(), // planStrategyId（V43）：手动计划为 null
-                        anyBoolean(), any()))
+                        anyBoolean(), any(), any()))
                 .thenThrow(new IllegalStateException("reached-order"));
 
         assertThatThrownBy(() -> service.execute(principal, plan.getPublicId().toString(), token))
@@ -620,7 +785,7 @@ class PositionPlanServiceTest {
                         any(),
                         any(),
                         any(), // planStrategyId（V43）
-                        anyBoolean(), any()))
+                        anyBoolean(), any(), any()))
                 .thenReturn(new com.tradepulse.paper.dto.response.OrderResponse(
                         UUID.randomUUID(), null, null, null, null, null, null, null, null, null,
                         false, null, null, null, null, null, null, null, null,
@@ -641,6 +806,7 @@ class PositionPlanServiceTest {
                 periodCaptor.capture(),
                 strategyIdCaptor.capture(),
                 autoExecutedCaptor.capture(),
+                any(),
                 any());
         assertThat(stopCaptor.getValue()).isEqualByComparingTo("90");
         assertThat(leverageCaptor.getValue()).isEqualTo(2);

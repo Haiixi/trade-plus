@@ -33,6 +33,7 @@ def _candidate(**overrides):
         "leverage": 2,
         "liquidation_price": D("50.5"),
         "strategy_id": 11,
+        "trade_task_id": None,
         "account_mode": "PAPER",
         "account_asset_class": "CRYPTO",
         "instrument_asset_class": "CRYPTO",
@@ -228,6 +229,7 @@ def test_scan_liquidates_triggered_position_with_expected_order_fields():
     assert insert_kwargs["auto_executed"] is False
     assert insert_kwargs["strategy_id"] == 11
     assert insert_kwargs["allocation_id"] is None
+    assert insert_kwargs["trade_task_id"] is None
     assert insert_kwargs["client_order_id"] == f"liq:7:{CANDLE_TIME_MS}"
 
     # 2x long at 100: released 100 + pnl (50.5-100)*2 = -99 → refund 1.
@@ -245,6 +247,7 @@ def test_scan_liquidates_triggered_position_with_expected_order_fields():
     assert fill_kwargs["position_effect"] == "CLOSE"
     assert fill_kwargs["leverage"] == 2
     assert fill_kwargs["order_margin"] is None
+    assert fill_kwargs["trade_task_id"] is None
 
     set_margin.assert_called_once_with(conn, 42, D("1.0"))
     conn.commit.assert_called_once()

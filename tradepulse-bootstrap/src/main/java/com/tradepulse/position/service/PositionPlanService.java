@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -21,7 +22,6 @@ import com.tradepulse.marketdata.repo.InstrumentTradingFilterRepository;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Order;
 import com.tradepulse.paper.domain.Position;
-import com.tradepulse.paper.dto.request.ClosePositionRequest;
 import com.tradepulse.paper.dto.request.CreateOrderRequest;
 import com.tradepulse.paper.dto.response.OrderResponse;
 import com.tradepulse.paper.repo.AccountRepository;
@@ -63,11 +63,13 @@ import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 仓位计算与计划生命周期：计算 → 保存 → 审批 → 执行（设计 API §1）。 */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class PositionPlanService {
 
     /** A 股一手股数：数量必须是 100 的整数倍（与执行引擎撮合规则一致，需求 §16.5）。 */
@@ -316,7 +318,8 @@ public class PositionPlanService {
                 input.get("period") == null ? null : String.valueOf(input.get("period")),
                 plan.getStrategyId(),
                 autoExecuted,
-                plan.getAllocationId());
+                plan.getAllocationId(),
+                plan.getTradeTaskId());
         Order persistedOrder = orderRepository.findByPublicId(order.publicId()).orElse(null);
         // F-08：clientOrderId 幂等会返回既有订单；若原订单已撤销 / 被拒，不得把计划标为 EXECUTED
         if (persistedOrder != null) {
@@ -330,15 +333,7 @@ public class PositionPlanService {
                 throw conflict("原订单已" + label + "，未重复下单：请等待新的信号计划或重新计算");
             }
         }
-        if (persistedOrder != null && plan.getAllocationId() != null) {
-            persistedOrder.setAllocationId(plan.getAllocationId());
-            orderRepository.save(persistedOrder);
-        }
-        // 交易归因回写（V51，需求 §5.8）：订单按计划的 trade_task_id 归到交易
-        if (persistedOrder != null && plan.getTradeTaskId() != null) {
-            persistedOrder.setTradeTaskId(plan.getTradeTaskId());
-            orderRepository.save(persistedOrder);
-        }
+        // V66 D3：开仓单的资金桶与交易归属已在 PaperService 首次落库前写好，不再事后补写
         plan.setOrderPublicId(order.publicId());
         plan.moveTo(PositionPlan.Status.EXECUTED);
         planRepository.save(plan);
@@ -371,11 +366,6 @@ public class PositionPlanService {
             closeQty = closeQty.min(planQty);
         }
         String direction = "SHORT".equalsIgnoreCase(opposite.getDirection()) ? "SHORT" : "LONG";
-        String allocationPublicId = opposite.getAllocationId() == null
-                ? null
-                : allocationRepository.findById(opposite.getAllocationId())
-                        .map(allocation -> allocation.getPublicId().toString())
-                        .orElse(null);
         Order pending = pendingCloseOrder(account, plan, direction);
         OrderResponse order;
         if (pending != null) {
@@ -383,28 +373,9 @@ public class PositionPlanService {
             // 不再改动既有订单的归因字段
             order = paperService.orderResponseOf(pending, account.getPublicId());
         } else {
-            order = paperPositionService.closePosition(
-                    principal,
-                    account.getPublicId().toString(),
-                    plan.getInstrumentId(),
-                    new ClosePositionRequest(
-                            null,
-                            closeQty.stripTrailingZeros().toPlainString(),
-                            direction,
-                            allocationPublicId));
-            // 回写资金桶与交易归因（与开仓路径同口径）
-            if (plan.getAllocationId() != null) {
-                orderRepository.findByPublicId(order.publicId()).ifPresent(o -> {
-                    o.setAllocationId(plan.getAllocationId());
-                    orderRepository.save(o);
-                });
-            }
-            if (plan.getTradeTaskId() != null) {
-                orderRepository.findByPublicId(order.publicId()).ifPresent(o -> {
-                    o.setTradeTaskId(plan.getTradeTaskId());
-                    orderRepository.save(o);
-                });
-            }
+            // V66 D3：按本交易份额行平仓，订单落库即带份额的桶与 trade_task_id
+            order = paperPositionService.closePositionShare(
+                    principal, account.getPublicId().toString(), opposite, closeQty);
         }
         plan.setOrderPublicId(order.publicId());
         plan.setExecutionNote("反向信号：仅平仓 " + closeQty.stripTrailingZeros().toPlainString()
@@ -416,15 +387,17 @@ public class PositionPlanService {
     }
 
     /**
-     * 同账户、同标的、同方向、同桶（计划有桶时）的待成交平仓单；没有返回 null。
+     * 本交易、本计划桶（NULL 安全相等）的待成交平仓单；没有返回 null（V66 D3）。
+     * 订单的资金桶与 trade_task_id 都必须与计划 NULL 安全相等：计划无桶时只匹配无桶订单，
+     * 别的交易或归属未定的待成交单不复用、不改写归因。
      * 判断「平仓单」：订单开平为 CLOSE，或旧订单开平为空且 {@code side = SELL}。
      */
     private Order pendingCloseOrder(Account account, PositionPlan plan, String direction) {
         List<Order> news = orderRepository.findByAccountIdAndInstrumentIdAndDirectionAndStatus(
                 account.getId(), plan.getInstrumentId(), direction, "NEW");
         for (Order order : news) {
-            // 计划有桶时必须同桶；计划无桶时与平仓接口的判重口径一致（不限桶）
-            if (plan.getAllocationId() != null && !plan.getAllocationId().equals(order.getAllocationId())) {
+            if (!Objects.equals(plan.getAllocationId(), order.getAllocationId())
+                    || !Objects.equals(plan.getTradeTaskId(), order.getTradeTaskId())) {
                 continue;
             }
             String effect = order.getPositionEffect();
@@ -438,7 +411,7 @@ public class PositionPlanService {
         return null;
     }
 
-    /** 计划所在桶（为空即默认桶）是否有与计划方向相反的持仓（B22）。 */
+    /** 本交易在对应方向是否有反向持仓（B22 / V66 D3）。 */
     private boolean hasOppositePosition(PositionPlan plan) {
         String planSide = String.valueOf(readJson(plan.getInput()).get("side"));
         String oppositeDirection = "SHORT".equalsIgnoreCase(planSide) ? "LONG" : "SHORT";
@@ -446,21 +419,33 @@ public class PositionPlanService {
         return opposite != null && opposite.getQuantity() != null && opposite.getQuantity().signum() > 0;
     }
 
-    /** 计划所在资金桶（为空即默认桶）中指定方向的持仓；找不到返回 null。 */
+    /**
+     * 本交易份额行（V66 D3）：账户、标的、桶 NULL 安全相等、方向、trade_task_id 相等。
+     * 同一键出现多行属于数据异常（引擎按交易归属拆行后不应发生），记日志并失败关闭，
+     * 绝不在多行里任选一行去平。
+     */
     private Position positionOfBucket(PositionPlan plan, String direction) {
         if (plan.getInstrumentId() == null) {
             return null;
         }
-        return plan.getAllocationId() == null
+        List<Position> rows = plan.getAllocationId() == null
                 ? positionRepository
-                        .findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+                        .findAllByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
                                 plan.getAccountId(), plan.getInstrumentId(), direction)
-                        .orElse(null)
                 : positionRepository
-                        .findByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
+                        .findAllByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
                                 plan.getAccountId(), plan.getInstrumentId(),
-                                plan.getAllocationId(), direction)
-                        .orElse(null);
+                                plan.getAllocationId(), direction);
+        List<Position> matched = rows.stream()
+                .filter(p -> Objects.equals(plan.getTradeTaskId(), p.getTradeTaskId()))
+                .toList();
+        if (matched.size() > 1) {
+            log.error("计划 {} 对应交易 {} 在桶 {} 方向 {} 出现 {} 行份额，数据异常，失败关闭",
+                    plan.getPublicId(), plan.getTradeTaskId(), plan.getAllocationId(),
+                    direction, matched.size());
+            throw new IllegalStateException("multiple position shares for one trade and bucket");
+        }
+        return matched.isEmpty() ? null : matched.get(0);
     }
 
     /**
@@ -692,22 +677,30 @@ public class PositionPlanService {
     }
 
     /**
-     * 打仓位标签（需求 A12）：按「账户、标的、计划的资金桶、计划方向」定位持仓行，
-     * 不再按账户 + 标的取单条（多桶 / 多空并存时会命中多行或取错行）。
+     * 打仓位标签（需求 A12 / V66 D3）：按「账户、标的、计划的资金桶、计划方向、trade_task_id」
+     * 定位本交易份额行（List 查询，不在多行里任选；多行时记日志并跳过，不抛异常阻断执行）。
      */
     private void tagPosition(Account account, PositionPlan plan, Map<?, ?> computed) {
         String direction = "SHORT".equalsIgnoreCase(String.valueOf(readJson(plan.getInput()).get("side")))
                 ? "SHORT"
                 : "LONG";
-        Position position = plan.getAllocationId() == null
+        List<Position> rows = plan.getAllocationId() == null
                 ? positionRepository
-                        .findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+                        .findAllByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
                                 account.getId(), plan.getInstrumentId(), direction)
-                        .orElse(null)
                 : positionRepository
-                        .findByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
-                                account.getId(), plan.getInstrumentId(), plan.getAllocationId(), direction)
-                        .orElse(null);
+                        .findAllByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
+                                account.getId(), plan.getInstrumentId(), plan.getAllocationId(), direction);
+        List<Position> matched = rows.stream()
+                .filter(p -> Objects.equals(plan.getTradeTaskId(), p.getTradeTaskId()))
+                .toList();
+        if (matched.size() > 1) {
+            log.warn("计划 {} 对应交易 {} 在桶 {} 方向 {} 出现 {} 行份额，跳过打标",
+                    plan.getPublicId(), plan.getTradeTaskId(), plan.getAllocationId(),
+                    direction, matched.size());
+            return;
+        }
+        Position position = matched.isEmpty() ? null : matched.get(0);
         if (position == null) {
             return;
         }

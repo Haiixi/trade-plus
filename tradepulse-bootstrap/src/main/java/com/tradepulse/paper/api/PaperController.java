@@ -126,9 +126,10 @@ public class PaperController {
             @PathVariable String publicId,
             @PathVariable String instrumentId,
             @RequestParam(name = "direction", required = false) String direction,
-            @RequestParam(name = "allocationPublicId", required = false) String allocationPublicId) {
+            @RequestParam(name = "allocationPublicId", required = false) String allocationPublicId,
+            @RequestParam(name = "positionId", required = false) Long positionId) {
         paperPositionService.forceDeletePosition(
-                principal, publicId, instrumentId, direction, allocationPublicId);
+                principal, publicId, instrumentId, direction, allocationPublicId, positionId);
         return ResponseEntity.noContent().build();
     }
 

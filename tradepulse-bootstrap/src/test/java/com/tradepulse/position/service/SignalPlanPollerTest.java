@@ -50,6 +50,8 @@ import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.strategy.support.ExecutionConfigFactory;
 import com.tradepulse.subscription.domain.StrategySubscription;
 import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
+import com.tradepulse.trade.domain.TradeTask;
+import com.tradepulse.trade.repo.TradeTaskRepository;
 import com.tradepulse.zone.domain.Zone;
 import com.tradepulse.zone.repo.ZoneRepository;
 
@@ -126,6 +128,9 @@ class SignalPlanPollerTest {
 
     @Autowired
     private com.tradepulse.marketdata.repo.InstrumentTradingFilterRepository tradingFilterRepository;
+
+    @Autowired
+    private TradeTaskRepository tradeTaskRepository;
 
     @Autowired
     private tools.jackson.databind.json.JsonMapper jsonMapper;
@@ -397,6 +402,150 @@ class SignalPlanPollerTest {
         });
         assertThat(closes).extracting(Order::getAllocationId)
                 .containsExactlyInAnyOrder(firstBucket.getId(), secondBucket.getId());
+    }
+
+    // —— 场景 2c（V66 D3）：反向预平只平本交易份额 ——
+
+    @Test
+    void closeOppositeLongOnlyClosesOwnTradeShare() {
+        Long userId = seedUserId();
+        Account account = newAccount(userId);
+        String instrumentId = ensureCryptoInstrument("SPD");
+        Strategy strategy = newStrategy(userId, instrumentId, "1d");
+        StrategySubscription subscription = newSubscription(
+                strategy, userId, instrumentId, "1d", paperExecution(account));
+        TradeTask taskA = saveTradeTask(userId, account, strategy, subscription, instrumentId);
+        Strategy otherStrategy = newStrategy(userId, instrumentId, "1d");
+        StrategySubscription otherSubscription = newSubscription(
+                otherStrategy, userId, instrumentId, "1d", ExecutionConfigFactory.defaultOff());
+        TradeTask taskB = saveTradeTask(userId, account, otherStrategy, otherSubscription, instrumentId);
+        StrategyAllocation bucket = allocationRepository.save(StrategyAllocation.of(
+                userId, account.getId(), strategy.getId(), new BigDecimal("5000"), null));
+        Candle bar = seedBar(instrumentId, "1d", 100);
+        freshCursorAtHead();
+
+        Position rowA = new Position(
+                account.getId(), instrumentId, new BigDecimal("2"), new BigDecimal("100"), null);
+        rowA.setDirection("LONG");
+        rowA.setAllocationId(bucket.getId());
+        rowA.setTradeTaskId(taskA.getId());
+        rowA = positionRepository.save(rowA);
+        Position rowB = new Position(
+                account.getId(), instrumentId, new BigDecimal("5"), new BigDecimal("100"), null);
+        rowB.setDirection("LONG");
+        rowB.setAllocationId(bucket.getId());
+        rowB.setTradeTaskId(taskB.getId());
+        rowB = positionRepository.save(rowB);
+
+        Signal signal = newSignal(strategy.getId(), subscription.getId(), instrumentId, "1d",
+                "SELL", bar.getOpenTime(), Map.of("stop", "110", "target", "70"));
+
+        poller.pollOnce();
+
+        List<Order> closes = orderRepository.findByAccountIdAndInstrumentIdAndDirectionAndStatus(
+                account.getId(), instrumentId, "LONG", "NEW");
+        assertThat(closes).hasSize(1);
+        Order close = closes.get(0);
+        assertThat(close.getSide()).isEqualTo("SELL");
+        assertThat(close.getDirection()).isEqualTo("LONG");
+        assertThat(close.getPositionEffect()).isEqualTo("CLOSE");
+        assertThat(close.getQuantity()).isEqualByComparingTo("2");
+        assertThat(close.getAllocationId()).isEqualTo(bucket.getId());
+        assertThat(close.getTradeTaskId()).isEqualTo(taskA.getId());
+        assertThat(orderRepository.findByTradeTaskId(taskB.getId())).isEmpty();
+        // 预平不成交：两行持仓数量不变（B 未被碰）
+        assertThat(positionRepository.findById(rowA.getId()).orElseThrow().getQuantity())
+                .isEqualByComparingTo("2");
+        assertThat(positionRepository.findById(rowB.getId()).orElseThrow().getQuantity())
+                .isEqualByComparingTo("5");
+    }
+
+    @Test
+    void closeOppositeLongWithoutOwnShareLeavesOtherTradeAndUnownedRows() {
+        Long userId = seedUserId();
+        Account account = newAccount(userId);
+        String instrumentId = ensureCryptoInstrument("SPE");
+        Strategy strategy = newStrategy(userId, instrumentId, "1d");
+        StrategySubscription subscription = newSubscription(
+                strategy, userId, instrumentId, "1d", paperExecution(account));
+        TradeTask taskA = saveTradeTask(userId, account, strategy, subscription, instrumentId);
+        Strategy otherStrategy = newStrategy(userId, instrumentId, "1d");
+        StrategySubscription otherSubscription = newSubscription(
+                otherStrategy, userId, instrumentId, "1d", ExecutionConfigFactory.defaultOff());
+        TradeTask taskB = saveTradeTask(userId, account, otherStrategy, otherSubscription, instrumentId);
+        StrategyAllocation bucket = allocationRepository.save(StrategyAllocation.of(
+                userId, account.getId(), strategy.getId(), new BigDecimal("5000"), null));
+        Candle bar = seedBar(instrumentId, "1d", 100);
+        freshCursorAtHead();
+
+        Position rowB = new Position(
+                account.getId(), instrumentId, new BigDecimal("5"), new BigDecimal("100"), null);
+        rowB.setDirection("LONG");
+        rowB.setAllocationId(bucket.getId());
+        rowB.setTradeTaskId(taskB.getId());
+        rowB = positionRepository.save(rowB);
+        Position unowned = new Position(
+                account.getId(), instrumentId, new BigDecimal("3"), new BigDecimal("100"), null);
+        unowned.setDirection("LONG");
+        unowned.setAllocationId(bucket.getId());
+        unowned = positionRepository.save(unowned);
+
+        Signal signal = newSignal(strategy.getId(), subscription.getId(), instrumentId, "1d",
+                "SELL", bar.getOpenTime(), Map.of("stop", "110", "target", "70"));
+
+        poller.pollOnce();
+
+        // A 没有反向份额：不产生任何平仓单，B 行与无归属行不变；计划按原有规则生成
+        assertThat(orderRepository.findByAccountIdAndInstrumentIdAndDirectionAndStatus(
+                account.getId(), instrumentId, "LONG", "NEW")).isEmpty();
+        assertThat(orderRepository.findByTradeTaskId(taskA.getId())).isEmpty();
+        assertThat(positionRepository.findById(rowB.getId()).orElseThrow().getQuantity())
+                .isEqualByComparingTo("5");
+        assertThat(positionRepository.findById(unowned.getId()).orElseThrow().getQuantity())
+                .isEqualByComparingTo("3");
+        assertThat(plansOfSignal(signal.getId())).hasSize(1);
+    }
+
+    @Test
+    void closeOppositeLongDoesNotDuplicateOwnPendingCloseOrder() {
+        Long userId = seedUserId();
+        Account account = newAccount(userId);
+        String instrumentId = ensureCryptoInstrument("SPF");
+        Strategy strategy = newStrategy(userId, instrumentId, "1d");
+        StrategySubscription subscription = newSubscription(
+                strategy, userId, instrumentId, "1d", paperExecution(account));
+        TradeTask taskA = saveTradeTask(userId, account, strategy, subscription, instrumentId);
+        StrategyAllocation bucket = allocationRepository.save(StrategyAllocation.of(
+                userId, account.getId(), strategy.getId(), new BigDecimal("5000"), null));
+        Candle bar = seedBar(instrumentId, "1d", 100);
+        freshCursorAtHead();
+
+        Position rowA = new Position(
+                account.getId(), instrumentId, new BigDecimal("2"), new BigDecimal("100"), null);
+        rowA.setDirection("LONG");
+        rowA.setAllocationId(bucket.getId());
+        rowA.setTradeTaskId(taskA.getId());
+        rowA = positionRepository.save(rowA);
+        Order pending = new Order(
+                UUID.randomUUID(), account.getId(), instrumentId, "SELL",
+                new BigDecimal("2"), new BigDecimal("100"), "NEW", "PAPER",
+                "own-pending-close-" + UUID.randomUUID(), Instant.now(), Instant.now());
+        pending.setDirection("LONG");
+        pending.setPositionEffect("CLOSE");
+        pending.setAllocationId(bucket.getId());
+        pending.setTradeTaskId(taskA.getId());
+        orderRepository.save(pending);
+
+        Signal signal = newSignal(strategy.getId(), subscription.getId(), instrumentId, "1d",
+                "SELL", bar.getOpenTime(), Map.of("stop", "110", "target", "70"));
+
+        poller.pollOnce();
+
+        // 本交易自己的待成交平仓单已存在：不重复下单
+        assertThat(orderRepository.findByAccountIdAndInstrumentIdAndDirectionAndStatus(
+                account.getId(), instrumentId, "LONG", "NEW")).hasSize(1);
+        assertThat(positionRepository.findById(rowA.getId()).orElseThrow().getQuantity())
+                .isEqualByComparingTo("2");
     }
 
     // —— 场景 3：订阅 mode = OFF → 无计划、无影子 ——
@@ -800,6 +949,19 @@ class SignalPlanPollerTest {
                 instrumentId, interval, "ACTIVE", 0, null, Instant.now(), Instant.now());
         strategy.setExecutionJson(ExecutionConfigFactory.defaultOff());
         return strategyRepository.save(strategy);
+    }
+
+    private TradeTask saveTradeTask(
+            Long userId,
+            Account account,
+            Strategy strategy,
+            StrategySubscription subscription,
+            String instrumentId) {
+        TradeTask task = TradeTask.of(
+                UUID.randomUUID(), userId, "task-" + UUID.randomUUID(), account.getId(),
+                strategy.getId(), subscription.getId(), instrumentId, "1d",
+                new BigDecimal("5000"), TradeTask.MODE_AUTO, TradeTask.ORIGIN_MANUAL);
+        return tradeTaskRepository.save(task);
     }
 
     private StrategySubscription newSubscription(

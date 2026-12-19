@@ -602,33 +602,42 @@ class TradeTaskApiTest {
                 .getAllocatedAmount()).isEqualByComparingTo("2000");
     }
 
-    /** 关闭交易撤销升级前由同一订阅产生、无 trade_task_id 的存量 NEW 挂单；别的标的的不受影响。 */
+    /**
+     * V66 D3：关闭交易只撤销 trade_task_id == 本交易的 NEW 模拟单；同账户 × 同策略 × 同标的
+     * 但无交易归属（trade_task_id 为空）的旧式存量挂单不得推定归属，保持 NEW；别的交易 / 标的也不受影响。
+     */
     @Test
-    void disable_cancelsLegacyOrdersOfSameSubscriptionScope() throws Exception {
+    void disable_onlyCancelsOwnTradeOrders_notUnownedLegacyOrders() throws Exception {
         UserContext ctx = newUser();
         String instrumentId = seedInstrument("TW1");
         String otherInstrumentId = seedInstrument("TW2");
         String strategyId = seedStrategy(ctx.userId(), instrumentId);
         String accountPublicId = createAccount(ctx.token(), "存量挂单账户", "10000");
         seedCandle(instrumentId, "1d", 100);
+        seedCandle(otherInstrumentId, "1d", 100);
         String taskPublicId = createTask(ctx.token(), accountPublicId, strategyId, instrumentId, "1d", "500");
         enableTask(ctx.token(), taskPublicId);
         TradeTask task = taskByPublicId(taskPublicId);
 
-        // 升级前的存量挂单：同账户、同策略、同标的，trade_task_id 为空
-        Order legacy = orderRepository.save(new Order(
+        // 同账户、同策略、同标但归属未定（trade_task_id 为空）的旧式存量挂单：不应被推定归属并撤销
+        Order unownedLegacy = orderRepository.save(new Order(
                 UUID.randomUUID(), task.getAccountId(), instrumentId, "BUY",
                 new BigDecimal("1"), new BigDecimal("100"), "NEW", "PAPER",
                 "trade-legacy-" + UUID.randomUUID(), Instant.now(), Instant.now()));
-        legacy.setStrategyId(task.getStrategyId());
-        orderRepository.save(legacy);
-        // 别的策略的 NEW 挂单（trade_task_id 也为空）：不应被撤
-        Order otherStrategy = orderRepository.save(new Order(
+        unownedLegacy.setStrategyId(task.getStrategyId());
+        orderRepository.save(unownedLegacy);
+        // 别的交易的 NEW 挂单：不应被撤（同账户同标的另建一笔真实交易）
+        String otherTaskPublicId = createTask(ctx.token(), accountPublicId, strategyId,
+                otherInstrumentId, "1d", "500");
+        enableTask(ctx.token(), otherTaskPublicId);
+        TradeTask otherTask = taskByPublicId(otherTaskPublicId);
+        Order otherTrade = orderRepository.save(new Order(
                 UUID.randomUUID(), task.getAccountId(), instrumentId, "BUY",
                 new BigDecimal("1"), new BigDecimal("100"), "NEW", "PAPER",
-                "trade-other-strategy-" + UUID.randomUUID(), Instant.now(), Instant.now()));
-        otherStrategy.setStrategyId(task.getStrategyId() + 1);
-        orderRepository.save(otherStrategy);
+                "trade-other-" + UUID.randomUUID(), Instant.now(), Instant.now()));
+        otherTrade.setStrategyId(task.getStrategyId());
+        otherTrade.setTradeTaskId(otherTask.getId());
+        orderRepository.save(otherTrade);
         // 别的标的的 NEW 挂单：不应被撤
         Order otherInstrument = orderRepository.save(new Order(
                 UUID.randomUUID(), task.getAccountId(), otherInstrumentId, "BUY",
@@ -636,14 +645,22 @@ class TradeTaskApiTest {
                 "trade-other-instrument-" + UUID.randomUUID(), Instant.now(), Instant.now()));
         otherInstrument.setStrategyId(task.getStrategyId());
         orderRepository.save(otherInstrument);
+        // 本交易名下的 NEW 模拟单：应被撤销
+        Order own = orderRepository.save(new Order(
+                UUID.randomUUID(), task.getAccountId(), instrumentId, "BUY",
+                new BigDecimal("1"), new BigDecimal("100"), "NEW", "PAPER",
+                "trade-own-" + UUID.randomUUID(), Instant.now(), Instant.now()));
+        own.setTradeTaskId(task.getId());
+        orderRepository.save(own);
 
         mockMvc.perform(post("/api/v1/trade-tasks/" + taskPublicId + "/disable")
                         .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
                 .andExpect(status().isOk());
 
-        assertThat(orderRepository.findById(legacy.getId()).orElseThrow().getStatus()).isEqualTo("CANCELLED");
-        assertThat(orderRepository.findById(otherStrategy.getId()).orElseThrow().getStatus()).isEqualTo("NEW");
+        assertThat(orderRepository.findById(unownedLegacy.getId()).orElseThrow().getStatus()).isEqualTo("NEW");
+        assertThat(orderRepository.findById(otherTrade.getId()).orElseThrow().getStatus()).isEqualTo("NEW");
         assertThat(orderRepository.findById(otherInstrument.getId()).orElseThrow().getStatus()).isEqualTo("NEW");
+        assertThat(orderRepository.findById(own.getId()).orElseThrow().getStatus()).isEqualTo("CANCELLED");
     }
 
     /** 账户下有开启中的交易时非强制删除 → 409（B-F5）；关闭后可删。 */
@@ -966,6 +983,7 @@ class TradeTaskApiTest {
         Position held = new Position(
                 task.getAccountId(), instrumentId, new BigDecimal("100"), new BigDecimal("90"), null);
         held.setAllocationId(task.getAllocationId());
+        held.setTradeTaskId(task.getId());
         positionRepository.save(held);
 
         mockMvc.perform(post("/api/v1/trade-tasks/" + taskPublicId + "/disable")
@@ -982,6 +1000,234 @@ class TradeTaskApiTest {
         assertThat(closing.getStatus()).isEqualTo("NEW");
         assertThat(closing.getQuantity()).isEqualByComparingTo("100");
         assertThat(closing.getAllocationId()).isEqualTo(task.getAllocationId());
+    }
+
+    /**
+     * V66 D3：共享桶下 A 停用并平仓只平 A 自己的份额、只撤 A 自己的 NEW 挂单；
+     * B 的持仓与交易状态、B 的 NEW 单、同账户×策略×标的的无归属 NEW 单都不受影响；
+     * 桶统计按两条所有权累计，关闭 A 只释放 A 的占用。
+     */
+    @Test
+    void disable_sharedBucketClosesOnlyOwnShareAndReleasesOnlyOwnUsedAmount() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("TD7");
+        String strategyAId = seedStrategy(ctx.userId(), instrumentId);
+        String strategyBId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "共享桶停用账户", "20000");
+        seedCandle(instrumentId, "1d", 100);
+        String taskAPublicId = createTask(ctx.token(), accountPublicId, strategyAId, instrumentId, "1d", "8000");
+        enableTask(ctx.token(), taskAPublicId);
+        String taskBPublicId = createTask(ctx.token(), accountPublicId, strategyBId, instrumentId, "1d", "4000");
+        enableTask(ctx.token(), taskBPublicId);
+        TradeTask taskA = taskByPublicId(taskAPublicId);
+        TradeTask taskB = taskByPublicId(taskBPublicId);
+        // 模拟共享桶：B 的持仓挂到 A 的桶上（同一账户 × 标的 × 桶）
+        taskB.setAllocationId(taskA.getAllocationId());
+        tradeTaskRepository.save(taskB);
+
+        Position rowA = new Position(
+                taskA.getAccountId(), instrumentId, new BigDecimal("20"), new BigDecimal("100"), null);
+        rowA.setDirection("LONG");
+        rowA.setAllocationId(taskA.getAllocationId());
+        rowA.setTradeTaskId(taskA.getId());
+        rowA = positionRepository.save(rowA);
+        Position rowB = new Position(
+                taskB.getAccountId(), instrumentId, new BigDecimal("30"), new BigDecimal("100"), null);
+        rowB.setDirection("LONG");
+        rowB.setAllocationId(taskA.getAllocationId());
+        rowB.setTradeTaskId(taskB.getId());
+        rowB = positionRepository.save(rowB);
+        Position unowned = new Position(
+                taskA.getAccountId(), instrumentId, new BigDecimal("10"), new BigDecimal("100"), null);
+        unowned.setDirection("LONG");
+        unowned.setAllocationId(taskA.getAllocationId());
+        unowned = positionRepository.save(unowned);
+
+        // 桶占用 = (20 + 30 + 10) × 100 = 6000
+        StrategyAllocation bucket = allocationRepository.findById(taskA.getAllocationId()).orElseThrow();
+        MvcResult statsBefore = mockMvc.perform(get("/api/v1/strategy-allocations/" + bucket.getPublicId() + "/stats")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(decimal(jsonNodeBody(statsBefore).get("usedAmount"))).isEqualByComparingTo("6000");
+
+        // 无归属 NEW 单（同账户×策略×标的）与 B 的 NEW 单都不应被撤销
+        Order unownedOrder = orderRepository.save(new Order(
+                UUID.randomUUID(), taskA.getAccountId(), instrumentId, "BUY",
+                new BigDecimal("1"), new BigDecimal("100"), "NEW", "PAPER",
+                "unowned-new-" + UUID.randomUUID(), Instant.now(), Instant.now()));
+        unownedOrder.setStrategyId(taskA.getStrategyId());
+        orderRepository.save(unownedOrder);
+        Order orderB = orderRepository.save(new Order(
+                UUID.randomUUID(), taskB.getAccountId(), instrumentId, "BUY",
+                new BigDecimal("1"), new BigDecimal("100"), "NEW", "PAPER",
+                "b-new-" + UUID.randomUUID(), Instant.now(), Instant.now()));
+        orderB.setTradeTaskId(taskB.getId());
+        orderB.setStrategyId(taskB.getStrategyId());
+        orderRepository.save(orderB);
+
+        mockMvc.perform(post("/api/v1/trade-tasks/" + taskAPublicId + "/disable")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"closePositions\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(false));
+
+        // 只生成 A 的一笔平仓单，落库即带 A 的归属与桶
+        List<Order> ordersA = orderRepository.findByTradeTaskId(taskA.getId());
+        assertThat(ordersA).hasSize(1);
+        Order closing = ordersA.get(0);
+        assertThat(closing.getSide()).isEqualTo("SELL");
+        assertThat(closing.getStatus()).isEqualTo("NEW");
+        assertThat(closing.getQuantity()).isEqualByComparingTo("20");
+        assertThat(closing.getAllocationId()).isEqualTo(taskA.getAllocationId());
+        assertThat(closing.getTradeTaskId()).isEqualTo(taskA.getId());
+        // B 与无归属行未被平；B 交易仍开启
+        assertThat(positionRepository.findById(rowB.getId()).orElseThrow().getQuantity())
+                .isEqualByComparingTo("30");
+        assertThat(positionRepository.findById(unowned.getId()).orElseThrow().getQuantity())
+                .isEqualByComparingTo("10");
+        assertThat(taskByPublicId(taskBPublicId).isEnabled()).isTrue();
+        // 无归属 NEW 单与 B 的 NEW 单都保持 NEW
+        assertThat(orderRepository.findById(unownedOrder.getId()).orElseThrow().getStatus()).isEqualTo("NEW");
+        assertThat(orderRepository.findById(orderB.getId()).orElseThrow().getStatus()).isEqualTo("NEW");
+        // 停用产生的平仓单只有 A 一笔：B 与同桶无归属行都没有被生成平仓单
+        List<Order> closeOrders = orderRepository
+                .findByAccountIdAndInstrumentIdAndDirectionAndStatus(
+                        taskA.getAccountId(), instrumentId, "LONG", "NEW")
+                .stream()
+                .filter(o -> "CLOSE".equals(o.getPositionEffect()))
+                .toList();
+        assertThat(closeOrders).hasSize(1);
+        assertThat(closeOrders.get(0).getTradeTaskId()).isEqualTo(taskA.getId());
+
+        // 桶统计仍统计全部（A 尚未成交）：6000；成交后（模拟减少 A 的 20×100）只释放 A 的 2000
+        MvcResult statsStill = mockMvc.perform(get("/api/v1/strategy-allocations/" + bucket.getPublicId() + "/stats")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(decimal(jsonNodeBody(statsStill).get("usedAmount"))).isEqualByComparingTo("6000");
+        positionRepository.delete(rowA);
+        MvcResult statsAfterA = mockMvc.perform(get("/api/v1/strategy-allocations/" + bucket.getPublicId() + "/stats")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(decimal(jsonNodeBody(statsAfterA).get("usedAmount"))).isEqualByComparingTo("4000");
+        assertThat(rowA.getId()).isNotNull();
+    }
+
+    /**
+     * V66 D3：同账户 × 策略 × 标的共享执行模式作用域；停用 A 不得把同作用域仍开启的 B 推导为
+     * PAUSED / EXECUTION_MODE_OFF，B 的运行状态与执行模式行保持原值。B 为最后一笔开启交易时
+     * 仍按旧口径复位 MANUAL。
+     */
+    @Test
+    void disable_sharedExecutionModeScope_keepsSiblingTradeRunning() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("TD9");
+        String strategyId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "共享执行模式账户", "10000");
+        seedCandle(instrumentId, "5m", 100);
+        seedCandle(instrumentId, "15m", 100);
+        String taskBPublicId = createTask(ctx.token(), accountPublicId, strategyId, instrumentId, "15m", "1000");
+        enableTask(ctx.token(), taskBPublicId);
+        String taskAPublicId = createTask(ctx.token(), accountPublicId, strategyId, instrumentId, "5m", "1000");
+        enableTask(ctx.token(), taskAPublicId);
+
+        // 两笔同作用域交易都已开启且 RUNNING
+        mockMvc.perform(get("/api/v1/trade-tasks/" + taskAPublicId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RUNNING"));
+        mockMvc.perform(get("/api/v1/trade-tasks/" + taskBPublicId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RUNNING"));
+
+        // 停用 A：共享作用域仍有开启中的 B → 执行模式行保持 AUTO，B 状态不变
+        mockMvc.perform(post("/api/v1/trade-tasks/" + taskAPublicId + "/disable")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("OFF"));
+        TradeTask taskA = taskByPublicId(taskAPublicId);
+        ExecutionMode shared = executionModeRepository
+                .findByAccountIdAndStrategyIdAndInstrumentId(
+                        taskA.getAccountId(), taskA.getStrategyId(), instrumentId)
+                .orElseThrow();
+        assertThat(shared.getMode()).isEqualTo("AUTO");
+        mockMvc.perform(get("/api/v1/trade-tasks/" + taskBPublicId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(true))
+                .andExpect(jsonPath("$.status").value("RUNNING"))
+                .andExpect(jsonPath("$.pauseReason").value(jsonNull()));
+
+        // B 为同作用域最后一笔开启交易：停用后按旧口径复位 MANUAL
+        mockMvc.perform(post("/api/v1/trade-tasks/" + taskBPublicId + "/disable")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("OFF"));
+        TradeTask taskB = taskByPublicId(taskBPublicId);
+        ExecutionMode reset = executionModeRepository
+                .findByAccountIdAndStrategyIdAndInstrumentId(
+                        taskB.getAccountId(), taskB.getStrategyId(), instrumentId)
+                .orElseThrow();
+        assertThat(reset.getMode()).isEqualTo("MANUAL");
+    }
+
+    /**
+     * V66 D3：交易详情视图的 usedAmount / unrealizedPnl 只计本交易份额行，
+     * 同账户其他交易/无归属份额不出现也不计入。
+     */
+    @Test
+    void detailView_usedAmountAndUnrealizedCountOnlyOwnTradeShare() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("TD8");
+        String strategyAId = seedStrategy(ctx.userId(), instrumentId);
+        String strategyBId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "份额统计账户", "20000");
+        seedCandle(instrumentId, "1d", 110);
+        String taskAPublicId = createTask(ctx.token(), accountPublicId, strategyAId, instrumentId, "1d", "8000");
+        enableTask(ctx.token(), taskAPublicId);
+        String taskBPublicId = createTask(ctx.token(), accountPublicId, strategyBId, instrumentId, "1d", "4000");
+        enableTask(ctx.token(), taskBPublicId);
+        TradeTask taskA = taskByPublicId(taskAPublicId);
+        TradeTask taskB = taskByPublicId(taskBPublicId);
+        taskB.setAllocationId(taskA.getAllocationId());
+        tradeTaskRepository.save(taskB);
+
+        Position rowA = new Position(
+                taskA.getAccountId(), instrumentId, new BigDecimal("2"), new BigDecimal("100"), null);
+        rowA.setDirection("LONG");
+        rowA.setAllocationId(taskA.getAllocationId());
+        rowA.setTradeTaskId(taskA.getId());
+        positionRepository.save(rowA);
+        Position rowB = new Position(
+                taskB.getAccountId(), instrumentId, new BigDecimal("5"), new BigDecimal("100"), null);
+        rowB.setDirection("LONG");
+        rowB.setAllocationId(taskA.getAllocationId());
+        rowB.setTradeTaskId(taskB.getId());
+        positionRepository.save(rowB);
+        Position unowned = new Position(
+                taskA.getAccountId(), instrumentId, new BigDecimal("3"), new BigDecimal("100"), null);
+        unowned.setDirection("LONG");
+        unowned.setAllocationId(taskA.getAllocationId());
+        positionRepository.save(unowned);
+
+        // A: usedAmount = 2 × 100 = 200；浮盈 = (110 − 100) × 2 = 20
+        mockMvc.perform(get("/api/v1/trade-tasks/" + taskAPublicId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.usedAmount").value("200"))
+                .andExpect(jsonPath("$.unrealizedPnl").value("20"));
+        // B: usedAmount = 5 × 100 = 500；浮盈 = (110 − 100) × 5 = 50
+        mockMvc.perform(get("/api/v1/trade-tasks/" + taskBPublicId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.usedAmount").value("500"))
+                .andExpect(jsonPath("$.unrealizedPnl").value("50"));
     }
 
     /** 不勾选同时平仓时保持旧行为：不动持仓。 */
@@ -1023,6 +1269,7 @@ class TradeTaskApiTest {
                 task.getAccountId(), instrumentId, new BigDecimal("30"), new BigDecimal("110"), null);
         shortHeld.setDirection("SHORT");
         shortHeld.setAllocationId(task.getAllocationId());
+        shortHeld.setTradeTaskId(task.getId());
         positionRepository.save(shortHeld);
 
         mockMvc.perform(post("/api/v1/trade-tasks/" + taskPublicId + "/disable")
@@ -1058,6 +1305,7 @@ class TradeTaskApiTest {
         Position inTaskBucket = new Position(
                 task.getAccountId(), instrumentId, new BigDecimal("100"), new BigDecimal("90"), null);
         inTaskBucket.setAllocationId(task.getAllocationId());
+        inTaskBucket.setTradeTaskId(task.getId());
         positionRepository.save(inTaskBucket);
 
         // 同一标的在另一个资金桶（别的策略）再放一行：不在本交易名下
@@ -1299,11 +1547,13 @@ class TradeTaskApiTest {
                 task.getAccountId(), instrumentId, new BigDecimal("10"), new BigDecimal("100"), null);
         longRow.setDirection("LONG");
         longRow.setAllocationId(task.getAllocationId());
+        longRow.setTradeTaskId(task.getId());
         positionRepository.save(longRow);
         Position shortRow = new Position(
                 task.getAccountId(), instrumentId, new BigDecimal("4"), new BigDecimal("110"), null);
         shortRow.setDirection("SHORT");
         shortRow.setAllocationId(task.getAllocationId());
+        shortRow.setTradeTaskId(task.getId());
         positionRepository.save(shortRow);
         Position otherBucketRow = new Position(
                 task.getAccountId(), instrumentId, new BigDecimal("7"), new BigDecimal("105"), null);
@@ -1328,6 +1578,75 @@ class TradeTaskApiTest {
             assertThat(item.get("quantity").asString()).isIn("10", "4");
         }
         assertThat(sides).containsExactlyInAnyOrder("LONG", "SHORT");
+    }
+
+    /**
+     * V66 D3：共享桶下 A、B 各自只看到自己的持仓行（含 positionId / tradeTaskPublicId / tradeTaskName），
+     * 同桶归属未定（trade_task_id 为空）的存量行不出现在 A 的持仓页签。
+     */
+    @Test
+    void positions_sharedBucketShowsOnlyOwnShareAndExcludesUnownedRow() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("TM3");
+        String strategyId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "共享桶持仓账户", "20000");
+        seedCandle(instrumentId, "1d", 100);
+        String strategyBId = seedStrategy(ctx.userId(), instrumentId);
+        String taskAPublicId = createTask(ctx.token(), accountPublicId, strategyId, instrumentId, "1d", "8000");
+        enableTask(ctx.token(), taskAPublicId);
+        String taskBPublicId = createTask(ctx.token(), accountPublicId, strategyBId, instrumentId, "1d", "4000");
+        enableTask(ctx.token(), taskBPublicId);
+        TradeTask taskA = taskByPublicId(taskAPublicId);
+        TradeTask taskB = taskByPublicId(taskBPublicId);
+        assertThat(taskA.getAllocationId()).isNotNull();
+        // 共享桶：B 与 A 指向同一资金桶（同账户 × 标的 × 桶）
+        taskB.setAllocationId(taskA.getAllocationId());
+        tradeTaskRepository.save(taskB);
+        taskB = taskByPublicId(taskBPublicId);
+        assertThat(taskB.getAllocationId()).isEqualTo(taskA.getAllocationId());
+
+        Position rowA = new Position(
+                taskA.getAccountId(), instrumentId, new BigDecimal("7"), new BigDecimal("100"), null);
+        rowA.setDirection("LONG");
+        rowA.setAllocationId(taskA.getAllocationId());
+        rowA.setTradeTaskId(taskA.getId());
+        rowA = positionRepository.save(rowA);
+        Position rowB = new Position(
+                taskB.getAccountId(), instrumentId, new BigDecimal("3"), new BigDecimal("100"), null);
+        rowB.setDirection("LONG");
+        rowB.setAllocationId(taskA.getAllocationId());
+        rowB.setTradeTaskId(taskB.getId());
+        rowB = positionRepository.save(rowB);
+        // 同桶无归属存量行：不得出现在任何交易的页签
+        Position unowned = new Position(
+                taskA.getAccountId(), instrumentId, new BigDecimal("5"), new BigDecimal("99"), null);
+        unowned.setDirection("LONG");
+        unowned.setAllocationId(taskA.getAllocationId());
+        unowned = positionRepository.save(unowned);
+
+        var bodyA = jsonNodeBody(mockMvc.perform(
+                        get("/api/v1/trade-tasks/" + taskAPublicId + "/positions")
+                                .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andReturn());
+        JsonNode itemA = bodyA.get("items").get(0);
+        assertThat(itemA.get("positionId").asLong()).isEqualTo(rowA.getId());
+        assertThat(itemA.get("tradeTaskPublicId").asString()).isEqualTo(taskAPublicId);
+        assertThat(itemA.get("tradeTaskName").asString()).isEqualTo(taskA.getName());
+        assertThat(itemA.get("quantity").asString()).isEqualTo("7");
+
+        var bodyB = jsonNodeBody(mockMvc.perform(
+                        get("/api/v1/trade-tasks/" + taskBPublicId + "/positions")
+                                .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andReturn());
+        JsonNode itemB = bodyB.get("items").get(0);
+        assertThat(itemB.get("positionId").asLong()).isEqualTo(rowB.getId());
+        assertThat(itemB.get("tradeTaskPublicId").asString()).isEqualTo(taskBPublicId);
+        assertThat(itemB.get("quantity").asString()).isEqualTo("3");
+        assertThat(unowned.getId()).isNotNull();
     }
 
     // ------------------------------------------------------------------
@@ -1951,6 +2270,10 @@ class TradeTaskApiTest {
 
     private Account accountByPublicId(String publicId) {
         return accountRepository.findByPublicId(UUID.fromString(publicId)).orElseThrow();
+    }
+
+    private static BigDecimal decimal(JsonNode node) {
+        return new BigDecimal(node.asString());
     }
 
     private String jsonField(MvcResult result, String field) throws Exception {

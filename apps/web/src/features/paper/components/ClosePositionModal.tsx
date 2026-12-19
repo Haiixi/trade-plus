@@ -13,6 +13,7 @@ import {
   toNumber,
 } from '../positionMath';
 import type { LivePositionView } from '../positionMath';
+import { closePositionBodyFor } from '../positionOwnership';
 import type { Order } from '../types';
 
 type ClosePositionModalProps = {
@@ -91,14 +92,13 @@ export function ClosePositionModal({
     setError('');
     setPending(true);
     try {
-      // 空头 / 同标的多空并存：方向与资金桶必须传，后端据此定位具体持仓。
-      // 旧后端（持仓没有 side）不传方向，保持请求体与改动前完全一致（契约缺省 LONG）。
-      const order = await closePosition(accountPublicId, p.instrumentId, {
-        quantity: qty.trim(),
-        ...(price.trim() !== '' ? { price: price.trim() } : {}),
-        ...(p.side ? { direction: p.side } : {}),
-        ...(p.allocationPublicId ? { allocationPublicId: p.allocationPublicId } : {}),
-      });
+      // 空头 / 同标的多空并存：方向与资金桶必须传；V66 D3 持仓带 positionId 时一并提交消歧。
+      // 旧后端（没有 side / positionId）请求体保持与改动前一致（契约缺省 LONG）。
+      const order = await closePosition(
+        accountPublicId,
+        p.instrumentId,
+        closePositionBodyFor(p, { quantity: qty.trim(), price: price.trim() }),
+      );
       onSubmitted(order);
     } catch (err) {
       setError(apiErrorText(err, lang));

@@ -16,7 +16,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from tradepulse_runtime.execution_engine import engine
+from tradepulse_runtime.execution_engine import db, engine
 from tradepulse_runtime.execution_engine import matching
 from tradepulse_runtime.execution_engine.matching import (
     PositionState,
@@ -35,8 +35,10 @@ D = Decimal
 @pytest.fixture(autouse=True)
 def _clear_engine_schema_cache():
     engine._reset_margin_schema_cache()
+    db._reset_position_trade_task_schema_cache()
     yield
     engine._reset_margin_schema_cache()
+    db._reset_position_trade_task_schema_cache()
 
 
 # ---------------------------------------------------------------------------
@@ -515,6 +517,10 @@ def test_dispatch_not_ready_uses_spot_functions_and_no_new_columns():
             return_value=False,
         ) as probe,
         patch(
+            "tradepulse_runtime.execution_engine.engine.db.load_order_trade_task_id",
+            return_value=None,
+        ) as load_trade_task,
+        patch(
             "tradepulse_runtime.execution_engine.engine.db.load_account_position",
             return_value=(D("10000"), D("0"), D("0")),
         ) as load_spot,
@@ -532,8 +538,11 @@ def test_dispatch_not_ready_uses_spot_functions_and_no_new_columns():
         engine.process_order(conn, order)
 
     probe.assert_called_once()
+    load_trade_task.assert_called_once_with(conn, 11)
     load_spot.assert_called_once()
+    assert load_spot.call_args.kwargs["trade_task_id"] is None
     fill.assert_called_once()
+    assert fill.call_args.kwargs["trade_task_id"] is None
     load_fields.assert_not_called()
     load_margin.assert_not_called()
     margin_fill.assert_not_called()
@@ -561,6 +570,7 @@ def test_dispatch_ready_uses_margin_functions():
                 "leverage": None,
                 "margin": None,
                 "order_source": "MANUAL",
+                "trade_task_id": 77,
             },
         ) as load_fields,
         patch(
@@ -581,12 +591,14 @@ def test_dispatch_ready_uses_margin_functions():
     margin_fill.assert_called_once()
     load_spot.assert_not_called()
     spot_fill.assert_not_called()
+    assert load_margin.call_args.kwargs["trade_task_id"] == 77
     kwargs = margin_fill.call_args.kwargs
     assert kwargs["direction"] == "LONG"
     assert kwargs["position_effect"] == "OPEN"
     assert kwargs["leverage"] == 1
     assert kwargs["order_margin"] is not None
     assert kwargs["order_margin"] > 0
+    assert kwargs["trade_task_id"] == 77
     conn.commit.assert_called()
 
 
@@ -607,6 +619,7 @@ def test_dispatch_ready_margin_rejection_skips_fill():
                 "leverage": 2,
                 "margin": None,
                 "order_source": "MANUAL",
+                "trade_task_id": None,
             },
         ),
         patch(
@@ -651,3 +664,73 @@ def test_not_ready_cache_reprobes_after_ttl_and_keeps_ready_forever():
         # Once ready, later calls never probe again.
         assert engine._margin_schema_ready(conn) is True
         assert probe.call_count == 2
+
+
+def test_dispatch_spot_passes_trade_task_id_to_load_and_apply():
+    conn = MagicMock()
+    order = _paper_order(side="BUY", quantity=D("1"), price=D("100"))
+
+    with (
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.margin_schema_ready",
+            return_value=False,
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.load_order_trade_task_id",
+            return_value=55,
+        ) as load_trade_task,
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.load_account_position",
+            return_value=(D("1000"), D("0"), D("0")),
+        ) as load_spot,
+        patch("tradepulse_runtime.execution_engine.engine.db.apply_fill") as fill,
+    ):
+        engine.process_order(conn, order)
+
+    load_trade_task.assert_called_once_with(conn, 11)
+    assert load_spot.call_args.kwargs["trade_task_id"] == 55
+    assert fill.call_args.kwargs["trade_task_id"] == 55
+
+
+def test_position_trade_task_probe_cache_reprobes_after_ttl_and_logs_switch(caplog):
+    conn = MagicMock()
+    monotonic_values = iter([1000.0, 1030.0, 1061.0, 5000.0])
+    caplog.set_level("INFO", logger="tradepulse_runtime.execution_engine.db")
+
+    with (
+        patch(
+            "tradepulse_runtime.execution_engine.db._position_trade_task_column_exists",
+            side_effect=[False, True],
+        ) as probe,
+        patch(
+            "tradepulse_runtime.execution_engine.db.time.monotonic",
+            side_effect=lambda: next(monotonic_values),
+        ),
+    ):
+        assert db.position_trade_task_schema_ready(conn) is False
+        # Within the 60s TTL the not-ready result is reused without probing.
+        assert db.position_trade_task_schema_ready(conn) is False
+        assert probe.call_count == 1
+        # After 60s the probe runs again and picks up V66 without a restart.
+        assert db.position_trade_task_schema_ready(conn) is True
+        assert probe.call_count == 2
+        # Once ready, later calls never probe again.
+        assert db.position_trade_task_schema_ready(conn) is True
+        assert probe.call_count == 2
+
+    messages = [r.getMessage() for r in caplog.records]
+    assert sum("not ready: using legacy position key" in m for m in messages) == 1
+    assert sum("schema ready: switching to trade-scoped positions" in m for m in messages) == 1
+
+
+def test_position_trade_task_probe_error_keeps_legacy_key_and_reprobes():
+    conn = MagicMock()
+
+    with patch(
+        "tradepulse_runtime.execution_engine.db._position_trade_task_column_exists",
+        side_effect=RuntimeError("probe failed"),
+    ) as probe:
+        assert db.position_trade_task_schema_ready(conn) is False
+        # Cached not-ready for the TTL: no immediate second probe.
+        assert db.position_trade_task_schema_ready(conn) is False
+        assert probe.call_count == 1

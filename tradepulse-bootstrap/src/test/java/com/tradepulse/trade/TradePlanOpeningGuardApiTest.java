@@ -393,6 +393,8 @@ class TradePlanOpeningGuardApiTest {
         longRow.setDirection("LONG");
         longRow.setLeverage(2);
         longRow.setMargin(new BigDecimal("50"));
+        // V66 D3：只平仓分支按交易归属选本交易份额，伪造持仓归到当前交易
+        longRow.setTradeTaskId(task.getId());
         positionRepository.save(longRow);
 
         String planPublicId = saveManualPlan(

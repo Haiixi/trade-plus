@@ -265,13 +265,17 @@ export function positionDirection(side: string | null | undefined): TradeDirecti
 
 /**
  * 持仓行的稳定 key / data-testid 后缀：同标的可多空并存，必须带方向；
- * 同向多桶时再带资金桶 publicId。默认桶（缺失 / null / 空串）保持原样，
- * 现有端到端脚本的 data-testid 不变。
+ * V66 D3 起优先用 positionId（同标的同方向同桶的多笔交易份额也能分辨），
+ * positionId 缺失（旧后端）时回退旧键：同向多桶带资金桶 publicId，默认桶保持原样。
  */
 export function positionRowKey(
-  p: Pick<Position, 'instrumentId' | 'side'> & Partial<Pick<Position, 'allocationPublicId'>>,
+  p: Pick<Position, 'instrumentId' | 'side'> &
+    Partial<Pick<Position, 'allocationPublicId' | 'positionId'>>,
 ): string {
   const base = `${p.instrumentId}-${positionDirection(p.side)}`;
+  if (p.positionId != null) {
+    return `${base}-pos-${p.positionId}`;
+  }
   return p.allocationPublicId ? `${base}-${p.allocationPublicId}` : base;
 }
 

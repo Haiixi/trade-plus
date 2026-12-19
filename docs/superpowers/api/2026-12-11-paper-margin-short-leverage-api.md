@@ -163,10 +163,13 @@ POST /api/v1/paper/accounts/{publicId}/positions/{instrumentId}/close
 | `quantity` | string | 否 | > 0 的十进制 | 缺省为全部持仓 |
 | `direction` | string | 否 | `LONG` / `SHORT` | 缺省 `LONG` |
 | `allocationPublicId` | string | 否 | UUID | 缺省不限资金桶；用于在多桶同标的中指定桶 |
+| `positionId` | number | 否 | 正整数 | V66 起追加：目标持仓行 id；同标的同方向多份额（分属不同交易或归属未定）时显式消歧 |
 
 ### 3.2 持仓定位
 
-按「账户、标的、方向、资金桶」定位持仓行（`PaperPositionService.requirePosition`）：
+> 2026-12-19 起（V66 / D3）本条已修订：持仓定位改为按候选（账户、标的、方向、数量 > 0，可选资金桶）解析，多候选 409 中文提示「该标的该方向存在多笔持仓（分属不同交易或归属未定），请指定持仓 positionId」，可用请求体的 `positionId` 精确指定目标份额；平仓单落库即带目标份额的 `allocation_id` 与 `trade_task_id`。完整规则与字段见 [2026-12-19 持仓按交易归属 API](./2026-12-19-trade-position-ownership-api.md)。
+
+原（已废弃）按「账户、标的、方向、资金桶」定位持仓行（`PaperPositionService.requirePosition`）：
 
 1. 先按 `direction` 过滤（缺省 `LONG`），并在结果里只保留数量 > 0 的行；
 2. 传了 `allocationPublicId` 时再按桶过滤（桶不存在或不属于该账户：404「资金桶不存在」）；
@@ -182,7 +185,7 @@ POST /api/v1/paper/accounts/{publicId}/positions/{instrumentId}/close
 - 数量超过持仓：400「平仓数量不能超过持仓数量」；
 - A 股部分平仓数量不是 100 的整数倍：400「A 股平仓数量必须是 100 股的整数倍」（一次全平允许零股）；
 - A 股请求 `direction = SHORT`：400「A 股账户不支持做空」；
-- 已有同账户、同标的、同方向、同桶的 `NEW` 平仓单：409「已有一笔平仓单在等待成交，请稍候」。判重规则（`PaperPositionService.hasPendingCloseOrder`）按方向与开平判断：`position_effect = CLOSE` 的 `NEW` 单算平仓单；旧订单 `position_effect` 为空且 `side = SELL` 也算平多单；一笔待成交的买入开多单不会挡住空头平仓。
+- 已有同一目标份额（同账户、同标的、同方向、同桶且 `trade_task_id` NULL 安全相等）的 `NEW` 平仓单：409「已有一笔平仓单在等待成交，请稍候」。判重规则（`PaperPositionService.hasPendingCloseOrder`）按方向与开平判断：`position_effect = CLOSE` 的 `NEW` 单算平仓单；旧订单 `position_effect` 为空且 `side = SELL` 也算平多单；一笔待成交的买入开多单不会挡住空头平仓。V66 起别的交易或归属未定的待成交平仓单不挡本份额（见 [2026-12-19 持仓按交易归属 API](./2026-12-19-trade-position-ownership-api.md)）。
 
 ## 4. 持仓
 

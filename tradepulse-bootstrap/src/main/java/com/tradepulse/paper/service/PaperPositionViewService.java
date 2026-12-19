@@ -5,7 +5,9 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.springframework.data.domain.PageRequest;
@@ -23,6 +25,8 @@ import com.tradepulse.position.domain.PositionPlanMatcher;
 import com.tradepulse.position.repo.PositionPlanRepository;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.service.AccountValuationService;
+import com.tradepulse.trade.domain.TradeTask;
+import com.tradepulse.trade.repo.TradeTaskRepository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -69,6 +73,7 @@ public class PaperPositionViewService {
     private final PositionPlanRepository planRepository;
     private final StrategyAllocationRepository allocationRepository;
     private final AccountValuationService valuationService;
+    private final TradeTaskRepository tradeTaskRepository;
     private final JsonMapper jsonMapper;
 
     /** 账户详情用增强持仓（按标的 id 升序，与既有排序一致）。 */
@@ -76,14 +81,27 @@ public class PaperPositionViewService {
     public List<PositionResponse> enhancedPositions(Account account) {
         List<Position> positions =
                 positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId());
+        // V66 D3：批量解析归属交易 publicId / 名称，避免逐行查询
+        List<Long> tradeTaskIds = positions.stream()
+                .map(Position::getTradeTaskId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, TradeTask> tradeTasks = new HashMap<>();
+        if (!tradeTaskIds.isEmpty()) {
+            for (TradeTask task : tradeTaskRepository.findAllById(tradeTaskIds)) {
+                tradeTasks.put(task.getId(), task);
+            }
+        }
         List<PositionResponse> items = new ArrayList<>(positions.size());
         for (Position position : positions) {
-            items.add(toEnhancedResponse(account, position));
+            items.add(toEnhancedResponse(account, position, tradeTasks));
         }
         return items;
     }
 
-    private PositionResponse toEnhancedResponse(Account account, Position position) {
+    private PositionResponse toEnhancedResponse(
+            Account account, Position position, Map<Long, TradeTask> tradeTasks) {
         // 现价：最新价（5m/15m/1h/4h/1d 中 open_time 最新，需求 §16.4 随行情刷新）；
         // 取不到退估值口径 markPrice（1d → 1h），都取不到回退均价
         Optional<BigDecimal> mark = valuationService.latestClose(position.getInstrumentId())
@@ -127,10 +145,13 @@ public class PaperPositionViewService {
             targetPrice = stopTarget[1];
         }
 
-        // 成交来源统计：fills 经 orders 关联；只统计同方向的成交（orders.direction 缺省 LONG）
-        FillRepository.FillSummary fills = fillRepository
-                .summarizeByAccountAndInstrumentAndDirection(
-                        account.getId(), position.getInstrumentId(), direction);
+        // 成交来源统计：fills 经 orders 关联；只统计同方向的成交（orders.direction 缺省 LONG）。
+        // V66 D3：有交易归属的行只统计同一交易的订单成交；无归属保持现有取法。
+        FillRepository.FillSummary fills = position.getTradeTaskId() == null
+                ? fillRepository.summarizeByAccountAndInstrumentAndDirection(
+                        account.getId(), position.getInstrumentId(), direction)
+                : fillRepository.summarizeByAccountAndInstrumentAndDirectionAndTradeTask(
+                        account.getId(), position.getInstrumentId(), direction, position.getTradeTaskId());
         long fillCount = fills == null ? 0 : fills.getFillCount();
         Instant firstFillAt = fills == null ? null : fills.getFirstAt();
         Instant lastFillAt = fills == null ? null : fills.getLastAt();
@@ -141,6 +162,9 @@ public class PaperPositionViewService {
                         .map(allocation -> allocation.getPublicId().toString())
                         .orElse(null);
 
+        TradeTask owner = position.getTradeTaskId() == null
+                ? null
+                : tradeTasks.get(position.getTradeTaskId());
         return new PositionResponse(
                 position.getInstrumentId(),
                 decimalString(quantity),
@@ -168,7 +192,10 @@ public class PaperPositionViewService {
                         ? null
                         : decimalString(position.getLiquidationPrice()),
                 marginReturnPct,
-                allocationPublicId);
+                allocationPublicId,
+                position.getId(),
+                owner == null ? null : owner.getPublicId().toString(),
+                owner == null ? null : owner.getName());
     }
 
     /** 持仓方向：取自 direction 列；为空按 LONG（旧持仓）。 */
@@ -192,7 +219,13 @@ public class PaperPositionViewService {
         List<PositionPlan> plans = planRepository
                 .findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
                         accountId, instrumentId, PositionPlan.Status.EXECUTED.name(), PageRequest.of(0, 50));
-        return PositionPlanMatcher.latestFor(plans, position);
+        // V66 D3：有交易归属的行只取同一交易的计划；无归属保持现有取法
+        List<PositionPlan> scoped = position.getTradeTaskId() == null
+                ? plans
+                : plans.stream()
+                        .filter(plan -> Objects.equals(position.getTradeTaskId(), plan.getTradeTaskId()))
+                        .toList();
+        return PositionPlanMatcher.latestFor(scoped, position);
     }
 
     /** 计划 input JSON 的 stop / target；JSON 非法或字段缺失 / 非数字时为 null（不阻断视图）。 */

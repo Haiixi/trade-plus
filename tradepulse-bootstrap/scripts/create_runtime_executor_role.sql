@@ -32,4 +32,6 @@ GRANT SELECT, UPDATE ON TABLE accounts, positions, orders TO runtime_executor;
 GRANT INSERT ON TABLE orders TO runtime_executor;
 GRANT SELECT, INSERT ON TABLE fills TO runtime_executor;
 GRANT INSERT, UPDATE ON TABLE positions TO runtime_executor;
+-- The engine deletes the share row when a position is fully closed or liquidated.
+GRANT DELETE ON TABLE positions TO runtime_executor;
 GRANT USAGE, SELECT ON SEQUENCE accounts_id_seq, positions_id_seq, orders_id_seq, fills_id_seq TO runtime_executor;

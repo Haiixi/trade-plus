@@ -225,6 +225,7 @@ class SignalPlanPollerTradeBoundaryTest {
                 new BigDecimal("2"), new BigDecimal("100"), fixture.strategy().getId());
         longPosition.setDirection("LONG");
         longPosition.setAllocationId(fixture.task().getAllocationId());
+        longPosition.setTradeTaskId(fixture.task().getId());
         longPosition = positionRepository.save(longPosition);
 
         // 1) 开启前收盘的 SELL 信号：不得触发 B22 反向平仓

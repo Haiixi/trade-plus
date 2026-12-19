@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -288,7 +289,7 @@ public class PaperService {
     public OrderResponse createOrder(AuthUserPrincipal principal, CreateOrderRequest request) {
         return doCreateOrder(
                 principal, request, null, null, null, null,
-                OrderRiskEvaluationRequest.SOURCE_DIRECT, false, null);
+                OrderRiskEvaluationRequest.SOURCE_DIRECT, false, null, null, null);
     }
 
     /**
@@ -348,9 +349,59 @@ public class PaperService {
             Long planStrategyId,
             boolean autoExecuted,
             Long allocationId) {
+        return createOrder(principal, request, planStop, planLeverage, planPeriod, planStrategyId,
+                autoExecuted, allocationId, null);
+    }
+
+    /**
+     * 计划执行入口（带资金桶与交易归属，V66 D3）：订单在首次落库前即带好
+     * {@code allocation_id} 与 {@code trade_task_id}，不再由调用方事后补写。
+     */
+    @Transactional
+    public OrderResponse createOrder(
+            AuthUserPrincipal principal,
+            CreateOrderRequest request,
+            BigDecimal planStop,
+            Integer planLeverage,
+            String planPeriod,
+            Long planStrategyId,
+            boolean autoExecuted,
+            Long allocationId,
+            Long tradeTaskId) {
         return doCreateOrder(
                 principal, request, planStop, planLeverage, planPeriod, planStrategyId,
-                OrderRiskEvaluationRequest.SOURCE_PLAN, autoExecuted, allocationId);
+                OrderRiskEvaluationRequest.SOURCE_PLAN, autoExecuted, allocationId, tradeTaskId, null);
+    }
+
+    /**
+     * 人工平仓 / 内部按份额平仓入口（V66 D3）：目标份额行已由调用方解析并校验；
+     * {@code targetPositionId} 用于锁定目标行，订单在首次落库前带上该行的资金桶、交易归属与杠杆，
+     * 避免同桶存在多笔交易份额时再次按「账户 + 标的 + 方向 + 桶」误选或报多行冲突。
+     */
+    @Transactional
+    public OrderResponse createCloseOrder(
+            AuthUserPrincipal principal, CreateOrderRequest request, Long targetPositionId) {
+        return doCreateOrder(
+                principal, request, null, null, null, null,
+                OrderRiskEvaluationRequest.SOURCE_DIRECT, false, null, null, targetPositionId);
+    }
+
+    /**
+     * 解析平仓 / 强制删除的目标份额行（V66 D3）：指定 positionId 时校验归属与匹配关系；
+     * 未指定时只在候选唯一时返回，多候选 409 要求显式指定持仓，无候选 404。
+     */
+    @Transactional(readOnly = true)
+    public Position requireCloseTarget(
+            Long accountId, String instrumentId, String direction, Long allocationId, Long positionId) {
+        Position target = resolveCloseTarget(accountId, instrumentId, direction, allocationId, positionId, false);
+        if (target == null) {
+            throw new ApiException(
+                    ErrorCode.NOT_FOUND,
+                    HttpStatus.NOT_FOUND,
+                    "Position not found for this account and instrument")
+                    .withMessageZh("该账户没有这个标的的持仓");
+        }
+        return target;
     }
 
     private OrderResponse doCreateOrder(
@@ -362,7 +413,9 @@ public class PaperService {
             Long planStrategyId,
             String riskSource,
             boolean autoExecuted,
-            Long allocationId) {
+            Long allocationId,
+            Long tradeTaskId,
+            Long targetPositionId) {
         UUID accountPublicId = parseUuid(request.accountPublicId(), "accountPublicId");
         Account account =
                 accountRepository
@@ -448,9 +501,17 @@ public class PaperService {
         } else {
             price = parsePositiveDecimal(request.price(), "price");
         }
-        // 订单语义（需求 A12）：方向 / 开平 / 杠杆三元组在 Java 层补齐后落库
-        OrderIntent intent = resolveOrderIntent(
-                request, side, account, mode, instrument.getInstrumentId(), allocationId);
+        // 订单语义（需求 A12）：方向 / 开平 / 杠杆三元组在 Java 层补齐后落库；
+        // V66 D3：CLOSE 订单按目标份额行取杠杆（单候选自动定位，多候选 409，不任选一行）
+        ResolvedIntent resolved = resolveOrderIntent(
+                request, side, account, mode, instrument.getInstrumentId(), allocationId, targetPositionId);
+        OrderIntent intent = resolved.intent();
+        Long effectiveAllocationId = allocationId;
+        Long effectiveTradeTaskId = tradeTaskId;
+        if (EFFECT_CLOSE.equals(intent.positionEffect()) && resolved.closeTarget() != null) {
+            effectiveAllocationId = resolved.closeTarget().getAllocationId();
+            effectiveTradeTaskId = resolved.closeTarget().getTradeTaskId();
+        }
         // 熔断 / 冷静期闸门：PAPER 与 LIVE 都要过；开仓被拦时拒绝下单
         String blockReason =
                 orderOpeningGate.blockReason(
@@ -536,6 +597,9 @@ public class PaperService {
                 OrderRiskEvaluationRequest.SOURCE_PLAN.equals(riskSource)
                         ? ORDER_SOURCE_PLAN
                         : ORDER_SOURCE_MANUAL);
+        // V66 D3：归属在首次落库前写全（预平 / 只平仓 / 开仓 / 停用并平仓同一口径）
+        order.setAllocationId(effectiveAllocationId);
+        order.setTradeTaskId(effectiveTradeTaskId);
         if (liveConnection != null) {
             order.setConnectionId(liveConnection.getId());
             order.setVenue(normalizeLiveVenue(liveConnection.getVenue()));
@@ -788,13 +852,15 @@ public class PaperService {
                     .withMessageZh("超出每分钟下单笔数限额");
         }
         if (rule.getMaxPositionValuePerInstrument() != null && SIDE_BUY.equals(side)) {
-            // LIVE 仅现货多头：按默认桶的多头持仓换算（同账户同标的多行时不再取单条）
+            // LIVE 仅现货多头：按默认桶的多头持仓合计换算（共享桶下可能有多行，不取单条）
             BigDecimal posQty =
                     positionRepository
-                            .findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
+                            .findAllByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
                                     account.getId(), instrumentId, DIRECTION_LONG)
+                            .stream()
                             .map(Position::getQuantity)
-                            .orElse(BigDecimal.ZERO);
+                            .filter(Objects::nonNull)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
             BigDecimal projected = posQty.add(quantity).multiply(price).abs();
             if (projected.compareTo(rule.getMaxPositionValuePerInstrument()) > 0) {
                 throw new ApiException(
@@ -1112,6 +1178,87 @@ public class PaperService {
             String direction, String positionEffect, Integer leverage, boolean explicit) {
     }
 
+    /** 解析后的订单语义与（CLOSE 时的）目标份额行。 */
+    private record ResolvedIntent(OrderIntent intent, Position closeTarget) {
+    }
+
+    /**
+     * 平仓目标份额解析（V66 D3，人工平仓 / 强制删除与通用 CLOSE 下单共用）：
+     * 指定 positionId 时校验属于本账户、数量 > 0（404）且方向 / 资金桶与请求一致（400）；
+     * 未指定时按「账户、标的、方向、数量 > 0、可选资金桶」取候选，唯一才返回，
+     * 多候选 409（中文提示显式指定 positionId），无候选在 allowEmpty 时返回 null 否则 404。
+     */
+    private Position resolveCloseTarget(
+            Long accountId,
+            String instrumentId,
+            String direction,
+            Long allocationId,
+            Long positionId,
+            boolean allowEmpty) {
+        if (positionId != null) {
+            Position target = positionRepository.findById(positionId).orElse(null);
+            if (target == null
+                    || !accountId.equals(target.getAccountId())
+                    || target.getQuantity() == null
+                    || target.getQuantity().signum() <= 0) {
+                throw new ApiException(
+                        ErrorCode.NOT_FOUND,
+                        HttpStatus.NOT_FOUND,
+                        "Position not found for this account")
+                        .withMessageZh("该账户没有这个标的的持仓");
+            }
+            if (!instrumentId.equals(target.getInstrumentId())) {
+                throw new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.BAD_REQUEST,
+                        "position does not match request instrument")
+                        .withMessageZh("持仓与请求的标的不一致");
+            }
+            String targetDirection = target.getDirection() == null || target.getDirection().isBlank()
+                    ? DIRECTION_LONG
+                    : target.getDirection().trim().toUpperCase(Locale.ROOT);
+            if (!direction.equals(targetDirection)) {
+                throw new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.BAD_REQUEST,
+                        "position direction does not match request")
+                        .withMessageZh("持仓方向与请求不一致");
+            }
+            if (allocationId != null && !Objects.equals(allocationId, target.getAllocationId())) {
+                throw new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.BAD_REQUEST,
+                        "position allocation does not match request")
+                        .withMessageZh("持仓不属于指定的资金桶");
+            }
+            return target;
+        }
+        List<Position> candidates = positionRepository
+                .findByAccountIdAndInstrumentIdAndDirection(accountId, instrumentId, direction)
+                .stream()
+                .filter(p -> p.getQuantity() != null && p.getQuantity().signum() > 0)
+                .filter(p -> allocationId == null || Objects.equals(allocationId, p.getAllocationId()))
+                .toList();
+        if (candidates.isEmpty()) {
+            if (allowEmpty) {
+                return null;
+            }
+            throw new ApiException(
+                    ErrorCode.NOT_FOUND,
+                    HttpStatus.NOT_FOUND,
+                    "Position not found for this account and instrument")
+                    .withMessageZh("该账户没有这个标的的持仓");
+        }
+        if (candidates.size() > 1) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "Multiple positions for this instrument and direction; specify positionId")
+                    .withMessageZh("该标的该方向存在多笔持仓（分属不同交易或归属未定），请指定持仓 positionId");
+        }
+        return candidates.get(0);
+    }
+
     /**
      * 推断并校验订单方向 / 开平 / 杠杆（需求 A12，按设计文档的规划假设）：
      *
@@ -1122,13 +1269,14 @@ public class PaperService {
      *   <li>都传：必须匹配合法组合（开多 / 平多 / 开空 / 平空）。</li>
      * </ul>
      */
-    private OrderIntent resolveOrderIntent(
+    private ResolvedIntent resolveOrderIntent(
             CreateOrderRequest request,
             String side,
             Account account,
             String mode,
             String instrumentId,
-            Long allocationId) {
+            Long allocationId,
+            Long targetPositionId) {
         String rawDirection = request.direction();
         String rawEffect = request.positionEffect();
         boolean hasDirection = rawDirection != null && !rawDirection.isBlank();
@@ -1159,19 +1307,13 @@ public class PaperService {
             }
         }
 
-        // CLOSE 落库杠杆取持仓杠杆（同账户、标的、桶、方向）；定位不到时用请求值（缺省 1）
+        // CLOSE 落库杠杆取目标份额行的杠杆（V66 D3）：指定/单一候选目标份额；定位不到才用请求值
+        Position closeTarget = null;
         if (EFFECT_CLOSE.equals(positionEffect)) {
-            Position held = allocationId == null
-                    ? positionRepository
-                            .findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(
-                                    account.getId(), instrumentId, direction)
-                            .orElse(null)
-                    : positionRepository
-                            .findByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
-                                    account.getId(), instrumentId, allocationId, direction)
-                            .orElse(null);
-            if (held != null && held.getLeverage() != null) {
-                leverage = held.getLeverage();
+            closeTarget = resolveCloseTarget(
+                    account.getId(), instrumentId, direction, allocationId, targetPositionId, true);
+            if (closeTarget != null && closeTarget.getLeverage() != null) {
+                leverage = closeTarget.getLeverage();
             }
         }
 
@@ -1192,7 +1334,8 @@ public class PaperService {
                     "LIVE orders do not support shorting or leverage yet")
                     .withMessageZh("实盘暂不支持做空与杠杆");
         }
-        return new OrderIntent(direction, positionEffect, leverage, explicit);
+        return new ResolvedIntent(
+                new OrderIntent(direction, positionEffect, leverage, explicit), closeTarget);
     }
 
     /** 保证金预检（需求 A12）：所需保证金 = 数量 × 价格 ÷ 杠杆，18 位小数向下取整（与引擎一致）。 */

@@ -17,6 +17,7 @@ import {
 } from '../../../shared/enumLabels';
 import { useI18n } from '../../../shared/i18n';
 import { formatAmount, formatPnl, formatPrice, formatQty, positionRowKey, toNumber } from '../../paper/positionMath';
+import { hasPositionOwnershipInfo, positionOwnerLabel } from '../../paper/positionOwnership';
 import {
   SHADOW_CLOSE_REASON_LABELS,
   SHADOW_SIDE_LABELS,
@@ -873,7 +874,12 @@ function PositionTable({ items }: { items: TradePositionItem[] }) {
         <tbody>
           {items.map((item) => (
             <tr key={positionRowKey(item)}>
-              <td data-label={t('trades_pos_col_instrument')} className="mono">{item.instrumentId}</td>
+              <td data-label={t('trades_pos_col_instrument')} className="mono">
+                {item.instrumentId}
+                {hasPositionOwnershipInfo(item) ? (
+                  <div className="small muted">{positionOwnerLabel(item, lang)}</div>
+                ) : null}
+              </td>
               <td data-label={t('trades_pos_col_side')}>{enumLabel(POSITION_SIDE_LABELS, item.side, lang)}</td>
               <td data-label={t('trades_pos_col_qty')} className="mono">{formatQty(item.quantity) ?? '—'}</td>
               <td data-label={t('trades_pos_col_avg')} className="mono">{formatPrice(item.avgPrice) ?? '—'}</td>

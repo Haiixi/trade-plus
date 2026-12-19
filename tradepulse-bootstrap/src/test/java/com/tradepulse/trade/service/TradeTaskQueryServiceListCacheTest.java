@@ -110,9 +110,10 @@ class TradeTaskQueryServiceListCacheTest {
         when(mode.getMode()).thenReturn("MANUAL");
         when(executionModeService.resolve(1L, 42L, "BINANCE:SPOT:BTCUSDT")).thenReturn(mode);
 
-        when(positionRepository.usedNotionalByAllocationAndInstrument(3L, "BINANCE:SPOT:BTCUSDT"))
-                .thenReturn(BigDecimal.ZERO);
-        when(positionRepository.findByAllocationId(3L)).thenReturn(List.of());
+        when(positionRepository.findByAccountIdAndInstrumentIdAndTradeTaskIdOrderByIdAsc(
+                1L, "BINANCE:SPOT:BTCUSDT", 10L)).thenReturn(List.of());
+        when(positionRepository.findByAccountIdAndInstrumentIdAndTradeTaskIdOrderByIdAsc(
+                1L, "BINANCE:SPOT:BTCUSDT", 11L)).thenReturn(List.of());
         when(signalRepository.findFirstBySubscriptionIdOrderByCreatedAtDesc(2L))
                 .thenReturn(Optional.empty());
         when(shadowOrderRepository.findByTradeTaskIdIn(List.of(10L, 11L))).thenReturn(List.of());
@@ -136,8 +137,13 @@ class TradeTaskQueryServiceListCacheTest {
         verify(signalRepository, times(1))
                 .findFirstBySubscriptionIdOrderByCreatedAtDesc(2L);
         verify(positionRepository, times(1))
-                .usedNotionalByAllocationAndInstrument(3L, "BINANCE:SPOT:BTCUSDT");
-        verify(positionRepository, times(1)).findByAllocationId(3L);
+                .findByAccountIdAndInstrumentIdAndTradeTaskIdOrderByIdAsc(
+                        1L, "BINANCE:SPOT:BTCUSDT", 10L);
+        verify(positionRepository, times(1))
+                .findByAccountIdAndInstrumentIdAndTradeTaskIdOrderByIdAsc(
+                        1L, "BINANCE:SPOT:BTCUSDT", 11L);
+        verify(positionRepository, never()).usedNotionalByAllocationAndInstrument(any(), any());
+        verify(positionRepository, never()).findByAllocationId(any());
         // 逐条交易查询改为批量
         verify(shadowOrderRepository, times(1)).findByTradeTaskIdIn(List.of(10L, 11L));
         verify(orderRepository, times(1)).findByTradeTaskIdIn(List.of(10L, 11L));

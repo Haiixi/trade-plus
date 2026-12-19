@@ -27,7 +27,7 @@ Account（资金池：现金 + 账户级总风控）
 
 | # | 决策 | 选择 | 理由 |
 | --- | --- | --- | --- |
-| D1 | 同标的跨策略的持仓 | **账本隔离**：每个桶独立持仓（`(allocation_id, instrument_id)` 唯一）；实盘由交易所净额撮合，桶统计按订单归因 | 用户要的是「互不影响 + 分策略统计」；净额合并只能做弱归因 |
+| D1 | 同标的跨策略的持仓 | **账本隔离**：每个桶独立持仓；V66 起（2026-12-19）桶是共享额度与统计容器，同一桶同标的同方向按交易归属拆份额行（`trade_task_id`），不再是「桶内唯一一行」，见 [2026-12-19 持仓按交易归属设计](./2026-12-19-trade-position-ownership-design.md) | 用户要的是「互不影响 + 分策略统计」；净额合并只能做弱归因 |
 | D2 | 分配方式 | **固定金额（USDT）**，页面显示占账户权益百分比；可手动调整/释放 | 金额直观、可校验；百分比随盈亏漂移，先不做 |
 | D3 | 一个策略几个桶 | 同一账户同一策略**唯一**；不同账户可各自建桶 | 避免同账户重复扣减与统计歧义 |
 | D4 | 再平衡 | P0/P1 **仅手动**调整/释放；自动再平衡放 P2 | 降低首期风险 |
@@ -75,7 +75,7 @@ create table strategy_allocations (
 | --- | --- |
 | `orders` | `allocation_id bigint null` + 索引 |
 | `position_plans` | `allocation_id bigint null` + 索引 |
-| `positions` | `allocation_id bigint null`；唯一键改为 `(allocation_id, instrument_id)`（历史行回填默认桶后重建） |
+| `positions` | `allocation_id bigint null`；原计划改为 `(allocation_id, instrument_id)` 唯一键，但 V49 已删除旧唯一约束、本批未新增唯一约束，V66（2026-12-19）改为按交易归属拆份额（`trade_task_id`，NULL = 归属未定），同一桶同标的同方向允许多行；见 [2026-12-19 持仓按交易归属设计](./2026-12-19-trade-position-ownership-design.md) |
 
 `strategy_subscriptions.execution_json` 新增 `allocationPublicId`；旧数据只带 `accountPublicId` 时按 D5 懒迁移。
 

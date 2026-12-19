@@ -124,11 +124,17 @@ def _liquidate_position(conn: psycopg.Connection, candidate: dict[str, Any]) -> 
     position_id = int(candidate["position_id"])
     account_id = int(candidate["account_id"])
     allocation_id = _optional_int(candidate.get("allocation_id"))
+    trade_task_id = _optional_int(candidate.get("trade_task_id"))
 
     # Lock the account and the position row, then re-read the authoritative
     # state: the row may have been closed after the candidate query.
     cash, position = db.load_margin_position(
-        conn, account_id, instrument_id, allocation_id, direction
+        conn,
+        account_id,
+        instrument_id,
+        allocation_id,
+        direction,
+        trade_task_id=trade_task_id,
     )
     if position.quantity <= 0:
         logger.info(
@@ -175,6 +181,7 @@ def _liquidate_position(conn: psycopg.Connection, candidate: dict[str, Any]) -> 
         auto_executed=False,
         strategy_id=_optional_int(candidate.get("strategy_id")),
         allocation_id=allocation_id,
+        trade_task_id=trade_task_id,
     )
     if order_id is None:
         # UNIQUE (client_order_id): this position already has a liquidation
@@ -202,6 +209,7 @@ def _liquidate_position(conn: psycopg.Connection, candidate: dict[str, Any]) -> 
         order_margin=None,
         strategy_id=_optional_int(candidate.get("strategy_id")),
         allocation_id=allocation_id,
+        trade_task_id=trade_task_id,
     )
     # On a liquidation order the margin column records the refunded cash
     # (per the implementation instruction; slightly different from the design).

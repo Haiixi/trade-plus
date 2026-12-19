@@ -28,10 +28,16 @@ import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
 import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.domain.Order;
 import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
+import com.tradepulse.position.domain.StrategyAllocation;
+import com.tradepulse.position.repo.StrategyAllocationRepository;
+import com.tradepulse.strategy.domain.Strategy;
+import com.tradepulse.strategy.repo.StrategyRepository;
+import com.tradepulse.strategy.support.ExecutionConfigFactory;
 
 /**
  * 模拟盘做空与杠杆（需求 A12）的订单语义：方向 / 开平 / 杠杆推断与校验、
@@ -60,6 +66,12 @@ class PaperOrderSemanticsApiTest {
 
     @Autowired
     private OrderRepository orderRepository;
+
+    @Autowired
+    private StrategyRepository strategyRepository;
+
+    @Autowired
+    private StrategyAllocationRepository allocationRepository;
 
     @MockitoBean
     private OkxVerifyClient okxVerifyClient;
@@ -378,6 +390,64 @@ class PaperOrderSemanticsApiTest {
         assertThat(orders.get(0).getOrderSource()).isEqualTo("MANUAL");
     }
 
+    /**
+     * V66 D3：通用下单提交 CLOSE（旧式仅 SELL 推断同样）遇同标的同方向多个候选 → 409 且不创建订单。
+     */
+    @Test
+    void directCloseWithMultipleCandidates_returns409NoOrder() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createCryptoAccount(token);
+        Long internalId = internalAccountId(accountId);
+        StrategyAllocation bucket = saveBucket(internalId, token);
+        Position first = new Position(internalId, CRYPTO_INSTRUMENT_ID,
+                new BigDecimal("1"), new BigDecimal("100"), null);
+        first.setAllocationId(bucket.getId());
+        positionRepository.save(first);
+        Position second = new Position(internalId, CRYPTO_INSTRUMENT_ID,
+                new BigDecimal("2"), new BigDecimal("100"), null);
+        second.setAllocationId(bucket.getId());
+        positionRepository.save(second);
+
+        mockMvc.perform(post("/api/v1/paper/orders")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody(accountId, "SELL", "1", "100", "LONG", "CLOSE", "1")))
+                .andExpect(status().isConflict());
+        // 旧式仅 SELL：推断为 LONG + CLOSE，同样 409
+        mockMvc.perform(post("/api/v1/paper/orders")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody(accountId, "SELL", "1", "100", null, null, null)))
+                .andExpect(status().isConflict());
+        assertThat(orderRepository.findByAccountIdOrderByCreatedAtDesc(internalId)).isEmpty();
+    }
+
+    /** V66 D3：通用下单 CLOSE 单一候选 → 受理并带该份额的桶与归属（无归属候选 trade_task_id 为空）。 */
+    @Test
+    void directCloseWithSingleCandidate_carriesShareAttribution() throws Exception {
+        String token = loginAccessToken();
+        String accountId = createCryptoAccount(token);
+        Long internalId = internalAccountId(accountId);
+        StrategyAllocation bucket = saveBucket(internalId, token);
+        Position only = new Position(internalId, CRYPTO_INSTRUMENT_ID,
+                new BigDecimal("3"), new BigDecimal("100"), null);
+        only.setAllocationId(bucket.getId());
+        only.setLeverage(4);
+        positionRepository.save(only);
+
+        mockMvc.perform(post("/api/v1/paper/orders")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody(accountId, "SELL", "1", "100", "LONG", "CLOSE", "1")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.positionEffect").value("CLOSE"))
+                .andExpect(jsonPath("$.leverage").value(4));
+
+        Order saved = orderRepository.findByAccountIdOrderByCreatedAtDesc(internalId).get(0);
+        assertThat(saved.getAllocationId()).isEqualTo(bucket.getId());
+        assertThat(saved.getTradeTaskId()).isNull();
+    }
+
     /** 订单列表同样返回新字段。 */
     @Test
     void orderListIncludesNewFields() throws Exception {
@@ -453,6 +523,19 @@ class PaperOrderSemanticsApiTest {
         Account account = accountRepository.findByPublicId(UUID.fromString(accountId)).orElseThrow();
         account.setCash(new BigDecimal(cash));
         accountRepository.save(account);
+    }
+
+    private StrategyAllocation saveBucket(Long accountId, String token) {
+        Long userId = accountRepository.findByPublicId(UUID.fromString(
+                accountRepository.findById(accountId).orElseThrow().getPublicId().toString()))
+                .orElseThrow().getUserId();
+        Strategy strategy = new Strategy(
+                UUID.randomUUID(), userId, "order-sem-" + UUID.randomUUID(), "CRYPTO",
+                CRYPTO_INSTRUMENT_ID, "1d", "ACTIVE", 0, null, Instant.now(), Instant.now());
+        strategy.setExecutionJson(ExecutionConfigFactory.defaultOff());
+        strategy = strategyRepository.save(strategy);
+        return allocationRepository.save(StrategyAllocation.of(
+                userId, accountId, strategy.getId(), new BigDecimal("5000"), null));
     }
 
     private Long internalAccountId(String accountPublicId) {
