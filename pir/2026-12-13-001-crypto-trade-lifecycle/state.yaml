@@ -1,9 +1,9 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: READY_FOR_IMPLEMENTATION
-status: PLANNED
-iteration: 17
+phase: ITERATING
+status: CHANGES_REQUESTED
+iteration: 18
 planning_source: PIR
 acp_source: null
 objective: 让用户从账户、指标、策略和新建交易的正常入口启停数字货币交易，验证模拟成交并接通经对账验证的实盘执行。
@@ -11,7 +11,7 @@ workspace:
   root: "."
   branch: features/261213-trend-smc-full-chain
   base_revision: be198625602b82572dfd27949afd4f08a233f338
-  current_revision: 5f6e920419d817ba53ce97b682f446712a7267c4
+  current_revision: 239ed577c354c2e994f3744b0eddafe813a7ce99
   baseline_dirty_files:
     - gui-test-screenshots-r11/
     - gui-test-screenshots-r2/
@@ -30,7 +30,7 @@ excluded_paths:
   - gui-test-screenshots-r2/
   - gui-test-screenshots/
 constraints:
-  - 当前分支内推进。当前第 17 轮为 AC-4 的计划内交付：按 2026-12-18 用户裁决落实本交易持仓归属与动作边界，范围以活动提示词为准。
+  - 当前分支内推进。第 17 轮为 AC-4 的计划内交付：按 2026-12-18 用户裁决落实本交易持仓归属与动作边界；评审发现 F-16 至 F-19 后进入第 18 轮修复，范围以活动提示词为准。
   - D3 裁决（2026-12-18）：仅本交易。反向信号只可读取、平掉本交易自身持仓；不得以同账户、同标的、同策略、同订阅或同资金桶推定归属，也不得复用或关闭其他交易的待成交平仓单。交易详情持仓与停用并平仓按同一作用域；原归属不明的存量持仓不追认，账户级人工平仓保留并须安全消歧。
   - 通过隔离库、正式业务入口与默认计划路由验证。沿用现有风控与资金桶口径，保留此前的用户文件。
   - 账户密钥和测试凭据通过环境注入，证据脱敏。交易所测试网演练限后续实盘阶段。
@@ -68,9 +68,9 @@ artifacts:
   plan: plan.md
   implementation_prompt: implementation-prompt.md
   acp_plan: null
-  repair_prompt: iterations/017/repair-prompt.md
+  repair_prompt: iterations/018/repair-prompt.md
   implementation_report: null
-  review_report: null
+  review_report: iterations/017/review-report.md
 history:
   - iteration: 1
     conclusion: CHANGES_REQUESTED
@@ -248,7 +248,18 @@ history:
     closed_findings: [F-15]
     open_findings: []
     executor_score: 100
-next_action: 按 iterations/017/repair-prompt.md 实施 R17-1（AC-4 / D3）：以 5f6e920 为基线拉取最新代码，落实 PAPER 持仓按交易归属、反向平仓仅作用于本交易、交易详情持仓和停用并平仓同边界，并以确定性测试、真实隔离链路与变异检查送审。完成后提交推送授权源码，更新实施报告与状态，交独立 A 评审。
+  - iteration: 17
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/018/repair-prompt.md
+    implementation_report: null
+    review_report: iterations/017/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3]
+    failed_criteria: [AC-4]
+    passed_round_items: []
+    failed_round_items: [R17-1]
+    open_findings: [F-16, F-17, F-18, F-19]
+    executor_score: 55
+next_action: 第 18 轮实施者按 iterations/018/repair-prompt.md 修复 F-16 至 F-19（R18-1 至 R18-3），同时补齐第 17 轮 R17-1 的确定性测试、真实链路、变异和全量回归证据；提交源码、iterations/018/implementation-report.md 与证据并推送，随后由独立评审复核。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
   - 实盘首发选择哪个交易所及现货或永续，由此决定开平仓、杠杆、保护单和测试环境。
