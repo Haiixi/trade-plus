@@ -1,8 +1,8 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: READY_FOR_IMPLEMENTATION
-status: PLANNED
+phase: READY_FOR_REVIEW
+status: IMPLEMENTING
 iteration: 20
 planning_source: PIR
 acp_source: null
@@ -11,7 +11,7 @@ workspace:
   root: "."
   branch: features/261213-trend-smc-full-chain
   base_revision: be198625602b82572dfd27949afd4f08a233f338
-  current_revision: 71eccfeb1f83a073b06ae6f2c8234667994f588c
+  current_revision: e150cba0d20c6d46a14cd9ae812ed52313d69750
   baseline_dirty_files:
     - gui-test-screenshots-r11/
     - gui-test-screenshots-r2/
@@ -70,7 +70,7 @@ artifacts:
   implementation_prompt: implementation-prompt.md
   acp_plan: null
   repair_prompt: iterations/020/repair-prompt.md
-  implementation_report: null
+  implementation_report: iterations/020/implementation-report.md
   review_report: null
 history:
   - iteration: 1
@@ -284,7 +284,7 @@ history:
     closed_findings: [F-17, F-20, F-21]
     open_findings: []
     executor_score: 97
-next_action: 按 iterations/020/repair-prompt.md 实施 R20-1（AC-5，Deepcoin 永续真实执行意图与统一准入）和 R20-2（AC-6，离线协议下的订单、成交账务、撤单与恢复），以已验收源码 71eccfe 为基线拉取最新代码。真实提交开关默认关闭，所有验收只用测试凭据和本地回环 Deepcoin 服务；不得使用真实凭据或发送真实订单，不派 AC-7。完成后提交推送源码、文档、报告与证据，更新 state 交独立 A 评审。
+next_action: 第 20 轮实施完成（COMPLETED），等待独立评审（A）：评审 iterations/020/implementation-report.md 与 iterations/020/evidence/，源码提交 e150cba0（已推送，103 个文件——Java 主源码 17 改 21 新、Java 测试 6 改 10 新、迁移 V67 与 V68、执行角色授权脚本与配置、Python 引擎 5 改 4 新、Python 测试 9 新、Web 源码 15 改 4 新与测试 1 改 1 新、契约文档 2 改 2 新、离线取证脚本与假交易所 2 新）。必达项 R20-1 / R20-2 均有证据——真实提交开关默认关闭，只有显式 REAL 交易、连接路由与统一准入全部通过才可能发单；意图在外部请求前落库且至多发送一次，未知结果只读恢复不重发；离线全链路 13 个场景两轮各 213 项检查全过，假交易所只收到 11 个写请求；主会话复跑 Java 全量 1403、Python 全量带库 1055（3 项既有环境依赖跳过）、Web 462 与生产构建。未连接真实交易所、未使用真实凭据、无真实网络写请求，AC-7 仍为未验证，本轮不派 AC-7。下一项——由独立评审 A 进入 REVIEWING，写 iterations/020/review-report.md 并给出正式结论。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
 blocker: null

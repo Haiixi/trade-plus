@@ -1,0 +1,96 @@
+[2026-12-20T17:32:35Z] == R20 step2 jar build (outside-repo copy) ==
+HEAD=30645da4f0322f683ad4ef5f3978cbd380edba1a branch=features/261213-trend-smc-full-chain
+-- resident jar before --
+-rw-r--r-- 1 root root 66649328 2026-12-21 00:57:19.796782155 +0800 /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+resident_before_sha256_stat=760da15baa54fd7c890be12b8e78ff7739bcacc30ddb37b78fae493bd868a953 1797785839 66649328
+-- changed/untracked files under tradepulse-bootstrap/src/main --
+c6cfae7886fc6c7103f11c9e8b6859b0aa096534bd371c973f867b7528637314  tradepulse-bootstrap/src/main/java/com/tradepulse/account/dto/response/AccountView.java
+37bfd802b7a62095bc36e7e7da375065fd6e9018aab208e580d00a27de70535e  tradepulse-bootstrap/src/main/java/com/tradepulse/account/service/AccountManagementService.java
+6a1ff10f9cb0710f245810f883925961364af3171c7e77d76140aa9e09c1aa1e  tradepulse-bootstrap/src/main/java/com/tradepulse/auth/security/SecurityConfig.java
+7d6013c904295f2b19f4aeb18461ec125391b13b5583a01e2928090bc55805ef  tradepulse-bootstrap/src/main/java/com/tradepulse/exchange/domain/Connection.java
+a3eda2c23e725e06a20b9dd2d1bc833e1fe15fb9377d0bd6baf4da1a1878f7b6  tradepulse-bootstrap/src/main/java/com/tradepulse/exchange/dto/response/ConnectionResponse.java
+1c50eb8d2b50e7e005b24fd4f32f025414d1d617d662b10d831476c0d348f16a  tradepulse-bootstrap/src/main/java/com/tradepulse/exchange/service/ExchangeConnectionService.java
+2a620501cf88af60148af593568a3a1d193a0104db3a9d90b0b61dc8c4d72135  tradepulse-bootstrap/src/main/java/com/tradepulse/paper/service/PaperService.java
+0adafa1a107b8a916650e42763ba48d9298aa7e4fc27383cdf33723288c7c196  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+01f3ac07975b5dfe34b4d1211e6dbc32ba31554b74f27a65046b29c8ce38ca3a  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/api/TradeTaskController.java
+28ade595c58a6aafaf200ab396aa71fc702c9a4e97e387387b5db708dae032cf  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/domain/TradeTask.java
+6c7eface4075a3837d8eaa1f7f73039c2738195d1ad7af3221bd511f9c8f9b47  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/dto/request/CreateTradeTaskRequest.java
+183eb537d30703a9e43152c6ed21b99b327a3b2468a83d79e4fe459226e3eefe  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/dto/response/EnableTradeTaskResponse.java
+ce87c0e49102d3b8a11dcfb0592ff3e878db404bfd8bbdb45ae7e729f61137c0  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/dto/response/TradeTaskView.java
+d004221dedd7b39e2ffcf56b6b0970da2c9576e2608e4563a03c512c09cd7c0c  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskCopyService.java
+d3a2fde839108fac72f0b225c0bbdcf3c42c4e4c84d6ff194ff8f0646626488b  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskQueryService.java
+0a4a6dc9b45facf568d117c26d32bffb6de67a7251ae405fdebb368dfa9e47b4  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
+2c555d53daee38d3bcf56bcb04a8c1c317c2c7e83138dc45a084794ca550fe91  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskStatusResolver.java
+e223595baeb47735f403ac12624e3d60bf291d0150cc2ef1b4f3c4166fdd38a3  tradepulse-bootstrap/src/main/resources/application.yml
+7af33359834a27d3518192887e5321c14c14b9398df89d3772dedced151e62c9  tradepulse-bootstrap/src/main/java/com/tradepulse/config/DeepcoinProperties.java (untracked)
+802f1db5a4bf2dbc2a1e37a2f69517024b40e4ebf2b66fc805654dd0ac5f10cf  tradepulse-bootstrap/src/main/java/com/tradepulse/exchange/deepcoin/DeepcoinClient.java (untracked)
+c5e4892a865fbc9b4cfa4e990aef42a99a38ea767a32ea1fcdb2aba044b10bb3  tradepulse-bootstrap/src/main/java/com/tradepulse/exchange/deepcoin/DeepcoinCredentials.java (untracked)
+1ed02595b607024c41201c25ce20e3e5b819f24db5f861bb408713d03abf7281  tradepulse-bootstrap/src/main/java/com/tradepulse/exchange/deepcoin/DeepcoinException.java (untracked)
+a28be62a990207bd01f9e6005b5e93c53439ea93cc062bed12205fa866482841  tradepulse-bootstrap/src/main/java/com/tradepulse/exchange/deepcoin/DeepcoinSigner.java (untracked)
+5356d5a5a1661c4a9a8be698953cf7d910e3e32b97f6bc1076495f1ca9b723ef  tradepulse-bootstrap/src/main/java/com/tradepulse/exchange/deepcoin/DeepcoinUnavailableException.java (untracked)
+097672ca70b70fd6e7bc8ea7e96a5a0deeebdcc9d82f9f6eacf7bf4f485d2a11  tradepulse-bootstrap/src/main/java/com/tradepulse/execution/AdmissionCheck.java (untracked)
+31f2515676c10813111790e78f50c0105718f285df6cda828aefa45ae9244c02  tradepulse-bootstrap/src/main/java/com/tradepulse/execution/AdmissionRequest.java (untracked)
+a8a7387be0ae4a5668dc331715cc45ae8fcdc2f9496e22c7b071b0b0b1af3fb1  tradepulse-bootstrap/src/main/java/com/tradepulse/execution/AdmissionResult.java (untracked)
+589f008b6f965e57e571744c22fd7f5f78d9ed70ec24c73533eaeeff2f587c77  tradepulse-bootstrap/src/main/java/com/tradepulse/execution/AdmissionSnapshot.java (untracked)
+c79c1a63c55fc6bf31f8fb52c9e2c661678c7f107827960eb6ecd76e939f6709  tradepulse-bootstrap/src/main/java/com/tradepulse/execution/RealExecutionAdmissionService.java (untracked)
+11c112764d4edd9c4a3df10724e1854fc0a1dceb4e151832ed7794a763390061  tradepulse-bootstrap/src/main/java/com/tradepulse/execution/RealExecutionRouteService.java (untracked)
+357efccd88facd9bfd9d207d6913227f160734ddb66f13a76046ab9286d5737c  tradepulse-bootstrap/src/main/java/com/tradepulse/execution/RouteOutcome.java (untracked)
+fb5a7901bd482b6851ee72e65c0fd7c2965d47899348bfe3a0a220d3aaaac93c  tradepulse-bootstrap/src/main/java/com/tradepulse/execution/api/ExecutionEligibilityController.java (untracked)
+cfcc1968f754112821cecdd639d816ac5719fbf0ff08340b1332a4a3b5f3a89b  tradepulse-bootstrap/src/main/java/com/tradepulse/execution/api/ExecutionEligibilityResponse.java (untracked)
+0ad105b14a70bf2576f779554c8ff130eacdf4d116bea8f90e72e1c8160ca90e  tradepulse-bootstrap/src/main/java/com/tradepulse/execution/api/ExecutionEligibilityService.java (untracked)
+3a2c2acf1dd8f1ff71fa65fb6a0234de1027fd0d9403cb7dff7a93c238728e42  tradepulse-bootstrap/src/main/java/com/tradepulse/execution/api/InternalExecutionAdmissionController.java (untracked)
+2fdcf60c1fe82d7c2d021022d19d63a76f2e935dca511ef313b69a6d88133b27  tradepulse-bootstrap/src/main/java/com/tradepulse/execution/api/SubmitIntentQueryService.java (untracked)
+bd73344cbbc1f3c00c7cbe03b5a333721e2fa1fc280c8a0d548e1bcd13a71d0c  tradepulse-bootstrap/src/main/java/com/tradepulse/execution/api/SubmitIntentView.java (untracked)
+14aa68853f42a39e0531b5a7b151775d19ef77f0d58daeca59869a92588a09b9  tradepulse-bootstrap/src/main/java/com/tradepulse/execution/domain/OrderSubmitIntent.java (untracked)
+89a04e2c90e84c1e583e66e36fc78dc10dbf829cddbad558cf3b9dd30c89f3f1  tradepulse-bootstrap/src/main/java/com/tradepulse/execution/repo/OrderSubmitIntentRepository.java (untracked)
+21f8fbe3696cc5537629cd6785d4ea0dbad2d6e24197090831640642587fdbec  tradepulse-bootstrap/src/main/resources/db/migration/V67__real_execution_route.sql (untracked)
+6d0b27ef94fcb34786344edf0fe8b382cf85af745b105a305fca135aee4ac7fc  tradepulse-bootstrap/src/main/resources/db/migration/V68__order_submit_intents.sql (untracked)
+-- copy sources --
+source_files repo=683 copy=683
+-- maven package --
+[INFO] --- maven-jar-plugin:3.5.0:jar (default-jar) @ tradepulse-bootstrap ---
+[INFO] Building jar: /root/.cache/pir-acceptance/r20/jarbuild/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+[INFO] --- spring-boot-maven-plugin:4.1.0:repackage (repackage) @ tradepulse-bootstrap ---
+[INFO] BUILD SUCCESS
+[INFO] Total time:  15.751 s
+MVN_EXIT=0 (full log /root/.cache/pir-acceptance/r20/mvn-package-step2.log)
+-- built jar --
+-rw-r--r-- 1 root root 66768208 2026-12-21 01:32:52.722180361 +0800 /root/.cache/pir-acceptance/r20/deploy/tradepulse-bootstrap-r20.jar
+JAR_SHA256=bc21c24c48ca93bf7d87c99a51dceed00e7d9bd828ee1796063d8d5d24a12cc3  /root/.cache/pir-acceptance/r20/deploy/tradepulse-bootstrap-r20.jar
+-- jar content checks --
+PASS  BOOT-INF/classes/db/migration/V67__real_execution_route.sql present: True (entry present: True)
+PASS  BOOT-INF/classes/db/migration/V68__order_submit_intents.sql present: True (entry present: True)
+PASS  BOOT-INF/classes/com/tradepulse/execution/RealExecutionAdmissionService.class present: True (entry present: True)
+PASS  BOOT-INF/classes/com/tradepulse/paper/service/PaperService.class contains 'createRealSubmitIntent': True (entry present: True)
+execution_classes=23
+  BOOT-INF/classes/com/tradepulse/execution/AdmissionCheck.class
+  BOOT-INF/classes/com/tradepulse/execution/AdmissionRequest.class
+  BOOT-INF/classes/com/tradepulse/execution/AdmissionResult.class
+  BOOT-INF/classes/com/tradepulse/execution/AdmissionSnapshot.class
+  BOOT-INF/classes/com/tradepulse/execution/RealExecutionAdmissionService$BucketOutcome.class
+  BOOT-INF/classes/com/tradepulse/execution/RealExecutionAdmissionService$PriceInfo.class
+  BOOT-INF/classes/com/tradepulse/execution/RealExecutionAdmissionService$SpecOutcome.class
+  BOOT-INF/classes/com/tradepulse/execution/RealExecutionAdmissionService$VenueAccess.class
+  BOOT-INF/classes/com/tradepulse/execution/RealExecutionAdmissionService$VenuePositionsVerification.class
+  BOOT-INF/classes/com/tradepulse/execution/RealExecutionAdmissionService$VenueReadFailure.class
+  BOOT-INF/classes/com/tradepulse/execution/RealExecutionAdmissionService.class
+  BOOT-INF/classes/com/tradepulse/execution/RealExecutionRouteService.class
+  BOOT-INF/classes/com/tradepulse/execution/RouteOutcome.class
+  BOOT-INF/classes/com/tradepulse/execution/api/ExecutionEligibilityController.class
+  BOOT-INF/classes/com/tradepulse/execution/api/ExecutionEligibilityResponse.class
+  BOOT-INF/classes/com/tradepulse/execution/api/ExecutionEligibilityService.class
+  BOOT-INF/classes/com/tradepulse/execution/api/InternalExecutionAdmissionController$InternalAdmissionRequest.class
+  BOOT-INF/classes/com/tradepulse/execution/api/InternalExecutionAdmissionController$InternalAdmissionResponse.class
+  BOOT-INF/classes/com/tradepulse/execution/api/InternalExecutionAdmissionController.class
+  BOOT-INF/classes/com/tradepulse/execution/api/SubmitIntentQueryService.class
+  BOOT-INF/classes/com/tradepulse/execution/api/SubmitIntentView.class
+  BOOT-INF/classes/com/tradepulse/execution/domain/OrderSubmitIntent.class
+  BOOT-INF/classes/com/tradepulse/execution/repo/OrderSubmitIntentRepository.class
+PASS  V67=True V68=True total_migrations_in_jar=68
+JAR_CHECKS_PASS=True
+-- resident jar after --
+resident_after_sha256_stat=760da15baa54fd7c890be12b8e78ff7739bcacc30ddb37b78fae493bd868a953 1797785839 66649328
+PASS resident jar unchanged (sha256+stat): 760da15baa54fd7c890be12b8e78ff7739bcacc30ddb37b78fae493bd868a953 1797785839 66649328
+-rw-r--r-- 1 root root 66649328 2026-12-21 00:57:19.796782155 +0800 /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+JAR_SHA256=bc21c24c48ca93bf7d87c99a51dceed00e7d9bd828ee1796063d8d5d24a12cc3
+STACK_BUILD_OK=1

@@ -1,0 +1,14 @@
+# 主会话：第 20 轮源码提交推送核对
+# at 2026-12-21T02:50:31+0800
+local_before_push=e150cba0d20c6d46a14cd9ae812ed52313d69750
+parent=30645da4f0322f683ad4ef5f3978cbd380edba1a
+== git push origin HEAD:features/261213-trend-smc-full-chain
+To gitee.com:tp_6/trade-pulse.git
+   30645da..e150cba  HEAD -> features/261213-trend-smc-full-chain
+push exit=0
+== remote ref after push (git ls-remote)
+e150cba0d20c6d46a14cd9ae812ed52313d69750	refs/heads/features/261213-trend-smc-full-chain
+REMOTE_MATCHES_LOCAL=yes
+files_in_pushed_commit=103
+
+# 说明：实施报告、证据与 state.yaml 随后在单独的文档提交里以同一命令推送（不强推）；文档提交的 SHA 不写入本文件，以 git log 为准。
