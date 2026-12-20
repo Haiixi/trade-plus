@@ -10,7 +10,8 @@ import com.tradepulse.paper.domain.Position;
  * 持仓与计划的匹配（需求 A12）：positions 一行是「账户 × 标的 × 方向 × 资金桶」，
  * 同一账户同一标的多空并存、同向多桶时，最近一条已执行计划不能直接套到每一行。
  *
- * <p>匹配规则：方向一致（持仓 direction 或计划 input.side，空白按 LONG），
+ * <p>匹配规则：交易归属一致（{@code trade_task_id} 相等，NULL 仅匹配 NULL，D3「仅本交易」）、
+ * 方向一致（持仓 direction 或计划 input.side，空白按 LONG），
  * 优先同一资金桶；没有同桶的计划再退回方向一致的最新一条。
  */
 public final class PositionPlanMatcher {
@@ -21,7 +22,7 @@ public final class PositionPlanMatcher {
     private PositionPlanMatcher() {
     }
 
-    /** 按持仓挑计划：方向一致，优先同一资金桶。plans 须已按创建时间倒序；没有合适的返回空。 */
+    /** 按持仓挑计划：交易归属一致、方向一致，优先同一资金桶。plans 须已按创建时间倒序；没有合适的返回空。 */
     public static Optional<PositionPlan> latestFor(List<PositionPlan> plans, Position position) {
         if (plans == null || plans.isEmpty() || position == null) {
             return Optional.empty();
@@ -29,6 +30,10 @@ public final class PositionPlanMatcher {
         String direction = directionOf(position);
         PositionPlan latestSameDirection = null;
         for (PositionPlan plan : plans) {
+            // V66 D3 运行时防御：交易归属必须相等（NULL 仅匹配 NULL），不得跨交易借计划
+            if (plan == null || !Objects.equals(plan.getTradeTaskId(), position.getTradeTaskId())) {
+                continue;
+            }
             String planDirection = planDirectionOf(plan);
             if (planDirection == null || !planDirection.equals(direction)) {
                 continue;

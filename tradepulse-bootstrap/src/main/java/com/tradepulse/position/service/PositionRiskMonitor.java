@@ -8,12 +8,12 @@ import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -55,14 +55,19 @@ import tools.jackson.databind.json.JsonMapper;
  * </ul>
  *
  * <p>止损止盈与强平告警做事件级去重（进程内缓存，按结构化键 {@link DedupKey} 成组）：
- * 同一持仓同一类型在条件持续期间只报一次，条件消失或换计划、持仓清零后重新计数——
+ * 同一持仓份额同一类型在条件持续期间只报一次，条件消失或换计划、持仓清零后重新计数——
  * <ul>
- *   <li>止损止盈键绑定最近一次 EXECUTED 计划 publicId（scope），换计划即重新计数；</li>
+ *   <li>止损止盈键绑定持仓行 id（份额身份）+ 最近一次 EXECUTED 计划 publicId（scope），
+ *   换计划即重新计数，且只清理同一份额的键，不影响同账户同标的下其他持仓或其他计划；</li>
  *   <li>LIVE 强平键 scope 固定；PAPER 逼近强平键 scope 带持仓方向（多空并存各自独立）；</li>
- *   <li>每轮处理账户前，把「本账户已无持仓」的标的整组删除；逼近强平键按「标的 + 方向」
- *   判断是否还有持仓（多头平掉、空头仍在时多头键也会删除）——持仓平掉、重挂仓可再次告警，
- *   缓存有界、不存在无限增长路径。</li>
+ *   <li>每轮处理账户前，把「本账户已无持仓」的标的与已不在持仓列表中的持仓份额键删除；
+ *   逼近强平键按「标的 + 方向」判断是否还有持仓（多头平掉、空头仍在时多头键也会删除）——
+ *   持仓平掉、重挂仓可再次告警，缓存有界、不存在无限增长路径。</li>
  * </ul>
+ *
+ * <p>交易归属（V66 D3「仅本交易」）：止损止盈计划候选先在仓库查询层按持仓的 {@code trade_task_id}
+ * 等值过滤（无归属持仓取 {@code trade_task_id IS NULL} 的计划），匹配器再做运行时归属防御；
+ * 告警事件键含计划 publicId，不同计划 / 交易的事件不会在 {@code AlertEventService} 聚合为一条。
  * 单个账户 / 单个持仓出错只记日志，不影响其它账户。
  */
 @Component
@@ -106,20 +111,23 @@ public class PositionRiskMonitor {
     /**
      * 事件级去重键（结构化）：标的 id 本身含冒号（如 {@code BINANCE:SPOT:BTCUSDT}），
      * 不能用拼接字符串再按位置拆分——record 的 equals / hashCode 即缓存键。
+     * {@code positionId}：止损止盈绑定持仓行 id（份额身份），同账户同标的多个持仓互不干扰；
      * {@code scope}：止损止盈绑定的 EXECUTED 计划 publicId（换计划重新计数）、强平用固定值。
      */
-    private record DedupKey(long accountId, String instrumentId, String scope, String kind) {
-        static DedupKey stopTakeProfit(Long accountId, String instrumentId, UUID planPublicId, String kind) {
-            return new DedupKey(accountId, instrumentId, "plan:" + planPublicId, kind);
+    private record DedupKey(
+            long accountId, String instrumentId, Long positionId, String scope, String kind) {
+        static DedupKey stopTakeProfit(
+                Long accountId, String instrumentId, Long positionId, UUID planPublicId, String kind) {
+            return new DedupKey(accountId, instrumentId, positionId, "plan:" + planPublicId, kind);
         }
 
         static DedupKey liquidation(Long accountId, String instrumentId) {
-            return new DedupKey(accountId, instrumentId, "liquidation", "BUFFER");
+            return new DedupKey(accountId, instrumentId, null, "liquidation", "BUFFER");
         }
 
         /** 逼近强平：scope 带方向，同一标的多空并存时各自独立。 */
         static DedupKey marginWarning(Long accountId, String instrumentId, String direction) {
-            return new DedupKey(accountId, instrumentId,
+            return new DedupKey(accountId, instrumentId, null,
                     MARGIN_WARNING_SCOPE_PREFIX + direction, KEY_MARGIN_WARNING);
         }
     }
@@ -268,11 +276,16 @@ public class PositionRiskMonitor {
 
     // —— 去重缓存管理 ——
 
-    /** 把「本账户已无持仓」的标的的去重状态整组删除（按结构化键的字段比较，标的 id 含冒号也正确）。 */
+    /** 把「本账户已无持仓」的标的与已不在持仓列表中的持仓份额键整组删除（按结构化键的字段比较，标的 id 含冒号也正确）。 */
     private void cleanupDedupState(Long accountId, List<Position> positions) {
         Set<String> openInstruments = positions.stream()
                 .filter(position -> position.getQuantity() != null && position.getQuantity().signum() != 0)
                 .map(Position::getInstrumentId)
+                .collect(java.util.stream.Collectors.toSet());
+        Set<Long> openPositionIds = positions.stream()
+                .filter(position -> position.getQuantity() != null && position.getQuantity().signum() != 0)
+                .map(Position::getId)
+                .filter(Objects::nonNull)
                 .collect(java.util.stream.Collectors.toSet());
         // 逼近强平键按「标的 + 方向」判断：多头平掉、同一标的空头仍在时，多头的键也要清掉
         Map<String, Set<String>> openDirections = positions.stream()
@@ -291,6 +304,12 @@ public class PositionRiskMonitor {
                         : "";
                 return !openDirections.getOrDefault(key.instrumentId(), Set.of()).contains(direction);
             }
+            if (key.scope().startsWith("plan:")) {
+                // 止损止盈键按持仓份额身份判断；夹具中无 id 的持仓行退回按标的判断
+                return key.positionId() == null
+                        ? !openInstruments.contains(key.instrumentId())
+                        : !openPositionIds.contains(key.positionId());
+            }
             return !openInstruments.contains(key.instrumentId());
         });
     }
@@ -307,11 +326,9 @@ public class PositionRiskMonitor {
             return;
         }
         String instrumentId = position.getInstrumentId();
-        // 多空并存 / 同向多桶：方向一致、优先同一资金桶的计划
-        List<PositionPlan> plans = planRepository
-                .findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
-                        account.getId(), instrumentId,
-                        PositionPlan.Status.EXECUTED.name(), PageRequest.of(0, 50));
+        // 多空并存 / 同向多桶 / 同桶多交易：先按交易归属在仓库查询内过滤，再按方向与桶匹配
+        List<PositionPlan> plans = PositionPlanRepository.findExecutedCandidatesFor(
+                planRepository, account.getId(), instrumentId, position.getTradeTaskId());
         PositionPlan plan = PositionPlanMatcher.latestFor(plans, position).orElse(null);
         if (plan == null) {
             return;
@@ -322,11 +339,13 @@ public class PositionRiskMonitor {
         BigDecimal stop = decimalOf(input.get("stop"));
         BigDecimal target = decimalOf(input.get("target"));
 
-        // 去重键绑定本次 EXECUTED 计划：换计划重新计数；同账户同标的其它计划的键即刻清除（缓存有界）。
-        // 只清 plan: 范围的键——强平键 scope 固定，只由它自己的条件消失或清仓（cleanupDedupState）清除
+        // 去重键绑定本次持仓份额 + EXECUTED 计划：换计划重新计数；同一份额旧计划的键即刻清除（缓存有界）。
+        // 只清同一持仓份额 plan: 范围的键——强平键 scope 固定，只由它自己的条件消失或清仓（cleanupDedupState）清除，
+        // 同账户同标的下其他持仓 / 其他计划的键不受影响
         String planScope = "plan:" + plan.getPublicId();
         activeAlerts.keySet().removeIf(key -> key.accountId() == account.getId()
                 && key.instrumentId().equals(instrumentId)
+                && Objects.equals(key.positionId(), position.getId())
                 && key.scope().startsWith("plan:")
                 && !planScope.equals(key.scope()));
 
@@ -336,24 +355,27 @@ public class PositionRiskMonitor {
         boolean targetHit = target != null
                 && (isLong ? price.compareTo(target) >= 0 : price.compareTo(target) <= 0);
         if (stopHit) {
-            publishStopTakeProfit(account, instrumentId, plan, price, stop,
-                    DedupKey.stopTakeProfit(account.getId(), instrumentId, plan.getPublicId(), KEY_STOP_LOSS),
+            publishStopTakeProfit(account, position, plan, price, stop,
+                    DedupKey.stopTakeProfit(account.getId(), instrumentId, position.getId(),
+                            plan.getPublicId(), KEY_STOP_LOSS),
                     isLong ? "多头" : "空头", "止损价", "跌破", KEY_STOP_LOSS);
         } else if (targetHit) {
-            publishStopTakeProfit(account, instrumentId, plan, price, target,
-                    DedupKey.stopTakeProfit(account.getId(), instrumentId, plan.getPublicId(), KEY_TAKE_PROFIT),
+            publishStopTakeProfit(account, position, plan, price, target,
+                    DedupKey.stopTakeProfit(account.getId(), instrumentId, position.getId(),
+                            plan.getPublicId(), KEY_TAKE_PROFIT),
                     isLong ? "多头" : "空头", "止盈价", "触及", KEY_TAKE_PROFIT);
         } else {
-            // 条件消失：清除该计划的两类键，下次触发重新计数
+            // 条件消失：清除该持仓份额该计划的两类键，下次触发重新计数
             activeAlerts.keySet().removeIf(key -> key.accountId() == account.getId()
                     && key.instrumentId().equals(instrumentId)
+                    && Objects.equals(key.positionId(), position.getId())
                     && planScope.equals(key.scope()));
         }
     }
 
     private void publishStopTakeProfit(
             Account account,
-            String instrumentId,
+            Position position,
             PositionPlan plan,
             BigDecimal price,
             BigDecimal trigger,
@@ -366,6 +388,7 @@ public class PositionRiskMonitor {
             return;
         }
         try {
+            String instrumentId = position.getInstrumentId();
             String interval = intervalFor(plan);
             alertEventService.publish(
                     account.getUserId(),
@@ -379,8 +402,13 @@ public class PositionRiskMonitor {
                             + ",\"instrumentId\":\"" + instrumentId + "\""
                             + ",\"interval\":\"" + interval + "\""
                             + ",\"planPublicId\":\"" + plan.getPublicId() + "\""
+                            + ",\"tradeTaskId\":" + (plan.getTradeTaskId() == null
+                                    ? "null" : plan.getTradeTaskId())
+                            + ",\"positionId\":" + (position.getId() == null
+                                    ? "null" : position.getId())
                             + ",\"kind\":\"" + kind + "\"}",
-                    "sl-tp:" + account.getId() + ":" + instrumentId + ":" + kind);
+                    "sl-tp:" + account.getId() + ":" + instrumentId + ":"
+                            + plan.getPublicId() + ":" + kind);
         } catch (RuntimeException ex) {
             // 发送失败时移除去重键，下一轮可重试
             activeAlerts.remove(dedupKey);

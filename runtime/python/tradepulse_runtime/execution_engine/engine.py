@@ -21,6 +21,15 @@ _schema_cache: dict[str, Any] = {
     "checked_at": 0.0,
 }
 
+# 带交易归属的 PAPER 订单因 V66 未确认而等待时，按订单限频记一条日志，
+# 避免同一订单在每次 claim 后重复刷屏；确认可写后该订单正常成交。
+_trade_scope_wait_logged: set[int] = set()
+
+
+def _reset_trade_scope_wait_log() -> None:
+    """Drop the per-order wait log markers (tests only)."""
+    _trade_scope_wait_logged.clear()
+
 
 def _reset_margin_schema_cache() -> None:
     """Drop the cached probe result (tests only)."""
@@ -319,6 +328,18 @@ def _process_paper_order(conn: Any, order: dict[str, Any]) -> None:
                 allocation_id=allocation_id,
                 trade_task_id=db.load_order_trade_task_id(conn, order_id),
             )
+    except db.TradeScopeSchemaNotReady:
+        # V66 未确认可写：带交易归属的成交绝不回退旧四键。回滚本次事务，
+        # 订单保持 NEW 等待下一次认领；确认可写后重试只写本交易份额。
+        conn.rollback()
+        if order_id not in _trade_scope_wait_logged:
+            _trade_scope_wait_logged.add(order_id)
+            logger.warning(
+                "order %s waiting: positions.trade_task_id schema not confirmed; "
+                "order stays NEW for retry",
+                order_id,
+            )
+        return
     except Exception:
         conn.rollback()
         raise

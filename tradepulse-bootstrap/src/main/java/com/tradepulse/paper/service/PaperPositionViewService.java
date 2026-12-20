@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,8 +41,9 @@ import tools.jackson.databind.json.JsonMapper;
  *       取不到再退估值口径 markPrice（1d → 1h），仍取不到回退建仓均价并标记
  *       markPriceSource = AVG_PRICE。来源标记只有 CANDLE / AVG_PRICE 两档，
  *       取价规则由前端在悬停说明里解释；</li>
- *   <li>止损 / 止盈（需求 A12）：同账户同标的、<b>方向一致</b>、最近一次 EXECUTED 计划 input 的
- *       stop / target；计划方向取计划 input 的 side；找不到为 null；</li>
+ *   <li>止损 / 止盈（需求 A12）：同账户同标的、<b>同交易归属</b>、<b>方向一致</b>、优先同资金桶的最近一次
+ *       EXECUTED 计划 input 的 stop / target；计划方向取计划 input 的 side；无归属持仓只取无归属计划；
+ *       找不到为 null；</li>
  *   <li>来源：该账户该标的存在同方向成交记录为 FILLS，否则 LEGACY（历史或导入数据）。</li>
  * </ul>
  *
@@ -211,21 +211,15 @@ public class PaperPositionViewService {
     }
 
     /**
-     * 同账户同标的、方向一致、优先同一资金桶的最近一次 EXECUTED 计划：取最近 50 条交给
-     * {@link PositionPlanMatcher}，避免多空并存 / 同向多桶时套用别的计划。
+     * 同账户同标的、同交易归属、方向一致、优先同一资金桶的最近一次 EXECUTED 计划：
+     * V66 D3 先在仓库查询内按 trade_task_id 过滤（NULL 安全）再取前 50 条，交给
+     * {@link PositionPlanMatcher}，避免多空并存 / 同向多桶 / 同桶多交易时套用别的计划。
      */
     private Optional<PositionPlan> latestExecutedPlanOfDirection(
             Long accountId, String instrumentId, Position position) {
-        List<PositionPlan> plans = planRepository
-                .findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
-                        accountId, instrumentId, PositionPlan.Status.EXECUTED.name(), PageRequest.of(0, 50));
-        // V66 D3：有交易归属的行只取同一交易的计划；无归属保持现有取法
-        List<PositionPlan> scoped = position.getTradeTaskId() == null
-                ? plans
-                : plans.stream()
-                        .filter(plan -> Objects.equals(position.getTradeTaskId(), plan.getTradeTaskId()))
-                        .toList();
-        return PositionPlanMatcher.latestFor(scoped, position);
+        List<PositionPlan> plans = PositionPlanRepository.findExecutedCandidatesFor(
+                planRepository, accountId, instrumentId, position.getTradeTaskId());
+        return PositionPlanMatcher.latestFor(plans, position);
     }
 
     /** 计划 input JSON 的 stop / target；JSON 非法或字段缺失 / 非数字时为 null（不阻断视图）。 */

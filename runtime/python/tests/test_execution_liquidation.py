@@ -10,16 +10,59 @@ margin → commit), failure isolation, and the main-loop throttling helper.
 
 from __future__ import annotations
 
+import time
 from datetime import datetime, timezone
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
-from tradepulse_runtime.execution_engine import liquidation, main
+import pytest
+
+from tradepulse_runtime.execution_engine import db, liquidation, main
 from tradepulse_runtime.execution_engine.matching import PositionState
 
 D = Decimal
 CANDLE_TIME = datetime(2026, 12, 11, 8, 30, tzinfo=timezone.utc)
 CANDLE_TIME_MS = int(CANDLE_TIME.timestamp() * 1000)
+
+
+@pytest.fixture(autouse=True)
+def _clear_trade_task_schema_cache():
+    db._reset_position_trade_task_schema_cache()
+    yield
+    db._reset_position_trade_task_schema_cache()
+
+
+class _SqlRecordingCursor:
+    def __init__(self, conn):
+        self._conn = conn
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self._conn.statements.append((" ".join(str(sql).split()), params))
+
+    def fetchall(self):
+        return []
+
+
+class _SqlRecordingConn:
+    def __init__(self):
+        self.statements: list[tuple[str, object]] = []
+        self.commits = 0
+        self.rollbacks = 0
+
+    def cursor(self, *args, **kwargs):
+        return _SqlRecordingCursor(self)
+
+    def commit(self):
+        self.commits += 1
+
+    def rollback(self):
+        self.rollbacks += 1
 
 
 def _candidate(**overrides):
@@ -448,3 +491,97 @@ def test_scan_exception_is_contained_and_rolled_back():
         assert main._maybe_run_liquidation_scan(conn, 100.0, 0.0, 5.0) == 100.0
 
     conn.rollback.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# 5. R18-3: V66 trade-scope schema confirmation in the liquidation scan
+# ---------------------------------------------------------------------------
+
+
+def test_list_liquidation_candidates_ready_uses_trade_task_column_without_probe():
+    conn = _SqlRecordingConn()
+    db._trade_task_schema_cache.update(
+        known=True, ready=True, checked_at=time.monotonic()
+    )
+
+    with patch.object(db, "_trade_task_columns_present") as probe:
+        assert db.list_liquidation_candidates(conn) == []
+
+    probe.assert_not_called()
+    sql, _ = conn.statements[0]
+    assert "p.trade_task_id" in sql
+    assert "NULL::bigint AS trade_task_id" not in sql
+
+
+def test_list_liquidation_candidates_unconfirmed_fresh_probe_true_uses_trade_task_column():
+    conn = _SqlRecordingConn()
+    db._trade_task_schema_cache.update(
+        known=True, ready=False, checked_at=time.monotonic()
+    )
+
+    with patch.object(
+        db, "_trade_task_columns_present", return_value=(True, True)
+    ) as probe:
+        assert db.list_liquidation_candidates(conn) == []
+
+    probe.assert_called_once()
+    assert db._trade_task_schema_cache["ready"] is True
+    sql, _ = conn.statements[0]
+    assert "p.trade_task_id" in sql
+    assert "NULL::bigint AS trade_task_id" not in sql
+
+
+def test_list_liquidation_candidates_confirmed_absent_returns_null_attribution():
+    conn = _SqlRecordingConn()
+
+    with patch.object(
+        db, "_trade_task_columns_present", return_value=(True, False)
+    ) as probe:
+        assert db.list_liquidation_candidates(conn) == []
+
+    probe.assert_called_once()
+    assert db._trade_task_schema_cache["ready"] is False
+    sql, _ = conn.statements[0]
+    assert "NULL::bigint AS trade_task_id" in sql
+    assert "p.trade_task_id" not in sql
+
+
+def test_list_liquidation_candidates_probe_error_raises_controlled_wait():
+    conn = _SqlRecordingConn()
+    db._trade_task_schema_cache.update(
+        known=True, ready=False, checked_at=time.monotonic()
+    )
+
+    with patch.object(
+        db, "_trade_task_columns_present", side_effect=RuntimeError("catalog down")
+    ) as probe:
+        with pytest.raises(db.TradeScopeSchemaNotReady):
+            db.list_liquidation_candidates(conn)
+
+    probe.assert_called_once()
+    assert conn.statements == []
+    assert db._trade_task_schema_cache["known"] is True
+    assert db._trade_task_schema_cache["ready"] is False
+
+
+def test_scan_skips_round_when_trade_scope_schema_unknown_and_rolls_back():
+    conn = MagicMock()
+    with (
+        patch(
+            "tradepulse_runtime.execution_engine.db.margin_schema_ready",
+            return_value=True,
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.db._trade_task_columns_present",
+            side_effect=RuntimeError("catalog down"),
+        ) as probe,
+        patch(
+            "tradepulse_runtime.execution_engine.db.load_latest_candle_high_low"
+        ) as candle,
+    ):
+        assert liquidation.run_liquidation_scan(conn) == 0
+
+    probe.assert_called_once()
+    candle.assert_not_called()
+    conn.rollback.assert_called_once()
+    conn.commit.assert_not_called()

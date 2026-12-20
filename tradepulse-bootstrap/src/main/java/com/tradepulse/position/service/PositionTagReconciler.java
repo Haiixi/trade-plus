@@ -22,7 +22,8 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 持仓标签对账：PAPER 成交后（或任何外部成交链路）出现持仓时，
- * 用最近一次 EXECUTED 计划补齐 {@code position_tags}（设计 §5.3 账本）。
+ * 用同一交易归属下最近一次 EXECUTED 计划补齐 {@code position_tags}（设计 §5.3 账本）。
+ * 无归属旧持仓只匹配无交易归属的计划（V66 D3），不会借用其他交易的计划。
  *
  * <p>成交与下单在时间上是分离的：执行计划时只生成订单，持仓要等成交才出现，
  * 所以用对账补齐而不是在 execute 里同步写标签。
@@ -47,13 +48,12 @@ public class PositionTagReconciler {
             if (positionTagRepository.findByPositionId(position.getId()).isPresent()) {
                 continue;
             }
-            // 多空并存 / 同向多桶：按持仓方向挑计划，优先同一资金桶
-            List<PositionPlan> plans = planRepository
-                    .findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
-                            position.getAccountId(),
-                            position.getInstrumentId(),
-                            PositionPlan.Status.EXECUTED.name(),
-                            PageRequest.of(0, 50));
+            // 多空并存 / 同向多桶：先按交易归属在仓库查询内过滤，再按持仓方向挑计划，优先同一资金桶
+            List<PositionPlan> plans = PositionPlanRepository.findExecutedCandidatesFor(
+                    planRepository,
+                    position.getAccountId(),
+                    position.getInstrumentId(),
+                    position.getTradeTaskId());
             PositionTag tag = PositionPlanMatcher.latestFor(plans, position)
                     .map(plan -> buildTag(position, plan))
                     .orElse(null);

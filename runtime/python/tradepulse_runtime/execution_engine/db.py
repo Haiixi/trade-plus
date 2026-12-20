@@ -44,6 +44,16 @@ _trade_task_schema_cache: dict[str, Any] = {
 }
 
 
+class TradeScopeSchemaNotReady(RuntimeError):
+    """V66 ``positions.trade_task_id`` is not confirmed writable.
+
+    Raised before the first write statement whenever a caller supplies a
+    non-empty ``trade_task_id`` and the trade-scoped schema cannot be
+    confirmed. Callers must never fall back to the legacy 4-key position
+    write for a trade-attributed fill.
+    """
+
+
 def margin_schema_ready(conn: psycopg.Connection) -> bool:
     """True when every V58/V59 margin column exists.
 
@@ -63,23 +73,35 @@ def margin_schema_ready(conn: psycopg.Connection) -> bool:
     return _MARGIN_SCHEMA_COLUMNS.issubset(present)
 
 
+def _trade_task_columns_present(conn: psycopg.Connection) -> tuple[bool, bool]:
+    """Raw catalog probe for the V51/V66 trade attribution columns.
+
+    Returns ``(orders_present, positions_present)``: ``orders.trade_task_id``
+    carries an order's attribution (V51), ``positions.trade_task_id`` is the
+    V66 position share key. One query lets callers decide both whether an order
+    can be attributed and whether trade-scoped positions are writable.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT table_name
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name IN ('orders', 'positions')
+              AND column_name = 'trade_task_id'
+            """
+        )
+        tables = {str(row["table_name"]) for row in cur.fetchall()}
+    return "orders" in tables, "positions" in tables
+
+
 def _position_trade_task_column_exists(conn: psycopg.Connection) -> bool:
     """Raw probe: True when V66 ``positions.trade_task_id`` exists.
 
     Kept separate from ``_MARGIN_SCHEMA_COLUMNS`` so a V58/V59 database without
     V66 still takes the margin path (just with the legacy 4-key position key).
     """
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT 1
-            FROM information_schema.columns
-            WHERE table_schema = current_schema()
-              AND table_name = 'positions'
-              AND column_name = 'trade_task_id'
-            """
-        )
-        return cur.fetchone() is not None
+    return _trade_task_columns_present(conn)[1]
 
 
 def _reset_position_trade_task_schema_cache() -> None:
@@ -129,6 +151,76 @@ def position_trade_task_schema_ready(conn: psycopg.Connection) -> bool:
     return ready
 
 
+def _fresh_trade_task_schema_columns(
+    conn: psycopg.Connection,
+) -> tuple[bool, bool] | None:
+    """Confirm V66 columns with a fresh catalog probe, bypassing the 60s TTL.
+
+    A cached ready result stays ready. Any other state re-probes immediately
+    and writes the result back to the cache (``known / ready / checked_at``).
+    Returns ``(orders_present, positions_present)`` or None when the raw probe
+    failed; a failed probe is cached as not-ready and never re-raised here.
+    """
+    cache = _trade_task_schema_cache
+    if cache["known"] and cache["ready"]:
+        return True, True
+    now = time.monotonic()
+    try:
+        orders_present, positions_present = _trade_task_columns_present(conn)
+    except Exception:  # noqa: BLE001
+        logger.warning(
+            "trade_task_id schema fresh probe failed; schema state unknown",
+            exc_info=True,
+        )
+        cache.update(known=True, ready=False, checked_at=now)
+        return None
+    previous = cache["ready"] if cache["known"] else None
+    cache.update(known=True, ready=positions_present, checked_at=now)
+    if positions_present and previous is not True:
+        logger.info(
+            "positions.trade_task_id schema ready: switching to trade-scoped positions"
+        )
+    elif not positions_present and previous is not False:
+        logger.info(
+            "positions.trade_task_id schema not ready: using legacy position key "
+            "(re-probe in %ss)",
+            int(_TRADE_TASK_SCHEMA_TTL_SEC),
+        )
+    return orders_present, positions_present
+
+
+def confirm_position_trade_task_schema(conn: psycopg.Connection) -> bool | None:
+    """Fresh V66 readiness confirmation for trade-attributed paths.
+
+    Returns True when ``positions.trade_task_id`` exists, False when the
+    catalog confirms it is absent, and None when the raw probe failed. A
+    cached ready result is reused; an unconfirmed cache bypasses the 60s TTL
+    and probes immediately so a stale false negative cannot leak into a fill.
+    """
+    columns = _fresh_trade_task_schema_columns(conn)
+    if columns is None:
+        return None
+    return columns[1]
+
+
+def _require_trade_scope_schema(conn: psycopg.Connection) -> bool:
+    """Require V66 writable for a trade-attributed call, or raise.
+
+    Never degrades a non-empty ``trade_task_id`` to the legacy 4-key write:
+    a stale not-ready cache, a confirmed-missing column or an unknown probe
+    result all raise ``TradeScopeSchemaNotReady`` before the first statement.
+    """
+    cache = _trade_task_schema_cache
+    if cache["known"] and cache["ready"]:
+        return True
+    if confirm_position_trade_task_schema(conn) is not True:
+        raise TradeScopeSchemaNotReady(
+            "positions.trade_task_id schema not confirmed; "
+            "refusing legacy write for trade-attributed fill"
+        )
+    return True
+
+
 def load_margin_fields(conn: psycopg.Connection, order_id: int) -> dict[str, Any]:
     """Read the V58 order columns separately from _ORDER_COLUMNS.
 
@@ -157,11 +249,25 @@ def load_order_trade_task_id(
 ) -> int | None:
     """The order's V51 ``trade_task_id`` for the pre-margin spot path.
 
-    Returns None when V66 ``positions.trade_task_id`` is absent (pre-migration
-    schema taken by the spot path has no trade-scoped position key anyway), so
-    callers never query a column that may not exist.
+    The order's real attribution is read whenever ``orders.trade_task_id``
+    exists, even before V66 is confirmed, so an attributed order is never
+    mistaken for a legacy unattributed one. Returns None only when the catalog
+    confirms ``orders.trade_task_id`` itself is absent. When the catalog probe
+    fails (attribution unknown) raises ``TradeScopeSchemaNotReady`` so callers
+    wait instead of falling back to the legacy 4-key write.
     """
-    if not position_trade_task_schema_ready(conn):
+    cache = _trade_task_schema_cache
+    if cache["known"] and cache["ready"]:
+        orders_present = True
+    else:
+        columns = _fresh_trade_task_schema_columns(conn)
+        if columns is None:
+            raise TradeScopeSchemaNotReady(
+                "orders.trade_task_id schema probe failed; "
+                "refusing to assume an unattributed order"
+            )
+        orders_present = columns[0]
+    if not orders_present:
         return None
     with conn.cursor() as cur:
         cur.execute(
@@ -224,16 +330,38 @@ def _fetch_order(cur: psycopg.Cursor, order_id: int) -> dict[str, Any]:
 
 def claim_one(conn: psycopg.Connection, runner_id: str) -> dict[str, Any] | None:
     del runner_id  # reserved for logging / future heartbeat columns
+    restrict_attributed_paper = False
+    cache = _trade_task_schema_cache
+    if not (cache["known"] and cache["ready"]):
+        # V66 was not confirmed ready: re-probe without waiting for the TTL so
+        # the worker stops claiming attributed PAPER orders precisely when the
+        # schema becomes writable. A failed probe propagates to the main loop.
+        columns = _fresh_trade_task_schema_columns(conn)
+        if columns is None:
+            raise TradeScopeSchemaNotReady(
+                "trade_task_id schema probe failed during claim; retry later"
+            )
+        orders_present, positions_present = columns
+        if not positions_present and orders_present:
+            # V51 exists but V66 does not: keep attributed PAPER orders NEW so
+            # they are never processed by the legacy 4-key path, while legacy
+            # unattributed PAPER orders and LIVE orders keep flowing.
+            restrict_attributed_paper = True
+    extra_predicate = (
+        "\n              AND (o.mode <> 'PAPER' OR o.trade_task_id IS NULL)"
+        if restrict_attributed_paper
+        else ""
+    )
     with conn.cursor() as cur:
         cur.execute(
-            """
+            f"""
             SELECT o.id
             FROM orders o
             WHERE o.status = 'NEW' AND o.mode IN ('PAPER', 'LIVE')
               AND (
                 COALESCE(o.order_type, 'MARKET') <> 'LIMIT'
                 OR o.updated_at <= NOW() - INTERVAL '2 seconds'
-              )
+              ){extra_predicate}
             ORDER BY o.id
             FOR UPDATE SKIP LOCKED
             LIMIT 1
@@ -279,7 +407,13 @@ def load_account_position(
     Once V66 ``positions.trade_task_id`` exists the spot path is scoped to the
     order's trade task (and LONG only), so it can never read or later rewrite
     another trade's share. Pre-V66 schemas keep the legacy bucket-level lookup.
+    A non-empty ``trade_task_id`` requires a fresh V66 confirmation first and
+    raises ``TradeScopeSchemaNotReady`` before any statement when unconfirmed.
     """
+    if trade_task_id is not None:
+        trade_scoped = _require_trade_scope_schema(conn)
+    else:
+        trade_scoped = position_trade_task_schema_ready(conn)
     with conn.cursor() as cur:
         cur.execute(
             "SELECT cash FROM accounts WHERE id = %s FOR UPDATE",
@@ -289,8 +423,6 @@ def load_account_position(
         if acct is None:
             raise RuntimeError(f"account id={account_id} not found")
         cash = Decimal(str(acct["cash"]))
-
-        trade_scoped = position_trade_task_schema_ready(conn)
         scope_sql = (
             f"\n              AND {_SPOT_LONG_PREDICATE}"
             f"\n              AND {_TRADE_TASK_PREDICATE}"
@@ -333,8 +465,14 @@ def load_margin_position(
 
     The position key is (account, instrument, bucket-or-NULL, direction,
     trade_task_id) once V66 exists; pre-V66 keeps the legacy 4-key form.
-    A missing row yields a zero position (quantity 0, margin 0).
+    A missing row yields a zero position (quantity 0, margin 0). A non-empty
+    ``trade_task_id`` requires a fresh V66 confirmation first and raises
+    ``TradeScopeSchemaNotReady`` before any statement when unconfirmed.
     """
+    if trade_task_id is not None:
+        trade_scoped = _require_trade_scope_schema(conn)
+    else:
+        trade_scoped = position_trade_task_schema_ready(conn)
     with conn.cursor() as cur:
         cur.execute(
             "SELECT cash FROM accounts WHERE id = %s FOR UPDATE",
@@ -344,8 +482,6 @@ def load_margin_position(
         if acct is None:
             raise RuntimeError(f"account id={account_id} not found")
         cash = Decimal(str(acct["cash"]))
-
-        trade_scoped = position_trade_task_schema_ready(conn)
         scope_sql = f"\n              AND {_TRADE_TASK_PREDICATE}" if trade_scoped else ""
         params: list[Any] = [account_id, instrument_id, allocation_id, direction]
         if trade_scoped:
@@ -495,7 +631,17 @@ def list_liquidation_candidates(conn: psycopg.Connection) -> list[dict[str, Any]
     存量行带有 liquidation_price 也不参与。V66 起每行带回 trade_task_id，
     强平按该归属平自己的份额；列不存在时按 NULL 份额处理。
     """
-    trade_scoped = position_trade_task_schema_ready(conn)
+    cache = _trade_task_schema_cache
+    if cache["known"] and cache["ready"]:
+        trade_scoped = True
+    else:
+        columns = _fresh_trade_task_schema_columns(conn)
+        if columns is None:
+            raise TradeScopeSchemaNotReady(
+                "positions.trade_task_id schema probe failed during liquidation scan"
+            )
+        # False here is a confirmed missing column: scan legacy rows as NULL.
+        trade_scoped = columns[1]
     trade_task_col = "p.trade_task_id" if trade_scoped else "NULL::bigint AS trade_task_id"
     with conn.cursor() as cur:
         cur.execute(
@@ -583,7 +729,13 @@ def insert_liquidation_order(
     The returned row is left in ``NEW`` for ``apply_margin_fill`` to flip to
     ``FILLED`` in the same transaction. On pre-V66 schemas the order's
     ``trade_task_id`` (V51, nullable) is omitted so the insert stays valid.
+    A non-empty ``trade_task_id`` requires a fresh V66 confirmation first and
+    raises ``TradeScopeSchemaNotReady`` before the insert when unconfirmed.
     """
+    if trade_task_id is not None:
+        trade_scoped = _require_trade_scope_schema(conn)
+    else:
+        trade_scoped = position_trade_task_schema_ready(conn)
     with conn.cursor() as cur:
         columns = [
             "public_id",
@@ -628,7 +780,7 @@ def insert_liquidation_order(
             "%s", "%s", "%s", "%s", "%s", "%s", "%s", "%s", "%s", "%s",
             "NOW()", "NOW()",
         ]
-        if position_trade_task_schema_ready(conn):
+        if trade_scoped:
             columns.append("trade_task_id")
             values.append(trade_task_id)
             placeholders.append("%s")
@@ -698,9 +850,14 @@ def apply_fill(
     direction LONG, so a legacy/spot fill can only touch its own share (never
     another trade's or a SHORT row). Pre-V66 schemas keep the legacy bucket
     shape. ``trade_task_id`` is keyword-only with a default to keep the LIVE
-    fill call site (``engine.apply_live_fill``) unchanged.
+    fill call site (``engine.apply_live_fill``) unchanged. A non-empty
+    ``trade_task_id`` requires a fresh V66 confirmation first and raises
+    ``TradeScopeSchemaNotReady`` before the first write when unconfirmed.
     """
-    trade_scoped = position_trade_task_schema_ready(conn)
+    if trade_task_id is not None:
+        trade_scoped = _require_trade_scope_schema(conn)
+    else:
+        trade_scoped = position_trade_task_schema_ready(conn)
     if trade_scoped:
         scope_sql = (
             f"account_id = %s\n"
@@ -803,9 +960,14 @@ def apply_margin_fill(
     the same instrument/bucket each stay independent rows; pre-V66 keeps the
     legacy 4-key form. ``order_margin`` is written only for opening fills;
     closing fills keep the order's existing value (which stays NULL for a
-    close-only order).
+    close-only order). A non-empty ``trade_task_id`` requires a fresh V66
+    confirmation first and raises ``TradeScopeSchemaNotReady`` before the
+    first write when unconfirmed.
     """
-    trade_scoped = position_trade_task_schema_ready(conn)
+    if trade_task_id is not None:
+        trade_scoped = _require_trade_scope_schema(conn)
+    else:
+        trade_scoped = position_trade_task_schema_ready(conn)
     scope_sql = f"\n                  AND {_TRADE_TASK_PREDICATE}" if trade_scoped else ""
     with conn.cursor() as cur:
         cur.execute(

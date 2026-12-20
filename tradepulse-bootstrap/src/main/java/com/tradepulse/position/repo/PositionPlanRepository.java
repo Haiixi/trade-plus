@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -19,8 +20,28 @@ public interface PositionPlanRepository extends JpaRepository<PositionPlan, Long
 
     List<PositionPlan> findByUserIdAndStatusOrderByCreatedAtDesc(Long userId, String status, Pageable pageable);
 
-    List<PositionPlan> findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
+    /** 按交易归属取 EXECUTED 候选计划（V66 D3）：SQL 内先等值过滤 trade_task_id，再按创建时间倒序分页。 */
+    List<PositionPlan> findByAccountIdAndInstrumentIdAndStatusAndTradeTaskIdOrderByCreatedAtDesc(
+            Long accountId, String instrumentId, String status, Long tradeTaskId, Pageable pageable);
+
+    /** 无交易归属（trade_task_id IS NULL）的 EXECUTED 候选计划：SQL 内先过滤 IS NULL，再倒序分页。 */
+    List<PositionPlan> findByAccountIdAndInstrumentIdAndStatusAndTradeTaskIdIsNullOrderByCreatedAtDesc(
             Long accountId, String instrumentId, String status, Pageable pageable);
+
+    /**
+     * 风控监控 / 标签对账 / 持仓详情共用的计划候选查询：先在 SQL 内按交易归属过滤（NULL 安全），
+     * 再按创建时间倒序取前 50 条；无归属持仓只取同样无归属的计划。
+     */
+    static List<PositionPlan> findExecutedCandidatesFor(
+            PositionPlanRepository repository, Long accountId, String instrumentId, Long tradeTaskId) {
+        Pageable pageable = PageRequest.of(0, 50);
+        if (tradeTaskId == null) {
+            return repository.findByAccountIdAndInstrumentIdAndStatusAndTradeTaskIdIsNullOrderByCreatedAtDesc(
+                    accountId, instrumentId, PositionPlan.Status.EXECUTED.name(), pageable);
+        }
+        return repository.findByAccountIdAndInstrumentIdAndStatusAndTradeTaskIdOrderByCreatedAtDesc(
+                accountId, instrumentId, PositionPlan.Status.EXECUTED.name(), tradeTaskId, pageable);
+    }
 
     /** 已过期（expires_at 早于给定时间）的指定状态计划，供过期扫描分批处理。 */
     List<PositionPlan> findByStatusAndExpiresAtBefore(String status, java.time.Instant before, Pageable pageable);

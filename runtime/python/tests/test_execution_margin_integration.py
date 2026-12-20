@@ -1142,29 +1142,24 @@ def _positions_without_trade_task(
 def test_unmigrated_schema_drops_trade_task_column_and_falls_back(
     fx: _Fixture,
 ) -> None:
-    """Before V66 the engine keeps working with the legacy 4-key position shape.
+    """Before V66, attributed orders wait; legacy unattributed orders still use
+    the 4-key shape.
 
     The DROP COLUMN runs inside an outer transaction (wrapped commits become
-    savepoints); the outer ROLLBACK restores the column and clears the probe
-    cache again. Open/add/close and the liquidation candidate query must all
-    work without the new column and behave like the pre-V66 engine.
+    savepoints). The attributed order is committed before that transaction so
+    it survives the rollback that restores the column. During the window, the
+    attributed order is blocked before any write (order stays NEW,
+    cash/positions/fills untouched) while legacy orders without trade
+    attribution still fill under the old 4-key merge. After the outer rollback
+    restores the column, retrying the same attributed order writes only that
+    trade's share.
     """
-    conn = db.connect()
+    setup = db.connect()
     try:
-        wrapped = _NestedCommitConnection(conn)
-        bucket = fx.allocation(wrapped)
-        task_a = fx.trade_task(wrapped, bucket)
-        task_b = fx.trade_task(wrapped, bucket)
-
-        with wrapped.cursor() as cur:
-            cur.execute("ALTER TABLE positions DROP COLUMN trade_task_id")
-        db._reset_position_trade_task_schema_cache()
-        # V59 margin schema is still complete; only the V66 column is absent.
-        assert db.margin_schema_ready(wrapped) is True
-        assert db.position_trade_task_schema_ready(wrapped) is False
-
+        bucket = fx.allocation(setup)
+        task_a = fx.trade_task(setup, bucket)
         open_a_pid = _insert_order(
-            wrapped,
+            setup,
             fx,
             side="BUY",
             qty="2",
@@ -1175,12 +1170,150 @@ def test_unmigrated_schema_drops_trade_task_column_and_falls_back(
             allocation_id=bucket,
             trade_task_id=task_a,
         )
-        _process(wrapped, open_a_pid)
-        assert _account_cash(wrapped, fx.account_id) == D("900")
+        open_a_id = _order_id(setup, open_a_pid)
+    finally:
+        setup.close()
 
-        # Legacy 4-key semantics: a second trade's open merges into the same row.
-        open_b_pid = _insert_order(
+    conn = db.connect()
+    try:
+        wrapped = _NestedCommitConnection(conn)
+        with wrapped.cursor() as cur:
+            cur.execute("ALTER TABLE positions DROP COLUMN trade_task_id")
+        # Re-anchor the savepoint after the DDL so a blocked-order rollback
+        # (ROLLBACK TO SAVEPOINT) keeps the column dropped for the whole test.
+        wrapped.commit()
+        db._reset_position_trade_task_schema_cache()
+        # V59 margin schema is still complete; only the V66 column is absent.
+        assert db.margin_schema_ready(wrapped) is True
+        assert db.position_trade_task_schema_ready(wrapped) is False
+
+        cash_before = _account_cash(wrapped, fx.account_id)
+        _process(wrapped, open_a_pid)
+
+        # Blocked before any write: no cash, position, fill or status change.
+        assert _account_cash(wrapped, fx.account_id) == cash_before
+        assert _positions_without_trade_task(wrapped, fx, bucket) == []
+        open_a_order = _order_row(wrapped, open_a_id)
+        assert open_a_order["status"] == "NEW"
+        assert open_a_order["trade_task_id"] == task_a
+        assert open_a_order["reject_reason"] is None
+        assert _fills(wrapped, open_a_id) == []
+
+        # Legacy unattributed orders keep the old 4-key merge: two opens from
+        # different unattributed orders merge into one row.
+        legacy_1_pid = _insert_order(
             wrapped,
+            fx,
+            side="BUY",
+            qty="2",
+            price="100",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=2,
+            allocation_id=bucket,
+            trade_task_id=None,
+        )
+        # claim_one skips the attributed PAPER order (lower id, still NEW) and
+        # claims the unattributed legacy order instead.
+        claimed = db.claim_one(wrapped, "integration-runner")
+        assert claimed is not None
+        assert str(claimed["public_id"]) == legacy_1_pid
+        assert int(claimed["id"]) == _order_id(wrapped, legacy_1_pid)
+        _process(wrapped, legacy_1_pid)
+        legacy_2_pid = _insert_order(
+            wrapped,
+            fx,
+            side="BUY",
+            qty="2",
+            price="120",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=2,
+            allocation_id=bucket,
+            trade_task_id=None,
+        )
+        _process(wrapped, legacy_2_pid)
+        rows = _positions_without_trade_task(wrapped, fx, bucket)
+        assert len(rows) == 1
+        assert rows[0]["quantity"] == D("4")
+        assert rows[0]["avg_price"] == D("110")
+        assert rows[0]["margin"] == D("220")
+        assert _order_row(wrapped, _order_id(wrapped, legacy_1_pid))["status"] == "FILLED"
+        assert _order_row(wrapped, _order_id(wrapped, legacy_2_pid))["status"] == "FILLED"
+        # Legacy margins 100 + 120 were deducted from 1000.
+        assert _account_cash(wrapped, fx.account_id) == D("780")
+
+        # A legacy close also keeps the old 4-key path (qty 4 -> 3, margin 220 -> 165).
+        legacy_close_pid = _insert_order(
+            wrapped,
+            fx,
+            side="SELL",
+            qty="1",
+            price="110",
+            direction="LONG",
+            position_effect="CLOSE",
+            leverage=2,
+            allocation_id=bucket,
+            trade_task_id=None,
+        )
+        _process(wrapped, legacy_close_pid)
+        rows = _positions_without_trade_task(wrapped, fx, bucket)
+        assert len(rows) == 1
+        assert rows[0]["quantity"] == D("3")
+        assert rows[0]["margin"] == D("165")
+        assert (
+            _order_row(wrapped, _order_id(wrapped, legacy_close_pid))["status"]
+            == "FILLED"
+        )
+
+        candidates = db.list_liquidation_candidates(wrapped)
+        own = [c for c in candidates if c["account_id"] == fx.account_id]
+        assert len(own) == 1
+        assert own[0]["trade_task_id"] is None
+    finally:
+        conn.rollback()
+        db._reset_position_trade_task_schema_cache()
+
+    try:
+        assert db.position_trade_task_schema_ready(conn) is True
+        # The attributed order survived the rollback as NEW; retrying it now
+        # writes only its own trade share.
+        _process(conn, open_a_pid)
+
+        assert _account_cash(conn, fx.account_id) == D("900")
+        rows = _positions(conn, fx, bucket)
+        assert len(rows) == 1
+        assert rows[0]["trade_task_id"] == task_a
+        assert rows[0]["quantity"] == D("2")
+        assert rows[0]["avg_price"] == D("100")
+        assert rows[0]["margin"] == D("100")
+        retry_order = _order_row(conn, open_a_id)
+        assert retry_order["status"] == "FILLED"
+        assert retry_order["trade_task_id"] == task_a
+        assert len(_fills(conn, open_a_id)) == 1
+    finally:
+        conn.close()
+        db._reset_position_trade_task_schema_cache()
+
+
+def test_stale_not_ready_cache_reconfirms_and_attributes_new_share_to_trade(
+    fx: _Fixture,
+) -> None:
+    """A cached False inside the TTL window must not fall back to the 4-key write.
+
+    The probe cache is primed as not-ready by running the probe while the V66
+    column is dropped in a transaction that is rolled back (restoring the
+    column). Inside the TTL window an attributed order fills: the fresh
+    confirmation sees the restored column and writes a separate share for A;
+    B's quantity/cost/margin remain untouched and no NULL row appears.
+    """
+    with db.connect() as conn:
+        bucket = fx.allocation(conn)
+        task_a = fx.trade_task(conn, bucket)
+        task_b = fx.trade_task(conn, bucket)
+
+        open_b_pid = _insert_order(
+            conn,
             fx,
             side="BUY",
             qty="2",
@@ -1191,44 +1324,232 @@ def test_unmigrated_schema_drops_trade_task_column_and_falls_back(
             allocation_id=bucket,
             trade_task_id=task_b,
         )
-        _process(wrapped, open_b_pid)
-        rows = _positions_without_trade_task(wrapped, fx, bucket)
+        _process(conn, open_b_pid)
+        rows = _positions(conn, fx, bucket)
         assert len(rows) == 1
-        assert rows[0]["quantity"] == D("4")
-        assert rows[0]["avg_price"] == D("110")
-        assert rows[0]["margin"] == D("220")
+        b_before = dict(rows[0])
+        assert b_before["trade_task_id"] == task_b
+        assert _account_cash(conn, fx.account_id) == D("880")
 
-        close_a_pid = _insert_order(
-            wrapped,
+        # Drop the column in a rolled-back transaction on the same connection
+        # (a second connection would block on the open read transaction).
+        with conn.cursor() as cur:
+            cur.execute("ALTER TABLE positions DROP COLUMN trade_task_id")
+        db._reset_position_trade_task_schema_cache()
+        assert db.position_trade_task_schema_ready(conn) is False
+        conn.rollback()
+
+        # Column is restored, but the TTL cache still holds the false negative.
+        assert db._trade_task_schema_cache["known"] is True
+        assert db._trade_task_schema_cache["ready"] is False
+        assert db.position_trade_task_schema_ready(conn) is False
+
+        open_a_pid = _insert_order(
+            conn,
             fx,
-            side="SELL",
-            qty="1",
-            price="110",
+            side="BUY",
+            qty="4",
+            price="100",
             direction="LONG",
-            position_effect="CLOSE",
+            position_effect="OPEN",
             leverage=2,
             allocation_id=bucket,
             trade_task_id=task_a,
         )
-        _process(wrapped, close_a_pid)
-        rows = _positions_without_trade_task(wrapped, fx, bucket)
-        assert len(rows) == 1
-        assert rows[0]["quantity"] == D("3")
-        assert rows[0]["margin"] == D("165")
-        assert _order_row(wrapped, _order_id(wrapped, close_a_pid))["status"] == "FILLED"
+        _process(conn, open_a_pid)
 
-        candidates = db.list_liquidation_candidates(wrapped)
-        own = [c for c in candidates if c["account_id"] == fx.account_id]
-        assert len(own) == 1
-        assert own[0]["trade_task_id"] is None
+        rows = _positions(conn, fx, bucket)
+        assert len(rows) == 2
+        by_task = _rows_by_task(rows)
+        assert set(by_task) == {task_a, task_b}
+        assert None not in by_task
+        assert by_task[task_b] == b_before
+        pos_a = by_task[task_a]
+        assert pos_a["quantity"] == D("4")
+        assert pos_a["avg_price"] == D("100")
+        assert pos_a["margin"] == D("200")
+        assert pos_a["direction"] == "LONG"
+        assert pos_a["leverage"] == 2
+        assert _account_cash(conn, fx.account_id) == D("680")
+
+        open_a_id = _order_id(conn, open_a_pid)
+        order_a = _order_row(conn, open_a_id)
+        assert order_a["status"] == "FILLED"
+        assert order_a["trade_task_id"] == task_a
+        assert len(_fills(conn, open_a_id)) == 1
+
+
+def test_catalog_probe_error_blocks_attributed_fill_then_retry_succeeds(
+    fx: _Fixture,
+) -> None:
+    """A raw catalog-probe failure never degrades an attributed fill to 4-key.
+
+    Only ``_trade_task_columns_present`` (the raw catalog query) is stubbed to
+    raise; every other SQL statement is real. The failed attempt leaves no
+    partial bookkeeping and keeps the order NEW; removing the stub lets the
+    next claim retry successfully and attribute A's share.
+    """
+    with db.connect() as conn:
+        bucket = fx.allocation(conn)
+        task_a = fx.trade_task(conn, bucket)
+        task_b = fx.trade_task(conn, bucket)
+
+        open_b_pid = _insert_order(
+            conn,
+            fx,
+            side="BUY",
+            qty="2",
+            price="120",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=2,
+            allocation_id=bucket,
+            trade_task_id=task_b,
+        )
+        _process(conn, open_b_pid)
+        b_before = dict(_rows_by_task(_positions(conn, fx, bucket))[task_b])
+        assert _account_cash(conn, fx.account_id) == D("880")
+
+        open_a_pid = _insert_order(
+            conn,
+            fx,
+            side="BUY",
+            qty="4",
+            price="100",
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=2,
+            allocation_id=bucket,
+            trade_task_id=task_a,
+        )
+        open_a_id = _order_id(conn, open_a_pid)
+        cash_before = _account_cash(conn, fx.account_id)
+        db._reset_position_trade_task_schema_cache()
+
+        with patch(
+            "tradepulse_runtime.execution_engine.db._trade_task_columns_present",
+            side_effect=RuntimeError("catalog unavailable"),
+        ) as probe:
+            _process(conn, open_a_pid)
+
+        probe.assert_called_once()
+        assert _account_cash(conn, fx.account_id) == cash_before
+        rows = _positions(conn, fx, bucket)
+        assert len(rows) == 1
+        assert rows[0] == b_before
+        order = _order_row(conn, open_a_id)
+        assert order["status"] == "NEW"
+        assert order["reject_reason"] is None
+        assert order["trade_task_id"] == task_a
+        assert _fills(conn, open_a_id) == []
+        assert db._trade_task_schema_cache["known"] is True
+        assert db._trade_task_schema_cache["ready"] is False
+
+        # Without the stub the next pass re-confirms immediately (no TTL wait).
+        _process(conn, open_a_pid)
+        rows = _positions(conn, fx, bucket)
+        assert len(rows) == 2
+        by_task = _rows_by_task(rows)
+        assert by_task[task_b] == b_before
+        pos_a = by_task[task_a]
+        assert pos_a["quantity"] == D("4")
+        assert pos_a["avg_price"] == D("100")
+        assert pos_a["margin"] == D("200")
+        assert _account_cash(conn, fx.account_id) == D("680")
+        order = _order_row(conn, open_a_id)
+        assert order["status"] == "FILLED"
+        assert order["trade_task_id"] == task_a
+        assert len(_fills(conn, open_a_id)) == 1
+
+
+def test_spot_path_blocks_attributed_order_before_v66_confirmed(
+    fx: _Fixture,
+) -> None:
+    """The spot (no-leverage) path also refuses attributed fills before V66.
+
+    Forcing the pre-V58 spot dispatch on a schema whose V66 column is absent
+    must block the attributed order before any write; after the outer rollback
+    restores the column, retrying writes only A's share.
+    """
+    conn = db.connect()
+    try:
+        wrapped = _NestedCommitConnection(conn)
+        bucket = fx.allocation(wrapped)
+        task_a = fx.trade_task(wrapped, bucket)
+
+        with wrapped.cursor() as cur:
+            cur.execute("ALTER TABLE positions DROP COLUMN trade_task_id")
+        # Keep the dropped column across the blocked order's savepoint rollback.
+        wrapped.commit()
+        db._reset_position_trade_task_schema_cache()
+        engine._reset_margin_schema_cache()
+
+        spot_pid = _insert_order(
+            wrapped,
+            fx,
+            side="BUY",
+            qty="2",
+            price="100",
+            allocation_id=bucket,
+            trade_task_id=task_a,
+        )
+        spot_id = _order_id(wrapped, spot_pid)
+        cash_before = _account_cash(wrapped, fx.account_id)
+        with patch(
+            "tradepulse_runtime.execution_engine.db.margin_schema_ready",
+            return_value=False,
+        ):
+            _process(wrapped, spot_pid)
+
+        assert _account_cash(wrapped, fx.account_id) == cash_before
+        assert _positions_without_trade_task(wrapped, fx, bucket) == []
+        order = _order_row(wrapped, spot_id)
+        assert order["status"] == "NEW"
+        assert order["trade_task_id"] == task_a
+        assert order["reject_reason"] is None
+        assert _fills(wrapped, spot_id) == []
     finally:
         conn.rollback()
         db._reset_position_trade_task_schema_cache()
-        try:
-            assert db.position_trade_task_schema_ready(conn) is True
-        finally:
-            conn.close()
-            db._reset_position_trade_task_schema_cache()
+        engine._reset_margin_schema_cache()
+
+    try:
+        assert db.position_trade_task_schema_ready(conn) is True
+        db._reset_position_trade_task_schema_cache()
+        engine._reset_margin_schema_cache()
+        bucket = fx.allocation(conn)
+        task_a = fx.trade_task(conn, bucket)
+        retry_pid = _insert_order(
+            conn,
+            fx,
+            side="BUY",
+            qty="2",
+            price="100",
+            allocation_id=bucket,
+            trade_task_id=task_a,
+        )
+        with patch(
+            "tradepulse_runtime.execution_engine.db.margin_schema_ready",
+            return_value=False,
+        ):
+            _process(conn, retry_pid)
+
+        rows = _positions(conn, fx, bucket)
+        assert len(rows) == 1
+        assert rows[0]["trade_task_id"] == task_a
+        assert rows[0]["quantity"] == D("2")
+        assert rows[0]["avg_price"] == D("100")
+        assert rows[0]["direction"] == "LONG"
+        assert _account_cash(conn, fx.account_id) == D("800")
+        retry_id = _order_id(conn, retry_pid)
+        order = _order_row(conn, retry_id)
+        assert order["status"] == "FILLED"
+        assert order["trade_task_id"] == task_a
+        assert len(_fills(conn, retry_id)) == 1
+    finally:
+        conn.close()
+        db._reset_position_trade_task_schema_cache()
+        engine._reset_margin_schema_cache()
 
 
 def test_spot_position_statements_are_scoped_to_long_and_trade_share(

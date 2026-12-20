@@ -136,15 +136,30 @@ class PositionRiskMonitorTest {
         when(valuation.latestClose(instrument)).thenReturn(Optional.of(new BigDecimal(price)));
     }
 
-    private void givenExecutedPlan(String side, String stop, String target) {
-        givenExecutedPlan(INSTRUMENT, side, stop, target);
+    private PositionPlan givenExecutedPlan(String side, String stop, String target) {
+        return givenExecutedPlan(INSTRUMENT, side, stop, target);
     }
 
-    private void givenExecutedPlan(String instrument, String side, String stop, String target) {
+    private PositionPlan givenExecutedPlan(String instrument, String side, String stop, String target) {
         PositionPlan plan = executedPlan(instrument, side, stop, target, null);
-        when(planRepository.findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
-                eq(ACCOUNT_ID), eq(instrument), eq("EXECUTED"), eq(PageRequest.of(0, 50))))
+        when(planRepository
+                .findByAccountIdAndInstrumentIdAndStatusAndTradeTaskIdIsNullOrderByCreatedAtDesc(
+                        eq(ACCOUNT_ID), eq(instrument), eq("EXECUTED"), eq(PageRequest.of(0, 50))))
                 .thenReturn(List.of(plan));
+        return plan;
+    }
+
+    /** 有交易归属持仓的候选计划：按 tradeTaskId 等值查询，SQL 内先过滤再 LIMIT 50。 */
+    private PositionPlan givenOwnedExecutedPlan(
+            String instrument, Long tradeTaskId, String side, String stop, String target) {
+        PositionPlan plan = executedPlan(instrument, side, stop, target, null);
+        plan.setTradeTaskId(tradeTaskId);
+        when(planRepository
+                .findByAccountIdAndInstrumentIdAndStatusAndTradeTaskIdOrderByCreatedAtDesc(
+                        eq(ACCOUNT_ID), eq(instrument), eq("EXECUTED"), eq(tradeTaskId),
+                        eq(PageRequest.of(0, 50))))
+                .thenReturn(List.of(plan));
+        return plan;
     }
 
     /** 已执行计划夹具：资金桶可空（null = 默认桶），交给匹配器按方向 + 桶挑。 */
@@ -162,8 +177,18 @@ class PositionRiskMonitorTest {
     }
 
     private void givenExecutedPlans(String instrument, PositionPlan... plans) {
-        when(planRepository.findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
-                eq(ACCOUNT_ID), eq(instrument), eq("EXECUTED"), eq(PageRequest.of(0, 50))))
+        when(planRepository
+                .findByAccountIdAndInstrumentIdAndStatusAndTradeTaskIdIsNullOrderByCreatedAtDesc(
+                        eq(ACCOUNT_ID), eq(instrument), eq("EXECUTED"), eq(PageRequest.of(0, 50))))
+                .thenReturn(List.of(plans));
+    }
+
+    /** 有交易归属持仓的候选计划列表；plans 须已按 created_at 倒序（模拟 SQL DESC）。 */
+    private void givenOwnedExecutedPlans(String instrument, Long tradeTaskId, PositionPlan... plans) {
+        when(planRepository
+                .findByAccountIdAndInstrumentIdAndStatusAndTradeTaskIdOrderByCreatedAtDesc(
+                        eq(ACCOUNT_ID), eq(instrument), eq("EXECUTED"), eq(tradeTaskId),
+                        eq(PageRequest.of(0, 50))))
                 .thenReturn(List.of(plans));
     }
 
@@ -196,6 +221,30 @@ class PositionRiskMonitorTest {
 
     private record Published(
             String type, AlertLevel level, String title, String body, String payload, String eventKey) {
+    }
+
+    /** 捕获全部已发布事件（按调用顺序）。 */
+    private List<Published> allPublished() {
+        ArgumentCaptor<String> type = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<AlertLevel> level = ArgumentCaptor.forClass(AlertLevel.class);
+        ArgumentCaptor<String> title = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> eventKey = ArgumentCaptor.forClass(String.class);
+        verify(alertEventService, org.mockito.Mockito.atLeastOnce()).publish(
+                eq(USER_ID), type.capture(), level.capture(), title.capture(),
+                body.capture(), payload.capture(), eventKey.capture());
+        List<Published> items = new java.util.ArrayList<>();
+        for (int i = 0; i < type.getAllValues().size(); i++) {
+            items.add(new Published(
+                    type.getAllValues().get(i),
+                    level.getAllValues().get(i),
+                    title.getAllValues().get(i),
+                    body.getAllValues().get(i),
+                    payload.getAllValues().get(i),
+                    eventKey.getAllValues().get(i)));
+        }
+        return items;
     }
 
     // —— 风险等级变化 ——
@@ -262,7 +311,7 @@ class PositionRiskMonitorTest {
     @Test
     void longStopLossTriggersWhenMarkDropsBelowStop() {
         givenPosition("1", "100");
-        givenExecutedPlan("LONG", "90", "110");
+        PositionPlan plan = givenExecutedPlan("LONG", "90", "110");
         givenMark("85");
 
         monitor.monitorAccount(account);
@@ -270,7 +319,8 @@ class PositionRiskMonitorTest {
         Published published = publish(0);
         assertThat(published.type()).isEqualTo("SL_TP_TRIGGERED");
         assertThat(published.level()).isEqualTo(AlertLevel.WARN);
-        assertThat(published.eventKey()).isEqualTo("sl-tp:" + ACCOUNT_ID + ":" + INSTRUMENT + ":STOP_LOSS");
+        assertThat(published.eventKey())
+                .isEqualTo("sl-tp:" + ACCOUNT_ID + ":" + INSTRUMENT + ":" + plan.getPublicId() + ":STOP_LOSS");
         assertThat(published.title()).contains("止损").contains(INSTRUMENT);
         assertThat(published.body())
                 .contains("当前价 85").contains("止损价 90").contains("不会自动平仓");
@@ -280,42 +330,45 @@ class PositionRiskMonitorTest {
     @Test
     void longTakeProfitTriggersWhenMarkRisesAboveTarget() {
         givenPosition("1", "100");
-        givenExecutedPlan("LONG", "90", "110");
+        PositionPlan plan = givenExecutedPlan("LONG", "90", "110");
         givenMark("115");
 
         monitor.monitorAccount(account);
 
         Published published = publish(0);
         assertThat(published.type()).isEqualTo("SL_TP_TRIGGERED");
-        assertThat(published.eventKey()).isEqualTo("sl-tp:" + ACCOUNT_ID + ":" + INSTRUMENT + ":TAKE_PROFIT");
+        assertThat(published.eventKey())
+                .isEqualTo("sl-tp:" + ACCOUNT_ID + ":" + INSTRUMENT + ":" + plan.getPublicId() + ":TAKE_PROFIT");
         assertThat(published.body()).contains("止盈价 110").contains("不会自动平仓");
     }
 
     @Test
     void shortStopLossTriggersWhenMarkRisesAboveStop() {
         givenPosition("-1", "100");
-        givenExecutedPlan("SHORT", "110", "90");
+        PositionPlan plan = givenExecutedPlan("SHORT", "110", "90");
         givenMark("115");
 
         monitor.monitorAccount(account);
 
         Published published = publish(0);
         assertThat(published.type()).isEqualTo("SL_TP_TRIGGERED");
-        assertThat(published.eventKey()).isEqualTo("sl-tp:" + ACCOUNT_ID + ":" + INSTRUMENT + ":STOP_LOSS");
+        assertThat(published.eventKey())
+                .isEqualTo("sl-tp:" + ACCOUNT_ID + ":" + INSTRUMENT + ":" + plan.getPublicId() + ":STOP_LOSS");
         assertThat(published.body()).contains("空头").contains("止损价 110");
     }
 
     @Test
     void shortTakeProfitTriggersWhenMarkDropsBelowTarget() {
         givenPosition("-1", "100");
-        givenExecutedPlan("SHORT", "110", "90");
+        PositionPlan plan = givenExecutedPlan("SHORT", "110", "90");
         givenMark("85");
 
         monitor.monitorAccount(account);
 
         Published published = publish(0);
         assertThat(published.type()).isEqualTo("SL_TP_TRIGGERED");
-        assertThat(published.eventKey()).isEqualTo("sl-tp:" + ACCOUNT_ID + ":" + INSTRUMENT + ":TAKE_PROFIT");
+        assertThat(published.eventKey())
+                .isEqualTo("sl-tp:" + ACCOUNT_ID + ":" + INSTRUMENT + ":" + plan.getPublicId() + ":TAKE_PROFIT");
         assertThat(published.body()).contains("空头").contains("止盈价 90");
     }
 
@@ -841,5 +894,206 @@ class PositionRiskMonitorTest {
         verify(alertEventService, times(2)).publish(
                 eq(USER_ID), eq("RISK_LIMIT_BREACH"), eq(AlertLevel.CRITICAL),
                 any(), any(), any(), eq("liq-buffer:" + ACCOUNT_ID + ":" + COLON_INSTRUMENT));
+    }
+
+    // —— V66 D3：同账户、同标的、同桶、同方向多交易，止损止盈独立判定 / 独立去重 / 独立事件键 ——
+
+    private static final long TRADE_A = 101L;
+    private static final long TRADE_B = 202L;
+    private static final long POSITION_A_ID = 1001L;
+    private static final long POSITION_B_ID = 1002L;
+
+    private Position ownedPosition(Long id, Long tradeTaskId, Long allocationId, String direction) {
+        Position position = new Position(
+                ACCOUNT_ID, INSTRUMENT, new BigDecimal("1"), new BigDecimal("100"), null);
+        position.setId(id);
+        position.setDirection(direction);
+        position.setAllocationId(allocationId);
+        position.setTradeTaskId(tradeTaskId);
+        return position;
+    }
+
+    /** T1 较旧计划止损 90（按 T1 查），T2 较新计划同桶同方向但止损 50；现价 85 只跌破 T1 止损。 */
+    @Test
+    void twoTradesSameBucketTriggerIndependently() {
+        Position rowA = ownedPosition(POSITION_A_ID, TRADE_A, 7L, "LONG");
+        Position rowB = ownedPosition(POSITION_B_ID, TRADE_B, 7L, "LONG");
+        givenPositions(rowA, rowB);
+        PositionPlan planA = executedPlan(INSTRUMENT, "LONG", "90", "110", 7L);
+        planA.setTradeTaskId(TRADE_A);
+        PositionPlan planB = executedPlan(INSTRUMENT, "LONG", "50", "200", 7L);
+        planB.setTradeTaskId(TRADE_B);
+        givenOwnedExecutedPlans(INSTRUMENT, TRADE_A, planA);
+        givenOwnedExecutedPlans(INSTRUMENT, TRADE_B, planB);
+        givenMark("85");
+
+        monitor.monitorAccount(account);
+
+        // 只有 T1 触发告警；T2 的止损 50 与止盈 200 都未触及
+        Published published = publish(0);
+        assertThat(published.type()).isEqualTo("SL_TP_TRIGGERED");
+        assertThat(published.eventKey())
+                .isEqualTo("sl-tp:" + ACCOUNT_ID + ":" + INSTRUMENT + ":" + planA.getPublicId() + ":STOP_LOSS");
+        assertThat(published.body()).contains("止损价 90").contains(planA.getPublicId().toString())
+                .doesNotContain(planB.getPublicId().toString());
+        assertThat(published.payload()).contains("\"planPublicId\":\"" + planA.getPublicId() + "\"")
+                .contains("\"tradeTaskId\":" + TRADE_A)
+                .contains("\"positionId\":" + POSITION_A_ID);
+        verify(alertEventService, times(1)).publish(any(), any(), any(), any(), any(), any(), any());
+        assertThat(monitor.activeAlertCount(ACCOUNT_ID)).isEqualTo(1);
+    }
+
+    /** 两笔交易同时触发（价格 45 分别跌破各自止损）：两条独立告警，正文与事件键各指向本交易计划。 */
+    @Test
+    void twoTradesSameBucketPublishSeparateAlerts() {
+        Position rowA = ownedPosition(POSITION_A_ID, TRADE_A, 7L, "LONG");
+        Position rowB = ownedPosition(POSITION_B_ID, TRADE_B, 7L, "LONG");
+        givenPositions(rowA, rowB);
+        PositionPlan planA = executedPlan(INSTRUMENT, "LONG", "90", "110", 7L);
+        planA.setTradeTaskId(TRADE_A);
+        PositionPlan planB = executedPlan(INSTRUMENT, "LONG", "50", "200", 7L);
+        planB.setTradeTaskId(TRADE_B);
+        givenOwnedExecutedPlans(INSTRUMENT, TRADE_A, planA);
+        givenOwnedExecutedPlans(INSTRUMENT, TRADE_B, planB);
+        givenMark("45");
+
+        monitor.monitorAccount(account);
+
+        List<Published> published = allPublished();
+        assertThat(published).hasSize(2);
+        Published first = published.get(0);
+        Published second = published.get(1);
+        assertThat(first.type()).isEqualTo("SL_TP_TRIGGERED");
+        assertThat(second.type()).isEqualTo("SL_TP_TRIGGERED");
+        assertThat(first.eventKey())
+                .isEqualTo("sl-tp:" + ACCOUNT_ID + ":" + INSTRUMENT + ":" + planA.getPublicId() + ":STOP_LOSS");
+        assertThat(second.eventKey())
+                .isEqualTo("sl-tp:" + ACCOUNT_ID + ":" + INSTRUMENT + ":" + planB.getPublicId() + ":STOP_LOSS");
+        assertThat(first.body()).contains("止损价 90").contains(planA.getPublicId().toString());
+        assertThat(second.body()).contains("止损价 50").contains(planB.getPublicId().toString());
+        assertThat(first.payload()).contains("\"tradeTaskId\":" + TRADE_A)
+                .contains("\"positionId\":" + POSITION_A_ID);
+        assertThat(second.payload()).contains("\"tradeTaskId\":" + TRADE_B)
+                .contains("\"positionId\":" + POSITION_B_ID);
+        assertThat(monitor.activeAlertCount(ACCOUNT_ID)).isEqualTo(2);
+    }
+
+    /** 同一计划重复轮询：条件持续期间不重复告警（进程内去重保留）。 */
+    @Test
+    void samePlanRepeatedPollingDoesNotDuplicateAlert() {
+        Position rowA = ownedPosition(POSITION_A_ID, TRADE_A, 7L, "LONG");
+        givenPositions(rowA);
+        PositionPlan planA = executedPlan(INSTRUMENT, "LONG", "90", "110", 7L);
+        planA.setTradeTaskId(TRADE_A);
+        givenOwnedExecutedPlans(INSTRUMENT, TRADE_A, planA);
+        givenMark("85");
+
+        monitor.monitorAccount(account);
+        givenMark("84");
+        monitor.monitorAccount(account);
+
+        verify(alertEventService, times(1)).publish(any(), any(), any(), any(), any(), any(), any());
+        assertThat(monitor.activeAlertCount(ACCOUNT_ID)).isEqualTo(1);
+    }
+
+    /** 一条条件消失 / 换计划时，另一条交易的活跃告警键不被清除。 */
+    @Test
+    void clearingOneTradePlanKeepsOtherTradeActiveAlert() {
+        Position rowA = ownedPosition(POSITION_A_ID, TRADE_A, 7L, "LONG");
+        Position rowB = ownedPosition(POSITION_B_ID, TRADE_B, 7L, "LONG");
+        givenPositions(rowA, rowB);
+        PositionPlan planA = executedPlan(INSTRUMENT, "LONG", "90", "110", 7L);
+        planA.setTradeTaskId(TRADE_A);
+        PositionPlan planB = executedPlan(INSTRUMENT, "LONG", "50", "200", 7L);
+        planB.setTradeTaskId(TRADE_B);
+        givenOwnedExecutedPlans(INSTRUMENT, TRADE_A, planA);
+        givenOwnedExecutedPlans(INSTRUMENT, TRADE_B, planB);
+        givenMark("45");
+        monitor.monitorAccount(account);
+        assertThat(monitor.activeAlertCount(ACCOUNT_ID)).isEqualTo(2);
+
+        // T1 换成新计划：只清 T1 旧计划的键；T2 的止损条件仍成立，键应保留
+        PositionPlan newPlanA = executedPlan(INSTRUMENT, "LONG", "40", "110", 7L);
+        newPlanA.setTradeTaskId(TRADE_A);
+        givenOwnedExecutedPlans(INSTRUMENT, TRADE_A, newPlanA);
+        monitor.monitorAccount(account);
+        // 45 <= 40 不成立，T1 新计划条件消失；T2 仍触发（50 止损未变）
+        assertThat(monitor.activeAlertCount(ACCOUNT_ID)).isEqualTo(1);
+
+        // T2 条件持续：再轮询不重发；T1 若计划再次满足（止损 60，45 <= 60）重新计数
+        PositionPlan planAConditionBack = executedPlan(INSTRUMENT, "LONG", "60", "110", 7L);
+        planAConditionBack.setTradeTaskId(TRADE_A);
+        givenOwnedExecutedPlans(INSTRUMENT, TRADE_A, planAConditionBack);
+        monitor.monitorAccount(account);
+        verify(alertEventService, times(3)).publish(any(), any(), any(), any(), any(), any(), any());
+        assertThat(monitor.activeAlertCount(ACCOUNT_ID)).isEqualTo(2);
+    }
+
+    /** 其中一条持仓平掉只清该份额的键；另一交易仍在持仓中的告警键保留。 */
+    @Test
+    void closingOnePositionShareKeepsOtherActiveAlert() {
+        Position rowA = ownedPosition(POSITION_A_ID, TRADE_A, 7L, "LONG");
+        Position rowB = ownedPosition(POSITION_B_ID, TRADE_B, 7L, "LONG");
+        givenPositions(rowA, rowB);
+        PositionPlan planA = executedPlan(INSTRUMENT, "LONG", "90", "110", 7L);
+        planA.setTradeTaskId(TRADE_A);
+        PositionPlan planB = executedPlan(INSTRUMENT, "LONG", "50", "200", 7L);
+        planB.setTradeTaskId(TRADE_B);
+        givenOwnedExecutedPlans(INSTRUMENT, TRADE_A, planA);
+        givenOwnedExecutedPlans(INSTRUMENT, TRADE_B, planB);
+        givenMark("45");
+        monitor.monitorAccount(account);
+        assertThat(monitor.activeAlertCount(ACCOUNT_ID)).isEqualTo(2);
+
+        // T1 平仓：持仓列表只剩 T2 → 只清 T1 份额键，T2 键保留
+        givenPositions(rowB);
+        monitor.monitorAccount(account);
+        assertThat(monitor.activeAlertCount(ACCOUNT_ID)).isEqualTo(1);
+        verify(alertEventService, times(2)).publish(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    /** 无归属旧持仓不得借用交易计划：无 NULL 归属计划时不告警，也不查询交易归属计划。 */
+    @Test
+    void unownedPositionDoesNotBorrowTradePlan() {
+        Position unowned = ownedPosition(POSITION_A_ID, null, 7L, "LONG");
+        givenPositions(unowned);
+        PositionPlan tradePlan = executedPlan(INSTRUMENT, "LONG", "90", "110", 7L);
+        tradePlan.setTradeTaskId(TRADE_A);
+        givenOwnedExecutedPlans(INSTRUMENT, TRADE_A, tradePlan);
+        when(planRepository
+                .findByAccountIdAndInstrumentIdAndStatusAndTradeTaskIdIsNullOrderByCreatedAtDesc(
+                        eq(ACCOUNT_ID), eq(INSTRUMENT), eq("EXECUTED"), eq(PageRequest.of(0, 50))))
+                .thenReturn(List.of());
+        givenMark("85");
+
+        monitor.monitorAccount(account);
+
+        verifyNoInteractions(alertEventService);
+        verify(planRepository, never())
+                .findByAccountIdAndInstrumentIdAndStatusAndTradeTaskIdOrderByCreatedAtDesc(
+                        any(), any(), any(), any(), any());
+    }
+
+    /** 无归属配对：无归属持仓只匹配同样无归属的计划（手工计划），仍可告警。 */
+    @Test
+    void unownedPositionMatchesUnownedPlan() {
+        Position unowned = ownedPosition(POSITION_A_ID, null, 7L, "LONG");
+        givenPositions(unowned);
+        PositionPlan unownedPlan = executedPlan(INSTRUMENT, "LONG", "90", "110", 7L);
+        when(planRepository
+                .findByAccountIdAndInstrumentIdAndStatusAndTradeTaskIdIsNullOrderByCreatedAtDesc(
+                        eq(ACCOUNT_ID), eq(INSTRUMENT), eq("EXECUTED"), eq(PageRequest.of(0, 50))))
+                .thenReturn(List.of(unownedPlan));
+        givenMark("85");
+
+        monitor.monitorAccount(account);
+
+        Published published = publish(0);
+        assertThat(published.type()).isEqualTo("SL_TP_TRIGGERED");
+        assertThat(published.eventKey())
+                .isEqualTo("sl-tp:" + ACCOUNT_ID + ":" + INSTRUMENT + ":" + unownedPlan.getPublicId()
+                        + ":STOP_LOSS");
+        assertThat(published.payload()).contains("\"tradeTaskId\":null")
+                .contains("\"positionId\":" + POSITION_A_ID);
     }
 }

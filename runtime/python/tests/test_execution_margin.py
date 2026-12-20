@@ -11,6 +11,7 @@ SHORT 各一行；仅加密货币账户可开空和使用 1..10 倍杠杆；PAPE
 
 from __future__ import annotations
 
+import time
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
@@ -35,9 +36,11 @@ D = Decimal
 @pytest.fixture(autouse=True)
 def _clear_engine_schema_cache():
     engine._reset_margin_schema_cache()
+    engine._reset_trade_scope_wait_log()
     db._reset_position_trade_task_schema_cache()
     yield
     engine._reset_margin_schema_cache()
+    engine._reset_trade_scope_wait_log()
     db._reset_position_trade_task_schema_cache()
 
 
@@ -734,3 +737,731 @@ def test_position_trade_task_probe_error_keeps_legacy_key_and_reprobes():
         # Cached not-ready for the TTL: no immediate second probe.
         assert db.position_trade_task_schema_ready(conn) is False
         assert probe.call_count == 1
+
+
+# ---------------------------------------------------------------------------
+# 8. R18-3: V66 trade-scope schema confirmation for trade-attributed fills
+# ---------------------------------------------------------------------------
+
+
+class _RecordingCursor:
+    """Cursor stub that records SQL and replays queued fetch results."""
+
+    def __init__(self, conn):
+        self._conn = conn
+        self.rowcount = 1
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self._conn.statements.append((" ".join(str(sql).split()), params))
+        self.rowcount = (
+            self._conn.rowcounts.pop(0) if self._conn.rowcounts else 1
+        )
+
+    def fetchone(self):
+        if self._conn.fetchone_values:
+            return self._conn.fetchone_values.pop(0)
+        return None
+
+    def fetchall(self):
+        if self._conn.fetchall_values:
+            return self._conn.fetchall_values.pop(0)
+        return []
+
+
+class _RecordingConn:
+    """Minimal psycopg-like connection capturing every SQL statement."""
+
+    def __init__(
+        self,
+        *,
+        fetchone_values=None,
+        fetchall_values=None,
+        rowcounts=None,
+    ):
+        self.statements: list[tuple[str, object]] = []
+        self.fetchone_values = list(fetchone_values or [])
+        self.fetchall_values = list(fetchall_values or [])
+        self.rowcounts = list(rowcounts or [])
+        self.commits = 0
+        self.rollbacks = 0
+
+    def cursor(self, *args, **kwargs):
+        return _RecordingCursor(self)
+
+    def commit(self):
+        self.commits += 1
+
+    def rollback(self):
+        self.rollbacks += 1
+
+
+def _set_trade_task_cache(*, known: bool, ready: bool, checked_at: float | None = None):
+    db._trade_task_schema_cache.update(
+        known=known,
+        ready=ready,
+        checked_at=time.monotonic() if checked_at is None else checked_at,
+    )
+
+
+def _attributed_db_calls(conn):
+    """The five DB entry points that must refuse an unconfirmed V66 write."""
+    position = PositionState(
+        D("1"), D("100"), direction="LONG", leverage=1, margin=D("100")
+    )
+    return {
+        "load_account_position": lambda: db.load_account_position(
+            conn, 1, "BINANCE:SPOT:BTCUSDT", None, trade_task_id=9
+        ),
+        "load_margin_position": lambda: db.load_margin_position(
+            conn, 1, "BINANCE:SPOT:BTCUSDT", None, "LONG", trade_task_id=9
+        ),
+        "apply_fill": lambda: db.apply_fill(
+            conn,
+            5,
+            1,
+            "BINANCE:SPOT:BTCUSDT",
+            D("1"),
+            D("100"),
+            D("900"),
+            D("1"),
+            D("100"),
+            trade_task_id=9,
+        ),
+        "apply_margin_fill": lambda: db.apply_margin_fill(
+            conn,
+            5,
+            1,
+            "BINANCE:SPOT:BTCUSDT",
+            D("1"),
+            D("100"),
+            D("900"),
+            position,
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=1,
+            trade_task_id=9,
+        ),
+        "insert_liquidation_order": lambda: db.insert_liquidation_order(
+            conn,
+            public_id="00000000-0000-0000-0000-000000000001",
+            account_id=1,
+            instrument_id="BINANCE:SPOT:BTCUSDT",
+            side="BUY",
+            quantity=D("1"),
+            price=D("100"),
+            direction="LONG",
+            position_effect="CLOSE",
+            leverage=2,
+            order_source="LIQUIDATION",
+            client_order_id="liq:1",
+            trade_task_id=9,
+        ),
+    }
+
+
+def test_confirm_position_trade_task_schema_bypasses_ttl_and_caches_true():
+    conn = MagicMock()
+    _set_trade_task_cache(known=True, ready=False, checked_at=time.monotonic())
+
+    with patch.object(
+        db, "_trade_task_columns_present", return_value=(True, True)
+    ) as probe:
+        assert db.confirm_position_trade_task_schema(conn) is True
+
+    probe.assert_called_once()
+    assert db._trade_task_schema_cache["known"] is True
+    assert db._trade_task_schema_cache["ready"] is True
+
+
+def test_confirm_position_trade_task_schema_reuses_cached_ready():
+    conn = MagicMock()
+    _set_trade_task_cache(known=True, ready=True, checked_at=0.0)
+
+    with patch.object(db, "_trade_task_columns_present") as probe:
+        assert db.confirm_position_trade_task_schema(conn) is True
+
+    probe.assert_not_called()
+
+
+def test_confirm_position_trade_task_schema_confirmed_absent_returns_false():
+    conn = MagicMock()
+
+    with patch.object(
+        db, "_trade_task_columns_present", return_value=(True, False)
+    ) as probe:
+        assert db.confirm_position_trade_task_schema(conn) is False
+
+    probe.assert_called_once()
+    assert db._trade_task_schema_cache["known"] is True
+    assert db._trade_task_schema_cache["ready"] is False
+
+
+def test_confirm_position_trade_task_schema_probe_error_returns_none_and_caches_false():
+    conn = MagicMock()
+
+    with patch.object(
+        db, "_trade_task_columns_present", side_effect=RuntimeError("catalog down")
+    ) as probe:
+        assert db.confirm_position_trade_task_schema(conn) is None
+        # Not-ready cache never suppresses a fresh probe on the next call.
+        assert db.confirm_position_trade_task_schema(conn) is None
+        assert probe.call_count == 2
+
+    assert db._trade_task_schema_cache["known"] is True
+    assert db._trade_task_schema_cache["ready"] is False
+
+
+def test_cached_not_ready_ttl_fresh_probe_ready_loads_margin_position_by_trade():
+    conn = _RecordingConn(
+        fetchone_values=[
+            {"cash": D("1000")},
+            {
+                "quantity": D("2"),
+                "avg_price": D("100"),
+                "direction": "LONG",
+                "leverage": 2,
+                "margin": D("100"),
+            },
+        ]
+    )
+    _set_trade_task_cache(known=True, ready=False, checked_at=time.monotonic())
+
+    with patch.object(
+        db, "_trade_task_columns_present", return_value=(True, True)
+    ) as probe:
+        cash, position = db.load_margin_position(
+            conn, 1, "BINANCE:SPOT:BTCUSDT", None, "LONG", trade_task_id=55
+        )
+
+    assert cash == D("1000")
+    assert position.quantity == D("2")
+    probe.assert_called_once()
+    assert db._trade_task_schema_cache["ready"] is True
+    select_sql, select_params = conn.statements[1]
+    assert "trade_task_id IS NOT DISTINCT FROM %s::bigint" in select_sql
+    assert select_params[-1] == 55
+
+
+def test_cached_not_ready_ttl_fresh_probe_ready_loads_account_position_by_trade():
+    conn = _RecordingConn(fetchone_values=[{"cash": D("1000")}, None])
+    _set_trade_task_cache(known=True, ready=False, checked_at=time.monotonic())
+
+    with patch.object(
+        db, "_trade_task_columns_present", return_value=(True, True)
+    ) as probe:
+        cash, qty, avg = db.load_account_position(
+            conn, 1, "BINANCE:SPOT:BTCUSDT", None, trade_task_id=55
+        )
+
+    assert (cash, qty, avg) == (D("1000"), D("0"), D("0"))
+    probe.assert_called_once()
+    select_sql, select_params = conn.statements[1]
+    assert "direction = 'LONG'" in select_sql
+    assert "trade_task_id IS NOT DISTINCT FROM %s::bigint" in select_sql
+    assert select_params[-1] == 55
+
+
+def test_cached_not_ready_ttl_fresh_probe_ready_apply_fill_writes_trade_share():
+    conn = _RecordingConn()
+    _set_trade_task_cache(known=True, ready=False, checked_at=time.monotonic())
+
+    with patch.object(
+        db, "_trade_task_columns_present", return_value=(True, True)
+    ) as probe:
+        db.apply_fill(
+            conn,
+            5,
+            1,
+            "BINANCE:SPOT:BTCUSDT",
+            D("2"),
+            D("100"),
+            D("800"),
+            D("2"),
+            D("100"),
+            allocation_id=None,
+            trade_task_id=55,
+        )
+
+    probe.assert_called_once()
+    pos_sql, pos_params = next(
+        (sql, params) for sql, params in conn.statements if "UPDATE positions" in sql
+    )
+    assert "direction = 'LONG'" in pos_sql
+    assert "trade_task_id IS NOT DISTINCT FROM %s::bigint" in pos_sql
+    assert pos_params[-1] == 55
+    assert not any("INSERT INTO positions" in sql for sql, _ in conn.statements)
+
+
+def test_cached_not_ready_ttl_fresh_probe_ready_apply_margin_fill_writes_trade_share():
+    conn = _RecordingConn()
+    _set_trade_task_cache(known=True, ready=False, checked_at=time.monotonic())
+    position = PositionState(
+        D("2"), D("100"), direction="LONG", leverage=2, margin=D("100")
+    )
+
+    with patch.object(
+        db, "_trade_task_columns_present", return_value=(True, True)
+    ) as probe:
+        db.apply_margin_fill(
+            conn,
+            5,
+            1,
+            "BINANCE:SPOT:BTCUSDT",
+            D("2"),
+            D("100"),
+            D("900"),
+            position,
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=2,
+            trade_task_id=55,
+        )
+
+    probe.assert_called_once()
+    assert db._trade_task_schema_cache["ready"] is True
+    pos_sql, pos_params = next(
+        (sql, params) for sql, params in conn.statements if "UPDATE positions" in sql
+    )
+    assert "trade_task_id IS NOT DISTINCT FROM %s::bigint" in pos_sql
+    assert pos_params[-1] == 55
+    assert not any("INSERT INTO positions" in sql for sql, _ in conn.statements)
+
+
+def test_cached_not_ready_ttl_fresh_probe_ready_insert_liquidation_order_writes_task():
+    conn = _RecordingConn(fetchone_values=[{"id": 42}])
+    _set_trade_task_cache(known=True, ready=False, checked_at=time.monotonic())
+
+    with patch.object(
+        db, "_trade_task_columns_present", return_value=(True, True)
+    ) as probe:
+        order_id = db.insert_liquidation_order(
+            conn,
+            public_id="00000000-0000-0000-0000-000000000001",
+            account_id=1,
+            instrument_id="BINANCE:SPOT:BTCUSDT",
+            side="BUY",
+            quantity=D("1"),
+            price=D("100"),
+            direction="LONG",
+            position_effect="CLOSE",
+            leverage=2,
+            order_source="LIQUIDATION",
+            client_order_id="liq:1",
+            trade_task_id=55,
+        )
+
+    assert order_id == 42
+    probe.assert_called_once()
+    insert_sql, insert_params = conn.statements[0]
+    assert "INSERT INTO orders" in insert_sql
+    assert "trade_task_id" in insert_sql
+    assert insert_params[-1] == 55
+
+
+@pytest.mark.parametrize("name", list(_attributed_db_calls(_RecordingConn()).keys()))
+@pytest.mark.parametrize("columns", [(True, False), (False, False)])
+def test_trade_attributed_db_calls_refuse_when_schema_confirmed_absent(name, columns):
+    conn = _RecordingConn()
+
+    with patch.object(
+        db, "_trade_task_columns_present", return_value=columns
+    ) as probe:
+        with pytest.raises(db.TradeScopeSchemaNotReady):
+            _attributed_db_calls(conn)[name]()
+
+    probe.assert_called_once()
+    assert conn.statements == []
+    assert db._trade_task_schema_cache["known"] is True
+    assert db._trade_task_schema_cache["ready"] is False
+
+
+@pytest.mark.parametrize("name", list(_attributed_db_calls(_RecordingConn()).keys()))
+def test_trade_attributed_db_calls_refuse_when_probe_raises(name):
+    conn = _RecordingConn()
+
+    with patch.object(
+        db, "_trade_task_columns_present", side_effect=RuntimeError("catalog down")
+    ) as probe:
+        with pytest.raises(db.TradeScopeSchemaNotReady):
+            _attributed_db_calls(conn)[name]()
+
+    probe.assert_called_once()
+    assert conn.statements == []
+    assert db._trade_task_schema_cache["known"] is True
+    assert db._trade_task_schema_cache["ready"] is False
+
+
+def test_unattributed_legacy_margin_load_keeps_old_path_when_v66_not_ready():
+    conn = _RecordingConn(
+        fetchone_values=[
+            {"cash": D("1000")},
+            {
+                "quantity": D("1"),
+                "avg_price": D("100"),
+                "direction": "LONG",
+                "leverage": 1,
+                "margin": D("100"),
+            },
+        ]
+    )
+    _set_trade_task_cache(known=True, ready=False, checked_at=time.monotonic())
+
+    with patch.object(db, "_trade_task_columns_present") as probe:
+        cash, position = db.load_margin_position(
+            conn, 1, "BINANCE:SPOT:BTCUSDT", None, "LONG", trade_task_id=None
+        )
+
+    probe.assert_not_called()
+    assert cash == D("1000")
+    assert position.quantity == D("1")
+    select_sql, select_params = conn.statements[1]
+    assert "trade_task_id" not in select_sql
+    assert len(select_params) == 4
+
+
+def test_unattributed_legacy_margin_fill_keeps_old_writes_when_v66_not_ready():
+    conn = _RecordingConn()
+    _set_trade_task_cache(known=True, ready=False, checked_at=time.monotonic())
+    position = PositionState(
+        D("1"), D("100"), direction="LONG", leverage=1, margin=D("100")
+    )
+
+    with patch.object(db, "_trade_task_columns_present") as probe:
+        db.apply_margin_fill(
+            conn,
+            5,
+            1,
+            "BINANCE:SPOT:BTCUSDT",
+            D("1"),
+            D("100"),
+            D("900"),
+            position,
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=1,
+            trade_task_id=None,
+        )
+
+    probe.assert_not_called()
+    assert any("UPDATE accounts" in sql for sql, _ in conn.statements)
+    assert any("UPDATE positions" in sql for sql, _ in conn.statements)
+    assert any("INSERT INTO fills" in sql for sql, _ in conn.statements)
+    assert all("trade_task_id" not in sql for sql, _ in conn.statements)
+
+
+def test_unattributed_legacy_spot_fill_keeps_old_writes_when_v66_not_ready():
+    conn = _RecordingConn(fetchone_values=[{"cash": D("1000")}, None])
+    _set_trade_task_cache(known=True, ready=False, checked_at=time.monotonic())
+
+    with patch.object(db, "_trade_task_columns_present") as probe:
+        cash, qty, avg = db.load_account_position(
+            conn, 1, "BINANCE:SPOT:BTCUSDT", None, trade_task_id=None
+        )
+        db.apply_fill(
+            conn,
+            5,
+            1,
+            "BINANCE:SPOT:BTCUSDT",
+            D("1"),
+            D("100"),
+            D("900"),
+            D("1"),
+            D("100"),
+            trade_task_id=None,
+        )
+
+    probe.assert_not_called()
+    assert (cash, qty, avg) == (D("1000"), D("0"), D("0"))
+    assert any("UPDATE positions" in sql for sql, _ in conn.statements)
+    assert all("trade_task_id" not in sql for sql, _ in conn.statements)
+
+
+def test_load_order_trade_task_id_reads_real_attribution_before_v66_confirmed():
+    conn = _RecordingConn(fetchone_values=[{"trade_task_id": 77}])
+    _set_trade_task_cache(known=True, ready=False, checked_at=time.monotonic())
+
+    with patch.object(
+        db, "_trade_task_columns_present", return_value=(True, False)
+    ) as probe:
+        assert db.load_order_trade_task_id(conn, 11) == 77
+
+    probe.assert_called_once()
+    assert conn.statements[0][0].startswith("SELECT trade_task_id FROM orders")
+
+
+def test_load_order_trade_task_id_returns_none_when_orders_column_absent():
+    conn = _RecordingConn()
+
+    with patch.object(
+        db, "_trade_task_columns_present", return_value=(False, False)
+    ) as probe:
+        assert db.load_order_trade_task_id(conn, 11) is None
+
+    probe.assert_called_once()
+    assert conn.statements == []
+
+
+def test_load_order_trade_task_id_returns_none_for_unattributed_order():
+    conn = _RecordingConn(fetchone_values=[{"trade_task_id": None}])
+
+    with patch.object(db, "_trade_task_columns_present", return_value=(True, False)):
+        assert db.load_order_trade_task_id(conn, 11) is None
+
+
+def test_load_order_trade_task_id_uses_cached_ready_without_probe():
+    conn = _RecordingConn(fetchone_values=[{"trade_task_id": 77}])
+    _set_trade_task_cache(known=True, ready=True, checked_at=0.0)
+
+    with patch.object(db, "_trade_task_columns_present") as probe:
+        assert db.load_order_trade_task_id(conn, 11) == 77
+
+    probe.assert_not_called()
+
+
+def test_load_order_trade_task_id_probe_error_raises_controlled_wait():
+    conn = _RecordingConn()
+
+    with patch.object(
+        db, "_trade_task_columns_present", side_effect=RuntimeError("catalog down")
+    ):
+        with pytest.raises(db.TradeScopeSchemaNotReady):
+            db.load_order_trade_task_id(conn, 11)
+
+    assert conn.statements == []
+
+
+def test_claim_one_skips_attributed_paper_orders_when_v66_absent():
+    conn = _RecordingConn(
+        fetchone_values=[{"id": 7}, {"id": 7, "public_id": "legacy-order"}]
+    )
+    _set_trade_task_cache(known=True, ready=False, checked_at=time.monotonic())
+
+    with patch.object(
+        db, "_trade_task_columns_present", return_value=(True, False)
+    ) as probe:
+        order = db.claim_one(conn, "runner-1")
+
+    probe.assert_called_once()
+    sql, _ = conn.statements[0]
+    assert "AND (o.mode <> 'PAPER' OR o.trade_task_id IS NULL)" in sql
+    assert order == {"id": 7, "public_id": "legacy-order"}
+    assert conn.commits == 0
+
+
+def test_claim_one_returns_none_and_commits_when_only_attributed_orders_wait():
+    conn = _RecordingConn(fetchone_values=[None])
+    _set_trade_task_cache(known=True, ready=False, checked_at=time.monotonic())
+
+    with patch.object(
+        db, "_trade_task_columns_present", return_value=(True, False)
+    ):
+        assert db.claim_one(conn, "runner-1") is None
+
+    assert conn.commits == 1
+
+
+def test_claim_one_without_orders_column_adds_no_predicate():
+    conn = _RecordingConn(fetchone_values=[None])
+
+    with patch.object(
+        db, "_trade_task_columns_present", return_value=(False, False)
+    ) as probe:
+        assert db.claim_one(conn, "runner-1") is None
+
+    probe.assert_called_once()
+    sql, _ = conn.statements[0]
+    assert "o.trade_task_id" not in sql
+
+
+def test_claim_one_fresh_probe_ready_confirms_without_predicate():
+    conn = _RecordingConn(fetchone_values=[None])
+
+    with patch.object(
+        db, "_trade_task_columns_present", return_value=(True, True)
+    ) as probe:
+        assert db.claim_one(conn, "runner-1") is None
+
+    probe.assert_called_once()
+    sql, _ = conn.statements[0]
+    assert "o.trade_task_id" not in sql
+    assert db._trade_task_schema_cache["ready"] is True
+
+
+def test_claim_one_probe_error_propagates_for_main_loop_retry():
+    conn = _RecordingConn()
+    _set_trade_task_cache(known=True, ready=False, checked_at=time.monotonic())
+
+    with patch.object(
+        db, "_trade_task_columns_present", side_effect=RuntimeError("catalog down")
+    ) as probe:
+        with pytest.raises(db.TradeScopeSchemaNotReady):
+            db.claim_one(conn, "runner-1")
+
+    probe.assert_called_once()
+    assert conn.statements == []
+
+
+def test_claim_one_ready_skips_probe_and_adds_no_predicate():
+    conn = _RecordingConn(fetchone_values=[{"id": 5}, {"id": 5}])
+    _set_trade_task_cache(known=True, ready=True, checked_at=0.0)
+
+    with patch.object(db, "_trade_task_columns_present") as probe:
+        order = db.claim_one(conn, "runner-1")
+
+    assert order == {"id": 5}
+    probe.assert_not_called()
+    sql, _ = conn.statements[0]
+    assert "o.trade_task_id" not in sql
+
+
+def test_ready_cache_apply_margin_fill_uses_trade_key_without_probe():
+    conn = _RecordingConn()
+    _set_trade_task_cache(known=True, ready=True, checked_at=0.0)
+    position = PositionState(
+        D("1"), D("100"), direction="LONG", leverage=2, margin=D("50")
+    )
+
+    with patch.object(db, "_trade_task_columns_present") as probe:
+        db.apply_margin_fill(
+            conn,
+            5,
+            1,
+            "BINANCE:SPOT:BTCUSDT",
+            D("1"),
+            D("100"),
+            D("950"),
+            position,
+            direction="LONG",
+            position_effect="OPEN",
+            leverage=2,
+            trade_task_id=55,
+        )
+
+    probe.assert_not_called()
+    pos_sql, pos_params = next(
+        (sql, params) for sql, params in conn.statements if "UPDATE positions" in sql
+    )
+    assert "trade_task_id IS NOT DISTINCT FROM %s::bigint" in pos_sql
+    assert pos_params[-1] == 55
+
+
+def test_process_paper_order_waits_and_rolls_back_on_trade_scope_not_ready(caplog):
+    conn = MagicMock()
+    order = _paper_order()
+    caplog.set_level("WARNING", logger="tradepulse_runtime.execution_engine.engine")
+
+    with (
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.margin_schema_ready",
+            return_value=True,
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.load_margin_fields",
+            return_value={
+                "direction": "LONG",
+                "position_effect": "OPEN",
+                "leverage": 1,
+                "margin": None,
+                "order_source": "TRADE_TASK",
+                "trade_task_id": 77,
+            },
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.load_margin_position",
+            side_effect=db.TradeScopeSchemaNotReady("schema unknown"),
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.apply_margin_fill"
+        ) as fill,
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.reject_order"
+        ) as reject,
+    ):
+        engine.process_order(conn, order)
+        engine.process_order(conn, order)
+
+    fill.assert_not_called()
+    reject.assert_not_called()
+    assert conn.rollback.call_count == 2
+    conn.commit.assert_not_called()
+    messages = [
+        r.getMessage()
+        for r in caplog.records
+        if "waiting: positions.trade_task_id schema not confirmed" in r.getMessage()
+    ]
+    assert len(messages) == 1
+    assert "order 11 waiting" in messages[0]
+
+
+def test_process_paper_order_waits_when_apply_margin_fill_refuses_schema():
+    conn = MagicMock()
+    order = _paper_order()
+
+    with (
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.margin_schema_ready",
+            return_value=True,
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.load_margin_fields",
+            return_value={
+                "direction": None,
+                "position_effect": None,
+                "leverage": None,
+                "margin": None,
+                "order_source": "MANUAL",
+                "trade_task_id": 77,
+            },
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.load_margin_position",
+            return_value=(
+                D("10000"),
+                PositionState(D("0"), D("0"), direction="LONG", leverage=1),
+            ),
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.apply_margin_fill",
+            side_effect=db.TradeScopeSchemaNotReady("schema unknown"),
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.reject_order"
+        ) as reject,
+    ):
+        engine.process_order(conn, order)
+
+    reject.assert_not_called()
+    conn.rollback.assert_called_once()
+    conn.commit.assert_not_called()
+
+
+def test_process_paper_order_spot_waits_on_trade_scope_not_ready():
+    conn = MagicMock()
+    order = _paper_order()
+
+    with (
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.margin_schema_ready",
+            return_value=False,
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.load_order_trade_task_id",
+            side_effect=db.TradeScopeSchemaNotReady("schema unknown"),
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.load_account_position"
+        ) as load_spot,
+        patch("tradepulse_runtime.execution_engine.engine.db.apply_fill") as fill,
+    ):
+        engine.process_order(conn, order)
+
+    load_spot.assert_not_called()
+    fill.assert_not_called()
+    conn.rollback.assert_called_once()
+    conn.commit.assert_not_called()

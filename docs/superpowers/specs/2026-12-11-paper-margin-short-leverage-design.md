@@ -283,15 +283,15 @@
 
 ### 8.2 B22 反向信号只平不开
 
-同一资金桶、同一标的已有反向持仓时：
+本交易份额（`trade_task_id` 相等，NULL 安全）在同一资金桶、同一标的已有反向持仓时：
 
-- 不新开仓、不自动反手；
-- 以「计划数量与反向持仓数量取小」创建一笔 `positionEffect = CLOSE` 的平仓单，方向取现有持仓方向；平仓数量不超过持仓数量；
-- 平仓单通过平仓接口创建（`PaperPositionService.closePosition`），**订单来源是 `MANUAL`**（平仓接口走 `PaperService.createOrder` 的直接下单入口，不是 `PLAN`）；旧的 B22 说明里「计划单来源 PLAN」不适用于这笔反向平仓单，其来源由平仓链路决定；
-- 如果信号链路已经为同方向同资金桶挂了一笔待成交的平仓单（`PositionPlanService.pendingCloseOrder`，`side = SELL` 且 `position_effect` 为空也算平多），直接复用那笔，不重复下单；
+- 不新开仓、不自动反手；只取本交易自己的反向份额，不把其他交易份额计入；
+- 以「计划数量与本交易反向份额数量取小」创建一笔 `positionEffect = CLOSE` 的平仓单，方向取现有持仓方向；平仓数量不超过该份额数量；
+- 平仓单通过内部按份额平仓入口创建（`PaperPositionService.closePositionShare`，订单落库即带该份额的桶与 `trade_task_id`），**订单来源是 `MANUAL`**（走 `PaperService.createCloseOrder` 的直接下单入口，不是 `PLAN`）；旧的 B22 说明里「计划单来源 PLAN」不适用于这笔反向平仓单，其来源由平仓链路决定；
+- 如果信号链路已经为本交易同方向同资金桶挂了一笔待成交的平仓单（`PositionPlanService.pendingCloseOrder`，订单的桶与 `trade_task_id` 都与计划 NULL 安全相等；`side = SELL` 且 `position_effect` 为空也算平多），直接复用那笔，不重复下单；
 - 自动执行遇到反向持仓时不做预检、不受熔断与冷静期拦截，直接走 `PositionPlanService.autoExecute` → `doExecute` 的只平仓分支；
 - 计划标记为 `EXECUTED`，在 `execution_note` 写入说明，例如「反向信号：仅平仓 X，不开新仓」；
-- 计划数量大于反向持仓时，超出部分不开仓；计划数量小于持仓时，只平计划数量，剩余持仓保留。
+- 计划数量大于本交易反向份额数量时，超出部分不开仓；计划数量小于份额数量时，只平计划数量，剩余份额保留。
 
 「取小」是本设计对 B22 的落地解释：需求只写了「默认只平不开」，没有规定平多少；取小可以保持信号的数量语义，也避免一个小反向信号平掉整个大仓位。若产品要求反向信号平掉全部持仓，只需改这一处。
 
@@ -317,6 +317,7 @@
 | `positions` | `leverage` | `INTEGER` | 否，默认 `1` | 1 到 10 |
 | `positions` | `margin` | `NUMERIC(36,18)` | 否，默认 `0` | 当前占用保证金 |
 | `positions` | `liquidation_price` | `NUMERIC(36,18)` | 是 | 强平价；引擎对所有保证金持仓写入，1 倍多头不参与强平、持仓接口返回 `null` |
+| `positions` | `trade_task_id` | `BIGINT` | 是 | V66（第 17 轮）：`REFERENCES trade_tasks(id) ON DELETE SET NULL`；`NULL` = 归属未定，不回填 |
 | `fills` | `direction` | `VARCHAR(8)` | 是 | 成交方向；历史成交为 `NULL` |
 | `fills` | `position_effect` | `VARCHAR(8)` | 是 | 开 / 平；历史成交为 `NULL` |
 | `fills` | `leverage` | `INTEGER` | 是 | 成交杠杆；历史成交为 `NULL` |
@@ -340,7 +341,7 @@
 | 表 | 回填规则 |
 | --- | --- |
 | `orders` | `direction = 'LONG'`、`leverage = 1`、`order_source` 由列默认值覆盖（`MANUAL`），其中 `auto_executed = TRUE` 的历史自动执行单改为 `PLAN`；`position_effect` 与 `margin` 保持 `NULL`，由引擎按 5.2 推断（`BUY` = 开多、`SELL` = 平多），不强行回填，以免给历史平仓单编造保证金 |
-| `positions` | `direction = 'LONG'`、`leverage = 1` 由列默认值覆盖；`margin = GREATEST(quantity, 0) × avg_price`（V59 唯一的回填语句）；`liquidation_price` 保持 `NULL`（新列可空，不回填，等引擎下次写入） |
+| `positions` | `direction = 'LONG'`、`leverage = 1` 由列默认值覆盖；`margin = GREATEST(quantity, 0) × avg_price`（V59 唯一的回填语句）；`liquidation_price` 保持 `NULL`（新列可空，不回填，等引擎下次写入）；V66 的 `trade_task_id` 保持 `NULL`（归属未定），不回填 |
 | `fills` | 不回填，`direction` / `position_effect` / `leverage` 保持 `NULL`，表示迁移前写入的历史成交 |
 
 历史 `SELL` 订单在现货口径下只可能是平仓或试图平仓，引擎按 `CLOSE` 推断与历史语义一致；历史 `BUY` 都是开多。生产库模拟盘持仓目前全是 A 股多头，持仓回填安全。
@@ -349,7 +350,7 @@
 
 ### 9.3 索引与唯一性
 
-本批**不新增任何索引**：V58 / V59 只加列、回填、加检查约束，没有 `CREATE INDEX`。逻辑唯一性仍由执行引擎单线程认领订单（`FOR UPDATE SKIP LOCKED`）并按「先查后写」保证，V49 已移除的 `(account_id, instrument_id)` 唯一约束本批不恢复。
+V58 / V59 **不新增任何索引**（只加列、回填、加检查约束，没有 `CREATE INDEX`）；V66 仅新增普通索引 `ix_positions_trade_task (trade_task_id)`，同样不新增唯一约束。逻辑唯一性仍由执行引擎单线程认领订单（`FOR UPDATE SKIP LOCKED`）并按五键「先查后写」保证，V49 已移除的 `(account_id, instrument_id)` 唯一约束本批不恢复。
 
 ### 9.4 迁移编号与顺序
 
@@ -365,6 +366,7 @@
 - 存在：走保证金路径（`matching.apply_open` / `apply_close`）。
 - 探测结果按进程缓存：确认就绪后一直有效；未就绪时每 60 秒重查一次。后端完成迁移后引擎无需重启即可切换到保证金路径。
 - 探测本身抛异常时按「未就绪」处理，同样 60 秒后重试，不会让引擎退出。
+- V66（第 18 轮）：带非空 `trade_task_id` 的 PAPER 成交在落持仓前必须确认 `positions.trade_task_id` 可写；`load_account_position` / `load_margin_position` / `apply_fill` / `apply_margin_fill` / `insert_liquidation_order` 在第一条语句前经 `_require_trade_scope_schema` 校验，未确认（确认不存在、缓存假阴性、探测异常）即抛 `TradeScopeSchemaNotReady`，`engine._process_paper_order` 捕获后回滚、按订单限频记 WARNING 并返回，订单保持 `NEW` 等待重试。`load_order_trade_task_id` 在 `orders.trade_task_id` 存在时始终读出真实归属，列确认不存在才返回 `None`，探测异常抛 `TradeScopeSchemaNotReady`。`claim_one` 仅在缓存未确认就绪时绕过 60 秒 TTL 新鲜探测：确认 `positions.trade_task_id` 不存在而 `orders.trade_task_id` 存在时，认领 SQL 追加 `AND (o.mode <> 'PAPER' OR o.trade_task_id IS NULL)`，带归属 PAPER 订单保持 `NEW`，不带归属 PAPER 订单与 LIVE 订单照常认领；探测异常抛 `TradeScopeSchemaNotReady` 交主循环外层记日志、等待 `CLAIM_POLL_SEC`、重连后重试；V66 确认就绪后认领不加谓词。不带交易归属的旧式路径在 V66 确认不存在时保持旧四键兼容；LIVE 路径未改；`list_liquidation_candidates` 在缓存未确认时新鲜确认，确认不存在按 NULL 归属扫描旧式持仓、探测异常抛出并由 `run_liquidation_scan` 既有 `except` 回滚跳过本轮。后端与执行引擎应同批升级，详见 §12.3。
 
 ### 9.6 跨语言契约测试
 
@@ -377,11 +379,11 @@
 | 接口 | 变化 |
 | --- | --- |
 | `POST /api/v1/paper/orders` | 请求增加可选的 `direction`、`positionEffect`、`leverage`；响应增加 `direction`、`positionEffect`、`leverage`、`margin`、`orderSource` |
-| `POST /api/v1/paper/accounts/{publicId}/positions/{instrumentId}/close` | 请求增加可选的 `direction`（缺省 `LONG`）与 `allocationPublicId`；响应沿用订单响应 |
-| `GET /api/v1/paper/accounts/{publicId}` | `positions[]` 增加 `leverage`、`margin`、`liquidationPrice`、`marginReturnPct`、`allocationPublicId`，`side` 改为取自持仓方向；浮动盈亏按方向计算；响应末尾增加 `marginTrading` 布尔（PAPER + CRYPTO 为 true） |
+| `POST /api/v1/paper/accounts/{publicId}/positions/{instrumentId}/close` | 请求增加可选的 `direction`（缺省 `LONG`）、`allocationPublicId` 与 V66 起追加的 `positionId`（多候选时精确消歧）；响应沿用订单响应 |
+| `GET /api/v1/paper/accounts/{publicId}` | `positions[]` 增加 `leverage`、`margin`、`liquidationPrice`、`marginReturnPct`、`allocationPublicId`，V66 起再追加 `positionId`、`tradeTaskPublicId`、`tradeTaskName`，`side` 改为取自持仓方向；浮动盈亏按方向计算；响应末尾增加 `marginTrading` 布尔（PAPER + CRYPTO 为 true） |
 | `GET /api/v1/paper/orders?accountPublicId=` | 订单项增加上述新字段 |
-| `GET /api/v1/trade-tasks/{publicId}/positions` | 复用同一 `PositionResponse`，字段同步 |
-| `DELETE /api/v1/paper/accounts/{publicId}/positions/{instrumentId}` | 增加可选查询参数 `direction`（缺省 `LONG`）与 `allocationPublicId`，定位规则与平仓一致 |
+| `GET /api/v1/trade-tasks/{publicId}/positions` | 复用同一 `PositionResponse`，字段同步；V66 起只返回本交易归属的份额行 |
+| `DELETE /api/v1/paper/accounts/{publicId}/positions/{instrumentId}` | 增加可选查询参数 `direction`（缺省 `LONG`）、`allocationPublicId` 与 V66 起追加的 `positionId`，定位规则与平仓一致 |
 
 现有路径不变，不新增端点。当前代码没有独立的「持仓列表 / 详情」端点，持仓列表来自账户详情的 `positions[]`，交易任务持仓来自 `GET /api/v1/trade-tasks/{publicId}/positions`。
 
@@ -391,8 +393,8 @@
 - 控件只在账户详情返回 `marginTrading === true` 且下单环境为模拟（PAPER）时显示；A 股账户 `marginTrading = false`，只显示原来的买入 / 卖出，杠杆固定 1。
 - 手工下单默认 1 倍，杠杆下拉提供 1、2、3、5、10 五档（`positionMath.ts` 的 `LEVERAGE_OPTIONS` / `DEFAULT_LEVERAGE`）；接口接受 1 到 10 的任意整数。
 - 持仓面板增加杠杆、保证金、强平价、保证金收益率四列（任一持仓带新字段才显示）；方向继续用 `LONG` / `SHORT` 标签。
-- 同一标的多行时，行 key 与 `data-testid` 带上方向（`positionRowKey` 产出 `{instrumentId}-{LONG|SHORT}`）；平仓按钮把方向与 `allocationPublicId` 传给平仓接口。
-- 平仓弹窗标题仍是「平仓」（不按方向改名），预计回收金额按「数量 × 成交价」展示，并同时给出方向感知的本次盈亏；提交时传该行的方向与 `allocationPublicId`。
+- 同一标的多行时，行 key 与 `data-testid` 带上方向；V66 起持仓带 `positionId` 时 `positionRowKey` 优先产出 `{instrumentId}-{LONG|SHORT}-pos-{positionId}`（`positionId` 缺失时回退旧的 `{instrumentId}-{LONG|SHORT}` 或 `{instrumentId}-{LONG|SHORT}-{allocationPublicId}`），行、操作按钮与归属副标题的 `data-testid` 分别以 `live-position-`、`position-close-`、`position-force-delete-`、`live-position-owner-` 为前缀；同标的同方向同桶多行显示归属交易名（无交易名为 publicId，无归属显示「未归属」，`positionOwnerLabel`，旧后端三个字段都没有时不显示）。
+- 平仓弹窗标题仍是「平仓」（不按方向改名），预计回收金额按「数量 × 成交价」展示，并同时给出方向感知的本次盈亏；提交时通过 `closePositionBodyFor` 传该行的方向与 `allocationPublicId`，V66 起持仓带 `positionId` 时一并提交；强制删除通过 `forceDeletePositionQuery` 同样附带 `positionId`。
 - 提醒中心事件类型增加 `POSITION_LIQUIDATED`、`MARGIN_WARNING`；拒单原因增加 `insufficient margin`、`position leverage mismatch`、`short not supported`、`invalid leverage`、`side does not match direction`。
 - 旧后端不返回新字段时前端降级：`leverage` 缺失按 1，`margin` 缺失显示「—」（不按 `avgPrice × quantity` 伪造），`liquidationPrice` / `marginReturnPct` 缺失显示「—」，`side` 缺失按 `LONG`；`orderSource` 目前在 `Order` 类型上可选、订单列表不展示这一列，缺失不影响界面。
 
@@ -404,16 +406,16 @@
 
 | # | 位置 | 实际处理 |
 | --- | --- | --- |
-| 1 | `PaperPositionService.requirePosition`（平仓、强制删除） | 用 `PositionRepository.findByAccountIdAndInstrumentIdAndDirection` 取同方向全部行，再按可选资金桶过滤；0 行 404、多行 409。平仓与强删共用这一套定位 |
-| 2 | `PaperService.enforceRiskLimits`（LIVE 单标的持仓限额） | 改用 `findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(…, LONG)` 取默认桶多头；LIVE 仅现货多头，语义不变 |
+| 1 | `PaperService.requireCloseTarget` / `resolveCloseTarget`（人工平仓、强制删除与通用下单 CLOSE 共用） | 传了 `positionId` 时取该行并校验属于本账户、数量 > 0（404）及标的 / 方向 / 给定桶一致（400）；未指定时用 `PositionRepository.findByAccountIdAndInstrumentIdAndDirection` 取同方向全部行，再按数量 > 0 与可选资金桶过滤；0 行 404、多行 409「该标的该方向存在多笔持仓（分属不同交易或归属未定），请指定持仓 positionId」 |
+| 2 | `PaperService.enforceRiskLimits`（LIVE 单标的持仓限额） | 改用 `findAllByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection(…, LONG)` 汇总默认桶多头；LIVE 仅现货多头，语义不变 |
 | 3 | `FrozenAccountOrderOpeningGate.blockReason` | 减仓判定改用 `OrderDirection.reducing`；旧式请求的持有量取 `findAllByAccountIdAndInstrumentId` 的多头合计，不再要求单行 |
 | 4 | `KillSwitchOrderOpeningGate.blockReason` | 同上 |
 | 5 | `OrderRiskEvaluator.isReducing` | 同上（`OrderDirection.heldLongQuantity`） |
-| 6 | `PositionPlanService.tagPosition` | 按计划资金桶与计划方向用 `findByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection` / `…AndAllocationIdAndDirection` 定位 |
+| 6 | `PositionPlanService.tagPosition` | 按计划资金桶与计划方向用 `findAllByAccountIdAndInstrumentIdAndAllocationIdIsNullAndDirection` / `…AndAllocationIdAndDirection` 取多行，再按计划 `trade_task_id` 过滤；同桶同交易多行记日志并跳过 |
 
-`PositionRepository.findByAccountIdAndInstrumentId` **已删除**，仓储不再提供只按账户 + 标的返回单个 `Optional` 的方法；需要多行时用 `findAllByAccountIdAndInstrumentId`，需要单行时用带方向（和桶）的 finder。
+`PositionRepository.findByAccountIdAndInstrumentId` **已删除**，仓储不再提供只按账户 + 标的返回单个 `Optional` 的方法，也不提供按 4 键取单条的 `Optional`；需要多行时用 `findAllByAccountIdAndInstrumentId`，按方向 / 桶取多行用 `findAll…`，交易份额行用 `findByAccountIdAndInstrumentIdAndTradeTaskIdOrderByIdAsc`。
 
-强制删除持仓接口（`DELETE /api/v1/paper/accounts/{publicId}/positions/{instrumentId}`）已增加两个可选查询参数：`direction`（缺省 `LONG`）与 `allocationPublicId`；定位规则与平仓完全一致（`PaperPositionService.requirePosition`），0 行 404、多行 409。
+强制删除持仓接口（`DELETE /api/v1/paper/accounts/{publicId}/positions/{instrumentId}`）支持三个可选查询参数：`direction`（缺省 `LONG`）、`allocationPublicId` 与 V66 起追加的 `positionId`；定位规则与平仓完全一致（`PaperService.requireCloseTarget`），指定 `positionId` 时只删该行（不存在 / 非本账户 / 数量 0 为 404，标的 / 方向 / 桶不一致为 400），未指定时唯一候选可用、0 行 404、多行 409。
 
 ### 12.2 先进先出盈亏
 
@@ -429,9 +431,18 @@
 ### 12.3 多空并存时的止损止盈与去重
 
 - `PositionRiskMonitor.checkStopTakeProfit` 取最近一次 `EXECUTED` 计划时匹配计划 `input.side` 与持仓方向（`isLong` 优先读持仓 `direction` 列，为空再退回计划 `side`、最后按数量符号）；匹配不上不告警，避免空头持仓拿多头计划的止损。
-- `PaperPositionViewService` 展示止损 / 止盈时同样按方向匹配计划（`latestExecutedPlanOfDirection`，最多扫描 20 条）。
-- `PositionRiskMonitor` 的去重键为结构化 record（账户、标的、scope、kind）；止损止盈 scope 绑计划 publicId，`MARGIN_WARNING` scope 为 `margin-warning:{方向}`，多空并存各自独立、互不覆盖。
-- 前端持仓行 key 与平仓弹窗同样带方向与资金桶。
+- `PaperPositionViewService` 展示止损 / 止盈时同样按方向匹配计划（`latestExecutedPlanOfDirection`，经 `PositionPlanRepository.findExecutedCandidatesFor` 先按交易归属过滤后取最近 50 条，再按 `PositionPlanMatcher` 匹配；V66 起有归属行只取同一交易的计划，见本节「第 18 轮」）。
+- `PositionRiskMonitor` 的去重键 `DedupKey` 为结构化 record `(accountId, instrumentId, positionId, scope, kind)`；止损止盈 scope 绑计划 publicId（换计划重新计数），`MARGIN_WARNING` scope 为 `margin-warning:{方向}`，多空并存各自独立、互不覆盖。
+- 前端持仓行 key（`positionRowKey`）与平仓弹窗同样带方向与资金桶；V66 起带 `positionId` 时按 `-pos-{positionId}` 消歧，详见 §11。
+
+#### 第 18 轮：止损止盈告警的计划归属与份额隔离
+
+第 17 轮 V66 把 PAPER 持仓拆成交易归属份额后，`PositionRiskMonitor.checkStopTakeProfit`、`PositionTagReconciler` 与 `PaperPositionViewService.latestExecutedPlanOfDirection` 仍按账户 + 标的取最近 50 条 `EXECUTED` 计划、交给只比较方向和桶的 `PositionPlanMatcher`。第 18 轮按以下口径补齐：
+
+- **先按归属过滤再 LIMIT。** 三处计划候选查询共用 `PositionPlanRepository.findExecutedCandidatesFor(repository, accountId, instrumentId, tradeTaskId)` 静态方法：`trade_task_id` 非空走 `findByAccountIdAndInstrumentIdAndStatusAndTradeTaskIdOrderByCreatedAtDesc`，为空走 `findByAccountIdAndInstrumentIdAndStatusAndTradeTaskIdIsNullOrderByCreatedAtDesc`，均在 SQL 内做 NULL 安全过滤后再按 `created_at DESC` 取前 50 条（固定 `PageRequest.of(0, 50)`）；旧的全局方法 `findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc` 已删除。不新增迁移和索引（沿用 V51 `ix_position_plans_trade_task`、V30 `idx_position_plans_account`）。`PositionPlanMatcher.latestFor` 另做运行时归属防御：持仓与计划的 `trade_task_id` 必须相等（NULL 安全），方向一致、优先同桶的既有规则不变。
+- **有归属与无归属的计划匹配。** 有归属持仓只匹配同一交易的计划；无归属旧持仓（`trade_task_id IS NULL`）只匹配同样无交易归属的计划（手工计划或原交易已删除的计划），不借用任何交易计划。代价：升级前由交易开出、升级后仍为 `NULL` 的持仓不再从该交易计划获得止损止盈告警、详情止损止盈和标签补写；`position_tags` 不记录来源计划，已有标签不自动改写。
+- **告警按持仓份额 × 计划隔离。** 进程内去重键 `DedupKey` 为 `(accountId, instrumentId, positionId, scope, kind)`，加入持仓行 id（份额身份），「换计划重新计数」「条件消失」「平仓清理」只作用于同一持仓份额，不再按账户 × 标的整组清除；`AlertEventService` 的事件键为 `sl-tp:<accountId>:<instrumentId>:<planPublicId>:<kind>`（计划属于唯一交易，最长约 139 字符，列宽 160），payload 增加 `tradeTaskId`（取计划归属）、`positionId`，正文引用本交易计划。同一计划重复触发仍受原有静默窗口节流；`AlertEventService` 本身不改。
+- **V66 未确认可写时的带归属成交。** 带非空 `trade_task_id` 的 PAPER 成交在落持仓前必须确认 V66（`positions.trade_task_id`）可写：`load_account_position` / `load_margin_position` / `apply_fill` / `apply_margin_fill` / `insert_liquidation_order` 在第一条语句之前经 `_require_trade_scope_schema` 校验，未确认（确认不存在、迁移前已缓存的 `ready=False` 假阴性、探测异常）即抛 `TradeScopeSchemaNotReady`，不写现金、持仓、成交；`engine._process_paper_order` 捕获后 `conn.rollback()`、按订单限频记一条 WARNING 并正常返回，订单保持 `NEW` 等待重试，确认可写后重试只写本交易份额。`load_order_trade_task_id` 只要 `orders.trade_task_id` 列存在就读出订单真实归属，列确认不存在才返回 `None`，探测异常时抛 `TradeScopeSchemaNotReady`。`claim_one` 仅在缓存未确认就绪时绕过 60 秒 TTL 立即做一次新鲜探测（`_fresh_trade_task_schema_columns`）：探测成功且确认 `positions.trade_task_id` 不存在而 `orders.trade_task_id` 存在时，认领 SQL 追加 `AND (o.mode <> 'PAPER' OR o.trade_task_id IS NULL)`，带归属的 PAPER 订单保持 `NEW`，不带归属的 PAPER 订单与 LIVE 订单照常认领；探测本身抛异常时 `claim_one` 抛 `TradeScopeSchemaNotReady`，由主循环外层处理（记日志、等待 `CLAIM_POLL_SEC`、重连后重试），并非静默跳过；V66 已确认就绪后认领 SQL 不加任何谓词。不带交易归属的旧式路径在 V66 确认不存在时保持旧四键兼容；LIVE 路径未改；`list_liquidation_candidates` 在缓存未确认时做新鲜确认，确认 `positions.trade_task_id` 不存在按 NULL 归属扫描旧式持仓，探测异常抛出并由 `run_liquidation_scan` 既有 `except` 回滚跳过本轮。后端与执行引擎应同批升级（后端未升级到 V66 时带归属的 PAPER 订单保持 `NEW` 等待，不会按旧口径成交）。
 
 ## 13. 验收口径
 
@@ -446,7 +457,7 @@
 | AC-7 | 空头计划开出空头持仓；同桶同标的已有反向持仓时只平不开，并在计划上留下说明 | `PositionPlanServiceTest`（`executeShortPlanCreatesSellShortOpenWithPlanLeverage`、`executeReverseSignalClosesOnlyAndStillExecutes`、`executeReverseSignalStillWorksWhenKilled`）、`PositionPlanLifecycleApiTest` |
 | AC-8 | 权益、已用名义、敞口对多空与杠杆持仓计算正确；现金充足性用可用现金；2 倍权益硬顶仍生效 | `AccountValuationServiceTest`（`equityOf_twoXLongIsCashPlusMarginPlusUnrealized`、`equityOf_shortUsesReversedUnrealized`、`equityOf_legacyLongWithoutMarginMatchesOldFormula`）、`StrategyAllocationFeeRateTest` |
 | AC-9 | 战绩、连亏检测、资金桶盈亏、交易任务对空头与杠杆持仓给出正确的已实现 / 浮动盈亏 | `ClosedTradeCalculatorTest`（`shortRoundTrip_pnlIsReversed`、`longAndShortLotsArePairedIndependently`、`legacyOrdersWithoutEffectKeepOldLongPairing`）、`StrategyAllocationFeeRateTest`（`shortRoundTrip_realizedPnlIsDirectionAware`、`shortPositionUnrealizedPnlIsDirectionAware`）；`PaperStatsTest` 仍覆盖战绩口径（无空头专用用例）；`TradeTaskQueryService` 复用同一计算器，当前没有空头专用测试（未运行） |
-| AC-10 | 平仓接口可以指定方向与资金桶；6 处查询按桶与方向定位，多桶同标的不再取错或报错；强制删除持仓支持 `direction` / `allocationPublicId` | `PaperPositionCleanupApiTest`、`PaperPositionDirectionApiTest`（`forceDeleteWithDirection_deletesOnlyThatRow`、`forceDeleteDefaultsToLong`） |
+| AC-10 | 平仓接口可以指定方向、资金桶与 V66 起的 `positionId`；6 处查询按桶与方向定位，多桶同标的不再取错或报错；强制删除持仓支持 `direction` / `allocationPublicId` / `positionId`，多候选 409、`positionId` 只删该行 | `PaperPositionCleanupApiTest`、`PaperPositionDirectionApiTest`（`forceDeleteWithDirection_deletesOnlyThatRow`、`forceDeleteDefaultsToLong`、`forceDeleteWithPositionId_deletesOnlyThatShare`、`closeWithPositionId_closesOnlySpecifiedShare`） |
 | AC-11 | 下单表单可选做多 / 开空并设置杠杆；持仓显示方向、杠杆、保证金、强平价、保证金收益率；可以平空 | `apps/web/tests/positionMath.test.ts`、`apps/web/tests/browser/paper-margin.e2e.mjs` |
 | AC-12 | A 股账户开空或使用大于 1 的杠杆时，接口在下单前返回 400 中文提示；实盘订单收到 `SHORT` 或 `leverage > 1` 同样 400 | `PaperOrderSemanticsApiTest`（`cnStockShortOrLeverage_returns400WithChinese`、`liveShortOrLeverage_returns400WithChinese`） |
 | AC-13 | 未迁移的库上引擎仍走现货路径，迁移完成后 60 秒内自动切到保证金路径 | `test_execution_margin.py`（`test_dispatch_not_ready_uses_spot_functions_and_no_new_columns`、`test_dispatch_ready_uses_margin_functions`、`test_not_ready_cache_reprobes_after_ttl_and_keeps_ready_forever`） |
@@ -474,3 +485,4 @@
 
 - 2026-12-11：新建。依据用户 2026-12-11 的决定（模拟盘真正支持做空和杠杆）编写；四项产品口径待用户确认。
 - 2026-12-12：按已落地实现对齐：保证金舍入改为向下取整且杠杆 1 直取名义；V58 不回填 `position_effect`；1 倍多头引擎写强平价、接口返回 `null`；已用名义保留两套口径；补强平扫描节流、强平订单 `margin` 语义、手工下单默认 1 倍与五档、B22 落地方式、未迁移兼容、契约测试；§12 按实际仓储方法更新；强制删除持仓改为支持方向与资金桶参数；验收口径按测试类名重写。
+- 2026-12-20（第 18 轮）：按第 17 轮已落地的 V66 持仓交易归属同步契约，并补齐第 18 轮交易作用域隔离：持仓定位改为 `PaperService.requireCloseTarget` 的 `positionId` 优先规则与多候选 409 中文提示；补充 `positionId` / `tradeTaskPublicId` / `tradeTaskName` 字段、行键 `-pos-{positionId}` 与归属标签、平仓弹窗 / 强删携带 `positionId`；补充止损止盈告警按持仓份额 × 计划隔离（`DedupKey` 含 `positionId`、`sl-tp:` 事件键含计划 publicId）、计划查询经 `PositionPlanRepository.findExecutedCandidatesFor` 按 `trade_task_id` 先过滤后 LIMIT 50、无归属旧持仓不借用交易计划；`claim_one` 在缓存未确认 V66 就绪时新鲜探测，确认 `positions.trade_task_id` 不存在而 `orders.trade_task_id` 存在时只让带归属的 PAPER 订单等待 `NEW`、探测异常交主循环重试；`load_order_trade_task_id` 在有列时读出真实归属、探测异常抛 `TradeScopeSchemaNotReady`；带归属成交经 `_require_trade_scope_schema` 校验、未确认时回滚等待；后端与执行引擎同批升级。
