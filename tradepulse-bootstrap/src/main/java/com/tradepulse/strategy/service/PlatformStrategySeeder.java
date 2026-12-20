@@ -48,6 +48,11 @@ public class PlatformStrategySeeder implements ApplicationRunner {
     static final String TREND_SMC_NAME = "趋势 + SMC 联动策略";
     static final String TREND_SMC_ASSET_CLASS = "CRYPTO";
 
+    /** V2 实验副本：独立 builtinKey / 脚本 / 名称，不进入现有 TREND_SMC 调度组。 */
+    public static final String TREND_SMC_V2_BUILTIN_KEY = "TREND_SMC_COMBO_V2";
+    static final String TREND_SMC_V2_SCRIPT = "trend_smc_combo_v2.py";
+    static final String TREND_SMC_V2_NAME = "趋势 + SMC 联动策略 V2（实验）";
+
     /** B44 纯趋势基线（可执行 on_bar，供 B42 对照回测）。 */
     public static final String PURE_TREND_BUILTIN_KEY = "PURE_TREND_BASELINE";
     static final String PURE_TREND_SCRIPT = "pure_trend.py";
@@ -140,7 +145,8 @@ public class PlatformStrategySeeder implements ApplicationRunner {
         if (SUPERTREND_BUILTIN_KEY.equals(builtinKey)) {
             return SUPERTREND_PARAMS;
         }
-        if (TREND_SMC_BUILTIN_KEY.equals(builtinKey)) {
+        if (TREND_SMC_BUILTIN_KEY.equals(builtinKey)
+                || TREND_SMC_V2_BUILTIN_KEY.equals(builtinKey)) {
             return TREND_SMC_PARAMS;
         }
         return List.of();
@@ -176,6 +182,7 @@ public class PlatformStrategySeeder implements ApplicationRunner {
         seedPureSafely(TREND_SMC_HTF_BUILTIN_KEY,
                 () -> seedPure(TREND_SMC_HTF_BUILTIN_KEY, TREND_SMC_SCRIPT,
                         "趋势 + SMC 联动策略（HTF）", "TREND_STRUCTURE", "TREND_SMC", "HTF"));
+        seedPureSafely(TREND_SMC_V2_BUILTIN_KEY, this::seedTrendSmcV2);
     }
 
     /** 单个种子失败只告警，继续执行后面的种子（ApplicationRunner 抛异常会让应用启动失败）。 */
@@ -304,28 +311,43 @@ public class PlatformStrategySeeder implements ApplicationRunner {
 
     /** 幂等 seed「趋势 + SMC 联动策略」：可执行 on_bar 源码，复制后可直接挂订阅。 */
     private void seedTrendSmc() throws Exception {
-        String source = scriptLoader.load(TREND_SMC_SCRIPT);
+        seedTrendSmcLike(
+                TREND_SMC_BUILTIN_KEY, TREND_SMC_SCRIPT, TREND_SMC_NAME,
+                "TREND_SMC", "EXECUTION");
+    }
+
+    /** V2 实验副本：独立 builtinKey，不进入现有 TREND_SMC 调度组，不影响 V1。 */
+    private void seedTrendSmcV2() throws Exception {
+        seedTrendSmcLike(
+                TREND_SMC_V2_BUILTIN_KEY, TREND_SMC_V2_SCRIPT, TREND_SMC_V2_NAME,
+                null, null);
+    }
+
+    private void seedTrendSmcLike(
+            String builtinKey, String script, String name,
+            String strategyGroup, String timeframeRole) throws Exception {
+        String source = scriptLoader.load(script);
         transactionTemplate.executeWithoutResult(ignored -> {
-            Strategy strategy = strategyRepository.findByBuiltinKey(TREND_SMC_BUILTIN_KEY).orElse(null);
+            Strategy strategy = strategyRepository.findByBuiltinKey(builtinKey).orElse(null);
             Instant now = Instant.now();
             if (strategy == null) {
                 strategy = new Strategy(
                         java.util.UUID.randomUUID(),
-                        TREND_SMC_BUILTIN_KEY,
-                        TREND_SMC_NAME,
+                        builtinKey,
+                        name,
                         TREND_SMC_ASSET_CLASS,
                         "ACTIVE",
                         now,
                         now);
                 strategy.setExecutionJson(ExecutionConfigFactory.defaultOff());
                 strategy.setStrategyRole("TREND_STRUCTURE");
-                strategy.setStrategyGroup("TREND_SMC");
-                strategy.setTimeframeRole("EXECUTION");
+                strategy.setStrategyGroup(strategyGroup);
+                strategy.setTimeframeRole(timeframeRole);
                 strategy.setBarInterval("15m");
                 strategyRepository.save(strategy);
                 strategyVersionRepository.save(
                         new StrategyVersion(strategy, 1, "PYTHON", source, source, "OK", null, now));
-                log.info("platform strategy created: builtinKey={}", TREND_SMC_BUILTIN_KEY);
+                log.info("platform strategy created: builtinKey={}", builtinKey);
                 return;
             }
             StrategyVersion version = strategyVersionRepository
@@ -342,12 +364,12 @@ public class PlatformStrategySeeder implements ApplicationRunner {
                 version.setTranspileStatus("OK");
                 version.setTranspileError(null);
                 strategyVersionRepository.save(version);
-                log.info("platform strategy version updated: builtinKey={}", TREND_SMC_BUILTIN_KEY);
+                log.info("platform strategy version updated: builtinKey={}", builtinKey);
             }
             strategy.setStatus("ACTIVE");
             strategy.setStrategyRole("TREND_STRUCTURE");
-            strategy.setStrategyGroup("TREND_SMC");
-            strategy.setTimeframeRole("EXECUTION");
+            strategy.setStrategyGroup(strategyGroup);
+            strategy.setTimeframeRole(timeframeRole);
             strategy.setBarInterval("15m");
             strategy.setUpdatedAt(now);
             strategyRepository.save(strategy);

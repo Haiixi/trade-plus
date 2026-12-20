@@ -54,9 +54,12 @@ class PlatformStrategySeederTest {
         verify(strategyRepository).findByBuiltinKey(PlatformStrategySeeder.PURE_SMC_BUILTIN_KEY);
         verify(strategyRepository).findByBuiltinKey(PlatformStrategySeeder.TREND_SMC_MTF_BUILTIN_KEY);
         verify(strategyRepository).findByBuiltinKey(PlatformStrategySeeder.TREND_SMC_HTF_BUILTIN_KEY);
-        // 失败之前的两个种子也执行了
+        verify(strategyRepository).findByBuiltinKey(PlatformStrategySeeder.TREND_SMC_V2_BUILTIN_KEY);
+        // 失败之前的种子也执行了
         verify(strategyRepository).findByBuiltinKey(PlatformStrategySeeder.SUPERTREND_BUILTIN_KEY);
         verify(strategyRepository).findByBuiltinKey(PlatformStrategySeeder.TREND_SMC_BUILTIN_KEY);
         assertThat(PlatformStrategySeeder.paramsFor(PlatformStrategySeeder.PURE_SMC_BUILTIN_KEY)).isEmpty();
+        assertThat(PlatformStrategySeeder.paramsFor(PlatformStrategySeeder.TREND_SMC_V2_BUILTIN_KEY))
+                .isEqualTo(PlatformStrategySeeder.paramsFor(PlatformStrategySeeder.TREND_SMC_BUILTIN_KEY));
     }
 }
