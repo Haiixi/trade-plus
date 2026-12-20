@@ -343,6 +343,214 @@ def core_equal_highs_lows(pivots, tolerance_pct=0.05):
     return pairs
 
 
+def core_liquidity_sweep(bars, size=3, lookback=12, wick_ratio=0.25):
+    """检测最近一次 BSL / SSL 扫流动性（只使用已收盘 bar，无未来函数）。
+
+    BSL：前高流动性池；价格先在前高下方，影线突破前高但收盘收回前高下方。
+    SSL：前低流动性池；价格先在前低上方，影线下破前低但收盘收回前低上方。
+    返回最近一次满足条件的 Sweep；没有则返回 None。
+    """
+    if not bars or len(bars) < 2:
+        return None
+    lookback = int(lookback)
+    if lookback <= 0:
+        return None
+    pivots = core_confirmed_pivots(bars, size)
+    if not pivots:
+        return None
+    n = len(bars)
+    start = max(1, n - 1 - lookback)
+    best = None
+    for i in range(start, n):
+        bar = bars[i]
+        high = _sc_high(bar)
+        low = _sc_low(bar)
+        close = _sc_close(bar)
+        open_price = _sc_open(bar)
+        prev_close = _sc_close(bars[i - 1])
+        rng = high - low
+        if rng <= 0:
+            continue
+        for pivot in pivots:
+            # 摆动点必须在扫流动性之前已经确认，不能拿当根才确认的点回头套。
+            if int(pivot.get("confirm_index", 0)) >= i:
+                continue
+            level = float(pivot.get("price", 0) or 0)
+            if level <= 0:
+                continue
+            kind = pivot.get("kind")
+            if kind == "HIGH" and prev_close <= level < high and close < level:
+                wick = high - max(open_price, close)
+                ratio = wick / rng
+                if ratio + 1e-12 >= float(wick_ratio):
+                    candidate = {
+                        "kind": "BSL",
+                        "direction": "BEAR",
+                        "swept_level": level,
+                        "sweep_index": i,
+                        "sweep_time": _sc_time(bar),
+                        "wick_ratio": ratio,
+                        "penetration": high - level,
+                        "close": close,
+                        "age_bars": n - 1 - i,
+                    }
+                    if best is None or i >= best["sweep_index"]:
+                        best = candidate
+            if kind == "LOW" and prev_close >= level > low and close > level:
+                wick = min(open_price, close) - low
+                ratio = wick / rng
+                if ratio + 1e-12 >= float(wick_ratio):
+                    candidate = {
+                        "kind": "SSL",
+                        "direction": "BULL",
+                        "swept_level": level,
+                        "sweep_index": i,
+                        "sweep_time": _sc_time(bar),
+                        "wick_ratio": ratio,
+                        "penetration": level - low,
+                        "close": close,
+                        "age_bars": n - 1 - i,
+                    }
+                    if best is None or i >= best["sweep_index"]:
+                        best = candidate
+    return best
+
+
+def core_detect_idm(bars, sweep, internal_size=2, lookback=24):
+    """检测 Sweep 前的诱导结构（IDM）：小级别结构先被突破，再扫主流动性。
+
+    BSL sweep（空头模型）：主前高下方有一个内部高点，且该内部高点在 sweep 前被突破。
+    SSL sweep（多头模型）：主前低上方有一个内部低点，且该内部低点在 sweep 前被跌破。
+    这是对教学模型「IDM → Sweep → CHoCH」的确定性近似，只使用已收盘数据。
+    """
+    empty = {
+        "found": False,
+        "side": None,
+        "idm_level": None,
+        "idm_time": None,
+        "idm_index": None,
+        "confirm_index": None,
+    }
+    if not bars or not sweep:
+        return empty
+    sweep_index = int(sweep.get("sweep_index", -1))
+    if sweep_index < 1 or sweep_index >= len(bars):
+        return empty
+    level = float(sweep.get("swept_level", 0) or 0)
+    if level <= 0:
+        return empty
+    kind = sweep.get("kind")
+    internal_pivots = core_confirmed_pivots(bars, internal_size)
+    start = max(0, sweep_index - int(lookback))
+    best = None
+    for pivot in internal_pivots:
+        confirm_index = int(pivot.get("confirm_index", 0))
+        pivot_index = int(pivot.get("index", 0))
+        if confirm_index >= sweep_index or pivot_index < start:
+            continue
+        price = float(pivot.get("price", 0) or 0)
+        if price <= 0:
+            continue
+        pkind = pivot.get("kind")
+        if kind == "BSL" and pkind == "HIGH" and price < level:
+            broken = any(
+                _sc_high(bars[j]) > price for j in range(confirm_index, sweep_index + 1)
+            )
+            if not broken:
+                continue
+            candidate = {
+                "found": True,
+                "side": "SHORT",
+                "idm_level": price,
+                "idm_time": pivot.get("time"),
+                "idm_index": pivot_index,
+                "confirm_index": confirm_index,
+                "sweep_time": sweep.get("sweep_time"),
+            }
+            if best is None or pivot_index >= best["idm_index"]:
+                best = candidate
+        if kind == "SSL" and pkind == "LOW" and price > level:
+            broken = any(
+                _sc_low(bars[j]) < price for j in range(confirm_index, sweep_index + 1)
+            )
+            if not broken:
+                continue
+            candidate = {
+                "found": True,
+                "side": "LONG",
+                "idm_level": price,
+                "idm_time": pivot.get("time"),
+                "idm_index": pivot_index,
+                "confirm_index": confirm_index,
+                "sweep_time": sweep.get("sweep_time"),
+            }
+            if best is None or pivot_index >= best["idm_index"]:
+                best = candidate
+    return best or empty
+
+
+def core_entry_confirmation(bars, direction, zone_top=None, zone_bottom=None):
+    """回踩区域后的精确入场确认：Pin Bar / 吞没 / 收盘收回区域外侧。
+
+    direction：1 做多，-1 做空。只使用已收盘的最近两根 bar。
+    """
+    result = {
+        "confirmed": False,
+        "pattern": None,
+        "close": None,
+        "open": None,
+        "direction": "LONG" if int(direction) > 0 else "SHORT",
+    }
+    if not bars or len(bars) < 2:
+        return result
+    current = bars[-1]
+    previous = bars[-2]
+    o = _sc_open(current)
+    h = _sc_high(current)
+    l = _sc_low(current)
+    c = _sc_close(current)
+    po = _sc_open(previous)
+    pc = _sc_close(previous)
+    rng = h - l
+    body = abs(c - o)
+    result.update({"close": c, "open": o})
+    if rng <= 0:
+        return result
+    top = float(zone_top) if zone_top is not None else None
+    bottom = float(zone_bottom) if zone_bottom is not None else None
+    if int(direction) > 0:
+        bullish_engulf = c > o and po > pc and o <= pc and c >= po
+        lower_wick = min(o, c) - l
+        hammer = (
+            lower_wick + 1e-12 >= max(body * 2.0, rng * 0.5)
+            and c >= l + rng * 0.6
+            and c >= o
+        )
+        reclaim = top is not None and c > top and pc <= top
+        if bullish_engulf:
+            result.update({"confirmed": True, "pattern": "bullish_engulfing"})
+        elif hammer:
+            result.update({"confirmed": True, "pattern": "hammer_pin"})
+        elif reclaim:
+            result.update({"confirmed": True, "pattern": "close_reclaim"})
+    else:
+        bearish_engulf = c < o and po < pc and o >= pc and c <= po
+        upper_wick = h - max(o, c)
+        shooting = (
+            upper_wick + 1e-12 >= max(body * 2.0, rng * 0.5)
+            and c <= h - rng * 0.6
+            and c <= o
+        )
+        reject = bottom is not None and c < bottom and pc >= bottom
+        if bearish_engulf:
+            result.update({"confirmed": True, "pattern": "bearish_engulfing"})
+        elif shooting:
+            result.update({"confirmed": True, "pattern": "shooting_pin"})
+        elif reject:
+            result.update({"confirmed": True, "pattern": "close_reject"})
+    return result
+
+
 def core_premium_discount(bars, lookback=100):
     """溢价 / 折价区间（与图表 95%/5% 几何一致）。
 

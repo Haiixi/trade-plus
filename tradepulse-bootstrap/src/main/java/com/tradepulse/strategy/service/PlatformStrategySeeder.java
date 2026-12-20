@@ -77,6 +77,26 @@ public class PlatformStrategySeeder implements ApplicationRunner {
             param("cooldownBars", 8, 1, 48, "冷却 K 线数", "Cooldown bars", "risk", "风险", "RISK",
                     "两次信号之间至少间隔的 K 线数", "Minimum bars between signals"));
 
+    /** V2 实验策略参数：Sweep / IDM / 入场确认 / 区域接近。 */
+    private static final List<Map<String, Object>> TREND_SMC_V2_PARAMS = List.of(
+            paramBool("requireSweep", true, "要求扫流动性", "Require liquidity sweep", "v2", "V2 过滤", "V2 FILTERS",
+                    "信号前必须出现同向 BSL/SSL Sweep", "Require a matching BSL/SSL sweep before signal"),
+            paramBool("requireIdm", false, "要求 IDM 诱导", "Require IDM", "v2", "V2 过滤", "V2 FILTERS",
+                    "要求 Sweep 前出现内部结构诱导（默认关闭，先做对照）",
+                    "Require internal inducement before sweep (off by default for A/B)"),
+            paramBool("requireConfirmation", true, "要求入场确认", "Require entry confirmation", "v2", "V2 过滤", "V2 FILTERS",
+                    "回踩区域后必须出现 Pin Bar / 吞没 / 收盘收回确认",
+                    "Require pin bar / engulfing / close reclaim at the zone"),
+            paramBool("requireZoneProximity", true, "要求接近区域", "Require zone proximity", "v2", "V2 过滤", "V2 FILTERS",
+                    "入场价必须在有效区域附近（默认 30% 区域高度）",
+                    "Entry must be within the zone proximity band (default 30% height)"),
+            paramInt("eventMaxAge", 12, 0, 60, "事件最大年龄", "Max event age", "v2", "V2 结构", "V2 STRUCTURE",
+                    "BOS/CHoCH 后多少根 K 线内允许回踩确认", "Bars after BOS/CHoCH allowed for retest confirmation"),
+            paramInt("sweepLookback", 12, 1, 60, "Sweep 回看", "Sweep lookback", "v2", "V2 结构", "V2 STRUCTURE",
+                    "向前多少根 K 线寻找最近一次扫流动性", "Bars to look back for the latest liquidity sweep"),
+            paramFloat("zoneProximityRatio", 0.30, 0.0, 1.0, 0.05, "区域接近比例", "Zone proximity", "v2", "V2 过滤", "V2 FILTERS",
+                    "允许入场价偏离区域边缘的最大区域高度比例", "Max distance from zone edge as a fraction of zone height"));
+
     /** 超级趋势策略的 5 个参数元数据（与脚本 META.params 同源，策略详情透出给策略页概览）。 */
     private static final List<Map<String, Object>> SUPERTREND_PARAMS = List.of(
             param("factor", 6.0, 0.1, 100.0,
@@ -135,6 +155,59 @@ public class PlatformStrategySeeder implements ApplicationRunner {
         return row;
     }
 
+    private static Map<String, Object> paramBool(
+            String key, boolean def, String labelZh, String labelEn,
+            String group, String groupLabelZh, String groupLabelEn,
+            String tooltipZh, String tooltipEn) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("key", key);
+        row.put("type", "bool");
+        row.put("default", def);
+        row.put("group", group);
+        row.put("groupLabels", Map.of("zh", groupLabelZh, "en", groupLabelEn));
+        row.put("labels", Map.of("zh", labelZh, "en", labelEn));
+        row.put("tooltip", Map.of("zh", tooltipZh, "en", tooltipEn));
+        return row;
+    }
+
+    private static Map<String, Object> paramInt(
+            String key, int def, int min, int max,
+            String labelZh, String labelEn,
+            String group, String groupLabelZh, String groupLabelEn,
+            String tooltipZh, String tooltipEn) {
+        Map<String, Object> row = paramNum(key, "int", def, min, max, 1.0,
+                labelZh, labelEn, group, groupLabelZh, groupLabelEn, tooltipZh, tooltipEn);
+        return row;
+    }
+
+    private static Map<String, Object> paramFloat(
+            String key, double def, double min, double max, double step,
+            String labelZh, String labelEn,
+            String group, String groupLabelZh, String groupLabelEn,
+            String tooltipZh, String tooltipEn) {
+        return paramNum(key, "float", def, min, max, step,
+                labelZh, labelEn, group, groupLabelZh, groupLabelEn, tooltipZh, tooltipEn);
+    }
+
+    private static Map<String, Object> paramNum(
+            String key, String type, Number def, double min, double max, double step,
+            String labelZh, String labelEn,
+            String group, String groupLabelZh, String groupLabelEn,
+            String tooltipZh, String tooltipEn) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("key", key);
+        row.put("type", type);
+        row.put("default", def);
+        row.put("min", min);
+        row.put("max", max);
+        row.put("step", step);
+        row.put("group", group);
+        row.put("groupLabels", Map.of("zh", groupLabelZh, "en", groupLabelEn));
+        row.put("labels", Map.of("zh", labelZh, "en", labelEn));
+        row.put("tooltip", Map.of("zh", tooltipZh, "en", tooltipEn));
+        return row;
+    }
+
     private final StrategyRepository strategyRepository;
     private final StrategyVersionRepository strategyVersionRepository;
     private final PlatformScriptLoader scriptLoader;
@@ -145,9 +218,11 @@ public class PlatformStrategySeeder implements ApplicationRunner {
         if (SUPERTREND_BUILTIN_KEY.equals(builtinKey)) {
             return SUPERTREND_PARAMS;
         }
-        if (TREND_SMC_BUILTIN_KEY.equals(builtinKey)
-                || TREND_SMC_V2_BUILTIN_KEY.equals(builtinKey)) {
+        if (TREND_SMC_BUILTIN_KEY.equals(builtinKey)) {
             return TREND_SMC_PARAMS;
+        }
+        if (TREND_SMC_V2_BUILTIN_KEY.equals(builtinKey)) {
+            return TREND_SMC_V2_PARAMS;
         }
         return List.of();
     }

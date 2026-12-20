@@ -60,6 +60,8 @@ class PlatformStrategySeederTest {
         verify(strategyRepository).findByBuiltinKey(PlatformStrategySeeder.TREND_SMC_BUILTIN_KEY);
         assertThat(PlatformStrategySeeder.paramsFor(PlatformStrategySeeder.PURE_SMC_BUILTIN_KEY)).isEmpty();
         assertThat(PlatformStrategySeeder.paramsFor(PlatformStrategySeeder.TREND_SMC_V2_BUILTIN_KEY))
-                .isEqualTo(PlatformStrategySeeder.paramsFor(PlatformStrategySeeder.TREND_SMC_BUILTIN_KEY));
+                .isNotEmpty()
+                .extracting(row -> row.get("key"))
+                .contains("requireSweep", "requireIdm", "requireConfirmation", "requireZoneProximity");
     }
 }

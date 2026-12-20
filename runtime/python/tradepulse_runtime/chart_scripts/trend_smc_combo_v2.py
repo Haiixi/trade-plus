@@ -21,8 +21,8 @@ zoneBottom / zone_key / zone_anchor_time / stop_source / trend_exec / trend_htf 
 trend_state / trigger / thesis / atr，供计划、图表与「以损定仓」直接使用。
 """
 
-# V2 实验副本：基于 trend_smc_combo.py 原样复制，当前未启用任何新规则。
-# 约定：后续只在 V2 上做实验；trend_smc_combo.py / 现有图表 artifact 保持不变。
+# V2 实验副本：在 V1 基础上增加 Sweep / IDM / 区域接近 / 入场确认 / 分批目标；
+# V1 的 trend_smc_combo.py 与 TREND_SMC_COMBO 保持不变。
 
 ATR_PERIOD = 14
 ST_MULT = 3.0
@@ -36,6 +36,19 @@ MAX_ZONES = 200
 COOLDOWN_BARS = 8
 DEFAULT_INTERVAL_SECONDS = 900
 STRATEGY_ROLE = "TREND_STRUCTURE"
+
+# V2 新增：结构流程与入场确认参数（可由 ctx.params 覆盖）
+V2_EVENT_MAX_AGE = 12
+V2_SWEEP_LOOKBACK_BARS = 12
+V2_IDM_LOOKBACK_BARS = 24
+V2_INTERNAL_PIVOT_SIZE = 2
+V2_ZONE_PROXIMITY_RATIO = 0.30
+V2_REQUIRE_SWEEP = True
+V2_REQUIRE_IDM = False
+V2_REQUIRE_CONFIRMATION = True
+V2_REQUIRE_ZONE_PROXIMITY = True
+V2_TP1_R = 1.0
+V2_TP3_R = 3.5
 
 _last_bar_time = None
 _last_signal_at = None
@@ -79,6 +92,48 @@ def _round_optional(value):
 
 def _zone_type(zone):
     return str(zone.get("zone_type") or zone.get("type") or "SWING").upper()
+
+
+def _param_bool(params, key, default):
+    value = params.get(key, default)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() not in ("false", "0", "no", "off", "")
+    return bool(value)
+
+
+def _param_int(params, key, default):
+    try:
+        return int(params.get(key, default))
+    except (TypeError, ValueError):
+        return int(default)
+
+
+def _param_float(params, key, default):
+    try:
+        return float(params.get(key, default))
+    except (TypeError, ValueError):
+        return float(default)
+
+
+def _near_zone(entry, zone_top, zone_bottom, ratio):
+    height = zone_top - zone_bottom
+    if height <= 0 or ratio < 0:
+        return False
+    margin = height * ratio if ratio <= 1.0 else ratio
+    return (zone_bottom - margin) <= entry <= (zone_top + margin)
+
+
+def _sequence_targets(entry, risk, direction):
+    def price(multiple):
+        return entry + multiple * risk if direction > 0 else entry - multiple * risk
+
+    return {
+        "tp1": price(V2_TP1_R),
+        "tp2": price(RR),
+        "tp3": price(V2_TP3_R),
+    }
 
 
 def _nearest_above(values, price):
@@ -176,6 +231,23 @@ def on_bar(ctx):
     if core_has_gap(bars, interval):
         return {"side": "FLAT"}
 
+    params = ctx.get("params") or {}
+    event_max_age = max(0, _param_int(params, "eventMaxAge", V2_EVENT_MAX_AGE))
+    require_sweep = _param_bool(params, "requireSweep", V2_REQUIRE_SWEEP)
+    require_idm = _param_bool(params, "requireIdm", V2_REQUIRE_IDM)
+    require_confirmation = _param_bool(
+        params, "requireConfirmation", V2_REQUIRE_CONFIRMATION
+    )
+    require_zone_proximity = _param_bool(
+        params, "requireZoneProximity", V2_REQUIRE_ZONE_PROXIMITY
+    )
+    sweep_lookback = max(1, _param_int(params, "sweepLookback", V2_SWEEP_LOOKBACK_BARS))
+    idm_lookback = max(1, _param_int(params, "idmLookback", V2_IDM_LOOKBACK_BARS))
+    internal_size = max(1, _param_int(params, "internalPivotSize", V2_INTERNAL_PIVOT_SIZE))
+    zone_proximity_ratio = _param_float(
+        params, "zoneProximityRatio", V2_ZONE_PROXIMITY_RATIO
+    )
+
     trend_exec = core_supertrend_direction(bars, ATR_PERIOD, ST_MULT)
     if trend_exec == 0:
         return {"side": "FLAT"}
@@ -188,7 +260,8 @@ def on_bar(ctx):
         return {"side": "FLAT"}
 
     events = core_structure_events(bars, PIVOT_SIZE)
-    event = core_latest_event(events, bars, 0)
+    # V2：允许 CHoCH/BOS 后若干根 K 线内回踩确认，不再要求事件必须在当根。
+    event = core_latest_event(events, bars, event_max_age)
     if event is None:
         return {"side": "FLAT"}
     event_direction = 1 if event["direction"] == "BULL" else -1
@@ -231,6 +304,26 @@ def on_bar(ctx):
     target = entry + RR * risk if trend_exec > 0 else entry - RR * risk
     # B13：目标落在止损区域内说明风险收益结构冲突，放弃。
     if zone_bottom <= target <= zone_top:
+        return {"side": "FLAT"}
+
+    # V2：扫流动性 → IDM（可选）→ CHoCH/BOS → 回踩区域 → 精确确认
+    expected_sweep = "BULL" if trend_exec > 0 else "BEAR"
+    expected_idm_side = "LONG" if trend_exec > 0 else "SHORT"
+    sweep = core_liquidity_sweep(bars, PIVOT_SIZE, sweep_lookback)
+    if require_sweep:
+        if sweep is None or sweep.get("direction") != expected_sweep:
+            return {"side": "FLAT"}
+    idm = core_detect_idm(
+        bars, sweep, internal_size=internal_size, lookback=idm_lookback
+    )
+    if require_idm:
+        if not idm.get("found") or idm.get("side") != expected_idm_side:
+            return {"side": "FLAT"}
+    zone_near = _near_zone(entry, zone_top, zone_bottom, zone_proximity_ratio)
+    if require_zone_proximity and not zone_near:
+        return {"side": "FLAT"}
+    confirmation = core_entry_confirmation(bars, trend_exec, zone_top, zone_bottom)
+    if require_confirmation and not confirmation.get("confirmed"):
         return {"side": "FLAT"}
 
     pivots = core_confirmed_pivots(bars, PIVOT_SIZE)
@@ -288,6 +381,39 @@ def on_bar(ctx):
         _last_signal_at = current_at
 
     trend_name = "BULL" if trend_exec > 0 else "BEAR"
+    event_age_bars = max(0, len(bars) - 1 - int(event.get("index", len(bars) - 1)))
+    target_prices = _sequence_targets(entry, risk, trend_exec)
+    tp1 = target_prices["tp1"]
+    tp3 = target_prices["tp3"]
+    sweep_matches = (
+        sweep is not None and sweep.get("direction") == expected_sweep
+    )
+    idm_matches = bool(
+        idm.get("found") and idm.get("side") == expected_idm_side
+    )
+    confirmed = bool(confirmation.get("confirmed"))
+    v2_meta = {
+        "eventMaxAge": event_max_age,
+        "eventAgeBars": event_age_bars,
+        "sweep": sweep,
+        "idm": idm,
+        "zoneNear": zone_near,
+        "zoneProximityRatio": zone_proximity_ratio,
+        "confirmation": confirmation,
+        "sequence": {
+            "sweep": sweep_matches,
+            "idm": idm_matches,
+            "event": True,
+            "zone": zone_near,
+            "confirmation": confirmed,
+        },
+        "required": {
+            "sweep": require_sweep,
+            "idm": require_idm,
+            "confirmation": require_confirmation,
+            "zoneProximity": require_zone_proximity,
+        },
+    }
     anchor_time = primary.get("anchor_time") or zone.get("anchor_time")
     zone_key = "%s|%s|%s|%s" % (
         ctx.get("instrument_id") or "",
@@ -341,6 +467,7 @@ def on_bar(ctx):
             "eql": [_round_optional(value) for value in profile["eql"]],
         },
         "fvg": {"count": len(fvg_zones), "confluence": fvg_confluence},
+        "v2": v2_meta,
         "permission": {
             "state": permission["state"],
             "sizeMultiplier": permission["sizeMultiplier"],
@@ -349,10 +476,43 @@ def on_bar(ctx):
     }
     return {
         "side": "BUY" if trend_exec > 0 else "SELL",
-        "strength": "0.9" if fvg_confluence else "0.8",
-        "reason": "trend_%s+smc_%s" % (trend_name.lower(), event_kind.lower()),
+        "strength": (
+            "0.95"
+            if sweep_matches and idm_matches and confirmed
+            else "0.9"
+            if sweep_matches or fvg_confluence
+            else "0.8"
+        ),
+        "reason": "trend_%s+smc_%s%s"
+        % (trend_name.lower(), event_kind.lower(), "+v2_confirm" if confirmed else ""),
+        "entry": _round(entry),
+        "entry_mode": "V2_CONFIRM_CLOSE",
         "stop": _round(stop),
         "target": _round(target),
+        "targets": [
+            {
+                "name": "TP1",
+                "price": _round(tp1),
+                "r": V2_TP1_R,
+                "percent": 50,
+            },
+            {
+                "name": "TP2",
+                "price": _round(target),
+                "r": RR,
+                "percent": 30,
+            },
+            {
+                "name": "TP3",
+                "price": _round(tp3),
+                "r": V2_TP3_R,
+                "percent": 20,
+            },
+        ],
+        "tp1": _round(tp1),
+        "tp2": _round(target),
+        "tp3": _round(tp3),
+        "v2": v2_meta,
         "stop_source": "ZONE",
         "stop_pct": _round(risk / entry),
         "max_stop_pct": _round(max_stop_pct),
