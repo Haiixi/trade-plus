@@ -35,6 +35,7 @@ import type { Instrument } from '../../markets/types';
 import { StrategyExecutionPanel } from '../components/StrategyExecutionPanel';
 import { BacktestPanel } from '../components/BacktestPanel';
 import { ScreeningPanel } from '../components/ScreeningPanel';
+import { PlatformStrategyDetails } from '../components/PlatformStrategyDetails';
 import { StrategyEditor } from '../components/StrategyEditor';
 import {
   orderPlatformStrategies,
@@ -619,17 +620,6 @@ export function StrategiesPage() {
             </div>
             <span className="badge badge-platform">{t('platform_label')}</span>
           </div>
-          <p className="small muted" style={{ margin: '0 16px 8px' }}>
-            {platformItem?.builtinKey === 'TREND_SMC_COMBO_V2'
-              ? lang === 'zh'
-                ? '趋势 + SMC 联动策略 V2 实验副本：新增 Sweep / IDM / 入场确认 / 区域接近过滤与多目标元数据；独立于 V1，默认执行关闭。'
-                : 'Experimental V2 copy of Trend + SMC: adds sweep / IDM / entry confirmation / zone proximity filters and multi-target metadata. Independent from V1; execution off by default.'
-              : platformItem?.builtinKey === SUPERTREND_BUILTIN_KEY
-                ? t('supertrend_desc')
-                : lang === 'zh'
-                  ? '平台内置策略，只读展示；参数与源码来自后端平台库。'
-                  : 'Platform built-in strategy. Read-only; parameters and source come from the backend platform library.'}
-          </p>
           {platformItems.length === 0 ? (
             !loadingList ? (
               <p className="muted small" style={{ margin: '0 16px 12px' }}>
@@ -661,6 +651,13 @@ export function StrategiesPage() {
                   );
                 })}
               </div>
+              {platformItem ? (
+                <PlatformStrategyDetails
+                  summary={platformItem}
+                  detail={platformDetail?.publicId === platformPublicId ? platformDetail : null}
+                  loading={platformLoading}
+                />
+              ) : null}
               <div className="workspace-tabs" role="tablist">
                 <button
                   type="button"
