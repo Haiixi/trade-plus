@@ -1,0 +1,678 @@
+R19 main-session verification run
+title: r19-1-main-mutation-2-no-position-id-java — 变异 ②：止损止盈事件键去掉持仓 id（stopTakeProfitEventKey 返回值不含 positionId，回到第 18 轮旧键）——预期两个无归属持仓共享计划的独立事件用例失败
+started_utc: 2026-12-20T09:10:55Z
+HEAD: d496f72089a896b6a0ed5f96918276685f55a64d（working tree = HEAD + 第 19 轮未提交改动）
+command: mvn -o -B -pl tradepulse-bootstrap -Dtest=PositionRiskMonitorTest,StopTakeProfitAlertEventPersistenceTest,PositionPlanLifecycleApiTest test
+-- 被测主源码字节 SHA-256（运行前）--
+58f35ef851df89d2f4eb791ab6d1156170a369ccd6104c8aee22d0c41ec7f70b  PositionRepository.java
+816c121619f455d9c6d02c698de279edf8a92f2fc67360e742a14d864a71087a  PositionTagReconciler.java
+ea3f55a2dc9959ea25900b23b683ef0f266b65cf0a742e9431b676328174e518  PositionRiskMonitor.java
+-- Maven 输出（完整，已脱敏）--
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by com.google.common.util.concurrent.AbstractFuture$UnsafeAtomicHelper (file:/usr/share/maven/lib/guava.jar)
+WARNING: Please consider reporting this to the maintainers of class com.google.common.util.concurrent.AbstractFuture$UnsafeAtomicHelper
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ----------------< com.tradepulse:tradepulse-bootstrap >-----------------
+[INFO] Building tradepulse-bootstrap 0.1.0-SNAPSHOT
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- maven-resources-plugin:3.5.0:resources (default-resources) @ tradepulse-bootstrap ---
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] Copying 71 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- maven-compiler-plugin:3.15.0:compile (default-compile) @ tradepulse-bootstrap ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 588 source files with javac [debug parameters release 25] to target/classes
+[INFO] /root/workspace/projects/trade-pulse/tradepulse-bootstrap/src/main/java/com/tradepulse/paper/service/PaperService.java: Some input files use or override a deprecated API.
+[INFO] /root/workspace/projects/trade-pulse/tradepulse-bootstrap/src/main/java/com/tradepulse/paper/service/PaperService.java: Recompile with -Xlint:deprecation for details.
+[INFO] /root/workspace/projects/trade-pulse/tradepulse-bootstrap/src/main/java/com/tradepulse/alert/service/AlertEventDetailService.java: Some input files use unchecked or unsafe operations.
+[INFO] /root/workspace/projects/trade-pulse/tradepulse-bootstrap/src/main/java/com/tradepulse/alert/service/AlertEventDetailService.java: Recompile with -Xlint:unchecked for details.
+[INFO] 
+[INFO] --- maven-resources-plugin:3.5.0:testResources (default-testResources) @ tradepulse-bootstrap ---
+[INFO] Copying 8 resources from src/test/resources to target/test-classes
+[INFO] 
+[INFO] --- maven-compiler-plugin:3.15.0:testCompile (default-testCompile) @ tradepulse-bootstrap ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 180 source files with javac [debug parameters release 25] to target/test-classes
+[WARNING] /root/workspace/projects/trade-pulse/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[WARNING] /root/workspace/projects/trade-pulse/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[WARNING] /root/workspace/projects/trade-pulse/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[WARNING] /root/workspace/projects/trade-pulse/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[WARNING] /root/workspace/projects/trade-pulse/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[INFO] /root/workspace/projects/trade-pulse/tradepulse-bootstrap/src/test/java/com/tradepulse/account/AccountManagementApiTest.java: Some input files use or override a deprecated API.
+[INFO] /root/workspace/projects/trade-pulse/tradepulse-bootstrap/src/test/java/com/tradepulse/account/AccountManagementApiTest.java: Recompile with -Xlint:deprecation for details.
+[INFO] /root/workspace/projects/trade-pulse/tradepulse-bootstrap/src/test/java/com/tradepulse/alert/service/OrderAlertPollerTest.java: Some input files use unchecked or unsafe operations.
+[INFO] /root/workspace/projects/trade-pulse/tradepulse-bootstrap/src/test/java/com/tradepulse/alert/service/OrderAlertPollerTest.java: Recompile with -Xlint:unchecked for details.
+[INFO] 
+[INFO] --- maven-surefire-plugin:3.5.6:test (default-test) @ tradepulse-bootstrap ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.tradepulse.position.service.StopTakeProfitAlertEventPersistenceTest
+17:11:20.191 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.tradepulse.position.service.StopTakeProfitAlertEventPersistenceTest]: StopTakeProfitAlertEventPersistenceTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+17:11:20.470 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.position.service.StopTakeProfitAlertEventPersistenceTest
+17:11:20.556 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.tradepulse.position.service.StopTakeProfitAlertEventPersistenceTest]: StopTakeProfitAlertEventPersistenceTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+17:11:20.563 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.position.service.StopTakeProfitAlertEventPersistenceTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-20T17:11:20.968+08:00  INFO 1364869 --- [tradepulse] [           main] .StopTakeProfitAlertEventPersistenceTest : Starting StopTakeProfitAlertEventPersistenceTest using Java 25.0.3 with PID 1364869 (started by root in /root/workspace/projects/trade-pulse/tradepulse-bootstrap)
+2026-12-20T17:11:20.970+08:00  INFO 1364869 --- [tradepulse] [           main] .StopTakeProfitAlertEventPersistenceTest : No active profile set, falling back to 1 default profile: "default"
+2026-12-20T17:11:22.394+08:00  INFO 1364869 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-20T17:11:22.686+08:00  INFO 1364869 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 281 ms. Found 58 JPA repository interfaces.
+2026-12-20T17:11:23.643+08:00  INFO 1364869 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-20T17:11:23.683+08:00  INFO 1364869 --- [tradepulse] [           main] org.testcontainers.images.PullPolicy     : Image pull policy will be performed by: DefaultPullPolicy()
+2026-12-20T17:11:23.685+08:00  INFO 1364869 --- [tradepulse] [           main] o.t.utility.ImageNameSubstitutor         : Image name substitution will be performed by: DefaultImageNameSubstitutor (composite of 'ConfigurationFileImageNameSubstitutor' and 'PrefixingImageNameSubstitutor')
+2026-12-20T17:11:23.697+08:00  INFO 1364869 --- [tradepulse] [           main] org.testcontainers.DockerClientFactory   : Testcontainers version: 2.0.5
+2026-12-20T17:11:23.930+08:00  INFO 1364869 --- [tradepulse] [           main] o.t.d.DockerClientProviderStrategy       : Loaded org.testcontainers.dockerclient.UnixSocketClientProviderStrategy from ~/.testcontainers.properties, will try it first
+2026-12-20T17:11:24.393+08:00  INFO 1364869 --- [tradepulse] [           main] o.t.d.DockerClientProviderStrategy       : Found Docker environment with local Unix socket (unix:///var/run/docker.sock)
+2026-12-20T17:11:24.394+08:00  INFO 1364869 --- [tradepulse] [           main] org.testcontainers.DockerClientFactory   : Docker host IP address is localhost
+2026-12-20T17:11:24.415+08:00  INFO 1364869 --- [tradepulse] [           main] org.testcontainers.DockerClientFactory   : Connected to docker: 
+  Server Version: 29.1.3
+  API Version: 1.52
+  Operating System: Ubuntu 24.04.2 LTS
+  Total Memory: 15989 MB
+2026-12-20T17:11:24.492+08:00  INFO 1364869 --- [tradepulse] [           main] tc.testcontainers/ryuk:0.14.0            : Creating container for image: testcontainers/ryuk:0.14.0
+2026-12-20T17:11:24.498+08:00  INFO 1364869 --- [tradepulse] [           main] o.t.utility.RegistryAuthLocator          : Failure when attempting to lookup auth config. Please ignore if you don't have images in an authenticated registry. Details: (dockerImageName: testcontainers/ryuk:0.14.0, configFile: /root/.docker/config.json, configEnv: DOCKER_AUTH_CONFIG). Falling back to docker-java default behaviour. Exception message: Status 404: No config supplied. Checked in order: /root/.docker/config.json (file not found), DOCKER_AUTH_CONFIG (not set)
+2026-12-20T17:11:24.642+08:00  INFO 1364869 --- [tradepulse] [           main] tc.testcontainers/ryuk:0.14.0            : Container testcontainers/ryuk:0.14.0 is starting: 8bc1d4c21b4a0871b3fc017b52d143e8c574850d87b22362f6e96aee3e34f8da
+2026-12-20T17:11:25.033+08:00  INFO 1364869 --- [tradepulse] [           main] tc.testcontainers/ryuk:0.14.0            : Container testcontainers/ryuk:0.14.0 started in PT0.541185649S
+2026-12-20T17:11:25.039+08:00  INFO 1364869 --- [tradepulse] [           main] o.t.utility.RyukResourceReaper           : Ryuk started - will monitor and terminate Testcontainers containers on JVM exit
+2026-12-20T17:11:25.040+08:00  INFO 1364869 --- [tradepulse] [           main] org.testcontainers.DockerClientFactory   : Checking the system...
+2026-12-20T17:11:25.041+08:00  INFO 1364869 --- [tradepulse] [           main] org.testcontainers.DockerClientFactory   : ✔︎ Docker server version should be at least 1.6.0
+2026-12-20T17:11:25.041+08:00  INFO 1364869 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Creating container for image: postgres:16-alpine
+2026-12-20T17:11:25.110+08:00  INFO 1364869 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Container postgres:16-alpine is starting: 23d0fe337e7f1ec61efd2aa180b908879537c78313cf575afc33ad39588a4500
+2026-12-20T17:11:27.006+08:00  INFO 1364869 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Container postgres:16-alpine started in PT1.964719626S
+2026-12-20T17:11:27.007+08:00  INFO 1364869 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Container is started (JDBC URL: jdbc:postgresql://localhost:33098/tradepulse?loggerLevel=OFF)
+2026-12-20T17:11:27.175+08:00  INFO 1364869 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.testcontainers.jdbc.ConnectionWrapper@125a8ab6
+2026-12-20T17:11:27.177+08:00  INFO 1364869 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-20T17:11:27.199+08:00  INFO 1364869 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://localhost:33098/tradepulse?loggerLevel=OFF (PostgreSQL 16.16)
+2026-12-20T17:11:27.284+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "public"."flyway_schema_history" does not exist yet
+2026-12-20T17:11:27.293+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 66 migrations (execution time 00:00.041s)
+2026-12-20T17:11:27.308+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "public"."flyway_schema_history" ...
+2026-12-20T17:11:27.357+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": << Empty Schema >>
+2026-12-20T17:11:27.364+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "1 - baseline"
+2026-12-20T17:11:27.368+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.c.i.s.DefaultSqlScriptExecutor       : +----------+
+| ?column? |
++----------+
+| 1        |
++----------+
+
+2026-12-20T17:11:27.394+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "2 - auth"
+2026-12-20T17:11:27.449+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "3 - marketdata"
+2026-12-20T17:11:27.534+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "4 - watchlist"
+2026-12-20T17:11:27.565+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "5 - indicator recompute jobs"
+2026-12-20T17:11:27.583+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "6 - candles lookup by instrument interval"
+2026-12-20T17:11:27.594+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "7 - strategy"
+2026-12-20T17:11:27.649+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "8 - backtest"
+2026-12-20T17:11:27.697+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "9 - paper"
+2026-12-20T17:11:27.746+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "10 - candles intraday intervals comment"
+2026-12-20T17:11:27.753+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "11 - strategy execution json"
+2026-12-20T17:11:27.776+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "12 - paper account name"
+2026-12-20T17:11:27.794+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "13 - exchange connections"
+2026-12-20T17:11:27.819+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "14 - orders live fields"
+2026-12-20T17:11:27.835+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "15 - strategy books"
+2026-12-20T17:11:27.858+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "16 - signals book id"
+2026-12-20T17:11:27.872+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "17 - strategy book execution"
+2026-12-20T17:11:27.888+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "18 - orders limit"
+2026-12-20T17:11:27.897+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "19 - cn marketdata sync"
+2026-12-20T17:11:27.914+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20 - cn marketdata sessions"
+2026-12-20T17:11:27.931+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "21 - user agent settings"
+2026-12-20T17:11:27.944+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "22 - strategy subscriptions"
+2026-12-20T17:11:27.973+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "23 - strategy executable source"
+2026-12-20T17:11:27.981+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "24 - indicator recompute heartbeat"
+2026-12-20T17:11:27.989+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "25 - agent chat sessions"
+2026-12-20T17:11:28.013+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "26 - risk rules"
+2026-12-20T17:11:28.029+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "27 - backtest win rate"
+2026-12-20T17:11:28.038+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "28 - custom indicators"
+2026-12-20T17:11:28.059+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "29 - chart artifacts"
+2026-12-20T17:11:28.080+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "30 - position allocation and plans"
+2026-12-20T17:11:28.122+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "31 - risk limits and states"
+2026-12-20T17:11:28.154+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "32 - alerts"
+2026-12-20T17:11:28.207+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "33 - position plan order link"
+2026-12-20T17:11:28.221+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "34 - instrument gates"
+2026-12-20T17:11:28.233+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "35 - execution modes"
+2026-12-20T17:11:28.255+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "36 - alert feishu app"
+2026-12-20T17:11:28.266+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "37 - platform builtins"
+2026-12-20T17:11:28.289+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "38 - risk state tracking"
+2026-12-20T17:11:28.300+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "39 - position plan lifecycle"
+2026-12-20T17:11:28.312+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "40 - strategy ladder"
+2026-12-20T17:11:28.337+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "41 - orders auto executed"
+2026-12-20T17:11:28.347+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "42 - alert wecom retired"
+2026-12-20T17:11:28.354+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "43 - signal plans and shadow orders"
+2026-12-20T17:11:28.396+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "44 - deepcoin connections unverified"
+2026-12-20T17:11:28.404+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "45 - paper positions live and cleanup"
+2026-12-20T17:11:28.419+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "46 - alert events filters"
+2026-12-20T17:11:28.436+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "47 - strategy allocations"
+2026-12-20T17:11:28.463+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "48 - allocation default amount fix"
+2026-12-20T17:11:28.471+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "49 - positions by allocation"
+2026-12-20T17:11:28.481+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "50 - account management"
+2026-12-20T17:11:28.511+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "51 - trade tasks"
+2026-12-20T17:11:28.570+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "52 - trade task shared bucket"
+2026-12-20T17:11:28.584+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "53 - trade task schedule"
+2026-12-20T17:11:28.597+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "54 - zones"
+2026-12-20T17:11:28.621+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "55 - instrument tick size"
+2026-12-20T17:11:28.628+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "56 - account fee rate"
+2026-12-20T17:11:28.640+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "57 - instrument trading filters"
+2026-12-20T17:11:28.656+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "58 - orders direction margin"
+2026-12-20T17:11:28.673+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "59 - positions margin"
+2026-12-20T17:11:28.685+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "60 - permission states"
+2026-12-20T17:11:28.710+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "61 - strategy roles"
+2026-12-20T17:11:28.723+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "62 - backtest metrics"
+2026-12-20T17:11:28.737+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "63 - drop redundant lookup indexes"
+2026-12-20T17:11:28.745+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "64 - strategy evaluations"
+2026-12-20T17:11:28.759+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "65 - strategy evaluation result"
+2026-12-20T17:11:28.768+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "66 - positions trade task"
+2026-12-20T17:11:28.781+08:00  INFO 1364869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 66 migrations to schema "public", now at version v66 (execution time 00:00.926s)
+2026-12-20T17:11:28.959+08:00  INFO 1364869 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-20T17:11:29.010+08:00  INFO 1364869 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-20T17:11:29.449+08:00  INFO 1364869 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-20T17:11:29.531+08:00  INFO 1364869 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://localhost:33098/tradepulse?loggerLevel=OFF]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-20T17:11:31.415+08:00  INFO 1364869 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-20T17:11:31.505+08:00  INFO 1364869 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-20T17:11:31.610+08:00  INFO 1364869 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-20T17:11:36.983+08:00  INFO 1364869 --- [tradepulse] [           main] o.s.b.t.m.w.SpringBootMockServletContext : Initializing Spring TestDispatcherServlet ''
+2026-12-20T17:11:36.984+08:00  INFO 1364869 --- [tradepulse] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-20T17:11:37.001+08:00  INFO 1364869 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-20T17:11:37.033+08:00  INFO 1364869 --- [tradepulse] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 49 ms
+2026-12-20T17:11:37.212+08:00  INFO 1364869 --- [tradepulse] [           main] .StopTakeProfitAlertEventPersistenceTest : Started StopTakeProfitAlertEventPersistenceTest in 16.587 seconds (process running for 18.298)
+2026-12-20T17:11:37.468+08:00  INFO 1364869 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=SUPERTREND_SPECIAL_PATTERNS
+2026-12-20T17:11:37.485+08:00  INFO 1364869 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_COMBO
+2026-12-20T17:11:37.500+08:00  INFO 1364869 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=PURE_TREND_BASELINE
+2026-12-20T17:11:37.515+08:00  INFO 1364869 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=PURE_SMC_BASELINE
+2026-12-20T17:11:37.527+08:00  INFO 1364869 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_MTF
+2026-12-20T17:11:37.541+08:00  INFO 1364869 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_HTF
+2026-12-20T17:11:37.849+08:00  INFO 1364869 --- [tradepulse] [           main] c.t.i.service.PlatformIndicatorSeeder    : platform indicator created: builtinKey=SMC
+2026-12-20T17:11:38.073+08:00  INFO 1364869 --- [tradepulse] [           main] c.t.c.s.PlatformChartArtifactSeeder      : platform chart artifact created: builtinKey=SMC
+2026-12-20T17:11:38.216+08:00  INFO 1364869 --- [tradepulse] [           main] c.t.c.s.PlatformChartArtifactSeeder      : platform chart artifact created: builtinKey=SUPERTREND_SPECIAL_PATTERNS
+Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+WARNING: A Java agent has been loaded dynamically (/root/.m2/repository/net/bytebuddy/byte-buddy-agent/1.18.10/byte-buddy-agent-1.18.10.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /api/v1/auth/register
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", Content-Length:"96"]
+             Body = {"email":"<REDACTED_EMAIL>","password":"<REDACTED_TEST_SECRET>"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.auth.api.AuthController
+           Method = com.tradepulse.auth.api.AuthController#register(RegisterRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 201
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"accessToken":"<REDACTED_TEST_SECRET>","refreshToken":"<REDACTED_TEST_SECRET>","tokenType":"Bearer","expiresIn":900,"user":{"publicId":"ff1f76f5-610e-4ead-be5d-66baf9ac0c95","email":"<REDACTED_EMAIL>","role":"USER","status":"ACTIVE"}}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /api/v1/auth/register
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", Content-Length:"96"]
+             Body = {"email":"<REDACTED_EMAIL>","password":"<REDACTED_TEST_SECRET>"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.auth.api.AuthController
+           Method = com.tradepulse.auth.api.AuthController#register(RegisterRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 201
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"accessToken":"<REDACTED_TEST_SECRET>","refreshToken":"<REDACTED_TEST_SECRET>","tokenType":"Bearer","expiresIn":900,"user":{"publicId":"5554b1ac-b4fe-4693-81a2-f9fd8de888fd","email":"<REDACTED_EMAIL>","role":"USER","status":"ACTIVE"}}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /api/v1/auth/register
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", Content-Length:"96"]
+             Body = {"email":"<REDACTED_EMAIL>","password":"<REDACTED_TEST_SECRET>"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.auth.api.AuthController
+           Method = com.tradepulse.auth.api.AuthController#register(RegisterRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 201
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"accessToken":"<REDACTED_TEST_SECRET>","refreshToken":"<REDACTED_TEST_SECRET>","tokenType":"Bearer","expiresIn":900,"user":{"publicId":"a51c3e9b-969a-4733-a5d2-079785c6c4ea","email":"<REDACTED_EMAIL>","role":"USER","status":"ACTIVE"}}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+[ERROR] Tests run: 3, Failures: 3, Errors: 0, Skipped: 0, Time elapsed: 24.51 s <<< FAILURE! -- in com.tradepulse.position.service.StopTakeProfitAlertEventPersistenceTest
+[ERROR] com.tradepulse.position.service.StopTakeProfitAlertEventPersistenceTest.alertEventServiceAggregatesSamePositionKeyAndSeparatesDifferentPositionKeys -- Time elapsed: 0.781 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+expected: 2
+ but was: 3
+	at com.tradepulse.position.service.StopTakeProfitAlertEventPersistenceTest.alertEventServiceAggregatesSamePositionKeyAndSeparatesDifferentPositionKeys(StopTakeProfitAlertEventPersistenceTest.java:270)
+
+[ERROR] com.tradepulse.position.service.StopTakeProfitAlertEventPersistenceTest.unownedPositionsSharingPlanPersistSeparateEventsByIdentity -- Time elapsed: 5.380 s <<< FAILURE!
+java.lang.AssertionError: 
+
+Expected size: 2 but was: 1 in:
+[com.tradepulse.alert.domain.AlertEvent@3e2deda7]
+	at com.tradepulse.position.service.StopTakeProfitAlertEventPersistenceTest.unownedPositionsSharingPlanPersistSeparateEventsByIdentity(StopTakeProfitAlertEventPersistenceTest.java:217)
+
+[ERROR] com.tradepulse.position.service.StopTakeProfitAlertEventPersistenceTest.longestStopTakeProfitEventKeyPersistsWithinRealColumnWidth -- Time elapsed: 0.104 s <<< FAILURE!
+java.lang.AssertionError: 
+
+Expected size: 159 but was: 139 in:
+"sl-tp:9223372036854775807:TEST:R19LEN:827295b10a3d44d5a58aad4d505f871a23d9af12ca5244e2b1a8:8f4505ad-585b-48b2-8362-6b61e6155a63:TAKE_PROFIT"
+	at com.tradepulse.position.service.StopTakeProfitAlertEventPersistenceTest.longestStopTakeProfitEventKeyPersistsWithinRealColumnWidth(StopTakeProfitAlertEventPersistenceTest.java:289)
+
+[INFO] Running com.tradepulse.position.service.PositionRiskMonitorTest
+2026-12-20T17:11:46.192+08:00  WARN 1364869 --- [tradepulse] [           main] c.t.position.service.RiskBreachDetector  : 账户 7 触发日亏损熔断：日亏损 3.0% 超过上限 2.0%（低风险）
+2026-12-20T17:11:46.192+08:00  WARN 1364869 --- [tradepulse] [           main] c.t.p.service.PositionRiskMonitor        : 账户 7 监控发现限额违规：日亏损 3.0% 超过上限 2.0%（低风险），已触发熔断
+2026-12-20T17:11:46.218+08:00  WARN 1364869 --- [tradepulse] [           main] c.t.position.service.RiskBreachDetector  : 账户 7 触发日亏损熔断：日亏损 3.0% 超过上限 2.0%（低风险）
+2026-12-20T17:11:46.218+08:00  WARN 1364869 --- [tradepulse] [           main] c.t.p.service.PositionRiskMonitor        : 账户 7 监控发现限额违规：日亏损 3.0% 超过上限 2.0%（低风险），已触发熔断
+2026-12-20T17:11:46.317+08:00  WARN 1364869 --- [tradepulse] [           main] c.t.p.service.PositionRiskMonitor        : 账户 7 持仓 ETH-USDT 无持久化 id，跳过止损止盈告警以免与同计划的其他持仓合并
+[ERROR] Tests run: 47, Failures: 13, Errors: 0, Skipped: 0, Time elapsed: 1.883 s <<< FAILURE! -- in com.tradepulse.position.service.PositionRiskMonitorTest
+[ERROR] com.tradepulse.position.service.PositionRiskMonitorTest.unownedPositionsSharingPlanPublishSeparateAlertsByPositionId -- Time elapsed: 0.013 s <<< FAILURE!
+java.lang.AssertionError: 
+
+Found duplicate(s):
+  ["sl-tp:7:ETH-USDT:e014e2ed-70a8-4a7c-b86b-b2c73be7ba18:STOP_LOSS"]
+in:
+  ["sl-tp:7:ETH-USDT:e014e2ed-70a8-4a7c-b86b-b2c73be7ba18:STOP_LOSS",
+    "sl-tp:7:ETH-USDT:e014e2ed-70a8-4a7c-b86b-b2c73be7ba18:STOP_LOSS"]
+
+	at com.tradepulse.position.service.PositionRiskMonitorTest.unownedPositionsSharingPlanPublishSeparateAlertsByPositionId(PositionRiskMonitorTest.java:1137)
+
+[ERROR] com.tradepulse.position.service.PositionRiskMonitorTest.twoTradesSameBucketPublishSeparateAlerts -- Time elapsed: 0.011 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+expected: "sl-tp:7:ETH-USDT:05d2f3c2-cf01-4d77-b3b0-ead477b4c9bd:1001:STOP_LOSS"
+ but was: "sl-tp:7:ETH-USDT:05d2f3c2-cf01-4d77-b3b0-ead477b4c9bd:STOP_LOSS"
+	at com.tradepulse.position.service.PositionRiskMonitorTest.twoTradesSameBucketPublishSeparateAlerts(PositionRiskMonitorTest.java:985)
+
+[ERROR] com.tradepulse.position.service.PositionRiskMonitorTest.shortTakeProfitTriggersWhenMarkDropsBelowTarget -- Time elapsed: 0.006 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+expected: "sl-tp:7:ETH-USDT:65412a24-a746-49fa-a0b6-7204c40e8892:2001:TAKE_PROFIT"
+ but was: "sl-tp:7:ETH-USDT:65412a24-a746-49fa-a0b6-7204c40e8892:TAKE_PROFIT"
+	at com.tradepulse.position.service.PositionRiskMonitorTest.shortTakeProfitTriggersWhenMarkDropsBelowTarget(PositionRiskMonitorTest.java:377)
+
+[ERROR] com.tradepulse.position.service.PositionRiskMonitorTest.twoTradesSameBucketTriggerIndependently -- Time elapsed: 0.009 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+expected: "sl-tp:7:ETH-USDT:fb638235-27a0-41b6-9754-b7b36aef6a84:1001:STOP_LOSS"
+ but was: "sl-tp:7:ETH-USDT:fb638235-27a0-41b6-9754-b7b36aef6a84:STOP_LOSS"
+	at com.tradepulse.position.service.PositionRiskMonitorTest.twoTradesSameBucketTriggerIndependently(PositionRiskMonitorTest.java:951)
+
+[ERROR] com.tradepulse.position.service.PositionRiskMonitorTest.multiDirectionUsesPlanOfMatchingDirection -- Time elapsed: 0.010 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+expected: "sl-tp:7:ETH-USDT:974200f0-94cd-4fcb-9f2e-241f1c4c7552:2102:STOP_LOSS"
+ but was: "sl-tp:7:ETH-USDT:974200f0-94cd-4fcb-9f2e-241f1c4c7552:STOP_LOSS"
+	at com.tradepulse.position.service.PositionRiskMonitorTest.multiDirectionUsesPlanOfMatchingDirection(PositionRiskMonitorTest.java:407)
+
+[ERROR] com.tradepulse.position.service.PositionRiskMonitorTest.samePositionSamePlanRepeatedStopLossPollingPublishesOnce -- Time elapsed: 0.007 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+expected: "sl-tp:7:ETH-USDT:ffdc0d39-a1b3-4885-8ad0-7da9546b1b48:1001:STOP_LOSS"
+ but was: "sl-tp:7:ETH-USDT:ffdc0d39-a1b3-4885-8ad0-7da9546b1b48:STOP_LOSS"
+	at com.tradepulse.position.service.PositionRiskMonitorTest.samePositionSamePlanRepeatedStopLossPollingPublishesOnce(PositionRiskMonitorTest.java:1169)
+
+[ERROR] com.tradepulse.position.service.PositionRiskMonitorTest.samePositionSamePlanRepeatedTakeProfitPollingPublishesOnce -- Time elapsed: 0.008 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+expected: "sl-tp:7:ETH-USDT:30be87fe-8b74-4b65-8dcd-41d71703a995:1001:TAKE_PROFIT"
+ but was: "sl-tp:7:ETH-USDT:30be87fe-8b74-4b65-8dcd-41d71703a995:TAKE_PROFIT"
+	at com.tradepulse.position.service.PositionRiskMonitorTest.samePositionSamePlanRepeatedTakeProfitPollingPublishesOnce(PositionRiskMonitorTest.java:1190)
+
+[ERROR] com.tradepulse.position.service.PositionRiskMonitorTest.longTakeProfitTriggersWhenMarkRisesAboveTarget -- Time elapsed: 0.007 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+expected: "sl-tp:7:ETH-USDT:4759ae8b-99c6-4711-b16b-72e18c156148:2001:TAKE_PROFIT"
+ but was: "sl-tp:7:ETH-USDT:4759ae8b-99c6-4711-b16b-72e18c156148:TAKE_PROFIT"
+	at com.tradepulse.position.service.PositionRiskMonitorTest.longTakeProfitTriggersWhenMarkRisesAboveTarget(PositionRiskMonitorTest.java:345)
+
+[ERROR] com.tradepulse.position.service.PositionRiskMonitorTest.positionWithoutIdSkipsPublishUntilIdPresent -- Time elapsed: 0.006 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+expected: "sl-tp:7:ETH-USDT:d8b7a3ce-19b6-47df-bb8e-bbb549858255:1001:STOP_LOSS"
+ but was: "sl-tp:7:ETH-USDT:d8b7a3ce-19b6-47df-bb8e-bbb549858255:STOP_LOSS"
+	at com.tradepulse.position.service.PositionRiskMonitorTest.positionWithoutIdSkipsPublishUntilIdPresent(PositionRiskMonitorTest.java:1216)
+
+[ERROR] com.tradepulse.position.service.PositionRiskMonitorTest.unownedPositionMatchesUnownedPlan -- Time elapsed: 0.005 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+expected: "sl-tp:7:ETH-USDT:67672e7b-e2fd-41ee-9ca4-c1b2da4a5bd6:1001:STOP_LOSS"
+ but was: "sl-tp:7:ETH-USDT:67672e7b-e2fd-41ee-9ca4-c1b2da4a5bd6:STOP_LOSS"
+	at com.tradepulse.position.service.PositionRiskMonitorTest.unownedPositionMatchesUnownedPlan(PositionRiskMonitorTest.java:1112)
+
+[ERROR] com.tradepulse.position.service.PositionRiskMonitorTest.shortStopLossTriggersWhenMarkRisesAboveStop -- Time elapsed: 0.004 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+expected: "sl-tp:7:ETH-USDT:8f924a3b-6e0e-4fd7-bc1e-25f80f76a5dc:2001:STOP_LOSS"
+ but was: "sl-tp:7:ETH-USDT:8f924a3b-6e0e-4fd7-bc1e-25f80f76a5dc:STOP_LOSS"
+	at com.tradepulse.position.service.PositionRiskMonitorTest.shortStopLossTriggersWhenMarkRisesAboveStop(PositionRiskMonitorTest.java:361)
+
+[ERROR] com.tradepulse.position.service.PositionRiskMonitorTest.longStopLossTriggersWhenMarkDropsBelowStop -- Time elapsed: 0.004 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+expected: "sl-tp:7:ETH-USDT:e456929a-104b-4848-9bab-2853b7ed800a:2001:STOP_LOSS"
+ but was: "sl-tp:7:ETH-USDT:e456929a-104b-4848-9bab-2853b7ed800a:STOP_LOSS"
+	at com.tradepulse.position.service.PositionRiskMonitorTest.longStopLossTriggersWhenMarkDropsBelowStop(PositionRiskMonitorTest.java:326)
+
+[ERROR] com.tradepulse.position.service.PositionRiskMonitorTest.stopTakeProfitEventKeyWorstCaseLengthFitsColumnAndKeepsPositionIdentity -- Time elapsed: 0.002 s <<< FAILURE!
+java.lang.AssertionError: 
+
+Expected size: 159 but was: 139 in:
+"sl-tp:9223372036854775807:IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII:fe740a8b-c90d-4a88-94a8-09aed29f104f:TAKE_PROFIT"
+	at com.tradepulse.position.service.PositionRiskMonitorTest.stopTakeProfitEventKeyWorstCaseLengthFitsColumnAndKeepsPositionIdentity(PositionRiskMonitorTest.java:1231)
+
+[INFO] Running com.tradepulse.position.api.PositionPlanLifecycleApiTest
+2026-12-20T17:11:46.408+08:00  INFO 1364869 --- [tradepulse] [           main] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.tradepulse.position.api.PositionPlanLifecycleApiTest]: PositionPlanLifecycleApiTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-20T17:11:46.473+08:00  INFO 1364869 --- [tradepulse] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.position.api.PositionPlanLifecycleApiTest
+2026-12-20T17:11:46.475+08:00  INFO 1364869 --- [tradepulse] [           main] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.tradepulse.position.api.PositionPlanLifecycleApiTest]: PositionPlanLifecycleApiTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-20T17:11:46.480+08:00  INFO 1364869 --- [tradepulse] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.position.api.PositionPlanLifecycleApiTest
+2026-12-20T17:11:46.774+08:00  INFO 1364869 --- [tradepulse] [           main] c.t.p.service.PositionPlanReconciler     : 订单回退核对：1 个计划已按订单结果更新（被拒回退待执行 / 撤单终止）
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /api/v1/auth/login
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", Content-Length:"58"]
+             Body = {"email":"<REDACTED_EMAIL>","password":"<REDACTED_TEST_SECRET>"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.auth.api.AuthController
+           Method = com.tradepulse.auth.api.AuthController#login(LoginRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"accessToken":"<REDACTED_TEST_SECRET>","refreshToken":"<REDACTED_TEST_SECRET>","tokenType":"Bearer","expiresIn":900,"user":{"publicId":"11111111-1111-1111-1111-111111111111","email":"<REDACTED_EMAIL>","role":"USER","status":"ACTIVE"}}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /api/v1/paper/accounts
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", Authorization:"Bearer <REDACTED_TEST_SECRET>", Content-Length:"38"]
+             Body = {"assetClass":"CRYPTO","cash":"10000"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.paper.api.PaperController
+           Method = com.tradepulse.paper.api.PaperController#createAccount(AuthUserPrincipal, CreateAccountRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 201
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"publicId":"be5a0d5a-7817-418e-80aa-1d8c44c317f3","name":"","mode":"PAPER","assetClass":"CRYPTO","currency":"USDT","cash":"10000","testAccount":false,"positions":[],"createdAt":"2026-12-20T09:11:47.600254311Z","risk":{"maxOrderValue":"10000","maxPositionValuePerInstrument":null,"maxTotalPositionValue":null,"maxOrdersPerMinute":10},"category":"OWN","status":"ACTIVE","venue":null,"balanceSource":"SYSTEM","notes":null,"frozenAt":null,"frozenReason":null,"authStatus":null,"authVerifiedAt":null,"authError":null,"updatedAt":"2026-12-20T09:11:47.600254311Z","feeRate":null,"marginTrading":true}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = GET
+      Request URI = /api/v1/paper/accounts/be5a0d5a-7817-418e-80aa-1d8c44c317f3
+       Parameters = {}
+          Headers = [Authorization:"Bearer <REDACTED_TEST_SECRET>"]
+             Body = null
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.paper.api.PaperController
+           Method = com.tradepulse.paper.api.PaperController#getAccount(AuthUserPrincipal, String)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"publicId":"be5a0d5a-7817-418e-80aa-1d8c44c317f3","name":"","mode":"PAPER","assetClass":"CRYPTO","currency":"USDT","cash":"10000","testAccount":false,"positions":[{"instrumentId":"TEST:R18:d02e9d9d","quantity":"1","avgPrice":"100","instrumentName":null,"side":"LONG","markPrice":"100","markPriceSource":"AVG_PRICE","marketValue":"100","unrealizedPnl":"0","unrealizedPnlPct":"0","currency":"USDT","stopPrice":"90","targetPrice":"110","sourceFillCount":0,"firstFillAt":null,"lastFillAt":null,"source":"LEGACY","leverage":1,"margin":"0","liquidationPrice":null,"marginReturnPct":"0","allocationPublicId":"0fa018f6-35e4-494d-a7f5-793201517a64","positionId":6,"tradeTaskPublicId":"3322f67c-d4bd-4cae-ad15-09e7004fca22","tradeTaskName":"R18-A"},{"instrumentId":"TEST:R18:d02e9d9d","quantity":"1","avgPrice":"100","instrumentName":null,"side":"LONG","markPrice":"100","markPriceSource":"AVG_PRICE","marketValue":"100","unrealizedPnl":"0","unrealizedPnlPct":"0","currency":"USDT","stopPrice":"80","targetPrice":"120","sourceFillCount":0,"firstFillAt":null,"lastFillAt":null,"source":"LEGACY","leverage":1,"margin":"0","liquidationPrice":null,"marginReturnPct":"0","allocationPublicId":null,"positionId":7,"tradeTaskPublicId":null,"tradeTaskName":null}],"createdAt":"2026-12-20T09:11:47.600254Z","risk":{"maxOrderValue":"10000","maxPositionValuePerInstrument":null,"maxTotalPositionValue":null,"maxOrdersPerMinute":10},"category":"OWN","status":"ACTIVE","venue":null,"balanceSource":"SYSTEM","notes":null,"frozenAt":null,"frozenReason":null,"authStatus":null,"authVerifiedAt":null,"authError":null,"updatedAt":"2026-12-20T09:11:47.600254Z","feeRate":null,"marginTrading":true}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+2026-12-20T17:11:47.985+08:00  INFO 1364869 --- [tradepulse] [           main] c.t.p.service.PositionPlanReconciler     : 计划过期扫描：1 个 APPROVED 计划已置为 EXPIRED
+[ERROR] Tests run: 9, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 1.588 s <<< FAILURE! -- in com.tradepulse.position.api.PositionPlanLifecycleApiTest
+[ERROR] com.tradepulse.position.api.PositionPlanLifecycleApiTest.monitorPersistsScopedStopLossEventForTriggeredTradeOnly -- Time elapsed: 0.151 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+expected: "sl-tp:4:TEST:R18MON:7ffeb6e4:f117be1c-7c81-4db2-89e8-6cf1357cffcf:3:STOP_LOSS"
+ but was: "sl-tp:4:TEST:R18MON:7ffeb6e4:f117be1c-7c81-4db2-89e8-6cf1357cffcf:STOP_LOSS"
+	at com.tradepulse.position.api.PositionPlanLifecycleApiTest.monitorPersistsScopedStopLossEventForTriggeredTradeOnly(PositionPlanLifecycleApiTest.java:516)
+
+[ERROR] com.tradepulse.position.api.PositionPlanLifecycleApiTest.scopedPlanQueryFiltersTradeTaskBeforeLimit50 -- Time elapsed: 0.460 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+expected: "sl-tp:8:TEST:R18:d02e9d9d:4ab7eac8-c6dd-4abb-9655-bc658072f6e7:6:STOP_LOSS"
+ but was: "sl-tp:8:TEST:R18:d02e9d9d:4ab7eac8-c6dd-4abb-9655-bc658072f6e7:STOP_LOSS"
+	at com.tradepulse.position.api.PositionPlanLifecycleApiTest.scopedPlanQueryFiltersTradeTaskBeforeLimit50(PositionPlanLifecycleApiTest.java:455)
+
+[INFO] 
+[INFO] Results:
+[INFO] 
+[ERROR] Failures: 
+[ERROR]   PositionPlanLifecycleApiTest.monitorPersistsScopedStopLossEventForTriggeredTradeOnly:516 
+expected: "sl-tp:4:TEST:R18MON:7ffeb6e4:f117be1c-7c81-4db2-89e8-6cf1357cffcf:3:STOP_LOSS"
+ but was: "sl-tp:4:TEST:R18MON:7ffeb6e4:f117be1c-7c81-4db2-89e8-6cf1357cffcf:STOP_LOSS"
+[ERROR]   PositionPlanLifecycleApiTest.scopedPlanQueryFiltersTradeTaskBeforeLimit50:455 
+expected: "sl-tp:8:TEST:R18:d02e9d9d:4ab7eac8-c6dd-4abb-9655-bc658072f6e7:6:STOP_LOSS"
+ but was: "sl-tp:8:TEST:R18:d02e9d9d:4ab7eac8-c6dd-4abb-9655-bc658072f6e7:STOP_LOSS"
+[ERROR]   PositionRiskMonitorTest.longStopLossTriggersWhenMarkDropsBelowStop:326 
+expected: "sl-tp:7:ETH-USDT:e456929a-104b-4848-9bab-2853b7ed800a:2001:STOP_LOSS"
+ but was: "sl-tp:7:ETH-USDT:e456929a-104b-4848-9bab-2853b7ed800a:STOP_LOSS"
+[ERROR]   PositionRiskMonitorTest.longTakeProfitTriggersWhenMarkRisesAboveTarget:345 
+expected: "sl-tp:7:ETH-USDT:4759ae8b-99c6-4711-b16b-72e18c156148:2001:TAKE_PROFIT"
+ but was: "sl-tp:7:ETH-USDT:4759ae8b-99c6-4711-b16b-72e18c156148:TAKE_PROFIT"
+[ERROR]   PositionRiskMonitorTest.multiDirectionUsesPlanOfMatchingDirection:407 
+expected: "sl-tp:7:ETH-USDT:974200f0-94cd-4fcb-9f2e-241f1c4c7552:2102:STOP_LOSS"
+ but was: "sl-tp:7:ETH-USDT:974200f0-94cd-4fcb-9f2e-241f1c4c7552:STOP_LOSS"
+[ERROR]   PositionRiskMonitorTest.positionWithoutIdSkipsPublishUntilIdPresent:1216 
+expected: "sl-tp:7:ETH-USDT:d8b7a3ce-19b6-47df-bb8e-bbb549858255:1001:STOP_LOSS"
+ but was: "sl-tp:7:ETH-USDT:d8b7a3ce-19b6-47df-bb8e-bbb549858255:STOP_LOSS"
+[ERROR]   PositionRiskMonitorTest.samePositionSamePlanRepeatedStopLossPollingPublishesOnce:1169 
+expected: "sl-tp:7:ETH-USDT:ffdc0d39-a1b3-4885-8ad0-7da9546b1b48:1001:STOP_LOSS"
+ but was: "sl-tp:7:ETH-USDT:ffdc0d39-a1b3-4885-8ad0-7da9546b1b48:STOP_LOSS"
+[ERROR]   PositionRiskMonitorTest.samePositionSamePlanRepeatedTakeProfitPollingPublishesOnce:1190 
+expected: "sl-tp:7:ETH-USDT:30be87fe-8b74-4b65-8dcd-41d71703a995:1001:TAKE_PROFIT"
+ but was: "sl-tp:7:ETH-USDT:30be87fe-8b74-4b65-8dcd-41d71703a995:TAKE_PROFIT"
+[ERROR]   PositionRiskMonitorTest.shortStopLossTriggersWhenMarkRisesAboveStop:361 
+expected: "sl-tp:7:ETH-USDT:8f924a3b-6e0e-4fd7-bc1e-25f80f76a5dc:2001:STOP_LOSS"
+ but was: "sl-tp:7:ETH-USDT:8f924a3b-6e0e-4fd7-bc1e-25f80f76a5dc:STOP_LOSS"
+[ERROR]   PositionRiskMonitorTest.shortTakeProfitTriggersWhenMarkDropsBelowTarget:377 
+expected: "sl-tp:7:ETH-USDT:65412a24-a746-49fa-a0b6-7204c40e8892:2001:TAKE_PROFIT"
+ but was: "sl-tp:7:ETH-USDT:65412a24-a746-49fa-a0b6-7204c40e8892:TAKE_PROFIT"
+[ERROR]   PositionRiskMonitorTest.stopTakeProfitEventKeyWorstCaseLengthFitsColumnAndKeepsPositionIdentity:1231 
+Expected size: 159 but was: 139 in:
+"sl-tp:9223372036854775807:IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII:fe740a8b-c90d-4a88-94a8-09aed29f104f:TAKE_PROFIT"
+[ERROR]   PositionRiskMonitorTest.twoTradesSameBucketPublishSeparateAlerts:985 
+expected: "sl-tp:7:ETH-USDT:05d2f3c2-cf01-4d77-b3b0-ead477b4c9bd:1001:STOP_LOSS"
+ but was: "sl-tp:7:ETH-USDT:05d2f3c2-cf01-4d77-b3b0-ead477b4c9bd:STOP_LOSS"
+[ERROR]   PositionRiskMonitorTest.twoTradesSameBucketTriggerIndependently:951 
+expected: "sl-tp:7:ETH-USDT:fb638235-27a0-41b6-9754-b7b36aef6a84:1001:STOP_LOSS"
+ but was: "sl-tp:7:ETH-USDT:fb638235-27a0-41b6-9754-b7b36aef6a84:STOP_LOSS"
+[ERROR]   PositionRiskMonitorTest.unownedPositionMatchesUnownedPlan:1112 
+expected: "sl-tp:7:ETH-USDT:67672e7b-e2fd-41ee-9ca4-c1b2da4a5bd6:1001:STOP_LOSS"
+ but was: "sl-tp:7:ETH-USDT:67672e7b-e2fd-41ee-9ca4-c1b2da4a5bd6:STOP_LOSS"
+[ERROR]   PositionRiskMonitorTest.unownedPositionsSharingPlanPublishSeparateAlertsByPositionId:1137 
+Found duplicate(s):
+  ["sl-tp:7:ETH-USDT:e014e2ed-70a8-4a7c-b86b-b2c73be7ba18:STOP_LOSS"]
+in:
+  ["sl-tp:7:ETH-USDT:e014e2ed-70a8-4a7c-b86b-b2c73be7ba18:STOP_LOSS",
+    "sl-tp:7:ETH-USDT:e014e2ed-70a8-4a7c-b86b-b2c73be7ba18:STOP_LOSS"]
+
+[ERROR]   StopTakeProfitAlertEventPersistenceTest.alertEventServiceAggregatesSamePositionKeyAndSeparatesDifferentPositionKeys:270 
+expected: 2
+ but was: 3
+[ERROR]   StopTakeProfitAlertEventPersistenceTest.longestStopTakeProfitEventKeyPersistsWithinRealColumnWidth:289 
+Expected size: 159 but was: 139 in:
+"sl-tp:9223372036854775807:TEST:R19LEN:827295b10a3d44d5a58aad4d505f871a23d9af12ca5244e2b1a8:8f4505ad-585b-48b2-8362-6b61e6155a63:TAKE_PROFIT"
+[ERROR]   StopTakeProfitAlertEventPersistenceTest.unownedPositionsSharingPlanPersistSeparateEventsByIdentity:217 
+Expected size: 2 but was: 1 in:
+[com.tradepulse.alert.domain.AlertEvent@3e2deda7]
+[INFO] 
+[ERROR] Tests run: 59, Failures: 18, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  51.505 s
+[INFO] Finished at: 2026-12-20T17:11:48+08:00
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+[ERROR] 
+[ERROR] See /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+-- 结果 --
+[ERROR] Tests run: 3, Failures: 3, Errors: 0, Skipped: 0, Time elapsed: 24.51 s <<< FAILURE! -- in com.tradepulse.position.service.StopTakeProfitAlertEventPersistenceTest
+[ERROR] Tests run: 47, Failures: 13, Errors: 0, Skipped: 0, Time elapsed: 1.883 s <<< FAILURE! -- in com.tradepulse.position.service.PositionRiskMonitorTest
+[ERROR] Tests run: 9, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 1.588 s <<< FAILURE! -- in com.tradepulse.position.api.PositionPlanLifecycleApiTest
+[ERROR] Tests run: 59, Failures: 18, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[INFO] Total time:  51.505 s
+[INFO] Finished at: 2026-12-20T17:11:48+08:00
+MVN_EXIT=1
+finished_utc: 2026-12-20T09:11:48Z
+-- 被测主源码字节 SHA-256（运行后）--
+58f35ef851df89d2f4eb791ab6d1156170a369ccd6104c8aee22d0c41ec7f70b  PositionRepository.java
+816c121619f455d9c6d02c698de279edf8a92f2fc67360e742a14d864a71087a  PositionTagReconciler.java
+ea3f55a2dc9959ea25900b23b683ef0f266b65cf0a742e9431b676328174e518  PositionRiskMonitor.java

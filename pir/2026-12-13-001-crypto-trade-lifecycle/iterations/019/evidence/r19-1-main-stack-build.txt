@@ -1,0 +1,38 @@
+生成方式：bash r19-1-main-stack-build.sh（主会话；Maven 仅在仓库外副本执行 package，不触碰仓库内 target/）
+[2026-12-20T08:25:53Z] == 第 19 轮构建隔离栈 jar（仓库外副本）==
+HEAD=d496f72089a896b6a0ed5f96918276685f55a64d branch=features/261213-trend-smc-full-chain
+-- 常驻 jar（构建前；构建后必须完全一致）--
+-rw-r--r-- 1 root root 66640603 2026-12-14 17:24:16.671763261 +0800 /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+sha256 0b5527d31665e7da39d2f2ebb83e87cfedc304476007f87d0059c5b0862e4459 1797240256 66640603
+-- 构建副本内的 tradepulse-bootstrap/src/main 相对 HEAD 的改动文件及 SHA-256 --
+58f35ef851df89d2f4eb791ab6d1156170a369ccd6104c8aee22d0c41ec7f70b  tradepulse-bootstrap/src/main/java/com/tradepulse/paper/repo/PositionRepository.java
+83d13963a75380d53d3fb5a2b38e9fa023d95e395b3e41bc04abc9cdaa9f99f1  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionRiskMonitor.java
+816c121619f455d9c6d02c698de279edf8a92f2fc67360e742a14d864a71087a  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionTagReconciler.java
+（Python 未改，执行引擎与 runner 仍由工作区直接运行，不进 jar）
+runtime 源码改动文件数: 0
+-- 复制源码到副本 --
+副本内源码文件数: 660（仓库内: 660）
+-- 构建（仓库内不执行 package）--
+[INFO] --- maven-jar-plugin:3.5.0:jar (default-jar) @ tradepulse-bootstrap ---
+[INFO] Building jar: /root/.cache/pir-acceptance/r19/jarbuild/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+[INFO] --- spring-boot-maven-plugin:4.1.0:repackage (repackage) @ tradepulse-bootstrap ---
+[INFO] BUILD SUCCESS
+[INFO] Total time:  13.579 s
+MVN_EXIT=0（完整日志 /root/.cache/pir-acceptance/r19/mvn-package.log）
+-- jar --
+-rw-r--r-- 1 root root 66671673 2026-12-20 16:26:08.368768508 +0800 /root/.cache/pir-acceptance/r19/deploy/tradepulse-bootstrap-r19.jar
+sha256 90ac1f3f94157e295be795a8bc68479b7c3bba9371ccd888f270c94701443815  /root/.cache/pir-acceptance/r19/deploy/tradepulse-bootstrap-r19.jar
+-- 内容检查（Python zipfile；本机无 unzip）--
+PASS  com/tradepulse/paper/repo/PositionRepository.class contains 'findTagReconcileCandidatesAfter': True (entry present: True)
+PASS  com/tradepulse/position/service/PositionTagReconciler.class contains 'findTagReconcileCandidatesAfter': True (entry present: True)
+PASS  com/tradepulse/position/service/PositionTagReconciler.class contains 'riskPctOf': True (entry present: True)
+PASS  com/tradepulse/position/service/PositionRiskMonitor.class contains 'stopTakeProfitEventKey': True (entry present: True)
+PASS  migrations in jar == repo (66 == 66): True
+PASS  V66 present and no migration newer than V66 (本轮不新增迁移): V66=True newer=[]
+ALL_JAR_CHECKS_PASS=True
+-- 常驻 jar 未被触碰（修改时间、大小与 SHA-256 与构建前一致）--
+PASS  resident jar unchanged: 0b5527d31665e7da39d2f2ebb83e87cfedc304476007f87d0059c5b0862e4459 1797240256 66640603
+-rw-r--r-- 1 root root 66640603 2026-12-14 17:24:16.671763261 +0800 /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+JAR_SHA256=90ac1f3f94157e295be795a8bc68479b7c3bba9371ccd888f270c94701443815
+STACK_BUILD_OK=1
+SCRIPT_EXIT=0

@@ -1,0 +1,29 @@
+说明：本文件是首次编排的种子提交输出。其中「两个目标都在第 201 行之后」一行的 FAIL 是探测脚本把说明文字拼进了「实际值」造成的误判（实际值为 yes，种子本身正确），编排因此在校验处中止、未切换构建；修正断言格式后的只读复核见 r19-1-main-s8-seed-verify.txt，续跑日志见 r19-1-main-s8-run-attempt-2.txt。
+生成方式：bash r19-1-main-s8-probe.sh seed（提交）（主会话编排脚本 r19-1-main-s8-run.sh，2026-12-20T08:27:49Z 落盘）
+[2026-12-20T08:27:48Z] == seed（单事务写入种子；在当前运行的第 18 轮构建上由 assert-control 取对照）==
+java_unit=r18-java pid=599733 jar=/root/.cache/pir-acceptance/r18/deploy/tradepulse-bootstrap-r18.jar
+java_jar_sha256=ccac4a2ffdb6d5457b77cf56163a872c549bce61db7b8aaefa0ddf0dfda60ff4 java_started_utc=2026-12-19T22:34:38Z
+PASS  持仓 107 的标签恰好 1 行被改错: 1
+-- 种子 --
+seeded_utc=2026-12-20T08:27:49Z
+t2=711
+t2_tag=145
+t3=712
+t2_ordinal=217
+strat2=343
+alloc2=351
+plan=289
+plan_pub=cd8e1067-bb6d-424d-9ca9-4fe98e329eb5
+q2=713
+q3=714
+PASS  目标 T2（有归属已有错标）: 711|333|145|CORE|POSITION
+PASS  目标 T3（有归属未打标）: 712|333|0
+FAIL  两个目标都在第 201 行之后（按 id 升序的名次：T2 / T3）: expected [yes] actual [yes（T2 第 217 行，T3 第 218 行）]
+PASS  惰性持仓行数: 110
+PASS  F-20 两个无归属持仓分属不同资金桶（id|资金桶，按 id 升序）: 713|241|714|351
+PASS  F-20 标记价（最新 1h 收盘）: 100.
+PASS  F-20 两个持仓能匹配到的无归属 EXECUTED 计划只有计划 161 与新计划（按创建时间倒序：新计划在前）: 289|161
+PASS  新计划的止损高于标记价（多头立即触发）: hit
+after: 219 positions, 106 tags, 286 plans, 784 alert_events
+S8_SEED_PASS=8 S8_SEED_FAIL=1
+EXIT=1

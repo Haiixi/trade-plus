@@ -1,0 +1,21 @@
+生成方式：切换到第 19 轮构建 130 秒后 bash r19-1-main-s8-probe.sh assert-fixed（主会话编排脚本 r19-1-main-s8-run.sh，2026-12-20T08:33:09Z 落盘）
+[2026-12-20T08:33:08Z] == assert-fixed（第 19 轮构建：错标原地重算、第 201 行之后被处理、两个持仓两条独立事件）==
+java_unit=r19-java pid=1311409 jar=/root/.cache/pir-acceptance/r19/deploy/tradepulse-bootstrap-r19.jar
+java_jar_sha256=90ac1f3f94157e295be795a8bc68479b7c3bba9371ccd888f270c94701443815 java_started_utc=2026-12-20T08:30:42Z
+PASS  运行中的是第 19 轮 Java: r19-java
+PASS  第 18 轮 Java 已停止: inactive
+PASS  [fixed] 有归属持仓 107 的标签（id|层|周期|风险金额|riskPct|created_at）: 107|SATELLITE|SCALP|5.|0.5000|2026-12-19 15:35:28.866077+00
+PASS  [fixed] 第 217 行：有归属已有错标 T2 的标签（id|层|周期|风险金额|riskPct）: 145|SATELLITE|SCALP|5.|0.5000
+PASS  [fixed] 第 218 行：有归属未打标 T3 的标签行数（control 应为 0，fixed 应为 1）: 1
+PASS  [fixed] T3 新标签字段（id|层|周期|风险金额|riskPct）: *|SATELLITE|SCALP|5.|0.5000
+PASS  [fixed] 持仓 107 只有一行标签（没有新建第二行）: 1
+PASS  [fixed] T2 只有一行标签（原地更新，没有新建第二行）: 1
+PASS  [fixed] 旧格式键（不含持仓身份）的事件行数不再增加（仍只有对照阶段那 1 条）: 1
+PASS  [fixed] 账户 204 的止损止盈事件总行数：对照 1 条 + 两个持仓各 1 条: 3
+PASS  [fixed] 持仓 713 的独立事件（键 n=聚合次数 payload）: sl-tp:204:BINANCE:SPOT:PIRPCJ8QDUSDT:cd8e1067-bb6d-424d-9ca9-4fe98e329eb5:713:STOP_LOSS n=1 {"accountId":204,"instrumentId":"BINANCE:SPOT:PIRPCJ8QDUSDT","interval":"5m","planPublicId":"cd8e1067-bb6d-424d-9ca9-4fe98e329eb5","tradeTaskId":null,"positionId":713,"kind":"STOP_LOSS"}
+PASS  [fixed] 持仓 714 的独立事件（键 n=聚合次数 payload）: sl-tp:204:BINANCE:SPOT:PIRPCJ8QDUSDT:cd8e1067-bb6d-424d-9ca9-4fe98e329eb5:714:STOP_LOSS n=1 {"accountId":204,"instrumentId":"BINANCE:SPOT:PIRPCJ8QDUSDT","interval":"5m","planPublicId":"cd8e1067-bb6d-424d-9ca9-4fe98e329eb5","tradeTaskId":null,"positionId":714,"kind":"STOP_LOSS"}
+PASS  [fixed] 新键在库中的实际最大长度为 87 字符（列宽 160）: lt160
+/tmp/tradepulse-paper-e2e/r19-java.log（最近 4 行）:
+[INFO] [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：核对 115 行，补写 3 笔，纠正 2 笔
+S8_FIXED_PASS=13 S8_FIXED_FAIL=0
+EXIT=0

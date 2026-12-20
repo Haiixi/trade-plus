@@ -1,0 +1,17 @@
+生成方式：bash r19-1-main-s8-probe.sh cleanup（主会话编排脚本 r19-1-main-s8-run.sh，2026-12-20T08:34:47Z 落盘）
+[2026-12-20T08:34:46Z] == cleanup（只删除本脚本 seed 写入的行；alert_events 保留作证据）==
+before: 219 positions, 109 tags, 286 plans, 787 alert_events
+after: 105 positions, 105 tags, 285 plans, 787 alert_events
+PASS  F-20 种子持仓已删除: 0
+PASS  F-20 种子持仓的标签随外键级联删除: 0
+PASS  F-20 种子计划 / 新资金桶 / 探测策略 / 1h K 线已删除（计划|资金桶|策略|K 线）: 0|0|0|0
+PASS  F-21 种子已删除（惰性持仓|两个目标）: 0|0
+PASS  F-21 种子的标签已随外键级联删除: 0
+PASS  既有持仓 61 / 计划 161 / 资金桶 241 未受影响（持仓|计划|资金桶）: 1|1|1
+PASS  持仓 107 的标签行仍是原行（id|created_at），值为计划 236 的重算结果: 107|2026-12-19 15:35:28.866077+00|SATELLITE|SCALP|5.|0.5000
+保留的探测证据事件（账户 204）：
+785 | sl-tp:204:BINANCE:SPOT:PIRPCJ8QDUSDT:cd8e1067-bb6d-424d-9ca9-4fe98e329eb5:STOP_LOSS | n=2 | {"accountId":204,"instrumentId":"BINANCE:SPOT:PIRPCJ8QDUSDT","interval":"5m","planPublicId":"cd8e1067-bb6d-424d-9ca9-4fe98e329eb5","tradeTaskId":null,"positionId":713,"kind":"STOP_LOSS"}
+786 | sl-tp:204:BINANCE:SPOT:PIRPCJ8QDUSDT:cd8e1067-bb6d-424d-9ca9-4fe98e329eb5:713:STOP_LOSS | n=2 | {"accountId":204,"instrumentId":"BINANCE:SPOT:PIRPCJ8QDUSDT","interval":"5m","planPublicId":"cd8e1067-bb6d-424d-9ca9-4fe98e329eb5","tradeTaskId":null,"positionId":713,"kind":"STOP_LOSS"}
+787 | sl-tp:204:BINANCE:SPOT:PIRPCJ8QDUSDT:cd8e1067-bb6d-424d-9ca9-4fe98e329eb5:714:STOP_LOSS | n=2 | {"accountId":204,"instrumentId":"BINANCE:SPOT:PIRPCJ8QDUSDT","interval":"5m","planPublicId":"cd8e1067-bb6d-424d-9ca9-4fe98e329eb5","tradeTaskId":null,"positionId":714,"kind":"STOP_LOSS"}
+S8_CLEANUP_PASS=7 S8_CLEANUP_FAIL=0
+EXIT=0

@@ -1,0 +1,129 @@
+R19 主会话：标签对账候选查询的执行计划（隔离 PostgreSQL，schema 同 V66）
+生成时间（UTC）: 2026-12-20T08:41:06Z
+被测 SQL（与 PositionRepository.findTagReconcileCandidatesAfter 的 JPQL 等价；参数 lastId=0、每页 200）：
+  select p.id, p.account_id, p.instrument_id, p.trade_task_id from positions p where p.id > 0 and (p.trade_task_id is not null or not (exists (select t.id from position_tags t where t.position_id = p.id))) order by p.id limit 200
+方法：在同一个事务里垫 20000 行未打标的无归属持仓、20000 行已打标的无归属持仓、500 行已打标的有归属持仓，ANALYZE 两表后取 EXPLAIN (ANALYZE, BUFFERS)，最后 ROLLBACK；隔离库不留任何数据。
+索引：idx_position_tags_layer((layer) | position_tags_pkey((id) | position_tags_position_id_key((position_id) | ix_positions_account_instrument((account_id, instrument_id) | ix_positions_allocation((allocation_id) | ix_positions_allocation_instrument((allocation_id, instrument_id) | ix_positions_trade_task((trade_task_id) | positions_pkey((id)
+before: 105 positions, 105 tags
+-- 第一页：lastId = 0（候选 = 有归属 或 未打标）
+                                   QUERY PLAN                                   
+--------------------------------------------------------------------------------
+ Limit (actual rows=200 loops=1)
+   Buffers: shared hit=112
+   ->  Index Scan using positions_pkey on positions p (actual rows=200 loops=1)
+         Index Cond: (id > 0)
+         Filter: ((trade_task_id IS NOT NULL) OR (NOT (hashed SubPlan 2)))
+         Rows Removed by Filter: 302
+         Buffers: shared hit=112
+         SubPlan 2
+           ->  Seq Scan on position_tags t (actual rows=10105 loops=1)
+                 Buffers: shared hit=96
+ Planning:
+   Buffers: shared hit=89
+ Planning Time: 0.904 ms
+ Execution Time: 3.269 ms
+(14 rows)
+
+-- 第二页：lastId = 第一页最后一行之后（游标推进，不回头扫描已处理的行）
+                                   QUERY PLAN                                   
+--------------------------------------------------------------------------------
+ Limit (actual rows=200 loops=1)
+   Buffers: shared hit=104
+   ->  Index Scan using positions_pkey on positions p (actual rows=200 loops=1)
+         Index Cond: (id > 6000)
+         Filter: ((trade_task_id IS NOT NULL) OR (NOT (hashed SubPlan 2)))
+         Rows Removed by Filter: 199
+         Buffers: shared hit=104
+         SubPlan 2
+           ->  Seq Scan on position_tags t (actual rows=10105 loops=1)
+                 Buffers: shared hit=96
+ Planning Time: 0.148 ms
+ Execution Time: 2.926 ms
+(12 rows)
+
+-- 回归形态（第 18 轮旧实现的等价查询，供对照）：无排序第一页 200 行
+                       QUERY PLAN                        
+---------------------------------------------------------
+ Limit (actual rows=200 loops=1)
+   Buffers: shared hit=3
+   ->  Seq Scan on positions p (actual rows=200 loops=1)
+         Buffers: shared hit=3
+ Planning Time: 0.037 ms
+ Execution Time: 0.033 ms
+(6 rows)
+
+after (ROLLBACK 之后): 105 positions, 105 tags
+
+================ 规模对照：临时库（100 万行持仓 / 约 50 万行标签，同索引），用完即 DROP，不触碰验收库 ================
+生成时间（UTC）: 2026-12-20T08:41:46Z
+-- work_mem
+ work_mem 
+----------
+ 4MB
+(1 row)
+
+-- 规模：
+ positions |  tags  
+-----------+--------
+   1000000 | 500000
+(1 row)
+
+-- 第一页：lastId = 0
+                                                   QUERY PLAN                                                   
+----------------------------------------------------------------------------------------------------------------
+ Limit (actual rows=200 loops=1)
+   Buffers: shared hit=1304 read=4
+   ->  Index Scan using positions_pkey on positions p (actual rows=200 loops=1)
+         Index Cond: (id > 0)
+         Filter: ((trade_task_id IS NOT NULL) OR (NOT (SubPlan 1)))
+         Rows Removed by Filter: 181
+         Buffers: shared hit=1304 read=4
+         SubPlan 1
+           ->  Index Only Scan using position_tags_position_id_key on position_tags t (actual rows=0 loops=372)
+                 Index Cond: (position_id = p.id)
+                 Heap Fetches: 181
+                 Buffers: shared hit=1297
+ Planning:
+   Buffers: shared hit=15 read=4
+ Planning Time: 0.380 ms
+ Execution Time: 0.731 ms
+(16 rows)
+
+-- 尾部页：lastId = 999000（候选稀疏处，需要向后扫描更多行才能凑满 200 行候选）
+                                                   QUERY PLAN                                                   
+----------------------------------------------------------------------------------------------------------------
+ Limit (actual rows=200 loops=1)
+   Buffers: shared hit=1306
+   ->  Index Scan using positions_pkey on positions p (actual rows=200 loops=1)
+         Index Cond: (id > 999000)
+         Filter: ((trade_task_id IS NOT NULL) OR (NOT (SubPlan 1)))
+         Rows Removed by Filter: 181
+         Buffers: shared hit=1306
+         SubPlan 1
+           ->  Index Only Scan using position_tags_position_id_key on position_tags t (actual rows=0 loops=372)
+                 Index Cond: (position_id = p.id)
+                 Heap Fetches: 181
+                 Buffers: shared hit=1297
+ Planning:
+   Buffers: shared hit=4
+ Planning Time: 0.155 ms
+ Execution Time: 0.618 ms
+(16 rows)
+
+-- 整表一次取（对照，不是本轮实现）：不带 LIMIT
+                                   QUERY PLAN                                   
+--------------------------------------------------------------------------------
+ Index Scan using positions_pkey on positions p
+   Index Cond: (id > 0)
+   Filter: ((trade_task_id IS NOT NULL) OR (NOT (SubPlan 1)))
+   SubPlan 1
+     ->  Index Only Scan using position_tags_position_id_key on position_tags t
+           Index Cond: (position_id = p.id)
+(6 rows)
+
+-- 临时库已删除；验收库数据未变：
+ positions | tags 
+-----------+------
+       105 |  105
+(1 row)
+

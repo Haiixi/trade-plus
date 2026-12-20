@@ -1,0 +1,12 @@
+生成方式：重启 80 秒后 bash r19-1-main-s8-probe.sh assert-aggregated（主会话编排脚本 r19-1-main-s8-run.sh，2026-12-20T08:34:46Z 落盘）
+[2026-12-20T08:34:45Z] == assert-aggregated（第 19 轮构建静默窗口内重启：同键只累加、不新增行）==
+java_unit=r19-java pid=1315074 jar=/root/.cache/pir-acceptance/r19/deploy/tradepulse-bootstrap-r19.jar
+java_jar_sha256=90ac1f3f94157e295be795a8bc68479b7c3bba9371ccd888f270c94701443815 java_started_utc=2026-12-20T08:33:09Z
+PASS  [fixed] 旧格式键（不含持仓身份）的事件行数不再增加（仍只有对照阶段那 1 条）: 1
+PASS  [fixed] 账户 204 的止损止盈事件总行数：对照 1 条 + 两个持仓各 1 条: 3
+PASS  [fixed] 持仓 713 的独立事件（键 n=聚合次数 payload）: sl-tp:204:BINANCE:SPOT:PIRPCJ8QDUSDT:cd8e1067-bb6d-424d-9ca9-4fe98e329eb5:713:STOP_LOSS n=2 {"accountId":204,"instrumentId":"BINANCE:SPOT:PIRPCJ8QDUSDT","interval":"5m","planPublicId":"cd8e1067-bb6d-424d-9ca9-4fe98e329eb5","tradeTaskId":null,"positionId":713,"kind":"STOP_LOSS"}
+PASS  [fixed] 持仓 714 的独立事件（键 n=聚合次数 payload）: sl-tp:204:BINANCE:SPOT:PIRPCJ8QDUSDT:cd8e1067-bb6d-424d-9ca9-4fe98e329eb5:714:STOP_LOSS n=2 {"accountId":204,"instrumentId":"BINANCE:SPOT:PIRPCJ8QDUSDT","interval":"5m","planPublicId":"cd8e1067-bb6d-424d-9ca9-4fe98e329eb5","tradeTaskId":null,"positionId":714,"kind":"STOP_LOSS"}
+PASS  [fixed] 新键在库中的实际最大长度为 87 字符（列宽 160）: lt160
+/tmp/tradepulse-paper-e2e/r19-java.log（最近 4 行）:
+S8_AGGREGATED_PASS=5 S8_AGGREGATED_FAIL=0
+EXIT=0

@@ -1,0 +1,84 @@
+[2026-12-20T08:30:19Z] S8_RESUME=1：跳过 baseline / seed，复核已提交的种子
+[2026-12-20T08:30:19Z] == s8-seed-verify ==
+java_unit=r18-java pid=599733 jar=/root/.cache/pir-acceptance/r18/deploy/tradepulse-bootstrap-r18.jar
+PASS  目标 T2（有归属已有错标）: 711|333|145|CORE|POSITION
+PASS  目标 T3（有归属未打标）: 712|333|0
+PASS  两个目标都在第 201 行之后（按 id 升序的名次：T2 第 217 行、T3 第 218 行）: yes
+PASS  惰性持仓行数: 110
+PASS  F-20 两个无归属持仓分属不同资金桶（id|资金桶，按 id 升序）: 713|241|714|351
+PASS  F-20 标记价（最新 1h 收盘）: 100.
+PASS  F-20 两个持仓能匹配到的无归属 EXECUTED 计划只有计划 161 与新计划（按创建时间倒序：新计划在前）: 289|161
+PASS  新计划的止损高于标记价（多头立即触发）: hit
+after: 219 positions, 106 tags, 286 plans, 785 alert_events
+S8_SEED_VERIFY_PASS=8 S8_SEED_VERIFY_FAIL=0
+[2026-12-20T08:30:20Z] 续跑：种子已提交数分钟，再等 20 秒后取对照
+[2026-12-20T08:30:40Z] == s8-control ==
+java_unit=r18-java pid=599733 jar=/root/.cache/pir-acceptance/r18/deploy/tradepulse-bootstrap-r18.jar
+PASS  运行中的是第 18 轮 Java: r18-java
+PASS  [control] 有归属持仓 107 的标签（id|层|周期|风险金额|riskPct|created_at）: 107|CORE|POSITION|500.|5.0000|2026-12-19 15:35:28.866077+00
+PASS  [control] 第 217 行：有归属已有错标 T2 的标签（id|层|周期|风险金额|riskPct）: 145|CORE|POSITION|500.|5.0000
+PASS  [control] 第 218 行：有归属未打标 T3 的标签行数（control 应为 0，fixed 应为 1）: 0
+PASS  [control] 持仓 107 只有一行标签（没有新建第二行）: 1
+PASS  [control] T2 只有一行标签（原地更新，没有新建第二行）: 1
+PASS  [control] 账户 204 的止损止盈事件：两个无归属持仓只落成一条: 1
+PASS  [control] 事件键不含持仓身份（两个持仓共用同一把键 → 被合并）: sl-tp:204:BINANCE:SPOT:PIRPCJ8QDUSDT:cd8e1067-bb6d-424d-9ca9-4fe98e329eb5:STOP_LOSS
+PASS  [control] 被合并的那条 aggregated_count（两份持仓各发布一次）: 2
+S8_CONTROL_PASS=9 S8_CONTROL_FAIL=0
+[2026-12-20T08:30:41Z] == stack-switch ==
+PREFLIGHT_OK=1
+SWITCH_OK=1
+VERIFY_OK=1
+[2026-12-20T08:30:58Z] 等待 130 秒，让第 19 轮构建的调度器启动即跑一轮之后再跑 2 轮以上
+[2026-12-20T08:33:08Z] == s8-fixed ==
+java_unit=r19-java pid=1311409 jar=/root/.cache/pir-acceptance/r19/deploy/tradepulse-bootstrap-r19.jar
+PASS  运行中的是第 19 轮 Java: r19-java
+PASS  第 18 轮 Java 已停止: inactive
+PASS  [fixed] 有归属持仓 107 的标签（id|层|周期|风险金额|riskPct|created_at）: 107|SATELLITE|SCALP|5.|0.5000|2026-12-19 15:35:28.866077+00
+PASS  [fixed] 第 217 行：有归属已有错标 T2 的标签（id|层|周期|风险金额|riskPct）: 145|SATELLITE|SCALP|5.|0.5000
+PASS  [fixed] 第 218 行：有归属未打标 T3 的标签行数（control 应为 0，fixed 应为 1）: 1
+PASS  [fixed] T3 新标签字段（id|层|周期|风险金额|riskPct）: *|SATELLITE|SCALP|5.|0.5000
+PASS  [fixed] 持仓 107 只有一行标签（没有新建第二行）: 1
+PASS  [fixed] T2 只有一行标签（原地更新，没有新建第二行）: 1
+PASS  [fixed] 旧格式键（不含持仓身份）的事件行数不再增加（仍只有对照阶段那 1 条）: 1
+PASS  [fixed] 账户 204 的止损止盈事件总行数：对照 1 条 + 两个持仓各 1 条: 3
+PASS  [fixed] 持仓 713 的独立事件（键 n=聚合次数 payload）: sl-tp:204:BINANCE:SPOT:PIRPCJ8QDUSDT:cd8e1067-bb6d-424d-9ca9-4fe98e329eb5:713:STOP_LOSS n=1 {"accountId":204,"instrumentId":"BINANCE:SPOT:PIRPCJ8Q
+PASS  [fixed] 持仓 714 的独立事件（键 n=聚合次数 payload）: sl-tp:204:BINANCE:SPOT:PIRPCJ8QDUSDT:cd8e1067-bb6d-424d-9ca9-4fe98e329eb5:714:STOP_LOSS n=1 {"accountId":204,"instrumentId":"BINANCE:SPOT:PIRPCJ8Q
+PASS  [fixed] 新键在库中的实际最大长度为 87 字符（列宽 160）: lt160
+S8_FIXED_PASS=13 S8_FIXED_FAIL=0
+[2026-12-20T08:33:09Z] == stack-restart ==
+RESTART_OK=1
+[2026-12-20T08:33:25Z] 等待 80 秒，让重启后的持仓监控发布同一批键
+[2026-12-20T08:34:45Z] == s8-aggregated ==
+java_unit=r19-java pid=1315074 jar=/root/.cache/pir-acceptance/r19/deploy/tradepulse-bootstrap-r19.jar
+PASS  [fixed] 旧格式键（不含持仓身份）的事件行数不再增加（仍只有对照阶段那 1 条）: 1
+PASS  [fixed] 账户 204 的止损止盈事件总行数：对照 1 条 + 两个持仓各 1 条: 3
+PASS  [fixed] 持仓 713 的独立事件（键 n=聚合次数 payload）: sl-tp:204:BINANCE:SPOT:PIRPCJ8QDUSDT:cd8e1067-bb6d-424d-9ca9-4fe98e329eb5:713:STOP_LOSS n=2 {"accountId":204,"instrumentId":"BINANCE:SPOT:PIRPCJ8Q
+PASS  [fixed] 持仓 714 的独立事件（键 n=聚合次数 payload）: sl-tp:204:BINANCE:SPOT:PIRPCJ8QDUSDT:cd8e1067-bb6d-424d-9ca9-4fe98e329eb5:714:STOP_LOSS n=2 {"accountId":204,"instrumentId":"BINANCE:SPOT:PIRPCJ8Q
+PASS  [fixed] 新键在库中的实际最大长度为 87 字符（列宽 160）: lt160
+S8_AGGREGATED_PASS=5 S8_AGGREGATED_FAIL=0
+[2026-12-20T08:34:46Z] == stack-verify ==
+VERIFY_OK=1
+[2026-12-20T08:34:46Z] == s8-cleanup ==
+before: 219 positions, 109 tags, 286 plans, 787 alert_events
+after: 105 positions, 105 tags, 285 plans, 787 alert_events
+PASS  F-20 种子持仓已删除: 0
+PASS  F-20 种子持仓的标签随外键级联删除: 0
+PASS  F-20 种子计划 / 新资金桶 / 探测策略 / 1h K 线已删除（计划|资金桶|策略|K 线）: 0|0|0|0
+PASS  F-21 种子已删除（惰性持仓|两个目标）: 0|0
+PASS  F-21 种子的标签已随外键级联删除: 0
+PASS  既有持仓 61 / 计划 161 / 资金桶 241 未受影响（持仓|计划|资金桶）: 1|1|1
+PASS  持仓 107 的标签行仍是原行（id|created_at），值为计划 236 的重算结果: 107|2026-12-19 15:35:28.866077+00|SATELLITE|SCALP|5.|0.5000
+S8_CLEANUP_PASS=7 S8_CLEANUP_FAIL=0
+[2026-12-20T08:34:47Z] S8 全部步骤完成
+-- 汇总 --
+S8_AGGREGATED_PASS=5 S8_AGGREGATED_FAIL=0
+S8_BASELINE_PASS=11 S8_BASELINE_FAIL=0
+S8_CLEANUP_PASS=7 S8_CLEANUP_FAIL=0
+S8_CONTROL_PASS=9 S8_CONTROL_FAIL=0
+S8_FIXED_PASS=13 S8_FIXED_FAIL=0
+S8_RUN_EXIT=11
+S8_SEED_DRY_RUN_PASS=1 S8_SEED_DRY_RUN_FAIL=0
+S8_SEED_PASS=8 S8_SEED_FAIL=1
+S8_SEED_VERIFY_PASS=8 S8_SEED_VERIFY_FAIL=0
+S8_DONE
+S8_RUN_EXIT=0

@@ -1,0 +1,21 @@
+生成方式：种子写入 165 秒后，第 18 轮构建（r18-java）仍在运行时 bash r19-1-main-s8-probe.sh assert-control（主会话编排脚本 r19-1-main-s8-run.sh，2026-12-20T08:30:41Z 落盘）
+[2026-12-20T08:30:40Z] == assert-control（第 18 轮构建：缺陷应在真实调度下原样复现）==
+java_unit=r18-java pid=599733 jar=/root/.cache/pir-acceptance/r18/deploy/tradepulse-bootstrap-r18.jar
+java_jar_sha256=ccac4a2ffdb6d5457b77cf56163a872c549bce61db7b8aaefa0ddf0dfda60ff4 java_started_utc=2026-12-19T22:34:38Z
+PASS  运行中的是第 18 轮 Java: r18-java
+PASS  [control] 有归属持仓 107 的标签（id|层|周期|风险金额|riskPct|created_at）: 107|CORE|POSITION|500.|5.0000|2026-12-19 15:35:28.866077+00
+PASS  [control] 第 217 行：有归属已有错标 T2 的标签（id|层|周期|风险金额|riskPct）: 145|CORE|POSITION|500.|5.0000
+PASS  [control] 第 218 行：有归属未打标 T3 的标签行数（control 应为 0，fixed 应为 1）: 0
+PASS  [control] 持仓 107 只有一行标签（没有新建第二行）: 1
+PASS  [control] T2 只有一行标签（原地更新，没有新建第二行）: 1
+PASS  [control] 账户 204 的止损止盈事件：两个无归属持仓只落成一条: 1
+PASS  [control] 事件键不含持仓身份（两个持仓共用同一把键 → 被合并）: sl-tp:204:BINANCE:SPOT:PIRPCJ8QDUSDT:cd8e1067-bb6d-424d-9ca9-4fe98e329eb5:STOP_LOSS
+PASS  [control] 被合并的那条 aggregated_count（两份持仓各发布一次）: 2
+-- 该事件的 payload（只保留第一个持仓的 positionId）--
+785 | sl-tp:204:BINANCE:SPOT:PIRPCJ8QDUSDT:cd8e1067-bb6d-424d-9ca9-4fe98e329eb5:STOP_LOSS | n=2 | {"accountId":204,"instrumentId":"BINANCE:SPOT:PIRPCJ8QDUSDT","interval":"5m","planPublicId":"cd8e1067-bb6d-424d-9ca9-4fe98e329eb5","tradeTaskId":null,"positionId":713,"kind":"STOP_LOSS"}
+/tmp/tradepulse-paper-e2e/r18-java.log（最近 3 行）:
+[INFO] [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 3 笔
+[INFO] [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+[INFO] [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+S8_CONTROL_PASS=9 S8_CONTROL_FAIL=0
+EXIT=0

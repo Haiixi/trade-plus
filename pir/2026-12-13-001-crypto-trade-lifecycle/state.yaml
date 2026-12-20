@@ -1,8 +1,8 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: ITERATING
-status: CHANGES_REQUESTED
+phase: READY_FOR_REVIEW
+status: IMPLEMENTING
 iteration: 19
 planning_source: PIR
 acp_source: null
@@ -11,7 +11,7 @@ workspace:
   root: "."
   branch: features/261213-trend-smc-full-chain
   base_revision: be198625602b82572dfd27949afd4f08a233f338
-  current_revision: f256c84436285911973254a17cbe9364830b59bf
+  current_revision: 71eccfeb1f83a073b06ae6f2c8234667994f588c
   baseline_dirty_files:
     - gui-test-screenshots-r11/
     - gui-test-screenshots-r2/
@@ -69,7 +69,7 @@ artifacts:
   implementation_prompt: implementation-prompt.md
   acp_plan: null
   repair_prompt: iterations/019/repair-prompt.md
-  implementation_report: null
+  implementation_report: iterations/019/implementation-report.md
   review_report: iterations/018/review-report.md
 history:
   - iteration: 1
@@ -271,7 +271,7 @@ history:
     closed_findings: [F-16, F-18, F-19]
     open_findings: [F-17, F-20, F-21]
     executor_score: 82
-next_action: 第 19 轮修复派工已就绪（A 评审第 18 轮结论 CHANGES_REQUESTED）：R18-2、R18-3 通过；R18-1 未关闭，F-17 保留并新增 F-20、F-21。B 先阅读 iterations/019/repair-prompt.md 与 iterations/018/review-report.md，核对并快进到远端最新（评审基线源码 f256c84436285911973254a17cbe9364830b59bf，评审文档见本轮提交），再修复有归属已有错标的原地重算与全量标签核对（R19-1 / F-17、F-21），以及止损止盈事件键按持仓隔离（R19-2 / F-20）。不得回退 R18-2/R18-3 已通过行为，不处理 LIVE 或 AC-5 至 AC-7。完成后提交并推送源码，写 iterations/019/implementation-report.md 与 evidence，把本轮状态切至 READY_FOR_REVIEW / IMPLEMENTING 交独立 A 复验。
+next_action: 第 19 轮实施完成（COMPLETED），等待独立评审（A）：评审 iterations/019/implementation-report.md 与 iterations/019/evidence/，源码提交 71eccfeb（已推送，10 个文件：3 个主源码、7 个测试、2 份契约文档；未改 Python、前端与迁移）。必达项 R19-1 / R19-2 均有证据：有归属持仓的已有错标按本交易计划原地重算（保留标签行 id 与 created_at，无本交易计划时不写不改），对账改为按 id 键集分页遍历全部候选持仓（有归属，或尚无标签）；止损止盈持久事件键加入持仓 id（最坏 159，列宽 160），不同持仓共享同一计划不再被合并，持仓行无 id 时拒绝发布，AlertEventService 未改。主会话复跑：Java 聚焦 75、相邻 200、变异恢复后 75、干扰条件组合运行 24，全过；变异三项全部被抓住（失败用例 5 / 18 / 3 个）；Java 全量首次 1279 个里 1277 通过（2 个失败是本轮新建持久化用例在共享测试上下文下的健壮性问题，已修复），修复后重跑 1279 个全部通过、一次全绿。真实链路（隔离栈，同一种子数据）：第 18 轮构建上三个缺陷原样复现，切到第 19 轮构建后由真实调度器改正（错标原地重算且标签行不变、第 217 / 218 行被处理、两个无归属持仓各落一条独立事件、静默窗口内重启同键只累加），对照 9 / 修复 13 / 重启聚合 5 / 清理 7 项全过。提请评审知悉：trade_task_id IS NULL 的旧持仓标签仍不可判定、原样保留；候选查询的执行路径有 EXPLAIN 实测（每页沿主键扫描，标签存在性判断走唯一索引或每页一次哈希子计划）；共享测试库里别的测试给种子用户留下飞书渠道、使既有告警用例变慢属既有现象，本轮未处理；评审报告中的两条非阻断观察（计划消失时旧内存键不清理、一计划一持仓靠业务不变量）不在本轮必达、未处理。第 18 轮实施报告里 4 处过时表述已追加「第 19 轮更正」标注（原文保留）。隔离栈现为 r19-java / r18-runner / r18-engine，保持运行供复验。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
   - 实盘首发选择哪个交易所及现货或永续，由此决定开平仓、杠杆、保护单和测试环境。

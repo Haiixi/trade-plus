@@ -1,0 +1,34 @@
+生成方式：重启后 bash r19-1-main-stack-switch.sh verify（主会话编排脚本 r19-1-main-s8-run.sh，2026-12-20T08:34:46Z 落盘）
+[2026-12-20T08:34:46Z] == verify ==
+health 18080: UP (after 1s)
+health 18091: UP
+-- 运行中的 Java 单元 --
+r19-java: MainPID=1315074 starttime=28037448 started_utc=2026-12-20T08:33:09Z cwd=/root/workspace/projects/trade-pulse
+/usr/bin/java
+-jar
+/root/.cache/pir-acceptance/r19/deploy/tradepulse-bootstrap-r19.jar
+--tradepulse.python-runtime.base-url=http://127.0.0.1:18091
+running_jar_sha256=90ac1f3f94157e295be795a8bc68479b7c3bba9371ccd888f270c94701443815 jar=/root/.cache/pir-acceptance/r19/deploy/tradepulse-bootstrap-r19.jar
+-- r19-java 日志：Flyway 与启动行（本轮无新迁移，预期不执行任何迁移）--
+[INFO] [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 66 migrations (execution time 00:00.096s)
+[INFO] [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 66
+[INFO] [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+[INFO] [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 13.785 seconds (process running for 14.43)
+-- 只读 SQL：迁移历史（无失败、无待执行；隔离库 V63 为乱序补装）--
+flyway_failed=0
+flyway_v63_success=1
+flyway_v66_success=1
+flyway_max_version=66
+-- 临时单元 --
+  r18-engine.service loaded active running /bin/bash -c "exec '/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python' -m tradepulse_run
+  r18-runner.service loaded active running /bin/bash -c "exec '/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python' -m tradepulse_run
+  r19-java.service   loaded active running /bin/bash -c "exec /usr/bin/java -jar '/root/.cache/pir-acceptance/r19/deploy/tradepulse-bootstrap-r19.jar'
+-- 常驻服务对照 --
+tradepulse-bootstrap pid=1551 starttime=3059
+tradepulse-execution-engine pid=1555 starttime=3060
+tradepulse-strategy-runner pid=1560 starttime=3061
+tradepulse-python pid=1558 starttime=3060
+tradepulse-web-merged pid=1562 starttime=3061
+常驻服务在切换前后完全一致
+VERIFY_OK=1
+EXIT=0
