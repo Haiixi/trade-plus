@@ -36,6 +36,10 @@ import { StrategyExecutionPanel } from '../components/StrategyExecutionPanel';
 import { BacktestPanel } from '../components/BacktestPanel';
 import { ScreeningPanel } from '../components/ScreeningPanel';
 import { StrategyEditor } from '../components/StrategyEditor';
+import {
+  orderPlatformStrategies,
+  pickPlatformStrategy,
+} from '../platformStrategySelection';
 import { PLATFORM_TREND_TEMPLATE, SAMPLE_ON_BAR_SOURCE, sampleSourceForDialect } from '../sampleSource';
 import type {
   AssetClass,
@@ -123,6 +127,8 @@ export function StrategiesPage() {
 
   // ---- 平台策略（需求 #4）：来自后端平台库（GET /api/v1/strategies 过滤 isPlatform） ----
   const [platformTab, setPlatformTab] = useState<PlatformTab>('about');
+  /** 当前选中的平台策略；null 时默认选 V1（非实验）策略，V2 仅作为新增入口。 */
+  const [selectedPlatformId, setSelectedPlatformId] = useState<string | null>(null);
   /** 平台策略详情（参数元数据 detail.params + 只读源码 detail.latestVersion.sourceText）。 */
   const [platformDetail, setPlatformDetail] = useState<StrategyDetail | null>(null);
   const [platformLoading, setPlatformLoading] = useState(false);
@@ -249,10 +255,17 @@ export function StrategiesPage() {
     };
   }, [queryId, loadList]);
 
-  /** 平台策略（后端平台库 seed）与「我的」策略分流；平台条目在平台区只读展示。 */
-  const platformItems = items.filter((s) => s.isPlatform === true);
+  /** 平台策略（后端平台库 seed）与「我的」策略分流；平台条目在平台区只读展示。
+   * V1 保持原顺序在前，实验版本（V2）追加在后，避免新增实验策略顶掉 V1 默认展示。 */
+  const platformItems = useMemo(
+    () => orderPlatformStrategies(items.filter((s) => s.isPlatform === true)),
+    [items],
+  );
   const myStrategies = items.filter((s) => s.isPlatform !== true);
-  const platformItem = platformItems[0] ?? null;
+  const platformItem = useMemo(
+    () => pickPlatformStrategy(platformItems, selectedPlatformId),
+    [platformItems, selectedPlatformId],
+  );
 
   // 平台策略详情：参数元数据（detail.params）与只读源码（latestVersion.sourceText）都来自后端
   const platformPublicId = platformItem?.publicId ?? null;
@@ -262,6 +275,7 @@ export function StrategiesPage() {
       setPlatformDetail(null);
       return;
     }
+    setPlatformDetail((prev) => (prev?.publicId === platformPublicId ? prev : null));
     setPlatformLoading(true);
     fetchStrategy(platformPublicId)
       .then((d) => {
@@ -594,7 +608,7 @@ export function StrategiesPage() {
             <div className="panel-title">
               <span className="eyebrow">{t('platform_strategies')}</span>
               <h2 className="panel-title" style={{ margin: 0 }}>
-                {platformDetail
+                {platformDetail?.publicId === platformPublicId
                   ? formatPlatformDisplayName(platformDetail, lang)
                   : platformItem
                     ? formatPlatformDisplayName(platformItem, lang)
@@ -606,7 +620,15 @@ export function StrategiesPage() {
             <span className="badge badge-platform">{t('platform_label')}</span>
           </div>
           <p className="small muted" style={{ margin: '0 16px 8px' }}>
-            {t('supertrend_desc')}
+            {platformItem?.builtinKey === 'TREND_SMC_COMBO_V2'
+              ? lang === 'zh'
+                ? '趋势 + SMC 联动策略 V2 实验副本：新增 Sweep / IDM / 入场确认 / 区域接近过滤与多目标元数据；独立于 V1，默认执行关闭。'
+                : 'Experimental V2 copy of Trend + SMC: adds sweep / IDM / entry confirmation / zone proximity filters and multi-target metadata. Independent from V1; execution off by default.'
+              : platformItem?.builtinKey === SUPERTREND_BUILTIN_KEY
+                ? t('supertrend_desc')
+                : lang === 'zh'
+                  ? '平台内置策略，只读展示；参数与源码来自后端平台库。'
+                  : 'Platform built-in strategy. Read-only; parameters and source come from the backend platform library.'}
           </p>
           {platformItems.length === 0 ? (
             !loadingList ? (
@@ -616,6 +638,29 @@ export function StrategiesPage() {
             ) : null
           ) : (
             <>
+              <div
+                role="group"
+                aria-label={lang === 'zh' ? '选择平台策略' : 'Select platform strategy'}
+                data-testid="platform-strategy-switcher"
+                style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '0 16px 10px' }}
+              >
+                {platformItems.map((item) => {
+                  const active = item.publicId === platformPublicId;
+                  const optionKey = item.builtinKey || item.publicId;
+                  return (
+                    <button
+                      key={item.publicId}
+                      type="button"
+                      className={`btn btn-sm${active ? ' btn-primary' : ' btn-ghost'}`}
+                      aria-pressed={active}
+                      data-testid={`platform-strategy-select-${optionKey}`}
+                      onClick={() => setSelectedPlatformId(item.publicId)}
+                    >
+                      {formatPlatformDisplayName(item, lang)}
+                    </button>
+                  );
+                })}
+              </div>
               <div className="workspace-tabs" role="tablist">
                 <button
                   type="button"
