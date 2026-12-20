@@ -1,0 +1,42 @@
+{
+  "script": "r17-1-ownership-probe-s1-smoke",
+  "ok": false,
+  "fatalError": "RunFailure: S1 预热 1m K 线 6 根（十字星，已收盘）：签名摄入返回 200（received=6）: status=400 raw={\"code\": \"VALIDATION_ERROR\", \"message\": \"candles[0].interval must be 5m\", \"messageZh\": \"candles[0].interval 必须为 5m\"}",
+  "startedAt": "2026-12-19T14:29:57Z",
+  "finishedAt": "2026-12-19T14:30:43Z",
+  "durationSec": 46.1,
+  "checks": [
+    {
+      "name": "S1 准备 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"e87ee165-5056-413d-bd35-7dab784701c2\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"status\": \"ACTIVE\", \"cash\": \"10000\"}"
+    },
+    {
+      "name": "S1 预热 1m K 线 6 根（十字星，已收盘）：签名摄入返回 200（received=6）",
+      "ok": false,
+      "detail": "status=400 raw={\"code\": \"VALIDATION_ERROR\", \"message\": \"candles[0].interval must be 5m\", \"messageZh\": \"candles[0].interval 必须为 5m\"}"
+    }
+  ],
+  "checksSummary": {
+    "total": 2,
+    "pass": 1,
+    "fail": 1,
+    "skipped": 0
+  },
+  "skips": [],
+  "notes": [],
+  "strategies": {},
+  "trades": [],
+  "cancelOrders": [],
+  "closeUnowned": [],
+  "disableClose": [],
+  "disableOnly": [],
+  "symbol": "PIR74EO9USDT",
+  "scenario": "S1",
+  "b0Text": "2026-12-19T14:35:00Z",
+  "accountPublicId": "e87ee165-5056-413d-bd35-7dab784701c2",
+  "intervals": {
+    "A": "1m",
+    "B": "5m"
+  }
+}

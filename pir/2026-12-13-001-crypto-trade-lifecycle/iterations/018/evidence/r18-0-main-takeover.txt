@@ -1,0 +1,33 @@
+R18 takeover 2026-12-19T20:21:28Z
+pwd=/root/workspace/projects/trade-pulse
+branch=features/261213-trend-smc-full-chain
+upstream=origin/features/261213-trend-smc-full-chain
+remote=git@gitee.com:tp_6/trade-pulse.git
+head_before_pull=239ed577c354c2e994f3744b0eddafe813a7ce99
+status_before_pull: 1 tracked modification + 80 untracked files, all under pir/ (preserved)
+  M pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/implementation-report.md
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/  (79 files, produced in r17, never pushed)
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-4.txt (pre-existing, preserved)
+local state.yaml draft (vs HEAD 239ed57):
+  sha256=4a8fe1af4d1a0bf67646909ee45e30a6055fa4271ef1f47b7ceb9955dd4a2649
+  content = B's r17 handoff state (phase IMPLEMENTING / status READY_FOR_REVIEW, iteration 17, implementation_report pointer), written by the r17 session and never committed/pushed
+remote state.yaml (6934ae7) = A's r17 review (ITERATING / CHANGES_REQUESTED, iteration 18, r17 history entry)
+ff_blocked_by: both sides modify state.yaml -> 'git merge --ff-only' would refuse to overwrite the local modification
+resolution:
+  user was asked (archive-and-take-remote vs keep-scene-BLOCKED); no answer arrived
+  -> archived the draft byte-for-byte, restored the tracked content, fast-forward pulled; nothing discarded
+archived_to=pir/2026-12-13-001-crypto-trade-lifecycle/iterations/018/evidence/r18-0-state-draft-r17.yaml
+  sha256 of archive=4a8fe1af4d1a0bf67646909ee45e30a6055fa4271ef1f47b7ceb9955dd4a2649
+  cmp draft vs archive=identical
+  diff draft vs HEAD(239ed57)=r18-0-state-draft-r17.patch (same directory)
+pull: git fetch origin features/261213-trend-smc-full-chain && git merge --ff-only FETCH_HEAD => fast-forward, exit 0
+head_after_pull=6934ae7f719848273d2c63f54f81662af5c81223
+remote_ref=6934ae7f719848273d2c63f54f81662af5c81223	refs/heads/features/261213-trend-smc-full-chain
+new_commits:
+  6934ae7f719848273d2c63f54f81662af5c81223 eriic 2026-12-20 04:02:12 +0800 docs(pir): review iteration 17 and request iteration 18 repair
+new_commit_paths: 0 non-pir files changed (batch docs only: 017 review report + 3 review evidence files, 018 repair-prompt, state.yaml)
+submission_base_239ed57 ancestor_of_HEAD=yes
+source_drift_239ed57_to_HEAD_outside_pir=0 files
+tracked modifications after pull: none
+untracked files: before=80, after=81 (difference = the archive file r18-0-state-draft-r17.yaml created by this takeover)

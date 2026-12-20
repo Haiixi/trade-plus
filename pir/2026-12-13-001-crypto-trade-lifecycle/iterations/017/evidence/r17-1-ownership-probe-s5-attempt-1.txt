@@ -1,0 +1,23 @@
+== R17-1 持仓按交易归属真实链路探测 scenario=S5 ==
+repo=/root/workspace/projects/trade-pulse
+run_dir=/tmp/tradepulse-paper-e2e
+output=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe-s5.txt
+started_utc=2026-12-19T15:10:03Z
+2026-12-19T15:10:04Z 场景 S5：B0=2026-12-19T15:15:00Z，A 周期 5m，B 周期 15m（由 3 根 5m 聚合），标的 PIRP2WYJUSDT
+2026-12-19T15:10:04Z [PASS] S5 准备 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "30f2fb8a-6ca1-4ac6-83b6-8dc9ba1aacc3", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-19T15:10:04Z [PASS] S5 预热 5m K 线 6 根（十字星 100，覆盖最近两个完整的 15m 桶）：签名摄入返回 200（received=6）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRP2WYJUSDT", "instrumentId": "BINANCE:SPOT:PIRP2WYJUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T14:55:00Z", "missingBarsIn72h": 858, "lagSeconds": 604}]}
+2026-12-19T15:10:04Z [FAIL] 预热响应带回 instrumentId: {"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRP2WYJUSDT", "instrumentId": "BINANCE:SPOT:PIRP2WYJUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T14:55:00Z", "missingBarsIn72h": 858, "lagSeconds": 604}]}
+2026-12-19T15:10:04Z [FATAL] RunFailure: 预热响应带回 instrumentId: {"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRP2WYJUSDT", "instrumentId": "BINANCE:SPOT:PIRP2WYJUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T14:55:00Z", "missingBarsIn72h": 858, "lagSeconds": 604}]}
+2026-12-19T15:10:49Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe-s5-20261219T151004Z.json
+2026-12-19T15:10:49Z RESIDUAL_SECRET_SCAN(json)=clean
+
+[FAIL] 预热响应带回 instrumentId: {"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRP2WYJUSDT", "instrumentId": "BINANCE:SPOT:PIRP2WYJUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T14:55:00Z", "missingBarsIn72h": 858, "lagSeconds": 604}]}
+UTC_END=2026-12-19T15:10:49Z
+checksSummary: total=3 pass=2 fail=1 skipped=0
+2 PASS / 1 FAIL
+RESULT: FAIL
+FATAL=RunFailure: 预热响应带回 instrumentId: {"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRP2WYJUSDT", "instrumentId": "BINANCE:SPOT:PIRP2WYJUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T14:55:00Z", "missingBarsIn72h": 858, "lagSeconds": 604}]}
+RESIDUAL_SECRET_SCAN: clean
+JSON_SCAN=RESIDUAL_SECRET_SCAN: clean
+FAILED_OUTPUT_KEPT=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe-s5.txt
+WRAPPER_EXIT=1

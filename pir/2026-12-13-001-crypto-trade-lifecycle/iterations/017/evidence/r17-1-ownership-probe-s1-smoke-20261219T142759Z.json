@@ -1,0 +1,27 @@
+{
+  "script": "r17-1-ownership-probe-s1-smoke",
+  "ok": false,
+  "fatalError": "KeyError: 'api'",
+  "startedAt": "2026-12-19T14:27:59Z",
+  "finishedAt": "2026-12-19T14:27:59Z",
+  "durationSec": 0.0,
+  "checks": [],
+  "checksSummary": {
+    "total": 0,
+    "pass": 0,
+    "fail": 0,
+    "skipped": 0
+  },
+  "skips": [],
+  "notes": [],
+  "strategies": {},
+  "trades": [],
+  "cancelOrders": [],
+  "closeUnowned": [],
+  "disableClose": [],
+  "disableOnly": [],
+  "intervals": {
+    "A": "1m",
+    "B": "5m"
+  }
+}

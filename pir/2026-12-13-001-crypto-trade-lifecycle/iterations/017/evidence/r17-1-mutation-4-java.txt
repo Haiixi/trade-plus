@@ -1,0 +1,71 @@
+UTC: 2026-12-18T20:26:35Z
+Mutation 4: 交易详情持仓页签过滤与停用并平仓持仓选择都改回按 allocationPublicId 桶相等
+--- diff ---
+--- /tmp/r17-mut-backup/TradeTaskQueryService.java	2026-12-19 04:21:55.275287207 +0800
++++ tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskQueryService.java	2026-12-19 04:26:26.827816522 +0800
+@@ -641,11 +641,16 @@
+         TradeTask task = requireOwned(userId, publicId);
+         int[] paging = safePaging(page, size);
+         Account account = accountRepository.findById(task.getAccountId()).orElse(null);
+-        List<PositionResponse> matched = account == null
++        String allocationPublicId = task.getAllocationId() == null
++                ? null
++                : allocationRepository.findById(task.getAllocationId())
++                        .map(allocation -> allocation.getPublicId().toString())
++                        .orElse(null);
++        List<PositionResponse> matched = account == null || allocationPublicId == null
+                 ? List.of()
+                 : positionViewService.enhancedPositions(account).stream()
+                         .filter(p -> task.getInstrumentId().equals(p.instrumentId()))
+-                        .filter(p -> task.getPublicId().toString().equals(p.tradeTaskPublicId()))
++                        .filter(p -> allocationPublicId.equals(p.allocationPublicId()))
+                         .toList();
+         long total = matched.size();
+         List<PositionResponse> items = matched.stream()
+--- /tmp/r17-mut-backup/TradeTaskService.java	2026-12-19 04:22:03.559486396 +0800
++++ tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java	2026-12-19 04:26:26.828816546 +0800
+@@ -564,7 +564,7 @@
+         List<Position> taskPositions = positionRepository
+                 .findAllByAccountIdAndInstrumentId(account.getId(), task.getInstrumentId()).stream()
+                 .filter(p -> p.getQuantity() != null && p.getQuantity().signum() > 0)
+-                .filter(p -> Objects.equals(task.getId(), p.getTradeTaskId()))
++                .filter(p -> Objects.equals(task.getAllocationId(), p.getAllocationId()))
+                 .sorted(Comparator.comparing(Position::getId))
+                 .toList();
+         boolean willClosePosition = closePositions && paperAccount && !taskPositions.isEmpty();
+--- command ---
+mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskApiTest test
+Exit code: 1
+[ERROR] Tests run: 39, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 27.53 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskApiTest
+[ERROR] com.tradepulse.trade.TradeTaskApiTest.disable_sharedBucketClosesOnlyOwnShareAndReleasesOnlyOwnUsedAmount -- Time elapsed: 0.293 s <<< FAILURE!
+java.lang.AssertionError: 
+Expected size: 1 but was: 3 in:
+[ERROR] com.tradepulse.trade.TradeTaskApiTest.positions_sharedBucketShowsOnlyOwnShareAndExcludesUnownedRow -- Time elapsed: 0.196 s <<< FAILURE!
+java.lang.AssertionError: JSON path "$.total" expected:<1> but was:<3>
+	at org.springframework.test.util.AssertionErrors.fail(AssertionErrors.java:62)
+	at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:129)
+[ERROR] Failures: 
+[ERROR]   TradeTaskApiTest.disable_sharedBucketClosesOnlyOwnShareAndReleasesOnlyOwnUsedAmount:1101 
+Expected size: 1 but was: 3 in:
+[ERROR]   TradeTaskApiTest.positions_sharedBucketShowsOnlyOwnShareAndExcludesUnownedRow:1570 JSON path "$.total" expected:<1> but was:<3>
+[ERROR] Tests run: 39, Failures: 2, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+[ERROR] 
+[ERROR] See /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+Restore check (sha256sum):
+803942ff6015f86f911b589f75ed29211ebbbd3866d208708f2fbc46a99e4a83  TradeTaskQueryService.java (backup == restored)
+22fabdd82a311046c870a4425449fe606edf7c9cd6680f86aa21aa5191e71c6d  TradeTaskService.java (backup == restored)
+--- post-restore rerun ---
+Exit code: 0
+[INFO] Tests run: 39, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 27.15 s -- in com.tradepulse.trade.TradeTaskApiTest
+[INFO] Tests run: 39, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS

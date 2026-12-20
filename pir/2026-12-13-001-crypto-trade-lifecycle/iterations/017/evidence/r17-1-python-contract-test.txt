@@ -1,0 +1,29 @@
+R17-1 Java/Python contract test (Testcontainers PostgreSQL + Flyway to V66 + venv integration files)
+command: mvn -o -B -pl tradepulse-bootstrap -Dtest=PaperMarginEngineContractTest test
+started_utc: 2026-12-18T18:08:07Z
+finished_utc: 2026-12-18T18:08:21Z
+exit_code: 0
+--- key output ---
+02:08:16.364 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "66 - positions trade task"
+02:08:16.374 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Successfully applied 66 migrations to schema "public", now at version v66 (execution time 00:00.779s)
+[pytest margin+liquidation] 25 passed in 4.15s
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 10.27 s -- in com.tradepulse.paper.PaperMarginEngineContractTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  12.487 s
+--- output tail ---
+02:08:16.364 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "66 - positions trade task"
+02:08:16.374 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Successfully applied 66 migrations to schema "public", now at version v66 (execution time 00:00.779s)
+[pytest margin+liquidation] 25 passed in 4.15s
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 10.27 s -- in com.tradepulse.paper.PaperMarginEngineContractTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  12.487 s
+[INFO] Finished at: 2026-12-19T02:08:21+08:00
+[INFO] ------------------------------------------------------------------------

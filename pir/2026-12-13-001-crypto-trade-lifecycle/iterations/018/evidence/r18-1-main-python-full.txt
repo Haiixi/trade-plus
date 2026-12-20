@@ -1,0 +1,47 @@
+R18 main-session Python full regression
+started_utc: 2026-12-19T21:37:28Z
+HEAD: 6934ae7f719848273d2c63f54f81662af5c81223 (working tree = HEAD + r18 uncommitted changes)
+PG_DSN unset: integration tests skip by design (they ran via PaperMarginEngineContractTest instead)
+command: cd runtime/python && .venv/bin/python -B -m pytest -q -p no:cacheprovider
+  <chart_study>:2053: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2060: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2073: SyntaxWarning: "is" with 'float' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2080: SyntaxWarning: "is" with 'float' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2087: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2088: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2094: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2095: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2159: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2163: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2173: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2177: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2199: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+880 passed, 33 skipped, 35 warnings in 145.78s (0:02:25)
+PYTEST_EXIT=0
+finished_utc: 2026-12-19T21:39:56Z

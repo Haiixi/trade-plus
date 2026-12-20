@@ -1,0 +1,47 @@
+{
+  "script": "r17-1-ownership-probe-s1-smoke",
+  "ok": false,
+  "fatalError": "RunFailure: S1 预热 15m K 线 6 根（十字星，已收盘）：签名摄入返回 200（received=6）: status=400 raw={\"code\": \"VALIDATION_ERROR\", \"message\": \"candles[0].interval must be 5m\", \"messageZh\": \"candles[0].interval 必须为 5m\"}",
+  "startedAt": "2026-12-19T14:31:02Z",
+  "finishedAt": "2026-12-19T14:31:47Z",
+  "durationSec": 45.2,
+  "checks": [
+    {
+      "name": "S1 准备 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"2ecfde26-4341-4892-a32f-f1ba67fdb6ba\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"status\": \"ACTIVE\", \"cash\": \"10000\"}"
+    },
+    {
+      "name": "S1 预热 5m K 线 6 根（十字星，已收盘）：签名摄入返回 200（received=6）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIR4IMGOUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIR4IMGOUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T14:20:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 362}]}"
+    },
+    {
+      "name": "S1 预热 15m K 线 6 根（十字星，已收盘）：签名摄入返回 200（received=6）",
+      "ok": false,
+      "detail": "status=400 raw={\"code\": \"VALIDATION_ERROR\", \"message\": \"candles[0].interval must be 5m\", \"messageZh\": \"candles[0].interval 必须为 5m\"}"
+    }
+  ],
+  "checksSummary": {
+    "total": 3,
+    "pass": 2,
+    "fail": 1,
+    "skipped": 0
+  },
+  "skips": [],
+  "notes": [],
+  "strategies": {},
+  "trades": [],
+  "cancelOrders": [],
+  "closeUnowned": [],
+  "disableClose": [],
+  "disableOnly": [],
+  "symbol": "PIR4IMGOUSDT",
+  "scenario": "S1",
+  "b0Text": "2026-12-19T14:45:00Z",
+  "accountPublicId": "2ecfde26-4341-4892-a32f-f1ba67fdb6ba",
+  "intervals": {
+    "A": "5m",
+    "B": "15m"
+  }
+}

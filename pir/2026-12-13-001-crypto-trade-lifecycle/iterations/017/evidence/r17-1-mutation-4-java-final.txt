@@ -1,0 +1,103 @@
+UTC (start): 2026-12-19T16:27:37Z
+Branch: features/261213-trend-smc-full-chain
+Purpose: Re-run mutation 4 on final source (after TradeTaskService shared-execution-scope fix and TradeTaskApiTest 39 -> 40 cases), proving the tests still catch reverting position page tab / disable-close position selection to bucket equality.
+
+Step 1 backup + hashes (matched expected):
+803942ff6015f86f911b589f75ed29211ebbbd3866d208708f2fbc46a99e4a83  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskQueryService.java
+85e9c997e8eb01b0ca47d0d79fcdfd5388a20d7cabf0f94feb85758992f219bf  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
+git status --short at start:
+ M tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskQueryService.java
+ M tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
+Backup copies: /tmp/r17-mut4-final/TradeTaskQueryService.java, /tmp/r17-mut4-final/TradeTaskService.java
+
+Step 2 mutation (no equivalent rewrite needed; actual source matched the expected snippets verbatim):
+a. TradeTaskQueryService.positions(...): filter by p.tradeTaskPublicId() replaced with lookup allocationPublicId and filter p.allocationPublicId(); account == null || allocationPublicId == null -> List.of().
+b. TradeTaskService.disable(...): position selection filter changed from Objects.equals(task.getId(), p.getTradeTaskId()) to Objects.equals(task.getAllocationId(), p.getAllocationId()).
+
+Step 3 mutation diff:
+--- /tmp/r17-mut4-final/TradeTaskQueryService.java	2026-12-19 04:27:36.067481349 +0800
++++ tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskQueryService.java	2026-12-20 00:27:55.511985979 +0800
+@@ -641,11 +641,16 @@
+         TradeTask task = requireOwned(userId, publicId);
+         int[] paging = safePaging(page, size);
+         Account account = accountRepository.findById(task.getAccountId()).orElse(null);
+-        List<PositionResponse> matched = account == null
++        String allocationPublicId = task.getAllocationId() == null
++                ? null
++                : allocationRepository.findById(task.getAllocationId())
++                        .map(allocation -> allocation.getPublicId().toString())
++                        .orElse(null);
++        List<PositionResponse> matched = account == null || allocationPublicId == null
+                 ? List.of()
+                 : positionViewService.enhancedPositions(account).stream()
+                         .filter(p -> task.getInstrumentId().equals(p.instrumentId()))
+-                        .filter(p -> task.getPublicId().toString().equals(p.tradeTaskPublicId()))
++                        .filter(p -> allocationPublicId.equals(p.allocationPublicId()))
+                         .toList();
+         long total = matched.size();
+         List<PositionResponse> items = matched.stream()
+--- /tmp/r17-mut4-final/TradeTaskService.java	2026-12-19 15:43:20.422410675 +0800
++++ tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java	2026-12-20 00:27:55.535986555 +0800
+@@ -564,7 +564,7 @@
+         List<Position> taskPositions = positionRepository
+                 .findAllByAccountIdAndInstrumentId(account.getId(), task.getInstrumentId()).stream()
+                 .filter(p -> p.getQuantity() != null && p.getQuantity().signum() > 0)
+-                .filter(p -> Objects.equals(task.getId(), p.getTradeTaskId()))
++                .filter(p -> Objects.equals(task.getAllocationId(), p.getAllocationId()))
+                 .sorted(Comparator.comparing(Position::getId))
+                 .toList();
+         boolean willClosePosition = closePositions && paperAccount && !taskPositions.isEmpty();
+
+Step 4 mutated run:
+Command: mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskApiTest test
+Exit code: 1
+[ERROR] Tests run: 40, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 28.25 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskApiTest
+[ERROR] com.tradepulse.trade.TradeTaskApiTest.disable_sharedBucketClosesOnlyOwnShareAndReleasesOnlyOwnUsedAmount -- Time elapsed: 0.386 s <<< FAILURE!
+[ERROR] com.tradepulse.trade.TradeTaskApiTest.positions_sharedBucketShowsOnlyOwnShareAndExcludesUnownedRow -- Time elapsed: 0.200 s <<< FAILURE!
+[ERROR] Failures:
+[ERROR]   TradeTaskApiTest.disable_sharedBucketClosesOnlyOwnShareAndReleasesOnlyOwnUsedAmount:1101
+Expected size: 1 but was: 3 in:
+[com.tradepulse.paper.domain.Order@2df43073,
+    com.tradepulse.paper.domain.Order@5623a9b4,
+    com.tradepulse.paper.domain.Order@374fca14]
+[ERROR]   TradeTaskApiTest.positions_sharedBucketShowsOnlyOwnShareAndExcludesUnownedRow:1631 JSON path "$.total" expected:<1> but was:<3>
+[ERROR] Tests run: 40, Failures: 2, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+No failures beyond the two expected cases.
+
+Step 5 restore:
+Command: cp -p /tmp/r17-mut4-final/TradeTaskQueryService.java "$Q"; cp -p /tmp/r17-mut4-final/TradeTaskService.java "$S"
+Restore check (sha256sum), identical to expected:
+803942ff6015f86f911b589f75ed29211ebbbd3866d208708f2fbc46a99e4a83  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskQueryService.java
+85e9c997e8eb01b0ca47d0d79fcdfd5388a20d7cabf0f94feb85758992f219bf  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
+git diff --stat -- "$Q" "$S" unchanged from pre-mutation working tree:
+ .../trade/service/TradeTaskQueryService.java       | 65 +++++++++++++---------
+ .../tradepulse/trade/service/TradeTaskService.java | 63 ++++++++-------------
+ 2 files changed, 62 insertions(+), 66 deletions(-)
+git status --short -- "$Q" "$S":
+ M tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskQueryService.java
+ M tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
+
+Step 6 post-restore rerun (first attempt, invalidated by Maven incremental compile):
+Command: mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskApiTest test
+Exit code: 1
+[INFO] Nothing to compile - all classes are up to date.
+[ERROR] Tests run: 40, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 27.39 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskApiTest
+[ERROR] com.tradepulse.trade.TradeTaskApiTest.disable_sharedBucketClosesOnlyOwnShareAndReleasesOnlyOwnUsedAmount -- Time elapsed: 0.290 s <<< FAILURE!
+[ERROR] com.tradepulse.trade.TradeTaskApiTest.positions_sharedBucketShowsOnlyOwnShareAndExcludesUnownedRow -- Time elapsed: 0.201 s <<< FAILURE!
+[ERROR] Tests run: 40, Failures: 2, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+Cause: cp -p restored the original (older) source mtimes, while target/classes/*.class from the mutated run were newer, so Maven skipped recompilation and re-ran mutated bytecode. Verified read-only: target/classes/.../TradeTaskQueryService.class was newer than both restored sources and still contained allocationPublicId (strings count 1).
+Remediation (no content change): touch "$Q" "$S" to bump mtimes; sha256sum re-checked unchanged (same two hashes as above).
+Post-restore rerun (second attempt, valid; recompiled 588 main + 177 test source files):
+Command: mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskApiTest test
+Exit code: 0
+[INFO] Tests run: 40, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 27.81 s -- in com.tradepulse.trade.TradeTaskApiTest
+[INFO] Tests run: 40, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+Final source hashes after rerun:
+803942ff6015f86f911b589f75ed29211ebbbd3866d208708f2fbc46a99e4a83  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskQueryService.java
+85e9c997e8eb01b0ca47d0d79fcdfd5388a20d7cabf0f94feb85758992f219bf  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
+
+UTC (end): 2026-12-19T16:31:50Z

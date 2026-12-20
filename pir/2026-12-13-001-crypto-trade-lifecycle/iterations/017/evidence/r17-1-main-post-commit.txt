@@ -1,0 +1,17 @@
+== R17-1 B 主会话提交推送后核对 ==
+at_utc=2026-12-19T16:48:50Z
+branch=features/261213-trend-smc-full-chain
+$ git log -1 --format='%H %s'
+239ed577c354c2e994f3744b0eddafe813a7ce99 feat(trade): 持仓按交易归属,反向/详情/停用只读本交易份额,人工平仓按 positionId 消歧(PIR 2026-12-13-001 r17 实施)
+$ git show --stat --format= HEAD | tail -1
+ 46 files changed, 3893 insertions(+), 496 deletions(-)
+$ git ls-remote origin refs/heads/features/261213-trend-smc-full-chain
+239ed577c354c2e994f3744b0eddafe813a7ce99	refs/heads/features/261213-trend-smc-full-chain
+push range: 4a2ada4..239ed57（git push 输出）
+$ git status --short（应只剩 pir/ 批次文档与证据）
+ M pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-4.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/implementation-report.md
+$ git diff --name-only HEAD -- . ':!pir'（应为空）
+(end)

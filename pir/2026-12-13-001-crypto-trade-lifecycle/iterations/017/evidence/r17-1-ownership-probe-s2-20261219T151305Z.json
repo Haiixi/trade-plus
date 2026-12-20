@@ -1,0 +1,133 @@
+{
+  "script": "r17-1-ownership-probe-s2",
+  "ok": false,
+  "fatalError": "RunFailure: A 的预平平仓单成交",
+  "startedAt": "2026-12-19T15:13:05Z",
+  "finishedAt": "2026-12-19T15:41:47Z",
+  "durationSec": 1721.8,
+  "checks": [
+    {
+      "name": "S2 准备 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"b6fb889c-bccc-40ce-ad91-dbd9cc4b088e\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"status\": \"ACTIVE\", \"cash\": \"10000\"}"
+    },
+    {
+      "name": "S2 预热 5m K 线 6 根（十字星 100，覆盖最近两个完整的 15m 桶）：签名摄入返回 200（received=6）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIR7MDL3USDT\", \"instrumentId\": \"BINANCE:SPOT:PIR7MDL3USDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T14:55:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 785}]}"
+    },
+    {
+      "name": "预热响应带回 instrumentId",
+      "ok": true,
+      "detail": "{\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIR7MDL3USDT\", \"instrumentId\": \"BINANCE:SPOT:PIR7MDL3USDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T14:55:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 785}]}"
+    },
+    {
+      "name": "预热后服务端已聚合出 2 根 15m K 线（未直接摄入 15m）",
+      "ok": true,
+      "detail": "15m rows=2"
+    },
+    {
+      "name": "S2 准备 POST /api/v1/strategies 返回 201（r17-s2-two-PIR7MDL3USDT）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"9da8a819-304d-4876-8897-29f498878c36\", \"name\": \"r17-s2-two-PIR7MDL3USDT\", \"assetClass\": \"CRYPTO\", \"instrumentId\": null, \"interval\": null, \"status\": \"ACTIVE\", \"errorCount\": 0, \"lastError\": null, \"latestVersion\": {\"versionNo\": 1, \"dialect\": \"PYTHON\", \"sourceText\": \"\\ndef on_bar(ctx):\\n  "
+    },
+    {
+      "name": "S2 准备 POST /api/v1/strategies 返回 201（r17-s2-buy-PIR7MDL3USDT）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"80f74f7f-a6bf-4ecc-820e-0f912aef8833\", \"name\": \"r17-s2-buy-PIR7MDL3USDT\", \"assetClass\": \"CRYPTO\", \"instrumentId\": null, \"interval\": null, \"status\": \"ACTIVE\", \"errorCount\": 0, \"lastError\": null, \"latestVersion\": {\"versionNo\": 1, \"dialect\": \"PYTHON\", \"sourceText\": \"\\ndef on_bar(ctx):\\n  "
+    },
+    {
+      "name": "账户已入库",
+      "ok": true,
+      "detail": "b6fb889c-bccc-40ce-ad91-dbd9cc4b088e"
+    },
+    {
+      "name": "A POST /api/v1/trade-tasks 返回 201（interval=5m amount=1000）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"fffd4d50-f4ca-4789-b3aa-613a8a6ac2d3\", \"name\": \"r17 S2 A 双面策略 5m\", \"origin\": \"MANUAL\", \"archived\": false, \"accountPublicId\": \"b6fb889c-bccc-40ce-ad91-dbd9cc4b088e\", \"accountName\": \"r17 S2 PIR7MDL3USDT\", \"accountCategory\": \"CRYPTO\", \"accountMode\": \"PAPER\", \"accountStatus\": \"ACTIVE\", \"st"
+    },
+    {
+      "name": "A POST /enable POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）",
+      "ok": true,
+      "detail": "status=200 body={\"ok\": true, \"failures\": [], \"task\": {\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"9ec33941-718a-463b-afa4-592f1060a09b\"}}"
+    },
+    {
+      "name": "B POST /api/v1/trade-tasks 返回 201（interval=5m amount=1000）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"317380f0-d764-48e3-82f1-93adefb1a9f5\", \"name\": \"r17 S2 B 只买策略 5m\", \"origin\": \"MANUAL\", \"archived\": false, \"accountPublicId\": \"b6fb889c-bccc-40ce-ad91-dbd9cc4b088e\", \"accountName\": \"r17 S2 PIR7MDL3USDT\", \"accountCategory\": \"CRYPTO\", \"accountMode\": \"PAPER\", \"accountStatus\": \"ACTIVE\", \"st"
+    },
+    {
+      "name": "B POST /enable POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）",
+      "ok": true,
+      "detail": "status=200 body={\"ok\": true, \"failures\": [], \"task\": {\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"86cc0778-e5eb-47e0-8405-ac65fa64108d\"}}"
+    },
+    {
+      "name": "A 与 B 在不同资金桶",
+      "ok": true,
+      "detail": "A=9ec33941-718a-463b-afa4-592f1060a09b B=86cc0778-e5eb-47e0-8405-ac65fa64108d"
+    },
+    {
+      "name": "5m#1 上涨 → A、B 各自买入（2026-12-19T15:30:00Z → 2026-12-19T15:35:00Z，o=100 c=104）：签名摄入返回 200（received=1）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIR7MDL3USDT\", \"instrumentId\": \"BINANCE:SPOT:PIR7MDL3USDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T15:30:00Z\", \"missingBarsIn72h\": 857, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "A 的开仓单成交",
+      "ok": true,
+      "detail": "订单 ec2a8f6a side=BUY dir=LONG effect=OPEN qty=0.686813180000000000 price=104.000000000000000000 alloc=324 task=331"
+    },
+    {
+      "name": "B 的开仓单成交",
+      "ok": true,
+      "detail": "订单 406876d4 side=BUY dir=LONG effect=OPEN qty=0.686813180000000000 price=104.000000000000000000 alloc=327 task=333"
+    },
+    {
+      "name": "A、B 各持一行且分属两个桶",
+      "ok": true,
+      "detail": "[{\"id\": \"106\", \"task\": \"331\", \"alloc\": \"324\", \"dir\": \"LONG\", \"qty\": \"0.686813180000000000\", \"avg\": \"104.000000000000000000\", \"margin\": \"35.714285360000000000\"}, {\"id\": \"107\", \"task\": \"333\", \"alloc\": \"327\", \"dir\": \"LONG\", \"qty\": \"0.686813180000000000\", \"avg\": \"104.000000000000000000\", \"margin\": \"35.714285360000000000\"}]"
+    },
+    {
+      "name": "5m#2 下跌 → A 收到 SELL；B 只买不卖（2026-12-19T15:35:00Z → 2026-12-19T15:40:00Z，o=104 c=100）：签名摄入返回 200（received=1）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIR7MDL3USDT\", \"instrumentId\": \"BINANCE:SPOT:PIR7MDL3USDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T15:35:00Z\", \"missingBarsIn72h\": 856, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "A 的预平平仓单成交",
+      "ok": false,
+      "detail": "60s 内未成交"
+    }
+  ],
+  "checksSummary": {
+    "total": 18,
+    "pass": 17,
+    "fail": 1,
+    "skipped": 0
+  },
+  "skips": [],
+  "notes": [
+    "S2 准备 策略 r17-s2-two-PIR7MDL3USDT status=ACTIVE",
+    "S2 准备 策略 r17-s2-buy-PIR7MDL3USDT status=ACTIVE"
+  ],
+  "strategies": {
+    "two": "9da8a819-304d-4876-8897-29f498878c36",
+    "buy": "80f74f7f-a6bf-4ecc-820e-0f912aef8833"
+  },
+  "trades": [
+    "fffd4d50-f4ca-4789-b3aa-613a8a6ac2d3",
+    "317380f0-d764-48e3-82f1-93adefb1a9f5"
+  ],
+  "cancelOrders": [],
+  "closeUnowned": [],
+  "disableClose": [],
+  "disableOnly": [],
+  "symbol": "PIR7MDL3USDT",
+  "scenario": "S2",
+  "b0Text": "2026-12-19T15:30:00Z",
+  "accountPublicId": "b6fb889c-bccc-40ce-ad91-dbd9cc4b088e",
+  "instrumentId": "BINANCE:SPOT:PIR7MDL3USDT",
+  "accId": "297",
+  "intervals": {
+    "A": "5m",
+    "B": "15m"
+  }
+}

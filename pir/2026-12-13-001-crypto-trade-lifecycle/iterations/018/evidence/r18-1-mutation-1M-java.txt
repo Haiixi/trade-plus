@@ -1,0 +1,28 @@
+R18 mutation check r18-1-mutation-1M-java: matcher runtime trade-attribution defence removed (query still scoped)
+date_utc: 2026-12-19T22:19:56Z
+files: tradepulse-bootstrap/src/main/java/com/tradepulse/position/domain/PositionPlanMatcher.java
+
+--- diff (before -> mutated): tradepulse-bootstrap/src/main/java/com/tradepulse/position/domain/PositionPlanMatcher.java ---
+--- a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/domain/PositionPlanMatcher.java
++++ b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/domain/PositionPlanMatcher.java
+@@ -33,3 +33,3 @@
+             // V66 D3 运行时防御：交易归属必须相等（NULL 仅匹配 NULL），不得跨交易借计划
+-            if (plan == null || !Objects.equals(plan.getTradeTaskId(), position.getTradeTaskId())) {
++            if (plan == null) { // MUTATION R18-1M: runtime trade-attribution defence removed
+                 continue;
+sha256 before mutation: 66698cd8164499ff9e388218e67de5df24369174060af3a2e1c3ab96f4830b3d
+
+command: mvn -o -B -pl tradepulse-bootstrap -Dtest=PositionPlanMatcherTest,PositionRiskMonitorTest,PositionTagReconcilerTest,PaperPositionViewServiceTest,PositionPlanLifecycleApiTest test
+MVN_EXIT=1 (expected non-zero: the mutated code must be caught)
+Tests run 68, Failures 3, Errors 0, Skipped 0
+failing test methods (6):
+  FAILED com.tradepulse.position.domain.PositionPlanMatcherTest.ownedPositionOnlyMatchesPlanOfSameTradeTask
+  FAILED com.tradepulse.position.domain.PositionPlanMatcherTest.unownedPositionDoesNotMatchTradePlan
+  FAILED com.tradepulse.position.domain.PositionPlanMatcherTest.unownedPositionMatchesUnownedPlan
+  FAILED PositionPlanMatcherTest.ownedPositionOnlyMatchesPlanOfSameTradeTask
+  FAILED PositionPlanMatcherTest.unownedPositionDoesNotMatchTradePlan
+  FAILED PositionPlanMatcherTest.unownedPositionMatchesUnownedPlan
+MUTATION_CAUGHT=True
+--- restore check ---
+after restore sha256: 66698cd8164499ff9e388218e67de5df24369174060af3a2e1c3ab96f4830b3d  tradepulse-bootstrap/src/main/java/com/tradepulse/position/domain/PositionPlanMatcher.java
+restored_byte_identical=yes

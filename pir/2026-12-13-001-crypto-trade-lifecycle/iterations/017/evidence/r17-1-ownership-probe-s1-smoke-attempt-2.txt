@@ -1,0 +1,22 @@
+== R17-1 持仓按交易归属真实链路探测 scenario=S1 (smoke) ==
+repo=/root/workspace/projects/trade-pulse
+run_dir=/tmp/tradepulse-paper-e2e
+output=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe-s1-smoke.txt
+started_utc=2026-12-19T14:29:57Z
+2026-12-19T14:29:58Z 场景 S1：B0=2026-12-19T14:35:00Z，A 周期 1m，B 周期 5m，K_B=5，标的 PIR74EO9USDT
+2026-12-19T14:29:58Z [PASS] S1 准备 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "e87ee165-5056-413d-bd35-7dab784701c2", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-19T14:29:58Z [FAIL] S1 预热 1m K 线 6 根（十字星，已收盘）：签名摄入返回 200（received=6）: status=400 raw={"code": "VALIDATION_ERROR", "message": "candles[0].interval must be 5m", "messageZh": "candles[0].interval 必须为 5m"}
+2026-12-19T14:29:58Z [FATAL] RunFailure: S1 预热 1m K 线 6 根（十字星，已收盘）：签名摄入返回 200（received=6）: status=400 raw={"code": "VALIDATION_ERROR", "message": "candles[0].interval must be 5m", "messageZh": "candles[0].interval 必须为 5m"}
+2026-12-19T14:30:43Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe-s1-smoke-20261219T142957Z.json
+2026-12-19T14:30:43Z RESIDUAL_SECRET_SCAN(json)=clean
+
+[FAIL] S1 预热 1m K 线 6 根（十字星，已收盘）：签名摄入返回 200（received=6）: status=400 raw={"code": "VALIDATION_ERROR", "message": "candles[0].interval must be 5m", "messageZh": "candles[0].interval 必须为 5m"}
+UTC_END=2026-12-19T14:30:43Z
+checksSummary: total=2 pass=1 fail=1 skipped=0
+1 PASS / 1 FAIL
+RESULT: FAIL
+FATAL=RunFailure: S1 预热 1m K 线 6 根（十字星，已收盘）：签名摄入返回 200（received=6）: status=400 raw={"code": "VALIDATION_ERROR", "message": "candles[0].interval must be 5m", "messageZh": "candles[0].interval 必须为 5m"}
+RESIDUAL_SECRET_SCAN: clean
+JSON_SCAN=RESIDUAL_SECRET_SCAN: clean
+FAILED_OUTPUT_KEPT=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe-s1-smoke.txt
+WRAPPER_EXIT=1

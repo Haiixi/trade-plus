@@ -1,0 +1,29 @@
+== R17-1 持仓按交易归属真实链路探测 scenario=S1b ==
+repo=/root/workspace/projects/trade-pulse
+run_dir=/tmp/tradepulse-paper-e2e
+output=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe-s1b.txt
+started_utc=2026-12-19T15:11:14Z
+2026-12-19T15:11:15Z 场景 S1b：B0=2026-12-19T15:15:00Z，A 周期 5m，B 周期 15m（由 3 根 5m 聚合），标的 PIRZ9CS6USDT
+2026-12-19T15:11:15Z [PASS] S1b 准备 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "26ce3a96-acf2-49f4-a60f-a8612a78694f", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-19T15:11:15Z [PASS] S1b 预热 5m K 线 6 根（十字星 100，覆盖最近两个完整的 15m 桶）：签名摄入返回 200（received=6）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRZ9CS6USDT", "instrumentId": "BINANCE:SPOT:PIRZ9CS6USDT", "interval": "5m", "latestOpenTime": "2026-12-19T14:55:00Z", "missingBarsIn72h": 858, "lagSeconds": 675}]}
+2026-12-19T15:11:15Z [PASS] 预热响应带回 instrumentId: {"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRZ9CS6USDT", "instrumentId": "BINANCE:SPOT:PIRZ9CS6USDT", "interval": "5m", "latestOpenTime": "2026-12-19T14:55:00Z", "missingBarsIn72h": 858, "lagSeconds": 675}]}
+2026-12-19T15:11:15Z [PASS] 预热后服务端已聚合出 2 根 15m K 线（未直接摄入 15m）: 15m rows=2
+2026-12-19T15:11:16Z [PASS] S1b 准备 POST /api/v1/strategies 返回 201（r17-s1b-two-PIRZ9CS6USDT）: status=201 body={"publicId": "188d9b14-03c5-439c-a05b-8022fa77d62f", "name": "r17-s1b-two-PIRZ9CS6USDT", "assetClass": "CRYPTO", "instrumentId": null, "interval": null, "status": "ACTIVE", "errorCount": 0, "lastError": null, "latestVersion": {"versionNo": 1, "dialect": "PYTHON", "sourceText": "\ndef on_bar(ctx):\n 
+2026-12-19T15:11:16Z [NOTE] S1b 准备 策略 r17-s1b-two-PIRZ9CS6USDT status=ACTIVE
+2026-12-19T15:11:16Z [PASS] 账户已入库: 26ce3a96-acf2-49f4-a60f-a8612a78694f
+2026-12-19T15:11:16Z [FAIL] A POST /api/v1/trade-tasks 返回 201（interval=5m amount=1000）: status=404 body={"code": "NOT_FOUND", "message": "标的不存在", "messageZh": "标的不存在"}
+2026-12-19T15:11:16Z [FATAL] RunFailure: A POST /api/v1/trade-tasks 返回 201（interval=5m amount=1000）: status=404 body={"code": "NOT_FOUND", "message": "标的不存在", "messageZh": "标的不存在"}
+2026-12-19T15:12:01Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe-s1b-20261219T151115Z.json
+2026-12-19T15:12:01Z RESIDUAL_SECRET_SCAN(json)=clean
+
+[FAIL] A POST /api/v1/trade-tasks 返回 201（interval=5m amount=1000）: status=404 body={"code": "NOT_FOUND", "message": "标的不存在", "messageZh": "标的不存在"}
+[NOTE] S1b 准备 策略 r17-s1b-two-PIRZ9CS6USDT status=ACTIVE
+UTC_END=2026-12-19T15:12:01Z
+checksSummary: total=7 pass=6 fail=1 skipped=0
+6 PASS / 1 FAIL
+RESULT: FAIL
+FATAL=RunFailure: A POST /api/v1/trade-tasks 返回 201（interval=5m amount=1000）: status=404 body={"code": "NOT_FOUND", "message": "标的不存在", "messageZh": "标的不存在"}
+RESIDUAL_SECRET_SCAN: clean
+JSON_SCAN=RESIDUAL_SECRET_SCAN: clean
+FAILED_OUTPUT_KEPT=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe-s1b.txt
+WRAPPER_EXIT=1

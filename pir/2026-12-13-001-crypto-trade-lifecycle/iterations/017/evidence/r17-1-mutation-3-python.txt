@@ -1,0 +1,64 @@
+R17-1 mutation check #3: withdraw trade attribution in execution write-back (positions storage/apply layer)
+date_utc: 2026-12-18T18:05:05Z
+file: runtime/python/tradepulse_runtime/execution_engine/db.py (apply_margin_fill)
+method: pre-mutation copy saved outside repo (/tmp/r17-db.py.before-mutation); mutate apply_margin_fill so trade_scoped=False and scope_sql="" (fill merges by legacy 4-key account/instrument/bucket/direction without trade_task_id predicate), so different trades' fills merge into one share again.
+--- diff (before -> mutated) ---
+--- /tmp/r17-db.py.before-mutation
++++ runtime/python/tradepulse_runtime/execution_engine/db.py
+@@ -805,8 +805,8 @@
+     closing fills keep the order's existing value (which stays NULL for a
+     close-only order).
+     """
+-    trade_scoped = position_trade_task_schema_ready(conn)
+-    scope_sql = f"\n                  AND {_TRADE_TASK_PREDICATE}" if trade_scoped else ""
++    trade_scoped = False  # MUTATION: legacy 4-key merge
++    scope_sql = ""
+     with conn.cursor() as cur:
+         cur.execute(
+             "UPDATE accounts SET cash = %s WHERE id = %s",
+--- backup sha256 before mutation ---
+before: d571e94499f7b983c890c1d3c7103b2d936325faffe204735b29f19225731377  runtime/python/tradepulse_runtime/execution_engine/db.py
+--- command ---
+mvn -o -B -pl tradepulse-bootstrap -Dtest=PaperMarginEngineContractTest test
+started_utc: 2026-12-18T18:05:05Z
+finished_utc: 2026-12-18T18:05:18Z
+exit_code: 1 (expected failure under mutation)
+--- failing cases (9 failed, 16 passed) ---
+FAILED tests/test_execution_liquidation_integration.py::test_liquidation_of_null_attributed_share_keeps_other_trades_intact
+FAILED tests/test_execution_liquidation_integration.py::test_liquidation_of_one_trade_only_closes_its_share_and_attributes_order
+FAILED tests/test_execution_liquidation_integration.py::test_liquidation_when_both_trades_trigger_closes_each_share_separately
+FAILED tests/test_execution_margin_integration.py::test_close_attributed_to_trade_without_share_is_rejected
+FAILED tests/test_execution_margin_integration.py::test_null_trade_task_close_only_touches_null_share
+FAILED tests/test_execution_margin_integration.py::test_same_trade_add_position_keeps_weighted_cost_on_its_share
+FAILED tests/test_execution_margin_integration.py::test_spot_engine_path_without_trade_task_does_not_rewrite_trade_shares
+FAILED tests/test_execution_margin_integration.py::test_spot_position_statements_are_scoped_to_long_and_trade_share
+FAILED tests/test_execution_margin_integration.py::test_two_trades_same_bucket_keep_separate_shares_through_partial_and_full_close
+--- key assertion lines ---
+            assert run_liquidation_scan(conn) == 1
+>           assert run_liquidation_scan(conn) == 2
+E            +  where 1 = run_liquidation_scan(<psycopg.Connection [IDLE] (host=localhost port=32941 user=test database=tradepulse) at 0x783bf9758740>)
+E            +  where 1 = run_liquidation_scan(<psycopg.Connection [IDLE] (host=localhost port=32941 user=test database=tradepulse) at 0x783bfaffbe30>)
+tests/test_execution_liquidation_integration.py:766: AssertionError
+tests/test_execution_liquidation_integration.py:814: AssertionError
+tests/test_execution_liquidation_integration.py:883: AssertionError
+tests/test_execution_margin_integration.py:1010: AssertionError
+tests/test_execution_margin_integration.py:1052: AssertionError
+tests/test_execution_margin_integration.py:348: AssertionError
+tests/test_execution_margin_integration.py:814: AssertionError
+tests/test_execution_margin_integration.py:946: AssertionError
+--- output tail ---
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+[ERROR] 
+[ERROR] See /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+--- restore check ---
+after restore sha256: d571e94499f7b983c890c1d3c7103b2d936325faffe204735b29f19225731377  runtime/python/tradepulse_runtime/execution_engine/db.py
+restored_byte_identical: yes (sha256sum matches pre-mutation backup)

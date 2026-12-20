@@ -1,0 +1,121 @@
+== R18-1 S7：V66 未确认窗口真实链路探测（真实订单 + 真实 PostgreSQL + 真实引擎代码 + 人为设置的探测缓存 / 目录探测）==
+runner=pir/2026-12-13-001-crypto-trade-lifecycle/iterations/018/evidence/r18-1-main-v66-window-run.py sha256=c7b80fbc3f167fb4c75a142ecfa1bd88bd89035bab5a81b7d11513bbeac016db
+module=pir/2026-12-13-001-crypto-trade-lifecycle/iterations/018/evidence/r18-1-v66-window-probe.py sha256=be47abe026fc42eef6638309c15458096ddd7cfb5888cf4290c3e3fcaeba8ada
+HEAD=6934ae7f719848273d2c63f54f81662af5c81223（工作区 = HEAD + 第 18 轮未提交改动）
+jar_sha256=ccac4a2ffdb6d5457b77cf56163a872c549bce61db7b8aaefa0ddf0dfda60ff4
+r18-engine ActiveState=inactive（应为 inactive：引擎已由主会话停止）
+db.py_sha256=8e11a88dbbf67c3caaf4590e52ebd1b2b553add97681a297fd06dcce8a60a9e8
+engine.py_sha256=e96ba59ed882ff0df20137a54829d97f573e8a40d0aba4f7d75cb45642525b2b
+output=pir/2026-12-13-001-crypto-trade-lifecycle/iterations/018/evidence/r18-1-trade-scope-probe-s7.txt
+started_utc=2026-12-20T01:15:02Z
+2026-12-20T01:15:02Z [NOTE] 局限：隔离库已完成 V66（迁移 1–66 齐全），无法复现真实的迁移先后（worker 先于 Flyway 启动）；窗口 A / B / B2 里只有「探测缓存 / 目录探测」是人为设置的（对原始目录探测函数做桩或设置缓存），订单、Java 计划链路、PostgreSQL、执行引擎代码都是真实的。
+2026-12-20T01:15:02Z [PASS] 前置守卫：r18-engine.service ActiveState 不是 active/activating: ActiveState=inactive rc=0
+2026-12-20T01:15:02Z [PASS] 前置守卫：r17-engine.service ActiveState 不是 active/activating: ActiveState=inactive rc=0
+2026-12-20T01:15:02Z [PASS] 前置守卫：execution.pid 指向的执行引擎进程未在运行（只读检查，不启停单元）: pidFile=/tmp/***-paper-e2e/execution.pid pid=592847 alive=False hasEngineMarker=False
+2026-12-20T01:15:02Z [PASS] 前置守卫：导入的 db.py / engine.py 均位于仓库 runtime/python/ 下: db=/root/workspace/projects/trade-pulse/runtime/python/***_runtime/execution_engine/db.py engine=/root/workspace/projects/trade-pulse/runtime/python/***_runtime/execution_engine/engine.py
+2026-12-20T01:15:02Z [NOTE] 引擎源码 sha256：db.py=8e11a88dbbf67c3caaf4590e52ebd1b2b553add97681a297fd06dcce8a60a9e8 engine.py=e96ba59ed882ff0df20137a54829d97f573e8a40d0aba4f7d75cb45642525b2b
+2026-12-20T01:15:02Z [PASS] 前置守卫：环境变量 PG_DSN 已设置: PG_DSN=***
+2026-12-20T01:15:02Z [PASS] 前置守卫：PG_DSN 指向隔离库（host=127.0.0.1、port=55432、dbname=tradepulse_e2e）: host=127.0.0.1 port=55432 dbname=***_e2e
+2026-12-20T01:15:02Z [PASS] 前置守卫：GET /actuator/health 返回 200 且 status=UP: httpStatus=200 health='UP'
+2026-12-20T01:15:02Z 场景 S7：B0=2026-12-20T01:30:00Z，标的 PIRS61JGUSDT
+2026-12-20T01:15:02Z [PASS] S7 准备 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "0f56d25c-d0f9-4528-8190-d47d1bb90229", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-20T01:15:02Z [PASS] S7 预热 5m K 线 6 根（十字星 100，覆盖最近两个完整的 15m 桶）：签名摄入返回 200（received=6）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRS61JGUSDT", "instrumentId": "BINANCE:SPOT:PIRS61JGUSDT", "interval": "5m", "latestOpenTime": "2026-12-20T01:10:00Z", "missingBarsIn72h": 858, "lagSeconds": 2}]}
+2026-12-20T01:15:02Z [PASS] 预热响应带回 instrumentId: {"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRS61JGUSDT", "instrumentId": "BINANCE:SPOT:PIRS61JGUSDT", "interval": "5m", "latestOpenTime": "2026-12-20T01:10:00Z", "missingBarsIn72h": 858, "lagSeconds": 2}]}
+2026-12-20T01:15:02Z [PASS] 预热后服务端已聚合出 2 根 15m K 线（未直接摄入 15m）: 15m rows=2
+2026-12-20T01:15:02Z [PASS] S7 准备 POST /api/v1/strategies 返回 201（r18-s7-buy-PIRS61JGUSDT）: status=201 body={"publicId": "6cd43654-5654-4002-899e-78257053e10a", "name": "r18-s7-buy-PIRS61JGUSDT", "assetClass": "CRYPTO", "instrumentId": null, "interval": null, "status": "ACTIVE", "errorCount": 0, "lastError": null, "latestVersion": {"versionNo": 1, "dialect": "PYTHON", "sourceText": "\ndef on_bar(ctx):\n  
+2026-12-20T01:15:02Z [NOTE] S7 准备 策略 r18-s7-buy-PIRS61JGUSDT status=ACTIVE
+2026-12-20T01:15:03Z [PASS] 账户已入库: 0f56d25c-d0f9-4528-8190-d47d1bb90229
+2026-12-20T01:15:03Z [PASS] T POST /api/v1/trade-tasks 返回 201（interval=5m amount=1000）: status=201 body={"publicId": "06024e80-075b-4f5e-b66a-bf18f677a983", "name": "r18 S7 交易 T（5m 只买 AUTO，amount=1000，riskPct=0.5）", "origin": "MANUAL", "archived": false, "accountPublicId": "0f56d25c-d0f9-4528-8190-d47d1bb90229", "accountName": "r18 S7 PIRS61JGUSDT", "accountCategory": "CRYPTO", "accountMode": "PAPER",
+2026-12-20T01:15:03Z [PASS] T POST /enable POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "7af88a3f-b68d-4006-99f3-08ea7d80d475"}}
+2026-12-20T01:15:03Z [PASS] 交易 T 已入库 trade_tasks: t_public=06024e80-075b-4f5e-b66a-bf18f677a983
+2026-12-20T01:15:03Z [NOTE] 准备完成：accId=316 t_public=06024e80-075b-4f5e-b66a-bf18f677a983 t_id=364 cash=10000.000000000000000000 B0=2026-12-20T01:30:00Z
+2026-12-20T01:15:03Z [wait] 等待 1199s 到 2026-12-20T01:35:02Z（5m#1）
+2026-12-20T01:35:02Z [PASS] 5m#1 上涨 100→104 → 只买策略 BUY → Java 计划链路建带交易归属订单（2026-12-20T01:30:00Z → 2026-12-20T01:35:00Z，o=100 c=104）：签名摄入返回 200（received=1）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRS61JGUSDT", "instrumentId": "BINANCE:SPOT:PIRS61JGUSDT", "interval": "5m", "latestOpenTime": "2026-12-20T01:30:00Z", "missingBarsIn72h": 857, "lagSeconds": 2}]}
+2026-12-20T01:35:08Z [PASS] 5m#1 后恰有一张 task=T、effect=OPEN、status=NEW 的订单: {"id": "235", "public_id": "06fbfd12-b03d-4a17-a850-b05d9947e56a", "side": "BUY", "dir": "LONG", "effect": "OPEN", "status": "NEW", "qty": "0.686813180000000000", "price": "104.000000000000000000", "otype": "MARKET", "limit": "", "alloc": "345", "task": "364", "reason": ""}
+2026-12-20T01:35:08Z [PASS] 订单方向为 BUY / LONG / OPEN（Java 计划单带交易归属）: {"public_id": "06fbfd12-b03d-4a17-a850-b05d9947e56a", "side": "BUY", "dir": "LONG", "effect": "OPEN", "status": "NEW", "alloc": "345", "task": "364"}
+2026-12-20T01:35:08Z [PASS] 订单建立后：p.rows_fills(accId) 里没有本订单的成交: []
+2026-12-20T01:35:08Z [PASS] 订单建立后：p.rows_positions(accId) 没有 T 的持仓行: []
+2026-12-20T01:35:08Z [PASS] 订单建立后：现金等于快照: cash=10000.000000000000000000 snapshot=10000.000000000000000000
+2026-12-20T01:35:09Z [PASS] 窗口 A（V66 未确认、目录确认 positions 列缺失）：claim_one 返回 None，带归属 PAPER 订单被跳过并保持 NEW: claimed=null probeCalls=1
+2026-12-20T01:35:09Z [PASS] 窗口 A：fresh 目录探测被调用，且缓存更新为 known=True / ready=False: probeCalls=1 known=True ready=False
+2026-12-20T01:35:09Z [PASS] 窗口 A：订单仍为 NEW 且归因 T: {"orderStatus": "NEW", "orderTask": "364", "orderEffect": "OPEN", "orderFills": 0, "fillsTotal": 0, "taskPositionRows": 0, "positionsTotal": 0, "cash": "10000.000000000000000000"}
+2026-12-20T01:35:09Z [PASS] 窗口 A：本订单无成交: {"orderStatus": "NEW", "orderTask": "364", "orderEffect": "OPEN", "orderFills": 0, "fillsTotal": 0, "taskPositionRows": 0, "positionsTotal": 0, "cash": "10000.000000000000000000"}
+2026-12-20T01:35:09Z [PASS] 窗口 A：T 无持仓行: {"orderStatus": "NEW", "orderTask": "364", "orderEffect": "OPEN", "orderFills": 0, "fillsTotal": 0, "taskPositionRows": 0, "positionsTotal": 0, "cash": "10000.000000000000000000"}
+2026-12-20T01:35:09Z [PASS] 窗口 A：现金不变: cash=10000.000000000000000000 expected=10000.000000000000000000
+trade_task_id schema fresh probe failed; schema state unknown
+Traceback (most recent call last):
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/execution_engine/db.py", line 169, in _fresh_trade_task_schema_columns
+    orders_present, positions_present = _trade_task_columns_present(conn)
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/mock.py", line 1134, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/mock.py", line 1138, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/mock.py", line 1193, in _execute_mock_call
+    raise effect
+psycopg.OperationalError: r18 s7 injected probe failure
+2026-12-20T01:35:09Z [PASS] 窗口 B（目录探测失败）：claim_one 抛 db.TradeScopeSchemaNotReady（不回退旧口径、不认领订单）: outcome=TradeScopeSchemaNotReady probeCalls=1 exc=TradeScopeSchemaNotReady
+2026-12-20T01:35:09Z [PASS] 窗口 B：探测异常后缓存记为 known=True / ready=False（未就绪）: known=True ready=False
+2026-12-20T01:35:09Z [PASS] 窗口 B：订单仍为 NEW 且归因 T: {"orderStatus": "NEW", "orderTask": "364", "orderEffect": "OPEN", "orderFills": 0, "fillsTotal": 0, "taskPositionRows": 0, "positionsTotal": 0, "cash": "10000.000000000000000000"}
+2026-12-20T01:35:09Z [PASS] 窗口 B：本订单无成交: {"orderStatus": "NEW", "orderTask": "364", "orderEffect": "OPEN", "orderFills": 0, "fillsTotal": 0, "taskPositionRows": 0, "positionsTotal": 0, "cash": "10000.000000000000000000"}
+2026-12-20T01:35:09Z [PASS] 窗口 B：T 无持仓行: {"orderStatus": "NEW", "orderTask": "364", "orderEffect": "OPEN", "orderFills": 0, "fillsTotal": 0, "taskPositionRows": 0, "positionsTotal": 0, "cash": "10000.000000000000000000"}
+2026-12-20T01:35:09Z [PASS] 窗口 B：现金不变: cash=10000.000000000000000000 expected=10000.000000000000000000
+trade_task_id schema fresh probe failed; schema state unknown
+Traceback (most recent call last):
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/execution_engine/db.py", line 169, in _fresh_trade_task_schema_columns
+    orders_present, positions_present = _trade_task_columns_present(conn)
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/mock.py", line 1134, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/mock.py", line 1138, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/mock.py", line 1193, in _execute_mock_call
+    raise effect
+psycopg.OperationalError: r18 s7 injected probe failure
+order 235 waiting: positions.trade_task_id schema not confirmed; order stays NEW for retry
+2026-12-20T01:35:09Z [PASS] 窗口 B2（未确认时 process_order 不写）：engine.process_order 正常返回、不抛异常（_process_paper_order 捕获 TradeScopeSchemaNotReady 后 conn.rollback()）: raised=None probeCalls=1
+2026-12-20T01:35:09Z [PASS] 窗口 B2：成交路径确实到达被打桩的目录探测 db._trade_task_columns_present，未绕过 V66 确认: probeCalls=1
+2026-12-20T01:35:09Z [PASS] 窗口 B2：订单仍为 NEW 且归因 T: {"orderStatus": "NEW", "orderTask": "364", "orderEffect": "OPEN", "orderFills": 0, "fillsTotal": 0, "taskPositionRows": 0, "positionsTotal": 0, "cash": "10000.000000000000000000"}
+2026-12-20T01:35:09Z [PASS] 窗口 B2：本订单无成交: {"orderStatus": "NEW", "orderTask": "364", "orderEffect": "OPEN", "orderFills": 0, "fillsTotal": 0, "taskPositionRows": 0, "positionsTotal": 0, "cash": "10000.000000000000000000"}
+2026-12-20T01:35:09Z [PASS] 窗口 B2：T 无持仓行: {"orderStatus": "NEW", "orderTask": "364", "orderEffect": "OPEN", "orderFills": 0, "fillsTotal": 0, "taskPositionRows": 0, "positionsTotal": 0, "cash": "10000.000000000000000000"}
+2026-12-20T01:35:09Z [PASS] 窗口 B2：现金不变: cash=10000.000000000000000000 expected=10000.000000000000000000
+2026-12-20T01:35:09Z [PASS] 窗口 C：退出打桩后 confirm_position_trade_task_schema(conn) 返回 True: result=True
+2026-12-20T01:35:09Z [PASS] 窗口 C：V58/V59 保证金列齐全（引擎走保证金成交路径，PAPER fee=0）: marginSchemaReady=True
+2026-12-20T01:35:09Z [PASS] 窗口 C：claim_one 取到的正是第 2 步同一张订单（order['id'] == order_id）: expectedId=235 claimed={'id': 235, 'public_id': UUID('06fbfd12-b03d-4a17-a850-b05d9947e56a'), 'account_id': 316, 'status': 'NEW', 'mode': 'PAPER', 'order_type': 'MARKET'}
+2026-12-20T01:35:09Z [PASS] 窗口 C：engine.process_order 成交本订单并提交（不抛异常）: raised=NoneType: None
+2026-12-20T01:35:09Z [PASS] 窗口 C：第二次 claim_one 返回 None 或别的账户的订单（已 rollback，不处理）: second=null
+2026-12-20T01:35:09Z [PASS] 窗口 C：该订单状态为 FILLED: {"id": "235", "public_id": "06fbfd12-b03d-4a17-a850-b05d9947e56a", "side": "BUY", "dir": "LONG", "effect": "OPEN", "status": "FILLED", "qty": "0.686813180000000000", "price": "104.000000000000000000", "otype": "MARKET", "limit": "", "alloc": "345", "task": "364", "reason": ""}
+2026-12-20T01:35:10Z [PASS] 窗口 C：订单行 FILLED / LONG / OPEN，带 task=T 与资金桶: {"id": "235", "public_id": "06fbfd12-b03d-4a17-a850-b05d9947e56a", "status": "FILLED", "dir": "LONG", "effect": "OPEN", "leverage": "2", "margin": "35.714285360000000000", "task": "364", "alloc": "345", "source": "PLAN", "side": "BUY", "qty": "0.686813180000000000", "price": "104.000000000000000000"}
+2026-12-20T01:35:10Z [PASS] 窗口 C：fills 中本订单恰有 1 行（order_id/quantity/price/fee/direction/position_effect/leverage）: [{"order_id": "235", "qty": "0.686813180000000000", "price": "104.000000000000000000", "fee": "0.000000000000000000", "dir": "LONG", "effect": "OPEN", "leverage": "2"}]
+2026-12-20T01:35:10Z [PASS] 窗口 C：positions 中 trade_task_id=T 恰有 1 行且方向 LONG: [{"id": "144", "task": "364", "alloc": "345", "dir": "LONG", "qty": "0.686813180000000000", "avg": "104.000000000000000000", "margin": "35.714285360000000000"}]
+2026-12-20T01:35:10Z [PASS] 窗口 C：持仓行方向 LONG、归因 T，资金桶与订单一致: {"id": "144", "task": "364", "alloc": "345", "dir": "LONG", "qty": "0.686813180000000000", "avg": "104.000000000000000000", "leverage": "2", "margin": "35.714285360000000000", "liq": "52.520000000000000000"}
+2026-12-20T01:35:10Z [PASS] 窗口 C：全账户范围内本交易只有这 1 行持仓、1 张成交: positions=[{"id": "144", "task": "364", "alloc": "345", "dir": "LONG", "qty": "0.686813180000000000", "avg": "104.000000000000000000", "margin": "35.714285360000000000"}] fills=[{"order_id": "235", "qty": "0.686813180000000000", "price": "104.000000000000000000"}]
+2026-12-20T01:35:10Z [PASS] 窗口 C：成交数量/价格/方向/开平/杠杆与订单一致: fill={"order_id": "235", "qty": "0.686813180000000000", "price": "104.000000000000000000", "fee": "0.000000000000000000", "dir": "LONG", "effect": "OPEN", "leverage": "2"} orderPrice=104.000000000000000000 orderQty=0.686813180000000000 orderLev=2 posLev=2
+2026-12-20T01:35:10Z [PASS] 窗口 C：持仓保证金 = 成交名义额 ÷ 杠杆（18 位向下截断）；PAPER 无手续费（fee=0）: margin=35.714285360000000000 expected=35.714285360000000000 fee=0E-18 leverage=2 notional=71.42857072000000000000000000
+2026-12-20T01:35:10Z [PASS] 窗口 C：订单 margin 列等于本笔开仓占用保证金: orderMargin=35.714285360000000000 expected=35.714285360000000000
+2026-12-20T01:35:10Z [PASS] 窗口 C：现金变化 = 成交前快照 − 成交名义额 ÷ 杠杆（PAPER 无手续费，fee=0 不另扣）: cashBefore=10000.000000000000000000 cashAfter=9964.285714640000000000 expectedMargin=35.714285360000000000 fee=0E-18
+2026-12-20T01:35:10Z [PASS] 窗口 C：现金减少量等于持仓行 margin（开仓保证金口径）: delta=35.714285360000000000 margin=35.714285360000000000
+2026-12-20T01:35:10Z [PASS] 窗口 C：成交后 confirm_position_trade_task_schema(conn) 仍为 True: result=True
+2026-12-20T01:35:10Z [PASS] 收尾：db._reset_position_trade_task_schema_cache() 已复位（known=False / ready=False）: known=False ready=False
+2026-12-20T01:35:10Z [NOTE] 引擎停着，停用产生的平仓单会停在 NEW，待主会话重启引擎后成交
+  … access token 已刷新
+2026-12-20T01:35:10Z [PASS] finally 停用交易 06024e80 并平仓返回 200: status=200 body={"publicId": "06024e80-075b-4f5e-b66a-bf18f677a983", "name": "r18 S7 交易 T（5m 只买 AUTO，amount=1000，riskPct=0.5）", "origin": "MANUAL", "archived": false, "accountPublicId": "0f56d25c-d0f9-4528-8190-d47d1
+2026-12-20T01:35:55Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/018/evidence/r18-1-trade-scope-probe-s7-20261220T011502Z.json
+2026-12-20T01:35:55Z RESIDUAL_SECRET_SCAN(json)=clean
+
+[NOTE] 局限：隔离库已完成 V66（迁移 1–66 齐全），无法复现真实的迁移先后（worker 先于 Flyway 启动）；窗口 A / B / B2 里只有「探测缓存 / 目录探测」是人为设置的（对原始目录探测函数做桩或设置缓存），订单、Java 计划链路、PostgreSQL、执行引擎代码都是真实的。
+[NOTE] 引擎源码 sha256：db.py=8e11a88dbbf67c3caaf4590e52ebd1b2b553add97681a297fd06dcce8a60a9e8 engine.py=e96ba59ed882ff0df20137a54829d97f573e8a40d0aba4f7d75cb45642525b2b
+[NOTE] S7 准备 策略 r18-s7-buy-PIRS61JGUSDT status=ACTIVE
+[NOTE] 准备完成：accId=316 t_public=06024e80-075b-4f5e-b66a-bf18f677a983 t_id=364 cash=10000.000000000000000000 B0=2026-12-20T01:30:00Z
+[NOTE] 引擎停着，停用产生的平仓单会停在 NEW，待主会话重启引擎后成交
+UTC_END=2026-12-20T01:35:55Z
+checksSummary: total=59 pass=59 fail=0 skipped=0
+59 PASS / 0 FAIL
+RESULT: PASS
+PROBE_EXIT=0
+ENGINE_CYCLE=r18-1-main-s7-engine-cycle.txt（STOP_ENGINE_OK=1 / RESTART_ENGINE_OK=1；重启后 S7 收尾的平仓单 #236 FILLED）
+RESIDUAL_SECRET_SCAN(console+json+engine-cycle): clean

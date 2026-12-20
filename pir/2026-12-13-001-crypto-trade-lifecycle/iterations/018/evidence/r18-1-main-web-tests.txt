@@ -1,0 +1,46 @@
+== R18 主会话复跑 Web 单测（全部 35 个测试文件）、类型检查与构建 ==
+started_utc=2026-12-19T21:41:12Z
+HEAD=6934ae7f719848273d2c63f54f81662af5c81223 (工作区 = HEAD + 第 18 轮未提交改动；apps/web 无源码改动)
+resident web preview serves /root/workspace/projects/trade-pulse-deploy/apps/web/dist, not this directory
+
+命令: node --experimental-strip-types --test tests/accountFeeRate.test.ts tests/accountFilters.test.ts tests/alertFilters.test.ts tests/basicIndicatorConfig.test.ts tests/chartIncrementFold.test.ts tests/chartObjectStyle.test.ts tests/chartStudyCandleColors.test.ts tests/chartStudyObjects.test.ts tests/chartStudyObjectStyle.test.ts tests/chartStudyRender.test.ts tests/chartStudySignature.test.ts tests/chartStudyState.test.ts tests/chartTvRender.test.ts tests/crosshairSync.test.ts tests/enumLabels.test.ts tests/httpErrors.test.ts tests/i18n.test.ts tests/intervalParam.test.ts tests/marketSignalModel.test.ts tests/marketZoneModel.test.ts tests/paramDisplay.test.ts tests/platformBuiltins.test.ts tests/positionMath.test.ts tests/positionOwnership.test.ts tests/positionPoll.test.ts tests/positionZoneExplain.test.ts tests/positionZone.test.ts tests/renderBudget.test.ts tests/shadowOrders.test.ts tests/shadowReasonLabel.test.ts tests/testConnections.test.ts tests/tradeFilters.test.ts tests/tradeFormat.test.ts tests/trendMacd.test.ts tests/wsSubscriptionTracker.test.ts 
+ok 451 - updating the chart frame replaces it and clear() resets everything
+  ---
+  duration_ms: 0.265983
+  type: 'test'
+  ...
+1..451
+# tests 451
+# suites 0
+# pass 450
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 2151.020805
+WEB_TEST_EXIT=0
+
+命令: npx tsc -b
+TSC_EXIT=0
+
+命令: npm run build
+
+> web@0.0.0 build
+> tsc -b && vite build
+
+vite v6.4.3 building for production...
+transforming...
+✓ 204 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                     0.55 kB │ gzip:   0.34 kB
+dist/assets/index-U8Vbrdev.css     99.10 kB │ gzip:  17.55 kB
+dist/assets/index-23dYRHnW.js   1,646.28 kB │ gzip: 506.23 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 5.19s
+BUILD_EXIT=0
+finished_utc=2026-12-19T21:41:59Z

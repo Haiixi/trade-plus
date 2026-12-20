@@ -1,0 +1,267 @@
+{
+  "script": "r17-1-ownership-probe-s3",
+  "ok": true,
+  "fatalError": null,
+  "startedAt": "2026-12-19T16:01:56Z",
+  "finishedAt": "2026-12-19T16:46:32Z",
+  "durationSec": 2675.7,
+  "checks": [
+    {
+      "name": "S3 准备 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"3321bbbe-7e58-401b-941c-2af442c69489\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"status\": \"ACTIVE\", \"cash\": \"10000\"}"
+    },
+    {
+      "name": "S3 预热 5m K 线 6 根（十字星 100，覆盖最近两个完整的 15m 桶）：签名摄入返回 200（received=6）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRZC2QQUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRZC2QQUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T15:55:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 116}]}"
+    },
+    {
+      "name": "预热响应带回 instrumentId",
+      "ok": true,
+      "detail": "{\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRZC2QQUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRZC2QQUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T15:55:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 116}]}"
+    },
+    {
+      "name": "预热后服务端已聚合出 2 根 15m K 线（未直接摄入 15m）",
+      "ok": true,
+      "detail": "15m rows=2"
+    },
+    {
+      "name": "S3 准备 POST /api/v1/strategies 返回 201（r17-s3-two-PIRZC2QQUSDT）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"e6d83f91-dd7e-42d0-b2c2-ae253c0c5028\", \"name\": \"r17-s3-two-PIRZC2QQUSDT\", \"assetClass\": \"CRYPTO\", \"instrumentId\": null, \"interval\": null, \"status\": \"ACTIVE\", \"errorCount\": 0, \"lastError\": null, \"latestVersion\": {\"versionNo\": 1, \"dialect\": \"PYTHON\", \"sourceText\": \"\\ndef on_bar(ctx):\\n  "
+    },
+    {
+      "name": "账户已入库",
+      "ok": true,
+      "detail": "3321bbbe-7e58-401b-941c-2af442c69489"
+    },
+    {
+      "name": "B POST /api/v1/trade-tasks 返回 201（interval=15m amount=1000）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"c9e52f7c-f0c0-44d9-b73e-52fa20a788a1\", \"name\": \"r17 S3 B 长周期 15m（先开启建桶）\", \"origin\": \"MANUAL\", \"archived\": false, \"accountPublicId\": \"3321bbbe-7e58-401b-941c-2af442c69489\", \"accountName\": \"r17 S3 PIRZC2QQUSDT\", \"accountCategory\": \"CRYPTO\", \"accountMode\": \"PAPER\", \"accountStatus\": \"ACTIV"
+    },
+    {
+      "name": "B POST /enable POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）",
+      "ok": true,
+      "detail": "status=200 body={\"ok\": true, \"failures\": [], \"task\": {\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"ffcb1490-84ff-4944-bb29-2d591ce431eb\"}}"
+    },
+    {
+      "name": "A POST /api/v1/trade-tasks 返回 201（interval=5m amount=800）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"b907c003-a82b-42e6-8605-9e6ba80ae1eb\", \"name\": \"r17 S3 A 短周期 5m\", \"origin\": \"MANUAL\", \"archived\": false, \"accountPublicId\": \"3321bbbe-7e58-401b-941c-2af442c69489\", \"accountName\": \"r17 S3 PIRZC2QQUSDT\", \"accountCategory\": \"CRYPTO\", \"accountMode\": \"PAPER\", \"accountStatus\": \"ACTIVE\", \"str"
+    },
+    {
+      "name": "A POST /enable POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）",
+      "ok": true,
+      "detail": "status=200 body={\"ok\": true, \"failures\": [], \"task\": {\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"ffcb1490-84ff-4944-bb29-2d591ce431eb\"}}"
+    },
+    {
+      "name": "A 与 B 落在同一个资金桶",
+      "ok": true,
+      "detail": "A=ffcb1490-84ff-4944-bb29-2d591ce431eb B=ffcb1490-84ff-4944-bb29-2d591ce431eb"
+    },
+    {
+      "name": "5m#1 十字星（2026-12-19T16:15:00Z → 2026-12-19T16:20:00Z，o=100 c=100）：签名摄入返回 200（received=1）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRZC2QQUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRZC2QQUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T16:15:00Z\", \"missingBarsIn72h\": 857, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "5m#2 十字星（跳空）（2026-12-19T16:20:00Z → 2026-12-19T16:25:00Z，o=104 c=104）：签名摄入返回 200（received=1）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRZC2QQUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRZC2QQUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T16:20:00Z\", \"missingBarsIn72h\": 856, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "5m#3 十字星；15m 桶 [B0, B0+15m) 完整 → 第 1 根 15m 开 100 收 104 → B 买入（2026-12-19T16:25:00Z → 2026-12-19T16:30:00Z，o=104 c=104）：签名摄入返回 200（received=1）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRZC2QQUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRZC2QQUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T16:25:00Z\", \"missingBarsIn72h\": 855, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "B 的开仓单成交（15m 信号，归因 B）",
+      "ok": true,
+      "detail": "订单 975ee434 side=BUY dir=LONG effect=OPEN qty=0.686813180000000000 price=104.000000000000000000 alloc=333 task=345"
+    },
+    {
+      "name": "B 持仓恰好一行且落在共享桶",
+      "ok": true,
+      "detail": "[{\"id\": \"122\", \"task\": \"345\", \"alloc\": \"333\", \"dir\": \"LONG\", \"qty\": \"0.686813180000000000\", \"avg\": \"104.000000000000000000\", \"margin\": \"35.714285360000000000\"}]"
+    },
+    {
+      "name": "B 的开仓单落在共享桶",
+      "ok": true,
+      "detail": "{\"id\": \"183\", \"public_id\": \"975ee434-b1b9-4002-a482-a7bc6799bbe8\", \"side\": \"BUY\", \"dir\": \"LONG\", \"effect\": \"OPEN\", \"status\": \"FILLED\", \"qty\": \"0.686813180000000000\", \"price\": \"104.000000000000000000\", \"otype\": \"MARKET\", \"limit\": \"\", \"alloc\": \"333\", \"task\": \"345\", \"reason\": \"\"}"
+    },
+    {
+      "name": "B 的份额 LIMIT 平仓单返回 201",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"a55bece5-528c-4cf8-b5ec-7e8b9ef29eb3\", \"accountPublicId\": \"3321bbbe-7e58-401b-941c-2af442c69489\", \"instrumentId\": \"BINANCE:SPOT:PIRZC2QQUSDT\", \"side\": \"SELL\", \"quantity\": \"0.68681318\", \"price\": \"160\", \"orderType\": \"LIMIT\", \"limitPrice\": \"160\", \"status\": \"NEW\", \"mode\": \"PAPER\", \"autoExe"
+    },
+    {
+      "name": "B 的 LIMIT 平仓单保持 NEW、归因 B、落在共享桶",
+      "ok": true,
+      "detail": "{\"id\": \"185\", \"public_id\": \"a55bece5-528c-4cf8-b5ec-7e8b9ef29eb3\", \"side\": \"SELL\", \"dir\": \"LONG\", \"effect\": \"CLOSE\", \"status\": \"NEW\", \"qty\": \"0.686813180000000000\", \"price\": \"160.000000000000000000\", \"otype\": \"LIMIT\", \"limit\": \"160.000000000000000000\", \"alloc\": \"333\", \"task\": \"345\", \"reason\": \"\"}"
+    },
+    {
+      "name": "5m#4 上涨 → A 买入（2026-12-19T16:30:00Z → 2026-12-19T16:35:00Z，o=104 c=108）：签名摄入返回 200（received=1）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRZC2QQUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRZC2QQUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T16:30:00Z\", \"missingBarsIn72h\": 854, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "A 的开仓单成交",
+      "ok": true,
+      "detail": "订单 b44014f2 side=BUY dir=LONG effect=OPEN qty=0.661375660000000000 price=108.000000000000000000 alloc=333 task=347"
+    },
+    {
+      "name": "A 持仓恰好一行",
+      "ok": true,
+      "detail": "[{\"id\": \"125\", \"task\": \"347\", \"alloc\": \"333\", \"dir\": \"LONG\", \"qty\": \"0.661375660000000000\", \"avg\": \"108.000000000000000000\", \"margin\": \"35.714285640000000000\"}]"
+    },
+    {
+      "name": "5m#5 下跌 → A 收到 SELL；不是 15m 桶边界，B 不评估（2026-12-19T16:35:00Z → 2026-12-19T16:40:00Z，o=108 c=104）：签名摄入返回 200（received=1）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRZC2QQUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRZC2QQUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T16:35:00Z\", \"missingBarsIn72h\": 853, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "A 的预平平仓单成交",
+      "ok": true,
+      "detail": "订单 fd20a106 side=SELL dir=LONG effect=CLOSE qty=0.661375660000000000 price=104.000000000000000000 alloc=333 task=347"
+    },
+    {
+      "name": "A 反向：被平交易的份额行已消失",
+      "ok": true,
+      "detail": "[{\"id\": \"122\", \"task\": \"345\", \"alloc\": \"333\", \"dir\": \"LONG\", \"qty\": \"0.686813180000000000\", \"avg\": \"104.000000000000000000\", \"margin\": \"35.714285360000000000\"}]"
+    },
+    {
+      "name": "A 反向：B 的份额行逐字段不变",
+      "ok": true,
+      "detail": "[{\"id\": \"122\", \"task\": \"345\", \"alloc\": \"333\", \"dir\": \"LONG\", \"qty\": \"0.686813180000000000\", \"avg\": \"104.000000000000000000\", \"margin\": \"35.714285360000000000\"}]"
+    },
+    {
+      "name": "A 反向：只新增一张订单（本交易的平仓单）",
+      "ok": true,
+      "detail": "[{\"id\": \"197\", \"public_id\": \"fd20a106-ca48-4a7a-a6e8-aa6a4dc6e066\", \"side\": \"SELL\", \"dir\": \"LONG\", \"effect\": \"CLOSE\", \"status\": \"FILLED\", \"qty\": \"0.661375660000000000\", \"price\": \"104.000000000000000000\", \"otype\": \"MARKET\", \"limit\": \"\", \"alloc\": \"333\", \"task\": \"347\", \"reason\": \"\"}]"
+    },
+    {
+      "name": "A 反向：既有订单未被改写",
+      "ok": true,
+      "detail": "[{\"id\": \"183\", \"public_id\": \"975ee434-b1b9-4002-a482-a7bc6799bbe8\", \"side\": \"BUY\", \"dir\": \"LONG\", \"effect\": \"OPEN\", \"status\": \"FILLED\", \"qty\": \"0.686813180000000000\", \"price\": \"104.000000000000000000\", \"otype\": \"MARKET\", \"limit\": \"\", \"alloc\": \"333\", \"task\": \"345\", \"reason\": \"\"}, {\"id\": \"185\", \"public_id\": \"a55bece5-528c-4cf8-b5ec-7e8b9ef29eb3\", \"side\": \"SELL\", \"dir\": \"LONG\", \"effect\": \"CLOSE\", \"status\": \"NEW\", \"qty\": \"0.686813180000000000\", \"price\": \"160.000000000000000000\", \"otype\": \"LIMIT\", \"limit\": \"160.000000000000000000\", \"alloc\": \"333\", \"task\": \"345\", \"reason\": \"\"}, {\"id\": \"188\", \"public_id\": \"b44014f2-af62-49a8-b044-52850b2abbbc\", \"side\": \"BUY\", \"dir\": \"LONG\", \"effect\": \"OPEN\", \"statu"
+    },
+    {
+      "name": "A 反向：成交只新增本交易平仓的一笔",
+      "ok": true,
+      "detail": "fills=3 before=2"
+    },
+    {
+      "name": "A 反向：现金 = 反向前现金 + 释放的保证金与已实现盈亏",
+      "ok": true,
+      "detail": "cash=9961.640212000000000000 expected=9961.640212000000000000000000"
+    },
+    {
+      "name": "B 的 LIMIT 平仓单逐字段不变（状态、数量、价格、限价、归属、桶）",
+      "ok": true,
+      "detail": "{\"id\": \"185\", \"public_id\": \"a55bece5-528c-4cf8-b5ec-7e8b9ef29eb3\", \"side\": \"SELL\", \"dir\": \"LONG\", \"effect\": \"CLOSE\", \"status\": \"NEW\", \"qty\": \"0.686813180000000000\", \"price\": \"160.000000000000000000\", \"otype\": \"LIMIT\", \"limit\": \"160.000000000000000000\", \"alloc\": \"333\", \"task\": \"345\", \"reason\": \"\"}"
+    },
+    {
+      "name": "B 的交易状态不受影响（RUNNING / enabled）",
+      "ok": true,
+      "detail": "{\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null}"
+    },
+    {
+      "name": "5m#6 十字星；第 2 根 15m 开 104 收 104 → B 无信号（2026-12-19T16:40:00Z → 2026-12-19T16:45:00Z，o=104 c=104）：签名摄入返回 200（received=1）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRZC2QQUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRZC2QQUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T16:40:00Z\", \"missingBarsIn72h\": 852, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "场景结束：B 的份额行仍逐字段不变",
+      "ok": true,
+      "detail": "[{\"id\": \"122\", \"task\": \"345\", \"alloc\": \"333\", \"dir\": \"LONG\", \"qty\": \"0.686813180000000000\", \"avg\": \"104.000000000000000000\", \"margin\": \"35.714285360000000000\"}]"
+    },
+    {
+      "name": "finally 撤销订单 a55bece5 返回 200",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"a55bece5-528c-4cf8-b5ec-7e8b9ef29eb3\", \"accountPublicId\": \"3321bbbe-7e58-401b-941c-2af442c69489\", \"instrumentId\": \"BINANCE:SPOT:PIRZC2QQUSDT\", \"side\": \"SELL\", \"quantity\": \"0.68681318\", \""
+    },
+    {
+      "name": "finally 停用交易 b907c003 并平仓返回 200",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"b907c003-a82b-42e6-8605-9e6ba80ae1eb\", \"name\": \"r17 S3 A 短周期 5m\", \"origin\": \"MANUAL\", \"archived\": false, \"accountPublicId\": \"3321bbbe-7e58-401b-941c-2af442c69489\", \"accountName\": \"r17 S3"
+    },
+    {
+      "name": "finally 停用交易 c9e52f7c 并平仓返回 200",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"c9e52f7c-f0c0-44d9-b73e-52fa20a788a1\", \"name\": \"r17 S3 B 长周期 15m（先开启建桶）\", \"origin\": \"MANUAL\", \"archived\": false, \"accountPublicId\": \"3321bbbe-7e58-401b-941c-2af442c69489\", \"accountName\":"
+    }
+  ],
+  "checksSummary": {
+    "total": 37,
+    "pass": 37,
+    "fail": 0,
+    "skipped": 0
+  },
+  "skips": [],
+  "notes": [
+    "S3 准备 策略 r17-s3-two-PIRZC2QQUSDT status=ACTIVE"
+  ],
+  "strategies": {
+    "two": "e6d83f91-dd7e-42d0-b2c2-ae253c0c5028"
+  },
+  "trades": [
+    "c9e52f7c-f0c0-44d9-b73e-52fa20a788a1",
+    "b907c003-a82b-42e6-8605-9e6ba80ae1eb"
+  ],
+  "cancelOrders": [
+    "a55bece5-528c-4cf8-b5ec-7e8b9ef29eb3"
+  ],
+  "closeUnowned": [],
+  "disableClose": [
+    "b907c003-a82b-42e6-8605-9e6ba80ae1eb",
+    "c9e52f7c-f0c0-44d9-b73e-52fa20a788a1"
+  ],
+  "disableOnly": [],
+  "symbol": "PIRZC2QQUSDT",
+  "scenario": "S3",
+  "b0Text": "2026-12-19T16:15:00Z",
+  "accountPublicId": "3321bbbe-7e58-401b-941c-2af442c69489",
+  "instrumentId": "BINANCE:SPOT:PIRZC2QQUSDT",
+  "accId": "307",
+  "before": {
+    "cash": "9928.571429000000000000",
+    "A": {
+      "id": "125",
+      "task": "347",
+      "alloc": "333",
+      "dir": "LONG",
+      "qty": "0.661375660000000000",
+      "avg": "108.000000000000000000",
+      "margin": "35.714285640000000000"
+    },
+    "B": {
+      "id": "122",
+      "task": "345",
+      "alloc": "333",
+      "dir": "LONG",
+      "qty": "0.686813180000000000",
+      "avg": "104.000000000000000000",
+      "margin": "35.714285360000000000"
+    },
+    "limitOrder": {
+      "id": "185",
+      "public_id": "a55bece5-528c-4cf8-b5ec-7e8b9ef29eb3",
+      "side": "SELL",
+      "dir": "LONG",
+      "effect": "CLOSE",
+      "status": "NEW",
+      "qty": "0.686813180000000000",
+      "price": "160.000000000000000000",
+      "otype": "LIMIT",
+      "limit": "160.000000000000000000",
+      "alloc": "333",
+      "task": "345",
+      "reason": ""
+    }
+  },
+  "intervals": {
+    "A": "5m",
+    "B": "15m"
+  }
+}

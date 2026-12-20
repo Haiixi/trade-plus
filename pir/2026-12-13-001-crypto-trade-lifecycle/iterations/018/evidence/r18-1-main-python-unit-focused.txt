@@ -1,0 +1,9 @@
+R18 main-session re-run of Python unit focused tests
+started_utc: 2026-12-19T21:36:38Z
+PG_DSN unset => integration tests skipped by design
+command: .venv/bin/python -B -m pytest -q -p no:cacheprovider tests/test_execution_margin.py tests/test_execution_liquidation.py tests/test_execution_limit_orders.py
+........................................................................ [ 51%]
+...................................................................      [100%]
+139 passed in 0.59s
+PYTEST_EXIT=0
+finished_utc: 2026-12-19T21:36:39Z

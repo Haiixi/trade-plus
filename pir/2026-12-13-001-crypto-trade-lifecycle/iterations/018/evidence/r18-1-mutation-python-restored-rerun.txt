@@ -1,0 +1,5 @@
+R18 Python mutation checks: re-run on restored code
+date_utc: 2026-12-19T22:24:48Z
+unit: PYTEST_EXIT=0 139 passed in 0.61s
+contract: MVN_EXIT=0 Tests run 1, Failures 0, Errors 0, Skipped 0
+RESTORED_RERUN_PASS=True

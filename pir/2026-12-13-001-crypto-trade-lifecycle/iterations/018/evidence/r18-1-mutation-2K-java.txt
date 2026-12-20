@@ -1,0 +1,41 @@
+R18 mutation check r18-1-mutation-2K-java: alert event key reverted to account+instrument+kind (alerts of different plans merge)
+date_utc: 2026-12-19T22:21:29Z
+files: tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionRiskMonitor.java
+
+--- diff (before -> mutated): tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionRiskMonitor.java ---
+--- a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionRiskMonitor.java
++++ b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionRiskMonitor.java
+@@ -409,4 +409,3 @@
+                             + ",\"kind\":\"" + kind + "\"}",
+-                    "sl-tp:" + account.getId() + ":" + instrumentId + ":"
+-                            + plan.getPublicId() + ":" + kind);
++                    "sl-tp:" + account.getId() + ":" + instrumentId + ":" + kind); // MUTATION R18-2K: key without plan
+         } catch (RuntimeException ex) {
+sha256 before mutation: 8c115a2e7a664a404fdc4e20c331d0ace17e08419c075e764ad0db7511d05d97
+
+command: mvn -o -B -pl tradepulse-bootstrap -Dtest=PositionPlanMatcherTest,PositionRiskMonitorTest,PositionTagReconcilerTest,PaperPositionViewServiceTest,PositionPlanLifecycleApiTest test
+MVN_EXIT=1 (expected non-zero: the mutated code must be caught)
+Tests run 68, Failures 9, Errors 0, Skipped 0
+failing test methods (18):
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.twoTradesSameBucketPublishSeparateAlerts
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.shortTakeProfitTriggersWhenMarkDropsBelowTarget
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.twoTradesSameBucketTriggerIndependently
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.longTakeProfitTriggersWhenMarkRisesAboveTarget
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.unownedPositionMatchesUnownedPlan
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.shortStopLossTriggersWhenMarkRisesAboveStop
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.longStopLossTriggersWhenMarkDropsBelowStop
+  FAILED com.tradepulse.position.api.PositionPlanLifecycleApiTest.monitorPersistsScopedStopLossEventForTriggeredTradeOnly
+  FAILED com.tradepulse.position.api.PositionPlanLifecycleApiTest.scopedPlanQueryFiltersTradeTaskBeforeLimit50
+  FAILED PositionPlanLifecycleApiTest.monitorPersistsScopedStopLossEventForTriggeredTradeOnly
+  FAILED PositionPlanLifecycleApiTest.scopedPlanQueryFiltersTradeTaskBeforeLimit50
+  FAILED PositionRiskMonitorTest.longStopLossTriggersWhenMarkDropsBelowStop
+  FAILED PositionRiskMonitorTest.longTakeProfitTriggersWhenMarkRisesAboveTarget
+  FAILED PositionRiskMonitorTest.shortStopLossTriggersWhenMarkRisesAboveStop
+  FAILED PositionRiskMonitorTest.shortTakeProfitTriggersWhenMarkDropsBelowTarget
+  FAILED PositionRiskMonitorTest.twoTradesSameBucketPublishSeparateAlerts
+  FAILED PositionRiskMonitorTest.twoTradesSameBucketTriggerIndependently
+  FAILED PositionRiskMonitorTest.unownedPositionMatchesUnownedPlan
+MUTATION_CAUGHT=True
+--- restore check ---
+after restore sha256: 8c115a2e7a664a404fdc4e20c331d0ace17e08419c075e764ad0db7511d05d97  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionRiskMonitor.java
+restored_byte_identical=yes

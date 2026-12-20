@@ -1,0 +1,47 @@
+== R17-1 隔离栈：执行引擎角色补齐 positions 的 DELETE 权限 ==
+started_utc=2026-12-19T15:44:41Z
+现象：S2 场景 A 的反向预平单（订单 153，SELL/CLOSE/MARKET）被引擎认领后持续崩溃：psycopg.errors.InsufficientPrivilege: permission denied for table positions（execution_engine/db.py apply_margin_fill 全部平掉时 DELETE FROM positions）；仓库角色脚本只授了 positions 的 SELECT / INSERT / UPDATE，没有 DELETE。
+role_script=tradepulse-bootstrap/scripts/create_runtime_executor_role.sql
+diff --git a/tradepulse-bootstrap/scripts/create_runtime_executor_role.sql b/tradepulse-bootstrap/scripts/create_runtime_executor_role.sql
+index df9f197..7692049 100644
+--- a/tradepulse-bootstrap/scripts/create_runtime_executor_role.sql
++++ b/tradepulse-bootstrap/scripts/create_runtime_executor_role.sql
+@@ -32,4 +32,6 @@ GRANT SELECT, UPDATE ON TABLE accounts, positions, orders TO runtime_executor;
+ GRANT INSERT ON TABLE orders TO runtime_executor;
+ GRANT SELECT, INSERT ON TABLE fills TO runtime_executor;
+ GRANT INSERT, UPDATE ON TABLE positions TO runtime_executor;
++-- The engine deletes the share row when a position is fully closed or liquidated.
++GRANT DELETE ON TABLE positions TO runtime_executor;
+ GRANT USAGE, SELECT ON SEQUENCE accounts_id_seq, positions_id_seq, orders_id_seq, fills_id_seq TO runtime_executor;
+-- before（只读查询）
+BEGIN
+runtime_executor|INSERT
+runtime_executor|SELECT
+runtime_executor|UPDATE
+ROLLBACK
+-- 崩溃次数（应用前）: 56115
+-- apply：以管理员在隔离库执行仓库角色脚本（与 scripts/e2e/paper_lifecycle_env.sh 相同做法；其中 GRANT CONNECT ON DATABASE tradepulse 在隔离库预期报错）
+ERROR:  database "tradepulse" does not exist
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+psql_exit=0
+-- after（只读查询）
+BEGIN
+runtime_executor|DELETE
+runtime_executor|INSERT
+runtime_executor|SELECT
+runtime_executor|UPDATE
+ROLLBACK
+applied_utc=2026-12-19T15:44:41Z

@@ -1,0 +1,163 @@
+{
+  "script": "r17-1-ownership-probe-s5",
+  "ok": true,
+  "fatalError": null,
+  "startedAt": "2026-12-19T23:02:26Z",
+  "finishedAt": "2026-12-19T23:31:07Z",
+  "durationSec": 1721.0,
+  "checks": [
+    {
+      "name": "S5 准备 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"e138af33-6278-4f44-bf6d-835551249e96\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"status\": \"ACTIVE\", \"cash\": \"10000\"}"
+    },
+    {
+      "name": "S5 预热 5m K 线 6 根（十字星 100，覆盖最近两个完整的 15m 桶）：签名摄入返回 200（received=6）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIR5TKFRUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIR5TKFRUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T22:55:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 146}]}"
+    },
+    {
+      "name": "预热响应带回 instrumentId",
+      "ok": true,
+      "detail": "{\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIR5TKFRUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIR5TKFRUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T22:55:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 146}]}"
+    },
+    {
+      "name": "预热后服务端已聚合出 2 根 15m K 线（未直接摄入 15m）",
+      "ok": true,
+      "detail": "15m rows=2"
+    },
+    {
+      "name": "S5 准备 POST /api/v1/strategies 返回 201（r17-s5-two-PIR5TKFRUSDT）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"6fa939d9-c59e-4856-8f54-477887e445cc\", \"name\": \"r17-s5-two-PIR5TKFRUSDT\", \"assetClass\": \"CRYPTO\", \"instrumentId\": null, \"interval\": null, \"status\": \"ACTIVE\", \"errorCount\": 0, \"lastError\": null, \"latestVersion\": {\"versionNo\": 1, \"dialect\": \"PYTHON\", \"sourceText\": \"\\ndef on_bar(ctx):\\n  "
+    },
+    {
+      "name": "账户已入库",
+      "ok": true,
+      "detail": "e138af33-6278-4f44-bf6d-835551249e96"
+    },
+    {
+      "name": "A POST /api/v1/trade-tasks 返回 201（interval=5m amount=1000）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"230ecf97-8294-492b-a33e-9a10c6684365\", \"name\": \"r17 S5 A\", \"origin\": \"MANUAL\", \"archived\": false, \"accountPublicId\": \"e138af33-6278-4f44-bf6d-835551249e96\", \"accountName\": \"r17 S5 PIR5TKFRUSDT\", \"accountCategory\": \"CRYPTO\", \"accountMode\": \"PAPER\", \"accountStatus\": \"ACTIVE\", \"strategyPu"
+    },
+    {
+      "name": "A POST /enable POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）",
+      "ok": true,
+      "detail": "status=200 body={\"ok\": true, \"failures\": [], \"task\": {\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"19e0f729-afe6-40ce-9f76-e54fe07abd8f\"}}"
+    },
+    {
+      "name": "5m#1 上涨 → A 买入（2026-12-19T23:15:00Z → 2026-12-19T23:20:00Z，o=100 c=104）：签名摄入返回 200（received=1）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIR5TKFRUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIR5TKFRUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T23:15:00Z\", \"missingBarsIn72h\": 857, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "A 的开仓单成交",
+      "ok": true,
+      "detail": "订单 50f80bbf side=BUY dir=LONG effect=OPEN qty=0.686813180000000000 price=104.000000000000000000 alloc=342 task=361"
+    },
+    {
+      "name": "A 持仓恰好一行",
+      "ok": true,
+      "detail": "[{\"id\": \"134\", \"task\": \"361\", \"alloc\": \"342\", \"dir\": \"LONG\", \"qty\": \"0.686813180000000000\", \"avg\": \"104.000000000000000000\", \"margin\": \"35.714285360000000000\"}]"
+    },
+    {
+      "name": "A 的份额 LIMIT 平仓单返回 201",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"d21ca856-adec-4d6d-a6d9-eb4f7ed47517\", \"accountPublicId\": \"e138af33-6278-4f44-bf6d-835551249e96\", \"instrumentId\": \"BINANCE:SPOT:PIR5TKFRUSDT\", \"side\": \"SELL\", \"quantity\": \"0.68681318\", \"price\": \"160\", \"orderType\": \"LIMIT\", \"limitPrice\": \"160\", \"status\": \"NEW\", \"mode\": \"PAPER\", \"autoExe"
+    },
+    {
+      "name": "A 的 LIMIT 平仓单保持 NEW 且归因 A",
+      "ok": true,
+      "detail": "{\"id\": \"211\", \"public_id\": \"d21ca856-adec-4d6d-a6d9-eb4f7ed47517\", \"side\": \"SELL\", \"dir\": \"LONG\", \"effect\": \"CLOSE\", \"status\": \"NEW\", \"qty\": \"0.686813180000000000\", \"price\": \"160.000000000000000000\", \"otype\": \"LIMIT\", \"limit\": \"160.000000000000000000\", \"alloc\": \"342\", \"task\": \"361\", \"reason\": \"\"}"
+    },
+    {
+      "name": "5m#2 下跌 → A 收到 SELL（2026-12-19T23:20:00Z → 2026-12-19T23:25:00Z，o=104 c=100）：签名摄入返回 200（received=1）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIR5TKFRUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIR5TKFRUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T23:20:00Z\", \"missingBarsIn72h\": 856, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "本交易已有待成交平仓单：不重复下单",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "信号按原有规则以 REVERSAL_CLOSE_FAILED 结束",
+      "ok": true,
+      "detail": "[{\"reason\": \"PLAN_REJECTED\", \"reasonDetail\": \"REVERSAL_CLOSE_FAILED: 反向旧仓平仓失败，已跳过开新仓\"}]"
+    },
+    {
+      "name": "没有为这条信号生成计划",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A 的份额行不变",
+      "ok": true,
+      "detail": "[{\"id\": \"134\", \"task\": \"361\", \"alloc\": \"342\", \"dir\": \"LONG\", \"qty\": \"0.686813180000000000\", \"avg\": \"104.000000000000000000\", \"margin\": \"35.714285360000000000\"}]"
+    },
+    {
+      "name": "A 的 LIMIT 平仓单不变",
+      "ok": true,
+      "detail": "{\"id\": \"211\", \"public_id\": \"d21ca856-adec-4d6d-a6d9-eb4f7ed47517\", \"side\": \"SELL\", \"dir\": \"LONG\", \"effect\": \"CLOSE\", \"status\": \"NEW\", \"qty\": \"0.686813180000000000\", \"price\": \"160.000000000000000000\", \"otype\": \"LIMIT\", \"limit\": \"160.000000000000000000\", \"alloc\": \"342\", \"task\": \"361\", \"reason\": \"\"}"
+    },
+    {
+      "name": "5m#3 十字星（2026-12-19T23:25:00Z → 2026-12-19T23:30:00Z，o=100 c=100）：签名摄入返回 200（received=1）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIR5TKFRUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIR5TKFRUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T23:25:00Z\", \"missingBarsIn72h\": 855, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "finally 撤销订单 d21ca856 返回 200",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"d21ca856-adec-4d6d-a6d9-eb4f7ed47517\", \"accountPublicId\": \"e138af33-6278-4f44-bf6d-835551249e96\", \"instrumentId\": \"BINANCE:SPOT:PIR5TKFRUSDT\", \"side\": \"SELL\", \"quantity\": \"0.68681318\", \""
+    },
+    {
+      "name": "finally 停用交易 230ecf97 并平仓返回 200",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"230ecf97-8294-492b-a33e-9a10c6684365\", \"name\": \"r17 S5 A\", \"origin\": \"MANUAL\", \"archived\": false, \"accountPublicId\": \"e138af33-6278-4f44-bf6d-835551249e96\", \"accountName\": \"r17 S5 PIR5TK"
+    }
+  ],
+  "checksSummary": {
+    "total": 22,
+    "pass": 22,
+    "fail": 0,
+    "skipped": 0
+  },
+  "skips": [],
+  "notes": [
+    "S5 准备 策略 r17-s5-two-PIR5TKFRUSDT status=ACTIVE"
+  ],
+  "strategies": {
+    "two": "6fa939d9-c59e-4856-8f54-477887e445cc"
+  },
+  "trades": [
+    "230ecf97-8294-492b-a33e-9a10c6684365"
+  ],
+  "cancelOrders": [
+    "d21ca856-adec-4d6d-a6d9-eb4f7ed47517"
+  ],
+  "closeUnowned": [],
+  "disableClose": [
+    "230ecf97-8294-492b-a33e-9a10c6684365"
+  ],
+  "disableOnly": [],
+  "symbol": "PIR5TKFRUSDT",
+  "scenario": "S5",
+  "b0Text": "2026-12-19T23:15:00Z",
+  "accountPublicId": "e138af33-6278-4f44-bf6d-835551249e96",
+  "instrumentId": "BINANCE:SPOT:PIR5TKFRUSDT",
+  "accId": "314",
+  "outcome": {
+    "newOrders": [],
+    "shadows": [
+      {
+        "reason": "PLAN_REJECTED",
+        "reasonDetail": "REVERSAL_CLOSE_FAILED: 反向旧仓平仓失败，已跳过开新仓"
+      }
+    ]
+  },
+  "intervals": {
+    "A": "5m",
+    "B": "15m"
+  }
+}

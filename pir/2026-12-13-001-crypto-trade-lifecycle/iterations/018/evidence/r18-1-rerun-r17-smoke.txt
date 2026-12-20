@@ -1,0 +1,40 @@
+== R18：复跑前的冒烟（第 17 轮 S1 冒烟：跑到 B 开仓即止）==
+probe=pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe.py sha256=d7fc7788874a5a3adc9666dfe5b55d5a2afbac39ab31e53cd3bb877b35ec7db6
+jar_sha256=ccac4a2ffdb6d5457b77cf56163a872c549bce61db7b8aaefa0ddf0dfda60ff4
+started_utc=2026-12-19T22:39:19Z
+2026-12-19T22:39:20Z 场景 S1：B0=2026-12-19T22:45:00Z，A 周期 5m，B 周期 15m（由 3 根 5m 聚合），标的 PIR5NKEEUSDT
+2026-12-19T22:39:20Z [PASS] S1 准备 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "5472a970-2cbe-4457-9884-ab48c3966a4c", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-19T22:39:20Z [PASS] S1 预热 5m K 线 6 根（十字星 100，覆盖最近两个完整的 15m 桶）：签名摄入返回 200（received=6）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIR5NKEEUSDT", "instrumentId": "BINANCE:SPOT:PIR5NKEEUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T22:25:00Z", "missingBarsIn72h": 858, "lagSeconds": 560}]}
+2026-12-19T22:39:20Z [PASS] 预热响应带回 instrumentId: {"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIR5NKEEUSDT", "instrumentId": "BINANCE:SPOT:PIR5NKEEUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T22:25:00Z", "missingBarsIn72h": 858, "lagSeconds": 560}]}
+2026-12-19T22:39:20Z [PASS] 预热后服务端已聚合出 2 根 15m K 线（未直接摄入 15m）: 15m rows=2
+2026-12-19T22:39:20Z [PASS] S1 准备 POST /api/v1/strategies 返回 201（r17-s1-two-PIR5NKEEUSDT）: status=201 body={"publicId": "52feb64a-e17f-4013-a2d6-fca01d0586f3", "name": "r17-s1-two-PIR5NKEEUSDT", "assetClass": "CRYPTO", "instrumentId": null, "interval": null, "status": "ACTIVE", "errorCount": 0, "lastError": null, "latestVersion": {"versionNo": 1, "dialect": "PYTHON", "sourceText": "\ndef on_bar(ctx):\n  
+2026-12-19T22:39:20Z [NOTE] S1 准备 策略 r17-s1-two-PIR5NKEEUSDT status=ACTIVE
+2026-12-19T22:39:20Z [PASS] 账户已入库: 5472a970-2cbe-4457-9884-ab48c3966a4c
+2026-12-19T22:39:20Z [PASS] A POST /api/v1/trade-tasks 返回 201（interval=5m amount=1000）: status=201 body={"publicId": "ea1b2494-6dfb-4385-8862-29fb812b64da", "name": "r17 S1 A 短周期 5m", "origin": "MANUAL", "archived": false, "accountPublicId": "5472a970-2cbe-4457-9884-ab48c3966a4c", "accountName": "r17 S1 PIR5NKEEUSDT", "accountCategory": "CRYPTO", "accountMode": "PAPER", "accountStatus": "ACTIVE", "str
+2026-12-19T22:39:20Z [PASS] A POST /enable POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "6ac09908-93f6-4be0-bb41-912d93e7b9a1"}}
+2026-12-19T22:39:20Z [PASS] B POST /api/v1/trade-tasks 返回 201（interval=15m amount=800）: status=201 body={"publicId": "b6736070-34dd-494d-972d-f5bbcc527470", "name": "r17 S1 B 长周期 15m", "origin": "MANUAL", "archived": false, "accountPublicId": "5472a970-2cbe-4457-9884-ab48c3966a4c", "accountName": "r17 S1 PIR5NKEEUSDT", "accountCategory": "CRYPTO", "accountMode": "PAPER", "accountStatus": "ACTIVE", "st
+2026-12-19T22:39:21Z [PASS] B POST /enable POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "6ac09908-93f6-4be0-bb41-912d93e7b9a1"}}
+2026-12-19T22:39:21Z [PASS] A 与 B 落在同一个资金桶: A=6ac09908-93f6-4be0-bb41-912d93e7b9a1 B=6ac09908-93f6-4be0-bb41-912d93e7b9a1
+2026-12-19T22:39:21Z [wait] 等待 641s 到 2026-12-19T22:50:02Z（5m#1）
+2026-12-19T22:50:02Z [PASS] 5m#1 十字星（2026-12-19T22:45:00Z → 2026-12-19T22:50:00Z，o=100 c=100）：签名摄入返回 200（received=1）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIR5NKEEUSDT", "instrumentId": "BINANCE:SPOT:PIR5NKEEUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T22:45:00Z", "missingBarsIn72h": 857, "lagSeconds": 2}]}
+2026-12-19T22:50:02Z [wait] 等待 300s 到 2026-12-19T22:55:02Z（5m#2）
+2026-12-19T22:55:02Z [PASS] 5m#2 十字星（跳空）（2026-12-19T22:50:00Z → 2026-12-19T22:55:00Z，o=104 c=104）：签名摄入返回 200（received=1）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIR5NKEEUSDT", "instrumentId": "BINANCE:SPOT:PIR5NKEEUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T22:50:00Z", "missingBarsIn72h": 856, "lagSeconds": 2}]}
+2026-12-19T22:55:02Z [wait] 等待 300s 到 2026-12-19T23:00:02Z（5m#3）
+2026-12-19T23:00:02Z [PASS] 5m#3 十字星；15m 桶 [B0, B0+15m) 完整 → 第 1 根 15m 开 100 收 104 → B 买入（2026-12-19T22:55:00Z → 2026-12-19T23:00:00Z，o=104 c=104）：签名摄入返回 200（received=1）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIR5NKEEUSDT", "instrumentId": "BINANCE:SPOT:PIR5NKEEUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T22:55:00Z", "missingBarsIn72h": 855, "lagSeconds": 2}]}
+2026-12-19T23:00:06Z [PASS] B 的开仓单成交（15m 信号，归因 B）: 订单 8a07e298 side=BUY dir=LONG effect=OPEN qty=0.686813180000000000 price=104.000000000000000000 alloc=337 task=352
+2026-12-19T23:00:06Z [PASS] B 持仓恰好一行且落在共享桶: [{"id": "131", "task": "352", "alloc": "337", "dir": "LONG", "qty": "0.686813180000000000", "avg": "104.000000000000000000", "margin": "35.714285360000000000"}]
+2026-12-19T23:00:06Z [PASS] B 的开仓单落在共享桶: {"id": "206", "public_id": "8a07e298-4dc8-4861-adad-cac0bbab3a31", "side": "BUY", "dir": "LONG", "effect": "OPEN", "status": "FILLED", "qty": "0.686813180000000000", "price": "104.000000000000000000", "otype": "MARKET", "limit": "", "alloc": "337", "task": "352", "reason": ""}
+2026-12-19T23:00:06Z [PASS] 前三根 5m 各自是十字星：A 没有仓位: [{"id": "131", "task": "352", "alloc": "337", "dir": "LONG", "qty": "0.686813180000000000", "avg": "104.000000000000000000", "margin": "35.714285360000000000"}]
+  … access token 已刷新
+2026-12-19T23:00:06Z [PASS] finally 停用交易 ea1b2494 并平仓返回 200: status=200 body={"publicId": "ea1b2494-6dfb-4385-8862-29fb812b64da", "name": "r17 S1 A 短周期 5m", "origin": "MANUAL", "archived": false, "accountPublicId": "5472a970-2cbe-4457-9884-ab48c3966a4c", "accountName": "r17 S1
+2026-12-19T23:00:06Z [PASS] finally 停用交易 b6736070 并平仓返回 200: status=200 body={"publicId": "b6736070-34dd-494d-972d-f5bbcc527470", "name": "r17 S1 B 长周期 15m", "origin": "MANUAL", "archived": false, "accountPublicId": "5472a970-2cbe-4457-9884-ab48c3966a4c", "accountName": "r17 S
+2026-12-19T23:00:51Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/018/evidence/r17-1-ownership-probe-s1-smoke-20261219T223919Z.json
+2026-12-19T23:00:51Z RESIDUAL_SECRET_SCAN(json)=clean
+
+[NOTE] S1 准备 策略 r17-s1-two-PIR5NKEEUSDT status=ACTIVE
+UTC_END=2026-12-19T23:00:51Z
+checksSummary: total=20 pass=20 fail=0 skipped=0
+20 PASS / 0 FAIL
+RESULT: PASS
+PROBE_EXIT=0
+finished_utc=2026-12-19T23:00:51Z

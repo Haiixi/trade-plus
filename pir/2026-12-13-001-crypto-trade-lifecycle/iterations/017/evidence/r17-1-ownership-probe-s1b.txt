@@ -1,0 +1,61 @@
+== R17-1 持仓按交易归属真实链路探测 scenario=S1b ==
+repo=/root/workspace/projects/trade-pulse
+run_dir=/tmp/tradepulse-paper-e2e
+output=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe-s1b.txt
+started_utc=2026-12-19T16:01:56Z
+2026-12-19T16:01:56Z 场景 S1b：B0=2026-12-19T16:15:00Z，A 周期 5m，B 周期 15m（由 3 根 5m 聚合），标的 PIRGBM9GUSDT
+2026-12-19T16:01:56Z [PASS] S1b 准备 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "1704aec6-7e54-4a9f-a5d5-540ca27f7998", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-19T16:01:56Z [PASS] S1b 预热 5m K 线 6 根（十字星 100，覆盖最近两个完整的 15m 桶）：签名摄入返回 200（received=6）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRGBM9GUSDT", "instrumentId": "BINANCE:SPOT:PIRGBM9GUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T15:55:00Z", "missingBarsIn72h": 858, "lagSeconds": 116}]}
+2026-12-19T16:01:56Z [PASS] 预热响应带回 instrumentId: {"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRGBM9GUSDT", "instrumentId": "BINANCE:SPOT:PIRGBM9GUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T15:55:00Z", "missingBarsIn72h": 858, "lagSeconds": 116}]}
+2026-12-19T16:01:57Z [PASS] 预热后服务端已聚合出 2 根 15m K 线（未直接摄入 15m）: 15m rows=2
+2026-12-19T16:01:57Z [PASS] S1b 准备 POST /api/v1/strategies 返回 201（r17-s1b-two-PIRGBM9GUSDT）: status=201 body={"publicId": "2bf442cc-e55c-4a02-a3e2-8a13d50f0ded", "name": "r17-s1b-two-PIRGBM9GUSDT", "assetClass": "CRYPTO", "instrumentId": null, "interval": null, "status": "ACTIVE", "errorCount": 0, "lastError": null, "latestVersion": {"versionNo": 1, "dialect": "PYTHON", "sourceText": "\ndef on_bar(ctx):\n 
+2026-12-19T16:01:57Z [NOTE] S1b 准备 策略 r17-s1b-two-PIRGBM9GUSDT status=ACTIVE
+2026-12-19T16:01:57Z [PASS] 账户已入库: 1704aec6-7e54-4a9f-a5d5-540ca27f7998
+2026-12-19T16:01:57Z [PASS] A POST /api/v1/trade-tasks 返回 201（interval=5m amount=1000）: status=201 body={"publicId": "45d2082f-62a8-4d1f-abd8-bcfb665371bf", "name": "r17 S1b A 短周期 5m（始终无仓位）", "origin": "MANUAL", "archived": false, "accountPublicId": "1704aec6-7e54-4a9f-a5d5-540ca27f7998", "accountName": "r17 S1b PIRGBM9GUSDT", "accountCategory": "CRYPTO", "accountMode": "PAPER", "accountStatus": "ACTI
+2026-12-19T16:01:57Z [PASS] A POST /enable POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "1e40e47f-34cc-4648-b82c-0a72554b7617"}}
+2026-12-19T16:01:57Z [PASS] B POST /api/v1/trade-tasks 返回 201（interval=15m amount=800）: status=201 body={"publicId": "8962b3a9-0e78-4468-9b4a-2167143bd91e", "name": "r17 S1b B 长周期 15m", "origin": "MANUAL", "archived": false, "accountPublicId": "1704aec6-7e54-4a9f-a5d5-540ca27f7998", "accountName": "r17 S1b PIRGBM9GUSDT", "accountCategory": "CRYPTO", "accountMode": "PAPER", "accountStatus": "ACTIVE", "
+2026-12-19T16:01:57Z [PASS] B POST /enable POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "1e40e47f-34cc-4648-b82c-0a72554b7617"}}
+2026-12-19T16:01:57Z [PASS] A 与 B 落在同一个资金桶: A=1e40e47f-34cc-4648-b82c-0a72554b7617 B=1e40e47f-34cc-4648-b82c-0a72554b7617
+2026-12-19T16:01:57Z [wait] 等待 1084s 到 2026-12-19T16:20:02Z（5m#1）
+2026-12-19T16:20:02Z [PASS] 5m#1 十字星（2026-12-19T16:15:00Z → 2026-12-19T16:20:00Z，o=100 c=100）：签名摄入返回 200（received=1）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRGBM9GUSDT", "instrumentId": "BINANCE:SPOT:PIRGBM9GUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T16:15:00Z", "missingBarsIn72h": 857, "lagSeconds": 2}]}
+2026-12-19T16:20:02Z [wait] 等待 300s 到 2026-12-19T16:25:02Z（5m#2）
+2026-12-19T16:25:02Z [PASS] 5m#2 十字星（跳空）（2026-12-19T16:20:00Z → 2026-12-19T16:25:00Z，o=104 c=104）：签名摄入返回 200（received=1）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRGBM9GUSDT", "instrumentId": "BINANCE:SPOT:PIRGBM9GUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T16:20:00Z", "missingBarsIn72h": 856, "lagSeconds": 2}]}
+2026-12-19T16:25:02Z [wait] 等待 300s 到 2026-12-19T16:30:02Z（5m#3）
+2026-12-19T16:30:02Z [PASS] 5m#3 十字星；15m 桶 [B0, B0+15m) 完整 → 第 1 根 15m 开 100 收 104 → B 买入（2026-12-19T16:25:00Z → 2026-12-19T16:30:00Z，o=104 c=104）：签名摄入返回 200（received=1）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRGBM9GUSDT", "instrumentId": "BINANCE:SPOT:PIRGBM9GUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T16:25:00Z", "missingBarsIn72h": 855, "lagSeconds": 2}]}
+2026-12-19T16:30:06Z [PASS] B 的开仓单成交（15m 信号，归因 B）: 订单 f8a3261c side=BUY dir=LONG effect=OPEN qty=0.686813180000000000 price=104.000000000000000000 alloc=332 task=346
+2026-12-19T16:30:06Z [PASS] B 持仓恰好一行且落在共享桶: [{"id": "120", "task": "346", "alloc": "332", "dir": "LONG", "qty": "0.686813180000000000", "avg": "104.000000000000000000", "margin": "35.714285360000000000"}]
+2026-12-19T16:30:06Z [PASS] B 的开仓单落在共享桶: {"id": "181", "public_id": "f8a3261c-9323-4acc-a2d7-da678dca485b", "side": "BUY", "dir": "LONG", "effect": "OPEN", "status": "FILLED", "qty": "0.686813180000000000", "price": "104.000000000000000000", "otype": "MARKET", "limit": "", "alloc": "332", "task": "346", "reason": ""}
+2026-12-19T16:30:06Z [PASS] A 没有任何仓位: [{"id": "120", "task": "346", "alloc": "332", "dir": "LONG", "qty": "0.686813180000000000", "avg": "104.000000000000000000", "margin": "35.714285360000000000"}]
+2026-12-19T16:30:06Z [wait] 等待 295s 到 2026-12-19T16:35:02Z（5m#4）
+2026-12-19T16:35:02Z [PASS] 5m#4 下跌 → 没有多头仓位的 A 收到 SELL；不是 15m 桶边界，B 不评估（2026-12-19T16:30:00Z → 2026-12-19T16:35:00Z，o=104 c=100）：签名摄入返回 200（received=1）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRGBM9GUSDT", "instrumentId": "BINANCE:SPOT:PIRGBM9GUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T16:30:00Z", "missingBarsIn72h": 854, "lagSeconds": 2}]}
+2026-12-19T16:36:02Z [PASS] A 没有多头仓位却收到 SELL：不产生任何平仓单: [{"id": "187", "public_id": "45ceb242-a1b5-4161-a3b4-4d00a23b5ecc", "side": "SELL", "dir": "SHORT", "effect": "OPEN", "status": "FILLED", "qty": "0.714285710000000000", "price": "100.000000000000000000", "otype": "MARKET", "limit": "", "alloc": "332", "task": "343", "reason": ""}]
+2026-12-19T16:36:02Z [PASS] B 的多头份额行逐字段不变（没有被 A 的反向信号关掉）: [{"id": "120", "task": "346", "alloc": "332", "dir": "LONG", "qty": "0.686813180000000000", "avg": "104.000000000000000000", "margin": "35.714285360000000000"}, {"id": "124", "task": "343", "alloc": "332", "dir": "SHORT", "qty": "0.714285710000000000", "avg": "100.000000000000000000", "margin": "35.714285500000000000"}]
+2026-12-19T16:36:02Z [PASS] B 名下没有新订单: [{"id": "187", "public_id": "45ceb242-a1b5-4161-a3b4-4d00a23b5ecc", "side": "SELL", "dir": "SHORT", "effect": "OPEN", "status": "FILLED", "qty": "0.714285710000000000", "price": "100.000000000000000000", "otype": "MARKET", "limit": "", "alloc": "332", "task": "343", "reason": ""}]
+2026-12-19T16:36:02Z [PASS] 新订单（如有）全部归因 A 且落在共享桶: [{"id": "187", "public_id": "45ceb242-a1b5-4161-a3b4-4d00a23b5ecc", "side": "SELL", "dir": "SHORT", "effect": "OPEN", "status": "FILLED", "qty": "0.714285710000000000", "price": "100.000000000000000000", "otype": "MARKET", "limit": "", "alloc": "332", "task": "343", "reason": ""}]
+2026-12-19T16:36:02Z [PASS] A 按原有规则形成的份额（开出的空头）归因 A，没有借用 B 的多头: [{"id": "120", "task": "346", "alloc": "332", "dir": "LONG", "qty": "0.686813180000000000", "avg": "104.000000000000000000", "margin": "35.714285360000000000"}, {"id": "124", "task": "343", "alloc": "332", "dir": "SHORT", "qty": "0.714285710000000000", "avg": "100.000000000000000000", "margin": "35.714285500000000000"}]
+2026-12-19T16:36:02Z [PASS] 现金变化 = A 自己新份额占用的保证金（B 的份额与现金不涉及）: cash=9928.571429140000000000 before=9964.285714640000000000 A_margin=35.714285500000000000
+  … access token 已刷新
+2026-12-19T16:36:02Z [PASS] B 的交易状态不受影响（RUNNING / enabled）: {"status": "RUNNING", "enabled": true, "pauseReason": null}
+2026-12-19T16:36:02Z [NOTE] A 的计划 1 条：[{"status": "EXECUTED", "executionNote": null}]
+2026-12-19T16:36:02Z [NOTE] A 的影子订单：[]
+2026-12-19T16:36:02Z [wait] 等待 239s 到 2026-12-19T16:40:02Z（5m#5）
+2026-12-19T16:40:02Z [PASS] 5m#5 十字星（2026-12-19T16:35:00Z → 2026-12-19T16:40:00Z，o=100 c=100）：签名摄入返回 200（received=1）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRGBM9GUSDT", "instrumentId": "BINANCE:SPOT:PIRGBM9GUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T16:35:00Z", "missingBarsIn72h": 853, "lagSeconds": 2}]}
+2026-12-19T16:40:02Z [wait] 等待 300s 到 2026-12-19T16:45:02Z（5m#6）
+2026-12-19T16:45:02Z [PASS] 5m#6 十字星；第 2 根 15m 开 104 收 104 → B 无信号（2026-12-19T16:40:00Z → 2026-12-19T16:45:00Z，o=104 c=104）：签名摄入返回 200（received=1）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRGBM9GUSDT", "instrumentId": "BINANCE:SPOT:PIRGBM9GUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T16:40:00Z", "missingBarsIn72h": 852, "lagSeconds": 2}]}
+2026-12-19T16:45:47Z [PASS] 场景结束：B 的份额行仍逐字段不变: [{"id": "120", "task": "346", "alloc": "332", "dir": "LONG", "qty": "0.686813180000000000", "avg": "104.000000000000000000", "margin": "35.714285360000000000"}, {"id": "124", "task": "343", "alloc": "332", "dir": "SHORT", "qty": "0.714285710000000000", "avg": "100.000000000000000000", "margin": "35.714285500000000000"}]
+2026-12-19T16:45:47Z [PASS] 场景结束：始终没有平仓单: [{"id": "181", "public_id": "f8a3261c-9323-4acc-a2d7-da678dca485b", "side": "BUY", "dir": "LONG", "effect": "OPEN", "status": "FILLED", "qty": "0.686813180000000000", "price": "104.000000000000000000", "otype": "MARKET", "limit": "", "alloc": "332", "task": "346", "reason": ""}, {"id": "187", "public_id": "45ceb242-a1b5-4161-a3b4-4d00a23b5ecc", "side": "SELL", "dir": "SHORT", "effect": "OPEN", "status": "FILLED", "qty": "0.714285710000000000", "price": "100.000000000000000000", "otype": "MARKET", "limit": "", "alloc": "332", "task": "343", "reason": ""}]
+2026-12-19T16:45:47Z [PASS] finally 停用交易 45d2082f 并平仓返回 200: status=200 body={"publicId": "45d2082f-62a8-4d1f-abd8-bcfb665371bf", "name": "r17 S1b A 短周期 5m（始终无仓位）", "origin": "MANUAL", "archived": false, "accountPublicId": "1704aec6-7e54-4a9f-a5d5-540ca27f7998", "accountName":
+2026-12-19T16:45:47Z [PASS] finally 停用交易 8962b3a9 并平仓返回 200: status=200 body={"publicId": "8962b3a9-0e78-4468-9b4a-2167143bd91e", "name": "r17 S1b B 长周期 15m", "origin": "MANUAL", "archived": false, "accountPublicId": "1704aec6-7e54-4a9f-a5d5-540ca27f7998", "accountName": "r17 
+2026-12-19T16:46:32Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe-s1b-20261219T160156Z.json
+2026-12-19T16:46:32Z RESIDUAL_SECRET_SCAN(json)=clean
+
+[NOTE] S1b 准备 策略 r17-s1b-two-PIRGBM9GUSDT status=ACTIVE
+[NOTE] A 的计划 1 条：[{"status": "EXECUTED", "executionNote": null}]
+[NOTE] A 的影子订单：[]
+UTC_END=2026-12-19T16:46:32Z
+checksSummary: total=32 pass=32 fail=0 skipped=0
+32 PASS / 0 FAIL
+RESULT: PASS
+RESIDUAL_SECRET_SCAN: clean
+JSON_SCAN=RESIDUAL_SECRET_SCAN: clean
+WRAPPER_EXIT=0

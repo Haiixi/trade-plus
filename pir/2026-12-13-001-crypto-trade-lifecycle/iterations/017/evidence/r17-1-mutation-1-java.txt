@@ -1,0 +1,77 @@
+UTC: 2026-12-18T20:22:11Z
+Mutation 1: 去掉 SignalPlanPoller.closeOppositeLong 与 PositionPlanService.positionOfBucket / tagPosition 的 trade_task_id 过滤
+--- diff ---
+--- /tmp/r17-mut-backup/SignalPlanPoller.java	2026-12-19 04:21:55.271287111 +0800
++++ tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java	2026-12-19 04:22:03.589487117 +0800
+@@ -377,7 +377,6 @@
+                 .findAllByAccountIdAndInstrumentId(ctx.accountId(), signal.getInstrumentId());
+         String targetDirection = side == Side.SHORT ? "LONG" : "SHORT";
+         List<Position> opposite = positions.stream()
+-                .filter(position -> Objects.equals(ctx.tradeTaskId(), position.getTradeTaskId()))
+                 .filter(position -> targetDirection.equalsIgnoreCase(position.getDirection()))
+                 .filter(position -> position.getQuantity() != null && position.getQuantity().signum() > 0)
+                 .toList();
+--- /tmp/r17-mut-backup/PositionPlanService.java	2026-12-19 04:21:55.272287135 +0800
++++ tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanService.java	2026-12-19 04:22:03.590487141 +0800
+@@ -437,7 +437,6 @@
+                                 plan.getAccountId(), plan.getInstrumentId(),
+                                 plan.getAllocationId(), direction);
+         List<Position> matched = rows.stream()
+-                .filter(p -> Objects.equals(plan.getTradeTaskId(), p.getTradeTaskId()))
+                 .toList();
+         if (matched.size() > 1) {
+             log.error("计划 {} 对应交易 {} 在桶 {} 方向 {} 出现 {} 行份额，数据异常，失败关闭",
+@@ -692,7 +691,6 @@
+                         .findAllByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
+                                 account.getId(), plan.getInstrumentId(), plan.getAllocationId(), direction);
+         List<Position> matched = rows.stream()
+-                .filter(p -> Objects.equals(plan.getTradeTaskId(), p.getTradeTaskId()))
+                 .toList();
+         if (matched.size() > 1) {
+             log.warn("计划 {} 对应交易 {} 在桶 {} 方向 {} 出现 {} 行份额，跳过打标",
+--- command ---
+mvn -o -B -pl tradepulse-bootstrap -Dtest=SignalPlanPollerTest,PositionPlanServiceTest test
+Exit code: 1
+[ERROR] Tests run: 34, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 21.45 s <<< FAILURE! -- in com.tradepulse.position.service.SignalPlanPollerTest
+[ERROR] com.tradepulse.position.service.SignalPlanPollerTest.closeOppositeLongOnlyClosesOwnTradeShare -- Time elapsed: 0.224 s <<< FAILURE!
+java.lang.AssertionError: 
+Expected size: 1 but was: 2 in:
+[ERROR] com.tradepulse.position.service.SignalPlanPollerTest.closeOppositeLongWithoutOwnShareLeavesOtherTradeAndUnownedRows -- Time elapsed: 0.120 s <<< FAILURE!
+java.lang.AssertionError: 
+Expecting empty but was: [com.tradepulse.paper.domain.Order@93973df,
+[ERROR] Tests run: 34, Failures: 0, Errors: 2, Skipped: 0, Time elapsed: 2.564 s <<< FAILURE! -- in com.tradepulse.position.service.PositionPlanServiceTest
+[ERROR] com.tradepulse.position.service.PositionPlanServiceTest.executeReverseSignalClosesOnlyOwnShareNotOtherTrade -- Time elapsed: 0.004 s <<< ERROR!
+[ERROR] com.tradepulse.position.service.PositionPlanServiceTest.executeReverseSignalWithoutOwnShareOpensInsteadOfClosingOtherTrade -- Time elapsed: 0.004 s <<< ERROR!
+[ERROR] Failures: 
+[ERROR]   SignalPlanPollerTest.closeOppositeLongOnlyClosesOwnTradeShare:447 
+Expected size: 1 but was: 2 in:
+[ERROR]   SignalPlanPollerTest.closeOppositeLongWithoutOwnShareLeavesOtherTradeAndUnownedRows:500 
+Expecting empty but was: [com.tradepulse.paper.domain.Order@93973df,
+[ERROR] Errors: 
+[ERROR]   PositionPlanServiceTest.executeReverseSignalClosesOnlyOwnShareNotOtherTrade:459 » IllegalState multiple position shares for one trade and bucket
+[ERROR]   PositionPlanServiceTest.executeReverseSignalWithoutOwnShareOpensInsteadOfClosingOtherTrade:495 » NullPointer Cannot invoke "com.tradepulse.paper.dto.response.OrderResponse.publicId()" because "order" is null
+[ERROR] Tests run: 68, Failures: 2, Errors: 2, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+[ERROR] 
+[ERROR] See /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+Restore check (sha256sum before vs after, byte-identical):
+44a5bd330b730f49e389f69780da352a8a8cc2487f4c8fa261018ffb57d600c0  SignalPlanPoller.java (backup)
+44a5bd330b730f49e389f69780da352a8a8cc2487f4c8fa261018ffb57d600c0  SignalPlanPoller.java (restored)
+4f13c9104bbf24d7342cb6bc604cda7f3d4262ffc3f8fe84d8a9babfcaf5f717  PositionPlanService.java (backup)
+4f13c9104bbf24d7342cb6bc604cda7f3d4262ffc3f8fe84d8a9babfcaf5f717  PositionPlanService.java (restored)
+--- post-restore rerun ---
+mvn -o -B -pl tradepulse-bootstrap -Dtest=SignalPlanPollerTest,PositionPlanServiceTest test
+Exit code: 0
+[INFO] Tests run: 34, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 21.75 s -- in com.tradepulse.position.service.SignalPlanPollerTest
+[INFO] Tests run: 34, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.658 s -- in com.tradepulse.position.service.PositionPlanServiceTest
+[INFO] Tests run: 68, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS

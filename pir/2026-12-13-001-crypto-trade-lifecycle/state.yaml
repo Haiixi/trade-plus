@@ -1,8 +1,8 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: ITERATING
-status: CHANGES_REQUESTED
+phase: READY_FOR_REVIEW
+status: IMPLEMENTING
 iteration: 18
 planning_source: PIR
 acp_source: null
@@ -11,7 +11,7 @@ workspace:
   root: "."
   branch: features/261213-trend-smc-full-chain
   base_revision: be198625602b82572dfd27949afd4f08a233f338
-  current_revision: 239ed577c354c2e994f3744b0eddafe813a7ce99
+  current_revision: f256c84436285911973254a17cbe9364830b59bf
   baseline_dirty_files:
     - gui-test-screenshots-r11/
     - gui-test-screenshots-r2/
@@ -69,7 +69,7 @@ artifacts:
   implementation_prompt: implementation-prompt.md
   acp_plan: null
   repair_prompt: iterations/018/repair-prompt.md
-  implementation_report: null
+  implementation_report: iterations/018/implementation-report.md
   review_report: iterations/017/review-report.md
 history:
   - iteration: 1
@@ -259,7 +259,7 @@ history:
     failed_round_items: [R17-1]
     open_findings: [F-16, F-17, F-18, F-19]
     executor_score: 55
-next_action: 第 18 轮实施者按 iterations/018/repair-prompt.md 修复 F-16 至 F-19（R18-1 至 R18-3），同时补齐第 17 轮 R17-1 的确定性测试、真实链路、变异和全量回归证据；提交源码、iterations/018/implementation-report.md 与证据并推送，随后由独立评审复核。
+next_action: 第 18 轮实施完成（COMPLETED），等待独立评审（A）：评审 iterations/018/implementation-report.md 与 iterations/018/evidence/，源码提交 f256c844（已推送，17 个文件）。必达项 R18-1 / R18-2 / R18-3 均有证据：F-16 至 F-19 的修复与确定性测试；Java 聚焦 68 / 相邻 47 / 引擎契约 28（真实 PostgreSQL），Python 全量 880 passed，Web 450 pass；Java 全量 1260 中 1256 通过，4 个出网相关失败在出网可达时复跑 26 / 26（如实记录，不是一次全绿的运行）；变异 7 项全部被测试抓住；隔离 PAPER 栈（第 18 轮构建）真实链路：第 17 轮六个场景原样复跑 212 项、S6 76 项、S7 59 项全过。随本轮补推了第 17 轮实施报告与证据（79 个文件，原字节未改）。提请评审知悉：无归属旧持仓不再借用交易计划、后端与执行引擎须同批升级到 V66、已有错误标签不改写、标签对账只扫前 200 行持仓属既有行为、隔离验收库以乱序方式补了 V63。A 评审时请一并更正 history 第 17 轮条目的 implementation_report（现为 null，应为 iterations/017/implementation-report.md）。隔离栈 r18-java / r18-runner / r18-engine 保持运行在第 18 轮构建上供复验。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
   - 实盘首发选择哪个交易所及现货或永续，由此决定开平仓、杠杆、保护单和测试环境。

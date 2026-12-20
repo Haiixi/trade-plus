@@ -1,0 +1,61 @@
+== 第 18 轮构建隔离栈 jar（仓库外副本；r18-java） ==
+生成时间（UTC）: 2026-12-19T22:16:06Z
+HEAD: 6934ae7f719848273d2c63f54f81662af5c81223 branch: features/261213-trend-smc-full-chain
+源码 = HEAD + 第 18 轮未提交改动（变异检查尚未开始，代码为验收后的最终状态）
+--- 构建时 tradepulse-bootstrap/src/main 相对 HEAD 的改动文件及 SHA-256 ---
+42859f468b4303fa590562a06924ccc096881178eea44e8379a1d41ac06e7c29  tradepulse-bootstrap/src/main/java/com/tradepulse/paper/service/PaperPositionViewService.java
+66698cd8164499ff9e388218e67de5df24369174060af3a2e1c3ab96f4830b3d  tradepulse-bootstrap/src/main/java/com/tradepulse/position/domain/PositionPlanMatcher.java
+0e4e67c9df50f0c0a12acb3606b9e822202ed439c1a2984d59f720da26f333b5  tradepulse-bootstrap/src/main/java/com/tradepulse/position/repo/PositionPlanRepository.java
+8c115a2e7a664a404fdc4e20c331d0ace17e08419c075e764ad0db7511d05d97  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionRiskMonitor.java
+b76398428f6d095554a5615db48a10077e8f3b2ec28cee7aa9ee02ebc88c87b8  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionTagReconciler.java
+运行时引擎代码（r18-engine 直接从工作区运行，不进 jar）:
+8e11a88dbbf67c3caaf4590e52ebd1b2b553add97681a297fd06dcce8a60a9e8  runtime/python/tradepulse_runtime/execution_engine/db.py
+e96ba59ed882ff0df20137a54829d97f573e8a40d0aba4f7d75cb45642525b2b  runtime/python/tradepulse_runtime/execution_engine/engine.py
+构建副本: /root/.cache/pir-acceptance/r18/jarbuild（pom.xml、.mvn、tradepulse-bootstrap/pom.xml、src/main；仓库内不执行 package）
+副本内源码文件数: 660（仓库内: 660）
+命令: mvn -o -B -pl tradepulse-bootstrap -Dmaven.test.skip=true package
+[INFO] --- maven-jar-plugin:3.5.0:jar (default-jar) @ tradepulse-bootstrap ---
+[INFO] Building jar: /root/.cache/pir-acceptance/r18/jarbuild/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+[INFO] 
+[INFO] --- spring-boot-maven-plugin:4.1.0:repackage (repackage) @ tradepulse-bootstrap ---
+[INFO] Replacing main artifact /root/.cache/pir-acceptance/r18/jarbuild/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to /root/.cache/pir-acceptance/r18/jarbuild/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar.original
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  14.651 s
+[INFO] Finished at: 2026-12-20T06:16:22+08:00
+[INFO] ------------------------------------------------------------------------
+MVN_EXIT=0
+-- jar --
+-rw-r--r-- 1 root root 66670039 Dec 20 06:16 /root/.cache/pir-acceptance/r18/deploy/tradepulse-bootstrap-r18.jar
+ccac4a2ffdb6d5457b77cf56163a872c549bce61db7b8aaefa0ddf0dfda60ff4  /root/.cache/pir-acceptance/r18/deploy/tradepulse-bootstrap-r18.jar
+-- 迁移与内容检查（Python zipfile；本机无 unzip，改用它读取）--
+PASS  V66__positions_trade_task.sql in jar: True
+PASS  highest migration is V66 (no V67+ shipped): True
+PASS  paper/domain/Position.class present: True
+PASS  paper/service/PaperPositionViewService.class present: True
+PASS  paper/service/PaperPositionService.class present: True
+PASS  position/service/PositionRiskMonitor.class present: True
+PASS  position/service/PositionTagReconciler.class present: True
+PASS  position/domain/PositionPlanMatcher.class present: True
+PASS  position/repo/PositionPlanRepository.class present: True
+PASS  alert/service/AlertEventService.class present: True
+PASS  trade/service/TradeTaskService.class present: True
+PASS  r18: payload key "tradeTaskId" in PositionRiskMonitor.class: True
+PASS  r18: static selector "findExecutedCandidatesFor" defined in PositionPlanRepository.class: True
+PASS  r18: owned finder "AndTradeTaskIdOrderByCreatedAtDesc" defined in PositionPlanRepository.class: True
+PASS  r18: unowned finder "AndTradeTaskIdIsNullOrderByCreatedAtDesc" defined in PositionPlanRepository.class: True
+PASS  r18: removed global finder "findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc" absent from PositionPlanRepository.class: True
+PASS  r18: PositionRiskMonitor.class calls findExecutedCandidatesFor: True
+PASS  r18: PositionRiskMonitor.class does not call the removed global finder: True
+PASS  r18: PositionTagReconciler.class calls findExecutedCandidatesFor: True
+PASS  r18: PositionTagReconciler.class does not call the removed global finder: True
+PASS  r18: PaperPositionViewService.class calls findExecutedCandidatesFor: True
+PASS  r18: PaperPositionViewService.class does not call the removed global finder: True
+ALL_JAR_CHECKS_PASS=True
+-- jar sha256 --
+ccac4a2ffdb6d5457b77cf56163a872c549bce61db7b8aaefa0ddf0dfda60ff4  /root/.cache/pir-acceptance/r18/deploy/tradepulse-bootstrap-r18.jar
+-- 常驻服务 jar 未被触碰（修改时间与 SHA-256 与构建前一致）--
+-rw-r--r-- 1 root root 66640603 2026-12-14 17:24:16.671763261 +0800 tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+0b5527d31665e7da39d2f2ebb83e87cfedc304476007f87d0059c5b0862e4459  tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
