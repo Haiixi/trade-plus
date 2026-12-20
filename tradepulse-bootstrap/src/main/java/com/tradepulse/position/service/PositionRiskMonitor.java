@@ -67,7 +67,10 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>交易归属（V66 D3「仅本交易」）：止损止盈计划候选先在仓库查询层按持仓的 {@code trade_task_id}
  * 等值过滤（无归属持仓取 {@code trade_task_id IS NULL} 的计划），匹配器再做运行时归属防御；
- * 告警事件键含计划 publicId，不同计划 / 交易的事件不会在 {@code AlertEventService} 聚合为一条。
+ * 持久告警事件键 {@code sl-tp:<accountId>:<instrumentId>:<planPublicId>:<positionId>:<kind>}
+ * 含计划 publicId 与持仓行 id，不同持仓即使共享同一计划也不会在 {@code AlertEventService}
+ * 被合并为一条；同持仓同计划重复触发仍受进程内去重与静默窗口节流。持仓行没有 id（未持久化）时
+ * 拒绝发布，避免落一把可能与同计划其他持仓相同的键。
  * 单个账户 / 单个持仓出错只记日志，不影响其它账户。
  */
 @Component
@@ -305,10 +308,8 @@ public class PositionRiskMonitor {
                 return !openDirections.getOrDefault(key.instrumentId(), Set.of()).contains(direction);
             }
             if (key.scope().startsWith("plan:")) {
-                // 止损止盈键按持仓份额身份判断；夹具中无 id 的持仓行退回按标的判断
-                return key.positionId() == null
-                        ? !openInstruments.contains(key.instrumentId())
-                        : !openPositionIds.contains(key.positionId());
+                // 止损止盈键绑定持仓行 id（无 id 的持仓不发布告警），按持仓份额判断
+                return !openPositionIds.contains(key.positionId());
             }
             return !openInstruments.contains(key.instrumentId());
         });
@@ -384,6 +385,12 @@ public class PositionRiskMonitor {
             String triggerLabel,
             String verb,
             String kind) {
+        if (position.getId() == null) {
+            // 无持仓行 id 无法与同计划的其他持仓区分，拒绝发布而不是回退成不含持仓身份的旧键
+            log.warn("账户 {} 持仓 {} 无持久化 id，跳过止损止盈告警以免与同计划的其他持仓合并",
+                    account.getId(), position.getInstrumentId());
+            return;
+        }
         if (activeAlerts.putIfAbsent(dedupKey, Boolean.TRUE) != null) {
             return;
         }
@@ -404,11 +411,10 @@ public class PositionRiskMonitor {
                             + ",\"planPublicId\":\"" + plan.getPublicId() + "\""
                             + ",\"tradeTaskId\":" + (plan.getTradeTaskId() == null
                                     ? "null" : plan.getTradeTaskId())
-                            + ",\"positionId\":" + (position.getId() == null
-                                    ? "null" : position.getId())
+                            + ",\"positionId\":" + position.getId()
                             + ",\"kind\":\"" + kind + "\"}",
-                    "sl-tp:" + account.getId() + ":" + instrumentId + ":"
-                            + plan.getPublicId() + ":" + kind);
+                    stopTakeProfitEventKey(
+                            account.getId(), instrumentId, plan.getPublicId(), position.getId(), kind));
         } catch (RuntimeException ex) {
             // 发送失败时移除去重键，下一轮可重试
             activeAlerts.remove(dedupKey);
@@ -595,6 +601,17 @@ public class PositionRiskMonitor {
             return "LONG".equalsIgnoreCase(String.valueOf(side));
         }
         return position.getQuantity().signum() > 0;
+    }
+
+    /**
+     * 止损止盈持久事件键：含计划 publicId 与持仓行 id，不同持仓共享同一计划也不会在
+     * {@code AlertEventService} 合并。最坏 159 字符（{@code sl-tp:} 6 + 账户 id 19 + 冒号
+     * + 标的 64 + 冒号 + UUID 36 + 冒号 + 持仓 id 19 + 冒号 + {@code TAKE_PROFIT} 11），
+     * 小于 {@code alert_events.event_key} 的 160。
+     */
+    static String stopTakeProfitEventKey(
+            Long accountId, String instrumentId, UUID planPublicId, Long positionId, String kind) {
+        return "sl-tp:" + accountId + ":" + instrumentId + ":" + planPublicId + ":" + positionId + ":" + kind;
     }
 
     /** 计划周期对应的 K 线周期：SCALP→5m、INTRADAY→1h、SWING→4h、POSITION→1d，其余 1h。 */

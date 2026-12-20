@@ -59,4 +59,17 @@ public interface PositionRepository extends JpaRepository<Position, Long> {
 
     @org.springframework.data.jpa.repository.Query(value = "select close from candles where instrument_id = :instrumentId order by open_time desc limit 1", nativeQuery = true)
     java.math.BigDecimal latestClose(@org.springframework.data.repository.query.Param("instrumentId") String instrumentId);
+
+    /**
+     * 持仓标签对账候选（按主键键集分页）：有交易归属的持仓（不论是否已有标签，需要核对/纠正）
+     * 与尚无标签的持仓（有归属或无归属旧持仓）。
+     */
+    @org.springframework.data.jpa.repository.Query(
+            "select p from Position p where p.id > :lastId"
+                    + " and (p.tradeTaskId is not null or not exists"
+                    + " (select t.id from PositionTag t where t.positionId = p.id))"
+                    + " order by p.id")
+    List<Position> findTagReconcileCandidatesAfter(
+            @org.springframework.data.repository.query.Param("lastId") Long lastId,
+            org.springframework.data.domain.Pageable pageable);
 }

@@ -1,7 +1,11 @@
 package com.tradepulse.position.service;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -23,10 +27,11 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 持仓标签对账：PAPER 成交后（或任何外部成交链路）出现持仓时，
  * 用同一交易归属下最近一次 EXECUTED 计划补齐 {@code position_tags}（设计 §5.3 账本）。
- * 无归属旧持仓只匹配无交易归属的计划（V66 D3），不会借用其他交易的计划。
+ * 有归属持仓已有标签时按本交易计划原地重算（字段不一致才更新，保留原行 id/createdAt）；
+ * 无归属旧持仓只匹配无交易归属的计划（V66 D3），已有标签保留、不会借用其他交易的计划。
  *
  * <p>成交与下单在时间上是分离的：执行计划时只生成订单，持仓要等成交才出现，
- * 所以用对账补齐而不是在 execute 里同步写标签。
+ * 所以用对账补齐而不是在 execute 里同步写标签。对账按键集游标分页遍历全部候选持仓。
  */
 @Component
 @RequiredArgsConstructor
@@ -42,38 +47,97 @@ public class PositionTagReconciler {
     @Scheduled(fixedDelayString = "${tradepulse.position.tag-reconcile-millis:60000}")
     @Transactional
     public void reconcile() {
-        List<Position> positions = positionRepository.findAll(PageRequest.of(0, BATCH)).getContent();
+        long lastId = 0L;
+        int checked = 0;
         int tagged = 0;
-        for (Position position : positions) {
-            if (positionTagRepository.findByPositionId(position.getId()).isPresent()) {
-                continue;
+        int corrected = 0;
+        while (true) {
+            List<Position> positions = positionRepository.findTagReconcileCandidatesAfter(
+                    lastId, PageRequest.of(0, BATCH));
+            if (positions == null || positions.isEmpty()) {
+                break;
             }
-            // 多空并存 / 同向多桶：先按交易归属在仓库查询内过滤，再按持仓方向挑计划，优先同一资金桶
-            List<PositionPlan> plans = PositionPlanRepository.findExecutedCandidatesFor(
-                    planRepository,
-                    position.getAccountId(),
-                    position.getInstrumentId(),
-                    position.getTradeTaskId());
-            PositionTag tag = PositionPlanMatcher.latestFor(plans, position)
-                    .map(plan -> buildTag(position, plan))
-                    .orElse(null);
-            if (tag == null) {
-                continue;
+            List<Long> positionIds = positions.stream().map(Position::getId).toList();
+            Map<Long, PositionTag> tagsByPositionId = new HashMap<>();
+            for (PositionTag tag : positionTagRepository.findByPositionIdIn(positionIds)) {
+                tagsByPositionId.put(tag.getPositionId(), tag);
             }
-            positionTagRepository.save(tag);
-            tagged++;
+            for (Position position : positions) {
+                checked++;
+                PositionTag existing = tagsByPositionId.get(position.getId());
+                if (existing != null && position.getTradeTaskId() == null) {
+                    // 无归属旧持仓无法判定归属：保留原标签，不猜测、不借用交易计划
+                    continue;
+                }
+                // 多空并存 / 同向多桶：先按交易归属在仓库查询内过滤，再按持仓方向挑计划，优先同一资金桶
+                List<PositionPlan> plans = PositionPlanRepository.findExecutedCandidatesFor(
+                        planRepository,
+                        position.getAccountId(),
+                        position.getInstrumentId(),
+                        position.getTradeTaskId());
+                Optional<PositionPlan> matched = PositionPlanMatcher.latestFor(plans, position);
+                if (matched.isEmpty()) {
+                    continue;
+                }
+                PositionPlan plan = matched.get();
+                Layer layer = layerFor(plan);
+                String period = periodOf(plan);
+                BigDecimal riskAmount = riskAmountOf(plan);
+                BigDecimal riskPct = riskPctOf(plan);
+                if (existing == null) {
+                    PositionTag tag = PositionTag.of(position.getId(), layer);
+                    tag.setPeriod(period);
+                    tag.setRiskAmount(riskAmount);
+                    tag.setRiskPct(riskPct);
+                    positionTagRepository.save(tag);
+                    tagged++;
+                    continue;
+                }
+                if (!sameTag(existing, layer, period, riskAmount, riskPct)) {
+                    // 原地纠正同一行，保留 id / createdAt，只改不一致字段
+                    if (!Objects.equals(existing.getLayer(), layer.name())) {
+                        existing.setLayer(layer.name());
+                    }
+                    if (!Objects.equals(existing.getPeriod(), period)) {
+                        existing.setPeriod(period);
+                    }
+                    if (!decimalEquals(existing.getRiskAmount(), riskAmount)) {
+                        existing.setRiskAmount(riskAmount);
+                    }
+                    if (!decimalEquals(existing.getRiskPct(), riskPct)) {
+                        existing.setRiskPct(riskPct);
+                    }
+                    positionTagRepository.save(existing);
+                    corrected++;
+                }
+            }
+            long nextLastId = positions.get(positions.size() - 1).getId();
+            if (nextLastId <= lastId) {
+                break;
+            }
+            lastId = nextLastId;
+            if (positions.size() < BATCH) {
+                break;
+            }
         }
-        if (tagged > 0) {
-            log.info("持仓标签对账：补写 {} 笔", tagged);
+        if (tagged > 0 || corrected > 0) {
+            log.info("持仓标签对账：核对 {} 行，补写 {} 笔，纠正 {} 笔", checked, tagged, corrected);
         }
     }
 
-    private PositionTag buildTag(Position position, PositionPlan plan) {
-        Layer layer = layerFor(plan);
-        PositionTag tag = PositionTag.of(position.getId(), layer);
-        tag.setPeriod(periodOf(plan));
-        tag.setRiskAmount(riskAmountOf(plan));
-        return tag;
+    private static boolean sameTag(
+            PositionTag tag, Layer layer, String period, BigDecimal riskAmount, BigDecimal riskPct) {
+        return Objects.equals(tag.getLayer(), layer.name())
+                && Objects.equals(tag.getPeriod(), period)
+                && decimalEquals(tag.getRiskAmount(), riskAmount)
+                && decimalEquals(tag.getRiskPct(), riskPct);
+    }
+
+    private static boolean decimalEquals(BigDecimal left, BigDecimal right) {
+        if (left == null || right == null) {
+            return left == null && right == null;
+        }
+        return left.compareTo(right) == 0;
     }
 
     static Layer layerFor(PositionPlan plan) {
@@ -96,8 +160,16 @@ public class PositionTagReconciler {
     }
 
     static BigDecimal riskAmountOf(PositionPlan plan) {
+        return computedDecimalOf(plan, "riskBudget");
+    }
+
+    static BigDecimal riskPctOf(PositionPlan plan) {
+        return computedDecimalOf(plan, "riskPct");
+    }
+
+    private static BigDecimal computedDecimalOf(PositionPlan plan, String key) {
         String computed = plan.getComputed();
-        int idx = computed == null ? -1 : computed.indexOf("\"riskBudget\"");
+        int idx = computed == null ? -1 : computed.indexOf("\"" + key + "\"");
         if (idx < 0) {
             return null;
         }

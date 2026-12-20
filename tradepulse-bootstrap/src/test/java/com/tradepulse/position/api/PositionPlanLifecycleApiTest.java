@@ -453,7 +453,7 @@ class PositionPlanLifecycleApiTest {
         assertThat(events).hasSize(1);
         assertThat(events.get(0).getEventKey())
                 .isEqualTo("sl-tp:" + account.getId() + ":" + instrumentId + ":"
-                        + planA.getPublicId() + ":STOP_LOSS");
+                        + planA.getPublicId() + ":" + ownedPosition.getId() + ":STOP_LOSS");
         assertThat(events.get(0).getBody()).contains("止损价 90").doesNotContain("止损价 55");
     }
 
@@ -513,7 +513,7 @@ class PositionPlanLifecycleApiTest {
         assertThat(events).hasSize(1);
         AlertEvent event = events.get(0);
         assertThat(event.getEventKey())
-                .isEqualTo(keyPrefix + planA.getPublicId() + ":STOP_LOSS");
+                .isEqualTo(keyPrefix + planA.getPublicId() + ":" + positionA.getId() + ":STOP_LOSS");
         assertThat(event.getBody())
                 .contains(planA.getPublicId().toString())
                 .contains("止损价 110")
