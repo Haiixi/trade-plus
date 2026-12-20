@@ -1,9 +1,9 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: REVIEWING
-status: BLOCKED
-iteration: 19
+phase: READY_FOR_IMPLEMENTATION
+status: PLANNED
+iteration: 20
 planning_source: PIR
 acp_source: null
 objective: 让用户从账户、指标、策略和新建交易的正常入口启停数字货币交易，验证模拟成交并接通经对账验证的实盘执行。
@@ -30,11 +30,12 @@ excluded_paths:
   - gui-test-screenshots-r2/
   - gui-test-screenshots/
 constraints:
-  - 当前分支内推进。第 17 轮为 AC-4 的计划内交付：按 2026-12-18 用户裁决落实本交易持仓归属与动作边界；第 18 轮修复后评审仍未关闭 R18-1（F-17、F-20、F-21），现进入第 19 轮修复，范围以活动提示词为准。
+  - 当前分支内推进。第 19 轮已 ROUND_ACCEPTED，AC-1 至 AC-4 全部 PASS（P0 4/4），整体 4/7。第 20 轮按 2026-12-20 用户选择推进 P1 的 AC-5、AC-6：首发 Deepcoin USDT 永续，先交付准入一致性和离线协议订单/账务闭环；范围以 iterations/020/repair-prompt.md 为准。
   - D3 裁决（2026-12-18）：仅本交易。反向信号只可读取、平掉本交易自身持仓；不得以同账户、同标的、同策略、同订阅或同资金桶推定归属，也不得复用或关闭其他交易的待成交平仓单。交易详情持仓与停用并平仓按同一作用域；原归属不明的存量持仓不追认，账户级人工平仓保留并须安全消歧。
   - 通过隔离库、正式业务入口与默认计划路由验证。沿用现有风控与资金桶口径，保留此前的用户文件。
-  - 账户密钥和测试凭据通过环境注入，证据脱敏。交易所测试网演练限后续实盘阶段。
-  - 产品能力切换须兼容已运行的影子任务。实盘目标交易所、市场和适用的订单能力在实盘派工前确定。
+  - 用户于 2026-12-20 选择“暂不做真实下单”：AC-7 保持 UNVERIFIED，不为 AC-7 使用真实凭据或发送真实订单。用户提供的 Deepcoin 凭据仅用于后续授权阶段，不得回显或写入仓库、报告、证据、日志；本轮验收只用测试凭据、加密替身和本地回环 HTTP 替身。
+  - 产品能力切换须兼容已运行的影子任务：旧任务和既有订阅保持影子，真实执行是独立、显式、默认关闭的开关。首发范围限定 Deepcoin USDT 永续、BTC/ETH、全仓 cross、mrgPosition=merge；不自动改账户设置，D3 仅本交易的占用约束继续适用。
+  - 保护性止损、裸仓兜底与两腿互斥不在第 20 轮范围；真实执行运行开关在非测试配置保持关闭，本轮不授权真实使用。AC-5、AC-6 通过不等于可上线。
 acceptance_criteria:
   - id: AC-1
     priority: P0
@@ -68,9 +69,9 @@ artifacts:
   plan: plan.md
   implementation_prompt: implementation-prompt.md
   acp_plan: null
-  repair_prompt: iterations/019/repair-prompt.md
-  implementation_report: iterations/019/implementation-report.md
-  review_report: iterations/019/review-report.md
+  repair_prompt: iterations/020/repair-prompt.md
+  implementation_report: null
+  review_report: null
 history:
   - iteration: 1
     conclusion: CHANGES_REQUESTED
@@ -283,9 +284,7 @@ history:
     closed_findings: [F-17, F-20, F-21]
     open_findings: []
     executor_score: 97
-next_action: 第 19 轮独立评审已通过（ROUND_ACCEPTED）：R19-1（F-17、F-21）、R19-2（F-20）全部通过，AC-4 首次 PASS，P0（AC-1 至 AC-4）已全部通过；无开放 P0/P1 缺陷。整体进度 4/7，AC-5 至 AC-7 为 P1，尚不能结案。解除阻塞后：用户明确首发交易所、现货或永续及测试环境/授权，A 以已验收基线 71eccfe 重新核对 P1 范围并生成下一轮计划内实施提示词（iteration 20），转 READY_FOR_IMPLEMENTATION / PLANNED；确认前不生成实现提示词。
+next_action: 按 iterations/020/repair-prompt.md 实施 R20-1（AC-5，Deepcoin 永续真实执行意图与统一准入）和 R20-2（AC-6，离线协议下的订单、成交账务、撤单与恢复），以已验收源码 71eccfe 为基线拉取最新代码。真实提交开关默认关闭，所有验收只用测试凭据和本地回环 Deepcoin 服务；不得使用真实凭据或发送真实订单，不派 AC-7。完成后提交推送源码、文档、报告与证据，更新 state 交独立 A 评审。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
-  - 实盘首发选择哪个交易所及现货或永续，由此决定开平仓、杠杆、保护单和测试环境。
-  - AC-7 需与目标环境匹配的测试授权和测试资产。
-blocker: AC-5 至 AC-7（P1）尚未派工，需要用户明确实盘首发交易所、现货或永续范围及匹配的测试环境和授权；确认前无法生成下一轮计划内实施提示词。
+blocker: null
