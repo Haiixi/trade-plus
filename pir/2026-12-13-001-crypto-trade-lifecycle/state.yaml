@@ -1,9 +1,9 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: READY_FOR_REVIEW
-status: IMPLEMENTING
-iteration: 18
+phase: ITERATING
+status: CHANGES_REQUESTED
+iteration: 19
 planning_source: PIR
 acp_source: null
 objective: 让用户从账户、指标、策略和新建交易的正常入口启停数字货币交易，验证模拟成交并接通经对账验证的实盘执行。
@@ -30,7 +30,7 @@ excluded_paths:
   - gui-test-screenshots-r2/
   - gui-test-screenshots/
 constraints:
-  - 当前分支内推进。第 17 轮为 AC-4 的计划内交付：按 2026-12-18 用户裁决落实本交易持仓归属与动作边界；评审发现 F-16 至 F-19 后进入第 18 轮修复，范围以活动提示词为准。
+  - 当前分支内推进。第 17 轮为 AC-4 的计划内交付：按 2026-12-18 用户裁决落实本交易持仓归属与动作边界；第 18 轮修复后评审仍未关闭 R18-1（F-17、F-20、F-21），现进入第 19 轮修复，范围以活动提示词为准。
   - D3 裁决（2026-12-18）：仅本交易。反向信号只可读取、平掉本交易自身持仓；不得以同账户、同标的、同策略、同订阅或同资金桶推定归属，也不得复用或关闭其他交易的待成交平仓单。交易详情持仓与停用并平仓按同一作用域；原归属不明的存量持仓不追认，账户级人工平仓保留并须安全消歧。
   - 通过隔离库、正式业务入口与默认计划路由验证。沿用现有风控与资金桶口径，保留此前的用户文件。
   - 账户密钥和测试凭据通过环境注入，证据脱敏。交易所测试网演练限后续实盘阶段。
@@ -68,9 +68,9 @@ artifacts:
   plan: plan.md
   implementation_prompt: implementation-prompt.md
   acp_plan: null
-  repair_prompt: iterations/018/repair-prompt.md
-  implementation_report: iterations/018/implementation-report.md
-  review_report: iterations/017/review-report.md
+  repair_prompt: iterations/019/repair-prompt.md
+  implementation_report: null
+  review_report: iterations/018/review-report.md
 history:
   - iteration: 1
     conclusion: CHANGES_REQUESTED
@@ -251,7 +251,7 @@ history:
   - iteration: 17
     conclusion: CHANGES_REQUESTED
     repair_prompt: iterations/018/repair-prompt.md
-    implementation_report: null
+    implementation_report: iterations/017/implementation-report.md
     review_report: iterations/017/review-report.md
     passed_criteria: [AC-1, AC-2, AC-3]
     failed_criteria: [AC-4]
@@ -259,7 +259,19 @@ history:
     failed_round_items: [R17-1]
     open_findings: [F-16, F-17, F-18, F-19]
     executor_score: 55
-next_action: 第 18 轮实施完成（COMPLETED），等待独立评审（A）：评审 iterations/018/implementation-report.md 与 iterations/018/evidence/，源码提交 f256c844（已推送，17 个文件）。必达项 R18-1 / R18-2 / R18-3 均有证据：F-16 至 F-19 的修复与确定性测试；Java 聚焦 68 / 相邻 47 / 引擎契约 28（真实 PostgreSQL），Python 全量 880 passed，Web 450 pass；Java 全量 1260 中 1256 通过，4 个出网相关失败在出网可达时复跑 26 / 26（如实记录，不是一次全绿的运行）；变异 7 项全部被测试抓住；隔离 PAPER 栈（第 18 轮构建）真实链路：第 17 轮六个场景原样复跑 212 项、S6 76 项、S7 59 项全过。随本轮补推了第 17 轮实施报告与证据（79 个文件，原字节未改）。提请评审知悉：无归属旧持仓不再借用交易计划、后端与执行引擎须同批升级到 V66、已有错误标签不改写、标签对账只扫前 200 行持仓属既有行为、隔离验收库以乱序方式补了 V63。A 评审时请一并更正 history 第 17 轮条目的 implementation_report（现为 null，应为 iterations/017/implementation-report.md）。隔离栈 r18-java / r18-runner / r18-engine 保持运行在第 18 轮构建上供复验。
+  - iteration: 18
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/019/repair-prompt.md
+    implementation_report: iterations/018/implementation-report.md
+    review_report: iterations/018/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3]
+    failed_criteria: [AC-4]
+    passed_round_items: [R18-2, R18-3]
+    failed_round_items: [R18-1]
+    closed_findings: [F-16, F-18, F-19]
+    open_findings: [F-17, F-20, F-21]
+    executor_score: 82
+next_action: 第 19 轮修复派工已就绪（A 评审第 18 轮结论 CHANGES_REQUESTED）：R18-2、R18-3 通过；R18-1 未关闭，F-17 保留并新增 F-20、F-21。B 先阅读 iterations/019/repair-prompt.md 与 iterations/018/review-report.md，核对并快进到远端最新（评审基线源码 f256c84436285911973254a17cbe9364830b59bf，评审文档见本轮提交），再修复有归属已有错标的原地重算与全量标签核对（R19-1 / F-17、F-21），以及止损止盈事件键按持仓隔离（R19-2 / F-20）。不得回退 R18-2/R18-3 已通过行为，不处理 LIVE 或 AC-5 至 AC-7。完成后提交并推送源码，写 iterations/019/implementation-report.md 与 evidence，把本轮状态切至 READY_FOR_REVIEW / IMPLEMENTING 交独立 A 复验。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
   - 实盘首发选择哪个交易所及现货或永续，由此决定开平仓、杠杆、保护单和测试环境。
