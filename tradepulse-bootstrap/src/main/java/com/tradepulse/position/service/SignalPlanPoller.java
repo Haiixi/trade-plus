@@ -25,6 +25,8 @@ import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.book.domain.Book;
 import com.tradepulse.book.repo.BookRepository;
 import com.tradepulse.chart.support.ChartBarClock;
+import com.tradepulse.execution.AdmissionResult;
+import com.tradepulse.execution.RealExecutionAdmissionService;
 import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.paper.domain.Account;
@@ -123,6 +125,7 @@ public class SignalPlanPoller {
     private final UserRepository userRepository;
     private final com.tradepulse.trade.repo.TradeTaskRepository tradeTaskRepository;
     private final com.tradepulse.trade.repo.TradeTaskLogRepository tradeTaskLogRepository;
+    private final RealExecutionAdmissionService realExecutionAdmissionService;
     private final TransactionTemplate transactionTemplate;
     private final JsonMapper jsonMapper;
     private final MeterRegistry meterRegistry;
@@ -314,8 +317,22 @@ public class SignalPlanPoller {
             savePlanRejectedShadow(signal, ctx, side, entry, capRejection);
             return null;
         }
-        if (ctx.mode() == ExecutionChannel.LIVE) {
-            // LIVE：与 PAPER 同一套规则推导止损 / 止盈（quantity / notional 仍为空，本批不建计划）；
+        boolean realExecution = isRealExecution(ctx);
+        if (realExecution) {
+            // R20：LIVE 上下文且交易为 REAL 时不再写 LIVE_NOT_SUPPORTED 影子；计划生成前先跑资格口径准入，
+            // 失败只落 PLAN_REJECTED 影子（原因 REAL_ADMISSION:<code>），不建计划不建订单。
+            AdmissionResult admission = realExecutionAdmissionService.evaluatePlan(
+                    ctx.tradeTaskId(), side.name());
+            if (!admission.allowed()) {
+                String code = admission.firstFailedCode();
+                String reason = "REAL_ADMISSION:" + (code == null ? "UNKNOWN" : code);
+                log.info("信号 #{} 真实执行准入未通过：{}", signal.getId(), reason);
+                savePlanRejectedShadow(signal, ctx, side, entry, reason);
+                return null;
+            }
+        }
+        if (ctx.mode() == ExecutionChannel.LIVE && !realExecution) {
+            // LIVE 影子：与 PAPER 同一套规则推导止损 / 止盈（quantity / notional 仍为空，本批不建计划）；
             // 推导不出止损（无 payload 且 K 线不足）时留空，靠 MAX_HOLDING 到期结算
             StopTarget derived = deriveStopTarget(signal, side, entry);
             BigDecimal stop = derived == null ? null : derived.stop();
@@ -333,8 +350,9 @@ public class SignalPlanPoller {
             return null;
         }
         // B22：反向信号 P0 默认「只平不开」——先平掉反向旧仓，新仓计划停在 DRAFT 等人工确认。
+        // REAL 交易与 PAPER 同口径处理反向平仓（平仓单经订单钩子生成真实平仓意图）。
         ReversalOutcome reversal = ReversalOutcome.NONE;
-        if (ctx.mode() == ExecutionChannel.PAPER) {
+        if (ctx.mode() == ExecutionChannel.PAPER || realExecution) {
             reversal = closeOppositeLong(ctx, signal, side);
             if (reversal == ReversalOutcome.FAILED) {
                 String reason = "REVERSAL_CLOSE_FAILED: 反向旧仓平仓失败，已跳过开新仓";
@@ -572,6 +590,17 @@ public class SignalPlanPoller {
         }
     }
 
+    /** LIVE 上下文且交易显式声明 REAL：走计划链路（资格口径准入 + 建计划 + 派发），不再写 LIVE_NOT_SUPPORTED。 */
+    private boolean isRealExecution(ExecutionContext ctx) {
+        if (ctx.mode() != ExecutionChannel.LIVE || ctx.tradeTaskId() == null) {
+            return false;
+        }
+        return tradeTaskRepository.findById(ctx.tradeTaskId())
+                .map(task -> com.tradepulse.trade.domain.TradeTask.EXECUTION_CHANNEL_REAL
+                        .equals(task.getExecutionChannel()))
+                .orElse(false);
+    }
+
     private ExecutionContext resolveContext(Signal signal) {
         if (signal.getBookId() != null) {
             Book book = bookRepository.findById(signal.getBookId()).orElse(null);
@@ -776,7 +805,7 @@ public class SignalPlanPoller {
         if (allocation != null) {
             plan.setAllocationId(allocation.getId());
         }
-        plan.setExecutionMode("PAPER");
+        plan.setExecutionMode(ctx.mode() == ExecutionChannel.LIVE ? "LIVE" : "PAPER");
         plan.setPermissionState(permission == null ? null : permission.state());
         plan.setPermissionSizeMultiplier(permission == null ? null : permission.sizeMultiplier());
         if (reversalManual) {

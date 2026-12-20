@@ -333,11 +333,11 @@ class ExchangeConnectionApiTest {
     }
 
     // ------------------------------------------------------------------
-    // DEEPCOIN：创建允许（PENDING），verify 直接拒绝（B1）
+    // DEEPCOIN：创建允许（PENDING）；verify 走签名只读校验，缺凭据直接 INVALID（不发网络请求）
 
-    /** 深币无适配器：verify 不得发网络请求、不得改状态——400 且连接保持 PENDING、无 last_error。 */
+    /** 深币缺 passphrase：verify 不得发网络请求，返回 INVALID + CREDENTIALS_INCOMPLETE 且 verified=false。 */
     @Test
-    void deepcoin_verifyRejected_statusStaysPending() throws Exception {
+    void deepcoin_verifyWithoutPassphrase_invalidCredentialsIncomplete() throws Exception {
         String token = loginAccessToken();
         MvcResult created =
                 mockMvc.perform(
@@ -353,21 +353,24 @@ class ExchangeConnectionApiTest {
                         .andExpect(status().isCreated())
                         .andExpect(jsonPath("$.venue").value("DEEPCOIN"))
                         .andExpect(jsonPath("$.status").value("PENDING"))
+                        .andExpect(jsonPath("$.verified").value(false))
                         .andReturn();
         String publicId = jsonField(created, "publicId");
 
         mockMvc.perform(
                         post("/api/v1/exchange/connections/" + publicId + "/verify")
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.message").value(containsString("DEEPCOIN")));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("INVALID"))
+                .andExpect(jsonPath("$.statusReason").value("CREDENTIALS_INCOMPLETE"))
+                .andExpect(jsonPath("$.verified").value(false));
 
         Connection reloaded =
                 connectionRepository.findByPublicId(UUID.fromString(publicId)).orElseThrow();
-        assertThat(reloaded.getStatus()).as("verify 被拒后连接必须保持 PENDING").isEqualTo("PENDING");
-        assertThat(reloaded.getLastError()).as("不是校验失败，不应写 last_error").isNull();
-        assertThat(reloaded.getLastVerifiedAt()).as("不应记录校验时间").isNull();
+        assertThat(reloaded.getStatus()).as("缺凭据校验失败应置 INVALID").isEqualTo("INVALID");
+        assertThat(reloaded.getStatusReason()).isEqualTo("CREDENTIALS_INCOMPLETE");
+        assertThat(reloaded.getLastError()).isNotBlank();
+        assertThat(reloaded.getLastVerifiedAt()).as("失败不应记录校验时间").isNull();
 
         mockMvc.perform(
                         delete("/api/v1/exchange/connections/" + publicId)

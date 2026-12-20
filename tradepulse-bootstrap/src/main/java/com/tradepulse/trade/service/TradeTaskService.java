@@ -22,8 +22,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.tradepulse.account.support.AccountAuthStatus;
 import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.config.DeepcoinProperties;
 import com.tradepulse.exchange.domain.Connection;
 import com.tradepulse.exchange.repo.ConnectionRepository;
+import com.tradepulse.execution.AdmissionCheck;
+import com.tradepulse.execution.AdmissionResult;
+import com.tradepulse.execution.domain.OrderSubmitIntent;
+import com.tradepulse.execution.RealExecutionAdmissionService;
+import com.tradepulse.execution.RealExecutionRouteService;
+import com.tradepulse.execution.RouteOutcome;
+import com.tradepulse.execution.repo.OrderSubmitIntentRepository;
 import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
@@ -84,6 +92,22 @@ public class TradeTaskService {
     static final String LIVE_SHADOW_NOTICE_ZH =
             "实盘自动下单尚未开放：本交易将影子运行，只记录假设订单与盈亏，不真实下单";
 
+    /** REAL 交易开启成功提示（此时 noticeZh 为 null）。 */
+    static final String REAL_NOTICE_ZH =
+            "真实执行已开启：订单将发送到 Deepcoin USDT 永续（全仓/合并仓位）";
+
+    private static final java.util.Set<String> UNKNOWN_INTENT_STATES = java.util.Set.of(
+            OrderSubmitIntent.STATE_SENDING,
+            OrderSubmitIntent.STATE_UNKNOWN,
+            OrderSubmitIntent.STATE_BOOKING_HELD);
+
+    /** 仍在交易所挂着或撤单尚未确认的意图：停用并平仓前必须先拒绝，避免挂单成交后仓位变大。 */
+    private static final java.util.Set<String> RESTING_INTENT_STATES = java.util.Set.of(
+            OrderSubmitIntent.STATE_OPEN,
+            OrderSubmitIntent.STATE_PARTIAL,
+            OrderSubmitIntent.STATE_CANCEL_PENDING,
+            OrderSubmitIntent.STATE_CANCEL_SENDING);
+
     private static final int MAX_AMOUNT_SCALE = 8;
     private static final BigDecimal MAX_RISK_PCT = new BigDecimal("10");
     private static final String MODE_PAPER = "PAPER";
@@ -117,6 +141,10 @@ public class TradeTaskService {
     private final TransactionTemplate transactionTemplate;
     private final TradeTaskLock tradeTaskLock;
     private final AccountMembershipLock accountMembershipLock;
+    private final RealExecutionAdmissionService realExecutionAdmissionService;
+    private final RealExecutionRouteService realExecutionRouteService;
+    private final OrderSubmitIntentRepository orderSubmitIntentRepository;
+    private final DeepcoinProperties deepcoinProperties;
 
     // —— 保存（需求 §5.3 / §5.6） ——
 
@@ -144,6 +172,9 @@ public class TradeTaskService {
         String interval = ExecutionConfigFactory.requireInterval(request.interval());
         BigDecimal amount = parseAmount(request.amount());
         String executionMode = parseExecutionMode(request.executionMode());
+        String executionChannel = parseExecutionChannel(request.executionChannel());
+        Long executionConnectionId = resolveExecutionRoute(
+                userId, account.getId(), executionChannel, request.executionConnectionPublicId());
         BigDecimal riskPct = parseOptionalPct(request.riskPct());
         BigDecimal maxNotionalPerOrder = parseOptionalPositive(request.maxNotionalPerOrder(), "maxNotionalPerOrder");
         Integer maxAutoOrdersPerDay = request.maxAutoOrdersPerDay() == null
@@ -160,6 +191,8 @@ public class TradeTaskService {
         TradeTask task = TradeTask.of(
                 UUID.randomUUID(), userId, name, account.getId(), strategy.getId(), subscription.getId(),
                 instrument.getInstrumentId(), interval, amount, executionMode, TradeTask.ORIGIN_MANUAL);
+        task.setExecutionChannel(executionChannel);
+        task.setExecutionConnectionId(executionConnectionId);
         task.setRiskPct(riskPct);
         task.setMaxNotionalPerOrder(maxNotionalPerOrder);
         task.setMaxAutoOrdersPerDay(maxAutoOrdersPerDay);
@@ -233,6 +266,45 @@ public class TradeTaskService {
             }
         }
 
+        // 1b) 真实执行路由（R20）：开启中改执行方式/执行连接要先关闭；REAL 保存即做结构校验
+        String currentExecutionChannel = effectiveExecutionChannel(task);
+        boolean executionChannelKeyPresent = body.containsKey("executionChannel");
+        boolean executionConnectionKeyPresent = body.containsKey("executionConnectionPublicId");
+        String requestedExecutionChannel = executionChannelKeyPresent
+                ? parseExecutionChannel(text(body.get("executionChannel")))
+                : currentExecutionChannel;
+        if (task.isEnabled() && (executionChannelKeyPresent || executionConnectionKeyPresent)) {
+            if (!requestedExecutionChannel.equals(currentExecutionChannel)) {
+                throw validation("执行方式（真实/影子）要先关闭交易再修改");
+            }
+            if (TradeTask.EXECUTION_CHANNEL_REAL.equals(requestedExecutionChannel)
+                    && executionConnectionKeyPresent) {
+                UUID requestedConnectionPublicId =
+                        parseUuidOrNull(text(body.get("executionConnectionPublicId")));
+                Connection currentConnection = task.getExecutionConnectionId() == null
+                        ? null
+                        : connectionRepository.findById(task.getExecutionConnectionId()).orElse(null);
+                if (currentConnection == null
+                        || requestedConnectionPublicId == null
+                        || !currentConnection.getPublicId().equals(requestedConnectionPublicId)) {
+                    throw validation("执行连接要先关闭交易再修改");
+                }
+            }
+        }
+        String routeConnectionPublicId = null;
+        if (TradeTask.EXECUTION_CHANNEL_REAL.equals(requestedExecutionChannel)) {
+            if (executionConnectionKeyPresent) {
+                routeConnectionPublicId = text(body.get("executionConnectionPublicId"));
+            } else if (task.getExecutionConnectionId() != null) {
+                routeConnectionPublicId = connectionRepository
+                        .findById(task.getExecutionConnectionId())
+                        .map(connection -> connection.getPublicId().toString())
+                        .orElse(null);
+            }
+        }
+        Long resolvedExecutionConnectionId = resolveExecutionRoute(
+                userId, targetAccount.getId(), requestedExecutionChannel, routeConnectionPublicId);
+
         // 2) 金额（开启中可改，仍受桶剩余额度约束；显式改金额会把整桶型转为子额度型）
         boolean amountChanged = body.containsKey("amount");
         BigDecimal newAmount = task.getAmount();
@@ -289,6 +361,14 @@ public class TradeTaskService {
         task.setAmount(newAmount);
         if (body.containsKey("executionMode")) {
             task.setExecutionMode(parseExecutionMode(text(body.get("executionMode"))));
+        }
+        if (executionChannelKeyPresent) {
+            task.setExecutionChannel(requestedExecutionChannel);
+        }
+        if (TradeTask.EXECUTION_CHANNEL_REAL.equals(requestedExecutionChannel)) {
+            task.setExecutionConnectionId(resolvedExecutionConnectionId);
+        } else {
+            task.setExecutionConnectionId(null);
         }
         if (body.containsKey("riskPct")) {
             task.setRiskPct(parseOptionalPct(text(body.get("riskPct"))));
@@ -472,6 +552,17 @@ public class TradeTaskService {
             failures.add(failure("RISK_ACK_REQUIRED",
                     "实盘账户自动执行需要勾选风险声明", "勾选风险声明"));
         }
+        // 11) R20：REAL 交易在现有校验之后追加资格口径准入（最小量；失败项并入同一 failures 列表）
+        boolean realTask = TradeTask.EXECUTION_CHANNEL_REAL.equals(task.getExecutionChannel());
+        if (realTask) {
+            AdmissionResult admission =
+                    realExecutionAdmissionService.evaluateTaskEligibility(task, "LONG", true);
+            for (AdmissionCheck check : admission.checks()) {
+                if (!check.passed()) {
+                    failures.add(failure(check.code(), check.messageZh(), admissionHint(check.code())));
+                }
+            }
+        }
 
         if (!failures.isEmpty()) {
             return Optional.of(EnableTradeTaskResponse.failure(queryService.viewOf(task), failures));
@@ -542,8 +633,35 @@ public class TradeTaskService {
                 resumed ? TradeTaskLog.EVENT_RESUMED : TradeTaskLog.EVENT_ENABLED,
                 resumed ? "恢复交易运行" : "开启交易：订阅已启用并绑定资金桶"));
 
+        if (realTask) {
+            return Optional.of(EnableTradeTaskResponse.realSuccess(queryService.viewOf(task), REAL_NOTICE_ZH));
+        }
         String noticeZh = MODE_LIVE.equals(account.getMode()) ? LIVE_SHADOW_NOTICE_ZH : null;
         return Optional.of(EnableTradeTaskResponse.success(queryService.viewOf(task), noticeZh));
+    }
+
+    private static String admissionHint(String code) {
+        if (code == null) {
+            return "查看资格检查项";
+        }
+        return switch (code) {
+            case "REAL_SUBMIT_DISARMED" -> "真实提交总开关由部署环境变量控制，本轮保持关闭";
+            case "TASK_ARCHIVED" -> "先取消归档再开启";
+            case "ROUTE_CONNECTION_MISSING", "ROUTE_CONNECTION_NOT_OWNED",
+                    "ROUTE_CONNECTION_ACCOUNT_MISMATCH", "ROUTE_CONNECTION_VENUE",
+                    "ROUTE_CONNECTION_NETWORK", "ROUTE_CONNECTION_NOT_ACTIVE" ->
+                    "在交易编辑中绑定可用的 Deepcoin MAINNET 执行连接";
+            case "ACCOUNT_FROZEN" -> "先解冻账户";
+            case "ACCOUNT_NOT_LIVE" -> "真实执行仅支持 LIVE 的 CRYPTO 账户";
+            case "RISK_KILL_SWITCH", "RISK_COOLDOWN", "RISK_LIMIT_BREACH" -> "到仓位风控处理";
+            case "STRATEGY_MISMATCH" -> "去策略页处理";
+            case "SUBSCRIPTION_MISMATCH" -> "重新开启或调整交易执行配置";
+            case "INSTRUMENT_NOT_MAPPED" -> "仅支持 BINANCE:SWAP:BTC-USDT / ETH-USDT";
+            case "VENUE_READ_FAILED" -> "检查交易所连接与网络后重试";
+            case "MARGIN_INSUFFICIENT" -> "补充可用保证金或降低数量";
+            case "BUCKET_BUDGET_EXCEEDED" -> "到账户详情的资金分配里调高额度或降低数量";
+            default -> "根据提示处理后再开启";
+        };
     }
 
     // —— 关闭（需求 §5.4） ——
@@ -576,6 +694,42 @@ public class TradeTaskService {
                         HttpStatus.BAD_REQUEST,
                         "No market price available to close the position")
                         .withMessageZh("取不到最新行情，无法同时平仓；请稍后重试或取消勾选后再关闭");
+            }
+        }
+        // R20：REAL 交易的停用语义（规格 §4.4）。所有校验在任何变更之前完成，
+        // 校验失败整体回滚（保持「先校验再变更」）；绝不撤其它交易或来源不明的订单。
+        boolean realTask = TradeTask.EXECUTION_CHANNEL_REAL.equals(task.getExecutionChannel());
+        List<OrderSubmitIntent> taskIntents = realTask
+                ? orderSubmitIntentRepository.findByTradeTaskIdOrderByIdDesc(task.getId())
+                : List.of();
+        if (realTask && closePositions) {
+            long restingPending = taskIntents.stream()
+                    .filter(intent -> RESTING_INTENT_STATES.contains(intent.getState()))
+                    .count();
+            if (restingPending > 0) {
+                throw new ApiException(
+                        ErrorCode.CONFLICT, HttpStatus.CONFLICT, "RESTING_ORDER_PENDING")
+                        .withMessageZh("本交易仍有 " + restingPending
+                                + " 笔挂单或撤单处理中的真实执行订单，请先停用（不勾平仓）并等待撤单确认后再平仓"
+                                + "（RESTING_ORDER_PENDING）");
+            }
+            boolean unknownPending = taskIntents.stream()
+                    .anyMatch(intent -> UNKNOWN_INTENT_STATES.contains(intent.getState()));
+            if (unknownPending) {
+                throw new ApiException(
+                        ErrorCode.CONFLICT, HttpStatus.CONFLICT, "UNKNOWN_ORDER_PENDING")
+                        .withMessageZh("本交易存在待核对（SENDING/UNKNOWN/BOOKING_HELD）的真实执行意图，"
+                                + "无法停用并平仓（UNKNOWN_ORDER_PENDING）");
+            }
+            if (!taskPositions.isEmpty()) {
+                var verification = realExecutionAdmissionService.verifyClosePositions(task, taskPositions);
+                if (!verification.ok()) {
+                    throw new ApiException(
+                            ErrorCode.CONFLICT, HttpStatus.CONFLICT, "VENUE_POSITION_MISMATCH")
+                            .withMessageZh("交易所持仓无法证明属于本交易："
+                                    + verification.messageZh()
+                                    + "（VENUE_POSITION_MISMATCH；不自动全平）");
+                }
             }
         }
 
@@ -612,6 +766,46 @@ public class TradeTaskService {
             cancelled++;
         }
 
+        int realPendingCanceled = 0;
+        int realCancelPending = 0;
+        int realOpenLeft = 0;
+        int realUnknownLeft = 0;
+        if (realTask) {
+            RouteOutcome route = realExecutionRouteService.routeOf(task);
+            boolean canRequestCancel = deepcoinProperties.armed() && route.ok();
+            for (OrderSubmitIntent intent : taskIntents) {
+                String state = intent.getState();
+                if (OrderSubmitIntent.STATE_PENDING.equals(state)) {
+                    // PENDING 尚未发送：本地取消，零外写
+                    Order order = orderRepository.findById(intent.getOrderId()).orElse(null);
+                    if (order != null) {
+                        order.setStatus(ORDER_STATUS_CANCELLED);
+                        order.setUpdatedAt(now);
+                        orderRepository.save(order);
+                    }
+                    intent.setState(OrderSubmitIntent.STATE_CANCELED);
+                    intent.setLastReason("TASK_DISABLED");
+                    intent.setUpdatedAt(now);
+                    orderSubmitIntentRepository.save(intent);
+                    realPendingCanceled++;
+                } else if (OrderSubmitIntent.STATE_OPEN.equals(state)
+                        || OrderSubmitIntent.STATE_PARTIAL.equals(state)) {
+                    if (canRequestCancel) {
+                        intent.setState(OrderSubmitIntent.STATE_CANCEL_PENDING);
+                        intent.setCancelRequestedAt(now);
+                        intent.setUpdatedAt(now);
+                        orderSubmitIntentRepository.save(intent);
+                        realCancelPending++;
+                    } else {
+                        realOpenLeft++;
+                    }
+                } else if (UNKNOWN_INTENT_STATES.contains(state)) {
+                    // SENDING/UNKNOWN/BOOKING_HELD：不动，由对账恢复
+                    realUnknownLeft++;
+                }
+            }
+        }
+
         task.setEnabled(false);
         task.setSuspendedReason(null);
         task.touch();
@@ -626,12 +820,36 @@ public class TradeTaskService {
                 closedPositions++;
             }
         }
+        // R20 REAL 停用并平仓：校验（未知单/交易所持仓证明）已在上方完成；逐行创建市价平仓单 + 意图。
+        // 平仓口径准入不依赖交易已开启（TASK_DISABLED）与执行配置，因此可在 enabled=false 之后创建。
+        if (realTask && closePositions && !taskPositions.isEmpty()) {
+            for (Position position : taskPositions) {
+                paperPositionService.closePositionShare(
+                        principal, account.getPublicId().toString(), position, null);
+                closedPositions++;
+            }
+        }
 
+        StringBuilder realNote = new StringBuilder();
+        if (realTask) {
+            realNote.append("；真实意图：本地取消 PENDING ").append(realPendingCanceled).append(" 笔");
+            if (realCancelPending > 0) {
+                realNote.append("，挂单置 CANCEL_PENDING ").append(realCancelPending).append(" 笔");
+            }
+            if (realOpenLeft > 0) {
+                realNote.append("；真实撤单未开启，挂单仍在交易所 ").append(realOpenLeft).append(" 笔");
+            }
+            if (realUnknownLeft > 0) {
+                realNote.append("；待核对（SENDING/UNKNOWN/BOOKING_HELD）")
+                        .append(realUnknownLeft).append(" 笔未改动，交由对账恢复");
+            }
+        }
         logRepository.save(TradeTaskLog.of(
                 task.getId(), userId, TradeTaskLog.EVENT_DISABLED,
                 "关闭交易：订阅停用、" + (siblingEnabled ? "共享作用域仍有开启交易（执行模式保持）" : "执行模式复位")
                         + "，撤销未成交模拟挂单 " + cancelled + " 笔"
-                        + (closedPositions > 0 ? "，同时平仓 " + closedPositions + " 笔" : "")));
+                        + (closedPositions > 0 ? "，同时平仓 " + closedPositions + " 笔" : "")
+                        + realNote));
         return queryService.viewOf(task);
     }
 
@@ -1138,6 +1356,75 @@ public class TradeTaskService {
             throw validation("executionMode 必须是 AUTO 或 MANUAL");
         }
         return mode;
+    }
+
+    /** 真实执行意图：缺省/空白归一为 SHADOW；只接受 SHADOW、REAL。 */
+    private static String parseExecutionChannel(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return TradeTask.EXECUTION_CHANNEL_SHADOW;
+        }
+        String channel = raw.trim().toUpperCase(Locale.ROOT);
+        if (!TradeTask.EXECUTION_CHANNEL_SHADOW.equals(channel)
+                && !TradeTask.EXECUTION_CHANNEL_REAL.equals(channel)) {
+            throw validation("executionChannel 必须是 SHADOW 或 REAL");
+        }
+        return channel;
+    }
+
+    private static String effectiveExecutionChannel(TradeTask task) {
+        return task.getExecutionChannel() == null
+                ? TradeTask.EXECUTION_CHANNEL_SHADOW
+                : task.getExecutionChannel();
+    }
+
+    /**
+     * 真实执行路由的结构校验（保存时）：REAL 要求连接存在、属于交易属主、绑定同一账户、
+     * DEEPCOIN、MAINNET、ACTIVE，任一不满足 422 + 稳定原因码；SHADOW/NULL 清空连接。
+     */
+    private Long resolveExecutionRoute(
+            Long userId, Long accountId, String executionChannel, String connectionPublicIdRaw) {
+        if (!TradeTask.EXECUTION_CHANNEL_REAL.equals(executionChannel)) {
+            return null;
+        }
+        UUID connectionPublicId = parseUuidOrNull(connectionPublicIdRaw);
+        if (connectionPublicId == null) {
+            throw routeRejected("ROUTE_CONNECTION_MISSING", "真实执行必须绑定执行连接");
+        }
+        Connection connection = connectionRepository
+                .findByPublicId(connectionPublicId)
+                .orElseThrow(() -> routeRejected("ROUTE_CONNECTION_MISSING", "执行连接不存在"));
+        if (!userId.equals(connection.getUserId())) {
+            throw routeRejected("ROUTE_CONNECTION_NOT_OWNED", "执行连接不属于当前用户");
+        }
+        if (connection.getAccountId() == null || !connection.getAccountId().equals(accountId)) {
+            throw routeRejected("ROUTE_CONNECTION_ACCOUNT_MISMATCH", "执行连接绑定的账户与交易账户不一致");
+        }
+        if (!"DEEPCOIN".equalsIgnoreCase(connection.getVenue())) {
+            throw routeRejected("ROUTE_CONNECTION_VENUE", "执行连接的交易所必须是 DEEPCOIN");
+        }
+        if (!"MAINNET".equalsIgnoreCase(connection.getNetwork())) {
+            throw routeRejected("ROUTE_CONNECTION_NETWORK", "执行连接的网络必须是 MAINNET");
+        }
+        if (!"ACTIVE".equalsIgnoreCase(connection.getStatus())) {
+            throw routeRejected("ROUTE_CONNECTION_NOT_ACTIVE", "执行连接尚未通过校验（状态须为 ACTIVE）");
+        }
+        return connection.getId();
+    }
+
+    private static ApiException routeRejected(String code, String messageZh) {
+        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.UNPROCESSABLE_ENTITY, code)
+                .withMessageZh(messageZh + "（" + code + "）");
+    }
+
+    private static UUID parseUuidOrNull(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(raw.trim());
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 
     private static BigDecimal parseOptionalPct(String raw) {

@@ -9,6 +9,10 @@ import {
 import { useI18n } from '../../../shared/i18n';
 import { venueOptionOf, venueRequiresPassphrase } from '../accountFilters';
 import { updateAccountAuthorization, verifyAccountAuthorization } from '../api';
+import {
+  connectionStatusReasonLabel,
+  extractConnectionStatusReason,
+} from '../../trades/executionFormat';
 import type { AccountCore, AccountOptions } from '../types';
 import '../accounts.css';
 import { EgressIps } from './EgressIps';
@@ -43,8 +47,11 @@ export function AccountAuthorizationPanel({ account, options, onChanged }: Props
       : venueOption.nameEn || venue
     : venue;
   const needsPassphrase = venueRequiresPassphrase(options, venue);
-  const verifySupported = venueOption ? venueOption.verifySupported : true;
+  // DEEPCOIN 本轮已支持签名只读校验：即使旧 options 仍返回 false 也放开按钮
+  const verifySupported = venue === 'DEEPCOIN' || (venueOption ? venueOption.verifySupported : true);
   const authStatus = account.authStatus ?? 'UNCONFIGURED';
+  const statusReasonCode = extractConnectionStatusReason(account.statusReason, account.authError);
+  const statusReasonLabel = connectionStatusReasonLabel(statusReasonCode, lang);
 
   // 换账户时清空表单与提示，密钥绝不跨账户残留
   useEffect(() => {
@@ -99,11 +106,17 @@ export function AccountAuthorizationPanel({ account, options, onChanged }: Props
     setMsg('');
     try {
       const next = await verifyAccountAuthorization(account.publicId);
-      if (next.authStatus === 'ACTIVE') {
+      const verifiedOk =
+        next.authStatus === 'ACTIVE' &&
+        next.verified !== false &&
+        !next.statusReason;
+      if (verifiedOk) {
         setMsg(t('accounts_auth_test_ok'));
       } else {
-        // 校验未通过：优先展示后端给的最近错误，没有就如实说未通过
-        setMsg(next.authError || t('accounts_auth_pending_notice'));
+        // 校验未通过：优先展示 statusReason 中文说明，其次后端最近错误，最后如实说未通过
+        const reasonCode = extractConnectionStatusReason(next.statusReason, next.authError);
+        const reason = connectionStatusReasonLabel(reasonCode, lang);
+        setError(reason || next.authError || t('accounts_auth_verify_failed'));
       }
       refreshAfter();
     } catch (err) {
@@ -149,6 +162,16 @@ export function AccountAuthorizationPanel({ account, options, onChanged }: Props
       {account.authError ? (
         <p className="small muted" style={{ margin: 0 }}>
           {t('accounts_auth_last_error')}：{account.authError}
+        </p>
+      ) : null}
+      {statusReasonLabel ? (
+        <p className="small muted" style={{ margin: 0 }} data-testid="accounts-auth-status-reason">
+          {t('accounts_auth_status_reason')}：{statusReasonLabel}
+        </p>
+      ) : null}
+      {venue === 'DEEPCOIN' ? (
+        <p className="small muted" style={{ margin: 0 }} data-testid="accounts-deepcoin-network-note">
+          {t('accounts_deepcoin_mainnet_note')}
         </p>
       ) : null}
 

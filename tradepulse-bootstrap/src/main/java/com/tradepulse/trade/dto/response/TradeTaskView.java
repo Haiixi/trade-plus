@@ -22,6 +22,9 @@ import java.util.UUID;
  * @param instrumentId        标的
  * @param interval            周期（1m…1y）
  * @param executionMode       AUTO 自动执行 | MANUAL 人工确认
+ * @param executionChannel    真实执行意图：SHADOW 影子（存量 NULL 归一为 SHADOW）| REAL 真实执行
+ * @param executionConnection REAL 交易绑定的执行连接摘要；影子交易为 null
+ * @param realSubmitArmed     部署级真实提交武装开关（tradepulse.deepcoin.real-submit-armed）
  * @param amount              该交易的资金上限
  * @param usedAmount          该交易（桶 × 标的）的持仓成本合计
  * @param allocatedAmount     所在资金桶的金额（未建桶为 null）
@@ -61,6 +64,9 @@ public record TradeTaskView(
         String instrumentId,
         String interval,
         String executionMode,
+        String executionChannel,
+        ExecutionConnection executionConnection,
+        boolean realSubmitArmed,
         String amount,
         String usedAmount,
         String allocatedAmount,
@@ -96,4 +102,13 @@ public record TradeTaskView(
         Instant autoStartAttemptedAt,
         Instant createdAt,
         Instant updatedAt) {
+
+    /** 真实执行连接摘要（不返回任何密钥/密文）。 */
+    public record ExecutionConnection(
+            UUID publicId,
+            String venue,
+            String network,
+            String label,
+            String status,
+            String statusReason) {}
 }

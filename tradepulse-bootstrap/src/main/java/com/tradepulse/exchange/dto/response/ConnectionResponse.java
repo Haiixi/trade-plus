@@ -10,6 +10,8 @@ public record ConnectionResponse(
         String label,
         String permissions,
         String status,
+        String statusReason,
         Instant lastVerifiedAt,
         String lastError,
-        Instant createdAt) {}
+        Instant createdAt,
+        boolean verified) {}

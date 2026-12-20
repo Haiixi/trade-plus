@@ -42,6 +42,10 @@ export type AccountView = {
   authStatus: AccountAuthStatus | null;
   authVerifiedAt: string | null;
   authError: string | null;
+  /** 最近一次校验失败原因码（如 INVALID_API_KEY / NETWORK_UNREACHABLE）；旧后端不返回。 */
+  statusReason?: string | null;
+  /** 最近一次校验是否成功（校验接口响应；旧后端不返回）。 */
+  verified?: boolean | null;
   allocatedAmount: string;
   /** 账户级每边手续费率（小数字符串，如 "0.0008"）；null = 使用默认 0.0005。仅用于估算。 */
   feeRate?: string | null;
@@ -162,4 +166,6 @@ export type AccountCore = {
   authStatus?: AccountAuthStatus | null;
   authVerifiedAt?: string | null;
   authError?: string | null;
+  statusReason?: string | null;
+  verified?: boolean | null;
 };

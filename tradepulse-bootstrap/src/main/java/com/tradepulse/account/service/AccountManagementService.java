@@ -618,6 +618,7 @@ public class AccountManagementService {
                 connection.setNetwork(network);
             }
             connection.setStatus("PENDING");
+            connection.setStatusReason(null);
             connection.setLastError(null);
             connection.setLastVerifiedAt(null);
             connectionRepository.save(connection);
@@ -691,6 +692,8 @@ public class AccountManagementService {
                 AccountAuthStatus.statusOf(account, connection),
                 connection == null ? null : connection.getLastVerifiedAt(),
                 connection == null ? null : connection.getLastError(),
+                connection == null ? null : connection.getStatusReason(),
+                connection != null && CONNECTION_STATUS_ACTIVE.equals(connection.getStatus()),
                 decimalString(allocatedOf(account)),
                 account.getCreatedAt(),
                 account.getUpdatedAt(),

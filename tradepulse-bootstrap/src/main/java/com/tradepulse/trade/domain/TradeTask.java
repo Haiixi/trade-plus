@@ -35,6 +35,10 @@ public class TradeTask {
     public static final String MODE_AUTO = "AUTO";
     public static final String MODE_MANUAL = "MANUAL";
 
+    /** 真实执行意图（V67）：SHADOW 影子（不发真实订单）| REAL 真实执行（需绑定执行连接）。 */
+    public static final String EXECUTION_CHANNEL_SHADOW = "SHADOW";
+    public static final String EXECUTION_CHANNEL_REAL = "REAL";
+
     /** 暂停原因代码（suspended_reason；与开启校验 code、状态推导 pauseReason 同一命名）。 */
     public static final String REASON_ACCOUNT_FROZEN = "ACCOUNT_FROZEN";
     public static final String REASON_STRATEGY_PAUSED = "STRATEGY_PAUSED";
@@ -90,6 +94,17 @@ public class TradeTask {
     /** AUTO | MANUAL。 */
     @Column(name = "execution_mode", nullable = false, length = 16)
     private String executionMode;
+
+    /**
+     * 真实执行意图（V67）：NULL（升级前存量，一律影子）| SHADOW | REAL。
+     * 只有显式选择 REAL 且服务端结构校验通过才写 REAL。
+     */
+    @Column(name = "execution_channel", length = 16)
+    private String executionChannel;
+
+    /** REAL 交易的执行连接 exchange_connections.id（须属主、同账户、DEEPCOIN、MAINNET、ACTIVE）。 */
+    @Column(name = "execution_connection_id")
+    private Long executionConnectionId;
 
     @Column(name = "risk_pct", precision = 10, scale = 4)
     private BigDecimal riskPct;

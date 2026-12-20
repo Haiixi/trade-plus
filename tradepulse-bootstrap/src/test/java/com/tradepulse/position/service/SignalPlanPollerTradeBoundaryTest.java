@@ -430,7 +430,7 @@ class SignalPlanPollerTradeBoundaryTest {
         var view = tradeTaskService.create(principal, new CreateTradeTaskRequest(
                 account.getPublicId().toString(), strategy.getPublicId().toString(),
                 instrumentId, interval, "5000", "AUTO",
-                null, null, null, null, null, null, null));
+                null, null, null, null, null, null, null, null, null));
         TradeTask task = tradeTaskRepository.findByPublicId(view.publicId()).orElseThrow();
         EnableTradeTaskResponse enabled = tradeTaskService.enable(
                 principal, view.publicId().toString(), new EnableTradeTaskRequest(null));

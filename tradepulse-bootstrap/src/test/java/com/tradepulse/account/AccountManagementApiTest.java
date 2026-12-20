@@ -905,7 +905,7 @@ class AccountManagementApiTest {
     // 8. 授权
 
     @Test
-    void authorization_updateAndVerify_deepcoinStaysPending() throws Exception {
+    void authorization_updateAndVerify_deepcoinTestnetRejectedWithoutNetwork() throws Exception {
         String token = loginAccessToken();
         String accountPublicId = createLiveAccount(token, "DEEPCOIN", "授权账户");
 
@@ -923,11 +923,13 @@ class AccountManagementApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.messageZh").value(containsPassphrase()));
 
-        // 更新授权（三项齐全）→ PENDING
+        // 更新授权（三项齐全 + TESTNET）→ PENDING；深币没有已核实测试网，校验不访问外网直接拒绝
         mockMvc.perform(put("/api/v1/accounts/" + accountPublicId + "/authorization").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(authBody("dc-key-" + System.nanoTime(),
-                                "dc-sec-" + System.nanoTime(), "dc-pass-" + System.nanoTime())))
+                        .content("{\"apiKey\":\"dc-key-" + System.nanoTime()
+                                + "\",\"apiSecret\":\"dc-sec-" + System.nanoTime()
+                                + "\",\"passphrase\":\"dc-pass-" + System.nanoTime()
+                                + "\",\"network\":\"TESTNET\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.authStatus").value("PENDING"))
                 .andExpect(jsonPath("$..apiKey").doesNotExist())
@@ -940,15 +942,22 @@ class AccountManagementApiTest {
         assertThat(connection.getAccountId()).isEqualTo(account.getId());
         assertThat(connection.getStatus()).isEqualTo("PENDING");
 
-        // 校验 → 深币 400，状态保持 PENDING
+        // 校验 → INVALID + VENUE_NETWORK_UNSUPPORTED（零外网请求）
         mockMvc.perform(post("/api/v1/accounts/" + accountPublicId + "/authorization/verify").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(
-                        org.hamcrest.Matchers.containsString("暂不支持连通性校验")));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.authStatus").value("INVALID"))
+                .andExpect(jsonPath("$.statusReason").value("VENUE_NETWORK_UNSUPPORTED"))
+                .andExpect(jsonPath("$.verified").value(false))
+                .andExpect(jsonPath("$.authError").value(
+                        org.hamcrest.Matchers.containsString("VENUE_NETWORK_UNSUPPORTED")));
+
+        connection = connectionRepository.findByAccountId(account.getId()).orElseThrow();
+        assertThat(connection.getStatus()).isEqualTo("INVALID");
+        assertThat(connection.getStatusReason()).isEqualTo("VENUE_NETWORK_UNSUPPORTED");
 
         mockMvc.perform(get("/api/v1/accounts/" + accountPublicId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.authStatus").value("PENDING"))
+                .andExpect(jsonPath("$.authStatus").value("INVALID"))
                 .andExpect(jsonPath("$..passphrase").doesNotExist());
     }
 

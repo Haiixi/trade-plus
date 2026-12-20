@@ -1,0 +1,419 @@
+# Deepcoin USDT 永续真实执行准入与离线协议执行设计
+
+> 日期：2026-12-20（第 20 轮，PIR `2026-12-13-001-crypto-trade-lifecycle`）
+> 状态：契约与设计稿；本批目标为 AC-5（真实执行意图与 Deepcoin 永续准入）与 AC-6（离线协议路径订单生命周期）。真实下单尚未开启，AC-7（真实网络验证）仍为未验证。
+> 范围：`tradepulse-bootstrap`（Java）、`runtime/python/tradepulse_runtime/execution_engine`、`scripts/e2e/deepcoin_fake_server.py`、`apps/web`。
+> 关联文档：[API](./2026-12-20-deepcoin-perpetual-real-execution-api.md) · [持仓按交易归属设计](./2026-12-19-trade-position-ownership-design.md)
+> 实现状态：J-A（基础）已落地迁移 V67/V68、实体与仓储、`DeepcoinSigner`/`DeepcoinClient`、Deepcoin 连接校验、交易保存时的 REAL 路由结构校验与视图字段；J-B 已落地统一准入服务 `RealExecutionAdmissionService`、路由服务 `RealExecutionRouteService`、enable 的 REAL 分支、订单落库钩子、信号计划轮询器、停用 REAL 语义与新增 REST 接口；Python 执行器/假服务与 Web 真实执行界面由各自实施者同步落地。
+
+## 1. 背景与决策
+
+第 19 轮结束时，LIVE 账户仍然是“影子”：`SignalPlanPoller` 对 LIVE 写 `LIVE_NOT_SUPPORTED` 影子单，`PaperService` 的 LIVE 分支只支持 BINANCE/OKX 现货且拒绝限价/做空/杠杆。2026-12-20 用户确定首个真实执行场所为 **Deepcoin（深币）USDT 永续**，但明确选择“暂不做真实下单”，因此本轮只交付准入资格与离线协议执行，不开启真实提交。
+
+本轮的核心是把原本混在一起的概念拆成三个独立维度，任何一层不满足都不产生交易所写请求：
+
+| 维度 | 字段 | 取值 | 含义 |
+| --- | --- | --- | --- |
+| 账户模式 | `accounts.mode` | `PAPER` / `LIVE` | 账本与账户类型；`LIVE` **不等于**真实下单 |
+| 执行方式 | `trade_tasks.execution_mode` | `AUTO` / `MANUAL` | 自动执行还是人工确认 |
+| 真实执行意图 | `trade_tasks.execution_channel` | `NULL`（存量，一律影子）/ `SHADOW` / `REAL` | 是否显式声明向交易所发送真实订单 |
+| 执行路由 | `trade_tasks.execution_connection_id` | 连接 id（仅 REAL） | 真实执行使用的 Deepcoin 连接；须属主、同账户、DEEPCOIN、MAINNET、ACTIVE |
+| 部署开关 | `tradepulse.deepcoin.real-submit-armed` | 默认 `false` | 总闸门；只由部署环境变量打开，任何请求体/用户输入不能改变 |
+
+重要口径：
+
+- 旧任务（V67 之前）`execution_channel` 为 `NULL`，视图归一返回 `SHADOW`，升级不改变任何已有任务的运行方式。
+- 只选 `LIVE` 账户但没有显式 `REAL` 意图/连接，一律影子；不得由客户端单方面声称 `mode=REAL` 绕过服务端校验。
+- 轮询、重试和进程重启沿用已持久化路由，不退回影子也不误选其他账户的连接。
+- 真实提交总开关默认关闭；通过 AC-5/AC-6 只是允许进入后续真实授权前的补缺。
+
+### 1.1 目标
+
+1. 显式真实意图与 Deepcoin 连接路由持久化；保存时做结构校验并返回稳定原因码。
+2. Deepcoin 连接校验使用签名只读私有请求确认身份与永续账户可读；错误分类写 `status_reason`，网络不可达不改状态。
+3. 统一准入判定（资格展示、enable、计划生成/派单、建单、Python 提交前一致），覆盖连接、账户、风控、策略/订阅、品种映射、合约规格、杠杆、价格、保证金与 D3 占用。
+4. 耐久提交意图 `order_submit_intents` 与交易所成交去重；Python 仅一次外部下单/撤单，未知状态只读恢复、不重发。
+5. 永续账务口径（保证金、已实现盈亏、手续费、成交去重）与独立数值例子。
+6. 停用/在途单/D3 语义明确，不撤其他交易或来源不明订单，不自动全平。
+
+### 1.2 非目标
+
+- 保护性止损、条件单两腿互斥、裸仓兜底；
+- 非 USDT 手续费币种的自动换算；
+- 真实 Deepcoin 测试网或主网写请求、真实资金结果、AC-7 验证；
+- OKX/BINANCE 现有连接校验与订单路径行为改动；
+- 全仓之外的保证金模式（首发固定 `cross` + `mrgPosition=merge`）；
+- Deepcoin 私有 WebSocket 频道（全部走 REST 只读轮询对账）。
+
+## 2. 配置开关
+
+Java `application.yml`：
+
+```yaml
+tradepulse:
+  deepcoin:
+    base-url: ${TRADEPULSE_DEEPCOIN_BASE_URL:https://api.deepcoin.com}
+    real-submit-armed: ${TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED:false}
+    read-timeout-ms: 5000
+```
+
+- `base-url`：只读客户端基址，默认生产基址 `https://api.deepcoin.com`。
+- `real-submit-armed`：部署级真实提交武装开关，默认 `false`。只有部署环境变量能打开；任何请求体/用户输入都不能改变。测试中只有显式设为 `true` 且 `base-url` 指向回环假服务的测试类才能让 REAL 准入通过。
+- `read-timeout-ms`：连接/读取超时（毫秒），默认 5000。
+
+Python 执行引擎环境变量：
+
+- `TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED`：空/`false`=关。
+- `TRADEPULSE_DEEPCOIN_BASE_URL`：默认 `https://api.deepcoin.com`。
+- 真实下单/撤单发送条件 = 武装开关开 **且**（基址主机是回环地址 `127.0.0.1`/`localhost`/`::1` **或** 同时显式设置 `TRADEPULSE_ALLOW_MAINNET`），否则一律 `DEEPCOIN_SUBMIT_DISABLED` 拒绝且零外写。只读查询/对账不受开关影响。
+
+Python 调 Java 准入复用 `TRADEPULSE_RISK_API_BASE_URL`、`TRADEPULSE_INTERNAL_TOKEN`、`TRADEPULSE_RISK_API_TIMEOUT_SEC`。
+
+## 3. Deepcoin 官方事实（核对日期 2026-12-20）
+
+来源：官方文档 `https://www.deepcoin.com/docs/<slug>`（英文当前版）与 `https://www.deepcoin.com/docs/zh/<slug>`（中文版）；官方 SDK `https://github.com/deepcoinapi/openapi_python_example`、`https://github.com/deepcoinapi/openapi_java_example`、`https://github.com/deepcoinapi/openapi_golang_example`；官方 CLI `https://github.com/deepcoinapi/agent-cli`。
+
+### 3.1 签名与请求头
+
+- 生产基址 `https://api.deepcoin.com`；**没有已核实的测试网**。
+- 请求头：`DC-ACCESS-KEY`、`DC-ACCESS-SIGN`、`DC-ACCESS-TIMESTAMP`、`DC-ACCESS-PASSPHRASE`；POST 另加 `Content-Type: application/json`。
+- `DC-ACCESS-SIGN = Base64(HMAC-SHA256(secret, timestamp + METHOD + requestPath + rawBody))`；METHOD 大写；GET 的 `rawBody` 为空串；POST 的 `rawBody` 是**实际发送的同一字节串**。
+- `DC-ACCESS-TIMESTAMP`：ISO8601 毫秒 UTC，形如 `2026-12-20T12:00:00.123Z`。
+- `requestPath` = 路径 +（有参数时）`?` + 查询串。查询串口径（本项目固定）：参数名按字节序升序、`k=v` 用 `&` 连接、值不转义；**值只允许 `^[A-Za-z0-9._~-]*$`**，否则拒绝（`UNSUPPORTED_QUERY_VALUE`），不做转义猜测。
+- 响应信封：`{"code":"0","msg":"","data":...}`；`code`（字符串或数字）≠ `"0"` 即失败。官方错误码：50100 API 被冻结(400)、50101 APIKey 与当前环境不匹配(401)、50102 时间戳过期(401)、50103 KEY 头为空(401)、50104 PASSPHRASE 头为空(401)、50105 PASSPHRASE 错误(401)、50106 SIGN 头为空(401)、50107 TIMESTAMP 头为空(401)、50108 券商 ID 不存在(401)、50109 券商域名不存在(401)、50110 无效 IP(401)、50111 无效签名(401)、50112 无效时间戳(401)、50113 无效 KEY(401)、50114 无效授权(401)、50115 无效请求类型(405)。
+- 限频：下单/撤单/成交明细/未成交列表/查单/持仓/余额等多数接口 1 次/秒。
+
+### 3.2 接口与字段
+
+| 用途 | 方法与路径 | 请求参数 | 响应 `data` |
+| --- | --- | --- | --- |
+| 身份校验 | `GET /deepcoin/account/uid` | 无 | 对象 `{uid}` |
+| 永续账户余额 | `GET /deepcoin/account/balances` | `instType`(必填 `SWAP`)、`ccy`(可选) | 数组 `[{ccy,bal,frozenBal,availBal,unrealizedProfit,equity}]`，`equity = bal + unrealizedProfit` |
+| 持仓 | `GET /deepcoin/account/positions` | `instType`(必填 `SWAP`)、`instId`(可选) | 数组 `[{instType,mgnMode,instId,posId,posSide,pos,avgPx,lever,liqPx,useMargin,mrgPosition,ccy,uTime,cTime}]`；`pos` 单位=张 |
+| 杠杆 | `GET /deepcoin/account/leverage-info` | `instId`、`mgnMode`(`cross`)、`mrgPosition`(`merge`) 全必填 | 对象 `{instId,lever,mgnMode,mrgPosition}` |
+| 合约规格(公开) | `GET /deepcoin/market/instruments` | `instType`(必填 `SWAP`)、`instId`(可选)、`uly`(可选) | 数组 `[{instType,instId,uly,baseCcy,quoteCcy,ctVal,ctValCcy,listTime,lever,tickSz,lotSz,minSz,ctType,alias,state,maxLmtSz,maxMktSz}]`；`state`: live/suspend/preopen/settlement |
+| 下单 | `POST /deepcoin/trade/order` | `instId,tdMode,side,ordType,sz` 必填；SWAP 必填 `posSide`(long/short)、`mrgPosition`(merge/split)；`clOrdId` 可选（字母区分大小写+数字，1–20 位）；`px` 仅 limit/post_only；`reduceOnly` boolean 仅适用于合约/永续多空模式；`tgtCcy` 仅现货；`ccy` 仅单币种保证金全仓 | 对象 `{ordId,clOrdId,tag,sCode,sMsg}`；`sCode` `"0"` 成功 |
+| 按单号查单 | `GET /deepcoin/trade/orderByID` | `instId`、`ordId` 全必填（**不支持 clOrdId**） | 数组（至多 1 个订单对象） |
+| 查历史单 | `GET /deepcoin/trade/finishOrderByID` | `instId`、`ordId` | 数组（至多 1 个订单对象） |
+| 未成交列表 | `GET /deepcoin/trade/v2/orders-pending` | `instId`(中文版必填，英文版可省)、`index`(必填，页码从 1)、`limit`(≤100，默认 30)、`ordId`(可选) | 数组（订单对象，含 `clOrdId`） |
+| 成交明细 | `GET /deepcoin/trade/fills` | `instType`(必填 `SWAP`)、`instId`、`ordId`、`after`、`before`、`begin`、`end`(毫秒时间戳)、`limit`(≤100 默认 100) | 数组 `[{instType,instId,tradeId,ordId,clOrdId,billId,tag,fillPx,fillSz,side,posSide,execType,feeCcy,fee,ts}]`；`fillSz` 单位=张；**无盈亏字段** |
+| 历史订单 | `GET /deepcoin/trade/orders-history` | `instType`(必填)、`instId`、`ordType`、`state`(canceled/filled)、`after`、`before`、`limit`、`ordId` | 数组（订单对象，含 `clOrdId`） |
+| 撤单 | `POST /deepcoin/trade/cancel-order` | `instId` 必填；`ordId`/`clOrdId` 二选一（同时给优先 `ordId`；`clOrdId` 需 `^[A-Za-z0-9]{1,20}$`） | 对象 `{ordId,clOrdId,sCode,sMsg}` |
+
+订单对象字段：`instType,instId,tgtCcy,ccy,ordId,clOrdId,tag,px,sz,pnl,ordType,side,posSide,tdMode,accFillSz,fillPx,tradeId,fillSz,fillTime,avgPx,state,lever,tpTriggerPx,tpTriggerPxType,tpOrdPx,slTriggerPx,slTriggerPxType,slOrdPx,feeCcy,fee,rebateCcy,source,rebate,category,uTime,cTime`（个别版本含 `reduceOnly`、`rebate`）。订单状态：`live`(等待成交)、`partially_filled`(部分成交)、`filled`(完全成交)、`canceled`(撤单成功)。
+
+官方下单示例中的四个固定组合（全部 `tdMode=cross`、`mrgPosition=merge`，**不含 reduceOnly**）：
+
+- 开多 `side=buy, posSide=long`；平多 `side=sell, posSide=long`；开空 `side=sell, posSide=short`；平空 `side=buy, posSide=short`。
+
+### 3.3 未核实项（一律 fail-closed，不猜）
+
+1. 英文当前版文档另写「查单」为 `GET /deepcoin/trade/order?instId&ordId|clOrdId`（支持客户单号），但中文文档与四种语言官方 SDK 都是 `orderByID` 且只收 `ordId`。**本项目只实现 SDK 口径的 `orderByID`**；未知单恢复不依赖 `GET /deepcoin/trade/order`，改用行内带 `clOrdId` 的三个已核实接口（未成交列表 / 成交明细 / 历史订单）。
+2. 平仓是否应带 `reduceOnly` 在 merge 模式下的行为未核实 → **平仓请求不带 `reduceOnly`**，与官方示例逐字段一致；平仓安全靠「本地归属 + 交易所持仓数量证明」，不做任何未核实组合。
+3. 合约 `sz` 单位：持仓 `pos`/成交 `fillSz` 文档写明「张」，下单 `sz` 文档未明写但示例与之一致 → 本项目 `sz` 一律按张数（整数）发送，并在测试里固定该口径；遇到交易所回执 `sz`/`fillSz` 与本地张数不一致时进入 `BOOKING_HELD`。
+4. 手续费币种：成交明细带 `feeCcy`；只支持 `feeCcy == "USDT"`，其它币种进入 `BOOKING_HELD`（保留原始回执，不静默换算）。
+5. 订单状态只认上列四个；其它状态值按未终态处理且不记账，标记 `last_reason=UNRECOGNIZED_STATE`，禁止新开仓。
+6. 不调用 WebSocket 私有频道；状态与成交全部走 REST 轮询对账。
+
+### 3.4 Java 侧签名实现与测试向量
+
+`com.tradepulse.exchange.deepcoin.DeepcoinSigner`（J-A 已落地）：
+
+- `timestamp(Instant)` → `yyyy-MM-dd'T'HH:mm:ss.SSS'Z'`（UTC，截断到毫秒）。
+- `sign(secret, timestamp, method, requestPathWithQuery, rawBody)` → Base64(HMAC-SHA256)。
+- `canonicalQuery(Map<String,String>)` → 键按 UTF-8 字节序升序，值校验 `^[A-Za-z0-9._~-]*$`，不合法抛 `IllegalArgumentException`（`UNSUPPORTED_QUERY_VALUE`）。
+
+固定测试向量（secret=`r20-test-secret-key`，ts=`2026-12-20T12:00:00.123Z`）：
+
+| 请求 | 待签名字符串（rawBody） | 期望签名 |
+| --- | --- | --- |
+| `GET /deepcoin/account/uid` | 空 | `gfewUSG3mMPAJxb7pGAuKAfh27E7ESPRCN70w+DlpC4=` |
+| `GET /deepcoin/account/positions?instId=BTC-USDT-SWAP&instType=SWAP` | 空 | `opoj3qtfqvd8q3wGxOJAH+6OubaPSoip6N9k9m6ZhxU=` |
+| `POST /deepcoin/trade/order` | `{"clOrdId":"TP000000123ABC000000456","instId":"BTC-USDT-SWAP","mrgPosition":"merge","ordType":"market","posSide":"long","side":"buy","sz":"3","tdMode":"cross"}` | `QaKyJThLECTdvHYevV52hR2qP7F7IoxK4gMoFqnVxMo=` |
+
+`DeepcoinClient`（J-A/J-B）只实现只读方法 `getUid`、`getBalances`、`getPositions`、`getLeverageInfo`、`getInstruments`（公开、不签名）与 `listPendingOrders(creds, instId)`（签名 GET `/deepcoin/trade/v2/orders-pending?index=1&instId=…&limit=100`，用于交易所未成交单归属校验），不实现任何下单/撤单/改设置/划转方法。凭据用一次性 record `DeepcoinCredentials(apiKey, apiSecret, passphrase)` 传递，`toString()` 输出 `DeepcoinCredentials[REDACTED]`，不得进入日志/异常消息/证据。信封 `code` 归一为字符串，≠`"0"` 抛 `DeepcoinException(code,msg,httpStatus)`；超时/连接失败/5xx/非 JSON 抛 `DeepcoinUnavailableException`。
+
+## 4. 数据模型与状态机
+
+### 4.1 迁移 V67__real_execution_route.sql
+
+```sql
+ALTER TABLE trade_tasks
+    ADD COLUMN execution_channel       VARCHAR(16),
+    ADD COLUMN execution_connection_id BIGINT REFERENCES exchange_connections (id);
+
+ALTER TABLE trade_tasks
+    ADD CONSTRAINT ck_trade_tasks_execution_channel
+        CHECK (execution_channel IS NULL OR execution_channel IN ('SHADOW', 'REAL')),
+    ADD CONSTRAINT ck_trade_tasks_real_requires_connection
+        CHECK (execution_channel <> 'REAL' OR execution_connection_id IS NOT NULL),
+    ADD CONSTRAINT ck_trade_tasks_connection_only_for_real
+        CHECK (execution_connection_id IS NULL OR execution_channel = 'REAL');
+
+CREATE INDEX ix_trade_tasks_execution_connection
+    ON trade_tasks (execution_connection_id) WHERE execution_connection_id IS NOT NULL;
+
+ALTER TABLE exchange_connections ADD COLUMN status_reason VARCHAR(64);
+```
+
+- `execution_channel`：`NULL` = 升级前存量交易，一律影子；只有显式选择 REAL 且服务端校验通过才写 `'REAL'`。
+- `execution_connection_id`：REAL 交易的执行连接；约束保证 REAL 必须有连接、连接只允许出现在 REAL 交易。
+- `exchange_connections.status_reason`：最近一次校验结果码（`INVALID_API_KEY`/`INVALID_SECRET`/`INVALID_PASSPHRASE`/`KEY_ENV_MISMATCH`/`PERMISSION_DENIED`/`API_FROZEN`/`TIMESTAMP_REJECTED`/`IP_NOT_ALLOWED`/`VENUE_NETWORK_UNSUPPORTED`/`CREDENTIALS_INCOMPLETE`/`NETWORK_UNREACHABLE`/`VENUE_REJECTED` 等）；ACTIVE 时清空。
+
+### 4.2 迁移 V68__order_submit_intents.sql
+
+`order_submit_intents`（一个 `orders` 行至多一条）主要列：
+
+- 关联：`order_id UNIQUE REFERENCES orders(id)`、`client_order_id VARCHAR(20) UNIQUE`、`account_id`、`trade_task_id`（ON DELETE SET NULL）、`allocation_id`、`connection_id`；
+- 意图与规格：`venue`、`inst_id`、`market_instrument_id`、`direction`、`position_effect`、`order_type`、`leverage`、`contracts`、`contract_value`、`planned_base_qty`、`limit_price`、`ref_price NUMERIC(36,18)`、`est_margin NUMERIC(36,18)`、`spec_json JSONB`；
+  - `ref_price` COMMENT：建单准入时使用的参考价（行情标的最新收盘价，不用计划入场价）；
+  - `est_margin` COMMENT：建单时估算的初始保证金（`contracts×ctVal×ref_price/leverage`）；
+- 状态与回执：`state`、`venue_order_id`、`filled_contracts`、`avg_fill_px`、`fee_total`、`fee_ccy`、`realized_pnl`、`send_attempts`、`last_submitted_at`、`cancel_requested_at`、`cancel_sent_at`、`last_reason`、`last_detail`、`raw_last_response JSONB`、`created_at`、`updated_at`；
+- 约束：`client_order_id ~ '^[A-Z0-9]{1,20}$'`、`state IN (PENDING, SENDING, UNKNOWN, OPEN, PARTIAL, FILLED, CANCELED, REJECTED, CANCEL_PENDING, CANCEL_SENDING, BOOKING_HELD)`、`contracts > 0 AND contracts = trunc(contracts)`、`leverage BETWEEN 1 AND 10`；
+- 索引：`(venue, venue_order_id) WHERE venue_order_id IS NOT NULL` 唯一；`(account_id, inst_id, state)`、`(connection_id, state)`、`(trade_task_id) WHERE NOT NULL`。
+
+`fills` 新增 `venue`、`venue_trade_id`、`fee_ccy`、`contracts`、`realized_pnl`；唯一索引 `uq_fills_venue_trade_id (venue, venue_trade_id) WHERE venue_trade_id IS NOT NULL`，保证重复轮询/推送不重复入账。
+
+`spec_json` 为建单时的合约规格快照（JSONB），键为 `ctVal,ctValCcy,lotSz,minSz,tickSz,maxMktSz,maxLmtSz,lever,state,quoteCcy,ctType`，值取自 `GET /deepcoin/market/instruments` 对应行原始字符串。
+
+客户单号格式：`TP` + base36(毫秒时间戳,补零 9 位) + base36(orders.id,补零 9 位)，共 20 位大写字母数字，匹配 `^TP[A-Z0-9]{18}$`；在发外部请求之前落库。
+
+### 4.3 意图状态机
+
+```
+PENDING ──(发送前 CAS SENDING)──> SENDING ──Accepted──> OPEN ──部分──> PARTIAL ──全部──> FILLED
+                                     │                    │                 │
+                                     ├──Rejected──> REJECTED                 ├──canceled──> CANCELED
+                                     └──Unknown──> UNKNOWN（永不自动重发，只读恢复）
+OPEN/PARTIAL ──停用申请撤单──> CANCEL_PENDING ──CAS──> CANCEL_SENDING ──确认──> CANCELED
+任意成交无法正确入账（费用币种不支持/数量不一致等）──> BOOKING_HELD（保留原始回执，阻止新开仓）
+```
+
+- `PENDING` 已落库未发送（可安全发送）；`SENDING` 已提交“即将发送”标记（崩溃窗口，**永不重发**）；`UNKNOWN` 已发但结果不明（**永不重发**，只读恢复）；`OPEN` 交易所已受理未成交；`PARTIAL` 部分成交；`FILLED` 全部成交；`CANCELED` 已撤（可含部分成交）；`REJECTED` 明确被拒（交易所或本地准入，均未成交）；`CANCEL_PENDING` 已请求撤单未发送；`CANCEL_SENDING` 撤单请求已发未确认（**不重发撤单**，只读查询确认）；`BOOKING_HELD` 收到无法正确入账的成交，保留原始回执，等待人工处理，并阻止新开仓。
+- `orders.status` 保持既有五值：`NEW`(PENDING) / `SUBMITTED`(SENDING、UNKNOWN、OPEN、PARTIAL、CANCEL_PENDING、CANCEL_SENDING、BOOKING_HELD) / `FILLED` / `CANCELED` / `REJECTED`。细粒度状态只在意图表。
+
+## 5. 品种映射、订单组合与张数换算
+
+品种映射（首发仅两条，其它一律 `INSTRUMENT_NOT_MAPPED`；Java 准入服务与 Python 适配器各有一份同表副本，测试互证）：
+
+- `BINANCE:SWAP:BTC-USDT` → `BTC-USDT-SWAP`
+- `BINANCE:SWAP:ETH-USDT` → `ETH-USDT-SWAP`
+
+行情标的仍是 Binance 永续 K 线；不伪造 Deepcoin K 线。
+
+开平映射：`(LONG,OPEN)→(buy,long)`、`(LONG,CLOSE)→(sell,long)`、`(SHORT,OPEN)→(sell,short)`、`(SHORT,CLOSE)→(buy,short)`；其它组合、`posSide`/`tdMode`/`mrgPosition` 的任何其它取值一律 `ORDER_COMBO_UNSUPPORTED`。请求体固定字段：`instId, tdMode="cross", side, posSide, mrgPosition="merge", ordType, sz, clOrdId`（限价加 `px`）。不带 `reduceOnly`、`ccy`、`tgtCcy`、`tag`、止盈止损字段。
+
+张数换算：`contracts = floor(baseQty / ctVal / lotSz) * lotSz`（Decimal，禁止四舍五入；`contracts < minSz` → `SIZE_BELOW_MIN`；`> maxMktSz`(市价) 或 `> maxLmtSz`(限价) → `SIZE_ABOVE_MAX`；规格缺失/非正数/`state != live`/`quoteCcy != USDT`/`ctType` 非空且非 `linear` → `INSTRUMENT_SPEC_INVALID`）。
+
+限价：`px` 按 `tickSz` 取整，买入向下、卖出向上（不改善价格），`px <= 0` 拒绝。REAL 路径限价单必须带 `limit_price`。
+
+## 6. Deepcoin 连接校验
+
+`ExchangeConnectionService.verifyConnection` 的 DEEPCOIN 分支（J-A 已落地）：
+
+1. `network != MAINNET` → `INVALID`，`status_reason=VENUE_NETWORK_UNSUPPORTED`（没有已核实测试网，不拿生产基址去校验 TESTNET 连接，零网络请求）。
+2. 缺 Key/Secret/Passphrase 任一（含密文缺失/解密失败）→ `INVALID`，`status_reason=CREDENTIALS_INCOMPLETE`（零网络请求）。
+3. 解密后调 `getUid`（签名私有只读）→ 成功再调 `getBalances(SWAP, USDT)` 确认合约账户可读 → `status=ACTIVE`、`status_reason=NULL`、`last_verified_at=now`、`last_error=NULL`。
+4. 失败分类（`INVALID` + `status_reason`）：50113→`INVALID_API_KEY`；50111→`INVALID_SECRET`；50105→`INVALID_PASSPHRASE`；50101→`KEY_ENV_MISMATCH`；50114→`PERMISSION_DENIED`；50100→`API_FROZEN`；50102/50112→`TIMESTAMP_REJECTED`；50110→`IP_NOT_ALLOWED`；其它业务码→`VENUE_REJECTED`；`DeepcoinUnavailableException`（超时/连接失败/5xx/非 JSON）→ **状态不变**（PENDING 仍是 PENDING，ACTIVE 仍是 ACTIVE），`status_reason=NETWORK_UNREACHABLE`，只写 `last_error`。
+5. 校验接口响应带 `status`、`statusReason`、`verified: boolean`（仅本次校验成功为 true；网络不可达或凭据错误不得表示成成功）；列表/详情响应同样返回 `statusReason` 与 `verified`。账户授权校验与账户详情返回的 `AccountView` 同步增加 `statusReason` 与 `verified`（`authStatus`/`authError` 保持既有语义）。
+6. 重新录入授权时清空 `status_reason`/`last_error`/`last_verified_at`，状态回 `PENDING`。
+
+OKX/BINANCE 分支与现有行为保持不变。
+
+## 7. 交易保存时的 REAL 路由结构校验
+
+`TradeTaskService.create/patch` 接受 `executionChannel`（`SHADOW`|`REAL`，缺省 `SHADOW`）与 `executionConnectionPublicId`：
+
+- REAL 时保存即做结构校验：连接存在、`user_id` = 交易属主、连接绑定的 `account_id` = 交易账户、`venue=DEEPCOIN`、`network=MAINNET`、`status=ACTIVE`；任一不满足返回 **422**（`code=VALIDATION_ERROR`，`message` 为以下稳定原因码之一）：
+
+| 原因码 | 含义 |
+| --- | --- |
+| `ROUTE_CONNECTION_MISSING` | 未提供连接 publicId、非法 UUID 或连接不存在 |
+| `ROUTE_CONNECTION_NOT_OWNED` | 连接不属于当前交易属主 |
+| `ROUTE_CONNECTION_ACCOUNT_MISMATCH` | 连接绑定的账户与交易账户不一致（含连接未绑定账户） |
+| `ROUTE_CONNECTION_VENUE` | 连接交易所不是 DEEPCOIN |
+| `ROUTE_CONNECTION_NETWORK` | 连接网络不是 MAINNET |
+| `ROUTE_CONNECTION_NOT_ACTIVE` | 连接状态不是 ACTIVE |
+
+- SHADOW 或 NULL 意图时清空 `execution_connection_id`。
+- 开启中修改执行方式（REAL↔SHADOW）或更换/清空执行连接要求交易未开启（400，与账户/策略变更同样的“先关闭”规则）；同值提交不算变更。开启中的 REAL 交易对账户/策略/标的/周期变更同样受既有“先关闭”规则约束；开启后若连接失效导致保存校验失败，返回 422。
+- `TradeTaskView` 增加 `executionChannel`（存量 NULL 归一返回 `SHADOW`）、`executionConnection{publicId,venue,network,label,status,statusReason}|null` 与 `realSubmitArmed`（部署级真实提交开关，来自 `tradepulse.deepcoin.real-submit-armed`，默认 `false`）。不返回任何密钥/密文。
+
+## 8. 统一准入检查表与原因码
+
+`com.tradepulse.execution.RealExecutionAdmissionService`（配合 `RealExecutionRouteService`、`AdmissionRequest`/`AdmissionResult`/`AdmissionCheck`/`AdmissionSnapshot`）输入 `AdmissionRequest{taskId, accountId, strategyId, ownerUserId, connectionId, instrumentId(行情标的), allocationId, direction, positionEffect, orderType, leverage, baseQty, limitPrice, orderId, eligibilityMode, skipTaskChecks, skipTaskDisabled, skipStrategyAndSubscription}`；输出 `AdmissionResult{allowed, checks: [{code, passed, messageZh}], snapshot, specJson}`。**固定顺序、稳定原因码**，任一失败即 `allowed=false` 且短路（未执行的检查不列出）。
+
+两种口径共用同一实现：
+
+- **订单口径**（订单落库钩子、内部准入接口）：使用订单真实方向/开平/类型/杠杆/数量/限价；杠杆必须 1–10 且与交易所 `leverage-info(cross, merge)` 数值一致。
+- **资格/开启/计划口径**（`GET eligibility`、enable、`SignalPlanPoller` 计划生成前检查）：没有具体订单，方向按调用方（任务/账户资格默认 `LONG`，计划用信号方向）、开平固定 `OPEN`、类型固定 `MARKET`、`baseQty=minSz×ctVal` 最小量；不报 `LEVERAGE_OUT_OF_RANGE`、不比较数值 `LEVERAGE_MISMATCH`，只要求杠杆信息可读且回显 `mgnMode=cross`、`mrgPosition=merge`；保证金/资金桶按最小量与 1 倍杠杆估算（因此不会因订单杠杆不同误拦）。
+- 账户级资格（`accountPublicId + instrumentId`）跳过 `TASK_*` 与策略/订阅检查；enable 口径跳过 `TASK_DISABLED` 与订阅一致性（订阅此时尚未启用），仍检查归档、策略、路由、账户、风控、映射、规格、杠杆回显、数量、价格、保证金、桶预算与 D3。
+- 平仓（`position_effect=CLOSE`）除豁免 `TASK_DISABLED`、`RISK_KILL_SWITCH`、`RISK_COOLDOWN`、D3 四项外，实现上还跳过订阅一致性、保证金预检与桶预算（只减仓不应被保证金/桶额度拦住），仍执行路由/账户/策略/映射/规格/杠杆/组合/数量/价格/`POSITION_NOT_OWNED`/`VENUE_POSITION_INSUFFICIENT` 检查。
+
+| # | 原因码 | 触发条件 / 口径 |
+| --- | --- | --- |
+| 1 | `REAL_SUBMIT_DISARMED` | 部署级真实提交开关关闭（UI 用它展示「本轮未开启真实下单」） |
+| 2 | `TASK_NOT_REAL` | 交易无显式 REAL 意图 → 影子（仅用于资格展示，不算失败拒绝） |
+| 2 | `TASK_DISABLED` | 仅开仓：交易未开启或被暂停 |
+| 2 | `TASK_ARCHIVED` | 交易已归档 |
+| 3 | `ROUTE_CONNECTION_MISSING` | REAL 交易缺少执行连接或连接不存在 |
+| 3 | `ROUTE_CONNECTION_NOT_OWNED` | 连接 `user_id` ≠ 交易属主 |
+| 3 | `ROUTE_CONNECTION_ACCOUNT_MISMATCH` | 连接绑定的 `account_id` ≠ 交易账户 |
+| 3 | `ROUTE_CONNECTION_VENUE` | 非 DEEPCOIN |
+| 3 | `ROUTE_CONNECTION_NETWORK` | 非 MAINNET |
+| 3 | `ROUTE_CONNECTION_NOT_ACTIVE` | 连接状态不是 ACTIVE |
+| 4 | `ACCOUNT_FROZEN` | 账户冻结 |
+| 4 | `ACCOUNT_NOT_LIVE` | 账户 mode ≠ LIVE 或 asset_class ≠ CRYPTO |
+| 5 | `RISK_KILL_SWITCH` | 既有风控熔断 |
+| 5 | `RISK_COOLDOWN` | 既有风控冷静期（仅开仓） |
+| 5 | `RISK_LIMIT_BREACH` | 现有 `OrderRiskEvaluator.evaluateCore(mode=LIVE)` 被拦；`messageZh` 用现有 `blockedMessage()` |
+| 6 | `STRATEGY_MISMATCH` | 策略非 ACTIVE、非属主或 asset_class 不一致 |
+| 6 | `SUBSCRIPTION_MISMATCH` | 订阅非 ACTIVE，或 `execution_json` 的账户/资金桶与交易不一致 |
+| 7 | `INSTRUMENT_NOT_MAPPED` | 行情标的不在映射表（仅 `BINANCE:SWAP:BTC-USDT`、`ETH-USDT`） |
+| 8 | `VENUE_READ_FAILED` | 交易所只读预检任一读失败（fail-closed） |
+| 8 | `INSTRUMENT_SPEC_INVALID` | 规格缺失/非正数/`state != live`/`quoteCcy != USDT`/`ctType` 非空且非 `linear` |
+| 8 | `LEVERAGE_OUT_OF_RANGE` | 杠杆不在 1–10 |
+| 8 | `LEVERAGE_MISMATCH` | `leverage-info(cross, merge)` 返回的 `lever` ≠ 订单杠杆，或回显 `mgnMode/mrgPosition` ≠ cross/merge；**绝不调设杠杆** |
+| 8 | `ORDER_COMBO_UNSUPPORTED` | 方向/开平/posSide/tdMode/mrgPosition 组合不在固定表 |
+| 8 | `SIZE_BELOW_MIN` / `SIZE_ABOVE_MAX` | 换算张数低于 `minSz` / 高于市价或限价最大张数 |
+| 8 | `PRICE_MISSING` / `PRICE_STALE` | 最新收盘价缺失或超过 max(3×周期, 5 分钟) |
+| 8 | `MARGIN_INSUFFICIENT` | 估算初始保证金 + 手续费缓冲 + 安全余量 > 交易所 `availBal(USDT)` |
+| 8 | `BUCKET_BUDGET_EXCEEDED` | 本地资金桶预算不足（按桶口径） |
+| 9 | `D3_TRADE_OCCUPIED` | 仅开仓：同账户同合约上存在其它交易的非终态意图或 REAL 持仓 |
+| 9 | `UNKNOWN_ORDER_PENDING` | 仅开仓：本交易存在 SENDING/UNKNOWN/BOOKING_HELD 意图 |
+| 9 | `VENUE_POSITION_UNATTRIBUTED` | 交易所该合约有持仓，且不能逐笔证明等于本交易本地归属持仓（方向、张数完全一致） |
+| 9 | `VENUE_ORDER_UNATTRIBUTED` | 交易所未成交单中存在 `clOrdId` 不属于本账户连接下本地意图的订单 |
+| 10 | `POSITION_NOT_OWNED` | 平仓：本地无 `trade_task_id == taskId` 且数量 > 0 的持仓行 |
+| 10 | `VENUE_POSITION_INSUFFICIENT` | 平仓：交易所对应 `instId/posSide` 持仓张数 < 平仓张数 |
+
+- 平仓不受 `TASK_DISABLED`、`RISK_KILL_SWITCH`、`RISK_COOLDOWN`、D3 限制（只减仓）；同时按上一节口径跳过订阅一致性、保证金与桶预算检查（停用并平仓/手动平仓不会因订阅已停用或额度不足无法减仓）。
+- 保证金估算：`notional = contracts × ctVal × refPrice`；`initialMargin = notional / leverage`；`feeBuffer = notional × 0.001`；`safety = initialMargin × 0.05`；`required = initialMargin + feeBuffer + safety`。`refPrice` 取行情标的最新收盘价（不用计划入场价）。本地资金桶口径：本应用在该桶上的 REAL 持仓保证金占用 + 非终态开仓意图的估算保证金 + 本次 `initialMargin` ≤ 桶金额。
+- `snapshot`（通过内部接口给 Python）：`{instId, ctVal, ctValCcy, lotSz, minSz, tickSz, maxMktSz, maxLmtSz, contracts, leverage, refPrice, initialMargin, feeBuffer, safety, required}`。
+
+### 8.1 enable 的 REAL 分支
+
+实现位置：`com.tradepulse.trade.service.TradeTaskService#doEnable`（准入调用 `RealExecutionAdmissionService#evaluateTaskEligibility(task, "LONG", true)`），响应 `EnableTradeTaskResponse#realSuccess`。
+
+- REAL 交易在既有开启校验之后追加资格/开启口径准入（最小量 `minSz×ctVal`，按 1 倍杠杆估算保证金，不比较数值杠杆；跳过尚未满足的订阅一致性）；失败项以既有 `Failure(code,messageZh,hintZh)` 结构并入同一列表返回 422（`TradeTaskService#admissionHint` 提供中文 hint）。
+- 影子交易行为不变（继续返回 `LIVE_SHADOW_NOTICE_ZH`）。
+- REAL 交易开启成功时 `noticeZh=null`，返回 `realNoticeZh`：「真实执行已开启：订单将发送到 Deepcoin USDT 永续（全仓/合并仓位）」，`task.realSubmitArmed` 来自部署配置。
+- REAL 交易开启后状态为 `RUNNING`（`pauseReason=null`），仍受前 7 条暂停规则约束（账户冻结、策略/授权/订阅/执行模式等异常会先呈现 `PAUSED`）；只有影子交易在实盘账户上显示 `SHADOW`。
+- 部署开关关闭时 enable 必然失败于 `REAL_SUBMIT_DISARMED`。
+
+### 8.2 订单落库钩子与信号轮询
+
+实现位置：订单钩子 `com.tradepulse.paper.service.PaperService#doCreateOrder` / `createRealSubmitIntent` / `resolveHintedTask`；轮询器 `com.tradepulse.position.service.SignalPlanPoller#handleSignal` / `isRealExecution`。
+
+- 订单落库钩子（**唯一 REAL 下单入口**）：`PaperService` 在订单实体首次落库前按 `tradeTaskId`（或平仓目标份额行 `targetPositionId`）解析交易；交易为 REAL 时强制 `order.mode=LIVE`、`order.connection_id=task.execution_connection_id`、`order.venue="DEEPCOIN"`，绕过旧版 LIVE 现货限制（`requireLiveSpotInstrument`、`requireLiveConnection`、legacy `enforceRiskLimits`、LIVE 限价/做空/杠杆拒绝、LIVE 地址/订单现货语义）以及旧公共闸门（`orderOpeningGate`、保证金预检、`orderRiskGate.evaluate`），统一改由订单口径准入（方向/开平/类型/杠杆/数量/限价）裁决。
+- 准入通过后在同一事务落库订单并创建 `OrderSubmitIntent`（状态 `PENDING`，`client_order_id = "TP" + pad9(base36(nowMs)) + pad9(base36(order.id))`，`contracts` 按 §5 计算，`spec_json` 为规格快照，`ref_price` 为最新收盘价，`est_margin` 为估算初始保证金，`limit_price` 仅限价单有值）；重复调用按 `orders.client_order_id` 幂等返回既有订单，创建意图前另按 `order_id` 防重复。
+- 准入失败抛 422：`ErrorCode.VALIDATION_ERROR`，`message="REAL_ADMISSION_FAILED: <code>"`，`messageZh` 用该检查的 `messageZh`；订单与意图均不落库、零交易所写请求。非 REAL 交易订单路径逐字节不变（含 LIVE 账户直接下单与旧影子行为）。
+- `SignalPlanPoller.handleSignal`：LIVE 上下文且交易为 REAL 时不再写 `LIVE_NOT_SUPPORTED` 影子；计划生成前先跑资格口径准入，失败则 `savePlanRejectedShadow(..., "REAL_ADMISSION:" + code)` 并返回（不建计划、不建订单）；通过后走与 PAPER 相同的计划推导与数量计算，新建计划并进入现有 `dispatch → autoExecute`，自动执行产生的订单再经上述钩子做订单口径复核。影子交易（NULL/SHADOW）保持现有 `LIVE_NOT_SUPPORTED` 行为。
+
+## 9. D3 与停用语义
+
+`disable(principal, publicId, closePositions)` 对 REAL 交易的额外处理（实现位置 `com.tradepulse.trade.service.TradeTaskService#disable`，同时平仓经 `PaperPositionService#closePositionShare` 回到订单钩子）：
+
+- 本交易 `PENDING` 意图：本地取消（`orders.status=CANCELLED`、`state=CANCELED`、`last_reason=TASK_DISABLED`），零外写。
+- 本交易 `OPEN/PARTIAL`（挂单中）意图：只有部署开关开且连接可用时才置 `CANCEL_PENDING`+`cancel_requested_at`（由 Python 发一次撤单）；否则保持原状并在交易日志写明「真实撤单未开启，挂单仍在交易所」。
+- `SENDING/UNKNOWN/BOOKING_HELD`：不动（由对账恢复），日志写明。
+- `closePositions=true`：先于其它校验统计本交易 `OPEN/PARTIAL/CANCEL_PENDING/CANCEL_SENDING` 意图，数量 > 0 → 抛 409 `RESTING_ORDER_PENDING`（`messageZh`：「本交易仍有 N 笔挂单或撤单处理中的真实执行订单，请先停用（不勾平仓）并等待撤单确认后再平仓（RESTING_ORDER_PENDING）」），整体不生效；若本交易存在 SENDING/UNKNOWN/BOOKING_HELD 意图 → 抛 409 `UNKNOWN_ORDER_PENDING`；对每个本交易 REAL 持仓行，读交易所持仓，要求 `instId/posSide` 存在且张数与本地持仓张数完全一致，否则 409 `VENUE_POSITION_MISMATCH`（不自动全平）；通过后为每行创建市价平仓单 + 意图（`position_effect=CLOSE`，张数=本地张数），由 Python 执行。校验失败时 disable 整体不生效（保持现有「先校验再变更」语义）。
+- 不得撤销其它交易或来源不明的订单；不调用任何全局撤单接口。
+
+D3（「仅本交易」）延续第 19 轮口径：同账户同合约存在其它交易非终态意图/REAL 持仓、本交易存在未知订单、交易所持仓/挂单无法逐笔归属到本交易时，仅阻止新开仓；不自动平仓、不撤销来源不明订单。停用并平仓时，本交易仍挂着或撤单尚未确认的订单（`OPEN/PARTIAL/CANCEL_PENDING/CANCEL_SENDING`）一律 409 `RESTING_ORDER_PENDING` 拒绝，避免挂单成交后仓位变大而平仓数量不足；`closePositions=false` 的停用语义不变。
+
+## 10. 永续账务口径与数值例子
+
+每笔交易所成交（`tradeId` 去重）一个事务：先 `SELECT … FROM order_submit_intents WHERE id=? FOR UPDATE`，再 `INSERT INTO fills (…, venue, venue_trade_id …) VALUES … ON CONFLICT (venue, venue_trade_id) WHERE venue_trade_id IS NOT NULL DO NOTHING`；影响 0 行 = 重复推送，直接回滚跳过，不重复记账。入账前校验：`feeCcy == "USDT"`、`fillSz` 为整数张且 ≤ 剩余未成交张数、`clOrdId/ordId` 与意图一致、方向与意图一致；不满足 → 回滚该笔，意图置 `BOOKING_HELD`（保留原始回执到 `raw_last_response`，`last_detail` 写原因），不静默算错。
+
+记账规则（`base = contracts × ctVal`；`L` = 意图杠杆；`f` = 该笔手续费；全部 Decimal）：
+
+- 开仓（OPEN，多或空）：`notional = base × px`；`marginAdd = notional / L`；持仓 `qty += base`，`avg = (qty_old×avg_old + base×px)/(qty_old+base)`，`margin += marginAdd`；`accounts.cash -= (marginAdd + f)`；`realized_pnl = 0`；`orders.margin`（OPEN 时）累加 `marginAdd`。
+- 平仓（CLOSE）：`closedQty = min(base, 持仓 qty)`；`marginRelease = 持仓.margin × closedQty / 持仓.qty`；多头 `pnl = (px − avg) × closedQty`，空头 `pnl = (avg − px) × closedQty`；`accounts.cash += marginRelease + pnl − f`；持仓 `qty -= closedQty`、`margin -= marginRelease`；`qty == 0` 删除持仓行。
+- 持仓行键沿用 V66 五键 `(account_id, instrument_id=行情标的, allocation_id, direction, trade_task_id)`，带 `leverage`；`trade_task_id` 非空时沿用 `_require_trade_scope_schema` 约定。
+- `fills` 行：`quantity=base, price=px, fee=f, fee_ccy, contracts, realized_pnl, direction, position_effect, leverage, venue='DEEPCOIN', venue_trade_id=tradeId`。
+- 意图累计：`filled_contracts += contracts`；`avg_fill_px = Σ(contracts×px)/filled_contracts`；`fee_total += f`；`fee_ccy='USDT'`；`realized_pnl` 仅平仓累加。
+- 订单终态只在 §12 对账判定时写（`orders.status` 与 `reject_reason`），成交入账不改订单状态。
+
+### 10.1 数值例子
+
+参数：`ctVal=0.001`（BTC/张）、`L=5`。
+
+| 步骤 | 成交 | 计算 | 结果 |
+| --- | --- | --- | --- |
+| 开多 3 张 @100000 | 费 `0.09` | `base=3×0.001=0.003`；`notional=0.003×100000=300`；`margin=300/5=60` | 现金 `−60.09`；持仓 `qty=0.003`、`avg=100000`、`margin=60` |
+| 部分平多 1 张 @110000 | 费 `0.033` | 释放 `60×0.001/0.003=20`；盈亏 `(110000−100000)×0.001=10` | 现金 `+20+10−0.033=+29.967`；持仓 `qty=0.002`、`margin=40` |
+| 全平剩余 2 张 @110000 | 费 `0.066` | 释放 `40×0.002/0.002=40`；盈亏 `(110000−100000)×0.002=20` | 现金 `+40+20−0.066=+59.934`；持仓删除 |
+
+三步现金净变动 `−60.09 + 29.967 + 59.934 = +29.811 = 盈亏 30 − 手续费 0.189`。
+
+## 11. REST 契约
+
+新增与变更接口的完整请求/响应字段见 [API 契约](./2026-12-20-deepcoin-perpetual-real-execution-api.md)，摘要：
+
+| 方法与路径 | 认证 | 说明 |
+| --- | --- | --- |
+| `POST /api/v1/exchange/connections/{id}/verify` | 登录用户 | 响应增加 `statusReason`、`verified`；DEEPCOIN 走签名只读校验 |
+| `POST /api/v1/trade-tasks` / `PATCH /api/v1/trade-tasks/{publicId}` | 登录用户 | 请求新增 `executionChannel`、`executionConnectionPublicId`；REAL 结构校验失败 422 + `ROUTE_CONNECTION_*` |
+| `GET /api/v1/trade-tasks`、`/{publicId}` 等交易视图 | 登录用户 | 响应增加 `executionChannel`、`executionConnection{...}|null` |
+| `GET /api/v1/execution/eligibility` | 登录用户 | 参数二选一：`tradeTaskPublicId`；或 `accountPublicId`+`instrumentId`+可选 `connectionPublicId`（新建前预估，跳过 TASK_* 检查） |
+| `POST /internal/v1/execution/admission` | `X-Internal-Token`（常量时间比较；未配置令牌时 404） | 请求 `{"orderId": <orders.id>}`；响应 `{allowed, checks, snapshot}`；订单不存在 404、非 REAL 订单 422 |
+| `GET /api/v1/trade-tasks/{publicId}/submit-intents` | 登录用户 | 本交易意图列表（按 id 倒序），不返回 `raw_last_response` |
+
+资格接口响应示例：
+
+```json
+{"executionChannel":"REAL","realSubmitArmed":false,"allowed":false,
+ "connection":{"publicId":"…","venue":"DEEPCOIN","network":"MAINNET","label":"…","status":"ACTIVE","statusReason":null},
+ "checks":[{"code":"REAL_SUBMIT_DISARMED","passed":false,"messageZh":"本轮未开启真实下单：部署级真实提交开关处于关闭状态"}],
+ "blockedCodes":["REAL_SUBMIT_DISARMED"]}
+```
+
+影子交易返回 `executionChannel="SHADOW"`、`connection=null`、`checks=[]`、`allowed=false`。`GET /api/v1/trade-tasks/{publicId}/submit-intents` 字段：`orderPublicId, clientOrderId, venueOrderId, instId, marketInstrumentId, direction, positionEffect, orderType, contracts, filledContracts, avgFillPx, feeTotal, feeCcy, realizedPnl, state, lastReason, lastDetail, createdAt, updatedAt`。
+
+## 12. Python 执行器与对账
+
+- 适配器 `deepcoin.py`：签名请求、下单/查单/未成交/成交/历史/撤单，统一分类 `Accepted`/`Rejected`/`Unknown`/`ReadResult`/`ReadFailed`，进程内每端点 ≥1.1 秒节流。
+- 提交路径 `real_execution.py`：加载意图（缺失 → `INTENT_MISSING` 零外写）→ 意图非 PENDING 只修正 `orders.status` 不发送 → 调 Java 准入（失败/超时/非 200 → 不允许，意图 REJECTED，零外写）→ Python 本地守卫（开关/回环或 ALLOW_MAINNET、连接/路由/交易状态、D3/平仓归属、张数复核）→ **不可逆点**：CAS `PENDING→SENDING` 影响 1 行、`orders NEW→SUBMITTED`、提交事务后，唯一一次 `place_order`；`SENDING/UNKNOWN` 永不重发。
+- 对账 `reconcile_real_intents(conn)`：`SENDING` 超 60 秒 → `UNKNOWN`；`UNKNOWN` 通过未成交列表/成交明细/历史订单按 `clOrdId` 恢复并绑定 `ordId`，三接口都未找到保持 `UNKNOWN`；`OPEN/PARTIAL` 按 `orderByID` 与成交明细更新状态并入账；`FILLED/CANCELED` 先入账再置终态，未识别状态不改状态记 `UNRECOGNIZED_STATE`；`CANCEL_PENDING` 仅在开关允许且已有 `ordId` 时 CAS 为 `CANCEL_SENDING` 后发唯一一次撤单；读失败本轮跳过、不改状态。
+- 重启后 `NEW + PENDING` 可被重新认领并按提交路径发送（此前必然未发）；`SUBMITTED` 只走对账；`SENDING/UNKNOWN` 永不重发。旧影子/现货路径不回归：`list_submitted_live_orders` 排除 `venue='DEEPCOIN'`，Binance/OKX 用户流不处理 DEEPCOIN 订单，PAPER 强平扫描排除 REAL 持仓。
+- 修复 `apply_live_fill` 的未定义 `allocation_id`（改用 `order.get("allocation_id")` 并传 `trade_task_id`），现货口径不变。
+- 假 Deepcoin 服务 `scripts/e2e/deepcoin_fake_server.py`：只绑定回环地址，逐项校验方法/路径/四个头/时间戳/HMAC/Passphrase，按脚本返回受理/拒绝/超时/断连/500/部分成交/全部成交/撤单等；不记录请求头与密钥。
+
+## 13. 实现位置
+
+| 组件 | 位置 | 状态 |
+| --- | --- | --- |
+| 签名与只读客户端 | `tradepulse-bootstrap/src/main/java/com/tradepulse/exchange/deepcoin/`（`DeepcoinSigner`、`DeepcoinClient`、`DeepcoinCredentials`、`DeepcoinException`、`DeepcoinUnavailableException`） | J-A 已落地（只读；无下单/撤单方法） |
+| 配置 | `com.tradepulse.config.DeepcoinProperties` + `application.yml` | J-A 已落地 |
+| Deepcoin 连接校验 | `com.tradepulse.exchange.service.ExchangeConnectionService#verifyConnection` | J-A 已落地 |
+| 迁移与实体 | `V67__real_execution_route.sql`、`V68__order_submit_intents.sql`、`TradeTask`/`Connection` 新列、`com.tradepulse.execution.domain.OrderSubmitIntent`、`OrderSubmitIntentRepository` | J-A 已落地 |
+| 交易保存路由结构校验与视图 | `TradeTaskService#create/patch`、`TradeTaskQueryService#viewOf`、`TradeTaskView` | J-A 已落地 |
+| 统一准入服务与路由 | `com.tradepulse.execution.RealExecutionAdmissionService`、`RealExecutionRouteService`、`AdmissionRequest`/`AdmissionResult`/`AdmissionCheck`/`AdmissionSnapshot` | J-B 已落地 |
+| enable REAL、订单落库钩子、`SignalPlanPoller`、disable REAL 语义 | `com.tradepulse.trade.service.TradeTaskService#doEnable/disable`、`com.tradepulse.paper.service.PaperService#doCreateOrder/createRealSubmitIntent`、`com.tradepulse.position.service.SignalPlanPoller#handleSignal/isRealExecution` | J-B 已落地 |
+| 资格/内部准入/意图列表 REST 接口 | `com.tradepulse.execution.api.ExecutionEligibilityController/Service`、`InternalExecutionAdmissionController`、`SubmitIntentQueryService`、`TradeTaskController#submitIntents`、`SecurityConfig` | J-B 已落地 |
+| 只读客户端扩展 `listPendingOrders` | `com.tradepulse.exchange.deepcoin.DeepcoinClient#listPendingOrders` | J-B 已落地 |
+| Python 执行器、对账、账务、假服务 | `runtime/python/tradepulse_runtime/execution_engine/{deepcoin,real_execution,reconcile,perp_ledger,admission_api}.py`、`scripts/e2e/deepcoin_fake_server.py`、`runtime/python/tests/test_real_execution_*.py` | Python 实施者已落地 |
+| Web 真实执行选择/资格/意图区块 | `apps/web/src/features/trades/{api.ts,types.ts,executionFormat.ts,RealEligibilityPanel.tsx,useRealSubmitArmed.ts}` 等 | Web 实施者已落地 |
+
+## 14. 迁移与回滚
+
+- 新迁移只从 `V67` 起，不改任何历史迁移；`V67` 仅加列/约束/索引/注释，不删除或回填存量数据（存量 `execution_channel` 保持 `NULL` = 影子）。
+- `V68` 新建 `order_submit_intents` 与 `fills` 新列/部分唯一索引；不修改历史成交数据（新列保持 `NULL`）。
+- 部署升级时必须在 Flyway 迁移之后以有 `CREATEROLE` 权限账号重跑 `tradepulse-bootstrap/scripts/create_runtime_executor_role.sql`（幂等）：R20 新增 `trade_tasks` SELECT、`order_submit_intents` SELECT/UPDATE 与 `order_submit_intents_id_seq` USAGE/SELECT、`risk_states` SELECT；否则 `runtime_executor` 无法锁行/推进意图，也无法读取路由与账户风控状态。`create_runtime_sandbox_role.sql` 无需变更（runner 不读写这些新表）。
+- 回滚（人工执行，按部署流程）：
+  1. 先将所有 `execution_channel='REAL'` 的交易切回 `SHADOW`（清空 `execution_connection_id`），停止所有 REAL 交易与执行引擎对账；
+  2. 备份 `order_submit_intents` 与 `fills` 新增列数据（若需审计留存）；
+  3. `DROP TABLE IF EXISTS order_submit_intents;`；`DROP INDEX IF EXISTS uq_fills_venue_trade_id;` 并删除 `fills.venue/venue_trade_id/fee_ccy/contracts/realized_pnl`；
+  4. 删除 `trade_tasks` 的 `ix_trade_tasks_execution_connection`、三个 CHECK 约束与 `execution_channel`/`execution_connection_id` 列；删除 `exchange_connections.status_reason`；
+  5. 回滚前必须确认没有 REAL 交易依赖已删除列，否则任务只能回到影子，不能保留真实路由。
+
+## 15. 本轮未实施 / 未验证
+
+- **保护性止损**（开仓后自动挂止损/止盈单）未实施；
+- **REAL 限价单没有正式入口，仅适配器层与引擎测试覆盖**：当前正式链路（信号自动执行、手工平仓、停用并平仓、反向信号只平仓）都只产生 MARKET 单；订单落库钩子支持 LIMIT（必须带 `limit_price`），但没有对外 REST 入口创建 REAL 限价单；
+- **条件单两腿互斥**未实施；
+- **裸仓兜底**（程序异常/断连后的自动补保护）未实施；
+- **非 USDT 手续费**场景不自动换算：遇到 `feeCcy != "USDT"` 进入 `BOOKING_HELD`，保留原始回执等待人工处理；
+- **真实提交总开关保持关闭**：默认配置 `tradepulse.deepcoin.real-submit-armed=false`，本轮不向真实 Deepcoin 账户开通真实提交；
+- **AC-7 未验证**：没有真实网络写请求、没有真实成交、没有真实资金结果；离线回执仅证明 AC-6，不代表 Deepcoin 测试网或主网成交；
+- 真实 Deepcoin 凭据不进入仓库、测试、日志或证据；所有验证使用测试凭据与本地回环替身（MockWebServer / 假服务）。

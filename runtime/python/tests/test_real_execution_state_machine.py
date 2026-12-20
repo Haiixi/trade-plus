@@ -1,0 +1,1334 @@
+"""真实执行状态机单元测试（patch 掉 HTTP 与 DB 的纯逻辑）。"""
+
+from __future__ import annotations
+
+import copy
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+
+from tradepulse_runtime.execution_engine import (
+    admission_api,
+    deepcoin,
+    matching,
+    real_execution,
+)
+from tradepulse_runtime.execution_engine.admission_api import AdmissionVerdict
+from tradepulse_runtime.execution_engine.deepcoin import (
+    Accepted,
+    DeepcoinCredentials,
+    ReadFailed,
+    ReadResult,
+    Rejected,
+    Unknown,
+)
+
+D = Decimal
+NOW = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc)
+CREDS = DeepcoinCredentials("r20-test-key", "r20-test-secret-key", "r20-test-passphrase")
+
+SPEC = {
+    "ctVal": "0.001",
+    "ctValCcy": "BTC",
+    "lotSz": "1",
+    "minSz": "1",
+    "tickSz": "0.1",
+    "maxMktSz": "200000",
+    "maxLmtSz": "200000",
+    "lever": "125",
+    "state": "live",
+    "quoteCcy": "USDT",
+    "ctType": "linear",
+}
+
+
+class FakeConn:
+    def __init__(self):
+        self.commits = 0
+        self.rollbacks = 0
+
+    def commit(self):
+        self.commits += 1
+
+    def rollback(self):
+        self.rollbacks += 1
+
+
+class FakeClient:
+    def __init__(self):
+        self.calls = []
+        self.place_results = []
+        self.cancel_results = []
+        self.get_order_results = []
+        self.list_pending_results = []
+        self.list_fills_results = []
+        self.list_history_results = []
+
+    @staticmethod
+    def _next(queue, default):
+        if queue:
+            return queue.pop(0)
+        return default
+
+    def place_order(self, payload):
+        self.calls.append(("place_order", copy.deepcopy(payload)))
+        return self._next(self.place_results, Unknown("NO_SCRIPTED_RESULT"))
+
+    def cancel_order(self, inst_id, ord_id):
+        self.calls.append(("cancel_order", inst_id, ord_id))
+        return self._next(self.cancel_results, Unknown("NO_SCRIPTED_RESULT"))
+
+    def get_order(self, inst_id, ord_id):
+        self.calls.append(("get_order", inst_id, ord_id))
+        return self._next(self.get_order_results, ReadResult([]))
+
+    def list_pending(self, inst_id):
+        self.calls.append(("list_pending", inst_id))
+        return self._next(self.list_pending_results, ReadResult([]))
+
+    def list_fills(self, inst_id, ord_id=None, begin_ms=None):
+        self.calls.append(("list_fills", inst_id, ord_id, begin_ms))
+        return self._next(self.list_fills_results, ReadResult([]))
+
+    def list_history(self, inst_id):
+        self.calls.append(("list_history", inst_id))
+        return self._next(self.list_history_results, ReadResult([]))
+
+
+class FakeDb:
+    def __init__(self):
+        self.connection = {
+            "id": 3,
+            "public_id": "c",
+            "user_id": 1,
+            "venue": "DEEPCOIN",
+            "network": "MAINNET",
+            "status": "ACTIVE",
+        }
+        self.tasks = {
+            7: {
+                "id": 7,
+                "user_id": 1,
+                "account_id": 2,
+                "enabled": True,
+                "suspended_reason": None,
+                "archived": False,
+                "execution_channel": "REAL",
+                "execution_connection_id": 3,
+            }
+        }
+        self.orders = {}
+        self.intents = {}
+        self.fills = []
+        self.seen_trades = set()
+        self.client = FakeClient()
+        self.position = matching.PositionState(
+            D("0.003"), D("100000"), direction="LONG", leverage=5, margin=D("60")
+        )
+        self.position_quantity_override = None
+        self.raise_unique_on_bind = False
+        self.apply_results = {}
+        self.conn = FakeConn()
+
+    # -- data helpers -----------------------------------------------------
+
+    def add_order(self, order_id=10, **overrides):
+        row = {
+            "id": order_id,
+            "account_id": 2,
+            "instrument_id": "BINANCE:SWAP:BTC-USDT",
+            "side": "BUY",
+            "quantity": D("0.003"),
+            "price": D("100000"),
+            "status": "NEW",
+            "mode": "LIVE",
+            "strategy_id": None,
+            "allocation_id": None,
+            "trade_task_id": 7,
+            "connection_id": 3,
+            "venue": "DEEPCOIN",
+            "venue_order_id": None,
+            "reject_reason": None,
+            "order_type": "MARKET",
+            "limit_price": None,
+        }
+        row.update(overrides)
+        self.orders[int(order_id)] = row
+        return row
+
+    def add_intent(self, intent_id=1, order_id=10, **overrides):
+        row = {
+            "id": intent_id,
+            "order_id": order_id,
+            "client_order_id": "TP000000001000000001",
+            "account_id": 2,
+            "trade_task_id": 7,
+            "allocation_id": None,
+            "connection_id": 3,
+            "venue": "DEEPCOIN",
+            "inst_id": "BTC-USDT-SWAP",
+            "market_instrument_id": "BINANCE:SWAP:BTC-USDT",
+            "direction": "LONG",
+            "position_effect": "OPEN",
+            "order_type": "MARKET",
+            "leverage": 5,
+            "contracts": D("3"),
+            "contract_value": D("0.001"),
+            "planned_base_qty": D("0.003"),
+            "limit_price": None,
+            "spec_json": dict(SPEC),
+            "state": "PENDING",
+            "venue_order_id": None,
+            "filled_contracts": D("0"),
+            "avg_fill_px": None,
+            "fee_total": D("0"),
+            "fee_ccy": None,
+            "realized_pnl": D("0"),
+            "send_attempts": 0,
+            "last_submitted_at": None,
+            "cancel_requested_at": None,
+            "cancel_sent_at": None,
+            "last_reason": None,
+            "last_detail": None,
+            "raw_last_response": None,
+            "created_at": NOW - timedelta(seconds=5),
+            "updated_at": NOW - timedelta(seconds=5),
+        }
+        row.update(overrides)
+        self.intents[int(intent_id)] = row
+        order = self.orders.get(int(order_id))
+        if order is not None and row["state"] != "PENDING":
+            order["status"] = {
+                "FILLED": "FILLED",
+                "CANCELED": "CANCELLED",
+                "REJECTED": "REJECTED",
+            }.get(row["state"], "SUBMITTED")
+        return row
+
+    # -- db function fakes ------------------------------------------------
+
+    def load_submit_intent(self, conn, order_id):
+        for intent in self.intents.values():
+            if int(intent["order_id"]) == int(order_id):
+                return copy.deepcopy(intent)
+        return None
+
+    def load_submit_intent_by_id(self, conn, intent_id):
+        intent = self.intents.get(int(intent_id))
+        return copy.deepcopy(intent) if intent is not None else None
+
+    def update_submit_intent(
+        self, conn, intent_id, *, expected_state=None, expected_states=None, **fields
+    ):
+        intent = self.intents.get(int(intent_id))
+        if intent is None:
+            return False
+        if expected_state is not None and intent["state"] != expected_state:
+            return False
+        if expected_states is not None and intent["state"] not in expected_states:
+            return False
+        if (
+            self.raise_unique_on_bind
+            and fields.get("venue_order_id") is not None
+            and fields.get("state") == "OPEN"
+        ):
+            import psycopg
+
+            raise psycopg.errors.UniqueViolation("duplicate venue_order_id")
+        for key, value in fields.items():
+            intent[key] = copy.deepcopy(value)
+        return True
+
+    def claim_submit_intent_sending(self, conn, intent_id):
+        intent = self.intents.get(int(intent_id))
+        if intent is None or intent["state"] != "PENDING":
+            return False
+        intent["state"] = "SENDING"
+        intent["send_attempts"] = int(intent.get("send_attempts") or 0) + 1
+        intent["last_submitted_at"] = NOW
+        return True
+
+    def mark_intent_cancel_sending(self, conn, intent_id):
+        intent = self.intents.get(int(intent_id))
+        if intent is None or intent["state"] != "CANCEL_PENDING":
+            return False
+        intent["state"] = "CANCEL_SENDING"
+        intent["cancel_sent_at"] = NOW
+        return True
+
+    def mark_submitted(self, conn, order_id):
+        order = self.orders.get(int(order_id))
+        if order is None or order["status"] != "NEW":
+            return False
+        order["status"] = "SUBMITTED"
+        return True
+
+    def reject_order(self, conn, order_id, reason):
+        order = self.orders.get(int(order_id))
+        if order is None:
+            return
+        if order["status"] in ("NEW", "SUBMITTED"):
+            order["status"] = "REJECTED"
+            order["reject_reason"] = reason[:4000]
+
+    def set_order_status(self, conn, order_id, status, reject_reason=None):
+        order = self.orders.get(int(order_id))
+        if order is None:
+            return False
+        order["status"] = status
+        if reject_reason is not None:
+            order["reject_reason"] = reject_reason
+        return True
+
+    def set_order_venue_binding(self, conn, order_id, venue_order_id, venue="DEEPCOIN"):
+        order = self.orders.get(int(order_id))
+        if order is None:
+            return
+        order["venue_order_id"] = venue_order_id
+        order["venue"] = venue
+
+    def load_connection(self, conn, connection_id):
+        return dict(self.connection) if int(connection_id) == 3 else None
+
+    def load_trade_task(self, conn, trade_task_id):
+        task = self.tasks.get(int(trade_task_id))
+        return dict(task) if task is not None else None
+
+    def real_intent_conflict(
+        self, conn, *, account_id, inst_id, trade_task_id, exclude_intent_id
+    ):
+        for intent in self.intents.values():
+            if int(intent["id"]) == int(exclude_intent_id):
+                continue
+            if int(intent["account_id"]) != int(account_id):
+                continue
+            if intent["inst_id"] != inst_id:
+                continue
+            if intent["state"] not in ("FILLED", "CANCELED", "REJECTED") and (
+                intent.get("trade_task_id") != trade_task_id
+            ):
+                return "D3_TRADE_OCCUPIED"
+        for intent in self.intents.values():
+            if int(intent["id"]) == int(exclude_intent_id):
+                continue
+            if (
+                int(intent["account_id"]) == int(account_id)
+                and intent["inst_id"] == inst_id
+                and intent.get("trade_task_id") == trade_task_id
+                and intent["state"] in ("SENDING", "UNKNOWN", "BOOKING_HELD")
+            ):
+                return "UNKNOWN_ORDER_PENDING"
+        return None
+
+    def load_margin_position(
+        self, conn, account_id, instrument_id, allocation_id, direction, trade_task_id=None
+    ):
+        return D("1000"), self.position
+
+    def list_reconcile_intents(self, conn, limit=50):
+        return [copy.deepcopy(item) for item in list(self.intents.values())[:limit]]
+
+    def apply_perp_fill(self, conn, intent_id, fill):
+        trade_id = str(fill.get("tradeId") or "")
+        if trade_id in self.seen_trades:
+            return "DUPLICATE"
+        scripted = self.apply_results.get(trade_id)
+        if scripted:
+            self.apply_results.pop(trade_id, None)
+            if scripted == "HELD":
+                intent = self.intents[int(intent_id)]
+                intent["state"] = "BOOKING_HELD"
+                return "HELD"
+        self.seen_trades.add(trade_id)
+        intent = self.intents[int(intent_id)]
+        fill_sz = D(str(fill.get("fillSz")))
+        old_filled = D(str(intent.get("filled_contracts") or 0))
+        new_filled = old_filled + fill_sz
+        fill_px = D(str(fill.get("fillPx")))
+        old_avg = intent.get("avg_fill_px")
+        if old_filled > 0 and old_avg is not None:
+            new_avg = (old_filled * D(str(old_avg)) + fill_sz * fill_px) / new_filled
+        else:
+            new_avg = fill_px
+        intent["filled_contracts"] = new_filled
+        intent["avg_fill_px"] = new_avg
+        intent["fee_total"] = D(str(intent.get("fee_total") or 0)) + D(str(fill.get("fee") or 0))
+        intent["fee_ccy"] = fill.get("feeCcy")
+        if str(intent.get("position_effect")) == "CLOSE":
+            intent["realized_pnl"] = D(str(intent.get("realized_pnl") or 0))
+        self.fills.append(copy.deepcopy(fill))
+        return "APPLIED"
+
+
+@pytest.fixture()
+def harness(monkeypatch):
+    fake = FakeDb()
+    for name in (
+        "load_submit_intent",
+        "load_submit_intent_by_id",
+        "update_submit_intent",
+        "claim_submit_intent_sending",
+        "mark_intent_cancel_sending",
+        "mark_submitted",
+        "reject_order",
+        "set_order_status",
+        "set_order_venue_binding",
+        "load_connection",
+        "load_trade_task",
+        "real_intent_conflict",
+        "load_margin_position",
+        "list_reconcile_intents",
+        "apply_perp_fill",
+    ):
+        monkeypatch.setattr(real_execution.db, name, getattr(fake, name))
+    monkeypatch.setattr(
+        real_execution, "_load_creds_for_intent", lambda conn, intent: CREDS
+    )
+    monkeypatch.setattr(
+        real_execution, "_make_deepcoin_client", lambda http, creds: fake.client
+    )
+    monkeypatch.setattr(
+        real_execution.admission_api,
+        "evaluate_order",
+        lambda oid: AdmissionVerdict(True, [{"code": "OK", "passed": True}], None),
+    )
+    monkeypatch.setenv("TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED", "true")
+    monkeypatch.setenv("TRADEPULSE_DEEPCOIN_BASE_URL", "http://127.0.0.1:1")
+    monkeypatch.delenv("TRADEPULSE_ALLOW_MAINNET", raising=False)
+    fake.conn = FakeConn()
+    return fake
+
+
+_DB_FUNCTIONS = (
+    "load_submit_intent",
+    "load_submit_intent_by_id",
+    "update_submit_intent",
+    "claim_submit_intent_sending",
+    "mark_intent_cancel_sending",
+    "mark_submitted",
+    "reject_order",
+    "set_order_status",
+    "set_order_venue_binding",
+    "load_connection",
+    "load_trade_task",
+    "real_intent_conflict",
+    "load_margin_position",
+    "list_reconcile_intents",
+    "apply_perp_fill",
+)
+
+
+def _switch_fake(fake):
+    for name in _DB_FUNCTIONS:
+        setattr(real_execution.db, name, getattr(fake, name))
+    real_execution._make_deepcoin_client = lambda http, creds: fake.client
+    return fake
+
+
+def _order_row(fake, order_id=10):
+    return fake.orders[int(order_id)]
+
+
+def _intent_row(fake, intent_id=1):
+    return fake.intents[int(intent_id)]
+
+
+# ---------------------------------------------------------------------------
+# 提交路径
+# ---------------------------------------------------------------------------
+
+
+def test_cas_failure_never_sends(harness, monkeypatch):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+    monkeypatch.setattr(
+        real_execution.db, "claim_submit_intent_sending", lambda conn, iid: False
+    )
+    real_execution.process_real_order(fake.conn, order)
+    assert fake.client.calls == []
+    assert _intent_row(fake)["state"] == "PENDING"
+    assert _order_row(fake)["status"] == "NEW"
+    assert fake.conn.rollbacks >= 1
+
+
+def test_admission_denied_rejects_zero_external(harness, monkeypatch):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+    monkeypatch.setattr(
+        real_execution.admission_api,
+        "evaluate_order",
+        lambda oid: AdmissionVerdict(
+            False,
+            [{"code": "RISK_LIMIT_BREACH", "passed": False, "messageZh": "超过限额"}],
+            None,
+        ),
+    )
+    real_execution.process_real_order(fake.conn, order)
+    assert fake.client.calls == []
+    assert _order_row(fake)["status"] == "REJECTED"
+    assert _order_row(fake)["reject_reason"] == "ADMISSION_DENIED:RISK_LIMIT_BREACH"
+    assert _intent_row(fake)["state"] == "REJECTED"
+    assert _intent_row(fake)["last_reason"] == "RISK_LIMIT_BREACH"
+
+
+def test_admission_unavailable_is_fail_closed(harness, monkeypatch):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+    monkeypatch.setattr(
+        real_execution.admission_api,
+        "evaluate_order",
+        lambda oid: AdmissionVerdict(
+            False, [{"code": "ADMISSION_UNAVAILABLE", "passed": False}], None
+        ),
+    )
+    real_execution.process_real_order(fake.conn, order)
+    assert fake.client.calls == []
+    assert _order_row(fake)["reject_reason"] == "ADMISSION_DENIED:ADMISSION_UNAVAILABLE"
+    assert _intent_row(fake)["state"] == "REJECTED"
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "REAL_SUBMIT_DISARMED",
+        "TASK_NOT_REAL",
+        "ROUTE_CONNECTION_NOT_OWNED",
+        "ROUTE_CONNECTION_ACCOUNT_MISMATCH",
+        "ROUTE_CONNECTION_VENUE",
+        "ROUTE_CONNECTION_NETWORK",
+        "ROUTE_CONNECTION_NOT_ACTIVE",
+        "ACCOUNT_FROZEN",
+        "ACCOUNT_NOT_LIVE",
+        "RISK_KILL_SWITCH",
+        "RISK_LIMIT_BREACH",
+        "STRATEGY_MISMATCH",
+        "SUBSCRIPTION_MISMATCH",
+        "INSTRUMENT_NOT_MAPPED",
+        "LEVERAGE_MISMATCH",
+        "MARGIN_INSUFFICIENT",
+        "D3_TRADE_OCCUPIED",
+        "UNKNOWN_ORDER_PENDING",
+        "VENUE_POSITION_UNATTRIBUTED",
+        "VENUE_ORDER_UNATTRIBUTED",
+        "POSITION_NOT_OWNED",
+        "VENUE_POSITION_INSUFFICIENT",
+    ],
+)
+def test_admission_failure_matrix_rejects_zero_external_writes(
+    harness, monkeypatch, code
+):
+    """Java 准入失败码矩阵在 Python 提交路径同样零外写、订单/意图 REJECTED。"""
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+    monkeypatch.setattr(
+        real_execution.admission_api,
+        "evaluate_order",
+        lambda oid: AdmissionVerdict(
+            False,
+            [{"code": code, "passed": False, "messageZh": "测试拒绝"}],
+            None,
+        ),
+    )
+    real_execution.process_real_order(fake.conn, order)
+    assert fake.client.calls == []
+    assert _order_row(fake)["status"] == "REJECTED"
+    assert _order_row(fake)["reject_reason"] == f"ADMISSION_DENIED:{code}"
+    assert _intent_row(fake)["state"] == "REJECTED"
+    assert _intent_row(fake)["last_reason"] == code
+
+
+def test_submit_switch_off_rejects_zero_external(harness, monkeypatch):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+    monkeypatch.setenv("TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED", "false")
+    real_execution.process_real_order(fake.conn, order)
+    assert fake.client.calls == []
+    assert _order_row(fake)["reject_reason"] == "DEEPCOIN_SUBMIT_DISABLED"
+    assert _intent_row(fake)["state"] == "REJECTED"
+    assert _intent_row(fake)["last_reason"] == "DEEPCOIN_SUBMIT_DISABLED"
+
+
+def test_submit_non_loopback_without_allow_mainnet_is_disabled(harness, monkeypatch):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+    monkeypatch.setenv("TRADEPULSE_DEEPCOIN_BASE_URL", "https://api.deepcoin.com")
+    real_execution.process_real_order(fake.conn, order)
+    assert fake.client.calls == []
+    assert _order_row(fake)["reject_reason"] == "DEEPCOIN_SUBMIT_DISABLED"
+    # 显式 ALLOW_MAINNET 后才允许通过本地守卫（但不真的发网络：client 被替换）
+    monkeypatch.setenv("TRADEPULSE_ALLOW_MAINNET", "true")
+    fake.client.place_results.append(Accepted("ord-9", {}))
+    order2 = fake.add_order(order_id=11)
+    fake.add_intent(intent_id=2, order_id=11)
+    real_execution.process_real_order(fake.conn, order2)
+    assert len(fake.client.calls) == 1
+
+
+def test_invalid_client_order_id_rejected_before_admission(harness, monkeypatch):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent(client_order_id="bad-id")
+    called = []
+    monkeypatch.setattr(
+        real_execution.admission_api,
+        "evaluate_order",
+        lambda oid: called.append(oid) or AdmissionVerdict(True, [], None),
+    )
+    real_execution.process_real_order(fake.conn, order)
+    assert called == []
+    assert fake.client.calls == []
+    assert _order_row(fake)["reject_reason"] == "CLIENT_ORDER_ID_INVALID"
+    assert _intent_row(fake)["state"] == "REJECTED"
+
+
+def test_local_guard_route_invalid_and_mismatch(harness):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+    fake.connection["status"] = "INVALID"
+    real_execution.process_real_order(fake.conn, order)
+    assert _order_row(fake)["reject_reason"] == "ROUTE_INVALID"
+    assert fake.client.calls == []
+
+    fake2 = _switch_fake(FakeDb())
+    order2 = fake2.add_order()
+    fake2.add_intent()
+    # wrong order mode
+    order2["mode"] = "PAPER"
+    real_execution.process_real_order(fake2.conn, order2)
+    assert _order_row(fake2)["reject_reason"] == "ROUTE_MISMATCH"
+
+
+def test_local_guard_task_disabled_and_d3_conflicts(harness, monkeypatch):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+    fake.tasks[7]["enabled"] = False
+    real_execution.process_real_order(fake.conn, order)
+    assert _order_row(fake)["reject_reason"] == "TASK_DISABLED"
+    assert fake.client.calls == []
+
+    fake.tasks[7]["enabled"] = True
+    # 其它交易的非终态意图 -> D3_TRADE_OCCUPIED
+    fake.add_intent(
+        intent_id=2,
+        order_id=20,
+        trade_task_id=8,
+        state="OPEN",
+        client_order_id="TP000000001000000002",
+    )
+    order2 = fake.add_order(order_id=11)
+    fake.add_intent(intent_id=3, order_id=11)
+    real_execution.process_real_order(fake.conn, order2)
+    assert _order_row(fake, 11)["reject_reason"] == "D3_TRADE_OCCUPIED"
+    assert fake.client.calls == []
+
+    # 本交易存在 UNKNOWN 意图 -> UNKNOWN_ORDER_PENDING
+    fake.intents[2]["trade_task_id"] = 7
+    fake.intents[2]["state"] = "UNKNOWN"
+    order3 = fake.add_order(order_id=12)
+    fake.add_intent(intent_id=4, order_id=12)
+    real_execution.process_real_order(fake.conn, order3)
+    assert _order_row(fake, 12)["reject_reason"] == "UNKNOWN_ORDER_PENDING"
+    assert fake.client.calls == []
+
+
+def test_local_guard_trade_task_shadow_or_null_rejects_route_mismatch(harness):
+    for channel in ("SHADOW", None, ""):
+        fake = _switch_fake(FakeDb())
+        order = fake.add_order()
+        fake.add_intent()
+        fake.tasks[7]["execution_channel"] = channel
+        real_execution.process_real_order(fake.conn, order)
+        assert _order_row(fake)["reject_reason"] == "ROUTE_MISMATCH"
+        assert _intent_row(fake)["state"] == "REJECTED"
+        assert _intent_row(fake)["last_reason"] == "ROUTE_MISMATCH"
+        assert fake.client.calls == []
+
+
+def test_local_guard_trade_task_connection_replaced_rejects_route_mismatch(harness):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+    fake.tasks[7]["execution_connection_id"] = 99
+    real_execution.process_real_order(fake.conn, order)
+    assert _order_row(fake)["reject_reason"] == "ROUTE_MISMATCH"
+    assert _intent_row(fake)["state"] == "REJECTED"
+    assert _intent_row(fake)["last_reason"] == "ROUTE_MISMATCH"
+    assert fake.client.calls == []
+
+
+def test_local_guard_intent_without_trade_task_rejects_route_mismatch(harness):
+    fake = harness
+    order = fake.add_order(trade_task_id=None)
+    fake.add_intent(trade_task_id=None)
+    real_execution.process_real_order(fake.conn, order)
+    assert _order_row(fake)["reject_reason"] == "ROUTE_MISMATCH"
+    assert _intent_row(fake)["state"] == "REJECTED"
+    assert _intent_row(fake)["last_reason"] == "ROUTE_MISMATCH"
+    assert fake.client.calls == []
+
+
+def test_close_intent_allowed_when_task_disabled_but_route_matches(harness):
+    fake = harness
+    order = fake.add_order(side="SELL")
+    fake.add_intent(position_effect="CLOSE")
+    fake.tasks[7]["enabled"] = False
+    fake.client.place_results.append(Accepted("ord-close", {}))
+    real_execution.process_real_order(fake.conn, order)
+    assert len(fake.client.calls) == 1
+    assert _intent_row(fake)["state"] == "OPEN"
+    assert _intent_row(fake)["last_reason"] is None
+    assert _order_row(fake)["status"] == "SUBMITTED"
+
+
+def test_local_guard_close_position_not_owned(harness):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent(position_effect="CLOSE")
+    fake.position = matching.PositionState(
+        D("0"), D("0"), direction="LONG", leverage=5, margin=D("0")
+    )
+    real_execution.process_real_order(fake.conn, order)
+    assert _order_row(fake)["reject_reason"] == "POSITION_NOT_OWNED"
+    assert fake.client.calls == []
+
+    # 数量足够时平仓可通过（不受 TASK_DISABLED / D3 限制）
+    fake.position = matching.PositionState(
+        D("0.003"), D("100000"), direction="LONG", leverage=5, margin=D("60")
+    )
+    fake.tasks[7]["enabled"] = False
+    fake.client.place_results.append(Accepted("ord-close", {}))
+    order2 = fake.add_order(order_id=11, side="SELL")
+    fake.add_intent(intent_id=2, order_id=11, position_effect="CLOSE")
+    real_execution.process_real_order(fake.conn, order2)
+    assert len(fake.client.calls) == 1
+
+
+def test_local_guard_size_mismatch_and_limit_price_missing(harness, monkeypatch):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent(contracts=D("2"))
+    real_execution.process_real_order(fake.conn, order)
+    assert _order_row(fake)["reject_reason"] == "SIZE_MISMATCH"
+    assert fake.client.calls == []
+
+    fake2_intent = fake.add_intent(
+        intent_id=2,
+        order_id=11,
+        order_type="LIMIT",
+        limit_price=None,
+        contracts=D("3"),
+    )
+    order2 = fake.add_order(order_id=11)
+    real_execution.process_real_order(fake.conn, order2)
+    assert _order_row(fake, 11)["reject_reason"] == "PRICE_MISSING"
+    assert fake.client.calls == []
+
+
+def test_submit_accepted_open_binds_venue_order_id_and_payload(harness):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+    fake.client.place_results.append(
+        Accepted("9001", {"code": "0", "data": {"ordId": "9001", "sCode": "0"}})
+    )
+    real_execution.process_real_order(fake.conn, order)
+    assert len(fake.client.calls) == 1
+    name, payload = fake.client.calls[0]
+    assert name == "place_order"
+    assert payload == {
+        "instId": "BTC-USDT-SWAP",
+        "tdMode": "cross",
+        "side": "buy",
+        "posSide": "long",
+        "mrgPosition": "merge",
+        "ordType": "market",
+        "sz": "3",
+        "clOrdId": "TP000000001000000001",
+    }
+    assert "reduceOnly" not in payload
+    intent = _intent_row(fake)
+    assert intent["state"] == "OPEN"
+    assert intent["venue_order_id"] == "9001"
+    assert intent["send_attempts"] == 1
+    assert intent["last_submitted_at"] == NOW
+    row = _order_row(fake)
+    assert row["status"] == "SUBMITTED"
+    assert row["venue_order_id"] == "9001"
+    assert row["venue"] == "DEEPCOIN"
+
+
+def test_submit_limit_order_rounds_price_by_side(harness):
+    fake = harness
+    order = fake.add_order(order_type="LIMIT", limit_price=D("100000.15"))
+    fake.add_intent(order_type="LIMIT", limit_price=D("100000.15"))
+    fake.client.place_results.append(Accepted("9002", {}))
+    real_execution.process_real_order(fake.conn, order)
+    _, payload = fake.client.calls[0]
+    # 开多买入向下取整，不改善价格
+    assert payload["px"] == "100000.1"
+    assert payload["sz"] == "3"
+
+    # 平多加卖出向上取整
+    fake2 = _switch_fake(FakeDb())
+    order2 = fake2.add_order(order_id=11, side="SELL", order_type="LIMIT", limit_price=D("100010.15"))
+    fake2.add_intent(
+        intent_id=2,
+        order_id=11,
+        position_effect="CLOSE",
+        order_type="LIMIT",
+        limit_price=D("100010.15"),
+        filled_contracts=D("0"),
+    )
+    fake2.client.place_results.append(Accepted("9003", {}))
+    real_execution.process_real_order(fake2.conn, order2)
+    _, payload2 = fake2.client.calls[0]
+    assert payload2["side"] == "sell"
+    assert payload2["posSide"] == "long"
+    assert payload2["px"] == "100010.2"
+
+
+def test_submit_rejected_and_unknown_persistence(harness):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+    fake.client.place_results.append(Rejected("51008", "Insufficient balance", 200))
+    real_execution.process_real_order(fake.conn, order)
+    assert _intent_row(fake)["state"] == "REJECTED"
+    assert _intent_row(fake)["last_reason"] == "VENUE_REJECTED:51008"
+    assert _order_row(fake)["status"] == "REJECTED"
+    assert (
+        _order_row(fake)["reject_reason"]
+        == "VENUE_REJECTED:51008:Insufficient balance"
+    )
+    assert len(fake.client.calls) == 1
+
+    fake2 = _switch_fake(FakeDb())
+    order2 = fake2.add_order(order_id=11)
+    fake2.add_intent(intent_id=2, order_id=11)
+    fake2.client.place_results.append(Unknown("TIMEOUT"))
+    real_execution.process_real_order(fake2.conn, order2)
+    assert _intent_row(fake2, 2)["state"] == "UNKNOWN"
+    assert _intent_row(fake2, 2)["last_reason"] == "TIMEOUT"
+    assert _intent_row(fake2, 2)["venue_order_id"] is None
+    assert _order_row(fake2, 11)["status"] == "SUBMITTED"
+    assert len(fake2.client.calls) == 1
+    # 再次处理同一订单：状态非 PENDING，绝不重发
+    real_execution.process_real_order(fake2.conn, order2)
+    assert len(fake2.client.calls) == 1
+    assert _intent_row(fake2, 2)["state"] == "UNKNOWN"
+
+
+def test_submit_venue_order_id_conflict_books_held(harness):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+    fake.raise_unique_on_bind = True
+    fake.client.place_results.append(Accepted("9001", {}))
+    real_execution.process_real_order(fake.conn, order)
+    assert _intent_row(fake)["state"] == "BOOKING_HELD"
+    assert _intent_row(fake)["last_reason"] == "VENUE_ORDER_ID_CONFLICT"
+
+
+def test_submit_intent_missing_rejects_zero_write(harness):
+    fake = harness
+    order = fake.add_order(order_id=99)
+    real_execution.process_real_order(fake.conn, order)
+    assert fake.client.calls == []
+    assert _order_row(fake, 99)["status"] == "REJECTED"
+    assert _order_row(fake, 99)["reject_reason"] == "INTENT_MISSING"
+
+
+def test_submit_price_missing_and_unmapped_instrument(harness):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent(
+        order_type="LIMIT", limit_price=None, spec_json=dict(SPEC)
+    )
+    real_execution.process_real_order(fake.conn, order)
+    assert _order_row(fake)["reject_reason"] == "PRICE_MISSING"
+
+    fake2 = _switch_fake(FakeDb())
+    order2 = fake2.add_order(order_id=11)
+    fake2.add_intent(
+        intent_id=2,
+        order_id=11,
+        market_instrument_id="BINANCE:SWAP:SOL-USDT",
+        inst_id="SOL-USDT-SWAP",
+    )
+    real_execution.process_real_order(fake2.conn, order2)
+    assert _order_row(fake2, 11)["reject_reason"] == "INSTRUMENT_NOT_MAPPED"
+
+
+# ---------------------------------------------------------------------------
+# 对账与恢复
+# ---------------------------------------------------------------------------
+
+
+def test_sending_older_than_60s_becomes_unknown_and_never_resends(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="SENDING",
+        last_submitted_at=NOW - timedelta(seconds=61),
+        send_attempts=1,
+    )
+    updated = real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    assert updated == 1
+    intent = _intent_row(fake)
+    assert intent["state"] == "UNKNOWN"
+    assert intent["last_reason"] == "SENDING_TIMEOUT"
+    assert fake.client.calls == []  # 本轮只做崩溃窗口收敛
+    # 下一轮走只读恢复；仍绝不重发下单
+    fake.client.list_pending_results.append(ReadResult([]))
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    assert all(call[0] != "place_order" for call in fake.client.calls)
+
+
+def test_sending_younger_than_60s_stays_sending(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="SENDING",
+        last_submitted_at=NOW - timedelta(seconds=10),
+        send_attempts=1,
+    )
+    assert real_execution.reconcile_real_intents(fake.conn, now=NOW) == 0
+    assert _intent_row(fake)["state"] == "SENDING"
+    assert fake.client.calls == []
+
+
+def test_unknown_recovers_via_pending_and_binds_ord_id(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        raw_last_response={"unknown_reason": "TIMEOUT", "unknown_search_attempted": []},
+    )
+    fake.client.list_pending_results.append(
+        ReadResult(
+            [
+                {
+                    "ordId": "55",
+                    "clOrdId": "TP000000001000000001",
+                    "state": "live",
+                    "accFillSz": "0",
+                }
+            ]
+        )
+    )
+    assert real_execution.reconcile_real_intents(fake.conn, now=NOW) == 1
+    intent = _intent_row(fake)
+    assert intent["state"] == "OPEN"
+    assert intent["venue_order_id"] == "55"
+    assert _order_row(fake)["venue_order_id"] == "55"
+    assert [call[0] for call in fake.client.calls] == ["list_pending"]
+
+
+def test_unknown_recovers_via_fills_books_and_fills(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        raw_last_response={
+            "unknown_reason": "TIMEOUT",
+            "unknown_search_attempted": ["list_pending"],
+        },
+    )
+    fill = {
+        "tradeId": "t1",
+        "ordId": "56",
+        "clOrdId": "TP000000001000000001",
+        "fillPx": "100000",
+        "fillSz": "3",
+        "feeCcy": "USDT",
+        "fee": "0.09",
+        "side": "buy",
+        "posSide": "long",
+    }
+    fake.client.list_fills_results.append(ReadResult([fill]))
+    assert real_execution.reconcile_real_intents(fake.conn, now=NOW) == 1
+    intent = _intent_row(fake)
+    assert intent["state"] == "FILLED"
+    assert intent["venue_order_id"] == "56"
+    assert intent["filled_contracts"] == D("3")
+    assert len(fake.fills) == 1
+    assert _order_row(fake)["status"] == "FILLED"
+    calls = fake.client.calls
+    assert [call[0] for call in calls] == ["list_fills"]
+    # 重放同一成交推送：去重不重复入账
+    fake.client.list_fills_results.append(ReadResult([fill]))
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    assert len(fake.fills) == 1
+    assert _intent_row(fake)["filled_contracts"] == D("3")
+
+
+def test_unknown_three_misses_keeps_unknown_and_stops_querying(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        raw_last_response={"unknown_reason": "DISCONNECT", "unknown_search_attempted": []},
+    )
+    fake.client.list_pending_results.extend([ReadResult([]), ReadResult([])])
+    fake.client.list_fills_results.extend([ReadResult([]), ReadResult([])])
+    fake.client.list_history_results.extend([ReadResult([]), ReadResult([])])
+    for _ in range(3):
+        real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "UNKNOWN"
+    assert intent["venue_order_id"] is None
+    assert intent["raw_last_response"]["unknown_search_attempted"] == [
+        "list_pending",
+        "list_fills",
+        "list_history",
+    ]
+    assert [call[0] for call in fake.client.calls] == [
+        "list_pending",
+        "list_fills",
+        "list_history",
+    ]
+    # 第四轮：三个接口都已查过，不再请求，也绝不伪造终态
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    assert len(fake.client.calls) == 3
+    assert _intent_row(fake)["state"] == "UNKNOWN"
+
+
+def test_unknown_read_failure_does_not_change_state_or_mark_attempt(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        raw_last_response={"unknown_reason": "TIMEOUT", "unknown_search_attempted": []},
+    )
+    fake.client.list_pending_results.append(ReadFailed("TIMEOUT"))
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "UNKNOWN"
+    assert intent["raw_last_response"]["unknown_search_attempted"] == []
+    # 下一轮重试同一接口并成功恢复
+    fake.client.list_pending_results.append(
+        ReadResult(
+            [
+                {
+                    "ordId": "57",
+                    "clOrdId": "TP000000001000000001",
+                    "state": "live",
+                    "accFillSz": "0",
+                }
+            ]
+        )
+    )
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    assert _intent_row(fake)["state"] == "OPEN"
+    assert _intent_row(fake)["venue_order_id"] == "57"
+
+
+def test_unknown_history_canceled_recovery(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        raw_last_response={
+            "unknown_reason": "TIMEOUT",
+            "unknown_search_attempted": ["list_pending", "list_fills"],
+        },
+    )
+    fake.client.list_history_results.append(
+        ReadResult(
+            [
+                {
+                    "ordId": "66",
+                    "clOrdId": "TP000000001000000001",
+                    "state": "canceled",
+                    "accFillSz": "0",
+                }
+            ]
+        )
+    )
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    assert _intent_row(fake)["state"] == "CANCELED"
+    assert _order_row(fake)["status"] == "CANCELLED"
+    assert fake.fills == []
+
+
+def test_bound_order_partial_then_filled_and_duplicate_fill_dedup(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(state="OPEN", venue_order_id="55")
+    fake.client.get_order_results.append(
+        ReadResult(
+            [
+                {
+                    "ordId": "55",
+                    "clOrdId": "TP000000001000000001",
+                    "state": "partially_filled",
+                    "accFillSz": "1",
+                }
+            ]
+        )
+    )
+    fill1 = {
+        "tradeId": "t1",
+        "ordId": "55",
+        "clOrdId": "TP000000001000000001",
+        "fillPx": "100000",
+        "fillSz": "1",
+        "feeCcy": "USDT",
+        "fee": "0.03",
+        "side": "buy",
+        "posSide": "long",
+    }
+    fake.client.list_fills_results.append(ReadResult([fill1]))
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    assert _intent_row(fake)["state"] == "PARTIAL"
+    assert _intent_row(fake)["filled_contracts"] == D("1")
+    assert _order_row(fake)["status"] == "SUBMITTED"
+
+    fill2 = dict(
+        fill1, tradeId="t2", fillSz="2", fillPx="110000", fee="0.066"
+    )
+    fake.client.get_order_results.append(
+        ReadResult(
+            [
+                {
+                    "ordId": "55",
+                    "clOrdId": "TP000000001000000001",
+                    "state": "filled",
+                    "accFillSz": "3",
+                }
+            ]
+        )
+    )
+    # 同一轮 list_fills 同时返回旧成交（重复）与新成交
+    fake.client.list_fills_results.append(ReadResult([fill1, fill2]))
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "FILLED"
+    assert intent["filled_contracts"] == D("3")
+    assert len(fake.fills) == 2
+    assert _order_row(fake)["status"] == "FILLED"
+
+
+def test_unrecognized_state_keeps_state_and_does_not_book(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(state="OPEN", venue_order_id="55")
+    fake.client.get_order_results.append(
+        ReadResult(
+            [
+                {
+                    "ordId": "55",
+                    "clOrdId": "TP000000001000000001",
+                    "state": "paused_new_state",
+                    "accFillSz": "1",
+                }
+            ]
+        )
+    )
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "OPEN"
+    assert intent["last_reason"] == "UNRECOGNIZED_STATE"
+    assert [call[0] for call in fake.client.calls] == ["get_order"]
+    assert fake.fills == []
+
+
+def test_read_failure_does_not_change_bound_intent_state(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(state="OPEN", venue_order_id="55")
+    fake.client.get_order_results.append(ReadFailed("TIMEOUT"))
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "OPEN"
+    assert intent["last_reason"] is None
+    assert [call[0] for call in fake.client.calls] == ["get_order"]
+
+
+def test_cancel_pending_sends_once_and_waits_for_query_confirmation(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(state="CANCEL_PENDING", venue_order_id="55")
+    fake.client.cancel_results.append(Accepted("55", {}))
+    fake.client.get_order_results.append(
+        ReadResult(
+            [
+                {
+                    "ordId": "55",
+                    "clOrdId": "TP000000001000000001",
+                    "state": "live",
+                    "accFillSz": "0",
+                }
+            ]
+        )
+    )
+    fake.client.list_fills_results.append(ReadResult([]))
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    assert _intent_row(fake)["state"] == "CANCEL_SENDING"
+    cancel_calls = [c for c in fake.client.calls if c[0] == "cancel_order"]
+    assert len(cancel_calls) == 1
+
+    # 第二轮仍在 CANCEL_SENDING：只查询，不重发撤单
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    assert _intent_row(fake)["state"] == "CANCEL_SENDING"
+    cancel_calls = [c for c in fake.client.calls if c[0] == "cancel_order"]
+    assert len(cancel_calls) == 1
+
+    # 查询确认取消
+    fake.client.get_order_results.append(
+        ReadResult(
+            [
+                {
+                    "ordId": "55",
+                    "clOrdId": "TP000000001000000001",
+                    "state": "canceled",
+                    "accFillSz": "0",
+                }
+            ]
+        )
+    )
+    fake.client.list_fills_results.append(ReadResult([]))
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    assert _intent_row(fake)["state"] == "CANCELED"
+    assert _order_row(fake)["status"] == "CANCELLED"
+    assert len([c for c in fake.client.calls if c[0] == "cancel_order"]) == 1
+
+
+def test_cancel_pending_timeout_keeps_cancel_sending_and_never_resends(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(state="CANCEL_PENDING", venue_order_id="55")
+    fake.client.cancel_results.append(Unknown("TIMEOUT"))
+    fake.client.get_order_results.append(
+        ReadResult(
+            [
+                {
+                    "ordId": "55",
+                    "clOrdId": "TP000000001000000001",
+                    "state": "live",
+                    "accFillSz": "0",
+                }
+            ]
+        )
+    )
+    fake.client.list_fills_results.append(ReadResult([]))
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    assert _intent_row(fake)["state"] == "CANCEL_SENDING"
+    assert _intent_row(fake)["last_reason"] == "CANCEL_SEND_UNKNOWN"
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    assert _intent_row(fake)["state"] == "CANCEL_SENDING"
+    assert len([c for c in fake.client.calls if c[0] == "cancel_order"]) == 1
+
+
+def test_cancel_pending_rejected_returns_to_query_state(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="CANCEL_PENDING", venue_order_id="55", filled_contracts=D("1")
+    )
+    fake.client.cancel_results.append(Rejected("51400", "Order cannot be canceled", 200))
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "PARTIAL"
+    assert intent["last_reason"] == "CANCEL_REJECTED:51400"
+    assert len([c for c in fake.client.calls if c[0] == "cancel_order"]) == 1
+
+
+def test_cancel_pending_switch_off_keeps_state_zero_write(harness, monkeypatch):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(state="CANCEL_PENDING", venue_order_id="55")
+    monkeypatch.setenv("TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED", "false")
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "CANCEL_PENDING"
+    assert intent["last_reason"] == "DEEPCOIN_SUBMIT_DISABLED"
+    assert fake.client.calls == []
+
+
+def test_cancel_cas_failure_does_not_send(harness, monkeypatch):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(state="CANCEL_PENDING", venue_order_id="55")
+    monkeypatch.setattr(
+        real_execution.db, "mark_intent_cancel_sending", lambda conn, iid: False
+    )
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    assert fake.client.calls == []
+    assert _intent_row(fake)["state"] == "CANCEL_PENDING"
+
+
+def test_partial_fill_then_cancel_preserves_filled_part(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(state="CANCEL_SENDING", venue_order_id="55")
+    fake.client.get_order_results.append(
+        ReadResult(
+            [
+                {
+                    "ordId": "55",
+                    "clOrdId": "TP000000001000000001",
+                    "state": "canceled",
+                    "accFillSz": "1",
+                }
+            ]
+        )
+    )
+    partial_fill = {
+        "tradeId": "t1",
+        "ordId": "55",
+        "clOrdId": "TP000000001000000001",
+        "fillPx": "100000",
+        "fillSz": "1",
+        "feeCcy": "USDT",
+        "fee": "0.03",
+        "side": "buy",
+        "posSide": "long",
+    }
+    fake.client.list_fills_results.append(ReadResult([partial_fill]))
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "CANCELED"
+    assert intent["filled_contracts"] == D("1")
+    assert len(fake.fills) == 1
+    assert _order_row(fake)["status"] == "CANCELLED"
+
+
+def test_booking_held_intent_is_skipped_without_requests(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(state="BOOKING_HELD", venue_order_id="55")
+    assert real_execution.reconcile_real_intents(fake.conn, now=NOW) == 0
+    assert fake.client.calls == []
+    assert _intent_row(fake)["state"] == "BOOKING_HELD"
+
+
+def test_terminal_recent_intent_still_books_unbooked_fill(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(state="FILLED", venue_order_id="55")
+    fill = {
+        "tradeId": "t-late",
+        "ordId": "55",
+        "clOrdId": "TP000000001000000001",
+        "fillPx": "100000",
+        "fillSz": "1",
+        "feeCcy": "USDT",
+        "fee": "0.03",
+        "side": "buy",
+        "posSide": "long",
+    }
+    fake.client.list_fills_results.append(ReadResult([fill]))
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    assert len(fake.fills) == 1
+    assert _intent_row(fake)["state"] == "FILLED"
+    assert [call[0] for call in fake.client.calls] == ["list_fills"]

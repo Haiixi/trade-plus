@@ -2166,6 +2166,296 @@ class TradeTaskApiTest {
     }
 
     // ------------------------------------------------------------------
+    // R20：真实执行意图与 Deepcoin 执行连接路由（保存时结构校验）
+
+    @Test
+    void create_realWithValidDeepcoinRoute_persistsAndReturnsConnection() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("DRC1");
+        String strategyId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "真实路由账户", "10000");
+        Account account = accountByPublicId(accountPublicId);
+        Connection connection = seedDeepcoinConnection(
+                ctx.userId(), account.getId(), "DEEPCOIN", "MAINNET", "ACTIVE");
+
+        MvcResult result = mockMvc.perform(post("/api/v1/trade-tasks")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBodyWithExecution(
+                                accountPublicId, strategyId, instrumentId, "1d", "1000",
+                                "REAL", connection.getPublicId().toString())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.executionChannel").value("REAL"))
+                .andExpect(jsonPath("$.executionConnection.publicId")
+                        .value(connection.getPublicId().toString()))
+                .andExpect(jsonPath("$.executionConnection.venue").value("DEEPCOIN"))
+                .andExpect(jsonPath("$.executionConnection.network").value("MAINNET"))
+                .andExpect(jsonPath("$.executionConnection.label").value(connection.getLabel()))
+                .andExpect(jsonPath("$.executionConnection.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.executionConnection.statusReason").value(jsonNull()))
+                .andReturn();
+        String publicId = jsonField(result, "publicId");
+
+        TradeTask task = taskByPublicId(publicId);
+        assertThat(task.getExecutionChannel()).isEqualTo("REAL");
+        assertThat(task.getExecutionConnectionId()).isEqualTo(connection.getId());
+    }
+
+    @Test
+    void create_shadowDefaultsAndExplicitShadowClearsConnection() throws Exception {
+        UserContext ctx = newUser();
+        String accountPublicId = createAccount(ctx.token(), "影子路由账户", "10000");
+        Account account = accountByPublicId(accountPublicId);
+
+        String instrumentA = seedInstrument("DRS1");
+        String strategyA = seedStrategy(ctx.userId(), instrumentA);
+        MvcResult defaultShadow = mockMvc.perform(post("/api/v1/trade-tasks")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBody(accountPublicId, strategyA, instrumentA, "1d", "500")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.executionChannel").value("SHADOW"))
+                .andExpect(jsonPath("$.executionConnection").value(jsonNull()))
+                .andExpect(jsonPath("$.status").value("OFF"))
+                .andExpect(jsonPath("$.enabled").value(false))
+                .andReturn();
+        TradeTask shadowTask = taskByPublicId(jsonField(defaultShadow, "publicId"));
+        assertThat(shadowTask.getExecutionChannel()).isEqualTo("SHADOW");
+        assertThat(shadowTask.getExecutionConnectionId()).isNull();
+
+        String instrumentB = seedInstrument("DRS2");
+        String strategyB = seedStrategy(ctx.userId(), instrumentB);
+        Connection connection = seedDeepcoinConnection(
+                ctx.userId(), account.getId(), "DEEPCOIN", "MAINNET", "ACTIVE");
+        MvcResult explicitShadow = mockMvc.perform(post("/api/v1/trade-tasks")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBodyWithExecution(
+                                accountPublicId, strategyB, instrumentB, "1d", "500",
+                                "SHADOW", connection.getPublicId().toString())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.executionChannel").value("SHADOW"))
+                .andExpect(jsonPath("$.executionConnection").value(jsonNull()))
+                .andReturn();
+        TradeTask explicitTask = taskByPublicId(jsonField(explicitShadow, "publicId"));
+        assertThat(explicitTask.getExecutionChannel()).isEqualTo("SHADOW");
+        assertThat(explicitTask.getExecutionConnectionId())
+                .as("SHADOW 保存时清空连接")
+                .isNull();
+    }
+
+    @Test
+    void create_realRouteValidation_returns422WithStableCodes() throws Exception {
+        UserContext ctx = newUser();
+        UserContext other = newUser();
+        String instrumentId = seedInstrument("DRV1");
+        String strategyId = seedStrategy(ctx.userId(), instrumentId);
+        // 一个账户至多绑定一个连接（uq_exchange_connections_account），每个用例用独立账户
+        String missingAccount = createAccount(ctx.token(), "校验-缺连接", "10000");
+        String notOwnedAccount = createAccount(ctx.token(), "校验-非本人", "10000");
+        Account notOwnedHost = accountByPublicId(notOwnedAccount);
+        String mismatchAccount = createAccount(ctx.token(), "校验-错账户", "10000");
+        String hostAccountPid = createAccount(ctx.token(), "校验-连接宿主", "10000");
+        Account connectionHost = accountByPublicId(hostAccountPid);
+        String venueAccount = createAccount(ctx.token(), "校验-非DEEPCOIN", "10000");
+        Account venueHost = accountByPublicId(venueAccount);
+        String testnetAccount = createAccount(ctx.token(), "校验-TESTNET", "10000");
+        Account testnetHost = accountByPublicId(testnetAccount);
+        String pendingAccount = createAccount(ctx.token(), "校验-未校验", "10000");
+        Account pendingHost = accountByPublicId(pendingAccount);
+
+        Connection otherOwned = seedDeepcoinConnection(
+                other.userId(), notOwnedHost.getId(), "DEEPCOIN", "MAINNET", "ACTIVE");
+        Connection wrongAccount = seedDeepcoinConnection(
+                ctx.userId(), connectionHost.getId(), "DEEPCOIN", "MAINNET", "ACTIVE");
+        Connection nullAccount = seedDeepcoinConnection(
+                ctx.userId(), null, "DEEPCOIN", "MAINNET", "ACTIVE");
+        Connection binance = seedDeepcoinConnection(
+                ctx.userId(), venueHost.getId(), "BINANCE", "MAINNET", "ACTIVE");
+        Connection testnet = seedDeepcoinConnection(
+                ctx.userId(), testnetHost.getId(), "DEEPCOIN", "TESTNET", "ACTIVE");
+        Connection pending = seedDeepcoinConnection(
+                ctx.userId(), pendingHost.getId(), "DEEPCOIN", "MAINNET", "PENDING");
+
+        assertCreateRouteRejected(ctx.token(), missingAccount, strategyId, instrumentId,
+                "REAL", null, "ROUTE_CONNECTION_MISSING");
+        assertCreateRouteRejected(ctx.token(), missingAccount, strategyId, instrumentId,
+                "REAL", UUID.randomUUID().toString(), "ROUTE_CONNECTION_MISSING");
+        assertCreateRouteRejected(ctx.token(), notOwnedAccount, strategyId, instrumentId,
+                "REAL", otherOwned.getPublicId().toString(), "ROUTE_CONNECTION_NOT_OWNED");
+        assertCreateRouteRejected(ctx.token(), mismatchAccount, strategyId, instrumentId,
+                "REAL", wrongAccount.getPublicId().toString(), "ROUTE_CONNECTION_ACCOUNT_MISMATCH");
+        assertCreateRouteRejected(ctx.token(), mismatchAccount, strategyId, instrumentId,
+                "REAL", nullAccount.getPublicId().toString(), "ROUTE_CONNECTION_ACCOUNT_MISMATCH");
+        assertCreateRouteRejected(ctx.token(), venueAccount, strategyId, instrumentId,
+                "REAL", binance.getPublicId().toString(), "ROUTE_CONNECTION_VENUE");
+        assertCreateRouteRejected(ctx.token(), testnetAccount, strategyId, instrumentId,
+                "REAL", testnet.getPublicId().toString(), "ROUTE_CONNECTION_NETWORK");
+        assertCreateRouteRejected(ctx.token(), pendingAccount, strategyId, instrumentId,
+                "REAL", pending.getPublicId().toString(), "ROUTE_CONNECTION_NOT_ACTIVE");
+
+        // 非法枚举值走 400；结构校验失败不产生交易记录
+        mockMvc.perform(post("/api/v1/trade-tasks")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBodyWithExecution(
+                                missingAccount, strategyId, instrumentId, "1d", "500", "LIVE", null)))
+                .andExpect(status().isBadRequest());
+        assertThat(tradeTaskRepository.findByUserIdOrderByCreatedAtDesc(ctx.userId()))
+                .as("结构校验失败不得创建交易")
+                .isEmpty();
+    }
+
+    @Test
+    void patch_realRouteSwitchesAndValidatesConnection() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("DRP1");
+        String strategyId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "路由编辑账户", "10000");
+        Account account = accountByPublicId(accountPublicId);
+        Connection connection = seedDeepcoinConnection(
+                ctx.userId(), account.getId(), "DEEPCOIN", "MAINNET", "PENDING");
+        String taskPublicId = createTask(
+                ctx.token(), accountPublicId, strategyId, instrumentId, "1d", "500");
+
+        mockMvc.perform(get("/api/v1/trade-tasks/" + taskPublicId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.executionChannel").value("SHADOW"))
+                .andExpect(jsonPath("$.executionConnection").value(jsonNull()));
+
+        // 未校验（PENDING）连接不能绑定为 REAL 路由
+        mockMvc.perform(patch("/api/v1/trade-tasks/" + taskPublicId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"executionChannel\":\"REAL\",\"executionConnectionPublicId\":\""
+                                + connection.getPublicId() + "\"}"))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value("ROUTE_CONNECTION_NOT_ACTIVE"));
+        TradeTask task = taskByPublicId(taskPublicId);
+        assertThat(task.getExecutionChannel()).isEqualTo("SHADOW");
+        assertThat(task.getExecutionConnectionId()).isNull();
+
+        connection.setStatus("ACTIVE");
+        connectionRepository.saveAndFlush(connection);
+
+        mockMvc.perform(patch("/api/v1/trade-tasks/" + taskPublicId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"executionChannel\":\"REAL\",\"executionConnectionPublicId\":\""
+                                + connection.getPublicId() + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.executionChannel").value("REAL"))
+                .andExpect(jsonPath("$.executionConnection.publicId")
+                        .value(connection.getPublicId().toString()))
+                .andExpect(jsonPath("$.executionConnection.status").value("ACTIVE"));
+        task = taskByPublicId(taskPublicId);
+        assertThat(task.getExecutionChannel()).isEqualTo("REAL");
+        assertThat(task.getExecutionConnectionId()).isEqualTo(connection.getId());
+
+        mockMvc.perform(patch("/api/v1/trade-tasks/" + taskPublicId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"executionChannel\":\"SHADOW\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.executionChannel").value("SHADOW"))
+                .andExpect(jsonPath("$.executionConnection").value(jsonNull()));
+        task = taskByPublicId(taskPublicId);
+        assertThat(task.getExecutionChannel()).isEqualTo("SHADOW");
+        assertThat(task.getExecutionConnectionId()).isNull();
+    }
+
+    @Test
+    void patch_realTaskAccountChange_requiresMatchingRouteConnection() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("DRA1");
+        String strategyId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "换账户路由账户", "10000");
+        String otherAccountPublicId = createAccount(ctx.token(), "换账户目标账户", "10000");
+        Account account = accountByPublicId(accountPublicId);
+        Connection connection = seedDeepcoinConnection(
+                ctx.userId(), account.getId(), "DEEPCOIN", "MAINNET", "ACTIVE");
+
+        MvcResult created = mockMvc.perform(post("/api/v1/trade-tasks")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBodyWithExecution(
+                                accountPublicId, strategyId, instrumentId, "1d", "500",
+                                "REAL", connection.getPublicId().toString())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String taskPublicId = jsonField(created, "publicId");
+
+        mockMvc.perform(patch("/api/v1/trade-tasks/" + taskPublicId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"accountPublicId\":\"" + otherAccountPublicId + "\"}"))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.message").value("ROUTE_CONNECTION_ACCOUNT_MISMATCH"));
+        TradeTask reloaded = taskByPublicId(taskPublicId);
+        assertThat(reloaded.getAccountId()).as("校验失败不得换账户").isEqualTo(account.getId());
+    }
+
+    @Test
+    void patch_enabledTask_rejectsRealChannelOrConnectionChanges() throws Exception {
+        UserContext ctx = newUser();
+        String instrumentId = seedInstrument("DRE1");
+        String strategyId = seedStrategy(ctx.userId(), instrumentId);
+        String accountPublicId = createAccount(ctx.token(), "开启中路由账户", "10000");
+        Account account = accountByPublicId(accountPublicId);
+        Connection first = seedDeepcoinConnection(
+                ctx.userId(), account.getId(), "DEEPCOIN", "MAINNET", "ACTIVE");
+        // 第二连接不绑定账户：只用于验证「开启中换连接」被拒（先于路由校验）
+        Connection second = seedDeepcoinConnection(
+                ctx.userId(), null, "DEEPCOIN", "MAINNET", "ACTIVE");
+
+        MvcResult created = mockMvc.perform(post("/api/v1/trade-tasks")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBodyWithExecution(
+                                accountPublicId, strategyId, instrumentId, "1d", "500",
+                                "REAL", first.getPublicId().toString())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String taskPublicId = jsonField(created, "publicId");
+        TradeTask task = taskByPublicId(taskPublicId);
+        task.setEnabled(true);
+        tradeTaskRepository.saveAndFlush(task);
+
+        mockMvc.perform(patch("/api/v1/trade-tasks/" + taskPublicId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"executionChannel\":\"SHADOW\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.messageZh")
+                        .value(org.hamcrest.Matchers.containsString("先关闭")));
+
+        mockMvc.perform(patch("/api/v1/trade-tasks/" + taskPublicId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"executionConnectionPublicId\":\"" + second.getPublicId() + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.messageZh")
+                        .value(org.hamcrest.Matchers.containsString("先关闭")));
+
+        // 同值提交不算变更
+        mockMvc.perform(patch("/api/v1/trade-tasks/" + taskPublicId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ctx.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"executionChannel\":\"REAL\",\"executionConnectionPublicId\":\""
+                                + first.getPublicId() + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.executionChannel").value("REAL"))
+                .andExpect(jsonPath("$.executionConnection.publicId")
+                        .value(first.getPublicId().toString()));
+
+        TradeTask reloaded = taskByPublicId(taskPublicId);
+        assertThat(reloaded.getExecutionChannel()).isEqualTo("REAL");
+        assertThat(reloaded.getExecutionConnectionId()).isEqualTo(first.getId());
+    }
+
+    // ------------------------------------------------------------------
     // helpers
 
     private record UserContext(String email, String token, Long userId) {
@@ -2243,6 +2533,62 @@ class TradeTaskApiTest {
         return "{\"accountPublicId\":\"" + accountPublicId + "\",\"strategyPublicId\":\"" + strategyPublicId
                 + "\",\"instrumentId\":\"" + instrumentId + "\",\"interval\":\"" + interval
                 + "\",\"amount\":\"" + amount + "\"}";
+    }
+
+    private static String createBodyWithExecution(
+            String accountPublicId,
+            String strategyPublicId,
+            String instrumentId,
+            String interval,
+            String amount,
+            String executionChannel,
+            String executionConnectionPublicId) {
+        StringBuilder body = new StringBuilder(createBody(
+                accountPublicId, strategyPublicId, instrumentId, interval, amount));
+        if (executionChannel != null) {
+            body.insert(body.length() - 1, ",\"executionChannel\":\"" + executionChannel + "\"");
+        }
+        if (executionConnectionPublicId != null) {
+            body.insert(body.length() - 1,
+                    ",\"executionConnectionPublicId\":\"" + executionConnectionPublicId + "\"");
+        }
+        return body.toString();
+    }
+
+    private Connection seedDeepcoinConnection(
+            Long userId, Long accountId, String venue, String network, String status) {
+        Connection connection = new Connection(
+                UUID.randomUUID(),
+                userId,
+                venue,
+                network,
+                "dc-conn-" + System.nanoTime(),
+                "SPOT_READ,SPOT_TRADE",
+                status,
+                null,
+                null,
+                Instant.now());
+        connection.setAccountId(accountId);
+        return connectionRepository.saveAndFlush(connection);
+    }
+
+    private void assertCreateRouteRejected(
+            String token,
+            String accountPublicId,
+            String strategyId,
+            String instrumentId,
+            String executionChannel,
+            String connectionPublicId,
+            String expectedCode) throws Exception {
+        mockMvc.perform(post("/api/v1/trade-tasks")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBodyWithExecution(
+                                accountPublicId, strategyId, instrumentId, "1d", "500",
+                                executionChannel, connectionPublicId)))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value(expectedCode));
     }
 
     private String createTask(

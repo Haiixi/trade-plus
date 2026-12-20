@@ -18,13 +18,24 @@ import type { AccountSummary } from '../../paper/types';
 import type { StrategySummary } from '../../strategies/types';
 import {
   createTradeTask,
+  fetchRealExecutionEligibility,
   patchTradeTask,
 } from '../api';
+import { fetchConnections } from '../../exchange/api';
+import type { Connection } from '../../exchange/types';
+import {
+  executionConnectionRejectLabel,
+  filterExecutionConnections,
+  isUsableExecutionConnection,
+} from '../executionFormat';
 import { defaultTradeName, intervalWithTier } from '../tradeFormat';
 import { TRADE_INTERVALS } from '../tradeFilters';
+import { RealEligibilityPanel } from './RealEligibilityPanel';
 import type {
   CreateTradeTaskBody,
   PatchTradeTaskBody,
+  RealExecutionEligibility,
+  TradeExecutionChannel,
   TradeOptions,
   TradeTaskView,
 } from '../types';
@@ -114,6 +125,19 @@ export function TradeCreateModal({
   );
   const [amount, setAmount] = useState(task?.amount ?? defaultAmount ?? '');
   const [executionMode, setExecutionMode] = useState<string>(task?.executionMode ?? 'AUTO');
+  // 执行通道：默认影子；仅显式选择 REAL 才真实执行。
+  const [executionChannel, setExecutionChannel] = useState<TradeExecutionChannel>(
+    task?.executionChannel === 'REAL' ? 'REAL' : 'SHADOW',
+  );
+  const [executionConnectionId, setExecutionConnectionId] = useState(
+    task?.executionConnection?.publicId ?? '',
+  );
+  const [connections, setConnections] = useState<Connection[]>([]);
+  const [connectionsLoading, setConnectionsLoading] = useState(false);
+  const [connectionsError, setConnectionsError] = useState(false);
+  const [eligibility, setEligibility] = useState<RealExecutionEligibility | null>(null);
+  const [eligibilityLoading, setEligibilityLoading] = useState(false);
+  const [eligibilityError, setEligibilityError] = useState(false);
   const [riskPct, setRiskPct] = useState(task?.riskPct ?? '');
   const [maxNotional, setMaxNotional] = useState(task?.maxNotionalPerOrder ?? '');
   const [maxPerDay, setMaxPerDay] = useState(
@@ -204,6 +228,88 @@ export function TradeCreateModal({
     setAmount((prev) => (prev.trim() ? prev : unallocated));
   }, [accountId, unallocated, editing]);
 
+  // —— 真实执行：可用连接列表（仅 DEEPCOIN + MAINNET + ACTIVE）——
+  useEffect(() => {
+    if (executionChannel !== 'REAL') return;
+    let cancelled = false;
+    setConnectionsLoading(true);
+    setConnectionsError(false);
+    fetchConnections()
+      .then((items) => {
+        if (!cancelled) setConnections(items);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setConnections([]);
+          setConnectionsError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setConnectionsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [executionChannel]);
+
+  const usableConnections = useMemo(
+    () => filterExecutionConnections(connections),
+    [connections],
+  );
+  const unavailableDeepcoinConnections = useMemo(
+    () =>
+      connections.filter(
+        (conn) => conn.venue === 'DEEPCOIN' && !isUsableExecutionConnection(conn),
+      ),
+    [connections],
+  );
+
+  // —— 真实执行资格：新建用账户 + 标的（+ 连接），编辑用 tradeTaskPublicId ——
+  const editTradeId = task?.publicId ?? '';
+  useEffect(() => {
+    if (executionChannel !== 'REAL') {
+      setEligibility(null);
+      setEligibilityLoading(false);
+      setEligibilityError(false);
+      return;
+    }
+    if (editing && editTradeId) {
+      // 编辑按已保存的交易路由检查
+    } else if (!accountId || !instrumentId.trim()) {
+      setEligibility(null);
+      setEligibilityLoading(false);
+      setEligibilityError(false);
+      return;
+    }
+    let cancelled = false;
+    setEligibilityLoading(true);
+    setEligibilityError(false);
+    const query =
+      editing && editTradeId
+        ? { tradeTaskPublicId: editTradeId }
+        : {
+            accountPublicId: accountId,
+            instrumentId: instrumentId.trim(),
+            ...(executionConnectionId ? { connectionPublicId: executionConnectionId } : {}),
+          };
+    fetchRealExecutionEligibility(query)
+      .then((res) => {
+        if (!cancelled) setEligibility(res);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEligibility(null);
+          setEligibilityError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setEligibilityLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [executionChannel, editing, editTradeId, accountId, instrumentId, executionConnectionId]);
+
   // —— 标的搜索 ——
   useEffect(() => {
     if (!accountAssetClass) {
@@ -258,6 +364,9 @@ export function TradeCreateModal({
     const raw = amount.trim();
     if (!raw) return t('trades_amount_required');
     if (!AMOUNT_RE.test(raw) || Number(raw) <= 0) return t('trades_amount_invalid');
+    if (executionChannel === 'REAL' && !executionConnectionId) {
+      return t('trades_required_connection');
+    }
     const startIso = toIso(scheduledStart);
     const expiresIso = toIso(expiresAtInput);
     if (startIso && expiresIso && new Date(expiresIso) <= new Date(startIso)) {
@@ -297,6 +406,20 @@ export function TradeCreateModal({
         }
         if (!sameDecimal(amountValue, task.amount)) patch.amount = amountValue;
         if (executionMode !== task.executionMode) patch.executionMode = executionMode;
+        const taskChannel: TradeExecutionChannel =
+          task.executionChannel === 'REAL' ? 'REAL' : 'SHADOW';
+        const prevConnectionId = task.executionConnection?.publicId ?? null;
+        if (executionChannel !== taskChannel) patch.executionChannel = executionChannel;
+        if (executionChannel === 'REAL') {
+          if (
+            executionConnectionId !== prevConnectionId ||
+            executionChannel !== taskChannel
+          ) {
+            patch.executionConnectionPublicId = executionConnectionId;
+          }
+        } else if (taskChannel === 'REAL' || prevConnectionId) {
+          patch.executionConnectionPublicId = null;
+        }
         if (!sameDecimal(riskPct, task.riskPct)) {
           patch.riskPct = riskPct.trim() ? normalizedDecimal(riskPct) ?? riskPct.trim() : null;
         }
@@ -330,6 +453,9 @@ export function TradeCreateModal({
           interval,
           amount: amountValue,
           executionMode,
+          executionChannel,
+          executionConnectionPublicId:
+            executionChannel === 'REAL' ? executionConnectionId : null,
         };
         if (riskPct.trim()) body.riskPct = normalizedDecimal(riskPct) ?? riskPct.trim();
         if (maxNotional.trim()) {
@@ -576,6 +702,91 @@ export function TradeCreateModal({
               <option value="MANUAL">{t('trades_execution_manual')}</option>
             </select>
           </div>
+          <fieldset className="field field-span-2 trade-channel-field">
+            <legend>{t('trades_field_execution_channel')}</legend>
+            <label className="check-label">
+              <input
+                type="radio"
+                name="trade-execution-channel"
+                value="SHADOW"
+                checked={executionChannel === 'SHADOW'}
+                disabled={lockedCore}
+                onChange={() => setExecutionChannel('SHADOW')}
+                data-testid="trade-channel-shadow"
+              />
+              {t('trades_channel_shadow_option')}
+            </label>
+            <p className="small muted" style={{ margin: '2px 0 6px' }}>
+              {t('trades_channel_shadow_desc')}
+            </p>
+            <label className="check-label">
+              <input
+                type="radio"
+                name="trade-execution-channel"
+                value="REAL"
+                checked={executionChannel === 'REAL'}
+                disabled={lockedCore}
+                onChange={() => setExecutionChannel('REAL')}
+                data-testid="trade-channel-real"
+              />
+              {t('trades_channel_real_option')}
+            </label>
+            <p className="small muted" style={{ margin: '2px 0 0' }}>
+              {t('trades_channel_real_desc')}
+            </p>
+          </fieldset>
+          {executionChannel === 'REAL' ? (
+            <div className="field field-span-2 trade-channel-real" data-testid="trade-real-panel">
+              <label htmlFor="trade-execution-connection">{t('trades_real_connection_label')}</label>
+              {connectionsLoading ? (
+                <p className="small muted">{t('trades_real_connection_loading')}</p>
+              ) : null}
+              {connectionsError ? (
+                <p className="small field-error" role="alert">
+                  {t('trades_real_connection_failed')}
+                </p>
+              ) : null}
+              <select
+                id="trade-execution-connection"
+                className="select"
+                value={executionConnectionId}
+                disabled={lockedCore}
+                onChange={(e) => setExecutionConnectionId(e.target.value)}
+              >
+                <option value="">{t('trades_real_connection_placeholder')}</option>
+                {usableConnections.map((conn) => (
+                  <option key={conn.publicId} value={conn.publicId}>
+                    {conn.label?.trim() || conn.publicId}
+                    {` · ${conn.network}`}
+                  </option>
+                ))}
+              </select>
+              {!connectionsLoading && !connectionsError && usableConnections.length === 0 ? (
+                <p className="small muted" data-testid="trade-real-no-connection">
+                  {t('trades_real_connection_none')}
+                </p>
+              ) : null}
+              {unavailableDeepcoinConnections.length > 0 ? (
+                <div className="small muted" data-testid="trade-real-unavailable-connections">
+                  <div>{t('trades_real_unavailable_connections')}</div>
+                  <ul>
+                    {unavailableDeepcoinConnections.map((conn) => (
+                      <li key={conn.publicId}>
+                        {conn.label?.trim() || conn.publicId}
+                        {` · ${executionConnectionRejectLabel(conn, lang) ?? ''}`}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              <RealEligibilityPanel
+                eligibility={eligibility}
+                loading={eligibilityLoading}
+                error={eligibilityError}
+                savedRouteNote={editing}
+              />
+            </div>
+          ) : null}
           <details className="paper-collapsible field-span-2" style={{ marginTop: 4 }}>
             <summary>{t('trades_advanced')}</summary>
             <div className="form-grid" style={{ marginTop: 8 }}>

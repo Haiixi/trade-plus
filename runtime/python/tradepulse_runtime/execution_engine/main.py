@@ -17,6 +17,7 @@ import psycopg
 from tradepulse_runtime.execution_engine import db
 from tradepulse_runtime.execution_engine.engine import process_order
 from tradepulse_runtime.execution_engine.liquidation import run_liquidation_scan
+from tradepulse_runtime.execution_engine.real_execution import reconcile_real_intents
 from tradepulse_runtime.execution_engine.reconcile import reconcile_submitted_live_orders
 from tradepulse_runtime.execution_engine.signal_flow import drain_book_signals, drain_signals
 from tradepulse_runtime.execution_engine.signal_route import (
@@ -81,6 +82,22 @@ def _maybe_run_liquidation_scan(
     return now
 
 
+_REAL_RECONCILE_SEC_DEFAULT = 5.0
+
+
+def _real_reconcile_interval() -> float:
+    """Deepcoin 真实执行对账节拍；``REAL_RECONCILE_SEC`` 覆盖 5 秒默认值。"""
+    try:
+        return _env_float("REAL_RECONCILE_SEC", _REAL_RECONCILE_SEC_DEFAULT)
+    except ValueError:
+        logger.warning(
+            "invalid REAL_RECONCILE_SEC=%r; using %ss",
+            os.environ.get("REAL_RECONCILE_SEC"),
+            _REAL_RECONCILE_SEC_DEFAULT,
+        )
+        return _REAL_RECONCILE_SEC_DEFAULT
+
+
 def _drain_and_claim(conn: psycopg.Connection, runner_id: str) -> dict | None:
     try:
         n = drain_signals(conn)
@@ -105,12 +122,16 @@ def main() -> None:
     runner_id = os.environ.get("RUNNER_ID", "execution-1")
     poll = _env_float("CLAIM_POLL_SEC", 2.0)
     reconcile_sec = _env_float("LIVE_RECONCILE_SEC", 60.0)
+    real_reconcile_sec = _real_reconcile_interval()
     last_reconcile = 0.0
+    last_real_reconcile = 0.0
     last_liquidation = 0.0
     logger.info(
-        "execution worker starting runner_id=%s live_reconcile_sec=%s listen=signal_created",
+        "execution worker starting runner_id=%s live_reconcile_sec=%s "
+        "real_reconcile_sec=%s listen=signal_created",
         runner_id,
         reconcile_sec,
+        real_reconcile_sec,
     )
     if signal_execution_route() == ROUTE_LEGACY:
         logger.warning(
@@ -144,6 +165,16 @@ def main() -> None:
                         logger.exception("live reconcile failed")
                         conn.rollback()
                     last_reconcile = time.monotonic()
+
+                if now - last_real_reconcile >= real_reconcile_sec:
+                    try:
+                        n = reconcile_real_intents(conn)
+                        if n:
+                            logger.info("reconciled %s real execution intent(s)", n)
+                    except Exception:  # noqa: BLE001
+                        logger.exception("real execution reconcile failed")
+                        conn.rollback()
+                    last_real_reconcile = time.monotonic()
 
                 order = _drain_and_claim(conn, runner_id)
                 while order is not None:

@@ -6,7 +6,9 @@ import { TradeDisableDialog } from './TradeDisableDialog';
 import { TradeBatchDisableDialog } from './TradeBatchDisableDialog';
 import { TradeBatchEnableDialog } from './TradeBatchEnableDialog';
 import { TradeEnableDialog } from './TradeEnableDialog';
+import { TradeExecutionBadge } from './TradeExecutionBadge';
 import { TradeStatusBadge } from './TradeStatusBadge';
+import { useRealSubmitArmedMap } from '../useRealSubmitArmed';
 import {
   disableTradeTask,
   disableTradeTasksBatch,
@@ -64,6 +66,7 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
     { publicId: string; reason: string }[]
   >([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const armedByTask = useRealSubmitArmedMap(items);
 
   // 探测：旧后端（options 404 / 405）整块不渲染，页面与升级前完全一致
   useEffect(() => {
@@ -326,6 +329,14 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
                 </span>
               </div>
               <TradeStatusBadge task={task} withShadowNote />
+              <TradeExecutionBadge
+                task={task}
+                realSubmitArmed={
+                  typeof task.realSubmitArmed === 'boolean'
+                    ? task.realSubmitArmed
+                    : armedByTask[task.publicId]
+                }
+              />
               <span className="trade-mini-amount">
                 {tradeAmountDisplay(
                   task.usedAmount,

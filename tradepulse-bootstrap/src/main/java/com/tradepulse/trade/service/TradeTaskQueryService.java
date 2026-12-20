@@ -117,6 +117,10 @@ public class TradeTaskQueryService {
     private final PaperPositionViewService positionViewService;
     private final JsonMapper jsonMapper;
 
+    /** 部署级真实提交武装开关（默认 false）；视图透出供前端展示「本轮未开启真实下单」。 */
+    @org.springframework.beans.factory.annotation.Value("${tradepulse.deepcoin.real-submit-armed:false}")
+    private boolean realSubmitArmed;
+
     // —— 表单选项 ——
 
     /** 新建交易表单选项：周期档固定九个、每日自动下单默认 3 笔、实盘自动交易未就绪（影子运行）。 */
@@ -164,6 +168,7 @@ public class TradeTaskQueryService {
         private final Map<Long, Optional<StrategySubscription>> subscriptions = new HashMap<>();
         private final Map<Long, Optional<StrategyAllocation>> allocations = new HashMap<>();
         private final Map<Long, Optional<Connection>> connections = new HashMap<>();
+        private final Map<Long, Optional<Connection>> executionConnections = new HashMap<>();
         private final Map<String, String> executionModes = new HashMap<>();
         private final Map<String, BigDecimal> usedAmounts = new HashMap<>();
         private final Map<String, BigDecimal> unrealized = new HashMap<>();
@@ -298,6 +303,20 @@ public class TradeTaskQueryService {
         }
 
         Instant lastSignalAt = lastSignalOf(task.getSubscriptionId(), cache);
+        String executionChannel = task.getExecutionChannel() == null
+                ? TradeTask.EXECUTION_CHANNEL_SHADOW
+                : task.getExecutionChannel();
+        Connection executionConnection = connectionById(task.getExecutionConnectionId(), cache);
+        TradeTaskView.ExecutionConnection executionConnectionView =
+                executionConnection == null
+                        ? null
+                        : new TradeTaskView.ExecutionConnection(
+                                executionConnection.getPublicId(),
+                                executionConnection.getVenue(),
+                                executionConnection.getNetwork(),
+                                executionConnection.getLabel(),
+                                executionConnection.getStatus(),
+                                executionConnection.getStatusReason());
 
         return new TradeTaskView(
                 task.getPublicId(),
@@ -315,6 +334,9 @@ public class TradeTaskQueryService {
                 task.getInstrumentId(),
                 task.getBarInterval(),
                 task.getExecutionMode(),
+                executionChannel,
+                executionConnectionView,
+                realSubmitArmed,
                 scale(task.getAmount()).stripTrailingZeros().toPlainString(),
                 scale(usedAmount).stripTrailingZeros().toPlainString(),
                 allocation == null ? null : scale(allocation.getAllocatedAmount())
@@ -784,6 +806,15 @@ public class TradeTaskQueryService {
     private StrategyAllocation allocationOf(Long id, ViewCache cache) {
         return id == null ? null : cache.allocations
                 .computeIfAbsent(id, key -> allocationRepository.findById(key))
+                .orElse(null);
+    }
+
+    private Connection connectionById(Long connectionId, ViewCache cache) {
+        if (connectionId == null) {
+            return null;
+        }
+        return cache.executionConnections
+                .computeIfAbsent(connectionId, connectionRepository::findById)
                 .orElse(null);
     }
 

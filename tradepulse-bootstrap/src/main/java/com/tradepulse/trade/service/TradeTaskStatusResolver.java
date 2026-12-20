@@ -11,7 +11,7 @@ import com.tradepulse.trade.domain.TradeTask;
 /**
  * 交易状态推导（需求 §5.4）：开关（enabled）表达用户意图，运行状况读取时计算、不落库。
  * 顺序即优先级：先看开关，再看显式暂停原因，再推导系统性暂停（策略 / 授权 / 订阅 / 执行模式），
- * 实盘账户一律按影子运行呈现，其余为运行中。
+ * 实盘账户且非 REAL 意图按影子运行呈现；REAL 交易走到 RUNNING，其余为运行中。
  *
  * <p>纯函数（输入为聚合好的快照），便于单测；聚合在 TradeTaskService.viewOf 完成。
  */
@@ -39,7 +39,8 @@ public class TradeTaskStatusResolver {
             String executionJsonMode,
             String tradeExecutionMode,
             String resolvedExecutionMode,
-            boolean liveAccount) {
+            boolean liveAccount,
+            boolean realExecution) {
 
         public static StatusInput of(
                 TradeTask task,
@@ -59,7 +60,8 @@ public class TradeTaskStatusResolver {
                     executionJsonMode,
                     task.getExecutionMode(),
                     resolvedExecutionMode,
-                    account != null && ACCOUNT_MODE_LIVE.equals(account.getMode()));
+                    account != null && ACCOUNT_MODE_LIVE.equals(account.getMode()),
+                    TradeTask.EXECUTION_CHANNEL_REAL.equals(task.getExecutionChannel()));
         }
     }
 
@@ -105,8 +107,9 @@ public class TradeTaskStatusResolver {
                 && "MANUAL".equalsIgnoreCase(input.resolvedExecutionMode())) {
             return new Resolved(STATUS_PAUSED, TradeTask.REASON_EXECUTION_MODE_OFF);
         }
-        // 8) 实盘账户：影子运行（计划链路不下真单，只记假设订单）
-        if (input.liveAccount()) {
+        // 8) 实盘账户且非 REAL 意图：影子运行（计划链路不下真单，只记假设订单）；
+        //    REAL 交易由统一准入与真实执行链路接管，走到 RUNNING
+        if (input.liveAccount() && !input.realExecution()) {
             return new Resolved(STATUS_SHADOW, null);
         }
         return new Resolved(STATUS_RUNNING, null);

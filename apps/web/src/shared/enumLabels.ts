@@ -149,6 +149,87 @@ export const TRADE_EXECUTION_MODE_LABELS: BilingualLabels = {
   MANUAL: { zh: '人工确认', en: 'Manual confirm' },
 };
 
+// ---- 交易执行通道（TradeTaskView.executionChannel；NULL/SHADOW 一律影子） ----
+export const EXECUTION_CHANNEL_LABELS: BilingualLabels = {
+  SHADOW: { zh: '影子', en: 'Shadow' },
+  REAL: { zh: '真实执行 · Deepcoin 永续', en: 'Real execution · Deepcoin perpetual' },
+};
+
+// ---- 真实提交总开关关闭提示（只在 realSubmitArmed === false 时显示） ----
+export const REAL_DISARMED_NOTE_LABELS: BilingualLabels = {
+  DISARMED: { zh: '本轮未开启真实下单', en: 'Real order submission is off in this round' },
+};
+
+// ---- 真实执行准入原因码（RealExecutionAdmissionService；未知码由 enumLabel 回退原码） ----
+export const REAL_ADMISSION_REASON_LABELS: BilingualLabels = {
+  REAL_SUBMIT_DISARMED: { zh: '本轮未开启真实下单', en: 'Real submit disabled' },
+  TASK_NOT_REAL: { zh: '交易未设为真实执行', en: 'Trade is not real-execution' },
+  TASK_DISABLED: { zh: '交易未开启或已暂停', en: 'Trade disabled or paused' },
+  TASK_ARCHIVED: { zh: '交易已归档', en: 'Trade archived' },
+  ROUTE_CONNECTION_MISSING: { zh: '缺少执行连接', en: 'Execution connection missing' },
+  ROUTE_CONNECTION_NOT_OWNED: { zh: '执行连接不属于当前用户', en: 'Connection not owned' },
+  ROUTE_CONNECTION_ACCOUNT_MISMATCH: { zh: '执行连接与交易账户不一致', en: 'Connection account mismatch' },
+  ROUTE_CONNECTION_VENUE: { zh: '执行连接不是 Deepcoin', en: 'Connection venue unsupported' },
+  ROUTE_CONNECTION_NETWORK: { zh: '执行连接不是主网', en: 'Connection network unsupported' },
+  ROUTE_CONNECTION_NOT_ACTIVE: { zh: '执行连接未生效', en: 'Connection not active' },
+  ACCOUNT_FROZEN: { zh: '账户已冻结', en: 'Account frozen' },
+  ACCOUNT_NOT_LIVE: { zh: '账户不是实盘加密账户', en: 'Account is not a live crypto account' },
+  RISK_KILL_SWITCH: { zh: '风控熔断已开启', en: 'Risk kill switch active' },
+  RISK_COOLDOWN: { zh: '风控冷却中', en: 'Risk cooldown active' },
+  RISK_LIMIT_BREACH: { zh: '触及风控限额', en: 'Risk limit breached' },
+  STRATEGY_MISMATCH: { zh: '策略不可用于真实执行', en: 'Strategy mismatch' },
+  SUBSCRIPTION_MISMATCH: { zh: '订阅与交易不一致', en: 'Subscription mismatch' },
+  INSTRUMENT_NOT_MAPPED: { zh: '标的不支持 Deepcoin 映射', en: 'Instrument not mapped' },
+  VENUE_READ_FAILED: { zh: '交易所只读查询失败', en: 'Venue read failed' },
+  INSTRUMENT_SPEC_INVALID: { zh: '合约规格无效或不可用', en: 'Instrument spec invalid' },
+  LEVERAGE_OUT_OF_RANGE: { zh: '杠杆超出 1–10 倍', en: 'Leverage out of range' },
+  LEVERAGE_MISMATCH: { zh: '交易所杠杆设置不一致', en: 'Leverage mismatch' },
+  ORDER_COMBO_UNSUPPORTED: { zh: '不支持的买卖 / 开平组合', en: 'Order combo unsupported' },
+  SIZE_BELOW_MIN: { zh: '张数低于最小下单量', en: 'Size below minimum' },
+  SIZE_ABOVE_MAX: { zh: '张数超过最大下单量', en: 'Size above maximum' },
+  PRICE_MISSING: { zh: '缺少参考价格', en: 'Price missing' },
+  PRICE_STALE: { zh: '参考价格已过期', en: 'Price stale' },
+  MARGIN_INSUFFICIENT: { zh: '可用保证金不足', en: 'Margin insufficient' },
+  BUCKET_BUDGET_EXCEEDED: { zh: '超出资金桶预算', en: 'Bucket budget exceeded' },
+  D3_TRADE_OCCUPIED: { zh: '同合约已有其它交易占用', en: 'Another trade occupies the instrument' },
+  UNKNOWN_ORDER_PENDING: { zh: '存在待核对的真实执行订单', en: 'Unknown order pending' },
+  VENUE_POSITION_UNATTRIBUTED: { zh: '交易所持仓无法归属本交易', en: 'Venue position unattributed' },
+  VENUE_ORDER_UNATTRIBUTED: { zh: '交易所挂单无法归属本交易', en: 'Venue order unattributed' },
+  POSITION_NOT_OWNED: { zh: '本地没有可平的本交易持仓', en: 'Position not owned' },
+  VENUE_POSITION_INSUFFICIENT: { zh: '交易所可平持仓不足', en: 'Venue position insufficient' },
+};
+
+// ---- 真实执行提交意图状态（order_submit_intents.state；未知码不写成成功或失败） ----
+export const SUBMIT_INTENT_STATE_LABELS: BilingualLabels = {
+  PENDING: { zh: '待提交', en: 'Pending submit' },
+  SENDING: { zh: '待核对', en: 'Pending confirmation' },
+  UNKNOWN: { zh: '待核对', en: 'Pending confirmation' },
+  OPEN: { zh: '已受理未成交', en: 'Accepted, unfilled' },
+  PARTIAL: { zh: '部分成交', en: 'Partially filled' },
+  FILLED: { zh: '全部成交', en: 'Filled' },
+  CANCELED: { zh: '已撤单', en: 'Canceled' },
+  REJECTED: { zh: '已拒绝', en: 'Rejected' },
+  CANCEL_PENDING: { zh: '撤单处理中', en: 'Cancel pending' },
+  CANCEL_SENDING: { zh: '撤单处理中', en: 'Cancel pending' },
+  BOOKING_HELD: { zh: '入账暂停，待人工处理', en: 'Booking on hold — manual review' },
+};
+
+// ---- 交易所连接校验失败原因（statusReason） ----
+export const EXECUTION_CONNECTION_REASON_LABELS: BilingualLabels = {
+  INVALID_API_KEY: { zh: 'API Key 无效', en: 'Invalid API key' },
+  INVALID_SECRET: { zh: 'API Secret 无效', en: 'Invalid API secret' },
+  INVALID_PASSPHRASE: { zh: 'Passphrase 错误', en: 'Invalid passphrase' },
+  KEY_ENV_MISMATCH: { zh: 'API Key 与环境不匹配', en: 'Key environment mismatch' },
+  PERMISSION_DENIED: { zh: '权限不足', en: 'Permission denied' },
+  API_FROZEN: { zh: 'API 已被冻结', en: 'API frozen' },
+  TIMESTAMP_REJECTED: { zh: '时间戳被拒绝', en: 'Timestamp rejected' },
+  IP_NOT_ALLOWED: { zh: 'IP 不在白名单', en: 'IP not allowed' },
+  NETWORK_UNREACHABLE: { zh: '网络不可达', en: 'Network unreachable' },
+  VENUE_NETWORK_UNSUPPORTED: { zh: '交易所不支持该网络', en: 'Venue network unsupported' },
+  CREDENTIALS_INCOMPLETE: { zh: '凭据不完整', en: 'Credentials incomplete' },
+  VENUE_REJECTED: { zh: '交易所拒绝', en: 'Venue rejected' },
+};
+
 // ---- 交易运行日志事件（TradeTaskLogItem.event） ----
 export const TRADE_LOG_EVENT_LABELS: BilingualLabels = {
   CREATED: { zh: '创建', en: 'Created' },

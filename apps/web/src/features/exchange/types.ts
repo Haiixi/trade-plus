@@ -1,5 +1,4 @@
-// DEEPCOIN（深币）：后端已接受连接，适配器尚未接入（计划 M6）——前端允许保存，
-// 但不支持连通性校验与实盘下单（需求 §15.1 Q6）。
+// DEEPCOIN（深币）：支持签名只读校验（真实执行仅支持 MAINNET 连接，无测试网）。
 export type Venue = 'BINANCE' | 'OKX' | 'OKX_DEMO' | 'DEEPCOIN';
 
 export type Network = 'TESTNET' | 'MAINNET';
@@ -15,6 +14,10 @@ export type Connection = {
   status: ConnectionStatus;
   lastVerifiedAt: string | null;
   lastError: string | null;
+  /** 最近一次校验失败原因码（INVALID_API_KEY / NETWORK_UNREACHABLE 等）；旧后端不返回。 */
+  statusReason?: string | null;
+  /** 校验接口响应：是否校验通过；旧后端不返回。 */
+  verified?: boolean | null;
   createdAt: string;
 };
 

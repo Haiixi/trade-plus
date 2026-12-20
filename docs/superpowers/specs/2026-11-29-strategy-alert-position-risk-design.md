@@ -251,10 +251,10 @@ watchdog：浮亏 ≥ 保证金 × 80% → 市价强平
 | --- | --- | --- | --- | --- |
 | 风险等级变化 | `RISK_LEVEL_CHANGED` | 升到 HIGH 为 CRITICAL，其余 WARN | `risk-level:{accountId}:{from}:{to}:{yyyyMMdd}`（UTC） | 当前等级按成交后口径（已用名义、本单名义 0）与账户等级上限取严；与上次观察值（`risk_states.last_risk_tier`）不同才算变化，首次观察不算 |
 | 日亏损 / 回撤超限 | `DRAWDOWN_ALERT` | CRITICAL | `drawdown:{accountId}:{检查码}:{yyyyMMddHH}`（UTC 小时桶） | 三项限额走与评估链路同一个 `RiskBreachDetector`；**只在熔断新触发（fresh）时发一次**，熔断已存在时不重复发；连亏走 `RiskStateService` 既有的 WARN 冷静期事件 |
-| 止损 / 止盈触发 | `SL_TP_TRIGGERED` | WARN | `sl-tp:{accountId}:{instrumentId}:{kind}`（`STOP_LOSS` / `TAKE_PROFIT`） | 取该账户该标的最近一次 EXECUTED 计划 `input` 里的 `stop` / `target` / `side` 与标记价比较（多头：现价 ≤ 止损 / ≥ 止盈，空头对称）；正文明确「本系统不会自动平仓，请及时处理」；payload 带 `instrumentId`、`interval`（计划周期 SCALP→5m、INTRADAY→1h、SWING→4h、POSITION→1d，取不到按 1h）、`planPublicId`、`kind`。**只告警，不自动平仓** |
+| 止损 / 止盈触发 | `SL_TP_TRIGGERED` | WARN | `sl-tp:<accountId>:<instrumentId>:<planPublicId>:<positionId>:<kind>`（`STOP_LOSS` / `TAKE_PROFIT`） | 取该账户该标的最近一次 EXECUTED 计划 `input` 里的 `stop` / `target` / `side` 与标记价比较（多头：现价 ≤ 止损 / ≥ 止盈，空头对称）；正文明确「本系统不会自动平仓，请及时处理」；payload 带 `instrumentId`、`interval`（计划周期 SCALP→5m、INTRADAY→1h、SWING→4h、POSITION→1d，取不到按 1h）、`planPublicId`、`kind`。**只告警，不自动平仓** |
 | 距强平缓冲 | `RISK_LIMIT_BREACH` | CRITICAL | `liq-buffer:{accountId}:{instrumentId}` | 仅 LIVE 账户且分仓配置杠杆 > 1：不利变动 ≥ 80% ×（1/杠杆 − 维持保证金率 0.5%）时告警，提示减仓或追加保证金 |
 
-事件级去重：进程内缓存按结构化键（账户、标的、scope、类型）成组——止损止盈键绑定最近一次 EXECUTED 计划 publicId（换计划重新计数），强平键 scope 固定；条件持续期间同一类型只报一次，条件消失 / 换计划 / 持仓清空后清除（持仓平掉、重挂仓可再次告警）。
+事件级去重：进程内缓存按持仓行隔离——止损止盈键绑定最近一次 EXECUTED 计划 publicId 与持仓行 positionId（同计划多持仓不合并，换计划重新计数），强平键 scope 固定；条件持续期间同一持仓同一类型只报一次，条件消失 / 换计划 / 持仓清空后清除（持仓平掉、重挂仓可再次告警）。
 
 标记价来自 K 线最新收盘（`AccountValuationService.markPrice`，先取 1d、取不到再取 1h），两根 K 线之间的变动看不到。
 

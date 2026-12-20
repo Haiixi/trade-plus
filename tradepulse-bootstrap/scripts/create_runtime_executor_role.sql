@@ -35,3 +35,13 @@ GRANT INSERT, UPDATE ON TABLE positions TO runtime_executor;
 -- The engine deletes the share row when a position is fully closed or liquidated.
 GRANT DELETE ON TABLE positions TO runtime_executor;
 GRANT USAGE, SELECT ON SEQUENCE accounts_id_seq, positions_id_seq, orders_id_seq, fills_id_seq TO runtime_executor;
+
+-- R20 real execution engine:
+-- trade_tasks: read execution_channel / execution_connection_id for routing and D3 ownership.
+GRANT SELECT ON TABLE trade_tasks TO runtime_executor;
+-- order_submit_intents: single-statement transition + row lock (SELECT ... FOR UPDATE,
+-- UPDATE ... WHERE id = ? AND state = 'PENDING') before calling Deepcoin.
+GRANT SELECT, UPDATE ON TABLE order_submit_intents TO runtime_executor;
+GRANT USAGE, SELECT ON SEQUENCE order_submit_intents_id_seq TO runtime_executor;
+-- risk_states: account-level kill switch / cooldown read for submission decisions.
+GRANT SELECT ON TABLE risk_states TO runtime_executor;

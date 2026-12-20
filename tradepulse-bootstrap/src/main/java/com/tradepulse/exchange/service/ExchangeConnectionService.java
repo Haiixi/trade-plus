@@ -19,6 +19,10 @@ import com.tradepulse.book.domain.Book;
 import com.tradepulse.book.repo.BookRepository;
 import com.tradepulse.exchange.crypto.SecretCrypto;
 import com.tradepulse.exchange.crypto.SecretCrypto.CryptoException;
+import com.tradepulse.exchange.deepcoin.DeepcoinClient;
+import com.tradepulse.exchange.deepcoin.DeepcoinCredentials;
+import com.tradepulse.exchange.deepcoin.DeepcoinException;
+import com.tradepulse.exchange.deepcoin.DeepcoinUnavailableException;
 import com.tradepulse.exchange.domain.Connection;
 import com.tradepulse.exchange.domain.Secret;
 import com.tradepulse.exchange.dto.request.CreateConnectionRequest;
@@ -48,6 +52,10 @@ public class ExchangeConnectionService {
     private static final String STATUS_PENDING = "PENDING";
     private static final String STATUS_ACTIVE = "ACTIVE";
     private static final String STATUS_INVALID = "INVALID";
+    private static final String VENUE_DEEPCOIN = "DEEPCOIN";
+    private static final String NETWORK_MAINNET = "MAINNET";
+    private static final String STATUS_REASON_NETWORK_UNREACHABLE = "NETWORK_UNREACHABLE";
+    private static final String STATUS_REASON_CREDENTIALS_INCOMPLETE = "CREDENTIALS_INCOMPLETE";
 
     private final ConnectionRepository connectionRepository;
     private final SecretRepository secretRepository;
@@ -57,6 +65,7 @@ public class ExchangeConnectionService {
     private final StrategyRepository strategyRepository;
     private final SecretCrypto secretCrypto;
     private final OkxVerifyClient okxVerifyClient;
+    private final DeepcoinClient deepcoinClient;
 
     @Value("${tradepulse.exchange.live-verify:false}")
     private boolean liveVerify;
@@ -193,13 +202,8 @@ public class ExchangeConnectionService {
      */
     @Transactional
     public ConnectionResponse verifyConnection(Connection connection) {
-        // 深币暂无适配器：此前的通用 ping 会把 DEEPCOIN 误判成 OKX 地址并误标 ACTIVE，
-        // 这里直接拒绝——不发任何网络请求、不改连接状态（保持 PENDING），待 M6 适配器接入
-        if ("DEEPCOIN".equalsIgnoreCase(connection.getVenue())) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR,
-                    HttpStatus.BAD_REQUEST,
-                    "深币（DEEPCOIN）暂不支持连通性校验：适配器待 M6 接入，连接保持待校验");
+        if (VENUE_DEEPCOIN.equalsIgnoreCase(connection.getVenue())) {
+            return verifyDeepcoin(connection);
         }
         if (containsForbiddenPermission(connection.getPermissions())) {
             return markInvalid(connection, "permissions must not include withdraw or transfer");
@@ -245,9 +249,103 @@ public class ExchangeConnectionService {
         }
 
         connection.setStatus(STATUS_ACTIVE);
+        connection.setStatusReason(null);
         connection.setLastVerifiedAt(Instant.now());
         connection.setLastError(null);
         return toResponse(connection);
+    }
+
+    /**
+     * Deepcoin 连接校验（R20，AC-5）：签名私有只读验证身份（uid）与永续账户可读（balances）。
+     * 没有已核实测试网 → 非 MAINNET 直接拒绝；缺凭据 → CREDENTIALS_INCOMPLETE；
+     * 交易所业务码按官方错误码映射到稳定 status_reason；
+     * 超时/连接失败/5xx/非 JSON 不改连接状态，只写 status_reason=NETWORK_UNREACHABLE 与 last_error。
+     */
+    private ConnectionResponse verifyDeepcoin(Connection connection) {
+        if (!NETWORK_MAINNET.equalsIgnoreCase(connection.getNetwork())) {
+            return markInvalidWithReason(
+                    connection,
+                    "VENUE_NETWORK_UNSUPPORTED",
+                    "Deepcoin has no verified testnet; only MAINNET is supported");
+        }
+        if (containsForbiddenPermission(connection.getPermissions())) {
+            return markInvalidWithReason(
+                    connection, "PERMISSION_DENIED", "permissions must not include withdraw or transfer");
+        }
+        Secret secret = secretRepository.findByConnectionId(connection.getId()).orElse(null);
+        if (secret == null) {
+            return markInvalidWithReason(
+                    connection, STATUS_REASON_CREDENTIALS_INCOMPLETE, "encrypted secrets are missing");
+        }
+        String apiKeyPlain;
+        String apiSecretPlain;
+        String passphrasePlain;
+        try {
+            apiKeyPlain = secretCrypto.open(secret.getApiKeyEnc());
+            apiSecretPlain = secretCrypto.open(secret.getApiSecretEnc());
+            passphrasePlain = secret.getPassphraseEnc() == null
+                    ? null
+                    : secretCrypto.open(secret.getPassphraseEnc());
+        } catch (CryptoException ex) {
+            return markInvalidWithReason(
+                    connection, STATUS_REASON_CREDENTIALS_INCOMPLETE, "failed to decrypt secrets");
+        }
+        if (apiKeyPlain == null || apiKeyPlain.isBlank()
+                || apiSecretPlain == null || apiSecretPlain.isBlank()
+                || passphrasePlain == null || passphrasePlain.isBlank()) {
+            return markInvalidWithReason(
+                    connection,
+                    STATUS_REASON_CREDENTIALS_INCOMPLETE,
+                    "Deepcoin credentials are incomplete");
+        }
+        DeepcoinCredentials credentials =
+                new DeepcoinCredentials(apiKeyPlain, apiSecretPlain, passphrasePlain);
+        try {
+            deepcoinClient.getUid(credentials);
+            deepcoinClient.getBalances(credentials, "SWAP", "USDT");
+        } catch (DeepcoinException ex) {
+            String reason = deepcoinReasonOf(ex.getCode());
+            return markInvalidWithReason(
+                    connection,
+                    reason,
+                    "Deepcoin verify rejected: code=" + ex.getCode() + " msg=" + safeDetail(ex.getMsg()));
+        } catch (DeepcoinUnavailableException ex) {
+            // 网络不可达/超时/5xx/非 JSON：不改状态（PENDING 仍 PENDING，ACTIVE 仍 ACTIVE），只写原因
+            connection.setStatusReason(STATUS_REASON_NETWORK_UNREACHABLE);
+            connection.setLastError("Deepcoin verify unavailable: " + safeDetail(ex.getMessage()));
+            return toResponse(connection, false);
+        }
+        connection.setStatus(STATUS_ACTIVE);
+        connection.setStatusReason(null);
+        connection.setLastVerifiedAt(Instant.now());
+        connection.setLastError(null);
+        return toResponse(connection);
+    }
+
+    /** 官方错误码 → 稳定 status_reason（fail-closed：未知码统一 VENUE_REJECTED）。 */
+    private static String deepcoinReasonOf(String code) {
+        if (code == null) {
+            return "VENUE_REJECTED";
+        }
+        return switch (code.trim()) {
+            case "50113" -> "INVALID_API_KEY";
+            case "50111" -> "INVALID_SECRET";
+            case "50105" -> "INVALID_PASSPHRASE";
+            case "50101" -> "KEY_ENV_MISMATCH";
+            case "50114" -> "PERMISSION_DENIED";
+            case "50100" -> "API_FROZEN";
+            case "50102", "50112" -> "TIMESTAMP_REJECTED";
+            case "50110" -> "IP_NOT_ALLOWED";
+            default -> "VENUE_REJECTED";
+        };
+    }
+
+    private static String safeDetail(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String detail = raw.replace('\r', ' ').replace('\n', ' ').trim();
+        return detail.length() > 300 ? detail.substring(0, 300) : detail;
     }
 
     private Connection requireAccessible(AuthUserPrincipal principal, String publicIdRaw) {
@@ -276,6 +374,14 @@ public class ExchangeConnectionService {
         return toResponse(connection);
     }
 
+    private ConnectionResponse markInvalidWithReason(
+            Connection connection, String statusReason, String lastError) {
+        connection.setStatus(STATUS_INVALID);
+        connection.setStatusReason(statusReason);
+        connection.setLastError(statusReason + ": " + lastError);
+        return toResponse(connection);
+    }
+
     private void pingExchange(String venue, String network) {
         String url = pingUrl(venue, network);
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
@@ -294,6 +400,10 @@ public class ExchangeConnectionService {
     }
 
     private static ConnectionResponse toResponse(Connection connection) {
+        return toResponse(connection, STATUS_ACTIVE.equals(connection.getStatus()));
+    }
+
+    private static ConnectionResponse toResponse(Connection connection, boolean verified) {
         return new ConnectionResponse(
                 connection.getPublicId(),
                 connection.getVenue(),
@@ -301,9 +411,11 @@ public class ExchangeConnectionService {
                 connection.getLabel(),
                 connection.getPermissions(),
                 connection.getStatus(),
+                connection.getStatusReason(),
                 connection.getLastVerifiedAt(),
                 connection.getLastError(),
-                connection.getCreatedAt());
+                connection.getCreatedAt(),
+                verified);
     }
 
     private static void rejectForbiddenPermissions(String permissions) {

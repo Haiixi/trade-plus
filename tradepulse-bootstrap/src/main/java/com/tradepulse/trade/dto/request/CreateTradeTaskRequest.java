@@ -19,5 +19,7 @@ public record CreateTradeTaskRequest(
         String name,
         String notes,
         String scheduledStartAt,
-        String expiresAt) {
+        String expiresAt,
+        String executionChannel,
+        String executionConnectionPublicId) {
 }

@@ -46,6 +46,10 @@ public class Connection {
     @Column(nullable = false, length = 32)
     private String status;
 
+    /** 最近一次校验结果码（V67）：INVALID_API_KEY / NETWORK_UNREACHABLE 等；ACTIVE 时清空。 */
+    @Column(name = "status_reason", length = 64)
+    private String statusReason;
+
     @Column(name = "last_verified_at")
     private Instant lastVerifiedAt;
 

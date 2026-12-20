@@ -1,0 +1,951 @@
+#!/usr/bin/env python3
+"""本地假 Deepcoin HTTP 服务（仅绑定回环，不访问外网）。
+
+用于第 20 轮离线协议验证：
+- 私有路径（``/deepcoin/account/*``、``/deepcoin/trade/*``）逐请求校验方法、
+  路径、四个 ``DC-ACCESS-*`` 头、测试 Key / Passphrase，并用测试 Secret 重算
+  HMAC-SHA256（常量时间比较）；不匹配按官方错误码返回（50103/50104/50105/
+  50106/50107/50111/50112/50113 等）。
+- ``/deepcoin/market/instruments`` 为公开接口，不验签。
+- 下单/撤单可按脚本返回 accept/reject/timeout/disconnect/http500/部分成交/
+  全成；维护内部订单簿与成交列表；支持 ``fill_order``、``cancel_order``、
+  ``set_positions``、``set_leverage`` 控制方法。
+- ``requests_seen`` 只记录方法 + 路径 + 去敏后的 body，绝不记录请求头。
+
+可导入::
+
+    from deepcoin_fake_server import FakeDeepcoinServer
+    server = FakeDeepcoinServer().start()
+    print(server.base_url)
+    server.shutdown()
+
+或命令行::
+
+    python scripts/e2e/deepcoin_fake_server.py --port 0
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import hmac
+import json
+import re
+import socket
+import threading
+import time
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+# 测试专用假凭据（仓库中不存在真实凭据）。
+TEST_API_KEY = "r20-test-key"
+TEST_API_SECRET = "r20-test-secret-key"
+TEST_PASSPHRASE = "r20-test-passphrase"
+
+_ISO_MS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
+_CLIENT_ORDER_ID_RE = re.compile(r"^[A-Za-z0-9]{1,20}$")
+_SENSITIVE_KEYS = {"apikey", "api_key", "secret", "api_secret", "passphrase", "signature", "authorization"}
+
+
+def _decimal_str(value: Any) -> str:
+    dec = Decimal(str(value))
+    if not dec.is_finite():
+        return "0"
+    text = format(dec, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    if text in ("", "-0"):
+        return "0"
+    return text
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def _iso_now() -> str:
+    moment = datetime.now(timezone.utc)
+    millis = moment.microsecond // 1000
+    return moment.strftime("%Y-%m-%dT%H:%M:%S") + f".{millis:03d}Z"
+
+
+def _sign(secret: str, timestamp: str, method: str, request_path: str, raw_body: str) -> str:
+    prehash = f"{timestamp}{method.upper()}{request_path}{raw_body or ''}"
+    digest = hmac.new(
+        secret.encode("utf-8"), prehash.encode("utf-8"), hashlib.sha256
+    ).digest()
+    return base64.b64encode(digest).decode("ascii")
+
+
+def _sanitize(value: Any) -> Any:
+    if isinstance(value, dict):
+        out: dict[str, Any] = {}
+        for key, item in value.items():
+            if str(key).lower() in _SENSITIVE_KEYS:
+                out[key] = "***"
+            else:
+                out[key] = _sanitize(item)
+        return out
+    if isinstance(value, list):
+        return [_sanitize(item) for item in value]
+    return value
+
+
+def _default_instruments() -> list[dict[str, Any]]:
+    return [
+        {
+            "instType": "SWAP",
+            "instId": "BTC-USDT-SWAP",
+            "uly": "BTC-USDT",
+            "baseCcy": "BTC",
+            "quoteCcy": "USDT",
+            "ctVal": "0.001",
+            "ctValCcy": "BTC",
+            "listTime": "1600000000000",
+            "lever": "125",
+            "tickSz": "0.1",
+            "lotSz": "1",
+            "minSz": "1",
+            "ctType": "linear",
+            "alias": "BTC-USDT-SWAP",
+            "state": "live",
+            "maxLmtSz": "200000",
+            "maxMktSz": "200000",
+        },
+        {
+            "instType": "SWAP",
+            "instId": "ETH-USDT-SWAP",
+            "uly": "ETH-USDT",
+            "baseCcy": "ETH",
+            "quoteCcy": "USDT",
+            "ctVal": "0.1",
+            "ctValCcy": "ETH",
+            "listTime": "1600000000000",
+            "lever": "125",
+            "tickSz": "0.01",
+            "lotSz": "1",
+            "minSz": "1",
+            "ctType": "linear",
+            "alias": "ETH-USDT-SWAP",
+            "state": "live",
+            "maxLmtSz": "100000",
+            "maxMktSz": "100000",
+        },
+    ]
+
+
+class FakeDeepcoinServer:
+    """线程化本地假 Deepcoin；所有状态访问由内部锁保护。"""
+
+    def __init__(
+        self,
+        host: str = "127.0.0.1",
+        port: int = 0,
+        *,
+        api_key: str = TEST_API_KEY,
+        api_secret: str = TEST_API_SECRET,
+        passphrase: str = TEST_PASSPHRASE,
+    ):
+        self.host = host
+        self.api_key = api_key
+        self.api_secret = api_secret
+        self.passphrase = passphrase
+        self.uid: dict[str, Any] = {"uid": "r20-test-uid"}
+        self.balances: list[dict[str, Any]] = [
+            {
+                "ccy": "USDT",
+                "bal": "100000",
+                "frozenBal": "0",
+                "availBal": "100000",
+                "unrealizedProfit": "0",
+                "equity": "100000",
+            }
+        ]
+        self.positions: list[dict[str, Any]] = []
+        self.leverage: dict[str, dict[str, Any]] = {
+            "BTC-USDT-SWAP": {
+                "instId": "BTC-USDT-SWAP",
+                "lever": "5",
+                "mgnMode": "cross",
+                "mrgPosition": "merge",
+            },
+            "ETH-USDT-SWAP": {
+                "instId": "ETH-USDT-SWAP",
+                "lever": "5",
+                "mgnMode": "cross",
+                "mrgPosition": "merge",
+            },
+        }
+        self.instruments: list[dict[str, Any]] = _default_instruments()
+        self.orders: dict[str, dict[str, Any]] = {}
+        self.orders_by_cl: dict[str, str] = {}
+        self.fills: list[dict[str, Any]] = []
+        self.requests_seen: list[dict[str, Any]] = []
+
+        # 下单脚本：默认 accept；可按 clOrdId 覆盖或按队列顺序消费。
+        self.order_behavior = "accept"
+        self.order_behaviors: dict[str, str] = {}
+        self.behavior_queue: list[str] = []
+        # 撤单脚本
+        self.cancel_behavior = "accept"
+        self.cancel_behaviors: dict[str, str] = {}
+        self.cancel_behavior_queue: list[str] = []
+        self.timeout_hold_sec = 1.0
+        self.fee_rate = Decimal("0.0003")
+        self.default_price = {
+            "BTC-USDT-SWAP": Decimal("100000"),
+            "ETH-USDT-SWAP": Decimal("3000"),
+        }
+
+        self._next_ord_id = 1000
+        self._next_trade_id = 1
+        self._next_bill_id = 1
+        self._lock = threading.RLock()
+        self._httpd = ThreadingHTTPServer((host, port), _Handler)
+        self._httpd.daemon_threads = True
+        self._httpd.fake = self  # type: ignore[attr-defined]
+        self._thread: threading.Thread | None = None
+
+    # -- 生命周期 ---------------------------------------------------------
+
+    @property
+    def base_url(self) -> str:
+        host, port = self._httpd.server_address[:2]
+        return f"http://{host}:{port}"
+
+    def start(self) -> "FakeDeepcoinServer":
+        if self._thread is None:
+            self._thread = threading.Thread(
+                target=self._httpd.serve_forever,
+                name="fake-deepcoin",
+                daemon=True,
+            )
+            self._thread.start()
+        return self
+
+    def serve_forever(self) -> None:
+        self._httpd.serve_forever()
+
+    def shutdown(self) -> None:
+        try:
+            self._httpd.shutdown()
+        finally:
+            try:
+                self._httpd.server_close()
+            finally:
+                if self._thread is not None:
+                    self._thread.join(timeout=5)
+                    self._thread = None
+
+    def __enter__(self) -> "FakeDeepcoinServer":
+        return self.start()
+
+    def __exit__(self, *exc: Any) -> None:
+        self.shutdown()
+
+    # -- 测试辅助/控制方法 ------------------------------------------------
+
+    def clear_requests(self) -> None:
+        with self._lock:
+            self.requests_seen.clear()
+
+    def set_order_behavior(self, behavior: str, cl_ord_id: str | None = None) -> None:
+        with self._lock:
+            if cl_ord_id:
+                self.order_behaviors[str(cl_ord_id)] = behavior
+            else:
+                self.order_behavior = behavior
+
+    def set_cancel_behavior(self, behavior: str, cl_ord_id: str | None = None) -> None:
+        with self._lock:
+            if cl_ord_id:
+                self.cancel_behaviors[str(cl_ord_id)] = behavior
+            else:
+                self.cancel_behavior = behavior
+
+    def set_positions(self, positions: list[dict[str, Any]]) -> None:
+        with self._lock:
+            self.positions = [dict(item) for item in positions]
+
+    def set_leverage(
+        self,
+        inst_id: str,
+        lever: Any,
+        mgn_mode: str = "cross",
+        mrg_position: str = "merge",
+    ) -> None:
+        with self._lock:
+            self.leverage[str(inst_id)] = {
+                "instId": str(inst_id),
+                "lever": _decimal_str(lever),
+                "mgnMode": str(mgn_mode),
+                "mrgPosition": str(mrg_position),
+            }
+
+    def fill_order(
+        self,
+        cl_ord_id: str,
+        contracts: Any,
+        px: Any = None,
+        fee: Any = None,
+        fee_ccy: str = "USDT",
+    ) -> dict[str, Any]:
+        with self._lock:
+            return self._fill_order_locked(str(cl_ord_id), contracts, px, fee, fee_ccy)
+
+    def _fill_order_locked(
+        self,
+        cl_ord_id: str,
+        contracts: Any,
+        px: Any = None,
+        fee: Any = None,
+        fee_ccy: str = "USDT",
+    ) -> dict[str, Any]:
+        ord_id = self.orders_by_cl.get(cl_ord_id)
+        if ord_id is None:
+            # 兼容直接按 ordId 控制（ordId 不是 clOrdId 时也能定位）。
+            if cl_ord_id in self.orders:
+                ord_id = cl_ord_id
+            else:
+                raise KeyError(f"order not found: {cl_ord_id}")
+        order = self.orders[ord_id]
+        fill_contracts = Decimal(str(contracts))
+        if not fill_contracts.is_finite() or fill_contracts <= 0:
+            raise ValueError("contracts must be positive")
+        if fill_contracts != fill_contracts.to_integral_value():
+            raise ValueError("contracts must be an integer")
+        if px is None:
+            if order["ordType"] == "limit" and order.get("_px_dec") is not None:
+                fill_px = order["_px_dec"]
+            else:
+                fill_px = self.default_price.get(
+                    order["instId"], Decimal("100000")
+                )
+        else:
+            fill_px = Decimal(str(px))
+        if fill_px <= 0:
+            raise ValueError("px must be positive")
+        if fee is None:
+            instrument = self._instrument(order["instId"])
+            ct_val = Decimal(str(instrument["ctVal"])) if instrument else Decimal("1")
+            notional = fill_contracts * ct_val * fill_px
+            fill_fee = (notional * self.fee_rate).quantize(
+                Decimal("0.00000001"), rounding=ROUND_HALF_UP
+            )
+        else:
+            fill_fee = Decimal(str(fee))
+        now = _now_ms()
+        trade_id = str(self._next_trade_id)
+        self._next_trade_id += 1
+        bill_id = f"B{self._next_bill_id}"
+        self._next_bill_id += 1
+        old_acc = Decimal(str(order["accFillSz"]))
+        old_avg = Decimal(str(order["avgPx"])) if old_acc > 0 else Decimal("0")
+        new_acc = old_acc + fill_contracts
+        with _decimal_context():
+            new_avg = (
+                (old_acc * old_avg + fill_contracts * fill_px) / new_acc
+                if new_acc > 0
+                else Decimal("0")
+            )
+        fill = {
+            "instType": "SWAP",
+            "instId": order["instId"],
+            "tradeId": trade_id,
+            "ordId": ord_id,
+            "clOrdId": order["clOrdId"],
+            "billId": bill_id,
+            "tag": "",
+            "fillPx": _decimal_str(fill_px),
+            "fillSz": _decimal_str(fill_contracts),
+            "side": order["side"],
+            "posSide": order["posSide"],
+            "execType": "T",
+            "feeCcy": fee_ccy,
+            "fee": _decimal_str(fill_fee),
+            "ts": now,
+        }
+        self.fills.append(fill)
+        order["accFillSz"] = _decimal_str(new_acc)
+        order["avgPx"] = _decimal_str(new_avg)
+        order["fillPx"] = _decimal_str(fill_px)
+        order["fillSz"] = _decimal_str(fill_contracts)
+        order["tradeId"] = trade_id
+        order["feeCcy"] = fee_ccy
+        order["fee"] = _decimal_str(fill_fee)
+        order["fillTime"] = str(now)
+        order["uTime"] = now
+        order_size = Decimal(str(order["sz"]))
+        order["state"] = "filled" if new_acc >= order_size else "partially_filled"
+        return dict(fill)
+
+    def cancel_order(self, ord_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            order = self.orders.get(str(ord_id))
+            if order is None:
+                return None
+            if order["state"] in ("live", "partially_filled"):
+                order["state"] = "canceled"
+                order["uTime"] = _now_ms()
+            return self._public_order(order)
+
+    # -- 内部记录/查询 ----------------------------------------------------
+
+    def _record(self, method: str, path: str, payload: Any) -> None:
+        with self._lock:
+            self.requests_seen.append(
+                {
+                    "method": method,
+                    "path": path,
+                    "body": _sanitize(payload) if payload is not None else None,
+                }
+            )
+
+    def _instrument(self, inst_id: str) -> dict[str, Any] | None:
+        for item in self.instruments:
+            if item.get("instId") == inst_id:
+                return item
+        return None
+
+    def _public_order(self, order: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "instType": "SWAP",
+            "instId": order["instId"],
+            "ordId": order["ordId"],
+            "clOrdId": order["clOrdId"],
+            "tag": "",
+            "px": order["px"],
+            "sz": order["sz"],
+            "ordType": order["ordType"],
+            "side": order["side"],
+            "posSide": order["posSide"],
+            "tdMode": "cross",
+            "mrgPosition": "merge",
+            "state": order["state"],
+            "accFillSz": order["accFillSz"],
+            "avgPx": order["avgPx"],
+            "fillPx": order.get("fillPx", ""),
+            "fillSz": order.get("fillSz", "0"),
+            "tradeId": order.get("tradeId", ""),
+            "feeCcy": order.get("feeCcy", "USDT"),
+            "fee": order.get("fee", "0"),
+            "fillTime": order.get("fillTime", ""),
+            "cTime": str(order["cTime"]),
+            "uTime": str(order["uTime"]),
+        }
+
+    def _ok(self, data: Any) -> tuple[str, int, dict[str, Any]]:
+        return ("json", 200, {"code": "0", "msg": "", "data": data})
+
+    def _s_code_reject(self, cl_ord_id: str, code: str, msg: str) -> tuple[str, int, dict[str, Any]]:
+        return self._ok(
+            {
+                "ordId": "",
+                "clOrdId": cl_ord_id,
+                "tag": "",
+                "sCode": code,
+                "sMsg": msg,
+            }
+        )
+
+    # -- 鉴权 -------------------------------------------------------------
+
+    def _verify_auth(
+        self,
+        method: str,
+        full_path: str,
+        raw_body: bytes,
+        headers: Any,
+    ) -> tuple[str, str, int] | None:
+        key = headers.get("DC-ACCESS-KEY")
+        sign = headers.get("DC-ACCESS-SIGN")
+        timestamp = headers.get("DC-ACCESS-TIMESTAMP")
+        passphrase = headers.get("DC-ACCESS-PASSPHRASE")
+        if not key:
+            return ("50103", "KEY header is empty", 401)
+        if not passphrase:
+            return ("50104", "PASSPHRASE header is empty", 401)
+        if not sign:
+            return ("50106", "SIGN header is empty", 401)
+        if not timestamp:
+            return ("50107", "TIMESTAMP header is empty", 401)
+        if key != self.api_key:
+            return ("50113", "Invalid KEY", 401)
+        if passphrase != self.passphrase:
+            return ("50105", "Invalid passphrase", 401)
+        if not _ISO_MS_RE.fullmatch(str(timestamp)):
+            return ("50112", "Invalid timestamp", 401)
+        body_text = raw_body.decode("utf-8", errors="replace") if raw_body else ""
+        expected = _sign(self.api_secret, str(timestamp), method, full_path, body_text)
+        if not hmac.compare_digest(expected, str(sign)):
+            return ("50111", "Invalid signature", 401)
+        return None
+
+    # -- 路由 -------------------------------------------------------------
+
+    def _route_private(
+        self,
+        method: str,
+        path: str,
+        parsed: Any,
+        payload: Any,
+        raw_body: bytes,
+        headers: Any,
+    ) -> tuple[str, Any]:
+        qs = parse_qs(parsed.query, keep_blank_values=True)
+
+        def q(name: str) -> str | None:
+            values = qs.get(name)
+            return values[0] if values else None
+
+        if method == "GET" and path == "/deepcoin/account/uid":
+            return self._ok(self.uid)
+        if method == "GET" and path == "/deepcoin/account/balances":
+            with self._lock:
+                data = [dict(item) for item in self.balances]
+            ccy = q("ccy")
+            if ccy:
+                data = [item for item in data if item.get("ccy") == ccy]
+            return self._ok(data)
+        if method == "GET" and path == "/deepcoin/account/positions":
+            with self._lock:
+                data = [dict(item) for item in self.positions]
+            inst_id = q("instId")
+            if inst_id:
+                data = [item for item in data if item.get("instId") == inst_id]
+            return self._ok(data)
+        if method == "GET" and path == "/deepcoin/account/leverage-info":
+            inst_id = q("instId") or ""
+            with self._lock:
+                info = self.leverage.get(inst_id)
+            if info is None:
+                return self._ok(
+                    {
+                        "instId": inst_id,
+                        "lever": "5",
+                        "mgnMode": q("mgnMode") or "cross",
+                        "mrgPosition": q("mrgPosition") or "merge",
+                    }
+                )
+            return self._ok(dict(info))
+        if path == "/deepcoin/trade/order":
+            if method != "POST":
+                return ("json", 405, {"code": "50115", "msg": "Invalid request type"})
+            return self._handle_place(payload)
+        if method == "GET" and path == "/deepcoin/trade/orderByID":
+            return self._ok(self._find_orders(q("instId"), q("ordId")))
+        if method == "GET" and path == "/deepcoin/trade/finishOrderByID":
+            return self._ok(self._find_orders(q("instId"), q("ordId")))
+        if method == "GET" and path == "/deepcoin/trade/v2/orders-pending":
+            with self._lock:
+                inst_id = q("instId")
+                ord_id = q("ordId")
+                data = [
+                    self._public_order(order)
+                    for order in self.orders.values()
+                    if order["state"] in ("live", "partially_filled")
+                    and (not inst_id or order["instId"] == inst_id)
+                    and (not ord_id or order["ordId"] == ord_id)
+                ]
+            return self._ok(data)
+        if method == "GET" and path == "/deepcoin/trade/fills":
+            inst_id = q("instId")
+            ord_id = q("ordId")
+            begin = q("begin")
+            before = q("before")
+            begin_ms = int(begin) if begin and begin.isdigit() else None
+            before_ms = int(before) if before and before.isdigit() else None
+            with self._lock:
+                data = []
+                for fill in self.fills:
+                    if inst_id and fill["instId"] != inst_id:
+                        continue
+                    if ord_id and fill["ordId"] != ord_id:
+                        continue
+                    ts = int(fill["ts"])
+                    if begin_ms is not None and ts < begin_ms:
+                        continue
+                    if before_ms is not None and ts > before_ms:
+                        continue
+                    data.append(dict(fill))
+            return self._ok(data)
+        if method == "GET" and path == "/deepcoin/trade/orders-history":
+            inst_id = q("instId")
+            ord_id = q("ordId")
+            state = q("state")
+            with self._lock:
+                data = []
+                for order in self.orders.values():
+                    if state:
+                        if order["state"] != state:
+                            continue
+                    elif order["state"] not in ("filled", "canceled"):
+                        continue
+                    if inst_id and order["instId"] != inst_id:
+                        continue
+                    if ord_id and order["ordId"] != ord_id:
+                        continue
+                    data.append(self._public_order(order))
+            return self._ok(data)
+        if path == "/deepcoin/trade/cancel-order":
+            if method != "POST":
+                return ("json", 405, {"code": "50115", "msg": "Invalid request type"})
+            return self._handle_cancel(payload)
+        return ("json", 404, {"code": "404", "msg": "Not Found"})
+
+    def _instruments_response(self, parsed: Any) -> dict[str, Any]:
+        qs = parse_qs(parsed.query, keep_blank_values=True)
+        inst_id = (qs.get("instId") or [None])[0]
+        with self._lock:
+            data = [dict(item) for item in self.instruments]
+        if inst_id:
+            data = [item for item in data if item.get("instId") == inst_id]
+        return {"code": "0", "msg": "", "data": data}
+
+    def _find_orders(self, inst_id: str | None, ord_id: str | None) -> list[dict[str, Any]]:
+        if not ord_id:
+            return []
+        with self._lock:
+            order = self.orders.get(str(ord_id))
+            if order is None:
+                return []
+            if inst_id and order["instId"] != inst_id:
+                return []
+            return [self._public_order(order)]
+
+    # -- 下单 -------------------------------------------------------------
+
+    def _select_order_behavior(self, cl_ord_id: str) -> str:
+        if cl_ord_id in self.order_behaviors:
+            return self.order_behaviors[cl_ord_id]
+        if self.behavior_queue:
+            return self.behavior_queue.pop(0)
+        return self.order_behavior
+
+    def _handle_place(self, payload: Any) -> tuple[str, Any]:
+        if not isinstance(payload, dict):
+            return ("json", 400, {"code": "51000", "msg": "Invalid request body"})
+        inst_id = str(payload.get("instId") or "")
+        cl_ord_id = str(payload.get("clOrdId") or "")
+        if not cl_ord_id:
+            with self._lock:
+                self._next_ord_id += 1
+                cl_ord_id = f"FAKE{self._next_ord_id}"
+        if not _CLIENT_ORDER_ID_RE.fullmatch(cl_ord_id):
+            return self._s_code_reject(cl_ord_id, "51000", "invalid clOrdId")
+        with self._lock:
+            if cl_ord_id in self.orders_by_cl:
+                return self._s_code_reject(cl_ord_id, "52001", "duplicate clOrdId")
+            behavior = self._select_order_behavior(cl_ord_id)
+            if behavior == "http500":
+                return (
+                    "raw",
+                    500,
+                    "text/plain; charset=utf-8",
+                    b"Internal Server Error",
+                )
+            if behavior == "reject":
+                return self._s_code_reject(
+                    cl_ord_id, "51008", "Insufficient balance"
+                )
+            if behavior == "disconnect":
+                # 连接在请求处理前被直接关闭：不建单、不返回任何字节。
+                return ("disconnect", None)
+            instrument = self._instrument(inst_id)
+            if instrument is None:
+                return self._s_code_reject(cl_ord_id, "51000", "Unknown instrument")
+            side = str(payload.get("side") or "")
+            pos_side = str(payload.get("posSide") or "")
+            ord_type = str(payload.get("ordType") or "")
+            td_mode = str(payload.get("tdMode") or "")
+            mrg_position = str(payload.get("mrgPosition") or "")
+            px_raw = payload.get("px")
+            try:
+                sz = Decimal(str(payload.get("sz")))
+            except (InvalidOperation, ValueError):
+                return self._s_code_reject(cl_ord_id, "51000", "invalid sz")
+            if (
+                side not in ("buy", "sell")
+                or pos_side not in ("long", "short")
+                or ord_type not in ("market", "limit")
+                or td_mode != "cross"
+                or mrg_position != "merge"
+                or not sz.is_finite()
+                or sz <= 0
+                or sz != sz.to_integral_value()
+            ):
+                return self._s_code_reject(cl_ord_id, "51000", "invalid order parameters")
+            px_dec: Decimal | None = None
+            if ord_type == "limit":
+                try:
+                    px_dec = Decimal(str(px_raw))
+                except (InvalidOperation, ValueError):
+                    return self._s_code_reject(cl_ord_id, "51000", "invalid px")
+                if not px_dec.is_finite() or px_dec <= 0:
+                    return self._s_code_reject(cl_ord_id, "51000", "invalid px")
+                px_text = _decimal_str(px_dec)
+            else:
+                px_text = "0"
+
+            self._next_ord_id += 1
+            ord_id = str(self._next_ord_id)
+            now = _now_ms()
+            order = {
+                "instId": inst_id,
+                "ordId": ord_id,
+                "clOrdId": cl_ord_id,
+                "side": side,
+                "posSide": pos_side,
+                "ordType": ord_type,
+                "tdMode": td_mode,
+                "mrgPosition": mrg_position,
+                "sz": _decimal_str(sz),
+                "px": px_text,
+                "_px_dec": px_dec,
+                "state": "live",
+                "accFillSz": "0",
+                "avgPx": "0",
+                "fillPx": "",
+                "fillSz": "0",
+                "tradeId": "",
+                "feeCcy": "USDT",
+                "fee": "0",
+                "fillTime": "",
+                "cTime": now,
+                "uTime": now,
+            }
+            self.orders[ord_id] = order
+            self.orders_by_cl[cl_ord_id] = ord_id
+            if behavior == "accept_then_partial":
+                fill_sz = Decimal("1") if sz > 1 else sz
+                self._fill_order_locked(cl_ord_id, fill_sz, px_dec)
+            elif behavior == "accept_then_fill":
+                self._fill_order_locked(cl_ord_id, sz, px_dec)
+
+        if behavior == "timeout":
+            return ("timeout", float(self.timeout_hold_sec))
+        return self._ok(
+            {
+                "ordId": ord_id,
+                "clOrdId": cl_ord_id,
+                "tag": "",
+                "sCode": "0",
+                "sMsg": "",
+            }
+        )
+
+    # -- 撤单 -------------------------------------------------------------
+
+    def _select_cancel_behavior(self, key: str) -> str:
+        if key in self.cancel_behaviors:
+            return self.cancel_behaviors[key]
+        if self.cancel_behavior_queue:
+            return self.cancel_behavior_queue.pop(0)
+        return self.cancel_behavior
+
+    def _handle_cancel(self, payload: Any) -> tuple[str, Any]:
+        if not isinstance(payload, dict):
+            return ("json", 400, {"code": "51000", "msg": "Invalid request body"})
+        inst_id = str(payload.get("instId") or "")
+        ord_id = str(payload.get("ordId") or "")
+        cl_ord_id = str(payload.get("clOrdId") or "")
+        with self._lock:
+            target_id = ord_id
+            if not target_id and cl_ord_id:
+                target_id = self.orders_by_cl.get(cl_ord_id, "")
+            order = self.orders.get(target_id) if target_id else None
+            key = ord_id or cl_ord_id or target_id
+            behavior = self._select_cancel_behavior(key)
+            if behavior == "http500":
+                return (
+                    "raw",
+                    500,
+                    "text/plain; charset=utf-8",
+                    b"Internal Server Error",
+                )
+            if behavior == "timeout":
+                return ("timeout", float(self.timeout_hold_sec))
+            if behavior == "disconnect":
+                return ("disconnect", None)
+            if order is None:
+                return self._ok(
+                    {
+                        "ordId": ord_id,
+                        "clOrdId": cl_ord_id,
+                        "sCode": "51004",
+                        "sMsg": "Order not found",
+                    }
+                )
+            if inst_id and order["instId"] != inst_id:
+                return self._ok(
+                    {
+                        "ordId": target_id,
+                        "clOrdId": order["clOrdId"],
+                        "sCode": "51000",
+                        "sMsg": "instId mismatch",
+                    }
+                )
+            if behavior == "reject":
+                return self._ok(
+                    {
+                        "ordId": target_id,
+                        "clOrdId": order["clOrdId"],
+                        "sCode": "51400",
+                        "sMsg": "Order cannot be canceled",
+                    }
+                )
+            if order["state"] in ("filled", "canceled"):
+                return self._ok(
+                    {
+                        "ordId": target_id,
+                        "clOrdId": order["clOrdId"],
+                        "sCode": "51400",
+                        "sMsg": "Order cannot be canceled",
+                    }
+                )
+            order["state"] = "canceled"
+            order["uTime"] = _now_ms()
+            return self._ok(
+                {
+                    "ordId": target_id,
+                    "clOrdId": order["clOrdId"],
+                    "sCode": "0",
+                    "sMsg": "",
+                }
+            )
+
+
+class _decimal_context:
+    """高精度 Decimal 上下文（避免默认 28 位精度造成均价截断抖动）。"""
+
+    def __enter__(self):
+        from decimal import localcontext
+
+        self._ctx = localcontext()
+        self._inner = self._ctx.__enter__()
+        self._inner.prec = 50
+        return self._inner
+
+    def __exit__(self, *exc: Any):
+        return self._ctx.__exit__(*exc)
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server_version = "FakeDeepcoin/1.0"
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A003
+        return
+
+    def do_GET(self) -> None:  # noqa: N802
+        self._handle("GET")
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._handle("POST")
+
+    def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _send_raw(self, status: int, content_type: str, body: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _apply_action(self, result: tuple[str, Any]) -> None:
+        kind = result[0]
+        if kind == "json":
+            _, status, body = result
+            self._send_json(int(status), body)
+            return
+        if kind == "raw":
+            _, status, content_type, body = result
+            self._send_raw(int(status), str(content_type), body)
+            return
+        if kind == "timeout":
+            hold = float(result[1] or 0.0)
+            if hold > 0:
+                time.sleep(hold)
+            self.close_connection = True
+            try:
+                self.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            return
+        # disconnect
+        self.close_connection = True
+        try:
+            self.connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def _handle(self, method: str) -> None:
+        fake: FakeDeepcoinServer = self.server.fake  # type: ignore[attr-defined]
+        parsed = urlparse(self.path)
+        path = parsed.path
+        length = int(self.headers.get("Content-Length") or 0)
+        raw_body = self.rfile.read(length) if length > 0 else b""
+        payload: Any = None
+        if raw_body:
+            try:
+                payload = json.loads(raw_body.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                payload = None
+        fake._record(method, path, payload)
+        if path == "/deepcoin/market/instruments":
+            if method != "GET":
+                self._send_json(405, {"code": "50115", "msg": "Invalid request type"})
+                return
+            self._send_json(200, fake._instruments_response(parsed))
+            return
+        if path.startswith("/deepcoin/account/") or path.startswith("/deepcoin/trade/"):
+            err = fake._verify_auth(method, self.path, raw_body, self.headers)
+            if err is not None:
+                code, msg, status = err
+                self._send_json(status, {"code": code, "msg": msg})
+                return
+            result = fake._route_private(method, path, parsed, payload, raw_body, self.headers)
+            self._apply_action(result)
+            return
+        self._send_json(404, {"code": "404", "msg": "Not Found"})
+
+
+def start_server(host: str = "127.0.0.1", port: int = 0) -> FakeDeepcoinServer:
+    """便捷函数：创建并启动后台线程假服务。"""
+    return FakeDeepcoinServer(host=host, port=port).start()
+
+
+# 兼容别名
+DeepcoinFakeServer = FakeDeepcoinServer
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Local fake Deepcoin HTTP server")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=0)
+    args = parser.parse_args(argv)
+    server = FakeDeepcoinServer(host=args.host, port=args.port)
+    print(f"fake Deepcoin listening on {server.base_url}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        try:
+            server._httpd.server_close()
+        except Exception:  # noqa: BLE001
+            pass
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

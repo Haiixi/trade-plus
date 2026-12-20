@@ -1,8 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { enumLabel, TRADE_ENABLE_FAILURE_LABELS } from '../../../shared/enumLabels';
 import { useI18n } from '../../../shared/i18n';
-import type { TradeEnableFailure, TradeTaskView } from '../types';
+import { fetchRealExecutionEligibility } from '../api';
+import { tradeEnableFailureTitle } from '../executionFormat';
+import { RealEligibilityPanel } from './RealEligibilityPanel';
+import type {
+  RealExecutionEligibility,
+  TradeEnableFailure,
+  TradeTaskView,
+} from '../types';
 import '../trades.css';
 
 type Props = {
@@ -37,6 +44,38 @@ const EDIT_JUMP_CODES = new Set([
 export function TradeEnableDialog({ task, failures, onClose, onConfirm, onOpenEdit }: Props) {
   const { lang, t } = useI18n();
   const [ack, setAck] = useState(false);
+  const isReal = task.executionChannel === 'REAL';
+  const [eligibility, setEligibility] = useState<RealExecutionEligibility | null>(null);
+  const [eligibilityLoading, setEligibilityLoading] = useState(false);
+  const [eligibilityError, setEligibilityError] = useState(false);
+
+  useEffect(() => {
+    if (!isReal) {
+      setEligibility(null);
+      setEligibilityLoading(false);
+      setEligibilityError(false);
+      return;
+    }
+    let cancelled = false;
+    setEligibilityLoading(true);
+    setEligibilityError(false);
+    fetchRealExecutionEligibility({ tradeTaskPublicId: task.publicId })
+      .then((res) => {
+        if (!cancelled) setEligibility(res);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEligibility(null);
+          setEligibilityError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setEligibilityLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isReal, task.publicId]);
 
   if (failures === null) {
     return (
@@ -47,12 +86,25 @@ export function TradeEnableDialog({ task, failures, onClose, onConfirm, onOpenEd
           aria-labelledby="trade-enable-title"
           onClick={(e) => e.stopPropagation()}
         >
-          <h2 id="trade-enable-title">{t('trades_enable_confirm_title')}</h2>
+          <h2 id="trade-enable-title">
+            {isReal ? t('trades_enable_real_title') : t('trades_enable_confirm_title')}
+          </h2>
           <p className="small muted">{t('trades_enable_confirm_body')}</p>
           <p className="small" style={{ fontWeight: 600 }}>
             {task.name || task.publicId.slice(0, 8)}
           </p>
-          <p className="small muted">{t('trades_enable_shadow_note')}</p>
+          {isReal ? (
+            <>
+              <p className="small muted">{t('trades_enable_real_note')}</p>
+              <RealEligibilityPanel
+                eligibility={eligibility}
+                loading={eligibilityLoading}
+                error={eligibilityError}
+              />
+            </>
+          ) : (
+            <p className="small muted">{t('trades_enable_shadow_note')}</p>
+          )}
           <label className="check-label" style={{ marginTop: 12 }}>
             <input
               type="checkbox"
@@ -89,14 +141,22 @@ export function TradeEnableDialog({ task, failures, onClose, onConfirm, onOpenEd
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id="trade-enable-failures-title">{t('trades_enable_failed_title')}</h2>
+        {isReal ? (
+          <RealEligibilityPanel
+            eligibility={eligibility}
+            loading={eligibilityLoading}
+            error={eligibilityError}
+          />
+        ) : null}
         <div className="trade-failures" data-testid="trade-enable-failures">
           {failures.length === 0 ? (
             <p className="small muted">{t('trades_enable_error_generic')}</p>
           ) : (
             failures.map((failure, index) => (
               <div className="trade-failure-item" key={`${failure.code}-${index}`}>
-                <span className="trade-failure-title">
-                  {enumLabel(TRADE_ENABLE_FAILURE_LABELS, failure.code, lang)}
+                <span className="trade-failure-title" title={failure.code}>
+                  {tradeEnableFailureTitle(failure.code, lang) ||
+                    enumLabel(TRADE_ENABLE_FAILURE_LABELS, failure.code, lang)}
                 </span>
                 <span className="small">{failure.messageZh || failure.code}</span>
                 {failure.hintZh ? (

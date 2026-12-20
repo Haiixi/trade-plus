@@ -26,10 +26,28 @@ class TradeTaskStatusResolverTest {
             String resolvedExecutionMode,
             boolean accountFrozen,
             boolean liveAccount) {
+        return input(
+                enabled, suspendedReason, strategyStatus, authStatus, subscriptionStatus,
+                executionJsonMode, tradeExecutionMode, resolvedExecutionMode, accountFrozen,
+                liveAccount, false);
+    }
+
+    private static TradeTaskStatusResolver.StatusInput input(
+            boolean enabled,
+            String suspendedReason,
+            String strategyStatus,
+            String authStatus,
+            String subscriptionStatus,
+            String executionJsonMode,
+            String tradeExecutionMode,
+            String resolvedExecutionMode,
+            boolean accountFrozen,
+            boolean liveAccount,
+            boolean realExecution) {
         return new TradeTaskStatusResolver.StatusInput(
                 enabled, accountFrozen, suspendedReason, strategyStatus, authStatus,
                 subscriptionStatus, executionJsonMode, tradeExecutionMode,
-                resolvedExecutionMode, liveAccount);
+                resolvedExecutionMode, liveAccount, realExecution);
     }
 
     /** 全部正常的开启中模拟交易 → RUNNING。 */
@@ -143,5 +161,37 @@ class TradeTaskStatusResolverTest {
         assertThat(resolver.resolve(input(
                 true, null, "ACTIVE", "ACTIVE", "ACTIVE", "LIVE", "AUTO", "AUTO", true, true)).status())
                 .isEqualTo("PAUSED");
+    }
+
+    /** 实盘 + REAL + 已开启且无暂停 → RUNNING，不再显示为影子。 */
+    @Test
+    void runningForLiveRealTask() {
+        TradeTaskStatusResolver.Resolved resolved = resolver.resolve(input(
+                true, null, "ACTIVE", "ACTIVE", "ACTIVE", "LIVE", "AUTO", "AUTO", false, true, true));
+        assertThat(resolved.status()).isEqualTo("RUNNING");
+        assertThat(resolved.pauseReason()).isNull();
+    }
+
+    /** REAL 交易仍受前 7 步暂停规则约束：授权失效 → PAUSED / AUTH_INVALID。 */
+    @Test
+    void realTaskStillPausedWhenAuthInvalid() {
+        TradeTaskStatusResolver.Resolved resolved = resolver.resolve(input(
+                true, null, "ACTIVE", "INVALID", "ACTIVE", "LIVE", "AUTO", "AUTO", false, true, true));
+        assertThat(resolved.status()).isEqualTo("PAUSED");
+        assertThat(resolved.pauseReason()).isEqualTo(TradeTask.REASON_AUTH_INVALID);
+        // 冻结同样优先于 REAL 运行
+        TradeTaskStatusResolver.Resolved frozen = resolver.resolve(input(
+                true, null, "ACTIVE", "ACTIVE", "ACTIVE", "LIVE", "AUTO", "AUTO", true, true, true));
+        assertThat(frozen.status()).isEqualTo("PAUSED");
+        assertThat(frozen.pauseReason()).isEqualTo(TradeTask.REASON_ACCOUNT_FROZEN);
+    }
+
+    /** 实盘 + SHADOW（非 REAL）仍为 SHADOW。 */
+    @Test
+    void shadowRemainsForLiveShadowTask() {
+        TradeTaskStatusResolver.Resolved resolved = resolver.resolve(input(
+                true, null, "ACTIVE", "ACTIVE", "ACTIVE", "LIVE", "AUTO", "AUTO", false, true, false));
+        assertThat(resolved.status()).isEqualTo("SHADOW");
+        assertThat(resolved.pauseReason()).isNull();
     }
 }

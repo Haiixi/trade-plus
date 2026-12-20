@@ -7,8 +7,10 @@ import type {
   EnableTradeTaskBody,
   EnableTradeTaskResult,
   PatchTradeTaskBody,
+  RealExecutionEligibility,
   ResumeByReasonBody,
   ResumeByReasonResponse,
+  SubmitIntent,
   TradeDetailPage,
   TradeDetailTab,
   TradeDiagnosis,
@@ -136,6 +138,39 @@ export async function copyTradeTask(
   });
 }
 
+/** 真实执行资格查询参数（规格 §4.5）：tradeTaskPublicId 与 accountPublicId+instrumentId 二选一。 */
+export type RealExecutionEligibilityQuery =
+  | { tradeTaskPublicId: string; accountPublicId?: undefined; instrumentId?: undefined; connectionPublicId?: undefined }
+  | { tradeTaskPublicId?: undefined; accountPublicId: string; instrumentId: string; connectionPublicId?: string };
+
+/**
+ * GET /api/v1/execution/eligibility：真实执行准入资格（界面资格面板 / 开启弹窗）。
+ * 新建交易用 accountPublicId + instrumentId (+ connectionPublicId)；编辑 / 已存在交易用 tradeTaskPublicId。
+ */
+export async function fetchRealExecutionEligibility(
+  query: RealExecutionEligibilityQuery,
+): Promise<RealExecutionEligibility> {
+  const sp = new URLSearchParams();
+  if (query.tradeTaskPublicId) sp.set('tradeTaskPublicId', query.tradeTaskPublicId);
+  if (query.accountPublicId) sp.set('accountPublicId', query.accountPublicId);
+  if (query.instrumentId) sp.set('instrumentId', query.instrumentId);
+  if (query.connectionPublicId) sp.set('connectionPublicId', query.connectionPublicId);
+  const suffix = sp.toString() ? `?${sp.toString()}` : '';
+  return apiFetch<RealExecutionEligibility>(`/api/v1/execution/eligibility${suffix}`);
+}
+
+/**
+ * GET /api/v1/trade-tasks/{publicId}/submit-intents：本交易真实执行订单意图（按 id 倒序）。
+ * 兼容裸数组与 { items } 包装；不返回 raw_last_response。
+ */
+export async function fetchSubmitIntents(publicId: string): Promise<SubmitIntent[]> {
+  const res = await apiFetch<SubmitIntent[] | { items?: SubmitIntent[] }>(
+    `${BASE}/${encodeURIComponent(publicId)}/submit-intents`,
+  );
+  if (Array.isArray(res)) return res;
+  return Array.isArray(res?.items) ? res.items : [];
+}
+
 /** POST /api/v1/trade-tasks：201 返回视图；默认未开启，不产生任何下单。 */
 export async function createTradeTask(body: CreateTradeTaskBody): Promise<TradeTaskView> {
   return apiFetch<TradeTaskView>(BASE, { method: 'POST', body: JSON.stringify(body) });
@@ -164,6 +199,8 @@ export async function enableTradeTask(
     ok: boolean;
     task: TradeTaskView | null;
     noticeZh?: string | null;
+    /** 真实执行开启成功的提示（规格 §4.4 新字段；兼容只回 noticeZh 的实现）。 */
+    realNoticeZh?: string | null;
     failures?: { code: string; messageZh: string | null; hintZh: string | null }[];
   }>(`${BASE}/${encodeURIComponent(publicId)}/enable`, {
     method: 'POST',
@@ -173,7 +210,7 @@ export async function enableTradeTask(
     return {
       kind: 'enabled',
       task: res.body?.task ?? null,
-      noticeZh: res.body?.noticeZh ?? null,
+      noticeZh: res.body?.noticeZh ?? res.body?.realNoticeZh ?? null,
     };
   }
   if (res.status === 422) {

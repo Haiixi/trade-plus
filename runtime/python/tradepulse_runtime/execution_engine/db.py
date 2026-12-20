@@ -14,7 +14,7 @@ from uuid import uuid4
 import psycopg
 from psycopg.rows import dict_row
 
-from tradepulse_runtime.execution_engine import matching
+from tradepulse_runtime.execution_engine import matching, perp_ledger
 
 logger = logging.getLogger(__name__)
 
@@ -539,6 +539,7 @@ def find_submitted_live_order_by_venue_order_id(
             WHERE o.mode = 'LIVE'
               AND o.status = 'SUBMITTED'
               AND o.venue_order_id = %s
+              AND UPPER(COALESCE(o.venue, '')) <> 'DEEPCOIN'
             ORDER BY o.id
             LIMIT 1
             """,
@@ -562,6 +563,7 @@ def list_submitted_live_orders(
             WHERE o.mode = 'LIVE'
               AND o.status = 'SUBMITTED'
               AND o.venue_order_id IS NOT NULL
+              AND UPPER(COALESCE(o.venue, '')) <> 'DEEPCOIN'
             ORDER BY o.id
             LIMIT %s
             """,
@@ -644,6 +646,17 @@ def list_liquidation_candidates(conn: psycopg.Connection) -> list[dict[str, Any]
         trade_scoped = columns[1]
     trade_task_col = "p.trade_task_id" if trade_scoped else "NULL::bigint AS trade_task_id"
     with conn.cursor() as cur:
+        # V67 的 trade_tasks.execution_channel 用 to_jsonb 读取，未迁移时该键为空，
+        # 无需额外探测语句也能显式排除 REAL 持仓（由 PAPER 强平扫描路径侧兜底）。
+        if trade_scoped:
+            join_task = "LEFT JOIN trade_tasks t ON t.id = p.trade_task_id"
+            real_filter = (
+                "\n              AND (p.trade_task_id IS NULL "
+                "OR COALESCE(to_jsonb(t) ->> 'execution_channel', '') <> 'REAL')"
+            )
+        else:
+            join_task = ""
+            real_filter = ""
         cur.execute(
             f"""
             SELECT
@@ -663,10 +676,11 @@ def list_liquidation_candidates(conn: psycopg.Connection) -> list[dict[str, Any]
             FROM positions p
             JOIN accounts a ON a.id = p.account_id
             LEFT JOIN instruments i ON i.instrument_id = p.instrument_id
+            {join_task}
             WHERE a.mode = 'PAPER'
               AND (p.leverage > 1 OR p.direction = 'SHORT')
               AND p.liquidation_price IS NOT NULL
-              AND p.quantity > 0
+              AND p.quantity > 0{real_filter}
             ORDER BY p.id
             """
         )
@@ -1489,3 +1503,605 @@ def insert_signal_order(
             pass
     conn.commit()
     return True
+
+
+# ---------------------------------------------------------------------------
+# 第 20 轮（AC-6）：真实执行提交意图、订单状态同步与永续成交入账
+# ---------------------------------------------------------------------------
+
+_UNSET = object()
+
+_SUBMIT_INTENT_COLUMNS = """
+    id,
+    order_id,
+    client_order_id,
+    account_id,
+    trade_task_id,
+    allocation_id,
+    connection_id,
+    venue,
+    inst_id,
+    market_instrument_id,
+    direction,
+    position_effect,
+    order_type,
+    leverage,
+    contracts,
+    contract_value,
+    planned_base_qty,
+    limit_price,
+    spec_json,
+    state,
+    venue_order_id,
+    filled_contracts,
+    avg_fill_px,
+    fee_total,
+    fee_ccy,
+    realized_pnl,
+    send_attempts,
+    last_submitted_at,
+    cancel_requested_at,
+    cancel_sent_at,
+    last_reason,
+    last_detail,
+    raw_last_response,
+    created_at,
+    updated_at
+"""
+
+_INTENT_UPDATABLE_COLUMNS = frozenset(
+    {
+        "state",
+        "venue_order_id",
+        "filled_contracts",
+        "avg_fill_px",
+        "fee_total",
+        "fee_ccy",
+        "realized_pnl",
+        "send_attempts",
+        "last_submitted_at",
+        "cancel_requested_at",
+        "cancel_sent_at",
+        "last_reason",
+        "last_detail",
+        "raw_last_response",
+    }
+)
+
+_INTENT_NON_TERMINAL = (
+    "SENDING",
+    "UNKNOWN",
+    "OPEN",
+    "PARTIAL",
+    "CANCEL_PENDING",
+    "CANCEL_SENDING",
+    "BOOKING_HELD",
+)
+
+
+class IntentNotFound(RuntimeError):
+    """order_submit_intents row does not exist for the requested id/order."""
+
+
+def submit_intent_table_exists(conn: psycopg.Connection) -> bool:
+    with conn.cursor() as cur:
+        cur.execute("SELECT to_regclass('public.order_submit_intents') AS reg")
+        row = cur.fetchone()
+    return row is not None and row["reg"] is not None
+
+
+def load_submit_intent(
+    conn: psycopg.Connection, order_id: int, *, for_update: bool = False
+) -> dict[str, Any] | None:
+    """按 orders.id 读取意图（可选行锁）；表未迁移时返回 None。"""
+    if not submit_intent_table_exists(conn):
+        return None
+    lock = " FOR UPDATE" if for_update else ""
+    with conn.cursor() as cur:
+        cur.execute(
+            f"SELECT {_SUBMIT_INTENT_COLUMNS} FROM order_submit_intents WHERE order_id = %s{lock}",
+            (order_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row is not None else None
+
+
+def load_submit_intent_by_id(
+    conn: psycopg.Connection, intent_id: int, *, for_update: bool = False
+) -> dict[str, Any] | None:
+    if not submit_intent_table_exists(conn):
+        return None
+    lock = " FOR UPDATE" if for_update else ""
+    with conn.cursor() as cur:
+        cur.execute(
+            f"SELECT {_SUBMIT_INTENT_COLUMNS} FROM order_submit_intents WHERE id = %s{lock}",
+            (intent_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row is not None else None
+
+
+def list_reconcile_intents(
+    conn: psycopg.Connection, limit: int = 50
+) -> list[dict[str, Any]]:
+    """非终态意图 + 近 10 分钟进入终态（可能仍有未入账成交）的意图。"""
+    if not submit_intent_table_exists(conn):
+        return []
+    capped = max(1, min(int(limit), 200))
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT {_SUBMIT_INTENT_COLUMNS}
+            FROM order_submit_intents
+            WHERE state IN ('SENDING', 'UNKNOWN', 'OPEN', 'PARTIAL',
+                            'CANCEL_PENDING', 'CANCEL_SENDING', 'BOOKING_HELD')
+               OR (state IN ('FILLED', 'CANCELED')
+                   AND updated_at >= NOW() - INTERVAL '10 minutes')
+            ORDER BY id
+            LIMIT %s
+            """,
+            (capped,),
+        )
+        return [dict(row) for row in cur.fetchall()]
+
+
+def update_submit_intent(
+    conn: psycopg.Connection,
+    intent_id: int,
+    *,
+    expected_state: str | None = None,
+    expected_states: tuple[str, ...] | list[str] | None = None,
+    **fields: Any,
+) -> bool:
+    """条件更新意图字段；返回是否恰好更新 1 行（不 commit）。"""
+    unknown = set(fields) - _INTENT_UPDATABLE_COLUMNS
+    if unknown:
+        raise ValueError(f"unsupported submit intent fields: {sorted(unknown)}")
+    sets: list[str] = []
+    params: list[Any] = []
+    for name, value in fields.items():
+        if name == "raw_last_response":
+            sets.append("raw_last_response = %s::jsonb")
+            params.append(
+                None if value is None else json.dumps(value, ensure_ascii=False, default=str)
+            )
+        else:
+            sets.append(f"{name} = %s")
+            params.append(value)
+    if not sets:
+        return False
+    sets.append("updated_at = NOW()")
+    where = ["id = %s"]
+    params.append(intent_id)
+    if expected_state is not None:
+        where.append("state = %s")
+        params.append(expected_state)
+    if expected_states is not None:
+        where.append("state = ANY(%s)")
+        params.append(list(expected_states))
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            UPDATE order_submit_intents
+            SET {', '.join(sets)}
+            WHERE {' AND '.join(where)}
+            """,
+            params,
+        )
+        return cur.rowcount == 1
+
+
+def claim_submit_intent_sending(conn: psycopg.Connection, intent_id: int) -> bool:
+    """PENDING -> SENDING 的 CAS：影响 1 行才允许发唯一一次外部下单。"""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET state = 'SENDING',
+                send_attempts = send_attempts + 1,
+                last_submitted_at = NOW(),
+                updated_at = NOW()
+            WHERE id = %s AND state = 'PENDING'
+            """,
+            (intent_id,),
+        )
+        return cur.rowcount == 1
+
+
+def mark_intent_cancel_sending(conn: psycopg.Connection, intent_id: int) -> bool:
+    """CANCEL_PENDING -> CANCEL_SENDING 的 CAS：影响 1 行才发唯一一次撤单。"""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET state = 'CANCEL_SENDING',
+                cancel_sent_at = NOW(),
+                updated_at = NOW()
+            WHERE id = %s AND state = 'CANCEL_PENDING'
+            """,
+            (intent_id,),
+        )
+        return cur.rowcount == 1
+
+
+def set_order_status(
+    conn: psycopg.Connection,
+    order_id: int,
+    status: str,
+    *,
+    reject_reason: Any = _UNSET,
+) -> bool:
+    sets = ["status = %s", "updated_at = NOW()"]
+    params: list[Any] = [status]
+    if reject_reason is not _UNSET:
+        sets.append("reject_reason = %s")
+        params.append(reject_reason)
+    params.append(order_id)
+    with conn.cursor() as cur:
+        cur.execute(
+            f"UPDATE orders SET {', '.join(sets)} WHERE id = %s",
+            params,
+        )
+        return cur.rowcount > 0
+
+
+def set_order_venue_binding(
+    conn: psycopg.Connection,
+    order_id: int,
+    venue_order_id: str,
+    venue: str = "DEEPCOIN",
+) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE orders
+            SET venue_order_id = %s,
+                venue = COALESCE(%s, venue),
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (venue_order_id, venue, order_id),
+        )
+
+
+def load_trade_task(
+    conn: psycopg.Connection, trade_task_id: int
+) -> dict[str, Any] | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, user_id, account_id, enabled, suspended_reason, archived,
+                   execution_channel, execution_connection_id
+            FROM trade_tasks
+            WHERE id = %s
+            """,
+            (trade_task_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row is not None else None
+
+
+def real_intent_conflict(
+    conn: psycopg.Connection,
+    *,
+    account_id: int,
+    inst_id: str,
+    trade_task_id: int | None,
+    exclude_intent_id: int,
+) -> str | None:
+    """返回开盘前的 D3/未知单冲突码（D3_TRADE_OCCUPIED / UNKNOWN_ORDER_PENDING）。"""
+    if not submit_intent_table_exists(conn):
+        return None
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT 1
+            FROM order_submit_intents
+            WHERE account_id = %s
+              AND inst_id = %s
+              AND state NOT IN ('FILLED', 'CANCELED', 'REJECTED')
+              AND id <> %s
+              AND trade_task_id IS DISTINCT FROM %s::bigint
+            LIMIT 1
+            """,
+            (account_id, inst_id, exclude_intent_id, trade_task_id),
+        )
+        if cur.fetchone() is not None:
+            return "D3_TRADE_OCCUPIED"
+        cur.execute(
+            """
+            SELECT 1
+            FROM order_submit_intents
+            WHERE account_id = %s
+              AND inst_id = %s
+              AND id <> %s
+              AND trade_task_id IS NOT DISTINCT FROM %s::bigint
+              AND state IN ('SENDING', 'UNKNOWN', 'BOOKING_HELD')
+            LIMIT 1
+            """,
+            (account_id, inst_id, exclude_intent_id, trade_task_id),
+        )
+        if cur.fetchone() is not None:
+            return "UNKNOWN_ORDER_PENDING"
+    return None
+
+
+def _mark_intent_booking_held(
+    conn: psycopg.Connection,
+    intent_id: int,
+    code: str,
+    detail: str,
+    raw_fill: Any,
+) -> None:
+    update_submit_intent(
+        conn,
+        intent_id,
+        state="BOOKING_HELD",
+        last_reason=code[:64],
+        last_detail=(detail or code)[:4000],
+        raw_last_response=raw_fill,
+    )
+    conn.commit()
+
+
+def apply_perp_fill(
+    conn: psycopg.Connection,
+    intent_id: int,
+    fill: dict[str, Any],
+) -> str:
+    """把一笔 Deepcoin 永续成交入账；返回 APPLIED / DUPLICATE / HELD。
+
+    每笔成交一个事务：先锁意图行，再按 (venue, venue_trade_id) 去重；重复推送
+    直接回滚跳过。校验/计算失败回滚该笔并置意图为 BOOKING_HELD（保留原始回执）。
+    """
+    intent_id = int(intent_id)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"SELECT {_SUBMIT_INTENT_COLUMNS} FROM order_submit_intents WHERE id = %s FOR UPDATE",
+                (intent_id,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                conn.rollback()
+                raise IntentNotFound(f"submit intent id={intent_id} not found")
+            intent = dict(row)
+
+            trade_id = ""
+            if isinstance(fill, dict):
+                trade_id = str(fill.get("tradeId") or "").strip()
+            if trade_id:
+                cur.execute(
+                    """
+                    SELECT 1
+                    FROM fills
+                    WHERE venue = 'DEEPCOIN' AND venue_trade_id = %s
+                    LIMIT 1
+                    """,
+                    (trade_id,),
+                )
+                if cur.fetchone() is not None:
+                    conn.rollback()
+                    return "DUPLICATE"
+
+            trade_task_id = (
+                None if intent.get("trade_task_id") is None else int(intent["trade_task_id"])
+            )
+            if trade_task_id is not None:
+                trade_scoped = _require_trade_scope_schema(conn)
+            else:
+                trade_scoped = position_trade_task_schema_ready(conn)
+
+            cur.execute(
+                "SELECT cash FROM accounts WHERE id = %s FOR UPDATE",
+                (intent["account_id"],),
+            )
+            acct = cur.fetchone()
+            if acct is None:
+                raise RuntimeError(f"account id={intent['account_id']} not found")
+            cash = Decimal(str(acct["cash"]))
+
+            cur.execute(
+                "SELECT strategy_id FROM orders WHERE id = %s FOR UPDATE",
+                (intent["order_id"],),
+            )
+            order_row = cur.fetchone()
+            strategy_id = order_row["strategy_id"] if order_row is not None else None
+
+            pos_params: list[Any] = [
+                intent["account_id"],
+                intent["market_instrument_id"],
+                intent["allocation_id"],
+                intent["direction"],
+            ]
+            pos_scope = ""
+            if trade_scoped:
+                pos_scope = " AND trade_task_id IS NOT DISTINCT FROM %s::bigint"
+                pos_params.append(trade_task_id)
+            cur.execute(
+                f"""
+                SELECT id, quantity, avg_price, direction, leverage, margin
+                FROM positions
+                WHERE account_id = %s
+                  AND instrument_id = %s
+                  AND allocation_id IS NOT DISTINCT FROM %s::bigint
+                  AND direction = %s{pos_scope}
+                FOR UPDATE
+                """,
+                pos_params,
+            )
+            pos_row = cur.fetchone()
+            position = None
+            if pos_row is not None:
+                position = perp_ledger.PerpPosition(
+                    quantity=Decimal(str(pos_row["quantity"])),
+                    avg_price=Decimal(str(pos_row["avg_price"])),
+                    direction=str(pos_row["direction"]),
+                    leverage=int(pos_row["leverage"]),
+                    margin=Decimal(str(pos_row["margin"])),
+                )
+
+            try:
+                result = perp_ledger.compute_perp_fill(
+                    intent=intent,
+                    fill=fill,
+                    cash=cash,
+                    position=position,
+                )
+            except perp_ledger.BookingError as ex:
+                conn.rollback()
+                _mark_intent_booking_held(conn, intent_id, ex.code, ex.detail, fill)
+                return "HELD"
+
+            data = result.fill
+            cur.execute(
+                """
+                INSERT INTO fills (
+                    order_id, quantity, price, fee,
+                    direction, position_effect, leverage,
+                    venue, venue_trade_id, fee_ccy, contracts, realized_pnl
+                ) VALUES (
+                    %s, %s, %s, %s,
+                    %s, %s, %s,
+                    'DEEPCOIN', %s, %s, %s, %s
+                )
+                ON CONFLICT (venue, venue_trade_id) WHERE venue_trade_id IS NOT NULL
+                DO NOTHING
+                RETURNING id
+                """,
+                (
+                    intent["order_id"],
+                    data.base_qty,
+                    data.price,
+                    data.fee,
+                    intent["direction"],
+                    intent["position_effect"],
+                    int(intent["leverage"]),
+                    data.trade_id,
+                    data.fee_ccy,
+                    data.contracts,
+                    result.realized_pnl,
+                ),
+            )
+            if cur.fetchone() is None:
+                conn.rollback()
+                return "DUPLICATE"
+
+            cur.execute(
+                "UPDATE accounts SET cash = %s WHERE id = %s",
+                (result.cash, intent["account_id"]),
+            )
+            if result.position is None:
+                if pos_row is not None:
+                    cur.execute("DELETE FROM positions WHERE id = %s", (pos_row["id"],))
+            else:
+                new_pos = result.position
+                liq_price = matching.liquidation_price(
+                    new_pos.avg_price, new_pos.direction, new_pos.leverage
+                )
+                if pos_row is not None:
+                    cur.execute(
+                        """
+                        UPDATE positions
+                        SET quantity = %s,
+                            avg_price = %s,
+                            strategy_id = %s,
+                            direction = %s,
+                            leverage = %s,
+                            margin = %s,
+                            liquidation_price = %s
+                        WHERE id = %s
+                        """,
+                        (
+                            new_pos.quantity,
+                            new_pos.avg_price,
+                            strategy_id,
+                            new_pos.direction,
+                            new_pos.leverage,
+                            new_pos.margin,
+                            liq_price,
+                            pos_row["id"],
+                        ),
+                    )
+                else:
+                    insert_columns = [
+                        "account_id",
+                        "instrument_id",
+                        "allocation_id",
+                        "quantity",
+                        "avg_price",
+                        "strategy_id",
+                        "direction",
+                        "leverage",
+                        "margin",
+                        "liquidation_price",
+                    ]
+                    insert_values: list[Any] = [
+                        intent["account_id"],
+                        intent["market_instrument_id"],
+                        intent["allocation_id"],
+                        new_pos.quantity,
+                        new_pos.avg_price,
+                        strategy_id,
+                        new_pos.direction,
+                        new_pos.leverage,
+                        new_pos.margin,
+                        liq_price,
+                    ]
+                    if trade_scoped:
+                        insert_columns.append("trade_task_id")
+                        insert_values.append(trade_task_id)
+                    placeholders = ", ".join("%s" for _ in insert_columns)
+                    cur.execute(
+                        f"INSERT INTO positions ({', '.join(insert_columns)}) "
+                        f"VALUES ({placeholders})",
+                        insert_values,
+                    )
+
+            if str(intent.get("position_effect") or "").upper() == "OPEN":
+                cur.execute(
+                    """
+                    UPDATE orders
+                    SET margin = COALESCE(margin, 0) + %s,
+                        updated_at = NOW()
+                    WHERE id = %s
+                    """,
+                    (result.order_margin_add, intent["order_id"]),
+                )
+
+            totals = perp_ledger.merge_intent_totals(
+                filled_contracts=intent.get("filled_contracts") or 0,
+                avg_fill_px=intent.get("avg_fill_px"),
+                fee_total=intent.get("fee_total") or 0,
+                realized_pnl=intent.get("realized_pnl") or 0,
+                add_contracts=data.contracts,
+                fill_px=data.price,
+                add_fee=data.fee,
+                add_realized_pnl=result.realized_pnl,
+            )
+            cur.execute(
+                """
+                UPDATE order_submit_intents
+                SET filled_contracts = %s,
+                    avg_fill_px = %s,
+                    fee_total = %s,
+                    fee_ccy = 'USDT',
+                    realized_pnl = %s,
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (
+                    totals.filled_contracts,
+                    totals.avg_fill_px,
+                    totals.fee_total,
+                    totals.realized_pnl,
+                    intent_id,
+                ),
+            )
+        conn.commit()
+        return "APPLIED"
+    except IntentNotFound:
+        raise
+    except Exception:
+        conn.rollback()
+        raise

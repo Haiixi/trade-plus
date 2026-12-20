@@ -60,7 +60,9 @@ import { TradeCopyDialog } from '../components/TradeCopyDialog';
 import { TradeDetail } from '../components/TradeDetail';
 import { TradeDisableDialog } from '../components/TradeDisableDialog';
 import { TradeEnableDialog } from '../components/TradeEnableDialog';
+import { TradeExecutionBadge } from '../components/TradeExecutionBadge';
 import { TradeStatusBadge } from '../components/TradeStatusBadge';
+import { useRealSubmitArmedMap } from '../useRealSubmitArmed';
 import '../trades.css';
 
 const MODE_OPTIONS = ['', 'PAPER', 'LIVE'] as const;
@@ -152,6 +154,8 @@ export function TradesPage({ marketId }: Props) {
   const [toggleBusyId, setToggleBusyId] = useState<string | null>(null);
   // 明细头部统计的刷新令牌：开关 / 编辑成功后 +1
   const [detailRefreshToken, setDetailRefreshToken] = useState(0);
+  // REAL 交易若视图未带 realSubmitArmed，补查资格接口用于「本轮未开启真实下单」提示
+  const armedByTask = useRealSubmitArmedMap(list?.items);
 
   // ---- 关键字防抖（同 AlertsPage） ----
   const [qInput, setQInput] = useState(filters.q);
@@ -816,6 +820,14 @@ export function TradesPage({ marketId }: Props) {
                           </td>
                           <td data-label={t('trades_col_status')}>
                             <TradeStatusBadge task={task} withShadowNote />
+                            <TradeExecutionBadge
+                              task={task}
+                              realSubmitArmed={
+                                typeof task.realSubmitArmed === 'boolean'
+                                  ? task.realSubmitArmed
+                                  : armedByTask[task.publicId]
+                              }
+                            />
                           </td>
                           <td data-label={t('trades_col_last_signal')}>
                             {formatLocaleDateTime(task.lastSignalAt, lang)}

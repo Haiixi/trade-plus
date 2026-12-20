@@ -10,6 +10,7 @@ import {
 } from '../../../shared/enumLabels';
 import { useI18n } from '../../../shared/i18n';
 import { loadAccountOptions } from '../../accounts/api';
+import { connectionStatusReasonLabel } from '../../trades/executionFormat';
 import { getSettings, putSettings, type AgentSettings } from '../../agent/api';
 import {
   createConnection,
@@ -250,7 +251,10 @@ export function AccountPage() {
     try {
       const next = await verifyConnection(publicId);
       setConnections((prev) => prev.map((c) => (c.publicId === publicId ? next : c)));
-      setConnMsg(next.status === 'ACTIVE' ? '校验通过' : next.lastError ?? '校验未通过');
+      const reason = connectionStatusReasonLabel(next.statusReason, lang);
+      const verifiedOk =
+        next.status === 'ACTIVE' && next.verified !== false && !next.statusReason;
+      setConnMsg(verifiedOk ? '校验通过' : reason || next.lastError || '校验未通过');
     } catch (err) {
       if (err instanceof ApiError) setConnMsg(apiErrorText(err, lang));
       else setConnMsg('校验失败');
@@ -643,6 +647,9 @@ export function AccountPage() {
                   </div>
                   <p className="small muted" style={{ margin: 0 }}>
                     {c.permissions} · {enumLabel(CONNECTION_STATUS_LABELS, c.status, lang)}
+                    {c.statusReason
+                      ? ` · ${connectionStatusReasonLabel(c.statusReason, lang)}`
+                      : ''}
                     {c.lastError ? ` · ${c.lastError}` : ''}
                   </p>
                   {c.venue === 'DEEPCOIN' ? (
@@ -652,16 +659,14 @@ export function AccountPage() {
                   ) : null}
                   {connActionsVisible ? (
                     <div className="account-actions" style={{ marginTop: 0, maxWidth: 'none' }}>
-                      {c.venue !== 'DEEPCOIN' ? (
-                        <button
-                          className="btn btn-sm"
-                          type="button"
-                          disabled={connPending}
-                          onClick={() => void onVerifyConnection(c.publicId)}
-                        >
-                          校验
-                        </button>
-                      ) : null}
+                      <button
+                        className="btn btn-sm"
+                        type="button"
+                        disabled={connPending}
+                        onClick={() => void onVerifyConnection(c.publicId)}
+                      >
+                        校验
+                      </button>
                       <button
                         className="btn btn-sm btn-danger"
                         type="button"

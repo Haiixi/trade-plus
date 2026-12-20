@@ -20,6 +20,13 @@ import com.tradepulse.book.repo.BookRepository;
 import com.tradepulse.exchange.domain.Connection;
 import com.tradepulse.exchange.repo.ConnectionRepository;
 import com.tradepulse.exchange.service.ExchangeConnectionService;
+import com.tradepulse.execution.AdmissionCheck;
+import com.tradepulse.execution.AdmissionRequest;
+import com.tradepulse.execution.AdmissionResult;
+import com.tradepulse.execution.AdmissionSnapshot;
+import com.tradepulse.execution.RealExecutionAdmissionService;
+import com.tradepulse.execution.domain.OrderSubmitIntent;
+import com.tradepulse.execution.repo.OrderSubmitIntentRepository;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Instrument;
 import com.tradepulse.marketdata.repo.InstrumentRepository;
@@ -58,6 +65,8 @@ import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.strategy.support.ExecutionConfigFactory;
 import com.tradepulse.subscription.domain.StrategySubscription;
 import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
+import com.tradepulse.trade.domain.TradeTask;
+import com.tradepulse.trade.repo.TradeTaskRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -106,7 +115,9 @@ public class PaperService {
     private final ExchangeConnectionService exchangeConnectionService;
     private final AccountValuationService valuationService;
     private final StrategyAllocationRepository allocationRepository;
-    private final com.tradepulse.trade.repo.TradeTaskRepository tradeTaskRepository;
+    private final TradeTaskRepository tradeTaskRepository;
+    private final RealExecutionAdmissionService realExecutionAdmissionService;
+    private final OrderSubmitIntentRepository orderSubmitIntentRepository;
 
     @Value("${tradepulse.exchange.allow-mainnet:false}")
     private boolean allowMainnet;
@@ -474,7 +485,12 @@ public class PaperService {
         String side = parseSide(request.side());
         BigDecimal quantity = parsePositiveDecimal(request.quantity(), "quantity");
         String orderType = parseOrderType(request.orderType());
-        String mode = parseMode(request.mode());
+        // REAL 交易（按 order.tradeTaskId 识别）：订单强制 LIVE + Deepcoin 路由，绕过旧版 LIVE 现货限制；
+        // 非 REAL 订单继续走原有校验与落库路径（逐字不变）
+        TradeTask hintedTask = resolveHintedTask(tradeTaskId, targetPositionId);
+        boolean realOrder = isRealTask(hintedTask);
+        String requestedMode = parseMode(request.mode());
+        String mode = realOrder ? MODE_LIVE : requestedMode;
         // 需求 §4.3：实盘账户只能下实盘单，模拟交易请用模拟账户（模拟/自有账户行为不变）
         if (MODE_LIVE.equals(account.getMode()) && MODE_PAPER.equals(mode)) {
             throw new ApiException(
@@ -486,7 +502,7 @@ public class PaperService {
         BigDecimal limitPrice = null;
         BigDecimal price;
         if (ORDER_TYPE_LIMIT.equals(orderType)) {
-            if (MODE_LIVE.equals(mode)) {
+            if (MODE_LIVE.equals(mode) && !realOrder) {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
@@ -504,7 +520,8 @@ public class PaperService {
         // 订单语义（需求 A12）：方向 / 开平 / 杠杆三元组在 Java 层补齐后落库；
         // V66 D3：CLOSE 订单按目标份额行取杠杆（单候选自动定位，多候选 409，不任选一行）
         ResolvedIntent resolved = resolveOrderIntent(
-                request, side, account, mode, instrument.getInstrumentId(), allocationId, targetPositionId);
+                request, side, account, mode, instrument.getInstrumentId(), allocationId, targetPositionId,
+                realOrder);
         OrderIntent intent = resolved.intent();
         Long effectiveAllocationId = allocationId;
         Long effectiveTradeTaskId = tradeTaskId;
@@ -512,59 +529,69 @@ public class PaperService {
             effectiveAllocationId = resolved.closeTarget().getAllocationId();
             effectiveTradeTaskId = resolved.closeTarget().getTradeTaskId();
         }
-        // 熔断 / 冷静期闸门：PAPER 与 LIVE 都要过；开仓被拦时拒绝下单
-        String blockReason =
-                orderOpeningGate.blockReason(
-                        account.getId(),
-                        instrument.getInstrumentId(),
-                        side,
-                        quantity,
-                        intent.positionEffect(),
-                        intent.direction());
-        if (blockReason != null) {
-            // blockReason 由 KillSwitchOrderOpeningGate 产生，内容本身就是中文
-            throw new ApiException(
-                    ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY, blockReason)
-                    .withMessageZh(blockReason);
+        TradeTask effectiveTask = effectiveTradeTaskId == null
+                ? null
+                : tradeTaskRepository.findById(effectiveTradeTaskId).orElse(null);
+        if (isRealTask(effectiveTask) && !realOrder) {
+            // 少数路径（未显式传 tradeTaskId / targetPositionId 的平仓）在解析目标份额后才发现归属 REAL 交易
+            realOrder = true;
+            mode = MODE_LIVE;
         }
+        if (!realOrder) {
+            // 熔断 / 冷静期闸门：PAPER 与 LIVE 都要过；开仓被拦时拒绝下单
+            String blockReason =
+                    orderOpeningGate.blockReason(
+                            account.getId(),
+                            instrument.getInstrumentId(),
+                            side,
+                            quantity,
+                            intent.positionEffect(),
+                            intent.direction());
+            if (blockReason != null) {
+                // blockReason 由 KillSwitchOrderOpeningGate 产生，内容本身就是中文
+                throw new ApiException(
+                        ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY, blockReason)
+                        .withMessageZh(blockReason);
+            }
 
-        // 保证金预检（需求 A12）：只对直接下单且显式带新字段的开仓单做；旧式请求与计划单
-        // 沿用引擎拒单流程。所需保证金 = 数量 × 价格 ÷ 杠杆（18 位小数、向下取整，与引擎一致）。
-        if (intent.explicit()
-                && EFFECT_OPEN.equals(intent.positionEffect())
-                && !OrderRiskEvaluationRequest.SOURCE_PLAN.equals(riskSource)) {
-            requireSufficientMargin(account, quantity, price, intent.leverage());
-        }
+            // 保证金预检（需求 A12）：只对直接下单且显式带新字段的开仓单做；旧式请求与计划单
+            // 沿用引擎拒单流程。所需保证金 = 数量 × 价格 ÷ 杠杆（18 位小数、向下取整，与引擎一致）。
+            if (intent.explicit()
+                    && EFFECT_OPEN.equals(intent.positionEffect())
+                    && !OrderRiskEvaluationRequest.SOURCE_PLAN.equals(riskSource)) {
+                requireSufficientMargin(account, quantity, price, intent.leverage());
+            }
 
-        // 限额矩阵（与 /api/v1/risk/precheck 同一检查实现）：仅开仓单评估，减仓放行；
-        // 被拒时评估入口已用独立事务写入 allowed=false 快照，本事务回滚不影响留痕。
-        // PAPER 与 LIVE 都适用；LIVE 分支原有的 legacy enforceRiskLimits 保留不变。
-        OrderRiskEvaluation evaluation = orderRiskGate.evaluate(new OrderRiskEvaluationRequest(
-                account.getId(),
-                instrument.getInstrumentId(),
-                side,
-                quantity.toPlainString(),
-                price.toPlainString(),
-                planStop == null ? null : planStop.toPlainString(),
-                planLeverage,
-                planPeriod,
-                riskSource,
-                null,
-                null,
-                allocationId,
-                intent.positionEffect(),
-                intent.direction()));
-        if (!evaluation.allowed()) {
-            // blockedMessage 已是「检查中文名 + detail」的中文文案（需求 §16.0：不输出英文检查码），加前缀透传
-            throw new ApiException(
-                    ErrorCode.RISK_LIMIT_BREACH,
-                    HttpStatus.UNPROCESSABLE_ENTITY,
-                    evaluation.blockedMessage())
-                    .withMessageZh("风控校验未通过：" + evaluation.blockedMessage());
+            // 限额矩阵（与 /api/v1/risk/precheck 同一检查实现）：仅开仓单评估，减仓放行；
+            // 被拒时评估入口已用独立事务写入 allowed=false 快照，本事务回滚不影响留痕。
+            // PAPER 与 LIVE 都适用；LIVE 分支原有的 legacy enforceRiskLimits 保留不变。
+            OrderRiskEvaluation evaluation = orderRiskGate.evaluate(new OrderRiskEvaluationRequest(
+                    account.getId(),
+                    instrument.getInstrumentId(),
+                    side,
+                    quantity.toPlainString(),
+                    price.toPlainString(),
+                    planStop == null ? null : planStop.toPlainString(),
+                    planLeverage,
+                    planPeriod,
+                    riskSource,
+                    null,
+                    null,
+                    allocationId,
+                    intent.positionEffect(),
+                    intent.direction()));
+            if (!evaluation.allowed()) {
+                // blockedMessage 已是「检查中文名 + detail」的中文文案（需求 §16.0：不输出英文检查码），加前缀透传
+                throw new ApiException(
+                        ErrorCode.RISK_LIMIT_BREACH,
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        evaluation.blockedMessage())
+                        .withMessageZh("风控校验未通过：" + evaluation.blockedMessage());
+            }
         }
 
         Connection liveConnection = null;
-        if (MODE_LIVE.equals(mode)) {
+        if (MODE_LIVE.equals(mode) && !realOrder) {
             requireLiveSpotInstrument(instrument.getInstrumentId());
             liveConnection = requireLiveConnection(principal, account, request.connectionPublicId());
             enforceRiskLimits(account, instrument.getInstrumentId(), side, quantity, price);
@@ -604,9 +631,102 @@ public class PaperService {
             order.setConnectionId(liveConnection.getId());
             order.setVenue(normalizeLiveVenue(liveConnection.getVenue()));
         }
+        AdmissionResult admissionResult = null;
+        if (realOrder) {
+            // 唯一 REAL 下单入口：订单首次落库前跑订单口径准入；通过后与订单同一事务创建 PENDING 意图
+            order.setMode(MODE_LIVE);
+            order.setConnectionId(effectiveTask == null ? null : effectiveTask.getExecutionConnectionId());
+            order.setVenue("DEEPCOIN");
+            AdmissionRequest admissionRequest =
+                    realExecutionAdmissionService.orderRequest(order, effectiveTask);
+            admissionResult = realExecutionAdmissionService.evaluate(admissionRequest);
+            if (!admissionResult.allowed()) {
+                AdmissionCheck failed = admissionResult.firstFailedCheck();
+                String code = failed == null ? "UNKNOWN" : failed.code();
+                String messageZh = failed == null ? "真实执行准入未通过" : failed.messageZh();
+                throw new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "REAL_ADMISSION_FAILED: " + code)
+                        .withMessageZh(messageZh);
+            }
+        }
+        if (realOrder) {
+            Order saved = orderRepository.saveAndFlush(order);
+            createRealSubmitIntent(saved, effectiveTask, admissionResult);
+            notifyPublisher.publishOrderCreated(saved.getPublicId());
+            return toOrderResponse(saved, account.getPublicId());
+        }
         orderRepository.save(order);
         notifyPublisher.publishOrderCreated(order.getPublicId());
         return toOrderResponse(order, account.getPublicId());
+    }
+
+    private TradeTask resolveHintedTask(Long tradeTaskId, Long targetPositionId) {
+        Long taskId = tradeTaskId;
+        if (taskId == null && targetPositionId != null) {
+            Position target = positionRepository.findById(targetPositionId).orElse(null);
+            taskId = target == null ? null : target.getTradeTaskId();
+        }
+        return taskId == null ? null : tradeTaskRepository.findById(taskId).orElse(null);
+    }
+
+    private static boolean isRealTask(TradeTask task) {
+        return task != null && TradeTask.EXECUTION_CHANNEL_REAL.equals(task.getExecutionChannel());
+    }
+
+    private void createRealSubmitIntent(Order order, TradeTask task, AdmissionResult admissionResult) {
+        if (task == null || admissionResult == null || admissionResult.snapshot() == null) {
+            throw new IllegalStateException("REAL order missing task or admission snapshot");
+        }
+        if (orderSubmitIntentRepository.findByOrderId(order.getId()).isPresent()) {
+            return;
+        }
+        AdmissionSnapshot snapshot = admissionResult.snapshot();
+        BigDecimal contracts = new BigDecimal(snapshot.contracts());
+        BigDecimal contractValue = new BigDecimal(snapshot.ctVal());
+        BigDecimal refPrice = new BigDecimal(snapshot.refPrice());
+        BigDecimal estMargin = new BigDecimal(snapshot.initialMargin());
+        String direction = order.getDirection() == null
+                ? DIRECTION_LONG
+                : order.getDirection().trim().toUpperCase(Locale.ROOT);
+        String effect = order.getPositionEffect() == null
+                ? EFFECT_OPEN
+                : order.getPositionEffect().trim().toUpperCase(Locale.ROOT);
+        String orderType = order.getOrderType() == null
+                ? ORDER_TYPE_MARKET
+                : order.getOrderType().trim().toUpperCase(Locale.ROOT);
+        String clientOrderId = "TP" + padBase36(System.currentTimeMillis()) + padBase36(order.getId());
+        OrderSubmitIntent intent = new OrderSubmitIntent(
+                order.getId(),
+                clientOrderId,
+                order.getAccountId(),
+                task.getId(),
+                order.getAllocationId(),
+                task.getExecutionConnectionId(),
+                "DEEPCOIN",
+                snapshot.instId(),
+                order.getInstrumentId(),
+                direction,
+                effect,
+                orderType,
+                order.getLeverage() == null ? 1 : order.getLeverage(),
+                contracts,
+                contractValue,
+                order.getQuantity(),
+                ORDER_TYPE_LIMIT.equals(orderType) ? order.getLimitPrice() : null,
+                admissionResult.specJson());
+        intent.setRefPrice(refPrice);
+        intent.setEstMargin(estMargin);
+        orderSubmitIntentRepository.save(intent);
+    }
+
+    private static String padBase36(long value) {
+        String encoded = Long.toString(value, 36).toUpperCase(Locale.ROOT);
+        if (encoded.length() >= 9) {
+            return encoded;
+        }
+        return "0".repeat(9 - encoded.length()) + encoded;
     }
 
     @Transactional(readOnly = true)
@@ -1276,7 +1396,8 @@ public class PaperService {
             String mode,
             String instrumentId,
             Long allocationId,
-            Long targetPositionId) {
+            Long targetPositionId,
+            boolean realOrder) {
         String rawDirection = request.direction();
         String rawEffect = request.positionEffect();
         boolean hasDirection = rawDirection != null && !rawDirection.isBlank();
@@ -1326,8 +1447,8 @@ public class PaperService {
                     "CN_STOCK accounts do not support shorting and leverage must be 1")
                     .withMessageZh("A 股账户不支持做空，杠杆只能为 1");
         }
-        // 实盘暂不支持做空与杠杆（本轮只做 PAPER）
-        if (MODE_LIVE.equals(mode) && (DIRECTION_SHORT.equals(direction) || leverage > 1)) {
+        // 实盘暂不支持做空与杠杆（本轮只做 PAPER）；REAL 交易由统一准入接管（Deepcoin 永续支持做空/杠杆）
+        if (MODE_LIVE.equals(mode) && !realOrder && (DIRECTION_SHORT.equals(direction) || leverage > 1)) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,

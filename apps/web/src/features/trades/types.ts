@@ -22,6 +22,72 @@ export type TradeOrigin = 'MANUAL' | 'IMPORTED';
 
 export type TradeExecutionMode = 'AUTO' | 'MANUAL';
 
+/** 执行通道：SHADOW 影子（不发真实订单）/ REAL 真实执行到 Deepcoin 永续。 */
+export type TradeExecutionChannel = 'SHADOW' | 'REAL';
+
+/** 交易绑定的执行连接摘要（TradeTaskView.executionConnection / 资格响应 connection）。 */
+export type ExecutionConnectionSummary = {
+  publicId: string;
+  venue: string;
+  network: string;
+  label: string | null;
+  status: string;
+  statusReason?: string | null;
+};
+
+/** GET /api/v1/execution/eligibility 的检查项。 */
+export type AdmissionCheck = {
+  code: string;
+  passed: boolean;
+  messageZh: string | null;
+};
+
+/** GET /api/v1/execution/eligibility 响应（规格 §4.5）。 */
+export type RealExecutionEligibility = {
+  executionChannel: TradeExecutionChannel | string;
+  realSubmitArmed: boolean;
+  allowed: boolean;
+  connection: ExecutionConnectionSummary | null;
+  checks: AdmissionCheck[];
+  blockedCodes: string[];
+};
+
+/** GET /api/v1/trade-tasks/{publicId}/submit-intents 的单条提交意图（不回传 raw_last_response）。 */
+export type SubmitIntentState =
+  | 'PENDING'
+  | 'SENDING'
+  | 'UNKNOWN'
+  | 'OPEN'
+  | 'PARTIAL'
+  | 'FILLED'
+  | 'CANCELED'
+  | 'REJECTED'
+  | 'CANCEL_PENDING'
+  | 'CANCEL_SENDING'
+  | 'BOOKING_HELD';
+
+export type SubmitIntent = {
+  orderPublicId: string | null;
+  clientOrderId: string;
+  venueOrderId: string | null;
+  instId: string;
+  marketInstrumentId: string | null;
+  direction: string | null;
+  positionEffect: string | null;
+  orderType: string | null;
+  contracts: string;
+  filledContracts: string;
+  avgFillPx: string | null;
+  feeTotal: string;
+  feeCcy: string | null;
+  realizedPnl: string;
+  state: SubmitIntentState | string;
+  lastReason: string | null;
+  lastDetail: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 /** GET /api/v1/trade-tasks/options；404 / 405 = 后端未升级（前端降级）。 */
 export type TradeOptions = {
   intervals: string[];
@@ -49,6 +115,12 @@ export type TradeTaskView = {
   instrumentId: string;
   interval: string;
   executionMode: TradeExecutionMode | string;
+  /** 执行通道；缺省 / null / SHADOW 一律影子。旧后端不返回。 */
+  executionChannel?: TradeExecutionChannel | string | null;
+  /** REAL 交易绑定的执行连接；影子为 null。旧后端不返回。 */
+  executionConnection?: ExecutionConnectionSummary | null;
+  /** 部署级真实提交总开关是否开启；旧后端 / 未提供时按未知处理（不显示「本轮未开启真实下单」）。 */
+  realSubmitArmed?: boolean | null;
   amount: string;
   usedAmount: string;
   /** 所在资金桶金额；未建桶为 null。 */
@@ -137,6 +209,10 @@ export type CreateTradeTaskBody = {
   interval: string;
   amount: string;
   executionMode?: TradeExecutionMode | string;
+  /** 执行通道；缺省按 SHADOW 处理。 */
+  executionChannel?: TradeExecutionChannel | string;
+  /** REAL 时必填：该账户可用的 Deepcoin 主网有效连接 publicId。 */
+  executionConnectionPublicId?: string | null;
   riskPct?: string | null;
   maxNotionalPerOrder?: string | null;
   maxAutoOrdersPerDay?: number | null;
@@ -157,6 +233,10 @@ export type PatchTradeTaskBody = {
   interval?: string;
   amount?: string;
   executionMode?: TradeExecutionMode | string;
+  /** 执行通道；切回 SHADOW 时后端清空连接。 */
+  executionChannel?: TradeExecutionChannel | string;
+  /** REAL 时传连接 publicId；切回 SHADOW / 解绑时显式传 null。 */
+  executionConnectionPublicId?: string | null;
   riskPct?: string | null;
   maxNotionalPerOrder?: string | null;
   maxAutoOrdersPerDay?: number | null;

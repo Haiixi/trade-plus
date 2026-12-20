@@ -91,6 +91,8 @@ export type AccountSummary = {
   authStatus?: AccountAuthStatus | null;
   authVerifiedAt?: string | null;
   authError?: string | null;
+  /** 最近一次授权校验失败原因码；旧后端不返回。 */
+  statusReason?: string | null;
   updatedAt?: string | null;
   /** 权益 = 现金 + 持仓标记市值；旧后端不返回。 */
   equity?: string | null;

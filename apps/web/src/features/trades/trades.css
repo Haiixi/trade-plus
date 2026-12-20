@@ -450,3 +450,93 @@
   color: var(--muted);
   padding-top: 2px;
 }
+
+/* ---- 执行通道徽标（影子 / 真实执行 + 未武装提示） ---- */
+.trade-execution-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.trade-channel-field {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  margin: 0;
+}
+
+.trade-channel-field legend {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  padding: 0 4px;
+}
+
+.trade-channel-real {
+  display: grid;
+  gap: 8px;
+}
+
+.trade-real-disarmed {
+  color: var(--warn);
+  font-weight: 600;
+  margin: 0;
+}
+
+/* ---- 真实执行资格面板 ---- */
+.trade-eligibility {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  padding: 10px 12px;
+  display: grid;
+  gap: 6px;
+}
+
+.trade-eligibility-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.trade-eligibility-connection {
+  margin: 0;
+}
+
+.trade-eligibility-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.trade-eligibility-check {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  align-items: start;
+  font-size: var(--text-sm);
+}
+
+.trade-eligibility-check-title {
+  font-weight: 600;
+}
+
+/* ---- 交易明细：真实执行订单区块 ---- */
+.trade-intents {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin-bottom: 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.trade-intents-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}

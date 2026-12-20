@@ -1,5 +1,6 @@
 package com.tradepulse.trade.api;
 
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.HttpHeaders;
@@ -19,6 +20,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.backtest.dto.response.BacktestJobResponse;
+import com.tradepulse.execution.api.SubmitIntentQueryService;
+import com.tradepulse.execution.api.SubmitIntentView;
 import com.tradepulse.trade.dto.request.BatchDisableTradeTasksRequest;
 import com.tradepulse.trade.dto.request.BatchEnableTradeTasksRequest;
 import com.tradepulse.trade.dto.request.CopyTradeTaskRequest;
@@ -61,6 +64,7 @@ public class TradeTaskController {
     private final TradeTaskBatchService tradeTaskBatchService;
     private final TradeTaskCopyService tradeTaskCopyService;
     private final TradeTaskExportService tradeTaskExportService;
+    private final SubmitIntentQueryService submitIntentQueryService;
 
     /** 新建交易表单选项。 */
     @GetMapping("/options")
@@ -308,5 +312,13 @@ public class TradeTaskController {
             @RequestParam(required = false, defaultValue = "0") int page,
             @RequestParam(required = false, defaultValue = "20") int size) {
         return ResponseEntity.ok(tradeTaskQueryService.logs(principal.getUserId(), publicId, page, size));
+    }
+
+    /** 真实执行提交意图列表（R20，规格 §4.5）：按 id 倒序，不返回 raw_last_response。 */
+    @GetMapping("/{publicId}/submit-intents")
+    public ResponseEntity<List<SubmitIntentView>> submitIntents(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String publicId) {
+        return ResponseEntity.ok(submitIntentQueryService.list(principal.getUserId(), publicId));
     }
 }

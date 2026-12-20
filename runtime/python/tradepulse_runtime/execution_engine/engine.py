@@ -7,7 +7,13 @@ import time
 from decimal import Decimal
 from typing import Any
 
-from tradepulse_runtime.execution_engine import db, live_broker, matching, secrets_crypto
+from tradepulse_runtime.execution_engine import (
+    db,
+    live_broker,
+    matching,
+    real_execution,
+    secrets_crypto,
+)
 from tradepulse_runtime.execution_engine import risk as risk_mod
 
 logger = logging.getLogger(__name__)
@@ -77,6 +83,12 @@ def _probe_margin_schema(conn: Any) -> bool:
 def process_order(conn: Any, order: dict[str, Any]) -> None:
     mode = str(order.get("mode") or "PAPER").upper()
     order_type = str(order.get("order_type") or "MARKET").upper()
+    venue = str(order.get("venue") or "").upper()
+    if venue == "DEEPCOIN":
+        # 第 20 轮（AC-6）：Deepcoin 永续走真实执行路径（含 LIMIT；由真实路径
+        # 自己校验限价/规格/开关）。原「LIMIT+LIVE 一律拒绝」只对非 DEEPCOIN 保留。
+        real_execution.process_real_order(conn, order)
+        return
     if order_type == "LIMIT" and mode == "LIVE":
         db.reject_order(conn, int(order["id"]), "LIMIT_LIVE_NOT_ENABLED")
         conn.commit()
@@ -359,7 +371,17 @@ def apply_live_fill(
     asset_class = str(
         order.get("instrument_asset_class") or order.get("account_asset_class") or "CRYPTO"
     )
-    cash, pos_qty, pos_avg = db.load_account_position(conn, account_id, instrument_id, allocation_id)
+    allocation_id = order.get("allocation_id")
+    trade_task_id = order.get("trade_task_id")
+    if trade_task_id is None:
+        trade_task_id = db.load_order_trade_task_id(conn, order_id)
+    cash, pos_qty, pos_avg = db.load_account_position(
+        conn,
+        account_id,
+        instrument_id,
+        allocation_id,
+        trade_task_id=trade_task_id,
+    )
     new_state, reason = _match_side(
         side, cash, pos_qty, pos_avg, fill.fill_qty, fill.fill_price, asset_class
     )
@@ -399,9 +421,10 @@ def apply_live_fill(
         new_state.position.quantity,
         new_state.position.avg_price,
         strategy_id=fill_strategy_id,
-              allocation_id=order.get("allocation_id"),
+        allocation_id=allocation_id,
         venue_order_id=fill.venue_order_id,
         venue=venue,
+        trade_task_id=trade_task_id,
     )
     conn.commit()
     logger.info(

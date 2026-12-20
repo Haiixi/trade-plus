@@ -82,6 +82,8 @@ public class TradeTaskCopyService {
                         name,
                         source.notes(),
                         null,
+                        null,
+                        null,
                         null));
                 items.add(new CopyTradeTaskResponse.Item(instrumentId, created, null));
             } catch (ApiException ex) {

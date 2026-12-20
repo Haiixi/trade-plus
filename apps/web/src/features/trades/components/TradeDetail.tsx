@@ -3,9 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { apiErrorText } from '../../../shared/http/errors';
 import {
   ACCOUNT_CATEGORY_LABELS,
+  CONNECTION_STATUS_LABELS,
   enumLabel,
   EXEC_ENV_LABELS,
   formatLocaleDateTime,
+  NETWORK_LABELS,
+  ORDER_DIRECTION_LABELS,
   ORDER_REJECT_REASON_LABELS,
   ORDER_STATUS_LABELS,
   ORDER_TYPE_LABELS,
@@ -24,16 +27,27 @@ import {
   SHADOW_STATUS_LABELS,
   shadowReasonLabel,
 } from '../../position/shadowLabels';
+import { TradeExecutionBadge } from './TradeExecutionBadge';
 import { TradeStatusBadge } from './TradeStatusBadge';
 import {
   createTradeBacktest,
   exportTradeCsv,
+  fetchRealExecutionEligibility,
+  fetchSubmitIntents,
   fetchTradeDiagnosis,
   fetchTradeDetailPage,
   fetchTradeTask,
 } from '../api';
+import {
+  connectionStatusReasonLabel,
+  executionChannelOf,
+  submitIntentStateLabel,
+  submitIntentStateTone,
+} from '../executionFormat';
 import { intervalWithTier, netPnlText, pnlText, profitFactorText, tradeAmountDisplay, tradeWinRateText } from '../tradeFormat';
 import type {
+  RealExecutionEligibility,
+  SubmitIntent,
   TradeDetailTab,
   TradeDiagnosis,
   TradeFillItem,
@@ -108,6 +122,10 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
   const [backtestError, setBacktestError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [eligibility, setEligibility] = useState<RealExecutionEligibility | null>(null);
+  const [intents, setIntents] = useState<SubmitIntent[] | null>(null);
+  const [intentsError, setIntentsError] = useState(false);
+  const [intentsToken, setIntentsToken] = useState(0);
 
   const [activeTab, setActiveTab] = useState<TradeDetailTab>('signals');
   const [tabPage, setTabPage] = useState(0);
@@ -148,6 +166,46 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
       cancelled = true;
     };
   }, [publicId, refreshToken, diagnosisToken]);
+
+  // 真实执行资格：REAL 交易补取 realSubmitArmed（视图未带时）用于未武装提示
+  const viewPublicId = view?.publicId ?? null;
+  const viewExecutionChannel = view?.executionChannel ?? null;
+  useEffect(() => {
+    if (!viewPublicId || viewExecutionChannel !== 'REAL') {
+      setEligibility(null);
+      return;
+    }
+    let cancelled = false;
+    fetchRealExecutionEligibility({ tradeTaskPublicId: viewPublicId })
+      .then((res) => {
+        if (!cancelled) setEligibility(res);
+      })
+      .catch(() => {
+        if (!cancelled) setEligibility(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewPublicId, viewExecutionChannel, refreshToken]);
+
+  // 真实执行订单（提交意图）：客户单号 / 交易所单号 / 张数 / 均价 / 手续费 / 状态
+  useEffect(() => {
+    let cancelled = false;
+    setIntentsError(false);
+    fetchSubmitIntents(publicId)
+      .then((items) => {
+        if (!cancelled) setIntents(items);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setIntents([]);
+          setIntentsError(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [publicId, refreshToken, intentsToken]);
 
   useEffect(() => {
     if (tabCache[cacheKey]) return;
@@ -273,6 +331,11 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
         ? t('trades_switch_disable')
         : t('trades_switch_enable');
   const recentFlow = diagnosis?.recentFlow ?? null;
+  const effectiveRealSubmitArmed =
+    typeof view.realSubmitArmed === 'boolean'
+      ? view.realSubmitArmed
+      : eligibility?.realSubmitArmed;
+  const executionConnection = view.executionConnection ?? eligibility?.connection ?? null;
 
   return (
     <section className="panel" data-testid="trade-detail">
@@ -281,6 +344,7 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
           <h2 className="panel-title">{view.name || shortId(view.publicId)}</h2>
           <div className="trade-detail-head" style={{ marginTop: 8 }}>
             <TradeStatusBadge task={view} withShadowNote />
+            <TradeExecutionBadge task={view} realSubmitArmed={effectiveRealSubmitArmed} />
             <dl className="trade-detail-elements">
               <div>
                 <dt>{t('trades_field_account')}</dt>
@@ -332,6 +396,16 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
                   ) : null}
                 </dd>
               </div>
+              {executionChannelOf(view.executionChannel) === 'REAL' ? (
+                <div>
+                  <dt>{t('trades_detail_execution_connection')}</dt>
+                  <dd data-testid="trade-detail-execution-connection">
+                    {executionConnection
+                      ? `${executionConnection.label?.trim() || executionConnection.publicId} · ${executionConnection.venue} · ${enumLabel(NETWORK_LABELS, executionConnection.network, lang)} · ${enumLabel(CONNECTION_STATUS_LABELS, executionConnection.status, lang)}${executionConnection.statusReason ? ` · ${connectionStatusReasonLabel(executionConnection.statusReason, lang)}` : ''}`
+                      : t('trades_real_connection_none')}
+                  </dd>
+                </div>
+              ) : null}
               <div>
                 <dt>{t('trades_detail_created')}</dt>
                 <dd>{formatLocaleDateTime(view.createdAt, lang)}</dd>
@@ -600,6 +674,111 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
             ) : null}
           </section>
         ) : null}
+
+        <section className="trade-intents" data-testid="trade-submit-intents">
+          <div className="trade-intents-head">
+            <div>
+              <strong>{t('trades_intents_title')}</strong>
+              <p className="small muted" style={{ margin: '2px 0 0' }}>
+                {t('trades_intents_sub')}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() => setIntentsToken((n) => n + 1)}
+            >
+              {t('trades_refresh')}
+            </button>
+          </div>
+          {intentsError ? (
+            <p className="small field-error" role="alert">
+              {t('trades_intents_load_failed')}
+            </p>
+          ) : intents == null ? (
+            <p className="small muted">{t('trades_loading')}</p>
+          ) : intents.length === 0 ? (
+            <p className="small muted">{t('trades_intents_empty')}</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table responsive-cards">
+                <thead>
+                  <tr>
+                    <th>{t('trades_intent_col_client')}</th>
+                    <th>{t('trades_intent_col_venue')}</th>
+                    <th>{t('trades_intent_col_instrument')}</th>
+                    <th>{t('trades_intent_col_side')}</th>
+                    <th>{t('trades_intent_col_contracts')}</th>
+                    <th>{t('trades_intent_col_avg')}</th>
+                    <th>{t('trades_intent_col_fee')}</th>
+                    <th>{t('trades_intent_col_state')}</th>
+                    <th>{t('trades_intent_col_time')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {intents.map((intent, index) => {
+                    const tone = submitIntentStateTone(intent.state);
+                    return (
+                      <tr key={`${intent.clientOrderId}-${index}`}>
+                        <td data-label={t('trades_intent_col_client')} className="mono">
+                          {intent.clientOrderId}
+                        </td>
+                        <td data-label={t('trades_intent_col_venue')} className="mono">
+                          {intent.venueOrderId || '—'}
+                        </td>
+                        <td data-label={t('trades_intent_col_instrument')} className="mono">
+                          {intent.instId}
+                        </td>
+                        <td data-label={t('trades_intent_col_side')}>
+                          {intent.direction && intent.positionEffect
+                            ? enumLabel(
+                                ORDER_DIRECTION_LABELS,
+                                `${intent.direction}:${intent.positionEffect}`,
+                                lang,
+                              )
+                            : '—'}
+                          {intent.orderType ? (
+                            <span className="small muted">
+                              {' · '}
+                              {enumLabel(ORDER_TYPE_LABELS, intent.orderType, lang)}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td data-label={t('trades_intent_col_contracts')} className="mono">
+                          {formatQty(intent.contracts) ?? intent.contracts}
+                          {' / '}
+                          {formatQty(intent.filledContracts) ?? intent.filledContracts}
+                        </td>
+                        <td data-label={t('trades_intent_col_avg')} className="mono">
+                          {formatPrice(intent.avgFillPx) ?? '—'}
+                        </td>
+                        <td data-label={t('trades_intent_col_fee')} className="mono">
+                          {intent.feeTotal != null && intent.feeTotal !== ''
+                            ? `${formatQty(intent.feeTotal) ?? intent.feeTotal}${intent.feeCcy ? ` ${intent.feeCcy}` : ''}`
+                            : '—'}
+                        </td>
+                        <td data-label={t('trades_intent_col_state')}>
+                          <span
+                            className={`badge${tone === 'neutral' ? '' : ` badge-${tone}`}`}
+                            title={intent.state}
+                          >
+                            {submitIntentStateLabel(intent.state, lang)}
+                          </span>
+                          {intent.lastReason ? (
+                            <div className="small muted">{intent.lastReason}</div>
+                          ) : null}
+                        </td>
+                        <td data-label={t('trades_intent_col_time')}>
+                          {formatLocaleDateTime(intent.createdAt, lang)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
 
         <div className="trade-tabs" role="tablist">
           {visibleTabs.map((tab) => (
