@@ -1,0 +1,47 @@
+# r24 main: offline full chain accounting.txt (B)
+# date: 2026-12-22T00:15:16+08:00
+# summary: 37 PASS / 0 FAIL
+
+真实链路里的挂单态由假服务保持订单未成交来模拟；REAL 限价单没有正式入口，限价映射与 tick 取整由引擎集成测试 test_limit_order_submits_rounded_px_and_rests_open 覆盖
+
+R20 Deepcoin real-chain independent numerical reconciliation (Decimal, 18-dp ROUND_DOWN on division)
+
+step        metric                 formula                           expected                         actual                     match
+--------------------------------------------------------------------------------------------------------------------------------------
+S1-partial  base_qty               contracts×ctVal                   0.004000000000000000             0.004000000000000000       PASS
+S1-partial  margin_add             base×101000/L                     202.000000000000000000           202.000000000000000000     PASS
+S1-partial  cash                   100000-(margin_add+fee)           99797.900000000000000000         99797.900000000000000000   PASS
+S1-partial  intent_avg_px          fill avg=101000                   101000                           101000.000000000000000000  PASS
+S1-partial  intent_fee             fee_total=0.10                    0.10                             0.100000000000000000       PASS
+S1-final    contracts_total        C1+C2=K                           14.000000000000000000            14.000000000000000000      PASS
+S1-final    avg_fill_px            (C1×101000+C2×102000)/K           101714.285714285714285714        101714.285714285714285714  PASS
+S1-final    position_qty           K×0.001                           0.01400000000000000000000000000  0.014000000000000000       PASS
+S1-final    position_avg           weighted avg                      101714.285714285714285714        101714.285714285714285714  PASS
+S1-final    position_margin        margin1+margin2                   712.000000000000000000           712.000000000000000000     PASS
+S1-final    order_margin           sum marginAdd                     712.000000000000000000           712.000000000000000000     PASS
+S1-final    cash                   100000-(margin1+f1)-(margin2+f2)  99287.650000000000000000         99287.650000000000000000   PASS
+S1-final    fee_total              f1+f2=0.35                        0.35                             0.350000000000000000       PASS
+S3-close    position_qty           old_qty-0.001                     0.013000000000000000             0.013000000000000000       PASS
+S3-close    margin_release         pos_margin×0.001/old_qty          50.857142857142857142            50.857142857142857142      PASS
+S3-close    realized_pnl           (102500-avg)×0.001                0.7857142857142857142860000000   0.785714285714285714       PASS
+S3-close    cash                   old_cash+release+pnl-fee          99339.24285714285714285628600    99339.242857142857142856   PASS
+S5-open     base_qty               contracts×ctVal                   0.4000000000000000000000000000   0.400000000000000000       PASS
+S5-open     margin_add             base×3000/L                       600.000000000000000000           600.000000000000000000     PASS
+S5-open     cash                   old_cash-(margin_add+fee)         99399.900000000000000000         99399.900000000000000000   PASS
+S5-open     intent_avg_px          fill avg=3000                     3000                             3000.000000000000000000    PASS
+S5-open     intent_fee             fee_total=0.10                    0.10                             0.100000000000000000       PASS
+S5-open     order_margin           sum marginAdd                     600.000000000000000000           600.000000000000000000     PASS
+S5-partial  position_qty           old_qty-0.1                       0.3000000000000000000000000000   0.300000000000000000       PASS
+S5-partial  margin_release         pos_margin×0.1/old_qty            150                              150.000000000000000000     PASS
+S5-partial  realized_pnl           (3030-3000)×0.1                   3.000000000000000000             3.000000000000000000       PASS
+S5-partial  cash                   old_cash+release+pnl-fee          99552.850000000000000000         99552.850000000000000000   PASS
+S5-partial  intent_avg_px          fill avg=3030                     3030                             3030.000000000000000000    PASS
+S5-partial  intent_fee             fee_total=0.05                    0.05                             0.050000000000000000       PASS
+S5-cancel   position_qty_retained  after_open-0.1                    0.3000000000000000000000000000   0.300000000000000000       PASS
+S5-cancel   cash_retained          old_cash+release+pnl-fee          99552.850000000000000000         99552.850000000000000000   PASS
+S5-final    position_qty           old_qty-remaining=0               0                                0                          PASS
+S5-final    margin_release         pos_margin×remaining/old_qty      450                              450.000000000000000000     PASS
+S5-final    realized_pnl           (3060-3000)×remaining             18.000000000000000000            18.000000000000000000      PASS
+S5-final    cash                   old_cash+release+pnl-fee          100020.650000000000000000        100020.650000000000000000  PASS
+S5-final    intent_avg_px          fill avg=3060                     3060                             3060.000000000000000000    PASS
+S5-final    intent_fee             fee_total=0.20                    0.20                             0.200000000000000000       PASS

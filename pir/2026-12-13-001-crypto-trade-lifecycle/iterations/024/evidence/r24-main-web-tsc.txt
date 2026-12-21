@@ -1,0 +1,5 @@
+# r24 main: Web tsc --noEmit (B)
+# date: 2026-12-21T23:33+08:00
+# cmd: cd apps/web && npx tsc --noEmit
+# result: exit=0 (no output)
+

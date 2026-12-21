@@ -1,0 +1,480 @@
+# r24 main: new Java tests against old implementation snapshot c43528f (B)
+# date: 2026-12-21T23:31:23-23:32:38+08:00
+# cmd: cd /tmp/r24-oldjava && mvn -o -B -pl tradepulse-bootstrap -Dtest=RealExecutionPermitInterleavingIntegrationTest,DeepcoinMigrationSmokeTest test (old production+role script, new tests)
+# result: 54 run / 3 failures / 1 error (expected new tests fail on old implementation); exit=1
+
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by com.google.common.util.concurrent.AbstractFuture$UnsafeAtomicHelper (file:/usr/share/maven/lib/guava.jar)
+WARNING: Please consider reporting this to the maintainers of class com.google.common.util.concurrent.AbstractFuture$UnsafeAtomicHelper
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ----------------< com.tradepulse:tradepulse-bootstrap >-----------------
+[INFO] Building tradepulse-bootstrap 0.1.0-SNAPSHOT
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- maven-resources-plugin:3.5.0:resources (default-resources) @ tradepulse-bootstrap ---
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] Copying 75 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- maven-compiler-plugin:3.15.0:compile (default-compile) @ tradepulse-bootstrap ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 617 source files with javac [debug parameters release 25] to target/classes
+[INFO] /tmp/r24-oldjava/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java: Some input files use or override a deprecated API.
+[INFO] /tmp/r24-oldjava/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java: Recompile with -Xlint:deprecation for details.
+[INFO] /tmp/r24-oldjava/tradepulse-bootstrap/src/main/java/com/tradepulse/alert/service/AlertEventEnricher.java: Some input files use unchecked or unsafe operations.
+[INFO] /tmp/r24-oldjava/tradepulse-bootstrap/src/main/java/com/tradepulse/alert/service/AlertEventEnricher.java: Recompile with -Xlint:unchecked for details.
+[INFO] 
+[INFO] --- maven-resources-plugin:3.5.0:testResources (default-testResources) @ tradepulse-bootstrap ---
+[INFO] Copying 8 resources from src/test/resources to target/test-classes
+[INFO] 
+[INFO] --- maven-compiler-plugin:3.15.0:testCompile (default-testCompile) @ tradepulse-bootstrap ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 192 source files with javac [debug parameters release 25] to target/test-classes
+[WARNING] /tmp/r24-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[WARNING] /tmp/r24-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[WARNING] /tmp/r24-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[WARNING] /tmp/r24-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[WARNING] /tmp/r24-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[INFO] /tmp/r24-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/account/AccountManagementApiTest.java: Some input files use or override a deprecated API.
+[INFO] /tmp/r24-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/account/AccountManagementApiTest.java: Recompile with -Xlint:deprecation for details.
+[INFO] /tmp/r24-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/alert/service/OrderAlertPollerTest.java: Some input files use unchecked or unsafe operations.
+[INFO] /tmp/r24-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/alert/service/OrderAlertPollerTest.java: Recompile with -Xlint:unchecked for details.
+[INFO] 
+[INFO] --- maven-surefire-plugin:3.5.6:test (default-test) @ tradepulse-bootstrap ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.tradepulse.exchange.deepcoin.DeepcoinMigrationSmokeTest
+23:31:48.587 [main] INFO org.testcontainers.images.PullPolicy -- Image pull policy will be performed by: DefaultPullPolicy()
+23:31:48.592 [main] INFO org.testcontainers.utility.ImageNameSubstitutor -- Image name substitution will be performed by: DefaultImageNameSubstitutor (composite of 'ConfigurationFileImageNameSubstitutor' and 'PrefixingImageNameSubstitutor')
+23:31:48.629 [main] INFO org.testcontainers.DockerClientFactory -- Testcontainers version: 2.0.5
+23:31:48.810 [main] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy -- Loaded org.testcontainers.dockerclient.UnixSocketClientProviderStrategy from ~/.testcontainers.properties, will try it first
+23:31:49.274 [main] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy -- Found Docker environment with local Unix socket (unix:///var/run/docker.sock)
+23:31:49.276 [main] INFO org.testcontainers.DockerClientFactory -- Docker host IP address is localhost
+23:31:49.294 [main] INFO org.testcontainers.DockerClientFactory -- Connected to docker: 
+  Server Version: 29.1.3
+  API Version: 1.52
+  Operating System: Ubuntu 24.04.2 LTS
+  Total Memory: 15989 MB
+23:31:49.364 [main] INFO tc.testcontainers/ryuk:0.14.0 -- Creating container for image: testcontainers/ryuk:0.14.0
+23:31:49.369 [main] INFO org.testcontainers.utility.RegistryAuthLocator -- Failure when attempting to lookup auth config. Please ignore if you don't have images in an authenticated registry. Details: (dockerImageName: testcontainers/ryuk:0.14.0, configFile: /root/.docker/config.json, configEnv: DOCKER_AUTH_CONFIG). Falling back to docker-java default behaviour. Exception message: Status 404: No config supplied. Checked in order: /root/.docker/config.json (file not found), DOCKER_AUTH_CONFIG (not set)
+23:31:49.533 [main] INFO tc.testcontainers/ryuk:0.14.0 -- Container testcontainers/ryuk:0.14.0 is starting: 8430658d773015297261708e276d85a91599c1f0acfb85f2d9cc6463f89a3507
+23:31:49.985 [main] INFO tc.testcontainers/ryuk:0.14.0 -- Container testcontainers/ryuk:0.14.0 started in PT0.620802403S
+23:31:49.992 [main] INFO org.testcontainers.utility.RyukResourceReaper -- Ryuk started - will monitor and terminate Testcontainers containers on JVM exit
+23:31:49.992 [main] INFO org.testcontainers.DockerClientFactory -- Checking the system...
+23:31:49.992 [main] INFO org.testcontainers.DockerClientFactory -- ✔︎ Docker server version should be at least 1.6.0
+23:31:49.993 [main] INFO tc.postgres:16-alpine -- Creating container for image: postgres:16-alpine
+23:31:50.078 [main] INFO tc.postgres:16-alpine -- Container postgres:16-alpine is starting: 867723ae1c83a41f2cb4d6289a0f608f42de1bf2943107c5bcd7505dcae6a6e8
+23:31:51.801 [main] INFO tc.postgres:16-alpine -- Container postgres:16-alpine started in PT1.807842549S
+23:31:51.802 [main] INFO tc.postgres:16-alpine -- Container is started (JDBC URL: jdbc:postgresql://localhost:33303/tradepulse?loggerLevel=OFF)
+23:31:52.260 [main] INFO org.flywaydb.core.FlywayExecutor -- Database: jdbc:postgresql://localhost:33303/tradepulse?loggerLevel=OFF (PostgreSQL 16.16)
+23:31:52.358 [main] INFO org.flywaydb.core.internal.schemahistory.JdbcTableSchemaHistory -- Schema history table "public"."flyway_schema_history" does not exist yet
+23:31:52.364 [main] INFO org.flywaydb.core.internal.command.DbValidate -- Successfully validated 70 migrations (execution time 00:00.048s)
+23:31:52.379 [main] INFO org.flywaydb.core.internal.schemahistory.JdbcTableSchemaHistory -- Creating Schema History table "public"."flyway_schema_history" ...
+23:31:52.436 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Current version of schema "public": << Empty Schema >>
+23:31:52.444 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "1 - baseline"
+23:31:52.448 [main] INFO org.flywaydb.core.internal.sqlscript.DefaultSqlScriptExecutor -- +----------+
+| ?column? |
++----------+
+| 1        |
++----------+
+
+23:31:52.465 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "2 - auth"
+23:31:52.518 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "3 - marketdata"
+23:31:52.587 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "4 - watchlist"
+23:31:52.612 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "5 - indicator recompute jobs"
+23:31:52.630 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "6 - candles lookup by instrument interval"
+23:31:52.642 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "7 - strategy"
+23:31:52.686 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "8 - backtest"
+23:31:52.738 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "9 - paper"
+23:31:52.773 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "10 - candles intraday intervals comment"
+23:31:52.780 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "11 - strategy execution json"
+23:31:52.788 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "12 - paper account name"
+23:31:52.798 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "13 - exchange connections"
+23:31:52.820 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "14 - orders live fields"
+23:31:52.831 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "15 - strategy books"
+23:31:52.854 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "16 - signals book id"
+23:31:52.870 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "17 - strategy book execution"
+23:31:52.886 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "18 - orders limit"
+23:31:52.897 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "19 - cn marketdata sync"
+23:31:52.913 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "20 - cn marketdata sessions"
+23:31:52.930 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "21 - user agent settings"
+23:31:52.945 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "22 - strategy subscriptions"
+23:31:52.972 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "23 - strategy executable source"
+23:31:52.980 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "24 - indicator recompute heartbeat"
+23:31:52.990 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "25 - agent chat sessions"
+23:31:53.015 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "26 - risk rules"
+23:31:53.028 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "27 - backtest win rate"
+23:31:53.036 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "28 - custom indicators"
+23:31:53.054 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "29 - chart artifacts"
+23:31:53.076 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "30 - position allocation and plans"
+23:31:53.117 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "31 - risk limits and states"
+23:31:53.145 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "32 - alerts"
+23:31:53.178 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "33 - position plan order link"
+23:31:53.186 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "34 - instrument gates"
+23:31:53.196 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "35 - execution modes"
+23:31:53.216 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "36 - alert feishu app"
+23:31:53.225 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "37 - platform builtins"
+23:31:53.246 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "38 - risk state tracking"
+23:31:53.256 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "39 - position plan lifecycle"
+23:31:53.266 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "40 - strategy ladder"
+23:31:53.290 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "41 - orders auto executed"
+23:31:53.298 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "42 - alert wecom retired"
+23:31:53.306 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "43 - signal plans and shadow orders"
+23:31:53.345 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "44 - deepcoin connections unverified"
+23:31:53.352 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "45 - paper positions live and cleanup"
+23:31:53.369 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "46 - alert events filters"
+23:31:53.385 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "47 - strategy allocations"
+23:31:53.413 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "48 - allocation default amount fix"
+23:31:53.420 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "49 - positions by allocation"
+23:31:53.430 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "50 - account management"
+23:31:53.460 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "51 - trade tasks"
+23:31:53.510 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "52 - trade task shared bucket"
+23:31:53.521 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "53 - trade task schedule"
+23:31:53.531 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "54 - zones"
+23:31:53.549 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "55 - instrument tick size"
+23:31:53.555 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "56 - account fee rate"
+23:31:53.562 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "57 - instrument trading filters"
+23:31:53.575 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "58 - orders direction margin"
+23:31:53.592 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "59 - positions margin"
+23:31:53.602 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "60 - permission states"
+23:31:53.624 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "61 - strategy roles"
+23:31:53.636 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "62 - backtest metrics"
+23:31:53.648 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "63 - drop redundant lookup indexes"
+23:31:53.655 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "64 - strategy evaluations"
+23:31:53.666 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "65 - strategy evaluation result"
+23:31:53.673 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "66 - positions trade task"
+23:31:53.682 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "67 - real execution route"
+23:31:53.694 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "68 - order submit intents"
+23:31:53.724 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "69 - real execution admission permit"
+23:31:53.734 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "70 - real execution submit phase manual review"
+23:31:53.746 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Successfully applied 70 migrations to schema "public", now at version v70 (execution time 00:00.852s)
+[ERROR] Tests run: 6, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 5.996 s <<< FAILURE! -- in com.tradepulse.exchange.deepcoin.DeepcoinMigrationSmokeTest
+[ERROR] com.tradepulse.exchange.deepcoin.DeepcoinMigrationSmokeTest.r20_executorRoleGrantsAllowRealExecutionStatements -- Time elapsed: 0.231 s <<< ERROR!
+org.postgresql.util.PSQLException: ERROR: permission denied for table strategy_allocations
+	at org.postgresql.core.v3.QueryExecutorImpl.receiveErrorResponse(QueryExecutorImpl.java:2904)
+	at org.postgresql.core.v3.QueryExecutorImpl.processResults(QueryExecutorImpl.java:2589)
+	at org.postgresql.core.v3.QueryExecutorImpl.execute(QueryExecutorImpl.java:431)
+	at org.postgresql.jdbc.PgStatement.executeInternal(PgStatement.java:534)
+	at org.postgresql.jdbc.PgStatement.execute(PgStatement.java:437)
+	at org.postgresql.jdbc.PgPreparedStatement.executeWithFlags(PgPreparedStatement.java:196)
+	at org.postgresql.jdbc.PgPreparedStatement.executeQuery(PgPreparedStatement.java:139)
+	at com.tradepulse.exchange.deepcoin.DeepcoinMigrationSmokeTest.r20_executorRoleGrantsAllowRealExecutionStatements(DeepcoinMigrationSmokeTest.java:261)
+
+[INFO] Running com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest
+23:31:54.697 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest]: RealExecutionPermitInterleavingIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+23:31:54.945 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest
+23:31:55.045 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest]: RealExecutionPermitInterleavingIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+23:31:55.056 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-21T23:31:55.601+08:00  INFO 3846978 --- [tradepulse] [           main] ecutionPermitInterleavingIntegrationTest : Starting RealExecutionPermitInterleavingIntegrationTest using Java 25.0.3 with PID 3846978 (started by root in /tmp/r24-oldjava/tradepulse-bootstrap)
+2026-12-21T23:31:55.602+08:00  INFO 3846978 --- [tradepulse] [           main] ecutionPermitInterleavingIntegrationTest : No active profile set, falling back to 1 default profile: "default"
+2026-12-21T23:31:56.959+08:00  INFO 3846978 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-21T23:31:57.251+08:00  INFO 3846978 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 282 ms. Found 59 JPA repository interfaces.
+2026-12-21T23:31:57.952+08:00  INFO 3846978 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-21T23:31:57.963+08:00  INFO 3846978 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Creating container for image: postgres:16-alpine
+2026-12-21T23:31:58.041+08:00  INFO 3846978 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Container postgres:16-alpine is starting: cedf2c7cf7753a4cb2abeebaab63e1e91b5e017ee03bb9f66c8949eaade2390e
+2026-12-21T23:31:59.841+08:00  INFO 3846978 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Container postgres:16-alpine started in PT1.877598239S
+2026-12-21T23:31:59.841+08:00  INFO 3846978 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Container is started (JDBC URL: jdbc:postgresql://localhost:33304/tradepulse?loggerLevel=OFF)
+2026-12-21T23:31:59.877+08:00  INFO 3846978 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.testcontainers.jdbc.ConnectionWrapper@578781f7
+2026-12-21T23:31:59.879+08:00  INFO 3846978 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-21T23:31:59.891+08:00  INFO 3846978 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://localhost:33304/tradepulse?loggerLevel=OFF (PostgreSQL 16.16)
+2026-12-21T23:31:59.925+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "public"."flyway_schema_history" does not exist yet
+2026-12-21T23:31:59.926+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 70 migrations (execution time 00:00.017s)
+2026-12-21T23:31:59.936+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "public"."flyway_schema_history" ...
+2026-12-21T23:31:59.973+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": << Empty Schema >>
+2026-12-21T23:31:59.976+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "1 - baseline"
+2026-12-21T23:31:59.977+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.c.i.s.DefaultSqlScriptExecutor       : +----------+
+| ?column? |
++----------+
+| 1        |
++----------+
+
+2026-12-21T23:31:59.986+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "2 - auth"
+2026-12-21T23:32:00.031+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "3 - marketdata"
+2026-12-21T23:32:00.092+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "4 - watchlist"
+2026-12-21T23:32:00.116+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "5 - indicator recompute jobs"
+2026-12-21T23:32:00.130+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "6 - candles lookup by instrument interval"
+2026-12-21T23:32:00.138+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "7 - strategy"
+2026-12-21T23:32:00.176+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "8 - backtest"
+2026-12-21T23:32:00.210+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "9 - paper"
+2026-12-21T23:32:00.243+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "10 - candles intraday intervals comment"
+2026-12-21T23:32:00.249+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "11 - strategy execution json"
+2026-12-21T23:32:00.255+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "12 - paper account name"
+2026-12-21T23:32:00.263+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "13 - exchange connections"
+2026-12-21T23:32:00.287+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "14 - orders live fields"
+2026-12-21T23:32:00.297+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "15 - strategy books"
+2026-12-21T23:32:00.316+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "16 - signals book id"
+2026-12-21T23:32:00.327+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "17 - strategy book execution"
+2026-12-21T23:32:00.343+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "18 - orders limit"
+2026-12-21T23:32:00.353+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "19 - cn marketdata sync"
+2026-12-21T23:32:00.368+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20 - cn marketdata sessions"
+2026-12-21T23:32:00.385+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "21 - user agent settings"
+2026-12-21T23:32:00.398+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "22 - strategy subscriptions"
+2026-12-21T23:32:00.424+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "23 - strategy executable source"
+2026-12-21T23:32:00.431+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "24 - indicator recompute heartbeat"
+2026-12-21T23:32:00.438+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "25 - agent chat sessions"
+2026-12-21T23:32:00.473+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "26 - risk rules"
+2026-12-21T23:32:00.491+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "27 - backtest win rate"
+2026-12-21T23:32:00.499+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "28 - custom indicators"
+2026-12-21T23:32:00.517+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "29 - chart artifacts"
+2026-12-21T23:32:00.535+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "30 - position allocation and plans"
+2026-12-21T23:32:00.573+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "31 - risk limits and states"
+2026-12-21T23:32:00.611+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "32 - alerts"
+2026-12-21T23:32:00.645+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "33 - position plan order link"
+2026-12-21T23:32:00.654+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "34 - instrument gates"
+2026-12-21T23:32:00.663+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "35 - execution modes"
+2026-12-21T23:32:00.684+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "36 - alert feishu app"
+2026-12-21T23:32:00.694+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "37 - platform builtins"
+2026-12-21T23:32:00.718+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "38 - risk state tracking"
+2026-12-21T23:32:00.727+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "39 - position plan lifecycle"
+2026-12-21T23:32:00.739+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "40 - strategy ladder"
+2026-12-21T23:32:00.764+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "41 - orders auto executed"
+2026-12-21T23:32:00.771+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "42 - alert wecom retired"
+2026-12-21T23:32:00.779+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "43 - signal plans and shadow orders"
+2026-12-21T23:32:00.820+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "44 - deepcoin connections unverified"
+2026-12-21T23:32:00.827+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "45 - paper positions live and cleanup"
+2026-12-21T23:32:00.843+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "46 - alert events filters"
+2026-12-21T23:32:00.861+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "47 - strategy allocations"
+2026-12-21T23:32:00.889+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "48 - allocation default amount fix"
+2026-12-21T23:32:00.896+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "49 - positions by allocation"
+2026-12-21T23:32:00.906+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "50 - account management"
+2026-12-21T23:32:00.936+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "51 - trade tasks"
+2026-12-21T23:32:00.986+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "52 - trade task shared bucket"
+2026-12-21T23:32:00.998+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "53 - trade task schedule"
+2026-12-21T23:32:01.009+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "54 - zones"
+2026-12-21T23:32:01.033+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "55 - instrument tick size"
+2026-12-21T23:32:01.039+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "56 - account fee rate"
+2026-12-21T23:32:01.049+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "57 - instrument trading filters"
+2026-12-21T23:32:01.062+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "58 - orders direction margin"
+2026-12-21T23:32:01.078+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "59 - positions margin"
+2026-12-21T23:32:01.090+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "60 - permission states"
+2026-12-21T23:32:01.113+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "61 - strategy roles"
+2026-12-21T23:32:01.129+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "62 - backtest metrics"
+2026-12-21T23:32:01.141+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "63 - drop redundant lookup indexes"
+2026-12-21T23:32:01.149+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "64 - strategy evaluations"
+2026-12-21T23:32:01.159+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "65 - strategy evaluation result"
+2026-12-21T23:32:01.165+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "66 - positions trade task"
+2026-12-21T23:32:01.174+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "67 - real execution route"
+2026-12-21T23:32:01.185+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "68 - order submit intents"
+2026-12-21T23:32:01.214+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "69 - real execution admission permit"
+2026-12-21T23:32:01.223+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "70 - real execution submit phase manual review"
+2026-12-21T23:32:01.232+08:00  INFO 3846978 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 70 migrations to schema "public", now at version v70 (execution time 00:00.845s)
+2026-12-21T23:32:01.373+08:00  INFO 3846978 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-21T23:32:01.422+08:00  INFO 3846978 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-21T23:32:01.790+08:00  INFO 3846978 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-21T23:32:01.863+08:00  INFO 3846978 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://localhost:33304/tradepulse?loggerLevel=OFF]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-21T23:32:03.854+08:00  INFO 3846978 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-21T23:32:03.957+08:00  INFO 3846978 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-21T23:32:04.080+08:00  INFO 3846978 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-21T23:32:10.058+08:00  INFO 3846978 --- [tradepulse] [           main] o.s.b.t.m.w.SpringBootMockServletContext : Initializing Spring TestDispatcherServlet ''
+2026-12-21T23:32:10.058+08:00  INFO 3846978 --- [tradepulse] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-21T23:32:10.074+08:00  INFO 3846978 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-21T23:32:10.085+08:00  INFO 3846978 --- [tradepulse] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 26 ms
+2026-12-21T23:32:10.218+08:00  INFO 3846978 --- [tradepulse] [           main] ecutionPermitInterleavingIntegrationTest : Started RealExecutionPermitInterleavingIntegrationTest in 15.037 seconds (process running for 22.543)
+2026-12-21T23:32:10.425+08:00  WARN 3846978 --- [tradepulse] [           main] c.t.i.service.PlatformIndicatorSeeder    : platform indicator seed skipped (python worker unavailable): reason=chart worker failed: Broken pipe
+2026-12-21T23:32:10.474+08:00  WARN 3846978 --- [tradepulse] [           main] c.t.c.s.PlatformChartArtifactSeeder      : platform chart artifact seed skipped (python worker unavailable): builtinKey=SMC reason=chart worker failed: Broken pipe
+2026-12-21T23:32:10.509+08:00  WARN 3846978 --- [tradepulse] [           main] c.t.c.s.PlatformChartArtifactSeeder      : platform chart artifact seed skipped (validation failed): builtinKey=SUPERTREND_SPECIAL_PATTERNS reason=chart worker failed (exit 1)
+2026-12-21T23:32:10.539+08:00  INFO 3846978 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=SUPERTREND_SPECIAL_PATTERNS
+2026-12-21T23:32:10.548+08:00  INFO 3846978 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_COMBO
+2026-12-21T23:32:10.556+08:00  INFO 3846978 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=PURE_TREND_BASELINE
+2026-12-21T23:32:10.563+08:00  INFO 3846978 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=PURE_SMC_BASELINE
+2026-12-21T23:32:10.571+08:00  INFO 3846978 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_MTF
+2026-12-21T23:32:10.579+08:00  INFO 3846978 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_HTF
+Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+WARNING: A Java agent has been loaded dynamically (/root/.m2/repository/net/bytebuddy/byte-buddy-agent/1.18.10/byte-buddy-agent-1.18.10.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+2026-12-21T23:32:18.663+08:00  WARN 3846978 --- [tradepulse] [           main] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 55P03
+2026-12-21T23:32:18.664+08:00  WARN 3846978 --- [tradepulse] [           main] org.hibernate.orm.jdbc.error             : ERROR: canceling statement due to lock timeout
+  Where: while locking tuple (0,3) in relation "position_allocations"
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /internal/v1/execution/admission
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", X-Internal-Token:"r22-internal-token-test", Content-Length:"14"]
+             Body = {"orderId":29}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.execution.api.InternalExecutionAdmissionController
+           Method = com.tradepulse.execution.api.InternalExecutionAdmissionController#admission(String, InternalAdmissionRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"allowed":true,"checks":[{"code":"REAL_SUBMIT_ARMED","passed":true,"messageZh":"部署级真实提交开关已开启"},{"code":"TASK_REAL","passed":true,"messageZh":"交易已声明真实执行意图"},{"code":"TASK_ENABLED","passed":true,"messageZh":"交易已开启"},{"code":"TASK_NOT_ARCHIVED","passed":true,"messageZh":"交易未归档"},{"code":"ROUTE_CONNECTION_OK","passed":true,"messageZh":"执行连接可用"},{"code":"ACCOUNT_NOT_FROZEN","passed":true,"messageZh":"账户未冻结"},{"code":"ACCOUNT_LIVE","passed":true,"messageZh":"账户为 LIVE 加密账户"},{"code":"RISK_STATE_OK","passed":true,"messageZh":"未熔断且不在冷静期"},{"code":"RISK_LIMITS_OK","passed":true,"messageZh":"既有风控限额校验通过"},{"code":"STRATEGY_OK","passed":true,"messageZh":"策略可用且与账户市场一致"},{"code":"SUBSCRIPTION_OK","passed":true,"messageZh":"订阅与执行配置一致"},{"code":"INSTRUMENT_MAPPED","passed":true,"messageZh":"标的已映射为 BTC-USDT-SWAP"},{"code":"INSTRUMENT_SPEC_OK","passed":true,"messageZh":"合约规格有效：BTC-USDT-SWAP"},{"code":"LEVERAGE_RANGE_OK","passed":true,"messageZh":"杠杆在 1–10 范围内"},{"code":"LEVERAGE_OK","passed":true,"messageZh":"交易所杠杆与持仓模式校验通过"},{"code":"ORDER_COMBO_OK","passed":true,"messageZh":"订单组合受支持：side=buy, posSide=long"},{"code":"SIZE_OK","passed":true,"messageZh":"换算张数 10 在允许范围内"},{"code":"PRICE_OK","passed":true,"messageZh":"参考价 100000"},{"code":"MARGIN_OK","passed":true,"messageZh":"估算所需保证金 211 ≤ 可用余额 1000000"},{"code":"BUCKET_BUDGET_OK","passed":true,"messageZh":"资金桶预算充足"},{"code":"D3_OK","passed":true,"messageZh":"同合约无其它交易占用"},{"code":"UNKNOWN_ORDERS_CLEAR","passed":true,"messageZh":"本交易无待核对意图"},{"code":"VENUE_POSITIONS_OK","passed":true,"messageZh":"交易所持仓可完全归属本交易"},{"code":"VENUE_PENDING_ORDERS_OK","passed":true,"messageZh":"交易所未成交订单均可归属本地意图"}],"snapshot":{"instId":"BTC-USDT-SWAP","ctVal":"0.001","ctValCcy":"BTC","lotSz":"1","minSz":"1","tickSz":"0.1","maxMktSz":"200000","maxLmtSz":"200000","contracts":"10","leverage":5,"refPrice":"100000","initialMargin":"200","feeBuffer":"1","safety":"10","required":"211"},"authorization":{"token":"B85B7461B320433D9D6941D293AAA63C","expiresAt":"2026-12-21T15:32:55.535415477Z","gate":{"version":3,"taskId":26,"userId":24,"accountId":23,"connectionId":23,"subscriptionId":26,"strategyId":31,"allocationId":null,"instrumentId":"BINANCE:SWAP:BTC-USDT","interval":"1h","amount":"60000","issuedAtMicros":1797867145535415,"expiresAtMicros":1797867175535415,"task":{"id":26,"userId":24,"accountId":23,"strategyId":31,"subscriptionId":26,"instrumentId":"BINANCE:SWAP:BTC-USDT","interval":"1h","amount":"60000","executionMode":"AUTO","enabled":true,"suspendedReason":null,"archived":false,"executionChannel":"REAL","executionConnectionId":23,"allocationId":null,"origin":"MANUAL","sharedBucket":false,"riskPct":null,"maxNotionalPerOrder":null,"maxAutoOrdersPerDay":null},"account":{"id":23,"status":"ACTIVE","mode":"LIVE","assetClass":"CRYPTO"},"connection":{"id":23,"userId":24,"accountId":23,"venue":"DEEPCOIN","network":"MAINNET","status":"ACTIVE","statusReason":null,"lastVerifiedAtMicros":null},"subscription":{"id":26,"status":"ACTIVE","executionJson":{"mode":"LIVE","accountPublicId":"d10ff9bc-7c51-44ef-aa79-fb27d2faec85"}},"strategy":{"id":31,"userId":24,"status":"ACTIVE","assetClass":"CRYPTO"},"riskState":{"killTriggeredAtMicros":null,"cooldownUntilMicros":null},"riskLimits":[],"positionAllocation":{"rowId":null,"updatedAtMicros":null,"effective":{"corePct":"60","satellitePct":"30","reservePct":"10","leverage":2,"riskTier":"MEDIUM"}},"allocation":{"strategyBucketId":24},"bucket":{"allocationId":24,"allocatedAmount":"60000","status":"ACTIVE","usedMargin":"0"},"executionMode":{"effective":{"scope":"EXACT","mode":"AUTO","maxNotionalPerOrder":null,"maxAutoOrdersPerDay":3,"acknowledgedRisk":true},"chain":[{"scope":"EXACT","present":true,"mode":"AUTO","maxNotionalPerOrder":null,"maxAutoOrdersPerDay":3,"acknowledgedRisk":true}]},"price":{"instrumentId":"BINANCE:SWAP:BTC-USDT","interval":"1h","openTimeMicros":1797867085214710,"close":"100000","allowedAgeMillis":10800000,"freshUntilMicros":1797877885214710},"localPositions":[],"occupancy":{"otherTradePositions":[],"otherActiveIntents":[]},"unknownPendingIntents":[],"ordersToday":{"dayStartMicros":1797811200000000,"count":1},"exchange":{"equity":"100000","available":"1000000","positions":[],"pendingOrders":[]}}}}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /internal/v1/execution/admission
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", X-Internal-Token:"r22-internal-token-test", Content-Length:"14"]
+             Body = {"orderId":37}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.execution.api.InternalExecutionAdmissionController
+           Method = com.tradepulse.execution.api.InternalExecutionAdmissionController#admission(String, InternalAdmissionRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"allowed":true,"checks":[{"code":"REAL_SUBMIT_ARMED","passed":true,"messageZh":"部署级真实提交开关已开启"},{"code":"TASK_REAL","passed":true,"messageZh":"交易已声明真实执行意图"},{"code":"TASK_ENABLED","passed":true,"messageZh":"交易已开启"},{"code":"TASK_NOT_ARCHIVED","passed":true,"messageZh":"交易未归档"},{"code":"ROUTE_CONNECTION_OK","passed":true,"messageZh":"执行连接可用"},{"code":"ACCOUNT_NOT_FROZEN","passed":true,"messageZh":"账户未冻结"},{"code":"ACCOUNT_LIVE","passed":true,"messageZh":"账户为 LIVE 加密账户"},{"code":"RISK_STATE_OK","passed":true,"messageZh":"未熔断且不在冷静期"},{"code":"RISK_LIMITS_OK","passed":true,"messageZh":"既有风控限额校验通过"},{"code":"STRATEGY_OK","passed":true,"messageZh":"策略可用且与账户市场一致"},{"code":"SUBSCRIPTION_OK","passed":true,"messageZh":"订阅与执行配置一致"},{"code":"INSTRUMENT_MAPPED","passed":true,"messageZh":"标的已映射为 BTC-USDT-SWAP"},{"code":"INSTRUMENT_SPEC_OK","passed":true,"messageZh":"合约规格有效：BTC-USDT-SWAP"},{"code":"LEVERAGE_RANGE_OK","passed":true,"messageZh":"杠杆在 1–10 范围内"},{"code":"LEVERAGE_OK","passed":true,"messageZh":"交易所杠杆与持仓模式校验通过"},{"code":"ORDER_COMBO_OK","passed":true,"messageZh":"订单组合受支持：side=buy, posSide=long"},{"code":"SIZE_OK","passed":true,"messageZh":"换算张数 10 在允许范围内"},{"code":"PRICE_OK","passed":true,"messageZh":"参考价 100000"},{"code":"MARGIN_OK","passed":true,"messageZh":"估算所需保证金 211 ≤ 可用余额 1000000"},{"code":"BUCKET_BUDGET_OK","passed":true,"messageZh":"资金桶预算充足"},{"code":"D3_OK","passed":true,"messageZh":"同合约无其它交易占用"},{"code":"UNKNOWN_ORDERS_CLEAR","passed":true,"messageZh":"本交易无待核对意图"},{"code":"VENUE_POSITIONS_OK","passed":true,"messageZh":"交易所持仓可完全归属本交易"},{"code":"VENUE_PENDING_ORDERS_OK","passed":true,"messageZh":"交易所未成交订单均可归属本地意图"}],"snapshot":{"instId":"BTC-USDT-SWAP","ctVal":"0.001","ctValCcy":"BTC","lotSz":"1","minSz":"1","tickSz":"0.1","maxMktSz":"200000","maxLmtSz":"200000","contracts":"10","leverage":5,"refPrice":"100000","initialMargin":"200","feeBuffer":"1","safety":"10","required":"211"},"authorization":{"token":"0DD75D6204774D4EA91AF9E048E35A04","expiresAt":"2026-12-21T15:32:58.441453982Z","gate":{"version":3,"taskId":32,"userId":30,"accountId":29,"connectionId":29,"subscriptionId":32,"strategyId":37,"allocationId":30,"instrumentId":"BINANCE:SWAP:BTC-USDT","interval":"1h","amount":"60000","issuedAtMicros":1797867148441453,"expiresAtMicros":1797867178441453,"task":{"id":32,"userId":30,"accountId":29,"strategyId":37,"subscriptionId":32,"instrumentId":"BINANCE:SWAP:BTC-USDT","interval":"1h","amount":"60000","executionMode":"AUTO","enabled":true,"suspendedReason":null,"archived":false,"executionChannel":"REAL","executionConnectionId":29,"allocationId":30,"origin":"MANUAL","sharedBucket":true,"riskPct":null,"maxNotionalPerOrder":null,"maxAutoOrdersPerDay":null},"account":{"id":29,"status":"ACTIVE","mode":"LIVE","assetClass":"CRYPTO"},"connection":{"id":29,"userId":30,"accountId":29,"venue":"DEEPCOIN","network":"MAINNET","status":"ACTIVE","statusReason":null,"lastVerifiedAtMicros":null},"subscription":{"id":32,"status":"ACTIVE","executionJson":{"mode":"LIVE","accountPublicId":"9aabef91-a3cc-43d1-8c2c-cf1258819dbe","allocationPublicId":"40bfd4f7-1abc-4bf6-8c16-3c5eb29410bb"}},"strategy":{"id":37,"userId":30,"status":"ACTIVE","assetClass":"CRYPTO"},"riskState":{"killTriggeredAtMicros":null,"cooldownUntilMicros":null},"riskLimits":[],"positionAllocation":{"rowId":null,"updatedAtMicros":null,"effective":{"corePct":"60","satellitePct":"30","reservePct":"10","leverage":2,"riskTier":"MEDIUM"}},"allocation":{"id":30,"status":"ACTIVE","allocatedAmount":"60000","riskPct":null,"maxPositionNotional":null,"strategyBucketId":30,"values":{"publicId":"40bfd4f7-1abc-4bf6-8c16-3c5eb29410bb","userId":30,"accountId":29,"strategyId":37,"origin":"MANUAL"}},"bucket":{"allocationId":30,"allocatedAmount":"60000","status":"ACTIVE","usedMargin":"0"},"executionMode":{"effective":{"scope":"EXACT","mode":"AUTO","maxNotionalPerOrder":null,"maxAutoOrdersPerDay":3,"acknowledgedRisk":true},"chain":[{"scope":"EXACT","present":true,"mode":"AUTO","maxNotionalPerOrder":null,"maxAutoOrdersPerDay":3,"acknowledgedRisk":true}]},"price":{"instrumentId":"BINANCE:SWAP:BTC-USDT","interval":"1h","openTimeMicros":1797867088128945,"close":"100000","allowedAgeMillis":10800000,"freshUntilMicros":1797877888128945},"localPositions":[],"occupancy":{"otherTradePositions":[],"otherActiveIntents":[]},"unknownPendingIntents":[],"ordersToday":{"dayStartMicros":1797811200000000,"count":1},"exchange":{"equity":"100000","available":"1000000","positions":[],"pendingOrders":[]}}}}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /internal/v1/execution/admission
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", X-Internal-Token:"r22-internal-token-test", Content-Length:"14"]
+             Body = {"orderId":49}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.execution.api.InternalExecutionAdmissionController
+           Method = com.tradepulse.execution.api.InternalExecutionAdmissionController#admission(String, InternalAdmissionRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"allowed":true,"checks":[{"code":"REAL_SUBMIT_ARMED","passed":true,"messageZh":"部署级真实提交开关已开启"},{"code":"TASK_REAL","passed":true,"messageZh":"交易已声明真实执行意图"},{"code":"TASK_ENABLED","passed":true,"messageZh":"交易已开启"},{"code":"TASK_NOT_ARCHIVED","passed":true,"messageZh":"交易未归档"},{"code":"ROUTE_CONNECTION_OK","passed":true,"messageZh":"执行连接可用"},{"code":"ACCOUNT_NOT_FROZEN","passed":true,"messageZh":"账户未冻结"},{"code":"ACCOUNT_LIVE","passed":true,"messageZh":"账户为 LIVE 加密账户"},{"code":"RISK_STATE_OK","passed":true,"messageZh":"未熔断且不在冷静期"},{"code":"RISK_LIMITS_OK","passed":true,"messageZh":"既有风控限额校验通过"},{"code":"STRATEGY_OK","passed":true,"messageZh":"策略可用且与账户市场一致"},{"code":"SUBSCRIPTION_OK","passed":true,"messageZh":"订阅与执行配置一致"},{"code":"INSTRUMENT_MAPPED","passed":true,"messageZh":"标的已映射为 BTC-USDT-SWAP"},{"code":"INSTRUMENT_SPEC_OK","passed":true,"messageZh":"合约规格有效：BTC-USDT-SWAP"},{"code":"LEVERAGE_RANGE_OK","passed":true,"messageZh":"杠杆在 1–10 范围内"},{"code":"LEVERAGE_OK","passed":true,"messageZh":"交易所杠杆与持仓模式校验通过"},{"code":"ORDER_COMBO_OK","passed":true,"messageZh":"订单组合受支持：side=buy, posSide=long"},{"code":"SIZE_OK","passed":true,"messageZh":"换算张数 10 在允许范围内"},{"code":"PRICE_OK","passed":true,"messageZh":"参考价 100000"},{"code":"MARGIN_OK","passed":true,"messageZh":"估算所需保证金 211 ≤ 可用余额 1000000"},{"code":"BUCKET_BUDGET_OK","passed":true,"messageZh":"资金桶预算充足"},{"code":"D3_OK","passed":true,"messageZh":"同合约无其它交易占用"},{"code":"UNKNOWN_ORDERS_CLEAR","passed":true,"messageZh":"本交易无待核对意图"},{"code":"VENUE_POSITIONS_OK","passed":true,"messageZh":"交易所持仓可完全归属本交易"},{"code":"VENUE_PENDING_ORDERS_OK","passed":true,"messageZh":"交易所未成交订单均可归属本地意图"}],"snapshot":{"instId":"BTC-USDT-SWAP","ctVal":"0.001","ctValCcy":"BTC","lotSz":"1","minSz":"1","tickSz":"0.1","maxMktSz":"200000","maxLmtSz":"200000","contracts":"10","leverage":5,"refPrice":"100000","initialMargin":"200","feeBuffer":"1","safety":"10","required":"211"},"authorization":{"token":"05A0121FDFE54F2FAC220C66282BB549","expiresAt":"2026-12-21T15:33:02.811140755Z","gate":{"version":3,"taskId":44,"userId":40,"accountId":39,"connectionId":39,"subscriptionId":44,"strategyId":48,"allocationId":40,"instrumentId":"BINANCE:SWAP:BTC-USDT","interval":"1h","amount":"60000","issuedAtMicros":1797867152811140,"expiresAtMicros":1797867182811140,"task":{"id":44,"userId":40,"accountId":39,"strategyId":48,"subscriptionId":44,"instrumentId":"BINANCE:SWAP:BTC-USDT","interval":"1h","amount":"60000","executionMode":"AUTO","enabled":true,"suspendedReason":null,"archived":false,"executionChannel":"REAL","executionConnectionId":39,"allocationId":40,"origin":"MANUAL","sharedBucket":true,"riskPct":null,"maxNotionalPerOrder":null,"maxAutoOrdersPerDay":null},"account":{"id":39,"status":"ACTIVE","mode":"LIVE","assetClass":"CRYPTO"},"connection":{"id":39,"userId":40,"accountId":39,"venue":"DEEPCOIN","network":"MAINNET","status":"ACTIVE","statusReason":null,"lastVerifiedAtMicros":null},"subscription":{"id":44,"status":"ACTIVE","executionJson":{"mode":"LIVE","accountPublicId":"541f4a8e-e865-4126-83f4-db6ae528a446","allocationPublicId":"49ff6a09-4363-4a0e-8859-61e1b49091e6"}},"strategy":{"id":48,"userId":40,"status":"ACTIVE","assetClass":"CRYPTO"},"riskState":{"killTriggeredAtMicros":null,"cooldownUntilMicros":null},"riskLimits":[],"positionAllocation":{"rowId":null,"updatedAtMicros":null,"effective":{"corePct":"60","satellitePct":"30","reservePct":"10","leverage":2,"riskTier":"MEDIUM"}},"allocation":{"id":40,"status":"ACTIVE","allocatedAmount":"60000","riskPct":null,"maxPositionNotional":null,"strategyBucketId":40,"values":{"publicId":"49ff6a09-4363-4a0e-8859-61e1b49091e6","userId":40,"accountId":39,"strategyId":48,"origin":"MANUAL"}},"bucket":{"allocationId":40,"allocatedAmount":"60000","status":"ACTIVE","usedMargin":"0"},"executionMode":{"effective":{"scope":"EXACT","mode":"AUTO","maxNotionalPerOrder":null,"maxAutoOrdersPerDay":3,"acknowledgedRisk":true},"chain":[{"scope":"EXACT","present":true,"mode":"AUTO","maxNotionalPerOrder":null,"maxAutoOrdersPerDay":3,"acknowledgedRisk":true}]},"price":{"instrumentId":"BINANCE:SWAP:BTC-USDT","interval":"1h","openTimeMicros":1797867092495890,"close":"100000","allowedAgeMillis":10800000,"freshUntilMicros":1797877892495890},"localPositions":[],"occupancy":{"otherTradePositions":[],"otherActiveIntents":[]},"unknownPendingIntents":[],"ordersToday":{"dayStartMicros":1797811200000000,"count":1},"exchange":{"equity":"100000","available":"1000000","positions":[],"pendingOrders":[]}}}}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+[ERROR] Tests run: 48, Failures: 3, Errors: 0, Skipped: 0, Time elapsed: 43.87 s <<< FAILURE! -- in com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.fallbackBucket_realOrderWriter_holdsBucketLock_consumeWaitsThenRejects -- Time elapsed: 1.170 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[consume 必须在回退桶行 FOR SHARE 上等待持桶行锁的生产写者事务] 
+Expecting value to be false but was true
+	at com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.runConsumeWhileWriterPaused(RealExecutionPermitInterleavingIntegrationTest.java:303)
+	at com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.fallbackBucket_realOrderWriter_holdsBucketLock_consumeWaitsThenRejects(RealExecutionPermitInterleavingIntegrationTest.java:1344)
+
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.explicitOrderBucket_realOrderWriter_holdsBucketLock_consumeWaitsThenRejects -- Time elapsed: 1.172 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[consume 必须在订单显式桶行 FOR SHARE 上等待持桶行锁的生产写者事务] 
+Expecting value to be false but was true
+	at com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.runConsumeWhileWriterPaused(RealExecutionPermitInterleavingIntegrationTest.java:303)
+	at com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.explicitOrderBucket_realOrderWriter_holdsBucketLock_consumeWaitsThenRejects(RealExecutionPermitInterleavingIntegrationTest.java:1402)
+
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.explicitTaskBucket_realOrderWriter_holdsBucketLock_consumeWaitsThenRejects -- Time elapsed: 1.132 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[consume 必须在显式桶行 FOR SHARE 上等待持桶行锁的生产写者事务] 
+Expecting value to be false but was true
+	at com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.runConsumeWhileWriterPaused(RealExecutionPermitInterleavingIntegrationTest.java:303)
+	at com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.explicitTaskBucket_realOrderWriter_holdsBucketLock_consumeWaitsThenRejects(RealExecutionPermitInterleavingIntegrationTest.java:1373)
+
+[INFO] 
+[INFO] Results:
+[INFO] 
+[ERROR] Failures: 
+[ERROR]   RealExecutionPermitInterleavingIntegrationTest.explicitOrderBucket_realOrderWriter_holdsBucketLock_consumeWaitsThenRejects:1402->runConsumeWhileWriterPaused:303 [consume 必须在订单显式桶行 FOR SHARE 上等待持桶行锁的生产写者事务] 
+Expecting value to be false but was true
+[ERROR]   RealExecutionPermitInterleavingIntegrationTest.explicitTaskBucket_realOrderWriter_holdsBucketLock_consumeWaitsThenRejects:1373->runConsumeWhileWriterPaused:303 [consume 必须在显式桶行 FOR SHARE 上等待持桶行锁的生产写者事务] 
+Expecting value to be false but was true
+[ERROR]   RealExecutionPermitInterleavingIntegrationTest.fallbackBucket_realOrderWriter_holdsBucketLock_consumeWaitsThenRejects:1344->runConsumeWhileWriterPaused:303 [consume 必须在回退桶行 FOR SHARE 上等待持桶行锁的生产写者事务] 
+Expecting value to be false but was true
+[ERROR] Errors: 
+[ERROR]   DeepcoinMigrationSmokeTest.r20_executorRoleGrantsAllowRealExecutionStatements:261 » PSQL ERROR: permission denied for table strategy_allocations
+[INFO] 
+[ERROR] Tests run: 54, Failures: 3, Errors: 1, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  01:13 min
+[INFO] Finished at: 2026-12-21T23:32:38+08:00
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+[ERROR] 
+[ERROR] See /tmp/r24-oldjava/tradepulse-bootstrap/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

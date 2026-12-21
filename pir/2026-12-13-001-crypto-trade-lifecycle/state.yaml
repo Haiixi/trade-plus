@@ -1,8 +1,8 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: ITERATING
-status: CHANGES_REQUESTED
+phase: READY_FOR_REVIEW
+status: IMPLEMENTING
 iteration: 24
 planning_source: PIR
 acp_source: null
@@ -11,7 +11,7 @@ workspace:
   root: "."
   branch: features/261213-trend-smc-full-chain
   base_revision: be198625602b82572dfd27949afd4f08a233f338
-  current_revision: c43528f1002ea0f11b16b4eb4c2e3a1b00a5ccdd
+  current_revision: 9efd8dc25b5e3825a03ecff0a24174f32eebe988
   baseline_dirty_files:
     - gui-test-screenshots-r11/
     - gui-test-screenshots-r2/
@@ -70,7 +70,7 @@ artifacts:
   implementation_prompt: implementation-prompt.md
   acp_plan: null
   repair_prompt: iterations/024/repair-prompt.md
-  implementation_report: iterations/023/implementation-report.md
+  implementation_report: iterations/024/implementation-report.md
   review_report: iterations/023/review-report.md
 history:
   - iteration: 1
@@ -331,7 +331,7 @@ history:
     closed_findings: [F-29, F-33, F-35, F-36, F-37]
     open_findings: [F-34, F-38, F-39]
     executor_score: 86
-next_action: 第 23 轮 A 评审完成，结论 CHANGES_REQUESTED：R23-1（AC-5）通过，F-29/F-33/F-35/F-36/F-37 与 O-7 关闭；R23-2（AC-6）因 F-38 仍 FAIL。F-38 为 P1——history 按 ordId 倒序翻页却按页内 cTime 提前停止，会反复跳过后续页真实匹配并使订单约 1 小时后误转 MANUAL_REVIEW；同时收口 F-34 残余（P2，复核后新增回退桶贡献者快照）与 F-39（P2，唯一冲突 fallback 无 CAS 覆盖）。由 B 按 iterations/024/repair-prompt.md 完成第 24 轮修复，源码基线 c43528f，评审报告 iterations/023/review-report.md。AC-7 保持 UNVERIFIED，不真实下单、不使用真实凭据，真实执行开关保持关闭。
+next_action: 第 24 轮实施报告已提交并推送（源码 9efd8dc25b5e3825a03ecff0a24174f32eebe988，R24-1/R24-2 B 自验均 PASS，详见 iterations/024/implementation-report.md）；等待独立 A 评审第 24 轮交付并给出正式结论。AC-7 保持 UNVERIFIED，不真实下单、不使用真实凭据。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
 blocker: null

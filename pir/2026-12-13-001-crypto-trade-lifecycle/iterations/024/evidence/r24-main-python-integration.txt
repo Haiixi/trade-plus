@@ -1,0 +1,7 @@
+# r24 main: isolated PostgreSQL V1..V70 integration suite (B)
+# date: 2026-12-21T23:25:23-23:26:34+08:00
+# cmd: PG_DSN=postgresql://postgres:***@127.0.0.1:55435/tradepulse_r24b .venv/bin/python -m pytest -q -rs tests/test_real_execution_integration.py -m integration
+# result: 58 passed in 59.48s; exit=0
+
+..........................................................               [100%]
+58 passed in 59.48s

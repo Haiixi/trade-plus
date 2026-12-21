@@ -1,0 +1,2805 @@
+# r24 main: Web Node test suite on final tree (B)
+# date: 2026-12-21T23:33+08:00
+# cmd: cd apps/web && node --experimental-strip-types --test tests/*.test.ts
+# result: 465 tests: 464 pass / 0 fail / 1 skipped; exit=0
+
+TAP version 13
+# Subtest: rateToPercentInput converts decimal rates to percent text
+ok 1 - rateToPercentInput converts decimal rates to percent text
+  ---
+  duration_ms: 4.808814
+  type: 'test'
+  ...
+# Subtest: rateToPercentInput treats missing / malformed values as empty
+ok 2 - rateToPercentInput treats missing / malformed values as empty
+  ---
+  duration_ms: 0.269278
+  type: 'test'
+  ...
+# Subtest: percentInputToRate converts percent text to decimal rates without float noise
+ok 3 - percentInputToRate converts percent text to decimal rates without float noise
+  ---
+  duration_ms: 2.414133
+  type: 'test'
+  ...
+# Subtest: percentInputToRate treats blank input as clear (null)
+ok 4 - percentInputToRate treats blank input as clear (null)
+  ---
+  duration_ms: 0.228865
+  type: 'test'
+  ...
+# Subtest: percentInputToRate rejects non-numbers as invalid
+ok 5 - percentInputToRate rejects non-numbers as invalid
+  ---
+  duration_ms: 0.34169
+  type: 'test'
+  ...
+# Subtest: percentInputToRate accepts 0 and rejects negative / >= 100 as range
+ok 6 - percentInputToRate accepts 0 and rejects negative / >= 100 as range
+  ---
+  duration_ms: 0.323895
+  type: 'test'
+  ...
+# Subtest: percentInputToRate range boundary: 99.9999 accepted, 100 rejected
+ok 7 - percentInputToRate range boundary: 99.9999 accepted, 100 rejected
+  ---
+  duration_ms: 0.285227
+  type: 'test'
+  ...
+# Subtest: percentInputToRate precision boundary: 4 decimals accepted, 5 rejected
+ok 8 - percentInputToRate precision boundary: 4 decimals accepted, 5 rejected
+  ---
+  duration_ms: 0.277287
+  type: 'test'
+  ...
+# Subtest: range is checked before precision (100.12345 is a range error)
+ok 9 - range is checked before precision (100.12345 is a range error)
+  ---
+  duration_ms: 0.370976
+  type: 'test'
+  ...
+# Subtest: normalizeFeeRate canonicalises equivalent backend strings
+ok 10 - normalizeFeeRate canonicalises equivalent backend strings
+  ---
+  duration_ms: 0.52465
+  type: 'test'
+  ...
+# Subtest: formatFeeRate renders percent text and falls back for unset values
+ok 11 - formatFeeRate renders percent text and falls back for unset values
+  ---
+  duration_ms: 0.24524
+  type: 'test'
+  ...
+# Subtest: rateToPercentInput and percentInputToRate round-trip legal rates
+ok 12 - rateToPercentInput and percentInputToRate round-trip legal rates
+  ---
+  duration_ms: 0.275792
+  type: 'test'
+  ...
+# Subtest: feeRateErrorKey maps reasons to i18n keys
+ok 13 - feeRateErrorKey maps reasons to i18n keys
+  ---
+  duration_ms: 1.650337
+  type: 'test'
+  ...
+# Subtest: URL round trip: filters and pagination map back to the same values
+ok 14 - URL round trip: filters and pagination map back to the same values
+  ---
+  duration_ms: 2.278946
+  type: 'test'
+  ...
+# Subtest: defaults are not written into the URL
+ok 15 - defaults are not written into the URL
+  ---
+  duration_ms: 0.229872
+  type: 'test'
+  ...
+# Subtest: URL values outside the whitelist fall back to defaults
+ok 16 - URL values outside the whitelist fall back to defaults
+  ---
+  duration_ms: 0.320222
+  type: 'test'
+  ...
+# Subtest: filters combine: keyword + category + mode + status
+ok 17 - filters combine: keyword + category + mode + status
+  ---
+  duration_ms: 0.577761
+  type: 'test'
+  ...
+# Subtest: legacy rows default to OWN / ACTIVE / PAPER in filters
+ok 18 - legacy rows default to OWN / ACTIVE / PAPER in filters
+  ---
+  duration_ms: 0.294944
+  type: 'test'
+  ...
+# Subtest: pagination clamps out-of-range pages and handles boundaries
+ok 19 - pagination clamps out-of-range pages and handles boundaries
+  ---
+  duration_ms: 0.312555
+  type: 'test'
+  ...
+# Subtest: sorting is createdAt desc by default, bad timestamps sink to the end
+ok 20 - sorting is createdAt desc by default, bad timestamps sink to the end
+  ---
+  duration_ms: 0.464174
+  type: 'test'
+  ...
+# Subtest: sorting by equity supports both directions and sinks missing values
+ok 21 - sorting by equity supports both directions and sinks missing values
+  ---
+  duration_ms: 0.26785
+  type: 'test'
+  ...
+# Subtest: hasActiveAccountFilters ignores pagination and whitespace-only keywords
+ok 22 - hasActiveAccountFilters ignores pagination and whitespace-only keywords
+  ---
+  duration_ms: 0.38584
+  type: 'test'
+  ...
+# Subtest: page sizes whitelist keeps 20 as the default
+ok 23 - page sizes whitelist keeps 20 as the default
+  ---
+  duration_ms: 0.552195
+  type: 'test'
+  ...
+# Subtest: reusableConnections filters by venue, case-insensitive (Q-8)
+ok 24 - reusableConnections filters by venue, case-insensitive (Q-8)
+  ---
+  duration_ms: 0.4925
+  type: 'test'
+  ...
+# Subtest: URL round trip: every key maps back to the same filter value
+ok 25 - URL round trip: every key maps back to the same filter value
+  ---
+  duration_ms: 2.126025
+  type: 'test'
+  ...
+# Subtest: defaults are not written into the URL
+ok 26 - defaults are not written into the URL
+  ---
+  duration_ms: 0.29256
+  type: 'test'
+  ...
+# Subtest: invalid URL values fall back to defaults instead of breaking
+ok 27 - invalid URL values fall back to defaults instead of breaking
+  ---
+  duration_ms: 0.257181
+  type: 'test'
+  ...
+# Subtest: range=custom is kept in the URL even before both datetimes are filled
+ok 28 - range=custom is kept in the URL even before both datetimes are filled
+  ---
+  duration_ms: 0.231634
+  type: 'test'
+  ...
+# Subtest: resolveTimeRange: today starts at local midnight and ends at now
+ok 29 - resolveTimeRange: today starts at local midnight and ends at now
+  ---
+  duration_ms: 0.604776
+  type: 'test'
+  ...
+# Subtest: resolveTimeRange: 7d / 30d subtract days from now without an upper bound
+ok 30 - resolveTimeRange: 7d / 30d subtract days from now without an upper bound
+  ---
+  duration_ms: 0.209619
+  type: 'test'
+  ...
+# Subtest: resolveTimeRange: all is empty; custom converts local datetimes to ISO
+ok 31 - resolveTimeRange: all is empty; custom converts local datetimes to ISO
+  ---
+  duration_ms: 0.470267
+  type: 'test'
+  ...
+# Subtest: resolveTimeRange: custom with a missing end, from >= to, or garbage returns null
+ok 32 - resolveTimeRange: custom with a missing end, from >= to, or garbage returns null
+  ---
+  duration_ms: 0.175692
+  type: 'test'
+  ...
+# Subtest: buildQuery: empty values are omitted and page/size only when non-default
+ok 33 - buildQuery: empty values are omitted and page/size only when non-default
+  ---
+  duration_ms: 0.528532
+  type: 'test'
+  ...
+# Subtest: buildQuery: preset ranges translate into ISO from/to; unread=false is omitted
+ok 34 - buildQuery: preset ranges translate into ISO from/to; unread=false is omitted
+  ---
+  duration_ms: 0.56335
+  type: 'test'
+  ...
+# Subtest: buildQuery: invalid custom range returns null so the UI can warn instead of fetching
+ok 35 - buildQuery: invalid custom range returns null so the UI can warn instead of fetching
+  ---
+  duration_ms: 0.248546
+  type: 'test'
+  ...
+# Subtest: hasActiveFilters covers every dimension but not pagination
+ok 36 - hasActiveFilters covers every dimension but not pagination
+  ---
+  duration_ms: 0.201465
+  type: 'test'
+  ...
+# Subtest: buildAlertLink: market encodes the instrument id and optional interval
+ok 37 - buildAlertLink: market encodes the instrument id and optional interval
+  ---
+  duration_ms: 0.275996
+  type: 'test'
+  ...
+# Subtest: buildAlertLink: position / paper / strategy paths
+ok 38 - buildAlertLink: position / paper / strategy paths
+  ---
+  duration_ms: 0.153829
+  type: 'test'
+  ...
+# Subtest: buildAlertLink: paper deep link lands on the exact account (P2)
+ok 39 - buildAlertLink: paper deep link lands on the exact account (P2)
+  ---
+  duration_ms: 0.130664
+  type: 'test'
+  ...
+# Subtest: humanizeEventText trims long-tail decimals only
+ok 40 - humanizeEventText trims long-tail decimals only
+  ---
+  duration_ms: 0.285706
+  type: 'test'
+  ...
+# Subtest: page size whitelist stays 20 / 50 / 100 with default 20
+ok 41 - page size whitelist stays 20 / 50 / 100 with default 20
+  ---
+  duration_ms: 0.114351
+  type: 'test'
+  ...
+# Subtest: eventsErrorText: ApiError keeps apiErrorText (backend zh message first)
+ok 42 - eventsErrorText: ApiError keeps apiErrorText (backend zh message first)
+  ---
+  duration_ms: 0.231948
+  type: 'test'
+  ...
+# Subtest: eventsErrorText: network-layer failure (TypeError from fetch) uses the alerts copy
+ok 43 - eventsErrorText: network-layer failure (TypeError from fetch) uses the alerts copy
+  ---
+  duration_ms: 0.177377
+  type: 'test'
+  ...
+# Subtest: factDisplayText: time entries render localized local time, not the raw ISO string
+ok 44 - factDisplayText: time entries render localized local time, not the raw ISO string
+  ---
+  duration_ms: 18.799624
+  type: 'test'
+  ...
+# Subtest: factDisplayText: value-only entries unchanged; empty entries return null
+ok 45 - factDisplayText: value-only entries unchanged; empty entries return null
+  ---
+  duration_ms: 0.191015
+  type: 'test'
+  ...
+# Subtest: humanizeAlertTitle: signal titles become 买入/卖出 · 短代码 周期
+ok 46 - humanizeAlertTitle: signal titles become 买入/卖出 · 短代码 周期
+  ---
+  duration_ms: 0.348655
+  type: 'test'
+  ...
+# Subtest: humanizeAlertTitle: order titles keep the prefix and translate the side
+ok 47 - humanizeAlertTitle: order titles keep the prefix and translate the side
+  ---
+  duration_ms: 0.295119
+  type: 'test'
+  ...
+# Subtest: humanizeAlertTitle: other titles are returned as-is
+ok 48 - humanizeAlertTitle: other titles are returned as-is
+  ---
+  duration_ms: 0.189224
+  type: 'test'
+  ...
+# Subtest: applyLegacyExclusive: unread and level clear each other; other patches pass through
+ok 49 - applyLegacyExclusive: unread and level clear each other; other patches pass through
+  ---
+  duration_ms: 1.303493
+  type: 'test'
+  ...
+# Subtest: six basic indicators with TV defaults, series styles and visibility schema
+ok 50 - six basic indicators with TV defaults, series styles and visibility schema
+  ---
+  duration_ms: 2.461774
+  type: 'test'
+  ...
+# Subtest: param specs are bilingual, grouped and serialisable to query params
+ok 51 - param specs are bilingual, grouped and serialisable to query params
+  ---
+  duration_ms: 0.448465
+  type: 'test'
+  ...
+# Subtest: sanitize drops invalid styles, clamps params and filters unknown intervals
+ok 52 - sanitize drops invalid styles, clamps params and filters unknown intervals
+  ---
+  duration_ms: 0.648899
+  type: 'test'
+  ...
+# Subtest: configs round-trip through localStorage and reset per indicator
+ok 53 - configs round-trip through localStorage and reset per indicator
+  ---
+  duration_ms: 0.777791
+  type: 'test'
+  ...
+# Subtest: load falls back to defaults without storage or with garbage payloads
+ok 54 - load falls back to defaults without storage or with garbage payloads
+  ---
+  duration_ms: 0.568212
+  type: 'test'
+  ...
+# Subtest: visibility filter drives which basic indicators stay active on an interval
+ok 55 - visibility filter drives which basic indicators stay active on an interval
+  ---
+  duration_ms: 0.29394
+  type: 'test'
+  ...
+# Subtest: fold fixtures: merged client state equals final and fresh-start snapshots
+ok 56 - fold fixtures: merged client state equals final and fresh-start snapshots # SKIP no fixture directory argument (run via the Java harness)
+  ---
+  duration_ms: 1.10088
+  type: 'test'
+  ...
+# Subtest: style overrides round-trip through storage and attach to object types
+ok 57 - style overrides round-trip through storage and attach to object types
+  ---
+  duration_ms: 2.097975
+  type: 'test'
+  ...
+# Subtest: invalid override values are dropped when loading
+ok 58 - invalid override values are dropped when loading
+  ---
+  duration_ms: 0.252148
+  type: 'test'
+  ...
+# Subtest: visibility hidden intervals round-trip and are filtered by known intervals
+ok 59 - visibility hidden intervals round-trip and are filtered by known intervals
+  ---
+  duration_ms: 0.408151
+  type: 'test'
+  ...
+# Subtest: color override round-trips through storage and wins over the script color
+ok 60 - color override round-trips through storage and wins over the script color
+  ---
+  duration_ms: 0.473085
+  type: 'test'
+  ...
+# Subtest: invalid color values are dropped when loading; legacy entries keep loading
+ok 61 - invalid color values are dropped when loading; legacy entries keep loading
+  ---
+  duration_ms: 0.462511
+  type: 'test'
+  ...
+# Subtest: 逐 bar 着色映射到 timeSec → 颜色
+ok 62 - 逐 bar 着色映射到 timeSec → 颜色
+  ---
+  duration_ms: 2.050612
+  type: 'test'
+  ...
+# Subtest: 着色签名对颜色与时间敏感，空映射稳定
+ok 63 - 着色签名对颜色与时间敏感，空映射稳定
+  ---
+  duration_ms: 0.618544
+  type: 'test'
+  ...
+# Subtest: 空颜色值被忽略
+ok 64 - 空颜色值被忽略
+  ---
+  duration_ms: 0.477365
+  type: 'test'
+  ...
+# Subtest: object style carries colour, opacity, line style and label size
+ok 65 - object style carries colour, opacity, line style and label size
+  ---
+  duration_ms: 2.795713
+  type: 'test'
+  ...
+# Subtest: object style defaults label size to small and line style to dashed
+ok 66 - object style defaults label size to small and line style to dashed
+  ---
+  duration_ms: 0.35343
+  type: 'test'
+  ...
+# Subtest: band 对象进入视图：价格几何、颜色、锚点秒数都保留
+ok 67 - band 对象进入视图：价格几何、颜色、锚点秒数都保留
+  ---
+  duration_ms: 3.363035
+  type: 'test'
+  ...
+# Subtest: level 对象用 value 几何；缺省颜色按方向回退
+ok 68 - level 对象用 value 几何；缺省颜色按方向回退
+  ---
+  duration_ms: 0.503833
+  type: 'test'
+  ...
+# Subtest: 已删除对象不进视图；非法价格几何被丢弃
+ok 69 - 已删除对象不进视图；非法价格几何被丢弃
+  ---
+  duration_ms: 0.304795
+  type: 'test'
+  ...
+# Subtest: 对象图层显隐按类型分组切换（键基于稳定来源标识）
+ok 70 - 对象图层显隐按类型分组切换（键基于稳定来源标识）
+  ---
+  duration_ms: 0.33791
+  type: 'test'
+  ...
+# Subtest: 对象类别开关：关闭 zone 类别后三个 type 的对象都不可见
+ok 71 - 对象类别开关：关闭 zone 类别后三个 type 的对象都不可见
+  ---
+  duration_ms: 0.983757
+  type: 'test'
+  ...
+# Subtest: band 先画、level 后画，同类按锚点升序
+ok 72 - band 先画、level 后画，同类按锚点升序
+  ---
+  duration_ms: 0.476598
+  type: 'test'
+  ...
+# Subtest: 对象计入渲染预算的对象数
+ok 73 - 对象计入渲染预算的对象数
+  ---
+  duration_ms: 0.421302
+  type: 'test'
+  ...
+# Subtest: 对象签名对状态、几何、颜色、显隐敏感，对顺序不敏感于同内容
+ok 74 - 对象签名对状态、几何、颜色、显隐敏感，对顺序不敏感于同内容
+  ---
+  duration_ms: 1.064046
+  type: 'test'
+  ...
+# Subtest: 快照更新时被删除的对象从状态里移除
+ok 75 - 快照更新时被删除的对象从状态里移除
+  ---
+  duration_ms: 0.546858
+  type: 'test'
+  ...
+# Subtest: 历史页对象按 id 合并：补入新对象、忽略已有、deleted 移除
+ok 76 - 历史页对象按 id 合并：补入新对象、忽略已有、deleted 移除
+  ---
+  duration_ms: 0.983732
+  type: 'test'
+  ...
+# Subtest: 对象 patch：upsert 新增/更新、delete 移除、status=deleted 视为移除
+ok 77 - 对象 patch：upsert 新增/更新、delete 移除、status=deleted 视为移除
+  ---
+  duration_ms: 0.541492
+  type: 'test'
+  ...
+# Subtest: startSec: 无 firstVisibleTime → null，从锚点起画
+ok 78 - startSec: 无 firstVisibleTime → null，从锚点起画
+  ---
+  duration_ms: 0.19923
+  type: 'test'
+  ...
+# Subtest: startSec: 早于等于锚点 → null；晚于锚点 → 取该值，anchorSec 不动
+ok 79 - startSec: 早于等于锚点 → null；晚于锚点 → 取该值，anchorSec 不动
+  ---
+  duration_ms: 0.241683
+  type: 'test'
+  ...
+# Subtest: startSec: 对象签名对 firstVisibleTime 敏感（首次可见变化必须重绘）
+ok 80 - startSec: 对象签名对 firstVisibleTime 敏感（首次可见变化必须重绘）
+  ---
+  duration_ms: 0.237065
+  type: 'test'
+  ...
+# Subtest: objectOutsideViewport: 起点滚出右边界或失效点在可视区左侧之外 → 裁剪
+ok 81 - objectOutsideViewport: 起点滚出右边界或失效点在可视区左侧之外 → 裁剪
+  ---
+  duration_ms: 0.120665
+  type: 'test'
+  ...
+# Subtest: meta 视觉字段透传到 ChartStudyObjectView 并影响 objectContentSig
+ok 82 - meta 视觉字段透传到 ChartStudyObjectView 并影响 objectContentSig
+  ---
+  duration_ms: 0.748378
+  type: 'test'
+  ...
+# Subtest: toLineData: null and non-finite values become whitespace, output ascending
+ok 83 - toLineData: null and non-finite values become whitespace, output ascending
+  ---
+  duration_ms: 6.397557
+  type: 'test'
+  ...
+# Subtest: toLineData: values are converted with Number and finite values pass through
+ok 84 - toLineData: values are converted with Number and finite values pass through
+  ---
+  duration_ms: 0.319475
+  type: 'test'
+  ...
+# Subtest: buildChartStudiesView: series view carries values map without null gaps
+ok 85 - buildChartStudiesView: series view carries values map without null gaps
+  ---
+  duration_ms: 4.592553
+  type: 'test'
+  ...
+# Subtest: toMarkers: same-bar markers keep (order, id) order
+ok 86 - toMarkers: same-bar markers keep (order, id) order
+  ---
+  duration_ms: 0.474909
+  type: 'test'
+  ...
+# Subtest: toMarkers: identical same-bar signals from one instance collapse to a single marker
+ok 87 - toMarkers: identical same-bar signals from one instance collapse to a single marker
+  ---
+  duration_ms: 0.253462
+  type: 'test'
+  ...
+# Subtest: dedupeMarkersByIdentity: cross-instance clones collapse, different kinds/texts survive
+ok 88 - dedupeMarkersByIdentity: cross-instance clones collapse, different kinds/texts survive
+  ---
+  duration_ms: 0.386341
+  type: 'test'
+  ...
+# Subtest: filterMarkersToBars: markers whose time has no loaded bar are dropped (no edge stacking)
+ok 89 - filterMarkersToBars: markers whose time has no loaded bar are dropped (no edge stacking)
+  ---
+  duration_ms: 0.411271
+  type: 'test'
+  ...
+# Subtest: toMarkers: toggles hide exactly the right kinds
+ok 90 - toMarkers: toggles hide exactly the right kinds
+  ---
+  duration_ms: 0.395393
+  type: 'test'
+  ...
+# Subtest: toMarkers: shape and size downgrade mapping, position/color/text passthrough
+ok 91 - toMarkers: shape and size downgrade mapping, position/color/text passthrough
+  ---
+  duration_ms: 3.57924
+  type: 'test'
+  ...
+# Subtest: toMarkers: events without a marker are skipped; markers sorted by time then order
+ok 92 - toMarkers: events without a marker are skipped; markers sorted by time then order
+  ---
+  duration_ms: 0.759225
+  type: 'test'
+  ...
+# Subtest: fillRuns: maximal runs of consecutive common bars, ends on null and on segment change
+ok 93 - fillRuns: maximal runs of consecutive common bars, ends on null and on segment change
+  ---
+  duration_ms: 0.635351
+  type: 'test'
+  ...
+# Subtest: buildChartStudiesView: series view carries per-point segmentIds
+ok 94 - buildChartStudiesView: series view carries per-point segmentIds
+  ---
+  duration_ms: 0.513081
+  type: 'test'
+  ...
+# Subtest: buildChartStudiesView: fill bars are split into runs with segment keys
+ok 95 - buildChartStudiesView: fill bars are split into runs with segment keys
+  ---
+  duration_ms: 0.693103
+  type: 'test'
+  ...
+# Subtest: fillRuns: a missing point on either side ends the run
+ok 96 - fillRuns: a missing point on either side ends the run
+  ---
+  duration_ms: 0.335809
+  type: 'test'
+  ...
+# Subtest: fillRuns: both sides segment change on the same bar splits runs
+ok 97 - fillRuns: both sides segment change on the same bar splits runs
+  ---
+  duration_ms: 0.269139
+  type: 'test'
+  ...
+# Subtest: buildChartStudiesView: hidden series are not drawn but drive fills
+ok 98 - buildChartStudiesView: hidden series are not drawn but drive fills
+  ---
+  duration_ms: 0.969049
+  type: 'test'
+  ...
+# Subtest: buildChartStudiesView: 预览层以淡色追加，撤回后完全消失（AC-10）
+ok 99 - buildChartStudiesView: 预览层以淡色追加，撤回后完全消失（AC-10）
+  ---
+  duration_ms: 1.433015
+  type: 'test'
+  ...
+# Subtest: buildChartStudiesView: all 5 SMC marker groups stay hidden by default and come back when ticked
+ok 100 - buildChartStudiesView: all 5 SMC marker groups stay hidden by default and come back when ticked
+  ---
+  duration_ms: 0.663978
+  type: 'test'
+  ...
+# Subtest: buildChartStudiesView: supertrend reversal/entry/exit markers all reach the view by default
+ok 101 - buildChartStudiesView: supertrend reversal/entry/exit markers all reach the view by default
+  ---
+  duration_ms: 1.894363
+  type: 'test'
+  ...
+# Subtest: fillContentSig: both bounds narrowing inward with the same sum still changes
+ok 102 - fillContentSig: both bounds narrowing inward with the same sum still changes
+  ---
+  duration_ms: 1.351316
+  type: 'test'
+  ...
+# Subtest: fillContentSig: single-side changes and segment/colour/visibility changes matter
+ok 103 - fillContentSig: single-side changes and segment/colour/visibility changes matter
+  ---
+  duration_ms: 0.465564
+  type: 'test'
+  ...
+# Subtest: lineContentSig: a segment change alone repaints even when values are identical
+ok 104 - lineContentSig: a segment change alone repaints even when values are identical
+  ---
+  duration_ms: 0.712805
+  type: 'test'
+  ...
+# Subtest: studyDataSig: whitespace and value points differ; float precision is exact
+ok 105 - studyDataSig: whitespace and value points differ; float precision is exact
+  ---
+  duration_ms: 0.21963
+  type: 'test'
+  ...
+# Subtest: segmentsSig: empty map is stable and per-time segment changes differ
+ok 106 - segmentsSig: empty map is stable and per-time segment changes differ
+  ---
+  duration_ms: 0.187478
+  type: 'test'
+  ...
+# Subtest: applySnapshot builds sorted, keyed state from a snapshot
+ok 107 - applySnapshot builds sorted, keyed state from a snapshot
+  ---
+  duration_ms: 2.489129
+  type: 'test'
+  ...
+# Subtest: applies patches in order: candles, points, events
+ok 108 - applies patches in order: candles, points, events
+  ---
+  duration_ms: 0.815129
+  type: 'test'
+  ...
+# Subtest: replaces an existing point in place (upsert by t)
+ok 109 - replaces an existing point in place (upsert by t)
+  ---
+  duration_ms: 0.283697
+  type: 'test'
+  ...
+# Subtest: ignores stale and duplicate revisions
+ok 110 - ignores stale and duplicate revisions
+  ---
+  duration_ms: 0.371681
+  type: 'test'
+  ...
+# Subtest: ignores foreign session or epoch frames
+ok 111 - ignores foreign session or epoch frames
+  ---
+  duration_ms: 0.33943
+  type: 'test'
+  ...
+# Subtest: isGap detects baseRevision mismatch only for forward frames
+ok 112 - isGap detects baseRevision mismatch only for forward frames
+  ---
+  duration_ms: 0.246592
+  type: 'test'
+  ...
+# Subtest: eventCounts covers every event group per instance
+ok 113 - eventCounts covers every event group per instance
+  ---
+  duration_ms: 0.434843
+  type: 'test'
+  ...
+# Subtest: eventGroup maps the SMC kinds to their groups and stays null for unknown kinds
+ok 114 - eventGroup maps the SMC kinds to their groups and stays null for unknown kinds
+  ---
+  duration_ms: 0.179598
+  type: 'test'
+  ...
+# Subtest: EVENT_GROUP_ORDER fixes the panel order and EVENT_GROUP_DEFAULT_VISIBLE hides all 5 SMC groups while keeping SuperTrend visible
+ok 115 - EVENT_GROUP_ORDER fixes the panel order and EVENT_GROUP_DEFAULT_VISIBLE hides all 5 SMC groups while keeping SuperTrend visible
+  ---
+  duration_ms: 0.403118
+  type: 'test'
+  ...
+# Subtest: studySourceKey prefers the stable source ref and falls back to the instanceId
+ok 116 - studySourceKey prefers the stable source ref and falls back to the instanceId
+  ---
+  duration_ms: 0.518652
+  type: 'test'
+  ...
+# Subtest: objectGroupOf maps SMC object types to their category keys; unknown types group by themselves
+ok 117 - objectGroupOf maps SMC object types to their category keys; unknown types group by themselves
+  ---
+  duration_ms: 0.28329
+  type: 'test'
+  ...
+# Subtest: objectGroupCounts counts live objects per instance and category
+ok 118 - objectGroupCounts counts live objects per instance and category
+  ---
+  duration_ms: 0.395568
+  type: 'test'
+  ...
+# Subtest: eventsAt filters by anchorTime and orders by (order, id)
+ok 119 - eventsAt filters by anchorTime and orders by (order, id)
+  ---
+  duration_ms: 0.256039
+  type: 'test'
+  ...
+# Subtest: sessionCandleUpserts extracts candle rows from a patch
+ok 120 - sessionCandleUpserts extracts candle rows from a patch
+  ---
+  duration_ms: 0.178829
+  type: 'test'
+  ...
+# Subtest: study.status op flips studyStatus used by the layer panel
+ok 121 - study.status op flips studyStatus used by the layer panel
+  ---
+  duration_ms: 0.16252
+  type: 'test'
+  ...
+# Subtest: study.status replayed on reconnect converges and duplicate patch is ignored
+ok 122 - study.status replayed on reconnect converges and duplicate patch is ignored
+  ---
+  duration_ms: 0.181772
+  type: 'test'
+  ...
+# Subtest: mergeHistoryPage: older candles prepend, stay sorted, duplicates keep the live row
+ok 123 - mergeHistoryPage: older candles prepend, stay sorted, duplicates keep the live row
+  ---
+  duration_ms: 0.450062
+  type: 'test'
+  ...
+# Subtest: mergeHistoryPage: older points prepend per series and existing points win
+ok 124 - mergeHistoryPage: older points prepend per series and existing points win
+  ---
+  duration_ms: 0.219018
+  type: 'test'
+  ...
+# Subtest: mergeHistoryPage: older events are added by id, existing events win
+ok 125 - mergeHistoryPage: older events are added by id, existing events win
+  ---
+  duration_ms: 0.274051
+  type: 'test'
+  ...
+# Subtest: mergeHistoryPage: 当前状态对象（前日/周/月高低等）不被历史页重复并入
+ok 126 - mergeHistoryPage: 当前状态对象（前日/周/月高低等）不被历史页重复并入
+  ---
+  duration_ms: 0.359455
+  type: 'test'
+  ...
+# Subtest: mergeHistoryPage: rejects another session/epoch and reports hasMore from the cursor
+ok 127 - mergeHistoryPage: rejects another session/epoch and reports hasMore from the cursor
+  ---
+  duration_ms: 0.221844
+  type: 'test'
+  ...
+# Subtest: applySnapshot: page.hasMore becomes state.hasMore
+ok 128 - applySnapshot: page.hasMore becomes state.hasMore
+  ---
+  duration_ms: 0.134706
+  type: 'test'
+  ...
+# Subtest: isIntradayCandles decides timeVisible from the bar spacing
+ok 129 - isIntradayCandles decides timeVisible from the bar spacing
+  ---
+  duration_ms: 1.850343
+  type: 'test'
+  ...
+# Subtest: lineDashPattern maps solid, dashed, dotted distinctly
+ok 130 - lineDashPattern maps solid, dashed, dotted distinctly
+  ---
+  duration_ms: 0.822528
+  type: 'test'
+  ...
+# Subtest: toChartLineStyleCode maps basic indicator line styles to lightweight-charts codes
+ok 131 - toChartLineStyleCode maps basic indicator line styles to lightweight-charts codes
+  ---
+  duration_ms: 0.221751
+  type: 'test'
+  ...
+# Subtest: resolveObjectHorizontalSpan handles pointOnly pivots without drawing a horizontal span
+ok 132 - resolveObjectHorizontalSpan handles pointOnly pivots without drawing a horizontal span
+  ---
+  duration_ms: 0.410579
+  type: 'test'
+  ...
+# Subtest: resolveObjectHorizontalSpan clamps active long-spanning objects whose anchor precedes firstTime to x1=0
+ok 133 - resolveObjectHorizontalSpan clamps active long-spanning objects whose anchor precedes firstTime to x1=0
+  ---
+  duration_ms: 0.692348
+  type: 'test'
+  ...
+# Subtest: resolveObjectHorizontalSpan extends extendRight levels into right blank area
+ok 134 - resolveObjectHorizontalSpan extends extendRight levels into right blank area
+  ---
+  duration_ms: 0.349005
+  type: 'test'
+  ...
+# Subtest: resolveObjectHorizontalSpan extends active FVG bands by extendBars * barSpacing
+ok 135 - resolveObjectHorizontalSpan extends active FVG bands by extendBars * barSpacing
+  ---
+  duration_ms: 0.233541
+  type: 'test'
+  ...
+# Subtest: shiftPriceRangeByDrag shifts visible price range proportionally with TradingView drag feel
+ok 136 - shiftPriceRangeByDrag shifts visible price range proportionally with TradingView drag feel
+  ---
+  duration_ms: 0.219766
+  type: 'test'
+  ...
+# Subtest: isInsideMainPlotArea excludes right price axis and bottom time axis
+ok 137 - isInsideMainPlotArea excludes right price axis and bottom time axis
+  ---
+  duration_ms: 0.421858
+  type: 'test'
+  ...
+# Subtest: chart height helpers enforce bounds, modes, and mobile defaults
+ok 138 - chart height helpers enforce bounds, modes, and mobile defaults
+  ---
+  duration_ms: 0.510844
+  type: 'test'
+  ...
+# Subtest: computeFullscreenPaneHeights fills viewport with or without subchart
+ok 139 - computeFullscreenPaneHeights fills viewport with or without subchart
+  ---
+  duration_ms: 0.385256
+  type: 'test'
+  ...
+# Subtest: formatBasicIndicatorTitle formats default and customized parameters
+ok 140 - formatBasicIndicatorTitle formats default and customized parameters
+  ---
+  duration_ms: 0.334239
+  type: 'test'
+  ...
+# Subtest: resolveObjectHorizontalSpan clamps extendRight lines inside canvasWidth - 4
+ok 141 - resolveObjectHorizontalSpan clamps extendRight lines inside canvasWidth - 4
+  ---
+  duration_ms: 0.151976
+  type: 'test'
+  ...
+# Subtest: resolveObjectLabelPlacement prevents right-axis clipping and top-bar collision
+ok 142 - resolveObjectLabelPlacement prevents right-axis clipping and top-bar collision
+  ---
+  duration_ms: 0.337206
+  type: 'test'
+  ...
+# Subtest: computeInitialLogicalRange and computePrependedLogicalRange prevent off-right initial viewports
+ok 143 - computeInitialLogicalRange and computePrependedLogicalRange prevent off-right initial viewports
+  ---
+  duration_ms: 0.194276
+  type: 'test'
+  ...
+# Subtest: formatPlatformDisplayName and formatStudySeriesTitle provide clean English labels
+ok 144 - formatPlatformDisplayName and formatStudySeriesTitle provide clean English labels
+  ---
+  duration_ms: 0.470927
+  type: 'test'
+  ...
+# Subtest: resolveObjectHorizontalSpan extends active extendRight bands (order blocks) to canvasWidth
+ok 145 - resolveObjectHorizontalSpan extends active extendRight bands (order blocks) to canvasWidth
+  ---
+  duration_ms: 0.360427
+  type: 'test'
+  ...
+# Subtest: syncs a timed crosshair position to the target chart
+ok 146 - syncs a timed crosshair position to the target chart
+  ---
+  duration_ms: 2.724267
+  type: 'test'
+  ...
+# Subtest: clears the target crosshair when the source leaves its data area
+ok 147 - clears the target crosshair when the source leaves its data area
+  ---
+  duration_ms: 0.228225
+  type: 'test'
+  ...
+# Subtest: does not sync before the target series has data
+ok 148 - does not sync before the target series has data
+  ---
+  duration_ms: 0.215893
+  type: 'test'
+  ...
+# Subtest: STRATEGY_STATUS_LABELS: every entry has non-empty zh and en
+ok 149 - STRATEGY_STATUS_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 1.541286
+  type: 'test'
+  ...
+# Subtest: LADDER_LEVEL_LABELS: every entry has non-empty zh and en
+ok 150 - LADDER_LEVEL_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.146605
+  type: 'test'
+  ...
+# Subtest: TRANSPILE_STATUS_LABELS: every entry has non-empty zh and en
+ok 151 - TRANSPILE_STATUS_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.136821
+  type: 'test'
+  ...
+# Subtest: SUBSCRIPTION_STATUS_LABELS: every entry has non-empty zh and en
+ok 152 - SUBSCRIPTION_STATUS_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.115918
+  type: 'test'
+  ...
+# Subtest: EXEC_ENV_LABELS: every entry has non-empty zh and en
+ok 153 - EXEC_ENV_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.105398
+  type: 'test'
+  ...
+# Subtest: AUTO_EXEC_MODE_LABELS: every entry has non-empty zh and en
+ok 154 - AUTO_EXEC_MODE_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.091293
+  type: 'test'
+  ...
+# Subtest: PLAN_STATUS_LABELS: every entry has non-empty zh and en
+ok 155 - PLAN_STATUS_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.17151
+  type: 'test'
+  ...
+# Subtest: SIDE_LABELS: every entry has non-empty zh and en
+ok 156 - SIDE_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.086427
+  type: 'test'
+  ...
+# Subtest: ORDER_STATUS_LABELS: every entry has non-empty zh and en
+ok 157 - ORDER_STATUS_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.373609
+  type: 'test'
+  ...
+# Subtest: ASSET_CLASS_LABELS: every entry has non-empty zh and en
+ok 158 - ASSET_CLASS_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.425245
+  type: 'test'
+  ...
+# Subtest: ASSET_CLASS_OPTION_LABELS: every entry has non-empty zh and en
+ok 159 - ASSET_CLASS_OPTION_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.214378
+  type: 'test'
+  ...
+# Subtest: TASK_STATUS_LABELS: every entry has non-empty zh and en
+ok 160 - TASK_STATUS_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.07992
+  type: 'test'
+  ...
+# Subtest: ALERT_LEVEL_LABELS: every entry has non-empty zh and en
+ok 161 - ALERT_LEVEL_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.087821
+  type: 'test'
+  ...
+# Subtest: ALERT_EVENT_TYPE_LABELS: every entry has non-empty zh and en
+ok 162 - ALERT_EVENT_TYPE_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.094278
+  type: 'test'
+  ...
+# Subtest: ALERT_STATUS_LABELS: every entry has non-empty zh and en
+ok 163 - ALERT_STATUS_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.10671
+  type: 'test'
+  ...
+# Subtest: ALERT_CHANNEL_KIND_LABELS: every entry has non-empty zh and en
+ok 164 - ALERT_CHANNEL_KIND_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.064909
+  type: 'test'
+  ...
+# Subtest: ALERT_MARKET_LABELS: every entry has non-empty zh and en
+ok 165 - ALERT_MARKET_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.050355
+  type: 'test'
+  ...
+# Subtest: NETWORK_LABELS: every entry has non-empty zh and en
+ok 166 - NETWORK_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.055628
+  type: 'test'
+  ...
+# Subtest: FUSION_POLICY_LABELS: every entry has non-empty zh and en
+ok 167 - FUSION_POLICY_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.334447
+  type: 'test'
+  ...
+# Subtest: DIALECT_LABELS: every entry has non-empty zh and en
+ok 168 - DIALECT_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.067569
+  type: 'test'
+  ...
+# Subtest: RISK_CHECK_LABELS: every entry has non-empty zh and en
+ok 169 - RISK_CHECK_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.055811
+  type: 'test'
+  ...
+# Subtest: POSITION_SIDE_LABELS: every entry has non-empty zh and en
+ok 170 - POSITION_SIDE_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.052384
+  type: 'test'
+  ...
+# Subtest: POSITION_SOURCE_LABELS: every entry has non-empty zh and en
+ok 171 - POSITION_SOURCE_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.057755
+  type: 'test'
+  ...
+# Subtest: MARK_PRICE_SOURCE_LABELS: every entry has non-empty zh and en
+ok 172 - MARK_PRICE_SOURCE_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 1.093778
+  type: 'test'
+  ...
+# Subtest: ORDER_DIRECTION_LABELS: every entry has non-empty zh and en
+ok 173 - ORDER_DIRECTION_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.0709
+  type: 'test'
+  ...
+# Subtest: ORDER_REJECT_REASON_LABELS: every entry has non-empty zh and en
+ok 174 - ORDER_REJECT_REASON_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.160596
+  type: 'test'
+  ...
+# Subtest: PAPER_AUDIT_ACTION_LABELS: every entry has non-empty zh and en
+ok 175 - PAPER_AUDIT_ACTION_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.093541
+  type: 'test'
+  ...
+# Subtest: ZONE_STATUS_LABELS: every entry has non-empty zh and en
+ok 176 - ZONE_STATUS_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.05337
+  type: 'test'
+  ...
+# Subtest: ZONE_TYPE_LABELS: every entry has non-empty zh and en
+ok 177 - ZONE_TYPE_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.049922
+  type: 'test'
+  ...
+# Subtest: ZONE_DIRECTION_LABELS: every entry has non-empty zh and en
+ok 178 - ZONE_DIRECTION_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.048173
+  type: 'test'
+  ...
+# Subtest: EXECUTION_CHANNEL_LABELS: every entry has non-empty zh and en
+ok 179 - EXECUTION_CHANNEL_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.04857
+  type: 'test'
+  ...
+# Subtest: REAL_DISARMED_NOTE_LABELS: every entry has non-empty zh and en
+ok 180 - REAL_DISARMED_NOTE_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.047948
+  type: 'test'
+  ...
+# Subtest: REAL_ADMISSION_REASON_LABELS: every entry has non-empty zh and en
+ok 181 - REAL_ADMISSION_REASON_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.092036
+  type: 'test'
+  ...
+# Subtest: SUBMIT_INTENT_STATE_LABELS: every entry has non-empty zh and en
+ok 182 - SUBMIT_INTENT_STATE_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.059694
+  type: 'test'
+  ...
+# Subtest: EXECUTION_CONNECTION_REASON_LABELS: every entry has non-empty zh and en
+ok 183 - EXECUTION_CONNECTION_REASON_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.056377
+  type: 'test'
+  ...
+# Subtest: enumLabel resolves both languages and falls back to the raw value
+ok 184 - enumLabel resolves both languages and falls back to the raw value
+  ---
+  duration_ms: 0.188644
+  type: 'test'
+  ...
+# Subtest: R8: order environment is 模拟/实盘, auto-execution is not called 模式
+ok 185 - R8: order environment is 模拟/实盘, auto-execution is not called 模式
+  ---
+  duration_ms: 0.232503
+  type: 'test'
+  ...
+# Subtest: ladder labels follow the backend LadderLevel wording
+ok 186 - ladder labels follow the backend LadderLevel wording
+  ---
+  duration_ms: 0.734843
+  type: 'test'
+  ...
+# Subtest: risk check labels cover the 11 backend PositionChecks codes and keep the code visible
+ok 187 - risk check labels cover the 11 backend PositionChecks codes and keep the code visible
+  ---
+  duration_ms: 0.165777
+  type: 'test'
+  ...
+# Subtest: paper audit action labels cover the 4 backend actions (需求 §16.6)
+ok 188 - paper audit action labels cover the 4 backend actions (需求 §16.6)
+  ---
+  duration_ms: 0.108651
+  type: 'test'
+  ...
+# Subtest: optionWithCode keeps the raw code visible in both languages
+ok 189 - optionWithCode keeps the raw code visible in both languages
+  ---
+  duration_ms: 0.112272
+  type: 'test'
+  ...
+# Subtest: formatLocaleDateTime localizes ISO strings and falls back to the raw text
+ok 190 - formatLocaleDateTime localizes ISO strings and falls back to the raw text
+  ---
+  duration_ms: 17.936462
+  type: 'test'
+  ...
+# Subtest: alert status / channel / market labels are Chinese-first (需求 §16.7)
+ok 191 - alert status / channel / market labels are Chinese-first (需求 §16.7)
+  ---
+  duration_ms: 0.164955
+  type: 'test'
+  ...
+# Subtest: network TypeError maps to the bilingual human message (Failed to fetch)
+ok 192 - network TypeError maps to the bilingual human message (Failed to fetch)
+  ---
+  duration_ms: 1.445956
+  type: 'test'
+  ...
+# Subtest: network TypeError maps to the bilingual human message (NetworkError when attempting to fetch resource.)
+ok 193 - network TypeError maps to the bilingual human message (NetworkError when attempting to fetch resource.)
+  ---
+  duration_ms: 0.260714
+  type: 'test'
+  ...
+# Subtest: network TypeError maps to the bilingual human message (Load failed)
+ok 194 - network TypeError maps to the bilingual human message (Load failed)
+  ---
+  duration_ms: 0.126733
+  type: 'test'
+  ...
+# Subtest: plain Error and non-network TypeError keep their message (no over-matching)
+ok 195 - plain Error and non-network TypeError keep their message (no over-matching)
+  ---
+  duration_ms: 0.269761
+  type: 'test'
+  ...
+# Subtest: AbortError is returned as-is; callers filter cancellations themselves
+ok 196 - AbortError is returned as-is; callers filter cancellations themselves
+  ---
+  duration_ms: 0.319017
+  type: 'test'
+  ...
+# Subtest: ApiError: zh prefers messageZh, en uses message, missing messageZh falls back
+ok 197 - ApiError: zh prefers messageZh, en uses message, missing messageZh falls back
+  ---
+  duration_ms: 0.202418
+  type: 'test'
+  ...
+# Subtest: ApiError 404/405 without messageZh maps to the bilingual upgrade hint
+ok 198 - ApiError 404/405 without messageZh maps to the bilingual upgrade hint
+  ---
+  duration_ms: 0.261075
+  type: 'test'
+  ...
+# Subtest: ApiError business 404 with messageZh is not misinterpreted as unsupported action
+ok 199 - ApiError business 404 with messageZh is not misinterpreted as unsupported action
+  ---
+  duration_ms: 0.158489
+  type: 'test'
+  ...
+# Subtest: ApiError 5xx without messageZh maps to the bilingual server-unavailable text in zh
+ok 200 - ApiError 5xx without messageZh maps to the bilingual server-unavailable text in zh
+  ---
+  duration_ms: 0.40711
+  type: 'test'
+  ...
+# Subtest: ApiError 5xx with messageZh still shows the backend zh reason; 4xx keeps the raw message
+ok 201 - ApiError 5xx with messageZh still shows the backend zh reason; 4xx keeps the raw message
+  ---
+  duration_ms: 0.480122
+  type: 'test'
+  ...
+# Subtest: ApiError other statuses without messageZh keep the raw message
+ok 202 - ApiError other statuses without messageZh keep the raw message
+  ---
+  duration_ms: 0.221197
+  type: 'test'
+  ...
+# Subtest: setUiLanguage persists the tradepulse.lang key honoured by uiLanguage
+ok 203 - setUiLanguage persists the tradepulse.lang key honoured by uiLanguage
+  ---
+  duration_ms: 1.287645
+  type: 'test'
+  ...
+# Subtest: i18n.tsx dictionary entries are all bilingual and non-empty
+ok 204 - i18n.tsx dictionary entries are all bilingual and non-empty
+  ---
+  duration_ms: 6.3401
+  type: 'test'
+  ...
+# Subtest: i18n.tsx exports LanguageProvider, useI18n and the lang storage contract
+ok 205 - i18n.tsx exports LanguageProvider, useI18n and the lang storage contract
+  ---
+  duration_ms: 1.244131
+  type: 'test'
+  ...
+# Subtest: allowedCandleIntervals mirrors the page period tables
+ok 206 - allowedCandleIntervals mirrors the page period tables
+  ---
+  duration_ms: 1.757591
+  type: 'test'
+  ...
+# Subtest: parseIntervalParam returns the interval for legal in-list values
+ok 207 - parseIntervalParam returns the interval for legal in-list values
+  ---
+  duration_ms: 0.252701
+  type: 'test'
+  ...
+# Subtest: parseIntervalParam rejects empty, null and unknown values
+ok 208 - parseIntervalParam rejects empty, null and unknown values
+  ---
+  duration_ms: 0.22545
+  type: 'test'
+  ...
+# Subtest: parseIntervalParam rejects values outside the market allow-list
+ok 209 - parseIntervalParam rejects values outside the market allow-list
+  ---
+  duration_ms: 0.155082
+  type: 'test'
+  ...
+# Subtest: BUY signal maps to an upward arrow below the bar with the up color and ms: id
+ok 210 - BUY signal maps to an upward arrow below the bar with the up color and ms: id
+  ---
+  duration_ms: 1.272985
+  type: 'test'
+  ...
+# Subtest: SELL signal maps to a downward arrow above the bar with the down color
+ok 211 - SELL signal maps to a downward arrow above the bar with the down color
+  ---
+  duration_ms: 0.307172
+  type: 'test'
+  ...
+# Subtest: barTime is parsed to whole seconds
+ok 212 - barTime is parsed to whole seconds
+  ---
+  duration_ms: 0.179373
+  type: 'test'
+  ...
+# Subtest: signalThesisLines extracts trend, trigger, zone type and zone status
+ok 213 - signalThesisLines extracts trend, trigger, zone type and zone status
+  ---
+  duration_ms: 0.984245
+  type: 'test'
+  ...
+# Subtest: signalThesisLines keeps whatever subset of fields exists
+ok 214 - signalThesisLines keeps whatever subset of fields exists
+  ---
+  duration_ms: 0.313133
+  type: 'test'
+  ...
+# Subtest: signalThesisLines skips empty / wrong-typed fields without dropping valid ones
+ok 215 - signalThesisLines skips empty / wrong-typed fields without dropping valid ones
+  ---
+  duration_ms: 0.240317
+  type: 'test'
+  ...
+# Subtest: signalThesisLines returns an empty array when thesis is missing or malformed
+ok 216 - signalThesisLines returns an empty array when thesis is missing or malformed
+  ---
+  duration_ms: 0.279689
+  type: 'test'
+  ...
+# Subtest: groupSignalsByTime groups by bar open time in seconds, preserving input order
+ok 217 - groupSignalsByTime groups by bar open time in seconds, preserving input order
+  ---
+  duration_ms: 0.282394
+  type: 'test'
+  ...
+# Subtest: groupSignalsByTime drops signals whose barTime cannot be parsed
+ok 218 - groupSignalsByTime drops signals whose barTime cannot be parsed
+  ---
+  duration_ms: 0.450505
+  type: 'test'
+  ...
+# Subtest: LOCAL_ZONE_TYPES covers the four sibling object categories
+ok 219 - LOCAL_ZONE_TYPES covers the four sibling object categories
+  ---
+  duration_ms: 1.949848
+  type: 'test'
+  ...
+# Subtest: zoneToStudyObject maps geometry, start/end, direction and label
+ok 220 - zoneToStudyObject maps geometry, start/end, direction and label
+  ---
+  duration_ms: 0.53938
+  type: 'test'
+  ...
+# Subtest: zoneToStudyObject picks labels, bearish color, expiry boundary and mitigated label hiding
+ok 221 - zoneToStudyObject picks labels, bearish color, expiry boundary and mitigated label hiding
+  ---
+  duration_ms: 0.329967
+  type: 'test'
+  ...
+# Subtest: startSec only applies when confirmedAt is later than anchorTime
+ok 222 - startSec only applies when confirmedAt is later than anchorTime
+  ---
+  duration_ms: 1.201034
+  type: 'test'
+  ...
+# Subtest: invalid price geometry is dropped
+ok 223 - invalid price geometry is dropped
+  ---
+  duration_ms: 0.2872
+  type: 'test'
+  ...
+# Subtest: expired zones are effective EXPIRED and invisible on the chart
+ok 224 - expired zones are effective EXPIRED and invisible on the chart
+  ---
+  duration_ms: 0.320118
+  type: 'test'
+  ...
+# Subtest: resolveZoneSource returns the four source states
+ok 225 - resolveZoneSource returns the four source states
+  ---
+  duration_ms: 0.265105
+  type: 'test'
+  ...
+# Subtest: mergeMarketZones returns the same view reference when hidden or no visible zone
+ok 226 - mergeMarketZones returns the same view reference when hidden or no visible zone
+  ---
+  duration_ms: 0.440173
+  type: 'test'
+  ...
+# Subtest: mergeMarketZones drops local sibling objects by default and keeps the rest
+ok 227 - mergeMarketZones drops local sibling objects by default and keeps the rest
+  ---
+  duration_ms: 0.604047
+  type: 'test'
+  ...
+# Subtest: mergeMarketZones renders local siblings as preview when localPreview is on
+ok 228 - mergeMarketZones renders local siblings as preview when localPreview is on
+  ---
+  duration_ms: 0.634763
+  type: 'test'
+  ...
+# Subtest: mergeMarketZones orders bands before levels, backend before local, by anchor
+ok 229 - mergeMarketZones orders bands before levels, backend before local, by anchor
+  ---
+  duration_ms: 0.340496
+  type: 'test'
+  ...
+# Subtest: mergeMarketZones with a null view yields a valid zone-only view
+ok 230 - mergeMarketZones with a null view yields a valid zone-only view
+  ---
+  duration_ms: 0.207477
+  type: 'test'
+  ...
+# Subtest: zoneCountdown handles future, expired, missing and the boundary
+ok 231 - zoneCountdown handles future, expired, missing and the boundary
+  ---
+  duration_ms: 0.330022
+  type: 'test'
+  ...
+# Subtest: splitCountdown splits ms into days/hours/minutes/seconds
+ok 232 - splitCountdown splits ms into days/hours/minutes/seconds
+  ---
+  duration_ms: 0.226782
+  type: 'test'
+  ...
+# Subtest: zoneInvalidationPrice uses bottom for bullish and top for bearish
+ok 233 - zoneInvalidationPrice uses bottom for bullish and top for bearish
+  ---
+  duration_ms: 0.168811
+  type: 'test'
+  ...
+# Subtest: sortZonesForPanel orders by status then descending anchor
+ok 234 - sortZonesForPanel orders by status then descending anchor
+  ---
+  duration_ms: 0.289871
+  type: 'test'
+  ...
+# Subtest: lastClosedCandleOpenTime picks the latest bar whose interval has elapsed
+ok 235 - lastClosedCandleOpenTime picks the latest bar whose interval has elapsed
+  ---
+  duration_ms: 0.18673
+  type: 'test'
+  ...
+# Subtest: nextZoneExpiryMs returns the nearest future expiry among visible zones
+ok 236 - nextZoneExpiryMs returns the nearest future expiry among visible zones
+  ---
+  duration_ms: 0.15858
+  type: 'test'
+  ...
+# Subtest: nextZoneExpiryMs ignores invisible zones (invalidated / expired / lapsed)
+ok 237 - nextZoneExpiryMs ignores invisible zones (invalidated / expired / lapsed)
+  ---
+  duration_ms: 0.101051
+  type: 'test'
+  ...
+# Subtest: nextZoneExpiryMs returns null when every visible zone has no expiry
+ok 238 - nextZoneExpiryMs returns null when every visible zone has no expiry
+  ---
+  duration_ms: 0.087333
+  type: 'test'
+  ...
+# Subtest: nextZoneExpiryMs treats an expiry equal to now as already expired
+ok 239 - nextZoneExpiryMs treats an expiry equal to now as already expired
+  ---
+  duration_ms: 0.136359
+  type: 'test'
+  ...
+# Subtest: nextZoneExpiryMs handles a mixed list
+ok 240 - nextZoneExpiryMs handles a mixed list
+  ---
+  duration_ms: 0.118565
+  type: 'test'
+  ...
+# Subtest: paramDisplayName follows the requested language and falls back to the key
+ok 241 - paramDisplayName follows the requested language and falls back to the key
+  ---
+  duration_ms: 1.035817
+  type: 'test'
+  ...
+# Subtest: optionDisplayName is bilingual and falls back to the raw option
+ok 242 - optionDisplayName is bilingual and falls back to the raw option
+  ---
+  duration_ms: 0.244451
+  type: 'test'
+  ...
+# Subtest: paramValueText defaults to the declared default and keeps panel edits
+ok 243 - paramValueText defaults to the declared default and keeps panel edits
+  ---
+  duration_ms: 0.181869
+  type: 'test'
+  ...
+# Subtest: uiLanguage defaults to zh and honours the stored preference
+ok 244 - uiLanguage defaults to zh and honours the stored preference
+  ---
+  duration_ms: 0.311419
+  type: 'test'
+  ...
+# Subtest: frontend types do not embed platform indicator/strategy source or params
+ok 245 - frontend types do not embed platform indicator/strategy source or params
+  ---
+  duration_ms: 1.240855
+  type: 'test'
+  ...
+# Subtest: platform fields exist on the API contract types
+ok 246 - platform fields exist on the API contract types
+  ---
+  duration_ms: 0.407207
+  type: 'test'
+  ...
+# Subtest: toNumber parses decimals and rejects junk
+ok 247 - toNumber parses decimals and rejects junk
+  ---
+  duration_ms: 1.380607
+  type: 'test'
+  ...
+# Subtest: unrealizedPnl covers positive, negative, zero, -0 and missing inputs
+ok 248 - unrealizedPnl covers positive, negative, zero, -0 and missing inputs
+  ---
+  duration_ms: 0.279384
+  type: 'test'
+  ...
+# Subtest: unrealizedPnlPct is in percent units and guards divide-by-zero
+ok 249 - unrealizedPnlPct is in percent units and guards divide-by-zero
+  ---
+  duration_ms: 0.18597
+  type: 'test'
+  ...
+# Subtest: marketValue multiplies mark price by quantity
+ok 250 - marketValue multiplies mark price by quantity
+  ---
+  duration_ms: 0.173383
+  type: 'test'
+  ...
+# Subtest: sumPresent skips missing entries and returns null when everything is missing
+ok 251 - sumPresent skips missing entries and returns null when everything is missing
+  ---
+  duration_ms: 0.28869
+  type: 'test'
+  ...
+# Subtest: formatNumberHuman trims trailing zeros and adds thousands separators
+ok 252 - formatNumberHuman trims trailing zeros and adds thousands separators
+  ---
+  duration_ms: 0.378162
+  type: 'test'
+  ...
+# Subtest: formatQty strips the long decimal tail from backend decimals
+ok 253 - formatQty strips the long decimal tail from backend decimals
+  ---
+  duration_ms: 0.285559
+  type: 'test'
+  ...
+# Subtest: formatPrice keeps precision without noise
+ok 254 - formatPrice keeps precision without noise
+  ---
+  duration_ms: 0.19711
+  type: 'test'
+  ...
+# Subtest: formatAmount uses thousands separators and at most 2 decimals
+ok 255 - formatAmount uses thousands separators and at most 2 decimals
+  ---
+  duration_ms: 0.362931
+  type: 'test'
+  ...
+# Subtest: formatPnl signs amounts and never prints -0
+ok 256 - formatPnl signs amounts and never prints -0
+  ---
+  duration_ms: 0.482008
+  type: 'test'
+  ...
+# Subtest: formatPnlPct renders percent values with sign
+ok 257 - formatPnlPct renders percent values with sign
+  ---
+  duration_ms: 0.231533
+  type: 'test'
+  ...
+# Subtest: formatIsoDate renders yyyy-MM-dd and degrades on bad input
+ok 258 - formatIsoDate renders yyyy-MM-dd and degrades on bad input
+  ---
+  duration_ms: 0.356996
+  type: 'test'
+  ...
+# Subtest: derivePositionView recomputes locally from the live WebSocket price
+ok 259 - derivePositionView recomputes locally from the live WebSocket price
+  ---
+  duration_ms: 0.261179
+  type: 'test'
+  ...
+# Subtest: derivePositionView passes through backend snapshot fields without a live price
+ok 260 - derivePositionView passes through backend snapshot fields without a live price
+  ---
+  duration_ms: 0.182499
+  type: 'test'
+  ...
+# Subtest: instrument market helpers follow the CN:/BINANCE|OKX: conventions
+ok 261 - instrument market helpers follow the CN:/BINANCE|OKX: conventions
+  ---
+  duration_ms: 0.178602
+  type: 'test'
+  ...
+# Subtest: reject reasons map known values and fall back to the raw code
+ok 262 - reject reasons map known values and fall back to the raw code
+  ---
+  duration_ms: 0.37723
+  type: 'test'
+  ...
+# Subtest: instrumentDisplayParts: missing or identical name shows the code once
+ok 263 - instrumentDisplayParts: missing or identical name shows the code once
+  ---
+  duration_ms: 0.861639
+  type: 'test'
+  ...
+# Subtest: instrumentDisplayParts: a real name shows name + code
+ok 264 - instrumentDisplayParts: a real name shows name + code
+  ---
+  duration_ms: 0.186394
+  type: 'test'
+  ...
+# Subtest: rejectReasonText: strips the check code from legacy risk reasons in zh
+ok 265 - rejectReasonText: strips the check code from legacy risk reasons in zh
+  ---
+  duration_ms: 0.153209
+  type: 'test'
+  ...
+# Subtest: rejectReasonText: en keeps legacy reasons verbatim; other formats untouched
+ok 266 - rejectReasonText: en keeps legacy reasons verbatim; other formats untouched
+  ---
+  duration_ms: 0.257852
+  type: 'test'
+  ...
+# Subtest: pickAccountPublicId: URL account wins whenever it exists in the list
+ok 267 - pickAccountPublicId: URL account wins whenever it exists in the list
+  ---
+  duration_ms: 0.152589
+  type: 'test'
+  ...
+# Subtest: pickAccountPublicId: falls back to current selection, then to the first account
+ok 268 - pickAccountPublicId: falls back to current selection, then to the first account
+  ---
+  duration_ms: 0.103586
+  type: 'test'
+  ...
+# Subtest: nextAuditsPage: derives the next page from loaded count and page size
+ok 269 - nextAuditsPage: derives the next page from loaded count and page size
+  ---
+  duration_ms: 0.117215
+  type: 'test'
+  ...
+# Subtest: auditsHasMore: compares loaded count with total; missing total means no more
+ok 270 - auditsHasMore: compares loaded count with total; missing total means no more
+  ---
+  duration_ms: 0.146223
+  type: 'test'
+  ...
+# Subtest: mergeAuditItems: appends new pages and dedupes by id to absorb page overlap
+ok 271 - mergeAuditItems: appends new pages and dedupes by id to absorb page overlap
+  ---
+  duration_ms: 0.220762
+  type: 'test'
+  ...
+# Subtest: sideFactor: SHORT flips the sign, LONG / missing stays long
+ok 272 - sideFactor: SHORT flips the sign, LONG / missing stays long
+  ---
+  duration_ms: 0.087684
+  type: 'test'
+  ...
+# Subtest: unrealizedPnl honours the position direction (short profits when price falls)
+ok 273 - unrealizedPnl honours the position direction (short profits when price falls)
+  ---
+  duration_ms: 0.131164
+  type: 'test'
+  ...
+# Subtest: unrealizedPnlPct honours the position direction and guards divide-by-zero
+ok 274 - unrealizedPnlPct honours the position direction and guards divide-by-zero
+  ---
+  duration_ms: 0.105541
+  type: 'test'
+  ...
+# Subtest: derivePositionView recomputes a short position with the live price
+ok 275 - derivePositionView recomputes a short position with the live price
+  ---
+  duration_ms: 0.136072
+  type: 'test'
+  ...
+# Subtest: orderFieldsForAction maps actions to side/direction/effect and rejects bad leverage
+ok 276 - orderFieldsForAction maps actions to side/direction/effect and rejects bad leverage
+  ---
+  duration_ms: 0.259297
+  type: 'test'
+  ...
+# Subtest: estimateMargin divides notional by leverage and degrades on incomplete input
+ok 277 - estimateMargin divides notional by leverage and degrades on incomplete input
+  ---
+  duration_ms: 0.146926
+  type: 'test'
+  ...
+# Subtest: positionDirection / positionRowKey distinguish long and short rows of one instrument
+ok 278 - positionDirection / positionRowKey distinguish long and short rows of one instrument
+  ---
+  duration_ms: 0.219968
+  type: 'test'
+  ...
+# Subtest: positionRowKey appends the allocation only when present
+ok 279 - positionRowKey appends the allocation only when present
+  ---
+  duration_ms: 0.126403
+  type: 'test'
+  ...
+# Subtest: reject reasons cover the 5 margin-trading codes
+ok 280 - reject reasons cover the 5 margin-trading codes
+  ---
+  duration_ms: 0.09934
+  type: 'test'
+  ...
+# Subtest: positionRowKey uses positionId when present and falls back to legacy key
+ok 281 - positionRowKey uses positionId when present and falls back to legacy key
+  ---
+  duration_ms: 1.123297
+  type: 'test'
+  ...
+# Subtest: positionOwnerLabel resolves name > publicId > unowned; legacy backend returns null
+ok 282 - positionOwnerLabel resolves name > publicId > unowned; legacy backend returns null
+  ---
+  duration_ms: 0.255516
+  type: 'test'
+  ...
+# Subtest: positionIdOf accepts only positive integer ids
+ok 283 - positionIdOf accepts only positive integer ids
+  ---
+  duration_ms: 0.2273
+  type: 'test'
+  ...
+# Subtest: closePositionBodyFor carries direction/allocation/positionId only when present
+ok 284 - closePositionBodyFor carries direction/allocation/positionId only when present
+  ---
+  duration_ms: 0.903845
+  type: 'test'
+  ...
+# Subtest: forceDeletePositionQuery appends positionId when present
+ok 285 - forceDeletePositionQuery appends positionId when present
+  ---
+  duration_ms: 0.407796
+  type: 'test'
+  ...
+# Subtest: fastPollDeadlineFor is now plus the 40s window
+ok 286 - fastPollDeadlineFor is now plus the 40s window
+  ---
+  duration_ms: 1.007922
+  type: 'test'
+  ...
+# Subtest: inside the fast window with open orders polls every second
+ok 287 - inside the fast window with open orders polls every second
+  ---
+  duration_ms: 2.02378
+  type: 'test'
+  ...
+# Subtest: inside the fast window without open orders drops back to the normal cadence
+ok 288 - inside the fast window without open orders drops back to the normal cadence
+  ---
+  duration_ms: 0.2004
+  type: 'test'
+  ...
+# Subtest: expired fast window falls back to the normal cadence even with open orders
+ok 289 - expired fast window falls back to the normal cadence even with open orders
+  ---
+  duration_ms: 0.146848
+  type: 'test'
+  ...
+# Subtest: no fast window and no positions stops polling
+ok 290 - no fast window and no positions stops polling
+  ---
+  duration_ms: 0.157151
+  type: 'test'
+  ...
+# Subtest: signalDirection maps only explicit entry events
+ok 291 - signalDirection maps only explicit entry events
+  ---
+  duration_ms: 7.825318
+  type: 'test'
+  ...
+# Subtest: resolveAutoRefresh decides regenerate / mark-stale / none
+ok 292 - resolveAutoRefresh decides regenerate / mark-stale / none
+  ---
+  duration_ms: 0.233623
+  type: 'test'
+  ...
+# Subtest: buildPositionZone lays LONG zones stop-below / target-above
+ok 293 - buildPositionZone lays LONG zones stop-below / target-above
+  ---
+  duration_ms: 1.579736
+  type: 'test'
+  ...
+# Subtest: buildPositionZone flips zones for SHORT
+ok 294 - buildPositionZone flips zones for SHORT
+  ---
+  duration_ms: 0.27857
+  type: 'test'
+  ...
+# Subtest: buildPositionZone rejects invalid price order and non-finite inputs
+ok 295 - buildPositionZone rejects invalid price order and non-finite inputs
+  ---
+  duration_ms: 0.305348
+  type: 'test'
+  ...
+# Subtest: formatZoneLabel uses 1-decimal pct and 2-decimal amount with currency suffix
+ok 296 - formatZoneLabel uses 1-decimal pct and 2-decimal amount with currency suffix
+  ---
+  duration_ms: 0.190817
+  type: 'test'
+  ...
+# Subtest: formatRrLabel and localRr round-trip
+ok 297 - formatRrLabel and localRr round-trip
+  ---
+  duration_ms: 0.221163
+  type: 'test'
+  ...
+# Subtest: defaultTarget extends the stop distance by minRr in the trade direction
+ok 298 - defaultTarget extends the stop distance by minRr in the trade direction
+  ---
+  duration_ms: 0.324947
+  type: 'test'
+  ...
+# Subtest: period min R:R mirrors backend Period.java
+ok 299 - period min R:R mirrors backend Period.java
+  ---
+  duration_ms: 0.405177
+  type: 'test'
+  ...
+# Subtest: periodForInterval maps chart intervals to period tiers
+ok 300 - periodForInterval maps chart intervals to period tiers
+  ---
+  duration_ms: 0.496939
+  type: 'test'
+  ...
+# Subtest: zoneGeometry maps LONG zones with linear price axis
+ok 301 - zoneGeometry maps LONG zones with linear price axis
+  ---
+  duration_ms: 0.61953
+  type: 'test'
+  ...
+# Subtest: zoneGeometry flips SHORT zones (stop above entry, target below)
+ok 302 - zoneGeometry flips SHORT zones (stop above entry, target below)
+  ---
+  duration_ms: 0.288537
+  type: 'test'
+  ...
+# Subtest: zoneGeometry degrades safely when coordinates are unavailable
+ok 303 - zoneGeometry degrades safely when coordinates are unavailable
+  ---
+  duration_ms: 0.203338
+  type: 'test'
+  ...
+# Subtest: derivePositionZoneSeed prefers the latest entry signal and its anchor close
+ok 304 - derivePositionZoneSeed prefers the latest entry signal and its anchor close
+  ---
+  duration_ms: 2.741396
+  type: 'test'
+  ...
+# Subtest: derivePositionZoneSeed falls back to the latest close when no signal anchors
+ok 305 - derivePositionZoneSeed falls back to the latest close when no signal anchors
+  ---
+  duration_ms: 2.943398
+  type: 'test'
+  ...
+# Subtest: derivePositionZoneSeed uses a same-direction order block for the stop
+ok 306 - derivePositionZoneSeed uses a same-direction order block for the stop
+  ---
+  duration_ms: 0.389991
+  type: 'test'
+  ...
+# Subtest: atrFromCandles computes the mean true range and rejects short series
+ok 307 - atrFromCandles computes the mean true range and rejects short series
+  ---
+  duration_ms: 0.200877
+  type: 'test'
+  ...
+# Subtest: pickZoneLine picks the nearest line within tolerance
+ok 308 - pickZoneLine picks the nearest line within tolerance
+  ---
+  duration_ms: 0.647531
+  type: 'test'
+  ...
+# Subtest: clampDragPrice keeps LONG stop < entry < target
+ok 309 - clampDragPrice keeps LONG stop < entry < target
+  ---
+  duration_ms: 0.272788
+  type: 'test'
+  ...
+# Subtest: clampDragPrice flips bounds for SHORT
+ok 310 - clampDragPrice flips bounds for SHORT
+  ---
+  duration_ms: 0.133109
+  type: 'test'
+  ...
+# Subtest: derivePositionZoneSeeds yields one seed per study with entry events
+ok 311 - derivePositionZoneSeeds yields one seed per study with entry events
+  ---
+  duration_ms: 0.871851
+  type: 'test'
+  ...
+# Subtest: derivePositionZoneSeeds falls back to exactly one default seed without signals
+ok 312 - derivePositionZoneSeeds falls back to exactly one default seed without signals
+  ---
+  duration_ms: 0.413257
+  type: 'test'
+  ...
+# Subtest: auto-refresh decision works across multiple seeds
+ok 313 - auto-refresh decision works across multiple seeds
+  ---
+  duration_ms: 0.347654
+  type: 'test'
+  ...
+# Subtest: derivePositionZoneSeeds records orderBlock scope own for the signal instance
+ok 314 - derivePositionZoneSeeds records orderBlock scope own for the signal instance
+  ---
+  duration_ms: 2.853076
+  type: 'test'
+  ...
+# Subtest: derivePositionZoneSeeds marks borrowed blocks as scope other
+ok 315 - derivePositionZoneSeeds marks borrowed blocks as scope other
+  ---
+  duration_ms: 0.363467
+  type: 'test'
+  ...
+# Subtest: derivePositionZoneSeeds falls back to atr with the atr value recorded
+ok 316 - derivePositionZoneSeeds falls back to atr with the atr value recorded
+  ---
+  duration_ms: 0.301798
+  type: 'test'
+  ...
+# Subtest: derivePositionZoneSeeds falls back to a 2% band when nothing else applies
+ok 317 - derivePositionZoneSeeds falls back to a 2% band when nothing else applies
+  ---
+  duration_ms: 0.195223
+  type: 'test'
+  ...
+# Subtest: derivePositionZoneSeeds marks entry lastClose when the anchor candle is missing
+ok 318 - derivePositionZoneSeeds marks entry lastClose when the anchor candle is missing
+  ---
+  duration_ms: 0.21651
+  type: 'test'
+  ...
+# Subtest: derivePositionZoneSeeds tags default-seed blocks as scope any
+ok 319 - derivePositionZoneSeeds tags default-seed blocks as scope any
+  ---
+  duration_ms: 0.20236
+  type: 'test'
+  ...
+# Subtest: resolveResetTarget prefers the generated baseline and compares numerically
+ok 320 - resolveResetTarget prefers the generated baseline and compares numerically
+  ---
+  duration_ms: 0.293459
+  type: 'test'
+  ...
+# Subtest: resolveResetTarget falls back to the active seed defaults with leverage 2
+ok 321 - resolveResetTarget falls back to the active seed defaults with leverage 2
+  ---
+  duration_ms: 0.159892
+  type: 'test'
+  ...
+# Subtest: resolveResetTarget without a seed only restores the default leverage
+ok 322 - resolveResetTarget without a seed only restores the default leverage
+  ---
+  duration_ms: 0.146865
+  type: 'test'
+  ...
+# Subtest: sameZoneValues compares direction / prices / leverage numerically
+ok 323 - sameZoneValues compares direction / prices / leverage numerically
+  ---
+  duration_ms: 0.185091
+  type: 'test'
+  ...
+# Subtest: clampWindowPos keeps the title bar reachable inside the viewport
+ok 324 - clampWindowPos keeps the title bar reachable inside the viewport
+  ---
+  duration_ms: 0.238718
+  type: 'test'
+  ...
+# Subtest: resolveDirtyAfterReset keeps dirty when a stale signal is pending
+ok 325 - resolveDirtyAfterReset keeps dirty when a stale signal is pending
+  ---
+  duration_ms: 0.162558
+  type: 'test'
+  ...
+# Subtest: resolveDirtyAfterReset keeps baseline dirty regardless of stale state
+ok 326 - resolveDirtyAfterReset keeps baseline dirty regardless of stale state
+  ---
+  duration_ms: 0.095387
+  type: 'test'
+  ...
+# Subtest: defaultTarget keeps the rounded target above the min R:R (measured regressions)
+ok 327 - defaultTarget keeps the rounded target above the min R:R (measured regressions)
+  ---
+  duration_ms: 0.203991
+  type: 'test'
+  ...
+# Subtest: defaultTarget leaves exact values untouched (no over-nudging)
+ok 328 - defaultTarget leaves exact values untouched (no over-nudging)
+  ---
+  duration_ms: 0.099478
+  type: 'test'
+  ...
+# Subtest: defaultTarget property: rounded R:R never falls below minRr (2400 random cases)
+ok 329 - defaultTarget property: rounded R:R never falls below minRr (2400 random cases)
+  ---
+  duration_ms: 19.534014
+  type: 'test'
+  ...
+# Subtest: mirrorZoneSides flips stop/target across the entry keeping distances
+ok 330 - mirrorZoneSides flips stop/target across the entry keeping distances
+  ---
+  duration_ms: 0.47229
+  type: 'test'
+  ...
+# Subtest: mirrorZoneSides returns null on missing or invalid prices
+ok 331 - mirrorZoneSides returns null on missing or invalid prices
+  ---
+  duration_ms: 0.18085
+  type: 'test'
+  ...
+# Subtest: meetsMinRr compares at display precision (4 decimals)
+ok 332 - meetsMinRr compares at display precision (4 decimals)
+  ---
+  duration_ms: 0.11412
+  type: 'test'
+  ...
+# Subtest: measured case: precise string-math R:R of the produced target meets 2.5 at 4dp (M3a)
+ok 333 - measured case: precise string-math R:R of the produced target meets 2.5 at 4dp (M3a)
+  ---
+  duration_ms: 0.218942
+  type: 'test'
+  ...
+# Subtest: normalizeEquityField strips thousand separators and whitespace
+ok 334 - normalizeEquityField strips thousand separators and whitespace
+  ---
+  duration_ms: 0.139214
+  type: 'test'
+  ...
+# Subtest: formatQtyDisplay keeps small quantities and groups 4+ digit integers
+ok 335 - formatQtyDisplay keeps small quantities and groups 4+ digit integers
+  ---
+  duration_ms: 0.451124
+  type: 'test'
+  ...
+# Subtest: recordsBaseline records only explicit generations (N2)
+ok 336 - recordsBaseline records only explicit generations (N2)
+  ---
+  duration_ms: 0.140554
+  type: 'test'
+  ...
+# Subtest: manualFormSeed builds a no-signal seed from form values (N5)
+ok 337 - manualFormSeed builds a no-signal seed from form values (N5)
+  ---
+  duration_ms: 1.510715
+  type: 'test'
+  ...
+# Subtest: formatQtyDisplay renders tiny quantities in plain decimal (N1b)
+ok 338 - formatQtyDisplay renders tiny quantities in plain decimal (N1b)
+  ---
+  duration_ms: 0.289352
+  type: 'test'
+  ...
+# Subtest: isManualSeed only recognises the explicit manual marker (N5b)
+ok 339 - isManualSeed only recognises the explicit manual marker (N5b)
+  ---
+  duration_ms: 0.309866
+  type: 'test'
+  ...
+# Subtest: seedDiffersFromForm compares against the rounded form values (Q1)
+ok 340 - seedDiffersFromForm compares against the rounded form values (Q1)
+  ---
+  duration_ms: 0.184825
+  type: 'test'
+  ...
+# Subtest: seedLevelsMatchForm keeps ZONE when only the target is adjusted
+ok 341 - seedLevelsMatchForm keeps ZONE when only the target is adjusted
+  ---
+  duration_ms: 0.176419
+  type: 'test'
+  ...
+# Subtest: formatters trim zeros, group thousands and keep percentages readable
+ok 342 - formatters trim zeros, group thousands and keep percentages readable
+  ---
+  duration_ms: 1.890816
+  type: 'test'
+  ...
+# Subtest: renderTemplate fills DICT placeholders the same way as the page tf
+ok 343 - renderTemplate fills DICT placeholders the same way as the page tf
+  ---
+  duration_ms: 0.296002
+  type: 'test'
+  ...
+# Subtest: explainSeedPricing renders entry/stop/target sentences with formatted numbers
+ok 344 - explainSeedPricing renders entry/stop/target sentences with formatted numbers
+  ---
+  duration_ms: 1.053621
+  type: 'test'
+  ...
+# Subtest: explainSeedPricing flips the formulas for SHORT (F3)
+ok 345 - explainSeedPricing flips the formulas for SHORT (F3)
+  ---
+  duration_ms: 0.534499
+  type: 'test'
+  ...
+# Subtest: explainSeedPricing covers atr / percent / other-scope / short-side / lastClose
+ok 346 - explainSeedPricing covers atr / percent / other-scope / short-side / lastClose
+  ---
+  duration_ms: 0.540029
+  type: 'test'
+  ...
+# Subtest: explainSizing renders every number with a formula and inputs
+ok 347 - explainSizing renders every number with a formula and inputs
+  ---
+  duration_ms: 1.006681
+  type: 'test'
+  ...
+# Subtest: explainSizing keeps a generic converged sentence for unknown reasons
+ok 348 - explainSizing keeps a generic converged sentence for unknown reasons
+  ---
+  duration_ms: 1.086975
+  type: 'test'
+  ...
+# Subtest: explainSizing flips the per-unit and R:R formulas for SHORT (F3)
+ok 349 - explainSizing flips the per-unit and R:R formulas for SHORT (F3)
+  ---
+  duration_ms: 0.397895
+  type: 'test'
+  ...
+# Subtest: humanizeDetail maps risk levels, tiers, R:R and Nx into Chinese
+ok 350 - humanizeDetail maps risk levels, tiers, R:R and Nx into Chinese
+  ---
+  duration_ms: 0.727564
+  type: 'test'
+  ...
+# Subtest: pass: lists trend / structure / risk conditions in plain Chinese
+ok 351 - pass: lists trend / structure / risk conditions in plain Chinese
+  ---
+  duration_ms: 1.155356
+  type: 'test'
+  ...
+# Subtest: warned: passes but counts the non-blocking failures
+ok 352 - warned: passes but counts the non-blocking failures
+  ---
+  duration_ms: 0.679718
+  type: 'test'
+  ...
+# Subtest: manual side is explained when the form direction differs from the seed
+ok 353 - manual side is explained when the form direction differs from the seed
+  ---
+  duration_ms: 0.312954
+  type: 'test'
+  ...
+# Subtest: blocked LIQ_BUFFER: plain headline, bad condition and no raw code
+ok 354 - blocked LIQ_BUFFER: plain headline, bad condition and no raw code
+  ---
+  duration_ms: 0.509332
+  type: 'test'
+  ...
+# Subtest: blocked RISK_TIER_MATCH: plain headline, bad condition and no raw code
+ok 355 - blocked RISK_TIER_MATCH: plain headline, bad condition and no raw code
+  ---
+  duration_ms: 0.263484
+  type: 'test'
+  ...
+# Subtest: blocked RR_MIN: plain headline, bad condition and no raw code
+ok 356 - blocked RR_MIN: plain headline, bad condition and no raw code
+  ---
+  duration_ms: 0.307492
+  type: 'test'
+  ...
+# Subtest: blocked MIN_QTY: plain headline, bad condition and no raw code
+ok 357 - blocked MIN_QTY: plain headline, bad condition and no raw code
+  ---
+  duration_ms: 0.268236
+  type: 'test'
+  ...
+# Subtest: blocked MIN_NOTIONAL: plain headline, bad condition and no raw code
+ok 358 - blocked MIN_NOTIONAL: plain headline, bad condition and no raw code
+  ---
+  duration_ms: 0.202171
+  type: 'test'
+  ...
+# Subtest: blocked CASH_SUFFICIENT: plain headline, bad condition and no raw code
+ok 359 - blocked CASH_SUFFICIENT: plain headline, bad condition and no raw code
+  ---
+  duration_ms: 0.30179
+  type: 'test'
+  ...
+# Subtest: blocked with other seeds: switch-source adjustment is offered
+ok 360 - blocked with other seeds: switch-source adjustment is offered
+  ---
+  duration_ms: 0.330531
+  type: 'test'
+  ...
+# Subtest: backend adjustments map to one-click applies with formatted labels
+ok 361 - backend adjustments map to one-click applies with formatted labels
+  ---
+  duration_ms: 1.300958
+  type: 'test'
+  ...
+# Subtest: legacy backend without adjustments falls back to suggestion texts
+ok 362 - legacy backend without adjustments falls back to suggestion texts
+  ---
+  duration_ms: 0.305467
+  type: 'test'
+  ...
+# Subtest: local (no account): explains the zone with a local R:R verdict
+ok 363 - local (no account): explains the zone with a local R:R verdict
+  ---
+  duration_ms: 0.346761
+  type: 'test'
+  ...
+# Subtest: explanation derives from real derived seeds end to end
+ok 364 - explanation derives from real derived seeds end to end
+  ---
+  duration_ms: 1.720852
+  type: 'test'
+  ...
+# Subtest: prices render at 6 significant digits in explanations (H5)
+ok 365 - prices render at 6 significant digits in explanations (H5)
+  ---
+  duration_ms: 0.348343
+  type: 'test'
+  ...
+# Subtest: qty and theoretical: single sentence when equal, dual values when reduced (R1/H5)
+ok 366 - qty and theoretical: single sentence when equal, dual values when reduced (R1/H5)
+  ---
+  duration_ms: 1.072516
+  type: 'test'
+  ...
+# Subtest: pnl mentions fees as already included; fees item explains the estimate (R2)
+ok 367 - pnl mentions fees as already included; fees item explains the estimate (R2)
+  ---
+  duration_ms: 0.315498
+  type: 'test'
+  ...
+# Subtest: long price / distance inputs keep 6 significant digits in sizing (H5)
+ok 368 - long price / distance inputs keep 6 significant digits in sizing (H5)
+  ---
+  duration_ms: 0.434155
+  type: 'test'
+  ...
+# Subtest: mixed blocking: structured adjustment and text suggestion both surface (R4)
+ok 369 - mixed blocking: structured adjustment and text suggestion both surface (R4)
+  ---
+  duration_ms: 0.359797
+  type: 'test'
+  ...
+# Subtest: duplicate adjustment kinds keep only the first one (R4)
+ok 370 - duplicate adjustment kinds keep only the first one (R4)
+  ---
+  duration_ms: 0.225857
+  type: 'test'
+  ...
+# Subtest: no structured adjustments: text suggestions remain the only advice (R4 fallback)
+ok 371 - no structured adjustments: text suggestions remain the only advice (R4 fallback)
+  ---
+  duration_ms: 0.268437
+  type: 'test'
+  ...
+# Subtest: qtyUnit / isCnStockInstrument classify by parsed market with crypto fallback
+ok 372 - qtyUnit / isCnStockInstrument classify by parsed market with crypto fallback
+  ---
+  duration_ms: 0.178974
+  type: 'test'
+  ...
+# Subtest: A-share sizing renders 数量/股 wording and never 手数 (M2)
+ok 373 - A-share sizing renders 数量/股 wording and never 手数 (M2)
+  ---
+  duration_ms: 0.34074
+  type: 'test'
+  ...
+# Subtest: A-share sizing keeps the dual-value sentence after convergence reduction (M2)
+ok 374 - A-share sizing keeps the dual-value sentence after convergence reduction (M2)
+  ---
+  duration_ms: 2.865131
+  type: 'test'
+  ...
+# Subtest: crypto sizing wording stays exactly the legacy 手数 copy (M2)
+ok 375 - crypto sizing wording stays exactly the legacy 手数 copy (M2)
+  ---
+  duration_ms: 0.460638
+  type: 'test'
+  ...
+# Subtest: unparseable instrument keeps the legacy crypto wording (M2)
+ok 376 - unparseable instrument keeps the legacy crypto wording (M2)
+  ---
+  duration_ms: 0.284623
+  type: 'test'
+  ...
+# Subtest: A-share qty rounded to 0 renders the zero sentence, never 实际按 0 (M4)
+ok 377 - A-share qty rounded to 0 renders the zero sentence, never 实际按 0 (M4)
+  ---
+  duration_ms: 2.05232
+  type: 'test'
+  ...
+# Subtest: crypto qty rounded to 0 renders the 手数 zero sentence (M4)
+ok 378 - crypto qty rounded to 0 renders the 手数 zero sentence (M4)
+  ---
+  duration_ms: 0.261339
+  type: 'test'
+  ...
+# Subtest: non-zero qty keeps the existing single / dual sentences verbatim (M4)
+ok 379 - non-zero qty keeps the existing single / dual sentences verbatim (M4)
+  ---
+  duration_ms: 0.30862
+  type: 'test'
+  ...
+# Subtest: budget line percent is budget ÷ equity, not the converged riskPct (M6)
+ok 380 - budget line percent is budget ÷ equity, not the converged riskPct (M6)
+  ---
+  duration_ms: 0.215014
+  type: 'test'
+  ...
+# Subtest: zoneTitleRr prefers the backend rr and falls back to form-price local math (M8)
+ok 381 - zoneTitleRr prefers the backend rr and falls back to form-price local math (M8)
+  ---
+  duration_ms: 0.134228
+  type: 'test'
+  ...
+# Subtest: pass outcome carries no adjustments (M10)
+ok 382 - pass outcome carries no adjustments (M10)
+  ---
+  duration_ms: 0.227519
+  type: 'test'
+  ...
+# Subtest: conclusion risk percent divides expectedLoss by equity (W6e-1)
+ok 383 - conclusion risk percent divides expectedLoss by equity (W6e-1)
+  ---
+  duration_ms: 0.251255
+  type: 'test'
+  ...
+# Subtest: self-computed percents round to 2 decimals before trimming zeros (W6e-2)
+ok 384 - self-computed percents round to 2 decimals before trimming zeros (W6e-2)
+  ---
+  duration_ms: 0.219598
+  type: 'test'
+  ...
+# Subtest: budget percent uses the budget ÷ equity ratio (W6e-2 corner)
+ok 385 - budget percent uses the budget ÷ equity ratio (W6e-2 corner)
+  ---
+  duration_ms: 0.17568
+  type: 'test'
+  ...
+# Subtest: adjustment button label trims to 6 digits while apply keeps the exact value (W11)
+ok 386 - adjustment button label trims to 6 digits while apply keeps the exact value (W11)
+  ---
+  duration_ms: 0.376122
+  type: 'test'
+  ...
+# Subtest: the four defensive check codes get Chinese titles consistent with RISK_CHECK_LABELS (N3)
+ok 387 - the four defensive check codes get Chinese titles consistent with RISK_CHECK_LABELS (N3)
+  ---
+  duration_ms: 0.316434
+  type: 'test'
+  ...
+# Subtest: small-quantity sizing keeps 6 significant digits in every sentence (N1)
+ok 388 - small-quantity sizing keeps 6 significant digits in every sentence (N1)
+  ---
+  duration_ms: 0.464166
+  type: 'test'
+  ...
+# Subtest: formatPrice keeps low-price tokens in plain decimal (N1b same class)
+ok 389 - formatPrice keeps low-price tokens in plain decimal (N1b same class)
+  ---
+  duration_ms: 0.190506
+  type: 'test'
+  ...
+# Subtest: connection filter keeps only DEEPCOIN + MAINNET + ACTIVE and explains the rest
+ok 390 - connection filter keeps only DEEPCOIN + MAINNET + ACTIVE and explains the rest
+  ---
+  duration_ms: 2.833362
+  type: 'test'
+  ...
+# Subtest: REAL_ADMISSION_REASON_LABELS covers every §4.3 code with Chinese text and falls back raw
+ok 391 - REAL_ADMISSION_REASON_LABELS covers every §4.3 code with Chinese text and falls back raw
+  ---
+  duration_ms: 0.782259
+  type: 'test'
+  ...
+# Subtest: ORDER_REJECT_REASON_LABELS maps every permit / reject code including ADMISSION_DENIED prefix
+ok 392 - ORDER_REJECT_REASON_LABELS maps every permit / reject code including ADMISSION_DENIED prefix
+  ---
+  duration_ms: 0.518203
+  type: 'test'
+  ...
+# Subtest: REAL_ADMISSION_REASON_LABELS maps every backend pass code in zh and en
+ok 393 - REAL_ADMISSION_REASON_LABELS maps every backend pass code in zh and en
+  ---
+  duration_ms: 0.443158
+  type: 'test'
+  ...
+# Subtest: canConfirmRealEnable requires ack and gates REAL on loaded allowed eligibility
+ok 394 - canConfirmRealEnable requires ack and gates REAL on loaded allowed eligibility
+  ---
+  duration_ms: 0.56533
+  type: 'test'
+  ...
+# Subtest: execution channel badge: LIVE+SHADOW is shadow and never claims real orders
+ok 395 - execution channel badge: LIVE+SHADOW is shadow and never claims real orders
+  ---
+  duration_ms: 0.292065
+  type: 'test'
+  ...
+# Subtest: submit intent state labels cover all states honestly; unknown never maps to success/failure
+ok 396 - submit intent state labels cover all states honestly; unknown never maps to success/failure
+  ---
+  duration_ms: 0.481137
+  type: 'test'
+  ...
+# Subtest: connection statusReason labels cover every Deepcoin failure code and fall back raw
+ok 397 - connection statusReason labels cover every Deepcoin failure code and fall back raw
+  ---
+  duration_ms: 0.2276
+  type: 'test'
+  ...
+# Subtest: extractConnectionStatusReason parses fallback authError prefixes safely
+ok 398 - extractConnectionStatusReason parses fallback authError prefixes safely
+  ---
+  duration_ms: 0.440206
+  type: 'test'
+  ...
+# Subtest: tierFor: boundaries are 200 / 900 inclusive on the lower tier
+ok 399 - tierFor: boundaries are 200 / 900 inclusive on the lower tier
+  ---
+  duration_ms: 1.665742
+  type: 'test'
+  ...
+# Subtest: countObjects: markers + line segments + visible fill runs
+ok 400 - countObjects: markers + line segments + visible fill runs
+  ---
+  duration_ms: 1.643303
+  type: 'test'
+  ...
+# Subtest: resolveRenderPolicy: L0 never degrades, even while interacting
+ok 401 - resolveRenderPolicy: L0 never degrades, even while interacting
+  ---
+  duration_ms: 0.326924
+  type: 'test'
+  ...
+# Subtest: resolveRenderPolicy: L1 hides labels and fills only during interaction
+ok 402 - resolveRenderPolicy: L1 hides labels and fills only during interaction
+  ---
+  duration_ms: 0.223586
+  type: 'test'
+  ...
+# Subtest: resolveRenderPolicy: L2 always hides labels and fills and shows the hint
+ok 403 - resolveRenderPolicy: L2 always hides labels and fills and shows the hint
+  ---
+  duration_ms: 0.307549
+  type: 'test'
+  ...
+# Subtest: resolveRenderPolicy: object layer tiers by its own count, not the global total
+ok 404 - resolveRenderPolicy: object layer tiers by its own count, not the global total
+  ---
+  duration_ms: 0.16407
+  type: 'test'
+  ...
+# Subtest: resolveRenderPolicy: 500 objects hide while interacting, restore once settled
+ok 405 - resolveRenderPolicy: 500 objects hide while interacting, restore once settled
+  ---
+  duration_ms: 0.229673
+  type: 'test'
+  ...
+# Subtest: SHADOW_REASON_LABELS: every entry has non-empty zh and en
+ok 406 - SHADOW_REASON_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 1.339217
+  type: 'test'
+  ...
+# Subtest: SHADOW_STATUS_LABELS: every entry has non-empty zh and en
+ok 407 - SHADOW_STATUS_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.153143
+  type: 'test'
+  ...
+# Subtest: SHADOW_CLOSE_REASON_LABELS: every entry has non-empty zh and en
+ok 408 - SHADOW_CLOSE_REASON_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.120504
+  type: 'test'
+  ...
+# Subtest: SHADOW_SIDE_LABELS: every entry has non-empty zh and en
+ok 409 - SHADOW_SIDE_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.11565
+  type: 'test'
+  ...
+# Subtest: SHADOW_PERIOD_LABELS: every entry has non-empty zh and en
+ok 410 - SHADOW_PERIOD_LABELS: every entry has non-empty zh and en
+  ---
+  duration_ms: 0.104955
+  type: 'test'
+  ...
+# Subtest: shadow reason labels cover all five backend reasons
+ok 411 - shadow reason labels cover all five backend reasons
+  ---
+  duration_ms: 0.265207
+  type: 'test'
+  ...
+# Subtest: shadow status / close-reason labels resolve and fall back to raw codes
+ok 412 - shadow status / close-reason labels resolve and fall back to raw codes
+  ---
+  duration_ms: 0.220124
+  type: 'test'
+  ...
+# Subtest: shadow period tier labels match the PositionPage tier wording and fall back to raw codes
+ok 413 - shadow period tier labels match the PositionPage tier wording and fall back to raw codes
+  ---
+  duration_ms: 0.161259
+  type: 'test'
+  ...
+# Subtest: formatWinRate converts 0-1 decimals to percent and falls back to dash
+ok 414 - formatWinRate converts 0-1 decimals to percent and falls back to dash
+  ---
+  duration_ms: 0.444469
+  type: 'test'
+  ...
+# Subtest: formatSignedAmount keeps sign semantics: plus for gains, minus for losses, dash for null
+ok 415 - formatSignedAmount keeps sign semantics: plus for gains, minus for losses, dash for null
+  ---
+  duration_ms: 0.464097
+  type: 'test'
+  ...
+# Subtest: formatReturnPct shows dash for null and appends percent
+ok 416 - formatReturnPct shows dash for null and appends percent
+  ---
+  duration_ms: 0.250075
+  type: 'test'
+  ...
+# Subtest: pnlTone maps sign to win / loss / flat color semantics
+ok 417 - pnlTone maps sign to win / loss / flat color semantics
+  ---
+  duration_ms: 0.133724
+  type: 'test'
+  ...
+# Subtest: truncateReasonDetail truncates to 60 chars with ellipsis and returns null for empty
+ok 418 - truncateReasonDetail truncates to 60 chars with ellipsis and returns null for empty
+  ---
+  duration_ms: 0.142287
+  type: 'test'
+  ...
+# Subtest: collectExecutingBookStrategyIds only includes members of execution-enabled books
+ok 419 - collectExecutingBookStrategyIds only includes members of execution-enabled books
+  ---
+  duration_ms: 0.200459
+  type: 'test'
+  ...
+# Subtest: collectExecutingBookStrategyIds handles empty and malformed input
+ok 420 - collectExecutingBookStrategyIds handles empty and malformed input
+  ---
+  duration_ms: 0.105865
+  type: 'test'
+  ...
+# Subtest: shadowTotalPages computes page count with a minimum of one
+ok 421 - shadowTotalPages computes page count with a minimum of one
+  ---
+  duration_ms: 0.114134
+  type: 'test'
+  ...
+# Subtest: new DICT keys (shadow_ / plan_origin_signal* / subs_r2_*) are bilingual and non-empty
+ok 422 - new DICT keys (shadow_ / plan_origin_signal* / subs_r2_*) are bilingual and non-empty
+  ---
+  duration_ms: 3.65082
+  type: 'test'
+  ...
+# Subtest: MANUAL + 账户已冻结 renders account-frozen hold label in zh and en
+ok 423 - MANUAL + 账户已冻结 renders account-frozen hold label in zh and en
+  ---
+  duration_ms: 1.130466
+  type: 'test'
+  ...
+# Subtest: MANUAL + 交易未开启或已暂停 renders trade-not-running hold label in zh and en
+ok 424 - MANUAL + 交易未开启或已暂停 renders trade-not-running hold label in zh and en
+  ---
+  duration_ms: 0.189073
+  type: 'test'
+  ...
+# Subtest: MANUAL without detail or with blank detail stays awaiting manual confirmation
+ok 425 - MANUAL without detail or with blank detail stays awaiting manual confirmation
+  ---
+  duration_ms: 0.216874
+  type: 'test'
+  ...
+# Subtest: AUTO_REJECTED keeps its enum label in zh and en regardless of detail
+ok 426 - AUTO_REJECTED keeps its enum label in zh and en regardless of detail
+  ---
+  duration_ms: 0.155534
+  type: 'test'
+  ...
+# Subtest: hold keywords do not affect other enum reasons; unknown reasons fall back to raw code
+ok 427 - hold keywords do not affect other enum reasons; unknown reasons fall back to raw code
+  ---
+  duration_ms: 0.474483
+  type: 'test'
+  ...
+# Subtest: SHADOW_HOLD_LABELS entries are bilingual and non-empty
+ok 428 - SHADOW_HOLD_LABELS entries are bilingual and non-empty
+  ---
+  duration_ms: 0.299228
+  type: 'test'
+  ...
+# Subtest: each default prefix matches an anchored, case-insensitive label
+ok 429 - each default prefix matches an anchored, case-insensitive label
+  ---
+  duration_ms: 1.317924
+  type: 'test'
+  ...
+# Subtest: matching is case-insensitive
+ok 430 - matching is case-insensitive
+  ---
+  duration_ms: 0.242528
+  type: 'test'
+  ...
+# Subtest: non-test labels are not matched
+ok 431 - non-test labels are not matched
+  ---
+  duration_ms: 0.16726
+  type: 'test'
+  ...
+# Subtest: empty / null / undefined labels are not test connections
+ok 432 - empty / null / undefined labels are not test connections
+  ---
+  duration_ms: 0.138773
+  type: 'test'
+  ...
+# Subtest: testnet-style naming is a real connection, stricter than the backend script
+ok 433 - testnet-style naming is a real connection, stricter than the backend script
+  ---
+  duration_ms: 0.19403
+  type: 'test'
+  ...
+# Subtest: TEST_CONNECTION_PREFIXES matches the backend cleanup script defaults
+ok 434 - TEST_CONNECTION_PREFIXES matches the backend cleanup script defaults
+  ---
+  duration_ms: 1.009242
+  type: 'test'
+  ...
+# Subtest: URL round trip: filters and pagination map back to the same values
+ok 435 - URL round trip: filters and pagination map back to the same values
+  ---
+  duration_ms: 2.490106
+  type: 'test'
+  ...
+# Subtest: defaults are not written into the URL
+ok 436 - defaults are not written into the URL
+  ---
+  duration_ms: 0.311431
+  type: 'test'
+  ...
+# Subtest: URL values outside the whitelist fall back to defaults
+ok 437 - URL values outside the whitelist fall back to defaults
+  ---
+  duration_ms: 0.352419
+  type: 'test'
+  ...
+# Subtest: date range accepts real yyyy-MM-dd values only
+ok 438 - date range accepts real yyyy-MM-dd values only
+  ---
+  duration_ms: 0.188483
+  type: 'test'
+  ...
+# Subtest: pagination: page beyond 0 is kept; size accepts 20/50/100 only
+ok 439 - pagination: page beyond 0 is kept; size accepts 20/50/100 only
+  ---
+  duration_ms: 0.306077
+  type: 'test'
+  ...
+# Subtest: buildTradeQuery omits empty values and default archived
+ok 440 - buildTradeQuery omits empty values and default archived
+  ---
+  duration_ms: 0.323048
+  type: 'test'
+  ...
+# Subtest: buildTradeQuery trims the instrument filter
+ok 441 - buildTradeQuery trims the instrument filter
+  ---
+  duration_ms: 0.236932
+  type: 'test'
+  ...
+# Subtest: buildTradeQuery forwards date range and sort direction
+ok 442 - buildTradeQuery forwards date range and sort direction
+  ---
+  duration_ms: 0.180994
+  type: 'test'
+  ...
+# Subtest: hasActiveTradeFilters ignores pagination and counts archived=non-default
+ok 443 - hasActiveTradeFilters ignores pagination and counts archived=non-default
+  ---
+  duration_ms: 0.517304
+  type: 'test'
+  ...
+# Subtest: periodTierOf maps the nine intervals to the four tiers
+ok 444 - periodTierOf maps the nine intervals to the four tiers
+  ---
+  duration_ms: 1.298774
+  type: 'test'
+  ...
+# Subtest: intervalWithTier appends the localized tier label
+ok 445 - intervalWithTier appends the localized tier label
+  ---
+  duration_ms: 0.235541
+  type: 'test'
+  ...
+# Subtest: defaultTradeName joins strategy, instrument and interval
+ok 446 - defaultTradeName joins strategy, instrument and interval
+  ---
+  duration_ms: 0.201239
+  type: 'test'
+  ...
+# Subtest: grossPnlText sums realized and unrealized from decimal strings
+ok 447 - grossPnlText sums realized and unrealized from decimal strings
+  ---
+  duration_ms: 0.467283
+  type: 'test'
+  ...
+# Subtest: netPnlText subtracts fees
+ok 448 - netPnlText subtracts fees
+  ---
+  duration_ms: 0.309108
+  type: 'test'
+  ...
+# Subtest: profitFactorText handles ratios, infinity and missing values
+ok 449 - profitFactorText handles ratios, infinity and missing values
+  ---
+  duration_ms: 0.188338
+  type: 'test'
+  ...
+# Subtest: pnlText / pnlToneClass format and color summary values
+ok 450 - pnlText / pnlToneClass format and color summary values
+  ---
+  duration_ms: 0.307207
+  type: 'test'
+  ...
+# Subtest: tradeWinRateText divides winCount by closedTrades
+ok 451 - tradeWinRateText divides winCount by closedTrades
+  ---
+  duration_ms: 0.236327
+  type: 'test'
+  ...
+# Subtest: tradeStatusTone maps each status to a badge tone
+ok 452 - tradeStatusTone maps each status to a badge tone
+  ---
+  duration_ms: 0.389329
+  type: 'test'
+  ...
+# Subtest: tradeStatusBadgeClass renders badge modifiers and full tone map is stable
+ok 453 - tradeStatusBadgeClass renders badge modifiers and full tone map is stable
+  ---
+  duration_ms: 1.259924
+  type: 'test'
+  ...
+# Subtest: parseArchivedFilter accepts only false / true / all
+ok 454 - parseArchivedFilter accepts only false / true / all
+  ---
+  duration_ms: 0.23277
+  type: 'test'
+  ...
+# Subtest: tradeAmountDisplay separates sub-quota and whole-bucket views
+ok 455 - tradeAmountDisplay separates sub-quota and whole-bucket views
+  ---
+  duration_ms: 0.153013
+  type: 'test'
+  ...
+# Subtest: fillTemplate replaces named placeholders and keeps unknown ones
+ok 456 - fillTemplate replaces named placeholders and keeps unknown ones
+  ---
+  duration_ms: 0.2258
+  type: 'test'
+  ...
+# Subtest: ema seeds with first value and converges toward constant input
+ok 457 - ema seeds with first value and converges toward constant input
+  ---
+  duration_ms: 1.651723
+  type: 'test'
+  ...
+# Subtest: ema reacts to a step with exponential decay
+ok 458 - ema reacts to a step with exponential decay
+  ---
+  duration_ms: 0.335506
+  type: 'test'
+  ...
+# Subtest: macd warms up after slow period and yields aligned arrays
+ok 459 - macd warms up after slow period and yields aligned arrays
+  ---
+  duration_ms: 0.383413
+  type: 'test'
+  ...
+# Subtest: macd on rising series ends with positive dif
+ok 460 - macd on rising series ends with positive dif
+  ---
+  duration_ms: 0.228171
+  type: 'test'
+  ...
+# Subtest: framesToSendOnOpen: candle subscriptions first, then the chart frame (stable order)
+ok 461 - framesToSendOnOpen: candle subscriptions first, then the chart frame (stable order)
+  ---
+  duration_ms: 1.678328
+  type: 'test'
+  ...
+# Subtest: re-subscribing the same instrument/interval keeps one entry
+ok 462 - re-subscribing the same instrument/interval keeps one entry
+  ---
+  duration_ms: 0.25911
+  type: 'test'
+  ...
+# Subtest: unsubscribe removes the candle subscription before a reconnect
+ok 463 - unsubscribe removes the candle subscription before a reconnect
+  ---
+  duration_ms: 0.27933
+  type: 'test'
+  ...
+# Subtest: without a chart subscription only candle frames are sent
+ok 464 - without a chart subscription only candle frames are sent
+  ---
+  duration_ms: 0.276277
+  type: 'test'
+  ...
+# Subtest: updating the chart frame replaces it and clear() resets everything
+ok 465 - updating the chart frame replaces it and clear() resets everything
+  ---
+  duration_ms: 0.22567
+  type: 'test'
+  ...
+1..465
+# tests 465
+# suites 0
+# pass 464
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 2151.844827
