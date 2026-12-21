@@ -1,9 +1,9 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: READY_FOR_REVIEW
-status: IMPLEMENTING
-iteration: 22
+phase: ITERATING
+status: CHANGES_REQUESTED
+iteration: 23
 planning_source: PIR
 acp_source: null
 objective: 让用户从账户、指标、策略和新建交易的正常入口启停数字货币交易，验证模拟成交并接通经对账验证的实盘执行。
@@ -69,9 +69,9 @@ artifacts:
   plan: plan.md
   implementation_prompt: implementation-prompt.md
   acp_plan: null
-  repair_prompt: iterations/022/repair-prompt.md
-  implementation_report: iterations/022/implementation-report.md
-  review_report: iterations/021/review-report.md
+  repair_prompt: iterations/023/repair-prompt.md
+  implementation_report: null
+  review_report: iterations/022/review-report.md
 history:
   - iteration: 1
     conclusion: CHANGES_REQUESTED
@@ -307,7 +307,19 @@ history:
     closed_findings: [F-22, F-23, F-24, F-25, F-27, F-28]
     open_findings: [F-26, F-29, F-30, F-31, F-32, F-33]
     executor_score: 76
-next_action: 第 22 轮实施完成，等待独立 A 评审：B 已按 iterations/022/repair-prompt.md 修复 F-29、F-30、F-31、F-32（P1）、F-26 残余与 F-33（P2），并处理 O-3 至 O-6（R22-1/AC-5、R22-2/AC-6），源码提交 d954376，实施报告与证据在 iterations/022/。B 自验（非 A 实跑）：Java 1486 run / 0 fail / 0 error / 0 skip；Python 全量 1156 例中 1153 passed / 0 failed / 3 skipped（既有环境跳过），隔离库集成 36 passed；Web 465 tests 中 464 pass / 0 fail / 1 skip，tsc、eslint、构建通过；离线全链路 13 场景 215 项检查 215 pass / 0 fail（仅回环假交易所与测试凭据）；新增关键测试在 ef0c451 旧实现上会失败（Java 25 例中 20 例、Python 14 例中 9 例）。实施中 B 对自身设计做了两次收紧并发回返工，均记录在报告。用户 2026-12-21 决定此后正式按 PIR 3.3.0 走：本批次为 2.3.0 旧批次，不能原位升级，请 A 在本轮评审并提交评审文档后新建 pir_version 为 3.3.0 的批次接续（沿用本批次目标、验收标准、约束与基线并引用本批次，规划时写明批次文档的提交约定），下一轮派工按 3.3.0 模板带时间预估与绑定。下一步由独立 A 执行第 22 轮评审并出具 iterations/022/review-report.md。AC-7 仍 UNVERIFIED，不进行真实下单，不使用真实凭据。
+  - iteration: 22
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/023/repair-prompt.md
+    implementation_report: iterations/022/implementation-report.md
+    review_report: iterations/022/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3, AC-4]
+    failed_criteria: [AC-5, AC-6]
+    passed_round_items: []
+    failed_round_items: [R22-1, R22-2]
+    closed_findings: [F-26, F-30, F-31, F-32]
+    open_findings: [F-29, F-33, F-34, F-35, F-36, F-37]
+    executor_score: 80
+next_action: B 执行第 23 轮修复（R23-1 F-29 残余/F-34/F-36/O-7，R23-2 F-37/F-35）；按 iterations/023/repair-prompt.md 完成后重新送 A 评审。AC-7 保持 UNVERIFIED，不真实下单、不使用真实凭据。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
 blocker: null
