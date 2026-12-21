@@ -1,0 +1,7 @@
+# r22 main: Python real-execution integration on B's isolated PostgreSQL on final r22 tree (B)
+# date: 2026-12-21T10:34+08:00 (after T-02 rework)
+# db: docker tradepulse-r22-b-pg (postgres:16-alpine) 127.0.0.1:55438, V1..V69 applied via psql (69 files); throwaway test credentials; loopback fakes only; the fake consume emulates Java locking with real SQL (FOR UPDATE on the intent row before the CAS)
+# cmd (runtime/python): PG_DSN=postgresql://postgres:***@127.0.0.1:55438/tradepulse_r22b .venv/bin/python -m pytest -q -rs tests/test_real_execution_integration.py -m integration
+....................................                                     [100%]
+36 passed in 40.70s
+# exit=0

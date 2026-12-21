@@ -1,0 +1,4 @@
+# r22 main: Web eslint on changed files (B)
+# date: 2026-12-21T11:43:54+08:00
+# cmd: npx eslint src/shared/enumLabels.ts src/features/trades/components/TradeDetail.tsx tests/realExecution.test.ts
+# exit=0

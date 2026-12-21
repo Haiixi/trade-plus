@@ -1,0 +1,8 @@
+# r22 main: Python focused set on final r22 tree (B)
+# date: 2026-12-21T10:34+08:00 (after T-02 rework); loopback fakes only, no PostgreSQL
+# cmd (runtime/python): .venv/bin/python -m pytest -q -rs tests/test_admission_api.py tests/test_deepcoin_adapter.py tests/test_real_execution_state_machine.py tests/test_deepcoin_fake_server.py tests/test_real_execution_legacy_isolation.py
+........................................................................ [ 36%]
+........................................................................ [ 72%]
+......................................................                   [100%]
+198 passed in 25.71s
+# exit=0
