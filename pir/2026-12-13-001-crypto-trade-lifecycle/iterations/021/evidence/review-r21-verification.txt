@@ -1,0 +1,41 @@
+第 21 轮独立 A 评审：本地可执行核验摘要（2026-12-21 CST）
+
+结论：CHANGES_REQUESTED；完整理由和源码位置见 ../review-report.md。本文件只记录 A 本轮实际运行和读取到的边界，不把 B 的日志冒充 A 实跑。
+
+一、Git 与送审核验
+- 评审开始时本地 HEAD 与 origin/features/261213-trend-smc-full-chain 均为 8ea987020633b2441a2096600f2a31997efd9e21。
+- 送审源码 318c2abc8d92c2ea95e438e1770018e7c8aecc1e，父 9a5cd55538ea7e65acbc7a21594ba06730756185。
+- git diff --shortstat 9a5cd55..318c2ab：53 files changed, 7687 insertions(+), 479 deletions(-)。
+- 开工 git status：仅 pir/.../state.yaml 的 A 评审中修改；另见 4 个未跟踪的 tradepulse-bootstrap/%SystemDrive%/ProgramData/Microsoft/Windows/Caches/*.db（不属送审源码，不提交）。
+
+二、A 独立运行的 Python 聚焦测试
+- 最终成功日志副本源：%TEMP%\\pir-r21-python-uv.log；原始尾部为 184 passed in 387.56s (0:06:27)，exit 0。
+- A 使用 uv 临时隔离环境运行 Python focused 集合（未改业务源码）。早先直接调用运行环境 .venv 的尝试因本机缺 psycopg libpq 而收集失败，未计作测试结果；改用 uv 隔离依赖后 184 项通过。
+- 该结果证明所跑的纯协议/状态机用例通过；不覆盖 Java/Spring、Testcontainers PostgreSQL 集成、Web 或真实交易所。
+
+三、A 独立尝试 Java 全量
+- 使用本机 JDK 25 执行 mvn -o -B -pl tradepulse-bootstrap test，日志 %TEMP%\\pir-r21-java-full.log。
+- 结果：Tests run: 1397, Failures: 8, Errors: 737, Skipped: 0；BUILD FAILURE。
+- errors 大量为 Testcontainers 无法发现 Docker/PostgreSQL（例如 IllegalState Previous attempts to find a Docker environment failed）；failures 为未修改的 Chart worker/环境相关既有用例。因环境原因不能证明或否定本轮 Java 全量，不将其表述为代码回归。
+- B 的 Java 证据自报全量 1443/0/0/0、focused 146/0/0/0；A 核对日志结构和计数，但未在本机独立复现。
+
+四、A 读取的 B 自验证据（非 A 复跑）
+- r21-main-java-focused.txt：Failures 0 / Errors 0 / Skipped 0；
+- r21-main-java-full.txt：Failures 0 / Errors 0 / Skipped 0；
+- r21-main-python-focused.txt：184 passed；
+- r21-main-python-integration.txt：24 passed；
+- r21-main-python-full-pg.txt：1127 passed / 3 skipped；
+- r21-main-chain-console.txt：13 场景、215 项检查全部通过；
+- r21-web-node-test.txt：464 tests / 463 pass / 0 fail / 1 skipped；
+- r21-web-tsc.txt、r21-main-web-eslint.txt、r21-main-web-build.txt：B 自报通过。
+
+五、A 直接核对的源码调用链（决定本轮结论）
+- Java 准入 evaluate 与 issue 分处控制器 :85/:91 两个调用；issue 在新事务中重新读取门禁并保存为新快照，consume 只比较快照：F-29。
+- OrderRiskEvaluator 真实模式仍从 position_allocations 读取分仓比例、杠杆和 riskTier（:186-195/:225-229）；permit gate 未纳入该表，更新入口也不撤销 token：F-30。
+- resolvePrice 的新鲜期上限为 max(3×周期,5分钟)（:971-994）；permit 只存价格并 TTL 30 秒，consume 只比较价格相等和 token 是否过期，不复核新鲜期；Python 本地守卫与交易所快照也不读行情：F-31。
+- admission_api.consume_order 在 HTTP 异常时返回 CONSUME_UNAVAILABLE（:207-234，超时下限 5 秒）；real_execution.py 在 :967-987 对 UNAVAILABLE 读库，若当前不是已消费 SENDING 就调用 _reject_real_intent；后者先 db.reject_order(...)，再以 expected_state=PENDING 尝试把 intent 写 REJECTED（:176-195）。Java 若在客户端超时后稍晚提交 SENDING，则订单 REJECTED 与意图 SENDING/后续 UNKNOWN 永久分叉：F-32。
+- 恢复路径按 created_at 扫全量成交且读失败无退避（Python 子审 + 源码核对）：F-33（P2）。
+
+六、限制
+- 本机无可用 Docker/PostgreSQL、未运行 Web e2e、未使用任何真实凭据或真实交易所。
+- 上述 F-29 至 F-32 由确定的调用顺序和事务边界直接判定；A 未改源码，也未伪造并发数据库重现。B 按要求应在下一轮补回归/Fault Injection 证据。
