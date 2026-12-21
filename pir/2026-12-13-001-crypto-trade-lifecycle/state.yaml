@@ -1,8 +1,8 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: ITERATING
-status: CHANGES_REQUESTED
+phase: READY_FOR_REVIEW
+status: IMPLEMENTING
 iteration: 23
 planning_source: PIR
 acp_source: null
@@ -11,7 +11,7 @@ workspace:
   root: "."
   branch: features/261213-trend-smc-full-chain
   base_revision: be198625602b82572dfd27949afd4f08a233f338
-  current_revision: d9543760720dea51150e557558f281e76dc7656d
+  current_revision: c43528f1002ea0f11b16b4eb4c2e3a1b00a5ccdd
   baseline_dirty_files:
     - gui-test-screenshots-r11/
     - gui-test-screenshots-r2/
@@ -70,7 +70,7 @@ artifacts:
   implementation_prompt: implementation-prompt.md
   acp_plan: null
   repair_prompt: iterations/023/repair-prompt.md
-  implementation_report: null
+  implementation_report: iterations/023/implementation-report.md
   review_report: iterations/022/review-report.md
 history:
   - iteration: 1
@@ -319,7 +319,7 @@ history:
     closed_findings: [F-26, F-30, F-31, F-32]
     open_findings: [F-29, F-33, F-34, F-35, F-36, F-37]
     executor_score: 80
-next_action: B 执行第 23 轮修复（R23-1 F-29 残余/F-34/F-36/O-7，R23-2 F-37/F-35）；按 iterations/023/repair-prompt.md 完成后重新送 A 评审。AC-7 保持 UNVERIFIED，不真实下单、不使用真实凭据。
+next_action: 第 23 轮实施报告已提交并推送（源码 c43528f1002ea0f11b16b4eb4c2e3a1b00a5ccdd，R23-1/R23-2 B 自验均 PASS，详见 iterations/023/implementation-report.md）；等待独立 A 评审第 23 轮交付并给出正式结论。AC-7 保持 UNVERIFIED，不真实下单、不使用真实凭据。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
 blocker: null

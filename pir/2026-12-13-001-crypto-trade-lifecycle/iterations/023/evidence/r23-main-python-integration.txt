@@ -1,0 +1,8 @@
+# r23 main: Python real-execution integration on B isolated PostgreSQL V1..V70 (B)
+# date: 2026-12-21T19:25+08:00
+# db: docker tradepulse-r23-b-pg (postgres:16-alpine) 127.0.0.1:55433/tradepulse_r23b, V1..V70 applied via psql (70 files); throwaway test credentials; loopback fakes only; fake consume emulates Java locking with real SQL (FOR UPDATE/SHARE)
+# cmd (runtime/python): PG_DSN=postgresql://postgres:***@127.0.0.1:55433/tradepulse_r23b .venv/bin/python -m pytest -q -rs tests/test_real_execution_integration.py -m integration -s
+......................................................r23 reconcile latency (real PG): single-intent budget round=0.0909s calls=4; limit=4 round=0.3297s calls=16
+.
+55 passed in 56.57s
+# exit=0
