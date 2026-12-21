@@ -682,6 +682,9 @@ public class PaperService {
         if (orderSubmitIntentRepository.findByOrderId(order.getId()).isPresent()) {
             return;
         }
+        // F-34 R24-2：与 issue/consume 共用资金桶桶级串行化。必须在意图落库前锁桶行，
+        // 否则目标事务完成最终复核后、本写者提交前可插入新意图/持仓，使已签发许可绕过预算复算。
+        lockBucketForRealIntent(order, task);
         AdmissionSnapshot snapshot = admissionResult.snapshot();
         BigDecimal contracts = new BigDecimal(snapshot.contracts());
         BigDecimal contractValue = new BigDecimal(snapshot.ctVal());
@@ -719,6 +722,35 @@ public class PaperService {
         intent.setRefPrice(refPrice);
         intent.setEstMargin(estMargin);
         orderSubmitIntentRepository.save(intent);
+    }
+
+    /**
+     * F-34 R24-2：按与准入完全一致的优先级解析并锁定真实意图归属的资金桶行
+     * （{@code PESSIMISTIC_WRITE} / {@code SELECT ... FOR UPDATE}）：
+     * {@code order.allocationId} → {@code task.allocationId} → 同账户同策略回退桶。
+     * 只锁定已存在的桶行，不存在时不凭空建桶（与准入 bucketRow=null 口径一致）。
+     *
+     * <p>锁域/锁序：调用点位于订单 {@code saveAndFlush} 之后、意图插入之前；订单插入的
+     * {@code trade_tasks} 外键校验只取 {@code KEY SHARE}（与 {@code FOR SHARE} 兼容），
+     * 本方法只新增桶行排他锁，不反向锁定交易行或既有意图行。issue/consume 为
+     * {@code trade_tasks FOR SHARE → 意图行 FOR UPDATE → ... → strategy_allocations FOR SHARE}；
+     * {@code TradeTaskService.disable} 为 {@code trade_tasks FOR NO KEY UPDATE → 本交易意图
+     * FOR UPDATE → （平仓）本方法桶行 FOR UPDATE}；写者为
+     * {@code trade_tasks 外键 KEY SHARE → 桶行 FOR UPDATE → 新意图 INSERT}，均同向，无环等待。
+     */
+    private void lockBucketForRealIntent(Order order, TradeTask task) {
+        if (order.getAllocationId() != null) {
+            allocationRepository.findByIdForUpdate(order.getAllocationId());
+            return;
+        }
+        if (task.getAllocationId() != null) {
+            allocationRepository.findByIdForUpdate(task.getAllocationId());
+            return;
+        }
+        if (task.getAccountId() != null && task.getStrategyId() != null) {
+            allocationRepository.findByAccountIdAndStrategyIdForUpdate(
+                    task.getAccountId(), task.getStrategyId());
+        }
     }
 
     private static String padBase36(long value) {

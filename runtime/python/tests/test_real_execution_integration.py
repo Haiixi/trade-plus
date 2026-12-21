@@ -1503,6 +1503,229 @@ def test_apply_perp_fill_books_held_for_non_usdt_and_overfill(fx: _Fixture):
     assert _fills(conn, order2_id) == []
 
 
+@pytest.mark.parametrize("allocation_mode", ["explicit", "null_fallback"])
+def test_apply_perp_fill_waits_for_bucket_lock_and_books_cross_contract_pg(
+    fx: _Fixture, allocation_mode
+):
+    """F-34：apply_perp_fill 在 intent→accounts→orders 之后锁桶行（显式
+    allocation 或 task allocation NULL 回退同账户同策略桶），跨合约共享同桶；
+    持锁期间阻塞，释放后入账且不重复。"""
+    conn = fx.conn
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT id FROM strategy_allocations WHERE account_id = %s",
+            (fx.account_id,),
+        )
+        bucket_id = int(cur.fetchone()["id"])
+        cur.execute(
+            "SELECT strategy_id FROM trade_tasks WHERE id = %s",
+            (fx.trade_task_id,),
+        )
+        task_strategy_id = int(cur.fetchone()["strategy_id"])
+    conn.commit()
+
+    eth_instrument = "BINANCE:SWAP:ETH-USDT"
+    cl_id = _client_order_id()
+    ord_id = f"ord-lock-{fx.suffix}"
+    order_id, intent_id, _ = fx.insert_order_intent(
+        conn,
+        contracts="3",
+        planned_base_qty="0.003",
+        state="OPEN",
+        order_status="SUBMITTED",
+        venue_order_id=ord_id,
+        client_order_id=cl_id,
+    )
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE order_submit_intents SET market_instrument_id = %s, "
+            "inst_id = 'ETH-USDT-SWAP' WHERE id = %s",
+            (eth_instrument, intent_id),
+        )
+        cur.execute(
+            "UPDATE orders SET instrument_id = %s WHERE id = %s",
+            (eth_instrument, order_id),
+        )
+        if allocation_mode == "null_fallback":
+            cur.execute(
+                "UPDATE trade_tasks SET allocation_id = NULL WHERE id = %s",
+                (fx.trade_task_id,),
+            )
+            cur.execute(
+                "UPDATE order_submit_intents SET allocation_id = NULL WHERE id = %s",
+                (intent_id,),
+            )
+            cur.execute(
+                "UPDATE orders SET allocation_id = NULL WHERE id = %s",
+                (order_id,),
+            )
+            existing_allocation = None
+        else:
+            existing_allocation = bucket_id
+        cur.execute(
+            """
+            INSERT INTO positions (
+                account_id, instrument_id, allocation_id, quantity, avg_price,
+                strategy_id, direction, leverage, margin, trade_task_id
+            ) VALUES (
+                %s, %s, %s, 0.001, 100000, %s, 'LONG', 5, 20, %s
+            )
+            """,
+            (
+                fx.account_id,
+                MARKET_INSTRUMENT,
+                existing_allocation,
+                task_strategy_id,
+                fx.trade_task_id,
+            ),
+        )
+    conn.commit()
+
+    fill = {
+        "tradeId": f"{fx.suffix}-lock-fill",
+        "ordId": ord_id,
+        "clOrdId": cl_id,
+        "fillPx": "100000",
+        "fillSz": "3",
+        "feeCcy": "USDT",
+        "fee": "0.09",
+        "side": "buy",
+        "posSide": "long",
+        "instId": "ETH-USDT-SWAP",
+    }
+    blocker_conn = _pg_connect()
+    worker_conn = _pg_connect()
+    thread: threading.Thread | None = None
+    try:
+        worker_pid = _backend_pid(worker_conn)
+        with worker_conn.cursor() as cur:
+            # 防止任何异常情况下测试无限等待锁。
+            cur.execute("SET statement_timeout = '15s'")
+        worker_conn.commit()
+        started = threading.Event()
+        done = threading.Event()
+        outcome: dict[str, Any] = {}
+
+        def run_apply() -> None:
+            started.set()
+            try:
+                outcome["result"] = db.apply_perp_fill(worker_conn, intent_id, fill)
+            except BaseException as ex:  # noqa: BLE001
+                outcome["error"] = ex
+            finally:
+                done.set()
+
+        thread = threading.Thread(target=run_apply, daemon=True)
+        with blocker_conn.cursor() as cur:
+            cur.execute(
+                "SELECT id FROM strategy_allocations WHERE id = %s FOR UPDATE",
+                (bucket_id,),
+            )
+            assert cur.fetchone() is not None
+        thread.start()
+        assert started.wait(timeout=5.0)
+        _wait_for_pg_lock_wait(
+            fx.conn,
+            pid=worker_pid,
+            query_like="%strategy_allocations%",
+            timeout=5.0,
+        )
+        assert not done.is_set()
+        assert thread.is_alive()
+
+        blocker_conn.rollback()
+        assert done.wait(timeout=10.0)
+        thread.join(timeout=5.0)
+        assert not thread.is_alive()
+        assert "error" not in outcome, outcome.get("error")
+        assert outcome["result"] == "APPLIED"
+    finally:
+        # 先释放桶锁，再等待 worker 线程结束；即使断言/异常提前退出也不永久持锁。
+        if not blocker_conn.closed:
+            try:
+                blocker_conn.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+            blocker_conn.close()
+        if thread is not None:
+            thread.join(timeout=5.0)
+        if not worker_conn.closed:
+            try:
+                worker_conn.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+            worker_conn.close()
+
+    intent = _fetch_intent(conn, intent_id)
+    assert D(str(intent["filled_contracts"])) == D("3")
+    assert D(str(intent["fee_total"])) == D("0.09")
+    assert intent["fee_ccy"] == "USDT"
+    fills = _fills(conn, order_id)
+    assert len(fills) == 1
+    assert fills[0]["venue_trade_id"] == fill["tradeId"]
+    assert fills[0]["contracts"] == D("3")
+    expected_allocation = bucket_id if allocation_mode == "explicit" else None
+    positions = _positions(conn, fx.account_id)
+    assert len(positions) == 2
+    by_instrument = {row["instrument_id"]: row for row in positions}
+    assert set(by_instrument) == {MARKET_INSTRUMENT, eth_instrument}
+    assert by_instrument[MARKET_INSTRUMENT]["allocation_id"] == expected_allocation
+    assert by_instrument[MARKET_INSTRUMENT]["quantity"] == D("0.001")
+    assert by_instrument[eth_instrument]["allocation_id"] == expected_allocation
+    assert by_instrument[eth_instrument]["trade_task_id"] == fx.trade_task_id
+    assert by_instrument[eth_instrument]["direction"] == "LONG"
+    assert by_instrument[eth_instrument]["quantity"] == D("0.003")
+    assert by_instrument[eth_instrument]["margin"] == D("60")
+    assert _cash(conn, fx.account_id) == D("1000") - D("60") - D("0.09")
+
+    # 同一 tradeId 重复推送：唯一索引/去重返回 DUPLICATE，不重复建仓。
+    assert db.apply_perp_fill(conn, intent_id, fill) == "DUPLICATE"
+    assert len(_fills(conn, order_id)) == 1
+    assert len(_positions(conn, fx.account_id)) == 2
+
+
+def test_apply_perp_fill_without_allocation_or_task_skips_bucket_lock_pg(
+    fx: _Fixture,
+):
+    """意图无 allocation_id 且无 trade_task_id：不属 F-34 贡献者，不锁桶也能入账。"""
+    conn = fx.conn
+    order_id, intent_id, cl_id = fx.insert_order_intent(
+        conn,
+        state="OPEN",
+        order_status="SUBMITTED",
+        venue_order_id="ord-no-bucket",
+    )
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE order_submit_intents SET allocation_id = NULL, trade_task_id = NULL "
+            "WHERE id = %s",
+            (intent_id,),
+        )
+        cur.execute(
+            "UPDATE orders SET allocation_id = NULL, trade_task_id = NULL WHERE id = %s",
+            (order_id,),
+        )
+    conn.commit()
+    fill = {
+        "tradeId": f"{fx.suffix}-no-bucket-fill",
+        "ordId": "ord-no-bucket",
+        "clOrdId": cl_id,
+        "fillPx": "100000",
+        "fillSz": "1",
+        "feeCcy": "USDT",
+        "fee": "0.03",
+        "side": "buy",
+        "posSide": "long",
+    }
+    assert db.apply_perp_fill(conn, intent_id, fill) == "APPLIED"
+    positions = _positions(conn, fx.account_id)
+    assert len(positions) == 1
+    assert positions[0]["allocation_id"] is None
+    assert positions[0]["trade_task_id"] is None
+    assert positions[0]["quantity"] == D("0.001")
+    assert _fills(conn, order_id)[0]["contracts"] == D("1")
+
+
 # ---------------------------------------------------------------------------
 # 8. 旧路径隔离（真实数据库）
 # ---------------------------------------------------------------------------
@@ -3771,8 +3994,8 @@ def test_r23_large_fills_budgeted_resumable_bounded_pg(
 def test_r23_history_bad_c_time_or_skew_continues_to_next_page_pg(
     fx: _Fixture, stack: _Stack, bad_kind
 ):
-    """history 首屏 cTime 为 0/非数字/乱序/时钟偏差余量内：不得提前停止，
-    继续 after 游标到下一页找到目标订单。"""
+    """history 首屏 cTime 为 0/非数字/乱序/时钟偏差：早停已移除，cTime
+    不决定停止，一律按 after 游标继续到下一页找到目标订单。"""
     conn = fx.conn
     created_at = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc)
     now = created_at + timedelta(seconds=10)
@@ -3835,9 +4058,11 @@ def test_r23_history_bad_c_time_or_skew_continues_to_next_page_pg(
     assert _post_count(stack) == 0
 
 
-def test_r23_history_safe_old_ordered_page_stops_early_pg(fx: _Fixture, stack: _Stack):
-    """history 首屏有效新→旧有序且最老严格早于 created_at - 300s：提前停止，
-    不请求第二页（目标在下一页也不被拉取）。"""
+def test_r24_history_old_ordered_full_page_continues_and_recovers_target_pg(
+    fx: _Fixture, stack: _Stack
+):
+    """第一页满页、旧且 cTime 新→旧有序的无关订单：不得早停，必须按
+    after=第一页最后 ordId 请求第二页并绑定目标 1500（确定性回归 F-38）。"""
     conn = fx.conn
     created_at = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc)
     now = created_at + timedelta(seconds=10)
@@ -3878,14 +4103,14 @@ def test_r23_history_safe_old_ordered_page_stops_early_pg(fx: _Fixture, stack: _
         )
         stack.fake.orders_by_cl[cl_id] = "1500"
     real_execution._reset_reconcile_rotation()
-    real_execution.reconcile_real_intents(conn, now=now)
+    assert real_execution.reconcile_real_intents(conn, now=now) == 1
     intent = _fetch_intent(conn, intent_id)
-    assert intent["state"] == "UNKNOWN"
-    assert _fetch_order(conn, order_id)["status"] == "SUBMITTED"
-    raw = intent["raw_last_response"]
-    assert raw["unknown_attempts"] == 1
-    assert "unknown_scan" not in raw
-    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/orders-history") == 1
+    assert intent["state"] == "CANCELED"
+    assert intent["venue_order_id"] == "1500"
+    order = _fetch_order(conn, order_id)
+    assert order["status"] == "CANCELLED"
+    assert order["venue_order_id"] == "1500"
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/orders-history") == 2
     assert _post_count(stack) == 0
 
 

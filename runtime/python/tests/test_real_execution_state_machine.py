@@ -64,12 +64,20 @@ class FakeConn:
     def __init__(self):
         self.commits = 0
         self.rollbacks = 0
+        self._after_rollback_hooks = []
+
+    def add_after_rollback(self, hook):
+        self._after_rollback_hooks.append(hook)
 
     def commit(self):
         self.commits += 1
 
     def rollback(self):
         self.rollbacks += 1
+        hooks = self._after_rollback_hooks
+        self._after_rollback_hooks = []
+        for hook in hooks:
+            hook()
 
 
 class FakeClient:
@@ -274,6 +282,8 @@ class FakeDb:
         self.position_quantity_override = None
         self.raise_unique_on_bind = False
         self.raise_unique_on_manual_bind = False
+        # 模拟 UniqueViolation 回滚后、fallback 写入前另一事务并发推进意图。
+        self.concurrent_after_unique_rollback = None
         self.apply_results = {}
         self.conn = FakeConn()
         self.consume_calls: list[tuple[int, str]] = []
@@ -455,11 +465,11 @@ class FakeDb:
             return False
         if expected_states is not None and intent["state"] not in expected_states:
             return False
-        if (
-            self.raise_unique_on_bind
-            and fields.get("venue_order_id") is not None
-            and fields.get("state") == "OPEN"
-        ):
+        if self.raise_unique_on_bind and fields.get("venue_order_id") is not None:
+            if self.concurrent_after_unique_rollback is not None:
+                hook = self.concurrent_after_unique_rollback
+                self.concurrent_after_unique_rollback = None
+                self.conn.add_after_rollback(lambda: hook(self))
             import psycopg
 
             raise psycopg.errors.UniqueViolation("duplicate venue_order_id")
@@ -1404,6 +1414,69 @@ def test_submit_venue_order_id_conflict_books_held(harness):
     real_execution.process_real_order(fake.conn, order)
     assert _intent_row(fake)["state"] == "BOOKING_HELD"
     assert _intent_row(fake)["last_reason"] == "VENUE_ORDER_ID_CONFLICT"
+
+
+@pytest.mark.parametrize(
+    "concurrent_state,concurrent_reason,concurrent_venue",
+    [
+        ("MANUAL_REVIEW", "SUBMIT_UNCERTAIN_MANUAL_REVIEW", None),
+        ("REJECTED", "MANUAL_REVIEW_NOT_SUBMITTED", None),
+        ("OPEN", None, "pre-bound-ord"),
+    ],
+)
+def test_venue_order_id_conflict_fallback_does_not_overwrite_concurrent_state(
+    harness, concurrent_state, concurrent_reason, concurrent_venue
+):
+    """UniqueViolation 回滚到 fallback 之间意图被并发推进：条件 CAS 不得
+    把 MANUAL_REVIEW/REJECTED/已绑定 OPEN 覆盖为 BOOKING_HELD，也不改绑订单。"""
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        created_at=NOW - timedelta(seconds=1000),
+        raw_last_response={
+            "unknown_reason": "TIMEOUT",
+            "unknown_search_attempted": [],
+            "concurrent": True,
+        },
+    )
+    fake.raise_unique_on_bind = True
+
+    def advance_after_unique_rollback(fake_db):
+        row = fake_db.intents[1]
+        row["state"] = concurrent_state
+        row["last_reason"] = concurrent_reason
+        row["last_detail"] = "concurrent advancement"
+        row["venue_order_id"] = concurrent_venue
+        row["raw_last_response"] = {"concurrent": True}
+        if concurrent_state == "OPEN":
+            fake_db.orders[10]["venue_order_id"] = concurrent_venue
+            fake_db.orders[10]["status"] = "SUBMITTED"
+
+    fake.concurrent_after_unique_rollback = advance_after_unique_rollback
+    target = _with_identity(
+        fake,
+        {
+            "ordId": "later-target",
+            "clOrdId": _intent_row(fake)["client_order_id"],
+            "state": "canceled",
+            "accFillSz": "0",
+        },
+    )
+    fake.client.list_history_results.append(ReadResult([target]))
+    real_execution._reset_reconcile_rotation()
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+
+    intent = _intent_row(fake)
+    assert intent["state"] == concurrent_state
+    assert intent["last_reason"] == concurrent_reason
+    assert intent["last_detail"] == "concurrent advancement"
+    assert intent["venue_order_id"] == concurrent_venue
+    assert "conflict" not in (intent["raw_last_response"] or {})
+    order = _order_row(fake)
+    assert order["venue_order_id"] == concurrent_venue
+    assert order["status"] == "SUBMITTED"
+    assert _place_calls(fake) == []
 
 
 def test_submit_intent_missing_rejects_zero_write(harness):
@@ -2811,9 +2884,9 @@ def test_unknown_scan_same_millisecond_full_page_fails_closed(harness):
     assert len(fake.client.calls) == calls_before
 
 
-def test_unknown_scan_history_stops_early_when_older_than_created_at(harness):
-    """history 由新到旧且 cTime 严格早于 created_at - 安全余量时提前终止，
-    不再请求更早历史页，并按既有退避重置扫描。"""
+def test_unknown_history_old_ordered_full_page_continues_until_empty_page(harness):
+    """history 满页且 cTime 旧且新→旧有序时也不得提前终止：按 after 游标
+    继续翻页，直到空页/非满页才按无匹配重置扫描。"""
     fake = harness
     fake.add_order()
     fake.add_intent(
@@ -2837,6 +2910,7 @@ def test_unknown_scan_history_stops_early_when_older_than_created_at(harness):
         for i in range(deepcoin.PAGE_LIMIT)
     ]
     fake.client.list_history_results.append(ReadResult(rows))
+    fake.client.list_history_results.append(ReadResult([]))
     real_execution._reset_reconcile_rotation()
 
     real_execution.reconcile_real_intents(fake.conn, now=NOW)
@@ -2846,7 +2920,10 @@ def test_unknown_scan_history_stops_early_when_older_than_created_at(harness):
         "list_pending",
         "list_fills",
         "list_history",
+        "list_history",
     ]
+    history_calls = [c for c in fake.client.calls if c[0] == "list_history"]
+    assert history_calls[1][2] == "901"  # 第一页最后 ordId
     raw = intent["raw_last_response"]
     assert raw["unknown_attempts"] == 1
     assert raw["unknown_next_retry_at"] == "2026-12-20T12:00:05.000Z"
@@ -3659,26 +3736,71 @@ def test_unknown_fills_cross_boundary_unique_count_bounded(harness, monkeypatch)
     assert _intent_row(fake)["state"] == "UNKNOWN"
 
 
-def test_history_oldest_c_time_helper_strict_conditions():
-    helper = real_execution._history_oldest_c_time_ms
-    assert helper([]) is None
-    assert helper(["not-dict"]) is None
-    assert helper([{"cTime": "3000"}, {"cTime": "2000"}, {"cTime": "2000"}, {"cTime": "1000"}]) == 1000
-    # 乱序（旧→新/增加）不允许提前停止。
-    assert helper([{"cTime": "1000"}, {"cTime": "2000"}]) is None
-    # 缺失/0/负数/布尔/非数字/非正均拒绝。
-    for bad in (None, 0, -1, True, False, "", "  ", "abc", "1.5", 1.5):
-        assert helper([{"cTime": bad}]) is None, bad
-    assert helper([{"ordId": "1"}]) is None
-    # 安全余量严格小于边界。
-    can_stop = real_execution._history_can_stop_early
-    assert can_stop(1000, 1000 + 300_000) is False
-    assert can_stop(999, 1000 + 300_000) is True
-    assert can_stop(None, 1000) is False
-    assert can_stop(1000, None) is False
-    assert can_stop(1000, 5000, skew_ms=4000) is False
-    assert can_stop(999, 5000, skew_ms=4000) is True
-    assert real_execution.HISTORY_EARLY_STOP_SKEW_MS == 300_000
+def test_unknown_history_old_ordered_full_pages_follow_after_cursor_until_non_full(
+    harness,
+):
+    """旧且新→旧有序的多个满页不会早停：按 after 游标续翻，轮预算耗尽保存
+    游标，下一轮继续直至非满页才按无匹配结束。"""
+    fake = harness
+    created_at = NOW - timedelta(seconds=1000)
+    created_ms = int(created_at.timestamp() * 1000)
+    fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        created_at=created_at,
+        raw_last_response={"unknown_reason": "TIMEOUT", "unknown_search_attempted": []},
+    )
+    old_base = created_ms - 1_000_000
+    page1 = [
+        _with_identity(
+            fake,
+            {
+                "ordId": str(5000 - i),
+                "clOrdId": f"OTHER{i:018d}"[:20],
+                "state": "filled",
+                "accFillSz": "0",
+                "cTime": str(old_base - i * 10),
+            },
+        )
+        for i in range(deepcoin.PAGE_LIMIT)
+    ]
+    page2 = [
+        _with_identity(
+            fake,
+            {
+                "ordId": str(4900 - i),
+                "clOrdId": f"PAGE2{i:017d}"[:20],
+                "state": "filled",
+                "accFillSz": "0",
+                "cTime": str(old_base - 100_000 - i * 10),
+            },
+        )
+        for i in range(deepcoin.PAGE_LIMIT)
+    ]
+    fake.client.list_history_results.append(ReadResult(page1))
+    fake.client.list_history_results.append(ReadResult(page2))
+    fake.client.list_history_results.append(ReadResult([]))
+    real_execution._reset_reconcile_rotation()
+
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "UNKNOWN"
+    raw = intent["raw_last_response"]
+    assert raw["unknown_scan"]["history_after"] == "4801"
+    assert raw["unknown_scan"]["history_pages"] == 2
+    assert "unknown_attempts" not in raw
+    history_calls = [c for c in fake.client.calls if c[0] == "list_history"]
+    assert [c[2] for c in history_calls] == [None, "4901"]
+
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "UNKNOWN"
+    raw = intent["raw_last_response"]
+    assert raw["unknown_attempts"] == 1
+    assert raw["unknown_next_retry_at"] == "2026-12-20T12:00:05.000Z"
+    assert "unknown_scan" not in raw
+    history_calls = [c for c in fake.client.calls if c[0] == "list_history"]
+    assert [c[2] for c in history_calls] == [None, "4901", "4801"]
 
 
 @pytest.mark.parametrize(
@@ -3688,6 +3810,8 @@ def test_history_oldest_c_time_helper_strict_conditions():
 def test_unknown_history_bad_c_time_or_skew_does_not_stop_early(
     harness, bad_kind
 ):
+    """history 首屏 cTime 异常/乱序/偏差：早停已移除，cTime 不决定停止，
+    一律按 after 游标继续翻页找到目标订单。"""
     fake = harness
     created_at = NOW - timedelta(seconds=1000)
     created_ms = int(created_at.timestamp() * 1000)
@@ -3724,7 +3848,7 @@ def test_unknown_history_bad_c_time_or_skew_does_not_stop_early(
                 row["cTime"] = "not-a-time"
             elif bad_kind == "unsorted":
                 # 前两行 cTime 由旧→新（乱序）。
-                rows_prev_fix = True
+                pass
             elif bad_kind == "skew":
                 # 全页新→旧有序，但最老值仅在 created_at 前 100s（<300s 余量）。
                 row["cTime"] = str(created_ms - 100_000)
@@ -3754,9 +3878,11 @@ def test_unknown_history_bad_c_time_or_skew_does_not_stop_early(
     assert len(history_calls) == 2
 
 
-def test_unknown_history_safe_old_ordered_page_stops_early_and_never_requests_next(
+def test_unknown_history_old_ordered_full_page_requests_next_and_recovers_target(
     harness,
 ):
+    """第一页满页、旧且 cTime 新→旧有序的无关订单：不得早停，必须请求
+    after=第一页最后 ordId 的下一页并绑定命中目标（确定性回归 F-38）。"""
     fake = harness
     created_at = NOW - timedelta(seconds=1000)
     created_ms = int(created_at.timestamp() * 1000)
@@ -3782,7 +3908,6 @@ def test_unknown_history_safe_old_ordered_page_stops_early_and_never_requests_ne
         for i in range(deepcoin.PAGE_LIMIT)
     ]
     fake.client.list_history_results.append(ReadResult(rows))
-    # 下一页本有目标，但安全提前停止后不应请求它。
     fake.client.list_history_results.append(
         ReadResult(
             [
@@ -3799,12 +3924,18 @@ def test_unknown_history_safe_old_ordered_page_stops_early_and_never_requests_ne
         )
     )
     real_execution._reset_reconcile_rotation()
-    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    assert real_execution.reconcile_real_intents(fake.conn, now=NOW) == 1
     intent = _intent_row(fake)
-    assert intent["state"] == "UNKNOWN"
-    assert len([c for c in fake.client.calls if c[0] == "list_history"]) == 1
-    assert intent["raw_last_response"]["unknown_attempts"] == 1
-    assert "unknown_scan" not in intent["raw_last_response"]
+    assert intent["state"] == "CANCELED"
+    assert intent["venue_order_id"] == "later-target"
+    assert intent["raw_last_response"]["ordId"] == "later-target"
+    assert _order_row(fake)["status"] == "CANCELLED"
+    history_calls = [c for c in fake.client.calls if c[0] == "list_history"]
+    assert len(history_calls) == 2
+    assert history_calls[0][2] is None
+    assert history_calls[1][2] == "4901"
+    assert _place_calls(fake) == []
+    assert fake.fills == []
 
 
 def test_reconcile_round_latency_bounded_with_slow_full_pages(harness, monkeypatch):

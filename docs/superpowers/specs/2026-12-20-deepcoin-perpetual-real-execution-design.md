@@ -1,7 +1,7 @@
 # Deepcoin USDT 永续真实执行准入与离线协议执行设计
 
 > 日期：2026-12-20（第 20 轮，PIR `2026-12-13-001-crypto-trade-lifecycle`）
-> 状态：契约与设计稿；本批目标为 AC-5（真实执行意图与 Deepcoin 永续准入）与 AC-6（离线协议路径订单生命周期）。第 21/22/23 轮增量见 §16/§17/§18；真实下单尚未开启，AC-7（真实网络验证）仍为未验证。
+> 状态：契约与设计稿；本批目标为 AC-5（真实执行意图与 Deepcoin 永续准入）与 AC-6（离线协议路径订单生命周期）。第 21/22/23 轮增量见 §16/§17/§18，第 24 轮修正见 §19；真实下单尚未开启，AC-7（真实网络验证）仍为未验证。
 > 范围：`tradepulse-bootstrap`（Java）、`runtime/python/tradepulse_runtime/execution_engine`、`scripts/e2e/deepcoin_fake_server.py`、`apps/web`。
 > 关联文档：[API](./2026-12-20-deepcoin-perpetual-real-execution-api.md) · [持仓按交易归属设计](./2026-12-19-trade-position-ownership-design.md)
 > 实现状态：J-A（基础）已落地迁移 V67/V68、实体与仓储、`DeepcoinSigner`/`DeepcoinClient`、Deepcoin 连接校验、交易保存时的 REAL 路由结构校验与视图字段；J-B 已落地统一准入服务 `RealExecutionAdmissionService`、路由服务 `RealExecutionRouteService`、enable 的 REAL 分支、订单落库钩子、信号计划轮询器、停用 REAL 语义与新增 REST 接口；Python 执行器/假服务与 Web 真实执行界面由各自实施者同步落地。
@@ -102,6 +102,8 @@ Python 调 Java 准入复用 `TRADEPULSE_RISK_API_BASE_URL`、`TRADEPULSE_INTERN
 
 订单对象字段：`instType,instId,tgtCcy,ccy,ordId,clOrdId,tag,px,sz,pnl,ordType,side,posSide,tdMode,accFillSz,fillPx,tradeId,fillSz,fillTime,avgPx,state,lever,tpTriggerPx,tpTriggerPxType,tpOrdPx,slTriggerPx,slTriggerPxType,slOrdPx,feeCcy,fee,rebateCcy,source,rebate,category,uTime,cTime`（个别版本含 `reduceOnly`、`rebate`）。订单状态：`live`(等待成交)、`partially_filled`(部分成交)、`filled`(完全成交)、`canceled`(撤单成功)。
 
+历史订单分页契约（第 24 轮 F-38 核实）：`GET /deepcoin/trade/orders-history` 的 `after` 是上一页最后一条 `ordId`，接口按 **`ordId` 倒序**返回；Python 客户端 `deepcoin.history_page(inst_id, after)` 以此游标请求并返回本页行、是否满页与末条 `ordId`（`next_after`）。接口不保证按 `cTime` 排序，不能用页内或跨页 `cTime` 推定下一页安全/不会含目标订单。
+
 官方下单示例中的四个固定组合（全部 `tdMode=cross`、`mrgPosition=merge`，**不含 reduceOnly**）：
 
 - 开多 `side=buy, posSide=long`；平多 `side=sell, posSide=long`；开空 `side=sell, posSide=short`；平空 `side=buy, posSide=short`。
@@ -189,9 +191,10 @@ OPEN/PARTIAL ──停用申请撤单──> CANCEL_PENDING ──CAS──> CAN
 任意成交无法正确入账（费用币种不支持/数量不一致等）──> BOOKING_HELD（保留原始回执，阻止新开仓）
 ```
 
-- `PENDING` 已落库未发送（可安全发送）；`SENDING` 已提交“即将发送”标记（第 23 轮先写 `submit_prepared_at` 本地准备、再 CAS `submit_started_at` 转 `UNKNOWN`，见 §4.4；已开始外部提交的 SENDING/UNKNOWN **永不重发**）；`UNKNOWN` 已发但结果不明（**永不重发**，只读恢复；超过人工处置期限转 `MANUAL_REVIEW`）；`MANUAL_REVIEW` 确定性人工终态（自动对账不处理，须人工 `not_submitted`/`bind` 闭环，见 §4.4）；`OPEN` 交易所已受理未成交；`PARTIAL` 部分成交；`FILLED` 全部成交；`CANCELED` 已撤（可含部分成交）；`REJECTED` 明确被拒（交易所或本地准入，均未成交）；`CANCEL_PENDING` 已请求撤单未发送；`CANCEL_SENDING` 撤单请求已发未确认（**不重发撤单**，只读查询确认）；`BOOKING_HELD` 收到无法正确入账的成交，保留原始回执，等待人工处理，并阻止新开仓。
+- `PENDING` 已落库未发送（可安全发送）；`SENDING` 已提交“即将发送”标记（第 23 轮先写 `submit_prepared_at` 本地准备、再 CAS `submit_started_at` 转 `UNKNOWN`，见 §4.4；已开始外部提交的 SENDING/UNKNOWN **永不重发**）；`UNKNOWN` 已发但结果不明（**永不重发**，只读恢复；超过人工处置期限转 `MANUAL_REVIEW`）；`MANUAL_REVIEW` 确定性人工终态（自动对账不处理，须人工 `not_submitted`/`bind` 闭环，见 §4.4）；`OPEN` 交易所已受理未成交；`PARTIAL` 部分成交；`FILLED` 全部成交；`CANCELED` 已撤（可含部分成交）；`REJECTED` 明确被拒（交易所或本地准入，均未成交）；`CANCEL_PENDING` 已请求撤单未发送；`CANCEL_SENDING` 撤单请求已发未确认（**不重发撤单**，只读查询确认）；`BOOKING_HELD` 收到无法正确入账的成交，保留原始回执，等待人工处理，并阻止新开仓（`venue_order_id` 唯一冲突 fallback 也进入该状态，仅允许从 `UNKNOWN` 条件转换，见 §4.4/§19.3）。
 - 第 23 轮（V70）扩展 `MANUAL_REVIEW` 并拆分提交阶段标记 `submit_prepared_at` / `submit_started_at`；完整状态语义、两阶段提交顺序、故障点收敛矩阵与人工处置契约见 §4.4。
 - `orders.status` 保持既有五值：`NEW`(PENDING) / `SUBMITTED`(SENDING、UNKNOWN、MANUAL_REVIEW、OPEN、PARTIAL、CANCEL_PENDING、CANCEL_SENDING、BOOKING_HELD) / `FILLED` / `CANCELED` / `REJECTED`。细粒度状态只在意图表。
+- 桶级写者串行化（第 24 轮 F-34 残余，见 §18.3/§19.2）：回退桶与显式桶的新意图/持仓写者（Java `PaperService.createRealSubmitIntent`、Python `db.apply_perp_fill`）与签发/消费（`issue`/`consume`）共用 `strategy_allocations` 目标桶行锁：写者 `FOR UPDATE`、签发/消费 `FOR SHARE`，目标等待写者提交后重新加载候选/持仓重算。
 
 ### 4.4 第 23 轮 V70 迁移、提交阶段与人工处置状态机（F-37）
 
@@ -222,7 +225,7 @@ OPEN/PARTIAL ──停用申请撤单──> CANCEL_PENDING ──CAS──> CAN
 1. 认领事务内依次 `mark_submitted`（orders `NEW→SUBMITTED`）与 `mark_submit_prepared`（意图 `SENDING` 且未准备/未开始 → 写 `submit_prepared_at`），同一事务提交；任一影响 0 行即回滚且零外部 POST。
 2. 独立事务 `mark_submit_started`：唯一 CAS `SENDING（已准备）→ UNKNOWN`，写 `submit_started_at=NOW()`、`last_reason=SUBMIT_IN_FLIGHT`、`last_detail='external POST about to start; never resend'`，提交。
 3. 仅第 2 步影响 1 行后才发起唯一一次 `place_order` POST。
-4. 结果落库 `_persist_place_result` 全部要求 `expected_state='UNKNOWN'`：Accepted→`OPEN`（绑定 ordId；若 ordId 与其它意图唯一冲突→`BOOKING_HELD`/`VENUE_ORDER_ID_CONFLICT`）、Rejected→`REJECTED`、Unknown→保持 `UNKNOWN` 并记录原始回执；若意图已不是 `UNKNOWN`（恢复已推进）则回滚忽略，不覆盖、不重复绑定。
+4. 结果落库 `_persist_place_result` 全部要求 `expected_state='UNKNOWN'`：Accepted→`OPEN`（绑定 ordId；若 ordId 与其它意图唯一冲突→回滚后仅执行 `UNKNOWN → BOOKING_HELD` 条件 CAS、`last_reason=VENUE_ORDER_ID_CONFLICT`，若并发已推进为 `MANUAL_REVIEW`/`REJECTED`/已绑定 `OPEN` 等则 0 行命中、回滚返回失败，不覆盖人工终态/绑定/原因）、Rejected→`REJECTED`、Unknown→保持 `UNKNOWN` 并记录原始回执；若意图已不是 `UNKNOWN`（恢复已推进）则回滚忽略，不覆盖、不重复绑定。
 
 | 故障点 | 持久状态 | 恢复与收敛 | 外部 POST / 成交 |
 | --- | --- | --- | --- |
@@ -236,6 +239,8 @@ OPEN/PARTIAL ──停用申请撤单──> CANCEL_PENDING ──CAS──> CAN
 
 补充：若 Java consume 已成功（意图 `SENDING`）但 prepared 前崩溃，订单仍为 `NEW`；认领路径发现 `SENDING + 订单 NEW` 时以 `PERMIT_CONSUMED_NOT_SENT` 本地原子收敛订单与意图为 `REJECTED`，零外部写（见 §18.6）。任何普通崩溃/超时/丢响应路径均不会留下永久 `UNKNOWN`，也不会自动重发或重复外部提交。
 
+唯一约束冲突 fallback（F-39，第 24 轮）：`_bind_venue_order`（对账/恢复绑定 `venue_order_id` 时）捕获唯一约束冲突（`UniqueViolation`）并回滚后，仅执行 `UNKNOWN → BOOKING_HELD` 条件 CAS（`expected_state='UNKNOWN'`）；正常路径意图仍为 `UNKNOWN` 时置 `BOOKING_HELD`、`last_reason=VENUE_ORDER_ID_CONFLICT`；若并发已将意图推进为 `MANUAL_REVIEW`/`REJECTED`/已绑定 `OPEN` 等（0 行命中），回滚返回失败，绝不覆盖人工终态、既有绑定或原因。`_persist_place_result` 的 Accepted 唯一冲突分支同此语义（见 §19.3）。
+
 #### 4.4.3 人工处置 `resolve_manual_review_intent` 契约（零外部写）
 
 Python 执行器公开函数（不是新增 REST 接口；运维/受控脚本通过 Python 调用）：
@@ -244,7 +249,7 @@ Python 执行器公开函数（不是新增 REST 接口；运维/受控脚本通
 
 - 先以 `FOR UPDATE` 读取意图；不支持的 decision、意图不存在、状态不是 `MANUAL_REVIEW`、绑定/未成交前置条件不满足 → 回滚并抛 `ValueError`（状态不变、零外部写）。
 - `decision="not_submitted"`：要求 `venue_order_id IS NULL` 且 `filled_contracts == 0`（否则 `ValueError`）；CAS `MANUAL_REVIEW → REJECTED`（`last_reason=MANUAL_REVIEW_NOT_SUBMITTED`，写 `detail`）影响 1 行，订单置 `REJECTED`（`reject_reason=MANUAL_REVIEW_NOT_SUBMITTED`），提交；返回 `"REJECTED"`。并发 CAS 影响 0 行抛 `RuntimeError`。
-- `decision="bind"`：要求非空 `venue_order_id`（否则 `ValueError`）；读取连接凭据并调用只读 `get_order(instId, ordId)`。无可用凭据、读失败、交易所不存在该单、`ordId` 回显不一致、或订单身份不匹配（`clOrdId`、`instId`、`side/posSide`、`ordType`、`sz`）→ 回滚抛 `RuntimeError`。校验通过后 CAS `MANUAL_REVIEW → OPEN` 并绑定 `venue_order_id`、`raw_last_response=交易所订单行`（清空 `last_reason/last_detail`），同时写订单 `venue_order_id`/`venue` 并条件推进 `NEW→SUBMITTED`；并发 CAS 影响 0 行或唯一约束冲突 → 回滚抛 `RuntimeError`；成功返回 `"OPEN"`，后续由正常对账吸收成交。
+- `decision="bind"`：要求非空 `venue_order_id`（否则 `ValueError`）；读取连接凭据并调用只读 `get_order(instId, ordId)`。无可用凭据、读失败、交易所不存在该单、`ordId` 回显不一致、或订单身份不匹配（`clOrdId`、`instId`、`side/posSide`、`ordType`、`sz`）→ 回滚抛 `RuntimeError`。校验通过后 CAS `MANUAL_REVIEW → OPEN` 并绑定 `venue_order_id`、`raw_last_response=交易所订单行`（清空 `last_reason/last_detail`），同时写订单 `venue_order_id`/`venue` 并条件推进 `NEW→SUBMITTED`；并发 CAS 影响 0 行或唯一约束冲突 → 回滚抛 `RuntimeError`（人工路径不触发 `_bind_venue_order` 的 `UNKNOWN→BOOKING_HELD` fallback，不覆盖人工终态/绑定/原因）；成功返回 `"OPEN"`，后续由正常对账吸收成交。
 - 两条路径均零外部写（bind 只发只读查单）；任何异常均回滚且不改变状态。
 
 #### 4.4.4 人工处置证据、期限与环境变量
@@ -391,7 +396,7 @@ OKX/BINANCE 分支与现有行为保持不变。
 实现位置：订单钩子 `com.tradepulse.paper.service.PaperService#doCreateOrder` / `createRealSubmitIntent` / `resolveHintedTask`；轮询器 `com.tradepulse.position.service.SignalPlanPoller#handleSignal` / `isRealExecution`。
 
 - 订单落库钩子（**唯一 REAL 下单入口**）：`PaperService` 在订单实体首次落库前按 `tradeTaskId`（或平仓目标份额行 `targetPositionId`）解析交易；交易为 REAL 时强制 `order.mode=LIVE`、`order.connection_id=task.execution_connection_id`、`order.venue="DEEPCOIN"`，绕过旧版 LIVE 现货限制（`requireLiveSpotInstrument`、`requireLiveConnection`、legacy `enforceRiskLimits`、LIVE 限价/做空/杠杆拒绝、LIVE 地址/订单现货语义）以及旧公共闸门（`orderOpeningGate`、保证金预检、`orderRiskGate.evaluate`），统一改由订单口径准入（方向/开平/类型/杠杆/数量/限价）裁决。
-- 准入通过后在同一事务落库订单并创建 `OrderSubmitIntent`（状态 `PENDING`，`client_order_id = "TP" + pad9(base36(nowMs)) + pad9(base36(order.id))`，`contracts` 按 §5 计算，`spec_json` 为规格快照，`ref_price` 为最新收盘价，`est_margin` 为估算初始保证金，`limit_price` 仅限价单有值）；重复调用按 `orders.client_order_id` 幂等返回既有订单，创建意图前另按 `order_id` 防重复。
+- 准入通过后在同一事务落库订单并创建 `OrderSubmitIntent`（状态 `PENDING`，`client_order_id = "TP" + pad9(base36(nowMs)) + pad9(base36(order.id))`，`contracts` 按 §5 计算，`spec_json` 为规格快照，`ref_price` 为最新收盘价，`est_margin` 为估算初始保证金，`limit_price` 仅限价单有值；创建意图前按 §19.2 解析目标桶（`order.allocationId → task.allocationId → (accountId, strategyId)` 回退桶）并以 `FOR UPDATE` 锁定同一 `strategy_allocations` 桶行，与 issue/consume 的桶行 `FOR SHARE` 互斥）；重复调用按 `orders.client_order_id` 幂等返回既有订单，创建意图前另按 `order_id` 防重复。
 - 准入失败抛 422：`ErrorCode.VALIDATION_ERROR`，`message="REAL_ADMISSION_FAILED: <code>"`，`messageZh` 用该检查的 `messageZh`；订单与意图均不落库、零交易所写请求。非 REAL 交易订单路径逐字节不变（含 LIVE 账户直接下单与旧影子行为）。
 - `SignalPlanPoller.handleSignal`：LIVE 上下文且交易为 REAL 时不再写 `LIVE_NOT_SUPPORTED` 影子；计划生成前先跑资格口径准入，失败则 `savePlanRejectedShadow(..., "REAL_ADMISSION:" + code)` 并返回（不建计划、不建订单）；通过后走与 PAPER 相同的计划推导与数量计算，新建计划并进入现有 `dispatch → autoExecute`，自动执行产生的订单再经上述钩子做订单口径复核。影子交易（NULL/SHADOW）保持现有 `LIVE_NOT_SUPPORTED` 行为。
 
@@ -409,7 +414,7 @@ D3（「仅本交易」）延续第 19 轮口径：同账户同合约存在其�
 
 ## 10. 永续账务口径与数值例子
 
-每笔交易所成交（`tradeId` 去重）一个事务：先 `SELECT … FROM order_submit_intents WHERE id=? FOR UPDATE`，再 `INSERT INTO fills (…, venue, venue_trade_id …) VALUES … ON CONFLICT (venue, venue_trade_id) WHERE venue_trade_id IS NOT NULL DO NOTHING`；影响 0 行 = 重复推送，直接回滚跳过，不重复记账。入账前校验：`feeCcy == "USDT"`、`fillSz` 为整数张且 ≤ 剩余未成交张数、`clOrdId/ordId` 与意图一致、方向与意图一致；不满足 → 回滚该笔，意图置 `BOOKING_HELD`（保留原始回执到 `raw_last_response`，`last_detail` 写原因），不静默算错。
+每笔交易所成交（`tradeId` 去重）一个事务，锁序固定为 `intents → accounts → orders → strategy_allocations → positions`：先 `SELECT … FROM order_submit_intents WHERE id=? FOR UPDATE`；随后锁定 `accounts`、`orders`，并在入账写 REAL 持仓前按 `intent.allocationId → task.allocationId → (task.accountId, task.strategyId)` 解析目标资金桶（含 NULL allocation 回退桶、显式分仓与跨合约共享回退桶）并以 `FOR UPDATE` 锁定同一 `strategy_allocations` 桶行，最后锁定/重算 `positions`（第 24 轮 F-34 残余；目标等待写者提交后重新加载候选/持仓重算，拒绝或放行与最新快照一致，详见 §19.2）。再 `INSERT INTO fills (…, venue, venue_trade_id …) VALUES … ON CONFLICT (venue, venue_trade_id) WHERE venue_trade_id IS NOT NULL DO NOTHING`；影响 0 行 = 重复推送，直接回滚跳过，不重复记账。入账前校验：`feeCcy == "USDT"`、`fillSz` 为整数张且 ≤ 剩余未成交张数、`clOrdId/ordId` 与意图一致、方向与意图一致；不满足 → 回滚该笔，意图置 `BOOKING_HELD`（保留原始回执到 `raw_last_response`，`last_detail` 写原因），不静默算错。
 
 记账规则（`base = contracts × ctVal`；`L` = 意图杠杆；`f` = 该笔手续费；全部 Decimal）：
 
@@ -461,9 +466,10 @@ D3（「仅本交易」）延续第 19 轮口径：同账户同合约存在其�
 
 - 适配器 `deepcoin.py`：签名请求、下单/查单/未成交/成交/历史/撤单，统一分类 `Accepted`/`Rejected`/`Unknown`/`ReadResult`/`ReadFailed`，进程内每端点 ≥1.1 秒节流。
 - 提交路径 `real_execution.py`：加载意图（缺失 → `INTENT_MISSING` 零外写）→ 意图非 PENDING：`SENDING` 且订单仍 `NEW` 时本地原子收敛 `REJECTED/PERMIT_CONSUMED_NOT_SENT`（零外写）；`MANUAL_REVIEW` 仅条件推进订单 `NEW→SUBMITTED` 后跳过；其它只修正 `orders.status` 不发送 → 调 Java 准入（失败/超时/非 200 → 不允许，意图 REJECTED，零外写）→ Python 本地守卫（开关/回环或 ALLOW_MAINNET、连接/路由/交易状态、D3/平仓归属、张数复核；不对门禁表加锁）→ 调 Java `POST /internal/v1/execution/admission/consume`（Java 在行锁下重算 gate v3、逐段复核并 CAS `PENDING→SENDING`；`allowed=false` 零外写；`ADMISSION_CONSUME_BUSY` 回滚等重试；`ADMISSION_CONSUME_UNAVAILABLE` 先原子拒绝，仅在意图仍为自己令牌的已消费 SENDING 时同认领继续发送，否则回滚不发送，详见 §18.6）→ 发送前复核许可有效期（过期本地收敛 `REJECTED/ADMISSION_PERMIT_EXPIRED`，零外写）→ **两阶段持久化**（同事务 `orders NEW→SUBMITTED` + `submit_prepared_at` 提交 → 独立事务 CAS `SENDING（已准备）→ UNKNOWN` + `submit_started_at`、`SUBMIT_IN_FLIGHT` 提交）→ 仅 CAS 成功才发唯一一次 `place_order`；结果仅在意图仍为 `UNKNOWN` 时落库（Accepted→`OPEN` 绑定 ordId、Rejected→`REJECTED`、Unknown 保留原始回执）。两阶段顺序、故障点收敛矩阵与人工处置契约见 §4.4；`SENDING/UNKNOWN/MANUAL_REVIEW` 永不重发。
-- 对账 `reconcile_real_intents(conn)`：`SENDING` 区分两种含义——新路径 `submit_prepared_at` 非空且 `submit_started_at` 为空时，准备满 60 秒由 `reject_prepared_sending_intent` 本地 CAS 收敛 `REJECTED/SUBMIT_NOT_STARTED`（订单同步 `REJECTED`），未满 60 秒保持且零请求，与发送方 `mark_submit_started` 在意图行条件互斥；旧版/已开始 `SENDING`（含兼容回填 `submit_started_at`）保持 60 秒超时 → `UNKNOWN/SENDING_TIMEOUT`。`UNKNOWN` 通过未成交列表/成交明细/历史订单按 `clOrdId` 恢复并绑定 `ordId`，三接口都未找到保持 `UNKNOWN` 并按 5/15/60/300/900/3600 秒退避；超过 `TRADEPULSE_UNKNOWN_MANUAL_REVIEW_AFTER_SEC`（默认 3600 秒，非法/<=0 回退默认；基准 `submit_started_at→last_submitted_at→created_at`；检查先于退避/扫描）转确定性人工终态 `MANUAL_REVIEW`（不再自动处理，须 `resolve_manual_review_intent`，见 §4.4）；`MANUAL_REVIEW` 不参与自动对账。`OPEN/PARTIAL` 按 `orderByID` 与成交明细更新状态并入账；`FILLED/CANCELED` 先入账再置终态，未识别状态不改状态记 `UNRECOGNIZED_STATE`；`CANCEL_PENDING` 仅在开关允许且已有 `ordId` 时 CAS 为 `CANCEL_SENDING` 后发唯一一次撤单；读失败本轮跳过/退避、不改状态。
-- `UNKNOWN` 只读扫描（F-35，详见 §16.3）：`list_pending` 按 `index` 翻页、`list_fills` 按 `[created_at, 首次超时时刻]` 时间窗二分、`list_history` 按 `after` 分页；`unknown_scan.scan_version=2`，满页父窗只拆分不再计数，叶子窗口按 `tradeId` 去重（缺 `tradeId` 用确定性行键）累计唯一成交，超过 `MAX_FILL_ROWS` 仍 fail-closed；旧版 scan 读取时清零 `rows_scanned` 并保留游标/窗口续扫。history 仅当满页且满足严格有序/有效 `cTime` 且最老 `cTime < created_at - 300000ms` 才提前停止，否则继续翻页。每轮受 `limit`、单意图页预算（默认 4 页）与时间预算（默认 10 秒）约束。延迟实测（B 自验确定性慢客户端单次测量，非生产 SLO）：单测 `0.0967s/4 请求`、真实隔离 PostgreSQL 集成 `0.0909s/4 请求`、`limit=4` 满轮 `0.3297s/16 请求`；持续 `ReadFailed` 退避 `5/15/60/300/900/3600s`，`TRADEPULSE_UNKNOWN_MANUAL_REVIEW_AFTER_SEC` 期限检查先于退避/扫描并优先转人工。
-- 人工处置 `resolve_manual_review_intent(conn, intent_id, *, decision, venue_order_id=None, detail=None, http_client=None)`：公开 Python 函数（非 REST 接口），`not_submitted → "REJECTED"` 或 `bind → "OPEN"`，零外部写；参数/状态/绑定前置不满足抛 `ValueError`，读失败/交易所无单/身份不匹配/并发 CAS/唯一冲突抛 `RuntimeError`，异常均回滚不改状态。证据 JSON（`raw_last_response.manual_review`）与细节见 §4.4.3/§4.4.4。
+- 对账 `reconcile_real_intents(conn)`：`SENDING` 区分两种含义——新路径 `submit_prepared_at` 非空且 `submit_started_at` 为空时，准备满 60 秒由 `reject_prepared_sending_intent` 本地 CAS 收敛 `REJECTED/SUBMIT_NOT_STARTED`（订单同步 `REJECTED`），未满 60 秒保持且零请求，与发送方 `mark_submit_started` 在意图行条件互斥；旧版/已开始 `SENDING`（含兼容回填 `submit_started_at`）保持 60 秒超时 → `UNKNOWN/SENDING_TIMEOUT`。`UNKNOWN` 通过未成交列表/成交明细/历史订单按 `clOrdId` 恢复并绑定 `ordId`，三接口都未找到保持 `UNKNOWN` 并按 5/15/60/300/900/3600 秒退避；超过 `TRADEPULSE_UNKNOWN_MANUAL_REVIEW_AFTER_SEC`（默认 3600 秒，非法/<=0 回退默认；基准 `submit_started_at→last_submitted_at→created_at`；检查先于退避/扫描）转确定性人工终态 `MANUAL_REVIEW`（不再自动处理，须 `resolve_manual_review_intent`，见 §4.4）；`MANUAL_REVIEW` 不参与自动对账。`OPEN/PARTIAL` 按 `orderByID` 与成交明细更新状态并入账（`db.apply_perp_fill` 入账前按 §19.2 解析并 `FOR UPDATE` 锁定目标桶行）；`FILLED/CANCELED` 先入账再置终态，未识别状态不改状态记 `UNRECOGNIZED_STATE`；`CANCEL_PENDING` 仅在开关允许且已有 `ordId` 时 CAS 为 `CANCEL_SENDING` 后发唯一一次撤单；读失败本轮跳过/退避、不改状态。
+- `UNKNOWN` 只读扫描（F-35/F-38，详见 §16.3/§19.1）：`list_pending` 按 `index` 翻页、`list_fills` 按 `[created_at, 首次超时时刻]` 时间窗二分、`list_history` 按 `after` 游标分页；`unknown_scan.scan_version=2`，满页父窗只拆分不再计数，叶子窗口按 `tradeId` 去重（缺 `tradeId` 用确定性行键）累计唯一成交，超过 `MAX_FILL_ROWS` 仍 fail-closed；旧版 scan 读取时清零 `rows_scanned` 并保留游标/窗口续扫。`GET /deepcoin/trade/orders-history`（客户端 `deepcoin.history_page(inst_id, after)`）的 `after` 是上一页最后一条 `ordId`，接口按 **`ordId` 倒序**返回，不能用页内或跨页 `cTime` 推定下一页安全/不会含目标；第 24 轮 F-38 已删除 `cTime` 提前停止，history 满页一律沿 `after` 持久化游标继续请求下一页，直到非满页（含空页）正常结束、或达到 `MAX_HISTORY_PAGES`/单轮页预算（保存 `history_after/history_pages` 续扫）；`next_after` 缺失或与当前 `after` 相同/循环转 `PAGINATION_INCOMPLETE` 读失败并退避；`cTime` 缺失/0/负数/非数字/布尔/乱序/时钟偏差均不影响翻页决策（不是停止条件）。每轮受 `limit`、单意图页预算（默认 4 页）与时间预算（默认 10 秒）约束。延迟实测（B 自验确定性慢客户端单次测量，非生产 SLO；第 23 轮旧行为口径，第 24 轮取消 cTime 提前停止后未重新测量）：单测 `0.0967s/4 请求`、真实隔离 PostgreSQL 集成 `0.0909s/4 请求`、`limit=4` 满轮 `0.3297s/16 请求`；持续 `ReadFailed` 退避 `5/15/60/300/900/3600s`，`TRADEPULSE_UNKNOWN_MANUAL_REVIEW_AFTER_SEC` 期限检查先于退避/扫描并优先转人工。
+- 唯一冲突 fallback（F-39，第 24 轮，详见 §19.3）：`_bind_venue_order` 捕获唯一约束冲突并回滚后，仅执行 `UNKNOWN → BOOKING_HELD` 条件 CAS（`expected_state='UNKNOWN'`）；意图仍 `UNKNOWN` 时置 `BOOKING_HELD`、`last_reason=VENUE_ORDER_ID_CONFLICT`；若并发已推进为 `MANUAL_REVIEW`/`REJECTED`/已绑定 `OPEN` 等（0 行命中），回滚返回失败，不覆盖人工终态/绑定/原因。
+- 人工处置 `resolve_manual_review_intent(conn, intent_id, *, decision, venue_order_id=None, detail=None, http_client=None)`：公开 Python 函数（非 REST 接口），`not_submitted → "REJECTED"` 或 `bind → "OPEN"`，零外部写；参数/状态/绑定前置不满足抛 `ValueError`，读失败/交易所无单/身份不匹配/并发 CAS/唯一冲突抛 `RuntimeError`（人工 bind 路径不触发 `_bind_venue_order` 的 `UNKNOWN→BOOKING_HELD` fallback），异常均回滚不改状态。证据 JSON（`raw_last_response.manual_review`）与细节见 §4.4.3/§4.4.4。
 - 重启后 `NEW + PENDING` 可被重新认领并按提交路径发送（此前必然未发）；`SUBMITTED` 只走对账；`SENDING/UNKNOWN/MANUAL_REVIEW` 永不重发（prepared SENDING 只做本地收敛或由发送方 CAS 转 UNKNOWN）。旧影子/现货路径不回归：`list_submitted_live_orders` 排除 `venue='DEEPCOIN'`，Binance/OKX 用户流不处理 DEEPCOIN 订单，PAPER 强平扫描排除 REAL 持仓。
 - 修复 `apply_live_fill` 的未定义 `allocation_id`（改用 `order.get("allocation_id")` 并传 `trade_task_id`），现货口径不变。
 - 假 Deepcoin 服务 `scripts/e2e/deepcoin_fake_server.py`：只绑定回环地址，逐项校验方法/路径/四个头/时间戳/HMAC/Passphrase，按脚本返回受理/拒绝/超时/断连/500/部分成交/全部成交/撤单等；不记录请求头与密钥。
@@ -489,7 +495,7 @@ D3（「仅本交易」）延续第 19 轮口径：同账户同合约存在其�
 - 新迁移只从 `V67` 起，不改任何历史迁移；`V67` 仅加列/约束/索引/注释，不删除或回填存量数据（存量 `execution_channel` 保持 `NULL` = 影子）。
 - `V68` 新建 `order_submit_intents` 与 `fills` 新列/部分唯一索引；不修改历史成交数据（新列保持 `NULL`）。
 - `V70__real_execution_submit_phase_manual_review.sql`（第 23 轮）：`ck_osi_state` 增加 `MANUAL_REVIEW`，新增 `submit_prepared_at`/`submit_started_at` 并按 §4.4 回填旧 `UNKNOWN` 与非 `NEW` 订单的旧 `SENDING`；不改历史迁移。回滚需先人工处置全部 `MANUAL_REVIEW` 与在途 `SENDING/UNKNOWN` 意图，再删除新列并恢复旧状态约束（人工按部署流程执行）。
-- 部署升级时必须在 Flyway 迁移之后以有 `CREATEROLE` 权限账号重跑 `tradepulse-bootstrap/scripts/create_runtime_executor_role.sql`（幂等）：R20 新增 `trade_tasks` SELECT、`order_submit_intents` SELECT/UPDATE 与 `order_submit_intents_id_seq` USAGE/SELECT、`risk_states` SELECT；否则 `runtime_executor` 无法锁行/推进意图，也无法读取路由与账户风控状态。`create_runtime_sandbox_role.sql` 无需变更（runner 不读写这些新表）。
+- 部署升级时必须在 Flyway 迁移之后以有 `CREATEROLE` 权限账号重跑 `tradepulse-bootstrap/scripts/create_runtime_executor_role.sql`（幂等）：R20 新增 `trade_tasks` SELECT、`order_submit_intents` SELECT/UPDATE 与 `order_submit_intents_id_seq` USAGE/SELECT、`risk_states` SELECT；否则 `runtime_executor` 无法锁行/推进意图，也无法读取路由与账户风控状态。第 24 轮 F-34 残余要求 `runtime_executor` 对 `strategy_allocations` 具备 `SELECT, UPDATE`（`db.apply_perp_fill` 入账前对目标桶行 `FOR UPDATE`，见 §19.2），部署升级时需同步补齐角色授权（不新增 Flyway 迁移，不授予 `risk_limits`/`execution_modes` 权限）。`create_runtime_sandbox_role.sql` 无需变更（runner 不读写这些新表）。
 - 回滚（人工执行，按部署流程）：
   1. 先将所有 `execution_channel='REAL'` 的交易切回 `SHADOW`（清空 `execution_connection_id`），停止所有 REAL 交易与执行引擎对账；
   2. 备份 `order_submit_intents` 与 `fills` 新增列数据（若需审计留存）；
@@ -527,7 +533,7 @@ D3（「仅本交易」）延续第 19 轮口径：同账户同合约存在其�
   - 拒绝码（OPEN 全部分段）：`ADMISSION_PERMIT_INVALID` / `ADMISSION_PERMIT_REVOKED` / `ADMISSION_PERMIT_CONSUMED` / `ADMISSION_PERMIT_EXPIRED`（令牌校验：token 等于 `admission_token`、未撤销、未消费、PENDING、未过期）；分段变化：`task`→`TASK_CHANGED`（仅 OPEN 且 enabled 变化→`TASK_DISABLED`，archived 变 true→`TASK_ARCHIVED`）、`account`→`ACCOUNT_FROZEN`、`connection`→`ROUTE_INVALID`、`subscription`→`SUBSCRIPTION_MISMATCH`、`strategy`→`STRATEGY_MISMATCH`、`riskState`→`RISK_KILL_SWITCH`/`RISK_COOLDOWN`/`RISK_STATE_CHANGED`、`riskLimits`→`RISK_LIMIT_CHANGED`、`allocation`→`ALLOCATION_CHANGED`、`bucket`→`BUCKET_BUDGET_EXCEEDED`、`executionMode`→`EXECUTION_MODE_CHANGED`、`price`→`PRICE_CHANGED`、`localPositions`→`LOCAL_POSITION_CHANGED`、`occupancy`→`D3_TRADE_OCCUPIED`。
   - **CLOSE 减仓豁免（按 `intent.position_effect` 区分）**：CLOSE 只比较 `task`、`account`、`connection`、`price`、`localPositions`；跳过 `subscription`、`strategy`、`riskState`、`riskLimits`、`allocation`、`bucket`、`executionMode`、`occupancy`。`task` 比较对 CLOSE 忽略 `enabled` 与 `suspendedReason`（停用/暂停不阻止平仓），`archived` 由 false 变 true 仍返回 `TASK_ARCHIVED`，其它任务字段变化仍返回 `TASK_CHANGED`；`account` 变化→`ACCOUNT_FROZEN`，`connection` 变化→`ROUTE_INVALID`，`price` 变化→`PRICE_CHANGED`，`localPositions` 变化→`LOCAL_POSITION_CHANGED`。因此签发后触发熔断、任务停用、桶超预算或出现其它交易同标的持仓/意图均不阻止 CLOSE 发送，与准入时「平仓只减仓不受限」一致。
   - `bucket` 比较不做 `usedMargin` 精确相等（签发后同桶正常新增意图会使 usedMargin 合法变化）：`allocationId/allocatedAmount/status` 精确相等；`usedMargin` 在锁内重算后校验 `usedMargin + 本意图 est_margin ≤ allocatedAmount`（与准入 `checkBucket` 同口径，排除终态/非 OPEN/本意图），不满足才 `BUCKET_BUDGET_EXCEEDED`。
-- **根因与设计原因（角色最小权限不变）**：`runtime_executor` 对 `trade_tasks`/`risk_states` 只有 SELECT，对 `risk_limits`/`strategy_allocations`/`execution_modes` 无任何权限；PostgreSQL 的 `SELECT … FOR SHARE` 需要 UPDATE 权限，因此旧方案由 Python 在 CAS 前 `FOR SHARE` 锁门禁表在生产角色下会 `permission denied`，拒绝所有真实订单（集成测试用超级用户才未暴露）。现把原子复核与 CAS 整体交给拥有门禁表权限的 Java 应用角色，Python 不再对门禁表加锁或读取这些表；不向 `runtime_executor` 补授 UPDATE/SELECT，角色脚本与最小权限不变。
+- **根因与设计原因（角色最小权限原则不变）**：`runtime_executor` 对 `trade_tasks`/`risk_states` 只有 SELECT，对 `risk_limits`/`strategy_allocations`/`execution_modes` 无任何权限；PostgreSQL 的 `SELECT … FOR SHARE` 需要 UPDATE 权限，因此旧方案由 Python 在 CAS 前 `FOR SHARE` 锁门禁表在生产角色下会 `permission denied`，拒绝所有真实订单（集成测试用超级用户才未暴露）。现把原子复核与 CAS 整体交给拥有门禁表权限的 Java 应用角色，Python 不再对门禁表加锁或读取这些表；不向 `runtime_executor` 补授 UPDATE/SELECT，角色脚本与最小权限不变（第 24 轮 F-34 残余例外见下）。**第 24 轮 F-34 残余例外**：`db.apply_perp_fill` 入账前需按 §19.2 对 `strategy_allocations` 目标桶行 `FOR UPDATE` 与 `createRealSubmitIntent`/issue/consume 串行；这是唯一的 Python 门禁表行锁，需在 `create_runtime_executor_role.sql`/角色授权中为 `runtime_executor` 补齐 `strategy_allocations` 的 `SELECT, UPDATE`（不新增 Flyway 迁移，亦不授予 `risk_limits`/`execution_modes` 权限）。
 - Java 侧停用 `TradeTaskService.disable`（F-22）在持有 `trade_tasks` 行锁后以 `findByTradeTaskIdForUpdate` 锁定本交易全部意图行并复核状态：`PENDING` 本地取消、`OPEN/PARTIAL` 按既有规则置 `CANCEL_PENDING`、`SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW` 状态不动；对所有绑定令牌的意图先写 `admission_revoked_at=now` 与 `admission_revoked_reason=TASK_DISABLED`；不触碰其它交易/来源不明订单。`closePositions=true` 的 `UNKNOWN_ORDER_PENDING` 阻挡集合同样包含 `MANUAL_REVIEW`。`trade_tasks` 行锁使停用与 Java consume 串行：停用先提交则 consume 读到撤销/状态变化返回 `ADMISSION_PERMIT_REVOKED`/`TASK_DISABLED` 且不改库；consume 先提交 SENDING 则停用行锁后读到 SENDING，不再本地取消但仍撤销令牌，条件更新 `WHERE state='PENDING'` 影响 0 行。
 
 ### 16.2 F-23 真实风控基准（只使用交易所只读数据）
@@ -539,11 +545,11 @@ D3（「仅本交易」）延续第 19 轮口径：同账户同合约存在其�
 
 - `DeepcoinClient.listPendingOrders(creds, instId)` 按官方 `index=1..N`、`limit=100` 翻页，页长 `<100` 停止（单页时仅发一次请求），`instId` 可选（`putOptional`）；达到安全页数上限仍满页抛 `DeepcoinUnavailableException`，准入映射为 `VENUE_READ_FAILED`，不使用截断结果。风险快照与 `pendingOrdersAttributed` 均使用完整分页列表。
 - Python 对账对 `UNKNOWN` 意图只做只读恢复并采用退避轮询，不自动重发订单或撤单。
-- **F-35 唯一成交计量与 history 提前停止（第 23 轮）**：
+- **F-35 唯一成交计量与 history 翻页（第 23 轮；history 提前停止已被第 24 轮 F-38 取消）**：
   - UNKNOWN 恢复扫描的 `unknown_scan` 增加 `scan_version=2`。fills 阶段满页父窗口只拆分（`mid=(begin+end)//2`，子窗 `[begin,mid]`、`[mid+1,end]`，互不相交）且不计入 `rows_scanned`；只有非满页叶子窗口计数，计数按 `tradeId` 去重（缺失/空 `tradeId` 时用整行确定性键 `json.dumps(row, sort_keys=True, ensure_ascii=False, default=str)`），同一行重复跨窗出现不重复计。真实唯一成交累计超过 `deepcoin.MAX_FILL_ROWS`（100000，测试可缩小）仍 fail-closed 记录 `PAGINATION_INCOMPLETE` 并退避，不继续无限扫描；同毫秒无法再拆的满页保持该失败语义。
   - 兼容旧持久化 scan：读取时 `scan_version < 2`（缺失或旧版）将 `rows_scanned` 清零，保留窗口栈、`pending_index`、`history_after/history_pages`、`read_failures` 等游标/进度并升级为 `scan_version=2`，避免旧版重复计页导致的虚高阈值永久失败。
-  - history 提前停止严格条件（仅满页时判断是否提前结束；非满页正常结束无匹配）：页非空、全部行是 dict、每行 `cTime` 存在且非 bool、可解析为正整数、行按 `cTime` 新→旧非递增（允许相等）、且最老 `cTime < created_at - 300000ms`（`HISTORY_EARLY_STOP_SKEW_MS=300000` 时钟偏差余量）；任一条件不满足（缺 `cTime`/0/负数/乱序/非 dict/空页等）不得提前停止，满页继续翻页并按游标续扫，避免错误提前停止导致永久无匹配。
-  - 延迟实测口径与数字（B 自验确定性慢客户端单次测量，非生产 SLO）：单意图慢满页单测 `0.0967s/4 请求`；真实隔离 PostgreSQL 集成 `0.0909s/4 请求`；`limit=4` 满轮（4 意图×4 页）`0.3297s/16 请求`；时间预算到达后不再开始新意图，单意图页预算默认 4 页，游标保存续扫。持续 `ReadFailed` 退避阶梯 `5/15/60/300/900/3600s`（成功一页后 `read_failures` 清零、从 5s 重新起算），1 小时窗口内单意图最多 6 次只读请求；`TRADEPULSE_UNKNOWN_MANUAL_REVIEW_AFTER_SEC` 期限检查先于退避/扫描，到期即转 `MANUAL_REVIEW`（见 §4.4）。
+  - history 翻页边界（第 24 轮 F-38 修正，详见 §19.1）：第 23 轮曾以「满页、全部 dict、`cTime` 有效正整数且新→旧非递减、最老 `cTime < created_at - 300000ms`」作为提前停止条件；核实 `GET /deepcoin/trade/orders-history` 按 `ordId` 倒序返回、`after` 为上一页最后一条 `ordId`，`cTime` 不能保证与 `ordId` 同序或未来页不含目标，该旧结论已证明不安全并被取代。现行行为：删除 `cTime` 提前停止；满页一律沿 `after` 持久化游标继续请求下一页，直到非满页（含空页）正常结束，或达到 `MAX_HISTORY_PAGES`/单轮页预算（保存 `history_after/history_pages` 续扫）；`next_after` 缺失或与当前 `after` 相同/循环转 `PAGINATION_INCOMPLETE` 读失败并退避；`cTime` 缺失/0/负数/非数字/布尔/乱序/时钟偏差均不影响翻页决策（不是停止条件）。
+  - 延迟实测口径与数字（第 23 轮 B 自验确定性慢客户端单次测量，非生产 SLO；第 24 轮取消 cTime 提前停止后未重新测量，页预算/时间预算约束不变）：单意图慢满页单测 `0.0967s/4 请求`；真实隔离 PostgreSQL 集成 `0.0909s/4 请求`；`limit=4` 满轮（4 意图×4 页）`0.3297s/16 请求`；时间预算到达后不再开始新意图，单意图页预算默认 4 页，游标保存续扫。持续 `ReadFailed` 退避阶梯 `5/15/60/300/900/3600s`（成功一页后 `read_failures` 清零、从 5s 重新起算），1 小时窗口内单意图最多 6 次只读请求；`TRADEPULSE_UNKNOWN_MANUAL_REVIEW_AFTER_SEC` 期限检查先于退避/扫描，到期即转 `MANUAL_REVIEW`（见 §4.4）。
 
 ### 16.4 F-24 资金桶按实际成交归因
 
@@ -567,7 +573,7 @@ D3（「仅本交易」）延续第 19 轮口径：同账户同合约存在其�
   1. `SET LOCAL lock_timeout = '3s'`；
   2. `trade_tasks FOR SHARE`（当前交易）；
   3. `order_submit_intents FOR UPDATE`：本意图 + occupancy 候选（同账户同 instId 其它交易非终态）+ bucket 候选（同资金桶非终态 OPEN，排除本意图）+ 本交易非终态兄弟意图（`state NOT IN ('FILLED','CANCELED','REJECTED')`；终态意图不锁）+ 阶段 A 录制未成交单 `clOrdId` 对应意图，合并一条 `SELECT … WHERE id IN (…) ORDER BY id FOR UPDATE`，加锁后只复核 occupancy/bucket 候选集合未变（变化分别返回 `D3_TRADE_OCCUPIED` / `BUCKET_BUDGET_EXCEEDED`；本交易意图集合不做加锁前后相等复核，重评读取锁定后状态，签发后的待核对意图变化由 consume gate 兜底）；意图必须仍为 `PENDING`，否则 `INTENT_NOT_PENDING`；
-  4. `accounts` → `exchange_connections` → `strategy_subscriptions` → `strategies` → `risk_states` → `risk_limits`（含 `risk_limit_items`）→ `strategy_allocations`（按 id 升序；任务无 `allocationId` 时按 account+strategy 回退桶）→ **`position_allocations`（新增）** → `execution_modes` → `positions`（账户×标的全部正数量交易持仓 **与** 资金桶下全部持仓行合并为一条按 id 升序的 `FOR SHARE` 语句），全部 `FOR SHARE`。
+  4. `accounts` → `exchange_connections` → `strategy_subscriptions` → `strategies` → `risk_states` → `risk_limits`（含 `risk_limit_items`）→ `strategy_allocations`（目标桶行 `FOR SHARE`，按 id 升序；任务无 `allocationId` 时按 account+strategy 回退桶；第 24 轮起写者 `createRealSubmitIntent`/`apply_perp_fill` 对同一桶行 `FOR UPDATE`，见 §19.2）→ **`position_allocations`（新增）** → `execution_modes` → `positions`（账户×标的全部正数量交易持仓 **与** 资金桶下全部持仓行合并为一条按 id 升序的 `FOR SHARE` 语句），全部 `FOR SHARE`。
 - **锁定重评**：`evaluate(request, ctx)` 在 `ctx.replayMode()` 时不再发起任何交易所 HTTP，所有交易所读取只回放阶段 A 录制；任一录制缺失即 `VenueReadFailure`（`VENUE_READ_FAILED`，fail-closed）。数据库读取全部来自上述锁定实体（任务/连接/账户/策略/订阅/风控状态/适用限额/策略与回退资金桶/分仓配置/执行模式/持仓/占用与桶候选意图/本交易非终态意图/未成交单归属意图）；最新 K 线在 issue 事务内读取（K 线表只追加）。`RouteOutcome` 由 `routeService.validate(锁定Connection, ownerUserId, accountId)` 产生。
 - **纯模式风险评估**：`OrderRiskEvaluator.evaluateCoreWithBasis(..., RiskInputs)` 新增重载；`inputs != null` 时以锁定的 `StrategyAllocation allocation`、`AllocationConfig config`（来自锁定 `position_allocations` 行，无行时 `AllocationConfig.defaults(2, MEDIUM)`；与 gate `positionAllocation.effective` 为同一对象）、`RiskLimits limits`（`RiskLimitService.effectiveFromRows` 纯函数按 defaults←USER←ACCOUNT 合并锁定行）、`RiskState state`（锁定行，不存在按未熔断/无冷静期初始状态）运行。纯模式下跳过三项写副作用：`riskTracker.observe`、`breachDetector.detect`（含自动熔断/冷静期写入与告警）、`writeSnapshot`；理由：这三项在阶段 A 已按 `REQUIRES_NEW` 独立事务执行并提交，阶段 B 持有 `risk_states FOR SHARE` 等门禁行锁，重跑会与独立事务互相等待，并重复落快照/重复触发风控动作与告警。其余纯读取检查（KILL_SWITCH、COOLDOWN、RISK_LIMIT_BREACH、EXPOSURE_LIMIT、INSTRUMENT_EXPOSURE_LIMIT、TOTAL_EXPOSURE_LIMIT、POSITION_CAP、ORDERS_PER_DAY、LIQUIDITY_GATE）照常执行；`InstrumentGateService.evaluate` 已确认为只读，保持不变。
 - **订单行重读**：构造阶段 B `AdmissionRequest` 的订单行在 issue 事务内按 id 重新读取且**不加锁**（Python 认领事务可能正持有 `orders` 行锁；不得对 `orders` 行加 `FOR SHARE/FOR UPDATE`，PostgreSQL MVCC 读取已提交版本即可）。
@@ -639,7 +645,7 @@ D3（「仅本交易」）延续第 19 轮口径：同账户同合约存在其�
 - `scope` 取值 `EXACT/STRATEGY/INSTRUMENT/ACCOUNT_DEFAULT/DEFAULT`；`effective` 为最终命中层语义值，`maxNotionalPerOrder` 统一为 `BigDecimal.stripTrailingZeros().toPlainString()`（去尾零 plain string，如 `123.4500 → "123.45"`，无值 `null`）。`chain` 中 `present=false` 的层只输出 `{scope,present}`，`present=true` 的层输出 `{scope,present,mode,maxNotionalPerOrder,maxAutoOrdersPerDay,acknowledgedRisk}`。
 - **旧快照兼容性（fail-closed）**：旧版本落库的 v3 `admission_snapshot` 中 `executionMode` 仍为旧平铺形状 `{mode,maxNotionalPerOrder,maxAutoOrdersPerDay,acknowledgedRisk,values}`；新版 consume 按新形状重建 gate 并精确比较，与旧快照不一致即拒绝（`EXECUTION_MODE_CHANGED`；若 `version != 3` 或缺少分段则为 `ADMISSION_PERMIT_INVALID`），意图保持 `PENDING`、零外写，必须重新准入签发新许可；不会因形状变化放行旧令牌。
 
-### 18.3 F-34：回退资金桶的 NULL allocation 归属
+### 18.3 F-34：回退资金桶的 NULL allocation 归属（第 24 轮残余桶级写者串行化已闭合，见 §19.2）
 
 - 统一归属口径（`RealExecutionAdmissionService` 的 `taskResolvesToBucket` / `positionBelongsToBucket` / `intentBelongsToBucket` 与仓储查询一致）：
   - 意图/持仓行必须 `trade_task_id IS NOT NULL` 才计入（无任务归属不猜、不计入）。
@@ -648,17 +654,18 @@ D3（「仅本交易」）延续第 19 轮口径：同账户同合约存在其�
   - 桶内占用 = 符合上述归属的 REAL 交易正数量持仓 `position.margin` 之和 + 非终态 `OPEN` 意图（排除本意图；排除 `FILLED/CANCELED/REJECTED`）`est_margin` 之和。NULL 归属 OPEN 意图与 REAL 持仓（含不同合约共享同一回退桶）计入；CLOSE 意图不计入 OPEN 占用。
 - 加锁与复核对齐：签发/消费加锁前候选集合（`findOpenBudgetIntentIds`）与 `positions FOR SHARE`（`findGatePositionsForShareWithBucket`）均包含 NULL 归属行（跨合约共享同一回退桶也要锁到）；锁内重算（`bucketUsedMarginLocked`）使用同一归属判定并加载所需任务（`locked.task` + 锁定意图归属任务 + 剩余按 id 补齐）；阶段 A 未锁路径 `checkBucket` 改用 `findOpenBudgetIntentsByBucket` / `findByBucketAttribution` 同一口径。
 - 加锁前后候选集合复核不变（变化分别返回 `D3_TRADE_OCCUPIED` / `BUCKET_BUDGET_EXCEEDED`）；`bucket` gate 分段形状保持不变（`allocationId,allocatedAmount,status,usedMargin`），仅 `usedMargin` 数值口径包含 NULL 归属；consume 继续按 `usedMargin + 本意图 est_margin ≤ allocatedAmount` 判定。
+- 第 24 轮 F-34 残余已闭合（桶级写者串行化）：此前签发/消费仅对 `strategy_allocations` 目标桶行 `FOR SHARE`，新意图落库（Java `PaperService.createRealSubmitIntent`）与 REAL 持仓入账（Python `db.apply_perp_fill`）未与桶锁串行，存在占用/持仓与预算判定窗口；第 24 轮起两者均为写者并以 `FOR UPDATE` 锁同一目标桶行（`createRealSubmitIntent` 按 `order.allocationId → task.allocationId → (accountId, strategyId)` 回退桶解析，`apply_perp_fill` 按 `intent.allocationId → task.allocationId → (task.accountId, task.strategyId)` 回退桶解析，锁序 `intents→accounts→orders→strategy_allocations→positions`）。覆盖 NULL allocation、显式分仓与跨合约共享回退桶；签发/消费等待写者提交后重新加载候选/持仓重算，拒绝或放行与最新快照一致；无需新迁移（复用既有 `strategy_allocations` 行锁）。详见 §19.2。
 
 ### 18.4 F-36：consume 锁后取最新时钟
 
-- `RealExecutionPermitService.consume` 在取门禁行锁前/意图行锁后只做与时间无关的结构校验（`validatePermitStructure`：令牌匹配、未撤销、未消费、状态 `PENDING`），保持既有拒绝码优先级；随后按固定锁序取齐 `trade_tasks` → 账户级咨询锁 → 合并意图 `FOR UPDATE` → `accounts` → `exchange_connections` → `strategy_subscriptions` → `strategies` → `risk_states` → `risk_limits`（含明细）→ `strategy_allocations` → `position_allocations` → `execution_modes`（账户全部行）→ `positions`（账户×标的正数量交易持仓与按桶持仓合并）全部行锁（`FOR SHARE`）。
+- `RealExecutionPermitService.consume` 在取门禁行锁前/意图行锁后只做与时间无关的结构校验（`validatePermitStructure`：令牌匹配、未撤销、未消费、状态 `PENDING`），保持既有拒绝码优先级；随后按固定锁序取齐 `trade_tasks` → 账户级咨询锁 → 合并意图 `FOR UPDATE` → `accounts` → `exchange_connections` → `strategy_subscriptions` → `strategies` → `risk_states` → `risk_limits`（含明细）→ `strategy_allocations`（目标桶行 `FOR SHARE`；写者 `FOR UPDATE` 见 §19.2）→ `position_allocations` → `execution_modes`（账户全部行）→ `positions`（账户×标的正数量交易持仓与按桶持仓合并）全部行锁（`FOR SHARE`）。
 - 所有门禁行锁取完后，**统一获取一次最新 `now = Instant.now(clock)`**；随后 `validatePermit(intent, token, now)`（`expires_at <= now` 即 `ADMISSION_PERMIT_EXPIRED`）、实时行情新鲜度（`freshUntil`）、`ordersDayStart(now)`、当日订单计数与 `claimPermitForSending(intentId, now)` CAS 全部使用同一 `now`，不再使用锁前捕获的时间。
 - 临界到期：许可恰好在 `expires_at` 时刻或之后被消费判定为过期（`admission_expires_at.isAfter(now)` 才有效）；锁等待期间到期的旧许可不会放行。测试可注入时钟（包级 `useClock`）覆盖临界过期与锁等待场景。
 
 ### 18.5 F-37 / F-35 交叉引用
 
 - F-37 提交阶段拆分、两阶段持久化顺序、故障点收敛矩阵、`MANUAL_REVIEW` 状态语义与 `resolve_manual_review_intent` 人工处置契约见 §4.4；对账路径变化见 §12。
-- F-35 唯一成交计量、`scan_version=2`、旧 scan 兼容、history 提前停止严格边界、退避/期限优先级与延迟实测见 §12 与 §16.3。
+- F-35 唯一成交计量、`scan_version=2`、旧 scan 兼容、退避/期限优先级与延迟实测见 §12 与 §16.3；第 23 轮「安全有序页 cTime 提前停止」的旧结论已被第 24 轮 F-38 纠正并取代（`orders-history` 按 `ordId` 倒序，改为 `after` 游标翻页至非满页/页预算，见 §19.1）。
 - 第 23 轮对外契约（gate v3 `executionMode` 形状、V70 字段/回填、新原因码、人工处置函数、AC-7 边界）见 API 文档 §12。
 
 ### 18.6 O-7：`ADMISSION_CONSUME_UNAVAILABLE` 与 `PERMIT_CONSUMED_NOT_SENT` 语义
@@ -670,3 +677,27 @@ D3（「仅本交易」）延续第 19 轮口径：同账户同合约存在其�
 ### 18.7 验证边界
 
 - 本批 Java/Python/Web 测试、隔离 PostgreSQL 与回环假服务证据均为 B 自验，不构成 A 独立验证；AC-7 保持 `UNVERIFIED`，真实提交总开关默认关闭；未访问真实交易所/测试网，未使用真实凭据或真实资金；不声明可上线或真实成交。
+
+## 19. 第 24 轮修正：history 游标翻页、桶级写者串行化、唯一冲突条件 CAS（F-38/F-34 残余/F-39）
+
+第 24 轮闭合三项残余；不扩大范围。AC-7 保持 `UNVERIFIED`，真实提交总开关默认关闭；以下为契约修正与 B 自验口径，待 A 独立评审，不代表可上线或真实成交。
+
+### 19.1 F-38：UNKNOWN 只读扫描 history 分页契约修正（取代第 23 轮提前停止）
+
+- `GET /deepcoin/trade/orders-history` 的 `after` 是上一页最后一条 `ordId`，接口按 **`ordId` 倒序**返回；客户端 `deepcoin.history_page(inst_id, after)` 以此游标请求并返回本页行、是否满页与末条 `ordId`（`next_after`）。页内或跨页 `cTime` 既不能保证与 `ordId` 同序，也不能保证未来页不含目标订单，不能用于推定下一页安全。
+- 第 23 轮关于「满页且 `cTime` 严格有效、新→旧非递减、最老 `cTime < created_at - 300000ms` 可提前停止、无需请求下一页」的结论已证明不安全，本轮删除该提前停止条件（`HISTORY_EARLY_STOP_SKEW_MS` 及相关判定不再参与翻页决策）；历史事实保留在 §16.3/§18.5 并标注已被取代。
+- 现行 history 扫描：满页一律沿持久化 `after` 游标继续请求下一页，直到非满页（含空页）正常结束（无匹配），或达到 `MAX_HISTORY_PAGES`/单轮页预算（保存 `history_after/history_pages` 续扫）；`next_after` 缺失或与当前 `after` 相同/出现循环转 `PAGINATION_INCOMPLETE` 读失败并退避；`cTime` 缺失/0/负数/非数字/布尔/乱序/时钟偏差均不影响翻页决策（不是停止条件）。
+- F-35 其余契约不变：fills 唯一 `tradeId` 计量（缺 `tradeId` 用确定性行键）、`scan_version=2`、旧 scan 兼容（清零 `rows_scanned` 保留游标/窗口）、满页父窗不计数、`MAX_FILL_ROWS` fail-closed、退避阶梯 `5/15/60/300/900/3600s`、`TRADEPULSE_UNKNOWN_MANUAL_REVIEW_AFTER_SEC` 期限检查先于退避/扫描。
+
+### 19.2 F-34 残余：桶级写者串行化
+
+- 回退桶与显式桶的新意图/持仓写者与 `issue`/`consume` 共用桶级行锁，锁对象是既有 `strategy_allocations` 目标桶行（无需新迁移）：
+  - `issue`/`consume` 按既有锁序对目标桶行 `FOR SHARE`（§17.1/§18.4 的 `strategy_allocations` 段）。
+  - Java `PaperService.createRealSubmitIntent` 保存新意图前，按 `order.allocationId → task.allocationId → (accountId, strategyId)` 解析目标桶并 `FOR UPDATE` 锁该桶行。
+  - Python `db.apply_perp_fill` 入账写 REAL 持仓前，按 `intent.allocationId → task.allocationId → (task.accountId, task.strategyId)` 解析目标桶并以 `FOR UPDATE` 锁同一桶行；事务锁序 `intents→accounts→orders→strategy_allocations→positions`。
+- 覆盖 NULL allocation、显式分仓与跨合约共享同一回退桶：目标等待写者提交后重新加载候选/持仓并重算，拒绝或放行与最新快照一致；F-34 归属规则（`trade_task_id` 非空、task/account/strategy 判定）不变（§18.3）。
+
+### 19.3 F-39：`_bind_venue_order` 唯一冲突 fallback 条件 CAS
+
+- `_bind_venue_order` 捕获 `UniqueViolation`（`venue_order_id` 与其它意图唯一索引冲突）并回滚后，仅执行 `UNKNOWN → BOOKING_HELD` 条件 CAS（`expected_state='UNKNOWN'`，`last_reason=VENUE_ORDER_ID_CONFLICT`）：正常路径意图仍为 `UNKNOWN` 时置 `BOOKING_HELD`/`VENUE_ORDER_ID_CONFLICT`；若并发已将意图推进为 `MANUAL_REVIEW`/`REJECTED`/已绑定 `OPEN` 等（0 行命中），回滚返回失败，绝不覆盖人工终态、既有绑定或原因。
+- `_persist_place_result` 的 `Accepted` 唯一冲突分支沿用同一语义（`expected_state='UNKNOWN'`；0 行命中即回滚忽略）；人工处置 `resolve_manual_review_intent(decision='bind')` 的唯一约束冲突仍回滚抛 `RuntimeError`、不改状态（§4.4.3）。

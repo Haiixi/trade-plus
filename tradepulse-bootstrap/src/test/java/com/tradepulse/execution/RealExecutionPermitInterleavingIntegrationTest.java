@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -42,6 +43,8 @@ import com.tradepulse.execution.support.RealExecutionFixtureService;
 import com.tradepulse.execution.support.RealExecutionFixtureService.Fixture;
 import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.repo.CandleRepository;
+import com.tradepulse.paper.dto.request.CreateOrderRequest;
+import com.tradepulse.paper.service.PaperService;
 import com.tradepulse.position.domain.StrategyAllocation;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.service.ExecutionModeService;
@@ -101,6 +104,8 @@ class RealExecutionPermitInterleavingIntegrationTest {
     private ExecutionModeService executionModeService;
     @Autowired
     private ExecutionModeLock executionModeLock;
+    @Autowired
+    private PaperService paperService;
 
     @BeforeEach
     void resetServer() {
@@ -227,6 +232,79 @@ class RealExecutionPermitInterleavingIntegrationTest {
         assertThat(after.getSendAttempts()).isZero();
         assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
         assertThat(DEEPCOIN.nonGetRequests()).isZero();
+    }
+
+    /** 异步 consume 返回拒绝后的统一断言：目标意图仍 PENDING、未消费、零外写。 */
+    private void assertRejectedPendingNoWrite(
+            OrderSubmitIntent intent, JsonNode result, String expectedCode) {
+        assertThat(result.get("allowed").asBoolean()).as(result.toString()).isFalse();
+        assertThat(result.get("code").asString()).isEqualTo(expectedCode);
+        OrderSubmitIntent after = intentRepository.findById(intent.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_PENDING);
+        assertThat(after.getAdmissionConsumedAt()).isNull();
+        assertThat(after.getSendAttempts()).isZero();
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+        assertThat(DEEPCOIN.nonGetRequests()).isZero();
+    }
+
+    private CreateOrderRequest realOpenRequest(Fixture f) {
+        return new CreateOrderRequest(
+                f.account().getPublicId().toString(),
+                f.task().getInstrumentId(),
+                "BUY",
+                "0.01",
+                "100000",
+                "MARKET",
+                null,
+                "r24-" + UUID.randomUUID(),
+                "PAPER",
+                null,
+                "LONG",
+                "OPEN",
+                5);
+    }
+
+    /**
+     * 在独立事务中执行写者动作，动作返回后暂停在提交前（持锁且写入未提交），
+     * 由测试线程并行触发 consume 并观察等待，再放行提交。
+     */
+    private Future<?> submitPausedWriter(
+            ExecutorService pool,
+            CountDownLatch locked,
+            CountDownLatch release,
+            AtomicReference<Throwable> error,
+            Runnable lockedAction) {
+        return pool.submit(() -> {
+            try {
+                transactionTemplate.executeWithoutResult(status -> {
+                    lockedAction.run();
+                    locked.countDown();
+                    awaitLatch(release);
+                });
+            } catch (Throwable ex) {
+                error.set(ex);
+                locked.countDown();
+                throw new IllegalStateException(ex);
+            }
+        });
+    }
+
+    private JsonNode runConsumeWhileWriterPaused(
+            ExecutorService pool,
+            Future<?> writer,
+            CountDownLatch release,
+            AtomicReference<Throwable> writerError,
+            OrderSubmitIntent pending,
+            String token,
+            String waitReason)
+            throws Exception {
+        Future<JsonNode> consumeFuture = pool.submit(() -> consume(pending.getOrderId(), token));
+        Thread.sleep(500);
+        assertThat(consumeFuture.isDone()).as(waitReason).isFalse();
+        release.countDown();
+        writer.get(15, TimeUnit.SECONDS);
+        assertThat(writerError.get()).as("持锁写者事务应成功提交").isNull();
+        return consumeFuture.get(25, TimeUnit.SECONDS);
     }
 
     @FunctionalInterface
@@ -1238,6 +1316,129 @@ class RealExecutionPermitInterleavingIntegrationTest {
             assertThat(after.getAdmissionConsumedAt()).isNull();
             assertThat(after.getSendAttempts()).isZero();
             assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void fallbackBucket_realOrderWriter_holdsBucketLock_consumeWaitsThenRejects() throws Exception {
+        FallbackScenario s = fallbackScenario("60000");
+        Fixture f = s.fixture();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issueAllowed(pending);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<Throwable> writerError = new AtomicReference<>();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            // 生产写者 PaperService.createOrder：任务/订单 allocationId 均为 NULL，归属回退桶
+            Future<?> writer = submitPausedWriter(pool, locked, release, writerError, () ->
+                    paperService.createOrder(
+                            f.principal(), realOpenRequest(f), null, null, null,
+                            f.strategy().getId(), false, null, f.task().getId()));
+            assertThat(locked.await(15, TimeUnit.SECONDS))
+                    .as("生产写者应完成建单并持回退桶行锁暂停在提交前").isTrue();
+            assertThat(writerError.get()).as("生产写者建单应成功").isNull();
+            JsonNode result = runConsumeWhileWriterPaused(
+                    pool, writer, release, writerError, pending, token,
+                    "consume 必须在回退桶行 FOR SHARE 上等待持桶行锁的生产写者事务");
+            assertRejectedPendingNoWrite(pending, result, "BUCKET_BUDGET_EXCEEDED");
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void explicitTaskBucket_realOrderWriter_holdsBucketLock_consumeWaitsThenRejects() throws Exception {
+        Fixture f = fresh();
+        assertThat(f.task().getAllocationId()).isEqualTo(f.allocation().getId());
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issueAllowed(pending);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<Throwable> writerError = new AtomicReference<>();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            // 任务有显式 allocationId（订单未显式传桶），生产写者必须按 task.getAllocationId 锁桶
+            Future<?> writer = submitPausedWriter(pool, locked, release, writerError, () ->
+                    paperService.createOrder(
+                            f.principal(), realOpenRequest(f), null, null, null,
+                            f.strategy().getId(), false, null, f.task().getId()));
+            assertThat(locked.await(15, TimeUnit.SECONDS))
+                    .as("生产写者应完成建单并持显式桶行锁暂停在提交前").isTrue();
+            assertThat(writerError.get()).as("生产写者建单应成功").isNull();
+            JsonNode result = runConsumeWhileWriterPaused(
+                    pool, writer, release, writerError, pending, token,
+                    "consume 必须在显式桶行 FOR SHARE 上等待持桶行锁的生产写者事务");
+            assertRejectedPendingNoWrite(pending, result, "BUCKET_BUDGET_EXCEEDED");
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void explicitOrderBucket_realOrderWriter_holdsBucketLock_consumeWaitsThenRejects() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issueAllowed(pending);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<Throwable> writerError = new AtomicReference<>();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            // 订单显式 allocationId 优先于任务归属：生产写者必须锁订单指定的桶行
+            Future<?> writer = submitPausedWriter(pool, locked, release, writerError, () ->
+                    paperService.createOrder(
+                            f.principal(), realOpenRequest(f), null, null, null,
+                            f.strategy().getId(), false,
+                            f.task().getAllocationId(), f.task().getId()));
+            assertThat(locked.await(15, TimeUnit.SECONDS))
+                    .as("生产写者应完成建单并持显式桶行锁暂停在提交前").isTrue();
+            assertThat(writerError.get()).as("生产写者建单应成功").isNull();
+            JsonNode result = runConsumeWhileWriterPaused(
+                    pool, writer, release, writerError, pending, token,
+                    "consume 必须在订单显式桶行 FOR SHARE 上等待持桶行锁的生产写者事务");
+            assertRejectedPendingNoWrite(pending, result, "BUCKET_BUDGET_EXCEEDED");
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void fallbackBucket_crossContractPositionWriter_holdsBucketLock_consumeWaitsThenRejects()
+            throws Exception {
+        FallbackScenario s = fallbackScenario("60000");
+        Fixture f = s.fixture();
+        TradeTask ethTask = fixtures.newTaskSameAccountStrategy(
+                f, RealExecutionFixtureService.ETH, null, "60000");
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issueAllowed(pending);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<Throwable> writerError = new AtomicReference<>();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            // 持仓写者（真实 SQL 桶行 FOR UPDATE）先持回退桶锁，再提交跨合约 ETH 高保证金持仓
+            Future<?> writer = submitPausedWriter(pool, locked, release, writerError, () -> {
+                entityManager.createNativeQuery(
+                                "select id from strategy_allocations where id = :id for update")
+                        .setParameter("id", s.bucket().getId())
+                        .getResultList();
+                fixtures.seedPositionForTask(
+                        f, ethTask, null, "LONG", "0.01", "100000", 5, "59900");
+            });
+            assertThat(locked.await(15, TimeUnit.SECONDS))
+                    .as("持仓写者应持回退桶行锁并插入跨合约持仓后暂停在提交前").isTrue();
+            assertThat(writerError.get()).as("持仓写者插入应成功").isNull();
+            JsonNode result = runConsumeWhileWriterPaused(
+                    pool, writer, release, writerError, pending, token,
+                    "consume 必须在回退桶行 FOR SHARE 上等待跨合约持仓写者事务");
+            assertRejectedPendingNoWrite(pending, result, "BUCKET_BUDGET_EXCEEDED");
         } finally {
             release.countDown();
             pool.shutdownNow();

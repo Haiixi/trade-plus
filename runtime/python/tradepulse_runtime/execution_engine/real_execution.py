@@ -69,9 +69,6 @@ RECONCILE_TIME_BUDGET_SEC_ENV_VAR = "TRADEPULSE_REAL_RECONCILE_TIME_BUDGET_SEC"
 # MANUAL_REVIEW，不再无限自动扫描。默认 3600 秒。
 UNKNOWN_MANUAL_REVIEW_AFTER_SEC_DEFAULT = 3600.0
 UNKNOWN_MANUAL_REVIEW_AFTER_SEC_ENV_VAR = "TRADEPULSE_UNKNOWN_MANUAL_REVIEW_AFTER_SEC"
-# history 提前停止使用安全时钟偏差余量（毫秒）：仅当最老 cTime 严格早于
-# created_at - 余量 才提前结束，避免本地/交易所时钟偏差或乱序误判。
-HISTORY_EARLY_STOP_SKEW_MS = 300_000
 EXCHANGE_EQUITY_DROP_TOLERANCE = Decimal("0.005")
 _MISSING = object()
 _reconcile_cursor_id: int = 0
@@ -1342,15 +1339,32 @@ def _bind_venue_order(
         return True
     except psycopg.errors.UniqueViolation:
         conn.rollback()
-        db.update_submit_intent(
+        # 回滚到 fallback 之间意图可能已被并发推进（人工处置、拒绝或绑定）；
+        # 仅允许 UNKNOWN → BOOKING_HELD 条件 CAS，0 行则回滚且不覆盖任何状态。
+        held = db.update_submit_intent(
             conn,
             int(intent["id"]),
             state="BOOKING_HELD",
             last_reason="VENUE_ORDER_ID_CONFLICT",
             last_detail=f"venue_order_id={ord_id} conflicts with another intent",
             raw_last_response={"venue_order_id": ord_id, "conflict": True},
+            expected_state="UNKNOWN",
         )
-        conn.commit()
+        if held:
+            conn.commit()
+            logger.warning(
+                "intent %s BOOKING_HELD: venue_order_id=%s conflict",
+                intent.get("id"),
+                ord_id,
+            )
+        else:
+            conn.rollback()
+            logger.info(
+                "intent %s venue_order_id=%s conflict fallback ignored: "
+                "intent no longer UNKNOWN",
+                intent.get("id"),
+                ord_id,
+            )
         return False
 
 
@@ -1896,58 +1910,6 @@ def _match_unknown_rows(
     ]
 
 
-def _history_oldest_c_time_ms(rows: list[Any]) -> int | None:
-    """页内可安全提前停止的最老 cTime（毫秒）。
-
-    仅当页非空、全部为 dict、每行 cTime 存在且非 bool、可解析为正整数、
-    且行按 cTime 非递增（新→旧，允许相等）排列时返回最老值；否则 None
-    （调用方必须继续翻页，不得提前停止）。
-    """
-    if not isinstance(rows, list) or not rows:
-        return None
-    previous: int | None = None
-    oldest: int | None = None
-    for row in rows:
-        if not isinstance(row, dict):
-            return None
-        raw = row.get("cTime")
-        if raw is None or isinstance(raw, bool):
-            return None
-        text = str(raw).strip()
-        if not text:
-            return None
-        try:
-            value = int(text)
-        except ValueError:
-            return None
-        if value <= 0:
-            return None
-        if previous is not None and value > previous:
-            return None
-        previous = value
-        oldest = value if oldest is None else min(oldest, value)
-    return oldest
-
-
-def _history_can_stop_early(
-    oldest_ms: int | None,
-    created_ms: int | None,
-    *,
-    skew_ms: int | None = None,
-) -> bool:
-    """仅当最老 cTime 严格早于 created_at - 安全时钟偏差余量才允许提前停止。"""
-    if oldest_ms is None or created_ms is None:
-        return False
-    margin = HISTORY_EARLY_STOP_SKEW_MS if skew_ms is None else skew_ms
-    try:
-        margin_int = int(margin)
-    except (TypeError, ValueError):
-        margin_int = HISTORY_EARLY_STOP_SKEW_MS
-    if margin_int < 0:
-        margin_int = HISTORY_EARLY_STOP_SKEW_MS
-    return int(oldest_ms) < int(created_ms) - margin_int
-
-
 def _unique_fill_rows_count(rows: list[Any]) -> int:
     """叶子窗口页内唯一成交计数：按 tradeId 去重，缺失时用行确定性键。"""
     keys: set[str] = set()
@@ -2165,7 +2127,6 @@ def _recover_unknown(
         return False
     cl_ord_id = str(intent.get("client_order_id") or "")
     inst_id = str(intent.get("inst_id") or "")
-    created_ms = _created_ms(intent.get("created_at"))
     moment_ms = int(moment.timestamp() * 1000)
     scan = _load_unknown_scan(intent, moment_ms)
     budget = _unknown_scan_page_budget()
@@ -2313,13 +2274,8 @@ def _recover_unknown(
                         conn, intent, "history", matched, moment
                     )
                 _mark_unknown_page_ok(scan, raw)
-                oldest = _history_oldest_c_time_ms(rows)
-                if outcome.full and _history_can_stop_early(oldest, created_ms):
-                    # 页内 cTime 有效且新→旧有序，最老订单严格早于意图创建
-                    # 时间减安全时钟偏差余量：更早历史不可能命中，提前终止。
-                    return _finish_unknown_scan_no_match(
-                        conn, intent, raw, moment
-                    )
+                # 按 ordId 游标翻页，不使用 cTime 提前停止：没有可核对的外部
+                # 跨页排序契约，页内 cTime 再旧也不能推定更早页无匹配。
                 if not outcome.full:
                     return _finish_unknown_scan_no_match(
                         conn, intent, raw, moment

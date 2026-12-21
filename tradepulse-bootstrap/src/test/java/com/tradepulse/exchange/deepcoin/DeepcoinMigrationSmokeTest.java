@@ -199,6 +199,11 @@ class DeepcoinMigrationSmokeTest {
         long roleOrderId = insertOrder("mig-role-order");
         long roleIntentId = insertIntent(roleOrderId, "TP" + "0".repeat(16) + "09");
         long roleTaskId = insertTask("REAL", connectionId);
+        long roleAllocationId = insertReturningId(
+                "INSERT INTO strategy_allocations (public_id, user_id, account_id, strategy_id,"
+                        + " allocated_amount) SELECT ?, ?, ?, strategy_id, 100 FROM trade_tasks"
+                        + " WHERE id = ? RETURNING id",
+                UUID.randomUUID(), userId, accountId, roleTaskId);
         try (PreparedStatement ps = jdbc.prepareStatement(
                 "INSERT INTO risk_states (account_id) VALUES (?) ON CONFLICT (account_id) DO NOTHING")) {
             ps.setLong(1, accountId);
@@ -247,6 +252,16 @@ class DeepcoinMigrationSmokeTest {
             try (ResultSet rs = st.executeQuery("SELECT account_id FROM risk_states LIMIT 1")) {
                 assertThat(rs.next()).as("executor 可读取账户风控状态").isTrue();
                 assertThat(rs.getLong(1)).isPositive();
+            }
+
+            // F-34 桶级串行化：FOR UPDATE 需要 SELECT + UPDATE 表权限（Python 成交入账先锁桶行）
+            try (PreparedStatement ps = jdbc.prepareStatement(
+                    "SELECT id FROM strategy_allocations WHERE id = ? FOR UPDATE")) {
+                ps.setLong(1, roleAllocationId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    assertThat(rs.next()).as("executor 可对资金桶行加 FOR UPDATE 锁").isTrue();
+                    assertThat(rs.getLong(1)).isEqualTo(roleAllocationId);
+                }
             }
 
             String venueTradeId = "mig-role-trade-1";

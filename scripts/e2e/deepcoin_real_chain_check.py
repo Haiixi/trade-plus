@@ -822,9 +822,11 @@ GRANT SELECT ON TABLE trade_tasks TO runtime_executor;
 GRANT SELECT, UPDATE ON TABLE order_submit_intents TO runtime_executor;
 GRANT USAGE, SELECT ON SEQUENCE order_submit_intents_id_seq TO runtime_executor;
 GRANT SELECT ON TABLE risk_states TO runtime_executor;
+-- 第 24 轮 F-34：apply_perp_fill 入账前对 strategy_allocations 目标桶行 FOR UPDATE，需 SELECT/UPDATE。
+GRANT SELECT, UPDATE ON TABLE strategy_allocations TO runtime_executor;
 """
         supp = self.psql(supplementary, check=False)
-        self.report.require(0, "执行引擎运行角色与 V67/V68 补授权限就绪",
+        self.report.require(0, "执行引擎运行角色与 V67/V68/第 24 轮补授权限就绪",
                             supp.returncode == 0,
                             f"executor_script_rc={executor.returncode} supp_rc={supp.returncode} "
                             f"err={sanitize((supp.stderr or '')[-200:])}")
@@ -835,10 +837,12 @@ GRANT SELECT ON TABLE risk_states TO runtime_executor;
             "has_table_privilege('runtime_executor','order_submit_intents','UPDATE'), "
             "has_table_privilege('runtime_executor','orders','SELECT,UPDATE'), "
             "has_table_privilege('runtime_sandbox','signals','INSERT'), "
-            "has_table_privilege('runtime_executor','risk_states','SELECT');",
+            "has_table_privilege('runtime_executor','risk_states','SELECT'), "
+            "has_table_privilege('runtime_executor','strategy_allocations','SELECT'), "
+            "has_table_privilege('runtime_executor','strategy_allocations','UPDATE');",
         ])
-        self.report.require(0, "运行角色权限探针通过（trade_tasks/order_submit_intents/orders/signals/risk_states）",
-                            priv.stdout.strip() == "t|t|t|t|t|t", f"actual={priv.stdout.strip()}")
+        self.report.require(0, "运行角色权限探针通过（trade_tasks/order_submit_intents/orders/signals/risk_states/strategy_allocations）",
+                            priv.stdout.strip() == "t|t|t|t|t|t|t|t", f"actual={priv.stdout.strip()}")
 
     def _init_clients(self) -> None:
         self.db = Db(

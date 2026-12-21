@@ -31,6 +31,26 @@ public interface StrategyAllocationRepository extends JpaRepository<StrategyAllo
     Optional<StrategyAllocation> findByAccountIdAndStrategyIdForShare(
             @Param("accountId") Long accountId, @Param("strategyId") Long strategyId);
 
+    /**
+     * F-34 R24-2：新意图写者在落库意图前排他锁定显式 allocationId 对应的资金桶行
+     * （{@code SELECT ... FOR UPDATE}），与 issue/consume 的 {@code FOR SHARE} 串行，
+     * 防止「目标复核完成 → 写者提交」窗口内绕过桶预算复算。
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from StrategyAllocation a where a.id = :id")
+    Optional<StrategyAllocation> findByIdForUpdate(@Param("id") Long id);
+
+    /**
+     * F-34 R24-2：任务没有显式 allocationId 时，新意图写者排他锁定同账户同策略的回退桶行
+     * （{@code SELECT ... FOR UPDATE}），锁域与 issue/consume 的
+     * {@link #findByAccountIdAndStrategyIdForShare} 相同。
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from StrategyAllocation a where a.accountId = :accountId "
+            + "and a.strategyId = :strategyId")
+    Optional<StrategyAllocation> findByAccountIdAndStrategyIdForUpdate(
+            @Param("accountId") Long accountId, @Param("strategyId") Long strategyId);
+
     List<StrategyAllocation> findByUserIdOrderByCreatedAtDesc(Long userId);
 
     List<StrategyAllocation> findByAccountIdOrderByCreatedAtAsc(Long accountId);

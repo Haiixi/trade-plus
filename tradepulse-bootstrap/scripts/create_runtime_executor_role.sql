@@ -45,3 +45,7 @@ GRANT SELECT, UPDATE ON TABLE order_submit_intents TO runtime_executor;
 GRANT USAGE, SELECT ON SEQUENCE order_submit_intents_id_seq TO runtime_executor;
 -- risk_states: account-level kill switch / cooldown read for submission decisions.
 GRANT SELECT ON TABLE risk_states TO runtime_executor;
+-- strategy_allocations: F-34 bucket-level serialization; Python locks the bucket row with
+-- SELECT ... FOR UPDATE before booking a REAL fill, which requires SELECT + UPDATE privileges.
+-- 仅用于资金桶桶级串行化，不授予其他门禁表权限。
+GRANT SELECT, UPDATE ON TABLE strategy_allocations TO runtime_executor;

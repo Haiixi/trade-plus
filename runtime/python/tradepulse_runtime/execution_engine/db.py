@@ -867,6 +867,12 @@ def apply_fill(
 ) -> None:
     """Persist one spot fill (cash, position row, order, fill record).
 
+    F-34 audit: legacy spot/PAPER/LIVE path only. DEEPCOIN REAL task orders
+    are routed by ``engine.process_order`` to ``real_execution`` and booked
+    through ``apply_perp_fill`` (which takes the bucket-level lock); Java
+    forces REAL task orders to venue DEEPCOIN and live spot orders to
+    BINANCE/OKX. Real task positions are therefore never written here.
+
     Once V66 exists the position write is scoped to the order's trade task and
     direction LONG, so a legacy/spot fill can only touch its own share (never
     another trade's or a SHORT row). Pre-V66 schemas keep the legacy bucket
@@ -975,6 +981,12 @@ def apply_margin_fill(
     trade_task_id: int | None = None,
 ) -> None:
     """Persist one margin fill (cash, position row, order, fill record).
+
+    F-34 audit: legacy non-DEEPCOIN margin path (PAPER/liquidation and
+    non-DEEPCOIN venue orders). REAL task orders are forced to venue DEEPCOIN
+    and booked through ``real_execution`` → ``apply_perp_fill``; liquidation
+    explicitly excludes REAL task positions. SHADOW/PAPER task positions are
+    not F-34 bucket contributors.
 
     The position key is (account, instrument, bucket-or-NULL, direction,
     trade_task_id) once V66 exists, so longs/shorts and different trades of
@@ -2070,6 +2082,69 @@ def _mark_intent_booking_held(
     conn.commit()
 
 
+def _lock_intent_bucket(
+    cur: psycopg.Cursor,
+    intent: dict[str, Any],
+) -> None:
+    """F-34：按统一归属规则锁住本意图计入的资金桶行（不存在则无行可锁）。
+
+    桶解析与 Java issue/consume 一致：显式 ``intent.allocation_id`` 优先；
+    否则按 ``trade_task_id`` 读取任务的 ``allocation_id``；任务无
+    ``allocation_id`` 时按 ``(task.account_id, task.strategy_id)`` 回退同桶
+    （调用方已按 intents → accounts → orders → strategy_allocations → positions
+    的固定锁序进入本函数）。无 allocation 且无任务归属的意图不是 F-34
+    贡献者，不锁桶。
+    """
+    allocation_id = intent.get("allocation_id")
+    if allocation_id is not None:
+        cur.execute(
+            "SELECT id FROM strategy_allocations WHERE id = %s FOR UPDATE",
+            (int(allocation_id),),
+        )
+        cur.fetchone()
+        return
+    trade_task_id = intent.get("trade_task_id")
+    if trade_task_id is None:
+        return
+    cur.execute(
+        """
+        SELECT allocation_id, strategy_id, account_id
+        FROM trade_tasks
+        WHERE id = %s
+        """,
+        (int(trade_task_id),),
+    )
+    task = cur.fetchone()
+    if task is None:
+        return
+    task_allocation_id = task.get("allocation_id")
+    if task_allocation_id is not None:
+        cur.execute(
+            "SELECT id FROM strategy_allocations WHERE id = %s FOR UPDATE",
+            (int(task_allocation_id),),
+        )
+        cur.fetchone()
+        return
+    strategy_id = task.get("strategy_id")
+    if strategy_id is None:
+        return
+    account_id = task.get("account_id")
+    if account_id is None:
+        account_id = intent.get("account_id")
+    if account_id is None:
+        return
+    cur.execute(
+        """
+        SELECT id
+        FROM strategy_allocations
+        WHERE account_id = %s AND strategy_id = %s
+        FOR UPDATE
+        """,
+        (int(account_id), int(strategy_id)),
+    )
+    cur.fetchone()
+
+
 def apply_perp_fill(
     conn: psycopg.Connection,
     intent_id: int,
@@ -2133,6 +2208,11 @@ def apply_perp_fill(
             )
             order_row = cur.fetchone()
             strategy_id = order_row["strategy_id"] if order_row is not None else None
+
+            # F-34：桶级写者串行化，锁序 intents → accounts → orders →
+            # strategy_allocations → positions；与 Java issue/consume 的
+            # strategy_allocations FOR SHARE 冲突，防止旧快照新增贡献者。
+            _lock_intent_bucket(cur, intent)
 
             pos_params: list[Any] = [
                 intent["account_id"],
