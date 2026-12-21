@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import time
 from datetime import datetime, timedelta, timezone
@@ -46,8 +47,19 @@ HTTP_TIMEOUT_SEC = 5.0
 SENDING_TIMEOUT_SEC = 60.0
 UNKNOWN_RETRY_BACKOFF_SEC = (5, 15, 60, 300, 900, 3600)
 MAX_UNKNOWN_BACKOFF_SEC = 3600
+# 每个 UNKNOWN 意图每轮最多发出的只读页请求数（可续扫，预算用完保存游标）。
+UNKNOWN_SCAN_PAGE_BUDGET_DEFAULT = 4
+UNKNOWN_SCAN_PAGE_BUDGET_ENV_VAR = "TRADEPULSE_UNKNOWN_SCAN_PAGE_BUDGET"
+# 每轮 reconcile 最多处理的意图数（轮转起点避免靠后意图被饿死）。
+RECONCILE_INTENT_LIMIT_DEFAULT = 20
+RECONCILE_INTENT_LIMIT_ENV_VAR = "TRADEPULSE_REAL_RECONCILE_INTENT_LIMIT"
+# 每轮 reconcile 时间预算（秒）：开始下一个意图前超出即停止本轮，不打断正在
+# 处理的意图，避免已绑定意图的多次只读请求长期占用 worker 而饿死领单/平仓。
+RECONCILE_TIME_BUDGET_SEC_DEFAULT = 10.0
+RECONCILE_TIME_BUDGET_SEC_ENV_VAR = "TRADEPULSE_REAL_RECONCILE_TIME_BUDGET_SEC"
 EXCHANGE_EQUITY_DROP_TOLERANCE = Decimal("0.005")
 _MISSING = object()
+_reconcile_cursor_id: int = 0
 
 TERMINAL_STATES = frozenset({"FILLED", "CANCELED", "REJECTED"})
 NON_TERMINAL_STATES = frozenset(
@@ -181,9 +193,13 @@ def _reject_real_intent(
     *,
     intent_reason: str | None = None,
     detail: str | None = None,
-) -> None:
-    db.reject_order(conn, order_id, order_reason)
-    db.update_submit_intent(
+) -> bool:
+    """原子拒绝：先 CAS 意图 PENDING -> REJECTED，影响 1 行才写订单并提交。
+
+    Java consume 在同一意图行锁上串行：若其已提交 SENDING，则本 CAS 在锁上
+    等待后影响 0 行并回滚；调用方绝不在这种情况下把订单写成 REJECTED。
+    """
+    changed = db.update_submit_intent(
         conn,
         intent_id,
         state="REJECTED",
@@ -191,8 +207,82 @@ def _reject_real_intent(
         last_detail=(detail or "")[:4000] or None,
         expected_state="PENDING",
     )
+    if not changed:
+        conn.rollback()
+        return False
+    db.reject_order(conn, order_id, order_reason)
     conn.commit()
     logger.info("order %s REJECTED: %s", order_id, order_reason)
+    return True
+
+
+def _converge_consumed_not_sent(
+    conn: Any,
+    order_id: int,
+    intent_id: int,
+    reason: str,
+    *,
+    detail: str | None = None,
+) -> bool:
+    """本地收敛：permit 已消费但从未发送（订单仍 NEW），订单与意图一起 REJECTED。"""
+    changed = db.reject_unsent_sending_intent(conn, intent_id, reason, detail)
+    if not changed:
+        conn.rollback()
+        logger.info(
+            "order %s local convergence skipped: intent not SENDING/unsent",
+            order_id,
+        )
+        return False
+    db.reject_order(conn, order_id, reason)
+    conn.commit()
+    logger.info(
+        "order %s REJECTED: %s (permit consumed but never sent; converged locally)",
+        order_id,
+        reason,
+    )
+    return True
+
+
+def _converge_if_consumed_sending(
+    conn: Any,
+    order_id: int,
+    intent_id: int,
+    *,
+    detail: str | None = None,
+) -> bool:
+    """原子拒绝 CAS 0 行后重读意图：已消费 SENDING 则本地收敛，否则回滚。"""
+    fresh = db.load_submit_intent_by_id(conn, intent_id)
+    if _is_consumed_sending(fresh):
+        return _converge_consumed_not_sent(
+            conn,
+            order_id,
+            intent_id,
+            "PERMIT_CONSUMED_NOT_SENT",
+            detail=detail,
+        )
+    conn.rollback()
+    return False
+
+
+def _reject_or_converge(
+    conn: Any,
+    order_id: int,
+    intent_id: int,
+    order_reason: str,
+    *,
+    intent_reason: str | None = None,
+    detail: str | None = None,
+) -> None:
+    if _reject_real_intent(
+        conn,
+        order_id,
+        intent_id,
+        order_reason,
+        intent_reason=intent_reason,
+        detail=detail,
+    ):
+        return
+    _converge_if_consumed_sending(conn, order_id, intent_id, detail=detail)
 
 
 # ---------------------------------------------------------------------------
@@ -810,14 +900,32 @@ def _permit_problem(
     return None
 
 
-def _is_consumed_sending(fresh: dict[str, Any] | None, token: str) -> bool:
+def _is_consumed_sending(
+    fresh: dict[str, Any] | None, token: str | None = None
+) -> bool:
     if not isinstance(fresh, dict):
         return False
     if str(fresh.get("state") or "").upper() != "SENDING":
         return False
     if fresh.get("admission_consumed_at") is None:
         return False
-    return str(fresh.get("admission_token") or "") == str(token)
+    if token is not None:
+        return str(fresh.get("admission_token") or "") == str(token)
+    return True
+
+
+def _permit_expired(fresh: dict[str, Any] | None) -> bool:
+    """发送前复核最新意图行的许可有效期；缺失/非法/已过期均按过期处理。"""
+    if not isinstance(fresh, dict):
+        return True
+    expires_raw = fresh.get("admission_expires_at")
+    if expires_raw is None:
+        return True
+    try:
+        expires_micros = _ts_micros(expires_raw)
+    except ValueError:
+        return True
+    return expires_micros is None or expires_micros <= _now_micros()
 
 
 def process_real_order(
@@ -837,6 +945,16 @@ def process_real_order(
     intent_id = int(intent["id"])
     state = str(intent.get("state") or "").upper()
     if state != "PENDING":
+        if state == "SENDING" and str(order.get("status") or "").upper() == "NEW":
+            # 迟到提交但从未发送：认领者发现订单仍 NEW，本地收敛而非留给对账。
+            _converge_consumed_not_sent(
+                conn,
+                order_id,
+                intent_id,
+                "PERMIT_CONSUMED_NOT_SENT",
+                detail="intent SENDING while claimed order is still NEW; never sent",
+            )
+            return
         mapped = _ORDER_STATUS_BY_INTENT.get(state)
         if mapped:
             db.set_order_status(conn, order_id, mapped)
@@ -846,7 +964,7 @@ def process_real_order(
 
     client_order_id = str(intent.get("client_order_id") or "")
     if not deepcoin.validate_client_order_id(client_order_id):
-        _reject_real_intent(
+        _reject_or_converge(
             conn,
             order_id,
             intent_id,
@@ -857,13 +975,20 @@ def process_real_order(
 
     verdict = admission_api.evaluate_order(order_id)
     if not verdict.allowed:
+        if verdict.issue_busy:
+            logger.info(
+                "order %s admission issue busy; rollback claim for retry without reject",
+                order_id,
+            )
+            conn.rollback()
+            return
         code = verdict.blocking_code()
         detail = None
         for check in verdict.checks:
             if isinstance(check, dict) and check.get("passed") is False:
                 detail = str(check.get("messageZh") or check.get("message") or check.get("detail") or "")
                 break
-        _reject_real_intent(
+        _reject_or_converge(
             conn,
             order_id,
             intent_id,
@@ -875,7 +1000,7 @@ def process_real_order(
 
     authorization = verdict.authorization
     if authorization is None or not str(getattr(authorization, "token", "") or "").strip():
-        _reject_real_intent(
+        _reject_or_converge(
             conn,
             order_id,
             intent_id,
@@ -887,14 +1012,14 @@ def process_real_order(
 
     reason, detail = evaluate_local_guards(conn, order, intent)
     if reason:
-        _reject_real_intent(
+        _reject_or_converge(
             conn, order_id, intent_id, reason, intent_reason=reason, detail=detail
         )
         return
 
     payload, reason, detail = prepare_order_payload(intent)
     if payload is None or reason:
-        _reject_real_intent(
+        _reject_or_converge(
             conn,
             order_id,
             intent_id,
@@ -906,7 +1031,7 @@ def process_real_order(
 
     creds = _load_creds_for_intent(conn, intent)
     if creds is None:
-        _reject_real_intent(
+        _reject_or_converge(
             conn,
             order_id,
             intent_id,
@@ -923,7 +1048,7 @@ def process_real_order(
     problem = _permit_problem(fresh, token)
     if problem is not None:
         code, detail = problem
-        _reject_real_intent(
+        _reject_or_converge(
             conn, order_id, intent_id, code, intent_reason=code, detail=detail
         )
         return
@@ -941,7 +1066,7 @@ def process_real_order(
             exchange_client = _make_deepcoin_client(owned_http, creds)
         _verify_exchange_snapshot(exchange_client, snapshot, fresh)
     except _GateMismatch as ex:
-        _reject_real_intent(
+        _reject_or_converge(
             conn,
             order_id,
             intent_id,
@@ -951,7 +1076,7 @@ def process_real_order(
         )
         return
     except Exception as ex:  # noqa: BLE001 - fail closed
-        _reject_real_intent(
+        _reject_or_converge(
             conn,
             order_id,
             intent_id,
@@ -974,21 +1099,31 @@ def process_real_order(
             conn.rollback()
             return
         if consume.code == admission_api.CONSUME_UNAVAILABLE:
+            # 不确定结果：只有原子拒绝 CAS 确认意图仍 PENDING 才把订单与意图
+            # 一起置 REJECTED；若 Java 已提交 SENDING，则回滚后按真实状态处理。
+            if _reject_real_intent(
+                conn,
+                order_id,
+                intent_id,
+                "ADMISSION_CONSUME_UNAVAILABLE",
+                intent_reason="ADMISSION_CONSUME_UNAVAILABLE",
+                detail=consume.message_zh,
+            ):
+                return
             current = db.load_submit_intent_by_id(conn, intent_id)
             if not _is_consumed_sending(current, token):
-                _reject_real_intent(
-                    conn,
+                conn.rollback()
+                logger.info(
+                    "order %s consume unavailable; intent not our consumed SENDING; "
+                    "rollback without reject or send",
                     order_id,
-                    intent_id,
-                    "ADMISSION_CONSUME_UNAVAILABLE",
-                    intent_reason="ADMISSION_CONSUME_UNAVAILABLE",
-                    detail=consume.message_zh,
                 )
                 return
+            # 已消费且令牌就是本次令牌：同一认领内走单一「继续发送」路径。
             fresh = current  # type: ignore[assignment]
         else:
             code = consume.code or "ADMISSION_CONSUME_DENIED"
-            _reject_real_intent(
+            _reject_or_converge(
                 conn,
                 order_id,
                 intent_id,
@@ -1007,6 +1142,17 @@ def process_real_order(
             conn.rollback()
             return
         fresh = current  # type: ignore[assignment]
+
+    # 发送前复核许可有效期：过期后零外写，本地收敛为 REJECTED（不进入 UNKNOWN）。
+    if _permit_expired(fresh):
+        _converge_consumed_not_sent(
+            conn,
+            order_id,
+            intent_id,
+            "ADMISSION_PERMIT_EXPIRED",
+            detail="admission permit expired before submit; no external send",
+        )
+        return
 
     # d) claim 事务仍持有 orders 行锁；标记 SUBMITTED 后提交，再发唯一一次请求。
     if not db.mark_submitted(conn, order_id):
@@ -1085,6 +1231,7 @@ def _schedule_unknown_retry(
     raw["unknown_attempts"] = attempts
     raw["unknown_next_retry_at"] = deepcoin.iso_timestamp(next_at)
     raw["unknown_search_attempted"] = attempted
+    raw.pop("unknown_scan", None)
     changed = db.update_submit_intent(
         conn,
         int(intent["id"]),
@@ -1499,6 +1646,221 @@ def _recover_from_order_row(
     )
 
 
+def _unknown_scan_page_budget() -> int:
+    raw = os.environ.get(UNKNOWN_SCAN_PAGE_BUDGET_ENV_VAR, "").strip()
+    if not raw:
+        return UNKNOWN_SCAN_PAGE_BUDGET_DEFAULT
+    try:
+        value = int(raw)
+    except ValueError:
+        return UNKNOWN_SCAN_PAGE_BUDGET_DEFAULT
+    return value if value > 0 else UNKNOWN_SCAN_PAGE_BUDGET_DEFAULT
+
+
+def _new_unknown_scan(intent: dict[str, Any], moment_ms: int) -> dict[str, Any]:
+    created_ms = _created_ms(intent.get("created_at"))
+    begin = created_ms if created_ms is not None else 1
+    if begin < 0:
+        begin = 1
+    end = int(moment_ms)
+    windows: list[list[int]] = []
+    if end >= begin:
+        windows.append([begin, end])
+    return {
+        "stage": "pending",
+        "pending_index": 1,
+        "fills_windows": windows,
+        "history_after": None,
+        "history_pages": 0,
+        "rows_scanned": 0,
+        "read_failures": 0,
+    }
+
+
+def _mark_unknown_page_ok(scan: dict[str, Any], raw: dict[str, Any]) -> None:
+    """成功一页：清零读失败计数并移除失败退避门（扫描继续期间不额外退避）。"""
+    scan["read_failures"] = 0
+    scan.pop("last_read_failure", None)
+    raw.pop("unknown_next_retry_at", None)
+
+
+def _load_unknown_scan(
+    intent: dict[str, Any], moment_ms: int
+) -> dict[str, Any]:
+    saved = _raw_dict(intent).get("unknown_scan")
+    if not isinstance(saved, dict):
+        return _new_unknown_scan(intent, moment_ms)
+    stage = str(saved.get("stage") or "pending").strip().lower()
+    if stage not in ("pending", "fills", "history"):
+        stage = "pending"
+    try:
+        pending_index = int(saved.get("pending_index") or 1)
+    except (TypeError, ValueError):
+        pending_index = 1
+    pending_index = max(1, min(pending_index, deepcoin.MAX_PENDING_PAGES))
+    raw_windows = saved.get("fills_windows")
+    windows: list[list[int]] = []
+    if isinstance(raw_windows, list):
+        for item in raw_windows:
+            if isinstance(item, (list, tuple)) and len(item) == 2:
+                try:
+                    begin = int(item[0])
+                    end = int(item[1])
+                except (TypeError, ValueError):
+                    continue
+                if begin <= end:
+                    windows.append([begin, end])
+    else:
+        windows = _new_unknown_scan(intent, moment_ms)["fills_windows"]
+    history_after = saved.get("history_after")
+    if history_after is not None:
+        history_after = str(history_after) or None
+    try:
+        history_pages = max(0, int(saved.get("history_pages") or 0))
+    except (TypeError, ValueError):
+        history_pages = 0
+    try:
+        rows_scanned = max(0, int(saved.get("rows_scanned") or 0))
+    except (TypeError, ValueError):
+        rows_scanned = 0
+    try:
+        read_failures = max(0, int(saved.get("read_failures") or 0))
+    except (TypeError, ValueError):
+        read_failures = 0
+    state: dict[str, Any] = {
+        "stage": stage,
+        "pending_index": pending_index,
+        "fills_windows": windows,
+        "history_after": history_after,
+        "history_pages": history_pages,
+        "rows_scanned": rows_scanned,
+        "read_failures": read_failures,
+    }
+    last_failure = saved.get("last_read_failure")
+    if isinstance(last_failure, str) and last_failure:
+        state["last_read_failure"] = last_failure[:64]
+    return state
+
+
+def _save_unknown_scan(
+    conn: Any,
+    intent: dict[str, Any],
+    raw: dict[str, Any],
+    scan: dict[str, Any],
+) -> bool:
+    payload = dict(raw)
+    payload["unknown_scan"] = dict(scan)
+    changed = db.update_submit_intent(
+        conn,
+        int(intent["id"]),
+        raw_last_response=payload,
+        expected_state="UNKNOWN",
+    )
+    if changed:
+        conn.commit()
+        return True
+    conn.rollback()
+    return False
+
+
+def _record_unknown_read_failure(
+    conn: Any,
+    intent: dict[str, Any],
+    raw: dict[str, Any],
+    scan: dict[str, Any],
+    moment: datetime,
+    reason: str,
+) -> bool:
+    """读失败页：持久化失败次数并按既有退避阶梯安排下一次尝试，不改状态。"""
+    failures = int(scan.get("read_failures") or 0) + 1
+    scan["read_failures"] = failures
+    scan["last_read_failure"] = str(reason)[:64]
+    payload = dict(raw)
+    payload["unknown_scan"] = dict(scan)
+    payload["unknown_next_retry_at"] = deepcoin.iso_timestamp(
+        moment + timedelta(seconds=_unknown_backoff_seconds(failures))
+    )
+    changed = db.update_submit_intent(
+        conn,
+        int(intent["id"]),
+        raw_last_response=payload,
+        expected_state="UNKNOWN",
+    )
+    if changed:
+        conn.commit()
+        logger.info(
+            "real reconcile intent %s read failed reason=%s failures=%s next_retry_at=%s",
+            intent.get("id"),
+            reason,
+            failures,
+            payload["unknown_next_retry_at"],
+        )
+    else:
+        conn.rollback()
+    return changed
+
+
+def _finish_unknown_scan_no_match(
+    conn: Any,
+    intent: dict[str, Any],
+    raw: dict[str, Any],
+    moment: datetime,
+) -> bool:
+    probe = dict(intent)
+    payload = dict(raw)
+    payload.pop("unknown_scan", None)
+    probe["raw_last_response"] = payload
+    _schedule_unknown_retry(conn, probe, moment)
+    return False
+
+
+def _match_unknown_rows(
+    rows: list[Any], cl_ord_id: str
+) -> list[dict[str, Any]]:
+    return [
+        row
+        for row in rows
+        if isinstance(row, dict) and str(row.get("clOrdId") or "") == cl_ord_id
+    ]
+
+
+def _history_oldest_c_time_ms(rows: list[Any]) -> int | None:
+    """页内最老订单 cTime（毫秒）；整页都带可解析 cTime 才返回，否则 None。"""
+    values: list[int] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            return None
+        raw = row.get("cTime")
+        if raw is None or isinstance(raw, bool) or str(raw).strip() == "":
+            return None
+        try:
+            values.append(int(str(raw).strip()))
+        except ValueError:
+            return None
+    if not values:
+        return None
+    return min(values)
+
+
+def _recover_unknown_match(
+    conn: Any,
+    intent: dict[str, Any],
+    stage: str,
+    rows: list[dict[str, Any]],
+    moment: datetime,
+) -> bool:
+    if stage == "fills":
+        recovered = _recover_from_fills(conn, intent, rows)
+    else:
+        recovered = _recover_from_order_row(conn, intent, rows[0])
+    if not recovered:
+        fresh = db.load_submit_intent_by_id(conn, int(intent["id"]))
+        conn.commit()
+        if fresh is not None and str(fresh.get("state") or "").upper() == "UNKNOWN":
+            _schedule_unknown_retry(conn, fresh, moment)
+    return recovered
+
+
 def _recover_unknown(
     conn: Any,
     intent: dict[str, Any],
@@ -1516,66 +1878,193 @@ def _recover_unknown(
             next_micros = None
         if next_micros is not None and int(moment.timestamp() * 1_000_000) < next_micros:
             return False
-    stages = (
-        ("pending", "list_pending"),
-        ("fills", "list_fills"),
-        ("history", "list_history"),
-    )
     client, owned = _client_for_intent(conn, intent, http_client)
     if client is None:
         return False
     cl_ord_id = str(intent.get("client_order_id") or "")
     inst_id = str(intent.get("inst_id") or "")
+    created_ms = _created_ms(intent.get("created_at"))
+    moment_ms = int(moment.timestamp() * 1000)
+    scan = _load_unknown_scan(intent, moment_ms)
+    budget = _unknown_scan_page_budget()
+    pages_used = 0
     try:
-        matched_stage: str | None = None
-        matched_rows: list[dict[str, Any]] = []
-        for key, name in stages:
-            if key == "pending":
-                outcome = client.list_pending(inst_id)
-            elif key == "fills":
-                outcome = client.list_fills(
-                    inst_id, begin_ms=_created_ms(intent.get("created_at"))
+        while pages_used < budget:
+            stage = str(scan.get("stage") or "pending")
+            if stage == "pending":
+                index = int(scan.get("pending_index") or 1)
+                outcome = client.pending_page(inst_id, index)
+                pages_used += 1
+                if isinstance(outcome, deepcoin.ReadFailed):
+                    _record_unknown_read_failure(
+                        conn, intent, raw, scan, moment, outcome.reason
+                    )
+                    return False
+                rows = list(outcome.rows)
+                matched = _match_unknown_rows(rows, cl_ord_id)
+                if matched:
+                    return _recover_unknown_match(
+                        conn, intent, "pending", matched, moment
+                    )
+                _mark_unknown_page_ok(scan, raw)
+                if not outcome.full:
+                    scan["stage"] = "fills"
+                    if not _save_unknown_scan(conn, intent, raw, scan):
+                        return False
+                    continue
+                if index >= deepcoin.MAX_PENDING_PAGES:
+                    _record_unknown_read_failure(
+                        conn,
+                        intent,
+                        raw,
+                        scan,
+                        moment,
+                        "PAGINATION_INCOMPLETE",
+                    )
+                    return False
+                scan["pending_index"] = index + 1
+                if not _save_unknown_scan(conn, intent, raw, scan):
+                    return False
+                continue
+            if stage == "fills":
+                windows = scan.get("fills_windows")
+                if not isinstance(windows, list):
+                    windows = []
+                    scan["fills_windows"] = windows
+                if not windows:
+                    scan["stage"] = "history"
+                    if not _save_unknown_scan(conn, intent, raw, scan):
+                        return False
+                    continue
+                try:
+                    begin_ms = int(windows[-1][0])
+                    end_ms = int(windows[-1][1])
+                except (TypeError, ValueError, IndexError):
+                    windows = []
+                    scan["fills_windows"] = windows
+                    scan["stage"] = "history"
+                    if not _save_unknown_scan(conn, intent, raw, scan):
+                        return False
+                    continue
+                outcome = client.fills_window_page(
+                    inst_id, None, begin_ms, end_ms
                 )
-            else:
-                outcome = client.list_history(inst_id)
-            if isinstance(outcome, deepcoin.ReadFailed):
-                logger.info(
-                    "real reconcile intent %s read failed stage=%s reason=%s",
-                    intent["id"],
-                    name,
-                    outcome.reason,
-                )
-                return False
-            data = outcome.data if isinstance(outcome, deepcoin.ReadResult) else None
-            if isinstance(data, list):
-                rows = data
-            elif isinstance(data, dict):
-                rows = [data]
-            else:
-                rows = []
-            matched = [
-                row
-                for row in rows
-                if isinstance(row, dict)
-                and str(row.get("clOrdId") or "") == cl_ord_id
-            ]
-            if matched:
-                matched_stage = key
-                matched_rows = matched
-                break
-        if matched_stage is None:
-            _schedule_unknown_retry(conn, intent, moment)
-            return False
-        if matched_stage == "fills":
-            recovered = _recover_from_fills(conn, intent, matched_rows)
-        else:
-            recovered = _recover_from_order_row(conn, intent, matched_rows[0])
-        if not recovered:
-            fresh = db.load_submit_intent_by_id(conn, int(intent["id"]))
-            conn.commit()
-            if fresh is not None and str(fresh.get("state") or "").upper() == "UNKNOWN":
-                _schedule_unknown_retry(conn, fresh, moment)
-        return recovered
+                pages_used += 1
+                if isinstance(outcome, deepcoin.ReadFailed):
+                    _record_unknown_read_failure(
+                        conn, intent, raw, scan, moment, outcome.reason
+                    )
+                    return False
+                rows = list(outcome.rows)
+                scanned = int(scan.get("rows_scanned") or 0) + len(rows)
+                scan["rows_scanned"] = scanned
+                if scanned > deepcoin.MAX_FILL_ROWS:
+                    _record_unknown_read_failure(
+                        conn,
+                        intent,
+                        raw,
+                        scan,
+                        moment,
+                        "PAGINATION_INCOMPLETE",
+                    )
+                    return False
+                matched = _match_unknown_rows(rows, cl_ord_id)
+                if matched:
+                    return _recover_unknown_match(
+                        conn, intent, "fills", matched, moment
+                    )
+                _mark_unknown_page_ok(scan, raw)
+                if outcome.full:
+                    if begin_ms >= end_ms:
+                        # 无法再拆分仍满页：保留当前窗口，fail-closed 并退避。
+                        _record_unknown_read_failure(
+                            conn,
+                            intent,
+                            raw,
+                            scan,
+                            moment,
+                            "PAGINATION_INCOMPLETE",
+                        )
+                        return False
+                    mid = (begin_ms + end_ms) // 2
+                    windows.pop()
+                    windows.append([mid + 1, end_ms])
+                    windows.append([begin_ms, mid])
+                else:
+                    windows.pop()
+                scan["fills_windows"] = windows
+                if not windows:
+                    scan["stage"] = "history"
+                if not _save_unknown_scan(conn, intent, raw, scan):
+                    return False
+                continue
+            if stage == "history":
+                history_pages = int(scan.get("history_pages") or 0)
+                if history_pages >= deepcoin.MAX_HISTORY_PAGES:
+                    _record_unknown_read_failure(
+                        conn,
+                        intent,
+                        raw,
+                        scan,
+                        moment,
+                        "PAGINATION_INCOMPLETE",
+                    )
+                    return False
+                after = scan.get("history_after")
+                outcome = client.history_page(inst_id, after)
+                pages_used += 1
+                if isinstance(outcome, deepcoin.ReadFailed):
+                    _record_unknown_read_failure(
+                        conn, intent, raw, scan, moment, outcome.reason
+                    )
+                    return False
+                rows = list(outcome.rows)
+                scan["history_pages"] = history_pages + 1
+                matched = _match_unknown_rows(rows, cl_ord_id)
+                if matched:
+                    return _recover_unknown_match(
+                        conn, intent, "history", matched, moment
+                    )
+                _mark_unknown_page_ok(scan, raw)
+                oldest = _history_oldest_c_time_ms(rows)
+                if (
+                    oldest is not None
+                    and created_ms is not None
+                    and oldest < created_ms
+                ):
+                    # 页内最老订单早于意图创建时间：更早历史不可能命中，提前终止。
+                    return _finish_unknown_scan_no_match(
+                        conn, intent, raw, moment
+                    )
+                if not outcome.full:
+                    return _finish_unknown_scan_no_match(
+                        conn, intent, raw, moment
+                    )
+                next_after = outcome.last_ord_id
+                if not next_after or next_after == after:
+                    _record_unknown_read_failure(
+                        conn,
+                        intent,
+                        raw,
+                        scan,
+                        moment,
+                        "PAGINATION_INCOMPLETE",
+                    )
+                    return False
+                scan["history_after"] = next_after
+                if not _save_unknown_scan(conn, intent, raw, scan):
+                    return False
+                continue
+            return _finish_unknown_scan_no_match(conn, intent, raw, moment)
+        # 一轮预算用完：保存游标/页码/窗口栈，下一轮从游标继续，不从头重扫。
+        _save_unknown_scan(conn, intent, raw, scan)
+        logger.info(
+            "real reconcile intent %s unknown scan budget exhausted pages=%s stage=%s",
+            intent.get("id"),
+            pages_used,
+            scan.get("stage"),
+        )
+        return False
     finally:
         _close_quietly(owned)
 
@@ -1934,17 +2423,109 @@ def _reconcile_one(
     return updated
 
 
+def _reset_reconcile_rotation() -> None:
+    """重置轮转起点（测试用）。"""
+    global _reconcile_cursor_id
+    _reconcile_cursor_id = 0
+
+
+def _reconcile_intent_limit(limit: int | None) -> int:
+    if limit is not None:
+        return max(1, min(int(limit), 200))
+    raw = os.environ.get(RECONCILE_INTENT_LIMIT_ENV_VAR, "").strip()
+    if not raw:
+        return RECONCILE_INTENT_LIMIT_DEFAULT
+    try:
+        value = int(raw)
+    except ValueError:
+        return RECONCILE_INTENT_LIMIT_DEFAULT
+    return max(1, min(value, 200)) if value > 0 else RECONCILE_INTENT_LIMIT_DEFAULT
+
+
+def _reconcile_time_budget(time_budget_sec: float | None) -> float:
+    """每轮 reconcile 时间预算（秒）。
+
+    参数 ``time_budget_sec`` 仅测试使用；显式传 0 表示极小预算（每轮仍处理
+    首个意图后停止）。环境变量非法/非有限/≤0 时回退默认 10 秒。
+    """
+    if time_budget_sec is not None:
+        try:
+            value = float(time_budget_sec)
+        except (TypeError, ValueError):
+            return RECONCILE_TIME_BUDGET_SEC_DEFAULT
+        if math.isfinite(value) and value >= 0:
+            return value
+        return RECONCILE_TIME_BUDGET_SEC_DEFAULT
+    raw = os.environ.get(RECONCILE_TIME_BUDGET_SEC_ENV_VAR, "").strip()
+    if not raw:
+        return RECONCILE_TIME_BUDGET_SEC_DEFAULT
+    try:
+        value = float(raw)
+    except ValueError:
+        return RECONCILE_TIME_BUDGET_SEC_DEFAULT
+    if not math.isfinite(value) or value <= 0:
+        return RECONCILE_TIME_BUDGET_SEC_DEFAULT
+    return value
+
+
 def reconcile_real_intents(
     conn: Any,
     *,
-    limit: int = 50,
+    limit: int | None = None,
+    time_budget_sec: float | None = None,
     now: datetime | None = None,
     http_client: httpx.Client | None = None,
 ) -> int:
-    """对账一轮真实执行意图；任何读失败只跳过该意图，不改状态。"""
-    intents = db.list_reconcile_intents(conn, limit=limit)
+    """对账一轮真实执行意图；任何读失败只跳过该意图，不改状态。
+
+    每轮最多处理 ``limit`` 个意图（默认 20，可用
+    ``TRADEPULSE_REAL_RECONCILE_INTENT_LIMIT`` 覆盖），并按模块级游标轮转
+    起点，避免靠前的长期占用意图饿死靠后的领单/平仓对账。每轮另有时间预算
+    （默认 10 秒，可用 ``TRADEPULSE_REAL_RECONCILE_TIME_BUDGET_SEC`` 覆盖）：
+    开始下一个意图前若已用时间达到预算则结束本轮，正在处理的意图完成自身
+    有界工作；轮转游标停在「本轮实际开始处理的最后一个意图」，未处理意图
+    下一轮从其后继续，不会被跳过。
+    """
+    global _reconcile_cursor_id
+    budget = _reconcile_intent_limit(limit)
+    time_budget = _reconcile_time_budget(time_budget_sec)
+    cursor = _reconcile_cursor_id
+    intents = db.list_reconcile_intents(
+        conn, limit=budget, after_id=cursor if cursor > 0 else None
+    )
+    if len(intents) < budget and cursor > 0:
+        remaining = budget - len(intents)
+        head = db.list_reconcile_intents(conn, limit=remaining)
+        for row in head:
+            if len(intents) >= budget:
+                break
+            if int(row["id"]) <= cursor:
+                intents.append(row)
+    if not intents:
+        _reconcile_cursor_id = 0
+        return 0
+    started_at = time.monotonic()
     updated = 0
+    processed_ids: list[int] = []
+    last_processed_id: int | None = None
     for brief in intents:
+        if (
+            last_processed_id is not None
+            and (time.monotonic() - started_at) >= time_budget
+        ):
+            # 预算已到：不再开始下一个意图；已开始的意图已完整处理。
+            logger.info(
+                "real reconcile time budget %.3fs reached; processed %s intent(s), "
+                "stopping round before intent %s",
+                time_budget,
+                len(processed_ids),
+                brief.get("id"),
+            )
+            break
+        brief_id = int(brief["id"])
+        # 开始处理即记入游标：即使本轮无更新或抛异常，下一轮也不会卡在同一意图。
+        last_processed_id = brief_id
+        processed_ids.append(brief_id)
         try:
             if _reconcile_one(
                 conn, brief, now=now, http_client=http_client
@@ -1953,4 +2534,6 @@ def reconcile_real_intents(
         except Exception:  # noqa: BLE001
             conn.rollback()
             logger.exception("real reconcile intent %s failed", brief.get("id"))
+    if last_processed_id is not None:
+        _reconcile_cursor_id = last_processed_id
     return updated

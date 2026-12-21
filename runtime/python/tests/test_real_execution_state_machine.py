@@ -132,6 +132,49 @@ class FakeClient:
         self.calls.append(("list_history", inst_id))
         return self._next(self.list_history_results, ReadResult([]))
 
+    # 第 22 轮：UNKNOWN 可续扫的页级原语（复用既有结果队列，每条结果视为一页）。
+    @staticmethod
+    def _page_rows(outcome):
+        data = outcome.data if isinstance(outcome, ReadResult) else outcome
+        if isinstance(data, list):
+            return list(data)
+        if isinstance(data, dict):
+            return [data]
+        return []
+
+    def pending_page(self, inst_id=None, index=1):
+        self.calls.append(("list_pending", inst_id, index))
+        outcome = self._next(self.list_pending_results, ReadResult([]))
+        if isinstance(outcome, ReadFailed):
+            return outcome
+        rows = self._page_rows(outcome)
+        return deepcoin.PageResult(
+            rows=rows, full=len(rows) >= deepcoin.PAGE_LIMIT
+        )
+
+    def fills_window_page(self, inst_id, ord_id, begin_ms, end_ms):
+        self.calls.append(("list_fills", inst_id, ord_id, begin_ms))
+        outcome = self._next(self.list_fills_results, ReadResult([]))
+        if isinstance(outcome, ReadFailed):
+            return outcome
+        rows = self._page_rows(outcome)
+        return deepcoin.PageResult(
+            rows=rows, full=len(rows) >= deepcoin.PAGE_LIMIT
+        )
+
+    def history_page(self, inst_id, after=None):
+        self.calls.append(("list_history", inst_id, after))
+        outcome = self._next(self.list_history_results, ReadResult([]))
+        if isinstance(outcome, ReadFailed):
+            return outcome
+        rows = [row for row in self._page_rows(outcome) if isinstance(row, dict)]
+        last_ord_id = str(rows[-1].get("ordId") or "") if rows else None
+        return deepcoin.HistoryPage(
+            rows=rows,
+            full=len(rows) >= deepcoin.PAGE_LIMIT,
+            last_ord_id=last_ord_id,
+        )
+
 
 class FakeDb:
     def __init__(self):
@@ -429,6 +472,19 @@ class FakeDb:
         intent["cancel_sent_at"] = NOW
         return True
 
+    def reject_unsent_sending_intent(self, conn, intent_id, reason, detail=None):
+        intent = self.intents.get(int(intent_id))
+        if intent is None:
+            return False
+        if str(intent.get("state") or "").upper() != "SENDING":
+            return False
+        if intent.get("venue_order_id") is not None:
+            return False
+        intent["state"] = "REJECTED"
+        intent["last_reason"] = reason[:64]
+        intent["last_detail"] = (detail or "")[:4000] or None
+        return True
+
     def mark_submitted(self, conn, order_id):
         order = self.orders.get(int(order_id))
         if order is None or order["status"] != "NEW":
@@ -514,8 +570,13 @@ class FakeDb:
             )
         return D("1000"), self.position
 
-    def list_reconcile_intents(self, conn, limit=50):
-        return [copy.deepcopy(item) for item in list(self.intents.values())[:limit]]
+    def list_reconcile_intents(self, conn, limit=50, *, after_id=None):
+        items = [
+            copy.deepcopy(item)
+            for item in self.intents.values()
+            if after_id is None or int(item["id"]) > int(after_id)
+        ]
+        return items[:limit]
 
     def apply_perp_fill(self, conn, intent_id, fill):
         trade_id = str(fill.get("tradeId") or "")
@@ -562,6 +623,7 @@ def harness(monkeypatch):
         "load_submit_intent_by_id",
         "update_submit_intent",
         "mark_intent_cancel_sending",
+        "reject_unsent_sending_intent",
         "mark_submitted",
         "reject_order",
         "set_order_status",
@@ -602,6 +664,7 @@ _DB_FUNCTIONS = (
     "load_submit_intent_by_id",
     "update_submit_intent",
     "mark_intent_cancel_sending",
+    "reject_unsent_sending_intent",
     "mark_submitted",
     "reject_order",
     "set_order_status",
@@ -775,6 +838,8 @@ def test_consume_rejected_marks_order_and_intent_rejected_zero_place(harness):
 
 
 def test_consume_unavailable_when_pending_rejects_zero_place(harness):
+    """第 22 轮新协议：consume 超时且 Java 未提交时，原子拒绝 CAS 成功
+    （意图仍 PENDING）才把订单与意图一起 REJECTED；0 POST。"""
     fake = harness
     order = fake.add_order()
     fake.add_intent()
@@ -789,10 +854,17 @@ def test_consume_unavailable_when_pending_rejects_zero_place(harness):
     assert intent["state"] == "REJECTED"
     assert intent["last_reason"] == "ADMISSION_CONSUME_UNAVAILABLE"
     assert intent["send_attempts"] == 0
+    assert intent["admission_consumed_at"] is None
     assert fake.consume_calls == [(10, PERMIT_TOKEN)]
+    # 原子拒绝：先意图 CAS 并提交，未进入后续发送/对账。
+    assert fake.conn.commits == 1
+    assert fake.conn.rollbacks == 0
 
 
 def test_consume_unavailable_but_db_already_sending_consumed_posts_once(harness):
+    """第 22 轮新协议：consume UNAVAILABLE 后原子拒绝 CAS 影响 0 行（意图
+    已是本次令牌的已消费 SENDING）→ 回滚认领后重读，走单一「继续发送」路径，
+    仍只 POST 一次。"""
     fake = harness
     order = fake.add_order()
     fake.add_intent()
@@ -815,7 +887,9 @@ def test_consume_unavailable_but_db_already_sending_consumed_posts_once(harness)
     assert intent["send_attempts"] == 1
     assert intent["admission_consumed_at"] is not None
     assert fake.consume_calls == [(10, PERMIT_TOKEN)]
+    # consume HTTP 期间未回滚；CAS 0 行后回滚一次再重读继续发送。
     assert fake.consume_rollbacks == [0]
+    assert fake.conn.rollbacks == 1
 
 
 def test_consume_allowed_but_db_not_sending_rolls_back_without_send(harness):
@@ -1415,7 +1489,16 @@ def test_unknown_read_failure_does_not_change_state_or_mark_attempt(harness):
     intent = _intent_row(fake)
     assert intent["state"] == "UNKNOWN"
     assert intent["raw_last_response"]["unknown_search_attempted"] == []
-    # 下一轮重试同一接口并成功恢复
+    # 第 22 轮：读失败按退避阶梯（5s）安排下一次尝试，并持久化失败次数与游标。
+    raw = intent["raw_last_response"]
+    assert raw["unknown_scan"]["read_failures"] == 1
+    assert raw["unknown_scan"]["stage"] == "pending"
+    assert raw["unknown_next_retry_at"] == "2026-12-20T12:00:05.000Z"
+    # 未到退避时间不重试
+    real_execution.reconcile_real_intents(fake.conn, now=NOW + timedelta(seconds=4))
+    assert len(fake.client.calls) == 1
+    assert _intent_row(fake)["state"] == "UNKNOWN"
+    # 退避到期后从同一页重试并成功恢复
     fake.client.list_pending_results.append(
         ReadResult(
             [
@@ -1430,7 +1513,7 @@ def test_unknown_read_failure_does_not_change_state_or_mark_attempt(harness):
             ]
         )
     )
-    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    real_execution.reconcile_real_intents(fake.conn, now=NOW + timedelta(seconds=5))
     assert _intent_row(fake)["state"] == "OPEN"
     assert _intent_row(fake)["venue_order_id"] == "57"
 
@@ -2262,3 +2345,391 @@ def test_unknown_empty_first_round_recovers_in_later_round(harness):
     assert intent["state"] == "OPEN"
     assert intent["venue_order_id"] == "89"
     assert [call[0] for call in fake.client.calls][-1] == "list_pending"
+
+
+# ---------------------------------------------------------------------------
+# 第 22 轮：F-32 原子拒绝/本地收敛与 F-33 可续扫/退避/轮转
+# ---------------------------------------------------------------------------
+
+
+def test_entry_sending_order_new_converges_rejected_zero_place(harness):
+    """意图 SENDING 已消费但订单仍 NEW（迟到提交从未发送）：本地收敛
+    REJECTED/REJECTED，0 POST，不映射为 SUBMITTED 留给对账或进入 UNKNOWN。"""
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent(state="PENDING")
+    intent = _intent_row(fake)
+    intent["state"] = "SENDING"
+    intent["admission_consumed_at"] = NOW
+    intent["send_attempts"] = 1
+    intent["last_submitted_at"] = NOW
+    order["status"] = "NEW"
+
+    real_execution.process_real_order(fake.conn, order)
+
+    assert _place_calls(fake) == []
+    assert _order_row(fake)["status"] == "REJECTED"
+    assert _order_row(fake)["reject_reason"] == "PERMIT_CONSUMED_NOT_SENT"
+    assert _intent_row(fake)["state"] == "REJECTED"
+    assert _intent_row(fake)["last_reason"] == "PERMIT_CONSUMED_NOT_SENT"
+    assert _intent_row(fake)["venue_order_id"] is None
+    assert _intent_row(fake)["state"] != "UNKNOWN"
+
+
+def test_permit_expired_after_consume_converges_rejected_zero_place(harness):
+    """consume 返回 allowed 后、发送前许可过期：不发送，本地收敛为
+    REJECTED/REJECTED，原因 ADMISSION_PERMIT_EXPIRED。"""
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+
+    def consume_then_expire(f, order_id, token):
+        result = f._consume_cas(order_id, token)
+        assert result.allowed
+        f.intents[1]["admission_expires_at"] = REAL_NOW - timedelta(seconds=1)
+        return result
+
+    fake.consume_effect = consume_then_expire
+    real_execution.process_real_order(fake.conn, order)
+
+    assert _place_calls(fake) == []
+    assert _order_row(fake)["status"] == "REJECTED"
+    assert _order_row(fake)["reject_reason"] == "ADMISSION_PERMIT_EXPIRED"
+    intent = _intent_row(fake)
+    assert intent["state"] == "REJECTED"
+    assert intent["last_reason"] == "ADMISSION_PERMIT_EXPIRED"
+    assert intent["send_attempts"] == 1
+    assert intent["admission_consumed_at"] is not None
+    assert intent["venue_order_id"] is None
+    assert intent["state"] != "UNKNOWN"
+
+
+def test_admission_issue_busy_rolls_back_keeps_new_pending_zero_place(
+    harness, monkeypatch
+):
+    """准入返回 ADMISSION_ISSUE_BUSY：可重试，回滚认领，不拒绝、不消耗、不外写。"""
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+    monkeypatch.setattr(
+        real_execution.admission_api,
+        "evaluate_order",
+        lambda oid: AdmissionVerdict(
+            False,
+            [
+                {
+                    "code": admission_api.ISSUE_BUSY,
+                    "passed": False,
+                    "messageZh": "签发阶段行锁冲突",
+                }
+            ],
+            None,
+        ),
+    )
+    real_execution.process_real_order(fake.conn, order)
+
+    assert fake.client.calls == []
+    assert _place_calls(fake) == []
+    assert _order_row(fake)["status"] == "NEW"
+    assert _order_row(fake)["reject_reason"] is None
+    intent = _intent_row(fake)
+    assert intent["state"] == "PENDING"
+    assert intent["last_reason"] is None
+    assert intent["send_attempts"] == 0
+    assert intent["admission_consumed_at"] is None
+    assert fake.consume_calls == []
+    assert fake.conn.rollbacks == 1
+    assert fake.conn.commits == 0
+
+
+def test_consume_unavailable_atomic_reject_miss_converges_or_rolls_back(harness):
+    """consume UNAVAILABLE 且原子拒绝 CAS 0 行：若意图已是他人/已消费的
+    SENDING 但令牌不匹配 → 回滚不写订单；下一轮认领再按 SENDING+NEW 收敛。"""
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+
+    # consume 进行中 Java 已提交 SENDING/消费（但令牌不是本次准入令牌）。
+    def other_consume_races(f, order_id, token):
+        f.intents[1]["state"] = "SENDING"
+        f.intents[1]["admission_consumed_at"] = NOW
+        f.intents[1]["admission_token"] = "B" * 32
+        return ConsumeVerdict(False, "ADMISSION_CONSUME_UNAVAILABLE", "timeout")
+
+    fake.consume_effect = other_consume_races
+
+    real_execution.process_real_order(fake.conn, order)
+    assert _place_calls(fake) == []
+    # 本轮不把订单写成 REJECTED（CAS 0 行，令牌不匹配）。
+    assert _order_row(fake)["status"] == "NEW"
+    assert _order_row(fake)["reject_reason"] is None
+    assert _intent_row(fake)["state"] == "SENDING"
+    assert fake.conn.rollbacks >= 1
+
+    # 下一轮认领：入口发现 SENDING+NEW，本地收敛为 REJECTED/REJECTED、0 POST。
+    real_execution.process_real_order(fake.conn, order)
+    assert _place_calls(fake) == []
+    assert _order_row(fake)["status"] == "REJECTED"
+    assert _order_row(fake)["reject_reason"] == "PERMIT_CONSUMED_NOT_SENT"
+    assert _intent_row(fake)["state"] == "REJECTED"
+    assert _intent_row(fake)["last_reason"] == "PERMIT_CONSUMED_NOT_SENT"
+    assert _intent_row(fake)["state"] != "UNKNOWN"
+
+
+def test_reconcile_time_budget_zero_processes_one_intent_per_round_and_rotates(
+    harness, monkeypatch
+):
+    """时间预算极小（参数传 0）：每轮只开始处理 1 个意图；游标停在本轮
+    实际处理过的最后一个意图，3 个意图按轮次依次推进，不丢不跳。"""
+    fake = harness
+    for idx in range(3):
+        order_id = 20 + idx
+        intent_id = 10 + idx
+        fake.add_order(order_id=order_id)
+        fake.add_intent(
+            intent_id=intent_id,
+            order_id=order_id,
+            client_order_id=f"TP{idx:018d}"[:20],
+            state="UNKNOWN",
+            raw_last_response={
+                "unknown_reason": "TIMEOUT",
+                "unknown_search_attempted": [],
+            },
+        )
+    processed: list[int] = []
+    original_one = real_execution._reconcile_one
+
+    def spy_one(conn, brief, *, now=None, http_client=None):
+        processed.append(int(brief["id"]))
+        return original_one(conn, brief, now=now, http_client=http_client)
+
+    monkeypatch.setattr(real_execution, "_reconcile_one", spy_one)
+    real_execution._reset_reconcile_rotation()
+    try:
+        for expected_id in (10, 11, 12, 10):
+            before = len(processed)
+            real_execution.reconcile_real_intents(
+                fake.conn, now=NOW, time_budget_sec=0
+            )
+            assert processed[before:] == [expected_id]
+            assert real_execution._reconcile_cursor_id == expected_id
+        # 前 3 轮各完成一个意图的扫描（attempts=1），均未被跳过或重复。
+        assert {iid: _intent_row(fake, iid)["raw_last_response"]["unknown_attempts"]
+                for iid in (10, 11, 12)} == {10: 1, 11: 1, 12: 1}
+    finally:
+        real_execution._reset_reconcile_rotation()
+
+
+def test_reconcile_time_budget_env_defaults_and_param_parsing(monkeypatch):
+    monkeypatch.delenv("TRADEPULSE_REAL_RECONCILE_TIME_BUDGET_SEC", raising=False)
+    assert real_execution._reconcile_time_budget(None) == 10.0
+    monkeypatch.setenv("TRADEPULSE_REAL_RECONCILE_TIME_BUDGET_SEC", "2.5")
+    assert real_execution._reconcile_time_budget(None) == 2.5
+    for bad in ("", "abc", "0", "-1", "nan", "inf"):
+        monkeypatch.setenv("TRADEPULSE_REAL_RECONCILE_TIME_BUDGET_SEC", bad)
+        assert real_execution._reconcile_time_budget(None) == 10.0
+    # 测试参数：0 表示极小预算；非法/负数回退默认。
+    assert real_execution._reconcile_time_budget(0) == 0.0
+    assert real_execution._reconcile_time_budget(3) == 3.0
+    assert real_execution._reconcile_time_budget("bad") == 10.0
+    assert real_execution._reconcile_time_budget(-1) == 10.0
+    assert real_execution._reconcile_time_budget(float("inf")) == 10.0
+
+
+def test_unknown_scan_budget_resumes_pending_page_without_rescan(
+    harness, monkeypatch
+):
+    """预算耗尽保存 burst 游标：下一轮从 pending 页码继续，不从头重扫。"""
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        raw_last_response={"unknown_reason": "TIMEOUT", "unknown_search_attempted": []},
+    )
+    rows_page = [
+        {"ordId": str(i), "clOrdId": f"OTHER{i}", "state": "live"}
+        for i in range(deepcoin.PAGE_LIMIT)
+    ]
+    fake.client.list_pending_results.extend(
+        [
+            ReadResult(rows_page),
+            ReadResult(rows_page),
+            ReadResult(
+                [
+                    _with_identity(
+                        fake, {"ordId": "90", "state": "live", "accFillSz": "0"}
+                    )
+                ]
+            ),
+        ]
+    )
+    monkeypatch.setenv("TRADEPULSE_UNKNOWN_SCAN_PAGE_BUDGET", "2")
+    real_execution._reset_reconcile_rotation()
+
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "UNKNOWN"
+    raw = intent["raw_last_response"]
+    assert raw["unknown_scan"]["stage"] == "pending"
+    assert raw["unknown_scan"]["pending_index"] == 3
+    assert "unknown_next_retry_at" not in raw
+    assert [(c[0], c[2]) for c in fake.client.calls] == [
+        ("list_pending", 1),
+        ("list_pending", 2),
+    ]
+
+    # 同一时间立即续扫（不额外退避），从 index=3 继续并命中恢复。
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "OPEN"
+    assert intent["venue_order_id"] == "90"
+    assert [(c[0], c[2]) for c in fake.client.calls] == [
+        ("list_pending", 1),
+        ("list_pending", 2),
+        ("list_pending", 3),
+    ]
+    assert all(call[0] != "list_fills" for call in fake.client.calls)
+
+
+def test_unknown_read_failure_backoff_ladder_bounded_in_one_hour(harness):
+    """持续 ReadFailed：退避阶梯 5→15→60→300→900→3600 生效；模拟 1 小时内
+    仅发出 6 次页请求（对比旧行为每 5 秒一次 ≈ 720 次）；成功一页后计数清零。"""
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        raw_last_response={"unknown_reason": "TIMEOUT", "unknown_search_attempted": []},
+    )
+    fake.client.list_pending_results.extend([ReadFailed("TIMEOUT")] * 10)
+    real_execution._reset_reconcile_rotation()
+
+    # 到期窗口先后落在 NOW、+5、+20、+80、+380、+1280 秒，共 6 次请求；
+    # 第 6 次失败后下次退避到 +4880 秒（超出 1 小时窗口）。
+    attempt_offsets = [0, 5, 20, 80, 380, 1280]
+    for expected_count, offset in enumerate(attempt_offsets, start=1):
+        real_execution.reconcile_real_intents(
+            fake.conn, now=NOW + timedelta(seconds=offset)
+        )
+        assert len(fake.client.calls) == expected_count
+    intent = _intent_row(fake)
+    raw = intent["raw_last_response"]
+    assert raw["unknown_next_retry_at"] == "2026-12-20T13:21:20.000Z"
+    assert raw["unknown_scan"]["read_failures"] == 6
+    assert raw["unknown_scan"]["last_read_failure"] == "TIMEOUT"
+    assert raw["unknown_search_attempted"] == []
+    # 主循环每 5 秒轮询一次，剩余 1 小时内不再请求：总计仅 6 次。
+    for second in range(1300, 3601, 5):
+        real_execution.reconcile_real_intents(
+            fake.conn, now=NOW + timedelta(seconds=second)
+        )
+    assert len(fake.client.calls) == 6
+    assert _intent_row(fake)["state"] == "UNKNOWN"
+
+    # 成功一页后失败计数清零：下一页再失败重新从 5 秒起算。
+    fake2 = _switch_fake(FakeDb())
+    fake2.add_order()
+    fake2.add_intent(
+        state="UNKNOWN",
+        raw_last_response={"unknown_reason": "TIMEOUT", "unknown_search_attempted": []},
+    )
+    fake2.client.list_pending_results.extend(
+        [ReadFailed("TIMEOUT"), ReadFailed("TIMEOUT"), ReadResult([])]
+    )
+    fake2.client.list_fills_results.append(ReadFailed("TIMEOUT"))
+    real_execution._reset_reconcile_rotation()
+    real_execution.reconcile_real_intents(fake2.conn, now=NOW)
+    real_execution.reconcile_real_intents(
+        fake2.conn, now=NOW + timedelta(seconds=5)
+    )
+    raw2 = _intent_row(fake2)["raw_last_response"]
+    assert raw2["unknown_scan"]["read_failures"] == 2
+    assert raw2["unknown_next_retry_at"] == "2026-12-20T12:00:20.000Z"
+    real_execution.reconcile_real_intents(
+        fake2.conn, now=NOW + timedelta(seconds=20)
+    )
+    raw2 = _intent_row(fake2)["raw_last_response"]
+    assert raw2["unknown_scan"]["stage"] == "fills"
+    assert raw2["unknown_scan"]["read_failures"] == 1
+    assert raw2["unknown_scan"]["last_read_failure"] == "TIMEOUT"
+    assert raw2["unknown_next_retry_at"] == "2026-12-20T12:00:25.000Z"
+
+
+def test_unknown_scan_same_millisecond_full_page_fails_closed(harness):
+    """同毫秒满页且窗口无法再拆分：按 PAGINATION_INCOMPLETE 退避，
+    不改状态、不丢成交、不进入终态、不无限重试。"""
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        created_at=NOW,
+        raw_last_response={"unknown_reason": "TIMEOUT", "unknown_search_attempted": []},
+    )
+    rows = [
+        {
+            "ordId": f"other-{i}",
+            "clOrdId": f"OTHER{i}",
+            "instId": "BTC-USDT-SWAP",
+            "ts": 1,
+            "tradeId": f"t{i}",
+        }
+        for i in range(deepcoin.PAGE_LIMIT)
+    ]
+    fake.client.list_fills_results.append(ReadResult(rows))
+    real_execution._reset_reconcile_rotation()
+
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "UNKNOWN"
+    assert intent["venue_order_id"] is None
+    assert fake.fills == []
+    raw = intent["raw_last_response"]
+    assert raw["unknown_scan"]["read_failures"] == 1
+    assert raw["unknown_scan"]["last_read_failure"] == "PAGINATION_INCOMPLETE"
+    assert raw["unknown_next_retry_at"] == "2026-12-20T12:00:05.000Z"
+    assert all(call[0] != "place_order" for call in fake.client.calls)
+    calls_before = len(fake.client.calls)
+    real_execution.reconcile_real_intents(
+        fake.conn, now=NOW + timedelta(seconds=4)
+    )
+    assert len(fake.client.calls) == calls_before
+
+
+def test_unknown_scan_history_stops_early_when_older_than_created_at(harness):
+    """history 由新到旧：页内最老订单早于意图 created_at 时提前终止，
+    不再请求更早历史页，并按既有退避重置扫描。"""
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        created_at=NOW - timedelta(seconds=100),
+        raw_last_response={"unknown_reason": "TIMEOUT", "unknown_search_attempted": []},
+    )
+    old_ms = int((NOW - timedelta(seconds=200)).timestamp() * 1000)
+    rows = [
+        _with_identity(
+            fake,
+            {
+                "ordId": str(1000 - i),
+                "clOrdId": f"OTHER{i:018d}"[:20],
+                "state": "filled",
+                "accFillSz": "0",
+                "cTime": str(old_ms + i * 10),
+            },
+        )
+        for i in range(deepcoin.PAGE_LIMIT)
+    ]
+    fake.client.list_history_results.append(ReadResult(rows))
+    real_execution._reset_reconcile_rotation()
+
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "UNKNOWN"
+    assert [call[0] for call in fake.client.calls] == [
+        "list_pending",
+        "list_fills",
+        "list_history",
+    ]
+    raw = intent["raw_last_response"]
+    assert raw["unknown_attempts"] == 1
+    assert raw["unknown_next_retry_at"] == "2026-12-20T12:00:05.000Z"
+    assert "unknown_scan" not in raw

@@ -158,11 +158,15 @@ class _AdmissionHandler(BaseHTTPRequestHandler):
         return
 
     def _send(self, status: int, body: bytes, content_type: str = "application/json") -> None:
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            # 客户端超时/断开后延迟响应写不出去，属于故障注入预期路径。
+            self.close_connection = True
 
     def do_POST(self) -> None:  # noqa: N802
         fake: FakeAdmissionServer = self.server.fake  # type: ignore[attr-defined]

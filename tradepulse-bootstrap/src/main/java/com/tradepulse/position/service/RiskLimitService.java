@@ -1,6 +1,7 @@
 package com.tradepulse.position.service;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.stereotype.Service;
@@ -80,5 +81,51 @@ public class RiskLimitService {
                     return new RiskLimits(map);
                 })
                 .orElseGet(() -> new RiskLimits(Map.of()));
+    }
+
+    /**
+     * F-29 纯函数口径：由已加锁读取的适用限额头行（SYSTEM/USER/ACCOUNT）与明细，
+     * 按与 {@link #effective(Long, Long)} 完全相同的「系统默认 ← 用户覆盖 ← 账户覆盖」
+     * 逐键合并规则构建生效限额；不访问数据库。
+     */
+    public static RiskLimits effectiveFromRows(
+            Long userId,
+            Long accountId,
+            List<RiskLimit> limits,
+            Map<Long, List<RiskLimitItem>> itemsByLimitId) {
+        RiskLimits result = RiskLimits.defaults();
+        result = result.merge(matchScope(SCOPE_USER, userId, limits, itemsByLimitId));
+        result = result.merge(matchScope(SCOPE_ACCOUNT, accountId, limits, itemsByLimitId));
+        return result;
+    }
+
+    private static RiskLimits matchScope(
+            String scope,
+            Long ownerId,
+            List<RiskLimit> limits,
+            Map<Long, List<RiskLimitItem>> itemsByLimitId) {
+        if (ownerId == null || limits == null) {
+            return new RiskLimits(Map.of());
+        }
+        for (RiskLimit head : limits) {
+            if (head == null || head.getId() == null) {
+                continue;
+            }
+            if (scope.equals(head.getScope()) && ownerId.equals(head.getOwnerId())) {
+                Map<String, TieredLimit> map = new LinkedHashMap<>();
+                List<RiskLimitItem> items = itemsByLimitId == null
+                        ? null
+                        : itemsByLimitId.get(head.getId());
+                if (items != null) {
+                    for (RiskLimitItem item : items) {
+                        if (item != null) {
+                            map.put(item.getLimitKey(), item.toLimit());
+                        }
+                    }
+                }
+                return new RiskLimits(map);
+            }
+        }
+        return new RiskLimits(Map.of());
     }
 }

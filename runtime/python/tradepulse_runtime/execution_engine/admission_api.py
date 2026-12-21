@@ -28,6 +28,8 @@ ADMISSION_PATH = "/internal/v1/execution/admission"
 CONSUME_PATH = "/internal/v1/execution/admission/consume"
 CONSUME_UNAVAILABLE = "ADMISSION_CONSUME_UNAVAILABLE"
 CONSUME_BUSY = "ADMISSION_CONSUME_BUSY"
+# 签发阶段行锁冲突（HTTP 200 + allowed=false）：可重试，回滚认领且不拒绝订单。
+ISSUE_BUSY = "ADMISSION_ISSUE_BUSY"
 DEFAULT_BASE_URL = "http://127.0.0.1:8080"
 DEFAULT_TIMEOUT_SEC = 3.0
 # Java consume 的行锁等待上限为 3 秒（SET LOCAL lock_timeout）；HTTP 超时必须更长，
@@ -59,6 +61,23 @@ class AdmissionVerdict:
     checks: list[dict[str, Any]] = field(default_factory=list)
     snapshot: dict[str, Any] | None = None
     authorization: Authorization | None = None
+
+    def has_failed_check(self, code: str) -> bool:
+        """是否存在 passed=False 且 code 匹配的失败检查项。"""
+        target = str(code)
+        for check in self.checks:
+            if (
+                isinstance(check, dict)
+                and check.get("passed") is False
+                and str(check.get("code") or "") == target
+            ):
+                return True
+        return False
+
+    @property
+    def issue_busy(self) -> bool:
+        """签发阶段行锁冲突（ADMISSION_ISSUE_BUSY）是否导致本次不允许。"""
+        return (not self.allowed) and self.has_failed_check(ISSUE_BUSY)
 
     def blocking_code(self) -> str:
         for check in self.checks:

@@ -57,6 +57,11 @@ public class PositionAllocationService {
     @Transactional
     public AllocationResponse update(Long userId, String accountPublicId, UpdateAllocationRequest request) {
         Account account = requireAccount(userId, accountPublicId);
+        // F-30：先对账户行加排他锁，再读写分仓配置；与 issue/consume 的锁序
+        // 「accounts FOR SHARE → position_allocations FOR SHARE」一致，保证更新与签发/消费串行。
+        Account lockedAccount = accountRepository.findByIdForUpdate(account.getId())
+                .orElseThrow(() -> new ApiException(
+                        ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在或不属于当前用户"));
         AllocationConfig config;
         try {
             config = new AllocationConfig(
@@ -70,8 +75,8 @@ public class PositionAllocationService {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, ex.getMessage())
                     .withMessageZh(ex.getMessage());
         }
-        PositionAllocation entity = allocationRepository.findByAccountId(account.getId())
-                .orElseGet(() -> PositionAllocation.defaults(account.getId(), config));
+        PositionAllocation entity = allocationRepository.findByAccountIdForShare(lockedAccount.getId())
+                .orElseGet(() -> PositionAllocation.defaults(lockedAccount.getId(), config));
         entity.apply(config);
         allocationRepository.save(entity);
         return snapshot(userId, accountPublicId, null);

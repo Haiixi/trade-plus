@@ -158,6 +158,23 @@ ReadOutcome = ReadResult | ReadFailed
 
 
 @dataclass(frozen=True)
+class PageResult:
+    """单页只读结果：``rows`` 为本页行，``full`` 表示本页已满（可能还有下一页）。"""
+
+    rows: list[Any]
+    full: bool
+
+
+@dataclass(frozen=True)
+class HistoryPage:
+    """历史订单单页：``last_ord_id`` 为下一页 ``after`` 游标（空页为 None）。"""
+
+    rows: list[dict[str, Any]]
+    full: bool
+    last_ord_id: str | None = None
+
+
+@dataclass(frozen=True)
 class InstrumentSpec:
     ct_val: Decimal
     ct_val_ccy: str
@@ -686,35 +703,44 @@ class DeepcoinClient:
         )
         return result
 
+    def pending_page(
+        self, inst_id: str | None = None, index: int = 1
+    ) -> PageResult | ReadFailed:
+        """未成交订单单页原语：``index`` 从 1 开始，页满表示可能还有下一页。"""
+        params: dict[str, Any] = {"index": int(index), "limit": PAGE_LIMIT}
+        if inst_id is not None and str(inst_id) != "":
+            params["instId"] = str(inst_id)
+        outcome = self._classify_read(
+            self._request("GET", _PENDING_PATH, params=params)
+        )
+        if isinstance(outcome, ReadFailed):
+            logger.info(
+                "deepcoin read path=%s instId=%s outcome=ReadFailed",
+                _PENDING_PATH,
+                inst_id,
+            )
+            return outcome
+        data = outcome.data
+        if data is None:
+            data = []
+        if not isinstance(data, list):
+            logger.info(
+                "deepcoin read path=%s instId=%s outcome=ReadFailed",
+                _PENDING_PATH,
+                inst_id,
+            )
+            return ReadFailed("INVALID_DATA")
+        return PageResult(rows=list(data), full=len(data) >= PAGE_LIMIT)
+
     def list_pending(self, inst_id: str | None = None) -> ReadOutcome:
         """未成交订单完整分页：index 从 1、limit=100，页长 <100 或空页结束。"""
         all_rows: list[Any] = []
         for index in range(1, MAX_PENDING_PAGES + 1):
-            params: dict[str, Any] = {"index": index, "limit": PAGE_LIMIT}
-            if inst_id is not None and str(inst_id) != "":
-                params["instId"] = str(inst_id)
-            outcome = self._classify_read(
-                self._request("GET", _PENDING_PATH, params=params)
-            )
-            if isinstance(outcome, ReadFailed):
-                logger.info(
-                    "deepcoin read path=%s instId=%s outcome=ReadFailed",
-                    _PENDING_PATH,
-                    inst_id,
-                )
-                return outcome
-            data = outcome.data
-            if data is None:
-                data = []
-            if not isinstance(data, list):
-                logger.info(
-                    "deepcoin read path=%s instId=%s outcome=ReadFailed",
-                    _PENDING_PATH,
-                    inst_id,
-                )
-                return ReadFailed("INVALID_DATA")
-            all_rows.extend(data)
-            if len(data) < PAGE_LIMIT:
+            page = self.pending_page(inst_id, index)
+            if isinstance(page, ReadFailed):
+                return page
+            all_rows.extend(page.rows)
+            if not page.full:
                 logger.info(
                     "deepcoin read path=%s instId=%s outcome=ReadResult rows=%s",
                     _PENDING_PATH,
@@ -729,18 +755,19 @@ class DeepcoinClient:
         )
         return ReadFailed("PAGINATION_INCOMPLETE")
 
-    def _list_fills_window(
+    def fills_window_page(
         self,
         inst_id: str,
         ord_id: str | None,
         begin_ms: int,
         end_ms: int,
-        collected: dict[str, dict[str, Any]],
-        stats: dict[str, int],
-    ) -> ReadFailed | None:
+    ) -> PageResult | ReadFailed:
+        """成交单页原语（毫秒时间窗 + 可选 ordId）：校验行结构与 ts 窗口。"""
+        begin = int(begin_ms)
+        end = int(end_ms)
         params: dict[str, Any] = {
-            "begin": begin_ms,
-            "end": end_ms,
+            "begin": begin,
+            "end": end,
             "instId": str(inst_id),
             "instType": "SWAP",
             "limit": PAGE_LIMIT,
@@ -755,6 +782,7 @@ class DeepcoinClient:
             data = []
         if not isinstance(data, list):
             return ReadFailed("INVALID_DATA")
+        rows: list[dict[str, Any]] = []
         for row in data:
             if not isinstance(row, dict):
                 return ReadFailed("INVALID_DATA")
@@ -763,8 +791,24 @@ class DeepcoinClient:
                 ts_val = int(str(ts_raw))
             except (TypeError, ValueError):
                 return ReadFailed("FILL_TS_INVALID")
-            if ts_val < begin_ms or ts_val > end_ms:
+            if ts_val < begin or ts_val > end:
                 return ReadFailed("FILL_TS_OUT_OF_WINDOW")
+            rows.append(row)
+        return PageResult(rows=rows, full=len(data) >= PAGE_LIMIT)
+
+    def _list_fills_window(
+        self,
+        inst_id: str,
+        ord_id: str | None,
+        begin_ms: int,
+        end_ms: int,
+        collected: dict[str, dict[str, Any]],
+        stats: dict[str, int],
+    ) -> ReadFailed | None:
+        page = self.fills_window_page(inst_id, ord_id, begin_ms, end_ms)
+        if isinstance(page, ReadFailed):
+            return page
+        for row in page.rows:
             trade_id = str(row.get("tradeId") or "")
             key = trade_id or f"{begin_ms}:{end_ms}:{len(collected)}"
             if trade_id and trade_id in collected:
@@ -773,7 +817,7 @@ class DeepcoinClient:
             stats["rows"] += 1
             if stats["rows"] > MAX_FILL_ROWS:
                 return ReadFailed("PAGINATION_INCOMPLETE")
-        if len(data) < PAGE_LIMIT:
+        if not page.full:
             return None
         if begin_ms >= end_ms:
             return ReadFailed("PAGINATION_INCOMPLETE")
@@ -824,35 +868,55 @@ class DeepcoinClient:
         )
         return ReadResult(list(collected.values()))
 
+    def history_page(
+        self, inst_id: str, after: str | None = None
+    ) -> HistoryPage | ReadFailed:
+        """历史订单单页原语：``after`` 为上一页最后 ordId，按 ordId 倒序。"""
+        params: dict[str, Any] = {
+            "instId": str(inst_id),
+            "instType": "SWAP",
+            "limit": PAGE_LIMIT,
+        }
+        if after is not None and str(after) != "":
+            params["after"] = str(after)
+        outcome = self._classify_read(
+            self._request("GET", _HISTORY_PATH, params=params)
+        )
+        if isinstance(outcome, ReadFailed):
+            logger.info(
+                "deepcoin read path=%s instId=%s outcome=ReadFailed",
+                _HISTORY_PATH,
+                inst_id,
+            )
+            return outcome
+        data = outcome.data
+        if data is None:
+            data = []
+        if not isinstance(data, list):
+            return ReadFailed("INVALID_DATA")
+        rows: list[dict[str, Any]] = []
+        for row in data:
+            if not isinstance(row, dict):
+                return ReadFailed("INVALID_DATA")
+            ord_id = str(row.get("ordId") or "")
+            if not ord_id:
+                return ReadFailed("MISSING_ORD_ID")
+            rows.append(row)
+        last_ord_id = str(rows[-1].get("ordId") or "") if rows else None
+        return HistoryPage(
+            rows=rows, full=len(data) >= PAGE_LIMIT, last_ord_id=last_ord_id
+        )
+
     def list_history(self, inst_id: str) -> ReadOutcome:
         """历史订单完整分页：after=<上一页最后 ordId> 游标，按 ordId 去重。"""
         all_rows: list[dict[str, Any]] = []
         seen: set[str] = set()
         cursor: str | None = None
         for page_no in range(1, MAX_HISTORY_PAGES + 1):
-            params: dict[str, Any] = {
-                "instId": str(inst_id),
-                "instType": "SWAP",
-                "limit": PAGE_LIMIT,
-            }
-            if cursor is not None:
-                params["after"] = cursor
-            outcome = self._classify_read(
-                self._request("GET", _HISTORY_PATH, params=params)
-            )
-            if isinstance(outcome, ReadFailed):
-                logger.info(
-                    "deepcoin read path=%s instId=%s outcome=ReadFailed",
-                    _HISTORY_PATH,
-                    inst_id,
-                )
-                return outcome
-            data = outcome.data
-            if data is None:
-                data = []
-            if not isinstance(data, list):
-                return ReadFailed("INVALID_DATA")
-            if not data:
+            page = self.history_page(inst_id, cursor)
+            if isinstance(page, ReadFailed):
+                return page
+            if not page.rows:
                 logger.info(
                     "deepcoin read path=%s instId=%s outcome=ReadResult rows=%s",
                     _HISTORY_PATH,
@@ -862,12 +926,8 @@ class DeepcoinClient:
                 return ReadResult(all_rows)
             new_ids: list[str] = []
             page_ids: list[str] = []
-            for row in data:
-                if not isinstance(row, dict):
-                    return ReadFailed("INVALID_DATA")
+            for row in page.rows:
                 ord_id = str(row.get("ordId") or "")
-                if not ord_id:
-                    return ReadFailed("MISSING_ORD_ID")
                 page_ids.append(ord_id)
                 if ord_id in seen:
                     continue
@@ -876,7 +936,7 @@ class DeepcoinClient:
                 all_rows.append(row)
             if not new_ids:
                 return ReadFailed("PAGINATION_INCOMPLETE")
-            if len(data) < PAGE_LIMIT:
+            if not page.full:
                 logger.info(
                     "deepcoin read path=%s instId=%s outcome=ReadResult rows=%s",
                     _HISTORY_PATH,

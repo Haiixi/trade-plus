@@ -1638,25 +1638,38 @@ def load_submit_intent_by_id(
 
 
 def list_reconcile_intents(
-    conn: psycopg.Connection, limit: int = 50
+    conn: psycopg.Connection,
+    limit: int = 50,
+    *,
+    after_id: int | None = None,
 ) -> list[dict[str, Any]]:
-    """非终态意图 + 近 24 小时进入终态（可能仍有未入账成交）的意图。"""
+    """非终态意图 + 近 24 小时进入终态（可能仍有未入账成交）的意图。
+
+    ``after_id`` 为轮转游标：只返回 ``id > after_id`` 的意图，便于调用方
+    按轮转起点限制每轮预算而不饿死靠后的意图。
+    """
     if not submit_intent_table_exists(conn):
         return []
     capped = max(1, min(int(limit), 200))
+    params: list[Any] = []
+    cursor_clause = ""
+    if after_id is not None:
+        cursor_clause = "\n               AND id > %s"
+        params.append(int(after_id))
+    params.append(capped)
     with conn.cursor() as cur:
         cur.execute(
             f"""
             SELECT {_SUBMIT_INTENT_COLUMNS}
             FROM order_submit_intents
-            WHERE state IN ('SENDING', 'UNKNOWN', 'OPEN', 'PARTIAL',
-                            'CANCEL_PENDING', 'CANCEL_SENDING', 'BOOKING_HELD')
-               OR (state IN ('FILLED', 'CANCELED')
-                   AND updated_at >= NOW() - INTERVAL '24 hours')
+            WHERE (state IN ('SENDING', 'UNKNOWN', 'OPEN', 'PARTIAL',
+                             'CANCEL_PENDING', 'CANCEL_SENDING', 'BOOKING_HELD')
+                   OR (state IN ('FILLED', 'CANCELED')
+                       AND updated_at >= NOW() - INTERVAL '24 hours')){cursor_clause}
             ORDER BY id
             LIMIT %s
             """,
-            (capped,),
+            params,
         )
         return [dict(row) for row in cur.fetchall()]
 
@@ -1703,6 +1716,35 @@ def update_submit_intent(
             WHERE {' AND '.join(where)}
             """,
             params,
+        )
+        return cur.rowcount == 1
+
+
+def reject_unsent_sending_intent(
+    conn: psycopg.Connection,
+    intent_id: int,
+    reason: str,
+    detail: str | None = None,
+) -> bool:
+    """本地收敛：已消费但从未发送的 SENDING 意图 CAS 为 REJECTED。
+
+    只允许 ``state='SENDING' AND venue_order_id IS NULL`` 的行被收敛，影响
+    恰好 1 行才算成功；调用方在同一事务内把订单一起置为 REJECTED（零外写，
+    不进入 SENDING 超时 -> UNKNOWN）。
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET state = 'REJECTED',
+                last_reason = %s,
+                last_detail = %s,
+                updated_at = NOW()
+            WHERE id = %s
+              AND state = 'SENDING'
+              AND venue_order_id IS NULL
+            """,
+            (reason[:64], (detail or "")[:4000] or None, int(intent_id)),
         )
         return cur.rowcount == 1
 

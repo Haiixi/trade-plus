@@ -137,6 +137,45 @@ def test_evaluate_order_denied_returns_blocking_code(monkeypatch, admission_serv
     assert verdict.checks[0]["messageZh"] == "同合约已有其它交易占用"
 
 
+def test_evaluate_order_issue_busy_is_retryable_flag(monkeypatch, admission_server):
+    _env(monkeypatch, admission_server)
+    admission_server.deny(
+        78, code="ADMISSION_ISSUE_BUSY", message_zh="签发阶段行锁冲突，请重试"
+    )
+    verdict = admission_api.evaluate_order(78)
+    assert verdict.allowed is False
+    assert verdict.blocking_code() == admission_api.ISSUE_BUSY == "ADMISSION_ISSUE_BUSY"
+    assert verdict.has_failed_check(admission_api.ISSUE_BUSY) is True
+    assert verdict.issue_busy is True
+
+
+def test_issue_busy_flag_requires_failed_check_and_disallowed():
+    busy_failed = admission_api.AdmissionVerdict(
+        False, [{"code": "ADMISSION_ISSUE_BUSY", "passed": False}]
+    )
+    assert busy_failed.issue_busy is True
+    # allowed=True 或 passed=True 时都不算签发繁忙失败
+    assert (
+        admission_api.AdmissionVerdict(
+            True, [{"code": "ADMISSION_ISSUE_BUSY", "passed": False}]
+        ).issue_busy
+        is False
+    )
+    assert (
+        admission_api.AdmissionVerdict(
+            False, [{"code": "ADMISSION_ISSUE_BUSY", "passed": True}]
+        ).issue_busy
+        is False
+    )
+    assert (
+        admission_api.AdmissionVerdict(
+            False, [{"code": "TASK_DISABLED", "passed": False}]
+        ).issue_busy
+        is False
+    )
+    assert busy_failed.has_failed_check("OTHER") is False
+
+
 def test_evaluate_order_missing_token_is_fail_closed(monkeypatch, admission_server):
     _env(monkeypatch, admission_server, token="")
     verdict = admission_api.evaluate_order(1)

@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.tradepulse.execution.AdmissionCheck;
+import com.tradepulse.execution.AdmissionEvalContext;
 import com.tradepulse.execution.AdmissionResult;
 import com.tradepulse.execution.AdmissionSnapshot;
 import com.tradepulse.execution.PermitConsumeResult;
@@ -82,13 +83,24 @@ public class InternalExecutionAdmissionController {
                     ErrorCode.VALIDATION_ERROR, HttpStatus.UNPROCESSABLE_ENTITY, "ORDER_NOT_REAL")
                     .withMessageZh("订单不属于真实执行交易（非 REAL 订单）");
         }
-        AdmissionResult result = admissionService.evaluate(admissionService.orderRequest(order, task));
+        // F-29 阶段 A：无锁评估 + 录制交易所只读事实（行为与 R20 一致）
+        AdmissionEvalContext evalContext = AdmissionEvalContext.recording();
+        AdmissionResult result = admissionService.evaluate(
+                admissionService.orderRequest(order, task), evalContext);
         if (!result.allowed()) {
             return ResponseEntity.ok(new InternalAdmissionResponse(
                     false, result.checks(), result.snapshot(), null));
         }
-        // F-26：准入通过后签发 30 秒短期授权（锁定意图行、要求 PENDING、落库 gate 快照）
-        PermitIssueResult permit = permitService.issue(order, task, result);
+        // F-29 阶段 B：在固定锁序下锁定门禁行、回放阶段 A 录制并重评，仅对重评通过的结果签发
+        PermitIssueResult permit;
+        try {
+            permit = permitService.issue(request.orderId(), result, evalContext);
+        } catch (PessimisticLockingFailureException ex) {
+            // lock_timeout / deadlock：事务已回滚，返回可重试 BUSY（Python 视为可重试，不拒绝订单）
+            return issueBusyResponse(result);
+        } catch (ConcurrencyFailureException ex) {
+            return issueBusyResponse(result);
+        }
         if (!permit.ok()) {
             List<AdmissionCheck> checks = new ArrayList<>(result.checks());
             checks.add(new AdmissionCheck(permit.code(), false, permit.messageZh()));
@@ -146,6 +158,14 @@ public class InternalExecutionAdmissionController {
     private ResponseEntity<ConsumeResponse> consumeBusyResponse() {
         PermitConsumeResult busy = PermitConsumeResult.busy();
         return ResponseEntity.ok(new ConsumeResponse(false, busy.code(), busy.messageZh()));
+    }
+
+    private ResponseEntity<InternalAdmissionResponse> issueBusyResponse(AdmissionResult phaseA) {
+        PermitIssueResult busy = PermitIssueResult.busy();
+        List<AdmissionCheck> checks = new ArrayList<>(phaseA.checks());
+        checks.add(new AdmissionCheck(busy.code(), false, busy.messageZh()));
+        return ResponseEntity.ok(new InternalAdmissionResponse(
+                false, List.copyOf(checks), phaseA.snapshot(), null));
     }
 
     private void requireInternalToken(String token) {

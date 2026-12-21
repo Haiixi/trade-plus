@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   EXECUTION_CHANNEL_LABELS,
   EXECUTION_CONNECTION_REASON_LABELS,
+  ORDER_REJECT_REASON_LABELS,
   REAL_ADMISSION_REASON_LABELS,
   REAL_DISARMED_NOTE_LABELS,
   SUBMIT_INTENT_STATE_LABELS,
@@ -72,6 +73,38 @@ const ALL_ADMISSION_CODES = [
   'VENUE_ORDER_UNATTRIBUTED',
   'POSITION_NOT_OWNED',
   'VENUE_POSITION_INSUFFICIENT',
+  // R22 O-4：短期授权 / 许可消费 / 引擎拒绝码
+  'INTENT_MISSING',
+  'INTENT_NOT_PENDING',
+  'ADMISSION_CONTEXT_MISSING',
+  'ADMISSION_ISSUE_BUSY',
+  'ADMISSION_PERMIT_MISSING',
+  'ADMISSION_PERMIT_INVALID',
+  'ADMISSION_PERMIT_REVOKED',
+  'ADMISSION_PERMIT_CONSUMED',
+  'ADMISSION_PERMIT_EXPIRED',
+  'ADMISSION_CONSUME_BUSY',
+  'ADMISSION_CONSUME_UNAVAILABLE',
+  'PERMIT_CONSUMED_NOT_SENT',
+  'POSITION_ALLOCATION_CHANGED',
+  'ORDERS_PER_DAY_CHANGED',
+] as const;
+
+const ALL_PERMIT_REASON_CODES = [
+  'INTENT_MISSING',
+  'INTENT_NOT_PENDING',
+  'ADMISSION_CONTEXT_MISSING',
+  'ADMISSION_ISSUE_BUSY',
+  'ADMISSION_PERMIT_MISSING',
+  'ADMISSION_PERMIT_INVALID',
+  'ADMISSION_PERMIT_REVOKED',
+  'ADMISSION_PERMIT_CONSUMED',
+  'ADMISSION_PERMIT_EXPIRED',
+  'ADMISSION_CONSUME_BUSY',
+  'ADMISSION_CONSUME_UNAVAILABLE',
+  'PERMIT_CONSUMED_NOT_SENT',
+  'POSITION_ALLOCATION_CHANGED',
+  'ORDERS_PER_DAY_CHANGED',
 ] as const;
 
 const ALL_ADMISSION_PASS_CODES = [
@@ -177,6 +210,28 @@ test('REAL_ADMISSION_REASON_LABELS covers every §4.3 code with Chinese text and
   assert.equal(tradeEnableFailureTitle('ACCOUNT_FROZEN', 'zh'), '账户已冻结');
   // 准入码优先于开启失败码（两者交集如 ACCOUNT_FROZEN 文案以准入表为准，二者同义）
   assert.equal(tradeEnableFailureTitle('REAL_SUBMIT_DISARMED', 'zh'), '本轮未开启真实下单');
+});
+
+test('ORDER_REJECT_REASON_LABELS maps every permit / reject code including ADMISSION_DENIED prefix', () => {
+  for (const code of ALL_PERMIT_REASON_CODES) {
+    const entry = ORDER_REJECT_REASON_LABELS[code];
+    assert.ok(entry, `missing order reject label for ${code}`);
+    assert.ok(entry.zh.trim().length > 0, `empty zh for ${code}`);
+    assert.ok(entry.en.trim().length > 0, `empty en for ${code}`);
+    assert.notEqual(entry.zh, code, `${code} should have Chinese label`);
+    assert.equal(enumLabel(ORDER_REJECT_REASON_LABELS, code, 'zh'), entry.zh);
+    assert.equal(enumLabel(ORDER_REJECT_REASON_LABELS, code, 'en'), entry.en);
+    const denied = `ADMISSION_DENIED:${code}`;
+    assert.equal(enumLabel(ORDER_REJECT_REASON_LABELS, denied, 'zh'), entry.zh);
+    assert.equal(enumLabel(ORDER_REJECT_REASON_LABELS, denied, 'en'), entry.en);
+  }
+  assert.equal(enumLabel(ORDER_REJECT_REASON_LABELS, 'ADMISSION_PERMIT_EXPIRED', 'zh'), '短期授权已过期，请重新发起');
+  assert.equal(
+    enumLabel(ORDER_REJECT_REASON_LABELS, 'ADMISSION_DENIED:INTENT_NOT_PENDING', 'zh'),
+    '提交意图状态不是待提交',
+  );
+  assert.equal(enumLabel(ORDER_REJECT_REASON_LABELS, 'ADMISSION_CONSUME_UNAVAILABLE', 'zh'), '短期授权服务暂不可用');
+  assert.equal(enumLabel(ORDER_REJECT_REASON_LABELS, 'PERMIT_CONSUMED_NOT_SENT', 'zh'), '授权已消费但订单未发送');
 });
 
 test('REAL_ADMISSION_REASON_LABELS maps every backend pass code in zh and en', () => {

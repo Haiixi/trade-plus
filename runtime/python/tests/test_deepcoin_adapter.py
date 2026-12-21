@@ -662,6 +662,131 @@ def test_list_history_fail_closed_when_cursor_returns_no_new_ord_id():
     assert outcome.reason == "PAGINATION_INCOMPLETE"
 
 
+def test_page_primitives_return_rows_full_flags_and_history_cursor():
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        params = dict(request.url.params)
+        seen.append((request.url.path, params))
+        if request.url.path == "/deepcoin/trade/v2/orders-pending":
+            index = int(params["index"])
+            rows = (
+                [{"ordId": str(i)} for i in range(100)]
+                if index == 1
+                else [{"ordId": "100"}]
+            )
+            return httpx.Response(200, json={"code": "0", "msg": "", "data": rows})
+        if request.url.path == "/deepcoin/trade/fills":
+            return httpx.Response(
+                200,
+                json={
+                    "code": "0",
+                    "msg": "",
+                    "data": [{"tradeId": "t1", "ts": 1500}],
+                },
+            )
+        if request.url.path == "/deepcoin/trade/orders-history":
+            if "after" not in params:
+                rows = [{"ordId": str(i)} for i in range(250, 150, -1)]
+            else:
+                rows = [{"ordId": "150"}]
+            return httpx.Response(200, json={"code": "0", "msg": "", "data": rows})
+        raise AssertionError(request.url.path)
+
+    client = _client(handler)
+    first = client.pending_page("BTC-USDT-SWAP", 1)
+    assert isinstance(first, deepcoin.PageResult)
+    assert first.full is True
+    assert len(first.rows) == 100
+    second = client.pending_page("BTC-USDT-SWAP", 2)
+    assert isinstance(second, deepcoin.PageResult)
+    assert second.full is False
+    assert second.rows == [{"ordId": "100"}]
+
+    fills_page = client.fills_window_page("BTC-USDT-SWAP", "55", 1000, 2000)
+    assert isinstance(fills_page, deepcoin.PageResult)
+    assert fills_page.full is False
+    assert fills_page.rows == [{"tradeId": "t1", "ts": 1500}]
+
+    history = client.history_page("BTC-USDT-SWAP", None)
+    assert isinstance(history, deepcoin.HistoryPage)
+    assert history.full is True
+    assert history.last_ord_id == "151"
+    history2 = client.history_page("BTC-USDT-SWAP", history.last_ord_id)
+    assert isinstance(history2, deepcoin.HistoryPage)
+    assert history2.full is False
+    assert history2.last_ord_id == "150"
+
+    assert seen[0] == (
+        "/deepcoin/trade/v2/orders-pending",
+        {"index": "1", "instId": "BTC-USDT-SWAP", "limit": "100"},
+    )
+    assert seen[1] == (
+        "/deepcoin/trade/v2/orders-pending",
+        {"index": "2", "instId": "BTC-USDT-SWAP", "limit": "100"},
+    )
+    assert seen[2][1] == {
+        "begin": "1000",
+        "end": "2000",
+        "instId": "BTC-USDT-SWAP",
+        "instType": "SWAP",
+        "limit": "100",
+        "ordId": "55",
+    }
+    assert seen[3][1] == {
+        "instId": "BTC-USDT-SWAP",
+        "instType": "SWAP",
+        "limit": "100",
+    }
+    assert seen[4][1] == {
+        "after": "151",
+        "instId": "BTC-USDT-SWAP",
+        "instType": "SWAP",
+        "limit": "100",
+    }
+
+
+def test_page_primitives_preserve_read_failed_reasons_and_full_fills_page():
+    def invalid_pending(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"code": "0", "msg": "", "data": {"x": 1}})
+
+    outcome = _client(invalid_pending).pending_page("BTC-USDT-SWAP", 1)
+    assert isinstance(outcome, ReadFailed)
+    assert outcome.reason == "INVALID_DATA"
+
+    def out_of_window(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"code": "0", "msg": "", "data": [{"tradeId": "t1", "ts": 500}]},
+        )
+
+    outcome = _client(out_of_window).fills_window_page(
+        "BTC-USDT-SWAP", None, 1000, 2000
+    )
+    assert isinstance(outcome, ReadFailed)
+    assert outcome.reason == "FILL_TS_OUT_OF_WINDOW"
+
+    def missing_ord(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json={"code": "0", "msg": "", "data": [{"clOrdId": "x"}]}
+        )
+
+    outcome = _client(missing_ord).history_page("BTC-USDT-SWAP")
+    assert isinstance(outcome, ReadFailed)
+    assert outcome.reason == "MISSING_ORD_ID"
+
+    def full_fills(request: httpx.Request) -> httpx.Response:
+        rows = [{"tradeId": str(i), "ts": 1500} for i in range(100)]
+        return httpx.Response(200, json={"code": "0", "msg": "", "data": rows})
+
+    page = _client(full_fills).fills_window_page(
+        "BTC-USDT-SWAP", None, 1000, 2000
+    )
+    assert isinstance(page, deepcoin.PageResult)
+    assert page.full is True
+    assert len(page.rows) == 100
+
+
 def test_cancel_order_classification_and_payload():
     captured = {}
 

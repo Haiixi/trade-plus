@@ -43,11 +43,26 @@ public interface OrderSubmitIntentRepository extends JpaRepository<OrderSubmitIn
 
     Optional<OrderSubmitIntent> findByVenueOrderId(String venueOrderId);
 
-    /** consume 前置发现（不加锁，仅标量）：按 orderId 取意图 id / 交易 id / 交易所 instId。 */
+    /** consume 前置发现（不加锁，仅标量）：按 orderId 取意图 id / 交易 id / 交易所 instId / 资金桶 id。 */
     @Query(
-            value = "SELECT id, trade_task_id, inst_id FROM order_submit_intents WHERE order_id = :orderId",
+            value = "SELECT id, trade_task_id, inst_id, allocation_id FROM order_submit_intents WHERE order_id = :orderId",
             nativeQuery = true)
     List<Object[]> findConsumeIdentityByOrderIdUnlocked(@Param("orderId") Long orderId);
+
+    /** 本交易非终态意图 id（issue/consume 合并锁定兄弟意图用；终态意图不参与加锁）。 */
+    @Query(
+            value = """
+                    SELECT id FROM order_submit_intents
+                    WHERE trade_task_id = :taskId
+                      AND state NOT IN ('FILLED', 'CANCELED', 'REJECTED')
+                    ORDER BY id
+                    """,
+            nativeQuery = true)
+    List<Long> findNonTerminalIdsByTradeTaskId(@Param("taskId") Long taskId);
+
+    /** 交易所未成交单 clOrdId 对应的本地意图 id（issue 合并锁定用于归属校验）。 */
+    @Query("select i.id from OrderSubmitIntent i where i.clientOrderId in :clientOrderIds order by i.id")
+    List<Long> findIdsByClientOrderIdIn(@Param("clientOrderIds") Collection<String> clientOrderIds);
 
     /**
      * 加锁前候选集合：同账户同 instId、其它交易的非终态意图（本交易自己的其它意图不计入

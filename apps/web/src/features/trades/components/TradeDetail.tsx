@@ -765,7 +765,9 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
                             {submitIntentStateLabel(intent.state, lang)}
                           </span>
                           {intent.lastReason ? (
-                            <div className="small muted">{intent.lastReason}</div>
+                            <div className="small muted">
+                              {enumLabel(ORDER_REJECT_REASON_LABELS, intent.lastReason, lang)}
+                            </div>
                           ) : null}
                         </td>
                         <td data-label={t('trades_intent_col_time')}>

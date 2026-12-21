@@ -225,6 +225,21 @@ export const REAL_ADMISSION_REASON_LABELS: BilingualLabels = {
   VENUE_ORDER_UNATTRIBUTED: { zh: '交易所挂单无法归属本交易', en: 'Venue order unattributed' },
   POSITION_NOT_OWNED: { zh: '本地没有可平的本交易持仓', en: 'Position not owned' },
   VENUE_POSITION_INSUFFICIENT: { zh: '交易所可平持仓不足', en: 'Venue position insufficient' },
+  // 真实执行短期授权 / 许可消费与引擎拒绝码（R22 O-4）
+  INTENT_MISSING: { zh: '真实执行提交意图不存在', en: 'Submit intent missing' },
+  INTENT_NOT_PENDING: { zh: '提交意图状态不是待提交', en: 'Submit intent is not pending' },
+  ADMISSION_CONTEXT_MISSING: { zh: '准入上下文缺失', en: 'Admission context missing' },
+  ADMISSION_ISSUE_BUSY: { zh: '授权签发繁忙，请稍后重试', en: 'Permit issue busy, retry shortly' },
+  ADMISSION_PERMIT_MISSING: { zh: '短期授权缺失，请重新发起', en: 'Admission permit missing' },
+  ADMISSION_PERMIT_INVALID: { zh: '短期授权无效，请重新发起', en: 'Admission permit invalid' },
+  ADMISSION_PERMIT_REVOKED: { zh: '短期授权已撤销，请重新发起', en: 'Admission permit revoked' },
+  ADMISSION_PERMIT_CONSUMED: { zh: '短期授权已使用', en: 'Admission permit already used' },
+  ADMISSION_PERMIT_EXPIRED: { zh: '短期授权已过期，请重新发起', en: 'Admission permit expired' },
+  ADMISSION_CONSUME_BUSY: { zh: '门禁行锁忙，请稍后重试', en: 'Admission busy, retry shortly' },
+  ADMISSION_CONSUME_UNAVAILABLE: { zh: '短期授权服务暂不可用', en: 'Admission permit service unavailable' },
+  PERMIT_CONSUMED_NOT_SENT: { zh: '授权已消费但订单未发送', en: 'Permit consumed but order not sent' },
+  POSITION_ALLOCATION_CHANGED: { zh: '分仓配置已变化，请重新发起', en: 'Position allocation changed, re-initiate' },
+  ORDERS_PER_DAY_CHANGED: { zh: '当日下单次数已变化，请重新发起', en: 'Daily order count changed, re-initiate' },
 };
 
 // ---- 真实执行提交意图状态（order_submit_intents.state；未知码不写成成功或失败） ----
@@ -436,10 +451,18 @@ export const MARK_PRICE_SOURCE_LABELS: BilingualLabels = {
 /**
  * 订单拒绝原因（需求 §16.6 B6：界面不直接显示英文拒绝原因）。
  * 已知值收集自 runtime/python/tradepulse_runtime/execution_engine/
- * （matching.py / engine.py / risk.py / reconcile.py 的 VENUE_ 前缀）；
+ * （matching.py / engine.py / risk.py / reconcile.py 的 VENUE_ 前缀）与真实执行
+ * 准入/短期授权码（原码及 ADMISSION_DENIED:<code> 前缀；提交意图 last_reason 也复用本表）；
  * 未知值由 enumLabel 回退原码，码值放 title 悬浮。
  */
 export const ORDER_REJECT_REASON_LABELS: BilingualLabels = {
+  // 真实执行准入/许可码：订单拒绝原因可能带 ADMISSION_DENIED: 前缀，意图 last_reason 为原码。
+  ...REAL_ADMISSION_REASON_LABELS,
+  ...Object.fromEntries(
+    Object.entries(REAL_ADMISSION_REASON_LABELS).map(
+      ([code, label]): [string, Bilingual] => [`ADMISSION_DENIED:${code}`, label],
+    ),
+  ),
   'insufficient cash': { zh: '现金不足', en: 'Insufficient cash' },
   'insufficient position': { zh: '持仓不足', en: 'Insufficient position' },
   'quantity must be positive': { zh: '数量必须大于 0', en: 'Quantity must be positive' },

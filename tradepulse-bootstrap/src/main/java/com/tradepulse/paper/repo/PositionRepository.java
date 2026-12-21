@@ -49,6 +49,21 @@ public interface PositionRepository extends JpaRepository<Position, Long> {
             @Param("accountId") Long accountId,
             @Param("instrumentId") String instrumentId);
 
+    /**
+     * issue/consume 门禁：本账户本标的全部正数量交易持仓（localPositions/occupancy 用）
+     * 与指定资金桶下的全部持仓行（桶预算 position.margin 口径，可含其它标的/零数量行）
+     * 合并成一条按 id 升序的 FOR SHARE 语句；调用方保证 allocationIds 非空（无桶时传哨兵 -1）。
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select p from Position p where ((p.accountId = :accountId "
+            + "and p.instrumentId = :instrumentId and p.quantity > 0 "
+            + "and p.tradeTaskId is not null) or p.allocationId in :allocationIds) "
+            + "order by p.id asc")
+    List<Position> findGatePositionsForShare(
+            @Param("accountId") Long accountId,
+            @Param("instrumentId") String instrumentId,
+            @Param("allocationIds") java.util.Collection<Long> allocationIds);
+
     boolean existsByAccountIdAndQuantityNot(Long accountId, java.math.BigDecimal quantity);
 
     /** 有持仓（数量 ≠ 0）的条数：删除账户 409 文案需展示持仓数量（需求 §16.6）。 */

@@ -456,3 +456,49 @@ D3（「仅本交易」）延续第 19 轮口径：同账户同合约存在其�
 ### 16.5 F-28 verified 读回语义
 
 - `ExchangeConnectionService.toResponse(connection)` 的 `verified` 统一为 `STATUS_ACTIVE.equals(status) && statusReason == null && lastVerifiedAt != null`。DEEPCOIN 网络不可达时保留连接原状态、写 `statusReason=NETWORK_UNREACHABLE` 与 `lastError`，GET 读回必须 `verified=false`；恢复后重新校验成功（`status=ACTIVE`、`statusReason=null`、`lastVerifiedAt` 非空）则读回 `verified=true`。校验接口与创建/列表/详情读回口径一致。
+
+## 17. 第 22 轮修复：受保护的准入决定、分仓配置与行情新鲜期（F-29/F-30/F-31）
+
+第 21 轮评审指出的三条许可缺口在本轮以两阶段准入、gate v3 与新鲜期硬约束封闭；不新增迁移，信息全部落在既有列（`admission_snapshot` JSONB、`admission_expires_at`）。
+
+### 17.1 两阶段准入与签发（F-29）
+
+内部准入 `POST /internal/v1/execution/admission` 拆成同一请求内的两阶段：
+
+- **阶段 A（无锁评估 + 录制）**：控制器创建 `AdmissionEvalContext.recording()`，调用 `RealExecutionAdmissionService.evaluate(request, ctx)`。行为与 R20 逐字节一致（交易所只读、副作用检查、checks/snapshot），同时把读到的交易所事实按「方法 + instId」录制：`creds`（凭据对象，仅在请求栈内存，不写日志）、`spec`（SpecOutcome）、`leverageInfo`、`riskSnapshot`（按 includePendingOrders 区分，含余额/持仓/挂单）、`positions`、`pendingOrders`；另录制执行模式语义快照（`executionMode`）与解析到的最新行情（`PriceInfo`）。`evaluate(request)` 旧入口仍走无上下文路径，不录制。
+- **阶段 B（`RealExecutionPermitService.issue(orderId, phaseAResult, ctx)`）**：在与 consume 完全相同的固定锁序下锁定全部门禁行，然后**重新执行完整评估**，只对重评通过且行情仍新鲜的真实结果签发。锁序：
+  1. `SET LOCAL lock_timeout = '3s'`；
+  2. `trade_tasks FOR SHARE`（当前交易）；
+  3. `order_submit_intents FOR UPDATE`：本意图 + occupancy 候选（同账户同 instId 其它交易非终态）+ bucket 候选（同资金桶非终态 OPEN，排除本意图）+ 本交易非终态兄弟意图（`state NOT IN ('FILLED','CANCELED','REJECTED')`；终态意图不锁）+ 阶段 A 录制未成交单 `clOrdId` 对应意图，合并一条 `SELECT … WHERE id IN (…) ORDER BY id FOR UPDATE`，加锁后只复核 occupancy/bucket 候选集合未变（变化分别返回 `D3_TRADE_OCCUPIED` / `BUCKET_BUDGET_EXCEEDED`；本交易意图集合不做加锁前后相等复核，重评读取锁定后状态，签发后的待核对意图变化由 consume gate 兜底）；意图必须仍为 `PENDING`，否则 `INTENT_NOT_PENDING`；
+  4. `accounts` → `exchange_connections` → `strategy_subscriptions` → `strategies` → `risk_states` → `risk_limits`（含 `risk_limit_items`）→ `strategy_allocations`（按 id 升序；任务无 `allocationId` 时按 account+strategy 回退桶）→ **`position_allocations`（新增）** → `execution_modes` → `positions`（账户×标的全部正数量交易持仓 **与** 资金桶下全部持仓行合并为一条按 id 升序的 `FOR SHARE` 语句），全部 `FOR SHARE`。
+- **锁定重评**：`evaluate(request, ctx)` 在 `ctx.replayMode()` 时不再发起任何交易所 HTTP，所有交易所读取只回放阶段 A 录制；任一录制缺失即 `VenueReadFailure`（`VENUE_READ_FAILED`，fail-closed）。数据库读取全部来自上述锁定实体（任务/连接/账户/策略/订阅/风控状态/适用限额/策略与回退资金桶/分仓配置/执行模式/持仓/占用与桶候选意图/本交易非终态意图/未成交单归属意图）；最新 K 线在 issue 事务内读取（K 线表只追加）。`RouteOutcome` 由 `routeService.validate(锁定Connection, ownerUserId, accountId)` 产生。
+- **纯模式风险评估**：`OrderRiskEvaluator.evaluateCoreWithBasis(..., RiskInputs)` 新增重载；`inputs != null` 时以锁定的 `StrategyAllocation allocation`、`AllocationConfig config`（来自锁定 `position_allocations` 行，无行时 `AllocationConfig.defaults(2, MEDIUM)`；与 gate `positionAllocation.effective` 为同一对象）、`RiskLimits limits`（`RiskLimitService.effectiveFromRows` 纯函数按 defaults←USER←ACCOUNT 合并锁定行）、`RiskState state`（锁定行，不存在按未熔断/无冷静期初始状态）运行。纯模式下跳过三项写副作用：`riskTracker.observe`、`breachDetector.detect`（含自动熔断/冷静期写入与告警）、`writeSnapshot`；理由：这三项在阶段 A 已按 `REQUIRES_NEW` 独立事务执行并提交，阶段 B 持有 `risk_states FOR SHARE` 等门禁行锁，重跑会与独立事务互相等待，并重复落快照/重复触发风控动作与告警。其余纯读取检查（KILL_SWITCH、COOLDOWN、RISK_LIMIT_BREACH、EXPOSURE_LIMIT、INSTRUMENT_EXPOSURE_LIMIT、TOTAL_EXPOSURE_LIMIT、POSITION_CAP、ORDERS_PER_DAY、LIQUIDITY_GATE）照常执行；`InstrumentGateService.evaluate` 已确认为只读，保持不变。
+- **订单行重读**：构造阶段 B `AdmissionRequest` 的订单行在 issue 事务内按 id 重新读取且**不加锁**（Python 认领事务可能正持有 `orders` 行锁；不得对 `orders` 行加 `FOR SHARE/FOR UPDATE`，PostgreSQL MVCC 读取已提交版本即可）。
+- **失败语义**：重评 `allowed=false` → `PermitIssueResult.failed(首个失败检查的 code, messageZh)`，不写令牌、意图保持 PENDING、事务不留下任何写入；重评通过但 `freshUntil <= issuedAt` → `PRICE_STALE` 不签发。阶段 A 与签发之间 `execution_modes` 变化由阶段 A 录制的执行模式快照与锁定行比较，发现变化返回 `EXECUTION_MODE_CHANGED`（`evaluate` 本身不校验执行模式）。
+- **签发锁冲突**：issue 的行锁超时/死锁（`PessimisticLockingFailureException` / `ConcurrencyFailureException`）由控制器在事务代理外捕获，返回 HTTP 200 `{"allowed":false,"checks":[…,{"code":"ADMISSION_ISSUE_BUSY","passed":false,"messageZh":"短期授权签发遇到行锁冲突，请重试"}],"snapshot":…,"authorization":null}`；该码可重试，Python 不据此拒绝订单。
+- **gate 版本**：版本升为 **3**，consume 只接受 `version == 3`，其它一律 `ADMISSION_PERMIT_INVALID`。
+
+### 17.2 gate v3 分段与字段（相对 gate v2 的增量）
+
+保持 gate v2 全部语义字段与「无业务语义时间戳不参与」原则，新增/调整：
+
+- `positionAllocation`：`{rowId (无行 null), updatedAtMicros, effective:{corePct, satellitePct, reservePct, leverage, riskTier}}`；`effective` 即传给风险评估器的 `AllocationConfig` 同值（来自锁定 `position_allocations` 行或 `defaults(2, MEDIUM)`）；`rowId`/`updatedAtMicros` 仅作信息字段，consume 只比较 `effective`，重存相同配置或用默认值建行不误拒。
+- `allocation`：原有字段外新增 `strategyBucketId`（实际生效资金桶 id；任务无 `allocationId` 且回退命中 `findByAccountIdAndStrategyId` 时记录该桶 id；均无时为 `null`，此时 `allocation` 与 `bucket` 仍为 `null`；仅有回退桶时 `allocation={strategyBucketId:…}`、`bucket` 按回退桶字段输出）。
+- `bucket.usedMargin`：改为与准入 `checkBucket` 同一口径——桶内 REAL 交易持仓 `position.margin` 之和 + 桶内非终态 OPEN 意图 `est_margin` 之和（排除本意图，排除终态与 CLOSE）；consume 的不等式判断沿用 `usedMargin + 本意图 est_margin ≤ allocatedAmount`。
+- `unknownPendingIntents`：本交易除本意图外处于 `SENDING`/`UNKNOWN`/`BOOKING_HELD` 的意图 id 列表（按 id 升序）。只反映评估器 `hasUnknownPendingIntent` 真正依赖的事实；兄弟挂单 `OPEN→PARTIAL` 等无关变化不进入该段。
+- `ordersToday`：`{dayStartMicros, count}`，与评估器 `ORDERS_PER_DAY` 相同的当日订单计数查询及 UTC 日起点。
+- `price`：原有 `instrumentId, interval, openTimeMicros, close` 外新增 `allowedAgeMillis`、`freshUntilMicros`。
+
+### 17.3 F-30 分仓配置与 PUT 加锁协议
+
+- 账户级分仓配置（core/satellite/reserve 比例、leverage、riskTier）进入 gate `positionAllocation.effective` 并锁定重评；行 id 与 updatedAt 仅作为信息字段保留在 gate 中；OPEN consume 只比较 `effective` 五个值，不一致返回 `POSITION_ALLOCATION_CHANGED`；**CLOSE 不比较**（合法减仓不得被新配置误杀）。
+- `PositionAllocationService.update`（`PUT /api/v1/positions/allocation`）先以 `AccountRepository.findByIdForUpdate` 对账户行加排他锁，再以 `PositionAllocationRepository.findByAccountIdForShare` 读/写账户分仓行；锁序「accounts（X）→ position_allocations」与 issue/consume 的「accounts（S）→ … → position_allocations（S）」一致，PUT 与签发/消费互相串行；响应不变。其它调用方 `configFor` 行为不变。
+- 同类缺口补全：`bucket.usedMargin` 含持仓（C.1）；`unknownPendingIntents` OPEN 实时集合非空且与签发时不一致 → 既有准入码 `UNKNOWN_ORDER_PENDING`（C.2）；`ordersToday` OPEN 在同一 UTC 日内实时计数大于签发值 → `ORDERS_PER_DAY_CHANGED`，跨日不比较（C.3）；无 `allocationId` 的回退桶 id 记入 `allocation.strategyBucketId` 并在 OPEN consume 复核（C.4）。
+
+### 17.4 F-31 行情新鲜期与 CLOSE 策略
+
+- `PriceInfo` 暴露 `freshUntil() = openTime + allowedAgeMillis`，其中 `allowedAgeMillis = max(3×交易周期, 5 分钟)`；`stale(now)` 语义保持不变（`now` 严格晚于 `freshUntil` 才算陈旧）。
+- `RealExecutionAdmissionService` 与 `RealExecutionPermitService` 注入 `java.time.Clock`（包级 `useClock` 模式，生产默认 `Clock.systemUTC()`）；这两个类的许可时序、价格新鲜度、冷静期判断的 `Instant.now()` 全部走时钟。
+- 签发：`freshUntil <= issuedAt` → `PRICE_STALE`（不签发）；`expiresAt = min(issuedAt + 30s, freshUntil)`，落库 `admission_expires_at` 即该值；gate `price` 同时记录 `allowedAgeMillis` 与 `freshUntilMicros`。
+- consume：除令牌到期校验外，再按实时最新 K 线计算 `freshUntil`，`now` 晚于它 → `PRICE_STALE`（零外写、意图保持 PENDING）。
+- **CLOSE 策略**：平仓同样要求行情新鲜（准入与 consume 都要求），但 consume 对 CLOSE **不再要求 K 线与签发时相同**（新 K 线到达不误拒减仓），只要求实时行情仍新鲜且令牌未过期；令牌到期时间同样不超过签发时那根 K 线的新鲜截止。OPEN 保持 K 线相等比较（`PRICE_CHANGED`）。

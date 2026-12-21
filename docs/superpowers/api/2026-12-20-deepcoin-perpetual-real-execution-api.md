@@ -371,3 +371,52 @@ REAL 保存时的结构校验（失败返回 **422**，`code=VALIDATION_ERROR`�
 - 真实提交开关保持关闭；不向真实 Deepcoin 账户开通真实提交；
 - AC-7 未验证：无真实网络写请求、无真实成交、无真实资金结果；
 - 真实凭据不进入仓库/测试/日志/文档；所有契约验证使用测试凭据与回环替身。
+
+## 11. 第 22 轮契约变更（F-29/F-30/F-31，gate v3）
+
+### 11.1 内部准入签发改为受保护的两阶段决定
+
+`POST /internal/v1/execution/admission` 响应形状不变（`{allowed, checks, snapshot, authorization}`），但签发语义更新：
+
+- 阶段 A 评估通过后，服务在固定锁序下锁定门禁行（`trade_tasks FOR SHARE` → 合并意图 `FOR UPDATE`：本意图 + occupancy/bucket 候选 + 本交易非终态兄弟意图 + 阶段 A 挂单 `clOrdId` 对应意图，终态意图不锁 → `accounts` → `exchange_connections` → `strategy_subscriptions` → `strategies` → `risk_states` → `risk_limits`(+items) → `strategy_allocations` → `position_allocations` → `execution_modes` → `positions`，均 `FOR SHARE`；事务级 `lock_timeout=3s`）并**重新执行完整评估**（交易所读取只回放阶段 A 录制，缺失按 `VENUE_READ_FAILED` fail-closed；风险评估纯模式跳过已执行的三项写副作用），只对重评通过且行情仍新鲜的结果签发。
+- 重评失败时 HTTP 仍为 200，`allowed=false`，`authorization=null`，`checks` 末尾追加 `{code, passed:false, messageZh}`（`code` 为本次重评的首个失败原因码；意图保持 `PENDING`、未写令牌）。阶段 A 与签发之间 `execution_modes` 变化返回 `EXECUTION_MODE_CHANGED`；行情在签发时已到/超过新鲜截止返回 `PRICE_STALE`。
+- **签发锁冲突**：issue 行锁超时/死锁返回 HTTP 200：
+
+```json
+{"allowed":false,"checks":[…,{"code":"ADMISSION_ISSUE_BUSY","passed":false,"messageZh":"短期授权签发遇到行锁冲突，请重试"}],"snapshot":{…},"authorization":null}
+```
+
+`ADMISSION_ISSUE_BUSY` 可重试，Python 不得据此拒绝或取消订单。
+
+- 令牌有效期：`expiresAt = min(issuedAt + 30s, freshUntil)`，其中 `freshUntil = 最新K线openTime + max(3×交易周期, 5 分钟)`；`freshUntil <= issuedAt` 返回 `PRICE_STALE` 不签发。
+
+### 11.2 gate v3 分段与字段
+
+`authorization.gate.version = 3`；consume 只接受 `version == 3`（其它 `ADMISSION_PERMIT_INVALID`）。在 gate v2 全部字段基础上的增量：
+
+| 分段/字段 | 内容 |
+| --- | --- |
+| `positionAllocation` | `{rowId, updatedAtMicros, effective:{corePct, satellitePct, reservePct, leverage, riskTier}}`；无行时 `rowId=null, updatedAtMicros=null, effective=默认 60/30/10、杠杆 2、MEDIUM`；`rowId`/`updatedAtMicros` 仅信息字段，consume 只比较 `effective` |
+| `allocation.strategyBucketId` | 实际生效资金桶 id（无 `allocationId` 时回退同账户同策略桶的 id；可为 null） |
+| `bucket.usedMargin` | 桶内 REAL 持仓 `position.margin` 之和 + 桶内非终态 OPEN 意图 `est_margin` 之和（排除本意图/终态/CLOSE） |
+| `unknownPendingIntents` | 本交易除本意图外处于 `SENDING`/`UNKNOWN`/`BOOKING_HELD` 的意图 id 数组（按 id 升序） |
+| `ordersToday` | `{dayStartMicros, count}`（与 `ORDERS_PER_DAY` 同查询的 UTC 当日订单数） |
+| `price.allowedAgeMillis` / `freshUntilMicros` | 行情允许年龄（毫秒）与新鲜截止时刻（微秒时间戳） |
+
+### 11.3 consume 新增拒绝码与 CLOSE 策略
+
+`POST /internal/v1/execution/admission/consume` 在原有拒绝码外新增：
+
+| 拒绝码 | 触发条件（OPEN） |
+| --- | --- |
+| `POSITION_ALLOCATION_CHANGED` | 账户分仓生效配置 `effective{corePct, satellitePct, reservePct, leverage, riskTier}` 在签发后变化（`rowId`/`updatedAtMicros` 不参与比较） |
+| `UNKNOWN_ORDER_PENDING` | 本交易其它待核对意图（`SENDING`/`UNKNOWN`/`BOOKING_HELD`）实时集合非空且与签发时不一致（既有准入码） |
+| `ORDERS_PER_DAY_CHANGED` | 同一 UTC 日内当日订单实时计数大于签发时计数（跨 UTC 日不比较） |
+| `PRICE_STALE` | 实时最新 K 线已超过新鲜截止（OPEN/CLOSE 均校验；令牌已过期时仍先返回 `ADMISSION_PERMIT_EXPIRED`） |
+| `ALLOCATION_CHANGED` | 资金桶元数据/回退桶 `strategyBucketId` 变化（原有码，覆盖回退桶复核） |
+
+**CLOSE 策略**：CLOSE 同样校验实时行情新鲜度与令牌到期，但不再比较 K 线是否与签发时相同（新 K 线到达不误拒减仓）；CLOSE 继续跳过 `positionAllocation`、`unknownPendingIntents`、`ordersToday` 及原有订阅/策略/风控/限额/资金桶/执行模式/占用段，只比较 `task`（忽略 enabled/suspendedReason）、`account`、`connection`、`localPositions`。
+
+### 11.4 `PUT /api/v1/positions/allocation` 加锁协议
+
+请求/响应字段不变。服务端先对账户行加排他锁（`accounts FOR UPDATE`），再读取/写入 `position_allocations`，使分仓更新与内部准入签发/消费的 `accounts FOR SHARE → … → position_allocations FOR SHARE` 按同一锁序串行；更新提交后，旧短期授权的 consume 在 OPEN 路径返回 `POSITION_ALLOCATION_CHANGED`，重新准入按新配置计算。CLOSE 许可不受分仓配置变更影响。

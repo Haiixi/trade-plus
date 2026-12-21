@@ -20,6 +20,17 @@ public interface StrategyAllocationRepository extends JpaRepository<StrategyAllo
     @Query("select a from StrategyAllocation a where a.id = :id")
     Optional<StrategyAllocation> findByIdForShare(@Param("id") Long id);
 
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select a from StrategyAllocation a where a.id in :ids order by a.id asc")
+    List<StrategyAllocation> findByIdInForShare(@Param("ids") java.util.Collection<Long> ids);
+
+    /** 任务没有 allocationId 时的回退桶：同账户同策略的既有资金桶 FOR SHARE。 */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select a from StrategyAllocation a where a.accountId = :accountId "
+            + "and a.strategyId = :strategyId")
+    Optional<StrategyAllocation> findByAccountIdAndStrategyIdForShare(
+            @Param("accountId") Long accountId, @Param("strategyId") Long strategyId);
+
     List<StrategyAllocation> findByUserIdOrderByCreatedAtDesc(Long userId);
 
     List<StrategyAllocation> findByAccountIdOrderByCreatedAtAsc(Long accountId);

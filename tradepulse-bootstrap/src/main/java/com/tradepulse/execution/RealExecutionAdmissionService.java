@@ -2,6 +2,7 @@ package com.tradepulse.execution;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -39,9 +40,15 @@ import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.paper.support.OrderRiskEvaluation;
 import com.tradepulse.paper.support.OrderRiskEvaluationRequest;
+import com.tradepulse.position.domain.ExecutionMode;
 import com.tradepulse.position.domain.Layer;
+import com.tradepulse.position.domain.RiskLimit;
+import com.tradepulse.position.domain.RiskLimitItem;
+import com.tradepulse.position.domain.RiskLimits;
 import com.tradepulse.position.domain.RiskState;
+import com.tradepulse.position.domain.RiskTier;
 import com.tradepulse.position.domain.StrategyAllocation;
+import com.tradepulse.position.repo.ExecutionModeRepository;
 import com.tradepulse.position.repo.RiskStateRepository;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.service.OrderRiskEvaluator;
@@ -94,7 +101,6 @@ public class RealExecutionAdmissionService {
     private static final String FEE_BUFFER_RATE = "0.001";
     private static final String SAFETY_RATE = "0.05";
     private static final int MONEY_SCALE = 18;
-    private static final long FIVE_MINUTES_MILLIS = 5L * 60_000L;
     private static final Set<String> TERMINAL_STATES =
             Set.of("FILLED", "CANCELED", "REJECTED");
     private static final Set<String> UNKNOWN_PENDING_STATES =
@@ -119,6 +125,15 @@ public class RealExecutionAdmissionService {
     private final RiskStateRepository riskStateRepository;
     private final OrderRiskEvaluator orderRiskEvaluator;
     private final RealExecutionRouteService routeService;
+    private final ExecutionModeRepository executionModeRepository;
+
+    /** 许可/价格新鲜度/冷静期统一时钟：生产 UTC 系统时钟，测试可注入固定时钟（useClock）。 */
+    private Clock clock = Clock.systemUTC();
+
+    /** 测试注入时钟（包级可见）：只影响本服务的当前时间判定。 */
+    void useClock(Clock clock) {
+        this.clock = clock == null ? Clock.systemUTC() : clock;
+    }
 
     // ------------------------------------------------------------------
     // 对外入口
@@ -221,8 +236,25 @@ public class RealExecutionAdmissionService {
         return base;
     }
 
-    /** 通用准入核心。 */
+    /** 通用准入核心（无上下文：保持 R20 行为不变）。 */
     public AdmissionResult evaluate(AdmissionRequest request) {
+        return evaluate(request, null);
+    }
+
+    /**
+     * 通用准入核心（F-29 两阶段）：
+     * <ul>
+     *   <li>{@code context == null}：与旧实现完全一致；</li>
+     *   <li>{@code context} 为阶段 A 录制上下文（{@code !replayMode()}）：行为不变，额外把交易所只读事实
+     *       与执行模式录制到 context；</li>
+     *   <li>{@code context} 为阶段 B 锁定回放上下文（{@code replayMode()}）：所有数据库读取来自
+     *       {@link AdmissionEvalContext.LockedInputs}，交易所读取只回放阶段 A 录制（缺失即 fail-closed），
+     *       风险评估运行在纯模式（不重跑写副作用）。</li>
+     * </ul>
+     */
+    public AdmissionResult evaluate(AdmissionRequest request, AdmissionEvalContext context) {
+        boolean replay = context != null && context.replayMode();
+        AdmissionEvalContext.LockedInputs locked = replay ? context.locked() : null;
         List<AdmissionCheck> checks = new ArrayList<>();
         RealRiskSnapshot riskSnapshot = null;
         String direction = upper(request.direction());
@@ -245,7 +277,9 @@ public class RealExecutionAdmissionService {
             if (request.taskId() == null) {
                 return fail(checks, "TASK_NOT_REAL", "交易不存在或未声明真实执行意图");
             }
-            task = taskRepository.findById(request.taskId()).orElse(null);
+            task = locked != null
+                    ? locked.task()
+                    : taskRepository.findById(request.taskId()).orElse(null);
             if (task == null || !TradeTask.EXECUTION_CHANNEL_REAL.equals(task.getExecutionChannel())) {
                 return fail(checks, "TASK_NOT_REAL", "交易未声明真实执行意图（影子交易不发真实订单）");
             }
@@ -269,10 +303,29 @@ public class RealExecutionAdmissionService {
                 ? request.allocationId()
                 : (task != null ? task.getAllocationId() : null);
 
+        // 阶段 A 录制执行模式（evaluate 本身不校验执行模式，但签发必须基于与评估同一份事实）
+        if (context != null && !replay && task != null) {
+            ExecutionMode mode = accountId == null || strategyId == null || instrumentId == null
+                    ? null
+                    : executionModeRepository
+                            .findByAccountIdAndStrategyIdAndInstrumentId(
+                                    accountId, strategyId, instrumentId)
+                            .orElse(null);
+            context.recordExecutionMode(AdmissionEvalContext.ExecutionModeSnapshot.of(mode));
+        }
+
         // 3) 路由
-        RouteOutcome route = task != null
-                ? routeService.routeOf(task)
-                : routeService.routeOfConnectionId(request.connectionId(), ownerUserId, accountId);
+        RouteOutcome route;
+        if (locked != null) {
+            route = task != null
+                    ? routeService.validate(locked.connection(), task.getUserId(), task.getAccountId())
+                    : routeService.validate(
+                            locked.connection(), request.ownerUserId(), request.accountId());
+        } else {
+            route = task != null
+                    ? routeService.routeOf(task)
+                    : routeService.routeOfConnectionId(request.connectionId(), ownerUserId, accountId);
+        }
         if (!route.ok()) {
             return fail(checks, route.code(), route.messageZh());
         }
@@ -280,7 +333,9 @@ public class RealExecutionAdmissionService {
         pass(checks, "ROUTE_CONNECTION_OK", "执行连接可用");
 
         // 4) 账户状态
-        Account account = accountId == null ? null : accountRepository.findById(accountId).orElse(null);
+        Account account = locked != null
+                ? locked.account()
+                : (accountId == null ? null : accountRepository.findById(accountId).orElse(null));
         if (account == null) {
             return fail(checks, "ACCOUNT_NOT_LIVE", "账户不存在或不是 LIVE 的 CRYPTO 账户");
         }
@@ -298,16 +353,18 @@ public class RealExecutionAdmissionService {
                 ? 1
                 : (request.leverage() == null ? 1 : request.leverage());
         boolean leverageInRange = leverageForCalc >= 1 && leverageForCalc <= 10;
-        VenueAccess venue = new VenueAccess(connection);
+        VenueAccess venue = new VenueAccess(connection, context);
 
         // 5) 既有风控：熔断/冷静期只拦开仓；平仓只减仓不受限
         if (!isClose) {
-            RiskState riskState = riskStateRepository.findById(account.getId()).orElse(null);
+            RiskState riskState = locked != null
+                    ? locked.riskState()
+                    : riskStateRepository.findById(account.getId()).orElse(null);
             if (riskState != null && riskState.killed()) {
                 return fail(checks, "RISK_KILL_SWITCH", "账户处于熔断状态：只允许减仓");
             }
             if (riskState != null && riskState.getCooldownUntil() != null
-                    && riskState.getCooldownUntil().isAfter(Instant.now())) {
+                    && riskState.getCooldownUntil().isAfter(Instant.now(clock))) {
                 return fail(checks, "RISK_COOLDOWN", "账户处于冷静期，禁止开新仓");
             }
             pass(checks, "RISK_STATE_OK", "未熔断且不在冷静期");
@@ -326,7 +383,7 @@ public class RealExecutionAdmissionService {
                         // 交易所读失败在 #8 报 VENUE_READ_FAILED；此处跳过限额评估但仍先拦截熔断/冷静期
                     }
                 }
-                PriceInfo priceInfo = resolvePrice(instrumentId, task == null ? null : task.getBarInterval());
+                PriceInfo priceInfo = resolvePrice(instrumentId, task == null ? null : task.getBarInterval(), context);
                 if (priceInfo != null && priceInfo.close() != null && priceInfo.close().signum() > 0) {
                     riskEntry = priceInfo.close();
                 } else if (request.limitPrice() != null && request.limitPrice().signum() > 0) {
@@ -339,6 +396,13 @@ public class RealExecutionAdmissionService {
                         return fail(checks, "VENUE_READ_FAILED", ex.getMessageZh());
                     }
                     RiskBasis basis = riskBasisOf(riskSnapshot);
+                    OrderRiskEvaluator.RiskInputs riskInputs = locked == null
+                            ? null
+                            : new OrderRiskEvaluator.RiskInputs(
+                                    locked.allocationsById().get(allocationId),
+                                    locked.positionConfig(),
+                                    locked.effectiveRiskLimits(),
+                                    locked.riskState());
                     try {
                         OrderRiskEvaluator.EvaluationResult result = orderRiskEvaluator.evaluateCoreWithBasis(
                                 account,
@@ -353,7 +417,8 @@ public class RealExecutionAdmissionService {
                                 strategyId,
                                 OrderRiskEvaluationRequest.MODE_LIVE,
                                 allocationId,
-                                basis);
+                                basis,
+                                riskInputs);
                         if (!result.allowed()) {
                             String blocked = asRiskEvaluation(result).blockedMessage();
                             return fail(checks, "RISK_LIMIT_BREACH", blocked, null, null, riskSnapshot);
@@ -377,9 +442,9 @@ public class RealExecutionAdmissionService {
                 || request.skipTaskDisabled()
                 || isClose;
         if (!request.skipStrategyAndSubscription()) {
-            Strategy strategy = strategyId == null
-                    ? null
-                    : strategyRepository.findById(strategyId).orElse(null);
+            Strategy strategy = locked != null
+                    ? locked.strategy()
+                    : (strategyId == null ? null : strategyRepository.findById(strategyId).orElse(null));
             if (strategy == null
                     || strategy.isPlatform()
                     || !"ACTIVE".equalsIgnoreCase(strategy.getStatus())
@@ -390,10 +455,12 @@ public class RealExecutionAdmissionService {
             pass(checks, "STRATEGY_OK", "策略可用且与账户市场一致");
 
             if (!skipSubscription) {
-                StrategySubscription subscription = task == null || task.getSubscriptionId() == null
-                        ? null
-                        : subscriptionRepository.findById(task.getSubscriptionId()).orElse(null);
-                if (!subscriptionMatches(subscription, task, account, allocationId)) {
+                StrategySubscription subscription = locked != null
+                        ? locked.subscription()
+                        : (task == null || task.getSubscriptionId() == null
+                                ? null
+                                : subscriptionRepository.findById(task.getSubscriptionId()).orElse(null));
+                if (!subscriptionMatches(subscription, task, account, allocationId, locked)) {
                     return fail(checks, "SUBSCRIPTION_MISMATCH",
                             "订阅未启用或执行配置与交易账户/资金桶不一致", null, null, riskSnapshot);
                 }
@@ -496,7 +563,8 @@ public class RealExecutionAdmissionService {
         }
         pass(checks, "SIZE_OK", "换算张数 " + plain(contracts) + " 在允许范围内");
 
-        PriceInfo priceInfo = resolvePrice(instrumentId, task == null ? null : task.getBarInterval());
+        PriceInfo priceInfo = resolvePrice(
+                instrumentId, task == null ? null : task.getBarInterval(), context);
         if (priceInfo == null || priceInfo.close() == null || priceInfo.close().signum() <= 0) {
             return fail(checks, "PRICE_MISSING", "缺少行情标的最新收盘价", null, null, riskSnapshot);
         }
@@ -507,7 +575,7 @@ public class RealExecutionAdmissionService {
                 return fail(checks, "PRICE_MISSING", "限价单必须提供大于 0 的 limit_price", null, null, riskSnapshot);
             }
         }
-        if (priceInfo.stale(Instant.now())) {
+        if (priceInfo.stale(Instant.now(clock))) {
             return fail(checks, "PRICE_STALE", "最新收盘价已过期（超过 max(3×交易周期, 5 分钟)）", null, null, riskSnapshot);
         }
         BigDecimal refPrice = priceInfo.close();
@@ -561,7 +629,7 @@ public class RealExecutionAdmissionService {
             pass(checks, "MARGIN_OK", "估算所需保证金 " + plain(required) + " ≤ 可用余额 " + plain(available));
 
             BucketOutcome bucket = checkBucket(
-                    account, task, allocationId, initialMargin, request.orderId());
+                    account, task, allocationId, initialMargin, request.orderId(), locked);
             if (!bucket.ok()) {
                 return fail(checks, "BUCKET_BUDGET_EXCEEDED", bucket.messageZh(), snapshot, specJson, riskSnapshot);
             }
@@ -571,14 +639,14 @@ public class RealExecutionAdmissionService {
         // 9) 开仓的 D3 与来源不明校验 / 10) 平仓专属校验
         if (!isClose) {
             Long currentTaskId = task == null ? null : task.getId();
-            if (hasOtherTradeOccupancy(account.getId(), instrumentId, instId, currentTaskId)) {
+            if (hasOtherTradeOccupancy(account.getId(), instrumentId, instId, currentTaskId, locked)) {
                 return fail(checks, "D3_TRADE_OCCUPIED",
                         "同账户同合约上已有其它交易的真实执行持仓或未终态意图",
                         snapshot, specJson, riskSnapshot);
             }
             pass(checks, "D3_OK", "同合约无其它交易占用");
 
-            if (currentTaskId != null && hasUnknownPendingIntent(currentTaskId)) {
+            if (currentTaskId != null && hasUnknownPendingIntent(currentTaskId, locked)) {
                 return fail(checks, "UNKNOWN_ORDER_PENDING",
                         "本交易存在待核对（SENDING/UNKNOWN/BOOKING_HELD）的真实执行意图",
                         snapshot, specJson, riskSnapshot);
@@ -598,7 +666,7 @@ public class RealExecutionAdmissionService {
                 return fail(checks, "VENUE_READ_FAILED", ex.getMessageZh(), snapshot, specJson, riskSnapshot);
             }
             if (!positionsAttributedToTask(
-                    exchangeBySide, account.getId(), instrumentId, currentTaskId, ctVal)) {
+                    exchangeBySide, account.getId(), instrumentId, currentTaskId, ctVal, locked)) {
                 return fail(checks, "VENUE_POSITION_UNATTRIBUTED",
                         "交易所该合约存在无法归属本交易的持仓（方向/张数与本地归属不一致）",
                         snapshot, specJson, riskSnapshot);
@@ -615,7 +683,8 @@ public class RealExecutionAdmissionService {
                 return fail(checks, "VENUE_READ_FAILED", "交易所未成交订单响应格式异常",
                         snapshot, specJson, riskSnapshot);
             }
-            if (!pendingOrdersAttributed(pendingNode, connection.getId(), account.getId(), instId)) {
+            if (!pendingOrdersAttributed(
+                    pendingNode, connection.getId(), account.getId(), instId, locked)) {
                 return fail(checks, "VENUE_ORDER_UNATTRIBUTED",
                         "交易所未成交订单存在不属于本连接本地意图的 clOrdId",
                         snapshot, specJson, riskSnapshot);
@@ -625,7 +694,7 @@ public class RealExecutionAdmissionService {
             Long currentTaskId = task == null ? null : task.getId();
             List<Position> local = currentTaskId == null
                     ? List.of()
-                    : positionRepository.findAllByAccountIdAndInstrumentId(account.getId(), instrumentId)
+                    : accountInstrumentPositions(locked, account.getId(), instrumentId)
                             .stream()
                             .filter(p -> Objects.equals(currentTaskId, p.getTradeTaskId()))
                             .filter(p -> p.getQuantity() != null && p.getQuantity().signum() > 0)
@@ -698,7 +767,7 @@ public class RealExecutionAdmissionService {
         if (instId == null) {
             return VenuePositionsVerification.failed("标的未映射到 Deepcoin 永续合约");
         }
-        VenueAccess venue = new VenueAccess(route.connection());
+        VenueAccess venue = new VenueAccess(route.connection(), null);
         SpecOutcome spec;
         Map<String, BigDecimal> exchangeBySide;
         try {
@@ -755,7 +824,8 @@ public class RealExecutionAdmissionService {
             StrategySubscription subscription,
             TradeTask task,
             Account account,
-            Long allocationId) {
+            Long allocationId,
+            AdmissionEvalContext.LockedInputs locked) {
         if (subscription == null || !"ACTIVE".equalsIgnoreCase(subscription.getStatus())) {
             return false;
         }
@@ -774,7 +844,9 @@ public class RealExecutionAdmissionService {
         Long taskAllocationId = allocationId != null ? allocationId : task.getAllocationId();
         Object execAllocation = execution.get("allocationPublicId");
         if (taskAllocationId != null) {
-            StrategyAllocation allocation = allocationRepository.findById(taskAllocationId).orElse(null);
+            StrategyAllocation allocation = locked != null
+                    ? locked.allocationsById().get(taskAllocationId)
+                    : allocationRepository.findById(taskAllocationId).orElse(null);
             if (allocation == null) {
                 return false;
             }
@@ -786,8 +858,21 @@ public class RealExecutionAdmissionService {
     }
 
     private boolean hasOtherTradeOccupancy(
-            Long accountId, String marketInstrumentId, String instId, Long currentTaskId) {
-        for (OrderSubmitIntent intent : intentRepository.findByAccountIdAndInstId(accountId, instId)) {
+            Long accountId,
+            String marketInstrumentId,
+            String instId,
+            Long currentTaskId,
+            AdmissionEvalContext.LockedInputs locked) {
+        List<OrderSubmitIntent> intents;
+        if (locked != null) {
+            intents = locked.lockedIntents().stream()
+                    .filter(i -> Objects.equals(accountId, i.getAccountId())
+                            && Objects.equals(instId, i.getInstId()))
+                    .toList();
+        } else {
+            intents = intentRepository.findByAccountIdAndInstId(accountId, instId);
+        }
+        for (OrderSubmitIntent intent : intents) {
             if (TERMINAL_STATES.contains(intent.getState())) {
                 continue;
             }
@@ -796,7 +881,7 @@ public class RealExecutionAdmissionService {
             }
         }
         List<Position> positions =
-                positionRepository.findAllByAccountIdAndInstrumentId(accountId, marketInstrumentId).stream()
+                accountInstrumentPositions(locked, accountId, marketInstrumentId).stream()
                         .filter(p -> p.getQuantity() != null && p.getQuantity().signum() > 0)
                         .filter(p -> p.getTradeTaskId() != null)
                         .filter(p -> currentTaskId == null
@@ -810,6 +895,24 @@ public class RealExecutionAdmissionService {
                 .collect(Collectors.toSet());
         for (TradeTask other : taskRepository.findAllById(taskIds)) {
             if (TradeTask.EXECUTION_CHANNEL_REAL.equals(other.getExecutionChannel())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasUnknownPendingIntent(
+            Long taskId, AdmissionEvalContext.LockedInputs locked) {
+        List<OrderSubmitIntent> intents;
+        if (locked != null) {
+            intents = locked.lockedIntents().stream()
+                    .filter(i -> Objects.equals(taskId, i.getTradeTaskId()))
+                    .toList();
+        } else {
+            intents = intentRepository.findByTradeTaskId(taskId);
+        }
+        for (OrderSubmitIntent intent : intents) {
+            if (UNKNOWN_PENDING_STATES.contains(intent.getState())) {
                 return true;
             }
         }
@@ -830,7 +933,8 @@ public class RealExecutionAdmissionService {
             Long accountId,
             String marketInstrumentId,
             Long currentTaskId,
-            BigDecimal ctVal) {
+            BigDecimal ctVal,
+            AdmissionEvalContext.LockedInputs locked) {
         boolean hasExchangePosition = exchangeBySide.values().stream()
                 .anyMatch(v -> v != null && v.signum() > 0);
         if (!hasExchangePosition) {
@@ -840,8 +944,7 @@ public class RealExecutionAdmissionService {
             return false;
         }
         Map<String, BigDecimal> localByDirection = new HashMap<>();
-        for (Position position : positionRepository
-                .findAllByAccountIdAndInstrumentId(accountId, marketInstrumentId)) {
+        for (Position position : accountInstrumentPositions(locked, accountId, marketInstrumentId)) {
             if (!Objects.equals(currentTaskId, position.getTradeTaskId())
                     || position.getQuantity() == null
                     || position.getQuantity().signum() <= 0) {
@@ -867,7 +970,11 @@ public class RealExecutionAdmissionService {
     }
 
     private boolean pendingOrdersAttributed(
-            JsonNode pendingNode, Long connectionId, Long accountId, String instId) {
+            JsonNode pendingNode,
+            Long connectionId,
+            Long accountId,
+            String instId,
+            AdmissionEvalContext.LockedInputs locked) {
         for (JsonNode row : pendingNode) {
             if (row == null || !row.isObject()) {
                 return false;
@@ -876,7 +983,16 @@ public class RealExecutionAdmissionService {
             if (clOrdId.isBlank()) {
                 return false;
             }
-            OrderSubmitIntent intent = intentRepository.findByClientOrderId(clOrdId.trim()).orElse(null);
+            OrderSubmitIntent intent;
+            if (locked != null) {
+                String wanted = clOrdId.trim();
+                intent = locked.lockedIntents().stream()
+                        .filter(candidate -> wanted.equals(candidate.getClientOrderId()))
+                        .findFirst()
+                        .orElse(null);
+            } else {
+                intent = intentRepository.findByClientOrderId(clOrdId.trim()).orElse(null);
+            }
             if (intent == null
                     || !Objects.equals(intent.getConnectionId(), connectionId)
                     || !Objects.equals(intent.getAccountId(), accountId)
@@ -892,11 +1008,14 @@ public class RealExecutionAdmissionService {
             TradeTask task,
             Long allocationId,
             BigDecimal initialMargin,
-            Long excludeOrderId) {
+            Long excludeOrderId,
+            AdmissionEvalContext.LockedInputs locked) {
         Long bucketId = allocationId;
         BigDecimal bucketAmount;
         if (bucketId != null) {
-            StrategyAllocation bucket = allocationRepository.findById(bucketId).orElse(null);
+            StrategyAllocation bucket = locked != null
+                    ? locked.allocationsById().get(bucketId)
+                    : allocationRepository.findById(bucketId).orElse(null);
             if (bucket == null) {
                 return BucketOutcome.failed("本地资金桶不存在（allocationId=" + bucketId + "）");
             }
@@ -905,11 +1024,16 @@ public class RealExecutionAdmissionService {
             }
             bucketAmount = bucket.getAllocatedAmount();
         } else if (task != null) {
-            StrategyAllocation existing = task.getStrategyId() == null
-                    ? null
-                    : allocationRepository
-                            .findByAccountIdAndStrategyId(account.getId(), task.getStrategyId())
-                            .orElse(null);
+            StrategyAllocation existing;
+            if (locked != null) {
+                existing = locked.fallbackBucket();
+            } else {
+                existing = task.getStrategyId() == null
+                        ? null
+                        : allocationRepository
+                                .findByAccountIdAndStrategyId(account.getId(), task.getStrategyId())
+                                .orElse(null);
+            }
             if (existing != null) {
                 if (StrategyAllocation.STATUS_CLOSED.equals(existing.getStatus())) {
                     return BucketOutcome.failed("本地资金桶已关闭");
@@ -928,35 +1052,39 @@ public class RealExecutionAdmissionService {
         }
         BigDecimal used = BigDecimal.ZERO;
         if (bucketId != null) {
-            List<Position> bucketPositions = positionRepository.findByAllocationId(bucketId);
-            Set<Long> taskIds = bucketPositions.stream()
-                    .map(Position::getTradeTaskId)
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toSet());
-            Map<Long, TradeTask> tasksById = taskIds.isEmpty()
-                    ? Map.of()
-                    : taskRepository.findAllById(taskIds).stream()
-                            .collect(Collectors.toMap(TradeTask::getId, t -> t));
-            for (Position position : bucketPositions) {
-                TradeTask owner = tasksById.get(position.getTradeTaskId());
-                if (owner != null
-                        && TradeTask.EXECUTION_CHANNEL_REAL.equals(owner.getExecutionChannel())
-                        && position.getMargin() != null) {
-                    used = used.add(position.getMargin());
+            if (locked != null) {
+                used = bucketUsedMarginLocked(locked, bucketId, excludeOrderId);
+            } else {
+                List<Position> bucketPositions = positionRepository.findByAllocationId(bucketId);
+                Set<Long> taskIds = bucketPositions.stream()
+                        .map(Position::getTradeTaskId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+                Map<Long, TradeTask> tasksById = taskIds.isEmpty()
+                        ? Map.of()
+                        : taskRepository.findAllById(taskIds).stream()
+                                .collect(Collectors.toMap(TradeTask::getId, t -> t));
+                for (Position position : bucketPositions) {
+                    TradeTask owner = tasksById.get(position.getTradeTaskId());
+                    if (owner != null
+                            && TradeTask.EXECUTION_CHANNEL_REAL.equals(owner.getExecutionChannel())
+                            && position.getMargin() != null) {
+                        used = used.add(position.getMargin());
+                    }
                 }
-            }
-            for (OrderSubmitIntent intent : intentRepository.findByAllocationId(bucketId)) {
-                if (excludeOrderId != null && excludeOrderId.equals(intent.getOrderId())) {
-                    continue;
-                }
-                if (TERMINAL_STATES.contains(intent.getState())) {
-                    continue;
-                }
-                if (!"OPEN".equalsIgnoreCase(intent.getPositionEffect())) {
-                    continue;
-                }
-                if (intent.getEstMargin() != null) {
-                    used = used.add(intent.getEstMargin());
+                for (OrderSubmitIntent intent : intentRepository.findByAllocationId(bucketId)) {
+                    if (excludeOrderId != null && excludeOrderId.equals(intent.getOrderId())) {
+                        continue;
+                    }
+                    if (TERMINAL_STATES.contains(intent.getState())) {
+                        continue;
+                    }
+                    if (!"OPEN".equalsIgnoreCase(intent.getPositionEffect())) {
+                        continue;
+                    }
+                    if (intent.getEstMargin() != null) {
+                        used = used.add(intent.getEstMargin());
+                    }
                 }
             }
         }
@@ -968,7 +1096,66 @@ public class RealExecutionAdmissionService {
         return BucketOutcome.passed();
     }
 
-    private PriceInfo resolvePrice(String instrumentId, String taskInterval) {
+    /**
+     * 桶已占用保证金（F-29/C.1）：与 checkBucket 同一口径，但只读锁定行：
+     * 桶内 REAL 交易持仓的 {@code position.margin} 之和 + 桶内非终态 OPEN 意图（排除本意图）
+     * 的 {@code est_margin}。阶段 B 重评与许可证 gate 落库共用，阶段 A 仍走仓储查询。
+     */
+    public BigDecimal bucketUsedMarginLocked(
+            AdmissionEvalContext.LockedInputs locked, Long bucketId, Long excludeOrderId) {
+        BigDecimal used = BigDecimal.ZERO;
+        if (locked == null || bucketId == null) {
+            return used;
+        }
+        List<Position> bucketPositions = locked.positions().stream()
+                .filter(p -> Objects.equals(bucketId, p.getAllocationId()))
+                .toList();
+        Set<Long> taskIds = bucketPositions.stream()
+                .map(Position::getTradeTaskId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, TradeTask> tasksById = new HashMap<>();
+        if (taskIds.contains(locked.task() == null ? null : locked.task().getId())) {
+            tasksById.put(locked.task().getId(), locked.task());
+        }
+        Set<Long> remainingIds = taskIds.stream()
+                .filter(id -> !tasksById.containsKey(id))
+                .collect(Collectors.toSet());
+        if (!remainingIds.isEmpty()) {
+            for (TradeTask other : taskRepository.findAllById(remainingIds)) {
+                tasksById.put(other.getId(), other);
+            }
+        }
+        for (Position position : bucketPositions) {
+            TradeTask owner = tasksById.get(position.getTradeTaskId());
+            if (owner != null
+                    && TradeTask.EXECUTION_CHANNEL_REAL.equals(owner.getExecutionChannel())
+                    && position.getMargin() != null) {
+                used = used.add(position.getMargin());
+            }
+        }
+        for (OrderSubmitIntent intent : locked.lockedIntents()) {
+            if (!Objects.equals(bucketId, intent.getAllocationId())) {
+                continue;
+            }
+            if (excludeOrderId != null && excludeOrderId.equals(intent.getOrderId())) {
+                continue;
+            }
+            if (TERMINAL_STATES.contains(intent.getState())) {
+                continue;
+            }
+            if (!"OPEN".equalsIgnoreCase(intent.getPositionEffect())) {
+                continue;
+            }
+            if (intent.getEstMargin() != null) {
+                used = used.add(intent.getEstMargin());
+            }
+        }
+        return used;
+    }
+
+    private PriceInfo resolvePrice(
+            String instrumentId, String taskInterval, AdmissionEvalContext context) {
         if (instrumentId == null || instrumentId.isBlank()) {
             return null;
         }
@@ -986,31 +1173,11 @@ public class RealExecutionAdmissionService {
         if (candle == null) {
             return null;
         }
-        String thresholdInterval = taskInterval != null && !taskInterval.isBlank()
-                ? taskInterval
-                : candle.getBarInterval();
-        long intervalMillis = intervalMillis(thresholdInterval);
-        long allowedAge = Math.max(3L * intervalMillis, FIVE_MINUTES_MILLIS);
-        return new PriceInfo(candle.getClose(), candle.getOpenTime(), allowedAge);
-    }
-
-    private static long intervalMillis(String interval) {
-        if (interval == null) {
-            return 0L;
+        PriceInfo info = PriceInfo.of(candle, taskInterval);
+        if (context != null) {
+            context.recordPrice(info);
         }
-        return switch (interval.trim()) {
-            case "1m" -> 60_000L;
-            case "5m" -> 5L * 60_000L;
-            case "15m" -> 15L * 60_000L;
-            case "30m" -> 30L * 60_000L;
-            case "1h" -> 60L * 60_000L;
-            case "4h" -> 4L * 60L * 60_000L;
-            case "1d" -> 24L * 60L * 60_000L;
-            case "1w" -> 7L * 24L * 60L * 60_000L;
-            case "1M" -> 30L * 24L * 60L * 60_000L;
-            case "1y" -> 365L * 24L * 60L * 60_000L;
-            default -> 0L;
-        };
+        return info;
     }
 
     private static BigDecimal computeContracts(BigDecimal baseQty, SpecOutcome spec, String orderType) {
@@ -1109,6 +1276,39 @@ public class RealExecutionAdmissionService {
             }
         }
         return SpecOutcome.valid(raw, ctVal, lotSz, minSz, tickSz, maxMktSz, maxLmtSz);
+    }
+
+    /** 锁定上下文或仓储读取的「账户 × 标的」持仓行；阶段 B 从锁定并集中按账户+标的过滤。 */
+    private List<Position> accountInstrumentPositions(
+            AdmissionEvalContext.LockedInputs locked, Long accountId, String instrumentId) {
+        if (accountId == null || instrumentId == null) {
+            return List.of();
+        }
+        if (locked != null) {
+            return locked.positions().stream()
+                    .filter(p -> Objects.equals(accountId, p.getAccountId())
+                            && Objects.equals(instrumentId, p.getInstrumentId()))
+                    .toList();
+        }
+        return positionRepository.findAllByAccountIdAndInstrumentId(accountId, instrumentId);
+    }
+
+    /** 从阶段 A 录制的未成交单响应提取 clOrdId（issue 合并锁定本地意图用）。 */
+    public static List<String> pendingOrderClientIds(JsonNode pendingNode) {
+        if (pendingNode == null || !pendingNode.isArray()) {
+            return List.of();
+        }
+        List<String> ids = new ArrayList<>();
+        for (JsonNode row : pendingNode) {
+            if (row == null || !row.isObject()) {
+                continue;
+            }
+            String clOrdId = rawField(row, "clOrdId");
+            if (!clOrdId.isBlank()) {
+                ids.add(clOrdId.trim());
+            }
+        }
+        return ids;
     }
 
     private static OrderRiskEvaluation asRiskEvaluation(OrderRiskEvaluator.EvaluationResult result) {
@@ -1244,15 +1444,6 @@ public class RealExecutionAdmissionService {
         }
     }
 
-    private record PriceInfo(BigDecimal close, Instant openTime, long allowedAgeMillis) {
-        boolean stale(Instant now) {
-            if (openTime == null) {
-                return true;
-            }
-            return now.isAfter(openTime.plusMillis(allowedAgeMillis));
-        }
-    }
-
     private record BucketOutcome(boolean ok, String messageZh) {
         static BucketOutcome passed() {
             return new BucketOutcome(true, null);
@@ -1307,6 +1498,9 @@ public class RealExecutionAdmissionService {
     private final class VenueAccess {
 
         private final Connection connection;
+        private final AdmissionEvalContext context;
+        private final boolean replay;
+        private final boolean recording;
         private DeepcoinCredentials credentials;
         private boolean credentialsLoaded;
         private String credentialFailure;
@@ -1316,11 +1510,21 @@ public class RealExecutionAdmissionService {
         private RealRiskSnapshot cachedRiskSnapshot;
         private String riskSnapshotFailure;
 
-        private VenueAccess(Connection connection) {
+        private VenueAccess(Connection connection, AdmissionEvalContext context) {
             this.connection = connection;
+            this.context = context;
+            this.replay = context != null && context.replayMode();
+            this.recording = context != null && !context.replayMode();
         }
 
         DeepcoinCredentials creds() {
+            if (replay) {
+                Object recorded = context.recordedVenueFact("creds", null);
+                if (recorded instanceof DeepcoinCredentials value) {
+                    return value;
+                }
+                throw new VenueReadFailure("执行连接凭据不可用（阶段 A 未录制）");
+            }
             if (!credentialsLoaded) {
                 credentialsLoaded = true;
                 credentialFailure = null;
@@ -1350,10 +1554,20 @@ public class RealExecutionAdmissionService {
                 throw new VenueReadFailure(
                         credentialFailure == null ? "执行连接凭据不可用" : credentialFailure);
             }
+            if (recording) {
+                context.recordVenueFact("creds", null, credentials);
+            }
             return credentials;
         }
 
         SpecOutcome spec(String instId) {
+            if (replay) {
+                Object recorded = context.recordedVenueFact("spec", instId);
+                if (recorded instanceof SpecOutcome value) {
+                    return value;
+                }
+                throw new VenueReadFailure("交易所合约规格读取失败（阶段 A 未录制）");
+            }
             SpecOutcome cached = specCache.get(instId);
             if (cached != null) {
                 return cached;
@@ -1371,15 +1585,30 @@ public class RealExecutionAdmissionService {
                 throw new VenueReadFailure("交易所合约规格查询失败");
             }
             specCache.put(instId, loaded);
+            if (recording) {
+                context.recordVenueFact("spec", instId, loaded);
+            }
             return loaded;
         }
 
         JsonNode leverageInfo(DeepcoinCredentials creds, String instId) {
+            if (replay) {
+                Object recorded = context.recordedVenueFact("leverageInfo", instId);
+                if (recorded instanceof JsonNode value) {
+                    return value;
+                }
+                throw new VenueReadFailure("交易所杠杆信息读取失败（阶段 A 未录制）");
+            }
+            JsonNode loaded;
             try {
-                return signed(() -> deepcoinClient.getLeverageInfo(creds, instId, "cross", "merge"));
+                loaded = signed(() -> deepcoinClient.getLeverageInfo(creds, instId, "cross", "merge"));
             } catch (VenueReadFailure ex) {
                 throw ex;
             }
+            if (recording) {
+                context.recordVenueFact("leverageInfo", instId, loaded);
+            }
+            return loaded;
         }
 
         /**
@@ -1391,6 +1620,14 @@ public class RealExecutionAdmissionService {
         }
 
         RealRiskSnapshot riskSnapshot(String taskInterval, boolean includePendingOrders) {
+            if (replay) {
+                Object recorded = context.recordedVenueFact(
+                        "riskSnapshot", String.valueOf(includePendingOrders));
+                if (recorded instanceof RealRiskSnapshot value) {
+                    return value;
+                }
+                throw new VenueReadFailure("交易所风控快照读取失败（阶段 A 未录制）");
+            }
             if (!riskSnapshotLoaded
                     || (includePendingOrders && !riskSnapshotIncludesPending)) {
                 riskSnapshotLoaded = true;
@@ -1398,6 +1635,12 @@ public class RealExecutionAdmissionService {
                 try {
                     cachedRiskSnapshot = loadRiskSnapshot(taskInterval, includePendingOrders);
                     riskSnapshotFailure = null;
+                    if (recording) {
+                        context.recordVenueFact(
+                                "riskSnapshot",
+                                String.valueOf(includePendingOrders),
+                                cachedRiskSnapshot);
+                    }
                 } catch (VenueReadFailure ex) {
                     riskSnapshotFailure = ex.getMessageZh();
                 } catch (RuntimeException ex) {
@@ -1561,7 +1804,7 @@ public class RealExecutionAdmissionService {
 
         private BigDecimal markPriceFor(String instId, String taskInterval) {
             String marketId = REVERSE_INSTRUMENT_MAP.getOrDefault(instId, instId);
-            PriceInfo info = resolvePrice(marketId, taskInterval);
+            PriceInfo info = resolvePrice(marketId, taskInterval, context);
             if (info == null || info.close() == null || info.close().signum() <= 0) {
                 throw new VenueReadFailure("交易所风控快照缺少行情价格（" + instId + "）");
             }
@@ -1573,11 +1816,33 @@ public class RealExecutionAdmissionService {
         }
 
         JsonNode positions(DeepcoinCredentials creds, String instId) {
-            return signed(() -> deepcoinClient.getPositions(creds, "SWAP", instId));
+            if (replay) {
+                Object recorded = context.recordedVenueFact("positions", instId);
+                if (recorded instanceof JsonNode value) {
+                    return value;
+                }
+                throw new VenueReadFailure("交易所持仓读取失败（阶段 A 未录制）");
+            }
+            JsonNode loaded = signed(() -> deepcoinClient.getPositions(creds, "SWAP", instId));
+            if (recording) {
+                context.recordVenueFact("positions", instId, loaded);
+            }
+            return loaded;
         }
 
         JsonNode pendingOrders(DeepcoinCredentials creds, String instId) {
-            return signed(() -> deepcoinClient.listPendingOrders(creds, instId));
+            if (replay) {
+                Object recorded = context.recordedVenueFact("pendingOrders", instId);
+                if (recorded instanceof JsonNode value) {
+                    return value;
+                }
+                throw new VenueReadFailure("交易所未成交订单读取失败（阶段 A 未录制）");
+            }
+            JsonNode loaded = signed(() -> deepcoinClient.listPendingOrders(creds, instId));
+            if (recording) {
+                context.recordVenueFact("pendingOrders", instId, loaded);
+            }
+            return loaded;
         }
 
         private JsonNode signed(Supplier<JsonNode> call) {

@@ -1621,7 +1621,12 @@ def test_liquidation_scan_excludes_real_trade_task_position(fx: _Fixture):
 def test_consume_waits_for_intent_row_lock_then_rejects_revoked_intent(
     fx: _Fixture, stack: _Stack
 ):
-    """连接 B 持意图行锁并撤销+CANCELED 未提交；A 的 consume CAS 阻塞后拒绝。"""
+    """连接 B 持意图行锁并撤销+CANCELED 未提交；A 的 consume CAS 阻塞后拒绝。
+
+    第 22 轮新协议：consume 拒绝只做意图 CAS；CAS 0 行（意图已被撤销为
+    CANCELED）时回滚认领、不把订单写成 REJECTED。下一轮认领按意图真实状态
+    把订单映射为 CANCELLED，订单与意图保持一致且零外写。
+    """
     conn = fx.conn
     order_id, intent_id, _cl_id = fx.insert_order_intent(conn)
     conn_b = _pg_connect()
@@ -1688,8 +1693,17 @@ def test_consume_waits_for_intent_row_lock_then_rejects_revoked_intent(
     assert intent["send_attempts"] == 0
     assert intent["admission_consumed_at"] is None
     order = _fetch_order(conn, order_id)
-    assert order["status"] == "REJECTED"
-    assert order["status"] != "SUBMITTED"
+    # 本轮不得写订单为 REJECTED；订单保持 NEW，留待下一轮按意图状态处理。
+    assert order["status"] == "NEW"
+    assert _count_requests(stack.fake, "POST", "/deepcoin/trade/order") == 0
+    assert stack.fake.orders == {}
+
+    # 下一轮认领：意图已是 CANCELED，订单映射为 CANCELLED，仍零外写。
+    _claim_and_process(conn, order_id)
+    assert _fetch_intent(conn, intent_id)["state"] == "CANCELED"
+    final_order = _fetch_order(conn, order_id)
+    assert final_order["status"] == "CANCELLED"
+    assert final_order["reject_reason"] is None
     assert _count_requests(stack.fake, "POST", "/deepcoin/trade/order") == 0
     assert stack.fake.orders == {}
 
@@ -1972,8 +1986,33 @@ def test_unknown_recovers_with_over_100_fills_pg(
         )
     with stack.fake._lock:
         stack.fake.fills.extend(injected)
+        # 交易所侧持有该订单行，供命中 ordId 后的绑定查询（get_order）核对身份。
+        stack.fake.orders[target_ord_id] = {
+            "instId": DEEPCOIN_INST,
+            "ordId": target_ord_id,
+            "clOrdId": cl_id,
+            "side": "buy",
+            "posSide": "long",
+            "ordType": "market",
+            "tdMode": "cross",
+            "mrgPosition": "merge",
+            "sz": "101",
+            "px": "0",
+            "_px_dec": None,
+            "state": "filled",
+            "accFillSz": "101",
+            "avgPx": "100000",
+            "fillPx": "100000",
+            "fillSz": "101",
+            "tradeId": f"{fx.suffix}-target-100",
+            "feeCcy": "USDT",
+            "fee": "3.03",
+            "fillTime": str(base_ts + 2000),
+            "cTime": base_ts + 1000,
+            "uTime": base_ts + 2000,
+        }
 
-    # 证明 101 笔成交逐笔入账期间意图始终保持 UNKNOWN，全部入账后才收敛终态。
+    # 证明 101 笔成交逐笔入账期间意图不会进入 FILLED，全部入账后才收敛终态。
     original_apply = db.apply_perp_fill
     observed_states: list[str] = []
 
@@ -1990,9 +2029,22 @@ def test_unknown_recovers_with_over_100_fills_pg(
         return result
 
     monkeypatch.setattr(real_execution.db, "apply_perp_fill", spy_apply)
-    real_execution.reconcile_real_intents(conn)
+    # 第 22 轮：每轮最多 UNKNOWN_SCAN_PAGE_BUDGET=4 个页请求。
+    # 第 1 轮：pending 1 页 + fills 3 页（预算耗尽，保存窗口栈，未命中）；
+    # 第 2 轮：fills 命中页即止并绑定 ordId（入账命中页成交，状态 PARTIAL）；
+    # 第 3 轮：按 ordId 精确拉取完整成交补齐，全部入账后才置 FILLED。
+    rounds = 0
+    while rounds < 10:
+        real_execution.reconcile_real_intents(conn)
+        rounds += 1
+        if _fetch_intent(conn, intent_id)["state"] == "FILLED":
+            break
+    assert rounds == 3
     assert len(observed_states) == 101
-    assert set(observed_states) == {"UNKNOWN"}
+    assert set(observed_states) <= {"UNKNOWN", "PARTIAL"}
+    assert "FILLED" not in observed_states
+    assert observed_states.count("UNKNOWN") > 0
+    assert observed_states.count("PARTIAL") > 0
     intent = _fetch_intent(conn, intent_id)
     assert intent["state"] == "FILLED"
     assert intent["venue_order_id"] == target_ord_id
@@ -2012,3 +2064,740 @@ def test_unknown_recovers_with_over_100_fills_pg(
     assert _fetch_order(conn, order_id)["status"] == "FILLED"
     # 真实发生了跨页/递归窗口拉取，而不是一次 100 行截断。
     assert _count_requests(stack.fake, "GET", "/deepcoin/trade/fills") >= 2
+
+
+# ---------------------------------------------------------------------------
+# 10. 第 22 轮：F-32 consume 不确定结果可恢复（真实 PostgreSQL 故障注入）
+# ---------------------------------------------------------------------------
+
+
+def _short_consume_timeout(monkeypatch, seconds: float = 0.4) -> None:
+    """缩短测试用 consume HTTP 超时（生产默认 5 秒不变），让超时注入快速可复跑。"""
+    monkeypatch.setattr(admission_api, "CONSUME_MIN_TIMEOUT_SEC", seconds)
+    monkeypatch.setenv("TRADEPULSE_RISK_API_TIMEOUT_SEC", str(seconds))
+
+
+def _post_count(stack: _Stack) -> int:
+    return _count_requests(stack.fake, "POST", "/deepcoin/trade/order")
+
+
+def test_consume_timeout_java_commits_under_lock_python_continues_send_once(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """(a) handler 持意图行锁睡过客户端超时后 CAS 提交：Python CAS 等待后
+    0 行 → 同一认领内「继续发送」，恰好 1 次 POST，无 UNKNOWN。"""
+    conn = fx.conn
+    order_id, intent_id, cl_id = fx.insert_order_intent(conn)
+    token = str(_fetch_intent(conn, intent_id)["admission_token"])
+    _short_consume_timeout(monkeypatch, 0.4)
+    locked = threading.Event()
+    handler_result: dict[str, Any] = {}
+
+    def slow_locked_consume(oid: int, tok: str) -> dict[str, Any]:
+        handler_conn = _pg_connect()
+        try:
+            with handler_conn.cursor() as cur:
+                cur.execute("SET LOCAL lock_timeout = '10s'")
+                cur.execute(
+                    "SELECT id FROM order_submit_intents WHERE order_id = %s FOR UPDATE",
+                    (int(oid),),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    handler_conn.rollback()
+                    return {
+                        "allowed": False,
+                        "code": "ADMISSION_PERMIT_INVALID",
+                        "messageZh": "intent missing",
+                    }
+                intent_row_id = int(row["id"])
+                locked.set()
+                # 持有意图行锁睡过客户端 consume 超时，再提交 CAS SENDING。
+                time.sleep(0.9)
+                cur.execute(
+                    """
+                    UPDATE order_submit_intents
+                    SET state = 'SENDING',
+                        send_attempts = send_attempts + 1,
+                        last_submitted_at = NOW(),
+                        admission_consumed_at = NOW(),
+                        updated_at = NOW()
+                    WHERE id = %s
+                      AND state = 'PENDING'
+                      AND admission_token = %s
+                      AND admission_consumed_at IS NULL
+                      AND admission_revoked_at IS NULL
+                    """,
+                    (intent_row_id, str(tok)),
+                )
+                if cur.rowcount == 1:
+                    handler_conn.commit()
+                    handler_result["result"] = {"allowed": True}
+                else:
+                    handler_conn.rollback()
+                    handler_result["result"] = {
+                        "allowed": False,
+                        "code": "ADMISSION_PERMIT_INVALID",
+                        "messageZh": "late CAS rowcount=0",
+                    }
+        finally:
+            if not handler_conn.closed:
+                handler_conn.close()
+        return handler_result["result"]
+
+    stack.admission.consume_handler = slow_locked_consume
+    _claim_and_process(conn, order_id)
+
+    assert locked.is_set()
+    assert handler_result.get("result") == {"allowed": True}
+    intent = _fetch_intent(conn, intent_id)
+    order = _fetch_order(conn, order_id)
+    assert intent["state"] == "OPEN"
+    assert intent["send_attempts"] == 1
+    assert intent["admission_consumed_at"] is not None
+    assert intent["venue_order_id"] is not None
+    assert order["status"] == "SUBMITTED"
+    assert order["venue_order_id"] == intent["venue_order_id"]
+    assert _post_count(stack) == 1
+    assert len(stack.fake.orders) == 1
+    assert next(iter(stack.fake.orders.values()))["clOrdId"] == cl_id
+    assert intent["state"] != "UNKNOWN"
+
+
+def test_consume_timeout_python_cas_wins_late_java_commit_rejected(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """(b) handler 持锁前睡 → Python 原子拒绝 CAS 先赢：订单与意图一起
+    REJECTED、0 POST；迟到的 Java consume 提交被拒。"""
+    conn = fx.conn
+    order_id, intent_id, _cl_id = fx.insert_order_intent(conn)
+    token = str(_fetch_intent(conn, intent_id)["admission_token"])
+    _short_consume_timeout(monkeypatch, 0.4)
+    done = threading.Event()
+    late_result: dict[str, Any] = {}
+
+    def delayed_consume(oid: int, tok: str) -> dict[str, Any]:
+        # 尚未持锁先睡过客户端超时：Python 的原子拒绝 CAS 会先提交。
+        time.sleep(0.9)
+        result = _consume_via_pg(oid, tok)
+        late_result["result"] = result
+        done.set()
+        return result
+
+    stack.admission.consume_handler = delayed_consume
+    _claim_and_process(conn, order_id)
+    assert done.wait(timeout=5.0)
+    assert late_result["result"]["allowed"] is False
+
+    intent = _fetch_intent(conn, intent_id)
+    order = _fetch_order(conn, order_id)
+    assert order["status"] == "REJECTED"
+    assert order["reject_reason"] == "ADMISSION_CONSUME_UNAVAILABLE"
+    assert intent["state"] == "REJECTED"
+    assert intent["last_reason"] == "ADMISSION_CONSUME_UNAVAILABLE"
+    assert intent["send_attempts"] == 0
+    assert intent["admission_consumed_at"] is None
+    assert _post_count(stack) == 0
+    assert stack.fake.orders == {}
+
+
+def test_consume_response_lost_after_commit_sends_once(
+    fx: _Fixture, stack: _Stack
+):
+    """响应丢失但 Java 已提交：Python 重读见已消费 SENDING，只发送 1 次。"""
+    conn = fx.conn
+    order_id, intent_id, cl_id = fx.insert_order_intent(conn)
+    token = str(_fetch_intent(conn, intent_id)["admission_token"])
+
+    def commit_then_drop(oid: int, tok: str) -> dict[str, Any]:
+        result = _consume_via_pg(oid, tok)
+        assert result["allowed"] is True
+        raise RuntimeError("simulate response lost after commit")
+
+    stack.admission.consume_handler = commit_then_drop
+    _claim_and_process(conn, order_id)
+
+    intent = _fetch_intent(conn, intent_id)
+    order = _fetch_order(conn, order_id)
+    assert intent["state"] == "OPEN"
+    assert intent["send_attempts"] == 1
+    assert intent["admission_consumed_at"] is not None
+    assert intent["venue_order_id"] is not None
+    assert order["status"] == "SUBMITTED"
+    assert _post_count(stack) == 1
+    assert len(stack.fake.orders) == 1
+    assert next(iter(stack.fake.orders.values()))["clOrdId"] == cl_id
+    assert token  # 测试令牌仅用于断言链路存在
+    assert intent["state"] != "UNKNOWN"
+
+
+def test_consume_timeout_java_not_executed_rejects_both_zero_post(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """超时且 Java 未执行/未提交：原子拒绝成功，REJECTED/REJECTED、0 POST。"""
+    conn = fx.conn
+    order_id, intent_id, _cl_id = fx.insert_order_intent(conn)
+    _short_consume_timeout(monkeypatch, 0.4)
+    done = threading.Event()
+
+    def not_executed(oid: int, tok: str) -> dict[str, Any]:
+        time.sleep(0.9)
+        done.set()
+        return {"allowed": False, "code": "NOT_EXECUTED", "messageZh": "测试未执行"}
+
+    stack.admission.consume_handler = not_executed
+    _claim_and_process(conn, order_id)
+    assert done.wait(timeout=5.0)
+
+    order = _fetch_order(conn, order_id)
+    intent = _fetch_intent(conn, intent_id)
+    assert order["status"] == "REJECTED"
+    assert order["reject_reason"] == "ADMISSION_CONSUME_UNAVAILABLE"
+    assert intent["state"] == "REJECTED"
+    assert intent["last_reason"] == "ADMISSION_CONSUME_UNAVAILABLE"
+    assert intent["send_attempts"] == 0
+    assert intent["admission_consumed_at"] is None
+    assert _post_count(stack) == 0
+    assert stack.fake.orders == {}
+
+
+def test_timeout_retry_same_token_and_reprocess_do_not_change_terminal(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """超时后重试同一令牌 / 重新走准入：被拒或不变更终态，无重复外写。"""
+    conn = fx.conn
+    order_id, intent_id, _cl_id = fx.insert_order_intent(conn)
+    token = str(_fetch_intent(conn, intent_id)["admission_token"])
+    _short_consume_timeout(monkeypatch, 0.4)
+    done = threading.Event()
+
+    def not_executed(oid: int, tok: str) -> dict[str, Any]:
+        time.sleep(0.9)
+        done.set()
+        return {"allowed": False, "code": "NOT_EXECUTED", "messageZh": "测试未执行"}
+
+    stack.admission.consume_handler = not_executed
+    _claim_and_process(conn, order_id)
+    assert done.wait(timeout=5.0)
+    assert _fetch_order(conn, order_id)["status"] == "REJECTED"
+    assert _fetch_intent(conn, intent_id)["state"] == "REJECTED"
+
+    # 重试同一令牌（迟到/重复 Java consume）：被拒，不改变终态。
+    stack.admission.consume_handler = _consume_via_pg
+    retried = admission_api.consume_order(order_id, token)
+    assert retried.allowed is False
+    assert retried.code in (
+        "ADMISSION_PERMIT_INVALID",
+        "ADMISSION_PERMIT_CONSUMED",
+    )
+    # 重新走准入 + 处理同一订单：不重发，终态保持 REJECTED。
+    assert db.claim_one(conn, "r22-retry-runner") is None
+    real_execution.process_real_order(conn, _fetch_order(conn, order_id))
+    assert _fetch_order(conn, order_id)["status"] == "REJECTED"
+    assert _fetch_intent(conn, intent_id)["state"] == "REJECTED"
+    assert _post_count(stack) == 0
+
+
+def test_late_java_consume_after_python_continue_send_rejected(
+    fx: _Fixture, stack: _Stack
+):
+    """Python 继续发送后迟到的重复 consume：被拒，状态不变且仍只 1 次 POST。"""
+    conn = fx.conn
+    order_id, intent_id, cl_id = fx.insert_order_intent(conn)
+    token = str(_fetch_intent(conn, intent_id)["admission_token"])
+    calls = {"n": 0}
+
+    def drop_first_after_commit(oid: int, tok: str) -> dict[str, Any]:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            result = _consume_via_pg(oid, tok)
+            assert result["allowed"] is True
+            raise RuntimeError("drop first response after commit")
+        return _consume_via_pg(oid, tok)
+
+    stack.admission.consume_handler = drop_first_after_commit
+    _claim_and_process(conn, order_id)
+    assert _fetch_intent(conn, intent_id)["state"] == "OPEN"
+    assert _fetch_order(conn, order_id)["status"] == "SUBMITTED"
+    assert _post_count(stack) == 1
+    assert next(iter(stack.fake.orders.values()))["clOrdId"] == cl_id
+
+    # 迟到的 Java consume 请求随后到达：被拒，终态/外写均不变。
+    late = admission_api.consume_order(order_id, token)
+    assert late.allowed is False
+    assert late.code in (
+        "ADMISSION_PERMIT_INVALID",
+        "ADMISSION_PERMIT_CONSUMED",
+    )
+    assert _fetch_intent(conn, intent_id)["state"] == "OPEN"
+    assert _fetch_order(conn, order_id)["status"] == "SUBMITTED"
+    assert _post_count(stack) == 1
+    # 再次声明同一订单也不重发。
+    real_execution.process_real_order(conn, _fetch_order(conn, order_id))
+    assert _fetch_intent(conn, intent_id)["state"] == "OPEN"
+    assert _post_count(stack) == 1
+
+
+def test_late_commit_never_sent_next_claim_converges_rejected(
+    fx: _Fixture, stack: _Stack
+):
+    """迟到提交但从未发送：意图 SENDING/已消费、订单仍 NEW → 下一次
+    process_real_order 本地收敛 REJECTED/REJECTED，0 POST，从不进入 UNKNOWN。"""
+    conn = fx.conn
+    order_id, intent_id, _cl_id = fx.insert_order_intent(conn)
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET state = 'SENDING',
+                send_attempts = 1,
+                admission_consumed_at = NOW(),
+                last_submitted_at = NOW(),
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (intent_id,),
+        )
+    conn.commit()
+    assert _fetch_order(conn, order_id)["status"] == "NEW"
+    assert _fetch_intent(conn, intent_id)["state"] == "SENDING"
+
+    _claim_and_process(conn, order_id)
+
+    order = _fetch_order(conn, order_id)
+    intent = _fetch_intent(conn, intent_id)
+    assert order["status"] == "REJECTED"
+    assert order["reject_reason"] == "PERMIT_CONSUMED_NOT_SENT"
+    assert intent["state"] == "REJECTED"
+    assert intent["last_reason"] == "PERMIT_CONSUMED_NOT_SENT"
+    assert intent["venue_order_id"] is None
+    assert intent["send_attempts"] == 1
+    assert intent["admission_consumed_at"] is not None
+    assert intent["state"] != "UNKNOWN"
+    assert _post_count(stack) == 0
+    assert stack.fake.requests_seen == []
+    # 对账不会把该意图带向 UNKNOWN。
+    real_execution.reconcile_real_intents(conn)
+    assert _fetch_intent(conn, intent_id)["state"] == "REJECTED"
+
+
+def test_extreme_concurrent_consume_and_processing_exactly_one_send_attempt(
+    fx: _Fixture, stack: _Stack
+):
+    """多个线程用同一令牌并发 consume + 并发处理：恰好一次 SENDING、POST ≤ 1。"""
+    conn = fx.conn
+    order_id, intent_id, cl_id = fx.insert_order_intent(conn)
+    token = str(_fetch_intent(conn, intent_id)["admission_token"])
+    allowed_responses: list[str] = []
+    lock = threading.Lock()
+
+    def counting_consume(oid: int, tok: str) -> dict[str, Any]:
+        response = _consume_via_pg(oid, tok)
+        if response.get("allowed") is True:
+            with lock:
+                allowed_responses.append(str(tok))
+        return response
+
+    stack.admission.consume_handler = counting_consume
+    workers = 6
+    barrier = threading.Barrier(workers)
+    errors: list[BaseException] = []
+
+    def worker(idx: int) -> None:
+        conn_t = _pg_connect()
+        try:
+            barrier.wait(timeout=5.0)
+            try:
+                claimed = db.claim_one(conn_t, f"r22-conc-{idx}")
+            except BaseException as ex:  # noqa: BLE001
+                with lock:
+                    errors.append(ex)
+                return
+            if claimed is not None and int(claimed["id"]) == int(order_id):
+                try:
+                    engine.process_order(conn_t, claimed)
+                except BaseException as ex:  # noqa: BLE001
+                    conn_t.rollback()
+                    with lock:
+                        errors.append(ex)
+            else:
+                try:
+                    admission_api.consume_order(order_id, token)
+                except BaseException as ex:  # noqa: BLE001
+                    with lock:
+                        errors.append(ex)
+        finally:
+            if not conn_t.closed:
+                try:
+                    conn_t.rollback()
+                except Exception:  # noqa: BLE001
+                    pass
+                conn_t.close()
+
+    pool = ThreadPoolExecutor(max_workers=workers)
+    try:
+        futures = [pool.submit(worker, i) for i in range(workers)]
+        for future in futures:
+            future.result(timeout=30.0)
+    finally:
+        pool.shutdown(wait=True)
+
+    assert errors == []
+    intent = _fetch_intent(conn, intent_id)
+    order = _fetch_order(conn, order_id)
+    posts = _post_count(stack)
+    assert len(allowed_responses) == 1
+    assert intent["send_attempts"] == 1
+    assert intent["admission_consumed_at"] is not None
+    assert intent["state"] != "UNKNOWN"
+    assert posts <= 1
+    if intent["state"] == "OPEN":
+        assert order["status"] == "SUBMITTED"
+        assert posts == 1
+        assert intent["venue_order_id"] is not None
+        assert next(iter(stack.fake.orders.values()))["clOrdId"] == cl_id
+    else:
+        assert intent["state"] == "REJECTED"
+        assert order["status"] == "REJECTED"
+        assert posts == 0
+        assert intent["last_reason"] == "PERMIT_CONSUMED_NOT_SENT"
+        assert order["reject_reason"] == "PERMIT_CONSUMED_NOT_SENT"
+
+
+def test_permit_expired_before_send_converges_rejected_zero_post(
+    fx: _Fixture, stack: _Stack
+):
+    """consume 后、发送前许可已过期：不发送、本地收敛 REJECTED/REJECTED、0 POST。"""
+    conn = fx.conn
+    order_id, intent_id, _cl_id = fx.insert_order_intent(conn)
+
+    def consume_then_expire(oid: int, tok: str) -> dict[str, Any]:
+        result = _consume_via_pg(oid, tok)
+        if result.get("allowed") is True:
+            exp_conn = _pg_connect()
+            try:
+                with exp_conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        UPDATE order_submit_intents
+                        SET admission_expires_at = NOW() - INTERVAL '5 seconds',
+                            updated_at = NOW()
+                        WHERE order_id = %s
+                        """,
+                        (int(oid),),
+                    )
+                exp_conn.commit()
+            finally:
+                if not exp_conn.closed:
+                    exp_conn.close()
+        return result
+
+    stack.admission.consume_handler = consume_then_expire
+    _claim_and_process(conn, order_id)
+
+    order = _fetch_order(conn, order_id)
+    intent = _fetch_intent(conn, intent_id)
+    assert order["status"] == "REJECTED"
+    assert order["reject_reason"] == "ADMISSION_PERMIT_EXPIRED"
+    assert intent["state"] == "REJECTED"
+    assert intent["last_reason"] == "ADMISSION_PERMIT_EXPIRED"
+    assert intent["send_attempts"] == 1
+    assert intent["admission_consumed_at"] is not None
+    assert intent["venue_order_id"] is None
+    assert intent["state"] != "UNKNOWN"
+    assert _post_count(stack) == 0
+    assert stack.fake.orders == {}
+
+
+def test_admission_issue_busy_rolls_back_keeps_new_pending_and_retries(
+    fx: _Fixture, stack: _Stack
+):
+    """准入返回 ADMISSION_ISSUE_BUSY：回滚认领、订单保持 NEW、不拒绝，可重试。"""
+    conn = fx.conn
+    order_id, intent_id, cl_id = fx.insert_order_intent(conn)
+    original = dict(stack.admission.responses_by_order_id[order_id])
+    stack.admission.deny(
+        order_id,
+        code="ADMISSION_ISSUE_BUSY",
+        message_zh="签发阶段行锁冲突，请重试",
+    )
+    _claim_and_process(conn, order_id)
+
+    order = _fetch_order(conn, order_id)
+    intent = _fetch_intent(conn, intent_id)
+    assert order["status"] == "NEW"
+    assert order["reject_reason"] is None
+    assert intent["state"] == "PENDING"
+    assert intent["last_reason"] is None
+    assert intent["send_attempts"] == 0
+    assert intent["admission_consumed_at"] is None
+    assert stack.fake.requests_seen == []
+    assert stack.admission.consume_requests_seen == []
+
+    # 行锁冲突消失后重试同一订单：正常受理，恰好 1 次 POST。
+    stack.admission.set_response(order_id, original)
+    _claim_and_process(conn, order_id)
+    assert _fetch_order(conn, order_id)["status"] == "SUBMITTED"
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "OPEN"
+    assert intent["send_attempts"] == 1
+    assert _post_count(stack) == 1
+    assert next(iter(stack.fake.orders.values()))["clOrdId"] == cl_id
+
+
+# ---------------------------------------------------------------------------
+# 11. 第 22 轮：F-33 可续扫预算、无重扫、退避与对账轮转
+# ---------------------------------------------------------------------------
+
+
+def _history_order_row(
+    ord_id: str,
+    cl_ord_id: str,
+    *,
+    c_time: int,
+    state: str = "filled",
+    contracts: str = "3",
+) -> dict[str, Any]:
+    return {
+        "instId": DEEPCOIN_INST,
+        "ordId": ord_id,
+        "clOrdId": cl_ord_id,
+        "side": "buy",
+        "posSide": "long",
+        "ordType": "market",
+        "tdMode": "cross",
+        "mrgPosition": "merge",
+        "sz": str(contracts),
+        "px": "0",
+        "_px_dec": None,
+        "state": state,
+        "accFillSz": "0" if state == "canceled" else str(contracts),
+        "avgPx": "100000",
+        "fillPx": "100000" if state != "canceled" else "",
+        "fillSz": "0",
+        "tradeId": "",
+        "feeCcy": "USDT",
+        "fee": "0",
+        "fillTime": "",
+        "cTime": int(c_time),
+        "uTime": int(c_time),
+    }
+
+
+def test_unknown_scan_big_history_budgeted_resumable_no_rescan(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """大历史：2400 条其它成交 + 250 条历史订单 + 目标订单。每轮 ≤ 4 页，
+    恢复完成总请求数等于所需页数（65），不从头重扫。"""
+    created_at = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc)
+    now = created_at + timedelta(seconds=10)
+    created_ms = int(created_at.timestamp() * 1000)
+    now_ms = int(now.timestamp() * 1000)
+    conn = fx.conn
+    cl_id = _client_order_id()
+    order_id, intent_id, _ = fx.insert_order_intent(
+        conn,
+        contracts="3",
+        planned_base_qty="0.003",
+        state="UNKNOWN",
+        order_status="SUBMITTED",
+        client_order_id=cl_id,
+    )
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET created_at = %s,
+                updated_at = %s,
+                raw_last_response = %s::jsonb
+            WHERE id = %s
+            """,
+            (
+                created_at,
+                created_at,
+                json.dumps(
+                    {
+                        "unknown_reason": "DISCONNECT",
+                        "unknown_search_attempted": [],
+                        "unknown_attempts": 0,
+                    }
+                ),
+                intent_id,
+            ),
+        )
+    conn.commit()
+
+    fills: list[dict[str, Any]] = []
+    # 2400 条其它成交，ts 从 created_ms+1 起每 4ms 一条（确定性、不落入同毫秒）。
+    for i in range(2400):
+        fills.append(
+            {
+                "instType": "SWAP",
+                "instId": DEEPCOIN_INST,
+                "tradeId": f"{fx.suffix}-big-fill-{i}",
+                "ordId": f"other-ord-{i}",
+                "clOrdId": f"TPOTHER{i:018d}"[:20],
+                "billId": f"B-big-{i}",
+                "tag": "",
+                "fillPx": "100000",
+                "fillSz": "1",
+                "side": "buy",
+                "posSide": "long",
+                "execType": "T",
+                "feeCcy": "USDT",
+                "fee": "0.03",
+                "ts": created_ms + 1 + i * 4,
+            }
+        )
+    history_orders: dict[str, dict[str, Any]] = {}
+    # 250 条比目标更新的历史订单（ordId 更大、cTime 晚于意图创建时间）。
+    for i in range(1, 251):
+        ord_id = str(9000 + i)
+        history_orders[ord_id] = _history_order_row(
+            ord_id,
+            f"TPHIST{i:018d}"[:20],
+            c_time=created_ms + 2000 + i * 10,
+            state="filled",
+        )
+    target_ord_id = "8000"
+    history_orders[target_ord_id] = _history_order_row(
+        target_ord_id,
+        cl_id,
+        c_time=created_ms + 1,
+        state="canceled",
+    )
+    with stack.fake._lock:
+        stack.fake.fills.extend(fills)
+        stack.fake.orders.update(history_orders)
+        stack.fake.orders_by_cl[cl_id] = target_ord_id
+
+    # 记录页级原语调用以证明无重扫（同一游标/窗口不重复请求）。
+    pending_indexes: list[int] = []
+    fills_windows: list[tuple[int, int]] = []
+    history_cursors: list[str | None] = []
+    original_pending_page = deepcoin.DeepcoinClient.pending_page
+    original_fills_page = deepcoin.DeepcoinClient.fills_window_page
+    original_history_page = deepcoin.DeepcoinClient.history_page
+
+    def spy_pending(self, inst_id=None, index=1):
+        pending_indexes.append(int(index))
+        return original_pending_page(self, inst_id, index)
+
+    def spy_fills(self, inst_id, ord_id, begin_ms, end_ms):
+        fills_windows.append((int(begin_ms), int(end_ms)))
+        return original_fills_page(self, inst_id, ord_id, begin_ms, end_ms)
+
+    def spy_history(self, inst_id, after=None):
+        history_cursors.append(after)
+        return original_history_page(self, inst_id, after)
+
+    monkeypatch.setattr(deepcoin.DeepcoinClient, "pending_page", spy_pending)
+    monkeypatch.setattr(deepcoin.DeepcoinClient, "fills_window_page", spy_fills)
+    monkeypatch.setattr(deepcoin.DeepcoinClient, "history_page", spy_history)
+    monkeypatch.delenv("TRADEPULSE_UNKNOWN_SCAN_PAGE_BUDGET", raising=False)
+    real_execution._reset_reconcile_rotation()
+
+    per_round_requests: list[int] = []
+    rounds = 0
+    while rounds < 40:
+        before = len(stack.fake.requests_seen)
+        real_execution.reconcile_real_intents(conn, now=now)
+        rounds += 1
+        per_round_requests.append(len(stack.fake.requests_seen) - before)
+        if _fetch_intent(conn, intent_id)["state"] == "CANCELED":
+            break
+
+    intent = _fetch_intent(conn, intent_id)
+    order = _fetch_order(conn, order_id)
+    assert intent["state"] == "CANCELED"
+    assert order["status"] == "CANCELLED"
+
+    # 预算：每轮 ≤ 4 页；总页数 = pending 1 + fills 61 + history 3 = 65，
+    # 17 轮完成（16 轮满额 4 页 + 1 轮 1 页）。
+    assert rounds == 17
+    assert max(per_round_requests) <= 4
+    assert all(count <= 4 for count in per_round_requests)
+    total_requests = sum(per_round_requests)
+    assert total_requests == 65
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/v2/orders-pending") == 1
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/fills") == 61
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/orders-history") == 3
+
+    # 无重扫：pending 只请求 index=1 一页；fills 窗口集合无重复；history
+    # 游标依次 None -> 9151 -> 9051（单调推进，不回到起点）。
+    assert pending_indexes == [1]
+    assert len(fills_windows) == 61
+    assert len(set(fills_windows)) == 61
+    assert history_cursors == [None, "9151", "9051"]
+
+
+def test_reconcile_rotation_bounded_per_round_and_processes_later_intents(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """多个 UNKNOWN 意图：每轮意图预算与页预算有界；靠后的意图在后续轮次得到处理。"""
+    conn = fx.conn
+    created_at = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc)
+    ids: list[tuple[int, int, str]] = []
+    for idx in range(3):
+        cl_id = _client_order_id()
+        order_id, intent_id, _ = fx.insert_order_intent(
+            conn,
+            contracts="3",
+            planned_base_qty="0.003",
+            state="UNKNOWN",
+            order_status="SUBMITTED",
+            client_order_id=cl_id,
+        )
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE order_submit_intents
+                SET created_at = %s,
+                    updated_at = %s,
+                    raw_last_response = %s::jsonb
+                WHERE id = %s
+                """,
+                (
+                    created_at,
+                    created_at,
+                    json.dumps(
+                        {
+                            "unknown_reason": "DISCONNECT",
+                            "unknown_search_attempted": [],
+                            "unknown_attempts": 0,
+                        }
+                    ),
+                    intent_id,
+                ),
+            )
+        conn.commit()
+        ids.append((order_id, intent_id, cl_id))
+
+    monkeypatch.setenv("TRADEPULSE_REAL_RECONCILE_INTENT_LIMIT", "1")
+    monkeypatch.delenv("TRADEPULSE_UNKNOWN_SCAN_PAGE_BUDGET", raising=False)
+    real_execution._reset_reconcile_rotation()
+    now = created_at + timedelta(seconds=10)
+    ordered = sorted(intent_id for _oid, intent_id, _cl in ids)
+
+    def _attempts(intent_id: int) -> int:
+        raw = _fetch_intent(conn, intent_id)["raw_last_response"] or {}
+        return int(raw.get("unknown_attempts") or 0)
+
+    advanced_round: list[list[int]] = []
+    try:
+        for _ in range(3):
+            before_attempts = {iid: _attempts(iid) for iid in ordered}
+            before = len(stack.fake.requests_seen)
+            real_execution.reconcile_real_intents(conn, now=now)
+            removed = len(stack.fake.requests_seen) - before
+            assert removed == 3  # 1 意图 * (pending 1 + fills 1 + history 1) ≤ 4
+            assert removed <= 4
+            advanced = [
+                iid for iid in ordered if _attempts(iid) > before_attempts[iid]
+            ]
+            advanced_round.append(advanced)
+    finally:
+        real_execution._reset_reconcile_rotation()
+
+    # 轮转起点生效：每轮只处理 1 个意图，依次为 id 最小者、随后靠后的意图。
+    assert advanced_round == [[ordered[0]], [ordered[1]], [ordered[2]]]

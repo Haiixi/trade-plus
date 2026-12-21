@@ -1695,10 +1695,27 @@ class DeepcoinRealExecutionIntegrationTest {
         assertThat(expiresNode.isString()).isTrue();
         assertThat(Instant.parse(expiresNode.asString())).isAfter(Instant.now());
         JsonNode gate = allowedBody.get("authorization").get("gate");
-        assertThat(gate.get("version").asInt()).isEqualTo(2);
+        assertThat(gate.get("version").asInt()).isEqualTo(3);
         assertThat(gate.get("taskId").asLong()).isEqualTo(f.task().getId());
         assertThat(gate.get("instrumentId").asString()).isEqualTo(RealExecutionFixtureService.BTC);
-        assertThat(gate.toString()).doesNotContain("updatedAtMicros");
+        assertThat(gate.get("task").toString()).doesNotContain("updatedAtMicros");
+        assertThat(gate.get("positionAllocation").get("rowId").isNull()).isTrue();
+        assertThat(gate.get("positionAllocation").get("updatedAtMicros").isNull()).isTrue();
+        assertThat(gate.get("positionAllocation").get("effective").get("corePct").asString())
+                .isEqualTo("60");
+        assertThat(gate.get("positionAllocation").get("effective").get("leverage").asInt())
+                .isEqualTo(2);
+        assertThat(gate.get("positionAllocation").get("effective").get("riskTier").asString())
+                .isEqualTo("MEDIUM");
+        assertThat(gate.get("allocation").get("strategyBucketId").asLong())
+                .isEqualTo(f.task().getAllocationId());
+        assertThat(gate.get("price").get("allowedAgeMillis").asLong())
+                .isEqualTo(3L * 60L * 60L * 1000L);
+        assertThat(gate.get("price").has("freshUntilMicros")).isTrue();
+        assertThat(gate.get("unknownPendingIntents").isArray()).isTrue();
+        assertThat(gate.get("unknownPendingIntents")).isEmpty();
+        assertThat(gate.get("ordersToday").get("count").asLong()).isPositive();
+        assertThat(gate.get("ordersToday").has("dayStartMicros")).isTrue();
         assertThat(gate.get("task").get("enabled").asBoolean()).isTrue();
         assertThat(gate.get("task").has("suspendedReason")).isTrue();
         assertThat(gate.get("task").get("suspendedReason").isNull()).isTrue();
@@ -2100,9 +2117,13 @@ class DeepcoinRealExecutionIntegrationTest {
     void rest_consumePermit_rejectsOtherTaskIntentD3() throws Exception {
         assertGateMutationRejected("D3_TRADE_OCCUPIED", f -> {
             TradeTask second = fixtures.newSecondaryRealTask(f);
-            fixtures.seedIntentForTask(
+            OrderSubmitIntent other = fixtures.seedIntentForTask(
                     f, second, "OPEN", "LONG", "OPEN",
                     new BigDecimal("0.001"), new BigDecimal("100000"));
+            // 当日订单数保持不变，单独验证其它交易意图占用触发 D3
+            jdbcTemplate.update(
+                    "update orders set created_at = NOW() - INTERVAL '1 day' where id = ?",
+                    other.getOrderId());
         });
     }
 
@@ -2110,12 +2131,16 @@ class DeepcoinRealExecutionIntegrationTest {
     void rest_consumePermit_bucketUsedMarginWithinBudgetAllowed() throws Exception {
         Fixture f = fresh();
         OrderSubmitIntent pending = pendingOpenIntent(f);
-        String token = issuePermit(pending);
-        // 签发后同桶新增另一笔非终态 OPEN 意图占用 100：usedMargin 变为 100，
-        // 100 + 本意图 200 <= 60000，仍应允许（不能按快照 usedMargin 精确相等拒绝）。
-        fixtures.seedOrderAndIntent(
+        OrderSubmitIntent other = fixtures.seedOrderAndIntent(
                 f, "PENDING", "LONG", "OPEN", "MARKET",
                 new BigDecimal("0.01"), new BigDecimal("100000"), new BigDecimal("100"));
+        String token = issuePermit(pending);
+        // 签发后同桶另一笔非终态 OPEN 意图占用从 100 变为 150（C.1 口径含持仓与意图）：
+        // usedMargin 变化但任务意图集合未变，150 + 本意图 200 <= 60000 仍应允许
+        // （bucket 比较是不等式，不能按快照 usedMargin 精确相等拒绝）。
+        OrderSubmitIntent otherRow = intentRepository.findById(other.getId()).orElseThrow();
+        otherRow.setEstMargin(new BigDecimal("150"));
+        intentRepository.saveAndFlush(otherRow);
 
         JsonNode result = consumeViaEndpoint(pending.getOrderId(), token);
         assertThat(result.get("allowed").asBoolean()).isTrue();
@@ -2141,6 +2166,96 @@ class DeepcoinRealExecutionIntegrationTest {
                 "update trade_tasks set enabled = false, suspended_reason = 'TASK_DISABLED' where id = ?",
                 f.task().getId());
         assertConsumeRejected(pending, token, "TASK_DISABLED");
+    }
+
+    @Test
+    void rest_consumePermit_rejectsStoredGateVersion2() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issuePermit(pending);
+        jdbcTemplate.update(
+                "update order_submit_intents set admission_snapshot = "
+                        + "jsonb_set(admission_snapshot, '{version}', '2'::jsonb) where id = ?",
+                pending.getId());
+        assertConsumeRejected(pending, token, RealExecutionPermitService.CODE_PERMIT_INVALID);
+    }
+
+    @Test
+    void rest_consumePermit_rejectsPositionAllocationChange() throws Exception {
+        Fixture f = fresh();
+        jdbcTemplate.update(
+                "insert into position_allocations (account_id, core_pct, satellite_pct, reserve_pct, "
+                        + "leverage, risk_tier, updated_at) values (?, ?, ?, ?, ?, 'MEDIUM', NOW())",
+                f.account().getId(), new BigDecimal("60"), new BigDecimal("30"),
+                new BigDecimal("10"), 2);
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issuePermit(pending);
+        jdbcTemplate.update(
+                "update position_allocations set leverage = 5, updated_at = NOW() where account_id = ?",
+                f.account().getId());
+        assertConsumeRejected(pending, token, "POSITION_ALLOCATION_CHANGED");
+    }
+
+    @Test
+    void rest_consumePermit_partialSiblingOrder_allowsConsume() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        OrderSubmitIntent sibling = fixtures.seedOrderAndIntent(
+                f, "OPEN", "LONG", "OPEN", "MARKET", new BigDecimal("0.01"),
+                new BigDecimal("100000"), new BigDecimal("10"));
+        String token = issuePermit(pending);
+        // 兄弟挂单 OPEN -> PARTIAL 与评估结论无关：不得误拒
+        jdbcTemplate.update(
+                "update order_submit_intents set state = 'PARTIAL' where id = ?",
+                sibling.getId());
+        assertConsumeAllowedWithoutExchangeWrite(pending, token);
+    }
+
+    @Test
+    void rest_consumePermit_rejectsUnknownSiblingIntent() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        OrderSubmitIntent sibling = fixtures.seedOrderAndIntent(
+                f, "PENDING", "LONG", "OPEN", "MARKET", new BigDecimal("0.01"),
+                new BigDecimal("100000"), new BigDecimal("10"));
+        String token = issuePermit(pending);
+        jdbcTemplate.update(
+                "update order_submit_intents set state = 'UNKNOWN' where id = ?",
+                sibling.getId());
+        assertConsumeRejected(pending, token, "UNKNOWN_ORDER_PENDING");
+    }
+
+    @Test
+    void rest_consumePermit_rejectsOrdersPerDayIncreaseSameDay() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issuePermit(pending);
+        fixtures.seedNonRealOrder(f, "PAPER");
+        JsonNode result = consumeViaEndpoint(pending.getOrderId(), token);
+        assertThat(result.get("allowed").asBoolean()).isFalse();
+        assertThat(result.get("code").asString()).isEqualTo("ORDERS_PER_DAY_CHANGED");
+        OrderSubmitIntent after = intentRepository.findById(pending.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo("PENDING");
+        assertThat(after.getAdmissionConsumedAt()).isNull();
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    @Test
+    void rest_consumePermit_ordersPerDayCrossDayNotCompared() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issuePermit(pending);
+        fixtures.seedNonRealOrder(f, "PAPER");
+        long yesterdayStartMicros = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+                .minusDays(1).atStartOfDay()
+                .toInstant(java.time.ZoneOffset.UTC)
+                .getEpochSecond() * 1_000_000L;
+        jdbcTemplate.update(
+                "update order_submit_intents set admission_snapshot = "
+                        + "jsonb_set(admission_snapshot, '{ordersToday,dayStartMicros}', to_jsonb(?::bigint)) "
+                        + "where id = ?",
+                yesterdayStartMicros, pending.getId());
+        assertConsumeAllowedWithoutExchangeWrite(pending, token);
     }
 
     @Test
@@ -2284,16 +2399,17 @@ class DeepcoinRealExecutionIntegrationTest {
     }
 
     @Test
-    void rest_consumePermit_close_rejectsPriceChange() throws Exception {
+    void rest_consumePermit_close_allowsNewFreshCandle() throws Exception {
         Fixture f = fresh();
         OrderSubmitIntent close = seedCloseScenario(f);
         String token = issuePermit(close);
+        // F-31 CLOSE 策略：平仓要求行情仍新鲜，但不再要求 K 线与签发时相同（新 K 线不误拒减仓）
         candleRepository.saveAndFlush(new Candle(
                 RealExecutionFixtureService.BTC, "BINANCE", "1h", Instant.now(),
                 new BigDecimal("100001"), new BigDecimal("100002"), new BigDecimal("100000"),
                 new BigDecimal("100001"), new BigDecimal("100"), "TEST",
                 Instant.now(), Instant.now()));
-        assertConsumeRejected(close, token, "PRICE_CHANGED");
+        assertConsumeAllowedWithoutExchangeWrite(close, token);
     }
 
     @Test
@@ -2489,7 +2605,7 @@ class DeepcoinRealExecutionIntegrationTest {
     }
 
     @Test
-    void consume_twoOrdersSameBucketConcurrently_bothAllowed() throws Exception {
+    void consume_twoOrdersSameBucketConcurrently_serializedByIntentLocks_noDeadlock() throws Exception {
         Fixture f = fresh();
         OrderSubmitIntent first = fixtures.seedOrderAndIntent(
                 f, "PENDING", "LONG", "OPEN", "MARKET", new BigDecimal("0.01"),
@@ -2514,15 +2630,21 @@ class DeepcoinRealExecutionIntegrationTest {
             start.countDown();
             PermitConsumeResult firstResult = firstFuture.get(20, TimeUnit.SECONDS);
             PermitConsumeResult secondResult = secondFuture.get(20, TimeUnit.SECONDS);
-            assertThat(firstResult.allowed()).as("first code=" + firstResult.code()).isTrue();
-            assertThat(secondResult.allowed()).as("second code=" + secondResult.code()).isTrue();
+            // 两笔同桶/同任务意图共用按 id 升序的意图行锁：先到者消费成功并把本意图置
+            // SENDING，后到者在锁内看到本交易出现其它待核对意图被 UNKNOWN_ORDER_PENDING 拒绝
+            // （不会死锁、不会两笔同时发出）。
+            assertThat(firstResult.allowed() ^ secondResult.allowed()).isTrue();
+            PermitConsumeResult rejected = firstResult.allowed() ? secondResult : firstResult;
+            assertThat(rejected.code()).isEqualTo("UNKNOWN_ORDER_PENDING");
+            assertThat(rejected.messageZh()).isNotBlank();
         } finally {
             pool.shutdownNow();
         }
-        assertThat(intentRepository.findById(first.getId()).orElseThrow().getState())
-                .isEqualTo(OrderSubmitIntent.STATE_SENDING);
-        assertThat(intentRepository.findById(second.getId()).orElseThrow().getState())
-                .isEqualTo(OrderSubmitIntent.STATE_SENDING);
+        long sending = List.of(first.getId(), second.getId()).stream()
+                .map(id -> intentRepository.findById(id).orElseThrow().getState())
+                .filter("SENDING"::equals)
+                .count();
+        assertThat(sending).isEqualTo(1);
         assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
     }
 

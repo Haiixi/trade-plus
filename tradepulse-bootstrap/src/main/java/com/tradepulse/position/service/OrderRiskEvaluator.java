@@ -160,11 +160,54 @@ public class OrderRiskEvaluator implements OrderRiskGate {
             String mode,
             Long allocationId,
             RiskBasis basis) {
+        return evaluateCoreWithBasis(
+                account, instrumentId, qtyRaw, entryRaw, stopRaw, leverageInput, periodRaw,
+                riskLevelRaw, snapshotSource, strategyId, mode, allocationId, basis, null);
+    }
+
+    /**
+     * F-29 纯模式输入：锁定事务内已按固定锁序读取的分仓配置、生效限额与风控状态。
+     * 非空时评估器不再访问配置/限额/状态服务，也不执行任何写副作用（权益跟踪、
+     * 违规自动触发、快照落库都在阶段 A 已执行）；其余纯读取检查照常执行。
+     */
+    public record RiskInputs(
+            StrategyAllocation allocation,
+            AllocationConfig config,
+            RiskLimits limits,
+            RiskState state) {
+    }
+
+    /**
+     * F-29：带显式锁定输入的重载。{@code inputs == null} 时与旧签名完全等价；
+     * 非空时运行在纯模式（跳过 {@code riskTracker.observe} / {@code breachDetector.detect} /
+     * {@code writeSnapshot}，其余检查与公式不变）。
+     */
+    public EvaluationResult evaluateCoreWithBasis(
+            Account account,
+            String instrumentId,
+            String qtyRaw,
+            String entryRaw,
+            String stopRaw,
+            Integer leverageInput,
+            String periodRaw,
+            String riskLevelRaw,
+            String snapshotSource,
+            Long strategyId,
+            String mode,
+            Long allocationId,
+            RiskBasis basis,
+            RiskInputs inputs) {
+        boolean pure = inputs != null;
         BigDecimal accountEquity;
         BigDecimal equity;
-        StrategyAllocation allocation = allocationId == null
-                ? null
-                : allocationRepository.findById(allocationId).orElse(null);
+        StrategyAllocation allocation;
+        if (pure) {
+            allocation = inputs.allocation();
+        } else {
+            allocation = allocationId == null
+                    ? null
+                    : allocationRepository.findById(allocationId).orElse(null);
+        }
         if (basis != null) {
             accountEquity = basis.equity();
             equity = basis.equity();
@@ -183,7 +226,10 @@ public class OrderRiskEvaluator implements OrderRiskGate {
                     HttpStatus.UNPROCESSABLE_ENTITY,
                     "账户权益不为正，禁止开仓");
         }
-        AllocationConfig config = allocationService.configFor(account);
+        AllocationConfig config = pure ? inputs.config() : allocationService.configFor(account);
+        if (config == null) {
+            config = AllocationConfig.defaults(2, RiskTier.MEDIUM);
+        }
         int accountLeverage = config.leverage();
         int leverage = leverageInput == null ? accountLeverage : leverageInput;
         // leverage 直接决定成交后占用、计算等级与分仓上限，必须与 AllocationConfig / V30 ck_alloc_leverage 一致
@@ -227,8 +273,15 @@ public class OrderRiskEvaluator implements OrderRiskGate {
         RiskTier requested = parseRequested(riskLevelRaw, computedTier);
         RiskTier tier = RiskTier.effective(computedTier, config.riskTier(), requested);
 
-        RiskLimits limits = limitService.effective(account.getUserId(), account.getId());
-        RiskState state = stateService.stateOf(account.getId());
+        RiskLimits limits = pure
+                ? inputs.limits()
+                : limitService.effective(account.getUserId(), account.getId());
+        RiskState state;
+        if (pure) {
+            state = inputs.state() != null ? inputs.state() : RiskState.initial(account.getId());
+        } else {
+            state = stateService.stateOf(account.getId());
+        }
         Map<String, BigDecimal> instrumentUsed;
         if (basis != null) {
             instrumentUsed = basis.usedByInstrument() == null ? Map.of() : basis.usedByInstrument();
@@ -331,10 +384,13 @@ public class OrderRiskEvaluator implements OrderRiskGate {
                 "今日已下单 " + todayOrders + " 笔，上限 " + maxOrders.intValue() + " 笔（" + tier.labelZh() + "）"));
 
         // 账户级三项限额（日亏损 / 最大回撤 / 连亏）：先更新权益跟踪水位（独立事务），
-        // 再检测违规并自动触发熔断 / 冷静期（同样独立事务，评估被拒回滚也不影响风控动作）
-        AccountRiskTracker.Observation observation = riskTracker.observe(account, equity, tier);
-        // 日亏损/回撤是「账户级」口径：桶内下单也必须用账户总权益比较
-        checks.addAll(breachDetector.detect(account, accountEquity, tier, limits, observation, state));
+        // 再检测违规并自动触发熔断 / 冷静期（同样独立事务，评估被拒回滚也不影响风控动作）。
+        // 纯模式（F-29 阶段 B 重评）跳过写副作用：这些动作已在阶段 A 执行过。
+        if (!pure) {
+            AccountRiskTracker.Observation observation = riskTracker.observe(account, equity, tier);
+            // 日亏损/回撤是「账户级」口径：桶内下单也必须用账户总权益比较
+            checks.addAll(breachDetector.detect(account, accountEquity, tier, limits, observation, state));
+        }
 
         GateEvaluator.Result gate = gateService.evaluate(instrumentId);
         checks.add(new CheckResult(
@@ -354,7 +410,9 @@ public class OrderRiskEvaluator implements OrderRiskGate {
         }
 
         boolean allowed = checks.stream().noneMatch(c -> !c.pass() && c.blocking());
-        writeSnapshot(account, snapshotSource, equity, notional, margin, usagePct, exposure, riskPct, tier, allowed);
+        if (!pure) {
+            writeSnapshot(account, snapshotSource, equity, notional, margin, usagePct, exposure, riskPct, tier, allowed);
+        }
         return new EvaluationResult(
                 allowed, tier, equity, notional, margin, usagePct, exposure, riskPct, qty, entry,
                 List.copyOf(checks), List.copyOf(suggestions));

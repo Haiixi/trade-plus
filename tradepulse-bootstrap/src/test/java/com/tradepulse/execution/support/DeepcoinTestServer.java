@@ -4,6 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
 import com.tradepulse.exchange.deepcoin.DeepcoinSigner;
@@ -58,6 +61,42 @@ public final class DeepcoinTestServer {
     private volatile String failBalances = null;
     private volatile String failPositions = null;
     private volatile String failPending = null;
+    private volatile PauseOnPath pause = null;
+
+    /**
+     * 确定性交错屏障：命中指定路径子串时先 released 闩通知测试线程，再等待测试放行；
+     * 只触发一次，带 20 秒超时避免测试失败时永久阻塞 MockWebServer 线程。
+     */
+    public static final class PauseOnPath {
+        private final String pathSubstring;
+        private final CountDownLatch reached = new CountDownLatch(1);
+        private final CountDownLatch release = new CountDownLatch(1);
+        private final AtomicBoolean triggered = new AtomicBoolean(false);
+
+        private PauseOnPath(String pathSubstring) {
+            this.pathSubstring = pathSubstring;
+        }
+
+        boolean matches(String path) {
+            return path != null && path.contains(pathSubstring);
+        }
+
+        public boolean awaitReached(long timeoutMillis) throws InterruptedException {
+            return reached.await(timeoutMillis, TimeUnit.MILLISECONDS);
+        }
+
+        public void release() {
+            release.countDown();
+        }
+
+        private void awaitRelease() {
+            try {
+                release.await(20, TimeUnit.SECONDS);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
 
     public DeepcoinTestServer() {
         server.setDispatcher(new Dispatcher() {
@@ -104,8 +143,16 @@ public final class DeepcoinTestServer {
         failBalances = null;
         failPositions = null;
         failPending = null;
+        pause = null;
         seenPaths.clear();
         seenMethods.clear();
+    }
+
+    /** 在命中指定路径子串的下一次交易所读取处暂停（释放前不返回响应）。 */
+    public PauseOnPath pauseOnceOnPath(String pathSubstring) {
+        PauseOnPath created = new PauseOnPath(pathSubstring);
+        this.pause = created;
+        return created;
     }
 
     public void setBtcSpec(String json) {
@@ -188,6 +235,13 @@ public final class DeepcoinTestServer {
         String method = request.getMethod();
         seenPaths.add(path);
         seenMethods.add(method);
+        PauseOnPath activePause = pause;
+        if (activePause != null
+                && activePause.matches(path)
+                && activePause.triggered.compareAndSet(false, true)) {
+            activePause.reached.countDown();
+            activePause.awaitRelease();
+        }
         if (!"GET".equals(method)) {
             return error(405, "50115", "Invalid request type");
         }
